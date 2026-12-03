@@ -271,6 +271,7 @@ message Device {
   int64 confirm_due_ms = 27;
   string idle_reason = 28;
   string key_protection = 29; // ADR-0062: of the last posture report (tpm, host, none; empty: no report or before 0.31)
+  int64 disconnected_ms = 30; // ADR-0066: the user disconnected the device at this time (the last posture report; 0: no)
 }
 
 message ListDevicesRequest {

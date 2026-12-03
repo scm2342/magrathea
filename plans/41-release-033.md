@@ -62,6 +62,15 @@ Phase 8 starts after this release.
 - **Tests.** Unit tests of the agent (the state, no call to a node while disconnected, the setting `deny`, the
   restart); a VM test: disconnect from the CLI of a user, a reboot, the device stays disconnected and sends nothing
   to the nodes, connect (the renewal); the admin locks `deny`, and the agent connects again at its next connect.
+- **Done (2026-12-03), the agent, the CLI and the systemd installation:** the socket call `SetConnected`; the state
+  file `disconnected`; the order: the state, then the stop of the path unit and the service (else the path unit
+  starts Nebula again), then the last report; the loop stops a running step and waits; the connect: a short step
+  (the renewal, the configuration), then the start of the service and its path unit, then a report; the setting
+  `connection.user_disconnect` (gate `setting/user-disconnect`); `magrathea connect`, `magrathea disconnect`,
+  `magrathea status` through the socket; the admin sees "disconnected by the user"; the unit and the path unit have
+  the condition; the polkit rule for the two units. Tests: TestSwitch, TestPermitsDisconnect, TestSwitchRight,
+  TestPresenceDisconnected, TestSettingSinceFeatures, the VM test `switch`. Open: the TUI, the web GUI, the tray,
+  `magrathea up`, Android.
 
 ### 2.2 "Forget network" (ADR-0066, question 284; amended: 2.8)
 
@@ -206,8 +215,8 @@ this section applies.
   test runs "forget" on a host with a join file and reboots it.
 - **2.1, a required exit (P-09, question 294).** When `exit.mode` is `required` or the kill switch is on, the default
   of `connection.user_disconnect` is `deny`, unless an admin sets it (the release notes and `doc/admin/routing.md`).
-  Disconnect: stop Nebula, check that it stopped, write the state, send the report; an error leaves the device
-  connected. Connect: renew and get the configuration with the agreement of a second node (ADR-0043) before the start.
+  Disconnect: write the state, stop Nebula, check that it stopped, send the report; an error removes the state and
+  leaves the device connected (the state first: else the path unit of Nebula starts it again). Connect: renew and get the configuration with the agreement of a second node (ADR-0043) before the start.
   Without polkit, a switch of another user is refused with a clear text.
 - **2.1, the path unit (P-13).** The VM test checks after the reboot that the path unit is not failed and does not
   loop; else the agent keeps the state itself (the path unit also gets the condition).

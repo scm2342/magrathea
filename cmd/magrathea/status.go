@@ -88,6 +88,10 @@ func statusMain(fs *flag.FlagSet, x cmdIO) func() int {
 	return func() int {
 		b, err := os.ReadFile(filepath.Join(*dir, "agent.json"))
 		if errors.Is(err, os.ErrPermission) {
+			// Release 0.33 (plan 41 §2.1): a user who can not read the files gets the status of the agent socket.
+			if code, ok := statusFromSocket(frontendSocket(""), stdout, *peers); ok {
+				return code
+			}
 			fmt.Fprintf(stderr, "magrathea status: %v: status reads the state of the agent of the systemd installation; "+
 				"use sudo magrathea status (login, admin and exit use the agent socket without sudo; for magrathea up: "+
 				"-dir ~/%s)\n", err, upStateDir)
@@ -117,6 +121,9 @@ func statusMain(fs *flag.FlagSet, x cmdIO) func() int {
 		fmt.Fprintf(stdout, "Device:      %s (%s), network %s, state %s\n", st.DeviceName, st.DeviceID, st.NetworkName,
 			st.DeviceState)
 		fmt.Fprintf(stdout, "State:       %s\n", *dir)
+		if c := connectionLine(*dir); c != "" {
+			fmt.Fprintf(stdout, "Connection:  %s\n", c)
+		}
 		fmt.Fprintf(stdout, "Manifest:    %s\n", manifestLine(st.ManifestVersion, st.ManifestConfirmedV, st.ManifestConfirmedMs, time.Now()))
 		if l := entitlementsLine(*dir, st.ManifestVersion); l != "" {
 			fmt.Fprintf(stdout, "Signer:      %s\n", l)
@@ -209,6 +216,71 @@ func statusMain(fs *flag.FlagSet, x cmdIO) func() int {
 		}
 		return 0
 	}
+}
+
+// connectionLine describes the switch of the user (ADR-0066) from the file of the agent; empty: connected.
+func connectionLine(dir string) string {
+	b, err := os.ReadFile(filepath.Join(dir, "disconnected"))
+	if err != nil {
+		return ""
+	}
+	var st struct {
+		SinceMs int64  `json:"since_ms"`
+		By      string `json:"by"`
+	}
+	if json.Unmarshal(b, &st) != nil || st.SinceMs == 0 {
+		return ""
+	}
+	return admin.ConnectionText(&localv1.GetStatusResponse{DisconnectedMs: st.SinceMs, DisconnectedBy: st.By})
+}
+
+// statusFromSocket prints the status that the agent socket gives (a user who can not read the files of the agent;
+// release 0.33). ok is false when the socket does not answer.
+func statusFromSocket(path string, stdout io.Writer, peers bool) (int, bool) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	s, err := admin.DialSocket(ctx, path)
+	if err != nil {
+		return 0, false
+	}
+	st, err := s.Status(ctx)
+	if err != nil {
+		return 0, false
+	}
+	if st.GetNotJoined() {
+		fmt.Fprintln(stdout, "Device:      not joined yet (magrathea join, or the page \"Join a network\" of magrathea gui)")
+		return 0, true
+	}
+	fmt.Fprintf(stdout, "Device:      %s (%s), network %s, state %s\n", st.GetDeviceName(), st.GetDeviceId(),
+		st.GetNetworkName(), st.GetDeviceState())
+	fmt.Fprintf(stdout, "Agent:       the socket %s\n", path)
+	if c := admin.ConnectionText(st); c != "" {
+		fmt.Fprintf(stdout, "Connection:  %s\n", c)
+	}
+	now := time.Now()
+	for _, l := range admin.IdleNotices(st, now) {
+		fmt.Fprintf(stdout, "Confirm:     %s\n", l)
+	}
+	for _, c := range st.GetCertificates() {
+		label := strings.ToUpper(c.GetKind()[:1]) + c.GetKind()[1:] + ":"
+		until := time.UnixMilli(c.GetNotAfterMs())
+		fmt.Fprintf(stdout, "%-12s %s, valid until %s (%s)\n", label, strings.Join(c.GetAddresses(), " "),
+			until.Local().Format(time.DateTime), until.Sub(now).Round(time.Minute))
+	}
+	if st.GetNebulaRunning() {
+		direct, relay, none := admin.PathCounts(st.GetTunnels())
+		fmt.Fprintf(stdout, "Nebula:      running, %d tunnels (%d direct, %d through a relay, %d without a path yet)\n",
+			len(st.GetTunnels()), direct, relay, none)
+		if peers {
+			peerTable(stdout, st.GetTunnels())
+		}
+	} else {
+		fmt.Fprintf(stdout, "Nebula:      not running (%s)\n", st.GetNebulaError())
+	}
+	if d := st.GetDns(); d != nil {
+		fmt.Fprintf(stdout, "DNS:         %s %s\n", d.GetMode(), d.GetReason())
+	}
+	return 0, true
 }
 
 // dnsLine describes the overlay DNS of the current generation (plans/21, question 82).

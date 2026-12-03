@@ -72,6 +72,9 @@ const (
 	// LocalAgentServiceGetDebugProcedure is the fully-qualified name of the LocalAgentService's
 	// GetDebug RPC.
 	LocalAgentServiceGetDebugProcedure = "/magrathea.local.v1.LocalAgentService/GetDebug"
+	// LocalAgentServiceSetConnectedProcedure is the fully-qualified name of the LocalAgentService's
+	// SetConnected RPC.
+	LocalAgentServiceSetConnectedProcedure = "/magrathea.local.v1.LocalAgentService/SetConnected"
 	// LocalAgentServiceStartOnboardProcedure is the fully-qualified name of the LocalAgentService's
 	// StartOnboard RPC.
 	LocalAgentServiceStartOnboardProcedure = "/magrathea.local.v1.LocalAgentService/StartOnboard"
@@ -115,6 +118,9 @@ type LocalAgentServiceClient interface {
 	// with the device key), and its status with the queries of the debuggers.
 	SetDebug(context.Context, *connect.Request[v1.SetDebugRequest]) (*connect.Response[v1.SetDebugResponse], error)
 	GetDebug(context.Context, *connect.Request[v1.GetDebugRequest]) (*connect.Response[v1.GetDebugResponse], error)
+	// Release 0.33 (ADR-0066, ADR-0070, plan 41 §2.1): the user connects or disconnects this device. Disconnect stops
+	// Nebula, and the agent does not contact the server nodes until the connect (it sends one last report first).
+	SetConnected(context.Context, *connect.Request[v1.SetConnectedRequest]) (*connect.Response[v1.SetConnectedResponse], error)
 	// The guided onboarding (plan 40, ADR-0065): only while the device did not join (the agent in the mode "not joined").
 	// The members of the group of the socket can start a join; only the user who started it can watch, answer or
 	// cancel it. One join at a time.
@@ -207,6 +213,12 @@ func NewLocalAgentServiceClient(httpClient connect.HTTPClient, baseURL string, o
 			connect.WithSchema(localAgentServiceMethods.ByName("GetDebug")),
 			connect.WithClientOptions(opts...),
 		),
+		setConnected: connect.NewClient[v1.SetConnectedRequest, v1.SetConnectedResponse](
+			httpClient,
+			baseURL+LocalAgentServiceSetConnectedProcedure,
+			connect.WithSchema(localAgentServiceMethods.ByName("SetConnected")),
+			connect.WithClientOptions(opts...),
+		),
 		startOnboard: connect.NewClient[v1.StartOnboardRequest, v1.StartOnboardResponse](
 			httpClient,
 			baseURL+LocalAgentServiceStartOnboardProcedure,
@@ -248,6 +260,7 @@ type localAgentServiceClient struct {
 	setAdvanced       *connect.Client[v1.SetAdvancedRequest, v1.SetAdvancedResponse]
 	setDebug          *connect.Client[v1.SetDebugRequest, v1.SetDebugResponse]
 	getDebug          *connect.Client[v1.GetDebugRequest, v1.GetDebugResponse]
+	setConnected      *connect.Client[v1.SetConnectedRequest, v1.SetConnectedResponse]
 	startOnboard      *connect.Client[v1.StartOnboardRequest, v1.StartOnboardResponse]
 	watchOnboard      *connect.Client[v1.WatchOnboardRequest, v1.WatchOnboardResponse]
 	answerOnboard     *connect.Client[v1.AnswerOnboardRequest, v1.AnswerOnboardResponse]
@@ -314,6 +327,11 @@ func (c *localAgentServiceClient) GetDebug(ctx context.Context, req *connect.Req
 	return c.getDebug.CallUnary(ctx, req)
 }
 
+// SetConnected calls magrathea.local.v1.LocalAgentService.SetConnected.
+func (c *localAgentServiceClient) SetConnected(ctx context.Context, req *connect.Request[v1.SetConnectedRequest]) (*connect.Response[v1.SetConnectedResponse], error) {
+	return c.setConnected.CallUnary(ctx, req)
+}
+
 // StartOnboard calls magrathea.local.v1.LocalAgentService.StartOnboard.
 func (c *localAgentServiceClient) StartOnboard(ctx context.Context, req *connect.Request[v1.StartOnboardRequest]) (*connect.Response[v1.StartOnboardResponse], error) {
 	return c.startOnboard.CallUnary(ctx, req)
@@ -364,6 +382,9 @@ type LocalAgentServiceHandler interface {
 	// with the device key), and its status with the queries of the debuggers.
 	SetDebug(context.Context, *connect.Request[v1.SetDebugRequest]) (*connect.Response[v1.SetDebugResponse], error)
 	GetDebug(context.Context, *connect.Request[v1.GetDebugRequest]) (*connect.Response[v1.GetDebugResponse], error)
+	// Release 0.33 (ADR-0066, ADR-0070, plan 41 §2.1): the user connects or disconnects this device. Disconnect stops
+	// Nebula, and the agent does not contact the server nodes until the connect (it sends one last report first).
+	SetConnected(context.Context, *connect.Request[v1.SetConnectedRequest]) (*connect.Response[v1.SetConnectedResponse], error)
 	// The guided onboarding (plan 40, ADR-0065): only while the device did not join (the agent in the mode "not joined").
 	// The members of the group of the socket can start a join; only the user who started it can watch, answer or
 	// cancel it. One join at a time.
@@ -452,6 +473,12 @@ func NewLocalAgentServiceHandler(svc LocalAgentServiceHandler, opts ...connect.H
 		connect.WithSchema(localAgentServiceMethods.ByName("GetDebug")),
 		connect.WithHandlerOptions(opts...),
 	)
+	localAgentServiceSetConnectedHandler := connect.NewUnaryHandler(
+		LocalAgentServiceSetConnectedProcedure,
+		svc.SetConnected,
+		connect.WithSchema(localAgentServiceMethods.ByName("SetConnected")),
+		connect.WithHandlerOptions(opts...),
+	)
 	localAgentServiceStartOnboardHandler := connect.NewUnaryHandler(
 		LocalAgentServiceStartOnboardProcedure,
 		svc.StartOnboard,
@@ -502,6 +529,8 @@ func NewLocalAgentServiceHandler(svc LocalAgentServiceHandler, opts ...connect.H
 			localAgentServiceSetDebugHandler.ServeHTTP(w, r)
 		case LocalAgentServiceGetDebugProcedure:
 			localAgentServiceGetDebugHandler.ServeHTTP(w, r)
+		case LocalAgentServiceSetConnectedProcedure:
+			localAgentServiceSetConnectedHandler.ServeHTTP(w, r)
 		case LocalAgentServiceStartOnboardProcedure:
 			localAgentServiceStartOnboardHandler.ServeHTTP(w, r)
 		case LocalAgentServiceWatchOnboardProcedure:
@@ -565,6 +594,10 @@ func (UnimplementedLocalAgentServiceHandler) SetDebug(context.Context, *connect.
 
 func (UnimplementedLocalAgentServiceHandler) GetDebug(context.Context, *connect.Request[v1.GetDebugRequest]) (*connect.Response[v1.GetDebugResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.local.v1.LocalAgentService.GetDebug is not implemented"))
+}
+
+func (UnimplementedLocalAgentServiceHandler) SetConnected(context.Context, *connect.Request[v1.SetConnectedRequest]) (*connect.Response[v1.SetConnectedResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.local.v1.LocalAgentService.SetConnected is not implemented"))
 }
 
 func (UnimplementedLocalAgentServiceHandler) StartOnboard(context.Context, *connect.Request[v1.StartOnboardRequest]) (*connect.Response[v1.StartOnboardResponse], error) {

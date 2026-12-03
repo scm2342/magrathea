@@ -68,7 +68,40 @@ func (a *Agent) Run(ctx context.Context) error {
 	c := a.newClient()
 	backoff := time.Second
 	for ctx.Err() == nil {
-		err := a.Step(ctx, c, a.pollWait(a.opt.Now()))
+		// ADR-0066: disconnected by the user: no contact with the server nodes until the connect.
+		if _, off := a.disconnected(); off {
+			select {
+			case <-ctx.Done():
+			case <-a.switchCh:
+			}
+			continue
+		}
+		wait := a.pollWait(a.opt.Now())
+		starting := a.startPending.Load()
+		if starting {
+			wait = time.Second // after a connect: the renewal and the configuration first, then Nebula
+		}
+		sctx, cancel := context.WithCancel(ctx)
+		a.stepCancel.Store(&cancel)
+		err := a.Step(sctx, c, wait)
+		a.stepCancel.Store(nil)
+		cancel()
+		if _, off := a.disconnected(); off {
+			continue // a disconnect during the step: its result does not count
+		}
+		if err == nil && starting {
+			if serr := a.opt.Switcher.StartNebula(ctx); serr != nil {
+				a.log.Warn("the start of Nebula after the connect", "error", serr)
+			} else {
+				a.startPending.Store(false)
+				// The report without the disconnect at once (the admin sees the device as connected again).
+				version := uint64(0)
+				if b := a.currentBundle(); b != nil {
+					version = b.GetConfigVersion()
+				}
+				a.report(ctx, c, version, "")
+			}
+		}
 		a.m.steps.WithLabelValues(result(err)).Inc()
 		if err != nil {
 			a.log.Warn("agent step", "error", err, "retry_in", backoff)
@@ -231,6 +264,9 @@ func (a *Agent) posture(version uint64) *apiv1.Posture {
 	o := a.loadOverrides()
 	p := &apiv1.Posture{Advanced: o.Advanced, ConfigVersion: version, Platform: runtime.GOOS + "/" + runtime.GOARCH,
 		Features: devfeature.Report(), KeyProtection: keyProtection(a.keys, a.opt.Dir)}
+	if st, off := a.disconnected(); off {
+		p.DisconnectedMs = st.SinceMs // ADR-0066: the last report before the silent disconnect
+	}
 	eff := effective(b, o)
 	for _, d := range settings.Catalogue {
 		e := eff[d.Key]

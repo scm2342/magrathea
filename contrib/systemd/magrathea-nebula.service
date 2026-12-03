@@ -5,6 +5,8 @@ Wants=network-online.target
 # ADR-0062: only the wrapping key of the Nebula key (not of the signing key).
 Requires=magrathea-agent-key.service
 After=magrathea-agent-key.service
+# ADR-0066: not while the user disconnected the device (the path unit would start it again).
+ConditionPathExists=!/var/lib/magrathea/disconnected
 
 [Service]
 Type=notify

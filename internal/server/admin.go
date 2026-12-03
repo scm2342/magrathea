@@ -140,8 +140,9 @@ func (a *adminService) ListDevices(ctx context.Context, req *connect.Request[api
 		}
 		dev.CustomSettings, dev.PostureReportedMs = custom.Bool, reported.Int64
 		if ps := (&apiv1.Posture{}); len(posture) > 0 && proto.Unmarshal(posture, ps) == nil {
-			dev.AgentVersion = ps.GetAgentVersion()   // release 0.19 (plan 33)
-			dev.KeyProtection = ps.GetKeyProtection() // ADR-0062
+			dev.AgentVersion = ps.GetAgentVersion()     // release 0.19 (plan 33)
+			dev.KeyProtection = ps.GetKeyProtection()   // ADR-0062
+			dev.DisconnectedMs = ps.GetDisconnectedMs() // ADR-0066
 		}
 		if err := s.cfg.State.QueryRowContext(ctx, `SELECT lifetime_ms FROM unmanaged_devices WHERE device_id = ?`, id).
 			Scan(&dev.UnmanagedLifetimeMs); err != nil && !errors.Is(err, sql.ErrNoRows) {

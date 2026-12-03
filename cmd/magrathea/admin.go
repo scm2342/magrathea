@@ -2030,12 +2030,12 @@ func settingAdmin(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmd
 					if e.GetPriority() != 0 {
 						layer += fmt.Sprintf(" (priority %d)", e.GetPriority())
 					}
-					fmt.Fprintf(stdout, "%-30s %-20s %-30s %s\n", layer, e.GetKey(), dash(e.GetValue()), dash(e.GetRule()))
+					fmt.Fprintf(stdout, "%-30s %-26s %-30s %s\n", layer, e.GetKey(), dash(e.GetValue()), dash(e.GetRule()))
 				}
 				if *device != "" {
 					fmt.Fprintf(stdout, "\nEffective settings of %s:\n", *device)
 					for _, e := range l.GetEffective() {
-						fmt.Fprintf(stdout, "  %-20s %-30s %-9s from %s\n", e.GetKey(), e.GetValue(), e.GetRule(), e.GetSource())
+						fmt.Fprintf(stdout, "  %-26s %-30s %-9s from %s\n", e.GetKey(), e.GetValue(), e.GetRule(), e.GetSource())
 					}
 					for _, x := range l.GetConflicts() {
 						fmt.Fprintln(stdout, "  Conflict: "+x)

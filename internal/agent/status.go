@@ -26,6 +26,11 @@ func (a *Agent) Status() *localv1.GetStatusResponse {
 	out := &localv1.GetStatusResponse{DeviceId: a.state.DeviceID, DeviceName: a.state.DeviceName,
 		NetworkName: a.state.NetworkName, DeviceState: a.state.DeviceState}
 	a.mu.RUnlock()
+	// ADR-0066: the switch of the user.
+	if st, off := a.disconnected(); off {
+		out.DisconnectedMs, out.DisconnectedBy = st.SinceMs, st.By
+	}
+	out.DisconnectPermitted = a.opt.Switcher != nil && a.disconnectPermitted()
 	out.Dns = &localv1.LocalDNS{Mode: zone.ModeOff, Reason: "no dns.json in the current generation"}
 	if f := a.dnsCurrent(); f != nil {
 		out.Dns.Mode, out.Dns.Reason = f.Mode, f.Reason

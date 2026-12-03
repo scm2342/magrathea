@@ -422,12 +422,18 @@ in
             extraGroups = [ "magrathea-settings" ];
           }))
         ];
-        systemd.services.magrathea-nebula = nebulaUnit "Magrathea Nebula" cfg.agent.dataDir "magrathea";
-        systemd.paths.magrathea-nebula = pathUnit "${cfg.agent.dataDir}/current/nebula.yml" "magrathea-nebula.service";
+        # ADR-0066: the unit does not start while the user disconnected the device (its path unit would start it).
+        systemd.services.magrathea-nebula = lib.recursiveUpdate (nebulaUnit "Magrathea Nebula" cfg.agent.dataDir "magrathea") {
+          unitConfig.ConditionPathExists = "!${cfg.agent.dataDir}/disconnected";
+        };
+        # ADR-0066: off while the user disconnected the device (the agent stops and starts it with the service).
+        systemd.paths.magrathea-nebula = lib.recursiveUpdate (pathUnit "${cfg.agent.dataDir}/current/nebula.yml" "magrathea-nebula.service") {
+          unitConfig.ConditionPathExists = "!${cfg.agent.dataDir}/disconnected";
+        };
         systemd.services.magrathea-agent =
           lib.recursiveUpdate
             (magratheaUnit "Magrathea agent"
-              ("${bin} agent ${agentFlags} -socket /run/magrathea-agent/agent.sock -socket-group magrathea-users -settings-group magrathea-settings${lib.optionalString cfg.agent.polkit " -polkit"} -metrics-listen '${cfg.agent.metricsListen}'"
+              ("${bin} agent ${agentFlags} -socket /run/magrathea-agent/agent.sock -socket-group magrathea-users -settings-group magrathea-settings -nebula-unit magrathea-nebula.service${lib.optionalString cfg.agent.polkit " -polkit"} -metrics-listen '${cfg.agent.metricsListen}'"
                 + lib.optionalString (cfg.agent.nebulaPort != null) " -listen-port ${toString cfg.agent.nebulaPort}")
               "magrathea-agent"
               cfg.agent.dataDir
@@ -473,9 +479,10 @@ in
         networking.dhcpcd.denyInterfaces = [ cfg.agent.tunDev ];
         # The overlay DNS (plans/21, question 86): the same rule as contrib/polkit (magrathea install). ADR-0069:
         # polkit decides the agent socket calls of the other users (the actions of the agent).
-        security.polkit = lib.mkIf (cfg.agent.dns || cfg.agent.polkit) {
+        # ADR-0066: the same file has the rule of the switch (the agent starts and stops magrathea-nebula).
+        security.polkit = {
           enable = lib.mkDefault true;
-          extraConfig = lib.mkIf cfg.agent.dns (builtins.readFile ../contrib/polkit/50-magrathea.rules);
+          extraConfig = builtins.readFile ../contrib/polkit/50-magrathea.rules;
         };
         environment.systemPackages = lib.optional cfg.agent.polkit (
           pkgs.runCommand "magrathea-agent-polkit" { } ''

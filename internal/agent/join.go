@@ -227,6 +227,10 @@ func (a *Agent) joined(r *apiv1.EnrollResponse, d *signv1.Descriptor, chain *man
 		Fingerprint: hex.EncodeToString(d.GetNetworkFingerprint()), NodeID: d.GetIssuerNodeId(), Endpoints: d.GetEndpoints(),
 		Pins: d.GetPins(), DeviceState: stateName(r.GetState()), APIPort: apiPort(d.GetEndpoints()),
 		KeysCreatedMs: a.opt.Now().UnixMilli()}
+	// ADR-0070 (P-02): the user of the socket who joined the host may switch and forget it.
+	if o := a.onboardOwner.Load(); o != nil && *o != "0" && *o != strconv.Itoa(a.ownUID) {
+		a.state.JoinedBy = *o
+	}
 	for _, s := range chain.Signed(0) {
 		b, err := proto.Marshal(s)
 		if err != nil {

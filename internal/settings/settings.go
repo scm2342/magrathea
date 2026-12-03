@@ -163,6 +163,10 @@ func mtu(raw string) (string, error) {
 
 // Catalogue is the settings of release 0.8 (plans/24, question 105), sorted by key.
 var Catalogue = []Def{
+	// Release 0.33 (ADR-0066, ADR-0070): the user may disconnect the device (Nebula off, the agent silent); deny keeps
+	// it always on. With exit.mode required or the kill switch on, the default is deny (the agent decides it, P-09).
+	{Key: "connection.user_disconnect", Default: `"allow"`, Rule: Simple, check: oneOf("allow", "deny"),
+		Since: "setting/user-disconnect", Doc: "the user may disconnect the device (allow, deny: always on)"},
 	{Key: "dns.mode", Default: `"split"`, Rule: Advanced, check: oneOf("split", "full", "off"),
 		Doc: "split: only the overlay zone; full: all names to dns.servers; off: Magrathea does not change the DNS"},
 	{Key: "dns.search", Default: `[]`, Rule: Advanced, check: list(8, false, nameItem), Doc: "search domains of the overlay link"},

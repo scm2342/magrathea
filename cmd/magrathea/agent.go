@@ -301,6 +301,8 @@ func agentMain(fs *flag.FlagSet, x cmdIO) func() int {
 	agentSocket := fs.String("socket", defaultSocket, "agent socket `file` for local frontends (empty: none)")
 	socketGroup := fs.String("socket-group", "", "group of the users that can use the agent socket")
 	settingsGroup := fs.String("settings-group", "", "group of the users that can change the settings of this host through the socket (root and the user of the agent can always)")
+	nebulaUnit := fs.String("nebula-unit", "", "the systemd unit of Nebula: the user can disconnect and connect the device "+
+		"(the agent stops and starts the unit; ADR-0066)")
 	usePolkit := fs.Bool("polkit", false, "polkit decides the socket calls of other users (the socket gets the mode 0666; ADR-0069); "+
 		"without polkit or its policy file, only root and the groups")
 	logFlags := addLogFlags(fs)
@@ -328,6 +330,9 @@ func agentMain(fs *flag.FlagSet, x cmdIO) func() int {
 			SocketPath: *agentSocket, SocketGroup: *socketGroup, SettingsGroup: *settingsGroup, Polkit: *usePolkit,
 			Registry: reg, DeadMan: *deadMan, NoDNS: !*dns,
 			ListenPort: *listenPort}
+		if *nebulaUnit != "" {
+			opts.Switcher = agent.SystemdSwitcher{Unit: *nebulaUnit}
+		}
 		a := agent.New(opts)
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer stop()

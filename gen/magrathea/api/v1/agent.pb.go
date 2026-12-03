@@ -863,8 +863,11 @@ type Posture struct {
 	// ADR-0062 (release 0.31): the protection of the keys of the device: tpm (the wrapping keys sealed with the TPM and
 	// the host key), host (the host key of systemd only), none (plain files); empty: an agent before 0.31.
 	KeyProtection string `protobuf:"bytes,8,opt,name=key_protection,json=keyProtection,proto3" json:"key_protection,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	// Release 0.33 (ADR-0066): the user disconnected this device at this time (ms; 0: connected). The last report
+	// before the silent disconnect has it.
+	DisconnectedMs int64 `protobuf:"varint,9,opt,name=disconnected_ms,json=disconnectedMs,proto3" json:"disconnected_ms,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *Posture) Reset() {
@@ -951,6 +954,13 @@ func (x *Posture) GetKeyProtection() string {
 		return x.KeyProtection
 	}
 	return ""
+}
+
+func (x *Posture) GetDisconnectedMs() int64 {
+	if x != nil {
+		return x.DisconnectedMs
+	}
+	return 0
 }
 
 type ReportStatusResponse struct {
@@ -1052,7 +1062,7 @@ const file_magrathea_api_v1_agent_proto_rawDesc = "" +
 	"\x0frollback_reason\x18\x03 \x01(\tR\x0erollbackReason\x12#\n" +
 	"\ragent_version\x18\x04 \x01(\tR\fagentVersion\x12%\n" +
 	"\x0enebula_version\x18\x05 \x01(\tR\rnebulaVersion\x12\x18\n" +
-	"\aposture\x18\x06 \x01(\fR\aposture\"\xc0\x02\n" +
+	"\aposture\x18\x06 \x01(\fR\aposture\"\xe9\x02\n" +
 	"\aPosture\x12\x1a\n" +
 	"\badvanced\x18\x01 \x01(\bR\badvanced\x127\n" +
 	"\toverrides\x18\x02 \x03(\v2\x19.magrathea.api.v1.SettingR\toverrides\x125\n" +
@@ -1061,7 +1071,8 @@ const file_magrathea_api_v1_agent_proto_rawDesc = "" +
 	"\bplatform\x18\x05 \x01(\tR\bplatform\x12\x1a\n" +
 	"\bfeatures\x18\x06 \x03(\tR\bfeatures\x12#\n" +
 	"\ragent_version\x18\a \x01(\tR\fagentVersion\x12%\n" +
-	"\x0ekey_protection\x18\b \x01(\tR\rkeyProtection\"\x16\n" +
+	"\x0ekey_protection\x18\b \x01(\tR\rkeyProtection\x12'\n" +
+	"\x0fdisconnected_ms\x18\t \x01(\x03R\x0edisconnectedMs\"\x16\n" +
 	"\x14ReportStatusResponse2\xa7\x04\n" +
 	"\fAgentService\x12Z\n" +
 	"\vWatchConfig\x12$.magrathea.api.v1.WatchConfigRequest\x1a%.magrathea.api.v1.WatchConfigResponse\x12H\n" +

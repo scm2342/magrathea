@@ -1,5 +1,7 @@
 [Unit]
 Description=Start Nebula when /var/lib/magrathea/current/nebula.yml exists
+# ADR-0066: off while the user disconnected the device (the agent stops and starts it with the service).
+ConditionPathExists=!/var/lib/magrathea/disconnected
 
 [Path]
 PathExists=/var/lib/magrathea/current/nebula.yml

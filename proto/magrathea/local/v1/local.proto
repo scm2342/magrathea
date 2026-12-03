@@ -37,6 +37,9 @@ service LocalAgentService {
   // with the device key), and its status with the queries of the debuggers.
   rpc SetDebug(SetDebugRequest) returns (SetDebugResponse);
   rpc GetDebug(GetDebugRequest) returns (GetDebugResponse);
+  // Release 0.33 (ADR-0066, ADR-0070, plan 41 §2.1): the user connects or disconnects this device. Disconnect stops
+  // Nebula, and the agent does not contact the server nodes until the connect (it sends one last report first).
+  rpc SetConnected(SetConnectedRequest) returns (SetConnectedResponse);
   // The guided onboarding (plan 40, ADR-0065): only while the device did not join (the agent in the mode "not joined").
   // The members of the group of the socket can start a join; only the user who started it can watch, answer or
   // cancel it. One join at a time.
@@ -204,7 +207,18 @@ message GetStatusResponse {
   bool config_failed = 18;
   // Plan 40 (ADR-0065): the device did not join yet; the agent offers only the guided onboarding.
   bool not_joined = 19;
+  // Release 0.33 (ADR-0066): the time of the disconnect by a user (ms; 0: connected), the user, and whether this
+  // device permits a disconnect (the setting connection.user_disconnect; false: always on).
+  int64 disconnected_ms = 20;
+  string disconnected_by = 21;
+  bool disconnect_permitted = 22;
 }
+
+message SetConnectedRequest {
+  bool connected = 1;
+}
+
+message SetConnectedResponse {}
 
 message WatchStatusRequest {
   string known_hash = 1; // the hash of the last answer; empty: the status at once

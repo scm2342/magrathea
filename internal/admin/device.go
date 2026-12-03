@@ -268,6 +268,21 @@ func (s *Socket) SetAdvanced(ctx context.Context, on, confirmed bool) (*localv1.
 	return resp.Msg.GetSettings(), nil
 }
 
+// SetConnected connects or disconnects this device (release 0.33, ADR-0066).
+func (s *Socket) SetConnected(ctx context.Context, connected bool) error {
+	_, err := s.local.SetConnected(ctx, connect.NewRequest(&localv1.SetConnectedRequest{Connected: connected}))
+	return err
+}
+
+// ConnectionText describes the switch of the user in the status (ADR-0066): empty when connected.
+func ConnectionText(st *localv1.GetStatusResponse) string {
+	if st.GetDisconnectedMs() == 0 {
+		return ""
+	}
+	return "disconnected by " + st.GetDisconnectedBy() + " at " +
+		time.UnixMilli(st.GetDisconnectedMs()).Local().Format(time.DateTime) + " (magrathea connect)"
+}
+
 func (s *Socket) Status(ctx context.Context) (*localv1.GetStatusResponse, error) {
 	resp, err := s.local.GetStatus(ctx, connect.NewRequest(&localv1.GetStatusRequest{}))
 	if err != nil {

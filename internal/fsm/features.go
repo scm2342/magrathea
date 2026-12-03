@@ -72,9 +72,11 @@ var otherFeatures = []string{featurePolicyNode, featureHostNames, featureDeviceP
 	featureTokenProof, featurePasskeyApproval,
 	featureRiskGroups, featureAuditChain, featureVoteKey, featureTokenAddress,
 	featureLeaseRelease, featureLeaseSize, featureAutoRestricted, featureDebugMode, featureEntitlements,
-	featureIssueLog, featureFixes0231, featureFixes024, featureFixes0251, featureFixes030}
+	featureIssueLog, featureFixes0231, featureFixes024, featureFixes0251, featureFixes030, featureUserDisconnect}
 
 const (
+	// featureUserDisconnect: the key connection.user_disconnect of the settings (release 0.33, ADR-0066, P-11).
+	featureUserDisconnect = "setting/user-disconnect"
 	// featurePolicyNode: the selector node:<name> (plans/17, question 116).
 	featurePolicyNode = "policy/node"
 	// featureHostNames: devices and server nodes share the names (plan 26).

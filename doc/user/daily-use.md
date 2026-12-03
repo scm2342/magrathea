@@ -44,6 +44,22 @@ as `magrathea exit`. The TUI has the keys `t` (one tunnel) and `T` (all) in "Thi
 Network (tap a peer). The agent writes each close into its log. It is a function of this device only: no change of
 the network, no review.
 
+## Connect and disconnect (release 0.33)
+
+```sh
+magrathea disconnect     # Nebula stops; no tunnels, no names of the zone, no exit node
+magrathea connect        # the agent renews the certificates, gets the configuration, then starts Nebula
+```
+
+A disconnect stays after a restart and a reboot, until you connect again. While the device is disconnected, the
+agent does not contact the network at all (it sends one last report "disconnected by the user" first), so your admin
+sees the device as "disconnected by the user". After a long disconnect the certificates can be expired: the connect
+renews them first; after the idle limit of your network you must log in on the device (refer to
+[Your account](account.md)). `magrathea status` shows the line "Connection". The user who joined the device, root and
+the members of `magrathea-users` can switch; another user of the host needs the password of an admin (polkit). Your
+admin can keep a device always on (the setting `connection.user_disconnect`): then `magrathea disconnect` says
+"always on". Tested in the VM test `switch` (the systemd installation).
+
 ## Your devices
 
 `magrathea admin device list` (after `magrathea login`) shows your devices, also without a role: the state, the

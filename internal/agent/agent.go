@@ -60,6 +60,9 @@ type State struct {
 	APIPort         int      `json:"api_port"`        // port of the API on the overlay address of the node
 	KeyEpoch        uint64   `json:"key_epoch"`       // epoch of the current keys (key rotation, plans/16)
 	KeysCreatedMs   int64    `json:"keys_created_ms"` // time of the current keys
+	// JoinedBy is the UID of the user of the socket who joined the host (ADR-0070, P-02: that user may switch and
+	// forget); empty: root, the agent or a frontend without the socket joined it.
+	JoinedBy string `json:"joined_by,omitempty"`
 	// FailedConfigHash (hex) is a configuration that failed the dead-man check (plans/18). The agent does not
 	// apply it again; the long-poll waits for another configuration.
 	FailedConfigHash string `json:"failed_config_hash,omitempty"`
@@ -96,6 +99,8 @@ type Options struct {
 	// overrides, the advanced mode, the exit node; F26 of the security review). Root and the user of the agent can
 	// always. Empty: only these.
 	SettingsGroup string
+	// Switcher stops and starts Nebula for the switch of the user (ADR-0066); nil: this mode has no switch.
+	Switcher Switcher
 	// Polkit: polkit decides the calls of the users that are not root, the user of the agent or a member of the
 	// groups; the socket then has the mode 0666 (ADR-0069). False: the groups only (mode 0660).
 	Polkit   bool
@@ -125,9 +130,16 @@ type Agent struct {
 	// onboardOwner is the user of the socket of the current guided onboarding (S-52: the owner of an access request);
 	// nil: no socket.
 	onboardOwner atomic.Pointer[string]
-	authz        authz           // the checks of the socket calls (ADR-0069)
-	mu           sync.RWMutex    // the chain and the manifest version: the loop writes, the socket reads
-	clock        apiclient.Clock // clock of the node - local clock: the time of signed requests (plans/16)
+	authz        authz // the checks of the socket calls (ADR-0069)
+	// The switch (ADR-0066): one change at a time; the loop waits on switchCh; startPending: start Nebula after the
+	// next step; stepCancel stops a running step at a disconnect.
+	switchMu     sync.Mutex
+	switchCh     chan struct{}
+	startPending atomic.Bool
+	stepCancel   atomic.Pointer[context.CancelFunc]
+	lastReportFn func(context.Context) // tests: the last report before a disconnect
+	mu           sync.RWMutex          // the chain and the manifest version: the loop writes, the socket reads
+	clock        apiclient.Clock       // clock of the node - local clock: the time of signed requests (plans/16)
 	opt          Options
 	gens         generation.Store
 	state        *State
@@ -211,6 +223,7 @@ func New(opt Options) *Agent {
 	a := &Agent{opt: opt, keys: opt.Keys, nebula: opt.Nebula, gens: generation.Store{Base: opt.Dir},
 		log: slog.New(newRingHandler(opt.Log.Handler(), ring)), stub: zone.NewStub(), dnsCh: make(chan struct{}, 1),
 		ownUID: os.Getuid(), logs: ring, debug: debugRun{known: map[string]bool{}}, keysErr: keysErr}
+	a.switchCh = make(chan struct{}, 1)
 	a.authz = authz{procStart: polkit.ProcStartTime, cache: map[string]time.Time{}, busy: map[uint32]int{}, now: opt.Now}
 	if opt.Polkit {
 		a.authz.pk = &polkit.Checker{}

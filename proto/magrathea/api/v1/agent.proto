@@ -126,6 +126,9 @@ message Posture {
   // ADR-0062 (release 0.31): the protection of the keys of the device: tpm (the wrapping keys sealed with the TPM and
   // the host key), host (the host key of systemd only), none (plain files); empty: an agent before 0.31.
   string key_protection = 8;
+  // Release 0.33 (ADR-0066): the user disconnected this device at this time (ms; 0: connected). The last report
+  // before the silent disconnect has it.
+  int64 disconnected_ms = 9;
 }
 
 message ReportStatusResponse {}

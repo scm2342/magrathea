@@ -90,6 +90,9 @@ func (c *Client) SetDebugSession(ctx context.Context, deviceID string, until tim
 // PresenceText describes whether the device is connected (release 0.19, plan 33): "online via n1, n2", "seen 3h
 // ago", or "" (never seen, or the view is off, or no right to see it).
 func PresenceText(d *apiv1.Device, now time.Time) string {
+	if ms := d.GetDisconnectedMs(); ms > 0 { // ADR-0066: the user disconnected it; the agent is silent
+		return "disconnected by the user " + agoText(now.Sub(time.UnixMilli(ms))) + " ago"
+	}
 	if v := d.GetSeenVia(); len(v) > 0 {
 		return "online via " + strings.Join(v, ", ")
 	}

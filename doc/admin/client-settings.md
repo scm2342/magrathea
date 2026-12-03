@@ -19,7 +19,15 @@ magrathea admin setting clear -group remote tun.mtu
   a local network with the same prefix, refer to [Routing](routing.md#subnet-gateways)), and `listen.port` and
   `listen.advertise` (refer to the next item); from release 0.28 `punchy` (`off`: the device does not punch holes
   for direct tunnels; refer to [Server nodes](server-nodes.md#direct-paths-first-release-028); the setting needs
-  release 0.28 on all server nodes; before release 0.30 the agent kept `punch` and `respond` of the node on, S-34).
+  release 0.28 on all server nodes; before release 0.30 the agent kept `punch` and `respond` of the node on, S-34);
+  from release 0.33 `connection.user_disconnect` (refer to the next item).
+- `connection.user_disconnect` (release 0.33, ADR-0066): `allow` (the default) lets the user disconnect the device
+  (`magrathea disconnect`); `deny` keeps it always on. On a device with
+  `exit.mode required` or the kill switch on, the default is `deny`, unless an admin sets the key. Example:
+  `magrathea admin setting set -network -rule locked connection.user_disconnect deny`. The agent knows the value
+  from its last configuration: a lock that comes while a device is disconnected applies at its next connect. It is
+  not a security control: root on the device can always stop Nebula. The setting needs release 0.33 on all server
+  nodes (the gate). Tested in the VM test `switch`.
 - `listen.port` and `listen.advertise` (from release 0.15; only the admin; risk medium, locked: high): a device
   behind a port forward of its router (for example a home server). `listen.port` is the UDP port of Nebula on the
   device (default `0`: random); `listen.advertise` is the public address with the port of the forward (a list of

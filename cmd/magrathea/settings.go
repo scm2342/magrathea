@@ -86,7 +86,7 @@ func settingsMain(fs *flag.FlagSet, x cmdIO) func() int {
 		}
 		fmt.Fprintf(stdout, "Advanced mode: %s\n", mode)
 		for _, l := range out.GetSettings() {
-			line := fmt.Sprintf("  %-20s %-30s %-9s from %s", l.GetKey(), l.GetValue(), l.GetRule(), l.GetSource())
+			line := fmt.Sprintf("  %-26s %-30s %-9s from %s", l.GetKey(), l.GetValue(), l.GetRule(), l.GetSource())
 			if l.GetOverride() != "" && !l.GetApplies() {
 				line += "  (your value " + l.GetOverride() + " is not in use: " + l.GetRule() + ")"
 			}

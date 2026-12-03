@@ -1,11 +1,13 @@
 package fsm
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	"github.com/scm2342/magrathea/internal/settings"
 	"github.com/scm2342/magrathea/internal/statemodel"
 )
 
@@ -150,4 +152,23 @@ func TestIdleMaximum(t *testing.T) {
 		"longer than the maximum")
 	mustApply(t, n.apply(n.changeSet(n.owner, ops(&raftv1.SetIdleLimit{SubjectId: n.owner.user,
 		IdleMs: statemodel.IdleMaximum.Milliseconds(), ConfirmMs: -1}), nil)))
+}
+
+// TestSettingSinceFeatures (release 0.33, P-11 of the review of plan 41): each Since of the catalogue is a feature
+// that the server nodes report; else the key could never pass the gate.
+func TestSettingSinceFeatures(t *testing.T) {
+	have := Features()
+	n := 0
+	for _, d := range settings.Catalogue {
+		if d.Since == "" {
+			continue
+		}
+		n++
+		if !slices.Contains(have, d.Since) {
+			t.Errorf("%s: the feature %s is not reported by the nodes", d.Key, d.Since)
+		}
+	}
+	if n < 2 {
+		t.Errorf("%d keys with Since: punchy and connection.user_disconnect have it", n)
+	}
 }

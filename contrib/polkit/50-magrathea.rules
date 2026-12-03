@@ -1,11 +1,21 @@
 // Magrathea (plans/21, question 86): `magrathea nebula` (user magrathea-nebula) sets the link DNS of
 // systemd-resolved for the Nebula interface: the stub resolver of the agent or of the server node (plan 26) for the
-// overlay zone. Only these three actions, only this user. The agent and the node (user magrathea) get nothing.
+// overlay zone. Only these three actions, only this user. The agent and the node (user magrathea) get nothing of it.
 polkit.addRule(function(action, subject) {
   if (subject.user == "magrathea-nebula" &&
       (action.id == "org.freedesktop.resolve1.set-dns-servers" ||
        action.id == "org.freedesktop.resolve1.set-domains" ||
        action.id == "org.freedesktop.resolve1.revert")) {
+    return polkit.Result.YES;
+  }
+});
+
+// Release 0.33 (ADR-0066): the agent of a device (user magrathea) stops and starts the unit of Nebula for the switch
+// "connected / disconnected" of the user, and its path unit. Only these two verbs, only these two units.
+polkit.addRule(function(action, subject) {
+  if (subject.user == "magrathea" && action.id == "org.freedesktop.systemd1.manage-units" &&
+      (action.lookup("unit") == "magrathea-nebula.service" || action.lookup("unit") == "magrathea-nebula.path") &&
+      (action.lookup("verb") == "start" || action.lookup("verb") == "stop")) {
     return polkit.Result.YES;
   }
 });
