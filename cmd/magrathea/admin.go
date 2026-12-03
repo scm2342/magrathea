@@ -79,12 +79,12 @@ Commands (Phase 1; each change is a change set, signed with the key of this devi
   node add [-voter | -nonvoter] [-root-key <file> | -root-detached] <request file>
                                       add a server node (critical; the request comes from magrathea server prepare-join)
   node promote|demote|remove [-root-key <file> | -root-detached] <name>
+                                      make a node a voter or a non-voter, or remove it (critical)
   node rotate-ca [-root-key <file> | -root-detached] <name>
+                                      sign the new CA of a node with the offline root (ADR-0047; high)
   node rotate-keys [-root-key <file> | -root-detached] <name>
                                       new keys of a node (ADR-0048; high); with an offline root, again with the
                                       root to sign the proposed keys
-                                      sign the new CA of a node with the offline root (ADR-0047; high)
-                                      make a node a voter or a non-voter, or remove it (critical)
   node credentials [-root-key <file> | -root-detached] <name> on|off
                                       a credential node checks logins (critical; off: a new credential key)
   node credential-roles [-root-key <file> | -root-detached]

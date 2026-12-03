@@ -904,17 +904,22 @@ Each finding of the round goes into release 0.33 (a security release; no patch r
   page gets the text by a POST, not in the URL; the frontends warn.
 - [ ] S-85 (low, P-A; C-03, D-06): `/readyz` of the edge is ready with the bundle of one network of several. Fix:
   ready when each attached network has a bundle (or the peers had the time).
-- [ ] S-86 (low, P-DOC; C-04): the minimal build has no `magrathea debug`; `doc/admin/debug.md` sends service devices
+- [x] S-86 (low, P-DOC; C-04): the minimal build has no `magrathea debug`; `doc/admin/debug.md` sends service devices
   to it. Fix: the page names the full build for it.
+  Done (0.33): `doc/admin/debug.md` says that `magrathea debug` is in the full build, and what the minimal build does.
 - [ ] S-87 (low, P-RES; C-05): `magrathea connect` reports success for a `disconnected` file that the agent can not
   read, while the units keep Nebula stopped. Fix: the agent treats a damaged file as "disconnected" and the connect
   removes it.
-- [ ] S-88 (low, P-DOC; C-06): the example of `doc/admin/webhooks.md` writes the secret with the umask mode. Fix:
+- [x] S-88 (low, P-DOC; C-06): the example of `doc/admin/webhooks.md` writes the secret with the umask mode. Fix:
   `umask 077`.
-- [ ] S-89 (low, P-DOC; D-05): `doc/admin/webhooks.md` does not say which bytes are the HMAC secret (the file without
+  Done (0.33): the example uses `umask 077`.
+- [x] S-89 (low, P-DOC; D-05): `doc/admin/webhooks.md` does not say which bytes are the HMAC secret (the file without
   its line end). Fix: the sentence and the example.
-- [ ] S-90 (low, P-DOC; D-07, E-05): the usage of the minimal build offers `install [-server]`; no usage lists
+  Done (0.33): the sentence after the example.
+- [x] S-90 (low, P-DOC; D-07, E-05): the usage of the minimal build offers `install [-server]`; no usage lists
   `tunnel`; three `admin node` lines have their descriptions in reverse order. Fix: the usage texts.
+  Done (0.33): the usage lists `tunnel`; the minimal build shows `install` and `uninstall` without `-server`; the
+  `admin node` lines have their descriptions.
 - [x] S-91 (low, P-DOC; E-03): `doc/admin/webhooks.md` says that the runbooks have the steps for each alert; four
   alerts have none, and one runbook quotes a log text that does not exist. Fix: the runbooks or the sentence.
   Done (0.33): the runbook "A log that differs, a signer that refuses, a rollback" and rows of the webhook events in

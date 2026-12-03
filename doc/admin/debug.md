@@ -21,6 +21,10 @@ magrathea debug mcp-always on|off                   # the permanent consent for 
 magrathea debug service on|off                      # a service device: the sessions of an admin (release 0.23.1)
 ```
 
+`magrathea debug` is a command of the full build: the minimal build `magrathea-agent` (release 0.33) does not have it.
+On a service device with the minimal build, the agent still answers the queries of a session that you turned on
+before; to turn a session on or off, install the full build for that time ([Installation](../installation.md)).
+
 - The agent signs the session with the key of the device. The server nodes record it; the debuggers see it.
 - A change needs the same rights as a change of the settings: root (`sudo`), the group `magrathea-settings`, or the
   user of `magrathea up` (refer to [Daily use](../user/daily-use.md#settings)).

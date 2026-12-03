@@ -118,7 +118,9 @@ func agentUsage(text string) string {
 			out = append(out, l)
 		}
 	}
-	return strings.Join(out, "\n") + "\nThis is the minimal build magrathea-agent: the full build has the server, the admin commands, " +
+	text = strings.Join(out, "\n")
+	text = strings.NewReplacer(" [-server]:", ":", " [-server] [-purge]:", " [-purge]:").Replace(text) // no server here
+	return text + "\nThis is the minimal build magrathea-agent: the full build has the server, the admin commands, " +
 		"the TUI, the web GUI, the tray and MCP.\n"
 }
 
@@ -137,6 +139,7 @@ Commands for a device without systemd units (end-user mode):
   debug     the debug mode of this device: debug on|off|status (needs the agent socket; release 0.17)
 
 Installation with systemd:
+  tunnel    close a tunnel of this device: tunnel close <peer> | tunnel close -all (needs the agent socket; release 0.28)
   install   sudo magrathea install [-server]: users, units and the commands magrathea-join, magrathea-server-init, magrathea-server-join
   uninstall sudo magrathea uninstall [-server] [-purge]: remove the installation (-purge: also the state, the users)
 

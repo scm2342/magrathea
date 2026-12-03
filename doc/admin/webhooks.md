@@ -11,7 +11,7 @@ An owner sets one webhook for the network. It is a change set of the risk class 
 the names of the objects of the events.
 
 ```sh
-head -c 32 /dev/urandom | base64 > webhook.secret          # the secret of the HMAC (at least 16 bytes)
+(umask 077; head -c 32 /dev/urandom | base64 > webhook.secret)   # the secret of the HMAC (at least 16 bytes)
 magrathea admin webhook set -url https://hooks.example.com/magrathea -secret-file webhook.secret \
     -events device.pending,change_set.proposed,alert.unlogged_certificate   # without -events: all events
 magrathea admin webhook show
@@ -24,6 +24,9 @@ magrathea admin webhook show
 # Sender:    nod_01…
 magrathea admin webhook remove
 ```
+
+The key of the HMAC is the content of the secret file without its line ends at the end, as it is (the example: the
+base64 text, not the decoded bytes); `-secret-file -` reads it from stdin. Give the receiver the same text.
 
 The frontend encrypts the secret and the full URL to the credential key of the network: only the credential nodes
 can read them ([Server nodes](server-nodes.md)). The state, the change sets, the backups and `webhook show` have only
