@@ -27,7 +27,8 @@
     can turn it off (refer to 03).
 16. ~~Signing accounts~~: **Decision:** plan these platforms, but delay them until the purchase (refer to 09,
     ADR-0011).
-17. **Repository hosting**: **Decision:** a hosted service at a later stage (ADR-0012). Open: which service?
+17. **Repository hosting**: **Decision:** a hosted service at a later stage (ADR-0012). Open: which service? **Time
+    (2026-12-03, the owner, question 303):** select the service at the publication, with the move to GitHub.
 18. ~~Self-update from the cluster~~: **Decision:** yes, for tarball installations. Only the release key signs the
     binaries (refer to 09).
 19. ~~Order of the stage 3 platforms~~: **Decision:** macOS, Windows, FreeBSD, then OpenBSD and NetBSD (ADR-0030).
@@ -979,3 +980,20 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      all in release 0.33 (the recommendation).
 300. ~~The release of the low findings S-76 to S-91 (SR-2026-12-03)~~ (30): **Decision (2026-12-03, the owner):** all
      in release 0.33 (the recommendation).
+
+### Questions of Phase 8a, Linux for end users (05; the owner, 2026-12-03)
+
+301. ~~The editor of the NetworkManager VPN plugin~~ (05, Phase 8a): **Decision (2026-12-03, the owner):** no editor:
+     only the D-Bus service of the plugin in pure Go (ADR-0004: no cgo). The connection is in the network menu of GNOME
+     and KDE (connect, disconnect); its settings come from Magrathea.
+302. ~~The distributions of the Linux packages~~ (05, 09): **Decision (2026-12-03, the owner):** Debian 13, Ubuntu 24.04
+     (deb), Fedora 43 (rpm) and Alpine (apk). Each one has a VM test that boots the pinned image of the distribution.
+     Alpine has OpenRC, not systemd: the package has OpenRC services, and the keys of the device are plain files (no
+     systemd credentials, ADR-0062); the plan of Phase 8a writes this conflict down.
+303. ~~The time of the selection of the hosting service (question 17)~~ (09): **Decision (2026-12-03, the owner):** at
+     the publication, with the move to GitHub. Phase 8a builds and tests the packages and puts them into the signed
+     release (`dist/`, `SHA256SUMS`).
+304. ~~The external mode (Nebula of the distribution)~~ (05, 09): **Decision (2026-12-03, the owner):** opt-in. The
+     default is the bundled, patched Nebula (ADR-0002). The admin of the host can select the Nebula of the
+     distribution; the agent checks a minimum version and warns; the posture report shows "external, without the
+     patches"; a setting of the network can refuse such devices.
