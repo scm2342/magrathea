@@ -111,7 +111,14 @@ func applyRecordAccessRequest(ctx context.Context, a *apply) error {
 	if err != nil && strings.Contains(err.Error(), "UNIQUE") {
 		return reject("a key of the device has an access request already")
 	}
-	return err
+	if err != nil {
+		return err
+	}
+	// Release 0.33 (plan 41 §2.3, P-05): the names are claims of the requester (not verified).
+	return webhookEvent(ctx, a, net.id, EventAccessRequested, now, "",
+		WebhookObject{Type: "access_request", ID: r.GetRequestId(), Verified: true},
+		WebhookObject{Type: "device", Name: body.GetDeviceName()},
+		WebhookObject{Type: "person", Name: r.GetClaimedName()})
 }
 
 // decideAccessRequest is operation 67: a denial, or the device for a user, a new local user or a profile.

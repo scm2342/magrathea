@@ -1230,6 +1230,17 @@ func (f *fake) Forget(_ context.Context, network string, localOnly bool) (*local
 	return &localv1.ForgetResponse{Error: "no node answers", Statement: "MGL1:abc"}, nil
 }
 
+func (f *fake) Webhook(context.Context) (*apiv1.GetWebhookResponse, error) {
+	return &apiv1.GetWebhookResponse{Url: "https://hooks.example.com/m", Events: []string{"device.pending"}, Waiting: 2}, nil
+}
+
+func (f *fake) WebhookOp(_ context.Context, url string, events []string, secret []byte) (*raftv1.Operation, error) {
+	if len(secret) < 16 {
+		return nil, errors.New("admin: the secret of the webhook needs at least 16 bytes")
+	}
+	return admin.Op(&raftv1.SetWebhook{Url: url, Events: events, SealedSecret: []byte("sealed")}), nil
+}
+
 func (f *fake) SendLeave(_ context.Context, text string) (bool, error) {
 	f.record("left " + text)
 	return text == "MGL1:old", nil

@@ -97,6 +97,8 @@ type apply struct {
 	// rotated: the node keys before a rotation in this entry (F11c): the sessions of the approvals of the change
 	// set that rotates them were signed with them.
 	rotated map[string][]byte
+	// events counts the webhook events of this entry (their IDs, webhook.go).
+	events int
 }
 
 // commands lists the command versions that this binary knows.
@@ -112,6 +114,8 @@ var commands = map[raftv1.CommandType]map[uint32]handler{
 	raftv1.CommandType_COMMAND_TYPE_RECORD_ISSUED_CERTS:   {1: applyRecordIssuedCerts},
 	raftv1.CommandType_COMMAND_TYPE_ROTATE_DEVICE_KEYS:    {1: applyRotateDeviceKeys},
 	raftv1.CommandType_COMMAND_TYPE_REVOKE_DEVICE_SELF:    {1: applyRevokeDeviceSelf},
+	raftv1.CommandType_COMMAND_TYPE_WEBHOOK_STEP:          {1: applyWebhookStep},
+	raftv1.CommandType_COMMAND_TYPE_RECORD_ALERT:          {1: applyRecordAlert},
 	raftv1.CommandType_COMMAND_TYPE_RECORD_AUDIT_EVENTS:   {1: applyRecordAuditEvents},
 	raftv1.CommandType_COMMAND_TYPE_REPORT_NODE_VERSION:   {1: applyReportNodeVersion},
 	raftv1.CommandType_COMMAND_TYPE_SIGN_MANIFEST:         {1: applySignManifest},

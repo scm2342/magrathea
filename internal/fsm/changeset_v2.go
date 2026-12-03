@@ -308,6 +308,13 @@ func insertChangeSet(ctx context.Context, a *apply, in *csInput, state string, e
 		in.cs.GetCreatedMs(), in.cs.GetExpiresMs()); err != nil {
 		return err
 	}
+	if state == "proposed" { // release 0.33 (plan 41 §2.3): it waits for more approvals
+		if err := webhookEvent(ctx, a, in.net.id, EventChangeProposed, in.cs.GetCreatedMs(), "",
+			WebhookObject{Type: "change_set", ID: in.cs.GetId(), Verified: true},
+			WebhookObject{Type: "user", ID: in.author, Verified: true}); err != nil {
+			return err
+		}
+	}
 	for _, ap := range approvals {
 		if err := insertApproval(ctx, a, in.cs.GetId(), ap); err != nil {
 			return err

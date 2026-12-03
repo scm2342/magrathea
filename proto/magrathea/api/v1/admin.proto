@@ -61,6 +61,21 @@ service AdminService {
   rpc GetScimState(GetScimStateRequest) returns (GetScimStateResponse);
   // The live paths between the hosts (release 0.25, plan 34, ADR-0056), and the setting of the reports.
   rpc ListPaths(ListPathsRequest) returns (ListPathsResponse);
+  // The webhook of the network (release 0.33, plan 41 §2.3, ADR-0068): the setting (never the secret) and the
+  // events that wait.
+  rpc GetWebhook(GetWebhookRequest) returns (GetWebhookResponse);
+}
+
+message GetWebhookRequest {}
+
+message GetWebhookResponse {
+  string url = 1; // empty: no webhook
+  repeated string events = 2; // empty: all
+  int64 set_ms = 3;
+  uint32 waiting = 4; // events that are not delivered yet
+  uint32 failed = 5; // events without a delivery in 1 hour (the last day)
+  int64 last_delivered_ms = 6;
+  string sender = 7; // the credential node with the lease
 }
 
 message ListPathsRequest {}

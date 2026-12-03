@@ -153,3 +153,30 @@ func TestCredentialsPage(t *testing.T) {
 		t.Errorf("new recovery codes: %v", e.f.creds)
 	}
 }
+
+// TestWebhookGUI (release 0.33, plan 41 §2.3): the section Webhook of Advanced; set (the review of a change set with
+// the sealed secret) and remove; a short secret changes nothing.
+func TestWebhookGUI(t *testing.T) {
+	e := newEnv(t)
+	e.login()
+	e.f.session = true
+	body := e.req("GET", "/advanced", nil, nil).Body.String()
+	if !strings.Contains(body, "<h2>Webhook</h2>") || !strings.Contains(body, "https://hooks.example.com/m") ||
+		!strings.Contains(body, `value="alert.log_diverged"`) || !strings.Contains(body, "waiting 2") {
+		t.Fatalf("the section: %s", body)
+	}
+	w := e.req("POST", "/advanced/webhook", url.Values{"url": {"https://hooks.example.com/n"}, "secret": {"short"}}, nil)
+	if loc := w.Header().Get("Location"); !strings.Contains(loc, "nothing+changed") && !strings.Contains(loc, "nothing%20changed") {
+		t.Errorf("a short secret: %q", loc)
+	}
+	e.apply(e.req("POST", "/advanced/webhook", url.Values{"url": {"https://hooks.example.com/n"},
+		"events": {"device.pending", "alert.old_voter"}, "secret": {"a secret of the receiver"}}, nil))
+	if op := e.f.lastOp().GetSetWebhook(); op.GetUrl() != "https://hooks.example.com/n" || len(op.GetEvents()) != 2 ||
+		string(op.GetSealedSecret()) != "sealed" {
+		t.Fatalf("set: %v", e.f.lastOp())
+	}
+	e.apply(e.req("POST", "/advanced/webhook/remove", nil, nil))
+	if !e.f.lastOp().GetSetWebhook().GetRemove() {
+		t.Fatalf("remove: %v", e.f.lastOp())
+	}
+}

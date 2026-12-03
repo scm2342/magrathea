@@ -1,0 +1,111 @@
+# Webhooks (release 0.33)
+
+The server nodes can send events of the network to a receiver of yours, for example a chat or a small script: a
+device that waits for an approval, a change set that waits for a second admin, an access request, the SCIM brake, and
+security alerts. This is an addition to the metrics ([Monitoring](monitoring.md)); it needs no Prometheus. Design:
+ADR-0068, plan 41 §2.3; the security amendments P-05, P-06 and P-10 of ADR-0070.
+
+## Set the webhook
+
+An owner sets one webhook for the network. It is a change set of the risk class high: the receiver gets the IDs and
+the names of the objects of the events.
+
+```sh
+head -c 32 /dev/urandom | base64 > webhook.secret          # the secret of the HMAC (at least 16 bytes)
+magrathea admin webhook set -url https://hooks.example.com/magrathea -secret-file webhook.secret \
+    -events device.pending,change_set.proposed,alert.unlogged_certificate   # without -events: all events
+magrathea admin webhook show
+# URL:       https://hooks.example.com/magrathea
+# Events:    alert.unlogged_certificate, change_set.proposed, device.pending
+# Set:       …
+# Waiting:   0
+# Failed:    0 (no delivery in 1 hour; the last day)
+# Delivered: …
+# Sender:    nod_01…
+magrathea admin webhook remove
+```
+
+The frontend encrypts the secret to the credential key of the network: only the credential nodes can read it
+([Server nodes](server-nodes.md)). The web GUI has the same functions (Advanced: Webhook). `magrathea admin webhook
+show` never shows the secret. After a new credential key (a credential node was removed), the secret does not open
+any more: the sender logs "the secret does not open with the credential key", the metric
+`magrathea_webhook_deliveries_total{result="secret"}` counts it, and you must set the webhook again.
+
+## The receiver
+
+- The URL is `https://`: the nodes check the certificate of the receiver with the certificates of the web PKI of the
+  host (no own pin). They do not follow a redirect and do not use a proxy.
+- The nodes refuse a receiver address that is loopback, link-local (for example the metadata service of a cloud,
+  169.254.169.254), unspecified or multicast, or an address of the node itself. They check it at each connection,
+  after DNS. Private addresses (10.0.0.0/8, 192.168.0.0/16, fd00::/8, …) are permitted.
+- The receiver must answer with a status 2xx in 10 seconds. The nodes read at most 4 KiB of the answer and do not show
+  it.
+
+## The events
+
+| Kind | When | Objects |
+|------|------|---------|
+| `device.pending` | a device waits for an approval (the modes `approval` and `holding`) | the device: its ID, and its name (chosen by the person who joined; not verified) |
+| `change_set.proposed` | a change set waits for more approvals (four-eyes) | the change set and its author (IDs) |
+| `access.requested` | an access request waits | the request (ID); the device name and the claimed name of the person (not verified) |
+| `scim.held` | the SCIM brake holds a deactivation | the IdP and the user (IDs) |
+| `alert.unlogged_certificate` | a server node saw a certificate that is not in an issue log | the certificate (the start of its fingerprint; its name, not verified) and the node |
+| `alert.log_diverged` | a server node refuses a log that differs from its own (S-45) | the node |
+| `alert.old_voter` | a server node is an old voter and stops its Raft (ADR-0063) | the node |
+| `alert.signer_refused` | the signer of a server node starts to refuse (S-08) | the node |
+| `alert.config_rollback` | a device reports a rollback of its configuration | the node that got the report, and the device |
+
+The alerts of one node (`alert.log_diverged`, `alert.old_voter`, `alert.config_rollback`) go into the state through
+the cluster; a node without quorum can not send them. Each node sends an alert of one kind and object at most once an
+hour. The [Runbooks](runbooks.md) have the steps for each alert.
+
+## The body
+
+Each post is a JSON object. The events of one kind that wait at the same time are one post with their count:
+
+```json
+{
+  "id": "whe_00000000000004d2_01",
+  "events": ["whe_00000000000004d2_01", "whe_00000000000004d9_01"],
+  "kind": "access.requested",
+  "count": 2,
+  "time": "2026-12-03T10:15:00Z",
+  "network": "home",
+  "node": "nod_01…",
+  "objects": [
+    {"type": "access_request", "id": "acr_01…", "verified": true},
+    {"type": "device", "id": "", "name": "phone", "verified": false},
+    {"type": "person", "id": "", "name": "Dana", "verified": false}
+  ],
+  "text": "Magrathea home: 2 access requests wait"
+}
+```
+
+- `events` has the IDs of all events of the post. The nodes send each event at least once: after a change of the
+  sender, a post can come again. Use the IDs to remove the duplicates.
+- `text` is one line for a chat: fixed words, the count and the network name (only letters, digits and `._-`). It has
+  no name of a requester and no link. The names are only in `objects`; `verified: false` marks a name that a person
+  chose without a check. Do not show such a name as a link or with markup.
+- The header `Magrathea-Signature` has `sha256=` and the HMAC-SHA-256 of the body with the secret (hex); the header
+  `Magrathea-Event` has the kind. Check the HMAC before you use the body, for example in Python:
+
+```python
+import hashlib, hmac
+def valid(secret: bytes, body: bytes, header: str) -> bool:
+    want = "sha256=" + hmac.new(secret, body, hashlib.sha256).hexdigest()
+    return hmac.compare_digest(want, header)
+```
+
+## The sender and the retries
+
+One credential node at a time sends (a lease of 5 minutes in the state; the next credential node takes it when the
+lease ends). A post that fails is sent again with a backoff (10 seconds, then longer, at most 10 minutes). After 1
+hour without a delivery, its events are `failed`: a log entry, and the metric
+`magrathea_webhook_deliveries_total{result="failed"}`. The state keeps the delivered and the failed events one day,
+and waiting events (no credential node sends) one week.
+
+## What it does not protect
+
+The receiver and the network between it and the nodes see the metadata of the events. A compromised credential node
+can send false events or read the secret: the secret only lets the receiver check the sender; it is not a control of
+Magrathea (ADR-0068). Tested in the VM test `webhook`, and in the unit tests of the state machine and of the sender.

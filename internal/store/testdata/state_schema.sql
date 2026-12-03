@@ -895,3 +895,34 @@ CREATE TABLE voter_recommendations (
 			made_by         TEXT NOT NULL REFERENCES nodes (id)
 		) STRICT;
 
+-- table webhook_events
+CREATE TABLE webhook_events (
+			id         TEXT PRIMARY KEY,
+			network_id TEXT NOT NULL REFERENCES networks (id),
+			kind       TEXT NOT NULL,
+			time_ms    INTEGER NOT NULL,
+			objects    TEXT NOT NULL,
+			node_id    TEXT NOT NULL DEFAULT '',
+			state      TEXT NOT NULL DEFAULT 'waiting' CHECK (state IN ('waiting', 'delivered', 'failed')),
+			done_ms    INTEGER
+		) STRICT;
+
+-- index webhook_events_state
+CREATE INDEX webhook_events_state ON webhook_events (state, time_ms);
+
+-- table webhook_lease
+CREATE TABLE webhook_lease (
+			network_id TEXT PRIMARY KEY REFERENCES networks (id),
+			node_id    TEXT NOT NULL,
+			until_ms   INTEGER NOT NULL
+		) STRICT;
+
+-- table webhooks
+CREATE TABLE webhooks (
+			network_id    TEXT PRIMARY KEY REFERENCES networks (id),
+			url           TEXT NOT NULL,
+			events        TEXT NOT NULL,
+			sealed_secret BLOB NOT NULL,
+			set_ms        INTEGER NOT NULL
+		) STRICT;
+

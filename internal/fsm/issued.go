@@ -225,7 +225,15 @@ func applyReportUnloggedCert(ctx context.Context, a *apply) error {
 	}
 	reason := fmt.Sprintf("certificate %q seen since %s, not in an issue log; CA of node %s", p.GetName(),
 		time.UnixMilli(p.GetFirstSeenMs()).UTC().Format(time.RFC3339), issuer.String)
-	_, err = a.tx.ExecContext(ctx, `INSERT OR IGNORE INTO issue_anomalies VALUES (?, ?, 'observed', ?, NULL, ?, ?, NULL)`,
+	res, err := a.tx.ExecContext(ctx, `INSERT OR IGNORE INTO issue_anomalies VALUES (?, ?, 'observed', ?, NULL, ?, ?, NULL)`,
 		p.GetFingerprint(), net.id, a.env.GetSigner(), reason, a.index)
-	return err
+	if err != nil {
+		return err
+	}
+	if n, _ := res.RowsAffected(); n == 1 { // release 0.33 (plan 41 §2.3): a new anomaly
+		return webhookEvent(ctx, a, net.id, EventUnloggedCert, p.GetFirstSeenMs(), a.env.GetSigner(),
+			WebhookObject{Type: "certificate", ID: fmt.Sprintf("%x", p.GetFingerprint()[:8]), Name: p.GetName()},
+			WebhookObject{Type: "node", ID: a.env.GetSigner(), Verified: true})
+	}
+	return nil
 }

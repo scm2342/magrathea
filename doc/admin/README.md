@@ -20,6 +20,7 @@ review first, in each frontend.
 - [Client settings](client-settings.md): settings in layers, override rules, the posture report.
 - [Unmanaged clients](unmanaged-clients.md): devices with a plain Nebula, for example Mobile Nebula.
 - [Monitoring](monitoring.md): metrics, health, logs, `magrathea monitor`, OpenTelemetry.
+- [Webhooks](webhooks.md): the events of the network (approvals that wait, alerts) to a receiver of yours, for example a chat.
 - [AI tools (MCP)](mcp.md): an AI tool reads the network and proposes changes; you approve them.
 - [The debug mode](debug.md): a debugger reads the state and the logs of a device, with the consent of its user.
 - [From a plain Nebula network](migration.md): move a network that you made by hand with Nebula to Magrathea.

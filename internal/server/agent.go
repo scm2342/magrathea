@@ -208,6 +208,11 @@ func (a *agentService) ReportStatus(ctx context.Context, req *connect.Request[ap
 		a.s.metrics.limited.WithLabelValues("report").Inc()
 	default:
 		// Informational: the device reports it (ADR-0014). The reason is text of the device: clip it.
+		go func() { // release 0.33 (plan 41 §2.3): a webhook event, best effort
+			actx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			a.s.RecordAlert(actx, fsm.EventConfigRollback, id)
+		}()
 		a.s.audit(ctx, id, auditConfigRollback, id, map[string]any{"config_version": m.GetAppliedConfigVersion(),
 			"reason": clip(m.GetRollbackReason())})
 	}

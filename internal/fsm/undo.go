@@ -192,6 +192,16 @@ func (c *changeSet) inverse(ctx context.Context, op *raftv1.Operation) (inv *raf
 			return nil, false, err
 		}
 		return wrap(&raftv1.Operation{Op: &raftv1.Operation_SetOidcRoleDevice{SetOidcRoleDevice: &raftv1.SetOidcRoleDevice{Mode: mode}}})
+	case *raftv1.Operation_SetWebhook:
+		w, ok, err := LoadWebhook(ctx, q, c.net.id)
+		if err != nil {
+			return nil, false, err
+		}
+		if !ok {
+			return wrap(&raftv1.Operation{Op: &raftv1.Operation_SetWebhook{SetWebhook: &raftv1.SetWebhook{Remove: true}}})
+		}
+		return wrap(&raftv1.Operation{Op: &raftv1.Operation_SetWebhook{SetWebhook: &raftv1.SetWebhook{Url: w.URL,
+			Events: w.Events, SealedSecret: w.SealedSecret}}})
 	case *raftv1.Operation_SetRequestAccess:
 		on, err := RequestAccessOn(ctx, q, c.net.id)
 		if err != nil || (on && !o.SetRequestAccess.GetOn()) {

@@ -838,6 +838,8 @@ func Op(m any) *raftv1.Operation {
 		return &raftv1.Operation{Op: &raftv1.Operation_SetScimToken{SetScimToken: v}}
 	case *raftv1.SetRequestAccess:
 		return &raftv1.Operation{Op: &raftv1.Operation_SetRequestAccess{SetRequestAccess: v}}
+	case *raftv1.SetWebhook:
+		return &raftv1.Operation{Op: &raftv1.Operation_SetWebhook{SetWebhook: v}}
 	case *raftv1.SetOidcRoleDevice:
 		return &raftv1.Operation{Op: &raftv1.Operation_SetOidcRoleDevice{SetOidcRoleDevice: v}}
 	case *raftv1.ConfirmOidcDevice:

@@ -55,6 +55,9 @@ type Backend interface {
 	SetConnected(ctx context.Context, connected bool) error
 	// Forget is "Forget network" of this device (release 0.33, plan 41 §2.2).
 	Forget(ctx context.Context, network string, localOnly bool) (*localv1.ForgetResponse, error)
+	// Webhook is the webhook of the network; WebhookOp seals the secret to the credential key (release 0.33).
+	Webhook(ctx context.Context) (*apiv1.GetWebhookResponse, error)
+	WebhookOp(ctx context.Context, url string, events []string, secret []byte) (*raftv1.Operation, error)
 	// SendLeave sends the self-revocation text of a device (P-12); alreadyRevoked: nothing changed.
 	SendLeave(ctx context.Context, text string) (alreadyRevoked bool, err error)
 	// The debug mode (release 0.17): the session of this device, and the queries of a debugger.

@@ -74,6 +74,8 @@ enum CommandType {
   COMMAND_TYPE_REPORT_PATHS = 48; // release 0.25 (plan 34, ADR-0056): the live paths between the hosts
   COMMAND_TYPE_CONFIRM_DEVICE_LOGIN = 49; // release 0.28 (plan 35, ADR-0059): a login of the owner confirms the device
   COMMAND_TYPE_REVOKE_DEVICE_SELF = 50; // release 0.33 (plan 41 §2.2, ADR-0070 P-01): a device leaves its network
+  COMMAND_TYPE_WEBHOOK_STEP = 51; // release 0.33 (plan 41 §2.3, P-06): the lease of the sender and the deliveries
+  COMMAND_TYPE_RECORD_ALERT = 52; // release 0.33 (plan 41 §2.3): an alert that one node saw, as a webhook event
 }
 
 // A change set (plans/11, plans/16). Signed by the author (purpose "change-set").
@@ -217,6 +219,7 @@ message Operation {
     SetNetworkIdle set_network_idle = 74; // release 0.28 (plan 35, ADR-0059): the network defaults of the limits
     SetIdleLimit set_idle_limit = 75; // release 0.28 (plan 35, ADR-0059): the limits of a user, a profile or a device
     ConfirmDevice confirm_device = 76; // release 0.28 (plan 35, ADR-0059): an admin confirms a service device
+    SetWebhook set_webhook = 77; // release 0.33 (plan 41 §2.3, ADR-0068): the webhook of the network (high; an owner)
   }
 }
 
@@ -236,6 +239,15 @@ message SetIdleLimit {
   string subject_id = 1;
   int64 idle_ms = 2;
   int64 confirm_ms = 3;
+}
+
+// SetWebhook sets or removes the webhook of the network (release 0.33, plan 41 §2.3, ADR-0068, ADR-0070 P-06). The
+// secret is sealed by the frontend to the credential key (credential.SealBytes): only the credential nodes open it.
+message SetWebhook {
+  string url = 1; // https://…
+  repeated string events = 2; // the kinds (sorted); empty: all
+  bytes sealed_secret = 3;
+  bool remove = 4;
 }
 
 // ConfirmDevice: an admin or an approver confirms a service device (a device without an owner user); the idle time
@@ -1158,6 +1170,23 @@ message LocalRevocation {
 // revocation only removes access.
 message RevokeDeviceLocal {
   magrathea.sign.v1.Signed revocation = 1; // LocalRevocation
+}
+
+// WebhookStep (release 0.33, plan 41 §2.3, ADR-0070 P-06): node-signed by a credential node. It takes or renews the
+// lease of the sender (one credential node at a time) and records the events that it delivered or gave up.
+message WebhookStep {
+  int64 time_ms = 1;
+  int64 until_ms = 2; // the end of the lease (at most 5 minutes after time_ms)
+  repeated string delivered = 3; // event IDs
+  repeated string failed = 4; // event IDs: no delivery in 1 hour
+}
+
+// RecordAlert (release 0.33, plan 41 §2.3): node-signed; an alert that the node saw (a log that differs, an old
+// voter, a signer that refuses, a rollback of a device). The state makes a webhook event of it.
+message RecordAlert {
+  string kind = 1; // alert.log_diverged, alert.old_voter, alert.signer_refused, alert.config_rollback
+  int64 time_ms = 2;
+  string object_id = 3; // a device or a node; empty: the node itself
 }
 
 // "Forget network" (release 0.33, plan 41 §2.2): node-signed (envelope), with the body that the device signed. The

@@ -26,6 +26,7 @@ type metrics struct {
 	logins     *prometheus.CounterVec   // result
 	limited    *prometheus.CounterVec   // limit
 	alerts     *prometheus.CounterVec   // kind
+	webhooks   *prometheus.CounterVec   // result: ok, error (a post), failed (events), secret
 	issueLog   *prometheus.CounterVec   // result
 	auditLog   *prometheus.CounterVec   // result
 	postureLog *prometheus.CounterVec   // result
@@ -52,6 +53,9 @@ func newMetrics(reg prometheus.Registerer, s *Server) *metrics {
 			Help: "Login and step-up attempts by result."}, []string{"result"}),
 		limited: prometheus.NewCounterVec(prometheus.CounterOpts{Name: "magrathea_rate_limited_total",
 			Help: "Requests refused by a rate limit."}, []string{"limit"}),
+		webhooks: prometheus.NewCounterVec(prometheus.CounterOpts{Name: "magrathea_webhook_deliveries_total",
+			Help: "Posts of the webhook (ok, error), events without a delivery in 1 hour (failed), a secret that does not open."},
+			[]string{"result"}),
 		alerts: prometheus.NewCounterVec(prometheus.CounterOpts{Name: "magrathea_security_alerts_total",
 			Help: "Security alerts (for example, many failed logins of one user or source)."}, []string{"kind"}),
 		issueLog: prometheus.NewCounterVec(prometheus.CounterOpts{Name: "magrathea_issue_log_replicated_total",
@@ -67,7 +71,7 @@ func newMetrics(reg prometheus.Registerer, s *Server) *metrics {
 			Help: "Audit events written to the local audit log, by result (error: the event is only in the log)."},
 			[]string{"result"}),
 	}
-	reg.MustRegister(m.requests, m.duration, m.certs, m.enrolls, m.renewals, m.queued, m.logins, m.limited, m.alerts, m.issueLog,
+	reg.MustRegister(m.requests, m.duration, m.certs, m.enrolls, m.renewals, m.queued, m.logins, m.limited, m.alerts, m.webhooks, m.issueLog,
 		m.auditLog, m.postureLog, m.audit, m.exported, &stateCollector{s})
 	return m
 }

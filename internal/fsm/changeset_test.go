@@ -266,6 +266,8 @@ func ops(list ...any) []*raftv1.Operation {
 			op = &raftv1.Operation{Op: &raftv1.Operation_SetIdleLimit{SetIdleLimit: v}}
 		case *raftv1.ConfirmDevice:
 			op = &raftv1.Operation{Op: &raftv1.Operation_ConfirmDevice{ConfirmDevice: v}}
+		case *raftv1.SetWebhook:
+			op = &raftv1.Operation{Op: &raftv1.Operation_SetWebhook{SetWebhook: v}}
 		case *raftv1.Operation:
 			op = v
 		default:

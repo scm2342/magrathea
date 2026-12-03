@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -20,6 +21,7 @@ import (
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/admin"
 	"github.com/scm2342/magrathea/internal/generation"
+	"github.com/scm2342/magrathea/internal/hookevent"
 	"github.com/scm2342/magrathea/internal/ids"
 	"github.com/scm2342/magrathea/internal/joindesc"
 	"github.com/scm2342/magrathea/internal/rootsign"
@@ -177,6 +179,10 @@ Commands (Phase 1; each change is a change set, signed with the key of this devi
                                       the current values; release 0.17)
   device suspend|activate|revoke <name>
   device revoke -local <name>         revoke on the node that answers, also without quorum (step-up)
+  webhook set -url <https://…> -secret-file <file> [-events <kind,…>]
+                                      the webhook of the network (an owner; high; release 0.33): the events
+                                      as JSON with an HMAC of the secret; -events: the kinds (default: all)
+  webhook show | webhook remove
   device left <MGL1 text | ->         send the self-revocation of a device that forgot its network without a node
                                       (the text of magrathea forget; no session necessary; release 0.33)
   policy set [-now] <file>            -now: without the canary phase (a change of more than 20 hosts)
@@ -356,6 +362,9 @@ func adminLeaves() []adminLeaf {
 		{path: "device groups", setup: adminDeviceApprove},
 		{path: "device revoke", setup: adminDeviceRevoke},
 		{path: "device left", setup: adminDeviceLeft},
+		{path: "webhook set", setup: adminWebhookSet},
+		{path: "webhook show", setup: adminWebhookShow},
+		{path: "webhook remove", setup: adminWebhookRemove},
 		{path: "device rename", setup: adminDeviceRename},
 		{path: "device settings", setup: adminDeviceSettings},
 		{path: "device idle-defaults", setup: adminIdleDefaults},
@@ -457,6 +466,84 @@ func appliedTo(stdout io.Writer) func(rev uint64, err error) error {
 			fmt.Fprintf(stdout, "Applied: revision %d\n", rev)
 		}
 		return err
+	}
+}
+
+// adminWebhookSet is admin webhook set (release 0.33, plan 41 §2.3): the secret is sealed to the credential key.
+func adminWebhookSet(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
+	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
+		url := fs.String("url", "", "the HTTPS URL of the receiver")
+		events := fs.String("events", "", "the kinds of the events, separated by commas (default: all): "+strings.Join(hookevent.Kinds, ", "))
+		secretFile := fs.String("secret-file", "", "a `file` with the secret of the HMAC (at least 16 bytes; - for stdin)")
+		return func() error {
+			if fs.NArg() != 0 || *url == "" || *secretFile == "" {
+				return errUsage
+			}
+			var secret []byte
+			var err error
+			if *secretFile == "-" {
+				secret, err = io.ReadAll(io.LimitReader(x.stdin, 4096))
+			} else {
+				secret, err = os.ReadFile(*secretFile)
+			}
+			if err != nil {
+				return err
+			}
+			secret = bytes.TrimRight(secret, "\r\n")
+			var kinds []string
+			if *events != "" {
+				kinds = strings.Split(*events, ",")
+			}
+			op, err := st.c.WebhookOp(st.ctx, *url, kinds, secret)
+			if err != nil {
+				return err
+			}
+			return appliedTo(x.stdout)(st.c.Submit(st.ctx, op))
+		}
+	}
+}
+
+// adminWebhookShow is admin webhook show: the URL, the events and the deliveries (never the secret).
+func adminWebhookShow(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
+	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
+		return func() error {
+			w, err := st.c.Webhook(st.ctx)
+			if err != nil {
+				return err
+			}
+			if w.GetUrl() == "" {
+				fmt.Fprintln(x.stdout, "No webhook (magrathea admin webhook set).")
+				return nil
+			}
+			events := strings.Join(w.GetEvents(), ", ")
+			if events == "" {
+				events = "all"
+			}
+			fmt.Fprintf(x.stdout, "URL:       %s\nEvents:    %s\nSet:       %s\n", w.GetUrl(), events,
+				time.UnixMilli(w.GetSetMs()).Local().Format(time.DateTime))
+			last := "none yet"
+			if w.GetLastDeliveredMs() > 0 {
+				last = time.UnixMilli(w.GetLastDeliveredMs()).Local().Format(time.DateTime)
+			}
+			fmt.Fprintf(x.stdout, "Waiting:   %d\nFailed:    %d (no delivery in 1 hour; the last day)\nDelivered: %s\n",
+				w.GetWaiting(), w.GetFailed(), last)
+			if w.GetSender() != "" {
+				fmt.Fprintf(x.stdout, "Sender:    %s\n", w.GetSender())
+			}
+			return nil
+		}
+	}
+}
+
+// adminWebhookRemove is admin webhook remove (high: no events after it).
+func adminWebhookRemove(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
+	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
+		return func() error {
+			if fs.NArg() != 0 {
+				return errUsage
+			}
+			return appliedTo(x.stdout)(st.c.Submit(st.ctx, admin.Op(&raftv1.SetWebhook{Remove: true})))
+		}
 	}
 }
 

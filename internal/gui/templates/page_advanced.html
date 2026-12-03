@@ -191,6 +191,22 @@ ratchet), also when an older node joins later (plan 23).</p>
 </form>
 {{if .Recipients}}<form method="post" action="{{base}}/advanced/backup"><p>A backup needs the role owner and a step-up.</p><button type="submit">Download a backup</button></form>{{end}}
 
+<h2>Webhook</h2>
+{{if index .Older "webhook"}}<p class="dim">{{index .Older "webhook"}}</p>{{else}}
+<p class="dim">The server nodes send events (a device or a change set that waits, an access request, the SCIM brake,
+security alerts) as JSON with an HMAC-SHA-256 of the secret in the header Magrathea-Signature (release 0.33). The
+receiver gets the IDs and the names of the objects: an owner sets it (high).</p>
+{{with .Webhook}}{{if .Url}}<p>URL <code>{{.Url}}</code>, events: {{if .Events}}{{join .Events ", "}}{{else}}all{{end}};
+waiting {{.Waiting}}, failed {{.Failed}}{{if .Sender}}, sender {{.Sender}}{{end}}.</p>
+<form method="post" action="{{base}}/advanced/webhook/remove" class="inline"><button type="submit" class="secondary">Remove the webhook</button></form>{{end}}{{end}}
+<form method="post" action="{{base}}/advanced/webhook" class="panel">
+  <label>URL (https://…) <input name="url" required value="{{with .Webhook}}{{.Url}}{{end}}"></label>
+  <fieldset><legend>Events (none: all)</legend>{{range .WebhookKinds}}<label><input type="checkbox" name="events" value="{{.}}"> {{.}}</label> {{end}}</fieldset>
+  <label>Secret (at least 16 characters; the receiver checks the HMAC with it) <input name="secret" type="password" required minlength="16" autocomplete="new-password"></label>
+  <button type="submit">Review</button>
+</form>
+{{end}}
+
 <h2>Idle devices</h2>
 <p class="dim">A device that did not renew for longer than its idle limit, or had no confirmation for longer than its
 confirmation limit, gets no certificate until its owner logs in on it (a service device: until an admin confirms it

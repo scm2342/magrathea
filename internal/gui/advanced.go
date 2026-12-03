@@ -19,6 +19,7 @@ import (
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/admin"
+	"github.com/scm2342/magrathea/internal/hookevent"
 	"github.com/scm2342/magrathea/internal/ids"
 	"github.com/slackhq/nebula/cert"
 	"google.golang.org/protobuf/proto"
@@ -36,12 +37,16 @@ func (s *Server) advancedRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /advanced/lifecycle", s.lifecycleSet)
 	mux.HandleFunc("POST /advanced/backup/recipients", s.backupRecipients)
 	mux.HandleFunc("POST /advanced/backup", s.backupDownload)
+	mux.HandleFunc("POST /advanced/webhook", s.webhookSet)           // release 0.33 (plan 41 §2.3)
+	mux.HandleFunc("POST /advanced/webhook/remove", s.webhookRemove) // release 0.33
 	mux.HandleFunc("POST /advanced/unmanaged/gate", s.unmanagedGate)
 	mux.HandleFunc("POST /advanced/unmanaged", s.unmanagedAdd)
 	mux.HandleFunc("POST /advanced/unmanaged/{id}/{action}", s.unmanagedAction)
 }
 
 type advancedView struct {
+	Webhook      *apiv1.GetWebhookResponse // release 0.33 (plan 41 §2.3)
+	WebhookKinds []string
 	// Older: the sections (oidc, edge) whose calls the server nodes do not have yet, with the note.
 	Older                     map[string]string
 	OfflineRoot               bool
@@ -110,7 +115,7 @@ func (s *Server) advancedPage(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	v := &advancedView{Redirect: admin.LoopbackRedirect}
+	v := &advancedView{Redirect: admin.LoopbackRedirect, WebhookKinds: hookevent.Kinds}
 	var nodes *apiv1.ListNodesResponse
 	// Each section loads on its own (bug report of 2026-11-30): a call that the server nodes do not have yet hides
 	// only its section, with a note; the other sections still show.
@@ -153,6 +158,8 @@ func (s *Server) advancedPage(w http.ResponseWriter, r *http.Request) {
 		}
 		v.Edges, err = s.b.Edges(ctx)
 		section("edge", err)
+		v.Webhook, err = s.b.Webhook(ctx)
+		section("webhook", err)
 		ps, err := s.b.Profiles(ctx)
 		section("profiles", err)
 		for _, p := range ps {
@@ -743,6 +750,37 @@ func (s *Server) backupRecipients(w http.ResponseWriter, r *http.Request) {
 	s.change(w, r, back, "The recipients of the backups: "+strings.Join(rs, " "),
 		"Each holder of a recipient key can read the whole state, also the credentials (critical). Keep the keys offline.",
 		admin.Op(&raftv1.SetBackupRecipients{Recipients: rs}))
+}
+
+// webhookSet sets the webhook of the network (as magrathea admin webhook set; an owner, high).
+func (s *Server) webhookSet(w http.ResponseWriter, r *http.Request) {
+	const back = "/advanced"
+	if err := r.ParseForm(); err != nil {
+		redirect(w, r, back, err.Error())
+		return
+	}
+	url := strings.TrimSpace(r.PostFormValue("url"))
+	events := r.PostForm["events"]
+	var op *raftv1.Operation
+	if err := s.do(r, func(ctx context.Context) (err error) {
+		op, err = s.b.WebhookOp(ctx, url, events, []byte(r.PostFormValue("secret")))
+		return err
+	}); err != nil {
+		redirect(w, r, back, "The webhook: "+err.Error()+"; nothing changed.")
+		return
+	}
+	what := "all events"
+	if len(events) > 0 {
+		what = strings.Join(events, ", ")
+	}
+	s.change(w, r, back, "The webhook: "+url, "The receiver gets the metadata of "+what+" (the IDs and names of the "+
+		"objects; high). The secret goes only to the credential nodes.", op)
+}
+
+// webhookRemove removes the webhook (high: no events after it).
+func (s *Server) webhookRemove(w http.ResponseWriter, r *http.Request) {
+	s.change(w, r, "/advanced", "Remove the webhook", "No events go to the receiver after it (high).",
+		admin.Op(&raftv1.SetWebhook{Remove: true}))
 }
 
 // backupDownload makes an encrypted backup of the state and sends it as a download (as magrathea admin backup:

@@ -109,6 +109,8 @@ const (
 	AdminServiceGetScimStateProcedure = "/magrathea.api.v1.AdminService/GetScimState"
 	// AdminServiceListPathsProcedure is the fully-qualified name of the AdminService's ListPaths RPC.
 	AdminServiceListPathsProcedure = "/magrathea.api.v1.AdminService/ListPaths"
+	// AdminServiceGetWebhookProcedure is the fully-qualified name of the AdminService's GetWebhook RPC.
+	AdminServiceGetWebhookProcedure = "/magrathea.api.v1.AdminService/GetWebhook"
 )
 
 // AdminServiceClient is a client for the magrathea.api.v1.AdminService service.
@@ -164,6 +166,9 @@ type AdminServiceClient interface {
 	GetScimState(context.Context, *connect.Request[v1.GetScimStateRequest]) (*connect.Response[v1.GetScimStateResponse], error)
 	// The live paths between the hosts (release 0.25, plan 34, ADR-0056), and the setting of the reports.
 	ListPaths(context.Context, *connect.Request[v1.ListPathsRequest]) (*connect.Response[v1.ListPathsResponse], error)
+	// The webhook of the network (release 0.33, plan 41 §2.3, ADR-0068): the setting (never the secret) and the
+	// events that wait.
+	GetWebhook(context.Context, *connect.Request[v1.GetWebhookRequest]) (*connect.Response[v1.GetWebhookResponse], error)
 }
 
 // NewAdminServiceClient constructs a client for the magrathea.api.v1.AdminService service. By
@@ -345,6 +350,12 @@ func NewAdminServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(adminServiceMethods.ByName("ListPaths")),
 			connect.WithClientOptions(opts...),
 		),
+		getWebhook: connect.NewClient[v1.GetWebhookRequest, v1.GetWebhookResponse](
+			httpClient,
+			baseURL+AdminServiceGetWebhookProcedure,
+			connect.WithSchema(adminServiceMethods.ByName("GetWebhook")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -378,6 +389,7 @@ type adminServiceClient struct {
 	listAccessRequests        *connect.Client[v1.ListAccessRequestsRequest, v1.ListAccessRequestsResponse]
 	getScimState              *connect.Client[v1.GetScimStateRequest, v1.GetScimStateResponse]
 	listPaths                 *connect.Client[v1.ListPathsRequest, v1.ListPathsResponse]
+	getWebhook                *connect.Client[v1.GetWebhookRequest, v1.GetWebhookResponse]
 }
 
 // ListDevices calls magrathea.api.v1.AdminService.ListDevices.
@@ -520,6 +532,11 @@ func (c *adminServiceClient) ListPaths(ctx context.Context, req *connect.Request
 	return c.listPaths.CallUnary(ctx, req)
 }
 
+// GetWebhook calls magrathea.api.v1.AdminService.GetWebhook.
+func (c *adminServiceClient) GetWebhook(ctx context.Context, req *connect.Request[v1.GetWebhookRequest]) (*connect.Response[v1.GetWebhookResponse], error) {
+	return c.getWebhook.CallUnary(ctx, req)
+}
+
 // AdminServiceHandler is an implementation of the magrathea.api.v1.AdminService service.
 type AdminServiceHandler interface {
 	ListDevices(context.Context, *connect.Request[v1.ListDevicesRequest]) (*connect.Response[v1.ListDevicesResponse], error)
@@ -573,6 +590,9 @@ type AdminServiceHandler interface {
 	GetScimState(context.Context, *connect.Request[v1.GetScimStateRequest]) (*connect.Response[v1.GetScimStateResponse], error)
 	// The live paths between the hosts (release 0.25, plan 34, ADR-0056), and the setting of the reports.
 	ListPaths(context.Context, *connect.Request[v1.ListPathsRequest]) (*connect.Response[v1.ListPathsResponse], error)
+	// The webhook of the network (release 0.33, plan 41 §2.3, ADR-0068): the setting (never the secret) and the
+	// events that wait.
+	GetWebhook(context.Context, *connect.Request[v1.GetWebhookRequest]) (*connect.Response[v1.GetWebhookResponse], error)
 }
 
 // NewAdminServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -750,6 +770,12 @@ func NewAdminServiceHandler(svc AdminServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(adminServiceMethods.ByName("ListPaths")),
 		connect.WithHandlerOptions(opts...),
 	)
+	adminServiceGetWebhookHandler := connect.NewUnaryHandler(
+		AdminServiceGetWebhookProcedure,
+		svc.GetWebhook,
+		connect.WithSchema(adminServiceMethods.ByName("GetWebhook")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/magrathea.api.v1.AdminService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case AdminServiceListDevicesProcedure:
@@ -808,6 +834,8 @@ func NewAdminServiceHandler(svc AdminServiceHandler, opts ...connect.HandlerOpti
 			adminServiceGetScimStateHandler.ServeHTTP(w, r)
 		case AdminServiceListPathsProcedure:
 			adminServiceListPathsHandler.ServeHTTP(w, r)
+		case AdminServiceGetWebhookProcedure:
+			adminServiceGetWebhookHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -927,4 +955,8 @@ func (UnimplementedAdminServiceHandler) GetScimState(context.Context, *connect.R
 
 func (UnimplementedAdminServiceHandler) ListPaths(context.Context, *connect.Request[v1.ListPathsRequest]) (*connect.Response[v1.ListPathsResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.api.v1.AdminService.ListPaths is not implemented"))
+}
+
+func (UnimplementedAdminServiceHandler) GetWebhook(context.Context, *connect.Request[v1.GetWebhookRequest]) (*connect.Response[v1.GetWebhookResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.api.v1.AdminService.GetWebhook is not implemented"))
 }

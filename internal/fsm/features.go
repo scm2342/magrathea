@@ -60,7 +60,7 @@ var knownOps = map[protowire.Number]bool{1: true, 2: true, 3: true, 4: true, 5: 
 	50: true, 51: true, 52: true, 53: true, 54: true, 55: true, 56: true, 57: true, 58: true,
 	59: true, 60: true, 61: true, 62: true, 63: true, 64: true,
 	65: true, 66: true, 67: true, 68: true, 69: true, 70: true, 71: true, 72: true, 73: true, 74: true, 75: true,
-	76: true}
+	76: true, 77: true}
 
 // otherFeatures are the features after release 0.6 that are not an operation or a command: parts of the policy
 // language, and new checks of the FSM. A node of an older release has a different result for them; thus they apply
@@ -458,9 +458,22 @@ func applyReportNodeVersion(ctx context.Context, a *apply) error {
 		if st := p.GetSignerState(); len(st) > 256 || !utf8.ValidString(st) || strings.ContainsFunc(st, unicode.IsControl) {
 			return reject("the signer state: at most 256 bytes of text")
 		}
+		var before string
+		_ = a.tx.QueryRowContext(ctx, `SELECT signer_state FROM node_versions WHERE node_id = ?`, p.GetNodeId()).Scan(&before)
 		if _, err := a.tx.ExecContext(ctx, `UPDATE node_versions SET signer_state = ? WHERE node_id = ?`,
 			p.GetSignerState(), p.GetNodeId()); err != nil {
 			return err
+		}
+		// Release 0.33 (plan 41 §2.3): a signer that starts to refuse is a webhook event.
+		if before == "" && p.GetSignerState() != "" {
+			var networkID string
+			if err := a.tx.QueryRowContext(ctx, `SELECT network_id FROM nodes WHERE id = ?`, p.GetNodeId()).Scan(&networkID); err != nil {
+				return err
+			}
+			if err := webhookEvent(ctx, a, networkID, EventSignerRefused, a.hwm, p.GetNodeId(),
+				WebhookObject{Type: "node", ID: p.GetNodeId(), Verified: true}); err != nil {
+				return err
+			}
 		}
 	}
 	return recordEnabled(ctx, a)

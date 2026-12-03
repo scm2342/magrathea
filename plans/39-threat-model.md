@@ -159,8 +159,10 @@ of plan 30, or the limits of the documentation).
 
 | "Forget network" (release 0.33, plan 41 §2.2, ADR-0070 P-01, P-02, P-07, P-12) | A7a, A4, A6, a thief of the device | The self-revocation is signed by the key of the device (its own purpose; the agent signs it only in the call `Forget`, and `SignRequestHeader` refuses its path); the state machine checks the signature, so a node alone can not revoke a device with it, and the body of one device does not revoke another; the user who joined the host types the name of the network and gives the own password (polkit `forget`); another user needs the password of an admin; on Android the lock of the phone | A thief of a device can revoke it (no risk: the device is lost); a "forget" without a node leaves the device in the network until an admin revokes it (the text `MGL1:` helps); the OS user in the audit log is not verified |
 
-The other functions of release 0.33 (the webhooks, the minimal agent; ADR-0066 to ADR-0070) get their rows when
-they are implemented.
+| Webhooks (release 0.33, plan 41 §2.3, ADR-0068, ADR-0070 P-05, P-06, P-10) | A8 (the operator of the receiver), A6, A1 (a requester with a hostile name), A2 | Only an owner sets it (high); the secret is sealed to the credential key, so only the credential nodes read it; one credential node sends (a lease in the state); the receiver address is checked at each connection (no loopback, link-local, unspecified, multicast or own address; no redirect, no proxy, the web PKI); the text has fixed words, and the names of requesters are only in the objects, cleaned and marked as not verified | The receiver sees the metadata of the events; a compromised credential node can send false events or read the secret; after a new credential key the owner must set the webhook again |
+
+The other function of release 0.33 (the minimal agent; ADR-0067, ADR-0070 P-14) gets its row when it is
+implemented.
 
 ## 5. The accepted risks (plan 30)
 

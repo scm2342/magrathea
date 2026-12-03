@@ -844,6 +844,11 @@ func runOnce(ctx context.Context, dir string, o RunOptions) error {
 				}
 				log.Warn("a node sends a log that differs from the log of this node; refused, the node asks the other "+
 					"nodes for a newer manifest", "error", err)
+				go func() { // release 0.33 (plan 41 §2.3): a webhook event, best effort
+					actx, acancel := context.WithTimeout(bctx, 10*time.Second)
+					defer acancel()
+					rt.srv.RecordAlert(actx, fsm.EventLogDiverged, "")
+				}()
 			}
 			last = time.Now()
 			m, err := rt.srv.CurrentManifest(bctx)
@@ -852,6 +857,9 @@ func runOnce(ctx context.Context, dir string, o RunOptions) error {
 			}
 			if r := staleVoter(bctx, cfg.NodeID, m, rt.fingerprint, guardPeers(m, peers.Addresses), fetchNetworkManifests); r != "" {
 				log.Error("an old voter: the node stops its Raft (run magrathea server rejoin)", "reason", r)
+				actx, acancel := context.WithTimeout(bctx, 5*time.Second) // a webhook event, best effort
+				rt.srv.RecordAlert(actx, fsm.EventOldVoter, "")
+				acancel()
 				if err := markStale(dir, r); err != nil {
 					log.Error("the marker of an old voter", "error", err)
 				}
@@ -934,6 +942,12 @@ func runOnce(ctx context.Context, dir string, o RunOptions) error {
 			log.Warn("OIDC refresher", "error", err)
 		}
 		xcancel()
+		// The sender of the webhook (release 0.33, plan 41 §2.3): one credential node, each 5 seconds.
+		wctx, wcancel := context.WithTimeout(ctx, 50*time.Second)
+		if err := rt.srv.WebhookStep(wctx, rt.raft.IsLeader()); err != nil && ctx.Err() == nil {
+			log.Warn("webhook", "error", err)
+		}
+		wcancel()
 		leaseSize := rt.cfg.IPLeaseSize
 		if leaseSize <= 0 {
 			leaseSize = 64

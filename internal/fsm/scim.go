@@ -246,8 +246,15 @@ func scimDeactivate(ctx context.Context, a *apply, idpID, userID string, now int
 		return err
 	}
 	if done >= max(int64(s.GetScimMassMin()), users*int64(s.GetScimMassPercent())/100) {
-		_, err := a.tx.ExecContext(ctx, `INSERT OR REPLACE INTO scim_held VALUES (?, ?, ?)`, userID, idpID, now)
-		return err
+		if _, err := a.tx.ExecContext(ctx, `INSERT OR REPLACE INTO scim_held VALUES (?, ?, ?)`, userID, idpID, now); err != nil {
+			return err
+		}
+		var networkID string
+		if err := a.tx.QueryRowContext(ctx, `SELECT network_id FROM idps WHERE id = ?`, idpID).Scan(&networkID); err != nil {
+			return err
+		}
+		return webhookEvent(ctx, a, networkID, EventScimHeld, now, "", // release 0.33 (plan 41 §2.3)
+			WebhookObject{Type: "idp", ID: idpID, Verified: true}, WebhookObject{Type: "user", ID: userID, Verified: true})
 	}
 	if _, err := a.tx.ExecContext(ctx, `INSERT INTO scim_deactivations VALUES (?, ?, ?)`, idpID, userID, now); err != nil {
 		return err

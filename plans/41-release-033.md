@@ -137,6 +137,21 @@ Phase 8 starts after this release.
   and a field `text` with one line for a chat (question 286).
 - **Tests.** The state (the setting, the risk class); the sender (the signature, the retry, one sender, the
   duplicates after a leader change) with a test receiver; a VM test with a receiver on a host.
+- **Done (2026-12-03), with these small defaults:** the operation `SetWebhook` (77, high, the role owner; the URL
+  https without user information; a literal address checked by the rule of P-10; the events sorted; the secret sealed
+  by the frontend with `credential.SealBytes`). The state machine makes the event rows in the entry of the event
+  (IDs from the index of the entry): `device.pending` (the modes approval and holding), `change_set.proposed`,
+  `access.requested`, `scim.held`, `alert.unlogged_certificate` (a new anomaly), `alert.signer_refused` (the signer
+  state of a node changes from empty), and the alerts of one node through `RECORD_ALERT` (52): `alert.log_diverged`,
+  `alert.old_voter`, `alert.config_rollback` (at most once an hour for one kind and object; without quorum: none).
+  `WEBHOOK_STEP` (51): the lease of the sender (5 minutes; only a credential node) and the delivered and failed
+  events. The sender: each 5 seconds; one post for the waiting events of one kind with a count; backoff from 10
+  seconds to 10 minutes; failed after 1 hour; the state keeps them one day (waiting ones one week). The headers
+  `Magrathea-Signature: sha256=…` and `Magrathea-Event`. The text: fixed words, the count and the network name
+  (letters, digits, `._-`); the names only in the objects, with `verified`. A new credential key makes the secret
+  unreadable: the sender logs it, and the owner sets the webhook again (the documentation says so). Frontends:
+  `magrathea admin webhook set|show|remove`, the web GUI (Advanced: Webhook). Tests: TestWebhook,
+  TestWebhookAddrRule (fsm), TestWebhookSender, TestWebhookText (server), TestWebhookGUI, the VM test `webhook`.
 
 ### 2.4 Runbooks and the incident procedure (E-05)
 

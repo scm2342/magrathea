@@ -1036,6 +1036,34 @@ var stateMigrations = []Migration{
 	{Version: 55, Name: "same lan", Up: execAll(
 		`ALTER TABLE host_paths ADD COLUMN same_lan INTEGER NOT NULL DEFAULT 0 CHECK (same_lan IN (0, 1))`,
 	)},
+	// Release 0.33 (plan 41 §2.3, ADR-0068, ADR-0070 P-06): the webhook of the network (the secret sealed to the
+	// credential key), its events (made by the state machine; the sender records their delivery), and the lease of
+	// the sender (one credential node at a time).
+	{Version: 56, Name: "webhooks", Up: execAll(
+		`CREATE TABLE webhooks (
+			network_id    TEXT PRIMARY KEY REFERENCES networks (id),
+			url           TEXT NOT NULL,
+			events        TEXT NOT NULL,
+			sealed_secret BLOB NOT NULL,
+			set_ms        INTEGER NOT NULL
+		) STRICT`,
+		`CREATE TABLE webhook_events (
+			id         TEXT PRIMARY KEY,
+			network_id TEXT NOT NULL REFERENCES networks (id),
+			kind       TEXT NOT NULL,
+			time_ms    INTEGER NOT NULL,
+			objects    TEXT NOT NULL,
+			node_id    TEXT NOT NULL DEFAULT '',
+			state      TEXT NOT NULL DEFAULT 'waiting' CHECK (state IN ('waiting', 'delivered', 'failed')),
+			done_ms    INTEGER
+		) STRICT`,
+		`CREATE INDEX webhook_events_state ON webhook_events (state, time_ms)`,
+		`CREATE TABLE webhook_lease (
+			network_id TEXT PRIMARY KEY REFERENCES networks (id),
+			node_id    TEXT NOT NULL,
+			until_ms   INTEGER NOT NULL
+		) STRICT`,
+	)},
 }
 
 // looserCheck replaces the text of a CHECK in the schema of a table with a less strict CHECK (writable_schema).

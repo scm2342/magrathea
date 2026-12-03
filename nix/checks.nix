@@ -493,6 +493,13 @@
             magrathea = config.packages.magrathea;
           }
         );
+        # Release 0.33 (plan 41 §2.3, ADR-0068): the webhook of the network to an HTTPS receiver.
+        webhook = pkgs.testers.runNixOSTest (
+          import ./tests/webhook.nix {
+            magratheaModule = ./module.nix;
+            magrathea = config.packages.magrathea;
+          }
+        );
         # Release 0.33 (plan 41 §2.2): "Forget network": the self-revocation, the deletion, the declarative join.
         forget = pkgs.testers.runNixOSTest (
           import ./tests/forget.nix {

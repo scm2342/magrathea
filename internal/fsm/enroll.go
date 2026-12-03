@@ -249,6 +249,13 @@ func enrollRows(ctx context.Context, a *apply, net *network, p *raftv1.EnrollDev
 		keyID[:], host, ip4.String(), ip6.String(), now, restrictedUntil, now); err != nil {
 		return err
 	}
+	// Release 0.33 (plan 41 §2.3): a device that waits for an approval is a webhook event (the name: the joiner chose it).
+	if state == "pending" || state == "quarantined" {
+		if err := webhookEvent(ctx, a, net.id, EventDevicePending, now, "",
+			WebhookObject{Type: "device", ID: p.GetDeviceId(), Name: name}); err != nil {
+			return err
+		}
+	}
 	// The address of a replaced device is free in its reuse time: its certificates are on the blocklist.
 	if err := allocateDeviceHost(ctx, a, net.id, host, p.GetDeviceId(), now, replaces.Valid); err != nil {
 		return err
