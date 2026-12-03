@@ -16,8 +16,11 @@ import (
 
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/credential"
 	"github.com/scm2342/magrathea/internal/fsm"
+	"github.com/scm2342/magrathea/internal/sign"
+	"google.golang.org/protobuf/proto"
 )
 
 // TestWebhookSender (release 0.33, plan 41 §2.3, ADR-0068, P-05, P-06, P-10): the credential node takes the lease
@@ -187,5 +190,46 @@ func TestRotationReseals(t *testing.T) {
 	}
 	if s, err := credential.OpenBytes(newPub, newPriv, w.SealedSecret); err != nil || string(s) != "the secret of the receiver" {
 		t.Errorf("the secret with the new key: %q %v", s, err)
+	}
+}
+
+// TestLeaveNetworkAuditOSUser (S-82, SR-2026-12-03): a long OS user in a self-revocation does not replace the
+// details of the audit event device.left with "truncated": the source and the reason stay.
+func TestLeaveNetworkAuditOSUser(t *testing.T) {
+	e := newEnv(t, 300*time.Millisecond)
+	owner := e.enroll(e.net.OwnerToken, "laptop")
+	ctx := context.Background()
+	if err := e.srv.ReportVersion(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	n, _ := e.srv.network(ctx)
+	body := &signv1.DeviceSelfRevocation{Version: 1, NetworkId: n.id, DeviceId: owner.id, TimeMs: time.Now().UnixMilli(),
+		OsUser: strings.Repeat("x", 10000)}
+	signed, err := sign.SignMessage(sign.PurposeLeave, body, owner.signer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.enrollClient().LeaveNetwork(ctx, connect.NewRequest(&apiv1.LeaveNetworkRequest{Revocation: signed})); err != nil {
+		t.Fatal(err)
+	}
+	rows, err := e.local.Query(`SELECT payload FROM local_audit_events`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	found := false
+	for rows.Next() {
+		var b []byte
+		_ = rows.Scan(&b)
+		ev := &raftv1.AuditEvent{}
+		if proto.Unmarshal(b, ev) == nil && ev.GetAction() == "device.left" {
+			found = true
+			if d := string(ev.GetDetails()); !strings.Contains(d, `"source"`) || !strings.Contains(d, "left by the device") {
+				t.Errorf("the details of device.left: %.200s", d)
+			}
+		}
+	}
+	if !found {
+		t.Error("no audit event device.left")
 	}
 }

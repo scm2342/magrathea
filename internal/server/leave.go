@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strings"
 
 	"connectrpc.com/connect"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
@@ -61,10 +62,19 @@ func (e *enrollService) LeaveNetwork(ctx context.Context, req *connect.Request[a
 		}
 		s.log.Info("device left the network (self-revocation)", "device", r.GetDeviceId())
 		s.audit(ctx, r.GetDeviceId(), auditDeviceLeft, r.GetDeviceId(), map[string]any{
-			"reason": "left by the device", "os_user": textsafe.Clean(r.GetOsUser()),
+			"reason": "left by the device", "os_user": clipOSUser(textsafe.Clean(r.GetOsUser())),
 			"source": sourceKey(req.Peer().Addr)})
 		resp = connect.NewResponse(&apiv1.LeaveNetworkResponse{})
 		return nil
 	})
 	return resp, err
+}
+
+// clipOSUser keeps at most 64 bytes of the OS user of a self-revocation (S-82): a long text must not replace the
+// details of the audit event (its source and reason) with "truncated".
+func clipOSUser(s string) string {
+	if len(s) <= 64 {
+		return s
+	}
+	return strings.ToValidUTF8(s[:64], "") + "…"
 }
