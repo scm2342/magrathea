@@ -1003,3 +1003,5 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      owner):** not in Phase 8; it is IDEA-0033. The agent needs the control socket of Nebula 1.12 (ADR-0009), and the
      selected distributions have older versions (Debian 13 1.9.3, Ubuntu 24.04 1.6.1, Fedora 43 1.10.3, Alpine 3.23
      1.9.7; Repology, 2026-12-03). The packages contain the bundled Nebula.
+306. ~~The releases of Phase 8a~~ (42): **Decision (2026-12-03, the owner):** one release 0.34 with all parts (the
+     packages, the NetworkManager plugin, the self-update), not three releases (the draft of plan 42 had 0.34 to 0.36).

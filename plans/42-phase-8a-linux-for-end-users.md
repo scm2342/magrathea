@@ -16,7 +16,7 @@ Phase 8 (IDEA-0033, question 305).
   protection (ADR-0062, ADR-0069). The one exception is Alpine (§2.4), written down as a conflict.
 - Each package has a VM test that boots the image of its distribution. No result says "tested" without a test.
 
-## 2. The packages (release 0.34)
+## 2. The packages
 
 ### 2.1 The packages and the distributions (question 302)
 
@@ -90,7 +90,7 @@ gets a small policy module, and the plan records it; the units do not turn SELin
 - Each test prints its diagnostic data into the log (AGENTS.md). The images of four distributions are about 1.5 GB in
   the Nix store.
 
-## 3. The NetworkManager VPN plugin (release 0.35)
+## 3. The NetworkManager VPN plugin
 
 ### 3.1 The design (question 301)
 
@@ -123,7 +123,7 @@ The answers can change §3.1; then the plan and ADR-0071 change before the code 
   setting `deny` is refused with its reason.
 - The menu of GNOME and KDE: tested by hand (plan 14).
 
-## 4. The self-update from the cluster (release 0.36)
+## 4. The self-update from the cluster
 
 The decision of plan 09 (question 18): only for installations from a tarball (`magrathea install`); the nodes only
 distribute the binaries; the agent verifies the release signature with the release key in its binary; it refuses
@@ -136,7 +136,7 @@ packages update through the package manager (plan 09).
 - `doc/installation.md`: the packages first for a Linux desktop (the download, the check of the signature, the
   installation through the software center or the package manager), then `magrathea install`, then the NixOS module.
 - Alpine: the OpenRC service, the plain key files (§2.4), `apk add --allow-untrusted` after the check.
-- `doc/user/`: the join through the tray after the installation of the package; the network menu (release 0.35).
+- `doc/user/`: the join through the tray after the installation of the package; the network menu.
 - `doc/frontends.md` and `README.md`: the status of each distribution (tested in a VM test or by hand).
 
 ## 6. Steps
@@ -148,10 +148,11 @@ packages update through the package manager (plan 09).
 | c | 0.34 | the rpm packages; SELinux | the VM test `pkg-fedora` (enforcing) |
 | d | 0.34 | the apk package, the OpenRC service | the VM test `pkg-alpine` |
 | e | 0.34 | the desktop files, AppStream, the release (`dist/`, `SHA256SUMS`, the SBOMs, the release tool) | `appstreamcli validate`; the check of the release tool |
-| f | 0.35 | the spike of the plugin (§3.2), then the plugin and the profile | the VM test `nm-plugin` |
-| g | 0.36 | the self-update: the design and its questions, then the code | to be decided with the design |
+| f | 0.34 | the spike of the plugin (§3.2), then the plugin and the profile | the VM test `nm-plugin` |
+| g | 0.34 | the self-update: the design and its questions, then the code | to be decided with the design |
 
-After each release: a security round (the skill `security-round`) as in the releases 0.30 to 0.33.
+All parts are in release 0.34 (the owner, 2026-12-03, question 306). The steps go in the order of the table;
+after step g, a security round (the skill `security-round`) as in the releases 0.30 to 0.33, then the release.
 
 ## 7. Related
 
