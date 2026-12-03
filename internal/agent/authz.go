@@ -17,6 +17,7 @@ import (
 	"sync"
 	"time"
 
+	"connectrpc.com/connect"
 	"github.com/scm2342/magrathea/internal/polkit"
 )
 
@@ -52,6 +53,9 @@ var callActions = map[string]string{
 	"/magrathea.local.v1.LocalAgentService/AnswerOnboard":     actionJoin,
 	"/magrathea.local.v1.LocalAgentService/CancelOnboard":     actionJoin,
 }
+
+// callErrors writes the refusals of authorizeCalls in the protocol of the request (Connect, gRPC or gRPC-Web).
+var callErrors = connect.NewErrorWriter()
 
 // InteractiveHeader is the header of a frontend that lets polkit ask the user for a password (the tray, the web GUI,
 // a terminal).
@@ -108,7 +112,8 @@ func (a *Agent) authorizeCalls(h http.Handler) http.Handler {
 			return
 		}
 		if err := a.authorize(r.Context(), action, r.Header.Get(InteractiveHeader) == "1"); err != nil {
-			http.Error(w, err.Error(), http.StatusForbidden)
+			// A Connect error: the frontend shows the reason (not only "403 Forbidden").
+			_ = callErrors.Write(w, r, connect.NewError(connect.CodePermissionDenied, err))
 			return
 		}
 		h.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), grantedKey{}, action)))
@@ -176,7 +181,8 @@ func (a *Agent) authorize(ctx context.Context, action string, interactive bool) 
 	case err != nil:
 		return fmt.Errorf("agent: polkit: %w", err)
 	case !res.Authorized && res.Challenge:
-		return fmt.Errorf("agent: %s needs a password (polkit): use a frontend in your desktop session, or sudo", action)
+		return fmt.Errorf("agent: %s needs a password (polkit) or the group %s: use a frontend in your desktop session, "+
+			"or sudo", action, cmpOr(group, "of the socket"))
 	case !res.Authorized:
 		return fmt.Errorf("agent: polkit refused %s", action)
 	}

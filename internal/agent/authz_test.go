@@ -178,3 +178,21 @@ func TestInteractiveHeaderName(t *testing.T) {
 		t.Fatal("change internal/admin/device.go (interactiveHeader) too")
 	}
 }
+
+// TestAuthorizeCallsMessage (a regression of 75a3e0f, the VM test settings): a refused call is a Connect error with
+// the reason, so that the frontend shows it ("needs root or the group magrathea-settings"), not only "403 Forbidden".
+func TestAuthorizeCallsMessage(t *testing.T) {
+	a := testAuthz(t, nil)
+	a.opt.SettingsGroup = "magrathea-settings"
+	h := a.authorizeCalls(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
+	r := httptest.NewRequestWithContext(stranger(4242, 100, 77), http.MethodPost,
+		"/magrathea.local.v1.LocalAgentService/SetOverride", strings.NewReader("{}"))
+	r.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	h.ServeHTTP(w, r)
+	body := w.Body.String()
+	if w.Code != http.StatusForbidden || !strings.Contains(body, `"code":"permission_denied"`) ||
+		!strings.Contains(body, "magrathea-settings") {
+		t.Errorf("the refusal: %d %s", w.Code, body)
+	}
+}
