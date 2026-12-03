@@ -248,8 +248,8 @@ func TestReadyz(t *testing.T) {
 	if w := a.call(http.MethodPut, put, a.bundle(1, nil), a.node, "prod"); w.Code != http.StatusNoContent {
 		t.Fatalf("publish at A: %d %s", w.Code, w.Body)
 	}
-	if w := a.get("/readyz"); w.Code != http.StatusOK {
-		t.Errorf("A with the bundle: %d", w.Code)
+	if w := a.get("/readyz"); w.Code != http.StatusServiceUnavailable { // A has the networks prod and dev (S-85)
+		t.Errorf("A with the bundle of prod only: %d", w.Code)
 	}
 	for i := 0; ; i++ {
 		if w := b.get("/readyz"); w.Code == http.StatusOK {
