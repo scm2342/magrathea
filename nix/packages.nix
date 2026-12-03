@@ -36,10 +36,20 @@
         in
         pkgs.symlinkJoin {
           name = "magrathea-linux-packages-${version}";
-          paths = pkgs.lib.concatMap (f: [
-            (pkg f "magrathea" config.packages.magrathea)
-            (pkg f "magrathea-agent" config.packages.magrathea-agent)
-          ]) [ "deb" "rpm" ];
+          paths =
+            pkgs.lib.concatMap (f: [
+              (pkg f "magrathea" config.packages.magrathea)
+              (pkg f "magrathea-agent" config.packages.magrathea-agent)
+            ]) [ "deb" "rpm" ]
+            # Alpine: only the minimal build (question 302); apk has no "~" in a version.
+            ++ [
+              (pkgs.callPackage ./linuxpkg.nix {
+                name = "magrathea-agent";
+                format = "apk";
+                bin = config.packages.magrathea-agent.override { version = "${version}-dev"; };
+                version = "${version}_pre1";
+              })
+            ];
         };
       packages.default = config.packages.magrathea;
       # The image of the edge for the Helm chart (release 0.22, plan 32 §12.5; contrib/helm/magrathea-edge): only the

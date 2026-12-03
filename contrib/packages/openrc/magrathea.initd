@@ -1,0 +1,16 @@
+#!/sbin/openrc-run
+# Magrathea on a host without systemd (Alpine; plan 42 §2.4, question 310): `magrathea service` supervises the agent
+# (the user magrathea) and Nebula (the user magrathea-nebula), as the systemd units do. The device keys are plain files
+# here (no systemd credentials, ADR-0062, ADR-0071).
+description="Magrathea: the agent and Nebula of this device"
+command=/usr/bin/magrathea
+command_args="service"
+supervisor=supervise-daemon
+respawn_delay=2
+output_log=/var/log/magrathea.log
+error_log=/var/log/magrathea.log
+
+depend() {
+	need net
+	after firewall
+}

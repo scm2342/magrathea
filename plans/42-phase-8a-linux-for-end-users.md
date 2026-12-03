@@ -74,8 +74,11 @@ gets a small policy module, and the plan records it; the units do not turn SELin
 ### 2.4 Alpine (question 302, the addition)
 
 - Only `magrathea-agent` (apk). Alpine has OpenRC, not systemd.
-- An OpenRC service `magrathea-agent`: the agent runs Nebula as its child and re-adopts it after a restart (the mode
-  of `magrathea up`, ADR-0009). The output goes into a log file of the service, never through a pipe.
+- An OpenRC service `magrathea` runs `magrathea service` (question 310): root supervises the agent (the user
+  magrathea, only `CAP_NET_BIND_SERVICE`) and Nebula (the user magrathea-nebula with the group magrathea, only
+  `CAP_NET_ADMIN`), as the systemd units. Nebula runs while the configuration exists and the file `disconnected` does
+  not; the agent (`-nebula-supervised`) writes the file and waits for the control socket. A crash of the agent does not
+  stop Nebula (ADR-0009). The output goes into `/var/log/magrathea.log` (`supervise-daemon`), not through a pipe.
 - **The conflict (ADR-0002):** without systemd credentials, the keys of the device are plain files (mode 0600 and
   0640); the posture report shows `key_protection: none`. The owner accepted this on 2026-12-03; the documentation of
   the installation says it. IDEA-0032 has the seal to the TPM without systemd.
@@ -183,6 +186,17 @@ start Nebula (`magrathea disconnect`: "StopUnit … Permission denied") and can 
 a dependency of the packages (`polkitd`, `polkit`), not a recommendation; the test installs the pinned rpms of polkit
 126 and duktape from the release repository of Fedora 43 first (the test has no internet). The same limit applies to
 a host of `magrathea install` without polkit (it only warns about the actions of the agent socket): to check for 0.34.
+
+Done (2026-12-04): step d. `magrathea service` (question 310; also in the minimal build) and the agent flag
+`-nebula-supervised`; the apk package `magrathea-agent` (`nix/linuxpkg.nix`, format apk; the version of a development
+build is `_pre1`, apk has no "~") with `contrib/packages/openrc/`: the OpenRC script, a `magrathea-join` through the
+agent socket (Alpine has no `runuser`), and the scripts of the installation (the users with busybox), the update and
+the removal. Found: Alpine has no `/dev/net/tun` (no udev): the service loads the module `tun` or makes the device
+node (10:200, 0666) as root before Nebula starts. The VM test `pkg-alpine` (Alpine 3.23.4, the NoCloud image with
+cloud-init): the installation, the service at boot, the join through the agent, the users of the processes (root,
+magrathea, magrathea-nebula), the plain key files, disconnect and connect, a crash of the agent (Nebula continues),
+an update (the service restarts), and the removal (the state stays). The test logs in as a user with `doas` (the
+image has no sudo; the seed of cloud-init is vfat; the user has `/bin/sh` and is not locked, else sshd refuses it).
 
 ## 7. Related
 

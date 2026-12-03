@@ -35,7 +35,12 @@
               pkgs.callPackage ./linuxpkg.nix {
                 inherit name format;
                 bin = bin.override { version = "${version}-dev"; };
-                version = "${version}~${v}";
+                # apk has no "~": a development build is _pre1 (dev) or _pre2 (dev2), before the release.
+                version =
+                  if format == "apk" then
+                    "${version}_pre${if v == "dev" then "1" else "2"}"
+                  else
+                    "${version}~${v}";
               };
           };
           pkgTest =
@@ -545,6 +550,17 @@
         # Phase 8a (plan 42 §2.5, ADR-0071): the deb packages on the image of Debian 13 (nested QEMU in a node).
         pkg-debian = pkgTest "pkg-debian" pkgFiles.foreign.images.debian13 "deb" false [ ];
         pkg-ubuntu = pkgTest "pkg-ubuntu" pkgFiles.foreign.images.ubuntu2404 "deb" false [ ];
+        pkg-alpine = pkgs.testers.runNixOSTest (
+          import ./tests/pkg-alpine.nix {
+            magratheaModule = ./module.nix;
+            magrathea = config.packages.magrathea;
+            inherit (pkgFiles) foreign;
+            pkg = {
+              agent = pkgFiles.pkgOf "apk" "magrathea-agent" config.packages.magrathea-agent "dev";
+              update = pkgFiles.pkgOf "apk" "magrathea-agent" config.packages.magrathea-agent "dev2";
+            };
+          }
+        );
         pkg-fedora =
           pkgTest "pkg-fedora" pkgFiles.foreign.images.fedora43 "rpm" true
             pkgFiles.foreign.extraPackages.fedora43;

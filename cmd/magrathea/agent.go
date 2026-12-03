@@ -290,6 +290,8 @@ func agentMain(fs *flag.FlagSet, x cmdIO) func() int {
 	joinFile := fs.String("join-file", "", "the join `file` of the declarative join: \"Forget network\" names it for root to delete (P-07)")
 	nebulaPid := fs.String("nebula-pid", "", "the pid `file` of the Nebula of magrathea up: the user can disconnect and connect the "+
 		"device (set by magrathea up; ADR-0066)")
+	nebulaSupervised := fs.Bool("nebula-supervised", false, "root supervises Nebula (magrathea service, release 0.34): the "+
+		"user can disconnect and connect the device; the agent writes the file disconnected and waits (ADR-0066)")
 	usePolkit := fs.Bool("polkit", false, "polkit decides the socket calls of other users (the socket gets the mode 0666; ADR-0069); "+
 		"without polkit or its policy file, only root and the groups")
 	logFlags := addLogFlags(fs)
@@ -318,9 +320,12 @@ func agentMain(fs *flag.FlagSet, x cmdIO) func() int {
 			Registry: reg, DeadMan: *deadMan, NoDNS: !*dns,
 			ListenPort: *listenPort, JoinFile: *joinFile}
 		switch {
-		case *nebulaUnit != "" && *nebulaPid != "":
-			fmt.Fprintln(stderr, "magrathea agent: -nebula-unit and -nebula-pid exclude each other")
+		case (*nebulaUnit != "") && *nebulaPid != "", (*nebulaUnit != "" || *nebulaPid != "") && *nebulaSupervised:
+			fmt.Fprintln(stderr, "magrathea agent: -nebula-unit, -nebula-pid and -nebula-supervised exclude each other")
 			return 2
+		case *nebulaSupervised:
+			// The supervisor stops Nebula while the file disconnected exists: the switcher only waits.
+			opts.Switcher = agent.ProcessSwitcher{NebulaSocket: *socket}
 		case *nebulaUnit != "":
 			opts.Switcher = agent.SystemdSwitcher{Unit: *nebulaUnit}
 		case *nebulaPid != "":

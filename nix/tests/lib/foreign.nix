@@ -14,6 +14,10 @@
       url = "https://dl.fedoraproject.org/pub/fedora/linux/releases/43/Cloud/x86_64/images/Fedora-Cloud-Base-Generic-43-1.6.x86_64.qcow2";
       sha256 = "846574c8a97cd2d8dc1f231062d73107cc85cbbbda56335e264a46e3a6c8ab2f";
     };
+    alpine323 = pkgs.fetchurl {
+      url = "https://dl-cdn.alpinelinux.org/alpine/v3.23/releases/cloud/nocloud_alpine-3.23.4-x86_64-bios-cloudinit-r0.qcow2";
+      sha512 = "05bd2071f54cb47307fd1f9ff99333b3426dafa7fea95253b1100119b4da537e5f415c369a7c74b8c4d11cc22db178e26f39ecb27b7757edbe25d19a9944f061";
+    };
     ubuntu2404 = pkgs.fetchurl {
       url = "https://cloud-images.ubuntu.com/releases/noble/release-20261017/ubuntu-24.04-server-cloudimg-amd64.img";
       sha256 = "04e8f2461a16a44e78a370284471f29616cdd9baf1893df25807b71f985b6c94";
@@ -33,9 +37,18 @@
           }
         )
         [
-          { name = "polkit-126-6.fc43.x86_64.rpm"; sha256 = "98400f18e3e4960e95d9118397401f4e72a2f5462edbde1914a17c5beb6d33e9"; }
-          { name = "polkit-libs-126-6.fc43.x86_64.rpm"; sha256 = "697d27e5ca5495e909d1dc4b25549e137e13e06467d02ee45300eb50a011a6ea"; }
-          { name = "duktape-2.7.0-10.fc43.x86_64.rpm"; sha256 = "1fdf70cd1f02cdbf01ae5712304d299b00a8d746f3cf284d7add8db460555e10"; }
+          {
+            name = "polkit-126-6.fc43.x86_64.rpm";
+            sha256 = "98400f18e3e4960e95d9118397401f4e72a2f5462edbde1914a17c5beb6d33e9";
+          }
+          {
+            name = "polkit-libs-126-6.fc43.x86_64.rpm";
+            sha256 = "697d27e5ca5495e909d1dc4b25549e137e13e06467d02ee45300eb50a011a6ea";
+          }
+          {
+            name = "duktape-2.7.0-10.fc43.x86_64.rpm";
+            sha256 = "1fdf70cd1f02cdbf01ae5712304d299b00a8d746f3cf284d7add8db460555e10";
+          }
         ];
   };
 
@@ -54,6 +67,8 @@
         pkgs.qemu_kvm
         pkgs.cloud-utils
         pkgs.openssh
+        pkgs.dosfstools # the vfat seed of Alpine
+        pkgs.mtools
       ];
     };
 
@@ -62,10 +77,16 @@
   python = ''
     import shlex
 
-    GUEST_SSH = "ssh -p 2222 -i /root/guest_key -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null " \
-        "-o ConnectTimeout=5 -o LogLevel=ERROR test@127.0.0.1"
+    GUEST_OPTS = "-p 2222 -i /root/guest_key -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null " \
+        "-o ConnectTimeout=5 -o LogLevel=ERROR"
+    GUEST_SSH = "ssh " + GUEST_OPTS + " test@127.0.0.1"
+    GUEST_SUDO = "sudo "
 
-    def boot_guest(host, image, memory=1536):
+    def boot_guest(host, image, memory=1536, doas=False):
+        # doas: the image has doas, not sudo (Alpine); cloud-init writes the rule of doas for the user test.
+        global GUEST_SUDO
+        if doas:
+            GUEST_SUDO = "doas "
         host.succeed("ssh-keygen -q -t ed25519 -N ''' -f /root/guest_key")
         key = host.succeed("cat /root/guest_key.pub").strip()
         user_data = "\n".join([
@@ -73,22 +94,37 @@
             "users:",
             "  - name: test",
             "    sudo: ALL=(ALL) NOPASSWD:ALL",
-            "    shell: /bin/bash",
+            # sshd refuses a user whose shell does not exist: Alpine has no bash.
+            "    shell: " + ("/bin/sh" if doas else "/bin/bash"),
             "    ssh_authorized_keys:",
             f"      - {key}",
+        ] + ([
+            # sshd of Alpine has no PAM and refuses a key for a locked account ("!"): "*" is no password, not locked.
+            "    lock_passwd: false",
+            "    hashed_passwd: '*'",
+        ] if doas else []) + [
             "package_update: false",
             "package_upgrade: false",
-        ])
+        ] + ([
+            "runcmd:",
+            "  - mkdir -p /etc/doas.d",
+            "  - echo 'permit nopass test' > /etc/doas.d/test.conf",
+            "  - chmod 0600 /etc/doas.d/test.conf",
+        ] if doas else []))
         host.succeed(f"printf '%s\\n' {shlex.quote(user_data)} > /root/user-data")
         host.succeed("printf 'instance-id: guest\\nlocal-hostname: guest\\n' > /root/meta-data")
-        host.succeed("cloud-localds /root/seed.iso /root/user-data /root/meta-data")
+        # Alpine finds the seed as vfat (the label cidata); the others also as ISO 9660.
+        host.succeed("cloud-localds " + ("--filesystem vfat " if doas else "") +
+                     "/root/seed.iso /root/user-data /root/meta-data")
         host.succeed(f"qemu-img create -q -f qcow2 -F qcow2 -b {image} /root/guest.qcow2 8G")
+        cdrom = "" if doas else ",media=cdrom"
         accel = "kvm" if host.execute("test -c /dev/kvm")[0] == 0 else "tcg"
         print(f"guest: the accelerator {accel}")
         host.succeed(
             "systemd-run --unit guest --property=StandardOutput=file:/root/guest-console.log "
             f"qemu-system-x86_64 -machine accel={accel} -cpu max -m {memory} -smp 2 -nographic "
-            "-drive file=/root/guest.qcow2,if=virtio -drive file=/root/seed.iso,if=virtio,media=cdrom "
+            "-drive file=/root/guest.qcow2,if=virtio "
+            f"-drive file=/root/seed.iso,if=virtio,format=raw{cdrom} "
             "-netdev user,id=n0,hostfwd=tcp:127.0.0.1:2222-:22 -device virtio-net-pci,netdev=n0"
         )
         try:
@@ -97,7 +133,8 @@
             _, out = host.execute("tail -n 80 /root/guest-console.log")
             print(f"===== the console of the guest =====\n{out}\n=====")
             raise
-        guest_succeed(host, "cloud-init status --wait >/dev/null || true")
+        # Without sudo or doas: the rule of doas comes from cloud-init.
+        host.execute(GUEST_SSH + " 'cloud-init status --wait >/dev/null 2>&1 || true'")
 
     def guest_succeed(host, cmd):
         rc, out = guest_execute(host, cmd + " 2>&1")
@@ -106,12 +143,18 @@
         return out
 
     def guest_execute(host, cmd):
-        return host.execute(GUEST_SSH + " " + shlex.quote("sudo sh -c " + shlex.quote(cmd)))
+        return host.execute(GUEST_SSH + " " + shlex.quote(GUEST_SUDO + "sh -c " + shlex.quote(cmd)))
+
+    def guest_copy(host, src, dst):
+        user = GUEST_SSH.rsplit(" ", 1)[1]
+        host.succeed(f"scp {GUEST_OPTS.replace('-p 2222', '-P 2222')} {src} {user}:{dst}")
 
     def guest_diagnose(host):
-        rc, out = guest_execute(host, "journalctl --no-pager -n 60 -u 'magrathea-*'; systemctl --failed --no-pager; "
+        rc, out = guest_execute(host, "if command -v systemctl >/dev/null; then "
+                                      "journalctl --no-pager -n 60 -u 'magrathea-*'; systemctl --failed --no-pager; "
                                       "systemctl status --no-pager 'magrathea-*' | head -n 60; "
-                                      "(command -v pkcheck && echo polkit installed) || echo no polkit")
+                                      "(command -v pkcheck && echo polkit installed) || echo no polkit; "
+                                      "else tail -n 80 /var/log/magrathea.log; rc-status; ps -o user,pid,args; fi")
         print(f"===== the guest (rc {rc}) =====\n{out}\n=====")
   '';
 }

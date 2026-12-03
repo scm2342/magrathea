@@ -1013,3 +1013,8 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      first.
 309. ~~The NetworkManager plugin in ADR-0071~~ (42): **Decision (2026-12-03, the owner):** ADR-0071 has only the
      packages and is accepted; the plugin gets its own ADR (ADR-0072) after its spike.
+310. ~~The process model of the OpenRC service (Alpine)~~ (42 §2.4): **Decision (2026-12-03, the owner):** a new root
+     supervisor, `magrathea service`: the agent as the user magrathea, Nebula as magrathea-nebula with the group
+     magrathea (the users and capabilities of the systemd units); the switch through the file `disconnected` (the
+     supervisor stops and starts Nebula, the agent waits). Not the model of `magrathea up` (one user), not two OpenRC
+     services (the agent can not stop a service).

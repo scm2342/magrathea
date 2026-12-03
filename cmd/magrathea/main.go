@@ -60,6 +60,7 @@ func commands() *command {
 		{name: "agent", setup: agentMain, values: logValues},
 		{name: "up", setup: upMain, args: argFile},
 		leaf("down", downMain),
+		leaf("service", serviceMain),
 		leaf("status", statusMain),
 		leaf("connect", switchMain(true)),
 		leaf("disconnect", switchMain(false)),
@@ -100,7 +101,7 @@ func usage(w io.Writer) {
 // agentUsage keeps the lines of the commands of the minimal build (and their continuation lines).
 func agentUsage(text string) string {
 	keep := map[string]bool{}
-	for _, n := range []string{"nebula", "join", "agent", "up", "down", "status", "connect", "disconnect", "forget", "exit",
+	for _, n := range []string{"nebula", "join", "agent", "up", "down", "service", "status", "connect", "disconnect", "forget", "exit",
 		"tunnel", "settings", "install", "uninstall", "version", "help"} {
 		keep[n] = true
 	}
@@ -130,6 +131,7 @@ func fullUsage(w io.Writer) {
 Commands for a device without systemd units (end-user mode):
   up        sudo magrathea up [<join file | MGJ1 text>]: join if necessary, run Nebula and the agent until Ctrl-C
   down      stop magrathea up
+  service   magrathea service: the agent and Nebula of a device without systemd (OpenRC on Alpine; root; release 0.34)
   status    the state of this device (both modes)
   connect   connect this device again after a disconnect (needs the agent socket; release 0.33)
   disconnect stop Nebula of this device until magrathea connect; the agent stays silent (release 0.33)

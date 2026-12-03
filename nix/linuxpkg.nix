@@ -1,4 +1,5 @@
-# The Linux packages of a device (plan 42, ADR-0071): deb and rpm with nfpm. The files are the files of
+# The Linux packages of a device (plan 42, ADR-0071): deb and rpm with nfpm; apk (Alpine, OpenRC, only the minimal
+# build magrathea-agent; plan 42 §2.4) with its own files in contrib/packages/openrc. The files are the files of
 # contrib/ that `magrathea install` writes for a device (contrib/packages/device-units; TestPackageUnits compares the
 # list), with /usr/bin instead of /usr/local/bin, in the directories of a package: /usr/lib/systemd/system,
 # /usr/lib/sysusers.d, /usr/share/polkit-1. The scripts are contrib/packages/*.sh.
@@ -15,13 +16,22 @@
   format ? "deb",
   arch ? "amd64",
 }:
+assert format == "apk" -> name == "magrathea-agent"; # Alpine: only the minimal build (question 302)
 let
   other = if name == "magrathea" then "magrathea-agent" else "magrathea";
   # The name of the polkit package of the distribution: a dependency. The agent (the user magrathea) needs polkit to
   # stop and start Nebula (the switch, ADR-0066) and to set the overlay DNS in systemd-resolved (the rule of
   # contrib/polkit); also the agent socket (ADR-0069). The cloud image of Fedora 43 has no polkit (VM test pkg-fedora).
-  polkit = { deb = "polkitd"; rpm = "polkit"; }.${format};
-  units = lib.filter (u: u != "") (lib.splitString "\n" (lib.fileContents ../contrib/packages/device-units));
+  polkit =
+    {
+      deb = "polkitd";
+      rpm = "polkit";
+    }
+    .${format} or null;
+  apk = format == "apk";
+  units = lib.filter (u: u != "") (
+    lib.splitString "\n" (lib.fileContents ../contrib/packages/device-units)
+  );
   file = src: dst: mode: {
     inherit src dst;
     file_info.mode = mode;
@@ -40,26 +50,48 @@ let
     section = "net";
     conflicts = [ other ];
     replaces = [ other ];
-    depends = [
+    depends = lib.optionals (!apk) [
       "systemd"
       polkit
     ];
-    contents = [
-      (file "files/magrathea" "/usr/bin/magrathea" 493)
-      (file "files/magrathea-join" "/usr/bin/magrathea-join" 493)
-      (file "files/magrathea.conf" "/usr/lib/sysusers.d/magrathea.conf" 420)
-      (file "files/50-magrathea.rules" "/usr/share/polkit-1/rules.d/50-magrathea.rules" 420)
-      (file "files/org.magrathea.agent.policy" "/usr/share/polkit-1/actions/org.magrathea.agent.policy" 420)
-      (file "files/README.md" "/usr/share/doc/${name}/README.md" 420)
-      (file "files/LICENSE-MIT" "/usr/share/doc/${name}/LICENSE-MIT" 420)
-      (file "files/LICENSE-APACHE" "/usr/share/doc/${name}/LICENSE-APACHE" 420)
-    ] ++ map (u: file "files/${u}" "/usr/lib/systemd/system/${u}" 420) units;
-    scripts = {
-      preinstall = "scripts/preinstall.sh";
-      postinstall = "scripts/postinstall.sh";
-      preremove = "scripts/preremove.sh";
-      postremove = "scripts/postremove.sh";
-    };
+    contents =
+      if apk then
+        [
+          (file "files/magrathea" "/usr/bin/magrathea" 493)
+          (file "files/magrathea-join" "/usr/bin/magrathea-join" 493)
+          (file "files/magrathea.initd" "/etc/init.d/magrathea" 493)
+          (file "files/README.md" "/usr/share/doc/${name}/README.md" 420)
+          (file "files/LICENSE-MIT" "/usr/share/doc/${name}/LICENSE-MIT" 420)
+          (file "files/LICENSE-APACHE" "/usr/share/doc/${name}/LICENSE-APACHE" 420)
+        ]
+      else
+        [
+          (file "files/magrathea" "/usr/bin/magrathea" 493)
+          (file "files/magrathea-join" "/usr/bin/magrathea-join" 493)
+          (file "files/magrathea.conf" "/usr/lib/sysusers.d/magrathea.conf" 420)
+          (file "files/50-magrathea.rules" "/usr/share/polkit-1/rules.d/50-magrathea.rules" 420)
+          (file "files/org.magrathea.agent.policy" "/usr/share/polkit-1/actions/org.magrathea.agent.policy"
+            420
+          )
+          (file "files/README.md" "/usr/share/doc/${name}/README.md" 420)
+          (file "files/LICENSE-MIT" "/usr/share/doc/${name}/LICENSE-MIT" 420)
+          (file "files/LICENSE-APACHE" "/usr/share/doc/${name}/LICENSE-APACHE" 420)
+        ]
+        ++ map (u: file "files/${u}" "/usr/lib/systemd/system/${u}" 420) units;
+    scripts =
+      if apk then
+        {
+          postinstall = "scripts/postinstall.sh";
+          preremove = "scripts/preremove.sh";
+        }
+      else
+        {
+          preinstall = "scripts/preinstall.sh";
+          postinstall = "scripts/postinstall.sh";
+          preremove = "scripts/preremove.sh";
+          postremove = "scripts/postremove.sh";
+        };
+    apk.scripts.postupgrade = "scripts/postupgrade.sh";
   };
 in
 runCommand "${name}-${version}-${format}" { nativeBuildInputs = [ nfpm ]; } ''
@@ -74,7 +106,18 @@ runCommand "${name}-${version}-${format}" { nativeBuildInputs = [ nfpm ]; } ''
   cp ${../README.md} files/README.md
   cp ${../LICENSE-MIT} files/LICENSE-MIT
   cp ${../LICENSE-APACHE} files/LICENSE-APACHE
-  for s in preinstall postinstall preremove postremove; do cp ${../contrib/packages}/$s.sh scripts/; done
+  ${
+    if apk then
+      ''
+        cp ${../contrib/packages/openrc/magrathea-join} files/magrathea-join
+        cp ${../contrib/packages/openrc/magrathea.initd} files/magrathea.initd
+        for s in postinstall postupgrade preremove; do cp ${../contrib/packages/openrc}/$s.sh scripts/; done
+      ''
+    else
+      ''
+        for s in preinstall postinstall preremove postremove; do cp ${../contrib/packages}/$s.sh scripts/; done
+      ''
+  }
   # The files of the package: owner root; nfpm takes the time of the files (fixed: reproducible). The modes are
   # decimal numbers in the configuration (493 = 0755, 420 = 0644).
   touch -d @1 files/* scripts/*
