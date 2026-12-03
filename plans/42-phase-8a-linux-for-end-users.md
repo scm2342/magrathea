@@ -158,6 +158,11 @@ packages update through the package manager (plan 09).
 All parts are in release 0.34 (the owner, 2026-12-03, question 306). The steps go in the order of the table;
 after step g, a security round (the skill `security-round`) as in the releases 0.30 to 0.33, then the release.
 
+Done (2026-12-03): step a. `nix/tests/lib/foreign.nix` has the pinned images (Debian 13: the build 20261130-2678,
+the SHA-512 of its `SHA512SUMS`), the module of the host node and the Python helpers (an overlay of the image, a
+NoCloud seed with an SSH key that the test makes, SSH as root through sudo). The VM test `pkg-debian` boots the image
+with nested KVM (about 15 s to SSH) and reaches the server node of the test through the NAT of QEMU.
+
 ## 7. Related
 
 - Questions 17, 18, 77, 301 to 309; ADR-0004, ADR-0009, ADR-0062, ADR-0066, ADR-0067, ADR-0069, ADR-0071, ADR-0072

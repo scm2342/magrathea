@@ -511,6 +511,14 @@
           }
         );
         # Release 0.33 (plan 41 §2.3, ADR-0068): the webhook of the network to an HTTPS receiver.
+        # Phase 8a (plan 42 §2.5, ADR-0071): the packages on the image of Debian 13 (nested QEMU in a node).
+        pkg-debian = pkgs.testers.runNixOSTest (
+          import ./tests/pkg-debian.nix {
+            magratheaModule = ./module.nix;
+            magrathea = config.packages.magrathea;
+            foreign = import ./tests/lib/foreign.nix { inherit pkgs; };
+          }
+        );
         webhook = pkgs.testers.runNixOSTest (
           import ./tests/webhook.nix {
             magratheaModule = ./module.nix;
