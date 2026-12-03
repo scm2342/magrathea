@@ -1,6 +1,7 @@
 # The end-user mode (questions 74–76): `sudo magrathea up` without systemd units on the device. The state is in the
 # home directory of the user; Nebula runs as the user with only CAP_NET_ADMIN, the agent as the user with only
 # CAP_NET_BIND_SERVICE (the stub resolver, plans/21). Ctrl-C and `magrathea down` stop both; a crash of the agent or of `up` does not stop Nebula.
+# `magrathea disconnect` stops Nebula, and `up` does not start it again until `magrathea connect` (release 0.33).
 { magratheaModule, magrathea }:
 {
   name = "up-mode";
@@ -116,6 +117,23 @@
             # installation: the local settings and the exit node, and the Nebula of up in the status of the agent.
             show("settings", laptop.succeed(as_alice("magrathea settings")))
             show("exit", laptop.succeed(as_alice("magrathea exit")))
+
+        with subtest("disconnect and connect as alice (release 0.33, ADR-0066): up does not start Nebula again"):
+            neb = pid("nebula")
+            show("disconnect", laptop.succeed(as_alice("magrathea disconnect")))
+            laptop.wait_until_fails(f"kill -0 {neb}", timeout=30)
+            laptop.succeed(f"test -s {state}/disconnected")
+            # up checks every 5 seconds: Nebula stays off.
+            laptop.sleep(12)
+            laptop.fail("pgrep -u alice -f 'magrathea nebula'")
+            out = laptop.succeed(as_alice("magrathea status"))
+            show("status (disconnected)", out)
+            assert "disconnected by" in out, out
+            show("connect", laptop.succeed(as_alice("magrathea connect")))
+            laptop.wait_until_succeeds("pgrep -u alice -f 'magrathea nebula'", timeout=60)
+            laptop.wait_until_succeeds(api, timeout=60)
+            laptop.fail(f"test -e {state}/disconnected")
+            assert pid("nebula") != neb, "the old Nebula runs"
 
         with subtest("a crash of the agent: Nebula continues, up starts the agent again"):
             neb, agent = pid("nebula"), pid("agent")

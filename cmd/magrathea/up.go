@@ -308,7 +308,7 @@ func upMain(fs *flag.FlagSet, x cmdIO) func() int {
 
 		startAgent := func() (*exec.Cmd, chan error, error) {
 			a := asUser("agent", "-dir", p.dir, "-nebula-socket", p.nebulaSock, "-tun-dev", *tun, "-socket", p.agentSock,
-				"-log-format", "text")
+				"-log-format", "text", "-nebula-pid", p.nebulaPid)
 			a.Stdout, a.Stderr = stdout, stderr
 			// The agent stops when `up` dies; Nebula does not (it is in its own session).
 			a.SysProcAttr.Pdeathsig = syscall.SIGTERM
@@ -335,6 +335,9 @@ func upMain(fs *flag.FlagSet, x cmdIO) func() int {
 			return d.readBeneath(p.rel(p.dir), filepath.Join("current", zone.FileName), 1<<20)
 		}}).Run(dnsCtx)
 		fmt.Fprintf(stdout, "Magrathea is up (state %s). Stop it with Ctrl-C or: magrathea down\n", p.dir)
+		if n.disconnected() {
+			fmt.Fprintln(stdout, "The device is disconnected: Nebula starts after: magrathea connect")
+		}
 		backoff := time.Second
 		health := time.NewTicker(5 * time.Second)
 		defer health.Stop()
@@ -399,8 +402,22 @@ func (n *upNebula) answers() bool {
 	return err == nil
 }
 
-// ensure starts Nebula if it does not answer on its control socket.
+// disconnected tells whether the user disconnected the device (the file disconnected of the agent; ADR-0066).
+func (n *upNebula) disconnected() bool {
+	_, err := n.d.readBeneath(n.p.rel(n.p.dir), "disconnected", 4096)
+	return err == nil
+}
+
+// ensure starts Nebula if it does not answer on its control socket. While the device is disconnected, it does not
+// start Nebula, and it stops a Nebula that runs (ADR-0066).
 func (n *upNebula) ensure() error {
+	if n.disconnected() {
+		if _, alive := n.d.alive(n.p.rel(n.p.nebulaPid)); alive || n.answers() {
+			n.log.Info("disconnected by the user: nebula stops")
+			n.stop()
+		}
+		return nil
+	}
 	if n.answers() {
 		if n.done == nil && !n.adopted {
 			pid, _ := n.d.alive(n.p.rel(n.p.nebulaPid))
