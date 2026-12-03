@@ -287,11 +287,12 @@ this table there is no record of the phones, the OS versions and the IdPs.
 ## Runs of the long tests (release 0.31, E-04 of SR-2026-12-02)
 
 The owner runs `fuzz-long` and `vm-test chaos` every few releases, and before a release that changes the state machine,
-the enrollment or the signer (`release/README.md`, step 1). Each run gets a row here, also a failed one. `release
-sign` refuses a tag when this table in the tag has no passed run of `fuzz-long` and no passed run of `vm-test chaos`
-(the column "Result" starts with `passed`), each for its release or for one of the two minor releases before it (for
-`v0.31.0`: `v0.29.*`, `v0.30.*` or `v0.31.*`; S-65, the check `release-tool-rules`). The column "Version" is the release that the tested commit
-becomes.
+the enrollment or the signer (`release/README.md`, step 1). Each run gets a row here, also a failed one. From release
+1.0.0 on, `release sign` refuses a tag when this table in the tag has no passed run of `fuzz-long` and no passed run of
+`vm-test chaos` (the column "Result" starts with `passed`), each for its release or for one of the two minor releases
+before it (for `v1.2.0`: `v1.0.*`, `v1.1.*` or `v1.2.*`; S-65, the check `release-tool-rules`). Before 1.0 the runs
+are optional: `release sign` only warns (question 297). The column "Version" is the release that the tested commit
+becomes (with the `v`, for example `v0.32.1`).
 
 | Date | Version | Commit | Test | Duration | Result |
 |------|---------|--------|------|----------|--------|

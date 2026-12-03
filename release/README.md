@@ -22,15 +22,16 @@ A lost APK key means a new app for the users (plan 09). Keep both keys offline, 
    releases, and before a release that changes the state machine, the enrollment or the signer, also the long tests
    that are not in `check` (plan 30, M-03 and M-04): `fuzz-long` (about 8 hours with the default of 1h for each
    target) and `vm-test chaos`. Add a row for each run to the table "Runs of the long tests" of
-   `plans/14-testing.md` (release 0.31): `release sign` refuses a tag without a passed run of each of the two tests
-   (the column "Result" starts with `passed`) for its release or for one of the two minor releases before it.
+   `plans/14-testing.md` (release 0.31). From release 1.0.0 on, `release sign` refuses a tag without a passed run of
+   each of the two tests (the column "Result" starts with `passed`) for its release or for one of the two minor
+   releases before it; before 1.0 the runs are optional, and `release sign` only warns (question 297).
 2. Set `VERSION` to the release version (if it is not; also `version` and `appVersion` of
    `contrib/helm/magrathea-edge/Chart.yaml`, the check `helm-version`), commit, and tag the commit `v<VERSION>`
    (`git tag -s`).
 3. `release sign <minisign secret key> <APK keystore> [tag]` (default `v<VERSION>`):
    - It checks first: the two key files (a swapped or wrong file stops with a message, before a build or a
      password prompt), the tag, `VERSION` of the tag, and `release/minisign.pub` of the tag.
-   - It checks the record of the long tests in `plans/14-testing.md` of the tag (step 1).
+   - It checks the record of the long tests in `plans/14-testing.md` of the tag (step 1; before 1.0 only a warning).
    - It verifies the signature of the tag with `git verify-tag` (release 0.31, D-08 of plan 30): an unsigned or
      lightweight tag, or a signature that is not valid, stops it. With gitsign (sigstore), `git verify-tag` checks
      the signature and the entry in the transparency log, but not who signed: check the identity in its output, or

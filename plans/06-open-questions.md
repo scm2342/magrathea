@@ -969,3 +969,6 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      can read it and send; a node-local alert goes through a credential node.
 296. ~~The record of the amendments (the review of plan 41)~~ (41): **Decision (2026-12-02, the owner):** ADR-0070
      amends ADR-0066 to ADR-0069 with all fixes of the review (P-01 to P-15).
+297. ~~Do the long tests guard `release sign`?~~ (14, 30; E-04, S-65): **Decision (2026-12-03, the owner):** not before
+     release 1.0. The owner records each run of `fuzz-long` and `vm-test chaos` in plan 14; before 1.0 a missing run is
+     a warning of `release sign`; from 1.0.0 on, `release sign` refuses a tag without them (the rule of S-65).

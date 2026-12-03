@@ -367,6 +367,10 @@
             no '| 2026-12-03 | v0.31.0 | abc1234 | fuzz-long | 2 s | failed: FuzzParse |' "$c"
             no '| 2026-11-30 | v0.28.0 | abc1234 | fuzz-long | 1h | passed |' "$c"
             no
+            # Question 297: the long tests guard release sign from 1.0.0 on; before it they are only recorded.
+            if ${tool}/bin/release long-tests-required 0.33.0; then echo "required before 1.0"; exit 1; fi
+            ${tool}/bin/release long-tests-required 1.0.0 || { echo "not required for 1.0.0"; exit 1; }
+            ${tool}/bin/release long-tests-required v1.2.3 || { echo "not required for v1.2.3"; exit 1; }
             # E-03: the date of the vulnerability database, at most 30 days before the commit.
             printf '# modified: 2026-11-24T15:56:00Z\n' > v.nix
             ${tool}/bin/release check-vulndb v.nix 2026-12-20T10:00:00+01:00 || { echo "refused a recent database"; exit 1; }

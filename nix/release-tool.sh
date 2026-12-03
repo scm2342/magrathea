@@ -90,6 +90,13 @@ long_tests_rule() {
   done
 }
 
+# long_tests_required: the long tests guard release sign from release 1.0.0 on (question 297); before it, a missing
+# run is a warning, and the runs are only recorded.
+long_tests_required() {
+  local major=${1#v}
+  [ "${major%%.*}" -ge 1 ]
+}
+
 # vulndb_recent: the pinned vulnerability database (nix/vulndb.nix of the tag, the line "# modified: <time>") is at
 # most 30 days older than the tagged commit (E-03 of SR-2026-12-02b).
 vulndb_recent() {
@@ -129,7 +136,11 @@ cmd_sign() {
   apk_keystore "$ks"
   git rev-parse -q --verify "refs/tags/$tag" >/dev/null || die "no tag $tag (git tag -s $tag <commit>)"
   verify_tag "$tag"
-  long_tests_recorded "$tag" "$v"
+  if long_tests_required "$v"; then
+    long_tests_recorded "$tag" "$v"
+  elif ! (long_tests_recorded "$tag" "$v"); then
+    echo "release: warning: no record of the long tests (optional before release 1.0, question 297)" >&2
+  fi
   vulndb_recent "$tag"
   [ "$(git show "$tag:VERSION")" = "$v" ] || die "VERSION in $tag is not $v"
   pub=$(mktemp)
@@ -188,6 +199,11 @@ check-vulndb)
   [ $# -eq 2 ] || usage
   file=$1
   vulndb_rule "$2" "the file $file" <"$file"
+  ;;
+# Whether the long tests guard the release of a version (the check release-tool-rules): long-tests-required <version>.
+long-tests-required)
+  [ $# -eq 1 ] || usage
+  long_tests_required "$1"
   ;;
 check-long-tests)
   [ $# -eq 2 ] || usage
