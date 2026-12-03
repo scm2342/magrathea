@@ -40,8 +40,13 @@ type disconnectState struct {
 func (a *Agent) disconnected() (disconnectState, bool) {
 	var st disconnectState
 	b, err := os.ReadFile(a.path(disconnectedFile))
-	if err != nil || json.Unmarshal(b, &st) != nil || st.SinceMs == 0 {
+	if err != nil {
 		return st, false
+	}
+	// S-87: a file that the agent can not read still stops the units of Nebula (their condition): it is a disconnect,
+	// so that connect removes it.
+	if json.Unmarshal(b, &st) != nil || st.SinceMs == 0 {
+		st = disconnectState{By: "an unknown user (a damaged state file)"}
 	}
 	return st, true
 }

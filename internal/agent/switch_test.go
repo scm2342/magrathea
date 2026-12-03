@@ -130,3 +130,22 @@ func TestSwitchRight(t *testing.T) {
 		t.Errorf("the user who joined: %v", err)
 	}
 }
+
+// TestSwitchDamagedState (S-87, SR-2026-12-03): a file disconnected that the agent can not read keeps the units of
+// Nebula stopped (their condition is the file); the agent treats it as a disconnect, so that connect removes it.
+func TestSwitchDamagedState(t *testing.T) {
+	sw := &fakeSwitcher{}
+	a := switchAgent(t, sw)
+	if err := os.WriteFile(a.path(disconnectedFile), []byte("{damaged"), 0o640); err != nil {
+		t.Fatal(err)
+	}
+	if _, off := a.disconnected(); !off {
+		t.Fatal("a damaged state is not a disconnect")
+	}
+	if _, err := (&localService{a}).SetConnected(self(), connect.NewRequest(&localv1.SetConnectedRequest{Connected: true})); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(a.path(disconnectedFile)); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the damaged file after connect: %v", err)
+	}
+}

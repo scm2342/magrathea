@@ -912,9 +912,10 @@ Each finding of the round goes into release 0.33 (a security release; no patch r
 - [x] S-86 (low, P-DOC; C-04): the minimal build has no `magrathea debug`; `doc/admin/debug.md` sends service devices
   to it. Fix: the page names the full build for it.
   Done (0.33): `doc/admin/debug.md` says that `magrathea debug` is in the full build, and what the minimal build does.
-- [ ] S-87 (low, P-RES; C-05): `magrathea connect` reports success for a `disconnected` file that the agent can not
+- [x] S-87 (low, P-RES; C-05): `magrathea connect` reports success for a `disconnected` file that the agent can not
   read, while the units keep Nebula stopped. Fix: the agent treats a damaged file as "disconnected" and the connect
   removes it.
+  Done (0.33): `disconnected` reports a damaged file as a disconnect. Test: TestSwitchDamagedState.
 - [x] S-88 (low, P-DOC; C-06): the example of `doc/admin/webhooks.md` writes the secret with the umask mode. Fix:
   `umask 077`.
   Done (0.33): the example uses `umask 077`.
