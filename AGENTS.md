@@ -41,7 +41,8 @@ release 0.33 (plan 41: the user switch, "Forget network", webhooks, runbooks, th
 polkit for the agent socket; the fixes of SR-2026-12-03)**
 (Linux: CLI, TUI, web GUI and MCP; Android: the app in `android/` with the Go core in `mobile/`). The exit tests
 of Phases 1 to 6 run on a real network and on phones.
-Next: Phase 8 (other platforms; also Linux packages for end users and a NetworkManager plugin). The parts of Phase 7 that moved out are IDEA-0022 to IDEA-0024.
+Next: Phase 8 (other platforms; also Linux packages for end users and a NetworkManager plugin). The parts of Phase 7
+that moved out are IDEA-0022 to IDEA-0024.
 
 ## Layout
 
