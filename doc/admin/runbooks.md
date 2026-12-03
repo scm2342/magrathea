@@ -49,14 +49,19 @@ One node can not issue certificates alone (the entitlements, ADR-0052), and the 
 only with the agreement of a second node (ADR-0043). Still remove it fast:
 
 1. Stop the services of the node on its host, or isolate the host.
-2. Remove the node: `magrathea admin node remove [-root-key <file> | -root-detached] <name>` (critical; with an
-   offline root, the root signs).
-3. When it was a credential node, it had the key of the credentials: give the role to a clean node
-   (`magrathea admin node credentials <name> on`), and ask the users to change their passwords and TOTP secrets.
-   Turn off the role of the removed node: `node credentials <name> off` makes a new credential key.
-4. Examine the issue logs: `magrathea admin node list` (the anomalies) and the certificates of the node (refer to
+2. When it is the only credential node (`magrathea admin node list`), give the role to a clean node first:
+   `magrathea admin node credentials <clean node> on` (the removal of the last credential node is refused).
+3. Remove the node: `magrathea admin node remove [-root-key <file> | -root-detached] <name>` (critical; with an
+   offline root, the root signs). The removal of a credential node makes a new credential key: a credential node
+   seals the credentials, the client secrets of the IdPs, the refresh tokens and the webhook to it (release 0.33).
+4. When it was a credential node, it could read each secret that is sealed to the credential key. Change them: ask the
+   users to change their passwords and TOTP secrets (`magrathea credential password`, `magrathea credential totp`);
+   make new client secrets at the IdP and set them (`magrathea admin idp put …`); make a new SCIM token
+   (`magrathea admin idp scim-token <idp>`); set the webhook with a new secret (`magrathea admin webhook set …`); the
+   OIDC users log in again when the IdP ends their refresh tokens (end them at the IdP).
+5. Examine the issue logs: `magrathea admin node list` (the anomalies) and the certificates of the node (refer to
    [Certificate checks](server-nodes.md#certificate-checks)).
-5. Install the host again from a clean image and add it as a new node (refer to
+6. Install the host again from a clean image and add it as a new node (refer to
    [Add a node](server-nodes.md#add-a-node)).
 
 Check: `magrathea admin node list` has no anomaly and no line of the removed node.
@@ -187,18 +192,37 @@ A revocation is final: the device can not be activated again (`device activate` 
 
 1. Make a token that replaces it: `magrathea admin token create -replace <name>` (it keeps the name, the owner, the
    groups and the address).
-2. The user joins the device again with the token (refer to [Join a device](../user/join.md)).
+2. On the device, delete the old state: `magrathea forget -network <network>` (release 0.33; the node answers that
+   the device was revoked before, and the agent deletes its state).
+3. The user joins the device again with the token (refer to [Join a device](../user/join.md)).
 
 Check: `magrathea admin device list` shows the device as active.
 
 ## The state machine stopped
 
-Signs: the alert `MagratheaFSMStopped`; the log of the node has "an unknown command".
+Signs: the alert `MagratheaFSMStopped`; the node stops, and its log has "the state machine stopped" and
+"fsm: unknown command type or version".
 
 Another node has a newer release. Upgrade this node to the release of the others (refer to
 [Upgrade](server-nodes.md#upgrade)).
 
 Check: the alert ends, and the revision of the node is the same as on the other nodes.
+
+## A log that differs, a signer that refuses, a rollback
+
+Signs: the webhook events `alert.log_diverged`, `alert.signer_refused` or `alert.config_rollback` (refer to
+[Webhooks](webhooks.md)); the log of the node.
+
+- `alert.log_diverged`: a node refused a log that replaces entries that it applied (S-45). The node asks the other
+  nodes for a newer manifest; when the manifest makes it an old voter, follow [An old voter](#an-old-voter). Else a
+  node sends a log of another cluster: find the node that is the leader for the others (`magrathea admin node list`
+  on each node) and follow [A compromised server node](#a-compromised-server-node).
+- `alert.signer_refused`: the signer of a node refuses to sign (S-08); `magrathea admin node list` shows the reason.
+  Restart the signer with the new release, or examine the node as in
+  [A compromised server node](#a-compromised-server-node).
+- `alert.config_rollback`: a device did not reach the server nodes with a new configuration and went back to the old
+  one. Many devices at once: the configuration is wrong (`magrathea admin rollout status`, the policy); one device:
+  its network or a compromised device ([A compromised device](#a-compromised-device)).
 
 ## The alerts
 
@@ -218,3 +242,5 @@ Check: the alert ends, and the revision of the node is the same as on the other 
 | `MagratheaLocalRevocationOpen` | a revocation without quorum waits: revoke the device in the cluster too ([Without quorum](server-nodes.md#without-quorum)) |
 | `MagratheaRolloutHalted` | the staged rollout of a policy stopped: `magrathea admin rollout status`, then `rollout continue` or a fix (refer to [Policy](policy.md)) |
 | `MagratheaSecurityAlert` | [A compromised server node](#a-compromised-server-node), [A compromised device](#a-compromised-device) |
+| the webhook events `alert.log_diverged`, `alert.signer_refused`, `alert.config_rollback` | [A log that differs, a signer that refuses, a rollback](#a-log-that-differs-a-signer-that-refuses-a-rollback) |
+| the webhook events `alert.old_voter`, `alert.unlogged_certificate` | [An old voter](#an-old-voter), [A compromised server node](#a-compromised-server-node) |

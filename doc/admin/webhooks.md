@@ -59,7 +59,7 @@ open in the sender is logged and counted (`magrathea_webhook_deliveries_total{re
 
 The alerts of one node (`alert.log_diverged`, `alert.old_voter`, `alert.config_rollback`) go into the state through
 the cluster; a node without quorum can not send them. Each node sends an alert of one kind and object at most once an
-hour. The [Runbooks](runbooks.md) have the steps for each alert.
+hour. The [Runbooks](runbooks.md) have the steps for each alert (the table "The alerts").
 
 ## The body
 

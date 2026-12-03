@@ -871,10 +871,13 @@ Each finding of the round goes into release 0.33 (a security release; no patch r
   the new key (behind the gate `check/fixes-0.33`); a value that does not open is cleared (a refresh token: a new
   login; the webhook is removed, with a log entry). The sender counts a secret that does not open (the metric; no new
   alert kind). Docs: `doc/admin/webhooks.md`. Tests: TestCredentialRotation (the S-74 part), TestRotationReseals.
-- [ ] S-75 (medium, P-DOC; E-01, D-03): `doc/admin/runbooks.md`: "A compromised server node" has the step `node
+- [x] S-75 (medium, P-DOC; E-01, D-03): `doc/admin/runbooks.md`: "A compromised server node" has the step `node
   credentials <name> off` after `node remove` (refused), and does not name the secrets that such a node could read (the
   client secrets of the IdPs, the refresh tokens, the SCIM token, the webhook secret); "A device revoked by mistake"
   has no step to delete the old state. Fix: the steps in the right order, the list of the secrets, the deletion.
+  Done (0.33): "A compromised server node": the role to a clean node first, then the removal (it makes the new key;
+  no "off"), then the list of the secrets to change; "A device revoked by mistake": `magrathea forget` deletes the old
+  state.
 - [ ] S-76 (low, P-DOC; B-03, D-04): `doc/user/daily-use.md` says that "forget" deletes the sessions; the session
   files of the users stay (bound to the deleted device key, so not usable). Fix: the frontends delete the session file
   of the caller after "forget", and the page says what stays.
@@ -912,8 +915,10 @@ Each finding of the round goes into release 0.33 (a security release; no patch r
   its line end). Fix: the sentence and the example.
 - [ ] S-90 (low, P-DOC; D-07, E-05): the usage of the minimal build offers `install [-server]`; no usage lists
   `tunnel`; three `admin node` lines have their descriptions in reverse order. Fix: the usage texts.
-- [ ] S-91 (low, P-DOC; E-03): `doc/admin/webhooks.md` says that the runbooks have the steps for each alert; four
+- [x] S-91 (low, P-DOC; E-03): `doc/admin/webhooks.md` says that the runbooks have the steps for each alert; four
   alerts have none, and one runbook quotes a log text that does not exist. Fix: the runbooks or the sentence.
+  Done (0.33): the runbook "A log that differs, a signer that refuses, a rollback" and rows of the webhook events in
+  the table "The alerts"; the sign of "The state machine stopped" quotes the real log text.
 
 Info (no ID): A-05 (the accepted time denial of service of plan 16 is not in plan 39 and has no runbook), A-06, B-07
 (ADR-0070 states the old order of the disconnect and the subject `pidfd`; the cache of polkit lengthens
