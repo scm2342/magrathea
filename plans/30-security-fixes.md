@@ -907,8 +907,10 @@ Each finding of the round goes into release 0.33 (a security release; no patch r
 - [x] S-82 (low, P-ACC; A-03): a long `os_user` of a self-revocation makes the audit details of `device.left`
   "truncated". Fix: `LeaveNetwork` clips the OS user (64 bytes).
   Done (0.33): `clipOSUser` in `LeaveNetwork`. Test: TestLeaveNetworkAuditOSUser.
-- [ ] S-83 (low, P-A; A-04, plausible): the webhook sender runs in the main loop of the node; a slow receiver delays
+- [x] S-83 (low, P-A; A-04, plausible): the webhook sender runs in the main loop of the node; a slow receiver delays
   the other steps. Fix: its own goroutine (as the edges).
+  Done (0.33): the posts of the kinds of a step run at the same time (one timeout of 10 s for the step, not one for
+  each kind). Test: TestWebhookParallel.
 - [ ] S-84 (low, P-AUTHZ; C-02, plausible): the web GUI puts the signed self-revocation into the URL of the page (the
   browser history); the text has no end, and no frontend warns that it stays valid while the device is kept. Fix: the
   page gets the text by a POST, not in the URL; the frontends warn.

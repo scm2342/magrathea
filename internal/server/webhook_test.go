@@ -233,3 +233,41 @@ func TestLeaveNetworkAuditOSUser(t *testing.T) {
 		t.Error("no audit event device.left")
 	}
 }
+
+// TestWebhookParallel (S-83, SR-2026-12-03): the posts of the kinds of one step run at the same time, so that a slow
+// receiver delays the step (in the main loop of the node) by about one post, not by one post for each kind.
+func TestWebhookParallel(t *testing.T) {
+	e := newEnv(t, 300*time.Millisecond)
+	owner := e.enroll(e.net.OwnerToken, "laptop")
+	ctx := context.Background()
+	if err := e.srv.ReportVersion(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	pub, priv, _ := credential.GenerateKey()
+	e.srv.credMu.Lock()
+	e.srv.cfg.CredentialPub, e.srv.cfg.CredentialPriv = pub, priv
+	e.srv.credMu.Unlock()
+	recv := httptest.NewTLSServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		time.Sleep(time.Second)
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	defer recv.Close()
+	roots := x509.NewCertPool()
+	roots.AddCert(recv.Certificate())
+	e.srv.webhook.roots, e.srv.webhook.allowLoopback, e.srv.webhook.dialTo = roots, true, recv.Listener.Addr().String()
+	sec, _ := credential.SealBytes(pub, []byte("the secret of the receiver"))
+	u, _ := credential.SealBytes(pub, []byte("https://example.com/hook"))
+	if res := e.changeSet(owner, op(&raftv1.SetWebhook{Url: "https://example.com", SealedSecret: sec, SealedUrl: u})); res.Rejected() {
+		t.Fatal(res.Reason)
+	}
+	for _, kind := range []string{fsm.EventConfigRollback, fsm.EventLogDiverged, fsm.EventOldVoter} {
+		e.srv.RecordAlert(ctx, kind, "")
+	}
+	start := time.Now()
+	if err := e.srv.WebhookStep(ctx, true); err != nil {
+		t.Fatal(err)
+	}
+	if d := time.Since(start); d > 2500*time.Millisecond {
+		t.Errorf("a step with 3 kinds and a receiver of 1 s took %v", d)
+	}
+}

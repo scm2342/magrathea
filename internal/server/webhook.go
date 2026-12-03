@@ -251,12 +251,29 @@ func (s *Server) WebhookStep(ctx context.Context, leader bool) error {
 	var delivered, failed []string
 	client := s.webhookClient()
 	defer client.CloseIdleConnections()
+	// S-83: the kinds are posted at the same time, so that a slow receiver delays the step (in the main loop of the
+	// node) by about one post, not by one post for each kind.
+	var mu sync.Mutex
+	var wg sync.WaitGroup
 	for _, kind := range kinds {
 		group := byKind[kind]
 		st.mu.Lock()
 		wait := now.Before(st.retry[kind])
 		st.mu.Unlock()
-		if !wait {
+		giveUp := func() {
+			mu.Lock()
+			defer mu.Unlock()
+			for _, e := range group {
+				if nowMs-e.TimeMs > webhookGiveUp.Milliseconds() {
+					failed = append(failed, e.ID)
+				}
+			}
+		}
+		if wait {
+			giveUp()
+			continue
+		}
+		wg.Go(func() {
 			err := s.postWebhook(ctx, client, target, secret, n.name, kind, group)
 			st.mu.Lock()
 			if err == nil {
@@ -269,20 +286,19 @@ func (s *Server) WebhookStep(ctx context.Context, leader bool) error {
 			st.mu.Unlock()
 			if err == nil {
 				s.metrics.webhooks.WithLabelValues("ok").Inc()
+				mu.Lock()
 				for _, e := range group {
 					delivered = append(delivered, e.ID)
 				}
-				continue
+				mu.Unlock()
+				return
 			}
 			s.metrics.webhooks.WithLabelValues("error").Inc()
 			s.log.Warn("webhook: the post failed; it is sent again", "kind", kind, "events", len(group), "error", err)
-		}
-		for _, e := range group {
-			if nowMs-e.TimeMs > webhookGiveUp.Milliseconds() {
-				failed = append(failed, e.ID)
-			}
-		}
+			giveUp()
+		})
 	}
+	wg.Wait()
 	if len(failed) > 0 {
 		s.metrics.webhooks.WithLabelValues("failed").Add(float64(len(failed)))
 		s.log.Error("webhook: no delivery in 1 hour; the events are failed", "events", len(failed))
