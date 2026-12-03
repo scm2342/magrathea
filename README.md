@@ -56,8 +56,9 @@ Magrathea is not a good fit when:
 
 Read these facts before you decide:
 
-- **Release.** The current release is 0.33.0, a security release ([plan 41](plans/41-release-033.md)): a switch
-  "connected / disconnected" in each frontend and on Android ([Daily
+- **Release.** The current release is 0.33.1: the OIDC login of the Android app no longer fails when the app is in the
+  background while the browser shows the IdP. Release 0.33.0 is a security release ([plan 41](plans/41-release-033.md)):
+  a switch "connected / disconnected" in each frontend and on Android ([Daily
   use](doc/user/daily-use.md#connect-and-disconnect-release-033)); "Forget network": the device revokes itself and
   deletes its state ([Daily use](doc/user/daily-use.md#forget-network-release-033)); webhooks for the events of the
   network ([Webhooks](doc/admin/webhooks.md)); runbooks for incidents ([Runbooks](doc/admin/runbooks.md)); the minimal
