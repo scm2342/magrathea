@@ -244,10 +244,11 @@ message SetIdleLimit {
 // SetWebhook sets or removes the webhook of the network (release 0.33, plan 41 §2.3, ADR-0068, ADR-0070 P-06). The
 // secret is sealed by the frontend to the credential key (credential.SealBytes): only the credential nodes open it.
 message SetWebhook {
-  string url = 1; // https://…
+  string url = 1; // the origin of the receiver: https://host[:port], without a path (S-72: the path can be a credential)
   repeated string events = 2; // the kinds (sorted); empty: all
   bytes sealed_secret = 3;
   bool remove = 4;
+  bytes sealed_url = 5; // the full URL, sealed to the credential key (S-72, SR-2026-12-03)
 }
 
 // ConfirmDevice: an admin or an approver confirms a service device (a device without an owner user); the idle time

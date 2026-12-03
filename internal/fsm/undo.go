@@ -201,7 +201,7 @@ func (c *changeSet) inverse(ctx context.Context, op *raftv1.Operation) (inv *raf
 			return wrap(&raftv1.Operation{Op: &raftv1.Operation_SetWebhook{SetWebhook: &raftv1.SetWebhook{Remove: true}}})
 		}
 		return wrap(&raftv1.Operation{Op: &raftv1.Operation_SetWebhook{SetWebhook: &raftv1.SetWebhook{Url: w.URL,
-			Events: w.Events, SealedSecret: w.SealedSecret}}})
+			Events: w.Events, SealedSecret: w.SealedSecret, SealedUrl: w.SealedURL}}})
 	case *raftv1.Operation_SetRequestAccess:
 		on, err := RequestAccessOn(ctx, q, c.net.id)
 		if err != nil || (on && !o.SetRequestAccess.GetOn()) {

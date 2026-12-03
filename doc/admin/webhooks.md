@@ -15,7 +15,7 @@ head -c 32 /dev/urandom | base64 > webhook.secret          # the secret of the H
 magrathea admin webhook set -url https://hooks.example.com/magrathea -secret-file webhook.secret \
     -events device.pending,change_set.proposed,alert.unlogged_certificate   # without -events: all events
 magrathea admin webhook show
-# URL:       https://hooks.example.com/magrathea
+# URL:       https://hooks.example.com (the origin; the full URL is sealed)
 # Events:    alert.unlogged_certificate, change_set.proposed, device.pending
 # Set:       …
 # Waiting:   0
@@ -25,8 +25,9 @@ magrathea admin webhook show
 magrathea admin webhook remove
 ```
 
-The frontend encrypts the secret to the credential key of the network: only the credential nodes can read it
-([Server nodes](server-nodes.md)). The web GUI has the same functions (Advanced: Webhook). `magrathea admin webhook
+The frontend encrypts the secret and the full URL to the credential key of the network: only the credential nodes
+can read them ([Server nodes](server-nodes.md)). The state, the change sets, the backups and `webhook show` have only
+the origin of the URL (`https://host[:port]`), because the path of a chat webhook is its credential (S-72). The web GUI has the same functions (Advanced: Webhook). `magrathea admin webhook
 show` never shows the secret. After a new credential key (a credential node was removed), the secret does not open
 any more: the sender logs "the secret does not open with the credential key", the metric
 `magrathea_webhook_deliveries_total{result="secret"}` counts it, and you must set the webhook again.

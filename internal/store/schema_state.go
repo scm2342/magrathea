@@ -1045,7 +1045,8 @@ var stateMigrations = []Migration{
 			url           TEXT NOT NULL,
 			events        TEXT NOT NULL,
 			sealed_secret BLOB NOT NULL,
-			set_ms        INTEGER NOT NULL
+			set_ms        INTEGER NOT NULL,
+			sealed_url    BLOB NOT NULL
 		) STRICT`,
 		`CREATE TABLE webhook_events (
 			id         TEXT PRIMARY KEY,

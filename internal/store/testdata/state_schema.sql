@@ -923,6 +923,7 @@ CREATE TABLE webhooks (
 			url           TEXT NOT NULL,
 			events        TEXT NOT NULL,
 			sealed_secret BLOB NOT NULL,
-			set_ms        INTEGER NOT NULL
+			set_ms        INTEGER NOT NULL,
+			sealed_url    BLOB NOT NULL
 		) STRICT;
 

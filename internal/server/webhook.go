@@ -16,11 +16,13 @@ import (
 	"crypto/x509"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
 	"net/http"
 	"net/netip"
+	"net/url"
 	"sort"
 	"strings"
 	"sync"
@@ -232,6 +234,11 @@ func (s *Server) WebhookStep(ctx context.Context, leader bool) error {
 		s.metrics.webhooks.WithLabelValues("secret").Inc()
 		return fmt.Errorf("webhook: the secret does not open with the credential key (set the webhook again): %w", err)
 	}
+	target, err := openWebhookURL(pub, priv, w)
+	if err != nil {
+		s.metrics.webhooks.WithLabelValues("secret").Inc()
+		return err
+	}
 	byKind := map[string][]fsm.WebhookEventRow{}
 	var kinds []string
 	for _, e := range events {
@@ -250,7 +257,7 @@ func (s *Server) WebhookStep(ctx context.Context, leader bool) error {
 		wait := now.Before(st.retry[kind])
 		st.mu.Unlock()
 		if !wait {
-			err := s.postWebhook(ctx, client, w.URL, secret, n.name, kind, group)
+			err := s.postWebhook(ctx, client, target, secret, n.name, kind, group)
 			st.mu.Lock()
 			if err == nil {
 				delete(st.retry, kind)
@@ -297,8 +304,22 @@ func (s *Server) webhookCommit(ctx context.Context, now time.Time, delivered, fa
 	return s.apply(ctx, entry)
 }
 
+// openWebhookURL opens the sealed full URL (S-72) and checks that it is HTTPS with the origin of the state (the address
+// rule of the state machine checked that origin).
+func openWebhookURL(pub, priv *[32]byte, w *fsm.Webhook) (string, error) {
+	raw, err := credential.OpenBytes(pub, priv, w.SealedURL)
+	if err != nil {
+		return "", fmt.Errorf("webhook: the URL does not open with the credential key (set the webhook again): %w", err)
+	}
+	u, err := url.Parse(string(raw))
+	if err != nil || u.Scheme != "https" || u.User != nil || !strings.EqualFold(u.Scheme+"://"+u.Host, w.URL) {
+		return "", errors.New("webhook: the sealed URL does not have the origin of the state (set the webhook again)")
+	}
+	return u.String(), nil
+}
+
 // postWebhook sends one post for the events of one kind.
-func (s *Server) postWebhook(ctx context.Context, client *http.Client, url string, secret []byte, network, kind string,
+func (s *Server) postWebhook(ctx context.Context, client *http.Client, target string, secret []byte, network, kind string,
 	group []fsm.WebhookEventRow) error {
 	b := webhookBody{ID: group[0].ID, Kind: kind, Count: len(group), Network: cleanChatName(network),
 		Node: s.cfg.NodeID, Text: webhookText(network, kind, len(group)), Objects: []fsm.WebhookObject{}}
@@ -320,7 +341,7 @@ func (s *Server) postWebhook(ctx context.Context, client *http.Client, url strin
 	}
 	cctx, cancel := context.WithTimeout(ctx, webhookTimeout)
 	defer cancel()
-	req, err := http.NewRequestWithContext(cctx, http.MethodPost, url, bytes.NewReader(body))
+	req, err := http.NewRequestWithContext(cctx, http.MethodPost, target, bytes.NewReader(body))
 	if err != nil {
 		return err
 	}

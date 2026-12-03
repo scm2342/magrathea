@@ -23,13 +23,14 @@ func TestWebhookAddrRule(t *testing.T) {
 			t.Errorf("%s: %v, want %v", addr, got, want)
 		}
 	}
-	for _, u := range []string{"http://example.com/h", "https://user:pw@example.com/h", "https://127.0.0.1/h",
-		"https://[::1]:8443/h", "https://169.254.169.254/latest", "https:///h", "https://example.com/h#x"} {
+	for _, u := range []string{"http://example.com", "https://user:pw@example.com", "https://127.0.0.1",
+		"https://[::1]:8443", "https://169.254.169.254", "https://", "https://example.com#x", "https://example.com/h",
+		"https://example.com?q=1"} {
 		if err := checkWebhookURL(u); err == nil {
 			t.Errorf("%s: accepted", u)
 		}
 	}
-	for _, u := range []string{"https://hooks.example.com/x?y=1", "https://10.0.0.5:8443/h"} {
+	for _, u := range []string{"https://hooks.example.com", "https://10.0.0.5:8443"} {
 		if err := checkWebhookURL(u); err != nil {
 			t.Errorf("%s: %v", u, err)
 		}
@@ -47,18 +48,22 @@ func TestWebhook(t *testing.T) {
 		return n.changeSetV2(by, ops(o...), v2{stepUp: true, effects: make([]byte, 32)})
 	}
 	secret := make([]byte, 80)
-	set := &raftv1.SetWebhook{Url: "https://hooks.example.com/m", Events: []string{EventAccessRequested, EventDevicePending},
-		SealedSecret: secret}
+	set := &raftv1.SetWebhook{Url: "https://hooks.example.com", Events: []string{EventAccessRequested, EventDevicePending},
+		SealedSecret: secret, SealedUrl: secret}
 	if r := (&changeSet{}).operationsRisk(ops(set)); r != RiskHigh {
 		t.Errorf("risk: %v", r)
 	}
 	admin := n.addUser("ada", "admin")
 	wantReject(t, n.apply(refused(admin, set)), "SetWebhook needs one of the roles")
-	wantReject(t, n.apply(refused(n.owner, &raftv1.SetWebhook{Url: set.Url, Events: []string{"x"}, SealedSecret: secret})), "unknown event")
+	wantReject(t, n.apply(refused(n.owner, &raftv1.SetWebhook{Url: set.Url, Events: []string{"x"}, SealedSecret: secret, SealedUrl: secret})), "unknown event")
 	wantReject(t, n.apply(refused(n.owner, &raftv1.SetWebhook{Url: set.Url, Events: []string{EventDevicePending, EventAccessRequested},
-		SealedSecret: secret})), "sorted")
-	wantReject(t, n.apply(refused(n.owner, &raftv1.SetWebhook{Url: set.Url, SealedSecret: secret[:10]})), "sealed secret")
-	wantReject(t, n.apply(refused(n.owner, &raftv1.SetWebhook{Url: "https://127.0.0.1/x", SealedSecret: secret})), "loopback")
+		SealedSecret: secret, SealedUrl: secret})), "sorted")
+	wantReject(t, n.apply(refused(n.owner, &raftv1.SetWebhook{Url: set.Url, SealedSecret: secret[:10], SealedUrl: secret})), "sealed secret")
+	wantReject(t, n.apply(refused(n.owner, &raftv1.SetWebhook{Url: "https://127.0.0.1", SealedSecret: secret, SealedUrl: secret})), "loopback")
+	// S-72: the state has only the origin; the full URL (its path can be a credential) is sealed.
+	wantReject(t, n.apply(refused(n.owner, &raftv1.SetWebhook{Url: "https://hooks.example.com/T0/B1/xyz", SealedSecret: secret,
+		SealedUrl: secret})), "origin")
+	wantReject(t, n.apply(refused(n.owner, &raftv1.SetWebhook{Url: "https://hooks.example.com", SealedSecret: secret})), "sealed URL")
 	mustApply(t, n.apply(change(n.owner, set)))
 	if u := n.lastUndo(); len(u) != 1 || !u[0].GetSetWebhook().GetRemove() {
 		t.Errorf("the undo: %v", u)
@@ -89,7 +94,7 @@ func TestWebhook(t *testing.T) {
 	wantReject(t, n.apply(n.nodeCommand(n.f.node, n.nodeID(), raftv1.CommandType_COMMAND_TYPE_RECORD_ALERT,
 		&raftv1.RecordAlert{Kind: "alert.other", TimeMs: n.now})), "unknown kind")
 	// All kinds: the alert is an event.
-	mustApply(t, n.apply(change(n.owner, &raftv1.SetWebhook{Url: set.Url, SealedSecret: secret})))
+	mustApply(t, n.apply(change(n.owner, &raftv1.SetWebhook{Url: set.Url, SealedSecret: secret, SealedUrl: secret})))
 	mustApply(t, n.apply(n.nodeCommand(n.f.node, n.nodeID(), raftv1.CommandType_COMMAND_TYPE_RECORD_ALERT,
 		&raftv1.RecordAlert{Kind: EventConfigRollback, TimeMs: n.now, ObjectId: "dev_x"})))
 	if count(EventConfigRollback) != 1 {

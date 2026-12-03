@@ -5,6 +5,7 @@ package admin
 import (
 	"context"
 	"errors"
+	neturl "net/url"
 	"slices"
 	"strings"
 
@@ -21,7 +22,7 @@ const MinWebhookSecret = 16
 
 // WebhookOp is the operation that sets the webhook: the secret is sealed here, to the credential key of the network,
 // so that only the credential nodes can read it (P-06). events: the kinds (any order), empty: all.
-func (c *Client) WebhookOp(ctx context.Context, url string, events []string, secret []byte) (*raftv1.Operation, error) {
+func (c *Client) WebhookOp(ctx context.Context, raw string, events []string, secret []byte) (*raftv1.Operation, error) {
 	if len(secret) < MinWebhookSecret {
 		return nil, errors.New("admin: the secret of the webhook needs at least 16 bytes")
 	}
@@ -42,7 +43,18 @@ func (c *Client) WebhookOp(ctx context.Context, url string, events []string, sec
 	if err != nil {
 		return nil, err
 	}
-	return Op(&raftv1.SetWebhook{Url: url, Events: events, SealedSecret: sealed}), nil
+	// S-72 (SR-2026-12-03): the state and the change set have only the origin; the full URL (the path of a chat
+	// webhook is its credential) is sealed to the credential key, as the secret.
+	u, err := neturl.Parse(raw)
+	if err != nil || u.Scheme != "https" || u.Host == "" {
+		return nil, errors.New("admin: the webhook URL must be https://host[:port]/…")
+	}
+	sealedURL, err := credential.SealBytes(pub, []byte(raw))
+	if err != nil {
+		return nil, err
+	}
+	return Op(&raftv1.SetWebhook{Url: u.Scheme + "://" + u.Host, Events: events, SealedSecret: sealed,
+		SealedUrl: sealedURL}), nil
 }
 
 // Webhook returns the webhook of the network (never the secret) and its waiting events.

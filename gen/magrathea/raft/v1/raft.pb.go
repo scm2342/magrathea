@@ -2214,10 +2214,11 @@ func (x *SetIdleLimit) GetConfirmMs() int64 {
 // secret is sealed by the frontend to the credential key (credential.SealBytes): only the credential nodes open it.
 type SetWebhook struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Url           string                 `protobuf:"bytes,1,opt,name=url,proto3" json:"url,omitempty"`       // https://…
+	Url           string                 `protobuf:"bytes,1,opt,name=url,proto3" json:"url,omitempty"`       // the origin of the receiver: https://host[:port], without a path (S-72: the path can be a credential)
 	Events        []string               `protobuf:"bytes,2,rep,name=events,proto3" json:"events,omitempty"` // the kinds (sorted); empty: all
 	SealedSecret  []byte                 `protobuf:"bytes,3,opt,name=sealed_secret,json=sealedSecret,proto3" json:"sealed_secret,omitempty"`
 	Remove        bool                   `protobuf:"varint,4,opt,name=remove,proto3" json:"remove,omitempty"`
+	SealedUrl     []byte                 `protobuf:"bytes,5,opt,name=sealed_url,json=sealedUrl,proto3" json:"sealed_url,omitempty"` // the full URL, sealed to the credential key (S-72, SR-2026-12-03)
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2278,6 +2279,13 @@ func (x *SetWebhook) GetRemove() bool {
 		return x.Remove
 	}
 	return false
+}
+
+func (x *SetWebhook) GetSealedUrl() []byte {
+	if x != nil {
+		return x.SealedUrl
+	}
+	return nil
 }
 
 // ConfirmDevice: an admin or an approver confirms a service device (a device without an owner user); the idle time
@@ -12374,13 +12382,15 @@ const file_magrathea_raft_v1_raft_proto_rawDesc = "" +
 	"subject_id\x18\x01 \x01(\tR\tsubjectId\x12\x17\n" +
 	"\aidle_ms\x18\x02 \x01(\x03R\x06idleMs\x12\x1d\n" +
 	"\n" +
-	"confirm_ms\x18\x03 \x01(\x03R\tconfirmMs\"s\n" +
+	"confirm_ms\x18\x03 \x01(\x03R\tconfirmMs\"\x92\x01\n" +
 	"\n" +
 	"SetWebhook\x12\x10\n" +
 	"\x03url\x18\x01 \x01(\tR\x03url\x12\x16\n" +
 	"\x06events\x18\x02 \x03(\tR\x06events\x12#\n" +
 	"\rsealed_secret\x18\x03 \x01(\fR\fsealedSecret\x12\x16\n" +
-	"\x06remove\x18\x04 \x01(\bR\x06remove\",\n" +
+	"\x06remove\x18\x04 \x01(\bR\x06remove\x12\x1d\n" +
+	"\n" +
+	"sealed_url\x18\x05 \x01(\fR\tsealedUrl\",\n" +
 	"\rConfirmDevice\x12\x1b\n" +
 	"\tdevice_id\x18\x01 \x01(\tR\bdeviceId\"c\n" +
 	"\x12ConfirmDeviceLogin\x12\x1b\n" +

@@ -139,7 +139,9 @@ in
             show("webhook set", out)
             out = laptop.succeed(as_alice("magrathea admin webhook show"))
             show("webhook show", out)
-            assert "https://receiver:8443/hook" in out and "device.pending" in out and "secret of the" not in out, out
+            # S-72: show has the origin only (the full URL is sealed with the secret).
+            assert "https://receiver:8443" in out and "/hook" not in out and "device.pending" in out, out
+            assert "secret of the" not in out, out
 
         with subtest("a device in the mode holding: the event reaches the receiver with a valid HMAC"):
             laptop.succeed(as_alice("magrathea admin token create -user alice -mode holding -out /tmp/db.mgjoin"))

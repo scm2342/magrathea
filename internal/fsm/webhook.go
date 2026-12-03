@@ -71,8 +71,10 @@ func checkWebhookURL(raw string) error {
 		return reject("webhook URL: longer than %d bytes", maxWebhookURL)
 	}
 	u, err := url.Parse(raw)
-	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || u.Fragment != "" || u.Opaque != "" {
-		return reject("webhook URL %q: an https:// URL with a host, without user information and fragment", raw)
+	if err != nil || u.Scheme != "https" || u.Host == "" || u.User != nil || u.Fragment != "" || u.Opaque != "" ||
+		(u.Path != "" && u.Path != "/") || u.RawQuery != "" {
+		return reject("webhook URL %q: the origin https://host[:port], without a path, user information and fragment "+
+			"(the full URL is sealed, S-72)", raw)
 	}
 	if a, err := netip.ParseAddr(strings.Trim(u.Hostname(), "[]")); err == nil && !WebhookAddrPermitted(a) {
 		return reject("webhook URL: the address %s is loopback, link-local, unspecified or multicast", a)
@@ -94,7 +96,7 @@ func (c *changeSet) setWebhook(ctx context.Context, o *raftv1.SetWebhook) error 
 		return err
 	}
 	if o.GetRemove() {
-		if o.GetUrl() != "" || len(o.GetEvents()) > 0 || len(o.GetSealedSecret()) > 0 {
+		if o.GetUrl() != "" || len(o.GetEvents()) > 0 || len(o.GetSealedSecret()) > 0 || len(o.GetSealedUrl()) > 0 {
 			return reject("SetWebhook: remove has no URL, events or secret")
 		}
 		if err := c.exec(ctx, `DELETE FROM webhook_events WHERE network_id = ? AND state = 'waiting'`, c.net.id); err != nil {
@@ -116,9 +118,14 @@ func (c *changeSet) setWebhook(ctx context.Context, o *raftv1.SetWebhook) error 
 	if n := len(o.GetSealedSecret()); n < 48 || n > maxWebhookSecret {
 		return reject("SetWebhook: the sealed secret has %d bytes", n)
 	}
-	return c.exec(ctx, `INSERT INTO webhooks VALUES (?, ?, ?, ?, ?) ON CONFLICT (network_id) DO UPDATE
-		SET url = excluded.url, events = excluded.events, sealed_secret = excluded.sealed_secret, set_ms = excluded.set_ms`,
-		c.net.id, o.GetUrl(), strings.Join(o.GetEvents(), ","), o.GetSealedSecret(), c.now)
+	if n := len(o.GetSealedUrl()); n < 48 || n > maxWebhookURL+maxWebhookSecret {
+		return reject("SetWebhook: the sealed URL has %d bytes", n)
+	}
+	return c.exec(ctx, `INSERT INTO webhooks (network_id, url, events, sealed_secret, set_ms, sealed_url)
+		VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (network_id) DO UPDATE SET url = excluded.url, events = excluded.events,
+		sealed_secret = excluded.sealed_secret, set_ms = excluded.set_ms, sealed_url = excluded.sealed_url`,
+		c.net.id, strings.TrimSuffix(o.GetUrl(), "/"), strings.Join(o.GetEvents(), ","), o.GetSealedSecret(), c.now,
+		o.GetSealedUrl())
 }
 
 // Webhook is the setting of the network; ok false: none.
@@ -126,6 +133,7 @@ type Webhook struct {
 	URL          string
 	Events       []string
 	SealedSecret []byte
+	SealedURL    []byte // the full URL, sealed to the credential key (S-72)
 	SetMs        int64
 }
 
@@ -133,8 +141,8 @@ type Webhook struct {
 func LoadWebhook(ctx context.Context, q querier, networkID string) (*Webhook, bool, error) {
 	w := &Webhook{}
 	var events string
-	err := q.QueryRowContext(ctx, `SELECT url, events, sealed_secret, set_ms FROM webhooks WHERE network_id = ?`,
-		networkID).Scan(&w.URL, &events, &w.SealedSecret, &w.SetMs)
+	err := q.QueryRowContext(ctx, `SELECT url, events, sealed_secret, set_ms, sealed_url FROM webhooks WHERE network_id = ?`,
+		networkID).Scan(&w.URL, &events, &w.SealedSecret, &w.SetMs, &w.SealedURL)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, false, nil
 	}

@@ -845,11 +845,15 @@ Each finding of the round goes into release 0.33 (a security release; no patch r
   Done (0.33): `joinerRight` (the rule of the switch and of "forget") also for `Sign` of a credential change without
   a session; another caller needs the new polkit action `org.magrathea.agent.credential-other` (`auth_admin`). Docs:
   `doc/admin/devices.md`. Test: TestSignFirstCredentials.
-- [ ] S-72 (medium, P-C; C-01, plausible): the webhook URL is plain text in the state, in the change set and in
+- [x] S-72 (medium, P-C; C-01, plausible): the webhook URL is plain text in the state, in the change set and in
   backups; each read role and each node can read it. For a chat receiver the URL is the credential (anyone with it
   posts false alerts). Fix: the frontend seals the URL with the secret to the credential key; the state keeps the
   host (for the address rule and the display) and the sealed URL; the sender opens both. Docs: `doc/admin/webhooks.md`.
   Test: `GetWebhook`, `GetChangeSet` and the state have no path or query of the URL.
+  Done (0.33): `SetWebhook.url` is the origin (the state machine refuses a path or a query), `sealed_url` the full URL
+  (migration 56 has the column; webhooks were not released before); the sender checks that the opened URL has the
+  origin of the state. Docs: `doc/admin/webhooks.md`. Tests: TestWebhook, TestWebhookAddrRule, TestWebhookSender, the
+  VM test `webhook` (show has no path).
 - [ ] S-73 (medium, P-DOC; D-01): `doc/user/security.md`, `doc/user/daily-use.md`, `doc/admin/devices.md` and
   `doc/installation.md` say that the group `magrathea-users` limits the agent socket; with polkit (the default of
   0.33) each user of an active local session has `use` and `join`. The option `agent.polkit` has no row in the table.

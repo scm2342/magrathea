@@ -64,7 +64,11 @@ func TestWebhookSender(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, o := range []*raftv1.Operation{op(&raftv1.SetWebhook{Url: "https://example.com/hook", SealedSecret: sealed}),
+	sealedURL, err := credential.SealBytes(pub, []byte("https://example.com/hook"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, o := range []*raftv1.Operation{op(&raftv1.SetWebhook{Url: "https://example.com", SealedSecret: sealed, SealedUrl: sealedURL}),
 		op(&raftv1.SetRequestAccess{On: true})} {
 		if res := e.changeSet(owner, o); res.Rejected() {
 			t.Fatal(res.Reason)

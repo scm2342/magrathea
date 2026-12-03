@@ -1231,7 +1231,7 @@ func (f *fake) Forget(_ context.Context, network string, localOnly bool) (*local
 }
 
 func (f *fake) Webhook(context.Context) (*apiv1.GetWebhookResponse, error) {
-	return &apiv1.GetWebhookResponse{Url: "https://hooks.example.com/m", Events: []string{"device.pending"}, Waiting: 2}, nil
+	return &apiv1.GetWebhookResponse{Url: "https://hooks.example.com", Events: []string{"device.pending"}, Waiting: 2}, nil
 }
 
 func (f *fake) WebhookOp(_ context.Context, url string, events []string, secret []byte) (*raftv1.Operation, error) {

@@ -161,7 +161,7 @@ func TestWebhookGUI(t *testing.T) {
 	e.login()
 	e.f.session = true
 	body := e.req("GET", "/advanced", nil, nil).Body.String()
-	if !strings.Contains(body, "<h2>Webhook</h2>") || !strings.Contains(body, "https://hooks.example.com/m") ||
+	if !strings.Contains(body, "<h2>Webhook</h2>") || !strings.Contains(body, "https://hooks.example.com") ||
 		!strings.Contains(body, `value="alert.log_diverged"`) || !strings.Contains(body, "waiting 2") {
 		t.Fatalf("the section: %s", body)
 	}

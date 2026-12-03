@@ -200,7 +200,7 @@ receiver gets the IDs and the names of the objects: an owner sets it (high).</p>
 waiting {{.Waiting}}, failed {{.Failed}}{{if .Sender}}, sender {{.Sender}}{{end}}.</p>
 <form method="post" action="{{base}}/advanced/webhook/remove" class="inline"><button type="submit" class="secondary">Remove the webhook</button></form>{{end}}{{end}}
 <form method="post" action="{{base}}/advanced/webhook" class="panel">
-  <label>URL (https://…) <input name="url" required value="{{with .Webhook}}{{.Url}}{{end}}"></label>
+  <label>URL (https://…; the full URL is sealed, the page shows only its origin) <input name="url" required autocomplete="off"></label>
   <fieldset><legend>Events (none: all)</legend>{{range .WebhookKinds}}<label><input type="checkbox" name="events" value="{{.}}"> {{.}}</label> {{end}}</fieldset>
   <label>Secret (at least 16 characters; the receiver checks the HMAC with it) <input name="secret" type="password" required minlength="16" autocomplete="new-password"></label>
   <button type="submit">Review</button>
