@@ -57,6 +57,7 @@ type Edge struct {
 	nets    map[string]*network // host/network
 	certs   map[string]cachedCert
 	peers   *peers // more replicas (ADR-0064); nil: one replica
+	started time.Time
 }
 
 type network struct {
@@ -88,7 +89,7 @@ func New(cfg *Config, log *slog.Logger) (*Edge, error) {
 	if log == nil {
 		log = slog.New(slog.DiscardHandler)
 	}
-	e := &Edge{cfg: cfg, log: log, now: time.Now, nets: map[string]*network{}, certs: map[string]cachedCert{},
+	e := &Edge{cfg: cfg, log: log, now: time.Now, started: time.Now(), nets: map[string]*network{}, certs: map[string]cachedCert{},
 		limit:   &ratelimit.Bucket{Burst: cfg.Limits.Burst, Every: time.Duration(float64(time.Second) / cfg.Limits.Rate)},
 		blocked: map[string]time.Time{}}
 	for i := range cfg.Networks {
@@ -601,6 +602,10 @@ func (e *Edge) clientAddr(r *http.Request) netip.Addr {
 // PublicHandler serves the public endpoints of the hosts (plan 32 §4.1).
 func (e *Edge) PublicHandler() http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/readyz" && r.Method == http.MethodGet { // the readiness probe (any Host)
+			e.readyz(w)
+			return
+		}
 		h := w.Header()
 		h.Set("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'; base-uri 'none'")
 		h.Set("X-Content-Type-Options", "nosniff")
@@ -838,6 +843,30 @@ func landing(w http.ResponseWriter, network, self string) {
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	_ = landingPage.Execute(w, data)
+}
+
+// readyz answers 200 when the replica can serve the networks (release 0.33, a fix of the edge replicas of ADR-0064):
+// without peers at once; with peers when it has a bundle (from a node or from a peer), or after two refreshes of the
+// peers (an edge without an attached network, or the first replica). Before that a new replica answers 503, so that
+// a load balancer (the readiness probe of the Helm chart) does not send it requests that it can only refuse.
+func (e *Edge) readyz(w http.ResponseWriter) {
+	ready := e.peers == nil || e.now().Sub(e.started) > 2*peerRefresh
+	if !ready {
+		e.mu.Lock()
+		for _, n := range e.nets {
+			if n.signed != nil {
+				ready = true
+				break
+			}
+		}
+		e.mu.Unlock()
+	}
+	w.Header().Set("Cache-Control", "no-store")
+	if !ready {
+		http.Error(w, "waiting for the bundles of the networks", http.StatusServiceUnavailable)
+		return
+	}
+	_, _ = w.Write([]byte("ok\n"))
 }
 
 // ---- The listeners

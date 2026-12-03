@@ -235,3 +235,36 @@ type recorder struct {
 func (r *recorder) Header() http.Header         { return r.h }
 func (r *recorder) Write(b []byte) (int, error) { return len(b), nil }
 func (r *recorder) WriteHeader(c int)           { r.code = c }
+
+// TestReadyz (release 0.33, a fix of ADR-0064; the VM test edge-k3s): a replica with peers is not ready before it has
+// a bundle (a load balancer must not send it requests that it can only refuse with 503); then it is ready. A single
+// edge without peers is ready at once. Any Host.
+func TestReadyz(t *testing.T) {
+	a, b := replicas(t, "")
+	if w := b.get("/readyz"); w.Code != http.StatusServiceUnavailable {
+		t.Fatalf("B before a bundle: %d", w.Code)
+	}
+	put := edge.RelayPrefix + "join.acme.org/prod/bundle"
+	if w := a.call(http.MethodPut, put, a.bundle(1, nil), a.node, "prod"); w.Code != http.StatusNoContent {
+		t.Fatalf("publish at A: %d %s", w.Code, w.Body)
+	}
+	if w := a.get("/readyz"); w.Code != http.StatusOK {
+		t.Errorf("A with the bundle: %d", w.Code)
+	}
+	for i := 0; ; i++ {
+		if w := b.get("/readyz"); w.Code == http.StatusOK {
+			break
+		}
+		if i > 150 {
+			t.Fatal("B is not ready after the bundle reached it")
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	single := newFixtureWith(t, nil)
+	r := httptest.NewRequest(http.MethodGet, "http://10.0.0.7:8080/readyz", nil)
+	w := httptest.NewRecorder()
+	single.public.ServeHTTP(w, r)
+	if w.Code != http.StatusOK {
+		t.Errorf("a single edge: %d", w.Code)
+	}
+}

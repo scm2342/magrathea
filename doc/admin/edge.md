@@ -173,6 +173,11 @@ has none of them, and the NetworkPolicy has no egress.
   SCIM again).
 - Outside Kubernetes: the section `peers` of the configuration, with a list of the other replicas and a key file
   (mode 0600) on each host.
+- From release 0.33 the edge answers `GET /readyz` (on the public listener, for any host name): 200 when the replica
+  has the bundles of the networks, else 503. A new replica gets them from its peers in some seconds; the readiness
+  probe of the chart uses `/readyz`, so that the Ingress sends no request to a replica that can only refuse it. With
+  peers and no attached network, a replica is ready after 20 seconds; without peers at once. Use it as the health
+  check of a load balancer outside Kubernetes too.
 
 The chart is checked with `helm lint` and `helm template` (the check `helm-lint`), and from release 0.31 in a k3s
 cluster with two replicas behind the Traefik Ingress (the VM test `edge-k3s`). Other Ingress controllers and the

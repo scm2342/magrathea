@@ -50,8 +50,12 @@ spec:
               containerPort: {{ .Values.peers.port }}
             {{- end }}
           readinessProbe:
-            tcpSocket:
+            # Release 0.33: ready when the replica has the bundles of the networks (a new replica gets them from its
+            # peers in some seconds; before that it would answer 503).
+            httpGet:
+              path: /readyz
               port: http
+            periodSeconds: 2
           livenessProbe:
             tcpSocket:
               port: http
