@@ -1750,31 +1750,21 @@ for i in range(ncol):
 # 17 Open questions
 s = new_slide("Open questions", "plans/06")
 add_text(s, MARGIN, BODY_TOP, Inches(5.9), Inches(5.3), [
-    "!Phase 0 and Phase 1",
-    "All answered, also the release (71–73): local build, offline minisign key, SemVer.",
-    "!Phase 2",
-    "All answered (79–93): governance (plan 19), TUI (20), DNS (21), MCP (22).",
-    "!Later",
-    "Which package hosting service (17)",
-    "Report the Nebula flaw upstream (130)",
-    "!Ideas",
-    "31 ideas in ideas/ (ADR-0031)",
-    "!Phases 5 to 7, security, topology",
-    "All answered (124–129, 131–300); ADR-0043 to 0070: plans 28–41.",
+    "!Repository hosting (17)",
+    "Decided: a hosted service at a later stage (ADR-0012). Open: which service.",
+    "!The conntrack flaw of Nebula (130)",
+    "A firewall reload does not stop a running flow when the next packet goes in the other direction "
+    "(ADR-0040, patch 0001).",
+    "Recommendation: after the review by the owner, a private security report to Nebula, with the unit tests "
+    "and the patch.",
 ], size=15)
 add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.3), [
-    "!Phase 3 (release 0.6, plan 23)",
-    "All answered (94–100): one release; a new node is critical and needs the offline root; voter management "
-    "configurable (manual by default; a recommendation, 98); a feature gate by node versions; two certificate "
-    "checks (99); enrollment without quorum in 0.6 (100).",
-    "!Phase 4 (plan 24)",
-    "All answered (101–110): two releases; gateways also on devices of users; risk high; exit selection by the user; "
-    "settings: first set, offers as a layer, priority, DNS rule by the admin, posture replicated, advanced per device.",
-    "!Unmanaged clients (plan 25)",
-    "All answered (111–115): behind a gate; 30 days, at most 90; the admin enters the key; both ways; release 0.9.",
-    "!Server nodes as participants (plan 26, ADR-0037)",
-    "All answered (116–119): node:<name>; groups of nodes and users; DNS on the node; nodes in the views.",
-    "Gateways and exit nodes on nodes (120–123, plan 27): behind a gate; critical; release 0.9.5.",
+    "!All other questions are decided",
+    "298 of 300 questions: the decisions are in the plans and in ADR-0001 to ADR-0070.",
+    "!Ideas",
+    "31 ideas in ideas/ for a later time (ADR-0031); they do not change a decision.",
+    "!Next",
+    "The questions of Phase 8 (other platforms) come with its plan.",
 ], size=15)
 
 # 18 Current state
