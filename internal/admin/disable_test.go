@@ -20,8 +20,10 @@ func TestDisabledUserStopsDevices(t *testing.T) {
 	setupLogin(t, alice, "alice")
 	bob, bobID := invite(t, alice, "bob")
 	bob.Session = nil // the agent renews without a session
+	// The renewal of the agent itself: without an OS user (S-70: the node refuses an AgentService call of a frontend).
+	agentOfBob := bob.dev.(*Direct).Agent
 	renew := func() error {
-		return bob.call(ctx, func(h *http.Client, base string) error {
+		return agentOfBob.CallAs(ctx, "", "", func(h *http.Client, base string) error {
 			_, err := apiv1connect.NewAgentServiceClient(h, base).Renew(ctx, connect.NewRequest(&apiv1.RenewRequest{Operational: true}))
 			return err
 		})
