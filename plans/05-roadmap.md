@@ -425,8 +425,9 @@ simple and advanced mode, the posture report and the DNS mode `full` (done).
   release.
 
 ## Phase 8 – Other platforms (stage 3)
-- Phase 8a first (plan 42, ADR-0071): the Linux packages, the NetworkManager plugin and the self-update; then 8b
-  FreeBSD; then 8c macOS and Windows (they need a Mac and a Windows machine for the tests).
+- Phase 8a first, all in release 0.34 (plan 42, ADR-0071; the plugin: ADR-0072 after its spike): the Linux packages,
+  the NetworkManager plugin and the self-update; then 8b FreeBSD; then 8c macOS and Windows (they need a Mac and a
+  Windows machine for the tests).
 - Agent in this order (ADR-0030): macOS, Windows (wintun), FreeBSD, then OpenBSD and NetBSD. iOS stays delayed
   until the purchase.
 - Optional self-update from the cluster for tarball installations (refer to 09).

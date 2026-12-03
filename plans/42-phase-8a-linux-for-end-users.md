@@ -3,7 +3,8 @@
 Phase 8 (plan 05) starts with the parts that we can build and test completely on Linux (the owner, 2026-12-03):
 the Linux packages, the NetworkManager VPN plugin and the self-update from the cluster. The other platforms come
 after it: FreeBSD (8b, testable in QEMU), then macOS and Windows (8c, they need a Mac and a Windows machine for the
-tests). Decisions: questions 301 to 305 (plans/06), ADR-0071 (Proposed). The external mode of Nebula is not in
+tests). Decisions: questions 301 to 309 (plans/06), ADR-0071 (the packages); the plugin gets ADR-0072 after its
+spike (§3.2). The external mode of Nebula is not in
 Phase 8 (IDEA-0033, question 305).
 
 ## 1. Goals
@@ -29,10 +30,10 @@ Phase 8 (IDEA-0033, question 305).
 - The architectures of the release (`nix/release.nix`): deb and rpm for amd64, arm64, armv7 and riscv64; apk for
   the architectures of Alpine (amd64, arm64, armv7, riscv64). The VM tests run on amd64 only.
 - `nfpm` in a Nix derivation builds the packages (plan 09); `nix/release.nix` puts them into `dist/<tag>/` and into
-  `SHA256SUMS` (signed with minisign). The packages have no signature of their own in 8a (a default by the agent):
+  `SHA256SUMS` (signed with minisign). The packages have no signature of their own and no new key (question 307):
   the minisign signature of `SHA256SUMS` covers them. The hosted service signs the repository metadata later
   (question 303). An Alpine user installs the file with `apk add --allow-untrusted` after the check of the signature;
-  the documentation says it.
+  the documentation says why.
 - The SBOM of each package is the SBOM of its binary (release 0.20, P-14 of ADR-0070).
 
 ### 2.2 The files and the scripts (systemd: Debian, Ubuntu, Fedora)
@@ -43,8 +44,10 @@ Phase 8 (IDEA-0033, question 305).
   the rule of `contrib/` and `nix/module.nix` (AGENTS.md).
 - The scripts of the package do the steps of `magrathea install`: `systemd-sysusers`, `systemctl daemon-reload`, the
   path units enabled; the services start when the first configuration exists (question 77). An update restarts the
-  running units (S-31). The removal stops the units and keeps the state (`/var/lib/magrathea`) and the users (as
-  `magrathea uninstall` without `-purge`); the documentation says that `magrathea forget` comes first.
+  running units (S-31), also Nebula (the tunnels stop for a short time). The removal stops the units and keeps the
+  state (`/var/lib/magrathea`) and the users (as `magrathea uninstall` without `-purge`). `apt purge` also deletes
+  the state, as `magrathea uninstall -purge` (question 308). The documentation and a message at the removal say that
+  `magrathea forget` comes first. The packages refuse the self-update (plan 09).
 - A host with an installation of `magrathea install` (units in `/etc/systemd/system`): the package stops with a
   message (`magrathea uninstall` first; it keeps the state). Units in `/etc` override the units of a package, and two
   sources of the same unit are an error that is hard to see.
@@ -114,7 +117,8 @@ Before the code of the plugin, a spike (`spikes/`, the template of `plans/spikes
    "active"? If not: which source of the state wins, and how does the menu show it?
 3. Does GNOME Shell and KDE show a VPN connection of a plugin without an editor, with connect and disconnect?
 
-The answers can change §3.1; then the plan and ADR-0071 change before the code (ADR-0071 is Proposed).
+The answers can change §3.1. Then ADR-0072 records the design of the plugin, with the results of the spike
+(question 309), before the code.
 
 ### 3.3 Tests
 
@@ -148,7 +152,7 @@ packages update through the package manager (plan 09).
 | c | 0.34 | the rpm packages; SELinux | the VM test `pkg-fedora` (enforcing) |
 | d | 0.34 | the apk package, the OpenRC service | the VM test `pkg-alpine` |
 | e | 0.34 | the desktop files, AppStream, the release (`dist/`, `SHA256SUMS`, the SBOMs, the release tool) | `appstreamcli validate`; the check of the release tool |
-| f | 0.34 | the spike of the plugin (§3.2), then the plugin and the profile | the VM test `nm-plugin` |
+| f | 0.34 | the spike of the plugin (§3.2), ADR-0072, then the plugin and the profile | the VM test `nm-plugin` |
 | g | 0.34 | the self-update: the design and its questions, then the code | to be decided with the design |
 
 All parts are in release 0.34 (the owner, 2026-12-03, question 306). The steps go in the order of the table;
@@ -156,7 +160,8 @@ after step g, a security round (the skill `security-round`) as in the releases 0
 
 ## 7. Related
 
-- Questions 17, 18, 77, 301 to 305; ADR-0004, ADR-0009, ADR-0062, ADR-0066, ADR-0067, ADR-0069, ADR-0071.
+- Questions 17, 18, 77, 301 to 309; ADR-0004, ADR-0009, ADR-0062, ADR-0066, ADR-0067, ADR-0069, ADR-0071, ADR-0072
+  (after the spike).
 - IDEA-0030 (a graphical first start) is close to §2.2: the package makes the step of `pkexec` unnecessary on the
   selected distributions.
 - IDEA-0032 (the TPM seal without systemd), IDEA-0033 (the external mode).

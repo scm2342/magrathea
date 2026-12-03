@@ -1005,3 +1005,11 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      1.9.7; Repology, 2026-12-03). The packages contain the bundled Nebula.
 306. ~~The releases of Phase 8a~~ (42): **Decision (2026-12-03, the owner):** one release 0.34 with all parts (the
      packages, the NetworkManager plugin, the self-update), not three releases (the draft of plan 42 had 0.34 to 0.36).
+307. ~~The signature of the packages~~ (42, ADR-0071): **Decision (2026-12-03, the owner):** only the minisign
+     signature of `SHA256SUMS`, as the tarballs; no package signature and no new key. Alpine users verify
+     `SHA256SUMS` and use `apk add --allow-untrusted` (the recommendation was a signed apk with one more offline key).
+308. ~~`apt purge`~~ (42, ADR-0071): **Decision (2026-12-03, the owner):** purge also deletes the state
+     (`/var/lib/magrathea`), as `magrathea uninstall -purge`; the documentation and a message say `magrathea forget`
+     first.
+309. ~~The NetworkManager plugin in ADR-0071~~ (42): **Decision (2026-12-03, the owner):** ADR-0071 has only the
+     packages and is accepted; the plugin gets its own ADR (ADR-0072) after its spike.

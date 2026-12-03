@@ -74,4 +74,4 @@ Each important decision has an ADR. Refer to ADR-0001 for the rules. Use `templa
 | [ADR-0068](0068-webhook-notifications.md) | Webhook notifications | Accepted (amended by ADR-0070) |
 | [ADR-0069](0069-polkit-for-the-agent-socket.md) | Polkit decides the calls of the agent socket | Accepted (amended by ADR-0070) |
 | [ADR-0070](0070-amendments-after-the-security-review-of-plan-41.md) | Amendments after the security review of plan 41 | Accepted |
-| [ADR-0071](0071-linux-packages-and-a-networkmanager-vpn-plugin.md) | Linux packages for end users and a NetworkManager VPN plugin | Proposed |
+| [ADR-0071](0071-linux-packages-for-end-users.md) | Linux packages for end users | Accepted |
