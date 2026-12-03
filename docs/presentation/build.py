@@ -1539,6 +1539,101 @@ add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
     'check; the upgrade test from v0.25.1',
 ], size=13)
 
+s = new_slide('The live paths as a graph: release 0.27', 'plan 34, ADR-0056')
+table(s, MARGIN, BODY_TOP, Inches(6.3), ["Part", 'Release 0.27'], [
+    ['Graph', 'the live paths of the network as a drawing (level 4)'],
+    ['Device tables', 'a filter by the state'],
+    ['Other users', 'a device of another user: read-only'],
+    ['Android', 'connect also after an expired certificate'],
+], [1.5, 4.8], size=12, row_h=0.6, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: TEAL_LIGHT, 3: TEAL_LIGHT, 4: TEAL_LIGHT, 5: TEAL_LIGHT})
+add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
+    '!Frontends',
+    'CLI, TUI, web GUI',
+    '!Tested',
+    'check; the VM test relay',
+], size=13)
+
+s = new_slide('Idle limits and direct paths: release 0.28', 'plans 35 and 36, ADR-0059, ADR-0060')
+table(s, MARGIN, BODY_TOP, Inches(6.3), ["Part", 'Release 0.28'], [
+    ['Idle limit', 'no renewal after 30 days without a login (user devices)'],
+    ['Confirmation', 'a login or an admin confirms the device again'],
+    ['Service devices', 'admin device confirm-idle (admin or approver)'],
+    ['Direct paths', 'hole punching on, punchy.delay 0s; relays as fallback'],
+    ['Close a tunnel', 'tunnel close <peer>|-all; Reconnect in TUI, GUI, Android'],
+], [1.5, 4.8], size=12, row_h=0.6, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: TEAL_LIGHT, 3: TEAL_LIGHT, 4: TEAL_LIGHT, 5: TEAL_LIGHT})
+add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
+    '!Why',
+    'A lost device stops by itself; a relay is not the normal path',
+    '!Tested',
+    'VM test direct-paths; unit tests of the limits',
+], size=13)
+
+s = new_slide('The desktop app: release 0.29', 'plan 37, ADR-0061')
+table(s, MARGIN, BODY_TOP, Inches(6.3), ["Part", 'Release 0.29'], [
+    ['Tray', 'magrathea tray: an icon in pure Go (D-Bus, no cgo)'],
+    ['Events', 'notifications: approvals, expiry, a rolled-back config'],
+    ['Window', 'the local web GUI, a single-use link per "Open"'],
+    ['Menu', 'exit node, reconnect all, log in, proposals'],
+    ['NixOS', 'services.magrathea.tray.enable (magrathea-users)'],
+], [1.5, 4.8], size=12, row_h=0.6, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: TEAL_LIGHT, 3: TEAL_LIGHT, 4: TEAL_LIGHT, 5: TEAL_LIGHT})
+add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
+    '!Platform',
+    'Linux first; other platforms in Phase 8',
+    '!Tested',
+    'VM test tray (a fake desktop on a session bus)',
+], size=13)
+
+s = new_slide('Security fixes: 0.29.1 and 0.30', 'plan 30, SR-2026-12-02')
+table(s, MARGIN, BODY_TOP, Inches(6.3), ["Part", 'Releases 0.29.1 and 0.30'], [
+    ['0.29.1 idle', 'the idle check on each path that issues (S-23)'],
+    ['0.29.1 signer', 'no import into a signer with keys (S-24)'],
+    ['0.30 OIDC, debug', 'lapses, debug consent and clock offset (S-25..S-28)'],
+    ['0.30 edge', 'rate limits; back-channel logout places (S-29, S-30)'],
+    ['0.30 more', 'Helm image tag, tray privacy, docs (S-31..S-44)'],
+], [1.5, 4.8], size=12, row_h=0.6, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: TEAL_LIGHT, 3: TEAL_LIGHT, 4: TEAL_LIGHT, 5: TEAL_LIGHT})
+add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
+    '!The round',
+    'The first run of the skill security-round: 2 high, 8 medium, 12 low',
+    '!Verdict',
+    'home lab (no change)',
+    '!Tested',
+    'check; a failing test first for each fix',
+], size=13)
+
+s = new_slide('Hardening, onboarding: 0.31 and 0.32', 'plans 38, 40, ADR-0062–0065')
+table(s, MARGIN, BODY_TOP, Inches(6.3), ["Part", 'Releases 0.31 and 0.32'], [
+    ['Device keys', 'encrypted in systemd credentials (TPM or host)'],
+    ['Old voters', 'a guard after a recovery; the node stops its Raft'],
+    ['Edge', 'more replicas share the requests (Helm, k3s)'],
+    ['Onboarding', 'one engine: CLI, TUI (0.31); GUI, tray, Android (0.32)'],
+    ['QR codes', 'invitations, tokens and the edge landing page'],
+], [1.5, 4.8], size=12, row_h=0.6, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: TEAL_LIGHT, 3: TEAL_LIGHT, 4: TEAL_LIGHT, 5: TEAL_LIGHT})
+add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
+    '!Security',
+    'SR-2026-12-02b: 3 high, 10 medium, 11 low, all fixed',
+    '!Join without root',
+    'The members of magrathea-users',
+    '!Tested',
+    'VM tests device-keys, cluster, edge-k3s, edge, tui, gui, tray',
+], size=13)
+
+s = new_slide('Switch, Forget, webhooks: release 0.33', 'plan 41, ADR-0066–0070')
+table(s, MARGIN, BODY_TOP, Inches(6.3), ["Part", 'Release 0.33'], [
+    ['Switch', 'connected / disconnected; the admin can forbid it'],
+    ['Forget network', 'self-revocation signed by the device key; then delete'],
+    ['Webhooks', 'HMAC-signed events; URL and secret sealed'],
+    ['Minimal agent', 'magrathea-agent: only the agent and local commands'],
+    ['Polkit', 'decides the calls of the agent socket'],
+], [1.5, 4.8], size=12, row_h=0.6, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: TEAL_LIGHT, 3: TEAL_LIGHT, 4: TEAL_LIGHT, 5: TEAL_LIGHT})
+add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
+    '!Also',
+    'Runbooks for the alerts (doc/admin/runbooks.md)',
+    '!Security',
+    'SR-2026-12-03: 1 high, 6 medium, 16 low, all fixed; incident response 3',
+    '!Tested',
+    'VM tests switch, forget, webhook, agent-minimal, polkit',
+], size=13)
+
 # 15 Roadmap
 s = new_slide("Roadmap", "plans/05")
 phases = [
