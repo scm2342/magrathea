@@ -77,6 +77,28 @@ class AppModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    /** The error of the last "Disconnect" (release 0.33), for example: the device is always on. */
+    var switchError by mutableStateOf<String?>(null)
+
+    /**
+     * Disconnect (release 0.33, ADR-0066): the core checks the setting connection.user_disconnect, keeps the state,
+     * stops Nebula and sends the last report; then [stopVpn] stops the VPN. An error leaves the device connected.
+     */
+    fun disconnect(stopVpn: () -> Unit) {
+        viewModelScope.launch {
+            switchError = withContext(Dispatchers.IO) {
+                try {
+                    app.core.disconnect()
+                    null
+                } catch (e: Exception) {
+                    e.message
+                }
+            }
+            if (switchError == null) stopVpn()
+            load()
+        }
+    }
+
     /** Read the user again (after the login or the logout). */
     fun refreshWho() {
         tick++

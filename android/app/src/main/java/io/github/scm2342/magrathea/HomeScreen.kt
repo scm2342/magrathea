@@ -51,10 +51,14 @@ fun HomeTab(app: MagratheaApp, model: AppModel) {
     }
     fun connect(on: Boolean) {
         if (on) {
+            model.switchError = null
             val i = VpnService.prepare(context)
             if (i != null) consent.launch(i) else start()
         } else {
-            context.startService(Intent(context, MagratheaVpnService::class.java).setAction(MagratheaVpnService.ACTION_STOP))
+            // Release 0.33 (ADR-0066): the core keeps the state "disconnected by the user" and reports it first.
+            model.disconnect {
+                context.startService(Intent(context, MagratheaVpnService::class.java).setAction(MagratheaVpnService.ACTION_STOP))
+            }
         }
         model.refresh()
     }
@@ -76,6 +80,14 @@ fun HomeTab(app: MagratheaApp, model: AppModel) {
             StatusLine(Icons.Info, "State of this device: $it")
         }
         model.error?.let { ErrorText(it) }
+        model.switchError?.let { ErrorText(it) }
+        // Release 0.33 (ADR-0066): the switch of the user and the setting connection.user_disconnect.
+        if (!running && (s?.optString("disconnectedMs") ?: "").isNotEmpty()) {
+            StatusLine(Icons.Info, "Disconnected by you: the device does not contact the network until you connect.")
+        }
+        if (running && s != null && !s.optBoolean("disconnectPermitted")) {
+            StatusLine(Icons.Info, "Always on: your network does not permit a disconnect.")
+        }
         // The device features that this app lacks (question 174): the user must update the app.
         s?.let { Mobile.updateNotices(it.toString()) }?.takeIf { it.isNotEmpty() }?.let { notices ->
             WarningCard("Update necessary") { notices.lines().forEach { Text(it) } }
@@ -99,7 +111,9 @@ fun HomeTab(app: MagratheaApp, model: AppModel) {
         s?.optJSONObject("exit")?.let { e -> ExitSection(app, e, running) { model.refresh() } }
         // A second, clear text target next to the switch of the card.
         if (running) {
-            OutlinedButton(onClick = { connect(false) }, Modifier.fillMaxWidth()) { Text("Disconnect") }
+            if (s?.optBoolean("disconnectPermitted") != false) {
+                OutlinedButton(onClick = { connect(false) }, Modifier.fillMaxWidth()) { Text("Disconnect") }
+            }
         } else {
             Button(onClick = { connect(true) }, Modifier.fillMaxWidth()) { Text("Connect") }
         }

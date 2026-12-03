@@ -39,7 +39,12 @@ The app has a bar with tabs at the bottom (release 0.26):
 
 - **Home**: the status card with the connection switch: "Connected", "Connecting" or "Not connected", the number
   of peers with a direct path and through a relay ("3 direct", "via n1: 1"), and the exit node in use. Below it:
-  the hints (update necessary, kill switch), the exit node, and the buttons "Connect" or "Disconnect".
+  the hints (update necessary, kill switch), the exit node, and the buttons "Connect" or "Disconnect". From release
+  0.33, "Disconnect" is the switch of the user ([Daily use](daily-use.md#connect-and-disconnect-release-033)): the
+  app sends one last report "disconnected by the user", and your admin sees the device so. When your network keeps
+  the device always on (the setting `connection.user_disconnect`), the app shows "Always on" and has no
+  "Disconnect". This is not a security control: the settings of Android can always stop the VPN. A stop by Android
+  (for example, another VPN app) is not a disconnect of the user.
 - **Network**: the peers of this device (the tunnels), each with its path: "direct", "via n1" (through the relay
   `n1`) or "no path yet". The filters "All", "Direct" and "Relay". A tap on a peer shows its path card (for
   example `pixel → n1 → nas`). Below: the addresses of this device, the DNS and the certificates.

@@ -66,7 +66,8 @@ func NewCore(dir string, p Platform) *Core {
 
 // options are the agent options of the app.
 func (c *Core) options() agent.Options {
-	return agent.Options{Dir: c.dir, Log: c.log, Keys: c.keys, Nebula: (*coreNebula)(c), NoStub: true, UnderlayOnly: true}
+	return agent.Options{Dir: c.dir, Log: c.log, Keys: c.keys, Nebula: (*coreNebula)(c), NoStub: true, UnderlayOnly: true,
+		Switcher: (*coreSwitch)(c)}
 }
 
 // Enrolled reports whether the directory has an enrollment.
@@ -152,6 +153,10 @@ func (c *Core) Start(fd int) (err error) {
 	if err := a.Load(); err != nil {
 		return err
 	}
+	// A start of the app is the connect of the user (release 0.33, ADR-0066): it ends a disconnect.
+	if err := a.ClearDisconnect(); err != nil {
+		return err
+	}
 	// The control loop runs only while the VPN is on: after a longer time off, renew the certificate (or install the
 	// bootstrap certificate) before Nebula reads it (bug report of 2026-12-01).
 	pctx, pcancel := context.WithTimeout(context.Background(), prepareTimeout)
@@ -226,6 +231,33 @@ func (c *Core) Stop() {
 		}
 	}
 	c.neb.stop()
+}
+
+// Disconnect is the switch of the user (release 0.33, ADR-0066): the agent checks the setting
+// connection.user_disconnect, writes the state, stops Nebula and sends the last report "disconnected by the user".
+// Then the app stops the VPN (Stop). An error (the device is always on) leaves the device connected.
+func (c *Core) Disconnect() error {
+	c.mu.Lock()
+	a := c.a
+	c.mu.Unlock()
+	if a == nil {
+		return errors.New("mobile: the core does not run")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 45*time.Second)
+	defer cancel()
+	return a.Disconnect(ctx, "the app")
+}
+
+// coreSwitch stops Nebula for the switch of the user; the start is the start of the VPN by the app (Start).
+type coreSwitch Core
+
+func (s *coreSwitch) StopNebula(context.Context) error {
+	(*Core)(s).neb.stop()
+	return nil
+}
+
+func (s *coreSwitch) StartNebula(context.Context) error {
+	return errors.New("mobile: the app starts Nebula with the VPN (Connect)")
 }
 
 // Status returns the status of the device (JSON of magrathea.local.v1.GetStatusResponse), and the VPN. The app

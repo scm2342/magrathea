@@ -69,8 +69,15 @@ Phase 8 starts after this release.
   `connection.user_disconnect` (gate `setting/user-disconnect`); `magrathea connect`, `magrathea disconnect`,
   `magrathea status` through the socket; the admin sees "disconnected by the user"; the unit and the path unit have
   the condition; the polkit rule for the two units. Tests: TestSwitch, TestPermitsDisconnect, TestSwitchRight,
-  TestPresenceDisconnected, TestSettingSinceFeatures, the VM test `switch`. Open: the TUI, the web GUI, the tray,
-  `magrathea up`, Android.
+  TestPresenceDisconnected, TestSettingSinceFeatures, the VM test `switch`.
+- **Done (2026-12-03), the frontends:** the TUI (the key `C` in This device), the web GUI (the card "Connection",
+  `POST /device/connection`), the tray (the item "Connect" or "Disconnect"; a disconnect of the user is not a lost
+  connection); `magrathea up` (the agent gets `-nebula-pid`: it stops Nebula with a signal, and `up` does not start
+  Nebula while the file `disconnected` exists; a connect waits for the next check of `up`, at most 5 seconds);
+  Android (`Core.Disconnect`: the same checks, state and last report; the start of the VPN ends a disconnect; the
+  app has no "Disconnect" when the device is always on; a stop by Android is not a disconnect). Tests:
+  TestConnectionSwitch, TestMenuSwitch, TestConnectTUI, TestProcessSwitcher, TestCore (mobile), the VM test
+  `up-mode`.
 
 ### 2.2 "Forget network" (ADR-0066, question 284; amended: 2.8)
 

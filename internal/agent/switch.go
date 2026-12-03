@@ -144,6 +144,26 @@ func (a *Agent) disconnectNebula(ctx context.Context, by string) error {
 	return nil
 }
 
+// Disconnect is the switch of an app without the agent socket (Android, plan 41 §2.1): the same checks, state and
+// last report as the socket call. The app then stops its VPN.
+func (a *Agent) Disconnect(ctx context.Context, by string) error {
+	if a.opt.Switcher == nil {
+		return errors.New("agent: this mode has no switch")
+	}
+	return a.disconnectNebula(ctx, by)
+}
+
+// ClearDisconnect ends a disconnect when the app starts Nebula itself (Android: the start renews first, then starts
+// Nebula, as the connect of the loop).
+func (a *Agent) ClearDisconnect() error {
+	a.switchMu.Lock()
+	defer a.switchMu.Unlock()
+	if err := os.Remove(a.path(disconnectedFile)); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	return nil
+}
+
 // connectNebula ends the disconnect: the loop renews and gets the configuration, then starts Nebula.
 func (a *Agent) connectNebula() error {
 	a.switchMu.Lock()

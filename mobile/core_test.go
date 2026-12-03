@@ -296,6 +296,30 @@ func TestCore(t *testing.T) {
 	if err := c.neb.Reload(); err != nil {
 		t.Fatalf("reload: %v", err)
 	}
+	// The switch of the user (release 0.33, ADR-0066): Disconnect stops Nebula and keeps the state; the next Start
+	// (the connect of the app) ends it.
+	if s, _ := c.Status(); !strings.Contains(s, `"disconnectPermitted":true`) {
+		t.Fatalf("status without disconnectPermitted: %s", s)
+	}
+	if err := c.Disconnect(); err != nil {
+		t.Fatalf("disconnect: %v", err)
+	}
+	if c.neb.running() {
+		t.Fatal("nebula runs after Disconnect")
+	}
+	c.Stop()
+	if s, _ := c.Status(); !strings.Contains(s, `"disconnectedMs"`) || !strings.Contains(s, `"disconnectedBy":"the app"`) {
+		t.Fatalf("status after Disconnect: %s", s)
+	}
+	if err := c.Disconnect(); err == nil {
+		t.Fatal("Disconnect without the running core")
+	}
+	if err := c.Start(44); err != nil || !c.neb.running() {
+		t.Fatalf("start after Disconnect: %v", err)
+	}
+	if s, _ := c.Status(); strings.Contains(s, `"disconnectedMs"`) {
+		t.Fatalf("status after the connect: %s", s)
+	}
 	c.Stop()
 	if err := c.SetDebug(true, 0, "", false); err == nil || !strings.Contains(err.Error(), "connect") {
 		t.Errorf("debug without the running core: %v", err)
@@ -303,7 +327,7 @@ func TestCore(t *testing.T) {
 	if c.neb.running() {
 		t.Fatal("nebula runs after Stop")
 	}
-	if err := c.Restart(44); err == nil {
+	if err := c.Restart(45); err == nil {
 		t.Fatal("restart after Stop")
 	}
 }
