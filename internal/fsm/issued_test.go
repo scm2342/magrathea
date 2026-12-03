@@ -140,9 +140,18 @@ func TestIssueAnomalies(t *testing.T) {
 		return data
 	}
 	wantReject(t, n.apply(report(1)), "in the issue log")
+	// S-81 (SR-2026-12-03): with a webhook, the event of the anomaly has the time of the state, not first_seen (1 ms
+	// here), so that the sender has its hour of retries.
+	n.exec(`INSERT INTO webhooks (network_id, url, events, sealed_secret, set_ms, sealed_url)
+		SELECT id, 'https://hooks.example.com', '', x'04', 1, x'05' FROM networks`)
 	mustApply(t, n.apply(report(9)))
 	if r := anomaly(9); !strings.Contains(r, "not in an issue log") {
 		t.Fatalf("observed: %q", r)
+	}
+	var eventMs int64
+	if err := n.db.QueryRow(`SELECT time_ms FROM webhook_events WHERE kind = 'alert.unlogged_certificate'`).Scan(&eventMs); err != nil ||
+		eventMs < n.now-24*3600_000 {
+		t.Errorf("the time of the webhook event: %d %v", eventMs, err)
 	}
 	mustApply(t, n.apply(n.issued(n.f.node, cert(9, want, day))))
 	var resolved sql.NullInt64

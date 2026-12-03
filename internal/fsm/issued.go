@@ -231,7 +231,8 @@ func applyReportUnloggedCert(ctx context.Context, a *apply) error {
 		return err
 	}
 	if n, _ := res.RowsAffected(); n == 1 { // release 0.33 (plan 41 §2.3): a new anomaly
-		return webhookEvent(ctx, a, net.id, EventUnloggedCert, p.GetFirstSeenMs(), a.env.GetSigner(),
+		// S-81: the time of the state (the sender gives up 1 hour after the event time); first_seen is in the reason.
+		return webhookEvent(ctx, a, net.id, EventUnloggedCert, max(a.hwm, p.GetFirstSeenMs()), a.env.GetSigner(),
 			WebhookObject{Type: "certificate", ID: fmt.Sprintf("%x", p.GetFingerprint()[:8]), Name: p.GetName()},
 			WebhookObject{Type: "node", ID: a.env.GetSigner(), Verified: true})
 	}

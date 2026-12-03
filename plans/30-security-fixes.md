@@ -893,8 +893,10 @@ Each finding of the round goes into release 0.33 (a security release; no patch r
   a Switcher, "forget" is refused with a text.
 - [ ] S-80 (low, P-A; B-06, plausible): the 0666 socket has no limit of connections for each UID and no rate limit
   for refused callers. Fix: a limit for each UID; refused callers count.
-- [ ] S-81 (low, P-RES; A-02): `alert.unlogged_certificate` gets `first_seen` as its time: the sender gives up after
+- [x] S-81 (low, P-RES; A-02): `alert.unlogged_certificate` gets `first_seen` as its time: the sender gives up after
   less than an hour. Fix: the time of the state; `first_seen` in the objects.
+  Done (0.33): the event has the time of the state (`a.hwm`); first_seen stays in the reason of the anomaly. Test:
+  TestIssueLog (the S-81 part).
 - [ ] S-82 (low, P-ACC; A-03): a long `os_user` of a self-revocation makes the audit details of `device.left`
   "truncated". Fix: `LeaveNetwork` clips the OS user (64 bytes).
 - [ ] S-83 (low, P-A; A-04, plausible): the webhook sender runs in the main loop of the node; a slow receiver delays
