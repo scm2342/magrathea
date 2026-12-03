@@ -23,7 +23,7 @@
     "devshell_2": {
       "inputs": {
         "nixpkgs": [
-          "magrathea-v0_33_0",
+          "magrathea-v0_33_2",
           "nixpkgs"
         ]
       },
@@ -77,7 +77,7 @@
         "type": "github"
       }
     },
-    "magrathea-v0_33_0": {
+    "magrathea-v0_33_2": {
       "inputs": {
         "devshell": "devshell_2",
         "flake-parts": "flake-parts_2",
@@ -85,16 +85,16 @@
         "nixpkgs": "nixpkgs"
       },
       "locked": {
-        "lastModified": 1796323678,
-        "narHash": "sha256-jhjdQMNkzI9KPy+v06H45zpsRy2P0Ud00BzSpzbNyV0=",
-        "ref": "refs/tags/v0.33.0",
-        "rev": "78a00b3b39a7147cc6c35a077c788c81508fd6fc",
-        "revCount": 804,
+        "lastModified": 1796334765,
+        "narHash": "sha256-OkSvWOjNtBVkHGJ8COCtxfiPpm2lX1qGAmTuaem5+Yk=",
+        "ref": "refs/tags/v0.33.2",
+        "rev": "4f7c38f6ed31abb76058c36b764e7d202ab48a07",
+        "revCount": 810,
         "type": "git",
         "url": "ssh://gitea@gitea.sven.cc/scm/magrathea.git"
       },
       "original": {
-        "ref": "refs/tags/v0.33.0",
+        "ref": "refs/tags/v0.33.2",
         "type": "git",
         "url": "ssh://gitea@gitea.sven.cc/scm/magrathea.git"
       }
@@ -165,7 +165,7 @@
       "inputs": {
         "devshell": "devshell",
         "flake-parts": "flake-parts",
-        "magrathea-v0_33_0": "magrathea-v0_33_0",
+        "magrathea-v0_33_2": "magrathea-v0_33_2",
         "nixpkgs": "nixpkgs_2"
       }
     }

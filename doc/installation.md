@@ -241,7 +241,7 @@ magrathea completion fish | source             # fish: or save it as ~/.config/f
 | Way | Commands |
 |-----|----------|
 | Linux package | `sudo apt install ./magrathea_<new version>_amd64.deb` or `sudo dnf install ./magrathea-<new version>-1.x86_64.rpm`: it restarts the agent and Nebula (VM tests `pkg-debian`, `pkg-ubuntu`, `pkg-fedora`) |
-| NixOS module | update the flake input of Magrathea, then `sudo nixos-rebuild switch` (the VM test `upgrade-v0.33.0` tests this from v0.33.0) |
+| NixOS module | update the flake input of Magrathea, then `sudo nixos-rebuild switch` (the VM test `upgrade-v0.33.2` tests this from v0.33.2) |
 | systemd installation | verify and unpack the new release, `sudo ./magrathea install [-server]`, then `sudo systemctl restart magrathea-agent magrathea-nebula` (a server node: `magrathea-signer magrathea-server magrathea-server-nebula`; the host of the edge: `magrathea-edge`). The signer must restart too: else the old signer runs after a release that fixes it (S-31). Not tested. |
 | `magrathea up` | `magrathea down`, then `sudo ./magrathea up` with the new binary. Not tested. |
 
