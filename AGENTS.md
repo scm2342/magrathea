@@ -39,7 +39,7 @@ plan 38: the device keys in systemd credentials, the guard against old voters, e
 the tray, plan 40); both with the fixes of SR-2026-12-02b (plan 30); the patch release 0.32.1 (the Android choices);
 release 0.33 (plan 41: the user switch, "Forget network", webhooks, runbooks, the minimal build `magrathea-agent`,
 polkit for the agent socket; the fixes of SR-2026-12-03); the patch release 0.33.1 on the branch `release-0.33` (the
-OIDC login of the Android app in the background)**
+OIDC login of the Android app in the background, the QR scanner reads the links of invitations)**
 (Linux: CLI, TUI, web GUI and MCP; Android: the app in `android/` with the Go core in `mobile/`). The exit tests
 of Phases 1 to 6 run on a real network and on phones.
 Next: Phase 8 (other platforms; also Linux packages for end users and a NetworkManager plugin). The parts of Phase 7
