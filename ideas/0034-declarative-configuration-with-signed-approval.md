@@ -82,3 +82,4 @@ repository could apply changes, an attacker who controls one of them controls th
   2. Can a CI identity that can only propose exist, or do only humans propose (`config propose` on their
      machines)?
   3. Keep "each rebase needs a new approval" (question 70), or examine the approval before the push?
+- IDEA-0036 (2026-12-04) uses this idea: an OpenTofu provider is one more generator and proposer.
