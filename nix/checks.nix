@@ -23,7 +23,41 @@
         spike-keycloak = pkgs.testers.runNixOSTest ./tests/spike-keycloak.nix;
       };
       # VM tests need Linux and KVM. The Nix daemon runs them (ADR-0032).
-      checks = {
+      checks =
+        let
+          # Phase 8a (plan 42 §2.5, ADR-0071): the packages on the image of a distribution (nested QEMU in a node).
+          pkgFiles = rec {
+            foreign = import ./tests/lib/foreign.nix { inherit pkgs; };
+            version = pkgs.lib.fileContents ../VERSION;
+            # The deb of a build: the first build has "~dev", the second (an update) "~dev2".
+            debOf =
+              name: bin: v:
+              let
+                drv = pkgs.callPackage ./linuxpkg.nix {
+                  inherit name;
+                  bin = bin.override { version = "${version}-dev"; };
+                  version = "${version}~${v}";
+                };
+              in
+              "${drv}/${name}_${version}~${v}_amd64.deb";
+          };
+          pkgTest =
+            name: image:
+            pkgs.testers.runNixOSTest (
+              import ./tests/pkg-deb.nix {
+                magratheaModule = ./module.nix;
+                magrathea = config.packages.magrathea;
+                inherit (pkgFiles) foreign;
+                inherit name image;
+                deb = {
+                  magrathea = pkgFiles.debOf "magrathea" config.packages.magrathea "dev";
+                  agent = pkgFiles.debOf "magrathea-agent" config.packages.magrathea-agent "dev";
+                  update = pkgFiles.debOf "magrathea" config.packages.magrathea "dev2";
+                };
+              }
+            );
+        in
+        {
         # S-41 (SR-2026-12-02): the module evaluates with both firewall backends when the agent opens the Nebula
         # port (the nftables firewall refuses extraCommands). An evaluation only: the paths of the systems.
         module-firewalls = pkgs.writeText "magrathea-module-firewalls" (
@@ -511,14 +545,9 @@
           }
         );
         # Release 0.33 (plan 41 §2.3, ADR-0068): the webhook of the network to an HTTPS receiver.
-        # Phase 8a (plan 42 §2.5, ADR-0071): the packages on the image of Debian 13 (nested QEMU in a node).
-        pkg-debian = pkgs.testers.runNixOSTest (
-          import ./tests/pkg-debian.nix {
-            magratheaModule = ./module.nix;
-            magrathea = config.packages.magrathea;
-            foreign = import ./tests/lib/foreign.nix { inherit pkgs; };
-          }
-        );
+        # Phase 8a (plan 42 §2.5, ADR-0071): the deb packages on the image of Debian 13 (nested QEMU in a node).
+        pkg-debian = pkgTest "pkg-debian" pkgFiles.foreign.images.debian13;
+        pkg-ubuntu = pkgTest "pkg-ubuntu" pkgFiles.foreign.images.ubuntu2404;
         webhook = pkgs.testers.runNixOSTest (
           import ./tests/webhook.nix {
             magratheaModule = ./module.nix;

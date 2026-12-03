@@ -23,7 +23,7 @@ Phase 8 (IDEA-0033, question 305).
 
 | Package | Content | Format | Distributions (VM test) |
 |---------|---------|--------|-------------------------|
-| `magrathea` | the full binary: the agent, the tray, the web GUI, the TUI, the admin commands, the server node and the edge (their units are not enabled) | deb, rpm | Debian 13, Ubuntu 24.04 (deb); Fedora 43 (rpm) |
+| `magrathea` | the full binary: the agent, the tray, the web GUI, the TUI, the admin commands; the binary can be a server node or the edge, but the package has only the units of a device | deb, rpm | Debian 13, Ubuntu 24.04 (deb); Fedora 43 (rpm) |
 | `magrathea-agent` | the minimal build (ADR-0067): the agent, Nebula, the local commands | deb, rpm, apk | the same, and Alpine (apk) |
 
 - The two packages conflict (both have `/usr/bin/magrathea`); a change from one to the other keeps the state.
@@ -46,8 +46,12 @@ Phase 8 (IDEA-0033, question 305).
   path units enabled; the services start when the first configuration exists (question 77). An update restarts the
   running units (S-31), also Nebula (the tunnels stop for a short time). The removal stops the units and keeps the
   state (`/var/lib/magrathea`) and the users (as `magrathea uninstall` without `-purge`). `apt purge` also deletes
-  the state, as `magrathea uninstall -purge` (question 308). The documentation and a message at the removal say that
-  `magrathea forget` comes first. The packages refuse the self-update (plan 09).
+  the state and `/etc/magrathea` (question 308); the users and groups stay (the practice of Debian; `magrathea
+  uninstall -purge` deletes them too). The documentation and a message at the removal say that `magrathea forget`
+  comes first. The packages refuse the self-update (plan 09).
+- Only the units of a device (a default by the agent, 2026-12-03): the units of a device and of a server node on one
+  host conflict, and a server node from a package needs its own design. A server node and the edge use `magrathea
+  install -server` or `-edge` (on a host without the package) or the NixOS module.
 - A host with an installation of `magrathea install` (units in `/etc/systemd/system`): the package stops with a
   message (`magrathea uninstall` first; it keeps the state). Units in `/etc` override the units of a package, and two
   sources of the same unit are an error that is hard to see.
@@ -162,6 +166,14 @@ Done (2026-12-03): step a. `nix/tests/lib/foreign.nix` has the pinned images (De
 the SHA-512 of its `SHA512SUMS`), the module of the host node and the Python helpers (an overlay of the image, a
 NoCloud seed with an SSH key that the test makes, SSH as root through sudo). The VM test `pkg-debian` boots the image
 with nested KVM (about 15 s to SSH) and reaches the server node of the test through the NAT of QEMU.
+
+Done (2026-12-03): step b. `nix/linuxpkg.nix` builds the deb packages with nfpm (`nix build .#deb`): the static
+binary, the units of a device from `contrib/` (the list `contrib/packages/device-units`; `TestPackageUnits` compares
+it with `magrathea install`), sysusers, polkit, and the scripts `contrib/packages/*.sh` (for deb and rpm). The VM
+tests `pkg-debian` (Debian 13, systemd 257) and `pkg-ubuntu` (Ubuntu 24.04, release-20261017, systemd 255) run the
+flow of §2.5: the installation, the agent in the mode "not joined", the join, the encrypted keys (no plain key file),
+the tunnel, disconnect and connect, an update (`~dev2`, the agent restarts), remove (the state stays) and purge, the
+minimal package, and the refusal on a host with `magrathea install`.
 
 ## 7. Related
 

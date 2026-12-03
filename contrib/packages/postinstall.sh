@@ -1,0 +1,19 @@
+#!/bin/sh
+# The packages of Magrathea (plan 42, ADR-0071), deb and rpm: after the installation, the steps of `magrathea
+# install` for a device. The first installation enables the path units and starts the agent (the mode "not joined",
+# plan 40); an update restarts the running units with the new binary (S-31): the tunnels stop for a short time.
+set -e
+systemd-sysusers /usr/lib/sysusers.d/magrathea.conf
+install -d -o magrathea -g magrathea -m 0750 /var/lib/magrathea
+[ -d /run/systemd/system ] || exit 0 # no running systemd (a container, an image build)
+systemctl daemon-reload
+first=no
+case "$1" in
+configure) [ -z "$2" ] && first=yes ;; # deb: configure <empty or the old version>
+1) first=yes ;;                        # rpm: 1 = the first installation, 2 = an update
+esac
+if [ "$first" = yes ]; then
+  systemctl enable --now magrathea-nebula.path magrathea-agent.path magrathea-agent.service
+else
+  systemctl try-restart magrathea-agent.service magrathea-nebula.service
+fi

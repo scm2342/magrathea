@@ -1,0 +1,6 @@
+magrathea-nebula.service
+magrathea-nebula.path
+magrathea-agent.service
+magrathea-agent.path
+magrathea-agent-join.service
+magrathea-agent-key.service

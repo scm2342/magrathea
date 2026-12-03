@@ -1,0 +1,78 @@
+# The Linux packages of a device (plan 42, ADR-0071): deb (and rpm, step c) with nfpm. The files are the files of
+# contrib/ that `magrathea install` writes for a device (contrib/packages/device-units; TestPackageUnits compares the
+# list), with /usr/bin instead of /usr/local/bin, in the directories of a package: /usr/lib/systemd/system,
+# /usr/lib/sysusers.d, /usr/share/polkit-1. The scripts are contrib/packages/*.sh.
+{
+  lib,
+  runCommand,
+  nfpm,
+  # The static binary (as in the release tarballs): the full build or the minimal build magrathea-agent.
+  bin,
+  # The name of the package: magrathea or magrathea-agent.
+  name,
+  # The version of the package (deb and rpm: a development build has "~dev", which sorts before the release).
+  version,
+  format ? "deb",
+  arch ? "amd64",
+}:
+let
+  other = if name == "magrathea" then "magrathea-agent" else "magrathea";
+  units = lib.filter (u: u != "") (lib.splitString "\n" (lib.fileContents ../contrib/packages/device-units));
+  file = src: dst: mode: {
+    inherit src dst;
+    file_info.mode = mode;
+  };
+  config = {
+    inherit name version arch;
+    platform = "linux";
+    maintainer = "The Magrathea project";
+    description =
+      if name == "magrathea" then
+        "Magrathea: the agent of a Nebula overlay network, with the tray, the web GUI, the TUI and the admin commands"
+      else
+        "Magrathea: the minimal agent of a Nebula overlay network (the agent and the local commands)";
+    homepage = "https://github.com/scm2342/magrathea";
+    license = "MIT OR Apache-2.0";
+    section = "net";
+    conflicts = [ other ];
+    replaces = [ other ];
+    depends = [ "systemd" ];
+    recommends = [ "polkitd" ];
+    contents = [
+      (file "files/magrathea" "/usr/bin/magrathea" 493)
+      (file "files/magrathea-join" "/usr/bin/magrathea-join" 493)
+      (file "files/magrathea.conf" "/usr/lib/sysusers.d/magrathea.conf" 420)
+      (file "files/50-magrathea.rules" "/usr/share/polkit-1/rules.d/50-magrathea.rules" 420)
+      (file "files/org.magrathea.agent.policy" "/usr/share/polkit-1/actions/org.magrathea.agent.policy" 420)
+      (file "files/README.md" "/usr/share/doc/${name}/README.md" 420)
+      (file "files/LICENSE-MIT" "/usr/share/doc/${name}/LICENSE-MIT" 420)
+      (file "files/LICENSE-APACHE" "/usr/share/doc/${name}/LICENSE-APACHE" 420)
+    ] ++ map (u: file "files/${u}" "/usr/lib/systemd/system/${u}" 420) units;
+    scripts = {
+      preinstall = "scripts/preinstall.sh";
+      postinstall = "scripts/postinstall.sh";
+      preremove = "scripts/preremove.sh";
+      postremove = "scripts/postremove.sh";
+    };
+  };
+in
+runCommand "${name}-${version}-${format}" { nativeBuildInputs = [ nfpm ]; } ''
+  mkdir -p files scripts $out
+  fix() { sed 's|/usr/local/bin/|/usr/bin/|g' "$1" > "$2"; }
+  install -m 0755 $(find ${bin}/bin -type f -name magrathea) files/magrathea
+  fix ${../contrib/bin/magrathea-join} files/magrathea-join
+  fix ${../contrib/sysusers.d/magrathea.conf} files/magrathea.conf
+  fix ${../contrib/polkit/50-magrathea.rules} files/50-magrathea.rules
+  fix ${../contrib/polkit/org.magrathea.agent.policy} files/org.magrathea.agent.policy
+  ${lib.concatMapStrings (u: "fix ${../contrib/systemd}/${u} files/${u}\n") units}
+  cp ${../README.md} files/README.md
+  cp ${../LICENSE-MIT} files/LICENSE-MIT
+  cp ${../LICENSE-APACHE} files/LICENSE-APACHE
+  for s in preinstall postinstall preremove postremove; do cp ${../contrib/packages}/$s.sh scripts/; done
+  # The files of the package: owner root; nfpm takes the time of the files (fixed: reproducible). The modes are
+  # decimal numbers in the configuration (493 = 0755, 420 = 0644).
+  touch -d @1 files/* scripts/*
+  echo '${builtins.toJSON config}' > nfpm.yaml
+  SOURCE_DATE_EPOCH=1 nfpm package -f nfpm.yaml -p ${format} -t $out/
+  ls -l $out
+''

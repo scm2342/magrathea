@@ -21,6 +21,26 @@
         inherit (config.packages) magrathea;
         version = pkgs.lib.fileContents ../VERSION;
       };
+      # The Linux packages of a device (plan 42, ADR-0071): deb with nfpm; the version of a development build has
+      # "~dev" (it sorts before the release).
+      packages.deb =
+        let
+          version = pkgs.lib.fileContents ../VERSION;
+          pkg =
+            name: bin:
+            pkgs.callPackage ./linuxpkg.nix {
+              inherit name;
+              bin = bin.override { version = "${version}-dev"; };
+              version = "${version}~dev";
+            };
+        in
+        pkgs.symlinkJoin {
+          name = "magrathea-deb-${version}";
+          paths = [
+            (pkg "magrathea" config.packages.magrathea)
+            (pkg "magrathea-agent" config.packages.magrathea-agent)
+          ];
+        };
       packages.default = config.packages.magrathea;
       # The image of the edge for the Helm chart (release 0.22, plan 32 §12.5; contrib/helm/magrathea-edge): only the
       # binary; a user without a name (65532). The admin pushes it to a registry (docker load < result).
