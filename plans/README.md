@@ -46,6 +46,7 @@ Magrathea runs on the lighthouses. Thus, it has the same resilience as Nebula.
 | [39-threat-model.md](39-threat-model.md) | The threat model: the parts and their trust boundaries, the assets, the attackers A1 to A10 with their controls and the risks that stay; the base of the security rounds |
 | [40-guided-onboarding.md](40-guided-onboarding.md) | The guided onboarding: one engine for all frontends, the agent in the mode "not joined", the domain and OIDC on Android, QR codes; releases 0.31 and 0.32 |
 | [41-release-033.md](41-release-033.md) | Release 0.33: the user switch "connected / disconnected", "Forget network", webhook notifications, runbooks, a minimal build of the agent, polkit for the agent socket, the backlog of SR-2026-12-02b |
+| [42-phase-8a-linux-for-end-users.md](42-phase-8a-linux-for-end-users.md) | Phase 8a: the Linux packages (Debian, Ubuntu, Fedora, Alpine), the NetworkManager VPN plugin, the self-update from the cluster |
 | [29-frontends-on-more-devices.md](29-frontends-on-more-devices.md) | Frontends on more devices (Phase 6, releases 0.11 and later): the local web GUI, passkeys, Android admin functions, debug mode |
 
 Decisions are in [`../adr/`](../adr/README.md). Ideas for a later time are in [`../ideas/`](../ideas/README.md).

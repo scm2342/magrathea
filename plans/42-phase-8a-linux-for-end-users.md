@@ -1,0 +1,161 @@
+# 42 – Phase 8a: Linux for end users (packages, the NetworkManager plugin, the self-update)
+
+Phase 8 (plan 05) starts with the parts that we can build and test completely on Linux (the owner, 2026-12-03):
+the Linux packages, the NetworkManager VPN plugin and the self-update from the cluster. The other platforms come
+after it: FreeBSD (8b, testable in QEMU), then macOS and Windows (8c, they need a Mac and a Windows machine for the
+tests). Decisions: questions 301 to 305 (plans/06), ADR-0071 (Proposed). The external mode of Nebula is not in
+Phase 8 (IDEA-0033, question 305).
+
+## 1. Goals
+
+- A user installs Magrathea through the package manager or the software center of the distribution, and joins a
+  network through the tray or the web GUI (the guided onboarding of release 0.32), without a terminal and without
+  `sudo magrathea up`.
+- The user connects and disconnects the network in the network menu of GNOME and KDE.
+- The packages have the same security as `magrathea install`: the same units, users, polkit rules and key
+  protection (ADR-0062, ADR-0069). The one exception is Alpine (§2.4), written down as a conflict.
+- Each package has a VM test that boots the image of its distribution. No result says "tested" without a test.
+
+## 2. The packages (release 0.34)
+
+### 2.1 The packages and the distributions (question 302)
+
+| Package | Content | Format | Distributions (VM test) |
+|---------|---------|--------|-------------------------|
+| `magrathea` | the full binary: the agent, the tray, the web GUI, the TUI, the admin commands, the server node and the edge (their units are not enabled) | deb, rpm | Debian 13, Ubuntu 24.04 (deb); Fedora 43 (rpm) |
+| `magrathea-agent` | the minimal build (ADR-0067): the agent, Nebula, the local commands | deb, rpm, apk | the same, and Alpine (apk) |
+
+- The two packages conflict (both have `/usr/bin/magrathea`); a change from one to the other keeps the state.
+- The architectures of the release (`nix/release.nix`): deb and rpm for amd64, arm64, armv7 and riscv64; apk for
+  the architectures of Alpine (amd64, arm64, armv7, riscv64). The VM tests run on amd64 only.
+- `nfpm` in a Nix derivation builds the packages (plan 09); `nix/release.nix` puts them into `dist/<tag>/` and into
+  `SHA256SUMS` (signed with minisign). The packages have no signature of their own in 8a (a default by the agent):
+  the minisign signature of `SHA256SUMS` covers them. The hosted service signs the repository metadata later
+  (question 303). An Alpine user installs the file with `apk add --allow-untrusted` after the check of the signature;
+  the documentation says it.
+- The SBOM of each package is the SBOM of its binary (release 0.20, P-14 of ADR-0070).
+
+### 2.2 The files and the scripts (systemd: Debian, Ubuntu, Fedora)
+
+- One source for the files: the embedded files of `contrib/` (units, sysusers, polkit, `magrathea-join`). The
+  package puts the units into `/usr/lib/systemd/system` (not `/etc`), the sysusers file into `/usr/lib/sysusers.d`,
+  and the polkit files into `/usr/share/polkit-1`. A check compares the files of the packages with `contrib/`, as
+  the rule of `contrib/` and `nix/module.nix` (AGENTS.md).
+- The scripts of the package do the steps of `magrathea install`: `systemd-sysusers`, `systemctl daemon-reload`, the
+  path units enabled; the services start when the first configuration exists (question 77). An update restarts the
+  running units (S-31). The removal stops the units and keeps the state (`/var/lib/magrathea`) and the users (as
+  `magrathea uninstall` without `-purge`); the documentation says that `magrathea forget` comes first.
+- A host with an installation of `magrathea install` (units in `/etc/systemd/system`): the package stops with a
+  message (`magrathea uninstall` first; it keeps the state). Units in `/etc` override the units of a package, and two
+  sources of the same unit are an error that is hard to see.
+- The key protection (ADR-0062) needs systemd 250 or later (S-56): Debian 13 (257), Ubuntu 24.04 (255) and Fedora 43
+  have it.
+- The desktop files (only in `magrathea`): the autostart entry of the tray (`/etc/xdg/autostart`), a desktop entry
+  that opens the web GUI, and the AppStream metadata (`/usr/share/metainfo`) for the software center. A check runs
+  `appstreamcli validate`. The NixOS option of release 0.29 starts the tray only for the members of
+  `magrathea-users`; the XDG autostart can not check a group, so step e decides what the tray shows to a user who has
+  no right to the agent socket (polkit, ADR-0069).
+- The right to join without a group (ADR-0069): the user of the active local session can join (polkit). Thus a
+  user who installs the package through the software center joins through the tray without a terminal.
+
+### 2.3 SELinux (Fedora)
+
+Fedora has SELinux in the enforcing mode. The VM test of Fedora runs in this mode. The first step finds out whether
+the units need a policy module (the TUN device, the sockets in `/run`, the files in `/var/lib`). If yes, the package
+gets a small policy module, and the plan records it; the units do not turn SELinux off.
+
+### 2.4 Alpine (question 302, the addition)
+
+- Only `magrathea-agent` (apk). Alpine has OpenRC, not systemd.
+- An OpenRC service `magrathea-agent`: the agent runs Nebula as its child and re-adopts it after a restart (the mode
+  of `magrathea up`, ADR-0009). The output goes into a log file of the service, never through a pipe.
+- **The conflict (ADR-0002):** without systemd credentials, the keys of the device are plain files (mode 0600 and
+  0640); the posture report shows `key_protection: none`. The owner accepted this on 2026-12-03; the documentation of
+  the installation says it. IDEA-0032 has the seal to the TPM without systemd.
+- Without logind, polkit has no active local session: root and the members of `magrathea-users` use the agent
+  socket. The VM test checks that another user is refused.
+
+### 2.5 The VM tests
+
+- A NixOS VM test boots the pinned cloud image of the distribution in QEMU inside a node of the test (nested KVM).
+  The images are fixed-output derivations (URL and hash). A cloud-init seed (NoCloud) gives an SSH key; the node of
+  the test drives the guest through SSH. A Magrathea server node is a normal node of the test.
+- The test of each distribution: the installation of the package from the build, the units or the OpenRC service,
+  the join (with a join file, and through the agent socket as a member of `magrathea-users`), the tunnel to the
+  server node, the disconnect and the connect, an update to a second build of the package (the restart of the
+  units), the removal (the state stays), and a host with `magrathea install` (the package stops).
+- Fedora: the same in the SELinux mode enforcing, and no AVC denial in the audit log.
+- Not tested automatically: the software center (GNOME Software, KDE Discover) and the autostart of the tray on a real
+  desktop. The documentation marks them as tested by hand, with the record in plan 14.
+- Each test prints its diagnostic data into the log (AGENTS.md). The images of four distributions are about 1.5 GB in
+  the Nix store.
+
+## 3. The NetworkManager VPN plugin (release 0.35)
+
+### 3.1 The design (question 301)
+
+- A D-Bus service in pure Go (`github.com/godbus/dbus/v5`, already a dependency): the interface
+  `org.freedesktop.NetworkManager.VPN.Plugin` (Connect, Disconnect, NeedSecrets; the signals StateChanged and Config).
+  NetworkManager starts it as `magrathea nm-plugin` (the `.name` file in `/usr/lib/NetworkManager/VPN/`). No editor:
+  the settings of the connection come from Magrathea, not from NetworkManager.
+- The plugin is only a client of the agent socket: Connect and Disconnect are the switch of ADR-0066 (silent; the
+  setting `connection.user_disconnect` of the admin applies). The plugin has no key and no configuration of Nebula.
+- Nebula keeps its own TUN, routes and DNS (resolved). The plugin must not give the TUN to NetworkManager.
+- The agent adds the connection profile (type `vpn`, the service type of the plugin, the network name) after a join
+  when NetworkManager runs and the plugin is installed, and removes it at "Forget network".
+
+### 3.2 A spike first
+
+Before the code of the plugin, a spike (`spikes/`, the template of `plans/spikes/`) answers:
+
+1. Can a VPN plugin report the state "activated" without an IP configuration that NetworkManager then applies to the
+   TUN of Nebula (or with a configuration that NetworkManager does not change)?
+2. When the agent connects without NetworkManager (at the start, by the CLI or the tray), can the profile show
+   "active"? If not: which source of the state wins, and how does the menu show it?
+3. Does GNOME Shell and KDE show a VPN connection of a plugin without an editor, with connect and disconnect?
+
+The answers can change §3.1; then the plan and ADR-0071 change before the code (ADR-0071 is Proposed).
+
+### 3.3 Tests
+
+- A NixOS VM test with NetworkManager: `nmcli connection up` and `down` drive the switch; the tunnels and the state
+  of the agent follow; the profile after a join and its removal at "Forget network"; a disconnect by the admin
+  setting `deny` is refused with its reason.
+- The menu of GNOME and KDE: tested by hand (plan 14).
+
+## 4. The self-update from the cluster (release 0.36)
+
+The decision of plan 09 (question 18): only for installations from a tarball (`magrathea install`); the nodes only
+distribute the binaries; the agent verifies the release signature with the release key in its binary; it refuses
+an older version. The design (where the nodes keep the binaries, the change set of the version, the rollback, the
+packages that refuse it) gets its own section of this plan, with its questions, at the start of this step. The
+packages update through the package manager (plan 09).
+
+## 5. Documentation
+
+- `doc/installation.md`: the packages first for a Linux desktop (the download, the check of the signature, the
+  installation through the software center or the package manager), then `magrathea install`, then the NixOS module.
+- Alpine: the OpenRC service, the plain key files (§2.4), `apk add --allow-untrusted` after the check.
+- `doc/user/`: the join through the tray after the installation of the package; the network menu (release 0.35).
+- `doc/frontends.md` and `README.md`: the status of each distribution (tested in a VM test or by hand).
+
+## 6. Steps
+
+| Step | Release | Content | Tests |
+|------|---------|---------|-------|
+| a | 0.34 | the VM test framework for a foreign image (Debian 13 first): the image, the seed, SSH | the VM test boots the image and runs a command |
+| b | 0.34 | nfpm: the deb packages `magrathea` and `magrathea-agent`, the scripts, the check against `contrib/` | the VM tests `pkg-debian` and `pkg-ubuntu` |
+| c | 0.34 | the rpm packages; SELinux | the VM test `pkg-fedora` (enforcing) |
+| d | 0.34 | the apk package, the OpenRC service | the VM test `pkg-alpine` |
+| e | 0.34 | the desktop files, AppStream, the release (`dist/`, `SHA256SUMS`, the SBOMs, the release tool) | `appstreamcli validate`; the check of the release tool |
+| f | 0.35 | the spike of the plugin (§3.2), then the plugin and the profile | the VM test `nm-plugin` |
+| g | 0.36 | the self-update: the design and its questions, then the code | to be decided with the design |
+
+After each release: a security round (the skill `security-round`) as in the releases 0.30 to 0.33.
+
+## 7. Related
+
+- Questions 17, 18, 77, 301 to 305; ADR-0004, ADR-0009, ADR-0062, ADR-0066, ADR-0067, ADR-0069, ADR-0071.
+- IDEA-0030 (a graphical first start) is close to §2.2: the package makes the step of `pkexec` unnecessary on the
+  selected distributions.
+- IDEA-0032 (the TPM seal without systemd), IDEA-0033 (the external mode).
