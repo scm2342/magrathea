@@ -846,16 +846,17 @@ func landing(w http.ResponseWriter, network, self string) {
 }
 
 // readyz answers 200 when the replica can serve the networks (release 0.33, a fix of the edge replicas of ADR-0064):
-// without peers at once; with peers when it has a bundle (from a node or from a peer), or after two refreshes of the
-// peers (an edge without an attached network, or the first replica). Before that a new replica answers 503, so that
+// without peers at once; with peers when it has a bundle of each attached network (from a node or from a peer; S-85),
+// or after two refreshes of the peers (the first replica, or a network that no node publishes). Before that a new replica answers 503, so that
 // a load balancer (the readiness probe of the Helm chart) does not send it requests that it can only refuse.
 func (e *Edge) readyz(w http.ResponseWriter) {
 	ready := e.peers == nil || e.now().Sub(e.started) > 2*peerRefresh
-	if !ready {
+	if !ready { // S-85: a bundle of each attached network
+		ready = true
 		e.mu.Lock()
 		for _, n := range e.nets {
-			if n.signed != nil {
-				ready = true
+			if n.signed == nil {
+				ready = false
 				break
 			}
 		}

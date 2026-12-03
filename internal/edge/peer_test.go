@@ -268,3 +268,28 @@ func TestReadyz(t *testing.T) {
 		t.Errorf("a single edge: %d", w.Code)
 	}
 }
+
+// TestReadyzAllNetworks (S-85, SR-2026-12-03): with peers, a replica is ready only when each attached network has a
+// bundle, not after the first one.
+func TestReadyzAllNetworks(t *testing.T) {
+	a, b := replicasWith(t, "", nil, func(c *edge.Config) {
+		c.Networks = append(c.Networks, edge.Attachment{Host: "join.acme.org", Network: "other",
+			Fingerprint: strings.Repeat("ab", 32)})
+	})
+	put := edge.RelayPrefix + "join.acme.org/prod/bundle"
+	if w := a.call(http.MethodPut, put, a.bundle(1, nil), a.node, "prod"); w.Code != http.StatusNoContent {
+		t.Fatalf("publish at A: %d %s", w.Code, w.Body)
+	}
+	for i := 0; ; i++ { // the bundle of prod reaches B
+		if w := b.get("/.well-known/magrathea"); w.Code == http.StatusOK && strings.Contains(w.Body.String(), "prod") {
+			break
+		}
+		if i > 150 {
+			t.Fatal("the bundle did not reach B")
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	if w := b.get("/readyz"); w.Code != http.StatusServiceUnavailable {
+		t.Errorf("B with the bundle of one network of two: %d", w.Code)
+	}
+}
