@@ -2,10 +2,13 @@ package oidcflow
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"testing"
 	"time"
+
+	"connectrpc.com/connect"
 
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 )
@@ -52,5 +55,29 @@ func TestLoopbackState(t *testing.T) {
 	}
 	if len(states) != 1 || states[0] != "good/c" {
 		t.Errorf("the completions: %v", states)
+	}
+}
+
+// TestWebPollTransient: a poll of the web flow that did not reach the node (the app in the background, the dial
+// timed out) does not end the flow; the next poll completes it. Another error ends it.
+func TestWebPollTransient(t *testing.T) {
+	begin := func(context.Context, string, uint32) (*apiv1.BeginOidcLoginResponse, error) {
+		return &apiv1.BeginOidcLoginResponse{IntervalMs: 1, ExpiresMs: time.Now().Add(time.Minute).UnixMilli()}, nil
+	}
+	errs := []error{connect.NewError(connect.CodeDeadlineExceeded, errors.New("dial tcp: i/o timeout")),
+		connect.NewError(connect.CodeUnavailable, errors.New("dial tcp: connection refused")), nil}
+	n := 0
+	complete := func(context.Context, *apiv1.BeginOidcLoginResponse, string, string, string) (bool, error) {
+		err := errs[n]
+		n++
+		return n == 1, err
+	}
+	if err := Run(context.Background(), Options{Web: true}, begin, complete); err != nil || n != 3 {
+		t.Fatalf("transient errors: %v after %d polls", err, n)
+	}
+	n = 0
+	errs = []error{connect.NewError(connect.CodePermissionDenied, errors.New("no")), nil}
+	if err := Run(context.Background(), Options{Web: true}, begin, complete); err == nil || n != 1 {
+		t.Fatalf("a refusal: %v after %d polls", err, n)
 	}
 }

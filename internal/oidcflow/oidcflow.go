@@ -15,6 +15,8 @@ import (
 	"sync"
 	"time"
 
+	"connectrpc.com/connect"
+
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 )
 
@@ -44,6 +46,19 @@ type Begin func(ctx context.Context, flow string, port uint32) (*apiv1.BeginOidc
 // user did not confirm the code yet.
 type Complete func(ctx context.Context, challenge *apiv1.BeginOidcLoginResponse, state, code, errText string) (pending bool, err error)
 
+// transient reports whether a failed poll of the device or web flow did not reach the node (no connection, a
+// timeout), while the caller's context is still valid: the flow asks again until the login expires.
+func transient(ctx context.Context, err error) bool {
+	if ctx.Err() != nil {
+		return false
+	}
+	switch connect.CodeOf(err) {
+	case connect.CodeUnavailable, connect.CodeDeadlineExceeded:
+		return true
+	}
+	return false
+}
+
 // Run runs the flow.
 func Run(ctx context.Context, o Options, begin Begin, complete Complete) error {
 	if o.Device || o.Web {
@@ -71,6 +86,11 @@ func Run(ctx context.Context, o Options, begin Begin, complete Complete) error {
 				return errors.New("the user code expired; start again")
 			}
 			pending, err := complete(ctx, b, "", "", "")
+			if err != nil && transient(ctx, err) {
+				// The poll did not reach the node (an app in the background while the browser shows the IdP: Android
+				// freezes it or cuts its network, the dial times out). The login is still valid: ask again.
+				continue
+			}
 			if err != nil || !pending {
 				return err
 			}
