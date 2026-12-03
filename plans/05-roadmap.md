@@ -428,7 +428,7 @@ simple and advanced mode, the posture report and the DNS mode `full` (done).
 - Agent in this order (ADR-0030): macOS, Windows (wintun), FreeBSD, then OpenBSD and NetBSD. iOS stays delayed
   until the purchase.
 - Optional self-update from the cluster for tarball installations (refer to 09).
-- External mode for Nebula from distribution packages.
+- Not in Phase 8: the external mode for Nebula from distribution packages (IDEA-0033, question 305).
 - Channels from [09-build-and-distribution.md](09-build-and-distribution.md): Homebrew tap, Scoop, FreeBSD
   ports. Hosted package repositories (deb/rpm/apk) and AUR.
 - Linux packages for end users (2026-12-02, the owner): the packages (deb, rpm, AUR, the Nix package) do the steps of

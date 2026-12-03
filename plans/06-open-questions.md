@@ -995,7 +995,12 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
 303. ~~The time of the selection of the hosting service (question 17)~~ (09): **Decision (2026-12-03, the owner):** at
      the publication, with the move to GitHub. Phase 8a builds and tests the packages and puts them into the signed
      release (`dist/`, `SHA256SUMS`).
-304. ~~The external mode (Nebula of the distribution)~~ (05, 09): **Decision (2026-12-03, the owner):** opt-in. The
+304. ~~The external mode (Nebula of the distribution)~~ (05, 09): **Decision (2026-12-03, the owner; replaced by
+     question 305):** opt-in. The
      default is the bundled, patched Nebula (ADR-0002). The admin of the host can select the Nebula of the
      distribution; the agent checks a minimum version and warns; the posture report shows "external, without the
      patches"; a setting of the network can refuse such devices.
+305. ~~The external mode and the Nebula versions of the distributions~~ (05; IDEA-0033): **Decision (2026-12-03, the
+     owner):** not in Phase 8; it is IDEA-0033. The agent needs the control socket of Nebula 1.12 (ADR-0009), and the
+     selected distributions have older versions (Debian 13 1.9.3, Ubuntu 24.04 1.6.1, Fedora 43 1.10.3, Alpine 3.23
+     1.9.7; Repology, 2026-12-03). The packages contain the bundled Nebula.
