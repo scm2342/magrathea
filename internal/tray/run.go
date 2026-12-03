@@ -26,6 +26,7 @@ type Backend interface {
 	Admin(ctx context.Context) (admin bool, waiting, pending int, sessionMs int64, network string)
 	SetExit(ctx context.Context, selection string) error
 	CloseAll(ctx context.Context) ([]string, error)
+	SetConnected(ctx context.Context, connected bool) error // release 0.33 (ADR-0066)
 }
 
 // UI is the display: the icon and the menu, and the notifications.
@@ -132,6 +133,12 @@ func Run(ctx context.Context, b Backend, ui UI, actions <-chan Action, o Options
 					logWarn(o.Log, "tray: the exit node", err)
 					_ = ui.Notify(Notification{"exit", "Magrathea: the exit node", "The exit node did not change. Open " +
 						"Magrathea for the details.", "device"})
+				}
+			case "connect", "disconnect":
+				if err := b.SetConnected(ctx, a.Kind == "connect"); err != nil {
+					logWarn(o.Log, "tray: "+a.Kind, err)
+					_ = ui.Notify(Notification{"switch", "Magrathea: " + a.Kind, "The device did not " + a.Kind +
+						". Open Magrathea for the details.", "device"})
 				}
 			case "reconnect":
 				closed, err := b.CloseAll(ctx)

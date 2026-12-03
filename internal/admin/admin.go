@@ -90,6 +90,11 @@ func (c *Client) CloseTunnel(ctx context.Context, peer string, all bool) ([]stri
 	return c.dev.CloseTunnel(ctx, peer, all)
 }
 
+// SetConnected connects or disconnects this device (release 0.33, ADR-0066).
+func (c *Client) SetConnected(ctx context.Context, connected bool) error {
+	return c.dev.SetConnected(ctx, connected)
+}
+
 // LocalDebug returns the debug session of this device and the queries (release 0.17).
 func (c *Client) LocalDebug(ctx context.Context) (*localv1.GetDebugResponse, error) {
 	return c.dev.Debug(ctx)

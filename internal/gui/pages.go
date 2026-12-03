@@ -187,6 +187,7 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("POST /login", s.loginPost)
 	mux.HandleFunc("POST /exit", s.exitPost)
 	mux.HandleFunc("POST /device/tunnel", s.tunnelPost) // release 0.28 (plan 36)
+	mux.HandleFunc("POST /device/connection", s.connectionPost) // release 0.33 (ADR-0066)
 	mux.HandleFunc("POST /add-device", s.addDevicePost)
 	mux.HandleFunc("GET /review/{id}", s.reviewPage)
 	mux.HandleFunc("POST /review/{id}", s.reviewPost)
@@ -374,6 +375,21 @@ func (s *Server) tunnelPost(w http.ResponseWriter, r *http.Request) {
 		redirect(w, r, "/device", "No tunnel to close (the tunnels to the server nodes stay).")
 	default:
 		redirect(w, r, "/device", "Closed: "+strings.Join(closed, ", ")+". The tunnel is built again at the next packet.")
+	}
+}
+
+// connectionPost connects or disconnects this device (release 0.33, ADR-0066).
+func (s *Server) connectionPost(w http.ResponseWriter, r *http.Request) {
+	on := r.PostFormValue("connected") == "on"
+	err := s.do(r, func(ctx context.Context) error { return s.b.SetConnected(ctx, on) })
+	switch {
+	case err != nil:
+		redirect(w, r, "/device", "The connection: "+err.Error())
+	case on:
+		redirect(w, r, "/device", "Connected: the agent renews and gets the configuration, then Nebula starts.")
+	default:
+		redirect(w, r, "/device", "Disconnected: Nebula stopped; the agent does not contact the network until you "+
+			"connect again (also after a reboot).")
 	}
 }
 

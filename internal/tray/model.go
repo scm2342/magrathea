@@ -96,7 +96,9 @@ func conditions(s Snapshot, now time.Time) []Condition {
 		}
 		return []Condition{{"connection", "Not connected: " + why, "device", true}}
 	}
-	if !Connected(st) {
+	if st.GetDisconnectedMs() > 0 {
+		// ADR-0066: the user disconnected the device: no "connection lost" (the title and the menu say it).
+	} else if !Connected(st) {
 		why := "no tunnel to a server node"
 		if !st.GetNebulaRunning() {
 			why = "Nebula does not run"
@@ -178,6 +180,9 @@ type Notification struct {
 type View struct {
 	NotJoined  bool // plan 40 step e: the device did not join a network: the menu offers the join
 	Connected  bool
+	// Release 0.33 (ADR-0066): the user disconnected the device; SwitchPermitted: the menu offers the switch.
+	UserDisconnected bool
+	SwitchPermitted  bool
 	Attention  []Condition // the items with the warning sign
 	Info       []Condition // the other items (a line in the menu)
 	Title      string      // the state in words: the tooltip and the first line of the menu
@@ -215,7 +220,9 @@ func (t *Tracker) Step(s Snapshot, prefs Prefs, now time.Time) (View, []Notifica
 		return View{NotJoined: true, Title: "Not joined to a network"}, nil
 	}
 	conds := conditions(s, now)
-	v := View{Connected: Connected(s.Status)}
+	v := View{Connected: Connected(s.Status), UserDisconnected: s.Status.GetDisconnectedMs() > 0}
+	// Connect is always offered after a disconnect; disconnect only when the network permits it.
+	v.SwitchPermitted = v.UserDisconnected || s.Status.GetDisconnectPermitted()
 	if e := s.Status.GetExit(); e != nil {
 		v.ExitActive, v.ExitNodes, v.ExitChoice = e.GetActive(), e.GetExitNodes(), e.GetSelection()
 	}
@@ -229,6 +236,8 @@ func (t *Tracker) Step(s Snapshot, prefs Prefs, now time.Time) (View, []Notifica
 		}
 	}
 	switch {
+	case v.UserDisconnected:
+		v.Title = "Disconnected (by you)"
 	case v.Connected && s.Network != "":
 		v.Title = "Connected to " + s.Network
 	case v.Connected:

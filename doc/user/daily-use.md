@@ -58,7 +58,9 @@ renews them first; after the idle limit of your network you must log in on the d
 [Your account](account.md)). `magrathea status` shows the line "Connection". The user who joined the device, root and
 the members of `magrathea-users` can switch; another user of the host needs the password of an admin (polkit). Your
 admin can keep a device always on (the setting `connection.user_disconnect`): then `magrathea disconnect` says
-"always on". Tested in the VM test `switch` (the systemd installation).
+"always on". The tray has the item "Connect" or "Disconnect", and the web GUI has the card "Connection" on "This
+device"; they show the switch only when the setting permits it or when the device is disconnected. Tested in the VM
+test `switch` (the systemd installation; the tray and the web GUI: unit tests).
 
 ## Your devices
 

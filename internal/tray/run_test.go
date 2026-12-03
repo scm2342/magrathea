@@ -12,13 +12,21 @@ import (
 )
 
 type fakeBackend struct {
-	mu      sync.Mutex
-	st      *localv1.GetStatusResponse
-	watch   bool // the agent has WatchStatus
-	changed chan struct{}
-	exits   []string
-	closes  int
-	fail    error // the error of SetExit and CloseAll
+	mu       sync.Mutex
+	st       *localv1.GetStatusResponse
+	watch    bool // the agent has WatchStatus
+	changed  chan struct{}
+	exits    []string
+	closes   int
+	fail     error  // the error of SetExit and CloseAll
+	switches []bool // the calls of SetConnected
+}
+
+func (f *fakeBackend) SetConnected(_ context.Context, on bool) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.switches = append(f.switches, on)
+	return f.fail
 }
 
 func (f *fakeBackend) Watch(ctx context.Context, known string, _ time.Duration) (*localv1.GetStatusResponse, string, error) {

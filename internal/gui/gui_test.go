@@ -25,8 +25,10 @@ import (
 )
 
 type fake struct {
-	descriptors int               // the calls of IdpDescriptor (S-61)
-	dns         *localv1.LocalDNS // the DNS of LocalStatus
+	connected   []bool                           // the calls of SetConnected (release 0.33)
+	descriptors int                              // the calls of IdpDescriptor (S-61)
+	dns         *localv1.LocalDNS                // the DNS of LocalStatus
+	status      func(*localv1.GetStatusResponse) // changes the result of LocalStatus (release 0.33)
 	mu          sync.Mutex
 	now         func() time.Time
 	session     bool
@@ -139,9 +141,13 @@ func (f *fake) StepUpFor(_ context.Context, hash []byte, password, code string) 
 }
 
 func (f *fake) LocalStatus(context.Context) (*localv1.GetStatusResponse, error) {
-	return &localv1.GetStatusResponse{DeviceId: "dev_1", DeviceName: "laptop", NetworkName: "home", DeviceState: "active",
+	st := &localv1.GetStatusResponse{DeviceId: "dev_1", DeviceName: "laptop", NetworkName: "home", DeviceState: "active",
 		NebulaRunning: true, Tunnels: []*localv1.LocalTunnel{{Name: "n1", OverlayAddresses: []string{"10.87.0.1"}}},
-		Exit: &localv1.LocalExit{Mode: "optional", ExitNodes: []string{"gw"}, Reason: "not selected"}, Dns: f.dns}, nil
+		Exit: &localv1.LocalExit{Mode: "optional", ExitNodes: []string{"gw"}, Reason: "not selected"}, Dns: f.dns}
+	if f.status != nil {
+		f.status(st)
+	}
+	return st, nil
 }
 
 func (f *fake) SetExit(_ context.Context, sel string) (*localv1.LocalExit, error) {
@@ -1201,6 +1207,11 @@ func (f *fake) PutIdpOp(_ context.Context, spec admin.IdpSpec) (*raftv1.PutIdp, 
 
 func (f *fake) LinkUserIdpOp(_ context.Context, login, idp, key string) (*raftv1.SetUserIdp, error) {
 	return &raftv1.SetUserIdp{UserId: "usr_" + login, IdpId: idp, IdpKey: key}, nil
+}
+
+func (f *fake) SetConnected(_ context.Context, connected bool) error {
+	f.connected = append(f.connected, connected)
+	return nil
 }
 
 func (f *fake) CloseTunnel(_ context.Context, peer string, all bool) ([]string, error) {

@@ -214,6 +214,14 @@ func (t *trayApp) SetExit(ctx context.Context, selection string) error {
 	return err
 }
 
+func (t *trayApp) SetConnected(ctx context.Context, connected bool) error {
+	s, err := t.dial(ctx)
+	if err != nil {
+		return err
+	}
+	return s.SetConnected(ctx, connected)
+}
+
 func (t *trayApp) CloseAll(ctx context.Context) ([]string, error) {
 	s, err := t.dial(ctx)
 	if err != nil {

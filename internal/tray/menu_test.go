@@ -39,7 +39,7 @@ func TestMenu(t *testing.T) {
 	walk(m)
 	for k := range kinds {
 		switch k {
-		case "", "open", "exit", "reconnect", "quit":
+		case "", "open", "exit", "reconnect", "connect", "disconnect", "quit":
 		default:
 			t.Errorf("an action %q in the menu: only actions without a step-up", k)
 		}
@@ -88,5 +88,34 @@ func TestMenuNotJoined(t *testing.T) {
 	}
 	if add, ok := Menu(View{Title: "Connected"}, false).Find(23); !ok || add.Action != (Action{"open", "device"}) {
 		t.Errorf("Add a device: %+v", add)
+	}
+}
+
+// TestMenuSwitch (release 0.33, ADR-0066): "Disconnect" when the network permits it, "Connect" after a disconnect, and
+// nothing when the device is always on; a disconnect of the user is not a lost connection.
+func TestMenuSwitch(t *testing.T) {
+	var tr Tracker
+	now := time.Now()
+	on := &localv1.GetStatusResponse{NebulaRunning: true, DisconnectPermitted: true}
+	v, _ := tr.Step(Snapshot{Status: on}, Prefs{}, now)
+	if d, ok := Menu(v, false).Find(24); !ok || d.Action.Kind != "disconnect" {
+		t.Errorf("connected: %+v", d)
+	}
+	always := &localv1.GetStatusResponse{NebulaRunning: true}
+	v, _ = tr.Step(Snapshot{Status: always}, Prefs{}, now)
+	if _, ok := Menu(v, false).Find(24); ok {
+		t.Error("always on: a switch in the menu")
+	}
+	off := &localv1.GetStatusResponse{DisconnectedMs: now.UnixMilli(), DisconnectedBy: "alice"}
+	var tr2 Tracker
+	_, notes := tr2.Step(Snapshot{Status: off}, Prefs{}, now)
+	v, notes2 := tr2.Step(Snapshot{Status: off}, Prefs{}, now.Add(time.Hour))
+	if c, ok := Menu(v, false).Find(24); !ok || c.Action.Kind != "connect" || v.Title != "Disconnected (by you)" {
+		t.Errorf("disconnected: %+v %q", c, v.Title)
+	}
+	for _, n := range append(notes, notes2...) {
+		if n.Key == "connection" {
+			t.Errorf("a notification of a lost connection after a disconnect of the user: %+v", n)
+		}
 	}
 }

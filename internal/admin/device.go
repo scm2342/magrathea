@@ -34,6 +34,8 @@ type Device interface {
 	SetExit(ctx context.Context, selection string) (*localv1.LocalExit, error)
 	// CloseTunnel closes a tunnel of this device, or all but the ones to the server nodes (release 0.28).
 	CloseTunnel(ctx context.Context, peer string, all bool) ([]string, error)
+	// SetConnected connects or disconnects this device (release 0.33, ADR-0066).
+	SetConnected(ctx context.Context, connected bool) error
 	// Debug and SetDebug: the debug session of this device (release 0.17, plans/29).
 	Debug(ctx context.Context) (*localv1.GetDebugResponse, error)
 	SetDebug(ctx context.Context, req *localv1.SetDebugRequest) (*localv1.GetDebugResponse, error)
@@ -66,6 +68,11 @@ func (d *Direct) SetExit(context.Context, string) (*localv1.LocalExit, error) {
 // CloseTunnel needs the running agent, as SetExit.
 func (d *Direct) CloseTunnel(context.Context, string, bool) ([]string, error) {
 	return nil, errors.New("admin: closing a tunnel needs the agent socket (magrathea tunnel close, with the right of the settings)")
+}
+
+// SetConnected needs the running agent, as SetExit.
+func (d *Direct) SetConnected(context.Context, bool) error {
+	return errors.New("admin: the switch needs the agent socket (magrathea connect, magrathea disconnect)")
 }
 
 func (d *Direct) Debug(context.Context) (*localv1.GetDebugResponse, error) {

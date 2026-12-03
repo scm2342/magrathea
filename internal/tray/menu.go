@@ -15,7 +15,7 @@ import (
 
 // Action is what a menu item does.
 type Action struct {
-	Kind string // open (a page of the web GUI), exit (select the exit node), reconnect, quit
+	Kind string // open (a page of the web GUI), exit (select the exit node), reconnect, connect, disconnect, quit
 	Arg  string // the page, or the exit node selection ("" default, off, a name)
 }
 
@@ -50,6 +50,13 @@ func Menu(v View, admin bool) MenuItem {
 	add(MenuItem{ID: 21, Label: "Open Magrathea", Enabled: true, Action: Action{"open", "start"}})
 	add(MenuItem{ID: 22, Label: "Notifications…", Enabled: true, Action: Action{"open", "desktop"}})
 	add(MenuItem{ID: 23, Label: "Add a device…", Enabled: true, Action: Action{"open", "device"}}) // plan 40 step e
+	if v.SwitchPermitted { // release 0.33 (ADR-0066)
+		if v.UserDisconnected {
+			add(MenuItem{ID: 24, Label: "Connect", Enabled: true, Action: Action{"connect", ""}})
+		} else {
+			add(MenuItem{ID: 24, Label: "Disconnect", Enabled: true, Action: Action{"disconnect", ""}})
+		}
+	}
 	if len(v.ExitNodes) > 0 {
 		exit := MenuItem{ID: 30, Label: "Exit node", Enabled: true}
 		choices := append([]string{"", "off"}, v.ExitNodes...)
