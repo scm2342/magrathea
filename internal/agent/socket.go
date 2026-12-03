@@ -148,7 +148,7 @@ func (a *Agent) serveHandler(ctx context.Context, path, group string, h http.Han
 		}
 	}()
 	a.log.Info("agent socket", "path", path, "group", group)
-	if err := srv.Serve(l); err != nil && !errors.Is(err, http.ErrServerClosed) {
+	if err := srv.Serve(newUIDLimitListener(l, connLimitPerUID)); err != nil && !errors.Is(err, http.ErrServerClosed) { // S-80
 		return err
 	}
 	return nil

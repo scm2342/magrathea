@@ -900,8 +900,11 @@ Each finding of the round goes into release 0.33 (a security release; no patch r
   a Switcher, "forget" is refused with a text.
   Done (0.33): the marker is written before the stop; `completeForget` at the start of `Run`; `Forget` without a
   Switcher is refused. Docs: `doc/user/daily-use.md`. Test: TestForgetInterrupted.
-- [ ] S-80 (low, P-A; B-06, plausible): the 0666 socket has no limit of connections for each UID and no rate limit
+- [x] S-80 (low, P-A; B-06, plausible): the 0666 socket has no limit of connections for each UID and no rate limit
   for refused callers. Fix: a limit for each UID; refused callers count.
+  Done (0.33): at most 16 open connections of one UID (root: no limit); a connection over the limit is closed. The
+  refused calls already have the limit of polkit (4 checks at once for each UID); no other rate limit. Test:
+  TestConnLimit.
 - [x] S-81 (low, P-RES; A-02): `alert.unlogged_certificate` gets `first_seen` as its time: the sender gives up after
   less than an hour. Fix: the time of the state; `first_seen` in the objects.
   Done (0.33): the event has the time of the state (`a.hwm`); first_seen stays in the reason of the anomaly. Test:

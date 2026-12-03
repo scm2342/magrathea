@@ -11,7 +11,7 @@ import (
 
 // peerCred returns the process and the user at the other end of a Unix socket (SO_PEERCRED).
 func peerCred(c net.Conn) (pid, uid uint32, err error) {
-	uc, ok := c.(*net.UnixConn)
+	uc, ok := unwrapConn(c).(*net.UnixConn)
 	if !ok {
 		return 0, 0, errors.New("agent: not a Unix socket")
 	}
