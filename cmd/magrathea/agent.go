@@ -301,6 +301,8 @@ func agentMain(fs *flag.FlagSet, x cmdIO) func() int {
 	agentSocket := fs.String("socket", defaultSocket, "agent socket `file` for local frontends (empty: none)")
 	socketGroup := fs.String("socket-group", "", "group of the users that can use the agent socket")
 	settingsGroup := fs.String("settings-group", "", "group of the users that can change the settings of this host through the socket (root and the user of the agent can always)")
+	usePolkit := fs.Bool("polkit", false, "polkit decides the socket calls of other users (the socket gets the mode 0666; ADR-0069); "+
+		"without polkit or its policy file, only root and the groups")
 	logFlags := addLogFlags(fs)
 	metrics := fs.String("metrics-listen", "127.0.0.1:9465", "address of /metrics, /healthz and /readyz (empty: none)")
 	deadMan := fs.Duration("dead-man", agent.DefaultDeadMan, "time in which a new configuration must reach a node through the overlay")
@@ -323,7 +325,8 @@ func agentMain(fs *flag.FlagSet, x cmdIO) func() int {
 		agent.Version = Version
 		reg := telemetry.NewRegistry()
 		opts := agent.Options{Dir: *dir, NebulaSocket: *socket, NebulaGroup: *group, TunDev: *tun, Log: log,
-			SocketPath: *agentSocket, SocketGroup: *socketGroup, SettingsGroup: *settingsGroup, Registry: reg, DeadMan: *deadMan, NoDNS: !*dns,
+			SocketPath: *agentSocket, SocketGroup: *socketGroup, SettingsGroup: *settingsGroup, Polkit: *usePolkit,
+			Registry: reg, DeadMan: *deadMan, NoDNS: !*dns,
 			ListenPort: *listenPort}
 		a := agent.New(opts)
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)

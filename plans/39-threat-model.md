@@ -80,6 +80,10 @@ of plan 30, or the limits of the documentation).
 - **Entry points:** the API with a session; the agent socket of its own device.
 - **Controls:** the roles are checked by the state machine; a user sees only its own devices (question 223); the
   guided onboarding: one join at a time, only the user who started it controls it (ADR-0065).
+- **Polkit (release 0.33, ADR-0069, ADR-0070):** the user of the active local session gets the actions `use` and
+  `join` without a group; another session needs the password of an admin; the settings (also the debug consent) need
+  the password of an admin or `magrathea-settings`; a call without an action is refused; the process of a call is
+  the process of the accept (its start time).
 - **Stays:** a member of `magrathea-users` can join the host to a network without root, also to a network of its own,
   whose policy then sets the DNS, the routes and an exit node of the host (ADR-0065, S-57: the admin of the host gives
   the group only to users who may do this).
@@ -104,8 +108,10 @@ of plan 30, or the limits of the documentation).
 
 ### A7 – A local attacker on a device
 
-- **A7a (another OS user):** the socket has mode 0660 and the group; the files of the agent are 0640/0600; the web
-  GUI needs a cookie from a one-time link (S-39); the tray notifications have no names of peers (S-38).
+- **A7a (another OS user):** the socket has mode 0660 and the group (with polkit, release 0.33: mode 0666, and polkit
+  decides each call of a user outside the groups: an inactive or remote session needs the password of an admin); the
+  files of the agent are 0640/0600; the web GUI needs a cookie from a one-time link (S-39); the tray notifications have
+  no names of peers (S-38).
 - **A7b (malware in the account of the user):** it can use the agent socket as the user, but a change of a role needs
   the step-up of the user (password and TOTP or a passkey) and, for high changes, four-eyes.
 - **Controls of the keys at rest:** ADR-0062: the keys of a Linux device are encrypted with wrapping keys in systemd

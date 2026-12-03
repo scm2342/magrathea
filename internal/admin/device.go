@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"os"
 	"time"
 
 	"connectrpc.com/connect"
@@ -15,6 +16,7 @@ import (
 	"github.com/scm2342/magrathea/internal/agent"
 	"github.com/scm2342/magrathea/internal/apiclient"
 	"github.com/scm2342/magrathea/internal/sign"
+	"golang.org/x/term"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -103,11 +105,40 @@ func olderAgent(next connect.UnaryFunc) connect.UnaryFunc {
 	}
 }
 
+// socketClient is the HTTP client of the agent socket at path. ADR-0069: a frontend with a terminal or a graphical
+// session lets polkit ask the user for a password (the header of the agent).
+func socketClient(path string) *http.Client {
+	var rt http.RoundTripper = &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
+		return (&net.Dialer{}).DialContext(ctx, "unix", path)
+	}}
+	if interactiveSession() {
+		rt = interactiveTransport{rt}
+	}
+	return &http.Client{Transport: rt}
+}
+
+// interactiveHeader is the header of the agent (agent.InteractiveHeader) for a frontend that can show a dialog.
+const interactiveHeader = "Magrathea-Interactive"
+
+type interactiveTransport struct{ next http.RoundTripper }
+
+func (t interactiveTransport) RoundTrip(r *http.Request) (*http.Response, error) {
+	r = r.Clone(r.Context())
+	r.Header.Set(interactiveHeader, "1")
+	return t.next.RoundTrip(r)
+}
+
+// interactiveSession reports whether this process has a terminal or a graphical session (a polkit agent can ask).
+func interactiveSession() bool {
+	if os.Getenv("DISPLAY") != "" || os.Getenv("WAYLAND_DISPLAY") != "" {
+		return true
+	}
+	return term.IsTerminal(int(os.Stdin.Fd())) // not each character device: /dev/null is one too
+}
+
 // DialSocket connects to the agent socket at path.
 func DialSocket(ctx context.Context, path string) (*Socket, error) {
-	h := &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-		return (&net.Dialer{}).DialContext(ctx, "unix", path)
-	}}}
+	h := socketClient(path)
 	s := &Socket{local: localv1connect.NewLocalAgentServiceClient(h, "http://agent",
 		connect.WithInterceptors(connect.UnaryInterceptorFunc(olderAgent)))}
 	resp, err := s.local.GetIdentity(ctx, connect.NewRequest(&localv1.GetIdentityRequest{}))

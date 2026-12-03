@@ -114,6 +114,15 @@ func installMain(fs *flag.FlagSet, x cmdIO) func() int {
 		// systemd-resolved.
 		copies := map[string]string{"sysusers.d/magrathea.conf": filepath.Join(sysusersDir, "magrathea.conf"),
 			"polkit/50-magrathea.rules": filepath.Join(polkitDir, "50-magrathea.rules")}
+		// ADR-0069: the actions of the agent socket for polkit (a device; only where polkit reads them).
+		if !*server {
+			if _, err := os.Stat(polkitActionsDir); err == nil {
+				copies["polkit/"+agentPolicy] = filepath.Join(polkitActionsDir, agentPolicy)
+			} else {
+				fmt.Fprintf(stderr, "warning: no %s: polkit can not decide the socket calls of other users; only root and "+
+					"the groups magrathea-users and magrathea-settings use the agent (ADR-0069)\n", polkitActionsDir)
+			}
+		}
 		for _, c := range []string{"magrathea-join", "magrathea-server-init", "magrathea-server-join"} {
 			copies["bin/"+c] = filepath.Join(*binDir, c)
 		}
@@ -241,6 +250,12 @@ var roleUnits = map[bool][]string{false: {"magrathea-nebula", "magrathea-agent"}
 
 // oneshotUnits are the units of a role without a path unit: the wrapping key of the signer (ADR-0049), the
 // declarative join of a device (plan 31, question 171), the wrapping keys of the device keys (ADR-0062).
+// The policy file of the agent actions and the directory where polkit reads the actions (ADR-0069).
+const (
+	agentPolicy      = "org.magrathea.agent.policy"
+	polkitActionsDir = "/usr/share/polkit-1/actions"
+)
+
 // credsSupported reports whether this host has systemd-creds of systemd 250 or later (S-56), else the reason.
 func credsSupported() (bool, string) {
 	if _, err := exec.LookPath("systemd-creds"); err != nil {
@@ -427,6 +442,9 @@ func uninstallMain(fs *flag.FlagSet, x cmdIO) func() int {
 			for _, d := range []string{"/etc/sysusers.d", "/run/sysusers.d"} {
 				removeFile(stdout, filepath.Join(d, "magrathea.conf"))
 			}
+		}
+		if !*server {
+			removeFile(stdout, filepath.Join(polkitActionsDir, agentPolicy))
 		}
 		if !other { // both roles use the rule of the overlay DNS (plan 26)
 			for _, d := range []string{"/etc/polkit-1/rules.d", "/run/polkit-1/rules.d"} {

@@ -84,6 +84,32 @@ network of its own, whose policy then sets the DNS, the routes and an exit node 
 account at the IdP, or an approved access request. Give the group only to users who may join the host to any network;
 remove a user from the group to take this right away.
 
+**Polkit (release 0.33, ADR-0069).** With the systemd installation and the NixOS module
+(`services.magrathea.agent.polkit`, default on), the agent socket has the mode 0666, and polkit decides the calls of the
+users that are not root and not in the groups:
+
+| Action | The active local session | Another session (ssh, an inactive one) |
+|--------|--------------------------|----------------------------------------|
+| `org.magrathea.agent.use` (the status, login, admin, change) | yes | the password of an admin |
+| `org.magrathea.agent.join` | yes | the password of an admin |
+| `org.magrathea.agent.settings` (the settings, the exit node, the debug consent) | the password of an admin | the password of an admin |
+
+The members of `magrathea-users` (all but the settings) and of `magrathea-settings` (the settings) get these
+actions in each session without polkit. On a host with more than one person (a shared workstation), give the actions
+the password of an admin with a polkit rule, for example in `/etc/polkit-1/rules.d/60-magrathea.rules`:
+
+```js
+polkit.addRule(function(action, subject) {
+  if (action.id.indexOf("org.magrathea.agent.") == 0 && !subject.isInGroup("magrathea-users")) {
+    return polkit.Result.AUTH_ADMIN;
+  }
+});
+```
+
+Without polkit, or without its file of the actions (`/usr/share/polkit-1/actions/org.magrathea.agent.policy`), the
+agent logs "polkit does not answer" and keeps the socket at the mode 0660: only root and the groups. Tested in the
+VM test `polkit`.
+
 One join runs at a time, and only the user who started it can answer or cancel it. A join that no frontend watched for
 2 minutes (a closed browser tab, a stopped TUI), or whose question waits for 15 minutes, ends when a user starts
 another join.

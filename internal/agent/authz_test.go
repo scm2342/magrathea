@@ -1,0 +1,180 @@
+package agent
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"net/http/httptest"
+	"os"
+	"os/user"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"testing"
+
+	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
+	"github.com/scm2342/magrathea/internal/polkit"
+)
+
+// fakePolkit answers with res and counts the questions.
+type fakePolkit struct {
+	res   polkit.Result
+	err   error
+	asked []string
+}
+
+func (f *fakePolkit) Check(_ context.Context, _ polkit.Subject, action string, _ bool) (polkit.Result, error) {
+	f.asked = append(f.asked, action)
+	return f.res, f.err
+}
+
+// TestCallActionsCoverService (ADR-0070, P-03): each call of the socket has an action, and no entry is old; the
+// debug consent needs the settings right.
+func TestCallActionsCoverService(t *testing.T) {
+	sd := localv1.File_magrathea_local_v1_local_proto.Services().ByName("LocalAgentService")
+	seen := map[string]bool{}
+	for i := 0; i < sd.Methods().Len(); i++ {
+		p := "/" + string(sd.FullName()) + "/" + string(sd.Methods().Get(i).Name())
+		seen[p] = true
+		if _, ok := callActions[p]; !ok {
+			t.Errorf("the call %s has no action", p)
+		}
+	}
+	for p := range callActions {
+		if !seen[p] {
+			t.Errorf("an old entry %s", p)
+		}
+	}
+	if callActions["/magrathea.local.v1.LocalAgentService/SetDebug"] != actionSettings {
+		t.Error("the debug consent is not under the settings right")
+	}
+}
+
+// stranger is the context of a call of another user (uid) of the process pid with its start time.
+func stranger(uid, pid uint32, start uint64) context.Context {
+	return context.WithValue(withPeer(context.Background(), "bob", uid), callerKey{}, caller{pid: pid, uid: uid, start: start})
+}
+
+func testAuthz(t *testing.T, pk polkitChecker) *Agent {
+	t.Helper()
+	dir := t.TempDir()
+	a := New(Options{Dir: dir, NebulaSocket: filepath.Join(dir, "neb.sock"), Log: quiet})
+	a.ownUID = os.Getuid() + 1 // the agent runs as another user
+	a.authz.pk = pk
+	a.authz.procStart = func(pid uint32) (uint64, uint32, error) { return 77, 4242, nil }
+	return a
+}
+
+// TestAuthorize (ADR-0069, ADR-0070): polkit decides for another user; a "yes" without a password is kept, an
+// interactive one not; an error, a refusal and a password are refusals; a new process with the same PID is refused
+// (P-04); at most 4 checks at once for one user (P-15); without polkit, another user is refused.
+func TestAuthorize(t *testing.T) {
+	pk := &fakePolkit{res: polkit.Result{Authorized: true}}
+	a := testAuthz(t, pk)
+	ctx := stranger(4242, 100, 77)
+	if err := a.authorize(ctx, actionJoin, false); err != nil || len(pk.asked) != 1 {
+		t.Fatalf("polkit yes: %v %v", err, pk.asked)
+	}
+	if err := a.authorize(ctx, actionJoin, false); err != nil || len(pk.asked) != 1 {
+		t.Errorf("not kept: %v %v", err, pk.asked)
+	}
+	a.authz.clearCache()
+	_ = a.authorize(ctx, actionJoin, true)
+	_ = a.authorize(ctx, actionJoin, true)
+	if len(pk.asked) != 3 {
+		t.Errorf("an interactive yes was kept: %v", pk.asked)
+	}
+	if err := a.authorize(stranger(4242, 100, 76), actionUse, false); err == nil {
+		t.Error("another process with the same PID: granted")
+	}
+	a.authz.busy[4242] = polkitMaxPerUser
+	if err := a.authorize(ctx, actionUse, false); err == nil {
+		t.Error("more than 4 checks at once: granted")
+	}
+	a.authz.busy[4242] = 0
+	for _, res := range []polkit.Result{{}, {Challenge: true}} {
+		a.authz.clearCache()
+		pk.res = res
+		if err := a.authorize(ctx, actionUse, false); err == nil {
+			t.Errorf("%+v: granted", res)
+		}
+	}
+	pk.err = errors.New("no bus")
+	if err := a.authorize(ctx, actionUse, false); err == nil {
+		t.Error("an error of polkit: granted")
+	}
+	b := testAuthz(t, nil)
+	if err := b.authorize(ctx, actionUse, false); err == nil {
+		t.Error("no polkit: another user granted")
+	}
+}
+
+// TestAuthorizeGroups (P-08): root, the user of the agent and the members of the groups without polkit; the
+// members of the socket group do not get the settings; nobody gets an action "-other" by a group.
+func TestAuthorizeGroups(t *testing.T) {
+	a := testAuthz(t, nil)
+	me, err := user.Current()
+	if err != nil {
+		t.Skip(err)
+	}
+	g, err := user.LookupGroupId(me.Gid)
+	if err != nil {
+		t.Skip(err)
+	}
+	a.opt.SocketGroup = g.Name
+	uid, _ := strconv.ParseUint(me.Uid, 10, 32)
+	ctx := stranger(uint32(uid), 100, 77)
+	if err := a.authorize(ctx, actionJoin, false); err != nil {
+		t.Errorf("a member of the socket group: %v", err)
+	}
+	if err := a.authorize(ctx, actionSettings, false); err == nil {
+		t.Error("a member of the socket group got the settings (the debug consent)")
+	}
+	if err := a.authorize(ctx, actionForgetOther, false); err == nil {
+		t.Error("a member of the group got forget-other")
+	}
+	a.opt.SettingsGroup = g.Name
+	if err := a.authorize(ctx, actionSettings, false); err != nil {
+		t.Errorf("a member of the settings group: %v", err)
+	}
+	if err := a.authorize(stranger(0, 1, 1), actionForgetOther, false); err != nil {
+		t.Errorf("root: %v", err)
+	}
+}
+
+// TestAuthorizeCalls: an unknown call is refused; a refused call does not reach the handler.
+func TestAuthorizeCalls(t *testing.T) {
+	a := testAuthz(t, nil)
+	reached := false
+	h := a.authorizeCalls(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { reached = true }))
+	for path, want := range map[string]int{"/magrathea.local.v1.LocalAgentService/Unknown": http.StatusNotFound,
+		"/magrathea.local.v1.LocalAgentService/GetStatus": http.StatusForbidden} {
+		r := httptest.NewRequestWithContext(stranger(4242, 100, 77), http.MethodPost, path, strings.NewReader("{}"))
+		w := httptest.NewRecorder()
+		h.ServeHTTP(w, r)
+		if w.Code != want || reached {
+			t.Errorf("%s: %d (reached %v)", path, w.Code, reached)
+		}
+	}
+}
+
+// TestProbePolkit: when polkit does not answer (or does not know the actions), the agent uses the groups only.
+func TestProbePolkit(t *testing.T) {
+	a := testAuthz(t, &fakePolkit{err: errors.New("Action org.magrathea.agent.use is not registered")})
+	a.probePolkit(context.Background())
+	if a.authz.pk != nil {
+		t.Error("polkit kept after an error")
+	}
+	b := testAuthz(t, &fakePolkit{res: polkit.Result{Authorized: true}})
+	b.probePolkit(context.Background())
+	if b.authz.pk == nil {
+		t.Error("polkit dropped after an answer")
+	}
+}
+
+// TestInteractiveHeaderName: the header of the frontends (internal/admin) is the header of the agent.
+func TestInteractiveHeaderName(t *testing.T) {
+	if InteractiveHeader != "Magrathea-Interactive" {
+		t.Fatal("change internal/admin/device.go (interactiveHeader) too")
+	}
+}

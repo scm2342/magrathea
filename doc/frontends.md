@@ -86,12 +86,11 @@ a phone is not tested.
 magrathea gui
 ```
 
-`magrathea gui` starts a local web server on `localhost` (127.0.0.1 and ::1, a random port) and opens the browser.
-On a host that did not join yet (release 0.32, with the systemd or NixOS installation and a member of
-`magrathea-users`), it shows only the page "Join a network": the questions of the guided way
-([Join a device](user/join.md#the-guided-way-release-031)), a join file as an upload; after the join it opens the GUI
-of the device with a new link.
-It has the views and the actions of the TUI.
+`magrathea gui` starts a local web server on `localhost` (127.0.0.1 and ::1, a random port) and opens the browser. On a
+host that did not join yet (release 0.32, with the systemd or NixOS installation and a member of `magrathea-users`; from
+release 0.33 also the user of the desktop session), it shows only the page "Join a network": the questions of the guided
+way ([Join a device](user/join.md#the-guided-way-release-031)), a join file as an upload; after the join it opens the
+GUI of the device with a new link. It has the views and the actions of the TUI.
 
 The layout (release 0.26): a navigation on the left with the groups "My device" (This device, Account), "Network"
 (Dashboard, Devices, Topology, Policy, DNS, Routes, Exit nodes), "People" (Users, Groups, Profiles and tokens),

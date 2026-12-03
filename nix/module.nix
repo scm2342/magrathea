@@ -122,7 +122,8 @@ let
       RestartSec = 5;
     }
     // lib.optionalAttrs (runtimeDir != null) {
-      # The agent socket: the socket itself (0660, group magrathea-users) limits the access.
+      # The agent socket: with polkit (-polkit, ADR-0069) the socket has the mode 0666 and polkit decides the calls of
+      # the other users; without polkit, the mode 0660 and the group magrathea-users.
       RuntimeDirectory = runtimeDir;
       RuntimeDirectoryMode = "0755";
     };
@@ -156,6 +157,11 @@ in
         type = lib.types.listOf lib.types.str;
         default = [ ];
         description = "Users that can use the agent socket (login, admin, …; plans/13). They get the group magrathea-users.";
+      };
+      polkit = lib.mkOption {
+        type = lib.types.bool;
+        default = true;
+        description = "Polkit decides the agent socket calls of the users that are not in the groups (ADR-0069): the user of the active local session may use the agent and join without the group; a remote session needs the password of an admin. Turns on security.polkit and installs the actions of the agent. false: the groups only.";
       };
       settingsUsers = lib.mkOption {
         type = lib.types.listOf lib.types.str;
@@ -421,7 +427,7 @@ in
         systemd.services.magrathea-agent =
           lib.recursiveUpdate
             (magratheaUnit "Magrathea agent"
-              ("${bin} agent ${agentFlags} -socket /run/magrathea-agent/agent.sock -socket-group magrathea-users -settings-group magrathea-settings -metrics-listen '${cfg.agent.metricsListen}'"
+              ("${bin} agent ${agentFlags} -socket /run/magrathea-agent/agent.sock -socket-group magrathea-users -settings-group magrathea-settings${lib.optionalString cfg.agent.polkit " -polkit"} -metrics-listen '${cfg.agent.metricsListen}'"
                 + lib.optionalString (cfg.agent.nebulaPort != null) " -listen-port ${toString cfg.agent.nebulaPort}")
               "magrathea-agent"
               cfg.agent.dataDir
@@ -465,12 +471,17 @@ in
         );
         # dhcpcd does not manage the Nebula interface: through resolvconf, it removed the link DNS (VM test dns).
         networking.dhcpcd.denyInterfaces = [ cfg.agent.tunDev ];
-        # The overlay DNS (plans/21, question 86): the same rule as contrib/polkit (magrathea install).
-        security.polkit = lib.mkIf cfg.agent.dns {
+        # The overlay DNS (plans/21, question 86): the same rule as contrib/polkit (magrathea install). ADR-0069:
+        # polkit decides the agent socket calls of the other users (the actions of the agent).
+        security.polkit = lib.mkIf (cfg.agent.dns || cfg.agent.polkit) {
           enable = lib.mkDefault true;
-          extraConfig = builtins.readFile ../contrib/polkit/50-magrathea.rules;
+          extraConfig = lib.mkIf cfg.agent.dns (builtins.readFile ../contrib/polkit/50-magrathea.rules);
         };
-        environment.systemPackages = [
+        environment.systemPackages = lib.optional cfg.agent.polkit (
+          pkgs.runCommand "magrathea-agent-polkit" { } ''
+            install -Dm644 ${../contrib/polkit/org.magrathea.agent.policy} $out/share/polkit-1/actions/org.magrathea.agent.policy
+          ''
+        ) ++ [
           # A join file as the last argument: opened here, as the caller, and given as descriptor 3 (the user
           # magrathea can not read a file in the home directory of the admin; no copy of the token on a disk).
           # S-64 (SR-2026-12-02b): through the agent in the mode "not joined" when it runs (encrypted keys at once).

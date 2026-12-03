@@ -42,11 +42,12 @@ When a join stops while the request waits, the next join without an input shows 
 request" (the code again, then the decision) or "Start again" (the request ends on this device; the network ends it at
 its time). With the agent socket, only the user who made the request sees it (release 0.32).
 
-With the systemd or NixOS installation and a member of `magrathea-users` (release 0.31), `magrathea tui` on a host
-that did not join asks the same questions, without `sudo`: the agent runs before the join (the mode "not joined") and
-makes the keys; the TUI sends your answers and reads a join file of your user. Only the user who started a join can
-answer or cancel it, and one join runs at a time. A user outside the group can not use the agent socket. From release
-0.32, `magrathea gui` and the tray ("Join a network…") ask the same questions in the browser.
+With the systemd or NixOS installation and a member of `magrathea-users` (release 0.31), `magrathea tui` on a host that
+did not join asks the same questions, without `sudo`: the agent runs before the join (the mode "not joined") and makes
+the keys; the TUI sends your answers and reads a join file of your user. Only the user who started a join can answer or
+cancel it, and one join runs at a time. From release 0.33, the user of the active desktop session can do it without the
+group (polkit, ADR-0069); in another session (ssh), a user outside the group needs the password of an admin. From
+release 0.32, `magrathea gui` and the tray ("Join a network…") ask the same questions in the browser.
 
 With `sudo magrathea-join`, the join runs as the user `magrathea`: it can not read a join file in your home
 directory. Give the file as the argument (`sudo magrathea-join invite.mgjoin`, the next sections), or its `MGJ1:`

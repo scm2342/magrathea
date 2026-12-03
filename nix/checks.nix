@@ -486,6 +486,13 @@
           }
         );
         # Release 0.31 (ADR-0062): the device keys encrypted with wrapping keys in systemd credentials (TPM and host).
+        # Release 0.33 (ADR-0069): polkit decides the agent socket calls of the users outside the groups.
+        polkit = pkgs.testers.runNixOSTest (
+          import ./tests/polkit.nix {
+            magratheaModule = ./module.nix;
+            magrathea = config.packages.magrathea;
+          }
+        );
         device-keys = pkgs.testers.runNixOSTest (
           import ./tests/device-keys.nix {
             magratheaModule = ./module.nix;

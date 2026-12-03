@@ -38,6 +38,7 @@ import (
 	"github.com/scm2342/magrathea/internal/gateway"
 	"github.com/scm2342/magrathea/internal/generation"
 	"github.com/scm2342/magrathea/internal/manifest"
+	"github.com/scm2342/magrathea/internal/polkit"
 	"github.com/scm2342/magrathea/internal/settings"
 	"github.com/scm2342/magrathea/internal/sign"
 	"github.com/scm2342/magrathea/internal/zone"
@@ -95,10 +96,13 @@ type Options struct {
 	// overrides, the advanced mode, the exit node; F26 of the security review). Root and the user of the agent can
 	// always. Empty: only these.
 	SettingsGroup string
-	Log           *slog.Logger
-	Now           func() time.Time
-	Registry      prometheus.Registerer // metrics (plans/12); nil: not exported
-	DeadMan       time.Duration         // dead-man check of a new configuration (plans/18); 0: 60 s; < 0: off
+	// Polkit: polkit decides the calls of the users that are not root, the user of the agent or a member of the
+	// groups; the socket then has the mode 0666 (ADR-0069). False: the groups only (mode 0660).
+	Polkit   bool
+	Log      *slog.Logger
+	Now      func() time.Time
+	Registry prometheus.Registerer // metrics (plans/12); nil: not exported
+	DeadMan  time.Duration         // dead-man check of a new configuration (plans/18); 0: 60 s; < 0: off
 	// ListenPort: a fixed UDP port of Nebula from the local installation (release 0.28, plan 36: the NixOS option
 	// nebulaPort); it wins over the client setting listen.port. 0: the setting decides.
 	ListenPort int
@@ -117,22 +121,23 @@ type Options struct {
 
 // Agent is an enrolled (or new) device.
 type Agent struct {
-	ownUID int             // the user of the agent (magrathea up: the user); it can change the settings
+	ownUID int // the user of the agent (magrathea up: the user); it can change the settings
 	// onboardOwner is the user of the socket of the current guided onboarding (S-52: the owner of an access request);
 	// nil: no socket.
 	onboardOwner atomic.Pointer[string]
-	mu     sync.RWMutex    // the chain and the manifest version: the loop writes, the socket reads
-	clock  apiclient.Clock // clock of the node - local clock: the time of signed requests (plans/16)
-	opt    Options
-	gens   generation.Store
-	state  *State
-	sign   sign.Signer
-	keys   Keys
-	nebula Nebula
-	chain  *manifest.Chain
-	log    *slog.Logger
-	m      *metrics
-	probe  func(context.Context, *client) error // dead-man probe (tests); nil: overlayProbe
+	authz        authz           // the checks of the socket calls (ADR-0069)
+	mu           sync.RWMutex    // the chain and the manifest version: the loop writes, the socket reads
+	clock        apiclient.Clock // clock of the node - local clock: the time of signed requests (plans/16)
+	opt          Options
+	gens         generation.Store
+	state        *State
+	sign         sign.Signer
+	keys         Keys
+	nebula       Nebula
+	chain        *manifest.Chain
+	log          *slog.Logger
+	m            *metrics
+	probe        func(context.Context, *client) error // dead-man probe (tests); nil: overlayProbe
 	// renewFn is the renewal of Step (tests: a refusal, S-26); nil: renew.
 	renewFn func(context.Context, *client) error
 	stub    *zone.Stub // the stub resolver of the overlay zone (plans/21)
@@ -206,6 +211,10 @@ func New(opt Options) *Agent {
 	a := &Agent{opt: opt, keys: opt.Keys, nebula: opt.Nebula, gens: generation.Store{Base: opt.Dir},
 		log: slog.New(newRingHandler(opt.Log.Handler(), ring)), stub: zone.NewStub(), dnsCh: make(chan struct{}, 1),
 		ownUID: os.Getuid(), logs: ring, debug: debugRun{known: map[string]bool{}}, keysErr: keysErr}
+	a.authz = authz{procStart: polkit.ProcStartTime, cache: map[string]time.Time{}, busy: map[uint32]int{}, now: opt.Now}
+	if opt.Polkit {
+		a.authz.pk = &polkit.Checker{}
+	}
 	a.m = newMetrics(a, opt.Registry)
 	return a
 }

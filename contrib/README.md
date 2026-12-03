@@ -11,6 +11,7 @@ tests `install` and `uninstall`.
 | `sysusers.d/magrathea.conf` | `/etc/sysusers.d/`, then `systemd-sysusers` |
 | `systemd/*` | `/etc/systemd/system/`, then `systemctl daemon-reload` |
 | `polkit/50-magrathea.rules` | `/etc/polkit-1/rules.d/` (the overlay DNS: `magrathea-nebula` sets the link DNS of systemd-resolved) |
+| `polkit/org.magrathea.agent.policy` | `/usr/share/polkit-1/actions/` (a device, release 0.33: the actions of the agent socket that polkit decides for the users outside the groups, ADR-0069) |
 
 A subnet gateway, an exit node and a device that uses an exit node need the programs `nft` (nftables) and `ip`
 (iproute2) in the `PATH` of `magrathea-nebula.service` (release 0.7, `plans/24-routing.md`); the distributions

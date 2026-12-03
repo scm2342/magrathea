@@ -7,7 +7,7 @@ import (
 	"net"
 )
 
-// peerUID is not available on this platform yet (plans/09: Linux first).
-func peerUID(net.Conn) (uint32, error) {
-	return 0, errors.New("agent: the agent socket needs Linux (SO_PEERCRED)")
+// peerCred is not available on this platform yet (plans/09: Linux first).
+func peerCred(net.Conn) (pid, uid uint32, err error) {
+	return 0, 0, errors.New("agent: the agent socket needs Linux (SO_PEERCRED)")
 }

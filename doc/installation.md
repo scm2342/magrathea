@@ -90,6 +90,9 @@ sudo usermod -a -G magrathea-users alice
   offers only the guided onboarding (refer to [Join a device](user/join.md#the-guided-way-release-031)); Nebula
   starts when the device joined.
 - `usermod …`: the group `magrathea-users` lets `alice` use `login`, `admin` and `change` through the agent socket.
+  From release 0.33, the user of the active local desktop session needs no group: polkit decides (ADR-0069; refer
+  to [Who can join a host](admin/devices.md#who-can-join-a-host-release-031)). The group is for other sessions (ssh)
+  and for hosts without polkit.
   From release 0.31, a member can also **join this host to a network** in the TUI (the guided onboarding, without
   root). The member selects the network, and the policy of that network then sets the DNS, the routes and an exit
   node of the host: give the group only to users who may do this.

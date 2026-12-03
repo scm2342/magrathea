@@ -44,8 +44,10 @@ Phase 8 starts after this release.
 - **`magrathea up`.** The agent runs Nebula itself: it stops and starts it.
 - **Android.** The app has "Connect" and "Disconnect" (plan 28). It reports and stops as the Linux agent does, and it
   obeys the admin setting (below).
-- **The frontends.** `magrathea connect` and `magrathea disconnect` (CLI); a key in the TUI; a switch on the page of
-  the device in the web GUI; a check item "Connected" in the tray menu. Each frontend shows the state.
+- **The frontends.** `magrathea status` reads the state through the socket (today it reads the files of the agent, which
+  a user outside the group can not read). `magrathea connect` and `magrathea disconnect` (CLI); a key in the TUI; a
+  switch on the page of the device in the web GUI; a check item "Connected" in the tray menu. Each frontend shows the
+  state.
 - **Who may switch (question 283).** Polkit (ADR-0069, §2.7): the user of the active local session, the members of
   `magrathea-users`, and root, through the agent socket.
 - **The admin setting "always on".** A new setting of the catalogue (plan 24): `connection.user_disconnect`, the
@@ -169,6 +171,16 @@ Phase 8 starts after this release.
 - **Tests.** Unit tests of the mapping call to action, for each call of the service; a fake polkit on a test D-Bus
   (the decisions yes, no, password); a VM test: a user of a local session (logind) joins without the group, a user
   of an ssh session is refused, a member of the group joins over ssh.
+- **Done (2026-12-02).** `internal/polkit` (the D-Bus call; one connection for the life of the agent),
+  `internal/agent/authz.go` (the table of the calls, the groups first, the start time of the caller at the accept, the
+  cache, at most 4 checks for each user; a probe at the start: without polkit or its actions, the mode 0660 and the
+  groups only), `contrib/polkit/org.magrathea.agent.policy` (with the owner annotation), the flag `-polkit` of the
+  agent (contrib, the module option `agent.polkit`, `magrathea install` copies the policy file), the header
+  `Magrathea-Interactive` of the frontends. Two defaults of the agent: the subject is the process with its start time
+  (polkit compares it itself; the variant with a pidfd adds nothing to it); `magrathea status` reads the files of the
+  agent and fails for a user outside the group: it reads the socket with the switch (§2.1). Tests: TestAuthorize,
+  TestAuthorizeGroups, TestAuthorizeCalls, TestCallActionsCoverService, TestProbePolkit, the VM test `polkit` (bob in
+  the active session: yes; carol with `su`: refused; alice in the group: yes; the socket 0666).
 
 ### 2.8 The amendments of the security review (ADR-0070, questions 293 to 296)
 

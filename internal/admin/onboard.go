@@ -5,8 +5,6 @@ package admin
 
 import (
 	"context"
-	"net"
-	"net/http"
 
 	"connectrpc.com/connect"
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
@@ -20,10 +18,7 @@ type OnboardSocket struct {
 
 // DialOnboard returns the onboarding client of the socket at path (it does not connect yet).
 func DialOnboard(path string) *OnboardSocket {
-	h := &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-		return (&net.Dialer{}).DialContext(ctx, "unix", path)
-	}}}
-	return &OnboardSocket{local: localv1connect.NewLocalAgentServiceClient(h, "http://agent")}
+	return &OnboardSocket{local: localv1connect.NewLocalAgentServiceClient(socketClient(path), "http://agent")}
 }
 
 // NotJoined reports whether the agent is in the mode "not joined".

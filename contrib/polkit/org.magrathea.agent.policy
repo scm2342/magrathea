@@ -1,0 +1,87 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+ "http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<!-- Magrathea (ADR-0069, ADR-0070; plan 41 §2.7): the actions of the agent socket. The agent (the user magrathea)
+     asks polkit for the callers that are not root, the user of the agent or a member of the groups magrathea-users
+     and magrathea-settings (the agent decides these itself). The user of the active local session may use the
+     agent and join; another session (ssh) needs the password of an admin (question 291). -->
+<policyconfig>
+  <vendor>Magrathea</vendor>
+
+  <action id="org.magrathea.agent.use">
+    <description>Use the Magrathea agent of this host (the status, the login, the admin commands)</description>
+    <message>Authentication is required to use the Magrathea agent of this host</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.owner">unix-user:magrathea</annotate>
+  </action>
+
+  <action id="org.magrathea.agent.join">
+    <description>Join this host to a Magrathea network</description>
+    <message>Authentication is required to join this host to a network</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.owner">unix-user:magrathea</annotate>
+  </action>
+
+  <action id="org.magrathea.agent.switch">
+    <description>Connect or disconnect this host (the user who joined it)</description>
+    <message>Authentication is required to connect or disconnect this host</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.owner">unix-user:magrathea</annotate>
+  </action>
+
+  <action id="org.magrathea.agent.switch-other">
+    <description>Connect or disconnect this host that another user joined</description>
+    <message>Authentication is required to connect or disconnect a host that another user joined</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.owner">unix-user:magrathea</annotate>
+  </action>
+
+  <action id="org.magrathea.agent.forget">
+    <description>Remove this host from its Magrathea network (the user who joined it)</description>
+    <message>Authentication is required to remove this host from its network</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_self</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.owner">unix-user:magrathea</annotate>
+  </action>
+
+  <action id="org.magrathea.agent.forget-other">
+    <description>Remove this host, which another user joined, from its Magrathea network</description>
+    <message>Authentication is required to remove a host that another user joined from its network</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.owner">unix-user:magrathea</annotate>
+  </action>
+
+  <action id="org.magrathea.agent.settings">
+    <description>Change the settings of the Magrathea agent of this host (the DNS, the exit node, the debug consent)</description>
+    <message>Authentication is required to change the settings of the Magrathea agent of this host</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.owner">unix-user:magrathea</annotate>
+  </action>
+</policyconfig>

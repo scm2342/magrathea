@@ -19,6 +19,7 @@ import (
 	"github.com/scm2342/magrathea/gen/magrathea/local/v1/localv1connect"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"github.com/scm2342/magrathea/internal/polkit"
 	"github.com/scm2342/magrathea/internal/sign"
 	"google.golang.org/protobuf/proto"
 )
@@ -35,6 +36,9 @@ func withPeer(ctx context.Context, name string, uid uint32) context.Context {
 // settingsCaller checks the right to change the settings of this host (F26 of the security review): root, the user
 // of the agent, or a member of the settings group. The socket group gives only the signatures.
 func (a *Agent) settingsCaller(ctx context.Context) error {
+	if granted(ctx, actionSettings) {
+		return nil // the check of the call (authorizeCalls: the groups or polkit, ADR-0069)
+	}
 	uid, ok := ctx.Value(peerUIDKey{}).(uint32)
 	if !ok {
 		return connect.NewError(connect.CodePermissionDenied, errors.New("unknown caller"))
@@ -78,7 +82,13 @@ func (a *Agent) serveHandler(ctx context.Context, path, group string, h http.Han
 	if err != nil {
 		return err
 	}
-	if err := os.Chmod(path, 0o660); err != nil {
+	a.probePolkit(ctx)
+	// ADR-0069: with polkit, each local user can reach the socket, and the check of each call decides.
+	mode := os.FileMode(socketModeGroupOnly)
+	if a.authz.pk != nil {
+		mode = socketModeOpen
+	}
+	if err := os.Chmod(path, mode); err != nil {
 		l.Close()
 		return err
 	}
@@ -94,12 +104,24 @@ func (a *Agent) serveHandler(ctx context.Context, path, group string, h http.Han
 			return fmt.Errorf("agent: socket group %s: %w", group, err)
 		}
 	}
+	if pc, ok := a.authz.pk.(*polkit.Checker); ok {
+		// P-15: the kept answers end when the authorizations of polkit change.
+		if ch, err := pc.Changed(ctx); err == nil {
+			go func() {
+				for range ch {
+					a.authz.clearCache()
+				}
+			}()
+		} else {
+			a.log.Warn("polkit: no signal Changed; the kept answers end after their time", "error", err)
+		}
+	}
 	srv := &http.Server{
-		Handler:           h,
+		Handler:           a.authorizeCalls(h),
 		ReadHeaderTimeout: 10 * time.Second,
 		ConnContext: func(ctx context.Context, c net.Conn) context.Context {
 			name := ""
-			uid, err := peerUID(c)
+			pid, uid, err := peerCred(c)
 			if err != nil {
 				return context.WithValue(ctx, peerKey{}, name)
 			}
@@ -107,7 +129,12 @@ func (a *Agent) serveHandler(ctx context.Context, path, group string, h http.Han
 			if u, err := user.LookupId(strconv.FormatUint(uint64(uid), 10)); err == nil {
 				name = u.Username
 			}
-			return withPeer(ctx, name, uid)
+			// P-04: the process of the connection, once at the accept (its start time: 0 when /proc hides it).
+			start, puid, err := a.authz.procStart(pid)
+			if err != nil || puid != uid {
+				start = 0
+			}
+			return context.WithValue(withPeer(ctx, name, uid), callerKey{}, caller{pid: pid, uid: uid, start: start})
 		},
 	}
 	go func() {
