@@ -229,7 +229,7 @@ func (s *Server) Handler() http.Handler {
 		apiv1connect.EnrollServiceCompleteOidcEnrollProcedure, apiv1connect.EnrollServiceRequestAccessProcedure,
 		apiv1connect.EnrollServiceGetAccessRequestProcedure, apiv1connect.EnrollServiceLeaveNetworkProcedure))
 	path, h = apiv1connect.NewAgentServiceHandler(&agentService{s}, opts...)
-	mux.Handle(path, s.authenticate(h))
+	mux.Handle(path, s.authenticate(agentOnly(h)))
 	path, h = apiv1connect.NewAdminServiceHandler(&adminService{s}, opts...)
 	mux.Handle(path, s.authenticate(h))
 	path, h = apiv1connect.NewChangeServiceHandler(&changeService{s}, opts...)
@@ -477,4 +477,17 @@ func (s *Server) apply(ctx context.Context, entry []byte) error {
 		return connect.NewError(connect.CodeFailedPrecondition, errors.New(res.Reason))
 	}
 	return nil
+}
+
+// agentOnly refuses an AgentService call with an operating-system user in the request signature (S-70,
+// SR-2026-12-03): such a request comes from a frontend through the agent socket, not from the agent itself, and a user
+// of the host must not report, renew or read the configuration as the device.
+func agentOnly(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if d := deviceFrom(r.Context()); d != nil && d.osUser != "" {
+			http.Error(w, "the AgentService is only for the agent of the device", http.StatusForbidden)
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
 }

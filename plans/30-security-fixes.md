@@ -827,12 +827,15 @@ Each finding of the round goes into release 0.33 (a security release; no patch r
   Done (0.33): `notAhead` (the time at most 10 minutes after `submitted_ms`) and `activeCredentialNode` (the lease of
   another node is free) in `WebhookStep` and, behind the gate `check/fixes-0.33`, in `TakeRefresherLease`. Tests:
   TestLeaseTime, TestWebhook.
-- [ ] S-70 (medium, P-AUTHZ; B-01): `SignRequestHeader` signs the calls of the `AgentService` (`ReportStatus`, `Renew`,
+- [x] S-70 (medium, P-AUTHZ; B-01): `SignRequestHeader` signs the calls of the `AgentService` (`ReportStatus`, `Renew`,
   `WatchConfig`) for each caller of `use`; with polkit, each user of an active local session (A7a) can report a false
   rollback (an alert; a halted rollout when the device is a canary), a false posture, read the bundle, and use up the
   renewal bucket. Fix: the node refuses an `AgentService` call with an OS user in the request signature; the agent
   signs only the paths of the services of the frontends (an allow-list). Tests: `SignRequestHeader` with the path of
   `ReportStatus` is refused; `ReportStatus` with an OS user is refused by the node.
+  Done (0.33): `agentOnly` in front of the `AgentService` of the node (403 with an OS user); `SignRequestHeader` signs
+  only the Auth, Admin, Change, Monitor and Enroll services (not `LeaveNetwork`). Tests: TestAgentServiceWithoutOSUser,
+  TestSignRequestHeaderServices.
 - [ ] S-71 (medium, P-AUTHN; B-02, plausible): `Sign` with the purpose `credential` and no session needs only `use`;
   the state machine accepts the first credentials of a user with the signature of the device. Plan 13 accepted it for
   the group; polkit gives `use` to each user of an active local session. Fix: without a session, only root, the user

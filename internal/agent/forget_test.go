@@ -131,3 +131,24 @@ func TestForget(t *testing.T) {
 		t.Error("the state loads after the forget")
 	}
 }
+
+// TestSignRequestHeaderServices (S-70, SR-2026-12-03): the agent signs requests of a frontend only for the services
+// of the frontends, not for the AgentService (the calls of the device itself).
+func TestSignRequestHeaderServices(t *testing.T) {
+	a := switchAgent(t, nil)
+	a.state.NodeID = "nod_1"
+	a.sign, _, _ = sign.GenerateEd25519()
+	l := &localService{a}
+	h := sha256.Sum256(nil)
+	for path, ok := range map[string]bool{
+		apiv1connect.AgentServiceReportStatusProcedure: false, apiv1connect.AgentServiceRenewProcedure: false,
+		apiv1connect.AgentServiceWatchConfigProcedure: false, apiv1connect.EnrollServiceLeaveNetworkProcedure: false,
+		apiv1connect.AdminServiceListDevicesProcedure: true, apiv1connect.AuthServiceLoginProcedure: true,
+	} {
+		_, err := l.SignRequestHeader(self(), connect.NewRequest(&localv1.SignRequestHeaderRequest{Method: "POST",
+			Path: path, BodySha256: h[:]}))
+		if ok != (connect.CodeOf(err) != connect.CodePermissionDenied) {
+			t.Errorf("%s: %v", path, err)
+		}
+	}
+}

@@ -2116,3 +2116,25 @@ func TestRetiredEndpoints(t *testing.T) {
 		t.Errorf("the old endpoint after the overlap: %s", got)
 	}
 }
+
+// TestAgentServiceWithoutOSUser (S-70, SR-2026-12-03): a call of the AgentService with an operating-system user in
+// the request signature (a frontend through the agent socket, not the agent itself) is refused: a local user can not
+// report a status, renew or read the configuration as the device.
+func TestAgentServiceWithoutOSUser(t *testing.T) {
+	e := newEnv(t, time.Second)
+	a := e.enroll(e.net.OwnerToken, "laptop")
+	proc := apiv1connect.AgentServiceGetManifestsProcedure
+	msg := &apiv1.GetManifestsRequest{}
+	body, _ := proto.Marshal(msg)
+	header, err := sign.SignRequest(a.signer, http.MethodPost, proc, e.net.NodeID, "bob", body, time.Now(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if code := e.post(proc, msg, header); code != http.StatusForbidden {
+		t.Fatalf("an AgentService call with the OS user bob: %d", code)
+	}
+	header, _ = sign.SignRequest(a.signer, http.MethodPost, proc, e.net.NodeID, "", body, time.Now(), nil)
+	if code := e.post(proc, msg, header); code != http.StatusOK {
+		t.Fatalf("the agent itself: %d", code)
+	}
+}

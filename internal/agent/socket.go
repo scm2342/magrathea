@@ -198,6 +198,11 @@ func (l *localService) SignRequestHeader(ctx context.Context, req *connect.Reque
 	if m.GetPath() == apiv1connect.EnrollServiceLeaveNetworkProcedure {
 		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("the self-revocation only through magrathea forget"))
 	}
+	// S-70 (SR-2026-12-03): only the services of the frontends; the AgentService is the device itself (its reports,
+	// renewals and configuration), not a user of the host.
+	if !frontendService(m.GetPath()) {
+		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("the agent signs only the calls of the frontends"))
+	}
 	var hash [32]byte
 	copy(hash[:], m.GetBodySha256())
 	node := m.GetNodeId()
@@ -316,6 +321,20 @@ func (a *Agent) isServerNode(id string) bool {
 	defer a.mu.RUnlock()
 	for _, n := range a.chain.Current().GetNodes() {
 		if n.GetId() == id {
+			return true
+		}
+	}
+	return false
+}
+
+// frontendServices are the services that a frontend calls through the agent socket (S-70).
+var frontendServices = []string{"/magrathea.api.v1.AuthService/", "/magrathea.api.v1.AdminService/",
+	"/magrathea.api.v1.ChangeService/", "/magrathea.api.v1.MonitorService/", "/magrathea.api.v1.EnrollService/"}
+
+// frontendService reports whether path is a call of a service of the frontends.
+func frontendService(path string) bool {
+	for _, p := range frontendServices {
+		if strings.HasPrefix(path, p) {
 			return true
 		}
 	}
