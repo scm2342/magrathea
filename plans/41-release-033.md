@@ -213,11 +213,12 @@ this section applies.
 - **2.2, the declarative join (P-07).** "Forget" writes a marker `forgotten`; the unit `magrathea-agent-join` (and the
   NixOS module) has the condition that it does not exist; the result names the join file for root to delete. The VM
   test runs "forget" on a host with a join file and reboots it.
-- **2.1, a required exit (P-09, question 294).** When `exit.mode` is `required` or the kill switch is on, the default
-  of `connection.user_disconnect` is `deny`, unless an admin sets it (the release notes and `doc/admin/routing.md`).
+- **2.1, a required exit (P-09, question 294).** When `exit.mode` is `required` or the kill switch is on, the default of
+  `connection.user_disconnect` is `deny`, unless an admin sets it (the release notes and `doc/admin/routing.md`).
   Disconnect: write the state, stop Nebula, check that it stopped, send the report; an error removes the state and
-  leaves the device connected (the state first: else the path unit of Nebula starts it again). Connect: renew and get the configuration with the agreement of a second node (ADR-0043) before the start.
-  Without polkit, a switch of another user is refused with a clear text.
+  leaves the device connected (the state first: else the path unit of Nebula starts it again). Connect: renew and get
+  the configuration with the agreement of a second node (ADR-0043) before the start. Without polkit, a switch of another
+  user is refused with a clear text.
 - **2.1, the path unit (P-13).** The VM test checks after the reboot that the path unit is not failed and does not
   loop; else the agent keeps the state itself (the path unit also gets the condition).
 - **2.3, the secret (P-06, question 295).** The secret has its own key, readable only by the credential nodes (as the
