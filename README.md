@@ -56,36 +56,37 @@ Magrathea is not a good fit when:
 
 Read these facts before you decide:
 
-- **Release.** The current release is 0.33.1: the OIDC login of the Android app no longer fails when the app is in the
-  background while the browser shows the IdP, and the QR scanner of the app reads the links of invitations (the QR code
-  of the web site of the edge), not only the `MGJ1:` text. Release 0.33.0 is a security release ([plan
-  41](plans/41-release-033.md)): a switch "connected / disconnected" in each frontend and on Android ([Daily
-  use](doc/user/daily-use.md#connect-and-disconnect-release-033)); "Forget network": the device revokes itself and
-  deletes its state ([Daily use](doc/user/daily-use.md#forget-network-release-033)); webhooks for the events of the
-  network ([Webhooks](doc/admin/webhooks.md)); runbooks for incidents ([Runbooks](doc/admin/runbooks.md)); the minimal
-  build `magrathea-agent` for devices ([Installation](doc/installation.md#the-minimal-build-for-devices-release-033));
-  and polkit decides who may use the agent socket, so that a user at the screen does not need `sudo` (ADR-0069; this
-  opens the socket to the user of the active local session, refer to
-  [Devices](doc/admin/devices.md#who-can-join-a-host-release-031)). It has the fixes of the security round SR-2026-12-03
-  (1 high, 6 medium, 16 low; [plan 30](plans/30-security-fixes.md)). Release 0.32.1 fixed the choices of the guided
-  onboarding in the Android app. Release 0.32.0: the guided onboarding in the Android app, the web GUI (the page "Join a
-  network") and the tray ([plan 40](plans/40-guided-onboarding.md)). Release 0.31.0 (on the branch `release-0.31`) is a
-  hardening release ([plan 38](plans/38-hardening-031.md)): the keys of a Linux device are encrypted with systemd
-  credentials, sealed with the TPM when there is one (ADR-0062); an old server node that starts after a recovery stops
-  before it can make a second cluster (ADR-0063); more replicas of the edge share the requests (ADR-0064; the Helm chart
-  is tested on k3s with two replicas); the threat model ([plan 39](plans/39-threat-model.md)); and the guided onboarding
-  on Linux: `magrathea join` without an argument, and the TUI on a host that did not join ([Join a
-  device](doc/user/join.md#the-guided-way-release-031), ADR-0065). Both have the fixes of the security round
-  SR-2026-12-02b ([plan 30](plans/30-security-fixes.md)). Release 0.30.0: the medium and low fixes of the security round
-  SR-2026-12-02 ([plan 30](plans/30-security-fixes.md)). Release 0.29.1: the fixes of the two high findings of the
-  security round SR-2026-12-02 (an idle device got its certificate through two other calls; the signer took key files of
-  the server process into a signer with keys), and two fixes of 2026-12-02 (under the passkey policy the CLI proposes a
-  change, and you approve it in the web GUI; the review names the credential nodes). Release 0.29 is the desktop app for
-  Linux, `magrathea tray`: a tray icon that shows whether the device is connected or needs your attention,
-  notifications, and the web GUI as its window ([Frontends](doc/frontends.md#the-tray-release-029), ADR-0061). Release
-  0.28: a device that was not used for a long time (the idle limit, by default 30 days), and each user device at the
-  latest every 180 days (the confirmation limit), needs a login of its owner on the device, or for a service device the
-  confirmation of an admin (ADR-0059,
+- **Release.** The current release is 0.33.2: the device list operates again after the removal of a user who had a
+  device (before, it failed for all users; [Users](doc/admin/users.md)). Release 0.33.1: the OIDC login of the Android
+  app no longer fails when the app is in the background while the browser shows the IdP, and the QR scanner of the app
+  reads the links of invitations (the QR code of the web site of the edge), not only the `MGJ1:` text. Release 0.33.0 is
+  a security release ([plan 41](plans/41-release-033.md)): a switch "connected / disconnected" in each frontend and on
+  Android ([Daily use](doc/user/daily-use.md#connect-and-disconnect-release-033)); "Forget network": the device revokes
+  itself and deletes its state ([Daily use](doc/user/daily-use.md#forget-network-release-033)); webhooks for the events
+  of the network ([Webhooks](doc/admin/webhooks.md)); runbooks for incidents ([Runbooks](doc/admin/runbooks.md)); the
+  minimal build `magrathea-agent` for devices
+  ([Installation](doc/installation.md#the-minimal-build-for-devices-release-033)); and polkit decides who may use the
+  agent socket, so that a user at the screen does not need `sudo` (ADR-0069; this opens the socket to the user of the
+  active local session, refer to [Devices](doc/admin/devices.md#who-can-join-a-host-release-031)). It has the fixes of
+  the security round SR-2026-12-03 (1 high, 6 medium, 16 low; [plan 30](plans/30-security-fixes.md)). Release 0.32.1
+  fixed the choices of the guided onboarding in the Android app. Release 0.32.0: the guided onboarding in the Android
+  app, the web GUI (the page "Join a network") and the tray ([plan 40](plans/40-guided-onboarding.md)). Release 0.31.0
+  (on the branch `release-0.31`) is a hardening release ([plan 38](plans/38-hardening-031.md)): the keys of a Linux
+  device are encrypted with systemd credentials, sealed with the TPM when there is one (ADR-0062); an old server node
+  that starts after a recovery stops before it can make a second cluster (ADR-0063); more replicas of the edge share the
+  requests (ADR-0064; the Helm chart is tested on k3s with two replicas); the threat model ([plan
+  39](plans/39-threat-model.md)); and the guided onboarding on Linux: `magrathea join` without an argument, and the TUI
+  on a host that did not join ([Join a device](doc/user/join.md#the-guided-way-release-031), ADR-0065). Both have the
+  fixes of the security round SR-2026-12-02b ([plan 30](plans/30-security-fixes.md)). Release 0.30.0: the medium and low
+  fixes of the security round SR-2026-12-02 ([plan 30](plans/30-security-fixes.md)). Release 0.29.1: the fixes of the
+  two high findings of the security round SR-2026-12-02 (an idle device got its certificate through two other calls; the
+  signer took key files of the server process into a signer with keys), and two fixes of 2026-12-02 (under the passkey
+  policy the CLI proposes a change, and you approve it in the web GUI; the review names the credential nodes). Release
+  0.29 is the desktop app for Linux, `magrathea tray`: a tray icon that shows whether the device is connected or needs
+  your attention, notifications, and the web GUI as its window ([Frontends](doc/frontends.md#the-tray-release-029),
+  ADR-0061). Release 0.28: a device that was not used for a long time (the idle limit, by default 30 days), and each
+  user device at the latest every 180 days (the confirmation limit), needs a login of its owner on the device, or for a
+  service device the confirmation of an admin (ADR-0059,
   [Devices](doc/admin/devices.md#the-idle-limit-and-the-confirmation-limit-release-028)); direct paths first (hole
   punching on, NixOS options for a fixed Nebula port, the hint "should be direct"), and close a tunnel to build it again
   (ADR-0060, plan 36). Release 0.27: the live paths as a graph on the web GUI page "Topology", `magrathea admin paths
