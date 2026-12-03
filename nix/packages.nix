@@ -21,25 +21,25 @@
         inherit (config.packages) magrathea;
         version = pkgs.lib.fileContents ../VERSION;
       };
-      # The Linux packages of a device (plan 42, ADR-0071): deb with nfpm; the version of a development build has
+      # The Linux packages of a device (plan 42, ADR-0071): deb and rpm with nfpm; the version of a development build has
       # "~dev" (it sorts before the release).
-      packages.deb =
+      packages.linux-packages =
         let
           version = pkgs.lib.fileContents ../VERSION;
           pkg =
-            name: bin:
+            format: name: bin:
             pkgs.callPackage ./linuxpkg.nix {
-              inherit name;
+              inherit name format;
               bin = bin.override { version = "${version}-dev"; };
               version = "${version}~dev";
             };
         in
         pkgs.symlinkJoin {
-          name = "magrathea-deb-${version}";
-          paths = [
-            (pkg "magrathea" config.packages.magrathea)
-            (pkg "magrathea-agent" config.packages.magrathea-agent)
-          ];
+          name = "magrathea-linux-packages-${version}";
+          paths = pkgs.lib.concatMap (f: [
+            (pkg f "magrathea" config.packages.magrathea)
+            (pkg f "magrathea-agent" config.packages.magrathea-agent)
+          ]) [ "deb" "rpm" ];
         };
       packages.default = config.packages.magrathea;
       # The image of the edge for the Helm chart (release 0.22, plan 32 §12.5; contrib/helm/magrathea-edge): only the

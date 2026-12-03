@@ -1,4 +1,4 @@
-# The Linux packages of a device (plan 42, ADR-0071): deb (and rpm, step c) with nfpm. The files are the files of
+# The Linux packages of a device (plan 42, ADR-0071): deb and rpm with nfpm. The files are the files of
 # contrib/ that `magrathea install` writes for a device (contrib/packages/device-units; TestPackageUnits compares the
 # list), with /usr/bin instead of /usr/local/bin, in the directories of a package: /usr/lib/systemd/system,
 # /usr/lib/sysusers.d, /usr/share/polkit-1. The scripts are contrib/packages/*.sh.
@@ -17,6 +17,10 @@
 }:
 let
   other = if name == "magrathea" then "magrathea-agent" else "magrathea";
+  # The name of the polkit package of the distribution: a dependency. The agent (the user magrathea) needs polkit to
+  # stop and start Nebula (the switch, ADR-0066) and to set the overlay DNS in systemd-resolved (the rule of
+  # contrib/polkit); also the agent socket (ADR-0069). The cloud image of Fedora 43 has no polkit (VM test pkg-fedora).
+  polkit = { deb = "polkitd"; rpm = "polkit"; }.${format};
   units = lib.filter (u: u != "") (lib.splitString "\n" (lib.fileContents ../contrib/packages/device-units));
   file = src: dst: mode: {
     inherit src dst;
@@ -36,8 +40,10 @@ let
     section = "net";
     conflicts = [ other ];
     replaces = [ other ];
-    depends = [ "systemd" ];
-    recommends = [ "polkitd" ];
+    depends = [
+      "systemd"
+      polkit
+    ];
     contents = [
       (file "files/magrathea" "/usr/bin/magrathea" 493)
       (file "files/magrathea-join" "/usr/bin/magrathea-join" 493)

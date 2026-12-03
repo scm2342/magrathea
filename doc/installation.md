@@ -8,9 +8,9 @@ the installation, refer to [Getting started](getting-started.md) or [Server node
 - Linux. With systemd for the permanent installation; `magrathea up` operates without systemd. The encrypted device
   keys (release 0.31, ADR-0062) need systemd 250 or later (`systemd-creds`); with an older systemd, `magrathea
   install` installs the device units without them. The tests run on
-  NixOS: with the NixOS module, with `magrathea install`, and with `magrathea up` (VM tests); and on Debian 13 and
-  Ubuntu 24.04 with the packages (release 0.34; VM tests that boot the images of the distributions). Other
-  distributions are not tested.
+  NixOS: with the NixOS module, with `magrathea install`, and with `magrathea up` (VM tests); and on Debian 13,
+  Ubuntu 24.04 and Fedora 43 (SELinux enforcing) with the packages (release 0.34; VM tests that boot the images of
+  the distributions). Other distributions are not tested.
 - Binaries for amd64, arm64, 386, armv6, armv7, riscv64, ppc64le, mips, mipsle, mips64 and mips64le. On the mips
   family, `magrathea server` is not available (no SQLite); these hosts can only be devices.
 - The server host needs a public address or host name, TCP 4242 (API) and UDP 4242 (Nebula) open.
@@ -25,7 +25,7 @@ the installation, refer to [Getting started](getting-started.md) or [Server node
 
 | Way | For | Start at boot | Command |
 |-----|-----|---------------|---------|
-| **Linux package** (release 0.34) | devices on Debian 13 and Ubuntu 24.04 | yes | `sudo apt install ./magrathea_<version>_amd64.deb` |
+| **Linux package** (release 0.34) | devices on Debian 13, Ubuntu 24.04 and Fedora 43 | yes | `sudo apt install ./magrathea_<version>_amd64.deb`, `sudo dnf install ./magrathea-<version>-1.x86_64.rpm` |
 | **NixOS module** | NixOS hosts | yes | `services.magrathea.server.enable` or `services.magrathea.agent.enable` |
 | **systemd installation** | other Linux hosts that must always be connected; all server nodes | yes | `sudo magrathea install [-server]` |
 | **`magrathea up`** | one user on a laptop, a test; no installation, no systemd | no | `sudo magrathea up` |
@@ -57,14 +57,19 @@ cd magrathea-0.25.0-linux-amd64
 
 ## The Linux packages (release 0.34)
 
-The release has deb packages for the devices (plan 42, ADR-0071): `magrathea` (the full build: the agent, the tray,
-the web GUI, the TUI and the admin commands) and `magrathea-agent` (the minimal build, below). Only one of them can be
-on a host. Verify `SHA256SUMS` as above (the packages have no signature of their own; the minisign signature of
-`SHA256SUMS` covers them), then:
+The release has deb and rpm packages for the devices (plan 42, ADR-0071): `magrathea` (the full build: the agent,
+the tray, the web GUI, the TUI and the admin commands) and `magrathea-agent` (the minimal build, below). Only one of
+them can be on a host. Verify `SHA256SUMS` as above (the packages have no signature of their own; the minisign
+signature of `SHA256SUMS` covers them), then:
 
 ```sh
-sudo apt install ./magrathea_0.34.0_amd64.deb      # or ./magrathea-agent_0.34.0_amd64.deb
+sudo apt install ./magrathea_0.34.0_amd64.deb          # Debian, Ubuntu; or ./magrathea-agent_0.34.0_amd64.deb
+sudo dnf install ./magrathea-0.34.0-1.x86_64.rpm       # Fedora; or ./magrathea-agent-0.34.0-1.x86_64.rpm
 ```
+
+The packages need polkit (`polkitd` on Debian and Ubuntu, `polkit` on Fedora; the package manager installs it): the
+agent uses it to stop and start Nebula (`magrathea disconnect` and `connect`) and to set the overlay DNS. The cloud
+image of Fedora 43 does not have it.
 
 - The package does the steps of `magrathea install` for a device: the users and groups (`systemd-sysusers`), the
   units in `/usr/lib/systemd/system`, the polkit files, and the encrypted device keys (ADR-0062). The agent starts at
@@ -77,9 +82,10 @@ sudo apt install ./magrathea_0.34.0_amd64.deb      # or ./magrathea-agent_0.34.0
   keeps the state), then install the package.
 - The packages do not use the self-update of the cluster; the package manager updates them.
 
-Tested in the VM tests `pkg-debian` and `pkg-ubuntu`: the installation, the join, the encrypted keys, the tunnel,
-disconnect and connect, an update, the removal and the purge, the minimal package, and the refusal on a host with
-`magrathea install`. The installation through a software center is not tested.
+Tested in the VM tests `pkg-debian`, `pkg-ubuntu` and `pkg-fedora` (SELinux enforcing, no denial): the
+installation, the join, the encrypted keys, the tunnel, disconnect and connect, an update, the removal (and on Debian
+the purge), the minimal package, and the refusal on a host with `magrathea install`. The installation through a
+software center is not tested.
 
 ## The minimal build for devices (release 0.33)
 
@@ -234,7 +240,7 @@ magrathea completion fish | source             # fish: or save it as ~/.config/f
 
 | Way | Commands |
 |-----|----------|
-| Linux package | `sudo apt install ./magrathea_<new version>_amd64.deb`: it restarts the agent and Nebula (VM tests `pkg-debian`, `pkg-ubuntu`) |
+| Linux package | `sudo apt install ./magrathea_<new version>_amd64.deb` or `sudo dnf install ./magrathea-<new version>-1.x86_64.rpm`: it restarts the agent and Nebula (VM tests `pkg-debian`, `pkg-ubuntu`, `pkg-fedora`) |
 | NixOS module | update the flake input of Magrathea, then `sudo nixos-rebuild switch` (the VM test `upgrade-v0.33.0` tests this from v0.33.0) |
 | systemd installation | verify and unpack the new release, `sudo ./magrathea install [-server]`, then `sudo systemctl restart magrathea-agent magrathea-nebula` (a server node: `magrathea-signer magrathea-server magrathea-server-nebula`; the host of the edge: `magrathea-edge`). The signer must restart too: else the old signer runs after a release that fixes it (S-31). Not tested. |
 | `magrathea up` | `magrathea down`, then `sudo ./magrathea up` with the new binary. Not tested. |
@@ -250,8 +256,8 @@ its state database at the start. Upgrade the server nodes first, one after the o
 
 | Way | Command | Result |
 |-----|---------|--------|
-| Linux package | `sudo apt remove magrathea` (or `magrathea-agent`) | the units stop; the state and the users stay; a message says that the device stays valid in its network |
-| | `sudo apt purge magrathea` | also the state (`/var/lib/magrathea`) and `/etc/magrathea`; the users and groups stay |
+| Linux package | `sudo apt remove magrathea` or `sudo dnf remove magrathea` (or `magrathea-agent`) | the units stop; the state and the users stay; a message says that the device stays valid in its network |
+| | `sudo apt purge magrathea` (Debian, Ubuntu) | also the state (`/var/lib/magrathea`) and `/etc/magrathea`; the users and groups stay. rpm has no purge: remove the state by hand after `magrathea forget` |
 | NixOS module | remove the options, `sudo nixos-rebuild switch` | the units stop; the state in `/var/lib/magrathea…` stays |
 | systemd installation | `sudo magrathea uninstall [-server]` | the units, the commands, the users file and the binary go; the state and the users stay |
 | | `sudo magrathea uninstall -purge [-server]` | also the state and the users; on a server node, it asks for the name of the network, because the state is the network |

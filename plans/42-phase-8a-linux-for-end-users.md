@@ -167,13 +167,22 @@ the SHA-512 of its `SHA512SUMS`), the module of the host node and the Python hel
 NoCloud seed with an SSH key that the test makes, SSH as root through sudo). The VM test `pkg-debian` boots the image
 with nested KVM (about 15 s to SSH) and reaches the server node of the test through the NAT of QEMU.
 
-Done (2026-12-03): step b. `nix/linuxpkg.nix` builds the deb packages with nfpm (`nix build .#deb`): the static
-binary, the units of a device from `contrib/` (the list `contrib/packages/device-units`; `TestPackageUnits` compares
-it with `magrathea install`), sysusers, polkit, and the scripts `contrib/packages/*.sh` (for deb and rpm). The VM
-tests `pkg-debian` (Debian 13, systemd 257) and `pkg-ubuntu` (Ubuntu 24.04, release-20261017, systemd 255) run the
+Done (2026-12-03): step b. `nix/linuxpkg.nix` builds the deb packages with nfpm (`nix build .#linux-packages`): the
+static binary, the units of a device from `contrib/` (the list `contrib/packages/device-units`; `TestPackageUnits`
+compares it with `magrathea install`), sysusers, polkit, and the scripts `contrib/packages/*.sh` (for deb and rpm). The
+VM tests `pkg-debian` (Debian 13, systemd 257) and `pkg-ubuntu` (Ubuntu 24.04, release-20261017, systemd 255) run the
 flow of §2.5: the installation, the agent in the mode "not joined", the join, the encrypted keys (no plain key file),
 the tunnel, disconnect and connect, an update (`~dev2`, the agent restarts), remove (the state stays) and purge, the
 minimal package, and the refusal on a host with `magrathea install`.
+
+Done (2026-12-03): step c. `nix/linuxpkg.nix` also builds rpm (`nix build .#linux-packages`: deb and rpm of both
+packages). The VM test `pkg-fedora` (Fedora 43, the cloud image 43-1.6, systemd 258) runs the flow of §2.5 with
+`rpm -U` and `rpm -e` (no purge), with SELinux enforcing and no AVC denial: the units need no policy module (§2.3).
+Found: the cloud image of Fedora has no polkit, and without polkit the agent (the user magrathea) can not stop and
+start Nebula (`magrathea disconnect`: "StopUnit … Permission denied") and can not set the overlay DNS. Thus polkit is
+a dependency of the packages (`polkitd`, `polkit`), not a recommendation; the test installs the pinned rpms of polkit
+126 and duktape from the release repository of Fedora 43 first (the test has no internet). The same limit applies to
+a host of `magrathea install` without polkit (it only warns about the actions of the agent socket): to check for 0.34.
 
 ## 7. Related
 

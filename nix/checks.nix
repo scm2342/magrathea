@@ -29,30 +29,27 @@
           pkgFiles = rec {
             foreign = import ./tests/lib/foreign.nix { inherit pkgs; };
             version = pkgs.lib.fileContents ../VERSION;
-            # The deb of a build: the first build has "~dev", the second (an update) "~dev2".
-            debOf =
-              name: bin: v:
-              let
-                drv = pkgs.callPackage ./linuxpkg.nix {
-                  inherit name;
-                  bin = bin.override { version = "${version}-dev"; };
-                  version = "${version}~${v}";
-                };
-              in
-              "${drv}/${name}_${version}~${v}_amd64.deb";
+            # The directory of the package of a build: the first build has "~dev", the second (an update) "~dev2".
+            pkgOf =
+              format: name: bin: v:
+              pkgs.callPackage ./linuxpkg.nix {
+                inherit name format;
+                bin = bin.override { version = "${version}-dev"; };
+                version = "${version}~${v}";
+              };
           };
           pkgTest =
-            name: image:
+            name: image: format: selinux: deps:
             pkgs.testers.runNixOSTest (
-              import ./tests/pkg-deb.nix {
+              import ./tests/pkg.nix {
                 magratheaModule = ./module.nix;
                 magrathea = config.packages.magrathea;
                 inherit (pkgFiles) foreign;
-                inherit name image;
-                deb = {
-                  magrathea = pkgFiles.debOf "magrathea" config.packages.magrathea "dev";
-                  agent = pkgFiles.debOf "magrathea-agent" config.packages.magrathea-agent "dev";
-                  update = pkgFiles.debOf "magrathea" config.packages.magrathea "dev2";
+                inherit name image format selinux deps;
+                pkg = {
+                  magrathea = pkgFiles.pkgOf format "magrathea" config.packages.magrathea "dev";
+                  agent = pkgFiles.pkgOf format "magrathea-agent" config.packages.magrathea-agent "dev";
+                  update = pkgFiles.pkgOf format "magrathea" config.packages.magrathea "dev2";
                 };
               }
             );
@@ -546,8 +543,11 @@
         );
         # Release 0.33 (plan 41 §2.3, ADR-0068): the webhook of the network to an HTTPS receiver.
         # Phase 8a (plan 42 §2.5, ADR-0071): the deb packages on the image of Debian 13 (nested QEMU in a node).
-        pkg-debian = pkgTest "pkg-debian" pkgFiles.foreign.images.debian13;
-        pkg-ubuntu = pkgTest "pkg-ubuntu" pkgFiles.foreign.images.ubuntu2404;
+        pkg-debian = pkgTest "pkg-debian" pkgFiles.foreign.images.debian13 "deb" false [ ];
+        pkg-ubuntu = pkgTest "pkg-ubuntu" pkgFiles.foreign.images.ubuntu2404 "deb" false [ ];
+        pkg-fedora =
+          pkgTest "pkg-fedora" pkgFiles.foreign.images.fedora43 "rpm" true
+            pkgFiles.foreign.extraPackages.fedora43;
         webhook = pkgs.testers.runNixOSTest (
           import ./tests/webhook.nix {
             magratheaModule = ./module.nix;

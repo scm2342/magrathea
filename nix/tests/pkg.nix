@@ -1,7 +1,8 @@
-# Phase 8a (plan 42 §2.5, ADR-0071): the deb packages on the image of a distribution (Debian 13, Ubuntu 24.04). The
-# image boots in a node of the test (nested QEMU, nix/tests/lib/foreign.nix); the test installs the package, joins
-# the network of the server node, disconnects and connects, updates to a second build, removes and purges, installs
-# the minimal package, and checks that a host with `magrathea install` refuses the package.
+# Phase 8a (plan 42 §2.5, ADR-0071): the packages on the image of a distribution (deb: Debian 13, Ubuntu 24.04; rpm:
+# Fedora 43 with SELinux enforcing). The image boots in a node of the test (nested QEMU, nix/tests/lib/foreign.nix);
+# the test installs the package, joins the network of the server node, disconnects and connects, updates to a second
+# build, removes (and purges: deb), installs the minimal package, and checks that a host with `magrathea install`
+# refuses the package.
 {
   magratheaModule,
   magrathea,
@@ -9,8 +10,14 @@
   # The name of the test and the image of the distribution.
   name,
   image,
-  # The packages: deb.magrathea, deb.agent (the first build) and deb.update (the full package of a second build).
-  deb,
+  # The format (deb or rpm) and the directories of the packages: pkg.magrathea, pkg.agent (the first build) and
+  # pkg.update (the full package of a second build).
+  format,
+  pkg,
+  # Fedora: SELinux enforcing, and no AVC denial.
+  selinux ? false,
+  # Packages of the distribution that the image does not have (foreign.extraPackages): installed first.
+  deps ? [ ],
 }:
 {
   inherit name;
@@ -43,21 +50,38 @@
         host.succeed(f"scp -P 2222 -i /root/guest_key -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null "
                      f"-o LogLevel=ERROR {src} test@127.0.0.1:{dst}")
 
-    def apt(args):
-        return guest_execute(host, "DEBIAN_FRONTEND=noninteractive apt-get -y -q --no-install-recommends " + args + " 2>&1")
+    def pm(op, arg):
+        # The package manager without repositories (the test has no internet).
+        cmd = {
+            "deb": {"install": "DEBIAN_FRONTEND=noninteractive apt-get -y -q --no-install-recommends install ",
+                    "remove": "DEBIAN_FRONTEND=noninteractive apt-get -y -q remove ",
+                    "purge": "DEBIAN_FRONTEND=noninteractive apt-get -y -q purge ",
+                    "version": "dpkg-query -W "},
+            "rpm": {"install": "rpm -Uvh ", "remove": "rpm -e ", "version": "rpm -q "},
+        }["${format}"][op]
+        return guest_execute(host, cmd + arg + " 2>&1")
 
     try:
         with subtest("the image boots, and SSH answers"):
             boot_guest(host, "${image}")
             print(guest_succeed(host, "cat /etc/os-release; systemctl --version | head -n 1"))
-            for f, dst in (("${deb.magrathea}", "/tmp/magrathea.deb"), ("${deb.agent}", "/tmp/magrathea-agent.deb"),
-                           ("${deb.update}", "/tmp/magrathea-update.deb")):
-                copy(f, dst)
+            for d, dst in (("${pkg.magrathea}", "/tmp/magrathea.${format}"), ("${pkg.agent}", "/tmp/magrathea-agent.${format}"),
+                           ("${pkg.update}", "/tmp/magrathea-update.${format}")):
+                copy(f"{d}/*.${format}", dst)
+            if ${if selinux then "True" else "False"}:
+                out = guest_succeed(host, "getenforce")
+                assert out.strip() == "Enforcing", out
+            deps = "${toString deps}".split()
+            for i, d in enumerate(deps):
+                copy(d, f"/tmp/dep{i}.${format}")
+            if deps:
+                print(guest_succeed(host, "rpm -Uvh /tmp/dep*.${format}" if "${format}" == "rpm" else
+                                          "dpkg -i /tmp/dep*.${format}"))
             data = server.succeed("base64 -w0 /var/lib/magrathea-server/owner.mgjoin").strip()
             guest_succeed(host, f"echo {data} | base64 -d > /tmp/owner.mgjoin")
 
         with subtest("the package installs, and the agent starts in the mode not joined"):
-            rc, out = apt("install /tmp/magrathea.deb")
+            rc, out = pm("install", "/tmp/magrathea.${format}")
             print(out)
             assert rc == 0, out
             guest_succeed(host, "cp /usr/bin/magrathea /root/magrathea") # for the last subtest
@@ -85,41 +109,51 @@
 
         with subtest("an update restarts the agent with the new build"):
             before = guest_succeed(host, "systemctl show -p MainPID --value magrathea-agent").strip()
-            rc, out = apt("install /tmp/magrathea-update.deb")
+            rc, out = pm("install", "/tmp/magrathea-update.${format}")
             print(out)
             assert rc == 0, out
             after = guest_succeed(host, "systemctl show -p MainPID --value magrathea-agent").strip()
             assert before != after and after != "0", (before, after)
-            print(guest_succeed(host, "dpkg -s magrathea | grep Version"))
+            rc, out = pm("version", "magrathea")
+            print(out)
+            assert "dev2" in out, out
             host.wait_until_succeeds(GUEST_SSH + " " + overlay, timeout=120)
 
-        with subtest("remove keeps the state; purge deletes it"):
-            rc, out = apt("remove magrathea")
+        with subtest("remove keeps the state (deb: purge deletes it)"):
+            rc, out = pm("remove", "magrathea")
             print(out)
             assert rc == 0, out
             assert "magrathea forget" in out, out
             guest_succeed(host, "! systemctl is-active magrathea-agent.service")
             guest_succeed(host, "! systemctl is-active magrathea-nebula.service")
             guest_succeed(host, "test -f /var/lib/magrathea/agent.json")
-            rc, out = apt("purge magrathea")
-            assert rc == 0, out
-            guest_succeed(host, "test ! -e /var/lib/magrathea")
+            if "${format}" == "deb":
+                rc, out = pm("purge", "magrathea")
+                assert rc == 0, out
+                guest_succeed(host, "test ! -e /var/lib/magrathea")
+            else:
+                guest_succeed(host, "rm -rf /var/lib/magrathea")
 
         with subtest("the minimal package"):
-            rc, out = apt("install /tmp/magrathea-agent.deb")
+            rc, out = pm("install", "/tmp/magrathea-agent.${format}")
             assert rc == 0, out
             out = guest_succeed(host, "magrathea version")
             print(out)
             assert "minimal" in out, out
             guest_succeed(host, "systemctl is-active magrathea-agent.service")
-            rc, out = apt("purge magrathea-agent")
+            rc, out = pm("purge" if "${format}" == "deb" else "remove", "magrathea-agent")
             assert rc == 0, out
+            guest_succeed(host, "rm -rf /var/lib/magrathea")
 
         with subtest("a host with magrathea install refuses the package"):
             guest_succeed(host, "/root/magrathea install")
-            rc, out = apt("install /tmp/magrathea.deb")
+            rc, out = pm("install", "/tmp/magrathea.${format}")
             print(out)
             assert rc != 0 and "magrathea uninstall" in out, out
+            if ${if selinux then "True" else "False"}:
+                rc, out = guest_execute(host, "journalctl -k --no-pager | grep -i 'avc:.*denied' || true")
+                print(f"===== AVC =====\n{out}\n=====")
+                assert "denied" not in out, out
     except Exception:
         guest_diagnose(host)
         raise
