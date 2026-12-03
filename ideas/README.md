@@ -35,6 +35,7 @@ This directory keeps ideas that we possibly examine at a later time. An idea is 
 | [IDEA-0029](0029-minimal-agent.md) | Minimal builds: a small binary without the frontends, for servers and small devices | Promoted to ADR-0067 / plan 41 (the minimal client) | ADR-0004, ADR-0025, ADR-0061, ADR-0067 |
 | [IDEA-0030](0030-graphical-first-start.md) | A graphical first start that installs the service (pkexec) | New | ADR-0065, ADR-0069 |
 | [IDEA-0031](0031-userspace-mode-without-root.md) | A userspace mode without root (gvisor, a proxy and forwarded ports) | New | ADR-0004, ADR-0040 |
+| [IDEA-0032](0032-device-keys-sealed-to-a-tpm-without-systemd.md) | Device keys sealed to a TPM without systemd (Alpine, OpenRC) | New | ADR-0062, ADR-0004, ADR-0067 |
 
 ## Rules (ADR-0031)
 

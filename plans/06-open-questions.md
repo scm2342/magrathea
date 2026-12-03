@@ -988,8 +988,10 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      and KDE (connect, disconnect); its settings come from Magrathea.
 302. ~~The distributions of the Linux packages~~ (05, 09): **Decision (2026-12-03, the owner):** Debian 13, Ubuntu 24.04
      (deb), Fedora 43 (rpm) and Alpine (apk). Each one has a VM test that boots the pinned image of the distribution.
-     Alpine has OpenRC, not systemd: the package has OpenRC services, and the keys of the device are plain files (no
-     systemd credentials, ADR-0062); the plan of Phase 8a writes this conflict down.
+     Alpine has OpenRC, not systemd. **Addition (2026-12-03, the owner):** Alpine gets only the minimal agent (an apk
+     package `magrathea-agent`, ADR-0067) with an OpenRC service; the agent runs Nebula itself (the mode of `magrathea
+     up`). The keys of the device are plain files (mode 0600; no systemd credentials, ADR-0062; the posture report
+     shows `key_protection: none`): accepted and documented. A seal to the TPM without systemd is IDEA-0032.
 303. ~~The time of the selection of the hosting service (question 17)~~ (09): **Decision (2026-12-03, the owner):** at
      the publication, with the move to GitHub. Phase 8a builds and tests the packages and puts them into the signed
      release (`dist/`, `SHA256SUMS`).
