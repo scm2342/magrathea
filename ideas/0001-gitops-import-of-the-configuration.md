@@ -18,3 +18,5 @@ Many teams manage infrastructure in Git. They want review in pull requests and a
 - ADR-0021 and plan 11 already have the export as YAML. The import is "a later option" in plan 11.
 - No automatic approval (plan 11). The import makes only proposals.
 - Which source wins when an admin changes the configuration in a UI?
+- IDEA-0034 (2026-12-03) extends this idea: the layers, `config plan` and `config propose`, the rules for
+  deletions, the drift report and managed scopes.

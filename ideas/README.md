@@ -37,6 +37,7 @@ This directory keeps ideas that we possibly examine at a later time. An idea is 
 | [IDEA-0031](0031-userspace-mode-without-root.md) | A userspace mode without root (gvisor, a proxy and forwarded ports) | New | ADR-0004, ADR-0040 |
 | [IDEA-0032](0032-device-keys-sealed-to-a-tpm-without-systemd.md) | Device keys sealed to a TPM without systemd (Alpine, OpenRC) | New | ADR-0062, ADR-0004, ADR-0067 |
 | [IDEA-0033](0033-external-nebula-from-the-distribution.md) | Nebula from the distribution (the external mode) | New | ADR-0009, ADR-0040, ADR-0062 |
+| [IDEA-0034](0034-declarative-configuration-with-signed-approval.md) | Declarative configuration with signed approval (a file describes, a human approves) | New | ADR-0021, ADR-0027, ADR-0035, ADR-0043, ADR-0052, ADR-0002 |
 
 ## Rules (ADR-0031)
 
