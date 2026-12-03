@@ -93,9 +93,20 @@ func TestOldClusterAfterRecovery(t *testing.T) {
 	if err := n1.n.WaitLeader(wctx); err != nil {
 		t.Fatal(err)
 	}
+	// The setup: under load (a full check runs the VM tests at the same time) the leader can lose its lease while it
+	// commits a new voter; it tries again until it is the leader again.
 	for _, n := range []*clusterNode{n2, n3} {
-		if err := n1.n.AddVoter(n.id, 10*time.Second); err != nil {
-			t.Fatalf("add %s: %v", n.id, err)
+		deadline := time.Now().Add(30 * time.Second)
+		for {
+			err := n1.n.AddVoter(n.id, 10*time.Second)
+			if err == nil {
+				break
+			}
+			if time.Now().After(deadline) {
+				t.Fatalf("add %s: %v", n.id, err)
+			}
+			t.Logf("add %s: %v; again", n.id, err)
+			time.Sleep(500 * time.Millisecond)
 		}
 	}
 	waitRej := func(want int, nodes ...*clusterNode) {
