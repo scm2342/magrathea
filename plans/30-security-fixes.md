@@ -885,9 +885,11 @@ Each finding of the round goes into release 0.33 (a security release; no patch r
   then fails at the stop of Nebula: the device is revoked, its keys stay. Fix: after a sent self-revocation, a failed
   stop does not keep the state (it is deleted; Nebula ends with its revoked certificates); the requirements name
   polkit.
-- [ ] S-78 (low, P-RES; B-04, plausible): a disconnect whose caller goes away (Ctrl-C, a closed tab) can leave Nebula
+- [x] S-78 (low, P-RES; B-04, plausible): a disconnect whose caller goes away (Ctrl-C, a closed tab) can leave Nebula
   stopped while the agent says "connected". Fix: the switch does not use the context of the caller for the stop and
   the start. Test: a cancelled call ends in a consistent state.
+  Done (0.33): the disconnect runs with `context.WithoutCancel` (its own timeouts); the connect does not use the
+  context of the caller (the loop starts Nebula). Test: TestSwitchCallerGone.
 - [ ] S-79 (low, P-RES; B-05): "forget" does not complete after an interruption, and without a Switcher it deletes the
   files while Nebula runs. Fix: the marker `forgotten` first; the agent completes the deletion at its start; without
   a Switcher, "forget" is refused with a text.

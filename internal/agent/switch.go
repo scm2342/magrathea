@@ -105,7 +105,9 @@ func (l *localService) SetConnected(ctx context.Context, req *connect.Request[lo
 	if req.Msg.GetConnected() {
 		err = a.connectNebula()
 	} else {
-		err = a.disconnectNebula(ctx, name)
+		// S-78: the stop and the last report do not end with the call (a closed tab, Ctrl-C): else Nebula can stay
+		// stopped while the state says "connected". disconnectNebula has its own timeouts.
+		err = a.disconnectNebula(context.WithoutCancel(ctx), name)
 	}
 	if err != nil {
 		return nil, err

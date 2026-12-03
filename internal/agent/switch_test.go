@@ -13,14 +13,19 @@ import (
 	"github.com/scm2342/magrathea/internal/settings"
 )
 
-// fakeSwitcher records the stops and starts; err fails the stop.
+// fakeSwitcher records the stops and starts; err fails the stop; cancelled: the context of a stop had ended.
 type fakeSwitcher struct {
 	stops, starts int
 	err           error
+	cancelled     bool
 }
 
-func (f *fakeSwitcher) StopNebula(context.Context) error {
+func (f *fakeSwitcher) StopNebula(ctx context.Context) error {
 	f.stops++
+	if ctx.Err() != nil {
+		f.cancelled = true
+		return ctx.Err()
+	}
 	return f.err
 }
 
@@ -147,5 +152,21 @@ func TestSwitchDamagedState(t *testing.T) {
 	}
 	if _, err := os.Stat(a.path(disconnectedFile)); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("the damaged file after connect: %v", err)
+	}
+}
+
+// TestSwitchCallerGone (S-78, SR-2026-12-03): a disconnect whose caller went away (its context ended) still stops
+// Nebula and keeps the state: the switch does not depend on the context of the caller.
+func TestSwitchCallerGone(t *testing.T) {
+	sw := &fakeSwitcher{}
+	a := switchAgent(t, sw)
+	a.lastReportFn = func(context.Context) {}
+	ctx, cancel := context.WithCancel(self())
+	cancel()
+	if _, err := (&localService{a}).SetConnected(ctx, connect.NewRequest(&localv1.SetConnectedRequest{})); err != nil {
+		t.Fatalf("disconnect with an ended context: %v", err)
+	}
+	if _, off := a.disconnected(); !off || sw.cancelled || sw.stops != 1 {
+		t.Errorf("after the disconnect: disconnected %v, cancelled %v, stops %d", off, sw.cancelled, sw.stops)
 	}
 }
