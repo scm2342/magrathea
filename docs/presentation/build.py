@@ -13,7 +13,7 @@ from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.oxml.ns import qn
 from pptx.util import Emu, Inches, Pt
 
-DATE = "2026-12-01"
+DATE = "2026-12-03"
 FONT = "Liberation Sans"
 MONO = "Liberation Mono"
 
@@ -1565,7 +1565,7 @@ for i, (n, name, desc) in enumerate(phases):
     box(s, x, yy, bw, bh, [f"Phase {n}" + (" ✓" if done else (" – next" if n == "8" else "")), name, desc],
         fill=fill, line=line, size=15)
 add_text(s, MARGIN, BODY_TOP + Inches(4.4), W - 2 * MARGIN, Inches(0.9), [
-    "Security (plan 30): 0.13, 0.14, 0.17.1, 0.18, 0.20, 0.23.1, 0.24, 0.25.1, 0.26 ✓. 0.19 ✓ presence; 0.25 ✓ topology; 0.28 idle limits, direct paths; 0.29 desktop app (Linux).",
+    "Security (plan 30): 0.13, 0.14, 0.17.1, 0.18, 0.20, 0.23.1, 0.24, 0.25.1, 0.26, 0.30–0.33 ✓. 0.25 ✓ topology; 0.28 ✓ idle limits; 0.29 ✓ desktop app; 0.31/0.32 ✓ guided onboarding; 0.33 ✓ webhooks.",
     "Later: MDM investigation (ADR-0018). Delayed until purchase: notarized macOS .pkg, signed MSI + winget, Google Play, iOS (ADR-0011)."],
     size=14, color=GREY, bullets=False)
 
@@ -1633,6 +1633,15 @@ rows = [
     ["0059", "The idle limit and the confirmation limit of devices", "Accepted"],
     ["0060", "Direct paths first: hole punching", "Accepted"],
     ["0061", "The desktop app: a tray in pure Go", "Accepted"],
+    ["0062", "Linux device keys in systemd credentials", "Accepted"],
+    ["0063", "A guard against old voters after a recovery", "Accepted"],
+    ["0064", "Edge replicas share the requests", "Accepted"],
+    ["0065", "One guided onboarding engine; the right to join", "Accepted"],
+    ["0066", "User switch and \"Forget network\"", "Accepted"],
+    ["0067", "A minimal build of the agent", "Accepted"],
+    ["0068", "Webhook notifications", "Accepted"],
+    ["0069", "Polkit decides the agent socket calls", "Accepted"],
+    ["0070", "Amendments after the review of plan 41", "Accepted"],
 ]
 ncol = 3
 per = (len(rows) + ncol - 1) // ncol
@@ -1640,7 +1649,7 @@ col_w = (W - 2 * MARGIN - Inches(0.2) * (ncol - 1)) / ncol
 for i in range(ncol):
     part = rows[i * per:(i + 1) * per]
     table(s, MARGIN + i * (col_w + Inches(0.2)), BODY_TOP, col_w, ["ADR", "Title", "Status"], part,
-          [0.55, 2.6, 0.95], size=7, row_h=0.27,
+          [0.55, 2.6, 0.95], size=7, row_h=0.235,
           highlight={j: (TEAL_LIGHT if r[2] == "Accepted" else SAND_LIGHT) for j, r in enumerate(part)})
 
 # 17 Open questions
@@ -1654,9 +1663,9 @@ add_text(s, MARGIN, BODY_TOP, Inches(5.9), Inches(5.3), [
     "Which package hosting service (17)",
     "Report the Nebula flaw upstream (130)",
     "!Ideas",
-    "26 ideas in ideas/ (ADR-0031)",
+    "31 ideas in ideas/ (ADR-0031)",
     "!Phases 5 to 7, security, topology",
-    "All answered (124–129, 131–258); ADR-0043 to 0061: plans 28–37.",
+    "All answered (124–129, 131–300); ADR-0043 to 0070: plans 28–41.",
 ], size=15)
 add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.3), [
     "!Phase 3 (release 0.6, plan 23)",
@@ -1675,7 +1684,7 @@ add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.3), [
 
 # 18 Current state
 s = new_slide("Current state", DATE)
-box(s, MARGIN, BODY_TOP, Inches(3.9), Inches(1.0), ["Phases 1 to 7, security fixes", "releases 0.2 to 0.27"],
+box(s, MARGIN, BODY_TOP, Inches(3.9), Inches(1.0), ["Phases 1 to 7, security fixes", "releases 0.2 to 0.33"],
     fill=TEAL_LIGHT, line=TEAL, size=18)
 add_text(s, MARGIN, BODY_TOP + Inches(1.2), Inches(5.9), Inches(4.3), [
     "!Done",
@@ -1685,12 +1694,12 @@ add_text(s, MARGIN, BODY_TOP + Inches(1.2), Inches(5.9), Inches(4.3), [
     "0.13, 0.14, 0.17.1, 0.18, 0.20: security fixes and hardening; 0.14: backup; 0.15: migration",
     "0.19: presence; 0.21–0.23: OIDC, the edge, SCIM; 0.23.1, 0.24: the fixes of two assessments",
     "0.25: the topology view; 0.25.1: security fixes; 0.26: the backlog of plan 30, new designs; 0.27: the graph of the live paths",
+    "0.28: idle limits, direct paths; 0.29: the desktop app; 0.30–0.32: hardening, guided onboarding",
+    "0.33: the user switch, Forget network, webhooks, runbooks, the minimal agent, polkit",
     "VM tests, an Android emulator, a browser; signed tarballs, APK and edge image",
 ], size=12)
 add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.4), [
     "!Next steps",
-    "Release 0.28: the idle limit and the confirmation limit (plan 35); direct paths first (plan 36).",
-    "Release 0.29: the desktop app for Linux, a tray in pure Go (plan 37, ADR-0061).",
     "Phase 8: other platforms (macOS first; then Windows, FreeBSD, OpenBSD, NetBSD).",
     "Exit tests of the phases on real networks and phones; records in plan 14.",
     "!Limits now",
