@@ -99,7 +99,7 @@ func TestIssueAnomalies(t *testing.T) {
 	if err := n.db.QueryRow(`SELECT login FROM users WHERE id = ?`, n.owner.user).Scan(&login); err != nil {
 		t.Fatal(err)
 	}
-	want, err := statemodel.Groups(ctx, n.db, dev, "", n.owner.user, login)
+	want, err := statemodel.Groups(ctx, n.db, dev, "", n.owner.user, login, true)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -31,6 +31,7 @@ const (
 type deviceInfo struct {
 	id, name, state       string
 	ownerUser, ownerLogin string // empty for a profile device
+	ownerRemoved          string // the login of a removed owner (release 0.33.2); ownerLogin is then its ID
 	profile               string // empty for a user device
 	nebulaPub             []byte
 	ip4, ip6              netip.Addr
@@ -51,20 +52,20 @@ func (d *deviceInfo) certName(zone string) string {
 // loadDevice reads a device and the groups of its operational certificate from q.
 func loadDevice(ctx context.Context, q querier, id string) (*deviceInfo, error) {
 	d := &deviceInfo{}
-	var user, profile, login sql.NullString
+	var user, profile, login, removed sql.NullString
 	var ip4, ip6 string
 	var budget, boot, rotation sql.NullInt64
 	var strict sql.NullBool
 	err := q.QueryRowContext(ctx, `SELECT d.id, d.name, d.state, d.owner_user_id, d.owner_profile_id, u.login,
-			d.nebula_pubkey, d.key_epoch, d.ip4, d.ip6, p.outage_budget_ms, p.bootstrap_lifetime_ms, p.strict_outbound,
+			CASE WHEN u.deleted_ms IS NOT NULL THEN u.removed_login END, d.nebula_pubkey, d.key_epoch, d.ip4, d.ip6, p.outage_budget_ms, p.bootstrap_lifetime_ms, p.strict_outbound,
 			p.key_rotation_ms
 		FROM devices d LEFT JOIN users u ON u.id = d.owner_user_id LEFT JOIN profiles p ON p.id = d.owner_profile_id
-		WHERE d.id = ?`, id).Scan(&d.id, &d.name, &d.state, &user, &profile, &login, &d.nebulaPub, &d.keyEpoch, &ip4, &ip6,
+		WHERE d.id = ?`, id).Scan(&d.id, &d.name, &d.state, &user, &profile, &login, &removed, &d.nebulaPub, &d.keyEpoch, &ip4, &ip6,
 		&budget, &boot, &strict, &rotation)
 	if err != nil {
 		return nil, err
 	}
-	d.ownerUser, d.profile, d.ownerLogin = user.String, profile.String, login.String
+	d.ownerUser, d.profile, d.ownerLogin, d.ownerRemoved = user.String, profile.String, login.String, removed.String
 	if d.ip4, err = netip.ParseAddr(ip4); err != nil {
 		return nil, err
 	}
@@ -80,7 +81,7 @@ func loadDevice(ctx context.Context, q querier, id string) (*deviceInfo, error) 
 		d.bootstrapLifetime = time.Duration(boot.Int64) * time.Millisecond
 		d.strictOutbound = strict.Bool
 	}
-	if d.groups, err = statemodel.Groups(ctx, q, d.id, d.profile, d.ownerUser, d.ownerLogin); err != nil {
+	if d.groups, err = statemodel.Groups(ctx, q, d.id, d.profile, d.ownerUser, d.ownerLogin, true); err != nil {
 		return nil, err
 	}
 	return d, nil
