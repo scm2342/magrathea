@@ -144,7 +144,8 @@ of plan 30, or the limits of the documentation).
 - **Controls:** pinned hashes at each level (`go.sum`, `vendorHash`, `flake.lock`, the Gradle lock); `govulncheck` with
   a pinned database (`update-vulndb` before a release, S-43); the check `go-mod-tidy`; the Nebula patches with a
   check that they are still necessary (F46); signed releases (minisign), `release sign` verifies the signature of the
-  tag (D-08) and requires a recent run of the long tests (E-04); an SBOM.
+  tag (D-08) and, from release 1.0, requires a recent run of the long tests (E-04; before 1.0 only a warning,
+  question 297); an SBOM for each build (the full build and `magrathea-agent`, P-14).
 - **Stays:** one maintainer; no independent rebuild; the review of a new dependency is a manual step.
 
 ## 4. Functions with their own risks (E-04 of SR-2026-12-02b)
