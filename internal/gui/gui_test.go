@@ -25,23 +25,23 @@ import (
 )
 
 type fake struct {
-	descriptors int // the calls of IdpDescriptor (S-61)
-	dns      *localv1.LocalDNS // the DNS of LocalStatus
-	mu       sync.Mutex
-	now      func() time.Time
-	session  bool
-	stepUp   time.Time
-	risk     apiv1.RiskClass
-	calls    []string
-	stepErr  error
-	loginErr error
-	roles    []string // default owner
-	ops      []*raftv1.Operation
-	proposed bool // Submit gives a ProposedError (four-eyes)
-	decided  bool // alice approved chg_1 already
-	policy   string
-	passkeys []*apiv1.OwnCredential
-	pkErr    error // the answer of the node to a passkey ceremony
+	descriptors int               // the calls of IdpDescriptor (S-61)
+	dns         *localv1.LocalDNS // the DNS of LocalStatus
+	mu          sync.Mutex
+	now         func() time.Time
+	session     bool
+	stepUp      time.Time
+	risk        apiv1.RiskClass
+	calls       []string
+	stepErr     error
+	loginErr    error
+	roles       []string // default owner
+	ops         []*raftv1.Operation
+	proposed    bool // Submit gives a ProposedError (four-eyes)
+	decided     bool // alice approved chg_1 already
+	policy      string
+	passkeys    []*apiv1.OwnCredential
+	pkErr       error // the answer of the node to a passkey ceremony
 
 	stepUpPolicy  string   // auth.step_up.critical (default any)
 	eachHint      bool     // WhoAmI: recommend the step-up for each change set (S-03)

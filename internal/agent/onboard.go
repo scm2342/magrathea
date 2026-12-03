@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/scm2342/magrathea/internal/oidcflow"
 	"github.com/scm2342/magrathea/internal/joindesc"
+	"github.com/scm2342/magrathea/internal/oidcflow"
 	"github.com/scm2342/magrathea/internal/onboard"
 )
 
