@@ -147,3 +147,45 @@ func TestWebhookText(t *testing.T) {
 		t.Error(got)
 	}
 }
+
+// TestRotationReseals (S-74, SR-2026-12-03): a new credential key seals the webhook (and the other values) to the new
+// key, so that the sender can still open them.
+func TestRotationReseals(t *testing.T) {
+	e := newEnv(t, 300*time.Millisecond)
+	owner := e.enroll(e.net.OwnerToken, "laptop")
+	ctx := context.Background()
+	if err := e.srv.ReportVersion(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	pub, priv, err := credential.GenerateKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	e.srv.credMu.Lock()
+	e.srv.cfg.CredentialPub, e.srv.cfg.CredentialPriv = pub, priv
+	e.srv.credMu.Unlock()
+	sec, _ := credential.SealBytes(pub, []byte("the secret of the receiver"))
+	u, _ := credential.SealBytes(pub, []byte("https://example.com/hook"))
+	if res := e.changeSet(owner, op(&raftv1.SetWebhook{Url: "https://example.com", SealedSecret: sec, SealedUrl: u})); res.Rejected() {
+		t.Fatal(res.Reason)
+	}
+	if _, err := e.state.Exec(`UPDATE networks SET credential_rotation_due = 1`); err != nil {
+		t.Fatal(err)
+	}
+	newPriv, err := e.srv.RotateCredentialKey(ctx)
+	if err != nil || newPriv == nil {
+		t.Fatalf("rotation: %v", err)
+	}
+	newPub, _ := e.srv.credentialKey()
+	n, _ := e.srv.network(ctx)
+	w, ok, err := fsm.LoadWebhook(ctx, e.srv.cfg.State, n.id)
+	if err != nil || !ok {
+		t.Fatalf("the webhook after the rotation: %v %v", ok, err)
+	}
+	if got, err := openWebhookURL(newPub, newPriv, w); err != nil || got != "https://example.com/hook" {
+		t.Errorf("the URL with the new key: %q %v", got, err)
+	}
+	if s, err := credential.OpenBytes(newPub, newPriv, w.SealedSecret); err != nil || string(s) != "the secret of the receiver" {
+		t.Errorf("the secret with the new key: %q %v", s, err)
+	}
+}

@@ -611,6 +611,9 @@ func (s *Server) RotateCredentialKey(ctx context.Context) (*[32]byte, error) {
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
+	if err := s.resealOthers(ctx, p, oldPub, oldPriv, newPub); err != nil {
+		return nil, err
+	}
 	nrows, err := s.cfg.State.QueryContext(ctx, `SELECT id, credential_share_pubkey FROM nodes WHERE state = 'active'
 		AND credentials = 1 AND credential_share_pubkey IS NOT NULL ORDER BY id`)
 	if err != nil {
@@ -940,4 +943,97 @@ func (s *Server) ApplyRecovery(ctx context.Context, m *signv1.Signed) error {
 	}
 	s.log.Warn("recovered cluster: this node is the only voter; the other nodes join with magrathea server rejoin")
 	return nil
+}
+
+// resealOthers adds the other values sealed to the credential key to a new key (S-74, SR-2026-12-03): the client
+// secrets of the IdPs, the refresh tokens and the webhook, after the gate check/fixes-0.33. A value that does not open
+// with the old key stays out (the state machine clears it), with a log entry.
+func (s *Server) resealOthers(ctx context.Context, p *raftv1.RotateCredentialKey, oldPub, oldPriv, newPub *[32]byte) error {
+	var on int
+	if err := s.cfg.State.QueryRowContext(ctx, `SELECT count(*) FROM enabled_features WHERE feature = ?`,
+		fsm.FeatureFixes033).Scan(&on); err != nil || on == 0 {
+		return err
+	}
+	rows, err := s.cfg.State.QueryContext(ctx, `SELECT idp_id, kind, secret FROM idp_clients WHERE secret IS NOT NULL
+		ORDER BY idp_id, kind`)
+	if err != nil {
+		return err
+	}
+	type clientRow struct {
+		idp, kind string
+		data      []byte
+	}
+	var clients []clientRow
+	for rows.Next() {
+		var c clientRow
+		if err := rows.Scan(&c.idp, &c.kind, &c.data); err != nil {
+			rows.Close()
+			return err
+		}
+		clients = append(clients, c)
+	}
+	rows.Close()
+	for _, c := range clients {
+		sec, err := credential.Open(oldPub, oldPriv, c.data, credential.IdpSecretUser(c.idp), c.kind)
+		if err != nil {
+			s.log.Error("new credential key: the secret of a client of an IdP does not open; it is cleared", "idp", c.idp,
+				"client", c.kind, "error", err)
+			continue
+		}
+		sealed, err := credential.Seal(newPub, sec)
+		if err != nil {
+			return err
+		}
+		p.IdpClients = append(p.IdpClients, &raftv1.SealedIdpClient{IdpId: c.idp, Kind: c.kind, Data: sealed})
+	}
+	trows, err := s.cfg.State.QueryContext(ctx, `SELECT user_id, refresh_token FROM idp_proofs WHERE refresh_token IS NOT NULL
+		ORDER BY user_id`)
+	if err != nil {
+		return err
+	}
+	type tokenRow struct {
+		user string
+		data []byte
+	}
+	var tokens []tokenRow
+	for trows.Next() {
+		var t tokenRow
+		if err := trows.Scan(&t.user, &t.data); err != nil {
+			trows.Close()
+			return err
+		}
+		tokens = append(tokens, t)
+	}
+	trows.Close()
+	for _, t := range tokens {
+		sec, err := credential.Open(oldPub, oldPriv, t.data, t.user, credential.IdpRefreshID)
+		if err != nil {
+			s.log.Warn("new credential key: a refresh token does not open; it is cleared (a new login)", "user", t.user)
+			continue
+		}
+		sealed, err := credential.Seal(newPub, sec)
+		if err != nil {
+			return err
+		}
+		p.RefreshTokens = append(p.RefreshTokens, &raftv1.SealedRefreshToken{UserId: t.user, Data: sealed})
+	}
+	n, err := s.network(ctx)
+	if err != nil {
+		return err
+	}
+	w, ok, err := fsm.LoadWebhook(ctx, s.cfg.State, n.id)
+	if err != nil || !ok {
+		return err
+	}
+	sec, err1 := credential.OpenBytes(oldPub, oldPriv, w.SealedSecret)
+	u, err2 := credential.OpenBytes(oldPub, oldPriv, w.SealedURL)
+	if err1 != nil || err2 != nil {
+		s.log.Error("new credential key: the webhook does not open; it is removed (set it again)")
+		return nil
+	}
+	if p.WebhookSecret, err = credential.SealBytes(newPub, sec); err != nil {
+		return err
+	}
+	p.WebhookUrl, err = credential.SealBytes(newPub, u)
+	return err
 }

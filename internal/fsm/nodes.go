@@ -748,6 +748,9 @@ func applyRotateCredentialKey(ctx context.Context, a *apply) error {
 			return err
 		}
 	}
+	if err := resealOthers(ctx, a, net.id, p); err != nil {
+		return err
+	}
 	// The shares: exactly the active credential nodes with a share key.
 	receivers, err := column(ctx, a.tx, `SELECT id FROM nodes WHERE network_id = ? AND state = 'active' AND credentials = 1
 		AND credential_share_pubkey IS NOT NULL ORDER BY id`, net.id)
@@ -1104,6 +1107,103 @@ func (c *changeSet) setCredentialNodes(ctx context.Context, o *raftv1.SetCredent
 				return err
 			}
 		}
+	}
+	return nil
+}
+
+// resealOthers puts the other values that are sealed to the credential key (S-74: the client secrets of the IdPs,
+// the refresh tokens, the webhook) sealed to the new key into the state. A value that the node could not open is not
+// in the command: it is cleared (a refresh token: a new login; the webhook: the owner sets it again). Before the gate
+// check/fixes-0.33 the fields are refused (an older node would not apply them).
+func resealOthers(ctx context.Context, a *apply, networkID string, p *raftv1.RotateCredentialKey) error {
+	fix, err := fixes033(ctx, a)
+	if err != nil {
+		return err
+	}
+	if !fix {
+		if len(p.GetIdpClients())+len(p.GetRefreshTokens())+len(p.GetWebhookSecret())+len(p.GetWebhookUrl()) > 0 {
+			return reject("RotateCredentialKey: the values of release 0.33 before the gate %s", featureFixes033)
+		}
+		return nil
+	}
+	clients := map[string][]byte{}
+	for _, c := range p.GetIdpClients() {
+		k := c.GetIdpId() + "\x00" + c.GetKind()
+		if _, dup := clients[k]; dup || len(c.GetData()) == 0 || len(c.GetData()) > maxCredentialRecord {
+			return reject("the secret of the client %s %s: duplicate or size", c.GetIdpId(), c.GetKind())
+		}
+		clients[k] = c.GetData()
+	}
+	rows, err := a.tx.QueryContext(ctx, `SELECT c.idp_id, c.kind FROM idp_clients c JOIN idps i ON i.id = c.idp_id
+		WHERE i.network_id = ? AND c.secret IS NOT NULL`, networkID)
+	if err != nil {
+		return err
+	}
+	var keys [][2]string
+	for rows.Next() {
+		var k [2]string
+		if err := rows.Scan(&k[0], &k[1]); err != nil {
+			rows.Close()
+			return err
+		}
+		keys = append(keys, k)
+	}
+	rows.Close()
+	for _, k := range keys {
+		data := clients[k[0]+"\x00"+k[1]] // nil: cleared
+		delete(clients, k[0]+"\x00"+k[1])
+		if _, err := a.tx.ExecContext(ctx, `UPDATE idp_clients SET secret = ? WHERE idp_id = ? AND kind = ?`, data, k[0], k[1]); err != nil {
+			return err
+		}
+	}
+	if len(clients) > 0 {
+		return reject("a secret of a client that the state does not have")
+	}
+	tokens := map[string][]byte{}
+	for _, t := range p.GetRefreshTokens() {
+		if _, dup := tokens[t.GetUserId()]; dup || len(t.GetData()) == 0 || len(t.GetData()) > maxCredentialRecord {
+			return reject("the refresh token of %s: duplicate or size", t.GetUserId())
+		}
+		tokens[t.GetUserId()] = t.GetData()
+	}
+	users, err := column(ctx, a.tx, `SELECT p.user_id FROM idp_proofs p JOIN users u ON u.id = p.user_id
+		WHERE u.network_id = ? AND p.refresh_token IS NOT NULL ORDER BY p.user_id`, networkID)
+	if err != nil {
+		return err
+	}
+	for _, u := range users {
+		data := tokens[u] // nil: cleared
+		delete(tokens, u)
+		if _, err := a.tx.ExecContext(ctx, `UPDATE idp_proofs SET refresh_token = ? WHERE user_id = ?`, data, u); err != nil {
+			return err
+		}
+	}
+	if len(tokens) > 0 {
+		return reject("a refresh token of a user that the state does not have")
+	}
+	w, ok, err := LoadWebhook(ctx, a.tx, networkID)
+	if err != nil {
+		return err
+	}
+	sec, u := p.GetWebhookSecret(), p.GetWebhookUrl()
+	switch {
+	case !ok && len(sec)+len(u) > 0:
+		return reject("a webhook that the state does not have")
+	case ok && (len(sec) == 0 || len(u) == 0): // unreadable: the owner sets it again
+		if _, err := a.tx.ExecContext(ctx, `DELETE FROM webhook_events WHERE network_id = ? AND state = 'waiting'`,
+			networkID); err != nil {
+			return err
+		}
+		_, err = a.tx.ExecContext(ctx, `DELETE FROM webhooks WHERE network_id = ?`, networkID)
+		return err
+	case ok:
+		if len(sec) > maxWebhookSecret || len(u) > maxWebhookURL+maxWebhookSecret {
+			return reject("the webhook: size")
+		}
+		_ = w
+		_, err = a.tx.ExecContext(ctx, `UPDATE webhooks SET sealed_secret = ?, sealed_url = ? WHERE network_id = ?`, sec, u,
+			networkID)
+		return err
 	}
 	return nil
 }

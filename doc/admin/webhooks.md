@@ -28,9 +28,10 @@ magrathea admin webhook remove
 The frontend encrypts the secret and the full URL to the credential key of the network: only the credential nodes
 can read them ([Server nodes](server-nodes.md)). The state, the change sets, the backups and `webhook show` have only
 the origin of the URL (`https://host[:port]`), because the path of a chat webhook is its credential (S-72). The web GUI has the same functions (Advanced: Webhook). `magrathea admin webhook
-show` never shows the secret. After a new credential key (a credential node was removed), the secret does not open
-any more: the sender logs "the secret does not open with the credential key", the metric
-`magrathea_webhook_deliveries_total{result="secret"}` counts it, and you must set the webhook again.
+show` never shows the secret. A new credential key (a credential node was removed) seals the secret and the URL to the
+new key too, as the client secrets of the IdPs and the refresh tokens (S-74). Only when a value does not open at that
+time, the webhook is removed: the log of the node says it, and you set the webhook again. A secret that does not
+open in the sender is logged and counted (`magrathea_webhook_deliveries_total{result="secret"}`).
 
 ## The receiver
 

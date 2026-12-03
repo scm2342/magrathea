@@ -430,6 +430,37 @@ func TestCredentialRotation(t *testing.T) {
 	if due() != 1 {
 		t.Fatal("no rotation due after the removal of a credential node")
 	}
+
+	// S-74 (SR-2026-12-03): with the gate check/fixes-0.33 the rotation also seals the client secrets of the IdPs, the
+	// refresh tokens and the webhook to the new key; a value that the node could not open is cleared.
+	for _, q := range []string{
+		`INSERT INTO idps (id, network_id, name, issuer, key_claim, login_claim, coupling, insecure_http, created_ms)
+			SELECT 'idp_1', id, 'corp', 'https://idp.example.com', 'sub', 'email', 'account', 0, 1 FROM networks`,
+		`INSERT INTO idp_clients VALUES ('idp_1', 'browser', 'mg', 'secret', x'01'), ('idp_1', 'web', 'mgw', 'secret', x'02')`,
+		`INSERT INTO idp_proofs (user_id, idp_id, client_kind, refresh_token, account_at_ms, seen_at_ms, auth_at_ms)
+			VALUES ('` + n.owner.user + `', 'idp_1', 'browser', x'03', 1, 1, 1)`,
+		`INSERT INTO webhooks (network_id, url, events, sealed_secret, set_ms, sealed_url)
+			SELECT id, 'https://hooks.example.com', '', x'04', 1, x'05' FROM networks`,
+	} {
+		if _, err := n.db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	p074 := &raftv1.RotateCredentialKey{OldPubkey: newKey, NewPubkey: bytes.Repeat([]byte{7}, 32), Records: records(),
+		IdpClients:    []*raftv1.SealedIdpClient{{IdpId: "idp_1", Kind: "browser", Data: []byte("new browser")}},
+		RefreshTokens: []*raftv1.SealedRefreshToken{{UserId: n.owner.user, Data: []byte("new token")}},
+		WebhookSecret: []byte("new secret"), WebhookUrl: []byte("new url"),
+		Shares: []*raftv1.ShareCredentialKey{{NodeId: n1, CredentialPubkey: bytes.Repeat([]byte{7}, 32), SealedKey: sealed}}}
+	mustApply(t, n.apply(rotate(p074)))
+	var browser, web, token, wsec, wurl []byte
+	_ = n.db.QueryRow(`SELECT secret FROM idp_clients WHERE kind = 'browser'`).Scan(&browser)
+	_ = n.db.QueryRow(`SELECT secret FROM idp_clients WHERE kind = 'web'`).Scan(&web)
+	_ = n.db.QueryRow(`SELECT refresh_token FROM idp_proofs`).Scan(&token)
+	_ = n.db.QueryRow(`SELECT sealed_secret, sealed_url FROM webhooks`).Scan(&wsec, &wurl)
+	if string(browser) != "new browser" || web != nil || string(token) != "new token" || string(wsec) != "new secret" ||
+		string(wurl) != "new url" || due() != 0 {
+		t.Fatalf("after the rotation of S-74: %q %q %q %q %q, due %d", browser, web, token, wsec, wurl, due())
+	}
 }
 
 func (n *adminNet) recommend(by sign.Signer, signer string, p *raftv1.RecommendVoter) []byte {

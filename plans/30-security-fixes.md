@@ -812,7 +812,8 @@ Maturity (0 to 4): tests 3, fuzzing 3, documentation 3, threat model 3, operabil
 code health 3, dependency hygiene 3, incident response 3 (was 2: `SECURITY.md` and the runbooks, three of them in VM
 tests), external review 2. Found: 1 high, 6 medium, 16 low (23 with an ID), 8 info, none rejected. The report stays
 in `.cache/security-round/SR-2026-12-03/` (not in git). Long tests: release 0.33 changes the state machine and the
-enrollment; the agent runs `fuzz-long` and `vm-test chaos` before the tag (the decision of the owner of 2026-12-03).
+enrollment; the owner decided on 2026-12-03 to skip `fuzz-long` and `vm-test chaos` for 0.33 (optional before 1.0,
+question 297).
 
 ### Release 0.33 (questions 298 to 300)
 
@@ -858,12 +859,16 @@ Each finding of the round goes into release 0.33 (a security release; no patch r
   `doc/installation.md` say that the group `magrathea-users` limits the agent socket; with polkit (the default of
   0.33) each user of an active local session has `use` and `join`. The option `agent.polkit` has no row in the table.
   Fix: the statements and the table row, with the effect of `use` (after S-70 and S-71).
-- [ ] S-74 (medium, P-RES; E-02, plausible; older than the baseline): a new credential key seals only the table
+- [x] S-74 (medium, P-RES; E-02, plausible; older than the baseline): a new credential key seals only the table
   `credentials` again. The OIDC refresh tokens, the client secrets of the IdPs and the webhook secret stay sealed to
   the old key: the refresher lapses the users as `refused` (only the mass brake limits it), the logins with a
   confidential client fail, the webhook stops. Fix: the rotation seals all of them again (one command, a gate), and the
   sender raises an alert when the secret does not open. Test: a rotation; then a refresh, an OIDC login and a webhook
   post work.
+  Done (0.33): `RotateCredentialKey` has the client secrets, the refresh tokens and the two webhook fields, sealed to
+  the new key (behind the gate `check/fixes-0.33`); a value that does not open is cleared (a refresh token: a new
+  login; the webhook is removed, with a log entry). The sender counts a secret that does not open (the metric; no new
+  alert kind). Docs: `doc/admin/webhooks.md`. Tests: TestCredentialRotation (the S-74 part), TestRotationReseals.
 - [ ] S-75 (medium, P-DOC; E-01, D-03): `doc/admin/runbooks.md`: "A compromised server node" has the step `node
   credentials <name> off` after `node remove` (refused), and does not name the secrets that such a node could read (the
   client secrets of the IdPs, the refresh tokens, the SCIM token, the webhook secret); "A device revoked by mistake"

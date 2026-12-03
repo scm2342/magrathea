@@ -1334,6 +1334,23 @@ message RotateCredentialKey {
   bytes new_pubkey = 2;
   repeated SealedCredential records = 3; // each record of the credentials table, encrypted to the new key
   repeated ShareCredentialKey shares = 4; // for each credential node with a share key
+  // S-74 (SR-2026-12-03; the gate check/fixes-0.33): the other values sealed to the credential key, sealed to the new
+  // key. A value that the node could not open is not in the list: the state machine clears it.
+  repeated SealedIdpClient idp_clients = 5; // idp_clients.secret
+  repeated SealedRefreshToken refresh_tokens = 6; // idp_proofs.refresh_token
+  bytes webhook_secret = 7; // webhooks.sealed_secret
+  bytes webhook_url = 8; // webhooks.sealed_url
+}
+
+message SealedIdpClient {
+  string idp_id = 1;
+  string kind = 2;
+  bytes data = 3;
+}
+
+message SealedRefreshToken {
+  string user_id = 1;
+  bytes data = 2;
 }
 
 message SealedCredential {
