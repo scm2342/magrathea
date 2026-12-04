@@ -951,3 +951,72 @@ Info (no ID): A-05 (the accepted time denial of service of plan 16 is not in pla
 (ADR-0070 states the old order of the disconnect and the subject `pidfd`; the cache of polkit lengthens
 `auth_admin_keep`), C-07, D-08 and E-04 (no run of the long tests recorded; plan 39 still names them as a control of
 `release sign`), D-09, E-06, E-07.
+
+## The security round of 2026-12-04 (SR-2026-12-04; questions 313 to 316)
+
+The fourth round with the skill `security-round`, before release 0.34 (plan 42 steps a to d, the fixes of the web GUI,
+the kill switch of Android, the polkit check of `magrathea install`). Baseline: `v0.33.0` (78a00b3); HEAD `cb0dd4d`.
+Five reviewers (Fable; areas A to E); the agent verified each finding and merged the duplicates (B-01 = C-04, B-02 =
+D-07, B-04 = C-06, D-03 = E-01, B-03 = E-02, B-05 with D-06, A-03 into A-01). Verdict: **home lab** (no change).
+Maturity (0 to 4), all unchanged: tests 3, fuzzing 3, documentation 3, threat model 3, operability 3, release and
+supply chain 3, code health 3, dependency hygiene 3, incident response 3, external review 2. Found: 1 high, 10
+medium, 6 low (17 with an ID), 10 info, none rejected. The report stays in `.cache/security-round/SR-2026-12-04/`
+(not in git).
+
+### Release 0.34 (questions 313 to 316)
+
+Each finding goes into release 0.34; no patch release of 0.33 (the owner, also for the high finding S-92).
+
+- [ ] S-92 (high, P-AUTHZ; C-01): an approval in the web GUI and the TUI signs the change set of a second fetch by its
+  ID (`admin.PrepareDecision`), not the body of the review: one compromised node (A6) shows a harmless change set and
+  gets the approval of another proposal (a bypass of four-eyes). In 0.33 too. Fix: the decision gets the hash of the
+  reviewed body and refuses another ID, body or effects hash; the client checks the signature of the author before
+  the display. Tests: a fake change service that answers two bodies; the decision fails and sends no approval.
+- [ ] S-93 (medium, P-A; A-01, A-03): `qUser` accepts a removed user: `SetUserState`, `SetUserRoles`,
+  `SetGroupMembers`, `AddUnmanagedDevice` and a user token. A device of a removed user makes the policy model fail
+  for the whole network (each preview, each change set of version 2, `WatchConfig`). `AddUnmanagedDevice` also
+  accepts a disabled owner. Fix: these operations refuse a removed user (and `AddUnmanagedDevice` a disabled one),
+  behind a gate. Tests: through `Apply` and the API.
+- [ ] S-94 (medium, P-AUTHZ; C-02): `duration()` of the web GUI cuts digits ("3" for 30 minutes, "1" for 10 seconds);
+  the review page uses it for each duration of an operation. Fix: a correct format. Tests: a table of durations.
+- [ ] S-95 (medium, P-AUTHZ; C-03): the review page shows keys and pins as "32 bytes" (`SetRoot`,
+  `AddUnmanagedDevice`, `SetEdgeAttachment`). Fix: binary values in base64, as in 0.33. Tests: the fields of these
+  operations.
+- [ ] S-96 (medium, P-A; B-01, C-04): with `magrathea service` (Alpine), "Forget network" can not stop Nebula: the
+  supervisor watches only `disconnected`, the switcher has no pid file. Fix: the supervisor also stops Nebula for the
+  marker `forgotten`. Tests: a Go test of the decision; `pkg-alpine` with a forget.
+- [ ] S-97 (medium, P-I; D-01): the Alpine `magrathea-join` runs the join as root; when the agent socket does not
+  answer, the direct join writes the keys as root into the directory of the user magrathea. Fix: a join through the
+  socket only (no fallback) in the wrapper. Tests: the join without a running agent fails and writes nothing.
+- [ ] S-98 (medium, P-A; B-02, D-07): `/var/log/magrathea.log` of the OpenRC service has no limit; Nebula logs
+  packets without authentication. Fix: a size limit with rotation. Tests: `pkg-alpine`.
+- [ ] S-99 (medium, P-DOC; D-03, E-01): `doc/installation.md` says "No daemon runs as root" (Alpine has the root
+  supervisor), has the bullets of the systemd packages under the Alpine heading, and says "as the systemd units do".
+  Fix: the statements.
+- [ ] S-100 (medium, P-OPS; B-03, E-02): `magrathea service` starts the agent and Nebula without the restrictions of
+  the units. Fix (question 316): `no_new_privs`, the capability bounding set with only the necessary capability,
+  umask 0027; the read-only system and the system call filter are the accepted limit of Alpine (plan 42, the docs).
+  Tests: `pkg-alpine` reads the status of the processes.
+- [ ] S-101 (medium, P-RES; A-02): a restore keeps the refresh tokens, the client secrets of the IdPs and the webhook
+  sealed to the lost credential key: the refresher lapses users as refused, the mass brake holds. Fix: the restore
+  clears these values (a new login, the owner sets the secrets again), behind a gate; the docs name them. Tests:
+  through `Apply`.
+- [ ] S-102 (medium, P-RES; D-02): `apt purge` deletes `/etc/magrathea` with `edge.yaml` of an edge on the host. Fix:
+  purge deletes only the files of the device. Tests: `pkg-debian`.
+- [ ] S-103 (low, P-A; C-05): the OIDC callback of the web GUI uses the pending login up before it checks `state`.
+  Fix: compare `state` first. Tests: a callback with a wrong state keeps the pending login.
+- [ ] S-104 (low, P-A; B-04, C-06): the loop of the supervisor sleeps with a backoff that never resets (up to 30 s).
+  Fix: a reset after a run of some time, and a sleep that a stop ends. Tests: a Go test.
+- [ ] S-105 (low, P-OPS; D-04): the package scripts decide "first installation" wrongly after `apt remove` and a
+  reinstall, and for an rpm change between the two packages. Fix: the scripts. Tests: `pkg-debian`, `pkg-fedora`.
+- [ ] S-106 (low, P-OPS; D-05): `magrathea install` and `uninstall -purge` run on a host with the package. Fix: they
+  refuse the binary of a package (`/usr/bin/magrathea` of dpkg or rpm). Tests: `pkg-debian`.
+- [ ] S-107 (low, P-DOC; B-05, D-06): ADR-0071 says that the agent runs Nebula as its child; plan 42 names checks that
+  no test has; a self-update that does not exist; usage texts; `doc/user/android.md`. Fix: the statements.
+- [ ] S-108 (low, tests; E-03): the root supervisor has no Go test (the refusal of a symlink and of running systemd
+  units). Fix: the tests.
+
+Info (no ID): A-04 (a comment of the signer guard), A-05, B-06 (the scanner stops at each https link with a
+fragment), C-07 (the join text in `sessionStorage` of the GUI), C-08, D-08, E-04 (plan 39 has no entry for 0.34: the
+supervisor, the packages, the plain keys of Alpine), E-05 (the Raft and agent tests fail under the load of `check`),
+E-06 (no guard for the status of the README), E-07 (no process for the update of the cloud images).

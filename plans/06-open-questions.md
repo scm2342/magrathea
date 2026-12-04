@@ -1029,3 +1029,10 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      without the polkit daemon (the agent can not stop and start Nebula, and Nebula can not set the overlay DNS), with
      the flag `-without-polkit` to install anyway (a warning names what does not work). Small default (the agent): a
      server node gets only a warning, because only its overlay DNS needs polkit; the edge needs nothing.
+313. ~~SR-2026-12-04: the release of S-92 (high)~~ (30): **Decision (2026-12-04, the owner):** only release 0.34, no
+     patch release 0.33.3 (the recommendation was 0.33.3 and 0.34).
+314. ~~SR-2026-12-04: the release of S-93 to S-102 (medium)~~ (30): **Decision (2026-12-04, the owner):** release 0.34.
+315. ~~SR-2026-12-04: the release of S-103 to S-108 (low)~~ (30): **Decision (2026-12-04, the owner):** release 0.34.
+316. ~~SR-2026-12-04: the fix of S-100~~ (30, 42): **Decision (2026-12-04, the owner):** the supervisor starts the
+     agent and Nebula with `no_new_privs`, the capability bounding set with only the necessary capability and umask
+     0027; the read-only system and the system call filter are the accepted limit of Alpine.
