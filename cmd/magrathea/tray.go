@@ -384,7 +384,7 @@ func autostartEntry(program string, args []string) string {
 		cmd = append(cmd, desktopQuote(a))
 	}
 	return "[Desktop Entry]\nType=Application\nName=Magrathea\nComment=The tray of Magrathea\nExec=" +
-		strings.Join(cmd, " ") + "\nIcon=magrathea\nX-GNOME-Autostart-enabled=true\nNoDisplay=true\n"
+		strings.Join(cmd, " ") + "\nIcon=io.github.scm2342.magrathea\nX-GNOME-Autostart-enabled=true\nNoDisplay=true\n"
 }
 
 // desktopQuote quotes an argument of Exec= (the Desktop Entry Specification): in double quotes when it has a reserved

@@ -48,6 +48,7 @@ const sessionSoon = 30 * time.Minute
 type Snapshot struct {
 	Status    *localv1.GetStatusResponse // nil: the agent socket does not answer
 	StatusErr string                     // why the agent socket does not answer
+	Refused   bool                       // the agent refused this user (polkit, ADR-0069; plan 42 step e)
 	Admin     bool                       // the session can read the admin data
 	Waiting   int                        // the proposals that wait for this user
 	Pending   int                        // the devices that wait for an approval
@@ -179,6 +180,7 @@ type Notification struct {
 // View is the state for the icon, the tooltip and the menu.
 type View struct {
 	NotJoined bool // plan 40 step e: the device did not join a network: the menu offers the join
+	Refused   bool // plan 42 step e: the agent refused this user (polkit): the menu has only the reason
 	Connected bool
 	// Release 0.33 (ADR-0066): the user disconnected the device; SwitchPermitted: the menu offers the switch.
 	UserDisconnected bool
@@ -218,6 +220,12 @@ func (t *Tracker) Step(s Snapshot, prefs Prefs, now time.Time) (View, []Notifica
 	}
 	if s.Status.GetNotJoined() {
 		return View{NotJoined: true, Title: "Not joined to a network"}, nil
+	}
+	if s.Status == nil && s.Refused {
+		// Plan 42 step e: the package starts the tray for each desktop user; a user without the right is not an
+		// error of the device: no warning sign and no notification.
+		t.active, t.notified, t.lostSince = map[string]Condition{}, map[string]time.Time{}, time.Time{}
+		return View{Refused: true, Title: "This user may not use Magrathea on this computer: ask the admin of this computer"}, nil
 	}
 	conds := conditions(s, now)
 	v := View{Connected: Connected(s.Status), UserDisconnected: s.Status.GetDisconnectedMs() > 0}

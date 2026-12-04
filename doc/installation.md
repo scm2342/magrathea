@@ -30,7 +30,7 @@ the installation, refer to [Getting started](getting-started.md) or [Server node
 
 | Way | For | Start at boot | Command |
 |-----|-----|---------------|---------|
-| **Linux package** (release 0.34) | devices on Debian 13, Ubuntu 24.04, Fedora 43 and Alpine 3.23 | yes | build with Nix (0.34; in the release from 0.35), then `sudo apt install ./magrathea_<version>_amd64.deb`, `sudo dnf install ./magrathea-<version>-1.x86_64.rpm`, `apk add --allow-untrusted ./magrathea-agent_<version>_x86_64.apk` |
+| **Linux package** (release 0.34) | devices on Debian 13, Ubuntu 24.04, Fedora 43 and Alpine 3.23 | yes | from the release (0.35; in 0.34 build with Nix), then `sudo apt install ./magrathea_<version>_amd64.deb`, `sudo dnf install ./magrathea-<version>-1.x86_64.rpm`, `apk add --allow-untrusted ./magrathea-agent_<version>_x86_64.apk` |
 | **NixOS module** | NixOS hosts | yes | `services.magrathea.server.enable` or `services.magrathea.agent.enable` |
 | **systemd installation** | other Linux hosts that must always be connected; all server nodes | yes | `sudo magrathea install [-server]` |
 | **`magrathea up`** | one user on a laptop, a test; no installation, no systemd | no | `sudo magrathea up` |
@@ -45,8 +45,8 @@ stays: `magrathea up`, and on Alpine the supervisor `magrathea service` (below).
 
 ## Get the release
 
-Each release has a static binary for each architecture, `SHA256SUMS` and minisign signatures. Verify them
-before you use the binary:
+Each release has a static binary for each architecture, the Linux packages (from release 0.35), `SHA256SUMS` and
+minisign signatures. Verify them before you use a file:
 
 ```sh
 minisign -Vm SHA256SUMS -P RWTKfJh+BtQAflNta1hU8IbuOMJnuGvONiFbWCAJ+yUZm9lJAkMUpGHu
@@ -57,7 +57,7 @@ cd magrathea-<version>-linux-amd64
 
 - `minisign -Vm …` checks that the release key signed the list of checksums. The public key is also in
   [`release/minisign.pub`](../release/minisign.pub).
-- `sha256sum -c …` checks the tarball against the list.
+- `sha256sum -c …` checks the tarball (or the package) against the list.
 - The tarball has the binary `magrathea`, the README, this documentation (`doc/`), the licenses and `contrib/`
   (the installation files for package builders; `magrathea install` contains the same files).
 
@@ -67,14 +67,39 @@ There are deb and rpm packages for the devices (plan 42, ADR-0071): `magrathea` 
 tray, the web GUI, the TUI and the admin commands) and `magrathea-agent` (the minimal build, below). Only one of
 them can be on a host.
 
-In release 0.34, the packages are not in the signed release (they come in release 0.35, with `SHA256SUMS`). Build
-them from the tag of the release with Nix, for amd64 only; their version has the suffix `~dev` (`_pre1` for apk):
+From release 0.35, the packages are in the signed release, for amd64, arm64, armv7 and riscv64 (plan 42 step e).
+They have no signature of their own (question 307): `SHA256SUMS` and its minisign signature cover them. Verify them
+as in [Get the release](#get-the-release), then install the file of your architecture:
 
 ```sh
-nix build --no-link --print-out-paths 'git+<repository>?ref=refs/tags/v0.34.0#linux-packages'
-sudo apt install ./magrathea_0.34.0~dev_amd64.deb      # Debian, Ubuntu; or ./magrathea-agent_0.34.0~dev_amd64.deb
-sudo dnf install ./magrathea-0.34.0~dev-1.x86_64.rpm   # Fedora; or ./magrathea-agent-0.34.0~dev-1.x86_64.rpm
+minisign -Vm SHA256SUMS -P RWTKfJh+BtQAflNta1hU8IbuOMJnuGvONiFbWCAJ+yUZm9lJAkMUpGHu
+sha256sum -c --ignore-missing SHA256SUMS
+sudo apt install ./magrathea_<version>_amd64.deb      # Debian, Ubuntu; or ./magrathea-agent_<version>_amd64.deb
+sudo dnf install ./magrathea-<version>-1.x86_64.rpm   # Fedora; or ./magrathea-agent-<version>-1.x86_64.rpm
 ```
+
+The names of the other architectures: deb `arm64`, `armhf` (armv7) and `riscv64`; rpm `aarch64`, `armv7hl` and
+`riscv64`; apk `aarch64`, `armv7` and `riscv64`. The VM tests run on amd64 only. The SBOM of a package is the SBOM
+of its build (`magrathea-<version>.cdx.json` or `magrathea-agent-<version>.cdx.json`).
+
+In release 0.34, the packages are not in the release: build them from the tag with Nix, for amd64 only (`nix build
+--no-link --print-out-paths 'git+<repository>?ref=refs/tags/v0.34.0#linux-packages'`); their version has the suffix
+`~dev` (`_pre1` for apk).
+
+### The desktop (the package `magrathea`, release 0.35)
+
+- The menu of the desktop has the entry "Magrathea": it opens the web GUI (`magrathea gui`, it stops after 30
+  minutes without a page). A software center (GNOME Software, KDE Discover) shows the package with the AppStream
+  metadata (`/usr/share/metainfo/io.github.scm2342.magrathea.metainfo.xml`).
+- The tray starts with the desktop session of each user (`/etc/xdg/autostart/magrathea-tray.desktop`; GNOME needs
+  the AppIndicator extension for the icon). A user can stop it: a file with the same name in `~/.config/autostart`
+  with the line `Hidden=true`. The admin can stop it for all users: the same line in the file in `/etc/xdg/autostart`
+  (the package keeps the change at an update).
+- A user that the agent refuses (polkit: for example a user of a remote session) sees a grey icon and the text "This
+  user may not use Magrathea on this computer": no warning sign and no notification.
+
+`desktop-file-validate` and `appstreamcli validate --pedantic` check the files of the package (the check
+`desktop-files`). The software center and the autostart on a real desktop are not tested.
 
 The packages need polkit (`polkitd` on Debian and Ubuntu, `polkit` on Fedora; the package manager installs it): the
 agent uses it to stop and start Nebula (`magrathea disconnect` and `connect`) and to set the overlay DNS. The cloud
@@ -106,10 +131,10 @@ through a software center is not tested.
 
 Alpine has no systemd: it gets only the minimal build, as the apk package `magrathea-agent` (question 302). The
 package has no signature that `apk` knows, so `apk` installs it only with `--allow-untrusted`. From release 0.35, the
-check of `SHA256SUMS` is your only check of the file; in 0.34, you build it yourself (above).
+check of `SHA256SUMS` (above) is your only check of the file; in 0.34, you build it yourself (above).
 
 ```sh
-apk add --allow-untrusted ./magrathea-agent_0.34.0_pre1_x86_64.apk
+apk add --allow-untrusted ./magrathea-agent_<version>_x86_64.apk
 magrathea-join <join file>                  # through the running agent; or -yes -name <device>
 ```
 

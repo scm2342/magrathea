@@ -11,6 +11,8 @@ import (
 	"sync"
 	"time"
 
+	"connectrpc.com/connect"
+
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 )
 
@@ -83,6 +85,7 @@ func Run(ctx context.Context, b Backend, ui UI, actions <-chan Action, o Options
 			} else {
 				snap.Status, snap.StatusErr = st, ""
 			}
+			snap.Refused = connect.CodeOf(err) == connect.CodePermissionDenied
 			mu.Unlock()
 			kick()
 			if err != nil || poll { // polling, or the agent does not answer: again after the interval

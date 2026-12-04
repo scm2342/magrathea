@@ -98,7 +98,7 @@ the cost of one run, and the Android emulator test on the service.
 | 5 | Android core tests and emulator tests. |
 | 6 | Web GUI tests (component tests and browser tests against the local web server). WebAuthn with a virtual authenticator. |
 | 7 | OIDC tests against a local IdP in a VM (for example, Keycloak or Dex): device grant, browser flow, phishing countermeasure. MCP OAuth and DPoP tests. Release 0.21: the unit tests with the IdP of the tests (`internal/oidctest`: discovery, ES256 keys, the code flow with PKCE, the device grant, the refresh grant); the VM test `oidc` with Keycloak (the IdP, the identity rules, a join file without a token, the enrollment with the loopback flow and a user of the first login, the lapse after a disable at the IdP through the refresher, the resume with a login). |
-| 8 | Platform tests by tier (09). |
+| 8 | Platform tests by tier (09). Phase 8a (plan 42): the VM tests `pkg-debian`, `pkg-ubuntu`, `pkg-fedora` and `pkg-alpine` (release 0.34); the check `desktop-files` (`desktop-file-validate`, `appstreamcli validate --pedantic` on the files of the package) and the release rule of the packages in `release-tool-rules` (release 0.35). |
 | 9 | External security review; long fuzz runs. |
 
 ## Integration harness (Phase 1 step 9f)

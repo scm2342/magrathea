@@ -113,6 +113,30 @@ vulndb_rule() {
     die "$2: the vulnerability database of $m is $age days older than the commit (run update-vulndb: release/README.md step 1)"
 }
 
+# dist_rule: the files of the release build in the directory $1 for the version $2 are complete. P-14 (plan 41 §2.5):
+# each tarball of the full build has its tarball of the minimal build magrathea-agent, and both builds have their
+# SBOM. Plan 42 step e: the packages (§2.1: deb and rpm of both builds, apk of the minimal build, for amd64, arm64,
+# armv7 and riscv64), and SHA256SUMS lists each file.
+dist_rule() {
+  local d=$1 v=$2 f a b ext want n
+  for f in "$d"/magrathea-"$v"-linux-*.tar.gz; do
+    [ -f "$f" ] || die "the release has no tarball magrathea-$v-linux-<arch>.tar.gz"
+    a="$d/magrathea-agent-$v-${f##*/magrathea-"$v"-}"
+    [ -f "$a" ] || die "the release has no ${a##*/} (the minimal build magrathea-agent)"
+  done
+  for b in magrathea magrathea-agent; do
+    [ -f "$d/$b-$v.cdx.json" ] || die "the release has no SBOM $b-$v.cdx.json"
+  done
+  for want in deb:8 rpm:8 apk:4; do
+    ext=${want%%:*}
+    n=$(find "$d" -maxdepth 1 -name "*.$ext" | wc -l)
+    [ "$n" -eq "${want#*:}" ] || die "the release has $n packages *.$ext, not ${want#*:} (plan 42 §2.1)"
+  done
+  for f in "$d"/*.tar.gz "$d"/*.cdx.json "$d"/*.deb "$d"/*.rpm "$d"/*.apk; do
+    grep -q "  ${f##*/}\$" "$d/SHA256SUMS" || die "SHA256SUMS has no line for ${f##*/}"
+  done
+}
+
 cmd_apk_key() {
   [ $# -eq 1 ] || usage
   ks=$1
@@ -157,15 +181,8 @@ cmd_sign() {
   out="dist/$tag"
   rm -rf "$out" && mkdir -p "$out"
   cp "$rel"/* "$out/" && chmod u+w "$out"/*
-  # P-14 (plan 41 §2.5): each tarball of the full build has its tarball of the minimal build magrathea-agent, and
-  # both builds have their SBOM; all of them get a minisign signature below.
-  for f in "$out"/magrathea-"$v"-linux-*.tar.gz; do
-    a="$out/magrathea-agent-$v-${f##*/magrathea-"$v"-}"
-    [ -f "$a" ] || die "the release has no ${a##*/} (the minimal build magrathea-agent)"
-  done
-  for b in magrathea magrathea-agent; do
-    [ -f "$out/$b-$v.cdx.json" ] || die "the release has no SBOM $b-$v.cdx.json"
-  done
+  # All of them get a minisign signature below.
+  dist_rule "$out" "$v"
 
   echo "release: sign the APK with the APK key (the password of the keystore)"
   "$bt/apksigner" sign --ks "$ks" --out "$out/magrathea-$v.apk" "$apk/magrathea-$v-unsigned.apk"
@@ -176,11 +193,11 @@ cmd_sign() {
   (cd "$out" && sha256sum "magrathea-edge-image-$v.tar.gz" >>SHA256SUMS)
 
   echo "release: sign all files with minisign (the password of the minisign key)"
-  minisign -S -s "$key" -m "$out"/*.tar.gz "$out"/*.cdx.json "$out/magrathea-$v.apk" "$out/SHA256SUMS"
-  # (*.tar.gz includes the image of the edge)
+  minisign -S -s "$key" -m "$out"/*.tar.gz "$out"/*.cdx.json "$out"/*.deb "$out"/*.rpm "$out"/*.apk "$out/SHA256SUMS"
+  # (*.tar.gz includes the image of the edge; *.apk includes the Android app and the packages of Alpine)
 
   echo "release: verify"
-  for f in "$out"/*.tar.gz "$out"/*.cdx.json "$out/magrathea-$v.apk" "$out/SHA256SUMS"; do
+  for f in "$out"/*.tar.gz "$out"/*.cdx.json "$out"/*.deb "$out"/*.rpm "$out"/*.apk "$out/SHA256SUMS"; do
     minisign -V -q -p "$pub" -m "$f"
   done
   (cd "$out" && sha256sum -c --quiet SHA256SUMS)
@@ -204,6 +221,11 @@ check-vulndb)
 long-tests-required)
   [ $# -eq 1 ] || usage
   long_tests_required "$1"
+  ;;
+# The rule of the files of the release build (the check release-tool-rules): check-dist <dir> <version>.
+check-dist)
+  [ $# -eq 2 ] || usage
+  dist_rule "$1" "$2"
   ;;
 check-long-tests)
   [ $# -eq 2 ] || usage

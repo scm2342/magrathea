@@ -42,6 +42,24 @@ func TestView(t *testing.T) {
 	}
 }
 
+// TestRefusedUser (plan 42 step e): the package starts the tray for each user of the desktop (XDG autostart). For a
+// user that the agent refuses (polkit, ADR-0069), the tray is grey: no warning sign and no notification, a line that
+// says why.
+func TestRefusedUser(t *testing.T) {
+	var tr Tracker
+	now := time.Now()
+	s := Snapshot{StatusErr: "agent: polkit refused org.magrathea.agent.use", Refused: true}
+	for _, d := range []time.Duration{0, 2 * lostGrace, 24 * time.Hour} {
+		v, n := tr.Step(s, Prefs{}, now.Add(d))
+		if v.IconName() != "disconnected" || len(v.Attention) != 0 || len(n) != 0 {
+			t.Fatalf("after %v: icon %s, attention %v, notifications %v", d, v.IconName(), v.Attention, n)
+		}
+		if !v.Refused || !strings.Contains(v.Title, "admin of this computer") {
+			t.Fatalf("after %v: title %q, info %v", d, v.Title, v.Info)
+		}
+	}
+}
+
 // TestNotifications: a notification once for each condition; "connection lost" only after the grace; "connected
 // again" after a lost connection; the switches of the preferences; the proposals as a number.
 func TestNotifications(t *testing.T) {

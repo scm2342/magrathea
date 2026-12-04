@@ -2,7 +2,9 @@
 # build magrathea-agent; plan 42 §2.4) with its own files in contrib/packages/openrc. The files are the files of
 # contrib/ that `magrathea install` writes for a device (contrib/packages/device-units; TestPackageUnits compares the
 # list), with /usr/bin instead of /usr/local/bin, in the directories of a package: /usr/lib/systemd/system,
-# /usr/lib/sysusers.d, /usr/share/polkit-1. The scripts are contrib/packages/*.sh.
+# /usr/lib/sysusers.d, /usr/share/polkit-1. The scripts are contrib/packages/*.sh. The package magrathea also has the
+# desktop files of contrib/desktop (plan 42 step e): the entry of the web GUI, the autostart entry of the tray, the
+# AppStream metadata and the icon.
 {
   lib,
   runCommand,
@@ -14,7 +16,11 @@
   # The version of the package (deb and rpm: a development build has "~dev", which sorts before the release).
   version,
   format ? "deb",
+  # The architecture of nfpm (amd64, arm64, arm7, riscv64).
   arch ? "amd64",
+  # The release in the AppStream metadata: the date (YYYY-MM-DD) and the type (stable or development).
+  date ? "2026-01-01",
+  releaseType ? "development",
 }:
 assert format == "apk" -> name == "magrathea-agent"; # Alpine: only the minimal build (question 302)
 let
@@ -29,6 +35,8 @@ let
     }
     .${format} or null;
   apk = format == "apk";
+  desktop = name == "magrathea";
+  appId = "io.github.scm2342.magrathea";
   units = lib.filter (u: u != "") (
     lib.splitString "\n" (lib.fileContents ../contrib/packages/device-units)
   );
@@ -77,7 +85,15 @@ let
           (file "files/LICENSE-MIT" "/usr/share/doc/${name}/LICENSE-MIT" 420)
           (file "files/LICENSE-APACHE" "/usr/share/doc/${name}/LICENSE-APACHE" 420)
         ]
-        ++ map (u: file "files/${u}" "/usr/lib/systemd/system/${u}" 420) units;
+        ++ map (u: file "files/${u}" "/usr/lib/systemd/system/${u}" 420) units
+        ++ lib.optionals desktop [
+          (file "files/${appId}.desktop" "/usr/share/applications/${appId}.desktop" 420)
+          ((file "files/magrathea-tray.desktop" "/etc/xdg/autostart/magrathea-tray.desktop" 420) // {
+            type = "config|noreplace";
+          })
+          (file "files/${appId}.metainfo.xml" "/usr/share/metainfo/${appId}.metainfo.xml" 420)
+          (file "files/${appId}.svg" "/usr/share/icons/hicolor/scalable/apps/${appId}.svg" 420)
+        ];
     scripts =
       if apk then
         {
@@ -104,6 +120,12 @@ runCommand "${name}-${version}-${format}" { nativeBuildInputs = [ nfpm ]; } ''
   fix ${../contrib/polkit/org.magrathea.agent.policy} files/org.magrathea.agent.policy
   ${lib.concatMapStrings (u: "fix ${../contrib/systemd}/${u} files/${u}\n") units}
   cp ${../README.md} files/README.md
+  ${lib.optionalString desktop ''
+    cp ${../contrib/desktop}/${appId}.desktop ${../contrib/desktop}/magrathea-tray.desktop files/
+    sed -e 's|@VERSION@|${version}|' -e 's|@DATE@|${date}|' -e 's|@TYPE@|${releaseType}|' \
+      ${../contrib/desktop}/${appId}.metainfo.xml > files/${appId}.metainfo.xml
+    cp ${../docs/logo/magrathea-icon.svg} files/${appId}.svg
+  ''}
   cp ${../LICENSE-MIT} files/LICENSE-MIT
   cp ${../LICENSE-APACHE} files/LICENSE-APACHE
   ${

@@ -32,3 +32,10 @@ them and enables the unit.
 The edge (release 0.22, `doc/admin/edge.md`): `magrathea install -edge` installs the user `magrathea-edge` and
 `magrathea-edge.service` (enabled; it starts when `/etc/magrathea/edge.yaml` exists). `helm/magrathea-edge` is the
 Helm chart of the edge for Kubernetes; it is not embedded in the binary.
+
+The desktop files (release 0.35, plan 42 step e; only in the Linux package `magrathea`, not embedded in the binary):
+`desktop/io.github.scm2342.magrathea.desktop` (`/usr/share/applications/`, it opens the web GUI),
+`desktop/magrathea-tray.desktop` (`/etc/xdg/autostart/`, the tray for each desktop user) and
+`desktop/io.github.scm2342.magrathea.metainfo.xml` (`/usr/share/metainfo/`; the build replaces `@VERSION@`, `@DATE@`
+and `@TYPE@`). The icon is `docs/logo/magrathea-icon.svg` (`/usr/share/icons/hicolor/scalable/apps/` as
+`io.github.scm2342.magrathea.svg`). `contrib/packages/` has the scripts of the packages.

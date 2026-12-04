@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"connectrpc.com/connect"
+
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 )
 
@@ -19,6 +21,7 @@ type fakeBackend struct {
 	exits    []string
 	closes   int
 	fail     error  // the error of SetExit and CloseAll
+	watchErr error  // the error of Watch
 	switches []bool // the calls of SetConnected
 }
 
@@ -32,6 +35,9 @@ func (f *fakeBackend) SetConnected(_ context.Context, on bool) error {
 func (f *fakeBackend) Watch(ctx context.Context, known string, _ time.Duration) (*localv1.GetStatusResponse, string, error) {
 	if !f.watch {
 		return nil, "", ErrNoWatch
+	}
+	if f.watchErr != nil {
+		return nil, "", f.watchErr
 	}
 	if known != "" {
 		select {
@@ -160,6 +166,26 @@ func TestRun(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+}
+
+// TestRunRefused (plan 42 step e): the agent refuses this user (polkit; CodePermissionDenied): the view has no warning
+// sign.
+func TestRunRefused(t *testing.T) {
+	b := &fakeBackend{watch: true, changed: make(chan struct{}, 1),
+		watchErr: connect.NewError(connect.CodePermissionDenied, errors.New("agent: polkit refused org.magrathea.agent.use"))}
+	ui := &fakeUI{}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() {
+		done <- Run(ctx, b, ui, make(chan Action), Options{Prefs: func() Prefs { return Prefs{} }, Open: func(string) {}})
+	}()
+	waitFor(t, "a view", func() bool { v, _ := ui.last(); return v.Title != "" })
+	if v, _ := ui.last(); v.IconName() != "disconnected" || !strings.Contains(v.Title, "admin of this computer") {
+		t.Errorf("icon %s, title %q", v.IconName(), v.Title)
+	}
+	cancel()
+	<-done
 }
 
 // TestRunErrorTexts (S-38, SR-2026-12-02): a notification of a failed action has a fixed text, not the error of the

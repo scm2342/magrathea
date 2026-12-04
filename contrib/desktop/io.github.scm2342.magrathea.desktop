@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Magrathea
+GenericName=Overlay network
+Comment=Manage this device in your Magrathea network (the web GUI)
+Exec=magrathea gui -idle-stop=30m
+Icon=io.github.scm2342.magrathea
+Terminal=false
+Categories=Network;
+Keywords=Nebula;VPN;network;overlay;
+StartupNotify=false

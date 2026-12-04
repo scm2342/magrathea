@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The AppStream metadata of the package magrathea (plan 42 §2.2): the software center shows it. The build sets
+     the version and the date of the release (the time of the commit). -->
+<component type="desktop-application">
+  <id>io.github.scm2342.magrathea</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>MIT OR Apache-2.0</project_license>
+  <name>Magrathea</name>
+  <summary>Connect this device to a Magrathea overlay network</summary>
+  <developer id="io.github.scm2342">
+    <name>The Magrathea project</name>
+  </developer>
+  <description>
+    <p>
+      Magrathea manages Nebula overlay networks: the certificates, the firewall policy, the onboarding of devices, the
+      DNS and the routing. This package installs the agent of a device, the tray and the local web GUI.
+    </p>
+    <p>
+      After the installation, join a network with the tray (the menu "Join a network…") or with the web GUI. The
+      software is early software, without guarantees.
+    </p>
+  </description>
+  <launchable type="desktop-id">io.github.scm2342.magrathea.desktop</launchable>
+  <icon type="stock">io.github.scm2342.magrathea</icon>
+  <url type="homepage">https://github.com/scm2342/magrathea</url>
+  <categories>
+    <category>Network</category>
+  </categories>
+  <keywords>
+    <keyword>Nebula</keyword>
+    <keyword>VPN</keyword>
+    <keyword>overlay network</keyword>
+  </keywords>
+  <provides>
+    <binary>magrathea</binary>
+  </provides>
+  <content_rating type="oars-1.1"/>
+  <releases>
+    <release version="@VERSION@" date="@DATE@" type="@TYPE@"/>
+  </releases>
+</component>

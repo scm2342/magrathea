@@ -209,6 +209,18 @@ magrathea, magrathea-nebula), the plain key files, disconnect and connect, a cra
 an update (the service restarts), and the removal (the state stays). The test logs in as a user with `doas` (the
 image has no sudo; the seed of cloud-init is vfat; the user has `/bin/sh` and is not locked, else sshd refuses it).
 
+Done (2026-12-04): step e. `contrib/desktop/`: the desktop entry `io.github.scm2342.magrathea.desktop` (it opens the
+web GUI: `magrathea gui -idle-stop=30m`), the autostart entry of the tray (`/etc/xdg/autostart/magrathea-tray.desktop`,
+a configuration file of the package), the AppStream metadata (the build puts in the version and the date of the
+commit) and the icon (`docs/logo/magrathea-icon.svg`); only in the package `magrathea`. The ID
+`io.github.scm2342.magrathea` follows the rule of AppStream for a project on GitHub (a default by the agent). The
+check `desktop-files` validates the files of the package of the check build and of the release build.
+`nix/release.nix` builds the 20 packages (§2.1) and puts them into `SHA256SUMS`; `release sign` signs them and stops
+when one is missing (`dist_rule`, the check `release-tool-rules`). The tray for a user without the right (§2.2, a
+default by the agent): the XDG autostart starts the tray for each user; when the agent refuses the user (polkit,
+`CodePermissionDenied`), the icon is grey, the menu has only the reason and "Quit the tray", and there are no
+notifications (`TestRefusedUser`, `TestMenuRefused`, `TestRunRefused`).
+
 ## 7. Related
 
 - Questions 17, 18, 77, 301 to 309; ADR-0004, ADR-0009, ADR-0062, ADR-0066, ADR-0067, ADR-0069, ADR-0071, ADR-0072

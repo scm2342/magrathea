@@ -1,4 +1,4 @@
-{ ... }:
+{ self, ... }:
 {
   perSystem =
     { pkgs, config, ... }:
@@ -20,6 +20,13 @@
       packages.release = pkgs.callPackage ./release.nix {
         inherit (config.packages) magrathea;
         version = pkgs.lib.fileContents ../VERSION;
+        linuxpkg = args: pkgs.callPackage ./linuxpkg.nix args;
+        # The date of the commit (the tag in release sign): the release in the AppStream metadata.
+        date =
+          let
+            d = self.lastModifiedDate or "19700101000000";
+          in
+          "${builtins.substring 0 4 d}-${builtins.substring 4 2 d}-${builtins.substring 6 2 d}";
       };
       # The Linux packages of a device (plan 42, ADR-0071): deb and rpm with nfpm; the version of a development build has
       # "~dev" (it sorts before the release).

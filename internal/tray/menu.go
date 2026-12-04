@@ -35,6 +35,10 @@ func Menu(v View, admin bool) MenuItem {
 	root := MenuItem{ID: 0}
 	add := func(m MenuItem) { root.Children = append(root.Children, m) }
 	add(MenuItem{ID: 1, Label: v.Title, Enabled: false})
+	if v.Refused { // plan 42 step e: the other items need the agent
+		add(MenuItem{ID: 99, Label: "Quit the tray", Enabled: true, Action: Action{"quit", ""}})
+		return root
+	}
 	if v.NotJoined { // plan 40 step e: only the join
 		add(MenuItem{ID: 20, Label: "Join a network…", Enabled: true, Action: Action{"open", "join"}})
 		add(MenuItem{ID: 99, Label: "Quit the tray", Enabled: true, Action: Action{"quit", ""}})

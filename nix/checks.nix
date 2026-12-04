@@ -413,8 +413,43 @@
             if ${tool}/bin/release check-vulndb v.nix 2027-01-10T10:00:00+01:00 2>/dev/null; then echo "accepted an old database"; exit 1; fi
             printf '{ fetchurl }: fetchurl { }\n' > none.nix
             if ${tool}/bin/release check-vulndb none.nix 2026-12-20T10:00:00+01:00 2>/dev/null; then echo "accepted no date"; exit 1; fi
+            # Plan 42 step e: the release build is complete (the tarballs, the SBOMs, the packages, SHA256SUMS) ...
+            ${tool}/bin/release check-dist ${config.packages.release} ${pkgs.lib.fileContents ../VERSION}
+            # ... and the rule refuses a missing package and a package without its line in SHA256SUMS.
+            cp -r ${config.packages.release} d && chmod -R u+w d
+            rm d/$(cd d && ls *.apk | head -n 1)
+            if ${tool}/bin/release check-dist d ${pkgs.lib.fileContents ../VERSION} 2>/dev/null; then echo "accepted a missing apk"; exit 1; fi
+            rm -r d && cp -r ${config.packages.release} d && chmod -R u+w d
+            sed -i '/[.]rpm$/d' d/SHA256SUMS
+            if ${tool}/bin/release check-dist d ${pkgs.lib.fileContents ../VERSION} 2>/dev/null; then echo "accepted no checksum"; exit 1; fi
             touch $out
           '';
+        # Plan 42 step e: the desktop files and the AppStream metadata of the package magrathea (the files of the
+        # package, after the build put in the version and the date), as a software center reads them.
+        desktop-files =
+          pkgs.runCommand "desktop-files"
+            {
+              nativeBuildInputs = [
+                pkgs.appstream
+                pkgs.desktop-file-utils
+                pkgs.dpkg
+              ];
+            }
+            ''
+              for d in ${config.packages.linux-packages} ${config.packages.release}; do
+                rm -rf x && mkdir x
+                dpkg-deb -x $(ls $d/magrathea_*.deb | head -n 1) x
+                desktop-file-validate x/usr/share/applications/io.github.scm2342.magrathea.desktop
+                desktop-file-validate x/etc/xdg/autostart/magrathea-tray.desktop
+                appstreamcli validate --no-net --pedantic x/usr/share/metainfo/io.github.scm2342.magrathea.metainfo.xml
+                grep -H '<release ' x/usr/share/metainfo/io.github.scm2342.magrathea.metainfo.xml
+                test -s x/usr/share/icons/hicolor/scalable/apps/io.github.scm2342.magrathea.svg
+              done
+              # The release has the version of VERSION, the type stable and a date.
+              grep -q '<release version="${pkgs.lib.fileContents ../VERSION}" date="[0-9]\{4\}-[0-9][0-9]-[0-9][0-9]" type="stable"/>' \
+                x/usr/share/metainfo/io.github.scm2342.magrathea.metainfo.xml
+              touch $out
+            '';
         buf-lint = pkgs.runCommand "buf-lint" { nativeBuildInputs = [ pkgs.buf ]; } ''
           cp -r ${../proto} proto && chmod -R u+w proto && cd proto
           HOME=$TMPDIR buf lint

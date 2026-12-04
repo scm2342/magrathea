@@ -234,6 +234,13 @@ page "This device" with "Add a device" (a QR code for a new device of yours).
 
 `-install-autostart` keeps the other flags of the same command line in the entry, and it uses `magrathea` of the
 `PATH` when that is the same program (a Nix profile: the entry stays valid after an update; release 0.30, S-40).
+The Linux package `magrathea` starts the tray for each desktop user (release 0.35, [the
+installation](installation.md#the-desktop-the-package-magrathea-release-035)); the entry of `-install-autostart` has
+the same name and replaces it for your user.
+
+When the agent refuses your user (polkit, ADR-0069: for example a remote session), the icon is grey, the menu has
+only "This user may not use Magrathea on this computer: ask the admin of this computer" and "Quit the tray", and
+there are no notifications (release 0.35).
 
 `magrathea tray` shows the state of this device as an icon in the tray of the desktop (plan 37, ADR-0061):
 

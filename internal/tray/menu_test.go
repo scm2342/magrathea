@@ -94,6 +94,17 @@ func TestMenuNotJoined(t *testing.T) {
 	}
 }
 
+// TestMenuRefused (plan 42 step e): a user that the agent refuses: the menu has only the reason and "Quit"; the other
+// items need the agent.
+func TestMenuRefused(t *testing.T) {
+	var tr Tracker
+	v, _ := tr.Step(Snapshot{StatusErr: "agent: polkit refused", Refused: true}, Prefs{}, time.Now())
+	m := Menu(v, false)
+	if len(m.Children) != 2 || m.Children[0].Enabled || m.Children[1].Action.Kind != "quit" {
+		t.Errorf("the menu: %+v", m.Children)
+	}
+}
+
 // TestMenuSwitch (release 0.33, ADR-0066): "Disconnect" when the network permits it, "Connect" after a disconnect, and
 // nothing when the device is always on; a disconnect of the user is not a lost connection.
 func TestMenuSwitch(t *testing.T) {

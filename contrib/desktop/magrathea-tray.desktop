@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Magrathea
+Comment=The tray of Magrathea
+Exec=magrathea tray
+Icon=io.github.scm2342.magrathea
+Terminal=false
+NoDisplay=true
+X-GNOME-Autostart-enabled=true

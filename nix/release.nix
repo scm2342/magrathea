@@ -1,5 +1,6 @@
 # The release build of Phase 1 step 9i (plans/09, questions 71 and 73): static Linux tarballs for all targets of
-# stage 1 and SHA256SUMS. `release sign` (devshell, release/README.md) signs them with minisign; there is no upload yet.
+# stage 1, the Linux packages (plan 42 step e: deb and rpm of both builds, apk of the minimal build) and SHA256SUMS.
+# `release sign` (devshell, release/README.md) signs them with minisign; there is no upload yet.
 {
   lib,
   runCommand,
@@ -7,6 +8,9 @@
   jq,
   magrathea,
   version,
+  # nix/linuxpkg.nix (callPackage) and the date of the release commit (YYYY-MM-DD, the AppStream metadata).
+  linuxpkg,
+  date,
 }:
 let
   # plans/09 stage 1. The mips family has no `magrathea server` (no SQLite, spike cross-sqlite).
@@ -49,6 +53,35 @@ let
     });
   build = buildWith base "magrathea";
   buildAgent = buildWith baseAgent "magrathea-agent";
+  # Plan 42 §2.1: the packages for these targets; nfpm names the architecture of each format.
+  packageArch = {
+    amd64 = "amd64";
+    arm64 = "arm64";
+    armv7 = "arm7";
+    riscv64 = "riscv64";
+  };
+  packageTargets = lib.filter (t: packageArch ? ${t.name}) targets;
+  linuxPackages = lib.concatMap (
+    t:
+    let
+      pkg =
+        format: pname: bin:
+        linuxpkg {
+          inherit format version date;
+          name = pname;
+          bin = bin t;
+          arch = packageArch.${t.name};
+          releaseType = "stable";
+        };
+    in
+    [
+      (pkg "deb" "magrathea" build)
+      (pkg "deb" "magrathea-agent" buildAgent)
+      (pkg "rpm" "magrathea" build)
+      (pkg "rpm" "magrathea-agent" buildAgent)
+      (pkg "apk" "magrathea-agent" buildAgent)
+    ]
+  ) packageTargets;
   name = t: "magrathea-${version}-linux-${t.name}";
   nameAgent = t: "magrathea-agent-${version}-linux-${t.name}";
   # The tarball of a build: the binary (always named magrathea: the units and magrathea install call it so), the
@@ -106,5 +139,11 @@ runCommand "magrathea-release-${version}" { nativeBuildInputs = [ go jq ]; } ''
   export HOME=$TMPDIR
   ${sbom "magrathea" "work/${name (builtins.head targets)}/magrathea"}
   ${sbom "magrathea-agent" "work/${nameAgent (builtins.head targets)}/magrathea"}
-  (cd $out && sha256sum *.tar.gz *.cdx.json > SHA256SUMS)
+  ${lib.concatMapStrings (p: "cp ${p}/* $out/
+") linuxPackages}
+  chmod 0644 $out/*.deb $out/*.rpm $out/*.apk
+  # Each target has its five packages (plan 42 §2.1; release sign checks the same).
+  n=$(ls $out | grep -cE '[.](deb|rpm|apk)$')
+  [ "$n" -eq ${toString (5 * lib.length packageTargets)} ] || { ls -l $out; echo "$n packages, not ${toString (5 * lib.length packageTargets)}"; exit 1; }
+  (cd $out && sha256sum *.tar.gz *.cdx.json *.deb *.rpm *.apk > SHA256SUMS)
 ''
