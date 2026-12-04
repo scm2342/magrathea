@@ -1,0 +1,7 @@
+# The NetworkManager VPN plugin of Magrathea (release 0.36, ADR-0072). NetworkManager starts the program as root,
+# without arguments: the link nm-magrathea-service runs `magrathea nm-plugin`. No editor: the tray adds the profile.
+[VPN Connection]
+name=magrathea
+service=org.freedesktop.NetworkManager.magrathea
+program=/usr/lib/magrathea/nm-magrathea-service
+supports-multiple-connections=false

@@ -98,6 +98,12 @@ In release 0.34, the packages are not in the release: build them from the tag wi
   (the package keeps the change at an update).
 - A user that the agent refuses (polkit: for example a user of a remote session) sees a grey icon and the text "This
   user may not use Magrathea on this computer": no warning sign and no notification.
+- The NetworkManager VPN plugin (release 0.36, ADR-0072): `/usr/lib/NetworkManager/VPN/nm-magrathea-service.name`,
+  the D-Bus policy `/usr/share/dbus-1/system.d/nm-magrathea-service.conf` and the link
+  `/usr/lib/magrathea/nm-magrathea-service` (NetworkManager starts it as root; it runs `magrathea nm-plugin`, a
+  client of the agent socket). The tray adds the connection for its user
+  ([Daily use](user/daily-use.md#connect-and-disconnect-release-033)). On NixOS:
+  `services.magrathea.tray.networkmanager` (default: on with NetworkManager and the tray).
 
 `desktop-file-validate` and `appstreamcli validate --pedantic` check the files of the package (the check
 `desktop-files`). The software center and the autostart on a real desktop are not tested.

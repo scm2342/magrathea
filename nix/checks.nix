@@ -531,6 +531,13 @@
             magrathea = config.packages.magrathea;
           }
         );
+        # Release 0.36 (plan 42 §3.3, ADR-0072): the NetworkManager VPN plugin and the profile of the tray.
+        nm-plugin = pkgs.testers.runNixOSTest (
+          import ./tests/nm-plugin.nix {
+            magratheaModule = ./module.nix;
+            magrathea = config.packages.magrathea;
+          }
+        );
         # Release 0.28 (plan 36, ADR-0060): direct paths first; two clients behind their firewall in one LAN.
         direct-paths = pkgs.testers.runNixOSTest (
           import ./tests/direct-paths.nix {

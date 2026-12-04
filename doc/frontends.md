@@ -274,6 +274,9 @@ there are no notifications (release 0.35).
   Each notification comes once, until its condition ends. A click opens the page. The page "Desktop" of the web GUI
   (only from the tray) has a switch for each one; the switches are in `~/.config/magrathea/tray.json` of your user.
   The "do not disturb" of the desktop applies too.
+- NetworkManager (release 0.36, ADR-0072): the tray adds the VPN connection "Magrathea <network>" for your user and
+  keeps it equal to the state of the agent; the menu of the desktop then switches the device ([Daily
+  use](user/daily-use.md#connect-and-disconnect-release-033)). The file `~/.config/magrathea/nm-profile` records it.
 - The window: the tray runs the web GUI in its own process when you open it (and stops it after 30 minutes without
   use), with the protections of `magrathea gui`; each "Open" makes a new single-use link, through a file of mode
   0600. `-browser auto` (the default) uses a browser in the app mode when one is installed (Chromium, Chrome, Brave,

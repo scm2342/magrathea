@@ -7,6 +7,11 @@ systemd-sysusers /usr/lib/sysusers.d/magrathea.conf
 install -d -o magrathea -g magrathea -m 0750 /var/lib/magrathea
 [ -d /run/systemd/system ] || exit 0 # no running systemd (a container, an image build)
 systemctl daemon-reload
+# The package magrathea: the D-Bus policy of the NetworkManager plugin (release 0.36, ADR-0072); dbus-broker reads it
+# only after a reload.
+if [ -e /usr/share/dbus-1/system.d/nm-magrathea-service.conf ]; then
+  systemctl reload dbus.service 2>/dev/null || true
+fi
 first=no
 case "$1" in
 configure) [ -z "$2" ] && first=yes ;; # deb: configure <empty or the old version>

@@ -93,6 +93,15 @@ let
           })
           (file "files/${appId}.metainfo.xml" "/usr/share/metainfo/${appId}.metainfo.xml" 420)
           (file "files/${appId}.svg" "/usr/share/icons/hicolor/scalable/apps/${appId}.svg" 420)
+          # The NetworkManager VPN plugin (release 0.36, ADR-0072): the .name file, the D-Bus policy and the link that
+          # NetworkManager starts (the name of the program selects `magrathea nm-plugin`).
+          (file "files/nm-magrathea-service.name" "/usr/lib/NetworkManager/VPN/nm-magrathea-service.name" 420)
+          (file "files/nm-magrathea-service.conf" "/usr/share/dbus-1/system.d/nm-magrathea-service.conf" 420)
+          {
+            src = "/usr/bin/magrathea";
+            dst = "/usr/lib/magrathea/nm-magrathea-service";
+            type = "symlink";
+          }
         ];
     scripts =
       if apk then
@@ -125,6 +134,7 @@ runCommand "${name}-${version}-${format}" { nativeBuildInputs = [ nfpm ]; } ''
     sed -e 's|@VERSION@|${version}|' -e 's|@DATE@|${date}|' -e 's|@TYPE@|${releaseType}|' \
       ${../contrib/desktop}/${appId}.metainfo.xml > files/${appId}.metainfo.xml
     cp ${../docs/logo/magrathea-icon.svg} files/${appId}.svg
+    cp ${../contrib/networkmanager}/nm-magrathea-service.name ${../contrib/networkmanager}/nm-magrathea-service.conf files/
   ''}
   cp ${../LICENSE-MIT} files/LICENSE-MIT
   cp ${../LICENSE-APACHE} files/LICENSE-APACHE

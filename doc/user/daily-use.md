@@ -64,6 +64,18 @@ device is disconnected. With `magrathea up`, the switch is the same: `up` does n
 disconnected (it checks every 5 seconds, so a connect can take some seconds). Tested in the VM tests `switch` (the
 systemd installation) and `up-mode`; the TUI, the tray and the web GUI: unit tests.
 
+The network menu of the desktop (release 0.36, ADR-0072): with NetworkManager and the package `magrathea` (or the
+NixOS option `services.magrathea.tray.networkmanager`), the tray adds the VPN connection "Magrathea <network>" for
+your user. Connect and disconnect in the menu of GNOME or KDE (or `nmcli connection up` and `down`) are the same
+switch as `magrathea connect` and `disconnect`. The agent is the source of the state: when you connect or disconnect
+in another frontend, the menu follows (after some seconds). When the setting of your admin keeps the device always
+on, a disconnect in the menu shows "disconnected" for a short time; then the tray connects the entry again and
+tells you the reason. Only the user who can switch without the password of an admin gets the entry; other users of
+the computer do not see it. Delete the entry (in the settings of the desktop, or `nmcli connection delete`) if you
+do not want it: the tray does not add it again until a new join. NetworkManager does not change the interface of
+Nebula, its routes or its DNS. Tested in the VM test `nm-plugin` (with `nmcli`); the menus of GNOME and KDE are not
+tested yet.
+
 ## Forget network (release 0.33)
 
 "Forget network" removes this device from its network, for example before you give the computer to another person:

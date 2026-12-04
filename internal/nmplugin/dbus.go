@@ -59,6 +59,7 @@ type object struct {
 type settings = map[string]map[string]dbus.Variant
 
 func (o *object) Connect(_ settings) *dbus.Error {
+	o.log.Info("Connect")
 	if err := o.p.Connect(); err != nil {
 		return dbus.NewError(errFailed, []any{err.Error()})
 	}
@@ -73,6 +74,7 @@ func (o *object) ConnectInteractive(s settings, _ map[string]dbus.Variant) *dbus
 func (o *object) NeedSecrets(_ settings) (string, *dbus.Error) { return "", nil }
 
 func (o *object) Disconnect() *dbus.Error {
+	o.log.Info("Disconnect")
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
 	if err := o.p.Disconnect(ctx); err != nil {

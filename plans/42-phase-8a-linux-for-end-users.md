@@ -232,6 +232,19 @@ default by the agent): the XDG autostart starts the tray for each user; when the
 `CodePermissionDenied`), the icon is grey, the menu has only the reason and "Quit the tray", and there are no
 notifications (`TestRefusedUser`, `TestMenuRefused`, `TestRunRefused`).
 
+Done (2026-12-04): step f. The spike nm-plugin and ADR-0072 (question 353). `magrathea nm-plugin` (`internal/nmplugin`,
+only the full build): the D-Bus service; NetworkManager starts the link `/usr/lib/magrathea/nm-magrathea-service`
+without arguments, and the name of the program selects the command. The status of the agent has `switch_right`
+(the caller may switch without `switch-other`). The tray adds the profile (`connection.permissions` of its user),
+removes it, and activates it when the tunnel is up and the profile is inactive for 3 s (with a fresh status, at most
+each 30 s). The package `magrathea` has the `.name` file, the D-Bus policy and the link; the post-installation
+script reloads D-Bus (dbus-broker reads a new policy only then). NixOS: `services.magrathea.tray.networkmanager`.
+The VM test `nm-plugin`. Found with it: the HTTP transport of the agent socket kept its idle connections, so a
+tray reached the limit of S-80 (16 connections for each UID) and then each call of its user failed with "unexpected
+EOF" (also the tray of the releases 0.33 to 0.35, after some minutes); fixed in `internal/devclient` (an idle
+connection closes after 5 s). Also found: `su - alice` opens a session without a seat, and NetworkManager wants
+the password of an admin for it; the test runs `nmcli` in the user manager of alice, as the tray.
+
 ## 7. Related
 
 - Questions 17, 18, 77, 301 to 309; ADR-0004, ADR-0009, ADR-0062, ADR-0066, ADR-0067, ADR-0069, ADR-0071, ADR-0072

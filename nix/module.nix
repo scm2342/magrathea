@@ -15,6 +15,19 @@
 let
   cfg = config.services.magrathea;
   bin = "${cfg.package}/bin/magrathea";
+  # Release 0.36 (ADR-0072): the NetworkManager VPN plugin, the files of contrib/networkmanager with the link that
+  # NetworkManager starts (the name of the program selects `magrathea nm-plugin`).
+  nmPlugin =
+    pkgs.runCommand "magrathea-nm-plugin"
+      { passthru.networkManagerPlugin = "VPN/nm-magrathea-service.name"; }
+      ''
+        mkdir -p $out/lib/magrathea
+        ln -s ${bin} $out/lib/magrathea/nm-magrathea-service
+        install -Dm644 ${../contrib/networkmanager/nm-magrathea-service.conf} $out/share/dbus-1/system.d/nm-magrathea-service.conf
+        install -d $out/lib/NetworkManager/VPN
+        sed "s|^program=.*|program=$out/lib/magrathea/nm-magrathea-service|" \
+          ${../contrib/networkmanager/nm-magrathea-service.name} > $out/lib/NetworkManager/VPN/nm-magrathea-service.name
+      '';
   runAs = "${pkgs.util-linux}/bin/runuser -u magrathea --";
 
   agentFlags =
@@ -224,6 +237,12 @@ in
     };
     tray = {
       enable = lib.mkEnableOption "the desktop app (release 0.29, plan 37): magrathea tray in the graphical session of each user in services.magrathea.agent.users (a systemd user unit; GNOME needs the AppIndicator extension for the icon)";
+      networkmanager = lib.mkOption {
+        type = lib.types.bool;
+        default = config.networking.networkmanager.enable;
+        defaultText = lib.literalExpression "config.networking.networkmanager.enable";
+        description = "The NetworkManager VPN plugin (release 0.36, ADR-0072): the switch of Magrathea in the network menu of the desktop. The tray adds the profile for its user.";
+      };
     };
     server = {
       enable = lib.mkEnableOption "a Magrathea server node and its Nebula (lighthouse)";
@@ -474,6 +493,9 @@ in
             RestartSec = 10;
           };
         };
+        # Release 0.36 (ADR-0072): the NetworkManager VPN plugin; the tray adds the profile.
+        networking.networkmanager.plugins = lib.mkIf (cfg.tray.enable && cfg.tray.networkmanager) [ nmPlugin ];
+        services.dbus.packages = lib.mkIf (cfg.tray.enable && cfg.tray.networkmanager) [ nmPlugin ];
         # Release 0.28 (plan 36): the fixed Nebula port from the listed source networks (both firewall backends).
         # S-41 (SR-2026-12-02): each backend its rules (the nftables firewall refuses extraCommands).
         networking.firewall.extraCommands = lib.mkIf (cfg.agent.openFirewall != [ ] && cfg.agent.nebulaPort != null && !config.networking.nftables.enable) (
