@@ -1165,3 +1165,12 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      not log in in the app. **Decision (2026-12-04, the owner):** release 0.36: the IdP login for the session of the
      app with a Custom Tab (the same flow as the IdP login of the guided onboarding, plan 40), not in the WebView of
      the web GUI. The recommendation of the agent.
+353. ~~Who can switch through the NetworkManager plugin~~ (42 §3.1, ADR-0072, ADR-0069, the spike nm-plugin):
+     NetworkManager starts the plugin as root, so the agent does not know the user who switched in the menu of the
+     desktop. **Decision (2026-12-04, the owner):** the agent accepts the switch from the plugin; the polkit action
+     `org.freedesktop.NetworkManager.network-control` decides who can use the menu; the setting
+     `connection.user_disconnect` of the network still applies (the agent enforces it). The documentation says that
+     an admin who restricts `org.magrathea.agent.switch` must also restrict NetworkManager. The recommendation of the
+     agent. Technical default (the agent): the profile has `connection.permissions` with the user who joined the
+     device, as the rule of `SetConnected` (only that user, root and the socket group switch without `switch-other`);
+     a device that root joined gets a profile without permissions.

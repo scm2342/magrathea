@@ -116,7 +116,16 @@ gets a small policy module, and the plan records it; the units do not turn SELin
   setting `connection.user_disconnect` of the admin applies). The plugin has no key and no configuration of Nebula.
 - Nebula keeps its own TUN, routes and DNS (resolved). The plugin must not give the TUN to NetworkManager.
 - The agent adds the connection profile (type `vpn`, the service type of the plugin, the network name) after a join
-  when NetworkManager runs and the plugin is installed, and removes it at "Forget network".
+  when NetworkManager runs and the plugin is installed, and removes it at "Forget network". Changed after the spike
+  (ADR-0072): the tray adds and removes the profile, because a system user needs the password of an admin for
+  NetworkManager.
+
+The result (2026-12-04, the spike nm-plugin, ADR-0072, question 353): the plugin reports no `tundev`, no IP
+configuration and the gateway `127.0.0.1`, so NetworkManager does not touch `mg0`. The agent is the source of the
+state; the tray (in the session of the user: the defaults of NetworkManager permit it) adds the profile with
+`connection.permissions` of its user and activates it when the tunnel is up and the profile is not. The polkit
+action `network-control` of NetworkManager decides who uses the menu; the setting `connection.user_disconnect`
+applies.
 
 ### 3.2 A spike first
 
@@ -135,7 +144,9 @@ The answers can change §3.1. Then ADR-0072 records the design of the plugin, wi
 
 - A NixOS VM test with NetworkManager: `nmcli connection up` and `down` drive the switch; the tunnels and the state
   of the agent follow; the profile after a join and its removal at "Forget network"; a disconnect by the admin
-  setting `deny` is refused with its reason.
+  setting `deny` is refused with its reason. After the spike (ADR-0072): a user with an active session (the
+  autologin of a getty) runs the tray, which adds and activates the profile; `mg0`, its routes and its DNS do not
+  change; another user does not see the profile.
 - The menu of GNOME and KDE: tested by hand (plan 14).
 
 ## 4. The self-update from the cluster

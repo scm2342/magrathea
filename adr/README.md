@@ -75,6 +75,7 @@ Each important decision has an ADR. Refer to ADR-0001 for the rules. Use `templa
 | [ADR-0069](0069-polkit-for-the-agent-socket.md) | Polkit decides the calls of the agent socket | Accepted (amended by ADR-0070) |
 | [ADR-0070](0070-amendments-after-the-security-review-of-plan-41.md) | Amendments after the security review of plan 41 | Accepted |
 | [ADR-0071](0071-linux-packages-for-end-users.md) | Linux packages for end users | Accepted |
+| [ADR-0072](0072-the-networkmanager-vpn-plugin.md) | The NetworkManager VPN plugin | Accepted |
 | [ADR-0073](0073-declarative-configuration-and-the-proposer.md) | Declarative configuration: the network document, the proposer and managed scopes | Proposed |
 | [ADR-0074](0074-automatic-backups-to-targets.md) | Automatic encrypted backups to targets, approved by the owners | Proposed |
 | [ADR-0075](0075-opentofu-provider-as-a-second-go-module.md) | The OpenTofu provider as a second Go module in this repository | Proposed |

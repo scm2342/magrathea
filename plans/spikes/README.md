@@ -38,6 +38,7 @@ nix build .#spike-readopt        # throwaway spike programs (spikes/, nix/spikes
 | re-adopt | Re-adopt a running `magrathea nebula` child process after an agent restart (ADR-0009) | **done**: feasible; two systemd units ([report](re-adopt.md)) | `spike-readopt` |
 | gateway | `unsafe_routes` with `local_cidr` rules; more than one gateway for each route | **done**: operates ([report](routing.md)) | `spike-routing` |
 | resolved | Per-link DNS of systemd-resolved on the Nebula interface; which privilege sets it (plan 21) | **done**: works; needs root or polkit ([report](resolved.md)) | `spike-resolved` |
+| nm-plugin | A NetworkManager VPN plugin without an IP configuration on the TUN; the state when the agent switches alone (plan 42 §3.2) | **done** (2026-12-04): feasible with an external gateway `127.0.0.1`; the agent keeps the profile equal to its state ([report](nm-plugin.md)) | `spike-nm-plugin` |
 | raftcluster | Raft between nodes over mutual TLS on the API port (ALPN), partitions, recovery, snapshot (plan 23) | **done**: works ([report](raftcluster.md)) | `spikes/raftcluster` (go test) |
 | exit-node | Exit node on Linux and Android without routing loops | **done**: Linux ([report](routing.md)); Android with `addDisallowedApplication` ([report](exit-node-android.md)) | `spike-routing`, `spike-android-emulator` |
 | cross | Static builds without cgo for all targets | **done**: agent everywhere ([report](cross-sqlite.md)) | `spikes/xbuild/matrix.sh` |
