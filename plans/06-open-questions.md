@@ -1174,3 +1174,9 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      agent. Technical default (the agent): the profile has `connection.permissions` with the user who joined the
      device, as the rule of `SetConnected` (only that user, root and the socket group switch without `switch-other`);
      a device that root joined gets a profile without permissions.
+354. ~~A patch release for the idle connections of the agent socket~~ (42 step f, 30 S-80): the frontends of the
+     releases 0.33 to 0.35.1 keep their idle connections to the agent socket; a tray reaches the limit of 16
+     connections for each user after some minutes, and then each call of the user fails with "unexpected EOF" (found
+     by the VM test `nm-plugin`; the fix in `internal/devclient`). **Decision (2026-12-04, the owner):** no patch
+     release; the fix comes with release 0.36 (a restart of the tray helps until then). The agent server gets no
+     idle timeout (the client and the agent come from the same package).
