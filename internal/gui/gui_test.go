@@ -814,7 +814,7 @@ func TestChangesApproveAndReject(t *testing.T) {
 	w := e.req("POST", "/changes/chg_1/approve", url.Values{}, nil)
 	loc := w.Header().Get("Location")
 	rev := e.req("GET", loc, nil, nil).Body.String()
-	if !strings.Contains(rev, "Approve change set chg_1") || !strings.Contains(rev, "By bob") || !strings.Contains(rev, `name="password"`) {
+	if !strings.Contains(rev, "Approve change set chg_1") || !strings.Contains(rev, "by bob") || !strings.Contains(rev, `name="password"`) {
 		t.Fatalf("approve review (a high change needs the step-up): %s", rev)
 	}
 	w = e.req("POST", loc, url.Values{"action": {"apply"}, "password": {"pw"}, "code": {"123456"}}, nil)
@@ -831,7 +831,7 @@ func TestChangesApproveAndReject(t *testing.T) {
 	w = e.req("POST", loc, url.Values{"action": {"apply"}, "password": {"pw"}, "code": {"654321"}}, nil)
 	u, _ := url.Parse(w.Header().Get("Location"))
 	n := u.Query().Get("notice")
-	if !e.f.called("stepup pw 654321") || !e.f.called("decide chg_1 false") || n != "Reject change set chg_1: rejected." {
+	if !e.f.called("stepup pw 654321") || !e.f.called("decide chg_1 false") || n != "Reject change set chg_1 by bob: rejected." {
 		t.Fatalf("reject: %q %v", n, e.f.calls)
 	}
 	e.f.decided = true

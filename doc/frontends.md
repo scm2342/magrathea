@@ -120,9 +120,10 @@ The pages:
 - **Log in** with the password and the TOTP code, a recovery code, or a passkey.
 - **Add a device**: the review, then the token as a QR code, as a join file to download, and as `MGJ1:` text (as in
   the TUI). A change that needs a step-up asks for the password and the TOTP code on the review page.
-- **The review page** of each change: on the left the risk class, the effects and the warnings; on the right the
-  panel "Your decision" with the step-up (when the change needs one) and the buttons "Apply" and "Cancel". On a
-  narrow screen, the panel is below the effects.
+- **The review page** of each change: on the left the risk class, the effects, the warnings apart, and for a
+  proposal its operations; on the right the panel "Your decision" with the notes, the step-up (when the change
+  needs one) and two buttons: the action ("Approve", "Revoke", "Remove"; else "Apply"; red for a removal, a
+  revocation or a rejection) and "Cancel". On a narrow screen, the panel is below the effects.
 - With the role `owner`, `admin`, `approver` or `viewer` and a session: the pages **Devices** (approve or reject a
   pending device with its verification code, revoke, rename; from release 0.16.1 also suspend, activate and the
   groups of a device; the groups and the strict outbound rules of a server node; from release 0.17 "Promote" of an

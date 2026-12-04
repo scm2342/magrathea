@@ -1,6 +1,7 @@
 package gui
 
 import (
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	"net/url"
 	"strings"
 	"testing"
@@ -33,5 +34,29 @@ func TestFailuresAreErrors(t *testing.T) {
 	if !strings.Contains(b, `<p class="warn" role="status">This network has an offline root`) ||
 		!strings.Contains(b, `<pre class="cmd">magrathea admin node promote`) {
 		t.Fatalf("the command on the page: %s", b)
+	}
+}
+
+// TestReviewDecision (the gallery review, findings 7 to 9): the button says the action and is red for a
+// revocation; the approval shows the author and the operations; the warnings are apart from the effects.
+func TestReviewDecision(t *testing.T) {
+	e := newEnv(t)
+	e.login()
+	e.f.session = true
+	loc := e.req("POST", "/devices/dev_laptop/revoke", url.Values{}, nil).Header().Get("Location")
+	if b := e.req("GET", loc, nil, nil).Body.String(); !strings.Contains(b, `value="apply" class="danger">Revoke</button>`) {
+		t.Errorf("the revocation: %s", b)
+	}
+	loc = e.req("POST", "/changes/chg_1/approve", url.Values{}, nil).Header().Get("Location")
+	b := e.req("GET", loc, nil, nil).Body.String()
+	for _, want := range []string{"Approve change set chg_1 by bob", `id="h-ops">Operations`, "Set device state",
+		`value="apply">Approve</button>`, "not verified"} {
+		if !strings.Contains(b, want) {
+			t.Errorf("the approval has no %q: %s", want, b)
+		}
+	}
+	lines, warns := reviewLines(&apiv1.Effects{ChangedHosts: []string{"a"}, Warnings: []string{"one\ntwo"}})
+	if len(lines) != 1 || len(warns) != 1 || warns[0] != "one\ntwo" {
+		t.Errorf("lines %q, warnings %q", lines, warns)
 	}
 }

@@ -25,6 +25,7 @@ type pageSet struct{ t map[string]*template.Template }
 
 var funcs = template.FuncMap{
 	"join":       strings.Join,
+	"lower":      strings.ToLower,
 	"pathText":   admin.PathText, // plan 34
 	"int":        func(v uint32) int { return int(v) },
 	"time":       func(ms int64) string { return time.UnixMilli(ms).Local().Format(time.DateTime) },

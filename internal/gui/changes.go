@@ -47,7 +47,7 @@ type changeRow struct {
 	ID, Risk, Author, Origin, Expires string
 	Operations                        int
 	Waits                             bool
-	Lines                             []string // the review
+	Lines, Warnings                   []string // the review
 	Ops                               []op     // the operations
 	Approvals                         []string
 }
@@ -65,11 +65,7 @@ func (s *Server) changesPage(w http.ResponseWriter, r *http.Request) {
 		row := changeRow{ID: c.CS.GetId(), Risk: admin.RiskName(c.GetEffects()), Author: login(c.CS.GetAuthorUserId()),
 			Origin: c.CS.GetOrigin(), Operations: len(c.CS.GetOperations()), Waits: c.WaitsFor(d.Who.GetUserId()),
 			Expires: short(time.UnixMilli(c.CS.GetExpiresMs()).Sub(now))}
-		for i, line := range admin.ReviewLines(c.GetEffects()) {
-			if i > 0 {
-				row.Lines = append(row.Lines, strings.TrimSpace(line))
-			}
-		}
+		row.Lines, row.Warnings = reviewLines(c.GetEffects())
 		for _, o := range c.CS.GetOperations() {
 			row.Ops = append(row.Ops, opView(o, names))
 		}
@@ -197,16 +193,24 @@ func (s *Server) decidePost(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, back, "You decided on "+id+" already.")
 		return
 	}
-	title := "Approve change set " + id
+	author := loginOf(users)(d.CS.GetAuthorUserId())
+	title := "Approve change set " + id + " by " + author
 	if !approve {
-		title = "Reject change set " + id
+		title = "Reject change set " + id + " by " + author
+	}
+	names := s.names(r)
+	var ops []op
+	for _, o := range d.CS.GetOperations() {
+		ops = append(ops, opView(o, names))
 	}
 	b := s.b
 	rv := &review{title: title, back: back, effects: d.GetEffects(), noStepUp: !approve && d.CS.GetAuthorUserId() == who.GetUserId(),
 		reject: !approve, stepUpFor: changeSetFor(d, approve, who.GetStepUpEachChange()), changeID: id,
 		passkeyApprove: approve && passkeyApproval(who.GetStepUpCritical(), d.GetEffects().GetRiskClass()),
-		note: fmt.Sprintf("By %s; %s (the page Changes shows them).", loginOf(users)(d.CS.GetAuthorUserId()),
-			plural(len(d.CS.GetOperations()), "operation", "operations")),
+		ops:            ops,
+	}
+	if o := d.CS.GetOrigin(); o != "" {
+		rv.note = "From \"" + o + "\" (set by the client, not verified)."
 	}
 	rv.run = func(ctx context.Context) (result, error) {
 		s.mu.Lock()

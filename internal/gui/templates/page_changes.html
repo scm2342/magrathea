@@ -16,7 +16,7 @@
   <div class="panel">
     {{if .Origin}}<p class="warn">From "{{.Origin}}" (set by the client, not verified).</p>{{end}}
     <section class="review review-{{.Risk}}"><p class="risk">Review: risk {{.Risk}}</p>
-    {{if .Lines}}<ul>{{range .Lines}}<li>{{.}}</li>{{end}}</ul>{{end}}</section>
+    {{template "effects" .}}</section>
     <p><strong>Operations</strong></p>{{template "ops" .Ops}}
     <p><strong>Approvals</strong></p>{{if .Approvals}}<ul>{{range .Approvals}}<li>{{.}}</li>{{end}}</ul>{{else}}<p class="dim">none</p>{{end}}
     {{if .Waits}}

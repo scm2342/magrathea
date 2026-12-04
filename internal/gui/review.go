@@ -28,6 +28,7 @@ type review struct {
 	id, title, note string
 	back            string // the page after the review
 	effects         *apiv1.Effects
+	ops             []op   // the operations of a change set (an approval or a rejection): the approver reads them
 	noStepUp        bool   // the author rejects the own proposal: no step-up (plans/19)
 	reject          bool   // a rejection: a step-up with each method, also without a passkey (F17)
 	passkeyDone     bool   // a passkey of this review did the step-up for stepUpFor
@@ -121,6 +122,10 @@ type reviewPage struct {
 	ID, Title, Note string
 	Risk            string
 	Lines           []string
+	Warnings        []string // the warnings of the effects, apart from the effects (finding 9)
+	Ops             []op
+	Verb            string // the text of the button: "Revoke", "Reject", else "Apply" (finding 7)
+	Danger          bool   // a removal, a revocation, a rejection: the button is red
 	StepUp          bool
 	PasskeyOnly     bool // the step-up only with a passkey (question 133)
 	ForChange       bool // the step-up is for this change set (an MCP proposal, F31)
@@ -189,12 +194,9 @@ func (s *Server) renderReview(w http.ResponseWriter, r *http.Request, d *pageDat
 			!rv.noStepUp && needsStepUp(rv.effects, d.Who, s.o.Now(), rv.reject)),
 		ForChange: rv.stepUpFor != nil || rv.eachChange, PasskeyApprove: rv.passkeyApprove,
 		PasskeyOnly: !rv.reject && passkeyOnly(rv.effects, d.Who)}
-	lines := admin.ReviewLines(rv.effects)
-	for i, l := range lines {
-		if i > 0 { // the first line is the risk class
-			p.Lines = append(p.Lines, strings.TrimSpace(l))
-		}
-	}
+	p.Lines, p.Warnings = reviewLines(rv.effects)
+	p.Ops = rv.ops
+	p.Verb, p.Danger = verbOf(rv.title)
 	if done := s.doneOf(rv); done != nil {
 		dv := &doneView{Notice: done.notice, JoinText: done.joinText, Mode: done.mode, JoinNote: done.joinNote, Back: rv.back,
 			Files: done.files}
@@ -249,7 +251,7 @@ func (s *Server) reviewPost(w http.ResponseWriter, r *http.Request) {
 			// The passkey of this review did the step-up for the change set (webauthnFinish).
 		} else if rv.stepUpFor != nil || !rv.noStepUp && needsStepUp(rv.effects, who, s.o.Now(), rv.reject) {
 			if !rv.reject && passkeyOnly(rv.effects, who) {
-				return errors.New("this critical change needs a step-up with a passkey: \"Use a passkey and apply\"")
+				return errors.New("this critical change needs a step-up with a passkey: the button \"Passkey, then …\"")
 			}
 			if err := s.b.StepUpFor(ctx, rv.stepUpFor, r.PostFormValue("password"), r.PostFormValue("code")); err != nil {
 				return fmt.Errorf("step-up: %w", err)
@@ -324,4 +326,32 @@ func (s *Server) resultFileDownload(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	http.NotFound(w, r)
+}
+
+// reviewLines are the lines of the effects without the risk class and without the warnings (ReviewLines puts them
+// last); the warnings apart, with their lines.
+func reviewLines(e *apiv1.Effects) (lines, warnings []string) {
+	all := admin.ReviewLines(e)
+	for _, l := range all[1 : len(all)-len(e.GetWarnings())] {
+		lines = append(lines, strings.TrimSpace(l))
+	}
+	return lines, e.GetWarnings()
+}
+
+// verbs are the first words of review titles that name the action of the button (finding 7); true: a removal.
+var verbs = map[string]bool{"Approve": false, "Reject": true, "Revoke": true, "Remove": true, "Deny": true,
+	"Delete": true, "Disable": true, "Suspend": true, "Enable": false, "Activate": false, "Rename": false,
+	"Add": false, "Create": false, "Issue": false, "Renew": false, "Promote": false, "Confirm": false,
+	"Rebase": false, "Continue": false, "Grant": false, "Roll": false}
+
+func verbOf(title string) (string, bool) {
+	w, _, _ := strings.Cut(title, " ")
+	danger, ok := verbs[w]
+	if !ok {
+		return "Apply", false
+	}
+	if w == "Roll" {
+		return "Roll back", true
+	}
+	return w, danger
 }

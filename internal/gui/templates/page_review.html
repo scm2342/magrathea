@@ -21,13 +21,14 @@
 <div class="effects">
 <article class="review review-{{.Risk}}" aria-label="Review">
 <p class="risk">Review: risk {{.Risk}}</p>
-{{if .Lines}}<ul>{{range .Lines}}<li>{{.}}</li>{{end}}</ul>{{end}}
+{{template "effects" .}}
 </article>
-{{if .Note}}<p class="warn">{{.Note}}</p>{{end}}
+{{if .Ops}}<section class="card" aria-labelledby="h-ops"><h2 id="h-ops">Operations</h2>{{template "ops" .Ops}}</section>{{end}}
 </div>
 <aside class="decision" aria-labelledby="h-decision">
 <h2 id="h-decision">Your decision</h2>
 <p class="small dim">Read the effects and the warnings first. The server checks the change again.</p>
+{{if .Note}}<p class="warn">{{.Note}}</p>{{end}}
 <form method="post" action="{{base}}/review/{{.ID}}" class="form">
   {{if .PasskeyApprove}}
   <fieldset class="stepup"><legend>Approval with a passkey</legend>
@@ -39,19 +40,19 @@
   <fieldset class="stepup"><legend>Step-up</legend>
   {{if .PasskeyOnly}}
   <p>This critical change needs a step-up with a passkey (the setting of the network).</p>
-  <p><button type="button" data-passkey="step-up" data-then="apply" data-review="{{.ID}}">Use a passkey and apply</button></p>
+  <p><button type="button"{{if .Danger}} class="danger"{{end}} data-passkey="step-up" data-then="apply" data-review="{{.ID}}">Passkey, then {{lower .Verb}}</button></p>
   {{else}}
   {{if .ForChange}}<p>This change needs your password and TOTP code (or a passkey) for this change set: a proposal of a program (MCP), or the setting of the network.</p>
   {{else}}<p>This change needs a step-up: a login in the last 10 minutes.</p>{{end}}
   <label>Password <input type="password" name="password" autocomplete="current-password" required></label>
   <label>TOTP code <input type="text" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" required></label>
-  <p><button type="button" class="secondary" data-passkey="step-up" data-then="apply" data-review="{{.ID}}">Use a passkey and apply</button></p>
+  <p class="small">Or with a passkey: <button type="button" class="secondary" data-passkey="step-up" data-then="apply" data-review="{{.ID}}">Passkey, then {{lower .Verb}}</button></p>
   {{end}}
   <p id="passkey-status" role="status"></p>
   </fieldset>
   {{end}}
   <div class="buttons">
-    <button type="submit" name="action" value="apply">Apply</button>
+    <button type="submit" name="action" value="apply"{{if .Danger}} class="danger"{{end}}>{{.Verb}}</button>
     <button type="submit" name="action" value="cancel" formnovalidate class="secondary">Cancel</button>
   </div>
 </form>

@@ -277,6 +277,12 @@ aside.decision { position: sticky; top: var(--s4); background: var(--surface); b
 aside.decision h2 { margin-top: 0; }
 aside.decision form.form { max-width: none; }
 aside.decision .stepup { border-width: 1px; padding: var(--s2) var(--s3) var(--s3); }
+/* Finding 11: a fieldset is not wider than its panel. */
+fieldset { min-inline-size: 0; }
+fieldset input:not([type="checkbox"], [type="radio"]) { max-width: 100%; box-sizing: border-box; }
+/* Finding 9: the warnings apart from the effects; a warning keeps its lines. */
+.warnings ul { margin: var(--s1) 0 0; padding-left: var(--s4); }
+.warnings li, ul.effects li { white-space: pre-line; }
 @media (max-width: 1100px) {
   .review-grid { grid-template-columns: minmax(0, 1fr); }
   aside.decision { position: static; }

@@ -12,3 +12,7 @@
 
 {{/* The operations of a change set. */}}
 {{define "ops"}}<ol class="ops">{{range .}}<li><strong>{{.Kind}}</strong>{{if .Fields}}{{template "fields" .Fields}}{{end}}</li>{{end}}</ol>{{end}}
+
+{{/* The effects of a review: the lines, then the warnings apart (the gallery review, finding 9). */}}
+{{define "effects"}}{{if .Lines}}<ul class="effects">{{range .Lines}}<li>{{.}}</li>{{end}}</ul>{{end}}
+{{if .Warnings}}<div class="warn warnings"><strong>Warnings</strong><ul>{{range .Warnings}}<li>{{.}}</li>{{end}}</ul></div>{{end}}{{end}}
