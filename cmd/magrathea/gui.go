@@ -66,8 +66,8 @@ type guiPrepared struct{ *admin.Prepared }
 
 func (p guiPrepared) Begin(ctx context.Context) (gui.Asserted, error) { return p.Prepared.Begin(ctx) }
 
-func (b guiBackend) PrepareDecision(ctx context.Context, id string, approve bool) (gui.Decision, error) {
-	return b.Client.PrepareDecision(ctx, id, approve)
+func (b guiBackend) PrepareDecision(ctx context.Context, id string, reviewed []byte, approve bool) (gui.Decision, error) {
+	return b.Client.PrepareDecision(ctx, id, reviewed, approve)
 }
 
 // guiMain runs `magrathea gui` (plans/29): the local web GUI on the loopback addresses.

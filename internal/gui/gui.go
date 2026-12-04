@@ -81,9 +81,11 @@ type Backend interface {
 	// The pages Changes and Policy (0.11c).
 	Policy(ctx context.Context) (*apiv1.GetPolicyResponse, error)
 	// Decide approves or rejects a proposed change set (ApproveChangeSet).
-	Decide(ctx context.Context, id string, approve bool) (*apiv1.ApproveChangeSetResponse, error)
+	// DecideReviewed signs the decision of the change set that the review showed: reviewed is the SHA-256 of its body
+	// (S-92); another body for the ID is refused.
+	DecideReviewed(ctx context.Context, id string, reviewed []byte, approve bool) (*apiv1.ApproveChangeSetResponse, error)
 	// PrepareDecision makes an approval whose passkey assertion comes later (F21: the policy webauthn).
-	PrepareDecision(ctx context.Context, id string, approve bool) (Decision, error)
+	PrepareDecision(ctx context.Context, id string, reviewed []byte, approve bool) (Decision, error)
 	// JoinTexts returns the join texts of the tokens of the change set whose values are on this device (an MCP
 	// proposal of this user, plans/22).
 	JoinTexts(ctx context.Context, d *admin.Decoded) map[string]string

@@ -487,17 +487,23 @@ func (c *Client) ChangeSet(ctx context.Context, id string) (*apiv1.GetChangeSetR
 // (Confirm shows them), with the session as the step-up proof. It returns the state and the revision when the
 // change set was applied.
 func (c *Client) Decide(ctx context.Context, id string, approve bool) (*apiv1.ApproveChangeSetResponse, error) {
-	return c.decide(ctx, id, approve, nil)
+	return c.decide(ctx, id, nil, approve, nil)
+}
+
+// DecideReviewed is Decide for the change set of a review (S-92): reviewed is the SHA-256 of the body that the
+// review showed (Decoded.BodyHash). A node that answers another body for the ID gets no decision.
+func (c *Client) DecideReviewed(ctx context.Context, id string, reviewed []byte, approve bool) (*apiv1.ApproveChangeSetResponse, error) {
+	return c.decide(ctx, id, reviewed, approve, nil)
 }
 
 // BreakGlass approves a proposed change set as an owner, with a second signature of the offline root key instead
 // of the approval of a second owner or admin (ADR-0035). The server records a security alert.
 func (c *Client) BreakGlass(ctx context.Context, id string, root sign.Signer) (*apiv1.ApproveChangeSetResponse, error) {
-	return c.decide(ctx, id, true, root)
+	return c.decide(ctx, id, nil, true, root)
 }
 
-func (c *Client) decide(ctx context.Context, id string, approve bool, root sign.Signer) (*apiv1.ApproveChangeSetResponse, error) {
-	p, err := c.PrepareDecision(ctx, id, approve)
+func (c *Client) decide(ctx context.Context, id string, reviewed []byte, approve bool, root sign.Signer) (*apiv1.ApproveChangeSetResponse, error) {
+	p, err := c.PrepareDecision(ctx, id, reviewed, approve)
 	if err != nil {
 		return nil, err
 	}
@@ -518,8 +524,10 @@ type PendingDecision struct {
 func (p *PendingDecision) Challenge() []byte { return p.challenge }
 
 // PrepareDecision makes the approval (approve) or the rejection of a proposed change set (plans/19). The approval
-// signs the effects of the review now (Confirm shows them), with the session as the step-up proof.
-func (c *Client) PrepareDecision(ctx context.Context, id string, approve bool) (*PendingDecision, error) {
+// signs the effects of the review now (Confirm shows them), with the session as the step-up proof. reviewed, if set,
+// is the SHA-256 of the body that the review showed (S-92): the decision signs only that body. The ID in the signed
+// body must be id.
+func (c *Client) PrepareDecision(ctx context.Context, id string, reviewed []byte, approve bool) (*PendingDecision, error) {
 	user, err := c.User(ctx)
 	if err != nil {
 		return nil, err
@@ -542,6 +550,13 @@ func (c *Client) PrepareDecision(ctx context.Context, id string, approve bool) (
 		return nil, err
 	}
 	h := sha256.Sum256(got.GetChangeSet().GetBody())
+	// S-92 (SR-2026-12-04): one node must not get the decision for another change set than the review showed.
+	if cs.GetId() != id {
+		return nil, fmt.Errorf("admin: the node answered change set %q for %s", cs.GetId(), id)
+	}
+	if reviewed != nil && !bytes.Equal(h[:], reviewed) {
+		return nil, fmt.Errorf("admin: change set %s changed since the review; read it again", id)
+	}
 	decision := raftv1.Approval_DECISION_APPROVE
 	if !approve {
 		decision = raftv1.Approval_DECISION_REJECT

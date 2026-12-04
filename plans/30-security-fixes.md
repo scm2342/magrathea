@@ -967,11 +967,17 @@ medium, 6 low (17 with an ID), 10 info, none rejected. The report stays in `.cac
 
 Each finding goes into release 0.34; no patch release of 0.33 (the owner, also for the high finding S-92).
 
-- [ ] S-92 (high, P-AUTHZ; C-01): an approval in the web GUI and the TUI signs the change set of a second fetch by its
+- [x] S-92 (high, P-AUTHZ; C-01): an approval in the web GUI and the TUI signs the change set of a second fetch by its
   ID (`admin.PrepareDecision`), not the body of the review: one compromised node (A6) shows a harmless change set and
   gets the approval of another proposal (a bypass of four-eyes). In 0.33 too. Fix: the decision gets the hash of the
   reviewed body and refuses another ID, body or effects hash; the client checks the signature of the author before
   the display. Tests: a fake change service that answers two bodies; the decision fails and sends no approval.
+  Done (0.34): `PrepareDecision` and `DecideReviewed` get the SHA-256 of the reviewed body (`Decoded.BodyHash`) and
+  refuse another body; each decision refuses a body with another ID. The GUI and the TUI pass the hash of their
+  review; the CLI shows the review of the body that it signs. No check of the signature of the author (the client
+  does not know the keys; the state machine compares the hash of the approval with the stored change set). No gate:
+  only the client changes. Docs: `doc/admin/changes.md`. Tests: TestDecideReviewed (failed first), the GUI and the
+  TUI pass the hash (TestChangesApproveAndReject, TestDecideProposals).
 - [ ] S-93 (medium, P-A; A-01, A-03): `qUser` accepts a removed user: `SetUserState`, `SetUserRoles`,
   `SetGroupMembers`, `AddUnmanagedDevice` and a user token. A device of a removed user makes the policy model fail
   for the whole network (each preview, each change set of version 2, `WatchConfig`). `AddUnmanagedDevice` also

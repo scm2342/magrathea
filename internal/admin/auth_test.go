@@ -712,3 +712,42 @@ func TestRebase(t *testing.T) {
 		t.Error(err)
 	}
 }
+
+// TestDecideReviewed (S-92, SR-2026-12-04): the approval signs only the change set of the review. A node that answers
+// another body for the ID than the review showed gets no approval: the client compares the hash of the body.
+func TestDecideReviewed(t *testing.T) {
+	alice, bob, carolID := twoAdmins(t, nil)
+	ctx := context.Background()
+	var a, b *ProposedError
+	if _, err := alice.Submit(ctx, Op(&raftv1.SetUserState{UserId: carolID, State: "disabled"})); !errors.As(err, &a) {
+		t.Fatalf("first proposal: %v", err)
+	}
+	if _, err := alice.Submit(ctx, Op(&raftv1.SetUserRoles{UserId: carolID, Roles: []string{"viewer"}})); !errors.As(err, &b) {
+		t.Fatalf("second proposal: %v", err)
+	}
+	list, err := bob.ChangeSets(ctx, apiv1.ChangeSetState_CHANGE_SET_STATE_UNSPECIFIED)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hashes := map[string][]byte{}
+	for _, g := range list {
+		d := Decode(g)
+		hashes[d.CS.GetId()] = d.BodyHash()
+	}
+	if len(hashes[a.ID]) != 32 || len(hashes[b.ID]) != 32 {
+		t.Fatalf("hashes of the review: %x %x", hashes[a.ID], hashes[b.ID])
+	}
+	// The review showed B, the node gives A for the ID: no approval.
+	if _, err := bob.DecideReviewed(ctx, a.ID, hashes[b.ID], true); err == nil ||
+		!strings.Contains(err.Error(), "changed since the review") {
+		t.Fatalf("approval with the hash of another body: %v", err)
+	}
+	g, err := bob.ChangeSet(ctx, a.ID)
+	if err != nil || g.GetState() != apiv1.ChangeSetState_CHANGE_SET_STATE_PROPOSED || len(g.GetApprovals()) != 1 {
+		t.Fatalf("after the refusal: %v, %d approvals, %v", g.GetState(), len(g.GetApprovals()), err)
+	}
+	r, err := bob.DecideReviewed(ctx, a.ID, hashes[a.ID], true)
+	if err != nil || r.GetState() != apiv1.ChangeSetState_CHANGE_SET_STATE_APPLIED {
+		t.Fatalf("approval of the reviewed body: %v %v", r, err)
+	}
+}

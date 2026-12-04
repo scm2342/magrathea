@@ -55,7 +55,10 @@ in [plan 19](../../plans/19-governance.md#risk-classes).
   `magrathea change show <ID>`).
 
 The TUI (view Changes) and the GUI (page Changes) show the proposals with a badge, and approve or reject them
-after the same review.
+after the same review. From release 0.34, the decision signs only the change set that the review showed: when the
+server node gives another change set for the ID, the frontend refuses ("changed since the review; read it again").
+`magrathea change approve` shows the review of the change set that it signs, and refuses a change set with another
+ID.
 
 ## Revisions and rollback
 

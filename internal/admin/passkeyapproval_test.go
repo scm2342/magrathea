@@ -80,7 +80,7 @@ func TestPasskeyPropose(t *testing.T) {
 	if !errors.As(err, &pe) || pe.Policy != "webauthn-high" || !strings.Contains(err.Error(), "magrathea gui") {
 		t.Fatalf("a high change without a passkey: %v", err)
 	}
-	d, err := c.PrepareDecision(ctx, pe.ID, true)
+	d, err := c.PrepareDecision(ctx, pe.ID, nil, true)
 	if err != nil {
 		t.Fatal(err)
 	}

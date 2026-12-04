@@ -450,7 +450,7 @@ func (m *model) decide(d *admin.Decoded, approve bool) tea.Cmd {
 		reject: !approve, effects: d.GetEffects(), forCS: changeSetFor(d, approve, m.data.who.GetStepUpEachChange()),
 		cs: d,
 		run: func(ctx context.Context) (result, error) {
-			resp, err := b.Decide(ctx, id, approve)
+			resp, err := b.DecideReviewed(ctx, id, d.BodyHash(), approve)
 			if err != nil {
 				return result{}, err
 			}

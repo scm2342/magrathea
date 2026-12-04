@@ -51,6 +51,7 @@ type fake struct {
 	stepUps   int
 	exit      *localv1.LocalExit // the exit node of this device (plans/24); SetExit changes the selection
 	decided   []string           // "approve chg_A", "reject chg_A"
+	reviewed  [][]byte           // the hashes of the reviewed bodies (S-92)
 	debug     *localv1.GetDebugResponse
 	polls     int    // CompleteOidc calls (release 0.21)
 	onPoll    func() // runs at each CompleteOidc
@@ -126,10 +127,11 @@ func (f *fake) JoinTexts(_ context.Context, d *admin.Decoded) map[string]string 
 	return out
 }
 
-func (f *fake) Decide(_ context.Context, id string, approve bool) (*apiv1.ApproveChangeSetResponse, error) {
+func (f *fake) DecideReviewed(_ context.Context, id string, reviewed []byte, approve bool) (*apiv1.ApproveChangeSetResponse, error) {
 	if err := f.auth("decide"); err != nil {
 		return nil, err
 	}
+	f.reviewed = append(f.reviewed, reviewed)
 	if !approve {
 		f.decided = append(f.decided, "reject "+id)
 		return &apiv1.ApproveChangeSetResponse{State: apiv1.ChangeSetState_CHANGE_SET_STATE_REJECTED}, nil
@@ -676,6 +678,12 @@ func TestDecideProposals(t *testing.T) {
 	wantScreen(t, m, "Reject change set chg_A: rejected.")
 	if strings.Join(f.decided, ",") != "approve chg_A,reject chg_A" || f.stepUps != 1 {
 		t.Fatalf("decisions %v, %d step-ups", f.decided, f.stepUps)
+	}
+	// S-92: each decision names the body of the review.
+	for i, h := range f.reviewed {
+		if len(h) != 32 {
+			t.Fatalf("decision %d without the hash of the review: %x", i, h)
+		}
 	}
 
 	keys(t, m, "j", "a")

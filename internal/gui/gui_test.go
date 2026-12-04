@@ -593,16 +593,20 @@ func (d *fakeDecision) Challenge() []byte { return []byte("challenge of " + d.id
 
 func (d *fakeDecision) Submit(ctx context.Context, a *raftv1.PasskeyAssertion) (*apiv1.ApproveChangeSetResponse, error) {
 	d.f.record(fmt.Sprintf("assertion %x", a.GetCredentialId()))
-	return d.f.Decide(ctx, d.id, d.approve)
+	return d.f.DecideReviewed(ctx, d.id, nil, d.approve)
 }
 
-func (f *fake) PrepareDecision(_ context.Context, id string, approve bool) (Decision, error) {
+func (f *fake) PrepareDecision(_ context.Context, id string, reviewed []byte, approve bool) (Decision, error) {
 	f.record(fmt.Sprintf("prepare %s %v", id, approve))
+	f.record(fmt.Sprintf("reviewed %s %x", id, reviewed))
 	return &fakeDecision{f: f, id: id, approve: approve}, nil
 }
 
-func (f *fake) Decide(_ context.Context, id string, approve bool) (*apiv1.ApproveChangeSetResponse, error) {
+func (f *fake) DecideReviewed(_ context.Context, id string, reviewed []byte, approve bool) (*apiv1.ApproveChangeSetResponse, error) {
 	f.record(fmt.Sprintf("decide %s %v", id, approve))
+	if reviewed != nil {
+		f.record(fmt.Sprintf("reviewed %s %x", id, reviewed))
+	}
 	if !approve {
 		return &apiv1.ApproveChangeSetResponse{State: apiv1.ChangeSetState_CHANGE_SET_STATE_REJECTED}, nil
 	}
@@ -820,6 +824,11 @@ func TestChangesApproveAndReject(t *testing.T) {
 	w = e.req("POST", loc, url.Values{"action": {"apply"}, "password": {"pw"}, "code": {"123456"}}, nil)
 	if !e.f.called("stepup pw 123456") || !e.f.called("decide chg_1 true") || !strings.Contains(w.Header().Get("Location"), urlQuery("applied, revision 43")) {
 		t.Fatalf("approve: %v %s", e.f.calls, w.Header().Get("Location"))
+	}
+	// S-92: the decision names the body of the review, so that the client refuses another body for the ID.
+	shown, _ := e.f.ChangeSets(context.Background(), apiv1.ChangeSetState_CHANGE_SET_STATE_UNSPECIFIED)
+	if want := fmt.Sprintf("reviewed chg_1 %x", admin.Decode(shown[0]).BodyHash()); !e.f.called(want) {
+		t.Fatalf("approve without the hash of the review (%s): %v", want, e.f.calls)
 	}
 	// The step-up is old again: the rejection of a high proposal of another user needs one too (F17).
 	e.f.stepUp = time.Time{}

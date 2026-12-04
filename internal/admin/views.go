@@ -256,6 +256,12 @@ func Decode(g *apiv1.GetChangeSetResponse) *Decoded {
 	return d
 }
 
+// BodyHash is the SHA-256 of the body of the change set: the decision of a review signs only this body (S-92).
+func (d *Decoded) BodyHash() []byte {
+	h := sha256.Sum256(d.GetChangeSet().GetBody())
+	return h[:]
+}
+
 // WaitsFor tells if a proposed change set waits for a decision of the user (the badge, question 80): the user did
 // not decide yet. This includes the own proposals without the approval of the author (MCP, plans/22).
 func (d *Decoded) WaitsFor(userID string) bool {

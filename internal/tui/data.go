@@ -52,7 +52,9 @@ type Backend interface {
 	// StepUpFor is a step-up for one change set (F31: the approval of an MCP proposal).
 	StepUpFor(ctx context.Context, changeSetHash []byte, password, totpCode string) error
 	// Decide approves or rejects a proposed change set (ApproveChangeSet).
-	Decide(ctx context.Context, id string, approve bool) (*apiv1.ApproveChangeSetResponse, error)
+	// DecideReviewed signs the decision of the change set that the review showed: reviewed is the SHA-256 of its body
+	// (S-92); another body for the ID is refused.
+	DecideReviewed(ctx context.Context, id string, reviewed []byte, approve bool) (*apiv1.ApproveChangeSetResponse, error)
 	// PrepareAddDevice prepares a single-use token for the own user (question 85): the review, the approval mode,
 	// and the function that creates the token and returns its join text.
 	PrepareAddDevice(ctx context.Context, valid time.Duration) (*apiv1.Effects, string, func(context.Context) (string, error), error)

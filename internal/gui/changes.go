@@ -221,7 +221,7 @@ func (s *Server) decidePost(w http.ResponseWriter, r *http.Request) {
 		if pending != nil && assertion != nil {
 			resp, err = pending.Submit(ctx, assertion) // the approval of the passkey ceremony (F21)
 		} else {
-			resp, err = b.Decide(ctx, id, approve)
+			resp, err = b.DecideReviewed(ctx, id, d.BodyHash(), approve)
 		}
 		if err != nil {
 			return result{}, err
@@ -248,7 +248,7 @@ func (s *Server) decidePost(w http.ResponseWriter, r *http.Request) {
 	}
 	if rv.passkeyApprove {
 		rv.passkeyBegin = func(ctx context.Context) ([]byte, error) {
-			p, err := b.PrepareDecision(ctx, id, true)
+			p, err := b.PrepareDecision(ctx, id, d.BodyHash(), true)
 			if err != nil {
 				return nil, err
 			}
