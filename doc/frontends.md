@@ -222,8 +222,10 @@ frames or scripts of other origins. `-no-browser` only prints the link. The GUI 
 request (`-idle-stop`), or with `ctrl+c`. A new browser session needs a new start of `magrathea gui`.
 From release 0.35, the GUI uses a port only when it can bind it on 127.0.0.1 and on ::1 (on a host without the IPv6
 loopback, only 127.0.0.1): a program of another user on ::1 can not get the link (S-109). The open pages of a GUI that
-stopped do not use the answers of another program on the port: they show "The GUI stopped" (S-110). Do not use such a
-page; start `magrathea gui` again.
+stopped do not use the answers of another program on the port: each page checks the GUI each 5 seconds while it is
+visible, and before each form post; after a stop it shows "The GUI stopped" and disables its forms (S-110, S-113). The
+key of this check is only in the answers to the browser that has the cookie of the GUI (S-112). Do not use such a
+page; start `magrathea gui` again. A click on a link of a stopped page can still open a page of the other program.
 
 Tested: the unit tests of the GUI, and the VM test `gui` with headless Chromium (the start with the link, the
 login, "add device", the updates, the badge, the dashboard as the start page, the navigation on a wide and on a

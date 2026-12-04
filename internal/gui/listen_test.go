@@ -2,6 +2,8 @@ package gui
 
 import (
 	"net"
+	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"syscall"
@@ -100,7 +102,44 @@ func TestInstanceKey(t *testing.T) {
 		t.Fatal("the key is in the path of the pages: each request contains it")
 	}
 	other := newEnv(t)
-	if k := other.req("GET", "/", nil, nil).Header().Get("X-Magrathea-Instance"); k == key || k == "" {
+	other.login()
+	if k := other.req("GET", "/device", nil, nil).Header().Get("X-Magrathea-Instance"); k == key || k == "" {
 		t.Fatalf("a second start has the key %q", k)
+	}
+}
+
+// TestInstanceKeyOnlyWithCookie (S-112, SR-2026-12-04b): the key is only on the answers to requests with the cookie:
+// another OS user who asks the port (outside the base, or without the cookie) does not learn it, so after the stop it
+// can not answer the updates of an open page with it.
+func TestInstanceKeyOnlyWithCookie(t *testing.T) {
+	e := newEnv(t)
+	for _, c := range []struct {
+		raw  bool
+		path string
+	}{{true, "/"}, {true, "/other"}, {false, "/device"}, {false, "/static/gui.js"}} {
+		e.raw = c.raw
+		if k := e.req("GET", c.path, nil, nil).Header().Get("X-Magrathea-Instance"); k != "" {
+			t.Errorf("%s without the cookie: the key %q", c.path, k)
+		}
+	}
+	e.raw = false
+	if k := e.req("POST", "/auth", url.Values{"secret": {"wrong"}}, nil).Header().Get("X-Magrathea-Instance"); k != "" {
+		t.Errorf("a wrong secret: the key %q", k)
+	}
+}
+
+// TestAlive (S-113): the check of an open page answers with the key of this start, and it is not a use of the GUI
+// (the idle stop still comes).
+func TestAlive(t *testing.T) {
+	e := newEnv(t)
+	e.login()
+	before := e.s.lastAccess.Load()
+	e.now = e.now.Add(time.Hour)
+	w := e.req("GET", "/alive", nil, nil)
+	if w.Code != http.StatusNoContent || w.Header().Get("X-Magrathea-Instance") != e.s.instance {
+		t.Fatalf("alive: %d %q", w.Code, w.Header().Get("X-Magrathea-Instance"))
+	}
+	if e.s.lastAccess.Load() != before {
+		t.Error("the check of a page counts as a use")
 	}
 }

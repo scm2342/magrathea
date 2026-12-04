@@ -8,6 +8,8 @@ import subprocess
 import threading
 import sys
 import time
+import urllib.error
+import urllib.request
 
 from selenium import webdriver
 from selenium.webdriver.chrome.service import Service
@@ -355,8 +357,17 @@ try:
     assert "Session:" in who, who
 
     step("F41: a second browser with the used link: a theft, the GUI stops")
-    d.get(base + "device")  # a page with the updates stays open in the first browser (S-110)
-    text_present("This device")
+    # A page without the updates stays open in the first browser (S-110, S-113: each page checks the key).
+    d.get(base + "account")  # the page Account, or the login page without a session: no updates on both
+    WebDriverWait(d, 30).until(lambda drv: drv.find_elements(By.CSS_SELECTOR, "form") and
+                               not drv.find_elements(By.CSS_SELECTOR, "main[data-refresh]"))
+    # S-112: another user who asks the port without the cookie does not get the key of this start.
+    try:
+        urllib.request.urlopen(url.split("/s/")[0] + "/", timeout=5)
+        raise AssertionError("an answer outside the base")
+    except urllib.error.HTTPError as err:
+        assert err.code == 404 and err.headers.get("X-Magrathea-Instance") is None, (err.code, dict(err.headers))
+
     d2 = browser()
     d2.get(url)
     WebDriverWait(d2, 30).until(lambda drv: "used before" in drv.find_element(By.TAG_NAME, "body").text)
@@ -392,6 +403,9 @@ try:
         threading.Thread(target=srv.serve_forever, daemon=True).start()
     WebDriverWait(d, 30).until(lambda drv: "The GUI stopped" in drv.find_element(By.TAG_NAME, "body").text)
     assert not d.find_elements(By.ID, "foreign"), d.find_element(By.TAG_NAME, "body").text
+    # S-113: the forms of the page are disabled (a password does not go to the other program).
+    enabled = [el for el in d.find_elements(By.CSS_SELECTOR, "form button, form input") if el.is_enabled()]
+    assert not enabled, [el.get_attribute("outerHTML") for el in enabled]
     time.sleep(12)  # two more intervals of the updates: they stopped
     assert not d.find_elements(By.ID, "foreign"), d.find_element(By.TAG_NAME, "body").text
     for srv in servers:

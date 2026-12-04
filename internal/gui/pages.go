@@ -185,6 +185,8 @@ func canRead(roles []string) bool {
 // routes are the pages behind the cookie.
 func (s *Server) routes() http.Handler {
 	mux := http.NewServeMux()
+	// S-113: the check of an open page (gui.js): the answer has the key of this start (withCookie), no body.
+	mux.HandleFunc("GET /alive", func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) })
 	if s.o.Onboard != nil { // plan 40 step e: only the guided onboarding
 		s.joinRoutes(mux)
 		return mux

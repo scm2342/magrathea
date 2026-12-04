@@ -57,13 +57,41 @@ function refresh(main) {
   }, seconds * 1000);
 }
 
-// stopped tells the user that this GUI stopped (S-110): the page does not use the answers of the port again.
+// stopped tells the user that this GUI stopped (S-110): the page does not use the answers of the port again, and its
+// forms are disabled (S-113: a password does not go to another program on the port).
+let guiStopped = false;
 function stopped(main) {
+  if (guiStopped) return;
+  guiStopped = true;
+  document.querySelectorAll("form input, form select, form textarea, form button").forEach((el) => { el.disabled = true; });
   const p = document.createElement("p");
   p.className = "error";
   p.setAttribute("role", "alert");
   p.textContent = "The GUI stopped. Do not use this page: start magrathea gui again for a new link.";
-  main.prepend(p);
+  (main || document.body).prepend(p);
+}
+
+// alive asks the GUI of this start (S-113): a light request that does not count as a use (the idle stop). An answer
+// without the key of this page, or no answer, is a stopped GUI.
+async function alive() {
+  const key = document.documentElement.dataset.instance;
+  try {
+    const r = await fetch(base + "alive", {credentials: "same-origin", cache: "no-store"});
+    return !!key && r.headers.get("X-Magrathea-Instance") === key;
+  } catch (e) {
+    return false;
+  }
+}
+
+// Each page checks the GUI each few seconds while it is visible (S-113: also the pages without the updates).
+function watch() {
+  const timer = setInterval(async () => {
+    if (document.hidden || guiStopped) return;
+    if (!await alive()) {
+      clearInterval(timer);
+      stopped(document.getElementById("main"));
+    }
+  }, 5000);
 }
 
 // Passkeys (plans/29): the buttons with data-passkey="login" | "register" | "step-up". The GUI server keeps the
@@ -216,6 +244,27 @@ document.addEventListener("toggle", (e) => {
 const keep = "magrathea-form";
 const secretName = /secret|password|code|token|key|recovery|request/i;
 
+// A form post goes only to the GUI of this start (S-113): the check first, then the post.
+document.addEventListener("submit", (e) => {
+  const f = e.target;
+  if (!(f instanceof HTMLFormElement) || f.method.toLowerCase() !== "post" || !document.documentElement.dataset.instance) return;
+  if (f.dataset.alive === "1") {
+    delete f.dataset.alive;
+    return;
+  }
+  e.preventDefault();
+  e.stopImmediatePropagation();
+  const submitter = e.submitter;
+  alive().then((ok) => {
+    if (!ok) {
+      stopped(document.getElementById("main"));
+      return;
+    }
+    f.dataset.alive = "1";
+    f.requestSubmit(submitter && submitter.form === f ? submitter : undefined);
+  });
+}, true);
+
 document.addEventListener("submit", (e) => {
   const f = e.target;
   if (!(f instanceof HTMLFormElement) || f.method.toLowerCase() !== "post") return;
@@ -268,4 +317,5 @@ document.addEventListener("DOMContentLoaded", () => {
   if (main?.dataset.refresh) {
     refresh(main);
   }
+  watch();
 });

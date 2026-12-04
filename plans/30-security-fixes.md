@@ -1122,13 +1122,16 @@ release changes the state machine).
   certificate with all its groups for its lifetime. Fix: block each operational certificate of a restricted device
   whose groups (`issued_cert_groups`) are not exactly `mg:restricted`. Test: a renewal after the hour, before the step.
   Done (0.35): the clause by the groups in the state and in the local issue log; `TestRestrictedBlocklist`.
-- [ ] S-112 (medium, P-I; C-01, B-01): `X-Magrathea-Instance` (S-110) is on each answer that passes the `Host` check,
+- [x] S-112 (medium, P-I; C-01, B-01): `X-Magrathea-Instance` (S-110) is on each answer that passes the `Host` check,
   also the 404 outside the base and the 403 without the cookie: another OS user reads the key and answers the updates
   of a stopped GUI with it. Fix: the header only on answers to requests with the cookie. Test: no header without it.
-- [ ] S-113 (medium, P-C; C-02, plausible): `gui.js` checks the key only in the timed updates; the pages without
+  Done (0.35): `TestInstanceKeyOnlyWithCookie`; the VM test `gui` (a request without the cookie gets no key).
+- [x] S-113 (medium, P-C; C-02, plausible): `gui.js` checks the key only in the timed updates; the pages without
   updates (Login, Account, the review with the step-up fields, Credentials) never show "The GUI stopped", and a form
   post with the password goes to the program on the port. Fix: each page checks the key with a light request each
   few seconds and disables its forms when it changed. Test: the VM test `gui` (the step S-110 on the page Account).
+  Done (0.35): `GET /alive` (not a use for the idle stop), `gui.js` checks each 5 seconds and before each form post;
+  `TestAlive`; the VM test `gui` failed first on the page Account, then passed.
 - [ ] S-114 (medium, P-AUTHZ; A-02): a policy rule with the source `device:<name>` compiles to the certificate name,
   so it reaches a device with only `mg:restricted` (and an auto-restricted device with only `mg:new-device`, release
   0.17); the docs say "only the server nodes". Fix: the compiler gives no rule to a host whose groups are only a

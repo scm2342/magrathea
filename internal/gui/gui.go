@@ -429,9 +429,6 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("/", s.withCookie(s.routes()))
 	inner := s.below(mux)
 	return s.checks(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// The key of this start (S-110): gui.js uses an update only with the key of its page. After a stop, another
-		// server on the port does not know it (no request contains it).
-		w.Header().Set("X-Magrathea-Instance", s.instance)
 		if r.URL.Path == admin.OidcCallbackPath && r.Method == http.MethodGet && !s.o.InApp { // the redirect of the IdP (plan 32)
 			s.oidcCallback(w, r)
 			return
@@ -566,7 +563,13 @@ func (s *Server) withCookie(next http.Handler) http.Handler {
 			ok := s.cookies[c.Value]
 			s.mu.Unlock()
 			if ok {
-				s.lastAccess.Store(s.o.Now().UnixMilli()) // S-39: only a request with the cookie is a use
+				if r.URL.Path != "/alive" { // S-113: the check of a page is not a use (the idle stop)
+					s.lastAccess.Store(s.o.Now().UnixMilli()) // S-39: only a request with the cookie is a use
+				}
+				// The key of this start (S-110): gui.js uses an update only with the key of its page. After a stop,
+				// another server on the port does not know it: no request contains it, and only an answer to a
+				// request with the cookie has it (S-112).
+				w.Header().Set("X-Magrathea-Instance", s.instance)
 				next.ServeHTTP(w, r)
 				return
 			}
