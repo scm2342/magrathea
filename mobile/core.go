@@ -68,6 +68,8 @@ func NewCore(dir string, p Platform) *Core {
 	c := &Core{dir: dir, p: p, log: log, keys: keys, res: newResolver(),
 		factory: func(fd int) overlay.DeviceFactory { return overlay.NewFdDeviceFromConfig(&fd) }}
 	c.neb = &inproc{dir: dir, keys: keys, log: log, version: Version}
+	// The agent reports this version to the server nodes (release 0.19, plan 33); the CLI sets it in "agent".
+	agent.Version = Version
 	return c
 }
 
