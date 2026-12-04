@@ -24,13 +24,13 @@ The legal value of an acceptance is a question of your organization. Magrathea r
 ```sh
 magrathea admin document put -title "Terms of use" -text-file terms.txt            # a new document (it prints its ID)
 magrathea admin document put -id <doc> -text-file terms.txt  # the next version (the other settings stay)
-magrathea admin document require <doc> on -grace 168h                               # required, 7 days to accept
+magrathea admin document require -grace 168h <doc> on                               # required, 7 days to accept
 magrathea admin document require <doc> off
 magrathea admin document retire <doc>
 ```
 
 - The text is plain text: at most 32 KiB of UTF-8, new lines and tabs, no other control characters and no control
-  of the text direction. The title has one line and at most 120 characters. All frontends show the text as text:
+  of the text direction. The title has one line and at most 120 bytes. All frontends show the text as text:
   a URL in it is not a link.
 - `-target network` (the default) or `-target group:<name>` (the users of the group, and the users of the devices of
   the group).
@@ -74,8 +74,8 @@ magrathea admin document retire <doc>
 
 ```sh
 magrathea admin consent list                       # each document: the version, accepted, waiting, restricted
-magrathea admin consent show <doc> [-version <n>] [-missing]
-magrathea admin consent export <doc> -format csv   # or json
+magrathea admin consent show [-version <n>] [-missing] <doc>
+magrathea admin consent export -format csv <doc>   # or json
 ```
 
 - `show` lists each acceptance and withdrawal (the time, the user, the device, the version) and the users who did

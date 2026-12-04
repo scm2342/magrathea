@@ -3,6 +3,7 @@
 package main
 
 import (
+	"bytes"
 	"testing"
 
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
@@ -26,5 +27,20 @@ func TestNextVersionKeepsSettings(t *testing.T) {
 	mergeDocument(op, cur, map[string]bool{"id": true, "text-file": true, "title": true, "target": true, "required": true})
 	if op.GetRequired() || op.GetTarget() != "network" || op.GetTitle() != "New" {
 		t.Fatalf("the flags of the command line: %v", op)
+	}
+}
+
+// TestConsentFlagsAfterDocument (S-121, SR-2026-12-04b): the usage shows `accept <document> -hash <h>`: the flags
+// can follow the document. The test client fails at the socket (exit 1), not at the parse (exit 2).
+func TestConsentFlagsAfterDocument(t *testing.T) {
+	dir := t.TempDir()
+	for _, args := range [][]string{
+		{"consent", "-dir", dir, "-socket", dir + "/none.sock", "accept", "doc_x", "-hash", "aa"},
+		{"consent", "-dir", dir, "-socket", dir + "/none.sock", "show", "doc_x", "-no-pager"},
+	} {
+		var out, errb bytes.Buffer
+		if code := run(args, &out, &errb); code == 2 {
+			t.Errorf("%v: the usage (%s)", args, errb.String())
+		}
 	}
 }

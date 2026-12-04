@@ -57,12 +57,19 @@ func consentMain(fs *flag.FlagSet, x cmdIO) func() int {
 			fmt.Fprint(x.stderr, consentUsage)
 			return 2
 		}
-		// The flags can also follow the command word (magrathea consent accept -hash <h> <document>).
+		// The flags can also follow the command word and the document (S-121: magrathea consent accept <document>
+		// -hash <h>).
 		sub := fs.Arg(0)
 		if err := fs.Parse(fs.Args()[1:]); err != nil {
 			return 2
 		}
-		args := append([]string{sub}, fs.Args()...)
+		args := []string{sub}
+		for fs.NArg() > 0 {
+			args = append(args, fs.Arg(0))
+			if err := fs.Parse(fs.Args()[1:]); err != nil {
+				return 2
+			}
+		}
 		if (sub == "list") != (len(args) == 1) || len(args) > 2 {
 			fmt.Fprint(x.stderr, consentUsage)
 			return 2
@@ -212,7 +219,7 @@ func adminDocumentPut(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x
 	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 		id := fs.String("id", "", "the document (doc_…); empty: a new document")
 		typ := fs.String("type", consent.TypeTerms, "terms or announcement")
-		title := fs.String("title", "", "the title (at most 120 characters)")
+		title := fs.String("title", "", "the title (one line, at most 120 bytes)")
 		file := fs.String("text-file", "", "a `file` with the text (plain text, at most 32 KiB; - for stdin)")
 		target := fs.String("target", "network", "network or group:<name>")
 		required := fs.Bool("required", false, "a missing acceptance restricts the devices after the grace period")
@@ -255,7 +262,7 @@ func adminDocumentPut(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x
 	}
 }
 
-// adminDocumentRequire is admin document require <document> on|off [-grace <d>].
+// adminDocumentRequire is admin document require [-grace <d>] <document> on|off.
 func adminDocumentRequire(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 		grace := fs.Duration("grace", consent.DefaultGrace, "the grace period (1 to 90 days)")
@@ -321,7 +328,7 @@ func adminConsentList(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x
 	}
 }
 
-// adminConsentShow is admin consent show <document> [-version N] [-missing]: who accepted, withdrew, and waits.
+// adminConsentShow is admin consent show [-version N] [-missing] <document>: who accepted, withdrew, and waits.
 func adminConsentShow(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 		version := fs.Uint("version", 0, "the version (0: the current one)")
@@ -357,7 +364,7 @@ func adminConsentShow(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x
 	}
 }
 
-// adminConsentExport is admin consent export <document> -format csv|json: the records with the hashes, the signed
+// adminConsentExport is admin consent export -format csv|json <document>: the records with the hashes, the signed
 // acceptances and the device keys, so that a third party can check them (plan 47 §4.6).
 func adminConsentExport(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {

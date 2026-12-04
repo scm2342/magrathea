@@ -1160,9 +1160,10 @@ release changes the state machine).
 - [x] S-120 (low, P-PRIV; C-03): in the mode `InApp` the texts "wrong host" and "wrong origin" name Magrathea (plan 46
   §3.2: no sign). Fix: no text in the mode `InApp`. Test: `internal/gui`. Done (0.35): `refuse`; `TestInAppNoSign`
   (the key of S-112 is not on these answers either).
-- [ ] S-121 (low, P-DOC; C-04, D-03): the usage texts and `doc/admin/consent.md` show flags after the arguments
+- [x] S-121 (low, P-DOC; C-04, D-03): the usage texts and `doc/admin/consent.md` show flags after the arguments
   (`accept <document> -hash`, `document require <doc> on -grace`), which the parser refuses; "120 characters" is
-  checked as bytes. Fix: the texts with the flags first; "bytes".
+  checked as bytes. Fix: the texts with the flags first; "bytes". Done (0.35): `magrathea consent` also parses the
+  flags after the document; the admin texts and `doc/admin/consent.md` have the flags first; `TestConsentFlagsAfterDocument`.
 - [ ] S-122 (low, P-I; C-05): `magrathea consent` prints the text of a document as it comes from the node; a node (A6)
   can give a text with a matching hash of its own and terminal escapes. Fix: `textsafe.Clean` before the terminal.
 - [ ] S-123 (low, P-AUTHZ; A-05): "enforce now" just after the top of the hour is undone by the next step (its time is

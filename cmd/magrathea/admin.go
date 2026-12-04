@@ -189,13 +189,13 @@ Commands (Phase 1; each change is a change set, signed with the key of this devi
                [-required] [-grace <d>] [-valid <d>]
                                       publish a document, or with -id its next version (the flags that you do
                                       not give keep their values) (release 0.35; medium, required: high)
-  document require <doc> on|off [-grace <d>]
+  document require [-grace <d>] <doc> on|off
   document retire <doc>
   document enforce <doc>              end the grace period at once: the devices that wait are restricted (critical)
   consent list [-retired]             the documents: the version, accepted, waiting, restricted
-  consent show <doc> [-version <n>] [-missing]
+  consent show [-version <n>] [-missing] <doc>
                                       who accepted, withdrew and waits
-  consent export <doc> -format csv|json
+  consent export -format csv|json <doc>
                                       the signed records for an auditor
   device left <MGL1 text | ->         send the self-revocation of a device that forgot its network without a node
                                       (the text of magrathea forget; no session necessary; release 0.33)
