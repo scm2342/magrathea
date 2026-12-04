@@ -80,13 +80,20 @@ pre.policy { padding: var(--s4); }
 main { max-width: 84rem; width: 100%; padding: var(--s5) var(--s5) var(--s7); }
 main:focus { outline: none; }
 @media (max-width: 800px) {
-  .app { grid-template-columns: minmax(0, 1fr); }
-  .side { grid-row: auto; position: static; height: auto; padding: var(--s2) var(--s3); }
-  .side .navgroup { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--s1); }
-  .side h2.group { margin: var(--s2) var(--s2) 0 0; flex-basis: 100%; }
-  .side ul { display: flex; flex-wrap: wrap; gap: 2px var(--s1); }
-  .side a { padding: 4px var(--s2); }
-  .head, main { padding-left: var(--s4); padding-right: var(--s4); }
+  /* The gallery review, finding 10: the navigation is one row that scrolls (it took about 530 px of a phone), and
+     the header does not stretch on a short page (the rows: navigation, header, main). */
+  .app { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto 1fr; }
+  .side { grid-row: auto; position: sticky; top: 0; z-index: 2; height: auto; padding: var(--s2) var(--s3);
+    display: flex; align-items: center; gap: var(--s2); overflow-x: auto; scrollbar-width: thin; }
+  .side .brand { padding: 4px var(--s2) 4px 0; flex: none; }
+  .side .navgroup { display: flex; flex: none; align-items: center; }
+  .side .navgroup + .navgroup { border-left: 1px solid var(--side-dim); padding-left: var(--s2); }
+  .side h2.group { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); margin: 0; }
+  .side ul { display: flex; flex-wrap: nowrap; gap: 2px; }
+  .side a { padding: 4px var(--s2); white-space: nowrap; }
+  .head { padding-top: var(--s2); padding-bottom: var(--s2); }
+  .head, main { padding-left: var(--s3); padding-right: var(--s3); }
+  main { padding-top: var(--s4); }
 }
 
 /* ---- Messages: the text says the kind; the color helps. */
@@ -134,6 +141,32 @@ tr.warn td:first-child { box-shadow: inset 4px 0 0 var(--warn); }
 tr.error td { color: var(--err); }
 tr.error td:first-child { box-shadow: inset 4px 0 0 var(--err); }
 td.actions { width: 1%; white-space: nowrap; text-align: right; }
+/* Finding 5: a long state wraps in a table (the table of the devices was 2145 px wide); the name does not break at
+   each hyphen. */
+td .badge { white-space: normal; }
+table.list td:first-child { min-width: 9rem; }
+/* Finding 4: a table that is wider than its box shows shadows at the edge that scrolls. */
+.tablewrap { background:
+  linear-gradient(to right, var(--surface) 30%, transparent) left / 2rem 100% no-repeat local,
+  linear-gradient(to left, var(--surface) 30%, transparent) right / 2rem 100% no-repeat local,
+  radial-gradient(farthest-side at 0 50%, rgb(0 0 0 / .18), transparent) left / .8rem 100% no-repeat scroll,
+  radial-gradient(farthest-side at 100% 50%, rgb(0 0 0 / .18), transparent) right / .8rem 100% no-repeat scroll,
+  var(--surface); }
+/* Finding 4: on a phone, each row of a list is a card: a label (gui.js copies the column heads) and the value. */
+@media (max-width: 600px) {
+  table.list, table.list tbody, table.list tr, table.list td { display: block; width: auto; }
+  table.list thead { display: none; }
+  table.list tr { border-top: 1px solid var(--line); padding: var(--s2) 0; }
+  table.list tbody tr:first-child { border-top: 0; }
+  table.list td { border: 0; padding: 2px var(--s3); display: grid; grid-template-columns: 7rem minmax(0, 1fr);
+    gap: var(--s2); overflow-wrap: anywhere; }
+  table.list td[data-label=""], table.list td:not([data-label]) { display: block; }
+  table.list td::before { content: attr(data-label); color: var(--dim); font-size: var(--t-xs); padding-top: 2px; }
+  table.list td:first-child { min-width: 0; font-weight: 650; }
+  table.list td.actions { width: auto; text-align: left; white-space: normal; }
+  table.list td:empty { display: none; }
+  tr.panel-row .panel { position: static; max-width: none !important; }
+}
 td.actions details[open] { white-space: normal; text-align: left; }
 td.actions summary { cursor: pointer; color: var(--accent); font-weight: 600; }
 .panel { display: grid; gap: var(--s3); padding: var(--s3) 0; min-width: min(24rem, 80vw); }

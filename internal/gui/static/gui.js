@@ -41,6 +41,7 @@ function refresh(main) {
       const r = await fetch(location.pathname + location.search, {headers: {"X-Magrathea-Part": "main"}, credentials: "same-origin"});
       if (r.ok && r.headers.get("Content-Type")?.startsWith("text/html")) {
         main.innerHTML = await r.text();
+        labelCells(main);
       }
     } catch (e) {
       // The GUI stopped, or the network of the browser: the next try shows the data again.
@@ -153,6 +154,17 @@ document.addEventListener("click", (e) => {
   }
 });
 
+// The labels of the cells (the gallery review, finding 4): on a phone, a row of a list is a card; each cell shows the
+// head of its column. The page updates (refresh) call it again.
+function labelCells(root = document) {
+  for (const t of root.querySelectorAll("table.list")) {
+    const heads = [...t.querySelectorAll("thead th")].map((th) => th.querySelector(".sr") ? "" : th.textContent.trim());
+    for (const tr of t.querySelectorAll("tbody > tr:not(.panel-row)")) {
+      [...tr.cells].forEach((td, i) => { if (!td.hasAttribute("data-label")) td.dataset.label = heads[i] ?? ""; });
+    }
+  }
+}
+
 // The actions of a table row (the gallery review, finding 2): an open "Actions", "Details" or "Review" shows its
 // panel in a row of the full width below the row, not in the narrow last column. Without the script, the panel
 // stays in the column.
@@ -227,7 +239,9 @@ document.addEventListener("DOMContentLoaded", () => {
     start(s);
     return;
   }
+  labelCells();
   restoreForm();
+  document.querySelector('.side a[aria-current="page"]')?.scrollIntoView({block: "nearest", inline: "center"});
   // A notice, an error or a warning is shown once: remove it from the address, so that a reload or an update does not
   // show it again.
   if (/[?&](notice|error|warn)=/.test(location.search)) {
