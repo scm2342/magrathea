@@ -1105,3 +1105,72 @@ checked the code; a browser test is not done yet. Attacker: A7a (another OS user
   `data-instance` of the page and the header `X-Magrathea-Instance` of each answer; `gui.js` stops the updates at an
   answer without the key and shows "The GUI stopped". Docs: `doc/frontends.md`. Tests: TestInstanceKey (failed
   first); the VM test `gui` (the step S-110 failed with the old `gui.js`).
+
+## The security round of 2026-12-04, second (SR-2026-12-04b; questions 345 and 346)
+
+The fifth round with the skill `security-round`, before release 0.35 (question 344). Baseline: `v0.34.0` (928f0df);
+HEAD `1c0b8ed`. Five reviewers (areas A to E). Verdict: **home lab** (no change); the maturity table has no change
+(plan 47 is below the level of the rest: E-03). Found: 1 high, 7 medium, 12 low with an ID, 9 info; 1 rejected (A-04:
+the grace period from the join of each device is the design of plan 47 §4.4). All findings are in code of release 0.35
+on `main` (not released); S-114 is also in the released mode `auto-restricted` (`mg:new-device`). The report stays in
+`.cache/security-round/SR-2026-12-04b/`. Recommended to the owner before v0.35.0: `fuzz-long` and `vm-test chaos` (the
+release changes the state machine).
+
+- [ ] S-111 (high, P-AUTHZ; A-01, B-02): the gate of the documents sets `consent_restricted_ms` to the hour of the
+  freshness statement (`freshness.Hour`), and the blocklist blocks only the operational certificates with `not_before`
+  before it minus the clock tolerance. A device that renews between the top of the hour and the step keeps a
+  certificate with all its groups for its lifetime. Fix: block each operational certificate of a restricted device
+  whose groups (`issued_cert_groups`) are not exactly `mg:restricted`. Test: a renewal after the hour, before the step.
+- [ ] S-112 (medium, P-I; C-01, B-01): `X-Magrathea-Instance` (S-110) is on each answer that passes the `Host` check,
+  also the 404 outside the base and the 403 without the cookie: another OS user reads the key and answers the updates
+  of a stopped GUI with it. Fix: the header only on answers to requests with the cookie. Test: no header without it.
+- [ ] S-113 (medium, P-C; C-02, plausible): `gui.js` checks the key only in the timed updates; the pages without
+  updates (Login, Account, the review with the step-up fields, Credentials) never show "The GUI stopped", and a form
+  post with the password goes to the program on the port. Fix: each page checks the key with a light request each
+  few seconds and disables its forms when it changed. Test: the VM test `gui` (the step S-110 on the page Account).
+- [ ] S-114 (medium, P-AUTHZ; A-02): a policy rule with the source `device:<name>` compiles to the certificate name,
+  so it reaches a device with only `mg:restricted` (and an auto-restricted device with only `mg:new-device`, release
+  0.17); the docs say "only the server nodes". Fix: the compiler gives no rule to a host whose groups are only a
+  reserved group of restriction. Test: `internal/policy`.
+- [ ] S-115 (medium, P-OPS; A-03): `magrathea admin document put -id <doc>` (the next version, as documented) sends
+  the defaults of the flags: it turns "required" off, sets the target to `network` and removes the end of the
+  acceptances. Fix: the CLI keeps the current values of the flags that the command line does not set. Test: the CLI.
+- [ ] S-116 (medium, P-ACC; E-02): no audit event, webhook event, metric or runbook section when the gate restricts
+  devices; an admin learns of a mass restriction from the users. Fix: the webhook event `consent.restricted` and the
+  audit events of the step, the gauge `magrathea_consent_restricted_devices`, a runbook section. Test: `internal/fsm`.
+- [ ] S-117 (medium, P-DOC and P-OPS; E-01): `device/consent` moves to `enabled` by itself (the quota, then the grace
+  period) also in a network without documents, and then the agents before 0.35 get no certificate;
+  `doc/admin/server-nodes.md` says that no device feature exists. Question 346 (the owner): keep the rule of plan
+  23; the fix is the documentation.
+- [ ] S-118 (medium, P-DOC; D-01): `sha256sum -c --ignore-missing` of `doc/installation.md` fails with the busybox of
+  Alpine, the only check of the apk. Fix: the documented form `grep ' <file>$' SHA256SUMS | sha256sum -c`.
+- [ ] S-119 (low, P-DOC; D-02): `doc/user/security.md` has no row for the records of the documents, the kill switch
+  report and `key_protection`. Fix: the rows.
+- [ ] S-120 (low, P-PRIV; C-03): in the mode `InApp` the texts "wrong host" and "wrong origin" name Magrathea (plan 46
+  §3.2: no sign). Fix: no text in the mode `InApp`. Test: `internal/gui`.
+- [ ] S-121 (low, P-DOC; C-04, D-03): the usage texts and `doc/admin/consent.md` show flags after the arguments
+  (`accept <document> -hash`, `document require <doc> on -grace`), which the parser refuses; "120 characters" is
+  checked as bytes. Fix: the texts with the flags first; "bytes".
+- [ ] S-122 (low, P-I; C-05): `magrathea consent` prints the text of a document as it comes from the node; a node (A6)
+  can give a text with a matching hash of its own and terminal escapes. Fix: `textsafe.Clean` before the terminal.
+- [ ] S-123 (low, P-AUTHZ; A-05): "enforce now" just after the top of the hour is undone by the next step (its time is
+  before the enforcement). Fix: an enforced version is overdue at each time. Test: `internal/fsm`.
+- [ ] S-124 (low, P-PRIV; A-06): `GetDocument` returns each document, also a retired one or one of another group, to
+  each session. Fix: the reading roles, or a document of the own devices. Test: `internal/server`.
+- [ ] S-125 (low, P-A; A-07): `RECORD_CONSENT` records an acceptance of a document that does not apply to the user, and
+  the records have no limit. Fix: the target check. Test: `internal/fsm`.
+- [ ] S-126 (low, P-DOC; A-08, E-06): the error text names `magrathea admin feature device` (it is `features
+  enable`); plan 39 names A7c, which the classification does not list. Fix: the text; A7c into the classification.
+- [ ] S-127 (low, P-DOC; B-03): the app reads the kill switch when the VPN starts and when the app is open, not "at a
+  change" (`doc/admin/devices.md`). Fix: the statement.
+- [ ] S-128 (low, P-A; B-04): a late `onDestroy` of a closed web GUI screen stops the GUI of a new screen. Fix:
+  `CloseWebGUI` only for the GUI of the screen. Test: `mobile`.
+- [ ] S-129 (low, P-OPS; D-04): `release sign` of `main` needs the packages also for a patch tag of 0.34 or older.
+  Fix: `release/README.md`: the tool of the branch for a patch release.
+- [ ] S-130 (low, tests; E-03): the server calls of the documents, the purpose `consent` of the agent socket, the hash
+  check of the client and the blocklist clause have no Go test. Fix: the tests (with S-111, S-124).
+
+Info (no ID): C-06 (another user can delay the start of the GUI by holding `[::1]` ports), D-05 (the VM test
+`consent` has no withdrawal; plan 14 has no row; the autostart file stays after `apt remove`), B-05, B-06, E-04
+(`FuzzDocumentText` is not in the check `fuzz`), E-05 (`TestParallelPreviews` fails also alone in the session
+sandbox: cause not found), E-07 (a user with only the minimal build can not end a restriction), A-09.

@@ -1129,3 +1129,12 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      security round. Plan 42 step f (the NetworkManager plugin) goes into 0.36. Plan 42 step g (the self-update) has
      no release yet: its design comes with Phase 8b or 8c, because the packages update through the package manager.
      Plan 47 steps c to g have no release yet. The recommendation of the agent; the owner proposed the change.
+345. ~~The releases of the findings of SR-2026-12-04b~~ (30): **Decision (2026-12-04, the owner):** all 20 findings
+     (S-111 to S-130) are fixed on `main` for release 0.35; no patch release (0.34 does not have the code; S-114 is
+     also in the mode `auto-restricted` of release 0.17, a medium finding: the next minor release). The recommendation.
+346. ~~`device/consent` enables by itself~~ (30 S-117, 47 §11, 23): **Decision (2026-12-04, the owner):** keep the rule
+     of plan 23: the device feature enables by itself (the quota, then the grace period), also in a network without
+     documents; then the agents before 0.35 get no certificate. The fix of S-117 is the documentation (the page of the
+     server nodes, the update section, the release notes). The recommendation was a feature that waits (held) until an
+     admin needs it.
+
