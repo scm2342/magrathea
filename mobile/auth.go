@@ -98,6 +98,50 @@ func (c *Core) Login(password, totpCode, recoveryCode string) error {
 	return c.saveSession(cl)
 }
 
+// IdpLoginListener gets the link of a login with an IdP (Kotlin implements it: a Custom Tab opens it).
+type IdpLoginListener interface {
+	Open(url string)
+}
+
+// idpLoginTimeout is the longest login with an IdP (the user types the login at the IdP).
+const idpLoginTimeout = 10 * time.Minute
+
+// LoginIdp logs the owner of this device in with the IdP idp (release 0.36, plan 32 §2.11, question 352): the
+// loopback flow of magrathea login -idp; the listener opens the link (a Custom Tab), and the IdP sends the browser back
+// to 127.0.0.1 on the phone. It returns after the login, an error, CancelIdpLogin or the timeout.
+func (c *Core) LoginIdp(idp string, l IdpLoginListener) error {
+	ctx, cancel := context.WithTimeout(context.Background(), idpLoginTimeout)
+	c.mu.Lock()
+	if c.idpCancel != nil {
+		c.idpCancel()
+	}
+	c.idpCancel = cancel
+	c.mu.Unlock()
+	defer cancel()
+	cl, err := c.client(ctx)
+	if err != nil {
+		return err
+	}
+	cl.Session = nil
+	if err := cl.LoginOidc(ctx, admin.OidcOptions{Idp: idp, Open: func(u string) error {
+		l.Open(u)
+		return nil
+	}}); err != nil {
+		return err
+	}
+	return c.saveSession(cl)
+}
+
+// CancelIdpLogin stops a running login with an IdP (the user closed the Custom Tab).
+func (c *Core) CancelIdpLogin() {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.idpCancel != nil {
+		c.idpCancel()
+		c.idpCancel = nil
+	}
+}
+
 // StepUp renews the step-up of the session (password and TOTP code).
 func (c *Core) StepUp(password, totpCode string) error {
 	ctx, cancel := context.WithTimeout(context.Background(), authTimeout)

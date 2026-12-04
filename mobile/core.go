@@ -51,6 +51,8 @@ type Core struct {
 	vpnMu    sync.Mutex // refresh runs also under mu (Start, Restart)
 	lastVPN  string
 	totpSeed []byte // NewTOTP, until SetCredentials
+	// idpCancel stops a running login with an IdP (release 0.36); nil: none runs.
+	idpCancel context.CancelFunc
 	// factory makes the device of a TUN file descriptor (tests: a device without a kernel TUN).
 	factory func(fd int) overlay.DeviceFactory
 	change  pendingChange // the change of the last review of the admin functions (release 0.17)

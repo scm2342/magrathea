@@ -4,9 +4,12 @@ import (
 	"context"
 	"encoding/base32"
 	"encoding/json"
+	"github.com/scm2342/magrathea/internal/admin"
+	"github.com/scm2342/magrathea/internal/oidctest"
 	"io"
 	"log/slog"
 	"net"
+	"net/http"
 	"net/netip"
 	"os"
 	"path/filepath"
@@ -283,6 +286,39 @@ func TestCore(t *testing.T) {
 	if _, err := c.Confirm("", ""); err == nil {
 		t.Fatal("a second confirmation of the same review")
 	}
+	// The login with an IdP (release 0.36, question 352): the core gives the link to the listener (the Custom Tab of
+	// the app), and the IdP sends the browser back to the loopback listener of the core.
+	idp := oidctest.New("mg-native")
+	defer idp.Close()
+	ctx := context.Background()
+	cl, err := c.client(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	op, err := cl.PutIdpOp(ctx, admin.IdpSpec{Name: "corp", Issuer: idp.Issuer, InsecureHTTP: true,
+		Clients: []admin.IdpClientSpec{{Kind: "browser", ClientID: "mg-native"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cl.Submit(ctx, admin.Op(op)); err != nil {
+		t.Fatalf("the IdP: %v", err)
+	}
+	link, err := cl.LinkUserIdpOp(ctx, "alice", "corp", "sub-alice")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := cl.Submit(ctx, admin.Op(link)); err != nil {
+		t.Fatalf("the account: %v", err)
+	}
+	idp.Subject = "sub-alice"
+	opener := &fakeOpener{t: t}
+	if err := c.LoginIdp("corp", opener); err != nil || opener.opened == 0 {
+		t.Fatalf("the login with the IdP: %v (%d links)", err, opener.opened)
+	}
+	if who, err = c.WhoAmI(); err != nil || !strings.Contains(who, `"idpAccount":"corp"`) ||
+		!strings.Contains(who, `"localCredentials":"refused"`) || !strings.Contains(who, `"oidc:corp"`) {
+		t.Fatalf("whoami after the login with the IdP %s: %v", who, err)
+	}
 	if err := c.Logout(); err != nil {
 		t.Fatal(err)
 	}
@@ -402,4 +438,20 @@ func TestStartClosesTheTUN(t *testing.T) {
 		t.Error("the failed Restart did not close the TUN")
 		_ = syscall.Close(fd)
 	}
+}
+
+// fakeOpener is the Custom Tab: it follows the link to the redirect, as a browser with a session at the IdP.
+type fakeOpener struct {
+	t      *testing.T
+	opened int
+}
+
+func (f *fakeOpener) Open(u string) {
+	f.opened++
+	resp, err := http.Get(u)
+	if err != nil {
+		f.t.Errorf("the browser: %v", err)
+		return
+	}
+	resp.Body.Close()
 }
