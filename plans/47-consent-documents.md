@@ -539,7 +539,14 @@ the sign purpose `consent`, the device feature `device/consent`, `internal/conse
   an agent before 0.35 gets no certificate (plan 23). The minimal build `magrathea-agent` reports it but has no
   `magrathea consent`: its user accepts on another device.
 - Not in step a: the metrics and the webhook events of §4.6 (`magrathea_consent_missing`, `consent.restricted`).
-  Open for step b: the TUI, the tray, the Android app, MCP and the guided onboarding.
+
+Done (2026-12-04): step b. The tray (the event `documents`: the warning sign before a deadline, a notification once a
+day, without the title), the line of the documents on the page "This device" of the web GUI and in the TUI, the
+Android app (the tab Settings, "Documents": read, accept with the hash of the shown version, withdraw; a card on the
+tab Home), MCP (`consent_list_documents`, `consent_status`, read only). Defaults of the agent: the TUI has no view of
+the documents of the network in 0.35 (the web GUI and the CLI have it); the guided onboarding shows no documents (the
+user has no session during the join; the grace period starts at the join); MCP does not propose a document in 0.35.
+Tests: `TestDocumentsEvent`, `TestReadTools`; the check `android-emulator`.
 
 ## 13. Decided questions
 

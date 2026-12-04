@@ -115,6 +115,13 @@ fun HomeTab(app: MagratheaApp, model: AppModel) {
         s?.let { Mobile.updateNotices(it.toString()) }?.takeIf { it.isNotEmpty() }?.let { notices ->
             WarningCard("Update necessary") { notices.lines().forEach { Text(it) } }
         }
+        // Release 0.35 (plan 47): the documents that wait (the tab Settings, Documents).
+        s?.let { Mobile.documentNotices(it.toString()) }?.takeIf { it.isNotEmpty() }?.let { notices ->
+            WarningCard("Documents") {
+                notices.lines().forEach { Text(it) }
+                Text("Read and accept: the tab Settings, Documents.")
+            }
+        }
         // Release 0.28: the idle limit and the confirmation limit (a login of the owner on this device).
         s?.let { Mobile.idleNotices(it.toString()) }?.takeIf { it.isNotEmpty() }?.let { notices ->
             WarningCard("Confirm this device") {

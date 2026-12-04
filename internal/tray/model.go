@@ -9,6 +9,7 @@ import (
 	"time"
 
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
+	"github.com/scm2342/magrathea/internal/devclient"
 	"github.com/scm2342/magrathea/internal/statemodel"
 )
 
@@ -25,6 +26,7 @@ var Events = []Event{
 	{"bootstrap", "Only the bootstrap certificate is in use", true},
 	{"renewal", "The server nodes refuse new certificates (log in on this device)", true},
 	{"confirm", "The confirmation of this device is due soon", true},
+	{"documents", "A document waits for your acceptance (release 0.35)", true},
 	{"update", "An update of Magrathea is necessary", true},
 	{"config", "A new configuration was rolled back", true},
 	{"manifest", "The list of the server nodes is old (more than 7 days)", true},
@@ -128,6 +130,11 @@ func conditions(s Snapshot, now time.Time) []Condition {
 	if st.GetConfigFailed() {
 		out = append(out, Condition{"config", "A new configuration was rolled back; the device uses the last good one",
 			"device", true})
+	}
+	// Release 0.35 (plan 47 §4.3): the documents that wait; only the number and the deadline (the lock screen).
+	if lines := devclient.DocumentNotices(st, now); len(lines) > 0 {
+		out = append(out, Condition{"documents", strings.TrimSuffix(lines[0], " (magrathea consent list)"), "documents",
+			st.GetDocumentsDeadlineMs() > 0})
 	}
 	if ms := st.GetManifestConfirmedMs(); ms > 0 && now.Sub(time.UnixMilli(ms)) > manifestOld {
 		out = append(out, Condition{"manifest", "The list of the server nodes is old: tell your admin", "device", true})
@@ -277,7 +284,7 @@ func (t *Tracker) Step(s Snapshot, prefs Prefs, now time.Time) (View, []Notifica
 	}
 	for key, c := range cur {
 		old, was := t.active[key]
-		again := key == "confirm" && now.Sub(t.notified[key]) >= 24*time.Hour
+		again := (key == "confirm" || key == "documents") && now.Sub(t.notified[key]) >= 24*time.Hour
 		if (!was || old.Text != c.Text || again) && prefs.On(key) {
 			out = append(out, Notification{key, "Magrathea", c.Text, c.Page})
 			t.notified[key] = now

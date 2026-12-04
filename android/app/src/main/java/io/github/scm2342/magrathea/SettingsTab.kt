@@ -37,6 +37,7 @@ fun SettingsTab(app: MagratheaApp, model: AppModel) {
         "settings" -> return SettingsScreen(app, back)
         "add" -> return AdminScreen(app, addOnly = true, onBack = back)
         "forget" -> return ForgetScreen(app, model, back) // release 0.33 (plan 41 §2.2)
+        "documents" -> return DocumentsScreen(app, back) // release 0.35 (plan 47)
     }
     val context = LocalContext.current
     val who = model.who
@@ -54,6 +55,7 @@ fun SettingsTab(app: MagratheaApp, model: AppModel) {
             }
         }
         NavRow(Icons.Person, "Account", account) { sub = "account" }
+        NavRow(Icons.Info, "Documents", "The terms of use and the announcements of your network") { sub = "documents" }
         Group("This device")
         NavRow(Icons.Debug, "Debug mode", "A debugger reads the data of this device for some hours") { sub = "debug" }
         if (!model.admin) {

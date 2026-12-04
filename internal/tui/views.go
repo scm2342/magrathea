@@ -9,6 +9,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	"github.com/scm2342/magrathea/internal/admin"
+	"github.com/scm2342/magrathea/internal/devclient"
 	"github.com/scm2342/magrathea/internal/devfeature"
 	"github.com/scm2342/magrathea/internal/textsafe"
 	"google.golang.org/protobuf/encoding/protojson"
@@ -113,7 +114,8 @@ func (m *model) deviceView() []string {
 		"  Settings: "+map[bool]string{true: "custom (the advanced mode or your values; magrathea settings)",
 			false: "as the admin set them"}[st.GetCustomSettings()],
 	)
-	for _, l := range append(devfeature.Notices(st.GetUpdates(), st.GetUpdateRefused()), admin.IdleNotices(st, m.o.Now())...) {
+	for _, l := range append(append(devfeature.Notices(st.GetUpdates(), st.GetUpdateRefused()), admin.IdleNotices(st, m.o.Now())...),
+		devclient.DocumentNotices(st, m.o.Now())...) { // release 0.35 (plan 47 §4.3): the documents
 		out = append(out, stWarn.Render("  "+l))
 	}
 	out = append(out, "", section("CERTIFICATES"))

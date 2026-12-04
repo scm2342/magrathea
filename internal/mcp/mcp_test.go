@@ -173,6 +173,17 @@ func (f *fake) DNSRecords(context.Context) (string, []*apiv1.DNSRecord, error) {
 	return "home.internal", []*apiv1.DNSRecord{{Name: "gitlab", Type: "A", Value: "10.87.0.99", TtlS: 300}}, f.auth()
 }
 
+func (f *fake) Documents(context.Context, bool) ([]*apiv1.DocumentSummary, error) {
+	return []*apiv1.DocumentSummary{{Document: &apiv1.Document{Id: "doc_1", Type: "terms", Title: "Terms", Version: 2,
+		Required: true}, Accepted: 3, Waiting: 1, RestrictedDevices: 1}}, f.auth()
+}
+
+func (f *fake) DocumentStatus(context.Context, string, uint32) (*apiv1.GetDocumentStatusResponse, error) {
+	return &apiv1.GetDocumentStatusResponse{Document: &apiv1.Document{Id: "doc_1", Title: "Terms", Text: "Rules."},
+		Records: []*apiv1.ConsentRecord{{Login: "bob", Action: "accept", Version: 2, DeviceName: "bob-pc"}},
+		Waiting: []*apiv1.DocumentAccepter{{Login: "carol", Restricted: true}}}, f.auth()
+}
+
 func (f *fake) Routes(context.Context) ([]*apiv1.Route, error) {
 	return []*apiv1.Route{{Id: "rte_office", Name: "office", Cidrs: []string{"192.168.10.0/24"},
 		Gateways: []*apiv1.RouteGatewayInfo{{DeviceId: "dev_2", DeviceName: "db", Weight: 1, State: "active"}}}}, f.auth()
@@ -265,7 +276,7 @@ func TestLocal(t *testing.T) {
 func TestReadTools(t *testing.T) {
 	f := &fake{}
 	cs := connect2(t, f, Options{})
-	want := []string{"debug_compare_with_expected", "debug_get_logs", "debug_get_metrics", "debug_get_network",
+	want := []string{"consent_list_documents", "consent_status", "debug_compare_with_expected", "debug_get_logs", "debug_get_metrics", "debug_get_network",
 		"debug_get_state", "debug_list_clients", "device_status", "explain_reachability", "get_features", "get_metrics", "get_paths", "get_policy", "get_topology", "get_traces", "list_audit_events", "list_certificate_expiry",
 		"list_devices", "list_dns_records", "list_exit_nodes", "list_groups", "list_proposals", "list_revisions", "list_routes",
 		"list_server_nodes", "list_settings", "list_users", "preview_policy", "propose_device_approve", "propose_device_confirm", "propose_device_groups", "propose_device_rename",
@@ -288,6 +299,7 @@ func TestReadTools(t *testing.T) {
 		"list_devices":            {`"name":"db"`, `"ipv4":"10.87.0.16"`, `"owner":"profile:servers"`, `"server_node":true`},
 		"get_policy":              {`allow from user:alice to device:db tcp/22`, `"revision":4`},
 		"list_dns_records":        {`"zone":"home.internal"`, `"name":"gitlab"`},
+		"consent_list_documents":  {`"id":"doc_1"`, `"accepted":3`, `"restricted_users":1`},
 		"list_certificate_expiry": {`{"devices":[{"device":"db","remaining":"5h0m0s"`},
 	} {
 		out, isErr := call(t, cs, name, map[string]any{})

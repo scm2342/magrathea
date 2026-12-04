@@ -118,3 +118,30 @@ func TestPrefs(t *testing.T) {
 		t.Errorf("saved: %v %v", p, err)
 	}
 }
+
+// TestDocumentsEvent (release 0.35, plan 47 §4.3): a document that waits is an item with the warning sign (a
+// deadline) and a notification once a day; the click opens the page "Documents"; no title of the document (the lock
+// screen shows the notification).
+func TestDocumentsEvent(t *testing.T) {
+	var tr Tracker
+	now := time.Now()
+	st := connected()
+	st.DocumentsWaiting, st.DocumentsDeadlineMs = 1, now.Add(48*time.Hour).UnixMilli()
+	v, n := tr.Step(Snapshot{Status: st}, Prefs{}, now)
+	if len(v.Attention) != 1 || v.Attention[0].Page != "documents" || !strings.Contains(v.Attention[0].Text, "1 document to accept") {
+		t.Fatalf("the view: %+v", v)
+	}
+	if len(n) != 1 || n[0].Key != "documents" {
+		t.Fatalf("the notification: %v", n)
+	}
+	if _, n := tr.Step(Snapshot{Status: st}, Prefs{}, now.Add(time.Hour)); len(n) != 0 {
+		t.Errorf("again within a day: %v", n)
+	}
+	if _, n := tr.Step(Snapshot{Status: st}, Prefs{}, now.Add(25*time.Hour)); len(n) != 1 {
+		t.Errorf("not again after a day: %v", n)
+	}
+	st.DocumentsWaiting, st.DocumentsDeadlineMs = 0, 0
+	if v, _ := tr.Step(Snapshot{Status: st}, Prefs{}, now.Add(26*time.Hour)); len(v.Attention) != 0 {
+		t.Errorf("after the acceptance: %+v", v.Attention)
+	}
+}

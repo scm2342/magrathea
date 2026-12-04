@@ -37,6 +37,9 @@ type Backend interface {
 	Features(ctx context.Context) (*apiv1.ListFeaturesResponse, error)
 	ChangeSets(ctx context.Context, state apiv1.ChangeSetState) ([]*apiv1.GetChangeSetResponse, error)
 	DNSRecords(ctx context.Context) (string, []*apiv1.DNSRecord, error)
+	// The documents (release 0.35, plan 47 §4.6): read only; an AI tool does not accept for a person.
+	Documents(ctx context.Context, retired bool) ([]*apiv1.DocumentSummary, error)
+	DocumentStatus(ctx context.Context, id string, version uint32) (*apiv1.GetDocumentStatusResponse, error)
 	Routes(ctx context.Context) ([]*apiv1.Route, error)
 	ExitNodes(ctx context.Context) (*apiv1.ListExitNodesResponse, error)
 	Settings(ctx context.Context, device string) (*apiv1.ListSettingsResponse, error)
@@ -112,6 +115,11 @@ func NewServer(b Backend, o Options) *mcp.Server {
 	addRead(s, "list_proposals", "The change sets that wait for an approval, with the risk class and the effects that"+
 		" Magrathea calculated."+untrusted, t.proposals)
 	addRead(s, "list_dns_records", "The admin records of the overlay DNS zone.", t.dnsRecords)
+	addRead(s, "consent_list_documents", "The documents of the network (release 0.35: terms of use, announcements):"+
+		" the version, required or not, and how many users accepted, wait and are restricted. Read only: an AI tool"+
+		" can not accept a document for a person."+untrusted, t.consentList)
+	addRead(s, "consent_status", "One document: its current text, who accepted or withdrew it (time, user, device,"+
+		" version) and who did not accept the current version."+untrusted, t.consentStatus)
 	addRead(s, "list_routes", "The routes to site networks (plans/24): the networks, the gateways (with their owner:"+
 		" a device of a user or a service device), NAT or routed, and whether new connections from the site pass."+
 		" Policy rules give access with `route:<name>`.", t.listRoutes)
@@ -1223,6 +1231,86 @@ func (t *tools) getPaths(ctx context.Context, _ none) (LivePaths, error) {
 		out.Paths = append(out.Paths, LivePath{From: p.GetFrom(), To: p.GetTo(), Kind: p.GetKind(), Relay: p.GetRelay(),
 			Seen: timeText(p.GetSeenMs()), Source: p.GetSource(), Reporter: p.GetReporter(), Stale: p.GetStale(),
 			ShouldBeDirect: p.GetShouldBeDirect()})
+	}
+	return out, nil
+}
+
+// Document is a document of the network for an AI tool (plan 47 §4.6).
+type Document struct {
+	ID         string `json:"id"`
+	Type       string `json:"type"`
+	Title      string `json:"title"`
+	Version    uint32 `json:"version"`
+	Required   bool   `json:"required"`
+	Retired    bool   `json:"retired,omitempty"`
+	Accepted   uint32 `json:"accepted"`
+	Waiting    uint32 `json:"waiting"`
+	Restricted uint32 `json:"restricted_users"`
+}
+
+type Documents struct {
+	Documents []Document `json:"documents"`
+}
+
+func (t *tools) consentList(ctx context.Context, _ none) (Documents, error) {
+	ds, err := t.b.Documents(ctx, false)
+	if err != nil {
+		return Documents{}, err
+	}
+	out := Documents{Documents: []Document{}}
+	for _, s := range ds {
+		d := s.GetDocument()
+		out.Documents = append(out.Documents, Document{ID: d.GetId(), Type: d.GetType(), Title: d.GetTitle(),
+			Version: d.GetVersion(), Required: d.GetRequired(), Retired: d.GetRetiredMs() > 0, Accepted: s.GetAccepted(),
+			Waiting: s.GetWaiting(), Restricted: s.GetRestrictedDevices()})
+	}
+	return out, nil
+}
+
+type ConsentInput struct {
+	Document string `json:"document" jsonschema:"the ID of the document (doc_...)"`
+}
+
+type ConsentRecord struct {
+	Time    string `json:"time"`
+	Login   string `json:"login"`
+	Device  string `json:"device"`
+	Action  string `json:"action"`
+	Version uint32 `json:"version"`
+}
+
+type ConsentWaiting struct {
+	Login      string `json:"login"`
+	Deadline   string `json:"deadline,omitempty"`
+	Restricted bool   `json:"restricted"`
+}
+
+type ConsentStatus struct {
+	Document Document         `json:"document"`
+	Text     string           `json:"text"`
+	Records  []ConsentRecord  `json:"records"`
+	Waiting  []ConsentWaiting `json:"waiting"`
+}
+
+func (t *tools) consentStatus(ctx context.Context, in ConsentInput) (ConsentStatus, error) {
+	st, err := t.b.DocumentStatus(ctx, in.Document, 0)
+	if err != nil {
+		return ConsentStatus{}, err
+	}
+	d := st.GetDocument()
+	out := ConsentStatus{Document: Document{ID: d.GetId(), Type: d.GetType(), Title: d.GetTitle(), Version: d.GetVersion(),
+		Required: d.GetRequired(), Retired: d.GetRetiredMs() > 0}, Text: d.GetText(), Records: []ConsentRecord{},
+		Waiting: []ConsentWaiting{}}
+	for _, r := range st.GetRecords() {
+		out.Records = append(out.Records, ConsentRecord{Time: time.UnixMilli(r.GetTimeMs()).UTC().Format(time.RFC3339),
+			Login: r.GetLogin(), Device: r.GetDeviceName(), Action: r.GetAction(), Version: r.GetVersion()})
+	}
+	for _, w := range st.GetWaiting() {
+		cw := ConsentWaiting{Login: w.GetLogin(), Restricted: w.GetRestricted()}
+		if w.GetDeadlineMs() > 0 {
+			cw.Deadline = time.UnixMilli(w.GetDeadlineMs()).UTC().Format(time.RFC3339)
+		}
+		out.Waiting = append(out.Waiting, cw)
 	}
 	return out, nil
 }

@@ -1,0 +1,134 @@
+package io.github.scm2342.magrathea
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import java.text.DateFormat
+import java.util.Date
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+
+/**
+ * The documents of the network (release 0.35, plan 47): the list of this phone and its user, the text of a document
+ * (plain text in a Text: never HTML, no links), and the acceptance of the version that the screen showed.
+ */
+@Composable
+fun DocumentsScreen(app: MagratheaApp, onBack: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    var list by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
+    var open by remember { mutableStateOf<JSONObject?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    var notice by remember { mutableStateOf<String?>(null) }
+    var busy by remember { mutableStateOf(false) }
+    var reload by remember { mutableStateOf(0) }
+    BackHandler(enabled = open != null) { open = null }
+    fun run(op: () -> Unit) {
+        busy = true
+        scope.launch {
+            try {
+                withContext(Dispatchers.IO) { op() }
+                error = null
+            } catch (e: Exception) {
+                error = e.message
+            }
+            busy = false
+        }
+    }
+    LaunchedEffect(reload) {
+        try {
+            val j = withContext(Dispatchers.IO) { JSONObject(app.core.documents()) }
+            val a = j.optJSONArray("documents")
+            list = (0 until (a?.length() ?: 0)).map { a!!.getJSONObject(it) }
+            error = null
+        } catch (e: Exception) {
+            error = e.message
+        }
+    }
+    Column(Modifier.padding(16.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        val doc = open
+        ScreenHeader(doc?.optString("title") ?: "Documents", if (doc != null) ({ open = null }) else onBack)
+        error?.let { ErrorText(it) }
+        notice?.let { Text(it) }
+        if (doc != null) {
+            // The hash of the shown version goes with the acceptance: a later version is not accepted by mistake.
+            val hashHex = android.util.Base64.decode(doc.optString("hash"), android.util.Base64.DEFAULT)
+                .joinToString("") { "%02x".format(it) }
+            Text("${doc.optString("type")}, version ${doc.optLong("version")}", style = MaterialTheme.typography.bodySmall)
+            Card(Modifier.fillMaxWidth()) {
+                Text(doc.optString("text"), Modifier.padding(12.dp))
+            }
+            val accepted = list.any { it.optString("documentId") == doc.optString("id") && it.optLong("acceptedMs") > 0 }
+            if (accepted) {
+                Text("You accepted this version.")
+                OutlinedButton(enabled = !busy, onClick = {
+                    run {
+                        app.core.withdrawDocument(doc.optString("id"))
+                        notice = "Withdrawn. A required document restricts your devices at the next step."
+                        open = null
+                        reload++
+                    }
+                }) { Text("Withdraw my acceptance") }
+            } else {
+                Button(enabled = !busy, onClick = {
+                    run {
+                        app.core.acceptDocument(doc.optString("id"), hashHex)
+                        notice = "Accepted."
+                        open = null
+                        reload++
+                    }
+                }) { Text("I accept this version") }
+                Text("The phone signs the acceptance with its key. The server nodes record the version and the time.",
+                    style = MaterialTheme.typography.bodySmall)
+            }
+            return@Column
+        }
+        if (list.isEmpty()) Text("No documents.")
+        list.forEach { d ->
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(d.optString("title"))
+                    Text(state(d), style = MaterialTheme.typography.bodySmall)
+                    OutlinedButton(enabled = !busy, onClick = {
+                        run {
+                            val j = JSONObject(app.core.document(d.optString("documentId")))
+                            open = j
+                        }
+                    }) { Text("Read") }
+                }
+            }
+        }
+    }
+}
+
+private fun state(d: JSONObject): String {
+    val fmt = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT)
+    val accepted = d.optString("acceptedMs").toLongOrNull() ?: 0
+    val deadline = d.optString("deadlineMs").toLongOrNull() ?: 0
+    return when {
+        accepted > 0 -> "Accepted ${fmt.format(Date(accepted))}"
+        d.optBoolean("restricted") -> "Your devices are restricted: accept it"
+        deadline > 0 && deadline < System.currentTimeMillis() -> "Accept it now"
+        deadline > 0 -> "Accept it before ${fmt.format(Date(deadline))}"
+        else -> "Not accepted (optional)"
+    }
+}

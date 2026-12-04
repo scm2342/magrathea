@@ -85,5 +85,16 @@ magrathea admin consent export <doc> -format csv   # or json
   (`magrathea consent list`).
 - The audit log has the events `consent.accept` and `consent.withdraw`.
 
-Not in release 0.35: the page "Documents" of the web GUI, the views of the TUI, the tray and the Android app, and the
-MCP tools (plan 47 step b), the metrics and the webhook events of the documents.
+## The frontends
+
+- The web GUI: the page "Documents" (group "My device"): the own documents (read, accept, withdraw) and, for the
+  reading roles, the documents of the network with their counts, "Publish a document", "Required", "Retire",
+  "Enforce now", who accepted, and "Export the signed records".
+- The tray: the event "A document waits for your acceptance" (a warning sign before a deadline, a notification once
+  a day; on the page "Desktop"); a click opens the page "Documents".
+- The TUI and the page "This device" of the web GUI: the line about the documents that wait.
+- The Android app: the tab Settings, "Documents" (read, accept, withdraw), and a card on the tab Home.
+- MCP: `consent_list_documents` and `consent_status` (read only: an AI tool can not accept for a person).
+
+Not in release 0.35: a view of the documents of the network in the TUI, a step of the documents in the guided
+onboarding (the grace period starts at the join), the metrics and the webhook events of the documents.

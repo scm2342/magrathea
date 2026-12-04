@@ -20,6 +20,8 @@ magrathea consent withdraw <document>
 - You can withdraw your acceptance. For a required document, your devices are then restricted at the next step (about
   one hour): the command asks first.
 - On the minimal build `magrathea-agent` (Alpine), accept on another device of yours.
+- The same in the web GUI (the page "Documents") and in the Android app (the tab Settings, "Documents"). The tray
+  shows a notice when a document waits.
 
 The admins see who accepted which version and when. Refer to [Security and privacy](security.md) for what the admins
 can see.

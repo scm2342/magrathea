@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"github.com/scm2342/magrathea/internal/admin"
+	"github.com/scm2342/magrathea/internal/devclient"
 	"html/template"
 	"io/fs"
 	"net/http"
@@ -383,7 +384,7 @@ func (s *Server) renderDevice(w http.ResponseWriter, r *http.Request, forget *fo
 		d.Error = joinErr(d.Error, "status: "+err.Error())
 	}
 	p := &devicePage{Status: st, Updates: append(devfeature.Notices(st.GetUpdates(), st.GetUpdateRefused()),
-		admin.IdleNotices(st, s.o.Now())...)} // release 0.28: the idle limit and the confirmation limit
+		append(admin.IdleNotices(st, s.o.Now()), devclient.DocumentNotices(st, s.o.Now())...)...)} // releases 0.28, 0.35
 	now := s.o.Now()
 	for _, c := range st.GetCertificates() {
 		until := time.UnixMilli(c.GetNotAfterMs())

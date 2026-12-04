@@ -1,0 +1,92 @@
+package mobile
+
+// The documents in the app (release 0.35, plan 47 step b): the list of this phone and its user, the text of the
+// current version (checked against its hash), and the acceptance or the withdrawal (signed by the Keystore key of
+// the phone, with the session).
+
+import (
+	"context"
+	"encoding/hex"
+	"errors"
+	"strings"
+	"time"
+
+	"google.golang.org/protobuf/encoding/protojson"
+
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
+	"github.com/scm2342/magrathea/internal/admin"
+	"github.com/scm2342/magrathea/internal/devclient"
+)
+
+// Documents returns the documents of this phone and its user (JSON of magrathea.api.v1.ListOwnDocumentsResponse).
+func (c *Core) Documents() (string, error) {
+	var out *apiv1.ListOwnDocumentsResponse
+	err := c.withClient(func(ctx context.Context, cl *admin.Client) error {
+		ds, err := cl.OwnDocuments(ctx)
+		out = &apiv1.ListOwnDocumentsResponse{Documents: ds}
+		return err
+	})
+	if err != nil {
+		return "", err
+	}
+	b, err := protojson.Marshal(out)
+	return string(b), err
+}
+
+// Document returns the current version of a document (JSON of magrathea.api.v1.Document; the hash as hex in
+// "hashHex" is not part of it: Kotlin reads "hash" as base64).
+func (c *Core) Document(id string) (string, error) {
+	var d *apiv1.Document
+	err := c.withClient(func(ctx context.Context, cl *admin.Client) (err error) {
+		d, err = cl.Document(ctx, id, nil)
+		return err
+	})
+	if err != nil {
+		return "", err
+	}
+	b, err := protojson.Marshal(d)
+	return string(b), err
+}
+
+// AcceptDocument accepts the version with the hash (hex) that the screen showed; WithdrawDocument withdraws.
+func (c *Core) AcceptDocument(id, hashHex string) error {
+	hash, err := hex.DecodeString(hashHex)
+	if err != nil || len(hash) == 0 {
+		return errors.New("the hash of the version")
+	}
+	return c.withClient(func(ctx context.Context, cl *admin.Client) error {
+		d, err := cl.Document(ctx, id, nil)
+		if err != nil {
+			return err
+		}
+		if hex.EncodeToString(d.GetHash()) != hashHex {
+			return errors.New("the document changed since you read it: read the new version")
+		}
+		return cl.Consent(ctx, id, hash, false)
+	})
+}
+
+func (c *Core) WithdrawDocument(id string) error {
+	return c.withClient(func(ctx context.Context, cl *admin.Client) error {
+		d, err := cl.Document(ctx, id, nil)
+		if err != nil {
+			return err
+		}
+		return cl.Consent(ctx, id, d.GetHash(), true)
+	})
+}
+
+// DocumentNotices returns the text about the documents that wait (release 0.35, plan 47 section 4.3) for a status (the
+// JSON of Status); empty: none. The app shows it on the tab Home.
+func DocumentNotices(statusJSON string) string {
+	st := &localv1.GetStatusResponse{}
+	if protojson.Unmarshal([]byte(statusJSON), st) != nil {
+		return ""
+	}
+	lines := devclient.DocumentNotices(st, time.Now())
+	for i, l := range lines {
+		lines[i] = strings.TrimSuffix(l, " (magrathea consent list)")
+	}
+	return strings.Join(lines, "\n")
+}
