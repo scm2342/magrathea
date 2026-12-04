@@ -76,14 +76,18 @@ gets a small policy module, and the plan records it; the units do not turn SELin
 - Only `magrathea-agent` (apk). Alpine has OpenRC, not systemd.
 - An OpenRC service `magrathea` runs `magrathea service` (question 310): root supervises the agent (the user
   magrathea, only `CAP_NET_BIND_SERVICE`) and Nebula (the user magrathea-nebula with the group magrathea, only
-  `CAP_NET_ADMIN`), as the systemd units. Nebula runs while the configuration exists and the file `disconnected` does
-  not; the agent (`-nebula-supervised`) writes the file and waits for the control socket. A crash of the agent does not
-  stop Nebula (ADR-0009). The output goes into `/var/log/magrathea.log` (`supervise-daemon`), not through a pipe.
+  `CAP_NET_ADMIN`). Nebula runs while the configuration exists and the files `disconnected` and `forgotten` do not
+  (S-96); the agent (`-nebula-supervised`) writes the file and waits for the control socket. A crash of the agent does
+  not stop Nebula (ADR-0009). The output goes to syslog (`output_logger`, S-98), not through a pipe.
+- **The second conflict (SR-2026-12-04, question 316):** the supervisor is a root process for the whole time, and
+  the children have only a part of the sandbox of the units: `no_new_privs`, a reduced bounding set and the umask
+  0027 (S-100); no read-only system, no system call filter, no private devices. Accepted for Alpine; the
+  documentation of the installation says it.
 - **The conflict (ADR-0002):** without systemd credentials, the keys of the device are plain files (mode 0600 and
   0640); the posture report shows `key_protection: none`. The owner accepted this on 2026-12-03; the documentation of
   the installation says it. IDEA-0032 has the seal to the TPM without systemd.
 - Without logind, polkit has no active local session: root and the members of `magrathea-users` use the agent
-  socket. The VM test checks that another user is refused.
+  socket. The VM test checks that another user is refused (S-107).
 
 ### 2.5 The VM tests
 
@@ -91,7 +95,7 @@ gets a small policy module, and the plan records it; the units do not turn SELin
   The images are fixed-output derivations (URL and hash). A cloud-init seed (NoCloud) gives an SSH key; the node of
   the test drives the guest through SSH. A Magrathea server node is a normal node of the test.
 - The test of each distribution: the installation of the package from the build, the units or the OpenRC service,
-  the join (with a join file, and through the agent socket as a member of `magrathea-users`), the tunnel to the
+  the join (with a join file, through the agent socket), the tunnel to the
   server node, the disconnect and the connect, an update to a second build of the package (the restart of the
   units), the removal (the state stays), and a host with `magrathea install` (the package stops).
 - Fedora: the same in the SELinux mode enforcing, and no AVC denial in the audit log.

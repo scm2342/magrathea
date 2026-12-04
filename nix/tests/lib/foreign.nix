@@ -154,7 +154,7 @@
                                       "journalctl --no-pager -n 60 -u 'magrathea-*'; systemctl --failed --no-pager; "
                                       "systemctl status --no-pager 'magrathea-*' | head -n 60; "
                                       "(command -v pkcheck && echo polkit installed) || echo no polkit; "
-                                      "else tail -n 80 /var/log/magrathea.log; rc-status; ps -o user,pid,args; fi")
+                                      "else grep magrathea /var/log/messages | tail -n 80; rc-status; ps -o user,pid,args; fi")
         print(f"===== the guest (rc {rc}) =====\n{out}\n=====")
   '';
 }

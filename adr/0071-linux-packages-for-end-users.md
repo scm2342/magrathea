@@ -1,6 +1,7 @@
 # ADR-0071: Linux packages for end users
 
-- Status: Accepted
+- Status: Accepted; the process model of Alpine ("the agent runs Nebula as its child") is replaced by the decision
+  of question 310 (2026-12-03): the root supervisor `magrathea service` (plan 42 §2.4; SR-2026-12-04, S-107)
 - Date: 2026-12-03
 
 ## Context

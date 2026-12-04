@@ -120,7 +120,8 @@ func agentUsage(text string) string {
 		}
 	}
 	text = strings.Join(out, "\n")
-	text = strings.NewReplacer(" [-server]:", ":", " [-server] [-purge]:", " [-purge]:").Replace(text) // no server here
+	text = strings.NewReplacer(" [-server | -edge] [-without-polkit]:", " [-without-polkit]:", " [-server | -edge] [-purge]:",
+		" [-purge]:").Replace(text) // no server and no edge here
 	return text + "\nThis is the minimal build magrathea-agent: the full build has the server, the admin commands, " +
 		"the TUI, the web GUI, the tray and MCP.\n"
 }
@@ -142,8 +143,8 @@ Commands for a device without systemd units (end-user mode):
 
 Installation with systemd:
   tunnel    close a tunnel of this device: tunnel close <peer> | tunnel close -all (needs the agent socket; release 0.28)
-  install   sudo magrathea install [-server]: users, units and the commands magrathea-join, magrathea-server-init, magrathea-server-join
-  uninstall sudo magrathea uninstall [-server] [-purge]: remove the installation (-purge: also the state, the users)
+  install   sudo magrathea install [-server | -edge] [-without-polkit]: users, units and the commands magrathea-join, magrathea-server-init, magrathea-server-join
+  uninstall sudo magrathea uninstall [-server | -edge] [-purge]: remove the installation (-purge: also the state, the users)
 
 Commands:
   nebula    run the Nebula data plane (-config <file>), or control it (-config <file> ctl <command>)

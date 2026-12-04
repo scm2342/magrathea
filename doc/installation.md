@@ -39,8 +39,9 @@ All of them run the same two processes: Nebula and the Magrathea process (refer 
 daemon runs as root: Nebula has only `CAP_NET_ADMIN`, the agent and the node have only `CAP_NET_BIND_SERVICE` (the
 overlay DNS on port 53), and the signer of a node has no privileges. Only the one-time units that make the wrapping
 keys (`magrathea-agent-key`, `magrathea-signer-key`, ADR-0062) run as root, for `systemd-creds`; they write each file
-as a new file and have a sandbox too. Use one way for each host. `magrathea up`
-refuses to start when the systemd units run.
+as a new file and have a sandbox too. Two exceptions: without systemd, a root process starts the two processes and
+stays: `magrathea up`, and on Alpine the supervisor `magrathea service` (below). Use one way for each host.
+`magrathea up` refuses to start when the systemd units run.
 
 ## Get the release
 
@@ -50,8 +51,8 @@ before you use the binary:
 ```sh
 minisign -Vm SHA256SUMS -P RWTKfJh+BtQAflNta1hU8IbuOMJnuGvONiFbWCAJ+yUZm9lJAkMUpGHu
 sha256sum -c --ignore-missing SHA256SUMS
-tar xzf magrathea-0.25.0-linux-amd64.tar.gz
-cd magrathea-0.25.0-linux-amd64
+tar xzf magrathea-<version>-linux-amd64.tar.gz
+cd magrathea-<version>-linux-amd64
 ```
 
 - `minisign -Vm …` checks that the release key signed the list of checksums. The public key is also in
@@ -79,6 +80,28 @@ The packages need polkit (`polkitd` on Debian and Ubuntu, `polkit` on Fedora; th
 agent uses it to stop and start Nebula (`magrathea disconnect` and `connect`) and to set the overlay DNS. The cloud
 image of Fedora 43 does not have it.
 
+- The package does the steps of `magrathea install` for a device: the users and groups (`systemd-sysusers`), the
+  units in `/usr/lib/systemd/system`, the polkit files, and the encrypted device keys (ADR-0062). The agent starts at
+  once in the mode "not joined": a user at the screen joins with the tray or the web GUI ([Join a
+  device](user/join.md#the-guided-way-release-031)), or `sudo magrathea-join <join file>`.
+- An update (`apt install` of a newer package) restarts the agent and Nebula: the tunnels stop for some seconds.
+- The packages have only the units of a device. A server node and the edge use `magrathea install -server` or
+  `-edge`, or the NixOS module.
+- A host with an installation of `magrathea install` refuses the package: run `sudo magrathea uninstall` first (it
+  keeps the state), then install the package.
+- The package manager updates the packages (Magrathea does not update itself).
+- `apt purge` also deletes the state (`/var/lib/magrathea`) and the files of a declarative join
+  (`/etc/magrathea/join.mgjoin`, `join.env`), not other files in `/etc/magrathea` (for example `edge.yaml` of the
+  edge). It keeps the state while the other package or the units of `magrathea install` use it.
+- `magrathea install` and `uninstall` of a device refuse a host with the package (from release 0.34): use the package
+  manager. `-server` and `-edge` are not affected.
+
+Tested in the VM tests `pkg-debian`, `pkg-ubuntu` and `pkg-fedora` (SELinux enforcing, no denial): the
+installation, the join, the encrypted keys, the tunnel, disconnect and connect, an update, the removal and a new
+installation (and on Debian the purge), the minimal package and the change between the two packages, and the
+refusals on a host with `magrathea install` and of `magrathea install` on a host with the package. The installation
+through a software center is not tested.
+
 ### Alpine (OpenRC)
 
 Alpine has no systemd: it gets only the minimal build, as the apk package `magrathea-agent` (question 302). The
@@ -90,9 +113,16 @@ apk add --allow-untrusted ./magrathea-agent_0.34.0_pre1_x86_64.apk
 magrathea-join <join file>                  # through the running agent; or -yes -name <device>
 ```
 
-- The OpenRC service `magrathea` (at boot, started at once) runs `magrathea service`: root supervises the agent (the
-  user `magrathea`) and Nebula (the user `magrathea-nebula`), as the systemd units do. The log is
-  `/var/log/magrathea.log`. `magrathea disconnect` and `connect` operate as on systemd.
+`magrathea-join` joins only through the running agent (the agent makes the keys as the user `magrathea`); when the
+service does not run, the join fails and writes nothing (release 0.34, S-97).
+
+- The OpenRC service `magrathea` (at boot, started at once) runs `magrathea service`: a supervisor that runs as root
+  for the whole time. It starts the agent as the user `magrathea` (only `CAP_NET_BIND_SERVICE`) and Nebula as the user
+  `magrathea-nebula` (only `CAP_NET_ADMIN`), with `no_new_privs`, a reduced capability bounding set and the umask
+  0027 (release 0.34). The other parts of the sandbox of the systemd units are not there (a read-only system, the
+  system call filter, private devices): this is accepted for Alpine (plan 42). The output goes to syslog (the tag
+  `magrathea`; busybox `syslogd` rotates `/var/log/messages`). `magrathea disconnect`, `connect` and "Forget network"
+  operate as on systemd.
 - **The device keys are plain files** (`/var/lib/magrathea/keys`, mode 0600 and 0640): without systemd there are no
   systemd credentials (ADR-0062). A copy of the disk can use the keys; the device reports `key_protection: none`. This
   is accepted for 0.34 (ADR-0071); a seal to the TPM without systemd is an idea (IDEA-0032).
@@ -100,22 +130,10 @@ magrathea-join <join file>                  # through the running agent; or -yes
   overlay addresses, port 53; use it in `/etc/resolv.conf` if you want the names.
 - No polkit: root and the members of `magrathea-users` use the agent socket.
 
-- The package does the steps of `magrathea install` for a device: the users and groups (`systemd-sysusers`), the
-  units in `/usr/lib/systemd/system`, the polkit files, and the encrypted device keys (ADR-0062). The agent starts at
-  once in the mode "not joined": a user at the screen joins with the tray or the web GUI ([Join a
-  device](user/join.md#the-guided-way-release-031)), or `sudo magrathea-join <join file>`.
-- An update (`apt install` of a newer package) restarts the agent and Nebula: the tunnels stop for some seconds.
-- The packages have only the units of a device. A server node and the edge use `magrathea install -server` or
-  `-edge`, or the NixOS module.
-- A host with an installation of `magrathea install` refuses the package: run `sudo magrathea uninstall` first (it
-  keeps the state), then install the package.
-- The packages do not use the self-update of the cluster; the package manager updates them.
+Tested in the VM test `pkg-alpine`: the join only through the agent, the users and the restrictions of the
+processes, the plain keys, the log in syslog, disconnect and connect, a crash of the agent (Nebula continues), an
+update, the removal and "Forget network".
 
-Tested in the VM tests `pkg-debian`, `pkg-ubuntu` and `pkg-fedora` (SELinux enforcing, no denial): the
-installation, the join, the encrypted keys, the tunnel, disconnect and connect, an update, the removal (and on Debian
-the purge), the minimal package, and the refusal on a host with `magrathea install`; and in `pkg-alpine`: the users of
-the processes, the plain keys, disconnect and connect, a crash of the agent (Nebula continues), an update and the
-removal. The installation through a software center is not tested.
 
 ## The minimal build for devices (release 0.33)
 
@@ -197,7 +215,7 @@ sudo usermod -a -G magrathea-users alice
 
 ```nix
 {
-  inputs.magrathea.url = "git+https://<repository URL>?ref=refs/tags/v0.25.0";
+  inputs.magrathea.url = "git+https://<repository URL>?ref=refs/tags/v<version>";
 
   outputs = { nixpkgs, magrathea, ... }: {
     nixosConfigurations.myhost = nixpkgs.lib.nixosSystem {

@@ -39,7 +39,7 @@ func installMain(fs *flag.FlagSet, x cmdIO) func() int {
 		"(then disconnect, connect and the overlay DNS do not work; question 312)")
 	return func() int {
 		if fs.NArg() != 0 || (*joinFile != "" && (*server || *edgeRole || *fingerprint == "")) || (*server && *edgeRole) {
-			fmt.Fprintln(stderr, "usage: magrathea install [-server | -edge] [-bin-dir /usr/local/bin] [-runtime]\n"+
+			fmt.Fprintln(stderr, "usage: magrathea install [-server | -edge] [-without-polkit] [-bin-dir /usr/local/bin] [-runtime]\n"+
 				"       magrathea install -join-file <file> -fingerprint <hex> [-join-name <name>] [-bin-dir …] [-runtime]")
 			return 2
 		}
@@ -57,6 +57,9 @@ func installMain(fs *flag.FlagSet, x cmdIO) func() int {
 		fail := func(err error) int {
 			fmt.Fprintf(stderr, "magrathea install: %v\n", err)
 			return 1
+		}
+		if err := packageRefusal(*edgeRole || *server, "install"); err != nil {
+			return fail(err)
 		}
 		if os.Geteuid() != 0 {
 			return fail(errors.New("root is necessary: sudo magrathea install"))
@@ -279,6 +282,23 @@ var roleUnits = map[bool][]string{false: {"magrathea-nebula", "magrathea-agent"}
 
 // oneshotUnits are the units of a role without a path unit: the wrapping key of the signer (ADR-0049), the
 // declarative join of a device (plan 31, question 171), the wrapping keys of the device keys (ADR-0062).
+// packageUnit is a unit of the deb and rpm packages (plan 42): they have their units in /usr/lib/systemd/system.
+var packageUnit = "/usr/lib/systemd/system/magrathea-agent.service"
+
+// packageRefusal refuses install and uninstall of a device on a host with the package (S-106): units in /etc would
+// override the units of the package, and uninstall -purge would delete its state. A server node and the edge have
+// other units and other state (other means true).
+func packageRefusal(other bool, verb string) error {
+	if other {
+		return nil
+	}
+	if _, err := os.Stat(packageUnit); err == nil {
+		return fmt.Errorf("this host has the package of Magrathea (%s): use the package manager, not `magrathea %s` "+
+			"(apt remove or dnf remove; the state stays)", packageUnit, verb)
+	}
+	return nil
+}
+
 // polkitPresent tells whether the polkit daemon is on the host: systemd knows the unit polkit.service (Debian,
 // Ubuntu, Fedora, NixOS). A masked unit counts as missing.
 func polkitPresent() (bool, string) {
@@ -440,6 +460,9 @@ func uninstallMain(fs *flag.FlagSet, x cmdIO) func() int {
 		fail := func(err error) int {
 			fmt.Fprintf(stderr, "magrathea uninstall: %v\n", err)
 			return 1
+		}
+		if err := packageRefusal(*edgeRole || *server, "uninstall"); err != nil {
+			return fail(err)
 		}
 		if os.Geteuid() != 0 {
 			return fail(errors.New("root is necessary: sudo magrathea uninstall"))

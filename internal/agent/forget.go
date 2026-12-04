@@ -109,7 +109,7 @@ func (a *Agent) Forget(ctx context.Context, network string, localOnly bool, osUs
 	}
 	if a.opt.Switcher == nil { // S-79: the agent can not stop Nebula in this mode
 		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("agent: this mode can not stop Nebula "+
-			"(no -nebula-unit or -nebula-pid): stop Nebula and the agent, then delete the data directory"))
+			"(no -nebula-unit, -nebula-pid or -nebula-supervised): stop Nebula and the agent, then delete the data directory"))
 	}
 	if strings.TrimSpace(network) != a.state.NetworkName {
 		return nil, connect.NewError(connect.CodeInvalidArgument,

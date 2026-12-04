@@ -70,7 +70,14 @@ func joinMain(fs *flag.FlagSet, x cmdIO) func() int {
 	claimEmail := fs.String("claim-email", "", "-request: your e-mail address for the approver (not verified)")
 	agentSocket := fs.String("agent-socket", "", "join through this agent `socket` when the agent runs in the mode "+
 		"\"not joined\" (the agent makes the keys, encrypted with its credentials; magrathea-join uses it, S-64)")
+	agentOnly := fs.Bool("agent-only", false, "with -agent-socket: join only through the agent; fail when no agent "+
+		"answers in the mode \"not joined\" (the magrathea-join of the OpenRC service runs as root, S-97)")
 	return func() int {
+		if *agentOnly && (*agentSocket == "" || *idp != "" || *device || *web || *request) {
+			fmt.Fprintln(stderr, "magrathea join: -agent-only needs -agent-socket and the join text (not -idp, -device, "+
+				"-web or -request)")
+			return 2
+		}
 		if fs.NArg() > 1 || (*joinFD > 2 && fs.NArg() == 1) || (*request && (*idp != "" || *device || *web)) {
 			fmt.Fprintln(stderr, "usage: magrathea join [-name <device>] [-yes | -fingerprint <hex>] [-idp <name>] [-device] "+
 				"[-web] [-no-browser] [-request [-claim-name <text>] [-claim-email <text>]] "+
@@ -119,6 +126,11 @@ func joinMain(fs *flag.FlagSet, x cmdIO) func() int {
 				Input: input, Name: *name, Fingerprint: *fingerprint, Yes: *yes, Interactive: interactive,
 				Browser: !*noBrowser && (os.Getenv("DISPLAY") != "" || os.Getenv("WAYLAND_DISPLAY") != "")}); ok {
 				return code
+			}
+			if *agentOnly {
+				fmt.Fprintf(stderr, "magrathea join: no agent answers in the mode \"not joined\" on %s: start the service "+
+					"(rc-service magrathea start), or the device joined already (magrathea status)\n", *agentSocket)
+				return 1
 			}
 		}
 		text := fs.Arg(0)

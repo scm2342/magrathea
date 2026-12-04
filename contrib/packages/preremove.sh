@@ -7,6 +7,16 @@ case "$1" in
 remove | 0) ;;
 *) exit 0 ;;
 esac
+# rpm: a change to the other package (dnf swap) installs it first; then both are installed, and its units must stay
+# (S-105).
+if [ "$1" = 0 ] && rpm -q magrathea >/dev/null 2>&1 && rpm -q magrathea-agent >/dev/null 2>&1; then
+  exit 0
+fi
+# deb: the next installation (also of the same package, with the old version in configure) enables the units again
+# (S-105).
+if [ "$1" = remove ] && [ -d /var/lib/magrathea ]; then
+  : >/var/lib/magrathea/package-removed
+fi
 [ -d /run/systemd/system ] || exit 0
 systemctl disable --now magrathea-agent.path magrathea-nebula.path magrathea-agent.service \
   magrathea-agent-join.service >/dev/null 2>&1 || true

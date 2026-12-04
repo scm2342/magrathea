@@ -2,7 +2,8 @@
 # OpenRC service runs `magrathea service`: root supervises the agent (the user magrathea) and Nebula (the user
 # magrathea-nebula). The test installs the package, joins, checks the users of the processes and the plain key files
 # (no systemd credentials; question 302), disconnects and connects, kills the agent (Nebula continues), updates,
-# restarts the service, and removes the package (the state stays).
+# restarts the service, and removes the package (the state stays). SR-2026-12-04: the join only through the agent
+# (S-97), the restrictions of the children (S-100), the log in syslog (S-98), "Forget network" (S-96).
 {
   magratheaModule,
   magrathea,
@@ -57,6 +58,15 @@
             host.wait_until_succeeds(GUEST_SSH + " test -S /run/magrathea-agent/agent.sock", timeout=30)
             assert user_of("magrathea [a]gent") == "magrathea"
 
+        with subtest("magrathea-join without a running agent fails and writes nothing (S-97)"):
+            guest_succeed(host, "rc-service magrathea stop")
+            rc, out = guest_execute(host, "magrathea-join -yes -name guest /tmp/owner.mgjoin 2>&1")
+            print(out)
+            assert rc != 0 and "no agent answers" in out, (rc, out)
+            guest_succeed(host, "test ! -e /var/lib/magrathea/agent.json && test ! -e /var/lib/magrathea/keys")
+            guest_succeed(host, "rc-service magrathea start")
+            host.wait_until_succeeds(GUEST_SSH + " test -S /run/magrathea-agent/agent.sock", timeout=30)
+
         with subtest("the join, the tunnel, the users of the processes, the plain key files"):
             print(guest_succeed(host, "magrathea-join -yes -name guest /tmp/owner.mgjoin"))
             host.wait_until_succeeds(GUEST_SSH + " " + overlay, timeout=120)
@@ -68,6 +78,30 @@
             print(out)
             guest_succeed(host, "test -f /var/lib/magrathea/keys/nebula.key && test -f /var/lib/magrathea/keys/signing.key")
             guest_succeed(host, "test $(stat -c %a /var/lib/magrathea/keys/signing.key) = 600")
+
+        with subtest("the restrictions of the children (S-100) and the log in syslog (S-98)"):
+            for pattern in ("magrathea [a]gent", "magrathea [n]ebula"):
+                st = guest_succeed(host, f"grep -E '^(NoNewPrivs|CapBnd|Umask)' /proc/$(pgrep -f '{pattern}' | head -n 1)/status")
+                print(pattern, st)
+                assert re.search(r"NoNewPrivs:\s+1", st), st
+                assert re.search(r"Umask:\s+0027", st), st
+                found = re.search(r"CapBnd:\s+(\S+)", st)
+                assert found is not None, st
+                assert int(found.group(1), 16) & (1 << 21) == 0, st  # no CAP_SYS_ADMIN in the bounding set
+            # The lines of the service: the facility daemon and the tag magrathea (not the log of doas).
+            for _ in range(30):
+                if guest_execute(host, "grep -qE 'daemon[.](info|err) magrathea' /var/log/messages")[0] == 0:
+                    break
+                host.sleep(1)
+            else:
+                raise AssertionError("no line of the service in syslog")
+            print(guest_succeed(host, "grep -E 'daemon[.](info|err) magrathea' /var/log/messages | tail -n 5"))
+            guest_succeed(host, "test ! -e /var/log/magrathea.log")
+
+        with subtest("without polkit, a user outside magrathea-users is refused at the agent socket (S-107)"):
+            rc, out = guest_execute(host, "su -s /bin/sh nobody -c 'magrathea status' 2>&1")
+            print(out)
+            assert rc != 0 and "permission denied" in out.lower(), out
 
         with subtest("disconnect and connect"):
             guest_succeed(host, "magrathea disconnect")
@@ -98,6 +132,13 @@
             assert "magrathea forget" in out, out
             guest_succeed(host, "! pgrep -f 'usr/bin/[m]agrathea'")
             guest_succeed(host, "test -f /var/lib/magrathea/agent.json")
+
+        with subtest("Forget network: the supervisor stops Nebula (S-96)"):
+            print(guest_succeed(host, "apk add --allow-untrusted /tmp/magrathea-agent-update.apk"))
+            host.wait_until_succeeds(GUEST_SSH + " " + overlay, timeout=120)
+            print(guest_succeed(host, "magrathea forget -network home 2>&1"))
+            guest_succeed(host, "! pgrep -f 'magrathea [n]ebula'")
+            guest_succeed(host, "test ! -e /var/lib/magrathea/keys/nebula.key")
     except Exception:
         guest_diagnose(host)
         raise

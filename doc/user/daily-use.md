@@ -95,7 +95,8 @@ the next start of the agent.
 
 The TUI has the key `F` in "This device", the web GUI has the card "Forget network" on "This device", and the tray has
 "Forget network…" (it opens this card). On Android, "Block connections without VPN" stays on after "Forget network":
-the screen says it, because other apps then have no internet until you turn it off ([Android](android.md)). Tested in the VM test `forget`; the TUI, the web GUI and the tray: unit tests.
+the screen says it, because other apps then have no internet until you turn it off ([Android](android.md)). Tested
+in the VM test `forget`; the TUI, the web GUI and the tray: unit tests.
 
 ## Your devices
 

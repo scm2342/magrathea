@@ -6,16 +6,18 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-
 	"log/slog"
 	"os"
 	"os/exec"
 	"os/signal"
 	"os/user"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"syscall"
 	"time"
+
+	"golang.org/x/sys/unix"
 
 	"github.com/scm2342/magrathea/internal/nebulactl"
 )
@@ -80,6 +82,10 @@ func serviceMain(fs *flag.FlagSet, x cmdIO) func() int {
 		if err := serviceTun(); err != nil {
 			return fail(err)
 		}
+		// S-100: the restrictions of the units that a process can set itself; the children inherit them.
+		if err := serviceHarden(); err != nil {
+			return fail(err)
+		}
 		env := []string{"PATH=/usr/sbin:/usr/bin:/sbin:/bin", "HOME=" + *dir}
 		startAgent := func() (*exec.Cmd, chan error, error) {
 			c := exec.Command(self, "agent", "-dir", *dir, "-nebula-socket", *nebulaSock, "-nebula-socket-group", "magrathea",
@@ -105,36 +111,52 @@ func serviceMain(fs *flag.FlagSet, x cmdIO) func() int {
 			return fail(err)
 		}
 		log.Info("magrathea service started", "dir", *dir, "agent", agentCmd.Process.Pid)
-		backoff := time.Second
+		var backoff time.Duration
+		started, restartAt := time.Now(), time.Time{}
 		tick := time.NewTicker(500 * time.Millisecond)
 		defer tick.Stop()
 		for {
 			select {
 			case <-sigs:
-				_ = agentCmd.Process.Signal(syscall.SIGTERM)
-				select {
-				case <-agentDone:
-				case <-time.After(10 * time.Second):
-					_ = agentCmd.Process.Kill()
-					<-agentDone
+				if agentCmd != nil {
+					_ = agentCmd.Process.Signal(syscall.SIGTERM)
+					select {
+					case <-agentDone:
+					case <-time.After(10 * time.Second):
+						_ = agentCmd.Process.Kill()
+						<-agentDone
+					}
 				}
 				n.stop()
 				log.Info("magrathea service stopped")
 				return 0
 			case err := <-agentDone:
-				// The agent stopped (a crash, or after "Forget network"): Nebula continues; the agent starts again.
+				// The agent stopped (a crash, or after "Forget network"): Nebula continues; the agent starts again
+				// after the backoff. The loop does not sleep (S-104): it supervises Nebula and takes a stop.
+				backoff = serviceBackoff(backoff, time.Since(started))
+				restartAt, agentCmd, agentDone = time.Now().Add(backoff), nil, nil
 				log.Warn("the agent stopped; it starts again", "error", err, "in", backoff)
-				time.Sleep(backoff)
-				backoff = min(2*backoff, 30*time.Second)
-				if agentCmd, agentDone, err = startAgent(); err != nil {
-					n.stop()
-					return fail(err)
-				}
 			case <-tick.C:
 				n.ensure()
+				if agentCmd == nil && !time.Now().Before(restartAt) {
+					if agentCmd, agentDone, err = startAgent(); err != nil {
+						n.stop()
+						return fail(err)
+					}
+					started = time.Now()
+				}
 			}
 		}
 	}
+}
+
+// serviceBackoff is the pause before the next start of the agent (S-104): it doubles up to 30 seconds, and starts
+// again at 1 second when the agent ran for a minute or more (as the units: RestartSec, without a fixed count).
+func serviceBackoff(prev, ran time.Duration) time.Duration {
+	if prev == 0 || ran >= time.Minute {
+		return time.Second
+	}
+	return min(2*prev, 30*time.Second)
 }
 
 // serviceCred is the credential of a system user with the primary group group and its supplementary groups
@@ -221,15 +243,49 @@ func (n *serviceNebula) running() bool {
 	}
 }
 
-// ensure starts Nebula when the configuration exists and the device is not disconnected, and stops it when the
-// device is disconnected (ADR-0066) or the configuration is gone ("Forget network").
+// serviceKeepCaps are the capabilities that stay in the bounding set of the supervisor after its setup (S-100): it
+// starts the children as other users (SETUID, SETGID), gives them CAP_NET_BIND_SERVICE and CAP_NET_ADMIN, signals
+// them (KILL), and reads the files of the agent (DAC_OVERRIDE, DAC_READ_SEARCH, FOWNER, CHOWN). The children get
+// only their ambient capability; no_new_privs stops each other way to more.
+var serviceKeepCaps = []uintptr{unix.CAP_CHOWN, unix.CAP_DAC_OVERRIDE, unix.CAP_DAC_READ_SEARCH, unix.CAP_FOWNER,
+	unix.CAP_KILL, unix.CAP_SETGID, unix.CAP_SETUID, capNetBindService, capNetAdmin}
+
+// serviceHarden sets, after the setup, what the units have and a process can set itself (S-100, question 316): umask
+// 0027 (UMask=0027), no_new_privs (NoNewPrivileges=yes) and the bounding set of serviceKeepCaps, on each thread (they
+// are attributes of a thread; the children inherit them). The read-only system and the system call filter of the
+// units are the accepted limit of Alpine (plan 42 §2.4).
+func serviceHarden() error {
+	syscall.Umask(0o027)
+	if _, _, e := syscall.AllThreadsSyscall(syscall.SYS_PRCTL, unix.PR_SET_NO_NEW_PRIVS, 1, 0); e != 0 {
+		return fmt.Errorf("no_new_privs: %w", e)
+	}
+	for c := uintptr(0); c <= unix.CAP_LAST_CAP; c++ {
+		if slices.Contains(serviceKeepCaps, c) {
+			continue
+		}
+		if _, _, e := syscall.AllThreadsSyscall(syscall.SYS_PRCTL, unix.PR_CAPBSET_DROP, c, 0); e != 0 &&
+			e != syscall.EINVAL { // EINVAL: the kernel does not know the capability
+			return fmt.Errorf("the bounding set (capability %d): %w", c, e)
+		}
+	}
+	return nil
+}
+
+// serviceNebulaWanted tells whether Nebula runs: the configuration exists, and the device is not disconnected
+// (ADR-0066) and not in "Forget network" (S-96: the marker forgotten; the agent waits for the stop).
+func serviceNebulaWanted(dir string) bool {
+	_, cerr := os.Stat(filepath.Join(dir, "current", "nebula.yml"))
+	_, derr := os.Lstat(filepath.Join(dir, "disconnected"))
+	_, ferr := os.Lstat(filepath.Join(dir, "forgotten"))
+	return cerr == nil && derr != nil && ferr != nil
+}
+
+// ensure starts Nebula when serviceNebulaWanted, and stops it else.
 func (n *serviceNebula) ensure() {
-	_, cerr := os.Stat(filepath.Join(n.dir, "current", "nebula.yml"))
-	_, derr := os.Lstat(filepath.Join(n.dir, "disconnected"))
-	want := cerr == nil && derr != nil
+	want := serviceNebulaWanted(n.dir)
 	switch {
 	case !want && n.running():
-		n.log.Info("nebula stops", "disconnected", derr == nil)
+		n.log.Info("nebula stops")
 		n.stop()
 	case want && !n.running() && time.Now().After(n.backoff):
 		if err := n.start(); err != nil {

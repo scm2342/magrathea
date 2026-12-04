@@ -89,6 +89,10 @@
             guest_succeed(host, "systemctl is-enabled magrathea-agent.path magrathea-nebula.path")
             guest_succeed(host, "systemctl is-active magrathea-agent.service")
             guest_succeed(host, "getent group magrathea-users && test -d /var/lib/magrathea")
+            # S-106: `magrathea install` refuses a host with the package.
+            rc, out = guest_execute(host, "/usr/bin/magrathea install 2>&1")
+            print(out)
+            assert rc != 0 and "the package" in out, out
 
         with subtest("the join, the tunnel to the server node"):
             print(guest_succeed(host, "magrathea-join -yes -name guest /tmp/owner.mgjoin"))
@@ -127,10 +131,20 @@
             guest_succeed(host, "! systemctl is-active magrathea-agent.service")
             guest_succeed(host, "! systemctl is-active magrathea-nebula.service")
             guest_succeed(host, "test -f /var/lib/magrathea/agent.json")
+            # S-105: an installation after the removal (deb: the same version again) enables the units again.
+            rc, out = pm("install", "/tmp/magrathea.${format}")
+            assert rc == 0, out
+            guest_succeed(host, "systemctl is-enabled magrathea-agent.path magrathea-nebula.path")
+            host.wait_until_succeeds(GUEST_SSH + " " + overlay, timeout=120)
+            rc, out = pm("remove", "magrathea")
+            assert rc == 0, out
             if "${format}" == "deb":
+                # S-102: purge keeps the files of other parts in /etc/magrathea (the edge).
+                guest_succeed(host, "mkdir -p /etc/magrathea && echo edge > /etc/magrathea/edge.yaml")
                 rc, out = pm("purge", "magrathea")
                 assert rc == 0, out
                 guest_succeed(host, "test ! -e /var/lib/magrathea")
+                guest_succeed(host, "test -f /etc/magrathea/edge.yaml && rm -rf /etc/magrathea")
             else:
                 guest_succeed(host, "rm -rf /var/lib/magrathea")
 
@@ -141,7 +155,25 @@
             print(out)
             assert "minimal" in out, out
             guest_succeed(host, "systemctl is-active magrathea-agent.service")
-            rc, out = pm("purge" if "${format}" == "deb" else "remove", "magrathea-agent")
+            # S-102, S-105: the change to the other package keeps its units running; a purge of the old package
+            # keeps the state that the new package uses.
+            if "${format}" == "deb":
+                rc, out = pm("install", "/tmp/magrathea.deb")
+                print(out)
+                assert rc == 0, out
+                rc, out = pm("purge", "magrathea-agent")
+                print(out)
+                assert rc == 0, out
+                guest_succeed(host, "test -d /var/lib/magrathea")
+                guest_succeed(host, "systemctl is-active magrathea-agent.service")
+                rc, out = pm("purge", "magrathea")
+            else:
+                rc, out = guest_execute(host, "dnf -y -q --disablerepo='*' swap magrathea-agent /tmp/magrathea.rpm 2>&1")
+                print(out)
+                assert rc == 0, out
+                guest_succeed(host, "systemctl is-enabled magrathea-agent.path magrathea-nebula.path")
+                guest_succeed(host, "systemctl is-active magrathea-agent.service")
+                rc, out = pm("remove", "magrathea")
             assert rc == 0, out
             guest_succeed(host, "rm -rf /var/lib/magrathea")
 

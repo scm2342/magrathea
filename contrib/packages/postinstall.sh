@@ -12,6 +12,11 @@ case "$1" in
 configure) [ -z "$2" ] && first=yes ;; # deb: configure <empty or the old version>
 1) first=yes ;;                        # rpm: 1 = the first installation, 2 = an update
 esac
+# deb: after `apt remove` (the marker of preremove), the installation is a first one, also with an old version (S-105).
+if [ -e /var/lib/magrathea/package-removed ]; then
+  first=yes
+  rm -f /var/lib/magrathea/package-removed
+fi
 if [ "$first" = yes ]; then
   systemctl enable --now magrathea-nebula.path magrathea-agent.path magrathea-agent.service
 else

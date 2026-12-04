@@ -7,8 +7,10 @@ command=/usr/bin/magrathea
 command_args="service"
 supervisor=supervise-daemon
 respawn_delay=2
-output_log=/var/log/magrathea.log
-error_log=/var/log/magrathea.log
+# S-98: the output goes to syslog (busybox syslogd of Alpine rotates /var/log/messages by its size), not into a file
+# without a limit: Nebula logs packets of senders without authentication.
+output_logger="logger -t magrathea -p daemon.info"
+error_logger="logger -t magrathea -p daemon.err"
 
 depend() {
 	need net

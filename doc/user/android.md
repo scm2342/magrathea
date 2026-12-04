@@ -25,12 +25,12 @@ Android 13 (API 33) or later, and all server nodes on release 0.10 or later.
    network of a domain, the way to join (the login at the identity provider of your organization, or an access request),
    the name of the device, and the confirmation with the network fingerprint and whether it is verified (compare it with
    your admin; "not verified" when it came from the web site of a domain). The app shows the verification code; with the
-   approval mode `approval`, or for an access request, an admin compares it and approves. - The login at the IdP
-   (release 0.32): through the edge of your organization when it has one, else with a link back to the app on the phone
-   (the IdP must accept it), else with a code for another device. The app opens the login page in the browser of the
-   phone; after the login, go back to the app: it continues by itself. - An access request continues when the app opens
-   again (it lives 7 days): the app shows the network and asks "Continue the request" (the code again, then the
-   decision; no second request) or "Start again".
+   approval mode `approval`, or for an access request, an admin compares it and approves.
+   - The login at the IdP (release 0.32): through the edge of your organization when it has one, else with a link back
+     to the app on the phone (the IdP must accept it), else with a code for another device. The app opens the login
+     page in the browser of the phone; after the login, go back to the app: it continues by itself.
+   - An access request continues when the app opens again (it lives 7 days): the app shows the network and asks
+     "Continue the request" (the code again, then the decision; no second request) or "Start again".
 3. "Continue", then "Connect" on the tab "Home": Android asks for the VPN permission once. The phone then has the
    overlay addresses, the routes of its policy and the names of the zone.
 

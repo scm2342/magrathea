@@ -1,6 +1,9 @@
 package main
 
 import (
+	"bytes"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -38,5 +41,24 @@ func TestPolkitRule(t *testing.T) {
 				t.Fatalf("warning %q, want it to contain %q", warn, tc.wantWarn)
 			}
 		})
+	}
+}
+
+// TestInstallRefusesPackage (S-106, SR-2026-12-04): on a host with the deb or rpm package (its units in
+// /usr/lib/systemd/system), `magrathea install` and `magrathea uninstall` refuse: units in /etc would override the
+// units of the package, and uninstall -purge would delete the state of the package.
+func TestInstallRefusesPackage(t *testing.T) {
+	unit := filepath.Join(t.TempDir(), "magrathea-agent.service")
+	if err := os.WriteFile(unit, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	old := packageUnit
+	packageUnit = unit
+	t.Cleanup(func() { packageUnit = old })
+	for _, args := range [][]string{{"install"}, {"uninstall", "-purge"}} {
+		var out, errb bytes.Buffer
+		if code := run(args, &out, &errb); code != 1 || !strings.Contains(errb.String(), "the package") {
+			t.Errorf("%v: exit %d, %s", args, code, errb.String())
+		}
 	}
 }

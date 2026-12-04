@@ -996,21 +996,34 @@ Each finding goes into release 0.34; no patch release of 0.33 (the owner, also f
   operations.
   Done (0.34): each binary value in base64 (a long one as a block). Docs: `doc/frontends.md`. Test: TestReviewValues
   (failed first).
-- [ ] S-96 (medium, P-A; B-01, C-04): with `magrathea service` (Alpine), "Forget network" can not stop Nebula: the
+- [x] S-96 (medium, P-A; B-01, C-04): with `magrathea service` (Alpine), "Forget network" can not stop Nebula: the
   supervisor watches only `disconnected`, the switcher has no pid file. Fix: the supervisor also stops Nebula for the
   marker `forgotten`. Tests: a Go test of the decision; `pkg-alpine` with a forget.
-- [ ] S-97 (medium, P-I; D-01): the Alpine `magrathea-join` runs the join as root; when the agent socket does not
+  Done (0.34): `serviceNebulaWanted` also stops Nebula for the marker `forgotten`. Test: TestServiceNebulaWanted
+  (failed first); `pkg-alpine` with a forget.
+- [x] S-97 (medium, P-I; D-01): the Alpine `magrathea-join` runs the join as root; when the agent socket does not
   answer, the direct join writes the keys as root into the directory of the user magrathea. Fix: a join through the
   socket only (no fallback) in the wrapper. Tests: the join without a running agent fails and writes nothing.
-- [ ] S-98 (medium, P-A; B-02, D-07): `/var/log/magrathea.log` of the OpenRC service has no limit; Nebula logs
+  Done (0.34): the flag `magrathea join -agent-only` (no direct join when no agent answers in the mode "not
+  joined"); the OpenRC `magrathea-join` uses it. Docs: `doc/installation.md`. Test: TestJoinAgentOnly (failed
+  first).
+- [x] S-98 (medium, P-A; B-02, D-07): `/var/log/magrathea.log` of the OpenRC service has no limit; Nebula logs
   packets without authentication. Fix: a size limit with rotation. Tests: `pkg-alpine`.
-- [ ] S-99 (medium, P-DOC; D-03, E-01): `doc/installation.md` says "No daemon runs as root" (Alpine has the root
+  Done (0.34): the OpenRC service sends the output to syslog (`output_logger`, `error_logger`: `logger -t
+  magrathea`); busybox `syslogd` of Alpine rotates `/var/log/messages` by its size. Docs: `doc/installation.md`.
+  Test: `pkg-alpine` (the lines of the tag in syslog, no `/var/log/magrathea.log`).
+- [x] S-99 (medium, P-DOC; D-03, E-01): `doc/installation.md` says "No daemon runs as root" (Alpine has the root
   supervisor), has the bullets of the systemd packages under the Alpine heading, and says "as the systemd units do".
   Fix: the statements.
-- [ ] S-100 (medium, P-OPS; B-03, E-02): `magrathea service` starts the agent and Nebula without the restrictions of
+  Done (0.34): the page names the root processes (`magrathea up`, `magrathea service`), the list of the deb and rpm
+  packages is before the heading of Alpine, and the Alpine part says what the supervisor sets and what it does not.
+- [x] S-100 (medium, P-OPS; B-03, E-02): `magrathea service` starts the agent and Nebula without the restrictions of
   the units. Fix (question 316): `no_new_privs`, the capability bounding set with only the necessary capability,
   umask 0027; the read-only system and the system call filter are the accepted limit of Alpine (plan 42, the docs).
   Tests: `pkg-alpine` reads the status of the processes.
+  Done (0.34): `serviceHarden` after the setup: umask 0027, `no_new_privs` and the bounding set of
+  `serviceKeepCaps` on each thread (`AllThreadsSyscall`); the children inherit them. Docs: `doc/installation.md`,
+  plan 42 §2.4. Test: `pkg-alpine` reads `NoNewPrivs`, `Umask` and `CapBnd` of the agent and of Nebula.
 - [x] S-101 (medium, P-RES; A-02): a restore keeps the refresh tokens, the client secrets of the IdPs and the webhook
   sealed to the lost credential key: the refresher lapses users as refused, the mass brake holds. Fix: the restore
   clears these values (a new login, the owner sets the secrets again), behind a gate; the docs name them. Tests:
@@ -1018,22 +1031,39 @@ Each finding goes into release 0.34; no patch release of 0.33 (the owner, also f
   Done (0.34): behind the gate `check/fixes-0.34`, the restore clears the client secrets of the IdPs and the refresh
   tokens, and deletes the webhook with its waiting events. Docs: `doc/admin/server-nodes.md`. Test:
   TestRestoreCluster (failed first).
-- [ ] S-102 (medium, P-RES; D-02): `apt purge` deletes `/etc/magrathea` with `edge.yaml` of an edge on the host. Fix:
+- [x] S-102 (medium, P-RES; D-02): `apt purge` deletes `/etc/magrathea` with `edge.yaml` of an edge on the host. Fix:
   purge deletes only the files of the device. Tests: `pkg-debian`.
+  Done (0.34): purge deletes `/var/lib/magrathea`, `join.mgjoin` and `join.env`, and `/etc/magrathea` only when it is
+  empty; it keeps the state while the other package or the units of `magrathea install` use it. Docs:
+  `doc/installation.md`. Test: `pkg-debian` (`edge.yaml` stays; a purge of the old package after the change keeps
+  the state).
 - [x] S-103 (low, P-A; C-05): the OIDC callback of the web GUI uses the pending login up before it checks `state`.
   Fix: compare `state` first. Tests: a callback with a wrong state keeps the pending login.
   Done (0.34): the GUI keeps the `state` of the authorization URL and compares it (constant time) before it uses up
   the pending login. Test: TestOidcLoginGUI (failed first).
-- [ ] S-104 (low, P-A; B-04, C-06): the loop of the supervisor sleeps with a backoff that never resets (up to 30 s).
+- [x] S-104 (low, P-A; B-04, C-06): the loop of the supervisor sleeps with a backoff that never resets (up to 30 s).
   Fix: a reset after a run of some time, and a sleep that a stop ends. Tests: a Go test.
-- [ ] S-105 (low, P-OPS; D-04): the package scripts decide "first installation" wrongly after `apt remove` and a
+  Done (0.34): the loop does not sleep: it sets the time of the next start; `serviceBackoff` starts again at 1 second
+  after a run of a minute. Test: TestServiceBackoff (failed first).
+- [x] S-105 (low, P-OPS; D-04): the package scripts decide "first installation" wrongly after `apt remove` and a
   reinstall, and for an rpm change between the two packages. Fix: the scripts. Tests: `pkg-debian`, `pkg-fedora`.
-- [ ] S-106 (low, P-OPS; D-05): `magrathea install` and `uninstall -purge` run on a host with the package. Fix: they
+  Done (0.34): deb: preremove writes the marker `package-removed`, and the next installation enables the units;
+  rpm: preremove does nothing while both packages are installed (`dnf swap`). Test: `pkg-debian` and `pkg-fedora`
+  (a new installation after the removal; the change between the packages).
+- [x] S-106 (low, P-OPS; D-05): `magrathea install` and `uninstall -purge` run on a host with the package. Fix: they
   refuse the binary of a package (`/usr/bin/magrathea` of dpkg or rpm). Tests: `pkg-debian`.
-- [ ] S-107 (low, P-DOC; B-05, D-06): ADR-0071 says that the agent runs Nebula as its child; plan 42 names checks that
+  Done (0.34): `install` and `uninstall` of a device refuse a host with the unit of the package
+  (`/usr/lib/systemd/system/magrathea-agent.service`); `-server` and `-edge` are not affected. Docs: `doc/installation.md`. Tests:
+  TestInstallRefusesPackage (failed first), `pkg-debian`.
+- [x] S-107 (low, P-DOC; B-05, D-06): ADR-0071 says that the agent runs Nebula as its child; plan 42 names checks that
   no test has; a self-update that does not exist; usage texts; `doc/user/android.md`. Fix: the statements.
-- [ ] S-108 (low, tests; E-03): the root supervisor has no Go test (the refusal of a symlink and of running systemd
+  Done (0.34): the status line of ADR-0071 names question 310; plan 42 §2.4 and §2.5; the error text of "forget"
+  names `-nebula-supervised`; the usage of `install` and `uninstall`; the examples use `<version>`; the list of
+  `doc/user/android.md`; `pkg-alpine` checks that another user is refused at the agent socket.
+- [x] S-108 (low, tests; E-03): the root supervisor has no Go test (the refusal of a symlink and of running systemd
   units). Fix: the tests.
+  Done (0.34): TestServiceRefusals (a symbolic link, not root, running systemd units), TestServiceNebulaWanted,
+  TestServiceBackoff.
 
 Info (no ID): A-04 (a comment of the signer guard), A-05, B-06 (the scanner stops at each https link with a
 fragment), C-07 (the join text in `sessionStorage` of the GUI), C-08, D-08, E-04 (plan 39 has no entry for 0.34: the

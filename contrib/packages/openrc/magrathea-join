@@ -1,4 +1,5 @@
 #!/bin/sh
 # Join this device (Alpine, OpenRC; plan 42 §2.4): through the socket of the running agent (the mode "not joined"),
-# which makes the keys. Root reads the join file. Usage: magrathea-join [-name <device>] [-yes] <join file>
-exec /usr/bin/magrathea join -dir /var/lib/magrathea -agent-socket /run/magrathea-agent/agent.sock "$@"
+# which makes the keys. Root reads the join file; -agent-only: no direct join as root (S-97).
+# Usage: magrathea-join [-name <device>] [-yes] <join file>
+exec /usr/bin/magrathea join -dir /var/lib/magrathea -agent-socket /run/magrathea-agent/agent.sock -agent-only "$@"
