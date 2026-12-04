@@ -69,3 +69,6 @@ Patch releases (for example, fixes from the exit test of a phase): make the bran
 the last tag of that version when the first fix is necessary (`git switch -c release-0.1 v0.1.1`). Each fix goes
 to `main` and to the branch (`git cherry-pick`). On the branch, set `VERSION` to the patch version (`0.1.2`),
 commit, tag and sign as above. Thus, a patch release does not contain unfinished functions of `main`.
+Run `release sign` from the devshell of the branch (`nix develop -c release sign …` in the worktree of the branch),
+not of `main`: the tool checks the files of its own release (from 0.35 the packages, which a tag of 0.34 or older
+does not have; S-129).
