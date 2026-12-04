@@ -61,6 +61,20 @@ func TestReviewDecision(t *testing.T) {
 	}
 }
 
+// TestKillSwitchNote (release 0.35, plan 28): the devices page names a kill switch of Android that is not complete.
+func TestKillSwitchNote(t *testing.T) {
+	e := newEnv(t)
+	e.login()
+	e.f.session = true
+	if b := e.req("GET", "/devices", nil, nil).Body.String(); strings.Contains(b, "kill switch") {
+		t.Fatalf("no report: %s", b)
+	}
+	e.f.phoneVpn = &apiv1.AndroidVpn{AlwaysOn: true}
+	if b := e.req("GET", "/devices", nil, nil).Body.String(); !strings.Contains(b, "kill switch: always-on, not blocking") {
+		t.Fatalf("the state cell: %s", b)
+	}
+}
+
 // TestStateBadge (the gallery review, finding 5): the badge of a state is the state word; the rest of the cell
 // (a restriction, the reason of an idle device) is text next to it, not in the badge.
 func TestStateBadge(t *testing.T) {

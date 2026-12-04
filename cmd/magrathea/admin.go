@@ -940,6 +940,9 @@ func adminDeviceList(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x 
 				if k := admin.WeakKeyText(d); k != "" { // ADR-0062, S-66: only the weaker protections
 					custom += "  (keys: " + k + ")"
 				}
+				if k := admin.KillSwitchText(d); k != "" { // release 0.35 (plan 28): Android, not complete
+					custom += "  (kill switch: " + k + ")"
+				}
 				if d.GetOidcUnconfirmed() { // S-16 (release 0.24)
 					custom += "  (OIDC device: the roles wait for device confirm-oidc)"
 				}

@@ -1702,7 +1702,8 @@ func TestPostureReport(t *testing.T) {
 	if err := e.state.QueryRow(`SELECT owner_user_id FROM devices WHERE id = ?`, laptop.id).Scan(&user); err != nil {
 		t.Fatal(err)
 	}
-	posture, _ := proto.Marshal(&apiv1.Posture{Overrides: []*apiv1.Setting{{Key: "tun.mtu", Value: "1400", Source: "user"}}})
+	posture, _ := proto.Marshal(&apiv1.Posture{Overrides: []*apiv1.Setting{{Key: "tun.mtu", Value: "1400", Source: "user"}},
+		AndroidVpn: &apiv1.AndroidVpn{AlwaysOn: true}})
 	if _, err := laptop.client.ReportStatus(ctx, connect.NewRequest(&apiv1.ReportStatusRequest{AppliedConfigVersion: 1,
 		Posture: posture, AgentVersion: "0.18.0"})); err != nil {
 		t.Fatal(err)
@@ -1715,7 +1716,8 @@ func TestPostureReport(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if d := resp.Msg.GetDevices()[0]; !d.GetCustomSettings() || d.GetPostureReportedMs() == 0 || d.GetAgentVersion() != "0.18.0" {
+	if d := resp.Msg.GetDevices()[0]; !d.GetCustomSettings() || d.GetPostureReportedMs() == 0 || d.GetAgentVersion() != "0.18.0" ||
+		!d.GetAndroidVpn().GetAlwaysOn() || d.GetAndroidVpn().GetLockdown() { // release 0.35: the kill switch of Android
 		t.Errorf("device: %v", d)
 	}
 	f, err := (&adminService{e.srv}).ListFeatures(sctx, connect.NewRequest(&apiv1.ListFeaturesRequest{}))

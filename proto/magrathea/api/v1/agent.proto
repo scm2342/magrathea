@@ -129,6 +129,9 @@ message Posture {
   // Release 0.33 (ADR-0066): the user disconnected this device at this time (ms; 0: connected). The last report
   // before the silent disconnect has it.
   int64 disconnected_ms = 9;
+  // Release 0.35 (plan 28, question 311): the kill switch of Android, as the app read it from its running VPN; absent:
+  // not an Android device, or the app did not read it yet.
+  AndroidVpn android_vpn = 10;
 }
 
 message ReportStatusResponse {}

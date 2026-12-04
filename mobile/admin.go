@@ -66,6 +66,7 @@ type adminDevice struct {
 	// whether an admin confirms it (a service device).
 	Idle        string `json:"idle,omitempty"`
 	ConfirmIdle bool   `json:"confirm_idle,omitempty"`
+	KillSwitch  string `json:"kill_switch,omitempty"` // release 0.35 (plan 28): "off", "always-on, not blocking"; empty: ok or unknown
 }
 
 // proposalJSON is a proposed change set in the list of the app.
@@ -113,7 +114,7 @@ func (c *Core) Devices() (string, error) {
 		for _, d := range ds {
 			out.Devices = append(out.Devices, adminDevice{ID: d.GetId(), Name: d.GetName(), Owner: d.GetOwner(),
 				State: stateName(d.GetState()), VerificationCode: d.GetVerificationCode(), Restricted: d.GetRestrictedUntilMs() > 0,
-				Presence: admin.PresenceText(d, time.Now()), Idle: admin.IdleText(d, time.Now()),
+				Presence: admin.PresenceText(d, time.Now()), Idle: admin.IdleText(d, time.Now()), KillSwitch: admin.KillSwitchText(d),
 				ConfirmIdle: admin.IdleText(d, time.Now()) != "" && strings.HasPrefix(d.GetOwner(), "profile:")})
 		}
 		return nil

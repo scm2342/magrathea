@@ -101,6 +101,9 @@ type Options struct {
 	SettingsGroup string
 	// Switcher stops and starts Nebula for the switch of the user (ADR-0066); nil: this mode has no switch.
 	Switcher Switcher
+	// AndroidVpn gives the kill switch of Android for the posture report (release 0.35, plan 28); nil: not Android.
+	// The function returns nil until the app read the switches.
+	AndroidVpn func() *apiv1.AndroidVpn
 	// JoinFile is the join file of the declarative join (magrathea-agent-join); "Forget network" names it, so that
 	// root can delete it (P-07). Empty: none.
 	JoinFile string

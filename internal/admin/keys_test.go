@@ -7,6 +7,22 @@ import (
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 )
 
+// TestKillSwitchText (release 0.35, plan 28): the device lists show a kill switch of Android that is not complete;
+// nothing without a report (Linux, an older app) and nothing when both switches are on.
+func TestKillSwitchText(t *testing.T) {
+	for _, c := range []struct {
+		vpn  *apiv1.AndroidVpn
+		want string
+	}{
+		{nil, ""}, {&apiv1.AndroidVpn{}, "off"}, {&apiv1.AndroidVpn{AlwaysOn: true}, "always-on, not blocking"},
+		{&apiv1.AndroidVpn{AlwaysOn: true, Lockdown: true}, ""},
+	} {
+		if got := KillSwitchText(&apiv1.Device{AndroidVpn: c.vpn}); got != c.want {
+			t.Errorf("%v: got %q, want %q", c.vpn, got, c.want)
+		}
+	}
+}
+
 // TestWeakKeyText (S-66): the device lists show the weaker protections and "not reported" for an agent before 0.31;
 // nothing for the TPM, the Android Keystore and a device without an agent.
 func TestWeakKeyText(t *testing.T) {

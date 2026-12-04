@@ -52,6 +52,12 @@ The second platform (ADR-0013): an Android app with the Nebula core and the agen
   starts the VPN before a join (the switches stay after "Clear storage"), the service stops and the join screen
   explains the blocked traffic. The texts come from the core (`KillSwitchNotice`, `DisconnectNotice`). Release 0.35:
   the device reports the two switches, and the admin sees them in the device list (information only, ADR-0014).
+  Done (2026-12-04, release 0.35): `Posture.android_vpn` (`AndroidVpn`: `always_on`, `lockdown`), `Core.SetKillSwitch`
+  (at each read of the app and at its start; a change sends the posture report at the next step of the loop),
+  `Device.android_vpn`; the device lists show a switch that is off (`admin.KillSwitchText`: CLI, web GUI, the tab
+  "Admin"), the TUI both (`admin.KillSwitchDetail`). No feature gate: the posture is information, and an older server
+  node ignores the field. Tests: `TestPostureAndroidVpn`, `TestSetKillSwitch`, `TestKillSwitchText`,
+  `TestKillSwitchNote`, `TestPostureReport`.
 - **Join**: a join file (open with, share) or an `MGJ1:` QR code (camera, a free QR library, ADR-0039).
 - **UI**: "This device" (state, addresses, server nodes, certificates, DNS, exit node), settings (simple and
   advanced mode, plan 24), the exit node selection, the login of the user (password and TOTP; plan 13).

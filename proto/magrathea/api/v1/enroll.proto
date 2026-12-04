@@ -249,3 +249,9 @@ message ZoneRecord {
   string value = 3;
   uint32 ttl_s = 4;
 }
+
+// The switches of Android for the VPN of the app (release 0.35, plan 28): information only (ADR-0014).
+message AndroidVpn {
+  bool always_on = 1; // "Always-on VPN"
+  bool lockdown = 2; // "Block connections without VPN"
+}

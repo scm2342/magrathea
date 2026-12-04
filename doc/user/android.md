@@ -73,7 +73,8 @@ and the fingerprint character by character.
   on, other apps have no internet while Magrathea is disconnected: "Disconnect" asks first, and the tab "Home" says
   it. Android keeps both switches after "Forget network" and after "Clear storage" (only an uninstall removes them):
   when Android starts the VPN before a join, the join screen says that other apps can have no internet until the
-  join and "Connect".
+  join and "Connect". From release 0.35, the app reports both switches to the admins of the network: they see when
+  a switch is off ([Devices](../admin/devices.md#the-kill-switch-of-android-release-035)).
 - **Exit node**: the tab "Home" lists the exit nodes of the offer; the choice is the same as `magrathea exit`.
   With the full tunnel, the local network stays local unless the setting `exit.local_network` is `block`.
 - **Network settings** (the tab "Settings"): the same settings as `magrathea settings` (simple, and advanced

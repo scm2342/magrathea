@@ -53,15 +53,16 @@ type fake struct {
 	stepUpAuth    []string // the factors of the last step-up
 	methods       []string // auth.methods (default with webauthn)
 	recommend     bool
-	offlineRoot   bool     // the network has an offline root (Advanced)
-	unmanaged     bool     // Hosts has the unmanaged device router
-	restricted    bool     // the laptop is auto-restricted
-	revoked       bool     // Hosts has the revoked device old-tablet (release 0.27: the state filter)
-	readOnly      string   // WhoAmI: the read-only reason (release 0.27: a login on a device of another user)
-	idleService   bool     // Hosts has the idle service device srv-1 (release 0.28)
-	closedTunnels []string // CloseTunnel (release 0.28)
-	halted        bool     // a staged rollout is halted
-	noCredentials bool     // WhoAmI: the user has no credentials yet
+	offlineRoot   bool              // the network has an offline root (Advanced)
+	unmanaged     bool              // Hosts has the unmanaged device router
+	restricted    bool              // the laptop is auto-restricted
+	phoneVpn      *apiv1.AndroidVpn // the kill switch of Android of the phone (release 0.35)
+	revoked       bool              // Hosts has the revoked device old-tablet (release 0.27: the state filter)
+	readOnly      string            // WhoAmI: the read-only reason (release 0.27: a login on a device of another user)
+	idleService   bool              // Hosts has the idle service device srv-1 (release 0.28)
+	closedTunnels []string          // CloseTunnel (release 0.28)
+	halted        bool              // a staged rollout is halted
+	noCredentials bool              // WhoAmI: the user has no credentials yet
 	creds         []admin.Credentials
 	idps          []*apiv1.Idp // release 0.21
 	olderServer   bool         // the server node is release 0.20: no OIDC, edge and access calls
@@ -526,6 +527,7 @@ func (f *fake) Hosts(context.Context) ([]*apiv1.Device, error) {
 	if f.restricted {
 		hosts[0].RestrictedUntilMs = f.now().Add(72 * time.Hour).UnixMilli()
 	}
+	hosts[1].AndroidVpn = f.phoneVpn
 	if f.idleService {
 		hosts = append(hosts, &apiv1.Device{Id: "dev_srv", Name: "srv-1", Owner: "profile:servers",
 			State: apiv1.DeviceState_DEVICE_STATE_ACTIVE, IdleReason: "idle: no renewal for longer than 7 days; an admin must " +

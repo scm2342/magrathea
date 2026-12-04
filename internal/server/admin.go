@@ -157,6 +157,7 @@ func (a *adminService) ListDevices(ctx context.Context, req *connect.Request[api
 			dev.AgentVersion = ps.GetAgentVersion()     // release 0.19 (plan 33)
 			dev.KeyProtection = ps.GetKeyProtection()   // ADR-0062
 			dev.DisconnectedMs = ps.GetDisconnectedMs() // ADR-0066
+			dev.AndroidVpn = ps.GetAndroidVpn()         // release 0.35 (plan 28)
 		}
 		if err := s.cfg.State.QueryRowContext(ctx, `SELECT lifetime_ms FROM unmanaged_devices WHERE device_id = ?`, id).
 			Scan(&dev.UnmanagedLifetimeMs); err != nil && !errors.Is(err, sql.ErrNoRows) {

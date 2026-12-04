@@ -131,6 +131,33 @@ func VersionsText(what string, vs []*apiv1.VersionCount) string {
 	return what + ": " + strings.Join(parts, ", ")
 }
 
+// KillSwitchText is the short text of a kill switch of Android that is not complete, for the device lists (release
+// 0.35, plan 28, question 311): "off" (no "Always-on VPN") or "always-on, not blocking" (no "Block connections without
+// VPN"). Empty: both switches on, or no report (not Android, or an app before 0.35). The device reports it itself
+// (ADR-0014): information only.
+func KillSwitchText(d *apiv1.Device) string {
+	v := d.GetAndroidVpn()
+	switch {
+	case v == nil || v.GetAlwaysOn() && v.GetLockdown():
+		return ""
+	case !v.GetAlwaysOn():
+		return "off"
+	}
+	return "always-on, not blocking"
+}
+
+// KillSwitchDetail describes both switches of Android (release 0.35, plan 28) for the details of a device.
+func KillSwitchDetail(v *apiv1.AndroidVpn) string {
+	onOff := func(b bool) string {
+		if b {
+			return "on"
+		}
+		return "off"
+	}
+	return "always-on VPN " + onOff(v.GetAlwaysOn()) + ", block connections without VPN " + onOff(v.GetLockdown()) +
+		" (reported by the device)"
+}
+
 // WeakKeyText is the short text of a weaker protection of the keys of a device for the device lists (ADR-0062, S-66):
 // "host key", "plain files", or "not reported" (an agent before release 0.31). Empty: the TPM, the Android Keystore,
 // or a device without an agent (an unmanaged client). The device reports it itself.

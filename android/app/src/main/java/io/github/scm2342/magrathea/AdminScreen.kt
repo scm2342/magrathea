@@ -199,6 +199,7 @@ fun AdminScreen(app: MagratheaApp, addOnly: Boolean = false, onBack: (() -> Unit
                                 style = MaterialTheme.typography.bodySmall)
                         }
                         d.optString("presence").takeIf { it.isNotEmpty() }?.let { Text(it) } // release 0.19
+                        d.optString("kill_switch").takeIf { it.isNotEmpty() }?.let { Text("Kill switch: $it") } // release 0.35
                         if (confirmIdle && state == "active" && !restricted) Row {
                             Button(enabled = !busy && readOnly.isEmpty(), onClick = {
                                 run({ app.core.reviewConfirmDevice(d.optString("id"), d.optString("name")) }) { review = it }

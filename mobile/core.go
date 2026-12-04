@@ -12,9 +12,11 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"time"
 
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 	"github.com/scm2342/magrathea/internal/admin"
 	"github.com/scm2342/magrathea/internal/agent"
@@ -52,6 +54,8 @@ type Core struct {
 	// factory makes the device of a TUN file descriptor (tests: a device without a kernel TUN).
 	factory func(fd int) overlay.DeviceFactory
 	change  pendingChange // the change of the last review of the admin functions (release 0.17)
+	// vpnSwitches is the kill switch of Android at the last read of the app (release 0.35); nil: not read yet.
+	vpnSwitches atomic.Pointer[apiv1.AndroidVpn]
 }
 
 // NewCore returns the core for the directory.
@@ -67,7 +71,7 @@ func NewCore(dir string, p Platform) *Core {
 // options are the agent options of the app.
 func (c *Core) options() agent.Options {
 	return agent.Options{Dir: c.dir, Log: c.log, Keys: c.keys, Nebula: (*coreNebula)(c), NoStub: true, UnderlayOnly: true,
-		Switcher: (*coreSwitch)(c)}
+		Switcher: (*coreSwitch)(c), AndroidVpn: c.vpnSwitches.Load}
 }
 
 // Enrolled reports whether the directory has an enrollment.

@@ -274,6 +274,9 @@ func (s *Server) rows(page string, l *lists, query, state string) *listView {
 			if k := admin.WeakKeyText(d); k != "" { // ADR-0062, S-66: only the weaker protections
 				state += ", keys: " + k
 			}
+			if k := admin.KillSwitchText(d); k != "" { // release 0.35 (plan 28): Android, not complete
+				state += ", kill switch: " + k
+			}
 			idle := admin.IdleText(d, now) // release 0.28 (plan 35)
 			if idle != "" {
 				state += ", " + strings.SplitN(idle, ";", 2)[0]

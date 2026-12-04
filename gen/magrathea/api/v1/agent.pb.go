@@ -866,8 +866,11 @@ type Posture struct {
 	// Release 0.33 (ADR-0066): the user disconnected this device at this time (ms; 0: connected). The last report
 	// before the silent disconnect has it.
 	DisconnectedMs int64 `protobuf:"varint,9,opt,name=disconnected_ms,json=disconnectedMs,proto3" json:"disconnected_ms,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// Release 0.35 (plan 28, question 311): the kill switch of Android, as the app read it from its running VPN; absent:
+	// not an Android device, or the app did not read it yet.
+	AndroidVpn    *AndroidVpn `protobuf:"bytes,10,opt,name=android_vpn,json=androidVpn,proto3" json:"android_vpn,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Posture) Reset() {
@@ -961,6 +964,13 @@ func (x *Posture) GetDisconnectedMs() int64 {
 		return x.DisconnectedMs
 	}
 	return 0
+}
+
+func (x *Posture) GetAndroidVpn() *AndroidVpn {
+	if x != nil {
+		return x.AndroidVpn
+	}
+	return nil
 }
 
 type ReportStatusResponse struct {
@@ -1062,7 +1072,7 @@ const file_magrathea_api_v1_agent_proto_rawDesc = "" +
 	"\x0frollback_reason\x18\x03 \x01(\tR\x0erollbackReason\x12#\n" +
 	"\ragent_version\x18\x04 \x01(\tR\fagentVersion\x12%\n" +
 	"\x0enebula_version\x18\x05 \x01(\tR\rnebulaVersion\x12\x18\n" +
-	"\aposture\x18\x06 \x01(\fR\aposture\"\xe9\x02\n" +
+	"\aposture\x18\x06 \x01(\fR\aposture\"\xa8\x03\n" +
 	"\aPosture\x12\x1a\n" +
 	"\badvanced\x18\x01 \x01(\bR\badvanced\x127\n" +
 	"\toverrides\x18\x02 \x03(\v2\x19.magrathea.api.v1.SettingR\toverrides\x125\n" +
@@ -1072,7 +1082,10 @@ const file_magrathea_api_v1_agent_proto_rawDesc = "" +
 	"\bfeatures\x18\x06 \x03(\tR\bfeatures\x12#\n" +
 	"\ragent_version\x18\a \x01(\tR\fagentVersion\x12%\n" +
 	"\x0ekey_protection\x18\b \x01(\tR\rkeyProtection\x12'\n" +
-	"\x0fdisconnected_ms\x18\t \x01(\x03R\x0edisconnectedMs\"\x16\n" +
+	"\x0fdisconnected_ms\x18\t \x01(\x03R\x0edisconnectedMs\x12=\n" +
+	"\vandroid_vpn\x18\n" +
+	" \x01(\v2\x1c.magrathea.api.v1.AndroidVpnR\n" +
+	"androidVpn\"\x16\n" +
 	"\x14ReportStatusResponse2\xa7\x04\n" +
 	"\fAgentService\x12Z\n" +
 	"\vWatchConfig\x12$.magrathea.api.v1.WatchConfigRequest\x1a%.magrathea.api.v1.WatchConfigResponse\x12H\n" +
@@ -1117,6 +1130,7 @@ var file_magrathea_api_v1_agent_proto_goTypes = []any{
 	(*CertBundle)(nil),           // 17: magrathea.api.v1.CertBundle
 	(DeviceState)(0),             // 18: magrathea.api.v1.DeviceState
 	(*Setting)(nil),              // 19: magrathea.api.v1.Setting
+	(*AndroidVpn)(nil),           // 20: magrathea.api.v1.AndroidVpn
 }
 var file_magrathea_api_v1_agent_proto_depIdxs = []int32{
 	1,  // 0: magrathea.api.v1.WatchConfigRequest.paths:type_name -> magrathea.api.v1.LocalPath
@@ -1132,23 +1146,24 @@ var file_magrathea_api_v1_agent_proto_depIdxs = []int32{
 	17, // 10: magrathea.api.v1.RotateKeysResponse.certs:type_name -> magrathea.api.v1.CertBundle
 	19, // 11: magrathea.api.v1.Posture.overrides:type_name -> magrathea.api.v1.Setting
 	19, // 12: magrathea.api.v1.Posture.settings:type_name -> magrathea.api.v1.Setting
-	0,  // 13: magrathea.api.v1.AgentService.WatchConfig:input_type -> magrathea.api.v1.WatchConfigRequest
-	6,  // 14: magrathea.api.v1.AgentService.Renew:input_type -> magrathea.api.v1.RenewRequest
-	8,  // 15: magrathea.api.v1.AgentService.GetManifests:input_type -> magrathea.api.v1.GetManifestsRequest
-	10, // 16: magrathea.api.v1.AgentService.RotateKeys:input_type -> magrathea.api.v1.RotateKeysRequest
-	12, // 17: magrathea.api.v1.AgentService.ReportStatus:input_type -> magrathea.api.v1.ReportStatusRequest
-	4,  // 18: magrathea.api.v1.AgentService.ReportDebug:input_type -> magrathea.api.v1.ReportDebugRequest
-	2,  // 19: magrathea.api.v1.AgentService.WatchConfig:output_type -> magrathea.api.v1.WatchConfigResponse
-	7,  // 20: magrathea.api.v1.AgentService.Renew:output_type -> magrathea.api.v1.RenewResponse
-	9,  // 21: magrathea.api.v1.AgentService.GetManifests:output_type -> magrathea.api.v1.GetManifestsResponse
-	11, // 22: magrathea.api.v1.AgentService.RotateKeys:output_type -> magrathea.api.v1.RotateKeysResponse
-	14, // 23: magrathea.api.v1.AgentService.ReportStatus:output_type -> magrathea.api.v1.ReportStatusResponse
-	5,  // 24: magrathea.api.v1.AgentService.ReportDebug:output_type -> magrathea.api.v1.ReportDebugResponse
-	19, // [19:25] is the sub-list for method output_type
-	13, // [13:19] is the sub-list for method input_type
-	13, // [13:13] is the sub-list for extension type_name
-	13, // [13:13] is the sub-list for extension extendee
-	0,  // [0:13] is the sub-list for field type_name
+	20, // 13: magrathea.api.v1.Posture.android_vpn:type_name -> magrathea.api.v1.AndroidVpn
+	0,  // 14: magrathea.api.v1.AgentService.WatchConfig:input_type -> magrathea.api.v1.WatchConfigRequest
+	6,  // 15: magrathea.api.v1.AgentService.Renew:input_type -> magrathea.api.v1.RenewRequest
+	8,  // 16: magrathea.api.v1.AgentService.GetManifests:input_type -> magrathea.api.v1.GetManifestsRequest
+	10, // 17: magrathea.api.v1.AgentService.RotateKeys:input_type -> magrathea.api.v1.RotateKeysRequest
+	12, // 18: magrathea.api.v1.AgentService.ReportStatus:input_type -> magrathea.api.v1.ReportStatusRequest
+	4,  // 19: magrathea.api.v1.AgentService.ReportDebug:input_type -> magrathea.api.v1.ReportDebugRequest
+	2,  // 20: magrathea.api.v1.AgentService.WatchConfig:output_type -> magrathea.api.v1.WatchConfigResponse
+	7,  // 21: magrathea.api.v1.AgentService.Renew:output_type -> magrathea.api.v1.RenewResponse
+	9,  // 22: magrathea.api.v1.AgentService.GetManifests:output_type -> magrathea.api.v1.GetManifestsResponse
+	11, // 23: magrathea.api.v1.AgentService.RotateKeys:output_type -> magrathea.api.v1.RotateKeysResponse
+	14, // 24: magrathea.api.v1.AgentService.ReportStatus:output_type -> magrathea.api.v1.ReportStatusResponse
+	5,  // 25: magrathea.api.v1.AgentService.ReportDebug:output_type -> magrathea.api.v1.ReportDebugResponse
+	20, // [20:26] is the sub-list for method output_type
+	14, // [14:20] is the sub-list for method input_type
+	14, // [14:14] is the sub-list for extension type_name
+	14, // [14:14] is the sub-list for extension extendee
+	0,  // [0:14] is the sub-list for field type_name
 }
 
 func init() { file_magrathea_api_v1_agent_proto_init() }

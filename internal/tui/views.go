@@ -535,6 +535,9 @@ func (m *model) devicePreview(d *apiv1.Device) func() []string {
 		if k := d.GetKeyProtection(); k != "" || d.GetAgentVersion() != "" { // ADR-0062, S-66
 			out = append(out, field("Keys", keyProtectionText(k)))
 		}
+		if v := d.GetAndroidVpn(); v != nil { // release 0.35 (plan 28): the kill switch of Android
+			out = append(out, field("Kill switch", admin.KillSwitchDetail(v)))
+		}
 		seen := admin.PresenceText(d, now)
 		if seen == "" {
 			seen = "not seen"

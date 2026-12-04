@@ -150,6 +150,21 @@ at its start, but the free blocks of the disk can keep the plain files.
 
 Tested in the VM test `device-keys` (a software TPM, and a device without a TPM).
 
+## The kill switch of Android (release 0.35)
+
+The app reads "Always-on VPN" and "Block connections without VPN" of Android from its running VPN and reports them
+to the server nodes (with the posture report: at a change, and each hour). The device lists show a kill switch that
+is not complete:
+
+- `magrathea admin device list` and the web GUI (the page "Devices", the column of the state): `kill switch: off` (no
+  "Always-on VPN") or `kill switch: always-on, not blocking` (no "Block connections without VPN"). The tab "Admin"
+  of the app shows the same line for a device that waits.
+- The TUI shows both switches in the details of a phone ("Kill switch").
+- Nothing for a Linux device, for an app before release 0.35, and for a phone with both switches on.
+
+The phone reports the switches itself (ADR-0014): this is information, not a control. A changed app can report
+other values. Magrathea can not turn the switches on: only the user can, in the settings of Android.
+
 ## Approve a device
 
 ```sh

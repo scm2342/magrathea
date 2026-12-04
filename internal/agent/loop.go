@@ -265,6 +265,10 @@ func (a *Agent) report(ctx context.Context, c *client, version uint64, rollbackR
 	}
 }
 
+// ReportSoon makes the next step of the loop send the posture report (release 0.35: a change of the kill switch of
+// Android).
+func (a *Agent) ReportSoon() { a.lastReport.Store(0) }
+
 // postureInterval is the time between two posture reports without a new configuration.
 const postureInterval = time.Hour
 
@@ -277,6 +281,9 @@ func (a *Agent) posture(version uint64) *apiv1.Posture {
 		Features: devfeature.Report(), KeyProtection: keyProtection(a.keys, a.opt.Dir)}
 	if st, off := a.disconnected(); off {
 		p.DisconnectedMs = st.SinceMs // ADR-0066: the last report before the silent disconnect
+	}
+	if a.opt.AndroidVpn != nil { // release 0.35 (plan 28)
+		p.AndroidVpn = a.opt.AndroidVpn()
 	}
 	eff := effective(b, o)
 	for _, d := range settings.Catalogue {

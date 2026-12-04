@@ -37,10 +37,13 @@ class MagratheaApp : Application() {
         if (!known || a != alwaysOn || b != block) {
             prefs.edit().putBoolean("known", true).putBoolean("alwaysOn", a).putBoolean("block", b).apply()
         }
+        core.setKillSwitch(a, b) // release 0.35: the posture report to the admins
     }
 
     override fun onCreate() {
         super.onCreate()
         core = Core(File(filesDir, "magrathea").path, KeystorePlatform(this) { vpn?.rebuild() })
+        val (known, alwaysOn, block) = killSwitch
+        if (known) core.setKillSwitch(alwaysOn, block) // release 0.35: the last read, until the VPN runs
     }
 }
