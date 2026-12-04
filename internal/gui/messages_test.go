@@ -60,3 +60,16 @@ func TestReviewDecision(t *testing.T) {
 		t.Errorf("lines %q, warnings %q", lines, warns)
 	}
 }
+
+// TestStateBadge (the gallery review, finding 5): the badge of a state is the state word; the rest of the cell
+// (a restriction, the reason of an idle device) is text next to it, not in the badge.
+func TestStateBadge(t *testing.T) {
+	e := newEnv(t)
+	e.login()
+	e.f.session = true
+	e.f.restricted = true
+	b := e.req("GET", "/devices", nil, nil).Body.String()
+	if !strings.Contains(b, `<span class="badge b-ok">active</span> <span class="state-note">restricted until`) {
+		t.Fatalf("the state cell: %s", b)
+	}
+}

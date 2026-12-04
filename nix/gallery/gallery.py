@@ -48,7 +48,7 @@ for (const e of document.querySelectorAll('body *')) {
     const k = 'out ' + desc(e);
     if (!seen.has(k)) { seen.add(k); out.push('outside the viewport (' + Math.round(r.right) + ' > ' + vw + '): ' + desc(e) + ' "' + (e.innerText || '').trim().slice(0, 60) + '"'); }
   }
-  if (e.classList.contains('sr')) continue;
+  if (e.classList.contains('sr') || r.width <= 1 && r.height <= 1) continue; // visually hidden
   if ((cs.overflowX === 'hidden' || cs.overflowX === 'clip' || cs.textOverflow === 'ellipsis') && e.scrollWidth > e.clientWidth + 1) {
     const k = 'clip ' + desc(e);
     if (!seen.has(k)) { seen.add(k); out.push('cut text: ' + desc(e) + ' "' + (e.innerText || '').trim().slice(0, 60) + '"'); }

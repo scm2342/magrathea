@@ -144,6 +144,9 @@ td.actions { width: 1%; white-space: nowrap; text-align: right; }
 /* Finding 5: a long state wraps in a table (the table of the devices was 2145 px wide); the name does not break at
    each hyphen. */
 td .badge { white-space: normal; }
+.state-note { display: block; font-size: var(--t-xs); color: var(--dim); margin-top: 2px; min-width: 12rem; }
+/* The hidden column heads (.sr, absolute) stay in the box of the table; else they widen the page. */
+.tablewrap { position: relative; }
 table.list td:first-child { min-width: 9rem; }
 /* Finding 4: a table that is wider than its box shows shadows at the edge that scrolls. */
 .tablewrap { background:

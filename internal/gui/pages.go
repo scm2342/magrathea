@@ -30,6 +30,9 @@ var funcs = template.FuncMap{
 	"int":        func(v uint32) int { return int(v) },
 	"time":       func(ms int64) string { return time.UnixMilli(ms).Local().Format(time.DateTime) },
 	"stateClass": stateClass,
+	// stateWord and stateRest split a state cell: the badge is the word before the first comma (finding 5).
+	"stateWord": func(s string) string { w, _, _ := strings.Cut(s, ","); return w },
+	"stateRest": func(s string) string { _, r, _ := strings.Cut(s, ","); return strings.TrimSpace(r) },
 	// at is the element i of a list, or "" (the column of a cell).
 	"at": func(l []string, i int) string {
 		if i < len(l) {

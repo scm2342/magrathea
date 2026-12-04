@@ -32,7 +32,7 @@ func TestIdleLimitsGUI(t *testing.T) {
 		t.Fatalf("the limits of a user: %v", e.f.lastOp())
 	}
 	body := e.req("GET", "/devices", nil, nil).Body.String()
-	for _, want := range []string{"active, idle: no renewal for longer than 7 days", `/devices/dev_srv/confirm-idle`,
+	for _, want := range []string{`>active</span> <span class="state-note">idle: no renewal for longer than 7 days`, `/devices/dev_srv/confirm-idle`,
 		`action="/limits/dev_srv"`, "Effective: idle 7 days (profile)"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the page Devices has no %q", want)

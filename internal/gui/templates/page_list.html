@@ -16,7 +16,7 @@
 <tbody>
 {{range .Rows}}
 <tr{{if .Class}} class="{{.Class}}"{{end}}>
-  {{range $i, $c := .Cells}}<td>{{if eq (at $cols $i) "State"}}<span class="badge {{stateClass $c}}">{{$c}}</span>{{else}}{{$c}}{{end}}</td>{{end}}
+  {{range $i, $c := .Cells}}<td>{{if eq (at $cols $i) "State"}}<span class="badge {{stateClass $c}}">{{stateWord $c}}</span>{{with stateRest $c}} <span class="state-note">{{.}}</span>{{end}}{{else}}{{$c}}{{end}}</td>{{end}}
   <td class="actions">
   <details><summary>{{if .Kind}}Actions{{else}}Details{{end}}</summary>
   <div class="panel">
