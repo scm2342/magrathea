@@ -1157,8 +1157,9 @@ release changes the state machine).
   Done (0.35): the Alpine section has the minisign check and the line check. Not tested on Alpine.
 - [x] S-119 (low, P-DOC; D-02): `doc/user/security.md` has no row for the records of the documents, the kill switch
   report and `key_protection`. Fix: the rows. Done (0.35).
-- [ ] S-120 (low, P-PRIV; C-03): in the mode `InApp` the texts "wrong host" and "wrong origin" name Magrathea (plan 46
-  §3.2: no sign). Fix: no text in the mode `InApp`. Test: `internal/gui`.
+- [x] S-120 (low, P-PRIV; C-03): in the mode `InApp` the texts "wrong host" and "wrong origin" name Magrathea (plan 46
+  §3.2: no sign). Fix: no text in the mode `InApp`. Test: `internal/gui`. Done (0.35): `refuse`; `TestInAppNoSign`
+  (the key of S-112 is not on these answers either).
 - [ ] S-121 (low, P-DOC; C-04, D-03): the usage texts and `doc/admin/consent.md` show flags after the arguments
   (`accept <document> -hash`, `document require <doc> on -grace`), which the parser refuses; "120 characters" is
   checked as bytes. Fix: the texts with the flags first; "bytes".

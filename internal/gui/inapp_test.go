@@ -4,6 +4,7 @@ import (
 	"context"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strings"
 	"sync"
@@ -224,5 +225,23 @@ func TestInAppPasskeyReview(t *testing.T) {
 	if !strings.Contains(b, "This change needs a passkey: approve it in the web GUI on a computer.") ||
 		strings.Contains(b, "data-passkey") || strings.Contains(b, `value="apply"`) {
 		t.Fatalf("the review: %s", b)
+	}
+}
+
+// TestInAppNoSign (S-120, SR-2026-12-04b): in the mode of the app the answers to another app (a wrong Host, a wrong
+// Origin) have no text: a scan of the ports does not find Magrathea (plan 46 §3.2).
+func TestInAppNoSign(t *testing.T) {
+	e := newEnvWith(t, inApp)
+	e.login()
+	r := httptest.NewRequest("GET", e.s.prefix+"dashboard", nil)
+	r.Host = "evil.example:80"
+	w := httptest.NewRecorder()
+	e.h.ServeHTTP(w, r)
+	if w.Code != http.StatusMisdirectedRequest || w.Body.Len() != 0 {
+		t.Errorf("a wrong Host: %d %q", w.Code, w.Body.String())
+	}
+	if w := e.req("POST", "/documents", url.Values{}, map[string]string{"Origin": "http://evil.example"}); w.Code != http.StatusForbidden ||
+		w.Body.Len() != 0 {
+		t.Errorf("a wrong Origin: %d %q", w.Code, w.Body.String())
 	}
 }

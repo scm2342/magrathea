@@ -500,17 +500,27 @@ func (s *Server) checks(next http.Handler) http.Handler {
 		s.mu.Unlock()
 		if !okHost {
 			// DNS rebinding: a page of another name that resolves to the loopback address.
-			http.Error(w, "magrathea gui: wrong host", http.StatusMisdirectedRequest)
+			s.refuse(w, "magrathea gui: wrong host", http.StatusMisdirectedRequest)
 			return
 		}
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			if r.Header.Get("Origin") != "http://"+r.Host {
-				http.Error(w, "magrathea gui: wrong origin", http.StatusForbidden)
+				s.refuse(w, "magrathea gui: wrong origin", http.StatusForbidden)
 				return
 			}
 		}
 		next.ServeHTTP(w, r)
 	})
+}
+
+// refuse answers a refused request: with the text, or in the mode of the app without a text (S-120: another app that
+// scans the ports does not find Magrathea, plan 46 §3.2).
+func (s *Server) refuse(w http.ResponseWriter, text string, code int) {
+	if s.o.InApp {
+		w.WriteHeader(code)
+		return
+	}
+	http.Error(w, text, code)
 }
 
 // auth changes the single-use secret into the cookie. The secret is valid once and for 60 s (ADR-0027: other
