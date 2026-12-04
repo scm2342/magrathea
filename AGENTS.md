@@ -40,10 +40,12 @@ the tray, plan 40); both with the fixes of SR-2026-12-02b (plan 30); the patch r
 release 0.33 (plan 41: the user switch, "Forget network", webhooks, runbooks, the minimal build `magrathea-agent`,
 polkit for the agent socket; the fixes of SR-2026-12-03); the patch release 0.33.1 on the branch `release-0.33` (the
 OIDC login of the Android app in the background, the QR scanner reads the links of invitations); the patch release
-0.33.2 (the device list after the removal of a user)**
+0.33.2 (the device list after the removal of a user); release 0.34 (Phase 8a part 1, plan 42 steps a to d: the
+deb, rpm and apk packages; the Android kill-switch settings; the GUI review; the fixes of SR-2026-12-04)**
 (Linux: CLI, TUI, web GUI and MCP; Android: the app in `android/` with the Go core in `mobile/`). The exit tests
 of Phases 1 to 6 run on a real network and on phones.
-Next: Phase 8 (other platforms; also Linux packages for end users and a NetworkManager plugin). The parts of Phase 7
+Next: release 0.35 (plan 42 steps e to g: more package tests, the NetworkManager plugin, the self-update; the
+Android device reports its kill-switch settings), then the other platforms of Phase 8. The parts of Phase 7
 that moved out are IDEA-0022 to IDEA-0024.
 
 ## Layout
