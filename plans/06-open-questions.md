@@ -1137,4 +1137,11 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      documents; then the agents before 0.35 get no certificate. The fix of S-117 is the documentation (the page of the
      server nodes, the update section, the release notes). The recommendation was a feature that waits (held) until an
      admin needs it.
-
+347. ~~A patch release for the version of the Android agent~~ (28, 33): **Decision (2026-12-04, the owner):** the
+     patch release 0.35.1 on the branch `release-0.35`: the app reports the version of its core, not `dev` (since
+     release 0.19 all Android devices showed `(agent dev)`). The owner: no full `check` for the patch release (the
+     tests of `mobile/`, the check `helm-version` and the build of the release APK ran). The recommendation was 0.36.
+348. ~~The information in MCP~~ (22, question 28): **Decision (2026-12-04, the owner):** the MCP server shows all
+     information that the other frontends (CLI, TUI, web GUI, tray, app) show, except the sensitive fields of plan 22
+     ("Parity with the other frontends"). A test makes each new field of a read response a decision: shown in MCP,
+     or in the list of the sensitive fields. Release 0.36. The recommendation of the agent.

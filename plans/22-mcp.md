@@ -75,6 +75,31 @@ the own user in the mode `approval`.
 - Names, descriptions and other values that devices or users set are untrusted data (ADR-0014). The tool results
   say so in their description, and the text of the review comes from Magrathea, not from the AI (11).
 
+## Parity with the other frontends (release 0.36, question 348)
+
+The MCP server shows all information that the other frontends (CLI, TUI, web GUI, tray, app) show. The exceptions
+are the sensitive fields:
+
+- Secrets and sealed values: the client secret of an IdP, the URL and the secret of the webhook (a URL can contain a
+  token), the hash of a token, the hash of a SCIM token.
+- The ID of a session (the session itself is the credential of the CLI user).
+- The value of a join token (section "Join tokens through MCP").
+- The email addresses and the display names of users, also of the persons in access requests: only with
+  `-show email,names` (section "Data minimization").
+- Private keys never come to a frontend.
+
+A test of `internal/mcp` (`TestParity`) walks each message of the read responses that MCP uses, and fails for a
+field that MCP does not read and that is not in its list of exceptions (the sensitive fields, and the fields that
+MCP shows in another form, with the reason). Thus a new field of the API is a decision: MCP shows it, or the list
+says why not.
+
+The tools of 0.36: more fields in `list_devices` (the agent version, the key protection, the kill switch of
+Android, the restriction, the disconnection, the limits and their layers), `list_users`, `list_groups`,
+`list_server_nodes` (the CA, the node keys, the signer, the settings of the network), `get_features` (the device
+features), `list_revisions`, `whoami`, the consent tools, `device_status` (all of the status of the tray); and the
+new read tools `list_profiles`, `get_rollout`, `list_idps`, `list_idp_groups`, `get_scim_state`, `list_edges`,
+`list_access_requests`, `get_webhook`, `get_revision`, `list_own_documents`, `list_own_credentials`.
+
 ## Audit
 
 - Each propose tool makes a change set: the audit log has `change_set.proposed` with the origin. The start of an MCP
