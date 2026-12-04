@@ -1036,3 +1036,42 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
 316. ~~SR-2026-12-04: the fix of S-100~~ (30, 42): **Decision (2026-12-04, the owner):** the supervisor starts the
      agent and Nebula with `no_new_privs`, the capability bounding set with only the necessary capability and umask
      0027; the read-only system and the system call filter are the accepted limit of Alpine.
+317. ~~IDEA-0034: the goal of the declarative configuration~~ (43; IDEA-0034): **Decision (2026-12-04, the owner):**
+     all four steps in one design and one release: the canonical document, `magrathea config plan` and `propose`,
+     the rules for deletions and the drift report, and the managed scopes (a critical change set marks object types as
+     managed by a file; the frontends then refuse direct changes there, except with break-glass). The recommendation
+     was the managed scopes as a later part.
+318. ~~IDEA-0034, IDEA-0036: who proposes a change set from a file~~ (43, 45): **Decision (2026-12-04, the owner):** a
+     new service identity that can only propose change sets (no approval, no read of secrets, a rate limit); CI jobs
+     and the OpenTofu provider use it. The approval stays with humans in a Magrathea frontend (the recommendation).
+319. ~~IDEA-0034: an approval after a rebase~~ (43, question 70): **Decision (2026-12-04, the owner):** no change of
+     question 70: an approval binds to the base revision; a change that is applied first makes it invalid, and the
+     tools propose again (the recommendation).
+320. ~~IDEA-0035: the targets of the automatic backup~~ (44; IDEA-0035): **Decision (2026-12-04, the owner):** the
+     targets and their credentials are in the replicated state, not in the host configuration, so that all admins
+     and all nodes see where the backups go (the hosts can have different admins). Three guards: only users with the
+     role `owner` approve a change of a target (two different owners when the network has two or more), a new or
+     changed target becomes active only after a waiting time with a notice to all owners (they can cancel it), and
+     each upload is an audit event. The nodes use the URL rules of the webhooks (ADR-0068); the credentials are
+     sealed to the credential key. The recommendation was the host configuration, or named targets on the hosts.
+321. ~~IDEA-0035: which node makes the automatic backup~~ (44): **Decision (2026-12-04, the owner):** only the Raft
+     leader; the state records the last backup, and each node alerts when it is too old (the recommendation).
+322. ~~IDEA-0035: the targets of the first version~~ (44): **Decision (2026-12-04, the owner):** a spool folder, S3
+     (and compatible storage; object lock or versioning is the documented secure default) and WebDAV (with a warning:
+     the credentials of a node can delete). The recommendation was the spool folder and S3 only.
+323. ~~IDEA-0036: the goal of OpenTofu~~ (45; IDEA-0036): **Decision (2026-12-04, the owner):** both: a provider for
+     the network configuration and a module that deploys server nodes and the edge (the recommendation).
+324. ~~IDEA-0036: the first version of the provider~~ (45): **Decision (2026-12-04, the owner):** a provider at once,
+     on the API of plan 43, not first `local_file` and `magrathea config` (the recommendation).
+325. ~~IDEA-0036: the place of the provider~~ (45): **Decision (2026-12-04, the owner):** a second Go module in this
+     repository, with its own `go.mod`, built and tested by the flake; the `magrathea` binary does not get its
+     dependencies (the recommendation).
+326. ~~IDEA-0038: a missing acceptance~~ (47; IDEA-0038): **Decision (2026-12-04, the owner):** after a notice and a
+     grace period, the device is restricted (it reaches only the server nodes, so that the user can still accept); a
+     role holder without the attestation loses the role (the recommendation).
+327. ~~IDEA-0038: who accepts~~ (47): **Decision (2026-12-04, the owner):** each user accepts the terms of use and the
+     notices once for all devices; each device accepts a grant with its device key, because its agent enforces it
+     (the recommendation).
+328. ~~IDEA-0038: a debug session under a grant~~ (47, ADR-0022): **Decision (2026-12-04, the owner):** in the limits
+     of the grant, an admin starts the session; the device shows a notification, and the user can end it at each
+     time. A new ADR supersedes ADR-0022 for this point (the recommendation).
