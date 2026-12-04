@@ -295,6 +295,10 @@ Technical defaults (decided by the agent, 2026-11-29):
 
 ## Release 0.17: the Android admin functions (question 134)
 
+Note (release 0.35, plan 46): question 134 kept the other admin functions "in the web GUI, the TUI and the CLI". From
+release 0.35 the web GUI is also in the app, as an advanced function behind a warning; the native screens do not
+change.
+
 Technical defaults (decided by the agent, 2026-11-29):
 
 - The screen "Admin" of the app (a button on "This device"): "Add a device" (a single-use token of the own user,

@@ -20,6 +20,11 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -265,4 +270,43 @@ fun Section(title: String, content: @Composable () -> Unit) = SectionCard(title,
 fun JSONObject.list(name: String): List<String> {
     val a = optJSONArray(name) ?: return emptyList()
     return List(a.length()) { a.getString(it) }
+}
+
+/**
+ * FLAG_SECURE while the screen shows (question 337, plan 46): no screenshot, no screen recording, a blank image in the
+ * recent apps. For the screens with secrets: the TOTP secret, the recovery codes, the QR code of a join token.
+ */
+@Composable
+fun SecureScreen() {
+    val activity = LocalContext.current as? android.app.Activity ?: return
+    androidx.compose.runtime.DisposableEffect(activity) {
+        activity.window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
+        onDispose { activity.window.clearFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE) }
+    }
+}
+
+/**
+ * The entry of the web GUI (plan 46 §3.1): the warning first, then the screen. Shown for a user with a session and a
+ * role of the web GUI; a hint only: the server nodes check each call.
+ */
+@Composable
+fun WebGuiEntry(model: AppModel, row: Boolean) {
+    val who = model.who ?: return
+    if (who.optJSONObject("session") == null || model.roles.none { it in WebGuiActivity.ROLES }) return
+    val context = LocalContext.current
+    var ask by remember { mutableStateOf(false) }
+    if (row) {
+        NavRow(Icons.Admin, "Open the web GUI", "All admin functions; made for a large screen") { ask = true }
+    } else {
+        androidx.compose.material3.TextButton(onClick = { ask = true }) { Text("More admin functions: the web GUI") }
+    }
+    if (ask) {
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { ask = false },
+            title = { Text("The web GUI") },
+            text = { Text(WebGuiActivity.WARNING) },
+            confirmButton = { androidx.compose.material3.TextButton(onClick = { ask = false; WebGuiActivity.open(context) }) { Text("Open") } },
+            dismissButton = { androidx.compose.material3.TextButton(onClick = { ask = false }) { Text("Cancel") } },
+        )
+    }
 }

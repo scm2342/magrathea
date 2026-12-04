@@ -450,6 +450,19 @@ the Go linker keeps all exported methods. Tests: `TestWebGUI` (the link, A7c, th
 WhoAmI, the join file through `Save`, a second open, the theft stop, `CloseWebGUI`, the logout), `TestWebGUISession`,
 `TestCoreDevice`.
 
+Done (2026-12-04): steps c and d. Android: `WebGuiActivity` (not exported, `FLAG_SECURE`, the gate in
+`shouldInterceptRequest`, `shouldOverrideUrlLoading`, the settings of §3.4, no file chooser, the back key, the stop
+after 5 minutes in the background, "The web GUI stopped" with "Open again", the deletion of the cookies, the cache and
+the web storage), `network_security_config.xml` (clear text only to `127.0.0.1`), the entry in the tab Settings (group
+"Advanced") and the link at the end of the tab Admin, both with the warning (`WebGuiEntry`); `FLAG_SECURE` also on the
+screen "Account" and on the result of "Add a device" (`SecureScreen`, question 337). A default of the agent: each
+open of the screen starts the GUI again (a new link); `WebGUILink` stays for a later use. The test activity of the debug
+build has the mode `login` (the credentials of the owner and a login). The emulator test (§5.2) passed: the entry, the
+warning, the pages, `FLAG_SECURE` (`dumpsys window`), HTTP 404 without text for another app (through `adb forward`),
+the port closes after the back key. Step d: `doc/user/android.md`, `doc/frontends.md`, plan 39 (A7c and a row), plan 14
+(§5.2 and the hand tests of §5.3, open), plan 29 (a note at question 134). Open: step e (the security review, in the
+security round of release 0.35) and step f (the phone, the owner).
+
 ## 10. Related
 
 - IDEA-0037 (the source of this plan); ADR-0076 (the security model); ADR-0014, ADR-0025, ADR-0027, ADR-0039,

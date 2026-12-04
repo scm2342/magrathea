@@ -41,6 +41,7 @@ import java.util.Date
 /** The user of this device (plans/13): the first credentials, the login (password and TOTP), the logout. */
 @Composable
 fun AccountScreen(app: MagratheaApp, onChange: () -> Unit = {}, onBack: () -> Unit) {
+    SecureScreen() // question 337: the TOTP secret and the recovery codes
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var who by remember { mutableStateOf<JSONObject?>(null) }

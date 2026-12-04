@@ -109,7 +109,7 @@ fun MainScreen(app: MagratheaApp, model: AppModel) {
             when (tab) {
                 Tab.HOME -> HomeTab(app, model)
                 Tab.NETWORK -> NetworkTab(model)
-                Tab.ADMIN -> AdminScreen(app)
+                Tab.ADMIN -> AdminScreen(app, model = model)
                 Tab.SETTINGS -> SettingsTab(app, model)
             }
         }

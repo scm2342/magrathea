@@ -54,7 +54,7 @@ import org.json.JSONObject
  * (Settings, for the other users).
  */
 @Composable
-fun AdminScreen(app: MagratheaApp, addOnly: Boolean = false, onBack: (() -> Unit)? = null) {
+fun AdminScreen(app: MagratheaApp, addOnly: Boolean = false, onBack: (() -> Unit)? = null, model: AppModel? = null) {
     val scope = rememberCoroutineScope()
     var devices by remember { mutableStateOf<JSONObject?>(null) }
     var proposals by remember { mutableStateOf<JSONObject?>(null) }
@@ -113,6 +113,7 @@ fun AdminScreen(app: MagratheaApp, addOnly: Boolean = false, onBack: (() -> Unit
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text(r.optString("notice"))
                     r.optString("join_text").takeIf { it.isNotEmpty() }?.let { text ->
+                        SecureScreen() // question 337: the QR code and the text of a join token
                         QrImage(text)
                         Text("Scan it on the new device (the app: \"Scan QR code\"), or share the text:")
                         Text(text, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
@@ -248,6 +249,7 @@ fun AdminScreen(app: MagratheaApp, addOnly: Boolean = false, onBack: (() -> Unit
             }
         }
         OutlinedButton(onClick = { reload++ }) { Text("Refresh") }
+        model?.let { WebGuiEntry(it, row = false) } // plan 46 §3.1
     }
 }
 

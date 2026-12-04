@@ -95,7 +95,7 @@ the cost of one run, and the Android emulator test on the service.
 | 2 | Golden tests for the review texts and the reachability diff. DNS tests (split mode, stub resolver cache without nodes). MCP tool tests. |
 | 3 | System tests with 3 and 5 nodes, the full resilience matrix (08), consistency tests, upgrade tests, scale tests for renewals. |
 | 4 | Gateway and exit node tests: reachability through routes, no access to the local networks of the exit node, kill switch, routing loops (VM test `routing`, release 0.7). Client settings (VM test `settings`, release 0.8). Unmanaged Nebula clients: the plain Nebula of nixpkgs with the files of both ways, the policy on the managed side, the renewal, a revocation (VM test `unmanaged`, release 0.9). A server node as a gateway and as an exit node, behind the gate (VM test `node-routing`, release 0.9.5). |
-| 5 | Android core tests and emulator tests. |
+| 5 | Android core tests and emulator tests. From release 0.35 (plan 46 §5.2) the emulator test also opens the web GUI of the app after the login of the owner (the warning, the pages in the dump of the screen), checks `FLAG_SECURE`, sends the request of another app to its port (HTTP 404 without text) and closes it with the back key (the port closes). |
 | 6 | Web GUI tests (component tests and browser tests against the local web server). WebAuthn with a virtual authenticator. |
 | 7 | OIDC tests against a local IdP in a VM (for example, Keycloak or Dex): device grant, browser flow, phishing countermeasure. MCP OAuth and DPoP tests. Release 0.21: the unit tests with the IdP of the tests (`internal/oidctest`: discovery, ES256 keys, the code flow with PKCE, the device grant, the refresh grant); the VM test `oidc` with Keycloak (the IdP, the identity rules, a join file without a token, the enrollment with the loopback flow and a user of the first login, the lapse after a disable at the IdP through the refresher, the resume with a login). |
 | 8 | Platform tests by tier (09). Phase 8a (plan 42): the VM tests `pkg-debian`, `pkg-ubuntu`, `pkg-fedora` and `pkg-alpine` (release 0.34); the check `desktop-files` (`desktop-file-validate`, `appstreamcli validate --pedantic` on the files of the package) and the release rule of the packages in `release-tool-rules` (release 0.35). |
@@ -284,6 +284,13 @@ this table there is no record of the phones, the OS versions and the IdPs.
 | Date | Tag | Function | Device, OS or service | Result |
 |------|-----|----------|-----------------------|--------|
 | 2026-12-02 | v0.27.0 | An exit node on the Android app, with and without `dns.servers` for the group of the offer (the DNS mode `split`) | An Android phone of the owner (the model and the Android version are not recorded; the record is from the commit 043b99b, added in SR-2026-12-02, S-44) | Without `dns.servers`: the exit node operated (`http://1.1.1.1` answered), the names did not resolve; with `dns.servers 1.1.1.1,9.9.9.9`: they resolved |
+
+Open for release 0.35 (plan 46 §5.3; the owner, on a phone): the web GUI in the app: the open, the warning, the login
+with the password and the TOTP code, a change with a step-up and a change that becomes a proposal; the layout in
+portrait and landscape, the keyboard over the forms, the dark mode; a download of a join file and of a backup through
+the file picker, and "Cancel" there; 5 minutes in the background, then "The web GUI stopped" and "Open again"; no
+screenshot and a blank image in the recent apps; an app with network access (for example Termux with `curl`) gets
+HTTP 404 from the port; a link to another site opens the browser. Each result gets a row in the table above.
 
 ## Runs of the long tests (release 0.31, E-04 of SR-2026-12-02)
 

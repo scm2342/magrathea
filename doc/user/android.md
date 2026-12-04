@@ -1,7 +1,8 @@
 # Android
 
 The app is a client: it joins a network, but it does not run a server node. It has some admin functions (refer to
-"Admin" below; the other admin functions are in the web GUI, the TUI and the CLI). It needs
+"Admin" below; from release 0.35, the app also has the web GUI with all other admin functions, "Web GUI" below). It
+needs
 Android 13 (API 33) or later, and all server nodes on release 0.10 or later.
 
 ## Get the app
@@ -57,7 +58,7 @@ The app has a bar with tabs at the bottom (release 0.26):
   the name), then works as `magrathea forget` ([Daily use](daily-use.md#forget-network-release-033)): the phone
   revokes itself, and the app deletes its state and its Keystore keys and shows the join. Without a server node, the
   app asks again and shows the text for an admin (with "Copy the text"). Not tested on a phone yet (the Go core:
-  unit tests).
+  unit tests). From release 0.35, the group "Advanced" has "Open the web GUI" (below).
 
 The app uses the colors of the wallpaper (Android 12 and later; else a teal scheme), light or dark as the system.
 Each status has an icon and a text, not only a color. Each control has a touch area of 48dp or more; TalkBack reads
@@ -93,7 +94,24 @@ and the fingerprint character by character.
   devices that wait: approve (or promote an auto-restricted device) or reject a device, with its verification code.
   "Changes" lists the proposed change sets with their risk: approve or reject a proposal. Each change shows the
   review of the server node first; risk medium and higher needs your password and the TOTP code (a step-up). The
-  other admin functions (for example the policy) are in the web GUI, the TUI and the CLI.
+  other admin functions (for example the policy) are in the web GUI (also in the app, below), the TUI and the CLI.
+  The screens with secrets (the TOTP secret, the recovery codes, the QR code of "Add a device") are not in
+  screenshots and in the image of the recent apps (release 0.35, `FLAG_SECURE`).
+- **Web GUI** (release 0.35, plan 46; an advanced function): the tab "Settings", group "Advanced", "Open the web
+  GUI", or the link at the end of the tab "Admin". It shows for a user with a login and the role `owner`, `admin`,
+  `approver`, `viewer` or `debugger`. A warning comes first: the web GUI has all admin functions of the network and
+  is made for a large screen. The app shows the pages of the web GUI of Linux ([Frontends](../frontends.md#the-web-gui))
+  in its own screen, with the same session as the app: a login in one is a login in the other. The limits:
+  - No passkeys and no login with an IdP: log in with the password and the TOTP code. A change that needs a passkey
+    (the step-up policy `webauthn`) shows "approve it in the web GUI on a computer".
+  - No page "This device": the tabs Home, Network and Settings have its functions.
+  - A download (a join file, a backup, the files of an unmanaged device) opens the file picker of Android: you
+    select the place. A join file is a secret of the value of a token.
+  - The web GUI stops after 5 minutes in the background, after 15 minutes without use, at the close of the screen,
+    at the logout and at "Forget network". The screen then shows "The web GUI stopped" and "Open again".
+  - The screen is not in screenshots, in screen recordings or in the image of the recent apps (`FLAG_SECURE`).
+  - Other apps on the phone can not use it: the link (with its single-use secret) does not leave the app, and the
+    screen sends requests only to the web GUI of this start (ADR-0076).
 
 ## How it works
 
@@ -128,4 +146,9 @@ review, the lists), and the start with an expired operational certificate (the r
 without a server node, the message when all are expired). The Go tests of the core cover the guided onboarding (the
 questions, the answers, the result). The login at an IdP, an access request and the domain in the app on a phone are not
 tested yet (a row in plan 14 is necessary); the scan of a QR code, the renewal, the account, the settings, the debug
-mode, the admin screen and the tabs in the app on a phone are not tested yet.
+mode, the admin screen and the tabs in the app on a phone are not tested yet. The web GUI in the app (release 0.35):
+the emulator test opens it after the login of the owner (the warning, the pages in the dump of the screen),
+checks `FLAG_SECURE`, sends the request of another app to its port (HTTP 404 without text), and closes it with the
+back key (the port closes); the Go tests of the core cover the link, the session, the downloads, the stops and the
+requests of another app. Not tested on a phone yet: the login and the changes in the web GUI, the layout, the file
+picker, the stop in the background (plan 14).

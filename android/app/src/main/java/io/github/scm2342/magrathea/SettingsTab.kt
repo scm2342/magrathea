@@ -67,6 +67,10 @@ fun SettingsTab(app: MagratheaApp, model: AppModel) {
         NavRow(Icons.Warning, "Forget network", "Leave the network: the device revokes itself, the app deletes its state") {
             sub = "forget"
         }
+        if (model.who?.optJSONObject("session") != null && model.roles.any { it in WebGuiActivity.ROLES }) {
+            Group("Advanced") // plan 46 §3.1
+            WebGuiEntry(model, row = true)
+        }
         Group("About")
         val version = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "?"
         StatusLine(Icons.Info, "Magrathea app $version, core ${Mobile.getVersion()}")

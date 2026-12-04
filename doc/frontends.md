@@ -4,7 +4,8 @@ Magrathea has three frontends on a Linux device: the command line, the TUI and t
 the tray of the desktop (it opens the web GUI as its window). All use the agent socket of the device and the same
 session: a login in one is a login in all. Each change shows the same
 review in each frontend, and the server nodes check each change again. On Android, the app is the frontend
-(refer to [Android](user/android.md)).
+(refer to [Android](user/android.md)); from release 0.35, the app also shows the web GUI as an advanced function
+(below).
 
 ## Command line
 
@@ -94,6 +95,16 @@ host that did not join yet (release 0.32, with the systemd or NixOS installation
 release 0.33 also the user of the desktop session), it shows only the page "Join a network": the questions of the guided
 way ([Join a device](user/join.md#the-guided-way-release-031)), a join file as an upload; after the join it opens the
 GUI of the device with a new link. It has the views and the actions of the TUI.
+
+**In the Android app** (release 0.35, plan 46, ADR-0076): the app runs the same web GUI in its Go core, on
+`127.0.0.1` only (no `localhost`, no `::1`), and shows it in a screen of its own (refer to
+[Android](user/android.md#use)). Differences: no page "This device" (the tabs of the app have it), no passkeys and no
+login with an IdP, downloads through the file picker of Android, the stop after 15 minutes without use and after 5
+minutes in the background. The protections against another app on the phone (it can send any `Host` and `Origin`):
+the link with the single-use secret goes from the core to the screen in the same process and never through an
+intent; each path outside the random base gets HTTP 404 without text; the screen sends requests only to the base of
+this start, and not after the GUI stopped (another app can not take the port and answer); the screen has
+`FLAG_SECURE`.
 
 The layout (release 0.26): a navigation on the left with the groups "My device" (This device, Account), "Network"
 (Dashboard, Devices, Topology, Policy, DNS, Routes, Exit nodes), "People" (Users, Groups, Profiles and tokens),

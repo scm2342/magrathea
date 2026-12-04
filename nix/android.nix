@@ -343,6 +343,7 @@
                 config.packages.magrathea
                 jdk # avdmanager
                 pkgs.yq-go
+                pkgs.curl # plan 46 §5.2: the requests of another app (A7c) through adb forward
               ];
             }
             ''
@@ -470,9 +471,76 @@
               tap Home
               sleep 2
               shot home-dark
+              adb shell cmd uimode night no
               echo "the Admin and Settings tabs; the screenshots in $out"
+
+              # Plan 46 §5.2: the web GUI in the app. The credentials and the login of the owner (the test activity).
+              adb logcat -c
+              test --es mode login
+              for i in $(seq 60); do
+                adb logcat -d -s Magrathea | grep -q "test: \(logged in\|failed\)" && break
+                sleep 1
+              done
+              adb logcat -d -s Magrathea | grep -q "test: logged in" || fail "the login of the owner"
+              # The ports of 127.0.0.1 in the state LISTEN (/proc/net/tcp: 0100007F, state 0A).
+              ports() { adb shell cat /proc/net/tcp | awk '$2 ~ /^0100007F:/ && $4 == "0A" { split($2, a, ":"); print strtonum("0x" a[2]) }' | sort -n; }
+              ports > before.txt
+              # Two swipes from 3/4 to 1/4 of the height of the screen (the size of the emulator: wm size).
+              size=$(adb shell wm size | sed -n 's/.*: \([0-9]*\)x\([0-9]*\).*/\1 \2/p' | tail -n 1)
+              set -- $size
+              sw=$1 sh=$2
+              echo "the screen: $sw x $sh"
+              scroll() {
+                for k in 1 2; do adb shell input swipe $(( sw / 2 )) $(( sh * 3 / 4 )) $(( sw / 2 )) $(( sh / 4 )) 300; done
+                sleep 1
+              }
+              # The app reads the session of the user again each minute: then the tab Settings has the entry.
+              for i in $(seq 40); do
+                tap Settings
+                scroll # the group "Advanced" is at the end of the tab
+                has 'text="Open the web GUI"' && break
+                tap Home
+                sleep 3
+              done
+              if ! has 'text="Open the web GUI"'; then
+                tap Settings
+                scroll
+                ui
+                tr '>' '\n' < ui.xml | grep -o '\(text\|content-desc\)="[^"]\+"' || true
+                adb logcat -d -s Magrathea | grep "test:" | tail -n 5 || true
+                fail "no entry of the web GUI in the tab Settings"
+              fi
+              tap 'Open the web GUI'
+              has 'All admin functions of the network\|has all admin functions' || fail "no warning before the web GUI"
+              tap Open
+              for i in $(seq 30); do
+                has 'Devices' && break
+                sleep 2
+              done
+              has 'Devices' || { tr '>' '\n' < ui.xml | grep -o 'text="[^"]*"' | sed -n 1,40p || true; fail "the web GUI: no page"; }
+              tr '>' '\n' < ui.xml | grep -o 'text="[^"]*"' | sed -n 1,30p || true
+              echo "the web GUI shows its pages"
+              shot webgui
+              adb shell dumpsys window windows > win.txt
+              awk '/WebGuiActivity/ { f = 1 } f && /fl=/ { print; exit }' win.txt | tee flags.txt
+              grep -q SECURE flags.txt || fail "the window of the web GUI has no FLAG_SECURE"
+              echo "FLAG_SECURE on the web GUI"
+              ports > after.txt
+              port=$(comm -13 before.txt after.txt | head -n 1)
+              [ -n "$port" ] || fail "no new port of the web GUI on 127.0.0.1"
+              lp=$(adb forward tcp:0 tcp:$port)
+              code=$(curl -s -o body.txt -w '%{http_code}' -H "Host: 127.0.0.1:$port" -H "Origin: http://127.0.0.1:$port" \
+                http://127.0.0.1:$lp/ || true)
+              echo "another app: GET / gives HTTP $code, $(wc -c < body.txt) bytes"
+              [ "$code" = 404 ] && [ ! -s body.txt ] || fail "another app got more than HTTP 404 without text"
+              adb forward --remove tcp:$lp || true
+              adb shell input keyevent KEYCODE_BACK
+              sleep 3
+              ports > closed.txt
+              grep -qx "$port" closed.txt && fail "the port of the web GUI is open after the close"
+              echo "the back key closes the web GUI and its port"
               adb emu kill || true
-              echo "join, tunnel, operational certificate and DNS of the app in the emulator; the tabs" | tee $out/result
+              echo "join, tunnel, operational certificate and DNS of the app in the emulator; the tabs; the web GUI" | tee $out/result
             '';
       in
       {

@@ -13,6 +13,7 @@
         android:icon="@mipmap/ic_launcher"
         android:roundIcon="@mipmap/ic_launcher_round"
         android:allowBackup="false"
+        android:networkSecurityConfig="@xml/network_security_config"
         android:theme="@style/Theme.Magrathea">
         <activity
             android:name=".MainActivity"
@@ -34,6 +35,11 @@
                 <data android:scheme="content" android:mimeType="application/octet-stream" />
             </intent-filter>
         </activity>
+        <!-- Plan 46 (ADR-0076): the web GUI; not exported, no intent filter: no other app can start it. -->
+        <activity
+            android:name=".WebGuiActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden" />
         <service
             android:name=".MagratheaVpnService"
             android:exported="false"
