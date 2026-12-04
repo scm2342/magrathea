@@ -57,7 +57,8 @@ cd magrathea-<version>-linux-amd64
 
 - `minisign -Vm …` checks that the release key signed the list of checksums. The public key is also in
   [`release/minisign.pub`](../release/minisign.pub).
-- `sha256sum -c …` checks the tarball (or the package) against the list.
+- `sha256sum -c …` checks the tarball (or the package) against the list. The `sha256sum` of busybox (Alpine) has no
+  `--ignore-missing`: there, check the one file (below).
 - The tarball has the binary `magrathea`, the README, this documentation (`doc/`), the licenses and `contrib/`
   (the installation files for package builders; `magrathea install` contains the same files).
 
@@ -131,9 +132,12 @@ through a software center is not tested.
 
 Alpine has no systemd: it gets only the minimal build, as the apk package `magrathea-agent` (question 302). The
 package has no signature that `apk` knows, so `apk` installs it only with `--allow-untrusted`. From release 0.35, the
-check of `SHA256SUMS` (above) is your only check of the file; in 0.34, you build it yourself (above).
+check of `SHA256SUMS` (above) is your only check of the file; in 0.34, you build it yourself (above). The
+`sha256sum` of busybox has no `--ignore-missing`: check the line of the file (S-118).
 
 ```sh
+minisign -Vm SHA256SUMS -P RWTKfJh+BtQAflNta1hU8IbuOMJnuGvONiFbWCAJ+yUZm9lJAkMUpGHu   # minisign: apk add minisign
+grep ' magrathea-agent_<version>_x86_64.apk$' SHA256SUMS | sha256sum -c       # "OK"; no line: no check
 apk add --allow-untrusted ./magrathea-agent_<version>_x86_64.apk
 magrathea-join <join file>                  # through the running agent; or -yes -name <device>
 ```
