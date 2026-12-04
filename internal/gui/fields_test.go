@@ -1,6 +1,7 @@
 package gui
 
 import (
+	"encoding/base64"
 	"strings"
 	"testing"
 	"time"
@@ -59,5 +60,32 @@ func TestChangeSetReadable(t *testing.T) {
 	if strings.Contains(b, `{&#34;`) || strings.Contains(b, `\n`) || !strings.Contains(b, "Set identity rules") ||
 		!strings.Contains(b, "allow\nwhen x") || !strings.Contains(b, "laptop (dev_laptop)") {
 		t.Fatalf("the operations: %s", b)
+	}
+}
+
+// TestReviewValues (S-94, S-95; SR-2026-12-04): the review of an approval shows each duration complete (the old
+// format cut "30m" to "3"), and keys and pins as base64 (not "32 bytes"). A duration of a form reads back the same.
+func TestReviewValues(t *testing.T) {
+	for d, want := range map[time.Duration]string{
+		10 * time.Second: "10s", 30 * time.Minute: "30m", 10 * time.Minute: "10m", 90 * time.Minute: "1h30m",
+		2 * time.Hour: "2h", 90 * time.Second: "1m30s", 48 * time.Hour: "2d", 500 * time.Millisecond: "500ms",
+	} {
+		got := duration(d.Milliseconds())
+		if got != want {
+			t.Errorf("duration %v: %q, want %q", d, got, want)
+		}
+		if back, err := parseDuration(got, 0); err != nil || back != d {
+			t.Errorf("duration %v: %q reads back as %v, %v", d, got, back, err)
+		}
+	}
+	pub := []byte{0xff, 0x01, 0x02, 0x03, 0xfe, 0x7f, 0x00, 0x10, 0x20, 0x30, 0x40, 0x50, 0x60, 0x70, 0x80, 0x90,
+		0xa0, 0xb0, 0xc0, 0xd0, 0xe0, 0xf0, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88, 0x99, 0xaa}
+	op := opView(admin.Op(&raftv1.AddUnmanagedDevice{DeviceId: "dev_1", Name: "simon", NebulaPubkey: pub,
+		LifetimeMs: (30 * time.Minute).Milliseconds()}), admin.Names{})
+	if f := find(op.Fields, "nebula pubkey"); f.Value != base64.StdEncoding.EncodeToString(pub) {
+		t.Errorf("the key in the review: %q (%+v)", f.Value, op.Fields)
+	}
+	if f := find(op.Fields, "lifetime"); f.Value != "30m" {
+		t.Errorf("the lifetime in the review: %q", f.Value)
 	}
 }

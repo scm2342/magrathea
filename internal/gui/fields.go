@@ -1,6 +1,7 @@
 package gui
 
 import (
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"slices"
@@ -142,7 +143,10 @@ func scalar(fd protoreflect.FieldDescriptor, v protoreflect.Value, names admin.N
 		if utf8.Valid(b) && !slices.ContainsFunc(b, func(c byte) bool { return c < 0x20 && c != '\n' && c != '\t' && c != '\r' }) {
 			return string(b), strings.Contains(string(b), "\n")
 		}
-		return fmt.Sprintf("%d bytes", len(b)), false
+		// S-95: keys, pins and other binary values in base64 (as in 0.33), so that the approver sees and can compare
+		// them; a long value as a block.
+		enc := base64.StdEncoding.EncodeToString(b)
+		return enc, len(enc) > 64
 	case protoreflect.Int64Kind, protoreflect.Uint64Kind, protoreflect.Sint64Kind, protoreflect.Sfixed64Kind,
 		protoreflect.Fixed64Kind:
 		n := v.Int()

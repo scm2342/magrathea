@@ -987,11 +987,15 @@ Each finding goes into release 0.34; no patch release of 0.33 (the owner, also f
   `SetGroupMembers` and `AddUnmanagedDevice` (there also a disabled owner). A user token needs an active user
   already, so a removed user gets no token or device. Docs: `doc/admin/users.md`. Test: TestRemovedUserOperations
   (through `Apply`; failed first).
-- [ ] S-94 (medium, P-AUTHZ; C-02): `duration()` of the web GUI cuts digits ("3" for 30 minutes, "1" for 10 seconds);
+- [x] S-94 (medium, P-AUTHZ; C-02): `duration()` of the web GUI cuts digits ("3" for 30 minutes, "1" for 10 seconds);
   the review page uses it for each duration of an operation. Fix: a correct format. Tests: a table of durations.
-- [ ] S-95 (medium, P-AUTHZ; C-03): the review page shows keys and pins as "32 bytes" (`SetRoot`,
+  Done (0.34): `duration` cuts only the zero units at the end ("1h30m0s" is "1h30m"); the values read back with
+  `parseDuration`. Docs: `doc/frontends.md`. Test: TestReviewValues (failed first).
+- [x] S-95 (medium, P-AUTHZ; C-03): the review page shows keys and pins as "32 bytes" (`SetRoot`,
   `AddUnmanagedDevice`, `SetEdgeAttachment`). Fix: binary values in base64, as in 0.33. Tests: the fields of these
   operations.
+  Done (0.34): each binary value in base64 (a long one as a block). Docs: `doc/frontends.md`. Test: TestReviewValues
+  (failed first).
 - [ ] S-96 (medium, P-A; B-01, C-04): with `magrathea service` (Alpine), "Forget network" can not stop Nebula: the
   supervisor watches only `disconnected`, the switcher has no pid file. Fix: the supervisor also stops Nebula for the
   marker `forgotten`. Tests: a Go test of the decision; `pkg-alpine` with a forget.

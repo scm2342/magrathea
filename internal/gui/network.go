@@ -489,7 +489,15 @@ func duration(ms int64) string {
 	if d > 0 && d%(24*time.Hour) == 0 {
 		return fmt.Sprintf("%dd", d/(24*time.Hour))
 	}
-	return strings.TrimSuffix(strings.TrimSuffix(d.String(), "0s"), "0m")
+	// S-94: cut only the zero units at the end ("1h30m0s" is "1h30m", "2h0m0s" is "2h"), not a digit ("30m" stays).
+	s := d.String()
+	if strings.HasSuffix(s, "m0s") {
+		s = strings.TrimSuffix(s, "0s")
+	}
+	if strings.HasSuffix(s, "h0m") {
+		s = strings.TrimSuffix(s, "0m")
+	}
+	return s
 }
 
 // parseDuration reads a duration of a form: Go (24h, 90m) or days (30d). Empty: def.
