@@ -129,6 +129,24 @@ func applyRestoreCluster(ctx context.Context, a *apply) error {
 			return err
 		}
 	}
+	// S-101 (SR-2026-12-04): the other values sealed to the lost credential key can not open again (as S-74 for the
+	// rotation): the client secrets of the IdPs and the webhook are set again by an admin, a refresh token needs a
+	// new login.
+	if fix, err := fixes034(ctx, a); err != nil {
+		return err
+	} else if fix {
+		for _, s := range []stmt{
+			{`UPDATE idp_clients SET secret = NULL WHERE idp_id IN (SELECT id FROM idps WHERE network_id = ?)`, []any{net.id}},
+			{`UPDATE idp_proofs SET refresh_token = NULL WHERE user_id IN (SELECT id FROM users WHERE network_id = ?)`,
+				[]any{net.id}},
+			{`DELETE FROM webhook_events WHERE network_id = ? AND state = 'waiting'`, []any{net.id}},
+			{`DELETE FROM webhooks WHERE network_id = ?`, []any{net.id}},
+		} {
+			if _, err := a.tx.ExecContext(ctx, s.q, s.args...); err != nil {
+				return err
+			}
+		}
+	}
 	return insertNode(ctx, a, net, req, "voter", 1, caFP, ca.NotAfter().UnixMilli(), now)
 }
 

@@ -1007,10 +1007,13 @@ Each finding goes into release 0.34; no patch release of 0.33 (the owner, also f
   the units. Fix (question 316): `no_new_privs`, the capability bounding set with only the necessary capability,
   umask 0027; the read-only system and the system call filter are the accepted limit of Alpine (plan 42, the docs).
   Tests: `pkg-alpine` reads the status of the processes.
-- [ ] S-101 (medium, P-RES; A-02): a restore keeps the refresh tokens, the client secrets of the IdPs and the webhook
+- [x] S-101 (medium, P-RES; A-02): a restore keeps the refresh tokens, the client secrets of the IdPs and the webhook
   sealed to the lost credential key: the refresher lapses users as refused, the mass brake holds. Fix: the restore
   clears these values (a new login, the owner sets the secrets again), behind a gate; the docs name them. Tests:
   through `Apply`.
+  Done (0.34): behind the gate `check/fixes-0.34`, the restore clears the client secrets of the IdPs and the refresh
+  tokens, and deletes the webhook with its waiting events. Docs: `doc/admin/server-nodes.md`. Test:
+  TestRestoreCluster (failed first).
 - [ ] S-102 (medium, P-RES; D-02): `apt purge` deletes `/etc/magrathea` with `edge.yaml` of an edge on the host. Fix:
   purge deletes only the files of the device. Tests: `pkg-debian`.
 - [ ] S-103 (low, P-A; C-05): the OIDC callback of the web GUI uses the pending login up before it checks `state`.

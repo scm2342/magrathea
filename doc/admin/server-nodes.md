@@ -386,7 +386,10 @@ sudo -u magrathea magrathea server recover -from-backup state-2026-11-28.age -id
 The new node gets the state of the backup and new keys; the root signs the manifest with the new node as the only
 voter and its NodeCert. The old nodes stay as non-voters: remove them later (`magrathea admin node remove`). A lost
 node with the name of the new node gets the name `<name>-lost`. The credentials of all users go (ADR-0050): each
-user sets them again; the owner gets a new invitation (`owner.mgjoin`, valid for 24 hours).
+user sets them again; the owner gets a new invitation (`owner.mgjoin`, valid for 24 hours). From release 0.34 (the
+gate `check/fixes-0.34`), the other values that the lost credential key sealed go too: the client secrets of the
+IdPs (an admin sets them again: `magrathea admin idp put`), the refresh tokens of the OIDC users (a new login), and
+the webhook with its waiting events (the owner sets it again).
 
 Give the new node the endpoint of a lost node (the same DNS name or address in `-endpoint`): the devices know only
 the endpoints of their manifest. When no node answers with the key of the manifest, a device asks these endpoints

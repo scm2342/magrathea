@@ -40,6 +40,20 @@ func TestRestoreCluster(t *testing.T) {
 		n.seals++
 		return sealEnvelope(t, env, signer, n.now+n.seals, by)
 	}
+	// S-101 (SR-2026-12-04): values sealed to the credential key of before (the restore loses it): a client secret
+	// of an IdP, a refresh token and the webhook.
+	for _, q := range []string{
+		`INSERT INTO idps (id, network_id, name, issuer, key_claim, login_claim, coupling, insecure_http, created_ms)
+			SELECT 'idp_1', id, 'corp', 'https://idp.example.com', 'sub', 'email', 'account', 0, 1 FROM networks`,
+		`INSERT INTO idp_clients VALUES ('idp_1', 'web', 'c1', 'secret', x'0102')`,
+		`INSERT INTO idp_proofs (user_id, idp_id, client_kind, refresh_token, account_at_ms, seen_at_ms, auth_at_ms)
+			VALUES ('` + n.owner.user + `', 'idp_1', 'web', x'0304', 1, 1, 1)`,
+		`INSERT INTO webhooks SELECT id, '', 'all', x'05', 1, x'06' FROM networks`,
+	} {
+		if _, err := n.db.Exec(q); err != nil {
+			t.Fatal(err)
+		}
+	}
 	good := n.nextManifest(restoreManifest(req), n.f.root)
 	// Refused: the manifest signed by the node, not the root; another edit; the seal of another key.
 	wantReject(t, n.apply(restore(key, req.GetNodeId(), n.nextManifest(restoreManifest(req), key), sreq)), "manifest")
@@ -62,6 +76,12 @@ func TestRestoreCluster(t *testing.T) {
 	}
 	if c := count(t, n.db, "credentials"); c != 0 {
 		t.Errorf("%d credential records after the restore", c)
+	}
+	var sealed int
+	if err := n.db.QueryRow(`SELECT (SELECT count(*) FROM idp_clients WHERE secret IS NOT NULL) +
+		(SELECT count(*) FROM idp_proofs WHERE refresh_token IS NOT NULL) + (SELECT count(*) FROM webhooks)`).Scan(&sealed); err != nil ||
+		sealed != 0 {
+		t.Errorf("%d values sealed to the lost credential key after the restore (S-101), %v", sealed, err)
 	}
 	if err := n.db.QueryRow(`SELECT state FROM users WHERE id = ?`, n.owner.user).Scan(&state); err != nil || state != "invited" {
 		t.Errorf("owner: %s %v", state, err)
