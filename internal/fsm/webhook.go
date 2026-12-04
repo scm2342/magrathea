@@ -34,6 +34,8 @@ const (
 	EventOldVoter        = hookevent.OldVoter
 	EventSignerRefused   = hookevent.SignerRefused
 	EventConfigRollback  = hookevent.ConfigRollback
+	// EventConsentRestricted: the gate of the documents restricted devices (S-116).
+	EventConsentRestricted = hookevent.ConsentRestricted
 )
 
 const (

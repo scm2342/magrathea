@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
@@ -147,6 +148,10 @@ func (s *Server) ConsentStep(ctx context.Context) (bool, error) {
 		s.consentStepped.Store(last)
 		return false, nil
 	}
+	before, err := column(ctx, s.cfg.State, `SELECT id FROM devices WHERE consent_restricted_ms IS NOT NULL`)
+	if err != nil {
+		return false, err
+	}
 	entry, err := nodeCommand(s.signer, s.cfg.NodeID, raftv1.CommandType_COMMAND_TYPE_CONSENT_STEP,
 		&raftv1.ConsentStep{Freshness: stmt})
 	if err != nil {
@@ -159,6 +164,16 @@ func (s *Server) ConsentStep(ctx context.Context) (bool, error) {
 	s.consentStepped.Store(at.UnixMilli())
 	if res.Rejected() {
 		return false, fmt.Errorf("the step of the documents: %s", res.Reason)
+	}
+	// S-116: each device that this step restricted is an audit event of the leader.
+	after, err := column(ctx, s.cfg.State, `SELECT id FROM devices WHERE consent_restricted_ms IS NOT NULL`)
+	if err != nil {
+		return true, err
+	}
+	for _, d := range after {
+		if !slices.Contains(before, d) {
+			s.audit(ctx, s.cfg.NodeID, auditConsentRestricted, d, nil)
+		}
 	}
 	return true, nil
 }

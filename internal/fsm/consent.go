@@ -271,7 +271,7 @@ func (c *changeSet) enforceDocument(ctx context.Context, o *raftv1.EnforceDocume
 		AND version = (SELECT version FROM documents WHERE id = ?)`, c.now, o.GetDocumentId(), o.GetDocumentId()); err != nil {
 		return err
 	}
-	return consentGate(ctx, c.tx, c.net.id, c.now)
+	return consentGate(ctx, c.apply, c.net.id, c.now)
 }
 
 // liftRestrictions ends the restriction of each device that waits for no required document any more.
@@ -404,8 +404,11 @@ func documentsOf(ctx context.Context, q querier, deviceID string, now int64, all
 }
 
 // consentGate restricts each active device of a user that has a required document past its deadline, and ends the
-// restriction of a device that waits for none (plan 47 §4.4).
-func consentGate(ctx context.Context, tx *sql.Tx, networkID string, now int64) error {
+// restriction of a device that waits for none (plan 47 §4.4). New restrictions are the webhook event
+// consent.restricted (S-116).
+func consentGate(ctx context.Context, a *apply, networkID string, now int64) error {
+	tx := a.tx
+	var restricted []WebhookObject
 	devs, err := column(ctx, tx, `SELECT id FROM devices WHERE network_id = ? AND state = 'active' AND owner_user_id IS NOT NULL`,
 		networkID)
 	if err != nil {
@@ -417,14 +420,23 @@ func consentGate(ctx context.Context, tx *sql.Tx, networkID string, now int64) e
 			return err
 		}
 		if anyOverdue(w) {
-			_, err = tx.ExecContext(ctx, `UPDATE devices SET consent_restricted_ms = ? WHERE id = ? AND consent_restricted_ms IS NULL`,
+			var res sql.Result
+			res, err = tx.ExecContext(ctx, `UPDATE devices SET consent_restricted_ms = ? WHERE id = ? AND consent_restricted_ms IS NULL`,
 				now, d)
+			if n, _ := res.RowsAffected(); err == nil && n == 1 && len(restricted) < maxWebhookObjects {
+				var name string
+				_ = tx.QueryRowContext(ctx, `SELECT name FROM devices WHERE id = ?`, d).Scan(&name)
+				restricted = append(restricted, WebhookObject{Type: "device", ID: d, Name: name, Verified: true})
+			}
 		} else {
 			_, err = tx.ExecContext(ctx, `UPDATE devices SET consent_restricted_ms = NULL WHERE id = ?`, d)
 		}
 		if err != nil {
 			return err
 		}
+	}
+	if len(restricted) > 0 {
+		return webhookEvent(ctx, a, networkID, EventConsentRestricted, now, "", restricted...)
 	}
 	return nil
 }
@@ -462,7 +474,7 @@ func applyConsentStep(ctx context.Context, a *apply) error {
 	if _, err := a.tx.ExecContext(ctx, `UPDATE networks SET consent_step_ms = ? WHERE id = ?`, now, net.id); err != nil {
 		return err
 	}
-	return consentGate(ctx, a.tx, net.id, now)
+	return consentGate(ctx, a, net.id, now)
 }
 
 // applyRecordConsent is the node command RECORD_CONSENT (plan 47 §4.2): the acceptance or the withdrawal that the

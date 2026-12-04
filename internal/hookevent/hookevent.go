@@ -13,8 +13,10 @@ const (
 	OldVoter        = "alert.old_voter"            // a voter with an old state (ADR-0063)
 	SignerRefused   = "alert.signer_refused"       // a signer refuses to sign (S-08)
 	ConfigRollback  = "alert.config_rollback"      // a device reports a rollback of its configuration
+	// ConsentRestricted: the gate of the documents restricted devices (release 0.35, plan 47 §4.6, S-116).
+	ConsentRestricted = "consent.restricted"
 )
 
 // Kinds are all kinds, sorted.
 var Kinds = []string{AccessRequested, ConfigRollback, LogDiverged, OldVoter, SignerRefused, UnloggedCert,
-	ChangeProposed, DevicePending, ScimHeld}
+	ChangeProposed, ConsentRestricted, DevicePending, ScimHeld}

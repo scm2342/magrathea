@@ -229,3 +229,42 @@ func FuzzDocumentText(f *testing.F) {
 		}
 	})
 }
+
+// TestConsentRestrictedEvent (S-116, SR-2026-12-04b): a restriction by the gate is the webhook event
+// consent.restricted with the restricted devices ("enforce now" and the step).
+func TestConsentRestrictedEvent(t *testing.T) {
+	n := newAdminNet(t)
+	n.enableAll()
+	secret := make([]byte, 80)
+	mustApply(t, n.apply(n.changeSetV2(n.owner, ops(&raftv1.SetWebhook{Url: "https://hooks.example.com",
+		SealedSecret: secret, SealedUrl: secret}), v2{stepUp: true})))
+	mustApply(t, n.apply(n.changeSetV2(n.owner, ops(&raftv1.EnableDeviceFeature{Feature: DeviceFeatureConsent}), v2{stepUp: true})))
+	id := newID(t, ids.Document, n.f.now)
+	mustApply(t, n.apply(n.changeSetV2(n.owner, ops(&raftv1.PutDocument{DocumentId: id, Type: DocumentTypeTerms, Title: "T",
+		Text: "R", Target: "network", Required: true}), v2{stepUp: true})))
+	events := func() []string {
+		rows, err := n.db.Query(`SELECT objects FROM webhook_events WHERE kind = ?`, EventConsentRestricted)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer rows.Close()
+		var out []string
+		for rows.Next() {
+			var o string
+			_ = rows.Scan(&o)
+			out = append(out, o)
+		}
+		return out
+	}
+	if e := events(); len(e) != 0 {
+		t.Fatalf("an event before the restriction: %v", e)
+	}
+	mustApply(t, n.apply(n.changeSetV2(n.owner, ops(&raftv1.EnforceDocument{DocumentId: id}), v2{stepUp: true})))
+	if e := events(); len(e) != 1 || !strings.Contains(e[0], n.owner.device) {
+		t.Fatalf("the event of enforce now: %v", e)
+	}
+	mustApply(t, n.apply(n.consentStep(n.now+2*86400_000)))
+	if e := events(); len(e) != 1 {
+		t.Errorf("a second event without a new restriction: %v", e)
+	}
+}

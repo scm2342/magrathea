@@ -153,6 +153,9 @@ var (
 	caWaitingDesc = prometheus.NewDesc("magrathea_ca_rotations_waiting",
 		"Proposed rotations of node CAs that wait for signatures (ADR-0047; with an offline root: admin node rotate-ca).", nil, nil)
 	issueLogDesc = prometheus.NewDesc("magrathea_issue_log_unreplicated", "Entries of the local issue log that are not replicated yet.", nil, nil)
+	// S-116 (release 0.35, plan 47 §4.6): the devices that the gate of the documents restricted.
+	consentRestrictedDesc = prometheus.NewDesc("magrathea_consent_restricted_devices",
+		"Active devices that the gate of the documents restricted (only mg:restricted).", nil, nil)
 	auditLogDesc = prometheus.NewDesc("magrathea_audit_log_unreplicated", "Entries of the local audit log that are not replicated yet.", nil, nil)
 	localRevDesc = prometheus.NewDesc("magrathea_local_revocations_open",
 		"Devices that this node revoked locally and the state has not revoked yet (plans/07).", nil, nil)
@@ -181,6 +184,7 @@ func (c *stateCollector) Describe(ch chan<- *prometheus.Desc) {
 	ch <- caExpiryDesc
 	ch <- caWaitingDesc
 	ch <- issueLogDesc
+	ch <- consentRestrictedDesc
 	ch <- auditLogDesc
 	ch <- auditAgeDesc
 	ch <- stalenessDesc
@@ -250,6 +254,11 @@ func (c *stateCollector) Collect(ch chan<- prometheus.Metric) {
 	var rev float64
 	if s.cfg.State.QueryRowContext(ctx, `SELECT coalesce(max(number), 0) FROM revisions`).Scan(&rev) == nil {
 		ch <- prometheus.MustNewConstMetric(revisionDesc, prometheus.GaugeValue, rev)
+	}
+	var restricted float64
+	if s.cfg.State.QueryRowContext(ctx, `SELECT count(*) FROM devices WHERE consent_restricted_ms IS NOT NULL
+		AND state = 'active'`).Scan(&restricted) == nil {
+		ch <- prometheus.MustNewConstMetric(consentRestrictedDesc, prometheus.GaugeValue, restricted)
 	}
 	var unrep float64
 	if s.cfg.Local.QueryRowContext(ctx, `SELECT count(*) FROM local_issued_certs WHERE replicated_ms IS NULL`).Scan(&unrep) == nil {

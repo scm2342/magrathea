@@ -84,7 +84,10 @@ magrathea admin consent export <doc> -format csv   # or json
   the signature (purpose `consent`) without access to the network.
 - The reading roles (`owner`, `admin`, `approver`, `viewer`) see this view. A user sees only the own documents
   (`magrathea consent list`).
-- The audit log has the events `consent.accept` and `consent.withdraw`.
+- The audit log has the events `consent.accept` and `consent.withdraw`, and `consent.restricted` for each device that
+  the step of the leader restricts. The webhook event `consent.restricted` and the metric
+  `magrathea_consent_restricted_devices` tell the admins about a restriction (S-116); the runbook "Devices restricted
+  by the documents".
 
 ## The frontends
 
@@ -98,4 +101,4 @@ magrathea admin consent export <doc> -format csv   # or json
 - MCP: `consent_list_documents` and `consent_status` (read only: an AI tool can not accept for a person).
 
 Not in release 0.35: a view of the documents of the network in the TUI, a step of the documents in the guided
-onboarding (the grace period starts at the join), the metrics and the webhook events of the documents.
+onboarding (the grace period starts at the join).

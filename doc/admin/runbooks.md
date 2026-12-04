@@ -186,6 +186,20 @@ Signs: a node or a device logs write errors; a node stops; the alert `MagratheaN
 
 Check: `magrathea admin node list` shows the node, and its revision is the same as on the other nodes.
 
+## Devices restricted by the documents
+
+Signs: users report that their devices reach only the server nodes; the webhook event `consent.restricted`; the audit
+event `consent.restricted` of the leader; the metric `magrathea_consent_restricted_devices` (release 0.35).
+
+1. `magrathea admin consent list`: which required document waits, and how many users are restricted.
+2. `magrathea admin consent show <doc> -missing`: the users and their state.
+3. The users accept (`magrathea consent accept <doc>`, the page "Documents", the app); the restriction ends at once.
+4. If the document was required by mistake: `magrathea admin document require <doc> off` (high); the restriction of
+   all devices that wait for no other document ends in the same change set.
+
+Without a quorum, a restricted device stays restricted, and no acceptance can be recorded: first the quorum (refer
+to "The loss of the quorum").
+
 ## A device revoked by mistake
 
 A revocation is final: the device can not be activated again (`device activate` is for a suspended device).

@@ -1142,9 +1142,11 @@ release changes the state machine).
   the defaults of the flags: it turns "required" off, sets the target to `network` and removes the end of the
   acceptances. Fix: the CLI keeps the current values of the flags that the command line does not set. Test: the CLI.
   Done (0.35): `mergeDocument` (CLI) and the same in the web GUI; `TestNextVersionKeepsSettings`, `TestDocumentsPage`.
-- [ ] S-116 (medium, P-ACC; E-02): no audit event, webhook event, metric or runbook section when the gate restricts
+- [x] S-116 (medium, P-ACC; E-02): no audit event, webhook event, metric or runbook section when the gate restricts
   devices; an admin learns of a mass restriction from the users. Fix: the webhook event `consent.restricted` and the
   audit events of the step, the gauge `magrathea_consent_restricted_devices`, a runbook section. Test: `internal/fsm`.
+  Done (0.35): the webhook event (the state machine: "enforce now" and the step), the audit event of the leader for
+  each device of its step, the gauge, the runbook "Devices restricted by the documents"; `TestConsentRestrictedEvent`.
 - [ ] S-117 (medium, P-DOC and P-OPS; E-01): `device/consent` moves to `enabled` by itself (the quota, then the grace
   period) also in a network without documents, and then the agents before 0.35 get no certificate;
   `doc/admin/server-nodes.md` says that no device feature exists. Question 346 (the owner): keep the rule of plan
