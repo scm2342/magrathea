@@ -505,8 +505,12 @@ magrathea admin features hold device/<name> on            # stop the phases of a
 magrathea admin features enable device/<name>             # at once, without the quota and the grace (critical)
 ```
 
-The releases 0.16 to 0.25 have no device feature yet: they have the mechanism, and `features list` shows "none in
-this release".
+The releases 0.16 to 0.34 have no device feature: they have the mechanism. Release 0.35 has the first one,
+`device/consent` (the agent shows the documents, [Documents](consent.md)). It goes through the phases as each device
+feature, also in a network without documents (question 346): when the quota of the devices reports it, the notice
+starts, and after the grace period a device with an agent before 0.35 (also an Android app before 0.35) gets no
+certificate. Update all devices within the grace period, or hold the feature
+(`magrathea admin features hold device/consent on`, high) until they have the update.
 
 ## Server nodes as participants
 

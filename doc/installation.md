@@ -323,7 +323,10 @@ magrathea completion fish | source             # fish: or save it as ~/.config/f
 `install` writes the new binary, units and files (for example the polkit rule of the overlay DNS), but it does not
 restart the running services. The update to release 0.33 opens the agent socket to the user of the active local
 session through polkit (`use` and `join`; refer to [Devices](admin/devices.md#who-can-join-a-host-release-031)); turn
-polkit off on a host of more persons where only the group may use it. The restart of Nebula stops the tunnels for some seconds. The server node migrates
+polkit off on a host of more persons where only the group may use it. The update to release 0.35 brings the first
+device feature, `device/consent`: some days after most devices have 0.35, the devices with an older agent or app get
+no certificate (refer to [Server nodes](admin/server-nodes.md#device-features)); update all devices.
+The restart of Nebula stops the tunnels for some seconds. The server node migrates
 its state database at the start. Upgrade the server nodes first, one after the other (refer to
 [Server nodes](admin/server-nodes.md#upgrade)).
 

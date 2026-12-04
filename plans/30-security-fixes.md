@@ -1147,10 +1147,11 @@ release changes the state machine).
   audit events of the step, the gauge `magrathea_consent_restricted_devices`, a runbook section. Test: `internal/fsm`.
   Done (0.35): the webhook event (the state machine: "enforce now" and the step), the audit event of the leader for
   each device of its step, the gauge, the runbook "Devices restricted by the documents"; `TestConsentRestrictedEvent`.
-- [ ] S-117 (medium, P-DOC and P-OPS; E-01): `device/consent` moves to `enabled` by itself (the quota, then the grace
+- [x] S-117 (medium, P-DOC and P-OPS; E-01): `device/consent` moves to `enabled` by itself (the quota, then the grace
   period) also in a network without documents, and then the agents before 0.35 get no certificate;
   `doc/admin/server-nodes.md` says that no device feature exists. Question 346 (the owner): keep the rule of plan
-  23; the fix is the documentation.
+  23; the fix is the documentation. Done (0.35): `doc/admin/server-nodes.md` (the first device feature, the hold),
+  `doc/installation.md` (the update to 0.35); the release notes of v0.35.0 name it (`README.md` at the release).
 - [ ] S-118 (medium, P-DOC; D-01): `sha256sum -c --ignore-missing` of `doc/installation.md` fails with the busybox of
   Alpine, the only check of the apk. Fix: the documented form `grep ' <file>$' SHA256SUMS | sha256sum -c`.
 - [ ] S-119 (low, P-DOC; D-02): `doc/user/security.md` has no row for the records of the documents, the kill switch
