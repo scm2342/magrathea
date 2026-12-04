@@ -27,12 +27,14 @@ in
         imports = [ host ];
         users.users.alice.isNormalUser = true;
         environment.systemPackages = [ pkgs.oath-toolkit ];
+        security.polkit.enable = true; # a device needs the polkit daemon (question 312)
       };
     nas =
       { pkgs, ... }:
       {
         imports = [ host ];
         environment.systemPackages = [ pkgs.python3 ];
+        security.polkit.enable = true;
       };
   };
 

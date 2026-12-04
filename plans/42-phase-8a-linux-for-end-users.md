@@ -187,7 +187,11 @@ Found: the cloud image of Fedora has no polkit, and without polkit the agent (th
 start Nebula (`magrathea disconnect`: "StopUnit … Permission denied") and can not set the overlay DNS. Thus polkit is
 a dependency of the packages (`polkitd`, `polkit`), not a recommendation; the test installs the pinned rpms of polkit
 126 and duktape from the release repository of Fedora 43 first (the test has no internet). The same limit applies to
-a host of `magrathea install` without polkit (it only warns about the actions of the agent socket): to check for 0.34.
+a host of `magrathea install` without polkit: from release 0.34, `install` refuses a device without the polkit
+daemon (`systemctl show polkit.service`), unless `-without-polkit`; a server node gets a warning (only the overlay DNS
+needs it). The check runs before the first file (question 312; the VM test `plain-systemd`). Found with the new
+test: polkitd watches only the rule directories of its start; `install` restarts polkit when it makes the directory
+of the rules (`systemctl try-restart polkit.service`), else "disconnect" fails also with polkit.
 
 Done (2026-12-04): step d. `magrathea service` (question 310; also in the minimal build) and the agent flag
 `-nebula-supervised`; the apk package `magrathea-agent` (`nix/linuxpkg.nix`, format apk; the version of a development

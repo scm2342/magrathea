@@ -24,6 +24,9 @@ in
         imports = [ host ];
         users.users.alice.isNormalUser = true;
         environment.systemPackages = [ pkgs.oath-toolkit pkgs.curl ];
+        # Question 312: a device needs the polkit daemon (disconnect, connect, the overlay DNS). The server node has
+        # none: there, the install of a device refuses.
+        security.polkit.enable = true;
       };
   };
 
@@ -94,6 +97,12 @@ in
             server.succeed("test -x /usr/local/bin/magrathea")  # the server node keeps the binary
             server.succeed("systemctl is-active magrathea-server.service")
 
+        with subtest("device: install refuses without the polkit daemon, and writes nothing (question 312)"):
+            out = server.fail("${magrathea}/bin/magrathea install -runtime 2>&1")
+            show("install of a device without polkit", out)
+            assert "no polkit daemon" in out and "-without-polkit" in out and "polkitd" in out, out
+            server.fail("test -e /run/systemd/system/magrathea-agent.service")
+
         with subtest("device: magrathea install"):
             install(laptop, False)
             laptop.succeed("usermod -a -G magrathea-users alice")
@@ -112,6 +121,13 @@ in
             # The users of the CLI can not reach the Nebula control socket.
             laptop.fail("su - alice -c 'ls /run/magrathea'")
             show("directories", laptop.succeed("ls -ld /var/lib/magrathea /run/magrathea /run/magrathea-agent"))
+
+        with subtest("the switch through polkit: disconnect, connect (question 312)"):
+            show("disconnect", laptop.succeed("/usr/local/bin/magrathea disconnect"))
+            laptop.wait_until_fails("systemctl is-active magrathea-nebula.service", timeout=30)
+            show("connect", laptop.succeed("/usr/local/bin/magrathea connect"))
+            laptop.wait_until_succeeds("systemctl is-active magrathea-nebula.service", timeout=60)
+            laptop.wait_until_succeeds("curl -skf -o /dev/null https://10.87.0.1:4242/healthz", timeout=120)
 
         with subtest("magrathea up refuses while the units run"):
             out = laptop.fail("SUDO_USER=alice /usr/local/bin/magrathea up 2>&1")

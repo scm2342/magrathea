@@ -15,7 +15,12 @@ the installation, refer to [Getting started](getting-started.md) or [Server node
   family, `magrathea server` is not available (no SQLite); these hosts can only be devices.
 - The server host needs a public address or host name, TCP 4242 (API) and UDP 4242 (Nebula) open.
 - The TUN device (`/dev/net/tun`) and `CAP_NET_ADMIN` for Nebula.
-- For the overlay DNS (optional): systemd-resolved, and polkit for the systemd installation.
+- The systemd installation of a device and the packages: polkit (the daemon; `polkitd` on Debian and Ubuntu, `polkit`
+  on Fedora). The agent stops and starts Nebula through it (`magrathea disconnect` and `connect`), and Nebula sets
+  the overlay DNS. From release 0.34, `magrathea install` refuses a device without polkit (`-without-polkit`
+  installs anyway; then these functions do not work). A server node needs polkit only for the overlay DNS: without
+  it, `install -server` gives a warning.
+- For the overlay DNS (optional): systemd-resolved.
 - For a subnet gateway or an exit node, and on a device that uses an exit node (optional): the programs `nft`
   (nftables) and `ip` (iproute2), and a kernel with nftables and NAT.
 - An authenticator app (TOTP) for each user with a login.
@@ -166,7 +171,9 @@ sudo usermod -a -G magrathea-users alice
   device](admin/devices.md#the-keys-of-a-device-release-031)) and the command
   `magrathea-join`. From release 0.31, the agent also runs before the join, in the mode "not joined": its socket
   offers only the guided onboarding (refer to [Join a device](user/join.md#the-guided-way-release-031)); Nebula
-  starts when the device joined.
+  starts when the device joined. From release 0.34, it needs the polkit daemon (the requirements above), and it
+  stops before it writes a file when polkit is missing. When it makes the directory of the polkit rules, it
+  restarts polkit, because polkit does not see the rules in a new directory.
 - `usermod …`: the group `magrathea-users` lets `alice` use `login`, `admin` and `change` through the agent socket.
   From release 0.33, the user of the active local desktop session needs no group: polkit decides (ADR-0069; refer
   to [Who can join a host](admin/devices.md#who-can-join-a-host-release-031)). The group is for other sessions (ssh)

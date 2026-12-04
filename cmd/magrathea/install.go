@@ -35,6 +35,8 @@ func installMain(fs *flag.FlagSet, x cmdIO) func() int {
 	joinFile := fs.String("join-file", "", "a device: join with this join `file` once, by the unit magrathea-agent-join (a declarative join)")
 	joinName := fs.String("join-name", "", "the name of the device for -join-file (default: the host name)")
 	fingerprint := fs.String("fingerprint", "", "the fingerprint of the network (hex), necessary with -join-file")
+	withoutPolkit := fs.Bool("without-polkit", false, "a device: install also without the polkit daemon "+
+		"(then disconnect, connect and the overlay DNS do not work; question 312)")
 	return func() int {
 		if fs.NArg() != 0 || (*joinFile != "" && (*server || *edgeRole || *fingerprint == "")) || (*server && *edgeRole) {
 			fmt.Fprintln(stderr, "usage: magrathea install [-server | -edge] [-bin-dir /usr/local/bin] [-runtime]\n"+
@@ -61,6 +63,19 @@ func installMain(fs *flag.FlagSet, x cmdIO) func() int {
 		}
 		if _, err := exec.LookPath("systemctl"); err != nil {
 			return fail(errors.New("systemctl not found: without systemd, use `sudo magrathea up`"))
+		}
+		// Question 312: the agent stops and starts Nebula ("disconnect", "connect") and Nebula sets the overlay DNS
+		// through polkit; without the polkit daemon, systemd refuses them.
+		// Before the first file: a refusal changes nothing. The edge does not use it.
+		if !*edgeRole {
+			present, why := polkitPresent()
+			warning, err := polkitRule(*server, *withoutPolkit, present, why)
+			if err != nil {
+				return fail(err)
+			}
+			if warning != "" {
+				fmt.Fprintln(stderr, "warning: "+warning)
+			}
 		}
 		unitDir, sysusersDir, polkitDir, confDir := "/etc/systemd/system", "/etc/sysusers.d", "/etc/polkit-1/rules.d", joinConfDirs[0]
 		if *runtime {
@@ -139,6 +154,10 @@ func installMain(fs *flag.FlagSet, x cmdIO) func() int {
 		for _, u := range oneshots {
 			copies["systemd/"+u+".service"] = filepath.Join(unitDir, u+".service")
 		}
+		// polkitd watches only the rule directories that exist at its start: after a new directory, it must start
+		// again, else it does not know the rules (question 312; the VM test plain-systemd).
+		_, statErr := os.Stat(polkitDir)
+		newRulesDir := errors.Is(statErr, iofs.ErrNotExist)
 		for src, dst := range copies {
 			b, err := iofs.ReadFile(contrib.Files, src)
 			if err != nil {
@@ -169,6 +188,11 @@ func installMain(fs *flag.FlagSet, x cmdIO) func() int {
 		}
 		if err := run("systemctl", "daemon-reload"); err != nil {
 			return fail(err)
+		}
+		if newRulesDir {
+			if err := run("systemctl", "try-restart", "polkit.service"); err != nil {
+				fmt.Fprintf(stderr, "warning: %v: restart polkit, else it does not know the rules of %s\n", err, polkitDir)
+			}
 		}
 		enable := []string{"enable", "--now"}
 		if *runtime {
@@ -255,6 +279,38 @@ var roleUnits = map[bool][]string{false: {"magrathea-nebula", "magrathea-agent"}
 
 // oneshotUnits are the units of a role without a path unit: the wrapping key of the signer (ADR-0049), the
 // declarative join of a device (plan 31, question 171), the wrapping keys of the device keys (ADR-0062).
+// polkitPresent tells whether the polkit daemon is on the host: systemd knows the unit polkit.service (Debian,
+// Ubuntu, Fedora, NixOS). A masked unit counts as missing.
+func polkitPresent() (bool, string) {
+	out, err := exec.Command("systemctl", "show", "--property=LoadState", "--value", "polkit.service").Output()
+	if err != nil {
+		return false, "systemctl show polkit.service: " + err.Error()
+	}
+	if state := strings.TrimSpace(string(out)); state != "loaded" {
+		return false, "polkit.service is " + state
+	}
+	return true, ""
+}
+
+// polkitRule decides what install does without the polkit daemon (question 312): a device refuses, unless
+// -without-polkit (then a warning); a server node needs polkit only for the overlay DNS (a warning).
+func polkitRule(server, withoutPolkit, present bool, why string) (string, error) {
+	if present {
+		return "", nil
+	}
+	const install = "install polkitd (Debian, Ubuntu) or polkit (Fedora)"
+	if server {
+		return fmt.Sprintf("no polkit daemon (%s): the server node can not set the overlay DNS in systemd-resolved; %s",
+			why, install), nil
+	}
+	if !withoutPolkit {
+		return "", fmt.Errorf("no polkit daemon (%s): the agent can not stop and start Nebula (disconnect, connect), "+
+			"and Nebula can not set the overlay DNS; %s, or use -without-polkit", why, install)
+	}
+	return fmt.Sprintf("no polkit daemon (%s), -without-polkit: disconnect, connect and the overlay DNS do not work",
+		why), nil
+}
+
 // The policy file of the agent actions and the directory where polkit reads the actions (ADR-0069).
 const (
 	agentPolicy      = "org.magrathea.agent.policy"

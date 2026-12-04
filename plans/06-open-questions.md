@@ -1025,3 +1025,7 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      is off, asks before "Disconnect", warns at "Forget network" and on the join screen when Android started the VPN
      before a join (bug report of 2026-12-04, after "Clear storage"); in release 0.34. The report of the switches to
      the admin goes into release 0.35 (the recommendation).
+312. ~~`magrathea install` without polkit~~ (42 §6): **Decision (2026-12-04, the owner):** install refuses a device
+     without the polkit daemon (the agent can not stop and start Nebula, and Nebula can not set the overlay DNS), with
+     the flag `-without-polkit` to install anyway (a warning names what does not work). Small default (the agent): a
+     server node gets only a warning, because only its overlay DNS needs polkit; the edge needs nothing.
