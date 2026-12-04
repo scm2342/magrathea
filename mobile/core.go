@@ -56,6 +56,9 @@ type Core struct {
 	change  pendingChange // the change of the last review of the admin functions (release 0.17)
 	// vpnSwitches is the kill switch of Android at the last read of the app (release 0.35); nil: not read yet.
 	vpnSwitches atomic.Pointer[apiv1.AndroidVpn]
+	// The web GUI of the app (plan 46); nil: none runs.
+	guiMu sync.Mutex
+	gui   *webGUI
 }
 
 // NewCore returns the core for the directory.
@@ -270,6 +273,7 @@ func (c *Core) Forget(network string, localOnly bool) (string, error) {
 		return "", err
 	}
 	if res.GetDeleted() {
+		c.CloseWebGUI() // plan 46 §3.3
 		c.Stop()
 		for _, alias := range aliases {
 			if err := c.p.DeleteKey(alias); err != nil {

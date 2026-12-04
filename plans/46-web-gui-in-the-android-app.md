@@ -439,6 +439,17 @@ helper `attachment` serves the four downloads in both modes) and `Options.Stoppi
 `TestInAppStart`, `TestInAppHost`, `TestSave`, `TestStopping`, `TestInAppPasskeyReview`, `TestAdminBackend`; the VM
 test `gui`.
 
+Done (2026-12-04): step b. `mobile/webgui.go`: `coreDevice` (§3.3), `OpenWebGUI`, `CloseWebGUI`, `WebGUILink`,
+`WebGUIListener`; `sessionBackend` reads the session file again when its time changed (§3.6); `Logout` and `Forget`
+(deleted) stop the GUI. gomobile copies the comments into Java, and javac refuses the sign "§" there: the exported
+comments of `mobile` say "section". `update-vendor-hash` found no new hash (`rsc.io/qr` was already in the vendor
+directory of the Android modules). The size (measured, not the estimate of §2.1): `libgojni.so` grows by approximately
+8 MB for each ABI (arm64 21.4 MB to 29.3 MB); the universal APK grows from 99.3 MB to 123.7 MB (+25 %), because the
+libraries are not compressed in it. The probable cause: `text/template` calls methods by name with reflection, and then
+the Go linker keeps all exported methods. Tests: `TestWebGUI` (the link, A7c, the login in the web GUI and the native
+WhoAmI, the join file through `Save`, a second open, the theft stop, `CloseWebGUI`, the logout), `TestWebGUISession`,
+`TestCoreDevice`.
+
 ## 10. Related
 
 - IDEA-0037 (the source of this plan); ADR-0076 (the security model); ADR-0014, ADR-0025, ADR-0027, ADR-0039,

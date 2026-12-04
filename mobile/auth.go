@@ -123,6 +123,7 @@ func (c *Core) Logout() error {
 	if err := cl.Logout(ctx); err != nil {
 		return err
 	}
+	c.CloseWebGUI() // plan 46 §3.6: the session ended
 	return c.saveSession(cl)
 }
 
