@@ -1077,12 +1077,15 @@ checked the code; a browser test is not done yet. Attacker: A7a (another OS user
 
 ### Release 0.35 (question 343)
 
-- [ ] S-109 (medium, P-C; plausible): `Server.Listen` (`internal/gui/gui.go`) binds `127.0.0.1:0` and ignores a failed
+- [x] S-109 (medium, P-C; plausible): `Server.Listen` (`internal/gui/gui.go`) binds `127.0.0.1:0` and ignores a failed
   bind of `[::1]` on the same port; the link uses `localhost`. Another user who holds `[::1]:<port>` (from before, or
   in the time between the two binds) can get the request of a browser that tries `::1` first; the script of that
   page reads the single-use secret from `location.hash`, before the GUI sees a use (F41 does not apply). Fix: when
   the bind of `[::1]` fails with "address in use", close both and take another port (a few tries); when the host has
   no IPv6 loopback, continue with IPv4 only. Tests: a Go test that holds `[::1]:<port>` first.
+  Done (0.35): `Listen` takes another port (at most 10 tries) when `[::1]` is in use, and continues with 127.0.0.1
+  only on another error. Docs: `doc/frontends.md`. Tests: TestListenAvoidsTakenIPv6 (failed first),
+  TestListenWithoutIPv6.
 - [ ] S-110 (medium, P-I; plausible): `refresh` in `internal/gui/static/gui.js` puts each `text/html` answer of the
   port into `main.innerHTML`. After the GUI stops (the idle stop, the end of the tray), another user who binds the
   free port controls the content of an open tab (for example a false login form that asks for the password and the

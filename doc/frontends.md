@@ -209,6 +209,8 @@ second time (possibly by another program that used it first), the GUI ends all i
 again. The GUI refuses requests for other host names and form posts from other pages, and it does not permit
 frames or scripts of other origins. `-no-browser` only prints the link. The GUI stops after 12 hours without a
 request (`-idle-stop`), or with `ctrl+c`. A new browser session needs a new start of `magrathea gui`.
+From release 0.35, the GUI uses a port only when it can bind it on 127.0.0.1 and on ::1 (on a host without the IPv6
+loopback, only 127.0.0.1): a program of another user on ::1 can not get the link (S-109).
 
 Tested: the unit tests of the GUI, and the VM test `gui` with headless Chromium (the start with the link, the
 login, "add device", the updates, the badge, the dashboard as the start page, the navigation on a wide and on a

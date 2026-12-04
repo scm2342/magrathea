@@ -27,6 +27,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"syscall"
 	"time"
 
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
@@ -265,17 +266,34 @@ func New(b Backend, o Options) (*Server, error) {
 		pages: p, prefix: base}, nil
 }
 
-// Listen binds 127.0.0.1 on a random port, and [::1] on the same port if possible (a browser can resolve localhost
-// to either). It makes the single-use secret.
+// listen is net.Listen; a test replaces it.
+var listen = net.Listen
+
+// Listen binds 127.0.0.1 on a random port, and [::1] on the same port (a browser can resolve localhost to either).
+// When another process holds [::1] on that port, it takes another port (S-109): else a browser that tries ::1 first
+// gets the page of the other process, and its script reads the secret from the fragment. A host without the IPv6
+// loopback continues with 127.0.0.1 only. It makes the single-use secret.
 func (s *Server) Listen() ([]net.Listener, error) {
-	l4, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		return nil, err
-	}
-	port := l4.Addr().(*net.TCPAddr).Port
-	ls := []net.Listener{l4}
-	if l6, err := net.Listen("tcp", net.JoinHostPort("::1", strconv.Itoa(port))); err == nil {
-		ls = append(ls, l6)
+	var ls []net.Listener
+	var port int
+	for try := 0; ls == nil; try++ {
+		l4, err := listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			return nil, err
+		}
+		port = l4.Addr().(*net.TCPAddr).Port
+		l6, err := listen("tcp", net.JoinHostPort("::1", strconv.Itoa(port)))
+		switch {
+		case err == nil:
+			ls = []net.Listener{l4, l6}
+		case errors.Is(err, syscall.EADDRINUSE):
+			l4.Close()
+			if try == 9 {
+				return nil, fmt.Errorf("gui: another process holds [::1] on each port that the GUI tried: %w", err)
+			}
+		default: // no IPv6 loopback on this host
+			ls = []net.Listener{l4}
+		}
 	}
 	s.mu.Lock()
 	defer s.mu.Unlock()
