@@ -18,6 +18,7 @@ import (
 
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"github.com/scm2342/magrathea/internal/devfeature"
 	"github.com/scm2342/magrathea/internal/zone"
 
 	"github.com/prometheus/client_golang/prometheus"
@@ -110,6 +111,11 @@ func readCert(t *testing.T, path string) cert.Certificate {
 }
 
 func TestJoinAndLoop(t *testing.T) {
+	// No device features (release 0.35 has device/consent): the step of the leader can move one to the phase notice
+	// during the step of the agent below, a real change of the bundle, and the test checks a step without a change.
+	old := devfeature.Features
+	devfeature.Features = nil
+	t.Cleanup(func() { devfeature.Features = old })
 	n := startNode(t)
 	dir := t.TempDir()
 	ctx := context.Background()
