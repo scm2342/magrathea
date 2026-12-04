@@ -1155,8 +1155,8 @@ release changes the state machine).
 - [x] S-118 (medium, P-DOC; D-01): `sha256sum -c --ignore-missing` of `doc/installation.md` fails with the busybox of
   Alpine, the only check of the apk. Fix: the documented form `grep ' <file>$' SHA256SUMS | sha256sum -c`.
   Done (0.35): the Alpine section has the minisign check and the line check. Not tested on Alpine.
-- [ ] S-119 (low, P-DOC; D-02): `doc/user/security.md` has no row for the records of the documents, the kill switch
-  report and `key_protection`. Fix: the rows.
+- [x] S-119 (low, P-DOC; D-02): `doc/user/security.md` has no row for the records of the documents, the kill switch
+  report and `key_protection`. Fix: the rows. Done (0.35).
 - [ ] S-120 (low, P-PRIV; C-03): in the mode `InApp` the texts "wrong host" and "wrong origin" name Magrathea (plan 46
   §3.2: no sign). Fix: no text in the mode `InApp`. Test: `internal/gui`.
 - [ ] S-121 (low, P-DOC; C-04, D-03): the usage texts and `doc/admin/consent.md` show flags after the arguments
