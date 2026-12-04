@@ -13,7 +13,7 @@ from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.oxml.ns import qn
 from pptx.util import Emu, Inches, Pt
 
-DATE = "2026-12-03"
+DATE = "2026-12-04"
 FONT = "Liberation Sans"
 MONO = "Liberation Mono"
 
@@ -1634,6 +1634,40 @@ add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
     'VM tests switch, forget, webhook, agent-minimal, polkit',
 ], size=13)
 
+s = new_slide('Patches and Linux packages: 0.33.1 to 0.34', 'plan 42, ADR-0071, SR-2026-12-04')
+table(s, MARGIN, BODY_TOP, Inches(6.3), ["Part", 'Releases 0.33.1, 0.33.2 and 0.34'], [
+    ['0.33.1 Android', 'OIDC login in the background; the QR scanner reads invitations'],
+    ['0.33.2 devices', 'the device list after the removal of a user'],
+    ['0.34 packages', 'deb (Debian 13, Ubuntu 24.04), rpm (Fedora 43), apk (Alpine)'],
+    ['0.34 Android', 'shows "Always-on VPN" and "Block connections without VPN"'],
+    ['0.34 GUI', 'the review of the web GUI: messages, review page, phones'],
+], [1.5, 4.8], size=12, row_h=0.6, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: TEAL_LIGHT, 3: TEAL_LIGHT, 4: TEAL_LIGHT, 5: TEAL_LIGHT})
+add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
+    '!Also',
+    'magrathea install refuses a device without polkit',
+    '!Security',
+    'SR-2026-12-04: 1 high, 10 medium, 6 low, all fixed (S-92: the approval signs the reviewed body)',
+    '!Tested',
+    'VM tests pkg and pkg-alpine (Debian, Ubuntu, Fedora, Alpine images); the GUI gallery',
+], size=13)
+
+s = new_slide('Consent documents, web GUI in the app: 0.35', 'plans 46, 47, ADR-0076, 0077')
+table(s, MARGIN, BODY_TOP, Inches(6.3), ["Part", 'Releases 0.35 and 0.35.1'], [
+    ['Documents', 'terms of use and notices; signed acceptances, audited'],
+    ['The gate', 'a notice, a grace period, then restricted'],
+    ['Web GUI in app', 'the admin pages on Android; loopback, single-use link'],
+    ['Packages', 'the desktop files and the packages in the signed release'],
+    ['0.35.1 Android', 'the app reports its version, not "dev"'],
+], [1.5, 4.8], size=12, row_h=0.6, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: TEAL_LIGHT, 3: TEAL_LIGHT, 4: TEAL_LIGHT, 5: TEAL_LIGHT})
+add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
+    '!Also',
+    'The phone reports its kill switch; the admins see it',
+    '!Security',
+    'SR-2026-12-04b: 1 high, 7 medium, 12 low, all fixed (S-111 to S-130)',
+    '!Tested',
+    'VM test consent; the emulator test of the web GUI in the app',
+], size=13)
+
 # 15 Roadmap
 s = new_slide("Roadmap", "plans/05")
 phases = [
@@ -1645,7 +1679,7 @@ phases = [
     ("5", "Android", "0.10 the Android client"),
     ("6", "Frontends", "0.11 web GUI, 0.12 passkeys, 0.16 GUI admin, 0.17 app, debug"),
     ("7", "Public + OIDC", "0.21 OIDC, 0.22 the edge, 0.23 SCIM"),
-    ("8", "Other platforms", "macOS, Windows, FreeBSD, Open/NetBSD"),
+    ("8", "Other platforms", "8a Linux: 0.34 packages, 0.36 NM plugin; then FreeBSD, macOS, Windows"),
     ("9", "Hardening", "TPM/HSM, external review"),
 ]
 cols = 5
@@ -1660,7 +1694,7 @@ for i, (n, name, desc) in enumerate(phases):
     box(s, x, yy, bw, bh, [f"Phase {n}" + (" ✓" if done else (" – next" if n == "8" else "")), name, desc],
         fill=fill, line=line, size=15)
 add_text(s, MARGIN, BODY_TOP + Inches(4.4), W - 2 * MARGIN, Inches(0.9), [
-    "Security (plan 30): 0.13, 0.14, 0.17.1, 0.18, 0.20, 0.23.1, 0.24, 0.25.1, 0.26, 0.30–0.33 ✓. 0.25 ✓ topology; 0.28 ✓ idle limits; 0.29 ✓ desktop app; 0.31/0.32 ✓ guided onboarding; 0.33 ✓ webhooks.",
+    "Security (plan 30): 0.13, 0.14, 0.17.1, 0.18, 0.20, 0.23.1, 0.24, 0.25.1, 0.26, 0.30–0.35 ✓. 0.25 ✓ topology; 0.28 ✓ idle limits; 0.29 ✓ desktop app; 0.31/0.32 ✓ guided onboarding; 0.33 ✓ webhooks; 0.35 ✓ consent documents.",
     "Later: MDM investigation (ADR-0018). Delayed until purchase: notarized macOS .pkg, signed MSI + winget, Google Play, iOS (ADR-0011)."],
     size=14, color=GREY, bullets=False)
 
@@ -1737,6 +1771,13 @@ rows = [
     ["0068", "Webhook notifications", "Accepted"],
     ["0069", "Polkit decides the agent socket calls", "Accepted"],
     ["0070", "Amendments after the review of plan 41", "Accepted"],
+    ["0071", "Linux packages for end users", "Accepted"],
+    ["0072", "The NetworkManager VPN plugin", "Accepted"],
+    ["0073", "Declarative configuration, the proposer", "Proposed"],
+    ["0074", "Automatic encrypted backups to targets", "Proposed"],
+    ["0075", "OpenTofu provider as a second Go module", "Proposed"],
+    ["0076", "The web GUI in the Android app", "Proposed"],
+    ["0077", "Consent documents, debug grants", "Proposed"],
 ]
 ncol = 3
 per = (len(rows) + ncol - 1) // ncol
@@ -1744,8 +1785,9 @@ col_w = (W - 2 * MARGIN - Inches(0.2) * (ncol - 1)) / ncol
 for i in range(ncol):
     part = rows[i * per:(i + 1) * per]
     table(s, MARGIN + i * (col_w + Inches(0.2)), BODY_TOP, col_w, ["ADR", "Title", "Status"], part,
-          [0.55, 2.6, 0.95], size=7, row_h=0.235,
-          highlight={j: (TEAL_LIGHT if r[2] == "Accepted" else SAND_LIGHT) for j, r in enumerate(part)})
+          [0.55, 2.6, 0.95], size=7, row_h=0.2,
+          highlight={j: (TEAL_LIGHT if r[2] == "Accepted" else (CORAL_LIGHT if r[2] == "Proposed" else SAND_LIGHT))
+                     for j, r in enumerate(part)})
 
 # 17 Open questions
 s = new_slide("Open questions", "plans/06")
@@ -1760,16 +1802,16 @@ add_text(s, MARGIN, BODY_TOP, Inches(5.9), Inches(5.3), [
 ], size=15)
 add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.3), [
     "!All other questions are decided",
-    "298 of 300 questions: the decisions are in the plans and in ADR-0001 to ADR-0070.",
+    "351 of 353 questions: the decisions are in the plans and in ADR-0001 to ADR-0077.",
     "!Ideas",
-    "31 ideas in ideas/ for a later time (ADR-0031); they do not change a decision.",
+    "39 ideas in ideas/ for a later time (ADR-0031); they do not change a decision.",
     "!Next",
-    "The questions of Phase 8 (other platforms) come with its plan.",
+    "Release 0.36: the NetworkManager plugin, MCP parity, no local passwords for IdP users (349–352).",
 ], size=15)
 
 # 18 Current state
 s = new_slide("Current state", DATE)
-box(s, MARGIN, BODY_TOP, Inches(3.9), Inches(1.0), ["Phases 1 to 7, security fixes", "releases 0.2 to 0.33"],
+box(s, MARGIN, BODY_TOP, Inches(3.9), Inches(1.0), ["Phases 1 to 7, Phase 8a", "releases 0.2 to 0.35.1"],
     fill=TEAL_LIGHT, line=TEAL, size=18)
 add_text(s, MARGIN, BODY_TOP + Inches(1.2), Inches(5.9), Inches(4.3), [
     "!Done",
@@ -1781,11 +1823,12 @@ add_text(s, MARGIN, BODY_TOP + Inches(1.2), Inches(5.9), Inches(4.3), [
     "0.25: the topology view; 0.25.1: security fixes; 0.26: the backlog of plan 30, new designs; 0.27: the graph of the live paths",
     "0.28: idle limits, direct paths; 0.29: the desktop app; 0.30–0.32: hardening, guided onboarding",
     "0.33: the user switch, Forget network, webhooks, runbooks, the minimal agent, polkit",
+    "0.34: Linux packages; 0.35: consent documents, the web GUI in the app",
     "VM tests, an Android emulator, a browser; signed tarballs, APK and edge image",
-], size=12)
+], size=11)
 add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.4), [
     "!Next steps",
-    "Phase 8: other platforms (macOS first; then Windows, FreeBSD, OpenBSD, NetBSD).",
+    "0.36: the NetworkManager plugin (Phase 8a); then FreeBSD (8b), macOS and Windows (8c).",
     "Exit tests of the phases on real networks and phones; records in plan 14.",
     "!Limits now",
     "Linux and Android only; no independent security audit",
