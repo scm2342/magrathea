@@ -1070,6 +1070,9 @@ fragment), C-07 (the join text in `sessionStorage` of the GUI), C-08, D-08, E-04
 supervisor, the packages, the plain keys of Alpine), E-05 (the Raft and agent tests fail under the load of `check`),
 E-06 (no guard for the status of the README), E-07 (no process for the update of the cloud images).
 
+Done (0.35, question 344): E-04: plan 39 §4 has rows for the Linux packages, the root supervisor on Alpine and the
+plain device keys on Alpine.
+
 ## Findings outside a round (2026-12-04; question 343)
 
 The review of plan 46 (the web GUI in the Android app, §4.6) found two gaps of `magrathea gui` on Linux. The lead
