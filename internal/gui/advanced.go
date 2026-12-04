@@ -795,9 +795,5 @@ func (s *Server) backupDownload(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, back, "Backup: "+err.Error()+" (a backup needs the role owner and a step-up: the page Account)")
 		return
 	}
-	name := "magrathea-backup-" + s.o.Now().Format("20060102-150405") + ".age"
-	w.Header().Set("Content-Type", "application/octet-stream")
-	w.Header().Set("Content-Disposition", `attachment; filename="`+name+`"`)
-	w.Header().Set("Cache-Control", "no-store")
-	_, _ = w.Write(b.GetBackup())
+	s.attachment(w, r, back, "magrathea-backup-"+s.o.Now().Format("20060102-150405")+".age", b.GetBackup())
 }

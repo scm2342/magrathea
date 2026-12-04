@@ -223,5 +223,7 @@ func (s *Server) debugRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /debug", s.debugPage)
 	mux.HandleFunc("POST /debug", s.debugPage)
 	mux.HandleFunc("POST /debug/settings/{what}", s.debugSettings)
-	mux.HandleFunc("POST /device/debug", s.localDebugPost)
+	if !s.o.InApp { // plan 46: the debug mode of this device is in the tab Settings of the app
+		mux.HandleFunc("POST /device/debug", s.localDebugPost)
+	}
 }

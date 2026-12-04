@@ -2,7 +2,7 @@
 {{template "flash" .}}
 {{with .Page}}
 <h1>Account</h1>
-{{if .IdpNotice}}<p class="warn">{{.IdpNotice}} <a href="{{base}}/login/oidc?idp={{.Idp}}&amp;next=/account">Log in with the IdP</a></p>{{end}}
+{{if .IdpNotice}}<p class="warn">{{.IdpNotice}}{{if not inapp}} <a href="{{base}}/login/oidc?idp={{.Idp}}&amp;next=/account">Log in with the IdP</a>{{end}}</p>{{end}}
 <p><a href="{{base}}/credentials">The password, the TOTP and the recovery codes</a></p>
 <h2>Passkeys</h2>
 {{if .Off}}<p class="warn">Passkeys are off in this network. An owner or admin can turn them on:
@@ -23,7 +23,8 @@ login alone, and a step-up. The password and TOTP stay as the fallback.</p>
 </table></div>
 {{else}}<p>No passkey yet.</p>{{end}}
 {{if .StepUp}}
-  {{if .CanAdd}}
+  {{if inapp}}<p class="dim">Register a passkey in the web GUI on a computer.</p>
+  {{else if .CanAdd}}
   <div class="inline passkey-form">
     <label>Name of the new passkey <input id="passkey-name" maxlength="64" placeholder="for example: yubikey blue"></label>
     <button type="button" data-passkey="register">Register a passkey …</button>
@@ -36,9 +37,9 @@ login alone, and a step-up. The password and TOTP stay as the fallback.</p>
     <label>Password <input type="password" name="password" autocomplete="current-password" required></label>
     <label>TOTP code <input type="text" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" required></label>
     <div class="buttons"><button type="submit">Step-up</button>
-    {{if .Passkeys}}<button type="button" class="secondary" data-passkey="step-up" data-next="/account">Use a passkey</button>{{end}}</div>
+    {{if and .Passkeys (not inapp)}}<button type="button" class="secondary" data-passkey="step-up" data-next="/account">Use a passkey</button>{{end}}</div>
   </form>
-  {{range .Idps}}<p><a class="button secondary" href="{{base}}/login/oidc?idp={{.}}&amp;stepup=1&amp;next=/account">Step-up with {{.}}</a></p>{{end}}
+  {{if not inapp}}{{range .Idps}}<p><a class="button secondary" href="{{base}}/login/oidc?idp={{.}}&amp;stepup=1&amp;next=/account">Step-up with {{.}}</a></p>{{end}}{{end}}
 {{end}}
 <p id="passkey-status" role="status"></p>
 <h2>Other credentials</h2>

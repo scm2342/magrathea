@@ -270,7 +270,7 @@ func (t *trayApp) guiServer() (*gui.Server, error) {
 		if cerr != nil {
 			return nil, cerr
 		}
-		s, err = gui.New(guiBackend{c}, gui.Options{OnLogin: func() error { return saveSession(c) }, IdleStop: 30 * time.Minute,
+		s, err = gui.New(gui.AdminBackend(c), gui.Options{OnLogin: func() error { return saveSession(c) }, IdleStop: 30 * time.Minute,
 			Log: t.log, Desktop: &gui.Desktop{Get: t.desktopEvents, Set: t.setDesktop}})
 	}
 	if err != nil {

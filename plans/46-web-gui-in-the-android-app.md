@@ -431,6 +431,14 @@ The emulator can not show all; each release with this function gets these rows i
 
 The steps go in the order of the table. Effort: some days (a and b: 2 days; c: 2 days; d: 1 day).
 
+Done (2026-12-04): step a. `gui.AdminBackend` (`internal/gui/backend.go`; `magrathea gui`, `login -webauthn` and the
+tray use it); `Options.InApp` (the routes of §3.2 answer HTTP 404, the 404 outside the base has no text, no tab
+"This device", the start page of §3.2, the login, account and review pages without passkey and IdP buttons, the note
+for a change that needs a passkey), `Options.Host` (`127.0.0.1`: one listener, one `Host`), `Options.Save` (the
+helper `attachment` serves the four downloads in both modes) and `Options.Stopping`. Tests: `TestInAppRoutes`,
+`TestInAppStart`, `TestInAppHost`, `TestSave`, `TestStopping`, `TestInAppPasskeyReview`, `TestAdminBackend`; the VM
+test `gui`.
+
 ## 10. Related
 
 - IDEA-0037 (the source of this plan); ADR-0076 (the security model); ADR-0014, ADR-0025, ADR-0027, ADR-0039,

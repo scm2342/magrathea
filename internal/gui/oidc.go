@@ -30,7 +30,9 @@ type oidcPending struct {
 }
 
 func (s *Server) oidcRoutes(mux *http.ServeMux) {
-	mux.HandleFunc("GET /login/oidc", s.oidcBegin)
+	if !s.o.InApp { // plan 46 §3.8: no OIDC login in the WebView
+		mux.HandleFunc("GET /login/oidc", s.oidcBegin)
+	}
 	mux.HandleFunc("POST /advanced/idps", s.idpPut)
 	mux.HandleFunc("POST /advanced/idps/{id}/remove", s.idpRemove)
 	mux.HandleFunc("POST /advanced/identity-rules", s.identityRulesSet)
@@ -250,9 +252,7 @@ func (s *Server) idpDescriptor(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// The join file as a download (as the backup): not a secret; each user of the IdP can enroll a device with it.
-	w.Header().Set("Content-Type", "application/octet-stream")
-	w.Header().Set("Content-Disposition", `attachment; filename="magrathea-oidc.mgjoin"`)
-	_, _ = w.Write([]byte(text + "\n"))
+	s.attachment(w, r, back, "magrathea-oidc.mgjoin", []byte(text+"\n"))
 }
 
 // ruleMembership approves or rejects a proposal of approve (as admin idp membership; high).

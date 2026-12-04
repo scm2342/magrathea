@@ -195,6 +195,19 @@ type Options struct {
 	// called after a successful join (the caller starts the GUI of the joined device).
 	Onboard Onboard
 	Joined  func()
+	// InApp: the GUI runs in the Android app (plan 46, ADR-0076). It has no routes of "This device" (the native tabs
+	// have them), no passkeys, no OIDC login, no page "Desktop" and no onboarding (HTTP 404); a 404 outside the base
+	// has no text.
+	InApp bool
+	// Host is the host of the link and of the listener: "" is localhost (127.0.0.1 and [::1]); "127.0.0.1" binds only
+	// 127.0.0.1 and accepts only that Host header (plan 46 §4.3).
+	Host string
+	// Save, when set, gets each download (the name, the type, the bytes) instead of the browser; the page then shows
+	// "Choose where to save <name>" (plan 46 §3.7: the file picker of the app).
+	Save func(name, mime string, data []byte) error
+	// Stopping is called once when the GUI stops, before the listeners close (the end of the context, the idle stop,
+	// the stop after a theft): the app closes its gate first (plan 46 §3.5).
+	Stopping func()
 }
 
 // Desktop is the link to the preferences of the tray.
@@ -260,7 +273,7 @@ func New(b Backend, o Options) (*Server, error) {
 	}
 	base := "/s/" + randomToken()[:22] + "/"
 	instance := randomToken()
-	p, err := parsePages(base, instance)
+	p, err := parsePages(base, instance, o.InApp)
 	if err != nil {
 		return nil, err
 	}
@@ -278,6 +291,13 @@ var listen = net.Listen
 func (s *Server) Listen() ([]net.Listener, error) {
 	var ls []net.Listener
 	var port int
+	if s.o.Host == "127.0.0.1" { // plan 46 §4.3: only the IPv4 loopback, no name
+		l, err := listen("tcp", "127.0.0.1:0")
+		if err != nil {
+			return nil, err
+		}
+		ls, port = []net.Listener{l}, l.Addr().(*net.TCPAddr).Port
+	}
 	for try := 0; ls == nil; try++ {
 		l4, err := listen("tcp", "127.0.0.1:0")
 		if err != nil {
@@ -301,7 +321,11 @@ func (s *Server) Listen() ([]net.Listener, error) {
 	defer s.mu.Unlock()
 	s.port = port
 	s.hosts = map[string]bool{}
-	for _, h := range []string{"localhost", "127.0.0.1", "[::1]"} {
+	names := []string{"localhost", "127.0.0.1", "[::1]"}
+	if s.o.Host == "127.0.0.1" {
+		names = names[1:2]
+	}
+	for _, h := range names {
 		s.hosts[h+":"+strconv.Itoa(port)] = true
 	}
 	s.secret = randomToken()
@@ -329,11 +353,15 @@ var pageRE = regexp.MustCompile(`^[a-z][a-z/-]{0,40}$`)
 
 // URL is the address for the browser, with the secret in the fragment (the browser does not send the fragment to
 // the server; the script of the start page changes it into the cookie). The host is localhost: the RP ID of the
-// passkeys (plans/13).
+// passkeys (plans/13); Options.Host in the app.
 func (s *Server) URL() string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	return fmt.Sprintf("http://localhost:%d%s#%s", s.port, s.prefix, s.secret)
+	host := s.o.Host
+	if host == "" {
+		host = "localhost"
+	}
+	return fmt.Sprintf("http://%s:%d%s#%s", host, s.port, s.prefix, s.secret)
 }
 
 // Serve serves on the listeners until ctx ends or the GUI was idle for IdleStop.
@@ -373,6 +401,9 @@ func (s *Server) Serve(ctx context.Context, ls []net.Listener) error {
 	case <-ctx.Done():
 	case err = <-errs:
 	}
+	if s.o.Stopping != nil { // plan 46 §3.5: before the listeners close
+		s.o.Stopping()
+	}
 	sctx, scancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer scancel()
 	_ = hs.Shutdown(sctx)
@@ -394,7 +425,7 @@ func (s *Server) Handler() http.Handler {
 		// The key of this start (S-110): gui.js uses an update only with the key of its page. After a stop, another
 		// server on the port does not know it (no request contains it).
 		w.Header().Set("X-Magrathea-Instance", s.instance)
-		if r.URL.Path == admin.OidcCallbackPath && r.Method == http.MethodGet { // the redirect of the IdP (plan 32)
+		if r.URL.Path == admin.OidcCallbackPath && r.Method == http.MethodGet && !s.o.InApp { // the redirect of the IdP (plan 32)
 			s.oidcCallback(w, r)
 			return
 		}
@@ -408,6 +439,10 @@ func (s *Server) below(next http.Handler) http.Handler {
 	inner := http.StripPrefix(strings.TrimSuffix(s.prefix, "/"), next)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if !strings.HasPrefix(r.URL.Path, s.prefix) {
+			if s.o.InApp { // plan 46 §4.3: no sign of Magrathea for a scan of the ports
+				w.WriteHeader(http.StatusNotFound)
+				return
+			}
 			http.Error(w, "magrathea gui: not found; open the link that magrathea gui printed", http.StatusNotFound)
 			return
 		}

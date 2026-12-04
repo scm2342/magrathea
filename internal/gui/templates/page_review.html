@@ -30,7 +30,9 @@
 <p class="small dim">Read the effects and the warnings first. The server checks the change again.</p>
 {{if .Note}}<p class="warn">{{.Note}}</p>{{end}}
 <form method="post" action="{{base}}/review/{{.ID}}" class="form">
-  {{if .PasskeyApprove}}
+  {{if and inapp (or .PasskeyApprove (and .StepUp .PasskeyOnly))}}
+  <p class="warn">This change needs a passkey: approve it in the web GUI on a computer.</p>
+  {{else if .PasskeyApprove}}
   <fieldset class="stepup"><legend>Approval with a passkey</legend>
   <p>This change needs a passkey in the approval (the policy of the network).</p>
   <p><button type="button" data-passkey="approve" data-then="apply" data-review="{{.ID}}">Approve with a passkey</button></p>
@@ -46,13 +48,13 @@
   {{else}}<p>This change needs a step-up: a login in the last 10 minutes.</p>{{end}}
   <label>Password <input type="password" name="password" autocomplete="current-password" required></label>
   <label>TOTP code <input type="text" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" required></label>
-  <p class="small">Or with a passkey: <button type="button" class="secondary" data-passkey="step-up" data-then="apply" data-review="{{.ID}}">Passkey, then {{lower .Verb}}</button></p>
+  {{if not inapp}}<p class="small">Or with a passkey: <button type="button" class="secondary" data-passkey="step-up" data-then="apply" data-review="{{.ID}}">Passkey, then {{lower .Verb}}</button></p>{{end}}
   {{end}}
   <p id="passkey-status" role="status"></p>
   </fieldset>
   {{end}}
   <div class="buttons">
-    <button type="submit" name="action" value="apply"{{if .Danger}} class="danger"{{end}}>{{.Verb}}</button>
+    {{if not (and inapp (or .PasskeyApprove (and .StepUp .PasskeyOnly)))}}<button type="submit" name="action" value="apply"{{if .Danger}} class="danger"{{end}}>{{.Verb}}</button>{{end}}
     <button type="submit" name="action" value="cancel" formnovalidate class="secondary">Cancel</button>
   </div>
 </form>

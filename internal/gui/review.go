@@ -297,9 +297,25 @@ func (s *Server) joinFile(w http.ResponseWriter, r *http.Request) {
 	if done.joinNote != "" {
 		name = "join-" + s.o.Now().Format("20060102-150405") + ".mgjoin"
 	}
-	w.Header().Set("Content-Type", "application/octet-stream")
+	s.attachment(w, r, "/review/"+r.PathValue("id"), name, []byte(done.joinText+"\n"))
+}
+
+// attachment sends a download: to the browser as an attachment, or with Options.Save to the app (plan 46 §3.7: the
+// bytes do not go through a URL); then back to the page with a notice. back is the page of the download.
+func (s *Server) attachment(w http.ResponseWriter, r *http.Request, back, name string, data []byte) {
+	const mime = "application/octet-stream"
+	if s.o.Save != nil {
+		if err := s.o.Save(name, mime, data); err != nil {
+			fail(w, r, back, "Save "+name+": "+err.Error())
+			return
+		}
+		redirect(w, r, back, "Choose where to save "+name+".")
+		return
+	}
+	w.Header().Set("Content-Type", mime)
 	w.Header().Set("Content-Disposition", `attachment; filename="`+name+`"`)
-	_, _ = w.Write([]byte(done.joinText + "\n"))
+	w.Header().Set("Cache-Control", "no-store")
+	_, _ = w.Write(data)
 }
 
 // qrSVG renders the text as a QR code in SVG (qrtext.SVG).
@@ -318,9 +334,7 @@ func (s *Server) resultFileDownload(w http.ResponseWriter, r *http.Request) {
 	if done != nil {
 		for _, f := range done.files {
 			if f.Name == r.PathValue("name") {
-				w.Header().Set("Content-Type", "application/octet-stream")
-				w.Header().Set("Content-Disposition", `attachment; filename="`+f.Name+`"`)
-				_, _ = w.Write([]byte(f.Text))
+				s.attachment(w, r, "/review/"+r.PathValue("id"), f.Name, []byte(f.Text))
 				return
 			}
 		}

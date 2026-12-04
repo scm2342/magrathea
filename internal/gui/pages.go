@@ -65,9 +65,10 @@ func stateClass(state string) string {
 
 // parsePages parses the pages; {{base}} is the path of the pages without the last slash (F40); {{instance}} is the key
 // of this start of the server (S-110).
-func parsePages(base, instance string) (*pageSet, error) {
+func parsePages(base, instance string, inApp bool) (*pageSet, error) {
 	fm := template.FuncMap{"base": func() string { return strings.TrimSuffix(base, "/") },
 		"instance":     func() string { return instance },
+		"inapp":        func() bool { return inApp }, // plan 46: no passkeys and no OIDC login in the app
 		"maxLiveHosts": func() int { return topology.MaxLiveHosts },
 		"modes":        func() []string { return []string{"off", "optional", "default-on", "required"} },
 		"kills":        func() []string { return []string{"default", "on", "off"} },
@@ -190,17 +191,19 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("GET /{$}", s.startPage)
 	mux.HandleFunc("GET /start", s.startPage) // after the start of gui.js: a URL other than the start page
 	mux.HandleFunc("GET /dashboard", s.dashboardPage)
-	mux.HandleFunc("GET /device", s.devicePage)
 	mux.HandleFunc("GET /login", s.loginPage)
 	mux.HandleFunc("POST /login", s.loginPost)
-	mux.HandleFunc("POST /exit", s.exitPost)
-	mux.HandleFunc("POST /device/tunnel", s.tunnelPost)                                 // release 0.28 (plan 36)
-	mux.HandleFunc("POST /device/connection", s.connectionPost)                         // release 0.33 (ADR-0066)
-	mux.HandleFunc("POST /device/forget", s.forgetPost)                                 // release 0.33 (plan 41 §2.2)
-	mux.HandleFunc("GET /device/forget", func(w http.ResponseWriter, r *http.Request) { // the tray: the card, open
-		http.Redirect(w, r, "/device?forget=ask#h-forget", http.StatusSeeOther)
-	})
-	mux.HandleFunc("POST /devices/left", s.deviceLeft) // release 0.33 (plan 41 §2.2, P-12)
+	if !s.o.InApp { // plan 46 §3.2: "This device" is in the native tabs of the app
+		mux.HandleFunc("GET /device", s.devicePage)
+		mux.HandleFunc("POST /exit", s.exitPost)
+		mux.HandleFunc("POST /device/tunnel", s.tunnelPost)                                 // release 0.28 (plan 36)
+		mux.HandleFunc("POST /device/connection", s.connectionPost)                         // release 0.33 (ADR-0066)
+		mux.HandleFunc("POST /device/forget", s.forgetPost)                                 // release 0.33 (plan 41 §2.2)
+		mux.HandleFunc("GET /device/forget", func(w http.ResponseWriter, r *http.Request) { // the tray: the card, open
+			http.Redirect(w, r, "/device?forget=ask#h-forget", http.StatusSeeOther)
+		})
+		mux.HandleFunc("POST /devices/left", s.deviceLeft) // release 0.33 (plan 41 §2.2, P-12)
+	}
 	mux.HandleFunc("POST /add-device", s.addDevicePost)
 	mux.HandleFunc("GET /review/{id}", s.reviewPage)
 	mux.HandleFunc("POST /review/{id}", s.reviewPost)
@@ -209,8 +212,10 @@ func (s *Server) routes() http.Handler {
 	s.adminRoutes(mux)
 	s.debugRoutes(mux)
 	s.topologyRoutes(mux)
-	s.idleRoutes(mux)    // release 0.28 (plan 35)
-	s.desktopRoutes(mux) // release 0.29 (plan 37)
+	s.idleRoutes(mux) // release 0.28 (plan 35)
+	if !s.o.InApp {
+		s.desktopRoutes(mux) // release 0.29 (plan 37)
+	}
 	s.passkeyRoutes(mux)
 	return mux
 }
@@ -253,6 +258,9 @@ func (s *Server) base(r *http.Request, tab, title string) *pageData {
 		}
 	}
 	d.Tabs = []tabLink{{Name: "This device", Path: "/device", Group: "My device"}}
+	if s.o.InApp { // plan 46: the native tabs of the app
+		d.Tabs = nil
+	}
 	if s.o.Desktop != nil { // release 0.29: the GUI inside the tray
 		d.Tabs = append(d.Tabs, tabLink{Name: "Desktop", Path: "/desktop", Group: "My device"})
 	}
@@ -287,11 +295,19 @@ func (s *Server) withBadge(r *http.Request, d *pageData) {
 // startPage is the start: the dashboard for the roles that can read the network, else "This device".
 func (s *Server) startPage(w http.ResponseWriter, r *http.Request) {
 	path := "/device"
+	if s.o.InApp { // plan 46 §3.2: the dashboard, else Account, else the login
+		path = "/login"
+	}
 	if !s.o.LoginOnly {
 		var who *apiv1.WhoAmIResponse
 		_ = s.do(r, func(ctx context.Context) (err error) { who, err = s.b.WhoAmI(ctx); return err })
-		if se := who.GetSession(); se != nil && time.UnixMilli(se.GetExpiresMs()).After(s.o.Now()) && canRead(who.GetRoles()) {
+		se := who.GetSession()
+		loggedIn := se != nil && time.UnixMilli(se.GetExpiresMs()).After(s.o.Now())
+		switch {
+		case loggedIn && canRead(who.GetRoles()):
 			path = "/dashboard"
+		case loggedIn && s.o.InApp:
+			path = "/account"
 		}
 	}
 	http.Redirect(w, r, path, http.StatusSeeOther)

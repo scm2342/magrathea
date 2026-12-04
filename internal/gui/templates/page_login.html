@@ -2,10 +2,11 @@
 {{template "flash" .}}
 {{with .Page}}
 <h1>Log in as {{.Login}}</h1>
-<p><button type="button" data-passkey="login" data-next="{{.Next}}">Log in with a passkey</button></p>
+{{if inapp}}<p class="dim">Log in with the password and a TOTP code. Passkeys and the login with an IdP are not available in the app.</p>
+{{else}}<p><button type="button" data-passkey="login" data-next="{{.Next}}">Log in with a passkey</button></p>
 <p id="passkey-status" role="status"></p>
 {{$next := .Next}}{{range .Idps}}<p><a class="button" href="{{base}}/login/oidc?idp={{.}}&amp;next={{$next}}">Log in with {{.}}</a></p>{{end}}
-<p class="dim">Or with the password and a TOTP code:</p>
+<p class="dim">Or with the password and a TOTP code:</p>{{end}}
 <form method="post" action="{{base}}/login" class="form local">
   <input type="hidden" name="next" value="{{.Next}}">
   <label>Password <input type="password" name="password" autocomplete="current-password" required autofocus></label>

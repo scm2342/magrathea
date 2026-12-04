@@ -36,8 +36,10 @@ func (s *Server) passkeyRoutes(mux *http.ServeMux) {
 	s.credentialRoutes(mux)
 	mux.HandleFunc("POST /account/step-up", s.accountStepUp)
 	mux.HandleFunc("POST /account/passkeys/{id}/remove", s.removePasskey)
-	mux.HandleFunc("POST /webauthn/begin", s.webauthnBegin)
-	mux.HandleFunc("POST /webauthn/finish", s.webauthnFinish)
+	if !s.o.InApp { // plan 46 §3.8: no passkeys in the WebView
+		mux.HandleFunc("POST /webauthn/begin", s.webauthnBegin)
+		mux.HandleFunc("POST /webauthn/finish", s.webauthnFinish)
+	}
 	mux.HandleFunc("GET /done", s.donePage)
 }
 
