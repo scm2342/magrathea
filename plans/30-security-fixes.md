@@ -978,11 +978,15 @@ Each finding goes into release 0.34; no patch release of 0.33 (the owner, also f
   does not know the keys; the state machine compares the hash of the approval with the stored change set). No gate:
   only the client changes. Docs: `doc/admin/changes.md`. Tests: TestDecideReviewed (failed first), the GUI and the
   TUI pass the hash (TestChangesApproveAndReject, TestDecideProposals).
-- [ ] S-93 (medium, P-A; A-01, A-03): `qUser` accepts a removed user: `SetUserState`, `SetUserRoles`,
+- [x] S-93 (medium, P-A; A-01, A-03): `qUser` accepts a removed user: `SetUserState`, `SetUserRoles`,
   `SetGroupMembers`, `AddUnmanagedDevice` and a user token. A device of a removed user makes the policy model fail
   for the whole network (each preview, each change set of version 2, `WatchConfig`). `AddUnmanagedDevice` also
   accepts a disabled owner. Fix: these operations refuse a removed user (and `AddUnmanagedDevice` a disabled one),
   behind a gate. Tests: through `Apply` and the API.
+  Done (0.34): the gate `check/fixes-0.34`; `mustBeUser` refuses a removed user in `SetUserState`, `SetUserRoles`,
+  `SetGroupMembers` and `AddUnmanagedDevice` (there also a disabled owner). A user token needs an active user
+  already, so a removed user gets no token or device. Docs: `doc/admin/users.md`. Test: TestRemovedUserOperations
+  (through `Apply`; failed first).
 - [ ] S-94 (medium, P-AUTHZ; C-02): `duration()` of the web GUI cuts digits ("3" for 30 minutes, "1" for 10 seconds);
   the review page uses it for each duration of an operation. Fix: a correct format. Tests: a table of durations.
 - [ ] S-95 (medium, P-AUTHZ; C-03): the review page shows keys and pins as "32 bytes" (`SetRoot`,

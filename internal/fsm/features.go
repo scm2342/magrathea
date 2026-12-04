@@ -73,7 +73,7 @@ var otherFeatures = []string{featurePolicyNode, featureHostNames, featureDeviceP
 	featureRiskGroups, featureAuditChain, featureVoteKey, featureTokenAddress,
 	featureLeaseRelease, featureLeaseSize, featureAutoRestricted, featureDebugMode, featureEntitlements,
 	featureIssueLog, featureFixes0231, featureFixes024, featureFixes0251, featureFixes030, featureUserDisconnect, featureFixes033,
-	featureFixes0332}
+	featureFixes0332, featureFixes034}
 
 const (
 	// featureUserDisconnect: the key connection.user_disconnect of the settings (release 0.33, ADR-0066, P-11).
@@ -177,6 +177,13 @@ func fixes033(ctx context.Context, a *apply) (bool, error) { return gateOpen(ctx
 // featureFixes0332: release 0.33.2: a removed owner has no per-user group (statemodel.Groups). A node of an older
 // release refuses a line of the issue log, or the review of a route, for a device of a removed user.
 const featureFixes0332 = "check/fixes-0.33.2"
+
+// featureFixes034: the checks of the security round SR-2026-12-04 (release 0.34): an operation on a removed user is
+// refused (S-93). A node of an older release would apply it.
+const featureFixes034 = "check/fixes-0.34"
+
+// fixes034 reports whether the checks of release 0.34 apply (all server nodes have the release).
+func fixes034(ctx context.Context, a *apply) (bool, error) { return gateOpen(ctx, a, featureFixes034) }
 
 // fixes0332 reports whether the rule of release 0.33.2 applies (all server nodes have the release).
 func fixes0332(ctx context.Context, a *apply) (bool, error) {

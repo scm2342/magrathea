@@ -89,6 +89,9 @@ func (c *changeSet) addUnmanagedDevice(ctx context.Context, o *raftv1.AddUnmanag
 		if err := c.mustExist(ctx, "user", o.GetOwnerUserId(), qUser); err != nil {
 			return err
 		}
+		if err := c.mustBeUser(ctx, o.GetOwnerUserId(), true); err != nil { // S-93, F34
+			return err
+		}
 		user = o.GetOwnerUserId()
 	} else {
 		if ok, err := c.exists(ctx, `SELECT 1 FROM profiles WHERE id = ? AND network_id = ? AND deleted_ms IS NULL`,

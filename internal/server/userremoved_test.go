@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -90,5 +91,27 @@ func TestRemovedUserDevices(t *testing.T) {
 		if owners[phone.id] != "bob (removed)" || owners[simon] != "bob (removed)" {
 			t.Errorf("ListDevices %v: the owners %v, want bob (removed) for the devices of bob", st, owners)
 		}
+	}
+}
+
+// TestRemovedUserEnable (S-93, SR-2026-12-04): through the API of the node, a removed user can not be set active
+// again, so it gets no token and no device that stops the policy model of the network.
+func TestRemovedUserEnable(t *testing.T) {
+	e := newEnv(t, time.Second)
+	ctx := context.Background()
+	if err := e.srv.ReportVersion(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	laptop := e.enroll(e.net.OwnerToken, "laptop")
+	bob := mustID(ids.User)
+	if res := e.changeSet(laptop, op(&raftv1.CreateUser{Id: bob, Login: "bob", DisplayName: "Bob"})); res.Rejected() {
+		t.Fatal(res.Reason)
+	}
+	if res := e.changeSet(laptop, &raftv1.Operation{Op: &raftv1.Operation_RemoveUser{RemoveUser: &raftv1.RemoveUser{UserId: bob}}}); res.Rejected() {
+		t.Fatal(res.Reason)
+	}
+	res := e.changeSet(laptop, &raftv1.Operation{Op: &raftv1.Operation_SetUserState{SetUserState: &raftv1.SetUserState{UserId: bob, State: "active"}}})
+	if !res.Rejected() || !strings.Contains(res.Reason, "is removed") {
+		t.Fatalf("a removed user set active again: rejected %v, %q", res.Rejected(), res.Reason)
 	}
 }

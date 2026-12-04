@@ -298,11 +298,36 @@ func (c *changeSet) insertRoles(ctx context.Context, userID string, roles []stri
 	return nil
 }
 
+// mustBeUser checks a user of an operation after the gate check/fixes-0.34 (S-93): a removed user (a tombstone) is
+// refused, and with active also a disabled one. Before the gate it does nothing (mustExist checks the user).
+func (c *changeSet) mustBeUser(ctx context.Context, id string, active bool) error {
+	fix, err := fixes034(ctx, c.apply)
+	if err != nil || !fix {
+		return err
+	}
+	var removed bool
+	var state string
+	if err := c.tx.QueryRowContext(ctx, `SELECT deleted_ms IS NOT NULL, state FROM users WHERE id = ? AND network_id = ?`,
+		id, c.net.id).Scan(&removed, &state); err != nil {
+		return err
+	}
+	switch {
+	case removed:
+		return reject("user %q is removed", id)
+	case active && state == "disabled":
+		return reject("user %q is disabled", id)
+	}
+	return nil
+}
+
 func (c *changeSet) setUserRoles(ctx context.Context, o *raftv1.SetUserRoles) error {
 	if err := c.require(rolesRBAC, "SetUserRoles"); err != nil {
 		return err
 	}
 	if err := c.mustExist(ctx, "user", o.GetUserId(), qUser); err != nil {
+		return err
+	}
+	if err := c.mustBeUser(ctx, o.GetUserId(), false); err != nil {
 		return err
 	}
 	if err := checkRoles(o.GetRoles()); err != nil {
@@ -325,6 +350,9 @@ func (c *changeSet) setUserState(ctx context.Context, o *raftv1.SetUserState) er
 		return reject("user state %q (active or disabled)", o.GetState())
 	}
 	if err := c.mustExist(ctx, "user", o.GetUserId(), qUser); err != nil {
+		return err
+	}
+	if err := c.mustBeUser(ctx, o.GetUserId(), false); err != nil {
 		return err
 	}
 	if isOwner, err := c.exists(ctx, `SELECT 1 FROM user_roles WHERE user_id = ? AND role = 'owner'`, o.GetUserId()); err != nil {
@@ -423,6 +451,11 @@ func (c *changeSet) setGroupMembers(ctx context.Context, o *raftv1.SetGroupMembe
 	}
 	if err := c.checkIDs(ctx, "user", o.GetUserIds(), qUser); err != nil {
 		return err
+	}
+	for _, u := range o.GetUserIds() {
+		if err := c.mustBeUser(ctx, u, false); err != nil {
+			return err
+		}
 	}
 	if err := c.checkIDs(ctx, "device", o.GetDeviceIds(), qLiveDevice); err != nil {
 		return err

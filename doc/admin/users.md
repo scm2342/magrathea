@@ -36,6 +36,9 @@ magrathea admin user list -removed                    # also the removed users
   there is no undo. The revoked devices of a removed user stay in `device list -state revoked` (and `all`), with the
   owner `<login> (removed)`. Before release 0.33.2, the device list failed for all users after the removal of a user
   with a device (the error `pki: invalid certificate request: login "usr_…"`); update the server nodes to fix it.
+  From release 0.34 (when all server nodes have it: the gate `check/fixes-0.34`), Magrathea refuses each change of a
+  removed user ("user … is removed"): its state, its roles, its groups and an unmanaged device for it. Before, an
+  admin could set a removed user active again, and a new device of it stopped the changes of all admins.
 
 ## Groups of users
 
