@@ -53,6 +53,18 @@ func TestOidcLoginGUI(t *testing.T) {
 		!strings.Contains(loc.Query().Get("notice"), "the state") {
 		t.Errorf("a wrong state: %s", loc)
 	}
+	// S-103 (SR-2026-12-04): a redirect with a wrong state (another local process, or an old tab) does not use up the
+	// pending login: the redirect of the IdP still completes it, and the node never sees the wrong state.
+	e.f.calls = nil
+	e.req("GET", "/login/oidc?idp=corp&next=/policy", nil, nil)
+	callback("evil")
+	if e.f.called("complete oidc challenge evil c1") {
+		t.Errorf("the wrong state went to the node: %v", e.f.calls)
+	}
+	resp = callback("s1")
+	if loc, _ := url.Parse(resp.Header.Get("Location")); loc.Query().Get("notice") != "Logged in." {
+		t.Errorf("the right redirect after a wrong one: %s", loc)
+	}
 	// The step-up on the page Account.
 	e.f.session = true
 	if body := e.req("GET", "/account", nil, nil).Body.String(); !strings.Contains(body, "/login/oidc?idp=corp&amp;stepup=1&amp;next=/account") {

@@ -7,6 +7,7 @@ package gui
 import (
 	"context"
 	"crypto/sha256"
+	"crypto/subtle"
 	"encoding/hex"
 	"fmt"
 	"net/http"
@@ -25,6 +26,7 @@ type oidcPending struct {
 	challenge *signv1.Signed
 	next      string
 	expires   time.Time
+	state     string // the state of the authorization URL (S-103: checked before the pending login is used up)
 }
 
 func (s *Server) oidcRoutes(mux *http.ServeMux) {
@@ -69,7 +71,12 @@ func (s *Server) oidcBegin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.mu.Lock()
-	s.oidc = &oidcPending{challenge: begin.GetChallenge(), next: next, expires: time.UnixMilli(begin.GetExpiresMs())}
+	var state string
+	if u, err := url.Parse(begin.GetAuthorizationUrl()); err == nil {
+		state = u.Query().Get("state")
+	}
+	s.oidc = &oidcPending{challenge: begin.GetChallenge(), next: next, expires: time.UnixMilli(begin.GetExpiresMs()),
+		state: state}
 	s.mu.Unlock()
 	http.Redirect(w, r, begin.GetAuthorizationUrl(), http.StatusSeeOther)
 }
@@ -91,15 +98,25 @@ func (s *Server) pageURL(path, notice string) string {
 
 // oidcCallback completes the pending login with the redirect of the IdP.
 func (s *Server) oidcCallback(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
 	s.mu.Lock()
 	p := s.oidc
-	s.oidc = nil
+	// S-103 (SR-2026-12-04): a redirect with another state (another local process, an old tab) does not use up the
+	// pending login; the redirect of the IdP still completes it.
+	wrong := p != nil && p.state != "" && subtle.ConstantTimeCompare([]byte(q.Get("state")), []byte(p.state)) != 1
+	if !wrong {
+		s.oidc = nil
+	}
 	s.mu.Unlock()
 	if p == nil || s.o.Now().After(p.expires) {
 		http.Redirect(w, r, s.pageURL("/login", "No OIDC login waits: start again."), http.StatusSeeOther)
 		return
 	}
-	q := r.URL.Query()
+	if wrong {
+		http.Redirect(w, r, s.pageURL("/login?next="+url.QueryEscape(p.next),
+			"Login: the state of the redirect does not match the login that waits (an old tab?)."), http.StatusSeeOther)
+		return
+	}
 	err := s.do(r, func(ctx context.Context) error {
 		_, err := s.b.CompleteOidc(ctx, &apiv1.CompleteOidcLoginRequest{Challenge: p.challenge, State: q.Get("state"),
 			Code: q.Get("code"), Error: q.Get("error")})

@@ -1020,8 +1020,10 @@ Each finding goes into release 0.34; no patch release of 0.33 (the owner, also f
   TestRestoreCluster (failed first).
 - [ ] S-102 (medium, P-RES; D-02): `apt purge` deletes `/etc/magrathea` with `edge.yaml` of an edge on the host. Fix:
   purge deletes only the files of the device. Tests: `pkg-debian`.
-- [ ] S-103 (low, P-A; C-05): the OIDC callback of the web GUI uses the pending login up before it checks `state`.
+- [x] S-103 (low, P-A; C-05): the OIDC callback of the web GUI uses the pending login up before it checks `state`.
   Fix: compare `state` first. Tests: a callback with a wrong state keeps the pending login.
+  Done (0.34): the GUI keeps the `state` of the authorization URL and compares it (constant time) before it uses up
+  the pending login. Test: TestOidcLoginGUI (failed first).
 - [ ] S-104 (low, P-A; B-04, C-06): the loop of the supervisor sleeps with a backoff that never resets (up to 30 s).
   Fix: a reset after a run of some time, and a sleep that a stop ends. Tests: a Go test.
 - [ ] S-105 (low, P-OPS; D-04): the package scripts decide "first installation" wrongly after `apt remove` and a
