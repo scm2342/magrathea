@@ -426,9 +426,9 @@ simple and advanced mode, the posture report and the DNS mode `full` (done).
 
 ## Phase 8 – Other platforms (stage 3)
 - Phase 8a first (plan 42, ADR-0071; the plugin: ADR-0072 after its spike): release 0.34 has the Linux packages
-  (with the findings of the review of the GUI); release 0.35 has the desktop files, the packages in the signed
-  release, the NetworkManager plugin and the self-update (question 306). Then 8b FreeBSD; then 8c macOS and Windows
-  (they need a Mac and a Windows machine for the tests).
+  (with the findings of the review of the GUI); release 0.35 has the desktop files and the packages in the signed
+  release; release 0.36 has the NetworkManager plugin; the self-update has no release yet (questions 306, 344). Then
+  8b FreeBSD; then 8c macOS and Windows (they need a Mac and a Windows machine for the tests).
 - Agent in this order (ADR-0030): macOS, Windows (wintun), FreeBSD, then OpenBSD and NetBSD. iOS stays delayed
   until the purchase.
 - Optional self-update from the cluster for tarball installations (refer to 09).
@@ -441,14 +441,22 @@ simple and advanced mode, the posture report and the DNS mode `full` (done).
 - A NetworkManager VPN plugin (2026-12-02, the owner): the network in the network menu of GNOME and KDE (connect,
   disconnect), through the agent socket.
 
+## Release 0.35 – The packages in the release, the web GUI in the Android app, consent documents (question 344)
+- Plan 42 step e: the desktop files, AppStream, and the packages in the signed release.
+- The Android kill switch part 4: the device reports its settings to the admins.
+- Plan 46, ADR-0076: the web GUI in the Android app (steps a to f; step f is the test on a phone by the owner).
+- Plan 47, ADR-0077, steps a and b: the documents, the acceptance, the gate "restricted", and the frontends.
+- E-04 and E-05 of SR-2026-12-04 (plan 30); a security round before the release.
+- Done (2026-12-04): S-109 and S-110 (`magrathea gui`, plan 30); the upgrade test from v0.34.0.
+
 ## Designed, without a release (2026-12-04)
 The owner promoted IDEA-0034 to IDEA-0038 to designs (questions 317 to 328). A release decision places them later.
+Plan 46 and plan 47 steps a and b went into release 0.35 (question 344).
 - Plan 43, ADR-0073: the declarative configuration (the network document, `config plan` and `propose`, the proposer,
   the managed scopes).
 - Plan 44, ADR-0074: automatic encrypted backups to targets (spool, S3, WebDAV), approved by the owners.
 - Plan 45, ADR-0075: OpenTofu: a provider for the network document (after plan 43) and a module for the hosts.
-- Plan 46, ADR-0076: the web GUI in the Android app.
-- Plan 47, ADR-0077: consent documents: terms of use, notices, grants, attestations.
+- Plan 47, ADR-0077, steps c to g: the generated notices, the debug grant, the carrier grant, the attestations.
 
 ## Phase 9 – Hardening
 - Keep the device signing keys in a TPM or the Secure Enclave. Keep the node CA keys in an HSM or a TPM.

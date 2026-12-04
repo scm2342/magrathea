@@ -44,8 +44,9 @@ OIDC login of the Android app in the background, the QR scanner reads the links 
 deb, rpm and apk packages; the Android kill-switch settings; the GUI review; the fixes of SR-2026-12-04)**
 (Linux: CLI, TUI, web GUI and MCP; Android: the app in `android/` with the Go core in `mobile/`). The exit tests
 of Phases 1 to 6 run on a real network and on phones.
-Next: release 0.35 (plan 42 steps e to g: more package tests, the NetworkManager plugin, the self-update; the
-Android device reports its kill-switch settings), then the other platforms of Phase 8. The parts of Phase 7
+Next: release 0.35 (question 344: plan 42 step e, the packages in the signed release; the Android device reports its
+kill-switch settings; plan 46, the web GUI in the Android app; plan 47 steps a and b, consent documents), release
+0.36 (the NetworkManager plugin), then the other platforms of Phase 8. The parts of Phase 7
 that moved out are IDEA-0022 to IDEA-0024.
 
 ## Layout

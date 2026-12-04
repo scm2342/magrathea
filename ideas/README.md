@@ -40,8 +40,8 @@ This directory keeps ideas that we possibly examine at a later time. An idea is 
 | [IDEA-0034](0034-declarative-configuration-with-signed-approval.md) | Declarative configuration with signed approval (a file describes, a human approves) | Promoted to plan 43 / ADR-0073 (no release set) | ADR-0021, ADR-0027, ADR-0035, ADR-0043, ADR-0052, ADR-0002 |
 | [IDEA-0035](0035-automatic-encrypted-backups-to-targets.md) | Automatic encrypted backups to targets (spool folder, S3, WebDAV) | Promoted to plan 44 / ADR-0074 (no release set) | ADR-0046, ADR-0050, ADR-0062, ADR-0068, ADR-0002 |
 | [IDEA-0036](0036-opentofu-provider-and-module.md) | An OpenTofu provider (proposes the network configuration) and an OpenTofu module (deploys server nodes and the edge) | Promoted to plan 45 / ADR-0075 (no release set) | ADR-0021, ADR-0027, ADR-0004, ADR-0033, ADR-0044, ADR-0054, ADR-0002 |
-| [IDEA-0037](0037-web-gui-in-the-android-app.md) | The web GUI in the Android app (an advanced function in a WebView) | Promoted to plan 46 / ADR-0076 (no release set) | ADR-0039, ADR-0041, ADR-0025, ADR-0014 |
-| [IDEA-0038](0038-consent-and-acknowledgement-documents.md) | Consent and acknowledgement documents: terms of use, grants that the agent enforces (debug), attestations of roles | Promoted to plan 47 / ADR-0077 (no release set) | ADR-0022, ADR-0014, ADR-0002, ADR-0035, ADR-0059 |
+| [IDEA-0037](0037-web-gui-in-the-android-app.md) | The web GUI in the Android app (an advanced function in a WebView) | Promoted to plan 46 / ADR-0076 (release 0.35) | ADR-0039, ADR-0041, ADR-0025, ADR-0014 |
+| [IDEA-0038](0038-consent-and-acknowledgement-documents.md) | Consent and acknowledgement documents: terms of use, grants that the agent enforces (debug), attestations of roles | Promoted to plan 47 / ADR-0077 (steps a, b in release 0.35) | ADR-0022, ADR-0014, ADR-0002, ADR-0035, ADR-0059 |
 | [IDEA-0039](0039-pre-authorized-join-of-a-server-node.md) | A join of a server node that the root authorized before the VM exists | New | ADR-0044, ADR-0075 |
 
 ## Rules (ADR-0031)

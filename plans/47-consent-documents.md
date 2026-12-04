@@ -5,8 +5,8 @@ This plan is the design of IDEA-0038. An admin publishes a **document**. A user,
 acceptance is missing. The owner decided the main points on 2026-12-04 (questions 326 to 328, plan 06); ADR-0077
 records the decision. ADR-0077 supersedes ADR-0022 for one point: the start of a debug session under a grant.
 
-The plan has no release yet. The steps (§12) can go into different releases; each step is complete with its tests
-and its documentation.
+Release 0.35 has the steps a and b (§12, question 344); the steps c to g have no release yet. Each step is complete
+with its tests and its documentation.
 
 ## 1. Goals
 
@@ -505,8 +505,8 @@ different result during a rolling update:
 
 | Step | Release | Content | Tests |
 |------|---------|---------|-------|
-| a | not set | the base: documents (acknowledgements), versions, targets, the user acceptance, the gate with `mg:restricted`, the expiry, the withdrawal, "enforce now"; the CLI of both sides with the pager; the admin view and the export; the terms of use; the row of plan 39; `doc/admin/consent.md`, `doc/user/documents.md` | §9.1 (fsm, consent, server); the VM test `consent` |
-| b | not set | the frontends: the TUI, the web GUI (the page "Documents"), the tray (the event), the Android app, MCP (read and propose); the guided onboarding (plan 40) | the frontend tests; `gui`; the Android core; the phone by hand |
+| a | 0.35 | the base: documents (acknowledgements), versions, targets, the user acceptance, the gate with `mg:restricted`, the expiry, the withdrawal, "enforce now"; the CLI of both sides with the pager; the admin view and the export; the terms of use; the row of plan 39; `doc/admin/consent.md`, `doc/user/documents.md` | §9.1 (fsm, consent, server); the VM test `consent` |
+| b | 0.35 | the frontends: the TUI, the web GUI (the page "Documents"), the tray (the event), the Android app, MCP (read and propose); the guided onboarding (plan 40) | the frontend tests; `gui`; the Android core; the phone by hand |
 | c | not set | the generated documents: the privacy notice, the notice before the full tunnel; the announcements; the guest document with its end, in the invitation and the access request of the edge | `internal/consent`; the VM test `edge` (extension) |
 | d | not set | the debug grant (ADR-0077): the limits, the acceptance with the device key, operation 54 for user devices, the checks of the agent, the notifications, the end and the pause | `internal/agent`; the VM test `debug-grant` |
 | e | not set | the carrier grant and the locked settings | `internal/agent`; the VM test `gateway-exit` (extension) |

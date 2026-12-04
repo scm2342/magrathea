@@ -50,8 +50,8 @@ Magrathea runs on the lighthouses. Thus, it has the same resilience as Nebula.
 | [43-declarative-configuration.md](43-declarative-configuration.md) | The declarative configuration (IDEA-0034): the network document, `magrathea config plan` and `propose`, the proposer identity, the managed scopes; no release set |
 | [44-automatic-backups.md](44-automatic-backups.md) | Automatic encrypted backups (IDEA-0035): targets in the state (spool, S3, WebDAV), the owner rule, the waiting time, the leader uploads; no release set |
 | [45-opentofu.md](45-opentofu.md) | OpenTofu (IDEA-0036): a provider for the network document (plan 43) as a second Go module, and a module for server nodes and the edge; no release set |
-| [46-web-gui-in-the-android-app.md](46-web-gui-in-the-android-app.md) | The web GUI in the Android app (IDEA-0037): a loopback server only for the WebView of the app; no release set |
-| [47-consent-documents.md](47-consent-documents.md) | Consent documents (IDEA-0038): terms of use, notices, grants (debug grants), attestations, the gate "restricted"; no release set |
+| [46-web-gui-in-the-android-app.md](46-web-gui-in-the-android-app.md) | The web GUI in the Android app (IDEA-0037): a loopback server only for the WebView of the app; release 0.35 |
+| [47-consent-documents.md](47-consent-documents.md) | Consent documents (IDEA-0038): terms of use, notices, grants (debug grants), attestations, the gate "restricted"; steps a and b in release 0.35 |
 | [29-frontends-on-more-devices.md](29-frontends-on-more-devices.md) | Frontends on more devices (Phase 6, releases 0.11 and later): the local web GUI, passkeys, Android admin functions, debug mode |
 
 Decisions are in [`../adr/`](../adr/README.md). Ideas for a later time are in [`../ideas/`](../ideas/README.md).

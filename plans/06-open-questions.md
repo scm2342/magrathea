@@ -1006,7 +1006,8 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
 306. ~~The releases of Phase 8a~~ (42): **Decision (2026-12-03, the owner):** one release 0.34 with all parts (the
      packages, the NetworkManager plugin, the self-update), not three releases (the draft of plan 42 had 0.34 to 0.36).
      **Changed (2026-12-04, the owner):** 0.34 has the steps a to d (the packages for Debian, Ubuntu, Fedora and
-     Alpine) and the findings of the review of the GUI; the steps e to g go into 0.35.
+     Alpine) and the findings of the review of the GUI; the steps e to g go into 0.35. **Changed again (2026-12-04,
+     the owner, question 344):** only step e goes into 0.35; step f goes into 0.36; step g has no release yet.
 307. ~~The signature of the packages~~ (42, ADR-0071): **Decision (2026-12-03, the owner):** only the minisign
      signature of `SHA256SUMS`, as the tarballs; no package signature and no new key. Alpine users verify
      `SHA256SUMS` and use `apk add --allow-untrusted` (the recommendation was a signed apk with one more offline key).
@@ -1121,3 +1122,10 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
 343. ~~Two gaps of `magrathea gui` on Linux~~ (30, 46 §4.6): **Decision (2026-12-04, the owner):** record them in plan
      30 (S-109, S-110, medium, plausible) and fix both on `main` for release 0.35, with failing tests first; no patch
      release (the attacker is another user of the same host). The recommendation.
+344. ~~The content of release 0.35~~ (05, 42, 46, 47; changes question 306): **Decision (2026-12-04, the owner):**
+     release 0.35 has plan 42 step e (the desktop files, AppStream, the packages in the signed release), the Android
+     kill switch part 4 (the device reports its settings), plan 46 steps a to f (the web GUI in the Android app), plan
+     47 steps a and b (the consent documents: the base and the frontends), E-04 and E-05 of SR-2026-12-04, and a
+     security round. Plan 42 step f (the NetworkManager plugin) goes into 0.36. Plan 42 step g (the self-update) has
+     no release yet: its design comes with Phase 8b or 8c, because the packages update through the package manager.
+     Plan 47 steps c to g have no release yet. The recommendation of the agent; the owner proposed the change.

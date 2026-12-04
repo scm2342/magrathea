@@ -163,11 +163,12 @@ packages update through the package manager (plan 09).
 | c | 0.34 | the rpm packages; SELinux | the VM test `pkg-fedora` (enforcing) |
 | d | 0.34 | the apk package, the OpenRC service | the VM test `pkg-alpine` |
 | e | 0.35 | the desktop files, AppStream, the release (`dist/`, `SHA256SUMS`, the SBOMs, the release tool) | `appstreamcli validate`; the check of the release tool |
-| f | 0.35 | the spike of the plugin (§3.2), ADR-0072, then the plugin and the profile | the VM test `nm-plugin` |
-| g | 0.35 | the self-update: the design and its questions, then the code | to be decided with the design |
+| f | 0.36 | the spike of the plugin (§3.2), ADR-0072, then the plugin and the profile | the VM test `nm-plugin` |
+| g | not set | the self-update: the design and its questions, then the code | to be decided with the design |
 
-Release 0.34 has the steps a to d and the findings of the review of the GUI; the steps e to g go into release 0.35
-(the owner, 2026-12-04, question 306; first all parts were in 0.34). The packages of 0.34 are not in the signed
+Release 0.34 has the steps a to d and the findings of the review of the GUI (the owner, 2026-12-04, question 306;
+first all parts were in 0.34). Release 0.35 has step e, release 0.36 has step f, and step g has no release yet: its
+design comes with Phase 8b or 8c (question 344). The packages of 0.34 are not in the signed
 release yet (step e): users build them with Nix. Before each release, a security round (the skill `security-round`)
 as in the releases 0.30 to 0.33. The steps go in the order of the table.
 

@@ -1,9 +1,10 @@
 # 46 – The web GUI in the Android app (IDEA-0037)
 
-This plan is the design of IDEA-0037: the Android app opens the full web GUI (plan 29, `internal/gui`) in a WebView,
-as an advanced function behind a warning. No release is set. The security model of the loopback server on the phone
-is ADR-0076 (Proposed). The base: plan 29 (the frontends on more devices), ADR-0041 (the web GUI), ADR-0039 (the
-Android client), ADR-0025 and ADR-0027 (the protections of the local web server), plan 39 (the threat model).
+This plan is the design of IDEA-0037: the Android app opens the full web GUI (plan 29, `internal/gui`) in a WebView, as
+an advanced function behind a warning. Release 0.35 has all steps (question 344). The security model of the loopback
+server on the phone is ADR-0076 (Proposed). The base: plan 29 (the frontends on more devices), ADR-0041 (the web GUI),
+ADR-0039 (the Android client), ADR-0025 and ADR-0027 (the protections of the local web server), plan 39 (the threat
+model).
 
 The lead decided three defaults on 2026-12-04 (no question for the owner):
 
@@ -421,12 +422,12 @@ The emulator can not show all; each release with this function gets these rows i
 
 | Step | Release | Content | Tests |
 |------|---------|---------|-------|
-| a | not set | `internal/gui`: `gui.AdminBackend` (moved from `cmd/magrathea`), `Options.InApp`, `Host`, `Save`, `Stopping`, the attachment helper, the note on a passkey-only review | the unit tests of §5.1 (`internal/gui`); the VM test `gui` stays green |
-| b | not set | `mobile/webgui.go`: `coreDevice`, `OpenWebGUI`, `CloseWebGUI`, `WebGUILink`, `WebGUIListener`, the stop at `Logout` and `Forget`, the session file; `update-vendor-hash`; the size of the `.aar` | the unit tests of §5.1 (`mobile`) |
-| c | not set | Android: `WebGuiActivity`, the gate, the navigation, the downloads through the file picker, the back key, the lifecycle, the network security configuration, the entry and the warning | the emulator test of §5.2 |
-| d | not set | the documentation of §6; plan 39 (A7c), plan 14 (the rows of §5.3), plan 29 (question 134) | the review of the pages |
-| e | not set | a security review of steps a to c (the skill `security-round`, ADR-0076) | – |
-| f | not set | the test on a phone (the owner) | §5.3 |
+| a | 0.35 | `internal/gui`: `gui.AdminBackend` (moved from `cmd/magrathea`), `Options.InApp`, `Host`, `Save`, `Stopping`, the attachment helper, the note on a passkey-only review | the unit tests of §5.1 (`internal/gui`); the VM test `gui` stays green |
+| b | 0.35 | `mobile/webgui.go`: `coreDevice`, `OpenWebGUI`, `CloseWebGUI`, `WebGUILink`, `WebGUIListener`, the stop at `Logout` and `Forget`, the session file; `update-vendor-hash`; the size of the `.aar` | the unit tests of §5.1 (`mobile`) |
+| c | 0.35 | Android: `WebGuiActivity`, the gate, the navigation, the downloads through the file picker, the back key, the lifecycle, the network security configuration, the entry and the warning | the emulator test of §5.2 |
+| d | 0.35 | the documentation of §6; plan 39 (A7c), plan 14 (the rows of §5.3), plan 29 (question 134) | the review of the pages |
+| e | 0.35 | a security review of steps a to c (the skill `security-round`, ADR-0076) | – |
+| f | 0.35 | the test on a phone (the owner) | §5.3 |
 
 The steps go in the order of the table. Effort: some days (a and b: 2 days; c: 2 days; d: 1 day).
 
