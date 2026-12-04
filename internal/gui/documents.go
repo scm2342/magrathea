@@ -207,6 +207,15 @@ func (s *Server) documentPut(w http.ResponseWriter, r *http.Request) {
 	}
 	op := &raftv1.PutDocument{DocumentId: id, Type: r.PostFormValue("type"), Title: strings.TrimSpace(r.PostFormValue("title")),
 		Text: text, Target: target, Required: r.PostFormValue("required") != "", GraceMs: grace, AcceptValidMs: valid}
+	if strings.TrimSpace(r.PostFormValue("id")) != "" { // S-115: the next version keeps the settings of the document
+		var cur *apiv1.Document
+		if err := s.do(r, func(ctx context.Context) (err error) { cur, err = s.b.Document(ctx, id, nil); return err }); err != nil {
+			fail(w, r, back, "Publish a document: "+err.Error())
+			return
+		}
+		op.Type, op.Target, op.Required, op.GraceMs, op.AcceptValidMs = cur.GetType(), cur.GetTarget(), cur.GetRequired(),
+			cur.GetGraceMs(), cur.GetAcceptValidMs()
+	}
 	s.change(w, r, back, "Publish a document", "A new title or text is a new version: each user accepts it again.",
 		admin.Op(op))
 }

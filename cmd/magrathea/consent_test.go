@@ -1,0 +1,30 @@
+//go:build !magrathea_agent
+
+package main
+
+import (
+	"testing"
+
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+)
+
+// TestNextVersionKeepsSettings (S-115, SR-2026-12-04b): the next version of a document (admin document put -id) keeps
+// the current values of the flags that the command line does not set: required, the target, the grace period, the
+// validity, the type and the title.
+func TestNextVersionKeepsSettings(t *testing.T) {
+	cur := &apiv1.Document{Id: "doc_1", Type: "terms", Title: "Terms", Target: "group:staff", Required: true,
+		GraceMs: 3 * 86400_000, AcceptValidMs: 365 * 86400_000}
+	op := &raftv1.PutDocument{DocumentId: "doc_1", Type: "terms", Title: "", Text: "New rules.", Target: "network",
+		GraceMs: 7 * 86400_000}
+	mergeDocument(op, cur, map[string]bool{"id": true, "text-file": true})
+	if !op.GetRequired() || op.GetTarget() != "group:staff" || op.GetGraceMs() != 3*86400_000 ||
+		op.GetAcceptValidMs() != 365*86400_000 || op.GetTitle() != "Terms" || op.GetText() != "New rules." {
+		t.Fatalf("the next version: %v", op)
+	}
+	op = &raftv1.PutDocument{DocumentId: "doc_1", Type: "terms", Title: "New", Text: "x", Target: "network"}
+	mergeDocument(op, cur, map[string]bool{"id": true, "text-file": true, "title": true, "target": true, "required": true})
+	if op.GetRequired() || op.GetTarget() != "network" || op.GetTitle() != "New" {
+		t.Fatalf("the flags of the command line: %v", op)
+	}
+}

@@ -23,7 +23,7 @@ The legal value of an acceptance is a question of your organization. Magrathea r
 
 ```sh
 magrathea admin document put -title "Terms of use" -text-file terms.txt            # a new document (it prints its ID)
-magrathea admin document put -id <doc> -title "Terms of use" -text-file terms.txt  # the next version
+magrathea admin document put -id <doc> -text-file terms.txt  # the next version (the other settings stay)
 magrathea admin document require <doc> on -grace 168h                               # required, 7 days to accept
 magrathea admin document require <doc> off
 magrathea admin document retire <doc>
@@ -37,7 +37,8 @@ magrathea admin document retire <doc>
 - `-valid <duration>`: an acceptance ends after this time (at least one day, at most 3 years); then the user must
   accept again, without a grace period.
 - A new title or text makes a new version with a new hash: each user accepts again. A change of only `-target`,
-  `-required`, `-grace` or `-valid` makes no new version.
+  `-required`, `-grace` or `-valid` makes no new version. With `-id`, the flags that you do not give keep the values
+  of the document (S-115); the page "Documents" of the web GUI keeps them too (its buttons change them).
 - The risk classes: a document that is not required: medium; a required one, `require`, and the retirement of a
   required document: high; `enforce`: critical. Each change set shows its review first (refer to [Changes and
   audit](changes.md)).

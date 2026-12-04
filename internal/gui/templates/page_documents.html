@@ -43,7 +43,7 @@ restricts your devices after its deadline: they reach only the server nodes.</p>
 </table></div>{{else}}<p>No documents yet.</p>{{end}}
 <h3>Publish a document</h3>
 <form method="post" action="{{base}}/documents" class="form">
-<label>Document (empty: a new one; the ID of a document: its next version) <input name="id" placeholder="doc_…"></label>
+<label>Document (empty: a new one; the ID of a document: its next version, with the settings of the document) <input name="id" placeholder="doc_…"></label>
 <label>Type <select name="type"><option value="terms">terms of use</option><option value="announcement">announcement</option></select></label>
 <label>Title <input name="title" maxlength="120" required></label>
 <label>Text (plain text, at most 32 KiB) <textarea name="text" rows="10" required></textarea></label>

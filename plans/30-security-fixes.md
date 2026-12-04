@@ -1138,9 +1138,10 @@ release changes the state machine).
   reserved group of restriction. Test: `internal/policy`.
   Done (0.35): `restrictedHost` in the compiler (source, destination, the gateways of routes); for `mg:new-device`
   behind the gate `check/fixes-0.35` (a node of 0.34 compiles the old output); `TestRestrictedDeviceByName`.
-- [ ] S-115 (medium, P-OPS; A-03): `magrathea admin document put -id <doc>` (the next version, as documented) sends
+- [x] S-115 (medium, P-OPS; A-03): `magrathea admin document put -id <doc>` (the next version, as documented) sends
   the defaults of the flags: it turns "required" off, sets the target to `network` and removes the end of the
   acceptances. Fix: the CLI keeps the current values of the flags that the command line does not set. Test: the CLI.
+  Done (0.35): `mergeDocument` (CLI) and the same in the web GUI; `TestNextVersionKeepsSettings`, `TestDocumentsPage`.
 - [ ] S-116 (medium, P-ACC; E-02): no audit event, webhook event, metric or runbook section when the gate restricts
   devices; an admin learns of a mass restriction from the users. Fix: the webhook event `consent.restricted` and the
   audit events of the step, the gauge `magrathea_consent_restricted_devices`, a runbook section. Test: `internal/fsm`.

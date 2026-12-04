@@ -187,7 +187,8 @@ Commands (Phase 1; each change is a change set, signed with the key of this devi
   webhook show | webhook remove
   document put -title <t> -text-file <file> [-id <doc>] [-type terms|announcement] [-target network|group:<g>]
                [-required] [-grace <d>] [-valid <d>]
-                                      publish a document or its next version (release 0.35; medium, required: high)
+                                      publish a document, or with -id its next version (the flags that you do
+                                      not give keep their values) (release 0.35; medium, required: high)
   document require <doc> on|off [-grace <d>]
   document retire <doc>
   document enforce <doc>              end the grace period at once: the devices that wait are restricted (critical)

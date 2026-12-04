@@ -87,4 +87,9 @@ func TestDocumentsPage(t *testing.T) {
 	if op := e.f.lastOp().GetPutDocument(); op.GetText() != "a\nb" || op.GetGraceMs() != 3*86400_000 || op.GetDocumentId() == "" {
 		t.Fatalf("put: %v", e.f.lastOp())
 	}
+	// S-115: the next version keeps the settings of the document (required, the grace period, the target).
+	e.apply(e.req("POST", "/documents", url.Values{"id": {"doc_1"}, "title": {"Terms"}, "text": {"v3"}, "grace": {"7"}}, nil))
+	if op := e.f.lastOp().GetPutDocument(); !op.GetRequired() || op.GetTarget() != "network" || op.GetText() != "v3" {
+		t.Fatalf("the next version: %v", e.f.lastOp())
+	}
 }

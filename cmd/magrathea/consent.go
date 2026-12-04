@@ -219,7 +219,7 @@ func adminDocumentPut(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x
 		grace := fs.Duration("grace", consent.DefaultGrace, "the grace period (1 to 90 days, for example 168h)")
 		valid := fs.Duration("valid", 0, "an acceptance ends after this time (0: no end; at most 3 years)")
 		return func() error {
-			if fs.NArg() != 0 || *title == "" || *file == "" {
+			if fs.NArg() != 0 || (*title == "" && *id == "") || *file == "" {
 				return errUsage
 			}
 			var text []byte
@@ -240,6 +240,15 @@ func adminDocumentPut(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x
 			}
 			op := &raftv1.PutDocument{DocumentId: docID, Type: *typ, Title: *title, Text: string(text), Target: *target,
 				Required: *required, GraceMs: grace.Milliseconds(), AcceptValidMs: valid.Milliseconds()}
+			if *id != "" { // S-115: the next version keeps the current values of the flags that are not set
+				cur, err := st.c.Document(st.ctx, *id, nil)
+				if err != nil {
+					return err
+				}
+				set := map[string]bool{}
+				fs.Visit(func(f *flag.Flag) { set[f.Name] = true })
+				mergeDocument(op, cur, set)
+			}
 			fmt.Fprintf(x.stdout, "document %s\n", docID)
 			return appliedTo(x.stdout)(st.c.Submit(st.ctx, admin.Op(op)))
 		}
@@ -384,5 +393,28 @@ func adminConsentExport(noun, verb string) func(fs *flag.FlagSet, st *clientCtx,
 			w.Flush()
 			return w.Error()
 		}
+	}
+}
+
+// mergeDocument keeps the current values of a document for the flags that the command line did not set (S-115,
+// SR-2026-12-04b: the next version must not turn "required" off or change the target by the defaults).
+func mergeDocument(op *raftv1.PutDocument, cur *apiv1.Document, set map[string]bool) {
+	if !set["type"] {
+		op.Type = cur.GetType()
+	}
+	if !set["title"] {
+		op.Title = cur.GetTitle()
+	}
+	if !set["target"] {
+		op.Target = cur.GetTarget()
+	}
+	if !set["required"] {
+		op.Required = cur.GetRequired()
+	}
+	if !set["grace"] {
+		op.GraceMs = cur.GetGraceMs()
+	}
+	if !set["valid"] {
+		op.AcceptValidMs = cur.GetAcceptValidMs()
 	}
 }
