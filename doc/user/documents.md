@@ -1,4 +1,4 @@
-# Documents of your network (release 0.35)
+# Documents of your network
 
 Your admin can publish documents, for example the terms of use of the network, and ask you to accept them. You
 accept a document once for all your devices.

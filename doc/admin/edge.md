@@ -1,16 +1,15 @@
 # The edge (the public component)
 
-> Release 0.22. The edge process, its configuration, the installation, its public pages, the attachment of a
+> This page has the edge process, its configuration, the installation, its public pages, the attachment of a
 > network, the OIDC redirect through the edge, back-channel logout, and the discovery by domain (with the method
 > `request` when the network accepts [access requests](devices.md#access-requests)). The VM test `edge` tests the
 > NixOS module, the TLS mode `acme`, the discovery and an access request; the OIDC redirect through the edge has only
 > unit tests.
 
-The edge is the optional public part of the networks of an organization (plan 32 §4, ADR-0054): one small web server,
-`magrathea edge`. It serves the discovery document, the landing page of the join links, and later the HTTPS redirect
-URI of the IdP and SCIM. It keeps no secret of a network and makes no decision: the server nodes publish a signed
-bundle to it, and they poll the requests that it holds (a pull relay). The server nodes need only outbound HTTPS to
-the edge; the edge has no data on disk.
+The edge is the optional public part of the networks of an organization: one small web server, `magrathea edge`. It
+serves the discovery document, the landing page of the join links, the HTTPS redirect URI of the IdP and SCIM. It keeps
+no secret of a network and makes no decision: the server nodes publish a signed bundle to it, and they poll the requests
+that it holds (a pull relay). The server nodes need only outbound HTTPS to the edge; the edge has no data on disk.
 
 ```sh
 magrathea edge -config /etc/magrathea/edge.yaml
@@ -44,26 +43,26 @@ proxy:
 paths:                   # optional, with {network}
   oidc_callback: /n/{network}/oidc/callback
   backchannel_logout: /n/{network}/oidc/backchannel-logout
-  scim: /n/{network}/scim/v2   # the base: the edge relays all paths below it (release 0.23)
+  scim: /n/{network}/scim/v2   # the base: the edge relays all paths below it
 limits:                  # for each network
   waiting: 100           # waiting requests; the OIDC callbacks and the back-channel logouts together get at
-                         # most 3/4 of them, the rest is for SCIM (release 0.23.1; the logouts from 0.30)
+                         # most 3/4 of them, the rest is for SCIM
   body: 65536            # bytes
   rate: 20               # requests each second for each client address (burst 40); also before the relay API
-                         # when relay_listen is empty: there only the calls without a valid signature (0.30)
+                         # when relay_listen is empty: there only the calls without a valid signature
   answer_wait: 30s       # the longest wait for a server node
-peers:                   # release 0.31 (ADR-0064): more replicas; empty addresses: one replica (the default)
+peers:                   # more replicas; empty addresses: one replica (the default)
   addresses: edge-peers.edge.svc.cluster.local   # a DNS name with the addresses of all replicas, or host:port,host:port
   port: 8444             # the peer port (default 8444); listen: the peer listener (default :<port>)
   key_file: /etc/magrathea-peer/key   # the shared key of the replicas (32 bytes or more; the same on all)
 ```
 
-Release 0.23.1 removed the path `access` (a server node had no handler for it; an access request goes to the API
-of the server nodes): the edge ignores the key `paths.access`, and the path gets HTTP 404.
+The edge has no path `access` (an access request goes to the API of the server nodes): it ignores the key
+`paths.access` of an older configuration, and the path gets HTTP 404.
 
 SIGHUP reads the configuration again. A changed certificate file is read again at the next connection.
 
-The TLS modes (plan 32 §8.1):
+The TLS modes:
 
 - `files`: the certificates come from files, for example from certbot or `security.acme` of NixOS.
 - `acme`: the edge gets the certificates of its hosts itself, from Let's Encrypt or another ACME CA, with the
@@ -112,11 +111,11 @@ binary when no device or server node is on the host); `-purge` also removes the 
 configuration file stays. The VM test `plain-systemd` tests `install -edge` and `uninstall -edge -purge`.
 
 Kubernetes: the Helm chart `contrib/helm/magrathea-edge` (in the source and in the release tarballs). There is no
-public registry. From release 0.23.1, the release has the image, signed with the release key (question 232):
+public registry. The release has the image, signed with the release key:
 
 ```sh
-minisign -Vm magrathea-edge-image-0.23.1.tar.gz -p minisign.pub   # the key: release/minisign.pub
-docker load < magrathea-edge-image-0.23.1.tar.gz                  # then push it to your registry
+minisign -Vm magrathea-edge-image-<version>.tar.gz -p minisign.pub   # the key: release/minisign.pub
+docker load < magrathea-edge-image-<version>.tar.gz                  # then push it to your registry
 ```
 
 Or build it from the source with `nix build .#edge-image` and load it (`docker load < result`). The chart runs one
@@ -128,21 +127,21 @@ helm install edge contrib/helm/magrathea-edge \
   -f values.yaml     # config.hosts, config.networks, config.proxy.trusted, ingress (see values.yaml of the chart)
 ```
 
-- `ingress.enabled` or (from release 0.23) `httpRoute.enabled` with `httpRoute.parentRefs`: an `HTTPRoute` of the
+- `ingress.enabled` or `httpRoute.enabled` with `httpRoute.parentRefs`: an `HTTPRoute` of the
   Gateway API that attaches to your Gateway (the chart never owns the Gateway; `httpRoute.timeout` default 90s, more
   than the long poll of the server nodes). Select one.
-- `networkPolicy.enabled` (default on, from release 0.23): only ingress to the port of the edge
+- `networkPolicy.enabled` (default on): only ingress to the port of the edge
   (`networkPolicy.ingressFrom` can limit it to the proxy), and no egress: the edge connects to nothing.
 - The chart needs only the rights of its namespace: no CRD (the `HTTPRoute` needs the Gateway API in the cluster), no
   cluster role.
-- `certManager.issuer` (release 0.31; `certManager.kind`: `ClusterIssuer` or `Issuer`): the annotation of
+- `certManager.issuer` (`certManager.kind`: `ClusterIssuer` or `Issuer`): the annotation of
   cert-manager on the Ingress; cert-manager then makes the TLS secret of `ingress.tls`. With the Gateway API, TLS is on
   your Gateway: set cert-manager there.
 
-### More replicas (release 0.31)
+### More replicas
 
 The edge keeps the waiting requests in memory, in the replica where the client waits, and a server node polls one
-replica through the Ingress. From release 0.31 (ADR-0064), more replicas share the requests between them, without an
+replica through the Ingress. More replicas share the requests between them, without an
 external queue: a replica with a waiting request and no poll of a node tells the other replicas (its peers); a
 replica with a waiting poll takes a lease of the request from it and gives it to its node; the answer goes back the
 same way. A bundle that a node publishes to one replica goes to all replicas (at once, and each 10 seconds again for
@@ -173,24 +172,24 @@ has none of them, and the NetworkPolicy has no egress.
   SCIM again).
 - Outside Kubernetes: the section `peers` of the configuration, with a list of the other replicas and a key file
   (mode 0600) on each host.
-- From release 0.33 the edge answers `GET /readyz` (on the public listener, for any host name): 200 when the replica
+- The edge answers `GET /readyz` (on the public listener, for any host name): 200 when the replica
   has a bundle of each attached network, else 503. A new replica gets them from its peers in some seconds; the
   readiness probe of the chart uses `/readyz`, so that the Ingress sends no request to a replica that can only refuse
   it. With peers, a replica is also ready after 20 seconds (the first replica, or a network that no node publishes);
   without peers at once. Use it as the health
   check of a load balancer outside Kubernetes too.
 
-The chart is checked with `helm lint` and `helm template` (the check `helm-lint`), and from release 0.31 in a k3s
-cluster with two replicas behind the Traefik Ingress (the VM test `edge-k3s`). Other Ingress controllers and the
-Gateway API are not tested in a cluster.
+The chart is checked with `helm lint` and `helm template` (the check `helm-lint`), and in a k3s cluster with two
+replicas behind the Traefik Ingress (the VM test `edge-k3s`). Other Ingress controllers and the Gateway API are not
+tested in a cluster.
 
-### The update to release 0.23.1
+### The update from release 0.23.0 or older
 
-Release 0.23.1 changes the relay (S-06): the edge sends only the SHA-256 of a SCIM bearer token to the nodes, not the
-token. A node of 0.23.1 refuses a SCIM request with the token itself (HTTP 502 to the IdP), and an edge of 0.23.1
-sends no token to a node of 0.23.0 (HTTP 401 to the IdP). There is no compatibility between the two releases
-(question 230). Update in this order: first the edge, then the server nodes. Between the two steps, SCIM requests
-fail; the IdP sends them again later. The OIDC redirect and back-channel logout work in each order.
+The edge sends only the SHA-256 of a SCIM bearer token to the nodes, not the token. A node of release 0.23.1 or later
+refuses a SCIM request with the token itself (HTTP 502 to the IdP), and a newer edge sends no token to a node of 0.23.0
+or older (HTTP 401 to the IdP). There is no compatibility between the two. Update in this order: first the edge, then
+the server nodes. Between the two steps, SCIM requests fail; the IdP sends them again later. The OIDC redirect and
+back-channel logout work in each order.
 
 ## Attach a network
 
@@ -214,7 +213,7 @@ magrathea admin edge detach https://join.acme.org/n/prod
   with an IdP, `request` when the network accepts access requests) each minute, and polls the requests. A node logs
   a failed publish and counts it (`magrathea_security_alerts_total{kind="edge_publish"}`).
 - The edge accepts the bundle, the poll and the answer only of a credential node, when the manifest has the
-  credential nodes (release 0.26, ADR-0058; `magrathea admin node credential-roles` after the update, refer to
+  credential nodes (after an update from a release before 0.26: `magrathea admin node credential-roles`, refer to
   [Server nodes](server-nodes.md#credential-nodes)). With an older manifest, it accepts each server node.
 - The web GUI: Advanced, "The edge".
 
@@ -222,20 +221,20 @@ magrathea admin edge detach https://join.acme.org/n/prod
 
 - **The flow `web`**: a login or an enrollment with a link for a browser on any device (`magrathea login -idp corp
   -web`, `magrathea join -web`). It needs the client `web` of the IdP (`magrathea admin idp put … -web-client <ID>`)
-  with the redirect URI `https://<host>[<prefix>]/n/<network>/oidc/callback` (the first attachment of the network;
-  keep `paths.oidc_callback` at its default). The edge relays the redirect to a credential node, the node keeps the
-  code (sealed, 10 minutes) in the state, and the command on the device completes the login. From release 0.23.1,
-  the node that begins a web login records the hash of its state first, and a callback without a begun login
-  writes nothing (HTTP 400); at most 1000 web logins are open at one time.
+  with the redirect URI `https://<host>[<prefix>]/n/<network>/oidc/callback` (the first attachment of the network; keep
+  `paths.oidc_callback` at its default). The edge relays the redirect to a credential node, the node keeps the code
+  (sealed, 10 minutes) in the state, and the command on the device completes the login. The node that begins a web login
+  records the hash of its state first, and a callback without a begun login writes nothing (HTTP 400); at most 1000 web
+  logins are open at one time.
 - **Back-channel logout**: register `https://<host>[<prefix>]/n/<network>/oidc/backchannel-logout` at the IdP. The node
   checks the logout token (the signature of the IdP of its issuer, the audience, the event, the time, the `jti` one
   time only). The sessions of the user (the admin functions, MCP) end; with the logout effect `devices` (the coupling
-  `session`), the user lapses (`logout`) until a login. A token with only `sid` does nothing in this release.
+  `session`), the user lapses (`logout`) until a login. A token with only `sid` does nothing.
   The node finds the user by the claim `sub` of the logout token: by the key claim when the key claim is `sub`, else
-  by the `sub` that the node records at each login (release 0.23.1; before, a key claim such as `oid` found no user).
-  A user who did not log in after the update to 0.23.1 has no recorded `sub` yet. A token that names no user is
+  by the `sub` that the node records at each login. A user who did not log in after an update from release 0.23.0 or
+  older has no recorded `sub` yet. A token that names no user is
   the audit event `logout.unmatched` (with a warning in the log). The state machine also refuses a session from
-  before the logout (release 0.23.1: for example in an approval or a debug query).
+  before the logout (for example in an approval or a debug query).
 
 ## The endpoints
 
@@ -243,31 +242,31 @@ magrathea admin edge detach https://join.acme.org/n/prod
 |------|---------|
 | `/.well-known/magrathea` | the discovery document of the host: the listed networks, each with its descriptor without a token and its manifest chain (signed by the network) |
 | `/n/<network>/.well-known/magrathea` | the entry of one network (also a network that is not listed) |
-| `/j`, `/n/<network>/j` | the static landing page of a join link (no script; the token stays in the fragment); `/n/<network>/j` also shows the QR code of its own address (release 0.31: the invitation without a token, an inline SVG) |
-| `/.well-known/assetlinks.json` | Digital Asset Links of the Android app (from release 0.23; `[]` before) |
+| `/j`, `/n/<network>/j` | the static landing page of a join link (no script; the token stays in the fragment); `/n/<network>/j` also shows the QR code of its own address (the invitation without a token, an inline SVG) |
+| `/.well-known/assetlinks.json` | Digital Asset Links of the Android app |
 | `/n/<network>/oidc/callback`, `…/oidc/backchannel-logout` | held until a server node of the network answers (the relay); HTTP 503 without an answer in 30 s |
-| `/n/<network>/scim/v2/…` | SCIM 2.0 (release 0.23): relayed only with a bearer token whose SHA-256 is in the bundle; else HTTP 401 at the edge ([SCIM](users.md#scim-release-023)). From release 0.23.1, the relay request has only the SHA-256 of the token |
-| `/edge/v1/<host>/<network>/bundle`, `…/poll`, `…/answer/<id>` | the relay API for the server nodes: each request signed with a node key (plans/16) |
+| `/n/<network>/scim/v2/…` | SCIM 2.0: relayed only with a bearer token whose SHA-256 is in the bundle; else HTTP 401 at the edge ([SCIM](users.md#scim)). The relay request has only the SHA-256 of the token |
+| `/edge/v1/<host>/<network>/bundle`, `…/poll`, `…/answer/<id>` | the relay API for the server nodes: each request signed with a node key |
 
 - The edge keeps the bundle of a network only when its manifest chain starts at the configured fingerprint and a
   node of its current manifest signed it; it keeps the newest one. A node that is not in the current manifest gets
   HTTP 403 at the relay API.
-- A poll gives a waiting request to one node for 10 s (the lease). Only that node can answer it (release 0.23.1);
-  the answer of another node gets HTTP 403. After the lease, the next poll can give the request to another node.
+- A poll gives a waiting request to one node for 10 s (the lease). Only that node can answer it; the answer of another
+  node gets HTTP 403. After the lease, the next poll can give the request to another node.
 - An unknown host or network gives HTTP 404. With TLS, the server name of the connection must be the host of the
   request. With TLS at the edge (the modes `files` and `acme`), each answer has `Strict-Transport-Security:
-  max-age=31536000` (release 0.23.1; in the mode `proxy`, set it at the proxy). The pages have a strict
+  max-age=31536000` (in the mode `proxy`, set it at the proxy). The pages have a strict
   Content-Security-Policy; the answers of a node are text, HTML without scripts or
   JSON, and a redirect only to HTTPS.
 - The edge sees in transit what the clients and the IdP send to these paths (TLS ends at the edge, or at the proxy in
-  the mode `proxy`): its operator is a trusted party for them (plan 32 §4.2). This includes the SCIM requests (the
+  the mode `proxy`): its operator is a trusted party for them. This includes the SCIM requests (the
   users, their e-mail addresses, the groups) and the codes of the OIDC redirect; the SCIM token itself does not
-  go to the nodes (release 0.23.1), but the edge and the TLS terminator see it.
+  go to the nodes, but the edge and the TLS terminator see it.
 - The mode `acme` keeps the ACME account key and the certificates on disk in `tls.acme.state_dir`: protect the
   directory (the unit gives it only to the user `magrathea-edge`).
 - The waiting requests are only in memory: a restart of the edge loses them (the IdP and the browser try again).
 - Put `relay_listen` on an address that only the server nodes reach (for example a private network or a
   firewall rule). On the public listener, the relay API has the rate limit of each client address for the calls
-  that fail the check of the signature (release 0.23.1; from 0.30 not for the signed calls of the nodes, S-29), and
+  that fail the check of the signature (not for the signed calls of the nodes), and
   each request needs the signature of a node of the manifest. A node tries a refused answer two more times, and
   logs a lost answer ("edge: the answer is lost").

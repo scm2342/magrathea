@@ -2,8 +2,7 @@
 
 `magrathea mcp` is an MCP server through stdio for an AI tool on this device (for example Claude Code or another
 MCP client). It uses the session of `magrathea login` and has the permissions of the user, never more. The AI can
-read and analyze the network and propose changes; a human approves each change. The design is in
-[plan 22](../../plans/22-mcp.md).
+read and analyze the network and propose changes; a human approves each change.
 
 Example configuration of an MCP client:
 
@@ -15,32 +14,31 @@ Example configuration of an MCP client:
 
 - Read tools: `whoami`, `device_status`, `list_devices`, `list_users`, `list_groups`, `get_policy`,
   `list_certificate_expiry`, `list_audit_events`, `list_revisions`, `list_proposals`, `list_dns_records`,
-  `list_server_nodes`, `list_routes`, `list_exit_nodes`, `get_topology` and `get_paths` (release 0.25), `list_settings`,
-  `get_features` (the versions and the feature gate, release 0.19), `consent_list_documents` and `consent_status`
-  (the documents and who accepted them, release 0.35; an AI tool can not accept), and the telemetry of a server node:
+  `list_server_nodes`, `list_routes`, `list_exit_nodes`, `get_topology` and `get_paths`, `list_settings`,
+  `get_features` (the versions and the feature gate), `consent_list_documents` and `consent_status`
+  (the documents and who accepted them; an AI tool can not accept), and the telemetry of a server node:
   `get_metrics`, `tail_logs`, `get_traces`.
-- Release 0.36: MCP shows all information that the other frontends show, except the sensitive fields (refer to
-  "Privacy"). More fields in the tools above (for example the agent version, the key protection and the Android kill
-  switch in `list_devices`; the CA, the node keys and the settings of the network in `list_server_nodes`; all of the
-  status of the tray in `device_status`), and the read tools `list_profiles`, `get_rollout`, `list_idps`,
-  `list_idp_groups`, `get_scim_state`, `list_edges`, `list_access_requests`, `get_webhook`, `get_revision`,
-  `list_own_documents` and `list_own_credentials`.
+- MCP shows all information that the other frontends show, except the sensitive fields (refer to "Privacy"). For
+  example, `list_devices` has the agent version, the key protection and the Android kill switch; `list_server_nodes`
+  has the CA, the node keys and the settings of the network; `device_status` has all of the status of the tray. More
+  read tools: `list_profiles`, `get_rollout`, `list_idps`, `list_idp_groups`, `get_scim_state`, `list_edges`,
+  `list_access_requests`, `get_webhook`, `get_revision`, `list_own_documents` and `list_own_credentials`.
 - Analyze tools: `explain_reachability` ("can laptop reach db on tcp/22?": the Nebula rules and the policy lines
   that permit it, or the reason why not) and `preview_policy` (the effects and the risk class of a policy draft;
   nothing changes).
 - Propose tools: `propose_policy`, `propose_device_groups`, `propose_device_approve`, `propose_device_confirm`
-  (release 0.28: an idle service device), `propose_device_revoke`, `propose_device_rename`, `propose_dns_record_add`,
+  (an idle service device), `propose_device_revoke`, `propose_device_rename`, `propose_dns_record_add`,
   `propose_dns_record_remove`, `propose_route`, `propose_route_remove`, `propose_exit_node`, `propose_exit_offer`,
   `propose_setting`, `propose_group_users`, `propose_node_groups`, `propose_node_strict_outbound`, and
   `propose_join_token`.
-- Debug tools (release 0.17, refer to [The debug mode](debug.md)): `debug_list_clients`, `debug_get_state`,
+- Debug tools (refer to [The debug mode](debug.md)): `debug_list_clients`, `debug_get_state`,
   `debug_get_network`, `debug_get_logs`, `debug_get_metrics` and `debug_compare_with_expected` (the configuration
   that the device reports against the configuration that the server node compiled for it). They need the role
   `debugger` and a debug session that permits MCP sessions (`magrathea debug on -mcp` on the device).
 
 ## The documentation for the AI tool
 
-From release 0.14, `magrathea mcp` gives the AI tool this documentation from the binary: the tool
+`magrathea mcp` gives the AI tool this documentation from the binary: the tool
 `read_documentation` (the list of the pages, or one page), and each page as a resource `magrathea://doc/<path>`.
 The instructions of the server tell the AI tool where the policy language and the risk classes are. The pages are
 those of your release, also without a network.

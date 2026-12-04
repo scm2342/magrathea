@@ -1,8 +1,8 @@
 # Policy
 
 Magrathea denies all traffic that the policy does not allow. The policy is one text file for the network; the
-server nodes compile the Nebula firewall of each host from it. The language is in
-[plan 17](../../plans/17-policy-language.md).
+server nodes compile the Nebula firewall of each host from it. This page describes the language: the rules, the
+selectors and the ports.
 
 ## Write and set the policy
 
@@ -66,10 +66,10 @@ When a new configuration breaks the connection of a device to the server nodes, 
 good configuration (a dead-man check) and reports it. The policy stays; correct it with a new `policy set`, or
 roll the revision back (refer to [Changes and audit](changes.md)).
 
-## The topology and the path between two hosts (release 0.25)
+## The topology and the path between two hosts
 
 The intended topology shows the server nodes (voters, the leader, the relays), the groups with their hosts, the
-gateways with the networks of their routes, and the exit nodes (plan 34). The roles `owner`, `admin`, `approver` and
+gateways with the networks of their routes, and the exit nodes. The roles `owner`, `admin`, `approver` and
 `viewer` can read it.
 
 ```sh
@@ -90,37 +90,37 @@ magrathea admin path laptop nas tcp/5432       # permitted or not, with the line
 magrathea admin paths                                   # each pair: direct or via a relay, the source, the age
 magrathea admin paths -host laptop                      # only the paths of laptop (at one end, or as the relay)
 magrathea admin paths -group servers                    # only the paths of the hosts of the group servers
-magrathea admin paths -dot | dot -Tsvg > paths.svg      # the graph for Graphviz (release 0.27)
+magrathea admin paths -dot | dot -Tsvg > paths.svg      # the graph for Graphviz
 magrathea admin paths reports on                        # the devices report their paths too (high)
 magrathea admin paths reports -history 24h on           # keep the paths for 24 hours (at most 168h; high)
 magrathea admin paths reports off                       # off deletes the reports of the devices
 ```
 
 - The server nodes report the paths of their own tunnels and the pairs that a relay carries, each minute (always:
-  the nodes have these data). The reports of the devices are off by default (ADR-0056): they say who talks to whom.
+  the nodes have these data). The reports of the devices are off by default: they say who talks to whom.
   When they are on, each agent sends the paths of its tunnels with its long-poll (the peer and the relays; no
   underlay addresses, no traffic counters). The data of a device is not verified: no decision of the cluster uses it.
-  From release 0.25.1, the switch is in the configuration of each device (the configuration agreement of a second
-  node covers it), so that one server node can not turn the reports on alone.
+  The switch is in the configuration of each device (the configuration agreement of a second node covers it), so
+  that one server node can not turn the reports on alone.
 - A compromised server node can report false paths (for example a pair that it says it relays). The paths only change
-  a picture; no decision uses them (the security review of 0.25).
+  a picture; no decision uses them.
 - Without a history, the state keeps only the current path of each pair; a path without a report for 10 minutes is
   stale, then gone. The roles `owner`, `admin`, `approver` and `viewer` see all paths; each user sees the paths of
   the own devices.
-- The web GUI shows the live paths on the page "Topology" (updated each 5 seconds) with the setting. From release
-  0.27, it draws them as a graph: the server nodes in the center, the hosts on a ring (by group, then by name). A
-  solid line is a direct path, a dashed curve is a path through a relay (from release 0.28 it bends toward its
+- The web GUI shows the live paths on the page "Topology" (updated each 5 seconds) with the setting. It draws them as
+  a graph: the server nodes in the center, the hosts on a ring (by group, then by name). A
+  solid line is a direct path, a dashed curve is a path through a relay (it bends toward its
   relay, and the relay shows the number of the pairs that it relays), a grey line is stale, and a thin line is only
   the report of a device. Each pair is one line; when a server node and a device report a pair, the line shows the
   report of the node. A click on a host shows only its paths; the filters by host and by group are also in the form
   above the drawing. Above 60 hosts, the page asks for a filter; the list of the paths is below the drawing.
 - `admin paths -dot` writes the same graph for Graphviz (no limit of hosts; a cluster for each group). The TUI shows
   the live paths as a table (the view "Paths"). MCP has the tool `get_paths` (the same data, as JSON).
-- From release 0.28, a relayed pair of two hosts in one underlay network (the same public address, or both private
-  in one /24 or /64; the relay knows the addresses) is marked "should be direct" (plan 36): a red curve in the
+- A relayed pair of two hosts in one underlay network (the same public address, or both private
+  in one /24 or /64; the relay knows the addresses) is marked "should be direct": a red curve in the
   graph, red in `-dot`, the text in the list and in `admin paths`, the TUI and MCP (`should_be_direct`). Check the
   firewalls of the hosts and the client setting `punchy` (refer to
-  [Server nodes](server-nodes.md#direct-paths-first-release-028)).
+  [Server nodes](server-nodes.md#direct-paths-first)).
 - The data is about one minute old at most: the server nodes read their tunnels each minute. The update of the page
   each 5 seconds shows new data when it comes.
 - Tested: the unit tests and the VM test `relay` (`admin topology`, `admin path`, `status -peers`, the paths of the

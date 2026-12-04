@@ -1,7 +1,6 @@
 # The debug mode
 
-The design is in [plan 29](../../plans/29-frontends-on-more-devices.md) (release 0.17: the debug mode). The
-device side is in the CLI, the TUI ("This device", key `D`) and the web GUI ("This device"); the debugger side is in
+The device side is in the CLI, the TUI ("This device", key `D`) and the web GUI ("This device"); the debugger side is in
 the CLI, the web GUI (the page "Debug") and MCP. The Android app has the device side too (the tab "Settings",
 "Debug mode"; refer to [Android](../user/android.md)).
 
@@ -18,10 +17,10 @@ magrathea debug on -mcp                             # the queries of an AI tool 
 magrathea debug status                              # the session and the queries of the debuggers
 magrathea debug off
 magrathea debug mcp-always on|off                   # the permanent consent for MCP on this device
-magrathea debug service on|off                      # a service device: the sessions of an admin (release 0.23.1)
+magrathea debug service on|off                      # a service device: the sessions of an admin
 ```
 
-`magrathea debug` is a command of the full build: the minimal build `magrathea-agent` (release 0.33) does not have it.
+`magrathea debug` is a command of the full build: the minimal build `magrathea-agent` does not have it.
 On a service device with the minimal build, the agent still answers the queries of a session that you turned on
 before; to turn a session on or off, install the full build for that time ([Installation](../installation.md)).
 
@@ -29,7 +28,7 @@ before; to turn a session on or off, install the full build for that time ([Inst
 - A change needs the same rights as a change of the settings: root (`sudo`), the group `magrathea-settings`, or the
   user of `magrathea up` (refer to [Daily use](../user/daily-use.md#settings)).
 - `debug status` shows each query: the time, the scope, the debugger and the result.
-- The agent also checks each query itself (release 0.23.1): it answers only in a session that its user turned on,
+- The agent also checks each query itself: it answers only in a session that its user turned on,
   only for the scopes of that session, and the query of an MCP session only with the consent for MCP. Thus a server
   node that is not honest does not get the data without the consent on the device.
 
@@ -42,7 +41,7 @@ before; to turn a session on or off, install the full build for that time ([Inst
 | `logs` | The newest lines of the agent (the last 2000 lines in memory, at most 256 KiB); `-level` selects the lowest level. |
 | `metrics` | The Prometheus text of the agent. |
 
-The data comes from the device: it is not trusted (ADR-0014). Use it for diagnosis only.
+The data comes from the device: it is not trusted. Use it for diagnosis only.
 
 ## The debugger
 
@@ -76,8 +75,7 @@ magrathea admin debug session -for 2h -scope state,logs kiosk-1 on    # medium
 magrathea admin debug session kiosk-1 off
 ```
 
-The agent of the service device answers only when the local admin of the device gives the consent one time
-(release 0.23.1; before, the session of the admin was sufficient):
+The agent of the service device answers only when the local admin of the device gives the consent one time:
 
 ```sh
 sudo magrathea debug service on                          # the scope state, no end
@@ -86,19 +84,18 @@ sudo magrathea debug service on -scope all               # all scopes
 sudo magrathea debug service off                         # the device answers no query of an admin session
 ```
 
-The device answers a query of an admin session only for the scopes of this consent and before its end (release
-0.31, S-37 of plan 30): without `-scope`, only the scope `state`; without `-for`, the consent has no end. The device
-has no proof of the session of the admin (only the state machine checks its scope and its time), so this local consent
-is the limit against a server node that is not honest. Give the smallest scopes and an end, or turn it off after the
-case. The queries of an MCP session also need `magrathea debug mcp-always on`. The agent refuses `service on` on a
-device of a user (its user turns on a session).
+The device answers a query of an admin session only for the scopes of this consent and before its end: without `-scope`,
+only the scope `state`; without `-for`, the consent has no end. The device has no proof of the session of the admin
+(only the state machine checks its scope and its time), so this local consent is the limit against a server node that is
+not honest. Give the smallest scopes and an end, or turn it off after the case. The queries of an MCP session also need
+`magrathea debug mcp-always on`. The agent refuses `service on` on a device of a user (its user turns on a session).
 
-A consent of a release before 0.31 stays as it was: all scopes, no end. `magrathea debug status` shows it with the hint
-to set it again with `-scope` and `-for`.
+A consent from a release older than 0.31 stays as it was: all scopes, no end. `magrathea debug status` shows it with the
+hint to set it again with `-scope` and `-for`.
 
 A device of a user: only the user turns on its session, also when the device has a profile too (an OIDC device gets
-the profile of the identity rules; release 0.23.1 corrects this check). The network permits debug sessions by default;
+the profile of the identity rules). The network permits debug sessions by default;
 `magrathea admin debug allowed off` forbids them and ends all sessions (`on` again: high).
 
-All server nodes must have release 0.17 for the debug mode (the feature gate, refer to
+All server nodes must have release 0.17 or later for the debug mode (the feature gate, refer to
 [Server nodes](server-nodes.md)).

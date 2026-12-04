@@ -1,17 +1,15 @@
 # Changes and audit
 
 Each change of the network is a **change set**: a list of operations that the device of the author signs. When it
-is applied, it becomes a **revision**; the revisions form a hash chain. The design is in
-[plan 19](../../plans/19-governance.md).
+is applied, it becomes a **revision**; the revisions form a hash chain.
 
-A change set and an approval need an active device of the author: the state machine accepts only the signature of
-such a device. A login on a device of another user, of a profile or of a server node can only read. From release
-0.26, the node refuses the review on such a device at once ("this device belongs to …"); make the change on a
-device of your own (for example your laptop or the Android app). From release 0.27, the frontends show this before
-you try: the web GUI shows "Read only." with the reason on each page and hides the forms that make a change (the
-login, the step-up, your own credentials, the debug mode and the exit node of this device stay), the TUI shows
-"read only" in the header and gives the reason for each action key, and the Admin tab of the Android app shows
-the reason and disables its buttons. The node checks each change anyway.
+A change set and an approval need an active device of the author: the state machine accepts only the signature of such a
+device. A login on a device of another user, of a profile or of a server node can only read. The node refuses the review
+on such a device at once ("this device belongs to …"); make the change on a device of your own (for example your laptop
+or the Android app). The frontends show this before you try: the web GUI shows "Read only." with the reason on each page
+and hides the forms that make a change (the login, the step-up, your own credentials, the debug mode and the exit node
+of this device stay), the TUI shows "read only" in the header and gives the reason for each action key, and the Admin
+tab of the Android app shows the reason and disables its buttons. The node checks each change anyway.
 
 ## The review
 
@@ -29,8 +27,7 @@ the review is still shown.
 | high | disable a user, revoke 5 or more devices, routes, exit nodes, a token for another user, a policy that adds grants on 10 or more hosts | the author with a step-up; with two or more owners or admins, also a second of them with a step-up |
 | critical | server nodes, the authentication settings, roles | as high; with only one owner or admin, the author with a step-up |
 
-The class of a policy comes from its effects; the review shows the class before you confirm. The complete table is
-in [plan 19](../../plans/19-governance.md#risk-classes).
+The class of a policy comes from its effects; the review shows the class before you confirm.
 
 - **Step-up**: a login with the password and the TOTP code (or a passkey) in the last 10 minutes. Renew it with
   `magrathea login -step-up`. The settings of [Users and authentication](users.md#step-up-policies) can make it
@@ -55,7 +52,7 @@ in [plan 19](../../plans/19-governance.md#risk-classes).
   `magrathea change show <ID>`).
 
 The TUI (view Changes) and the GUI (page Changes) show the proposals with a badge, and approve or reject them
-after the same review. From release 0.34, the decision signs only the change set that the review showed: when the
+after the same review. The decision signs only the change set that the review showed: when the
 server node gives another change set for the ID, the frontend refuses ("changed since the review; read it again").
 `magrathea change approve` shows the review of the change set that it signs, and refuses a change set with another
 ID.
@@ -80,7 +77,7 @@ The audit events (logins, enrollments, applied change sets, key rotations, rollb
 are replicated to all server nodes. The newest events show some seconds later. The TUI and the GUI have the view
 Audit (24 hours).
 
-From release 0.14, the events are in a hash chain: each event has a number and a hash over the hash of the event
+The events are in a hash chain: each event has a number and a hash over the hash of the event
 before it and its own content. `audit list` checks the chain of the events that it shows (`Hash chain: … links
 checked`); a changed, removed or inserted event gives a warning and the exit code 1. The state hash of the
 checkpoints (attested by the voters) also covers the audit log, so one node can not change its copy unnoticed.

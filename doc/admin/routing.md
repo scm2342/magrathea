@@ -1,6 +1,5 @@
 # Routing: subnet gateways and exit nodes
 
-The design is in [plan 24](../../plans/24-routing.md) and [plan 27](../../plans/27-routing-on-server-nodes.md).
 Both functions need the programs `nft` (nftables) and `ip` (iproute2) on the hosts (the NixOS module adds them).
 
 ## Subnet gateways
@@ -17,11 +16,11 @@ magrathea admin route list
 magrathea admin route remove office
 ```
 
-- The networks of the route go into the certificate of each gateway. The agent of a gateway renews its certificate
-  when its routes change (at most once a minute: a second change in the same minute waits). Until then, flows
-  that Nebula gives to a new gateway fail. After the renewal, the gateway closes its tunnels to the devices once
-  (from release 0.15): a device keeps the certificate of a tunnel, and only a new tunnel has the new networks. The
-  same applies to an exit node, also on the same host as a gateway.
+- The networks of the route go into the certificate of each gateway. The agent of a gateway renews its certificate when
+  its routes change (at most once a minute: a second change in the same minute waits). Until then, flows that Nebula
+  gives to a new gateway fail. After the renewal, the gateway closes its tunnels to the devices once: a device keeps the
+  certificate of a tunnel, and only a new tunnel has the new networks. The same applies to an exit node, also on the
+  same host as a gateway.
 - A device that a policy rule with `route:<name>` lets use the route gets it in its Nebula configuration
   (`tun.unsafe_routes`), through all gateways (`:3` is the weight of the gateway: the part of the flows). The
   gateways enforce the rules (`local_cidr`). A rule to a route does not give access to the gateway itself.
@@ -34,8 +33,8 @@ magrathea admin route remove office
   the groups of the gateway: give a gateway a profile with few groups. On a device of a user, the user controls
   the block.
 - `-routed`: no NAT; the site network needs a route to the overlay network through the gateways.
-- A route whose network is also a local network of a device (from release 0.15; for example a laptop at home with
-  the route to the home network): the local network wins. The agent gives the routes in the kernel a high metric
+- A route whose network is also a local network of a device (for example a laptop at home with the route to the home
+  network): the local network wins. The agent gives the routes in the kernel a high metric
   (30000), so that the route of the local link stays; without that link (the laptop is in another place), the
   route of the overlay applies. `magrathea status` shows it ("on the local network of eth0"). The client setting
   `routes.forced` (a list of route names, rule `advanced`) sends a route through the overlay also on that link:
@@ -63,8 +62,8 @@ On a device, the user selects the exit node (refer to [Daily use](../user/daily-
   profile, then the first group name (as the [client settings](client-settings.md)). `exit offer -clear` removes an
   offer.
 - `exit:<name>` gives access to the public address ranges only, never to the private networks of the exit node
-  (its LAN, link-local, the metadata service of a cloud). The exit node also blocks them. From release 0.14, it
-  also blocks each network of its routing table (also a global IPv6 LAN, and the network on its uplink: hosts on the
+  (its LAN, link-local, the metadata service of a cloud). The exit node also blocks them. It also
+  blocks each network of its routing table (also a global IPv6 LAN, and the network on its uplink: hosts on the
   same link as the exit node), and the services on its own addresses (not on its overlay address).
 - On the device, `magrathea nebula` makes a route table (4647) with the default route through the Nebula interface
   and the rules of WireGuard: Nebula marks its own packets (`0x4d47`), so that they do not go into the tunnel. The
@@ -72,24 +71,24 @@ On a device, the user selects the exit node (refer to [Daily use](../user/daily-
 - The kill switch (`-kill-switch on`; default on for `required`): an nftables chain blocks all traffic outside the
   tunnel, except Nebula, DHCP and the local network. Without the kill switch, the traffic goes directly when the
   exit node is not reachable for 30 seconds, and through it again when it is reachable.
-- The DNS while an exit node is in use (from release 0.15): with `dns.servers`, all names go to these servers
+- The DNS while an exit node is in use: with `dns.servers`, all names go to these servers
   (through the stub resolver of the agent, as the mode `full`), so that the resolver of the local network does
   not see them. The client setting `exit.dns` (`default`, `servers` or `keep`; rule `advanced`) changes it:
   `default` is `servers` when `dns.servers` has a server; `keep` leaves the DNS of the device. Without
   `dns.servers`, the other names go to the resolver of the local network, and `magrathea status` says so. A
   policy rule must let the devices reach the servers. Android uses the same configuration; the VM test `dns` tests
   the mode `full` itself, the change with the exit node has unit tests.
-- Set `dns.servers` for each device that gets an exit offer, for example public resolvers for the group of the
-  offer: `magrathea admin setting set -group home dns.servers 1.1.1.1,9.9.9.9` (risk high). With
-  `exit:<name>`, they are public addresses, so the rule of the exit also lets the devices reach them. In the mode
-  `split`, `dns.servers` has an effect only while an exit node is in use. Tested on an Android phone (release 0.27,
-  2026-12-02): without `dns.servers`, the exit node operated (`http://1.1.1.1` answered), but the names did not
-  resolve while the exit node was in use; with `dns.servers`, they did.
+- Set `dns.servers` for each device that gets an exit offer, for example public resolvers for the group of the offer:
+  `magrathea admin setting set -group home dns.servers 1.1.1.1,9.9.9.9` (risk high). With `exit:<name>`, they are public
+  addresses, so the rule of the exit also lets the devices reach them. In the mode `split`, `dns.servers` has an effect
+  only while an exit node is in use. Tested on an Android phone (2026-12-02): without `dns.servers`, the exit node
+  operated (`http://1.1.1.1` answered), but the names did not resolve while the exit node was in use; with
+  `dns.servers`, they did.
 
 ## A server node as a gateway or an exit node
 
 A server node, for example a lighthouse with a public address, can be a gateway and an exit node when the gate of
-the network is on. The server node has a CA key, and it then forwards the traffic of other hosts (ADR-0038).
+the network is on. The server node has a CA key, and it then forwards the traffic of other hosts.
 
 ```sh
 magrathea admin node routing on                                         # critical: step-up, four-eyes

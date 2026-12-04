@@ -1,8 +1,8 @@
 # From a plain Nebula network to Magrathea
 
 This page is for a network that you made by hand with Nebula (`nebula-cert`, a `config.yml` on each host, for
-example with NixOS) and that you want to operate with Magrathea. Release 0.15 has the functions for it. The steps
-below use them; the parts that no test covers are marked "not tested".
+example with NixOS) and that you want to operate with Magrathea. The steps below use the functions of Magrathea for
+it; the parts that no test covers are marked "not tested".
 
 ## Plan the change
 
@@ -86,7 +86,7 @@ into a policy line:
 - `tun.unsafe_routes` to a site network through a host: a route with that host as the gateway (refer to
   [Routing](routing.md#subnet-gateways)): `magrathea admin route put -name office -cidr 192.168.2.0/24 -gateway gw1`
   and a policy line `allow from group:office-users to route:office tcp/443`. A laptop that is sometimes in that
-  network keeps its local route (from release 0.15).
+  network keeps its local route.
 - A full tunnel (`0.0.0.0/0` through a host): an exit node (refer to [Routing](routing.md#exit-nodes)): `magrathea
   admin exit put`, `magrathea admin exit offer` and a policy line `allow from group:remote to exit:home any`. One
   host can be a gateway and an exit node at the same time (VM test `gateway-exit`). With an exit node in use and

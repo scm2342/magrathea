@@ -2,8 +2,8 @@
 
 > Magrathea is early software without guarantees. Read the [status](../README.md#status) before you use it.
 
-The binary has this documentation too (from release 0.14): `magrathea docs` lists the pages, `magrathea docs
-<page>` shows one (for example `magrathea docs admin/policy`), and `magrathea docs -out <dir>` writes all of them as
+The binary has this documentation too: `magrathea docs` lists the pages, `magrathea docs <page>` shows
+one (for example `magrathea docs admin/policy`), and `magrathea docs -out <dir>` writes all of them as
 Markdown files.
 
 The documentation has three parts: the general part for everyone, the guide for admins (the people who operate
@@ -38,10 +38,10 @@ tasks). Refer to [the admin guide](admin/README.md).
 | [Webhooks](admin/webhooks.md) | The events of the network (approvals that wait, alerts) to a receiver of yours, for example a chat. |
 | [Runbooks](admin/runbooks.md) | The steps for an incident: a lost or compromised device or node, the quorum, an old voter, the root key, the CA, the edge, the IdP, a full disk; the section of each alert. |
 | [AI tools (MCP)](admin/mcp.md) | `magrathea mcp`: an AI tool reads the network and proposes changes. |
-| [Documents](admin/consent.md) | Terms of use and announcements that the users accept; the gate of a required document (release 0.35). |
+| [Documents](admin/consent.md) | Terms of use and announcements that the users accept; the gate of a required document. |
 | [The debug mode](admin/debug.md) | A debugger reads the state and the logs of a device, with the consent of its user. |
 | [From a plain Nebula network](admin/migration.md) | Move a network that you made by hand with Nebula to Magrathea. |
-| [The edge](admin/edge.md) | The public component of an organization (release 0.22): discovery, access requests, OIDC through the edge, SCIM. |
+| [The edge](admin/edge.md) | The public component of an organization: discovery, access requests, OIDC through the edge, SCIM. |
 
 ## Guide for users
 
@@ -54,11 +54,11 @@ You are a user when you have a login in a network, or when you use a device that
 | [Your account](user/account.md) | The password, TOTP, recovery codes, passkeys, the login. |
 | [Daily use](user/daily-use.md) | The status of your device, names, the exit node, your settings, a new device. |
 | [Android](user/android.md) | The Android app. |
-| [Documents](user/documents.md) | The terms of use and the announcements of your network: show, accept, withdraw (release 0.35). |
+| [Documents](user/documents.md) | The terms of use and the announcements of your network: show, accept, withdraw. |
 | [Security and privacy](user/security.md) | What the join protects, what the admins can see and what they can not see. |
 
-## Design documents
+## Versions and design documents
 
-The design is in [`plans/`](../plans/README.md) (for example the [concept](../plans/01-concept.md), the
-[resilience guarantees](../plans/08-resilience.md) and the [roadmap](../plans/05-roadmap.md)), the decisions are in
-[`adr/`](../adr/README.md). This documentation describes the use; the plans describe the design.
+This documentation describes the code of the same git commit. For an older release, read `doc/` of its git tag (for
+example `git show v0.34.0:doc/README.md`); the binary has the documentation of its own version too. The design and
+the decisions are in the directories `plans/` and `adr/` of the repository.

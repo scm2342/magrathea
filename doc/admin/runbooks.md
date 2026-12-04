@@ -24,7 +24,7 @@ Signs: a user reports it.
    groups and the address of the old device (refer to [Devices](devices.md#join-tokens)).
 
 Check: `magrathea admin device list -state revoked` shows the device. A device that nobody revoked loses its access
-by the idle limit (refer to [Devices](devices.md#the-idle-limit-and-the-confirmation-limit-release-028)), but do not
+by the idle limit (refer to [Devices](devices.md#the-idle-limit-and-the-confirmation-limit)), but do not
 wait for it.
 
 ## A compromised device
@@ -45,15 +45,15 @@ Check: the audit log has no new change of the user after the disable.
 Signs: an alert `MagratheaIssueAnomaly` or `MagratheaSecurityAlert`, a "Certificate anomaly" in
 `magrathea admin node list`, a report of the host.
 
-One node can not issue certificates alone (the entitlements, ADR-0052), and the devices apply a configuration
-only with the agreement of a second node (ADR-0043). Still remove it fast:
+One node can not issue certificates alone (the entitlements), and the devices apply a configuration only with the
+agreement of a second node. Still remove it fast:
 
 1. Stop the services of the node on its host, or isolate the host.
 2. When it is the only credential node (`magrathea admin node list`), give the role to a clean node first:
    `magrathea admin node credentials <clean node> on` (the removal of the last credential node is refused).
 3. Remove the node: `magrathea admin node remove [-root-key <file> | -root-detached] <name>` (critical; with an
    offline root, the root signs). The removal of a credential node makes a new credential key: a credential node
-   seals the credentials, the client secrets of the IdPs, the refresh tokens and the webhook to it (release 0.33).
+   seals the credentials, the client secrets of the IdPs, the refresh tokens and the webhook to it.
 4. When it was a credential node, it could read each secret that is sealed to the credential key. Change them: ask the
    users to change their passwords and TOTP secrets (`magrathea credential password`, `magrathea credential totp`);
    make new client secrets at the IdP and set them (`magrathea admin idp put …`); make a new SCIM token
@@ -85,7 +85,7 @@ then remove it) passes.
 
 Signs: a node does not start; its log has "an old voter"; the file `stale-voter` is in its data directory.
 
-The node saw a newer manifest that makes it a non-voter or removes it, after a recovery (ADR-0063). Do not delete
+The node saw a newer manifest that makes it a non-voter or removes it, after a recovery. Do not delete
 the file to start it: it can make a second cluster.
 
 1. On the node: `sudo -u magrathea magrathea server rejoin https://<a node of the recovered cluster>:4242`.
@@ -103,8 +103,9 @@ Check: the node is a non-voter in `magrathea admin node list` and has the newest
   machine, and set it while the old one still exists: `magrathea admin root set -new-root-pub MGK1:… -root-detached`
   (critical; both roots sign).
 - **The key is lost, and no copy exists:** the network can not get a new root, can not add server nodes after a
-  recovery, and a backup can not be restored. Only the recovery of plan 08 is left (refer to
-  [Server nodes](server-nodes.md#the-offline-root-key-on-your-own-machine-release-014)).
+  recovery, and a backup can not be restored. The network continues while it has its quorum; after a loss of the
+  quorum, `magrathea server recover` also needs the root, and only a new network is left (refer to
+  [Server nodes](server-nodes.md#recovery)).
 
 Check: `magrathea admin node list` says `offline root: true`, and `magrathea root pub -root-key <your key>` gives the
 `MGK1:…` that you set.
@@ -154,7 +155,7 @@ Signs: the discovery by domain, the OIDC login through the edge, access requests
 "edge: …".
 
 The devices and the server nodes do not need the edge: the tunnels, the renewals and the logins on a device with
-password and TOTP continue (ADR-0054).
+password and TOTP continue.
 
 1. Look at the edge: the pods or the unit `magrathea-edge`, its TLS certificate, its configuration
    (refer to [The edge](edge.md)).
@@ -189,7 +190,7 @@ Check: `magrathea admin node list` shows the node, and its revision is the same 
 ## Devices restricted by the documents
 
 Signs: users report that their devices reach only the server nodes; the webhook event `consent.restricted`; the audit
-event `consent.restricted` of the leader; the metric `magrathea_consent_restricted_devices` (release 0.35).
+event `consent.restricted` of the leader; the metric `magrathea_consent_restricted_devices`.
 
 1. `magrathea admin consent list`: which required document waits, and how many users are restricted.
 2. `magrathea admin consent show <doc> -missing`: the users and their state.
@@ -206,7 +207,7 @@ A revocation is final: the device can not be activated again (`device activate` 
 
 1. Make a token that replaces it: `magrathea admin token create -replace <name>` (it keeps the name, the owner, the
    groups and the address).
-2. On the device, delete the old state: `magrathea forget -network <network>` (release 0.33; the node answers that
+2. On the device, delete the old state: `magrathea forget -network <network>` (the node answers that
    the device was revoked before, and the agent deletes its state).
 3. The user joins the device again with the token (refer to [Join a device](../user/join.md)).
 
@@ -227,11 +228,11 @@ Check: the alert ends, and the revision of the node is the same as on the other 
 Signs: the webhook events `alert.log_diverged`, `alert.signer_refused` or `alert.config_rollback` (refer to
 [Webhooks](webhooks.md)); the log of the node.
 
-- `alert.log_diverged`: a node refused a log that replaces entries that it applied (S-45). The node asks the other
+- `alert.log_diverged`: a node refused a log that replaces entries that it applied. The node asks the other
   nodes for a newer manifest; when the manifest makes it an old voter, follow [An old voter](#an-old-voter). Else a
   node sends a log of another cluster: find the node that is the leader for the others (`magrathea admin node list`
   on each node) and follow [A compromised server node](#a-compromised-server-node).
-- `alert.signer_refused`: the signer of a node refuses to sign (S-08); `magrathea admin node list` shows the reason.
+- `alert.signer_refused`: the signer of a node refuses to sign; `magrathea admin node list` shows the reason.
   Restart the signer with the new release, or examine the node as in
   [A compromised server node](#a-compromised-server-node).
 - `alert.config_rollback`: a device did not reach the server nodes with a new configuration and went back to the old

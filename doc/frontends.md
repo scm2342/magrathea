@@ -1,11 +1,10 @@
 # Frontends
 
-Magrathea has three frontends on a Linux device: the command line, the TUI and the web GUI, and from release 0.29
-the tray of the desktop (it opens the web GUI as its window). All use the agent socket of the device and the same
+Magrathea has three frontends on a Linux device: the command line, the TUI, the web GUI and the
+tray of the desktop (it opens the web GUI as its window). All use the agent socket of the device and the same
 session: a login in one is a login in all. Each change shows the same
 review in each frontend, and the server nodes check each change again. On Android, the app is the frontend
-(refer to [Android](user/android.md)); from release 0.35, the app also shows the web GUI as an advanced function
-(below).
+(refer to [Android](user/android.md)); the app also shows the web GUI as an advanced function (below).
 
 ## Command line
 
@@ -19,11 +18,11 @@ arguments of its command. Shell completion: refer to [Installation](installation
 magrathea tui
 ```
 
-`magrathea tui` is a terminal frontend; it needs a terminal. On a host that did not join yet (release 0.31), it starts
-with the guided onboarding: the questions of [Join a device](user/join.md#the-guided-way-release-031), answered in the
+`magrathea tui` is a terminal frontend; it needs a terminal. On a host that did not join yet, it starts
+with the guided onboarding: the questions of [Join a device](user/join.md#the-guided-way), answered in the
 TUI (a join file of your user is read by the TUI); then it continues with the joined device. The key `i` shows the
-invitation without a token of the network (release 0.31,
-[Invitations](admin/devices.md#invitations-without-a-token-release-031)). It operates in a terminal with 80 columns:
+invitation without a token of the network
+([Invitations](admin/devices.md#invitations-without-a-token)). It operates in a terminal with 80 columns:
 then the inactive tabs show only their numbers, and the tables cut the last columns. Without colors (for example with
 `NO_COLOR`), each risk class and each state also has a text and a sign.
 
@@ -34,32 +33,32 @@ then the inactive tabs show only their numbers, and the tables cut the last colu
   time of the data, and the keys of the current screen.
 
 - **This device** (each user who can use the agent socket, also without a role): the device, its certificates,
-  Nebula and the tunnels with the name of each peer and the path (direct or through a relay; release 0.25). The
+  Nebula and the tunnels with the name of each peer and the path (direct or through a relay). The
   recommendations for owners and admins are in a box at the end of the view.
 - With the role `owner`, `admin`, `approver` or `viewer`: the views Devices (pending first), Users, Groups,
   Policy, Certificates (the earliest end first), Audit (24 hours), Changes (the proposals), Features (the
-  versions of the server nodes and of the agents, and the feature gate; release 0.19) and Paths (the key `0`: the
-  live paths as a table, as `magrathea admin paths`; a stale path is dim; release 0.27). The header shows a badge
+  versions of the server nodes and of the agents, and the feature gate) and Paths (the key `0`: the
+  live paths as a table, as `magrathea admin paths`; a stale path is dim). The header shows a badge
   with the number of pending devices and of the proposals that wait for you. Devices has the column SEEN (which
-  devices are connected, release 0.19).
+  devices are connected).
 - Without a session, the TUI asks for the password and the TOTP code (`ctrl+r`: a recovery code).
 - Keys: `1` … `9`, `0` or `tab` select a view, `j`/`k` move, `/` filters, `r` refreshes (else every 5 seconds),
   `?` shows the help, `q` stops. In Devices and Certificates, `s` changes the state filter: `current` (the default:
-  without the revoked devices), `waiting`, `revoked` and `all` (release 0.27). The footer shows the number of the
+  without the revoked devices), `waiting`, `revoked` and `all`. The footer shows the number of the
   hidden devices. In This device, `t` closes the tunnel to a peer and `T` all tunnels but the ones to the server
-  nodes (release 0.28; refer to [Daily use](user/daily-use.md#close-a-tunnel-release-028)); `C` connects or
-  disconnects the device, when the setting permits it (release 0.33; refer to
-  [Daily use](user/daily-use.md#connect-and-disconnect-release-033)); `F` forgets the network (it asks for its name;
-  [Daily use](user/daily-use.md#forget-network-release-033)). In Devices, `c`
-  confirms an idle service device (release 0.28; refer to
-  [Devices](admin/devices.md#the-idle-limit-and-the-confirmation-limit-release-028)).
+  nodes (refer to [Daily use](user/daily-use.md#close-a-tunnel)); `C` connects or
+  disconnects the device, when the setting permits it (refer to
+  [Daily use](user/daily-use.md#connect-and-disconnect)); `F` forgets the network (it asks for its name;
+  [Daily use](user/daily-use.md#forget-network)). In Devices, `c`
+  confirms an idle service device (refer to
+  [Devices](admin/devices.md#the-idle-limit-and-the-confirmation-limit)).
 - Below each list, a box shows the most important fields of the selected row (for a pending device: the
   verification code; for a proposal: the risk class, the effects and the approvals). `enter` shows all fields; in
   Changes, it shows the full review with the operations.
 - Actions: in Devices, `a` approves a pending or quarantined device (compare the verification code), `x` rejects
   it, `R` revokes a device and `n` renames it; on a server node, `m` sets its groups and `o` its strict outbound
-  rules. In Groups, `u` sets the users of a group. In Users, `d` disables, `e` enables and `R` removes a user
-  (release 0.17). Each action shows the review first: the risk class (`· LOW`, `● MEDIUM`, `▲ HIGH`,
+  rules. In Groups, `u` sets the users of a group. In Users, `d` disables, `e` enables and `R` removes a user.
+  Each action shows the review first: the risk class (`· LOW`, `● MEDIUM`, `▲ HIGH`,
   `◆ CRITICAL`) and what the approval needs, then the sections EFFECTS, NEW CONFIGURATION, NEW CERTIFICATES and
   WARNINGS; for a proposal also OPERATIONS and APPROVALS. A long review scrolls with `j`/`k`; the question stays
   at the bottom. `y` applies it, `n` cancels. When the change needs a step-up, the TUI asks for the password and
@@ -77,7 +76,7 @@ then the inactive tabs show only their numbers, and the tables cut the last colu
 - In This device, the section EXIT NODE shows the offer and the exit node in use. `x` selects the next one: the
   default of the mode, each offered exit node, and off (not for the mode `required`). This is the same as
   `magrathea exit use` and needs the right to change the settings of the host.
-- In This device, the section DEBUG MODE (release 0.17) shows the debug session and the queries of the debuggers.
+- In This device, the section DEBUG MODE shows the debug session and the queries of the debuggers.
   `D` turns it on (4 hours, all scopes, without MCP) or off; `magrathea debug on` has the other options (refer to
   [The debug mode](admin/debug.md)). It needs the same right as `x`.
 
@@ -91,12 +90,12 @@ magrathea gui
 ```
 
 `magrathea gui` starts a local web server on `localhost` (127.0.0.1 and ::1, a random port) and opens the browser. On a
-host that did not join yet (release 0.32, with the systemd or NixOS installation and a member of `magrathea-users`; from
-release 0.33 also the user of the desktop session), it shows only the page "Join a network": the questions of the guided
-way ([Join a device](user/join.md#the-guided-way-release-031)), a join file as an upload; after the join it opens the
+host that did not join yet (with the systemd or NixOS installation, for a member of `magrathea-users` or the user
+of the desktop session), it shows only the page "Join a network": the questions of the guided
+way ([Join a device](user/join.md#the-guided-way)), a join file as an upload; after the join it opens the
 GUI of the device with a new link. It has the views and the actions of the TUI.
 
-**In the Android app** (release 0.35, plan 46, ADR-0076): the app runs the same web GUI in its Go core, on
+**In the Android app**: the app runs the same web GUI in its Go core, on
 `127.0.0.1` only (no `localhost`, no `::1`), and shows it in a screen of its own (refer to
 [Android](user/android.md#use)). Differences: no page "This device" (the tabs of the app have it), no passkeys and no
 login with an IdP, downloads through the file picker of Android, the stop after 15 minutes without use and after 5
@@ -106,7 +105,7 @@ intent; each path outside the random base gets HTTP 404 without text; the screen
 this start, and not after the GUI stopped (another app can not take the port and answer); the screen has
 `FLAG_SECURE`.
 
-The layout (release 0.26): a navigation on the left with the groups "My device" (This device, Account), "Network"
+The layout: a navigation on the left with the groups "My device" (This device, Account), "Network"
 (Dashboard, Devices, Topology, Policy, DNS, Routes, Exit nodes), "People" (Users, Groups, Profiles and tokens),
 "Security" (Changes, Certificates, Audit) and "Advanced" (Settings, Advanced, Debug). The navigation shows only the
 pages of your roles. On a screen narrower than approximately 800 pixels, the navigation is a list above the page. The
@@ -124,10 +123,9 @@ seconds. It has no actions: the actions are on the other pages.
 The pages:
 
 - **This device**: the device, its certificates, DNS, the exit node (with the selection), the debug mode (on with
-  the duration, the scopes and MCP; off; the queries; release 0.17) and the Nebula tunnels with their path (direct
-  or through a relay; release 0.25), the card "Connection" with "Connect" or "Disconnect", and the card "Forget
-  network" (release 0.33). The page updates every 5
-  seconds.
+  the duration, the scopes and MCP; off; the queries) and the Nebula tunnels with their path (direct
+  or through a relay), the card "Connection" with "Connect" or "Disconnect", and the card "Forget
+  network". The page updates every 5 seconds.
 - **Log in** with the password and the TOTP code, a recovery code, or a passkey.
 - **Add a device**: the review, then the token as a QR code, as a join file to download, and as `MGJ1:` text (as in
   the TUI). A change that needs a step-up asks for the password and the TOTP code on the review page.
@@ -137,29 +135,29 @@ The pages:
   revocation or a rejection) and "Cancel". On a narrow screen, the panel is below the effects. The operations show
   each field: a time as a date, a duration complete ("30m", "1h30m", "2d"), and keys and pins in base64.
 - With the role `owner`, `admin`, `approver` or `viewer` and a session: the pages **Devices** (approve or reject a
-  pending device with its verification code, revoke, rename; from release 0.16.1 also suspend, activate and the
-  groups of a device; the groups and the strict outbound rules of a server node; from release 0.17 "Promote" of an
-  auto-restricted device; from release 0.22 the access requests; from release 0.24 "Confirm the OIDC device"),
+  pending device with its verification code, revoke, rename, suspend, activate and the groups of a
+  device; the groups and the strict outbound rules of a server node; "Promote" of an auto-restricted device; the
+  access requests; "Confirm the OIDC device"),
   **Users** (disable, enable, remove),
-  **Groups** (the users of a group; from release 0.16.1 "Add a group"), **Policy**, **Certificates** (the earliest
-  end first), **Audit** (24 hours; from release 0.16.1 the retention) and **Changes** (the proposals; from release
-  0.16.1 a halted staged rollout and "Continue to all hosts"). Each list has a filter; the actions of a row are
-  under "Actions". Devices and Certificates also have a state filter (release 0.27): by default without the revoked
+  **Groups** (the users of a group; "Add a group"), **Policy**, **Certificates** (the earliest
+  end first), **Audit** (24 hours; the retention) and **Changes** (the proposals; a halted staged rollout and
+  "Continue to all hosts"). Each list has a filter; the actions of a row are
+  under "Actions". Devices and Certificates also have a state filter: by default without the revoked
   devices ("Show all" shows them), or only one state, or the devices that wait.
 - **Policy**: "Edit" opens the policy in a text area; "Review the change" shows the review. When the node does not
   accept the text, the page shows the error with your text, so that you can correct it.
 - **Changes**: "Review" shows the effects, the operations and the approvals of a proposal; "Approve" and "Reject"
   show the review page first. With the step-up policy `webauthn`, the review page shows "Approve with a passkey".
-  From release 0.16, "Changes" also shows your change sets in conflict ("Rebase" proposes them again at the current
+  "Changes" also shows your change sets in conflict ("Rebase" proposes them again at the current
   revision, as `magrathea change rebase`) and the newest 20 revisions with the check of the hash chain, their
   operations and undo operations ("Roll back" shows the review of the undo operations, as `magrathea change
   rollback`).
 - **Account**: register and remove passkeys (refer to [Your account](user/account.md#passkeys)).
-- **Credentials** (from release 0.16.1; the login page links it): the first setup without a session (a password,
+- **Credentials** (the login page links it): the first setup without a session (a password,
   the TOTP secret as a QR code and as text, the confirmation with a code, then the recovery codes once), and with a
   session and a step-up the change of the password, a new TOTP secret and new recovery codes (refer to
   [Your account](user/account.md)).
-- From release 0.16, the daily admin work of the CLI (plans/29):
+- The daily admin work of the CLI:
   - **DNS**: the admin records of the overlay zone; "Add a record" (A, AAAA or CNAME) and "Remove", as `magrathea
     admin dns record` (refer to [Overlay DNS](admin/dns.md)).
   - **Routes**: the routes to site networks with their gateways; "Add a route" and, under "Actions", change (the
@@ -169,11 +167,11 @@ The pages:
   - **Exit nodes**: the exit nodes and the offers of the profiles and groups; "Add an exit node", "Set an offer"
     (mode, exit nodes, kill switch, the local network, priority), and under "Actions" change or remove, as
     `magrathea admin exit` (refer to [Routing](admin/routing.md#exit-nodes)).
-  - **Topology** (release 0.25): a drawing of the server nodes, the groups, the gateways and the exit nodes, the hosts
+  - **Topology**: a drawing of the server nodes, the groups, the gateways and the exit nodes, the hosts
     of each group, the path between two hosts (as `magrathea admin topology` and `admin path`), and the live paths
-    as a graph with the filters by host and group (release 0.27) and the switch of the reports of the devices (as
+    as a graph with the filters by host and group, and the switch of the reports of the devices (as
     `admin paths` and `admin paths reports`; refer to
-    [Policy](admin/policy.md#the-topology-and-the-path-between-two-hosts-release-025)).
+    [Policy](admin/policy.md#the-topology-and-the-path-between-two-hosts)).
   - **Profiles and tokens**: the profiles; "Add a profile" and, under "Actions", change one (outage budget,
     bootstrap lifetime, mode, groups, key rotation, strict outbound; the fields of the form are all fields, as
     `magrathea admin profile put`). "Make a join token" has the options of `magrathea admin token create`: for a
@@ -181,8 +179,8 @@ The pages:
     new device replaces. After the review, the page shows the token as a QR code, as a join file and as text. The
     value stays on this device: when the token needs a second approval, "Changes" shows the join text after it
     (refer to [Devices](admin/devices.md#join-tokens)).
-  - **Users**: "Add a user" (login, display name, roles) and, under "Actions", "Set the roles" and (release 0.21)
-    "Set the IdP account", as `magrathea admin user create`, `user roles` and `user idp` (refer to
+  - **Users**: "Add a user" (login, display name, roles) and, under "Actions", "Set the roles" and "Set the IdP
+    account", as `magrathea admin user create`, `user roles` and `user idp` (refer to
     [Users](admin/users.md)). Then invite the user with a join token for
     the user.
   - **Settings**: the client settings of all layers; "Set a setting" (the layer, the profile, group or device, the
@@ -190,27 +188,26 @@ The pages:
     or remove an entry, as `magrathea admin setting set|clear`. "The effective settings of a device" shows the
     values of one device with their source and the conflicts, as `setting list -device` (refer to
     [Client settings](admin/client-settings.md)).
-- **Debug** (release 0.17; for the read roles and the role `debugger`): the open debug sessions; for a debugger a
+- **Debug** (for the read roles and the role `debugger`): the open debug sessions; for a debugger a
   query of each scope with its answer (for the scope state also the configuration that the server node compiled
   for the device); for an owner or admin the switch of the network and the debug session of a service device
   (refer to [The debug mode](admin/debug.md)).
-- **Advanced** (from release 0.16, behind a warning): the server nodes (make a voter or a non-voter, relay, credential
+- **Advanced** (behind a warning): the server nodes (make a voter or a non-voter, relay, credential
   node, new keys, remove, add a node with its `MGN1:` request), the cluster (voter management and target, max staleness,
   OTLP export, the recommendation, server nodes as gateways and exit nodes, the agreement of a second node), the
   authentication (methods, the step-up of critical changes, a step-up for each change set) and the device features
   (quota, grace period, hold, enable at once; refer to [Server nodes](admin/server-nodes.md#device-features)), and the
   unmanaged devices (the gate, add with the public key in PEM, renew, issue after an approval; the result has
-  `host.crt`, `ca.crt` and `nebula.yml` to download; refer to [Unmanaged clients](admin/unmanaged-clients.md)), and
-  from release 0.16.1 the backup (the recipients, and "Download a backup": an owner with a step-up) and a new CA of a
-  node that waits for the offline root (the CLI command), and from release 0.21 the identity providers (OIDC; refer
-  to [Users](admin/users.md#identity-providers-oidc)), with the SCIM token and the mass brake of an IdP (release
-  0.23) and the setting `oidc.role_device` (release 0.24). Advanced also has the mode `auto-restricted` and the
-  pending expiry (section "New devices"), the edge (attach and detach; release 0.22, refer to
-  [The edge](admin/edge.md)), and the versions and the feature gate (release 0.19). It is only ease of use: the
-  server nodes check each change, as from the CLI. A change that needs the signature of the offline root (for
-  example a new node in a network with an offline root) shows the command of the CLI with `-root-key`; the key file
-  stays offline. Not in the GUI: the commands on a server node itself (`server init`, `prepare-join`,
-  `join`, `recover`), the offline root key, `node endpoints`, `root set` and `monitor serve`.
+  `host.crt`, `ca.crt` and `nebula.yml` to download; refer to [Unmanaged clients](admin/unmanaged-clients.md)), the
+  backup (the recipients, and "Download a backup": an owner with a step-up), a new CA of a node that waits for the
+  offline root (the CLI command), and the identity providers (OIDC; refer to
+  [Users](admin/users.md#identity-providers-oidc)), with the SCIM token and the mass brake of an IdP and the setting
+  `oidc.role_device`. Advanced also has the mode `auto-restricted` and the pending expiry (section "New devices"), the
+  edge (attach and detach; refer to [The edge](admin/edge.md)), and the versions and the feature gate. It is only
+  ease of use: the server nodes check each change, as from the CLI. A change that needs the signature of the
+  offline root (for example a new node in a network with an offline root) shows the command of the CLI with
+  `-root-key`; the key file stays offline. Not in the GUI: the commands on a server node itself (`server init`,
+  `prepare-join`, `join`, `recover`), the offline root key, `node endpoints`, `root set` and `monitor serve`.
 
 Protections: the link that `magrathea gui` prints (and gives to the browser) contains a secret that is valid once
 and for 60 seconds; the browser changes it into a cookie for this browser session. The pages are below a random
@@ -220,42 +217,42 @@ second time (possibly by another program that used it first), the GUI ends all i
 again. The GUI refuses requests for other host names and form posts from other pages, and it does not permit
 frames or scripts of other origins. `-no-browser` only prints the link. The GUI stops after 12 hours without a
 request (`-idle-stop`), or with `ctrl+c`. A new browser session needs a new start of `magrathea gui`.
-From release 0.35, the GUI uses a port only when it can bind it on 127.0.0.1 and on ::1 (on a host without the IPv6
-loopback, only 127.0.0.1): a program of another user on ::1 can not get the link (S-109). The open pages of a GUI that
-stopped do not use the answers of another program on the port: each page checks the GUI each 5 seconds while it is
-visible, and before each form post; after a stop it shows "The GUI stopped" and disables its forms (S-110, S-113). The
-key of this check is only in the answers to the browser that has the cookie of the GUI (S-112). Do not use such a
+The GUI uses a port only when it can bind it on 127.0.0.1 and on ::1 (on a host without the IPv6 loopback, only
+127.0.0.1): a program of another user on ::1 can not get the link. The open pages of a GUI that stopped do not use
+the answers of another program on the port: each page checks the GUI each 5 seconds while it is visible, and before
+each form post; after a stop it shows "The GUI stopped" and disables its forms. The key of this check is only in the
+answers to the browser that has the cookie of the GUI. Do not use such a
 page; start `magrathea gui` again. A click on a link of a stopped page can still open a page of the other program.
 
 Tested: the unit tests of the GUI, and the VM test `gui` with headless Chromium (the start with the link, the
 login, "add device", the updates, the badge, the dashboard as the start page, the navigation on a wide and on a
 narrow window, the approval and the rename of a pending device, the policy edit, the
-admin pages, from release 0.16 a change on each daily admin page and a join token for a profile, a passkey with the
+admin pages, a change on each daily admin page and a join token for a profile, a passkey with the
 virtual authenticator of Chromium, a used link). Not tested: other browsers; a real
 security key.
 
-## The tray (release 0.29)
+## The tray
 
 ```sh
 magrathea tray                       # in the desktop session of your user (not as root)
 magrathea tray -install-autostart    # start it with each desktop session (~/.config/autostart)
 ```
 
-On a host that did not join yet (release 0.32), the menu has only "Join a network…" (the page "Join a network" of the
+On a host that did not join yet, the menu has only "Join a network…" (the page "Join a network" of the
 web GUI) and "Quit the tray"; after the join, "Open Magrathea" opens the GUI of the device. "Add a device…" opens the
 page "This device" with "Add a device" (a QR code for a new device of yours).
 
 `-install-autostart` keeps the other flags of the same command line in the entry, and it uses `magrathea` of the
-`PATH` when that is the same program (a Nix profile: the entry stays valid after an update; release 0.30, S-40).
-The Linux package `magrathea` starts the tray for each desktop user (release 0.35, [the
-installation](installation.md#the-desktop-the-package-magrathea-release-035)); the entry of `-install-autostart` has
+`PATH` when that is the same program (a Nix profile: the entry stays valid after an update).
+The Linux package `magrathea` starts the tray for each desktop user ([the
+installation](installation.md#the-desktop-the-package-magrathea)); the entry of `-install-autostart` has
 the same name and replaces it for your user.
 
-When the agent refuses your user (polkit, ADR-0069: for example a remote session), the icon is grey, the menu has
+When the agent refuses your user (polkit: for example a remote session), the icon is grey, the menu has
 only "This user may not use Magrathea on this computer: ask the admin of this computer" and "Quit the tray", and
-there are no notifications (release 0.35).
+there are no notifications.
 
-`magrathea tray` shows the state of this device as an icon in the tray of the desktop (plan 37, ADR-0061):
+`magrathea tray` shows the state of this device as an icon in the tray of the desktop:
 
 | Icon | State |
 |------|-------|
@@ -274,15 +271,15 @@ there are no notifications (release 0.35).
   Each notification comes once, until its condition ends. A click opens the page. The page "Desktop" of the web GUI
   (only from the tray) has a switch for each one; the switches are in `~/.config/magrathea/tray.json` of your user.
   The "do not disturb" of the desktop applies too.
-- NetworkManager (release 0.36, ADR-0072): the tray adds the VPN connection "Magrathea <network>" for your user and
+- NetworkManager: the tray adds the VPN connection "Magrathea <network>" for your user and
   keeps it equal to the state of the agent; the menu of the desktop then switches the device ([Daily
-  use](user/daily-use.md#connect-and-disconnect-release-033)). The file `~/.config/magrathea/nm-profile` records it.
+  use](user/daily-use.md#connect-and-disconnect)). The file `~/.config/magrathea/nm-profile` records it.
 - The window: the tray runs the web GUI in its own process when you open it (and stops it after 30 minutes without
   use), with the protections of `magrathea gui`; each "Open" makes a new single-use link, through a file of mode
   0600. `-browser auto` (the default) uses a browser in the app mode when one is installed (Chromium, Chrome, Brave,
   Edge: a window without tabs), else the default browser; `-browser default` always the default browser.
 - The state comes from the agent socket as a long-poll (`WatchStatus`): the icon changes at once. With an agent
-  older than release 0.29, the tray asks each 5 seconds.
+  older than 0.29, the tray asks each 5 seconds.
 - Desktops: KDE Plasma, Xfce, Cinnamon, sway with waybar, and others with StatusNotifierItem. GNOME shows the icon
   only with the AppIndicator extension; without it, the notifications still operate. NixOS:
   `services.magrathea.tray.enable` starts it in the graphical session of each user in `services.magrathea.agent.users`.

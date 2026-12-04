@@ -6,18 +6,18 @@ the installation, refer to [Getting started](getting-started.md) or [Server node
 ## Requirements
 
 - Linux. With systemd for the permanent installation; `magrathea up` operates without systemd. The encrypted device
-  keys (release 0.31, ADR-0062) need systemd 250 or later (`systemd-creds`); with an older systemd, `magrathea
+  keys need systemd 250 or later (`systemd-creds`); with an older systemd, `magrathea
   install` installs the device units without them. The tests run on
   NixOS: with the NixOS module, with `magrathea install`, and with `magrathea up` (VM tests); and on Debian 13,
-  Ubuntu 24.04, Fedora 43 (SELinux enforcing) and Alpine 3.23 (OpenRC, without systemd) with the packages (release
-  0.34; VM tests that boot the images of the distributions). Other distributions are not tested.
+  Ubuntu 24.04, Fedora 43 (SELinux enforcing) and Alpine 3.23 (OpenRC, without systemd) with the packages (VM
+  tests that boot the images of the distributions). Other distributions are not tested.
 - Binaries for amd64, arm64, 386, armv6, armv7, riscv64, ppc64le, mips, mipsle, mips64 and mips64le. On the mips
   family, `magrathea server` is not available (no SQLite); these hosts can only be devices.
 - The server host needs a public address or host name, TCP 4242 (API) and UDP 4242 (Nebula) open.
 - The TUN device (`/dev/net/tun`) and `CAP_NET_ADMIN` for Nebula.
 - The systemd installation of a device and the packages: polkit (the daemon; `polkitd` on Debian and Ubuntu, `polkit`
   on Fedora). The agent stops and starts Nebula through it (`magrathea disconnect` and `connect`), and Nebula sets
-  the overlay DNS. From release 0.34, `magrathea install` refuses a device without polkit (`-without-polkit`
+  the overlay DNS. `magrathea install` refuses a device without polkit (`-without-polkit`
   installs anyway; then these functions do not work). A server node needs polkit only for the overlay DNS: without
   it, `install -server` gives a warning.
 - For the overlay DNS (optional): systemd-resolved.
@@ -30,7 +30,7 @@ the installation, refer to [Getting started](getting-started.md) or [Server node
 
 | Way | For | Start at boot | Command |
 |-----|-----|---------------|---------|
-| **Linux package** (release 0.34) | devices on Debian 13, Ubuntu 24.04, Fedora 43 and Alpine 3.23 | yes | from the release (0.35; in 0.34 build with Nix), then `sudo apt install ./magrathea_<version>_amd64.deb`, `sudo dnf install ./magrathea-<version>-1.x86_64.rpm`, `apk add --allow-untrusted ./magrathea-agent_<version>_x86_64.apk` |
+| **Linux package** | devices on Debian 13, Ubuntu 24.04, Fedora 43 and Alpine 3.23 | yes | from the release, then `sudo apt install ./magrathea_<version>_amd64.deb`, `sudo dnf install ./magrathea-<version>-1.x86_64.rpm`, `apk add --allow-untrusted ./magrathea-agent_<version>_x86_64.apk` |
 | **NixOS module** | NixOS hosts | yes | `services.magrathea.server.enable` or `services.magrathea.agent.enable` |
 | **systemd installation** | other Linux hosts that must always be connected; all server nodes | yes | `sudo magrathea install [-server]` |
 | **`magrathea up`** | one user on a laptop, a test; no installation, no systemd | no | `sudo magrathea up` |
@@ -38,14 +38,14 @@ the installation, refer to [Getting started](getting-started.md) or [Server node
 All of them run the same two processes: Nebula and the Magrathea process (refer to [Concepts](concepts.md)). No
 daemon runs as root: Nebula has only `CAP_NET_ADMIN`, the agent and the node have only `CAP_NET_BIND_SERVICE` (the
 overlay DNS on port 53), and the signer of a node has no privileges. Only the one-time units that make the wrapping
-keys (`magrathea-agent-key`, `magrathea-signer-key`, ADR-0062) run as root, for `systemd-creds`; they write each file
+keys (`magrathea-agent-key`, `magrathea-signer-key`) run as root, for `systemd-creds`; they write each file
 as a new file and have a sandbox too. Two exceptions: without systemd, a root process starts the two processes and
 stays: `magrathea up`, and on Alpine the supervisor `magrathea service` (below). Use one way for each host.
 `magrathea up` refuses to start when the systemd units run.
 
 ## Get the release
 
-Each release has a static binary for each architecture, the Linux packages (from release 0.35), `SHA256SUMS` and
+Each release has a static binary for each architecture, the Linux packages, `SHA256SUMS` and
 minisign signatures. Verify them before you use a file:
 
 ```sh
@@ -62,14 +62,14 @@ cd magrathea-<version>-linux-amd64
 - The tarball has the binary `magrathea`, the README, this documentation (`doc/`), the licenses and `contrib/`
   (the installation files for package builders; `magrathea install` contains the same files).
 
-## The Linux packages (release 0.34)
+## The Linux packages
 
-There are deb and rpm packages for the devices (plan 42, ADR-0071): `magrathea` (the full build: the agent, the
+There are deb and rpm packages for the devices: `magrathea` (the full build: the agent, the
 tray, the web GUI, the TUI and the admin commands) and `magrathea-agent` (the minimal build, below). Only one of
 them can be on a host.
 
-From release 0.35, the packages are in the signed release, for amd64, arm64, armv7 and riscv64 (plan 42 step e).
-They have no signature of their own (question 307): `SHA256SUMS` and its minisign signature cover them. Verify them
+The packages are in the signed release, for amd64, arm64, armv7 and riscv64. They have no signature of their own:
+`SHA256SUMS` and its minisign signature cover them. Verify them
 as in [Get the release](#get-the-release), then install the file of your architecture:
 
 ```sh
@@ -83,11 +83,7 @@ The names of the other architectures: deb `arm64`, `armhf` (armv7) and `riscv64`
 `riscv64`; apk `aarch64`, `armv7` and `riscv64`. The VM tests run on amd64 only. The SBOM of a package is the SBOM
 of its build (`magrathea-<version>.cdx.json` or `magrathea-agent-<version>.cdx.json`).
 
-In release 0.34, the packages are not in the release: build them from the tag with Nix, for amd64 only (`nix build
---no-link --print-out-paths 'git+<repository>?ref=refs/tags/v0.34.0#linux-packages'`); their version has the suffix
-`~dev` (`_pre1` for apk).
-
-### The desktop (the package `magrathea`, release 0.35)
+### The desktop (the package `magrathea`)
 
 - The menu of the desktop has the entry "Magrathea": it opens the web GUI (`magrathea gui`, it stops after 30
   minutes without a page). A software center (GNOME Software, KDE Discover) shows the package with the AppStream
@@ -98,11 +94,11 @@ In release 0.34, the packages are not in the release: build them from the tag wi
   (the package keeps the change at an update).
 - A user that the agent refuses (polkit: for example a user of a remote session) sees a grey icon and the text "This
   user may not use Magrathea on this computer": no warning sign and no notification.
-- The NetworkManager VPN plugin (release 0.36, ADR-0072): `/usr/lib/NetworkManager/VPN/nm-magrathea-service.name`,
+- The NetworkManager VPN plugin: `/usr/lib/NetworkManager/VPN/nm-magrathea-service.name`,
   the D-Bus policy `/usr/share/dbus-1/system.d/nm-magrathea-service.conf` and the link
   `/usr/lib/magrathea/nm-magrathea-service` (NetworkManager starts it as root; it runs `magrathea nm-plugin`, a
   client of the agent socket). The tray adds the connection for its user
-  ([Daily use](user/daily-use.md#connect-and-disconnect-release-033)). On NixOS:
+  ([Daily use](user/daily-use.md#connect-and-disconnect)). On NixOS:
   `services.magrathea.tray.networkmanager` (default: on with NetworkManager and the tray).
 
 `desktop-file-validate` and `appstreamcli validate --pedantic` check the files of the package (the check
@@ -113,9 +109,9 @@ agent uses it to stop and start Nebula (`magrathea disconnect` and `connect`) an
 image of Fedora 43 does not have it.
 
 - The package does the steps of `magrathea install` for a device: the users and groups (`systemd-sysusers`), the
-  units in `/usr/lib/systemd/system`, the polkit files, and the encrypted device keys (ADR-0062). The agent starts at
+  units in `/usr/lib/systemd/system`, the polkit files, and the encrypted device keys. The agent starts at
   once in the mode "not joined": a user at the screen joins with the tray or the web GUI ([Join a
-  device](user/join.md#the-guided-way-release-031)), or `sudo magrathea-join <join file>`.
+  device](user/join.md#the-guided-way)), or `sudo magrathea-join <join file>`.
 - An update (`apt install` of a newer package) restarts the agent and Nebula: the tunnels stop for some seconds.
 - The packages have only the units of a device. A server node and the edge use `magrathea install -server` or
   `-edge`, or the NixOS module.
@@ -125,7 +121,7 @@ image of Fedora 43 does not have it.
 - `apt purge` also deletes the state (`/var/lib/magrathea`) and the files of a declarative join
   (`/etc/magrathea/join.mgjoin`, `join.env`), not other files in `/etc/magrathea` (for example `edge.yaml` of the
   edge). It keeps the state while the other package or the units of `magrathea install` use it.
-- `magrathea install` and `uninstall` of a device refuse a host with the package (from release 0.34): use the package
+- `magrathea install` and `uninstall` of a device refuse a host with the package: use the package
   manager. `-server` and `-edge` are not affected.
 
 Tested in the VM tests `pkg-debian`, `pkg-ubuntu` and `pkg-fedora` (SELinux enforcing, no denial): the
@@ -136,10 +132,10 @@ through a software center is not tested.
 
 ### Alpine (OpenRC)
 
-Alpine has no systemd: it gets only the minimal build, as the apk package `magrathea-agent` (question 302). The
-package has no signature that `apk` knows, so `apk` installs it only with `--allow-untrusted`. From release 0.35, the
-check of `SHA256SUMS` (above) is your only check of the file; in 0.34, you build it yourself (above). The
-`sha256sum` of busybox has no `--ignore-missing`: check the line of the file (S-118).
+Alpine has no systemd: it gets only the minimal build, as the apk package `magrathea-agent`. The
+package has no signature that `apk` knows, so `apk` installs it only with `--allow-untrusted`. The check of
+`SHA256SUMS` (above) is your only check of the file. The `sha256sum` of busybox has no `--ignore-missing`: check the
+line of the file.
 
 ```sh
 minisign -Vm SHA256SUMS -P RWTKfJh+BtQAflNta1hU8IbuOMJnuGvONiFbWCAJ+yUZm9lJAkMUpGHu   # minisign: apk add minisign
@@ -149,18 +145,18 @@ magrathea-join <join file>                  # through the running agent; or -yes
 ```
 
 `magrathea-join` joins only through the running agent (the agent makes the keys as the user `magrathea`); when the
-service does not run, the join fails and writes nothing (release 0.34, S-97).
+service does not run, the join fails and writes nothing.
 
 - The OpenRC service `magrathea` (at boot, started at once) runs `magrathea service`: a supervisor that runs as root
   for the whole time. It starts the agent as the user `magrathea` (only `CAP_NET_BIND_SERVICE`) and Nebula as the user
   `magrathea-nebula` (only `CAP_NET_ADMIN`), with `no_new_privs`, a reduced capability bounding set and the umask
-  0027 (release 0.34). The other parts of the sandbox of the systemd units are not there (a read-only system, the
-  system call filter, private devices): this is accepted for Alpine (plan 42). The output goes to syslog (the tag
+  0027. The other parts of the sandbox of the systemd units are not there (a read-only system, the
+  system call filter, private devices): this is accepted for Alpine. The output goes to syslog (the tag
   `magrathea`; busybox `syslogd` rotates `/var/log/messages`). `magrathea disconnect`, `connect` and "Forget network"
   operate as on systemd.
 - **The device keys are plain files** (`/var/lib/magrathea/keys`, mode 0600 and 0640): without systemd there are no
-  systemd credentials (ADR-0062). A copy of the disk can use the keys; the device reports `key_protection: none`. This
-  is accepted for 0.34 (ADR-0071); a seal to the TPM without systemd is an idea (IDEA-0032).
+  systemd credentials. A copy of the disk can use the keys; the device reports `key_protection: none`. This
+  is accepted for Alpine; a seal to the TPM without systemd is not available.
 - No overlay DNS in the resolver of the host (no systemd-resolved): the stub resolver of the agent answers on the
   overlay addresses, port 53; use it in `/etc/resolv.conf` if you want the names.
 - No polkit: root and the members of `magrathea-users` use the agent socket.
@@ -170,7 +166,7 @@ processes, the plain keys, the log in syslog, disconnect and connect, a crash of
 update, the removal and "Forget network".
 
 
-## The minimal build for devices (release 0.33)
+## The minimal build for devices
 
 The release also has the tarballs `magrathea-agent-<version>-linux-<arch>.tar.gz` (with their SBOM
 `magrathea-agent-<version>.cdx.json` and the minisign signatures). The binary in them is also called `magrathea`, but
@@ -209,7 +205,7 @@ magrathea-server` shows it). The daemons find `ip`, `nft` and `resolvectl` only 
 `/sbin` and `/bin` (or at an absolute path in `MAGRATHEA_IP`, `MAGRATHEA_NFT` and `MAGRATHEA_RESOLVECTL`), not
 through `PATH`.
 
-The edge (the optional public component, release 0.22) has its own installation: `sudo ./magrathea install -edge`,
+The edge (the optional public component) has its own installation: `sudo ./magrathea install -edge`,
 the NixOS option `services.magrathea.edge`, or the Helm chart. Refer to [The edge](admin/edge.md#the-installation).
 
 On a device:
@@ -219,19 +215,19 @@ sudo ./magrathea install
 sudo usermod -a -G magrathea-users alice
 ```
 
-- `install`: the same, but with the units of a device (`magrathea-agent`, `magrathea-nebula`, and from release 0.31
+- `install`: the same, but with the units of a device (`magrathea-agent`, `magrathea-nebula`, and
   `magrathea-agent-key`, which makes the wrapping keys of the device keys one time: [The keys of a
-  device](admin/devices.md#the-keys-of-a-device-release-031)) and the command
-  `magrathea-join`. From release 0.31, the agent also runs before the join, in the mode "not joined": its socket
-  offers only the guided onboarding (refer to [Join a device](user/join.md#the-guided-way-release-031)); Nebula
-  starts when the device joined. From release 0.34, it needs the polkit daemon (the requirements above), and it
+  device](admin/devices.md#the-keys-of-a-device)) and the command
+  `magrathea-join`. The agent also runs before the join, in the mode "not joined": its socket
+  offers only the guided onboarding (refer to [Join a device](user/join.md#the-guided-way)); Nebula
+  starts when the device joined. `install` needs the polkit daemon (the requirements above), and it
   stops before it writes a file when polkit is missing. When it makes the directory of the polkit rules, it
   restarts polkit, because polkit does not see the rules in a new directory.
 - `usermod …`: the group `magrathea-users` lets `alice` use `login`, `admin` and `change` through the agent socket.
-  From release 0.33, the user of the active local desktop session needs no group: polkit decides (ADR-0069; refer
-  to [Who can join a host](admin/devices.md#who-can-join-a-host-release-031)). The group is for other sessions (ssh)
+  The user of the active local desktop session needs no group: polkit decides (refer
+  to [Who can join a host](admin/devices.md#who-can-join-a-host)). The group is for other sessions (ssh)
   and for hosts without polkit.
-  From release 0.31, a member can also **join this host to a network** in the TUI (the guided onboarding, without
+  A member can also **join this host to a network** in the TUI (the guided onboarding, without
   root). The member selects the network, and the policy of that network then sets the DNS, the routes and an exit
   node of the host: give the group only to users who may do this.
   Log out and in again. The changes of the settings of the host (`magrathea settings set`, `magrathea exit use`)
@@ -239,7 +235,7 @@ sudo usermod -a -G magrathea-users alice
   the routes are of the whole host.
 - Nebula filters the traffic of the overlay. If the host has a firewall (for example firewalld or ufw), let it
   accept the traffic on the interface `mg0`.
-- A declarative join (from release 0.15): `sudo ./magrathea install -join-file db.mgjoin -fingerprint <hex>
+- A declarative join: `sudo ./magrathea install -join-file db.mgjoin -fingerprint <hex>
   [-join-name db]` also writes the join file (mode 0600) and the name and the fingerprint to `/etc/magrathea/`, and
   starts the unit `magrathea-agent-join`. It joins once, while the device has no state, and tries again each 30
   seconds when no server node answers. It refuses a join file of another network (`-fingerprint`, from the output
@@ -284,18 +280,18 @@ The module makes the same users, units and command as the systemd installation. 
 | `services.magrathea.server.openFirewall` | `true` | open TCP and UDP 4242 |
 | `services.magrathea.server.metricsListen` | `127.0.0.1:9464` | metrics and health of the node |
 | `services.magrathea.server.auditSyslog` | `""` | the syslog target of the audit events of the node (refer to [monitoring](admin/monitoring.md#export-of-the-audit-log)) |
-| `services.magrathea.server.networkFingerprint` | `null` | the network fingerprint for the check of the signer (release 0.18; null: from `node.json` at the first start; refer to [entitlements](admin/server-nodes.md#entitlements-one-compromised-node-can-not-mint-certificates-release-018)) |
+| `services.magrathea.server.networkFingerprint` | `null` | the network fingerprint for the check of the signer (null: from `node.json` at the first start; refer to [entitlements](admin/server-nodes.md#entitlements-one-compromised-node-can-not-mint-certificates)) |
 | `services.magrathea.agent.enable` | `false` | the agent and Nebula of a device |
 | `services.magrathea.agent.users` | `[ ]` | users that can use `login`, `admin` and `change` (the group `magrathea-users`) |
-| `services.magrathea.agent.polkit` | `true` | from release 0.33: polkit decides the agent socket calls of the users outside the groups; the user of the active local session gets `use` and `join` without a password ([Devices](admin/devices.md#who-can-join-a-host-release-031)); `false`: only root and the groups |
+| `services.magrathea.agent.polkit` | `true` | polkit decides the agent socket calls of the users outside the groups; the user of the active local session gets `use` and `join` without a password ([Devices](admin/devices.md#who-can-join-a-host)); `false`: only root and the groups |
 | `services.magrathea.agent.settingsUsers` | `[ ]` | users that can change the settings of the host (`magrathea settings`, `magrathea exit`); root can always |
 | `services.magrathea.agent.metricsListen` | `127.0.0.1:9465` | metrics and health of the agent |
 | `services.magrathea.agent.trustInterface` | `true` | trust `mg0` in the NixOS firewall (Nebula filters) |
-| `services.magrathea.agent.nebulaPort` | `null` | release 0.28: a fixed UDP port of Nebula; it wins over the client setting `listen.port` (null: the setting decides, default random) |
-| `services.magrathea.tray.enable` | `false` | release 0.29: `magrathea tray` in the graphical session of the users of the agent socket (a systemd user unit; refer to [Frontends](frontends.md#the-tray-release-029)) |
-| `services.magrathea.agent.openFirewall` | `[ ]` | release 0.28: source networks (CIDR) that can reach `nebulaPort`, for example the home LAN (it needs `nebulaPort`; refer to [Server nodes](admin/server-nodes.md#direct-paths-first-release-028)) |
+| `services.magrathea.agent.nebulaPort` | `null` | a fixed UDP port of Nebula; it wins over the client setting `listen.port` (null: the setting decides, default random) |
+| `services.magrathea.tray.enable` | `false` | `magrathea tray` in the graphical session of the users of the agent socket (a systemd user unit; refer to [Frontends](frontends.md#the-tray)) |
+| `services.magrathea.agent.openFirewall` | `[ ]` | source networks (CIDR) that can reach `nebulaPort`, for example the home LAN (it needs `nebulaPort`; refer to [Server nodes](admin/server-nodes.md#direct-paths-first)) |
 | `services.magrathea.agent.dns` | `true` | the overlay DNS: the stub resolver of the agent and the polkit rule for systemd-resolved |
-| `services.magrathea.agent.joinFile` | `null` | from release 0.15: a join file (a path in a string, for example a sops secret; not a Nix path: the token must not go into the store); the unit `magrathea-agent-join` joins once while the device has no state; after "Forget network" (release 0.33) it does not join again until a new join (the marker `forgotten`) |
+| `services.magrathea.agent.joinFile` | `null` | a join file (a path in a string, for example a sops secret; not a Nix path: the token must not go into the store); the unit `magrathea-agent-join` joins once while the device has no state; after "Forget network" it does not join again until a new join (the marker `forgotten`) |
 | `services.magrathea.agent.joinName` | the host name | the name of the device of the join |
 | `services.magrathea.agent.networkFingerprint` | `""` | necessary with `joinFile`: the join refuses a join file of another network (VM test `declarative-join`) |
 
@@ -327,15 +323,15 @@ magrathea completion fish | source             # fish: or save it as ~/.config/f
 |-----|----------|
 | Linux package | `sudo apt install ./magrathea_<new version>_amd64.deb`, `sudo dnf install ./magrathea-<new version>-1.x86_64.rpm` or `apk add --allow-untrusted ./magrathea-agent_<new version>_x86_64.apk`: it restarts the agent and Nebula (VM tests `pkg-debian`, `pkg-ubuntu`, `pkg-fedora`, `pkg-alpine`) |
 | NixOS module | update the flake input of Magrathea, then `sudo nixos-rebuild switch` (the VM test `upgrade-v0.35.1` tests this from v0.35.1) |
-| systemd installation | verify and unpack the new release, `sudo ./magrathea install [-server]`, then `sudo systemctl restart magrathea-agent magrathea-nebula` (a server node: `magrathea-signer magrathea-server magrathea-server-nebula`; the host of the edge: `magrathea-edge`). The signer must restart too: else the old signer runs after a release that fixes it (S-31). Not tested. |
+| systemd installation | verify and unpack the new release, `sudo ./magrathea install [-server]`, then `sudo systemctl restart magrathea-agent magrathea-nebula` (a server node: `magrathea-signer magrathea-server magrathea-server-nebula`; the host of the edge: `magrathea-edge`). The signer must restart too: else the old signer keeps running. Not tested. |
 | `magrathea up` | `magrathea down`, then `sudo ./magrathea up` with the new binary. Not tested. |
 
 `install` writes the new binary, units and files (for example the polkit rule of the overlay DNS), but it does not
-restart the running services. The update to release 0.33 opens the agent socket to the user of the active local
-session through polkit (`use` and `join`; refer to [Devices](admin/devices.md#who-can-join-a-host-release-031)); turn
-polkit off on a host of more persons where only the group may use it. The update to release 0.35 brings the first
-device feature, `device/consent`: some days after most devices have 0.35, the devices with an older agent or app get
-no certificate (refer to [Server nodes](admin/server-nodes.md#device-features)); update all devices.
+restart the running services. An update from 0.32 or older opens the agent socket to the user of the active local
+session through polkit (`use` and `join`; refer to [Devices](admin/devices.md#who-can-join-a-host)); turn
+polkit off on a host of more persons where only the group may use it. An update from 0.34 or older brings the first
+device feature, `device/consent`: some days after most devices have 0.35 or newer, the devices with an older agent or
+app get no certificate (refer to [Server nodes](admin/server-nodes.md#device-features)); update all devices.
 The restart of Nebula stops the tunnels for some seconds. The server node migrates
 its state database at the start. Upgrade the server nodes first, one after the other (refer to
 [Server nodes](admin/server-nodes.md#upgrade)).

@@ -1,7 +1,5 @@
 # Users and authentication
 
-The design is in [plan 13](../../plans/13-frontends-and-users.md) and [plan 19](../../plans/19-governance.md).
-
 ## Users and roles
 
 ```sh
@@ -11,34 +9,34 @@ magrathea admin user list
 magrathea admin user roles bob approver viewer        # the complete list; no role: only the own devices
 magrathea admin user disable bob
 magrathea admin user enable bob
-magrathea admin user remove bob                       # release 0.17: the login is free again
+magrathea admin user remove bob                       # the login is free again
 magrathea admin user list -removed                    # also the removed users
 ```
 
 - The roles: `owner` (all, also the roles of users), `admin` (all except the roles), `approver` (approve a new
   device of a user that has no groups), `viewer` (read), `monitor` (only the telemetry of the server nodes),
   `debugger` (the queries of the open debug sessions of devices; only an owner gives it, refer to
-  [The debug mode](debug.md); release 0.17). A user
+  [The debug mode](debug.md)). A user
   without a role manages only the own devices, and can make a token for one own device (it then waits for an
   approval).
 - An invited user joins the first device with the token and then sets the credentials without a session
   (`magrathea credential setup`, refer to [Your account](../user/account.md)).
-- A token for another user has the risk class high (from release 0.14).
+- A token for another user has the risk class high.
 - `user disable` suspends the active devices of the user; their certificates go on the blocklist, and the sessions
   of the user stop working. `user enable` makes these devices active again.
 - Magrathea keeps at least one owner that is not disabled.
-- `user remove` (release 0.17; risk high, with the step-up; in the web GUI "Remove …" in Users, in the TUI `R`)
+- `user remove` (risk high, with the step-up; in the web GUI "Remove …" in Users, in the TUI `R`)
   removes a user for ever: the devices of the user are revoked, the open tokens end, and the credentials, passkeys,
   roles and group memberships are deleted. The login is then free for a new user. The record stays as a tombstone
   (`user list -removed` shows it, with its ID): old change sets and audit events refer to it; a change set of a
   removed author shows the user ID. Magrathea refuses the removal while the policy names `user:<login>` (else a new
   user with the same login would get its access): change the policy first. You can not remove your own user, and
   there is no undo. The revoked devices of a removed user stay in `device list -state revoked` (and `all`), with the
-  owner `<login> (removed)`. Before release 0.33.2, the device list failed for all users after the removal of a user
-  with a device (the error `pki: invalid certificate request: login "usr_…"`); update the server nodes to fix it.
-  From release 0.34 (when all server nodes have it: the gate `check/fixes-0.34`), Magrathea refuses each change of a
-  removed user ("user … is removed"): its state, its roles, its groups and an unmanaged device for it. Before, an
-  admin could set a removed user active again, and a new device of it stopped the changes of all admins.
+  owner `<login> (removed)`. On a server node older than 0.33.2, the device list fails for all users after the removal
+  of a user with a device (the error `pki: invalid certificate request: login "usr_…"`); update the server nodes to fix
+  it. Magrathea refuses each change of a removed user ("user … is removed"): its state, its roles, its groups and an
+  unmanaged device for it. This needs release 0.34 or later on all server nodes (the gate `check/fixes-0.34`); with
+  older nodes, an admin can set a removed user active again, and a new device of it stops the changes of all admins.
 
 ## Groups of users
 
@@ -49,8 +47,8 @@ magrathea admin group list
 ```
 
 Each device of a member gets the group in its certificate. Use the group in the policy: `allow from group:admins
-to group:servers tcp/22`. From release 0.14, the membership of a group that is a source in the policy has the
-risk class high: it gives access.
+to group:servers tcp/22`. The membership of a group that is a source in the policy has the risk class high: it
+gives access.
 
 ## Authentication methods
 
@@ -75,14 +73,13 @@ magrathea admin auth methods password totp recovery webauthn      # critical
 
 ## Identity providers (OIDC)
 
-From release 0.21, a user can log in with an account of an OIDC identity provider (IdP) of your organization, for
-example Keycloak (plan 32). Only the credential nodes talk to the IdP; the state keeps the IdP, its clients and, for
+A user can log in with an account of an OIDC identity provider (IdP) of your organization, for
+example Keycloak. Only the credential nodes talk to the IdP; the state keeps the IdP, its clients and, for
 each user, the account at the IdP. The roles come only from Magrathea, never from the IdP.
 
-A limit (H-1 of the assessment of 2026-12-01): the state machine trusts one credential node for the check of the ID
+A limit: the state machine trusts one credential node for the check of the ID
 token at an OIDC enrollment. One compromised server process can thus enroll a device for an OIDC user and get a
-session for it. From release 0.24 (S-16, ADR-0057), the setting `oidc.role_device` limits it, when all server nodes
-have release 0.24:
+session for it. The setting `oidc.role_device` limits it, when all server nodes have release 0.24 or later:
 
 ```sh
 magrathea admin idp role-device                  # the setting
@@ -98,8 +95,9 @@ magrathea admin device confirm-oidc laptop-anna  # high: the roles of the user c
   access) waits in the mode `approval`.
 - `none`: no limit; the review warns (critical).
 
-The full fix (a majority of the credential nodes checks the ID token) is IDEA-0025. In release 0.23 and before, keep
-the owners and the admins as local users, and give OIDC devices the mode `approval` or `holding`.
+Magrathea does not have the full fix yet (a majority of the credential nodes checks the ID token). With server nodes
+older than 0.24, keep the owners and the admins as local users, and give OIDC devices the mode `approval` or
+`holding`.
 
 ```sh
 magrathea admin idp put -name corp -issuer https://idp.example.com/realms/corp -browser-client magrathea   # critical
@@ -114,7 +112,7 @@ magrathea admin idp remove corp          # only without users
   a random port). Register the redirect URI `http://127.0.0.1/oidc/callback` with any port (RFC 8252); at Keycloak,
   `http://127.0.0.1/*`. `-device-client` is the client for the device grant (`magrathea login -idp corp -device`);
   without it, the device grant uses the browser client (at Keycloak, one public client can have both flows).
-  `-web-client` is for the edge (from release 0.22). A command with client flags gives all clients of the IdP;
+  `-web-client` is for the edge. A command with client flags gives all clients of the IdP;
   without client flags, the clients stay.
 - **Public or confidential**: a public client (the type "native" or "desktop") needs no secret; Magrathea sends
   PKCE (S256) in each flow, also in the device request. A confidential client needs `-browser-secret-file <file>`
@@ -122,17 +120,17 @@ magrathea admin idp remove corp          # only without users
   plain text in a change set, the review or the audit log. A later `idp put` without the file keeps the secret.
 - **The key claim** (`-key-claim`, default `sub`) identifies the account. Use a claim that does not change: not the
   email address. The issuer of an IdP with users does not change.
-- **The coupling** (`-coupling`, default `account`; plan 32 §2.3): with `account`, Magrathea asks for an offline
+- **The coupling** (`-coupling`, default `account`): with `account`, Magrathea asks for an offline
   token (the scope `offline_access`): a logout at the IdP does not end it, a disable does. With `session`, a logout at
   the IdP ends the access too. With `login-only`, Magrathea keeps no refresh token. The node keeps the refresh token
   of each user sealed to the credential key. At Keycloak, `account` needs the realm role `offline_access` for the
   users and the client scope `offline_access` for the client.
-- **The liveness settings** (plan 32 §2.9): `-refresh-interval` (default `1h`), `-browser-max-age` (`720h`, or
+- **The liveness settings**: `-refresh-interval` (default `1h`), `-browser-max-age` (`720h`, or
   `off`), `-auth-max-age` (`off`), `-unreachable-grace` (`24h`, or `unlimited`), `-unreachable-resume` (`auto` or
   `login`), `-mass-refusal-percent` (`20`) and `-mass-refusal-min` (`5`), `-logout-effect` (`sessions`; the coupling
   `session` sets `devices`), `-max-idp-groups` (`16`). `idp show` prints them. The node records the IdP proof of
   each login (`magrathea admin user list` shows "last login at the IdP").
-- **The refresher** (plan 32 §2.6): one credential node at a time (a lease in the state, 5 minutes; the leader
+- **The refresher**: one credential node at a time (a lease in the state, 5 minutes; the leader
   first) refreshes the token of each user after the refresh interval, at most 100 users each minute, and reads the
   claims of the new ID token again (a `deny` of the identity rules is a lapse `rules`). The IdP refuses the token
   (`invalid_grant`): a lapse `refused` at once. The IdP does not answer (a timeout, HTTP 5xx or 429): no lapse until
@@ -143,7 +141,7 @@ magrathea admin idp remove corp          # only without users
   check: a user without a browser login for `-browser-max-age` (or an `auth_time` older than `-auth-max-age`)
   lapses with the reason `max-age`. `magrathea whoami` and the web GUI (Account) show the login that is due 3
   days before. Without quorum, the refresher stops.
-- **The lapse** (plan 32 §2.4): when the IdP refuses the refresh token of a user (or does not answer for the grace,
+- **The lapse**: when the IdP refuses the refresh token of a user (or does not answer for the grace,
   or the browser login is too old), the user lapses: the active devices of the user get the state `lapsed` (only
   the bootstrap certificate; the operational certificates go on the blocklist at once). A login of the user with
   OIDC on any device resumes all these devices; no admin is necessary. A lapse `unreachable` also ends with the
@@ -154,7 +152,7 @@ magrathea admin idp remove corp          # only without users
 - `-insecure-http` permits an issuer over plain HTTP: only for tests. An attacker on the path can then log in as each
   linked user; the review warns.
 - Each endpoint of the discovery document of the IdP must be HTTPS (plain HTTP only with `-insecure-http`); else the
-  login fails with "the IdP is not available", and the log of the node tells the endpoint (release 0.26).
+  login fails with "the IdP is not available", and the log of the node tells the endpoint.
 - `magrathea server run -oidc-public-only` (NixOS: `services.magrathea.server.oidcPublicOnly`): the node connects to
   an IdP only at a public address, not to the loopback, a private, link-local or shared address (100.64.0.0/10),
   and not through a proxy. Use it when the IdP is on the internet: a changed discovery document can then not send
@@ -172,9 +170,9 @@ magrathea admin idp remove corp          # only without users
   (below): without an `enroll` rule that matches, nobody enrolls. The first enrollment of an account makes the user
   (just-in-time: the kind `oidc`, the login from the login claim, for example `Dave.Smith@acme.org` gives
   `dave-smith`, with `-2` and so on when the login is in use; the groups of the `grant` rules). A device of an OIDC
-  user belongs to the user. Without quorum (question 210), a new device of a known user that is not lapsed is
+  user belongs to the user. Without quorum, a new device of a known user that is not lapsed is
   enrolled from the IP pool lease of the node into its local queue: pending, only the bootstrap certificate, until
-  the cluster has it. Only on a node without the guard of the signer (ADR-0052): the guard accepts a queued device
+  the cluster has it. Only on a node without the guard of the signer: the guard accepts a queued device
   only with the entitlement of its token, and an enrollment with OIDC has none. The first login of a user, and a
   lapsed user, need quorum.
 - A user that exists and has the account logs in with `magrathea login -idp`; an admin can also link an account to
@@ -183,7 +181,7 @@ magrathea admin idp remove corp          # only without users
 
 ## Identity rules
 
-The identity rules decide for the users of an IdP (from release 0.21; plan 32 §7.4): which claims Magrathea keeps,
+The identity rules decide for the users of an IdP: which claims Magrathea keeps,
 who is denied, which groups a user gets, and the mode and the profile of a new device. The expressions are CEL.
 
 ```sh
@@ -237,14 +235,14 @@ enroll corp                                      mode approval
   `magrathea admin idp candidates corp` lists the values without a group, the most users first;
   `magrathea admin group idp <group> corp <value>` makes a group IdP-managed (only a group without user members;
   high): its users are the users of the IdP with the value, at once. The web GUI (Advanced, "Groups of the IdP")
-  adopts a candidate as a new group. A new group has no policy rule, so it gives no access alone. Not in this
-  release: roles from claims (`give role:`) and dynamic groups (`group … = '…'`).
+  adopts a candidate as a new group. A new group has no policy rule, so it gives no access alone. The node
+  refuses roles from claims (`give role:`) and dynamic groups (`group … = '…'`).
 - The web GUI: Advanced, "Identity rules".
 
-## SCIM (release 0.23)
+## SCIM
 
-SCIM 2.0 lets the IdP create, change and deactivate the OIDC users of the network, and send its groups (plan 32 §6,
-§13). It needs [an edge](edge.md): the IdP sends the SCIM requests to the edge, and the credential nodes poll them.
+SCIM 2.0 lets the IdP create, change and deactivate the OIDC users of the network, and send its groups. It needs [an
+edge](edge.md): the IdP sends the SCIM requests to the edge, and the credential nodes poll them.
 
 ```sh
 magrathea admin idp scim-token corp          # critical; shows the token one time, and the SCIM URL
@@ -254,28 +252,27 @@ magrathea admin idp scim-token -remove corp
 - The token is a bearer token for the IdP: give the token and the SCIM URL (`https://<edge>/n/<network>/scim/v2`)
   to the SCIM application of the IdP. The state keeps only its SHA-256; the edge gets the hash and refuses other
   tokens without a relay. A new token replaces the old one at once.
-- **The key claim**: the SCIM `externalId` of a user must be the value of the key claim of the IdP (question 215).
+- **The key claim**: the SCIM `externalId` of a user must be the value of the key claim of the IdP.
   Entra ID sends the object ID: set `-key-claim oid` (`admin idp put`). Okta sends the user ID: the key claim `sub`.
   The login of a new user comes from `userName` (the part before `@`, as a DNS label; the first free login).
-- **Users** (question 214): SCIM can create an OIDC user before the first login (no devices, no credentials); the
+- **Users**: SCIM can create an OIDC user before the first login (no devices, no credentials); the
   first login with the same account of the IdP binds to it. An OIDC user who logged in before SCIM gets adopted by
   `POST /Users` with the same `externalId`. SCIM sees and changes only the OIDC users of its IdP, never local users,
   roles, the policy or the settings.
 - **The attribute `active`**: a boolean, or the strings `"True"` and `"False"` of Entra ID. Another value is HTTP 400
-  and changes nothing (release 0.23.1). A PUT without `active` does not change it; a new user without it is active.
-- **Deactivation**: `active=false` (PATCH or PUT) and `DELETE` lapse the user (the reason `scim`): the devices go to
-  the state `lapsed`, a login and a step-up are refused, and the sessions of the user end (release 0.23.1; before,
-  a session and a login on another device were still possible). After `active=true`, the next login of the user
-  resumes the devices; the sessions from before the deactivation stay invalid.
-  SCIM does not remove a user: `magrathea admin user remove`.
-- **Groups** (question 216): a SCIM group is a value of the IdP for its members, as a value of `give groups from`:
+  and changes nothing. A PUT without `active` does not change it; a new user without it is active.
+- **Deactivation**: `active=false` (PATCH or PUT) and `DELETE` lapse the user (the reason `scim`): the devices go to the
+  state `lapsed`, a login and a step-up are refused, and the sessions of the user end. After `active=true`, the next
+  login of the user resumes the devices; the sessions from before the deactivation stay invalid. SCIM does not remove a
+  user: `magrathea admin user remove`.
+- **Groups**: a SCIM group is a value of the IdP for its members, as a value of `give groups from`:
   it is a candidate (`magrathea admin idp candidates corp`) until an admin adopts it (`admin group idp <group> corp
   <displayName>`); then the group gets the members from SCIM at once. Only OIDC users of the IdP are members.
 - The audit log has each change with the actor `scim:<idp>`. The supported part of SCIM: `/Users`, `/Groups` (filters
   `userName`, `externalId`, `displayName` with `eq`; at most 100 results), PATCH (`add`, `replace`, `remove`, in the
-  order of the request from release 0.23.1; also the form of Entra ID without a path), `/ServiceProviderConfig`,
+  order of the request; also the form of Entra ID without a path), `/ServiceProviderConfig`,
   `/ResourceTypes`, `/Schemas`. No bulk, no sort, no ETags.
-- **The mass brake** (question 192): when SCIM deactivates more users in the window than the larger of
+- **The mass brake**: when SCIM deactivates more users in the window than the larger of
   `-scim-mass-percent` (default 10) of the OIDC users of the IdP and `-scim-mass-min` (default 20), in
   `-scim-mass-window` (default 1h; the settings of `admin idp put`), the next deactivations are held: the users stay
   active, SCIM gets a success, and the server node makes an alert (`magrathea_security_alerts_total{kind="scim_mass"}`
@@ -306,24 +303,24 @@ magrathea admin auth step-up-critical webauthn         # or: any (default), weba
 magrathea admin auth step-up-each-change on            # or: off (default); critical
 ```
 
-- `step-up-critical webauthn`: the critical changes need a step-up with a passkey. From release 0.14, the passkey
-  is in the approval itself (a server node can not make it): the GUI shows "Approve with a passkey" on the review
-  page; the CLI and the TUI send you to the GUI. From release 0.30, an admin command of the CLI makes such a change a
-  proposal and prints its ID: approve it in the GUI (page Changes). `webauthn-high` also includes the high changes. Set it only when
-  each owner and admin has a passkey. A passkey of 0.12 or 0.13 must be registered again for it (its public key
-  goes into the state), and the policy works so only when all nodes have 0.14.
-- `step-up-each-change on` (release 0.14): each change set needs the password and TOTP code (or a passkey) for
+- `step-up-critical webauthn`: the critical changes need a step-up with a passkey. The passkey is in the approval itself
+  (a server node can not make it): the GUI shows "Approve with a passkey" on the review page; the CLI and the TUI send
+  you to the GUI. An admin command of the CLI makes such a change a proposal and prints its ID: approve it in the GUI
+  (page Changes). `webauthn-high` also includes the high changes. Set it only when each owner and admin has a passkey. A
+  passkey that was registered with release 0.12 or 0.13 must be registered again for it (its public key goes into the
+  state), and the policy works so only when all nodes have release 0.14 or later.
+- `step-up-each-change on`: each change set needs the password and TOTP code (or a passkey) for
   this change set, also a low one. A program that has the session file of a user (for example an AI agent with a
   shell) can then not change the network alone. The CLI asks for them at each change (`MAGRATHEA_PASSWORD_FILE`
   and the code on stdin for scripts), the GUI on the review page; the TUI only for the approval of a proposal
   (make own changes in the GUI or the CLI then).
 
-**The recommended setup for a network with more than one person** (from the security review of 2026-11-29):
+**The recommended setup for a network with more than one person**:
 `step-up-each-change on`, a passkey for each owner and admin with `step-up-critical webauthn-high`, and two or more
 owners and admins (then each high and critical change needs the approval of a second one). A malware or an AI tool
 with a shell in the account of an admin can otherwise use the session for 12 hours: changes of the risk low at any
 time, higher ones in the 10 minutes after a login. The defaults stay as they are, for a home network with one
-admin. From release 0.17.1, `auth show`, the web GUI (Account) and the TUI (This device) recommend
+admin. `auth show`, the web GUI (Account) and the TUI (This device) recommend
 `step-up-each-change` when the network has two or more owners and admins.
 
 ## Sessions

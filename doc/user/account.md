@@ -22,22 +22,22 @@ magrathea whoami
   operating-system user. The CLI, the TUI and the GUI use this session.
 - `whoami`: shows the user, the roles, the device and the session.
 
-In the web GUI (from release 0.16.1): the login page links **Credentials**; there you set up the password, the TOTP
+In the web GUI: the login page links **Credentials**; there you set up the password, the TOTP
 secret (a QR code for the authenticator) and the recovery codes, without the CLI. Secrets go through the browser
 there: use a browser profile without extensions that you do not trust. The page is not stored by the browser, the
 TOTP secret stays in the memory of `magrathea gui` for at most 10 minutes, and the recovery codes show only once.
 
 ## Log in with the account of your organization (OIDC)
 
-When the admins connected an identity provider (IdP) and your account (from release 0.21; `magrathea whoami` shows
-the names of the identity providers):
+When the admins connected an identity provider (IdP) and your account (`magrathea whoami` shows the names of the
+identity providers):
 
 ```sh
 magrathea login -idp corp              # opens the browser; the IdP asks for your login there
 magrathea login -idp corp -no-browser  # only prints the link
 magrathea login -idp corp -device      # a code to type in a browser on another device
 magrathea login -idp corp -step-up     # a step-up: the IdP asks for your credentials again
-magrathea login -idp corp -web         # a link for a browser on any device (with an edge, release 0.22)
+magrathea login -idp corp -web         # a link for a browser on any device (with an edge)
 ```
 
 - The browser goes back to `http://127.0.0.1:<port>/oidc/callback`: the CLI listens there for the time of the login.
@@ -71,10 +71,8 @@ magrathea logout
 
 The session file is `~/.cache/magrathea/session.pb`, one for your operating-system user, and a session is for one
 device. After a change of the device (for example from `magrathea up` to the systemd or NixOS agent, a new join, or
-another network), the commands do not use the old session (from release 0.16.1): `whoami` operates without it, and a
-command that needs a session says "your session is not valid on this device (…): magrathea login". With release
-0.16.0, a session of another device gave "unauthenticated: 401 Unauthorized" for all commands: remove the file
-(`rm ~/.cache/magrathea/session.pb`) and log in again.
+another network), the commands do not use the old session: `whoami` operates without it, and a command that needs a
+session says "your session is not valid on this device (…): magrathea login".
 
 ## Passkeys
 

@@ -29,7 +29,7 @@ The VM test `getting-started` runs these steps on NixOS VMs (refer to [Tested](#
 - Three Linux hosts with systemd. The server host has a public address or host name (here `vpn.example.com`) with
   TCP 4242 and UDP 4242 open. The clients need only an outgoing connection to it.
 - On the clients (`laptop`, `nas`): polkit (`polkitd` on Debian and Ubuntu, `polkit` on Fedora; most desktops have
-  it). From release 0.34, `magrathea install` refuses a device without it ([Installation](installation.md)).
+  it). `magrathea install` refuses a device without it ([Installation](installation.md)).
 - The release of Magrathea on each host, verified and unpacked (refer to
   [Installation](installation.md#get-the-release)). The commands below run in the unpacked directory.
 - An authenticator app (TOTP) on your phone, for example a password manager or an app for one-time codes.

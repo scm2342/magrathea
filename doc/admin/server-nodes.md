@@ -1,12 +1,12 @@
 # Server nodes
 
 A server node is the CA, the API and a copy of the state of the network. Its Nebula is a lighthouse. Start with
-one node; add more nodes later. The design is in [plan 23](../../plans/23-cluster.md).
+one node; add more nodes later.
 
 ## Make the network (the first node)
 
 Make the offline root key on your machine (refer to
-[The offline root key](#the-offline-root-key-on-your-own-machine-release-014)), install the host as a server node
+[The offline root key](#the-offline-root-key-on-your-own-machine)), install the host as a server node
 (refer to [Installation](../installation.md)), and make the network with the public key of the root:
 
 ```sh
@@ -39,10 +39,10 @@ curl -sk https://127.0.0.1:4242/healthz
 Copy `owner.mgjoin` to the first device of the owner, and write down the network fingerprint. Then join the
 device ([Join a device](../user/join.md)) and set the credentials ([Your account](../user/account.md)).
 
-## The offline root key on your own machine (release 0.14)
+## The offline root key on your own machine
 
-The offline root key confirms the server nodes of the network. From release 0.14, make it on the machine of the
-admin, not on a server node, and sign the requests of the root there:
+The offline root key confirms the server nodes of the network. Make it on the machine of the admin, not on a server
+node, and sign the requests of the root there:
 
 ```sh
 magrathea root init -out magrathea-root.key   # asks for a passphrase two times; prints the public key (MGK1:…)
@@ -50,12 +50,12 @@ magrathea root pub -root-key magrathea-root.key
 magrathea root sign -root-key magrathea-root.key root-request-1.mgroot   # shows the request, asks, writes .sig
 ```
 
-A command that needs the root writes a request file (`root-request-<n>.mgroot`) and waits for the path of the
-signature file. Copy the request to the machine with the root key, check what `root sign` shows (for a manifest:
-its version, its nodes and the root), sign it, and copy the `.sig` file back. The root key never goes to a server
-node. The commands on a server node run as the user `magrathea`: the `.sig` file must be readable for it. From
-release 0.16.1, `root sign` writes it with mode 0644 (`scp` keeps the mode); with release 0.16.0, `chmod 0644` it. A
-wrong path, a file that the command can not read, or a wrong signature gives the reason and the prompt again.
+A command that needs the root writes a request file (`root-request-<n>.mgroot`) and waits for the path of the signature
+file. Copy the request to the machine with the root key, check what `root sign` shows (for a manifest: its version, its
+nodes and the root), sign it, and copy the `.sig` file back. The root key never goes to a server node. The commands on a
+server node run as the user `magrathea`: the `.sig` file must be readable for it. `root sign` writes it with mode 0644
+(`scp` keeps the mode). A wrong path, a file that the command can not read, or a wrong signature gives the reason and
+the prompt again.
 
 **Keep a backup of the root key.** The root key is the one key that you can not make again. Without it, a backup
 of the network can not be restored (refer to [Backup](#backup)), and after a recovery the cluster can not add server
@@ -73,8 +73,9 @@ magrathea admin root set -new-root-pub MGK1:… -root-detached     # the old roo
 Both roots sign the new manifest: the old one confirms the change, the new one proves that its key exists. With
 `-new-root-key <file>` and `-root-key <file>`, the keys on this machine sign; else each one gets a request. After
 the change, only the new root confirms server nodes and break-glass approvals. A network without a root can get
-its first root with the same command (the voters and the new root sign). When the old root is lost too, only the
-recovery of plan 08 is left.
+its first root with the same command (the voters and the new root sign). When the old root is lost too, the network
+can not get a new root. It continues to operate while it has its quorum; after a loss of the quorum, the
+[recovery](#recovery) also needs the root, and only a new network is left.
 
 ## Why more server nodes
 
@@ -83,7 +84,7 @@ need it. Magrathea makes the Nebula configuration of each host: a lighthouse tha
 configurations. Each server node has its own CA and its own lighthouse, and has a copy of the state (Raft). The
 devices use all server nodes: when one node is not reachable, they use the next one.
 
-From release 0.14, with two or more server nodes, a device applies a new configuration only when a second node
+With two or more server nodes, a device applies a new configuration only when a second node
 gives the same configuration: one compromised node can not change the firewall of its devices alone. When only
 one node is reachable, the devices keep their current configuration (the tunnels continue) until a second node
 answers. Upgrade the nodes one after the other in a short time: a node of another release can compile another
@@ -98,7 +99,7 @@ asks each node and warns (`magrathea status`, line `Manifest:`): a removed or co
 devices on an old list of server nodes.
 
 The commands of this page are tested with real hosts in the VM test `cluster` (three nodes: the join, a partition
-2/1 and a recovery); refer to [plan 14](../../plans/14-testing.md).
+2/1 and a recovery).
 
 ## Add a node
 
@@ -121,7 +122,7 @@ The commands of this page are tested with real hosts in the VM test `cluster` (t
    ```
 
    `-root-detached` writes a request file for the root and waits for the path of the signature file of
-   `magrathea root sign` (refer to [The offline root key](#the-offline-root-key-on-your-own-machine-release-014)).
+   `magrathea root sign` (refer to [The offline root key](#the-offline-root-key-on-your-own-machine)).
 
    Without `-voter` or `-nonvoter`, the new node is a voter until the cluster has the voter target (default 3),
    then a non-voter. A non-voter has a copy of the state but does not vote. `node list` shows the network
@@ -179,11 +180,10 @@ magrathea admin node credentials n2 off
 The last credential node can not lose the setting. When a credential node loses the setting or is removed,
 Magrathea makes a new credential key; the old node has only the old key.
 
-From release 0.26, the cluster manifest has the credential nodes (ADR-0058): the voters sign the list, and the edge
-accepts only these nodes (refer to [The edge](edge.md)). A change of the setting is then a manifest change: the
-voters sign it, and with an offline root, give the root key (`-root-key <file>` or `-root-detached`). After the
-update of all nodes to release 0.26, write the credential nodes into the manifest one time (critical; with an
-offline root, also `-root-key`):
+The cluster manifest has the credential nodes: the voters sign the list, and the edge accepts only these nodes (refer to
+[The edge](edge.md)). A change of the setting is then a manifest change: the voters sign it, and with an offline root,
+give the root key (`-root-key <file>` or `-root-detached`). In a network from a release before 0.26, after the update of
+all nodes, write the credential nodes into the manifest one time (critical; with an offline root, also `-root-key`):
 
 ```sh
 magrathea admin node credential-roles
@@ -215,7 +215,7 @@ sudo -u magrathea magrathea server revoke-local laptop   # as the user of the no
 
 ## The rotation of the CA of a node
 
-The CA of a server node lives 2 years. From release 0.14, the node rotates it itself (ADR-0047):
+The CA of a server node lives 2 years. The node rotates it itself:
 
 1. 6 months before the end of its newest CA, the node makes a new CA on its host (`keys/ca-proposed.key`) and
    proposes the next manifest with it.
@@ -245,26 +245,26 @@ next renewal (`unmanaged renew`); its maximum lifetime is part of the overlap.
 
 ## The keys of a node
 
-A server node has two keys (ADR-0048): the node key (its identity: the TLS pin, the signatures of its commands, its
-sessions and its join descriptors) and the vote key (only its votes on the cluster manifest). From release 0.14,
-the node key signs a new TLS key each day; the clients still pin the node key. A node from before release 0.14
+A server node has two keys: the node key (its identity: the TLS pin, the signatures of its commands, its
+sessions and its join descriptors) and the vote key (only its votes on the cluster manifest). The node key
+signs a new TLS key each day; the clients still pin the node key. A node from before release 0.14
 has no vote key until a rotation.
 
-From release 0.14, the keys and the CAs of the node are in a separate process, `magrathea signer` (ADR-0049), with
-its own user `magrathea-signer`, no network and a socket that only the server node can use. It signs only the
-fixed purposes of each key, makes the certificates itself, and writes each certificate into its issue log
-(`/var/lib/magrathea-signer/issued.log`). Its key files (`/var/lib/magrathea-signer/keys/`) are encrypted with a
-wrapping key in a systemd credential (`wrapping-key.cred`, sealed with the TPM when the host has one): a copy of
-the directory gives nothing on another host. At its start, the signer moves the key files of the node
-(`/var/lib/magrathea-server/keys/`: from `server init`, `server join` or an older installation) into itself, only
-when the signer has no keys yet (from release 0.29.1, S-24). Later key files in that directory stay there, and the
-signer logs a warning: the server process does not write them, so check the node. Back up nothing of the signer: a lost node is replaced (refer to [recovery](#recovery)).
+The keys and the CAs of the node are in a separate process, `magrathea signer`, with its own user `magrathea-signer`, no
+network and a socket that only the server node can use. It signs only the fixed purposes of each key, makes the
+certificates itself, and writes each certificate into its issue log (`/var/lib/magrathea-signer/issued.log`). Its key
+files (`/var/lib/magrathea-signer/keys/`) are encrypted with a wrapping key in a systemd credential
+(`wrapping-key.cred`, sealed with the TPM when the host has one): a copy of the directory gives nothing on another host.
+At its start, the signer moves the key files of the node (`/var/lib/magrathea-server/keys/`: from `server init`, `server
+join` or an older installation) into itself, only when the signer has no keys yet. Later key files in that directory
+stay there, and the signer logs a warning: the server process does not write them, so check the node. Back up nothing of
+the signer: a lost node is replaced (refer to [recovery](#recovery)).
 
-The state of a node is not encrypted at rest (I-1 of the assessment of 2026-12-01): `/var/lib/magrathea-server`
+The state of a node is not encrypted at rest: `/var/lib/magrathea-server`
 has the replicated state (the users, the devices, the policy, the audit log) in plain SQLite files; the secrets in
 it (the credentials of the users, the refresh tokens of the IdPs) are sealed to the credential key. Use a disk
-encryption of the host for the rest. The memory of the replays of signed requests (the nonces) is only in memory
-(I-2): after a restart of the node, a captured request can be sent again within its time window of some minutes;
+encryption of the host for the rest. The memory of the replays of signed requests (the nonces) is only in memory:
+after a restart of the node, a captured request can be sent again within its time window of some minutes;
 the requests that change the state have a time and a seal that the state machine checks again.
 
 Rotate the keys of a node after a suspected compromise, or when `node list` warns that they are older than 2 years
@@ -280,11 +280,11 @@ keys wait for signatures" until the root signs. Then the node starts again with 
 shows its old TLS identity, so that the devices with the old pin connect and get the new manifest. The sessions
 that the node issued end: log in again (`magrathea login`).
 
-### Entitlements: one compromised node can not mint certificates (release 0.18)
+### Entitlements: one compromised node can not mint certificates
 
 Without this protection, the signer of a node issues each certificate that its server process asks for: an attacker
 who controls the process `magrathea server` of one node can get a certificate for each device, address and group.
-With it (ADR-0052), the signer issues only with an **entitlement**: the name, the addresses, the groups and the
+With it, the signer issues only with an **entitlement**: the name, the addresses, the groups and the
 Nebula key of the device or node, signed by a majority of the voters. A compromised server process can then only
 ask for what the state already gives.
 
@@ -292,8 +292,8 @@ ask for what the state already gives.
   groups, waits for them; a renewal uses the existing entitlement and needs no quorum. A signature is valid for
   1.5 × `max_replica_staleness` (by default the outage budget; at most 30 days), and the voters sign again when
   less than 1.25 × is left: a node without quorum renews until its state is stale, as before.
-- The switch is in the cluster manifest, because the signer trusts only it, not its server. A network made with
-  `server init` of release 0.18 has it on. An existing network: upgrade all server nodes first, then turn it on
+- The switch is in the cluster manifest, because the signer trusts only it, not its server. A new network
+  (`server init`) has it on. A network from a release before 0.18: upgrade all server nodes first, then turn it on
   (critical; with an offline root, with the root key):
 
   ```sh
@@ -305,24 +305,24 @@ ask for what the state already gives.
   the node, only when it has none. Safer: give it explicitly, so that a server that is already compromised at the
   upgrade can not give another one: `magrathea signer -fingerprint <hex>`, or in NixOS
   `services.magrathea.server.networkFingerprint`.
-- Limits: the protection needs two or more voters (with one voter, that node is the majority; from release 0.24,
+- Limits: the protection needs two or more voters (with one voter, that node is the majority;
   `admin node list` and `magrathea status` warn). It does not stop an attacker with root on a node (then the key of
   its CA is open). Without the signer (the key files of a lab), there is no check.
-- No legacy mode (release 0.24, ADR-0057): the signer issues a certificate only with its network fingerprint and a
+- No legacy mode: the signer issues a certificate only with its network fingerprint and a
   verified manifest (the kept one, or the chain of the request). Without them, or with a kept manifest that it can
   not read, it refuses. When a verified manifest required the entitlements, the signer keeps a mark
   (`/var/lib/magrathea-signer/entitlements-required`) and requires them also after the loss of the kept manifest.
-- The time and the lifetimes (release 0.24): the signer takes the time of a certificate and of its issue log from its
-  own clock. After all server nodes have release 0.24, the entitlements have the longest lifetime of the
+- The time and the lifetimes: the signer takes the time of a certificate and of its issue log from its own clock.
+  When all server nodes have release 0.24 or later, the entitlements have the longest lifetime of the
   certificates (from the profile, or the defaults; 30 days for a server node; the authorization of an unmanaged
   device), and the signer refuses a longer certificate.
 
 Tested in the VM tests `e2e-basic` (a new network) and `upgrade-v0.30.0` (the switch on a network of 0.30.0 after
 the upgrade): the pinned fingerprint, the renewals with entitlements, and the refusal of a request of the server
-process without an entitlement. The refusals of release 0.24 (no pin, no verified manifest, the mark, the
-lifetimes, the repair) are tested in the unit tests of the signer.
+process without an entitlement. The refusals (no pin, no verified manifest, the mark, the lifetimes, the
+repair) are tested in the unit tests of the signer.
 
-#### A signer that refuses (release 0.24)
+#### A signer that refuses
 
 `admin node list` (and the web GUI and MCP) shows "the signer of n2 refuses certificates: …" with the reason;
 the TUI shows it in its status line. Each
@@ -335,7 +335,7 @@ sudo magrathea signer -repair-fingerprint 033bc0c0…   # the network fingerprin
 sudo systemctl start magrathea-signer
 ```
 
-There is no way back to the legacy mode (question 231). A kept manifest that the signer can not read: remove
+There is no way back to the legacy mode. A kept manifest that the signer can not read: remove
 `/var/lib/magrathea-signer/manifest.pb`; the next certificate brings the chain again (the mark stays).
 
 ## Certificate checks
@@ -344,7 +344,7 @@ Each node checks the certificates of the other nodes: their groups and lifetimes
 certificates that it sees in its tunnels against the issue logs. A difference shows in `node list` as
 "Certificate anomaly". Examine the node that issued the certificate.
 
-From release 0.18 (S-01a, ADR-0052), the signer gives each certificate the next number and signs the line of its
+The signer gives each certificate the next number and signs the line of its
 issue log with the node key. The server process can not make or change such a line. The cluster reports these
 anomalies:
 
@@ -362,7 +362,7 @@ that the devices do not use also sends few lines (its own certificate: each 7.5 
 
 ## Backup
 
-From release 0.14 (ADR-0046), an owner can make an encrypted backup of the replicated state. First set the age
+An owner can make an encrypted backup of the replicated state. First set the age
 recipients (risk critical: a holder of a recipient key can read the whole state, also the credentials):
 
 ```sh
@@ -383,13 +383,13 @@ sudo -u magrathea magrathea server recover -from-backup state-2026-11-28.age -id
     -name n1 -endpoint n1.example.org -root-detached
 ```
 
-The new node gets the state of the backup and new keys; the root signs the manifest with the new node as the only
-voter and its NodeCert. The old nodes stay as non-voters: remove them later (`magrathea admin node remove`). A lost
-node with the name of the new node gets the name `<name>-lost`. The credentials of all users go (ADR-0050): each
-user sets them again; the owner gets a new invitation (`owner.mgjoin`, valid for 24 hours). From release 0.34 (the
-gate `check/fixes-0.34`), the other values that the lost credential key sealed go too: the client secrets of the
-IdPs (an admin sets them again: `magrathea admin idp put`), the refresh tokens of the OIDC users (a new login), and
-the webhook with its waiting events (the owner sets it again).
+The new node gets the state of the backup and new keys; the root signs the manifest with the new node as the only voter
+and its NodeCert. The old nodes stay as non-voters: remove them later (`magrathea admin node remove`). A lost node with
+the name of the new node gets the name `<name>-lost`. The credentials of all users go: each user sets them again; the
+owner gets a new invitation (`owner.mgjoin`, valid for 24 hours). When the node feature `check/fixes-0.34` is enabled
+(refer to [Upgrade](#upgrade)), the other values that the lost credential key sealed go too: the client secrets of the
+IdPs (an admin sets them again: `magrathea admin idp put`), the refresh tokens of the OIDC users (a new login), and the
+webhook with its waiting events (the owner sets it again).
 
 Give the new node the endpoint of a lost node (the same DNS name or address in `-endpoint`): the devices know only
 the endpoints of their manifest. When no node answers with the key of the manifest, a device asks these endpoints
@@ -411,8 +411,8 @@ With an offline root, `-root-detached` writes the request of the root into the c
 `-root-request-dir <dir>`) and waits for the path of the signature file of `magrathea root sign`; the root signs
 before the recovery changes anything. Only for a lab: `-root-on-node -root-key <file>`.
 
-Do not start an old node with its old data: it can make a second cluster with another old node. From release 0.31
-(ADR-0063), a voter protects itself against this mistake: before its Raft starts, and each 5 minutes while it runs, it
+Do not start an old node with its old data: it can make a second cluster with another old node. A
+voter protects itself against this mistake: before its Raft starts, and each 5 minutes while it runs, it
 asks the other nodes of its manifest for their manifest chain (with the pin of each node in its manifest, at most 10
 seconds and 4 MiB) and checks the chain against the fingerprint. When a newer manifest makes it a non-voter or removes
 it, the node does not start (or stops) its Raft, logs "an old voter", writes the file `stale-voter` with the reason into
@@ -437,8 +437,8 @@ them can elect a leader of the old cluster. When the network is open again, the 
 refuses the Raft connections of the old voters (they are non-voters in its manifest) and sends them its log. The old
 voters refuse this log (it differs from their log), see the newer manifest, and stop with the file `stale-voter` and
 the exit code 78 (tested in the VM test `cluster`); run `magrathea server rejoin` on each of them. Until then, an
-agent does not use a node that is a non-voter in the newest manifest of the agent and serves an older manifest
-(ADR-0063); the changes that the old cluster accepted in this time are lost.
+agent does not use a node that is a non-voter in the newest manifest of the agent and serves an older manifest;
+the changes that the old cluster accepted in this time are lost.
 
 After `magrathea server rejoin` on a node that stopped as an old voter, start it again (systemd does not start a unit
 again after the exit code 78; tested in the VM test `cluster`):
@@ -458,8 +458,8 @@ protection against the loss of all of them.
 Upgrade the server nodes first, one after the other, then the devices. A new function that needs a new version of
 the state machine works only when all active server nodes have it (the node gate). Until then, Magrathea refuses
 the change and shows the old nodes. A function that was enabled once stays enabled: a node that you set back to
-an older release stops until you upgrade it again. To see the functions after release 0.15.0 and the nodes that
-lack them:
+an older release stops until you upgrade it again. To see the functions after the base of the gate (release 0.15.0)
+and the nodes that lack them:
 
 ```sh
 magrathea admin features list
@@ -469,21 +469,21 @@ magrathea admin features list
 #   waits    op/60 (lacking: n3 (0.18.0))
 ```
 
-From release 0.19 (plan 33), the list also has the versions: the server nodes by their reported version, and the
+The list also has the versions: the server nodes by their reported version, and the
 active devices by the agent version of their last status report ("unknown": no report yet), and each enabled
 feature by name. An enabled feature is the ratchet: it stays enabled. The same view is in the web GUI (Advanced,
 Versions and the feature gate), the TUI (tab 9, Features) and MCP (`get_features`). The device list shows the
 agent version of each device: `(agent 0.19.0)` in `admin device list`.
 
 A frontend that is newer than the server nodes (for example, a device that updated first) can use a call that the
-nodes do not have yet. From release 0.22, all frontends then show `the server nodes are older than this frontend:
+nodes do not have yet. All frontends then show `the server nodes are older than this frontend:
 upgrade the server nodes first (<call>)`, not the raw error `unimplemented: 404 Not Found`. On the page Advanced of the
 web GUI, only the sections of the missing calls (the identity providers, the edge) show this note; the other
 sections load. The page Devices hides the access requests.
 
 ### Device features
 
-From release 0.16 (question 174), some changes also need the new agent on the devices: a device feature. The
+Some changes also need the new agent on the devices: a device feature. The
 servers make the old format until enough devices have the new agent, then they stop it:
 
 1. **waiting**: all server nodes have the feature, and the agents report it. When the quota of the active devices
@@ -505,12 +505,11 @@ magrathea admin features hold device/<name> on            # stop the phases of a
 magrathea admin features enable device/<name>             # at once, without the quota and the grace (critical)
 ```
 
-The releases 0.16 to 0.34 have no device feature: they have the mechanism. Release 0.35 has the first one,
-`device/consent` (the agent shows the documents, [Documents](consent.md)). It goes through the phases as each device
-feature, also in a network without documents (question 346): when the quota of the devices reports it, the notice
-starts, and after the grace period a device with an agent before 0.35 (also an Android app before 0.35) gets no
-certificate. Update all devices within the grace period, or hold the feature
-(`magrathea admin features hold device/consent on`, high) until they have the update.
+The first device feature is `device/consent` (the agent shows the documents, [Documents](consent.md)). It goes through
+the phases as each device feature, also in a network without documents: when the quota of the devices reports it, the
+notice starts, and after the grace period a device with an agent older than 0.35 (also an Android app older than 0.35)
+gets no certificate. Update all devices within the grace period, or hold the feature (`magrathea admin features hold
+device/consent on`, high) until they have the update.
 
 ## Server nodes as participants
 
@@ -521,7 +520,7 @@ node ([Routing](routing.md#a-server-node-as-a-gateway-or-an-exit-node)).
 
 ## New endpoints of a node
 
-From release 0.15, a server node can get new public endpoints (for example a new address or a new DNS name):
+A server node can get new public endpoints (for example a new address or a new DNS name):
 
 ```sh
 magrathea admin node endpoints -endpoint vpn2.example.org -overlap 168h n1   # critical; a root: -root-detached
@@ -536,7 +535,7 @@ configuration. The change is not reversible with `change rollback`; give the old
 
 ## Relays
 
-From release 0.15 (ADR-0051), a server node can be a Nebula relay. Two devices behind NAT that can not make a
+A server node can be a Nebula relay. Two devices behind NAT that can not make a
 direct tunnel (for example a phone behind a carrier NAT and a host behind a home router) then connect through the
 relay. The relay forwards only encrypted packets, but it carries the traffic and sees which devices talk to each
 other. Thus, no node is a relay by default; select the nodes:
@@ -552,14 +551,14 @@ use on one device: the device does not use the relays, and the other devices do 
 ([Client settings](client-settings.md)). The VM test `relay` tests two clients behind NAT routers that block a
 direct tunnel.
 
-### Direct paths first (release 0.28)
+### Direct paths first
 
-A relay is the fallback: the devices use a direct tunnel when it is possible (plan 36, ADR-0060). Each managed
+A relay is the fallback: the devices use a direct tunnel when it is possible. Each managed
 device (Linux and Android) has hole punching on (`punchy.punch` and `punchy.respond` of Nebula, without a delay):
 when a host starts a handshake, the lighthouse tells the peer, and the peer sends a packet back at once. This packet
 opens the stateful firewall of the peer (for example the firewall of NixOS) and a simple NAT, so that the direct
-handshake gets through before the relay answers. Before release 0.28, two hosts in one LAN with the firewall of
-NixOS used the relay.
+handshake gets through before the relay answers. Thus two hosts in one LAN with the firewall of NixOS use a direct
+tunnel.
 
 - The client setting `punchy off` (rule `advanced`) turns it off on a device, for a network that does not permit
   the punch packets. The punch packets are not authenticated and open nothing in Magrathea.
@@ -568,7 +567,7 @@ NixOS used the relay.
   without hole punching ([Installation](../installation.md)). Other systems: the client setting `listen.port` and
   a rule of the local firewall.
 - A tunnel that started through a relay stays on the relay until its next handshake (Nebula does not change it to
-  direct). IDEA-0028 has two patches of Nebula for this; they are not in this release.
+  direct).
 - When the hosts are behind a NAT that changes the port for each destination (a symmetric NAT, for example many
   carrier NATs), no direct path is possible, and the relay carries the tunnel.
 - Tested: the VM test `direct-paths` (two clients in one LAN, each behind the firewall of NixOS, with a random

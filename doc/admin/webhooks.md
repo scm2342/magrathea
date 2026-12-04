@@ -1,9 +1,8 @@
-# Webhooks (release 0.33)
+# Webhooks
 
 The server nodes can send events of the network to a receiver of yours, for example a chat or a small script: a
 device that waits for an approval, a change set that waits for a second admin, an access request, the SCIM brake, and
-security alerts. This is an addition to the metrics ([Monitoring](monitoring.md)); it needs no Prometheus. Design:
-ADR-0068, plan 41 §2.3; the security amendments P-05, P-06 and P-10 of ADR-0070.
+security alerts. This is an addition to the metrics ([Monitoring](monitoring.md)); it needs no Prometheus.
 
 ## Set the webhook
 
@@ -28,13 +27,14 @@ magrathea admin webhook remove
 The key of the HMAC is the content of the secret file without its line ends at the end, as it is (the example: the
 base64 text, not the decoded bytes); `-secret-file -` reads it from stdin. Give the receiver the same text.
 
-The frontend encrypts the secret and the full URL to the credential key of the network: only the credential nodes
-can read them ([Server nodes](server-nodes.md)). The state, the change sets, the backups and `webhook show` have only
-the origin of the URL (`https://host[:port]`), because the path of a chat webhook is its credential (S-72). The web GUI has the same functions (Advanced: Webhook). `magrathea admin webhook
-show` never shows the secret. A new credential key (a credential node was removed) seals the secret and the URL to the
-new key too, as the client secrets of the IdPs and the refresh tokens (S-74). Only when a value does not open at that
-time, the webhook is removed: the log of the node says it, and you set the webhook again. A secret that does not
-open in the sender is logged and counted (`magrathea_webhook_deliveries_total{result="secret"}`).
+The frontend encrypts the secret and the full URL to the credential key of the network: only the credential nodes can
+read them ([Server nodes](server-nodes.md)). The state, the change sets, the backups and `webhook show` have only the
+origin of the URL (`https://host[:port]`), because the path of a chat webhook is its credential. The web GUI has the
+same functions (Advanced: Webhook). `magrathea admin webhook show` never shows the secret. A new credential key (a
+credential node was removed) seals the secret and the URL to the new key too, as the client secrets of the IdPs and the
+refresh tokens. Only when a value does not open at that time, the webhook is removed: the log of the node says it, and
+you set the webhook again. A secret that does not open in the sender is logged and counted
+(`magrathea_webhook_deliveries_total{result="secret"}`).
 
 ## The receiver
 
@@ -54,11 +54,11 @@ open in the sender is logged and counted (`magrathea_webhook_deliveries_total{re
 | `change_set.proposed` | a change set waits for more approvals (four-eyes) | the change set and its author (IDs) |
 | `access.requested` | an access request waits | the request (ID); the device name and the claimed name of the person (not verified) |
 | `scim.held` | the SCIM brake holds a deactivation | the IdP and the user (IDs) |
-| `consent.restricted` | the gate of the documents restricted devices (release 0.35; "enforce now" or the step after a deadline) | the devices (IDs and names, at most 20) |
+| `consent.restricted` | the gate of the documents restricted devices ("enforce now" or the step after a deadline) | the devices (IDs and names, at most 20) |
 | `alert.unlogged_certificate` | a server node saw a certificate that is not in an issue log | the certificate (the start of its fingerprint; its name, not verified) and the node |
-| `alert.log_diverged` | a server node refuses a log that differs from its own (S-45) | the node |
-| `alert.old_voter` | a server node is an old voter and stops its Raft (ADR-0063) | the node |
-| `alert.signer_refused` | the signer of a server node starts to refuse (S-08) | the node |
+| `alert.log_diverged` | a server node refuses a log that differs from its own | the node |
+| `alert.old_voter` | a server node is an old voter and stops its Raft ([Runbooks](runbooks.md#an-old-voter)) | the node |
+| `alert.signer_refused` | the signer of a server node starts to refuse | the node |
 | `alert.config_rollback` | a device reports a rollback of its configuration | the node that got the report, and the device |
 
 The alerts of one node (`alert.log_diverged`, `alert.old_voter`, `alert.config_rollback`) go into the state through
@@ -114,4 +114,4 @@ and waiting events (no credential node sends) one week.
 
 The receiver and the network between it and the nodes see the metadata of the events. A compromised credential node
 can send false events or read the secret: the secret only lets the receiver check the sender; it is not a control of
-Magrathea (ADR-0068). Tested in the VM test `webhook`, and in the unit tests of the state machine and of the sender.
+Magrathea. Tested in the VM test `webhook`, and in the unit tests of the state machine and of the sender.

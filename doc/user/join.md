@@ -8,7 +8,7 @@ devices (default one). You also need the **network fingerprint** from your admin
 When you join, the device makes its keys; they never leave the device. Each way below shows the network name and
 the fingerprint first: compare the fingerprint, then type `y`.
 
-## The guided way (release 0.31)
+## The guided way
 
 Start the join without an argument in a terminal, and answer the questions:
 
@@ -40,14 +40,14 @@ one, it shows a link for a browser on any device (with an edge of your organizat
 For an access request, it shows the verification code: tell it to your admin through another channel.
 When a join stops while the request waits, the next join without an input shows the network and asks: "Continue the
 request" (the code again, then the decision) or "Start again" (the request ends on this device; the network ends it at
-its time). With the agent socket, only the user who made the request sees it (release 0.32).
+its time). With the agent socket, only the user who made the request sees it.
 
-With the systemd or NixOS installation and a member of `magrathea-users` (release 0.31), `magrathea tui` on a host that
+With the systemd or NixOS installation and a member of `magrathea-users`, `magrathea tui` on a host that
 did not join asks the same questions, without `sudo`: the agent runs before the join (the mode "not joined") and makes
 the keys; the TUI sends your answers and reads a join file of your user. Only the user who started a join can answer or
-cancel it, and one join runs at a time. From release 0.33, the user of the active desktop session can do it without the
-group (polkit, ADR-0069); in another session (ssh), a user outside the group needs the password of an admin. From
-release 0.32, `magrathea gui` and the tray ("Join a network…") ask the same questions in the browser.
+cancel it, and one join runs at a time. The user of the active desktop session can do it without the group
+(polkit); in another session (ssh), a user outside the group needs the password of an admin. `magrathea gui` and the
+tray ("Join a network…") ask the same questions in the browser.
 
 With `sudo magrathea-join`, the join runs as the user `magrathea`: it can not read a join file in your home
 directory. Give the file as the argument (`sudo magrathea-join invite.mgjoin`, the next sections), or its `MGJ1:`
@@ -69,9 +69,9 @@ invitation; `magrathea down` stops it. `magrathea down -purge` stops it and dele
 question); then an admin revokes the device.
 
 On a host with the systemd or NixOS installation that has not joined yet (for example to make the first device of
-the owner before the host itself joins), `up` also operates. From release 0.16.1, the commands of the user (`status`,
-`login`, `admin`, the TUI, the GUI, MCP) use the running `up` of this user first; with release 0.16.0 give its state
-directory or socket: `magrathea status -dir ~/.local/state/magrathea`, `magrathea login -socket
+the owner before the host itself joins), `up` also operates. The commands of the user (`status`, `login`, `admin`,
+the TUI, the GUI, MCP) use the running `up` of this user first. To select it yourself, give its state directory or
+socket: `magrathea status -dir ~/.local/state/magrathea`, `magrathea login -socket
 ~/.local/state/magrathea/run/agent.sock`.
 
 ## With the systemd installation
@@ -86,16 +86,15 @@ sudo magrathea-join -name laptop invite.mgjoin
 
 `magrathea-join` enrolls the device and writes the first configuration; the units then start. When the server
 node just started or does not answer, the enrollment tries again for up to 60 seconds.
-The join runs as the user `magrathea`. From release 0.16.1, `magrathea-join` opens the join file itself, as the
-caller, so a file in your home directory (mode 0600) operates; with release 0.16.0, put it into `/run` (owner
-`magrathea`, mode 0600) or give the `MGJ1:` text.
+The join runs as the user `magrathea`. `magrathea-join` opens the join file itself, as the caller, so a file in
+your home directory (mode 0600) operates.
 
 ### The `MGJ1:` text without the command line
 
 An argument of a command is visible to all users of the host (for example with `ps`), and the `MGJ1:` text has the
-token. From release 0.26, give it on stdin: `magrathea join` and `magrathea-join` without the invitation read it
-from stdin (one line), and `sudo magrathea up -name laptop -` does the same. The confirmation reads the next line. On
-a terminal, from release 0.31, they start the guided way (refer to above), which also asks for the text. A join file
+token. Give it on stdin: `magrathea join` and `magrathea-join` without the invitation read it from stdin (one
+line), and `sudo magrathea up -name laptop -` does the same. The confirmation reads the next line. On a terminal,
+they start the guided way (refer to above), which also asks for the text. A join file
 is not visible: its name is the argument, not its content.
 
 `-yes` confirms each network without a check, and `magrathea join` gives a warning for it. For automation, use
@@ -112,7 +111,7 @@ Then `sudo nixos-rebuild switch` and `sudo magrathea-join -name laptop invite.mg
 
 ## With the account of your organization (OIDC)
 
-From release 0.21, your admin can give you a join file **without a token** for the identity provider (IdP) of your
+Your admin can give you a join file **without a token** for the identity provider (IdP) of your
 organization (`magrathea admin idp descriptor`). It is not a secret, and it is valid for a long time. You log in at
 the IdP, and the identity rules of the network decide whether the device can join, and in which state (active,
 pending for an approval, or quarantined):
@@ -124,7 +123,7 @@ sudo magrathea up -name server -device corp.mgjoin      # a code to type in a br
 ```
 
 `magrathea join` (the systemd installation) has the same flags (`-idp`, `-device`, `-web`, `-no-browser`).
-From release 0.22, with an edge of your organization, the domain is enough: `sudo magrathea up -name laptop
+With an edge of your organization, the domain is enough: `sudo magrathea up -name laptop
 acme.org` (or `acme.org/prod` for one network). The command reads `https://acme.org/.well-known/magrathea` (else
 `https://magrathea.acme.org/…`). Without a fingerprint from your admin, the web PKI is the only proof: compare the
 fingerprint on the confirmation screen with your admin. The first login
@@ -135,7 +134,7 @@ quorum (it makes your user); without quorum it ends with an error: try again lat
 
 ## With an access request (no token, no account)
 
-From release 0.22, a network can accept **access requests** (the admin turns them on: `magrathea admin access on`).
+A network can accept **access requests** (the admin turns them on: `magrathea admin access on`).
 Then a device can ask for access without a token and without an account at an IdP. An admin decides:
 
 ```sh

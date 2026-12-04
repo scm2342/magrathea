@@ -1,7 +1,6 @@
 # Concepts
 
-This page tells how Magrathea works and gives the terms that the other pages use. The design is in
-[`plans/`](../plans/README.md).
+This page tells how Magrathea works and gives the terms that the other pages use.
 
 ## The parts
 
@@ -33,7 +32,7 @@ This page tells how Magrathea works and gives the terms that the other pages use
   offline (for example on a USB drive in a safe). You need it to add or remove server nodes, and for a
   break-glass approval. Without it, the fingerprint in the first invitation is the only trust anchor.
 - **Signed changes**: each change of the network is a change set that the device of the admin signs. Each server
-  node checks the signatures. Security does not depend on the client (ADR-0014).
+  node checks the signatures. Security does not depend on the client.
 
 ## Certificates
 
@@ -42,7 +41,7 @@ This page tells how Magrathea works and gives the terms that the other pages use
   the operational certificate expired (for example, after a long time offline).
 - **Outage budget B**: the time that the devices operate when no server node is reachable. The certificate
   lifetime is 4/3 × (B + 2 min); the agent renews after approximately 1/4 of the lifetime. The default B is 24
-  hours. Refer to [plan 08](../plans/08-resilience.md).
+  hours.
 - **Revocation**: all certificates of a revoked device go on the blocklist of all hosts. A revocation can not be
   rolled back.
 
@@ -51,7 +50,7 @@ This page tells how Magrathea works and gives the terms that the other pages use
 - **Profile**: the settings of a group of service devices (the outage budget, the groups, the approval mode).
 - **Join token**: an invitation for one or more devices, for a user or a profile. It comes as a join file
   (`.mgjoin`), as `MGJ1:` text, or as a QR code.
-- **Approval mode** of a token: `auto` (the device is `active` at once), `auto-restricted` (from release 0.17: the
+- **Approval mode** of a token: `auto` (the device is `active` at once), `auto-restricted` (the
   device is `active` at once, but restricted until an approver promotes it), `holding` (the device is
   `quarantined` until an admin approves it), `approval` (the device is `pending` until an admin approves it). A
   quarantined or pending device can reach only the API of the server nodes.
@@ -68,9 +67,9 @@ This page tells how Magrathea works and gives the terms that the other pages use
 ## Users and governance
 
 - **Roles**: `owner` (all, also the roles of users), `admin` (all except the roles), `approver` (approve a new
-  device of a user that has no groups; from release 0.24 also confirm a new OIDC device), `viewer` (read),
+  device of a user that has no groups; also confirm a new OIDC device), `viewer` (read),
   `monitor` (only the telemetry of the server nodes), `debugger` (the queries of the debug sessions that the users
-  of devices turn on; release 0.17). A user without a role manages only the own devices.
+  of devices turn on). A user without a role manages only the own devices.
 - **Session**: `magrathea login` (password and TOTP code, a recovery code, or a passkey) starts a session for 12
   hours, for one device and one operating-system user.
 - **Review**: before a change applies, Magrathea shows its effects and its **risk class**: low, medium, high or

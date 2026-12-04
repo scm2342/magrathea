@@ -58,7 +58,7 @@ Read these facts before you decide:
 
 - **Release.** The current release is 0.34.0 ([plan 42](plans/42-phase-8a-linux-for-end-users.md), ADR-0071): the Linux
   packages for devices (deb for Debian 13 and Ubuntu 24.04, rpm for Fedora 43, apk with OpenRC for Alpine;
-  [Installation](doc/installation.md#the-linux-packages-release-034)); the Android app shows the settings "Always-on
+  [Installation](doc/installation.md#the-linux-packages)); the Android app shows the settings "Always-on
   VPN" and "Block connections without VPN" of Android ([Android](doc/user/android.md#use)); `magrathea install` refuses
   a device without polkit; the review of the web GUI. It has the fixes of the security round SR-2026-12-04 (1 high, 10
   medium, 6 low; [plan 30](plans/30-security-fixes.md)). Release 0.33.2: the device list operates again after the
@@ -66,14 +66,14 @@ Read these facts before you decide:
   OIDC login of the Android app no longer fails when the app is in the background while the browser shows the IdP, and
   the QR scanner of the app reads the links of invitations (the QR code of the web site of the edge), not only the
   `MGJ1:` text. Release 0.33.0 is a security release ([plan 41](plans/41-release-033.md)): a switch "connected /
-  disconnected" in each frontend and on Android ([Daily use](doc/user/daily-use.md#connect-and-disconnect-release-033));
+  disconnected" in each frontend and on Android ([Daily use](doc/user/daily-use.md#connect-and-disconnect));
   "Forget network": the device revokes itself and deletes its state ([Daily
-  use](doc/user/daily-use.md#forget-network-release-033)); webhooks for the events of the network
+  use](doc/user/daily-use.md#forget-network)); webhooks for the events of the network
   ([Webhooks](doc/admin/webhooks.md)); runbooks for incidents ([Runbooks](doc/admin/runbooks.md)); the minimal build
-  `magrathea-agent` for devices ([Installation](doc/installation.md#the-minimal-build-for-devices-release-033)); and
+  `magrathea-agent` for devices ([Installation](doc/installation.md#the-minimal-build-for-devices)); and
   polkit decides who may use the agent socket, so that a user at the screen does not need `sudo` (ADR-0069; this opens
   the socket to the user of the active local session, refer to
-  [Devices](doc/admin/devices.md#who-can-join-a-host-release-031)). It has the fixes of the security round SR-2026-12-03
+  [Devices](doc/admin/devices.md#who-can-join-a-host)). It has the fixes of the security round SR-2026-12-03
   (1 high, 6 medium, 16 low; [plan 30](plans/30-security-fixes.md)). Release 0.32.1 fixed the choices of the guided
   onboarding in the Android app. Release 0.32.0: the guided onboarding in the Android app, the web GUI (the page "Join a
   network") and the tray ([plan 40](plans/40-guided-onboarding.md)). Release 0.31.0 (on the branch `release-0.31`) is a
@@ -82,18 +82,18 @@ Read these facts before you decide:
   before it can make a second cluster (ADR-0063); more replicas of the edge share the requests (ADR-0064; the Helm chart
   is tested on k3s with two replicas); the threat model ([plan 39](plans/39-threat-model.md)); and the guided onboarding
   on Linux: `magrathea join` without an argument, and the TUI on a host that did not join ([Join a
-  device](doc/user/join.md#the-guided-way-release-031), ADR-0065). Both have the fixes of the security round
+  device](doc/user/join.md#the-guided-way), ADR-0065). Both have the fixes of the security round
   SR-2026-12-02b ([plan 30](plans/30-security-fixes.md)). Release 0.30.0: the medium and low fixes of the security round
   SR-2026-12-02 ([plan 30](plans/30-security-fixes.md)). Release 0.29.1: the fixes of the two high findings of the
   security round SR-2026-12-02 (an idle device got its certificate through two other calls; the signer took key files of
   the server process into a signer with keys), and two fixes of 2026-12-02 (under the passkey policy the CLI proposes a
   change, and you approve it in the web GUI; the review names the credential nodes). Release 0.29 is the desktop app for
   Linux, `magrathea tray`: a tray icon that shows whether the device is connected or needs your attention,
-  notifications, and the web GUI as its window ([Frontends](doc/frontends.md#the-tray-release-029), ADR-0061). Release
+  notifications, and the web GUI as its window ([Frontends](doc/frontends.md#the-tray), ADR-0061). Release
   0.28: a device that was not used for a long time (the idle limit, by default 30 days), and each user device at the
   latest every 180 days (the confirmation limit), needs a login of its owner on the device, or for a service device the
   confirmation of an admin (ADR-0059,
-  [Devices](doc/admin/devices.md#the-idle-limit-and-the-confirmation-limit-release-028)); direct paths first (hole
+  [Devices](doc/admin/devices.md#the-idle-limit-and-the-confirmation-limit)); direct paths first (hole
   punching on, NixOS options for a fixed Nebula port, the hint "should be direct"), and close a tunnel to build it again
   (ADR-0060, plan 36). Release 0.27: the live paths as a graph on the web GUI page "Topology", `magrathea admin paths
   -dot` and the TUI view "Paths"; the device tables hide the revoked devices by default; a login on a device of another
@@ -111,10 +111,10 @@ Read these facts before you decide:
   release 0.23.1: the fixes of two security assessments of 2026-12-01 ([plan 30](plans/30-security-fixes.md)). 0.23.1
   corrects the debug consent, SCIM (no session after a deactivation, the order of a PATCH), back-channel logout with a
   key claim such as `oid`, the SCIM token in the relay of the edge (update the edge first, [the
-  edge](doc/admin/edge.md#the-update-to-release-0231)) and the queue of the edge. 0.24 removes the legacy mode of the
+  edge](doc/admin/edge.md#the-update-from-release-0230-or-older)) and the queue of the edge. 0.24 removes the legacy mode of the
   signer, gives the signer its own clock and the lifetimes that the voters sign, makes the roles of a user wait on a new
   OIDC device until an approver confirms it (ADR-0057), and has a longer verification code. Release 0.23 added SCIM 2.0
-  through the edge ([users](doc/admin/users.md#scim-release-023)): the IdP creates and deactivates the OIDC users and
+  through the edge ([users](doc/admin/users.md#scim)): the IdP creates and deactivates the OIDC users and
   sends its groups; a brake holds mass deactivations for a human. Releases 0.21 and 0.22 added OIDC (identity providers,
   identity rules in CEL, the liveness) and the edge, the optional public component ([the edge](doc/admin/edge.md)): the
   discovery by domain (`magrathea join acme.org`), access requests without a token, the OIDC redirect through the edge,
@@ -147,7 +147,7 @@ Read these facts before you decide:
   issue each certificate. Releases 0.17.1 and 0.17.2 add limits against an overload of the API; release 0.18
   lets the signer of a node issue only what a majority of the voters signed, and numbers its issue log, so that the
   cluster finds a certificate that is not in the log (refer to
-  [Server nodes](doc/admin/server-nodes.md#entitlements-one-compromised-node-can-not-mint-certificates-release-018)).
+  [Server nodes](doc/admin/server-nodes.md#entitlements-one-compromised-node-can-not-mint-certificates)).
   The entitlements protect only with two or more voters: with one voter, that node is the majority (`admin node
   list` warns from release 0.24). Two external AI-made assessments (2026-12-01, not an independent audit) found
   more points; releases 0.23.1 and 0.24 fix the urgent ones, and plan 30 lists the rest. The security rounds of

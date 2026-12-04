@@ -1,8 +1,7 @@
 # Overlay DNS
 
 With systemd-resolved, each device resolves the names of the overlay zone (`<network>.internal`, for example
-`home.internal`). The VM test `dns` covers the whole path on NixOS; other distributions are not tested. The design
-is in [plan 21](../../plans/21-dns.md).
+`home.internal`). The VM test `dns` covers the whole path on NixOS; other distributions are not tested.
 
 ## Names
 

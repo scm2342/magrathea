@@ -1,12 +1,10 @@
 # Monitoring
 
-The design is in [plan 12](../../plans/12-monitoring.md).
-
 ## Endpoints on each host
 
 | Endpoint | Default | Content |
 |----------|---------|---------|
-| node `/metrics` | `127.0.0.1:9464` | Raft, certificates, enrollments, renewals, logins, rate limits, audit log, device features (`magrathea_device_feature_lacking`, `magrathea_device_feature_deadline_seconds`; [Server nodes](server-nodes.md#device-features)), the numbered issue logs (`magrathea_issue_log_last_line_seconds`, `magrathea_issue_log_waiting_lines`; [Certificate checks](server-nodes.md#certificate-checks)), the idle devices (`magrathea_device_idle{kind}`, release 0.28; [Devices](devices.md#the-idle-limit-and-the-confirmation-limit-release-028)), the devices that the gate of the documents restricted (`magrathea_consent_restricted_devices`, release 0.35; [Documents](consent.md)) |
+| node `/metrics` | `127.0.0.1:9464` | Raft, certificates, enrollments, renewals, logins, rate limits, audit log, device features (`magrathea_device_feature_lacking`, `magrathea_device_feature_deadline_seconds`; [Server nodes](server-nodes.md#device-features)), the numbered issue logs (`magrathea_issue_log_last_line_seconds`, `magrathea_issue_log_waiting_lines`; [Certificate checks](server-nodes.md#certificate-checks)), the idle devices (`magrathea_device_idle{kind}`; [Devices](devices.md#the-idle-limit-and-the-confirmation-limit)), the devices that the gate of the documents restricted (`magrathea_consent_restricted_devices`; [Documents](consent.md)) |
 | agent `/metrics` | `127.0.0.1:9465` | certificate expiry, renewals, rollbacks, configuration version |
 | `/healthz`, `/readyz` | on both, and on the API port of the node | liveness and readiness |
 
@@ -15,7 +13,7 @@ are JSON on stderr (journald); use `-log-format text` and `-log-level debug` for
 
 ## Limits of the API
 
-The API port of a server node has limits against an overload (release 0.17.1). `magrathea_rate_limited_total`
+The API port of a server node has limits against an overload. `magrathea_rate_limited_total`
 counts the refused requests by the limit (for example `login`, `enroll`, `renew`, `manifests`):
 
 - At most 256 open connections of one source address: a connection over the limit closes at once. At most 16 TLS
@@ -42,7 +40,7 @@ magrathea monitor serve                        # Prometheus: http://127.0.0.1:94
 `serve` listens only on a loopback address and needs the bearer token in `~/.config/magrathea/monitor.token`
 (it makes the file with mode 0600). With Nix, a local Prometheus and Grafana with the alert rules and the dashboard
 of Magrathea (`contrib/monitoring/`) use it. Each alert has the annotation `runbook_url` with its section in
-[Runbooks](runbooks.md) (release 0.33):
+[Runbooks](runbooks.md):
 
 ```sh
 magrathea monitor serve &
@@ -58,10 +56,10 @@ https://otel.example.org:4318` (`-otlp off` stops it). The MCP server has the re
 
 ## Export of the audit log
 
-Each server node exports its own audit events (refer to [changes](changes.md#audit-log)) after they are in the
-hash chain, with their number and hash, so that the receiver can check the chain too. Only the events from release
-0.14 (with a number) go out. Each target has a cursor on the node: an event that the target did not take goes
-again (at least once; syslog over TCP has no acknowledgment, so a lost connection can lose the last events).
+Each server node exports its own audit events (refer to [changes](changes.md#audit-log)) after they are in the hash
+chain, with their number and hash, so that the receiver can check the chain too. Audit events from a network older than
+release 0.14 have no number: they do not go out. Each target has a cursor on the node: an event that the target did not
+take goes again (at least once; syslog over TCP has no acknowledgment, so a lost connection can lose the last events).
 
 - **OTLP**: when the network has an OTLP endpoint (`-otlp` above), the audit events also go there, as log records
   of the scope `magrathea.audit` with the attributes `audit.id`, `audit.seq`, `audit.node`, `audit.actor`,

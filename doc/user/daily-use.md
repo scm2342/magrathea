@@ -8,7 +8,7 @@ sudo magrathea status    # with the systemd installation or NixOS
 ```
 
 `status` shows the device, its overlay addresses, its certificates (and which one is in use), the tunnels of Nebula
-(from release 0.25: how many are direct and how many go through a relay) and the state of the overlay DNS.
+(how many are direct and how many go through a relay) and the state of the overlay DNS.
 `magrathea status -peers` also lists each tunnel: the peer, its overlay addresses, and the path: `direct` (with the
 underlay address of the peer), `via n1` (through the relay of the server node n1, for example when both devices are
 behind NAT), or `no path yet`. The TUI, the web GUI ("This device") and MCP (`device_status`) show the path too.
@@ -21,13 +21,13 @@ certificates and the same update notice on the page "This device".
 The device continues to operate when no server node is reachable: the agent renews the certificates when a node
 is reachable again. If the device was offline for a long time, it uses its bootstrap certificate to get a new one.
 
-From release 0.28, a line `Confirm:` (the TUI and the web GUI: the same text; the Android app: the card "Confirm
+A line `Confirm:` (the TUI and the web GUI: the same text; the Android app: the card "Confirm
 this device") means that the network wants you to log in on this device: after a long time without use (the idle
 limit, by default 30 days), or at the latest every 180 days (the confirmation limit). Log in on the device
 (`magrathea login`, or the login of the TUI, the web GUI or the app); the device continues at once, without a new
 join. Before the login, the device gets no new certificate, and its tunnels end when its certificate expires.
 
-### Close a tunnel (release 0.28)
+### Close a tunnel
 
 A tunnel that started through a relay stays on the relay, also when a direct path is possible later (for example
 after a change of a firewall). Close it: the next packet builds it again, with a new choice of the path.
@@ -44,7 +44,7 @@ as `magrathea exit`. The TUI has the keys `t` (one tunnel) and `T` (all) in "Thi
 Network (tap a peer). The agent writes each close into its log. It is a function of this device only: no change of
 the network, no review.
 
-## Connect and disconnect (release 0.33)
+## Connect and disconnect
 
 ```sh
 magrathea disconnect     # Nebula stops; no tunnels, no names of the zone, no exit node
@@ -64,7 +64,7 @@ device is disconnected. With `magrathea up`, the switch is the same: `up` does n
 disconnected (it checks every 5 seconds, so a connect can take some seconds). Tested in the VM tests `switch` (the
 systemd installation) and `up-mode`; the TUI, the tray and the web GUI: unit tests.
 
-The network menu of the desktop (release 0.36, ADR-0072): with NetworkManager and the package `magrathea` (or the
+The network menu of the desktop: with NetworkManager and the package `magrathea` (or the
 NixOS option `services.magrathea.tray.networkmanager`), the tray adds the VPN connection "Magrathea <network>" for
 your user. Connect and disconnect in the menu of GNOME or KDE (or `nmcli connection up` and `down`) are the same
 switch as `magrathea connect` and `disconnect`. The agent is the source of the state: when you connect or disconnect
@@ -76,7 +76,7 @@ do not want it: the tray does not add it again until a new join. NetworkManager 
 Nebula, its routes or its DNS. Tested in the VM test `nm-plugin` (with `nmcli`); the menus of GNOME and KDE are not
 tested yet.
 
-## Forget network (release 0.33)
+## Forget network
 
 "Forget network" removes this device from its network, for example before you give the computer to another person:
 
@@ -85,11 +85,12 @@ magrathea forget                    # shows the network, then asks for its name
 magrathea forget -network home      # for a script: the name as the confirmation
 ```
 
-The device signs a self-revocation, and a server node revokes the device (your admin sees it in the audit log). Then
-the agent stops Nebula and deletes its state on the device: the keys, the certificates and the configuration; the
-frontend deletes your session file. The session files of other users of the computer stay, but they are bound to the
-deleted key of the device and can not be used. The agent starts again in the mode "not joined": `magrathea join` or the guided onboarding joins a network
-again. If this device is a subnet gateway or an exit node, the routes of the other devices through it stop.
+The device signs a self-revocation, and a server node revokes the device (your admin sees it in the audit log). Then the
+agent stops Nebula and deletes its state on the device: the keys, the certificates and the configuration; the frontend
+deletes your session file. The session files of other users of the computer stay, but they are bound to the deleted key
+of the device and can not be used. The agent starts again in the mode "not joined": `magrathea join` or the guided
+onboarding joins a network again. If this device is a subnet gateway or an exit node, the routes of the other devices
+through it stop.
 
 When no server node answers, nothing is deleted, and `magrathea forget` asks again: "Delete the network on this host
 only?". After "y" (or with `-local`), the agent deletes the state on this device, but the device stays in the network
@@ -112,9 +113,9 @@ in the VM test `forget`; the TUI, the web GUI and the tray: unit tests.
 
 ## Your devices
 
-`magrathea admin device list` (after `magrathea login`) shows your devices, also without a role: the state, the
-address, and whether a server node sees the device now ("online via …") or when it saw it last ("seen … ago";
-release 0.19). The admins can turn this view off for the network.
+`magrathea admin device list` (after `magrathea login`) shows your devices, also without a role: the state, the address,
+and whether a server node sees the device now ("online via …") or when it saw it last ("seen … ago"). The admins can
+turn this view off for the network.
 
 ## Names
 
@@ -151,13 +152,13 @@ mode), `locked` (no change). In the advanced mode, a wrong value can stop the ne
 
 A change of the settings (`settings set`, `settings advanced`, `settings reset`, `exit use`) changes the whole host:
 it needs root (`sudo`), the group `magrathea-settings` (NixOS: `services.magrathea.agent.settingsUsers`), or
-`magrathea up` (the user of `up`). Reading them needs the group `magrathea-users`, or (from release 0.33, with polkit)
-an active local session at the screen of the host.
+`magrathea up` (the user of `up`). Reading them needs the group `magrathea-users`, or (with polkit) an active local
+session at the screen of the host.
 
 ## Debug mode
 
 When an admin helps you with a problem, you can let a user with the role `debugger` read the state, the network,
-the logs and the metrics of this device, for a limited time (release 0.17):
+the logs and the metrics of this device, for a limited time:
 
 ```sh
 sudo magrathea debug on -for 1h        # default 4 hours, all scopes; -scope state,logs: fewer
@@ -165,9 +166,9 @@ magrathea debug status                 # who read what
 sudo magrathea debug off
 ```
 
-The data never contains keys or traffic, and the debugger cannot change the device. The device ends the session by
-its own clock, and `debug off` ends it on the device at once, also when no server node answers (from release 0.30,
-S-27 and S-28). Refer to [The debug mode](../admin/debug.md).
+The data never contains keys or traffic, and the debugger cannot change the device. The device ends the session by its
+own clock, and `debug off` ends it on the device at once, also when no server node answers. Refer to
+[The debug mode](../admin/debug.md).
 
 ## Add another device of yours
 

@@ -1,8 +1,7 @@
 # Devices
 
 A device is a host with the agent: a laptop of a user, a server of a profile, a phone. Refer to
-[Concepts](../concepts.md#devices-and-enrollment) for the terms. The design is in
-[plan 03](../../plans/03-onboarding.md).
+[Concepts](../concepts.md#devices-and-enrollment) for the terms.
 
 ## Profiles
 
@@ -32,12 +31,12 @@ magrathea admin token create -user alice -out phone.mgjoin                   # a
   it), `approval` (the device is `pending` until you approve it).
 - `-uses N` (default 1), `-valid 24h`: the number of devices and the lifetime of the token.
 - `-out` writes the join file; the command also prints the `MGJ1:` text. The TUI and the GUI show a QR code
-  ("add device"). `-qr` (release 0.31) shows it in the terminal too, also with `magrathea admin token show -qr <ID>`:
+  ("add device"). `-qr` shows it in the terminal too, also with `magrathea admin token show -qr <ID>`:
   when the network has an edge, the QR code has the join link `https://<edge>/j#v1.…` (the camera of a phone opens
   it; the token stays in the part after `#`, which the edge never sees), else the `MGJ1:` text. The QR code of a token
   is a secret: do not share your screen.
 
-## Invitations without a token (release 0.31)
+## Invitations without a token
 
 ```sh
 magrathea admin invite -qr                 # the invitation link of the edge: https://join.acme.org/n/prod/j
@@ -52,19 +51,17 @@ it with the phone. The web GUI has the page "Invitations" (People) with the link
 audit record); in the TUI, the key `i` shows it.
 - A token for a device of another user, and a profile token with the mode `auto` and more than one use, have the
   risk class high.
-- `-ip4 <address>` (from release 0.15): a fixed overlay address for the device, for example the address that a host
-  had in a plain Nebula network. Only a single-use token. The address must be in the network of the overlay and
-  not of a server node, and free: not in use, not in its reuse time, and not reserved by another valid token.
-  While the token is valid, no other device gets the address; the IPv6 address has the same host number. A join
-  with this token needs the quorum of the cluster.
-  Each server node leases the highest free addresses of the network for the joins without quorum (its IP pool: at
-  most 1/8 of the free addresses, at most 64 by default; `ip_lease_size` in `node.json`, up to 256). From release 0.16
-  (question 175), `-ip4` also takes an address of a lease: the command tells you which node has it, and that node gives
-  it back some seconds later (when it is reachable). A join before that is refused ("it waits for the release by that
-  node"); try again. If the node gave the address to a join without quorum, it refuses, and the token is revoked: make a
-  token for another address. Release 0.15 refused these addresses; the workaround was a network of the next size from
-  the same start (for example `-cidr4 10.23.42.0/23` for `10.23.42.0/24`).
-- `-replace <device>` (from release 0.15; risk high): a token for a new device that replaces `<device>` (a name or
+- `-ip4 <address>`: a fixed overlay address for the device, for example the address that a host had in a plain Nebula
+  network. Only a single-use token. The address must be in the network of the overlay and not of a server node, and
+  free: not in use, not in its reuse time, and not reserved by another valid token. While the token is valid, no other
+  device gets the address; the IPv6 address has the same host number. A join with this token needs the quorum of the
+  cluster. Each server node leases the highest free addresses of the network for the joins without quorum (its IP pool:
+  at most 1/8 of the free addresses, at most 64 by default; `ip_lease_size` in `node.json`, up to 256). `-ip4` also
+  takes an address of a lease: the command tells you which node has it, and that node gives it back some seconds later
+  (when it is reachable). A join before that is refused ("it waits for the release by that node"); try again. If the
+  node gave the address to a join without quorum, it refuses, and the token is revoked: make a token for another
+  address.
+- `-replace <device>` (risk high): a token for a new device that replaces `<device>` (a name or
   an ID), for example a host that you installed again. The new device gets the name, the owner (user or profile),
   the groups and the address of the old one. When the old device is not revoked, the same change set revokes it:
   its certificates go on the blocklist, so its address is free at once (not after its reuse time). The token is
@@ -73,21 +70,20 @@ audit record); in the TUI, the key `i` shows it.
 The new device joins with the token (refer to [Join a device](../user/join.md)). The output shows a
 **verification code**. In quarantine, the device can reach only the API of the server nodes.
 
-## Who can join a host (release 0.31)
+## Who can join a host
 
-On a host with the systemd or NixOS installation, the agent runs before the join (the mode "not joined"). The members
-of the group `magrathea-users` of the host can then join it to a network through the agent socket, without root (the
-guided onboarding in `magrathea tui`, [Join a device](../user/join.md#the-guided-way-release-031); ADR-0065). With
-`magrathea up` (no installation), the `sudo` of the user is the right to join. The member selects the network: also a
-network of its own, whose policy then sets the DNS, the routes and an exit node of the host (more than the group
-`magrathea-settings` gives). The network decides only whether it accepts the device: the join needs an invitation, an
-account at the IdP, or an approved access request. Give the group only to users who may join the host to any network.
-Without polkit, the removal of a user from the group takes this right away. With polkit (below, the default from
-release 0.33), the user of the active local session has `use` and `join` without the group: on a host of more persons,
-set the rule below or turn polkit off (`services.magrathea.agent.polkit = false`; the systemd installation: remove
-`-polkit` from the unit of the agent).
+On a host with the systemd or NixOS installation, the agent runs before the join (the mode "not joined"). The members of
+the group `magrathea-users` of the host can then join it to a network through the agent socket, without root (the guided
+onboarding in `magrathea tui`, [Join a device](../user/join.md#the-guided-way)). With `magrathea up` (no
+installation), the `sudo` of the user is the right to join. The member selects the network: also a network of its own,
+whose policy then sets the DNS, the routes and an exit node of the host (more than the group `magrathea-settings`
+gives). The network decides only whether it accepts the device: the join needs an invitation, an account at the IdP, or
+an approved access request. Give the group only to users who may join the host to any network. Without polkit, the
+removal of a user from the group takes this right away. With polkit (below, the default), the user of the active local
+session has `use` and `join` without the group: on a host of more persons, set the rule below or turn polkit off
+(`services.magrathea.agent.polkit = false`; the systemd installation: remove `-polkit` from the unit of the agent).
 
-**Polkit (release 0.33, ADR-0069).** With the systemd installation and the NixOS module
+**Polkit.** With the systemd installation and the NixOS module
 (`services.magrathea.agent.polkit`, default on), the agent socket has the mode 0666, and polkit decides the calls of the
 users that are not root and not in the groups:
 
@@ -100,7 +96,7 @@ users that are not root and not in the groups:
 | `org.magrathea.agent.switch-other` (connect, disconnect of a host that another user joined) | the password of an admin | the password of an admin |
 | `org.magrathea.agent.forget` ("Forget network"; the user who joined the host) | the password of the user | the password of an admin |
 | `org.magrathea.agent.forget-other` ("Forget network" of a host that another user joined) | the password of an admin | the password of an admin |
-| `org.magrathea.agent.credential-other` (the first password and TOTP of a user, `magrathea credential setup`, on a host that another user joined; release 0.33, S-71) | the password of an admin | the password of an admin |
+| `org.magrathea.agent.credential-other` (the first password and TOTP of a user, `magrathea credential setup`, on a host that another user joined) | the password of an admin | the password of an admin |
 
 The members of `magrathea-users` (all but the settings) and of `magrathea-settings` (the settings) get these
 actions in each session without polkit. On a host with more than one person (a shared workstation), give the actions
@@ -118,7 +114,7 @@ Without polkit, or without its file of the actions (`/usr/share/polkit-1/actions
 agent logs "polkit does not answer" and keeps the socket at the mode 0660: only root and the groups. Tested in the
 VM test `polkit`.
 
-The NetworkManager plugin (release 0.36, ADR-0072, question 353): NetworkManager starts the plugin as root, so the
+The NetworkManager plugin: NetworkManager starts the plugin as root, so the
 agent does not know the user who switches in the network menu of the desktop. The polkit action
 `org.freedesktop.NetworkManager.network-control` of NetworkManager decides who can use the menu (its default: the
 user of the active local session). The tray adds the connection only for a user who can switch without the
@@ -131,27 +127,27 @@ One join runs at a time, and only the user who started it can answer or cancel i
 2 minutes (a closed browser tab, a stopped TUI), or whose question waits for 15 minutes, ends when a user starts
 another join.
 
-## The keys of a device (release 0.31)
+## The keys of a device
 
 On Linux with systemd (the systemd installation and the NixOS module), the signing key and the Nebula key of a device
-are encrypted (ADR-0062). The unit `magrathea-agent-key` makes two wrapping keys one time, as systemd credentials:
+are encrypted. The unit `magrathea-agent-key` makes two wrapping keys one time, as systemd credentials:
 sealed with the TPM2 and the host key of systemd when the host has a TPM2, else with the host key only. The agent
 loads both and encrypts the keys (`keys/signing.key.enc`, `keys/nebula.key.enc`); Nebula loads only the wrapping key
-of its own key and decrypts it in memory. A device of an earlier release encrypts its plain keys at the first start
-of the new agent, and removes the plain files after a test decryption. From release 0.33, `sudo magrathea-join`
-joins through the agent in the mode "not joined" (S-64), as the TUI, the web GUI and the tray do: the agent makes the
+of its own key and decrypts it in memory. A device that was joined with a release older than 0.31 encrypts its plain
+keys at the first start of the new agent, and removes the plain files after a test decryption. `sudo magrathea-join`
+joins through the agent in the mode "not joined", as the TUI, the web GUI and the tray do: the agent makes the
 keys encrypted at once, and no plain key file is written. The declarative join (the unit `magrathea-agent-join`)
 loads the credentials itself and also writes no plain key. Only when the agent does not run (for example after
 `systemctl stop magrathea-agent`) does `magrathea-join` write the keys as plain files first; the agent encrypts them
 at its start, but the free blocks of the disk can keep the plain files.
 
 - `magrathea admin device list` shows `keys: host key` (no TPM), `keys: plain files`, or `keys: not reported` (an agent
-  before release 0.31) for a device with a weaker or an unknown protection; nothing for the TPM and for a phone (the
+  older than 0.31) for a device with a weaker or an unknown protection; nothing for the TPM and for a phone (the
   Android Keystore). The TUI and the web GUI show it in the details of the device. The device reports the value
   itself: it is information, not a condition.
 - With the TPM, a copy of the disk to other hardware, or a reset of the TPM, can not open the keys: the device must
   join again. With the host key only, a copy of the whole disk opens them.
-- A downgrade to a release before 0.31 can not read the encrypted keys: the device must join again.
+- A downgrade to a release older than 0.31 can not read the encrypted keys: the device must join again.
 - The NixOS option `services.magrathea.agent.keyProtection = "off"` keeps plain files. `magrathea up` (no
   installation) also keeps plain files. The protection needs `systemd-creds` of systemd 250 or later: on an older
   systemd, `magrathea install` installs the units without it, says so, and the keys stay plain files (not tested).
@@ -159,21 +155,21 @@ at its start, but the free blocks of the disk can keep the plain files.
 
 Tested in the VM test `device-keys` (a software TPM, and a device without a TPM).
 
-## The kill switch of Android (release 0.35)
+## The kill switch of Android
 
 The app reads "Always-on VPN" and "Block connections without VPN" of Android from its running VPN when the VPN starts
 and when the app is open, and reports them to the server nodes (with the posture report: soon after a change that the
 app read, and each hour). A switch that the user changes in the settings of Android while the app is closed shows in
-the report after the next start of the VPN or of the app (S-127). The device lists show a kill switch that
+the report after the next start of the VPN or of the app. The device lists show a kill switch that
 is not complete:
 
 - `magrathea admin device list` and the web GUI (the page "Devices", the column of the state): `kill switch: off` (no
   "Always-on VPN") or `kill switch: always-on, not blocking` (no "Block connections without VPN"). The tab "Admin"
   of the app shows the same line for a device that waits.
 - The TUI shows both switches in the details of a phone ("Kill switch").
-- Nothing for a Linux device, for an app before release 0.35, and for a phone with both switches on.
+- Nothing for a Linux device, for an app older than 0.35, and for a phone with both switches on.
 
-The phone reports the switches itself (ADR-0014): this is information, not a control. A changed app can report
+The phone reports the switches itself: this is information, not a control. A changed app can report
 other values. Magrathea can not turn the switches on: only the user can, in the settings of Android.
 
 ## Approve a device
@@ -185,24 +181,23 @@ magrathea admin device approve db
 
 - `device list`: the devices with their state, overlay address, verification code, owner and groups; the pending
   and quarantined devices first, the server nodes last. It also marks the devices with custom settings and the
-  unmanaged devices. From release 0.27, it does not show the revoked devices (a note on stderr gives their number);
+  unmanaged devices. It does not show the revoked devices (a note on stderr gives their number);
   `-state all` shows all devices, `-state revoked` only the revoked ones, `-state waiting` the devices that wait for
   a person (pending, quarantined, an access request, auto-restricted, an OIDC device without a confirmation), and
   `-state active` (or another state) the devices in that state. The web GUI (the pages Devices and Certificates)
   and the TUI (the key `s`) have the same filter.
 - Compare the verification code with the code that the device showed. Then `device approve db`: `db` becomes
   `active` and gets its certificate with its groups.
-- The verification code has 8 characters (`XXXX-XXXX`, 40 bits) when all server nodes have release 0.24, before 6
+- The verification code has 8 characters (`XXXX-XXXX`, 40 bits) when all server nodes have release 0.24 or later, else 6
   (`XXX-XXX`). An attacker can search keys for a code that is equal to the code of another waiting device: the review
-  of an approval warns when two waiting devices or access requests have the same code (release 0.24). Then compare
+  of an approval warns when two waiting devices or access requests have the same code. Then compare
   the name and the time of the request too.
 - A pending or quarantined device that nobody approves is revoked after the pending expiry (default 30 days;
-  `device settings -pending-expiry`, from release 0.17).
+  `device settings -pending-expiry`).
 
 ## Access requests
 
-From release 0.22, a network can accept requests of devices without a token and without an IdP account (plan 32
-§5.2). The setting is off by default.
+A network can accept requests of devices without a token and without an IdP account. The setting is off by default.
 
 ```sh
 magrathea admin access on                      # high; `access off` deletes the open requests
@@ -232,12 +227,12 @@ magrathea admin access deny phone
 
 ## Restricted devices
 
-From release 0.17, a token or a profile with the mode `auto-restricted` (owners and admins) makes a device that is
+A token or a profile with the mode `auto-restricted` (owners and admins) makes a device that is
 `active` at once, but restricted: its certificate has only the group `mg:new-device`. It reaches the API of the
 server nodes and has the overlay DNS, but `any` in the policy does not select it, as source or destination. Give it
 more with rules for `group:mg:new-device`, for example `allow from group:mg:new-device to exit:home any`.
-From release 0.35 (when all server nodes have it: the gate `check/fixes-0.35`), a rule with `device:<name>` does not
-apply to a restricted device either, and a restricted gateway gets no networks of its routes (S-114).
+When all server nodes have release 0.35 or later (the gate `check/fixes-0.35`), a rule with `device:<name>` does not
+apply to a restricted device either, and a restricted gateway gets no networks of its routes.
 
 - `device list` shows "restricted until <date>". `device approve <name>` (the TUI: `a`; the GUI: "Promote")
   ends the restriction: the device gets the groups of its owner or profile, and its agent renews at once.
@@ -265,8 +260,8 @@ magrathea admin device activate db1
 magrathea admin device revoke db1
 ```
 
-**A device that leaves (release 0.33).** The user of a device can remove it from the network: `magrathea forget`
-(and the frontends, [Daily use](../user/daily-use.md#forget-network-release-033)). The device signs a
+**A device that leaves.** The user of a device can remove it from the network: `magrathea forget`
+(and the frontends, [Daily use](../user/daily-use.md#forget-network)). The device signs a
 self-revocation with its key, and a server node revokes it; the audit log has the event `device.left` with the
 operating-system user of the device (not verified). When no server node answered, the user can delete the network on
 the device only: the device then stays in the network until you revoke it. The user gets a text that starts with
@@ -278,7 +273,7 @@ magrathea admin device left MGL1:CgQ…        # or: magrathea admin device left
 ```
 
 The web GUI has the same function (Devices: "The self-revocation of a device"). The signature of the device is the
-proof: a node refuses a text of another device or of another network. The function needs release 0.33 on each
+proof: a node refuses a text of another device or of another network. The function needs release 0.33 or later on each
 server node (the feature gate). Tested in the VM test `forget`.
 
 A revoked device loses its tunnels when each host has the new blocklist: its certificates go on the blocklist, and
@@ -290,7 +285,7 @@ can not be rolled back; enroll the device again with a new token. Without quorum
 ## A device that was offline for a long time
 
 A device that was off for a long time renews its certificates when it runs again, without a user action (on
-Android: at "Connect", from release 0.27). The renewal uses the signing key of the device, not its old certificate.
+Android: at "Connect"). The renewal uses the signing key of the device, not its old certificate.
 The device also keeps its trust in the network after a CA rotation, new keys of the server nodes or new voters while
 it was offline: it checks the chain of the manifests from the last one that it saw.
 
@@ -302,10 +297,10 @@ A new join is necessary when:
 - all server node endpoints that the device knows changed while it was offline (for example all nodes moved to new
   addresses). Use DNS names in the endpoints, or keep one old endpoint until the devices know the new ones.
 
-## The idle limit and the confirmation limit (release 0.28)
+## The idle limit and the confirmation limit
 
 A lost or stolen device that nobody revoked keeps its access while it renews its certificates. Two limits ask a
-person again (ADR-0059):
+person again:
 
 - **The idle limit:** a device that did not renew for longer than this time.
 - **The confirmation limit:** a device without a confirmation for longer than this time, also when it renews all
@@ -313,7 +308,7 @@ person again (ADR-0059):
 
 When a limit is reached, the server nodes refuse new certificates for the device; its state stays `active`, and
 its tunnels end when its operational certificate expires (at most about 1.4 days with the default outage budget).
-Until then, the agent still applies a new configuration, the manifests and the blocklist (from release 0.30, S-26).
+Until then, the agent still applies a new configuration, the manifests and the blocklist.
 Then it continues without a new join:
 
 - **A user device** (a device with an owner user): its owner logs in on the device (`magrathea login`, the TUI, the
@@ -337,10 +332,10 @@ magrathea admin device confirm-idle web1                         # an idle servi
 - A value is at least 7 days and two operational lifetimes of the device; a confirmation limit is not shorter than
   the idle limit of the same layer. A longer value than the layer above, or `off` under a duration, is high (the
   network default: critical), with a warning in the review; a shorter value is low (the network default: medium).
-- The limits start when all server nodes have release 0.28 (the gate): no device is idle at the update.
-- From release 0.30 (when all server nodes have it; S-25 and S-33 of plan 30): a value is at most 10 years (`off`
-  is the value for no limit); the approval of a device counts as a confirmation, but the end of a lapse or of a
-  suspension of its owner does not (before: a login on another device restarted the limits of a lost device).
+- The limits start when all server nodes have release 0.28 or later (the gate): no device is idle at the update.
+- A value is at most 10 years (`off` is the value for no limit). The approval of a device counts as a
+  confirmation, but the end of a lapse or of a suspension of its owner does not. These two rules need release 0.30
+  or later on all server nodes; with older nodes, a login on another device restarts the limits of a lost device.
 - `device list` marks `idle: …`, `confirmation due: …` and a confirmation that is due in 14 days; `-state waiting`
   includes the idle devices. The device itself shows a warning 14 days before its confirmation is due
   (`magrathea status`, the TUI, the web GUI, the Android app). The web GUI has the defaults on the page "Advanced"
@@ -355,7 +350,7 @@ magrathea admin device confirm-idle web1                         # an idle servi
 
 ## Which devices are connected
 
-The state `active` does not say that a device is connected. From release 0.19 (plan 33), each server node reports
+The state `active` does not say that a device is connected. Each server node reports
 every 5 minutes the devices that it sees: a tunnel to the node, or an open connection of the agent to its API. The
 device list shows the result:
 

@@ -1,20 +1,17 @@
-# Documents: terms of use and announcements (release 0.35)
+# Documents: terms of use and announcements
 
 An admin publishes a **document**: a title and a plain text. Each user of the network accepts it on one of the
 own devices. The acceptance is signed by the device key and has the session of the user; the server nodes record it
 in the replicated state, with the hash of the version that the user saw. A **required** document that a user did not
 accept restricts the devices of the user after a grace period: they reach only the server nodes, until the user
-accepts (plan 47, ADR-0077).
+accepts.
 
-Release 0.35 has two types, both for users:
+There are two types, both for users:
 
 | Type | Use |
 |------|-----|
 | `terms` | The terms of use (an acceptable use policy) of your organization. |
 | `announcement` | A notice that the users read, with a read receipt; required or not. |
-
-Other kinds of plan 47 (generated privacy notices, debug grants, carrier grants, role attestations) are not in
-release 0.35.
 
 The legal value of an acceptance is a question of your organization. Magrathea records who accepted which text
 (the hash) and when, and keeps the signed records.
@@ -38,7 +35,7 @@ magrathea admin document retire <doc>
   accept again, without a grace period.
 - A new title or text makes a new version with a new hash: each user accepts again. A change of only `-target`,
   `-required`, `-grace` or `-valid` makes no new version. With `-id`, the flags that you do not give keep the values
-  of the document (S-115); the page "Documents" of the web GUI keeps them too (its buttons change them).
+  of the document; the page "Documents" of the web GUI keeps them too (its buttons change them).
 - The risk classes: a document that is not required: medium; a required one, `require`, and the retirement of a
   required document: high; `enforce`: critical. Each change set shows its review first (refer to [Changes and
   audit](changes.md)).
@@ -49,22 +46,22 @@ magrathea admin document retire <doc>
 
 - A document can be required only when the device feature `device/consent` is in the phase `enabled`
   (`magrathea admin features list`; `magrathea admin features enable device/consent` enables it at once, critical):
-  else an older agent would be restricted without a notice. All agents and apps from release 0.35 have the feature.
-  Note: when the device feature is enabled, a device without it (an agent before release 0.35) gets no certificate
-  (the rule of all device features, plan 23).
+  else an older agent would be restricted without a notice. Agents and apps of release 0.35 or later have the feature.
+  Note: when the device feature is enabled, a device without it (an agent older than 0.35) gets no certificate
+  (the rule of all device features, refer to [Server nodes](server-nodes.md#device-features)).
 - A device of a user who did not accept a required document shows the notice: `magrathea status` ("Documents: 1 to
   accept before <date>"), and the frontends. The deadline is the publication of the version (or the join of the
   device, when later) plus the grace period.
 - After the deadline, the leader restricts the device with the next freshness statement of the voters (about each
   hour): each of its operational certificates with other groups goes on the blocklist, and its new certificate has only
   the group `mg:restricted`. It reaches only the API of the server nodes, so that the user can accept. The policy can
-  not select `mg:restricted`, and a rule with `device:<name>` does not apply to a restricted device (S-114).
+  not select `mg:restricted`, and a rule with `device:<name>` does not apply to a restricted device.
 - When the user accepts, the restriction ends at once, and the device renews its certificate with its groups in the
   next minutes.
 - `magrathea admin document enforce <doc>` ends the grace period at once (critical): each device that waits for the
   document is restricted in the same change set.
 - Without a quorum there is no step: no device becomes restricted, and no acceptance can be recorded. A restricted
-  device stays restricted until the quorum is back (the secure default, question 340).
+  device stays restricted until the quorum is back (the secure default).
 - The gate counts only the active devices of users. Server nodes, unmanaged clients and service devices (devices of
   a profile without a user) wait for no user document.
 - The minimal build `magrathea-agent` (Alpine) has no `magrathea consent`: its user accepts on another device (an
@@ -86,7 +83,7 @@ magrathea admin consent export -format csv <doc>   # or json
   (`magrathea consent list`).
 - The audit log has the events `consent.accept` and `consent.withdraw`, and `consent.restricted` for each device that
   the step of the leader restricts. The webhook event `consent.restricted` and the metric
-  `magrathea_consent_restricted_devices` tell the admins about a restriction (S-116); the runbook "Devices restricted
+  `magrathea_consent_restricted_devices` tell the admins about a restriction; the runbook "Devices restricted
   by the documents".
 
 ## The frontends
@@ -100,5 +97,5 @@ magrathea admin consent export -format csv <doc>   # or json
 - The Android app: the tab Settings, "Documents" (read, accept, withdraw), and a card on the tab Home.
 - MCP: `consent_list_documents` and `consent_status` (read only: an AI tool can not accept for a person).
 
-Not in release 0.35: a view of the documents of the network in the TUI, a step of the documents in the guided
-onboarding (the grace period starts at the join).
+The TUI has no view of the documents of the network, and the guided onboarding has no step for the documents (the
+grace period starts at the join).
