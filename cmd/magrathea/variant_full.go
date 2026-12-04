@@ -23,7 +23,7 @@ func fullCommands() []*command {
 		adminCommand(),
 		leaf("tui", tuiMain),
 		leaf("gui", guiMain),
-		{name: "mcp", setup: mcpMain, values: map[string][]string{"show": {"names"}}},
+		{name: "mcp", setup: mcpMain, values: map[string][]string{"show": {"names", "email"}}},
 		monitorCommand(),
 		changeCommand(),
 		trayCommand(),

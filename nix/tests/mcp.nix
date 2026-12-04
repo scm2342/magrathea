@@ -161,14 +161,27 @@ in
             names = sorted(t["name"] for t in answers[0]["result"]["tools"])
             show("tools", names)
             assert "propose_join_token" in names and "explain_reachability" in names, names
+            # Release 0.36 (question 348): the read tools of the parity with the other frontends.
+            for n in ["list_profiles", "get_rollout", "list_idps", "list_edges", "list_access_requests", "get_webhook",
+                      "get_revision", "list_own_documents", "list_own_credentials"]:
+                assert n in names, (n, names)
             text, err = result(answers[1])
             assert not err and '"name":"db"' in text, text
+            # The agents report their version (the posture report); the CLI shows it too.
+            assert '"agent_version":' in text, text
             text, err = result(answers[2])
             show("explain before", text)
             assert not err and '"allowed":false' in text, text
             # The user documentation of the binary (plans/22).
             text, err = result(mcp([["read_documentation", {"page": "admin/policy"}]])[0])
             assert not err and "allow from" in text, text[:300]
+            answers = mcp([["list_profiles", {}], ["get_webhook", {}], ["list_own_credentials", {}]])
+            for a in answers:
+                text, err = result(a)
+                show("parity", text)
+                assert not err, text
+            assert '"profiles":' in result(answers[0])[0], answers[0]
+            assert '"set":false' in result(answers[1])[0], answers[1]
 
         with subtest("proposals: nothing changes until Alice approves"):
             answers = mcp([["propose_policy", {"text": "allow from user:alice to device:db tcp/22\n"}],

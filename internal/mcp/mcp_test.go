@@ -107,7 +107,8 @@ func (f *fake) Devices(context.Context) ([]*apiv1.Device, error) {
 		{Name: "db", Id: "dev_2", State: apiv1.DeviceState_DEVICE_STATE_ACTIVE, Owner: "profile:servers",
 			OperationalNotAfterMs: now.Add(5 * time.Hour).UnixMilli()},
 		{Name: "laptop", Id: "dev_1", State: apiv1.DeviceState_DEVICE_STATE_ACTIVE, Owner: "alice", Ip4: "10.87.0.16",
-			OperationalNotAfterMs: now.Add(30 * time.Hour).UnixMilli()},
+			OperationalNotAfterMs: now.Add(30 * time.Hour).UnixMilli(), AgentVersion: "0.35.1", KeyProtection: "tpm",
+			AndroidVpn: &apiv1.AndroidVpn{AlwaysOn: true}, PostureReportedMs: now.UnixMilli()},
 	}, f.auth()
 }
 func (f *fake) Hosts(ctx context.Context) ([]*apiv1.Device, error) {
@@ -282,6 +283,10 @@ func TestReadTools(t *testing.T) {
 		"list_server_nodes", "list_settings", "list_users", "preview_policy", "propose_device_approve", "propose_device_confirm", "propose_device_groups", "propose_device_rename",
 		"propose_device_revoke", "propose_dns_record_add", "propose_dns_record_remove", "propose_exit_node", "propose_exit_offer",
 		"propose_group_users", "propose_join_token", "propose_node_groups", "propose_node_strict_outbound", "propose_policy", "propose_route", "propose_route_remove", "propose_setting", "read_documentation", "tail_logs", "whoami"}
+	// Release 0.36 (question 348): the read tools of the parity with the other frontends.
+	want = append(want, "get_revision", "get_rollout", "get_scim_state", "get_webhook", "list_access_requests", "list_edges",
+		"list_idp_groups", "list_idps", "list_own_credentials", "list_own_documents", "list_profiles")
+	slices.Sort(want)
 	if got := toolNames(t, cs); !slices.Equal(got, want) {
 		t.Fatalf("tools %v, want %v", got, want)
 	}

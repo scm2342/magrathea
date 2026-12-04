@@ -5,6 +5,7 @@ package mcp
 
 import (
 	"context"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"github.com/scm2342/magrathea/internal/textsafe"
@@ -59,6 +60,19 @@ type Backend interface {
 	ProposeJoinToken(ctx context.Context, origin string, tok *raftv1.CreateToken, valid time.Duration) (string, string, *apiv1.Effects, error)
 	DebugSessions(ctx context.Context) ([]*apiv1.DebugSessionInfo, error)
 	DebugQuery(ctx context.Context, device, scope, level, origin string, wait time.Duration) (*apiv1.GetDebugAnswerResponse, error)
+	// The read functions of release 0.36 (question 348).
+	Profiles(ctx context.Context) ([]*apiv1.Profile, error)
+	Rollout(ctx context.Context) (*apiv1.GetRolloutResponse, error)
+	ListIdpsFull(ctx context.Context) (*apiv1.ListIdpsResponse, error)
+	IdpGroups(ctx context.Context, idp string) (*apiv1.ListIdpGroupsResponse, error)
+	ScimState(ctx context.Context, idp string) (*apiv1.GetScimStateResponse, error)
+	Edges(ctx context.Context) ([]*apiv1.EdgeAttachment, error)
+	AccessRequests(ctx context.Context) (*apiv1.ListAccessRequestsResponse, error)
+	Webhook(ctx context.Context) (*apiv1.GetWebhookResponse, error)
+	Revision(ctx context.Context, n uint64) (*apiv1.Revision, error)
+	Names(ctx context.Context) admin.Names
+	OwnDocuments(ctx context.Context) ([]*apiv1.WaitingDocument, error)
+	OwnCredentials(ctx context.Context) ([]*apiv1.OwnCredential, error)
 }
 
 // Options configure the server.
@@ -89,18 +103,22 @@ func NewServer(b Backend, o Options) *mcp.Server {
 	})
 	t := &tools{b: b, o: o}
 	addDocs(s)
-	addRead(s, "device_status", "The state of this device: its certificates, the Nebula tunnels and the overlay DNS."+
+	addRead(s, "device_status", "The state of this device (all of the status of the tray): its certificates, the"+
+		" Nebula tunnels, the overlay DNS, the exit node, the updates that the agent needs, a refused renewal, a"+
+		" disconnect, and the documents that wait."+
 		untrusted, t.deviceStatus)
 	if o.Local {
 		return s
 	}
 	addRead(s, "whoami", "The user of this session, the roles and the device.", t.whoami)
 	addRead(s, "list_devices", "The devices of the network: pending and quarantined first, with state, owner, overlay"+
-		" addresses, groups, the end of the operational certificate, and whether a server node sees it (last_seen,"+
-		" online_via)."+untrusted, t.listDevices)
-	addRead(s, "list_users", "The users of the network: login, ID, roles and state (display names only if the"+
-		" session shows them)."+untrusted, t.listUsers)
-	addRead(s, "list_groups", "The groups of the network with their users and devices."+untrusted, t.listGroups)
+		" addresses, groups, the end of the operational certificate, whether a server node sees it (last_seen,"+
+		" online_via), the idle and confirmation limits, and the last posture report of the device (agent version, key"+
+		" protection, disconnect, the Android kill switch)."+untrusted, t.listDevices)
+	addRead(s, "list_users", "The users of the network: login, ID, roles, state, the OIDC account and the own idle"+
+		" and confirmation limits (display names only if the session shows them)."+untrusted, t.listUsers)
+	addRead(s, "list_groups", "The groups of the network with their users and devices, and the IdP of an"+
+		" IdP-managed group."+untrusted, t.listGroups)
 	addRead(s, "get_policy", "The firewall policy of the network as text, with its revision. The language: `allow from"+
 		" <selector> to <selector> <proto>/<port>, …`; selectors any, group:<g>, user:<login>, device:<name>.",
 		t.getPolicy)
@@ -128,8 +146,9 @@ func NewServer(b Backend, o Options) *mcp.Server {
 	addRead(s, "list_settings", "The client settings (plans/24): the entries of the layers network, profile, group and"+
 		" device (value, override rule simple/advanced/locked, priority); with a device: its effective settings,"+
 		" their sources and the conflicts.", t.listSettings)
-	addRead(s, "list_server_nodes", "The server nodes (voter or non-voter, Raft state, version, credential node),"+
-		" the voter management, its warnings, and the recommendation of a promotion (a human applies it with"+
+	addRead(s, "list_server_nodes", "The server nodes (voter or non-voter, Raft state, version, credential node,"+
+		" relay, the signer, the CA and the node keys), the settings of the network (lifecycle, backups, audit"+
+		" retention, presence, idle and confirmation defaults), the voter management, its warnings, and the recommendation of a promotion (a human applies it with"+
 		" `magrathea admin node recommendation apply`).", t.serverNodes)
 	addRead(s, "get_metrics", "The Prometheus metrics of a server node (telemetry, plans/12): Raft, renewals,"+
 		" enrollments, staleness, anomalies. Optional filter: a metric name prefix.", t.getMetrics)
@@ -148,6 +167,7 @@ func NewServer(b Backend, o Options) *mcp.Server {
 		" compiles the current policy for it.", t.explain)
 	addRead(s, "preview_policy", "Analyze: the effects of a policy draft (who gets which access on how many hosts,"+
 		" the risk class), as Magrathea calculates them. Changes nothing.", t.previewPolicy)
+	addMore(s, t)
 	addPropose(s, t, "propose_policy", "Propose a new firewall policy (the complete text)."+proposeNote, false, t.proposePolicy)
 	addPropose(s, t, "propose_device_groups", "Propose the groups of a device (the complete list)."+proposeNote, false,
 		t.proposeDeviceGroups)
@@ -236,6 +256,53 @@ type DeviceStatus struct {
 	Nebula       string        `json:"nebula"`
 	Tunnels      []LocalTunnel `json:"tunnels"`
 	DNS          string        `json:"dns"`
+	// Release 0.36 (question 348): all of the status of the tray. The DNS in detail: the names of the zone view,
+	// the addresses of the stub resolver, its last error, and whether systemd-resolved sends the zone to it.
+	DNSNames    uint32   `json:"dns_names"`
+	DNSListen   []string `json:"dns_listen,omitempty"`
+	DNSError    string   `json:"dns_error,omitempty"`
+	DNSResolved bool     `json:"dns_resolved,omitempty"`
+	// The exit node: the offer (mode, exit nodes), the selection of the user, the exit node in use, and why none.
+	Exit *LocalExit `json:"exit,omitempty"`
+	// The settings: the advanced mode or an override is in use (plans/24).
+	CustomSettings bool `json:"custom_settings,omitempty"`
+	// The newest freshness statement of the voters for the manifest (older than 7 days: an alert).
+	ManifestConfirmed string `json:"manifest_confirmed,omitempty"`
+	// The device features that this agent lacks, and a refused certificate (the user must update).
+	Updates       []LocalUpdate `json:"updates,omitempty"`
+	UpdateRefused string        `json:"update_refused,omitempty"`
+	// The idle and confirmation limits (plan 35): the reason of a refused renewal, when the confirmation is due, and
+	// whether the owner confirms it with a login on this device (a user device).
+	RenewalRefused string `json:"renewal_refused,omitempty"`
+	ConfirmDue     string `json:"confirm_due,omitempty"`
+	UserDevice     bool   `json:"user_device,omitempty"`
+	// A configuration failed the dead-man check and was rolled back; the device did not join yet.
+	ConfigFailed bool `json:"config_failed,omitempty"`
+	NotJoined    bool `json:"not_joined,omitempty"`
+	// A disconnect by a user (ADR-0066): since when, by whom, and whether this device permits it.
+	Disconnected        string `json:"disconnected,omitempty"`
+	DisconnectedBy      string `json:"disconnected_by,omitempty"`
+	DisconnectPermitted bool   `json:"disconnect_permitted"`
+	// The documents that wait (plan 47): the number, the earliest deadline, and whether the device is restricted.
+	DocumentsWaiting    uint32 `json:"documents_waiting,omitempty"`
+	DocumentsDeadline   string `json:"documents_deadline,omitempty"`
+	DocumentsRestricted bool   `json:"documents_restricted,omitempty"`
+}
+
+type LocalExit struct {
+	Mode              string   `json:"mode"`
+	ExitNodes         []string `json:"exit_nodes"`
+	Selection         string   `json:"selection,omitempty"`
+	Active            string   `json:"active,omitempty"`
+	KillSwitch        bool     `json:"kill_switch,omitempty"`
+	BlockLocalNetwork bool     `json:"block_local_network,omitempty"`
+	Reason            string   `json:"reason,omitempty"`
+}
+
+type LocalUpdate struct {
+	Feature  string `json:"feature"`
+	Phase    string `json:"phase"`
+	Deadline string `json:"deadline,omitempty"`
 }
 
 type LocalCert struct {
@@ -252,6 +319,9 @@ type LocalTunnel struct {
 	// The path (release 0.25, plan 34): direct, relay (through the relays: server nodes) or none (no path yet).
 	Path   string   `json:"path,omitempty"`
 	Relays []string `json:"relays,omitempty"`
+	// The peers that use this host as a relay to this peer, and whether the peer is a server node.
+	RelayedPeers uint32 `json:"relayed_peers,omitempty"`
+	ServerNode   bool   `json:"server_node,omitempty"`
 }
 
 func (t *tools) deviceStatus(ctx context.Context, _ none) (DeviceStatus, error) {
@@ -270,9 +340,29 @@ func (t *tools) deviceStatus(ctx context.Context, _ none) (DeviceStatus, error) 
 	}
 	for _, tn := range st.GetTunnels() {
 		out.Tunnels = append(out.Tunnels, LocalTunnel{Peer: tn.GetName(), Overlay: tn.GetOverlayAddresses(),
-			Underlay: tn.GetUnderlayAddress(), Path: tn.GetPath(), Relays: tn.GetRelays()})
+			Underlay: tn.GetUnderlayAddress(), Path: tn.GetPath(), Relays: tn.GetRelays(),
+			RelayedPeers: tn.GetRelayedPeers(), ServerNode: tn.GetServerNode()})
 	}
-	switch d := st.GetDns(); {
+	d := st.GetDns()
+	out.DNSNames, out.DNSListen, out.DNSError, out.DNSResolved = d.GetNames(), d.GetListen(), d.GetError(), d.GetResolved()
+	if e := st.GetExit(); e != nil {
+		out.Exit = &LocalExit{Mode: e.GetMode(), ExitNodes: nonNil(e.GetExitNodes()), Selection: e.GetSelection(),
+			Active: e.GetActive(), KillSwitch: e.GetKillSwitch(), BlockLocalNetwork: e.GetBlockLocalNetwork(),
+			Reason: e.GetReason()}
+	}
+	for _, u := range st.GetUpdates() {
+		out.Updates = append(out.Updates, LocalUpdate{Feature: u.GetFeature(), Phase: u.GetPhase(),
+			Deadline: timeText(u.GetDeadlineMs())})
+	}
+	out.CustomSettings, out.ManifestConfirmed = st.GetCustomSettings(), timeText(st.GetManifestConfirmedMs())
+	out.UpdateRefused, out.RenewalRefused = st.GetUpdateRefused(), st.GetRenewalRefused()
+	out.ConfirmDue, out.UserDevice = timeText(st.GetConfirmDueMs()), st.GetUserDevice()
+	out.ConfigFailed, out.NotJoined = st.GetConfigFailed(), st.GetNotJoined()
+	out.Disconnected, out.DisconnectedBy = timeText(st.GetDisconnectedMs()), st.GetDisconnectedBy()
+	out.DisconnectPermitted = st.GetDisconnectPermitted()
+	out.DocumentsWaiting, out.DocumentsDeadline = st.GetDocumentsWaiting(), timeText(st.GetDocumentsDeadlineMs())
+	out.DocumentsRestricted = st.GetDocumentsRestricted()
+	switch {
 	case d == nil || d.GetMode() != "split":
 		out.DNS = "off: " + d.GetReason()
 	default:
@@ -289,6 +379,30 @@ type Whoami struct {
 	DeviceID     string   `json:"device_id"`
 	SessionUntil string   `json:"session_until,omitempty"`
 	StepUpUntil  string   `json:"step_up_until,omitempty"`
+	// Release 0.36 (question 348): the rest of the account view of the other frontends.
+	Network        string   `json:"network"`
+	OSUser         string   `json:"os_user,omitempty"`
+	HasCredentials bool     `json:"has_credentials"` // a passkey or TOTP
+	ReadOnly       string   `json:"read_only_reason,omitempty"`
+	SessionIssuer  string   `json:"session_issuer_node,omitempty"`
+	SessionIssued  string   `json:"session_issued,omitempty"`
+	SessionAuth    []string `json:"session_auth,omitempty"`
+	StepUpAuth     []string `json:"step_up_auth,omitempty"`
+	StepUpFor      string   `json:"step_up_change_set_hash,omitempty"` // hex: the step-up is only for this change set
+	SessionOSUser  string   `json:"session_os_user,omitempty"`
+	// The authentication settings of the network: the methods, the step-up for critical changes (any or webauthn),
+	// a step-up for each change set, the restriction of new devices for users, and the recommendations.
+	AuthMethods            []string `json:"auth_methods"`
+	StepUpCritical         string   `json:"step_up_critical,omitempty"`
+	StepUpEachChange       bool     `json:"step_up_each_change,omitempty"`
+	RestrictedForUsers     bool     `json:"restricted_for_users,omitempty"`
+	RecommendPasskeyStepUp bool     `json:"recommend_passkey_step_up,omitempty"`
+	RecommendEachChange    bool     `json:"recommend_each_change,omitempty"`
+	// OIDC (release 0.21): the IdPs of the network, the IdP of this user, when a login at the IdP is due, the lapse.
+	Idps        []string `json:"idps,omitempty"`
+	Idp         string   `json:"idp,omitempty"`
+	IdpLoginDue string   `json:"idp_login_due,omitempty"`
+	IdpLapse    string   `json:"idp_lapse,omitempty"`
 }
 
 func (t *tools) whoami(ctx context.Context, _ none) (Whoami, error) {
@@ -296,8 +410,16 @@ func (t *tools) whoami(ctx context.Context, _ none) (Whoami, error) {
 	if err != nil {
 		return Whoami{}, err
 	}
+	se := w.GetSession()
 	return Whoami{UserID: w.GetUserId(), Login: w.GetLogin(), Roles: nonNil(w.GetRoles()), DeviceID: w.GetDeviceId(),
-		SessionUntil: timeText(w.GetSession().GetExpiresMs()), StepUpUntil: timeText(w.GetSession().GetStepUpUntilMs())}, nil
+		SessionUntil: timeText(se.GetExpiresMs()), StepUpUntil: timeText(se.GetStepUpUntilMs()),
+		Network: w.GetNetworkName(), OSUser: w.GetOsUser(), HasCredentials: w.GetHasCredentials(),
+		ReadOnly: w.GetReadOnlyReason(), SessionIssuer: se.GetIssuerNodeId(), SessionIssued: timeText(se.GetIssuedMs()),
+		SessionAuth: se.GetAuth(), StepUpAuth: se.GetStepUpAuth(), StepUpFor: hex.EncodeToString(se.GetStepUpChangeSet()),
+		SessionOSUser: se.GetOsUser(), AuthMethods: nonNil(w.GetAuthMethods()), StepUpCritical: w.GetStepUpCritical(),
+		StepUpEachChange: w.GetStepUpEachChange(), RestrictedForUsers: w.GetRestrictedForUsers(),
+		RecommendPasskeyStepUp: w.GetRecommendPasskeyStepUp(), RecommendEachChange: w.GetRecommendEachChange(),
+		Idps: w.GetIdps(), Idp: w.GetIdp(), IdpLoginDue: timeText(w.GetIdpLoginDueMs()), IdpLapse: w.GetIdpLapse()}, nil
 }
 
 func nonNil(s []string) []string {
@@ -333,6 +455,42 @@ type Device struct {
 	ConfirmLimit string `json:"confirm_limit,omitempty"`
 	IdleReason   string `json:"idle_reason,omitempty"`
 	ConfirmDue   string `json:"confirm_due,omitempty"`
+	// Release 0.36 (question 348): the rest of the device line of the other frontends. The layers of the limits
+	// (network, user, profile, device), the own values of the device (inherit, off or a duration), the time when the
+	// device becomes idle.
+	IdleLayer    string `json:"idle_layer,omitempty"`
+	ConfirmLayer string `json:"confirm_layer,omitempty"`
+	OwnIdle      string `json:"own_idle_limit,omitempty"`
+	OwnConfirm   string `json:"own_confirm_limit,omitempty"`
+	IdleAt       string `json:"idle_at,omitempty"`
+	// The groups of the device itself (not of its owner or profile).
+	DeviceGroups []string `json:"device_groups,omitempty"`
+	// Auto-restricted (release 0.17) until this time.
+	RestrictedUntil string `json:"restricted_until,omitempty"`
+	// The last posture report: its time, the version of the agent, the key protection (tpm, host, none), the time of
+	// a disconnect by the user, and the kill switch of Android (always-on VPN, block connections without VPN).
+	PostureReported string             `json:"posture_reported,omitempty"`
+	AgentVersion    string             `json:"agent_version,omitempty"`
+	KeyProtection   string             `json:"key_protection,omitempty"`
+	Disconnected    string             `json:"disconnected,omitempty"`
+	AndroidVpn      *AndroidKillSwitch `json:"android_kill_switch,omitempty"`
+}
+
+// AndroidKillSwitch is the kill switch of Android that the device reports (release 0.35).
+type AndroidKillSwitch struct {
+	AlwaysOn bool `json:"always_on"`
+	Lockdown bool `json:"block_without_vpn"`
+}
+
+// ownLimit is the own limit of a device, a user or a profile: -1 inherits, 0 is off.
+func ownLimit(ms int64) string {
+	switch {
+	case ms < 0:
+		return "inherit"
+	case ms == 0:
+		return "off"
+	}
+	return admin.LimitText(ms)
 }
 
 type DeviceList struct {
@@ -352,7 +510,15 @@ func (t *tools) listDevices(ctx context.Context, _ none) (DeviceList, error) {
 			CustomSettings: d.GetCustomSettings(), Unmanaged: d.GetUnmanagedLifetimeMs() > 0, ServerNode: d.GetServerNode(),
 			LastSeen: timeText(d.GetLastSeenMs()), OnlineVia: d.GetSeenVia(), OidcUnconfirmed: d.GetOidcUnconfirmed(),
 			IdleLimit: limitText(d.GetIdleLimitMs()), ConfirmLimit: limitText(d.GetConfirmLimitMs()),
-			IdleReason: d.GetIdleReason(), ConfirmDue: timeText(d.GetConfirmDueMs())})
+			IdleReason: d.GetIdleReason(), ConfirmDue: timeText(d.GetConfirmDueMs()), IdleLayer: d.GetIdleLayer(),
+			ConfirmLayer: d.GetConfirmLayer(), OwnIdle: ownLimit(d.GetOwnIdleMs()), OwnConfirm: ownLimit(d.GetOwnConfirmMs()),
+			IdleAt: timeText(d.GetIdleAtMs()), DeviceGroups: d.GetDeviceGroups(),
+			RestrictedUntil: timeText(d.GetRestrictedUntilMs()), PostureReported: timeText(d.GetPostureReportedMs()),
+			AgentVersion: d.GetAgentVersion(), KeyProtection: d.GetKeyProtection(),
+			Disconnected: timeText(d.GetDisconnectedMs())})
+		if v := d.GetAndroidVpn(); v != nil {
+			out.Devices[len(out.Devices)-1].AndroidVpn = &AndroidKillSwitch{AlwaysOn: v.GetAlwaysOn(), Lockdown: v.GetLockdown()}
+		}
 	}
 	return out, nil
 }
@@ -364,6 +530,18 @@ type User struct {
 	Roles       []string `json:"roles"`
 	State       string   `json:"state"`
 	DisplayName string   `json:"display_name,omitempty"` // only with -show names (plans/22)
+	Removed     string   `json:"removed,omitempty"`      // a removed user (release 0.17): the time
+	// The OIDC account (release 0.21): the IdP, the value of its key claim, when the account was linked and last seen,
+	// the lapse (why the IdP does not confirm it), and whether a refresh is due.
+	Idp          string `json:"idp,omitempty"`
+	IdpKey       string `json:"idp_key,omitempty"`
+	IdpAccountAt string `json:"idp_account_at,omitempty"`
+	IdpSeenAt    string `json:"idp_seen_at,omitempty"`
+	IdpLapse     string `json:"idp_lapse,omitempty"`
+	IdpRefresh   bool   `json:"idp_refresh,omitempty"`
+	// The own limits of the user (release 0.28): inherit, off or a duration.
+	IdleLimit    string `json:"idle_limit,omitempty"`
+	ConfirmLimit string `json:"confirm_limit,omitempty"`
 }
 
 type UserList struct {
@@ -377,7 +555,10 @@ func (t *tools) listUsers(ctx context.Context, _ none) (UserList, error) {
 	}
 	out := UserList{Users: []User{}}
 	for _, u := range us {
-		user := User{Login: u.GetLogin(), ID: u.GetId(), Roles: nonNil(u.GetRoles()), State: u.GetState()}
+		user := User{Login: u.GetLogin(), ID: u.GetId(), Roles: nonNil(u.GetRoles()), State: u.GetState(),
+			Removed: timeText(u.GetRemovedMs()), Idp: u.GetIdp(), IdpKey: u.GetIdpKey(),
+			IdpAccountAt: timeText(u.GetIdpAccountAtMs()), IdpSeenAt: timeText(u.GetIdpSeenAtMs()), IdpLapse: u.GetIdpLapse(),
+			IdpRefresh: u.GetIdpRefresh(), IdleLimit: ownLimit(u.GetIdleMs()), ConfirmLimit: ownLimit(u.GetConfirmMs())}
 		if t.o.Show["names"] {
 			user.DisplayName = u.GetDisplayName()
 		}
@@ -394,6 +575,10 @@ type Group struct {
 	Devices     []string `json:"devices"` // device names
 	Nodes       []string `json:"server_nodes"`
 	Description string   `json:"description,omitempty"`
+	// An IdP-managed group (release 0.21): the IdP, its value, and whether each membership is a proposal (0.23).
+	Idp        string `json:"idp,omitempty"`
+	IdpValue   string `json:"idp_value,omitempty"`
+	IdpApprove bool   `json:"idp_approve,omitempty"`
 }
 
 type GroupList struct {
@@ -408,7 +593,8 @@ func (t *tools) listGroups(ctx context.Context, _ none) (GroupList, error) {
 	out := GroupList{Groups: []Group{}}
 	for _, g := range gs {
 		out.Groups = append(out.Groups, Group{Name: g.GetName(), ID: g.GetId(), Members: g.GetMemberCount(),
-			Users: nonNil(g.GetUsers()), Devices: nonNil(g.GetDevices()), Nodes: nonNil(g.GetNodes()), Description: g.GetDescription()})
+			Users: nonNil(g.GetUsers()), Devices: nonNil(g.GetDevices()), Nodes: nonNil(g.GetNodes()), Description: g.GetDescription(),
+			Idp: g.GetIdp(), IdpValue: g.GetIdpValue(), IdpApprove: g.GetIdpApprove()})
 	}
 	return out, nil
 }
@@ -483,6 +669,12 @@ type AuditEvent struct {
 	Actor   string `json:"actor"`
 	Target  string `json:"target,omitempty"`
 	Details string `json:"details,omitempty"`
+	// Release 0.36 (question 348): the ID, the node that wrote it, and the place in the hash chain (F22; hex).
+	ID       string `json:"id"`
+	Node     string `json:"node_id,omitempty"`
+	Seq      uint64 `json:"seq,omitempty"`
+	Hash     string `json:"hash,omitempty"`
+	PrevHash string `json:"prev_hash,omitempty"`
 }
 
 type AuditList struct {
@@ -506,7 +698,8 @@ func (t *tools) auditEvents(ctx context.Context, in AuditInput) (AuditList, erro
 		// Text of other parties goes to the AI: no control characters (F32 of the security review).
 		out.Events = append(out.Events, AuditEvent{Time: timeText(e.GetTimeMs()), Action: textsafe.Clean(e.GetAction()),
 			Actor: textsafe.Clean(e.GetActor()), Target: textsafe.Clean(e.GetTarget()),
-			Details: textsafe.Clean(e.GetDetailsJson())})
+			Details: textsafe.Clean(e.GetDetailsJson()), ID: e.GetId(), Node: e.GetNodeId(), Seq: e.GetSeq(),
+			Hash: hex.EncodeToString(e.GetHash()), PrevHash: hex.EncodeToString(e.GetPrevHash())})
 	}
 	return out, nil
 }
@@ -521,6 +714,9 @@ type Revision struct {
 	Applied    string `json:"applied"`
 	Author     string `json:"author"`
 	Reversible bool   `json:"reversible"`
+	// The hash chain (hex): the hash of this revision and of the one before.
+	Hash     string `json:"hash"`
+	PrevHash string `json:"prev_hash"`
 }
 
 type RevisionList struct {
@@ -538,10 +734,16 @@ func (t *tools) revisions(ctx context.Context, in RevisionsInput) (RevisionList,
 	}
 	out := RevisionList{Revisions: []Revision{}}
 	for _, r := range rs {
-		out.Revisions = append(out.Revisions, Revision{Number: r.GetNumber(), ChangeSet: r.GetChangeSetId(),
-			Applied: timeText(r.GetAppliedMs()), Author: r.GetAuthorLogin(), Reversible: r.GetReversible()})
+		out.Revisions = append(out.Revisions, revision(r))
 	}
 	return out, nil
+}
+
+// revision is the line of a revision.
+func revision(r *apiv1.Revision) Revision {
+	return Revision{Number: r.GetNumber(), ChangeSet: r.GetChangeSetId(), Applied: timeText(r.GetAppliedMs()),
+		Author: r.GetAuthorLogin(), Reversible: r.GetReversible(), Hash: hex.EncodeToString(r.GetHash()),
+		PrevHash: hex.EncodeToString(r.GetPrevHash())}
 }
 
 type Proposal struct {
@@ -601,6 +803,21 @@ type ServerNode struct {
 	// Plan 26: the groups of the admin and strict outbound rules.
 	Groups         []string `json:"groups"`
 	StrictOutbound bool     `json:"strict_outbound,omitempty"`
+	// Release 0.36 (question 348): the rest of the node view of the other frontends.
+	ID           string   `json:"id"`
+	IPv4         string   `json:"ipv4,omitempty"`
+	APIEndpoints []string `json:"api_endpoints,omitempty"`
+	Relay        bool     `json:"relay,omitempty"`
+	SignerState  string   `json:"signer_state,omitempty"`
+	// The CA of the node: the end of the current one and of the next one, and whether a rotation waits for the
+	// approval of the root (`magrathea admin node ca approve`).
+	CAValidUntil     string `json:"ca_valid_until,omitempty"`
+	NextCAValidUntil string `json:"next_ca_valid_until,omitempty"`
+	CAProposed       bool   `json:"ca_rotation_proposed,omitempty"`
+	// The node keys (plan 38): since when, whether a new key was requested, and whether new keys wait for the root.
+	KeysSince     string `json:"keys_since,omitempty"`
+	KeysRequested bool   `json:"keys_requested,omitempty"`
+	KeysProposed  bool   `json:"keys_proposed,omitempty"`
 }
 
 // ServerNodes is the result of list_server_nodes.
@@ -610,6 +827,30 @@ type ServerNodes struct {
 	VoterTarget     uint32       `json:"voter_target"`
 	Warnings        []string     `json:"warnings,omitempty"`
 	Recommendation  string       `json:"recommendation,omitempty"`
+	// Release 0.36 (question 348): the node that answered and the settings of the network.
+	AnsweredBy      string   `json:"answered_by"`
+	Fingerprint     string   `json:"fingerprint,omitempty"` // the network fingerprint (`server join -fingerprint`)
+	ManifestVersion uint64   `json:"manifest_version"`
+	OfflineRoot     bool     `json:"offline_root,omitempty"`
+	Staleness       string   `json:"staleness,omitempty"` // of the node that answered
+	IssueAnomalies  []string `json:"issue_anomalies,omitempty"`
+	// The settings: replica staleness (the outage budget of the profile, off, or a duration), server nodes as
+	// gateways, unmanaged devices, the device lifecycle, backups, the audit log, the presence view, and the network
+	// defaults of the idle and confirmation limits.
+	MaxReplicaStaleness string   `json:"max_replica_staleness"`
+	NodeRouting         bool     `json:"node_routing,omitempty"`
+	UnmanagedMax        string   `json:"unmanaged_max_lifetime,omitempty"`
+	Restricted          string   `json:"auto_restricted,omitempty"`
+	PendingExpiry       string   `json:"pending_expiry,omitempty"`
+	RestrictedForUsers  bool     `json:"restricted_for_users,omitempty"`
+	BackupRecipients    []string `json:"backup_recipients,omitempty"`
+	AuditRetention      string   `json:"audit_retention,omitempty"`
+	Presence            bool     `json:"presence,omitempty"`
+	IdleUser            string   `json:"idle_user,omitempty"`
+	IdleService         string   `json:"idle_service,omitempty"`
+	ConfirmUser         string   `json:"confirm_user,omitempty"`
+	ConfirmService      string   `json:"confirm_service,omitempty"`
+	IdleStarted         bool     `json:"idle_started,omitempty"`
 }
 
 func (t *tools) serverNodes(ctx context.Context, _ none) (ServerNodes, error) {
@@ -618,11 +859,31 @@ func (t *tools) serverNodes(ctx context.Context, _ none) (ServerNodes, error) {
 		return ServerNodes{}, err
 	}
 	out := ServerNodes{Nodes: []ServerNode{}, VoterManagement: r.GetVoterManagement(), VoterTarget: r.GetVoterTarget(),
-		Warnings: r.GetWarnings()}
+		Warnings: r.GetWarnings(), AnsweredBy: r.GetAnsweredBy(), Fingerprint: r.GetFingerprint(),
+		ManifestVersion: r.GetManifestVersion(), OfflineRoot: r.GetOfflineRoot(), Staleness: limitText(r.GetStalenessMs()),
+		IssueAnomalies: r.GetIssueAnomalies(), NodeRouting: r.GetNodeRouting(),
+		UnmanagedMax: limitText(r.GetUnmanagedMaxLifetimeMs()), Restricted: limitText(r.GetRestrictedMs()),
+		PendingExpiry: limitText(r.GetPendingExpiryMs()), RestrictedForUsers: r.GetRestrictedForUsers(),
+		BackupRecipients: r.GetBackupRecipients(), AuditRetention: limitText(r.GetAuditRetentionMs()),
+		Presence: r.GetPresence(), IdleUser: limitText(r.GetIdleUserMs()), IdleService: limitText(r.GetIdleServiceMs()),
+		ConfirmUser: limitText(r.GetConfirmUserMs()), ConfirmService: limitText(r.GetConfirmServiceMs()),
+		IdleStarted: r.GetIdleStarted()}
+	switch ms := r.GetMaxReplicaStalenessMs(); {
+	case ms == 0:
+		out.MaxReplicaStaleness = "the outage budget of the profile"
+	case ms < 0:
+		out.MaxReplicaStaleness = "off"
+	default:
+		out.MaxReplicaStaleness = admin.LimitText(ms)
+	}
 	for _, n := range r.GetNodes() {
 		out.Nodes = append(out.Nodes, ServerNode{Name: n.GetName(), Role: n.GetRole(), Raft: n.GetRaft(),
 			Leader: n.GetLeader(), Version: n.GetVersion(), Credentials: n.GetCredentials(), Groups: nonNil(n.GetGroups()),
-			StrictOutbound: n.GetStrictOutbound()})
+			StrictOutbound: n.GetStrictOutbound(), ID: n.GetId(), IPv4: n.GetIp4(), APIEndpoints: n.GetApiEndpoints(),
+			Relay: n.GetRelay(), SignerState: n.GetSignerState(), CAValidUntil: timeText(n.GetCaNotAfterMs()),
+			NextCAValidUntil: timeText(n.GetNextCaNotAfterMs()), CAProposed: len(n.GetProposedCa()) > 0,
+			KeysSince: timeText(n.GetKeysSinceMs()), KeysRequested: n.GetKeysRequested(),
+			KeysProposed: n.GetProposedKeys() != nil})
 	}
 	if rec := r.GetRecommendation(); rec != nil {
 		out.Recommendation = fmt.Sprintf("promote %s: %s", rec.GetPromote(), rec.GetReason())
@@ -1135,6 +1396,12 @@ type Features struct {
 	Enabled        []string          `json:"enabled_node_features"`
 	Waiting        []WaitingFeature  `json:"waiting_node_features"`
 	DeviceFeatures []DeviceFeature   `json:"device_features"`
+	// The settings of the device features (plan 23): the quota, the grace period, the active devices that the quota
+	// counts, and the time of the last step.
+	QuotaPercent  uint32 `json:"quota_percent"`
+	Grace         string `json:"grace,omitempty"`
+	ActiveDevices uint32 `json:"active_devices"`
+	LastStep      string `json:"last_step,omitempty"`
 }
 
 type WaitingFeature struct {
@@ -1147,6 +1414,12 @@ type DeviceFeature struct {
 	Phase       string `json:"phase"`
 	DevicesWith uint32 `json:"devices_with"`
 	Deadline    string `json:"deadline,omitempty"`
+	// Release 0.36 (question 348): held by an admin, the start of the notice, the time of the enable, and the names
+	// of active devices without the feature (at most 50).
+	Held    bool     `json:"held,omitempty"`
+	Notice  string   `json:"notice,omitempty"`
+	Enabled string   `json:"enabled,omitempty"`
+	Lacking []string `json:"lacking_devices,omitempty"`
 }
 
 func (t *tools) getFeatures(ctx context.Context, _ none) (Features, error) {
@@ -1171,8 +1444,11 @@ func (t *tools) getFeatures(ctx context.Context, _ none) (Features, error) {
 	}
 	for _, d := range f.GetDeviceFeatures() {
 		out.DeviceFeatures = append(out.DeviceFeatures, DeviceFeature{Name: d.GetName(), Phase: d.GetPhase(),
-			DevicesWith: d.GetDevicesWith(), Deadline: timeText(d.GetDeadlineMs())})
+			DevicesWith: d.GetDevicesWith(), Deadline: timeText(d.GetDeadlineMs()), Held: d.GetHeld(),
+			Notice: timeText(d.GetNoticeMs()), Enabled: timeText(d.GetEnabledMs()), Lacking: d.GetLackingDevices()})
 	}
+	out.QuotaPercent, out.Grace = f.GetQuotaPercent(), limitText(f.GetGraceMs())
+	out.ActiveDevices, out.LastStep = f.GetActiveDevices(), timeText(f.GetStepMs())
 	return out, nil
 }
 
@@ -1246,6 +1522,20 @@ type Document struct {
 	Accepted   uint32 `json:"accepted"`
 	Waiting    uint32 `json:"waiting"`
 	Restricted uint32 `json:"restricted_users"`
+	// Release 0.36 (question 348): the hash of the current version (hex), the time of its publication, the grace
+	// period of a required document, and how long an acceptance is valid (empty: no end).
+	Hash        string `json:"hash"`
+	Published   string `json:"published,omitempty"`
+	Grace       string `json:"grace,omitempty"`
+	AcceptValid string `json:"acceptance_valid,omitempty"`
+}
+
+// document is the Document of the API without the counts.
+func document(d *apiv1.Document) Document {
+	return Document{ID: d.GetId(), Type: d.GetType(), Title: d.GetTitle(), Version: d.GetVersion(),
+		Required: d.GetRequired(), Retired: d.GetRetiredMs() > 0, Hash: hex.EncodeToString(d.GetHash()),
+		Published: timeText(d.GetPublishedMs()), Grace: limitText(d.GetGraceMs()),
+		AcceptValid: limitText(d.GetAcceptValidMs())}
 }
 
 type Documents struct {
@@ -1259,10 +1549,9 @@ func (t *tools) consentList(ctx context.Context, _ none) (Documents, error) {
 	}
 	out := Documents{Documents: []Document{}}
 	for _, s := range ds {
-		d := s.GetDocument()
-		out.Documents = append(out.Documents, Document{ID: d.GetId(), Type: d.GetType(), Title: d.GetTitle(),
-			Version: d.GetVersion(), Required: d.GetRequired(), Retired: d.GetRetiredMs() > 0, Accepted: s.GetAccepted(),
-			Waiting: s.GetWaiting(), Restricted: s.GetRestrictedDevices()})
+		d := document(s.GetDocument())
+		d.Accepted, d.Waiting, d.Restricted = s.GetAccepted(), s.GetWaiting(), s.GetRestrictedDevices()
+		out.Documents = append(out.Documents, d)
 	}
 	return out, nil
 }
@@ -1277,6 +1566,14 @@ type ConsentRecord struct {
 	Device  string `json:"device"`
 	Action  string `json:"action"`
 	Version uint32 `json:"version"`
+	// Release 0.36: the hash of the text that the person saw (hex), and when the network recorded it.
+	Hash     string `json:"hash"`
+	Recorded string `json:"recorded,omitempty"`
+	// The proof of an acceptance (plan 47 §4.5, as `magrathea consent export`; hex): the signed body, the signature
+	// of the device key, and the public key of the device.
+	AcceptanceBody      string `json:"acceptance_body,omitempty"`
+	AcceptanceSignature string `json:"acceptance_signature,omitempty"`
+	DevicePubkey        string `json:"device_pubkey,omitempty"`
 }
 
 type ConsentWaiting struct {
@@ -1298,12 +1595,15 @@ func (t *tools) consentStatus(ctx context.Context, in ConsentInput) (ConsentStat
 		return ConsentStatus{}, err
 	}
 	d := st.GetDocument()
-	out := ConsentStatus{Document: Document{ID: d.GetId(), Type: d.GetType(), Title: d.GetTitle(), Version: d.GetVersion(),
-		Required: d.GetRequired(), Retired: d.GetRetiredMs() > 0}, Text: d.GetText(), Records: []ConsentRecord{},
-		Waiting: []ConsentWaiting{}}
+	out := ConsentStatus{Document: document(d), Text: d.GetText(), Records: []ConsentRecord{}, Waiting: []ConsentWaiting{}}
 	for _, r := range st.GetRecords() {
 		out.Records = append(out.Records, ConsentRecord{Time: time.UnixMilli(r.GetTimeMs()).UTC().Format(time.RFC3339),
-			Login: r.GetLogin(), Device: r.GetDeviceName(), Action: r.GetAction(), Version: r.GetVersion()})
+			Login: r.GetLogin(), Device: r.GetDeviceName(), Action: r.GetAction(), Version: r.GetVersion(),
+			Hash: hex.EncodeToString(r.GetHash()), Recorded: timeText(r.GetRecordedMs()),
+			AcceptanceBody: hex.EncodeToString(r.GetAcceptance().GetBody()), DevicePubkey: hex.EncodeToString(r.GetDevicePubkey())})
+		if sig := r.GetAcceptance().GetSignatures(); len(sig) > 0 {
+			out.Records[len(out.Records)-1].AcceptanceSignature = hex.EncodeToString(sig[0].GetSignature())
+		}
 	}
 	for _, w := range st.GetWaiting() {
 		cw := ConsentWaiting{Login: w.GetLogin(), Restricted: w.GetRestricted()}

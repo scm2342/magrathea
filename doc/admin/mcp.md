@@ -19,6 +19,12 @@ Example configuration of an MCP client:
   `get_features` (the versions and the feature gate, release 0.19), `consent_list_documents` and `consent_status`
   (the documents and who accepted them, release 0.35; an AI tool can not accept), and the telemetry of a server node:
   `get_metrics`, `tail_logs`, `get_traces`.
+- Release 0.36: MCP shows all information that the other frontends show, except the sensitive fields (refer to
+  "Privacy"). More fields in the tools above (for example the agent version, the key protection and the Android kill
+  switch in `list_devices`; the CA, the node keys and the settings of the network in `list_server_nodes`; all of the
+  status of the tray in `device_status`), and the read tools `list_profiles`, `get_rollout`, `list_idps`,
+  `list_idp_groups`, `get_scim_state`, `list_edges`, `list_access_requests`, `get_webhook`, `get_revision`,
+  `list_own_documents` and `list_own_credentials`.
 - Analyze tools: `explain_reachability` ("can laptop reach db on tcp/22?": the Nebula rules and the policy lines
   that permit it, or the reason why not) and `preview_policy` (the effects and the risk class of a policy draft;
   nothing changes).
@@ -60,8 +66,11 @@ where it comes from (`mcp: <client name>`, a name that the client sets). The rul
 ## Privacy
 
 - `magrathea mcp -local`: only the state of this device (`device_status`), without a login.
-- The display names of users are hidden; `-show names` shows them to the AI.
-- Secrets (keys, the values of join tokens) never go through MCP.
+- The display names of users, and the name that a person claims in an access request, are hidden; `-show names`
+  shows them to the AI. The email address that a person claims in an access request is hidden; `-show email` shows
+  it (`-show names,email` shows both).
+- Secrets never go through MCP: keys, the values of join tokens, the client secrets of IdPs, the SCIM tokens, and the
+  URL and the secret of the webhook (`get_webhook` only tells whether one is set: a URL can contain a token).
 
 The VM test `mcp` covers the read, analyze and propose tools, the join token and `-local`; the work with a real AI
 tool is not tested.

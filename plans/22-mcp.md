@@ -91,7 +91,11 @@ are the sensitive fields:
 A test of `internal/mcp` (`TestParity`) walks each message of the read responses that MCP uses, and fails for a
 field that MCP does not read and that is not in its list of exceptions (the sensitive fields, and the fields that
 MCP shows in another form, with the reason). Thus a new field of the API is a decision: MCP shows it, or the list
-says why not.
+says why not. Technical default: the test looks for the getter of the field (`GetAgentVersion()`) in the source of
+the package; a getter of the same name in another message also counts (a limit of the test). The walk stops at the
+messages of other packages (the operations of the state machine, the signed bodies). `TestParityTools` checks the
+new tools and that the sensitive values do not come out. `-show email` (release 0.36) shows the email address that a
+person claims in an access request.
 
 The tools of 0.36: more fields in `list_devices` (the agent version, the key protection, the kill switch of
 Android, the restriction, the disconnection, the limits and their layers), `list_users`, `list_groups`,

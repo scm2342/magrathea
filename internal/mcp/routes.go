@@ -25,6 +25,7 @@ type GatewayInfo struct {
 	Weight     uint32 `json:"weight"`
 	State      string `json:"state"`
 	ServerNode bool   `json:"server_node,omitempty"` // plan 27
+	ID         string `json:"id"`                    // the ID of the device or of the server node
 }
 
 type RouteList struct {
@@ -42,7 +43,7 @@ func (t *tools) listRoutes(ctx context.Context, _ none) (RouteList, error) {
 			Gateways: []GatewayInfo{}}
 		for _, g := range r.GetGateways() {
 			ri.Gateways = append(ri.Gateways, GatewayInfo{Device: g.GetDeviceName(), Owner: g.GetOwner(), Weight: g.GetWeight(),
-				State: g.GetState(), ServerNode: g.GetServerNode()})
+				State: g.GetState(), ServerNode: g.GetServerNode(), ID: g.GetDeviceId() + g.GetNodeId()})
 		}
 		out.Routes = append(out.Routes, ri)
 	}
@@ -55,10 +56,13 @@ type ExitNodeInfo struct {
 	Owner      string `json:"owner,omitempty"`
 	State      string `json:"state"`
 	ServerNode bool   `json:"server_node,omitempty"` // plan 27
+	ID         string `json:"id"`                    // the ID of the exit node
+	HostID     string `json:"host_id"`               // the ID of the device or of the server node
 }
 
 type ExitOffer struct {
 	Target            string   `json:"target"` // profile:<name> or group:<name>
+	TargetID          string   `json:"target_id"`
 	Mode              string   `json:"mode"`
 	ExitNodes         []string `json:"exit_nodes"`
 	KillSwitch        string   `json:"kill_switch"`
@@ -78,10 +82,11 @@ func (t *tools) listExitNodes(ctx context.Context, _ none) (ExitNodeList, error)
 	out := ExitNodeList{ExitNodes: []ExitNodeInfo{}, Offers: []ExitOffer{}}
 	for _, e := range l.GetExitNodes() {
 		out.ExitNodes = append(out.ExitNodes, ExitNodeInfo{Name: e.GetName(), Device: e.GetDeviceName(), Owner: e.GetOwner(),
-			State: e.GetState(), ServerNode: e.GetServerNode()})
+			State: e.GetState(), ServerNode: e.GetServerNode(), ID: e.GetId(), HostID: e.GetDeviceId() + e.GetNodeId()})
 	}
 	for _, o := range l.GetOffers() {
-		out.Offers = append(out.Offers, ExitOffer{Target: o.GetTargetKind() + ":" + o.GetTargetName(), Mode: o.GetMode(),
+		out.Offers = append(out.Offers, ExitOffer{Target: o.GetTargetKind() + ":" + o.GetTargetName(), TargetID: o.GetTargetId(),
+			Mode:      o.GetMode(),
 			ExitNodes: append([]string{}, o.GetExitNodes()...), KillSwitch: o.GetKillSwitch(),
 			BlockLocalNetwork: o.GetBlockLocalNetwork()})
 	}
@@ -260,6 +265,7 @@ type SettingEntry struct {
 	Value    string `json:"value,omitempty"` // JSON
 	Rule     string `json:"rule,omitempty"`
 	Priority int32  `json:"priority,omitempty"`
+	TargetID string `json:"target_id,omitempty"` // the ID of the profile, group or device
 }
 
 type EffectiveSetting struct {
@@ -287,7 +293,7 @@ func (t *tools) listSettings(ctx context.Context, in SettingsInput) (SettingList
 			layer += ":" + e.GetTargetName()
 		}
 		out.Entries = append(out.Entries, SettingEntry{Layer: layer, Key: e.GetKey(), Value: e.GetValue(), Rule: e.GetRule(),
-			Priority: e.GetPriority()})
+			Priority: e.GetPriority(), TargetID: e.GetTargetId()})
 	}
 	for _, e := range l.GetEffective() {
 		out.Effective = append(out.Effective, EffectiveSetting{Key: e.GetKey(), Value: e.GetValue(), Rule: e.GetRule(), Source: e.GetSource()})
