@@ -158,12 +158,14 @@ packages update through the package manager (plan 09).
 | b | 0.34 | nfpm: the deb packages `magrathea` and `magrathea-agent`, the scripts, the check against `contrib/` | the VM tests `pkg-debian` and `pkg-ubuntu` |
 | c | 0.34 | the rpm packages; SELinux | the VM test `pkg-fedora` (enforcing) |
 | d | 0.34 | the apk package, the OpenRC service | the VM test `pkg-alpine` |
-| e | 0.34 | the desktop files, AppStream, the release (`dist/`, `SHA256SUMS`, the SBOMs, the release tool) | `appstreamcli validate`; the check of the release tool |
-| f | 0.34 | the spike of the plugin (§3.2), ADR-0072, then the plugin and the profile | the VM test `nm-plugin` |
-| g | 0.34 | the self-update: the design and its questions, then the code | to be decided with the design |
+| e | 0.35 | the desktop files, AppStream, the release (`dist/`, `SHA256SUMS`, the SBOMs, the release tool) | `appstreamcli validate`; the check of the release tool |
+| f | 0.35 | the spike of the plugin (§3.2), ADR-0072, then the plugin and the profile | the VM test `nm-plugin` |
+| g | 0.35 | the self-update: the design and its questions, then the code | to be decided with the design |
 
-All parts are in release 0.34 (the owner, 2026-12-03, question 306). The steps go in the order of the table;
-after step g, a security round (the skill `security-round`) as in the releases 0.30 to 0.33, then the release.
+Release 0.34 has the steps a to d and the findings of the review of the GUI; the steps e to g go into release 0.35
+(the owner, 2026-12-04, question 306; first all parts were in 0.34). The packages of 0.34 are not in the signed
+release yet (step e): users build them with Nix. Before each release, a security round (the skill `security-round`)
+as in the releases 0.30 to 0.33. The steps go in the order of the table.
 
 Done (2026-12-03): step a. `nix/tests/lib/foreign.nix` has the pinned images (Debian 13: the build 20261130-2678,
 the SHA-512 of its `SHA512SUMS`), the module of the host node and the Python helpers (an overlay of the image, a

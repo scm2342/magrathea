@@ -1005,6 +1005,8 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      1.9.7; Repology, 2026-12-03). The packages contain the bundled Nebula.
 306. ~~The releases of Phase 8a~~ (42): **Decision (2026-12-03, the owner):** one release 0.34 with all parts (the
      packages, the NetworkManager plugin, the self-update), not three releases (the draft of plan 42 had 0.34 to 0.36).
+     **Changed (2026-12-04, the owner):** 0.34 has the steps a to d (the packages for Debian, Ubuntu, Fedora and
+     Alpine) and the findings of the review of the GUI; the steps e to g go into 0.35.
 307. ~~The signature of the packages~~ (42, ADR-0071): **Decision (2026-12-03, the owner):** only the minisign
      signature of `SHA256SUMS`, as the tarballs; no package signature and no new key. Alpine users verify
      `SHA256SUMS` and use `apk add --allow-untrusted` (the recommendation was a signed apk with one more offline key).

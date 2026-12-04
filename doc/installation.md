@@ -25,7 +25,7 @@ the installation, refer to [Getting started](getting-started.md) or [Server node
 
 | Way | For | Start at boot | Command |
 |-----|-----|---------------|---------|
-| **Linux package** (release 0.34) | devices on Debian 13, Ubuntu 24.04, Fedora 43 and Alpine 3.23 | yes | `sudo apt install ./magrathea_<version>_amd64.deb`, `sudo dnf install ./magrathea-<version>-1.x86_64.rpm`, `apk add --allow-untrusted ./magrathea-agent_<version>_x86_64.apk` |
+| **Linux package** (release 0.34) | devices on Debian 13, Ubuntu 24.04, Fedora 43 and Alpine 3.23 | yes | build with Nix (0.34; in the release from 0.35), then `sudo apt install ./magrathea_<version>_amd64.deb`, `sudo dnf install ./magrathea-<version>-1.x86_64.rpm`, `apk add --allow-untrusted ./magrathea-agent_<version>_x86_64.apk` |
 | **NixOS module** | NixOS hosts | yes | `services.magrathea.server.enable` or `services.magrathea.agent.enable` |
 | **systemd installation** | other Linux hosts that must always be connected; all server nodes | yes | `sudo magrathea install [-server]` |
 | **`magrathea up`** | one user on a laptop, a test; no installation, no systemd | no | `sudo magrathea up` |
@@ -57,14 +57,17 @@ cd magrathea-0.25.0-linux-amd64
 
 ## The Linux packages (release 0.34)
 
-The release has deb and rpm packages for the devices (plan 42, ADR-0071): `magrathea` (the full build: the agent,
-the tray, the web GUI, the TUI and the admin commands) and `magrathea-agent` (the minimal build, below). Only one of
-them can be on a host. Verify `SHA256SUMS` as above (the packages have no signature of their own; the minisign
-signature of `SHA256SUMS` covers them), then:
+There are deb and rpm packages for the devices (plan 42, ADR-0071): `magrathea` (the full build: the agent, the
+tray, the web GUI, the TUI and the admin commands) and `magrathea-agent` (the minimal build, below). Only one of
+them can be on a host.
+
+In release 0.34, the packages are not in the signed release (they come in release 0.35, with `SHA256SUMS`). Build
+them from the tag of the release with Nix, for amd64 only; their version has the suffix `~dev` (`_pre1` for apk):
 
 ```sh
-sudo apt install ./magrathea_0.34.0_amd64.deb          # Debian, Ubuntu; or ./magrathea-agent_0.34.0_amd64.deb
-sudo dnf install ./magrathea-0.34.0-1.x86_64.rpm       # Fedora; or ./magrathea-agent-0.34.0-1.x86_64.rpm
+nix build --no-link --print-out-paths 'git+<repository>?ref=refs/tags/v0.34.0#linux-packages'
+sudo apt install ./magrathea_0.34.0~dev_amd64.deb      # Debian, Ubuntu; or ./magrathea-agent_0.34.0~dev_amd64.deb
+sudo dnf install ./magrathea-0.34.0~dev-1.x86_64.rpm   # Fedora; or ./magrathea-agent-0.34.0~dev-1.x86_64.rpm
 ```
 
 The packages need polkit (`polkitd` on Debian and Ubuntu, `polkit` on Fedora; the package manager installs it): the
@@ -73,12 +76,12 @@ image of Fedora 43 does not have it.
 
 ### Alpine (OpenRC)
 
-Alpine has no systemd: it gets only the minimal build, as the apk package `magrathea-agent` (question 302). Verify
-`SHA256SUMS` first: the package has no signature that `apk` knows, so `apk` installs it only with
-`--allow-untrusted`, and the check of `SHA256SUMS` is your only check of the file.
+Alpine has no systemd: it gets only the minimal build, as the apk package `magrathea-agent` (question 302). The
+package has no signature that `apk` knows, so `apk` installs it only with `--allow-untrusted`. From release 0.35, the
+check of `SHA256SUMS` is your only check of the file; in 0.34, you build it yourself (above).
 
 ```sh
-apk add --allow-untrusted ./magrathea-agent_0.34.0_x86_64.apk
+apk add --allow-untrusted ./magrathea-agent_0.34.0_pre1_x86_64.apk
 magrathea-join <join file>                  # through the running agent; or -yes -name <device>
 ```
 
