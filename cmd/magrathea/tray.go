@@ -16,6 +16,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"os/user"
 	"path/filepath"
 	"strings"
 	"sync"
@@ -123,8 +124,43 @@ func (t *trayApp) run() error {
 		}
 		t.mu.Unlock()
 	}()
+	t.syncProfile(ctx, bus)
 	return tray.Run(ctx, t, bus, actions, tray.Options{Log: t.log, Open: t.open,
 		Prefs: func() tray.Prefs { t.mu.Lock(); defer t.mu.Unlock(); return t.prefs }})
+}
+
+// syncProfile starts the profile of NetworkManager (release 0.36, ADR-0072): the tray adds it for this user and keeps
+// it equal to the state of the agent. Without the system bus or NetworkManager, nothing happens.
+func (t *trayApp) syncProfile(ctx context.Context, bus *tray.Bus) {
+	u, err := user.Current()
+	if err != nil {
+		return
+	}
+	nm, err := tray.NewNMBus(u.Username)
+	if err != nil {
+		t.log.Info("no system bus: no profile of NetworkManager", "error", err)
+		return
+	}
+	state, err := tray.NMStatePath()
+	if err != nil {
+		nm.Close()
+		return
+	}
+	s := &tray.ProfileSync{NM: nm, State: state, Status: t.Status, Log: t.log, Settle: 3 * time.Second,
+		Pause: 30 * time.Second, Notify: func(n tray.Notification) {
+			t.mu.Lock()
+			on := t.prefs.On("connection")
+			t.mu.Unlock()
+			if on && bus != nil {
+				if err := bus.Notify(n); err != nil {
+					t.log.Info("notification", "error", err)
+				}
+			}
+		}}
+	go func() {
+		defer nm.Close()
+		tray.RunProfileSync(ctx, s, 5*time.Second)
+	}()
 }
 
 func (t *trayApp) dial(ctx context.Context) (*admin.Socket, error) {

@@ -1,0 +1,210 @@
+package tray
+
+// The profile of NetworkManager (release 0.36, ADR-0072): the tray adds it for its user, removes it, and keeps it
+// equal to the state of the agent (the agent is the source of the state). The tray runs in the session of the user,
+// so the defaults of NetworkManager permit it without a password.
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
+	"github.com/scm2342/magrathea/internal/nmplugin"
+)
+
+// NMProfile is a profile of NetworkManager for the plugin of Magrathea.
+type NMProfile struct {
+	Path    string // the D-Bus path of the connection
+	UUID    string
+	Network string // vpn.data network
+}
+
+// NM is the part of NetworkManager that the tray uses.
+type NM interface {
+	// Available reports whether NetworkManager runs and the plugin of Magrathea is installed.
+	Available(ctx context.Context) bool
+	// Profile finds the profile of the plugin with the permissions of this user.
+	Profile(ctx context.Context) (NMProfile, bool, error)
+	Add(ctx context.Context, network string) (NMProfile, error)
+	Remove(ctx context.Context, p NMProfile) error
+	// Active reports whether the profile has an active connection (each state: activating, activated, deactivating).
+	Active(ctx context.Context, p NMProfile) (bool, error)
+	Activate(ctx context.Context, p NMProfile) error
+}
+
+// The profile state file: the UUID of the profile that the tray added, or "off" when the user deleted it.
+const nmOff = "off"
+
+// ProfileSync keeps the profile equal to the state of the agent.
+type ProfileSync struct {
+	NM NM
+	// State is the file of the profile state (NMStatePath).
+	State string
+	// Status gets a fresh status of the agent before an activation.
+	Status func(ctx context.Context) (*localv1.GetStatusResponse, error)
+	// Notify tells the user (the reason of a refused disconnect).
+	Notify func(Notification)
+	Log    *slog.Logger
+	Now    func() time.Time
+
+	// Settle is the time that the profile must be inactive while the tunnel is up before the tray activates it: a
+	// disconnect in the menu reaches the agent after NetworkManager deactivates the profile.
+	Settle time.Duration
+	// Pause is the shortest time between two activations.
+	Pause time.Duration
+
+	inactiveSince time.Time
+	lastActivate  time.Time
+	wasActive     bool
+}
+
+// NMStatePath is the file of the profile state, next to the preferences of the tray.
+func NMStatePath() (string, error) {
+	dir, err := os.UserConfigDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, "magrathea", "nm-profile"), nil
+}
+
+func (s *ProfileSync) now() time.Time {
+	if s.Now != nil {
+		return s.Now()
+	}
+	return time.Now()
+}
+
+func (s *ProfileSync) readState() string {
+	b, err := os.ReadFile(s.State)
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(b))
+}
+
+func (s *ProfileSync) writeState(v string) {
+	if v == "" {
+		if err := os.Remove(s.State); err != nil && !errors.Is(err, os.ErrNotExist) {
+			s.Log.Warn("the profile state of NetworkManager", "error", err)
+		}
+		return
+	}
+	if err := os.MkdirAll(filepath.Dir(s.State), 0o700); err == nil {
+		err = os.WriteFile(s.State, []byte(v+"\n"), 0o600)
+		if err == nil {
+			return
+		}
+	}
+	s.Log.Warn("the profile state of NetworkManager", "file", s.State)
+}
+
+// Step compares the status of the agent with the profile and acts once. st nil: the agent did not answer.
+func (s *ProfileSync) Step(ctx context.Context, st *localv1.GetStatusResponse) {
+	if st == nil || !s.NM.Available(ctx) {
+		return
+	}
+	p, ok, err := s.NM.Profile(ctx)
+	if err != nil {
+		s.Log.Info("the profiles of NetworkManager", "error", err)
+		return
+	}
+	state := s.readState()
+	// Not joined (also after "Forget network"), or this user may not switch: no profile.
+	if st.GetNotJoined() || !st.GetSwitchRight() || st.GetNetworkName() == "" {
+		if ok {
+			if err := s.NM.Remove(ctx, p); err != nil {
+				s.Log.Warn("remove the profile of NetworkManager", "error", err)
+				return
+			}
+			s.Log.Info("removed the profile of NetworkManager")
+		}
+		if state != nmOff || st.GetNotJoined() {
+			s.writeState("") // a new join adds the profile again
+		}
+		return
+	}
+	if state == nmOff {
+		return // the user deleted the profile: turned off
+	}
+	if !ok {
+		if state != "" {
+			s.Log.Info("the user deleted the profile of NetworkManager: the tray does not add it again")
+			s.writeState(nmOff)
+			return
+		}
+		p, err = s.NM.Add(ctx, st.GetNetworkName())
+		if err != nil {
+			s.Log.Warn("add the profile of NetworkManager", "error", err)
+			return
+		}
+		s.writeState(p.UUID)
+		s.Log.Info("added the profile of NetworkManager", "network", p.Network)
+	} else if p.Network != st.GetNetworkName() {
+		// Another network: a new profile (its name in the menu).
+		if err := s.NM.Remove(ctx, p); err != nil {
+			s.Log.Warn("remove the profile of NetworkManager", "error", err)
+			return
+		}
+		s.writeState("")
+		return
+	}
+	active, err := s.NM.Active(ctx, p)
+	if err != nil {
+		s.Log.Info("the active connections of NetworkManager", "error", err)
+		return
+	}
+	now := s.now()
+	if active || !nmplugin.Up(st) {
+		s.inactiveSince = time.Time{}
+		s.wasActive = active
+		return
+	}
+	// The tunnel is up and the profile is not active: a connect by the CLI or the tray, a refused disconnect in the
+	// menu, or a crash of the plugin.
+	if s.inactiveSince.IsZero() {
+		s.inactiveSince = now
+		return
+	}
+	if now.Sub(s.inactiveSince) < s.Settle || now.Sub(s.lastActivate) < s.Pause {
+		return
+	}
+	fresh, err := s.Status(ctx)
+	if err != nil || !nmplugin.Up(fresh) {
+		return
+	}
+	s.lastActivate = now
+	if err := s.NM.Activate(ctx, p); err != nil {
+		s.Log.Warn("activate the profile of NetworkManager", "error", err)
+		return
+	}
+	if s.wasActive && !fresh.GetDisconnectPermitted() && fresh.GetDisconnectedMs() == 0 {
+		// A disconnect in the menu that the agent refused (the setting connection.user_disconnect).
+		s.Notify(Notification{Key: "nm-refused", Title: "Magrathea stays connected",
+			Body: "The admin of the network does not permit a disconnect of this device.", Page: "device"})
+	}
+	s.wasActive = false
+	s.inactiveSince = time.Time{}
+}
+
+// RunProfileSync calls Step at each interval until ctx ends.
+func RunProfileSync(ctx context.Context, s *ProfileSync, every time.Duration) {
+	t := time.NewTicker(every)
+	defer t.Stop()
+	for {
+		st, err := s.Status(ctx)
+		if err != nil {
+			st = nil
+		}
+		s.Step(ctx, st)
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+		}
+	}
+}
