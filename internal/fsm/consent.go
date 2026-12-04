@@ -47,6 +47,8 @@ const (
 	maxDocuments = 32
 	// consentFuture is how far in the future the time of an acceptance can be.
 	consentFuture = 5 * time.Minute
+	// maxConsentRecords limits the records of one user for one document (S-125: the state does not grow without end).
+	maxConsentRecords = 200
 )
 
 // documentTypes are the types of this release.
@@ -532,12 +534,24 @@ func applyRecordConsent(ctx context.Context, a *apply) error {
 		return reject("acceptance: version %d of document %s is not the current version %d", version, acc.GetDocumentId(), current)
 	}
 	var last sql.NullInt64
-	if err := a.tx.QueryRowContext(ctx, `SELECT max(time_ms) FROM consent_records WHERE user_id = ? AND document_id = ?`,
-		acc.GetUserId(), acc.GetDocumentId()).Scan(&last); err != nil {
+	var count int
+	if err := a.tx.QueryRowContext(ctx, `SELECT max(time_ms), count(*) FROM consent_records WHERE user_id = ? AND document_id = ?`,
+		acc.GetUserId(), acc.GetDocumentId()).Scan(&last, &count); err != nil {
 		return err
 	}
 	if last.Valid && acc.GetTimeMs() <= last.Int64 {
 		return reject("acceptance: not newer than the last record of the user")
+	}
+	if count >= maxConsentRecords {
+		return reject("acceptance: %d records of the user for document %s (the limit)", count, acc.GetDocumentId())
+	}
+	// S-125: the document applies to the device of the acceptance (its user, its groups).
+	docs, err := documentsOf(ctx, a.tx, acc.GetDeviceId(), now, true)
+	if err != nil {
+		return err
+	}
+	if !slices.ContainsFunc(docs, func(w waitingDoc) bool { return w.id == acc.GetDocumentId() }) {
+		return reject("acceptance: document %s does not apply to this user and device", acc.GetDocumentId())
 	}
 	raw, err := proto.Marshal(p.GetAcceptance())
 	if err != nil {

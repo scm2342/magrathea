@@ -287,3 +287,27 @@ func TestEnforceBeforeStep(t *testing.T) {
 		t.Error("the step ended the restriction of enforce now")
 	}
 }
+
+// TestConsentTarget (S-125, SR-2026-12-04b): an acceptance of a document that does not apply to the user is refused,
+// and the records of one user for one document have a limit.
+func TestConsentTarget(t *testing.T) {
+	n := newAdminNet(t)
+	n.enableAll()
+	gid := newID(t, ids.Group, n.f.now)
+	id := newID(t, ids.Document, n.f.now)
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(&raftv1.CreateGroup{Id: gid, Name: "staff"}, &raftv1.PutDocument{
+		DocumentId: id, Type: DocumentTypeTerms, Title: "T", Text: "R", Target: "group:staff"}), nil)))
+	wantReject(t, n.apply(n.consent(n.owner, id, n.docHash(id), "accept", n.now, nil)), "does not apply")
+	all := newID(t, ids.Document, n.f.now)
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(&raftv1.PutDocument{DocumentId: all, Type: DocumentTypeTerms, Title: "A",
+		Text: "R", Target: "network"}), nil)))
+	h := n.docHash(all)
+	for i := range maxConsentRecords {
+		action := "accept"
+		if i%2 == 1 {
+			action = "withdraw"
+		}
+		mustApply(t, n.apply(n.consent(n.owner, all, h, action, n.now+int64(i), nil)))
+	}
+	wantReject(t, n.apply(n.consent(n.owner, all, h, "accept", n.now+maxConsentRecords, nil)), "records")
+}

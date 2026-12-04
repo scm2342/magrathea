@@ -1173,8 +1173,9 @@ release changes the state machine).
 - [x] S-124 (low, P-PRIV; A-06): `GetDocument` returns each document, also a retired one or one of another group, to
   each session. Fix: the reading roles, or a document of the own devices. Test: `internal/server`. Done (0.35):
   `TestGetDocumentAccess`.
-- [ ] S-125 (low, P-A; A-07): `RECORD_CONSENT` records an acceptance of a document that does not apply to the user, and
-  the records have no limit. Fix: the target check. Test: `internal/fsm`.
+- [x] S-125 (low, P-A; A-07): `RECORD_CONSENT` records an acceptance of a document that does not apply to the user, and
+  the records have no limit. Fix: the target check. Test: `internal/fsm`. Done (0.35): the document must apply to the
+  device of the acceptance; at most 200 records of one user for one document; `TestConsentTarget`.
 - [ ] S-126 (low, P-DOC; A-08, E-06): the error text names `magrathea admin feature device` (it is `features
   enable`); plan 39 names A7c, which the classification does not list. Fix: the text; A7c into the classification.
 - [ ] S-127 (low, P-DOC; B-03): the app reads the kill switch when the VPN starts and when the app is open, not "at a
