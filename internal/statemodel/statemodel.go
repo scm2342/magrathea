@@ -131,6 +131,11 @@ func Model(ctx context.Context, q Querier, networkID, zone string, apiPort uint1
 	if err := q.QueryRowContext(ctx, `SELECT count(*) > 0 FROM documents`).Scan(&model.Consent); err != nil {
 		return nil, err
 	}
+	// S-114 (SR-2026-12-04b): a device selector does not reach an auto-restricted device, after the gate.
+	if err := q.QueryRowContext(ctx, `SELECT count(*) > 0 FROM enabled_features WHERE feature = 'check/fixes-0.35'`).
+		Scan(&model.Fixes035); err != nil {
+		return nil, err
+	}
 	nrows, err := q.QueryContext(ctx, `SELECT id, name, ip4, ip6, strict_outbound FROM nodes WHERE network_id = ? AND state = 'active' ORDER BY id`, networkID)
 	if err != nil {
 		return nil, err

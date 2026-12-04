@@ -55,9 +55,9 @@ magrathea admin document retire <doc>
   accept before <date>"), and the frontends. The deadline is the publication of the version (or the join of the
   device, when later) plus the grace period.
 - After the deadline, the leader restricts the device with the next freshness statement of the voters (about each
-  hour): its old operational certificates go on the blocklist, and its new certificate has only the group
-  `mg:restricted`. It reaches only the API of the server nodes, so that the user can accept. The policy can not
-  select `mg:restricted`.
+  hour): each of its operational certificates with other groups goes on the blocklist, and its new certificate has only
+  the group `mg:restricted`. It reaches only the API of the server nodes, so that the user can accept. The policy can
+  not select `mg:restricted`, and a rule with `device:<name>` does not apply to a restricted device (S-114).
 - When the user accepts, the restriction ends at once, and the device renews its certificate with its groups in the
   next minutes.
 - `magrathea admin document enforce <doc>` ends the grace period at once (critical): each device that waits for the

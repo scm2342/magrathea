@@ -47,3 +47,40 @@ func TestRestrictedDevice(t *testing.T) {
 		t.Errorf("group:mg:member parses: %v", err)
 	}
 }
+
+// TestRestrictedDeviceByName (S-114, SR-2026-12-04b): a device selector does not reach a host whose only group is
+// mg:new-device (auto-restricted) or mg:restricted (the gate of the documents), as source or destination: these hosts
+// reach only the server nodes (for mg:new-device, group:mg:new-device stays the way of the policy).
+func TestRestrictedDeviceByName(t *testing.T) {
+	a := netip.MustParseAddr
+	m := &Model{APIPort: apiPort, Restricted: true, Consent: true, Fixes035: true, Hosts: []Host{
+		{ID: "nod_1", CertName: "n1", Groups: []string{GroupMember}, Operational: true, Server: true, IP4: a("10.87.0.1")},
+		{ID: "dev_web", Device: "web", CertName: "web.home.internal", Operational: true, Groups: []string{GroupMember},
+			IP4: a("10.87.0.20")},
+		{ID: "dev_new", Device: "new", CertName: "new.home.internal", Operational: true, Groups: []string{GroupNewDevice},
+			IP4: a("10.87.0.21")},
+		{ID: "dev_rst", Device: "rst", CertName: "rst.home.internal", Operational: true, Groups: []string{GroupRestricted},
+			IP4: a("10.87.0.22")},
+	}}
+	out := compileText(t, "allow from device:new to device:web tcp/81\nallow from device:rst to device:web tcp/82\n"+
+		"allow from device:web to device:new tcp/83\nallow from device:web to device:rst tcp/84\n", m)
+	for _, r := range out.Hosts["dev_web"].Firewall.Inbound {
+		if r.Host == "new.home.internal" || r.Host == "rst.home.internal" {
+			t.Errorf("a restricted device reaches web by its name: %v", r)
+		}
+	}
+	for _, id := range []string{"dev_new", "dev_rst"} {
+		if in := out.Hosts[id].Firewall.Inbound; len(in) != 0 {
+			t.Errorf("%s has inbound rules by its name: %v", id, in)
+		}
+	}
+	if n := out.Hosts["nod_1"].Firewall.Inbound; !slices.Contains(n, FirewallRule{Port: "4242", Proto: ProtoTCP, Group: GroupRestricted}) {
+		t.Errorf("the API invariant for mg:restricted: %v", n)
+	}
+	// Before the gate check/fixes-0.35, mg:new-device keeps the old output (a node of 0.34 compiles the same).
+	m.Fixes035 = false
+	out = compileText(t, "allow from device:web to device:new tcp/83\n", m)
+	if in := out.Hosts["dev_new"].Firewall.Inbound; len(in) != 1 {
+		t.Errorf("before the gate: %v", in)
+	}
+}

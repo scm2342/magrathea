@@ -1132,10 +1132,12 @@ release changes the state machine).
   few seconds and disables its forms when it changed. Test: the VM test `gui` (the step S-110 on the page Account).
   Done (0.35): `GET /alive` (not a use for the idle stop), `gui.js` checks each 5 seconds and before each form post;
   `TestAlive`; the VM test `gui` failed first on the page Account, then passed.
-- [ ] S-114 (medium, P-AUTHZ; A-02): a policy rule with the source `device:<name>` compiles to the certificate name,
+- [x] S-114 (medium, P-AUTHZ; A-02): a policy rule with the source `device:<name>` compiles to the certificate name,
   so it reaches a device with only `mg:restricted` (and an auto-restricted device with only `mg:new-device`, release
   0.17); the docs say "only the server nodes". Fix: the compiler gives no rule to a host whose groups are only a
   reserved group of restriction. Test: `internal/policy`.
+  Done (0.35): `restrictedHost` in the compiler (source, destination, the gateways of routes); for `mg:new-device`
+  behind the gate `check/fixes-0.35` (a node of 0.34 compiles the old output); `TestRestrictedDeviceByName`.
 - [ ] S-115 (medium, P-OPS; A-03): `magrathea admin document put -id <doc>` (the next version, as documented) sends
   the defaults of the flags: it turns "required" off, sets the target to `network` and removes the end of the
   acceptances. Fix: the CLI keeps the current values of the flags that the command line does not set. Test: the CLI.

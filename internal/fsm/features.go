@@ -73,7 +73,7 @@ var otherFeatures = []string{featurePolicyNode, featureHostNames, featureDeviceP
 	featureRiskGroups, featureAuditChain, featureVoteKey, featureTokenAddress,
 	featureLeaseRelease, featureLeaseSize, featureAutoRestricted, featureDebugMode, featureEntitlements,
 	featureIssueLog, featureFixes0231, featureFixes024, featureFixes0251, featureFixes030, featureUserDisconnect, featureFixes033,
-	featureFixes0332, featureFixes034}
+	featureFixes0332, featureFixes034, FeatureFixes035}
 
 const (
 	// featureUserDisconnect: the key connection.user_disconnect of the settings (release 0.33, ADR-0066, P-11).
@@ -181,6 +181,11 @@ const featureFixes0332 = "check/fixes-0.33.2"
 // featureFixes034: the checks of the security round SR-2026-12-04 (release 0.34): an operation on a removed user is
 // refused (S-93). A node of an older release would apply it.
 const featureFixes034 = "check/fixes-0.34"
+
+// FeatureFixes035: the fixes of the security round SR-2026-12-04b (release 0.35): the compiler gives no rule of a
+// device selector to an auto-restricted device (S-114; mg:restricted is new in 0.35 and needs no gate). The compiler
+// (statemodel) reads it, so that a node of 0.34 and one of 0.35 compile the same configuration until all have 0.35.
+const FeatureFixes035 = "check/fixes-0.35"
 
 // fixes034 reports whether the checks of release 0.34 apply (all server nodes have the release).
 func fixes034(ctx context.Context, a *apply) (bool, error) { return gateOpen(ctx, a, featureFixes034) }

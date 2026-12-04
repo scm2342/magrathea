@@ -225,6 +225,8 @@ From release 0.17, a token or a profile with the mode `auto-restricted` (owners 
 `active` at once, but restricted: its certificate has only the group `mg:new-device`. It reaches the API of the
 server nodes and has the overlay DNS, but `any` in the policy does not select it, as source or destination. Give it
 more with rules for `group:mg:new-device`, for example `allow from group:mg:new-device to exit:home any`.
+From release 0.35 (when all server nodes have it: the gate `check/fixes-0.35`), a rule with `device:<name>` does not
+apply to a restricted device either, and a restricted gateway gets no networks of its routes (S-114).
 
 - `device list` shows "restricted until <date>". `device approve <name>` (the TUI: `a`; the GUI: "Promote")
   ends the restriction: the device gets the groups of its owner or profile, and its agent renews at once.

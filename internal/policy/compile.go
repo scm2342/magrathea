@@ -121,6 +121,8 @@ type Model struct {
 	// Consent: the gate of the documents is open (release 0.35, plan 47 §4.4): the server nodes accept mg:restricted
 	// at the API port.
 	Consent bool
+	// Fixes035: the gate check/fixes-0.35 is open: a device selector does not reach an auto-restricted device (S-114).
+	Fixes035 bool
 }
 
 // FirewallRule is one Nebula firewall rule. Exactly one of Host and Group is set. LocalCIDR is set on a gateway:
@@ -273,7 +275,8 @@ func Compile(p *Policy, m *Model) (*Output, error) {
 	for _, r := range p.Rules {
 		var dsts []*Host
 		for i := range m.Hosts {
-			if h := &m.Hosts[i]; h.Operational && matchesAny(r.To, h) {
+			if h := &m.Hosts[i]; h.Operational && matchesAny(r.To, h) &&
+				(!c.restrictedHost(h) || matchesAny(withoutDevices(r.To), h)) { // S-114: not by its name
 				dsts = append(dsts, h)
 			}
 		}
@@ -447,6 +450,15 @@ func checkWildcards(id string, hc *HostConfig) error {
 	return nil
 }
 
+// restrictedHost reports whether h has only a group of a restriction (S-114): mg:restricted (the gate of the
+// documents), or mg:new-device (auto-restricted) after the gate check/fixes-0.35. A device selector does not reach
+// such a host, as source or destination: it reaches only the server nodes (for mg:new-device, group:mg:new-device
+// stays the way of the policy).
+func (c *compiled) restrictedHost(h *Host) bool {
+	return slices.Equal(h.Groups, []string{GroupRestricted}) ||
+		(c.m.Fixes035 && slices.Equal(h.Groups, []string{GroupNewDevice}))
+}
+
 // source returns the Nebula match of a source selector (plans/17). A device selector of a device without an
 // operational certificate matches nothing: its bootstrap certificate must not get access.
 func (c *compiled) source(s Selector, line int) (FirewallRule, bool) {
@@ -473,6 +485,10 @@ func (c *compiled) source(s Selector, line int) (FirewallRule, bool) {
 	h := c.byDevice[s.Name]
 	if h == nil || !h.Operational {
 		c.warnf("line %d: device %s has no operational certificate; the rule does not apply to it", line, s.Name)
+		return FirewallRule{}, false
+	}
+	if c.restrictedHost(h) {
+		c.warnf("line %d: device %s is restricted (it reaches only the server nodes); the rule does not apply to it", line, s.Name)
 		return FirewallRule{}, false
 	}
 	return FirewallRule{Host: h.CertName}, true
@@ -503,7 +519,7 @@ func (c *compiled) strictOutbound(h *Host, inbound map[string]map[FirewallRule]b
 func (c *compiled) gateways(rt *Route) []*Host {
 	var out []*Host
 	for _, g := range rt.Gateways {
-		if h := c.byID[g.HostID]; h != nil && h.Operational {
+		if h := c.byID[g.HostID]; h != nil && h.Operational && !c.restrictedHost(h) { // S-114: no networks of a route
 			out = append(out, h)
 		}
 	}
@@ -515,7 +531,7 @@ func (c *compiled) gateways(rt *Route) []*Host {
 func (c *compiled) isSource(sels []Selector, h *Host) bool {
 	for _, s := range sels {
 		if s.Kind == KindDevice {
-			if h.Device == s.Name {
+			if h.Device == s.Name && !c.restrictedHost(h) {
 				return true
 			}
 			continue
@@ -567,6 +583,17 @@ func (c *compiled) unsafeRoutes(h *Host, names map[string]bool) *Tun {
 		return nil
 	}
 	return &Tun{UnsafeRoutes: out}
+}
+
+// withoutDevices returns the selectors without the device selectors (S-114).
+func withoutDevices(sels []Selector) []Selector {
+	var out []Selector
+	for _, s := range sels {
+		if s.Kind != KindDevice {
+			out = append(out, s)
+		}
+	}
+	return out
 }
 
 func matchesAny(sels []Selector, h *Host) bool {
