@@ -1178,8 +1178,8 @@ release changes the state machine).
   device of the acceptance; at most 200 records of one user for one document; `TestConsentTarget`.
 - [x] S-126 (low, P-DOC; A-08, E-06): the error text names `magrathea admin feature device` (it is `features
   enable`); plan 39 names A7c, which the classification does not list. Fix: the text; A7c into the classification.
-- [ ] S-127 (low, P-DOC; B-03): the app reads the kill switch when the VPN starts and when the app is open, not "at a
-  change" (`doc/admin/devices.md`). Fix: the statement.
+- [x] S-127 (low, P-DOC; B-03): the app reads the kill switch when the VPN starts and when the app is open, not "at a
+  change" (`doc/admin/devices.md`). Fix: the statement. Done (0.35).
 - [ ] S-128 (low, P-A; B-04): a late `onDestroy` of a closed web GUI screen stops the GUI of a new screen. Fix:
   `CloseWebGUI` only for the GUI of the screen. Test: `mobile`.
 - [ ] S-129 (low, P-OPS; D-04): `release sign` of `main` needs the packages also for a patch tag of 0.34 or older.

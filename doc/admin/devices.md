@@ -152,8 +152,10 @@ Tested in the VM test `device-keys` (a software TPM, and a device without a TPM)
 
 ## The kill switch of Android (release 0.35)
 
-The app reads "Always-on VPN" and "Block connections without VPN" of Android from its running VPN and reports them
-to the server nodes (with the posture report: at a change, and each hour). The device lists show a kill switch that
+The app reads "Always-on VPN" and "Block connections without VPN" of Android from its running VPN when the VPN starts
+and when the app is open, and reports them to the server nodes (with the posture report: soon after a change that the
+app read, and each hour). A switch that the user changes in the settings of Android while the app is closed shows in
+the report after the next start of the VPN or of the app (S-127). The device lists show a kill switch that
 is not complete:
 
 - `magrathea admin device list` and the web GUI (the page "Devices", the column of the state): `kill switch: off` (no
