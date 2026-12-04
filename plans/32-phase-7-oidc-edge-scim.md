@@ -273,7 +273,9 @@ credentials: also to a user of an IdP, and also to a user without a role, who ne
   the IdPs). A user without an IdP account (for example the first owner) is a local user: the setting does not apply.
 - **What `refused` refuses**: the credential nodes (ADR-0014: not the client) refuse a `CredentialChange` with a
   password, a TOTP secret or recovery codes for a user of an IdP, and a login and a step-up with these factors. The
-  error text names the IdP: "log in with <IdP> (`magrathea login -idp <IdP>`)". Passkeys: question 351.
+  error text names the IdP: "log in with <IdP> (`magrathea login -idp <IdP>`)". Passkeys (question 351, the owner):
+  a user of an IdP keeps passkeys only for the step-up after a login with the IdP; the credential nodes refuse a
+  login with a passkey of a user of an IdP. Thus the step-up policy `webauthn` stays usable.
 - **The credentials that exist**: the change set to `refused` does not delete them; the logins with them stop at once.
   Thus `permitted` again makes them usable. The review shows how many users of an IdP have local credentials. A new
   operation removes the local credentials of one user (an admin or the user; the risk class medium): today no
@@ -294,6 +296,9 @@ without a role (the setup then stays below "Set up a login anyway"). Today the s
 
 **The login of a user of an IdP in the app** (question 352): the app has no IdP login for its session (plan 46 §2.5).
 With `refused`, a user of an IdP with a role can then not log in in the app (the tab Admin, the web GUI in the app).
+The decision of the owner: release 0.36 adds the IdP login for the session of the app in a Custom Tab, the same flow
+as the IdP login of the guided onboarding (plan 40); not in the WebView of the web GUI (many IdPs refuse an embedded
+browser).
 
 ## 3. OIDC without a central component (variant B)
 

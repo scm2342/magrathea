@@ -428,7 +428,7 @@ simple and advanced mode, the posture report and the DNS mode `full` (done).
 - Phase 8a first (plan 42, ADR-0071; the plugin: ADR-0072 after its spike): release 0.34 has the Linux packages
   (with the findings of the review of the GUI); release 0.35 has the desktop files and the packages in the signed
   release; release 0.36 has the NetworkManager plugin, the parity of MCP with the other frontends (question
-  348) and no local credentials for the users of an IdP (questions 349, 350; plan 32 §2.11); the self-update has
+  348) and no local credentials for the users of an IdP (questions 349 to 352; plan 32 §2.11); the self-update has
   no release yet (questions 306, 344). Then 8b FreeBSD; then 8c macOS and Windows (they need a Mac and a Windows
   machine for the tests).
 - Agent in this order (ADR-0030): macOS, Windows (wintun), FreeBSD, then OpenBSD and NetBSD. iOS stays delayed

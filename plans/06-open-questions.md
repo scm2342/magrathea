@@ -359,6 +359,8 @@ with the context.
      rule of a running flow does not stop the flow when the next packet goes in the other direction. The user first
      reviews the flaw and the patch. **Recommendation:** yes, after the review, as a private security report
      (`SECURITY.md` of Nebula), with the unit tests and patch 0001; remove the patch when a release has a fix.
+     **Status (2026-12-04, the owner):** not yet; the question stays open until the owner reviewed the flaw and the
+     patch.
 
 ### Questions of Phase 6, frontends on more devices (29)
 
@@ -1155,10 +1157,11 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      each user without credentials, also to a user of an IdP and to a user without a role (found on a phone,
      2026-12-04). **Decision (2026-12-04, the owner):** release 0.36: no setup for a user of an IdP with `refused`;
      for a user without a role, "This device needs no login" first. The recommendation of the agent.
-351. Passkeys of the users of an IdP (32 §2.11, question 133): does `refused` also refuse passkeys? A passkey login is
-     also a login past the IdP, but the step-up policy `webauthn` needs a passkey for a critical change.
-     **Recommendation:** a user of an IdP keeps passkeys only for the step-up (after a login with the IdP), not for the
-     login.
-352. The IdP login in the Android app (32 §2.11, 46 §2.5, 40): with `refused`, a user of an IdP with a role can not
-     log in in the app. **Recommendation:** release 0.36: the IdP login for the session of the app with a Custom Tab
-     (the same flow as the IdP login of the guided onboarding, plan 40), not in the WebView of the web GUI.
+351. ~~Passkeys of the users of an IdP~~ (32 §2.11, question 133): does `refused` also refuse passkeys? A passkey
+     login is also a login past the IdP, but the step-up policy `webauthn` needs a passkey for a critical change.
+     **Decision (2026-12-04, the owner):** a user of an IdP keeps passkeys only for the step-up (after a login with
+     the IdP), not for the login. The recommendation of the agent.
+352. ~~The IdP login in the Android app~~ (32 §2.11, 46 §2.5, 40): with `refused`, a user of an IdP with a role can
+     not log in in the app. **Decision (2026-12-04, the owner):** release 0.36: the IdP login for the session of the
+     app with a Custom Tab (the same flow as the IdP login of the guided onboarding, plan 40), not in the WebView of
+     the web GUI. The recommendation of the agent.
