@@ -16,7 +16,7 @@ from selenium.webdriver.chrome.service import Service
 url, out = sys.argv[1], sys.argv[2]
 widths = [int(w) for w in (sys.argv[3] if len(sys.argv) > 3 else "1440,1024,390").split(",")]
 dark = os.environ.get("GALLERY_DARK") == "1"
-max_height = 6000
+max_height = 16000  # Advanced is long; Chromium can capture up to 16384 px
 
 PAGES = ["/dashboard", "/device", "/account", "/credentials", "/devices", "/users", "/groups", "/invitations",
          "/certificates", "/audit", "/changes", "/policy", "/policy/edit", "/dns", "/routes", "/exits", "/topology",
