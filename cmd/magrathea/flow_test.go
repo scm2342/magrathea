@@ -81,7 +81,7 @@ func TestCLIFlow(t *testing.T) {
 	// The node accepts changes only after its election (some seconds on a slow disk).
 	select {
 	case <-leader:
-	case <-time.After(60 * time.Second):
+	case <-time.After(3 * time.Minute): // E-05: an election under the load of check
 		t.Fatal("the server node did not become the leader")
 	}
 

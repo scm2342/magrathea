@@ -74,7 +74,7 @@ func startNode(t *testing.T) *node {
 	case <-leader:
 	case err := <-done:
 		t.Fatalf("server: %v", err)
-	case <-time.After(60 * time.Second):
+	case <-time.After(3 * time.Minute): // E-05: an election under the load of check
 		t.Fatal("the server node did not become the leader")
 	}
 	n := &node{joinText: res.JoinText, dir: dir, addr: addr}

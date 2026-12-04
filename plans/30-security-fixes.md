@@ -1073,6 +1073,12 @@ E-06 (no guard for the status of the README), E-07 (no process for the update of
 Done (0.35, question 344): E-04: plan 39 §4 has rows for the Linux packages, the root supervisor on Alpine and the
 plain device keys on Alpine.
 
+Done (0.35, question 344): E-05: the waits for a Raft leader and for the rounds of the CA rotation in the Go tests
+are 2 to 3 minutes, not 30 to 60 seconds (`TestJoinAndLoop`, `TestCluster`, `TestCARotationRun` and the helpers of
+`cmd/magrathea`, `internal/admin` and `mobile`): the check of 294ed15 had these three failures, and all VM tests
+passed. `TestParallelPreviews` (`internal/admin`) fails also alone in the session sandbox of the agent (a dial
+timeout); it passed in the check of 928f0df, so the next checks show whether it is the load or a defect.
+
 ## Findings outside a round (2026-12-04; question 343)
 
 The review of plan 46 (the web GUI in the Android app, §4.6) found two gaps of `magrathea gui` on Linux. The lead

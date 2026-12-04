@@ -42,7 +42,7 @@ func TestCARotationRun(t *testing.T) {
 				t.Errorf("Run: %v", err)
 			}
 		}()
-		deadline := time.Now().Add(60 * time.Second)
+		deadline := time.Now().Add(3 * time.Minute) // E-05: the rounds under the load of check
 		for time.Now().Before(deadline) {
 			if check() {
 				return true

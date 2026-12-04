@@ -222,7 +222,7 @@ func TestCluster(t *testing.T) {
 	// The leader goes away: the other two elect a new leader and accept writes.
 	n1.n.Close()
 	n1.mux.Close()
-	deadline := time.Now().Add(30 * time.Second)
+	deadline := time.Now().Add(2 * time.Minute) // E-05: an election under the load of check
 	for !n2.n.IsLeader() && !n3.n.IsLeader() {
 		if time.Now().After(deadline) {
 			t.Fatal("no new leader")
