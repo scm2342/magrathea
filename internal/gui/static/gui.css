@@ -97,7 +97,8 @@ main:focus { outline: none; }
 }
 
 /* ---- Messages: the text says the kind; the color helps. */
-:not(tr):is(.notice, .error, .warn, .ok) { padding: var(--s3) var(--s4); border-radius: 8px; border-left: 4px solid; margin: 0 0 var(--s3); }
+:not(tr):is(.notice, .error, .warn, .ok) { padding: var(--s3) var(--s4); border-radius: 8px; border-left: 4px solid; margin: 0 0 var(--s3);
+  overflow-wrap: anywhere; }
 :not(tr):is(.notice, .ok) { background: var(--ok-bg); color: var(--ok); }
 :not(tr).error { background: var(--err-bg); color: var(--err); }
 :not(tr).warn { background: var(--warn-bg); color: var(--warn); }
@@ -280,9 +281,10 @@ aside.decision { position: sticky; top: var(--s4); background: var(--surface); b
 aside.decision h2 { margin-top: 0; }
 aside.decision form.form { max-width: none; }
 aside.decision .stepup { border-width: 1px; padding: var(--s2) var(--s3) var(--s3); }
-/* Finding 11: a fieldset is not wider than its panel. */
-fieldset { min-inline-size: 0; }
-fieldset input:not([type="checkbox"], [type="radio"]) { max-width: 100%; box-sizing: border-box; }
+/* Finding 11: a fieldset is not wider than its panel (the grid column took the intrinsic width of an input). */
+fieldset { min-inline-size: 0; grid-template-columns: minmax(0, 1fr); }
+fieldset label { grid-template-columns: minmax(0, 1fr); }
+fieldset input:not([type="checkbox"], [type="radio"]) { width: 100%; min-width: 0; }
 /* Finding 9: the warnings apart from the effects; a warning keeps its lines. */
 .warnings ul { margin: var(--s1) 0 0; padding-left: var(--s4); }
 .warnings li, ul.effects li { white-space: pre-line; }
