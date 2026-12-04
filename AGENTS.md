@@ -156,6 +156,11 @@ that moved out are IDEA-0022 to IDEA-0024.
 - The documentation is in `doc/`, by role: the general pages (`getting-started.md`, `concepts.md`,
   `installation.md`, `frontends.md`), the guide for admins (`doc/admin/`) and the guide for users (`doc/user/`).
   One topic has one page; other pages link to it. Write all of it in ASD-STE100 too.
+- `doc/` describes the code of the same commit: no history ("from release 0.21", "(release 0.25)", "since …"),
+  and no references to plans, ADRs, questions, findings or ideas. A reader of an older release reads the `doc/` of
+  its git tag. A version number stays only where the reader compares it with a version in the own network (older
+  agents or server nodes, the update from an older release, the feature gate). The history is in `README.md`
+  (the status) and in the plans.
 - Each feature delivers its documentation in the same commit, and the review of a feature includes it. Each
   statement must be correct: commands, flags, defaults, outputs, options and links. When a change makes a
   statement wrong, correct the statement in the same commit.
