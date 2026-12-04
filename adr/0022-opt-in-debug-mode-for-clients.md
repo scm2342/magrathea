@@ -23,3 +23,8 @@ must stay protected.
 - Good diagnosis without a permanent remote access to clients.
 - The debug data is untrusted (ADR-0014).
 - Each debug function needs a redaction of secrets.
+
+## Related ideas
+
+- IDEA-0038 (consent documents): a debug grant that the user accepts at the join would change "the user enables
+  debug mode; an admin can only request it" for user devices. That needs a new ADR.

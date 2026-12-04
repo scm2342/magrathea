@@ -41,6 +41,7 @@ This directory keeps ideas that we possibly examine at a later time. An idea is 
 | [IDEA-0035](0035-automatic-encrypted-backups-to-targets.md) | Automatic encrypted backups to targets (spool folder, S3, WebDAV) | New | ADR-0046, ADR-0050, ADR-0062, ADR-0068, ADR-0002 |
 | [IDEA-0036](0036-opentofu-provider-and-module.md) | An OpenTofu provider (proposes the network configuration) and an OpenTofu module (deploys server nodes and the edge) | New | ADR-0021, ADR-0027, ADR-0004, ADR-0033, ADR-0044, ADR-0054, ADR-0002 |
 | [IDEA-0037](0037-web-gui-in-the-android-app.md) | The web GUI in the Android app (an advanced function in a WebView) | New | ADR-0039, ADR-0041, ADR-0025, ADR-0014 |
+| [IDEA-0038](0038-consent-and-acknowledgement-documents.md) | Consent and acknowledgement documents: terms of use, grants that the agent enforces (debug), attestations of roles | New | ADR-0022, ADR-0014, ADR-0002, ADR-0035, ADR-0059 |
 
 ## Rules (ADR-0031)
 
