@@ -155,7 +155,7 @@ func (s *Server) addDevicePost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		redirect(w, r, "/device", "Add a device: "+err.Error())
+		fail(w, r, "/device", "Add a device: "+err.Error())
 		return
 	}
 	note := "The new device is active at once (mode auto)."
@@ -176,7 +176,7 @@ func (s *Server) addDevicePost(w http.ResponseWriter, r *http.Request) {
 func (s *Server) reviewPage(w http.ResponseWriter, r *http.Request) {
 	rv := s.getReview(r.PathValue("id"))
 	if rv == nil {
-		redirect(w, r, "/device", "The review is no longer valid; nothing changed.")
+		fail(w, r, "/device", "The review is no longer valid; nothing changed.")
 		return
 	}
 	d := s.base(r, "review", rv.title)
@@ -218,12 +218,12 @@ func (s *Server) renderReview(w http.ResponseWriter, r *http.Request, d *pageDat
 func (s *Server) reviewPost(w http.ResponseWriter, r *http.Request) {
 	rv := s.getReview(r.PathValue("id"))
 	if rv == nil || s.doneOf(rv) != nil {
-		redirect(w, r, "/device", "The review is no longer valid; nothing changed.")
+		fail(w, r, "/device", "The review is no longer valid; nothing changed.")
 		return
 	}
 	if r.PostFormValue("action") != "apply" {
 		s.dropReview(rv.id)
-		redirect(w, r, rv.back, "Cancelled; nothing changed.")
+		fail(w, r, rv.back, "Cancelled; nothing changed.")
 		return
 	}
 	var res result

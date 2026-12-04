@@ -129,6 +129,8 @@ type pageData struct {
 	Nav      []navGroup // the left navigation: the tabs in groups (design option B)
 	Notice   string
 	Error    string
+	Warn     string // a warning after a redirect: the change needs a step outside the GUI
+	Cmd      string // the command of Warn, shown apart (a copy and no line break inside an option)
 	Refresh  bool // gui.js updates the main part every 5 s
 	Page     any
 }
@@ -223,14 +225,16 @@ func (s *Server) doFor(r *http.Request, d time.Duration, f func(ctx context.Cont
 
 // base fills the header: the identity, the session and the tabs.
 func (s *Server) base(r *http.Request, tab, title string) *pageData {
-	d := &pageData{Title: title, Tab: tab, Notice: r.URL.Query().Get("notice")}
+	q := r.URL.Query()
+	d := &pageData{Title: title, Tab: tab, Notice: q.Get("notice"), Error: q.Get("error"), Warn: q.Get("warn"),
+		Cmd: q.Get("cmd")}
 	var who *apiv1.WhoAmIResponse
 	err := s.do(r, func(ctx context.Context) (err error) {
 		who, err = s.b.WhoAmI(ctx)
 		return err
 	})
 	if err != nil && connect.CodeOf(err) != connect.CodeUnauthenticated {
-		d.Error = "identity: " + err.Error()
+		d.Error = joinErr(d.Error, "identity: "+err.Error())
 	}
 	d.Who = who
 	now := s.o.Now()
@@ -293,6 +297,17 @@ func redirect(w http.ResponseWriter, r *http.Request, path, notice string) {
 		path += "?notice=" + urlQuery(notice)
 	}
 	http.Redirect(w, r, path, http.StatusSeeOther)
+}
+
+// fail goes back to a page with an error: a refused form or an error of the node (the gallery review: a failure
+// is not a green notice).
+func fail(w http.ResponseWriter, r *http.Request, path, msg string) {
+	http.Redirect(w, r, path+"?error="+urlQuery(msg), http.StatusSeeOther)
+}
+
+// needRoot goes back to a page with the command of the offline root: a warning, the command apart.
+func needRoot(w http.ResponseWriter, r *http.Request, path, cmd string) {
+	http.Redirect(w, r, path+"?warn="+urlQuery(rootNote)+"&cmd="+urlQuery(rootCmd(cmd)), http.StatusSeeOther)
 }
 
 func urlQuery(s string) string { return template.URLQueryEscaper(s) }
@@ -382,7 +397,7 @@ func (s *Server) exitPost(w http.ResponseWriter, r *http.Request) {
 	sel := r.PostFormValue("selection")
 	err := s.do(r, func(ctx context.Context) error { _, err := s.b.SetExit(ctx, sel); return err })
 	if err != nil {
-		redirect(w, r, "/device", "Exit node: "+err.Error())
+		fail(w, r, "/device", "Exit node: "+err.Error())
 		return
 	}
 	redirect(w, r, "/device", "Exit node: "+sel+".")
@@ -395,7 +410,7 @@ func (s *Server) tunnelPost(w http.ResponseWriter, r *http.Request) {
 	err := s.do(r, func(ctx context.Context) (err error) { closed, err = s.b.CloseTunnel(ctx, peer, all); return err })
 	switch {
 	case err != nil:
-		redirect(w, r, "/device", "Reconnect: "+err.Error())
+		fail(w, r, "/device", "Reconnect: "+err.Error())
 	case len(closed) == 0:
 		redirect(w, r, "/device", "No tunnel to close (the tunnels to the server nodes stay).")
 	default:
@@ -412,7 +427,7 @@ func (s *Server) forgetPost(w http.ResponseWriter, r *http.Request) {
 	err := s.doFor(r, 2*time.Minute, func(ctx context.Context) (err error) { res, err = s.b.Forget(ctx, network, local); return err })
 	switch {
 	case err != nil:
-		redirect(w, r, "/device", "Forget network: "+err.Error())
+		fail(w, r, "/device", "Forget network: "+err.Error())
 	case !res.GetDeleted():
 		s.renderDevice(w, r, &forgetView{Network: network, Error: res.GetError(), Statement: res.GetStatement()})
 	default:
@@ -436,9 +451,9 @@ func (s *Server) deviceLeft(w http.ResponseWriter, r *http.Request) {
 	})
 	switch {
 	case err != nil:
-		redirect(w, r, "/devices", "The self-revocation: "+err.Error())
+		fail(w, r, "/devices", "The self-revocation: "+err.Error())
 	case already:
-		redirect(w, r, "/devices", "The device was revoked before: nothing changed.")
+		fail(w, r, "/devices", "The device was revoked before: nothing changed.")
 	default:
 		redirect(w, r, "/devices", "Revoked: the device left the network.")
 	}
@@ -450,7 +465,7 @@ func (s *Server) connectionPost(w http.ResponseWriter, r *http.Request) {
 	err := s.do(r, func(ctx context.Context) error { return s.b.SetConnected(ctx, on) })
 	switch {
 	case err != nil:
-		redirect(w, r, "/device", "The connection: "+err.Error())
+		fail(w, r, "/device", "The connection: "+err.Error())
 	case on:
 		redirect(w, r, "/device", "Connected: the agent renews and gets the configuration, then Nebula starts.")
 	default:

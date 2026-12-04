@@ -52,7 +52,7 @@ func (s *Server) pathSettings(w http.ResponseWriter, r *http.Request) {
 	if h := strings.TrimSpace(r.PostFormValue("history")); h != "" && h != "0" {
 		d, err := time.ParseDuration(h)
 		if err != nil {
-			redirect(w, r, "/topology", "The history: "+h+" (for example 24h; at most 168h)")
+			fail(w, r, "/topology", "The history: "+h+" (for example 24h; at most 168h)")
 			return
 		}
 		history = d
@@ -69,7 +69,7 @@ func (s *Server) topologyPage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !canRead(d.Who.GetRoles()) {
-		redirect(w, r, "/device", "Your roles can not read the network.")
+		fail(w, r, "/device", "Your roles can not read the network.")
 		return
 	}
 	v := &topologyView{}

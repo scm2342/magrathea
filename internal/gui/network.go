@@ -169,7 +169,7 @@ func (s *Server) exitPut(w http.ResponseWriter, r *http.Request) {
 	const back = "/exits"
 	name, host := strings.TrimSpace(r.PostFormValue("name")), strings.TrimSpace(r.PostFormValue("host"))
 	if name == "" || host == "" {
-		redirect(w, r, back, "An exit node needs a name and a device or server node; nothing changed.")
+		fail(w, r, back, "An exit node needs a name and a device or server node; nothing changed.")
 		return
 	}
 	var list *apiv1.ListExitNodesResponse
@@ -182,12 +182,12 @@ func (s *Server) exitPut(w http.ResponseWriter, r *http.Request) {
 		return err
 	})
 	if err != nil {
-		redirect(w, r, back, err.Error())
+		fail(w, r, back, err.Error())
 		return
 	}
 	device, node, ok := hostRef(hosts, host)
 	if !ok {
-		redirect(w, r, back, "No device or server node "+host+"; nothing changed.")
+		fail(w, r, back, "No device or server node "+host+"; nothing changed.")
 		return
 	}
 	op := &raftv1.PutExitNode{Name: name, DeviceId: device, NodeId: node}
@@ -199,7 +199,7 @@ func (s *Server) exitPut(w http.ResponseWriter, r *http.Request) {
 	}
 	if op.Id == "" {
 		if op.Id, err = s.b.NewID(ids.ExitNode); err != nil {
-			redirect(w, r, back, err.Error())
+			fail(w, r, back, err.Error())
 			return
 		}
 	}
@@ -211,7 +211,7 @@ func (s *Server) exitRemove(w http.ResponseWriter, r *http.Request) {
 	const back = "/exits"
 	var list *apiv1.ListExitNodesResponse
 	if err := s.do(r, func(ctx context.Context) (err error) { list, err = s.b.ExitNodes(ctx); return err }); err != nil {
-		redirect(w, r, back, err.Error())
+		fail(w, r, back, err.Error())
 		return
 	}
 	for _, e := range list.GetExitNodes() {
@@ -220,7 +220,7 @@ func (s *Server) exitRemove(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	redirect(w, r, back, "No exit node "+r.PathValue("id")+".")
+	fail(w, r, back, "No exit node "+r.PathValue("id")+".")
 }
 
 // offerSet sets or clears the exit node offer of a profile or a group (as magrathea admin exit offer).
@@ -238,13 +238,13 @@ func (s *Server) offerSet(w http.ResponseWriter, r *http.Request) {
 	}
 	switch {
 	case kind != "profile" && kind != "group", target == "":
-		redirect(w, r, back, "An offer is for a profile or a group; nothing changed.")
+		fail(w, r, back, "An offer is for a profile or a group; nothing changed.")
 		return
 	case !clear && mode != "off" && mode != "optional" && mode != "default-on" && mode != "required":
-		redirect(w, r, back, "The mode is off, optional, default-on or required; nothing changed.")
+		fail(w, r, back, "The mode is off, optional, default-on or required; nothing changed.")
 		return
 	case kill != "default" && kill != "on" && kill != "off", err != nil:
-		redirect(w, r, back, "The kill switch is default, on or off, and the priority a number; nothing changed.")
+		fail(w, r, back, "The kill switch is default, on or off, and the priority a number; nothing changed.")
 		return
 	}
 	var list *apiv1.ListExitNodesResponse
@@ -261,7 +261,7 @@ func (s *Server) offerSet(w http.ResponseWriter, r *http.Request) {
 		return err
 	})
 	if err != nil {
-		redirect(w, r, back, err.Error())
+		fail(w, r, back, err.Error())
 		return
 	}
 	op := &raftv1.SetExitOffer{TargetKind: kind, Clear: clear, KillSwitch: kill,
@@ -283,7 +283,7 @@ func (s *Server) offerSet(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if op.TargetId == "" {
-		redirect(w, r, back, "No "+kind+" "+target+"; nothing changed.")
+		fail(w, r, back, "No "+kind+" "+target+"; nothing changed.")
 		return
 	}
 	if !clear {
@@ -295,7 +295,7 @@ func (s *Server) offerSet(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 			if id == "" {
-				redirect(w, r, back, "No exit node "+n+"; nothing changed.")
+				fail(w, r, back, "No exit node "+n+"; nothing changed.")
 				return
 			}
 			op.ExitNodeIds = append(op.ExitNodeIds, id)
@@ -340,7 +340,7 @@ func (s *Server) routePut(w http.ResponseWriter, r *http.Request) {
 	name := strings.TrimSpace(r.PostFormValue("name"))
 	cidrs := fields(r.PostFormValue("cidrs"))
 	if name == "" || len(cidrs) == 0 {
-		redirect(w, r, back, "A route needs a name and a network; nothing changed.")
+		fail(w, r, back, "A route needs a name and a network; nothing changed.")
 		return
 	}
 	var routes []*apiv1.Route
@@ -353,7 +353,7 @@ func (s *Server) routePut(w http.ResponseWriter, r *http.Request) {
 		return err
 	})
 	if err != nil {
-		redirect(w, r, back, err.Error())
+		fail(w, r, back, err.Error())
 		return
 	}
 	op := &raftv1.PutRoute{Name: name, Cidrs: cidrs, Routed: r.PostFormValue("routed") != "",
@@ -366,7 +366,7 @@ func (s *Server) routePut(w http.ResponseWriter, r *http.Request) {
 	}
 	if op.Id == "" {
 		if op.Id, err = s.b.NewID(ids.Route); err != nil {
-			redirect(w, r, back, err.Error())
+			fail(w, r, back, err.Error())
 			return
 		}
 	}
@@ -375,13 +375,13 @@ func (s *Server) routePut(w http.ResponseWriter, r *http.Request) {
 		weight := 1
 		if hasWeight {
 			if weight, err = strconv.Atoi(wt); err != nil || weight < 1 {
-				redirect(w, r, back, "Gateway "+host+": the weight is a number from 1; nothing changed.")
+				fail(w, r, back, "Gateway "+host+": the weight is a number from 1; nothing changed.")
 				return
 			}
 		}
 		device, node, ok := hostRef(hosts, host)
 		if !ok {
-			redirect(w, r, back, "No device or server node "+host+"; nothing changed.")
+			fail(w, r, back, "No device or server node "+host+"; nothing changed.")
 			return
 		}
 		op.Gateways = append(op.Gateways, &raftv1.RouteGateway{DeviceId: device, NodeId: node, Weight: uint32(weight)})
@@ -394,7 +394,7 @@ func (s *Server) routeRemove(w http.ResponseWriter, r *http.Request) {
 	const back = "/routes"
 	var routes []*apiv1.Route
 	if err := s.do(r, func(ctx context.Context) (err error) { routes, err = s.b.Routes(ctx); return err }); err != nil {
-		redirect(w, r, back, err.Error())
+		fail(w, r, back, err.Error())
 		return
 	}
 	for _, rt := range routes {
@@ -404,7 +404,7 @@ func (s *Server) routeRemove(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	redirect(w, r, back, "No route "+r.PathValue("id")+".")
+	fail(w, r, back, "No route "+r.PathValue("id")+".")
 }
 
 // dnsAdd adds an admin record of the overlay zone (as magrathea admin dns record add).
@@ -415,18 +415,18 @@ func (s *Server) dnsAdd(w http.ResponseWriter, r *http.Request) {
 	ttl, err := strconv.ParseUint(strings.TrimSpace(r.PostFormValue("ttl")), 10, 32)
 	switch {
 	case name == "" || value == "":
-		redirect(w, r, back, "A record needs a name and a value; nothing changed.")
+		fail(w, r, back, "A record needs a name and a value; nothing changed.")
 		return
 	case typ != "A" && typ != "AAAA" && typ != "CNAME":
-		redirect(w, r, back, "The type is A, AAAA or CNAME; nothing changed.")
+		fail(w, r, back, "The type is A, AAAA or CNAME; nothing changed.")
 		return
 	case err != nil:
-		redirect(w, r, back, "The TTL is a number of seconds; nothing changed.")
+		fail(w, r, back, "The TTL is a number of seconds; nothing changed.")
 		return
 	}
 	id, err := s.b.NewID(ids.DNSRecord)
 	if err != nil {
-		redirect(w, r, back, err.Error())
+		fail(w, r, back, err.Error())
 		return
 	}
 	s.change(w, r, back, fmt.Sprintf("DNS record %s %s %s", name, typ, value), "",
@@ -447,11 +447,11 @@ func (s *Server) dnsRemove(w http.ResponseWriter, r *http.Request) {
 		return err
 	})
 	if err != nil {
-		redirect(w, r, back, err.Error())
+		fail(w, r, back, err.Error())
 		return
 	}
 	if rec == nil {
-		redirect(w, r, back, "No DNS record "+r.PathValue("id")+".")
+		fail(w, r, back, "No DNS record "+r.PathValue("id")+".")
 		return
 	}
 	s.change(w, r, back, fmt.Sprintf("Remove the DNS record %s %s %s", rec.GetName(), rec.GetType(), rec.GetValue()), "",
@@ -521,13 +521,13 @@ func (s *Server) profilePut(w http.ResponseWriter, r *http.Request) {
 	rotation, err3 := parseDuration(r.PostFormValue("rotation"), 0)
 	switch {
 	case name == "":
-		redirect(w, r, back, "A profile needs a name; nothing changed.")
+		fail(w, r, back, "A profile needs a name; nothing changed.")
 		return
 	case err1 != nil || err2 != nil || err3 != nil:
-		redirect(w, r, back, "The durations are for example 24h, 90m or 30d; nothing changed.")
+		fail(w, r, back, "The durations are for example 24h, 90m or 30d; nothing changed.")
 		return
 	case mode != "auto" && mode != "auto-restricted" && mode != "holding" && mode != "approval":
-		redirect(w, r, back, "The mode is auto, auto-restricted, holding or approval; nothing changed.")
+		fail(w, r, back, "The mode is auto, auto-restricted, holding or approval; nothing changed.")
 		return
 	}
 	var profiles []*apiv1.Profile
@@ -540,7 +540,7 @@ func (s *Server) profilePut(w http.ResponseWriter, r *http.Request) {
 		return err
 	})
 	if err != nil {
-		redirect(w, r, back, err.Error())
+		fail(w, r, back, err.Error())
 		return
 	}
 	op := &raftv1.PutProfile{Name: name, OutageBudgetMs: budget.Milliseconds(), BootstrapLifetimeMs: boot.Milliseconds(),
@@ -554,7 +554,7 @@ func (s *Server) profilePut(w http.ResponseWriter, r *http.Request) {
 	}
 	if op.Id == "" {
 		if op.Id, err = s.b.NewID(ids.Profile); err != nil {
-			redirect(w, r, back, err.Error())
+			fail(w, r, back, err.Error())
 			return
 		}
 	}
@@ -566,7 +566,7 @@ func (s *Server) profilePut(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		if id == "" {
-			redirect(w, r, back, "No group "+n+"; nothing changed.")
+			fail(w, r, back, "No group "+n+"; nothing changed.")
 			return
 		}
 		op.GroupIds = append(op.GroupIds, id)
@@ -585,22 +585,22 @@ func (s *Server) tokenCreate(w http.ResponseWriter, r *http.Request) {
 	uses := 1
 	if u := strings.TrimSpace(r.PostFormValue("uses")); u != "" {
 		if uses, err = atoi32(u); err != nil || uses < 0 {
-			redirect(w, r, back, "The number of uses is 0 (no limit) or more; nothing changed.")
+			fail(w, r, back, "The number of uses is 0 (no limit) or more; nothing changed.")
 			return
 		}
 	}
 	switch {
 	case err != nil || valid <= 0:
-		redirect(w, r, back, "The validity is for example 24h or 7d; nothing changed.")
+		fail(w, r, back, "The validity is for example 24h or 7d; nothing changed.")
 		return
 	case mode != "auto" && mode != "auto-restricted" && mode != "holding" && mode != "approval":
-		redirect(w, r, back, "The mode is auto, auto-restricted, holding or approval; nothing changed.")
+		fail(w, r, back, "The mode is auto, auto-restricted, holding or approval; nothing changed.")
 		return
 	case replace == "" && kind != "profile" && kind != "user", replace == "" && target == "":
-		redirect(w, r, back, "A token is for a profile or a user (or it replaces a device); nothing changed.")
+		fail(w, r, back, "A token is for a profile or a user (or it replaces a device); nothing changed.")
 		return
 	case replace != "" && (ip4 != "" || uses != 1):
-		redirect(w, r, back, "A token that replaces a device is single-use, with the address of that device; nothing changed.")
+		fail(w, r, back, "A token that replaces a device is single-use, with the address of that device; nothing changed.")
 		return
 	}
 	tok := &raftv1.CreateToken{ApprovalMode: mode, MaxUses: uint32(uses), Ip4: ip4}
@@ -651,12 +651,12 @@ func (s *Server) tokenCreate(w http.ResponseWriter, r *http.Request) {
 		return nil
 	})
 	if err != nil {
-		redirect(w, r, back, err.Error()+"; nothing changed.")
+		fail(w, r, back, err.Error()+"; nothing changed.")
 		return
 	}
 	value, err := s.b.NewJoinToken(tok, valid)
 	if err != nil {
-		redirect(w, r, back, err.Error())
+		fail(w, r, back, err.Error())
 		return
 	}
 	ops = append(ops, admin.Op(tok))
@@ -683,7 +683,7 @@ func (s *Server) changeJoin(w http.ResponseWriter, r *http.Request, back, title,
 		return err
 	})
 	if err != nil {
-		redirect(w, r, back, title+": "+err.Error())
+		fail(w, r, back, title+": "+err.Error())
 		return
 	}
 	rv := s.changeReview(&review{title: title, back: back, effects: effects}, title, p, who)
@@ -781,17 +781,17 @@ func (s *Server) settingSet(w http.ResponseWriter, r *http.Request) {
 	}
 	switch {
 	case def == nil:
-		redirect(w, r, back, "No setting "+key+"; nothing changed.")
+		fail(w, r, back, "No setting "+key+"; nothing changed.")
 		return
 	case layer != settings.LayerNetwork && layer != settings.LayerProfile && layer != settings.LayerGroup &&
 		layer != settings.LayerDevice, layer != settings.LayerNetwork && target == "":
-		redirect(w, r, back, "A setting is for the network, a profile, a group or a device; nothing changed.")
+		fail(w, r, back, "A setting is for the network, a profile, a group or a device; nothing changed.")
 		return
 	case rule != "" && rule != "simple" && rule != "advanced" && rule != "locked", err != nil:
-		redirect(w, r, back, "The rule is simple, advanced or locked, and the priority a number; nothing changed.")
+		fail(w, r, back, "The rule is simple, advanced or locked, and the priority a number; nothing changed.")
 		return
 	case !clear && text == "" && rule == "":
-		redirect(w, r, back, "A value or a rule is necessary (to remove the entry: Remove); nothing changed.")
+		fail(w, r, back, "A value or a rule is necessary (to remove the entry: Remove); nothing changed.")
 		return
 	}
 	op := &raftv1.SetSetting{Layer: layer, Key: key, Priority: int32(priority)}
@@ -829,11 +829,11 @@ func (s *Server) settingSet(w http.ResponseWriter, r *http.Request) {
 		return nil
 	})
 	if err != nil {
-		redirect(w, r, back, err.Error())
+		fail(w, r, back, err.Error())
 		return
 	}
 	if layer != settings.LayerNetwork && op.TargetId == "" {
-		redirect(w, r, back, "No "+layer+" "+target+"; nothing changed.")
+		fail(w, r, back, "No "+layer+" "+target+"; nothing changed.")
 		return
 	}
 	where := layer

@@ -134,7 +134,7 @@ func (s *Server) adminPage(w http.ResponseWriter, r *http.Request, page, title s
 		return nil, nil, false
 	}
 	if !canRead(d.Who.GetRoles()) {
-		redirect(w, r, "/device", "Your roles can not read the network.")
+		fail(w, r, "/device", "Your roles can not read the network.")
 		return nil, nil, false
 	}
 	l, err := s.fetch(r, page)
@@ -179,7 +179,7 @@ func (s *Server) decidePost(w http.ResponseWriter, r *http.Request) {
 		return err
 	})
 	if err != nil {
-		redirect(w, r, back, err.Error())
+		fail(w, r, back, err.Error())
 		return
 	}
 	var d *admin.Decoded
@@ -189,12 +189,12 @@ func (s *Server) decidePost(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if d == nil {
-		redirect(w, r, back, "No proposal "+r.PathValue("id")+" (decided or expired).")
+		fail(w, r, back, "No proposal "+r.PathValue("id")+" (decided or expired).")
 		return
 	}
 	id := d.CS.GetId()
 	if !d.WaitsFor(who.GetUserId()) {
-		redirect(w, r, back, "You decided on "+id+" already.")
+		fail(w, r, back, "You decided on "+id+" already.")
 		return
 	}
 	title := "Approve change set " + id
@@ -312,7 +312,7 @@ func (s *Server) policyEditPost(w http.ResponseWriter, r *http.Request) {
 		return nil
 	})
 	if err != nil {
-		redirect(w, r, "/policy", "Policy: "+err.Error())
+		fail(w, r, "/policy", "Policy: "+err.Error())
 		return
 	}
 	if text == cur.GetText() {
@@ -350,7 +350,7 @@ func (s *Server) rebasePost(w http.ResponseWriter, r *http.Request) {
 	var id string
 	err := s.do(r, func(ctx context.Context) (err error) { id, _, err = s.b.Rebase(ctx, r.PathValue("id")); return err })
 	if err != nil {
-		redirect(w, r, back, "Rebase: "+err.Error())
+		fail(w, r, back, "Rebase: "+err.Error())
 		return
 	}
 	redirect(w, r, back, "Proposed again as "+id+" at the current revision: review and approve it in the list.")
@@ -362,12 +362,12 @@ func (s *Server) rollbackPost(w http.ResponseWriter, r *http.Request) {
 	const back = "/changes"
 	n, err := strconv.ParseUint(r.PathValue("n"), 10, 64)
 	if err != nil || n == 0 {
-		redirect(w, r, back, "No revision "+r.PathValue("n")+".")
+		fail(w, r, back, "No revision "+r.PathValue("n")+".")
 		return
 	}
 	var revs []*apiv1.Revision
 	if err := s.do(r, func(ctx context.Context) (err error) { revs, err = s.b.Revisions(ctx, 20); return err }); err != nil {
-		redirect(w, r, back, err.Error())
+		fail(w, r, back, err.Error())
 		return
 	}
 	for _, rv := range revs {
@@ -375,7 +375,7 @@ func (s *Server) rollbackPost(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		if !rv.GetReversible() || len(rv.GetUndo()) == 0 {
-			redirect(w, r, back, fmt.Sprintf("Revision %d can not be rolled back (an operation has no inverse: a deletion, "+
+			fail(w, r, back, fmt.Sprintf("Revision %d can not be rolled back (an operation has no inverse: a deletion, "+
 				"a revocation, an approval, a new user or profile).", n))
 			return
 		}
@@ -383,7 +383,7 @@ func (s *Server) rollbackPost(w http.ResponseWriter, r *http.Request) {
 			"A new revision with the undo operations; the history stays.", rv.GetUndo()...)
 		return
 	}
-	redirect(w, r, back, fmt.Sprintf("Revision %d is not one of the newest 20; use magrathea change rollback %d.", n, n))
+	fail(w, r, back, fmt.Sprintf("Revision %d is not one of the newest 20; use magrathea change rollback %d.", n, n))
 }
 
 // rolloutContinue sends a halted staged rollout to all hosts (as magrathea admin rollout continue).
@@ -391,11 +391,11 @@ func (s *Server) rolloutContinue(w http.ResponseWriter, r *http.Request) {
 	const back = "/changes"
 	var ro *apiv1.GetRolloutResponse
 	if err := s.do(r, func(ctx context.Context) (err error) { ro, err = s.b.Rollout(ctx); return err }); err != nil {
-		redirect(w, r, back, err.Error())
+		fail(w, r, back, err.Error())
 		return
 	}
 	if ro.GetState() != "halted" {
-		redirect(w, r, back, "No halted rollout; nothing changed.")
+		fail(w, r, back, "No halted rollout; nothing changed.")
 		return
 	}
 	s.change(w, r, back, fmt.Sprintf("Continue the rollout of revision %d to all hosts", ro.GetRevision()),

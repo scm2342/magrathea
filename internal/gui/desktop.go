@@ -27,7 +27,7 @@ func (s *Server) desktopPost(w http.ResponseWriter, r *http.Request) {
 		on[e.Key] = r.PostFormValue(e.Key) == "on"
 	}
 	if err := s.o.Desktop.Set(on); err != nil {
-		redirect(w, r, "/desktop", "The notifications: "+err.Error())
+		fail(w, r, "/desktop", "The notifications: "+err.Error())
 		return
 	}
 	redirect(w, r, "/desktop", "The notifications are saved.")

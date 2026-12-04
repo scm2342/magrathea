@@ -69,7 +69,7 @@ func (s *Server) localDebugPost(w http.ResponseWriter, r *http.Request) {
 	case "on":
 		d, err := time.ParseDuration(r.PostFormValue("for"))
 		if err != nil {
-			redirect(w, r, "/device", "Debug mode: the duration "+r.PostFormValue("for"))
+			fail(w, r, "/device", "Debug mode: the duration "+r.PostFormValue("for"))
 			return
 		}
 		req.On, req.ForMs, req.Mcp = true, d.Milliseconds(), r.PostFormValue("mcp") == "on"
@@ -79,7 +79,7 @@ func (s *Server) localDebugPost(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		if len(req.Scopes) == 0 {
-			redirect(w, r, "/device", "Debug mode: select at least one scope.")
+			fail(w, r, "/device", "Debug mode: select at least one scope.")
 			return
 		}
 	case "off":
@@ -91,7 +91,7 @@ func (s *Server) localDebugPost(w http.ResponseWriter, r *http.Request) {
 	}
 	err := s.do(r, func(ctx context.Context) error { _, err := s.b.SetLocalDebug(ctx, req); return err })
 	if err != nil {
-		redirect(w, r, "/device", "Debug mode: "+err.Error())
+		fail(w, r, "/device", "Debug mode: "+err.Error())
 		return
 	}
 	redirect(w, r, "/device", "Debug mode: "+r.PostFormValue("action")+".")
@@ -129,7 +129,7 @@ func (s *Server) debugPage(w http.ResponseWriter, r *http.Request) {
 	}
 	roles := d.Who.GetRoles()
 	if !canRead(roles) && !hasAny(roles, "debugger") {
-		redirect(w, r, "/device", "Your roles can not read the network.")
+		fail(w, r, "/device", "Your roles can not read the network.")
 		return
 	}
 	v := &debugView{Debugger: hasAny(roles, "debugger"), Admin: hasAny(roles, "owner", "admin")}
@@ -190,19 +190,19 @@ func (s *Server) debugSettings(w http.ResponseWriter, r *http.Request) {
 		name, on := strings.TrimSpace(r.PostFormValue("device")), r.PostFormValue("on") == "on"
 		var hosts []*apiv1.Device
 		if err := s.do(r, func(ctx context.Context) (err error) { hosts, err = s.b.Hosts(ctx); return err }); err != nil {
-			redirect(w, r, back, "Debug session: "+err.Error())
+			fail(w, r, back, "Debug session: "+err.Error())
 			return
 		}
 		i := slices.IndexFunc(hosts, func(h *apiv1.Device) bool { return h.GetName() == name && !h.GetServerNode() })
 		if i < 0 {
-			redirect(w, r, back, "Debug session: no device "+name)
+			fail(w, r, back, "Debug session: no device "+name)
 			return
 		}
 		o := &raftv1.SetDebugSession{DeviceId: hosts[i].GetId()}
 		if on {
 			d, err := time.ParseDuration(r.PostFormValue("for"))
 			if err != nil {
-				redirect(w, r, back, "Debug session: the duration "+r.PostFormValue("for"))
+				fail(w, r, back, "Debug session: the duration "+r.PostFormValue("for"))
 				return
 			}
 			o.UntilMs, o.Mcp = s.o.Now().Add(d).UnixMilli(), r.PostFormValue("mcp") == "on"

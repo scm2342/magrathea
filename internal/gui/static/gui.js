@@ -153,14 +153,55 @@ document.addEventListener("click", (e) => {
   }
 });
 
+// A refused form (the gallery review, finding 6): the page shows the form again, open, scrolled to it, with its
+// values (not the secrets) and the error next to it. sessionStorage is for this tab only and is read once.
+const keep = "magrathea-form";
+const secretName = /secret|password|code|token|key|recovery|request/i;
+
+document.addEventListener("submit", (e) => {
+  const f = e.target;
+  if (!(f instanceof HTMLFormElement) || f.method.toLowerCase() !== "post") return;
+  const values = [];
+  [...f.elements].forEach((el, i) => {
+    if (!el.name || /password|hidden|file|submit|button/.test(el.type) || secretName.test(el.name)) return;
+    values.push([i, el.type === "checkbox" || el.type === "radio" ? el.checked : el.value]);
+  });
+  const index = [...document.querySelectorAll("form")].indexOf(f);
+  sessionStorage.setItem(keep, JSON.stringify({page: location.pathname, index, action: f.getAttribute("action"), values}));
+});
+
+function restoreForm() {
+  const saved = sessionStorage.getItem(keep);
+  sessionStorage.removeItem(keep);
+  const err = document.querySelector(".error[role=alert]");
+  if (!saved || !err || !location.search.includes("error=")) return;
+  const s = JSON.parse(saved);
+  const f = document.querySelectorAll("form")[s.index];
+  if (s.page !== location.pathname || !f || f.getAttribute("action") !== s.action) return;
+  for (const [i, v] of s.values) {
+    const el = f.elements[i];
+    if (!el) continue;
+    if (typeof v === "boolean") el.checked = v;
+    else el.value = v;
+  }
+  for (let d = f.closest("details"); d; d = d.parentElement?.closest("details")) d.open = true;
+  const copy = err.cloneNode(true);
+  copy.removeAttribute("role");
+  copy.classList.add("near-form");
+  f.before(copy);
+  f.scrollIntoView({block: "center"});
+}
+
 document.addEventListener("DOMContentLoaded", () => {
   const s = document.getElementById("start");
   if (s) {
     start(s);
     return;
   }
-  // A notice is shown once: remove it from the address, so that a reload or an update does not show it again.
-  if (location.search.includes("notice=")) {
+  restoreForm();
+  // A notice, an error or a warning is shown once: remove it from the address, so that a reload or an update does not
+  // show it again.
+  if (/[?&](notice|error|warn)=/.test(location.search)) {
     history.replaceState(null, "", location.pathname);
   }
   const main = document.getElementById("main");

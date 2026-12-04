@@ -29,7 +29,7 @@ func (s *Server) idleDefaults(w http.ResponseWriter, r *http.Request) {
 		{"confirmservice", &op.ConfirmServiceMs}} {
 		v, err := admin.ParseLimit(r.PostFormValue(f.name), false)
 		if err != nil {
-			redirect(w, r, back, "The limits: "+err.Error()+"; nothing changed.")
+			fail(w, r, back, "The limits: "+err.Error()+"; nothing changed.")
 			return
 		}
 		*f.dst = v
@@ -56,7 +56,7 @@ func (s *Server) idleLimit(w http.ResponseWriter, r *http.Request) {
 	idle, err1 := admin.ParseLimit(r.PostFormValue("idle"), true)
 	confirm, err2 := admin.ParseLimit(r.PostFormValue("confirm"), true)
 	if err1 != nil || err2 != nil {
-		redirect(w, r, back, "The limits: a duration (for example 60d), off, or empty (inherit); nothing changed.")
+		fail(w, r, back, "The limits: a duration (for example 60d), off, or empty (inherit); nothing changed.")
 		return
 	}
 	name := strings.TrimSpace(r.PostFormValue("name"))

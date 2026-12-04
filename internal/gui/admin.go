@@ -386,7 +386,7 @@ func (s *Server) change(w http.ResponseWriter, r *http.Request, back, title, not
 		return err
 	})
 	if err != nil {
-		redirect(w, r, back, title+": "+err.Error())
+		fail(w, r, back, title+": "+err.Error())
 		return
 	}
 	id := s.addReview(s.changeReview(&review{title: title, note: note, back: back, effects: effects}, title, p, who))
@@ -490,14 +490,14 @@ func (s *Server) deviceAction(w http.ResponseWriter, r *http.Request) {
 	const back = "/devices"
 	d, groups, err := s.device(r, r.PathValue("id"))
 	if err != nil {
-		redirect(w, r, back, err.Error())
+		fail(w, r, back, err.Error())
 		return
 	}
 	name, id, state := d.GetName(), d.GetId(), d.GetState()
 	waiting := state == apiv1.DeviceState_DEVICE_STATE_PENDING || state == apiv1.DeviceState_DEVICE_STATE_QUARANTINED
 	action := r.PathValue("action")
 	if (d.GetServerNode() && action != "groups" && action != "outbound") || (!d.GetServerNode() && action == "outbound") {
-		redirect(w, r, back, "This action is not for "+name+".")
+		fail(w, r, back, "This action is not for "+name+".")
 		return
 	}
 	switch action {
@@ -508,7 +508,7 @@ func (s *Server) deviceAction(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if !waiting {
-			redirect(w, r, back, name+" does not wait for an approval.")
+			fail(w, r, back, name+" does not wait for an approval.")
 			return
 		}
 		note := ""
@@ -518,7 +518,7 @@ func (s *Server) deviceAction(w http.ResponseWriter, r *http.Request) {
 		s.change(w, r, back, "Approve device "+name, note, admin.Op(&raftv1.ApproveDevice{DeviceId: id}))
 	case "confirm-idle": // release 0.28 (plan 35): a service device
 		if !strings.HasPrefix(d.GetOwner(), "profile:") {
-			redirect(w, r, back, name+" is a user device: a login of its owner on the device confirms it.")
+			fail(w, r, back, name+" is a user device: a login of its owner on the device confirms it.")
 			return
 		}
 		s.confirmIdle(w, r, d)
@@ -528,14 +528,14 @@ func (s *Server) deviceAction(w http.ResponseWriter, r *http.Request) {
 			admin.Op(&raftv1.ConfirmOidcDevice{DeviceId: id}))
 	case "reject":
 		if !waiting {
-			redirect(w, r, back, name+" does not wait for an approval (to remove it: revoke).")
+			fail(w, r, back, name+" does not wait for an approval (to remove it: revoke).")
 			return
 		}
 		s.change(w, r, back, "Reject device "+name, "A rejection revokes the device; it can not be rolled back.",
 			admin.Op(&raftv1.SetDeviceState{DeviceId: id, State: "revoked"}))
 	case "revoke":
 		if state == apiv1.DeviceState_DEVICE_STATE_REVOKED {
-			redirect(w, r, back, name+" is revoked already.")
+			fail(w, r, back, name+" is revoked already.")
 			return
 		}
 		s.change(w, r, back, "Revoke device "+name, "A revocation can not be rolled back; the device must join again.",
@@ -543,7 +543,7 @@ func (s *Server) deviceAction(w http.ResponseWriter, r *http.Request) {
 	case "rename":
 		v := strings.TrimSpace(r.PostFormValue("name"))
 		if v == "" || v == name {
-			redirect(w, r, back, "Rename: a new name is necessary; nothing changed.")
+			fail(w, r, back, "Rename: a new name is necessary; nothing changed.")
 			return
 		}
 		s.change(w, r, back, "Rename device "+name+" to "+v, "", admin.Op(&raftv1.RenameDevice{DeviceId: id, Name: v}))
@@ -551,7 +551,7 @@ func (s *Server) deviceAction(w http.ResponseWriter, r *http.Request) {
 		to := map[string]string{"suspend": "suspended", "activate": "active"}[action]
 		if (action == "suspend") != (state == apiv1.DeviceState_DEVICE_STATE_ACTIVE) ||
 			(action == "activate" && state != apiv1.DeviceState_DEVICE_STATE_SUSPENDED) {
-			redirect(w, r, back, name+" is "+stateName(state)+": nothing changed.")
+			fail(w, r, back, name+" is "+stateName(state)+": nothing changed.")
 			return
 		}
 		note := "The device keeps its address and its groups; its certificates go on the blocklist until it is active again."
@@ -570,7 +570,7 @@ func (s *Server) deviceAction(w http.ResponseWriter, r *http.Request) {
 				}
 			}
 			if gid == "" {
-				redirect(w, r, back, "No group "+g+"; nothing changed.")
+				fail(w, r, back, "No group "+g+"; nothing changed.")
 				return
 			}
 			ids = append(ids, gid)
@@ -585,7 +585,7 @@ func (s *Server) deviceAction(w http.ResponseWriter, r *http.Request) {
 	case "outbound":
 		v := r.PostFormValue("strict")
 		if v != "on" && v != "off" {
-			redirect(w, r, back, "Strict outbound: on or off; nothing changed.")
+			fail(w, r, back, "Strict outbound: on or off; nothing changed.")
 			return
 		}
 		s.change(w, r, back, "Strict outbound of the server node "+name+": "+v, "",
@@ -600,25 +600,25 @@ func (s *Server) userAction(w http.ResponseWriter, r *http.Request) {
 	const back = "/users"
 	var users []*apiv1.User
 	if err := s.do(r, func(ctx context.Context) (err error) { users, err = s.b.Users(ctx); return err }); err != nil {
-		redirect(w, r, back, err.Error())
+		fail(w, r, back, err.Error())
 		return
 	}
 	i := slices.IndexFunc(users, func(u *apiv1.User) bool { return u.GetId() == r.PathValue("id") })
 	if i < 0 {
-		redirect(w, r, back, "No user "+r.PathValue("id")+".")
+		fail(w, r, back, "No user "+r.PathValue("id")+".")
 		return
 	}
 	u := users[i]
 	switch r.PathValue("action") {
 	case "disable":
 		if u.GetState() == "disabled" {
-			redirect(w, r, back, u.GetLogin()+" is disabled already.")
+			fail(w, r, back, u.GetLogin()+" is disabled already.")
 			return
 		}
 		s.change(w, r, back, "Disable user "+u.GetLogin(), "", admin.Op(&raftv1.SetUserState{UserId: u.GetId(), State: "disabled"}))
 	case "enable":
 		if u.GetState() == "active" {
-			redirect(w, r, back, u.GetLogin()+" is active already.")
+			fail(w, r, back, u.GetLogin()+" is active already.")
 			return
 		}
 		s.change(w, r, back, "Enable user "+u.GetLogin(), "", admin.Op(&raftv1.SetUserState{UserId: u.GetId(), State: "active"}))
@@ -654,12 +654,12 @@ func (s *Server) groupUsers(w http.ResponseWriter, r *http.Request) {
 		return err
 	})
 	if err != nil {
-		redirect(w, r, back, err.Error())
+		fail(w, r, back, err.Error())
 		return
 	}
 	i := slices.IndexFunc(groups, func(g *apiv1.Group) bool { return g.GetId() == r.PathValue("id") })
 	if i < 0 {
-		redirect(w, r, back, "No group "+r.PathValue("id")+".")
+		fail(w, r, back, "No group "+r.PathValue("id")+".")
 		return
 	}
 	g := groups[i]
@@ -667,7 +667,7 @@ func (s *Server) groupUsers(w http.ResponseWriter, r *http.Request) {
 	for _, login := range listInput(r.PostFormValue("users")) {
 		j := slices.IndexFunc(users, func(u *apiv1.User) bool { return u.GetLogin() == login })
 		if j < 0 {
-			redirect(w, r, back, "No user "+login+"; nothing changed.")
+			fail(w, r, back, "No user "+login+"; nothing changed.")
 			return
 		}
 		op.UserIds = append(op.UserIds, users[j].GetId())
@@ -745,12 +745,12 @@ func (s *Server) userCreate(w http.ResponseWriter, r *http.Request) {
 	const back = "/users"
 	login := strings.TrimSpace(r.PostFormValue("login"))
 	if login == "" {
-		redirect(w, r, back, "A user needs a login; nothing changed.")
+		fail(w, r, back, "A user needs a login; nothing changed.")
 		return
 	}
 	id, err := s.b.NewID(ids.User)
 	if err != nil {
-		redirect(w, r, back, err.Error())
+		fail(w, r, back, err.Error())
 		return
 	}
 	s.change(w, r, back, "Add the user "+login, "Then invite the user: Profiles and tokens, a join token for the user.",
@@ -763,12 +763,12 @@ func (s *Server) groupCreate(w http.ResponseWriter, r *http.Request) {
 	const back = "/groups"
 	name := strings.TrimSpace(r.PostFormValue("name"))
 	if name == "" {
-		redirect(w, r, back, "A group needs a name; nothing changed.")
+		fail(w, r, back, "A group needs a name; nothing changed.")
 		return
 	}
 	id, err := s.b.NewID(ids.Group)
 	if err != nil {
-		redirect(w, r, back, err.Error())
+		fail(w, r, back, err.Error())
 		return
 	}
 	s.change(w, r, back, "Add the group "+name, "Then give it to users (here), devices (Devices) or profiles, and use "+
@@ -782,7 +782,7 @@ func (s *Server) auditRetention(w http.ResponseWriter, r *http.Request) {
 	const back = "/audit"
 	days, err := strconv.Atoi(strings.TrimSuffix(strings.TrimSpace(r.PostFormValue("days")), "d"))
 	if err != nil || days < 30 {
-		redirect(w, r, back, "The retention is at least 30 days; nothing changed.")
+		fail(w, r, back, "The retention is at least 30 days; nothing changed.")
 		return
 	}
 	s.change(w, r, back, fmt.Sprintf("Keep the audit events for %d days", days), "",

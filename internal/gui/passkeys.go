@@ -262,7 +262,7 @@ func (s *Server) accountStepUp(w http.ResponseWriter, r *http.Request) {
 		return nil
 	})
 	if err != nil {
-		redirect(w, r, "/account", "Step-up: "+err.Error())
+		fail(w, r, "/account", "Step-up: "+err.Error())
 		return
 	}
 	redirect(w, r, "/account", "Step-up done.")
@@ -273,7 +273,7 @@ func (s *Server) removePasskey(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	err := s.do(r, func(ctx context.Context) error { return s.b.RemovePasskey(ctx, id) })
 	if err != nil {
-		redirect(w, r, "/account", "Remove the passkey: "+passkeyError("register", err))
+		fail(w, r, "/account", "Remove the passkey: "+passkeyError("register", err))
 		return
 	}
 	redirect(w, r, "/account", "The passkey is removed.")

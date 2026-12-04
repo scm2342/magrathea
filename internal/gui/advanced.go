@@ -247,10 +247,13 @@ func (s *Server) advancedPage(w http.ResponseWriter, r *http.Request) {
 }
 
 // rootCommand is the note of a change that needs the offline root: the command of the CLI.
-func rootCommand(cmd string) string {
-	return "This network has an offline root: this change needs its signature. Run on the machine with the key: " +
-		"magrathea admin " + cmd + " -root-key <file> (or -root-detached)."
-}
+func rootCommand(cmd string) string { return rootNote + " " + rootCmd(cmd) }
+
+// rootNote is the text before the command of the offline root.
+const rootNote = "This network has an offline root: this change needs its signature. Run on the machine with the " +
+	"key (or with -root-detached):"
+
+func rootCmd(cmd string) string { return "magrathea admin " + cmd + " -root-key <file>" }
 
 // nodes gets the server nodes for an action.
 func (s *Server) nodes(r *http.Request) (*apiv1.ListNodesResponse, error) {
@@ -265,7 +268,7 @@ func (s *Server) manifestChange(w http.ResponseWriter, r *http.Request, title, n
 	const back = "/advanced"
 	var op proto.Message
 	if err := s.do(r, func(ctx context.Context) (err error) { op, err = make(ctx); return err }); err != nil {
-		redirect(w, r, back, title+": "+err.Error())
+		fail(w, r, back, title+": "+err.Error())
 		return
 	}
 	s.change(w, r, back, title, note, admin.Op(op))
@@ -276,12 +279,12 @@ func (s *Server) nodeAction(w http.ResponseWriter, r *http.Request) {
 	const back = "/advanced"
 	nodes, err := s.nodes(r)
 	if err != nil {
-		redirect(w, r, back, err.Error())
+		fail(w, r, back, err.Error())
 		return
 	}
 	i := slices.IndexFunc(nodes.GetNodes(), func(n *apiv1.ServerNode) bool { return n.GetId() == r.PathValue("id") })
 	if i < 0 {
-		redirect(w, r, back, "No server node "+r.PathValue("id")+".")
+		fail(w, r, back, "No server node "+r.PathValue("id")+".")
 		return
 	}
 	n := nodes.GetNodes()[i]
@@ -289,7 +292,7 @@ func (s *Server) nodeAction(w http.ResponseWriter, r *http.Request) {
 	switch action {
 	case "promote", "demote", "remove":
 		if nodes.GetOfflineRoot() {
-			redirect(w, r, back, rootCommand("node "+action+" "+n.GetName()))
+			needRoot(w, r, back, "node "+action+" "+n.GetName())
 			return
 		}
 		if action == "remove" {
@@ -323,7 +326,7 @@ func (s *Server) nodeAction(w http.ResponseWriter, r *http.Request) {
 	case "keys":
 		note := "The node makes new keys; the voters sign them."
 		if nodes.GetOfflineRoot() {
-			note = "The node makes new keys; then " + rootCommand("node rotate-keys "+n.GetName())
+			note = "The node makes new keys. " + rootCommand("node rotate-keys "+n.GetName())
 		}
 		s.change(w, r, back, "New keys of the server node "+n.GetName(), note,
 			admin.Op(&raftv1.RequestNodeKeys{NodeId: n.GetId()}))
@@ -342,16 +345,16 @@ func (s *Server) nodeAdd(w http.ResponseWriter, r *http.Request) {
 		role = ""
 	}
 	if !strings.HasPrefix(text, "MGN1:") || (role != "" && role != "voter" && role != "nonvoter") {
-		redirect(w, r, back, "A new node needs its request (MGN1:…, from magrathea server prepare-join); nothing changed.")
+		fail(w, r, back, "A new node needs its request (MGN1:…, from magrathea server prepare-join); nothing changed.")
 		return
 	}
 	nodes, err := s.nodes(r)
 	if err != nil {
-		redirect(w, r, back, err.Error())
+		fail(w, r, back, err.Error())
 		return
 	}
 	if nodes.GetOfflineRoot() {
-		redirect(w, r, back, rootCommand("node add <request file>"))
+		needRoot(w, r, back, "node add <request file>")
 		return
 	}
 	s.manifestChange(w, r, "Add a server node", "Its CA can sign each certificate of the network (critical).",
@@ -366,7 +369,7 @@ func (s *Server) clusterSet(w http.ResponseWriter, r *http.Request) {
 		strings.TrimSpace(r.PostFormValue("otlp"))
 	target, err := strconv.Atoi(r.PostFormValue("target"))
 	if (mgmt != "manual" && mgmt != "automatic") || err != nil || (target != 3 && target != 5) {
-		redirect(w, r, back, "The voter management is manual or automatic, the target 3 or 5; nothing changed.")
+		fail(w, r, back, "The voter management is manual or automatic, the target 3 or 5; nothing changed.")
 		return
 	}
 	var ms int64
@@ -377,7 +380,7 @@ func (s *Server) clusterSet(w http.ResponseWriter, r *http.Request) {
 	default:
 		d, err := parseDuration(stale, 0)
 		if err != nil || d < time.Hour {
-			redirect(w, r, back, "The max staleness is budget, off or at least 1h; nothing changed.")
+			fail(w, r, back, "The max staleness is budget, off or at least 1h; nothing changed.")
 			return
 		}
 		ms = d.Milliseconds()
@@ -409,11 +412,11 @@ func (s *Server) clusterAction(w http.ResponseWriter, r *http.Request) {
 	case "entitlements": // ADR-0052, question 179
 		nodes, err := s.nodes(r)
 		if err != nil {
-			redirect(w, r, back, err.Error())
+			fail(w, r, back, err.Error())
 			return
 		}
 		if nodes.GetOfflineRoot() {
-			redirect(w, r, back, rootCommand("node entitlements "+onOff(on)))
+			needRoot(w, r, back, "node entitlements "+onOff(on))
 			return
 		}
 		s.manifestChange(w, r, "The requirement of the entitlements in the signers: "+onOff(on),
@@ -422,11 +425,11 @@ func (s *Server) clusterAction(w http.ResponseWriter, r *http.Request) {
 	case "credential-roles": // S-10, release 0.26, ADR-0058
 		nodes, err := s.nodes(r)
 		if err != nil {
-			redirect(w, r, back, err.Error())
+			fail(w, r, back, err.Error())
 			return
 		}
 		if nodes.GetOfflineRoot() {
-			redirect(w, r, back, rootCommand("node credential-roles"))
+			needRoot(w, r, back, "node credential-roles")
 			return
 		}
 		s.manifestChange(w, r, "The credential nodes in the manifest",
@@ -438,12 +441,12 @@ func (s *Server) clusterAction(w http.ResponseWriter, r *http.Request) {
 	case "agreement", "recommendation":
 		nodes, err := s.nodes(r)
 		if err != nil {
-			redirect(w, r, back, err.Error())
+			fail(w, r, back, err.Error())
 			return
 		}
 		if r.PathValue("action") == "agreement" {
 			if nodes.GetOfflineRoot() {
-				redirect(w, r, back, rootCommand("node config-agreement "+onOff(on)))
+				needRoot(w, r, back, "node config-agreement "+onOff(on))
 				return
 			}
 			s.manifestChange(w, r, "The agreement of a second node on the configurations: "+onOff(on),
@@ -454,9 +457,9 @@ func (s *Server) clusterAction(w http.ResponseWriter, r *http.Request) {
 		promote := nodes.GetRecommendation().GetPromote()
 		switch {
 		case promote == "":
-			redirect(w, r, back, "There is no recommendation.")
+			fail(w, r, back, "There is no recommendation.")
 		case nodes.GetOfflineRoot():
-			redirect(w, r, back, rootCommand("node recommendation apply"))
+			needRoot(w, r, back, "node recommendation apply")
 		default:
 			s.manifestChange(w, r, "Make the server node "+promote+" a voter (the recommendation)", "",
 				func(ctx context.Context) (proto.Message, error) { return s.b.SetNodeRoleOp(ctx, promote, "voter", nil) })
@@ -472,7 +475,7 @@ func (s *Server) authSet(w http.ResponseWriter, r *http.Request) {
 	const back = "/advanced"
 	var who *apiv1.WhoAmIResponse
 	if err := s.do(r, func(ctx context.Context) (err error) { who, err = s.b.WhoAmI(ctx); return err }); err != nil {
-		redirect(w, r, back, err.Error())
+		fail(w, r, back, err.Error())
 		return
 	}
 	var methods []string
@@ -483,7 +486,7 @@ func (s *Server) authSet(w http.ResponseWriter, r *http.Request) {
 	}
 	stepUp, each := r.PostFormValue("stepup"), r.PostFormValue("each") == "on"
 	if stepUp != "any" && stepUp != "webauthn" && stepUp != "webauthn-high" {
-		redirect(w, r, back, "The step-up is any, webauthn or webauthn-high; nothing changed.")
+		fail(w, r, back, "The step-up is any, webauthn or webauthn-high; nothing changed.")
 		return
 	}
 	var ops []*raftv1.Operation
@@ -507,7 +510,7 @@ func (s *Server) authSet(w http.ResponseWriter, r *http.Request) {
 		parts = append(parts, "a step-up for each change "+onOff(each))
 	}
 	if len(ops) == 0 {
-		redirect(w, r, back, "The authentication settings are the same; nothing changed.")
+		fail(w, r, back, "The authentication settings are the same; nothing changed.")
 		return
 	}
 	s.change(w, r, back, "Authentication: "+strings.Join(parts, ", "),
@@ -520,7 +523,7 @@ func (s *Server) featuresSet(w http.ResponseWriter, r *http.Request) {
 	quota, err := strconv.Atoi(strings.TrimSuffix(strings.TrimSpace(r.PostFormValue("quota")), "%"))
 	grace, err2 := parseDuration(r.PostFormValue("grace"), 0)
 	if err != nil || err2 != nil || quota < 50 || quota > 100 || grace < 24*time.Hour {
-		redirect(w, r, back, "The quota is 50 to 100 %, the grace period at least 24h (for example 10d); nothing changed.")
+		fail(w, r, back, "The quota is 50 to 100 %, the grace period at least 24h (for example 10d); nothing changed.")
 		return
 	}
 	s.change(w, r, back, fmt.Sprintf("Device features: quota %d %%, grace period %s", quota, duration(grace.Milliseconds())), "",
@@ -532,7 +535,7 @@ func (s *Server) featureAction(w http.ResponseWriter, r *http.Request) {
 	const back = "/advanced"
 	name := r.PostFormValue("name")
 	if !strings.HasPrefix(name, "device/") {
-		redirect(w, r, back, "No device feature "+name+".")
+		fail(w, r, back, "No device feature "+name+".")
 		return
 	}
 	switch r.PathValue("action") {
@@ -558,7 +561,7 @@ func (s *Server) unmanagedGate(w http.ResponseWriter, r *http.Request) {
 	if v != "off" {
 		d, err := parseDuration(v, 0)
 		if err != nil || d < 24*time.Hour {
-			redirect(w, r, back, "The gate is off or a maximum lifetime of at least 1d (for example 30d); nothing changed.")
+			fail(w, r, back, "The gate is off or a maximum lifetime of at least 1d (for example 30d); nothing changed.")
 			return
 		}
 		ms = d.Milliseconds()
@@ -575,18 +578,18 @@ func (s *Server) unmanagedAdd(w http.ResponseWriter, r *http.Request) {
 	name, kind, owner := strings.TrimSpace(r.PostFormValue("name")), r.PostFormValue("kind"), strings.TrimSpace(r.PostFormValue("owner"))
 	life, err := parseDuration(r.PostFormValue("lifetime"), 30*24*time.Hour)
 	if name == "" || owner == "" || (kind != "user" && kind != "profile") || err != nil || life <= 0 {
-		redirect(w, r, back, "An unmanaged device needs a name, its user or profile and a lifetime; nothing changed.")
+		fail(w, r, back, "An unmanaged device needs a name, its user or profile and a lifetime; nothing changed.")
 		return
 	}
 	pub, _, curve, err := cert.UnmarshalPublicKeyFromPEM([]byte(strings.TrimSpace(r.PostFormValue("pubkey")) + "\n"))
 	if err != nil || curve != cert.Curve_CURVE25519 {
-		redirect(w, r, back, "The public key is a Nebula X25519 public key in PEM (for example device.pub of Mobile "+
+		fail(w, r, back, "The public key is a Nebula X25519 public key in PEM (for example device.pub of Mobile "+
 			"Nebula); nothing changed.")
 		return
 	}
 	id, err := s.b.NewID(ids.Device)
 	if err != nil {
-		redirect(w, r, back, err.Error())
+		fail(w, r, back, err.Error())
 		return
 	}
 	op := &raftv1.AddUnmanagedDevice{DeviceId: id, Name: name, NebulaPubkey: pub, LifetimeMs: life.Milliseconds()}
@@ -615,7 +618,7 @@ func (s *Server) unmanagedAdd(w http.ResponseWriter, r *http.Request) {
 		return err
 	})
 	if err != nil {
-		redirect(w, r, back, err.Error()+"; nothing changed.")
+		fail(w, r, back, err.Error()+"; nothing changed.")
 		return
 	}
 	s.unmanagedChange(w, r, "Add the unmanaged device "+name+", certificate for "+duration(life.Milliseconds()), name,
@@ -628,12 +631,12 @@ func (s *Server) unmanagedAction(w http.ResponseWriter, r *http.Request) {
 	const back = "/advanced"
 	var hosts []*apiv1.Device
 	if err := s.do(r, func(ctx context.Context) (err error) { hosts, err = s.b.Hosts(ctx); return err }); err != nil {
-		redirect(w, r, back, err.Error())
+		fail(w, r, back, err.Error())
 		return
 	}
 	i := slices.IndexFunc(hosts, func(d *apiv1.Device) bool { return d.GetId() == r.PathValue("id") && d.GetUnmanagedLifetimeMs() > 0 })
 	if i < 0 {
-		redirect(w, r, back, "No unmanaged device "+r.PathValue("id")+".")
+		fail(w, r, back, "No unmanaged device "+r.PathValue("id")+".")
 		return
 	}
 	dev := hosts[i]
@@ -641,7 +644,7 @@ func (s *Server) unmanagedAction(w http.ResponseWriter, r *http.Request) {
 	case "renew":
 		life, err := parseDuration(r.PostFormValue("lifetime"), time.Duration(dev.GetUnmanagedLifetimeMs())*time.Millisecond)
 		if err != nil || life <= 0 {
-			redirect(w, r, back, "The lifetime is for example 30d; nothing changed.")
+			fail(w, r, back, "The lifetime is for example 30d; nothing changed.")
 			return
 		}
 		s.unmanagedChange(w, r, "Renew the certificate of "+dev.GetName()+" for "+duration(life.Milliseconds()), dev.GetName(),
@@ -650,7 +653,7 @@ func (s *Server) unmanagedAction(w http.ResponseWriter, r *http.Request) {
 		var res result
 		err := s.do(r, func(ctx context.Context) (err error) { res, err = s.unmanagedResult(ctx, dev.GetName()); return err })
 		if err != nil {
-			redirect(w, r, back, "Issue: "+err.Error())
+			fail(w, r, back, "Issue: "+err.Error())
 			return
 		}
 		id := s.addReview(&review{title: "The certificate of " + dev.GetName(), back: back, done: &res})
@@ -674,7 +677,7 @@ func (s *Server) unmanagedChange(w http.ResponseWriter, r *http.Request, title, 
 		return err
 	})
 	if err != nil {
-		redirect(w, r, back, title+": "+err.Error())
+		fail(w, r, back, title+": "+err.Error())
 		return
 	}
 	rv := s.changeReview(&review{title: title, back: back, effects: effects}, title, p, who)
@@ -728,7 +731,7 @@ func (s *Server) lifecycleSet(w http.ResponseWriter, r *http.Request) {
 	restricted, err1 := parseDuration(r.PostFormValue("restricted"), 0)
 	expiry, err2 := parseDuration(r.PostFormValue("expiry"), 0)
 	if err1 != nil || err2 != nil || restricted < time.Hour || restricted > 90*24*time.Hour || expiry < 24*time.Hour {
-		redirect(w, r, back, "The restricted period is 1h to 90d, the pending expiry at least 1d; nothing changed.")
+		fail(w, r, back, "The restricted period is 1h to 90d, the pending expiry at least 1d; nothing changed.")
 		return
 	}
 	forUsers := r.PostFormValue("forusers") == "on"
@@ -744,7 +747,7 @@ func (s *Server) backupRecipients(w http.ResponseWriter, r *http.Request) {
 	const back = "/advanced"
 	rs := strings.Fields(r.PostFormValue("recipients"))
 	if len(rs) == 0 || len(rs) > 8 {
-		redirect(w, r, back, "1 to 8 age recipients (age1…); nothing changed.")
+		fail(w, r, back, "1 to 8 age recipients (age1…); nothing changed.")
 		return
 	}
 	s.change(w, r, back, "The recipients of the backups: "+strings.Join(rs, " "),
@@ -756,7 +759,7 @@ func (s *Server) backupRecipients(w http.ResponseWriter, r *http.Request) {
 func (s *Server) webhookSet(w http.ResponseWriter, r *http.Request) {
 	const back = "/advanced"
 	if err := r.ParseForm(); err != nil {
-		redirect(w, r, back, err.Error())
+		fail(w, r, back, err.Error())
 		return
 	}
 	url := strings.TrimSpace(r.PostFormValue("url"))
@@ -766,7 +769,7 @@ func (s *Server) webhookSet(w http.ResponseWriter, r *http.Request) {
 		op, err = s.b.WebhookOp(ctx, url, events, []byte(r.PostFormValue("secret")))
 		return err
 	}); err != nil {
-		redirect(w, r, back, "The webhook: "+err.Error()+"; nothing changed.")
+		fail(w, r, back, "The webhook: "+err.Error()+"; nothing changed.")
 		return
 	}
 	what := "all events"
@@ -789,7 +792,7 @@ func (s *Server) backupDownload(w http.ResponseWriter, r *http.Request) {
 	const back = "/advanced"
 	var b *apiv1.BackupResponse
 	if err := s.do(r, func(ctx context.Context) (err error) { b, err = s.b.Backup(ctx); return err }); err != nil {
-		redirect(w, r, back, "Backup: "+err.Error()+" (a backup needs the role owner and a step-up: the page Account)")
+		fail(w, r, back, "Backup: "+err.Error()+" (a backup needs the role owner and a step-up: the page Account)")
 		return
 	}
 	name := "magrathea-backup-" + s.o.Now().Format("20060102-150405") + ".age"
