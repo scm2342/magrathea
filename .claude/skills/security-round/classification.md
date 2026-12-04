@@ -18,7 +18,7 @@ Rate each finding against the weakest attacker that can do it. The list is close
 | A4 | A user without a role | a valid account and session; the rights of the role "member" |
 | A5 | A user with a role (insider) | owner, admin, approver, debugger or viewer; bound by the four-eyes and step-up rules |
 | A6 | One compromised server node | its keys, its state replica, its process (ADR-0042: one node is contained) |
-| A7 | A local attacker on a device | another OS user (A7a), or malware in the account of the user (A7b); not root |
+| A7 | A local attacker on a device | another OS user (A7a), or malware in the account of the user (A7b), or another app on the same phone with network access (A7c, release 0.35, plan 46); not root |
 | A8 | The operator of the edge or of a proxy | sees what passes the edge (plan 32 §4.2) |
 | A9 | An IdP or a SCIM client | sends tokens, claims and SCIM requests within its configuration |
 | A10 | The supply chain | a dependency, a build input, a release artifact, a pinned upstream |

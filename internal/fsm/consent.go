@@ -105,7 +105,7 @@ func (c *changeSet) requireConsentFeature(ctx context.Context, what string) erro
 	}
 	if st.phase != "enabled" {
 		return reject("%s: a required document needs the device feature %s in the phase enabled (now %s): magrathea admin "+
-			"feature device", what, DeviceFeatureConsent, st.phase)
+			"features enable %s", what, DeviceFeatureConsent, st.phase, DeviceFeatureConsent)
 	}
 	return nil
 }
