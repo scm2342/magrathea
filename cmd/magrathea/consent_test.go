@@ -50,12 +50,12 @@ func TestConsentFlagsAfterDocument(t *testing.T) {
 // no terminal escape of it (the lines and the tabs stay).
 func TestShowDocumentClean(t *testing.T) {
 	var out bytes.Buffer
-	d := &apiv1.Document{Title: "T\x1b]0;owned\a", Text: "line 1\n\tline 2 \x1b[2J‮", Version: 1, Hash: []byte{1}}
+	d := &apiv1.Document{Title: "T\x1b]0;owned\a", Text: "line 1\n\tline 2 \x1b[2J\u202e", Version: 1, Hash: []byte{1}}
 	if err := showDocument(cmdIO{stdout: &out}, d, true); err != nil {
 		t.Fatal(err)
 	}
 	s := out.String()
-	if strings.ContainsAny(s, "\x1b\a‮") || !strings.Contains(s, "line 1\n") || !strings.Contains(s, "line 2") {
+	if strings.ContainsAny(s, "\x1b\a\u202e") || !strings.Contains(s, "line 1\n") || !strings.Contains(s, "line 2") {
 		t.Fatalf("the output: %q", s)
 	}
 }

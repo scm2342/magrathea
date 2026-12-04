@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"connectrpc.com/connect"
+	"google.golang.org/protobuf/proto"
 
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	"github.com/scm2342/magrathea/gen/magrathea/api/v1/apiv1connect"
@@ -50,9 +51,9 @@ func TestDocumentHashCheck(t *testing.T) {
 	if d, err := c.Document(context.Background(), "doc_1", nil); err != nil || d.GetText() != "Rules." {
 		t.Fatalf("a good document: %v %v", d, err)
 	}
-	bad := *good
+	bad := proto.Clone(good).(*apiv1.Document)
 	bad.Text = "Other rules."
-	node.doc = &bad
+	node.doc = bad
 	if _, err := c.Document(context.Background(), "doc_1", nil); err == nil || !strings.Contains(err.Error(), "hash") {
 		t.Errorf("a text that does not match its hash: %v", err)
 	}
