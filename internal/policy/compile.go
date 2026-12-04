@@ -23,7 +23,10 @@ const (
 	// GroupNewDevice is the only group of an auto-restricted device (release 0.17, plans/29): not mg:member, thus
 	// any does not select it. It is the only mg: group that the policy can select (group:mg:new-device).
 	GroupNewDevice = "mg:new-device"
-	userPrefix     = "u:"
+	// GroupRestricted is the only group of a device that the gate of the documents restricted (release 0.35, plan 47
+	// §4.4): it reaches only the server nodes. The policy can not select it.
+	GroupRestricted = "mg:restricted"
+	userPrefix      = "u:"
 )
 
 // LargeEffect is the number of destination hosts above which a rule gets a warning (plans/17).
@@ -115,6 +118,9 @@ type Model struct {
 	// Restricted: the gate of auto-restricted is open (release 0.17): the server nodes accept mg:new-device at the
 	// API port. Before the gate the output is the same as before.
 	Restricted bool
+	// Consent: the gate of the documents is open (release 0.35, plan 47 §4.4): the server nodes accept mg:restricted
+	// at the API port.
+	Consent bool
 }
 
 // FirewallRule is one Nebula firewall rule. Exactly one of Host and Group is set. LocalCIDR is set on a gateway:
@@ -373,6 +379,9 @@ func Compile(p *Policy, m *Model) (*Output, error) {
 			if m.Restricted {
 				inbound[h.ID][FirewallRule{Port: api, Proto: ProtoTCP, Group: GroupNewDevice}] = true
 			}
+			if m.Consent {
+				inbound[h.ID][FirewallRule{Port: api, Proto: ProtoTCP, Group: GroupRestricted}] = true
+			}
 		}
 	}
 
@@ -613,10 +622,11 @@ func validateModel(m *Model) error {
 			return fmt.Errorf("policy: device name %q twice", h.Device)
 		case h.Operational && (h.CertName == "" || names[h.CertName]):
 			return fmt.Errorf("policy: certificate name %q missing or twice", h.CertName)
-		case h.Operational && !slices.Contains(h.Groups, GroupMember) && !slices.Equal(h.Groups, []string{GroupNewDevice}):
+		case h.Operational && !slices.Contains(h.Groups, GroupMember) && !slices.Equal(h.Groups, []string{GroupNewDevice}) &&
+			!slices.Equal(h.Groups, []string{GroupRestricted}):
 			return fmt.Errorf("policy: host %s: operational certificate without %s", h.ID, GroupMember)
-		case h.Server && slices.Contains(h.Groups, GroupNewDevice):
-			return fmt.Errorf("policy: server node %s with %s", h.ID, GroupNewDevice)
+		case h.Server && (slices.Contains(h.Groups, GroupNewDevice) || slices.Contains(h.Groups, GroupRestricted)):
+			return fmt.Errorf("policy: server node %s with a group of a restricted device", h.ID)
 		case h.Server && !h.Operational:
 			return fmt.Errorf("policy: server node %s without an operational certificate", h.ID)
 		case slices.Contains(h.Groups, GroupBootstrap):

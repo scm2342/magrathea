@@ -866,6 +866,14 @@ func Op(m any) *raftv1.Operation {
 		return &raftv1.Operation{Op: &raftv1.Operation_SetRequestAccess{SetRequestAccess: v}}
 	case *raftv1.SetWebhook:
 		return &raftv1.Operation{Op: &raftv1.Operation_SetWebhook{SetWebhook: v}}
+	case *raftv1.PutDocument: // release 0.35 (plan 47)
+		return &raftv1.Operation{Op: &raftv1.Operation_PutDocument{PutDocument: v}}
+	case *raftv1.SetDocumentRequired:
+		return &raftv1.Operation{Op: &raftv1.Operation_SetDocumentRequired{SetDocumentRequired: v}}
+	case *raftv1.RetireDocument:
+		return &raftv1.Operation{Op: &raftv1.Operation_RetireDocument{RetireDocument: v}}
+	case *raftv1.EnforceDocument:
+		return &raftv1.Operation{Op: &raftv1.Operation_EnforceDocument{EnforceDocument: v}}
 	case *raftv1.SetOidcRoleDevice:
 		return &raftv1.Operation{Op: &raftv1.Operation_SetOidcRoleDevice{SetOidcRoleDevice: v}}
 	case *raftv1.ConfirmOidcDevice:

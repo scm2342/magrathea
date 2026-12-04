@@ -56,7 +56,9 @@ func (n *adminNet) featurePhase(f string) (phase string, held bool, deadline int
 // ratchet, the settings and the enable at once.
 func TestDeviceFeatures(t *testing.T) {
 	const f, g, unknown = "device/test", "device/other", "device/unknown"
-	withDeviceFeatures(t, f, g)
+	old := devfeature.Features // only the features of this test (release 0.35 has device/consent)
+	devfeature.Features = []string{g, f}
+	t.Cleanup(func() { devfeature.Features = old })
 	n := newAdminNet(t)
 	n.enrollOther("web")
 	n.enableAll() // the node reports Features(): also the device features

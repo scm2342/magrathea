@@ -436,7 +436,8 @@ each type), and the column `change_sets.proposer_id`. `Revision` in `change.prot
 
 Each new part needs its gate; the state machine checks the gate with the replicated state only:
 
-- `op/78` to `op/81` (the new operations, as each operation);
+- `op/<n>` for each new operation, as each operation (the numbers come at the implementation: release 0.35 gave 78 to
+  81 to plan 47);
 - `cmd/3/3` (`ProposeChangeSet` version 3: the proposer as an author, the document);
 - `check/config-document`: the deletion rule of §5.1, `IdpClient.keep_sealed` (an old node would drop the secret: the
   state would differ), the check of §8.3, and the document version 1;

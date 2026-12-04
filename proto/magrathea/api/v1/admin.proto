@@ -64,6 +64,14 @@ service AdminService {
   // The webhook of the network (release 0.33, plan 41 §2.3, ADR-0068): the setting (never the secret) and the
   // events that wait.
   rpc GetWebhook(GetWebhookRequest) returns (GetWebhookResponse);
+  // The documents (release 0.35, plan 47 §4): for each user with a session, the documents of this device and its user,
+  // the text of a version, and the record of an acceptance or a withdrawal (signed by this device, with the session);
+  // for the reading roles, the documents and who accepted them (plan 47 §4.6).
+  rpc ListOwnDocuments(ListOwnDocumentsRequest) returns (ListOwnDocumentsResponse);
+  rpc GetDocument(GetDocumentRequest) returns (GetDocumentResponse);
+  rpc RecordConsent(RecordConsentRequest) returns (RecordConsentResponse);
+  rpc ListDocuments(ListDocumentsRequest) returns (ListDocumentsResponse);
+  rpc GetDocumentStatus(GetDocumentStatusRequest) returns (GetDocumentStatusResponse);
 }
 
 message GetWebhookRequest {}
@@ -713,4 +721,74 @@ message GetDebugAnswerResponse {
   // configuration that the device reports).
   uint64 expected_config_version = 5;
   bytes expected_config_hash = 6;
+}
+
+message GetDocumentRequest {
+  string document_id = 1;
+  bytes hash = 2; // empty: the current version
+}
+
+message GetDocumentResponse {
+  Document document = 1;
+}
+
+message RecordConsentRequest {
+  magrathea.sign.v1.Signed acceptance = 1; // purpose consent; the session is the session of the request
+}
+
+message RecordConsentResponse {}
+
+message ListOwnDocumentsRequest {}
+
+message ListOwnDocumentsResponse {
+  repeated WaitingDocument documents = 1; // also the accepted ones (accepted_ms > 0)
+}
+
+message ListDocumentsRequest {
+  bool retired = 1; // also the retired documents
+}
+
+message ListDocumentsResponse {
+  repeated DocumentSummary documents = 1;
+}
+
+// DocumentSummary is a document with its counts (plan 47 §4.6).
+message DocumentSummary {
+  Document document = 1;
+  uint32 accepted = 2; // the users who accepted the current version
+  uint32 waiting = 3; // the users with an applicable device who did not
+  uint32 restricted_devices = 4; // the waiting users with a restricted device
+}
+
+message GetDocumentStatusRequest {
+  string document_id = 1;
+  uint32 version = 2; // 0: the current version
+}
+
+message GetDocumentStatusResponse {
+  Document document = 1;
+  repeated ConsentRecord records = 2; // all records of the document, oldest first
+  repeated DocumentAccepter waiting = 3; // the users who did not accept the version
+}
+
+// ConsentRecord is one acceptance or withdrawal, with the signed body (an auditor checks it with the device key).
+message ConsentRecord {
+  string user_id = 1;
+  string login = 2;
+  string device_id = 3;
+  string device_name = 4;
+  uint32 version = 5;
+  bytes hash = 6;
+  string action = 7;
+  int64 time_ms = 8;
+  int64 recorded_ms = 9;
+  magrathea.sign.v1.Signed acceptance = 10;
+  bytes device_pubkey = 11;
+}
+
+message DocumentAccepter {
+  string user_id = 1;
+  string login = 2;
+  int64 deadline_ms = 3;
+  bool restricted = 4; // a device of the user is restricted
 }

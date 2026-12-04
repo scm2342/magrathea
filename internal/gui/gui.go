@@ -58,6 +58,13 @@ type Backend interface {
 	Forget(ctx context.Context, network string, localOnly bool) (*localv1.ForgetResponse, error)
 	// Webhook is the webhook of the network; WebhookOp seals the secret to the credential key (release 0.33).
 	Webhook(ctx context.Context) (*apiv1.GetWebhookResponse, error)
+	// The documents (release 0.35, plan 47): the own documents, a version (its hash checked), the acceptance or the
+	// withdrawal, and for the reading roles the list and the records.
+	OwnDocuments(ctx context.Context) ([]*apiv1.WaitingDocument, error)
+	Document(ctx context.Context, id string, hash []byte) (*apiv1.Document, error)
+	Consent(ctx context.Context, id string, hash []byte, withdraw bool) error
+	Documents(ctx context.Context, retired bool) ([]*apiv1.DocumentSummary, error)
+	DocumentStatus(ctx context.Context, id string, version uint32) (*apiv1.GetDocumentStatusResponse, error)
 	WebhookOp(ctx context.Context, url string, events []string, secret []byte) (*raftv1.Operation, error)
 	// SendLeave sends the self-revocation text of a device (P-12); alreadyRevoked: nothing changed.
 	SendLeave(ctx context.Context, text string) (alreadyRevoked bool, err error)

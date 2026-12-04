@@ -1,0 +1,388 @@
+//go:build !magrathea_agent
+
+package main
+
+// The documents (release 0.35, plan 47, ADR-0077): magrathea consent for the user (list, show, accept, withdraw) and
+// magrathea admin document|consent for the admins (publish, require, retire, enforce; the view and the export).
+
+import (
+	"bytes"
+	"context"
+	"encoding/csv"
+	"encoding/hex"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"os/exec"
+	"strings"
+	"time"
+
+	"google.golang.org/protobuf/encoding/protojson"
+
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	"github.com/scm2342/magrathea/internal/admin"
+	"github.com/scm2342/magrathea/internal/consent"
+	"github.com/scm2342/magrathea/internal/ids"
+)
+
+const consentUsage = `usage: magrathea consent [-dir <dir>] [-socket <agent socket>] <command>
+
+The documents of your network (release 0.35): terms of use and announcements that you accept. A required document
+that you do not accept restricts your devices after its deadline: they reach only the server nodes.
+  list                          the documents of this device and your user, with the deadlines
+  show <document>               the text (in a pager; -no-pager prints it)
+  accept <document> [-hash <h>] accept the current version: the text first, then the question (-hash: the full hash
+                                of the version that you read, without a question)
+  withdraw <document>           withdraw your acceptance (a required document restricts your devices at the next step)
+`
+
+func consentCommand() *command {
+	return &command{name: "consent", setup: consentMain, usage: consentUsage}
+}
+
+func consentMain(fs *flag.FlagSet, x cmdIO) func() int {
+	dir := fs.String("dir", clientDefaultDir(), "state `dir`ectory of the agent of this device")
+	socket := fs.String("socket", "", "agent socket `file` (default "+defaultSocket+")")
+	hash := fs.String("hash", "", "accept: the full hash of the version (hex), without a question")
+	noPager := fs.Bool("no-pager", false, "show: print the text, no pager")
+	return func() int {
+		fail := func(err error) int {
+			fmt.Fprintf(x.stderr, "magrathea consent: %v\n", err)
+			return 1
+		}
+		if fs.NArg() == 0 {
+			fmt.Fprint(x.stderr, consentUsage)
+			return 2
+		}
+		// The flags can also follow the command word (magrathea consent accept -hash <h> <document>).
+		sub := fs.Arg(0)
+		if err := fs.Parse(fs.Args()[1:]); err != nil {
+			return 2
+		}
+		args := append([]string{sub}, fs.Args()...)
+		if (sub == "list") != (len(args) == 1) || len(args) > 2 {
+			fmt.Fprint(x.stderr, consentUsage)
+			return 2
+		}
+		c, err := openClient(*dir, *socket)
+		if err != nil {
+			return fail(err)
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+		defer cancel()
+		switch args[0] {
+		case "list":
+			ds, err := c.OwnDocuments(ctx)
+			if err != nil {
+				return fail(err)
+			}
+			if len(ds) == 0 {
+				fmt.Fprintln(x.stdout, "No documents.")
+			}
+			for _, d := range ds {
+				fmt.Fprintf(x.stdout, "%-30s %-12s %s  %s\n", d.GetDocumentId(), d.GetType(), consentState(d, time.Now()), d.GetTitle())
+			}
+			return 0
+		case "show":
+			d, err := c.Document(ctx, args[1], nil)
+			if err != nil {
+				return fail(err)
+			}
+			if err := showDocument(x, d, *noPager); err != nil {
+				return fail(err)
+			}
+			return 0
+		case "accept", "withdraw":
+			d, err := c.Document(ctx, args[1], nil)
+			if err != nil {
+				return fail(err)
+			}
+			withdraw := args[0] == "withdraw"
+			switch {
+			case withdraw:
+				fmt.Fprintf(x.stdout, "Withdraw your acceptance of %q? A required document restricts your devices at the "+
+					"next step: they reach only the server nodes until you accept again. Type yes: ", d.GetTitle())
+				if !readYes(x) {
+					return fail(errors.New("not withdrawn"))
+				}
+			case *hash != "":
+				// A local admin (a script) gives the full hash: proof that it saw this version (plan 47 §3.4).
+				if !strings.EqualFold(*hash, hex.EncodeToString(d.GetHash())) {
+					return fail(fmt.Errorf("the hash is not the hash of the current version %d: %x", d.GetVersion(), d.GetHash()))
+				}
+			default:
+				if err := showDocument(x, d, true); err != nil {
+					return fail(err)
+				}
+				fmt.Fprintf(x.stdout, "\nAccept version %d of %q (hash %x)? Type yes: ", d.GetVersion(), d.GetTitle(), d.GetHash()[:8])
+				if !readYes(x) {
+					return fail(errors.New("not accepted"))
+				}
+			}
+			if err := c.Consent(ctx, d.GetId(), d.GetHash(), withdraw); err != nil {
+				return fail(err)
+			}
+			if withdraw {
+				fmt.Fprintln(x.stdout, "Withdrawn.")
+			} else {
+				fmt.Fprintln(x.stdout, "Accepted. A restricted device renews its certificate in the next minutes.")
+			}
+			return 0
+		}
+		fmt.Fprint(x.stderr, consentUsage)
+		return 2
+	}
+}
+
+// consentState is the state of a document of the user in words.
+func consentState(d *apiv1.WaitingDocument, now time.Time) string {
+	switch {
+	case d.GetAcceptedMs() > 0:
+		return "accepted " + time.UnixMilli(d.GetAcceptedMs()).Local().Format(time.DateOnly)
+	case d.GetRestricted():
+		return "RESTRICTED: accept it"
+	case d.GetDeadlineMs() > 0 && time.UnixMilli(d.GetDeadlineMs()).Before(now):
+		return "accept it now"
+	case d.GetDeadlineMs() > 0:
+		return "accept before " + time.UnixMilli(d.GetDeadlineMs()).Local().Format(time.DateOnly)
+	}
+	return "not accepted (optional)"
+}
+
+// readYes reads one line and reports whether it is "yes".
+func readYes(x cmdIO) bool {
+	line, _ := readLine(x.stdin)
+	return strings.TrimSpace(line) == "yes"
+}
+
+// readLine reads one line of at most 1 KiB.
+func readLine(r io.Reader) (string, error) {
+	var b bytes.Buffer
+	one := make([]byte, 1)
+	for b.Len() < 1024 {
+		n, err := r.Read(one)
+		if n == 1 {
+			if one[0] == '\n' {
+				break
+			}
+			b.WriteByte(one[0])
+		}
+		if err != nil {
+			return b.String(), err
+		}
+	}
+	return b.String(), nil
+}
+
+// showDocument prints the document: the title, the version and the text, in a pager on a terminal (less without the
+// raw mode: it shows control characters as text). The state machine refuses control characters anyway (plan 47 §3.2).
+func showDocument(x cmdIO, d *apiv1.Document, noPager bool) error {
+	text := fmt.Sprintf("%s\n(version %d, hash %x)\n\n%s\n", d.GetTitle(), d.GetVersion(), d.GetHash(), d.GetText())
+	f, ok := x.stdout.(*os.File)
+	if noPager || !ok || !isTerminal(f) {
+		_, err := io.WriteString(x.stdout, text)
+		return err
+	}
+	pager := os.Getenv("PAGER")
+	if pager == "" || strings.ContainsAny(pager, " \t") {
+		pager = "less"
+	}
+	path, err := exec.LookPath(pager)
+	if err != nil {
+		_, err := io.WriteString(x.stdout, text)
+		return err
+	}
+	cmd := exec.Command(path)
+	cmd.Env = append(os.Environ(), "LESS=", "LESSSECURE=1")
+	cmd.Stdin, cmd.Stdout, cmd.Stderr = strings.NewReader(text), f, x.stderr
+	return cmd.Run()
+}
+
+// isTerminal reports whether f is a character device (a terminal).
+func isTerminal(f *os.File) bool {
+	fi, err := f.Stat()
+	return err == nil && fi.Mode()&os.ModeCharDevice != 0
+}
+
+// adminDocumentPut is admin document put: a new document (no -id) or its next version.
+func adminDocumentPut(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
+	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
+		id := fs.String("id", "", "the document (doc_…); empty: a new document")
+		typ := fs.String("type", consent.TypeTerms, "terms or announcement")
+		title := fs.String("title", "", "the title (at most 120 characters)")
+		file := fs.String("text-file", "", "a `file` with the text (plain text, at most 32 KiB; - for stdin)")
+		target := fs.String("target", "network", "network or group:<name>")
+		required := fs.Bool("required", false, "a missing acceptance restricts the devices after the grace period")
+		grace := fs.Duration("grace", consent.DefaultGrace, "the grace period (1 to 90 days, for example 168h)")
+		valid := fs.Duration("valid", 0, "an acceptance ends after this time (0: no end; at most 3 years)")
+		return func() error {
+			if fs.NArg() != 0 || *title == "" || *file == "" {
+				return errUsage
+			}
+			var text []byte
+			var err error
+			if *file == "-" {
+				text, err = io.ReadAll(io.LimitReader(x.stdin, consent.MaxText+1))
+			} else {
+				text, err = os.ReadFile(*file)
+			}
+			if err != nil {
+				return err
+			}
+			docID := *id
+			if docID == "" {
+				if docID, err = ids.New(ids.Document, time.Now()); err != nil {
+					return err
+				}
+			}
+			op := &raftv1.PutDocument{DocumentId: docID, Type: *typ, Title: *title, Text: string(text), Target: *target,
+				Required: *required, GraceMs: grace.Milliseconds(), AcceptValidMs: valid.Milliseconds()}
+			fmt.Fprintf(x.stdout, "document %s\n", docID)
+			return appliedTo(x.stdout)(st.c.Submit(st.ctx, admin.Op(op)))
+		}
+	}
+}
+
+// adminDocumentRequire is admin document require <document> on|off [-grace <d>].
+func adminDocumentRequire(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
+	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
+		grace := fs.Duration("grace", consent.DefaultGrace, "the grace period (1 to 90 days)")
+		return func() error {
+			if fs.NArg() != 2 || (fs.Arg(1) != "on" && fs.Arg(1) != "off") {
+				return errUsage
+			}
+			return appliedTo(x.stdout)(st.c.Submit(st.ctx, admin.Op(&raftv1.SetDocumentRequired{DocumentId: fs.Arg(0),
+				Required: fs.Arg(1) == "on", GraceMs: grace.Milliseconds()})))
+		}
+	}
+}
+
+// adminDocumentRetire and adminDocumentEnforce: admin document retire|enforce <document>.
+func adminDocumentRetire(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
+	return adminDocumentOne(func(id string) *raftv1.Operation { return admin.Op(&raftv1.RetireDocument{DocumentId: id}) })
+}
+
+func adminDocumentEnforce(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
+	return adminDocumentOne(func(id string) *raftv1.Operation { return admin.Op(&raftv1.EnforceDocument{DocumentId: id}) })
+}
+
+func adminDocumentOne(op func(string) *raftv1.Operation) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
+	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
+		return func() error {
+			if fs.NArg() != 1 {
+				return errUsage
+			}
+			return appliedTo(x.stdout)(st.c.Submit(st.ctx, op(fs.Arg(0))))
+		}
+	}
+}
+
+// adminConsentList is admin consent list: the documents with their counts.
+func adminConsentList(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
+	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
+		retired := fs.Bool("retired", false, "also the retired documents")
+		return func() error {
+			if fs.NArg() != 0 {
+				return errUsage
+			}
+			ds, err := st.c.Documents(st.ctx, *retired)
+			if err != nil {
+				return err
+			}
+			if len(ds) == 0 {
+				fmt.Fprintln(x.stdout, "No documents (magrathea admin document put).")
+			}
+			for _, s := range ds {
+				d := s.GetDocument()
+				req := "optional"
+				if d.GetRequired() {
+					req = "required, grace " + (time.Duration(d.GetGraceMs()) * time.Millisecond).String()
+				}
+				if d.GetRetiredMs() > 0 {
+					req = "retired"
+				}
+				fmt.Fprintf(x.stdout, "%-30s %-12s v%d %s; %d accepted, %d waiting, %d restricted; %s\n", d.GetId(), d.GetType(),
+					d.GetVersion(), req, s.GetAccepted(), s.GetWaiting(), s.GetRestrictedDevices(), d.GetTitle())
+			}
+			return nil
+		}
+	}
+}
+
+// adminConsentShow is admin consent show <document> [-version N] [-missing]: who accepted, withdrew, and waits.
+func adminConsentShow(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
+	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
+		version := fs.Uint("version", 0, "the version (0: the current one)")
+		missing := fs.Bool("missing", false, "only the users who did not accept")
+		return func() error {
+			if fs.NArg() != 1 {
+				return errUsage
+			}
+			r, err := st.c.DocumentStatus(st.ctx, fs.Arg(0), uint32(*version))
+			if err != nil {
+				return err
+			}
+			d := r.GetDocument()
+			fmt.Fprintf(x.stdout, "%s (%s, version %d, hash %x)\n", d.GetTitle(), d.GetType(), d.GetVersion(), d.GetHash())
+			if !*missing {
+				for _, rec := range r.GetRecords() {
+					fmt.Fprintf(x.stdout, "  %s  %-8s %-20s v%d on %s\n", time.UnixMilli(rec.GetTimeMs()).Local().Format(time.DateTime),
+						rec.GetAction(), rec.GetLogin(), rec.GetVersion(), rec.GetDeviceName())
+				}
+			}
+			for _, w := range r.GetWaiting() {
+				state := "waiting until " + time.UnixMilli(w.GetDeadlineMs()).Local().Format(time.DateTime)
+				if w.GetDeadlineMs() == 0 {
+					state = "waiting (optional)"
+				}
+				if w.GetRestricted() {
+					state = "restricted"
+				}
+				fmt.Fprintf(x.stdout, "  %-29s %-20s %s\n", "not accepted", w.GetLogin(), state)
+			}
+			return nil
+		}
+	}
+}
+
+// adminConsentExport is admin consent export <document> -format csv|json: the records with the hashes, the signed
+// acceptances and the device keys, so that a third party can check them (plan 47 §4.6).
+func adminConsentExport(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
+	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
+		format := fs.String("format", "json", "csv or json")
+		return func() error {
+			if fs.NArg() != 1 || (*format != "csv" && *format != "json") {
+				return errUsage
+			}
+			r, err := st.c.DocumentStatus(st.ctx, fs.Arg(0), 0)
+			if err != nil {
+				return err
+			}
+			if *format == "json" {
+				b, err := protojson.MarshalOptions{Multiline: true}.Marshal(r)
+				if err != nil {
+					return err
+				}
+				_, err = fmt.Fprintln(x.stdout, string(b))
+				return err
+			}
+			w := csv.NewWriter(x.stdout)
+			_ = w.Write([]string{"time", "action", "user_id", "login", "device_id", "device", "version", "hash",
+				"acceptance_body", "acceptance_signature", "device_key"})
+			for _, rec := range r.GetRecords() {
+				var sig []byte
+				if s := rec.GetAcceptance().GetSignatures(); len(s) > 0 {
+					sig = s[0].GetSignature()
+				}
+				_ = w.Write([]string{time.UnixMilli(rec.GetTimeMs()).UTC().Format(time.RFC3339), rec.GetAction(), rec.GetUserId(),
+					rec.GetLogin(), rec.GetDeviceId(), rec.GetDeviceName(), fmt.Sprint(rec.GetVersion()), hex.EncodeToString(rec.GetHash()),
+					hex.EncodeToString(rec.GetAcceptance().GetBody()), hex.EncodeToString(sig), hex.EncodeToString(rec.GetDevicePubkey())})
+			}
+			w.Flush()
+			return w.Error()
+		}
+	}
+}

@@ -12,6 +12,7 @@ import (
 	"connectrpc.com/connect"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
+	"github.com/scm2342/magrathea/internal/consent"
 	"github.com/scm2342/magrathea/internal/devfeature"
 	"github.com/scm2342/magrathea/internal/nebulactl"
 	"github.com/scm2342/magrathea/internal/resolved"
@@ -31,6 +32,8 @@ func (a *Agent) Status() *localv1.GetStatusResponse {
 		out.DisconnectedMs, out.DisconnectedBy = st.SinceMs, st.By
 	}
 	out.DisconnectPermitted = a.opt.Switcher != nil && a.disconnectPermitted()
+	// Release 0.35 (plan 47 §4.3): the documents of the bundle.
+	consent.SetDocuments(out, a.currentBundle().GetDocuments())
 	out.Dns = &localv1.LocalDNS{Mode: zone.ModeOff, Reason: "no dns.json in the current generation"}
 	if f := a.dnsCurrent(); f != nil {
 		out.Dns.Mode, out.Dns.Reason = f.Mode, f.Reason

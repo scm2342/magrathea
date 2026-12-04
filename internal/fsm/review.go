@@ -292,6 +292,20 @@ func (c *changeSet) operationsRisk(ops []*raftv1.Operation) Risk {
 			r = RiskCritical // a new way to log in as a user; the rules give groups to future users (plan 32 §7.4)
 		case *raftv1.Operation_SetWebhook:
 			r = RiskHigh // the receiver gets the metadata of the events (ADR-0068); remove: also high (no alerts then)
+		case *raftv1.Operation_PutDocument, *raftv1.Operation_RetireDocument: // plan 47 §3.5
+			// Medium for a document that is not required; high when it is required, or was (a new version: all
+			// accepters accept again; off or retired: the gate ends).
+			var id interface{ GetDocumentId() string } = op.GetRetireDocument()
+			if p := op.GetPutDocument(); p != nil {
+				id = p
+			}
+			if op.GetPutDocument().GetRequired() || c.documentRequired(id) {
+				r = RiskHigh
+			}
+		case *raftv1.Operation_SetDocumentRequired:
+			r = RiskHigh
+		case *raftv1.Operation_EnforceDocument:
+			r = RiskCritical // the devices that wait become restricted at once (plan 47 §4.4)
 		case *raftv1.Operation_SetRequestAccess:
 			r = RiskLow // off: only fewer ways in
 			if v.SetRequestAccess.GetOn() {

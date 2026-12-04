@@ -21,6 +21,7 @@ import (
 
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"github.com/scm2342/magrathea/internal/consent"
 	"github.com/scm2342/magrathea/internal/devfeature"
 	"github.com/scm2342/magrathea/internal/freshness"
 	"github.com/scm2342/magrathea/internal/resolved"
@@ -139,6 +140,11 @@ func statusMain(fs *flag.FlagSet, x cmdIO) func() int {
 		for _, l := range devclient.IdleNotices(&localv1.GetStatusResponse{RenewalRefused: st.RenewalRefused,
 			ConfirmDueMs: st.ConfirmDueMs, UserDevice: st.UserDevice}, now) {
 			fmt.Fprintf(stdout, "Confirm:     %s\n", l)
+		}
+		docs := &localv1.GetStatusResponse{} // release 0.35 (plan 47 §4.3)
+		consent.SetDocuments(docs, bundle.GetDocuments())
+		for _, l := range devclient.DocumentNotices(docs, now) {
+			fmt.Fprintf(stdout, "Documents:   %s\n", l)
 		}
 		for _, kind := range []string{"operational", "bootstrap"} {
 			pemBytes, err := os.ReadFile(filepath.Join(*dir, "current", kind+".crt"))
@@ -260,6 +266,9 @@ func statusFromSocket(path string, stdout io.Writer, peers bool) (int, bool) {
 	now := time.Now()
 	for _, l := range devclient.IdleNotices(st, now) {
 		fmt.Fprintf(stdout, "Confirm:     %s\n", l)
+	}
+	for _, l := range devclient.DocumentNotices(st, now) { // release 0.35 (plan 47 §4.3)
+		fmt.Fprintf(stdout, "Documents:   %s\n", l)
 	}
 	for _, c := range st.GetCertificates() {
 		label := strings.ToUpper(c.GetKind()[:1]) + c.GetKind()[1:] + ":"

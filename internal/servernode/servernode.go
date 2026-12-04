@@ -935,6 +935,10 @@ func runOnce(ctx context.Context, dir string, o RunOptions) error {
 			if _, err := rt.srv.DeviceExpiryStep(fctx); err != nil && ctx.Err() == nil {
 				log.Warn("device lifecycle", "error", err)
 			}
+			// The gate of the documents (release 0.35, plan 47 §4.4).
+			if _, err := rt.srv.ConsentStep(fctx); err != nil && ctx.Err() == nil {
+				log.Warn("documents", "error", err)
+			}
 			fcancel()
 		}
 		// The refresher of the OIDC refresh tokens (release 0.21, plan 32 §2.6): one credential node, once a minute.

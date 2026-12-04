@@ -28,6 +28,7 @@ func fullCommands() []*command {
 		changeCommand(),
 		trayCommand(),
 		debugCommand(),
+		consentCommand(), // release 0.35 (plan 47)
 		authCommand("login"),
 		authCommand("logout"),
 		authCommand("whoami"),

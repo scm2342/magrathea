@@ -38,6 +38,8 @@ const (
 	auditAccessRequested  = "device.access_requested"
 	auditKeysRotated      = "device.keys_rotated"
 	auditDeviceLeft       = "device.left"      // release 0.33: "Forget network", the device revoked itself
+	auditConsentAccept    = "consent.accept"   // release 0.35 (plan 47 §4.2): a user accepted a document
+	auditConsentWithdraw  = "consent.withdraw" // release 0.35: a user withdrew an acceptance
 	auditDeviceIdle       = "device.idle"      // release 0.28: a renewal refused by the idle or confirmation limit
 	auditDeviceConfirmed  = "device.confirmed" // release 0.28: a login of the owner confirmed the device
 	auditConfigRollback   = "agent.config_rollback"

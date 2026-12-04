@@ -268,6 +268,14 @@ func ops(list ...any) []*raftv1.Operation {
 			op = &raftv1.Operation{Op: &raftv1.Operation_ConfirmDevice{ConfirmDevice: v}}
 		case *raftv1.SetWebhook:
 			op = &raftv1.Operation{Op: &raftv1.Operation_SetWebhook{SetWebhook: v}}
+		case *raftv1.PutDocument:
+			op = &raftv1.Operation{Op: &raftv1.Operation_PutDocument{PutDocument: v}}
+		case *raftv1.SetDocumentRequired:
+			op = &raftv1.Operation{Op: &raftv1.Operation_SetDocumentRequired{SetDocumentRequired: v}}
+		case *raftv1.RetireDocument:
+			op = &raftv1.Operation{Op: &raftv1.Operation_RetireDocument{RetireDocument: v}}
+		case *raftv1.EnforceDocument:
+			op = &raftv1.Operation{Op: &raftv1.Operation_EnforceDocument{EnforceDocument: v}}
 		case *raftv1.Operation:
 			op = v
 		default:

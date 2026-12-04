@@ -1,6 +1,9 @@
 package devclient
 
-import "strings"
+import (
+	"fmt"
+	"strings"
+)
 import "github.com/scm2342/magrathea/internal/statemodel"
 
 import "time"
@@ -52,4 +55,28 @@ func PathCounts(ts []*localv1.LocalTunnel) (direct, relay, none int) {
 		}
 	}
 	return
+}
+
+// DocumentNotices are the lines about the documents that wait for this device or its user (release 0.35, plan 47
+// §4.3): the restriction, the deadline of a required document, or an optional one to read.
+func DocumentNotices(st *localv1.GetStatusResponse, now time.Time) []string {
+	n := st.GetDocumentsWaiting()
+	if n == 0 {
+		return nil
+	}
+	docs := "1 document"
+	if n > 1 {
+		docs = fmt.Sprintf("%d documents", n)
+	}
+	switch dl := st.GetDocumentsDeadlineMs(); {
+	case st.GetDocumentsRestricted():
+		return []string{"this device is restricted (it reaches only the server nodes) until you accept: " + docs +
+			" (magrathea consent list)"}
+	case dl > 0 && time.UnixMilli(dl).After(now):
+		return []string{docs + " to accept before " + time.UnixMilli(dl).Local().Format("2006-01-02 15:04") +
+			"; after it, this device is restricted (magrathea consent list)"}
+	case dl > 0:
+		return []string{docs + " to accept now: the deadline passed (magrathea consent list)"}
+	}
+	return []string{docs + " to read (magrathea consent list)"}
 }

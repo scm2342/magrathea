@@ -16,7 +16,9 @@ import (
 
 // Features are the device features of this binary ("device/<name>"), sorted. Tests extend the list. A new device
 // feature: add it here, with the release, and use it in the server nodes only when it is enabled.
-var Features = []string{}
+var Features = []string{
+	"device/consent", // release 0.35 (plan 47 §11): the agent shows the documents; a document can be required only when enabled
+}
 
 // Report returns a copy of Features for a report of the agent.
 func Report() []string { return slices.Clone(Features) }

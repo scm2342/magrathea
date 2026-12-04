@@ -111,6 +111,21 @@ const (
 	AdminServiceListPathsProcedure = "/magrathea.api.v1.AdminService/ListPaths"
 	// AdminServiceGetWebhookProcedure is the fully-qualified name of the AdminService's GetWebhook RPC.
 	AdminServiceGetWebhookProcedure = "/magrathea.api.v1.AdminService/GetWebhook"
+	// AdminServiceListOwnDocumentsProcedure is the fully-qualified name of the AdminService's
+	// ListOwnDocuments RPC.
+	AdminServiceListOwnDocumentsProcedure = "/magrathea.api.v1.AdminService/ListOwnDocuments"
+	// AdminServiceGetDocumentProcedure is the fully-qualified name of the AdminService's GetDocument
+	// RPC.
+	AdminServiceGetDocumentProcedure = "/magrathea.api.v1.AdminService/GetDocument"
+	// AdminServiceRecordConsentProcedure is the fully-qualified name of the AdminService's
+	// RecordConsent RPC.
+	AdminServiceRecordConsentProcedure = "/magrathea.api.v1.AdminService/RecordConsent"
+	// AdminServiceListDocumentsProcedure is the fully-qualified name of the AdminService's
+	// ListDocuments RPC.
+	AdminServiceListDocumentsProcedure = "/magrathea.api.v1.AdminService/ListDocuments"
+	// AdminServiceGetDocumentStatusProcedure is the fully-qualified name of the AdminService's
+	// GetDocumentStatus RPC.
+	AdminServiceGetDocumentStatusProcedure = "/magrathea.api.v1.AdminService/GetDocumentStatus"
 )
 
 // AdminServiceClient is a client for the magrathea.api.v1.AdminService service.
@@ -169,6 +184,14 @@ type AdminServiceClient interface {
 	// The webhook of the network (release 0.33, plan 41 §2.3, ADR-0068): the setting (never the secret) and the
 	// events that wait.
 	GetWebhook(context.Context, *connect.Request[v1.GetWebhookRequest]) (*connect.Response[v1.GetWebhookResponse], error)
+	// The documents (release 0.35, plan 47 §4): for each user with a session, the documents of this device and its user,
+	// the text of a version, and the record of an acceptance or a withdrawal (signed by this device, with the session);
+	// for the reading roles, the documents and who accepted them (plan 47 §4.6).
+	ListOwnDocuments(context.Context, *connect.Request[v1.ListOwnDocumentsRequest]) (*connect.Response[v1.ListOwnDocumentsResponse], error)
+	GetDocument(context.Context, *connect.Request[v1.GetDocumentRequest]) (*connect.Response[v1.GetDocumentResponse], error)
+	RecordConsent(context.Context, *connect.Request[v1.RecordConsentRequest]) (*connect.Response[v1.RecordConsentResponse], error)
+	ListDocuments(context.Context, *connect.Request[v1.ListDocumentsRequest]) (*connect.Response[v1.ListDocumentsResponse], error)
+	GetDocumentStatus(context.Context, *connect.Request[v1.GetDocumentStatusRequest]) (*connect.Response[v1.GetDocumentStatusResponse], error)
 }
 
 // NewAdminServiceClient constructs a client for the magrathea.api.v1.AdminService service. By
@@ -356,6 +379,36 @@ func NewAdminServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(adminServiceMethods.ByName("GetWebhook")),
 			connect.WithClientOptions(opts...),
 		),
+		listOwnDocuments: connect.NewClient[v1.ListOwnDocumentsRequest, v1.ListOwnDocumentsResponse](
+			httpClient,
+			baseURL+AdminServiceListOwnDocumentsProcedure,
+			connect.WithSchema(adminServiceMethods.ByName("ListOwnDocuments")),
+			connect.WithClientOptions(opts...),
+		),
+		getDocument: connect.NewClient[v1.GetDocumentRequest, v1.GetDocumentResponse](
+			httpClient,
+			baseURL+AdminServiceGetDocumentProcedure,
+			connect.WithSchema(adminServiceMethods.ByName("GetDocument")),
+			connect.WithClientOptions(opts...),
+		),
+		recordConsent: connect.NewClient[v1.RecordConsentRequest, v1.RecordConsentResponse](
+			httpClient,
+			baseURL+AdminServiceRecordConsentProcedure,
+			connect.WithSchema(adminServiceMethods.ByName("RecordConsent")),
+			connect.WithClientOptions(opts...),
+		),
+		listDocuments: connect.NewClient[v1.ListDocumentsRequest, v1.ListDocumentsResponse](
+			httpClient,
+			baseURL+AdminServiceListDocumentsProcedure,
+			connect.WithSchema(adminServiceMethods.ByName("ListDocuments")),
+			connect.WithClientOptions(opts...),
+		),
+		getDocumentStatus: connect.NewClient[v1.GetDocumentStatusRequest, v1.GetDocumentStatusResponse](
+			httpClient,
+			baseURL+AdminServiceGetDocumentStatusProcedure,
+			connect.WithSchema(adminServiceMethods.ByName("GetDocumentStatus")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -390,6 +443,11 @@ type adminServiceClient struct {
 	getScimState              *connect.Client[v1.GetScimStateRequest, v1.GetScimStateResponse]
 	listPaths                 *connect.Client[v1.ListPathsRequest, v1.ListPathsResponse]
 	getWebhook                *connect.Client[v1.GetWebhookRequest, v1.GetWebhookResponse]
+	listOwnDocuments          *connect.Client[v1.ListOwnDocumentsRequest, v1.ListOwnDocumentsResponse]
+	getDocument               *connect.Client[v1.GetDocumentRequest, v1.GetDocumentResponse]
+	recordConsent             *connect.Client[v1.RecordConsentRequest, v1.RecordConsentResponse]
+	listDocuments             *connect.Client[v1.ListDocumentsRequest, v1.ListDocumentsResponse]
+	getDocumentStatus         *connect.Client[v1.GetDocumentStatusRequest, v1.GetDocumentStatusResponse]
 }
 
 // ListDevices calls magrathea.api.v1.AdminService.ListDevices.
@@ -537,6 +595,31 @@ func (c *adminServiceClient) GetWebhook(ctx context.Context, req *connect.Reques
 	return c.getWebhook.CallUnary(ctx, req)
 }
 
+// ListOwnDocuments calls magrathea.api.v1.AdminService.ListOwnDocuments.
+func (c *adminServiceClient) ListOwnDocuments(ctx context.Context, req *connect.Request[v1.ListOwnDocumentsRequest]) (*connect.Response[v1.ListOwnDocumentsResponse], error) {
+	return c.listOwnDocuments.CallUnary(ctx, req)
+}
+
+// GetDocument calls magrathea.api.v1.AdminService.GetDocument.
+func (c *adminServiceClient) GetDocument(ctx context.Context, req *connect.Request[v1.GetDocumentRequest]) (*connect.Response[v1.GetDocumentResponse], error) {
+	return c.getDocument.CallUnary(ctx, req)
+}
+
+// RecordConsent calls magrathea.api.v1.AdminService.RecordConsent.
+func (c *adminServiceClient) RecordConsent(ctx context.Context, req *connect.Request[v1.RecordConsentRequest]) (*connect.Response[v1.RecordConsentResponse], error) {
+	return c.recordConsent.CallUnary(ctx, req)
+}
+
+// ListDocuments calls magrathea.api.v1.AdminService.ListDocuments.
+func (c *adminServiceClient) ListDocuments(ctx context.Context, req *connect.Request[v1.ListDocumentsRequest]) (*connect.Response[v1.ListDocumentsResponse], error) {
+	return c.listDocuments.CallUnary(ctx, req)
+}
+
+// GetDocumentStatus calls magrathea.api.v1.AdminService.GetDocumentStatus.
+func (c *adminServiceClient) GetDocumentStatus(ctx context.Context, req *connect.Request[v1.GetDocumentStatusRequest]) (*connect.Response[v1.GetDocumentStatusResponse], error) {
+	return c.getDocumentStatus.CallUnary(ctx, req)
+}
+
 // AdminServiceHandler is an implementation of the magrathea.api.v1.AdminService service.
 type AdminServiceHandler interface {
 	ListDevices(context.Context, *connect.Request[v1.ListDevicesRequest]) (*connect.Response[v1.ListDevicesResponse], error)
@@ -593,6 +676,14 @@ type AdminServiceHandler interface {
 	// The webhook of the network (release 0.33, plan 41 §2.3, ADR-0068): the setting (never the secret) and the
 	// events that wait.
 	GetWebhook(context.Context, *connect.Request[v1.GetWebhookRequest]) (*connect.Response[v1.GetWebhookResponse], error)
+	// The documents (release 0.35, plan 47 §4): for each user with a session, the documents of this device and its user,
+	// the text of a version, and the record of an acceptance or a withdrawal (signed by this device, with the session);
+	// for the reading roles, the documents and who accepted them (plan 47 §4.6).
+	ListOwnDocuments(context.Context, *connect.Request[v1.ListOwnDocumentsRequest]) (*connect.Response[v1.ListOwnDocumentsResponse], error)
+	GetDocument(context.Context, *connect.Request[v1.GetDocumentRequest]) (*connect.Response[v1.GetDocumentResponse], error)
+	RecordConsent(context.Context, *connect.Request[v1.RecordConsentRequest]) (*connect.Response[v1.RecordConsentResponse], error)
+	ListDocuments(context.Context, *connect.Request[v1.ListDocumentsRequest]) (*connect.Response[v1.ListDocumentsResponse], error)
+	GetDocumentStatus(context.Context, *connect.Request[v1.GetDocumentStatusRequest]) (*connect.Response[v1.GetDocumentStatusResponse], error)
 }
 
 // NewAdminServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -776,6 +867,36 @@ func NewAdminServiceHandler(svc AdminServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(adminServiceMethods.ByName("GetWebhook")),
 		connect.WithHandlerOptions(opts...),
 	)
+	adminServiceListOwnDocumentsHandler := connect.NewUnaryHandler(
+		AdminServiceListOwnDocumentsProcedure,
+		svc.ListOwnDocuments,
+		connect.WithSchema(adminServiceMethods.ByName("ListOwnDocuments")),
+		connect.WithHandlerOptions(opts...),
+	)
+	adminServiceGetDocumentHandler := connect.NewUnaryHandler(
+		AdminServiceGetDocumentProcedure,
+		svc.GetDocument,
+		connect.WithSchema(adminServiceMethods.ByName("GetDocument")),
+		connect.WithHandlerOptions(opts...),
+	)
+	adminServiceRecordConsentHandler := connect.NewUnaryHandler(
+		AdminServiceRecordConsentProcedure,
+		svc.RecordConsent,
+		connect.WithSchema(adminServiceMethods.ByName("RecordConsent")),
+		connect.WithHandlerOptions(opts...),
+	)
+	adminServiceListDocumentsHandler := connect.NewUnaryHandler(
+		AdminServiceListDocumentsProcedure,
+		svc.ListDocuments,
+		connect.WithSchema(adminServiceMethods.ByName("ListDocuments")),
+		connect.WithHandlerOptions(opts...),
+	)
+	adminServiceGetDocumentStatusHandler := connect.NewUnaryHandler(
+		AdminServiceGetDocumentStatusProcedure,
+		svc.GetDocumentStatus,
+		connect.WithSchema(adminServiceMethods.ByName("GetDocumentStatus")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/magrathea.api.v1.AdminService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case AdminServiceListDevicesProcedure:
@@ -836,6 +957,16 @@ func NewAdminServiceHandler(svc AdminServiceHandler, opts ...connect.HandlerOpti
 			adminServiceListPathsHandler.ServeHTTP(w, r)
 		case AdminServiceGetWebhookProcedure:
 			adminServiceGetWebhookHandler.ServeHTTP(w, r)
+		case AdminServiceListOwnDocumentsProcedure:
+			adminServiceListOwnDocumentsHandler.ServeHTTP(w, r)
+		case AdminServiceGetDocumentProcedure:
+			adminServiceGetDocumentHandler.ServeHTTP(w, r)
+		case AdminServiceRecordConsentProcedure:
+			adminServiceRecordConsentHandler.ServeHTTP(w, r)
+		case AdminServiceListDocumentsProcedure:
+			adminServiceListDocumentsHandler.ServeHTTP(w, r)
+		case AdminServiceGetDocumentStatusProcedure:
+			adminServiceGetDocumentStatusHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -959,4 +1090,24 @@ func (UnimplementedAdminServiceHandler) ListPaths(context.Context, *connect.Requ
 
 func (UnimplementedAdminServiceHandler) GetWebhook(context.Context, *connect.Request[v1.GetWebhookRequest]) (*connect.Response[v1.GetWebhookResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.api.v1.AdminService.GetWebhook is not implemented"))
+}
+
+func (UnimplementedAdminServiceHandler) ListOwnDocuments(context.Context, *connect.Request[v1.ListOwnDocumentsRequest]) (*connect.Response[v1.ListOwnDocumentsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.api.v1.AdminService.ListOwnDocuments is not implemented"))
+}
+
+func (UnimplementedAdminServiceHandler) GetDocument(context.Context, *connect.Request[v1.GetDocumentRequest]) (*connect.Response[v1.GetDocumentResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.api.v1.AdminService.GetDocument is not implemented"))
+}
+
+func (UnimplementedAdminServiceHandler) RecordConsent(context.Context, *connect.Request[v1.RecordConsentRequest]) (*connect.Response[v1.RecordConsentResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.api.v1.AdminService.RecordConsent is not implemented"))
+}
+
+func (UnimplementedAdminServiceHandler) ListDocuments(context.Context, *connect.Request[v1.ListDocumentsRequest]) (*connect.Response[v1.ListDocumentsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.api.v1.AdminService.ListDocuments is not implemented"))
+}
+
+func (UnimplementedAdminServiceHandler) GetDocumentStatus(context.Context, *connect.Request[v1.GetDocumentStatusRequest]) (*connect.Response[v1.GetDocumentStatusResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.api.v1.AdminService.GetDocumentStatus is not implemented"))
 }

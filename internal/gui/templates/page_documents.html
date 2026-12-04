@@ -1,0 +1,60 @@
+{{define "main"}}
+{{template "flash" .}}
+{{with .Page}}
+{{if .One}}{{with .One}}
+<h1>{{.Doc.Title}}</h1>
+<p class="dim">{{.Doc.Type}}, version {{.Doc.Version}}{{if .Doc.Required}}, required{{end}}{{if .Doc.RetiredMs}}, retired{{end}}.
+Hash <code>{{.Hash}}</code></p>
+<section class="panel"><pre class="wrap document-text">{{.Doc.Text}}</pre></section>
+{{if .Accepted}}<p>You accepted this version.</p>
+<form method="post" action="{{base}}/documents/{{.Doc.Id}}/withdraw" class="form"><button type="submit" class="secondary">Withdraw my acceptance</button>
+<p class="small dim">A required document then restricts your devices at the next step (about one hour).</p></form>
+{{else if not .Doc.RetiredMs}}<form method="post" action="{{base}}/documents/{{.Doc.Id}}/accept" class="form">
+<input type="hidden" name="hash" value="{{.Hash}}">
+<button type="submit">I accept this version</button>
+<p class="small dim">Your device signs the acceptance with its key. The server nodes record the version (its hash) and the time.</p></form>{{end}}
+{{if .Status}}<section class="panel" aria-labelledby="h-records"><h2 id="h-records">Who accepted</h2>
+<div class="tablewrap"><table>
+<thead><tr><th scope="col">Time</th><th scope="col">User</th><th scope="col">Action</th><th scope="col">Version</th><th scope="col">Device</th></tr></thead>
+<tbody>{{range .Status.Records}}<tr><td>{{time .TimeMs}}</td><td>{{.Login}}</td><td>{{.Action}}</td><td>{{.Version}}</td><td>{{.DeviceName}}</td></tr>{{end}}
+{{range .Status.Waiting}}<tr><td>–</td><td>{{.Login}}</td><td>{{if .Restricted}}restricted{{else}}waiting{{end}}</td><td>–</td><td>{{if .DeadlineMs}}until {{time .DeadlineMs}}{{end}}</td></tr>{{end}}</tbody>
+</table></div>
+<p><a class="button secondary" href="{{base}}/documents/{{.Doc.Id}}/export" download>Export the signed records (JSON)</a></p>
+</section>{{end}}
+<p><a href="{{base}}/documents">Back</a></p>
+{{end}}{{else}}
+<h1>Documents</h1>
+<p class="dim">The terms of use and the announcements of your network. A required document that you do not accept
+restricts your devices after its deadline: they reach only the server nodes.</p>
+<section class="panel" aria-labelledby="h-own"><h2 id="h-own">Your documents</h2>
+{{if .Own}}<ul>{{range .Own}}<li><a href="{{base}}/documents/{{.ID}}">{{.Title}}</a> ({{.Type}}): {{if .Waiting}}<strong>{{.State}}</strong>{{else}}{{.State}}{{end}}</li>{{end}}</ul>
+{{else}}<p>No documents.</p>{{end}}
+</section>
+{{if .Admin}}<section class="panel" aria-labelledby="h-net"><h2 id="h-net">The documents of the network</h2>
+{{if .Admins}}<div class="tablewrap"><table>
+<thead><tr><th scope="col">Title</th><th scope="col">Type</th><th scope="col">Version</th><th scope="col">State</th><th scope="col">Accepted</th><th scope="col">Waiting</th><th scope="col"><span class="sr">Actions</span></th></tr></thead>
+<tbody>{{range .Admins}}{{with .Document}}<tr><td><a href="{{base}}/documents/{{.Id}}">{{.Title}}</a></td><td>{{.Type}}</td><td>{{.Version}}</td>
+<td>{{if .RetiredMs}}retired{{else if .Required}}required{{else}}optional{{end}}</td>{{end}}
+<td>{{.Accepted}}</td><td>{{.Waiting}}{{if .RestrictedDevices}} ({{.RestrictedDevices}} restricted){{end}}</td>
+<td>{{with .Document}}{{if not .RetiredMs}}<form method="post" action="{{base}}/documents/{{.Id}}/required" class="inline">
+<input type="hidden" name="required" value="{{if .Required}}off{{else}}on{{end}}"><button type="submit" class="secondary">{{if .Required}}Not required{{else}}Required{{end}}</button></form>
+{{if .Required}}<form method="post" action="{{base}}/documents/{{.Id}}/enforce" class="inline"><button type="submit" class="danger">Enforce now</button></form>{{end}}
+<form method="post" action="{{base}}/documents/{{.Id}}/retire" class="inline"><button type="submit" class="secondary">Retire</button></form>{{end}}{{end}}</td></tr>{{end}}</tbody>
+</table></div>{{else}}<p>No documents yet.</p>{{end}}
+<h3>Publish a document</h3>
+<form method="post" action="{{base}}/documents" class="form">
+<label>Document (empty: a new one; the ID of a document: its next version) <input name="id" placeholder="doc_…"></label>
+<label>Type <select name="type"><option value="terms">terms of use</option><option value="announcement">announcement</option></select></label>
+<label>Title <input name="title" maxlength="120" required></label>
+<label>Text (plain text, at most 32 KiB) <textarea name="text" rows="10" required></textarea></label>
+<label>Target <input name="target" value="network" aria-describedby="target-help"></label>
+<p id="target-help" class="small dim">network, or group:&lt;name&gt;</p>
+<label><input type="checkbox" name="required"> Required (a document can be required only when the device feature device/consent is enabled: Advanced)</label>
+<label>Grace period in days <input name="grace" inputmode="numeric" value="7"></label>
+<label>An acceptance ends after days (0: no end) <input name="valid" inputmode="numeric" value="0"></label>
+<div class="buttons"><button type="submit">Review</button></div>
+</form>
+</section>{{end}}
+{{end}}
+{{end}}
+{{end}}

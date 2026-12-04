@@ -235,6 +235,19 @@ message DeviceSelfRevocation {
   string os_user = 5; // the user who asked for it (for the audit log; not verified)
 }
 
+// The acceptance or the withdrawal of a document (release 0.35, plan 47 §4.2, ADR-0077): signed by the device key of
+// the device where the user is logged in (purpose "consent"). The hash names the version of the document.
+message Acceptance {
+  uint32 version = 1;
+  string network_id = 2;
+  string document_id = 3;
+  bytes hash = 4; // SHA-256 of the version (plan 47 §3.3)
+  string user_id = 5; // the accepter
+  string device_id = 6;
+  int64 time_ms = 7;
+  string action = 8; // accept, withdraw
+}
+
 // Key rotation (plans/16). Signed by the old and the new signing key (purpose "rotate").
 message RotateDeviceKeys {
   uint32 version = 1;

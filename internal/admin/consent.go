@@ -1,0 +1,108 @@
+package admin
+
+// The documents of the user (release 0.35, plan 47 §4): the list of this device and its user, the text of a version
+// (checked against its hash), and the acceptance or the withdrawal, signed by this device with the session.
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+
+	"connectrpc.com/connect"
+
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	"github.com/scm2342/magrathea/gen/magrathea/api/v1/apiv1connect"
+	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"github.com/scm2342/magrathea/internal/consent"
+	"github.com/scm2342/magrathea/internal/sign"
+)
+
+// OwnDocuments returns the documents of this device and its user, also the accepted ones.
+func (c *Client) OwnDocuments(ctx context.Context) ([]*apiv1.WaitingDocument, error) {
+	var out []*apiv1.WaitingDocument
+	err := c.Admin(ctx, func(s apiv1connect.AdminServiceClient) error {
+		r, err := s.ListOwnDocuments(ctx, connect.NewRequest(&apiv1.ListOwnDocumentsRequest{}))
+		if err != nil {
+			return err
+		}
+		out = r.Msg.GetDocuments()
+		return nil
+	})
+	return out, err
+}
+
+// Document returns a version of a document (nil hash: the current one) and checks its text against the hash: a node
+// can not show another text than the one that the user accepts (plan 47 §3.3).
+func (c *Client) Document(ctx context.Context, id string, hash []byte) (*apiv1.Document, error) {
+	var d *apiv1.Document
+	err := c.Admin(ctx, func(s apiv1connect.AdminServiceClient) error {
+		r, err := s.GetDocument(ctx, connect.NewRequest(&apiv1.GetDocumentRequest{DocumentId: id, Hash: hash}))
+		if err != nil {
+			return err
+		}
+		d = r.Msg.GetDocument()
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	want := consent.Hash(c.networkID, d.GetId(), d.GetKind(), d.GetType(), d.GetTitle(), d.GetText(), d.GetVersion())
+	if d.GetId() != id || !bytes.Equal(want, d.GetHash()) || (len(hash) > 0 && !bytes.Equal(hash, want)) {
+		return nil, errors.New("the server node gave a document that does not match its hash")
+	}
+	return d, nil
+}
+
+// Consent records an acceptance (or, with withdraw, a withdrawal) of the version with the hash: signed by this
+// device, for the user of the session.
+func (c *Client) Consent(ctx context.Context, id string, hash []byte, withdraw bool) error {
+	if c.Session == nil {
+		return errors.New("a login is necessary (magrathea login)")
+	}
+	user, err := c.User(ctx)
+	if err != nil {
+		return err
+	}
+	action := "accept"
+	if withdraw {
+		action = "withdraw"
+	}
+	acc, err := c.dev.Sign(ctx, sign.PurposeConsent, &signv1.Acceptance{Version: 1, NetworkId: c.networkID, DocumentId: id,
+		Hash: hash, UserId: user, DeviceId: c.deviceID, TimeMs: c.Now().UnixMilli(), Action: action}, c.Session)
+	if err != nil {
+		return fmt.Errorf("the signature of the device: %w", err)
+	}
+	return c.Admin(ctx, func(s apiv1connect.AdminServiceClient) error {
+		_, err := s.RecordConsent(ctx, connect.NewRequest(&apiv1.RecordConsentRequest{Acceptance: acc}))
+		return err
+	})
+}
+
+// Documents returns the documents with their counts (the reading roles).
+func (c *Client) Documents(ctx context.Context, retired bool) ([]*apiv1.DocumentSummary, error) {
+	var out []*apiv1.DocumentSummary
+	err := c.Admin(ctx, func(s apiv1connect.AdminServiceClient) error {
+		r, err := s.ListDocuments(ctx, connect.NewRequest(&apiv1.ListDocumentsRequest{Retired: retired}))
+		if err != nil {
+			return err
+		}
+		out = r.Msg.GetDocuments()
+		return nil
+	})
+	return out, err
+}
+
+// DocumentStatus returns a version of a document, its records and the users who did not accept it.
+func (c *Client) DocumentStatus(ctx context.Context, id string, version uint32) (*apiv1.GetDocumentStatusResponse, error) {
+	var out *apiv1.GetDocumentStatusResponse
+	err := c.Admin(ctx, func(s apiv1connect.AdminServiceClient) error {
+		r, err := s.GetDocumentStatus(ctx, connect.NewRequest(&apiv1.GetDocumentStatusRequest{DocumentId: id, Version: version}))
+		if err != nil {
+			return err
+		}
+		out = r.Msg
+		return nil
+	})
+	return out, err
+}

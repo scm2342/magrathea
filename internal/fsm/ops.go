@@ -163,6 +163,14 @@ func (c *changeSet) operation(ctx context.Context, op *raftv1.Operation) error {
 		return c.setRequestAccess(ctx, o.SetRequestAccess)
 	case *raftv1.Operation_SetWebhook:
 		return c.setWebhook(ctx, o.SetWebhook)
+	case *raftv1.Operation_PutDocument: // release 0.35 (plan 47)
+		return c.putDocument(ctx, o.PutDocument)
+	case *raftv1.Operation_SetDocumentRequired:
+		return c.setDocumentRequired(ctx, o.SetDocumentRequired)
+	case *raftv1.Operation_RetireDocument:
+		return c.retireDocument(ctx, o.RetireDocument)
+	case *raftv1.Operation_EnforceDocument:
+		return c.enforceDocument(ctx, o.EnforceDocument)
 	case *raftv1.Operation_SetOidcRoleDevice:
 		return c.setOidcRoleDevice(ctx, o.SetOidcRoleDevice)
 	case *raftv1.Operation_ConfirmOidcDevice:

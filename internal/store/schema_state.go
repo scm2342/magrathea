@@ -1065,6 +1065,49 @@ var stateMigrations = []Migration{
 			until_ms   INTEGER NOT NULL
 		) STRICT`,
 	)},
+	// Release 0.35 (plan 47 §3, §4, ADR-0077): the documents, their versions (each version that an acceptance names
+	// stays), the records of the acceptances and the withdrawals, the restriction of a device (the gate) and the time
+	// of the last step of the gate.
+	{Version: 57, Name: "documents", Up: execAll(
+		`CREATE TABLE documents (
+			id              TEXT PRIMARY KEY,
+			network_id      TEXT NOT NULL REFERENCES networks (id),
+			kind            TEXT NOT NULL CHECK (kind IN ('acknowledgement')),
+			type            TEXT NOT NULL,
+			target          TEXT NOT NULL,
+			required        INTEGER NOT NULL DEFAULT 0 CHECK (required IN (0, 1)),
+			grace_ms        INTEGER NOT NULL CHECK (grace_ms > 0),
+			accept_valid_ms INTEGER NOT NULL DEFAULT 0 CHECK (accept_valid_ms >= 0),
+			version         INTEGER NOT NULL CHECK (version > 0),
+			created_ms      INTEGER NOT NULL,
+			retired_ms      INTEGER
+		) STRICT`,
+		`CREATE TABLE document_versions (
+			document_id  TEXT NOT NULL REFERENCES documents (id),
+			version      INTEGER NOT NULL CHECK (version > 0),
+			hash         BLOB NOT NULL UNIQUE,
+			title        TEXT NOT NULL,
+			text         TEXT NOT NULL,
+			published_ms INTEGER NOT NULL,
+			enforced_ms  INTEGER,
+			PRIMARY KEY (document_id, version)
+		) STRICT`,
+		`CREATE TABLE consent_records (
+			id          INTEGER PRIMARY KEY,
+			document_id TEXT NOT NULL REFERENCES documents (id),
+			version     INTEGER NOT NULL,
+			user_id     TEXT NOT NULL REFERENCES users (id),
+			device_id   TEXT NOT NULL REFERENCES devices (id),
+			action      TEXT NOT NULL CHECK (action IN ('accept', 'withdraw')),
+			time_ms     INTEGER NOT NULL,
+			recorded_ms INTEGER NOT NULL,
+			acceptance  BLOB NOT NULL,
+			FOREIGN KEY (document_id, version) REFERENCES document_versions (document_id, version)
+		) STRICT`,
+		`CREATE INDEX consent_records_user ON consent_records (user_id, document_id, time_ms)`,
+		`ALTER TABLE devices ADD COLUMN consent_restricted_ms INTEGER`,
+		`ALTER TABLE networks ADD COLUMN consent_step_ms INTEGER NOT NULL DEFAULT 0`,
+	)},
 }
 
 // looserCheck replaces the text of a CHECK in the schema of a table with a less strict CHECK (writable_schema).

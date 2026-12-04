@@ -675,6 +675,13 @@
             magrathea = config.packages.magrathea;
           }
         );
+        # Release 0.35 (plan 47, ADR-0077): the documents, the gate with mg:restricted, the acceptance.
+        consent = pkgs.testers.runNixOSTest (
+          import ./tests/consent.nix {
+            magratheaModule = ./module.nix;
+            magrathea = config.packages.magrathea;
+          }
+        );
         # Release 0.17 (plans/29): the mode auto-restricted and the promotion.
         auto-restricted = pkgs.testers.runNixOSTest (
           import ./tests/auto-restricted.nix {

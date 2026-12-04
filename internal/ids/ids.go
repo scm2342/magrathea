@@ -32,6 +32,7 @@ const (
 	Idp          = "idp"
 	Access       = "acr"
 	ScimGroup    = "scg"
+	Document     = "doc" // release 0.35 (plan 47)
 	encodedLen   = 26
 	crockford    = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 	maxTimestamp = 1<<48 - 1

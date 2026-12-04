@@ -7,6 +7,7 @@ an invitation (a join file, `MGJ1:` text or a QR code) and tells you the network
 - [Your account](account.md): the password, the TOTP code, recovery codes, passkeys, the login.
 - [Daily use](daily-use.md): the status of your device, names, the exit node, your settings, a new device.
 - [Android](android.md): the Android app.
+- [Documents](documents.md): the terms of use and the announcements of your network (release 0.35).
 - [Security and privacy](security.md): what the join protects, what the admins can see and what they can not see.
 
 What you can do depends on the admin: the policy decides which hosts your devices reach, and the admin can lock

@@ -1,0 +1,249 @@
+package gui
+
+// The page "Documents" (release 0.35, plan 47 steps a and b, ADR-0077): the documents of this device and its user
+// (read, accept, withdraw), and for the reading roles the documents of the network (publish, required, retire,
+// "enforce now", who accepted, the export for an auditor). The text is a text node: never HTML, no link.
+
+import (
+	"context"
+	"encoding/hex"
+	"net/http"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"google.golang.org/protobuf/encoding/protojson"
+
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	"github.com/scm2342/magrathea/internal/admin"
+	"github.com/scm2342/magrathea/internal/consent"
+	"github.com/scm2342/magrathea/internal/ids"
+)
+
+// documentsPage is the data of the page.
+type documentsPage struct {
+	Own    []ownDocument
+	Admin  bool
+	Admins []*apiv1.DocumentSummary
+	One    *documentView // GET /documents/{id}
+}
+
+type ownDocument struct {
+	ID, Type, Title, State string
+	Waiting                bool
+}
+
+type documentView struct {
+	Doc      *apiv1.Document
+	Hash     string
+	Accepted bool
+	Status   *apiv1.GetDocumentStatusResponse
+}
+
+func (s *Server) documentRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /documents", s.documentsList)
+	mux.HandleFunc("GET /documents/{id}", s.documentOne)
+	mux.HandleFunc("POST /documents/{id}/accept", s.documentConsent(false))
+	mux.HandleFunc("POST /documents/{id}/withdraw", s.documentConsent(true))
+	mux.HandleFunc("POST /documents", s.documentPut)
+	mux.HandleFunc("POST /documents/{id}/required", s.documentRequired)
+	mux.HandleFunc("POST /documents/{id}/retire", s.documentOp("Retire the document", func(id string) *raftv1.Operation {
+		return admin.Op(&raftv1.RetireDocument{DocumentId: id})
+	}))
+	mux.HandleFunc("POST /documents/{id}/enforce", s.documentOp("Enforce now", func(id string) *raftv1.Operation {
+		return admin.Op(&raftv1.EnforceDocument{DocumentId: id})
+	}))
+	mux.HandleFunc("GET /documents/{id}/export", s.documentExport)
+}
+
+// ownState is the state of a document of the user in words.
+func ownState(d *apiv1.WaitingDocument, now time.Time) string {
+	switch {
+	case d.GetAcceptedMs() > 0:
+		return "accepted " + time.UnixMilli(d.GetAcceptedMs()).Local().Format(time.DateOnly)
+	case d.GetRestricted():
+		return "restricted: accept it"
+	case d.GetDeadlineMs() > 0 && time.UnixMilli(d.GetDeadlineMs()).Before(now):
+		return "accept it now"
+	case d.GetDeadlineMs() > 0:
+		return "accept before " + time.UnixMilli(d.GetDeadlineMs()).Local().Format("2006-01-02 15:04")
+	}
+	return "not accepted (optional)"
+}
+
+func (s *Server) documentsList(w http.ResponseWriter, r *http.Request) {
+	d := s.base(r, "documents", "Documents")
+	if !d.LoggedIn {
+		http.Redirect(w, r, "/login?next=/documents", http.StatusSeeOther)
+		return
+	}
+	p := &documentsPage{Admin: canRead(d.Who.GetRoles())}
+	err := s.do(r, func(ctx context.Context) error {
+		own, err := s.b.OwnDocuments(ctx)
+		if err != nil {
+			return err
+		}
+		for _, o := range own {
+			p.Own = append(p.Own, ownDocument{ID: o.GetDocumentId(), Type: o.GetType(), Title: o.GetTitle(),
+				State: ownState(o, s.o.Now()), Waiting: o.GetAcceptedMs() == 0})
+		}
+		if p.Admin {
+			p.Admins, err = s.b.Documents(ctx, true)
+		}
+		return err
+	})
+	if err != nil {
+		d.Error = joinErr(d.Error, err.Error())
+	}
+	d.Page = p
+	s.withBadge(r, d)
+	s.pages.renderStatus(w, r, "documents", d, http.StatusOK)
+}
+
+func (s *Server) documentOne(w http.ResponseWriter, r *http.Request) {
+	d := s.base(r, "documents", "Document")
+	if !d.LoggedIn {
+		http.Redirect(w, r, "/login?next=/documents", http.StatusSeeOther)
+		return
+	}
+	id := r.PathValue("id")
+	p := &documentsPage{Admin: canRead(d.Who.GetRoles()), One: &documentView{}}
+	err := s.do(r, func(ctx context.Context) error {
+		doc, err := s.b.Document(ctx, id, nil)
+		if err != nil {
+			return err
+		}
+		p.One.Doc, p.One.Hash = doc, hex.EncodeToString(doc.GetHash())
+		own, err := s.b.OwnDocuments(ctx)
+		if err != nil {
+			return err
+		}
+		p.One.Accepted = slices.ContainsFunc(own, func(o *apiv1.WaitingDocument) bool {
+			return o.GetDocumentId() == id && o.GetAcceptedMs() > 0
+		})
+		if p.Admin {
+			p.One.Status, err = s.b.DocumentStatus(ctx, id, 0)
+		}
+		return err
+	})
+	if err != nil {
+		fail(w, r, "/documents", "Document: "+err.Error())
+		return
+	}
+	d.Page = p
+	s.withBadge(r, d)
+	s.pages.renderStatus(w, r, "documents", d, http.StatusOK)
+}
+
+// documentConsent accepts the version that the page showed (its hash in the form), or withdraws.
+func (s *Server) documentConsent(withdraw bool) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		id := r.PathValue("id")
+		back := "/documents/" + id
+		err := s.do(r, func(ctx context.Context) error {
+			doc, err := s.b.Document(ctx, id, nil)
+			if err != nil {
+				return err
+			}
+			if !withdraw && r.PostFormValue("hash") != hex.EncodeToString(doc.GetHash()) {
+				return errorString("the document changed since you read it: read the new version")
+			}
+			return s.b.Consent(ctx, id, doc.GetHash(), withdraw)
+		})
+		if err != nil {
+			fail(w, r, back, err.Error())
+			return
+		}
+		if withdraw {
+			redirect(w, r, back, "Withdrawn.")
+		} else {
+			redirect(w, r, back, "Accepted. A restricted device renews its certificate in the next minutes.")
+		}
+	}
+}
+
+type errorString string
+
+func (e errorString) Error() string { return string(e) }
+
+// days reads a number of days of a form field ("" or 0: def).
+func days(v string, def time.Duration) (int64, error) {
+	if strings.TrimSpace(v) == "" {
+		return def.Milliseconds(), nil
+	}
+	n, err := strconv.Atoi(strings.TrimSpace(v))
+	if err != nil || n < 0 {
+		return 0, errorString("a number of days")
+	}
+	return int64(n) * 24 * time.Hour.Milliseconds(), nil
+}
+
+func (s *Server) documentPut(w http.ResponseWriter, r *http.Request) {
+	const back = "/documents"
+	id := strings.TrimSpace(r.PostFormValue("id"))
+	if id == "" {
+		var err error
+		if id, err = ids.New(ids.Document, s.o.Now()); err != nil {
+			fail(w, r, back, err.Error())
+			return
+		}
+	}
+	grace, err := days(r.PostFormValue("grace"), consent.DefaultGrace)
+	if err != nil {
+		fail(w, r, back, "The grace period: "+err.Error())
+		return
+	}
+	valid, err := days(r.PostFormValue("valid"), 0)
+	if err != nil {
+		fail(w, r, back, "The validity: "+err.Error())
+		return
+	}
+	text := strings.ReplaceAll(r.PostFormValue("text"), "\r\n", "\n") // a text area sends CR LF
+	target := strings.TrimSpace(r.PostFormValue("target"))
+	if target == "" {
+		target = "network"
+	}
+	op := &raftv1.PutDocument{DocumentId: id, Type: r.PostFormValue("type"), Title: strings.TrimSpace(r.PostFormValue("title")),
+		Text: text, Target: target, Required: r.PostFormValue("required") != "", GraceMs: grace, AcceptValidMs: valid}
+	s.change(w, r, back, "Publish a document", "A new title or text is a new version: each user accepts it again.",
+		admin.Op(op))
+}
+
+func (s *Server) documentRequired(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	grace, err := days(r.PostFormValue("grace"), consent.DefaultGrace)
+	if err != nil {
+		fail(w, r, "/documents", "The grace period: "+err.Error())
+		return
+	}
+	on := r.PostFormValue("required") == "on"
+	title := "Not required"
+	if on {
+		title = "Required"
+	}
+	s.change(w, r, "/documents", title, "", admin.Op(&raftv1.SetDocumentRequired{DocumentId: id, Required: on, GraceMs: grace}))
+}
+
+func (s *Server) documentOp(title string, op func(string) *raftv1.Operation) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		s.change(w, r, "/documents", title, "", op(r.PathValue("id")))
+	}
+}
+
+// documentExport is the JSON of the records with the signed acceptances (an auditor checks them with the keys).
+func (s *Server) documentExport(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	var st *apiv1.GetDocumentStatusResponse
+	if err := s.do(r, func(ctx context.Context) (err error) { st, err = s.b.DocumentStatus(ctx, id, 0); return err }); err != nil {
+		fail(w, r, "/documents/"+id, "Export: "+err.Error())
+		return
+	}
+	b, err := protojson.MarshalOptions{Multiline: true}.Marshal(st)
+	if err != nil {
+		fail(w, r, "/documents/"+id, "Export: "+err.Error())
+		return
+	}
+	s.attachment(w, r, "/documents/"+id, "magrathea-consent-"+id+".json", b)
+}

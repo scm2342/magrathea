@@ -518,6 +518,29 @@ different result during a rolling update:
 - Before each release with a step of this plan: a security round (the skill `security-round`), because the plan
   changes controls (the gate, the debug mode, the roles).
 
+Done (2026-12-04): step a, and the web GUI of step b. Operations 78 to 81 (`PutDocument`, `SetDocumentRequired`,
+`RetireDocument`, `EnforceDocument`), the node commands 53 (`RECORD_CONSENT`) and 54 (`CONSENT_STEP`), migration 57,
+the sign purpose `consent`, the device feature `device/consent`, `internal/consent` (the text check and the hash),
+`magrathea consent` and `magrathea admin document|consent`, the line "Documents:" of `magrathea status`, the page
+"Documents" of the web GUI, `doc/admin/consent.md`, `doc/user/documents.md`, the row of plan 39. Tests:
+`TestDocumentChecks`, `TestConsentGate`, `FuzzDocumentText`, `TestBundleDocuments`, `TestDocumentsPage`; the VM test
+`consent`. Defaults of the agent (2026-12-04):
+
+- The calls of the user (`ListOwnDocuments`, `GetDocument`, `RecordConsent`) and of the admins (`ListDocuments`,
+  `GetDocumentStatus`) are in the `AdminService`, not in the `AgentService`: a node refuses an `AgentService` call with
+  an OS user (S-70), and the frontends call with the session of the user.
+- Release 0.35 has the targets `network` and `group:<name>`: a profile has no users (§3.4 `profile:` comes with the
+  device documents of the grants).
+- No own feature `check/consent`: the operations need `op/78`; the bundle has the documents and the server nodes accept
+  `mg:restricted` only when the network has a document (the state, the same on each node).
+- The blocklist of a restricted device: its operational certificates with `not_before` before the restriction minus
+  the clock tolerance (the issue backdates `not_before` by it); the new certificate has only `mg:restricted`.
+- `device/consent` is the first device feature: when an admin enables it (or the quota and the grace period pass),
+  an agent before 0.35 gets no certificate (plan 23). The minimal build `magrathea-agent` reports it but has no
+  `magrathea consent`: its user accepts on another device.
+- Not in step a: the metrics and the webhook events of §4.6 (`magrathea_consent_missing`, `consent.restricted`).
+  Open for step b: the TUI, the tray, the Android app, MCP and the guided onboarding.
+
 ## 13. Decided questions
 
 The owner decided the questions on 2026-12-04, as recommended (plan 06):

@@ -76,6 +76,8 @@ enum CommandType {
   COMMAND_TYPE_REVOKE_DEVICE_SELF = 50; // release 0.33 (plan 41 §2.2, ADR-0070 P-01): a device leaves its network
   COMMAND_TYPE_WEBHOOK_STEP = 51; // release 0.33 (plan 41 §2.3, P-06): the lease of the sender and the deliveries
   COMMAND_TYPE_RECORD_ALERT = 52; // release 0.33 (plan 41 §2.3): an alert that one node saw, as a webhook event
+  COMMAND_TYPE_RECORD_CONSENT = 53; // release 0.35 (plan 47 §4.2, ADR-0077): an acceptance or a withdrawal of a document
+  COMMAND_TYPE_CONSENT_STEP = 54; // release 0.35 (plan 47 §4.4): the gate of the documents, at the time of the voters
 }
 
 // A change set (plans/11, plans/16). Signed by the author (purpose "change-set").
@@ -220,6 +222,10 @@ message Operation {
     SetIdleLimit set_idle_limit = 75; // release 0.28 (plan 35, ADR-0059): the limits of a user, a profile or a device
     ConfirmDevice confirm_device = 76; // release 0.28 (plan 35, ADR-0059): an admin confirms a service device
     SetWebhook set_webhook = 77; // release 0.33 (plan 41 §2.3, ADR-0068): the webhook of the network (high; an owner)
+    PutDocument put_document = 78; // release 0.35 (plan 47 §3.5, ADR-0077): a document and its next version
+    SetDocumentRequired set_document_required = 79; // release 0.35 (plan 47 §3.5): required on or off, the grace period
+    RetireDocument retire_document = 80; // release 0.35 (plan 47 §3.5)
+    EnforceDocument enforce_document = 81; // release 0.35 (plan 47 §4.4): "enforce now", the end of the grace period (critical)
   }
 }
 
@@ -619,6 +625,61 @@ message SetDeviceLifecycle {
 // voters, a restricted device after its period becomes pending, and a pending or quarantined device after the
 // pending expiry is revoked.
 message DeviceExpiryStep {
+  magrathea.sign.v1.Signed freshness = 1;
+}
+
+// PutDocument publishes a document or its next version (release 0.35, plan 47 §3; ADR-0077). Release 0.35 has the
+// kind acknowledgement with the types terms and announcement; the accepter is the user. A new title or text makes a
+// new version (the users accept again); the other fields only change the document.
+message PutDocument {
+  string document_id = 1; // doc_<ULID>; a new ID publishes a new document
+  string type = 2; // terms, announcement
+  string title = 3; // at most 120 characters, plain text
+  string text = 4; // at most 32 KiB of UTF-8, plain text (no control character but a new line and a tab)
+  string target = 5; // network, profile:<name>, group:<name>
+  bool required = 6; // a missing acceptance starts the gate (§4.4)
+  int64 grace_ms = 7; // the grace period of the gate: 1 to 90 days; 0: 7 days
+  int64 accept_valid_ms = 8; // the end of an acceptance after its time (at most 3 years; 0: no end)
+}
+
+// SetDocumentRequired sets required and the grace period without a new version (plan 47 §3.3).
+message SetDocumentRequired {
+  string document_id = 1;
+  bool required = 2;
+  int64 grace_ms = 3; // 0: 7 days
+}
+
+message RetireDocument {
+  string document_id = 1;
+}
+
+// EnforceDocument ends the grace period of the current version at once (plan 47 §4.4: "enforce now").
+message EnforceDocument {
+  string document_id = 1;
+}
+
+// DocumentVersion is the input of the hash of a version (plan 47 §3.3): its deterministic encoding, SHA-256. Thus an
+// acceptance of one network or one document is not valid for another.
+message DocumentVersion {
+  string network_id = 1;
+  string document_id = 2;
+  string kind = 3;
+  string type = 4;
+  string title = 5;
+  string text = 6;
+  uint32 version = 7;
+  uint32 generator = 8; // the version of the generator of a generated text (0: the text of the admin)
+}
+
+// RecordConsent (the payload of RECORD_CONSENT, plan 47 §4.2): the acceptance that the device of the user signed, and
+// the session of the user.
+message RecordConsent {
+  magrathea.sign.v1.Signed acceptance = 1; // purpose "consent", body magrathea.sign.v1.Acceptance
+  magrathea.sign.v1.Signed session = 2;
+}
+
+// ConsentStep (the payload of CONSENT_STEP, plan 47 §4.4): the gate at the time of a freshness statement of the voters.
+message ConsentStep {
   magrathea.sign.v1.Signed freshness = 1;
 }
 

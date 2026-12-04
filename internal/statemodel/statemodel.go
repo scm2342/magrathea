@@ -67,6 +67,15 @@ func Groups(ctx context.Context, q Querier, deviceID, profileID, ownerUserID, ow
 	if restricted {
 		return []string{policy.GroupNewDevice}, nil
 	}
+	// A device that the gate of the documents restricted (release 0.35, plan 47 §4.4): only mg:restricted until the
+	// acceptance; it reaches only the server nodes.
+	if err := q.QueryRowContext(ctx, `SELECT consent_restricted_ms IS NOT NULL FROM devices WHERE id = ?`, deviceID).
+		Scan(&restricted); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return nil, err
+	}
+	if restricted {
+		return []string{policy.GroupRestricted}, nil
+	}
 	profileGroups, err := list(ctx, q, `SELECT g.name FROM profile_groups pg JOIN groups g ON g.id = pg.group_id
 		WHERE pg.profile_id = ? AND g.deleted_ms IS NULL`, profileID)
 	if err != nil {
@@ -114,6 +123,12 @@ func Model(ctx context.Context, q Querier, networkID, zone string, apiPort uint1
 	// certificate. Before the gate, all nodes compile the same configuration as before.
 	if err := q.QueryRowContext(ctx, `SELECT count(*) > 0 FROM enabled_features WHERE feature = 'check/auto-restricted'`).
 		Scan(&model.Restricted); err != nil {
+		return nil, err
+	}
+	// The documents (release 0.35, plan 47 §4.4): the server nodes accept mg:restricted at the API port when the
+	// network has a document (PutDocument needs the gate op/78; the rows stay after a retirement), so that a
+	// restricted device can accept. Before, all nodes compile the same configuration as before.
+	if err := q.QueryRowContext(ctx, `SELECT count(*) > 0 FROM documents`).Scan(&model.Consent); err != nil {
 		return nil, err
 	}
 	nrows, err := q.QueryContext(ctx, `SELECT id, name, ip4, ip6, strict_outbound FROM nodes WHERE network_id = ? AND state = 'active' ORDER BY id`, networkID)

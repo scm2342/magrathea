@@ -185,6 +185,17 @@ Commands (Phase 1; each change is a change set, signed with the key of this devi
                                       the webhook of the network (an owner; high; release 0.33): the events
                                       as JSON with an HMAC of the secret; -events: the kinds (default: all)
   webhook show | webhook remove
+  document put -title <t> -text-file <file> [-id <doc>] [-type terms|announcement] [-target network|group:<g>]
+               [-required] [-grace <d>] [-valid <d>]
+                                      publish a document or its next version (release 0.35; medium, required: high)
+  document require <doc> on|off [-grace <d>]
+  document retire <doc>
+  document enforce <doc>              end the grace period at once: the devices that wait are restricted (critical)
+  consent list [-retired]             the documents: the version, accepted, waiting, restricted
+  consent show <doc> [-version <n>] [-missing]
+                                      who accepted, withdrew and waits
+  consent export <doc> -format csv|json
+                                      the signed records for an auditor
   device left <MGL1 text | ->         send the self-revocation of a device that forgot its network without a node
                                       (the text of magrathea forget; no session necessary; release 0.33)
   policy set [-now] <file>            -now: without the canary phase (a change of more than 20 hosts)
@@ -367,6 +378,13 @@ func adminLeaves() []adminLeaf {
 		{path: "webhook set", setup: adminWebhookSet},
 		{path: "webhook show", setup: adminWebhookShow},
 		{path: "webhook remove", setup: adminWebhookRemove},
+		{path: "document put", setup: adminDocumentPut}, // release 0.35 (plan 47)
+		{path: "document require", setup: adminDocumentRequire},
+		{path: "document retire", setup: adminDocumentRetire},
+		{path: "document enforce", setup: adminDocumentEnforce},
+		{path: "consent list", setup: adminConsentList},
+		{path: "consent show", setup: adminConsentShow},
+		{path: "consent export", setup: adminConsentExport},
 		{path: "device rename", setup: adminDeviceRename},
 		{path: "device settings", setup: adminDeviceSettings},
 		{path: "device idle-defaults", setup: adminIdleDefaults},

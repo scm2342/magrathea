@@ -19,6 +19,7 @@ import (
 	"github.com/scm2342/magrathea/internal/fsm"
 	"github.com/scm2342/magrathea/internal/manifest"
 	"github.com/scm2342/magrathea/internal/nebulacfg"
+	"github.com/scm2342/magrathea/internal/pki"
 	"github.com/scm2342/magrathea/internal/policy"
 	"github.com/scm2342/magrathea/internal/statemodel"
 	"go.yaml.in/yaml/v3"
@@ -213,6 +214,12 @@ func (s *Server) build(ctx context.Context, q querier, index uint64) (*snapshot,
 		return nil, err
 	}
 	pathReports = pathReports && gated > 0
+	// Release 0.35 (plan 47 §4.3): the documents that wait, only when the network has a document (PutDocument needs
+	// the gate op/78: all nodes have release 0.35; before it, the same bundles on 0.34 and 0.35).
+	var documents bool
+	if err := q.QueryRowContext(ctx, `SELECT count(*) > 0 FROM documents`).Scan(&documents); err != nil {
+		return nil, err
+	}
 
 	for _, h := range model.Hosts {
 		c := &nebulaConfig{StaticHostMap: map[string][]string{}}
@@ -259,6 +266,11 @@ func (s *Server) build(ctx context.Context, q querier, index uint64) (*snapshot,
 		if h.Device != "" {
 			b.DeviceFeatures = devFeatures // question 174: the notice and the enabled features for each agent
 			b.PathReports = pathReports
+			if documents {
+				if b.Documents, err = fsm.WaitingDocuments(ctx, q, h.ID); err != nil {
+					return nil, err
+				}
+			}
 		}
 		if h.Operational {
 			b.GatewayRoutes = gateways[h.ID]
@@ -384,9 +396,13 @@ func (s *Server) blocklist(ctx context.Context) ([][]byte, error) {
 			}
 		}
 	}
+	// A device that the gate of the documents restricted (release 0.35, plan 47 §4.4): its operational certificates
+	// of before the restriction are blocked (the issue backdates not_before by the clock tolerance); the new
+	// certificate has only mg:restricted.
 	rows, err = s.cfg.State.QueryContext(ctx, `SELECT c.fingerprint FROM issued_certs c JOIN devices d ON d.id = c.device_id
-		WHERE (d.state = 'revoked' OR c.key_epoch < d.key_epoch OR (d.state IN ('suspended', 'lapsed') AND c.kind = 'operational'))
-		AND c.not_after_ms > ?`, now)
+		WHERE (d.state = 'revoked' OR c.key_epoch < d.key_epoch OR (d.state IN ('suspended', 'lapsed') AND c.kind = 'operational')
+			OR (d.consent_restricted_ms IS NOT NULL AND c.kind = 'operational' AND c.not_before_ms < d.consent_restricted_ms - ?))
+		AND c.not_after_ms > ?`, pki.ClockTolerance.Milliseconds(), now)
 	if err != nil {
 		return nil, err
 	}

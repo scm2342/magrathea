@@ -301,6 +301,16 @@ func (l *localService) Sign(ctx context.Context, req *connect.Request[localv1.Si
 			// and the group; with polkit each user of an active local session reaches Sign.
 			return nil, deny("the first credentials of a user: %v", err)
 		}
+	case sign.PurposeConsent: // release 0.35 (plan 47 §4.2): an acceptance of the user of the session on this device
+		acc := &signv1.Acceptance{}
+		if proto.Unmarshal(m.GetBody(), acc) != nil || acc.GetVersion() != 1 || acc.GetDeviceId() != a.state.DeviceID ||
+			acc.GetNetworkId() != a.chain.Current().GetNetworkId() {
+			return nil, deny("not an acceptance for this device")
+		}
+		sess, err := a.checkSession(m.GetSession(), osUser)
+		if err != nil || sess.GetUserId() != acc.GetUserId() {
+			return nil, deny("acceptance: %v", orMismatch(err))
+		}
 	default:
 		return nil, deny("the agent does not sign for the purpose %q", purpose)
 	}

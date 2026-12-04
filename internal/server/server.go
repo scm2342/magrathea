@@ -117,6 +117,8 @@ type Server struct {
 	featureStepped atomic.Int64
 	// expiryStepped is the time of the last freshness statement that DeviceExpiryStep submitted.
 	expiryStepped atomic.Int64
+	// consentStepped is the time of the last freshness statement that ConsentStep submitted (plan 47 §4.4).
+	consentStepped atomic.Int64
 	// pruned is the time of the last freshness statement that PruneAudit submitted.
 	pruned atomic.Int64
 

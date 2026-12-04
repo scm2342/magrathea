@@ -196,6 +196,36 @@ message ConfigBundle {
   // The device reports the paths of its tunnels (release 0.25.1, plan 34, ADR-0056): in the bundle, so that the
   // configuration agreement of a second node covers it (one node can not turn the reports on alone).
   bool path_reports = 16;
+  // The documents that wait for this device or its user (release 0.35, plan 47 §4.3): without the text (GetDocument).
+  repeated WaitingDocument documents = 17;
+}
+
+// A document that waits for an acceptance (plan 47 §4.3).
+message WaitingDocument {
+  string document_id = 1;
+  string type = 2;
+  string title = 3;
+  bytes hash = 4;
+  int64 deadline_ms = 5; // the end of the grace period; 0: not required
+  bool restricted = 6; // the device is restricted until the acceptance
+  int64 accepted_ms = 7; // ListOwnDocuments: the time of the acceptance of the current version (0: not accepted)
+}
+
+// A document with its current (or a named) version (plan 47 §3; the admin API and GetDocument).
+message Document {
+  string id = 1;
+  string type = 2;
+  string kind = 3; // acknowledgement
+  string title = 4;
+  string text = 5;
+  string target = 6;
+  bool required = 7;
+  int64 grace_ms = 8;
+  int64 accept_valid_ms = 9;
+  uint32 version = 10;
+  bytes hash = 11;
+  int64 published_ms = 12;
+  int64 retired_ms = 13;
 }
 
 message DeviceFeature {

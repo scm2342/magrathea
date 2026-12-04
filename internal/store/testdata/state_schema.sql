@@ -103,6 +103,23 @@ CREATE TABLE command_rejections (
 			reason       TEXT NOT NULL
 		) STRICT;
 
+-- table consent_records
+CREATE TABLE consent_records (
+			id          INTEGER PRIMARY KEY,
+			document_id TEXT NOT NULL REFERENCES documents (id),
+			version     INTEGER NOT NULL,
+			user_id     TEXT NOT NULL REFERENCES users (id),
+			device_id   TEXT NOT NULL REFERENCES devices (id),
+			action      TEXT NOT NULL CHECK (action IN ('accept', 'withdraw')),
+			time_ms     INTEGER NOT NULL,
+			recorded_ms INTEGER NOT NULL,
+			acceptance  BLOB NOT NULL,
+			FOREIGN KEY (document_id, version) REFERENCES document_versions (document_id, version)
+		) STRICT;
+
+-- index consent_records_user
+CREATE INDEX consent_records_user ON consent_records (user_id, document_id, time_ms);
+
 -- table credential_key_shares
 CREATE TABLE credential_key_shares (
 			node_id           TEXT PRIMARY KEY REFERENCES nodes (id),
@@ -198,7 +215,7 @@ CREATE TABLE devices (
 			ip4              TEXT NOT NULL,
 			ip6              TEXT NOT NULL,
 			created_ms       INTEGER NOT NULL, suspended_with_owner INTEGER NOT NULL DEFAULT 0 CHECK (suspended_with_owner IN (0, 1)), restricted_until_ms INTEGER, state_since_ms INTEGER NOT NULL DEFAULT 0, debug_until_ms INTEGER NOT NULL DEFAULT 0, debug_scopes TEXT NOT NULL DEFAULT '', debug_mcp INTEGER NOT NULL DEFAULT 0 CHECK (debug_mcp IN (0, 1)), debug_time_ms INTEGER NOT NULL DEFAULT 0, lapsed_with_owner INTEGER NOT NULL DEFAULT 0
-			CHECK (lapsed_with_owner IN (0, 1)), oidc_unconfirmed INTEGER NOT NULL DEFAULT 0 CHECK (oidc_unconfirmed IN (0, 1)), idle_ms INTEGER CHECK (idle_ms >= 0), confirm_ms INTEGER CHECK (confirm_ms >= 0), confirmed_ms INTEGER NOT NULL DEFAULT 0 CHECK (confirmed_ms >= 0),
+			CHECK (lapsed_with_owner IN (0, 1)), oidc_unconfirmed INTEGER NOT NULL DEFAULT 0 CHECK (oidc_unconfirmed IN (0, 1)), idle_ms INTEGER CHECK (idle_ms >= 0), confirm_ms INTEGER CHECK (confirm_ms >= 0), confirmed_ms INTEGER NOT NULL DEFAULT 0 CHECK (confirmed_ms >= 0), consent_restricted_ms INTEGER,
 			CHECK (owner_user_id IS NOT NULL OR owner_profile_id IS NOT NULL)
 		) STRICT;
 
@@ -224,6 +241,33 @@ CREATE TABLE dns_records (
 			ttl_s      INTEGER NOT NULL CHECK (ttl_s BETWEEN 1 AND 86400),
 			created_ms INTEGER NOT NULL,
 			UNIQUE (network_id, name, type, value)
+		) STRICT;
+
+-- table document_versions
+CREATE TABLE document_versions (
+			document_id  TEXT NOT NULL REFERENCES documents (id),
+			version      INTEGER NOT NULL CHECK (version > 0),
+			hash         BLOB NOT NULL UNIQUE,
+			title        TEXT NOT NULL,
+			text         TEXT NOT NULL,
+			published_ms INTEGER NOT NULL,
+			enforced_ms  INTEGER,
+			PRIMARY KEY (document_id, version)
+		) STRICT;
+
+-- table documents
+CREATE TABLE documents (
+			id              TEXT PRIMARY KEY,
+			network_id      TEXT NOT NULL REFERENCES networks (id),
+			kind            TEXT NOT NULL CHECK (kind IN ('acknowledgement')),
+			type            TEXT NOT NULL,
+			target          TEXT NOT NULL,
+			required        INTEGER NOT NULL DEFAULT 0 CHECK (required IN (0, 1)),
+			grace_ms        INTEGER NOT NULL CHECK (grace_ms > 0),
+			accept_valid_ms INTEGER NOT NULL DEFAULT 0 CHECK (accept_valid_ms >= 0),
+			version         INTEGER NOT NULL CHECK (version > 0),
+			created_ms      INTEGER NOT NULL,
+			retired_ms      INTEGER
 		) STRICT;
 
 -- table edge_attachments
@@ -531,7 +575,7 @@ CREATE TABLE networks (
 			CHECK (restricted_ms BETWEEN 3600000 AND 7776000000), pending_expiry_ms INTEGER NOT NULL DEFAULT 2592000000
 			CHECK (pending_expiry_ms >= 86400000), restricted_for_users INTEGER NOT NULL DEFAULT 0
 			CHECK (restricted_for_users IN (0, 1)), device_expiry_step_ms INTEGER NOT NULL DEFAULT 0, debug_allowed INTEGER NOT NULL DEFAULT 1 CHECK (debug_allowed IN (0, 1)), presence INTEGER NOT NULL DEFAULT 1 CHECK (presence IN (0, 1)), identity_rules TEXT NOT NULL DEFAULT '', request_access INTEGER NOT NULL DEFAULT 0 CHECK (request_access IN (0, 1)), oidc_role_device TEXT NOT NULL DEFAULT 'role-waits'
-			CHECK (oidc_role_device IN ('role-waits', 'device-waits', 'none')), path_reports INTEGER NOT NULL DEFAULT 0 CHECK (path_reports IN (0, 1)), path_history_ms INTEGER NOT NULL DEFAULT 0 CHECK (path_history_ms >= 0), idle_user_ms INTEGER NOT NULL DEFAULT 2592000000 CHECK (idle_user_ms >= 0), idle_service_ms INTEGER NOT NULL DEFAULT 0 CHECK (idle_service_ms >= 0), confirm_user_ms INTEGER NOT NULL DEFAULT 15552000000 CHECK (confirm_user_ms >= 0), confirm_service_ms INTEGER NOT NULL DEFAULT 0 CHECK (confirm_service_ms >= 0), idle_start_ms INTEGER NOT NULL DEFAULT 0 CHECK (idle_start_ms >= 0)) STRICT;
+			CHECK (oidc_role_device IN ('role-waits', 'device-waits', 'none')), path_reports INTEGER NOT NULL DEFAULT 0 CHECK (path_reports IN (0, 1)), path_history_ms INTEGER NOT NULL DEFAULT 0 CHECK (path_history_ms >= 0), idle_user_ms INTEGER NOT NULL DEFAULT 2592000000 CHECK (idle_user_ms >= 0), idle_service_ms INTEGER NOT NULL DEFAULT 0 CHECK (idle_service_ms >= 0), confirm_user_ms INTEGER NOT NULL DEFAULT 15552000000 CHECK (confirm_user_ms >= 0), confirm_service_ms INTEGER NOT NULL DEFAULT 0 CHECK (confirm_service_ms >= 0), idle_start_ms INTEGER NOT NULL DEFAULT 0 CHECK (idle_start_ms >= 0), consent_step_ms INTEGER NOT NULL DEFAULT 0) STRICT;
 
 -- table node_cas
 CREATE TABLE node_cas (

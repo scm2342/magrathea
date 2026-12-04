@@ -216,6 +216,11 @@ message GetStatusResponse {
   int64 disconnected_ms = 20;
   string disconnected_by = 21;
   bool disconnect_permitted = 22;
+  // The documents that wait for this device or its user (release 0.35, plan 47 §4.3): the number, the earliest
+  // deadline of a required one (0: none), and whether the gate restricted this device.
+  uint32 documents_waiting = 23;
+  int64 documents_deadline_ms = 24;
+  bool documents_restricted = 25;
 }
 
 message SetConnectedRequest {
