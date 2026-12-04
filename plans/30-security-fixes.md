@@ -1180,8 +1180,9 @@ release changes the state machine).
   enable`); plan 39 names A7c, which the classification does not list. Fix: the text; A7c into the classification.
 - [x] S-127 (low, P-DOC; B-03): the app reads the kill switch when the VPN starts and when the app is open, not "at a
   change" (`doc/admin/devices.md`). Fix: the statement. Done (0.35).
-- [ ] S-128 (low, P-A; B-04): a late `onDestroy` of a closed web GUI screen stops the GUI of a new screen. Fix:
-  `CloseWebGUI` only for the GUI of the screen. Test: `mobile`.
+- [x] S-128 (low, P-A; B-04): a late `onDestroy` of a closed web GUI screen stops the GUI of a new screen. Fix:
+  `CloseWebGUI` only for the GUI of the screen. Test: `mobile`. Done (0.35): `CloseWebGUIOf(link)`; the screen closes
+  only its GUI; `TestCloseWebGUIOf`; the check `android-emulator`.
 - [x] S-129 (low, P-OPS; D-04): `release sign` of `main` needs the packages also for a patch tag of 0.34 or older.
   Fix: `release/README.md`: the tool of the branch for a patch release. Done (0.35).
 - [ ] S-130 (low, tests; E-03): the server calls of the documents, the purpose `consent` of the agent socket, the hash

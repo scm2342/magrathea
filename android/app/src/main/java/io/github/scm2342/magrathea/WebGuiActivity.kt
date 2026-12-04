@@ -43,9 +43,10 @@ class WebGuiActivity : ComponentActivity() {
     private var web: WebView? = null
     private val open = AtomicBoolean(false) // the gate: Stopping clears it before the listener of the GUI closes
     @Volatile private var allowed = "" // http://127.0.0.1:<port>/s/<base>/
+    @Volatile private var link = "" // the link of the GUI of this screen (S-128: close only this GUI)
     private var pending: ByteArray? = null // a download that waits for the file picker
     private val ui = Handler(Looper.getMainLooper())
-    private val background = Runnable { app.core.closeWebGUI() } // 5 minutes in the background (plan 46 §3.5)
+    private val background = Runnable { app.core.closeWebGUIOf(link) } // 5 minutes in the background (plan 46 §3.5)
 
     private val savePicker = registerForActivityResult(ActivityResultContracts.CreateDocument("application/octet-stream")) { uri ->
         val data = pending
@@ -98,6 +99,7 @@ class WebGuiActivity : ComponentActivity() {
 
     @SuppressLint("SetJavaScriptEnabled")
     private fun load(link: String) {
+        this.link = link
         val u = Uri.parse(link)
         allowed = "http://127.0.0.1:${u.port}${u.path}"
         clearWebData()
@@ -183,7 +185,7 @@ class WebGuiActivity : ComponentActivity() {
     override fun onDestroy() {
         ui.removeCallbacks(background)
         open.set(false)
-        app.core.closeWebGUI()
+        app.core.closeWebGUIOf(link) // S-128: a late onDestroy does not stop the GUI of a new screen
         clearWebData()
         web?.destroy()
         web = null

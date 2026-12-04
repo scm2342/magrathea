@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"net/url"
 	"os"
 	"sync"
 	"sync/atomic"
@@ -213,6 +214,29 @@ func (c *Core) CloseWebGUI() {
 		g.cancel()
 		<-g.done
 	}
+}
+
+// CloseWebGUIOf stops the web GUI only when it is the GUI of the link (S-128: the late close of an old screen does
+// not stop the GUI of a new screen). The link of the GUI: its port and its base; the secret does not count.
+func (c *Core) CloseWebGUIOf(link string) {
+	c.guiMu.Lock()
+	g := c.gui
+	same := g != nil && sameGUI(g.s.URL(), link)
+	if same {
+		c.gui = nil
+	}
+	c.guiMu.Unlock()
+	if same {
+		g.cancel()
+		<-g.done
+	}
+}
+
+// sameGUI reports whether two links are of the same start of a GUI (the host, the port and the base).
+func sameGUI(a, b string) bool {
+	ua, errA := url.Parse(a)
+	ub, errB := url.Parse(b)
+	return errA == nil && errB == nil && ua.Host == ub.Host && ua.Path == ub.Path
 }
 
 // WebGUILink returns a new link of the running GUI (a new single-use secret), for a new WebView after Android made

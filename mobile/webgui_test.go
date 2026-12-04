@@ -282,3 +282,26 @@ func TestCoreDevice(t *testing.T) {
 		t.Errorf("SetConnected: %v", err)
 	}
 }
+
+// TestCloseWebGUIOf (S-128, SR-2026-12-04b): the late close of an old screen (its link) does not stop the GUI of a
+// new screen.
+func TestCloseWebGUIOf(t *testing.T) {
+	c, _, _ := joinedCore(t)
+	old, err := c.OpenWebGUI(&guiListener{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	l := &guiListener{}
+	if _, err := c.OpenWebGUI(l); err != nil {
+		t.Fatal(err)
+	}
+	c.CloseWebGUIOf(old)
+	if _, err := c.WebGUILink(); err != nil || l.stops() != 0 {
+		t.Fatalf("the close of the old screen stopped the new GUI: %v, %d", err, l.stops())
+	}
+	link, _ := c.WebGUILink()
+	c.CloseWebGUIOf(link)
+	if l.stops() != 1 {
+		t.Errorf("the close of the own link: %d Stopping", l.stops())
+	}
+}
