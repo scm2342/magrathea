@@ -1075,42 +1075,49 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
 328. ~~IDEA-0038: a debug session under a grant~~ (47, ADR-0022): **Decision (2026-12-04, the owner):** in the limits
      of the grant, an admin starts the session; the device shows a notification, and the user can end it at each
      time. A new ADR supersedes ADR-0022 for this point (the recommendation).
-329. A proposer through the edge (43 §6, ADR-0073): can a proposer call `ConfigService` through the edge (ADR-0054),
-     or only the API port of the server nodes? **Recommendation:** only the server nodes in this design; the edge
-     would see the requests of the proposer. A later idea can add it.
-330. The default of a managed scope (43 §7.3): **Recommendation:** each change set with a document of an owner or an
-     admin passes a managed scope, so that a human can still propose when the CI is down; the option `-only
-     <proposer>` binds a scope to the token of the CI. A conflict of security and resilience (ADR-0002), written down.
-331. The owner rule for the backup recipients (44 §10, 44-A): should `SetBackupRecipients` also need the approval of
+329. ~~A proposer through the edge~~ (43 §6, ADR-0073): can a proposer call `ConfigService` through the edge (ADR-0054),
+     or only the API port of the server nodes? **Decision (2026-12-04, the owner):** the recommendation: only the server
+     nodes in this design; the edge would see the requests of the proposer. A later idea can add it.
+330. ~~The default of a managed scope~~ (43 §7.3): **Decision (2026-12-04, the owner):** the recommendation: each change
+     set with a document of an owner or an admin passes a managed scope, so that a human can still propose when the CI
+     is down; the option `-only <proposer>` binds a scope to the token of the CI. A conflict of security and resilience
+     (ADR-0002), written down.
+331. ~~The owner rule for the backup recipients~~ (44 §10, 44-A): should `SetBackupRecipients` also need the approval of
      owners only, and should the uploads to remote targets wait for the waiting time after a change of the recipients
-     (the spool and the manual backup continue)? **Recommendation:** yes to both: a target and the recipients together
-     are the path of an exfiltration; today one owner and one admin can change the recipients.
-332. A leader that is not a credential node (44 §10, 44-B): it can not open the secrets of the targets.
-     **Recommendation:** it skips the remote targets and gives an alert, with a warning in the frontends; voters are
-     credential nodes by default. The other option: it gives the upload to a credential node with a lease.
-333. Break-glass and the waiting time of a target (44 §10, 44-C, ADR-0035): **Recommendation:** a root approval
-     activates a target at once, with the security alert; else a network after a restore has no remote backup for 3
-     days.
-334. A check of the upload by a second node (44 §10, 44-D): another credential node reads the metadata (HEAD) of the
+     (the spool and the manual backup continue)? **Decision (2026-12-04, the owner):** the recommendation: yes to both:
+     a target and the recipients together are the path of an exfiltration; today one owner and one admin can change the
+     recipients.
+332. ~~A leader that is not a credential node~~ (44 §10, 44-B): it can not open the secrets of the targets. **Decision
+     (2026-12-04, the owner):** the recommendation: it skips the remote targets and gives an alert, with a warning in
+     the frontends; voters are credential nodes by default. The other option: it gives the upload to a credential node
+     with a lease.
+333. ~~Break-glass and the waiting time of a target~~ (44 §10, 44-C, ADR-0035): **Decision (2026-12-04, the owner):**
+     the recommendation: a root approval activates a target at once, with the security alert; else a network after a
+     restore has no remote backup for 3 days.
+334. ~~A check of the upload by a second node~~ (44 §10, 44-D): another credential node reads the metadata (HEAD) of the
      newest object, so that a false record of a compromised leader shows. This needs credentials that can read the
-     encrypted objects. **Recommendation:** on by default for S3 and WebDAV.
-335. A join of a server node that the root authorized before the VM exists (45 §10): **Recommendation:** not in plan
-     45; the human step with the offline root stays; an idea for later.
-336. The GPG signature for the OpenTofu registry (45 §10): the registry verifies providers with GPG; Magrathea signs
-     with minisign. **Recommendation:** no registry before the move to GitHub; at the move, one more offline GPG key
-     only for the provider, and the release tool signs with both.
-337. `FLAG_SECURE` on the native screens of the app (46): the Account screen (the TOTP secret, the recovery codes) and
-     "Add a device" (the QR code and the `MGJ1:` text) have none. **Recommendation:** add it, in the same release as
-     plan 46 or earlier.
-338. A screen lock before the web GUI in the app (46): **Recommendation:** no; the session and the step-up protect the
-     changes, and the Admin tab does not ask either.
-339. The carrier grant by default (47 §13, C1, question 102): must the owner of a user device agree before an admin
-     makes it a gateway or an exit node? **Recommendation:** required by default in new networks (ADR-0002), off in
-     networks that exist, with a release note.
-340. A restricted device without quorum (47 §4.4, C2): no acceptance can be recorded, so the device stays restricted
-     until the quorum is back. **Recommendation:** keep this secure default; the runbooks describe it.
-341. Access reviews for service devices and debug grants (47 §13, C3): **Recommendation:** no; the confirmation limit
-     (ADR-0059) covers service devices.
-342. The reason of a break-glass approval (47 §7.3, ADR-0035): when a network requires it, the root approval contains
-     a reason; ADR-0077 adds this condition to ADR-0035 (the path never waits for another person).
-     **Recommendation:** yes.
+     encrypted objects. **Decision (2026-12-04, the owner):** the recommendation: on by default for S3 and WebDAV.
+335. ~~A join of a server node that the root authorized before the VM exists~~ (45 §10): **Decision (2026-12-04, the
+     owner):** the recommendation: not in plan 45; the human step with the offline root stays; an idea for later.
+336. ~~The GPG signature for the OpenTofu registry~~ (45 §10): the registry verifies providers with GPG; Magrathea signs
+     with minisign. **Decision (2026-12-04, the owner):** the recommendation: no registry before the move to GitHub; at
+     the move, one more offline GPG key only for the provider, and the release tool signs with both.
+337. ~~`FLAG_SECURE` on the native screens of the app~~ (46): the Account screen (the TOTP secret, the recovery codes)
+     and "Add a device" (the QR code and the `MGJ1:` text) have none. **Decision (2026-12-04, the owner):** the
+     recommendation: add it, in the same release as plan 46 or earlier.
+338. ~~A screen lock before the web GUI in the app~~ (46): **Decision (2026-12-04, the owner):** the recommendation: no;
+     the session and the step-up protect the changes, and the Admin tab does not ask either.
+339. ~~The carrier grant by default~~ (47 §13, C1, question 102): must the owner of a user device agree before an admin
+     makes it a gateway or an exit node? **Decision (2026-12-04, the owner):** the recommendation: required by default
+     in new networks (ADR-0002), off in networks that exist, with a release note.
+340. ~~A restricted device without quorum~~ (47 §4.4, C2): no acceptance can be recorded, so the device stays restricted
+     until the quorum is back. **Decision (2026-12-04, the owner):** the recommendation: keep this secure default; the
+     runbooks describe it.
+341. ~~Access reviews for service devices and debug grants~~ (47 §13, C3): **Decision (2026-12-04, the owner):** the
+     recommendation: no; the confirmation limit (ADR-0059) covers service devices.
+342. ~~The reason of a break-glass approval~~ (47 §7.3, ADR-0035): when a network requires it, the root approval
+     contains a reason; ADR-0077 adds this condition to ADR-0035 (the path never waits for another person). **Decision
+     (2026-12-04, the owner):** the recommendation: yes.
+343. ~~Two gaps of `magrathea gui` on Linux~~ (30, 46 §4.6): **Decision (2026-12-04, the owner):** record them in plan
+     30 (S-109, S-110, medium, plausible) and fix both on `main` for release 0.35, with failing tests first; no patch
+     release (the attacker is another user of the same host). The recommendation.

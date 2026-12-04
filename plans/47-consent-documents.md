@@ -518,17 +518,16 @@ different result during a rolling update:
 - Before each release with a step of this plan: a security round (the skill `security-round`), because the plan
   changes controls (the gate, the debug mode, the roles).
 
-## 13. Open questions
+## 13. Decided questions
 
-The questions are not in plan 06 yet; they get their numbers there.
+The owner decided the questions on 2026-12-04, as recommended (plan 06):
 
-- C1 (§6.2): is the carrier grant required by default for a user device that an admin makes a gateway or an exit
-  node? Recommendation: yes for new networks (ADR-0002: the owner of a device agrees before it carries the traffic of
-  others); off for existing networks, with a note in the release notes.
-- C2 (§4.4): a restricted device without quorum. Recommendation: keep the secure default (it stays restricted until
-  the quorum comes back), and write it in the runbooks.
-- C3 (§7.2): does an access review also cover the devices of the profiles (service devices) and the debug grants?
-  Recommendation: not in this plan; the confirmation limit (ADR-0059) covers the service devices.
+- C1 (§6.2, question 339): the carrier grant is required by default in new networks (ADR-0002); in networks that
+  exist it is off (an admin can turn it on), with a note in the release notes.
+- C2 (§4.4, question 340): a restricted device stays restricted without quorum; the runbooks describe it.
+- C3 (§7.2, question 341): the access reviews cover only the role holders; the confirmation limit (ADR-0059) covers
+  the service devices.
+- The reason of a break-glass approval (§7.3, question 342): ADR-0077 adds the condition to ADR-0035.
 
 ## 14. Related
 

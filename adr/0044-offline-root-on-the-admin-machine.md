@@ -31,4 +31,5 @@ replaced. ADR-0027 (item 2) and ADR-0035 rely on the root.
 
 ## Related ideas
 
-None.
+- IDEA-0039 (2026-12-04): a bundle that the root signs before a server node exists; it needs a new ADR, because
+  the approval would not contain the key of the node.

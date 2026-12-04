@@ -5,7 +5,7 @@ interval, and send it to targets. The owner decided the scope on 2026-12-04 (que
 plan gives the details and the technical defaults. ADR-0074 (Proposed) records the decision: the automatic path has
 no human for each backup; the human decision is the approval of a target by the owners. The release is not set.
 
-Status of the plan: the design. The new questions for the owner are in §10.
+Status of the plan: the design. The owner decided its questions (plan 06, questions 320 to 322 and 331 to 334; §10).
 
 ## 1. Goals
 
@@ -91,7 +91,7 @@ operation can have its own **approver role**.
 - **The risk class stays.** The owner rule changes only who approves, not the step-up, the passkey policy (question
   133), the effects or the human approval of MCP proposals (F31).
 - **The operations with the owner rule** (this plan): `SetBackupTarget`, `RemoveBackupTarget`, a `SetBackupPolicy`
-  that makes the waiting time shorter, and (recommended, question 44-A in §10) `SetBackupRecipients`.
+  that makes the waiting time shorter, and (question 331, 44-A in §10) `SetBackupRecipients`.
 - **For later.** A later plan can give the owner rule to other operations (for example `SetWebhook`, the audit
   export, `SetCredentialNodes`). Each such change needs its gate and a decision of the owner.
 - **Code.** The table of the approver roles is in `internal/fsm/review.go`, next to `operationsRisk`; the preview
@@ -117,7 +117,7 @@ operation can have its own **approver role**.
   class medium (a step-up), the author must be an owner, no second owner (a cancel only removes a risk). The target
   goes back to its value before the change (a new target: it goes). The event `backup.target_cancelled`.
 - **Break-glass.** A change set with a root approval (ADR-0035) activates the target at once, with the security
-  alert. This is for an emergency and for the time after a restore (question 44-C in §10).
+  alert. This is for an emergency and for the time after a restore (question 333, 44-C in §10).
 - **Generic.** The state has a table of pending activations (the object type, the ID, the end, the change set), not
   a column of the targets only. Thus a later operation with a waiting time uses the same table, the same step and
   the same notice.
@@ -157,7 +157,7 @@ The operation `SetBackupPolicy` (one row for each network):
 - **The leader and the credential node.** The secrets open only on a credential node. A voter is a credential node by
   default (plan 07, plan 23), and the leader is a voter. When the leader is not a credential node, it sends only to
   the spool target and records `credentials` for the other targets; the alert follows. The frontends warn when a
-  voter is not a credential node and a remote target exists (question 44-B in §10).
+  voter is not a credential node and a remote target exists (question 332, 44-B in §10).
 - **The alert on each node.** Each node reads the newest good record from its replica. When it is older than
   `max_age`, the node shows it in the metrics and submits the node-local alert `alert.backup_stale` through
   `RECORD_ALERT` (at most once an hour, as the other alerts). Thus a leader that stops the backups does not stop the
@@ -384,27 +384,21 @@ the access key ID and the WebDAV user in clear; an optional CA certificate for e
 as an offline command; the manual backup in the new format; `admin backup run`; the cancel by one owner (risk
 medium); the fixed reasons of a failure; the package `internal/egress`; MCP only reads.
 
-## 10. Open questions (new; for plans/06)
+## 10. Decided questions
 
-- **44-A. The owner rule for the recipients.** A target and the recipients together are the path of an
-  exfiltration: with a recipient key of their own, an owner and an admin today can read each later backup on a
-  target that they can read. Should `SetBackupRecipients` also need the owner rule, and should the uploads to the
-  remote targets wait for the waiting time after a change of the recipients (the spool and the manual backup
-  continue)? Recommendation: yes, both, with the same notice and cancel.
-- **44-B. The leader without the credential key.** The owner decided "only the leader" (question 321), and only a
-  credential node opens the secrets. Should the leader that is not a credential node skip the remote targets (an
-  alert; a warning in the frontends), or give the upload to a credential node with a lease (as the webhook sender)?
-  Recommendation: skip and alert; a voter is a credential node by default, and the lease adds a second path.
-- **44-C. Break-glass and the waiting time.** Should a root approval (ADR-0035) activate a target at once?
-  Recommendation: yes, with the security alert; after a restore the remote targets need new secrets, and the
-  waiting time would leave the network without a remote backup for 3 days.
-- **44-D. The check of a second node.** It needs credentials of the nodes that can read the encrypted objects
-  (`s3:GetObject`). Recommendation: on by default for S3 and WebDAV; the files are encrypted, and the check finds a
-  false record of a compromised leader.
+The owner decided the four questions on 2026-12-04, as recommended (plan 06):
+
+- **44-A** (question 331): `SetBackupRecipients` also needs the owner rule, and the uploads to the remote targets wait
+  for the waiting time after a change of the recipients (the spool and the manual backup continue), with the same
+  notice and cancel. A target and the recipients together are the path of an exfiltration.
+- **44-B** (question 332): a leader that is not a credential node skips the remote targets, with an alert and a
+  warning in the frontends; no lease to a credential node.
+- **44-C** (question 333): a root approval (ADR-0035) activates a target at once, with the security alert.
+- **44-D** (question 334): the check of a second node is on by default for S3 and WebDAV.
 
 ## 11. Related
 
-- Questions 320 to 322; 44-A to 44-D (§10).
+- Questions 320 to 322 and 331 to 334 (44-A to 44-D, §10).
 - ADR-0074 (this design); ADR-0046 (changed for the automatic path), ADR-0050, ADR-0035 (break-glass, also for the
   waiting time with 44-C), ADR-0043 (the freshness statements), ADR-0062, ADR-0068 and ADR-0070 (the URL rules, the
   sealed secrets), ADR-0002, ADR-0014, ADR-0021.

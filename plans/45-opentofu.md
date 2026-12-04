@@ -378,20 +378,13 @@ plan 43 before the code of the provider:
 The steps go in the order of the table. Step a needs plan 43; the steps f and g need only the existing commands and
 can go first. Before the release, a security round (the skill `security-round`), as for each release.
 
-## 10. Open questions
+## 10. Decided questions
 
-The questions go into plan 06 with the next batch:
-
-1. **A pre-authorized join of a server node.** The module (§3.3) keeps the human step: an admin adds each new node
-   with the offline root after the VM made its request. A pre-authorized join would let the root sign a bundle before
-   the VM exists (for example "one node with the name n4, until a date"), so that the VM joins without a person.
-   This is a new way to admit a node (a critical change without the key of the node in the approval).
-   Recommendation: not in this plan; keep the human step, and write an idea for a later time.
-2. **The signature for the OpenTofu registry.** The registry verifies a provider with a GPG key. Magrathea signs its
-   releases only with minisign (`release/minisign.pub`). Options: a new GPG key only for the provider (one more key
-   to keep safe), or no registry (only the tarball and a `filesystem_mirror`). Recommendation: no registry before
-   the move to GitHub; at the move, a GPG key only for the provider, kept offline as the minisign key, and the
-   release tool signs with both.
+1. **A pre-authorized join of a server node** (question 335; the owner decided on 2026-12-04, as recommended): not in
+   this plan; the human step with the offline root stays (§3.3). IDEA-0039 keeps it for a later time.
+2. **The signature for the OpenTofu registry** (question 336; the owner decided on 2026-12-04, as recommended): no
+   registry before the move to GitHub; at the move, a GPG key only for the provider, kept offline as the minisign key,
+   and the release tool signs with both.
 
 ## 11. Related
 

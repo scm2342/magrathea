@@ -67,9 +67,11 @@ the targets are a spool folder, S3 (and compatible storage) and WebDAV. Plan 44 
   (plan 23).
 - Attackers of plan 39: A5 (the owner rule, the waiting time), A6 (no deletion on S3 with object lock; the check of a
   second node), A8 (the operator of a target), A2 (TLS), A10 (no AWS SDK). Plan 39 §4 gets a row.
-- Follow-up: plans 07, 08, 12, 14, 16, 19, 39; the documentation of plan 44 §7. The decisions 44-A to 44-D of plan 44
-  §10 (the owner rule for the recipients; the leader without the credential key; break-glass and the waiting time;
-  the check of a second node) can change this ADR while it is Proposed.
+- Follow-up: plans 07, 08, 12, 14, 16, 19, 39; the documentation of plan 44 §7.
+- Decided on 2026-12-04 (questions 331 to 334, plan 44 §10): `SetBackupRecipients` also needs the owner rule, and
+  remote uploads wait for the waiting time after a change of the recipients; a leader without the credential key
+  skips the remote targets with an alert; a root approval activates a target at once; the check of a second node is
+  on by default for S3 and WebDAV.
 
 ## Related ideas
 

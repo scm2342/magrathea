@@ -1053,8 +1053,8 @@ Each finding goes into release 0.34; no patch release of 0.33 (the owner, also f
 - [x] S-106 (low, P-OPS; D-05): `magrathea install` and `uninstall -purge` run on a host with the package. Fix: they
   refuse the binary of a package (`/usr/bin/magrathea` of dpkg or rpm). Tests: `pkg-debian`.
   Done (0.34): `install` and `uninstall` of a device refuse a host with the unit of the package
-  (`/usr/lib/systemd/system/magrathea-agent.service`); `-server` and `-edge` are not affected. Docs: `doc/installation.md`. Tests:
-  TestInstallRefusesPackage (failed first), `pkg-debian`.
+  (`/usr/lib/systemd/system/magrathea-agent.service`); `-server` and `-edge` are not affected. Docs:
+  `doc/installation.md`. Tests: TestInstallRefusesPackage (failed first), `pkg-debian`.
 - [x] S-107 (low, P-DOC; B-05, D-06): ADR-0071 says that the agent runs Nebula as its child; plan 42 names checks that
   no test has; a self-update that does not exist; usage texts; `doc/user/android.md`. Fix: the statements.
   Done (0.34): the status line of ADR-0071 names question 310; plan 42 §2.4 and §2.5; the error text of "forget"
@@ -1069,3 +1069,23 @@ Info (no ID): A-04 (a comment of the signer guard), A-05, B-06 (the scanner stop
 fragment), C-07 (the join text in `sessionStorage` of the GUI), C-08, D-08, E-04 (plan 39 has no entry for 0.34: the
 supervisor, the packages, the plain keys of Alpine), E-05 (the Raft and agent tests fail under the load of `check`),
 E-06 (no guard for the status of the README), E-07 (no process for the update of the cloud images).
+
+## Findings outside a round (2026-12-04; question 343)
+
+The review of plan 46 (the web GUI in the Android app, §4.6) found two gaps of `magrathea gui` on Linux. The lead
+checked the code; a browser test is not done yet. Attacker: A7a (another OS user on the same host).
+
+### Release 0.35 (question 343)
+
+- [ ] S-109 (medium, P-C; plausible): `Server.Listen` (`internal/gui/gui.go`) binds `127.0.0.1:0` and ignores a failed
+  bind of `[::1]` on the same port; the link uses `localhost`. Another user who holds `[::1]:<port>` (from before, or
+  in the time between the two binds) can get the request of a browser that tries `::1` first; the script of that
+  page reads the single-use secret from `location.hash`, before the GUI sees a use (F41 does not apply). Fix: when
+  the bind of `[::1]` fails with "address in use", close both and take another port (a few tries); when the host has
+  no IPv6 loopback, continue with IPv4 only. Tests: a Go test that holds `[::1]:<port>` first.
+- [ ] S-110 (medium, P-I; plausible): `refresh` in `internal/gui/static/gui.js` puts each `text/html` answer of the
+  port into `main.innerHTML`. After the GUI stops (the idle stop, the end of the tray), another user who binds the
+  free port controls the content of an open tab (for example a false login form that asks for the password and the
+  TOTP code). Fix: each start of the server gets a random key; the parts of a page carry it in a header, and
+  `gui.js` uses an answer only with the key of the page; else it stops the updates and shows "The GUI stopped".
+  Tests: a Go test of the header; the VM test `gui` (a stopped GUI, a foreign answer on the port).

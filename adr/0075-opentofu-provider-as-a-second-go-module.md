@@ -64,3 +64,5 @@ recorded exception. Other second modules need their own ADR.
 - IDEA-0034 (the declarative configuration, plan 43): no change; the provider uses the API of plan 43.
 - IDEA-0029 (minimal builds): no change; it is a second build of the same module with build tags, not a second
   module.
+- IDEA-0039 (a join of a server node that the root authorized before): the module of plan 45 keeps the human step;
+  the idea stays for a later time (question 335).

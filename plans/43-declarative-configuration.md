@@ -550,16 +550,17 @@ At the implementation, plan 39 §4 gets two rows (the proposer; the managed scop
 The steps a to d add no new trust path (IDEA-0034). Steps e and f add one each: before them, a security round (the
 skill `security-round`) reads §10. The steps go in the order of the table.
 
-## 14. Open points
+## 14. Decided points
 
-- **A. The proposer through the edge.** Recommendation: not in this design; a CI job reaches the API port of the
-  server nodes. The edge would see the requests of the proposers (ADR-0054); a later idea can add it.
-- **B. The default of a managed scope.** Recommendation: without `-only` (each document change set of an owner or
-  admin passes), so that a human can propose when the CI is down; `-only` is an option (§7.3).
-- **C. The state of a proposal for plan 45.** Plan 45 (§2.6, §8 item 4) asks `ChangeService.GetChangeSet` for the
-  state. This plan gives a proposer `ConfigService.GetProposal` instead, because `GetChangeSetResponse` has the
-  signed approvals with the sessions of the approvers, and a proposer calls no procedure of `ChangeService`.
-  Recommendation: plan 45 uses `GetProposal`.
+- **A. The proposer through the edge** (question 329; the owner decided on 2026-12-04, as recommended): not in this
+  design; a CI job reaches the API port of the server nodes. The edge would see the requests of the proposers
+  (ADR-0054); a later idea can add it.
+- **B. The default of a managed scope** (question 330; the owner decided on 2026-12-04, as recommended): without `-only`
+  (each document change set of an owner or admin passes), so that a human can propose when the CI is down; `-only` is an
+  option (§7.3).
+- **C. The state of a proposal for plan 45** (the lead, 2026-12-04): a proposer calls no procedure of
+  `ChangeService`, because `GetChangeSetResponse` has the signed approvals with the sessions of the approvers. Plan 45
+  uses `ConfigService.GetProposal`.
 
 ## 15. Related
 

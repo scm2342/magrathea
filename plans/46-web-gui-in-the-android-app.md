@@ -407,19 +407,15 @@ The emulator can not show all; each release with this function gets these rows i
   changes of risk medium and higher (question C in §8 asks the owner).
 - The session file of the core is the session of the web GUI; the adapter reads it again when it changed.
 
-## 8. Open questions (for plans/06)
+## 8. Decided questions
 
-- **A. `FLAG_SECURE` on the native screens with secrets.** The tab Settings ("Account": the TOTP secret, the
-  recovery codes) and the tab Admin (the QR code and the `MGJ1:` text of "Add a device") have no `FLAG_SECURE`
-  today: a screenshot, a screen recording or the image of the recent apps can keep them. Recommendation: add
-  `FLAG_SECURE` to these screens in the same release (a small change), and write it in plan 39 for A7c.
-- **B. The findings of §4.6 for Linux.** A browser can get the secret of `magrathea gui` from a server of another
-  user on `[::1]`, and an open tab can get pages from another user after the idle stop. Recommendation: put both
-  into plan 30 for the next security round; the round verifies them with Chromium and Firefox; the fix of item 1
-  (another port when the bind of `::1` fails) goes into the next patch release, item 2 into the next release.
-- **C. A screen lock before the web GUI.** The app could ask for the lock of the phone (as "Forget network") before
-  each open. Recommendation: no; the session and the step-up protect the changes, and the tab Admin does not ask
-  either. Reconsider with IDEA-0015.
+- **A. `FLAG_SECURE` on the native screens with secrets** (question 337; the owner decided on 2026-12-04, as
+  recommended): the tab Settings ("Account": the TOTP secret, the recovery codes) and the tab Admin (the QR code and the
+  `MGJ1:` text of "Add a device") get `FLAG_SECURE`, in the release of this plan or earlier; plan 39 names it for A7c.
+- **B. The findings of §4.6 for Linux** (question 343; the owner, 2026-12-04): S-109 and S-110 of plan 30, fixed on
+  `main` for release 0.35; no patch release.
+- **C. A screen lock before the web GUI** (question 338; the owner decided on 2026-12-04, as recommended): no; the
+  session and the step-up protect the changes, and the tab Admin does not ask either. Reconsider with IDEA-0015.
 
 ## 9. Steps
 
