@@ -57,12 +57,16 @@ func olderAgent(next connect.UnaryFunc) connect.UnaryFunc {
 	}
 }
 
+// idleConnTimeout closes an idle connection of the agent socket: the agent limits the open connections of each user
+// (S-80), and a frontend that dials again and again (the tray) must not keep them.
+var idleConnTimeout = 5 * time.Second
+
 // socketClient is the HTTP client of the agent socket at path. ADR-0069: a frontend with a terminal or a graphical
 // session lets polkit ask the user for a password (the header of the agent).
 func socketClient(path string) *http.Client {
 	var rt http.RoundTripper = &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
 		return (&net.Dialer{}).DialContext(ctx, "unix", path)
-	}}
+	}, IdleConnTimeout: idleConnTimeout}
 	if interactiveSession() {
 		rt = interactiveTransport{rt}
 	}
