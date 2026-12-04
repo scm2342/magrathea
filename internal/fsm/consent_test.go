@@ -268,3 +268,22 @@ func TestConsentRestrictedEvent(t *testing.T) {
 		t.Errorf("a second event without a new restriction: %v", e)
 	}
 }
+
+// TestEnforceBeforeStep (S-123, SR-2026-12-04b): the step has the time of the hour of the freshness statement, which
+// can be before "enforce now"; the step does not end the restriction of "enforce now".
+func TestEnforceBeforeStep(t *testing.T) {
+	n := newAdminNet(t)
+	n.enableAll()
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(&raftv1.EnableDeviceFeature{Feature: DeviceFeatureConsent}), nil)))
+	id := newID(t, ids.Document, n.f.now)
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(&raftv1.PutDocument{DocumentId: id, Type: DocumentTypeTerms, Title: "T",
+		Text: "R", Target: "network", Required: true}), nil)))
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(&raftv1.EnforceDocument{DocumentId: id}), nil)))
+	if !n.restricted(n.owner.device) {
+		t.Fatal("not restricted after enforce now")
+	}
+	mustApply(t, n.apply(n.consentStep(n.now))) // the hour of now: before the enforcement
+	if !n.restricted(n.owner.device) {
+		t.Error("the step ended the restriction of enforce now")
+	}
+}

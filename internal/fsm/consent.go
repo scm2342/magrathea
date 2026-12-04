@@ -396,7 +396,8 @@ func documentsOf(ctx context.Context, q querier, deviceID string, now int64, all
 			if d.enforced.Valid { // "enforce now"
 				w.deadline = min(w.deadline, d.enforced.Int64)
 			}
-			w.overdue = w.deadline <= now
+			// S-123: "enforce now" is overdue at each time (a step can have an earlier time: the hour of its statement).
+			w.overdue = w.deadline <= now || d.enforced.Valid
 		}
 		out = append(out, w)
 	}
