@@ -140,4 +140,11 @@ func TestGetDocumentAccess(t *testing.T) {
 		r.Msg.GetDocument().GetTitle() != "Staff rules" {
 		t.Errorf("the owner: %v %v", r, err)
 	}
+	// S-130: the view of the admins needs a reading role.
+	if _, err := a.ListDocuments(as(bob), connect.NewRequest(&apiv1.ListDocumentsRequest{})); connect.CodeOf(err) != connect.CodePermissionDenied {
+		t.Errorf("ListDocuments without a role: %v", err)
+	}
+	if _, err := a.GetDocumentStatus(as(bob), connect.NewRequest(&apiv1.GetDocumentStatusRequest{DocumentId: doc})); connect.CodeOf(err) != connect.CodePermissionDenied {
+		t.Errorf("GetDocumentStatus without a role: %v", err)
+	}
 }

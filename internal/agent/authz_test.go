@@ -15,6 +15,7 @@ import (
 	"connectrpc.com/connect"
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/polkit"
 	"github.com/scm2342/magrathea/internal/sign"
 	"google.golang.org/protobuf/proto"
@@ -224,5 +225,24 @@ func TestSignFirstCredentials(t *testing.T) {
 	}
 	if err := call(stranger(0, 100, 77)); err != nil {
 		t.Errorf("root: %v", err)
+	}
+}
+
+// TestSignConsent (S-130, SR-2026-12-04b): the agent signs an acceptance (purpose consent) only for this device and
+// in version 1; a body of another device or another version is refused before the session check.
+func TestSignConsent(t *testing.T) {
+	a := testAuthz(t, nil)
+	a.state = &State{DeviceID: "dev_1"}
+	a.sign, _, _ = sign.GenerateEd25519()
+	for name, acc := range map[string]*signv1.Acceptance{
+		"another device":  {Version: 1, DeviceId: "dev_2", UserId: "usr_alice"},
+		"another version": {Version: 2, DeviceId: "dev_1", UserId: "usr_alice"},
+	} {
+		body, _ := proto.Marshal(acc)
+		_, err := (&localService{a}).Sign(stranger(0, 0, 77), connect.NewRequest(&localv1.SignRequest{
+			Purpose: string(sign.PurposeConsent), Body: body}))
+		if connect.CodeOf(err) != connect.CodePermissionDenied {
+			t.Errorf("%s: %v", name, err)
+		}
 	}
 }

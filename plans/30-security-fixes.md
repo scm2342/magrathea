@@ -1185,8 +1185,9 @@ release changes the state machine).
   only its GUI; `TestCloseWebGUIOf`; the check `android-emulator`.
 - [x] S-129 (low, P-OPS; D-04): `release sign` of `main` needs the packages also for a patch tag of 0.34 or older.
   Fix: `release/README.md`: the tool of the branch for a patch release. Done (0.35).
-- [ ] S-130 (low, tests; E-03): the server calls of the documents, the purpose `consent` of the agent socket, the hash
-  check of the client and the blocklist clause have no Go test. Fix: the tests (with S-111, S-124).
+- [x] S-130 (low, tests; E-03): the server calls of the documents, the purpose `consent` of the agent socket, the hash
+  check of the client and the blocklist clause have no Go test. Fix: the tests (with S-111, S-124). Done (0.35):
+  `TestSignConsent`, `TestDocumentHashCheck`, the role checks in `TestGetDocumentAccess`, `TestRestrictedBlocklist`.
 
 Info (no ID): C-06 (another user can delay the start of the GUI by holding `[::1]` ports), D-05 (the VM test
 `consent` has no withdrawal; plan 14 has no row; the autostart file stays after `apt remove`), B-05, B-06, E-04
