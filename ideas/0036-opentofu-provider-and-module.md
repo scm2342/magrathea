@@ -1,6 +1,6 @@
 # IDEA-0036: An OpenTofu provider and an OpenTofu module
 
-- Status: New
+- Status: Promoted to plan 45 / ADR-0075 (2026-12-04; no release set)
 - Date: 2026-12-04
 - Related ADRs: ADR-0021 (all changes go through change sets), ADR-0027 (the approval binds to the effects),
   ADR-0004 (one Go module, one binary), ADR-0033 (private development, then GitHub), ADR-0044 (the offline root),

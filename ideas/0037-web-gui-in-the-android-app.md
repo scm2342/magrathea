@@ -1,6 +1,6 @@
 # IDEA-0037: The web GUI in the Android app (an advanced function)
 
-- Status: New
+- Status: Promoted to plan 46 / ADR-0076 (2026-12-04; no release set)
 - Date: 2026-12-04
 - Related ADRs: ADR-0039 (the Android client: the Go core through gomobile), ADR-0041 (the web GUI: pages from the Go
   server), ADR-0025 (the frontends in the binary), ADR-0014 (security does not depend on the client)

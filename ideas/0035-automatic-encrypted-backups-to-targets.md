@@ -1,6 +1,6 @@
 # IDEA-0035: Automatic encrypted backups to targets (spool folder, S3, WebDAV)
 
-- Status: New
+- Status: Promoted to plan 44 / ADR-0074 (2026-12-04; no release set)
 - Date: 2026-12-03
 - Related ADRs: ADR-0046 (the encrypted backup to age recipients), ADR-0050 (the backup does not have the credential
   key), ADR-0062 (secrets in systemd credentials), ADR-0068 (webhooks: requests to URLs of the admin), ADR-0002

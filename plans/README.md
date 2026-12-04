@@ -47,6 +47,11 @@ Magrathea runs on the lighthouses. Thus, it has the same resilience as Nebula.
 | [40-guided-onboarding.md](40-guided-onboarding.md) | The guided onboarding: one engine for all frontends, the agent in the mode "not joined", the domain and OIDC on Android, QR codes; releases 0.31 and 0.32 |
 | [41-release-033.md](41-release-033.md) | Release 0.33: the user switch "connected / disconnected", "Forget network", webhook notifications, runbooks, a minimal build of the agent, polkit for the agent socket, the backlog of SR-2026-12-02b |
 | [42-phase-8a-linux-for-end-users.md](42-phase-8a-linux-for-end-users.md) | Phase 8a: the Linux packages (Debian, Ubuntu, Fedora, Alpine), the NetworkManager VPN plugin, the self-update from the cluster |
+| [43-declarative-configuration.md](43-declarative-configuration.md) | The declarative configuration (IDEA-0034): the network document, `magrathea config plan` and `propose`, the proposer identity, the managed scopes; no release set |
+| [44-automatic-backups.md](44-automatic-backups.md) | Automatic encrypted backups (IDEA-0035): targets in the state (spool, S3, WebDAV), the owner rule, the waiting time, the leader uploads; no release set |
+| [45-opentofu.md](45-opentofu.md) | OpenTofu (IDEA-0036): a provider for the network document (plan 43) as a second Go module, and a module for server nodes and the edge; no release set |
+| [46-web-gui-in-the-android-app.md](46-web-gui-in-the-android-app.md) | The web GUI in the Android app (IDEA-0037): a loopback server only for the WebView of the app; no release set |
+| [47-consent-documents.md](47-consent-documents.md) | Consent documents (IDEA-0038): terms of use, notices, grants (debug grants), attestations, the gate "restricted"; no release set |
 | [29-frontends-on-more-devices.md](29-frontends-on-more-devices.md) | Frontends on more devices (Phase 6, releases 0.11 and later): the local web GUI, passkeys, Android admin functions, debug mode |
 
 Decisions are in [`../adr/`](../adr/README.md). Ideas for a later time are in [`../ideas/`](../ideas/README.md).

@@ -1,6 +1,6 @@
 # IDEA-0038: Consent and acknowledgement documents (terms of use, grants, attestations)
 
-- Status: New
+- Status: Promoted to plan 47 / ADR-0077 (2026-12-04; no release set)
 - Date: 2026-12-04
 - Related ADRs: ADR-0022 (the opt-in debug mode: the user turns it on; a debug grant changes this, a new ADR is
   necessary), ADR-0014 (security does not depend on the client), ADR-0002 (the secure option is the default),

@@ -1,6 +1,6 @@
 # IDEA-0034: Declarative configuration with signed approval
 
-- Status: New
+- Status: Promoted to plan 43 / ADR-0073 (2026-12-04; no release set)
 - Date: 2026-12-03
 - Related ADRs: ADR-0021 (all changes go through change sets; the export as text), ADR-0027 (the approval binds to
   the effects), ADR-0035 (break-glass), ADR-0043 (agents trust no single node), ADR-0052 (voter-signed

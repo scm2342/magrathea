@@ -441,6 +441,15 @@ simple and advanced mode, the posture report and the DNS mode `full` (done).
 - A NetworkManager VPN plugin (2026-12-02, the owner): the network in the network menu of GNOME and KDE (connect,
   disconnect), through the agent socket.
 
+## Designed, without a release (2026-12-04)
+The owner promoted IDEA-0034 to IDEA-0038 to designs (questions 317 to 328). A release decision places them later.
+- Plan 43, ADR-0073: the declarative configuration (the network document, `config plan` and `propose`, the proposer,
+  the managed scopes).
+- Plan 44, ADR-0074: automatic encrypted backups to targets (spool, S3, WebDAV), approved by the owners.
+- Plan 45, ADR-0075: OpenTofu: a provider for the network document (after plan 43) and a module for the hosts.
+- Plan 46, ADR-0076: the web GUI in the Android app.
+- Plan 47, ADR-0077: consent documents: terms of use, notices, grants, attestations.
+
 ## Phase 9 – Hardening
 - Keep the device signing keys in a TPM or the Secure Enclave. Keep the node CA keys in an HSM or a TPM.
 - Encrypted backup and restore, disaster recovery documentation (backup and restore: release 0.14, group E of plan
