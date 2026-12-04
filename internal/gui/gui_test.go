@@ -40,8 +40,9 @@ type fake struct {
 	loginErr    error
 	roles       []string // default owner
 	ops         []*raftv1.Operation
-	proposed    bool // Submit gives a ProposedError (four-eyes)
-	decided     bool // alice approved chg_1 already
+	proposed    bool              // Submit gives a ProposedError (four-eyes)
+	decided     bool              // alice approved chg_1 already
+	extraOp     *raftv1.Operation // a second operation of chg_1
 	policy      string
 	passkeys    []*apiv1.OwnCredential
 	pkErr       error // the answer of the node to a passkey ceremony
@@ -561,8 +562,9 @@ func (f *fake) ChangeSets(_ context.Context, state apiv1.ChangeSetState) ([]*api
 		return f.conflicts(), nil
 	}
 	body, _ := proto.Marshal(&raftv1.ChangeSet{Id: "chg_1", AuthorUserId: "usr_bob", Origin: "claude",
-		ExpiresMs:  f.now().Add(time.Hour).UnixMilli(),
-		Operations: []*raftv1.Operation{admin.Op(&raftv1.SetDeviceState{DeviceId: "dev_laptop", State: "revoked"})}})
+		ExpiresMs: f.now().Add(time.Hour).UnixMilli(),
+		Operations: append([]*raftv1.Operation{admin.Op(&raftv1.SetDeviceState{DeviceId: "dev_laptop", State: "revoked"})},
+			opList(f.extraOp)...)})
 	g := &apiv1.GetChangeSetResponse{State: apiv1.ChangeSetState_CHANGE_SET_STATE_PROPOSED,
 		ChangeSet: &signv1.Signed{Body: body},
 		Effects:   &apiv1.Effects{RiskClass: apiv1.RiskClass_RISK_CLASS_HIGH, ChangedHosts: []string{"laptop"}}}
@@ -804,7 +806,7 @@ func TestChangesApproveAndReject(t *testing.T) {
 	e.login()
 	e.f.session = true
 	b := e.req("GET", "/changes", nil, nil).Body.String()
-	for _, want := range []string{"chg_1", "bob", "waits for you", "risk high", "not verified", "setDeviceState", "/changes/chg_1/approve"} {
+	for _, want := range []string{"chg_1", "bob", "waits for you", "risk high", "not verified", "Set device state", "/changes/chg_1/approve"} {
 		if !strings.Contains(b, want) {
 			t.Errorf("changes without %q", want)
 		}
@@ -1282,4 +1284,11 @@ func TestIdleStopWithoutCookie(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("requests without the cookie kept the GUI open")
 	}
+}
+
+func opList(op *raftv1.Operation) []*raftv1.Operation {
+	if op == nil {
+		return nil
+	}
+	return []*raftv1.Operation{op}
 }

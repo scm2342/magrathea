@@ -17,8 +17,7 @@
     {{if .Origin}}<p class="warn">From "{{.Origin}}" (set by the client, not verified).</p>{{end}}
     <section class="review review-{{.Risk}}"><p class="risk">Review: risk {{.Risk}}</p>
     {{if .Lines}}<ul>{{range .Lines}}<li>{{.}}</li>{{end}}</ul>{{end}}</section>
-    <p><strong>Operations</strong></p><pre class="details">{{range .Ops}}{{.}}
-{{end}}</pre>
+    <p><strong>Operations</strong></p>{{template "ops" .Ops}}
     <p><strong>Approvals</strong></p>{{if .Approvals}}<ul>{{range .Approvals}}<li>{{.}}</li>{{end}}</ul>{{else}}<p class="dim">none</p>{{end}}
     {{if .Waits}}
     <form method="post" action="{{base}}/changes/{{.ID}}/approve"><button type="submit">Approve …</button></form>
@@ -37,8 +36,7 @@
 <p class="dim">Another change came first: propose them again at the current revision, then approve them.</p>
 <div class="tablewrap"><table class="list"><thead><tr><th scope="col">ID</th><th scope="col">Risk</th><th scope="col">Operations</th><th scope="col"><span class="sr">Actions</span></th></tr></thead><tbody>
 {{range .Conflicts}}<tr><td><code>{{.ID}}</code></td><td><span class="badge risk-{{.Risk}}">{{.Risk}}</span></td><td>{{.Operations}}</td>
-<td class="actions"><details><summary>Actions</summary><div class="panel"><pre class="details">{{range .Ops}}{{.}}
-{{end}}</pre><form method="post" action="{{base}}/changes/{{.ID}}/rebase"><button type="submit">Rebase</button></form></div></details></td></tr>{{end}}
+<td class="actions"><details><summary>Actions</summary><div class="panel">{{template "ops" .Ops}}<form method="post" action="{{base}}/changes/{{.ID}}/rebase"><button type="submit">Rebase</button></form></div></details></td></tr>{{end}}
 </tbody></table></div>
 {{end}}
 {{with .Rollout}}{{if .StartIndex}}
@@ -53,10 +51,8 @@
 <div class="tablewrap"><table class="list"><thead><tr><th scope="col">Revision</th><th scope="col">Author</th><th scope="col">Applied</th><th scope="col">Change set</th><th scope="col"><span class="sr">Details</span></th></tr></thead><tbody>
 {{range .Revisions}}<tr><td>{{.Number}}</td><td>{{.Author}}</td><td>{{.Applied}}</td><td><code>{{.Change}}</code></td>
 <td class="actions"><details><summary>Details</summary><div class="panel">
-<p><strong>Operations</strong></p><pre class="details">{{range .Ops}}{{.}}
-{{end}}</pre>
-{{if .Reversible}}<p><strong>Undo</strong></p><pre class="details">{{range .Undo}}{{.}}
-{{end}}</pre>
+<p><strong>Operations</strong></p>{{template "ops" .Ops}}
+{{if .Reversible}}<p><strong>Undo</strong></p>{{template "ops" .Undo}}
 <form method="post" action="{{base}}/revisions/{{.Number}}/rollback"><button type="submit" class="secondary">Roll back …</button></form>
 {{else}}<p class="dim">Not reversible.</p>{{end}}
 </div></details></td></tr>{{end}}

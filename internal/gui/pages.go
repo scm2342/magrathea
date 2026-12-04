@@ -131,7 +131,7 @@ type pageData struct {
 	Error    string
 	Warn     string // a warning after a redirect: the change needs a step outside the GUI
 	Cmd      string // the command of Warn, shown apart (a copy and no line break inside an option)
-	Refresh  bool // gui.js updates the main part every 5 s
+	Refresh  bool   // gui.js updates the main part every 5 s
 	Page     any
 }
 

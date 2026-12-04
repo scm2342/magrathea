@@ -99,7 +99,7 @@
     <form method="post" action="{{base}}/groups/{{.ID}}/users" class="inline"><label>Users (logins, separated by spaces; - for none) <input name="users" value="{{.Value}}"></label><button type="submit">Set the users</button></form>
     <form method="post" action="{{base}}/groups/{{.ID}}/idp" class="inline"><label>IdP <input name="idp" value="{{index .Fields "idp"}}"></label><label>The value of the IdP (both empty: a local group) <input name="value" value="{{index .Fields "idpvalue"}}"></label><label><input type="checkbox" name="approve" value="on"{{if index .Checks "idpapprove"}} checked{{end}}> Critical access: each membership is a proposal</label><button type="submit">Set the IdP value</button></form>
   {{end}}
-  <pre class="details">{{.Details}}</pre>
+  {{if .Kind}}<details class="all-fields"><summary>All fields</summary>{{template "fields" .Details}}</details>{{else}}{{template "fields" .Details}}{{end}}
   </div>
   </details>
   </td>

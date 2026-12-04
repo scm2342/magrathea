@@ -14,7 +14,6 @@ import (
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/admin"
 	"github.com/scm2342/magrathea/internal/ids"
-	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -192,9 +191,9 @@ type listView struct {
 type listRow struct {
 	ID          string
 	Cells       []string
-	Class       string // warn or error
-	Details     string // all fields (JSON)
-	Kind        string // device, node, user, group: the actions of the row
+	Class       string  // warn or error
+	Details     []field // all fields
+	Kind        string  // device, node, user, group: the actions of the row
 	State       string
 	Value       string            // the current value of the forms (a name, the logins, the groups)
 	Waiting     bool              // the device waits for an approval
@@ -709,14 +708,8 @@ func cmpNotAfter(a, b int64) int {
 	return 1
 }
 
-// details are all fields of a message (JSON), for the details of a row.
-func details(m proto.Message) string {
-	b, err := protojson.MarshalOptions{Multiline: true, Indent: "  "}.Marshal(m)
-	if err != nil {
-		return err.Error()
-	}
-	return string(b)
-}
+// details are all fields of a message, for the details of a row.
+func details(m proto.Message) []field { return msgFields(m, nil) }
 
 // listInput reads a list of names: separated by spaces or commas; "-" for none.
 func listInput(v string) []string {

@@ -153,6 +153,35 @@ document.addEventListener("click", (e) => {
   }
 });
 
+// The actions of a table row (the gallery review, finding 2): an open "Actions", "Details" or "Review" shows its
+// panel in a row of the full width below the row, not in the narrow last column. Without the script, the panel
+// stays in the column.
+const panelRows = new WeakMap();
+document.addEventListener("toggle", (e) => {
+  const d = e.target;
+  if (!(d instanceof HTMLDetailsElement) || !d.parentElement?.matches("td.actions")) return;
+  const tr = d.closest("tr");
+  if (d.open) {
+    const panel = d.querySelector(":scope > .panel");
+    if (!panel || panelRows.has(d)) return;
+    const row = document.createElement("tr");
+    row.className = "panel-row";
+    const td = document.createElement("td");
+    td.colSpan = tr.cells.length;
+    const wrap = tr.closest(".tablewrap");
+    if (wrap) panel.style.maxWidth = Math.min(wrap.clientWidth - 32, 960) + "px";
+    td.append(panel);
+    row.append(td);
+    tr.after(row);
+    panelRows.set(d, {row, panel});
+  } else if (panelRows.has(d)) {
+    const {row, panel} = panelRows.get(d);
+    d.append(panel);
+    row.remove();
+    panelRows.delete(d);
+  }
+}, true);
+
 // A refused form (the gallery review, finding 6): the page shows the form again, open, scrolled to it, with its
 // values (not the secrets) and the error next to it. sessionStorage is for this tab only and is read once.
 const keep = "magrathea-form";
@@ -189,7 +218,7 @@ function restoreForm() {
   copy.removeAttribute("role");
   copy.classList.add("near-form");
   f.before(copy);
-  f.scrollIntoView({block: "center"});
+  setTimeout(() => f.scrollIntoView({block: "center"}), 50); // after the panel row (toggle) moved the form
 }
 
 document.addEventListener("DOMContentLoaded", () => {

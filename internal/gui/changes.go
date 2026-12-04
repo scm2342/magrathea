@@ -39,7 +39,7 @@ type changesView struct {
 type revisionRow struct {
 	Number                  uint64
 	Author, Applied, Change string
-	Ops, Undo               []string // JSON
+	Ops, Undo               []op
 	Reversible              bool
 }
 
@@ -48,7 +48,7 @@ type changeRow struct {
 	Operations                        int
 	Waits                             bool
 	Lines                             []string // the review
-	Ops                               []string // the operations (JSON)
+	Ops                               []op     // the operations
 	Approvals                         []string
 }
 
@@ -70,8 +70,8 @@ func (s *Server) changesPage(w http.ResponseWriter, r *http.Request) {
 				row.Lines = append(row.Lines, strings.TrimSpace(line))
 			}
 		}
-		for _, op := range c.CS.GetOperations() {
-			row.Ops = append(row.Ops, admin.OpText(op, names))
+		for _, o := range c.CS.GetOperations() {
+			row.Ops = append(row.Ops, opView(o, names))
 		}
 		for _, ap := range c.Approvals {
 			row.Approvals = append(row.Approvals, fmt.Sprintf("%s %s at %s", login(ap.GetUserId()),
@@ -105,8 +105,8 @@ func (s *Server) changesPage(w http.ResponseWriter, r *http.Request) {
 		}
 		row := changeRow{ID: c.CS.GetId(), Risk: admin.RiskName(c.GetEffects()), Author: login(c.CS.GetAuthorUserId()),
 			Origin: c.CS.GetOrigin(), Operations: len(c.CS.GetOperations())}
-		for _, op := range c.CS.GetOperations() {
-			row.Ops = append(row.Ops, admin.OpText(op, names))
+		for _, o := range c.CS.GetOperations() {
+			row.Ops = append(row.Ops, opView(o, names))
 		}
 		v.Conflicts = append(v.Conflicts, row)
 	}
@@ -114,11 +114,11 @@ func (s *Server) changesPage(w http.ResponseWriter, r *http.Request) {
 	for _, rv := range revs {
 		row := revisionRow{Number: rv.GetNumber(), Author: rv.GetAuthorLogin(), Change: rv.GetChangeSetId(),
 			Applied: time.UnixMilli(rv.GetAppliedMs()).Local().Format(time.DateTime), Reversible: rv.GetReversible() && rv.GetNumber() > 0}
-		for _, op := range rv.GetOperations() {
-			row.Ops = append(row.Ops, admin.OpText(op, names))
+		for _, o := range rv.GetOperations() {
+			row.Ops = append(row.Ops, opView(o, names))
 		}
-		for _, op := range rv.GetUndo() {
-			row.Undo = append(row.Undo, admin.OpText(op, names))
+		for _, o := range rv.GetUndo() {
+			row.Undo = append(row.Undo, opView(o, names))
 		}
 		v.Revisions = append(v.Revisions, row)
 	}
