@@ -1145,3 +1145,20 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      information that the other frontends (CLI, TUI, web GUI, tray, app) show, except the sensitive fields of plan 22
      ("Parity with the other frontends"). A test makes each new field of a read response a decision: shown in MCP,
      or in the list of the sensitive fields. Release 0.36. The recommendation of the agent.
+349. ~~Local credentials for the users of an IdP~~ (32 §2.11, 13, ADR-0002): a user of an IdP could also set up a
+     password and TOTP of Magrathea: a second login past the IdP (its MFA, its offboarding). **Decision (2026-12-04,
+     the owner):** the network setting `oidc.local_credentials` (`refused`, `permitted`); the credential nodes enforce
+     it. Release 0.36. The technical defaults (decided by the agent; plan 32 §2.11): a new network has `refused`; a
+     network from an older release keeps `permitted`, and the admin UIs recommend `refused`; the credentials that
+     exist stay, but their logins stop; the conflict with the resilience (an outage of the IdP) is written down.
+350. ~~The Account screen of the Android app~~ (32 §2.11, 28): the screen offers the setup of a password and TOTP to
+     each user without credentials, also to a user of an IdP and to a user without a role (found on a phone,
+     2026-12-04). **Decision (2026-12-04, the owner):** release 0.36: no setup for a user of an IdP with `refused`;
+     for a user without a role, "This device needs no login" first. The recommendation of the agent.
+351. Passkeys of the users of an IdP (32 §2.11, question 133): does `refused` also refuse passkeys? A passkey login is
+     also a login past the IdP, but the step-up policy `webauthn` needs a passkey for a critical change.
+     **Recommendation:** a user of an IdP keeps passkeys only for the step-up (after a login with the IdP), not for the
+     login.
+352. The IdP login in the Android app (32 §2.11, 46 §2.5, 40): with `refused`, a user of an IdP with a role can not
+     log in in the app. **Recommendation:** release 0.36: the IdP login for the session of the app with a Custom Tab
+     (the same flow as the IdP login of the guided onboarding, plan 40), not in the WebView of the web GUI.

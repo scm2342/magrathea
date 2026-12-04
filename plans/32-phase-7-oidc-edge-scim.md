@@ -233,6 +233,7 @@ declared claims (`keep`, §7) and evaluates the identity rules again.
 | `oidc.mass_refusal` | 20 %, at least 5 | more refusals in 1 h: a proposal, not lapses |
 | `oidc.logout_effect` | `sessions` | `sessions`: a logout token ends the Magrathea sessions (admin, MCP) of the user; `devices`: also the network (a lapse). The coupling `session` sets `devices` (question 181). |
 | `oidc.max_idp_groups` | 16 | the groups that a user gets from the IdP (§7.5; question 209) |
+| `oidc.local_credentials` | `refused` (a new network) | `refused`: a user with an IdP account has no password, TOTP or recovery codes of Magrathea; `permitted`: as before release 0.36 (§2.11; question 349) |
 
 ### 2.10 IdP support (an assumption; the spike S7-3 checks it)
 
@@ -251,6 +252,48 @@ The spike also checks: which IdPs send an ID token with fresh claims at a refres
 groups), the claim `auth_time` and the parameter `max_age`, and the rotation of refresh tokens with its tolerance for
 a second use. The Shared Signals Framework (CAEP; also a poll delivery, RFC 8936) gives security events of the IdP;
 few IdPs give it to normal clients today: an idea for a later time, not Phase 7.
+
+### 2.11 No local credentials for the users of an IdP (release 0.36; questions 349 to 352)
+
+**The problem** (found on a phone, 2026-12-04): up to release 0.35, a user with an IdP account can also set up a
+password, a TOTP secret and recovery codes of Magrathea (`magrathea credential setup`, the page Credentials of the
+web GUI, the tab "Settings", Account, of the Android app). Then the user has a second login that does not go through
+the IdP: the MFA and the password rules of the IdP do not apply to it, and the offboarding in the IdP does not end
+it (a lapse stops the devices, §2.4, not the password). The Android app also offers the setup to each user without
+credentials: also to a user of an IdP, and also to a user without a role, who needs no login (question 350).
+
+**The decision of the owner** (question 349): the network setting `oidc.local_credentials`. The technical defaults
+(decided by the agent, 2026-12-04):
+
+- **The values**: `refused` and `permitted`. A new network (`server init`) has `refused` (ADR-0002). A network from an
+  older release keeps the behaviour of its release: the state migration sets `permitted`, the review of the first
+  change set after the update and the web GUI (Advanced, Authentication) recommend `refused`. Reason: `refused` at
+  the update stops the logins of the users that use a password today, without a warning.
+- **A user of an IdP**: a user with at least one IdP account (`magrathea admin user idp`; `WhoAmI` shows the names of
+  the IdPs). A user without an IdP account (for example the first owner) is a local user: the setting does not apply.
+- **What `refused` refuses**: the credential nodes (ADR-0014: not the client) refuse a `CredentialChange` with a
+  password, a TOTP secret or recovery codes for a user of an IdP, and a login and a step-up with these factors. The
+  error text names the IdP: "log in with <IdP> (`magrathea login -idp <IdP>`)". Passkeys: question 351.
+- **The credentials that exist**: the change set to `refused` does not delete them; the logins with them stop at once.
+  Thus `permitted` again makes them usable. The review shows how many users of an IdP have local credentials. A new
+  operation removes the local credentials of one user (an admin or the user; the risk class medium): today no
+  command removes them.
+- **The operation**: as the other `oidc.*` settings (a change set). `refused` → `permitted` has the risk class high
+  (it opens a login past the IdP); `permitted` → `refused` has the risk class medium.
+- **The conflict of security and resilience** (ADR-0002): with `refused`, an outage of the IdP stops the admin logins
+  of all users of the IdP. The way in then: a local user (for example an owner without an IdP account) or the offline
+  root key (break-glass, ADR-0035). The review warns when no local user with the role `owner` exists. The admin can
+  select `permitted`.
+- **The frontends**: `credential setup` (CLI), the page Credentials (web GUI), the TUI and the app do not offer the
+  setup to a user of an IdP when the setting is `refused`. They say how to log in instead.
+
+**The Account screen of the Android app** (question 350): it shows the setup only when the user can log in with local
+credentials: not for a user of an IdP with `refused`, and with the text "This device needs no login" first for a user
+without a role (the setup then stays below "Set up a login anyway"). Today the screen only reads `hasCredentials`
+(`AccountScreen.kt`). `WhoAmI` gives the setting to the frontends.
+
+**The login of a user of an IdP in the app** (question 352): the app has no IdP login for its session (plan 46 §2.5).
+With `refused`, a user of an IdP with a role can then not log in in the app (the tab Admin, the web GUI in the app).
 
 ## 3. OIDC without a central component (variant B)
 
