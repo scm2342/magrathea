@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"path/filepath"
 	"runtime/debug"
 	"strings"
 
@@ -31,7 +32,19 @@ var nebulaVersion = func() string {
 }()
 
 func main() {
-	os.Exit(run(os.Args[1:], os.Stdout, os.Stderr))
+	os.Exit(run(programArgs(os.Args[0], os.Args[1:]), os.Stdout, os.Stderr))
+}
+
+// nmPluginProgram is the name of the link that the .name file of NetworkManager starts (release 0.36, ADR-0072):
+// NetworkManager gives no arguments, so the name of the program selects the command nm-plugin.
+const nmPluginProgram = "nm-magrathea-service"
+
+// programArgs are the arguments of the command tree: the link nm-magrathea-service runs `magrathea nm-plugin`.
+func programArgs(argv0 string, args []string) []string {
+	if filepath.Base(argv0) == nmPluginProgram {
+		return append([]string{"nm-plugin"}, args...)
+	}
+	return args
 }
 
 func run(args []string, stdout, stderr io.Writer) int {

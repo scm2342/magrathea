@@ -27,6 +27,7 @@ func fullCommands() []*command {
 		monitorCommand(),
 		changeCommand(),
 		trayCommand(),
+		nmPluginCommand(), // release 0.36 (ADR-0072)
 		debugCommand(),
 		consentCommand(), // release 0.35 (plan 47)
 		authCommand("login"),
