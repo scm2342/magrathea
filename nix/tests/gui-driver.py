@@ -175,10 +175,11 @@ try:
         text_present(expect)
 
     def row_actions(name):
-        """Open the actions of the row of a device."""
+        """Open the actions of the row of a device: the script moves the panel into a row of the full width below
+        the row (tr.panel-row; the GUI review of 2026-12-04). It returns that row."""
         row = d.find_element(By.XPATH, f"//tr[td[1][normalize-space()='{name}']]")
         row.find_element(By.TAG_NAME, "summary").click()
-        return row
+        return wait.until(lambda _: row.find_element(By.XPATH, "following-sibling::tr[1][contains(@class, 'panel-row')]"))
 
     step("the badge and the tabs of an owner")
     text_present("1 pending device")

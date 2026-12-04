@@ -89,3 +89,12 @@ func TestReviewValues(t *testing.T) {
 		t.Errorf("the lifetime in the review: %q", f.Value)
 	}
 }
+
+// TestUnsignedFields: a uint64 field (the number of an audit event) shows as a number; Value.Int panicked for it
+// (the VM test gui: the audit page of the web GUI stopped with a panic).
+func TestUnsignedFields(t *testing.T) {
+	fs := msgFields(&apiv1.AuditEvent{Action: "policy.set", Seq: 7}, nil)
+	if f := find(fs, "seq"); f.Value != "7" {
+		t.Errorf("seq: %+v", fs)
+	}
+}

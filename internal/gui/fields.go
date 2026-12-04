@@ -149,9 +149,11 @@ func scalar(fd protoreflect.FieldDescriptor, v protoreflect.Value, names admin.N
 		return enc, len(enc) > 64
 	case protoreflect.Int64Kind, protoreflect.Uint64Kind, protoreflect.Sint64Kind, protoreflect.Sfixed64Kind,
 		protoreflect.Fixed64Kind:
-		n := v.Int()
+		var n int64
 		if fd.Kind() == protoreflect.Uint64Kind || fd.Kind() == protoreflect.Fixed64Kind {
-			n = int64(v.Uint()) //nolint:gosec // a display
+			n = int64(v.Uint()) //nolint:gosec // a display; Value.Int panics for an unsigned value
+		} else {
+			n = v.Int()
 		}
 		switch {
 		case strings.HasSuffix(string(fd.Name()), "_ms") && n >= msEpoch:
