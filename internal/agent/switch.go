@@ -19,6 +19,7 @@ import (
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 	"github.com/scm2342/magrathea/internal/generation"
 	"github.com/scm2342/magrathea/internal/settings"
+	"google.golang.org/protobuf/proto"
 )
 
 // Switcher stops and starts Nebula of this device: the unit of the installation, the child process of `magrathea
@@ -80,13 +81,33 @@ func (a *Agent) joinerRight(ctx context.Context, interactive bool, other string)
 	if !ok {
 		return errors.New("agent: unknown caller")
 	}
-	if c.uid == 0 || int(c.uid) == a.ownUID || inGroup(c.uid, a.opt.SocketGroup) {
-		return nil
-	}
-	if a.state != nil && a.state.JoinedBy != "" && a.state.JoinedBy == strconv.FormatUint(uint64(c.uid), 10) {
+	if a.joiner(c) {
 		return nil
 	}
 	return a.authorize(ctx, other, interactive)
+}
+
+// joiner is the rule of joinerRight without polkit: root, the user of the agent, the members of the socket group and
+// the user who joined the host.
+func (a *Agent) joiner(c caller) bool {
+	if c.uid == 0 || int(c.uid) == a.ownUID || inGroup(c.uid, a.opt.SocketGroup) {
+		return true
+	}
+	a.mu.RLock()
+	defer a.mu.RUnlock()
+	return a.state != nil && a.state.JoinedBy != "" && a.state.JoinedBy == strconv.FormatUint(uint64(c.uid), 10)
+}
+
+// withSwitchRight sets the field switch_right of a status for the caller of ctx (ADR-0072): it may switch without
+// switch-other. The hash of WatchStatus does not include it (it is the same for each call of one caller).
+func (a *Agent) withSwitchRight(ctx context.Context, st *localv1.GetStatusResponse) *localv1.GetStatusResponse {
+	c, ok := ctx.Value(callerKey{}).(caller)
+	if !ok || st == nil {
+		return st
+	}
+	st = proto.Clone(st).(*localv1.GetStatusResponse)
+	st.SwitchRight = a.joiner(c)
+	return st
 }
 
 // SetConnected connects or disconnects this device.

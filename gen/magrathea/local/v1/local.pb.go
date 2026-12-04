@@ -1294,6 +1294,9 @@ type GetStatusResponse struct {
 	DisconnectedMs      int64  `protobuf:"varint,20,opt,name=disconnected_ms,json=disconnectedMs,proto3" json:"disconnected_ms,omitempty"`
 	DisconnectedBy      string `protobuf:"bytes,21,opt,name=disconnected_by,json=disconnectedBy,proto3" json:"disconnected_by,omitempty"`
 	DisconnectPermitted bool   `protobuf:"varint,22,opt,name=disconnect_permitted,json=disconnectPermitted,proto3" json:"disconnect_permitted,omitempty"`
+	// Release 0.36 (ADR-0072): the caller may switch without the polkit action switch-other (root, the user of the agent,
+	// the socket group, the user who joined the device). The tray adds the profile of NetworkManager only then.
+	SwitchRight bool `protobuf:"varint,26,opt,name=switch_right,json=switchRight,proto3" json:"switch_right,omitempty"`
 	// The documents that wait for this device or its user (release 0.35, plan 47 §4.3): the number, the earliest
 	// deadline of a required one (0: none), and whether the gate restricted this device.
 	DocumentsWaiting    uint32 `protobuf:"varint,23,opt,name=documents_waiting,json=documentsWaiting,proto3" json:"documents_waiting,omitempty"`
@@ -1483,6 +1486,13 @@ func (x *GetStatusResponse) GetDisconnectedBy() string {
 func (x *GetStatusResponse) GetDisconnectPermitted() bool {
 	if x != nil {
 		return x.DisconnectPermitted
+	}
+	return false
+}
+
+func (x *GetStatusResponse) GetSwitchRight() bool {
+	if x != nil {
+		return x.SwitchRight
 	}
 	return false
 }
@@ -3160,7 +3170,7 @@ const file_magrathea_local_v1_local_proto_rawDesc = "" +
 	"\x06relays\x18\x05 \x03(\tR\x06relays\x12#\n" +
 	"\rrelayed_peers\x18\x06 \x01(\rR\frelayedPeers\x12\x1f\n" +
 	"\vserver_node\x18\a \x01(\bR\n" +
-	"serverNode\"\xd5\b\n" +
+	"serverNode\"\xf8\b\n" +
 	"\x11GetStatusResponse\x12\x1b\n" +
 	"\tdevice_id\x18\x01 \x01(\tR\bdeviceId\x12\x1f\n" +
 	"\vdevice_name\x18\x02 \x01(\tR\n" +
@@ -3187,7 +3197,8 @@ const file_magrathea_local_v1_local_proto_rawDesc = "" +
 	"not_joined\x18\x13 \x01(\bR\tnotJoined\x12'\n" +
 	"\x0fdisconnected_ms\x18\x14 \x01(\x03R\x0edisconnectedMs\x12'\n" +
 	"\x0fdisconnected_by\x18\x15 \x01(\tR\x0edisconnectedBy\x121\n" +
-	"\x14disconnect_permitted\x18\x16 \x01(\bR\x13disconnectPermitted\x12+\n" +
+	"\x14disconnect_permitted\x18\x16 \x01(\bR\x13disconnectPermitted\x12!\n" +
+	"\fswitch_right\x18\x1a \x01(\bR\vswitchRight\x12+\n" +
 	"\x11documents_waiting\x18\x17 \x01(\rR\x10documentsWaiting\x122\n" +
 	"\x15documents_deadline_ms\x18\x18 \x01(\x03R\x13documentsDeadlineMs\x121\n" +
 	"\x14documents_restricted\x18\x19 \x01(\bR\x13documentsRestricted\"3\n" +

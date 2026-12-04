@@ -68,5 +68,5 @@ func (l *localService) WatchStatus(ctx context.Context, req *connect.Request[loc
 		return nil, err
 	}
 	st, h := l.a.WatchStatus(ctx, req.Msg.GetKnownHash(), time.Duration(req.Msg.GetWaitMs())*time.Millisecond)
-	return connect.NewResponse(&localv1.WatchStatusResponse{Status: st, Hash: h}), nil
+	return connect.NewResponse(&localv1.WatchStatusResponse{Status: l.a.withSwitchRight(ctx, st), Hash: h}), nil
 }

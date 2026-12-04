@@ -217,3 +217,37 @@ func TestForgetInterrupted(t *testing.T) {
 		t.Errorf("the credentials of the host: %v", err)
 	}
 }
+
+// TestStatusSwitchRight (ADR-0072): the status says whether the caller may switch without switch-other, so that the
+// tray adds the profile of NetworkManager only for such a user. The rule of joinerRight, without polkit.
+func TestStatusSwitchRight(t *testing.T) {
+	a := switchAgent(t, &fakeSwitcher{})
+	a.ownUID = os.Getuid() + 1
+	l := &localService{a}
+	ctx := stranger(4242, 100, 77)
+	get := func() bool {
+		r, err := l.GetStatus(ctx, connect.NewRequest(&localv1.GetStatusRequest{}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		w, err := l.WatchStatus(ctx, connect.NewRequest(&localv1.WatchStatusRequest{WaitMs: 1}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if r.Msg.GetSwitchRight() != w.Msg.GetStatus().GetSwitchRight() {
+			t.Fatal("GetStatus and WatchStatus differ")
+		}
+		return r.Msg.GetSwitchRight()
+	}
+	if get() {
+		t.Error("another user: switch right")
+	}
+	a.state.JoinedBy = strconv.Itoa(4242)
+	if !get() {
+		t.Error("the user who joined: no switch right")
+	}
+	a.ownUID = os.Getuid()
+	if r, _ := l.GetStatus(self(), connect.NewRequest(&localv1.GetStatusRequest{})); !r.Msg.GetSwitchRight() {
+		t.Error("the user of the agent: no switch right")
+	}
+}

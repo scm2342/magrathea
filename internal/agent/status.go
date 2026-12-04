@@ -99,7 +99,7 @@ func (l *localService) GetStatus(ctx context.Context, _ *connect.Request[localv1
 	if _, err := peer(ctx); err != nil {
 		return nil, err
 	}
-	return connect.NewResponse(l.a.Status()), nil
+	return connect.NewResponse(l.a.withSwitchRight(ctx, l.a.Status())), nil
 }
 
 // noteUpdate records whether the server nodes refused a renewal because this agent lacks an enabled device feature

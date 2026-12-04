@@ -283,6 +283,8 @@ type DeviceStatus struct {
 	Disconnected        string `json:"disconnected,omitempty"`
 	DisconnectedBy      string `json:"disconnected_by,omitempty"`
 	DisconnectPermitted bool   `json:"disconnect_permitted"`
+	// SwitchRight: this user may switch without the password of an admin (release 0.36, ADR-0072).
+	SwitchRight bool `json:"switch_right"`
 	// The documents that wait (plan 47): the number, the earliest deadline, and whether the device is restricted.
 	DocumentsWaiting    uint32 `json:"documents_waiting,omitempty"`
 	DocumentsDeadline   string `json:"documents_deadline,omitempty"`
@@ -360,6 +362,7 @@ func (t *tools) deviceStatus(ctx context.Context, _ none) (DeviceStatus, error) 
 	out.ConfigFailed, out.NotJoined = st.GetConfigFailed(), st.GetNotJoined()
 	out.Disconnected, out.DisconnectedBy = timeText(st.GetDisconnectedMs()), st.GetDisconnectedBy()
 	out.DisconnectPermitted = st.GetDisconnectPermitted()
+	out.SwitchRight = st.GetSwitchRight()
 	out.DocumentsWaiting, out.DocumentsDeadline = st.GetDocumentsWaiting(), timeText(st.GetDocumentsDeadlineMs())
 	out.DocumentsRestricted = st.GetDocumentsRestricted()
 	switch {
