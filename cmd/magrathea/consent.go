@@ -26,6 +26,7 @@ import (
 	"github.com/scm2342/magrathea/internal/admin"
 	"github.com/scm2342/magrathea/internal/consent"
 	"github.com/scm2342/magrathea/internal/ids"
+	"github.com/scm2342/magrathea/internal/textsafe"
 )
 
 const consentUsage = `usage: magrathea consent [-dir <dir>] [-socket <agent socket>] <command>
@@ -90,7 +91,8 @@ func consentMain(fs *flag.FlagSet, x cmdIO) func() int {
 				fmt.Fprintln(x.stdout, "No documents.")
 			}
 			for _, d := range ds {
-				fmt.Fprintf(x.stdout, "%-30s %-12s %s  %s\n", d.GetDocumentId(), d.GetType(), consentState(d, time.Now()), d.GetTitle())
+				fmt.Fprintf(x.stdout, "%-30s %-12s %s  %s\n", d.GetDocumentId(), d.GetType(), consentState(d, time.Now()),
+					cleanLines(d.GetTitle()))
 			}
 			return 0
 		case "show":
@@ -111,7 +113,7 @@ func consentMain(fs *flag.FlagSet, x cmdIO) func() int {
 			switch {
 			case withdraw:
 				fmt.Fprintf(x.stdout, "Withdraw your acceptance of %q? A required document restricts your devices at the "+
-					"next step: they reach only the server nodes until you accept again. Type yes: ", d.GetTitle())
+					"next step: they reach only the server nodes until you accept again. Type yes: ", cleanLines(d.GetTitle()))
 				if !readYes(x) {
 					return fail(errors.New("not withdrawn"))
 				}
@@ -124,7 +126,7 @@ func consentMain(fs *flag.FlagSet, x cmdIO) func() int {
 				if err := showDocument(x, d, true); err != nil {
 					return fail(err)
 				}
-				fmt.Fprintf(x.stdout, "\nAccept version %d of %q (hash %x)? Type yes: ", d.GetVersion(), d.GetTitle(), d.GetHash()[:8])
+				fmt.Fprintf(x.stdout, "\nAccept version %d of %q (hash %x)? Type yes: ", d.GetVersion(), cleanLines(d.GetTitle()), d.GetHash()[:8])
 				if !readYes(x) {
 					return fail(errors.New("not accepted"))
 				}
@@ -187,7 +189,8 @@ func readLine(r io.Reader) (string, error) {
 // showDocument prints the document: the title, the version and the text, in a pager on a terminal (less without the
 // raw mode: it shows control characters as text). The state machine refuses control characters anyway (plan 47 §3.2).
 func showDocument(x cmdIO, d *apiv1.Document, noPager bool) error {
-	text := fmt.Sprintf("%s\n(version %d, hash %x)\n\n%s\n", d.GetTitle(), d.GetVersion(), d.GetHash(), d.GetText())
+	text := fmt.Sprintf("%s\n(version %d, hash %x)\n\n%s\n", cleanLines(d.GetTitle()), d.GetVersion(), d.GetHash(),
+		cleanLines(d.GetText()))
 	f, ok := x.stdout.(*os.File)
 	if noPager || !ok || !isTerminal(f) {
 		_, err := io.WriteString(x.stdout, text)
@@ -206,6 +209,20 @@ func showDocument(x cmdIO, d *apiv1.Document, noPager bool) error {
 	cmd.Env = append(os.Environ(), "LESS=", "LESSSECURE=1")
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = strings.NewReader(text), f, x.stderr
 	return cmd.Run()
+}
+
+// cleanLines is the text for a terminal (S-122): each line through textsafe.Clean (the lines and the tabs stay). The
+// state machine refuses control characters, but a node can give a text with a matching hash of its own.
+func cleanLines(s string) string {
+	lines := strings.Split(s, "\n")
+	for i, l := range lines {
+		parts := strings.Split(l, "\t")
+		for j, p := range parts {
+			parts[j] = textsafe.Clean(p)
+		}
+		lines[i] = strings.Join(parts, "\t")
+	}
+	return strings.Join(lines, "\n")
 }
 
 // isTerminal reports whether f is a character device (a terminal).
@@ -321,7 +338,7 @@ func adminConsentList(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x
 					req = "retired"
 				}
 				fmt.Fprintf(x.stdout, "%-30s %-12s v%d %s; %d accepted, %d waiting, %d restricted; %s\n", d.GetId(), d.GetType(),
-					d.GetVersion(), req, s.GetAccepted(), s.GetWaiting(), s.GetRestrictedDevices(), d.GetTitle())
+					d.GetVersion(), req, s.GetAccepted(), s.GetWaiting(), s.GetRestrictedDevices(), cleanLines(d.GetTitle()))
 			}
 			return nil
 		}
@@ -342,7 +359,7 @@ func adminConsentShow(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x
 				return err
 			}
 			d := r.GetDocument()
-			fmt.Fprintf(x.stdout, "%s (%s, version %d, hash %x)\n", d.GetTitle(), d.GetType(), d.GetVersion(), d.GetHash())
+			fmt.Fprintf(x.stdout, "%s (%s, version %d, hash %x)\n", cleanLines(d.GetTitle()), d.GetType(), d.GetVersion(), d.GetHash())
 			if !*missing {
 				for _, rec := range r.GetRecords() {
 					fmt.Fprintf(x.stdout, "  %s  %-8s %-20s v%d on %s\n", time.UnixMilli(rec.GetTimeMs()).Local().Format(time.DateTime),

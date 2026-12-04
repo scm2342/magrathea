@@ -1164,8 +1164,9 @@ release changes the state machine).
   (`accept <document> -hash`, `document require <doc> on -grace`), which the parser refuses; "120 characters" is
   checked as bytes. Fix: the texts with the flags first; "bytes". Done (0.35): `magrathea consent` also parses the
   flags after the document; the admin texts and `doc/admin/consent.md` have the flags first; `TestConsentFlagsAfterDocument`.
-- [ ] S-122 (low, P-I; C-05): `magrathea consent` prints the text of a document as it comes from the node; a node (A6)
+- [x] S-122 (low, P-I; C-05): `magrathea consent` prints the text of a document as it comes from the node; a node (A6)
   can give a text with a matching hash of its own and terminal escapes. Fix: `textsafe.Clean` before the terminal.
+  Done (0.35): `cleanLines` for each title and text of `magrathea consent` and `admin consent`; `TestShowDocumentClean`.
 - [ ] S-123 (low, P-AUTHZ; A-05): "enforce now" just after the top of the hour is undone by the next step (its time is
   before the enforcement). Fix: an enforced version is overdue at each time. Test: `internal/fsm`.
 - [ ] S-124 (low, P-PRIV; A-06): `GetDocument` returns each document, also a retired one or one of another group, to

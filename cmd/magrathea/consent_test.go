@@ -4,6 +4,7 @@ package main
 
 import (
 	"bytes"
+	"strings"
 	"testing"
 
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
@@ -42,5 +43,19 @@ func TestConsentFlagsAfterDocument(t *testing.T) {
 		if code := run(args, &out, &errb); code == 2 {
 			t.Errorf("%v: the usage (%s)", args, errb.String())
 		}
+	}
+}
+
+// TestShowDocumentClean (S-122, SR-2026-12-04b): a node can give a text with its own matching hash; the CLI prints
+// no terminal escape of it (the lines and the tabs stay).
+func TestShowDocumentClean(t *testing.T) {
+	var out bytes.Buffer
+	d := &apiv1.Document{Title: "T\x1b]0;owned\a", Text: "line 1\n\tline 2 \x1b[2J‮", Version: 1, Hash: []byte{1}}
+	if err := showDocument(cmdIO{stdout: &out}, d, true); err != nil {
+		t.Fatal(err)
+	}
+	s := out.String()
+	if strings.ContainsAny(s, "\x1b\a‮") || !strings.Contains(s, "line 1\n") || !strings.Contains(s, "line 2") {
+		t.Fatalf("the output: %q", s)
 	}
 }
