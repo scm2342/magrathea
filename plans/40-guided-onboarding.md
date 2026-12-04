@@ -187,12 +187,13 @@ refused) and `cluster` (the agent before the join on all devices) pass.
 
 Step d (2026-12-02): the engine runs in the Go core (`mobile/onboard.go`: OnboardStart, OnboardWait, OnboardAnswer,
 OnboardCancel, OnboardPending; JSON for the app), the join screen shows its questions; `PreferWeb` of the engine: with
-an edge, the login through the edge first (question 272). An access request continues after a stop (question 276):
-the agent keeps `access-request.json` and `ResumeAccess` polls again (also on Linux: the VM test `edge` stops the join
-and continues it). The login page opens in the default browser (`ACTION_VIEW`), not in a Custom Tab: the library
-`androidx.browser` is a new dependency, and the update of the Gradle lock needs `bwrap`, which the sandbox of the
-agent refuses (the owner can add it with the Kotlin tests of plan 38). The phone test with a real IdP waits for the
-owner (a row in plan 14).
+an edge, the login through the edge first (question 272). An access request continues after a stop (question 276): the
+agent keeps `access-request.json` and `ResumeAccess` polls again (also on Linux: the VM test `edge` stops the join and
+continues it). The login page opens in the default browser (`ACTION_VIEW`), not in a Custom Tab: the library
+`androidx.browser` is a new dependency, and the update of the Gradle lock needs `bwrap`, which the sandbox of the agent
+refuses (the owner can add it with the Kotlin tests of plan 38). Release 0.36 (2026-12-05, question 352): the owner
+updated the lock; the app opens the login page in a Custom Tab (`CustomTab.kt`, else the default browser). The phone
+test with a real IdP waits for the owner (a row in plan 14).
 
 A feature gate (plan 23) is necessary only when the server nodes get a new API: the service `Onboard` is local, and
 the server API of OIDC and of the access requests exists. If a step needs a new server API, it gets the gate

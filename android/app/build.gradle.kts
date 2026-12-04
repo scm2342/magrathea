@@ -60,4 +60,6 @@ dependencies {
     implementation("androidx.camera:camera-lifecycle:1.7.0")
     implementation("androidx.camera:camera-view:1.7.0")
     implementation("com.google.zxing:core:3.5.4")
+    // The login with an IdP in a Custom Tab (question 352): not in the WebView, which many IdPs refuse.
+    implementation("androidx.browser:browser:1.8.0")
 }

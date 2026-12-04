@@ -28,7 +28,8 @@ later, and all server nodes on release 0.10 or later.
    approval mode `approval`, or for an access request, an admin compares it and approves.
    - The login at the IdP: through the edge of your organization when it has one, else with a link back
      to the app on the phone (the IdP must accept it), else with a code for another device. The app opens the login
-     page in the browser of the phone; after the login, go back to the app: it continues by itself.
+     page in a Custom Tab of the browser of the phone (else in the browser); after the login, go back to the app: it
+     continues by itself.
    - An access request continues when the app opens again (it lives 7 days): the app shows the network and asks
      "Continue the request" (the code again, then the decision; no second request) or "Start again".
 3. "Continue", then "Connect" on the tab "Home": Android asks for the VPN permission once. The phone then has the
@@ -88,7 +89,11 @@ and the fingerprint character by character.
   the new release of the app before that date, else the phone gets no new certificate after it (refer to
   [Daily use](daily-use.md#the-status-of-your-device)).
 - **Account** (the tab "Settings"): the first credentials of the user (password and TOTP, and the recovery
-  codes), the login, the logout. The phone needs a login for the credentials and the admin functions.
+  codes), the login, the logout. The phone needs a login for the credentials and the admin functions. A user with
+  an account at an IdP has "Log in with <IdP>": the login page opens in a Custom Tab of the browser, and the IdP
+  sends it back to the app. When the network accepts no password and TOTP of Magrathea for the users of an IdP
+  (`oidc.local_credentials refused`), the screen offers only the login with the IdP. A user without a role sees
+  "This device needs no login" first: the device works without a session; "Set up a login anyway" shows the setup.
 - **Admin** (the tab "Admin"): "Add a device" makes a token for one new device of yours, valid 24
   hours, and shows its QR code (a user without the Admin tab finds it in the tab "Settings"). "Devices" lists the
   devices that wait: approve (or promote an auto-restricted device) or reject a device, with its verification code.
@@ -102,7 +107,8 @@ and the fingerprint character by character.
   `approver`, `viewer` or `debugger`. A warning comes first: the web GUI has all admin functions of the network and
   is made for a large screen. The app shows the pages of the web GUI of Linux ([Frontends](../frontends.md#the-web-gui))
   in its own screen, with the same session as the app: a login in one is a login in the other. The limits:
-  - No passkeys and no login with an IdP: log in with the password and the TOTP code. A change that needs a passkey
+  - No passkeys, and no login with an IdP in the web GUI: log in in Account (with the password and the TOTP code, or
+    with the IdP); the web GUI uses that session. A change that needs a passkey
     (the step-up policy `webauthn`) shows "approve it in the web GUI on a computer".
   - No page "This device": the tabs Home, Network and Settings have its functions.
   - A download (a join file, a backup, the files of an unmanaged device) opens the file picker of Android: you

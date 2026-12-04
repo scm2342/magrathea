@@ -316,6 +316,13 @@ the error text are in `internal/localcred` (the CLI on MIPS has no SQLite, `Test
 `TestLocalCredentials`, `TestLocalCredentialsInit` (fsm), `TestLocalCredentialsRefused` (admin, through the API),
 `TestCredentialsRefused` (gui).
 
+**Done (2026-12-05): the app** (questions 350 and 352). `Core.LoginIdp` (the loopback flow of `magrathea login -idp`
+on the phone; the listener opens the link) and `CancelIdpLogin`; the Account screen: "Log in with <IdP>" in a Custom
+Tab (`androidx.browser` 1.8.0; the owner updated the Gradle lock), no setup for a user of an IdP with `refused`, and
+"This device needs no login" first for a user without a role ("Set up a login anyway"). The guided onboarding also
+opens the login page in a Custom Tab now (plan 40; else the default browser). Tests: `TestCore` (the login with the
+IdP of oidctest); the check `android-emulator`. A phone test with a real IdP waits for the owner (plan 14).
+
 ## 3. OIDC without a central component (variant B)
 
 Magrathea supports OIDC without the edge; it is the default way of OIDC:

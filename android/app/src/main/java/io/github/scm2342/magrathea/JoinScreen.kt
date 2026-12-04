@@ -2,7 +2,6 @@ package io.github.scm2342.magrathea
 
 import android.content.Intent
 import android.net.VpnService
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
@@ -117,9 +116,9 @@ fun JoinScreen(app: MagratheaApp, shared: String, onJoined: () -> Unit) {
                 for (i in 0 until a.length()) {
                     val n = a.getJSONObject(i)
                     notices.add(n)
-                    // The login at the IdP: the browser (the core asks the node until the login is complete).
+                    // The login at the IdP: a Custom Tab (the core asks the node until the login is complete).
                     if (n.optString("url").isNotEmpty() && n.optString("code").isEmpty()) {
-                        runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(n.optString("url")))) }
+                        openLoginPage(context, n.optString("url"))
                     }
                 }
             }
@@ -150,7 +149,7 @@ fun JoinScreen(app: MagratheaApp, shared: String, onJoined: () -> Unit) {
                     val url = n.optString("url")
                     if (url.isNotEmpty()) {
                         OutlinedButton(onClick = {
-                            runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+                            openLoginPage(context, url)
                         }) { Text(if (n.optString("code").isEmpty()) "Open the login page" else "Open $url") }
                     }
                     if (n.optString("code").isNotEmpty()) CodeText("Code", n.optString("code"))

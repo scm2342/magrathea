@@ -3,6 +3,8 @@ package io.github.scm2342.magrathea
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -30,6 +32,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
+import io.github.scm2342.magrathea.mobile.IdpLoginListener
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -38,7 +41,7 @@ import org.json.JSONObject
 import java.text.DateFormat
 import java.util.Date
 
-/** The user of this device (plans/13): the first credentials, the login (password and TOTP), the logout. */
+/** The user of this device (plans/13): the first credentials, the login (password and TOTP, or the IdP), the logout. */
 @Composable
 fun AccountScreen(app: MagratheaApp, onChange: () -> Unit = {}, onBack: () -> Unit) {
     SecureScreen() // question 337: the TOTP secret and the recovery codes
@@ -53,6 +56,7 @@ fun AccountScreen(app: MagratheaApp, onChange: () -> Unit = {}, onBack: () -> Un
     var recovery by remember { mutableStateOf(false) }
     var totp by remember { mutableStateOf<JSONObject?>(null) }
     var codes by remember { mutableStateOf<List<String>>(emptyList()) }
+    var setupAnyway by remember { mutableStateOf(false) }
     fun run(op: () -> Unit) {
         busy = true
         scope.launch {
@@ -97,7 +101,44 @@ fun AccountScreen(app: MagratheaApp, onChange: () -> Unit = {}, onBack: () -> Un
                 visualTransformation = PasswordVisualTransformation(),
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
         }
+        // Question 350 and 352 (release 0.36): a user of an IdP logs in with the IdP (a Custom Tab, not the WebView);
+        // with oidc.local_credentials refused, there is no setup of a password and TOTP for such a user; a user without
+        // a role needs no login on this device.
+        val idp = w.optString("idpAccount")
+        val refused = idp.isNotEmpty() && w.optString("localCredentials") == "refused"
+        val roles = w.optJSONArray("roles")?.length() ?: 0
+        if (session == null && idp.isNotEmpty()) {
+            Button(enabled = !busy, onClick = {
+                val listener = object : IdpLoginListener {
+                    override fun open(url: String) {
+                        Handler(Looper.getMainLooper()).post {
+                            if (!openLoginPage(context, url)) {
+                                error = "No browser for the login with $idp."
+                                app.core.cancelIdpLogin()
+                            }
+                        }
+                    }
+                }
+                run { app.core.loginIdp(idp, listener) }
+            }) { Text("Log in with $idp") }
+            if (busy) {
+                OutlinedButton(onClick = { app.core.cancelIdpLogin() }) { Text("Cancel the login") }
+            }
+        }
         when {
+            refused && session == null -> {
+                Text("This network accepts no password and TOTP of Magrathea for a user of $idp: log in with $idp.")
+            }
+            refused -> {
+                val until = DateFormat.getDateTimeInstance().format(Date(session!!.optString("expiresMs").toLongOrNull() ?: 0))
+                Text("Logged in with $idp until $until.")
+                OutlinedButton(enabled = !busy, onClick = { run { app.core.logout() } }) { Text("Log out") }
+            }
+            !w.optBoolean("hasCredentials") && roles == 0 && !setupAnyway -> {
+                Text("This device needs no login: you have no role in the network, and the device works without a " +
+                    "session. A login is only for the admin functions.")
+                OutlinedButton(onClick = { setupAnyway = true }) { Text("Set up a login anyway") }
+            }
             !w.optBoolean("hasCredentials") -> {
                 Text("Set up your credentials: a password and a TOTP code of an authenticator app.")
                 val t = totp
