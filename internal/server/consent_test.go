@@ -2,11 +2,19 @@ package server
 
 import (
 	"context"
+	"encoding/hex"
+	"slices"
+	"strings"
 	"testing"
 	"time"
 
+	"connectrpc.com/connect"
+	"github.com/slackhq/nebula/cert"
+
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/ids"
+	"github.com/scm2342/magrathea/internal/pki"
 )
 
 // TestBundleDocuments (plan 47 §4.3): after a PutDocument, the configuration bundle of each device of a user names the
@@ -39,5 +47,60 @@ func TestBundleDocuments(t *testing.T) {
 	}
 	if n := snap.bundles[e.net.NodeID].GetDocuments(); len(n) != 0 {
 		t.Errorf("the documents of the node: %v", n)
+	}
+}
+
+// TestRestrictedBlocklist (S-111, SR-2026-12-04b): the step of the gate has the time of the hour of the freshness
+// statement, and the leader applies it later. A certificate with all groups that the device renewed in between is on
+// the blocklist too; the new certificate with only mg:restricted is not.
+func TestRestrictedBlocklist(t *testing.T) {
+	e := newEnv(t, time.Second)
+	ctx := context.Background()
+	if err := e.srv.ReportVersion(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	laptop := e.enroll(e.net.OwnerToken, "laptop")
+	if _, err := laptop.client.Renew(ctx, connect.NewRequest(&apiv1.RenewRequest{Operational: true})); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.srv.replicate(ctx, e.srv.issueLog()); err != nil {
+		t.Fatal(err)
+	}
+	// The restriction "began" just before the newest certificate: the hour of the step, applied after the renewal.
+	if _, err := e.state.Exec(`UPDATE devices SET consent_restricted_ms = (SELECT max(not_before_ms) FROM issued_certs
+		WHERE device_id = ?) + ? - 1000 WHERE id = ?`, laptop.id, pki.ClockTolerance.Milliseconds(), laptop.id); err != nil {
+		t.Fatal(err)
+	}
+	full, err := column(ctx, e.state, `SELECT hex(fingerprint) FROM issued_certs WHERE device_id = ? AND kind = 'operational'`, laptop.id)
+	if err != nil || len(full) == 0 {
+		t.Fatalf("operational certificates: %v %v", full, err)
+	}
+	blocked := func() []string {
+		bl, err := e.srv.blocklist(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, fp := range bl {
+			out = append(out, strings.ToUpper(hex.EncodeToString(fp)))
+		}
+		return out
+	}
+	for _, fp := range full {
+		if !slices.Contains(blocked(), fp) {
+			t.Errorf("the certificate %s with all groups of a restricted device is not on the blocklist", fp)
+		}
+	}
+	r, err := laptop.client.Renew(ctx, connect.NewRequest(&apiv1.RenewRequest{Operational: true}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c, _, err := cert.UnmarshalCertificateFromPEM(r.Msg.GetCerts().GetOperationalCert())
+	if err != nil || !slices.Equal(c.Groups(), []string{"mg:restricted"}) {
+		t.Fatalf("the certificate of the restricted device: %v %v", c, err)
+	}
+	fp, _ := c.Fingerprint()
+	if slices.Contains(blocked(), strings.ToUpper(fp)) {
+		t.Error("the certificate with only mg:restricted is on the blocklist")
 	}
 }

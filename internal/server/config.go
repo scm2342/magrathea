@@ -19,7 +19,6 @@ import (
 	"github.com/scm2342/magrathea/internal/fsm"
 	"github.com/scm2342/magrathea/internal/manifest"
 	"github.com/scm2342/magrathea/internal/nebulacfg"
-	"github.com/scm2342/magrathea/internal/pki"
 	"github.com/scm2342/magrathea/internal/policy"
 	"github.com/scm2342/magrathea/internal/statemodel"
 	"go.yaml.in/yaml/v3"
@@ -396,13 +395,15 @@ func (s *Server) blocklist(ctx context.Context) ([][]byte, error) {
 			}
 		}
 	}
-	// A device that the gate of the documents restricted (release 0.35, plan 47 §4.4): its operational certificates
-	// of before the restriction are blocked (the issue backdates not_before by the clock tolerance); the new
-	// certificate has only mg:restricted.
+	// A device that the gate of the documents restricted (release 0.35, plan 47 §4.4): each operational certificate
+	// that has another group than mg:restricted is blocked (S-111: by the groups, not by the time: the step has the
+	// time of the hour of the freshness statement, and a renewal before its apply has all groups).
 	rows, err = s.cfg.State.QueryContext(ctx, `SELECT c.fingerprint FROM issued_certs c JOIN devices d ON d.id = c.device_id
 		WHERE (d.state = 'revoked' OR c.key_epoch < d.key_epoch OR (d.state IN ('suspended', 'lapsed') AND c.kind = 'operational')
-			OR (d.consent_restricted_ms IS NOT NULL AND c.kind = 'operational' AND c.not_before_ms < d.consent_restricted_ms - ?))
-		AND c.not_after_ms > ?`, pki.ClockTolerance.Milliseconds(), now)
+			OR (d.consent_restricted_ms IS NOT NULL AND c.kind = 'operational' AND NOT (
+				EXISTS (SELECT 1 FROM issued_cert_groups g WHERE g.fingerprint = c.fingerprint AND g.group_name = ?)
+				AND NOT EXISTS (SELECT 1 FROM issued_cert_groups g WHERE g.fingerprint = c.fingerprint AND g.group_name <> ?))))
+		AND c.not_after_ms > ?`, policy.GroupRestricted, policy.GroupRestricted, now)
 	if err != nil {
 		return nil, err
 	}
@@ -415,7 +416,12 @@ func (s *Server) blocklist(ctx context.Context) ([][]byte, error) {
 		set[string(fp)] = fp
 	}
 	rows.Close()
-	if len(devices) > 0 {
+	// The certificates of this node that are not replicated yet (S-111): the same rule for a restricted device.
+	restricted, err := column(ctx, s.cfg.State, `SELECT id FROM devices WHERE consent_restricted_ms IS NOT NULL`)
+	if err != nil {
+		return nil, err
+	}
+	if len(devices) > 0 || len(restricted) > 0 {
 		rows, err = s.cfg.Local.QueryContext(ctx, `SELECT payload FROM local_issued_certs`)
 		if err != nil {
 			return nil, err
@@ -432,6 +438,10 @@ func (s *Server) blocklist(ctx context.Context) ([][]byte, error) {
 			}
 			if d, ok := devices[c.GetDeviceId()]; ok && (d.revoked || c.GetKeyEpoch() < d.epoch ||
 				(d.suspended && c.GetKind() == "operational")) {
+				set[string(c.GetFingerprint())] = c.GetFingerprint()
+			}
+			if c.GetKind() == "operational" && slices.Contains(restricted, c.GetDeviceId()) &&
+				!slices.Equal(c.GetGroups(), []string{policy.GroupRestricted}) {
 				set[string(c.GetFingerprint())] = c.GetFingerprint()
 			}
 		}

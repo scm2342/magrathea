@@ -1116,11 +1116,12 @@ on `main` (not released); S-114 is also in the released mode `auto-restricted` (
 `.cache/security-round/SR-2026-12-04b/`. Recommended to the owner before v0.35.0: `fuzz-long` and `vm-test chaos` (the
 release changes the state machine).
 
-- [ ] S-111 (high, P-AUTHZ; A-01, B-02): the gate of the documents sets `consent_restricted_ms` to the hour of the
+- [x] S-111 (high, P-AUTHZ; A-01, B-02): the gate of the documents sets `consent_restricted_ms` to the hour of the
   freshness statement (`freshness.Hour`), and the blocklist blocks only the operational certificates with `not_before`
   before it minus the clock tolerance. A device that renews between the top of the hour and the step keeps a
   certificate with all its groups for its lifetime. Fix: block each operational certificate of a restricted device
   whose groups (`issued_cert_groups`) are not exactly `mg:restricted`. Test: a renewal after the hour, before the step.
+  Done (0.35): the clause by the groups in the state and in the local issue log; `TestRestrictedBlocklist`.
 - [ ] S-112 (medium, P-I; C-01, B-01): `X-Magrathea-Instance` (S-110) is on each answer that passes the `Host` check,
   also the 404 outside the base and the 403 without the cookie: another OS user reads the key and answers the updates
   of a stopped GUI with it. Fix: the header only on answers to requests with the cookie. Test: no header without it.

@@ -533,8 +533,9 @@ the sign purpose `consent`, the device feature `device/consent`, `internal/conse
   device documents of the grants).
 - No own feature `check/consent`: the operations need `op/78`; the bundle has the documents and the server nodes accept
   `mg:restricted` only when the network has a document (the state, the same on each node).
-- The blocklist of a restricted device: its operational certificates with `not_before` before the restriction minus
-  the clock tolerance (the issue backdates `not_before` by it); the new certificate has only `mg:restricted`.
+- The blocklist of a restricted device: each operational certificate with another group than `mg:restricted` (S-111,
+  SR-2026-12-04b: first by `not_before`, but the step has the time of the hour, and a renewal before its apply kept all
+  groups); also the certificates of the local issue log that are not replicated yet.
 - `device/consent` is the first device feature: when an admin enables it (or the quota and the grace period pass),
   an agent before 0.35 gets no certificate (plan 23). The minimal build `magrathea-agent` reports it but has no
   `magrathea consent`: its user accepts on another device.
