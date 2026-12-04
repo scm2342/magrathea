@@ -132,6 +132,17 @@ fun JoinScreen(app: MagratheaApp, shared: String, onJoined: () -> Unit) {
     }
     Column(Modifier.padding(16.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Join a network", style = MaterialTheme.typography.headlineSmall)
+        // Release 0.34: Android started the VPN before the join ("Always-on VPN" stays after "Clear storage").
+        if (app.startedWithoutNetwork) {
+            WarningCard("Other apps may have no internet") {
+                Text("Android started the VPN of Magrathea, but this phone has not joined a network. When \"Block " +
+                    "connections without VPN\" is on for Magrathea, other apps have no internet until the join and " +
+                    "\"Connect\". The join itself works. Android keeps the setting after \"Clear storage\".")
+                OutlinedButton(onClick = { context.startActivity(Intent(Settings.ACTION_VPN_SETTINGS)) }) {
+                    Text("VPN settings")
+                }
+            }
+        }
         for (n in notices) {
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {

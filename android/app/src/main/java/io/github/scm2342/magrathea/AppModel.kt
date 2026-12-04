@@ -34,6 +34,14 @@ class AppModel(application: Application) : AndroidViewModel(application) {
     var who by mutableStateOf<JSONObject?>(null)
         private set
 
+    /** The switches of Android (release 0.34): read, "Always-on VPN", "Block connections without VPN". */
+    var switchesKnown by mutableStateOf(false)
+        private set
+    var alwaysOn by mutableStateOf(false)
+        private set
+    var block by mutableStateOf(false)
+        private set
+
     /** A change of the user (the login, the logout): the tabs read the roles again. */
     var tick by mutableIntStateOf(0)
         private set
@@ -107,6 +115,8 @@ class AppModel(application: Application) : AndroidViewModel(application) {
 
     private suspend fun load() {
         running = app.vpn != null
+        app.readKillSwitch()
+        app.killSwitch.let { (k, a, b) -> switchesKnown = k; alwaysOn = a; block = b }
         if (!enrolled) return
         withContext(Dispatchers.IO) {
             try {

@@ -1,6 +1,9 @@
 package io.github.scm2342.magrathea
 
 import android.app.Application
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import io.github.scm2342.magrathea.mobile.Core
 import java.io.File
 
@@ -12,6 +15,29 @@ class MagratheaApp : Application() {
     /** The running VpnService, or null. */
     @Volatile
     var vpn: MagratheaVpnService? = null
+
+    /**
+     * Release 0.34: Android started the VPN ("Always-on VPN"), but this phone has not joined a network. With "Block
+     * connections without VPN", the other apps have no internet until the join; the join screen says it.
+     */
+    var startedWithoutNetwork by mutableStateOf(false)
+
+    private val prefs by lazy { getSharedPreferences("killswitch", MODE_PRIVATE) }
+
+    /** The switches of Android at the last read (release 0.34): known, Always-on VPN, Block connections without VPN. */
+    val killSwitch: Triple<Boolean, Boolean, Boolean>
+        get() = Triple(prefs.getBoolean("known", false), prefs.getBoolean("alwaysOn", false), prefs.getBoolean("block", false))
+
+    /** Read the switches of Android from the running VPN; they stay for the time without the VPN. */
+    fun readKillSwitch() {
+        val v = vpn ?: return
+        val (known, alwaysOn, block) = killSwitch
+        val a = v.isAlwaysOn
+        val b = v.isLockdownEnabled
+        if (!known || a != alwaysOn || b != block) {
+            prefs.edit().putBoolean("known", true).putBoolean("alwaysOn", a).putBoolean("block", b).apply()
+        }
+    }
 
     override fun onCreate() {
         super.onCreate()

@@ -1020,3 +1020,8 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      magrathea (the users and capabilities of the systemd units); the switch through the file `disconnected` (the
      supervisor stops and starts Nebula, the agent waits). Not the model of `magrathea up` (one user), not two OpenRC
      services (the agent can not stop a service).
+311. ~~The kill switch of Android in the app~~ (28): **Decision (2026-12-04, the owner):** the app reads "Always-on
+     VPN" and "Block connections without VPN" from its running VPN, shows them, shows the hint only for a switch that
+     is off, asks before "Disconnect", warns at "Forget network" and on the join screen when Android started the VPN
+     before a join (bug report of 2026-12-04, after "Clear storage"); in release 0.34. The report of the switches to
+     the admin goes into release 0.35 (the recommendation).

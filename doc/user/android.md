@@ -67,8 +67,13 @@ and the fingerprint character by character.
 ## Use
 
 - **Always-on VPN and kill switch**: in the settings of Android, "VPN", Magrathea: "Always-on VPN" starts the app
-  after a reboot; "Block connections without VPN" is the kill switch. The app can not turn them on itself; when
-  the network needs a kill switch, the tab "Home" shows a hint.
+  after a reboot; "Block connections without VPN" is the kill switch. The app can not turn them on itself. From
+  release 0.34, the tab "Home" shows both switches while the VPN runs; when the network needs a kill switch and a
+  switch is off, the tab "Home" shows a hint with the button "VPN settings". With "Block connections without VPN"
+  on, other apps have no internet while Magrathea is disconnected: "Disconnect" asks first, and the tab "Home" says
+  it. Android keeps both switches after "Forget network" and after "Clear storage" (only an uninstall removes them):
+  when Android starts the VPN before a join, the join screen says that other apps can have no internet until the
+  join and "Connect".
 - **Exit node**: the tab "Home" lists the exit nodes of the offer; the choice is the same as `magrathea exit`.
   With the full tunnel, the local network stays local unless the setting `exit.local_network` is `block`.
 - **Network settings** (the tab "Settings"): the same settings as `magrathea settings` (simple, and advanced

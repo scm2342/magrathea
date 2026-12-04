@@ -7,6 +7,7 @@ import android.content.Intent
 import android.hardware.biometrics.BiometricManager
 import android.hardware.biometrics.BiometricPrompt
 import android.os.CancellationSignal
+import android.provider.Settings
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -18,6 +19,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -31,6 +33,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import io.github.scm2342.magrathea.mobile.Mobile
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -100,6 +103,15 @@ fun ForgetScreen(app: MagratheaApp, model: AppModel, onBack: () -> Unit) {
         ScreenHeader("Forget network", onBack)
         Text("The device is revoked in the network $network, and the app deletes its keys, certificates and " +
             "configuration. A new join is necessary to use a network again.")
+        // Release 0.34: the switch of Android stays after "Forget network".
+        Mobile.disconnectNotice(model.block).takeIf { it.isNotEmpty() }?.let { text ->
+            WarningCard("Other apps will have no internet") {
+                Text(text)
+                OutlinedButton(onClick = { context.startActivity(Intent(Settings.ACTION_VPN_SETTINGS)) }) {
+                    Text("VPN settings")
+                }
+            }
+        }
         OutlinedTextField(value = typed, onValueChange = { typed = it }, label = { Text("Type the name of the network") },
             singleLine = true, modifier = Modifier.fillMaxWidth())
         error?.let { ErrorText(it) }

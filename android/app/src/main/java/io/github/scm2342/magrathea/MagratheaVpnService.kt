@@ -25,6 +25,14 @@ class MagratheaVpnService : VpnService() {
             stopSelf()
             return START_NOT_STICKY
         }
+        // Release 0.34: Android starts the VPN also before a join ("Always-on VPN", for example after "Clear storage":
+        // the settings of Android stay). Without a network there is no VPN; the join screen explains the blocked traffic.
+        if (!app.core.enrolled()) {
+            Log.w(KeystorePlatform.TAG, "the VPN was started, but this device has not joined a network")
+            app.startedWithoutNetwork = true
+            stopSelf()
+            return START_NOT_STICKY
+        }
         // Not on the main thread: the start can renew the certificate first (up to 15 s, the core), and the main
         // thread must stay free (bug report of 2026-12-01).
         Thread {
@@ -48,6 +56,8 @@ class MagratheaVpnService : VpnService() {
         running = true
         lastError = null
         app.vpn = this
+        app.startedWithoutNetwork = false
+        app.readKillSwitch()
         watchUnderlay()
     }
 

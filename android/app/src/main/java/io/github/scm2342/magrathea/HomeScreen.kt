@@ -15,11 +15,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -49,7 +51,14 @@ fun HomeTab(app: MagratheaApp, model: AppModel) {
         if (r.resultCode == android.app.Activity.RESULT_OK) start()
         model.refresh()
     }
-    fun connect(on: Boolean) {
+    // Release 0.34: the question before "Disconnect" when "Block connections without VPN" is on.
+    var confirmOff by remember { mutableStateOf(false) }
+    fun vpnSettings() = context.startActivity(Intent(Settings.ACTION_VPN_SETTINGS))
+    fun connect(on: Boolean, confirmed: Boolean = false) {
+        if (!on && !confirmed && model.running && model.block) {
+            confirmOff = true
+            return
+        }
         if (on) {
             model.switchError = null
             val i = VpnService.prepare(context)
@@ -61,6 +70,20 @@ fun HomeTab(app: MagratheaApp, model: AppModel) {
             }
         }
         model.refresh()
+    }
+    if (confirmOff) {
+        AlertDialog(
+            onDismissRequest = { confirmOff = false },
+            title = { Text("Disconnect?") },
+            text = { Text(Mobile.disconnectNotice(true)) },
+            confirmButton = { TextButton(onClick = { confirmOff = false; connect(false, confirmed = true) }) { Text("Disconnect") } },
+            dismissButton = {
+                Row {
+                    TextButton(onClick = { confirmOff = false; vpnSettings() }) { Text("VPN settings") }
+                    TextButton(onClick = { confirmOff = false }) { Text("Cancel") }
+                }
+            },
+        )
     }
     val s = model.status
     val v = model.vpn
@@ -99,13 +122,16 @@ fun HomeTab(app: MagratheaApp, model: AppModel) {
                 Text("Log in: the tab Settings, Account.")
             }
         }
-        if (v?.optBoolean("kill_switch") == true && running) {
-            WarningCard("Turn on the kill switch") {
-                Text("This network wants all traffic through the exit node. Turn on \"Always-on VPN\" and " +
-                    "\"Block connections without VPN\" for Magrathea in the settings of Android.")
-                OutlinedButton(onClick = { context.startActivity(Intent(Settings.ACTION_VPN_SETTINGS)) }) {
-                    Text("VPN settings")
-                }
+        // Release 0.34: the switches of Android, read from the running VPN (the app can not set them).
+        if (running && model.switchesKnown) {
+            StatusLine(Icons.Info, "Android: Always-on VPN ${onOff(model.alwaysOn)}, " +
+                "block connections without VPN ${onOff(model.block)}")
+        }
+        Mobile.killSwitchNotice(v?.optBoolean("kill_switch") == true, running, model.switchesKnown, model.alwaysOn,
+            model.block).takeIf { it.isNotEmpty() }?.let { text ->
+            WarningCard(if (running) "Turn on the kill switch" else "Other apps have no internet") {
+                Text(text)
+                OutlinedButton(onClick = ::vpnSettings) { Text("VPN settings") }
             }
         }
         s?.optJSONObject("exit")?.let { e -> ExitSection(app, e, running) { model.refresh() } }
@@ -119,6 +145,8 @@ fun HomeTab(app: MagratheaApp, model: AppModel) {
         }
     }
 }
+
+private fun onOff(b: Boolean) = if (b) "on" else "off"
 
 /** The summary of the tunnels in the status card: the peers direct and through a relay, and the exit node. */
 @Composable

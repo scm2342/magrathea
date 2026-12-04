@@ -45,7 +45,13 @@ The second platform (ADR-0013): an Android app with the Nebula core and the agen
   socket) out of the tunnel (no routing loop, plan 10; Nebula has no hook for `protect()`, spike exit-node). Thus,
   the core talks to the API of the server nodes on their underlay endpoints. The kill switch is the "always-on
   VPN" and "block connections without VPN" of Android: the app shows how to turn them on; it can not turn them on
-  itself.
+  itself. Release 0.34 (question 311): the app reads both switches from its running VPN (`isAlwaysOn`,
+  `isLockdownEnabled`), shows them on the tab "Home" and keeps the last values in its preferences. The hint for the
+  kill switch shows only the switches that are off. With "block connections without VPN" on, "Disconnect" asks
+  first, and "Forget network" and the tab "Home" (disconnected) say that other apps have no internet. When Android
+  starts the VPN before a join (the switches stay after "Clear storage"), the service stops and the join screen
+  explains the blocked traffic. The texts come from the core (`KillSwitchNotice`, `DisconnectNotice`). Release 0.35:
+  the device reports the two switches, and the admin sees them in the device list (information only, ADR-0014).
 - **Join**: a join file (open with, share) or an `MGJ1:` QR code (camera, a free QR library, ADR-0039).
 - **UI**: "This device" (state, addresses, server nodes, certificates, DNS, exit node), settings (simple and
   advanced mode, plan 24), the exit node selection, the login of the user (password and TOTP; plan 13).
