@@ -168,4 +168,11 @@ message WhoAmIResponse {
   // this device (it belongs to another user, or it is not active): the reason. The frontends show the admin pages
   // read-only; the server checks each change anyway.
   string read_only_reason = 19;
+  // Release 0.36 (plan 32 §2.11): the setting oidc.local_credentials (refused, permitted); the IdP of the account of
+  // the user (users.idp_id; idp above needs a login with the IdP); and whether the user has a password, a TOTP secret
+  // or recovery codes (has_credentials also counts the passkeys). With refused and an IdP account, the frontends do
+  // not offer the setup of a password and TOTP: the user logs in with the IdP.
+  string local_credentials = 20;
+  string idp_account = 21;
+  bool has_local_credentials = 22;
 }

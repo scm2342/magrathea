@@ -128,6 +128,16 @@ limit.</p>
   <label>oidc.role_device <select name="mode"><option{{if eq .OidcRoleDevice "role-waits"}} selected{{end}}>role-waits</option><option{{if eq .OidcRoleDevice "device-waits"}} selected{{end}}>device-waits</option><option{{if eq .OidcRoleDevice "none"}} selected{{end}}>none</option></select></label>
   <button type="submit">Review</button>
 </form>
+<h3>A password and TOTP for the users of an IdP</h3>
+<p class="dim">With <code>refused</code> (a new network, release 0.36), a user with an IdP account logs in only with
+the IdP: its MFA and its offboarding apply. Passkeys stay for the step-up. A network of an older release keeps
+<code>permitted</code>; <code>refused</code> is recommended. If the IdP fails, only a local user (without an IdP
+account) can log in: keep a local owner. Users of an IdP with a password or TOTP now: {{.IdpUsersWithLocalCredentials}}
+(Users, "Remove the password and TOTP").</p>
+<form method="post" action="{{base}}/advanced/oidc-local-credentials" class="panel inline">
+  <label>oidc.local_credentials <select name="mode"><option{{if eq .OidcLocalCredentials "refused"}} selected{{end}}>refused</option><option{{if eq .OidcLocalCredentials "permitted"}} selected{{end}}>permitted</option></select></label>
+  <button type="submit">Review</button>
+</form>
 <h3>Identity rules</h3>
 <p class="dim">Which claims Magrathea keeps (<code>keep</code>), who is denied, the groups (<code>grant</code>) and the mode
 and the profile of a new device (<code>enroll</code>), with CEL (plan 32 §7.4; the guide for admins, "Users"). Without an

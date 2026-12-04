@@ -876,6 +876,10 @@ func Op(m any) *raftv1.Operation {
 		return &raftv1.Operation{Op: &raftv1.Operation_EnforceDocument{EnforceDocument: v}}
 	case *raftv1.SetOidcRoleDevice:
 		return &raftv1.Operation{Op: &raftv1.Operation_SetOidcRoleDevice{SetOidcRoleDevice: v}}
+	case *raftv1.SetOidcLocalCredentials:
+		return &raftv1.Operation{Op: &raftv1.Operation_SetOidcLocalCredentials{SetOidcLocalCredentials: v}}
+	case *raftv1.RemoveLocalCredentials:
+		return &raftv1.Operation{Op: &raftv1.Operation_RemoveLocalCredentials{RemoveLocalCredentials: v}}
 	case *raftv1.ConfirmOidcDevice:
 		return &raftv1.Operation{Op: &raftv1.Operation_ConfirmOidcDevice{ConfirmOidcDevice: v}}
 	case *raftv1.SetPathReports:

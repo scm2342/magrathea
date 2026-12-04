@@ -11,6 +11,7 @@ import (
 	"crypto/rand"
 	"encoding/base32"
 	"errors"
+	"github.com/scm2342/magrathea/internal/localcred"
 	"html/template"
 	"net/http"
 	"time"
@@ -31,6 +32,9 @@ type pendingCredentials struct {
 }
 
 type credentialsView struct {
+	// RefusedIdp (release 0.36, plan 32 §2.11): the network refuses a password and TOTP for this user of an IdP: the
+	// page offers no setup and names the IdP.
+	RefusedIdp               string
 	HasCredentials, LoggedIn bool
 	Login, Account           string
 	MinPassword              int
@@ -57,6 +61,9 @@ func (s *Server) credentialsView(r *http.Request) (*pageData, *credentialsView) 
 		MinPassword: credential.MinPassword, Account: d.Who.GetLogin()}
 	if d.Who.GetNetworkName() != "" {
 		v.Account += "@" + d.Who.GetNetworkName()
+	}
+	if d.Who.GetLocalCredentials() == localcred.Refused {
+		v.RefusedIdp = d.Who.GetIdpAccount()
 	}
 	return d, v
 }
@@ -87,6 +94,9 @@ func (s *Server) credentialsStart(w http.ResponseWriter, r *http.Request) {
 	d, v := s.credentialsView(r)
 	p := &pendingCredentials{setup: !v.HasCredentials, created: s.o.Now()}
 	switch {
+	case v.RefusedIdp != "":
+		fail(w, r, back, localcred.RefusedText(v.RefusedIdp)+"; nothing changed.")
+		return
 	case v.HasCredentials && !v.LoggedIn:
 		fail(w, r, "/login?next=/credentials", "Log in first: you have credentials already.")
 		return

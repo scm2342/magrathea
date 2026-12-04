@@ -1183,8 +1183,15 @@ type WhoAmIResponse struct {
 	// this device (it belongs to another user, or it is not active): the reason. The frontends show the admin pages
 	// read-only; the server checks each change anyway.
 	ReadOnlyReason string `protobuf:"bytes,19,opt,name=read_only_reason,json=readOnlyReason,proto3" json:"read_only_reason,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// Release 0.36 (plan 32 §2.11): the setting oidc.local_credentials (refused, permitted); the IdP of the account of
+	// the user (users.idp_id; idp above needs a login with the IdP); and whether the user has a password, a TOTP secret
+	// or recovery codes (has_credentials also counts the passkeys). With refused and an IdP account, the frontends do
+	// not offer the setup of a password and TOTP: the user logs in with the IdP.
+	LocalCredentials    string `protobuf:"bytes,20,opt,name=local_credentials,json=localCredentials,proto3" json:"local_credentials,omitempty"`
+	IdpAccount          string `protobuf:"bytes,21,opt,name=idp_account,json=idpAccount,proto3" json:"idp_account,omitempty"`
+	HasLocalCredentials bool   `protobuf:"varint,22,opt,name=has_local_credentials,json=hasLocalCredentials,proto3" json:"has_local_credentials,omitempty"`
+	unknownFields       protoimpl.UnknownFields
+	sizeCache           protoimpl.SizeCache
 }
 
 func (x *WhoAmIResponse) Reset() {
@@ -1350,6 +1357,27 @@ func (x *WhoAmIResponse) GetReadOnlyReason() string {
 	return ""
 }
 
+func (x *WhoAmIResponse) GetLocalCredentials() string {
+	if x != nil {
+		return x.LocalCredentials
+	}
+	return ""
+}
+
+func (x *WhoAmIResponse) GetIdpAccount() string {
+	if x != nil {
+		return x.IdpAccount
+	}
+	return ""
+}
+
+func (x *WhoAmIResponse) GetHasLocalCredentials() bool {
+	if x != nil {
+		return x.HasLocalCredentials
+	}
+	return false
+}
+
 var File_magrathea_api_v1_auth_proto protoreflect.FileDescriptor
 
 const file_magrathea_api_v1_auth_proto_rawDesc = "" +
@@ -1427,7 +1455,7 @@ const file_magrathea_api_v1_auth_proto_rawDesc = "" +
 	"\x16totp_confirmation_code\x18\x02 \x01(\tR\x14totpConfirmationCode\x12U\n" +
 	"\x15webauthn_registration\x18\x03 \x01(\v2 .magrathea.api.v1.WebAuthnResultR\x14webauthnRegistration\"\x1a\n" +
 	"\x18SetOwnCredentialResponse\"\x0f\n" +
-	"\rWhoAmIRequest\"\xc0\x05\n" +
+	"\rWhoAmIRequest\"\xc2\x06\n" +
 	"\x0eWhoAmIResponse\x12\x17\n" +
 	"\auser_id\x18\x01 \x01(\tR\x06userId\x12\x14\n" +
 	"\x05login\x18\x02 \x01(\tR\x05login\x12\x14\n" +
@@ -1448,7 +1476,11 @@ const file_magrathea_api_v1_auth_proto_rawDesc = "" +
 	"\x03idp\x18\x10 \x01(\tR\x03idp\x12'\n" +
 	"\x10idp_login_due_ms\x18\x11 \x01(\x03R\ridpLoginDueMs\x12\x1b\n" +
 	"\tidp_lapse\x18\x12 \x01(\tR\bidpLapse\x12(\n" +
-	"\x10read_only_reason\x18\x13 \x01(\tR\x0ereadOnlyReason2\xba\a\n" +
+	"\x10read_only_reason\x18\x13 \x01(\tR\x0ereadOnlyReason\x12+\n" +
+	"\x11local_credentials\x18\x14 \x01(\tR\x10localCredentials\x12\x1f\n" +
+	"\vidp_account\x18\x15 \x01(\tR\n" +
+	"idpAccount\x122\n" +
+	"\x15has_local_credentials\x18\x16 \x01(\bR\x13hasLocalCredentials2\xba\a\n" +
 	"\vAuthService\x12i\n" +
 	"\x10GetCredentialKey\x12).magrathea.api.v1.GetCredentialKeyRequest\x1a*.magrathea.api.v1.GetCredentialKeyResponse\x12H\n" +
 	"\x05Login\x12\x1e.magrathea.api.v1.LoginRequest\x1a\x1f.magrathea.api.v1.LoginResponse\x12K\n" +

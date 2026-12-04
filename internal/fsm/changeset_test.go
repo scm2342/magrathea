@@ -276,6 +276,10 @@ func ops(list ...any) []*raftv1.Operation {
 			op = &raftv1.Operation{Op: &raftv1.Operation_RetireDocument{RetireDocument: v}}
 		case *raftv1.EnforceDocument:
 			op = &raftv1.Operation{Op: &raftv1.Operation_EnforceDocument{EnforceDocument: v}}
+		case *raftv1.SetOidcLocalCredentials:
+			op = &raftv1.Operation{Op: &raftv1.Operation_SetOidcLocalCredentials{SetOidcLocalCredentials: v}}
+		case *raftv1.RemoveLocalCredentials:
+			op = &raftv1.Operation{Op: &raftv1.Operation_RemoveLocalCredentials{RemoveLocalCredentials: v}}
 		case *raftv1.Operation:
 			op = v
 		default:

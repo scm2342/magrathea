@@ -180,3 +180,19 @@ func TestWebhookGUI(t *testing.T) {
 		t.Fatalf("remove: %v", e.f.lastOp())
 	}
 }
+
+// TestCredentialsRefused (release 0.36, plan 32 §2.11): with oidc.local_credentials refused, the page offers a user of
+// an IdP no password and TOTP, names the IdP, and refuses the setup.
+func TestCredentialsRefused(t *testing.T) {
+	e := newEnv(t)
+	e.login()
+	e.f.noCredentials, e.f.refusedIdp = true, "corp"
+	body := e.req("GET", "/credentials", nil, nil).Body.String()
+	if strings.Contains(body, "Set up your credentials") || !strings.Contains(body, "log in with corp") {
+		t.Errorf("the page for a user of an IdP:\n%s", body)
+	}
+	w := e.req("POST", "/credentials/start", url.Values{"password": {"a long password 1"}, "password2": {"a long password 1"}}, nil)
+	if loc := w.Header().Get("Location"); !strings.Contains(loc, "nothing+changed") || !strings.Contains(loc, "corp") {
+		t.Errorf("the setup of a user of an IdP: %d %s", w.Code, loc)
+	}
+}

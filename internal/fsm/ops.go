@@ -173,6 +173,10 @@ func (c *changeSet) operation(ctx context.Context, op *raftv1.Operation) error {
 		return c.enforceDocument(ctx, o.EnforceDocument)
 	case *raftv1.Operation_SetOidcRoleDevice:
 		return c.setOidcRoleDevice(ctx, o.SetOidcRoleDevice)
+	case *raftv1.Operation_SetOidcLocalCredentials:
+		return c.setOidcLocalCredentials(ctx, o.SetOidcLocalCredentials)
+	case *raftv1.Operation_RemoveLocalCredentials:
+		return c.removeLocalCredentials(ctx, o.RemoveLocalCredentials)
 	case *raftv1.Operation_ConfirmOidcDevice:
 		return c.confirmOidcDevice(ctx, o.ConfirmOidcDevice)
 	case *raftv1.Operation_SetPathReports:

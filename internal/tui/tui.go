@@ -161,7 +161,13 @@ func (m *model) merge(s *snapshot) {
 // session.
 func (m *model) needLogin() bool {
 	w := m.data.who
-	return w != nil && w.GetHasCredentials() && canRead(w.GetRoles()) && !m.loggedIn()
+	return w != nil && canLogin(w) && canRead(w.GetRoles()) && !m.loggedIn()
+}
+
+// canLogin: the user has credentials, or an IdP account (release 0.36, plan 32 §2.11: with oidc.local_credentials
+// refused, the login with the IdP is the only one).
+func canLogin(w *apiv1.WhoAmIResponse) bool {
+	return w.GetHasCredentials() || w.GetIdpAccount() != ""
 }
 
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -286,7 +292,7 @@ func (m *model) updateKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 		m.notice = ""
 		return m, m.refresh()
 	case "L":
-		if m.data.who.GetHasCredentials() {
+		if canLogin(m.data.who) {
 			m.login, m.skipped = newLoginForm(m.data.who.GetLogin(), m.data.who.GetIdps()), false
 			return m, textinput.Blink
 		}

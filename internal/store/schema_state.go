@@ -1108,6 +1108,12 @@ var stateMigrations = []Migration{
 		`ALTER TABLE devices ADD COLUMN consent_restricted_ms INTEGER`,
 		`ALTER TABLE networks ADD COLUMN consent_step_ms INTEGER NOT NULL DEFAULT 0`,
 	)},
+	// Release 0.36 (plan 32 §2.11, question 349): oidc.local_credentials; a network of an older release keeps
+	// permitted (as before), a new network gets refused from InitNetwork.
+	{Version: 58, Name: "oidc local credentials", Up: execAll(
+		`ALTER TABLE networks ADD COLUMN oidc_local_credentials TEXT NOT NULL DEFAULT 'permitted'
+			CHECK (oidc_local_credentials IN ('refused', 'permitted'))`,
+	)},
 }
 
 // looserCheck replaces the text of a CHECK in the schema of a table with a less strict CHECK (writable_schema).

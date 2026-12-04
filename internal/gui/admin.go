@@ -630,6 +630,10 @@ func (s *Server) userAction(w http.ResponseWriter, r *http.Request) {
 			"names user:"+u.GetLogin()+" must change first.", admin.Op(&raftv1.RemoveUser{UserId: u.GetId()}))
 	case "idp":
 		s.userIdp(w, r, u)
+	case "remove-credentials": // release 0.36 (plan 32 §2.11): a user of an IdP
+		s.change(w, r, back, "Remove the password and TOTP of "+u.GetLogin(), "The password, the TOTP secret and the "+
+			"recovery codes of Magrathea go; the user logs in with the IdP. The passkeys stay. This can not be "+
+			"rolled back.", admin.Op(&raftv1.RemoveLocalCredentials{UserId: u.GetId()}))
 	case "roles":
 		roles := formRoles(r)
 		s.change(w, r, back, "Roles of "+u.GetLogin()+": "+dash(strings.Join(roles, ", ")),

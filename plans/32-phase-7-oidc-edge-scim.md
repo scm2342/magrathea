@@ -300,6 +300,22 @@ The decision of the owner: release 0.36 adds the IdP login for the session of th
 as the IdP login of the guided onboarding (plan 40); not in the WebView of the web GUI (many IdPs refuse an embedded
 browser).
 
+**Done (2026-12-04, without the app):** the column `networks.oidc_local_credentials` (migration 58: `permitted` for a
+network of an older release; `InitNetwork.local_credentials`, from `server init`: `refused`), the operations
+`SetOidcLocalCredentials` (82) and `RemoveLocalCredentials` (83; gates `op/82`, `op/83`). Technical defaults (the
+agent): the first credential of a user of an IdP with `refused` can be a passkey, with a session with a step-up (the
+login with the IdP), else the rule "the first credentials need a password and TOTP" makes the step-up of question
+351 impossible; `RemoveLocalCredentials` only for a user with an IdP account (a local user needs the password); the
+credential nodes refuse inside the limits of the login (as a wrong factor, no test of the logins without the
+limits); `WhoAmI` has `local_credentials`, `idp_account` (from `users.idp_id`: `idp` needs a login with the IdP) and
+`has_local_credentials` (`has_credentials` also counts passkeys); `ListIdps` has the setting and the number of the
+users of an IdP with local credentials; the TUI offers the login also to a user with an IdP account and without
+credentials. The recommendation of `refused` for a network of an older release is in the web GUI (Advanced) and in the
+documentation, not in the review of each change set (the review warns at the change of the setting). The values and
+the error text are in `internal/localcred` (the CLI on MIPS has no SQLite, `TestNoSQLiteOnMIPS`). Tests:
+`TestLocalCredentials`, `TestLocalCredentialsInit` (fsm), `TestLocalCredentialsRefused` (admin, through the API),
+`TestCredentialsRefused` (gui).
+
 ## 3. OIDC without a central component (variant B)
 
 Magrathea supports OIDC without the edge; it is the default way of OIDC:

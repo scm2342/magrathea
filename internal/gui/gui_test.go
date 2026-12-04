@@ -63,6 +63,7 @@ type fake struct {
 	closedTunnels []string          // CloseTunnel (release 0.28)
 	halted        bool              // a staged rollout is halted
 	noCredentials bool              // WhoAmI: the user has no credentials yet
+	refusedIdp    string            // WhoAmI: an IdP account, and oidc.local_credentials refused
 	creds         []admin.Credentials
 	idps          []*apiv1.Idp // release 0.21
 	olderServer   bool         // the server node is release 0.20: no OIDC, edge and access calls
@@ -101,6 +102,9 @@ func (f *fake) WhoAmI(context.Context) (*apiv1.WhoAmIResponse, error) {
 	w := &apiv1.WhoAmIResponse{UserId: "usr_alice", Login: "alice", Roles: roles, HasCredentials: !f.noCredentials, NetworkName: "home",
 		AuthMethods: f.methods, StepUpCritical: f.stepUpPolicy, RecommendPasskeyStepUp: f.recommend,
 		StepUpEachChange: f.eachChange, RecommendEachChange: f.eachHint, ReadOnlyReason: f.readOnly}
+	if f.refusedIdp != "" {
+		w.LocalCredentials, w.IdpAccount = "refused", f.refusedIdp
+	}
 	for _, i := range f.idps {
 		w.Idps = append(w.Idps, i.GetName())
 	}

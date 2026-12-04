@@ -376,6 +376,17 @@ func (a *authService) Login(ctx context.Context, req *connect.Request[apiv1.Logi
 			return nil, err
 		}
 	}
+	if userID != "" {
+		// Release 0.36 (plan 32 §2.11): a user of an IdP with oidc.local_credentials refused logs in only with the
+		// IdP: no password, TOTP, recovery code or passkey login. Inside the limits, as a wrong factor.
+		factors := check
+		check = func() ([]string, error) {
+			if err := a.localRefused(ctx, userID); err != nil {
+				return nil, err
+			}
+			return factors()
+		}
+	}
 	userKey, actor := userID, userID
 	if userID == "" {
 		// An unknown login has delays too. It is input of the device: it does not go into the audit log, and only
@@ -427,6 +438,10 @@ func (a *authService) StepUp(ctx context.Context, req *connect.Request[apiv1.Ste
 		return nil, invalid("change_set_hash: 32 bytes")
 	}
 	check := func() ([]string, error) {
+		// Release 0.36 (plan 32 §2.11, question 351): a user of an IdP with refused: a passkey (below) or the IdP.
+		if err := a.localRefused(ctx, sess.GetUserId()); err != nil {
+			return nil, err
+		}
 		return a.checkFactors(ctx, sess.GetUserId(), req.Msg.GetPassword(), req.Msg.GetTotpCode(), "")
 	}
 	if w := req.Msg.GetWebauthn(); w != nil { // a step-up with a passkey (question 138)
@@ -505,6 +520,15 @@ func (a *authService) SetOwnCredential(ctx context.Context, req *connect.Request
 	}
 	if c.GetDeviceId() != d.id {
 		return nil, invalid("the change is for another device")
+	}
+	for _, r := range c.GetRecords() {
+		if r.GetType() != "webauthn" {
+			// Release 0.36 (plan 32 §2.11): the state machine refuses it too; the text here is for the user.
+			if err := a.localRefused(ctx, c.GetUserId()); err != nil {
+				return nil, err
+			}
+			break
+		}
 	}
 	now := a.s.cfg.Now()
 	for _, r := range c.GetRecords() {
@@ -592,6 +616,16 @@ func (a *authService) WhoAmI(ctx context.Context, _ *connect.Request[apiv1.WhoAm
 			return nil, err
 		}
 		resp.UserId, resp.HasCredentials = user, n > 0
+		// Release 0.36 (plan 32 §2.11): the IdP of the account, and the password, TOTP or recovery codes.
+		idpAccount, err := fsm.UserIdp(ctx, a.s.cfg.State, user)
+		if err != nil {
+			return nil, err
+		}
+		resp.IdpAccount = idpAccount
+		if err := a.s.cfg.State.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM credentials WHERE user_id = ?
+			AND type IN ('password', 'totp', 'recovery'))`, user).Scan(&resp.HasLocalCredentials); err != nil {
+			return nil, err
+		}
 		var seen, maxAge int64
 		if err := a.s.cfg.State.QueryRowContext(ctx, `SELECT i.name, p.seen_at_ms, i.browser_max_age_ms,
 				coalesce(p.lapse_reason, '') FROM idp_proofs p JOIN idps i ON i.id = p.idp_id WHERE p.user_id = ?`, user).
@@ -629,6 +663,9 @@ func (a *authService) authSettings(ctx context.Context, networkID string, resp *
 		return err
 	}
 	resp.Idps = idps
+	if resp.LocalCredentials, err = fsm.OidcLocalCredentials(ctx, a.s.cfg.State, networkID); err != nil {
+		return err
+	}
 	var lack, admins int
 	if err := a.s.cfg.State.QueryRowContext(ctx, `SELECT step_up_critical, step_up_each_change, restricted_for_users, (SELECT count(*) FROM users u
 		WHERE u.network_id = n.id
@@ -642,5 +679,22 @@ func (a *authService) authSettings(ctx context.Context, networkID string, resp *
 	}
 	resp.RecommendEachChange = !resp.StepUpEachChange && admins >= 2 // S-03 of the review of 2026-11-29
 	resp.RecommendPasskeyStepUp = resp.StepUpCritical == "any" && lack == 0 && slices.Contains(methods, "webauthn")
+	return nil
+}
+
+// localRefused refuses the local credentials of a user of an IdP when oidc.local_credentials is refused (release
+// 0.36, plan 32 §2.11): the error names the IdP.
+func (a *authService) localRefused(ctx context.Context, userID string) error {
+	n, err := a.s.network(ctx)
+	if err != nil {
+		return err
+	}
+	refused, idp, err := fsm.LocalCredentialsRefusedFor(ctx, a.s.cfg.State, n.id, userID)
+	if err != nil {
+		return err
+	}
+	if refused {
+		return connect.NewError(connect.CodeFailedPrecondition, errors.New(fsm.RefusedText(idp)))
+	}
 	return nil
 }

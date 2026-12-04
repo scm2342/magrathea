@@ -99,6 +99,31 @@ Magrathea does not have the full fix yet (a majority of the credential nodes che
 older than 0.24, keep the owners and the admins as local users, and give OIDC devices the mode `approval` or
 `holding`.
 
+### No password and TOTP of Magrathea for the users of an IdP
+
+A user with an IdP account could also have a password and TOTP of Magrathea: a second login past the IdP, where the
+MFA and the password rules of the IdP do not apply, and that the offboarding at the IdP does not end. The setting
+`oidc.local_credentials` decides:
+
+```sh
+magrathea admin idp local-credentials                    # the setting, and the users of an IdP with a password or TOTP
+magrathea admin idp local-credentials refused            # medium
+magrathea admin idp local-credentials permitted          # high: a login past the IdP
+magrathea admin user remove-credentials anna             # medium: the password, TOTP and recovery codes of anna go
+```
+
+- `refused` (the default of a new network): a user with an IdP account logs in only with the IdP. The credential
+  nodes refuse the password, the TOTP code, the recovery codes and the login with a passkey of such a user, and the
+  setup of a password and TOTP; the error names the IdP. Passkeys stay for the step-up after a login with the IdP
+  (also for the step-up policy `webauthn`). A local user (no IdP account) is not affected.
+- `permitted`: the users of an IdP can also have a password and TOTP of Magrathea.
+- A network that you update from a release older than 0.36 keeps `permitted`. Set `refused`: the review says how many
+  users of an IdP have a password or TOTP (their logins with it stop at once; the change does not delete it, so
+  `permitted` makes it usable again). `user remove-credentials` deletes it; a user can also delete the own.
+- If the IdP fails, the users of the IdP can not log in to Magrathea. Keep a local user with the role `owner`: the
+  review warns when there is none. Else the way in is the offline root key.
+- The web GUI: Advanced, "A password and TOTP for the users of an IdP"; Users, "Remove the password and TOTP".
+
 ```sh
 magrathea admin idp put -name corp -issuer https://idp.example.com/realms/corp -browser-client magrathea   # critical
 magrathea admin idp show corp            # the settings, and the redirect URI to register at the IdP

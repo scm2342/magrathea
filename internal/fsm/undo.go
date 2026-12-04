@@ -192,6 +192,12 @@ func (c *changeSet) inverse(ctx context.Context, op *raftv1.Operation) (inv *raf
 			return nil, false, err
 		}
 		return wrap(&raftv1.Operation{Op: &raftv1.Operation_SetOidcRoleDevice{SetOidcRoleDevice: &raftv1.SetOidcRoleDevice{Mode: mode}}})
+	case *raftv1.Operation_SetOidcLocalCredentials:
+		mode, err := OidcLocalCredentials(ctx, q, c.net.id)
+		if err != nil {
+			return nil, false, err
+		}
+		return wrap(&raftv1.Operation{Op: &raftv1.Operation_SetOidcLocalCredentials{SetOidcLocalCredentials: &raftv1.SetOidcLocalCredentials{Mode: mode}}})
 	case *raftv1.Operation_SetWebhook:
 		w, ok, err := LoadWebhook(ctx, q, c.net.id)
 		if err != nil {

@@ -81,10 +81,13 @@ type advancedView struct {
 	Idps                                               []*apiv1.Idp // the identity providers (release 0.21, plan 32)
 	Redirect                                           string       // the redirect URI of the client browser
 	IdentityRules                                      string
-	OidcRoleDevice                                     string          // S-16: oidc.role_device
-	IdpGroups                                          []idpGroupsView // the candidates and the IdP-managed groups of each IdP
-	Memberships                                        []*apiv1.RuleMembership
-	Edges                                              []*apiv1.EdgeAttachment
+	OidcRoleDevice                                     string // S-16: oidc.role_device
+	// Release 0.36 (plan 32 §2.11): oidc.local_credentials and the users of an IdP with local credentials.
+	OidcLocalCredentials         string
+	IdpUsersWithLocalCredentials uint32
+	IdpGroups                    []idpGroupsView // the candidates and the IdP-managed groups of each IdP
+	Memberships                  []*apiv1.RuleMembership
+	Edges                        []*apiv1.EdgeAttachment
 }
 
 type idpGroupsView struct {
@@ -142,6 +145,8 @@ func (s *Server) advancedPage(w http.ResponseWriter, r *http.Request) {
 			section("oidc", err)
 			if full, err := s.b.ListIdpsFull(ctx); err == nil {
 				v.OidcRoleDevice = full.GetOidcRoleDevice()
+				v.OidcLocalCredentials = full.GetOidcLocalCredentials()
+				v.IdpUsersWithLocalCredentials = full.GetIdpUsersWithLocalCredentials()
 			}
 			for _, i := range v.Idps {
 				l, err := s.b.IdpGroups(ctx, i.GetName())

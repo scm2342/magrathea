@@ -145,6 +145,9 @@ type IdpList struct {
 	Idps           []Idp  `json:"idps"`
 	IdentityRules  string `json:"identity_rules,omitempty"`
 	OidcRoleDevice string `json:"oidc_role_device,omitempty"` // role-waits, device-waits or none
+	// Release 0.36 (plan 32 §2.11): oidc.local_credentials, and the users of an IdP with local credentials.
+	OidcLocalCredentials         string `json:"oidc_local_credentials,omitempty"`
+	IdpUsersWithLocalCredentials uint32 `json:"idp_users_with_local_credentials"`
 }
 
 func (t *tools) listIdps(ctx context.Context, _ none) (IdpList, error) {
@@ -152,7 +155,8 @@ func (t *tools) listIdps(ctx context.Context, _ none) (IdpList, error) {
 	if err != nil {
 		return IdpList{}, err
 	}
-	out := IdpList{Idps: []Idp{}, IdentityRules: r.GetIdentityRules(), OidcRoleDevice: r.GetOidcRoleDevice()}
+	out := IdpList{Idps: []Idp{}, IdentityRules: r.GetIdentityRules(), OidcRoleDevice: r.GetOidcRoleDevice(),
+		OidcLocalCredentials: r.GetOidcLocalCredentials(), IdpUsersWithLocalCredentials: r.GetIdpUsersWithLocalCredentials()}
 	for _, i := range r.GetIdps() {
 		idp := Idp{ID: i.GetId(), Name: i.GetName(), Issuer: i.GetIssuer(), KeyClaim: i.GetKeyClaim(),
 			LoginClaim: i.GetLoginClaim(), Coupling: i.GetCoupling(), InsecureHTTP: i.GetInsecureHttp(), Users: i.GetUsers(),

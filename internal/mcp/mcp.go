@@ -406,6 +406,11 @@ type Whoami struct {
 	Idp         string   `json:"idp,omitempty"`
 	IdpLoginDue string   `json:"idp_login_due,omitempty"`
 	IdpLapse    string   `json:"idp_lapse,omitempty"`
+	// Release 0.36 (plan 32 §2.11): oidc.local_credentials, the IdP of the account, and a password, TOTP or
+	// recovery codes of Magrathea.
+	LocalCredentials    string `json:"local_credentials,omitempty"`
+	IdpAccount          string `json:"idp_account,omitempty"`
+	HasLocalCredentials bool   `json:"has_local_credentials"`
 }
 
 func (t *tools) whoami(ctx context.Context, _ none) (Whoami, error) {
@@ -422,7 +427,8 @@ func (t *tools) whoami(ctx context.Context, _ none) (Whoami, error) {
 		SessionOSUser: se.GetOsUser(), AuthMethods: nonNil(w.GetAuthMethods()), StepUpCritical: w.GetStepUpCritical(),
 		StepUpEachChange: w.GetStepUpEachChange(), RestrictedForUsers: w.GetRestrictedForUsers(),
 		RecommendPasskeyStepUp: w.GetRecommendPasskeyStepUp(), RecommendEachChange: w.GetRecommendEachChange(),
-		Idps: w.GetIdps(), Idp: w.GetIdp(), IdpLoginDue: timeText(w.GetIdpLoginDueMs()), IdpLapse: w.GetIdpLapse()}, nil
+		Idps: w.GetIdps(), Idp: w.GetIdp(), IdpLoginDue: timeText(w.GetIdpLoginDueMs()), IdpLapse: w.GetIdpLapse(),
+		LocalCredentials: w.GetLocalCredentials(), IdpAccount: w.GetIdpAccount(), HasLocalCredentials: w.GetHasLocalCredentials()}, nil
 }
 
 func nonNil(s []string) []string {

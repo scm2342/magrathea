@@ -39,6 +39,10 @@ type changeSet struct {
 	// The limits of release 0.28 (plan 35): the risk of a longer value than the layer above, and its warnings.
 	idleRisk     Risk
 	idleWarnings []string
+	// The risk and the warnings of an operation that depend on the state before it (release 0.36:
+	// oidc.local_credentials, plan 32 §2.11).
+	extraRisk     Risk
+	extraWarnings []string
 }
 
 // applyChangeSet applies an approved change set as one revision (plans/11, plans/16). Version 1 checks:

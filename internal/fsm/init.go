@@ -3,6 +3,7 @@ package fsm
 import (
 	"context"
 	"encoding/hex"
+	"slices"
 	"time"
 
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
@@ -166,6 +167,13 @@ func applyInitNetwork(ctx context.Context, a *apply) error {
 	}
 	for _, r := range owner.GetRoles() {
 		stmts = append(stmts, stmt{`INSERT INTO user_roles VALUES (?, ?)`, []any{owner.GetId(), r}})
+	}
+	// Release 0.36 (plan 32 §2.11): oidc.local_credentials of a new network; empty (an older entry): permitted.
+	if lc := p.GetLocalCredentials(); lc != "" {
+		if !slices.Contains(LocalCredentialsModes, lc) {
+			return reject("InitNetwork: oidc.local_credentials %q (refused or permitted)", lc)
+		}
+		stmts = append(stmts, stmt{`UPDATE networks SET oidc_local_credentials = ? WHERE id = ?`, []any{lc, netID}})
 	}
 	methods := p.GetAuthMethods()
 	if len(methods) == 0 {

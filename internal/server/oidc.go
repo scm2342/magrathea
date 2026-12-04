@@ -886,6 +886,14 @@ func (a *adminService) ListIdps(ctx context.Context, _ *connect.Request[apiv1.Li
 	if resp.OidcRoleDevice, err = fsm.OidcRoleDevice(ctx, s.cfg.State, n.id); err != nil { // S-16
 		return nil, err
 	}
+	if resp.OidcLocalCredentials, err = fsm.OidcLocalCredentials(ctx, s.cfg.State, n.id); err != nil { // release 0.36
+		return nil, err
+	}
+	nLocal, err := fsm.IdpUsersWithLocalCredentials(ctx, s.cfg.State, n.id)
+	if err != nil {
+		return nil, err
+	}
+	resp.IdpUsersWithLocalCredentials = uint32(nLocal)
 	if resp.IdentityRules, err = fsm.IdentityRules(ctx, s.cfg.State, n.id); err != nil {
 		return nil, err
 	}

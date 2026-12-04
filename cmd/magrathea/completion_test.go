@@ -168,7 +168,7 @@ func TestComplete(t *testing.T) {
 		{[]string{"admin", "device", "revoke", "-local", ""}, nil},
 		{[]string{"admin", "route", "list", "-"}, nil},
 		{[]string{"admin", "route", "put", "-ro"}, []string{"-routed"}},
-		{[]string{"admin", "user", ""}, []string{"create", "disable", "enable", "idle", "idp", "list", "remove", "roles"}},
+		{[]string{"admin", "user", ""}, []string{"create", "disable", "enable", "idle", "idp", "list", "remove", "remove-credentials", "roles"}},
 		{[]string{"monitor", "logs", "-"}, []string{"-component", "-follow", "-json", "-level", "-node"}},
 		{[]string{"credential", ""}, []string{"password", "recovery", "setup", "totp"}},
 		{[]string{"change", "list", "-"}, []string{"-n", "-proposed"}},

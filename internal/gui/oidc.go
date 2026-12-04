@@ -37,6 +37,7 @@ func (s *Server) oidcRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /advanced/idps/{id}/remove", s.idpRemove)
 	mux.HandleFunc("POST /advanced/identity-rules", s.identityRulesSet)
 	mux.HandleFunc("POST /advanced/oidc-role-device", s.oidcRoleDeviceSet)
+	mux.HandleFunc("POST /advanced/oidc-local-credentials", s.oidcLocalCredentialsSet)
 	mux.HandleFunc("POST /advanced/idps/{id}/descriptor", s.idpDescriptor)
 	mux.HandleFunc("POST /advanced/rule-memberships/{user}/{group}/{action}", s.ruleMembership)
 	mux.HandleFunc("POST /advanced/idp-groups/{idp}/adopt", s.idpAdopt)
@@ -228,6 +229,15 @@ func (s *Server) oidcRoleDeviceSet(w http.ResponseWriter, r *http.Request) {
 	s.change(w, r, "/advanced", "A new OIDC device of a user with a role: "+mode, "role-waits: the roles of the user "+
 		"wait on the new device for an approver; device-waits: the device waits; none: no limit (critical; one "+
 		"compromised server node can then use the roles of an owner).", admin.Op(&raftv1.SetOidcRoleDevice{Mode: mode}))
+}
+
+// oidcLocalCredentialsSet sets oidc.local_credentials (as admin idp local-credentials; release 0.36, plan 32 §2.11).
+func (s *Server) oidcLocalCredentialsSet(w http.ResponseWriter, r *http.Request) {
+	mode := r.PostFormValue("mode")
+	s.change(w, r, "/advanced", "A password and TOTP of Magrathea for the users of an IdP: "+mode, "refused: the users "+
+		"of an IdP log in only with the IdP (its MFA, its offboarding); their passkeys stay for the step-up. "+
+		"permitted: also with a password and TOTP of Magrathea, past the IdP (high).",
+		admin.Op(&raftv1.SetOidcLocalCredentials{Mode: mode}))
 }
 
 // idpDescriptor gives a join file without a token for the enrollment with the IdP (as admin idp descriptor).

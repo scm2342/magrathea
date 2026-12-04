@@ -652,6 +652,47 @@ func idpScimHeld(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdI
 	}
 }
 
+// idpLocalCredentials is admin idp local-credentials [refused|permitted] (release 0.36, plan 32 §2.11): without a
+// mode, the setting and the number of the users of an IdP with local credentials.
+func idpLocalCredentials(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
+	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
+		return func() error {
+			ctx, c, out := st.ctx, st.c, x.stdout
+			switch fs.NArg() {
+			case 0:
+				l, err := c.ListIdpsFull(ctx)
+				if err != nil {
+					return err
+				}
+				fmt.Fprintf(out, "oidc.local_credentials: %s\n", l.GetOidcLocalCredentials())
+				fmt.Fprintf(out, "users of an IdP with a password or TOTP of Magrathea: %d\n",
+					l.GetIdpUsersWithLocalCredentials())
+				return nil
+			case 1:
+				return appliedTo(out)(c.Submit(ctx, admin.Op(&raftv1.SetOidcLocalCredentials{Mode: fs.Arg(0)})))
+			}
+			return errUsage
+		}
+	}
+}
+
+// adminUserRemoveCredentials is admin user remove-credentials <login> (release 0.36, plan 32 §2.11): the password,
+// the TOTP secret and the recovery codes of a user of an IdP go; the passkeys stay.
+func adminUserRemoveCredentials(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
+	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
+		return func() error {
+			if fs.NArg() != 1 {
+				return errUsage
+			}
+			user, err := st.c.UserID(st.ctx, fs.Arg(0))
+			if err != nil {
+				return err
+			}
+			return appliedTo(x.stdout)(st.c.Submit(st.ctx, admin.Op(&raftv1.RemoveLocalCredentials{UserId: user})))
+		}
+	}
+}
+
 // idpRoleDevice is admin idp role-device [mode] (S-16, release 0.24, ADR-0057): without a mode, the setting.
 func idpRoleDevice(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {

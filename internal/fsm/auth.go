@@ -190,7 +190,20 @@ func applySetOwnCredential(ctx context.Context, a *apply) error {
 		FROM users u WHERE u.id = ?`, c.GetUserId()).Scan(&existing, &state); err != nil {
 		return err
 	}
-	if existing > 0 {
+	// Release 0.36 (plan 32 §2.11, questions 349 and 351): with oidc.local_credentials refused, a user of an IdP gets
+	// no password, TOTP secret or recovery codes; passkeys (for the step-up) need a session of a login with the IdP.
+	refused, idp, err := LocalCredentialsRefusedFor(ctx, a.tx, net.id, c.GetUserId())
+	if err != nil {
+		return err
+	}
+	if refused {
+		for _, t := range localTypes {
+			if types[t] {
+				return reject("%s", RefusedText(idp))
+			}
+		}
+	}
+	if existing > 0 || refused {
 		if c.GetSession() == nil {
 			return reject("a session with a step-up is necessary")
 		}

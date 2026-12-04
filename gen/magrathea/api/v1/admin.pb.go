@@ -1414,8 +1414,12 @@ type ListIdpsResponse struct {
 	Idps           []*Idp                 `protobuf:"bytes,1,rep,name=idps,proto3" json:"idps,omitempty"`
 	IdentityRules  string                 `protobuf:"bytes,2,opt,name=identity_rules,json=identityRules,proto3" json:"identity_rules,omitempty"`      // the text of the identity rules (plan 32 §7.4)
 	OidcRoleDevice string                 `protobuf:"bytes,3,opt,name=oidc_role_device,json=oidcRoleDevice,proto3" json:"oidc_role_device,omitempty"` // the setting oidc.role_device (S-16, release 0.24): role-waits, device-waits or none
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// The setting oidc.local_credentials (release 0.36, plan 32 §2.11): refused or permitted; and the number of the
+	// users of an IdP that have a password, a TOTP secret or recovery codes of Magrathea.
+	OidcLocalCredentials         string `protobuf:"bytes,4,opt,name=oidc_local_credentials,json=oidcLocalCredentials,proto3" json:"oidc_local_credentials,omitempty"`
+	IdpUsersWithLocalCredentials uint32 `protobuf:"varint,5,opt,name=idp_users_with_local_credentials,json=idpUsersWithLocalCredentials,proto3" json:"idp_users_with_local_credentials,omitempty"`
+	unknownFields                protoimpl.UnknownFields
+	sizeCache                    protoimpl.SizeCache
 }
 
 func (x *ListIdpsResponse) Reset() {
@@ -1467,6 +1471,20 @@ func (x *ListIdpsResponse) GetOidcRoleDevice() string {
 		return x.OidcRoleDevice
 	}
 	return ""
+}
+
+func (x *ListIdpsResponse) GetOidcLocalCredentials() string {
+	if x != nil {
+		return x.OidcLocalCredentials
+	}
+	return ""
+}
+
+func (x *ListIdpsResponse) GetIdpUsersWithLocalCredentials() uint32 {
+	if x != nil {
+		return x.IdpUsersWithLocalCredentials
+	}
+	return 0
 }
 
 type Profile struct {
@@ -6958,11 +6976,13 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"\x04spki\x18\x03 \x01(\fR\x04spki\"K\n" +
 	"\x11ListEdgesResponse\x126\n" +
 	"\x05edges\x18\x01 \x03(\v2 .magrathea.api.v1.EdgeAttachmentR\x05edges\"\x11\n" +
-	"\x0fListIdpsRequest\"\x8e\x01\n" +
+	"\x0fListIdpsRequest\"\x8c\x02\n" +
 	"\x10ListIdpsResponse\x12)\n" +
 	"\x04idps\x18\x01 \x03(\v2\x15.magrathea.api.v1.IdpR\x04idps\x12%\n" +
 	"\x0eidentity_rules\x18\x02 \x01(\tR\ridentityRules\x12(\n" +
-	"\x10oidc_role_device\x18\x03 \x01(\tR\x0eoidcRoleDevice\"\xfa\x02\n" +
+	"\x10oidc_role_device\x18\x03 \x01(\tR\x0eoidcRoleDevice\x124\n" +
+	"\x16oidc_local_credentials\x18\x04 \x01(\tR\x14oidcLocalCredentials\x12F\n" +
+	" idp_users_with_local_credentials\x18\x05 \x01(\rR\x1cidpUsersWithLocalCredentials\"\xfa\x02\n" +
 	"\aProfile\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12(\n" +

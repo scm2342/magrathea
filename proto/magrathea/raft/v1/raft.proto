@@ -226,6 +226,10 @@ message Operation {
     SetDocumentRequired set_document_required = 79; // release 0.35 (plan 47 §3.5): required on or off, the grace period
     RetireDocument retire_document = 80; // release 0.35 (plan 47 §3.5)
     EnforceDocument enforce_document = 81; // release 0.35 (plan 47 §4.4): "enforce now", the end of the grace period (critical)
+    // Release 0.36 (plan 32 §2.11, questions 349 to 351): oidc.local_credentials (refused -> permitted high, else
+    // medium), and the removal of the password, the TOTP secret and the recovery codes of one user (medium).
+    SetOidcLocalCredentials set_oidc_local_credentials = 82;
+    RemoveLocalCredentials remove_local_credentials = 83;
   }
 }
 
@@ -276,6 +280,19 @@ message ConfirmDeviceLogin {
 // device-waits (the device waits in the mode approval) or none (no limit).
 message SetOidcRoleDevice {
   string mode = 1;
+}
+
+// SetOidcLocalCredentials sets oidc.local_credentials (plan 32 §2.11, question 349): refused (a user with an IdP
+// account has no password, TOTP secret or recovery codes of Magrathea, and logs in only with the IdP; passkeys only
+// for the step-up, question 351) or permitted (as before release 0.36).
+message SetOidcLocalCredentials {
+  string mode = 1;
+}
+
+// RemoveLocalCredentials removes the password, the TOTP secret and the recovery codes of one user (plan 32 §2.11):
+// an admin, or the user. The passkeys stay.
+message RemoveLocalCredentials {
+  string user_id = 1;
 }
 
 // SetPathReports sets the live paths of the topology (plan 34, ADR-0056; questions 222 and 224): the reports of the
@@ -1447,6 +1464,9 @@ message InitNetwork {
   // The authentication methods of the network (plans/13). Empty: password, totp, recovery (the entries of the
   // releases before 0.12; the FSM must give the same result for them).
   repeated string auth_methods = 10;
+  // Release 0.36 (plan 32 §2.11): oidc.local_credentials of a new network (refused). Empty: permitted (the entries
+  // of the releases before 0.36).
+  string local_credentials = 11;
 }
 
 // SetOwnCredential (plans/13, plans/16): the leader adds the time to the change that the user's device signed.

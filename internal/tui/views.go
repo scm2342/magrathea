@@ -2,6 +2,7 @@ package tui
 
 import (
 	"fmt"
+	"github.com/scm2342/magrathea/internal/localcred"
 	"slices"
 	"strings"
 	"time"
@@ -32,6 +33,9 @@ func (m *model) body() []string {
 		return scrolled(m.deviceView(), m.scroll[tabDevice])
 	}
 	if !m.loggedIn() {
+		if idp := m.data.who.GetIdpAccount(); idp != "" && m.data.who.GetLocalCredentials() == localcred.Refused {
+			return []string{"Not logged in. Press L to log in with " + idp + "."}
+		}
 		if !m.data.who.GetHasCredentials() {
 			return []string{"No credentials yet: magrathea credential setup"}
 		}

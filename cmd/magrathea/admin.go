@@ -114,6 +114,8 @@ Commands (Phase 1; each change is a change set, signed with the key of this devi
                                       names user:<login>
   user idp <login> [<idp> <key>]      the account of the user at the IdP: the value of its key claim (for example
                                       sub); without <idp>: no account (critical; release 0.21, plan 32)
+  user remove-credentials <login>     remove the password, the TOTP secret and the recovery codes of a user of an
+                                      IdP (medium; release 0.36); the passkeys stay; also the user itself
   idp list                            the OIDC identity providers
   idp show <name>                     its settings and clients, and the redirect URI to register at the IdP
   idp put -name <name> [-issuer <https URL>] [-key-claim sub] [-login-claim preferred_username]
@@ -137,6 +139,10 @@ Commands (Phase 1; each change is a change set, signed with the key of this devi
   idp role-device [role-waits|device-waits|none]
                                       a new OIDC device of a user with a role (critical; release 0.24, S-16): the
                                       roles wait for an approver (default), the device waits, or no limit
+  idp local-credentials [refused|permitted]
+                                      a password, TOTP and recovery codes of Magrathea for the users of an IdP
+                                      (release 0.36): refused (a new network; they log in with the IdP, passkeys
+                                      only for the step-up) or permitted; to permitted: high, else medium
   idp candidates <idp>                the values of give groups from without a group, the most users first
   idp memberships                     the proposals of the grant rules with approve, and the rejected ones
   idp membership approve|reject <login> <group>
@@ -342,6 +348,7 @@ func adminLeaves() []adminLeaf {
 		{path: "user enable", setup: adminUserRoles},
 		{path: "user remove", setup: adminUserRoles},
 		{path: "user idp", setup: adminUserIdp},
+		{path: "user remove-credentials", setup: adminUserRemoveCredentials},
 		{path: "idp list", setup: idpAdmin},
 		{path: "idp show", setup: idpAdmin},
 		{path: "idp put", setup: idpAdmin, values: map[string][]string{"coupling": {"account", "session", "login-only"}}},
@@ -352,6 +359,7 @@ func adminLeaves() []adminLeaf {
 		{path: "idp scim-hold approve", setup: idpScimHeld},
 		{path: "idp scim-hold reject", setup: idpScimHeld},
 		{path: "idp role-device", setup: idpRoleDevice},
+		{path: "idp local-credentials", setup: idpLocalCredentials},
 		{path: "idp candidates", setup: idpGroups},
 		{path: "idp memberships", setup: idpGroups},
 		{path: "idp membership approve", setup: idpGroups},

@@ -19,11 +19,13 @@ import (
 	"syscall"
 	"time"
 
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/admin"
 	"github.com/scm2342/magrathea/internal/agent"
 	"github.com/scm2342/magrathea/internal/credential"
 	"github.com/scm2342/magrathea/internal/generation"
+	"github.com/scm2342/magrathea/internal/localcred"
 	"github.com/scm2342/magrathea/internal/qrtext"
 	"golang.org/x/term"
 	"google.golang.org/protobuf/proto"
@@ -260,6 +262,9 @@ func authMain(cmd string, fs *flag.FlagSet, x cmdIO) func() int {
 			if s := who.GetSession(); s != nil {
 				fmt.Fprintf(stdout, "Session: %s, until %s, step-up until %s\n", s.GetSessionId(),
 					time.UnixMilli(s.GetExpiresMs()).Format(time.RFC3339), time.UnixMilli(s.GetStepUpUntilMs()).Format(time.RFC3339))
+			} else if idp := refusedIdp(who); idp != "" {
+				// Release 0.36 (plan 32 §2.11): a user of an IdP logs in with the IdP.
+				fmt.Fprintf(stdout, "No session: magrathea login -idp %s\n", idp)
 			} else if !who.GetHasCredentials() {
 				fmt.Fprintln(stdout, "No credentials yet: magrathea credential setup")
 			} else {
@@ -338,6 +343,13 @@ func authMain(cmd string, fs *flag.FlagSet, x cmdIO) func() int {
 			}
 			var cr admin.Credentials
 			what := fs.Arg(0)
+			// Release 0.36 (plan 32 §2.11): no password, TOTP or recovery codes for a user of an IdP when the network
+			// refuses them (the credential nodes refuse them too); before the secrets and the QR code.
+			if who, err := c.WhoAmI(ctx); err == nil {
+				if idp := refusedIdp(who); idp != "" {
+					return fail(errors.New(localcred.RefusedText(idp)))
+				}
+			}
 			if what == "setup" || what == "password" {
 				if cr.Password, err = newSecret(p, *passFile, "New password"); err != nil {
 					return fail(err)
@@ -391,4 +403,13 @@ func authMain(cmd string, fs *flag.FlagSet, x cmdIO) func() int {
 		}
 		return 2
 	}
+}
+
+// refusedIdp is the IdP of the user when the network refuses the local credentials of the users of an IdP
+// (oidc.local_credentials refused, release 0.36), else "".
+func refusedIdp(who *apiv1.WhoAmIResponse) string {
+	if who.GetLocalCredentials() == localcred.Refused {
+		return who.GetIdpAccount()
+	}
+	return ""
 }
