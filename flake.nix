@@ -32,6 +32,7 @@
         ./nix/nixos.nix
         ./nix/monitoring.nix
         ./nix/android.nix
+        ./nix/gallery.nix
       ];
     };
 }

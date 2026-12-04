@@ -1,0 +1,203 @@
+# The gallery of the web GUI: headless Chromium (Selenium) opens each page of the GUI that the test TestGallery serves
+# (internal/gui/gallery_test.go, a fake backend with example data), submits one form of each kind (to show its review
+# page), takes screenshots in some widths, and runs automatic checks of the layout.
+# Usage: gallery.py <url of the GUI> <output directory> [widths, default 1440,1024,390]
+# Output: <dir>/<width>/<nn>-<name>.png, <dir>/findings.txt (the automatic checks), <dir>/index.txt.
+import base64
+import json
+import os
+import re
+import sys
+import time
+
+from selenium import webdriver
+from selenium.webdriver.chrome.service import Service
+
+url, out = sys.argv[1], sys.argv[2]
+widths = [int(w) for w in (sys.argv[3] if len(sys.argv) > 3 else "1440,1024,390").split(",")]
+dark = os.environ.get("GALLERY_DARK") == "1"
+max_height = 6000
+
+PAGES = ["/dashboard", "/device", "/account", "/credentials", "/devices", "/users", "/groups", "/invitations",
+         "/certificates", "/audit", "/changes", "/policy", "/policy/edit", "/dns", "/routes", "/exits", "/topology",
+         "/profiles", "/settings", "/debug", "/advanced", "/login"]
+# The forms that end the session or the device, or that the fake can not show.
+SKIP_ACTIONS = re.compile(r"/(device/forget|devices/left|logout|webauthn/|login$|auth$)")
+
+# The checks in the page (JavaScript): each returns a list of texts.
+CHECKS = r"""
+const out = [];
+const vw = document.documentElement.clientWidth;
+const txt = document.body.innerText;
+const lit = txt.split('\n').filter(l => l.includes('\\n'));
+lit.slice(0, 5).forEach(l => out.push('literal \\n in the text: ' + l.trim().slice(0, 160)));
+if (document.documentElement.scrollWidth > vw + 1)
+  out.push('horizontal overflow of the page: ' + document.documentElement.scrollWidth + ' > ' + vw);
+const desc = e => e.tagName.toLowerCase() + (e.id ? '#' + e.id : '') +
+  (e.className && typeof e.className === 'string' ? '.' + e.className.trim().split(/\s+/).join('.') : '');
+const seen = new Set();
+const inScroller = e => { for (let a = e.parentElement; a && a !== document.body; a = a.parentElement) {
+  const ox = getComputedStyle(a).overflowX; if (ox === 'auto' || ox === 'scroll') return true; } return false; };
+for (const e of document.querySelectorAll('body *')) {
+  const cs = getComputedStyle(e);
+  if (cs.display === 'none' || cs.visibility === 'hidden' || e.closest('details:not([open])') && e.tagName !== 'SUMMARY') continue;
+  const r = e.getBoundingClientRect();
+  if (r.width === 0 || r.height === 0) continue;
+  const pr = e.parentElement && e.parentElement.getBoundingClientRect();
+  if (r.right > vw + 1 && !(pr && pr.right > vw + 1) && !inScroller(e)) {
+    const k = 'out ' + desc(e);
+    if (!seen.has(k)) { seen.add(k); out.push('outside the viewport (' + Math.round(r.right) + ' > ' + vw + '): ' + desc(e) + ' "' + (e.innerText || '').trim().slice(0, 60) + '"'); }
+  }
+  if (e.classList.contains('sr')) continue;
+  if ((cs.overflowX === 'hidden' || cs.overflowX === 'clip' || cs.textOverflow === 'ellipsis') && e.scrollWidth > e.clientWidth + 1) {
+    const k = 'clip ' + desc(e);
+    if (!seen.has(k)) { seen.add(k); out.push('cut text: ' + desc(e) + ' "' + (e.innerText || '').trim().slice(0, 60) + '"'); }
+  }
+  // A narrow box with much text (for example a review in a small column).
+  const own = [...e.childNodes].filter(n => n.nodeType === 3).map(n => n.textContent).join('').trim();
+  if (own.length > 80 && r.width < Math.min(260, vw * 0.4) && vw > 700) {
+    const k = 'narrow ' + desc(e);
+    if (!seen.has(k)) { seen.add(k); out.push('narrow text box (' + Math.round(r.width) + ' px): ' + desc(e) + ' "' + own.slice(0, 60) + '"'); }
+  }
+}
+for (const e of document.querySelectorAll('button, a[href], input:not([type=hidden]), select, textarea')) {
+  const name = (e.getAttribute('aria-label') || e.innerText || e.value || e.title || '').trim();
+  const lab = e.id && document.querySelector('label[for="' + e.id + '"]');
+  if (!name && !lab && !e.closest('label') && e.type !== 'submit') out.push('control without a name: ' + desc(e));
+}
+return out;
+"""
+
+
+def browser():
+    o = webdriver.ChromeOptions()
+    o.binary_location = os.environ["CHROMIUM"]
+    for a in ("--headless=new", "--no-sandbox", "--disable-gpu", "--disable-dev-shm-usage", "--hide-scrollbars",
+              "--force-device-scale-factor=1"):
+        o.add_argument(a)
+    if dark:
+        o.add_argument("--force-dark-mode")
+        o.add_argument("--blink-settings=preferredColorScheme=0")
+    return webdriver.Chrome(service=Service(os.environ["CHROMEDRIVER"]), options=o)
+
+
+d = browser()
+d.get(url)
+for _ in range(100):
+    if "/s/" in d.current_url and not d.current_url.endswith("#") and "secret" not in d.current_url:
+        break
+    time.sleep(0.1)
+time.sleep(1)
+base = re.sub(r"(/s/[^/]+/).*", r"\1", d.current_url)
+print("gallery: base", base, flush=True)
+
+findings = []
+index = []
+
+
+def settle():
+    for _ in range(50):
+        if d.execute_script("return document.readyState") == "complete":
+            break
+        time.sleep(0.1)
+    time.sleep(0.3)
+
+
+def viewport(width, height=900):
+    d.execute_cdp_cmd("Emulation.setDeviceMetricsOverride",
+                      {"width": width, "height": height, "deviceScaleFactor": 1, "mobile": width < 600})
+
+
+def shoot(name, width):
+    """A screenshot of the full page (the DevTools protocol: headless Chromium cuts a window at the screen)."""
+    settle()
+    for f in d.execute_script(CHECKS):
+        findings.append(f"{width}\t{name}\t{f}")
+    m = d.execute_cdp_cmd("Page.getLayoutMetrics", {})
+    h = min(max_height, int(m["cssContentSize"]["height"]) + 1)
+    shot = d.execute_cdp_cmd("Page.captureScreenshot", {"format": "png", "captureBeyondViewport": True,
+                                                         "clip": {"x": 0, "y": 0, "width": width, "height": h, "scale": 1}})
+    os.makedirs(f"{out}/{width}", exist_ok=True)
+    with open(f"{out}/{width}/{name}.png", "wb") as fh:
+        fh.write(base64.b64decode(shot["data"]))
+
+
+def page(path):
+    d.get(base + path.lstrip("/"))
+    settle()
+
+
+n = 0
+for p in PAGES:
+    n += 1
+    name = f"{n:02d}-{p.strip('/').replace('/', '-') or 'start'}"
+    for w in widths:
+        viewport(w)
+        page(p)
+        shoot(name, w)
+    index.append(f"{name}\tGET {p}\t{d.current_url.replace(base, '/')}")
+    print("gallery:", name, flush=True)
+    # The same page with each <details> open (the actions of the rows, the folded sections).
+    if d.execute_script("return document.querySelectorAll('details:not([open])').length") > 0:
+        for w in widths:
+            viewport(w)
+            page(p)
+            d.execute_script("document.querySelectorAll('details').forEach(e => e.open = true)")
+            shoot(name + "-open", w)
+        index.append(f"{name}-open\tGET {p}, each <details> open\t{d.current_url.replace(base, '/')}")
+        print("gallery:", name + "-open", flush=True)
+
+# One form of each kind: the action with the IDs as {id}.
+forms = {}
+for p in PAGES:
+    page(p)
+    for f in d.execute_script("""return [...document.querySelectorAll('form')].map((f, i) => ({i: i,
+        action: new URL(f.getAttribute('action') || location.href, location.href).pathname, method: (f.method || 'get').toLowerCase()}))"""):
+        if f["method"] != "post":
+            continue
+        act = re.sub(r"^.*?/s/[^/]+", "", f["action"])
+        if SKIP_ACTIONS.search(act):
+            continue
+        kind = re.sub(r"/(dev|usr|grp|nod|chg|rec|rte|ext|prf|tok|idp|edg|whk)_[^/]+", "/{id}", act)
+        kind = re.sub(r"/\d+(/|$)", r"/{n}\1", kind)
+        if kind not in forms:
+            forms[kind] = (p, f["i"])
+
+FILL = r"""
+const f = document.querySelectorAll('form')[arguments[0]];
+for (const e of f.querySelectorAll('input, select, textarea')) {
+  if (e.type === 'hidden' || e.type === 'submit' || e.disabled) continue;
+  if (e.tagName === 'SELECT') { if (!e.value && e.options.length > 1) e.selectedIndex = 1; continue; }
+  if (e.type === 'checkbox' || e.type === 'radio') continue;
+  if (e.value) continue;
+  if (e.type === 'number') e.value = e.min || '1';
+  else if (e.type === 'password') e.value = 'pw';
+  else if (/code/.test(e.name)) e.value = '123456';
+  else if (/cidr|network|route/.test(e.name)) e.value = '192.168.10.0/24';
+  else if (/addr|ip/.test(e.name)) e.value = '10.87.0.20';
+  else if (/url/.test(e.name)) e.value = 'https://hooks.example.org/magrathea';
+  else if (e.required || e.tagName === 'TEXTAREA') e.value = 'example';
+}
+const b = f.querySelector('button[type=submit], button:not([type]), input[type=submit]');
+if (b) b.click(); else f.submit();
+"""
+for kind, (p, i) in sorted(forms.items()):
+    n += 1
+    name = f"{n:02d}-post{kind.replace('/', '-').replace('{', '').replace('}', '')}"
+    viewport(widths[0])
+    page(p)
+    d.execute_script(FILL, i)
+    settle()
+    after = d.current_url.replace(base, "/")
+    for w in widths:
+        viewport(w)
+        shoot(name, w)
+    index.append(f"{name}\tPOST {kind} (from {p})\t{after}")
+    print("gallery:", name, "->", after, flush=True)
+
+with open(f"{out}/findings.txt", "w") as fh:
+    fh.write("\n".join(findings) + "\n")
+with open(f"{out}/index.txt", "w") as fh:
+    fh.write("\n".join(index) + "\n")
+print(f"gallery: {n} screens, {len(findings)} automatic findings in {out}", flush=True)
+d.quit()

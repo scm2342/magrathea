@@ -148,6 +148,15 @@
             '';
           }
           {
+            name = "gui-gallery";
+            help = "screenshots of all pages of the web GUI with example data, and checks of the layout (nix/gallery.nix): gui-gallery [dark]; the output in .cache/gui-gallery[-dark]";
+            command = ''
+              v=gui-gallery; [ "''${1:-}" = dark ] && v=gui-gallery-dark
+              nix build -L "$PRJ_ROOT#$v" -o "$PRJ_ROOT/.cache/$v" && \
+                echo "$v: $(grep -c . "$PRJ_ROOT/.cache/$v/index.txt") screens, $(grep -c . "$PRJ_ROOT/.cache/$v/findings.txt") findings in .cache/$v"
+            '';
+          }
+          {
             name = "gen-proto";
             help = "generate Go and Connect code from proto/ into gen/";
             command = ''
