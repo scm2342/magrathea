@@ -229,6 +229,7 @@ type Server struct {
 	hosts        map[string]bool // the permitted Host headers: localhost, 127.0.0.1 and [::1] with the port
 	port         int
 	prefix       string    // the path of the pages: /s/<random>/
+	instance     string    // the key of this start of the server (S-110), in the pages and in each answer; never in a request
 	secret       string    // the single-use secret of the URL; empty after its use
 	used         string    // the secret after its use: a second use is a theft (F41)
 	stopServe    func()    // stops Serve
@@ -258,12 +259,13 @@ func New(b Backend, o Options) (*Server, error) {
 		o.Log = slog.New(slog.DiscardHandler)
 	}
 	base := "/s/" + randomToken()[:22] + "/"
-	p, err := parsePages(base)
+	instance := randomToken()
+	p, err := parsePages(base, instance)
 	if err != nil {
 		return nil, err
 	}
 	return &Server{b: b, o: o, cookies: map[string]bool{}, reviews: map[string]*review{}, ceremonies: map[string]*ceremony{},
-		pages: p, prefix: base}, nil
+		pages: p, prefix: base, instance: instance}, nil
 }
 
 // listen is net.Listen; a test replaces it.
@@ -389,6 +391,9 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle("/", s.withCookie(s.routes()))
 	inner := s.below(mux)
 	return s.checks(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// The key of this start (S-110): gui.js uses an update only with the key of its page. After a stop, another
+		// server on the port does not know it (no request contains it).
+		w.Header().Set("X-Magrathea-Instance", s.instance)
 		if r.URL.Path == admin.OidcCallbackPath && r.Method == http.MethodGet { // the redirect of the IdP (plan 32)
 			s.oidcCallback(w, r)
 			return

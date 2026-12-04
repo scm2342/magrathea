@@ -30,23 +30,40 @@ async function start(el) {
 }
 
 // The updates: every few seconds, the main part of the page again (as the TUI), but not while the user works in a
-// form of the page.
+// form of the page. An update must have the key of this start of the GUI (S-110): after a stop, another program can
+// listen on the port; its answers do not have the key, and the page stops the updates.
 function refresh(main) {
   const seconds = Number(main.dataset.refresh);
-  setInterval(async () => {
+  const key = document.documentElement.dataset.instance;
+  const timer = setInterval(async () => {
     if (document.hidden || main.contains(document.activeElement) && document.activeElement !== main) {
       return;
     }
+    let r;
     try {
-      const r = await fetch(location.pathname + location.search, {headers: {"X-Magrathea-Part": "main"}, credentials: "same-origin"});
-      if (r.ok && r.headers.get("Content-Type")?.startsWith("text/html")) {
-        main.innerHTML = await r.text();
-        labelCells(main);
-      }
+      r = await fetch(location.pathname + location.search, {headers: {"X-Magrathea-Part": "main"}, credentials: "same-origin"});
     } catch (e) {
-      // The GUI stopped, or the network of the browser: the next try shows the data again.
+      return; // the GUI stopped, or the network of the browser: the next try shows the data again
+    }
+    if (!key || r.headers.get("X-Magrathea-Instance") !== key) {
+      clearInterval(timer);
+      stopped(main);
+      return;
+    }
+    if (r.ok && r.headers.get("Content-Type")?.startsWith("text/html")) {
+      main.innerHTML = await r.text();
+      labelCells(main);
     }
   }, seconds * 1000);
+}
+
+// stopped tells the user that this GUI stopped (S-110): the page does not use the answers of the port again.
+function stopped(main) {
+  const p = document.createElement("p");
+  p.className = "error";
+  p.setAttribute("role", "alert");
+  p.textContent = "The GUI stopped. Do not use this page: start magrathea gui again for a new link.";
+  main.prepend(p);
 }
 
 // Passkeys (plans/29): the buttons with data-passkey="login" | "register" | "step-up". The GUI server keeps the

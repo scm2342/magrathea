@@ -1086,9 +1086,13 @@ checked the code; a browser test is not done yet. Attacker: A7a (another OS user
   Done (0.35): `Listen` takes another port (at most 10 tries) when `[::1]` is in use, and continues with 127.0.0.1
   only on another error. Docs: `doc/frontends.md`. Tests: TestListenAvoidsTakenIPv6 (failed first),
   TestListenWithoutIPv6.
-- [ ] S-110 (medium, P-I; plausible): `refresh` in `internal/gui/static/gui.js` puts each `text/html` answer of the
+- [x] S-110 (medium, P-I; plausible): `refresh` in `internal/gui/static/gui.js` puts each `text/html` answer of the
   port into `main.innerHTML`. After the GUI stops (the idle stop, the end of the tray), another user who binds the
   free port controls the content of an open tab (for example a false login form that asks for the password and the
   TOTP code). Fix: each start of the server gets a random key; the parts of a page carry it in a header, and
   `gui.js` uses an answer only with the key of the page; else it stops the updates and shows "The GUI stopped".
   Tests: a Go test of the header; the VM test `gui` (a stopped GUI, a foreign answer on the port).
+  Done (0.35): each start has a random key (not in the path, so no request contains it): the attribute
+  `data-instance` of the page and the header `X-Magrathea-Instance` of each answer; `gui.js` stops the updates at an
+  answer without the key and shows "The GUI stopped". Docs: `doc/frontends.md`. Tests: TestInstanceKey (failed
+  first); the VM test `gui` (the step S-110 failed with the old `gui.js`).

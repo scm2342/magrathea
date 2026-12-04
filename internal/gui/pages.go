@@ -63,9 +63,11 @@ func stateClass(state string) string {
 	return "b-dim"
 }
 
-// parsePages parses the pages; {{base}} is the path of the pages without the last slash (F40).
-func parsePages(base string) (*pageSet, error) {
+// parsePages parses the pages; {{base}} is the path of the pages without the last slash (F40); {{instance}} is the key
+// of this start of the server (S-110).
+func parsePages(base, instance string) (*pageSet, error) {
 	fm := template.FuncMap{"base": func() string { return strings.TrimSuffix(base, "/") },
+		"instance":     func() string { return instance },
 		"maxLiveHosts": func() int { return topology.MaxLiveHosts },
 		"modes":        func() []string { return []string{"off", "optional", "default-on", "required"} },
 		"kills":        func() []string { return []string{"default", "on", "off"} },

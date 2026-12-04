@@ -3,6 +3,7 @@ package gui
 import (
 	"net"
 	"strconv"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
@@ -80,3 +81,26 @@ func TestListenWithoutIPv6(t *testing.T) {
 	}
 }
 
+// TestInstanceKey (S-110): each answer has the key of this start of the GUI in the header X-Magrathea-Instance, and
+// the page has the same key; gui.js uses an update only with the key of its page. Another server on the port after a
+// stop does not know the key: no request of gui.js contains it.
+func TestInstanceKey(t *testing.T) {
+	e := newEnv(t)
+	e.login()
+	page := e.req("GET", "/device", nil, nil)
+	key := page.Header().Get("X-Magrathea-Instance")
+	if len(key) < 22 || !strings.Contains(page.Body.String(), `data-instance="`+key+`"`) {
+		t.Fatalf("key %q, the page has data-instance: %v", key, strings.Contains(page.Body.String(), "data-instance"))
+	}
+	part := e.req("GET", "/device", nil, map[string]string{"X-Magrathea-Part": "main"})
+	if part.Header().Get("X-Magrathea-Instance") != key || strings.Contains(part.Body.String(), key) {
+		t.Fatalf("the update has the key %q (want %q), or the key in its body", part.Header().Get("X-Magrathea-Instance"), key)
+	}
+	if strings.Contains(e.s.prefix, key) {
+		t.Fatal("the key is in the path of the pages: each request contains it")
+	}
+	other := newEnv(t)
+	if k := other.req("GET", "/", nil, nil).Header().Get("X-Magrathea-Instance"); k == key || k == "" {
+		t.Fatalf("a second start has the key %q", k)
+	}
+}

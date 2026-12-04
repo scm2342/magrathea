@@ -3,6 +3,7 @@
 # It prints each step; an exception (with the page source) fails the test.
 import http.server
 import os
+import socket
 import subprocess
 import threading
 import sys
@@ -354,10 +355,48 @@ try:
     assert "Session:" in who, who
 
     step("F41: a second browser with the used link: a theft, the GUI stops")
+    d.get(base + "device")  # a page with the updates stays open in the first browser (S-110)
+    text_present("This device")
     d2 = browser()
     d2.get(url)
     WebDriverWait(d2, 30).until(lambda drv: "used before" in drv.find_element(By.TAG_NAME, "body").text)
     d2.quit()
+
+    step("S-110: another program on the port of the stopped GUI does not get into the open page")
+    port = int(url.split("/")[2].split(":")[1])
+
+    class Foreign(http.server.BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html; charset=utf-8")
+            self.end_headers()
+            self.wfile.write(b"<p id=foreign>foreign login form</p>")
+
+        def log_message(self, *args):
+            pass
+
+    class Foreign6(http.server.ThreadingHTTPServer):
+        address_family = socket.AF_INET6
+
+    servers = []
+    for cls, host in ((http.server.ThreadingHTTPServer, "127.0.0.1"), (Foreign6, "::1")):
+        for _ in range(60):  # the GUI closes its listeners
+            try:
+                servers.append(cls((host, port), Foreign))
+                break
+            except OSError:
+                time.sleep(0.5)
+        else:
+            raise AssertionError(f"the port {port} on {host} is not free")
+    for srv in servers:
+        threading.Thread(target=srv.serve_forever, daemon=True).start()
+    WebDriverWait(d, 30).until(lambda drv: "The GUI stopped" in drv.find_element(By.TAG_NAME, "body").text)
+    assert not d.find_elements(By.ID, "foreign"), d.find_element(By.TAG_NAME, "body").text
+    time.sleep(12)  # two more intervals of the updates: they stopped
+    assert not d.find_elements(By.ID, "foreign"), d.find_element(By.TAG_NAME, "body").text
+    for srv in servers:
+        srv.shutdown()
+        srv.server_close()
 
     step("done")
 finally:
