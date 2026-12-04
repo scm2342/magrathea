@@ -13,6 +13,7 @@ import (
 
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/ids"
 	"github.com/scm2342/magrathea/internal/pki"
 )
@@ -102,5 +103,41 @@ func TestRestrictedBlocklist(t *testing.T) {
 	fp, _ := c.Fingerprint()
 	if slices.Contains(blocked(), strings.ToUpper(fp)) {
 		t.Error("the certificate with only mg:restricted is on the blocklist")
+	}
+}
+
+// TestGetDocumentAccess (S-124, SR-2026-12-04b): a user without a reading role gets only the documents of the own
+// device (a document of another group: not found); a reading role gets each document.
+func TestGetDocumentAccess(t *testing.T) {
+	e := newEnv(t, time.Second)
+	ctx := context.Background()
+	if err := e.srv.ReportVersion(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	laptop := e.enroll(e.net.OwnerToken, "laptop")
+	gid, _ := ids.New(ids.Group, time.Now())
+	bob, _ := ids.New(ids.User, time.Now())
+	doc, _ := ids.New(ids.Document, time.Now())
+	if res := e.changeSet(laptop, &raftv1.Operation{Op: &raftv1.Operation_CreateGroup{CreateGroup: &raftv1.CreateGroup{Id: gid,
+		Name: "staff"}}}, &raftv1.Operation{Op: &raftv1.Operation_CreateUser{CreateUser: &raftv1.CreateUser{Id: bob, Login: "bob",
+		DisplayName: "bob"}}}, &raftv1.Operation{Op: &raftv1.Operation_PutDocument{PutDocument: &raftv1.PutDocument{
+		DocumentId: doc, Type: "terms", Title: "Staff rules", Text: "Rules.", Target: "group:staff"}}}); res.Reason != "" {
+		t.Fatal(res.Reason)
+	}
+	var owner string
+	if err := e.state.QueryRow(`SELECT owner_user_id FROM devices WHERE id = ?`, laptop.id).Scan(&owner); err != nil {
+		t.Fatal(err)
+	}
+	as := func(user string) context.Context {
+		return context.WithValue(context.WithValue(ctx, deviceKey{}, &device{id: laptop.id}), sessionKey{},
+			&signv1.Session{UserId: user, DeviceId: laptop.id, ExpiresMs: time.Now().Add(time.Hour).UnixMilli()})
+	}
+	a := &adminService{e.srv}
+	if _, err := a.GetDocument(as(bob), connect.NewRequest(&apiv1.GetDocumentRequest{DocumentId: doc})); connect.CodeOf(err) != connect.CodeNotFound {
+		t.Errorf("a user without a role and outside the group: %v", err)
+	}
+	if r, err := a.GetDocument(as(owner), connect.NewRequest(&apiv1.GetDocumentRequest{DocumentId: doc})); err != nil ||
+		r.Msg.GetDocument().GetTitle() != "Staff rules" {
+		t.Errorf("the owner: %v %v", r, err)
 	}
 }

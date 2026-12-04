@@ -37,6 +37,16 @@ func (a *adminService) GetDocument(ctx context.Context, req *connect.Request[api
 	if _, err := requireSession(ctx, false, a.s.cfg.Now()); err != nil {
 		return nil, err
 	}
+	// S-124: the reading roles get each document; another user only a document of the own device.
+	if _, err := a.s.caller(ctx, readRoles); err != nil {
+		own, err := fsm.OwnDocuments(ctx, a.s.cfg.State, deviceFrom(ctx).id, a.s.cfg.Now().UnixMilli())
+		if err != nil {
+			return nil, err
+		}
+		if !slices.ContainsFunc(own, func(w *apiv1.WaitingDocument) bool { return w.GetDocumentId() == req.Msg.GetDocumentId() }) {
+			return nil, connect.NewError(connect.CodeNotFound, fsm.ErrNoDocument)
+		}
+	}
 	d, err := fsm.DocumentByHash(ctx, a.s.cfg.State, req.Msg.GetDocumentId(), req.Msg.GetHash())
 	if errors.Is(err, fsm.ErrNoDocument) {
 		return nil, connect.NewError(connect.CodeNotFound, err)

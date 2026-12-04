@@ -1170,8 +1170,9 @@ release changes the state machine).
 - [x] S-123 (low, P-AUTHZ; A-05): "enforce now" just after the top of the hour is undone by the next step (its time is
   before the enforcement). Fix: an enforced version is overdue at each time. Test: `internal/fsm`. Done (0.35):
   `TestEnforceBeforeStep`.
-- [ ] S-124 (low, P-PRIV; A-06): `GetDocument` returns each document, also a retired one or one of another group, to
-  each session. Fix: the reading roles, or a document of the own devices. Test: `internal/server`.
+- [x] S-124 (low, P-PRIV; A-06): `GetDocument` returns each document, also a retired one or one of another group, to
+  each session. Fix: the reading roles, or a document of the own devices. Test: `internal/server`. Done (0.35):
+  `TestGetDocumentAccess`.
 - [ ] S-125 (low, P-A; A-07): `RECORD_CONSENT` records an acceptance of a document that does not apply to the user, and
   the records have no limit. Fix: the target check. Test: `internal/fsm`.
 - [ ] S-126 (low, P-DOC; A-08, E-06): the error text names `magrathea admin feature device` (it is `features
