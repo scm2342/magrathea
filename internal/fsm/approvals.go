@@ -329,15 +329,17 @@ func guardAfter(ctx context.Context, a *apply, networkID string, ops []*raftv1.O
 	if err != nil {
 		return err
 	}
-	class := func(p string) string { c, _, _ := strings.Cut(p, " needs "); return c + " " + strings.SplitN(p, " ", 4)[2] }
+	class := func(p string) string {
+		c, _, _ := strings.Cut(p, " needs ")
+		return c + " " + strings.SplitN(p, " ", 4)[2]
+	}
 	var had []string
 	for _, p := range before {
 		had = append(had, class(p))
 	}
 	for _, p := range after {
 		if !slices.Contains(had, class(p)) || setsTable(ops) {
-			return reject("the approval requirements can not be met after this change: %s (add the persons first, "+
-				"or approve with the offline root)", p)
+			return reject("the approval requirements can not be met after this change: %s", p)
 		}
 	}
 	return nil

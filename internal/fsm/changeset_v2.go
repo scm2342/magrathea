@@ -226,9 +226,13 @@ func settle(ctx context.Context, a *apply, in *csInput, recorded, fresh []approv
 	if err != nil {
 		return settleWaiting, nil, err
 	}
-	if guard {
+	if guard { // plan 50 §5: only break-glass applies a change set after which a class can not be met
 		if err := guardAfter(ctx, a, in.net.id, in.cs.GetOperations(), problemsBefore); err != nil {
-			return settleWaiting, nil, err
+			r := asRejection(err)
+			if r == nil {
+				return settleWaiting, nil, err
+			}
+			rv.Guard = r.reason
 		}
 	}
 	req := tableRequirement(table, in.cs.GetOperations(), rv.Risk) // the table before the change
@@ -291,7 +295,7 @@ func settle(ctx context.Context, a *apply, in *csInput, recorded, fresh []approv
 	// the author; another admin can not apply it alone). Break-glass (ADR-0035): a root approval replaces the second
 	// owner or admin.
 	authorApproved := slices.ContainsFunc(all, func(ap approval) bool { return ap.user == in.author })
-	sufficient := authorApproved && (others >= needed || breakGlass) &&
+	sufficient := rv.Guard == "" && authorApproved && (others >= needed || breakGlass) &&
 		!(second && fe.owners < 2 && !breakGlass)
 	if !sufficient || c.signing {
 		_, err := a.tx.ExecContext(ctx, `ROLLBACK TO settle`)
@@ -398,6 +402,8 @@ func applyChangeSetV2(ctx context.Context, a *apply) error {
 		return err
 	case res == settleSigning:
 		return insertChangeSet(ctx, a, in, "approved", rv.Effects.Hash(), approvals)
+	case res != settleApplied && rv.Guard != "":
+		return reject("%s", rv.Guard)
 	case res != settleApplied:
 		if second, err := ownerRule(ctx, a, in.net.id, in.cs.GetOperations()); err != nil {
 			return err

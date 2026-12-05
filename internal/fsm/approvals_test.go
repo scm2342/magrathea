@@ -102,11 +102,16 @@ func TestApprovalRequirements(t *testing.T) {
 		t.Error("an admin set the table")
 	}
 	// The guard: three owners and admins more than the author are not there for the role owner.
-	_, err := Preview(ctx, n.db, n.owner.user, set(tableWith(2, ApproverOwner)), n.now)
-	var pe *PreviewError
-	if !errors.As(err, &pe) || !strings.Contains(pe.Reason, "can not be met") {
-		t.Fatalf("a table that the network can not satisfy: %v", err)
+	// The review says why; the change set waits, also with the approvals; only break-glass applies it.
+	gv, err := Preview(ctx, n.db, n.owner.user, set(tableWith(2, ApproverOwner)), n.now)
+	if err != nil || !strings.Contains(gv.Guard, "can not be met") {
+		t.Fatalf("a table that the network can not satisfy: %+v %v", gv, err)
 	}
+	if s := n.approveAll(set(tableWith(2, ApproverOwner)), bob, owner2, carol); s != "proposed" {
+		t.Fatalf("a table that the network can not satisfy, with the approvals: %s", s)
+	}
+	wantReject(t, n.apply(n.changeSetV2(n.owner, set(tableWith(2, ApproverOwner)), v2{stepUp: true,
+		approvers: []party{n.owner, bob, owner2}})), "can not be met")
 
 	// The way up: critical under the table of before (a second person), at once.
 	rv, err := Preview(ctx, n.db, n.owner.user, set(tableWith(2, ApproverAdminOrOwner)), n.now)
@@ -142,9 +147,17 @@ func TestApprovalRequirements(t *testing.T) {
 	if s := n.approveAll(ops(&raftv1.SetUserRoles{UserId: carol.user}), bob, owner2); s != "applied" {
 		t.Fatalf("the role change of the fourth person: %s", s)
 	}
-	_, err = Preview(ctx, n.db, n.owner.user, ops(&raftv1.SetUserRoles{UserId: bob.user}), n.now)
-	if !errors.As(err, &pe) || !strings.Contains(pe.Reason, "can not be met") {
-		t.Fatalf("the role change of the third person: %v", err)
+	gv, err = Preview(ctx, n.db, n.owner.user, ops(&raftv1.SetUserRoles{UserId: bob.user}), n.now)
+	if err != nil || !strings.Contains(gv.Guard, "can not be met") {
+		t.Fatalf("the role change of the third person: %+v %v", gv, err)
+	}
+	data, id = n.propose(n.owner, ops(&raftv1.SetUserRoles{UserId: bob.user}), v2{stepUp: true})
+	mustApply(t, n.apply(data))
+	for _, p := range []party{bob, owner2} {
+		mustApply(t, n.apply(n.decide(p, id, raftv1.Approval_DECISION_APPROVE, true, n.now)))
+	}
+	if n.state(id) != "proposed" {
+		t.Fatalf("the role change of the third person with the approvals: %s", n.state(id))
 	}
 
 	// The way down waits; the notice; one admin alone cancels it (the floor of medium, also under a stronger table).

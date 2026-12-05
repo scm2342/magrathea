@@ -58,6 +58,9 @@ type Review struct {
 	SecondOwner bool
 	// Needs is the requirement of the change set in words (plan 50), from the table before the change. Set by Preview.
 	Needs string
+	// Guard: after the change a class of the approval requirements can not be met (plan 50 §5): only break-glass
+	// applies the change set.
+	Guard string
 }
 
 // ownerOperation reports whether op has the approver role owner (plan 44 §3.2): the change set needs the approval
@@ -495,7 +498,14 @@ func Preview(ctx context.Context, db *sql.DB, author string, ops []*raftv1.Opera
 	c := &changeSet{apply: a, net: net, id: "preview", author: author, roles: roles, now: nowMs, revision: current + 1}
 	rv, _, _, err := c.runOperations(ctx, ops)
 	if err == nil && guard {
-		err = guardAfter(ctx, a, net.id, ops, before)
+		if gerr := guardAfter(ctx, a, net.id, ops, before); gerr != nil {
+			r := asRejection(gerr)
+			if r == nil {
+				return nil, gerr
+			}
+			rv.Guard = r.reason
+			rv.Warnings = append(rv.Warnings, r.reason+"; only break-glass with the offline root can apply this change")
+		}
 	}
 	if r := asRejection(err); r != nil {
 		return nil, &PreviewError{Reason: r.reason}
