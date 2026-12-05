@@ -49,6 +49,14 @@ func TestBackup(t *testing.T) {
 	if _, err := backup.Verify(ctx, b, t.TempDir()); err != nil {
 		t.Fatalf("verify: %v", err)
 	}
+	// Plan 44 §3.7: the file of format 2; its header passes the check without the age key and has the content.
+	h, err := backup.VerifyFile(r.GetBackup(), b.GetNetworkFingerprint())
+	if err != nil || h.GetRevision() == 0 || h.GetLastIndex() != b.GetLastIndex() || h.Attested < 1 {
+		t.Fatalf("the header: %+v %v", h, err)
+	}
+	if _, _, err := backup.Open(r.GetBackup(), id); err != nil {
+		t.Fatalf("open: %v", err)
+	}
 	// A changed state hash: refused.
 	b.StateHash[0] ^= 1
 	if _, err := backup.Verify(ctx, b, t.TempDir()); err == nil {

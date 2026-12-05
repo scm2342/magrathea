@@ -369,20 +369,39 @@ more owners, a second owner must approve the change (the [owner rule](changes.md
 ```sh
 age-keygen -o backup-key.txt                       # on an offline machine; keep the key offline
 magrathea admin backup recipients age1...          # 1 to 8 recipients
-magrathea admin backup -out state-2026-11-28.age   # an owner, with a step-up
+magrathea admin backup -out state-2026-11-28.mgbackup   # an owner, with a step-up
 ```
 
 The backup has the newest checkpoint of the state with the attestations of the voters, and the entries after
 it; it has no keys of the nodes. When the network has no checkpoint yet (a new network), the node makes one first.
 The audit log has each backup.
 
+The file has a header before the encrypted data: the network, the node that made the file, the time, the revision,
+the manifest chain, the attestations of the voters, and the hash of the encrypted data. The node signs the header. Check
+a file without the age key, for example on the host of the backups (`-fingerprint`: the fingerprint of the network,
+from `magrathea status` or the join file):
+
+```sh
+magrathea backup verify -fingerprint 033bc0c0… state-2026-11-28.mgbackup
+# The header is good: network net_…, node n1 (nod_…), made 2026-11-28T02:00:00Z, revision 812, …
+magrathea backup verify -fingerprint 033bc0c0… -identity backup-key.txt state-2026-11-28.mgbackup   # also the content
+```
+
+A changed or cut file, a file of another network, and a header without the attestations of a majority of the voters
+fail. A file of a server node older than release 0.37 has no header (only the encrypted data): `verify` refuses it, and
+the restore still reads it.
+
 After the loss of all server nodes, restore the backup on a new host (it needs the offline root; the backup must
 pass the check of the attestations of the voters):
 
 ```sh
-sudo -u magrathea magrathea server recover -from-backup state-2026-11-28.age -identity backup-key.txt \
+sudo -u magrathea magrathea server recover -from-backup state-2026-11-28.mgbackup -identity backup-key.txt \
     -name n1 -endpoint n1.example.org -root-detached
 ```
+
+Before it changes anything, the restore shows the network, the time, the revision and the node of the backup, and asks
+for `yes` (`-yes` for a script): do not restore an old backup by mistake. A header that differs from the encrypted
+content stops the restore.
 
 The new node gets the state of the backup and new keys; the root signs the manifest with the new node as the only voter
 and its NodeCert. The old nodes stay as non-voters: remove them later (`magrathea admin node remove`). A lost node with

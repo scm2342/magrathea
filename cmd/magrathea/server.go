@@ -476,8 +476,12 @@ func restoreMain(ctx context.Context, x cmdIO, a restoreArgs) int {
 			"with -root-on-node, only for a lab)")
 		return 2
 	}
-	fmt.Fprintf(stdout, "Restore of a lost network from %s into a new node %s in %s. The credentials of all users "+
-		"go: each user sets them again; the owner gets a new invitation (ADR-0050).\n", a.file, a.name, a.dir)
+	summary, err := servernode.BackupSummary(data, ids)
+	if err != nil {
+		return fail(err)
+	}
+	fmt.Fprintf(stdout, "Restore of a lost network from %s into a new node %s in %s. The backup: %s. The credentials of "+
+		"all users go: each user sets them again; the owner gets a new invitation (ADR-0050).\n", a.file, a.name, a.dir, summary)
 	if !a.yes {
 		fmt.Fprint(stdout, "Type yes to continue: ")
 		line, _ := bufio.NewReader(x.stdin).ReadString('\n')

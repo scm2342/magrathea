@@ -45,7 +45,7 @@ func (a *adminService) Backup(ctx context.Context, _ *connect.Request[apiv1.Back
 	if err != nil {
 		return nil, connect.NewError(connect.CodeUnavailable, err)
 	}
-	enc, err := backup.Encrypt(b, recipients)
+	enc, _, err := s.sealBackup(ctx, b, recipients)
 	if err != nil {
 		return nil, err
 	}
@@ -53,4 +53,20 @@ func (a *adminService) Backup(ctx context.Context, _ *connect.Request[apiv1.Back
 		"last": b.GetLastIndex()})
 	return connect.NewResponse(&apiv1.BackupResponse{Backup: enc, CheckpointIndex: b.GetCheckpointIndex(),
 		LastIndex: b.GetLastIndex(), NodeId: s.cfg.NodeID}), nil
+}
+
+// sealBackup returns the backup file of format 2 (plan 44 §3.7): the header with the revision of the state and the
+// manifest chain, signed by the node key, before the age data.
+func (s *Server) sealBackup(ctx context.Context, b *backupv1.Backup, recipients []string) ([]byte, *backupv1.FileHeader, error) {
+	var rev uint64
+	if err := s.cfg.State.QueryRowContext(ctx, `SELECT coalesce(max(number), 0) FROM revisions`).Scan(&rev); err != nil {
+		return nil, nil, err
+	}
+	chain, err := s.currentChain(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	h := &backupv1.FileHeader{Revision: rev, Manifests: chain.Signed(0)}
+	file, err := backup.Seal(b, recipients, h, s.signer)
+	return file, h, err
 }

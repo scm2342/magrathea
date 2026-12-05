@@ -17,3 +17,13 @@ func serverCommand() *command {
 		}
 	})
 }
+
+// backupCommand on a platform without modernc.org/sqlite: the check of a backup reads the checkpoint (plan 44 §3.7).
+func backupCommand() *command {
+	return leaf("backup", func(_ *flag.FlagSet, x cmdIO) func() int {
+		return func() int {
+			fmt.Fprintln(x.stderr, "magrathea backup: not available on this platform (no SQLite)")
+			return 1
+		}
+	})
+}

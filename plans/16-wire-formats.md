@@ -250,6 +250,16 @@ Phase 1 step 9d (technical defaults):
   At the start, the agent completes a rotation that stopped while it moved the keys.
 - Nebula gets the new key and certificate with a reload (no restart; the VM test e2e-basic checks it).
 
+## Backup file (ADR-0046, plan 44 §3.7)
+
+Format 2 (release 0.37): `"MGBACKUP2\n"`, the length of the signed header (4 bytes, big endian), the header
+(`Signed`, purpose `backup-file`, signed by the API key of the node that made the file), then the age data (the message
+`magrathea.backup.v1.Backup`, encrypted to the recipients). The header `magrathea.backup.v1.FileHeader` has the network
+fingerprint, the node, the time, the revision, the indexes, the state hash of the checkpoint, the attestations of the
+voters, the manifest chain from version 1, the SHA-256 and the size of the age data, and the recipients.
+`backup.VerifyFile` checks it without the age key; `backup.Open` also checks that the content has the values of the
+header. Format 1 (release 0.14 to 0.36) is the age data alone; the restore reads both.
+
 ## Phase 1 scope change
 
 The offline root (question 5: on by default) moves from Phase 3 to Phase 1. Manifests exist from the first

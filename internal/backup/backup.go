@@ -58,8 +58,13 @@ func Encrypt(b *backupv1.Backup, recipients []string) ([]byte, error) {
 	return out.Bytes(), nil
 }
 
-// Decrypt returns the backup of an encrypted file.
-func Decrypt(data []byte, identities ...age.Identity) (*backupv1.Backup, error) {
+// Decrypt returns the backup of an encrypted file of format 1 or 2; it does not check the header of format 2 (Open
+// does).
+func Decrypt(file []byte, identities ...age.Identity) (*backupv1.Backup, error) {
+	_, data, err := Split(file)
+	if err != nil {
+		return nil, err
+	}
 	r, err := age.Decrypt(bytes.NewReader(data), identities...)
 	if err != nil {
 		return nil, fmt.Errorf("backup: decrypt: %w", err)

@@ -136,8 +136,21 @@ in
             show("recipients", laptop.succeed(as_alice(f"magrathea admin -yes backup recipients {recipient}")))
             login(step_up=True)
             show("backup", laptop.succeed(as_alice("magrathea admin -yes backup -out /tmp/state.age")))
-            laptop.succeed("test -s /tmp/state.age && head -c 40 /tmp/state.age | grep -q age-encryption.org")
+            # Plan 44 §3.7: the file of format 2 (a signed header, then the age data); the state is encrypted.
+            laptop.succeed("test -s /tmp/state.age && head -c 10 /tmp/state.age | grep -q MGBACKUP2")
+            laptop.succeed("grep -q age-encryption.org /tmp/state.age")
             laptop.fail("grep -q before-backup /tmp/state.age")
+            # The check without the age key, and with it; a changed byte fails.
+            found = re.search(r"Network fingerprint ([0-9a-f]{64})", laptop.succeed(as_alice("magrathea admin node list")))
+            assert found is not None
+            fp = found.group(1)
+            show("verify", laptop.succeed(f"magrathea backup verify -fingerprint {fp} /tmp/state.age"))
+            show("verify with the key", laptop.succeed(
+                f"magrathea backup verify -fingerprint {fp} -identity /tmp/backup-key.txt /tmp/state.age"))
+            laptop.succeed("cp /tmp/state.age /tmp/changed.age && printf 'X' | dd of=/tmp/changed.age bs=1 "
+                           "seek=$(( $(stat -c %s /tmp/changed.age) - 5 )) conv=notrunc 2>/dev/null")
+            out = laptop.fail(f"magrathea backup verify -fingerprint {fp} /tmp/changed.age 2>&1")
+            assert "differ from the header" in out, out
             web_before = agent_state(web)["manifest_version"]
             issuer_before = issuer(web)
             show("web before", f"manifest {web_before}, issuer {issuer_before}")
@@ -158,6 +171,7 @@ in
                              "-root-on-node -root-key /tmp/root-lab.key -root-passphrase-file /tmp/pass -yes")
             show("recover", out)
             assert "The invitation of the owner" in out, out
+            assert "revision" in out and "made 20" in out, out  # the summary of the backup before the question
             n1.succeed("systemctl start magrathea-signer.path magrathea-server.path magrathea-server-nebula.path")
             n1.wait_for_unit("magrathea-server.service")
             n1.wait_for_open_port(4242)

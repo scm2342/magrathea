@@ -64,7 +64,7 @@ func RestoreBackup(ctx context.Context, o RestoreOptions) (*RestoreResult, error
 	if _, err := os.Stat(filepath.Join(o.Dir, "node.json")); err == nil {
 		return nil, fmt.Errorf("servernode: %s has a node already", o.Dir)
 	}
-	b, err := backup.Decrypt(o.Backup, o.Identities...)
+	b, _, err := backup.Open(o.Backup, o.Identities...) // format 1 or 2 (plan 44 §3.7: a header must match the content)
 	if err != nil {
 		return nil, err
 	}
@@ -240,7 +240,7 @@ func (rt *runtime) applyRestore(ctx context.Context) {
 // BackupRoot returns the offline root of the network of a backup (the newest manifest of its checkpoint), for the
 // detached signer of a restore.
 func BackupRoot(ctx context.Context, data []byte, identities []age.Identity, tmpDir string) (ed25519.PublicKey, error) {
-	b, err := backup.Decrypt(data, identities...)
+	b, _, err := backup.Open(data, identities...)
 	if err != nil {
 		return nil, err
 	}
@@ -253,4 +253,20 @@ func BackupRoot(ctx context.Context, data []byte, identities []age.Identity, tmp
 		return nil, errors.New("servernode: the network of the backup has no offline root: no restore (ADR-0046)")
 	}
 	return ed25519.PublicKey(r), nil
+}
+
+// BackupSummary describes a backup file for the confirmation of a restore (plan 44 §3.7): the network, the time, the
+// revision (format 2) and the node, so that nobody restores an old backup by mistake.
+func BackupSummary(data []byte, identities []age.Identity) (string, error) {
+	b, h, err := backup.Open(data, identities...)
+	if err != nil {
+		return "", err
+	}
+	made := time.UnixMilli(b.GetCreatedMs()).UTC().Format(time.RFC3339)
+	if h == nil {
+		return fmt.Sprintf("network fingerprint %x, made %s by node %s, the entries up to %d (format 1: no revision)",
+			b.GetNetworkFingerprint(), made, b.GetNodeId(), b.GetLastIndex()), nil
+	}
+	return fmt.Sprintf("network %s (fingerprint %x), made %s by node %s (%s), revision %d, the entries up to %d", h.Network,
+		b.GetNetworkFingerprint(), made, h.NodeName, b.GetNodeId(), h.GetRevision(), b.GetLastIndex()), nil
 }

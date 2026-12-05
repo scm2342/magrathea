@@ -255,6 +255,8 @@
             go test -run XXX -parallel 2 -fuzz "^FuzzBase45$" -fuzztime 5s ./internal/joindesc
             go test -run XXX -parallel 2 -fuzz "^FuzzParseRequestHeader$" -fuzztime 5s ./internal/sign
             go test -run XXX -parallel 2 -fuzz "^FuzzVerify$" -fuzztime 5s ./internal/sign
+            # Plan 44 §3.7: the parser of a backup file (the operator of a target can change a file).
+            go test -run XXX -parallel 2 -fuzz "^FuzzBackupFileHeader$" -fuzztime 5s ./internal/backup
             for p in identity zone gateway nebulacfg; do
               go test -run XXX -parallel 2 -fuzz "^FuzzParse$" -fuzztime 5s ./internal/$p
             done

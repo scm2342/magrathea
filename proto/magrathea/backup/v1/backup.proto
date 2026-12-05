@@ -20,3 +20,24 @@ message Backup {
   bytes snapshot = 8; // the snapshot format of ADR-0042: the checkpoint and the entries after it
   uint64 last_index = 9; // the index of the last entry
 }
+
+// FileHeader is the signed header of a backup file of format 2 (plan 44 §3.7): the file is the magic line
+// "MGBACKUP2\n", the length of the signed header (4 bytes, big endian), the header (magrathea.sign.v1.Signed, purpose
+// "backup-file", signed by the node key), then the age data (the message Backup, encrypted). An admin checks the
+// header without the age key: the manifest chain from the network fingerprint, the signature of the node, the hash of
+// the age data, and the attestations of a majority of the voters.
+message FileHeader {
+  uint32 version = 1; // 1
+  bytes network_fingerprint = 2;
+  string node_id = 3; // the node that made the file and signed the header
+  int64 created_ms = 4;
+  uint64 revision = 5; // the revision of the state when the node made the file
+  uint64 last_index = 6;
+  uint64 checkpoint_index = 7;
+  bytes state_hash = 8; // of the checkpoint
+  repeated magrathea.sign.v1.Signed attestations = 9;
+  repeated magrathea.sign.v1.Signed manifests = 10; // the manifest chain from version 1, current at created_ms
+  bytes data_sha256 = 11;
+  uint64 data_size = 12;
+  repeated string recipients = 13; // the age recipients of the data
+}
