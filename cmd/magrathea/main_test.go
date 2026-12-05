@@ -137,3 +137,21 @@ func (r *rootSigner) Read(p []byte) (int, error) {
 	r.buf = r.buf[n:]
 	return n, nil
 }
+
+// TestServerEndpointHost (found by the VM test pkg-server, 2026-12-05): -endpoint is a host name or an address; a port
+// or a URL made a network that no device could join ("https://[192.0.2.1:4242]:4242/…"). init and prepare-join refuse
+// it.
+func TestServerEndpointHost(t *testing.T) {
+	for _, e := range []string{"192.0.2.1:4242", "vpn.example.com:4242", "https://vpn.example.com", "[2001:db8::1]"} {
+		for _, args := range [][]string{
+			{"server", "init", "-dir", t.TempDir(), "-network", "home", "-owner", "alice", "-no-offline-root",
+				"-endpoint", e},
+			{"server", "prepare-join", "-dir", t.TempDir(), "-name", "n2", "-endpoint", e},
+		} {
+			var out, errb bytes.Buffer
+			if code := run(args, &out, &errb); code == 0 || !strings.Contains(errb.String(), "-endpoint") {
+				t.Errorf("%v: exit %d, %s", args[:2], code, errb.String())
+			}
+		}
+	}
+}

@@ -78,6 +78,10 @@ func serverInit(fs *flag.FlagSet, x cmdIO) func() int {
 			fmt.Fprintf(stderr, "magrathea server init: "+format+"\n", a...)
 			return 1
 		}
+		if err := checkEndpointHosts(endpoints); err != nil {
+			fmt.Fprintf(stderr, "magrathea server init: %v\n", err)
+			return 2
+		}
 		if *network == "" || *owner == "" || len(endpoints) == 0 {
 			return fail("-network, -owner and -endpoint are necessary")
 		}
@@ -240,6 +244,10 @@ func serverPrepareJoin(fs *flag.FlagSet, x cmdIO) func() int {
 	socketGroup := fs.String("nebula-socket-group", "", "group of the control socket")
 	return func() int {
 		if fs.NArg() != 0 {
+			return 2
+		}
+		if err := checkEndpointHosts(endpoints); err != nil {
+			fmt.Fprintf(stderr, "magrathea server prepare-join: %v\n", err)
 			return 2
 		}
 		if len(endpoints) == 0 {
@@ -515,4 +523,22 @@ func serverRejoin(fs *flag.FlagSet, x cmdIO) func() int {
 			"local queues and issue logs go to the cluster.")
 		return 0
 	}
+}
+
+// checkEndpointHosts refuses a value of -endpoint that is not a host name or an address (found by the VM test
+// pkg-server, 2026-12-05): with a port or a URL, the descriptor of the network had an endpoint that no device could
+// reach. An IPv6 address is given without brackets.
+func checkEndpointHosts(endpoints []string) error {
+	for _, e := range endpoints {
+		bad := e == "" || strings.ContainsAny(e, "/[]@ ")
+		if !bad && strings.Contains(e, ":") {
+			_, err := netip.ParseAddr(e)
+			bad = err != nil
+		}
+		if bad {
+			return fmt.Errorf("-endpoint %q: give a host name or an address, without a port or a scheme (the ports are "+
+				"-nebula-port and -api-port)", e)
+		}
+	}
+	return nil
 }
