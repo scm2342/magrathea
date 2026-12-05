@@ -296,3 +296,20 @@ func TestConnectUser(t *testing.T) {
 		t.Errorf("the users of the switches: %v", a.users)
 	}
 }
+
+// TestPluginDisconnectWithoutUser (S-156, SR-2026-12-05b): after a refused Connect (a profile without exactly one
+// user), Disconnect does not switch the agent: without a user, the agent took the call as one of root.
+func TestPluginDisconnectWithoutUser(t *testing.T) {
+	for _, users := range [][]string{nil, {"alice", "bob"}} {
+		a, s := newAgent(up), &fakeSignals{}
+		p := newPlugin(a, s)
+		_ = p.Connect(profile(users...))
+		_ = p.Disconnect(context.Background())
+		if len(a.switches) != 0 {
+			t.Errorf("a profile for %v: switches %v, users %q", users, a.switches, a.users)
+		}
+		if !ended(p) {
+			t.Errorf("a profile for %v: the plugin did not stop", users)
+		}
+	}
+}

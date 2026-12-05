@@ -1317,9 +1317,9 @@ chaos` (the release changes the state machine).
 - [ ] S-155 (medium, P-RES): `apt purge magrathea-server` deletes the state also when a node of `magrathea install
   -server` uses it (S-102 has the guard only for the device). Fix: the guard of S-102 in the script; the
   documentation of `apt purge magrathea` on a server node. Tests: the VM test `pkg-server-debian`.
-- [ ] S-156 (medium, P-AUTHZ, A7): the NetworkManager plugin sends the switch "disconnected" without a user when its
+- [x] S-156 (medium, P-AUTHZ, A7): the NetworkManager plugin sends the switch "disconnected" without a user when its
   `Connect` refused the profile: the agent takes it as a call of root. Fix: without a user of the profile the plugin
-  does not switch the agent. Tests: `TestPluginDisconnectWithoutUser`.
+  does not switch the agent. Tests: `TestPluginDisconnectWithoutUser`. Done.
 - [ ] S-157 (medium, P-C, A6): the frontends seal secrets to the credential key that one node returns
   (`GetCredentialKey`), without a proof: a compromised node that is not a credential node can give its own key and
   read the secrets (also the credential records at a setup). Fix (release 0.38, question 391): the credential key in

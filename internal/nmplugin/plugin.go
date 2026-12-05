@@ -138,6 +138,9 @@ func ProfileUser(settings map[string]map[string]dbus.Variant) (string, error) {
 func (p *Plugin) Connect(settings map[string]map[string]dbus.Variant) error {
 	user, err := ProfileUser(settings)
 	if err != nil {
+		p.mu.Lock()
+		p.user = "" // S-156: a refused profile leaves no user of an earlier one for Disconnect
+		p.mu.Unlock()
 		return err
 	}
 	p.mu.Lock()
@@ -246,6 +249,13 @@ func (p *Plugin) Disconnect(ctx context.Context) error {
 	p.mu.Unlock()
 	p.set(StateStopping)
 	defer p.stop()
+	user := p.profileUser()
+	if user == "" {
+		// S-156 (SR-2026-12-05b): Connect refused the profile (no user, or more than one): the plugin did not switch
+		// the agent, and a call without a user is one of root. Nothing to do.
+		p.log.Info("disconnected (the profile was refused, the agent was not switched)")
+		return nil
+	}
 	a, err := p.dial(ctx)
 	if err != nil {
 		p.log.Warn("the agent socket", "error", err)
@@ -253,7 +263,7 @@ func (p *Plugin) Disconnect(ctx context.Context) error {
 	}
 	sctx, cancel := context.WithTimeout(ctx, p.SwitchTimeout)
 	defer cancel()
-	if err := a.SetConnectedFor(sctx, false, p.profileUser()); err != nil {
+	if err := a.SetConnectedFor(sctx, false, user); err != nil {
 		p.log.Warn("the agent did not disconnect", "error", err)
 		return err
 	}
