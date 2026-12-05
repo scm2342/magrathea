@@ -12,7 +12,8 @@ read it. Keep these keys offline.
 - **The recipients and the targets are in the replicated state.** Each user with a role sees them: `magrathea admin
   backup show`, the TUI (tab Features), the web GUI (Advanced: Backup) and MCP (`backup_status`). The state has the
   location of each target in clear; the secret of a target (the S3 secret access key or the WebDAV password) is sealed
-  to the credential key: only the credential nodes can read it, and no frontend shows it.
+  to the credential key, for this target only: only the credential nodes can read it, a node opens no other sealed value
+  as the secret of a target, and no frontend shows it.
 - **Only owners change them.** With two or more active owners, a change of a target, of the recipients, or a shorter
   waiting time needs the approval of a second **owner** (the [owner rule](changes.md#risk-classes-and-approvals)). A
   remote target and the recipients are critical; the spool target, the removal and the policy are high. Give the

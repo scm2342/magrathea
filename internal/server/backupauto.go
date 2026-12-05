@@ -310,7 +310,8 @@ func (s *Server) targetSecret(t *raftv1.BackupTarget) ([]byte, error) {
 	if pub == nil || priv == nil || len(t.GetSealedSecret()) == 0 {
 		return nil, &egress.Error{Reason: egress.ReasonCredentials, Err: errors.New("no credential key or no secret on this node")}
 	}
-	sec, err := credential.OpenBytes(pub, priv, t.GetSealedSecret())
+	// S-146: only a value sealed for this target opens (not a credential record or another secret).
+	sec, err := credential.OpenFor(pub, priv, t.GetSealedSecret(), credential.PurposeBackupTarget, t.GetId())
 	if err != nil {
 		return nil, &egress.Error{Reason: egress.ReasonCredentials, Err: err}
 	}

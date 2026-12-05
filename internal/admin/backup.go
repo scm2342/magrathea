@@ -89,7 +89,7 @@ func (c *Client) BackupTargetOp(ctx context.Context, t *raftv1.BackupTarget, sec
 		if err != nil {
 			return nil, err
 		}
-		if t.SealedSecret, err = credential.SealBytes(pub, secret); err != nil {
+		if t.SealedSecret, err = credential.SealFor(pub, credential.PurposeBackupTarget, t.GetId(), secret); err != nil {
 			return nil, err
 		}
 	}

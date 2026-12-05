@@ -4,6 +4,7 @@
 package credential
 
 import (
+	"bytes"
 	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha1"
@@ -205,6 +206,33 @@ func OpenBytes(pub, priv *[32]byte, data []byte) ([]byte, error) {
 		return nil, ErrRecord
 	}
 	return b, nil
+}
+
+// PurposeBackupTarget is the purpose of the secret of a backup target (S-146).
+const PurposeBackupTarget = "backup-target"
+
+// sealedFor is the plaintext of SealFor: the purpose and the ID before the data, so that a value sealed for another
+// purpose (a credential record, a secret of SealBytes) does not open as this one (S-146, SR-2026-12-05b).
+func sealedFor(purpose, id string) []byte {
+	return []byte("magrathea/v1/" + purpose + "\x00" + id + "\x00")
+}
+
+// SealFor encrypts data to the credential key for a purpose and an object ID.
+func SealFor(pub *[32]byte, purpose, id string, data []byte) ([]byte, error) {
+	return SealBytes(pub, append(sealedFor(purpose, id), data...))
+}
+
+// OpenFor decrypts the data of SealFor; a value of another purpose or ID is ErrRecord.
+func OpenFor(pub, priv *[32]byte, data []byte, purpose, id string) ([]byte, error) {
+	b, err := OpenBytes(pub, priv, data)
+	if err != nil {
+		return nil, err
+	}
+	head := sealedFor(purpose, id)
+	if !bytes.HasPrefix(b, head) {
+		return nil, ErrRecord
+	}
+	return b[len(head):], nil
 }
 
 // IdpRefreshID is the credential ID of the sealed refresh token of a user (plan 32 §2.6).

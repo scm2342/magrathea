@@ -101,3 +101,29 @@ func TestSeal(t *testing.T) {
 		t.Error("changed ciphertext opened")
 	}
 }
+
+// TestSealFor (S-146, SR-2026-12-05b): a value sealed for a purpose and an ID opens only for them; a credential
+// record or a value of SealBytes does not open as such a value.
+func TestSealFor(t *testing.T) {
+	pub, priv, err := GenerateKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := SealFor(pub, PurposeBackupTarget, "bkt_1", []byte("the password"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err := OpenFor(pub, priv, s, PurposeBackupTarget, "bkt_1"); err != nil || string(got) != "the password" {
+		t.Fatalf("open: %q %v", got, err)
+	}
+	if _, err := OpenFor(pub, priv, s, PurposeBackupTarget, "bkt_2"); err == nil {
+		t.Error("opened for another target")
+	}
+	rec, _ := Seal(pub, &raftv1.CredentialSecret{Version: 1, UserId: "usr_1", CredentialId: "crd_1"})
+	plain, _ := SealBytes(pub, []byte("plain"))
+	for _, other := range [][]byte{rec, plain} {
+		if _, err := OpenFor(pub, priv, other, PurposeBackupTarget, "bkt_1"); err == nil {
+			t.Error("opened a value of another purpose")
+		}
+	}
+}

@@ -141,8 +141,8 @@ func TestBackupScheduler(t *testing.T) {
 	roots := x509.NewCertPool()
 	roots.AddCert(store.Certificate())
 	e.srv.SetBackupTestClient(egress.Options{Roots: roots, Timeout: 10 * time.Second, AllowLoopback: true})
-	seal := func(s string) []byte {
-		b, err := credential.SealBytes(pub, []byte(s))
+	seal := func(id, s string) []byte {
+		b, err := credential.SealFor(pub, credential.PurposeBackupTarget, id, []byte(s))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -151,10 +151,20 @@ func TestBackupScheduler(t *testing.T) {
 	now := time.Now()
 	spool := &raftv1.BackupTarget{Id: newTestID(t, ids.BackupTarget, now), Name: "spool", Kind: fsm.TargetSpool}
 	s3 := &raftv1.BackupTarget{Id: newTestID(t, ids.BackupTarget, now), Name: "s3", Kind: fsm.TargetS3, Endpoint: store.URL,
-		Region: "eu-central-1", Bucket: "backups", Prefix: "mg/", AccessKey: "AKIA", SealedSecret: seal("s3 secret")}
+		Region: "eu-central-1", Bucket: "backups", Prefix: "mg/", AccessKey: "AKIA"}
+	s3.SealedSecret = seal(s3.Id, "s3 secret")
 	dav := &raftv1.BackupTarget{Id: newTestID(t, ids.BackupTarget, now), Name: "dav", Kind: fsm.TargetWebDAV,
-		Endpoint: store.URL + "/dav/", AccessKey: "mg", SealedSecret: seal("dav password")}
-	for _, tg := range []*raftv1.BackupTarget{spool, s3, dav} {
+		Endpoint: store.URL + "/dav/", AccessKey: "mg"}
+	dav.SealedSecret = seal(dav.Id, "dav password")
+	// S-146: a value sealed for another purpose (a credential record) is not a secret of a target: nothing is sent.
+	record, err := credential.Seal(pub, &raftv1.CredentialSecret{Version: 1, UserId: "usr_x", CredentialId: "crd_x",
+		Secret: &raftv1.CredentialSecret_TotpSeed{TotpSeed: []byte("THE TOTP SEED")}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	oracle := &raftv1.BackupTarget{Id: newTestID(t, ids.BackupTarget, now), Name: "oracle", Kind: fsm.TargetWebDAV,
+		Endpoint: store.URL + "/oracle/", AccessKey: "mg", SealedSecret: record}
+	for _, tg := range []*raftv1.BackupTarget{spool, s3, dav, oracle} {
 		e.putTarget(tg)
 	}
 	round := func() {
@@ -182,6 +192,12 @@ func TestBackupScheduler(t *testing.T) {
 	round()
 	if made != 1 {
 		t.Fatalf("%d backups for three targets", made)
+	}
+	if r := last(oracle); len(r) != 1 || r[0].Reason != egress.ReasonCredentials {
+		t.Fatalf("a credential record as the secret of a target: %+v", r)
+	}
+	if _, err := e.state.Exec(`DELETE FROM backup_targets WHERE id = ?`, oracle.Id); err != nil {
+		t.Fatal(err)
 	}
 	for _, tg := range []*raftv1.BackupTarget{spool, s3, dav} {
 		if r := last(tg); len(r) != 1 || r[0].Result != "ok" || r[0].Object == "" || r[0].Size == 0 {

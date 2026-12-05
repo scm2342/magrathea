@@ -1279,13 +1279,14 @@ code of release 0.37 on `main` (not released); S-156 is in release 0.36 (medium:
 stays in `.cache/security-round/SR-2026-12-05b/`. Recommended to the owner before v0.37.0: `fuzz-long` and `vm-test
 chaos` (the release changes the state machine).
 
-- [ ] S-146 (high, P-C, A5): the secret of a WebDAV target is opened with `OpenBytes` and sent as the password of the
+- [x] S-146 (high, P-C, A5): the secret of a WebDAV target is opened with `OpenBytes` and sent as the password of the
   Basic authentication. `OpenBytes` opens each value sealed to the credential key, also a credential record (a TOTP
   seed, a refresh token): two owners (one on a network with one owner) put a sealed record from a backup into a
   target and get it in clear at their target; a new secret at the same location does not wait. Fix: the secret of a
   target is sealed with its purpose and the ID of the target (`credential.SealFor`, `OpenFor`); the leader refuses
   another value. Tests: `TestSealFor`, `TestBackupScheduler` (a sealed record as a secret: the reason
-  `credentials`, nothing sent).
+  `credentials`, nothing sent). Done: `credential.SealFor`/`OpenFor` (the purpose `backup-target` and the ID); the
+  admin client seals with it, the leader opens with it.
 - [ ] S-147 (high, P-RES, A6): one voter records a good upload with the name of an old object: the leader makes no
   backup, the stale alert stays off, and the check of a second node finds the old object. Fix: `RECORD_BACKUP` of an
   upload: the object name ends with `-r<revision>-i<last_index>.mgbackup`, the last index is higher than the last
