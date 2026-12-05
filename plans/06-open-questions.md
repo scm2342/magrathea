@@ -1331,3 +1331,25 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
 386. ~~The carrier grant "required by default in new networks"~~ (question 339): the device feature is not enabled in a
      new network. **Recommendation:** a new network starts with `device/carrier-grant` enabled and the document required
      (a new network has no old agents). **Decision (2026-12-05, the owner):** the recommendation.
+
+#### Release 0.39: the tests on the Mac of the owner (48 §5; the owner, 2026-12-05)
+
+387. ~~The Mac as a remote builder~~ (48 §5): **Decision (2026-12-05, the owner):** nix-darwin on the M1 of the owner (a
+     laptop only for tests); the Mac is a Nix builder for `aarch64-darwin` in `nix.conf` of the main machine (the Nix
+     daemon has the SSH key, outside the sandbox of the agent); the devshell command `check-darwin` runs the macOS tests
+     through it, not a part of `check` (the Mac is often off).
+388. ~~The server node of the macOS test~~ (48 §5): **Decision (2026-12-05, the owner):** on the Mac itself (a network
+     of the test for a short time; it also tests the server on macOS).
+389. ~~The levels of the tests on the Mac~~ (48 §5): **Decision (2026-12-05, the owner):** three levels. A: the unit
+     tests of the macOS code through the remote builder (`check-darwin`, the agent, at any time when the Mac is on). B:
+     the integration tests that need root and no desktop (the server node on the Mac, the launchd daemon, `utun`, the
+     overlay ping, `/etc/resolver`, disconnect and connect, the update, the removal), run by the agent (question 390).
+     C: the steps that need the desktop session of the owner (the menu bar icon and its menu, the notifications, the
+     keychain, the installation from the Homebrew tap with the Gatekeeper behavior, the real network for some days): a
+     script guides the owner and writes a report; the owner copies it to `.cache/darwin-test/`.
+390. ~~Who starts level B~~ (48 §5): **Decision (2026-12-05, the owner):** the agent, through a test account on the Mac
+     with an SSH key that the sandbox of the agent can read (in `~/.cache/magrathea/`), with a forced command: run the
+     darwin test of a given build (a path in `/nix/store`) as root and return the report. The key is in practice root on
+     the Mac, accepted for a laptop only for tests. The conflict (ADR-0002) is written down: before the Mac joins the
+     real network of the owner (level C), the owner removes the test key from the Mac (else the agent could read the
+     keys of that device); level B again only after the Mac left the real network.

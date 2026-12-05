@@ -2,7 +2,7 @@
 
 The owner wants a soft release (2026-12-05): not public yet, for friends and other early users, but set up as a
 public project (hosting, packages, the documentation, the security contact). This plan gives the releases to it and
-the gate. The decisions are questions 356 to 366; the questions of the design of the releases are 367 to 386
+the gate. The decisions are questions 356 to 366; the questions of the design of the releases are 367 to 390
 (the reviews of 2026-12-05 in plans 42, 43, 44 and 47).
 
 ## 1. Goals
@@ -71,7 +71,16 @@ on 2026-12-05).
   icon (AppKit) and the system keychain (the Security framework). If it works: the tray and the keys in the keychain in
   0.39; else no tray in 0.39 (the web GUI in the browser) and the keys as files of root with mode 0600.
 - The agent socket: root, the group `admin` and the user who joined; no polkit, no password prompt (question 380).
-- The tests: the Mac of the owner (a test by hand, and a script for it); the cross-build in `check`.
+- The builds: the cross-build on Linux (no cgo; `purego` too) in `check`.
+- The tests on the M1 of the owner (questions 387 to 390), in three levels:
+  - A, the agent at any time when the Mac is on: the unit tests of the macOS code through the Mac as a Nix remote
+    builder (`check-darwin`, not a part of `check`).
+  - B, the agent: the integration tests with root, without a desktop: a server node on the Mac, the launchd daemon,
+    `utun`, the overlay ping, `/etc/resolver`, disconnect and connect, the update, the removal; through a test account
+    with a forced command (the darwin test of a given build as root, the report back). Before the Mac joins the real
+    network, the owner removes the key of the test account.
+  - C, the owner: the menu bar icon, the notifications, the keychain, the installation from the Homebrew tap
+    (Gatekeeper), the real network for some days; a script guides and writes a report to `.cache/darwin-test/`.
 
 ## 6. The gate of the soft release (question 359)
 
@@ -84,4 +93,4 @@ on 2026-12-05).
 
 ## 7. Related
 
-- Questions 17, 302, 356 to 386; ADR-0011, ADR-0030, ADR-0034, ADR-0071, ADR-0074; plans 09, 42, 43, 44, 45, 47.
+- Questions 17, 302, 356 to 390; ADR-0011, ADR-0030, ADR-0034, ADR-0071, ADR-0074; plans 09, 42, 43, 44, 45, 47.
