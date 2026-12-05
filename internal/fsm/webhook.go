@@ -53,6 +53,10 @@ const (
 // WebhookKinds are all kinds, sorted.
 var WebhookKinds = hookevent.Kinds
 
+// webhookKindGate is the gate of each kind that came after release 0.33 (the operation SetWebhook): a new kind needs a
+// new entry (S-145).
+var webhookKindGate = map[string]string{EventConsentRestricted: FeatureFixes035}
+
 // alertKinds are the kinds of RecordAlert.
 var alertKinds = []string{EventConfigRollback, EventLogDiverged, EventOldVoter, EventSignerRefused}
 
@@ -115,6 +119,15 @@ func (c *changeSet) setWebhook(ctx context.Context, o *raftv1.SetWebhook) error 
 	for _, e := range o.GetEvents() {
 		if !slices.Contains(WebhookKinds, e) {
 			return reject("SetWebhook: unknown event %q", e)
+		}
+		// S-145 (2026-12-05): a kind of a later release needs its gate, else a node of an older release refuses it
+		// and the replicas differ.
+		if gate := webhookKindGate[e]; gate != "" {
+			if on, err := gateOpen(ctx, c.apply, gate); err != nil {
+				return err
+			} else if !on {
+				return reject("SetWebhook: the event %q needs %s on all server nodes", e, gate)
+			}
 		}
 	}
 	if n := len(o.GetSealedSecret()); n < 48 || n > maxWebhookSecret {

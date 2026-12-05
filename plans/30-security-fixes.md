@@ -1261,8 +1261,9 @@ release changes the state machine).
 
 ## Found at the planning of release 0.37 (2026-12-05)
 
-- [ ] S-145 (medium, P-I; found by the review of plan 44): `SetWebhook` (operation 77, release 0.33) accepts the event
+- [x] S-145 (medium, P-I; found by the review of plan 44): `SetWebhook` (operation 77, release 0.33) accepts the event
   kind `consent.restricted` (release 0.35) without a gate (`WebhookKinds = hookevent.Kinds`). In a cluster with a node
   of 0.34 and a node of 0.35 or later, a change set with this kind is refused on the old node and applied on the new
   one: the replicas differ. Fix (0.37): the kind only when the gate `check/fixes-0.35` is open; each new kind gets a
-  gate (plan 44: `check/backup-events`). Test: a `SetWebhook` with the kind before the gate is refused.
+  gate (plan 44: `check/backup-events`). Test: a `SetWebhook` with the kind before the gate is refused. Done (0.37):
+  `webhookKindGate`; `TestWebhookKindGate`, `TestWebhookKindsHaveGates` (each kind after 0.33 has a gate).

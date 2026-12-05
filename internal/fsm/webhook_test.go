@@ -1,7 +1,9 @@
 package fsm
 
 import (
+	"github.com/scm2342/magrathea/internal/hookevent"
 	"net/netip"
+	"slices"
 	"strings"
 	"testing"
 
@@ -130,5 +132,37 @@ func TestWebhook(t *testing.T) {
 	}
 	if !strings.HasPrefix(events[0].ID, "whe_") {
 		t.Errorf("the event ID %q", events[0].ID)
+	}
+}
+
+// TestWebhookKindGate (S-145): the kind consent.restricted of release 0.35 needs the gate check/fixes-0.35: a node of
+// 0.34 refuses it, so before the gate the change set would give different replicas.
+func TestWebhookKindGate(t *testing.T) {
+	n := newAdminNet(t)
+	node := n.f.manifest.GetNodes()[0].GetId()
+	var features []string
+	for _, f := range Features() {
+		if f != FeatureFixes035 {
+			features = append(features, f)
+		}
+	}
+	mustApply(t, n.apply(n.report(n.f.node, node, &raftv1.ReportNodeVersion{NodeId: node, BinaryVersion: "0.34.0",
+		Features: features})))
+	secret := make([]byte, 80)
+	set := &raftv1.SetWebhook{Url: "https://hooks.example.com", Events: []string{EventConsentRestricted},
+		SealedSecret: secret, SealedUrl: secret}
+	wantReject(t, n.apply(n.changeSetV2(n.owner, ops(set), v2{stepUp: true, effects: make([]byte, 32)})), "check/fixes-0.35")
+	n.enableAll()
+	mustApply(t, n.apply(n.changeSetV2(n.owner, ops(set), v2{stepUp: true})))
+}
+
+// TestWebhookKindsHaveGates (S-145): each kind after the kinds of release 0.33 (the operation SetWebhook) has a gate.
+func TestWebhookKindsHaveGates(t *testing.T) {
+	base033 := []string{EventAccessRequested, hookevent.ConfigRollback, hookevent.LogDiverged, hookevent.OldVoter,
+		hookevent.SignerRefused, hookevent.UnloggedCert, hookevent.ChangeProposed, EventDevicePending, hookevent.ScimHeld}
+	for _, k := range WebhookKinds {
+		if !slices.Contains(base033, k) && webhookKindGate[k] == "" {
+			t.Errorf("the kind %q came after release 0.33 and has no gate (webhookKindGate)", k)
+		}
 	}
 }

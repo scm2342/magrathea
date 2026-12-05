@@ -54,7 +54,7 @@ you set the webhook again. A secret that does not open in the sender is logged a
 | `change_set.proposed` | a change set waits for more approvals (four-eyes) | the change set and its author (IDs) |
 | `access.requested` | an access request waits | the request (ID); the device name and the claimed name of the person (not verified) |
 | `scim.held` | the SCIM brake holds a deactivation | the IdP and the user (IDs) |
-| `consent.restricted` | the gate of the documents restricted devices ("enforce now" or the step after a deadline) | the devices (IDs and names, at most 20) |
+| `consent.restricted` | the gate of the documents restricted devices ("enforce now" or the step after a deadline); the webhook can select it only when all server nodes have release 0.35 or later | the devices (IDs and names, at most 20) |
 | `alert.unlogged_certificate` | a server node saw a certificate that is not in an issue log | the certificate (the start of its fingerprint; its name, not verified) and the node |
 | `alert.log_diverged` | a server node refuses a log that differs from its own | the node |
 | `alert.old_voter` | a server node is an old voter and stops its Raft ([Runbooks](runbooks.md#an-old-voter)) | the node |
