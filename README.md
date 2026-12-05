@@ -56,7 +56,17 @@ Magrathea is not a good fit when:
 
 Read these facts before you decide:
 
-- **Release.** The current release is 0.36.0: the NetworkManager VPN plugin (connect and disconnect in the network menu
+- **Release.** The current release is 0.37.0: server nodes and the edge as Linux packages (`magrathea-server` and
+  `magrathea-edge`, deb and rpm, tested on Debian 13, Ubuntu 24.04 and Fedora 43;
+  [Installation](doc/installation.md)); the automatic encrypted backups to the spool folder of the nodes, S3 and
+  WebDAV, with the owner rule (a second owner), a waiting time of 72 hours for a new remote target with a notice to
+  all owners, a signed header of each file (`magrathea backup verify` without the age key), the check of a second
+  node and the alerts ([Backups](doc/admin/backups.md)). Limits of the backups: two owners together can send the
+  state (encrypted to their recipient) to their target after the waiting time; a compromised credential node reads
+  the secrets of the targets; on WebDAV the nodes can delete the files; the notice is not in `magrathea status`, the
+  tray and the native Android tab. It has the fixes of the security round SR-2026-12-05b (2 high, 11 medium, 7 low;
+  [plan 30](plans/30-security-fixes.md)); S-157 (the frontends trust the credential key of one node) is open for
+  0.38. Release 0.36.0: the NetworkManager VPN plugin (connect and disconnect in the network menu
   of the desktop; the tray adds the connection for its user; ADR-0072, [Daily
   use](doc/user/daily-use.md#connect-and-disconnect)); MCP shows all information of the other frontends except the
   sensitive fields ([MCP](doc/admin/mcp.md)); no password and TOTP of Magrathea for the users of an IdP (the setting
