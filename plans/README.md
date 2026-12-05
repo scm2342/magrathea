@@ -53,6 +53,7 @@ Magrathea runs on the lighthouses. Thus, it has the same resilience as Nebula.
 | [46-web-gui-in-the-android-app.md](46-web-gui-in-the-android-app.md) | The web GUI in the Android app (IDEA-0037): a loopback server only for the WebView of the app; release 0.35 |
 | [47-consent-documents.md](47-consent-documents.md) | Consent documents (IDEA-0038): terms of use, notices, grants (debug grants), attestations, the gate "restricted"; steps a and b in release 0.35 |
 | [48-soft-release.md](48-soft-release.md) | The way to the soft release: releases 0.37 to 0.39 (servers on other distributions, backups, the public setup on GitHub, macOS), the gate; after it 0.40 (plans 43 and 47) |
+| [50-approval-requirements.md](50-approval-requirements.md) | Approval requirements for each risk class, as a ratchet: the way up at once, the way down after 72 hours with a cancel by each admin (IDEA-0040, ADR-0079) |
 | [29-frontends-on-more-devices.md](29-frontends-on-more-devices.md) | Frontends on more devices (Phase 6, releases 0.11 and later): the local web GUI, passkeys, Android admin functions, debug mode |
 
 Decisions are in [`../adr/`](../adr/README.md). Ideas for a later time are in [`../ideas/`](../ideas/README.md).
