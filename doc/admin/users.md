@@ -114,7 +114,8 @@ magrathea admin user remove-credentials anna             # medium: the password,
 
 - `refused` (the default of a new network): a user with an IdP account logs in only with the IdP. The credential
   nodes refuse the password, the TOTP code, the recovery codes and the login with a passkey of such a user, and the
-  setup of a password and TOTP; the error names the IdP. Passkeys stay for the step-up after a login with the IdP
+  setup of a password and TOTP; after a correct password and code, the error names the IdP (a wrong one is a
+  failed login, with the delays of the login limits). Passkeys stay for the step-up after a login with the IdP
   (also for the step-up policy `webauthn`). A local user (no IdP account) is not affected.
 - `permitted`: the users of an IdP can also have a password and TOTP of Magrathea.
 - A network that you update from a release older than 0.36 keeps `permitted`. Set `refused`: the review says how many

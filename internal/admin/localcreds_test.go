@@ -61,6 +61,12 @@ func TestLocalCredentialsRefused(t *testing.T) {
 		t.Fatal(err)
 	}
 	refused("the login with the password", c.Login(ctx, "alice", "a long password for alice", freshCode(t, c), ""))
+	// S-134 (SR-2026-12-05): a wrong password gives the error of a wrong login (a failure of the limits), not the
+	// name of the IdP: the answer does not show which logins belong to users of an IdP.
+	if err := c.Login(ctx, "alice", "a wrong password", "000000", ""); connect.CodeOf(err) != connect.CodeUnauthenticated ||
+		strings.Contains(err.Error(), "corp") {
+		t.Errorf("a wrong password of a user of an IdP: %v", err)
+	}
 
 	idp.Subject = "sub-alice"
 	if err := c.LoginOidc(ctx, OidcOptions{Idp: "corp", Open: browser(t)}); err != nil {

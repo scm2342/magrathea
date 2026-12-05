@@ -1221,10 +1221,10 @@ release changes the state machine).
   Fix: the warning at each change set that changes the users (IdP account, roles, state, removal) while the setting is
   `refused` and no local owner remains; the runbook. Test: `SetUserIdp` of the only owner. Done (0.36):
   `localOwnerWarnings` in the review; the runbook; `TestLocalOwnerWarning`.
-- [ ] S-134 (low, P-PRIV; A-01, C-03, E-02): with `refused`, `Login` answers "log in with <IdP>" before the check of
+- [x] S-134 (low, P-PRIV; A-01, C-03, E-02): with `refused`, `Login` answers "log in with <IdP>" before the check of
   the factors, and the answer is not a failure of the limits: an active device can list the logins of the users of an
   IdP without a delay. Fix: the refusal after the check of the factors (a wrong factor stays `errLogin`). Test: a
-  wrong password of a user of an IdP.
+  wrong password of a user of an IdP. Done (0.36): `Login` and `StepUp`; `TestLocalCredentialsRefused`.
 - [ ] S-135 (low, P-AUTHN; A-02): the sessions of a login with a password stay valid after the change to `refused`
   (up to 12 hours). Fix: the change to `refused` and a new IdP account under `refused` set `sessions_after_ms` of the
   users of an IdP with local credentials. Test (fsm).

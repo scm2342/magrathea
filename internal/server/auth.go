@@ -378,13 +378,19 @@ func (a *authService) Login(ctx context.Context, req *connect.Request[apiv1.Logi
 	}
 	if userID != "" {
 		// Release 0.36 (plan 32 §2.11): a user of an IdP with oidc.local_credentials refused logs in only with the
-		// IdP: no password, TOTP, recovery code or passkey login. Inside the limits, as a wrong factor.
+		// IdP: no password, TOTP, recovery code or passkey login. S-134 (SR-2026-12-05): after the check of the
+		// factors, so that a wrong factor stays a failure of the limits and the answer does not show the users of an
+		// IdP.
 		factors := check
 		check = func() ([]string, error) {
+			auth, err := factors()
+			if err != nil {
+				return nil, err
+			}
 			if err := a.localRefused(ctx, userID); err != nil {
 				return nil, err
 			}
-			return factors()
+			return auth, nil
 		}
 	}
 	userKey, actor := userID, userID
@@ -438,11 +444,16 @@ func (a *authService) StepUp(ctx context.Context, req *connect.Request[apiv1.Ste
 		return nil, invalid("change_set_hash: 32 bytes")
 	}
 	check := func() ([]string, error) {
-		// Release 0.36 (plan 32 §2.11, question 351): a user of an IdP with refused: a passkey (below) or the IdP.
+		// Release 0.36 (plan 32 §2.11, question 351): a user of an IdP with refused: a passkey (below) or the IdP;
+		// S-134: after the check of the factors.
+		auth, err := a.checkFactors(ctx, sess.GetUserId(), req.Msg.GetPassword(), req.Msg.GetTotpCode(), "")
+		if err != nil {
+			return nil, err
+		}
 		if err := a.localRefused(ctx, sess.GetUserId()); err != nil {
 			return nil, err
 		}
-		return a.checkFactors(ctx, sess.GetUserId(), req.Msg.GetPassword(), req.Msg.GetTotpCode(), "")
+		return auth, nil
 	}
 	if w := req.Msg.GetWebauthn(); w != nil { // a step-up with a passkey (question 138)
 		if err := a.webauthnEnabled(ctx); err != nil {
