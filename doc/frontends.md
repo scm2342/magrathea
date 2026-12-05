@@ -37,8 +37,9 @@ then the inactive tabs show only their numbers, and the tables cut the last colu
   recommendations for owners and admins are in a box at the end of the view.
 - With the role `owner`, `admin`, `approver` or `viewer`: the views Devices (pending first), Users, Groups,
   Policy, Certificates (the earliest end first), Audit (24 hours), Changes (the proposals), Features (the
-  versions of the server nodes and of the agents, and the feature gate) and Paths (the key `0`: the
-  live paths as a table, as `magrathea admin paths`; a stale path is dim). The header shows a badge
+  versions of the server nodes and of the agents, the feature gate, and the status of the automatic backups with
+  the notice of a change that waits; the changes of the backups are in the CLI and the web GUI) and Paths (the key
+  `0`: the live paths as a table, as `magrathea admin paths`; a stale path is dim). The header shows a badge
   with the number of pending devices and of the proposals that wait for you. Devices has the column SEEN (which
   devices are connected).
 - Without a session, the TUI asks for the password and the TOTP code (`ctrl+r`: a recovery code).
@@ -203,7 +204,10 @@ The pages:
   offline root (the CLI command), and the identity providers (OIDC; refer to
   [Users](admin/users.md#identity-providers-oidc)), with the SCIM token and the mass brake of an IdP and the setting
   `oidc.role_device`. Advanced also has the mode `auto-restricted` and the pending expiry (section "New devices"), the
-  edge (attach and detach; refer to [The edge](admin/edge.md)), and the versions and the feature gate. It is only
+  edge (attach and detach; refer to [The edge](admin/edge.md)), the versions and the feature gate, and the section
+  Backup (the recipients, the download of a backup, and the automatic backups: the status, the targets, the policy,
+  the cancel of a change that waits, "Backup now"; refer to [Backups](admin/backups.md)). The dashboard lists a
+  change of a backup target or of the recipients that waits as pending work. It is only
   ease of use: the server nodes check each change, as from the CLI. A change that needs the signature of the
   offline root (for example a new node in a network with an offline root) shows the command of the CLI with
   `-root-key`; the key file stays offline. Not in the GUI: the commands on a server node itself (`server init`,

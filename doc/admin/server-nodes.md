@@ -389,8 +389,9 @@ magrathea backup verify -fingerprint 033bc0c0… -identity backup-key.txt state-
 ```
 
 A changed or cut file, a file of another network, and a header without the attestations of a majority of the voters
-fail. A file of a server node older than release 0.37 has no header (only the encrypted data): `verify` refuses it, and
-the restore still reads it.
+fail. Without the key, `verify` does not see the content: the node that made the file signs that the data belong to
+the header; `-identity` checks it. A file of a server node older than release 0.37 has no header (only the encrypted
+data): `verify` refuses it, and the restore still reads it.
 
 After the loss of all server nodes, restore the backup on a new host (it needs the offline root; the backup must
 pass the check of the attestations of the voters):

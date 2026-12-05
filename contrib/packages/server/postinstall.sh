@@ -28,7 +28,7 @@ if [ "$first" = yes ]; then
   systemctl enable --now magrathea-server-nebula.path magrathea-signer.path magrathea-server.path
   if [ ! -e /var/lib/magrathea-server/node.json ]; then
     echo "magrathea-server: the node waits for its state. A new network: sudo magrathea-server-init -network <name> \\" >&2
-    echo "magrathea-server:   -owner <login> -endpoint <host:port> ...; another node of a network: sudo" >&2
+    echo "magrathea-server:   -owner <login> -endpoint <host> ...; another node of a network: sudo" >&2
     echo "magrathea-server:   magrathea-server-join prepare ... (the documentation: Server nodes). Open the port 4242" >&2
     echo "magrathea-server:   (TCP and UDP) in the firewall." >&2
   fi

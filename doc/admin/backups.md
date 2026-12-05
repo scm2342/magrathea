@@ -57,8 +57,8 @@ magrathea admin backup target set nas -kind webdav -endpoint https://nas.acme.or
 magrathea admin backup target remove nas
 ```
 
-- At most 4 targets. A name has a-z, 0-9 and `-` (at most 32 characters); `recipients` is reserved. The kind of a target does not change:
-  remove it and set a new one.
+- At most 4 targets. A name has a-z, 0-9 and `-` (at most 32 characters); `recipients` is reserved. The kind of a
+  target does not change: remove it and set a new one.
 - The endpoint and the URL: HTTPS only, without user information, query and fragment; not a loopback, link-local or
   multicast address (private addresses are permitted). A redirect is a failure.
 - `-ca-file`: the CA certificate of the target (PEM) replaces the web PKI for this target, for example for a NAS with
@@ -142,7 +142,9 @@ nodes can also delete and change the files: the frontends show a warning. Prefer
 
 ## Check and restore
 
-Check a file without the age key, for example on the host of the backups:
+Check a file without the age key, for example on the host of the backups. Without the key, `verify` checks the header
+(the chain, the signature of the node, the attestations) and that the encrypted data are complete and not changed;
+only with the key (`-identity`) does it check the content against the header:
 
 ```sh
 magrathea backup verify -fingerprint 033bc0c0… home-20261204T020000Z-r812-i90311.mgbackup

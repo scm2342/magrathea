@@ -47,8 +47,10 @@ A lost APK key means a new app for the users (plan 09). Keep both keys offline, 
      (`magrathea-agent-<VERSION>-linux-<arch>.tar.gz`, the binary `magrathea` with only the agent and the local
      commands) and its SBOM (`magrathea-agent-<VERSION>.cdx.json`); the tool stops when one of them is missing.
    - From release 0.35 (plan 42 step e) the release also has the Linux packages: deb and rpm of `magrathea` and
-     `magrathea-agent`, and apk of `magrathea-agent` (Alpine), for amd64, arm64, armv7 and riscv64 (20 files). They
-     have no signature of their own (question 307): they are in `SHA256SUMS` and get a `.minisig` as the other files.
+     `magrathea-agent`, and apk of `magrathea-agent` (Alpine), for amd64, arm64, armv7 and riscv64 (20 files); from
+     release 0.37 also deb and rpm of `magrathea-server` and `magrathea-edge` (all architectures: 4 files, 24 in
+     all). They have no signature of their own (question 307): they are in `SHA256SUMS` and get a `.minisig` as the
+     other files.
      The tool stops when a package is missing or has no line in `SHA256SUMS` (the check `release-tool-rules`).
    - The result is in `dist/<tag>/`: the tarballs, the packages, the SBOMs (`magrathea-<VERSION>.cdx.json`,
      `magrathea-agent-<VERSION>.cdx.json`), the image of the edge, `magrathea-<VERSION>.apk`, `SHA256SUMS`, and a

@@ -118,7 +118,7 @@
                 "internal/sign FuzzParseRequestHeader" "internal/sign FuzzVerify" "internal/joindesc FuzzParse" \
                 "internal/nodejoin FuzzParse" "internal/rootsign FuzzParseRequest" "internal/identity FuzzParse" \
                 "internal/zone FuzzParse" "internal/gateway FuzzParse" "internal/nebulacfg FuzzParse" \
-                "internal/backup FuzzBackupFileHeader"; do
+                "internal/backup FuzzBackupFileHeader" "internal/fsm FuzzDocumentText"; do
                 set -- $t
                 echo "fuzz-long: $2 ($1) for $d" | tee -a "$log"
                 if ! go test -run XXX -fuzz "^$2\$" -fuzztime "$d" "./$1" 2>&1 | tee -a "$log"; then

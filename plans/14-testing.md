@@ -98,7 +98,7 @@ the cost of one run, and the Android emulator test on the service.
 | 5 | Android core tests and emulator tests. From release 0.35 (plan 46 §5.2) the emulator test also opens the web GUI of the app after the login of the owner (the warning, the pages in the dump of the screen), checks `FLAG_SECURE`, sends the request of another app to its port (HTTP 404 without text) and closes it with the back key (the port closes). |
 | 6 | Web GUI tests (component tests and browser tests against the local web server). WebAuthn with a virtual authenticator. |
 | 7 | OIDC tests against a local IdP in a VM (for example, Keycloak or Dex): device grant, browser flow, phishing countermeasure. MCP OAuth and DPoP tests. Release 0.21: the unit tests with the IdP of the tests (`internal/oidctest`: discovery, ES256 keys, the code flow with PKCE, the device grant, the refresh grant); the VM test `oidc` with Keycloak (the IdP, the identity rules, a join file without a token, the enrollment with the loopback flow and a user of the first login, the lapse after a disable at the IdP through the refresher, the resume with a login). |
-| 8 | Platform tests by tier (09). Phase 8a (plan 42): the VM tests `pkg-debian`, `pkg-ubuntu`, `pkg-fedora` and `pkg-alpine` (release 0.34); the check `desktop-files` (`desktop-file-validate`, `appstreamcli validate --pedantic` on the files of the package) and the release rule of the packages in `release-tool-rules` (release 0.35). |
+| 8 | Platform tests by tier (09). Phase 8a (plan 42): the VM tests `pkg-debian`, `pkg-ubuntu`, `pkg-fedora` and `pkg-alpine` (release 0.34); the check `desktop-files` (`desktop-file-validate`, `appstreamcli validate --pedantic` on the files of the package) and the release rule of the packages in `release-tool-rules` (release 0.35). Release 0.37 (plan 42 steps h and i): `pkg-server-debian`, `pkg-server-ubuntu`, `pkg-server-fedora` (the guest is the server node; the update, the removal, the purge and its guard of S-155, the move from `magrathea install -server`) and `pkg-edge` (Fedora); `nm-plugin` and `consent` (release 0.36 and 0.35). |
 | 9 | External security review; long fuzz runs. |
 
 ## Integration harness (Phase 1 step 9f)
@@ -134,6 +134,15 @@ or access that the policy does not permit) fails the test.
   `up.pid` with pid 1 is not signaled, and `magrathea down` as root stops `up`; `down -purge` as root removes the
   state and a link of the user in it, not the target of the link. The keeper of `up` sets the link DNS
   of `mg0` (systemd-resolved).
+
+## The automatic backups (release 0.37, plan 44)
+
+`nix/tests/backup-targets.nix`: a server node with an offline root, the owners alice (laptop) and bob (desktop); the
+desktop is also the storage (versitygw with versioning and object lock, `services.webdav`, a test CA). The owner rule,
+the waiting time with the notice and the cancel, break-glass, the uploads to the spool, S3 and WebDAV, a failed upload
+(`connect`), the refusal of a second `admin backup run` in 10 minutes (S-150), the retry of the leader, `backup
+verify` without and with the age key, a DELETE that leaves the version. The waiting time of 72 hours, three server
+nodes with a new leader and the check of a second node are unit tests (`TestBackupWaiting`, `TestBackupScheduler`).
 
 ## Governance (release 0.2)
 

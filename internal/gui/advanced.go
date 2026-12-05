@@ -811,7 +811,7 @@ func (s *Server) backupDownload(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, back, "Backup: "+err.Error()+" (a backup needs the role owner and a step-up: the page Account)")
 		return
 	}
-	s.attachment(w, r, back, "magrathea-backup-"+s.o.Now().Format("20060102-150405")+".age", b.GetBackup())
+	s.attachment(w, r, back, "magrathea-backup-"+s.o.Now().Format("20060102-150405")+".mgbackup", b.GetBackup())
 }
 
 // backupTargetSet sets a target of the automatic backups (as magrathea admin backup target set; an owner; a remote
