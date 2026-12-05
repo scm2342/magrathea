@@ -1,0 +1,102 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": [
+    "config:recommended",
+    ":disableDependencyDashboard"
+  ],
+  "description": "Plan 48 \u00a74 (question 363): each update is a change with the fast checks; nothing merges automatically. The maintainer runs `update-vendor-hash` and the full `check` before the merge.",
+  "automerge": false,
+  "platformAutomerge": false,
+  "timezone": "Europe/Berlin",
+  "schedule": [
+    "before 6am on monday"
+  ],
+  "prConcurrentLimit": 5,
+  "labels": [
+    "dependencies"
+  ],
+  "postUpdateOptions": [
+    "gomodTidy"
+  ],
+  "enabledManagers": [
+    "gomod",
+    "gradle",
+    "gradle-wrapper",
+    "nix",
+    "github-actions"
+  ],
+  "nix": {
+    "enabled": true
+  },
+  "lockFileMaintenance": {
+    "enabled": true,
+    "schedule": [
+      "before 6am on the first day of the month"
+    ]
+  },
+  "packageRules": [
+    {
+      "description": "Nebula has the patches of third_party/: an update is a manual port (third_party/README.md).",
+      "matchPackageNames": [
+        "github.com/slackhq/nebula"
+      ],
+      "enabled": false
+    },
+    {
+      "description": "The cryptography and the consensus: a separate change each, with the label for a careful review.",
+      "matchPackageNames": [
+        "filippo.io/age",
+        "golang.org/x/crypto",
+        "github.com/go-jose/go-jose/**",
+        "github.com/go-webauthn/**",
+        "github.com/coreos/go-oidc/**",
+        "github.com/hashicorp/raft",
+        "github.com/hashicorp/raft-wal"
+      ],
+      "labels": [
+        "dependencies",
+        "security-sensitive"
+      ]
+    },
+    {
+      "description": "The other Go modules: one change for the minor and patch updates.",
+      "matchManagers": [
+        "gomod"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch"
+      ],
+      "groupName": "Go modules (minor and patch)",
+      "matchPackageNames": [
+        "!filippo.io/age",
+        "!golang.org/x/crypto",
+        "!github.com/hashicorp/raft",
+        "!github.com/hashicorp/raft-wal",
+        "!github.com/go-jose/**",
+        "!github.com/go-webauthn/**",
+        "!github.com/coreos/go-oidc/**"
+      ]
+    },
+    {
+      "description": "The Android app: one change for the minor and patch updates.",
+      "matchManagers": [
+        "gradle",
+        "gradle-wrapper"
+      ],
+      "matchUpdateTypes": [
+        "minor",
+        "patch"
+      ],
+      "groupName": "Android (minor and patch)"
+    },
+    {
+      "description": "The actions stay pinned to a commit (OpenSSF Scorecard).",
+      "matchManagers": [
+        "github-actions"
+      ],
+      "pinDigests": true,
+      "groupName": "GitHub Actions"
+    }
+  ]
+}

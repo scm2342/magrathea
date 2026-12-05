@@ -1,0 +1,20 @@
+name: Feature request
+description: A new function or a change of a behavior.
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: The problem
+      description: What do you want to do, and why can you not do it now?
+    validations:
+      required: true
+  - type: textarea
+    id: solution
+    attributes:
+      label: The solution that you want
+  - type: textarea
+    id: security
+    attributes:
+      label: Security and resilience
+      description: Does the change have an effect on the trust model, the keys or the availability?

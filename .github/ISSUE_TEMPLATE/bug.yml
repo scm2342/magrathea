@@ -1,0 +1,46 @@
+name: Bug
+description: Something does not operate as the documentation says.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Do not report a vulnerability here: use SECURITY.md. Remove the secrets from logs (tokens, keys, passwords,
+        join files).
+  - type: input
+    id: version
+    attributes:
+      label: Version
+      description: The output of `magrathea version` (and of the server nodes, if different).
+    validations:
+      required: true
+  - type: dropdown
+    id: component
+    attributes:
+      label: Component
+      options: [agent, server node, edge, CLI, TUI, web GUI, MCP, tray, Android app, packages, documentation, other]
+    validations:
+      required: true
+  - type: input
+    id: platform
+    attributes:
+      label: Platform
+      description: The distribution and its version, or the Android version.
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps
+      description: The steps that show the problem.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected and actual result
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      render: text

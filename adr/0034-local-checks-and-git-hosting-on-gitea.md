@@ -29,6 +29,14 @@ developer (ADR-0032).
 - macOS and Windows tests need their own machines until the move to GitHub (refer to 09, Tier 2).
 - This decision supersedes ADR-0033 and answers question 66 in `plans/06-open-questions.md`.
 
+## Addition (2026-12-05, question 364, plan 48 §4)
+
+With the move to GitHub (release 0.38), GitHub Actions runs the fast checks for each push to `main` and each pull
+request (`.github/workflows/fast-checks.yml`): the build, the unit tests, the lint, `govulncheck`, and the checks of
+the generated files, of the Helm chart and of the release tool. It does not run the VM tests. The full `check` stays
+on the machine of the maintainer before each push, as this ADR says. The Nix store of the fast checks is in the cache
+of GitHub Actions (question 377).
+
 ## Related ideas
 
 None.
