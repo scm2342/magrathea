@@ -119,7 +119,7 @@ func Run(ctx context.Context, o Options, begin Begin, complete Complete) error {
 			return
 		}
 		if want != "" && subtle.ConstantTimeCompare([]byte(r.URL.Query().Get("state")), []byte(want)) != 1 {
-			http.Error(w, "Magrathea: this is not the redirect of this login", http.StatusBadRequest)
+			http.NotFound(w, r) // S-137 (SR-2026-12-05): no sign of Magrathea for another app of the device
 			return
 		}
 		first := false

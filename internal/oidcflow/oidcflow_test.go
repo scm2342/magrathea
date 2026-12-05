@@ -4,7 +4,9 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
+	"strings"
 	"testing"
 	"time"
 
@@ -41,9 +43,11 @@ func TestLoopbackState(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	body, _ := io.ReadAll(resp.Body)
 	resp.Body.Close()
-	if resp.StatusCode != http.StatusBadRequest {
-		t.Errorf("another state: %d", resp.StatusCode)
+	// S-137 (SR-2026-12-05): a plain 404, as for other paths: no sign of Magrathea for another app of the device.
+	if resp.StatusCode != http.StatusNotFound || strings.Contains(string(body), "Magrathea") {
+		t.Errorf("another state: %d %q", resp.StatusCode, body)
 	}
 	resp, err = http.Get(base + "?state=good&code=c")
 	if err != nil {

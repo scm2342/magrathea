@@ -1232,8 +1232,8 @@ release changes the state machine).
 - [x] S-136 (low, P-AUTHN; B-02): `Core.LoginIdp` gives the authorization URL of the node to the Custom Tab without the
   check of S-59 (only https, or http to the loopback). Fix: the same check. Test (mobile). Done (0.36):
   `onboard.SafeLink` in `openIdpLink`; `TestIdpLink`.
-- [ ] S-137 (low, P-PRIV; B-03): the loopback listener of a login with an IdP answers a wrong state with a text that
-  names Magrathea. Fix: a plain 404 as for other paths. Test (oidcflow).
+- [x] S-137 (low, P-PRIV; B-03): the loopback listener of a login with an IdP answers a wrong state with a text that
+  names Magrathea. Fix: a plain 404 as for other paths. Test (oidcflow). Done (0.36): `TestLoopbackState`.
 - [ ] S-138 (low, P-A; B-04): the limit of S-80 counts each UID; a user with subordinate UIDs (user namespaces) opens
   more connections, and the agent socket has no total limit. Fix: a total limit of the connections of other users
   than root. Test (agent).
