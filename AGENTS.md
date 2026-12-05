@@ -41,13 +41,16 @@ release 0.33 (plan 41: the user switch, "Forget network", webhooks, runbooks, th
 polkit for the agent socket; the fixes of SR-2026-12-03); the patch release 0.33.1 on the branch `release-0.33` (the
 OIDC login of the Android app in the background, the QR scanner reads the links of invitations); the patch release
 0.33.2 (the device list after the removal of a user); release 0.34 (Phase 8a part 1, plan 42 steps a to d: the
-deb, rpm and apk packages; the Android kill-switch settings; the GUI review; the fixes of SR-2026-12-04)**
+deb, rpm and apk packages; the Android kill-switch settings; the GUI review; the fixes of SR-2026-12-04); release 0.35
+(question 344: plan 42 step e, the packages in the signed release; the Android device reports its kill-switch
+settings; plan 46, the web GUI in the Android app; plan 47 steps a and b, consent documents; the fixes of
+SR-2026-12-04b); the patch release 0.35.1 on the branch `release-0.35` (the Android app reports its version); release
+0.36 (plan 42 step f, the NetworkManager plugin, ADR-0072; the parity of MCP, question 348; no local credentials for
+the users of an IdP, questions 349 to 352; the fixes of SR-2026-12-05)**
 (Linux: CLI, TUI, web GUI and MCP; Android: the app in `android/` with the Go core in `mobile/`). The exit tests
 of Phases 1 to 6 run on a real network and on phones.
-Next: release 0.35 (question 344: plan 42 step e, the packages in the signed release; the Android device reports its
-kill-switch settings; plan 46, the web GUI in the Android app; plan 47 steps a and b, consent documents), release
-0.36 (the NetworkManager plugin), then the other platforms of Phase 8. The parts of Phase 7
-that moved out are IDEA-0022 to IDEA-0024.
+Next: the other platforms of Phase 8 (8b FreeBSD; 8c macOS and Windows); the self-update (plan 42 step g) has no
+release yet. The parts of Phase 7 that moved out are IDEA-0022 to IDEA-0024.
 
 ## Layout
 

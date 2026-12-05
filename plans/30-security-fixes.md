@@ -1248,8 +1248,8 @@ release changes the state machine).
 - [x] S-141 (low, P-DOC; A-05): `doc/admin/users.md` says that a user can remove the own local credentials;
   `admin user remove-credentials` needs the list of the users. Fix: the own login works without it (WhoAmI). Test (cmd).
   Done (0.36): `Client.RemoveLocalCredentialsOp`; `TestRemoveOwnLocalCredentials` (admin, through the API).
-- [ ] S-142 (low, P-DOC; D-02, E-05): `README.md` and `AGENTS.md` name 0.34.0 as the current release. Fix: the status of
-  0.35 and 0.36.
+- [x] S-142 (low, P-DOC; D-02, E-05): `README.md` and `AGENTS.md` name 0.34.0 as the current release. Fix: the status of
+  0.35 and 0.36. Done (0.36): also the note of S-117 (the device feature `device/consent`) in `README.md`.
 - [ ] S-143 (low, P-SUPPLY; D-03): the files of the plugin in the deb and rpm packages (the `.name` file, the link,
   the D-Bus policy) have no test. Fix: the VM tests of the packages check them.
 - [x] S-144 (low, P-DOC; D-04): `doc/admin/server-nodes.md` names the VM test `upgrade-v0.30.0`, which does not exist.
