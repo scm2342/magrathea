@@ -67,6 +67,9 @@ func TestInstallRefusesPackage(t *testing.T) {
 // `uninstall` of them) refuse a host with the package of the role (use the package manager), and a host with the
 // package magrathea (install the package magrathea-server or magrathea-edge instead).
 func TestInstallRefusesPackageRoles(t *testing.T) {
+	if Variant == "agent" {
+		t.Skip("the minimal build magrathea-agent has no server and no edge (it refuses -server and -edge before)")
+	}
 	dir := t.TempDir()
 	unit := func(name string) string { return filepath.Join(dir, name) }
 	oldDev, oldSrv, oldEdge := packageUnit, packageServerUnit, packageEdgeUnit
