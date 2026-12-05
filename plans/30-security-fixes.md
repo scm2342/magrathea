@@ -1250,8 +1250,9 @@ release changes the state machine).
   Done (0.36): `Client.RemoveLocalCredentialsOp`; `TestRemoveOwnLocalCredentials` (admin, through the API).
 - [x] S-142 (low, P-DOC; D-02, E-05): `README.md` and `AGENTS.md` name 0.34.0 as the current release. Fix: the status of
   0.35 and 0.36. Done (0.36): also the note of S-117 (the device feature `device/consent`) in `README.md`.
-- [ ] S-143 (low, P-SUPPLY; D-03): the files of the plugin in the deb and rpm packages (the `.name` file, the link,
-  the D-Bus policy) have no test. Fix: the VM tests of the packages check them.
+- [x] S-143 (low, P-SUPPLY; D-03): the files of the plugin in the deb and rpm packages (the `.name` file, the link,
+  the D-Bus policy) have no test. Fix: the VM tests of the packages check them. Done (0.36): `nix/tests/pkg.nix` (the
+  files, the link, the program name, and a user who is not root can not own the name); `pkg-debian`, `pkg-fedora`.
 - [x] S-144 (low, P-DOC; D-04): `doc/admin/server-nodes.md` names the VM test `upgrade-v0.30.0`, which does not exist.
   Fix: the text. Done (0.36).
 - Info: A-06 (the order of the objects of `consent.restricted`), A-07 (`RemoveLocalCredentials` under `permitted`),

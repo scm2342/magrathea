@@ -89,6 +89,17 @@
             guest_succeed(host, "systemctl is-enabled magrathea-agent.path magrathea-nebula.path")
             guest_succeed(host, "systemctl is-active magrathea-agent.service")
             guest_succeed(host, "getent group magrathea-users && test -d /var/lib/magrathea")
+            # S-143 (SR-2026-12-05): the NetworkManager plugin: its files, the link (the name of the program selects
+            # nm-plugin), and the D-Bus policy (only root owns the name: another user ends at once with an error).
+            guest_succeed(host, "test -f /usr/lib/NetworkManager/VPN/nm-magrathea-service.name && "
+                                "grep -q '^program=/usr/lib/magrathea/nm-magrathea-service$' "
+                                "/usr/lib/NetworkManager/VPN/nm-magrathea-service.name && "
+                                "test -f /usr/share/dbus-1/system.d/nm-magrathea-service.conf && "
+                                "test \"$(readlink /usr/lib/magrathea/nm-magrathea-service)\" = /usr/bin/magrathea")
+            guest_succeed(host, "/usr/lib/magrathea/nm-magrathea-service -h 2>&1 | grep -q 'NetworkManager VPN plugin'")
+            rc, out = guest_execute(host, "timeout 20 runuser -u nobody -- /usr/lib/magrathea/nm-magrathea-service 2>&1")
+            print(out)
+            assert rc not in (0, 124), f"another user owns the name of the plugin: {rc} {out}"
             # S-106: `magrathea install` refuses a host with the package.
             rc, out = guest_execute(host, "/usr/bin/magrathea install 2>&1")
             print(out)
