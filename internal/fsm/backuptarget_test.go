@@ -2,6 +2,7 @@ package fsm
 
 import (
 	"bytes"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -311,22 +312,32 @@ func TestRecordBackup(t *testing.T) {
 	spool := &raftv1.BackupTarget{Id: newID(t, ids.BackupTarget, n.f.now), Name: "spool", Kind: TargetSpool}
 	s3 := n.s3Target("s3")
 	mustApply(t, n.apply(n.changeSet(n.owner, ops(&raftv1.SetBackupTarget{Target: spool}, &raftv1.SetBackupTarget{Target: s3}), nil)))
-	ok := func(id, obj string) *raftv1.RecordBackup {
-		return &raftv1.RecordBackup{TargetId: id, Kind: RecordUpload, Result: "ok", Revision: 3, LastIndex: 40,
-			CheckpointIndex: 38, Object: obj, Size: 1234, Sha256: make([]byte, 32)}
+	// ok is a good upload of the entries up to idx; the object name has the revision and the index (S-147).
+	ok := func(id, prefix string, idx uint64) *raftv1.RecordBackup {
+		return &raftv1.RecordBackup{TargetId: id, Kind: RecordUpload, Result: "ok", Revision: 3, LastIndex: idx,
+			CheckpointIndex: 1, Object: fmt.Sprintf("%shome-20261205T020000Z-r3-i%d.mgbackup", prefix, idx), Size: 1234,
+			Sha256: make([]byte, 32)}
 	}
 	failed := func(id, reason string) *raftv1.RecordBackup {
 		return &raftv1.RecordBackup{TargetId: id, Kind: RecordUpload, Result: "failed", Reason: reason}
 	}
 	// Refused: a target that waits, an unknown one, a check of the spool, an unknown reason, a good record without
 	// an object, a text in the object name.
-	wantReject(t, n.apply(n.recordBackup(ok(s3.Id, "x.mgbackup"))), "no applied target")
-	wantReject(t, n.apply(n.recordBackup(ok("bkt_x", "x.mgbackup"))), "no applied target")
+	wantReject(t, n.apply(n.recordBackup(ok(s3.Id, "", 2))), "no applied target")
+	wantReject(t, n.apply(n.recordBackup(ok("bkt_x", "", 2))), "no applied target")
 	wantReject(t, n.apply(n.recordBackup(&raftv1.RecordBackup{TargetId: spool.Id, Kind: RecordCheck, Result: "ok",
 		Object: "x.mgbackup"})), "spool")
 	wantReject(t, n.apply(n.recordBackup(failed(spool.Id, "the server said: no"))), "reason")
-	wantReject(t, n.apply(n.recordBackup(ok(spool.Id, ""))), "without an object")
-	wantReject(t, n.apply(n.recordBackup(ok(spool.Id, "a b?.mgbackup"))), "object name")
+	empty := ok(spool.Id, "", 2)
+	empty.Object = ""
+	wantReject(t, n.apply(n.recordBackup(empty)), "without an object")
+	wantReject(t, n.apply(n.recordBackup(ok(spool.Id, "a b?", 2))), "object name")
+	// S-147: the object name has the revision and the index of the record; no "..".
+	other := ok(spool.Id, "", 2)
+	other.Object = "home-old-r1-i1.mgbackup"
+	wantReject(t, n.apply(n.recordBackup(other)), "revision and the index")
+	wantReject(t, n.apply(n.recordBackup(ok(spool.Id, "../", 2))), "object name")
+	wantReject(t, n.apply(n.recordBackup(ok(spool.Id, "", 1<<40))), "after the entry")
 	wantReject(t, n.apply(n.recordBackup(&raftv1.RecordBackup{TargetId: spool.Id, Kind: RecordUpload, Result: "ok",
 		Object: "x.mgbackup", TimeMs: n.now + 10*hour})), "tolerance")
 
@@ -338,8 +349,10 @@ func TestRecordBackup(t *testing.T) {
 	}
 	n.now += 25 * hour
 	mustApply(t, n.apply(n.recordBackup(failed(spool.Id, "refused"))))
-	mustApply(t, n.apply(n.recordBackup(ok(spool.Id, "home-1.mgbackup"))))
+	mustApply(t, n.apply(n.recordBackup(ok(spool.Id, "", 2))))
 	mustApply(t, n.apply(n.recordBackup(failed(spool.Id, "server"))))
+	// S-147: the old object again (an index that is not higher than the newest good upload) is refused.
+	wantReject(t, n.apply(n.recordBackup(ok(spool.Id, "", 2))), "not higher")
 	if c := n.events(EventBackupFailed); c != 3 {
 		t.Fatalf("backup.failed after 24 hours and after a good upload: %d", c)
 	}
@@ -349,15 +362,15 @@ func TestRecordBackup(t *testing.T) {
 	}
 	recs, err := BackupRecords(t.Context(), n.db, n.netID(), spool.Id)
 	good, has, err2 := LastGoodBackup(t.Context(), n.db, n.netID(), spool.Id)
-	if err != nil || err2 != nil || len(recs) != 51 || !has || good.Object != "home-1.mgbackup" || good.NodeID != n.nodeID() {
+	if err != nil || err2 != nil || len(recs) != 51 || !has || good.Object != "home-20261205T020000Z-r3-i2.mgbackup" || good.NodeID != n.nodeID() {
 		t.Fatalf("the records: %d, the good one %+v %v, %v %v", len(recs), good, has, err, err2)
 	}
 
 	// The check of a second node: missing gives alert.backup_missing.
 	mustApply(t, n.apply(n.backupStep(n.now+(73-25)*hour+25*hour)))
-	mustApply(t, n.apply(n.recordBackup(ok(s3.Id, "magrathea/home-1.mgbackup"))))
+	mustApply(t, n.apply(n.recordBackup(ok(s3.Id, "magrathea/", 3))))
 	mustApply(t, n.apply(n.recordBackup(&raftv1.RecordBackup{TargetId: s3.Id, Kind: RecordCheck, Result: "failed",
-		Reason: ReasonMissing, Object: "magrathea/home-1.mgbackup"})))
+		Reason: ReasonMissing, Object: "magrathea/home-20261205T020000Z-r3-i3.mgbackup"})))
 	if c := n.events(EventBackupMissing); c != 1 {
 		t.Fatalf("alert.backup_missing: %d", c)
 	}

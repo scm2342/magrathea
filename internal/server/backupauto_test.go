@@ -124,7 +124,7 @@ func TestBackupScheduler(t *testing.T) {
 	}
 	fp := manifest.Fingerprint(chain.Signed(0)[0])
 	hash := [32]byte{9}
-	at, err := attest.Sign(e.srv.signer, fp, e.net.NodeID, 30, hash)
+	at, err := attest.Sign(e.srv.signer, fp, e.net.NodeID, 1, hash)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -132,7 +132,7 @@ func TestBackupScheduler(t *testing.T) {
 	e.srv.SetBackup(func(context.Context) (*backupv1.Backup, error) {
 		made++
 		return &backupv1.Backup{Version: 1, NetworkFingerprint: fp, NodeId: e.net.NodeID, CreatedMs: time.Now().UnixMilli(),
-			CheckpointIndex: 30, StateHash: hash[:], LastIndex: 31 + uint64(made), Snapshot: []byte("snap"),
+			CheckpointIndex: 1, StateHash: hash[:], LastIndex: 1 + uint64(made), Snapshot: []byte("snap"),
 			Attestations: []*signv1.Signed{at}}, nil
 	})
 	spoolDir := t.TempDir()

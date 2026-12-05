@@ -116,7 +116,8 @@ nodes can also delete and change the files: the frontends show a warning. Prefer
   `credentials`. Make the voters credential nodes.
 - Each upload is a record in the state (the node, the object, the size, the result and a fixed reason) and an audit
   event (`backup.uploaded`, `backup.upload_failed`). The state keeps the newest good backup and the last 50 records
-  of each target.
+  of each target. A good record must name a new file: its name has the revision and the index of the record, and the
+  index is after the newest good backup of the target.
 - **The check of a second node:** once in each interval, another credential voter checks that the newest object of
   each remote target exists with its size. A missing object gives the webhook event `alert.backup_missing`. `-no-check`
   turns it off for a target (for credentials that can not read).

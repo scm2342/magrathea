@@ -7,8 +7,10 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"regexp"
 	"slices"
+	"strings"
 
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"google.golang.org/protobuf/proto"
@@ -32,7 +34,7 @@ var backupObjectName = regexp.MustCompile(`^[A-Za-z0-9._/-]+$`)
 
 // BackupRecord is a record of an upload or a check.
 type BackupRecord struct {
-	TargetID, Kind, Result, Reason string
+	TargetID, Kind, Result, Reason  string
 	Revision, LastIndex, Checkpoint uint64
 	TimeMs                          int64
 	NodeID, Object                  string
@@ -72,7 +74,8 @@ func applyRecordBackup(ctx context.Context, a *apply) error {
 		return reject("RecordBackup: the result %q", p.GetResult())
 	case p.GetTimeMs() <= 0:
 		return reject("RecordBackup: no time")
-	case len(p.GetObject()) > maxBackupObject || (p.GetObject() != "" && !backupObjectName.MatchString(p.GetObject())):
+	case len(p.GetObject()) > maxBackupObject || (p.GetObject() != "" && (!backupObjectName.MatchString(p.GetObject()) ||
+		slices.Contains(strings.Split(p.GetObject(), "/"), ".."))): // A-09: no ".." segment
 		return reject("RecordBackup: the object name")
 	case len(p.GetSha256()) != 0 && len(p.GetSha256()) != 32:
 		return reject("RecordBackup: the hash")
@@ -97,6 +100,25 @@ func applyRecordBackup(ctx context.Context, a *apply) error {
 	}
 	if p.GetKind() == RecordCheck && kind == TargetSpool {
 		return reject("RecordBackup: the spool can not be checked from another node")
+	}
+	// S-147 (SR-2026-12-05b): a good upload is a new file: its name has its revision and index, the index is after the
+	// newest good upload of the target and not after this entry. Else one voter could record an old object again,
+	// and the leader would make no backup, without an alert.
+	if p.GetKind() == RecordUpload && p.GetResult() == "ok" {
+		if !strings.HasSuffix(p.GetObject(), fmt.Sprintf("-r%d-i%d.mgbackup", p.GetRevision(), p.GetLastIndex())) {
+			return reject("RecordBackup: the object name does not have the revision and the index of the record")
+		}
+		if p.GetLastIndex() > a.index {
+			return reject("RecordBackup: the last index %d is after the entry %d", p.GetLastIndex(), a.index)
+		}
+		good, ok, err := LastGoodBackup(ctx, a.tx, net.id, p.GetTargetId())
+		if err != nil {
+			return err
+		}
+		if ok && p.GetLastIndex() <= good.LastIndex {
+			return reject("RecordBackup: the last index %d is not higher than the newest good upload (%d)", p.GetLastIndex(),
+				good.LastIndex)
+		}
 	}
 	var prev sql.NullString
 	if err := a.tx.QueryRowContext(ctx, `SELECT result FROM backup_records WHERE network_id = ? AND target_id = ? AND kind = ?

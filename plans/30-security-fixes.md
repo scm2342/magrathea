@@ -1287,11 +1287,11 @@ chaos` (the release changes the state machine).
   another value. Tests: `TestSealFor`, `TestBackupScheduler` (a sealed record as a secret: the reason
   `credentials`, nothing sent). Done: `credential.SealFor`/`OpenFor` (the purpose `backup-target` and the ID); the
   admin client seals with it, the leader opens with it.
-- [ ] S-147 (high, P-RES, A6): one voter records a good upload with the name of an old object: the leader makes no
+- [x] S-147 (high, P-RES, A6): one voter records a good upload with the name of an old object: the leader makes no
   backup, the stale alert stays off, and the check of a second node finds the old object. Fix: `RECORD_BACKUP` of an
   upload: the object name ends with `-r<revision>-i<last_index>.mgbackup`, the last index is higher than the last
   index of the newest good upload of the target and not higher than the index of the entry; no `..` in an object
-  name (A-09). Tests: `TestRecordBackup`.
+  name (A-09). Tests: `TestRecordBackup`. Done: the checks in `applyRecordBackup` (the command is new in 0.37: no gate).
 - [ ] S-148 (medium, P-AUTHZ, A5): an owner and an admin make a new owner under four-eyes, then use the owner rule
   with it. Fix: the grant and the removal of the role owner, and a change of the state of an owner, have the approver
   role owner. Tests: `TestOwnerApproval`.
