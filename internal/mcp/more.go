@@ -4,6 +4,9 @@ import (
 	"context"
 	"encoding/hex"
 	"encoding/json"
+	"time"
+
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/scm2342/magrathea/internal/admin"
@@ -39,6 +42,9 @@ func addMore(s *mcp.Server, t *tools) {
 	addRead(s, "get_webhook", "The webhook of the network (plan 41): whether one is set (not its URL: it can contain"+
 		" a token), the events, the deliveries that wait or failed, the last delivery, and the sender node.",
 		t.getWebhook)
+	addRead(s, "backup_status", "The automatic backups (plan 44): the policy, the recipients, the targets with their"+
+		" location (never a secret), a change that waits for the waiting time, the newest good backup, the last upload,"+
+		" the check of a second node, and the warnings. Read only: an AI tool can not change a target.", t.backupStatus)
 	addRead(s, "get_revision", "One revision of the configuration: the operations (JSON, with \"name (ID)\") and the"+
 		" operations of its rollback.", t.getRevision)
 	addRead(s, "list_own_documents", "The documents for the user of this session (plan 47): which wait, the"+
@@ -423,6 +429,81 @@ func (t *tools) listOwnCredentials(ctx context.Context, _ none) (OwnCredentials,
 	for _, c := range cs {
 		out.Credentials = append(out.Credentials, OwnCredential{ID: c.GetId(), Type: c.GetType(),
 			Name: textsafe.Clean(c.GetName()), Created: timeText(c.GetCreatedMs())})
+	}
+	return out, nil
+}
+
+// BackupRecord is an upload or a check of a backup target.
+type BackupRecord struct {
+	Kind     string `json:"kind"`
+	Result   string `json:"result"`
+	Reason   string `json:"reason,omitempty"`
+	Revision uint64 `json:"revision,omitempty"`
+	Index    uint64 `json:"last_index,omitempty"`
+	Time     string `json:"time"`
+	Node     string `json:"node"`
+	Object   string `json:"object,omitempty"`
+	Size     uint64 `json:"size,omitempty"`
+}
+
+// BackupTarget is a target of the automatic backups: the location in clear, never the secret.
+type BackupTarget struct {
+	Name         string        `json:"name"`
+	Location     string        `json:"location"`
+	State        string        `json:"state"`
+	HasSecret    bool          `json:"has_secret"`
+	Pending      string        `json:"pending_location,omitempty"`
+	PendingUntil string        `json:"pending_until,omitempty"`
+	PendingBy    string        `json:"pending_change_set,omitempty"`
+	LastGood     *BackupRecord `json:"newest_good_backup,omitempty"`
+	Last         *BackupRecord `json:"last_upload,omitempty"`
+	LastCheck    *BackupRecord `json:"last_check,omitempty"`
+	Warnings     []string      `json:"warnings,omitempty"`
+}
+
+// BackupStatus is the result of backup_status.
+type BackupStatus struct {
+	Enabled            bool           `json:"enabled"`
+	Interval           string         `json:"interval"`
+	MaxAge             string         `json:"max_age"`
+	Waiting            string         `json:"waiting_time"`
+	Recipients         []string       `json:"recipients"`
+	RecipientsPending  string         `json:"new_recipients_wait_until,omitempty"`
+	RecipientsPrevious []string       `json:"recipients_before,omitempty"`
+	Targets            []BackupTarget `json:"targets"`
+	Warnings           []string       `json:"warnings,omitempty"`
+}
+
+func backupRecord(r *apiv1.BackupRecordInfo) *BackupRecord {
+	if r == nil {
+		return nil
+	}
+	return &BackupRecord{Kind: r.GetKind(), Result: r.GetResult(), Reason: r.GetReason(), Revision: r.GetRevision(),
+		Index: r.GetLastIndex(), Time: timeText(r.GetTimeMs()), Node: r.GetNodeId(), Object: textsafe.Clean(r.GetObject()),
+		Size: r.GetSize()}
+}
+
+func (t *tools) backupStatus(ctx context.Context, _ none) (BackupStatus, error) {
+	st, err := t.b.BackupStatus(ctx)
+	if err != nil {
+		return BackupStatus{}, err
+	}
+	d := func(ms int64) string { return (time.Duration(ms) * time.Millisecond).String() }
+	out := BackupStatus{Enabled: st.GetEnabled(), Interval: d(st.GetIntervalMs()), MaxAge: d(st.GetMaxAgeMs()),
+		Waiting: d(st.GetWaitingMs()), Recipients: nonNil(st.GetRecipients()), RecipientsPending: timeText(st.GetRecipientsPendingUntilMs()),
+		RecipientsPrevious: st.GetRecipientsPrevious(), Warnings: st.GetWarnings(), Targets: []BackupTarget{}}
+	for _, ts := range st.GetTargets() {
+		v := ts.GetTarget()
+		if v == nil {
+			v = ts.GetPending()
+		}
+		bt := BackupTarget{Name: v.GetName(), Location: admin.TargetLocation(v), State: ts.GetState(), HasSecret: ts.GetHasSecret(),
+			PendingUntil: timeText(ts.GetPendingUntilMs()), PendingBy: ts.GetPendingChangeSetId(), LastGood: backupRecord(ts.GetLastGood()),
+			Last: backupRecord(ts.GetLast()), LastCheck: backupRecord(ts.GetLastCheck()), Warnings: ts.GetWarnings()}
+		if p := ts.GetPending(); p != nil {
+			bt.Pending = admin.TargetLocation(p)
+		}
+		out.Targets = append(out.Targets, bt)
 	}
 	return out, nil
 }

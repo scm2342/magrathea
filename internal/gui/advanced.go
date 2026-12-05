@@ -37,6 +37,10 @@ func (s *Server) advancedRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /advanced/lifecycle", s.lifecycleSet)
 	mux.HandleFunc("POST /advanced/backup/recipients", s.backupRecipients)
 	mux.HandleFunc("POST /advanced/backup", s.backupDownload)
+	mux.HandleFunc("POST /advanced/backup/target", s.backupTargetSet)                  // release 0.37 (plan 44)
+	mux.HandleFunc("POST /advanced/backup/target/{id}/{action}", s.backupTargetAction) // remove, cancel
+	mux.HandleFunc("POST /advanced/backup/policy", s.backupPolicy)
+	mux.HandleFunc("POST /advanced/backup/run", s.backupRun)
 	mux.HandleFunc("POST /advanced/webhook", s.webhookSet)           // release 0.33 (plan 41 §2.3)
 	mux.HandleFunc("POST /advanced/webhook/remove", s.webhookRemove) // release 0.33
 	mux.HandleFunc("POST /advanced/unmanaged/gate", s.unmanagedGate)
@@ -45,7 +49,9 @@ func (s *Server) advancedRoutes(mux *http.ServeMux) {
 }
 
 type advancedView struct {
-	Webhook      *apiv1.GetWebhookResponse // release 0.33 (plan 41 §2.3)
+	Webhook      *apiv1.GetWebhookResponse      // release 0.33 (plan 41 §2.3)
+	Backups      *apiv1.GetBackupStatusResponse // release 0.37 (plan 44 §3.10)
+	BackupLines  []string
 	WebhookKinds []string
 	// Older: the sections (oidc, edge) whose calls the server nodes do not have yet, with the note.
 	Older                     map[string]string
@@ -165,6 +171,11 @@ func (s *Server) advancedPage(w http.ResponseWriter, r *http.Request) {
 		section("edge", err)
 		v.Webhook, err = s.b.Webhook(ctx)
 		section("webhook", err)
+		v.Backups, err = s.b.BackupStatus(ctx)
+		section("backups", err)
+		if v.Backups != nil {
+			v.BackupLines = admin.BackupLines(v.Backups, s.o.Now())
+		}
 		ps, err := s.b.Profiles(ctx)
 		section("profiles", err)
 		for _, p := range ps {
@@ -801,4 +812,89 @@ func (s *Server) backupDownload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.attachment(w, r, back, "magrathea-backup-"+s.o.Now().Format("20060102-150405")+".age", b.GetBackup())
+}
+
+// backupTargetSet sets a target of the automatic backups (as magrathea admin backup target set; an owner; a remote
+// target critical, it waits for the waiting time). The secret is sealed to the credential key here.
+func (s *Server) backupTargetSet(w http.ResponseWriter, r *http.Request) {
+	const back = "/advanced"
+	if err := r.ParseForm(); err != nil {
+		fail(w, r, back, err.Error())
+		return
+	}
+	f := func(k string) string { return strings.TrimSpace(r.PostFormValue(k)) }
+	t := &raftv1.BackupTarget{Name: f("name"), Kind: f("kind"), Endpoint: f("endpoint"), Region: f("region"),
+		Bucket: f("bucket"), Prefix: f("prefix"), AccessKey: f("access_key"), CaPem: f("ca_pem"),
+		ObjectLock: r.PostFormValue("object_lock") == "on", NoCheck: r.PostFormValue("no_check") == "on"}
+	var op *raftv1.Operation
+	if err := s.do(r, func(ctx context.Context) (err error) {
+		op, err = s.b.BackupTargetOp(ctx, t, []byte(r.PostFormValue("secret")))
+		return err
+	}); err != nil {
+		fail(w, r, back, "The backup target: "+err.Error()+"; nothing changed.")
+		return
+	}
+	note := "The leader sends the encrypted backups to " + admin.TargetLocation(t) + "."
+	switch t.GetKind() {
+	case "spool":
+		note += " The spool target applies at once (high)."
+	case "webdav":
+		note += " A new location waits for the waiting time, with a notice to all owners (critical). The credentials " +
+			"of the nodes can delete and change the backups on a WebDAV target."
+	default:
+		note += " A new location waits for the waiting time, with a notice to all owners (critical)."
+		if !t.GetObjectLock() {
+			note += " Without versioning and object lock, a compromised node can delete the backups."
+		}
+	}
+	s.change(w, r, back, "The backup target "+t.GetName(), note, op)
+}
+
+// backupTargetAction removes a target (high) or cancels a change that waits (medium; each owner alone). The ID
+// "recipients" cancels new recipients.
+func (s *Server) backupTargetAction(w http.ResponseWriter, r *http.Request) {
+	const back = "/advanced"
+	id := r.PathValue("id")
+	switch r.PathValue("action") {
+	case "remove":
+		s.change(w, r, back, "Remove the backup target "+id, "No backups go to the target after it (high).",
+			admin.Op(&raftv1.RemoveBackupTarget{Id: id}))
+	case "cancel":
+		s.change(w, r, back, "Cancel the change of "+id+" that waits", "The target keeps its value of before (a new "+
+			"target goes); new recipients go back to the recipients of before (medium).",
+			admin.Op(&raftv1.CancelBackupTarget{Id: id}))
+	default:
+		fail(w, r, back, "unknown action")
+	}
+}
+
+// backupPolicy sets the policy of the automatic backups (high; a shorter waiting time: a second owner).
+func (s *Server) backupPolicy(w http.ResponseWriter, r *http.Request) {
+	const back = "/advanced"
+	if err := r.ParseForm(); err != nil {
+		fail(w, r, back, err.Error())
+		return
+	}
+	var ms [3]int64
+	for i, k := range []string{"interval", "max_age", "waiting"} {
+		d, err := time.ParseDuration(strings.TrimSpace(r.PostFormValue(k)))
+		if err != nil {
+			fail(w, r, back, "The "+strings.ReplaceAll(k, "_", " ")+": a duration (for example 24h); nothing changed.")
+			return
+		}
+		ms[i] = d.Milliseconds()
+	}
+	s.change(w, r, back, "The policy of the automatic backups", "High; a shorter waiting time needs a second owner.",
+		admin.Op(&raftv1.SetBackupPolicy{Enabled: r.PostFormValue("enabled") == "on", IntervalMs: ms[0], MaxAgeMs: ms[1],
+			WaitingMs: ms[2]}))
+}
+
+// backupRun asks the leader for a backup to each target now (an owner with a step-up).
+func (s *Server) backupRun(w http.ResponseWriter, r *http.Request) {
+	const back = "/advanced"
+	if err := s.do(r, func(ctx context.Context) error { return s.b.RunBackup(ctx) }); err != nil {
+		fail(w, r, back, "Backup now: "+err.Error()+" (an owner with a step-up: the page Account)")
+		return
+	}
+	redirect(w, r, back, "The leader makes a backup to each target in the next minute.")
 }

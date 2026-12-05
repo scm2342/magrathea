@@ -266,6 +266,13 @@ func (f *fake) AuditEvents(context.Context, time.Time) ([]*apiv1.AuditEvent, err
 func (f *fake) ChangeSets(context.Context, apiv1.ChangeSetState) ([]*apiv1.GetChangeSetResponse, error) {
 	return f.changes, f.auth("change sets")
 }
+func (f *fake) BackupStatus(context.Context) (*apiv1.GetBackupStatusResponse, error) {
+	return &apiv1.GetBackupStatusResponse{Enabled: true, IntervalMs: 86400_000, MaxAgeMs: 172800_000, WaitingMs: 259200_000,
+		Targets: []*apiv1.BackupTargetStatus{{State: "pending", PendingUntilMs: 1, PendingChangeSetId: "chg_X",
+			Pending: &raftv1.BackupTarget{Name: "offsite", Kind: "webdav", Endpoint: "https://dav.example.org/b/", AccessKey: "mg"},
+			Warnings: []string{"the credentials of the nodes can delete and change the backups on this WebDAV target"}}}},
+		f.auth("backups")
+}
 func (f *fake) Features(context.Context) (*apiv1.ListFeaturesResponse, error) {
 	return &apiv1.ListFeaturesResponse{QuotaPercent: 90, ActiveDevices: 2,
 		NodeFeatures:  []*apiv1.NodeFeature{{Name: "cmd/39/1", Enabled: true}, {Name: "op/60", LackingNodes: []string{"n2 (0.18.0)"}}},
@@ -453,6 +460,9 @@ func TestLoginAndBadge(t *testing.T) {
 	keys(t, m, "9")
 	wantScreen(t, m, "server nodes: 0.19.0 ×1, 0.18.0 ×1", "agents: 0.19.0 ×2", "enabled  cmd/39/1",
 		"waits    op/60 (lacking: n2 (0.18.0))", "none in this release")
+	// Release 0.37 (plan 44 §3.10): the backups and the notice of a target that waits.
+	wantScreen(t, m, "BACKUPS", "Automatic backups: on (interval 24h0m0s", "Target offsite (webdav https://dav.example.org/b/",
+		"NOTICE: a change waits until", "Warning: the credentials of the nodes can delete")
 	// Release 0.27 (plan 34, level 4): the live paths, the key 0.
 	wantScreen(t, m, "0 Paths")
 	keys(t, m, "0")

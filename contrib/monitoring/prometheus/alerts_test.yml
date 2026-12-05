@@ -135,3 +135,47 @@ tests:
               runbook_url: "doc/admin/runbooks.md#the-alerts"
       - eval_time: 2m
         alertname: MagratheaDeviceFeatureDeadline
+  # Plan 44 §3.8: a target without a good backup for more than the maximum age (one alert for the target, not one for
+  # each node); a target with a recent backup gives none; the automatic backups off give none.
+  - interval: 1m
+    input_series:
+      - series: 'magrathea_backup_last_success_timestamp_seconds{node="n1",target="s3"}'
+        values: '0x300'
+      - series: 'magrathea_backup_last_success_timestamp_seconds{node="n2",target="s3"}'
+        values: '0x300'
+      - series: 'magrathea_backup_last_success_timestamp_seconds{node="n1",target="spool"}'
+        values: '0+60x300'
+      - series: 'magrathea_backup_max_age_seconds{node="n1"}'
+        values: '7200x300'
+      - series: 'magrathea_backup_max_age_seconds{node="n2"}'
+        values: '7200x300'
+      - series: 'magrathea_backup_targets{node="n1",state="pending"}'
+        values: '0 1 1'
+    alert_rule_test:
+      - eval_time: 2h
+        alertname: MagratheaBackupTooOld
+      - eval_time: 2h40m
+        alertname: MagratheaBackupTooOld
+        exp_alerts:
+          - exp_labels: {severity: warning, target: s3}
+            exp_annotations:
+              summary: "The newest good backup to the target s3 is 2h 40m 0s old: magrathea admin backup show."
+              runbook_url: "doc/admin/runbooks.md#a-backup-is-too-old"
+      - eval_time: 0m
+        alertname: MagratheaBackupTargetPending
+      - eval_time: 2m
+        alertname: MagratheaBackupTargetPending
+        exp_alerts:
+          - exp_labels: {severity: info, state: pending}
+            exp_annotations:
+              summary: "A change of a backup target or of the backup recipients waits for the waiting time: each owner checks it (magrathea admin backup show) and cancels an unknown one."
+              runbook_url: "doc/admin/runbooks.md#an-unknown-backup-target-waits"
+  - interval: 1m
+    input_series:
+      - series: 'magrathea_backup_last_success_timestamp_seconds{node="n1",target="s3"}'
+        values: '0x300'
+      - series: 'magrathea_backup_max_age_seconds{node="n1"}'
+        values: '0x300'
+    alert_rule_test:
+      - eval_time: 4h
+        alertname: MagratheaBackupTooOld

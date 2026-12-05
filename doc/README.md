@@ -35,6 +35,7 @@ tasks). Refer to [the admin guide](admin/README.md).
 | [Client settings](admin/client-settings.md) | Settings in layers, override rules, the posture report. |
 | [Unmanaged clients](admin/unmanaged-clients.md) | Devices with a plain Nebula, for example Mobile Nebula. |
 | [Monitoring](admin/monitoring.md) | Metrics, health, logs, `magrathea monitor`, OpenTelemetry. |
+| [Backups](admin/backups.md) | The automatic encrypted backups to the spool folder, S3 and WebDAV; the owner rule and the waiting time. |
 | [Webhooks](admin/webhooks.md) | The events of the network (approvals that wait, alerts) to a receiver of yours, for example a chat. |
 | [Runbooks](admin/runbooks.md) | The steps for an incident: a lost or compromised device or node, the quorum, an old voter, the root key, the CA, the edge, the IdP, a full disk; the section of each alert. |
 | [AI tools (MCP)](admin/mcp.md) | `magrathea mcp`: an AI tool reads the network and proposes changes. |

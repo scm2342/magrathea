@@ -66,6 +66,11 @@ type Backend interface {
 	Documents(ctx context.Context, retired bool) ([]*apiv1.DocumentSummary, error)
 	DocumentStatus(ctx context.Context, id string, version uint32) (*apiv1.GetDocumentStatusResponse, error)
 	WebhookOp(ctx context.Context, url string, events []string, secret []byte) (*raftv1.Operation, error)
+	// The automatic backups (release 0.37, plan 44 §3.10): the status, the operation of a target (it seals the
+	// secret to the credential key), and a backup now.
+	BackupStatus(ctx context.Context) (*apiv1.GetBackupStatusResponse, error)
+	BackupTargetOp(ctx context.Context, t *raftv1.BackupTarget, secret []byte) (*raftv1.Operation, error)
+	RunBackup(ctx context.Context) error
 	// SendLeave sends the self-revocation text of a device (P-12); alreadyRevoked: nothing changed.
 	SendLeave(ctx context.Context, text string) (alreadyRevoked bool, err error)
 	// The debug mode (release 0.17): the session of this device, and the queries of a debugger.

@@ -362,7 +362,8 @@ that the devices do not use also sends few lines (its own certificate: each 7.5 
 
 ## Backup
 
-An owner can make an encrypted backup of the replicated state. First set the age
+The automatic backups to the spool folder, S3 and WebDAV: refer to [Backups](backups.md). An owner can also make an
+encrypted backup of the replicated state by hand. First set the age
 recipients (risk critical: a holder of a recipient key can read the whole state, also the credentials). With two or
 more owners, a second owner must approve the change (the [owner rule](changes.md#risk-classes-and-approvals)):
 

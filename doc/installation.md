@@ -191,7 +191,8 @@ Give both files also at an update: else apt removes `magrathea-server` (it needs
 - The removal stops the node and keeps its state; the node stays a member of its cluster: remove it with `magrathea
   admin node remove <name>`. `apt purge magrathea-server` also deletes the state of the node and of its signer
   (`/var/lib/magrathea-server`, `/var/lib/magrathea-signer`). On the last server node, this deletes the network: make
-  a backup first.
+  a backup first. The spool folder of the automatic backups (`/var/lib/magrathea-backup`, the group
+  `magrathea-backup`; refer to [Backups](admin/backups.md#the-spool-folder)) stays.
 - A server node of `magrathea install -server` moves to the packages: `sudo magrathea uninstall -server` (it keeps the
   state), then install both packages; the node starts with its state.
 
@@ -230,7 +231,9 @@ sudo ./magrathea install -server
 
 This copies the binary to `/usr/local/bin`, makes the users `magrathea`, `magrathea-nebula` and
 `magrathea-signer`, installs the units `magrathea-server`, `magrathea-server-nebula`, `magrathea-signer` and
-`magrathea-signer-key` and the commands `magrathea-server-init` and `magrathea-server-join`, and enables the units.
+`magrathea-signer-key` and the commands `magrathea-server-init` and `magrathea-server-join`, makes the spool folder
+of the automatic backups (`/var/lib/magrathea-backup`, the group `magrathea-backup`; refer to
+[Backups](admin/backups.md)), and enables the units.
 They wait until the network exists. Open TCP and UDP 4242 in your firewall. The keys of the node are in the signer
 (refer to [the keys of a node](admin/server-nodes.md#the-keys-of-a-node)).
 

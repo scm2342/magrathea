@@ -212,7 +212,19 @@ Commands (Phase 1; each change is a change set, signed with the key of this devi
   audit retention <days>   keep the audit events for this time (at least 30, default 365; less than 365: high)
   backup -out <file>       an encrypted backup of the state (an owner with a step-up; ADR-0046)
   backup recipients <age1...> [...]
-                           the age recipients of the backups (1 to 8; critical)
+                           the age recipients of the backups (1 to 8; critical; two owners: a second owner)
+  backup show              the automatic backups: the policy, the targets, the newest backups, the notices
+  backup policy [-enabled on|off] [-interval 24h] [-max-age 48h] [-waiting 72h]
+                           the policy of the automatic backups (high; a shorter waiting time: a second owner)
+  backup target set <name> -kind spool|s3|webdav [-endpoint <https://…>] [-region <r>] [-bucket <b>]
+               [-prefix <p>] [-access-key <id> | -user <name>] [-secret-file <file>|-] [-ca-file <file>]
+               [-object-lock] [-no-check]
+                           a target of the automatic backups (an owner; a remote target: critical, it waits
+                           for the waiting time; the spool: high)
+  backup target remove <name>
+  backup target cancel <name>|recipients
+                           cancel a change that waits (each owner alone; medium)
+  backup run               a backup to each target now (an owner with a step-up)
   dns record list                     the admin records of the overlay zone
   dns record add -name <name> -type A|AAAA|CNAME -value <value> [-ttl 300]
                                       <name> is relative to the zone (gitlab → gitlab.<zone>)
@@ -409,6 +421,12 @@ func adminLeaves() []adminLeaf {
 		{path: "audit retention", setup: adminAuditRetention},
 		{path: "backup", setup: adminBackup},
 		{path: "backup recipients", setup: adminBackupRecipients},
+		{path: "backup show", setup: adminBackupShow},
+		{path: "backup policy", setup: adminBackupPolicy},
+		{path: "backup target set", setup: adminBackupTargetSet},
+		{path: "backup target remove", setup: adminBackupTargetRemove},
+		{path: "backup target cancel", setup: adminBackupTargetCancel},
+		{path: "backup run", setup: adminBackupRun},
 		{path: "auth show", setup: adminAuthShow},
 		{path: "auth methods", setup: adminAuthMethods, words: []string{"password", "totp", "recovery", "webauthn"}},
 		{path: "auth step-up-critical", setup: adminAuthStepUpCritical, words: []string{"any", "webauthn", "webauthn-high"}},
@@ -2363,4 +2381,179 @@ func hostID(ctx context.Context, c *admin.Client, name string) (device, node str
 		return "", id, nil
 	}
 	return "", "", derr
+}
+
+// adminBackupShow is admin backup show (plan 44 §3.10).
+func adminBackupShow(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
+	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
+		return func() error {
+			if fs.NArg() != 0 {
+				return errUsage
+			}
+			r, err := st.c.BackupStatus(st.ctx)
+			if err != nil {
+				return err
+			}
+			for _, l := range admin.BackupLines(r, time.Now()) {
+				fmt.Fprintln(x.stdout, l)
+			}
+			return nil
+		}
+	}
+}
+
+// adminBackupPolicy is admin backup policy (plan 44 §3.4): the flags that are not given keep their values.
+func adminBackupPolicy(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
+	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
+		enabled := fs.String("enabled", "", "on or off")
+		interval := fs.Duration("interval", 0, "the time between two backups (1h to 168h)")
+		maxAge := fs.Duration("max-age", 0, "the alert when the newest good backup is older (the interval plus 1h, to 720h)")
+		waiting := fs.Duration("waiting", 0, "the waiting time of a new or changed remote target (24h to 720h)")
+		return func() error {
+			if fs.NArg() != 0 || (*enabled != "" && *enabled != "on" && *enabled != "off") {
+				return errUsage
+			}
+			cur, err := st.c.BackupStatus(st.ctx)
+			if err != nil {
+				return err
+			}
+			p := &raftv1.SetBackupPolicy{Enabled: cur.GetEnabled(), IntervalMs: cur.GetIntervalMs(), MaxAgeMs: cur.GetMaxAgeMs(),
+				WaitingMs: cur.GetWaitingMs()}
+			if *enabled != "" {
+				p.Enabled = *enabled == "on"
+			}
+			if *interval > 0 {
+				p.IntervalMs = interval.Milliseconds()
+			}
+			if *maxAge > 0 {
+				p.MaxAgeMs = maxAge.Milliseconds()
+			}
+			if *waiting > 0 {
+				p.WaitingMs = waiting.Milliseconds()
+			}
+			return appliedTo(x.stdout)(st.c.Submit(st.ctx, admin.Op(p)))
+		}
+	}
+}
+
+// adminBackupTargetSet is admin backup target set (plan 44 §3.1): the secret is sealed to the credential key.
+func adminBackupTargetSet(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
+	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
+		kind := fs.String("kind", "", "spool, s3 or webdav")
+		endpoint := fs.String("endpoint", "", "s3: https://host[:port]; webdav: the URL of the collection (it ends with /)")
+		region := fs.String("region", "", "s3: the region")
+		bucket := fs.String("bucket", "", "s3: the bucket")
+		prefix := fs.String("prefix", "", "s3: the prefix of the object names (for example magrathea/)")
+		accessKey := fs.String("access-key", "", "s3: the access key ID")
+		user := fs.String("user", "", "webdav: the user name")
+		secretFile := fs.String("secret-file", "", "a `file` with the S3 secret access key or the WebDAV password (- for stdin)")
+		caFile := fs.String("ca-file", "", "optional: the CA certificate of the target (PEM; replaces the web PKI)")
+		lock := fs.Bool("object-lock", false, "s3: the bucket has versioning and object lock (the secure default)")
+		noCheck := fs.Bool("no-check", false, "no check of a second node (the credentials can not read the objects)")
+		return func() error {
+			if fs.NArg() != 1 || *kind == "" {
+				return errUsage
+			}
+			t := &raftv1.BackupTarget{Name: fs.Arg(0), Kind: *kind, Endpoint: *endpoint, Region: *region, Bucket: *bucket,
+				Prefix: *prefix, AccessKey: *accessKey + *user, ObjectLock: *lock, NoCheck: *noCheck}
+			if *caFile != "" {
+				pem, err := os.ReadFile(*caFile)
+				if err != nil {
+					return err
+				}
+				t.CaPem = string(pem)
+			}
+			var secret []byte
+			if *secretFile != "" {
+				var err error
+				if *secretFile == "-" {
+					secret, err = io.ReadAll(io.LimitReader(x.stdin, 4096))
+				} else {
+					secret, err = os.ReadFile(*secretFile)
+				}
+				if err != nil {
+					return err
+				}
+				secret = bytes.TrimRight(secret, "\r\n")
+			}
+			op, err := st.c.BackupTargetOp(st.ctx, t, secret)
+			if err != nil {
+				return err
+			}
+			if *kind == "webdav" {
+				fmt.Fprintln(x.stdout, "Warning: the credentials of the nodes can delete and change the backups on a WebDAV target.")
+			}
+			if *kind == "s3" && !*lock {
+				fmt.Fprintln(x.stdout, "Warning: without versioning and object lock, a compromised node can delete the backups.")
+			}
+			return appliedTo(x.stdout)(st.c.Submit(st.ctx, op))
+		}
+	}
+}
+
+// backupTargetByName returns the ID of the target with the name.
+func backupTargetByName(st *clientCtx, name string) (string, error) {
+	r, err := st.c.BackupStatus(st.ctx)
+	if err != nil {
+		return "", err
+	}
+	id, ok, err := admin.BackupTargetID(r, name)
+	if err != nil {
+		return "", err
+	}
+	if !ok {
+		return "", fmt.Errorf("no backup target %q (magrathea admin backup show)", name)
+	}
+	return id, nil
+}
+
+// adminBackupTargetRemove is admin backup target remove.
+func adminBackupTargetRemove(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
+	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
+		return func() error {
+			if fs.NArg() != 1 {
+				return errUsage
+			}
+			id, err := backupTargetByName(st, fs.Arg(0))
+			if err != nil {
+				return err
+			}
+			return appliedTo(x.stdout)(st.c.Submit(st.ctx, admin.Op(&raftv1.RemoveBackupTarget{Id: id})))
+		}
+	}
+}
+
+// adminBackupTargetCancel is admin backup target cancel: each owner alone cancels a change that waits.
+func adminBackupTargetCancel(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
+	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
+		return func() error {
+			if fs.NArg() != 1 {
+				return errUsage
+			}
+			id := fs.Arg(0)
+			if id != "recipients" {
+				var err error
+				if id, err = backupTargetByName(st, id); err != nil {
+					return err
+				}
+			}
+			return appliedTo(x.stdout)(st.c.Submit(st.ctx, admin.Op(&raftv1.CancelBackupTarget{Id: id})))
+		}
+	}
+}
+
+// adminBackupRun is admin backup run: the leader makes a backup to each target now.
+func adminBackupRun(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
+	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
+		return func() error {
+			if fs.NArg() != 0 {
+				return errUsage
+			}
+			if err := st.c.RunBackup(st.ctx); err != nil {
+				return err
+			}
+			fmt.Fprintln(x.stdout, "The leader makes a backup to each target in the next minute: magrathea admin backup show.")
+			return nil
+		}
+	}
 }

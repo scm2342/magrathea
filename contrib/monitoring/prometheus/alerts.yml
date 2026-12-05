@@ -128,3 +128,22 @@ groups:
         annotations:
           summary: "Security alert {{ $labels.kind }} on {{ $labels.node }}{{ $labels.instance }}: read the logs (magrathea monitor logs -level warn)."
           runbook_url: "doc/admin/runbooks.md#a-compromised-server-node"
+      # Plan 44 §3.8: the newest good backup of a target is older than the maximum age of the policy (each node reads it
+      # from its replica: a leader that stops the backups does not stop the alert). A new target without a backup
+      # alerts after the maximum age too.
+      - alert: MagratheaBackupTooOld
+        expr: |
+          min without (node, instance) (time() - magrathea_backup_last_success_timestamp_seconds)
+            > on () group_left max without (node, instance) (magrathea_backup_max_age_seconds)
+            and on () max without (node, instance) (magrathea_backup_max_age_seconds) > 0
+        for: 30m
+        labels: {severity: warning}
+        annotations:
+          summary: "The newest good backup to the target {{ $labels.target }} is {{ $value | humanizeDuration }} old: magrathea admin backup show."
+          runbook_url: "doc/admin/runbooks.md#a-backup-is-too-old"
+      - alert: MagratheaBackupTargetPending
+        expr: max without (node, instance) (magrathea_backup_targets{state="pending"}) > 0
+        labels: {severity: info}
+        annotations:
+          summary: "A change of a backup target or of the backup recipients waits for the waiting time: each owner checks it (magrathea admin backup show) and cancels an unknown one."
+          runbook_url: "doc/admin/runbooks.md#an-unknown-backup-target-waits"

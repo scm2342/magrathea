@@ -41,6 +41,7 @@ type Backend interface {
 	Nodes(ctx context.Context) (*apiv1.ListNodesResponse, error)
 	// Features returns the feature gate, the device features and the versions (release 0.19, plan 33).
 	Features(ctx context.Context) (*apiv1.ListFeaturesResponse, error)
+	BackupStatus(ctx context.Context) (*apiv1.GetBackupStatusResponse, error) // release 0.37 (plan 44 §3.10)
 	// Paths returns the live paths between the hosts (release 0.27, plan 34, level 4).
 	Paths(ctx context.Context) (*apiv1.ListPathsResponse, error)
 	// Prepare asks the node for the review of the operations (PreviewChangeSet).
@@ -111,6 +112,7 @@ type snapshot struct {
 	groups  []*apiv1.Group
 	policy  *apiv1.GetPolicyResponse
 	feats   *apiv1.ListFeaturesResponse
+	backups *apiv1.GetBackupStatusResponse // the tab Features (plan 44 §3.10)
 	paths   *apiv1.ListPathsResponse
 	audit   []*apiv1.AuditEvent
 	fetched map[string]bool // the names of the fetched lists (an empty list is also fetched)
@@ -182,6 +184,7 @@ func fetch(ctx context.Context, b Backend, t tab, now time.Time) *snapshot {
 	case tabFeatures:
 		s.feats, err = b.Features(ctx)
 		note("features", err)
+		s.backups, _ = b.BackupStatus(ctx) // older server nodes: no section
 	case tabPaths:
 		s.paths, err = b.Paths(ctx)
 		note("paths", err)

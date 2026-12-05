@@ -196,3 +196,47 @@ func TestCredentialsRefused(t *testing.T) {
 		t.Errorf("the setup of a user of an IdP: %d %s", w.Code, loc)
 	}
 }
+
+// TestBackupGUI (plan 44 §3.10): the automatic backups in Advanced (the status, the notice of a target that waits,
+// the warning of WebDAV, the cancel, the set with the sealed secret, the policy, backup now) and the item of the
+// dashboard; no secret in a page.
+func TestBackupGUI(t *testing.T) {
+	e := newEnv(t)
+	e.login()
+	e.f.session = true
+	body := e.req("GET", "/advanced", nil, nil).Body.String()
+	for _, want := range []string{`<h2 id="backup">Backup</h2>`, "Automatic backups: on (interval 24h0m0s", "Target offsite (webdav",
+		"NOTICE: a change waits", "can delete and change the backups", `/advanced/backup/target/bkt_1/cancel`,
+		`name="waiting" value="72h0m0s"`} {
+		if !strings.Contains(body, want) {
+			t.Fatalf("the section has no %q: %s", want, body)
+		}
+	}
+	e.apply(e.req("POST", "/advanced/backup/target/bkt_1/cancel", nil, nil))
+	if e.f.lastOp().GetCancelBackupTarget().GetId() != "bkt_1" {
+		t.Fatalf("cancel: %v", e.f.lastOp())
+	}
+	w := e.req("POST", "/advanced/backup/target", url.Values{"name": {"s3"}, "kind": {"s3"}, "endpoint": {"https://s3.example.org"}}, nil)
+	if loc := w.Header().Get("Location"); !strings.Contains(loc, "nothing") {
+		t.Errorf("a remote target without a secret: %q", loc)
+	}
+	e.apply(e.req("POST", "/advanced/backup/target", url.Values{"name": {"s3"}, "kind": {"s3"}, "endpoint": {"https://s3.example.org"},
+		"region": {"eu-central-1"}, "bucket": {"b"}, "access_key": {"AKIA"}, "secret": {"the secret key"}, "object_lock": {"on"}}, nil))
+	if tg := e.f.lastOp().GetSetBackupTarget().GetTarget(); tg.GetBucket() != "b" || !tg.GetObjectLock() ||
+		string(tg.GetSealedSecret()) != "sealed" {
+		t.Fatalf("set: %v", e.f.lastOp())
+	}
+	e.apply(e.req("POST", "/advanced/backup/policy", url.Values{"enabled": {"on"}, "interval": {"12h"}, "max_age": {"25h"},
+		"waiting": {"96h"}}, nil))
+	if p := e.f.lastOp().GetSetBackupPolicy(); !p.GetEnabled() || p.GetIntervalMs() != 12*3600_000 || p.GetWaitingMs() != 96*3600_000 {
+		t.Fatalf("policy: %v", e.f.lastOp())
+	}
+	e.req("POST", "/advanced/backup/run", nil, nil)
+	if e.f.backupRuns != 1 {
+		t.Fatalf("backup now: %d", e.f.backupRuns)
+	}
+	if d := e.req("GET", "/dashboard", nil, nil).Body.String(); !strings.Contains(d, "Backup target") || !strings.Contains(d, "offsite") ||
+		strings.Contains(d, "the secret key") {
+		t.Fatalf("the dashboard: %s", d)
+	}
+}

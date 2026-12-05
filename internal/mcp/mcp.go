@@ -69,6 +69,7 @@ type Backend interface {
 	Edges(ctx context.Context) ([]*apiv1.EdgeAttachment, error)
 	AccessRequests(ctx context.Context) (*apiv1.ListAccessRequestsResponse, error)
 	Webhook(ctx context.Context) (*apiv1.GetWebhookResponse, error)
+	BackupStatus(ctx context.Context) (*apiv1.GetBackupStatusResponse, error) // release 0.37 (plan 44 §3.10)
 	Revision(ctx context.Context, n uint64) (*apiv1.Revision, error)
 	Names(ctx context.Context) admin.Names
 	OwnDocuments(ctx context.Context) ([]*apiv1.WaitingDocument, error)

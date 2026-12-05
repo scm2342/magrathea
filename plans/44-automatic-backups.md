@@ -467,6 +467,40 @@ file, sync, rename, 0640, the newest 7 files of the network); the object name (`
 failure. Tests: `TestEgressAddrRule`, `TestSigV4` (get-vanilla of the SigV4 test suite and the PUT and GET examples of
 the S3 documentation), `TestS3Put`, `TestWebDAVPut`, `TestSpool`, the webhook tests of `internal/server`.
 
+Done (2026-12-05): step e. `RECORD_BACKUP` (56, `internal/fsm/backuprecord.go`; migration 60: the table
+`backup_records`, the column `failed_event_ms`): only an active voter, the time of the command (fresh, notAhead), only
+for an applied target; a fixed reason; the newest good upload and the last 50 records of each target stay; the event
+`backup.failed` after a good upload (or the first one), then at most each 24 hours; a check with the reason `missing`
+gives `alert.backup_missing`. `RECORD_ALERT` has `alert.backup_stale` behind the gate `check/backup-events`, with the
+object type `backup_target`. The scheduler (`internal/server/backupauto.go`, `BackupAutoStep` in the loop of the node):
+on the leader one file for all targets that are due (the interval since the newest good upload; the backoff of 1 minute
+to 1 hour after a failure), the check of the attestations and of the size (1 GiB) before the upload, the spool, S3
+and WebDAV, the record, the audit events `backup.uploaded` and `backup.upload_failed` (the actor `node:<name>`), the
+metrics; remote targets wait while new recipients wait (44-A); without the credential key the reason `credentials`
+(44-B). On each node the stale alert. The check of a second node: the active voter with the credential key and the
+lowest ID that did not make the newest good upload (not "that is not the leader": the uploader is the node to check),
+once in each interval. The metrics of §3.8. The spool folder: `-backup-spool`, `/var/lib/magrathea-backup` (2750,
+`magrathea:magrathea-backup`; the unit makes it in `ExecStartPre=+`, the NixOS option `server.backupSpool` with
+tmpfiles), the group in sysusers. Tests: `TestRecordBackup`, `TestBackupScheduler`, `TestBackupStaleAlert`. The alert
+rules and the runbooks come with the CLI (step f): the runbooks name its commands.
+
+Done (2026-12-05): step f. The API: `AdminService.GetBackupStatus` (each user with a role; never a secret; the
+warnings of WebDAV, of a bucket without object lock, of a target without the check, of one owner and of a voter without
+the credential key) and `RunBackup` (an owner with a step-up). `admin backup run` on any node goes to the leader as
+the node command `REQUEST_BACKUP` (57; the column `backup_run_ms`): the leader sends to each target whose newest upload
+record is older. The CLI: `admin backup show`, `policy`, `target set|remove|cancel`, `run`. MCP: the read tool
+`backup_status`. The TUI: the status and the notices in the tab Features (read only). The web GUI: Advanced, Backup
+(the status, the forms of the targets and of the policy, the cancel, "Backup now") and an item of the waiting work on
+the dashboard. The alert rules (`MagratheaBackupTooOld`, `MagratheaBackupTargetPending`, with promtool tests), the
+runbooks and `doc/admin/backups.md`. Tests: `TestBackupStatus` (in `TestBackupScheduler`), `TestBackupGUI`, the TUI
+test of the tab Features, the MCP parity, `TestGUICoversAdmin`.
+
+Not in release 0.37 (moved to a later release, plan 48; the owner sees them in the summary): the notice in `magrathea
+status` (a device command without a session), the notification of the tray, the native notice and cancel in the
+Android tab Admin (the web GUI in the app has the dashboard and the page Advanced), the forms of the TUI (the TUI shows
+the status; the changes are in the CLI and the web GUI), and a banner on each page of the web GUI (the dashboard has
+the item).
+
 ## 11. Related
 
 - Questions 320 to 322 and 331 to 334 (44-A to 44-D, §10).

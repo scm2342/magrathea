@@ -72,6 +72,7 @@ type lists struct {
 	device   string                   // the device of the effective settings (the page Settings)
 	profiles []*apiv1.Profile
 	access   *apiv1.ListAccessRequestsResponse // the page Devices (release 0.22)
+	backups  *apiv1.GetBackupStatusResponse    // the dashboard: a change of a backup target waits (plan 44 §3.3)
 }
 
 // fetch gets the data of a page. It asks only for what the page needs.
@@ -117,6 +118,9 @@ func (s *Server) fetch(r *http.Request, page string) (*lists, error) {
 			note("users", err)
 			l.nodes, err = s.b.Nodes(ctx)
 			note("server nodes", err)
+			if b, err := s.b.BackupStatus(ctx); err == nil { // older server nodes: no item
+				l.backups = b
+			}
 		case "audit":
 			l.audit, err = s.b.AuditEvents(ctx, s.o.Now().Add(-auditSpan))
 			note("audit", err)

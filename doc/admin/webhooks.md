@@ -59,6 +59,9 @@ you set the webhook again. A secret that does not open in the sender is logged a
 | `backup.target_active` | the waiting time of a target or of the recipients ended, or a root approval applied the target at once | the target or the recipients |
 | `backup.target_cancelled` | an owner cancelled a change that waited | the target or the recipients, and the owner |
 | `backup.disabled` | the automatic backups are off | the author |
+| `backup.failed` | an upload to a target failed (the first failure after a good upload, then at most once each 24 hours) | the target, the node and the fixed reason |
+| `alert.backup_stale` | a server node sees that the newest good backup of a target is older than the maximum age | the node and the target |
+| `alert.backup_missing` | the check of a second node did not find the newest backup on a target | the target, the node and the object name |
 | `alert.unlogged_certificate` | a server node saw a certificate that is not in an issue log | the certificate (the start of its fingerprint; its name, not verified) and the node |
 | `alert.log_diverged` | a server node refuses a log that differs from its own | the node |
 | `alert.old_voter` | a server node is an old voter and stops its Raft ([Runbooks](runbooks.md#an-old-voter)) | the node |

@@ -27,6 +27,7 @@ var parityRoots = []proto.Message{
 	&apiv1.DebugSessionInfo{}, &apiv1.GetDebugAnswerResponse{}, &apiv1.Profile{}, &apiv1.GetRolloutResponse{},
 	&apiv1.ListIdpsResponse{}, &apiv1.ListIdpGroupsResponse{}, &apiv1.GetScimStateResponse{}, &apiv1.EdgeAttachment{},
 	&apiv1.ListAccessRequestsResponse{}, &apiv1.GetWebhookResponse{}, &apiv1.WaitingDocument{}, &apiv1.OwnCredential{},
+	&apiv1.GetBackupStatusResponse{},
 }
 
 // parityExceptions are the fields that MCP does not read, with the reason: a sensitive field (plan 22), or a field
@@ -173,6 +174,10 @@ func (f *fake) AccessRequests(context.Context) (*apiv1.ListAccessRequestsRespons
 		Name: "phone", VerificationCode: "ABCD-1234", ClaimedName: "Dave Example", ClaimedEmail: "dave@example.org",
 		State: "open"}}}, f.auth()
 }
+func (f *fake) BackupStatus(context.Context) (*apiv1.GetBackupStatusResponse, error) {
+	return &apiv1.GetBackupStatusResponse{}, nil
+}
+
 func (f *fake) Webhook(context.Context) (*apiv1.GetWebhookResponse, error) {
 	return &apiv1.GetWebhookResponse{Url: "https://hook.example/SECRET-token", Events: []string{"device.pending"},
 		Waiting: 2, Sender: "n1"}, f.auth()

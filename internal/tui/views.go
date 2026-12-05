@@ -2,10 +2,11 @@ package tui
 
 import (
 	"fmt"
-	"github.com/scm2342/magrathea/internal/localcred"
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/scm2342/magrathea/internal/localcred"
 
 	"github.com/charmbracelet/lipgloss"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
@@ -324,6 +325,19 @@ func (m *model) featuresView() []string {
 	}
 	for _, d := range f.GetDeviceFeatures() {
 		out = append(out, fmt.Sprintf("  %-24s %s, %d devices", d.GetName(), d.GetPhase(), d.GetDevicesWith()))
+	}
+	// The automatic backups (plan 44 §3.10): the status and the notice of a change that waits; the changes are in the
+	// CLI (magrathea admin backup) and in the web GUI.
+	if b := m.data.backups; b != nil {
+		out = append(out, "", section("BACKUPS", stDim.Render("magrathea admin backup")))
+		for _, l := range admin.BackupLines(b, time.Now()) {
+			switch {
+			case strings.Contains(l, "NOTICE"), strings.Contains(l, "Warning"):
+				out = append(out, stWarn.Render("  "+l))
+			default:
+				out = append(out, "  "+l)
+			}
+		}
 	}
 	return out
 }

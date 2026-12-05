@@ -96,6 +96,19 @@ func (s *Server) dashboard(l *lists, userID string) *dashboardView {
 				short(time.UnixMilli(c.CS.GetExpiresMs()).Sub(now)),
 			Risk: admin.RiskName(c.GetEffects()), From: from, Path: "/changes", Action: "Review"})
 	}
+	// Plan 44 §3.3: a new or changed backup target, or new recipients, wait; each owner checks them and can cancel.
+	for _, t := range l.backups.GetTargets() {
+		if p := t.GetPending(); p != nil {
+			v.Work = append(v.Work, workRow{Kind: "Backup target", What: p.GetName(), Detail: admin.TargetLocation(p) +
+				", active after " + time.UnixMilli(t.GetPendingUntilMs()).UTC().Format(time.RFC3339), Risk: "critical",
+				Path: "/advanced#backup", Action: "Check"})
+		}
+	}
+	if until := l.backups.GetRecipientsPendingUntilMs(); until > 0 {
+		v.Work = append(v.Work, workRow{Kind: "Backup recipients", What: "new recipients", Detail: "the remote uploads " +
+			"wait until " + time.UnixMilli(until).UTC().Format(time.RFC3339), Risk: "critical", Path: "/advanced#backup",
+			Action: "Check"})
+	}
 	for _, n := range l.nodes.GetNodes() {
 		role := n.GetRole()
 		var extra []string

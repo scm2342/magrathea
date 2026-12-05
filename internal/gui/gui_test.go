@@ -25,6 +25,7 @@ import (
 )
 
 type fake struct {
+	backupRuns int // RunBackup (plan 44)
 	connected   []bool                           // the calls of SetConnected (release 0.33)
 	forgetOK    bool                             // Forget: a node takes the self-revocation (release 0.33)
 	descriptors int                              // the calls of IdpDescriptor (S-61)
@@ -1250,6 +1251,26 @@ func (f *fake) Forget(_ context.Context, network string, localOnly bool) (*local
 func (f *fake) Webhook(context.Context) (*apiv1.GetWebhookResponse, error) {
 	return &apiv1.GetWebhookResponse{Url: "https://hooks.example.com", Events: []string{"device.pending"}, Waiting: 2}, nil
 }
+
+func (f *fake) BackupStatus(context.Context) (*apiv1.GetBackupStatusResponse, error) {
+	return &apiv1.GetBackupStatusResponse{Enabled: true, IntervalMs: 86400_000, MaxAgeMs: 172800_000, WaitingMs: 259200_000,
+		Recipients: []string{"age1example"}, Targets: []*apiv1.BackupTargetStatus{{State: "pending", PendingUntilMs: 1,
+			Pending: &raftv1.BackupTarget{Id: "bkt_1", Name: "offsite", Kind: "webdav", Endpoint: "https://dav.example.org/b/",
+				AccessKey: "mg"}, Warnings: []string{"the credentials of the nodes can delete and change the backups on this WebDAV target"}}}}, nil
+}
+
+func (f *fake) BackupTargetOp(_ context.Context, t *raftv1.BackupTarget, secret []byte) (*raftv1.Operation, error) {
+	if t.GetKind() != "spool" && len(secret) == 0 {
+		return nil, errors.New("admin: a remote target needs its secret")
+	}
+	t.Id = "bkt_new"
+	if len(secret) > 0 {
+		t.SealedSecret = []byte("sealed")
+	}
+	return admin.Op(&raftv1.SetBackupTarget{Target: t}), nil
+}
+
+func (f *fake) RunBackup(context.Context) error { f.backupRuns++; return nil }
 
 func (f *fake) WebhookOp(_ context.Context, url string, events []string, secret []byte) (*raftv1.Operation, error) {
 	if len(secret) < 16 {

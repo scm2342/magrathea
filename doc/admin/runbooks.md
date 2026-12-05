@@ -206,6 +206,49 @@ event `consent.restricted` of the leader; the metric `magrathea_consent_restrict
 Without a quorum, a restricted device stays restricted, and no acceptance can be recorded: first the quorum (refer
 to "The loss of the quorum").
 
+## A backup is too old
+
+Signs: the alert `MagratheaBackupTooOld`; the webhook events `backup.failed` and `alert.backup_stale`; `magrathea admin
+backup show` shows "the last upload failed" with a reason.
+
+1. `magrathea admin backup show`: the reason of the last upload of the target.
+2. The reason:
+   - `connect`, `tls`, `server`: the target does not answer, or its certificate is not valid. Repair the target, or
+     its CA certificate (`magrathea admin backup target set … -ca-file`).
+   - `auth`: the credentials are wrong or expired. Set a new secret (`magrathea admin backup target set <name> …
+     -secret-file <file>`): a new secret at the same location does not wait.
+   - `credentials`: the leader has no credential key, or the secret was cleared (after a restore or a rotation). Set
+     the secret again, or make the credential nodes the voters (refer to [Server nodes](server-nodes.md)).
+   - `refused`: the target refused the file, or the leader has no spool folder (`-backup-spool`).
+   - `size`: the target refused the size (the largest file is 1 GiB).
+   - `attestations`: the voters did not attest the newest checkpoint (examine the nodes: `magrathea admin node list`).
+3. `magrathea admin backup run` (an owner with a step-up) makes a backup at once.
+
+Check: `magrathea admin backup show` shows a new good backup of the target.
+
+## An unknown backup target waits
+
+Signs: the alert `MagratheaBackupTargetPending`; the webhook event `backup.target_pending`; the notice in `magrathea
+admin backup show`, the TUI (tab Features) and the dashboard of the web GUI.
+
+1. `magrathea admin backup show`: the location of the change, the end of the waiting time and the change set.
+2. `magrathea change show <change set>`: the authors and the approvers.
+3. When you do not know the change: `magrathea admin backup target cancel <name>` (or `recipients`). Each owner can do
+   it alone. Then examine the accounts of the authors: two owners approved the change (refer to "A compromised
+   device").
+
+## A backup is missing on the target
+
+Signs: the webhook event `alert.backup_missing`; `magrathea admin backup show` shows "the check of a second node:
+failed (missing)".
+
+1. On the target, look for the object of the newest good backup. A deletion on S3 with versioning leaves an older
+   version.
+2. When the object is missing: a node or a person deleted it, or the leader recorded an upload that it did not make.
+   Examine the leader of that time (the record names the node) and the access log of the target (refer to "A
+   compromised server node").
+3. `magrathea admin backup run` makes a new backup.
+
 ## A device revoked by mistake
 
 A revocation is final: the device can not be activated again (`device activate` is for a suspended device).

@@ -810,6 +810,14 @@ func Op(m any) *raftv1.Operation {
 		return &raftv1.Operation{Op: &raftv1.Operation_SetStepUpEachChange{SetStepUpEachChange: v}}
 	case *raftv1.SetBackupRecipients:
 		return &raftv1.Operation{Op: &raftv1.Operation_SetBackupRecipients{SetBackupRecipients: v}}
+	case *raftv1.SetBackupTarget:
+		return &raftv1.Operation{Op: &raftv1.Operation_SetBackupTarget{SetBackupTarget: v}}
+	case *raftv1.RemoveBackupTarget:
+		return &raftv1.Operation{Op: &raftv1.Operation_RemoveBackupTarget{RemoveBackupTarget: v}}
+	case *raftv1.CancelBackupTarget:
+		return &raftv1.Operation{Op: &raftv1.Operation_CancelBackupTarget{CancelBackupTarget: v}}
+	case *raftv1.SetBackupPolicy:
+		return &raftv1.Operation{Op: &raftv1.Operation_SetBackupPolicy{SetBackupPolicy: v}}
 	case *raftv1.RequestNodeKeys:
 		return &raftv1.Operation{Op: &raftv1.Operation_RequestNodeKeys{RequestNodeKeys: v}}
 	case *raftv1.ApproveNodeKeys:

@@ -22,7 +22,8 @@ Example configuration of an MCP client:
   example, `list_devices` has the agent version, the key protection and the Android kill switch; `list_server_nodes`
   has the CA, the node keys and the settings of the network; `device_status` has all of the status of the tray. More
   read tools: `list_profiles`, `get_rollout`, `list_idps`, `list_idp_groups`, `get_scim_state`, `list_edges`,
-  `list_access_requests`, `get_webhook`, `get_revision`, `list_own_documents` and `list_own_credentials`.
+  `list_access_requests`, `get_webhook`, `backup_status` (the targets of the automatic backups, never a secret),
+  `get_revision`, `list_own_documents` and `list_own_credentials`.
 - Analyze tools: `explain_reachability` ("can laptop reach db on tcp/22?": the Nebula rules and the policy lines
   that permit it, or the reason why not) and `preview_policy` (the effects and the risk class of a policy draft;
   nothing changes).

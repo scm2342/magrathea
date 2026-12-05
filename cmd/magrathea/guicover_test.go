@@ -69,7 +69,11 @@ var (
 		"device confirm-idle": "Devices: Confirm the idle device", "user idle": "Users: Set the limits",
 		"device left": "Devices: The self-revocation of a device",
 		"webhook set": "Advanced: Webhook", "webhook show": "Advanced: Webhook",
-		"webhook remove":        "Advanced: Webhook, Remove the webhook",
+		"webhook remove": "Advanced: Webhook, Remove the webhook",
+		// Plan 44 §3.10: the automatic backups.
+		"backup show": "Advanced: Backup, Automatic backups", "backup policy": "Advanced: Backup, the policy",
+		"backup target set": "Advanced: Backup, a target", "backup target remove": "Advanced: Backup, Remove",
+		"backup target cancel": "Advanced: Backup, Cancel the change that waits", "backup run": "Advanced: Backup, Backup now",
 		"profile idle":          "Profiles and tokens: Set the limits",
 		"idp scim-hold approve": "Advanced: Groups of the IdP, Apply them", "idp scim-hold reject": "Advanced: Groups of the IdP, Keep the users active",
 	}

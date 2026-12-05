@@ -200,7 +200,7 @@ func TestOlderServerGUI(t *testing.T) {
 	if strings.Contains(body, "/advanced/idps\"") || strings.Contains(body, "/advanced/edges\"") {
 		t.Error("the advanced page has the forms of the calls that the server node does not have")
 	}
-	for _, want := range []string{"<h2>Backup</h2>", "<h2>Unmanaged devices</h2>"} { // after the sections that fail
+	for _, want := range []string{`<h2 id="backup">Backup</h2>`, "<h2>Unmanaged devices</h2>"} { // after the sections that fail
 		if !strings.Contains(body, want) {
 			t.Errorf("the advanced page has no %q", want)
 		}
