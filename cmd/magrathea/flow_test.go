@@ -226,9 +226,17 @@ func TestCLIFlow(t *testing.T) {
 		t.Errorf("node list after relay off:\n%s", out)
 	}
 	// New endpoints (plan 31, question 172): critical; node list shows the API endpoints of the manifest.
+	// The change applies when the voter signed the manifest; under load the CLI can return before (it then says that
+	// the manifest waits for the signatures), thus the test waits for the new manifest as an admin does.
 	adm("node", "endpoints", "-endpoint", "127.0.0.1,localhost", "-overlap", "1h", "n1")
-	if out := adm("node", "list"); !strings.Contains(out, "https://localhost:") {
-		t.Errorf("node list after node endpoints:\n%s", out)
+	var nodes string
+	for deadline := time.Now().Add(3 * time.Minute); ; time.Sleep(time.Second) {
+		if nodes = adm("node", "list"); strings.Contains(nodes, "https://localhost:") || time.Now().After(deadline) {
+			break
+		}
+	}
+	if !strings.Contains(nodes, "https://localhost:") {
+		t.Errorf("node list after node endpoints:\n%s", nodes)
 	}
 	// Rename (plan 26): a name of a server node is not free.
 	adm("device", "rename", "db", "db-1")
