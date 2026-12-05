@@ -94,11 +94,19 @@ func TestOldClusterAfterRecovery(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The setup: under load (a full check runs the VM tests at the same time) the leader can lose its lease while it
-	// commits a new voter; it tries again until it is the leader again.
+	// commits a new voter, and another voter can become the leader; the test asks the leader of the moment again.
+	leader := func() *clusterNode {
+		for _, n := range []*clusterNode{n1, n2, n3} {
+			if n.n.IsLeader() {
+				return n
+			}
+		}
+		return n1
+	}
 	for _, n := range []*clusterNode{n2, n3} {
-		deadline := time.Now().Add(30 * time.Second)
+		deadline := time.Now().Add(60 * time.Second)
 		for {
-			err := n1.n.AddVoter(n.id, 10*time.Second)
+			err := leader().n.AddVoter(n.id, 10*time.Second)
 			if err == nil {
 				break
 			}
