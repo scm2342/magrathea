@@ -1180,3 +1180,8 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      by the VM test `nm-plugin`; the fix in `internal/devclient`). **Decision (2026-12-04, the owner):** no patch
      release; the fix comes with release 0.36 (a restart of the tray helps until then). The agent server gets no
      idle timeout (the client and the agent come from the same package).
+355. ~~The releases of the findings of SR-2026-12-05~~ (30): S-131 (high) is in code of release 0.36 that is not
+     released; S-132 to S-144 (medium and low) have small fixes; S-138 and S-139 are low findings in released code.
+     **Decision by the agent (auto mode, SR-2026-12-05):** all in release 0.36 on `main`, no patch release
+     (classification §6: a high finding in code that is not released goes into the release that brings the code; a low
+     finding with a small and safe fix into the next minor release).

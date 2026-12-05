@@ -1193,3 +1193,58 @@ Info (no ID): C-06 (another user can delay the start of the GUI by holding `[::1
 `consent` has no withdrawal; plan 14 has no row; the autostart file stays after `apt remove`), B-05, B-06, E-04
 (`FuzzDocumentText` is not in the check `fuzz`), E-05 (`TestParallelPreviews` fails also alone in the session
 sandbox: cause not found), E-07 (a user with only the minimal build can not end a restriction), A-09.
+
+## The security round of 2026-12-05 (SR-2026-12-05; question 355)
+
+The sixth round with the skill `security-round`, before release 0.36 (auto mode). Baseline: `1c0b8ed` (the HEAD of
+SR-2026-12-04b); HEAD `fed7698c`. Five reviewers (areas A to E). Verdict: **home lab** (no change); the maturity table
+has no change. Found: 1 high, 2 medium, 11 low with an ID, 9 info; none rejected. All findings but S-138 (the limit of
+S-80, release 0.33) and S-139 (release 0.35) are in code of release 0.36 on `main` (not released). The report stays in
+`.cache/security-round/SR-2026-12-05/`. Recommended to the owner before v0.36.0: `fuzz-long` and `vm-test chaos` (the
+release changes the state machine).
+
+- [ ] S-131 (high, P-PRIV; C-01, E-01): the MCP tool `get_revision` (release 0.36) gives each operation as raw
+  protojson (`admin.OpText`): the display names and the e-mail addresses of users without `-show`, the sealed values
+  (the webhook, the client secrets of an IdP) and the hashes of tokens. `doc/admin/mcp.md` and plan 22 say MCP hides
+  them. Fix: the tool removes the sensitive fields of each operation (the list of plan 22; names and e-mail addresses
+  only with `-show`). Test: a revision with these operations; no value in the answer.
+- [ ] S-132 (medium, P-AUTHZ; B-01, C-02, D-01, E-03): the NetworkManager plugin runs as root and does not read the
+  settings of `Connect`; the agent accepts uid 0. Another user with a local session can add an own profile with the
+  service type of Magrathea and switch the device without `switch-other`. ADR-0072 says the permissions of the profile
+  prevent it. Fix: the plugin requires exactly one user in `connection.permissions` and gives it to the agent
+  (`SetConnectedRequest.for_user`, only from root); the agent applies the rule of the joiner to that user (without
+  polkit) and records the user. Test: the agent refuses another user; the plugin refuses a profile without one user.
+- [ ] S-133 (medium, P-DOC; A-03, E-04): the review warns about "no local user with the role owner" only at the change
+  of `oidc.local_credentials`; `doc/admin/users.md` says it warns when there is none. A new network has `refused`: the
+  link of the only owner to an IdP gives no warning. The runbook "The IdP does not answer" does not name the setting.
+  Fix: the warning at each change set that changes the users (IdP account, roles, state, removal) while the setting is
+  `refused` and no local owner remains; the runbook. Test: `SetUserIdp` of the only owner.
+- [ ] S-134 (low, P-PRIV; A-01, C-03, E-02): with `refused`, `Login` answers "log in with <IdP>" before the check of
+  the factors, and the answer is not a failure of the limits: an active device can list the logins of the users of an
+  IdP without a delay. Fix: the refusal after the check of the factors (a wrong factor stays `errLogin`). Test: a
+  wrong password of a user of an IdP.
+- [ ] S-135 (low, P-AUTHN; A-02): the sessions of a login with a password stay valid after the change to `refused`
+  (up to 12 hours). Fix: the change to `refused` and a new IdP account under `refused` set `sessions_after_ms` of the
+  users of an IdP with local credentials. Test (fsm).
+- [ ] S-136 (low, P-AUTHN; B-02): `Core.LoginIdp` gives the authorization URL of the node to the Custom Tab without the
+  check of S-59 (only https, or http to the loopback). Fix: the same check. Test (mobile).
+- [ ] S-137 (low, P-PRIV; B-03): the loopback listener of a login with an IdP answers a wrong state with a text that
+  names Magrathea. Fix: a plain 404 as for other paths. Test (oidcflow).
+- [ ] S-138 (low, P-A; B-04): the limit of S-80 counts each UID; a user with subordinate UIDs (user namespaces) opens
+  more connections, and the agent socket has no total limit. Fix: a total limit of the connections of other users
+  than root. Test (agent).
+- [ ] S-139 (low, P-A; A-04): `consentGate` reads `res.RowsAffected()` before it checks the error of the `UPDATE`: a
+  failed update panics in `Apply`. Fix: check the error first. Test: an `UPDATE` that fails (a trigger).
+- [ ] S-140 (low, P-PRIV; C-04): the MCP tool `list_users` shows the key of the IdP account without `-show`; the key
+  can be an e-mail address. Fix: only with `-show email`. Test (mcp).
+- [ ] S-141 (low, P-DOC; A-05): `doc/admin/users.md` says that a user can remove the own local credentials;
+  `admin user remove-credentials` needs the list of the users. Fix: the own login works without it (WhoAmI). Test (cmd).
+- [ ] S-142 (low, P-DOC; D-02, E-05): `README.md` and `AGENTS.md` name 0.34.0 as the current release. Fix: the status of
+  0.35 and 0.36.
+- [ ] S-143 (low, P-SUPPLY; D-03): the files of the plugin in the deb and rpm packages (the `.name` file, the link,
+  the D-Bus policy) have no test. Fix: the VM tests of the packages check them.
+- [ ] S-144 (low, P-DOC; D-04): `doc/admin/server-nodes.md` names the VM test `upgrade-v0.30.0`, which does not exist.
+  Fix: the text.
+- Info: A-06 (the order of the objects of `consent.restricted`), A-07 (`RemoveLocalCredentials` under `permitted`),
+  B-05, C-05 (a slow agent and the tray), C-06 (a test with a second session), D-05, E-06 (`FuzzDocumentText` is not in
+  `fuzz-long`), E-07 (`TestParallelPreviews` fails outside the Nix sandbox), E-08 (rows of plans 14 and 39).
