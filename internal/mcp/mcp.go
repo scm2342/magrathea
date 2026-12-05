@@ -565,11 +565,14 @@ func (t *tools) listUsers(ctx context.Context, _ none) (UserList, error) {
 	out := UserList{Users: []User{}}
 	for _, u := range us {
 		user := User{Login: u.GetLogin(), ID: u.GetId(), Roles: nonNil(u.GetRoles()), State: u.GetState(),
-			Removed: timeText(u.GetRemovedMs()), Idp: u.GetIdp(), IdpKey: u.GetIdpKey(),
+			Removed: timeText(u.GetRemovedMs()), Idp: u.GetIdp(),
 			IdpAccountAt: timeText(u.GetIdpAccountAtMs()), IdpSeenAt: timeText(u.GetIdpSeenAtMs()), IdpLapse: u.GetIdpLapse(),
 			IdpRefresh: u.GetIdpRefresh(), IdleLimit: ownLimit(u.GetIdleMs()), ConfirmLimit: ownLimit(u.GetConfirmMs())}
 		if t.o.Show["names"] {
 			user.DisplayName = u.GetDisplayName()
+		}
+		if t.o.Show["email"] { // S-140 (SR-2026-12-05): the key can be an e-mail address
+			user.IdpKey = u.GetIdpKey()
 		}
 		out.Users = append(out.Users, user)
 	}

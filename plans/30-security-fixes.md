@@ -1243,8 +1243,8 @@ release changes the state machine).
 - [x] S-139 (low, P-A; A-04): `consentGate` reads `res.RowsAffected()` before it checks the error of the `UPDATE`: a
   failed update panics in `Apply`. Fix: check the error first. Test: an `UPDATE` that fails (a trigger). Done
   (0.36): `TestConsentGateUpdateError`.
-- [ ] S-140 (low, P-PRIV; C-04): the MCP tool `list_users` shows the key of the IdP account without `-show`; the key
-  can be an e-mail address. Fix: only with `-show email`. Test (mcp).
+- [x] S-140 (low, P-PRIV; C-04): the MCP tool `list_users` shows the key of the IdP account without `-show`; the key
+  can be an e-mail address. Fix: only with `-show email`. Test (mcp). Done (0.36): `TestParityTools`.
 - [ ] S-141 (low, P-DOC; A-05): `doc/admin/users.md` says that a user can remove the own local credentials;
   `admin user remove-credentials` needs the list of the users. Fix: the own login works without it (WhoAmI). Test (cmd).
 - [ ] S-142 (low, P-DOC; D-02, E-05): `README.md` and `AGENTS.md` name 0.34.0 as the current release. Fix: the status of

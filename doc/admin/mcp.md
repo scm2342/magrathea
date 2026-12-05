@@ -65,8 +65,10 @@ where it comes from (`mcp: <client name>`, a name that the client sets). The rul
 
 - `magrathea mcp -local`: only the state of this device (`device_status`), without a login.
 - The display names of users, and the name that a person claims in an access request, are hidden; `-show names`
-  shows them to the AI. The email address that a person claims in an access request is hidden; `-show email` shows
-  it (`-show names,email` shows both).
+  shows them to the AI. The email addresses (of users, and the one that a person claims in an access request) and the
+  key of the IdP account of a user (it can be an email address) are hidden; `-show email` shows them
+  (`-show names,email` shows both). The operations of a revision (`get_revision`) follow the same rules, and never
+  show sealed values, secrets, hashes or URLs.
 - Secrets never go through MCP: keys, the values of join tokens, the client secrets of IdPs, the SCIM tokens, and the
   URL and the secret of the webhook (`get_webhook` only tells whether one is set: a URL can contain a token).
 

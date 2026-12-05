@@ -223,6 +223,7 @@ func TestParityTools(t *testing.T) {
 		{"get_revision", map[string]any{"number": 4}, []string{`db (dev_01ARZ3NDEKTSV4RRFFQ69G5FAV)`, `"hash":"01"`}},
 		{"list_own_documents", nil, []string{`"title":"Terms"`, `"deadline"`}},
 		{"list_own_credentials", nil, []string{`"name":"yubikey"`}},
+		{"list_users", nil, []string{`"idp":"corp"`}}, // S-140: the key of the IdP account only with -show email
 	} {
 		out, isErr := call(t, cs, c.tool, c.args)
 		if isErr {

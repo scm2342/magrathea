@@ -117,7 +117,8 @@ func (f *fake) Hosts(ctx context.Context) ([]*apiv1.Device, error) {
 		Owner: "server node", ServerNode: true, Ip4: "10.87.0.1"}), err
 }
 func (f *fake) Users(context.Context) ([]*apiv1.User, error) {
-	return []*apiv1.User{{Id: "usr_alice", Login: "alice", DisplayName: "Alice Liddell", Roles: []string{"owner"}, State: "active"}}, f.auth()
+	return []*apiv1.User{{Id: "usr_alice", Login: "alice", DisplayName: "Alice Liddell", Roles: []string{"owner"}, State: "active",
+		Idp: "corp", IdpKey: "dave@example.org"}}, f.auth()
 }
 func (f *fake) Groups(context.Context) ([]*apiv1.Group, error) { return nil, f.auth() }
 func (f *fake) Policy(context.Context) (*apiv1.GetPolicyResponse, error) {
