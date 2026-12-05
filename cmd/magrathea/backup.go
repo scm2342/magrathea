@@ -72,7 +72,13 @@ func backupVerifyMain(fs *flag.FlagSet, x cmdIO) func() int {
 		if err != nil {
 			return fail(err)
 		}
-		if _, err := backup.Verify(context.Background(), b, os.TempDir()); err != nil {
+		// S-162 (SR-2026-12-05b): the checkpoint is the state in clear: a private directory (0700), removed after.
+		tmp, err := os.MkdirTemp("", "magrathea-verify-")
+		if err != nil {
+			return fail(err)
+		}
+		defer os.RemoveAll(tmp)
+		if _, err := backup.Verify(context.Background(), b, tmp); err != nil {
 			return fail(err)
 		}
 		fmt.Fprintln(x.stdout, "The content is good: the checkpoint has the state hash of the header.")

@@ -465,7 +465,12 @@ func restoreMain(ctx context.Context, x cmdIO, a restoreArgs) int {
 		fmt.Fprintln(stderr, "magrathea server recover: -root-detached or -root-key, not both")
 		return 2
 	case a.detached:
-		pub, err := servernode.BackupRoot(ctx, data, ids, os.TempDir())
+		tmp, err := os.MkdirTemp("", "magrathea-restore-") // S-162: the checkpoint in clear, private (0700)
+		if err != nil {
+			return fail(err)
+		}
+		defer os.RemoveAll(tmp)
+		pub, err := servernode.BackupRoot(ctx, data, ids, tmp)
 		if err != nil {
 			return fail(err)
 		}

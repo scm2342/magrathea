@@ -1332,8 +1332,8 @@ chaos` (the release changes the state machine).
   `magrathea`: a symlink truncates another file. Fix: no symlink is followed (`set -C`, the file removed before).
   Tests: `TestPackageScriptsSafe`. Done.
 - [x] S-161 (low, P-ACC): the rule `MagratheaBackupTooOld` takes the lowest age of all nodes. Fix: `max`. Done (with S-152).
-- [ ] S-162 (low, P-C): `backup verify -identity` writes the clear checkpoint into `/tmp`. Fix: a private directory
-  (0700) that the command removes.
+- [x] S-162 (low, P-C): `backup verify -identity` writes the clear checkpoint into `/tmp`. Fix: a private directory
+  (0700) that the command removes. Done (also the detached root of the restore).
 - [ ] S-163 (low, P-DOC): `backup verify` without the age key does not check the content against the header. Fix:
   the documentation says it.
 - [ ] S-164 (low, P-A, A7): 16 subordinate UIDs with 16 connections each fill the total limit of the agent socket
