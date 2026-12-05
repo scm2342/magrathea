@@ -129,9 +129,11 @@ nodes can also delete and change the files: the frontends show a warning. Prefer
 ## Monitoring
 
 - Metrics: `magrathea_backup_last_success_timestamp_seconds{target}`, `magrathea_backup_max_age_seconds`,
-  `magrathea_backup_targets{state}`, `magrathea_backup_check_ok{target}` (each node, from the state), `magrathea_backup_uploads_total{target,result}` and
-  `magrathea_backup_size_bytes{target}` (the leader). Refer to [Monitoring](monitoring.md).
-- Alerts: `MagratheaBackupTooOld`, `MagratheaBackupMissing` and `MagratheaBackupTargetPending` (`contrib/monitoring/prometheus/alerts.yml`).
+  `magrathea_backup_targets{state}`, `magrathea_backup_check_ok{target}` (each node, from the state),
+  `magrathea_backup_uploads_total{target,result}` and `magrathea_backup_size_bytes{target}` (the leader). Refer to
+  [Monitoring](monitoring.md).
+- Alerts: `MagratheaBackupTooOld`, `MagratheaBackupMissing` and `MagratheaBackupTargetPending`
+  (`contrib/monitoring/prometheus/alerts.yml`).
 - Webhook events: `backup.target_pending`, `backup.target_active`, `backup.target_cancelled`, `backup.disabled`,
   `backup.failed`, `alert.backup_stale`, `alert.backup_missing` (refer to [Webhooks](webhooks.md)).
 - Runbooks: [A backup is too old](runbooks.md#a-backup-is-too-old), [An unknown backup target
