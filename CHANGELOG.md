@@ -9,6 +9,10 @@ state of the server nodes automatically; an older binary refuses a newer state.
 
 - The project files for GitHub: the fast checks of each change (the build, the unit tests, the lint, `govulncheck`),
   Renovate for the updates of the dependencies, the OpenSSF Scorecard, `CONTRIBUTING.md` and the templates.
+- S-157: the frontends encrypt the secrets (passwords, TOTP seeds, passkeys, the secrets of the IdPs, webhooks and
+  backup targets) only to the credential key in a statement of the majority of the voters, which the agent checks
+  (ADR-0078). One node that is not a credential node can no longer give its own key. A frontend of 0.38 sets secrets
+  only after all server nodes have 0.38.
 
 ## 0.37.0
 
