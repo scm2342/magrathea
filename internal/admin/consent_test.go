@@ -30,7 +30,9 @@ type nodeDev struct {
 	url string
 }
 
-func (d nodeDev) Identity(context.Context) (string, string, string, error) { return "dev_1", "net_1", "", nil }
+func (d nodeDev) Identity(context.Context) (string, string, string, error) {
+	return "dev_1", "net_1", "", nil
+}
 func (d nodeDev) Call(_ context.Context, _ string, fn func(h *http.Client, base string) error) error {
 	return fn(http.DefaultClient, d.url)
 }

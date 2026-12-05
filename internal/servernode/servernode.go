@@ -801,7 +801,9 @@ func runOnce(ctx context.Context, dir string, o RunOptions) error {
 	credStmt := &credkey.Keeper{Signer: rt.keys.Node(), Fingerprint: rt.fingerprint, NodeID: cfg.NodeID,
 		Manifest: fresh.Manifest, Key: rt.srv.StateCredentialKey, Ask: dialer.CredentialKey, Now: time.Now, Log: log}
 	rt.srv.SetCredentialStatement(credStmt.Get)
-	wg.Go(func() { mux.ServeCredentialKey(bctx, func(body []byte) []byte { return credStmt.AnswerRaw(bctx, body) }) })
+	wg.Go(func() {
+		mux.ServeCredentialKey(bctx, func(body []byte) []byte { return credStmt.AnswerRaw(bctx, body) })
+	})
 	wg.Go(func() { credStmt.Run(bctx) })
 	// A follower forwards writes to the leader; the leader answers them (the FSM checks the signatures on each node).
 	wg.Go(func() {

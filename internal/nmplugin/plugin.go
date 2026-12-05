@@ -79,7 +79,7 @@ type Plugin struct {
 
 	mu     sync.Mutex
 	state  uint32
-	user   string // the user of the profile (S-132)
+	user   string             // the user of the profile (S-132)
 	cancel context.CancelFunc // the connection or its watch
 	done   chan struct{}
 	once   sync.Once
