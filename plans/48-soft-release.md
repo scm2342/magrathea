@@ -18,7 +18,7 @@ the gate. The decisions are questions 356 to 366; the questions of the design of
 | Release | Content | Plans |
 |---------|---------|-------|
 | 0.37 | Server nodes and the edge as packages on Debian, Ubuntu and Fedora (VM tests on the images of these distributions, the update path); the automatic encrypted backups (spool, S3, WebDAV); the flaky tests of the check | 42 (new steps), 44 |
-| 0.38 | The public setup: the hosting on GitHub, the bot for the dependency updates, a check of each change, the signed package repositories, the files of a public project | 09, this plan §4 |
+| 0.38 | The public setup: the hosting on GitHub, the bot for the dependency updates, a check of each change, the files of a public project (the package repositories with the soft release, question 374) | 09, this plan §4 |
 | 0.39 | macOS: the agent and the tray, a Homebrew tap (not notarized) | 09, ADR-0030, ADR-0011 |
 | 0.40 | The declarative configuration; the notices and grants of plan 47 (steps c to g) | 43, 47 |
 | later | Windows; FreeBSD (phase 8b moves after the soft release); OpenTofu (plan 45) | 45 |
@@ -49,7 +49,9 @@ The soft release follows release 0.40 (question 365).
 - A check of each change (question 364): GitHub runs the fast checks (the build, the unit tests, the lint,
   `govulncheck`); the full `check` with the VM tests stays on the machine of the owner before a push, as today.
   ADR-0034 gets an addition for the fast checks on GitHub.
-- The signed package repositories (apt and dnf) instead of single files; Alpine keeps the files (question 302).
+- No package repositories before the soft release (question 374): the invited users download the release files from
+  the private repository. The signed package repositories (apt and dnf; Alpine keeps the files, question 302) come
+  with the soft release, public; their key: question 375.
 - The files of a public project: CONTRIBUTING, issue and change templates, the security contact and the private
   advisories (`SECURITY.md`), the branch protection, signed tags, the OpenSSF Scorecard.
 
@@ -66,7 +68,7 @@ The soft release follows release 0.40 (question 365).
 - A security round (the skill `security-round`) on the release of the soft release.
 - `fuzz-long` and `vm-test chaos` (the owner).
 - A test of the installation from the public channels: on clean images, the steps of a new user with the package
-  repositories, the release files and the Homebrew tap, as a friend does it.
+  repositories (they start with the soft release), the release files and the Homebrew tap, as a friend does it.
 - Not in the gate (question 359): a website of the documentation, the external security review (Phase 9), exit tests
   on real hosts for some weeks.
 

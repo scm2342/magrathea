@@ -1246,9 +1246,10 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      package with its own copy of the binary (the edge alone on a public host)? **Recommendation:** the package
      `magrathea` (with the exact version); the other files of it (polkit, the desktop, NetworkManager) do nothing on
      such a host. **Decision (2026-12-05, the owner):** the recommendation (`magrathea` of the exact version).
-370. A guard against an update without a backup and against a downgrade (42, 48 §3): **Recommendation:** only the
+370. ~~A guard against an update without a backup and against a downgrade~~ (42, 48 §3): **Recommendation:** only the
      documentation in 0.37, with the automatic backups of plan 44; the binary already refuses a newer state, and a
-     refusal in a package script blocks the package manager.
+     refusal in a package script blocks the package manager. **Decision (2026-12-05, the owner):** the recommendation
+     (only the documentation).
 
 #### Release 0.37: the automatic backups (44)
 
@@ -1257,19 +1258,23 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      an admin). **Recommendation:** four-eyes stays the floor: with one owner, an admin still approves; with two or more
      owners, the second approver must be an owner (ADR-0002: the new rule adds a requirement and removes none).
      **Decision (2026-12-05, the owner):** the recommendation (four-eyes stays the floor).
-372. A change of only the secret of a target (the same location; also the secret again after a restore): does it wait
-     the 72 hours (44 §3.3)? **Recommendation:** no waiting time (the owner rule and the notice stay): a new secret does
-     not change where the state goes; else a rotation of a key stops the remote backups for three days, and each
-     restore needs a break-glass for them.
-373. The risk classes of `SetBackupTarget` and `RemoveBackupTarget` (44): **Recommendation:** a remote target
+372. ~~A change of only the secret of a target~~ (the same location; also the secret again after a restore): does it
+     wait the 72 hours (44 §3.3)? **Recommendation:** no waiting time (the owner rule and the notice stay): a new secret
+     does not change where the state goes; else a rotation of a key stops the remote backups for three days, and each
+     restore needs a break-glass for them. **Decision (2026-12-05, the owner):** the recommendation (no waiting time for
+     a new secret at the same location).
+373. ~~The risk classes of `SetBackupTarget` and `RemoveBackupTarget`~~ (44): **Recommendation:** a remote target
      critical (as `SetBackupRecipients`: the target and the recipients are the way of an exfiltration; critical brings
-     the passkey policy of question 133), the removal and the spool target high.
+     the passkey policy of question 133), the removal and the spool target high. **Decision (2026-12-05, the owner):**
+     the recommendation (a remote target critical; the removal and the spool high).
 
 #### Release 0.38: the public setup (48 §4)
 
-374. Where the friends get the packages and the release files while the repository is private (48 §4, question 366):
+374. ~~Where the friends get the packages and the release files while the repository is private~~ (48 §4, question 366):
      **Recommendation:** a second, public GitHub repository only for the releases and the package repositories (apt,
-     dnf, the F-Droid repository) with GitHub Pages (free for a public repository); the code stays private.
+     dnf, the F-Droid repository) with GitHub Pages (free for a public repository); the code stays private. **Decision
+     (2026-12-05, the owner):** no package repositories before the soft release: the friends download the release files
+     from the private repository (as invited collaborators); the repositories come with the soft release (public).
 375. The key of the package repositories (48 §4): apt and dnf need a GPG signature of the metadata; minisign can not
      do it. **Recommendation:** a new GPG key (ed25519) only for the repositories, offline as the minisign key;
      `release sign` signs the metadata; the public key in the repository and in the documentation.
