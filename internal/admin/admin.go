@@ -352,6 +352,7 @@ func (p *Prepared) Submit(ctx context.Context) (uint64, error) {
 // webauthn).
 type PreparedSubmit struct {
 	c         *Client
+	second    bool // the owner rule of the review (S-158)
 	cs        *signv1.Signed
 	body      *raftv1.Approval
 	challenge []byte
@@ -385,7 +386,7 @@ func (p *Prepared) Begin(ctx context.Context) (*PreparedSubmit, error) {
 		return nil, err
 	}
 	ch := sha256.Sum256(raw)
-	return &PreparedSubmit{c: c, cs: cs, body: body, challenge: ch[:]}, nil
+	return &PreparedSubmit{c: c, cs: cs, body: body, challenge: ch[:], second: p.Effects.GetSecondOwner()}, nil
 }
 
 // Challenge is the WebAuthn challenge of the approval.
@@ -427,7 +428,7 @@ func (q *PreparedSubmit) Submit(ctx context.Context, assertion *raftv1.PasskeyAs
 	}
 	switch resp.Msg.GetState() {
 	case apiv1.ChangeSetState_CHANGE_SET_STATE_PROPOSED:
-		return 0, &ProposedError{ID: resp.Msg.GetChangeSetId()}
+		return 0, &ProposedError{ID: resp.Msg.GetChangeSetId(), SecondOwner: q.second}
 	case apiv1.ChangeSetState_CHANGE_SET_STATE_SIGNING:
 		return 0, &SigningError{ID: resp.Msg.GetChangeSetId()}
 	}
@@ -448,10 +449,21 @@ const ProposalLifetime = 7 * 24 * time.Hour
 
 // ProposedError is the result of Submit when the change set needs more approvals (four-eyes, plans/19): it waits
 // as a proposal.
-type ProposedError struct{ ID string }
+type ProposedError struct {
+	ID          string
+	SecondOwner bool // the owner rule (plan 44 §3.2): the second approver must be an owner (S-158)
+}
+
+// Needs is who must approve the proposal: "a second owner" or "a second owner or admin".
+func (e *ProposedError) Needs() string {
+	if e.SecondOwner {
+		return "a second owner"
+	}
+	return "a second owner or admin"
+}
 
 func (e *ProposedError) Error() string {
-	return "change set " + e.ID + " is proposed: it needs the approval of a second owner or admin (magrathea change approve " +
+	return "change set " + e.ID + " is proposed: it needs the approval of " + e.Needs() + " (magrathea change approve " +
 		e.ID + ")"
 }
 

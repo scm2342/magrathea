@@ -165,8 +165,8 @@ func (c *Core) review(title, note string, ops ...*raftv1.Operation) (string, err
 			rev, err := p.Submit(ctx)
 			var pe *admin.ProposedError
 			if errors.As(err, &pe) {
-				return changeResult{Notice: fmt.Sprintf("%s: proposed as %s; it needs the approval of a second owner or admin.",
-					title, pe.ID)}, nil
+				return changeResult{Notice: fmt.Sprintf("%s: proposed as %s; it needs the approval of %s.",
+					title, pe.ID, pe.Needs())}, nil
 			}
 			if err != nil {
 				return changeResult{}, err

@@ -2,6 +2,7 @@ package admin
 
 import (
 	"context"
+	"strings"
 	"testing"
 
 	"filippo.io/age"
@@ -61,5 +62,19 @@ func TestBackup(t *testing.T) {
 	b.StateHash[0] ^= 1
 	if _, err := backup.Verify(ctx, b, t.TempDir()); err == nil {
 		t.Error("verified a backup with another state hash")
+	}
+}
+
+// TestProposedSecondOwner (S-158, SR-2026-12-05b): the text of a proposal under the owner rule names a second owner,
+// not "a second owner or admin".
+func TestProposedSecondOwner(t *testing.T) {
+	for _, c := range []struct {
+		second bool
+		want   string
+	}{{true, "a second owner (magrathea"}, {false, "a second owner or admin"}} {
+		e := &ProposedError{ID: "chg_1", SecondOwner: c.second}
+		if !strings.Contains(e.Error(), c.want) || e.Needs() == "" {
+			t.Errorf("second owner %v: %q", c.second, e.Error())
+		}
 	}
 }

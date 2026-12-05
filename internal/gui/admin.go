@@ -456,7 +456,8 @@ func submitResult(ctx context.Context, title string, p Pending) (result, error) 
 	rev, err := p.Submit(ctx)
 	var proposed *admin.ProposedError
 	if errors.As(err, &proposed) {
-		return result{notice: fmt.Sprintf("%s: proposed as %s; it waits for a second approval.", title, proposed.ID)}, nil
+		return result{notice: fmt.Sprintf("%s: proposed as %s; it waits for the approval of %s.", title, proposed.ID,
+			proposed.Needs())}, nil
 	}
 	var signing *admin.SigningError
 	if errors.As(err, &signing) { // a change of the cluster manifest (plans/23): the voter nodes sign it

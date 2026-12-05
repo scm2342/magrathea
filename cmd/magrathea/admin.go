@@ -500,8 +500,8 @@ func appliedTo(stdout io.Writer) func(rev uint64, err error) error {
 	return func(rev uint64, err error) error {
 		var pe *admin.ProposedError
 		if errors.As(err, &pe) {
-			fmt.Fprintf(stdout, "Proposed: change set %s. It needs the approval of a second owner or admin:\n"+
-				"  magrathea change show %s; magrathea change approve %s\n", pe.ID, pe.ID, pe.ID)
+			fmt.Fprintf(stdout, "Proposed: change set %s. It needs the approval of %s:\n"+
+				"  magrathea change show %s; magrathea change approve %s\n", pe.ID, pe.Needs(), pe.ID, pe.ID)
 			return nil
 		}
 		var se *admin.SigningError

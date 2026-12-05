@@ -1324,8 +1324,9 @@ chaos` (the release changes the state machine).
   (`GetCredentialKey`), without a proof: a compromised node that is not a credential node can give its own key and
   read the secrets (also the credential records at a setup). Fix (release 0.38, question 391): the credential key in
   the manifest that the voters sign, and the frontends compare it.
-- [ ] S-158 (medium, P-DOC): the CLI and the web GUI say "a second owner or admin" for a change with the owner rule.
-  Fix: the text of `second_owner`.
+- [x] S-158 (medium, P-DOC): the CLI and the web GUI say "a second owner or admin" for a change with the owner rule.
+  Fix: the text of `second_owner`. Done: `ProposedError.Needs` (CLI, web GUI, the Android core). Tests:
+  `TestProposedSecondOwner`.
 - [x] S-159 (low, P-OPS): after `magrathea-join` on a host of a role package, the agent and Nebula stay off (the
   scripts disabled their path units). Fix: `magrathea-join` enables them. Tests: `TestPackageScriptsSafe`. Done.
 - [x] S-160 (low, P-I, A6): the script `preremove` writes the marker as root into a directory of the user

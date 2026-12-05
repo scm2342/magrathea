@@ -218,7 +218,7 @@ func changeShow(st *clientCtx, verb string, failTo func(io.Writer, error) int, u
 				rev, err := c.Rollback(ctx, n)
 				var pe *admin.ProposedError
 				if errors.As(err, &pe) {
-					fmt.Fprintf(stdout, "Proposed: change set %s (it needs the approval of a second owner or admin)\n", pe.ID)
+					fmt.Fprintf(stdout, "Proposed: change set %s (it needs the approval of %s)\n", pe.ID, pe.Needs())
 					return 0
 				}
 				if err != nil {
