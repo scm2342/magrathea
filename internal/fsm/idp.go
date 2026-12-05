@@ -358,7 +358,15 @@ func (c *changeSet) setUserIdp(ctx context.Context, o *raftv1.SetUserIdp) error 
 		o.GetIdpKey()); err != nil {
 		return err
 	}
-	return c.exec(ctx, `UPDATE users SET idp_id = ?, idp_key = ? WHERE id = ?`, o.GetIdpId(), o.GetIdpKey(), o.GetUserId())
+	if err := c.exec(ctx, `UPDATE users SET idp_id = ?, idp_key = ? WHERE id = ?`, o.GetIdpId(), o.GetIdpKey(),
+		o.GetUserId()); err != nil {
+		return err
+	}
+	// S-135 (SR-2026-12-05): under oidc.local_credentials refused, the sessions of a login with a password end.
+	if mode, err := OidcLocalCredentials(ctx, c.tx, c.net.id); err != nil || mode != LocalCredentialsRefused {
+		return err
+	}
+	return c.endLocalSessions(ctx, o.GetUserId())
 }
 
 // loadIdp returns the IdP as a PutIdp (the inverse of an operation), or nil.

@@ -93,6 +93,10 @@ func (c *changeSet) setOidcLocalCredentials(ctx context.Context, o *raftv1.SetOi
 		if err != nil {
 			return err
 		}
+		// S-135 (SR-2026-12-05): the sessions of a login with a password end (at most 12 hours else).
+		if err := c.endLocalSessions(ctx, ""); err != nil {
+			return err
+		}
 		if n > 0 {
 			c.extraWarnings = append(c.extraWarnings, fmt.Sprintf("oidc.local_credentials refused: %d users of an IdP "+
 				"have a password or TOTP of Magrathea; their logins with it stop (magrathea admin user "+
@@ -161,4 +165,14 @@ func (c *changeSet) localOwnerWarnings(ctx context.Context, ops []*raftv1.Operat
 	}
 	return []string{"oidc.local_credentials refused: no local user has the role owner; an outage of the IdP stops " +
 		"all admin logins (the way in: the offline root key)"}, nil
+}
+
+// endLocalSessions ends the sessions of the users of an IdP with a password, a TOTP secret or recovery codes (S-135):
+// of one user, or ("") of all. Their sessions can come from a login with these credentials; the login with the IdP
+// gives a new one. Not the author: the approvals of this change set need its session (it ends after 12 hours).
+func (c *changeSet) endLocalSessions(ctx context.Context, userID string) error {
+	return c.exec(ctx, `UPDATE users SET sessions_after_ms = max(sessions_after_ms, ?)
+		WHERE network_id = ? AND idp_id IS NOT NULL AND (? = '' OR id = ?) AND id <> ?
+		AND id IN (SELECT user_id FROM credentials WHERE type IN ('password', 'totp', 'recovery'))`,
+		c.now, c.net.id, userID, userID, c.author)
 }

@@ -119,8 +119,9 @@ magrathea admin user remove-credentials anna             # medium: the password,
   (also for the step-up policy `webauthn`). A local user (no IdP account) is not affected.
 - `permitted`: the users of an IdP can also have a password and TOTP of Magrathea.
 - A network that you update from a release older than 0.36 keeps `permitted`. Set `refused`: the review says how many
-  users of an IdP have a password or TOTP (their logins with it stop at once; the change does not delete it, so
-  `permitted` makes it usable again). `user remove-credentials` deletes it; a user can also delete the own.
+  users of an IdP have a password or TOTP (their logins with it, and their sessions, stop at once; the session of the
+  admin who makes the change ends at its normal end; the change does not delete it, so `permitted` makes it usable
+  again). `user remove-credentials` deletes it; a user can also delete the own.
 - If the IdP fails, the users of the IdP can not log in to Magrathea. Keep a local user with the role `owner`: the
   review warns when there is none. Else the way in is the offline root key.
 - The web GUI: Advanced, "A password and TOTP for the users of an IdP"; Users, "Remove the password and TOTP".

@@ -102,3 +102,43 @@ func TestLocalOwnerWarning(t *testing.T) {
 		t.Errorf("a change set without a change of the users: %v", rv.Warnings)
 	}
 }
+
+// TestLocalCredentialsSessions (S-135, SR-2026-12-05): the change to refused, and a new IdP account under refused, end
+// the sessions of the users of an IdP with local credentials (a session of a login with a password); not the
+// sessions of the author (its approvals of this change set need them).
+func TestLocalCredentialsSessions(t *testing.T) {
+	n := newAdminNet(t)
+	n.enableAll()
+	mustApply(t, n.apply(n.credential(nil, nil, "password", "totp", "recovery")))
+	change := func(o ...any) []byte { return n.changeSetV2(n.owner, ops(o...), v2{stepUp: true}) }
+	idp := newID(t, ids.Idp, n.f.now)
+	bob, carol := newID(t, ids.User, n.f.now), newID(t, ids.User, n.f.now)
+	mustApply(t, n.apply(change(&raftv1.PutIdp{Id: idp, Name: "corp", Issuer: "https://idp.example.com", KeyClaim: "sub",
+		LoginClaim: "preferred_username", Coupling: "account",
+		Clients: []*raftv1.IdpClient{{Kind: "browser", ClientId: "mg", Auth: "none"}}},
+		&raftv1.CreateUser{Id: bob, Login: "bob", DisplayName: "Bob"}, &raftv1.CreateUser{Id: carol, Login: "carol", DisplayName: "Carol"},
+		&raftv1.SetUserIdp{UserId: n.owner.user, IdpId: idp, IdpKey: "sub-owner"},
+		&raftv1.SetUserIdp{UserId: bob, IdpId: idp, IdpKey: "sub-bob"})))
+	// bob and carol have a password (a login with it gave them a session).
+	for _, u := range []string{bob, carol} {
+		if _, err := n.db.Exec(`INSERT INTO credentials VALUES (?, ?, 'password', x'00', 1, NULL, 0)`,
+			newID(t, ids.Credential, n.f.now), u); err != nil {
+			t.Fatal(err)
+		}
+	}
+	after := func(u string) int64 {
+		var ms int64
+		if err := n.db.QueryRow(`SELECT sessions_after_ms FROM users WHERE id = ?`, u).Scan(&ms); err != nil {
+			t.Fatal(err)
+		}
+		return ms
+	}
+	mustApply(t, n.apply(change(&raftv1.SetOidcLocalCredentials{Mode: LocalCredentialsRefused})))
+	if after(bob) == 0 || after(n.owner.user) != 0 {
+		t.Errorf("the change to refused: bob %d (want > 0), the author %d (want 0)", after(bob), after(n.owner.user))
+	}
+	mustApply(t, n.apply(change(&raftv1.SetUserIdp{UserId: carol, IdpId: idp, IdpKey: "sub-carol"})))
+	if after(carol) == 0 {
+		t.Error("a new IdP account under refused: the sessions of carol stay valid")
+	}
+}
