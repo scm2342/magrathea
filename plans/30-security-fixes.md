@@ -1237,8 +1237,9 @@ release changes the state machine).
 - [x] S-138 (low, P-A; B-04): the limit of S-80 counts each UID; a user with subordinate UIDs (user namespaces) opens
   more connections, and the agent socket has no total limit. Fix: a total limit of the connections of other users
   than root. Test (agent). Done (0.36): 256 (`connLimitTotal`); `TestConnLimitTotal`.
-- [ ] S-139 (low, P-A; A-04): `consentGate` reads `res.RowsAffected()` before it checks the error of the `UPDATE`: a
-  failed update panics in `Apply`. Fix: check the error first. Test: an `UPDATE` that fails (a trigger).
+- [x] S-139 (low, P-A; A-04): `consentGate` reads `res.RowsAffected()` before it checks the error of the `UPDATE`: a
+  failed update panics in `Apply`. Fix: check the error first. Test: an `UPDATE` that fails (a trigger). Done
+  (0.36): `TestConsentGateUpdateError`.
 - [ ] S-140 (low, P-PRIV; C-04): the MCP tool `list_users` shows the key of the IdP account without `-show`; the key
   can be an e-mail address. Fix: only with `-show email`. Test (mcp).
 - [ ] S-141 (low, P-DOC; A-05): `doc/admin/users.md` says that a user can remove the own local credentials;

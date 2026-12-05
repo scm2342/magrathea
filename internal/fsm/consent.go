@@ -426,7 +426,10 @@ func consentGate(ctx context.Context, a *apply, networkID string, now int64) err
 			var res sql.Result
 			res, err = tx.ExecContext(ctx, `UPDATE devices SET consent_restricted_ms = ? WHERE id = ? AND consent_restricted_ms IS NULL`,
 				now, d)
-			if n, _ := res.RowsAffected(); err == nil && n == 1 && len(restricted) < maxWebhookObjects {
+			if err != nil { // S-139 (SR-2026-12-05): res is nil after an error
+				return err
+			}
+			if n, _ := res.RowsAffected(); n == 1 && len(restricted) < maxWebhookObjects {
 				var name string
 				_ = tx.QueryRowContext(ctx, `SELECT name FROM devices WHERE id = ?`, d).Scan(&name)
 				restricted = append(restricted, WebhookObject{Type: "device", ID: d, Name: name, Verified: true})

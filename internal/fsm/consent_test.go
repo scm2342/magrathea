@@ -1,6 +1,7 @@
 package fsm
 
 import (
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -310,4 +311,38 @@ func TestConsentTarget(t *testing.T) {
 		mustApply(t, n.apply(n.consent(n.owner, all, h, action, n.now+int64(i), nil)))
 	}
 	wantReject(t, n.apply(n.consent(n.owner, all, h, "accept", n.now+maxConsentRecords, nil)), "records")
+}
+
+// TestConsentGateUpdateError (S-139, SR-2026-12-05): a failed update of the restriction is an error of the entry, not
+// a panic in Apply (the result was read before the error).
+func TestConsentGateUpdateError(t *testing.T) {
+	n := newAdminNet(t)
+	n.enableAll()
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(&raftv1.EnableDeviceFeature{Feature: DeviceFeatureConsent}), nil)))
+	id := newID(t, ids.Document, n.f.now)
+	day := int64(86400_000)
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(&raftv1.PutDocument{DocumentId: id, Type: DocumentTypeTerms, Title: "T",
+		Text: "R", Target: "network", Required: true, GraceMs: day}), nil)))
+	if _, err := n.db.Exec(`CREATE TRIGGER fail_restrict BEFORE UPDATE OF consent_restricted_ms ON devices
+		BEGIN SELECT RAISE(ABORT, 'the test fails the update'); END`); err != nil {
+		t.Fatal(err)
+	}
+	var err error
+	func() {
+		defer func() {
+			if r := recover(); r != nil {
+				t.Fatalf("a panic in Apply: %v", r)
+			}
+		}()
+		data := n.seal(n.consentStep(n.now + 2*day))
+		n.index++
+		var res Result
+		res, err = n.m.Apply(ctx, n.index, 1, data)
+		if err == nil && res.Reason != "" {
+			err = errors.New(res.Reason)
+		}
+	}()
+	if err == nil || !strings.Contains(err.Error(), "the test fails the update") {
+		t.Errorf("the step with a failed update: %v", err)
+	}
 }
