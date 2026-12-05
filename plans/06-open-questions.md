@@ -1326,6 +1326,6 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      **Recommendation:** the canonical sections: with the automatic updates of the dependencies (Renovate), a change of
      the YAML library could make the nodes disagree. **Decision (2026-12-05, the owner):** the recommendation (no YAML
      in the state machine).
-386. The carrier grant "required by default in new networks" (question 339): the device feature is not enabled in a new
-     network. **Recommendation:** a new network starts with `device/carrier-grant` enabled and the document required (a
-     new network has no old agents).
+386. ~~The carrier grant "required by default in new networks"~~ (question 339): the device feature is not enabled in a
+     new network. **Recommendation:** a new network starts with `device/carrier-grant` enabled and the document required
+     (a new network has no old agents). **Decision (2026-12-05, the owner):** the recommendation.
