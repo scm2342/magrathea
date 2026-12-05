@@ -329,7 +329,12 @@ func applyRecordAlert(ctx context.Context, a *apply) error {
 		case strings.HasPrefix(id, "nod_"):
 			t = "node"
 		case strings.HasPrefix(id, "bkt_"):
-			t = pendingTarget // backup_target (plan 44 §3.5)
+			// S-151: the type of release 0.37 only with its gate (a node of 0.36 writes device).
+			if on, err := gateOpen(ctx, a, featureBackupEvents); err != nil {
+				return err
+			} else if on {
+				t = pendingTarget // backup_target (plan 44 §3.5)
+			}
 		}
 		objects = append(objects, WebhookObject{Type: t, ID: id, Verified: true})
 	}

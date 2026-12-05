@@ -3,6 +3,7 @@ package fsm
 import (
 	"bytes"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -404,5 +405,42 @@ func TestRecordBackup(t *testing.T) {
 	mustApply(t, n.apply(n.changeSet(n.owner, ops(&raftv1.RemoveBackupTarget{Id: spool.Id}), nil)))
 	if recs, _ := BackupRecords(t.Context(), n.db, n.netID(), spool.Id); len(recs) != 0 {
 		t.Fatalf("records after the removal: %d", len(recs))
+	}
+}
+
+// TestBackupBeforeGate (S-151, SR-2026-12-05b): before the gates, the commands of release 0.36 give the result of
+// 0.36: RECORD_ALERT names an object bkt_… as a device, and RotateCredentialKey ignores backup_secrets (a node of 0.36
+// does not know the field).
+func TestBackupBeforeGate(t *testing.T) {
+	n := newAdminNet(t)
+	var old []string // the features of release 0.36
+	for _, f := range Features() {
+		if !slices.Contains([]string{featureBackupEvents, featureOwnerApproval, "op/84", "op/85", "op/86", "op/87", "cmd/55/1",
+			"cmd/56/1", "cmd/57/1"}, f) {
+			old = append(old, f)
+		}
+	}
+	node := n.nodeID()
+	mustApply(t, n.apply(n.report(n.f.node, node, &raftv1.ReportNodeVersion{NodeId: node, BinaryVersion: "0.36.0",
+		Features: old})))
+	if _, err := n.db.Exec(`INSERT INTO webhooks (network_id, url, events, sealed_secret, set_ms, sealed_url)
+		SELECT id, 'https://hooks.example.com', '', x'04', 1, x'05' FROM networks`); err != nil {
+		t.Fatal(err)
+	}
+	mustApply(t, n.apply(n.nodeCommand(n.f.node, n.nodeID(), raftv1.CommandType_COMMAND_TYPE_RECORD_ALERT,
+		&raftv1.RecordAlert{Kind: EventConfigRollback, TimeMs: n.now, ObjectId: "bkt_x"})))
+	var objects string
+	if err := n.db.QueryRow(`SELECT objects FROM webhook_events`).Scan(&objects); err != nil ||
+		!strings.Contains(objects, `"type":"device","id":"bkt_x"`) {
+		t.Fatalf("before the gate: %q %v", objects, err)
+	}
+	tx, err := n.db.Begin()
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = tx.Rollback() }()
+	if err := resealBackupSecrets(t.Context(), &apply{tx: tx}, n.netID(), []*raftv1.SealedBackupSecret{{TargetId: "bkt_x",
+		Data: bytes.Repeat([]byte{1}, 48)}}); err != nil {
+		t.Fatalf("backup_secrets before the gate: %v", err)
 	}
 }

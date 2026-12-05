@@ -644,10 +644,7 @@ func resealBackupSecrets(ctx context.Context, a *apply, networkID string, secret
 		return err
 	}
 	if !on {
-		if len(secrets) > 0 {
-			return reject("RotateCredentialKey: the backup secrets before the gate %s", featureOp(84))
-		}
-		return nil
+		return nil // S-151: a node of release 0.36 does not know the field: it ignores it
 	}
 	type key struct {
 		id      string

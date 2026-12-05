@@ -1302,10 +1302,10 @@ chaos` (the release changes the state machine).
 - [x] S-150 (medium, P-A, A6): `REQUEST_BACKUP` has no limit: a node makes the leader upload again and again (with
   object lock: storage that can not be deleted). Fix: at most one request in 10 minutes. Tests: `TestRecordBackup`,
   the VM test `backup-targets`. Done.
-- [ ] S-151 (medium, P-I, A6): two differences from release 0.36 without a gate: the object type `backup_target` of
+- [x] S-151 (medium, P-I, A6): two differences from release 0.36 without a gate: the object type `backup_target` of
   `RECORD_ALERT`, and the refusal of `backup_secrets` in `RotateCredentialKey` before the gate (a node of 0.36
   ignores the field). Fix: the type under `check/backup-events`; before the gate the field is ignored. Tests:
-  `TestRecordBackup`, `TestCredentialRotation`.
+  `TestBackupBeforeGate`. Done.
 - [ ] S-152 (medium, P-ACC, A6, A8): a missing backup (the check of a second node) is only a webhook event: without
   a webhook nobody sees it. Fix: the audit event `backup.check_failed`, the metric
   `magrathea_backup_check_ok{target}`, the alert `MagratheaBackupMissing` and its runbook. Tests:
