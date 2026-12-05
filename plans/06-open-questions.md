@@ -1229,29 +1229,34 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
 
 #### Release 0.37: the packages magrathea-server and magrathea-edge (42, 48 §3)
 
-367. `apt purge magrathea-server` (42, 48 §3): delete the state of the network (`/var/lib/magrathea-server`,
+367. ~~`apt purge magrathea-server`~~ (42, 48 §3): delete the state of the network (`/var/lib/magrathea-server`,
      `/var/lib/magrathea-signer`), as the device packages do, or keep it and print the command to delete it?
-     **Recommendation:** keep it and print the command and a warning: the state is the network (the CA, the devices,
-     the history); `magrathea uninstall -purge -server` asks for the name of the network, a package script can not ask,
-     and a purge of the last node by mistake deletes the network (ADR-0002).
-368. The device agent on a server node and on the host of the edge (42, 48 §3): the package `magrathea` starts the
-     agent at the first installation, so each server node would run an agent that did not join. **Recommendation:**
-     the scripts of `magrathea-server` and `magrathea-edge` stop and disable the agent when the host did not join as a
+     **Recommendation:** keep it and print the command and a warning: the state is the network (the CA, the devices, the
+     history); `magrathea uninstall -purge -server` asks for the name of the network, a package script can not ask, and
+     a purge of the last node by mistake deletes the network (ADR-0002). **Decision (2026-12-05, the owner):** delete
+     it, as the device packages do (ADR-0071). The conflict of ease of use and resilience (ADR-0002) is written down: a
+     purge of the last node by mistake deletes the network; the documentation of the package warns before a purge on a
+     server node, and the automatic backups of plan 44 (release 0.37) are the way back.
+368. ~~The device agent on a server node and on the host of the edge~~ (42, 48 §3): the package `magrathea` starts the
+     agent at the first installation, so each server node would run an agent that did not join. **Recommendation:** the
+     scripts of `magrathea-server` and `magrathea-edge` stop and disable the agent when the host did not join as a
      device, and the script of `magrathea` does not start it when the unit of the server or the edge exists; no new
-     package layout.
-369. The dependency of `magrathea-edge` (42, 48 §3): the package `magrathea` (one binary, one update path), or a package
-     with its own copy of the binary (the edge alone on a public host)? **Recommendation:** the package `magrathea`
-     (with the exact version); the other files of it (polkit, the desktop, NetworkManager) do nothing on such a host.
+     package layout. **Decision (2026-12-05, the owner):** the recommendation.
+369. ~~The dependency of `magrathea-edge`~~ (42, 48 §3): the package `magrathea` (one binary, one update path), or a
+     package with its own copy of the binary (the edge alone on a public host)? **Recommendation:** the package
+     `magrathea` (with the exact version); the other files of it (polkit, the desktop, NetworkManager) do nothing on
+     such a host. **Decision (2026-12-05, the owner):** the recommendation (`magrathea` of the exact version).
 370. A guard against an update without a backup and against a downgrade (42, 48 §3): **Recommendation:** only the
      documentation in 0.37, with the automatic backups of plan 44; the binary already refuses a newer state, and a
      refusal in a package script blocks the package manager.
 
 #### Release 0.37: the automatic backups (44)
 
-371. The rule of the owners on a network with one owner and one or more admins (44 §3.2): plan 44 lets the one owner
+371. ~~The rule of the owners on a network with one owner and one or more admins~~ (44 §3.2): plan 44 lets the one owner
      change the targets and the recipients alone; today `SetBackupRecipients` (critical) needs four-eyes (the owner and
      an admin). **Recommendation:** four-eyes stays the floor: with one owner, an admin still approves; with two or more
      owners, the second approver must be an owner (ADR-0002: the new rule adds a requirement and removes none).
+     **Decision (2026-12-05, the owner):** the recommendation (four-eyes stays the floor).
 372. A change of only the secret of a target (the same location; also the secret again after a restore): does it wait
      the 72 hours (44 §3.3)? **Recommendation:** no waiting time (the owner rule and the notice stay): a new secret does
      not change where the state goes; else a rotation of a key stops the remote backups for three days, and each

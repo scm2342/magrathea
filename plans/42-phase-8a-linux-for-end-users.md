@@ -263,7 +263,10 @@ nodes, never run `server init` or a join, never make keys (the oneshot unit make
 never change the firewall, never refuse a removal; the removal prints "the node stays in the cluster: `magrathea admin
 node remove <name>`"; the list `contrib/packages/server-units` and `TestPackageUnits`; the purge of the edge deletes
 only `/var/lib/magrathea-edge` (not `edge.yaml`). The update of a cluster stays a step of the admin: one server node
-after the other, the check of `/healthz` and `admin node list` before the next. A downgrade is not possible (the binary
+after the other, the check of `/healthz` and `admin node list` before the next. The purge of `magrathea-server` deletes
+the state of the network, as the device packages (question 367, the owner; the conflict with ADR-0002 is written down:
+the documentation warns, the backups of plan 44 are the way back); the scripts of `magrathea-server` and
+`magrathea-edge` stop the agent of a device that did not join (question 368). A downgrade is not possible (the binary
 refuses a newer state): the way back is a backup. The VM test of the server: a guest with the packages as node n1 (the
 port 4242 forwarded to the guest), a second node with the NixOS module, a device that joins, an update to a second build
 (the processes restart), the removal (the state stays), the refusal of `install -server`; the migration of the state:
