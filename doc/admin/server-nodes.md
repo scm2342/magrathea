@@ -317,10 +317,10 @@ ask for what the state already gives.
   certificates (from the profile, or the defaults; 30 days for a server node; the authorization of an unmanaged
   device), and the signer refuses a longer certificate.
 
-Tested in the VM tests `e2e-basic` (a new network) and `upgrade-v0.30.0` (the switch on a network of 0.30.0 after
-the upgrade): the pinned fingerprint, the renewals with entitlements, and the refusal of a request of the server
-process without an entitlement. The refusals (no pin, no verified manifest, the mark, the lifetimes, the
-repair) are tested in the unit tests of the signer.
+Tested in the VM test `e2e-basic` (a new network; the update of a network of release 0.30 or older to the signer without
+the legacy mode is not in the current tests): the pinned fingerprint, the renewals with entitlements, and the refusal of
+a request of the server process without an entitlement. The refusals (no pin, no verified manifest, the mark, the
+lifetimes, the repair) are tested in the unit tests of the signer.
 
 #### A signer that refuses
 

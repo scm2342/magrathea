@@ -1252,8 +1252,8 @@ release changes the state machine).
   0.35 and 0.36.
 - [ ] S-143 (low, P-SUPPLY; D-03): the files of the plugin in the deb and rpm packages (the `.name` file, the link,
   the D-Bus policy) have no test. Fix: the VM tests of the packages check them.
-- [ ] S-144 (low, P-DOC; D-04): `doc/admin/server-nodes.md` names the VM test `upgrade-v0.30.0`, which does not exist.
-  Fix: the text.
+- [x] S-144 (low, P-DOC; D-04): `doc/admin/server-nodes.md` names the VM test `upgrade-v0.30.0`, which does not exist.
+  Fix: the text. Done (0.36).
 - Info: A-06 (the order of the objects of `consent.restricted`), A-07 (`RemoveLocalCredentials` under `permitted`),
   B-05, C-05 (a slow agent and the tray), C-06 (a test with a second session), D-05, E-06 (`FuzzDocumentText` is not in
   `fuzz-long`), E-07 (`TestParallelPreviews` fails outside the Nix sandbox), E-08 (rows of plans 14 and 39).
