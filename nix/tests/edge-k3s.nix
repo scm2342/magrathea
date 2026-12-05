@@ -198,6 +198,11 @@ in
             kubectl(f"delete pod {pod} --wait=false")
             owner.wait_until_succeeds(scim + f"{base}/ServiceProviderConfig | grep -q 200", timeout=180)
             k3s.wait_until_succeeds(KUBE + "k3s kubectl rollout status deployment/edge --timeout=10s", timeout=300)
+            # The Ingress takes the new pod and drops the deleted one some seconds after the rollout (a 503 in this
+            # time made the test fail under load, 2026-12-05): wait until the old pod is gone and six requests pass.
+            k3s.wait_until_succeeds(KUBE + f"k3s kubectl wait --for=delete pod/{pod} --timeout=10s", timeout=180)
+            six = " && ".join([scim + f"{base}/ServiceProviderConfig | grep -q 200"] * 6)
+            owner.wait_until_succeeds(six, timeout=120)
             codes = [owner.succeed(scim + f"{base}/ServiceProviderConfig").strip() for _ in range(12)]
             show("SCIM codes after the restart of a replica", " ".join(codes))
             assert codes == ["200"] * 12, codes
