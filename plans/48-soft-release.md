@@ -2,7 +2,7 @@
 
 The owner wants a soft release (2026-12-05): not public yet, for friends and other early users, but set up as a
 public project (hosting, packages, the documentation, the security contact). This plan gives the releases to it and
-the gate. The decisions are questions 356 to 359; the open points are questions 360 to 366.
+the gate. The decisions are questions 356 to 360, 362, 364 and 366; the open points are questions 361, 363 and 365.
 
 ## 1. Goals
 
@@ -27,24 +27,27 @@ The soft release follows release 0.39 or 0.40 (question 365).
 ## 3. Release 0.37: server nodes on other distributions, the backups
 
 - Today a server node outside NixOS uses `magrathea install -server`; the packages have only the units of a device,
-  and the update of such a server node has no test (`doc/installation.md`). Release 0.37 makes the server node a
-  part of the packages (question 360: a separate package or a role of the package `magrathea`), with the VM tests of
+  and the update of such a server node has no test (`doc/installation.md`). Release 0.37 adds the package
+  `magrathea-server` (question 360: the units of the server, the signer and the Nebula of the server; it needs the
+  package `magrathea`; a device does not get the server units), with the VM tests of
   plan 42 §2.5 on the images of Debian 13, Ubuntu 24.04 and Fedora 43: the installation, `server init`, a second
   server node, the join of a device, the update of a package to a second build, the removal.
 - The edge stays the Helm chart and `magrathea install -server` (question 361).
-- Plan 44 (ADR-0074): the automatic encrypted backups to targets. The order of the targets: question 362.
+- Plan 44 (ADR-0074): the automatic encrypted backups to targets: the spool, S3 and WebDAV (question 362).
 - The flaky tests of the round SR-2026-12-05 (E-07 of plan 30): `TestStepAfterRefusedRenewal`, `edge-k3s`,
   `TestParallelPreviews`.
 
 ## 4. Release 0.38: the public setup (question 356)
 
-- The hosting: GitHub (question 356; question 17). The app ID `io.github.scm2342.magrathea` stays (AppStream,
-  Android). The private Gitea becomes a mirror or goes (question 363).
+- The hosting: GitHub (question 356; question 17), a private repository with invited users until the soft release,
+  then public (question 366). The app ID `io.github.scm2342.magrathea` stays (AppStream, Android). The private Gitea
+  becomes a mirror or goes (question 363).
 - The bot for the dependency updates: Renovate or Dependabot (question 363); the Go modules, the Gradle dependencies of
   the app, the flake inputs (Nix), the CI files. Each update is a change with the check, never an automatic merge of a
   change of the state machine or of the cryptography.
-- A check of each change: the full `check` needs KVM for the VM tests; the runner: question 364 (own runners with KVM,
-  or `check-remote` on nixbuild.net). ADR-0034 (no CI server) changes: a new ADR.
+- A check of each change (question 364): GitHub runs the fast checks (the build, the unit tests, the lint,
+  `govulncheck`); the full `check` with the VM tests stays on the machine of the owner before a push, as today.
+  ADR-0034 gets an addition for the fast checks on GitHub.
 - The signed package repositories (apt and dnf) instead of single files; Alpine keeps the files (question 302).
 - The files of a public project: CONTRIBUTING, issue and change templates, the security contact and the private
   advisories (`SECURITY.md`), the branch protection, signed tags, the OpenSSF Scorecard.
