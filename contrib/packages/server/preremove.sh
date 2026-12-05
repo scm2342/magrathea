@@ -8,7 +8,9 @@ remove | 0) ;;
 esac
 # deb: the next installation is a first one (S-105).
 if [ "$1" = remove ] && [ -d /var/lib/magrathea-server ]; then
-  : >/var/lib/magrathea-server/package-removed
+  # S-160: the directory belongs to the user magrathea: no symlink is followed (rm, then O_EXCL with set -C).
+  rm -f /var/lib/magrathea-server/package-removed
+  (set -C; : >/var/lib/magrathea-server/package-removed) 2>/dev/null || true
 fi
 [ -d /run/systemd/system ] || exit 0
 systemctl disable --now magrathea-server.path magrathea-signer.path magrathea-server-nebula.path >/dev/null 2>&1 || true

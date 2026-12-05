@@ -40,3 +40,27 @@ func TestPackageUnits(t *testing.T) {
 		}
 	}
 }
+
+// TestPackageScriptsSafe (S-159, S-160, SR-2026-12-05b): magrathea-join enables the path units of a device (the
+// scripts of a role package disabled them on a host that did not join); the scripts write the marker of a removal
+// without following a symlink (the directory belongs to the user magrathea).
+func TestPackageScriptsSafe(t *testing.T) {
+	join, err := os.ReadFile("../../contrib/bin/magrathea-join")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(join), "systemctl enable --now magrathea-agent.path magrathea-nebula.path") {
+		t.Error("magrathea-join does not enable the path units of a device")
+	}
+	for _, f := range []string{"../../contrib/packages/preremove.sh", "../../contrib/packages/server/preremove.sh"} {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, l := range strings.Split(string(b), "\n") {
+			if strings.Contains(l, "package-removed") && strings.Contains(l, ">") && !strings.Contains(l, "set -C") {
+				t.Errorf("%s: the marker follows a symlink: %s", f, strings.TrimSpace(l))
+			}
+		}
+	}
+}

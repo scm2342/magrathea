@@ -1326,10 +1326,11 @@ chaos` (the release changes the state machine).
   the manifest that the voters sign, and the frontends compare it.
 - [ ] S-158 (medium, P-DOC): the CLI and the web GUI say "a second owner or admin" for a change with the owner rule.
   Fix: the text of `second_owner`.
-- [ ] S-159 (low, P-OPS): after `magrathea-join` on a host of a role package, the agent and Nebula stay off (the
-  scripts disabled their path units). Fix: `magrathea-join` enables them. Tests: the VM test `pkg-server-debian`.
-- [ ] S-160 (low, P-I, A6): the script `preremove` writes the marker as root into a directory of the user
+- [x] S-159 (low, P-OPS): after `magrathea-join` on a host of a role package, the agent and Nebula stay off (the
+  scripts disabled their path units). Fix: `magrathea-join` enables them. Tests: `TestPackageScriptsSafe`. Done.
+- [x] S-160 (low, P-I, A6): the script `preremove` writes the marker as root into a directory of the user
   `magrathea`: a symlink truncates another file. Fix: no symlink is followed (`set -C`, the file removed before).
+  Tests: `TestPackageScriptsSafe`. Done.
 - [x] S-161 (low, P-ACC): the rule `MagratheaBackupTooOld` takes the lowest age of all nodes. Fix: `max`. Done (with S-152).
 - [ ] S-162 (low, P-C): `backup verify -identity` writes the clear checkpoint into `/tmp`. Fix: a private directory
   (0700) that the command removes.

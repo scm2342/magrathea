@@ -15,7 +15,9 @@ fi
 # deb: the next installation (also of the same package, with the old version in configure) enables the units again
 # (S-105).
 if [ "$1" = remove ] && [ -d /var/lib/magrathea ]; then
-  : >/var/lib/magrathea/package-removed
+  # S-160: the directory belongs to the user magrathea: no symlink is followed (rm, then O_EXCL with set -C).
+  rm -f /var/lib/magrathea/package-removed
+  (set -C; : >/var/lib/magrathea/package-removed) 2>/dev/null || true
 fi
 [ -d /run/systemd/system ] || exit 0
 systemctl disable --now magrathea-agent.path magrathea-nebula.path magrathea-agent.service \
