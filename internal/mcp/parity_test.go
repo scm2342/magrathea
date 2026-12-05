@@ -12,6 +12,7 @@ import (
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/admin"
+	"github.com/scm2342/magrathea/internal/fsm"
 	"google.golang.org/protobuf/proto"
 	"google.golang.org/protobuf/reflect/protoreflect"
 )
@@ -27,7 +28,7 @@ var parityRoots = []proto.Message{
 	&apiv1.DebugSessionInfo{}, &apiv1.GetDebugAnswerResponse{}, &apiv1.Profile{}, &apiv1.GetRolloutResponse{},
 	&apiv1.ListIdpsResponse{}, &apiv1.ListIdpGroupsResponse{}, &apiv1.GetScimStateResponse{}, &apiv1.EdgeAttachment{},
 	&apiv1.ListAccessRequestsResponse{}, &apiv1.GetWebhookResponse{}, &apiv1.WaitingDocument{}, &apiv1.OwnCredential{},
-	&apiv1.GetBackupStatusResponse{},
+	&apiv1.GetBackupStatusResponse{}, &apiv1.GetApprovalsResponse{},
 }
 
 // parityExceptions are the fields that MCP does not read, with the reason: a sensitive field (plan 22), or a field
@@ -43,6 +44,7 @@ var parityExceptions = map[string]string{
 	"Effects.new_certificates":        "admin.ReviewLines",
 	"Effects.effects_hash":            "the approval signs it; no frontend shows it",
 	"Effects.second_owner":            "admin.ReviewLines (the warning of the owner rule)",
+	"Effects.needs":                   "admin.ReviewLines (the requirement of the class, plan 50)",
 	"GetChangeSetResponse.change_set": "admin.Decode (the operations, the author, the expiry)",
 	"GetChangeSetResponse.approvals":  "admin.Decode (the approvals)",
 	"GetDebugAnswerResponse.done":     "the client library waits until the answer is done",
@@ -174,6 +176,11 @@ func (f *fake) AccessRequests(context.Context) (*apiv1.ListAccessRequestsRespons
 		Name: "phone", VerificationCode: "ABCD-1234", ClaimedName: "Dave Example", ClaimedEmail: "dave@example.org",
 		State: "open"}}}, f.auth()
 }
+func (f *fake) Approvals(context.Context) (*apiv1.GetApprovalsResponse, error) {
+	t := fsm.FloorTable()
+	return &apiv1.GetApprovalsResponse{Active: t, Enabled: true}, nil
+}
+
 func (f *fake) BackupStatus(context.Context) (*apiv1.GetBackupStatusResponse, error) {
 	return &apiv1.GetBackupStatusResponse{}, nil
 }

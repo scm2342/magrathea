@@ -196,6 +196,8 @@ var (
 		[]string{"target"}, nil)
 	backupTargetsDesc = prometheus.NewDesc("magrathea_backup_targets",
 		"The backup targets by state (active, credentials-missing, pending).", []string{"state"}, nil)
+	approvalsLoweringDesc = prometheus.NewDesc("magrathea_approvals_lowering_until_timestamp_seconds",
+		"The end of the waiting time of a lowering of the approval requirements (0: none waits; plan 50).", nil, nil)
 )
 
 func (c *stateCollector) Describe(ch chan<- *prometheus.Desc) {
@@ -221,6 +223,7 @@ func (c *stateCollector) Describe(ch chan<- *prometheus.Desc) {
 	ch <- backupLastDesc
 	ch <- backupMaxAgeDesc
 	ch <- backupTargetsDesc
+	ch <- approvalsLoweringDesc
 	ch <- backupCheckDesc
 }
 
@@ -391,5 +394,8 @@ func (s *Server) collectBackups(ctx context.Context, ch chan<- prometheus.Metric
 	}
 	for st, c := range states {
 		ch <- prometheus.MustNewConstMetric(backupTargetsDesc, prometheus.GaugeValue, float64(c), st)
+	}
+	if _, until, _, err := fsm.PendingLowering(ctx, s.cfg.State, n.id); err == nil {
+		ch <- prometheus.MustNewConstMetric(approvalsLoweringDesc, prometheus.GaugeValue, float64(until)/1000)
 	}
 }

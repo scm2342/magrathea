@@ -205,9 +205,11 @@ func (s *Server) decidePost(w http.ResponseWriter, r *http.Request) {
 	}
 	b := s.b
 	rv := &review{title: title, back: back, effects: d.GetEffects(), noStepUp: !approve && d.CS.GetAuthorUserId() == who.GetUserId(),
-		reject: !approve, stepUpFor: changeSetFor(d, approve, who.GetStepUpEachChange()), changeID: id,
-		passkeyApprove: approve && passkeyApproval(who.GetStepUpCritical(), d.GetEffects().GetRiskClass()),
-		ops:            ops,
+		reject: !approve, stepUpFor: changeSetFor(d, approve, who.GetStepUpEachChange() ||
+			requires(d.GetEffects(), d.CS.GetAuthorUserId() == who.GetUserId(), "a step-up for this change")), changeID: id,
+		passkeyApprove: approve && (passkeyApproval(who.GetStepUpCritical(), d.GetEffects().GetRiskClass()) ||
+			requires(d.GetEffects(), d.CS.GetAuthorUserId() == who.GetUserId(), "a passkey")),
+		ops: ops,
 	}
 	if o := d.CS.GetOrigin(); o != "" {
 		rv.note = "From \"" + o + "\" (set by the client, not verified)."
@@ -267,6 +269,17 @@ func (s *Server) decidePost(w http.ResponseWriter, r *http.Request) {
 func passkeyApproval(policy string, risk apiv1.RiskClass) bool {
 	return (policy == "webauthn" && risk >= apiv1.RiskClass_RISK_CLASS_CRITICAL) ||
 		(policy == "webauthn-high" && risk >= apiv1.RiskClass_RISK_CLASS_HIGH)
+}
+
+// requires reports whether the requirement of the review (Effects.needs, plan 50) asks the author (or, author false,
+// an approver) for the step-up part: "a passkey" or "a step-up for this change".
+func requires(e *apiv1.Effects, author bool, part string) bool {
+	n := e.GetNeeds()
+	if author {
+		return strings.HasPrefix(n, part)
+	}
+	their := strings.Replace(part, "a ", "their ", 1)
+	return strings.Contains(n, their) || (strings.HasPrefix(n, part) && !strings.Contains(n, "their "))
 }
 
 // ---- Policy (plans/17): the text, and the edit in the browser instead of $EDITOR (plans/29).

@@ -71,7 +71,8 @@ var (
 		"webhook set": "Advanced: Webhook", "webhook show": "Advanced: Webhook",
 		"webhook remove": "Advanced: Webhook, Remove the webhook",
 		// Plan 44 §3.10: the automatic backups.
-		"backup show": "Advanced: Backup, Automatic backups", "backup policy": "Advanced: Backup, the policy",
+		"backup show": "Advanced: Backup, Automatic backups", "approvals show": "Advanced: Approvals",
+		"approvals set": "Advanced: Approvals", "approvals cancel": "Advanced: Approvals, Cancel the lowering", "backup policy": "Advanced: Backup, the policy",
 		"backup target set": "Advanced: Backup, a target", "backup target remove": "Advanced: Backup, Remove",
 		"backup target cancel": "Advanced: Backup, Cancel the change that waits", "backup run": "Advanced: Backup, Backup now",
 		"profile idle":          "Profiles and tokens: Set the limits",

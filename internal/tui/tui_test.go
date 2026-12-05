@@ -23,6 +23,7 @@ import (
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/admin"
+	"github.com/scm2342/magrathea/internal/fsm"
 	"google.golang.org/protobuf/proto"
 	"rsc.io/qr"
 )
@@ -266,11 +267,16 @@ func (f *fake) AuditEvents(context.Context, time.Time) ([]*apiv1.AuditEvent, err
 func (f *fake) ChangeSets(context.Context, apiv1.ChangeSetState) ([]*apiv1.GetChangeSetResponse, error) {
 	return f.changes, f.auth("change sets")
 }
+func (f *fake) Approvals(context.Context) (*apiv1.GetApprovalsResponse, error) {
+	t := fsm.FloorTable()
+	return &apiv1.GetApprovalsResponse{Active: t, Enabled: true}, nil
+}
+
 func (f *fake) BackupStatus(context.Context) (*apiv1.GetBackupStatusResponse, error) {
 	return &apiv1.GetBackupStatusResponse{Enabled: true, IntervalMs: 86400_000, MaxAgeMs: 172800_000, WaitingMs: 259200_000,
-		Targets: []*apiv1.BackupTargetStatus{{State: "pending", PendingUntilMs: 1, PendingChangeSetId: "chg_X",
-			Pending: &raftv1.BackupTarget{Name: "offsite", Kind: "webdav", Endpoint: "https://dav.example.org/b/", AccessKey: "mg"},
-			Warnings: []string{"the credentials of the nodes can delete and change the backups on this WebDAV target"}}}},
+			Targets: []*apiv1.BackupTargetStatus{{State: "pending", PendingUntilMs: 1, PendingChangeSetId: "chg_X",
+				Pending:  &raftv1.BackupTarget{Name: "offsite", Kind: "webdav", Endpoint: "https://dav.example.org/b/", AccessKey: "mg"},
+				Warnings: []string{"the credentials of the nodes can delete and change the backups on this WebDAV target"}}}},
 		f.auth("backups")
 }
 func (f *fake) Features(context.Context) (*apiv1.ListFeaturesResponse, error) {

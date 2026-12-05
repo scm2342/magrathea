@@ -147,6 +147,13 @@ groups:
         annotations:
           summary: "A change of a backup target or of the backup recipients waits for the waiting time: each owner checks it (magrathea admin backup show) and cancels an unknown one."
           runbook_url: "doc/admin/runbooks.md#an-unknown-backup-target-waits"
+      # Plan 50 (ADR-0079): a lowering of the approval requirements waits; each owner or admin can cancel it alone.
+      - alert: MagratheaApprovalsLowering
+        expr: max without (node, instance) (magrathea_approvals_lowering_until_timestamp_seconds) > 0
+        labels: {severity: warning}
+        annotations:
+          summary: "A lowering of the approval requirements waits: each owner and admin checks it (magrathea admin approvals show) and cancels an unknown one (magrathea admin approvals cancel)."
+          runbook_url: "doc/admin/runbooks.md#a-lowering-of-the-approval-requirements-waits"
       # S-152 (SR-2026-12-05b): the check of a second node did not find the newest backup of a target.
       - alert: MagratheaBackupMissing
         expr: min without (node, instance) (magrathea_backup_check_ok) == 0

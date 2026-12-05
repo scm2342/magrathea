@@ -84,6 +84,28 @@ A requirement has these parts. Each part has an order from weak to strong.
 - The FSM computes the requirement of each change set from the table of its revision. The waiting lowering uses the
   pending activations of plan 44 (`BACKUP_STEP` takes them at the time of the freshness statements).
 
+## 7a. Technical defaults of the implementation (the agent, 2026-12-06)
+
+- The step-up of the approvers has the same values as the step-up of the author (none, login, each-change, passkey);
+  the floor of both at low is none, so that the floor is the rule of §1.
+- The floor value 1 of the approvers at high and critical stays conditional (two or more owners and admins); a
+  value above the floor is absolute and has the guard of §5. A guard counts the author: n approvers need n + 1
+  persons of the role.
+- A change set of only `CancelApprovalLowering` has the floor of medium (the author with a step-up), also under a
+  stronger table: each owner or admin cancels alone.
+- `SetApprovalRequirements` needs the role owner; a new table replaces a lowering that waits.
+- The commands of §2 (q401) set the step-up parts of all classes by their meaning (the floor; each-change when
+  `step_up_each_change` is on; a passkey for the classes of the policy); the approvers stay. The state keeps the two
+  old settings in step with the table (the rules of the passkeys read them).
+- The guard of the users applies to a change after which a class has a problem that it did not have before (by class
+  and kind); a table change on each problem. Such a change set does not apply with approvals: the review shows a
+  warning, the proposal waits, and only break-glass applies it (a refusal of the preview would block the way out,
+  found in the VM test `governance`). A direct ApplyChangeSet is refused with the reason.
+- The TUI shows the table in the tab Features (with the backups), not in a view Settings; the webhook kinds are
+  `approvals.lowering_pending`, `approvals.lowering_active` and `approvals.lowering_cancelled`; the metric is
+  `magrathea_approvals_lowering_until_timestamp_seconds` (0: none).
+- Not in 0.38: a guard on the removal of the own passkey (the old rule of the passkey policy stays).
+
 ## 8. Questions
 
 396 (the parts of a requirement and their values), 397 (the class of the way up), 398 (the way down), 399 (the

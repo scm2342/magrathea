@@ -21,11 +21,12 @@ import (
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/admin"
+	"github.com/scm2342/magrathea/internal/fsm"
 	"google.golang.org/protobuf/proto"
 )
 
 type fake struct {
-	backupRuns int // RunBackup (plan 44)
+	backupRuns  int                              // RunBackup (plan 44)
 	connected   []bool                           // the calls of SetConnected (release 0.33)
 	forgetOK    bool                             // Forget: a node takes the self-revocation (release 0.33)
 	descriptors int                              // the calls of IdpDescriptor (S-61)
@@ -1250,6 +1251,11 @@ func (f *fake) Forget(_ context.Context, network string, localOnly bool) (*local
 
 func (f *fake) Webhook(context.Context) (*apiv1.GetWebhookResponse, error) {
 	return &apiv1.GetWebhookResponse{Url: "https://hooks.example.com", Events: []string{"device.pending"}, Waiting: 2}, nil
+}
+
+func (f *fake) Approvals(context.Context) (*apiv1.GetApprovalsResponse, error) {
+	t := fsm.FloorTable()
+	return &apiv1.GetApprovalsResponse{Active: t, Enabled: true}, nil
 }
 
 func (f *fake) BackupStatus(context.Context) (*apiv1.GetBackupStatusResponse, error) {

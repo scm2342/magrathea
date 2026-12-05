@@ -226,6 +226,12 @@ Commands (Phase 1; each change is a change set, signed with the key of this devi
   backup target cancel <name>|recipients
                            cancel a change that waits (each owner alone; medium)
   backup run               a backup to each target now (an owner with a step-up)
+  approvals show           the approval requirements of each risk class, a lowering that waits
+  approvals set <class> [-step-up none|login|each-change|passkey] [-approvers 0|1|2]
+               [-role admin-or-owner|owner] [-approver-step-up …] [-waiting 72h]
+                           the requirement of a class: low, medium, high or critical (an owner; critical); the
+                           classes above it become at least as strong; a weaker table waits
+  approvals cancel         cancel the lowering that waits (each owner or admin alone; medium)
   dns record list                     the admin records of the overlay zone
   dns record add -name <name> -type A|AAAA|CNAME -value <value> [-ttl 300]
                                       <name> is relative to the zone (gitlab → gitlab.<zone>)
@@ -428,6 +434,9 @@ func adminLeaves() []adminLeaf {
 		{path: "backup target remove", setup: adminBackupTargetRemove},
 		{path: "backup target cancel", setup: adminBackupTargetCancel},
 		{path: "backup run", setup: adminBackupRun},
+		{path: "approvals show", setup: adminApprovalsShow}, // release 0.38 (plan 50)
+		{path: "approvals set", setup: adminApprovalsSet, words: []string{"low", "medium", "high", "critical"}},
+		{path: "approvals cancel", setup: adminApprovalsCancel},
 		{path: "auth show", setup: adminAuthShow},
 		{path: "auth methods", setup: adminAuthMethods, words: []string{"password", "totp", "recovery", "webauthn"}},
 		{path: "auth step-up-critical", setup: adminAuthStepUpCritical, words: []string{"any", "webauthn", "webauthn-high"}},
@@ -2543,6 +2552,80 @@ func adminBackupTargetCancel(noun, verb string) func(fs *flag.FlagSet, st *clien
 				}
 			}
 			return appliedTo(x.stdout)(st.c.Submit(st.ctx, admin.Op(&raftv1.CancelBackupTarget{Id: id})))
+		}
+	}
+}
+
+// adminApprovalsShow is admin approvals show (plan 50).
+func adminApprovalsShow(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
+	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
+		return func() error {
+			if fs.NArg() != 0 {
+				return errUsage
+			}
+			r, err := st.c.Approvals(st.ctx)
+			if err != nil {
+				return err
+			}
+			for _, l := range admin.ApprovalLines(r, time.Now()) {
+				fmt.Fprintln(x.stdout, l)
+			}
+			return nil
+		}
+	}
+}
+
+// adminApprovalsSet is admin approvals set <class> (plan 50, operation 88): the flags that are not given keep their
+// values; the classes above it become at least as strong. A weaker table waits (the review says until when).
+func adminApprovalsSet(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
+	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
+		stepUp := fs.String("step-up", "", "the step-up of the author: none, login, each-change or passkey")
+		approvers := fs.Int("approvers", -1, "the approvals of other persons: 0, 1 or 2")
+		role := fs.String("role", "", "the role of the approvers: admin-or-owner or owner")
+		approverStepUp := fs.String("approver-step-up", "", "the step-up of the approvers: none, login, each-change or passkey")
+		waiting := fs.Duration("waiting", 0, "the waiting time of a lowering (24h to 720h)")
+		return func() error {
+			class, err := nameThenFlags(fs) // as the usage shows it: the class, then the flags
+			if err != nil || *approvers > 2 {
+				return errUsage
+			}
+			cur, err := st.c.Approvals(st.ctx)
+			if err != nil {
+				return err
+			}
+			t, err := admin.EditApprovals(cur.GetActive(), class, func(q *raftv1.ApprovalRequirement) {
+				if *stepUp != "" {
+					q.StepUp = *stepUp
+				}
+				if *approvers >= 0 {
+					q.Approvers = uint32(*approvers)
+				}
+				if *role != "" {
+					q.ApproverRole = *role
+				}
+				if *approverStepUp != "" {
+					q.ApproverStepUp = *approverStepUp
+				}
+			})
+			if err != nil {
+				return err
+			}
+			if *waiting > 0 {
+				t.WaitingMs = waiting.Milliseconds()
+			}
+			return appliedTo(x.stdout)(st.c.Submit(st.ctx, admin.Op(&raftv1.SetApprovalRequirements{Requirements: t})))
+		}
+	}
+}
+
+// adminApprovalsCancel is admin approvals cancel (operation 89): each owner or admin alone.
+func adminApprovalsCancel(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
+	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
+		return func() error {
+			if fs.NArg() != 0 {
+				return errUsage
+			}
+			return appliedTo(x.stdout)(st.c.Submit(st.ctx, admin.Op(&raftv1.CancelApprovalLowering{})))
 		}
 	}
 }

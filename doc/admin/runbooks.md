@@ -237,6 +237,17 @@ admin backup show`, the TUI (tab Features) and the dashboard of the web GUI.
    it alone. Then examine the accounts of the authors: two owners approved the change (refer to "A compromised
    device").
 
+## A lowering of the approval requirements waits
+
+Signs: the alert `MagratheaApprovalsLowering`; the webhook event `approvals.lowering_pending`; the notice in `magrathea
+admin approvals show` and the review of the change set.
+
+1. `magrathea admin approvals show`: the requirements that apply now, the weaker ones that wait, the end of the
+   waiting time and the change set.
+2. `magrathea change show <change set>`: the authors and the approvers.
+3. When you do not know the change, or do not agree: `magrathea admin approvals cancel`. Each owner and each admin can
+   do it alone. Then examine the accounts of the authors (refer to "A compromised device").
+
 ## A backup is missing on the target
 
 Signs: the alert `MagratheaBackupMissing`; the audit event `backup.check_failed` of the node that checked; the
@@ -309,5 +320,6 @@ Signs: the webhook events `alert.log_diverged`, `alert.signer_refused` or `alert
 | `MagratheaBackupTooOld`, the webhook events `backup.failed`, `alert.backup_stale` | [A backup is too old](#a-backup-is-too-old) |
 | `MagratheaBackupTargetPending`, the webhook event `backup.target_pending` | [An unknown backup target waits](#an-unknown-backup-target-waits) |
 | `MagratheaBackupMissing`, the webhook event `alert.backup_missing` | [A backup is missing on the target](#a-backup-is-missing-on-the-target) |
+| `MagratheaApprovalsLowering`, the webhook event `approvals.lowering_pending` | [A lowering of the approval requirements waits](#a-lowering-of-the-approval-requirements-waits) |
 | the webhook events `alert.log_diverged`, `alert.signer_refused`, `alert.config_rollback` | [A log that differs, a signer that refuses, a rollback](#a-log-that-differs-a-signer-that-refuses-a-rollback) |
 | the webhook events `alert.old_voter`, `alert.unlogged_certificate` | [An old voter](#an-old-voter), [A compromised server node](#a-compromised-server-node) |

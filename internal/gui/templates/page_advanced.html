@@ -234,6 +234,23 @@ ratchet), also when an older node joins later (plan 23).</p>
 <form method="post" action="{{base}}/advanced/backup/run" class="inline"><button type="submit" class="secondary">Backup now</button></form>
 {{end}}{{end}}
 
+<h2 id="approvals">Approvals</h2>
+{{$al := .ApprovalLines}}{{if index .Older "approvals"}}<p class="dim">{{index .Older "approvals"}}</p>{{else}}{{with .Approvals}}
+<p class="dim">What a change set of each risk class needs. A stronger requirement applies at once; a weaker one waits for the waiting time, all owners and admins get a notice, and each of them can cancel it alone.</p>
+<pre class="status">{{range $al}}{{.}}
+{{end}}</pre>
+{{if .Pending}}<form method="post" action="{{base}}/advanced/approvals/cancel" class="inline"><button type="submit" class="secondary">Cancel the lowering</button></form>{{end}}
+{{if .Enabled}}<form method="post" action="{{base}}/advanced/approvals" class="panel">
+  <label>Risk class <select name="class"><option>low</option><option>medium</option><option selected>high</option><option>critical</option></select></label>
+  <label>Step-up of the author <select name="step_up"><option>none</option><option selected>login</option><option>each-change</option><option>passkey</option></select></label>
+  <label>Approvals of other persons <select name="approvers"><option>0</option><option selected>1</option><option>2</option></select></label>
+  <label>Role of the approvers <select name="role"><option>admin-or-owner</option><option>owner</option></select></label>
+  <label>Step-up of the approvers <select name="approver_step_up"><option>none</option><option selected>login</option><option>each-change</option><option>passkey</option></select></label>
+  <label>Waiting time of a lowering <input name="waiting" value="{{ms .Active.WaitingMs}}"></label>
+  <button type="submit">Review</button>
+</form>{{end}}
+{{end}}{{end}}
+
 <h2>Webhook</h2>
 {{if index .Older "webhook"}}<p class="dim">{{index .Older "webhook"}}</p>{{else}}
 <p class="dim">The server nodes send events (a device or a change set that waits, an access request, the SCIM brake,

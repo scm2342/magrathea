@@ -58,21 +58,22 @@ func (s *Server) adminRoutes(mux *http.ServeMux) {
 // lists is the data of the admin pages: the devices and the proposals always (for the badge), the rest for the
 // page.
 type lists struct {
-	devices  []*apiv1.Device
-	changes  []*admin.Decoded
-	users    []*apiv1.User
-	groups   []*apiv1.Group
-	audit    []*apiv1.AuditEvent
-	zone     string
-	dns      []*apiv1.DNSRecord
-	routes   []*apiv1.Route
-	exits    *apiv1.ListExitNodesResponse
-	settings *apiv1.ListSettingsResponse
-	nodes    *apiv1.ListNodesResponse // the network settings (the retention of the audit log)
-	device   string                   // the device of the effective settings (the page Settings)
-	profiles []*apiv1.Profile
-	access   *apiv1.ListAccessRequestsResponse // the page Devices (release 0.22)
-	backups  *apiv1.GetBackupStatusResponse    // the dashboard: a change of a backup target waits (plan 44 §3.3)
+	devices   []*apiv1.Device
+	changes   []*admin.Decoded
+	users     []*apiv1.User
+	groups    []*apiv1.Group
+	audit     []*apiv1.AuditEvent
+	zone      string
+	dns       []*apiv1.DNSRecord
+	routes    []*apiv1.Route
+	exits     *apiv1.ListExitNodesResponse
+	settings  *apiv1.ListSettingsResponse
+	nodes     *apiv1.ListNodesResponse // the network settings (the retention of the audit log)
+	device    string                   // the device of the effective settings (the page Settings)
+	profiles  []*apiv1.Profile
+	access    *apiv1.ListAccessRequestsResponse // the page Devices (release 0.22)
+	backups   *apiv1.GetBackupStatusResponse    // the dashboard: a change of a backup target waits (plan 44 §3.3)
+	approvals *apiv1.GetApprovalsResponse       // the dashboard: a lowering of the approval requirements waits (plan 50)
 }
 
 // fetch gets the data of a page. It asks only for what the page needs.
@@ -120,6 +121,9 @@ func (s *Server) fetch(r *http.Request, page string) (*lists, error) {
 			note("server nodes", err)
 			if b, err := s.b.BackupStatus(ctx); err == nil { // older server nodes: no item
 				l.backups = b
+			}
+			if a, err := s.b.Approvals(ctx); err == nil { // older server nodes: no item
+				l.approvals = a
 			}
 		case "audit":
 			l.audit, err = s.b.AuditEvents(ctx, s.o.Now().Add(-auditSpan))
@@ -403,7 +407,7 @@ func (s *Server) change(w http.ResponseWriter, r *http.Request, back, title, not
 // approval waits for a passkey assertion (F21).
 func (s *Server) changeReview(rv *review, title string, p Pending, who *apiv1.WhoAmIResponse) *review {
 	pp, ok := p.(PasskeyPending)
-	if ok && passkeyApproval(who.GetStepUpCritical(), rv.effects.GetRiskClass()) {
+	if ok && (passkeyApproval(who.GetStepUpCritical(), rv.effects.GetRiskClass()) || requires(rv.effects, true, "a passkey")) {
 		rv.passkeyApprove = true
 		rv.passkeyBegin = func(ctx context.Context) ([]byte, error) {
 			a, err := pp.Begin(ctx)
@@ -416,7 +420,8 @@ func (s *Server) changeReview(rv *review, title string, p Pending, who *apiv1.Wh
 			return a.Challenge(), nil
 		}
 	}
-	rv.eachChange = ok && who.GetStepUpEachChange() && !rv.passkeyApprove
+	rv.eachChange = ok && (who.GetStepUpEachChange() || requires(rv.effects, true, "a step-up for this change")) &&
+		!rv.passkeyApprove
 	rv.run = func(ctx context.Context) (result, error) {
 		s.mu.Lock()
 		a, assertion, password, code := rv.asserted, rv.assertion, rv.password, rv.code

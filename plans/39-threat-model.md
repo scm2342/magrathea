@@ -93,9 +93,12 @@ of plan 30, or the limits of the documentation).
 
 - **Entry points:** the change sets of the API.
 - **Controls:** the risk classes, the step-up, four-eyes for high and critical changes, the human approval of MCP
-  proposals (F31), the audit log with a hash chain (F22), the break-glass only with the offline root (ADR-0035).
-- **Stays:** one owner on a network without a second owner can do high changes alone after a step-up (the
-  documentation recommends two owners). The automatic backup (plan 44): two owners together can send the state,
+  proposals (F31), the audit log with a hash chain (F22), the break-glass only with the offline root (ADR-0035); the
+  approval requirements of each risk class as a ratchet (ADR-0079): stronger at once, weaker only after 72 hours with
+  a notice to all owners and admins, and each one of them can cancel it alone.
+- **Stays:** the holder of the offline root key makes the approval requirements weaker at once with break-glass (the
+  security alert; IDEA-0041). One owner on a network without a second owner can do high changes alone after a step-up
+  (the documentation recommends two owners). The automatic backup (plan 44): two owners together can send the state,
   encrypted to their recipient, to their target after the waiting time; the notice and the audit make it visible.
 
 ### A6 – One compromised server node

@@ -14,6 +14,11 @@ state of the server nodes automatically; an older binary refuses a newer state.
   (ADR-0078). One node that is not a credential node can no longer give its own key. A frontend of 0.38 sets secrets
   only after all server nodes have 0.38.
 
+- The approval requirements of each risk class (plan 50, ADR-0079): the owners make the step-up, the number of
+  approvers and their role stronger for each class (`magrathea admin approvals`, the web GUI Advanced: Approvals). A
+  stronger table applies at once; a weaker one waits 72 hours with a notice, and each owner or admin can cancel it
+  alone. The step-up settings are parts of the table: to turn one off waits too.
+
 ## 0.37.0
 
 - Server nodes and the edge as Linux packages: `magrathea-server` and `magrathea-edge`, deb and rpm, tested on

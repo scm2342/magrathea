@@ -7,6 +7,7 @@ import (
 	"time"
 
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/scm2342/magrathea/internal/admin"
@@ -45,6 +46,10 @@ func addMore(s *mcp.Server, t *tools) {
 	addRead(s, "backup_status", "The automatic backups (plan 44): the policy, the recipients, the targets with their"+
 		" location (never a secret), a change that waits for the waiting time, the newest good backup, the last upload,"+
 		" the check of a second node, and the warnings. Read only: an AI tool can not change a target.", t.backupStatus)
+	addRead(s, "approvals_status", "The approval requirements of each risk class (plan 50): the step-up of the author,"+
+		" the approvals of other persons, their role and their step-up; a lowering that waits and its end; the classes"+
+		" that the network can not satisfy. Read only: a change of the table is a proposal as each change.",
+		t.approvalsStatus)
 	addRead(s, "get_revision", "One revision of the configuration: the operations (JSON, with \"name (ID)\") and the"+
 		" operations of its rollback.", t.getRevision)
 	addRead(s, "list_own_documents", "The documents for the user of this session (plan 47): which wait, the"+
@@ -504,6 +509,52 @@ func (t *tools) backupStatus(ctx context.Context, _ none) (BackupStatus, error) 
 			bt.Pending = admin.TargetLocation(p)
 		}
 		out.Targets = append(out.Targets, bt)
+	}
+	return out, nil
+}
+
+// ApprovalRequirement is one class of approvals_status.
+type ApprovalRequirement struct {
+	Class          string `json:"class"`
+	StepUp         string `json:"step_up"`
+	Approvers      uint32 `json:"approvers"`
+	ApproverRole   string `json:"approver_role"`
+	ApproverStepUp string `json:"approver_step_up"`
+}
+
+// ApprovalsStatus is the result of approvals_status.
+type ApprovalsStatus struct {
+	Classes         []ApprovalRequirement `json:"classes"`
+	Waiting         string                `json:"waiting_time_of_a_lowering"`
+	Lowering        []ApprovalRequirement `json:"lowering_that_waits,omitempty"`
+	LoweringWaiting string                `json:"lowering_waiting_time,omitempty"`
+	LoweringUntil   string                `json:"lowering_applies_at,omitempty"`
+	LoweringBy      string                `json:"lowering_change_set,omitempty"`
+	Problems        []string              `json:"problems,omitempty"`
+	CanChange       bool                  `json:"can_change"`
+}
+
+func approvalClasses(t *raftv1.ApprovalRequirements) []ApprovalRequirement {
+	var out []ApprovalRequirement
+	for _, name := range admin.ApprovalClasses {
+		q := admin.ApprovalClass(t, name)
+		out = append(out, ApprovalRequirement{Class: name, StepUp: q.GetStepUp(), Approvers: q.GetApprovers(),
+			ApproverRole: q.GetApproverRole(), ApproverStepUp: q.GetApproverStepUp()})
+	}
+	return out
+}
+
+func (t *tools) approvalsStatus(ctx context.Context, _ none) (ApprovalsStatus, error) {
+	st, err := t.b.Approvals(ctx)
+	if err != nil {
+		return ApprovalsStatus{}, err
+	}
+	d := func(ms int64) string { return (time.Duration(ms) * time.Millisecond).String() }
+	out := ApprovalsStatus{Classes: approvalClasses(st.GetActive()), Waiting: d(st.GetActive().GetWaitingMs()),
+		Problems: st.GetProblems(), CanChange: st.GetEnabled()}
+	if p := st.GetPending(); p != nil {
+		out.Lowering, out.LoweringWaiting = approvalClasses(p), d(p.GetWaitingMs())
+		out.LoweringUntil, out.LoweringBy = timeText(st.GetPendingUntilMs()), st.GetPendingChangeSetId()
 	}
 	return out, nil
 }

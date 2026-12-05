@@ -221,6 +221,9 @@ func RiskName(e *apiv1.Effects) string {
 // ReviewLines is the text of the review of a change set (plans/19): the risk class, then the effects, indented.
 func ReviewLines(e *apiv1.Effects) []string {
 	out := []string{"Review: risk " + RiskName(e)}
+	if n := e.GetNeeds(); n != "" { // plan 50: the requirement of the class
+		out = append(out, "  Needs: "+n)
+	}
 	for _, l := range e.GetReachabilityDiff() {
 		out = append(out, "  "+l)
 	}

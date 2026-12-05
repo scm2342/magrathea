@@ -196,3 +196,18 @@ tests:
             exp_annotations:
               summary: "The newest backup of the target s3 is not on the target (the check of a second node): magrathea admin backup show."
               runbook_url: "doc/admin/runbooks.md#a-backup-is-missing-on-the-target"
+  # Plan 50: a lowering of the approval requirements that waits alerts on each node; none (0) does not.
+  - interval: 1m
+    input_series:
+      - series: 'magrathea_approvals_lowering_until_timestamp_seconds{node="n1"}'
+        values: '0 1800000000 1800000000'
+    alert_rule_test:
+      - eval_time: 0m
+        alertname: MagratheaApprovalsLowering
+      - eval_time: 2m
+        alertname: MagratheaApprovalsLowering
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: "A lowering of the approval requirements waits: each owner and admin checks it (magrathea admin approvals show) and cancels an unknown one (magrathea admin approvals cancel)."
+              runbook_url: "doc/admin/runbooks.md#a-lowering-of-the-approval-requirements-waits"

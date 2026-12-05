@@ -62,6 +62,9 @@ you set the webhook again. A secret that does not open in the sender is logged a
 | `backup.failed` | an upload to a target failed (the first failure after a good upload, then at most once each 24 hours) | the target, the node and the fixed reason |
 | `alert.backup_stale` | a server node sees that the newest good backup of a target is older than the maximum age | the node and the target |
 | `alert.backup_missing` | the check of a second node did not find the newest backup on a target | the target, the node and the object name |
+| `approvals.lowering_pending` | a lowering of the approval requirements waits for the waiting time; the webhook can select the kinds `approvals.*` only when all server nodes have the feature `check/approval-requirements` | the end of the waiting time, and the author |
+| `approvals.lowering_active` | the waiting time ended: the weaker requirements apply | none |
+| `approvals.lowering_cancelled` | an owner or an admin cancelled the lowering | the user |
 | `alert.unlogged_certificate` | a server node saw a certificate that is not in an issue log | the certificate (the start of its fingerprint; its name, not verified) and the node |
 | `alert.log_diverged` | a server node refuses a log that differs from its own | the node |
 | `alert.old_voter` | a server node is an old voter and stops its Raft ([Runbooks](runbooks.md#an-old-voter)) | the node |

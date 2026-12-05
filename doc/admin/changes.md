@@ -64,6 +64,49 @@ server node gives another change set for the ID, the frontend refuses ("changed 
 `magrathea change approve` shows the review of the change set that it signs, and refuses a change set with another
 ID.
 
+## Approval requirements
+
+The owners can make the rules of each risk class stronger. A **requirement** of a class has four parts:
+
+| Part | Values (weak to strong) | The rules above |
+|------|-------------------------|-----------------|
+| The step-up of the author | `none`, `login` (a login in the last 10 minutes), `each-change` (the password and the TOTP code, or a passkey, for this change set), `passkey` (in the approval) | low `none`; medium to critical `login` |
+| The approvals of other persons | 0, 1, 2 | high and critical: 1, only when the network has two or more owners and admins |
+| The role of the approvers | `admin-or-owner`, `owner` | `admin-or-owner` (the owner rule for its changes) |
+| The step-up of the approvers | as the step-up of the author | as the author |
+
+A value above the rules is absolute: for example 1 approver at medium needs a second person also in a network with
+few owners and admins. The rules above are the floor: a requirement can not be weaker. A higher class is never weaker
+than a lower class: `set` makes the classes above it at least as strong.
+
+```sh
+magrathea admin approvals show
+magrathea admin approvals set high -approvers 2 -approver-step-up passkey
+magrathea admin approvals set critical -role owner -waiting 168h
+magrathea admin approvals cancel
+```
+
+- **Stronger:** a table that is stronger or equal in each part is a critical change under the requirements that
+  apply before it. It applies at once.
+- **Weaker (a lowering):** a table that is weaker in one part, or has a shorter waiting time, is a critical change
+  under the requirements before it. Then it **waits** for the waiting time (default 72 hours, 24 to 720 hours; the
+  time of the voters, not the clock of one node). All owners and admins see a notice: `admin approvals show`, the
+  dashboard of the web GUI, the TUI (tab Features), the webhook event `approvals.lowering_pending` and the alert
+  `MagratheaApprovalsLowering`. **Each owner or admin can cancel it alone** (`admin approvals cancel`: the step-up of
+  medium and no second person, also under a stronger table). A new table replaces a lowering that waits.
+- **Break-glass** with the offline root replaces the approvers and the waiting time: a lowering applies at once, and
+  all admins see the security alert. Keep the root key away from the daily admins.
+- **Guards:** a table that the network can not satisfy (more approvers than the owners and admins of the role, minus
+  the author; a passkey that too few owners and admins have), or a change of the users (a role, a disable, a removal)
+  after which a class can not be satisfied, does not apply with approvals: the review shows a warning, and the change
+  set waits as a proposal. Add the persons first, or approve it with break-glass.
+- The settings `auth step-up-critical` and `auth step-up-each-change` (refer to [Users and
+  authentication](users.md#step-up-policies)) set the step-up parts of all classes. To turn one off is a lowering: it
+  waits.
+- The review of each change set shows what its class needs ("Needs: step-up + two more owners or admins").
+- The table can change when all server nodes have the feature `check/approval-requirements` (refer to [Server
+  nodes](server-nodes.md#upgrade)). Before it, the rules above and the step-up settings apply as they are.
+
 ## Revisions and rollback
 
 ```sh

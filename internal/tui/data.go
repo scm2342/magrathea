@@ -42,6 +42,7 @@ type Backend interface {
 	// Features returns the feature gate, the device features and the versions (release 0.19, plan 33).
 	Features(ctx context.Context) (*apiv1.ListFeaturesResponse, error)
 	BackupStatus(ctx context.Context) (*apiv1.GetBackupStatusResponse, error) // release 0.37 (plan 44 §3.10)
+	Approvals(ctx context.Context) (*apiv1.GetApprovalsResponse, error)       // release 0.38 (plan 50)
 	// Paths returns the live paths between the hosts (release 0.27, plan 34, level 4).
 	Paths(ctx context.Context) (*apiv1.ListPathsResponse, error)
 	// Prepare asks the node for the review of the operations (PreviewChangeSet).
@@ -101,23 +102,24 @@ func canRead(roles []string) bool {
 
 // snapshot is the data of one refresh. A nil field was not fetched; the model keeps its old value.
 type snapshot struct {
-	at      time.Time
-	who     *apiv1.WhoAmIResponse
-	status  *localv1.GetStatusResponse
-	debug   *localv1.GetDebugResponse
-	devices []*apiv1.Device
-	nodes   *apiv1.ListNodesResponse
-	changes []*admin.Decoded
-	users   []*apiv1.User
-	groups  []*apiv1.Group
-	policy  *apiv1.GetPolicyResponse
-	feats   *apiv1.ListFeaturesResponse
-	backups *apiv1.GetBackupStatusResponse // the tab Features (plan 44 §3.10)
-	paths   *apiv1.ListPathsResponse
-	audit   []*apiv1.AuditEvent
-	fetched map[string]bool // the names of the fetched lists (an empty list is also fetched)
-	err     error           // the first error
-	noAuth  bool            // the server wants a (new) login
+	at        time.Time
+	who       *apiv1.WhoAmIResponse
+	status    *localv1.GetStatusResponse
+	debug     *localv1.GetDebugResponse
+	devices   []*apiv1.Device
+	nodes     *apiv1.ListNodesResponse
+	changes   []*admin.Decoded
+	users     []*apiv1.User
+	groups    []*apiv1.Group
+	policy    *apiv1.GetPolicyResponse
+	feats     *apiv1.ListFeaturesResponse
+	backups   *apiv1.GetBackupStatusResponse // the tab Features (plan 44 §3.10)
+	approvals *apiv1.GetApprovalsResponse    // the tab Features (plan 50)
+	paths     *apiv1.ListPathsResponse
+	audit     []*apiv1.AuditEvent
+	fetched   map[string]bool // the names of the fetched lists (an empty list is also fetched)
+	err       error           // the first error
+	noAuth    bool            // the server wants a (new) login
 }
 
 // auditSpan is the time span of the audit view.
@@ -185,6 +187,7 @@ func fetch(ctx context.Context, b Backend, t tab, now time.Time) *snapshot {
 		s.feats, err = b.Features(ctx)
 		note("features", err)
 		s.backups, _ = b.BackupStatus(ctx) // older server nodes: no section
+		s.approvals, _ = b.Approvals(ctx)  // older server nodes: no section
 	case tabPaths:
 		s.paths, err = b.Paths(ctx)
 		note("paths", err)

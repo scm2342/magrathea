@@ -41,6 +41,8 @@ func (s *Server) advancedRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /advanced/backup/target/{id}/{action}", s.backupTargetAction) // remove, cancel
 	mux.HandleFunc("POST /advanced/backup/policy", s.backupPolicy)
 	mux.HandleFunc("POST /advanced/backup/run", s.backupRun)
+	mux.HandleFunc("POST /advanced/approvals", s.approvalsSet) // release 0.38 (plan 50)
+	mux.HandleFunc("POST /advanced/approvals/cancel", s.approvalsCancel)
 	mux.HandleFunc("POST /advanced/webhook", s.webhookSet)           // release 0.33 (plan 41 §2.3)
 	mux.HandleFunc("POST /advanced/webhook/remove", s.webhookRemove) // release 0.33
 	mux.HandleFunc("POST /advanced/unmanaged/gate", s.unmanagedGate)
@@ -49,10 +51,12 @@ func (s *Server) advancedRoutes(mux *http.ServeMux) {
 }
 
 type advancedView struct {
-	Webhook      *apiv1.GetWebhookResponse      // release 0.33 (plan 41 §2.3)
-	Backups      *apiv1.GetBackupStatusResponse // release 0.37 (plan 44 §3.10)
-	BackupLines  []string
-	WebhookKinds []string
+	Webhook       *apiv1.GetWebhookResponse      // release 0.33 (plan 41 §2.3)
+	Backups       *apiv1.GetBackupStatusResponse // release 0.37 (plan 44 §3.10)
+	BackupLines   []string
+	Approvals     *apiv1.GetApprovalsResponse // release 0.38 (plan 50)
+	ApprovalLines []string
+	WebhookKinds  []string
 	// Older: the sections (oidc, edge) whose calls the server nodes do not have yet, with the note.
 	Older                     map[string]string
 	OfflineRoot               bool
@@ -175,6 +179,11 @@ func (s *Server) advancedPage(w http.ResponseWriter, r *http.Request) {
 		section("backups", err)
 		if v.Backups != nil {
 			v.BackupLines = admin.BackupLines(v.Backups, s.o.Now())
+		}
+		v.Approvals, err = s.b.Approvals(ctx)
+		section("approvals", err)
+		if v.Approvals != nil {
+			v.ApprovalLines = admin.ApprovalLines(v.Approvals, s.o.Now())
 		}
 		ps, err := s.b.Profiles(ctx)
 		section("profiles", err)
@@ -897,4 +906,48 @@ func (s *Server) backupRun(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	redirect(w, r, back, "The leader makes a backup to each target in the next minute.")
+}
+
+// approvalsSet sets the requirement of one class (as magrathea admin approvals set; an owner; critical): the classes
+// above it become at least as strong; a weaker table waits for the waiting time (plan 50).
+func (s *Server) approvalsSet(w http.ResponseWriter, r *http.Request) {
+	const back = "/advanced#approvals"
+	if err := r.ParseForm(); err != nil {
+		fail(w, r, back, err.Error())
+		return
+	}
+	var cur *apiv1.GetApprovalsResponse
+	if err := s.do(r, func(ctx context.Context) (err error) { cur, err = s.b.Approvals(ctx); return err }); err != nil {
+		fail(w, r, back, "The approval requirements: "+err.Error())
+		return
+	}
+	approvers, err := strconv.Atoi(r.PostFormValue("approvers"))
+	if err != nil || approvers < 0 || approvers > 2 {
+		fail(w, r, back, "The approvers: 0, 1 or 2; nothing changed.")
+		return
+	}
+	class := r.PostFormValue("class")
+	t, err := admin.EditApprovals(cur.GetActive(), class, func(q *raftv1.ApprovalRequirement) {
+		q.StepUp, q.ApproverStepUp = r.PostFormValue("step_up"), r.PostFormValue("approver_step_up")
+		q.Approvers, q.ApproverRole = uint32(approvers), r.PostFormValue("role")
+	})
+	if err != nil {
+		fail(w, r, back, err.Error())
+		return
+	}
+	if d, err := time.ParseDuration(strings.TrimSpace(r.PostFormValue("waiting"))); err == nil {
+		t.WaitingMs = d.Milliseconds()
+	} else {
+		fail(w, r, back, "The waiting time: a duration (for example 72h); nothing changed.")
+		return
+	}
+	s.change(w, r, back, "The approval requirements of the class "+class, "Critical. The classes above it become at "+
+		"least as strong. A weaker table waits for the waiting time; each owner or admin can cancel it.",
+		admin.Op(&raftv1.SetApprovalRequirements{Requirements: t}))
+}
+
+// approvalsCancel cancels the lowering that waits (each owner or admin alone; medium).
+func (s *Server) approvalsCancel(w http.ResponseWriter, r *http.Request) {
+	s.change(w, r, "/advanced#approvals", "Cancel the lowering of the approval requirements",
+		"Medium: each owner or admin alone. The requirements that apply now stay.", admin.Op(&raftv1.CancelApprovalLowering{}))
 }

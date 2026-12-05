@@ -103,7 +103,10 @@ func (s *Server) dropReview(id string) {
 // needsStepUp: a change of class medium or higher needs a valid step-up (plans/19), with a margin, so that the
 // step-up is still valid when the node applies the change set (as the TUI).
 func needsStepUp(e *apiv1.Effects, who *apiv1.WhoAmIResponse, now time.Time, anyMethod bool) bool {
-	if e.GetRiskClass() < apiv1.RiskClass_RISK_CLASS_MEDIUM {
+	switch n := e.GetNeeds(); {
+	case n != "" && strings.HasPrefix(n, "no step-up"): // plan 50: the requirement of the class
+		return false
+	case n == "" && e.GetRiskClass() < apiv1.RiskClass_RISK_CLASS_MEDIUM:
 		return false
 	}
 	if !anyMethod && passkeyOnly(e, who) && !slices.Contains(who.GetSession().GetStepUpAuth(), "webauthn") {

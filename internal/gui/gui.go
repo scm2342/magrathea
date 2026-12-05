@@ -71,6 +71,8 @@ type Backend interface {
 	BackupStatus(ctx context.Context) (*apiv1.GetBackupStatusResponse, error)
 	BackupTargetOp(ctx context.Context, t *raftv1.BackupTarget, secret []byte) (*raftv1.Operation, error)
 	RunBackup(ctx context.Context) error
+	// The approval requirements of each risk class (release 0.38, plan 50).
+	Approvals(ctx context.Context) (*apiv1.GetApprovalsResponse, error)
 	// SendLeave sends the self-revocation text of a device (P-12); alreadyRevoked: nothing changed.
 	SendLeave(ctx context.Context, text string) (alreadyRevoked bool, err error)
 	// The debug mode (release 0.17): the session of this device, and the queries of a debugger.
