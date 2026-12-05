@@ -2,7 +2,7 @@
 
 The owner wants a soft release (2026-12-05): not public yet, for friends and other early users, but set up as a
 public project (hosting, packages, the documentation, the security contact). This plan gives the releases to it and
-the gate. The decisions are questions 356 to 360, 362, 364 and 366; the open points are questions 361, 363 and 365.
+the gate. The decisions are questions 356 to 366.
 
 ## 1. Goals
 
@@ -16,13 +16,13 @@ the gate. The decisions are questions 356 to 360, 362, 364 and 366; the open poi
 
 | Release | Content | Plans |
 |---------|---------|-------|
-| 0.37 | Server nodes as packages on Debian, Ubuntu and Fedora (VM tests on the images of these distributions, the update path); the automatic encrypted backups; the flaky tests of the check | 42 (new steps), 44 |
+| 0.37 | Server nodes and the edge as packages on Debian, Ubuntu and Fedora (VM tests on the images of these distributions, the update path); the automatic encrypted backups (spool, S3, WebDAV); the flaky tests of the check | 42 (new steps), 44 |
 | 0.38 | The public setup: the hosting on GitHub, the bot for the dependency updates, a check of each change, the signed package repositories, the files of a public project | 09, this plan §4 |
 | 0.39 | macOS: the agent and the tray, a Homebrew tap (not notarized) | 09, ADR-0030, ADR-0011 |
 | 0.40 | The declarative configuration; the notices and grants of plan 47 (steps c to g) | 43, 47 |
 | later | Windows; FreeBSD (phase 8b moves after the soft release); OpenTofu (plan 45) | 45 |
 
-The soft release follows release 0.39 or 0.40 (question 365).
+The soft release follows release 0.40 (question 365).
 
 ## 3. Release 0.37: server nodes on other distributions, the backups
 
@@ -32,7 +32,7 @@ The soft release follows release 0.39 or 0.40 (question 365).
   package `magrathea`; a device does not get the server units), with the VM tests of
   plan 42 §2.5 on the images of Debian 13, Ubuntu 24.04 and Fedora 43: the installation, `server init`, a second
   server node, the join of a device, the update of a package to a second build, the removal.
-- The edge stays the Helm chart and `magrathea install -server` (question 361).
+- The package `magrathea-edge` (question 361), with its VM test on a distribution image; the Helm chart stays.
 - Plan 44 (ADR-0074): the automatic encrypted backups to targets: the spool, S3 and WebDAV (question 362).
 - The flaky tests of the round SR-2026-12-05 (E-07 of plan 30): `TestStepAfterRefusedRenewal`, `edge-k3s`,
   `TestParallelPreviews`.
@@ -41,9 +41,9 @@ The soft release follows release 0.39 or 0.40 (question 365).
 
 - The hosting: GitHub (question 356; question 17), a private repository with invited users until the soft release,
   then public (question 366). The app ID `io.github.scm2342.magrathea` stays (AppStream, Android). The private Gitea
-  becomes a mirror or goes (question 363).
-- The bot for the dependency updates: Renovate or Dependabot (question 363); the Go modules, the Gradle dependencies of
-  the app, the flake inputs (Nix), the CI files. Each update is a change with the check, never an automatic merge of a
+  becomes a read-only mirror until the first release from GitHub, then it goes (question 363).
+- The bot for the dependency updates: Renovate (question 363); the Go modules, the Gradle dependencies of the app,
+  the flake inputs (Nix), the CI files. Each update is a change with the check, never an automatic merge of a
   change of the state machine or of the cryptography.
 - A check of each change (question 364): GitHub runs the fast checks (the build, the unit tests, the lint,
   `govulncheck`); the full `check` with the VM tests stays on the machine of the owner before a push, as today.

@@ -1204,21 +1204,24 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      (`magrathea install -server` after the package)? **Recommendation:** a separate package: a device does not get
      the units of a server, and the update of a server node is the update of its package. **Decision (2026-12-05, the
      owner):** a separate package `magrathea-server` (the recommendation).
-361. The edge on the distributions (48 §3): a package too, or the Helm chart and `magrathea install -server` as today?
-     **Recommendation:** as today (the edge usually runs in a cluster); a package later on request.
+361. ~~The edge on the distributions~~ (48 §3): a package too, or the Helm chart and `magrathea install -server` as
+     today? **Recommendation:** as today (the edge usually runs in a cluster); a package later on request. **Decision
+     (2026-12-05, the owner):** a package `magrathea-edge` too, in release 0.37, with its VM test on a distribution.
 362. ~~The order of the targets~~ of the automatic backups (48 §3, plan 44): **Recommendation:** the spool (a directory)
      and S3 in release 0.37, WebDAV later. **Decision (2026-12-05, the owner):** all three (the spool, S3 and WebDAV) in
      release 0.37.
-363. The bot and the Gitea (48 §4): Renovate or Dependabot; the private Gitea as a read-only mirror, or no Gitea?
+363. ~~The bot and the Gitea~~ (48 §4): Renovate or Dependabot; the private Gitea as a read-only mirror, or no Gitea?
      **Recommendation:** Renovate (it updates the flake inputs and the Gradle dependencies, Dependabot not all of them);
-     the Gitea as a read-only mirror until the first release from GitHub, then no Gitea.
+     the Gitea as a read-only mirror until the first release from GitHub, then no Gitea. **Decision (2026-12-05, the
+     owner):** the recommendation.
 364. ~~The check of each change~~ (48 §4, ADR-0034): the full `check` needs KVM. **Recommendation:** on each change the
      fast checks (the build, the unit tests, the lint, `govulncheck`) on the runners of GitHub; the full `check` with
      the VM tests on a runner of the owner with KVM (a self-hosted runner, only for changes of members) or with
      `check-remote` on nixbuild.net, before a merge into `main`; a new ADR replaces ADR-0034. **Decision (2026-12-05,
      the owner):** only local, as today: GitHub runs the fast checks of each change; the full `check` stays on the
      machine of the owner before a push. ADR-0034 gets an addition (the fast checks on GitHub), no new ADR.
-365. When is the soft release (48 §2)? **Recommendation:** after release 0.39 (macOS); plans 43 and 47 follow in 0.40.
+365. ~~When is the soft release~~ (48 §2)? **Recommendation:** after release 0.39 (macOS); plans 43 and 47 follow in
+     0.40. **Decision (2026-12-05, the owner):** after release 0.40 (with the declarative configuration and plan 47).
 366. ~~The visibility before the soft release~~ (48 §4): a public repository from release 0.38, or a private repository
      with invited users until the soft release? **Recommendation:** private with invited users until the soft release
      (the setup is the same as for a public project: the bot, the check, the advisories); public at the soft release.
