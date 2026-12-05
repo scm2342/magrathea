@@ -1222,6 +1222,8 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      machine of the owner before a push. ADR-0034 gets an addition (the fast checks on GitHub), no new ADR.
 365. ~~When is the soft release~~ (48 §2)? **Recommendation:** after release 0.39 (macOS); plans 43 and 47 follow in
      0.40. **Decision (2026-12-05, the owner):** after release 0.40 (with the declarative configuration and plan 47).
+     **Changed (2026-12-05, the owner):** the soft release after release 0.39 (macOS), before the declarative
+     configuration (0.40).
 366. ~~The visibility before the soft release~~ (48 §4): a public repository from release 0.38, or a private repository
      with invited users until the soft release? **Recommendation:** private with invited users until the soft release
      (the setup is the same as for a public project: the bot, the check, the advisories); public at the soft release.
@@ -1316,7 +1318,7 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      steps c, d and e; 0.41 has plan 47 steps f and g (role attestations, access reviews, break-glass reasons: the
      governance of organizations, not of friends); the soft release stays after 0.40. **Decision (2026-12-05, the
      owner):** the recommendation (0.40: plan 43 and plan 47 steps c, d, e; 0.41: steps f and g; the soft release after
-     0.40).
+     0.40). The soft release moved before 0.40 (question 365, changed).
 384. ~~The device features of the grants of plan 47 and question 346~~: by question 346 a device feature enables by
      itself; then 0.40 locks out the older agents (also the macOS agents of 0.39) in networks without grants.
      **Recommendation:** these features stay held until the first document of their type is published. **Decision

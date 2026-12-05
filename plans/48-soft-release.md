@@ -1,4 +1,4 @@
-# 48 – The way to the soft release (releases 0.37 to 0.40)
+# 48 – The way to the soft release (releases 0.37 to 0.39)
 
 The owner wants a soft release (2026-12-05): not public yet, for friends and other early users, but set up as a
 public project (hosting, packages, the documentation, the security contact). This plan gives the releases to it and
@@ -20,11 +20,12 @@ the gate. The decisions are questions 356 to 366; the questions of the design of
 | 0.37 | Server nodes and the edge as packages on Debian, Ubuntu and Fedora (VM tests on the images of these distributions, the update path); the automatic encrypted backups (spool, S3, WebDAV); the flaky tests of the check | 42 (new steps), 44 |
 | 0.38 | The public setup: the hosting on GitHub, the bot for the dependency updates, a check of each change, the files of a public project (the package repositories with the soft release, question 374) | 09, this plan §4 |
 | 0.39 | macOS: the agent and the tray, a Homebrew tap (not notarized) | 09, ADR-0030, ADR-0011 |
-| 0.40 | The declarative configuration (with the documents of the admins, question 382); plan 47 steps c, d and e (the notices, the debug grant, the carrier grant) | 43, 47 |
-| 0.41 | Plan 47 steps f and g (role attestations, access reviews, break-glass reasons; question 383), after the soft release | 47 |
+| 0.40 | After the soft release: the declarative configuration (with the documents of the admins, question 382); plan 47 steps c, d and e (the notices, the debug grant, the carrier grant) | 43, 47 |
+| 0.41 | Plan 47 steps f and g (role attestations, access reviews, break-glass reasons; question 383) | 47 |
 | later | Windows; FreeBSD (phase 8b moves after the soft release); OpenTofu (plan 45) | 45 |
 
-The soft release follows release 0.40 (question 365).
+The soft release follows release 0.39 (macOS), before the declarative configuration (question 365, changed by the owner
+on 2026-12-05).
 
 ## 3. Release 0.37: server nodes on other distributions, the backups
 

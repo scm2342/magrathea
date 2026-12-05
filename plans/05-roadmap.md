@@ -458,9 +458,10 @@ Not public yet, for friends and other early users, but set up as a public projec
 - Release 0.38: the public setup on GitHub (the bot for the dependency updates, the check of each change, the signed
   package repositories, the files of a public project).
 - Release 0.39: macOS (the agent and the tray, a Homebrew tap, not notarized).
-- Release 0.40: the declarative configuration (plan 43) and plan 47 steps c, d and e; release 0.41 (after the soft
-  release): plan 47 steps f and g.
-- The soft release after release 0.40. The gate: a security round, the long tests, a test of the installation from the
+- The soft release after release 0.39 (question 365, changed).
+- After the soft release: release 0.40, the declarative configuration (plan 43) and plan 47 steps c, d and e; release
+  0.41, plan 47 steps f and g.
+- The gate of the soft release: a security round, the long tests, a test of the installation from the
   public channels. FreeBSD (phase 8b) and Windows after the soft release.
 
 ## Designed, without a release (2026-12-04)
