@@ -189,6 +189,21 @@ func TestApprovalRequirements(t *testing.T) {
 	if got := ClassRequirement(n.table(), RiskHigh).GetApprovers(); n.state(id) != "applied" || got != 1 {
 		t.Fatalf("break-glass: %s, %d approvers", n.state(id), got)
 	}
+
+	// The role owner at the floor value (one approver): with two owners, the approval of an admin is not enough.
+	if s := n.approveAll(set(tableWith(1, ApproverOwner)), bob); s != "applied" {
+		t.Fatalf("the role owner: %s", s)
+	}
+	data, id = n.propose(n.owner, ops(&raftv1.SetUserState{UserId: carol.user, State: "disabled"}), v2{stepUp: true})
+	mustApply(t, n.apply(data))
+	mustApply(t, n.apply(n.decide(bob, id, raftv1.Approval_DECISION_APPROVE, true, n.now)))
+	if n.state(id) != "proposed" {
+		t.Fatalf("a high change with the approval of an admin: %s", n.state(id))
+	}
+	mustApply(t, n.apply(n.decide(owner2, id, raftv1.Approval_DECISION_APPROVE, true, n.now)))
+	if n.state(id) != "applied" {
+		t.Fatalf("a high change with the approval of the second owner: %s", n.state(id))
+	}
 }
 
 // TestApprovalRequirementsGate: without the gate, operation 88 waits for the nodes, and the step-up settings keep their

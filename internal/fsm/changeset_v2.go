@@ -282,15 +282,16 @@ func settle(ctx context.Context, a *apply, in *csInput, recorded, fresh []approv
 			}
 		}
 	}
+	needed, ownersOnly := neededApprovers(req, rv.Risk, fe)
 	others := fe.others
-	if req.GetApproverRole() == ApproverOwner {
+	if ownersOnly {
 		others = fe.otherOwners
 	}
 	// A change set applies only with the approval of its author (plans/22: a proposal without approvals waits for
 	// the author; another admin can not apply it alone). Break-glass (ADR-0035): a root approval replaces the second
 	// owner or admin.
 	authorApproved := slices.ContainsFunc(all, func(ap approval) bool { return ap.user == in.author })
-	sufficient := authorApproved && (others >= neededApprovers(req, rv.Risk, fe) || breakGlass) &&
+	sufficient := authorApproved && (others >= needed || breakGlass) &&
 		!(second && fe.owners < 2 && !breakGlass)
 	if !sufficient || c.signing {
 		_, err := a.tx.ExecContext(ctx, `ROLLBACK TO settle`)
@@ -413,8 +414,9 @@ type fourEyes struct {
 	required  bool // the network has two or more active owners or admins
 	approvers int  // approvals of active owners or admins
 	owners    int  // approvals of active owners (the owner rule, plan 44 §3.2)
-	// The approvals of active owners or admins other than the author, and of owners other than the author (plan 50).
-	others, otherOwners int
+	// The approvals of active owners or admins other than the author, and of owners other than the author, and the
+	// active owners of the network (plan 50).
+	others, otherOwners, networkOwners int
 }
 
 func fourEyesBefore(ctx context.Context, a *apply, networkID, author string, approvals []approval) (fourEyes, error) {
@@ -422,7 +424,11 @@ func fourEyesBefore(ctx context.Context, a *apply, networkID, author string, app
 	if err != nil {
 		return fourEyes{}, err
 	}
-	f := fourEyes{required: n >= 2}
+	no, err := owners(ctx, a, networkID)
+	if err != nil {
+		return fourEyes{}, err
+	}
+	f := fourEyes{required: n >= 2, networkOwners: no}
 	for _, ap := range approvals {
 		var state string
 		if err := a.tx.QueryRowContext(ctx, `SELECT state FROM users WHERE id = ?`, ap.user).Scan(&state); err != nil {

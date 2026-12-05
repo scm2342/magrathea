@@ -355,17 +355,20 @@ func setsTable(ops []*raftv1.Operation) bool {
 	return false
 }
 
-// neededApprovers is the number of approvals of other persons that q needs: a value above the floor of the class
-// always; the floor value (1 at high and critical) only when the network has two or more active owners and admins.
-func neededApprovers(q *raftv1.ApprovalRequirement, r Risk, fe fourEyes) int {
+// neededApprovers is the number of approvals of other persons that q needs, and whether they must be owners: a value
+// above the floor of the class always; the floor value (1 at high and critical) only when the network has two or more
+// active owners and admins (as plans/19). With the role owner, the floor value needs an owner when the network has two
+// or more owners, else an owner or admin (as the owner rule, plan 44 §3.2).
+func neededApprovers(q *raftv1.ApprovalRequirement, r Risk, fe fourEyes) (int, bool) {
 	n := int(q.GetApprovers())
+	owner := q.GetApproverRole() == ApproverOwner
 	if n > int(floorRequirement(r).GetApprovers()) {
-		return n
+		return n, owner
 	}
-	if n > 0 && !fe.required {
-		return 0
+	if n == 0 || !fe.required {
+		return 0, false
 	}
-	return n
+	return n, owner && fe.networkOwners >= 2
 }
 
 // approvalProblems are the classes of t that the network can not satisfy (plan 50 §5): more approvers (above the
