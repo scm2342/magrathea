@@ -52,6 +52,7 @@ Magrathea runs on the lighthouses. Thus, it has the same resilience as Nebula.
 | [45-opentofu.md](45-opentofu.md) | OpenTofu (IDEA-0036): a provider for the network document (plan 43) as a second Go module, and a module for server nodes and the edge; no release set |
 | [46-web-gui-in-the-android-app.md](46-web-gui-in-the-android-app.md) | The web GUI in the Android app (IDEA-0037): a loopback server only for the WebView of the app; release 0.35 |
 | [47-consent-documents.md](47-consent-documents.md) | Consent documents (IDEA-0038): terms of use, notices, grants (debug grants), attestations, the gate "restricted"; steps a and b in release 0.35 |
+| [48-soft-release.md](48-soft-release.md) | The way to the soft release: releases 0.37 to 0.40 (servers on other distributions, backups, the public setup on GitHub, macOS, plans 43 and 47), the gate |
 | [29-frontends-on-more-devices.md](29-frontends-on-more-devices.md) | Frontends on more devices (Phase 6, releases 0.11 and later): the local web GUI, passkeys, Android admin functions, debug mode |
 
 Decisions are in [`../adr/`](../adr/README.md). Ideas for a later time are in [`../ideas/`](../ideas/README.md).

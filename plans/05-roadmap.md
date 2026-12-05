@@ -451,6 +451,17 @@ simple and advanced mode, the posture report and the DNS mode `full` (done).
 - E-04 and E-05 of SR-2026-12-04 (plan 30); a security round before the release.
 - Done (2026-12-04): S-109 and S-110 (`magrathea gui`, plan 30); the upgrade test from v0.34.0.
 
+## The soft release (plan 48, questions 356 to 366; the owner, 2026-12-05)
+Not public yet, for friends and other early users, but set up as a public project.
+- Release 0.37: the server nodes as packages on Debian, Ubuntu and Fedora; the automatic backups (plan 44); the flaky
+  tests.
+- Release 0.38: the public setup on GitHub (the bot for the dependency updates, the check of each change, the signed
+  package repositories, the files of a public project).
+- Release 0.39: macOS (the agent and the tray, a Homebrew tap, not notarized).
+- Release 0.40: the declarative configuration (plan 43) and plan 47 steps c to g.
+- The gate: a security round, the long tests, a test of the installation from the public channels. FreeBSD (phase 8b)
+  and Windows after the soft release.
+
 ## Designed, without a release (2026-12-04)
 The owner promoted IDEA-0034 to IDEA-0038 to designs (questions 317 to 328). A release decision places them later.
 Plan 46 and plan 47 steps a and b went into release 0.35 (question 344).

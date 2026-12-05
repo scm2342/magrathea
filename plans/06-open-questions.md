@@ -27,8 +27,9 @@
     can turn it off (refer to 03).
 16. ~~Signing accounts~~: **Decision:** plan these platforms, but delay them until the purchase (refer to 09,
     ADR-0011).
-17. **Repository hosting**: **Decision:** a hosted service at a later stage (ADR-0012). Open: which service? **Time
-    (2026-12-03, the owner, question 303):** select the service at the publication, with the move to GitHub.
+17. ~~Repository hosting~~: **Decision:** a hosted service at a later stage (ADR-0012). **Time (2026-12-03, the owner,
+    question 303):** select the service at the publication, with the move to GitHub. **Decision (2026-12-05, the
+    owner, question 356):** GitHub, for the soft release (release 0.38, plan 48).
 18. ~~Self-update from the cluster~~: **Decision:** yes, for tarball installations. Only the release key signs the
     binaries (refer to 09).
 19. ~~Order of the stage 3 platforms~~: **Decision:** macOS, Windows, FreeBSD, then OpenBSD and NetBSD (ADR-0030).
@@ -1185,3 +1186,35 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      **Decision by the agent (auto mode, SR-2026-12-05):** all in release 0.36 on `main`, no patch release
      (classification §6: a high finding in code that is not released goes into the release that brings the code; a low
      finding with a small and safe fix into the next minor release).
+
+### Questions of the soft release (48; the owner, 2026-12-05)
+
+356. ~~The hosting of the soft release~~ (48 §4, question 17): **Decision (2026-12-05, the owner):** GitHub (the
+     recommendation of the agent). The app ID `io.github.scm2342.magrathea` stays.
+357. ~~macOS~~ (48 §5, ADR-0011, ADR-0030): **Decision (2026-12-05, the owner):** the owner has a Mac for the tests; no
+     Apple Developer Program yet: an unsigned build through a Homebrew tap; notarization after the purchase.
+358. ~~The first release~~ (48 §2): **Decision (2026-12-05, the owner):** 0.37 the server nodes on other distributions
+     and the automatic backups; 0.38 the public setup; 0.39 macOS; 0.40 plans 43 and 47 (the recommendation of the
+     agent). FreeBSD (phase 8b) and Windows after the soft release.
+359. ~~The gate of the soft release~~ (48 §6): **Decision (2026-12-05, the owner):** a security round, the long tests,
+     and a test of the installation from the public channels. Not in the gate: a website of the documentation, the
+     external review, exit tests on real hosts.
+360. The server node in the packages (48 §3): a separate package `magrathea-server` (the units of the server, the
+     signer and the Nebula of the server; it needs the package `magrathea`), or a role of the package `magrathea`
+     (`magrathea install -server` after the package)? **Recommendation:** a separate package: a device does not get
+     the units of a server, and the update of a server node is the update of its package.
+361. The edge on the distributions (48 §3): a package too, or the Helm chart and `magrathea install -server` as today?
+     **Recommendation:** as today (the edge usually runs in a cluster); a package later on request.
+362. The order of the targets of the automatic backups (48 §3, plan 44): **Recommendation:** the spool (a directory)
+     and S3 in release 0.37, WebDAV later.
+363. The bot and the Gitea (48 §4): Renovate or Dependabot; the private Gitea as a read-only mirror, or no Gitea?
+     **Recommendation:** Renovate (it updates the flake inputs and the Gradle dependencies, Dependabot not all of them);
+     the Gitea as a read-only mirror until the first release from GitHub, then no Gitea.
+364. The check of each change (48 §4, ADR-0034): the full `check` needs KVM. **Recommendation:** on each change the
+     fast checks (the build, the unit tests, the lint, `govulncheck`) on the runners of GitHub; the full `check` with
+     the VM tests on a runner of the owner with KVM (a self-hosted runner, only for changes of members) or with
+     `check-remote` on nixbuild.net, before a merge into `main`; a new ADR replaces ADR-0034.
+365. When is the soft release (48 §2)? **Recommendation:** after release 0.39 (macOS); plans 43 and 47 follow in 0.40.
+366. The visibility before the soft release (48 §4): a public repository from release 0.38, or a private repository
+     with invited users until the soft release? **Recommendation:** private with invited users until the soft release
+     (the setup is the same as for a public project: the bot, the check, the advisories); public at the soft release.

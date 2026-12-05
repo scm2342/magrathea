@@ -1,0 +1,71 @@
+# 48 – The way to the soft release (releases 0.37 to 0.40)
+
+The owner wants a soft release (2026-12-05): not public yet, for friends and other early users, but set up as a
+public project (hosting, packages, the documentation, the security contact). This plan gives the releases to it and
+the gate. The decisions are questions 356 to 359; the open points are questions 360 to 366.
+
+## 1. Goals
+
+- Early users install Magrathea from public channels, without help, on the platforms that they use: Linux (devices
+  and server nodes on the usual distributions), Android, macOS.
+- The project runs as a public project: a public repository, the updates of the dependencies by a bot, a check of
+  each change, signed releases and package repositories, a security contact.
+- The servers of a network have automatic backups.
+
+## 2. The releases (question 358)
+
+| Release | Content | Plans |
+|---------|---------|-------|
+| 0.37 | Server nodes as packages on Debian, Ubuntu and Fedora (VM tests on the images of these distributions, the update path); the automatic encrypted backups; the flaky tests of the check | 42 (new steps), 44 |
+| 0.38 | The public setup: the hosting on GitHub, the bot for the dependency updates, a check of each change, the signed package repositories, the files of a public project | 09, this plan §4 |
+| 0.39 | macOS: the agent and the tray, a Homebrew tap (not notarized) | 09, ADR-0030, ADR-0011 |
+| 0.40 | The declarative configuration; the notices and grants of plan 47 (steps c to g) | 43, 47 |
+| later | Windows; FreeBSD (phase 8b moves after the soft release); OpenTofu (plan 45) | 45 |
+
+The soft release follows release 0.39 or 0.40 (question 365).
+
+## 3. Release 0.37: server nodes on other distributions, the backups
+
+- Today a server node outside NixOS uses `magrathea install -server`; the packages have only the units of a device,
+  and the update of such a server node has no test (`doc/installation.md`). Release 0.37 makes the server node a
+  part of the packages (question 360: a separate package or a role of the package `magrathea`), with the VM tests of
+  plan 42 §2.5 on the images of Debian 13, Ubuntu 24.04 and Fedora 43: the installation, `server init`, a second
+  server node, the join of a device, the update of a package to a second build, the removal.
+- The edge stays the Helm chart and `magrathea install -server` (question 361).
+- Plan 44 (ADR-0074): the automatic encrypted backups to targets. The order of the targets: question 362.
+- The flaky tests of the round SR-2026-12-05 (E-07 of plan 30): `TestStepAfterRefusedRenewal`, `edge-k3s`,
+  `TestParallelPreviews`.
+
+## 4. Release 0.38: the public setup (question 356)
+
+- The hosting: GitHub (question 356; question 17). The app ID `io.github.scm2342.magrathea` stays (AppStream,
+  Android). The private Gitea becomes a mirror or goes (question 363).
+- The bot for the dependency updates: Renovate or Dependabot (question 363); the Go modules, the Gradle dependencies of
+  the app, the flake inputs (Nix), the CI files. Each update is a change with the check, never an automatic merge of a
+  change of the state machine or of the cryptography.
+- A check of each change: the full `check` needs KVM for the VM tests; the runner: question 364 (own runners with KVM,
+  or `check-remote` on nixbuild.net). ADR-0034 (no CI server) changes: a new ADR.
+- The signed package repositories (apt and dnf) instead of single files; Alpine keeps the files (question 302).
+- The files of a public project: CONTRIBUTING, issue and change templates, the security contact and the private
+  advisories (`SECURITY.md`), the branch protection, signed tags, the OpenSSF Scorecard.
+
+## 5. Release 0.39: macOS (question 357)
+
+- The owner has a Mac for the tests; no Apple Developer Program yet (ADR-0011): the build is not signed and not
+  notarized. A Homebrew tap installs it; the documentation says how a user permits the binary.
+- The agent (ADR-0030: macOS first of the other platforms), the tray, the web GUI. The TUN and the routes of macOS,
+  the DNS of macOS: a spike first.
+- The tests: the Mac of the owner (a test by hand, and a script for it); the cross-build in `check`.
+
+## 6. The gate of the soft release (question 359)
+
+- A security round (the skill `security-round`) on the release of the soft release.
+- `fuzz-long` and `vm-test chaos` (the owner).
+- A test of the installation from the public channels: on clean images, the steps of a new user with the package
+  repositories, the release files and the Homebrew tap, as a friend does it.
+- Not in the gate (question 359): a website of the documentation, the external security review (Phase 9), exit tests
+  on real hosts for some weeks.
+
+## 7. Related
+
+- Questions 17, 302, 356 to 366; ADR-0011, ADR-0030, ADR-0034, ADR-0071, ADR-0074; plans 09, 42, 43, 44, 45, 47.
