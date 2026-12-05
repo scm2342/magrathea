@@ -116,6 +116,9 @@ const (
 	AdminServiceGetBackupStatusProcedure = "/magrathea.api.v1.AdminService/GetBackupStatus"
 	// AdminServiceRunBackupProcedure is the fully-qualified name of the AdminService's RunBackup RPC.
 	AdminServiceRunBackupProcedure = "/magrathea.api.v1.AdminService/RunBackup"
+	// AdminServiceGetApprovalsProcedure is the fully-qualified name of the AdminService's GetApprovals
+	// RPC.
+	AdminServiceGetApprovalsProcedure = "/magrathea.api.v1.AdminService/GetApprovals"
 	// AdminServiceListOwnDocumentsProcedure is the fully-qualified name of the AdminService's
 	// ListOwnDocuments RPC.
 	AdminServiceListOwnDocumentsProcedure = "/magrathea.api.v1.AdminService/ListOwnDocuments"
@@ -193,6 +196,9 @@ type AdminServiceClient interface {
 	// role (never a secret); an owner with a step-up asks the leader for a backup now.
 	GetBackupStatus(context.Context, *connect.Request[v1.GetBackupStatusRequest]) (*connect.Response[v1.GetBackupStatusResponse], error)
 	RunBackup(context.Context, *connect.Request[v1.RunBackupRequest]) (*connect.Response[v1.RunBackupResponse], error)
+	// The approval requirements of each risk class (release 0.38, plan 50): the active table, a lowering that waits, and
+	// the classes that the network can not satisfy, for each user with a role.
+	GetApprovals(context.Context, *connect.Request[v1.GetApprovalsRequest]) (*connect.Response[v1.GetApprovalsResponse], error)
 	// The documents (release 0.35, plan 47 §4): for each user with a session, the documents of this device and its user,
 	// the text of a version, and the record of an acceptance or a withdrawal (signed by this device, with the session);
 	// for the reading roles, the documents and who accepted them (plan 47 §4.6).
@@ -400,6 +406,12 @@ func NewAdminServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(adminServiceMethods.ByName("RunBackup")),
 			connect.WithClientOptions(opts...),
 		),
+		getApprovals: connect.NewClient[v1.GetApprovalsRequest, v1.GetApprovalsResponse](
+			httpClient,
+			baseURL+AdminServiceGetApprovalsProcedure,
+			connect.WithSchema(adminServiceMethods.ByName("GetApprovals")),
+			connect.WithClientOptions(opts...),
+		),
 		listOwnDocuments: connect.NewClient[v1.ListOwnDocumentsRequest, v1.ListOwnDocumentsResponse](
 			httpClient,
 			baseURL+AdminServiceListOwnDocumentsProcedure,
@@ -466,6 +478,7 @@ type adminServiceClient struct {
 	getWebhook                *connect.Client[v1.GetWebhookRequest, v1.GetWebhookResponse]
 	getBackupStatus           *connect.Client[v1.GetBackupStatusRequest, v1.GetBackupStatusResponse]
 	runBackup                 *connect.Client[v1.RunBackupRequest, v1.RunBackupResponse]
+	getApprovals              *connect.Client[v1.GetApprovalsRequest, v1.GetApprovalsResponse]
 	listOwnDocuments          *connect.Client[v1.ListOwnDocumentsRequest, v1.ListOwnDocumentsResponse]
 	getDocument               *connect.Client[v1.GetDocumentRequest, v1.GetDocumentResponse]
 	recordConsent             *connect.Client[v1.RecordConsentRequest, v1.RecordConsentResponse]
@@ -628,6 +641,11 @@ func (c *adminServiceClient) RunBackup(ctx context.Context, req *connect.Request
 	return c.runBackup.CallUnary(ctx, req)
 }
 
+// GetApprovals calls magrathea.api.v1.AdminService.GetApprovals.
+func (c *adminServiceClient) GetApprovals(ctx context.Context, req *connect.Request[v1.GetApprovalsRequest]) (*connect.Response[v1.GetApprovalsResponse], error) {
+	return c.getApprovals.CallUnary(ctx, req)
+}
+
 // ListOwnDocuments calls magrathea.api.v1.AdminService.ListOwnDocuments.
 func (c *adminServiceClient) ListOwnDocuments(ctx context.Context, req *connect.Request[v1.ListOwnDocumentsRequest]) (*connect.Response[v1.ListOwnDocumentsResponse], error) {
 	return c.listOwnDocuments.CallUnary(ctx, req)
@@ -713,6 +731,9 @@ type AdminServiceHandler interface {
 	// role (never a secret); an owner with a step-up asks the leader for a backup now.
 	GetBackupStatus(context.Context, *connect.Request[v1.GetBackupStatusRequest]) (*connect.Response[v1.GetBackupStatusResponse], error)
 	RunBackup(context.Context, *connect.Request[v1.RunBackupRequest]) (*connect.Response[v1.RunBackupResponse], error)
+	// The approval requirements of each risk class (release 0.38, plan 50): the active table, a lowering that waits, and
+	// the classes that the network can not satisfy, for each user with a role.
+	GetApprovals(context.Context, *connect.Request[v1.GetApprovalsRequest]) (*connect.Response[v1.GetApprovalsResponse], error)
 	// The documents (release 0.35, plan 47 §4): for each user with a session, the documents of this device and its user,
 	// the text of a version, and the record of an acceptance or a withdrawal (signed by this device, with the session);
 	// for the reading roles, the documents and who accepted them (plan 47 §4.6).
@@ -916,6 +937,12 @@ func NewAdminServiceHandler(svc AdminServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(adminServiceMethods.ByName("RunBackup")),
 		connect.WithHandlerOptions(opts...),
 	)
+	adminServiceGetApprovalsHandler := connect.NewUnaryHandler(
+		AdminServiceGetApprovalsProcedure,
+		svc.GetApprovals,
+		connect.WithSchema(adminServiceMethods.ByName("GetApprovals")),
+		connect.WithHandlerOptions(opts...),
+	)
 	adminServiceListOwnDocumentsHandler := connect.NewUnaryHandler(
 		AdminServiceListOwnDocumentsProcedure,
 		svc.ListOwnDocuments,
@@ -1010,6 +1037,8 @@ func NewAdminServiceHandler(svc AdminServiceHandler, opts ...connect.HandlerOpti
 			adminServiceGetBackupStatusHandler.ServeHTTP(w, r)
 		case AdminServiceRunBackupProcedure:
 			adminServiceRunBackupHandler.ServeHTTP(w, r)
+		case AdminServiceGetApprovalsProcedure:
+			adminServiceGetApprovalsHandler.ServeHTTP(w, r)
 		case AdminServiceListOwnDocumentsProcedure:
 			adminServiceListOwnDocumentsHandler.ServeHTTP(w, r)
 		case AdminServiceGetDocumentProcedure:
@@ -1151,6 +1180,10 @@ func (UnimplementedAdminServiceHandler) GetBackupStatus(context.Context, *connec
 
 func (UnimplementedAdminServiceHandler) RunBackup(context.Context, *connect.Request[v1.RunBackupRequest]) (*connect.Response[v1.RunBackupResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.api.v1.AdminService.RunBackup is not implemented"))
+}
+
+func (UnimplementedAdminServiceHandler) GetApprovals(context.Context, *connect.Request[v1.GetApprovalsRequest]) (*connect.Response[v1.GetApprovalsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.api.v1.AdminService.GetApprovals is not implemented"))
 }
 
 func (UnimplementedAdminServiceHandler) ListOwnDocuments(context.Context, *connect.Request[v1.ListOwnDocumentsRequest]) (*connect.Response[v1.ListOwnDocumentsResponse], error) {

@@ -23,9 +23,13 @@ const (
 	BackupFailed          = "backup.failed"           // an upload to a target failed
 	BackupStale           = "alert.backup_stale"      // the newest good backup is older than the maximum age
 	BackupMissing         = "alert.backup_missing"    // the check of a second node did not find a backup
+	// The approval requirements (release 0.38, plan 50 §4).
+	ApprovalsLoweringPending   = "approvals.lowering_pending"   // a lowering of the approval requirements waits
+	ApprovalsLoweringActive    = "approvals.lowering_active"    // the waiting time ended: the lowering applies
+	ApprovalsLoweringCancelled = "approvals.lowering_cancelled" // an owner or admin cancelled the lowering
 )
 
 // Kinds are all kinds, sorted.
 var Kinds = []string{AccessRequested, BackupMissing, BackupStale, ConfigRollback, LogDiverged, OldVoter, SignerRefused,
-	UnloggedCert, BackupDisabled, BackupFailed, BackupTargetActive, BackupTargetCancelled, BackupTargetPending,
+	UnloggedCert, ApprovalsLoweringActive, ApprovalsLoweringCancelled, ApprovalsLoweringPending, BackupDisabled, BackupFailed, BackupTargetActive, BackupTargetCancelled, BackupTargetPending,
 	ChangeProposed, ConsentRestricted, DevicePending, ScimHeld}

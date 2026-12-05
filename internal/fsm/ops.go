@@ -205,6 +205,10 @@ func (c *changeSet) operation(ctx context.Context, op *raftv1.Operation) error {
 		return c.cancelBackupTarget(ctx, o.CancelBackupTarget)
 	case *raftv1.Operation_SetBackupPolicy:
 		return c.setBackupPolicy(ctx, o.SetBackupPolicy)
+	case *raftv1.Operation_SetApprovalRequirements:
+		return c.setApprovalRequirements(ctx, o.SetApprovalRequirements)
+	case *raftv1.Operation_CancelApprovalLowering:
+		return c.cancelApprovalLowering(ctx, o.CancelApprovalLowering)
 	case *raftv1.Operation_RequestNodeKeys:
 		return c.requestNodeKeys(ctx, o.RequestNodeKeys)
 	case *raftv1.Operation_ApproveNodeKeys:

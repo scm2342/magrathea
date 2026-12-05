@@ -243,7 +243,8 @@ func BackupTargets(ctx context.Context, q querier, networkID string) ([]BackupTa
 // PendingActivations returns the changes that wait, by object.
 func PendingActivations(ctx context.Context, q querier, networkID string) ([]PendingActivation, error) {
 	rows, err := q.QueryContext(ctx, `SELECT object_type, object_id, value, previous, until_ms, change_set_id, created_ms
-		FROM pending_activations WHERE network_id = ? ORDER BY object_type, object_id`, networkID)
+		FROM pending_activations WHERE network_id = ? AND object_type IN (?, ?) ORDER BY object_type, object_id`,
+		networkID, pendingTarget, pendingRecipients)
 	if err != nil {
 		return nil, err
 	}
@@ -614,7 +615,16 @@ func applyBackupStep(ctx context.Context, a *apply) error {
 			return err
 		}
 	}
-	return nil
+	// A lowering of the approval requirements (plan 50 §4) uses the same time of the voters.
+	low, until, _, err := PendingLowering(ctx, a.tx, net.id)
+	if err != nil || low == nil || until > now {
+		return err
+	}
+	if _, err := a.tx.ExecContext(ctx, `DELETE FROM pending_activations WHERE network_id = ? AND object_type = ?`,
+		net.id, pendingApprovals); err != nil {
+		return err
+	}
+	return activateApprovals(ctx, a, net.id, low, now)
 }
 
 // RecipientsWaiting reports whether a change of the recipients waits (44-A): the uploads to the remote targets wait.

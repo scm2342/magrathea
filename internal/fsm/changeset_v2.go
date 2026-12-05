@@ -195,7 +195,7 @@ func settle(ctx context.Context, a *apply, in *csInput, recorded, fresh []approv
 	breakGlass bool, record func(*Review) error) (settleResult, *Review, error) {
 	all := append(append([]approval{}, recorded...), fresh...)
 	// Four-eyes uses the state before the change: else a change that removes the second admin would pass alone.
-	fe, err := fourEyesBefore(ctx, a, in.net.id, all)
+	fe, err := fourEyesBefore(ctx, a, in.net.id, in.author, all)
 	if err != nil {
 		return settleWaiting, nil, err
 	}
@@ -207,19 +207,17 @@ func settle(ctx context.Context, a *apply, in *csInput, recorded, fresh []approv
 	if err != nil {
 		return settleWaiting, nil, err
 	}
+	// The approval requirements before the change (plan 50; without a table, the rules of plans/19 and the step-up
+	// settings of questions 133 and 141): a change that makes them weaker needs them too.
+	table, err := ApprovalTable(ctx, a.tx, in.net.id)
+	if err != nil {
+		return settleWaiting, nil, err
+	}
+	guard, problemsBefore, err := guardBefore(ctx, a, in.net.id, in.cs.GetOperations(), table, breakGlass)
+	if err != nil {
+		return settleWaiting, nil, err
+	}
 	if _, err := a.tx.ExecContext(ctx, `SAVEPOINT settle`); err != nil {
-		return settleWaiting, nil, err
-	}
-	// The step-up policy before the change (question 133): a change that turns it off needs it too.
-	policy, err := stepUpPolicy(ctx, a.tx, in.net.id)
-	if err != nil {
-		return settleWaiting, nil, err
-	}
-	if err != nil {
-		return settleWaiting, nil, err
-	}
-	each, err := stepUpEachChange(ctx, a.tx, in.net.id) // question 141: before the change, as the policy
-	if err != nil {
 		return settleWaiting, nil, err
 	}
 	c := &changeSet{apply: a, net: in.net, id: in.cs.GetId(), author: in.author, roles: roles, now: now, revision: in.current + 1,
@@ -228,18 +226,31 @@ func settle(ctx context.Context, a *apply, in *csInput, recorded, fresh []approv
 	if err != nil {
 		return settleWaiting, nil, err
 	}
+	if guard {
+		if err := guardAfter(ctx, a, in.net.id, in.cs.GetOperations(), problemsBefore); err != nil {
+			return settleWaiting, nil, err
+		}
+	}
+	req := tableRequirement(table, in.cs.GetOperations(), rv.Risk) // the table before the change
+	level := func(ap approval) string {
+		if ap.user == in.author {
+			return req.GetStepUp()
+		}
+		return req.GetApproverStepUp()
+	}
 	effects := rv.Effects.Hash()
 	for i, ap := range all {
 		if !bytes.Equal(ap.body.GetEffectsHash(), effects[:]) {
 			return settleWaiting, nil, reject("approval %d: the effects of the change set changed: review it again", i)
 		}
 	}
-	if err := humanApprovals(ctx, a, in, fresh, now, each); err != nil {
+	if err := humanApprovals(ctx, a, in, fresh, now, func(ap approval) bool { return level(ap) == StepUpEachChange }); err != nil {
 		return settleWaiting, nil, err
 	}
 	for i, ap := range fresh {
-		if rv.Risk < RiskMedium {
-			break
+		need := level(ap)
+		if stepUpOrder[need] < stepUpOrder[StepUpLogin] {
+			continue
 		}
 		// A passkey assertion over the approval (F21) is the step-up of this approval: a session is signed by a
 		// node, the assertion by the passkey of the user.
@@ -262,7 +273,7 @@ func settle(ctx context.Context, a *apply, in *csInput, recorded, fresh []approv
 			}
 			return settleWaiting, nil, err
 		}
-		if passkeyPolicy(policy, rv.Risk) && !asserted {
+		if need == StepUpPasskey && !asserted {
 			if err := checkPasskeyAssertion(ctx, a, ap); err != nil {
 				if r := asRejection(err); r != nil {
 					return settleWaiting, nil, reject("approval %d: %s", i, r.reason)
@@ -271,11 +282,15 @@ func settle(ctx context.Context, a *apply, in *csInput, recorded, fresh []approv
 			}
 		}
 	}
+	others := fe.others
+	if req.GetApproverRole() == ApproverOwner {
+		others = fe.otherOwners
+	}
 	// A change set applies only with the approval of its author (plans/22: a proposal without approvals waits for
 	// the author; another admin can not apply it alone). Break-glass (ADR-0035): a root approval replaces the second
 	// owner or admin.
 	authorApproved := slices.ContainsFunc(all, func(ap approval) bool { return ap.user == in.author })
-	sufficient := authorApproved && !(rv.Risk >= RiskHigh && fe.required && fe.approvers < 2 && !breakGlass) &&
+	sufficient := authorApproved && (others >= neededApprovers(req, rv.Risk, fe) || breakGlass) &&
 		!(second && fe.owners < 2 && !breakGlass)
 	if !sufficient || c.signing {
 		_, err := a.tx.ExecContext(ctx, `ROLLBACK TO settle`)
@@ -398,9 +413,11 @@ type fourEyes struct {
 	required  bool // the network has two or more active owners or admins
 	approvers int  // approvals of active owners or admins
 	owners    int  // approvals of active owners (the owner rule, plan 44 §3.2)
+	// The approvals of active owners or admins other than the author, and of owners other than the author (plan 50).
+	others, otherOwners int
 }
 
-func fourEyesBefore(ctx context.Context, a *apply, networkID string, approvals []approval) (fourEyes, error) {
+func fourEyesBefore(ctx context.Context, a *apply, networkID, author string, approvals []approval) (fourEyes, error) {
 	n, err := admins(ctx, a, networkID)
 	if err != nil {
 		return fourEyes{}, err
@@ -421,6 +438,12 @@ func fourEyesBefore(ctx context.Context, a *apply, networkID string, approvals [
 		if state == "active" && roles["owner"] {
 			f.owners++
 		}
+		if state == "active" && ap.user != author && (roles["owner"] || roles["admin"]) {
+			f.others++
+		}
+		if state == "active" && ap.user != author && roles["owner"] {
+			f.otherOwners++
+		}
 	}
 	return f, nil
 }
@@ -429,22 +452,19 @@ func fourEyesBefore(ctx context.Context, a *apply, networkID string, approvals [
 // (F31 of the security review): a step-up for this change set (the password and TOTP, or a passkey, of a human). A
 // process of the user (an AI agent with a shell) has the session file, but not these factors. The check applies
 // when all nodes have it.
-func humanApprovals(ctx context.Context, a *apply, in *csInput, fresh []approval, now int64, each bool) error {
-	if len(fresh) == 0 {
-		return nil
-	}
-	// Question 141: with auth.step_up.each_change (the state before the change set, as the step-up policy), each
-	// change set, also without an origin.
-	if in.cs.GetOrigin() == "" && !each {
-		return nil
-	}
-	why := fmt.Sprintf("the approval of a proposal from %q", in.cs.GetOrigin())
-	if in.cs.GetOrigin() == "" {
-		why = "each change set (auth.step_up.each_change)"
-	}
+func humanApprovals(ctx context.Context, a *apply, in *csInput, fresh []approval, now int64, each func(approval) bool) error {
 	for i, ap := range fresh {
 		if ap.body.GetDecision() != raftv1.Approval_DECISION_APPROVE {
 			continue
+		}
+		// Question 141 and plan 50: a step-up for this change set (the requirement before the change set), also
+		// without an origin.
+		if in.cs.GetOrigin() == "" && !each(ap) {
+			continue
+		}
+		why := fmt.Sprintf("the approval of a proposal from %q", in.cs.GetOrigin())
+		if in.cs.GetOrigin() == "" {
+			why = "this change set (the approval requirements)"
 		}
 		// A passkey assertion over the approval (F21) is a human factor for this change set too.
 		if len(ap.body.GetWebauthnAssertion()) > 0 && checkPasskeyAssertion(ctx, a, ap) == nil {

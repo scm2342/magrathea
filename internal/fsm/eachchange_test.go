@@ -29,7 +29,10 @@ func TestStepUpEachChange(t *testing.T) {
 	if u := n.lastUndo(); len(u) != 1 {
 		t.Errorf("undo %v", u)
 	}
-	// Off again (critical, with the step-up for it); then the session is enough again.
+	// Off again (critical, with the step-up for it): a lowering of the approval requirements (plan 50) waits 72 hours
+	// of the voters; then the session is enough again.
 	mustApply(t, n.apply(n.changeSetV2(n.owner, ops(&raftv1.SetStepUpEachChange{}), v2{stepUp: true, sessionForCS: true})))
+	wantReject(t, n.apply(n.changeSetV2(n.owner, ops(n.group("web")), v2{stepUp: true})), "step-up for this change set")
+	mustApply(t, n.apply(n.backupStep(n.now+73*3600_000)))
 	mustApply(t, n.apply(n.changeSetV2(n.owner, ops(n.group("web")), v2{stepUp: true})))
 }

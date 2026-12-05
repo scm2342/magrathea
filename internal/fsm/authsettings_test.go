@@ -81,6 +81,9 @@ func TestAuthSettings(t *testing.T) {
 	mustApply(t, n.apply(change(n.group("ops"), nil)))
 	mustApply(t, n.apply(n.changeSetV2(n.owner, ops(&raftv1.SetStepUpCritical{Policy: StepUpAny}),
 		v2{stepUp: true, editAppr: assertWith(t, key, "localhost", "http://localhost:4000", nil)})))
+	// A lowering of the approval requirements (plan 50) waits 72 hours of the voters.
+	wantReject(t, n.apply(n.credential(n.session(nil, nil), func(c *raftv1.CredentialChange) { c.RemoveIds = []string{pk} })), "last passkey")
+	mustApply(t, n.apply(n.backupStep(n.now+73*3600_000)))
 	mustApply(t, n.apply(n.credential(n.session(nil, nil), func(c *raftv1.CredentialChange) { c.RemoveIds = []string{pk} })))
 	if count("webauthn") != 0 {
 		t.Fatal("the passkey was not removed")

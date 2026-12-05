@@ -1173,6 +1173,15 @@ var stateMigrations = []Migration{
 	{Version: 61, Name: "credential key", Up: execAll(
 		`ALTER TABLE networks ADD COLUMN credential_pubkey BLOB`,
 	)},
+	// Release 0.38 (plan 50, ADR-0079): the approval requirements of each risk class (NULL: the rules of plans/19 and
+	// the step-up settings), and a lowering that waits in pending_activations (the object type approvals).
+	{Version: 62, Name: "approval requirements", Up: func(ctx context.Context, tx *sql.Tx) error {
+		if err := looserCheck("pending_activations", "CHECK (object_type IN ('backup_target', 'backup_recipients'))",
+			"CHECK (object_type IN ('backup_target', 'backup_recipients', 'approvals'))")(ctx, tx); err != nil {
+			return err
+		}
+		return execAll(`ALTER TABLE networks ADD COLUMN approval_requirements BLOB`)(ctx, tx)
+	}},
 }
 
 // looserCheck replaces the text of a CHECK in the schema of a table with a less strict CHECK (writable_schema).

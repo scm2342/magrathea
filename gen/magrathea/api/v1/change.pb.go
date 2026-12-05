@@ -451,7 +451,9 @@ type Effects struct {
 	NewCertificates  []string               `protobuf:"bytes,5,rep,name=new_certificates,json=newCertificates,proto3" json:"new_certificates,omitempty"`
 	Warnings         []string               `protobuf:"bytes,6,rep,name=warnings,proto3" json:"warnings,omitempty"`
 	// The second approver must be an owner (the owner rule, plan 44 §3.2): set by PreviewChangeSet.
-	SecondOwner   bool `protobuf:"varint,7,opt,name=second_owner,json=secondOwner,proto3" json:"second_owner,omitempty"`
+	SecondOwner bool `protobuf:"varint,7,opt,name=second_owner,json=secondOwner,proto3" json:"second_owner,omitempty"`
+	// What the approval of the change set needs (plan 50): the step-up and the approvers; set by PreviewChangeSet.
+	Needs         string `protobuf:"bytes,8,opt,name=needs,proto3" json:"needs,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -533,6 +535,13 @@ func (x *Effects) GetSecondOwner() bool {
 		return x.SecondOwner
 	}
 	return false
+}
+
+func (x *Effects) GetNeeds() string {
+	if x != nil {
+		return x.Needs
+	}
+	return ""
 }
 
 type PreviewChangeSetRequest struct {
@@ -1111,7 +1120,7 @@ const file_magrathea_api_v1_change_proto_rawDesc = "" +
 	"\x12GetRevisionRequest\x12\x16\n" +
 	"\x06number\x18\x01 \x01(\x04R\x06number\"M\n" +
 	"\x13GetRevisionResponse\x126\n" +
-	"\brevision\x18\x01 \x01(\v2\x1a.magrathea.api.v1.RevisionR\brevision\"\xa4\x02\n" +
+	"\brevision\x18\x01 \x01(\v2\x1a.magrathea.api.v1.RevisionR\brevision\"\xba\x02\n" +
 	"\aEffects\x12!\n" +
 	"\feffects_hash\x18\x01 \x01(\fR\veffectsHash\x12:\n" +
 	"\n" +
@@ -1120,7 +1129,8 @@ const file_magrathea_api_v1_change_proto_rawDesc = "" +
 	"\rchanged_hosts\x18\x04 \x03(\tR\fchangedHosts\x12)\n" +
 	"\x10new_certificates\x18\x05 \x03(\tR\x0fnewCertificates\x12\x1a\n" +
 	"\bwarnings\x18\x06 \x03(\tR\bwarnings\x12!\n" +
-	"\fsecond_owner\x18\a \x01(\bR\vsecondOwner\"W\n" +
+	"\fsecond_owner\x18\a \x01(\bR\vsecondOwner\x12\x14\n" +
+	"\x05needs\x18\b \x01(\tR\x05needs\"W\n" +
 	"\x17PreviewChangeSetRequest\x12<\n" +
 	"\n" +
 	"operations\x18\x01 \x03(\v2\x1c.magrathea.raft.v1.OperationR\n" +

@@ -11,6 +11,7 @@ import (
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/policy"
 	"github.com/scm2342/magrathea/internal/statemodel"
+	"google.golang.org/protobuf/proto"
 )
 
 // Risk is the risk class of a change set (plans/11, plans/19).
@@ -55,6 +56,8 @@ type Review struct {
 	// SecondOwner: the second approver must be an owner (the owner rule of plan 44 §3.2), not only an owner or an
 	// admin. Set by Preview from the state before the change.
 	SecondOwner bool
+	// Needs is the requirement of the change set in words (plan 50), from the table before the change. Set by Preview.
+	Needs string
 }
 
 // ownerOperation reports whether op has the approver role owner (plan 44 §3.2): the change set needs the approval
@@ -312,6 +315,10 @@ func (c *changeSet) operationsRisk(ops []*raftv1.Operation) Risk {
 			r = RiskHigh // plan 44 §3.4, question 373
 		case *raftv1.Operation_CancelBackupTarget:
 			r = RiskMedium // a cancel only removes a risk (§3.3)
+		case *raftv1.Operation_SetApprovalRequirements:
+			r = RiskCritical // plan 50 §3, question 397: it changes the control itself
+		case *raftv1.Operation_CancelApprovalLowering:
+			r = RiskMedium // plan 50 §4: a cancel only removes a risk
 		case *raftv1.Operation_RequestNodeKeys, *raftv1.Operation_ApproveNodeKeys:
 			r = RiskHigh // new keys of a server node (ADR-0048)
 		case *raftv1.Operation_ApproveCaRotation:
@@ -477,8 +484,19 @@ func Preview(ctx context.Context, db *sql.DB, author string, ops []*raftv1.Opera
 	if err != nil {
 		return nil, err
 	}
+	table, err := ApprovalTable(ctx, a.tx, net.id) // plan 50: the requirements before the change
+	if err != nil {
+		return nil, err
+	}
+	guard, before, err := guardBefore(ctx, a, net.id, ops, table, false)
+	if err != nil {
+		return nil, err
+	}
 	c := &changeSet{apply: a, net: net, id: "preview", author: author, roles: roles, now: nowMs, revision: current + 1}
 	rv, _, _, err := c.runOperations(ctx, ops)
+	if err == nil && guard {
+		err = guardAfter(ctx, a, net.id, ops, before)
+	}
 	if r := asRejection(err); r != nil {
 		return nil, &PreviewError{Reason: r.reason}
 	}
@@ -487,6 +505,12 @@ func Preview(ctx context.Context, db *sql.DB, author string, ops []*raftv1.Opera
 	}
 	rv.BaseRevision = current
 	rv.SecondOwner = second
+	req := proto.Clone(tableRequirement(table, ops, rv.Risk)).(*raftv1.ApprovalRequirement)
+	if second { // the owner rule (plan 44 §3.2) for its operations
+		req.ApproverRole = ApproverOwner
+		req.Approvers = max(req.GetApprovers(), 1)
+	}
+	rv.Needs = RequirementText(req)
 	if second {
 		rv.Warnings = append(rv.Warnings, "this change needs the approval of a second owner (an admin can not approve it)")
 	}

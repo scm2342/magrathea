@@ -68,6 +68,9 @@ service AdminService {
   // role (never a secret); an owner with a step-up asks the leader for a backup now.
   rpc GetBackupStatus(GetBackupStatusRequest) returns (GetBackupStatusResponse);
   rpc RunBackup(RunBackupRequest) returns (RunBackupResponse);
+  // The approval requirements of each risk class (release 0.38, plan 50): the active table, a lowering that waits, and
+  // the classes that the network can not satisfy, for each user with a role.
+  rpc GetApprovals(GetApprovalsRequest) returns (GetApprovalsResponse);
   // The documents (release 0.35, plan 47 §4): for each user with a session, the documents of this device and its user,
   // the text of a version, and the record of an acceptance or a withdrawal (signed by this device, with the session);
   // for the reading roles, the documents and who accepted them (plan 47 §4.6).
@@ -117,6 +120,17 @@ message GetBackupStatusResponse {
   repeated string recipients_previous = 7; // the recipients before the change that waits
   repeated BackupTargetStatus targets = 8;
   repeated string warnings = 9;
+}
+
+message GetApprovalsRequest {}
+
+message GetApprovalsResponse {
+  magrathea.raft.v1.ApprovalRequirements active = 1;
+  magrathea.raft.v1.ApprovalRequirements pending = 2; // a lowering that waits (empty: none)
+  int64 pending_until_ms = 3;
+  string pending_change_set_id = 4;
+  repeated string problems = 5; // the classes that the network can not satisfy now (plan 50 §5)
+  bool enabled = 6; // all server nodes have the feature: the table can change
 }
 
 message RunBackupRequest {}

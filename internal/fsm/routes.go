@@ -425,6 +425,17 @@ func (c *changeSet) routeWarnings(ctx context.Context, ops []*raftv1.Operation) 
 			}
 		}
 	}
+	if setsTable(ops) { // plan 50 §4: a lowering waits; the notice of the review
+		low, until, cs, err := PendingLowering(ctx, c.tx, c.net.id)
+		if err != nil {
+			return nil, err
+		}
+		if low != nil && cs == c.id {
+			out = append(out, fmt.Sprintf("a lowering of the approval requirements: it applies at %s (the time of the "+
+				"voters); until then each owner or admin can cancel it alone (magrathea admin approvals cancel)",
+				time.UnixMilli(until).UTC().Format(time.RFC3339)))
+		}
+	}
 	return out, nil
 }
 

@@ -128,6 +128,12 @@ func (c *changeSet) setStepUpCritical(ctx context.Context, o *raftv1.SetStepUpCr
 	default:
 		return reject("step-up policy %q (any, webauthn or webauthn-high)", o.GetPolicy())
 	}
+	if on, err := gateOpen(ctx, c.apply, featureApprovals); err != nil {
+		return err
+	} else if on { // plan 50 (question 401): the setting is a part of the table; a lowering waits
+		p := o.GetPolicy()
+		return c.legacyStepUp(ctx, &p, nil)
+	}
 	return c.exec(ctx, `UPDATE networks SET step_up_critical = ? WHERE id = ?`, o.GetPolicy(), c.net.id)
 }
 
@@ -144,6 +150,12 @@ func sortedKeys(m map[string]bool) []string {
 func (c *changeSet) setStepUpEachChange(ctx context.Context, o *raftv1.SetStepUpEachChange) error {
 	if err := c.require(rolesAdmin, "SetStepUpEachChange"); err != nil {
 		return err
+	}
+	if on, err := gateOpen(ctx, c.apply, featureApprovals); err != nil {
+		return err
+	} else if on { // plan 50 (question 401): the setting is a part of the table; a lowering waits
+		e := o.GetEnabled()
+		return c.legacyStepUp(ctx, nil, &e)
 	}
 	return c.exec(ctx, `UPDATE networks SET step_up_each_change = ? WHERE id = ?`, o.GetEnabled(), c.net.id)
 }

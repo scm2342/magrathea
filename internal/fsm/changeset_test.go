@@ -288,6 +288,10 @@ func ops(list ...any) []*raftv1.Operation {
 			op = &raftv1.Operation{Op: &raftv1.Operation_SetOidcLocalCredentials{SetOidcLocalCredentials: v}}
 		case *raftv1.RemoveLocalCredentials:
 			op = &raftv1.Operation{Op: &raftv1.Operation_RemoveLocalCredentials{RemoveLocalCredentials: v}}
+		case *raftv1.SetApprovalRequirements:
+			op = &raftv1.Operation{Op: &raftv1.Operation_SetApprovalRequirements{SetApprovalRequirements: v}}
+		case *raftv1.CancelApprovalLowering:
+			op = &raftv1.Operation{Op: &raftv1.Operation_CancelApprovalLowering{CancelApprovalLowering: v}}
 		case *raftv1.Operation:
 			op = v
 		default:

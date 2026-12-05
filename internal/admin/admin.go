@@ -49,8 +49,9 @@ type Client struct {
 }
 
 // stepUpForChange makes the step-up for the change set (its hash) when the network has auth.step_up.each_change
-// (question 141). The passkey of an approval is enough too (assertion).
-func (c *Client) stepUpForChange(ctx context.Context, hash []byte, assertion bool) error {
+// (question 141), or the approval requirements of its class need it (needs: Effects.needs of the review, plan 50).
+// The passkey of an approval is enough too (assertion).
+func (c *Client) stepUpForChange(ctx context.Context, hash []byte, assertion bool, needs string) error {
 	if assertion {
 		return nil
 	}
@@ -65,11 +66,12 @@ func (c *Client) stepUpForChange(ctx context.Context, hash []byte, assertion boo
 	if err != nil {
 		return err
 	}
-	if !who.GetStepUpEachChange() {
+	if !who.GetStepUpEachChange() && !strings.Contains(needs, "step-up for this change") {
 		return nil
 	}
 	if c.ChangeStepUp == nil {
-		return errors.New("admin: each change set needs a step-up for it (auth.step_up.each_change)")
+		return errors.New("admin: this change set needs a step-up for it (auth.step_up.each_change or the approval " +
+			"requirements)")
 	}
 	password, code, err := c.ChangeStepUp(ctx)
 	if err != nil {
@@ -352,7 +354,8 @@ func (p *Prepared) Submit(ctx context.Context) (uint64, error) {
 // webauthn).
 type PreparedSubmit struct {
 	c         *Client
-	second    bool // the owner rule of the review (S-158)
+	second    bool   // the owner rule of the review (S-158)
+	needs     string // what the approval needs (plan 50)
 	cs        *signv1.Signed
 	body      *raftv1.Approval
 	challenge []byte
@@ -386,7 +389,8 @@ func (p *Prepared) Begin(ctx context.Context) (*PreparedSubmit, error) {
 		return nil, err
 	}
 	ch := sha256.Sum256(raw)
-	return &PreparedSubmit{c: c, cs: cs, body: body, challenge: ch[:], second: p.Effects.GetSecondOwner()}, nil
+	return &PreparedSubmit{c: c, cs: cs, body: body, challenge: ch[:], second: p.Effects.GetSecondOwner(),
+		needs: p.Effects.GetNeeds()}, nil
 }
 
 // Challenge is the WebAuthn challenge of the approval.
@@ -402,7 +406,7 @@ func (q *PreparedSubmit) ChangeSetHash() []byte {
 func (q *PreparedSubmit) Submit(ctx context.Context, assertion *raftv1.PasskeyAssertion) (uint64, error) {
 	c := q.c
 	h := sha256.Sum256(q.cs.GetBody())
-	if err := c.stepUpForChange(ctx, h[:], assertion != nil); err != nil {
+	if err := c.stepUpForChange(ctx, h[:], assertion != nil, q.needs); err != nil {
 		return 0, err
 	}
 	q.body.Session = c.Session // the session of the step-up for this change set
@@ -428,7 +432,7 @@ func (q *PreparedSubmit) Submit(ctx context.Context, assertion *raftv1.PasskeyAs
 	}
 	switch resp.Msg.GetState() {
 	case apiv1.ChangeSetState_CHANGE_SET_STATE_PROPOSED:
-		return 0, &ProposedError{ID: resp.Msg.GetChangeSetId(), SecondOwner: q.second}
+		return 0, &ProposedError{ID: resp.Msg.GetChangeSetId(), SecondOwner: q.second, Requirement: q.needs}
 	case apiv1.ChangeSetState_CHANGE_SET_STATE_SIGNING:
 		return 0, &SigningError{ID: resp.Msg.GetChangeSetId()}
 	}
@@ -452,10 +456,17 @@ const ProposalLifetime = 7 * 24 * time.Hour
 type ProposedError struct {
 	ID          string
 	SecondOwner bool // the owner rule (plan 44 §3.2): the second approver must be an owner (S-158)
+	// Requirement is what the approval needs, from the review (Effects.needs, plan 50); empty from an older node.
+	Requirement string
 }
 
-// Needs is who must approve the proposal: "a second owner" or "a second owner or admin".
+// Needs is who must approve the proposal: "a second owner", "a second owner or admin", or two more of them (plan 50).
 func (e *ProposedError) Needs() string {
+	for _, who := range []string{"two more owners or admins", "two more owners"} {
+		if strings.Contains(e.Requirement, who) {
+			return who
+		}
+	}
 	if e.SecondOwner {
 		return "a second owner"
 	}
@@ -592,7 +603,7 @@ func (p *PendingDecision) Submit(ctx context.Context, assertion *raftv1.PasskeyA
 func (p *PendingDecision) submit(ctx context.Context, assertion *raftv1.PasskeyAssertion, root sign.Signer) (*apiv1.ApproveChangeSetResponse, error) {
 	c := p.c
 	if p.body.GetDecision() == raftv1.Approval_DECISION_APPROVE {
-		if err := c.stepUpForChange(ctx, p.body.GetChangeSetHash(), assertion != nil); err != nil {
+		if err := c.stepUpForChange(ctx, p.body.GetChangeSetHash(), assertion != nil, p.Effects.GetNeeds()); err != nil {
 			return nil, err
 		}
 		p.body.Session = c.Session
@@ -830,6 +841,10 @@ func Op(m any) *raftv1.Operation {
 		return &raftv1.Operation{Op: &raftv1.Operation_CancelBackupTarget{CancelBackupTarget: v}}
 	case *raftv1.SetBackupPolicy:
 		return &raftv1.Operation{Op: &raftv1.Operation_SetBackupPolicy{SetBackupPolicy: v}}
+	case *raftv1.SetApprovalRequirements:
+		return &raftv1.Operation{Op: &raftv1.Operation_SetApprovalRequirements{SetApprovalRequirements: v}}
+	case *raftv1.CancelApprovalLowering:
+		return &raftv1.Operation{Op: &raftv1.Operation_CancelApprovalLowering{CancelApprovalLowering: v}}
 	case *raftv1.RequestNodeKeys:
 		return &raftv1.Operation{Op: &raftv1.Operation_RequestNodeKeys{RequestNodeKeys: v}}
 	case *raftv1.ApproveNodeKeys:

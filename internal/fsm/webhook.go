@@ -59,7 +59,9 @@ var WebhookKinds = hookevent.Kinds
 var webhookKindGate = map[string]string{EventConsentRestricted: FeatureFixes035,
 	EventBackupTargetPending: featureBackupEvents, EventBackupTargetActive: featureBackupEvents,
 	EventBackupTargetCancelled: featureBackupEvents, EventBackupDisabled: featureBackupEvents,
-	EventBackupFailed: featureBackupEvents, EventBackupStale: featureBackupEvents, EventBackupMissing: featureBackupEvents}
+	EventBackupFailed: featureBackupEvents, EventBackupStale: featureBackupEvents, EventBackupMissing: featureBackupEvents,
+	EventApprovalsLoweringPending: featureApprovals, EventApprovalsLoweringActive: featureApprovals,
+	EventApprovalsLoweringCancelled: featureApprovals}
 
 // alertKinds are the kinds of RecordAlert.
 var alertKinds = []string{EventConfigRollback, EventLogDiverged, EventOldVoter, EventSignerRefused, EventBackupStale}

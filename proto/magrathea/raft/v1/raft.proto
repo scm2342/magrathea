@@ -239,6 +239,9 @@ message Operation {
     RemoveBackupTarget remove_backup_target = 85; // high
     CancelBackupTarget cancel_backup_target = 86; // medium; an owner alone
     SetBackupPolicy set_backup_policy = 87; // high
+    // Release 0.38 (plan 50, ADR-0079): the approval requirements of each risk class, as a ratchet.
+    SetApprovalRequirements set_approval_requirements = 88; // critical; an owner; a lowering waits (plan 50 §4)
+    CancelApprovalLowering cancel_approval_lowering = 89; // medium (the floor); each owner or admin alone
   }
 }
 
@@ -1395,6 +1398,32 @@ message SetBackupPolicy {
   int64 max_age_ms = 3; // the interval plus 1 hour, to 30 days
   int64 waiting_ms = 4; // 24 hours to 30 days
 }
+
+// ApprovalRequirement is what a change set of one risk class needs (plan 50 §2). The step-up values, weak to strong:
+// none, login, each-change, passkey. The approver role: admin-or-owner, owner.
+message ApprovalRequirement {
+  string step_up = 1; // of the author
+  uint32 approvers = 2; // the persons other than the author, 0 to 2
+  string approver_role = 3;
+  string approver_step_up = 4; // of the other approvers
+}
+
+// ApprovalRequirements is the table of the network (plan 50). A missing class is the floor (the rules of plans/19).
+message ApprovalRequirements {
+  ApprovalRequirement low = 1;
+  ApprovalRequirement medium = 2;
+  ApprovalRequirement high = 3;
+  ApprovalRequirement critical = 4;
+  int64 waiting_ms = 5; // the waiting time of a lowering: 24 hours to 30 days (0: 72 hours)
+}
+
+// SetApprovalRequirements sets the table (plan 50 §3, §4): stronger or equal applies at once; a lowering waits.
+message SetApprovalRequirements {
+  ApprovalRequirements requirements = 1;
+}
+
+// CancelApprovalLowering cancels the lowering that waits (plan 50 §4).
+message CancelApprovalLowering {}
 
 // BackupStep (the payload of BACKUP_STEP, plan 44 §3.3): the end of the waiting times at the time of a freshness
 // statement of the voters.

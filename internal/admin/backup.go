@@ -168,3 +168,17 @@ func TargetLocation(t *raftv1.BackupTarget) string {
 	}
 	return "spool: the spool folder of the leader"
 }
+
+// Approvals returns the approval requirements of the network (plan 50): the active table, a lowering that waits, and
+// the classes that the network can not satisfy.
+func (c *Client) Approvals(ctx context.Context) (*apiv1.GetApprovalsResponse, error) {
+	var out *apiv1.GetApprovalsResponse
+	err := c.Admin(ctx, func(s apiv1connect.AdminServiceClient) error {
+		resp, err := s.GetApprovals(ctx, connect.NewRequest(&apiv1.GetApprovalsRequest{}))
+		if err == nil {
+			out = resp.Msg
+		}
+		return err
+	})
+	return out, err
+}
