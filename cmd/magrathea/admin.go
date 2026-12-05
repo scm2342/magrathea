@@ -2451,10 +2451,11 @@ func adminBackupTargetSet(noun, verb string) func(fs *flag.FlagSet, st *clientCt
 		lock := fs.Bool("object-lock", false, "s3: the bucket has versioning and object lock (the secure default)")
 		noCheck := fs.Bool("no-check", false, "no check of a second node (the credentials can not read the objects)")
 		return func() error {
-			if fs.NArg() != 1 || *kind == "" {
+			name, err := nameThenFlags(fs)
+			if err != nil || *kind == "" {
 				return errUsage
 			}
-			t := &raftv1.BackupTarget{Name: fs.Arg(0), Kind: *kind, Endpoint: *endpoint, Region: *region, Bucket: *bucket,
+			t := &raftv1.BackupTarget{Name: name, Kind: *kind, Endpoint: *endpoint, Region: *region, Bucket: *bucket,
 				Prefix: *prefix, AccessKey: *accessKey + *user, ObjectLock: *lock, NoCheck: *noCheck}
 			if *caFile != "" {
 				pem, err := os.ReadFile(*caFile)
@@ -2556,4 +2557,19 @@ func adminBackupRun(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x c
 			return nil
 		}
 	}
+}
+
+// nameThenFlags returns the only argument of fs, and parses the flags after it (as the usage shows them: the flag
+// parser stops at the first argument).
+func nameThenFlags(fs *flag.FlagSet) (string, error) {
+	if fs.NArg() < 1 {
+		return "", errUsage
+	}
+	name := fs.Arg(0)
+	if fs.NArg() > 1 {
+		if err := fs.Parse(fs.Args()[1:]); err != nil || fs.NArg() != 0 {
+			return "", errUsage
+		}
+	}
+	return name, nil
 }

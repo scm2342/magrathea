@@ -5,6 +5,7 @@ package main
 import (
 	"bytes"
 	"encoding/hex"
+	"flag"
 	"os"
 	"path/filepath"
 	"strings"
@@ -76,5 +77,19 @@ func TestBackupVerifyCommand(t *testing.T) {
 		if code != c.code || !strings.Contains(out.String()+errb.String(), c.want) {
 			t.Errorf("%v: exit %d, %s%s; want %d, %q", c.args, code, out.String(), errb.String(), c.code, c.want)
 		}
+	}
+}
+
+// TestBackupTargetSetFlags (found by the VM test backup-targets): the flags of admin backup target set follow the
+// name, as the usage shows them; the flag parser stops at the name.
+func TestBackupTargetSetFlags(t *testing.T) {
+	fs := flag.NewFlagSet("set", flag.ContinueOnError)
+	adminBackupTargetSet("backup", "set")(fs, nil, cmdIO{})
+	if err := fs.Parse([]string{"spool", "-kind", "spool", "-no-check"}); err != nil {
+		t.Fatal(err)
+	}
+	name, err := nameThenFlags(fs)
+	if err != nil || name != "spool" || fs.Lookup("kind").Value.String() != "spool" || fs.Lookup("no-check").Value.String() != "true" {
+		t.Fatalf("name %q, kind %q, %v", name, fs.Lookup("kind").Value, err)
 	}
 }
