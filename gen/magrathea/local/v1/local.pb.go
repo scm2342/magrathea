@@ -1519,8 +1519,11 @@ func (x *GetStatusResponse) GetDocumentsRestricted() bool {
 }
 
 type SetConnectedRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Connected     bool                   `protobuf:"varint,1,opt,name=connected,proto3" json:"connected,omitempty"`
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	Connected bool                   `protobuf:"varint,1,opt,name=connected,proto3" json:"connected,omitempty"`
+	// S-132 (SR-2026-12-05): the login of the user for whom root switches (the NetworkManager plugin: the user of the
+	// profile). The agent applies the rule of the joiner to this user (without polkit). Only from root.
+	ForUser       string `protobuf:"bytes,2,opt,name=for_user,json=forUser,proto3" json:"for_user,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1560,6 +1563,13 @@ func (x *SetConnectedRequest) GetConnected() bool {
 		return x.Connected
 	}
 	return false
+}
+
+func (x *SetConnectedRequest) GetForUser() string {
+	if x != nil {
+		return x.ForUser
+	}
+	return ""
 }
 
 type SetConnectedResponse struct {
@@ -3201,9 +3211,10 @@ const file_magrathea_local_v1_local_proto_rawDesc = "" +
 	"\fswitch_right\x18\x1a \x01(\bR\vswitchRight\x12+\n" +
 	"\x11documents_waiting\x18\x17 \x01(\rR\x10documentsWaiting\x122\n" +
 	"\x15documents_deadline_ms\x18\x18 \x01(\x03R\x13documentsDeadlineMs\x121\n" +
-	"\x14documents_restricted\x18\x19 \x01(\bR\x13documentsRestricted\"3\n" +
+	"\x14documents_restricted\x18\x19 \x01(\bR\x13documentsRestricted\"N\n" +
 	"\x13SetConnectedRequest\x12\x1c\n" +
-	"\tconnected\x18\x01 \x01(\bR\tconnected\"\x16\n" +
+	"\tconnected\x18\x01 \x01(\bR\tconnected\x12\x19\n" +
+	"\bfor_user\x18\x02 \x01(\tR\aforUser\"\x16\n" +
 	"\x14SetConnectedResponse\"Q\n" +
 	"\rForgetRequest\x12!\n" +
 	"\fnetwork_name\x18\x01 \x01(\tR\vnetworkName\x12\x1d\n" +

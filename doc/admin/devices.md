@@ -114,12 +114,14 @@ Without polkit, or without its file of the actions (`/usr/share/polkit-1/actions
 agent logs "polkit does not answer" and keeps the socket at the mode 0660: only root and the groups. Tested in the
 VM test `polkit`.
 
-The NetworkManager plugin: NetworkManager starts the plugin as root, so the
-agent does not know the user who switches in the network menu of the desktop. The polkit action
+The NetworkManager plugin: NetworkManager starts the plugin as root. The polkit action
 `org.freedesktop.NetworkManager.network-control` of NetworkManager decides who can use the menu (its default: the
 user of the active local session). The tray adds the connection only for a user who can switch without the
 password of an admin (the user who joined, root, the members of `magrathea-users`), with `connection.permissions`
-of that user, so other users do not see it. The setting `connection.user_disconnect` of the network still applies.
+of that user, so other users do not see it. The plugin switches only for the one user of `connection.permissions`
+of the connection, and the agent checks that this user can switch without the password of an admin: a connection
+that another user adds (with the service type of Magrathea) does not switch the device. The agent records the user of
+the connection as the user of the disconnect. The setting `connection.user_disconnect` of the network still applies.
 If you restrict `org.magrathea.agent.switch` with a polkit rule, also restrict `network-control`, or remove the plugin
 (NixOS: `services.magrathea.tray.networkmanager = false`).
 

@@ -37,6 +37,9 @@ routes and its DNS (plan 21) under the control of the agent (ADR-0009). Question
   `org.freedesktop.NetworkManager.network-control` decides who can use the menu; the setting
   `connection.user_disconnect` of the network still applies (the agent enforces it, ADR-0066). The profile has
   `connection.permissions` with one user, so NetworkManager shows it and switches it only for that user (and root).
+  S-132 (SR-2026-12-05): another user can add an own profile with the service type of Magrathea; thus the plugin
+  switches only for the one user of `connection.permissions` of the profile (`SetConnectedRequest.for_user`), and the
+  agent accepts it only from root and applies the rule of the joiner to that user (without polkit).
   The documentation says that an admin who restricts `org.magrathea.agent.switch` must also restrict NetworkManager.
 - **The profile and its state come from the tray** (`magrathea tray`, ADR-0061): it runs in the session of the user,
   so the defaults of NetworkManager permit it without a password; the agent (a system user) gets no polkit rule for

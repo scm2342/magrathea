@@ -229,6 +229,13 @@ func (s *Socket) SetAdvanced(ctx context.Context, on, confirmed bool) (*localv1.
 	return resp.Msg.GetSettings(), nil
 }
 
+// SetConnectedFor is SetConnected of root for the user of a NetworkManager profile (S-132): the agent applies the
+// rule of the joiner to that user.
+func (s *Socket) SetConnectedFor(ctx context.Context, connected bool, user string) error {
+	_, err := s.local.SetConnected(ctx, connect.NewRequest(&localv1.SetConnectedRequest{Connected: connected, ForUser: user}))
+	return err
+}
+
 // SetConnected connects or disconnects this device (release 0.33, ADR-0066).
 func (s *Socket) SetConnected(ctx context.Context, connected bool) error {
 	_, err := s.local.SetConnected(ctx, connect.NewRequest(&localv1.SetConnectedRequest{Connected: connected}))

@@ -20,7 +20,8 @@ import (
 type fakeAgent struct {
 	mu       sync.Mutex
 	switches []bool
-	err      error // the error of SetConnected
+	users    []string // the user of each switch (S-132)
+	err      error    // the error of SetConnected
 	status   *localv1.GetStatusResponse
 	changed  chan struct{}
 }
@@ -29,10 +30,11 @@ func newAgent(st *localv1.GetStatusResponse) *fakeAgent {
 	return &fakeAgent{status: st, changed: make(chan struct{}, 1)}
 }
 
-func (f *fakeAgent) SetConnected(_ context.Context, on bool) error {
+func (f *fakeAgent) SetConnectedFor(_ context.Context, on bool, user string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.switches = append(f.switches, on)
+	f.users = append(f.users, user)
 	return f.err
 }
 
@@ -118,6 +120,15 @@ func newPlugin(a *fakeAgent, s *fakeSignals) *Plugin {
 	return p
 }
 
+// profile is the settings of a profile with the permissions of one user (S-132).
+func profile(users ...string) map[string]map[string]dbus.Variant {
+	var perms []string
+	for _, u := range users {
+		perms = append(perms, "user:"+u+":")
+	}
+	return map[string]map[string]dbus.Variant{"connection": {"permissions": dbus.MakeVariant(perms)}}
+}
+
 func waitState(t *testing.T, p *Plugin, want uint32) {
 	t.Helper()
 	for range 200 {
@@ -160,10 +171,10 @@ func TestConfig(t *testing.T) {
 func TestConnect(t *testing.T) {
 	a, s := newAgent(down), &fakeSignals{}
 	p := newPlugin(a, s)
-	if err := p.Connect(); err != nil {
+	if err := p.Connect(profile("alice")); err != nil {
 		t.Fatal(err)
 	}
-	if err := p.Connect(); err == nil {
+	if err := p.Connect(profile("alice")); err == nil {
 		t.Error("a second Connect: no error")
 	}
 	time.Sleep(20 * time.Millisecond)
@@ -192,7 +203,7 @@ func TestConnectRefused(t *testing.T) {
 	a, s := newAgent(down), &fakeSignals{}
 	a.err = errors.New("agent: not joined")
 	p := newPlugin(a, s)
-	_ = p.Connect()
+	_ = p.Connect(profile("alice"))
 	if !ended(p) {
 		t.Fatal("the plugin did not stop")
 	}
@@ -206,7 +217,7 @@ func TestConnectRefused(t *testing.T) {
 func TestConnectNotUp(t *testing.T) {
 	a, s := newAgent(down), &fakeSignals{}
 	p := newPlugin(a, s)
-	_ = p.Connect()
+	_ = p.Connect(profile("alice"))
 	if !ended(p) {
 		t.Fatal("the plugin did not stop")
 	}
@@ -221,7 +232,7 @@ func TestDisconnect(t *testing.T) {
 	for _, refuse := range []bool{false, true} {
 		a, s := newAgent(up), &fakeSignals{}
 		p := newPlugin(a, s)
-		_ = p.Connect()
+		_ = p.Connect(profile("alice"))
 		waitState(t, p, StateStarted)
 		if refuse {
 			a.err = errors.New("agent: this device is always on")
@@ -258,5 +269,30 @@ func TestUp(t *testing.T) {
 		if Up(c.st) != c.want {
 			t.Errorf("Up(%v) = %v", c.st, !c.want)
 		}
+	}
+}
+
+// TestConnectUser (S-132, SR-2026-12-05): the plugin switches only for the one user of the permissions of the profile;
+// a profile without exactly one user is refused (another user could add an own profile).
+func TestConnectUser(t *testing.T) {
+	for _, users := range [][]string{nil, {"alice", "bob"}} {
+		a, s := newAgent(up), &fakeSignals{}
+		p := newPlugin(a, s)
+		if err := p.Connect(profile(users...)); err == nil {
+			t.Errorf("a profile for %v: no error", users)
+		}
+		if len(a.switches) != 0 {
+			t.Errorf("a profile for %v: switches %v", users, a.switches)
+		}
+	}
+	a, s := newAgent(up), &fakeSignals{}
+	p := newPlugin(a, s)
+	if err := p.Connect(profile("alice")); err != nil {
+		t.Fatal(err)
+	}
+	waitState(t, p, StateStarted)
+	_ = p.Disconnect(context.Background())
+	if !slices.Equal(a.users, []string{"alice", "alice"}) {
+		t.Errorf("the users of the switches: %v", a.users)
 	}
 }

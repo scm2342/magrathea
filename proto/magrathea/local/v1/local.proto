@@ -228,6 +228,9 @@ message GetStatusResponse {
 
 message SetConnectedRequest {
   bool connected = 1;
+  // S-132 (SR-2026-12-05): the login of the user for whom root switches (the NetworkManager plugin: the user of the
+  // profile). The agent applies the rule of the joiner to this user (without polkit). Only from root.
+  string for_user = 2;
 }
 
 message SetConnectedResponse {}

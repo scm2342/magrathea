@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"os/user"
 	"path/filepath"
 	"strconv"
 	"testing"
@@ -249,5 +250,39 @@ func TestStatusSwitchRight(t *testing.T) {
 	a.ownUID = os.Getuid()
 	if r, _ := l.GetStatus(self(), connect.NewRequest(&localv1.GetStatusRequest{})); !r.Msg.GetSwitchRight() {
 		t.Error("the user of the agent: no switch right")
+	}
+}
+
+// TestSwitchForUser (S-132, SR-2026-12-05): the NetworkManager plugin (root) switches for the user of the profile; the
+// agent applies the rule of the joiner to that user. Another caller than root can not name a user.
+func TestSwitchForUser(t *testing.T) {
+	a := switchAgent(t, &fakeSwitcher{})
+	a.ownUID = os.Getuid() + 1
+	a.lastReportFn = func(context.Context) {}
+	l := &localService{a}
+	me, err := user.Current()
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := context.WithValue(withPeer(context.Background(), "root", 0), callerKey{}, caller{pid: 1, uid: 0, start: 1})
+	set := func(ctx context.Context, forUser string) error {
+		_, err := l.SetConnected(ctx, connect.NewRequest(&localv1.SetConnectedRequest{Connected: false, ForUser: forUser}))
+		return err
+	}
+	if err := set(root, me.Username); connect.CodeOf(err) != connect.CodePermissionDenied {
+		t.Errorf("root for a user who may not switch: %v", err)
+	}
+	if err := set(root, "no-such-user-magrathea"); connect.CodeOf(err) != connect.CodePermissionDenied {
+		t.Errorf("root for an unknown user: %v", err)
+	}
+	if err := set(stranger(4242, 100, 77), me.Username); connect.CodeOf(err) != connect.CodePermissionDenied {
+		t.Errorf("another caller than root names a user: %v", err)
+	}
+	a.state.JoinedBy = me.Uid
+	if err := set(root, me.Username); err != nil {
+		t.Errorf("root for the user who joined: %v", err)
+	}
+	if st, ok := a.disconnected(); !ok || st.By != me.Username {
+		t.Errorf("the disconnect by %q (%v), want %q", st.By, ok, me.Username)
 	}
 }

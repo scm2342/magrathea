@@ -58,9 +58,10 @@ type object struct {
 
 type settings = map[string]map[string]dbus.Variant
 
-func (o *object) Connect(_ settings) *dbus.Error {
+func (o *object) Connect(s settings) *dbus.Error {
 	o.log.Info("Connect")
-	if err := o.p.Connect(); err != nil {
+	if err := o.p.Connect(s); err != nil {
+		o.log.Warn("Connect refused", "error", err)
 		return dbus.NewError(errFailed, []any{err.Error()})
 	}
 	return nil
@@ -140,7 +141,12 @@ func Serve(ctx context.Context, conn *dbus.Conn, name string, dial func(ctx cont
 		case <-ctx.Done():
 			return ctx.Err()
 		case <-p.Done():
-			// The last signals go out before the process ends.
+			// The name goes first: NetworkManager starts a new process for the next connection, and does not give it
+			// to this one, which ends (the VM test nm-plugin: a Connect in this time was refused). The last signals go
+			// out before the process ends.
+			if _, err := conn.ReleaseName(name); err != nil {
+				log.Warn("release the D-Bus name", "error", err)
+			}
 			time.Sleep(500 * time.Millisecond)
 			return nil
 		case <-idle.C:

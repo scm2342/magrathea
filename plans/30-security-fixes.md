@@ -1209,12 +1209,15 @@ release changes the state machine).
   them. Fix: the tool removes the sensitive fields of each operation (the list of plan 22; names and e-mail addresses
   only with `-show`). Test: a revision with these operations; no value in the answer. Done (0.36):
   `internal/mcp/redact.go`; `TestParityTools`, `TestRevisionShow`.
-- [ ] S-132 (medium, P-AUTHZ; B-01, C-02, D-01, E-03): the NetworkManager plugin runs as root and does not read the
+- [x] S-132 (medium, P-AUTHZ; B-01, C-02, D-01, E-03): the NetworkManager plugin runs as root and does not read the
   settings of `Connect`; the agent accepts uid 0. Another user with a local session can add an own profile with the
   service type of Magrathea and switch the device without `switch-other`. ADR-0072 says the permissions of the profile
   prevent it. Fix: the plugin requires exactly one user in `connection.permissions` and gives it to the agent
   (`SetConnectedRequest.for_user`, only from root); the agent applies the rule of the joiner to that user (without
   polkit) and records the user. Test: the agent refuses another user; the plugin refuses a profile without one user.
+  Done (0.36): `TestSwitchForUser`, `TestConnectUser`; the VM test `nm-plugin` (a profile of bob and one without a
+  user, activated by root, do not start Nebula). Found with it: a plugin that ended kept its D-Bus name for 500 ms, and
+  NetworkManager gave it the next connection; it now releases the name first.
 - [x] S-133 (medium, P-DOC; A-03, E-04): the review warns about "no local user with the role owner" only at the change
   of `oidc.local_credentials`; `doc/admin/users.md` says it warns when there is none. A new network has `refused`: the
   link of the only owner to an IdP gives no warning. The runbook "The IdP does not answer" does not name the setting.

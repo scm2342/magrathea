@@ -177,6 +177,31 @@ in
             laptop.wait_until_succeeds("systemctl is-active magrathea-nebula", timeout=90)
             laptop.wait_until_succeeds(f"nmcli -g GENERAL.STATE connection show {profile} | grep -q activated", timeout=90)
 
+        with subtest("S-132: a profile of another user, and a profile without one user, do not switch"):
+            # The plugin has one connection at a time: alice disconnects first. root can activate each profile; the
+            # plugin switches only for the one user of the profile, and the agent checks that user (bob is not in
+            # magrathea-users and did not join): Nebula stays stopped.
+            rc, out = laptop.execute(in_session(f"nmcli connection down {profile}") + " 2>&1")
+            assert rc == 0 and "successfully" in out, out
+            laptop.wait_until_fails("systemctl is-active magrathea-nebula", timeout=60)
+            for name, perms in (("bob-own", "user:bob"), ("nobody", "")):
+                laptop.succeed(
+                    f"nmcli connection add type vpn con-name {name} ifname '*' "
+                    "vpn-type org.freedesktop.NetworkManager.magrathea vpn.data 'network=home' "
+                    f"connection.autoconnect no connection.permissions '{perms}'"
+                )
+                rc, out = laptop.execute(f"timeout 60 nmcli --wait 40 connection up {name} 2>&1")
+                show(f"nmcli up {name} rc={rc}", out)
+                laptop.sleep(3)
+                laptop.fail("systemctl is-active magrathea-nebula")
+                laptop.succeed(f"nmcli connection delete {name}")
+            out = laptop.succeed("journalctl --no-pager | grep -E 'Connect refused|may not switch' || true")
+            show("the refusals", out)
+            assert "Connect refused" in out and "bob may not switch" in out, out
+            rc, out = laptop.execute(in_session(f"nmcli connection up {profile}") + " 2>&1")
+            assert rc == 0 and "successfully" in out, out
+            laptop.wait_until_succeeds("systemctl is-active magrathea-nebula", timeout=90)
+
         with subtest("always on: a disconnect in NetworkManager is refused; the tray activates the profile again"):
             secret = "/home/alice/totp.secret"
             laptop.succeed("echo 'correct horse battery staple' > /tmp/pass && chmod 0644 /tmp/pass")

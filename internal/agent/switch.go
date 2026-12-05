@@ -12,6 +12,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"os/user"
 	"strconv"
 	"time"
 
@@ -98,6 +99,28 @@ func (a *Agent) joiner(c caller) bool {
 	return a.state != nil && a.state.JoinedBy != "" && a.state.JoinedBy == strconv.FormatUint(uint64(c.uid), 10)
 }
 
+// forUserRight checks a switch of root for the user with the login (S-132): only root may name a user, and the user
+// needs the rule of the joiner (the user who joined, the user of the agent, the socket group; no polkit).
+func (a *Agent) forUserRight(ctx context.Context, login string) error {
+	c, ok := ctx.Value(callerKey{}).(caller)
+	if !ok || c.uid != 0 {
+		return errors.New("agent: only root switches for another user")
+	}
+	u, err := user.Lookup(login)
+	if err != nil {
+		return fmt.Errorf("agent: the user %q: %w", login, err)
+	}
+	uid, err := strconv.ParseUint(u.Uid, 10, 32)
+	if err != nil {
+		return fmt.Errorf("agent: the user %q: %w", login, err)
+	}
+	if !a.joiner(caller{uid: uint32(uid)}) {
+		return fmt.Errorf("agent: the user %s may not switch this device (it needs the password of an admin: "+
+			"magrathea connect or disconnect)", login)
+	}
+	return nil
+}
+
 // withSwitchRight sets the field switch_right of a status for the caller of ctx (ADR-0072): it may switch without
 // switch-other. The hash of WatchStatus does not include it (it is the same for each call of one caller).
 func (a *Agent) withSwitchRight(ctx context.Context, st *localv1.GetStatusResponse) *localv1.GetStatusResponse {
@@ -119,6 +142,14 @@ func (l *localService) SetConnected(ctx context.Context, req *connect.Request[lo
 	}
 	if err := a.switchRight(ctx, req.Header().Get(InteractiveHeader) == "1"); err != nil {
 		return nil, connect.NewError(connect.CodePermissionDenied, err)
+	}
+	if u := req.Msg.GetForUser(); u != "" {
+		// S-132 (SR-2026-12-05): root (the NetworkManager plugin) switches for the user of the profile; that user
+		// must have the switch right without switch-other.
+		if err := a.forUserRight(ctx, u); err != nil {
+			return nil, connect.NewError(connect.CodePermissionDenied, err)
+		}
+		name = u
 	}
 	if a.opt.Switcher == nil {
 		return nil, connect.NewError(connect.CodeUnimplemented, errors.New("agent: this mode has no switch"))

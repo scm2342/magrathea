@@ -10,6 +10,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"log/slog"
+	"strings"
 	"sync"
 	"time"
 
@@ -39,7 +40,8 @@ var Gateway = [4]byte{127, 0, 0, 1}
 
 // Agent is the part of the agent socket that the plugin uses (devclient.Socket).
 type Agent interface {
-	SetConnected(ctx context.Context, connected bool) error
+	// SetConnectedFor switches for the user of the profile (S-132): the agent applies the rule of the joiner to it.
+	SetConnectedFor(ctx context.Context, connected bool, user string) error
 	WatchStatus(ctx context.Context, known string, wait time.Duration) (*localv1.GetStatusResponse, string, error)
 }
 
@@ -77,6 +79,7 @@ type Plugin struct {
 
 	mu     sync.Mutex
 	state  uint32
+	user   string // the user of the profile (S-132)
 	cancel context.CancelFunc // the connection or its watch
 	done   chan struct{}
 	once   sync.Once
@@ -113,14 +116,36 @@ func (p *Plugin) stop() {
 	})
 }
 
-// Connect starts the connection: the switch of the agent, then "started" when the tunnel is up. It returns at once;
-// NetworkManager waits for the signals.
-func (p *Plugin) Connect() error {
+// ProfileUser is the one user of connection.permissions of the settings of a profile (S-132, SR-2026-12-05): the
+// tray adds the profile with the permissions of its user; a profile without exactly one user (for example an own
+// profile of another user without permissions) is refused.
+func ProfileUser(settings map[string]map[string]dbus.Variant) (string, error) {
+	perms, _ := settings["connection"]["permissions"].Value().([]string)
+	var users []string
+	for _, p := range perms {
+		if rest, ok := strings.CutPrefix(p, "user:"); ok {
+			users = append(users, strings.TrimSuffix(rest, ":"))
+		}
+	}
+	if len(users) != 1 || users[0] == "" {
+		return "", errors.New("magrathea: the profile needs exactly one user in connection.permissions (the tray adds it)")
+	}
+	return users[0], nil
+}
+
+// Connect starts the connection for the user of the profile: the switch of the agent, then "started" when the tunnel
+// is up. It returns at once; NetworkManager waits for the signals.
+func (p *Plugin) Connect(settings map[string]map[string]dbus.Variant) error {
+	user, err := ProfileUser(settings)
+	if err != nil {
+		return err
+	}
 	p.mu.Lock()
 	if p.state != StateInit {
 		p.mu.Unlock()
 		return errors.New("magrathea: the plugin is already connecting or connected")
 	}
+	p.user = user
 	ctx, cancel := context.WithCancel(context.Background())
 	p.cancel = cancel
 	p.mu.Unlock()
@@ -141,7 +166,7 @@ func (p *Plugin) run(ctx context.Context) {
 		return
 	}
 	sctx, cancel := context.WithTimeout(ctx, p.SwitchTimeout)
-	err = a.SetConnected(sctx, true)
+	err = a.SetConnectedFor(sctx, true, p.profileUser())
 	cancel()
 	if err != nil {
 		// The agent refused (for example not joined) or failed: the reason is in the log of the plugin and in the
@@ -195,6 +220,12 @@ func (p *Plugin) run(ctx context.Context) {
 	}
 }
 
+func (p *Plugin) profileUser() string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.user
+}
+
 func (p *Plugin) sleep(ctx context.Context, d time.Duration) {
 	t := time.NewTimer(d)
 	defer t.Stop()
@@ -222,7 +253,7 @@ func (p *Plugin) Disconnect(ctx context.Context) error {
 	}
 	sctx, cancel := context.WithTimeout(ctx, p.SwitchTimeout)
 	defer cancel()
-	if err := a.SetConnected(sctx, false); err != nil {
+	if err := a.SetConnectedFor(sctx, false, p.profileUser()); err != nil {
 		p.log.Warn("the agent did not disconnect", "error", err)
 		return err
 	}
