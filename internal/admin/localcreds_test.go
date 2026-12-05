@@ -83,3 +83,39 @@ func TestLocalCredentialsRefused(t *testing.T) {
 		t.Errorf("after the removal: %v %v", who, err)
 	}
 }
+
+// TestRemoveOwnLocalCredentials (S-141, SR-2026-12-05): a user without a role removes the own password and TOTP: the
+// own login needs no list of the users (that needs a role).
+func TestRemoveOwnLocalCredentials(t *testing.T) {
+	alice := owner(t)
+	ctx := context.Background()
+	setupLogin(t, alice, "alice")
+	idp := oidctest.New("mg-native")
+	defer idp.Close()
+	op, err := alice.PutIdpOp(ctx, IdpSpec{Name: "corp", Issuer: idp.Issuer, InsecureHTTP: true,
+		Clients: []IdpClientSpec{{Kind: "browser", ClientID: "mg-native"}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := alice.Submit(ctx, Op(op), Op(&raftv1.SetOidcLocalCredentials{Mode: localcred.Permitted})); err != nil {
+		t.Fatal(err)
+	}
+	bob, _ := invite(t, alice, "bob")
+	link, err := alice.LinkUserIdpOp(ctx, "bob", "corp", "sub-bob")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := alice.Submit(ctx, Op(link)); err != nil {
+		t.Fatal(err)
+	}
+	rm, err := bob.RemoveLocalCredentialsOp(ctx, "bob")
+	if err != nil {
+		t.Fatalf("the operation for the own login: %v", err)
+	}
+	if _, err := bob.Submit(ctx, Op(rm)); err != nil {
+		t.Fatalf("bob removes his password and TOTP: %v", err)
+	}
+	if who, err := bob.WhoAmI(ctx); err != nil || who.GetHasLocalCredentials() {
+		t.Errorf("after the removal: %v %v", who, err)
+	}
+}

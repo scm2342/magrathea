@@ -684,11 +684,11 @@ func adminUserRemoveCredentials(noun, verb string) func(fs *flag.FlagSet, st *cl
 			if fs.NArg() != 1 {
 				return errUsage
 			}
-			user, err := st.c.UserID(st.ctx, fs.Arg(0))
+			op, err := st.c.RemoveLocalCredentialsOp(st.ctx, fs.Arg(0))
 			if err != nil {
 				return err
 			}
-			return appliedTo(x.stdout)(st.c.Submit(st.ctx, admin.Op(&raftv1.RemoveLocalCredentials{UserId: user})))
+			return appliedTo(x.stdout)(st.c.Submit(st.ctx, admin.Op(op)))
 		}
 	}
 }

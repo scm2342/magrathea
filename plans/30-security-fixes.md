@@ -1245,8 +1245,9 @@ release changes the state machine).
   (0.36): `TestConsentGateUpdateError`.
 - [x] S-140 (low, P-PRIV; C-04): the MCP tool `list_users` shows the key of the IdP account without `-show`; the key
   can be an e-mail address. Fix: only with `-show email`. Test (mcp). Done (0.36): `TestParityTools`.
-- [ ] S-141 (low, P-DOC; A-05): `doc/admin/users.md` says that a user can remove the own local credentials;
+- [x] S-141 (low, P-DOC; A-05): `doc/admin/users.md` says that a user can remove the own local credentials;
   `admin user remove-credentials` needs the list of the users. Fix: the own login works without it (WhoAmI). Test (cmd).
+  Done (0.36): `Client.RemoveLocalCredentialsOp`; `TestRemoveOwnLocalCredentials` (admin, through the API).
 - [ ] S-142 (low, P-DOC; D-02, E-05): `README.md` and `AGENTS.md` name 0.34.0 as the current release. Fix: the status of
   0.35 and 0.36.
 - [ ] S-143 (low, P-SUPPLY; D-03): the files of the plugin in the deb and rpm packages (the `.name` file, the link,

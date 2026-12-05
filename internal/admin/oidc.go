@@ -396,3 +396,16 @@ func (c *Client) ScimState(ctx context.Context, idp string) (*apiv1.GetScimState
 	}
 	return resp.Msg, nil
 }
+
+// RemoveLocalCredentialsOp is the operation RemoveLocalCredentials for the login (release 0.36, plan 32 §2.11). The
+// own login comes from WhoAmI (S-141): a user without a role can not list the users.
+func (c *Client) RemoveLocalCredentialsOp(ctx context.Context, login string) (*raftv1.RemoveLocalCredentials, error) {
+	if who, err := c.WhoAmI(ctx); err == nil && who.GetLogin() == login && who.GetUserId() != "" {
+		return &raftv1.RemoveLocalCredentials{UserId: who.GetUserId()}, nil
+	}
+	user, err := c.UserID(ctx, login)
+	if err != nil {
+		return nil, err
+	}
+	return &raftv1.RemoveLocalCredentials{UserId: user}, nil
+}
