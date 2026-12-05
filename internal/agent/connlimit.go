@@ -12,15 +12,21 @@ import (
 // connLimitPerUID is the most open connections of one UID (the frontends of one user need a few).
 const connLimitPerUID = 16
 
+// connLimitTotal is the most open connections of all UIDs but root (S-138, SR-2026-12-05: a user with subordinate UIDs
+// in a user namespace has more UIDs).
+const connLimitTotal = 256
+
 type uidLimitListener struct {
 	net.Listener
 	limit int
+	total int // the limit of all UIDs but root
 	mu    sync.Mutex
 	open  map[uint32]int
+	all   int
 }
 
 func newUIDLimitListener(l net.Listener, limit int) *uidLimitListener {
-	return &uidLimitListener{Listener: l, limit: limit, open: map[uint32]int{}}
+	return &uidLimitListener{Listener: l, limit: limit, total: connLimitTotal, open: map[uint32]int{}}
 }
 
 func (l *uidLimitListener) Accept() (net.Conn, error) {
@@ -34,16 +40,18 @@ func (l *uidLimitListener) Accept() (net.Conn, error) {
 			return c, nil
 		}
 		l.mu.Lock()
-		if l.open[uid] >= l.limit {
+		if l.open[uid] >= l.limit || l.all >= l.total {
 			l.mu.Unlock()
 			_ = c.Close()
 			continue
 		}
 		l.open[uid]++
+		l.all++
 		l.mu.Unlock()
 		return &countedConn{Conn: c, done: func() {
 			l.mu.Lock()
 			l.open[uid]--
+			l.all--
 			l.mu.Unlock()
 		}}, nil
 	}

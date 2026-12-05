@@ -65,3 +65,45 @@ func TestConnLimit(t *testing.T) {
 		t.Fatal("no place after a close")
 	}
 }
+
+// TestConnLimitTotal (S-138, SR-2026-12-05): the connections of all users but root have a total limit too (a user with
+// subordinate UIDs in a user namespace has more UIDs).
+func TestConnLimitTotal(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "a.sock")
+	raw, err := net.Listen("unix", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	l := newUIDLimitListener(raw, 10)
+	l.total = 3
+	defer l.Close()
+	accepted := make(chan net.Conn, 10)
+	go func() {
+		for {
+			c, err := l.Accept()
+			if err != nil {
+				return
+			}
+			accepted <- c
+		}
+	}()
+	for range 4 {
+		c, err := net.Dial("unix", path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer c.Close()
+	}
+	for range 3 {
+		select {
+		case <-accepted:
+		case <-time.After(2 * time.Second):
+			t.Fatal("fewer than 3 connections accepted")
+		}
+	}
+	select {
+	case <-accepted:
+		t.Fatal("a fourth connection over the total limit")
+	case <-time.After(300 * time.Millisecond):
+	}
+}

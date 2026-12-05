@@ -1234,9 +1234,9 @@ release changes the state machine).
   `onboard.SafeLink` in `openIdpLink`; `TestIdpLink`.
 - [x] S-137 (low, P-PRIV; B-03): the loopback listener of a login with an IdP answers a wrong state with a text that
   names Magrathea. Fix: a plain 404 as for other paths. Test (oidcflow). Done (0.36): `TestLoopbackState`.
-- [ ] S-138 (low, P-A; B-04): the limit of S-80 counts each UID; a user with subordinate UIDs (user namespaces) opens
+- [x] S-138 (low, P-A; B-04): the limit of S-80 counts each UID; a user with subordinate UIDs (user namespaces) opens
   more connections, and the agent socket has no total limit. Fix: a total limit of the connections of other users
-  than root. Test (agent).
+  than root. Test (agent). Done (0.36): 256 (`connLimitTotal`); `TestConnLimitTotal`.
 - [ ] S-139 (low, P-A; A-04): `consentGate` reads `res.RowsAffected()` before it checks the error of the `UPDATE`: a
   failed update panics in `Apply`. Fix: check the error first. Test: an `UPDATE` that fails (a trigger).
 - [ ] S-140 (low, P-PRIV; C-04): the MCP tool `list_users` shows the key of the IdP account without `-show`; the key
