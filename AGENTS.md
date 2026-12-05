@@ -157,7 +157,8 @@ release yet. The parts of Phase 7 that moved out are IDEA-0022 to IDEA-0024.
 
 - `README.md` is the entry point: what Magrathea is, the disclaimer (early software, no guarantees), the facts
   for the decision to use it (honest: also the limits, the open security points, how it is made), and links. Keep
-  its status section up to date with each release.
+  its status section short (facts, no history) and up to date with each release. The changes of each release go
+  into `CHANGELOG.md` (a section for each release, the newest first; "Unreleased" until the tag).
 - The documentation is in `doc/`, by role: the general pages (`getting-started.md`, `concepts.md`,
   `installation.md`, `frontends.md`), the guide for admins (`doc/admin/`) and the guide for users (`doc/user/`).
   One topic has one page; other pages link to it. Write all of it in ASD-STE100 too.
