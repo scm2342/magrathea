@@ -52,6 +52,10 @@ The soft release follows release 0.40 (question 365).
 - No package repositories before the soft release (question 374): the invited users download the release files from
   the private repository. The signed package repositories (apt and dnf; Alpine keeps the files, question 302) come
   with the soft release, public; their key: question 375.
+- The account: the personal account `scm2342` (question 376). The fast checks use the cache of GitHub Actions for Nix
+  (question 377). The key of the package repositories: a new offline GPG key (ed25519), signed by `release sign`
+  (question 375). The security contact: the e-mail address, and the private vulnerability reports of GitHub from the
+  soft release (question 378).
 - The files of a public project: CONTRIBUTING, issue and change templates, the security contact and the private
   advisories (`SECURITY.md`), the branch protection, signed tags, the OpenSSF Scorecard.
 

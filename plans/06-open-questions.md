@@ -1275,17 +1275,19 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      dnf, the F-Droid repository) with GitHub Pages (free for a public repository); the code stays private. **Decision
      (2026-12-05, the owner):** no package repositories before the soft release: the friends download the release files
      from the private repository (as invited collaborators); the repositories come with the soft release (public).
-375. The key of the package repositories (48 §4): apt and dnf need a GPG signature of the metadata; minisign can not
-     do it. **Recommendation:** a new GPG key (ed25519) only for the repositories, offline as the minisign key;
-     `release sign` signs the metadata; the public key in the repository and in the documentation.
-376. A personal GitHub account or an organization (48 §4): **Recommendation:** the personal account `scm2342` (the app
-     ID `io.github.scm2342.magrathea` follows it; invited collaborators on a private repository cost nothing there); an
-     organization later, with a transfer.
-377. The cache of Nix for the fast checks on GitHub (48 §4, question 364): **Recommendation:** the cache of GitHub
+375. ~~The key of the package repositories~~ (48 §4): apt and dnf need a GPG signature of the metadata; minisign can not
+     do it. **Recommendation:** a new GPG key (ed25519) only for the repositories, offline as the minisign key; `release
+     sign` signs the metadata; the public key in the repository and in the documentation. **Decision (2026-12-05, the
+     owner):** the recommendation.
+376. ~~A personal GitHub account or an organization~~ (48 §4): **Recommendation:** the personal account `scm2342` (the
+     app ID `io.github.scm2342.magrathea` follows it; invited collaborators on a private repository cost nothing there);
+     an organization later, with a transfer. **Decision (2026-12-05, the owner):** the recommendation.
+377. ~~The cache of Nix for the fast checks on GitHub~~ (48 §4, question 364): **Recommendation:** the cache of GitHub
      Actions (free, about 10 GB) through an action for Nix; no paid binary cache (Cachix is free only for public
-     repositories).
-378. The security contact (48 §4, `SECURITY.md`): **Recommendation:** the e-mail address stays; the private
-     vulnerability reports of GitHub in addition from the soft release (when the repository is public).
+     repositories). **Decision (2026-12-05, the owner):** the recommendation.
+378. ~~The security contact~~ (48 §4, `SECURITY.md`): **Recommendation:** the e-mail address stays; the private
+     vulnerability reports of GitHub in addition from the soft release (when the repository is public). **Decision
+     (2026-12-05, the owner):** the recommendation.
 
 #### Release 0.39: macOS (48 §5)
 
