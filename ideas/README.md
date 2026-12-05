@@ -44,6 +44,7 @@ This directory keeps ideas that we possibly examine at a later time. An idea is 
 | [IDEA-0038](0038-consent-and-acknowledgement-documents.md) | Consent and acknowledgement documents: terms of use, grants that the agent enforces (debug), attestations of roles | Promoted to plan 47 / ADR-0077 (steps a, b in release 0.35) | ADR-0022, ADR-0014, ADR-0002, ADR-0035, ADR-0059 |
 | [IDEA-0039](0039-pre-authorized-join-of-a-server-node.md) | A join of a server node that the root authorized before the VM exists | New | ADR-0044, ADR-0075 |
 | [IDEA-0040](0040-configurable-approvals-by-risk-class.md) | Configurable approvals for each risk class, as a ratchet | Promoted to plan 50 / ADR-0079 | ADR-0035, ADR-0074, ADR-0002 |
+| [IDEA-0041](0041-a-root-of-k-of-n-persons.md) | A root of k of n persons: shares of the root key, or k of n root keys | New | ADR-0044, ADR-0035, ADR-0079 |
 
 ## Rules (ADR-0031)
 

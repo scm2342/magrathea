@@ -82,4 +82,4 @@ Each important decision has an ADR. Refer to ADR-0001 for the rules. Use `templa
 | [ADR-0076](0076-the-web-gui-in-the-android-app.md) | The web GUI in the Android app: a loopback server only for the WebView of the app | Proposed |
 | [ADR-0077](0077-consent-documents-and-debug-grants.md) | Consent documents, the gate, and debug sessions under a grant | Proposed |
 | [ADR-0078](0078-the-credential-key-in-a-statement-of-the-voters.md) | The credential key in a statement of the voters (S-157) | Accepted |
-| [ADR-0079](0079-approval-requirements-as-a-ratchet.md) | Approval requirements for each risk class, as a ratchet | Proposed |
+| [ADR-0079](0079-approval-requirements-as-a-ratchet.md) | Approval requirements for each risk class, as a ratchet | Accepted |

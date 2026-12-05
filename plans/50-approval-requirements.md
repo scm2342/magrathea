@@ -2,8 +2,8 @@
 
 This plan is the design of IDEA-0040. The owners set for each risk class what a change set needs. The requirements are
 a **ratchet**: a stronger requirement applies at once, under the requirements of before; a weaker one waits, and each
-admin or owner can stop it. ADR-0079 (Proposed) records the decision. The owner decided the way down on 2026-12-05
-(question 398); the questions 396, 397 and 399 to 403 are open. There is no release yet (question 403).
+admin or owner can stop it. ADR-0079 records the decision; the questions 396 to 403 are decided (2026-12-05). The
+release is 0.38, before the soft release (question 403).
 
 ## 1. Today
 
@@ -56,7 +56,8 @@ A requirement has these parts. Each part has an order from weak to strong.
 - **Each active owner or admin can cancel it alone** (risk medium, with a step-up). The cancel needs no second person:
   one person who does not agree stops the lowering. The author can withdraw it.
 - After 72 hours without a cancel, the new table applies.
-- Break-glass replaces the approvers of the lowering, but not the waiting time and not the cancel (question 400).
+- Break-glass (the offline root) replaces the approvers and the waiting time of a lowering, with the security alert
+  to all admins, as for a new backup target (question 400). The root key should not be with one person: IDEA-0041.
 - Not chosen: the consent of each owner and admin. One person who left, is on holiday or lost the device would block
   it for all time; and two persons could remove the others first.
 
@@ -78,13 +79,14 @@ A requirement has these parts. Each part has an order from weak to strong.
 ## 7. The state and the gate
 
 - The table is in the state (a new operation of the change set, the gate `check/approval-requirements`). Without the
-  gate, the rules of §1 apply.
+  gate, the rules of §1 apply. The waiting time of a lowering is a part of the table (default 72 hours, 24 to 720
+  hours; a longer time is the way up; question 402).
 - The FSM computes the requirement of each change set from the table of its revision. The waiting lowering uses the
   pending activations of plan 44 (`BACKUP_STEP` takes them at the time of the freshness statements).
 
 ## 8. Questions
 
-396 (the parts of a requirement and their values), 397 (the class of the way up), 398 (the way down, decided), 399 (the
+396 (the parts of a requirement and their values), 397 (the class of the way up), 398 (the way down), 399 (the
 guards), 400 (break-glass and the waiting time), 401 (the old settings), 402 (the waiting time: fixed or a setting),
 403 (the release).
 
@@ -93,9 +95,9 @@ guards), 400 (break-glass and the waiting time), 401 (the old settings), 402 (th
 - FSM: each part up and down; a lowering waits, a cancel by one admin stops it, it applies after 72 hours of the
   voters; the guards; the requirement of before for the change of the table.
 - API: a change set of class high under a table with two approvers needs both approvals; a lowering through
-  break-glass still waits.
+  break-glass applies at once and gives the security alert.
 - VM test `governance`: two owners, a stronger table, a lowering that one admin cancels.
 
 ## 10. Related
 
-IDEA-0040, ADR-0079, ADR-0035, ADR-0074; plans 19, 44, 47.
+IDEA-0040, IDEA-0041, ADR-0079, ADR-0035, ADR-0074; plans 19, 44, 47, 48.

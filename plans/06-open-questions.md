@@ -1366,23 +1366,29 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
 
 #### Approval requirements for each risk class (50)
 
-396. The parts of a requirement (50 §2): **Recommendation:** `step_up` (none, login, each change, passkey), `approvers`
-     (0 to 2), `approver_role` (admin or owner, owner), `approver_step_up` (login, passkey); no third approver (a
-     network with more persons can use a group of approvers later).
-397. The class of a stronger table (50 §3): **Recommendation:** critical (it changes the control itself), under the
-     requirement of before. Alternative: high.
+396. ~~The parts of a requirement~~ (50 §2): **Recommendation:** `step_up` (none, login, each change, passkey),
+     `approvers` (0 to 2), `approver_role` (admin or owner, owner), `approver_step_up` (login, passkey); no third
+     approver (a network with more persons can use a group of approvers later). **Decision (2026-12-05, the agent; a
+     technical default):** the recommendation.
+397. ~~The class of a stronger table~~ (50 §3): **Recommendation:** critical (it changes the control itself), under the
+     requirement of before. Alternative: high. **Decision (2026-12-05, the owner):** the recommendation.
 398. ~~The way down~~ (50 §4): **Recommendation:** critical under the requirement of before, then a waiting time of 72
      hours with a notice to all owners and admins; each one can cancel it alone. Not the consent of each person (one
      absent person blocks it; two persons can remove the others first). **Decision (2026-12-05, the owner):** the
      recommendation.
-399. The guards against a lock-out (50 §5): **Recommendation:** the FSM refuses a table that the network can not
-     satisfy, and the removal, the disable or the role change of a person that makes a class not satisfiable; the
-     review says why; break-glass stays the way out.
-400. Break-glass and a lowering (50 §4): **Recommendation:** break-glass replaces the approvers, not the waiting time
-     and not the cancel (else the holder of the root key makes the rules weak alone at once).
-401. The old settings (50 §2): **Recommendation:** `auth step-up-critical` and `auth step-up-each-change` become parts
-     of the table; the commands stay and set it; the owner rule stays as the floor of its operations.
-402. The waiting time of a lowering (50 §4): **Recommendation:** 72 hours, a setting from 24 to 720 hours in the same
-     table (a longer time is the way up, a shorter one a lowering).
-403. The release of plan 50: **Recommendation:** 0.41 with plan 47 steps f and g (the governance after the soft
-     release). Alternative: 0.40.
+399. ~~The guards against a lock-out~~ (50 §5): **Recommendation:** the FSM refuses a table that the network can not
+     satisfy, and the removal, the disable or the role change of a person that makes a class not satisfiable; the review
+     says why; break-glass stays the way out. **Decision (2026-12-05, the owner):** the recommendation.
+400. ~~Break-glass and a lowering~~ (50 §4): **Recommendation:** break-glass replaces the approvers, not the waiting
+     time and not the cancel (else the holder of the root key makes the rules weak alone at once). **Decision
+     (2026-12-05, the owner):** break-glass replaces the approvers and the waiting time, with the security alert to all
+     admins, as for a new backup target (plan 44). The root key should not be with one person: IDEA-0041 (a root of k of
+     n persons).
+401. ~~The old settings~~ (50 §2): **Recommendation:** `auth step-up-critical` and `auth step-up-each-change` become
+     parts of the table; the commands stay and set it; the owner rule stays as the floor of its operations. **Decision
+     (2026-12-05, the agent; a technical default):** the recommendation.
+402. ~~The waiting time of a lowering~~ (50 §4): **Recommendation:** 72 hours, a setting from 24 to 720 hours in the
+     same table (a longer time is the way up, a shorter one a lowering). **Decision (2026-12-05, the agent; a technical
+     default):** the recommendation.
+403. ~~The release of plan 50~~: **Recommendation:** 0.41 with plan 47 steps f and g (the governance after the soft
+     release). Alternative: 0.40. **Decision (2026-12-05, the owner):** before the soft release, in release 0.38.
