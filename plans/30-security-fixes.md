@@ -1312,8 +1312,8 @@ chaos` (the release changes the state machine).
   `TestBackupScheduler`, the rule tests. Done.
 - [x] S-153 (medium, P-AUTHZ, A5): a target with the name `recipients`: `target cancel recipients` cancels the
   recipients. Fix: the name is reserved. Tests: `TestBackupTarget`. Done.
-- [ ] S-154 (medium, P-OPS): the check of `-endpoint` (93786a39) is missing in `server recover -from-backup` and in
-  `admin node endpoints`. Fix: the same check. Tests: `TestServerEndpointHost`.
+- [x] S-154 (medium, P-OPS): the check of `-endpoint` (93786a39) is missing in `server recover -from-backup` and in
+  `admin node endpoints`. Fix: the same check. Tests: `TestServerEndpointHost`. Done.
 - [ ] S-155 (medium, P-RES): `apt purge magrathea-server` deletes the state also when a node of `magrathea install
   -server` uses it (S-102 has the guard only for the device). Fix: the guard of S-102 in the script; the
   documentation of `apt purge magrathea` on a server node. Tests: the VM test `pkg-server-debian`.

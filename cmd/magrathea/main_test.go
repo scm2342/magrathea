@@ -147,6 +147,9 @@ func TestServerEndpointHost(t *testing.T) {
 			{"server", "init", "-dir", t.TempDir(), "-network", "home", "-owner", "alice", "-no-offline-root",
 				"-endpoint", e},
 			{"server", "prepare-join", "-dir", t.TempDir(), "-name", "n2", "-endpoint", e},
+			// S-154 (SR-2026-12-05b): also the restore.
+			{"server", "recover", "-dir", t.TempDir(), "-from-backup", "/nonexistent", "-identity", "/nonexistent",
+				"-endpoint", e},
 		} {
 			var out, errb bytes.Buffer
 			if code := run(args, &out, &errb); code == 0 || !strings.Contains(errb.String(), "-endpoint") {

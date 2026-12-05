@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"io"
 	"math"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -1397,6 +1398,9 @@ func adminNodeEndpoints(noun, verb string) func(fs *flag.FlagSet, st *clientCtx,
 					list = append(list, h)
 				}
 			}
+			if err := checkEndpointHosts(list); err != nil { // S-154 (SR-2026-12-05b)
+				return err
+			}
 			eps, api, err := st.c.EndpointsOfHosts(st.ctx, id, list, *nebulaPort, *apiPort)
 			if err != nil {
 				return err
@@ -2572,4 +2576,22 @@ func nameThenFlags(fs *flag.FlagSet) (string, error) {
 		}
 	}
 	return name, nil
+}
+
+// checkEndpointHosts refuses a value of -endpoint that is not a host name or an address (found by the VM test
+// pkg-server, 2026-12-05): with a port or a URL, the descriptor of the network had an endpoint that no device could
+// reach. An IPv6 address is given without brackets.
+func checkEndpointHosts(endpoints []string) error {
+	for _, e := range endpoints {
+		bad := e == "" || strings.ContainsAny(e, "/[]@ ")
+		if !bad && strings.Contains(e, ":") {
+			_, err := netip.ParseAddr(e)
+			bad = err != nil
+		}
+		if bad {
+			return fmt.Errorf("-endpoint %q: give a host name or an address, without a port or a scheme (the ports are "+
+				"-nebula-port and -api-port)", e)
+		}
+	}
+	return nil
 }
