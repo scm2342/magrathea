@@ -163,7 +163,7 @@ type Agent struct {
 	renewFn func(context.Context, *client) error
 	// watchCalls counts the long-polls of the configuration (tests: the step after a refused renewal polls).
 	watchCalls atomic.Int64
-	stub    *zone.Stub // the stub resolver of the overlay zone (plans/21)
+	stub       *zone.Stub // the stub resolver of the overlay zone (plans/21)
 	// reloadPending: the last reload of Nebula failed (Nebula was starting); keepReloaded tries again.
 	reloadPending atomic.Bool
 	lastReport    atomic.Int64            // the last status report with the posture (unix ms; plans/24)
