@@ -57,7 +57,7 @@ magrathea admin backup target set nas -kind webdav -endpoint https://nas.acme.or
 magrathea admin backup target remove nas
 ```
 
-- At most 4 targets. A name has a-z, 0-9 and `-` (at most 32 characters). The kind of a target does not change:
+- At most 4 targets. A name has a-z, 0-9 and `-` (at most 32 characters); `recipients` is reserved. The kind of a target does not change:
   remove it and set a new one.
 - The endpoint and the URL: HTTPS only, without user information, query and fragment; not a loopback, link-local or
   multicast address (private addresses are permitted). A redirect is a failure.

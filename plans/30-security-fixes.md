@@ -1310,8 +1310,8 @@ chaos` (the release changes the state machine).
   a webhook nobody sees it. Fix: the audit event `backup.check_failed`, the metric
   `magrathea_backup_check_ok{target}`, the alert `MagratheaBackupMissing` and its runbook. Tests:
   `TestBackupScheduler`, the rule tests. Done.
-- [ ] S-153 (medium, P-AUTHZ, A5): a target with the name `recipients`: `target cancel recipients` cancels the
-  recipients. Fix: the name is reserved. Tests: `TestBackupTarget`.
+- [x] S-153 (medium, P-AUTHZ, A5): a target with the name `recipients`: `target cancel recipients` cancels the
+  recipients. Fix: the name is reserved. Tests: `TestBackupTarget`. Done.
 - [ ] S-154 (medium, P-OPS): the check of `-endpoint` (93786a39) is missing in `server recover -from-backup` and in
   `admin node endpoints`. Fix: the same check. Tests: `TestServerEndpointHost`.
 - [ ] S-155 (medium, P-RES): `apt purge magrathea-server` deletes the state also when a node of `magrathea install

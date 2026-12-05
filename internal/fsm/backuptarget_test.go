@@ -77,6 +77,7 @@ func TestBackupTarget(t *testing.T) {
 		{func(t *raftv1.BackupTarget) { t.Prefix = "a%2fb" }, "prefix"},
 		{func(t *raftv1.BackupTarget) { t.Prefix = "../x" }, "prefix"},
 		{func(t *raftv1.BackupTarget) { t.Name = "Bad Name" }, "name"},
+		{func(t *raftv1.BackupTarget) { t.Name = BackupRecipientsID }, "reserved"}, // S-153
 		{func(t *raftv1.BackupTarget) { t.SealedSecret = []byte("short") }, "sealed secret"},
 		{func(t *raftv1.BackupTarget) { t.AccessKey = "" }, "access key"},
 		{func(t *raftv1.BackupTarget) { t.Kind = "git" }, "kind"},

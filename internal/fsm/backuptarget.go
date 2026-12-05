@@ -110,6 +110,9 @@ func checkBackupTarget(t *raftv1.BackupTarget) error {
 	if !backupTargetName.MatchString(t.GetName()) {
 		return reject("SetBackupTarget: the name %q: a-z, 0-9 and -, 1 to 32 characters", t.GetName())
 	}
+	if t.GetName() == BackupRecipientsID { // S-153: `target cancel recipients` cancels the recipients
+		return reject("SetBackupTarget: the name %q is reserved", t.GetName())
+	}
 	for _, f := range []string{t.GetRegion(), t.GetBucket(), t.GetPrefix(), t.GetAccessKey()} {
 		if len(f) > maxBackupTargetField {
 			return reject("SetBackupTarget: a field is longer than %d bytes", maxBackupTargetField)
