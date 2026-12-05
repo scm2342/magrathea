@@ -6,6 +6,7 @@ import (
 	"encoding/base32"
 	"encoding/json"
 	"errors"
+	"github.com/scm2342/magrathea/internal/onboard"
 	"os"
 	"path/filepath"
 	"time"
@@ -124,12 +125,21 @@ func (c *Core) LoginIdp(idp string, l IdpLoginListener) error {
 	}
 	cl.Session = nil
 	if err := cl.LoginOidc(ctx, admin.OidcOptions{Idp: idp, Open: func(u string) error {
-		l.Open(u)
-		return nil
+		return openIdpLink(l, u)
 	}}); err != nil {
 		return err
 	}
 	return c.saveSession(cl)
+}
+
+// openIdpLink gives the link of the node to the listener (S-136, SR-2026-12-05): only an https link or http to the
+// loopback (the check of S-59); a compromised node can not open another app with intent: or file: links.
+func openIdpLink(l IdpLoginListener, link string) error {
+	if !onboard.SafeLink(link) {
+		return errors.New("magrathea: the login link of the network is not an https link")
+	}
+	l.Open(link)
+	return nil
 }
 
 // CancelIdpLogin stops a running login with an IdP (the user closed the Custom Tab).

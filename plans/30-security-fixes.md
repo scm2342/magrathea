@@ -1229,8 +1229,9 @@ release changes the state machine).
   (up to 12 hours). Fix: the change to `refused` and a new IdP account under `refused` set `sessions_after_ms` of the
   users of an IdP with local credentials. Test (fsm). Done (0.36): `endLocalSessions` (not the author: the approvals
   of the change set need its session); `TestLocalCredentialsSessions`.
-- [ ] S-136 (low, P-AUTHN; B-02): `Core.LoginIdp` gives the authorization URL of the node to the Custom Tab without the
-  check of S-59 (only https, or http to the loopback). Fix: the same check. Test (mobile).
+- [x] S-136 (low, P-AUTHN; B-02): `Core.LoginIdp` gives the authorization URL of the node to the Custom Tab without the
+  check of S-59 (only https, or http to the loopback). Fix: the same check. Test (mobile). Done (0.36):
+  `onboard.SafeLink` in `openIdpLink`; `TestIdpLink`.
 - [ ] S-137 (low, P-PRIV; B-03): the loopback listener of a login with an IdP answers a wrong state with a text that
   names Magrathea. Fix: a plain 404 as for other paths. Test (oidcflow).
 - [ ] S-138 (low, P-A; B-04): the limit of S-80 counts each UID; a user with subordinate UIDs (user namespaces) opens

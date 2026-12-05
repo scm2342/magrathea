@@ -334,7 +334,7 @@ func TestSafeLink(t *testing.T) {
 		"http://[::1]:80/": true, "http://idp.example.org/": false, "javascript:alert(1)": false,
 		"intent://x#Intent;scheme=http;end": false, "file:///etc/passwd": false, "https://user@idp/": false, "": false,
 	} {
-		if safeLink(link) != want {
+		if SafeLink(link) != want {
 			t.Errorf("%q: %v", link, !want)
 		}
 	}

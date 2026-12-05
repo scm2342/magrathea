@@ -442,16 +442,42 @@ func TestStartClosesTheTUN(t *testing.T) {
 
 // fakeOpener is the Custom Tab: it follows the link to the redirect, as a browser with a session at the IdP.
 type fakeOpener struct {
-	t      *testing.T
-	opened int
+	t       *testing.T
+	opened  int
+	noFetch bool // count only
 }
 
 func (f *fakeOpener) Open(u string) {
 	f.opened++
+	if f.noFetch {
+		return
+	}
 	resp, err := http.Get(u)
 	if err != nil {
 		f.t.Errorf("the browser: %v", err)
 		return
 	}
 	resp.Body.Close()
+}
+
+// TestIdpLink (S-136, SR-2026-12-05): the core opens only an https link of the node (or http to the loopback); an
+// intent: or a file: link of a compromised node does not go to the Custom Tab.
+func TestIdpLink(t *testing.T) {
+	for _, c := range []struct {
+		url  string
+		open bool
+	}{
+		{"https://idp.example.com/auth?x=1", true},
+		{"http://127.0.0.1:4711/oidc/callback", true},
+		{"intent://scan/#Intent;scheme=zxing;end", false},
+		{"file:///sdcard/x.html", false},
+		{"http://idp.example.com/auth", false},
+		{"javascript:alert(1)", false},
+	} {
+		o := &fakeOpener{t: t, noFetch: true}
+		err := openIdpLink(o, c.url)
+		if (err == nil) != c.open || (o.opened == 1) != c.open {
+			t.Errorf("%s: error %v, opened %d", c.url, err, o.opened)
+		}
+	}
 }
