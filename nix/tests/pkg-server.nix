@@ -157,6 +157,13 @@
                 guest_succeed(host, "rm -rf /var/lib/magrathea-server /var/lib/magrathea-signer")
 
         with subtest("a node of magrathea install -server moves to the packages and keeps its state"):
+            if "${format}" == "deb":
+                # S-155: a removed package (state rc) whose purge comes later, under a node of install -server.
+                rc, out = pm("install", "/tmp/server-update.${format}")
+                assert rc == 0, out
+                rc, out = pm("remove", "magrathea-server")
+                assert rc == 0, out
+                guest_succeed(host, "rm -rf /var/lib/magrathea-server/* /var/lib/magrathea-signer")
             rc, out = pm("remove", "magrathea")
             print(out)
             assert rc == 0, out
@@ -165,6 +172,11 @@
             print(guest_succeed(host, "magrathea-server-init -network home -owner alice -node-name n1 "
                                       f"-endpoint {host_ip} -cidr4 10.87.0.0/16 -no-offline-root"))
             server_active()
+            if "${format}" == "deb":
+                # S-155: the purge of the removed package keeps the state that install -server uses.
+                print(guest_succeed(host, "dpkg --purge magrathea-server 2>&1"))
+                guest_succeed(host, "test -f /var/lib/magrathea-server/node.json")
+                server_active()
             # The packages refuse the host of `magrathea install -server`; uninstall -server keeps the state.
             rc, out = pm("install", "/tmp/magrathea-update.${format} /tmp/server-update.${format}")
             print(out)

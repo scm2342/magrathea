@@ -5,8 +5,13 @@
 set -e
 case "$1" in
 purge)
-  rm -rf /var/lib/magrathea-server /var/lib/magrathea-signer
-  echo "magrathea-server: the state of the node and of its signer is deleted." >&2
+  # S-155 (as S-102): a node of `magrathea install -server` (its unit in /etc) uses the state: purge keeps it.
+  if [ -f /etc/systemd/system/magrathea-server.service ] && [ ! -L /etc/systemd/system/magrathea-server.service ]; then
+    echo "magrathea-server: magrathea install -server uses /var/lib/magrathea-server; purge keeps it." >&2
+  else
+    rm -rf /var/lib/magrathea-server /var/lib/magrathea-signer
+    echo "magrathea-server: the state of the node and of its signer is deleted." >&2
+  fi
   ;;
 esac
 if [ -d /run/systemd/system ]; then

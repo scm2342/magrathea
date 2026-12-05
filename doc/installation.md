@@ -190,9 +190,11 @@ Give both files also at an update: else apt removes `magrathea-server` (it needs
   release (the binary refuses a newer state); the way back is the restore of a backup.
 - The removal stops the node and keeps its state; the node stays a member of its cluster: remove it with `magrathea
   admin node remove <name>`. `apt purge magrathea-server` also deletes the state of the node and of its signer
-  (`/var/lib/magrathea-server`, `/var/lib/magrathea-signer`). On the last server node, this deletes the network: make
-  a backup first. The spool folder of the automatic backups (`/var/lib/magrathea-backup`, the group
-  `magrathea-backup`; refer to [Backups](admin/backups.md#the-spool-folder)) stays.
+  (`/var/lib/magrathea-server`, `/var/lib/magrathea-signer`), but not while a node of `magrathea install -server` uses
+  it. On the last server node, this deletes the network: make a backup first. `apt purge magrathea` on a server node
+  also purges `magrathea-server` (it needs `magrathea`). The spool folder of the automatic backups
+  (`/var/lib/magrathea-backup`, the group `magrathea-backup`; refer to [Backups](admin/backups.md#the-spool-folder))
+  stays.
 - A server node of `magrathea install -server` moves to the packages: `sudo magrathea uninstall -server` (it keeps the
   state), then install both packages; the node starts with its state.
 

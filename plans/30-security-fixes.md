@@ -1314,9 +1314,10 @@ chaos` (the release changes the state machine).
   recipients. Fix: the name is reserved. Tests: `TestBackupTarget`. Done.
 - [x] S-154 (medium, P-OPS): the check of `-endpoint` (93786a39) is missing in `server recover -from-backup` and in
   `admin node endpoints`. Fix: the same check. Tests: `TestServerEndpointHost`. Done.
-- [ ] S-155 (medium, P-RES): `apt purge magrathea-server` deletes the state also when a node of `magrathea install
+- [x] S-155 (medium, P-RES): `apt purge magrathea-server` deletes the state also when a node of `magrathea install
   -server` uses it (S-102 has the guard only for the device). Fix: the guard of S-102 in the script; the
-  documentation of `apt purge magrathea` on a server node. Tests: the VM test `pkg-server-debian`.
+  documentation of `apt purge magrathea` on a server node. Tests: the VM test `pkg-server-debian`. Done (also the
+  edge).
 - [x] S-156 (medium, P-AUTHZ, A7): the NetworkManager plugin sends the switch "disconnected" without a user when its
   `Connect` refused the profile: the agent takes it as a call of root. Fix: without a user of the profile the plugin
   does not switch the agent. Tests: `TestPluginDisconnectWithoutUser`. Done.

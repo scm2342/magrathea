@@ -108,8 +108,8 @@ sudo systemctl start magrathea-edge
 
 The package enables the unit `magrathea-edge`; the agent of a device stays off on the host until the host joins as a
 device. An update restarts the edge. `apt remove` (`dnf remove`) stops it; the configuration file stays. `apt purge`
-also deletes `/var/lib/magrathea-edge`. `magrathea install -edge` refuses a host with the package. The VM test
-`pkg-edge` tests the package on Fedora 43 (SELinux enforcing).
+also deletes `/var/lib/magrathea-edge` (not while an edge of `magrathea install -edge` uses it). `magrathea install
+-edge` refuses a host with the package. The VM test `pkg-edge` tests the package on Fedora 43 (SELinux enforcing).
 
 Other Linux distributions with systemd:
 
