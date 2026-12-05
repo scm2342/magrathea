@@ -177,9 +177,20 @@ func (f *fake) Webhook(context.Context) (*apiv1.GetWebhookResponse, error) {
 		Waiting: 2, Sender: "n1"}, f.auth()
 }
 func (f *fake) Revision(_ context.Context, n uint64) (*apiv1.Revision, error) {
+	// S-131 (SR-2026-12-05): the operations have personal data, sealed values and hashes.
+	secret := []byte("SECRET")
 	return &apiv1.Revision{Number: n, Hash: []byte{1}, Reversible: true,
 		Operations: []*raftv1.Operation{{Op: &raftv1.Operation_RenameDevice{RenameDevice: &raftv1.RenameDevice{
-			DeviceId: "dev_01ARZ3NDEKTSV4RRFFQ69G5FAV", Name: "db2"}}}}}, f.auth()
+			DeviceId: "dev_01ARZ3NDEKTSV4RRFFQ69G5FAV", Name: "db2"}}},
+			{Op: &raftv1.Operation_CreateUser{CreateUser: &raftv1.CreateUser{Id: "usr_1", Login: "dave",
+				DisplayName: "Dave Example", Email: "dave@example.org"}}},
+			{Op: &raftv1.Operation_SetWebhook{SetWebhook: &raftv1.SetWebhook{Url: "https://hook.example",
+				SealedSecret: secret, SealedUrl: secret}}},
+			{Op: &raftv1.Operation_CreateToken{CreateToken: &raftv1.CreateToken{Id: "tok_1", Hash: secret, Kind: "user"}}},
+			{Op: &raftv1.Operation_PutIdp{PutIdp: &raftv1.PutIdp{Id: "idp_1", Name: "corp",
+				Clients: []*raftv1.IdpClient{{Kind: "web", ClientId: "mg", SealedSecret: secret}}}}}},
+		Undo: []*raftv1.Operation{{Op: &raftv1.Operation_SetWebhook{SetWebhook: &raftv1.SetWebhook{
+			Url: "https://hook.example", SealedSecret: secret}}}}}, f.auth()
 }
 func (f *fake) Names(context.Context) admin.Names {
 	return admin.Names{"dev_01ARZ3NDEKTSV4RRFFQ69G5FAV": "db"}
@@ -223,7 +234,7 @@ func TestParityTools(t *testing.T) {
 				t.Errorf("%s: no %s in %s", c.tool, w, out)
 			}
 		}
-		for _, bad := range []string{"SECRET", "Dave Example", "dave@example.org", "hook.example"} {
+		for _, bad := range []string{"SECRET", "U0VDUkVU", "Dave Example", "dave@example.org", "hook.example"} {
 			if strings.Contains(out, bad) {
 				t.Errorf("%s shows the sensitive value %q: %s", c.tool, bad, out)
 			}
@@ -234,5 +245,20 @@ func TestParityTools(t *testing.T) {
 	if out, _ := call(t, cs, "list_access_requests", nil); !strings.Contains(out, "Dave Example") ||
 		!strings.Contains(out, "dave@example.org") {
 		t.Errorf("-show names,email: %s", out)
+	}
+}
+
+// TestRevisionShow (S-131): with -show names,email the operations of a revision show the display names and the
+// e-mail addresses; the sealed values, the hashes and the URLs never.
+func TestRevisionShow(t *testing.T) {
+	cs := connect2(t, &fake{}, Options{Show: map[string]bool{"names": true, "email": true}})
+	out, isErr := call(t, cs, "get_revision", map[string]any{"number": 4})
+	if isErr || !strings.Contains(out, "Dave Example") || !strings.Contains(out, "dave@example.org") {
+		t.Fatalf("with -show: %s", out)
+	}
+	for _, bad := range []string{"U0VDUkVU", "hook.example"} {
+		if strings.Contains(out, bad) {
+			t.Errorf("with -show: %q in %s", bad, out)
+		}
 	}
 }

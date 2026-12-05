@@ -366,10 +366,10 @@ func (t *tools) getRevision(ctx context.Context, in RevisionInput) (RevisionDeta
 	names := t.b.Names(ctx)
 	out := RevisionDetail{Revision: revision(r), AuthorID: r.GetAuthorUserId(), Operations: []string{}, Undo: []string{}}
 	for _, op := range r.GetOperations() {
-		out.Operations = append(out.Operations, textsafe.Clean(admin.OpText(op, names)))
+		out.Operations = append(out.Operations, textsafe.Clean(admin.OpText(redactOp(op, t.o.Show), names)))
 	}
 	for _, op := range r.GetUndo() {
-		out.Undo = append(out.Undo, textsafe.Clean(admin.OpText(op, names)))
+		out.Undo = append(out.Undo, textsafe.Clean(admin.OpText(redactOp(op, t.o.Show), names)))
 	}
 	return out, nil
 }

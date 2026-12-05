@@ -1203,11 +1203,12 @@ S-80, release 0.33) and S-139 (release 0.35) are in code of release 0.36 on `mai
 `.cache/security-round/SR-2026-12-05/`. Recommended to the owner before v0.36.0: `fuzz-long` and `vm-test chaos` (the
 release changes the state machine).
 
-- [ ] S-131 (high, P-PRIV; C-01, E-01): the MCP tool `get_revision` (release 0.36) gives each operation as raw
+- [x] S-131 (high, P-PRIV; C-01, E-01): the MCP tool `get_revision` (release 0.36) gives each operation as raw
   protojson (`admin.OpText`): the display names and the e-mail addresses of users without `-show`, the sealed values
   (the webhook, the client secrets of an IdP) and the hashes of tokens. `doc/admin/mcp.md` and plan 22 say MCP hides
   them. Fix: the tool removes the sensitive fields of each operation (the list of plan 22; names and e-mail addresses
-  only with `-show`). Test: a revision with these operations; no value in the answer.
+  only with `-show`). Test: a revision with these operations; no value in the answer. Done (0.36):
+  `internal/mcp/redact.go`; `TestParityTools`, `TestRevisionShow`.
 - [ ] S-132 (medium, P-AUTHZ; B-01, C-02, D-01, E-03): the NetworkManager plugin runs as root and does not read the
   settings of `Connect`; the agent accepts uid 0. Another user with a local session can add an own profile with the
   service type of Magrathea and switch the device without `switch-other`. ADR-0072 says the permissions of the profile
