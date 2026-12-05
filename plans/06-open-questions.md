@@ -1270,6 +1270,12 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      the passkey policy of question 133), the removal and the spool target high. **Decision (2026-12-05, the owner):**
      the recommendation (a remote target critical; the removal and the spool high).
 
+391. ~~The release of the findings of SR-2026-12-05b~~ (30): **Decision by the agent (auto mode, SR-2026-12-05b):**
+     S-146 to S-156 and S-159 to S-162 in release 0.37 (the code is not released, or a medium of 0.36 for the next
+     minor release); S-157 in release 0.38 (the credential key in the signed manifest is a change of the wire format
+     and of the voters: a design first); S-164 in the backlog of plan 30; the findings of the documentation in the
+     round.
+
 #### Release 0.38: the public setup (48 §4)
 
 374. ~~Where the friends get the packages and the release files while the repository is private~~ (48 §4, question 366):

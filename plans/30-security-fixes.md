@@ -1269,3 +1269,71 @@ release changes the state machine).
   one: the replicas differ. Fix (0.37): the kind only when the gate `check/fixes-0.35` is open; each new kind gets a
   gate (plan 44: `check/backup-events`). Test: a `SetWebhook` with the kind before the gate is refused. Done (0.37):
   `webhookKindGate`; `TestWebhookKindGate`, `TestWebhookKindsHaveGates` (each kind after 0.33 has a gate).
+
+## The security round of 2026-12-05, second (SR-2026-12-05b; question 391)
+
+The seventh round with the skill `security-round`, before release 0.37 (auto mode). Baseline: `fed7698c` (the HEAD of
+SR-2026-12-05); HEAD `4a6f7461`. Five reviewers (areas A to E). Verdict: **home lab** (no change); the maturity table
+has no change. Found: 2 high, 11 medium, 7 low with an ID, 6 info; none rejected. The findings S-146 to S-155 are in
+code of release 0.37 on `main` (not released); S-156 is in release 0.36 (medium: the next minor release). The report
+stays in `.cache/security-round/SR-2026-12-05b/`. Recommended to the owner before v0.37.0: `fuzz-long` and `vm-test
+chaos` (the release changes the state machine).
+
+- [ ] S-146 (high, P-C, A5): the secret of a WebDAV target is opened with `OpenBytes` and sent as the password of the
+  Basic authentication. `OpenBytes` opens each value sealed to the credential key, also a credential record (a TOTP
+  seed, a refresh token): two owners (one on a network with one owner) put a sealed record from a backup into a
+  target and get it in clear at their target; a new secret at the same location does not wait. Fix: the secret of a
+  target is sealed with its purpose and the ID of the target (`credential.SealFor`, `OpenFor`); the leader refuses
+  another value. Tests: `TestSealFor`, `TestBackupScheduler` (a sealed record as a secret: the reason
+  `credentials`, nothing sent).
+- [ ] S-147 (high, P-RES, A6): one voter records a good upload with the name of an old object: the leader makes no
+  backup, the stale alert stays off, and the check of a second node finds the old object. Fix: `RECORD_BACKUP` of an
+  upload: the object name ends with `-r<revision>-i<last_index>.mgbackup`, the last index is higher than the last
+  index of the newest good upload of the target and not higher than the index of the entry; no `..` in an object
+  name (A-09). Tests: `TestRecordBackup`.
+- [ ] S-148 (medium, P-AUTHZ, A5): an owner and an admin make a new owner under four-eyes, then use the owner rule
+  with it. Fix: the grant and the removal of the role owner, and a change of the state of an owner, have the approver
+  role owner. Tests: `TestOwnerApproval`.
+- [ ] S-149 (medium, P-AUTHZ, A5): one owner cancels new recipients and so sets the recipients of before (a
+  change of the active value). Fix: the cancel of the recipients has the approver role owner; the cancel of a target
+  stays for one owner. Tests: `TestOwnerApproval`.
+- [ ] S-150 (medium, P-A, A6): `REQUEST_BACKUP` has no limit: a node makes the leader upload again and again (with
+  object lock: storage that can not be deleted). Fix: at most one request in 10 minutes. Tests: `TestRecordBackup`.
+- [ ] S-151 (medium, P-I, A6): two differences from release 0.36 without a gate: the object type `backup_target` of
+  `RECORD_ALERT`, and the refusal of `backup_secrets` in `RotateCredentialKey` before the gate (a node of 0.36
+  ignores the field). Fix: the type under `check/backup-events`; before the gate the field is ignored. Tests:
+  `TestRecordBackup`, `TestCredentialRotation`.
+- [ ] S-152 (medium, P-ACC, A6, A8): a missing backup (the check of a second node) is only a webhook event: without
+  a webhook nobody sees it. Fix: the audit event `backup.check_failed`, the metric
+  `magrathea_backup_check_ok{target}`, the alert `MagratheaBackupMissing` and its runbook. Tests:
+  `TestBackupScheduler`, the rule tests.
+- [ ] S-153 (medium, P-AUTHZ, A5): a target with the name `recipients`: `target cancel recipients` cancels the
+  recipients. Fix: the name is reserved. Tests: `TestBackupTarget`.
+- [ ] S-154 (medium, P-OPS): the check of `-endpoint` (93786a39) is missing in `server recover -from-backup` and in
+  `admin node endpoints`. Fix: the same check. Tests: `TestServerEndpointHost`.
+- [ ] S-155 (medium, P-RES): `apt purge magrathea-server` deletes the state also when a node of `magrathea install
+  -server` uses it (S-102 has the guard only for the device). Fix: the guard of S-102 in the script; the
+  documentation of `apt purge magrathea` on a server node. Tests: the VM test `pkg-server-debian`.
+- [ ] S-156 (medium, P-AUTHZ, A7): the NetworkManager plugin sends the switch "disconnected" without a user when its
+  `Connect` refused the profile: the agent takes it as a call of root. Fix: without a user of the profile the plugin
+  does not switch the agent. Tests: `TestPluginDisconnectWithoutUser`.
+- [ ] S-157 (medium, P-C, A6): the frontends seal secrets to the credential key that one node returns
+  (`GetCredentialKey`), without a proof: a compromised node that is not a credential node can give its own key and
+  read the secrets (also the credential records at a setup). Fix (release 0.38, question 391): the credential key in
+  the manifest that the voters sign, and the frontends compare it.
+- [ ] S-158 (medium, P-DOC): the CLI and the web GUI say "a second owner or admin" for a change with the owner rule.
+  Fix: the text of `second_owner`.
+- [ ] S-159 (low, P-OPS): after `magrathea-join` on a host of a role package, the agent and Nebula stay off (the
+  scripts disabled their path units). Fix: `magrathea-join` enables them. Tests: the VM test `pkg-server-debian`.
+- [ ] S-160 (low, P-I, A6): the script `preremove` writes the marker as root into a directory of the user
+  `magrathea`: a symlink truncates another file. Fix: no symlink is followed (`set -C`, the file removed before).
+- [ ] S-161 (low, P-ACC): the rule `MagratheaBackupTooOld` takes the lowest age of all nodes. Fix: `max`.
+- [ ] S-162 (low, P-C): `backup verify -identity` writes the clear checkpoint into `/tmp`. Fix: a private directory
+  (0700) that the command removes.
+- [ ] S-163 (low, P-DOC): `backup verify` without the age key does not check the content against the header. Fix:
+  the documentation says it.
+- [ ] S-164 (low, P-A, A7): 16 subordinate UIDs with 16 connections each fill the total limit of the agent socket
+  (S-138). Backlog.
+- [ ] S-165 (low, P-DOC): the documentation: the owner rule names only the recipients; the hint of the package with
+  `-endpoint <host:port>`; the download of the web GUI named `.age`; `doc/frontends.md` without the backups; the
+  tables of `adr/README.md`, `plans/README.md`, `release/README.md` (24 files) and plan 14; the runbook table.
