@@ -60,7 +60,8 @@ var knownOps = map[protowire.Number]bool{1: true, 2: true, 3: true, 4: true, 5: 
 	50: true, 51: true, 52: true, 53: true, 54: true, 55: true, 56: true, 57: true, 58: true,
 	59: true, 60: true, 61: true, 62: true, 63: true, 64: true,
 	65: true, 66: true, 67: true, 68: true, 69: true, 70: true, 71: true, 72: true, 73: true, 74: true, 75: true,
-	76: true, 77: true, 78: true, 79: true, 80: true, 81: true, 82: true, 83: true}
+	76: true, 77: true, 78: true, 79: true, 80: true, 81: true, 82: true, 83: true,
+	84: true, 85: true, 86: true, 87: true}
 
 // otherFeatures are the features after release 0.6 that are not an operation or a command: parts of the policy
 // language, and new checks of the FSM. A node of an older release has a different result for them; thus they apply
@@ -73,7 +74,7 @@ var otherFeatures = []string{featurePolicyNode, featureHostNames, featureDeviceP
 	featureRiskGroups, featureAuditChain, featureVoteKey, featureTokenAddress,
 	featureLeaseRelease, featureLeaseSize, featureAutoRestricted, featureDebugMode, featureEntitlements,
 	featureIssueLog, featureFixes0231, featureFixes024, featureFixes0251, featureFixes030, featureUserDisconnect, featureFixes033,
-	featureFixes0332, featureFixes034, FeatureFixes035}
+	featureFixes0332, featureFixes034, FeatureFixes035, featureOwnerApproval, featureBackupEvents}
 
 const (
 	// featureUserDisconnect: the key connection.user_disconnect of the settings (release 0.33, ADR-0066, P-11).
@@ -186,6 +187,15 @@ const featureFixes034 = "check/fixes-0.34"
 // device selector to an auto-restricted device (S-114; mg:restricted is new in 0.35 and needs no gate). The compiler
 // (statemodel) reads it, so that a node of 0.34 and one of 0.35 compile the same configuration until all have 0.35.
 const FeatureFixes035 = "check/fixes-0.35"
+
+// featureOwnerApproval: the approver role owner (plan 44 §3.2, questions 331 and 371): with two or more active owners,
+// a change set with an operation of the role owner needs the approval of a second owner. A node of an older release
+// would apply it with the approval of an admin.
+const featureOwnerApproval = "check/owner-approval"
+
+// featureBackupEvents: the webhook kinds and the alerts of the automatic backups (plan 44 §3.8). A node of an older
+// release refuses them in SetWebhook and RECORD_ALERT.
+const featureBackupEvents = "check/backup-events"
 
 // fixes034 reports whether the checks of release 0.34 apply (all server nodes have the release).
 func fixes034(ctx context.Context, a *apply) (bool, error) { return gateOpen(ctx, a, featureFixes034) }

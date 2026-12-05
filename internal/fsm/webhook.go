@@ -55,7 +55,10 @@ var WebhookKinds = hookevent.Kinds
 
 // webhookKindGate is the gate of each kind that came after release 0.33 (the operation SetWebhook): a new kind needs a
 // new entry (S-145).
-var webhookKindGate = map[string]string{EventConsentRestricted: FeatureFixes035}
+var webhookKindGate = map[string]string{EventConsentRestricted: FeatureFixes035,
+	EventBackupTargetPending: featureBackupEvents, EventBackupTargetActive: featureBackupEvents,
+	EventBackupTargetCancelled: featureBackupEvents, EventBackupDisabled: featureBackupEvents,
+	EventBackupFailed: featureBackupEvents, EventBackupStale: featureBackupEvents, EventBackupMissing: featureBackupEvents}
 
 // alertKinds are the kinds of RecordAlert.
 var alertKinds = []string{EventConfigRollback, EventLogDiverged, EventOldVoter, EventSignerRefused}

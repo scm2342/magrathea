@@ -82,6 +82,7 @@ const (
 	CommandType_COMMAND_TYPE_RECORD_ALERT          CommandType = 52 // release 0.33 (plan 41 §2.3): an alert that one node saw, as a webhook event
 	CommandType_COMMAND_TYPE_RECORD_CONSENT        CommandType = 53 // release 0.35 (plan 47 §4.2, ADR-0077): an acceptance or a withdrawal of a document
 	CommandType_COMMAND_TYPE_CONSENT_STEP          CommandType = 54 // release 0.35 (plan 47 §4.4): the gate of the documents, at the time of the voters
+	CommandType_COMMAND_TYPE_BACKUP_STEP           CommandType = 55 // release 0.37 (plan 44 §3.3): the end of the waiting times, at the time of the voters
 )
 
 // Enum value maps for CommandType.
@@ -142,6 +143,7 @@ var (
 		52: "COMMAND_TYPE_RECORD_ALERT",
 		53: "COMMAND_TYPE_RECORD_CONSENT",
 		54: "COMMAND_TYPE_CONSENT_STEP",
+		55: "COMMAND_TYPE_BACKUP_STEP",
 	}
 	CommandType_value = map[string]int32{
 		"COMMAND_TYPE_UNSPECIFIED":           0,
@@ -199,6 +201,7 @@ var (
 		"COMMAND_TYPE_RECORD_ALERT":          52,
 		"COMMAND_TYPE_RECORD_CONSENT":        53,
 		"COMMAND_TYPE_CONSENT_STEP":          54,
+		"COMMAND_TYPE_BACKUP_STEP":           55,
 	}
 )
 
@@ -888,6 +891,10 @@ type Operation struct {
 	//	*Operation_EnforceDocument
 	//	*Operation_SetOidcLocalCredentials
 	//	*Operation_RemoveLocalCredentials
+	//	*Operation_SetBackupTarget
+	//	*Operation_RemoveBackupTarget
+	//	*Operation_CancelBackupTarget
+	//	*Operation_SetBackupPolicy
 	Op            isOperation_Op `protobuf_oneof:"op"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1677,6 +1684,42 @@ func (x *Operation) GetRemoveLocalCredentials() *RemoveLocalCredentials {
 	return nil
 }
 
+func (x *Operation) GetSetBackupTarget() *SetBackupTarget {
+	if x != nil {
+		if x, ok := x.Op.(*Operation_SetBackupTarget); ok {
+			return x.SetBackupTarget
+		}
+	}
+	return nil
+}
+
+func (x *Operation) GetRemoveBackupTarget() *RemoveBackupTarget {
+	if x != nil {
+		if x, ok := x.Op.(*Operation_RemoveBackupTarget); ok {
+			return x.RemoveBackupTarget
+		}
+	}
+	return nil
+}
+
+func (x *Operation) GetCancelBackupTarget() *CancelBackupTarget {
+	if x != nil {
+		if x, ok := x.Op.(*Operation_CancelBackupTarget); ok {
+			return x.CancelBackupTarget
+		}
+	}
+	return nil
+}
+
+func (x *Operation) GetSetBackupPolicy() *SetBackupPolicy {
+	if x != nil {
+		if x, ok := x.Op.(*Operation_SetBackupPolicy); ok {
+			return x.SetBackupPolicy
+		}
+	}
+	return nil
+}
+
 type isOperation_Op interface {
 	isOperation_Op()
 }
@@ -2015,6 +2058,23 @@ type Operation_RemoveLocalCredentials struct {
 	RemoveLocalCredentials *RemoveLocalCredentials `protobuf:"bytes,83,opt,name=remove_local_credentials,json=removeLocalCredentials,proto3,oneof"`
 }
 
+type Operation_SetBackupTarget struct {
+	// Release 0.37 (plan 44, ADR-0074): the automatic backups. The approver role owner (plan 44 §3.2).
+	SetBackupTarget *SetBackupTarget `protobuf:"bytes,84,opt,name=set_backup_target,json=setBackupTarget,proto3,oneof"` // a remote target critical, the spool high (question 373)
+}
+
+type Operation_RemoveBackupTarget struct {
+	RemoveBackupTarget *RemoveBackupTarget `protobuf:"bytes,85,opt,name=remove_backup_target,json=removeBackupTarget,proto3,oneof"` // high
+}
+
+type Operation_CancelBackupTarget struct {
+	CancelBackupTarget *CancelBackupTarget `protobuf:"bytes,86,opt,name=cancel_backup_target,json=cancelBackupTarget,proto3,oneof"` // medium; an owner alone
+}
+
+type Operation_SetBackupPolicy struct {
+	SetBackupPolicy *SetBackupPolicy `protobuf:"bytes,87,opt,name=set_backup_policy,json=setBackupPolicy,proto3,oneof"` // high
+}
+
 func (*Operation_CreateUser) isOperation_Op() {}
 
 func (*Operation_SetUserRoles) isOperation_Op() {}
@@ -2180,6 +2240,14 @@ func (*Operation_EnforceDocument) isOperation_Op() {}
 func (*Operation_SetOidcLocalCredentials) isOperation_Op() {}
 
 func (*Operation_RemoveLocalCredentials) isOperation_Op() {}
+
+func (*Operation_SetBackupTarget) isOperation_Op() {}
+
+func (*Operation_RemoveBackupTarget) isOperation_Op() {}
+
+func (*Operation_CancelBackupTarget) isOperation_Op() {}
+
+func (*Operation_SetBackupPolicy) isOperation_Op() {}
 
 // SetNetworkIdle sets the network defaults of the idle limit and the confirmation limit (plan 35, ADR-0059;
 // questions 238 to 243). 0 is off; else at least 7 days. A longer value or off is critical, a shorter one medium.
@@ -11017,6 +11085,452 @@ func (x *SetBackupRecipients) GetRecipients() []string {
 	return nil
 }
 
+// BackupTarget is a target of the automatic backups (plan 44 §3.1): all fields except the secret are in clear (all
+// users with a role see where the backups go). The spool target has only the name: each node has its spool folder in
+// the host configuration.
+type BackupTarget struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`                                          // bkt_
+	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`                                      // [a-z0-9-], 1 to 32
+	Kind          string                 `protobuf:"bytes,3,opt,name=kind,proto3" json:"kind,omitempty"`                                      // spool, s3, webdav
+	Endpoint      string                 `protobuf:"bytes,4,opt,name=endpoint,proto3" json:"endpoint,omitempty"`                              // s3: https://host[:port]; webdav: the URL of the collection, https://host[:port]/path/
+	Region        string                 `protobuf:"bytes,5,opt,name=region,proto3" json:"region,omitempty"`                                  // s3
+	Bucket        string                 `protobuf:"bytes,6,opt,name=bucket,proto3" json:"bucket,omitempty"`                                  // s3
+	Prefix        string                 `protobuf:"bytes,7,opt,name=prefix,proto3" json:"prefix,omitempty"`                                  // s3: the prefix of the object names
+	AccessKey     string                 `protobuf:"bytes,8,opt,name=access_key,json=accessKey,proto3" json:"access_key,omitempty"`           // s3: the access key ID; webdav: the user name
+	CaPem         string                 `protobuf:"bytes,9,opt,name=ca_pem,json=caPem,proto3" json:"ca_pem,omitempty"`                       // optional: the CA certificate of the target (replaces the web PKI for this target)
+	ObjectLock    bool                   `protobuf:"varint,10,opt,name=object_lock,json=objectLock,proto3" json:"object_lock,omitempty"`      // s3: the owner marks the bucket with versioning and object lock (the node can not check it)
+	NoCheck       bool                   `protobuf:"varint,11,opt,name=no_check,json=noCheck,proto3" json:"no_check,omitempty"`               // the check of a second node is off (44-D: on by default)
+	SealedSecret  []byte                 `protobuf:"bytes,12,opt,name=sealed_secret,json=sealedSecret,proto3" json:"sealed_secret,omitempty"` // s3: the secret access key; webdav: the password; sealed to the credential key
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *BackupTarget) Reset() {
+	*x = BackupTarget{}
+	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[143]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BackupTarget) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BackupTarget) ProtoMessage() {}
+
+func (x *BackupTarget) ProtoReflect() protoreflect.Message {
+	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[143]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BackupTarget.ProtoReflect.Descriptor instead.
+func (*BackupTarget) Descriptor() ([]byte, []int) {
+	return file_magrathea_raft_v1_raft_proto_rawDescGZIP(), []int{143}
+}
+
+func (x *BackupTarget) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *BackupTarget) GetName() string {
+	if x != nil {
+		return x.Name
+	}
+	return ""
+}
+
+func (x *BackupTarget) GetKind() string {
+	if x != nil {
+		return x.Kind
+	}
+	return ""
+}
+
+func (x *BackupTarget) GetEndpoint() string {
+	if x != nil {
+		return x.Endpoint
+	}
+	return ""
+}
+
+func (x *BackupTarget) GetRegion() string {
+	if x != nil {
+		return x.Region
+	}
+	return ""
+}
+
+func (x *BackupTarget) GetBucket() string {
+	if x != nil {
+		return x.Bucket
+	}
+	return ""
+}
+
+func (x *BackupTarget) GetPrefix() string {
+	if x != nil {
+		return x.Prefix
+	}
+	return ""
+}
+
+func (x *BackupTarget) GetAccessKey() string {
+	if x != nil {
+		return x.AccessKey
+	}
+	return ""
+}
+
+func (x *BackupTarget) GetCaPem() string {
+	if x != nil {
+		return x.CaPem
+	}
+	return ""
+}
+
+func (x *BackupTarget) GetObjectLock() bool {
+	if x != nil {
+		return x.ObjectLock
+	}
+	return false
+}
+
+func (x *BackupTarget) GetNoCheck() bool {
+	if x != nil {
+		return x.NoCheck
+	}
+	return false
+}
+
+func (x *BackupTarget) GetSealedSecret() []byte {
+	if x != nil {
+		return x.SealedSecret
+	}
+	return nil
+}
+
+// SetBackupTarget sets a target (plan 44 §3.1). A new or changed remote target waits for the waiting time (§3.3); a
+// new secret at the same location does not wait (question 372); the spool target does not wait.
+type SetBackupTarget struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Target        *BackupTarget          `protobuf:"bytes,1,opt,name=target,proto3" json:"target,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetBackupTarget) Reset() {
+	*x = SetBackupTarget{}
+	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[144]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetBackupTarget) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetBackupTarget) ProtoMessage() {}
+
+func (x *SetBackupTarget) ProtoReflect() protoreflect.Message {
+	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[144]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetBackupTarget.ProtoReflect.Descriptor instead.
+func (*SetBackupTarget) Descriptor() ([]byte, []int) {
+	return file_magrathea_raft_v1_raft_proto_rawDescGZIP(), []int{144}
+}
+
+func (x *SetBackupTarget) GetTarget() *BackupTarget {
+	if x != nil {
+		return x.Target
+	}
+	return nil
+}
+
+type RemoveBackupTarget struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RemoveBackupTarget) Reset() {
+	*x = RemoveBackupTarget{}
+	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[145]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RemoveBackupTarget) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RemoveBackupTarget) ProtoMessage() {}
+
+func (x *RemoveBackupTarget) ProtoReflect() protoreflect.Message {
+	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[145]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RemoveBackupTarget.ProtoReflect.Descriptor instead.
+func (*RemoveBackupTarget) Descriptor() ([]byte, []int) {
+	return file_magrathea_raft_v1_raft_proto_rawDescGZIP(), []int{145}
+}
+
+func (x *RemoveBackupTarget) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+// CancelBackupTarget cancels a change that waits (plan 44 §3.3): a target (its ID) or the recipients ("recipients").
+type CancelBackupTarget struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *CancelBackupTarget) Reset() {
+	*x = CancelBackupTarget{}
+	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[146]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *CancelBackupTarget) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*CancelBackupTarget) ProtoMessage() {}
+
+func (x *CancelBackupTarget) ProtoReflect() protoreflect.Message {
+	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[146]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use CancelBackupTarget.ProtoReflect.Descriptor instead.
+func (*CancelBackupTarget) Descriptor() ([]byte, []int) {
+	return file_magrathea_raft_v1_raft_proto_rawDescGZIP(), []int{146}
+}
+
+func (x *CancelBackupTarget) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+// SetBackupPolicy is the policy of the automatic backups (plan 44 §3.4).
+type SetBackupPolicy struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Enabled       bool                   `protobuf:"varint,1,opt,name=enabled,proto3" json:"enabled,omitempty"`
+	IntervalMs    int64                  `protobuf:"varint,2,opt,name=interval_ms,json=intervalMs,proto3" json:"interval_ms,omitempty"` // 1 hour to 7 days
+	MaxAgeMs      int64                  `protobuf:"varint,3,opt,name=max_age_ms,json=maxAgeMs,proto3" json:"max_age_ms,omitempty"`     // the interval plus 1 hour, to 30 days
+	WaitingMs     int64                  `protobuf:"varint,4,opt,name=waiting_ms,json=waitingMs,proto3" json:"waiting_ms,omitempty"`    // 24 hours to 30 days
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SetBackupPolicy) Reset() {
+	*x = SetBackupPolicy{}
+	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[147]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SetBackupPolicy) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SetBackupPolicy) ProtoMessage() {}
+
+func (x *SetBackupPolicy) ProtoReflect() protoreflect.Message {
+	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[147]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SetBackupPolicy.ProtoReflect.Descriptor instead.
+func (*SetBackupPolicy) Descriptor() ([]byte, []int) {
+	return file_magrathea_raft_v1_raft_proto_rawDescGZIP(), []int{147}
+}
+
+func (x *SetBackupPolicy) GetEnabled() bool {
+	if x != nil {
+		return x.Enabled
+	}
+	return false
+}
+
+func (x *SetBackupPolicy) GetIntervalMs() int64 {
+	if x != nil {
+		return x.IntervalMs
+	}
+	return 0
+}
+
+func (x *SetBackupPolicy) GetMaxAgeMs() int64 {
+	if x != nil {
+		return x.MaxAgeMs
+	}
+	return 0
+}
+
+func (x *SetBackupPolicy) GetWaitingMs() int64 {
+	if x != nil {
+		return x.WaitingMs
+	}
+	return 0
+}
+
+// BackupStep (the payload of BACKUP_STEP, plan 44 §3.3): the end of the waiting times at the time of a freshness
+// statement of the voters.
+type BackupStep struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Freshness     *v1.Signed             `protobuf:"bytes,1,opt,name=freshness,proto3" json:"freshness,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *BackupStep) Reset() {
+	*x = BackupStep{}
+	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[148]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BackupStep) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BackupStep) ProtoMessage() {}
+
+func (x *BackupStep) ProtoReflect() protoreflect.Message {
+	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[148]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BackupStep.ProtoReflect.Descriptor instead.
+func (*BackupStep) Descriptor() ([]byte, []int) {
+	return file_magrathea_raft_v1_raft_proto_rawDescGZIP(), []int{148}
+}
+
+func (x *BackupStep) GetFreshness() *v1.Signed {
+	if x != nil {
+		return x.Freshness
+	}
+	return nil
+}
+
+// SealedBackupSecret is the secret of a backup target, sealed to the new credential key (RotateCredentialKey).
+type SealedBackupSecret struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	TargetId      string                 `protobuf:"bytes,1,opt,name=target_id,json=targetId,proto3" json:"target_id,omitempty"`
+	Pending       bool                   `protobuf:"varint,2,opt,name=pending,proto3" json:"pending,omitempty"` // the secret of the change that waits
+	Data          []byte                 `protobuf:"bytes,3,opt,name=data,proto3" json:"data,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SealedBackupSecret) Reset() {
+	*x = SealedBackupSecret{}
+	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[149]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SealedBackupSecret) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SealedBackupSecret) ProtoMessage() {}
+
+func (x *SealedBackupSecret) ProtoReflect() protoreflect.Message {
+	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[149]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SealedBackupSecret.ProtoReflect.Descriptor instead.
+func (*SealedBackupSecret) Descriptor() ([]byte, []int) {
+	return file_magrathea_raft_v1_raft_proto_rawDescGZIP(), []int{149}
+}
+
+func (x *SealedBackupSecret) GetTargetId() string {
+	if x != nil {
+		return x.TargetId
+	}
+	return ""
+}
+
+func (x *SealedBackupSecret) GetPending() bool {
+	if x != nil {
+		return x.Pending
+	}
+	return false
+}
+
+func (x *SealedBackupSecret) GetData() []byte {
+	if x != nil {
+		return x.Data
+	}
+	return nil
+}
+
 // An admin asks a server node for new keys (F11c, ADR-0048).
 type RequestNodeKeys struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
@@ -11027,7 +11541,7 @@ type RequestNodeKeys struct {
 
 func (x *RequestNodeKeys) Reset() {
 	*x = RequestNodeKeys{}
-	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[143]
+	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[150]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11039,7 +11553,7 @@ func (x *RequestNodeKeys) String() string {
 func (*RequestNodeKeys) ProtoMessage() {}
 
 func (x *RequestNodeKeys) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[143]
+	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[150]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11052,7 +11566,7 @@ func (x *RequestNodeKeys) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RequestNodeKeys.ProtoReflect.Descriptor instead.
 func (*RequestNodeKeys) Descriptor() ([]byte, []int) {
-	return file_magrathea_raft_v1_raft_proto_rawDescGZIP(), []int{143}
+	return file_magrathea_raft_v1_raft_proto_rawDescGZIP(), []int{150}
 }
 
 func (x *RequestNodeKeys) GetNodeId() string {
@@ -11074,7 +11588,7 @@ type ProposeNodeKeys struct {
 
 func (x *ProposeNodeKeys) Reset() {
 	*x = ProposeNodeKeys{}
-	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[144]
+	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[151]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11086,7 +11600,7 @@ func (x *ProposeNodeKeys) String() string {
 func (*ProposeNodeKeys) ProtoMessage() {}
 
 func (x *ProposeNodeKeys) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[144]
+	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[151]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11099,7 +11613,7 @@ func (x *ProposeNodeKeys) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ProposeNodeKeys.ProtoReflect.Descriptor instead.
 func (*ProposeNodeKeys) Descriptor() ([]byte, []int) {
-	return file_magrathea_raft_v1_raft_proto_rawDescGZIP(), []int{144}
+	return file_magrathea_raft_v1_raft_proto_rawDescGZIP(), []int{151}
 }
 
 func (x *ProposeNodeKeys) GetKeys() *v1.Signed {
@@ -11128,7 +11642,7 @@ type SignNodeKeys struct {
 
 func (x *SignNodeKeys) Reset() {
 	*x = SignNodeKeys{}
-	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[145]
+	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[152]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11140,7 +11654,7 @@ func (x *SignNodeKeys) String() string {
 func (*SignNodeKeys) ProtoMessage() {}
 
 func (x *SignNodeKeys) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[145]
+	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[152]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11153,7 +11667,7 @@ func (x *SignNodeKeys) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SignNodeKeys.ProtoReflect.Descriptor instead.
 func (*SignNodeKeys) Descriptor() ([]byte, []int) {
-	return file_magrathea_raft_v1_raft_proto_rawDescGZIP(), []int{145}
+	return file_magrathea_raft_v1_raft_proto_rawDescGZIP(), []int{152}
 }
 
 func (x *SignNodeKeys) GetNodeId() string {
@@ -11189,7 +11703,7 @@ type ApproveNodeKeys struct {
 
 func (x *ApproveNodeKeys) Reset() {
 	*x = ApproveNodeKeys{}
-	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[146]
+	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[153]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11201,7 +11715,7 @@ func (x *ApproveNodeKeys) String() string {
 func (*ApproveNodeKeys) ProtoMessage() {}
 
 func (x *ApproveNodeKeys) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[146]
+	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[153]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11214,7 +11728,7 @@ func (x *ApproveNodeKeys) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ApproveNodeKeys.ProtoReflect.Descriptor instead.
 func (*ApproveNodeKeys) Descriptor() ([]byte, []int) {
-	return file_magrathea_raft_v1_raft_proto_rawDescGZIP(), []int{146}
+	return file_magrathea_raft_v1_raft_proto_rawDescGZIP(), []int{153}
 }
 
 func (x *ApproveNodeKeys) GetNodeId() string {
@@ -11252,7 +11766,7 @@ type SignManifest struct {
 
 func (x *SignManifest) Reset() {
 	*x = SignManifest{}
-	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[147]
+	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[154]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11264,7 +11778,7 @@ func (x *SignManifest) String() string {
 func (*SignManifest) ProtoMessage() {}
 
 func (x *SignManifest) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[147]
+	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[154]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11277,7 +11791,7 @@ func (x *SignManifest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SignManifest.ProtoReflect.Descriptor instead.
 func (*SignManifest) Descriptor() ([]byte, []int) {
-	return file_magrathea_raft_v1_raft_proto_rawDescGZIP(), []int{147}
+	return file_magrathea_raft_v1_raft_proto_rawDescGZIP(), []int{154}
 }
 
 func (x *SignManifest) GetChangeSetId() string {
@@ -11321,7 +11835,7 @@ type ShareCredentialKey struct {
 
 func (x *ShareCredentialKey) Reset() {
 	*x = ShareCredentialKey{}
-	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[148]
+	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[155]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11333,7 +11847,7 @@ func (x *ShareCredentialKey) String() string {
 func (*ShareCredentialKey) ProtoMessage() {}
 
 func (x *ShareCredentialKey) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[148]
+	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[155]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11346,7 +11860,7 @@ func (x *ShareCredentialKey) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ShareCredentialKey.ProtoReflect.Descriptor instead.
 func (*ShareCredentialKey) Descriptor() ([]byte, []int) {
-	return file_magrathea_raft_v1_raft_proto_rawDescGZIP(), []int{148}
+	return file_magrathea_raft_v1_raft_proto_rawDescGZIP(), []int{155}
 }
 
 func (x *ShareCredentialKey) GetNodeId() string {
@@ -11390,7 +11904,7 @@ type ReportNodeVersion struct {
 
 func (x *ReportNodeVersion) Reset() {
 	*x = ReportNodeVersion{}
-	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[149]
+	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[156]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11402,7 +11916,7 @@ func (x *ReportNodeVersion) String() string {
 func (*ReportNodeVersion) ProtoMessage() {}
 
 func (x *ReportNodeVersion) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[149]
+	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[156]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11415,7 +11929,7 @@ func (x *ReportNodeVersion) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReportNodeVersion.ProtoReflect.Descriptor instead.
 func (*ReportNodeVersion) Descriptor() ([]byte, []int) {
-	return file_magrathea_raft_v1_raft_proto_rawDescGZIP(), []int{149}
+	return file_magrathea_raft_v1_raft_proto_rawDescGZIP(), []int{156}
 }
 
 func (x *ReportNodeVersion) GetNodeId() string {
@@ -11475,13 +11989,14 @@ type RotateCredentialKey struct {
 	RefreshTokens []*SealedRefreshToken `protobuf:"bytes,6,rep,name=refresh_tokens,json=refreshTokens,proto3" json:"refresh_tokens,omitempty"` // idp_proofs.refresh_token
 	WebhookSecret []byte                `protobuf:"bytes,7,opt,name=webhook_secret,json=webhookSecret,proto3" json:"webhook_secret,omitempty"` // webhooks.sealed_secret
 	WebhookUrl    []byte                `protobuf:"bytes,8,opt,name=webhook_url,json=webhookUrl,proto3" json:"webhook_url,omitempty"`          // webhooks.sealed_url
+	BackupSecrets []*SealedBackupSecret `protobuf:"bytes,9,rep,name=backup_secrets,json=backupSecrets,proto3" json:"backup_secrets,omitempty"` // release 0.37 (plan 44 §3.1): the secrets of the backup targets
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *RotateCredentialKey) Reset() {
 	*x = RotateCredentialKey{}
-	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[150]
+	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[157]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11493,7 +12008,7 @@ func (x *RotateCredentialKey) String() string {
 func (*RotateCredentialKey) ProtoMessage() {}
 
 func (x *RotateCredentialKey) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[150]
+	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[157]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11506,7 +12021,7 @@ func (x *RotateCredentialKey) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RotateCredentialKey.ProtoReflect.Descriptor instead.
 func (*RotateCredentialKey) Descriptor() ([]byte, []int) {
-	return file_magrathea_raft_v1_raft_proto_rawDescGZIP(), []int{150}
+	return file_magrathea_raft_v1_raft_proto_rawDescGZIP(), []int{157}
 }
 
 func (x *RotateCredentialKey) GetOldPubkey() []byte {
@@ -11565,6 +12080,13 @@ func (x *RotateCredentialKey) GetWebhookUrl() []byte {
 	return nil
 }
 
+func (x *RotateCredentialKey) GetBackupSecrets() []*SealedBackupSecret {
+	if x != nil {
+		return x.BackupSecrets
+	}
+	return nil
+}
+
 type SealedIdpClient struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	IdpId         string                 `protobuf:"bytes,1,opt,name=idp_id,json=idpId,proto3" json:"idp_id,omitempty"`
@@ -11576,7 +12098,7 @@ type SealedIdpClient struct {
 
 func (x *SealedIdpClient) Reset() {
 	*x = SealedIdpClient{}
-	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[151]
+	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[158]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11588,7 +12110,7 @@ func (x *SealedIdpClient) String() string {
 func (*SealedIdpClient) ProtoMessage() {}
 
 func (x *SealedIdpClient) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[151]
+	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[158]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11601,7 +12123,7 @@ func (x *SealedIdpClient) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SealedIdpClient.ProtoReflect.Descriptor instead.
 func (*SealedIdpClient) Descriptor() ([]byte, []int) {
-	return file_magrathea_raft_v1_raft_proto_rawDescGZIP(), []int{151}
+	return file_magrathea_raft_v1_raft_proto_rawDescGZIP(), []int{158}
 }
 
 func (x *SealedIdpClient) GetIdpId() string {
@@ -11635,7 +12157,7 @@ type SealedRefreshToken struct {
 
 func (x *SealedRefreshToken) Reset() {
 	*x = SealedRefreshToken{}
-	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[152]
+	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[159]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11647,7 +12169,7 @@ func (x *SealedRefreshToken) String() string {
 func (*SealedRefreshToken) ProtoMessage() {}
 
 func (x *SealedRefreshToken) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[152]
+	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[159]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11660,7 +12182,7 @@ func (x *SealedRefreshToken) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SealedRefreshToken.ProtoReflect.Descriptor instead.
 func (*SealedRefreshToken) Descriptor() ([]byte, []int) {
-	return file_magrathea_raft_v1_raft_proto_rawDescGZIP(), []int{152}
+	return file_magrathea_raft_v1_raft_proto_rawDescGZIP(), []int{159}
 }
 
 func (x *SealedRefreshToken) GetUserId() string {
@@ -11687,7 +12209,7 @@ type SealedCredential struct {
 
 func (x *SealedCredential) Reset() {
 	*x = SealedCredential{}
-	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[153]
+	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[160]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11699,7 +12221,7 @@ func (x *SealedCredential) String() string {
 func (*SealedCredential) ProtoMessage() {}
 
 func (x *SealedCredential) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[153]
+	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[160]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11712,7 +12234,7 @@ func (x *SealedCredential) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SealedCredential.ProtoReflect.Descriptor instead.
 func (*SealedCredential) Descriptor() ([]byte, []int) {
-	return file_magrathea_raft_v1_raft_proto_rawDescGZIP(), []int{153}
+	return file_magrathea_raft_v1_raft_proto_rawDescGZIP(), []int{160}
 }
 
 func (x *SealedCredential) GetId() string {
@@ -11741,7 +12263,7 @@ type TotpStep struct {
 
 func (x *TotpStep) Reset() {
 	*x = TotpStep{}
-	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[154]
+	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[161]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11753,7 +12275,7 @@ func (x *TotpStep) String() string {
 func (*TotpStep) ProtoMessage() {}
 
 func (x *TotpStep) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[154]
+	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[161]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11766,7 +12288,7 @@ func (x *TotpStep) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use TotpStep.ProtoReflect.Descriptor instead.
 func (*TotpStep) Descriptor() ([]byte, []int) {
-	return file_magrathea_raft_v1_raft_proto_rawDescGZIP(), []int{154}
+	return file_magrathea_raft_v1_raft_proto_rawDescGZIP(), []int{161}
 }
 
 func (x *TotpStep) GetCredentialId() string {
@@ -11799,7 +12321,7 @@ type RecordTOTPSteps struct {
 
 func (x *RecordTOTPSteps) Reset() {
 	*x = RecordTOTPSteps{}
-	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[155]
+	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[162]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11811,7 +12333,7 @@ func (x *RecordTOTPSteps) String() string {
 func (*RecordTOTPSteps) ProtoMessage() {}
 
 func (x *RecordTOTPSteps) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[155]
+	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[162]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11824,7 +12346,7 @@ func (x *RecordTOTPSteps) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RecordTOTPSteps.ProtoReflect.Descriptor instead.
 func (*RecordTOTPSteps) Descriptor() ([]byte, []int) {
-	return file_magrathea_raft_v1_raft_proto_rawDescGZIP(), []int{155}
+	return file_magrathea_raft_v1_raft_proto_rawDescGZIP(), []int{162}
 }
 
 func (x *RecordTOTPSteps) GetSteps() []*TotpStep {
@@ -11843,7 +12365,7 @@ type PublishManifest struct {
 
 func (x *PublishManifest) Reset() {
 	*x = PublishManifest{}
-	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[156]
+	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[163]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11855,7 +12377,7 @@ func (x *PublishManifest) String() string {
 func (*PublishManifest) ProtoMessage() {}
 
 func (x *PublishManifest) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[156]
+	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[163]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11868,7 +12390,7 @@ func (x *PublishManifest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PublishManifest.ProtoReflect.Descriptor instead.
 func (*PublishManifest) Descriptor() ([]byte, []int) {
-	return file_magrathea_raft_v1_raft_proto_rawDescGZIP(), []int{156}
+	return file_magrathea_raft_v1_raft_proto_rawDescGZIP(), []int{163}
 }
 
 func (x *PublishManifest) GetManifest() *v1.Signed {
@@ -11901,7 +12423,7 @@ type InitNetwork struct {
 
 func (x *InitNetwork) Reset() {
 	*x = InitNetwork{}
-	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[157]
+	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[164]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -11913,7 +12435,7 @@ func (x *InitNetwork) String() string {
 func (*InitNetwork) ProtoMessage() {}
 
 func (x *InitNetwork) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[157]
+	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[164]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -11926,7 +12448,7 @@ func (x *InitNetwork) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use InitNetwork.ProtoReflect.Descriptor instead.
 func (*InitNetwork) Descriptor() ([]byte, []int) {
-	return file_magrathea_raft_v1_raft_proto_rawDescGZIP(), []int{157}
+	return file_magrathea_raft_v1_raft_proto_rawDescGZIP(), []int{164}
 }
 
 func (x *InitNetwork) GetNetworkId() string {
@@ -12017,7 +12539,7 @@ type SetOwnCredential struct {
 
 func (x *SetOwnCredential) Reset() {
 	*x = SetOwnCredential{}
-	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[158]
+	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[165]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12029,7 +12551,7 @@ func (x *SetOwnCredential) String() string {
 func (*SetOwnCredential) ProtoMessage() {}
 
 func (x *SetOwnCredential) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[158]
+	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[165]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12042,7 +12564,7 @@ func (x *SetOwnCredential) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetOwnCredential.ProtoReflect.Descriptor instead.
 func (*SetOwnCredential) Descriptor() ([]byte, []int) {
-	return file_magrathea_raft_v1_raft_proto_rawDescGZIP(), []int{158}
+	return file_magrathea_raft_v1_raft_proto_rawDescGZIP(), []int{165}
 }
 
 func (x *SetOwnCredential) GetChange() *v1.Signed {
@@ -12077,7 +12599,7 @@ type CredentialChange struct {
 
 func (x *CredentialChange) Reset() {
 	*x = CredentialChange{}
-	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[159]
+	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[166]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12089,7 +12611,7 @@ func (x *CredentialChange) String() string {
 func (*CredentialChange) ProtoMessage() {}
 
 func (x *CredentialChange) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[159]
+	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[166]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12102,7 +12624,7 @@ func (x *CredentialChange) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CredentialChange.ProtoReflect.Descriptor instead.
 func (*CredentialChange) Descriptor() ([]byte, []int) {
-	return file_magrathea_raft_v1_raft_proto_rawDescGZIP(), []int{159}
+	return file_magrathea_raft_v1_raft_proto_rawDescGZIP(), []int{166}
 }
 
 func (x *CredentialChange) GetVersion() uint32 {
@@ -12169,7 +12691,7 @@ type CredentialRecord struct {
 
 func (x *CredentialRecord) Reset() {
 	*x = CredentialRecord{}
-	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[160]
+	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[167]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12181,7 +12703,7 @@ func (x *CredentialRecord) String() string {
 func (*CredentialRecord) ProtoMessage() {}
 
 func (x *CredentialRecord) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[160]
+	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[167]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12194,7 +12716,7 @@ func (x *CredentialRecord) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CredentialRecord.ProtoReflect.Descriptor instead.
 func (*CredentialRecord) Descriptor() ([]byte, []int) {
-	return file_magrathea_raft_v1_raft_proto_rawDescGZIP(), []int{160}
+	return file_magrathea_raft_v1_raft_proto_rawDescGZIP(), []int{167}
 }
 
 func (x *CredentialRecord) GetId() string {
@@ -12246,7 +12768,7 @@ type PasskeyAssertion struct {
 
 func (x *PasskeyAssertion) Reset() {
 	*x = PasskeyAssertion{}
-	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[161]
+	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[168]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12258,7 +12780,7 @@ func (x *PasskeyAssertion) String() string {
 func (*PasskeyAssertion) ProtoMessage() {}
 
 func (x *PasskeyAssertion) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[161]
+	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[168]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12271,7 +12793,7 @@ func (x *PasskeyAssertion) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PasskeyAssertion.ProtoReflect.Descriptor instead.
 func (*PasskeyAssertion) Descriptor() ([]byte, []int) {
-	return file_magrathea_raft_v1_raft_proto_rawDescGZIP(), []int{161}
+	return file_magrathea_raft_v1_raft_proto_rawDescGZIP(), []int{168}
 }
 
 func (x *PasskeyAssertion) GetCredentialId() []byte {
@@ -12323,7 +12845,7 @@ type CredentialSecret struct {
 
 func (x *CredentialSecret) Reset() {
 	*x = CredentialSecret{}
-	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[162]
+	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[169]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12335,7 +12857,7 @@ func (x *CredentialSecret) String() string {
 func (*CredentialSecret) ProtoMessage() {}
 
 func (x *CredentialSecret) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[162]
+	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[169]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12348,7 +12870,7 @@ func (x *CredentialSecret) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use CredentialSecret.ProtoReflect.Descriptor instead.
 func (*CredentialSecret) Descriptor() ([]byte, []int) {
-	return file_magrathea_raft_v1_raft_proto_rawDescGZIP(), []int{162}
+	return file_magrathea_raft_v1_raft_proto_rawDescGZIP(), []int{169}
 }
 
 func (x *CredentialSecret) GetVersion() uint32 {
@@ -12490,7 +13012,7 @@ type WebAuthnCredential struct {
 
 func (x *WebAuthnCredential) Reset() {
 	*x = WebAuthnCredential{}
-	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[163]
+	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[170]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12502,7 +13024,7 @@ func (x *WebAuthnCredential) String() string {
 func (*WebAuthnCredential) ProtoMessage() {}
 
 func (x *WebAuthnCredential) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[163]
+	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[170]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12515,7 +13037,7 @@ func (x *WebAuthnCredential) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WebAuthnCredential.ProtoReflect.Descriptor instead.
 func (*WebAuthnCredential) Descriptor() ([]byte, []int) {
-	return file_magrathea_raft_v1_raft_proto_rawDescGZIP(), []int{163}
+	return file_magrathea_raft_v1_raft_proto_rawDescGZIP(), []int{170}
 }
 
 func (x *WebAuthnCredential) GetCredentialId() []byte {
@@ -12587,7 +13109,7 @@ type PasswordHash struct {
 
 func (x *PasswordHash) Reset() {
 	*x = PasswordHash{}
-	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[164]
+	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[171]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12599,7 +13121,7 @@ func (x *PasswordHash) String() string {
 func (*PasswordHash) ProtoMessage() {}
 
 func (x *PasswordHash) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[164]
+	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[171]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12612,7 +13134,7 @@ func (x *PasswordHash) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PasswordHash.ProtoReflect.Descriptor instead.
 func (*PasswordHash) Descriptor() ([]byte, []int) {
-	return file_magrathea_raft_v1_raft_proto_rawDescGZIP(), []int{164}
+	return file_magrathea_raft_v1_raft_proto_rawDescGZIP(), []int{171}
 }
 
 func (x *PasswordHash) GetTime() uint32 {
@@ -12659,7 +13181,7 @@ type RecoveryCodes struct {
 
 func (x *RecoveryCodes) Reset() {
 	*x = RecoveryCodes{}
-	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[165]
+	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[172]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12671,7 +13193,7 @@ func (x *RecoveryCodes) String() string {
 func (*RecoveryCodes) ProtoMessage() {}
 
 func (x *RecoveryCodes) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[165]
+	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[172]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12684,7 +13206,7 @@ func (x *RecoveryCodes) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RecoveryCodes.ProtoReflect.Descriptor instead.
 func (*RecoveryCodes) Descriptor() ([]byte, []int) {
-	return file_magrathea_raft_v1_raft_proto_rawDescGZIP(), []int{165}
+	return file_magrathea_raft_v1_raft_proto_rawDescGZIP(), []int{172}
 }
 
 func (x *RecoveryCodes) GetHashes() [][]byte {
@@ -12706,7 +13228,7 @@ type RotateDeviceKeys struct {
 
 func (x *RotateDeviceKeys) Reset() {
 	*x = RotateDeviceKeys{}
-	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[166]
+	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[173]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12718,7 +13240,7 @@ func (x *RotateDeviceKeys) String() string {
 func (*RotateDeviceKeys) ProtoMessage() {}
 
 func (x *RotateDeviceKeys) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[166]
+	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[173]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12731,7 +13253,7 @@ func (x *RotateDeviceKeys) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RotateDeviceKeys.ProtoReflect.Descriptor instead.
 func (*RotateDeviceKeys) Descriptor() ([]byte, []int) {
-	return file_magrathea_raft_v1_raft_proto_rawDescGZIP(), []int{166}
+	return file_magrathea_raft_v1_raft_proto_rawDescGZIP(), []int{173}
 }
 
 func (x *RotateDeviceKeys) GetRotation() *v1.Signed {
@@ -12759,7 +13281,7 @@ type RevokeSession struct {
 
 func (x *RevokeSession) Reset() {
 	*x = RevokeSession{}
-	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[167]
+	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[174]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12771,7 +13293,7 @@ func (x *RevokeSession) String() string {
 func (*RevokeSession) ProtoMessage() {}
 
 func (x *RevokeSession) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[167]
+	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[174]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12784,7 +13306,7 @@ func (x *RevokeSession) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RevokeSession.ProtoReflect.Descriptor instead.
 func (*RevokeSession) Descriptor() ([]byte, []int) {
-	return file_magrathea_raft_v1_raft_proto_rawDescGZIP(), []int{167}
+	return file_magrathea_raft_v1_raft_proto_rawDescGZIP(), []int{174}
 }
 
 func (x *RevokeSession) GetRevocation() *v1.Signed {
@@ -12814,7 +13336,7 @@ type SessionRevocation struct {
 
 func (x *SessionRevocation) Reset() {
 	*x = SessionRevocation{}
-	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[168]
+	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[175]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12826,7 +13348,7 @@ func (x *SessionRevocation) String() string {
 func (*SessionRevocation) ProtoMessage() {}
 
 func (x *SessionRevocation) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[168]
+	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[175]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12839,7 +13361,7 @@ func (x *SessionRevocation) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SessionRevocation.ProtoReflect.Descriptor instead.
 func (*SessionRevocation) Descriptor() ([]byte, []int) {
-	return file_magrathea_raft_v1_raft_proto_rawDescGZIP(), []int{168}
+	return file_magrathea_raft_v1_raft_proto_rawDescGZIP(), []int{175}
 }
 
 func (x *SessionRevocation) GetVersion() uint32 {
@@ -12887,7 +13409,7 @@ type OperationList struct {
 
 func (x *OperationList) Reset() {
 	*x = OperationList{}
-	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[169]
+	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[176]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12899,7 +13421,7 @@ func (x *OperationList) String() string {
 func (*OperationList) ProtoMessage() {}
 
 func (x *OperationList) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[169]
+	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[176]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12912,7 +13434,7 @@ func (x *OperationList) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OperationList.ProtoReflect.Descriptor instead.
 func (*OperationList) Descriptor() ([]byte, []int) {
-	return file_magrathea_raft_v1_raft_proto_rawDescGZIP(), []int{169}
+	return file_magrathea_raft_v1_raft_proto_rawDescGZIP(), []int{176}
 }
 
 func (x *OperationList) GetOperations() []*Operation {
@@ -12933,7 +13455,7 @@ type RecordPostures struct {
 
 func (x *RecordPostures) Reset() {
 	*x = RecordPostures{}
-	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[170]
+	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[177]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12945,7 +13467,7 @@ func (x *RecordPostures) String() string {
 func (*RecordPostures) ProtoMessage() {}
 
 func (x *RecordPostures) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[170]
+	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[177]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -12958,7 +13480,7 @@ func (x *RecordPostures) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RecordPostures.ProtoReflect.Descriptor instead.
 func (*RecordPostures) Descriptor() ([]byte, []int) {
-	return file_magrathea_raft_v1_raft_proto_rawDescGZIP(), []int{170}
+	return file_magrathea_raft_v1_raft_proto_rawDescGZIP(), []int{177}
 }
 
 func (x *RecordPostures) GetPostures() []*DevicePosture {
@@ -12979,7 +13501,7 @@ type DevicePosture struct {
 
 func (x *DevicePosture) Reset() {
 	*x = DevicePosture{}
-	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[171]
+	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[178]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -12991,7 +13513,7 @@ func (x *DevicePosture) String() string {
 func (*DevicePosture) ProtoMessage() {}
 
 func (x *DevicePosture) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[171]
+	mi := &file_magrathea_raft_v1_raft_proto_msgTypes[178]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -13004,7 +13526,7 @@ func (x *DevicePosture) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DevicePosture.ProtoReflect.Descriptor instead.
 func (*DevicePosture) Descriptor() ([]byte, []int) {
-	return file_magrathea_raft_v1_raft_proto_rawDescGZIP(), []int{171}
+	return file_magrathea_raft_v1_raft_proto_rawDescGZIP(), []int{178}
 }
 
 func (x *DevicePosture) GetDeviceId() string {
@@ -13087,7 +13609,7 @@ const file_magrathea_raft_v1_raft_proto_rawDesc = "" +
 	"change_set\x18\x01 \x01(\v2\x19.magrathea.sign.v1.SignedR\tchangeSet\x127\n" +
 	"\tapprovals\x18\x02 \x03(\v2\x19.magrathea.sign.v1.SignedR\tapprovals\x12\x17\n" +
 	"\atime_ms\x18\x03 \x01(\x03R\x06timeMs\x12>\n" +
-	"\rroot_approval\x18\x04 \x01(\v2\x19.magrathea.sign.v1.SignedR\frootApproval\"\x804\n" +
+	"\rroot_approval\x18\x04 \x01(\v2\x19.magrathea.sign.v1.SignedR\frootApproval\"\xda6\n" +
 	"\tOperation\x12@\n" +
 	"\vcreate_user\x18\x01 \x01(\v2\x1d.magrathea.raft.v1.CreateUserH\x00R\n" +
 	"createUser\x12G\n" +
@@ -13182,7 +13704,11 @@ const file_magrathea_raft_v1_raft_proto_rawDesc = "" +
 	"\x0fretire_document\x18P \x01(\v2!.magrathea.raft.v1.RetireDocumentH\x00R\x0eretireDocument\x12O\n" +
 	"\x10enforce_document\x18Q \x01(\v2\".magrathea.raft.v1.EnforceDocumentH\x00R\x0fenforceDocument\x12i\n" +
 	"\x1aset_oidc_local_credentials\x18R \x01(\v2*.magrathea.raft.v1.SetOidcLocalCredentialsH\x00R\x17setOidcLocalCredentials\x12e\n" +
-	"\x18remove_local_credentials\x18S \x01(\v2).magrathea.raft.v1.RemoveLocalCredentialsH\x00R\x16removeLocalCredentialsB\x04\n" +
+	"\x18remove_local_credentials\x18S \x01(\v2).magrathea.raft.v1.RemoveLocalCredentialsH\x00R\x16removeLocalCredentials\x12P\n" +
+	"\x11set_backup_target\x18T \x01(\v2\".magrathea.raft.v1.SetBackupTargetH\x00R\x0fsetBackupTarget\x12Y\n" +
+	"\x14remove_backup_target\x18U \x01(\v2%.magrathea.raft.v1.RemoveBackupTargetH\x00R\x12removeBackupTarget\x12Y\n" +
+	"\x14cancel_backup_target\x18V \x01(\v2%.magrathea.raft.v1.CancelBackupTargetH\x00R\x12cancelBackupTarget\x12P\n" +
+	"\x11set_backup_policy\x18W \x01(\v2\".magrathea.raft.v1.SetBackupPolicyH\x00R\x0fsetBackupPolicyB\x04\n" +
 	"\x02op\"\xb0\x01\n" +
 	"\x0eSetNetworkIdle\x12 \n" +
 	"\fidle_user_ms\x18\x01 \x01(\x03R\n" +
@@ -13865,7 +14391,44 @@ const file_magrathea_raft_v1_raft_proto_rawDesc = "" +
 	"\x13SetBackupRecipients\x12\x1e\n" +
 	"\n" +
 	"recipients\x18\x01 \x03(\tR\n" +
-	"recipients\"*\n" +
+	"recipients\"\xc1\x02\n" +
+	"\fBackupTarget\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
+	"\x04name\x18\x02 \x01(\tR\x04name\x12\x12\n" +
+	"\x04kind\x18\x03 \x01(\tR\x04kind\x12\x1a\n" +
+	"\bendpoint\x18\x04 \x01(\tR\bendpoint\x12\x16\n" +
+	"\x06region\x18\x05 \x01(\tR\x06region\x12\x16\n" +
+	"\x06bucket\x18\x06 \x01(\tR\x06bucket\x12\x16\n" +
+	"\x06prefix\x18\a \x01(\tR\x06prefix\x12\x1d\n" +
+	"\n" +
+	"access_key\x18\b \x01(\tR\taccessKey\x12\x15\n" +
+	"\x06ca_pem\x18\t \x01(\tR\x05caPem\x12\x1f\n" +
+	"\vobject_lock\x18\n" +
+	" \x01(\bR\n" +
+	"objectLock\x12\x19\n" +
+	"\bno_check\x18\v \x01(\bR\anoCheck\x12#\n" +
+	"\rsealed_secret\x18\f \x01(\fR\fsealedSecret\"J\n" +
+	"\x0fSetBackupTarget\x127\n" +
+	"\x06target\x18\x01 \x01(\v2\x1f.magrathea.raft.v1.BackupTargetR\x06target\"$\n" +
+	"\x12RemoveBackupTarget\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\"$\n" +
+	"\x12CancelBackupTarget\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\"\x89\x01\n" +
+	"\x0fSetBackupPolicy\x12\x18\n" +
+	"\aenabled\x18\x01 \x01(\bR\aenabled\x12\x1f\n" +
+	"\vinterval_ms\x18\x02 \x01(\x03R\n" +
+	"intervalMs\x12\x1c\n" +
+	"\n" +
+	"max_age_ms\x18\x03 \x01(\x03R\bmaxAgeMs\x12\x1d\n" +
+	"\n" +
+	"waiting_ms\x18\x04 \x01(\x03R\twaitingMs\"E\n" +
+	"\n" +
+	"BackupStep\x127\n" +
+	"\tfreshness\x18\x01 \x01(\v2\x19.magrathea.sign.v1.SignedR\tfreshness\"_\n" +
+	"\x12SealedBackupSecret\x12\x1b\n" +
+	"\ttarget_id\x18\x01 \x01(\tR\btargetId\x12\x18\n" +
+	"\apending\x18\x02 \x01(\bR\apending\x12\x12\n" +
+	"\x04data\x18\x03 \x01(\fR\x04data\"*\n" +
 	"\x0fRequestNodeKeys\x12\x17\n" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\"w\n" +
 	"\x0fProposeNodeKeys\x12-\n" +
@@ -13895,7 +14458,7 @@ const file_magrathea_raft_v1_raft_proto_rawDesc = "" +
 	"\bfeatures\x18\x03 \x03(\tR\bfeatures\x126\n" +
 	"\x17credential_share_pubkey\x18\x04 \x01(\fR\x15credentialSharePubkey\x12#\n" +
 	"\rnebula_pubkey\x18\x05 \x01(\fR\fnebulaPubkey\x12!\n" +
-	"\fsigner_state\x18\x06 \x01(\tR\vsignerState\"\xac\x03\n" +
+	"\fsigner_state\x18\x06 \x01(\tR\vsignerState\"\xfa\x03\n" +
 	"\x13RotateCredentialKey\x12\x1d\n" +
 	"\n" +
 	"old_pubkey\x18\x01 \x01(\fR\toldPubkey\x12\x1d\n" +
@@ -13908,7 +14471,8 @@ const file_magrathea_raft_v1_raft_proto_rawDesc = "" +
 	"\x0erefresh_tokens\x18\x06 \x03(\v2%.magrathea.raft.v1.SealedRefreshTokenR\rrefreshTokens\x12%\n" +
 	"\x0ewebhook_secret\x18\a \x01(\fR\rwebhookSecret\x12\x1f\n" +
 	"\vwebhook_url\x18\b \x01(\fR\n" +
-	"webhookUrl\"P\n" +
+	"webhookUrl\x12L\n" +
+	"\x0ebackup_secrets\x18\t \x03(\v2%.magrathea.raft.v1.SealedBackupSecretR\rbackupSecrets\"P\n" +
 	"\x0fSealedIdpClient\x12\x15\n" +
 	"\x06idp_id\x18\x01 \x01(\tR\x05idpId\x12\x12\n" +
 	"\x04kind\x18\x02 \x01(\tR\x04kind\x12\x12\n" +
@@ -14024,7 +14588,7 @@ const file_magrathea_raft_v1_raft_proto_rawDesc = "" +
 	"\tdevice_id\x18\x01 \x01(\tR\bdeviceId\x12\x1f\n" +
 	"\vreported_ms\x18\x02 \x01(\x03R\n" +
 	"reportedMs\x12\x18\n" +
-	"\aposture\x18\x03 \x01(\fR\aposture*\x86\x0f\n" +
+	"\aposture\x18\x03 \x01(\fR\aposture*\xa4\x0f\n" +
 	"\vCommandType\x12\x1c\n" +
 	"\x18COMMAND_TYPE_UNSPECIFIED\x10\x00\x12\x1d\n" +
 	"\x19COMMAND_TYPE_INIT_NETWORK\x10\x01\x12!\n" +
@@ -14081,7 +14645,8 @@ const file_magrathea_raft_v1_raft_proto_rawDesc = "" +
 	"\x19COMMAND_TYPE_WEBHOOK_STEP\x103\x12\x1d\n" +
 	"\x19COMMAND_TYPE_RECORD_ALERT\x104\x12\x1f\n" +
 	"\x1bCOMMAND_TYPE_RECORD_CONSENT\x105\x12\x1d\n" +
-	"\x19COMMAND_TYPE_CONSENT_STEP\x106B;Z9github.com/scm2342/magrathea/gen/magrathea/raft/v1;raftv1b\x06proto3"
+	"\x19COMMAND_TYPE_CONSENT_STEP\x106\x12\x1c\n" +
+	"\x18COMMAND_TYPE_BACKUP_STEP\x107B;Z9github.com/scm2342/magrathea/gen/magrathea/raft/v1;raftv1b\x06proto3"
 
 var (
 	file_magrathea_raft_v1_raft_proto_rawDescOnce sync.Once
@@ -14096,7 +14661,7 @@ func file_magrathea_raft_v1_raft_proto_rawDescGZIP() []byte {
 }
 
 var file_magrathea_raft_v1_raft_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_magrathea_raft_v1_raft_proto_msgTypes = make([]protoimpl.MessageInfo, 172)
+var file_magrathea_raft_v1_raft_proto_msgTypes = make([]protoimpl.MessageInfo, 179)
 var file_magrathea_raft_v1_raft_proto_goTypes = []any{
 	(CommandType)(0),                      // 0: magrathea.raft.v1.CommandType
 	(Approval_Decision)(0),                // 1: magrathea.raft.v1.Approval.Decision
@@ -14243,52 +14808,59 @@ var file_magrathea_raft_v1_raft_proto_goTypes = []any{
 	(*SignCARotation)(nil),                // 142: magrathea.raft.v1.SignCARotation
 	(*ApproveCARotation)(nil),             // 143: magrathea.raft.v1.ApproveCARotation
 	(*SetBackupRecipients)(nil),           // 144: magrathea.raft.v1.SetBackupRecipients
-	(*RequestNodeKeys)(nil),               // 145: magrathea.raft.v1.RequestNodeKeys
-	(*ProposeNodeKeys)(nil),               // 146: magrathea.raft.v1.ProposeNodeKeys
-	(*SignNodeKeys)(nil),                  // 147: magrathea.raft.v1.SignNodeKeys
-	(*ApproveNodeKeys)(nil),               // 148: magrathea.raft.v1.ApproveNodeKeys
-	(*SignManifest)(nil),                  // 149: magrathea.raft.v1.SignManifest
-	(*ShareCredentialKey)(nil),            // 150: magrathea.raft.v1.ShareCredentialKey
-	(*ReportNodeVersion)(nil),             // 151: magrathea.raft.v1.ReportNodeVersion
-	(*RotateCredentialKey)(nil),           // 152: magrathea.raft.v1.RotateCredentialKey
-	(*SealedIdpClient)(nil),               // 153: magrathea.raft.v1.SealedIdpClient
-	(*SealedRefreshToken)(nil),            // 154: magrathea.raft.v1.SealedRefreshToken
-	(*SealedCredential)(nil),              // 155: magrathea.raft.v1.SealedCredential
-	(*TotpStep)(nil),                      // 156: magrathea.raft.v1.TotpStep
-	(*RecordTOTPSteps)(nil),               // 157: magrathea.raft.v1.RecordTOTPSteps
-	(*PublishManifest)(nil),               // 158: magrathea.raft.v1.PublishManifest
-	(*InitNetwork)(nil),                   // 159: magrathea.raft.v1.InitNetwork
-	(*SetOwnCredential)(nil),              // 160: magrathea.raft.v1.SetOwnCredential
-	(*CredentialChange)(nil),              // 161: magrathea.raft.v1.CredentialChange
-	(*CredentialRecord)(nil),              // 162: magrathea.raft.v1.CredentialRecord
-	(*PasskeyAssertion)(nil),              // 163: magrathea.raft.v1.PasskeyAssertion
-	(*CredentialSecret)(nil),              // 164: magrathea.raft.v1.CredentialSecret
-	(*WebAuthnCredential)(nil),            // 165: magrathea.raft.v1.WebAuthnCredential
-	(*PasswordHash)(nil),                  // 166: magrathea.raft.v1.PasswordHash
-	(*RecoveryCodes)(nil),                 // 167: magrathea.raft.v1.RecoveryCodes
-	(*RotateDeviceKeys)(nil),              // 168: magrathea.raft.v1.RotateDeviceKeys
-	(*RevokeSession)(nil),                 // 169: magrathea.raft.v1.RevokeSession
-	(*SessionRevocation)(nil),             // 170: magrathea.raft.v1.SessionRevocation
-	(*OperationList)(nil),                 // 171: magrathea.raft.v1.OperationList
-	(*RecordPostures)(nil),                // 172: magrathea.raft.v1.RecordPostures
-	(*DevicePosture)(nil),                 // 173: magrathea.raft.v1.DevicePosture
-	(*v1.Signature)(nil),                  // 174: magrathea.sign.v1.Signature
-	(*v1.Signed)(nil),                     // 175: magrathea.sign.v1.Signed
+	(*BackupTarget)(nil),                  // 145: magrathea.raft.v1.BackupTarget
+	(*SetBackupTarget)(nil),               // 146: magrathea.raft.v1.SetBackupTarget
+	(*RemoveBackupTarget)(nil),            // 147: magrathea.raft.v1.RemoveBackupTarget
+	(*CancelBackupTarget)(nil),            // 148: magrathea.raft.v1.CancelBackupTarget
+	(*SetBackupPolicy)(nil),               // 149: magrathea.raft.v1.SetBackupPolicy
+	(*BackupStep)(nil),                    // 150: magrathea.raft.v1.BackupStep
+	(*SealedBackupSecret)(nil),            // 151: magrathea.raft.v1.SealedBackupSecret
+	(*RequestNodeKeys)(nil),               // 152: magrathea.raft.v1.RequestNodeKeys
+	(*ProposeNodeKeys)(nil),               // 153: magrathea.raft.v1.ProposeNodeKeys
+	(*SignNodeKeys)(nil),                  // 154: magrathea.raft.v1.SignNodeKeys
+	(*ApproveNodeKeys)(nil),               // 155: magrathea.raft.v1.ApproveNodeKeys
+	(*SignManifest)(nil),                  // 156: magrathea.raft.v1.SignManifest
+	(*ShareCredentialKey)(nil),            // 157: magrathea.raft.v1.ShareCredentialKey
+	(*ReportNodeVersion)(nil),             // 158: magrathea.raft.v1.ReportNodeVersion
+	(*RotateCredentialKey)(nil),           // 159: magrathea.raft.v1.RotateCredentialKey
+	(*SealedIdpClient)(nil),               // 160: magrathea.raft.v1.SealedIdpClient
+	(*SealedRefreshToken)(nil),            // 161: magrathea.raft.v1.SealedRefreshToken
+	(*SealedCredential)(nil),              // 162: magrathea.raft.v1.SealedCredential
+	(*TotpStep)(nil),                      // 163: magrathea.raft.v1.TotpStep
+	(*RecordTOTPSteps)(nil),               // 164: magrathea.raft.v1.RecordTOTPSteps
+	(*PublishManifest)(nil),               // 165: magrathea.raft.v1.PublishManifest
+	(*InitNetwork)(nil),                   // 166: magrathea.raft.v1.InitNetwork
+	(*SetOwnCredential)(nil),              // 167: magrathea.raft.v1.SetOwnCredential
+	(*CredentialChange)(nil),              // 168: magrathea.raft.v1.CredentialChange
+	(*CredentialRecord)(nil),              // 169: magrathea.raft.v1.CredentialRecord
+	(*PasskeyAssertion)(nil),              // 170: magrathea.raft.v1.PasskeyAssertion
+	(*CredentialSecret)(nil),              // 171: magrathea.raft.v1.CredentialSecret
+	(*WebAuthnCredential)(nil),            // 172: magrathea.raft.v1.WebAuthnCredential
+	(*PasswordHash)(nil),                  // 173: magrathea.raft.v1.PasswordHash
+	(*RecoveryCodes)(nil),                 // 174: magrathea.raft.v1.RecoveryCodes
+	(*RotateDeviceKeys)(nil),              // 175: magrathea.raft.v1.RotateDeviceKeys
+	(*RevokeSession)(nil),                 // 176: magrathea.raft.v1.RevokeSession
+	(*SessionRevocation)(nil),             // 177: magrathea.raft.v1.SessionRevocation
+	(*OperationList)(nil),                 // 178: magrathea.raft.v1.OperationList
+	(*RecordPostures)(nil),                // 179: magrathea.raft.v1.RecordPostures
+	(*DevicePosture)(nil),                 // 180: magrathea.raft.v1.DevicePosture
+	(*v1.Signature)(nil),                  // 181: magrathea.sign.v1.Signature
+	(*v1.Signed)(nil),                     // 182: magrathea.sign.v1.Signed
 }
 var file_magrathea_raft_v1_raft_proto_depIdxs = []int32{
 	0,   // 0: magrathea.raft.v1.Envelope.type:type_name -> magrathea.raft.v1.CommandType
-	174, // 1: magrathea.raft.v1.Envelope.signatures:type_name -> magrathea.sign.v1.Signature
-	174, // 2: magrathea.raft.v1.Envelope.submitter_signatures:type_name -> magrathea.sign.v1.Signature
+	181, // 1: magrathea.raft.v1.Envelope.signatures:type_name -> magrathea.sign.v1.Signature
+	181, // 2: magrathea.raft.v1.Envelope.submitter_signatures:type_name -> magrathea.sign.v1.Signature
 	8,   // 3: magrathea.raft.v1.ChangeSet.operations:type_name -> magrathea.raft.v1.Operation
 	1,   // 4: magrathea.raft.v1.Approval.decision:type_name -> magrathea.raft.v1.Approval.Decision
-	175, // 5: magrathea.raft.v1.Approval.session:type_name -> magrathea.sign.v1.Signed
-	175, // 6: magrathea.raft.v1.ProposeChangeSet.change_set:type_name -> magrathea.sign.v1.Signed
-	175, // 7: magrathea.raft.v1.ProposeChangeSet.approvals:type_name -> magrathea.sign.v1.Signed
-	175, // 8: magrathea.raft.v1.ApproveChangeSet.approval:type_name -> magrathea.sign.v1.Signed
-	175, // 9: magrathea.raft.v1.ApproveChangeSet.root_approval:type_name -> magrathea.sign.v1.Signed
-	175, // 10: magrathea.raft.v1.ApplyChangeSet.change_set:type_name -> magrathea.sign.v1.Signed
-	175, // 11: magrathea.raft.v1.ApplyChangeSet.approvals:type_name -> magrathea.sign.v1.Signed
-	175, // 12: magrathea.raft.v1.ApplyChangeSet.root_approval:type_name -> magrathea.sign.v1.Signed
+	182, // 5: magrathea.raft.v1.Approval.session:type_name -> magrathea.sign.v1.Signed
+	182, // 6: magrathea.raft.v1.ProposeChangeSet.change_set:type_name -> magrathea.sign.v1.Signed
+	182, // 7: magrathea.raft.v1.ProposeChangeSet.approvals:type_name -> magrathea.sign.v1.Signed
+	182, // 8: magrathea.raft.v1.ApproveChangeSet.approval:type_name -> magrathea.sign.v1.Signed
+	182, // 9: magrathea.raft.v1.ApproveChangeSet.root_approval:type_name -> magrathea.sign.v1.Signed
+	182, // 10: magrathea.raft.v1.ApplyChangeSet.change_set:type_name -> magrathea.sign.v1.Signed
+	182, // 11: magrathea.raft.v1.ApplyChangeSet.approvals:type_name -> magrathea.sign.v1.Signed
+	182, // 12: magrathea.raft.v1.ApplyChangeSet.root_approval:type_name -> magrathea.sign.v1.Signed
 	19,  // 13: magrathea.raft.v1.Operation.create_user:type_name -> magrathea.raft.v1.CreateUser
 	20,  // 14: magrathea.raft.v1.Operation.set_user_roles:type_name -> magrathea.raft.v1.SetUserRoles
 	22,  // 15: magrathea.raft.v1.Operation.set_user_state:type_name -> magrathea.raft.v1.SetUserState
@@ -14333,8 +14905,8 @@ var file_magrathea_raft_v1_raft_proto_depIdxs = []int32{
 	59,  // 54: magrathea.raft.v1.Operation.set_root:type_name -> magrathea.raft.v1.SetRoot
 	60,  // 55: magrathea.raft.v1.Operation.set_audit_retention:type_name -> magrathea.raft.v1.SetAuditRetention
 	143, // 56: magrathea.raft.v1.Operation.approve_ca_rotation:type_name -> magrathea.raft.v1.ApproveCARotation
-	145, // 57: magrathea.raft.v1.Operation.request_node_keys:type_name -> magrathea.raft.v1.RequestNodeKeys
-	148, // 58: magrathea.raft.v1.Operation.approve_node_keys:type_name -> magrathea.raft.v1.ApproveNodeKeys
+	152, // 57: magrathea.raft.v1.Operation.request_node_keys:type_name -> magrathea.raft.v1.RequestNodeKeys
+	155, // 58: magrathea.raft.v1.Operation.approve_node_keys:type_name -> magrathea.raft.v1.ApproveNodeKeys
 	144, // 59: magrathea.raft.v1.Operation.set_backup_recipients:type_name -> magrathea.raft.v1.SetBackupRecipients
 	104, // 60: magrathea.raft.v1.Operation.set_node_relay:type_name -> magrathea.raft.v1.SetNodeRelay
 	103, // 61: magrathea.raft.v1.Operation.set_node_endpoints:type_name -> magrathea.raft.v1.SetNodeEndpoints
@@ -14372,84 +14944,91 @@ var file_magrathea_raft_v1_raft_proto_depIdxs = []int32{
 	69,  // 93: magrathea.raft.v1.Operation.enforce_document:type_name -> magrathea.raft.v1.EnforceDocument
 	15,  // 94: magrathea.raft.v1.Operation.set_oidc_local_credentials:type_name -> magrathea.raft.v1.SetOidcLocalCredentials
 	16,  // 95: magrathea.raft.v1.Operation.remove_local_credentials:type_name -> magrathea.raft.v1.RemoveLocalCredentials
-	175, // 96: magrathea.raft.v1.AddNode.request:type_name -> magrathea.sign.v1.Signed
-	175, // 97: magrathea.raft.v1.AddNode.manifest:type_name -> magrathea.sign.v1.Signed
-	175, // 98: magrathea.raft.v1.SetNodeRole.manifest:type_name -> magrathea.sign.v1.Signed
-	175, // 99: magrathea.raft.v1.RemoveNode.manifest:type_name -> magrathea.sign.v1.Signed
-	175, // 100: magrathea.raft.v1.SetCredentialNodes.manifest:type_name -> magrathea.sign.v1.Signed
-	45,  // 101: magrathea.raft.v1.PutRoute.gateways:type_name -> magrathea.raft.v1.RouteGateway
-	175, // 102: magrathea.raft.v1.SetConfigAgreement.manifest:type_name -> magrathea.sign.v1.Signed
-	175, // 103: magrathea.raft.v1.SetEntitlements.manifest:type_name -> magrathea.sign.v1.Signed
-	175, // 104: magrathea.raft.v1.SetRoot.manifest:type_name -> magrathea.sign.v1.Signed
-	175, // 105: magrathea.raft.v1.PruneAudit.freshness:type_name -> magrathea.sign.v1.Signed
-	175, // 106: magrathea.raft.v1.DeviceFeatureStep.freshness:type_name -> magrathea.sign.v1.Signed
-	175, // 107: magrathea.raft.v1.DeviceExpiryStep.freshness:type_name -> magrathea.sign.v1.Signed
-	175, // 108: magrathea.raft.v1.RecordConsent.acceptance:type_name -> magrathea.sign.v1.Signed
-	175, // 109: magrathea.raft.v1.RecordConsent.session:type_name -> magrathea.sign.v1.Signed
-	175, // 110: magrathea.raft.v1.ConsentStep.freshness:type_name -> magrathea.sign.v1.Signed
-	175, // 111: magrathea.raft.v1.DeviceDebugSession.session:type_name -> magrathea.sign.v1.Signed
-	80,  // 112: magrathea.raft.v1.PutIdp.clients:type_name -> magrathea.raft.v1.IdpClient
-	79,  // 113: magrathea.raft.v1.PutIdp.settings:type_name -> magrathea.raft.v1.IdpSettings
-	19,  // 114: magrathea.raft.v1.DecideAccessRequest.new_user:type_name -> magrathea.raft.v1.CreateUser
-	175, // 115: magrathea.raft.v1.DebugQuery.session:type_name -> magrathea.sign.v1.Signed
-	175, // 116: magrathea.raft.v1.DebugAnswer.answer:type_name -> magrathea.sign.v1.Signed
-	175, // 117: magrathea.raft.v1.SignEntitlements.entitlements:type_name -> magrathea.sign.v1.Signed
-	99,  // 118: magrathea.raft.v1.ReportPresence.seen:type_name -> magrathea.raft.v1.Presence
-	98,  // 119: magrathea.raft.v1.ReportPaths.paths:type_name -> magrathea.raft.v1.HostPath
-	175, // 120: magrathea.raft.v1.SetNodeEndpoints.manifest:type_name -> magrathea.sign.v1.Signed
-	174, // 121: magrathea.raft.v1.EnrollDevice.token_proof:type_name -> magrathea.sign.v1.Signature
-	114, // 122: magrathea.raft.v1.EnrollOidcDevice.device:type_name -> magrathea.raft.v1.EnrollDevice
-	126, // 123: magrathea.raft.v1.EnrollOidcDevice.proof:type_name -> magrathea.raft.v1.RecordIdpLogin
-	118, // 124: magrathea.raft.v1.ApplyScim.user:type_name -> magrathea.raft.v1.ScimUserChange
-	119, // 125: magrathea.raft.v1.ApplyScim.group:type_name -> magrathea.raft.v1.ScimGroupChange
-	120, // 126: magrathea.raft.v1.ScimGroupChange.member_ops:type_name -> magrathea.raft.v1.ScimMemberOp
-	125, // 127: magrathea.raft.v1.RecordIdpRefresh.results:type_name -> magrathea.raft.v1.IdpRefreshResult
-	127, // 128: magrathea.raft.v1.IdpRefreshResult.rules:type_name -> magrathea.raft.v1.RuleGroups
-	127, // 129: magrathea.raft.v1.RecordIdpLogin.rules:type_name -> magrathea.raft.v1.RuleGroups
-	175, // 130: magrathea.raft.v1.IssuedCert.line:type_name -> magrathea.sign.v1.Signed
-	128, // 131: magrathea.raft.v1.RecordIssuedCerts.certs:type_name -> magrathea.raft.v1.IssuedCert
-	175, // 132: magrathea.raft.v1.RevokeDeviceLocal.revocation:type_name -> magrathea.sign.v1.Signed
-	175, // 133: magrathea.raft.v1.RevokeDeviceSelf.revocation:type_name -> magrathea.sign.v1.Signed
-	175, // 134: magrathea.raft.v1.RecoverCluster.manifest:type_name -> magrathea.sign.v1.Signed
-	175, // 135: magrathea.raft.v1.RecoverCluster.join_request:type_name -> magrathea.sign.v1.Signed
-	28,  // 136: magrathea.raft.v1.RecoverCluster.owner_invitation:type_name -> magrathea.raft.v1.CreateToken
-	139, // 137: magrathea.raft.v1.RecordAuditEvents.events:type_name -> magrathea.raft.v1.AuditEvent
-	175, // 138: magrathea.raft.v1.ProposeCARotation.manifest:type_name -> magrathea.sign.v1.Signed
-	174, // 139: magrathea.raft.v1.SignCARotation.signature:type_name -> magrathea.sign.v1.Signature
-	174, // 140: magrathea.raft.v1.SignCARotation.vote_signature:type_name -> magrathea.sign.v1.Signature
-	175, // 141: magrathea.raft.v1.ApproveCARotation.manifest:type_name -> magrathea.sign.v1.Signed
-	175, // 142: magrathea.raft.v1.ProposeNodeKeys.keys:type_name -> magrathea.sign.v1.Signed
-	175, // 143: magrathea.raft.v1.ProposeNodeKeys.manifest:type_name -> magrathea.sign.v1.Signed
-	174, // 144: magrathea.raft.v1.SignNodeKeys.signature:type_name -> magrathea.sign.v1.Signature
-	174, // 145: magrathea.raft.v1.SignNodeKeys.vote_signature:type_name -> magrathea.sign.v1.Signature
-	175, // 146: magrathea.raft.v1.ApproveNodeKeys.manifest:type_name -> magrathea.sign.v1.Signed
-	175, // 147: magrathea.raft.v1.ApproveNodeKeys.node_cert:type_name -> magrathea.sign.v1.Signed
-	174, // 148: magrathea.raft.v1.SignManifest.signature:type_name -> magrathea.sign.v1.Signature
-	174, // 149: magrathea.raft.v1.SignManifest.vote_signature:type_name -> magrathea.sign.v1.Signature
-	155, // 150: magrathea.raft.v1.RotateCredentialKey.records:type_name -> magrathea.raft.v1.SealedCredential
-	150, // 151: magrathea.raft.v1.RotateCredentialKey.shares:type_name -> magrathea.raft.v1.ShareCredentialKey
-	153, // 152: magrathea.raft.v1.RotateCredentialKey.idp_clients:type_name -> magrathea.raft.v1.SealedIdpClient
-	154, // 153: magrathea.raft.v1.RotateCredentialKey.refresh_tokens:type_name -> magrathea.raft.v1.SealedRefreshToken
-	156, // 154: magrathea.raft.v1.RecordTOTPSteps.steps:type_name -> magrathea.raft.v1.TotpStep
-	175, // 155: magrathea.raft.v1.PublishManifest.manifest:type_name -> magrathea.sign.v1.Signed
-	175, // 156: magrathea.raft.v1.InitNetwork.manifest:type_name -> magrathea.sign.v1.Signed
-	19,  // 157: magrathea.raft.v1.InitNetwork.owner:type_name -> magrathea.raft.v1.CreateUser
-	28,  // 158: magrathea.raft.v1.InitNetwork.owner_invitation:type_name -> magrathea.raft.v1.CreateToken
-	175, // 159: magrathea.raft.v1.SetOwnCredential.change:type_name -> magrathea.sign.v1.Signed
-	175, // 160: magrathea.raft.v1.CredentialChange.session:type_name -> magrathea.sign.v1.Signed
-	162, // 161: magrathea.raft.v1.CredentialChange.records:type_name -> magrathea.raft.v1.CredentialRecord
-	166, // 162: magrathea.raft.v1.CredentialSecret.password:type_name -> magrathea.raft.v1.PasswordHash
-	167, // 163: magrathea.raft.v1.CredentialSecret.recovery:type_name -> magrathea.raft.v1.RecoveryCodes
-	165, // 164: magrathea.raft.v1.CredentialSecret.webauthn:type_name -> magrathea.raft.v1.WebAuthnCredential
-	175, // 165: magrathea.raft.v1.RotateDeviceKeys.rotation:type_name -> magrathea.sign.v1.Signed
-	175, // 166: magrathea.raft.v1.RevokeSession.revocation:type_name -> magrathea.sign.v1.Signed
-	8,   // 167: magrathea.raft.v1.OperationList.operations:type_name -> magrathea.raft.v1.Operation
-	173, // 168: magrathea.raft.v1.RecordPostures.postures:type_name -> magrathea.raft.v1.DevicePosture
-	169, // [169:169] is the sub-list for method output_type
-	169, // [169:169] is the sub-list for method input_type
-	169, // [169:169] is the sub-list for extension type_name
-	169, // [169:169] is the sub-list for extension extendee
-	0,   // [0:169] is the sub-list for field type_name
+	146, // 96: magrathea.raft.v1.Operation.set_backup_target:type_name -> magrathea.raft.v1.SetBackupTarget
+	147, // 97: magrathea.raft.v1.Operation.remove_backup_target:type_name -> magrathea.raft.v1.RemoveBackupTarget
+	148, // 98: magrathea.raft.v1.Operation.cancel_backup_target:type_name -> magrathea.raft.v1.CancelBackupTarget
+	149, // 99: magrathea.raft.v1.Operation.set_backup_policy:type_name -> magrathea.raft.v1.SetBackupPolicy
+	182, // 100: magrathea.raft.v1.AddNode.request:type_name -> magrathea.sign.v1.Signed
+	182, // 101: magrathea.raft.v1.AddNode.manifest:type_name -> magrathea.sign.v1.Signed
+	182, // 102: magrathea.raft.v1.SetNodeRole.manifest:type_name -> magrathea.sign.v1.Signed
+	182, // 103: magrathea.raft.v1.RemoveNode.manifest:type_name -> magrathea.sign.v1.Signed
+	182, // 104: magrathea.raft.v1.SetCredentialNodes.manifest:type_name -> magrathea.sign.v1.Signed
+	45,  // 105: magrathea.raft.v1.PutRoute.gateways:type_name -> magrathea.raft.v1.RouteGateway
+	182, // 106: magrathea.raft.v1.SetConfigAgreement.manifest:type_name -> magrathea.sign.v1.Signed
+	182, // 107: magrathea.raft.v1.SetEntitlements.manifest:type_name -> magrathea.sign.v1.Signed
+	182, // 108: magrathea.raft.v1.SetRoot.manifest:type_name -> magrathea.sign.v1.Signed
+	182, // 109: magrathea.raft.v1.PruneAudit.freshness:type_name -> magrathea.sign.v1.Signed
+	182, // 110: magrathea.raft.v1.DeviceFeatureStep.freshness:type_name -> magrathea.sign.v1.Signed
+	182, // 111: magrathea.raft.v1.DeviceExpiryStep.freshness:type_name -> magrathea.sign.v1.Signed
+	182, // 112: magrathea.raft.v1.RecordConsent.acceptance:type_name -> magrathea.sign.v1.Signed
+	182, // 113: magrathea.raft.v1.RecordConsent.session:type_name -> magrathea.sign.v1.Signed
+	182, // 114: magrathea.raft.v1.ConsentStep.freshness:type_name -> magrathea.sign.v1.Signed
+	182, // 115: magrathea.raft.v1.DeviceDebugSession.session:type_name -> magrathea.sign.v1.Signed
+	80,  // 116: magrathea.raft.v1.PutIdp.clients:type_name -> magrathea.raft.v1.IdpClient
+	79,  // 117: magrathea.raft.v1.PutIdp.settings:type_name -> magrathea.raft.v1.IdpSettings
+	19,  // 118: magrathea.raft.v1.DecideAccessRequest.new_user:type_name -> magrathea.raft.v1.CreateUser
+	182, // 119: magrathea.raft.v1.DebugQuery.session:type_name -> magrathea.sign.v1.Signed
+	182, // 120: magrathea.raft.v1.DebugAnswer.answer:type_name -> magrathea.sign.v1.Signed
+	182, // 121: magrathea.raft.v1.SignEntitlements.entitlements:type_name -> magrathea.sign.v1.Signed
+	99,  // 122: magrathea.raft.v1.ReportPresence.seen:type_name -> magrathea.raft.v1.Presence
+	98,  // 123: magrathea.raft.v1.ReportPaths.paths:type_name -> magrathea.raft.v1.HostPath
+	182, // 124: magrathea.raft.v1.SetNodeEndpoints.manifest:type_name -> magrathea.sign.v1.Signed
+	181, // 125: magrathea.raft.v1.EnrollDevice.token_proof:type_name -> magrathea.sign.v1.Signature
+	114, // 126: magrathea.raft.v1.EnrollOidcDevice.device:type_name -> magrathea.raft.v1.EnrollDevice
+	126, // 127: magrathea.raft.v1.EnrollOidcDevice.proof:type_name -> magrathea.raft.v1.RecordIdpLogin
+	118, // 128: magrathea.raft.v1.ApplyScim.user:type_name -> magrathea.raft.v1.ScimUserChange
+	119, // 129: magrathea.raft.v1.ApplyScim.group:type_name -> magrathea.raft.v1.ScimGroupChange
+	120, // 130: magrathea.raft.v1.ScimGroupChange.member_ops:type_name -> magrathea.raft.v1.ScimMemberOp
+	125, // 131: magrathea.raft.v1.RecordIdpRefresh.results:type_name -> magrathea.raft.v1.IdpRefreshResult
+	127, // 132: magrathea.raft.v1.IdpRefreshResult.rules:type_name -> magrathea.raft.v1.RuleGroups
+	127, // 133: magrathea.raft.v1.RecordIdpLogin.rules:type_name -> magrathea.raft.v1.RuleGroups
+	182, // 134: magrathea.raft.v1.IssuedCert.line:type_name -> magrathea.sign.v1.Signed
+	128, // 135: magrathea.raft.v1.RecordIssuedCerts.certs:type_name -> magrathea.raft.v1.IssuedCert
+	182, // 136: magrathea.raft.v1.RevokeDeviceLocal.revocation:type_name -> magrathea.sign.v1.Signed
+	182, // 137: magrathea.raft.v1.RevokeDeviceSelf.revocation:type_name -> magrathea.sign.v1.Signed
+	182, // 138: magrathea.raft.v1.RecoverCluster.manifest:type_name -> magrathea.sign.v1.Signed
+	182, // 139: magrathea.raft.v1.RecoverCluster.join_request:type_name -> magrathea.sign.v1.Signed
+	28,  // 140: magrathea.raft.v1.RecoverCluster.owner_invitation:type_name -> magrathea.raft.v1.CreateToken
+	139, // 141: magrathea.raft.v1.RecordAuditEvents.events:type_name -> magrathea.raft.v1.AuditEvent
+	182, // 142: magrathea.raft.v1.ProposeCARotation.manifest:type_name -> magrathea.sign.v1.Signed
+	181, // 143: magrathea.raft.v1.SignCARotation.signature:type_name -> magrathea.sign.v1.Signature
+	181, // 144: magrathea.raft.v1.SignCARotation.vote_signature:type_name -> magrathea.sign.v1.Signature
+	182, // 145: magrathea.raft.v1.ApproveCARotation.manifest:type_name -> magrathea.sign.v1.Signed
+	145, // 146: magrathea.raft.v1.SetBackupTarget.target:type_name -> magrathea.raft.v1.BackupTarget
+	182, // 147: magrathea.raft.v1.BackupStep.freshness:type_name -> magrathea.sign.v1.Signed
+	182, // 148: magrathea.raft.v1.ProposeNodeKeys.keys:type_name -> magrathea.sign.v1.Signed
+	182, // 149: magrathea.raft.v1.ProposeNodeKeys.manifest:type_name -> magrathea.sign.v1.Signed
+	181, // 150: magrathea.raft.v1.SignNodeKeys.signature:type_name -> magrathea.sign.v1.Signature
+	181, // 151: magrathea.raft.v1.SignNodeKeys.vote_signature:type_name -> magrathea.sign.v1.Signature
+	182, // 152: magrathea.raft.v1.ApproveNodeKeys.manifest:type_name -> magrathea.sign.v1.Signed
+	182, // 153: magrathea.raft.v1.ApproveNodeKeys.node_cert:type_name -> magrathea.sign.v1.Signed
+	181, // 154: magrathea.raft.v1.SignManifest.signature:type_name -> magrathea.sign.v1.Signature
+	181, // 155: magrathea.raft.v1.SignManifest.vote_signature:type_name -> magrathea.sign.v1.Signature
+	162, // 156: magrathea.raft.v1.RotateCredentialKey.records:type_name -> magrathea.raft.v1.SealedCredential
+	157, // 157: magrathea.raft.v1.RotateCredentialKey.shares:type_name -> magrathea.raft.v1.ShareCredentialKey
+	160, // 158: magrathea.raft.v1.RotateCredentialKey.idp_clients:type_name -> magrathea.raft.v1.SealedIdpClient
+	161, // 159: magrathea.raft.v1.RotateCredentialKey.refresh_tokens:type_name -> magrathea.raft.v1.SealedRefreshToken
+	151, // 160: magrathea.raft.v1.RotateCredentialKey.backup_secrets:type_name -> magrathea.raft.v1.SealedBackupSecret
+	163, // 161: magrathea.raft.v1.RecordTOTPSteps.steps:type_name -> magrathea.raft.v1.TotpStep
+	182, // 162: magrathea.raft.v1.PublishManifest.manifest:type_name -> magrathea.sign.v1.Signed
+	182, // 163: magrathea.raft.v1.InitNetwork.manifest:type_name -> magrathea.sign.v1.Signed
+	19,  // 164: magrathea.raft.v1.InitNetwork.owner:type_name -> magrathea.raft.v1.CreateUser
+	28,  // 165: magrathea.raft.v1.InitNetwork.owner_invitation:type_name -> magrathea.raft.v1.CreateToken
+	182, // 166: magrathea.raft.v1.SetOwnCredential.change:type_name -> magrathea.sign.v1.Signed
+	182, // 167: magrathea.raft.v1.CredentialChange.session:type_name -> magrathea.sign.v1.Signed
+	169, // 168: magrathea.raft.v1.CredentialChange.records:type_name -> magrathea.raft.v1.CredentialRecord
+	173, // 169: magrathea.raft.v1.CredentialSecret.password:type_name -> magrathea.raft.v1.PasswordHash
+	174, // 170: magrathea.raft.v1.CredentialSecret.recovery:type_name -> magrathea.raft.v1.RecoveryCodes
+	172, // 171: magrathea.raft.v1.CredentialSecret.webauthn:type_name -> magrathea.raft.v1.WebAuthnCredential
+	182, // 172: magrathea.raft.v1.RotateDeviceKeys.rotation:type_name -> magrathea.sign.v1.Signed
+	182, // 173: magrathea.raft.v1.RevokeSession.revocation:type_name -> magrathea.sign.v1.Signed
+	8,   // 174: magrathea.raft.v1.OperationList.operations:type_name -> magrathea.raft.v1.Operation
+	180, // 175: magrathea.raft.v1.RecordPostures.postures:type_name -> magrathea.raft.v1.DevicePosture
+	176, // [176:176] is the sub-list for method output_type
+	176, // [176:176] is the sub-list for method input_type
+	176, // [176:176] is the sub-list for extension type_name
+	176, // [176:176] is the sub-list for extension extendee
+	0,   // [0:176] is the sub-list for field type_name
 }
 
 func init() { file_magrathea_raft_v1_raft_proto_init() }
@@ -14541,12 +15120,16 @@ func file_magrathea_raft_v1_raft_proto_init() {
 		(*Operation_EnforceDocument)(nil),
 		(*Operation_SetOidcLocalCredentials)(nil),
 		(*Operation_RemoveLocalCredentials)(nil),
+		(*Operation_SetBackupTarget)(nil),
+		(*Operation_RemoveBackupTarget)(nil),
+		(*Operation_CancelBackupTarget)(nil),
+		(*Operation_SetBackupPolicy)(nil),
 	}
 	file_magrathea_raft_v1_raft_proto_msgTypes[115].OneofWrappers = []any{
 		(*ApplyScim_User)(nil),
 		(*ApplyScim_Group)(nil),
 	}
-	file_magrathea_raft_v1_raft_proto_msgTypes[162].OneofWrappers = []any{
+	file_magrathea_raft_v1_raft_proto_msgTypes[169].OneofWrappers = []any{
 		(*CredentialSecret_Password)(nil),
 		(*CredentialSecret_TotpSeed)(nil),
 		(*CredentialSecret_Recovery)(nil),
@@ -14560,7 +15143,7 @@ func file_magrathea_raft_v1_raft_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_magrathea_raft_v1_raft_proto_rawDesc), len(file_magrathea_raft_v1_raft_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   172,
+			NumMessages:   179,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

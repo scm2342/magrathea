@@ -26,7 +26,14 @@ func (c *changeSet) setBackupRecipients(ctx context.Context, o *raftv1.SetBackup
 			return reject("SetBackupRecipients: %q is not an age X25519 recipient (age1...)", r)
 		}
 	}
-	return c.exec(ctx, `UPDATE networks SET backup_recipients = ? WHERE id = ?`, strings.Join(rs, "\n"), c.net.id)
+	before, err := BackupRecipients(ctx, c.tx)
+	if err != nil {
+		return err
+	}
+	if err := c.exec(ctx, `UPDATE networks SET backup_recipients = ? WHERE id = ?`, strings.Join(rs, "\n"), c.net.id); err != nil {
+		return err
+	}
+	return c.recipientsWait(ctx, before, rs)
 }
 
 // BackupRecipients returns the age recipients of the backups of the network (empty: none).

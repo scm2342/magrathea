@@ -441,6 +441,11 @@ func TestCredentialRotation(t *testing.T) {
 			VALUES ('` + n.owner.user + `', 'idp_1', 'browser', x'03', 1, 1, 1)`,
 		`INSERT INTO webhooks (network_id, url, events, sealed_secret, set_ms, sealed_url)
 			SELECT id, 'https://hooks.example.com', '', x'04', 1, x'05' FROM networks`,
+		// Plan 44 §3.1: the secrets of the backup targets (bkt_1 opens, bkt_2 does not; a change of bkt_1 waits).
+		`INSERT INTO backup_targets SELECT 'bkt_1', id, 's3', 's3', x'', x'06', 'active', 1 FROM networks`,
+		`INSERT INTO backup_targets SELECT 'bkt_2', id, 'dav', 'webdav', x'', x'07', 'active', 1 FROM networks`,
+		`INSERT INTO backup_targets SELECT 'bkt_3', id, 'spool', 'spool', x'', NULL, 'active', 1 FROM networks`,
+		`INSERT INTO pending_activations SELECT id, 'backup_target', 'bkt_1', x'6201aa', NULL, 9, 'chg_1', 1 FROM networks`,
 	} {
 		if _, err := n.db.Exec(q); err != nil {
 			t.Fatal(err)
@@ -450,6 +455,8 @@ func TestCredentialRotation(t *testing.T) {
 		IdpClients:    []*raftv1.SealedIdpClient{{IdpId: "idp_1", Kind: "browser", Data: []byte("new browser")}},
 		RefreshTokens: []*raftv1.SealedRefreshToken{{UserId: n.owner.user, Data: []byte("new token")}},
 		WebhookSecret: []byte("new secret"), WebhookUrl: []byte("new url"),
+		BackupSecrets: []*raftv1.SealedBackupSecret{{TargetId: "bkt_1", Data: bytes.Repeat([]byte{8}, 48)},
+			{TargetId: "bkt_1", Pending: true, Data: bytes.Repeat([]byte{9}, 48)}},
 		Shares: []*raftv1.ShareCredentialKey{{NodeId: n1, CredentialPubkey: bytes.Repeat([]byte{7}, 32), SealedKey: sealed}}}
 	mustApply(t, n.apply(rotate(p074)))
 	var browser, web, token, wsec, wurl []byte
@@ -460,6 +467,22 @@ func TestCredentialRotation(t *testing.T) {
 	if string(browser) != "new browser" || web != nil || string(token) != "new token" || string(wsec) != "new secret" ||
 		string(wurl) != "new url" || due() != 0 {
 		t.Fatalf("after the rotation of S-74: %q %q %q %q %q, due %d", browser, web, token, wsec, wurl, due())
+	}
+	got := map[string]string{}
+	rows, _ := n.db.Query(`SELECT id, state, coalesce(hex(sealed_secret), '') FROM backup_targets`)
+	for rows.Next() {
+		var id, state, sec string
+		_ = rows.Scan(&id, &state, &sec)
+		got[id] = state + " " + sec
+	}
+	rows.Close()
+	var pending []byte
+	_ = n.db.QueryRow(`SELECT value FROM pending_activations`).Scan(&pending)
+	pt := &raftv1.BackupTarget{}
+	_ = proto.Unmarshal(pending, pt)
+	if got["bkt_1"] != "active "+strings.Repeat("08", 48) || got["bkt_2"] != "credentials-missing " ||
+		got["bkt_3"] != "active " || !bytes.Equal(pt.GetSealedSecret(), bytes.Repeat([]byte{9}, 48)) {
+		t.Fatalf("the backup secrets after the rotation: %v, pending %x", got, pt.GetSealedSecret())
 	}
 }
 

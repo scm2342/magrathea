@@ -81,3 +81,12 @@ func TestTablePreview(t *testing.T) {
 	wantScreen(t, m, "chg_A · preview (enter: the full review)", "▲ HIGH  Review: risk high", "EFFECTS",
 		"- laptop.carol -> server port 22", "APPROVALS  alice approve")
 }
+
+// TestReviewSecondOwner (plan 44 §3.2): a change with the owner rule shows that it needs a second owner.
+func TestReviewSecondOwner(t *testing.T) {
+	f := adminFake(t)
+	f.changes[0].Effects.SecondOwner = true
+	m := loggedIn(t, f)
+	keys(t, m, "8", "a")
+	wantScreen(t, m, "needs: step-up + a second owner")
+}

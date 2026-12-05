@@ -41,6 +41,19 @@ CREATE UNIQUE INDEX audit_events_seq ON audit_events (network_id, seq) WHERE seq
 -- index audit_events_time
 CREATE INDEX audit_events_time ON audit_events (network_id, time_ms);
 
+-- table backup_targets
+CREATE TABLE backup_targets (
+			id            TEXT PRIMARY KEY,
+			network_id    TEXT NOT NULL REFERENCES networks (id),
+			name          TEXT NOT NULL,
+			kind          TEXT NOT NULL CHECK (kind IN ('spool', 's3', 'webdav')),
+			config        BLOB NOT NULL,
+			sealed_secret BLOB,
+			state         TEXT NOT NULL CHECK (state IN ('active', 'credentials-missing')),
+			set_ms        INTEGER NOT NULL,
+			UNIQUE (network_id, name)
+		) STRICT;
+
 -- table ca_rotation_signatures
 CREATE TABLE ca_rotation_signatures (
 			node_id   TEXT NOT NULL REFERENCES ca_rotations (node_id) ON DELETE CASCADE,
@@ -576,7 +589,7 @@ CREATE TABLE networks (
 			CHECK (pending_expiry_ms >= 86400000), restricted_for_users INTEGER NOT NULL DEFAULT 0
 			CHECK (restricted_for_users IN (0, 1)), device_expiry_step_ms INTEGER NOT NULL DEFAULT 0, debug_allowed INTEGER NOT NULL DEFAULT 1 CHECK (debug_allowed IN (0, 1)), presence INTEGER NOT NULL DEFAULT 1 CHECK (presence IN (0, 1)), identity_rules TEXT NOT NULL DEFAULT '', request_access INTEGER NOT NULL DEFAULT 0 CHECK (request_access IN (0, 1)), oidc_role_device TEXT NOT NULL DEFAULT 'role-waits'
 			CHECK (oidc_role_device IN ('role-waits', 'device-waits', 'none')), path_reports INTEGER NOT NULL DEFAULT 0 CHECK (path_reports IN (0, 1)), path_history_ms INTEGER NOT NULL DEFAULT 0 CHECK (path_history_ms >= 0), idle_user_ms INTEGER NOT NULL DEFAULT 2592000000 CHECK (idle_user_ms >= 0), idle_service_ms INTEGER NOT NULL DEFAULT 0 CHECK (idle_service_ms >= 0), confirm_user_ms INTEGER NOT NULL DEFAULT 15552000000 CHECK (confirm_user_ms >= 0), confirm_service_ms INTEGER NOT NULL DEFAULT 0 CHECK (confirm_service_ms >= 0), idle_start_ms INTEGER NOT NULL DEFAULT 0 CHECK (idle_start_ms >= 0), consent_step_ms INTEGER NOT NULL DEFAULT 0, oidc_local_credentials TEXT NOT NULL DEFAULT 'permitted'
-			CHECK (oidc_local_credentials IN ('refused', 'permitted'))) STRICT;
+			CHECK (oidc_local_credentials IN ('refused', 'permitted')), backup_enabled INTEGER NOT NULL DEFAULT 0, backup_interval_ms INTEGER NOT NULL DEFAULT 86400000, backup_max_age_ms INTEGER NOT NULL DEFAULT 172800000, backup_waiting_ms INTEGER NOT NULL DEFAULT 259200000, backup_step_ms INTEGER NOT NULL DEFAULT 0) STRICT;
 
 -- table node_cas
 CREATE TABLE node_cas (
@@ -659,6 +672,19 @@ CREATE TABLE passkey_keys (
 			user_id       TEXT NOT NULL REFERENCES users (id),
 			credential_id BLOB NOT NULL UNIQUE CHECK (length(credential_id) BETWEEN 1 AND 1023),
 			public_key    BLOB NOT NULL CHECK (length(public_key) BETWEEN 1 AND 1023)
+		) STRICT;
+
+-- table pending_activations
+CREATE TABLE pending_activations (
+			network_id    TEXT NOT NULL REFERENCES networks (id),
+			object_type   TEXT NOT NULL CHECK (object_type IN ('backup_target', 'backup_recipients')),
+			object_id     TEXT NOT NULL,
+			value         BLOB NOT NULL,
+			previous      BLOB,
+			until_ms      INTEGER NOT NULL,
+			change_set_id TEXT NOT NULL,
+			created_ms    INTEGER NOT NULL,
+			PRIMARY KEY (network_id, object_type, object_id)
 		) STRICT;
 
 -- table policies

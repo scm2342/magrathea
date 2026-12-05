@@ -320,6 +320,14 @@ func checkDecider(ctx context.Context, a *apply, in *csInput, ap approval, now i
 		return reject("a decision on the change set of another user needs an active user with the role owner or admin")
 	}
 	if ap.body.GetDecision() != raftv1.Approval_DECISION_REJECT {
+		// The owner rule (plan 44 §3.2): with two or more owners, the approval of an admin does not count.
+		second, err := ownerRule(ctx, a, in.net.id, in.cs.GetOperations())
+		if err != nil {
+			return err
+		}
+		if second && !roles["owner"] {
+			return reject("this change needs a second owner: the approval of a user without the role owner does not count")
+		}
 		return nil // settle checks the step-up of an approval
 	}
 	risk, err := currentRisk(ctx, a, in, now)

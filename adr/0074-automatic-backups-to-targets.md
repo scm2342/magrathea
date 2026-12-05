@@ -1,6 +1,6 @@
 # ADR-0074: Automatic encrypted backups to targets, approved by the owners
 
-- Status: Proposed
+- Status: Accepted (2026-12-05, release 0.37: plan 44, questions 362 and 371 to 373)
 - Date: 2026-12-04
 
 ## Context

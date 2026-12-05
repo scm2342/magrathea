@@ -52,6 +52,44 @@ type Review struct {
 	// Warnings for the reviewer (not in the effects hash): the notes on routes and exit nodes (plans/24, question
 	// 102), and the warnings of the compiler that the change adds.
 	Warnings []string
+	// SecondOwner: the second approver must be an owner (the owner rule of plan 44 §3.2), not only an owner or an
+	// admin. Set by Preview from the state before the change.
+	SecondOwner bool
+}
+
+// ownerOperation reports whether op has the approver role owner (plan 44 §3.2): the change set needs the approval
+// of a second owner when the network has two or more active owners. A SetBackupPolicy has it when it makes the
+// waiting time shorter (the state before the change).
+func ownerOperation(ctx context.Context, a *apply, networkID string, op *raftv1.Operation) (bool, error) {
+	switch v := op.GetOp().(type) {
+	case *raftv1.Operation_SetBackupRecipients, *raftv1.Operation_SetBackupTarget, *raftv1.Operation_RemoveBackupTarget:
+		return true, nil
+	case *raftv1.Operation_SetBackupPolicy:
+		return shorterWaiting(ctx, a, networkID, v.SetBackupPolicy)
+	}
+	return false, nil
+}
+
+// ownerRule reports whether the change set with ops needs a second owner (plan 44 §3.2, question 371): an operation
+// with the approver role owner, the gate check/owner-approval, and two or more active owners in the state before
+// the change. With one owner, four-eyes of plans/19 stays the floor.
+func ownerRule(ctx context.Context, a *apply, networkID string, ops []*raftv1.Operation) (bool, error) {
+	any := false
+	for _, op := range ops {
+		on, err := ownerOperation(ctx, a, networkID, op)
+		if err != nil {
+			return false, err
+		}
+		any = any || on
+	}
+	if !any {
+		return false, nil
+	}
+	if open, err := gateOpen(ctx, a, featureOwnerApproval); err != nil || !open {
+		return false, err
+	}
+	n, err := owners(ctx, a, networkID)
+	return n >= 2, err
 }
 
 // compiled is the compiler model and output of the state at one moment.
@@ -248,6 +286,16 @@ func (c *changeSet) operationsRisk(ops []*raftv1.Operation) Risk {
 			}
 		case *raftv1.Operation_SetBackupRecipients:
 			r = RiskCritical // the holder of a recipient key can read the whole state (ADR-0046)
+		case *raftv1.Operation_SetBackupTarget:
+			// Question 373: a remote target is the way of an exfiltration (as the recipients); the spool stays on the nodes.
+			r = RiskCritical
+			if v.SetBackupTarget.GetTarget().GetKind() == TargetSpool {
+				r = RiskHigh
+			}
+		case *raftv1.Operation_RemoveBackupTarget, *raftv1.Operation_SetBackupPolicy:
+			r = RiskHigh // plan 44 §3.4, question 373
+		case *raftv1.Operation_CancelBackupTarget:
+			r = RiskMedium // a cancel only removes a risk (§3.3)
 		case *raftv1.Operation_RequestNodeKeys, *raftv1.Operation_ApproveNodeKeys:
 			r = RiskHigh // new keys of a server node (ADR-0048)
 		case *raftv1.Operation_ApproveCaRotation:
@@ -409,6 +457,10 @@ func Preview(ctx context.Context, db *sql.DB, author string, ops []*raftv1.Opera
 	if err != nil {
 		return nil, err
 	}
+	second, err := ownerRule(ctx, a, net.id, ops)
+	if err != nil {
+		return nil, err
+	}
 	c := &changeSet{apply: a, net: net, id: "preview", author: author, roles: roles, now: nowMs, revision: current + 1}
 	rv, _, _, err := c.runOperations(ctx, ops)
 	if r := asRejection(err); r != nil {
@@ -418,6 +470,10 @@ func Preview(ctx context.Context, db *sql.DB, author string, ops []*raftv1.Opera
 		return nil, err
 	}
 	rv.BaseRevision = current
+	rv.SecondOwner = second
+	if second {
+		rv.Warnings = append(rv.Warnings, "this change needs the approval of a second owner (an admin can not approve it)")
+	}
 	return rv, nil
 }
 

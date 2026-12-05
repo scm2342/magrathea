@@ -79,6 +79,8 @@ message Effects {
   repeated string changed_hosts = 4;
   repeated string new_certificates = 5;
   repeated string warnings = 6;
+  // The second approver must be an owner (the owner rule, plan 44 §3.2): set by PreviewChangeSet.
+  bool second_owner = 7;
 }
 
 message PreviewChangeSetRequest {

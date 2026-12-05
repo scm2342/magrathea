@@ -43,6 +43,9 @@ type changeSet struct {
 	// oidc.local_credentials, plan 32 §2.11).
 	extraRisk     Risk
 	extraWarnings []string
+	// breakGlass: a root approval (ADR-0035) approves the change set; a backup target and new recipients apply at once
+	// (44-C, question 333).
+	breakGlass bool
 }
 
 // applyChangeSet applies an approved change set as one revision (plans/11, plans/16). Version 1 checks:

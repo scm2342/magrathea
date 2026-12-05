@@ -462,7 +462,8 @@ func apiEffects(ctx context.Context, q querier, rv *fsm.Review) *apiv1.Effects {
 		return out
 	}
 	return &apiv1.Effects{EffectsHash: h[:], RiskClass: apiv1.RiskClass(rv.Risk), ReachabilityDiff: rv.Effects.Summary(),
-		ChangedHosts: names(rv.Effects.Hosts), NewCertificates: names(rv.Effects.Certs), Warnings: rv.Warnings}
+		ChangedHosts: names(rv.Effects.Hosts), NewCertificates: names(rv.Effects.Certs), Warnings: rv.Warnings,
+		SecondOwner: rv.SecondOwner}
 }
 
 // SubmitChangeSet applies a signed change set with its approvals through Raft (ApplyChangeSet). The FSM checks

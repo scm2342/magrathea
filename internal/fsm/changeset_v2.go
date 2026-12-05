@@ -53,6 +53,14 @@ func admins(ctx context.Context, a *apply, networkID string) (int, error) {
 	return n, err
 }
 
+// owners returns the number of active users with the role owner (the owner rule, plan 44 §3.2).
+func owners(ctx context.Context, a *apply, networkID string) (int, error) {
+	var n int
+	err := a.tx.QueryRowContext(ctx, `SELECT count(DISTINCT u.id) FROM users u JOIN user_roles r ON r.user_id = u.id
+		WHERE u.network_id = ? AND u.state = 'active' AND r.role = 'owner'`, networkID).Scan(&n)
+	return n, err
+}
+
 // approval is a valid approval of a change set.
 type approval struct {
 	user, device string
@@ -191,6 +199,10 @@ func settle(ctx context.Context, a *apply, in *csInput, recorded, fresh []approv
 	if err != nil {
 		return settleWaiting, nil, err
 	}
+	second, err := ownerRule(ctx, a, in.net.id, in.cs.GetOperations()) // plan 44 §3.2: the state before the change
+	if err != nil {
+		return settleWaiting, nil, err
+	}
 	roles, err := userRoles(ctx, a, in.author)
 	if err != nil {
 		return settleWaiting, nil, err
@@ -210,7 +222,8 @@ func settle(ctx context.Context, a *apply, in *csInput, recorded, fresh []approv
 	if err != nil {
 		return settleWaiting, nil, err
 	}
-	c := &changeSet{apply: a, net: in.net, id: in.cs.GetId(), author: in.author, roles: roles, now: now, revision: in.current + 1}
+	c := &changeSet{apply: a, net: in.net, id: in.cs.GetId(), author: in.author, roles: roles, now: now, revision: in.current + 1,
+		breakGlass: breakGlass}
 	rv, undo, reversible, err := c.runOperations(ctx, in.cs.GetOperations())
 	if err != nil {
 		return settleWaiting, nil, err
@@ -262,7 +275,8 @@ func settle(ctx context.Context, a *apply, in *csInput, recorded, fresh []approv
 	// the author; another admin can not apply it alone). Break-glass (ADR-0035): a root approval replaces the second
 	// owner or admin.
 	authorApproved := slices.ContainsFunc(all, func(ap approval) bool { return ap.user == in.author })
-	sufficient := authorApproved && !(rv.Risk >= RiskHigh && fe.required && fe.approvers < 2 && !breakGlass)
+	sufficient := authorApproved && !(rv.Risk >= RiskHigh && fe.required && fe.approvers < 2 && !breakGlass) &&
+		!(second && fe.owners < 2 && !breakGlass)
 	if !sufficient || c.signing {
 		_, err := a.tx.ExecContext(ctx, `ROLLBACK TO settle`)
 		if err == nil {
@@ -369,6 +383,11 @@ func applyChangeSetV2(ctx context.Context, a *apply) error {
 	case res == settleSigning:
 		return insertChangeSet(ctx, a, in, "approved", rv.Effects.Hash(), approvals)
 	case res != settleApplied:
+		if second, err := ownerRule(ctx, a, in.net.id, in.cs.GetOperations()); err != nil {
+			return err
+		} else if second {
+			return reject("risk %v: this change needs a second owner", rv.Risk)
+		}
 		return reject("risk %v: needs the approval of a second owner or admin (four-eyes)", rv.Risk)
 	}
 	return nil
@@ -378,6 +397,7 @@ func applyChangeSetV2(ctx context.Context, a *apply) error {
 type fourEyes struct {
 	required  bool // the network has two or more active owners or admins
 	approvers int  // approvals of active owners or admins
+	owners    int  // approvals of active owners (the owner rule, plan 44 §3.2)
 }
 
 func fourEyesBefore(ctx context.Context, a *apply, networkID string, approvals []approval) (fourEyes, error) {
@@ -397,6 +417,9 @@ func fourEyesBefore(ctx context.Context, a *apply, networkID string, approvals [
 		}
 		if state == "active" && (roles["owner"] || roles["admin"]) {
 			f.approvers++
+		}
+		if state == "active" && roles["owner"] {
+			f.owners++
 		}
 	}
 	return f, nil

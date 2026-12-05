@@ -197,6 +197,14 @@ func (c *changeSet) operation(ctx context.Context, op *raftv1.Operation) error {
 		return c.decideScimHold(ctx, o.DecideScimHold)
 	case *raftv1.Operation_SetBackupRecipients:
 		return c.setBackupRecipients(ctx, o.SetBackupRecipients)
+	case *raftv1.Operation_SetBackupTarget:
+		return c.setBackupTarget(ctx, o.SetBackupTarget)
+	case *raftv1.Operation_RemoveBackupTarget:
+		return c.removeBackupTarget(ctx, o.RemoveBackupTarget)
+	case *raftv1.Operation_CancelBackupTarget:
+		return c.cancelBackupTarget(ctx, o.CancelBackupTarget)
+	case *raftv1.Operation_SetBackupPolicy:
+		return c.setBackupPolicy(ctx, o.SetBackupPolicy)
 	case *raftv1.Operation_RequestNodeKeys:
 		return c.requestNodeKeys(ctx, o.RequestNodeKeys)
 	case *raftv1.Operation_ApproveNodeKeys:

@@ -363,7 +363,8 @@ that the devices do not use also sends few lines (its own certificate: each 7.5 
 ## Backup
 
 An owner can make an encrypted backup of the replicated state. First set the age
-recipients (risk critical: a holder of a recipient key can read the whole state, also the credentials):
+recipients (risk critical: a holder of a recipient key can read the whole state, also the credentials). With two or
+more owners, a second owner must approve the change (the [owner rule](changes.md#risk-classes-and-approvals)):
 
 ```sh
 age-keygen -o backup-key.txt                       # on an offline machine; keep the key offline

@@ -147,6 +147,10 @@ func applyRestoreCluster(ctx context.Context, a *apply) error {
 			}
 		}
 	}
+	// Plan 44 §3.1: the secrets of the backup targets, as S-101 (a network without the gate has no targets).
+	if err := clearBackupSecrets(ctx, a, net.id); err != nil {
+		return err
+	}
 	return insertNode(ctx, a, net, req, "voter", 1, caFP, ca.NotAfter().UnixMilli(), now)
 }
 

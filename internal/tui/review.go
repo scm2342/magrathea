@@ -22,6 +22,9 @@ func riskLines(e *apiv1.Effects, w int) []string {
 	name := admin.RiskName(e)
 	line := riskBadge(name) + "  " + stTitle.Render("Review: risk "+name)
 	n := riskNeeds(name)
+	if e.GetSecondOwner() {
+		n = "needs: step-up + a second owner"
+	}
 	switch {
 	case n == "":
 		return []string{line}

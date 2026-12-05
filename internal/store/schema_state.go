@@ -1114,6 +1114,38 @@ var stateMigrations = []Migration{
 		`ALTER TABLE networks ADD COLUMN oidc_local_credentials TEXT NOT NULL DEFAULT 'permitted'
 			CHECK (oidc_local_credentials IN ('refused', 'permitted'))`,
 	)},
+	// Release 0.37 (plan 44, ADR-0074): the automatic backups. The targets (the applied values; a new target that
+	// waits is only in pending_activations), the changes that wait for the waiting time (generic: the object type),
+	// the policy, and the time of the last BACKUP_STEP.
+	{Version: 59, Name: "backup targets", Up: execAll(
+		`CREATE TABLE backup_targets (
+			id            TEXT PRIMARY KEY,
+			network_id    TEXT NOT NULL REFERENCES networks (id),
+			name          TEXT NOT NULL,
+			kind          TEXT NOT NULL CHECK (kind IN ('spool', 's3', 'webdav')),
+			config        BLOB NOT NULL,
+			sealed_secret BLOB,
+			state         TEXT NOT NULL CHECK (state IN ('active', 'credentials-missing')),
+			set_ms        INTEGER NOT NULL,
+			UNIQUE (network_id, name)
+		) STRICT`,
+		`CREATE TABLE pending_activations (
+			network_id    TEXT NOT NULL REFERENCES networks (id),
+			object_type   TEXT NOT NULL CHECK (object_type IN ('backup_target', 'backup_recipients')),
+			object_id     TEXT NOT NULL,
+			value         BLOB NOT NULL,
+			previous      BLOB,
+			until_ms      INTEGER NOT NULL,
+			change_set_id TEXT NOT NULL,
+			created_ms    INTEGER NOT NULL,
+			PRIMARY KEY (network_id, object_type, object_id)
+		) STRICT`,
+		`ALTER TABLE networks ADD COLUMN backup_enabled INTEGER NOT NULL DEFAULT 0`,
+		`ALTER TABLE networks ADD COLUMN backup_interval_ms INTEGER NOT NULL DEFAULT 86400000`,
+		`ALTER TABLE networks ADD COLUMN backup_max_age_ms INTEGER NOT NULL DEFAULT 172800000`,
+		`ALTER TABLE networks ADD COLUMN backup_waiting_ms INTEGER NOT NULL DEFAULT 259200000`,
+		`ALTER TABLE networks ADD COLUMN backup_step_ms INTEGER NOT NULL DEFAULT 0`,
+	)},
 }
 
 // looserCheck replaces the text of a CHECK in the schema of a table with a less strict CHECK (writable_schema).

@@ -43,6 +43,11 @@ The class of a policy comes from its effects; the review shows the class before 
 
   A rejection of a proposal of risk medium or higher also needs a step-up. The author can withdraw the own
   proposal (`reject`).
+- **Owner rule**: a change of the backup recipients (`magrathea admin backup recipients`) needs a second **owner**
+  when the network has two or more active owners: the approval of an admin is refused. With one owner, an owner or
+  an admin approves it as for four-eyes. The review shows "needs: a second owner". Give the network two owners.
+  The rule applies when all server nodes have the feature `check/owner-approval` (refer to
+  [Server nodes](server-nodes.md#upgrade)).
 - **Conflict**: a proposal is for one revision. When another change came first, propose it again at the current
   revision, and approve the new one: `magrathea change rebase <ID>`, then `magrathea change approve <new ID>`.
 - **Break-glass**: an owner approves a high or critical change alone with the offline root key, when no second

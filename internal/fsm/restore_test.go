@@ -49,6 +49,10 @@ func TestRestoreCluster(t *testing.T) {
 		`INSERT INTO idp_proofs (user_id, idp_id, client_kind, refresh_token, account_at_ms, seen_at_ms, auth_at_ms)
 			VALUES ('` + n.owner.user + `', 'idp_1', 'web', x'0304', 1, 1, 1)`,
 		`INSERT INTO webhooks SELECT id, '', 'all', x'05', 1, x'06' FROM networks`,
+		// Plan 44 §3.1: the secret of a backup target and a change that waits; the spool target continues.
+		`INSERT INTO backup_targets SELECT 'bkt_1', id, 's3', 's3', x'', x'07', 'active', 1 FROM networks`,
+		`INSERT INTO backup_targets SELECT 'bkt_2', id, 'spool', 'spool', x'', NULL, 'active', 1 FROM networks`,
+		`INSERT INTO pending_activations SELECT id, 'backup_target', 'bkt_1', x'6201aa', NULL, 9, 'chg_1', 1 FROM networks`,
 	} {
 		if _, err := n.db.Exec(q); err != nil {
 			t.Fatal(err)
@@ -82,6 +86,14 @@ func TestRestoreCluster(t *testing.T) {
 		(SELECT count(*) FROM idp_proofs WHERE refresh_token IS NOT NULL) + (SELECT count(*) FROM webhooks)`).Scan(&sealed); err != nil ||
 		sealed != 0 {
 		t.Errorf("%d values sealed to the lost credential key after the restore (S-101), %v", sealed, err)
+	}
+	var s3, spool string
+	var pend int
+	_ = n.db.QueryRow(`SELECT state || coalesce(hex(sealed_secret), '') FROM backup_targets WHERE id = 'bkt_1'`).Scan(&s3)
+	_ = n.db.QueryRow(`SELECT state FROM backup_targets WHERE id = 'bkt_2'`).Scan(&spool)
+	_ = n.db.QueryRow(`SELECT count(*) FROM pending_activations`).Scan(&pend)
+	if s3 != "credentials-missing" || spool != "active" || pend != 0 {
+		t.Errorf("the backup targets after the restore: %q %q, %d changes wait", s3, spool, pend)
 	}
 	if err := n.db.QueryRow(`SELECT state FROM users WHERE id = ?`, n.owner.user).Scan(&state); err != nil || state != "invited" {
 		t.Errorf("owner: %s %v", state, err)

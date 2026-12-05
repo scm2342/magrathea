@@ -431,6 +431,26 @@ ADR-0046 gets "Amended by ADR-0074" (the role owner). The corrections against th
   `doc/admin/backups.md`. The gates: the operations, `cmd/55/1`, `cmd/56/1`, `check/owner-approval`,
   `check/backup-events`.
 
+Done (2026-12-05): step a. The approver role owner (`ownerOperation` and `ownerRule` in `internal/fsm/review.go`):
+`SetBackupRecipients` has it. With two or more active owners (the state before the change), the change set needs the
+approval of a second owner; `checkDecider` refuses the approval of a user without the role owner ("this change needs
+a second owner"). With one owner, four-eyes stays the floor (question 371). Break-glass replaces the second owner. The
+gate `check/owner-approval`. The preview returns `second_owner` (the field of `Effects`) and a warning; the TUI shows
+"needs: step-up + a second owner". Tests: `TestOwnerApproval`, `TestReviewSecondOwner`.
+
+Done (2026-12-05): step b. The operations 84 to 87 (`SetBackupTarget`, `RemoveBackupTarget`, `CancelBackupTarget`,
+`SetBackupPolicy`) and the node command `BACKUP_STEP` (55) in `internal/fsm/backuptarget.go`; migration 59 (the tables
+`backup_targets` and `pending_activations`, the columns of the policy). The ID prefix `bkt_`. `checkTargetURL` (the
+endpoint of S3 without a path; the URL of a WebDAV collection ends with `/`). The applied value of a target stays active
+while a change waits; a new target is only in `pending_activations`. A new secret or access key ID at the same location
+does not wait (question 372); the spool target and break-glass apply at once. New recipients apply at once and wait for
+the remote uploads (`RecipientsWaiting`, 44-A); a cancel restores the recipients of before. The leader submits
+`BACKUP_STEP` with each new freshness statement when a waiting time ended (`Server.BackupStep`). The restore clears the
+target secrets (`credentials-missing`) and the changes that wait; the rotation reseals them (`backup_secrets` of
+`RotateCredentialKey`). The webhook kinds of §3.8 and the gate `check/backup-events`. Tests: `TestBackupTarget`,
+`TestBackupWaiting`, `TestBackupPolicy`, `TestCredentialRotation` and `TestRestoreCluster` (extended). The
+documentation follows with the frontends (step f) and `doc/admin/backups.md` (step g).
+
 ## 11. Related
 
 - Questions 320 to 322 and 331 to 334 (44-A to 44-D, §10).

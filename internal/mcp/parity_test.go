@@ -41,6 +41,7 @@ var parityExceptions = map[string]string{
 	"Effects.changed_hosts":           "admin.ReviewLines",
 	"Effects.new_certificates":        "admin.ReviewLines",
 	"Effects.effects_hash":            "the approval signs it; no frontend shows it",
+	"Effects.second_owner":            "admin.ReviewLines (the warning of the owner rule)",
 	"GetChangeSetResponse.change_set": "admin.Decode (the operations, the author, the expiry)",
 	"GetChangeSetResponse.approvals":  "admin.Decode (the approvals)",
 	"GetDebugAnswerResponse.done":     "the client library waits until the answer is done",

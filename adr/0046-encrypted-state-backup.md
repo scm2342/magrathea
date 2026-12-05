@@ -1,6 +1,6 @@
 # ADR-0046: An encrypted backup of the replicated state, without the keys of the nodes
 
-- Status: Accepted
+- Status: Accepted; amended by ADR-0074 (the automatic backups; the role owner for the recipients)
 - Date: 2026-11-27
 
 ## Context

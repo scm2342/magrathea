@@ -939,6 +939,10 @@ func runOnce(ctx context.Context, dir string, o RunOptions) error {
 			if _, err := rt.srv.ConsentStep(fctx); err != nil && ctx.Err() == nil {
 				log.Warn("documents", "error", err)
 			}
+			// The end of the waiting times of the backup targets (release 0.37, plan 44 §3.3).
+			if _, err := rt.srv.BackupStep(fctx); err != nil && ctx.Err() == nil {
+				log.Warn("backup targets", "error", err)
+			}
 			fcancel()
 		}
 		// The refresher of the OIDC refresh tokens (release 0.21, plan 32 §2.6): one credential node, once a minute.

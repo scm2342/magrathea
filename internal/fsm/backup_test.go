@@ -1,6 +1,7 @@
 package fsm
 
 import (
+	"fmt"
 	"testing"
 
 	"filippo.io/age"
@@ -28,4 +29,86 @@ func TestBackupRecipients(t *testing.T) {
 	}
 	admin := n.addUser("bob", "admin")
 	wantReject(t, n.apply(n.changeSet(admin, ops(ok), nil)), "role")
+}
+
+// TestOwnerApproval (plan 44 §3.2, questions 331 and 371): SetBackupRecipients has the approver role owner. With two
+// or more active owners, the second approver must be an owner: the approval of an admin is refused. With one owner,
+// four-eyes stays the floor (an admin approves). Break-glass replaces the second owner. Without the gate
+// check/owner-approval, the rule of plans/19 stays (an old voter applies it so).
+func TestOwnerApproval(t *testing.T) {
+	id, _ := age.GenerateX25519Identity()
+	recipients := ops(&raftv1.SetBackupRecipients{Recipients: []string{id.Recipient().String()}})
+	approve := raftv1.Approval_DECISION_APPROVE
+	setup := func(gate bool, edit func(*fixture), roles ...string) (*adminNet, []party) {
+		n := newAdminNetWith(t, edit)
+		if gate {
+			n.enableAll()
+		}
+		var users []party
+		list := ops(&raftv1.SetUserState{UserId: n.owner.user, State: "active"})
+		for i, r := range roles {
+			u := n.addUser(fmt.Sprintf("u%d", i), r)
+			users = append(users, u)
+			list = append(list, ops(&raftv1.SetUserState{UserId: u.user, State: "active"})...)
+		}
+		mustApply(t, n.apply(n.changeSet(n.owner, list, nil)))
+		return n, users
+	}
+
+	// Two owners and an admin: the admin can not be the second approver; the second owner can.
+	n, u := setup(true, nil, "owner", "admin")
+	bob, carol := u[0], u[1]
+	rv, err := Preview(t.Context(), n.db, n.owner.user, recipients, n.now)
+	if err != nil || !rv.SecondOwner {
+		t.Fatalf("preview: %+v %v", rv, err)
+	}
+	data, cid := n.propose(n.owner, recipients, v2{stepUp: true})
+	mustApply(t, n.apply(data))
+	wantReject(t, n.apply(n.decide(carol, cid, approve, true, n.now)), "needs a second owner")
+	if n.state(cid) != "proposed" {
+		t.Fatalf("after the admin: %s", n.state(cid))
+	}
+	mustApply(t, n.apply(n.decide(bob, cid, approve, true, n.now)))
+	if n.state(cid) != "applied" {
+		t.Fatalf("after the second owner: %s", n.state(cid))
+	}
+	// Another operation in the same change set: the strictest approver role (owner) applies.
+	data, cid = n.propose(n.owner, append(ops(n.group("g1")), recipients...), v2{stepUp: true})
+	mustApply(t, n.apply(data))
+	wantReject(t, n.apply(n.decide(carol, cid, approve, true, n.now)), "needs a second owner")
+	// A change without the owner rule: the admin is a second approver (plans/19).
+	rv, err = Preview(t.Context(), n.db, n.owner.user, ops(&raftv1.SetUserState{UserId: carol.user, State: "disabled"}), n.now)
+	if err != nil || rv.SecondOwner {
+		t.Fatalf("preview of another change: %+v %v", rv, err)
+	}
+
+	// One owner and an admin: four-eyes stays the floor; the admin approves.
+	n, u = setup(true, nil, "admin")
+	data, cid = n.propose(n.owner, recipients, v2{stepUp: true})
+	mustApply(t, n.apply(data))
+	if n.state(cid) != "proposed" {
+		t.Fatalf("one owner, alone: %s", n.state(cid))
+	}
+	mustApply(t, n.apply(n.decide(u[0], cid, approve, true, n.now)))
+	if n.state(cid) != "applied" {
+		t.Fatalf("one owner and an admin: %s", n.state(cid))
+	}
+
+	// Break-glass (ADR-0035) replaces the second owner.
+	n, _ = setup(true, func(f *fixture) { f.withRoot() }, "owner", "admin")
+	data, cid = n.propose(n.owner, recipients, v2{stepUp: true})
+	mustApply(t, n.apply(data))
+	mustApply(t, n.apply(n.decideRoot(n.owner, cid, n.f.root, nil)))
+	if n.state(cid) != "applied" {
+		t.Fatalf("break-glass: %s", n.state(cid))
+	}
+
+	// Without the gate: the rule of plans/19 (an old voter applies the approval of the admin).
+	n, u = setup(false, nil, "owner", "admin")
+	data, cid = n.propose(n.owner, recipients, v2{stepUp: true})
+	mustApply(t, n.apply(data))
+	mustApply(t, n.apply(n.decide(u[1], cid, approve, true, n.now)))
+	if n.state(cid) != "applied" {
+		t.Fatalf("without the gate: %s", n.state(cid))
+	}
 }

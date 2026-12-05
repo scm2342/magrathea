@@ -751,6 +751,9 @@ func applyRotateCredentialKey(ctx context.Context, a *apply) error {
 	if err := resealOthers(ctx, a, net.id, p); err != nil {
 		return err
 	}
+	if err := resealBackupSecrets(ctx, a, net.id, p.GetBackupSecrets()); err != nil { // plan 44 §3.1
+		return err
+	}
 	// The shares: exactly the active credential nodes with a share key.
 	receivers, err := column(ctx, a.tx, `SELECT id FROM nodes WHERE network_id = ? AND state = 'active' AND credentials = 1
 		AND credential_share_pubkey IS NOT NULL ORDER BY id`, net.id)

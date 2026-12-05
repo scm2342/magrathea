@@ -78,6 +78,7 @@ enum CommandType {
   COMMAND_TYPE_RECORD_ALERT = 52; // release 0.33 (plan 41 §2.3): an alert that one node saw, as a webhook event
   COMMAND_TYPE_RECORD_CONSENT = 53; // release 0.35 (plan 47 §4.2, ADR-0077): an acceptance or a withdrawal of a document
   COMMAND_TYPE_CONSENT_STEP = 54; // release 0.35 (plan 47 §4.4): the gate of the documents, at the time of the voters
+  COMMAND_TYPE_BACKUP_STEP = 55; // release 0.37 (plan 44 §3.3): the end of the waiting times, at the time of the voters
 }
 
 // A change set (plans/11, plans/16). Signed by the author (purpose "change-set").
@@ -230,6 +231,11 @@ message Operation {
     // medium), and the removal of the password, the TOTP secret and the recovery codes of one user (medium).
     SetOidcLocalCredentials set_oidc_local_credentials = 82;
     RemoveLocalCredentials remove_local_credentials = 83;
+    // Release 0.37 (plan 44, ADR-0074): the automatic backups. The approver role owner (plan 44 §3.2).
+    SetBackupTarget set_backup_target = 84; // a remote target critical, the spool high (question 373)
+    RemoveBackupTarget remove_backup_target = 85; // high
+    CancelBackupTarget cancel_backup_target = 86; // medium; an owner alone
+    SetBackupPolicy set_backup_policy = 87; // high
   }
 }
 
@@ -1346,6 +1352,60 @@ message SetBackupRecipients {
   repeated string recipients = 1;
 }
 
+// BackupTarget is a target of the automatic backups (plan 44 §3.1): all fields except the secret are in clear (all
+// users with a role see where the backups go). The spool target has only the name: each node has its spool folder in
+// the host configuration.
+message BackupTarget {
+  string id = 1; // bkt_
+  string name = 2; // [a-z0-9-], 1 to 32
+  string kind = 3; // spool, s3, webdav
+  string endpoint = 4; // s3: https://host[:port]; webdav: the URL of the collection, https://host[:port]/path/
+  string region = 5; // s3
+  string bucket = 6; // s3
+  string prefix = 7; // s3: the prefix of the object names
+  string access_key = 8; // s3: the access key ID; webdav: the user name
+  string ca_pem = 9; // optional: the CA certificate of the target (replaces the web PKI for this target)
+  bool object_lock = 10; // s3: the owner marks the bucket with versioning and object lock (the node can not check it)
+  bool no_check = 11; // the check of a second node is off (44-D: on by default)
+  bytes sealed_secret = 12; // s3: the secret access key; webdav: the password; sealed to the credential key
+}
+
+// SetBackupTarget sets a target (plan 44 §3.1). A new or changed remote target waits for the waiting time (§3.3); a
+// new secret at the same location does not wait (question 372); the spool target does not wait.
+message SetBackupTarget {
+  BackupTarget target = 1;
+}
+
+message RemoveBackupTarget {
+  string id = 1;
+}
+
+// CancelBackupTarget cancels a change that waits (plan 44 §3.3): a target (its ID) or the recipients ("recipients").
+message CancelBackupTarget {
+  string id = 1;
+}
+
+// SetBackupPolicy is the policy of the automatic backups (plan 44 §3.4).
+message SetBackupPolicy {
+  bool enabled = 1;
+  int64 interval_ms = 2; // 1 hour to 7 days
+  int64 max_age_ms = 3; // the interval plus 1 hour, to 30 days
+  int64 waiting_ms = 4; // 24 hours to 30 days
+}
+
+// BackupStep (the payload of BACKUP_STEP, plan 44 §3.3): the end of the waiting times at the time of a freshness
+// statement of the voters.
+message BackupStep {
+  magrathea.sign.v1.Signed freshness = 1;
+}
+
+// SealedBackupSecret is the secret of a backup target, sealed to the new credential key (RotateCredentialKey).
+message SealedBackupSecret {
+  string target_id = 1;
+  bool pending = 2; // the secret of the change that waits
+  bytes data = 3;
+}
+
 // An admin asks a server node for new keys (F11c, ADR-0048).
 message RequestNodeKeys {
   string node_id = 1;
@@ -1418,6 +1478,7 @@ message RotateCredentialKey {
   repeated SealedRefreshToken refresh_tokens = 6; // idp_proofs.refresh_token
   bytes webhook_secret = 7; // webhooks.sealed_secret
   bytes webhook_url = 8; // webhooks.sealed_url
+  repeated SealedBackupSecret backup_secrets = 9; // release 0.37 (plan 44 §3.1): the secrets of the backup targets
 }
 
 message SealedIdpClient {

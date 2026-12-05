@@ -1021,6 +1021,24 @@ func (s *Server) resealOthers(ctx context.Context, p *raftv1.RotateCredentialKey
 	if err != nil {
 		return err
 	}
+	// Plan 44 §3.1: the secrets of the backup targets (a secret that does not open: credentials-missing).
+	secrets, err := fsm.BackupSecrets(ctx, s.cfg.State, n.id)
+	if err != nil {
+		return err
+	}
+	for _, b := range secrets {
+		sec, err := credential.OpenBytes(oldPub, oldPriv, b.GetData())
+		if err != nil {
+			s.log.Error("new credential key: the secret of a backup target does not open; set it again", "target", b.GetTargetId())
+			continue
+		}
+		sealed, err := credential.SealBytes(newPub, sec)
+		if err != nil {
+			return err
+		}
+		p.BackupSecrets = append(p.BackupSecrets, &raftv1.SealedBackupSecret{TargetId: b.GetTargetId(), Pending: b.GetPending(),
+			Data: sealed})
+	}
 	w, ok, err := fsm.LoadWebhook(ctx, s.cfg.State, n.id)
 	if err != nil || !ok {
 		return err
