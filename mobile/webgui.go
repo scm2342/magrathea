@@ -83,6 +83,14 @@ func (d coreDevice) Sign(ctx context.Context, purpose sign.Purpose, msg proto.Me
 	return x.Sign(ctx, purpose, msg, session)
 }
 
+func (d coreDevice) CredentialKey(ctx context.Context) (*[32]byte, error) {
+	x, err := d.direct()
+	if err != nil {
+		return nil, err
+	}
+	return x.CredentialKey(ctx)
+}
+
 func (d coreDevice) Status(ctx context.Context) (*localv1.GetStatusResponse, error) {
 	x, err := d.direct()
 	if err != nil {

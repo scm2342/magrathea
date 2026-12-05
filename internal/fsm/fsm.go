@@ -158,6 +158,7 @@ var commands = map[raftv1.CommandType]map[uint32]handler{
 	raftv1.CommandType_COMMAND_TYPE_BACKUP_STEP:           {1: applyBackupStep},
 	raftv1.CommandType_COMMAND_TYPE_RECORD_BACKUP:         {1: applyRecordBackup},
 	raftv1.CommandType_COMMAND_TYPE_REQUEST_BACKUP:        {1: applyRequestBackup},
+	raftv1.CommandType_COMMAND_TYPE_RECORD_CREDENTIAL_KEY: {1: applyRecordCredentialKey},
 }
 
 // AppliedIndex returns the index and term of the last applied entry.

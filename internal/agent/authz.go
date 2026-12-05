@@ -54,6 +54,8 @@ var callActions = map[string]string{
 	"/magrathea.local.v1.LocalAgentService/WatchOnboard":      actionJoin,
 	"/magrathea.local.v1.LocalAgentService/AnswerOnboard":     actionJoin,
 	"/magrathea.local.v1.LocalAgentService/CancelOnboard":     actionJoin,
+	// The checked credential key (ADR-0078): public, as the identity.
+	"/magrathea.local.v1.LocalAgentService/GetCredentialKey": actionUse,
 }
 
 // callErrors writes the refusals of authorizeCalls in the protocol of the request (Connect, gRPC or gRPC-Web).

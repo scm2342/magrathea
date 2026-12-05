@@ -24,8 +24,9 @@ Question 395 (the owner, 2026-12-05): the voters sign a statement of the credent
 of the manifest (ADR-0043).
 
 - **The state has the current key** (the column `networks.credential_pubkey`). A credential node records it once with
-  the node command `RecordCredentialKey` (operation 88 of the gate `check/credential-key`; only when the state has no
-  key). `RotateCredentialKey` sets the new key, and the FSM refuses a rotation whose old key is not the current key.
+  the node command `RecordCredentialKey` (node command 58; only when the state has no key). `RotateCredentialKey`
+  sets the new key, and the FSM refuses a rotation whose old key is not the current key (the gate
+  `check/credential-key`).
 - **The statement** (`CredentialKeyStatement`, purpose `credential-key`, the node keys of the voters): "the
   credential key of network N at manifest version V is K, at hour T". A voter signs it only for its own network, its
   newest manifest, an hour near its clock, the key of its state, and only when no new key is due. Each node keeps the

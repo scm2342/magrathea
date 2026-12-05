@@ -34,6 +34,9 @@ type Device interface {
 	// Debug and SetDebug: the debug session of this device (release 0.17, plans/29).
 	Debug(ctx context.Context) (*localv1.GetDebugResponse, error)
 	SetDebug(ctx context.Context, req *localv1.SetDebugRequest) (*localv1.GetDebugResponse, error)
+	// CredentialKey returns the credential key of the network that the agent checked: the key of a statement of
+	// the voters (ADR-0078, S-157). The frontends encrypt secrets only to it.
+	CredentialKey(ctx context.Context) (*[32]byte, error)
 }
 
 // Direct is the device key in the state directory of the agent (the agent user itself, and tests).
@@ -49,6 +52,10 @@ func (d *Direct) Identity(context.Context) (string, string, string, error) {
 
 func (d *Direct) Call(ctx context.Context, session string, fn func(h *http.Client, base string) error) error {
 	return d.Agent.CallAs(ctx, d.OSUser, session, fn)
+}
+
+func (d *Direct) CredentialKey(ctx context.Context) (*[32]byte, error) {
+	return d.Agent.CredentialKey(ctx, d.OSUser)
 }
 
 func (d *Direct) Status(context.Context) (*localv1.GetStatusResponse, error) {

@@ -188,6 +188,18 @@ message ManifestFreshness {
   int64 time_ms = 4;
 }
 
+// The credential key of the network (ADR-0078, S-157): "the public credential key of network N at manifest version V
+// is K, at hour T". Each voter signs the same body (purpose "credential-key") only with the key of its state; a
+// statement is valid with the signatures of more than half of the voters of version V. The frontends encrypt secrets
+// only to the key of a valid statement that the agent checked.
+message CredentialKeyStatement {
+  uint32 version = 1;
+  bytes network_fingerprint = 2;
+  uint64 manifest_version = 3;
+  bytes credential_pubkey = 4;
+  int64 time_ms = 5;
+}
+
 // The detached signing with the offline root (ADR-0044, F10): a command writes a RootRequest (text "MGR1:" and
 // base64url), `magrathea root sign` on the machine with the root writes a RootSignature ("MGS1:"), and the command
 // reads it. The root key never goes to a server node.

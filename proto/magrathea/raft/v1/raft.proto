@@ -81,6 +81,7 @@ enum CommandType {
   COMMAND_TYPE_BACKUP_STEP = 55; // release 0.37 (plan 44 §3.3): the end of the waiting times, at the time of the voters
   COMMAND_TYPE_RECORD_BACKUP = 56; // release 0.37 (plan 44 §3.5, §3.9): an upload to a target, or the check of a second node
   COMMAND_TYPE_REQUEST_BACKUP = 57; // release 0.37 (plan 44 §3.5): admin backup run, for the leader
+  COMMAND_TYPE_RECORD_CREDENTIAL_KEY = 58; // release 0.38 (ADR-0078, S-157): the public credential key in the state
 }
 
 // A change set (plans/11, plans/16). Signed by the author (purpose "change-set").
@@ -1422,6 +1423,12 @@ message RecordBackup {
 message RequestBackup {
   int64 time_ms = 1;
   string user_id = 2; // the owner
+}
+
+// RecordCredentialKey (the payload of RECORD_CREDENTIAL_KEY, ADR-0078): a credential node records the public
+// credential key of the network once, when the state has no key. The voters sign statements only of this key.
+message RecordCredentialKey {
+  bytes credential_pubkey = 1;
 }
 
 // SealedBackupSecret is the secret of a backup target, sealed to the new credential key (RotateCredentialKey).

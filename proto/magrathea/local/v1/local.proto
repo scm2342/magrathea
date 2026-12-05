@@ -51,6 +51,15 @@ service LocalAgentService {
   rpc WatchOnboard(WatchOnboardRequest) returns (WatchOnboardResponse);
   rpc AnswerOnboard(AnswerOnboardRequest) returns (AnswerOnboardResponse);
   rpc CancelOnboard(CancelOnboardRequest) returns (CancelOnboardResponse);
+  // Release 0.38 (ADR-0078, S-157): the credential key of the network, after the agent checked the statement of the
+  // voters against its manifest. The frontends encrypt secrets only to this key.
+  rpc GetCredentialKey(GetCredentialKeyRequest) returns (GetCredentialKeyResponse);
+}
+
+message GetCredentialKeyRequest {}
+
+message GetCredentialKeyResponse {
+  bytes public_key = 1; // X25519
 }
 
 message SetDebugRequest {

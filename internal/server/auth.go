@@ -162,7 +162,11 @@ func (a *authService) GetCredentialKey(context.Context, *connect.Request[apiv1.G
 		return nil, err
 	}
 	pub, _ := a.s.credentialKey()
-	return connect.NewResponse(&apiv1.GetCredentialKeyResponse{PublicKey: pub[:]}), nil
+	resp := &apiv1.GetCredentialKeyResponse{PublicKey: pub[:]}
+	if get := a.s.credStatement.Load(); get != nil {
+		resp.Statement = (*get)() // ADR-0078: the agent checks it; the frontends use only its key
+	}
+	return connect.NewResponse(resp), nil
 }
 
 // secrets returns the decrypted credentials of a user, by type, with their IDs and use counters.

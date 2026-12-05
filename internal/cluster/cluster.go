@@ -28,8 +28,9 @@ import (
 const (
 	ALPNRaft    = "magrathea-raft/1"
 	ALPNForward = "magrathea-forward/1"
-	ALPNAttest  = "magrathea-attest/1" // the attestation of a checkpoint (ADR-0042)
-	ALPNFresh   = "magrathea-fresh/1"  // the signature of a freshness statement of the manifest (ADR-0043)
+	ALPNAttest  = "magrathea-attest/1"  // the attestation of a checkpoint (ADR-0042)
+	ALPNFresh   = "magrathea-fresh/1"   // the signature of a freshness statement of the manifest (ADR-0043)
+	ALPNCredKey = "magrathea-credkey/1" // the signature of a statement of the credential key (ADR-0078)
 )
 
 // Peers are the server nodes of the current cluster manifest.
@@ -66,6 +67,7 @@ type Mux struct {
 	forward chan net.Conn
 	attest  chan net.Conn
 	fresh   chan net.Conn
+	credKey chan net.Conn
 	http    *chanListener
 	limits  *sourceLimits // S-04: connections and handshakes of each source address
 }
@@ -74,13 +76,14 @@ type Mux struct {
 // client certificate (the API does not need one; Raft and forwarding do).
 func Listen(l net.Listener, cfg *tls.Config, peers Peers, log *slog.Logger) *Mux {
 	cfg = cfg.Clone()
-	cfg.NextProtos = []string{ALPNRaft, ALPNForward, ALPNAttest, ALPNFresh, "h2", "http/1.1"}
+	cfg.NextProtos = []string{ALPNRaft, ALPNForward, ALPNAttest, ALPNFresh, ALPNCredKey, "h2", "http/1.1"}
 	cfg.ClientAuth = tls.RequestClientCert
 	lim := newSourceLimits()
 	m := &Mux{ln: tls.NewListener(&limitedListener{Listener: l, s: lim}, cfg), limits: lim, peers: peers, log: log,
 		raft:    make(chan net.Conn, 16),
 		forward: make(chan net.Conn, 16), attest: make(chan net.Conn, 16), fresh: make(chan net.Conn, 16),
-		http: &chanListener{ch: make(chan net.Conn, 64), addr: l.Addr(), closed: make(chan struct{})}}
+		credKey: make(chan net.Conn, 16),
+		http:    &chanListener{ch: make(chan net.Conn, 64), addr: l.Addr(), closed: make(chan struct{})}}
 	go m.serve()
 	return m
 }
@@ -131,7 +134,7 @@ func (m *Mux) route(c *tls.Conn) {
 	}
 	_ = c.SetDeadline(time.Time{})
 	proto := c.ConnectionState().NegotiatedProtocol
-	if proto != ALPNRaft && proto != ALPNForward && proto != ALPNAttest && proto != ALPNFresh {
+	if proto != ALPNRaft && proto != ALPNForward && proto != ALPNAttest && proto != ALPNFresh && proto != ALPNCredKey {
 		select {
 		case m.http.ch <- c:
 		case <-m.http.closed:
@@ -168,6 +171,8 @@ func (m *Mux) route(c *tls.Conn) {
 		ch = m.attest
 	case ALPNFresh:
 		ch = m.fresh
+	case ALPNCredKey:
+		ch = m.credKey
 	}
 	select {
 	case ch <- c:
@@ -394,10 +399,22 @@ func (d *Dialer) Attestation(ctx context.Context, nodeID string, index uint64) (
 // ServeFresh answers the requests for a signature of a freshness statement (ADR-0043) with answer until ctx ends:
 // the request is the body of the statement, the answer the signed statement of this node, or an empty frame.
 func (m *Mux) ServeFresh(ctx context.Context, answer func(body []byte) []byte) {
+	m.serveSign(ctx, m.fresh, answer)
+}
+
+// ServeCredentialKey answers the requests for a signature of a statement of the credential key (ADR-0078) as
+// ServeFresh.
+func (m *Mux) ServeCredentialKey(ctx context.Context, answer func(body []byte) []byte) {
+	m.serveSign(ctx, m.credKey, answer)
+}
+
+// serveSign answers the requests on ch: the request is a body, the answer the signed body of this node, or an empty
+// frame.
+func (m *Mux) serveSign(ctx context.Context, ch chan net.Conn, answer func(body []byte) []byte) {
 	for {
 		var c net.Conn
 		select {
-		case c = <-m.fresh:
+		case c = <-ch:
 		case <-ctx.Done():
 			return
 		case <-m.http.closed:
@@ -417,7 +434,16 @@ func (m *Mux) ServeFresh(ctx context.Context, answer func(body []byte) []byte) {
 
 // Freshness asks the node to sign the freshness statement body (nil: it does not sign).
 func (d *Dialer) Freshness(ctx context.Context, nodeID string, body []byte) ([]byte, error) {
-	c, err := d.Dial(ctx, nodeID, ALPNFresh)
+	return d.askSign(ctx, nodeID, ALPNFresh, body)
+}
+
+// CredentialKey asks the node to sign the body of a statement of the credential key (nil: it does not sign).
+func (d *Dialer) CredentialKey(ctx context.Context, nodeID string, body []byte) ([]byte, error) {
+	return d.askSign(ctx, nodeID, ALPNCredKey, body)
+}
+
+func (d *Dialer) askSign(ctx context.Context, nodeID, alpn string, body []byte) ([]byte, error) {
+	c, err := d.Dial(ctx, nodeID, alpn)
 	if err != nil {
 		return nil, err
 	}

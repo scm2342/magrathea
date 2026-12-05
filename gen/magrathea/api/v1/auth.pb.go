@@ -662,8 +662,11 @@ func (*GetCredentialKeyRequest) Descriptor() ([]byte, []int) {
 }
 
 type GetCredentialKeyResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	PublicKey     []byte                 `protobuf:"bytes,1,opt,name=public_key,json=publicKey,proto3" json:"public_key,omitempty"`
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	PublicKey []byte                 `protobuf:"bytes,1,opt,name=public_key,json=publicKey,proto3" json:"public_key,omitempty"`
+	// Release 0.38 (ADR-0078, S-157): the newest statement of the voters (CredentialKeyStatement); the agent checks it,
+	// and a frontend encrypts only to its key. Empty: the node has no valid statement yet (or an older release).
+	Statement     *v1.Signed `protobuf:"bytes,2,opt,name=statement,proto3" json:"statement,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -701,6 +704,13 @@ func (*GetCredentialKeyResponse) Descriptor() ([]byte, []int) {
 func (x *GetCredentialKeyResponse) GetPublicKey() []byte {
 	if x != nil {
 		return x.PublicKey
+	}
+	return nil
+}
+
+func (x *GetCredentialKeyResponse) GetStatement() *v1.Signed {
+	if x != nil {
+		return x.Statement
 	}
 	return nil
 }
@@ -1426,10 +1436,11 @@ const file_magrathea_api_v1_auth_proto_rawDesc = "" +
 	"\x04name\x18\x03 \x01(\tR\x04name\x12\x1d\n" +
 	"\n" +
 	"created_ms\x18\x04 \x01(\x03R\tcreatedMs\"\x19\n" +
-	"\x17GetCredentialKeyRequest\"9\n" +
+	"\x17GetCredentialKeyRequest\"r\n" +
 	"\x18GetCredentialKeyResponse\x12\x1d\n" +
 	"\n" +
-	"public_key\x18\x01 \x01(\fR\tpublicKey\"\xc0\x01\n" +
+	"public_key\x18\x01 \x01(\fR\tpublicKey\x127\n" +
+	"\tstatement\x18\x02 \x01(\v2\x19.magrathea.sign.v1.SignedR\tstatement\"\xc0\x01\n" +
 	"\fLoginRequest\x12\x14\n" +
 	"\x05login\x18\x01 \x01(\tR\x05login\x12\x1a\n" +
 	"\bpassword\x18\x02 \x01(\tR\bpassword\x12\x1b\n" +
@@ -1539,39 +1550,40 @@ var file_magrathea_api_v1_auth_proto_depIdxs = []int32{
 	22, // 3: magrathea.api.v1.BeginWebAuthnResponse.challenge:type_name -> magrathea.sign.v1.Signed
 	22, // 4: magrathea.api.v1.WebAuthnResult.challenge:type_name -> magrathea.sign.v1.Signed
 	9,  // 5: magrathea.api.v1.ListOwnCredentialsResponse.credentials:type_name -> magrathea.api.v1.OwnCredential
-	6,  // 6: magrathea.api.v1.LoginRequest.webauthn:type_name -> magrathea.api.v1.WebAuthnResult
-	22, // 7: magrathea.api.v1.LoginResponse.session:type_name -> magrathea.sign.v1.Signed
-	6,  // 8: magrathea.api.v1.StepUpRequest.webauthn:type_name -> magrathea.api.v1.WebAuthnResult
-	22, // 9: magrathea.api.v1.StepUpResponse.session:type_name -> magrathea.sign.v1.Signed
-	22, // 10: magrathea.api.v1.LogoutRequest.revocation:type_name -> magrathea.sign.v1.Signed
-	22, // 11: magrathea.api.v1.SetOwnCredentialRequest.change:type_name -> magrathea.sign.v1.Signed
-	6,  // 12: magrathea.api.v1.SetOwnCredentialRequest.webauthn_registration:type_name -> magrathea.api.v1.WebAuthnResult
-	23, // 13: magrathea.api.v1.WhoAmIResponse.session:type_name -> magrathea.sign.v1.Session
-	10, // 14: magrathea.api.v1.AuthService.GetCredentialKey:input_type -> magrathea.api.v1.GetCredentialKeyRequest
-	12, // 15: magrathea.api.v1.AuthService.Login:input_type -> magrathea.api.v1.LoginRequest
-	14, // 16: magrathea.api.v1.AuthService.StepUp:input_type -> magrathea.api.v1.StepUpRequest
-	16, // 17: magrathea.api.v1.AuthService.Logout:input_type -> magrathea.api.v1.LogoutRequest
-	18, // 18: magrathea.api.v1.AuthService.SetOwnCredential:input_type -> magrathea.api.v1.SetOwnCredentialRequest
-	20, // 19: magrathea.api.v1.AuthService.WhoAmI:input_type -> magrathea.api.v1.WhoAmIRequest
-	4,  // 20: magrathea.api.v1.AuthService.BeginWebAuthn:input_type -> magrathea.api.v1.BeginWebAuthnRequest
-	7,  // 21: magrathea.api.v1.AuthService.ListOwnCredentials:input_type -> magrathea.api.v1.ListOwnCredentialsRequest
-	0,  // 22: magrathea.api.v1.AuthService.BeginOidcLogin:input_type -> magrathea.api.v1.BeginOidcLoginRequest
-	2,  // 23: magrathea.api.v1.AuthService.CompleteOidcLogin:input_type -> magrathea.api.v1.CompleteOidcLoginRequest
-	11, // 24: magrathea.api.v1.AuthService.GetCredentialKey:output_type -> magrathea.api.v1.GetCredentialKeyResponse
-	13, // 25: magrathea.api.v1.AuthService.Login:output_type -> magrathea.api.v1.LoginResponse
-	15, // 26: magrathea.api.v1.AuthService.StepUp:output_type -> magrathea.api.v1.StepUpResponse
-	17, // 27: magrathea.api.v1.AuthService.Logout:output_type -> magrathea.api.v1.LogoutResponse
-	19, // 28: magrathea.api.v1.AuthService.SetOwnCredential:output_type -> magrathea.api.v1.SetOwnCredentialResponse
-	21, // 29: magrathea.api.v1.AuthService.WhoAmI:output_type -> magrathea.api.v1.WhoAmIResponse
-	5,  // 30: magrathea.api.v1.AuthService.BeginWebAuthn:output_type -> magrathea.api.v1.BeginWebAuthnResponse
-	8,  // 31: magrathea.api.v1.AuthService.ListOwnCredentials:output_type -> magrathea.api.v1.ListOwnCredentialsResponse
-	1,  // 32: magrathea.api.v1.AuthService.BeginOidcLogin:output_type -> magrathea.api.v1.BeginOidcLoginResponse
-	3,  // 33: magrathea.api.v1.AuthService.CompleteOidcLogin:output_type -> magrathea.api.v1.CompleteOidcLoginResponse
-	24, // [24:34] is the sub-list for method output_type
-	14, // [14:24] is the sub-list for method input_type
-	14, // [14:14] is the sub-list for extension type_name
-	14, // [14:14] is the sub-list for extension extendee
-	0,  // [0:14] is the sub-list for field type_name
+	22, // 6: magrathea.api.v1.GetCredentialKeyResponse.statement:type_name -> magrathea.sign.v1.Signed
+	6,  // 7: magrathea.api.v1.LoginRequest.webauthn:type_name -> magrathea.api.v1.WebAuthnResult
+	22, // 8: magrathea.api.v1.LoginResponse.session:type_name -> magrathea.sign.v1.Signed
+	6,  // 9: magrathea.api.v1.StepUpRequest.webauthn:type_name -> magrathea.api.v1.WebAuthnResult
+	22, // 10: magrathea.api.v1.StepUpResponse.session:type_name -> magrathea.sign.v1.Signed
+	22, // 11: magrathea.api.v1.LogoutRequest.revocation:type_name -> magrathea.sign.v1.Signed
+	22, // 12: magrathea.api.v1.SetOwnCredentialRequest.change:type_name -> magrathea.sign.v1.Signed
+	6,  // 13: magrathea.api.v1.SetOwnCredentialRequest.webauthn_registration:type_name -> magrathea.api.v1.WebAuthnResult
+	23, // 14: magrathea.api.v1.WhoAmIResponse.session:type_name -> magrathea.sign.v1.Session
+	10, // 15: magrathea.api.v1.AuthService.GetCredentialKey:input_type -> magrathea.api.v1.GetCredentialKeyRequest
+	12, // 16: magrathea.api.v1.AuthService.Login:input_type -> magrathea.api.v1.LoginRequest
+	14, // 17: magrathea.api.v1.AuthService.StepUp:input_type -> magrathea.api.v1.StepUpRequest
+	16, // 18: magrathea.api.v1.AuthService.Logout:input_type -> magrathea.api.v1.LogoutRequest
+	18, // 19: magrathea.api.v1.AuthService.SetOwnCredential:input_type -> magrathea.api.v1.SetOwnCredentialRequest
+	20, // 20: magrathea.api.v1.AuthService.WhoAmI:input_type -> magrathea.api.v1.WhoAmIRequest
+	4,  // 21: magrathea.api.v1.AuthService.BeginWebAuthn:input_type -> magrathea.api.v1.BeginWebAuthnRequest
+	7,  // 22: magrathea.api.v1.AuthService.ListOwnCredentials:input_type -> magrathea.api.v1.ListOwnCredentialsRequest
+	0,  // 23: magrathea.api.v1.AuthService.BeginOidcLogin:input_type -> magrathea.api.v1.BeginOidcLoginRequest
+	2,  // 24: magrathea.api.v1.AuthService.CompleteOidcLogin:input_type -> magrathea.api.v1.CompleteOidcLoginRequest
+	11, // 25: magrathea.api.v1.AuthService.GetCredentialKey:output_type -> magrathea.api.v1.GetCredentialKeyResponse
+	13, // 26: magrathea.api.v1.AuthService.Login:output_type -> magrathea.api.v1.LoginResponse
+	15, // 27: magrathea.api.v1.AuthService.StepUp:output_type -> magrathea.api.v1.StepUpResponse
+	17, // 28: magrathea.api.v1.AuthService.Logout:output_type -> magrathea.api.v1.LogoutResponse
+	19, // 29: magrathea.api.v1.AuthService.SetOwnCredential:output_type -> magrathea.api.v1.SetOwnCredentialResponse
+	21, // 30: magrathea.api.v1.AuthService.WhoAmI:output_type -> magrathea.api.v1.WhoAmIResponse
+	5,  // 31: magrathea.api.v1.AuthService.BeginWebAuthn:output_type -> magrathea.api.v1.BeginWebAuthnResponse
+	8,  // 32: magrathea.api.v1.AuthService.ListOwnCredentials:output_type -> magrathea.api.v1.ListOwnCredentialsResponse
+	1,  // 33: magrathea.api.v1.AuthService.BeginOidcLogin:output_type -> magrathea.api.v1.BeginOidcLoginResponse
+	3,  // 34: magrathea.api.v1.AuthService.CompleteOidcLogin:output_type -> magrathea.api.v1.CompleteOidcLoginResponse
+	25, // [25:35] is the sub-list for method output_type
+	15, // [15:25] is the sub-list for method input_type
+	15, // [15:15] is the sub-list for extension type_name
+	15, // [15:15] is the sub-list for extension extendee
+	0,  // [0:15] is the sub-list for field type_name
 }
 
 func init() { file_magrathea_api_v1_auth_proto_init() }

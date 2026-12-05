@@ -1321,11 +1321,12 @@ chaos` (the release changes the state machine).
 - [x] S-156 (medium, P-AUTHZ, A7): the NetworkManager plugin sends the switch "disconnected" without a user when its
   `Connect` refused the profile: the agent takes it as a call of root. Fix: without a user of the profile the plugin
   does not switch the agent. Tests: `TestPluginDisconnectWithoutUser`. Done.
-- [ ] S-157 (medium, P-C, A6): the frontends seal secrets to the credential key that one node returns
+- [x] S-157 (medium, P-C, A6): the frontends seal secrets to the credential key that one node returns
   (`GetCredentialKey`), without a proof: a compromised node that is not a credential node can give its own key and
   read the secrets (also the credential records at a setup). Fix (release 0.38, questions 391 and 395, ADR-0078): the
   state has the current key; the voters sign a statement of it (purpose `credential-key`); the agent checks it
-  against its manifest, and the frontends take the key only from the agent.
+  against its manifest, and the frontends take the key only from the agent. Tests: `TestCredentialKeyNotFromOneNode`
+  (a node that gives its own key), `TestStatement`, `TestKeeper`, `TestRecordCredentialKey`. Done.
 - [x] S-158 (medium, P-DOC): the CLI and the web GUI say "a second owner or admin" for a change with the owner rule.
   Fix: the text of `second_owner`. Done: `ProposedError.Needs` (CLI, web GUI, the Android core). Tests:
   `TestProposedSecondOwner`.

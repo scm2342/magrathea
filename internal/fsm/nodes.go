@@ -626,6 +626,9 @@ func applyShareCredentialKey(ctx context.Context, a *apply) error {
 	case len(p.GetCredentialPubkey()) != 32 || len(p.GetSealedKey()) != 32+box.AnonymousOverhead:
 		return reject("key sizes")
 	}
+	if err := checkStateKey(ctx, a, net.id, p.GetCredentialPubkey(), "the shared key"); err != nil {
+		return err
+	}
 	_, err = a.tx.ExecContext(ctx, `INSERT INTO credential_key_shares VALUES (?, ?, ?, ?) ON CONFLICT (node_id) DO UPDATE SET
 		credential_pubkey = excluded.credential_pubkey, sealed_key = excluded.sealed_key, shared_by = excluded.shared_by`,
 		p.GetNodeId(), p.GetCredentialPubkey(), p.GetSealedKey(), a.env.GetSigner())
@@ -724,6 +727,9 @@ func applyRotateCredentialKey(ctx context.Context, a *apply) error {
 	case len(p.GetNewPubkey()) != 32 || len(p.GetOldPubkey()) != 32:
 		return reject("key sizes")
 	}
+	if err := checkStateKey(ctx, a, net.id, p.GetOldPubkey(), "the old key"); err != nil {
+		return err
+	}
 	// The records: exactly the records of the state.
 	ids, err := column(ctx, a.tx, `SELECT id FROM credentials ORDER BY id`)
 	if err != nil {
@@ -784,7 +790,77 @@ func applyRotateCredentialKey(ctx context.Context, a *apply) error {
 			return err
 		}
 	}
-	_, err = a.tx.ExecContext(ctx, `UPDATE networks SET credential_rotation_due = 0 WHERE id = ?`, net.id)
+	if _, err = a.tx.ExecContext(ctx, `UPDATE networks SET credential_rotation_due = 0 WHERE id = ?`, net.id); err != nil {
+		return err
+	}
+	if on, err := gateOpen(ctx, a, FeatureCredentialKey); err != nil || !on {
+		return err
+	}
+	_, err = a.tx.ExecContext(ctx, `UPDATE networks SET credential_pubkey = ? WHERE id = ?`, p.GetNewPubkey(), net.id)
+	return err
+}
+
+// checkStateKey refuses a key that is not the credential key of the state (ADR-0078), when the gate is open and the
+// state has a key.
+func checkStateKey(ctx context.Context, a *apply, netID string, key []byte, what string) error {
+	if on, err := gateOpen(ctx, a, FeatureCredentialKey); err != nil || !on {
+		return err
+	}
+	var cur []byte
+	if err := a.tx.QueryRowContext(ctx, `SELECT credential_pubkey FROM networks WHERE id = ?`, netID).Scan(&cur); err != nil {
+		return err
+	}
+	if len(cur) > 0 && !bytes.Equal(cur, key) {
+		return reject("%s is not the credential key of the state", what)
+	}
+	return nil
+}
+
+// applyRecordCredentialKey records the public credential key of the network once (ADR-0078, S-157): node-signed by
+// an active credential node, only when the state has no key. A key that differs from the key of the shares is
+// refused.
+func applyRecordCredentialKey(ctx context.Context, a *apply) error {
+	net, err := loadNetwork(ctx, a)
+	if err != nil {
+		return err
+	}
+	if err := verifyNodeSigner(ctx, a, net.id); err != nil {
+		return err
+	}
+	p := &raftv1.RecordCredentialKey{}
+	if err := proto.Unmarshal(a.env.GetPayload(), p); err != nil {
+		return reject("malformed RecordCredentialKey")
+	}
+	if len(p.GetCredentialPubkey()) != 32 {
+		return reject("key size")
+	}
+	var creds int
+	if err := a.tx.QueryRowContext(ctx, `SELECT credentials FROM nodes WHERE id = ? AND state = 'active'`,
+		a.env.GetSigner()).Scan(&creds); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	if creds != 1 {
+		return reject("node %s is not an active credential node", a.env.GetSigner())
+	}
+	var cur []byte
+	var due int
+	if err := a.tx.QueryRowContext(ctx, `SELECT credential_pubkey, credential_rotation_due FROM networks WHERE id = ?`,
+		net.id).Scan(&cur, &due); err != nil {
+		return err
+	}
+	switch {
+	case len(cur) > 0:
+		return reject("the state has a credential key")
+	case due == 1:
+		return reject("a new credential key is due")
+	}
+	if other, err := existsTx(ctx, a, `SELECT 1 FROM credential_key_shares WHERE credential_pubkey != ?`,
+		p.GetCredentialPubkey()); err != nil {
+		return err
+	} else if other {
+		return reject("the key is not the key of the shares")
+	}
+	_, err = a.tx.ExecContext(ctx, `UPDATE networks SET credential_pubkey = ? WHERE id = ?`, p.GetCredentialPubkey(), net.id)
 	return err
 }
 

@@ -109,6 +109,20 @@ func (s *Socket) Identity(context.Context) (string, string, string, error) {
 	return s.id.GetDeviceId(), s.id.GetNetworkId(), s.id.GetOsUser(), nil
 }
 
+// CredentialKey returns the credential key of the network that the agent checked (ADR-0078, S-157).
+func (s *Socket) CredentialKey(ctx context.Context) (*[32]byte, error) {
+	resp, err := s.local.GetCredentialKey(ctx, connect.NewRequest(&localv1.GetCredentialKeyRequest{}))
+	if err != nil {
+		return nil, err
+	}
+	if len(resp.Msg.GetPublicKey()) != 32 {
+		return nil, errors.New("the agent gave no valid credential key")
+	}
+	var k [32]byte
+	copy(k[:], resp.Msg.GetPublicKey())
+	return &k, nil
+}
+
 func (s *Socket) Call(ctx context.Context, session string, fn func(h *http.Client, base string) error) error {
 	header := func(node string) func(method, path string, hash [32]byte) (string, error) {
 		return func(method, path string, hash [32]byte) (string, error) {

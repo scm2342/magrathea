@@ -5,7 +5,6 @@ package admin
 
 import (
 	"context"
-	"errors"
 	"fmt"
 
 	"connectrpc.com/connect"
@@ -92,22 +91,10 @@ func (c *Client) OwnCredentials(ctx context.Context) ([]*apiv1.OwnCredential, er
 	return resp.Msg.GetCredentials(), nil
 }
 
-// credentialKey returns the public credential key of the network: the records are encrypted to it.
+// credentialKey returns the public credential key of the network: the records are encrypted to it. Only the key
+// that the agent checked (a statement of the voters, ADR-0078, S-157), never the answer of one node.
 func (c *Client) credentialKey(ctx context.Context) (*[32]byte, error) {
-	var key *connect.Response[apiv1.GetCredentialKeyResponse]
-	if err := c.Auth(ctx, func(s apiv1connect.AuthServiceClient) error {
-		var err error
-		key, err = s.GetCredentialKey(ctx, connect.NewRequest(&apiv1.GetCredentialKeyRequest{}))
-		return err
-	}); err != nil {
-		return nil, err
-	}
-	if len(key.Msg.GetPublicKey()) != 32 {
-		return nil, errors.New("admin: invalid credential key")
-	}
-	var pub [32]byte
-	copy(pub[:], key.Msg.GetPublicKey())
-	return &pub, nil
+	return c.dev.CredentialKey(ctx)
 }
 
 // RegisterPasskey adds a passkey of the own user (question 140): the response of the browser to the challenge of

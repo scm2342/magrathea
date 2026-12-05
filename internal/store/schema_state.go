@@ -1169,6 +1169,10 @@ var stateMigrations = []Migration{
 		`ALTER TABLE backup_targets ADD COLUMN failed_event_ms INTEGER NOT NULL DEFAULT 0`,
 		`ALTER TABLE networks ADD COLUMN backup_run_ms INTEGER NOT NULL DEFAULT 0`,
 	)},
+	// Release 0.38 (ADR-0078, S-157): the public credential key of the network; the voters sign statements of it.
+	{Version: 61, Name: "credential key", Up: execAll(
+		`ALTER TABLE networks ADD COLUMN credential_pubkey BLOB`,
+	)},
 }
 
 // looserCheck replaces the text of a CHECK in the schema of a table with a less strict CHECK (writable_schema).

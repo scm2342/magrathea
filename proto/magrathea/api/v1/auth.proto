@@ -94,6 +94,9 @@ message GetCredentialKeyRequest {}
 
 message GetCredentialKeyResponse {
   bytes public_key = 1;
+  // Release 0.38 (ADR-0078, S-157): the newest statement of the voters (CredentialKeyStatement); the agent checks it,
+  // and a frontend encrypts only to its key. Empty: the node has no valid statement yet (or an older release).
+  magrathea.sign.v1.Signed statement = 2;
 }
 
 message LoginRequest {

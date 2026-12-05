@@ -47,6 +47,7 @@ import (
 	"github.com/scm2342/magrathea/internal/auditexport"
 	"github.com/scm2342/magrathea/internal/cluster"
 	"github.com/scm2342/magrathea/internal/credential"
+	"github.com/scm2342/magrathea/internal/credkey"
 	"github.com/scm2342/magrathea/internal/freshness"
 	"github.com/scm2342/magrathea/internal/fsm"
 	"github.com/scm2342/magrathea/internal/gateway"
@@ -796,6 +797,12 @@ func runOnce(ctx context.Context, dir string, o RunOptions) error {
 	rt.srv.SetBackup(func(ctx context.Context) (*backupv1.Backup, error) { return rt.makeBackup(ctx, dialer) })
 	wg.Go(func() { mux.ServeFresh(bctx, fresh.AnswerRaw) })
 	wg.Go(func() { fresh.Run(bctx) })
+	// The statements of the credential key (ADR-0078, S-157): the voters sign the key of their state.
+	credStmt := &credkey.Keeper{Signer: rt.keys.Node(), Fingerprint: rt.fingerprint, NodeID: cfg.NodeID,
+		Manifest: fresh.Manifest, Key: rt.srv.StateCredentialKey, Ask: dialer.CredentialKey, Now: time.Now, Log: log}
+	rt.srv.SetCredentialStatement(credStmt.Get)
+	wg.Go(func() { mux.ServeCredentialKey(bctx, func(body []byte) []byte { return credStmt.AnswerRaw(bctx, body) }) })
+	wg.Go(func() { credStmt.Run(bctx) })
 	// A follower forwards writes to the leader; the leader answers them (the FSM checks the signatures on each node).
 	wg.Go(func() {
 		mux.ServeForward(bctx, func(ctx context.Context, entry []byte) cluster.Result {
@@ -1308,6 +1315,12 @@ func (rt *runtime) credentialShares(ctx context.Context) {
 	}
 	if _, err := rt.srv.ShareCredentialKey(cctx); err != nil && ctx.Err() == nil {
 		rt.log.Warn("credential key share", "error", err)
+	}
+	// ADR-0078: the key in the state, for the statements of the voters.
+	if ok, err := rt.srv.RecordCredentialKey(cctx); err != nil && ctx.Err() == nil {
+		rt.log.Warn("record the credential key", "error", err)
+	} else if ok {
+		rt.log.Info("credential key recorded in the state")
 	}
 }
 

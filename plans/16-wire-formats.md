@@ -225,6 +225,14 @@ SignedSession { body, signature [ node key, "session" ] }
   the leader adds the time (`SetOwnCredential`). The change contains the session as the step-up proof; the FSM
   verifies the node signature of the session. The first credentials of an invited user need no session, but a
   password and TOTP.
+- **The credential key** (release 0.38, ADR-0078, S-157): the client takes the key only from its agent (the call
+  `GetCredentialKey` of the agent socket). The agent asks a credential node (`AuthService.GetCredentialKey`: the key
+  and the newest `CredentialKeyStatement` of the voters) and checks the statement: purpose `credential-key`, the node
+  keys of more than half of the voters of the manifest version of the statement (a newer version: the agent verifies
+  the newer manifests first), the network fingerprint, and an age of at most 3 hours. A voter signs the statement
+  (cluster ALPN `magrathea-credkey/1`, as the freshness statement) only with the key of its state
+  (`networks.credential_pubkey`: `RecordCredentialKey`, node command 58, once; `RotateCredentialKey` sets the new key
+  and needs the old key of the state; the gate `check/credential-key`) and not while a new key is due.
 - **Logout** (`SessionRevocation`, purpose `logout`, signed by the device): the leader adds the time
   (`RevokeSession`).
 

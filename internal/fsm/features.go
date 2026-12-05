@@ -74,7 +74,8 @@ var otherFeatures = []string{featurePolicyNode, featureHostNames, featureDeviceP
 	featureRiskGroups, featureAuditChain, featureVoteKey, featureTokenAddress,
 	featureLeaseRelease, featureLeaseSize, featureAutoRestricted, featureDebugMode, featureEntitlements,
 	featureIssueLog, featureFixes0231, featureFixes024, featureFixes0251, featureFixes030, featureUserDisconnect, featureFixes033,
-	featureFixes0332, featureFixes034, FeatureFixes035, featureOwnerApproval, featureBackupEvents}
+	featureFixes0332, featureFixes034, FeatureFixes035, featureOwnerApproval, featureBackupEvents,
+	FeatureCredentialKey}
 
 const (
 	// featureUserDisconnect: the key connection.user_disconnect of the settings (release 0.33, ADR-0066, P-11).
@@ -196,6 +197,11 @@ const featureOwnerApproval = "check/owner-approval"
 // featureBackupEvents: the webhook kinds and the alerts of the automatic backups (plan 44 §3.8). A node of an older
 // release refuses them in SetWebhook and RECORD_ALERT.
 const featureBackupEvents = "check/backup-events"
+
+// FeatureCredentialKey: the credential key in the state (ADR-0078, S-157): RotateCredentialKey and ShareCredentialKey
+// need the key of the state, and the rotation sets the new key. A node of an older release would not check it and
+// would keep the old key in the state.
+const FeatureCredentialKey = "check/credential-key"
 
 // fixes034 reports whether the checks of release 0.34 apply (all server nodes have the release).
 func fixes034(ctx context.Context, a *apply) (bool, error) { return gateOpen(ctx, a, featureFixes034) }

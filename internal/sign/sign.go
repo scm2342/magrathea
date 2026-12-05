@@ -54,6 +54,8 @@ const (
 	PurposeAccessPoll   Purpose = "access-poll"        // the poll of an access request by the device (plan 32 §5.2)
 	PurposeAttestation  Purpose = "state-attestation"  // the state hash of a checkpoint (ADR-0042)
 	PurposeBackupFile   Purpose = "backup-file"        // the header of a backup file of a node (plan 44 §3.7)
+	// PurposeCredentialKey: "the credential key of network N at manifest version V is K" of the voters (ADR-0078).
+	PurposeCredentialKey Purpose = "credential-key"
 )
 
 // Limits against resource exhaustion by large or malformed objects.

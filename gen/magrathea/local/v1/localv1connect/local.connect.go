@@ -90,6 +90,9 @@ const (
 	// LocalAgentServiceCancelOnboardProcedure is the fully-qualified name of the LocalAgentService's
 	// CancelOnboard RPC.
 	LocalAgentServiceCancelOnboardProcedure = "/magrathea.local.v1.LocalAgentService/CancelOnboard"
+	// LocalAgentServiceGetCredentialKeyProcedure is the fully-qualified name of the LocalAgentService's
+	// GetCredentialKey RPC.
+	LocalAgentServiceGetCredentialKeyProcedure = "/magrathea.local.v1.LocalAgentService/GetCredentialKey"
 )
 
 // LocalAgentServiceClient is a client for the magrathea.local.v1.LocalAgentService service.
@@ -135,6 +138,9 @@ type LocalAgentServiceClient interface {
 	WatchOnboard(context.Context, *connect.Request[v1.WatchOnboardRequest]) (*connect.Response[v1.WatchOnboardResponse], error)
 	AnswerOnboard(context.Context, *connect.Request[v1.AnswerOnboardRequest]) (*connect.Response[v1.AnswerOnboardResponse], error)
 	CancelOnboard(context.Context, *connect.Request[v1.CancelOnboardRequest]) (*connect.Response[v1.CancelOnboardResponse], error)
+	// Release 0.38 (ADR-0078, S-157): the credential key of the network, after the agent checked the statement of the
+	// voters against its manifest. The frontends encrypt secrets only to this key.
+	GetCredentialKey(context.Context, *connect.Request[v1.GetCredentialKeyRequest]) (*connect.Response[v1.GetCredentialKeyResponse], error)
 }
 
 // NewLocalAgentServiceClient constructs a client for the magrathea.local.v1.LocalAgentService
@@ -256,6 +262,12 @@ func NewLocalAgentServiceClient(httpClient connect.HTTPClient, baseURL string, o
 			connect.WithSchema(localAgentServiceMethods.ByName("CancelOnboard")),
 			connect.WithClientOptions(opts...),
 		),
+		getCredentialKey: connect.NewClient[v1.GetCredentialKeyRequest, v1.GetCredentialKeyResponse](
+			httpClient,
+			baseURL+LocalAgentServiceGetCredentialKeyProcedure,
+			connect.WithSchema(localAgentServiceMethods.ByName("GetCredentialKey")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -279,6 +291,7 @@ type localAgentServiceClient struct {
 	watchOnboard      *connect.Client[v1.WatchOnboardRequest, v1.WatchOnboardResponse]
 	answerOnboard     *connect.Client[v1.AnswerOnboardRequest, v1.AnswerOnboardResponse]
 	cancelOnboard     *connect.Client[v1.CancelOnboardRequest, v1.CancelOnboardResponse]
+	getCredentialKey  *connect.Client[v1.GetCredentialKeyRequest, v1.GetCredentialKeyResponse]
 }
 
 // GetIdentity calls magrathea.local.v1.LocalAgentService.GetIdentity.
@@ -371,6 +384,11 @@ func (c *localAgentServiceClient) CancelOnboard(ctx context.Context, req *connec
 	return c.cancelOnboard.CallUnary(ctx, req)
 }
 
+// GetCredentialKey calls magrathea.local.v1.LocalAgentService.GetCredentialKey.
+func (c *localAgentServiceClient) GetCredentialKey(ctx context.Context, req *connect.Request[v1.GetCredentialKeyRequest]) (*connect.Response[v1.GetCredentialKeyResponse], error) {
+	return c.getCredentialKey.CallUnary(ctx, req)
+}
+
 // LocalAgentServiceHandler is an implementation of the magrathea.local.v1.LocalAgentService
 // service.
 type LocalAgentServiceHandler interface {
@@ -415,6 +433,9 @@ type LocalAgentServiceHandler interface {
 	WatchOnboard(context.Context, *connect.Request[v1.WatchOnboardRequest]) (*connect.Response[v1.WatchOnboardResponse], error)
 	AnswerOnboard(context.Context, *connect.Request[v1.AnswerOnboardRequest]) (*connect.Response[v1.AnswerOnboardResponse], error)
 	CancelOnboard(context.Context, *connect.Request[v1.CancelOnboardRequest]) (*connect.Response[v1.CancelOnboardResponse], error)
+	// Release 0.38 (ADR-0078, S-157): the credential key of the network, after the agent checked the statement of the
+	// voters against its manifest. The frontends encrypt secrets only to this key.
+	GetCredentialKey(context.Context, *connect.Request[v1.GetCredentialKeyRequest]) (*connect.Response[v1.GetCredentialKeyResponse], error)
 }
 
 // NewLocalAgentServiceHandler builds an HTTP handler from the service implementation. It returns
@@ -532,6 +553,12 @@ func NewLocalAgentServiceHandler(svc LocalAgentServiceHandler, opts ...connect.H
 		connect.WithSchema(localAgentServiceMethods.ByName("CancelOnboard")),
 		connect.WithHandlerOptions(opts...),
 	)
+	localAgentServiceGetCredentialKeyHandler := connect.NewUnaryHandler(
+		LocalAgentServiceGetCredentialKeyProcedure,
+		svc.GetCredentialKey,
+		connect.WithSchema(localAgentServiceMethods.ByName("GetCredentialKey")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/magrathea.local.v1.LocalAgentService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case LocalAgentServiceGetIdentityProcedure:
@@ -570,6 +597,8 @@ func NewLocalAgentServiceHandler(svc LocalAgentServiceHandler, opts ...connect.H
 			localAgentServiceAnswerOnboardHandler.ServeHTTP(w, r)
 		case LocalAgentServiceCancelOnboardProcedure:
 			localAgentServiceCancelOnboardHandler.ServeHTTP(w, r)
+		case LocalAgentServiceGetCredentialKeyProcedure:
+			localAgentServiceGetCredentialKeyHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -649,4 +678,8 @@ func (UnimplementedLocalAgentServiceHandler) AnswerOnboard(context.Context, *con
 
 func (UnimplementedLocalAgentServiceHandler) CancelOnboard(context.Context, *connect.Request[v1.CancelOnboardRequest]) (*connect.Response[v1.CancelOnboardResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.local.v1.LocalAgentService.CancelOnboard is not implemented"))
+}
+
+func (UnimplementedLocalAgentServiceHandler) GetCredentialKey(context.Context, *connect.Request[v1.GetCredentialKeyRequest]) (*connect.Response[v1.GetCredentialKeyResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.local.v1.LocalAgentService.GetCredentialKey is not implemented"))
 }

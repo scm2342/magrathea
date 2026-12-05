@@ -452,6 +452,57 @@ func (s *Server) credentialKey() (pub, priv *[32]byte) {
 func (s *Server) credentialPub() *[32]byte  { p, _ := s.credentialKey(); return p }
 func (s *Server) credentialPriv() *[32]byte { _, p := s.credentialKey(); return p }
 
+// SetCredentialStatement sets the source of the newest statement of the voters about the credential key (ADR-0078):
+// GetCredentialKey gives it to the agents.
+func (s *Server) SetCredentialStatement(get func() *signv1.Signed) { s.credStatement.Store(&get) }
+
+// StateCredentialKey returns the credential key of the replicated state for a statement of the voters (ADR-0078):
+// nil when the state has no key or a new key is due.
+func (s *Server) StateCredentialKey(ctx context.Context) []byte {
+	var key []byte
+	var due int
+	if err := s.cfg.State.QueryRowContext(ctx, `SELECT credential_pubkey, credential_rotation_due FROM networks`).Scan(&key,
+		&due); err != nil || due != 0 || len(key) != 32 {
+		return nil
+	}
+	return key
+}
+
+// RecordCredentialKey records the credential key of this node in the state once (ADR-0078): only a credential node
+// with the key, when the state has none and the gate is open. It reports whether it recorded it.
+func (s *Server) RecordCredentialKey(ctx context.Context) (bool, error) {
+	pub, priv := s.credentialKey()
+	if pub == nil || priv == nil {
+		return false, nil
+	}
+	var cur []byte
+	var due, mine int
+	if err := s.cfg.State.QueryRowContext(ctx, `SELECT credential_pubkey, credential_rotation_due FROM networks`).Scan(&cur,
+		&due); err != nil || len(cur) > 0 || due != 0 {
+		return false, nil // a key already, a new key is due, or a state before the migration
+	}
+	if err := s.cfg.State.QueryRowContext(ctx, `SELECT credentials FROM nodes WHERE id = ? AND state = 'active'`,
+		s.cfg.NodeID).Scan(&mine); err != nil || mine != 1 {
+		return false, nil
+	}
+	if on, err := fsm.FeatureOn(ctx, s.cfg.State, fsm.FeatureCredentialKey); err != nil || !on {
+		return false, err
+	}
+	entry, err := nodeCommand(s.signer, s.cfg.NodeID, raftv1.CommandType_COMMAND_TYPE_RECORD_CREDENTIAL_KEY,
+		&raftv1.RecordCredentialKey{CredentialPubkey: pub[:]})
+	if err != nil {
+		return false, err
+	}
+	res, err := s.raftApply(ctx, entry)
+	if err != nil {
+		return false, err
+	}
+	if res.Rejected() {
+		return false, fmt.Errorf("the credential key was not recorded: %s", res.Reason)
+	}
+	return true, nil
+}
+
 // HasCredentialKey reports whether this node has the credential key.
 func (s *Server) HasCredentialKey() bool {
 	pub, priv := s.credentialKey()

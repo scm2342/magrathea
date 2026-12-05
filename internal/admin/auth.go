@@ -106,19 +106,10 @@ type Credentials struct {
 // SetCredentials sets credentials of the own user. The records are encrypted to the credential key of the network
 // on this device; the session (if any) is the step-up proof. It returns new recovery codes, if made.
 func (c *Client) SetCredentials(ctx context.Context, cr Credentials) ([]string, error) {
-	var key *connect.Response[apiv1.GetCredentialKeyResponse]
-	if err := c.Auth(ctx, func(s apiv1connect.AuthServiceClient) error {
-		var err error
-		key, err = s.GetCredentialKey(ctx, connect.NewRequest(&apiv1.GetCredentialKeyRequest{}))
-		return err
-	}); err != nil {
+	pub, err := c.credentialKey(ctx)
+	if err != nil {
 		return nil, err
 	}
-	if len(key.Msg.GetPublicKey()) != 32 {
-		return nil, errors.New("admin: invalid credential key")
-	}
-	var pub [32]byte
-	copy(pub[:], key.Msg.GetPublicKey())
 	user, err := c.User(ctx)
 	if err != nil {
 		return nil, err
@@ -131,7 +122,7 @@ func (c *Client) SetCredentials(ctx context.Context, cr Credentials) ([]string, 
 			return err
 		}
 		secret.Version, secret.UserId, secret.CredentialId = 1, user, id
-		data, err := credential.Seal(&pub, secret)
+		data, err := credential.Seal(pub, secret)
 		if err != nil {
 			return err
 		}
