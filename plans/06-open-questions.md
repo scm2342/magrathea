@@ -1306,19 +1306,26 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
 
 #### Release 0.40: plans 43 and 47 (48 §2)
 
-382. Consent documents in the network document of plan 43: **Recommendation:** not in version 1 (a new version of a
+382. ~~Consent documents in the network document of plan 43: **Recommendation:** not in version 1~~ (a new version of a
      document makes the people accept it again, and the debug grant needs the approval of an owner); a later document
-     version can add them; ADR-0077 "Related ideas" changes to "a later document version".
-383. One release or two for plans 43 and 47 (48 §2, question 365): **Recommendation:** 0.40 has plan 43 and plan 47
+     version can add them; ADR-0077 "Related ideas" changes to "a later document version". **Decision (2026-12-05, the
+     owner):** in version 1: an object type `documents` for the texts and the settings of the documents of the admins
+     (not the generated notices); a new text is a new version of the document (the people accept it again); ADR-0077
+     "Related ideas" stays.
+383. ~~One release or two for plans 43 and 47~~ (48 §2, question 365): **Recommendation:** 0.40 has plan 43 and plan 47
      steps c, d and e; 0.41 has plan 47 steps f and g (role attestations, access reviews, break-glass reasons: the
-     governance of organizations, not of friends); the soft release stays after 0.40.
-384. The device features of the grants of plan 47 and question 346: by question 346 a device feature enables by itself;
-     then 0.40 locks out the older agents (also the macOS agents of 0.39) in networks without grants.
-     **Recommendation:** these features stay held until the first document of their type is published.
-385. The format inside the state machine for plan 43: the state machine parses the YAML of the document (plan 43
+     governance of organizations, not of friends); the soft release stays after 0.40. **Decision (2026-12-05, the
+     owner):** the recommendation (0.40: plan 43 and plan 47 steps c, d, e; 0.41: steps f and g; the soft release after
+     0.40).
+384. ~~The device features of the grants of plan 47 and question 346~~: by question 346 a device feature enables by
+     itself; then 0.40 locks out the older agents (also the macOS agents of 0.39) in networks without grants.
+     **Recommendation:** these features stay held until the first document of their type is published. **Decision
+     (2026-12-05, the owner):** the recommendation (held until the first document of the type).
+385. ~~The format inside the state machine for plan 43~~: the state machine parses the YAML of the document (plan 43
      §8.3), or it compares canonical sections that our own deterministic writer makes, and never parses YAML?
      **Recommendation:** the canonical sections: with the automatic updates of the dependencies (Renovate), a change of
-     the YAML library could make the nodes disagree.
+     the YAML library could make the nodes disagree. **Decision (2026-12-05, the owner):** the recommendation (no YAML
+     in the state machine).
 386. The carrier grant "required by default in new networks" (question 339): the device feature is not enabled in a new
      network. **Recommendation:** a new network starts with `device/carrier-grant` enabled and the document required (a
      new network has no old agents).

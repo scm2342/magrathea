@@ -569,7 +569,8 @@ skill `security-round`) reads §10. The steps go in the order of the table.
   `oidc.local_credentials`, plan 44 takes the next ones in 0.37): the next free ones at step a, in one table with plan
   47 (also the field numbers of `Approval`: plan 47 §7.3 needs fields there too); the migration from 59 on.
 - The operations since 2026-12-04: `SetOidcLocalCredentials` in §2.4 (a login rule), `RemoveLocalCredentials` in §2.3
-  (an identity), the targets of plan 44 in §2.3 (functions of the owners with secrets), the documents: question 382.
+  (an identity), the targets of plan 44 in §2.3 (functions of the owners with secrets), the documents of the admins
+  in version 1 (question 382: an object type `documents`, not the generated notices).
 - The sizes: the document and the change set together below the limit of the API (1 MiB), the limit of the policy to
   match, or a larger limit only for `ConfigService`.
 - `internal/netdoc` has the schema, the parser, the writer and the difference, not the export from the state (plan 45
