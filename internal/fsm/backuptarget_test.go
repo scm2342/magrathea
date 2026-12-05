@@ -226,7 +226,10 @@ func TestBackupWaiting(t *testing.T) {
 	if w, _ := RecipientsWaiting(t.Context(), n.db, n.netID()); !w || len(got) != 1 || got[0] != r2.Recipient().String() {
 		t.Fatalf("new recipients: waiting %v, %v", w, got)
 	}
-	mustApply(t, n.apply(n.changeSetV2(bob, ops(&raftv1.CancelBackupTarget{Id: BackupRecipientsID}), v2{stepUp: true})))
+	// S-149: the cancel of the recipients changes the active recipients: one owner alone is refused, two owners apply it.
+	wantReject(t, n.apply(n.changeSetV2(bob, ops(&raftv1.CancelBackupTarget{Id: BackupRecipientsID}), v2{stepUp: true})),
+		"second owner")
+	apply(&raftv1.CancelBackupTarget{Id: BackupRecipientsID})
 	got, _ = BackupRecipients(t.Context(), n.db)
 	if w, _ := RecipientsWaiting(t.Context(), n.db, n.netID()); w || len(got) != 1 || got[0] != r1.Recipient().String() {
 		t.Fatalf("after the cancel of the recipients: waiting %v, %v", w, got)

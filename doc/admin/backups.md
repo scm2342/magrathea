@@ -25,7 +25,8 @@ read it. Keep these keys offline.
   (medium): `magrathea admin backup target cancel <name>`. The end of the waiting time is the time of the voters, not
   the clock of one node.
 - **New recipients wait too** for the uploads to the remote targets (the spool and the manual backup use them at once).
-  Cancel: `magrathea admin backup target cancel recipients` (the recipients of before come back).
+  Cancel: `magrathea admin backup target cancel recipients` (the recipients of before come back; this cancel changes
+  the active recipients, thus it needs a second owner).
 - **No waiting time:** the spool target; a new secret or access key ID at the same location; a change set with the
   approval of the offline root (break-glass, with the security alert).
 

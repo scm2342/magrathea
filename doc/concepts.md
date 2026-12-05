@@ -76,8 +76,9 @@ This page tells how Magrathea works and gives the terms that the other pages use
   critical.
 - **Step-up**: a change of the class medium or higher needs a login in the last 10 minutes.
 - **Four-eyes**: when the network has two or more owners or admins, a change of the class high or critical also
-  needs a second of them. The change is then a **proposal** until the second one approves it. A change of the
-  backup recipients needs a second **owner** when the network has two or more owners (the **owner rule**).
+  needs a second of them. The change is then a **proposal** until the second one approves it. The backups and the
+  owners themselves need a second **owner** when the network has two or more owners (the **owner rule**, refer to
+  [Changes and audit](admin/changes.md#risk-classes-and-approvals)).
 - **Break-glass**: an owner approves a high or critical change alone with the offline root key, when no second
   admin is available. All admins see an alert.
 - **Revision**: an applied change set. The revisions form a hash chain; you can roll a revision back with a new

@@ -6,6 +6,7 @@ import (
 
 	"filippo.io/age"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	"github.com/scm2342/magrathea/internal/ids"
 )
 
 // TestBackupRecipients (ADR-0046): the age recipients of the backups; an owner sets them, critical; only X25519
@@ -58,6 +59,35 @@ func TestOwnerApproval(t *testing.T) {
 	// Two owners and an admin: the admin can not be the second approver; the second owner can.
 	n, u := setup(true, nil, "owner", "admin")
 	bob, carol := u[0], u[1]
+	// S-148, S-149 (SR-2026-12-05b): the role owner, the state of an owner and the cancel of the recipients have the
+	// approver role owner; the cancel of a target does not.
+	dave := n.addUser("dave")
+	for _, c := range []struct {
+		op   any
+		want bool
+	}{
+		{&raftv1.SetUserRoles{UserId: dave.user, Roles: []string{"owner"}}, true},
+		{&raftv1.SetUserRoles{UserId: bob.user, Roles: []string{"admin"}}, true},
+		{&raftv1.SetUserRoles{UserId: dave.user, Roles: []string{"admin"}}, false},
+		{&raftv1.SetUserState{UserId: bob.user, State: "disabled"}, true},
+		{&raftv1.CreateUser{Id: newID(t, ids.User, n.f.now), Login: "eve", DisplayName: "eve", Roles: []string{"owner"}}, true},
+		{&raftv1.CancelBackupTarget{Id: BackupRecipientsID}, true},
+	} {
+		rv, err := Preview(t.Context(), n.db, n.owner.user, ops(c.op), n.now)
+		if err != nil {
+			if c.want { // the cancel of nothing is refused; the rule is checked before the operations
+				continue
+			}
+			t.Fatalf("preview %T: %v", c.op, err)
+		}
+		if rv.SecondOwner != c.want {
+			t.Errorf("the owner rule of %T %+v: %v, want %v", c.op, c.op, rv.SecondOwner, c.want)
+		}
+	}
+	pdata, pid := n.propose(n.owner, ops(&raftv1.SetUserRoles{UserId: dave.user, Roles: []string{"owner"}}), v2{stepUp: true})
+	mustApply(t, n.apply(pdata))
+	wantReject(t, n.apply(n.decide(carol, pid, approve, true, n.now)), "needs a second owner")
+
 	rv, err := Preview(t.Context(), n.db, n.owner.user, recipients, n.now)
 	if err != nil || !rv.SecondOwner {
 		t.Fatalf("preview: %+v %v", rv, err)

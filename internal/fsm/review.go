@@ -66,6 +66,22 @@ func ownerOperation(ctx context.Context, a *apply, networkID string, op *raftv1.
 		return true, nil
 	case *raftv1.Operation_SetBackupPolicy:
 		return shorterWaiting(ctx, a, networkID, v.SetBackupPolicy)
+	// S-149 (SR-2026-12-05b): the cancel of the recipients changes the active recipients; the cancel of a target does
+	// not (each owner alone).
+	case *raftv1.Operation_CancelBackupTarget:
+		return v.CancelBackupTarget.GetId() == BackupRecipientsID, nil
+	// S-148: an owner and an admin must not make (or remove) an owner under four-eyes and then use the owner rule.
+	case *raftv1.Operation_CreateUser:
+		return slices.Contains(v.CreateUser.GetRoles(), "owner"), nil
+	case *raftv1.Operation_SetUserRoles:
+		roles, err := userRoles(ctx, a, v.SetUserRoles.GetUserId())
+		return roles["owner"] != slices.Contains(v.SetUserRoles.GetRoles(), "owner"), err
+	case *raftv1.Operation_SetUserState:
+		roles, err := userRoles(ctx, a, v.SetUserState.GetUserId())
+		return roles["owner"], err
+	case *raftv1.Operation_RemoveUser:
+		roles, err := userRoles(ctx, a, v.RemoveUser.GetUserId())
+		return roles["owner"], err
 	}
 	return false, nil
 }

@@ -1292,12 +1292,13 @@ chaos` (the release changes the state machine).
   upload: the object name ends with `-r<revision>-i<last_index>.mgbackup`, the last index is higher than the last
   index of the newest good upload of the target and not higher than the index of the entry; no `..` in an object
   name (A-09). Tests: `TestRecordBackup`. Done: the checks in `applyRecordBackup` (the command is new in 0.37: no gate).
-- [ ] S-148 (medium, P-AUTHZ, A5): an owner and an admin make a new owner under four-eyes, then use the owner rule
+- [x] S-148 (medium, P-AUTHZ, A5): an owner and an admin make a new owner under four-eyes, then use the owner rule
   with it. Fix: the grant and the removal of the role owner, and a change of the state of an owner, have the approver
-  role owner. Tests: `TestOwnerApproval`.
-- [ ] S-149 (medium, P-AUTHZ, A5): one owner cancels new recipients and so sets the recipients of before (a
+  role owner. Tests: `TestOwnerApproval`. Done: `ownerOperation` (CreateUser, SetUserRoles, SetUserState,
+  RemoveUser of an owner).
+- [x] S-149 (medium, P-AUTHZ, A5): one owner cancels new recipients and so sets the recipients of before (a
   change of the active value). Fix: the cancel of the recipients has the approver role owner; the cancel of a target
-  stays for one owner. Tests: `TestOwnerApproval`.
+  stays for one owner. Tests: `TestOwnerApproval`, `TestBackupWaiting`. Done.
 - [ ] S-150 (medium, P-A, A6): `REQUEST_BACKUP` has no limit: a node makes the leader upload again and again (with
   object lock: storage that can not be deleted). Fix: at most one request in 10 minutes. Tests: `TestRecordBackup`.
 - [ ] S-151 (medium, P-I, A6): two differences from release 0.36 without a gate: the object type `backup_target` of
