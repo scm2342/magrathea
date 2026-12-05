@@ -12,27 +12,23 @@ import (
 	"context"
 	"crypto/hmac"
 	"crypto/sha256"
-	"crypto/tls"
 	"crypto/x509"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
-	"net"
 	"net/http"
-	"net/netip"
 	"net/url"
 	"sort"
 	"strings"
 	"sync"
-	"syscall"
 	"time"
 
 	"connectrpc.com/connect"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/credential"
+	"github.com/scm2342/magrathea/internal/egress"
 	"github.com/scm2342/magrathea/internal/fsm"
 )
 
@@ -42,7 +38,6 @@ const (
 	webhookLeaseRenew  = 2 * time.Minute
 	webhookMaxBackoff  = 10 * time.Minute
 	webhookTimeout     = 10 * time.Second
-	webhookMaxAnswer   = 4 << 10
 	webhookBatch       = 200
 	webhookAlertRepeat = time.Hour // a node-local alert of one kind and object at most once in this time
 	// WebhookSignatureHeader has "sha256=" and the HMAC-SHA-256 of the body with the secret (hex).
@@ -142,46 +137,7 @@ func (s *Server) webhookClient() *http.Client {
 	st.mu.Lock()
 	roots, loopback, dialTo := st.roots, st.allowLoopback, st.dialTo
 	st.mu.Unlock()
-	d := &net.Dialer{Timeout: webhookTimeout, Control: func(_, address string, _ syscall.RawConn) error {
-		ap, err := netip.ParseAddrPort(address)
-		if err != nil {
-			return err
-		}
-		a := ap.Addr().Unmap()
-		if loopback && a.IsLoopback() {
-			return nil
-		}
-		if !fsm.WebhookAddrPermitted(a) || ownAddr(a) {
-			return fmt.Errorf("webhook: the receiver address %s is not permitted (loopback, link-local, multicast, "+
-				"unspecified or an address of this node)", a)
-		}
-		return nil
-	}}
-	dial := d.DialContext
-	if dialTo != "" {
-		dial = func(ctx context.Context, network, _ string) (net.Conn, error) {
-			return d.DialContext(ctx, network, dialTo)
-		}
-	}
-	tr := &http.Transport{Proxy: nil, DialContext: dial, TLSHandshakeTimeout: webhookTimeout,
-		ResponseHeaderTimeout: webhookTimeout, TLSClientConfig: &tls.Config{MinVersion: tls.VersionTLS12, RootCAs: roots},
-		ForceAttemptHTTP2: true, MaxIdleConns: 1}
-	return &http.Client{Transport: tr, Timeout: webhookTimeout,
-		CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
-}
-
-// ownAddr reports whether a is an address of this host.
-func ownAddr(a netip.Addr) bool {
-	addrs, err := net.InterfaceAddrs()
-	if err != nil {
-		return true // without the list: refuse
-	}
-	for _, x := range addrs {
-		if p, err := netip.ParsePrefix(x.String()); err == nil && p.Addr().Unmap() == a {
-			return true
-		}
-	}
-	return false
+	return egress.Client(egress.Options{Roots: roots, Timeout: webhookTimeout, AllowLoopback: loopback, DialTo: dialTo})
 }
 
 // WebhookStep is one step of the sender (servernode calls it often; it acts once in webhookEvery). leader: this node
@@ -368,8 +324,7 @@ func (s *Server) postWebhook(ctx context.Context, client *http.Client, target st
 	if err != nil {
 		return err
 	}
-	_, _ = io.Copy(io.Discard, io.LimitReader(resp.Body, webhookMaxAnswer)) // never shown (P-10)
-	_ = resp.Body.Close()
+	egress.Drain(resp.Body) // never shown (P-10)
 	if resp.StatusCode < 200 || resp.StatusCode > 299 {
 		return fmt.Errorf("the receiver answered %d", resp.StatusCode)
 	}

@@ -451,6 +451,22 @@ target secrets (`credentials-missing`) and the changes that wait; the rotation r
 `TestBackupWaiting`, `TestBackupPolicy`, `TestCredentialRotation` and `TestRestoreCluster` (extended). The
 documentation follows with the frontends (step f) and `doc/admin/backups.md` (step g).
 
+Done (2026-12-05): step c. The file format 2 (`internal/backup/file.go`: `Seal`, `Split`, `VerifyFile`, `Open`; plan
+16), the purpose `backup-file` in `NodePurposes`. The manual backup writes it. `magrathea backup verify -fingerprint <fp>
+[-identity <file>] <file>` (not in the minimal build, and not on the platforms without SQLite). The restore reads both
+formats, shows the network, the time, the revision and the node before the question, and stops when the header differs
+from the content. The header has the current manifest chain and the attestations of the voters of its current manifest
+(the voters that `makeBackup` asks). Tests: `TestFileHeader`, `TestBackupVerifyCommand`, `FuzzBackupFileHeader` (in
+`check` and `fuzz-long`), the VM test `restore`.
+
+Done (2026-12-05): step d. The package `internal/egress` (one package, not a sub-package for S3): the client of the
+webhook sender moved there (`egress.Client`, `AddrPermitted`, `OwnAddr`, `Drain`); the S3 client (`PutObject` with
+`If-None-Match: *`, `Content-MD5`, `x-amz-checksum-sha256` and SigV4 over all headers, path addressing; `HeadObject`);
+the WebDAV client (`PUT` with basic authentication and `If-None-Match: *`; `HEAD`); the spool (`WriteSpool`: a temporary
+file, sync, rename, 0640, the newest 7 files of the network); the object name (`ObjectName`); the fixed reasons of a
+failure. Tests: `TestEgressAddrRule`, `TestSigV4` (get-vanilla of the SigV4 test suite and the PUT and GET examples of
+the S3 documentation), `TestS3Put`, `TestWebDAVPut`, `TestSpool`, the webhook tests of `internal/server`.
+
 ## 11. Related
 
 - Questions 320 to 322 and 331 to 334 (44-A to 44-D, §10).

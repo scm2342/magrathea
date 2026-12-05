@@ -18,6 +18,7 @@ import (
 	"strings"
 
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	"github.com/scm2342/magrathea/internal/egress"
 	"github.com/scm2342/magrathea/internal/hookevent"
 	"github.com/scm2342/magrathea/internal/textsafe"
 	"google.golang.org/protobuf/proto"
@@ -93,11 +94,7 @@ func checkWebhookURL(raw string) error {
 
 // WebhookAddrPermitted is the rule of the receiver address (ADR-0068, P-10): not loopback, link-local (unicast or
 // multicast), unspecified or multicast, also as an IPv4 address in IPv6. Private ranges are permitted (question 292).
-func WebhookAddrPermitted(a netip.Addr) bool {
-	a = a.Unmap()
-	return a.IsValid() && !a.IsLoopback() && !a.IsLinkLocalUnicast() && !a.IsLinkLocalMulticast() &&
-		!a.IsInterfaceLocalMulticast() && !a.IsMulticast() && !a.IsUnspecified()
-}
+func WebhookAddrPermitted(a netip.Addr) bool { return egress.AddrPermitted(a) }
 
 // setWebhook is operation 77 (high, an owner).
 func (c *changeSet) setWebhook(ctx context.Context, o *raftv1.SetWebhook) error {
