@@ -398,6 +398,8 @@ func TestRecordBackup(t *testing.T) {
 	if ms, err := BackupRunMs(t.Context(), n.db, n.netID()); err != nil || ms != n.now {
 		t.Fatalf("the request: %d %v", ms, err)
 	}
+	// S-150: at most one request in 10 minutes.
+	wantReject(t, n.apply(req(n.owner.user)), "10 minutes")
 	// The removal of a target removes its records.
 	mustApply(t, n.apply(n.changeSet(n.owner, ops(&raftv1.RemoveBackupTarget{Id: spool.Id}), nil)))
 	if recs, _ := BackupRecords(t.Context(), n.db, n.netID(), spool.Id); len(recs) != 0 {

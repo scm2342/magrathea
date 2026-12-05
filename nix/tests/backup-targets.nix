@@ -248,11 +248,24 @@ in
             out = status()
             assert "NOTICE: a change waits" not in out and "Target offsite" in out and "Target nas" in out, out
 
-        with subtest("the leader sends the backups: the spool, S3 and WebDAV; the records and the audit"):
+        with subtest("the leader sends the backups; S3 stops: the reason connect, the metric; S3 again: the retry"):
+            desktop.succeed("systemctl stop versitygw")
             step_up(laptop, "alice")
             alice("admin backup run")
             laptop.wait_until_succeeds(as_user("alice", "magrathea admin backup show") +
-                                       " | grep -c 'newest good backup' | grep -qx 3", timeout=180)
+                                       " | grep -q 'the last upload failed .*: connect'", timeout=180)
+            metrics = server.succeed("curl -s http://127.0.0.1:9464/metrics | grep magrathea_backup_")
+            show("metrics", metrics)
+            assert 'magrathea_backup_uploads_total{result="failed",target="offsite"}' in metrics, metrics
+            assert 'magrathea_backup_targets{state="active"} 3' in metrics, metrics
+            # S-150: a second request within 10 minutes is refused.
+            step_up(laptop, "alice")
+            laptop.fail(as_user("alice", "magrathea admin backup run"))
+            desktop.succeed("systemctl start versitygw")
+            desktop.wait_for_open_port(7070)
+            # The leader tries again after the backoff (the target has no good backup: it is due).
+            laptop.wait_until_succeeds(as_user("alice", "magrathea admin backup show") +
+                                       " | grep -c 'newest good backup' | grep -qx 3", timeout=300)
             out = status()
             server.succeed("ls /var/lib/magrathea-backup | grep -q '^home-.*\\.mgbackup$'")
             server.succeed("test \"$(stat -c '%a %G' /var/lib/magrathea-backup/home-*.mgbackup | head -n 1)\" = '640 magrathea-backup'")
@@ -285,16 +298,6 @@ in
             show("versions", versions)
             assert obj.group(1) in versions and "<Version>" in versions, versions
 
-        with subtest("the S3 server stops: the record failed; the metric"):
-            desktop.succeed("systemctl stop versitygw")
-            step_up(laptop, "alice")
-            alice("admin backup run")
-            laptop.wait_until_succeeds(as_user("alice", "magrathea admin backup show") +
-                                       " | grep -q 'the last upload failed .*: connect'", timeout=180)
-            metrics = server.succeed("curl -s http://127.0.0.1:9464/metrics | grep magrathea_backup_")
-            show("metrics", metrics)
-            assert 'magrathea_backup_uploads_total{result="failed",target="offsite"}' in metrics, metrics
-            assert 'magrathea_backup_targets{state="active"} 3' in metrics, metrics
     except Exception:
         diagnose()
         raise

@@ -122,7 +122,8 @@ nodes can also delete and change the files: the frontends show a warning. Prefer
 - **The check of a second node:** once in each interval, another credential voter checks that the newest object of
   each remote target exists with its size. A missing object gives the webhook event `alert.backup_missing`. `-no-check`
   turns it off for a target (for credentials that can not read).
-- `magrathea admin backup run` (an owner with a step-up) asks the leader for a backup to each target now.
+- `magrathea admin backup run` (an owner with a step-up) asks the leader for a backup to each target now; at most once
+  in 10 minutes.
 
 ## Monitoring
 

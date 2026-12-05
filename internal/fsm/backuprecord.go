@@ -24,6 +24,7 @@ const (
 	maxBackupRecs   = 50
 	failedEventGap  = 24 * 60 * 60 * 1000 // ms: at most one event backup.failed each 24 hours for a target
 	maxBackupObject = 512
+	backupRunGap    = 10 * 60 * 1000 // ms: the time between two requests of admin backup run (S-150)
 )
 
 // backupReasons are the fixed reasons of a failed record (internal/egress, and missing of a check).
@@ -232,7 +233,15 @@ func applyRequestBackup(ctx context.Context, a *apply) error {
 	if !roles["owner"] {
 		return reject("RequestBackup: the user %s is not an active owner", p.GetUserId())
 	}
-	_, err = a.tx.ExecContext(ctx, `UPDATE networks SET backup_run_ms = max(backup_run_ms, ?) WHERE id = ?`, p.GetTimeMs(), net.id)
+	// S-150 (SR-2026-12-05b): at most one request in 10 minutes (else a node makes the leader upload again and again).
+	last, err := BackupRunMs(ctx, a.tx, net.id)
+	if err != nil {
+		return err
+	}
+	if last > 0 && p.GetTimeMs() < last+backupRunGap {
+		return reject("RequestBackup: at most one request in 10 minutes")
+	}
+	_, err = a.tx.ExecContext(ctx, `UPDATE networks SET backup_run_ms = ? WHERE id = ?`, p.GetTimeMs(), net.id)
 	return err
 }
 
