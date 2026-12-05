@@ -81,3 +81,4 @@ Each important decision has an ADR. Refer to ADR-0001 for the rules. Use `templa
 | [ADR-0075](0075-opentofu-provider-as-a-second-go-module.md) | The OpenTofu provider as a second Go module in this repository | Proposed |
 | [ADR-0076](0076-the-web-gui-in-the-android-app.md) | The web GUI in the Android app: a loopback server only for the WebView of the app | Proposed |
 | [ADR-0077](0077-consent-documents-and-debug-grants.md) | Consent documents, the gate, and debug sessions under a grant | Proposed |
+| [ADR-0078](0078-the-credential-key-in-a-statement-of-the-voters.md) | The credential key in a statement of the voters (S-157) | Accepted |

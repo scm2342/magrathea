@@ -1359,3 +1359,7 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      the Mac, accepted for a laptop only for tests. The conflict (ADR-0002) is written down: before the Mac joins the
      real network of the owner (level C), the owner removes the test key from the Mac (else the agent could read the
      keys of that device); level B again only after the Mac left the real network.
+395. ~~How the frontends check the credential key (S-157)~~ (30, question 391): **Recommendation:** a statement of the
+     voters (as the freshness statement, ADR-0043) instead of a field of the manifest: the rotation of the key stays
+     automatic, without a signature of the offline root, and the manifest format does not change. **Decision
+     (2026-12-05, the owner):** the recommendation (ADR-0078); it replaces "in the manifest" of question 391.

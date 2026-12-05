@@ -104,7 +104,8 @@ of plan 30, or the limits of the documentation).
 - **Controls:** ADR-0042 (attested checkpoints), ADR-0043 (an agent applies a configuration only with the agreement
   of a second node), ADR-0052 (the signer issues only with the entitlements of the voters), ADR-0057; the debug mode
   answers only with a local consent on the device (S-01; S-37: scopes and an end for the consent of a service device);
-  the guard against old voters after a recovery and the agent rule (ADR-0063).
+  the guard against old voters after a recovery and the agent rule (ADR-0063); the frontends encrypt secrets only to
+  the credential key in a statement of the voters (ADR-0078, S-157).
 - **Stays:** one node can delay or refuse its own answers; a network with one voter has no containment (the
   documentation says it). The automatic backup (plan 44): the node has the state in clear and can send it anywhere (as
   before); it can not delete the history on S3 with object lock and put-only credentials; a false record gives
