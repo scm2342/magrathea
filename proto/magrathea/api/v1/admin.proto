@@ -64,6 +64,10 @@ service AdminService {
   // The webhook of the network (release 0.33, plan 41 §2.3, ADR-0068): the setting (never the secret) and the
   // events that wait.
   rpc GetWebhook(GetWebhookRequest) returns (GetWebhookResponse);
+  // The automatic backups (release 0.37, plan 44 §3.10): the policy, the targets and their state for each user with a
+  // role (never a secret); an owner with a step-up asks the leader for a backup now.
+  rpc GetBackupStatus(GetBackupStatusRequest) returns (GetBackupStatusResponse);
+  rpc RunBackup(RunBackupRequest) returns (RunBackupResponse);
   // The documents (release 0.35, plan 47 §4): for each user with a session, the documents of this device and its user,
   // the text of a version, and the record of an acceptance or a withdrawal (signed by this device, with the session);
   // for the reading roles, the documents and who accepted them (plan 47 §4.6).
@@ -73,6 +77,51 @@ service AdminService {
   rpc ListDocuments(ListDocumentsRequest) returns (ListDocumentsResponse);
   rpc GetDocumentStatus(GetDocumentStatusRequest) returns (GetDocumentStatusResponse);
 }
+
+message GetBackupStatusRequest {}
+
+// BackupRecordInfo is a record of an upload or of the check of a second node (plan 44 §3.5).
+message BackupRecordInfo {
+  string kind = 1; // upload, check
+  string result = 2; // ok, failed
+  string reason = 3; // a fixed reason of a failure
+  uint64 revision = 4;
+  uint64 last_index = 5;
+  int64 time_ms = 6;
+  string node_id = 7;
+  string object = 8;
+  uint64 size = 9;
+}
+
+// BackupTargetStatus is a target with its state (plan 44 §3.10).
+message BackupTargetStatus {
+  magrathea.raft.v1.BackupTarget target = 1; // the applied value (without the sealed secret); unset for a new target that waits
+  string state = 2; // active, credentials-missing, pending (a new target that waits)
+  bool has_secret = 3;
+  magrathea.raft.v1.BackupTarget pending = 4; // a change that waits (without the sealed secret)
+  int64 pending_until_ms = 5;
+  string pending_change_set_id = 6;
+  BackupRecordInfo last_good = 7;
+  BackupRecordInfo last = 8; // the newest upload
+  BackupRecordInfo last_check = 9;
+  repeated string warnings = 10;
+}
+
+message GetBackupStatusResponse {
+  bool enabled = 1;
+  int64 interval_ms = 2;
+  int64 max_age_ms = 3;
+  int64 waiting_ms = 4;
+  repeated string recipients = 5;
+  int64 recipients_pending_until_ms = 6; // a change of the recipients waits (0: none)
+  repeated string recipients_previous = 7; // the recipients before the change that waits
+  repeated BackupTargetStatus targets = 8;
+  repeated string warnings = 9;
+}
+
+message RunBackupRequest {}
+
+message RunBackupResponse {}
 
 message GetWebhookRequest {}
 

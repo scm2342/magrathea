@@ -94,6 +94,8 @@ type Config struct {
 
 	// OidcPublicOnly: the connections to the IdPs go only to public addresses (S-20, release 0.26).
 	OidcPublicOnly bool
+	// BackupSpool is the spool folder of the automatic backups of this node (plan 44 §3.6); empty: none.
+	BackupSpool string
 
 	Limits   *Limits               // rate limits; nil: DefaultLimits
 	Registry prometheus.Registerer // metrics (plans/12); nil: a private registry
@@ -136,6 +138,7 @@ type Server struct {
 
 	refresher refresherState // the refresher of the refresh tokens (plan 32 §2.6)
 	webhook   webhookState   // the sender of the webhook (plan 41 §2.3)
+	backups   backupState    // the automatic backups (plan 44 §3.5)
 	edges     edgeRelays     // the relays to the attached edges (plan 32 §4.3)
 
 	rulesMu       sync.Mutex // the last compiled identity rules (plan 32 §7.4)

@@ -156,6 +156,8 @@ var commands = map[raftv1.CommandType]map[uint32]handler{
 	raftv1.CommandType_COMMAND_TYPE_RECORD_CONSENT:        {1: applyRecordConsent}, // release 0.35 (plan 47)
 	raftv1.CommandType_COMMAND_TYPE_CONSENT_STEP:          {1: applyConsentStep},
 	raftv1.CommandType_COMMAND_TYPE_BACKUP_STEP:           {1: applyBackupStep},
+	raftv1.CommandType_COMMAND_TYPE_RECORD_BACKUP:         {1: applyRecordBackup},
+	raftv1.CommandType_COMMAND_TYPE_REQUEST_BACKUP:        {1: applyRequestBackup},
 }
 
 // AppliedIndex returns the index and term of the last applied entry.

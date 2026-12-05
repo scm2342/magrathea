@@ -62,7 +62,7 @@ var webhookKindGate = map[string]string{EventConsentRestricted: FeatureFixes035,
 	EventBackupFailed: featureBackupEvents, EventBackupStale: featureBackupEvents, EventBackupMissing: featureBackupEvents}
 
 // alertKinds are the kinds of RecordAlert.
-var alertKinds = []string{EventConfigRollback, EventLogDiverged, EventOldVoter, EventSignerRefused}
+var alertKinds = []string{EventConfigRollback, EventLogDiverged, EventOldVoter, EventSignerRefused, EventBackupStale}
 
 // WebhookObject is an object of an event: its type, ID and name. A name that a person chose without a check (the
 // claimed name of an access request) has Verified false (P-05).
@@ -311,6 +311,13 @@ func applyRecordAlert(ctx context.Context, a *apply) error {
 	case len(p.GetObjectId()) > maxRecordAlertObjectLen:
 		return reject("RecordAlert: the object ID is longer than %d bytes", maxRecordAlertObjectLen)
 	}
+	if gate := webhookKindGate[p.GetKind()]; gate != "" { // plan 44 §3.8: a kind of a later release needs its gate
+		if on, err := gateOpen(ctx, a, gate); err != nil {
+			return err
+		} else if !on {
+			return reject("RecordAlert: the kind %q needs %s on all server nodes", p.GetKind(), gate)
+		}
+	}
 	if err := a.fresh(p.GetTimeMs()); err != nil {
 		return err
 	}
@@ -318,8 +325,11 @@ func applyRecordAlert(ctx context.Context, a *apply) error {
 	objects := []WebhookObject{obj}
 	if id := p.GetObjectId(); id != "" {
 		t := "device"
-		if strings.HasPrefix(id, "nod_") {
+		switch {
+		case strings.HasPrefix(id, "nod_"):
 			t = "node"
+		case strings.HasPrefix(id, "bkt_"):
+			t = pendingTarget // backup_target (plan 44 §3.5)
 		}
 		objects = append(objects, WebhookObject{Type: t, ID: id, Verified: true})
 	}

@@ -50,8 +50,8 @@ func TestRestoreCluster(t *testing.T) {
 			VALUES ('` + n.owner.user + `', 'idp_1', 'web', x'0304', 1, 1, 1)`,
 		`INSERT INTO webhooks SELECT id, '', 'all', x'05', 1, x'06' FROM networks`,
 		// Plan 44 §3.1: the secret of a backup target and a change that waits; the spool target continues.
-		`INSERT INTO backup_targets SELECT 'bkt_1', id, 's3', 's3', x'', x'07', 'active', 1 FROM networks`,
-		`INSERT INTO backup_targets SELECT 'bkt_2', id, 'spool', 'spool', x'', NULL, 'active', 1 FROM networks`,
+		`INSERT INTO backup_targets (id, network_id, name, kind, config, sealed_secret, state, set_ms) SELECT 'bkt_1', id, 's3', 's3', x'', x'07', 'active', 1 FROM networks`,
+		`INSERT INTO backup_targets (id, network_id, name, kind, config, sealed_secret, state, set_ms) SELECT 'bkt_2', id, 'spool', 'spool', x'', NULL, 'active', 1 FROM networks`,
 		`INSERT INTO pending_activations SELECT id, 'backup_target', 'bkt_1', x'6201aa', NULL, 9, 'chg_1', 1 FROM networks`,
 	} {
 		if _, err := n.db.Exec(q); err != nil {

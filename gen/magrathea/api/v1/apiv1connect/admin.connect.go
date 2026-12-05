@@ -111,6 +111,11 @@ const (
 	AdminServiceListPathsProcedure = "/magrathea.api.v1.AdminService/ListPaths"
 	// AdminServiceGetWebhookProcedure is the fully-qualified name of the AdminService's GetWebhook RPC.
 	AdminServiceGetWebhookProcedure = "/magrathea.api.v1.AdminService/GetWebhook"
+	// AdminServiceGetBackupStatusProcedure is the fully-qualified name of the AdminService's
+	// GetBackupStatus RPC.
+	AdminServiceGetBackupStatusProcedure = "/magrathea.api.v1.AdminService/GetBackupStatus"
+	// AdminServiceRunBackupProcedure is the fully-qualified name of the AdminService's RunBackup RPC.
+	AdminServiceRunBackupProcedure = "/magrathea.api.v1.AdminService/RunBackup"
 	// AdminServiceListOwnDocumentsProcedure is the fully-qualified name of the AdminService's
 	// ListOwnDocuments RPC.
 	AdminServiceListOwnDocumentsProcedure = "/magrathea.api.v1.AdminService/ListOwnDocuments"
@@ -184,6 +189,10 @@ type AdminServiceClient interface {
 	// The webhook of the network (release 0.33, plan 41 §2.3, ADR-0068): the setting (never the secret) and the
 	// events that wait.
 	GetWebhook(context.Context, *connect.Request[v1.GetWebhookRequest]) (*connect.Response[v1.GetWebhookResponse], error)
+	// The automatic backups (release 0.37, plan 44 §3.10): the policy, the targets and their state for each user with a
+	// role (never a secret); an owner with a step-up asks the leader for a backup now.
+	GetBackupStatus(context.Context, *connect.Request[v1.GetBackupStatusRequest]) (*connect.Response[v1.GetBackupStatusResponse], error)
+	RunBackup(context.Context, *connect.Request[v1.RunBackupRequest]) (*connect.Response[v1.RunBackupResponse], error)
 	// The documents (release 0.35, plan 47 §4): for each user with a session, the documents of this device and its user,
 	// the text of a version, and the record of an acceptance or a withdrawal (signed by this device, with the session);
 	// for the reading roles, the documents and who accepted them (plan 47 §4.6).
@@ -379,6 +388,18 @@ func NewAdminServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(adminServiceMethods.ByName("GetWebhook")),
 			connect.WithClientOptions(opts...),
 		),
+		getBackupStatus: connect.NewClient[v1.GetBackupStatusRequest, v1.GetBackupStatusResponse](
+			httpClient,
+			baseURL+AdminServiceGetBackupStatusProcedure,
+			connect.WithSchema(adminServiceMethods.ByName("GetBackupStatus")),
+			connect.WithClientOptions(opts...),
+		),
+		runBackup: connect.NewClient[v1.RunBackupRequest, v1.RunBackupResponse](
+			httpClient,
+			baseURL+AdminServiceRunBackupProcedure,
+			connect.WithSchema(adminServiceMethods.ByName("RunBackup")),
+			connect.WithClientOptions(opts...),
+		),
 		listOwnDocuments: connect.NewClient[v1.ListOwnDocumentsRequest, v1.ListOwnDocumentsResponse](
 			httpClient,
 			baseURL+AdminServiceListOwnDocumentsProcedure,
@@ -443,6 +464,8 @@ type adminServiceClient struct {
 	getScimState              *connect.Client[v1.GetScimStateRequest, v1.GetScimStateResponse]
 	listPaths                 *connect.Client[v1.ListPathsRequest, v1.ListPathsResponse]
 	getWebhook                *connect.Client[v1.GetWebhookRequest, v1.GetWebhookResponse]
+	getBackupStatus           *connect.Client[v1.GetBackupStatusRequest, v1.GetBackupStatusResponse]
+	runBackup                 *connect.Client[v1.RunBackupRequest, v1.RunBackupResponse]
 	listOwnDocuments          *connect.Client[v1.ListOwnDocumentsRequest, v1.ListOwnDocumentsResponse]
 	getDocument               *connect.Client[v1.GetDocumentRequest, v1.GetDocumentResponse]
 	recordConsent             *connect.Client[v1.RecordConsentRequest, v1.RecordConsentResponse]
@@ -595,6 +618,16 @@ func (c *adminServiceClient) GetWebhook(ctx context.Context, req *connect.Reques
 	return c.getWebhook.CallUnary(ctx, req)
 }
 
+// GetBackupStatus calls magrathea.api.v1.AdminService.GetBackupStatus.
+func (c *adminServiceClient) GetBackupStatus(ctx context.Context, req *connect.Request[v1.GetBackupStatusRequest]) (*connect.Response[v1.GetBackupStatusResponse], error) {
+	return c.getBackupStatus.CallUnary(ctx, req)
+}
+
+// RunBackup calls magrathea.api.v1.AdminService.RunBackup.
+func (c *adminServiceClient) RunBackup(ctx context.Context, req *connect.Request[v1.RunBackupRequest]) (*connect.Response[v1.RunBackupResponse], error) {
+	return c.runBackup.CallUnary(ctx, req)
+}
+
 // ListOwnDocuments calls magrathea.api.v1.AdminService.ListOwnDocuments.
 func (c *adminServiceClient) ListOwnDocuments(ctx context.Context, req *connect.Request[v1.ListOwnDocumentsRequest]) (*connect.Response[v1.ListOwnDocumentsResponse], error) {
 	return c.listOwnDocuments.CallUnary(ctx, req)
@@ -676,6 +709,10 @@ type AdminServiceHandler interface {
 	// The webhook of the network (release 0.33, plan 41 §2.3, ADR-0068): the setting (never the secret) and the
 	// events that wait.
 	GetWebhook(context.Context, *connect.Request[v1.GetWebhookRequest]) (*connect.Response[v1.GetWebhookResponse], error)
+	// The automatic backups (release 0.37, plan 44 §3.10): the policy, the targets and their state for each user with a
+	// role (never a secret); an owner with a step-up asks the leader for a backup now.
+	GetBackupStatus(context.Context, *connect.Request[v1.GetBackupStatusRequest]) (*connect.Response[v1.GetBackupStatusResponse], error)
+	RunBackup(context.Context, *connect.Request[v1.RunBackupRequest]) (*connect.Response[v1.RunBackupResponse], error)
 	// The documents (release 0.35, plan 47 §4): for each user with a session, the documents of this device and its user,
 	// the text of a version, and the record of an acceptance or a withdrawal (signed by this device, with the session);
 	// for the reading roles, the documents and who accepted them (plan 47 §4.6).
@@ -867,6 +904,18 @@ func NewAdminServiceHandler(svc AdminServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(adminServiceMethods.ByName("GetWebhook")),
 		connect.WithHandlerOptions(opts...),
 	)
+	adminServiceGetBackupStatusHandler := connect.NewUnaryHandler(
+		AdminServiceGetBackupStatusProcedure,
+		svc.GetBackupStatus,
+		connect.WithSchema(adminServiceMethods.ByName("GetBackupStatus")),
+		connect.WithHandlerOptions(opts...),
+	)
+	adminServiceRunBackupHandler := connect.NewUnaryHandler(
+		AdminServiceRunBackupProcedure,
+		svc.RunBackup,
+		connect.WithSchema(adminServiceMethods.ByName("RunBackup")),
+		connect.WithHandlerOptions(opts...),
+	)
 	adminServiceListOwnDocumentsHandler := connect.NewUnaryHandler(
 		AdminServiceListOwnDocumentsProcedure,
 		svc.ListOwnDocuments,
@@ -957,6 +1006,10 @@ func NewAdminServiceHandler(svc AdminServiceHandler, opts ...connect.HandlerOpti
 			adminServiceListPathsHandler.ServeHTTP(w, r)
 		case AdminServiceGetWebhookProcedure:
 			adminServiceGetWebhookHandler.ServeHTTP(w, r)
+		case AdminServiceGetBackupStatusProcedure:
+			adminServiceGetBackupStatusHandler.ServeHTTP(w, r)
+		case AdminServiceRunBackupProcedure:
+			adminServiceRunBackupHandler.ServeHTTP(w, r)
 		case AdminServiceListOwnDocumentsProcedure:
 			adminServiceListOwnDocumentsHandler.ServeHTTP(w, r)
 		case AdminServiceGetDocumentProcedure:
@@ -1090,6 +1143,14 @@ func (UnimplementedAdminServiceHandler) ListPaths(context.Context, *connect.Requ
 
 func (UnimplementedAdminServiceHandler) GetWebhook(context.Context, *connect.Request[v1.GetWebhookRequest]) (*connect.Response[v1.GetWebhookResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.api.v1.AdminService.GetWebhook is not implemented"))
+}
+
+func (UnimplementedAdminServiceHandler) GetBackupStatus(context.Context, *connect.Request[v1.GetBackupStatusRequest]) (*connect.Response[v1.GetBackupStatusResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.api.v1.AdminService.GetBackupStatus is not implemented"))
+}
+
+func (UnimplementedAdminServiceHandler) RunBackup(context.Context, *connect.Request[v1.RunBackupRequest]) (*connect.Response[v1.RunBackupResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.api.v1.AdminService.RunBackup is not implemented"))
 }
 
 func (UnimplementedAdminServiceHandler) ListOwnDocuments(context.Context, *connect.Request[v1.ListOwnDocumentsRequest]) (*connect.Response[v1.ListOwnDocumentsResponse], error) {

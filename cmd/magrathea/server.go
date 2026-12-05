@@ -198,6 +198,7 @@ func serverRun(fs *flag.FlagSet, x cmdIO) func() int {
 	dnsPort := fs.Int("dns-port", 53, "port of the stub resolver on the overlay addresses")
 	oidcPublic := fs.Bool("oidc-public-only", false, "connect to an IdP only at a public address: not to the loopback, "+
 		"private, link-local or shared addresses, and not through a proxy")
+	spool := fs.String("backup-spool", "", "the spool `dir`ectory of the automatic backups (a spool target; empty: none)")
 	return func() int {
 		log, err := logFlags.logger(stderr)
 		if err != nil {
@@ -213,7 +214,7 @@ func serverRun(fs *flag.FlagSet, x cmdIO) func() int {
 		defer stop()
 		server.Version = Version
 		o := servernode.RunOptions{Logger: log, MetricsListen: *metrics, AuditSyslog: *auditSyslog, SignerSocket: *signerSocket,
-			MetricsToken: token, NoDNS: !*dns, DNSPort: *dnsPort, OidcPublicOnly: *oidcPublic}
+			MetricsToken: token, NoDNS: !*dns, DNSPort: *dnsPort, OidcPublicOnly: *oidcPublic, BackupSpool: *spool}
 		if err := testCAOptions(&o); err != nil {
 			log.Error("test options", "error", err)
 			return 2

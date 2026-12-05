@@ -185,6 +185,12 @@ func installMain(fs *flag.FlagSet, x cmdIO) func() int {
 		if err := run("systemd-sysusers", filepath.Join(sysusersDir, "magrathea.conf")); err != nil {
 			return fail(err)
 		}
+		// The spool folder of the automatic backups (plan 44 §3.6): the unit of the server writes into it.
+		if *server {
+			if err := run("install", "-d", "-o", "magrathea", "-g", "magrathea-backup", "-m", "2750", backupSpool); err != nil {
+				return fail(err)
+			}
+		}
 		// The state directory exists before the first join (the units make it too, with the same owner and mode).
 		if err := run("install", "-d", "-o", "magrathea", "-g", "magrathea", "-m", "0750", stateDir); err != nil {
 			return fail(err)
@@ -628,3 +634,6 @@ func installEdge(stdout io.Writer, fail func(error) int, fix func([]byte) []byte
 		"sudo systemctl start magrathea-edge\n", filepath.Join(confDir, "edge.yaml"))
 	return 0
 }
+
+// backupSpool is the spool folder of the automatic backups of a server node (contrib/systemd/magrathea-server.service).
+const backupSpool = "/var/lib/magrathea-backup"

@@ -289,6 +289,11 @@ in
         default = false;
         description = "The node connects to an IdP only at a public address: not to the loopback, private, link-local or shared addresses, and not through a proxy (S-20).";
       };
+      backupSpool = lib.mkOption {
+        type = lib.types.nullOr lib.types.str;
+        default = "/var/lib/magrathea-backup";
+        description = "The spool folder of the automatic backups (a spool target, plan 44): mode 2750, the group magrathea-backup (an external tool in this group takes the files); null: none.";
+      };
     };
     # The edge (release 0.22, plan 32 §4 and §12.5): the public component of the networks of an organization.
     edge = {
@@ -581,7 +586,11 @@ in
       })
 
       (lib.mkIf cfg.server.enable {
-        systemd.tmpfiles.rules = [ "d ${cfg.server.dataDir} 0750 magrathea magrathea -" ];
+        systemd.tmpfiles.rules = [
+          "d ${cfg.server.dataDir} 0750 magrathea magrathea -"
+        ]
+        ++ lib.optional (cfg.server.backupSpool != null) "d ${cfg.server.backupSpool} 2750 magrathea magrathea-backup -";
+        users.groups.magrathea-backup = { };
         # The signer (ADR-0049): its own user; the user of the server node may use its socket.
         users.groups.magrathea-signer = { };
         users.users.magrathea-signer = {
@@ -642,7 +651,7 @@ in
                 lib.optionalString (!cfg.server.dns) " -dns=false"
               }${lib.optionalString (cfg.server.auditSyslog != "") " -audit-syslog '${cfg.server.auditSyslog}'"}${
                 lib.optionalString cfg.server.oidcPublicOnly " -oidc-public-only"
-              }"
+              }${lib.optionalString (cfg.server.backupSpool != null) " -backup-spool ${cfg.server.backupSpool}"}"
               null
               cfg.server.dataDir
             )
@@ -652,6 +661,11 @@ in
               serviceConfig.CapabilityBoundingSet = [ "CAP_NET_BIND_SERVICE" ];
               # ADR-0063: an old voter after a recovery stops with 78 until `magrathea server rejoin`.
               serviceConfig.RestartPreventExitStatus = [ 78 ];
+              # The spool folder of the automatic backups (plan 44 §3.6).
+              serviceConfig.ReadWritePaths = [
+                cfg.server.dataDir
+              ]
+              ++ lib.optional (cfg.server.backupSpool != null) cfg.server.backupSpool;
               # The path unit does not start it again while the marker exists.
               unitConfig.ConditionPathExists = "!${cfg.server.dataDir}/stale-voter";
               # The keys are in the signer process (ADR-0049).

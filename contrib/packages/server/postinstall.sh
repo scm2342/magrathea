@@ -6,6 +6,8 @@
 set -e
 systemd-sysusers /usr/lib/sysusers.d/magrathea.conf
 install -d -o magrathea -g magrathea -m 0750 /var/lib/magrathea-server
+# The spool folder of the automatic backups (plan 44 §3.6): an external tool in the group magrathea-backup takes the files.
+install -d -o magrathea -g magrathea-backup -m 2750 /var/lib/magrathea-backup
 [ -d /run/systemd/system ] || exit 0
 systemctl daemon-reload
 first=no

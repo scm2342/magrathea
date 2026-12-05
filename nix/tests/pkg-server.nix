@@ -98,6 +98,8 @@
             guest_succeed(host, "! systemctl is-active --quiet magrathea-agent")
             guest_succeed(host, "! systemctl is-enabled --quiet magrathea-agent.path")
             guest_succeed(host, "test -d /var/lib/magrathea-server && getent passwd magrathea-signer")
+            # Plan 44 §3.6: the spool folder of the automatic backups.
+            assert guest_succeed(host, "stat -c '%a %U %G' /var/lib/magrathea-backup").strip() == "2750 magrathea magrathea-backup"
             # The packages of the role: `magrathea install -server` refuses the host.
             rc, out = guest_execute(host, "/usr/bin/magrathea install -server 2>&1")
             print(out)

@@ -2,6 +2,7 @@ package fsm
 
 import (
 	"bytes"
+	"strings"
 	"testing"
 	"time"
 
@@ -279,4 +280,111 @@ func (n *adminNet) netID() string {
 		n.t.Fatal(err)
 	}
 	return id
+}
+
+// recordBackup is a RECORD_BACKUP of the node at the time of the test.
+func (n *adminNet) recordBackup(p *raftv1.RecordBackup) []byte {
+	if p.TimeMs == 0 {
+		p.TimeMs = n.now
+	}
+	return n.nodeCommand(n.f.node, n.nodeID(), raftv1.CommandType_COMMAND_TYPE_RECORD_BACKUP, p)
+}
+
+// events returns the number of the webhook events of the kind.
+func (n *adminNet) events(kind string) int {
+	var c int
+	_ = n.db.QueryRow(`SELECT count(*) FROM webhook_events WHERE kind = ?`, kind).Scan(&c)
+	return c
+}
+
+// TestRecordBackup (plan 44 §3.5, §3.9): the records of an active voter for an applied target; the newest good
+// upload and the last 50 records stay; the event backup.failed after a good upload, then at most each 24 hours; the
+// check of a second node gives alert.backup_missing; RECORD_ALERT alert.backup_stale names the target.
+func TestRecordBackup(t *testing.T) {
+	const hour = int64(3600_000)
+	n := newAdminNet(t)
+	n.enableAll()
+	if _, err := n.db.Exec(`INSERT INTO webhooks (network_id, url, events, sealed_secret, set_ms, sealed_url)
+		SELECT id, 'https://hooks.example.com', '', x'04', 1, x'05' FROM networks`); err != nil {
+		t.Fatal(err)
+	}
+	spool := &raftv1.BackupTarget{Id: newID(t, ids.BackupTarget, n.f.now), Name: "spool", Kind: TargetSpool}
+	s3 := n.s3Target("s3")
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(&raftv1.SetBackupTarget{Target: spool}, &raftv1.SetBackupTarget{Target: s3}), nil)))
+	ok := func(id, obj string) *raftv1.RecordBackup {
+		return &raftv1.RecordBackup{TargetId: id, Kind: RecordUpload, Result: "ok", Revision: 3, LastIndex: 40,
+			CheckpointIndex: 38, Object: obj, Size: 1234, Sha256: make([]byte, 32)}
+	}
+	failed := func(id, reason string) *raftv1.RecordBackup {
+		return &raftv1.RecordBackup{TargetId: id, Kind: RecordUpload, Result: "failed", Reason: reason}
+	}
+	// Refused: a target that waits, an unknown one, a check of the spool, an unknown reason, a good record without
+	// an object, a text in the object name.
+	wantReject(t, n.apply(n.recordBackup(ok(s3.Id, "x.mgbackup"))), "no applied target")
+	wantReject(t, n.apply(n.recordBackup(ok("bkt_x", "x.mgbackup"))), "no applied target")
+	wantReject(t, n.apply(n.recordBackup(&raftv1.RecordBackup{TargetId: spool.Id, Kind: RecordCheck, Result: "ok",
+		Object: "x.mgbackup"})), "spool")
+	wantReject(t, n.apply(n.recordBackup(failed(spool.Id, "the server said: no"))), "reason")
+	wantReject(t, n.apply(n.recordBackup(ok(spool.Id, ""))), "without an object")
+	wantReject(t, n.apply(n.recordBackup(ok(spool.Id, "a b?.mgbackup"))), "object name")
+	wantReject(t, n.apply(n.recordBackup(&raftv1.RecordBackup{TargetId: spool.Id, Kind: RecordUpload, Result: "ok",
+		Object: "x.mgbackup", TimeMs: n.now + 10*hour})), "tolerance")
+
+	// The first failure gives backup.failed, the next ones in 24 hours do not; after a good upload, again.
+	mustApply(t, n.apply(n.recordBackup(failed(spool.Id, "refused"))))
+	mustApply(t, n.apply(n.recordBackup(failed(spool.Id, "refused"))))
+	if c := n.events(EventBackupFailed); c != 1 {
+		t.Fatalf("backup.failed after two failures: %d", c)
+	}
+	n.now += 25 * hour
+	mustApply(t, n.apply(n.recordBackup(failed(spool.Id, "refused"))))
+	mustApply(t, n.apply(n.recordBackup(ok(spool.Id, "home-1.mgbackup"))))
+	mustApply(t, n.apply(n.recordBackup(failed(spool.Id, "server"))))
+	if c := n.events(EventBackupFailed); c != 3 {
+		t.Fatalf("backup.failed after 24 hours and after a good upload: %d", c)
+	}
+	// 55 more failures: the last 50 records and the newest good upload stay.
+	for range 55 {
+		mustApply(t, n.apply(n.recordBackup(failed(spool.Id, "connect"))))
+	}
+	recs, err := BackupRecords(t.Context(), n.db, n.netID(), spool.Id)
+	good, has, err2 := LastGoodBackup(t.Context(), n.db, n.netID(), spool.Id)
+	if err != nil || err2 != nil || len(recs) != 51 || !has || good.Object != "home-1.mgbackup" || good.NodeID != n.nodeID() {
+		t.Fatalf("the records: %d, the good one %+v %v, %v %v", len(recs), good, has, err, err2)
+	}
+
+	// The check of a second node: missing gives alert.backup_missing.
+	mustApply(t, n.apply(n.backupStep(n.now+(73-25)*hour+25*hour)))
+	mustApply(t, n.apply(n.recordBackup(ok(s3.Id, "magrathea/home-1.mgbackup"))))
+	mustApply(t, n.apply(n.recordBackup(&raftv1.RecordBackup{TargetId: s3.Id, Kind: RecordCheck, Result: "failed",
+		Reason: ReasonMissing, Object: "magrathea/home-1.mgbackup"})))
+	if c := n.events(EventBackupMissing); c != 1 {
+		t.Fatalf("alert.backup_missing: %d", c)
+	}
+	// The stale alert of a node names the target.
+	mustApply(t, n.apply(n.nodeCommand(n.f.node, n.nodeID(), raftv1.CommandType_COMMAND_TYPE_RECORD_ALERT,
+		&raftv1.RecordAlert{Kind: EventBackupStale, TimeMs: n.now, ObjectId: s3.Id})))
+	var objects string
+	if err := n.db.QueryRow(`SELECT objects FROM webhook_events WHERE kind = ?`, EventBackupStale).Scan(&objects); err != nil ||
+		!strings.Contains(objects, `"type":"backup_target"`) {
+		t.Fatalf("alert.backup_stale: %q %v", objects, err)
+	}
+	// REQUEST_BACKUP (admin backup run): only for an active owner.
+	admin := n.addUser("carol", "admin")
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(&raftv1.SetUserState{UserId: n.owner.user, State: "active"},
+		&raftv1.SetUserState{UserId: admin.user, State: "active"}), nil)))
+	req := func(user string) []byte {
+		return n.nodeCommand(n.f.node, n.nodeID(), raftv1.CommandType_COMMAND_TYPE_REQUEST_BACKUP,
+			&raftv1.RequestBackup{TimeMs: n.now, UserId: user})
+	}
+	wantReject(t, n.apply(req(admin.user)), "not an active owner")
+	mustApply(t, n.apply(req(n.owner.user)))
+	if ms, err := BackupRunMs(t.Context(), n.db, n.netID()); err != nil || ms != n.now {
+		t.Fatalf("the request: %d %v", ms, err)
+	}
+	// The removal of a target removes its records.
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(&raftv1.RemoveBackupTarget{Id: spool.Id}), nil)))
+	if recs, _ := BackupRecords(t.Context(), n.db, n.netID(), spool.Id); len(recs) != 0 {
+		t.Fatalf("records after the removal: %d", len(recs))
+	}
 }

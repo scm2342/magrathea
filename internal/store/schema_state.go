@@ -1146,6 +1146,29 @@ var stateMigrations = []Migration{
 		`ALTER TABLE networks ADD COLUMN backup_waiting_ms INTEGER NOT NULL DEFAULT 259200000`,
 		`ALTER TABLE networks ADD COLUMN backup_step_ms INTEGER NOT NULL DEFAULT 0`,
 	)},
+	// Release 0.37 (plan 44 §3.5): the records of the uploads and of the checks of a second node (the newest good
+	// upload of each target and the last 50 records), and the time of the last event backup.failed of a target.
+	{Version: 60, Name: "backup records", Up: execAll(
+		`CREATE TABLE backup_records (
+			network_id       TEXT NOT NULL REFERENCES networks (id),
+			target_id        TEXT NOT NULL,
+			seq              INTEGER NOT NULL,
+			kind             TEXT NOT NULL CHECK (kind IN ('upload', 'check')),
+			result           TEXT NOT NULL CHECK (result IN ('ok', 'failed')),
+			reason           TEXT NOT NULL DEFAULT '',
+			revision         INTEGER NOT NULL,
+			last_index       INTEGER NOT NULL,
+			checkpoint_index INTEGER NOT NULL,
+			time_ms          INTEGER NOT NULL,
+			node_id          TEXT NOT NULL,
+			object           TEXT NOT NULL DEFAULT '',
+			size             INTEGER NOT NULL DEFAULT 0,
+			sha256           BLOB,
+			PRIMARY KEY (network_id, target_id, seq)
+		) STRICT`,
+		`ALTER TABLE backup_targets ADD COLUMN failed_event_ms INTEGER NOT NULL DEFAULT 0`,
+		`ALTER TABLE networks ADD COLUMN backup_run_ms INTEGER NOT NULL DEFAULT 0`,
+	)},
 }
 
 // looserCheck replaces the text of a CHECK in the schema of a table with a less strict CHECK (writable_schema).

@@ -723,6 +723,14 @@ func op(m proto.Message) *raftv1.Operation {
 		return &raftv1.Operation{Op: &raftv1.Operation_CreateUser{CreateUser: v}}
 	case *raftv1.SetPresence:
 		return &raftv1.Operation{Op: &raftv1.Operation_SetPresence{SetPresence: v}}
+	case *raftv1.SetUserState:
+		return &raftv1.Operation{Op: &raftv1.Operation_SetUserState{SetUserState: v}}
+	case *raftv1.SetBackupRecipients:
+		return &raftv1.Operation{Op: &raftv1.Operation_SetBackupRecipients{SetBackupRecipients: v}}
+	case *raftv1.SetBackupPolicy:
+		return &raftv1.Operation{Op: &raftv1.Operation_SetBackupPolicy{SetBackupPolicy: v}}
+	case *raftv1.SetBackupTarget:
+		return &raftv1.Operation{Op: &raftv1.Operation_SetBackupTarget{SetBackupTarget: v}}
 	case *raftv1.PutIdp:
 		return &raftv1.Operation{Op: &raftv1.Operation_PutIdp{PutIdp: v}}
 	case *raftv1.RemoveIdp:

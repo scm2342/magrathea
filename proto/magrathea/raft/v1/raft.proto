@@ -79,6 +79,8 @@ enum CommandType {
   COMMAND_TYPE_RECORD_CONSENT = 53; // release 0.35 (plan 47 §4.2, ADR-0077): an acceptance or a withdrawal of a document
   COMMAND_TYPE_CONSENT_STEP = 54; // release 0.35 (plan 47 §4.4): the gate of the documents, at the time of the voters
   COMMAND_TYPE_BACKUP_STEP = 55; // release 0.37 (plan 44 §3.3): the end of the waiting times, at the time of the voters
+  COMMAND_TYPE_RECORD_BACKUP = 56; // release 0.37 (plan 44 §3.5, §3.9): an upload to a target, or the check of a second node
+  COMMAND_TYPE_REQUEST_BACKUP = 57; // release 0.37 (plan 44 §3.5): admin backup run, for the leader
 }
 
 // A change set (plans/11, plans/16). Signed by the author (purpose "change-set").
@@ -1397,6 +1399,29 @@ message SetBackupPolicy {
 // statement of the voters.
 message BackupStep {
   magrathea.sign.v1.Signed freshness = 1;
+}
+
+// RecordBackup (the payload of RECORD_BACKUP, plan 44 §3.5): the result of an upload of the leader, or of the check of
+// a second node (§3.9). Signed by an active voter. No text of the target: only a fixed reason (P-10).
+message RecordBackup {
+  string target_id = 1;
+  string kind = 2; // upload, check
+  string result = 3; // ok, failed
+  string reason = 4; // failed: connect, tls, auth, refused, server, credentials, size, attestations, missing (a check)
+  uint64 revision = 5;
+  uint64 last_index = 6;
+  uint64 checkpoint_index = 7;
+  int64 time_ms = 8;
+  string object = 9; // the object name on the target
+  uint64 size = 10;
+  bytes sha256 = 11; // of the file
+}
+
+// RequestBackup (the payload of REQUEST_BACKUP): a node asks the leader for an automatic backup now (admin backup run
+// of an owner with a step-up on that node). The leader sends to each target whose newest record is older.
+message RequestBackup {
+  int64 time_ms = 1;
+  string user_id = 2; // the owner
 }
 
 // SealedBackupSecret is the secret of a backup target, sealed to the new credential key (RotateCredentialKey).

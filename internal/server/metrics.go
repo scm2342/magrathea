@@ -10,6 +10,7 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/prometheus/client_golang/prometheus"
+	"github.com/scm2342/magrathea/internal/fsm"
 	"google.golang.org/protobuf/reflect/protoreflect"
 	"google.golang.org/protobuf/reflect/protoregistry"
 )
@@ -32,6 +33,9 @@ type metrics struct {
 	postureLog *prometheus.CounterVec   // result
 	audit      *prometheus.CounterVec   // result of the local write (ok, error)
 	exported   *prometheus.CounterVec   // sink, result: audit events exported (ok), failed sends (error)
+	// The automatic backups of the leader (plan 44 §3.8): uploads by target and result, the size of the last file.
+	backupUploads *prometheus.CounterVec
+	backupSize    *prometheus.GaugeVec
 }
 
 func newMetrics(reg prometheus.Registerer, s *Server) *metrics {
@@ -70,7 +74,13 @@ func newMetrics(reg prometheus.Registerer, s *Server) *metrics {
 		audit: prometheus.NewCounterVec(prometheus.CounterOpts{Name: "magrathea_audit_events_total",
 			Help: "Audit events written to the local audit log, by result (error: the event is only in the log)."},
 			[]string{"result"}),
+		backupUploads: prometheus.NewCounterVec(prometheus.CounterOpts{Name: "magrathea_backup_uploads_total",
+			Help: "Uploads of the automatic backups of this node (the leader), by target and result (ok, failed)."},
+			[]string{"target", "result"}),
+		backupSize: prometheus.NewGaugeVec(prometheus.GaugeOpts{Name: "magrathea_backup_size_bytes",
+			Help: "The size of the last good backup file of this node, by target."}, []string{"target"}),
 	}
+	reg.MustRegister(m.backupUploads, m.backupSize)
 	reg.MustRegister(m.requests, m.duration, m.certs, m.enrolls, m.renewals, m.queued, m.logins, m.limited, m.alerts, m.webhooks, m.issueLog,
 		m.auditLog, m.postureLog, m.audit, m.exported, &stateCollector{s})
 	return m
@@ -175,6 +185,14 @@ var (
 		"Seconds since the state of this node was confirmed current (plans/08 G3).", nil, nil)
 	auditAgeDesc = prometheus.NewDesc("magrathea_audit_log_oldest_unreplicated_seconds",
 		"Age of the oldest entry of the local audit log that is not replicated yet (0: none).", nil, nil)
+	// The automatic backups (plan 44 §3.8), from the state of each node: a leader that stops the backups does not stop
+	// the alert.
+	backupLastDesc = prometheus.NewDesc("magrathea_backup_last_success_timestamp_seconds",
+		"The time of the newest good backup of each target (0: none).", []string{"target"}, nil)
+	backupMaxAgeDesc = prometheus.NewDesc("magrathea_backup_max_age_seconds",
+		"The maximum age of the policy of the automatic backups (0: the automatic backups are off).", nil, nil)
+	backupTargetsDesc = prometheus.NewDesc("magrathea_backup_targets",
+		"The backup targets by state (active, credentials-missing, pending).", []string{"state"}, nil)
 )
 
 func (c *stateCollector) Describe(ch chan<- *prometheus.Desc) {
@@ -197,6 +215,9 @@ func (c *stateCollector) Describe(ch chan<- *prometheus.Desc) {
 	ch <- localRevDesc
 	ch <- featureLackingDesc
 	ch <- featureDeadlineDesc
+	ch <- backupLastDesc
+	ch <- backupMaxAgeDesc
+	ch <- backupTargetsDesc
 }
 
 func (c *stateCollector) Collect(ch chan<- prometheus.Metric) {
@@ -210,6 +231,7 @@ func (c *stateCollector) Collect(ch chan<- prometheus.Metric) {
 		ch <- prometheus.MustNewConstMetric(caWaitingDesc, prometheus.GaugeValue, float64(waiting))
 	}
 	ch <- prometheus.MustNewConstMetric(stalenessDesc, prometheus.GaugeValue, s.staleness().Seconds())
+	s.collectBackups(ctx, ch)
 	if open, err := s.locallyRevoked(ctx); err == nil {
 		ch <- prometheus.MustNewConstMetric(localRevDesc, prometheus.GaugeValue, float64(len(open)))
 	}
@@ -313,5 +335,45 @@ func (s *Server) collectFleet(ctx context.Context, ch chan<- prometheus.Metric) 
 			age = float64(now-oldest.Int64) / 1000
 		}
 		ch <- prometheus.MustNewConstMetric(oldestProposalDesc, prometheus.GaugeValue, age)
+	}
+}
+
+// collectBackups are the gauges of the automatic backups (plan 44 §3.8).
+func (s *Server) collectBackups(ctx context.Context, ch chan<- prometheus.Metric) {
+	n, err := s.network(ctx)
+	if err != nil {
+		return
+	}
+	pol, err := fsm.LoadBackupPolicy(ctx, s.cfg.State, n.id)
+	if err != nil {
+		return // a state before the migration of the backups
+	}
+	maxAge := 0.0
+	if pol.Enabled {
+		maxAge = float64(pol.MaxAgeMs) / 1000
+	}
+	ch <- prometheus.MustNewConstMetric(backupMaxAgeDesc, prometheus.GaugeValue, maxAge)
+	targets, err := fsm.BackupTargets(ctx, s.cfg.State, n.id)
+	if err != nil {
+		return
+	}
+	states := map[string]int{"active": 0, "credentials-missing": 0, "pending": 0}
+	for _, t := range targets {
+		states[t.State]++
+		last := 0.0
+		if good, ok, err := fsm.LastGoodBackup(ctx, s.cfg.State, n.id, t.Target.GetId()); err == nil && ok {
+			last = float64(good.TimeMs) / 1000
+		}
+		ch <- prometheus.MustNewConstMetric(backupLastDesc, prometheus.GaugeValue, last, t.Target.GetName())
+	}
+	if pend, err := fsm.PendingActivations(ctx, s.cfg.State, n.id); err == nil {
+		for _, p := range pend {
+			if p.ObjectType == "backup_target" {
+				states["pending"]++
+			}
+		}
+	}
+	for st, c := range states {
+		ch <- prometheus.MustNewConstMetric(backupTargetsDesc, prometheus.GaugeValue, float64(c), st)
 	}
 }

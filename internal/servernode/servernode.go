@@ -330,6 +330,7 @@ type network struct {
 	limits          *server.Limits     // RunOptions.Limits
 	guarded         bool               // the keys are in the signer process (its guard checks the entitlements)
 	oidcPublicOnly  bool               // RunOptions.OidcPublicOnly
+	backupSpool     string             // RunOptions.BackupSpool
 	keys            signer.Keys        // the keys of the node, opened by RunWith
 }
 
@@ -439,6 +440,7 @@ func open(ctx context.Context, dir string, cfg NodeConfig, bootstrap bool, log *
 		Raft: rt.raft, APIPort: cfg.APIPort, Logger: log, APIEndpoints: cfg.APIEndpoints, NodeCert: nodeCert, CAOverlap: nw.overlap(),
 		CredentialPub: credPub, CredentialPriv: credPriv, Registry: reg, Limits: nw.testLimits(), Guarded: nw != nil && nw.guarded,
 		OidcPublicOnly: nw != nil && nw.oidcPublicOnly,
+		BackupSpool:    nw.spool(),
 		SignerState:    signerState(rt.keys),
 		Fresh:          func() time.Time { return time.UnixMilli(rt.freshAt.Load()) },
 		Recheck: func() bool {
@@ -607,6 +609,8 @@ type RunOptions struct {
 	// AuditSyslog: the syslog target of the audit events of this node (internal/auditexport: tls://host:port, or
 	// tcp://, udp:// to the loopback, unix://path); empty: none.
 	AuditSyslog string
+	// BackupSpool is the spool folder of the automatic backups (plan 44 §3.6); empty: none.
+	BackupSpool string
 	// OidcPublicOnly: the node connects to an IdP only at a public address (S-20): not to the loopback, a private,
 	// link-local, shared (100.64.0.0/10) or unspecified address, and not through a proxy.
 	OidcPublicOnly bool
@@ -707,7 +711,7 @@ func runOnce(ctx context.Context, dir string, o RunOptions) error {
 	dialer := &cluster.Dialer{Cert: cert, Peers: peers}
 	trans := raft.NewNetworkTransportWithConfig(&raft.NetworkTransportConfig{Stream: mux.StreamLayer(dialer), MaxPool: 3,
 		Timeout: 10 * time.Second, ServerAddressProvider: cluster.IDProvider{}})
-	rt, err := open(ctx, dir, cfg, false, log, reg, &network{trans: trans, cert: cert, keys: keys, checkpointEvery: o.CheckpointEvery, tune: o.RaftTune, segmentSize: o.RaftSegmentSize, caOverlap: o.CAOverlap, limits: o.Limits, guarded: o.SignerSocket != "", oidcPublicOnly: o.OidcPublicOnly,
+	rt, err := open(ctx, dir, cfg, false, log, reg, &network{trans: trans, cert: cert, keys: keys, checkpointEvery: o.CheckpointEvery, tune: o.RaftTune, segmentSize: o.RaftSegmentSize, caOverlap: o.CAOverlap, limits: o.Limits, guarded: o.SignerSocket != "", oidcPublicOnly: o.OidcPublicOnly, backupSpool: o.BackupSpool,
 		forward: func(ctx context.Context, leader string, entry []byte) (fsm.Result, error) {
 			r, err := dialer.Forward(ctx, leader, entry)
 			if err == nil && r.Error != "" {
@@ -957,6 +961,12 @@ func runOnce(ctx context.Context, dir string, o RunOptions) error {
 			log.Warn("webhook", "error", err)
 		}
 		wcancel()
+		// The automatic backups (release 0.37, plan 44 §3.5): the leader uploads in the background; each node checks.
+		bctx, bcancel := context.WithTimeout(ctx, 50*time.Second)
+		if err := rt.srv.BackupAutoStep(bctx, rt.raft.IsLeader()); err != nil && ctx.Err() == nil {
+			log.Warn("automatic backup", "error", err)
+		}
+		bcancel()
 		leaseSize := rt.cfg.IPLeaseSize
 		if leaseSize <= 0 {
 			leaseSize = 64
@@ -1482,4 +1492,12 @@ func signerState(k signer.Keys) func(context.Context) (string, error) {
 		return c.GuardStatus
 	}
 	return nil
+}
+
+// spool is the spool folder of the backups (nil: none).
+func (nw *network) spool() string {
+	if nw == nil {
+		return ""
+	}
+	return nw.backupSpool
 }

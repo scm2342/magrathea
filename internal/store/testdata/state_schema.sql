@@ -41,6 +41,25 @@ CREATE UNIQUE INDEX audit_events_seq ON audit_events (network_id, seq) WHERE seq
 -- index audit_events_time
 CREATE INDEX audit_events_time ON audit_events (network_id, time_ms);
 
+-- table backup_records
+CREATE TABLE backup_records (
+			network_id       TEXT NOT NULL REFERENCES networks (id),
+			target_id        TEXT NOT NULL,
+			seq              INTEGER NOT NULL,
+			kind             TEXT NOT NULL CHECK (kind IN ('upload', 'check')),
+			result           TEXT NOT NULL CHECK (result IN ('ok', 'failed')),
+			reason           TEXT NOT NULL DEFAULT '',
+			revision         INTEGER NOT NULL,
+			last_index       INTEGER NOT NULL,
+			checkpoint_index INTEGER NOT NULL,
+			time_ms          INTEGER NOT NULL,
+			node_id          TEXT NOT NULL,
+			object           TEXT NOT NULL DEFAULT '',
+			size             INTEGER NOT NULL DEFAULT 0,
+			sha256           BLOB,
+			PRIMARY KEY (network_id, target_id, seq)
+		) STRICT;
+
 -- table backup_targets
 CREATE TABLE backup_targets (
 			id            TEXT PRIMARY KEY,
@@ -50,7 +69,7 @@ CREATE TABLE backup_targets (
 			config        BLOB NOT NULL,
 			sealed_secret BLOB,
 			state         TEXT NOT NULL CHECK (state IN ('active', 'credentials-missing')),
-			set_ms        INTEGER NOT NULL,
+			set_ms        INTEGER NOT NULL, failed_event_ms INTEGER NOT NULL DEFAULT 0,
 			UNIQUE (network_id, name)
 		) STRICT;
 
@@ -589,7 +608,7 @@ CREATE TABLE networks (
 			CHECK (pending_expiry_ms >= 86400000), restricted_for_users INTEGER NOT NULL DEFAULT 0
 			CHECK (restricted_for_users IN (0, 1)), device_expiry_step_ms INTEGER NOT NULL DEFAULT 0, debug_allowed INTEGER NOT NULL DEFAULT 1 CHECK (debug_allowed IN (0, 1)), presence INTEGER NOT NULL DEFAULT 1 CHECK (presence IN (0, 1)), identity_rules TEXT NOT NULL DEFAULT '', request_access INTEGER NOT NULL DEFAULT 0 CHECK (request_access IN (0, 1)), oidc_role_device TEXT NOT NULL DEFAULT 'role-waits'
 			CHECK (oidc_role_device IN ('role-waits', 'device-waits', 'none')), path_reports INTEGER NOT NULL DEFAULT 0 CHECK (path_reports IN (0, 1)), path_history_ms INTEGER NOT NULL DEFAULT 0 CHECK (path_history_ms >= 0), idle_user_ms INTEGER NOT NULL DEFAULT 2592000000 CHECK (idle_user_ms >= 0), idle_service_ms INTEGER NOT NULL DEFAULT 0 CHECK (idle_service_ms >= 0), confirm_user_ms INTEGER NOT NULL DEFAULT 15552000000 CHECK (confirm_user_ms >= 0), confirm_service_ms INTEGER NOT NULL DEFAULT 0 CHECK (confirm_service_ms >= 0), idle_start_ms INTEGER NOT NULL DEFAULT 0 CHECK (idle_start_ms >= 0), consent_step_ms INTEGER NOT NULL DEFAULT 0, oidc_local_credentials TEXT NOT NULL DEFAULT 'permitted'
-			CHECK (oidc_local_credentials IN ('refused', 'permitted')), backup_enabled INTEGER NOT NULL DEFAULT 0, backup_interval_ms INTEGER NOT NULL DEFAULT 86400000, backup_max_age_ms INTEGER NOT NULL DEFAULT 172800000, backup_waiting_ms INTEGER NOT NULL DEFAULT 259200000, backup_step_ms INTEGER NOT NULL DEFAULT 0) STRICT;
+			CHECK (oidc_local_credentials IN ('refused', 'permitted')), backup_enabled INTEGER NOT NULL DEFAULT 0, backup_interval_ms INTEGER NOT NULL DEFAULT 86400000, backup_max_age_ms INTEGER NOT NULL DEFAULT 172800000, backup_waiting_ms INTEGER NOT NULL DEFAULT 259200000, backup_step_ms INTEGER NOT NULL DEFAULT 0, backup_run_ms INTEGER NOT NULL DEFAULT 0) STRICT;
 
 -- table node_cas
 CREATE TABLE node_cas (

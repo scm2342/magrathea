@@ -448,7 +448,7 @@ func (c *changeSet) removeBackupTarget(ctx context.Context, o *raftv1.RemoveBack
 	if n1+n2 == 0 {
 		return reject("RemoveBackupTarget: no target %s", o.GetId())
 	}
-	return nil
+	return c.exec(ctx, `DELETE FROM backup_records WHERE network_id = ? AND target_id = ?`, c.net.id, o.GetId())
 }
 
 // cancelBackupTarget is operation 86 (medium): each active owner alone cancels a change that waits (§3.3). A target
