@@ -560,6 +560,34 @@ The owner decided the questions on 2026-12-04, as recommended (plan 06):
   the service devices.
 - The reason of a break-glass approval (§7.3, question 342): ADR-0077 adds the condition to ADR-0035.
 
+## The review of 2026-12-05 (steps c to g; release 0.40 or 0.41, questions 382 to 386)
+
+- The schema of release 0.35 is only for the acknowledgements of users: `documents.kind` has a CHECK (a new table in a
+  migration), `consent_records.user_id` is required (a service device has no user), `PutDocument` and
+  `DocumentVersion` have no kind and no limits, and `consent.Hash` does not have the generator (the clients and the app
+  of 0.35 check the hash again: a gate for each frontend).
+- The acceptance of a device grant: a new call of the agent service that the agent signs after its local
+  authorization (`RecordConsent` is in the admin service with the session of the user, S-70); `Acceptance` gets the
+  kind of the accepter and the end. The polkit action `org.magrathea.agent.grant` is new; never through the path of the
+  NetworkManager plugin (root with `for_user`, S-132); the rule on macOS (question 380).
+- The debug grant (step d): the refusal of S-01 (`internal/fsm/debug.go`) and the place in the agent (`DebugState`,
+  `debugConsent`); the grant has at most 24 hours (shorter than `MaxDebugSession`, 7 days); "only owners approve" comes
+  with plan 44 in 0.37 (`check/owner-approval`).
+- The holder of a backup key (§7.4): a field in `SetBackupRecipients`, added with plan 44 in 0.37.
+- Guest documents through the edge: the bundle of the edge and `RecordAccessRequest` get the hashes; without them (an
+  old edge), the activation keeps the user in `notice`.
+- The privacy notice is also made in the steps that activate (the targets of plan 44, `CONSENT_STEP`), not only in
+  change sets.
+- Locked settings: the grant lists only the locks that an admin set, not the keys that are always locked
+  (`exit.mode`, `exit.nodes`, `listen.*`).
+- Exist already: the webhook event `consent.restricted` and the metric `magrathea_consent_restricted_devices`; still
+  missing: `magrathea_consent_missing`, `role.lapsed`, the alert `MagratheaConsentDeadline`.
+- The gaps: the operations of steps f and g (confirm an access review, bring back a lapsed role) with their risk
+  classes; a deterministic resolver of `exit.mode` for each device in the state machine (the exit notice); the VM test
+  `debug-mode` gets the grant (no new test).
+- The order with plan 43: one table of the numbers first; 43 a to d; 47 d; 47 c; a security round; 43 e, f; 43 g, h;
+  47 e; the security round of the release (question 383: 47 f and g in 0.41).
+
 ## 14. Related
 
 - Questions 326 to 328, and C1 to C3 (§13); IDEA-0038.

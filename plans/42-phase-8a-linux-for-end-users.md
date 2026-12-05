@@ -245,6 +245,32 @@ EOF" (also the tray of the releases 0.33 to 0.35, after some minutes); fixed in 
 connection closes after 5 s). Also found: `su - alice` opens a session without a seat, and NetworkManager wants
 the password of an admin for it; the test runs `nmcli` in the user manager of alice, as the tray.
 
+### Release 0.37: the packages of the server node and the edge (plan 48 §3, questions 360, 361, 367 to 370)
+
+New steps (the review of 2026-12-05):
+
+| Step | Release | Content | Tests |
+|------|---------|---------|-------|
+| h | 0.37 | the package `magrathea-server` (deb, rpm): the units of the server, the signer, the key of the signer and the Nebula of the server, `magrathea-server-init` and `magrathea-server-join`; the scripts; `install -server` refuses a host with the package, and the reverse | the VM tests `pkg-server-debian`, `pkg-server-ubuntu`, `pkg-server-fedora` |
+| i | 0.37 | the package `magrathea-edge` (deb, rpm): the unit of the edge, an example configuration | the VM test of the edge in a Fedora guest |
+
+Technical defaults (the agent): `magrathea-server` and `magrathea-edge` need `magrathea` of the exact version (both
+update in one transaction; the documentation gives `apt install ./magrathea_<v>.deb ./magrathea-server_<v>.deb`, else
+apt removes the server package); sysusers and polkit stay only in `magrathea` (no file twice); the server units restart
+only in the script of `magrathea-server` (one `try-restart` of the signer, the server and the Nebula of the server; the
+signer first through `Requires=`), the path units start only at the first installation; the scripts never contact other
+nodes, never run `server init` or a join, never make keys (the oneshot unit makes the wrapping key at the first start),
+never change the firewall, never refuse a removal; the removal prints "the node stays in the cluster: `magrathea admin
+node remove <name>`"; the list `contrib/packages/server-units` and `TestPackageUnits`; the purge of the edge deletes
+only `/var/lib/magrathea-edge` (not `edge.yaml`). The update of a cluster stays a step of the admin: one server node
+after the other, the check of `/healthz` and `admin node list` before the next. A downgrade is not possible (the binary
+refuses a newer state): the way back is a backup. The VM test of the server: a guest with the packages as node n1 (the
+port 4242 forwarded to the guest), a second node with the NixOS module, a device that joins, an update to a second build
+(the processes restart), the removal (the state stays), the refusal of `install -server`; the migration of the state:
+the upgrade test from the `install -server` of v0.36.0 to the packages. Changes of the documentation:
+`doc/installation.md` (the packages of the server and the edge, the update order, "not tested" goes),
+`doc/admin/edge.md`, `contrib/README.md`.
+
 ## 7. Related
 
 - Questions 17, 18, 77, 301 to 309; ADR-0004, ADR-0009, ADR-0062, ADR-0066, ADR-0067, ADR-0069, ADR-0071, ADR-0072

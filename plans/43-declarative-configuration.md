@@ -563,6 +563,34 @@ skill `security-round`) reads §10. The steps go in the order of the table.
   `ChangeService`, because `GetChangeSetResponse` has the signed approvals with the sessions of the approvers. Plan 45
   uses `ConfigService.GetProposal`.
 
+## The review of 2026-12-05 (release 0.40; questions 382 to 385)
+
+- The numbers: the table of §8.1 has no numbers any more (78 to 83 are the operations of plan 47 and of
+  `oidc.local_credentials`, plan 44 takes the next ones in 0.37): the next free ones at step a, in one table with plan
+  47 (also the field numbers of `Approval`: plan 47 §7.3 needs fields there too); the migration from 59 on.
+- The operations since 2026-12-04: `SetOidcLocalCredentials` in §2.4 (a login rule), `RemoveLocalCredentials` in §2.3
+  (an identity), the targets of plan 44 in §2.3 (functions of the owners with secrets), the documents: question 382.
+- The sizes: the document and the change set together below the limit of the API (1 MiB), the limit of the policy to
+  match, or a larger limit only for `ConfigService`.
+- `internal/netdoc` has the schema, the parser, the writer and the difference, not the export from the state (plan 45
+  imports `netdoc` without SQLite); the export is in `internal/fsm` or a sibling package.
+- The state machine never parses YAML (question 385): `ProposeChangeSet` carries the canonical sections; the state
+  machine makes its own export with the writer in the binary and compares the bytes and the hash; the format version
+  has a gate (`config/document-1`).
+- The author of a change set is a user in the code (the signer of the envelope, `userRoles`, `authorApproved`): the
+  proposer is a separate principal type with the roles of an admin inside its types (§8.2 names the places), not an
+  ID of a user. The server: a separate middleware for the proposer with an allow-list of the five procedures (fail
+  closed), and a test that each other path is refused.
+- The environment variable of the token: `MAGRATHEA_PROPOSER_TOKEN_FILE` first, then `MAGRATHEA_PROPOSER_TOKEN`
+  (plan 45).
+- MCP (question 348): each new read field has a tool or an exception (`TestParity`); `document_hash` is shown (an
+  exception to the redaction by the name), the body of the document only with `-show` (it has the logins).
+- Break-glass in a managed scope at each risk class: the new rule of a root approval for low and medium in §8.2.
+- The gaps: the schema of the 12 types (step a); `SetGroupMembers` replaces users and devices (the difference copies
+  the devices of the base; a test with a device that comes between the plan and the apply); the risk class of
+  `SetManagedScopes` with `-only` (critical); the upgrade test `upgrade-v0.39.0`; a proposer on a hosted CI runner
+  reaches the API port from the internet (§10, the documentation).
+
 ## 15. Related
 
 - Questions 70, 91, 317 to 319; ADR-0002, ADR-0014, ADR-0021, ADR-0027, ADR-0035, ADR-0043, ADR-0052, ADR-0054,

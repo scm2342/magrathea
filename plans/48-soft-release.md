@@ -2,7 +2,8 @@
 
 The owner wants a soft release (2026-12-05): not public yet, for friends and other early users, but set up as a
 public project (hosting, packages, the documentation, the security contact). This plan gives the releases to it and
-the gate. The decisions are questions 356 to 366.
+the gate. The decisions are questions 356 to 366; the questions of the design of the releases are 367 to 386
+(the reviews of 2026-12-05 in plans 42, 43, 44 and 47).
 
 ## 1. Goals
 
@@ -71,4 +72,4 @@ The soft release follows release 0.40 (question 365).
 
 ## 7. Related
 
-- Questions 17, 302, 356 to 366; ADR-0011, ADR-0030, ADR-0034, ADR-0071, ADR-0074; plans 09, 42, 43, 44, 45, 47.
+- Questions 17, 302, 356 to 386; ADR-0011, ADR-0030, ADR-0034, ADR-0071, ADR-0074; plans 09, 42, 43, 44, 45, 47.

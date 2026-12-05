@@ -1226,3 +1226,84 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      with invited users until the soft release? **Recommendation:** private with invited users until the soft release
      (the setup is the same as for a public project: the bot, the check, the advisories); public at the soft release.
      **Decision (2026-12-05, the owner):** private with invited users until the soft release (the recommendation).
+
+#### Release 0.37: the packages magrathea-server and magrathea-edge (42, 48 §3)
+
+367. `apt purge magrathea-server` (42, 48 §3): delete the state of the network (`/var/lib/magrathea-server`,
+     `/var/lib/magrathea-signer`), as the device packages do, or keep it and print the command to delete it?
+     **Recommendation:** keep it and print the command and a warning: the state is the network (the CA, the devices,
+     the history); `magrathea uninstall -purge -server` asks for the name of the network, a package script can not ask,
+     and a purge of the last node by mistake deletes the network (ADR-0002).
+368. The device agent on a server node and on the host of the edge (42, 48 §3): the package `magrathea` starts the
+     agent at the first installation, so each server node would run an agent that did not join. **Recommendation:**
+     the scripts of `magrathea-server` and `magrathea-edge` stop and disable the agent when the host did not join as a
+     device, and the script of `magrathea` does not start it when the unit of the server or the edge exists; no new
+     package layout.
+369. The dependency of `magrathea-edge` (42, 48 §3): the package `magrathea` (one binary, one update path), or a package
+     with its own copy of the binary (the edge alone on a public host)? **Recommendation:** the package `magrathea`
+     (with the exact version); the other files of it (polkit, the desktop, NetworkManager) do nothing on such a host.
+370. A guard against an update without a backup and against a downgrade (42, 48 §3): **Recommendation:** only the
+     documentation in 0.37, with the automatic backups of plan 44; the binary already refuses a newer state, and a
+     refusal in a package script blocks the package manager.
+
+#### Release 0.37: the automatic backups (44)
+
+371. The rule of the owners on a network with one owner and one or more admins (44 §3.2): plan 44 lets the one owner
+     change the targets and the recipients alone; today `SetBackupRecipients` (critical) needs four-eyes (the owner and
+     an admin). **Recommendation:** four-eyes stays the floor: with one owner, an admin still approves; with two or more
+     owners, the second approver must be an owner (ADR-0002: the new rule adds a requirement and removes none).
+372. A change of only the secret of a target (the same location; also the secret again after a restore): does it wait
+     the 72 hours (44 §3.3)? **Recommendation:** no waiting time (the owner rule and the notice stay): a new secret does
+     not change where the state goes; else a rotation of a key stops the remote backups for three days, and each
+     restore needs a break-glass for them.
+373. The risk classes of `SetBackupTarget` and `RemoveBackupTarget` (44): **Recommendation:** a remote target
+     critical (as `SetBackupRecipients`: the target and the recipients are the way of an exfiltration; critical brings
+     the passkey policy of question 133), the removal and the spool target high.
+
+#### Release 0.38: the public setup (48 §4)
+
+374. Where the friends get the packages and the release files while the repository is private (48 §4, question 366):
+     **Recommendation:** a second, public GitHub repository only for the releases and the package repositories (apt,
+     dnf, the F-Droid repository) with GitHub Pages (free for a public repository); the code stays private.
+375. The key of the package repositories (48 §4): apt and dnf need a GPG signature of the metadata; minisign can not
+     do it. **Recommendation:** a new GPG key (ed25519) only for the repositories, offline as the minisign key;
+     `release sign` signs the metadata; the public key in the repository and in the documentation.
+376. A personal GitHub account or an organization (48 §4): **Recommendation:** the personal account `scm2342` (the app
+     ID `io.github.scm2342.magrathea` follows it; invited collaborators on a private repository cost nothing there); an
+     organization later, with a transfer.
+377. The cache of Nix for the fast checks on GitHub (48 §4, question 364): **Recommendation:** the cache of GitHub
+     Actions (free, about 10 GB) through an action for Nix; no paid binary cache (Cachix is free only for public
+     repositories).
+378. The security contact (48 §4, `SECURITY.md`): **Recommendation:** the e-mail address stays; the private
+     vulnerability reports of GitHub in addition from the soft release (when the repository is public).
+
+#### Release 0.39: macOS (48 §5)
+
+379. The tray on macOS (48 §5): the tray of Linux uses D-Bus; a menu bar icon needs the system frameworks of macOS, and
+     Magrathea has no cgo (ADR-0004). Options: no tray on macOS in 0.39 (the CLI and the web GUI); calls into the
+     frameworks without cgo (`purego`); a small native app. **Recommendation:** a spike of `purego` first; if it is not
+     reliable, no tray in 0.39 (the web GUI in the browser), a native app later.
+380. The rights of the agent socket on macOS (48 §5): no polkit. **Recommendation:** the socket for root and the group
+     `admin` (the administrators of the Mac) and the user who joined, as the groups of Linux without polkit
+     (ADR-0069); no prompt for a password in 0.39.
+381. The keys of a device on macOS (48 §5): **Recommendation:** files of root with mode 0600 in 0.39 (as Alpine,
+     ADR-0071; the documentation says it); the keychain and the Secure Enclave in Phase 9.
+
+#### Release 0.40: plans 43 and 47 (48 §2)
+
+382. Consent documents in the network document of plan 43: **Recommendation:** not in version 1 (a new version of a
+     document makes the people accept it again, and the debug grant needs the approval of an owner); a later document
+     version can add them; ADR-0077 "Related ideas" changes to "a later document version".
+383. One release or two for plans 43 and 47 (48 §2, question 365): **Recommendation:** 0.40 has plan 43 and plan 47
+     steps c, d and e; 0.41 has plan 47 steps f and g (role attestations, access reviews, break-glass reasons: the
+     governance of organizations, not of friends); the soft release stays after 0.40.
+384. The device features of the grants of plan 47 and question 346: by question 346 a device feature enables by itself;
+     then 0.40 locks out the older agents (also the macOS agents of 0.39) in networks without grants.
+     **Recommendation:** these features stay held until the first document of their type is published.
+385. The format inside the state machine for plan 43: the state machine parses the YAML of the document (plan 43
+     §8.3), or it compares canonical sections that our own deterministic writer makes, and never parses YAML?
+     **Recommendation:** the canonical sections: with the automatic updates of the dependencies (Renovate), a change of
+     the YAML library could make the nodes disagree.
+386. The carrier grant "required by default in new networks" (question 339): the device feature is not enabled in a new
+     network. **Recommendation:** a new network starts with `device/carrier-grant` enabled and the document required (a
+     new network has no old agents).

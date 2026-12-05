@@ -396,6 +396,41 @@ The owner decided the four questions on 2026-12-04, as recommended (plan 06):
 - **44-C** (question 333): a root approval (ADR-0035) activates a target at once, with the security alert.
 - **44-D** (question 334): the check of a second node is on by default for S3 and WebDAV.
 
+## The review of 2026-12-05 (release 0.37; questions 362, 371 to 373)
+
+Release 0.37 has plan 44 with the three targets (question 362); ADR-0074 becomes Accepted at the implementation, and
+ADR-0046 gets "Amended by ADR-0074" (the role owner). The corrections against the code of release 0.36:
+
+- The numbers: the next free operations (from 84) and node commands (from 55) at step a; the migration from 59.
+- The URL of a target: a new check `checkTargetURL` with `WebhookAddrPermitted` and a path (`A-Za-z0-9._-/`); the rule
+  of the webhooks (only an origin, S-72) does not fit S3 and WebDAV.
+- The common client `internal/egress`: the client of the webhooks with its test hooks moves there; the client of OIDC
+  stays separate (another rule).
+- `BACKUP_STEP` copies the pattern of `CONSENT_STEP` (the freshness statement, its own `*_step_ms`, the check of the
+  gate of the command).
+- The owner rule: a count of the owners (`owners()`) beside `admins()`; the approver role in the review and the
+  preview; four-eyes stays the floor (question 371).
+- The secrets of the targets are new fields of `RotateCredentialKey` (as the webhook, S-74), not records; the restore
+  clears them under the new gate (the state `credentials-missing`).
+- `RECORD_ALERT`: the object type `backup_target` (ID prefix `bkt_`), `alert.backup_stale` and `alert.backup_missing`
+  under the gate.
+- The spool: `/var/lib/magrathea-backup`, mode 2750 `magrathea:magrathea-backup`, files 0640 (the data directory of the
+  server is 0750 and `ProtectSystem=strict`): tmpfiles, `ReadWritePaths=`, the NixOS option `server.backupSpool`, the
+  units, `install -server` and the package `magrathea-server`.
+- The header of a file has the current manifest chain (the node can rotate its keys after the checkpoint);
+  `PurposeBackupFile` goes into `NodePurposes` of the signer.
+- The scheduler checks the majority of the attestations before the upload (the reason `attestations`); the largest
+  file is 1 GiB (the reason `size`; one PUT).
+- Android: the notice and the cancel in the native tab Admin (a passkey or an IdP owner can not do a step-up in the
+  WebView); all other changes through the web GUI in the app.
+- Technical defaults: the old value of a target stays active while a change waits (a cancel restores it); S3 sends
+  `If-None-Match: *`, `x-amz-checksum-sha256` and `Content-MD5`, path addressing; the second node check is the active
+  credential node with the lowest ID that is not the leader, once each interval, recorded as `RECORD_BACKUP` of the kind
+  `check`; the standard library only (SigV4 with the test vectors of AWS); the VM test with versitygw (object lock),
+  SeaweedFS as the fallback, and `services.webdav`; the alert rules with promtool tests; the documentation in a new
+  `doc/admin/backups.md`. The gates: the operations, `cmd/55/1`, `cmd/56/1`, `check/owner-approval`,
+  `check/backup-events`.
+
 ## 11. Related
 
 - Questions 320 to 322 and 331 to 334 (44-A to 44-D, §10).
