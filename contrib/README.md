@@ -33,6 +33,12 @@ The edge (release 0.22, `doc/admin/edge.md`): `magrathea install -edge` installs
 `magrathea-edge.service` (enabled; it starts when `/etc/magrathea/edge.yaml` exists). `helm/magrathea-edge` is the
 Helm chart of the edge for Kubernetes; it is not embedded in the binary.
 
+The packages (plan 42, ADR-0071): `packages/` has the scripts of the deb and rpm packages of a device
+(`packages/*.sh`, the units in `packages/device-units`), of the package `magrathea-server` (release 0.37, step h:
+`packages/server/*.sh`, the units in `packages/server-units`) and of the package `magrathea-edge` (step i:
+`packages/edge/*.sh`), and the files of the apk package (`packages/openrc/`). `nix/linuxpkg.nix` builds them;
+`TestPackageUnits` compares the unit lists with `magrathea install`.
+
 The desktop files (release 0.35, plan 42 step e; only in the Linux package `magrathea`, not embedded in the binary):
 `desktop/io.github.scm2342.magrathea.desktop` (`/usr/share/applications/`, it opens the web GUI),
 `desktop/magrathea-tray.desktop` (`/etc/xdg/autostart/`, the tray for each desktop user) and

@@ -1,0 +1,18 @@
+#!/bin/sh
+# The package magrathea-server (release 0.37, plan 42 step h), deb and rpm: before the removal (not before an update)
+# the units stop. The node stays a member of its cluster until an admin removes it.
+set -e
+case "$1" in
+remove | 0) ;;
+*) exit 0 ;;
+esac
+# deb: the next installation is a first one (S-105).
+if [ "$1" = remove ] && [ -d /var/lib/magrathea-server ]; then
+  : >/var/lib/magrathea-server/package-removed
+fi
+[ -d /run/systemd/system ] || exit 0
+systemctl disable --now magrathea-server.path magrathea-signer.path magrathea-server-nebula.path >/dev/null 2>&1 || true
+systemctl stop magrathea-server.service magrathea-signer.service magrathea-server-nebula.service \
+  magrathea-signer-key.service >/dev/null 2>&1 || true
+echo "magrathea-server: the node stays in its cluster: remove it with 'magrathea admin node remove <name>' from an" >&2
+echo "magrathea-server: admin device, else the cluster counts a voter that does not answer." >&2

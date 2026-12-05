@@ -24,6 +24,11 @@
 }:
 assert format == "apk" -> name == "magrathea-agent"; # Alpine: only the minimal build (question 302)
 let
+  # Release 0.37 (plan 42 steps h and i, questions 360, 361, 369): the packages of a server node and of the edge have no
+  # binary; they need the package magrathea of the same version (one binary, one update).
+  server = name == "magrathea-server";
+  edge = name == "magrathea-edge";
+  role = server || edge;
   other = if name == "magrathea" then "magrathea-agent" else "magrathea";
   # The name of the polkit package of the distribution: a dependency. The agent (the user magrathea) needs polkit to
   # stop and start Nebula (the switch, ADR-0066) and to set the overlay DNS in systemd-resolved (the rule of
@@ -38,30 +43,60 @@ let
   desktop = name == "magrathea";
   appId = "io.github.scm2342.magrathea";
   units = lib.filter (u: u != "") (
-    lib.splitString "\n" (lib.fileContents ../contrib/packages/device-units)
+    lib.splitString "\n" (
+      lib.fileContents (
+        if server then
+          ../contrib/packages/server-units
+        else if edge then
+          builtins.toFile "edge-units" "magrathea-edge.service"
+        else
+          ../contrib/packages/device-units
+      )
+    )
   );
+  # The scripts of the package (deb, rpm): contrib/packages for the device, its subdirectory for a role.
+  scriptDir =
+    if server then
+      ../contrib/packages/server
+    else if edge then
+      ../contrib/packages/edge
+    else
+      ../contrib/packages;
   file = src: dst: mode: {
     inherit src dst;
     file_info.mode = mode;
   };
   config = {
-    inherit name version arch;
+    inherit name version;
+    # The packages of a role have no binary: one package for all architectures (deb all, rpm noarch).
+    arch = if role then "all" else arch;
     platform = "linux";
     maintainer = "The Magrathea project";
     description =
-      if name == "magrathea" then
+      if server then
+        "Magrathea: a server node of a Nebula overlay network (the server, the signer and the Nebula of the server)"
+      else if edge then
+        "Magrathea: the edge, the public component of a network (OIDC, SCIM, access requests)"
+      else if name == "magrathea" then
         "Magrathea: the agent of a Nebula overlay network, with the tray, the web GUI, the TUI and the admin commands"
       else
         "Magrathea: the minimal agent of a Nebula overlay network (the agent and the local commands)";
     homepage = "https://github.com/scm2342/magrathea";
     license = "MIT OR Apache-2.0";
     section = "net";
-    conflicts = [ other ];
-    replaces = [ other ];
-    depends = lib.optionals (!apk) [
-      "systemd"
-      polkit
-    ];
+    conflicts = lib.optional (!role) other;
+    replaces = lib.optional (!role) other;
+    depends =
+      if role then
+        [
+          "systemd"
+          (if format == "deb" then "magrathea (= ${version})" else "magrathea = ${version}")
+        ]
+      else
+        lib.optionals (!apk) [
+          "systemd"
+          polkit
+        ];
     contents =
       if apk then
         [
@@ -72,6 +107,17 @@ let
           (file "files/LICENSE-MIT" "/usr/share/doc/${name}/LICENSE-MIT" 420)
           (file "files/LICENSE-APACHE" "/usr/share/doc/${name}/LICENSE-APACHE" 420)
         ]
+      else if role then
+        [
+          (file "files/README.md" "/usr/share/doc/${name}/README.md" 420)
+          (file "files/LICENSE-MIT" "/usr/share/doc/${name}/LICENSE-MIT" 420)
+          (file "files/LICENSE-APACHE" "/usr/share/doc/${name}/LICENSE-APACHE" 420)
+        ]
+        ++ lib.optionals server [
+          (file "files/magrathea-server-init" "/usr/bin/magrathea-server-init" 493)
+          (file "files/magrathea-server-join" "/usr/bin/magrathea-server-join" 493)
+        ]
+        ++ map (u: file "files/${u}" "/usr/lib/systemd/system/${u}" 420) units
       else
         [
           (file "files/magrathea" "/usr/bin/magrathea" 493)
@@ -124,6 +170,8 @@ runCommand "${name}-${version}-${format}" { nativeBuildInputs = [ nfpm ]; } ''
   fix() { sed 's|/usr/local/bin/|/usr/bin/|g' "$1" > "$2"; }
   install -m 0755 $(find ${bin}/bin -type f -name magrathea) files/magrathea
   fix ${../contrib/bin/magrathea-join} files/magrathea-join
+  fix ${../contrib/bin/magrathea-server-init} files/magrathea-server-init
+  fix ${../contrib/bin/magrathea-server-join} files/magrathea-server-join
   fix ${../contrib/sysusers.d/magrathea.conf} files/magrathea.conf
   fix ${../contrib/polkit/50-magrathea.rules} files/50-magrathea.rules
   fix ${../contrib/polkit/org.magrathea.agent.policy} files/org.magrathea.agent.policy
@@ -147,7 +195,7 @@ runCommand "${name}-${version}-${format}" { nativeBuildInputs = [ nfpm ]; } ''
       ''
     else
       ''
-        for s in preinstall postinstall preremove postremove; do cp ${../contrib/packages}/$s.sh scripts/; done
+        for s in preinstall postinstall preremove postremove; do cp ${scriptDir}/$s.sh scripts/; done
       ''
   }
   # The files of the package: owner root; nfpm takes the time of the files (fixed: reproducible). The modes are

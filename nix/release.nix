@@ -81,7 +81,20 @@ let
       (pkg "rpm" "magrathea-agent" buildAgent)
       (pkg "apk" "magrathea-agent" buildAgent)
     ]
-  ) packageTargets;
+  ) packageTargets
+  # Release 0.37 (plan 42 steps h and i): the packages of a server node and of the edge, without a binary (all, noarch).
+  ++ lib.concatMap (
+    format:
+    map (
+      pname:
+      linuxpkg {
+        inherit format version date;
+        name = pname;
+        bin = build (lib.head packageTargets);
+        releaseType = "stable";
+      }
+    ) [ "magrathea-server" "magrathea-edge" ]
+  ) [ "deb" "rpm" ];
   name = t: "magrathea-${version}-linux-${t.name}";
   nameAgent = t: "magrathea-agent-${version}-linux-${t.name}";
   # The tarball of a build: the binary (always named magrathea: the units and magrathea install call it so), the
@@ -144,6 +157,7 @@ runCommand "magrathea-release-${version}" { nativeBuildInputs = [ go jq ]; } ''
   chmod 0644 $out/*.deb $out/*.rpm $out/*.apk
   # Each target has its five packages (plan 42 §2.1; release sign checks the same).
   n=$(ls $out | grep -cE '[.](deb|rpm|apk)$')
-  [ "$n" -eq ${toString (5 * lib.length packageTargets)} ] || { ls -l $out; echo "$n packages, not ${toString (5 * lib.length packageTargets)}"; exit 1; }
+  # Five packages for each target, and the four packages of the roles (release 0.37: server and edge, deb and rpm).
+  [ "$n" -eq ${toString (5 * lib.length packageTargets + 4)} ] || { ls -l $out; echo "$n packages, not ${toString (5 * lib.length packageTargets + 4)}"; exit 1; }
   (cd $out && sha256sum *.tar.gz *.cdx.json *.deb *.rpm *.apk > SHA256SUMS)
 ''

@@ -22,6 +22,15 @@ if [ -e /var/lib/magrathea/package-removed ]; then
   first=yes
   rm -f /var/lib/magrathea/package-removed
 fi
+# Question 368 (release 0.37): on a server node or the host of the edge (their packages), the agent of a device starts
+# only when the host joined as a device.
+role=no
+for u in magrathea-server.service magrathea-edge.service; do
+  if [ -e "/usr/lib/systemd/system/$u" ]; then role=yes; fi
+done
+if [ "$role" = yes ] && [ ! -e /var/lib/magrathea/agent.json ]; then
+  first=no-agent
+fi
 if [ "$first" = yes ]; then
   systemctl enable --now magrathea-nebula.path magrathea-agent.path magrathea-agent.service
 else

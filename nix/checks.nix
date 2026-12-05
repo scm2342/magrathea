@@ -47,6 +47,22 @@
                     "${version}~${v}";
               };
           };
+          pkgServerTest =
+            name: image: format: selinux: deps:
+            pkgs.testers.runNixOSTest (
+              import ./tests/pkg-server.nix {
+                magratheaModule = ./module.nix;
+                magrathea = config.packages.magrathea;
+                inherit (pkgFiles) foreign;
+                inherit name image format selinux deps;
+                pkg = {
+                  magrathea = pkgFiles.pkgOf format "magrathea" config.packages.magrathea "dev";
+                  server = pkgFiles.pkgOf format "magrathea-server" config.packages.magrathea "dev";
+                  update = pkgFiles.pkgOf format "magrathea" config.packages.magrathea "dev2";
+                  serverUpdate = pkgFiles.pkgOf format "magrathea-server" config.packages.magrathea "dev2";
+                };
+              }
+            );
           pkgTest =
             name: image: format: selinux: deps:
             pkgs.testers.runNixOSTest (
@@ -610,6 +626,29 @@
         pkg-fedora =
           pkgTest "pkg-fedora" pkgFiles.foreign.images.fedora43 "rpm" true
             pkgFiles.foreign.extraPackages.fedora43;
+        # Release 0.37 (plan 42 step h): the package magrathea-server on the images (the server node in the guest).
+        pkg-server-debian = pkgServerTest "pkg-server-debian" pkgFiles.foreign.images.debian13 "deb" false [ ];
+        pkg-server-ubuntu = pkgServerTest "pkg-server-ubuntu" pkgFiles.foreign.images.ubuntu2404 "deb" false [ ];
+        pkg-server-fedora =
+          pkgServerTest "pkg-server-fedora" pkgFiles.foreign.images.fedora43 "rpm" true
+            pkgFiles.foreign.extraPackages.fedora43;
+        # Release 0.37 (plan 42 step i): the package magrathea-edge on the image of Fedora 43 (SELinux enforcing).
+        pkg-edge = pkgs.testers.runNixOSTest (
+          import ./tests/pkg-edge.nix {
+            magratheaModule = ./module.nix;
+            magrathea = config.packages.magrathea;
+            inherit (pkgFiles) foreign;
+            image = pkgFiles.foreign.images.fedora43;
+            format = "rpm";
+            deps = pkgFiles.foreign.extraPackages.fedora43;
+            pkg = {
+              magrathea = pkgFiles.pkgOf "rpm" "magrathea" config.packages.magrathea "dev";
+              edge = pkgFiles.pkgOf "rpm" "magrathea-edge" config.packages.magrathea "dev";
+              update = pkgFiles.pkgOf "rpm" "magrathea" config.packages.magrathea "dev2";
+              edgeUpdate = pkgFiles.pkgOf "rpm" "magrathea-edge" config.packages.magrathea "dev2";
+            };
+          }
+        );
         webhook = pkgs.testers.runNixOSTest (
           import ./tests/webhook.nix {
             magratheaModule = ./module.nix;

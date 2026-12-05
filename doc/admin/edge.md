@@ -96,6 +96,21 @@ services.magrathea.edge = {
 `configFile` replaces `settings` with a file outside the store. `extraGroups` gives the user more groups, for example
 `acme` for the certificate files of `security.acme` (the mode `files`). Tested in the VM test `edge`.
 
+Debian, Ubuntu and Fedora: the package `magrathea-edge` from the release (it has no binary: it needs the package
+`magrathea` of the same version). Give both files, also at an update:
+
+```sh
+sudo apt install ./magrathea_<version>_amd64.deb ./magrathea-edge_<version>_all.deb
+sudo dnf install ./magrathea-<version>-1.x86_64.rpm ./magrathea-edge-<version>-1.noarch.rpm
+sudoedit /etc/magrathea/edge.yaml
+sudo systemctl start magrathea-edge
+```
+
+The package enables the unit `magrathea-edge`; the agent of a device stays off on the host until the host joins as a
+device. An update restarts the edge. `apt remove` (`dnf remove`) stops it; the configuration file stays. `apt purge`
+also deletes `/var/lib/magrathea-edge`. `magrathea install -edge` refuses a host with the package. The VM test
+`pkg-edge` tests the package on Fedora 43 (SELinux enforcing).
+
 Other Linux distributions with systemd:
 
 ```sh

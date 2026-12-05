@@ -58,7 +58,7 @@ func installMain(fs *flag.FlagSet, x cmdIO) func() int {
 			fmt.Fprintf(stderr, "magrathea install: %v\n", err)
 			return 1
 		}
-		if err := packageRefusal(*edgeRole || *server, "install"); err != nil {
+		if err := packageRefusal(*server, *edgeRole, "install"); err != nil {
 			return fail(err)
 		}
 		if os.Geteuid() != 0 {
@@ -285,16 +285,33 @@ var roleUnits = map[bool][]string{false: {"magrathea-nebula", "magrathea-agent"}
 // packageUnit is a unit of the deb and rpm packages (plan 42): they have their units in /usr/lib/systemd/system.
 var packageUnit = "/usr/lib/systemd/system/magrathea-agent.service"
 
-// packageRefusal refuses install and uninstall of a device on a host with the package (S-106): units in /etc would
-// override the units of the package, and uninstall -purge would delete its state. A server node and the edge have
-// other units and other state (other means true).
-func packageRefusal(other bool, verb string) error {
-	if other {
-		return nil
+// packageServerUnit and packageEdgeUnit are units of the packages magrathea-server and magrathea-edge (release 0.37,
+// plan 42 steps h and i).
+var (
+	packageServerUnit = "/usr/lib/systemd/system/magrathea-server.service"
+	packageEdgeUnit   = "/usr/lib/systemd/system/magrathea-edge.service"
+)
+
+// packageRefusal refuses install and uninstall on a host with a package of the role (S-106): units in /etc would
+// override the units of the package, and uninstall -purge would delete its state. A server node and the edge also
+// refuse a host with the package magrathea: install the package of the role (release 0.37, plan 42 steps h and i).
+func packageRefusal(server, edge bool, verb string) error {
+	unit, pkg := packageUnit, "magrathea"
+	switch {
+	case server:
+		unit, pkg = packageServerUnit, "magrathea-server"
+	case edge:
+		unit, pkg = packageEdgeUnit, "magrathea-edge"
 	}
-	if _, err := os.Stat(packageUnit); err == nil {
+	if _, err := os.Stat(unit); err == nil {
 		return fmt.Errorf("this host has the package of Magrathea (%s): use the package manager, not `magrathea %s` "+
-			"(apt remove or dnf remove; the state stays)", packageUnit, verb)
+			"(apt remove or dnf remove; the state stays)", unit, verb)
+	}
+	if (server || edge) && verb == "install" {
+		if _, err := os.Stat(packageUnit); err == nil {
+			return fmt.Errorf("this host has the package magrathea: install the package %s (the same version), not "+
+				"`magrathea install`", pkg)
+		}
 	}
 	return nil
 }
@@ -461,7 +478,7 @@ func uninstallMain(fs *flag.FlagSet, x cmdIO) func() int {
 			fmt.Fprintf(stderr, "magrathea uninstall: %v\n", err)
 			return 1
 		}
-		if err := packageRefusal(*edgeRole || *server, "uninstall"); err != nil {
+		if err := packageRefusal(*server, *edgeRole, "uninstall"); err != nil {
 			return fail(err)
 		}
 		if os.Geteuid() != 0 {

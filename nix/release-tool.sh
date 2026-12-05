@@ -116,7 +116,8 @@ vulndb_rule() {
 # dist_rule: the files of the release build in the directory $1 for the version $2 are complete. P-14 (plan 41 §2.5):
 # each tarball of the full build has its tarball of the minimal build magrathea-agent, and both builds have their
 # SBOM. Plan 42 step e: the packages (§2.1: deb and rpm of both builds, apk of the minimal build, for amd64, arm64,
-# armv7 and riscv64), and SHA256SUMS lists each file.
+# armv7 and riscv64; release 0.37: deb and rpm of magrathea-server and magrathea-edge, for all architectures), and
+# SHA256SUMS lists each file.
 dist_rule() {
   local d=$1 v=$2 f a b ext want n
   for f in "$d"/magrathea-"$v"-linux-*.tar.gz; do
@@ -127,7 +128,7 @@ dist_rule() {
   for b in magrathea magrathea-agent; do
     [ -f "$d/$b-$v.cdx.json" ] || die "the release has no SBOM $b-$v.cdx.json"
   done
-  for want in deb:8 rpm:8 apk:4; do
+  for want in deb:10 rpm:10 apk:4; do
     ext=${want%%:*}
     n=$(find "$d" -maxdepth 1 -name "*.$ext" | wc -l)
     [ "$n" -eq "${want#*:}" ] || die "the release has $n packages *.$ext, not ${want#*:} (plan 42 §2.1)"

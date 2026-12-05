@@ -62,3 +62,38 @@ func TestInstallRefusesPackage(t *testing.T) {
 		}
 	}
 }
+
+// TestInstallRefusesPackageRoles (release 0.37, plan 42 steps h and i): `install -server` and `install -edge` (and
+// `uninstall` of them) refuse a host with the package of the role (use the package manager), and a host with the
+// package magrathea (install the package magrathea-server or magrathea-edge instead).
+func TestInstallRefusesPackageRoles(t *testing.T) {
+	dir := t.TempDir()
+	unit := func(name string) string { return filepath.Join(dir, name) }
+	oldDev, oldSrv, oldEdge := packageUnit, packageServerUnit, packageEdgeUnit
+	packageUnit, packageServerUnit, packageEdgeUnit = unit("magrathea-agent.service"), unit("magrathea-server.service"),
+		unit("magrathea-edge.service")
+	t.Cleanup(func() { packageUnit, packageServerUnit, packageEdgeUnit = oldDev, oldSrv, oldEdge })
+	refused := func(want string, args ...string) {
+		t.Helper()
+		var out, errb bytes.Buffer
+		if code := run(args, &out, &errb); code != 1 || !strings.Contains(errb.String(), want) {
+			t.Errorf("%v: exit %d, %s", args, code, errb.String())
+		}
+	}
+	// Only the package magrathea: the roles need their packages.
+	if err := os.WriteFile(packageUnit, nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	refused("magrathea-server", "install", "-server")
+	refused("magrathea-edge", "install", "-edge")
+	// The packages of the roles: the package manager.
+	for _, f := range []string{packageServerUnit, packageEdgeUnit} {
+		if err := os.WriteFile(f, nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	refused("the package", "install", "-server")
+	refused("the package", "uninstall", "-server")
+	refused("the package", "install", "-edge")
+	refused("the package", "uninstall", "-edge")
+}

@@ -274,6 +274,23 @@ the upgrade test from the `install -server` of v0.36.0 to the packages. Changes 
 `doc/installation.md` (the packages of the server and the edge, the update order, "not tested" goes),
 `doc/admin/edge.md`, `contrib/README.md`.
 
+Done (2026-12-05): step h. The package `magrathea-server` (deb `all`, rpm `noarch`: no binary; it needs `magrathea` of
+the same version): the units of `contrib/packages/server-units` and the commands `magrathea-server-init` and
+`magrathea-server-join`, the scripts of `contrib/packages/server/`. The package `magrathea-edge` and its scripts
+(`contrib/packages/edge/`) for step i. The script of `magrathea` does not start the agent of a device on a host with
+the server or the edge that did not join as a device (question 368). `magrathea install -server` and `-edge` refuse a
+host with a package (`TestInstallRefusesPackageRoles`); the release has the four packages (`dist_rule`: deb 10, rpm
+10). The VM tests `pkg-server-debian`, `pkg-server-ubuntu`, `pkg-server-fedora` (the guest is the server node; QEMU
+forwards the port 4242 of the node host; `boot_guest(ports=…)`). Found with them: `server init` accepted
+`-endpoint <host>:<port>` and made a network that no device could join; `init` and `prepare-join` refuse it now. Not in
+the test: a second server node on a host with the package.
+
+Done (2026-12-05): step i. The package `magrathea-edge` (deb `all`, rpm `noarch`) with the unit of the edge; the
+script enables it (it starts when `/etc/magrathea/edge.yaml` exists) and restarts it at an update; `apt purge` deletes
+`/var/lib/magrathea-edge`, the configuration stays. The VM test `pkg-edge` (Fedora 43, SELinux enforcing): the
+installation, the edge in the mode proxy answers `/readyz`, the update restarts it, the refusal of `install -edge`,
+the removal. The documentation: `doc/admin/edge.md`.
+
 ## 7. Related
 
 - Questions 17, 18, 77, 301 to 309; ADR-0004, ADR-0009, ADR-0062, ADR-0066, ADR-0067, ADR-0069, ADR-0071, ADR-0072

@@ -1,0 +1,7 @@
+magrathea-server-nebula.service
+magrathea-server-nebula.path
+magrathea-signer.service
+magrathea-signer.path
+magrathea-server.service
+magrathea-server.path
+magrathea-signer-key.service

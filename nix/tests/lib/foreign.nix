@@ -82,8 +82,10 @@
     GUEST_SSH = "ssh " + GUEST_OPTS + " test@127.0.0.1"
     GUEST_SUDO = "sudo "
 
-    def boot_guest(host, image, memory=1536, doas=False):
+    def boot_guest(host, image, memory=1536, doas=False, ports=()):
         # doas: the image has doas, not sudo (Alpine); cloud-init writes the rule of doas for the user test.
+        # ports: more forwards of the host into the guest (TCP and UDP, on all addresses of the host): a server node in
+        # the guest (release 0.37, plan 42 step h) answers on the port 4242 of the host.
         global GUEST_SUDO
         if doas:
             GUEST_SUDO = "doas "
@@ -125,7 +127,9 @@
             f"qemu-system-x86_64 -machine accel={accel} -cpu max -m {memory} -smp 2 -nographic "
             "-drive file=/root/guest.qcow2,if=virtio "
             f"-drive file=/root/seed.iso,if=virtio,format=raw{cdrom} "
-            "-netdev user,id=n0,hostfwd=tcp:127.0.0.1:2222-:22 -device virtio-net-pci,netdev=n0"
+            "-netdev user,id=n0,hostfwd=tcp:127.0.0.1:2222-:22"
+            + "".join(f",hostfwd=tcp::{p}-:{p},hostfwd=udp::{p}-:{p}" for p in ports)
+            + " -device virtio-net-pci,netdev=n0"
         )
         try:
             host.wait_until_succeeds(GUEST_SSH + " true", timeout=600)
