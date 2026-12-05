@@ -1291,15 +1291,18 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
 
 #### Release 0.39: macOS (48 §5)
 
-379. The tray on macOS (48 §5): the tray of Linux uses D-Bus; a menu bar icon needs the system frameworks of macOS, and
-     Magrathea has no cgo (ADR-0004). Options: no tray on macOS in 0.39 (the CLI and the web GUI); calls into the
+379. ~~The tray on macOS~~ (48 §5): the tray of Linux uses D-Bus; a menu bar icon needs the system frameworks of macOS,
+     and Magrathea has no cgo (ADR-0004). Options: no tray on macOS in 0.39 (the CLI and the web GUI); calls into the
      frameworks without cgo (`purego`); a small native app. **Recommendation:** a spike of `purego` first; if it is not
-     reliable, no tray in 0.39 (the web GUI in the browser), a native app later.
-380. The rights of the agent socket on macOS (48 §5): no polkit. **Recommendation:** the socket for root and the group
-     `admin` (the administrators of the Mac) and the user who joined, as the groups of Linux without polkit
-     (ADR-0069); no prompt for a password in 0.39.
-381. The keys of a device on macOS (48 §5): **Recommendation:** files of root with mode 0600 in 0.39 (as Alpine,
-     ADR-0071; the documentation says it); the keychain and the Secure Enclave in Phase 9.
+     reliable, no tray in 0.39 (the web GUI in the browser), a native app later. **Decision (2026-12-05, the owner):**
+     the recommendation (the spike of `purego` first).
+380. ~~The rights of the agent socket on macOS~~ (48 §5): no polkit. **Recommendation:** the socket for root and the
+     group `admin` (the administrators of the Mac) and the user who joined, as the groups of Linux without polkit
+     (ADR-0069); no prompt for a password in 0.39. **Decision (2026-12-05, the owner):** the recommendation.
+381. ~~The keys of a device on macOS~~ (48 §5): **Recommendation:** files of root with mode 0600 in 0.39 (as Alpine,
+     ADR-0071; the documentation says it); the keychain and the Secure Enclave in Phase 9. **Decision (2026-12-05, the
+     owner):** try `purego` (the spike of question 379 also tests the Security framework): if it works, the system
+     keychain in 0.39; else files of root with mode 0600.
 
 #### Release 0.40: plans 43 and 47 (48 §2)
 

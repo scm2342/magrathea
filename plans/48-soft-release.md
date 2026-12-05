@@ -65,6 +65,10 @@ The soft release follows release 0.40 (question 365).
   notarized. A Homebrew tap installs it; the documentation says how a user permits the binary.
 - The agent (ADR-0030: macOS first of the other platforms), the tray, the web GUI. The TUN and the routes of macOS,
   the DNS of macOS: a spike first.
+- A spike first (questions 379, 381): calls into the frameworks of macOS from Go without cgo (`purego`): the menu bar
+  icon (AppKit) and the system keychain (the Security framework). If it works: the tray and the keys in the keychain in
+  0.39; else no tray in 0.39 (the web GUI in the browser) and the keys as files of root with mode 0600.
+- The agent socket: root, the group `admin` and the user who joined; no polkit, no password prompt (question 380).
 - The tests: the Mac of the owner (a test by hand, and a script for it); the cross-build in `check`.
 
 ## 6. The gate of the soft release (question 359)
