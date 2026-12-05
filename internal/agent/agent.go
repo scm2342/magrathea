@@ -161,6 +161,8 @@ type Agent struct {
 	probe      func(context.Context, *client) error // dead-man probe (tests); nil: overlayProbe
 	// renewFn is the renewal of Step (tests: a refusal, S-26); nil: renew.
 	renewFn func(context.Context, *client) error
+	// watchCalls counts the long-polls of the configuration (tests: the step after a refused renewal polls).
+	watchCalls atomic.Int64
 	stub    *zone.Stub // the stub resolver of the overlay zone (plans/21)
 	// reloadPending: the last reload of Nebula failed (Nebula was starting); keepReloaded tries again.
 	reloadPending atomic.Bool

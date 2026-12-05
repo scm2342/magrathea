@@ -188,6 +188,7 @@ func (a *Agent) configStep(ctx context.Context, c *client, wait time.Duration) e
 		req.Paths = a.localPaths()
 	}
 	var resp *connect.Response[apiv1.WatchConfigResponse]
+	a.watchCalls.Add(1)
 	err := c.agentCall(wctx, func(wctx context.Context, s apiv1connect.AgentServiceClient) error {
 		var err error
 		resp, err = s.WatchConfig(wctx, connect.NewRequest(req))

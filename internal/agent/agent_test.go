@@ -320,20 +320,22 @@ func TestStepAfterRefusedRenewal(t *testing.T) {
 	a.renewFn = func(context.Context, *client) error {
 		return connect.NewError(connect.CodeFailedPrecondition, errors.New("idle: no renewal for 31 days"))
 	}
-	start := time.Now()
+	// The long-poll ran after the refusal (a count, not a time: a change of the node can end the poll early; the
+	// check of the time failed under the load of check, 2026-12-05).
+	polls := a.watchCalls.Load()
 	err := a.Step(ctx, a.newClient(), 700*time.Millisecond)
 	if connect.CodeOf(err) != connect.CodeFailedPrecondition {
 		t.Fatalf("the step: %v, want the refusal", err)
 	}
-	if d := time.Since(start); d < 600*time.Millisecond {
-		t.Errorf("the step ended after %s: no long-poll of the configuration after the refusal", d)
+	if n := a.watchCalls.Load() - polls; n != 1 {
+		t.Errorf("%d long-polls of the configuration after the refusal, want 1", n)
 	}
 	a.renewFn = func(context.Context, *client) error {
 		return connect.NewError(connect.CodeUnavailable, errors.New("down"))
 	}
-	start = time.Now()
+	polls = a.watchCalls.Load()
 	if err := a.Step(ctx, a.newClient(), 700*time.Millisecond); connect.CodeOf(err) != connect.CodeUnavailable ||
-		time.Since(start) > 500*time.Millisecond {
-		t.Errorf("another error of the renewal ends the step at once: %v", err)
+		a.watchCalls.Load() != polls {
+		t.Errorf("another error of the renewal ends the step at once (no long-poll): %v", err)
 	}
 }

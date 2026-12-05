@@ -1257,7 +1257,9 @@ release changes the state machine).
   Fix: the text. Done (0.36).
 - Info: A-06 (the order of the objects of `consent.restricted`), A-07 (`RemoveLocalCredentials` under `permitted`),
   B-05, C-05 (a slow agent and the tray), C-06 (a test with a second session), D-05, E-06 (`FuzzDocumentText` is not in
-  `fuzz-long`), E-07 (`TestParallelPreviews` fails outside the Nix sandbox), E-08 (rows of plans 14 and 39).
+  `fuzz-long`), E-07 (`TestParallelPreviews` fails outside the Nix sandbox: the dials of 64 parallel connections time
+  out in the shell of the agent, also with 5 s; the server makes each handshake in its own goroutine; it passes in
+  `check`), E-08 (rows of plans 14 and 39).
 
 ## Found at the planning of release 0.37 (2026-12-05)
 
