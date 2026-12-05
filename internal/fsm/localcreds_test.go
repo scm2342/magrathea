@@ -79,3 +79,26 @@ func TestLocalCredentialsInit(t *testing.T) {
 		t.Fatalf("InitNetwork refused: %q %v", mode, err)
 	}
 }
+
+// TestLocalOwnerWarning (S-133, SR-2026-12-05): with refused, the review warns at each change set that leaves no local
+// user with the role owner, also at the link of the only owner to an IdP (a new network starts with refused).
+func TestLocalOwnerWarning(t *testing.T) {
+	n := newAdminNetWith(t, func(f *fixture) {
+		f.editPayload = func(p *raftv1.InitNetwork) { p.LocalCredentials = LocalCredentialsRefused }
+	})
+	n.enableAll()
+	mustApply(t, n.apply(n.credential(nil, nil, "password", "totp", "recovery")))
+	change := func(o ...any) []byte { return n.changeSetV2(n.owner, ops(o...), v2{stepUp: true}) }
+	idp := newID(t, ids.Idp, n.f.now)
+	mustApply(t, n.apply(change(&raftv1.PutIdp{Id: idp, Name: "corp", Issuer: "https://idp.example.com", KeyClaim: "sub",
+		LoginClaim: "preferred_username", Coupling: "account",
+		Clients: []*raftv1.IdpClient{{Kind: "browser", ClientId: "mg", Auth: "none"}}})))
+	rv := n.preview(ops(&raftv1.SetUserIdp{UserId: n.owner.user, IdpId: idp, IdpKey: "sub-owner"}))
+	if !strings.Contains(strings.Join(rv.Warnings, "\n"), "no local user has the role owner") {
+		t.Errorf("the link of the only owner: %v", rv.Warnings)
+	}
+	rv = n.preview(ops(&raftv1.RenameDevice{DeviceId: n.owner.device, Name: "laptop-2"}))
+	if strings.Contains(strings.Join(rv.Warnings, "\n"), "no local user") {
+		t.Errorf("a change set without a change of the users: %v", rv.Warnings)
+	}
+}

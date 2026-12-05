@@ -1215,11 +1215,12 @@ release changes the state machine).
   prevent it. Fix: the plugin requires exactly one user in `connection.permissions` and gives it to the agent
   (`SetConnectedRequest.for_user`, only from root); the agent applies the rule of the joiner to that user (without
   polkit) and records the user. Test: the agent refuses another user; the plugin refuses a profile without one user.
-- [ ] S-133 (medium, P-DOC; A-03, E-04): the review warns about "no local user with the role owner" only at the change
+- [x] S-133 (medium, P-DOC; A-03, E-04): the review warns about "no local user with the role owner" only at the change
   of `oidc.local_credentials`; `doc/admin/users.md` says it warns when there is none. A new network has `refused`: the
   link of the only owner to an IdP gives no warning. The runbook "The IdP does not answer" does not name the setting.
   Fix: the warning at each change set that changes the users (IdP account, roles, state, removal) while the setting is
-  `refused` and no local owner remains; the runbook. Test: `SetUserIdp` of the only owner.
+  `refused` and no local owner remains; the runbook. Test: `SetUserIdp` of the only owner. Done (0.36):
+  `localOwnerWarnings` in the review; the runbook; `TestLocalOwnerWarning`.
 - [ ] S-134 (low, P-PRIV; A-01, C-03, E-02): with `refused`, `Login` answers "log in with <IdP>" before the check of
   the factors, and the answer is not a failure of the limits: an active device can list the logins of the users of an
   IdP without a delay. Fix: the refusal after the check of the factors (a wrong factor stays `errLogin`). Test: a

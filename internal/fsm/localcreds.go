@@ -98,15 +98,6 @@ func (c *changeSet) setOidcLocalCredentials(ctx context.Context, o *raftv1.SetOi
 				"have a password or TOTP of Magrathea; their logins with it stop (magrathea admin user "+
 				"remove-credentials removes it)", n))
 		}
-		local, err := c.exists(ctx, `SELECT 1 FROM users u JOIN user_roles r ON r.user_id = u.id
-			WHERE u.network_id = ? AND r.role = 'owner' AND u.idp_id IS NULL AND u.state = 'active'`, c.net.id)
-		if err != nil {
-			return err
-		}
-		if !local {
-			c.extraWarnings = append(c.extraWarnings, "oidc.local_credentials refused: no local user has the role "+
-				"owner; an outage of the IdP stops all admin logins (the way in: the offline root key)")
-		}
 	}
 	return c.exec(ctx, `UPDATE networks SET oidc_local_credentials = ? WHERE id = ?`, mode, c.net.id)
 }
@@ -142,4 +133,32 @@ func (c *changeSet) removeLocalCredentials(ctx context.Context, o *raftv1.Remove
 		return reject("RemoveLocalCredentials: the user %s has no password, TOTP secret or recovery codes", id)
 	}
 	return c.exec(ctx, `DELETE FROM credentials WHERE user_id = ? AND type IN ('password', 'totp', 'recovery')`, id)
+}
+
+// localOwnerWarnings warns, after the operations, when oidc.local_credentials is refused and no active local user has
+// the role owner (S-133, SR-2026-12-05): an outage of the IdP then stops all admin logins. Only for a change set that
+// changes the setting or the users (an IdP account, the roles, the state, a removal).
+func (c *changeSet) localOwnerWarnings(ctx context.Context, ops []*raftv1.Operation) ([]string, error) {
+	touches := false
+	for _, op := range ops {
+		switch op.GetOp().(type) {
+		case *raftv1.Operation_SetOidcLocalCredentials, *raftv1.Operation_SetUserIdp, *raftv1.Operation_SetUserRoles,
+			*raftv1.Operation_SetUserState, *raftv1.Operation_RemoveUser:
+			touches = true
+		}
+	}
+	if !touches {
+		return nil, nil
+	}
+	mode, err := OidcLocalCredentials(ctx, c.tx, c.net.id)
+	if err != nil || mode != LocalCredentialsRefused {
+		return nil, err
+	}
+	local, err := c.exists(ctx, `SELECT 1 FROM users u JOIN user_roles r ON r.user_id = u.id
+		WHERE u.network_id = ? AND r.role = 'owner' AND u.idp_id IS NULL AND u.state = 'active'`, c.net.id)
+	if err != nil || local {
+		return nil, err
+	}
+	return []string{"oidc.local_credentials refused: no local user has the role owner; an outage of the IdP stops " +
+		"all admin logins (the way in: the offline root key)"}, nil
 }

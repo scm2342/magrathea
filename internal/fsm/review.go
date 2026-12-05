@@ -159,6 +159,11 @@ func (c *changeSet) runOperations(ctx context.Context, ops []*raftv1.Operation) 
 	risk := max(c.operationsRisk(ops), effectsRisk(eff, len(after.model.Hosts)), c.idleRisk, c.extraRisk)
 	warnings = append(warnings, c.idleWarnings...)
 	warnings = append(warnings, c.extraWarnings...)
+	lw, err := c.localOwnerWarnings(ctx, ops) // S-133
+	if err != nil {
+		return nil, nil, false, err
+	}
+	warnings = append(warnings, lw...)
 	// F18 (question 151): a membership with a source group of the policy (before or after) and a join token for
 	// another user are high.
 	sources, err := sourceGroups(ctx, c.tx, c.net.id)

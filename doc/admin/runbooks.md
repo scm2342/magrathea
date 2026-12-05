@@ -169,10 +169,15 @@ Check: `curl -s https://<edge>/.well-known/magrathea` lists the network.
 Signs: OIDC logins and enrollments fail; users of the IdP report it.
 
 Devices that joined continue. A user of the IdP stays in the network for the soft lapse (refer to
-[Users](users.md#identity-providers-oidc)); local users log in with password and TOTP.
+[Users](users.md#identity-providers-oidc)); local users log in with password and TOTP. With
+`oidc.local_credentials refused` (the default of a new network), a user of the IdP has no other login: only a local
+user (without an IdP account) can do admin work during the outage. Keep a local owner; the review warns when a change
+leaves none.
 
 1. Look at the IdP and its keys (the issuer URL in `magrathea admin idp show <name>`).
-2. When the outage is long, an admin can make join tokens for urgent devices (`magrathea admin token create`).
+2. When the outage is long, a local admin can make join tokens for urgent devices (`magrathea admin token create`).
+   Without a local admin, the way in is the offline root key (refer to
+   [The offline root key](server-nodes.md#the-offline-root-key-on-your-own-machine)).
 
 Check: an OIDC login passes.
 
