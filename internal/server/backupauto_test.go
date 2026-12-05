@@ -343,6 +343,11 @@ func TestBackupScheduler(t *testing.T) {
 	if check == nil || check.Result != "failed" || check.Reason != fsm.ReasonMissing || check.Object != "mg/home-gone.mgbackup" {
 		t.Fatalf("the check: %+v", check)
 	}
+	// S-152 (SR-2026-12-05b): the missing backup is also an audit event of the checker (not only a webhook event).
+	if err := e.local.QueryRow(`SELECT count(*) FROM local_audit_events WHERE instr(payload, ?) > 0`,
+		[]byte("backup.check_failed")).Scan(&audits); err != nil || audits != 1 {
+		t.Errorf("the audit event of the check: %d %v", audits, err)
+	}
 }
 
 // TestBackupStaleAlert (plan 44 §3.5): each node alerts when the newest good backup of a target is older than the

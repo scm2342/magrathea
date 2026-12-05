@@ -120,7 +120,8 @@ nodes can also delete and change the files: the frontends show a warning. Prefer
   of each target. A good record must name a new file: its name has the revision and the index of the record, and the
   index is after the newest good backup of the target.
 - **The check of a second node:** once in each interval, another credential voter checks that the newest object of
-  each remote target exists with its size. A missing object gives the webhook event `alert.backup_missing`. `-no-check`
+  each remote target exists with its size. A missing object gives the alert `MagratheaBackupMissing`, the audit event
+  `backup.check_failed` and the webhook event `alert.backup_missing`. `-no-check`
   turns it off for a target (for credentials that can not read).
 - `magrathea admin backup run` (an owner with a step-up) asks the leader for a backup to each target now; at most once
   in 10 minutes.
@@ -128,9 +129,9 @@ nodes can also delete and change the files: the frontends show a warning. Prefer
 ## Monitoring
 
 - Metrics: `magrathea_backup_last_success_timestamp_seconds{target}`, `magrathea_backup_max_age_seconds`,
-  `magrathea_backup_targets{state}` (each node, from the state), `magrathea_backup_uploads_total{target,result}` and
+  `magrathea_backup_targets{state}`, `magrathea_backup_check_ok{target}` (each node, from the state), `magrathea_backup_uploads_total{target,result}` and
   `magrathea_backup_size_bytes{target}` (the leader). Refer to [Monitoring](monitoring.md).
-- Alerts: `MagratheaBackupTooOld` and `MagratheaBackupTargetPending` (`contrib/monitoring/prometheus/alerts.yml`).
+- Alerts: `MagratheaBackupTooOld`, `MagratheaBackupMissing` and `MagratheaBackupTargetPending` (`contrib/monitoring/prometheus/alerts.yml`).
 - Webhook events: `backup.target_pending`, `backup.target_active`, `backup.target_cancelled`, `backup.disabled`,
   `backup.failed`, `alert.backup_stale`, `alert.backup_missing` (refer to [Webhooks](webhooks.md)).
 - Runbooks: [A backup is too old](runbooks.md#a-backup-is-too-old), [An unknown backup target

@@ -130,10 +130,10 @@ groups:
           runbook_url: "doc/admin/runbooks.md#a-compromised-server-node"
       # Plan 44 §3.8: the newest good backup of a target is older than the maximum age of the policy (each node reads it
       # from its replica: a leader that stops the backups does not stop the alert). A new target without a backup
-      # alerts after the maximum age too.
+      # alerts after the maximum age too. S-161: the highest age of all nodes (one node can not hide it).
       - alert: MagratheaBackupTooOld
         expr: |
-          min without (node, instance) (time() - magrathea_backup_last_success_timestamp_seconds)
+          max without (node, instance) (time() - magrathea_backup_last_success_timestamp_seconds)
             > on () group_left max without (node, instance) (magrathea_backup_max_age_seconds)
             and on () max without (node, instance) (magrathea_backup_max_age_seconds) > 0
         for: 30m
@@ -147,3 +147,10 @@ groups:
         annotations:
           summary: "A change of a backup target or of the backup recipients waits for the waiting time: each owner checks it (magrathea admin backup show) and cancels an unknown one."
           runbook_url: "doc/admin/runbooks.md#an-unknown-backup-target-waits"
+      # S-152 (SR-2026-12-05b): the check of a second node did not find the newest backup of a target.
+      - alert: MagratheaBackupMissing
+        expr: min without (node, instance) (magrathea_backup_check_ok) == 0
+        labels: {severity: critical}
+        annotations:
+          summary: "The newest backup of the target {{ $labels.target }} is not on the target (the check of a second node): magrathea admin backup show."
+          runbook_url: "doc/admin/runbooks.md#a-backup-is-missing-on-the-target"

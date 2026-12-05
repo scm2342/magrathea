@@ -239,8 +239,9 @@ admin backup show`, the TUI (tab Features) and the dashboard of the web GUI.
 
 ## A backup is missing on the target
 
-Signs: the webhook event `alert.backup_missing`; `magrathea admin backup show` shows "the check of a second node:
-failed (missing)".
+Signs: the alert `MagratheaBackupMissing`; the audit event `backup.check_failed` of the node that checked; the
+webhook event `alert.backup_missing`; `magrathea admin backup show` shows "the check of a second node: failed
+(missing)".
 
 1. On the target, look for the object of the newest good backup. A deletion on S3 with versioning leaves an older
    version.
@@ -305,5 +306,8 @@ Signs: the webhook events `alert.log_diverged`, `alert.signer_refused` or `alert
 | `MagratheaLocalRevocationOpen` | a revocation without quorum waits: revoke the device in the cluster too ([Without quorum](server-nodes.md#without-quorum)) |
 | `MagratheaRolloutHalted` | the staged rollout of a policy stopped: `magrathea admin rollout status`, then `rollout continue` or a fix (refer to [Policy](policy.md)) |
 | `MagratheaSecurityAlert` | [A compromised server node](#a-compromised-server-node), [A compromised device](#a-compromised-device) |
+| `MagratheaBackupTooOld`, the webhook events `backup.failed`, `alert.backup_stale` | [A backup is too old](#a-backup-is-too-old) |
+| `MagratheaBackupTargetPending`, the webhook event `backup.target_pending` | [An unknown backup target waits](#an-unknown-backup-target-waits) |
+| `MagratheaBackupMissing`, the webhook event `alert.backup_missing` | [A backup is missing on the target](#a-backup-is-missing-on-the-target) |
 | the webhook events `alert.log_diverged`, `alert.signer_refused`, `alert.config_rollback` | [A log that differs, a signer that refuses, a rollback](#a-log-that-differs-a-signer-that-refuses-a-rollback) |
 | the webhook events `alert.old_voter`, `alert.unlogged_certificate` | [An old voter](#an-old-voter), [A compromised server node](#a-compromised-server-node) |

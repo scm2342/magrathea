@@ -191,6 +191,9 @@ var (
 		"The time of the newest good backup of each target (0: none).", []string{"target"}, nil)
 	backupMaxAgeDesc = prometheus.NewDesc("magrathea_backup_max_age_seconds",
 		"The maximum age of the policy of the automatic backups (0: the automatic backups are off).", nil, nil)
+	backupCheckDesc = prometheus.NewDesc("magrathea_backup_check_ok",
+		"The newest check of a second node of each remote target: 1 the object is there, 0 not (S-152); none: not checked.",
+		[]string{"target"}, nil)
 	backupTargetsDesc = prometheus.NewDesc("magrathea_backup_targets",
 		"The backup targets by state (active, credentials-missing, pending).", []string{"state"}, nil)
 )
@@ -218,6 +221,7 @@ func (c *stateCollector) Describe(ch chan<- *prometheus.Desc) {
 	ch <- backupLastDesc
 	ch <- backupMaxAgeDesc
 	ch <- backupTargetsDesc
+	ch <- backupCheckDesc
 }
 
 func (c *stateCollector) Collect(ch chan<- prometheus.Metric) {
@@ -365,6 +369,18 @@ func (s *Server) collectBackups(ctx context.Context, ch chan<- prometheus.Metric
 			last = float64(good.TimeMs) / 1000
 		}
 		ch <- prometheus.MustNewConstMetric(backupLastDesc, prometheus.GaugeValue, last, t.Target.GetName())
+		if recs, err := fsm.BackupRecords(ctx, s.cfg.State, n.id, t.Target.GetId()); err == nil {
+			for _, r := range recs {
+				if r.Kind == fsm.RecordCheck {
+					v := 0.0
+					if r.Result == "ok" {
+						v = 1
+					}
+					ch <- prometheus.MustNewConstMetric(backupCheckDesc, prometheus.GaugeValue, v, t.Target.GetName())
+					break
+				}
+			}
+		}
 	}
 	if pend, err := fsm.PendingActivations(ctx, s.cfg.State, n.id); err == nil {
 		for _, p := range pend {

@@ -1306,10 +1306,10 @@ chaos` (the release changes the state machine).
   `RECORD_ALERT`, and the refusal of `backup_secrets` in `RotateCredentialKey` before the gate (a node of 0.36
   ignores the field). Fix: the type under `check/backup-events`; before the gate the field is ignored. Tests:
   `TestBackupBeforeGate`. Done.
-- [ ] S-152 (medium, P-ACC, A6, A8): a missing backup (the check of a second node) is only a webhook event: without
+- [x] S-152 (medium, P-ACC, A6, A8): a missing backup (the check of a second node) is only a webhook event: without
   a webhook nobody sees it. Fix: the audit event `backup.check_failed`, the metric
   `magrathea_backup_check_ok{target}`, the alert `MagratheaBackupMissing` and its runbook. Tests:
-  `TestBackupScheduler`, the rule tests.
+  `TestBackupScheduler`, the rule tests. Done.
 - [ ] S-153 (medium, P-AUTHZ, A5): a target with the name `recipients`: `target cancel recipients` cancels the
   recipients. Fix: the name is reserved. Tests: `TestBackupTarget`.
 - [ ] S-154 (medium, P-OPS): the check of `-endpoint` (93786a39) is missing in `server recover -from-backup` and in
@@ -1330,7 +1330,7 @@ chaos` (the release changes the state machine).
   scripts disabled their path units). Fix: `magrathea-join` enables them. Tests: the VM test `pkg-server-debian`.
 - [ ] S-160 (low, P-I, A6): the script `preremove` writes the marker as root into a directory of the user
   `magrathea`: a symlink truncates another file. Fix: no symlink is followed (`set -C`, the file removed before).
-- [ ] S-161 (low, P-ACC): the rule `MagratheaBackupTooOld` takes the lowest age of all nodes. Fix: `max`.
+- [x] S-161 (low, P-ACC): the rule `MagratheaBackupTooOld` takes the lowest age of all nodes. Fix: `max`. Done (with S-152).
 - [ ] S-162 (low, P-C): `backup verify -identity` writes the clear checkpoint into `/tmp`. Fix: a private directory
   (0700) that the command removes.
 - [ ] S-163 (low, P-DOC): `backup verify` without the age key does not check the content against the header. Fix:

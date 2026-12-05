@@ -179,3 +179,20 @@ tests:
     alert_rule_test:
       - eval_time: 4h
         alertname: MagratheaBackupTooOld
+  # S-152: a missing backup on a target (the check of a second node) alerts at once; a good check does not.
+  - interval: 1m
+    input_series:
+      - series: 'magrathea_backup_check_ok{node="n1",target="s3"}'
+        values: '1 0 0'
+      - series: 'magrathea_backup_check_ok{node="n2",target="s3"}'
+        values: '1 0 0'
+    alert_rule_test:
+      - eval_time: 0m
+        alertname: MagratheaBackupMissing
+      - eval_time: 1m
+        alertname: MagratheaBackupMissing
+        exp_alerts:
+          - exp_labels: {severity: critical, target: s3}
+            exp_annotations:
+              summary: "The newest backup of the target s3 is not on the target (the check of a second node): magrathea admin backup show."
+              runbook_url: "doc/admin/runbooks.md#a-backup-is-missing-on-the-target"

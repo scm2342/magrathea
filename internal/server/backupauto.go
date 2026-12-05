@@ -80,6 +80,7 @@ const (
 	backupBackoffMax  = time.Hour
 	auditBackupUp     = "backup.uploaded"
 	auditBackupFailed = "backup.upload_failed"
+	auditBackupCheck  = "backup.check_failed" // S-152
 )
 
 // backupState is the state of the automatic backups of this node (not replicated): the backoff of each target, the
@@ -435,6 +436,15 @@ func (s *Server) backupCheck(ctx context.Context, networkID string, pol fsm.Back
 			r.Result, r.Reason = "failed", egress.Reason(err)
 		}
 		r.TimeMs = s.cfg.Now().UnixMilli()
+		if r.GetResult() != "ok" {
+			// S-152 (SR-2026-12-05b): also without a webhook, the audit log and the metric show it.
+			var node string
+			_ = s.cfg.State.QueryRowContext(ctx, `SELECT name FROM nodes WHERE id = ?`, s.cfg.NodeID).Scan(&node)
+			s.audit(ctx, "node:"+node, auditBackupCheck, tg.GetId(), map[string]any{"object": r.GetObject(),
+				"reason": r.GetReason()})
+			s.log.Warn("backup check: the newest backup of a target is not there", "target", tg.GetName(),
+				"reason", r.GetReason())
+		}
 		if err := s.recordBackup(ctx, r); err != nil {
 			s.log.Warn("backup check: the record did not reach the state", "target", tg.GetName(), "error", err)
 		}
