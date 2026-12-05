@@ -95,7 +95,8 @@ of plan 30, or the limits of the documentation).
 - **Controls:** the risk classes, the step-up, four-eyes for high and critical changes, the human approval of MCP
   proposals (F31), the audit log with a hash chain (F22), the break-glass only with the offline root (ADR-0035).
 - **Stays:** one owner on a network without a second owner can do high changes alone after a step-up (the
-  documentation recommends two owners).
+  documentation recommends two owners). The automatic backup (plan 44): two owners together can send the state,
+  encrypted to their recipient, to their target after the waiting time; the notice and the audit make it visible.
 
 ### A6 – One compromised server node
 
@@ -105,7 +106,9 @@ of plan 30, or the limits of the documentation).
   answers only with a local consent on the device (S-01; S-37: scopes and an end for the consent of a service device);
   the guard against old voters after a recovery and the agent rule (ADR-0063).
 - **Stays:** one node can delay or refuse its own answers; a network with one voter has no containment (the
-  documentation says it).
+  documentation says it). The automatic backup (plan 44): the node has the state in clear and can send it anywhere (as
+  before); it can not delete the history on S3 with object lock and put-only credentials; a false record gives
+  `alert.backup_missing` (the check of a second node); a stop of the backups gives the stale alert of the other nodes.
 
 ### A7 – A local attacker on a device
 
@@ -137,6 +140,9 @@ of plan 30, or the limits of the documentation).
   fragment (ADR-0019); the SCIM authority and the mass brake (question 164); the cluster checks each request.
 - **Stays:** the operator sees the SCIM bearer tokens and the data in transit, and is the origin of the Android
   passkeys (ADR-0054, three stated limits); with more replicas, the rate limits apply in each replica (ADR-0064).
+  The operator of a backup target (plan 44) sees the encrypted files and their header, and can withhold or delete them
+  (the check of a second node finds a deletion); at a restore it can give an old file (the restore shows the time and
+  the revision).
 
 ### A9 – An IdP or a SCIM client
 
@@ -161,6 +167,7 @@ of plan 30, or the limits of the documentation).
 | Function | Attackers | Controls | Stays |
 |----------|-----------|----------|-------|
 | The backup and the restore (ADR-0046, ADR-0050) | A5 (an owner), a thief of a backup file or of a recipient key | The backup is encrypted with age to 1 to 8 recipients (the setting has the risk class critical); only an owner with a step-up makes it; it has no keys of the nodes; the restore needs the offline root, gives the new node new keys, and the root signs the new manifest | A holder of a recipient key and of a backup file reads the whole state, also the credentials; the recipient keys are outside Magrathea |
+| The automatic backup (release 0.37, plan 44, ADR-0074) | A5 (one or two owners), A6 (one node), A8 (the operator of a target), A2 | The targets and the recipients are in the state, each user with a role sees them; with two or more owners a second owner approves a change (the owner rule, `check/owner-approval`); a new remote target and new recipients wait 72 hours with a notice to all owners, each owner cancels alone; the secrets are sealed to the credential key; the URL rule of the webhooks at each connection; the file has a header signed by the node (the manifest chain, the attestations): `backup verify` without the age key; the S3 default is object lock with put-only credentials; the stale alert of each node and the check of a second node (`alert.backup_missing`) | Two owners together send the state (encrypted to their recipient) to their target after the waiting time; on a network with one owner, that owner alone; a compromised credential node reads the secrets of the targets; on WebDAV the credentials of the nodes can delete the backups; the operator of a target sees the header (the network, the node names, the times) and can withhold the files |
 | The overlay DNS (plans/21, plan 26) | A3, A6 | The zone and the views come in the configuration bundle (the agreement of a second node, ADR-0043); a device sees only the names of its view; the stub resolver answers only on the overlay addresses; the files of the device are checked strictly (`zone.Parse`, a fuzz target) | A device learns the names of its view; a compromised node and a second one can give false names in the agreement |
 | Subnet gateways and exit nodes (ADR-0038, plan 24) | A3 (the gateway or exit device), A2 | The policy decides which devices use a gateway or an exit node; Nebula enforces it on the peers; `routing.json` is checked strictly before the nft script (`gateway.Parse`, a fuzz target); the kill switch blocks the traffic outside the tunnel | The gateway or the exit node sees the traffic after the tunnel in the clear (as each router); `exit.mode` `required` is a compliance setting, not a security control (root on the device can turn it off) |
 | Relays (server nodes, plan 23; ADR-0056) | A6 (the relay node), A2 | Only the server nodes that an admin selects relay; Nebula encrypts end to end, the relay forwards only encrypted packets; the path reports are bounded and checked (S-35) | The relay sees which devices talk, when and how much |

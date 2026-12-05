@@ -657,6 +657,13 @@
             magrathea = config.packages.magrathea;
           }
         );
+        # Release 0.37 (plan 44, ADR-0074): the automatic backups to the spool, S3 (versitygw) and WebDAV.
+        backup-targets = pkgs.testers.runNixOSTest (
+          import ./tests/backup-targets.nix {
+            magratheaModule = ./module.nix;
+            magrathea = config.packages.magrathea;
+          }
+        );
         # Release 0.33 (plan 41 §2.2): "Forget network": the self-revocation, the deletion, the declarative join.
         forget = pkgs.testers.runNixOSTest (
           import ./tests/forget.nix {

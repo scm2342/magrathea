@@ -501,6 +501,17 @@ Android tab Admin (the web GUI in the app has the dashboard and the page Advance
 the status; the changes are in the CLI and the web GUI), and a banner on each page of the web GUI (the dashboard has
 the item).
 
+Done (2026-12-05): step g. The VM test `backup-targets` (one server node with an offline root; the owners alice and
+bob; the desktop of bob is also the storage: versitygw 1.9.0, the POSIX backend with versioning and object lock, and
+`services.webdav`, both with a test CA given as `-ca-file`): with two owners the recipients and the policy wait for
+the second owner; break-glass applies the recipients at once (else the remote uploads wait, 44-A, seen in the test);
+the spool target; a new S3 target waits, the notice, bob cancels it; break-glass applies S3 and WebDAV; `admin backup
+run`; the uploads to the three targets, the records, the audit event; `backup verify` on the laptop without the age
+key, with the key, and a changed byte; a DELETE with the credentials of the nodes leaves the version; the S3 server
+stops: the reason `connect` and the metric. Not in the VM test: three server nodes and a new leader, the check of a
+second node (`TestBackupScheduler`), the restore from S3 (the VM test `restore` restores a file of format 2). Found
+with it: the flags of `admin backup target set` after the name. Plan 39 has the row of the automatic backup.
+
 ## 11. Related
 
 - Questions 320 to 322 and 331 to 334 (44-A to 44-D, §10).
