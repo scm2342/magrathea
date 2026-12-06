@@ -4,6 +4,7 @@ package main
 
 import (
 	"fmt"
+	"os"
 	"os/user"
 	"path/filepath"
 	"strconv"
@@ -26,6 +27,18 @@ var serviceUsers = struct{ agent, group, socketGroup, settingsGroup string }{
 
 // serviceNebulaFlags: Nebula runs as root and writes the file of the zone in /etc/resolver (plan 51 §2).
 var serviceNebulaFlags []string
+
+// serviceSocketDir: the folder of the agent socket has the group admin and the mode 0750 (plan 51, question 380). A
+// new file of macOS gets the group of its folder: the socket has the group admin without a chown (the agent is not a
+// member of admin), and a user outside admin can not open the folder.
+func serviceSocketDir(uint32) (uint32, os.FileMode, error) {
+	g, err := user.LookupGroup(serviceUsers.socketGroup)
+	if err != nil {
+		return 0, 0, fmt.Errorf("the group %s: %w", serviceUsers.socketGroup, err)
+	}
+	gid, err := strconv.ParseUint(g.Gid, 10, 32)
+	return uint32(gid), 0o750, err
+}
 
 // serviceKeys reads the two wrapping keys of the device keys from the system keychain (ADR-0080; made the first
 // time): agent-key and nebula-key for the agent, nebula-key for Nebula. The file key-protection says "keychain" for the

@@ -62,6 +62,10 @@ func serviceMain(fs *flag.FlagSet, x cmdIO) func() int {
 		if err != nil {
 			return fail(err)
 		}
+		sockGid, sockMode, err := serviceSocketDir(agentUser.Gid)
+		if err != nil {
+			return fail(err)
+		}
 		// The directories of the units (StateDirectory, RuntimeDirectory): owner, group and mode.
 		for _, d := range []struct {
 			path     string
@@ -70,7 +74,7 @@ func serviceMain(fs *flag.FlagSet, x cmdIO) func() int {
 		}{
 			{*dir, agentUser.Uid, agentUser.Gid, 0o750},
 			{filepath.Dir(*nebulaSock), nebulaUser.Uid, agentUser.Gid, 0o750},
-			{filepath.Dir(*agentSock), agentUser.Uid, agentUser.Gid, 0o755},
+			{filepath.Dir(*agentSock), agentUser.Uid, sockGid, sockMode},
 		} {
 			if err := serviceDir(d.path, d.uid, d.gid, d.mode); err != nil {
 				return fail(err)

@@ -100,6 +100,11 @@ func (a *Agent) serveHandler(ctx context.Context, path, group string, h http.Han
 			return err
 		}
 		gid, _ := strconv.Atoi(g.Gid)
+		// On macOS the socket has the group of its folder (the supervisor makes the folder with the group admin), and
+		// a process may only chown to its own groups (plan 51).
+		if groupIs(path, gid) {
+			gid = -1
+		}
 		if err := os.Chown(path, -1, gid); err != nil {
 			l.Close()
 			return fmt.Errorf("agent: socket group %s: %w", group, err)

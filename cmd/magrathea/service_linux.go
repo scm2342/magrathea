@@ -22,6 +22,9 @@ var serviceUsers = struct{ agent, group, socketGroup, settingsGroup string }{
 // (Alpine).
 var serviceNebulaFlags = []string{"-resolved=false"}
 
+// serviceSocketDir: the folder of the agent socket as RuntimeDirectory of the unit (the socket has its group).
+func serviceSocketDir(agentGid uint32) (uint32, os.FileMode, error) { return agentGid, 0o755, nil }
+
 // serviceKeys: Alpine has no protection of the device keys (plain files, plan 42 §2.4).
 func serviceKeys(string) (agent, nebula []byte, err error) { return nil, nil, nil }
 
