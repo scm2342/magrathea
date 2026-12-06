@@ -56,6 +56,11 @@ magrathea admin exit list
 
 On a device, the user selects the exit node (refer to [Daily use](../user/daily-use.md#exit-node)).
 
+**macOS has no exit node and no kill switch.** A Mac uses no exit node, also in the mode `required`: its internet
+traffic goes directly. `magrathea exit` and `magrathea status` on the Mac say it. The review of a change of
+settings, exit offers or the policy names each Mac (the platform of its last report) that gets an exit mode. A Mac
+can not be an exit node.
+
 - Modes: `off`; `optional` (the user selects an exit node, default none); `default-on` (the first offered exit node,
   the user can turn it off); `required` (the user can not turn it off; a compliance setting, not a security
   control). Of the offers of the profile and the groups of a device, the highest `-priority` wins, then the

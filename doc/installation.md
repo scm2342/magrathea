@@ -5,14 +5,16 @@ the installation, refer to [Getting started](getting-started.md) or [Server node
 
 ## Requirements
 
-- Linux. With systemd for the permanent installation; `magrathea up` operates without systemd. The encrypted device
+- Linux, or macOS for a device (not tested on a Mac yet; refer to [macOS](#macos)). On Linux: with systemd for the
+  permanent installation; `magrathea up` operates without systemd. The encrypted device
   keys need systemd 250 or later (`systemd-creds`); with an older systemd, `magrathea
   install` installs the device units without them. The tests run on
   NixOS: with the NixOS module, with `magrathea install`, and with `magrathea up` (VM tests); and on Debian 13,
   Ubuntu 24.04, Fedora 43 (SELinux enforcing) and Alpine 3.23 (OpenRC, without systemd) with the packages (VM
   tests that boot the images of the distributions). Other distributions are not tested.
-- Binaries for amd64, arm64, 386, armv6, armv7, riscv64, ppc64le, mips, mipsle, mips64 and mips64le. On the mips
-  family, `magrathea server` is not available (no SQLite); these hosts can only be devices.
+- Binaries for Linux on amd64, arm64, 386, armv6, armv7, riscv64, ppc64le, mips, mipsle, mips64 and mips64le, and for
+  macOS on arm64 and amd64. On the mips family, `magrathea server` is not available (no SQLite); these hosts can only
+  be devices.
 - The server host needs a public address or host name, TCP 4242 (API) and UDP 4242 (Nebula) open.
 - The TUN device (`/dev/net/tun`) and `CAP_NET_ADMIN` for Nebula.
 - The systemd installation of a device and the packages: polkit (the daemon; `polkitd` on Debian and Ubuntu, `polkit`
@@ -34,18 +36,20 @@ the installation, refer to [Getting started](getting-started.md) or [Server node
 | **NixOS module** | NixOS hosts | yes | `services.magrathea.server.enable` or `services.magrathea.agent.enable` |
 | **systemd installation** | other Linux hosts that must always be connected; server nodes without a package | yes | `sudo magrathea install [-server]` |
 | **`magrathea up`** | one user on a laptop, a test; no installation, no systemd | no | `sudo magrathea up` |
+| **macOS** | a Mac as a device (not tested yet) | yes | from the release, then `sudo ./magrathea install` |
 
 All of them run the same two processes: Nebula and the Magrathea process (refer to [Concepts](concepts.md)). No
 daemon runs as root: Nebula has only `CAP_NET_ADMIN`, the agent and the node have only `CAP_NET_BIND_SERVICE` (the
 overlay DNS on port 53), and the signer of a node has no privileges. Only the one-time units that make the wrapping
 keys (`magrathea-agent-key`, `magrathea-signer-key`) run as root, for `systemd-creds`; they write each file
 as a new file and have a sandbox too. Two exceptions: without systemd, a root process starts the two processes and
-stays: `magrathea up`, and on Alpine the supervisor `magrathea service` (below). Use one way for each host.
+stays: `magrathea up`, and on Alpine and macOS the supervisor `magrathea service` (below). On macOS, Nebula runs as
+root. Use one way for each host.
 `magrathea up` refuses to start when the systemd units run.
 
 ## Get the release
 
-Each release has a static binary for each architecture, the Linux packages, `SHA256SUMS` and
+Each release has a static binary for each architecture (Linux and macOS), the Linux packages, `SHA256SUMS` and
 minisign signatures. Verify them before you use a file:
 
 ```sh
@@ -203,6 +207,45 @@ denial): the installation (the agent of a device stays off), `magrathea-server-i
 both packages (the processes restart), the removal and a new installation, the purge (Debian, Ubuntu), the refusal of
 `magrathea install -server`, and the move of a node of `magrathea install -server` to the packages. A second server
 node on a host with the package is not tested.
+
+## macOS
+
+A Mac can be a device (not a server node of a network in use). Not tested on a Mac yet: the code compiles for macOS
+and the parts that do not need a Mac have unit tests.
+
+```sh
+grep ' magrathea-<version>-darwin-arm64.tar.gz$' SHA256SUMS | shasum -a 256 -c   # after the check of the signature
+tar xzf magrathea-<version>-darwin-arm64.tar.gz   # an Intel Mac: darwin-amd64
+cd magrathea-<version>-darwin-arm64
+xattr -d com.apple.quarantine magrathea           # only for a file that a browser downloaded (Gatekeeper)
+sudo ./magrathea install
+magrathea join <join file | MGJ1 text | join link>   # as an administrator of the Mac; or: magrathea gui
+```
+
+- The binary has no signature of Apple and is not notarized. Gatekeeper stops a file that a browser downloaded;
+  `xattr -d com.apple.quarantine` removes the mark of the download. A file of `curl` has no such mark.
+- `sudo magrathea install` copies the binary to `/Library/Magrathea/bin` (a folder that only root can change; the
+  file `/etc/paths.d/magrathea` puts it into the `PATH` of new shells), makes the system user `_magrathea`, and
+  starts the launchd daemon `org.magrathea.service` (`/Library/LaunchDaemons`). The daemon runs
+  `magrathea service`: a supervisor that runs as root for the whole time. It starts the agent as the user
+  `_magrathea` and Nebula **as root**: macOS gives the `utun` device and its routes only to root, and it has no
+  capability as `CAP_NET_ADMIN`. The log is `/var/log/magrathea.log` (newsyslog rotates it).
+- `magrathea join` joins through the running agent: the agent makes the keys as `_magrathea`. A join through an IdP
+  (`-idp`, `-device`, `-web`, `-request`) operates as on Linux.
+- The agent socket: root and the members of the group `admin` (the administrators of the Mac). The user who joined
+  the Mac can also switch the user and forget the network. There is no password dialog.
+- The state is in `/var/db/magrathea`. **The device keys are plain files** (mode 0600): a copy of the disk can use
+  them; the device reports `key_protection: none`. FileVault encrypts the disk when the Mac is off.
+- The overlay DNS: `magrathea nebula` writes `/etc/resolver/<zone>` (the stub resolver of the agent for the names of
+  the zone) and removes it when Nebula stops. A file of another program for the same zone stays, and the names then
+  do not go to the overlay DNS (`magrathea status` says it). The client setting `dns.mode full` covers only the
+  names of the zone on a Mac; the other names use the DNS of the Mac.
+- **No exit node and no kill switch on macOS.** The device uses no exit node; `magrathea exit` and `magrathea status`
+  say why, and the review of a change that gives a Mac an exit mode warns (refer to
+  [Routing](admin/routing.md#exit-nodes)). A Mac can not be a subnet gateway or an exit node.
+- No tray: `magrathea tray` stops with a message. `magrathea gui` opens the web GUI in the browser; the CLI and the
+  TUI operate as on Linux. No NetworkManager plugin.
+- A Homebrew tap is not available yet.
 
 ## The minimal build for devices
 
@@ -365,6 +408,7 @@ magrathea completion fish | source             # fish: or save it as ~/.config/f
 | NixOS module | update the flake input of Magrathea, then `sudo nixos-rebuild switch` (the VM test `upgrade-v0.38.0` tests this from v0.38.0) |
 | systemd installation | verify and unpack the new release, `sudo ./magrathea install [-server]`, then `sudo systemctl restart magrathea-agent magrathea-nebula` (a server node: `magrathea-signer magrathea-server magrathea-server-nebula`; the host of the edge: `magrathea-edge`). The signer must restart too: else the old signer keeps running. Not tested. |
 | `magrathea up` | `magrathea down`, then `sudo ./magrathea up` with the new binary. Not tested. |
+| macOS | verify and unpack the new release, then `sudo ./magrathea install`: it copies the new binary and restarts the daemon. Not tested. |
 
 `install` writes the new binary, units and files (for example the polkit rule of the overlay DNS), but it does not
 restart the running services. An update from 0.32 or older opens the agent socket to the user of the active local
@@ -388,6 +432,8 @@ its state database at the start. Upgrade the server nodes first, one after the o
 | systemd installation | `sudo magrathea uninstall [-server]` | the units, the commands, the users file and the binary go; the state and the users stay |
 | | `sudo magrathea uninstall -purge [-server]` | also the state and the users; on a server node, it asks for the name of the network, because the state is the network |
 | `magrathea up` | `magrathea down -purge` | `up` stops, and the state in `~/.local/state/magrathea` goes (after a question; `-yes`: none) |
+| macOS | `sudo magrathea uninstall` | the daemon stops; the plist, the binary in `/Library/Magrathea/bin` and the files of the overlay DNS go; the state and the user `_magrathea` stay |
+| | `sudo magrathea uninstall -purge` | also the state (`/var/db/magrathea`) and the user `_magrathea` |
 
 Before you remove the state of a device, the device leaves its network (`magrathea forget`), or an admin revokes it:
 `magrathea admin device revoke <name>`.

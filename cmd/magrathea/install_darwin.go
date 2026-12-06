@@ -19,6 +19,9 @@ import (
 	"github.com/scm2342/magrathea/internal/syscmd"
 )
 
+// darwinPaths puts the folder of the binary into the PATH of the shells (path_helper).
+const darwinPaths = "/etc/paths.d/magrathea"
+
 // darwinRun runs a command of the system (internal/syscmd: not from PATH).
 func darwinRun(name string, args ...string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
@@ -105,6 +108,9 @@ func installMain(fs *flag.FlagSet, x cmdIO) func() int {
 		if err := darwinEnsureUser(stdout); err != nil {
 			return fail(err)
 		}
+		if err := generation.WriteFileAtomic(darwinPaths, []byte(*binDir+"\n"), 0o644); err != nil {
+			return fail(err)
+		}
 		if err := generation.WriteFileAtomic(darwinRotation, darwinRotationFile(), 0o644); err != nil {
 			return fail(err)
 		}
@@ -141,7 +147,7 @@ func uninstallMain(fs *flag.FlagSet, x cmdIO) func() int {
 			return fail(errors.New("root is necessary: sudo magrathea uninstall"))
 		}
 		_, _ = darwinRun("launchctl", "bootout", "system/"+launchdLabel)
-		for _, f := range []string{launchdPlist, darwinRotation, filepath.Join(*binDir, "magrathea")} {
+		for _, f := range []string{launchdPlist, darwinRotation, darwinPaths, filepath.Join(*binDir, "magrathea")} {
 			removeFile(stdout, f)
 		}
 		// Nebula removes its resolver files when it stops; this is for a stop without its cleanup (a crash).

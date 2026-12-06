@@ -240,6 +240,8 @@ security key.
 
 ## The tray
 
+The tray is for the Linux desktop. On macOS, `magrathea tray` stops with a message: use `magrathea gui`.
+
 ```sh
 magrathea tray                       # in the desktop session of your user (not as root)
 magrathea tray -install-autostart    # start it with each desktop session (~/.config/autostart)

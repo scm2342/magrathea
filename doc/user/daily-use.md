@@ -125,7 +125,8 @@ names of the hosts that it can reach. Refer to [Overlay DNS](../admin/dns.md).
 
 ## Exit node
 
-When the admin offers exit nodes to your device, you can send your internet traffic through one of them:
+When the admin offers exit nodes to your device, you can send your internet traffic through one of them (not on a
+Mac: there, `magrathea exit` says that macOS has no exit node, and the traffic goes directly):
 
 ```sh
 magrathea exit                 # the offer and the exit node in use
