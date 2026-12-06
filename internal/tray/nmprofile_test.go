@@ -1,10 +1,13 @@
 package tray
 
 import (
+	"bytes"
 	"context"
+	"errors"
 	"io"
 	"log/slog"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -13,12 +16,13 @@ import (
 
 // fakeNM is NetworkManager with one profile at most.
 type fakeNM struct {
-	available bool
-	profile   *NMProfile
-	active    bool
-	adds      int
-	removes   int
-	activates int
+	available   bool
+	profile     *NMProfile
+	active      bool
+	adds        int
+	removes     int
+	activates   int
+	activateErr error
 }
 
 func (f *fakeNM) Available(context.Context) bool { return f.available }
@@ -46,6 +50,9 @@ func (f *fakeNM) Active(context.Context, NMProfile) (bool, error) { return f.act
 
 func (f *fakeNM) Activate(context.Context, NMProfile) error {
 	f.activates++
+	if f.activateErr != nil {
+		return f.activateErr
+	}
 	f.active = true
 	return nil
 }
@@ -186,5 +193,25 @@ func TestProfileRefused(t *testing.T) {
 	f.step(10*time.Second, deny)
 	if f.nm.activates != 2 {
 		t.Fatalf("after Pause: %d", f.nm.activates)
+	}
+}
+
+// TestProfileActivateErrorOnce: the same error of NetworkManager (for example a plugin that it refuses) is in the log
+// once, not at each try (a NixOS desktop with NetworkManager 1.58: a warning every 35 seconds).
+func TestProfileActivateErrorOnce(t *testing.T) {
+	f := newSync(t)
+	var log bytes.Buffer
+	f.s.Log = slog.New(slog.NewTextHandler(&log, nil))
+	f.nm.activateErr = errors.New("The 'magrathea' plugin doesn't support private connections.")
+	f.step(time.Second, status(false, true)) // added
+	f.step(time.Second, status(true, true))
+	for i := 0; i < 5; i++ {
+		f.step(11*time.Second, status(true, true))
+	}
+	if f.nm.activates < 3 {
+		t.Fatalf("activates %d: the tray tries again", f.nm.activates)
+	}
+	if n := strings.Count(log.String(), "private connections"); n != 1 {
+		t.Errorf("the error %d times in the log:\n%s", n, log.String())
 	}
 }

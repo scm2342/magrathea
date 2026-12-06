@@ -5,3 +5,6 @@ name=magrathea
 service=org.freedesktop.NetworkManager.magrathea
 program=/usr/lib/magrathea/nm-magrathea-service
 supports-multiple-connections=false
+# The tray adds a private profile (the permissions of its user); NetworkManager 1.58 needs this key for it. The plugin
+# reads no file that the connection names (no secrets, no certificates).
+supports-safe-private-file-access=true

@@ -61,6 +61,7 @@ type ProfileSync struct {
 	inactiveSince time.Time
 	lastActivate  time.Time
 	wasActive     bool
+	activateErr   string // the last error of an activation: the log has each new error once
 }
 
 // NMStatePath is the file of the profile state, next to the preferences of the tray.
@@ -179,9 +180,14 @@ func (s *ProfileSync) Step(ctx context.Context, st *localv1.GetStatusResponse) {
 	}
 	s.lastActivate = now
 	if err := s.NM.Activate(ctx, p); err != nil {
-		s.Log.Warn("activate the profile of NetworkManager", "error", err)
+		if err.Error() != s.activateErr {
+			s.Log.Warn("activate the profile of NetworkManager (the tray tries again; the log has the next error only "+
+				"when it changes)", "error", err)
+			s.activateErr = err.Error()
+		}
 		return
 	}
+	s.activateErr = ""
 	if s.wasActive && !fresh.GetDisconnectPermitted() && fresh.GetDisconnectedMs() == 0 {
 		// A disconnect in the menu that the agent refused (the setting connection.user_disconnect).
 		s.Notify(Notification{Key: "nm-refused", Title: "Magrathea stays connected",
