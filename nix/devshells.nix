@@ -283,6 +283,19 @@
               exit "$rc"
             '';
           }
+          {
+            name = "darwin-level-c";
+            help = "the guided test in the desktop session of the Mac (plan 51, level C): build darwin-level-c there, print the command for the owner";
+            command = ''
+              # Question 389: the owner runs the script on the Mac as the own user; the remote builder leaves the build
+              # in the store of the Mac.
+              out=$(nix build --no-link --print-out-paths ".#packages.aarch64-darwin.darwin-level-c") || exit 1
+              echo "On the Mac, in Terminal, as your own user (not root):"
+              echo "  $out/bin/darwin-level-c"
+              echo "If the path is not on the Mac: nix copy --to ssh-ng://<the builder of the Mac> $out"
+              echo "Then copy the report (~/magrathea-level-c-*.txt) to $PRJ_ROOT/.cache/darwin-test/."
+            '';
+          }
         ];
       };
     };

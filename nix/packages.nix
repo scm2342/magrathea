@@ -76,6 +76,18 @@
         ];
         text = builtins.readFile ./darwin/level-b.sh;
       };
+      # Plan 51, level C (question 389): the guided test in the desktop session of the owner on the Mac; the owner runs
+      # it as the own user (the devshell command darwin-level-c gives the path).
+      packages.darwin-level-c = pkgs.writeShellApplication {
+        name = "darwin-level-c";
+        runtimeInputs = [ config.packages.magrathea ];
+        # Each step reports PASS or FAIL and the test continues: no errexit.
+        bashOptions = [
+          "nounset"
+          "pipefail"
+        ];
+        text = builtins.readFile ./darwin/level-c.sh;
+      };
       # The image of the edge for the Helm chart (release 0.22, plan 32 §12.5; contrib/helm/magrathea-edge): only the
       # binary; a user without a name (65532). The admin pushes it to a registry (docker load < result).
       # The binary has the version of VERSION (as the release tarballs), not <VERSION>-dev.

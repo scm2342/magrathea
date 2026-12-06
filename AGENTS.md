@@ -132,7 +132,8 @@ release yet. The parts of Phase 7 that moved out are IDEA-0022 to IDEA-0024.
   `check-status` (the progress of the running or last check: the running, finished and failed builds),
   `check-remote` (all checks on nixbuild.net, `plans/14-testing.md`), `check-darwin` (the unit tests on the Mac of the
   owner through its remote builder; not in `check`; plan 51), `darwin-level-b` (the integration test on the Mac as
-  root, through the test account of question 390), `vm-test <name>` (one VM test),
+  root, through the test account of question 390), `darwin-level-c` (builds the guided test of the desktop session on
+  the Mac and gives the command that the owner runs there), `vm-test <name>` (one VM test),
   `fuzz-long [duration]` (each fuzz target for a long time, default 1h; not in `check`: the user runs it and
   `vm-test chaos` every few releases; agents do not run them),
   `gen-proto`

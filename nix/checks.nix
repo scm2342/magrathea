@@ -729,6 +729,7 @@
         release = config.packages.release;
         # Plan 51: the script of level B passes shellcheck (it runs only on the Mac: darwin-level-b).
         darwin-level-b = config.packages.darwin-level-b;
+        darwin-level-c = config.packages.darwin-level-c;
         # The installation without the NixOS module (contrib/, doc/installation.md).
         plain-systemd = pkgs.testers.runNixOSTest (
           import ./tests/plain-systemd.nix { magrathea = config.packages.magrathea; }
