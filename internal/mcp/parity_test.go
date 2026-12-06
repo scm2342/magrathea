@@ -45,6 +45,7 @@ var parityExceptions = map[string]string{
 	"Effects.effects_hash":            "the approval signs it; no frontend shows it",
 	"Effects.second_owner":            "admin.ReviewLines (the warning of the owner rule)",
 	"Effects.needs":                   "admin.ReviewLines (the requirement of the class, plan 50)",
+	"Effects.requirement":             "the same as Effects.needs (a text); MCP does not approve (S-171)",
 	"GetChangeSetResponse.change_set": "admin.Decode (the operations, the author, the expiry)",
 	"GetChangeSetResponse.approvals":  "admin.Decode (the approvals)",
 	"GetDebugAnswerResponse.done":     "the client library waits until the answer is done",

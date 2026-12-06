@@ -406,8 +406,9 @@ func (s *Server) change(w http.ResponseWriter, r *http.Request, back, title, not
 // changeReview sets the run of a review of an own change set; under the policy webauthn for its risk class, the
 // approval waits for a passkey assertion (F21).
 func (s *Server) changeReview(rv *review, title string, p Pending, who *apiv1.WhoAmIResponse) *review {
+	rv.author = true // an own change set
 	pp, ok := p.(PasskeyPending)
-	if ok && (passkeyApproval(who.GetStepUpCritical(), rv.effects.GetRiskClass()) || requires(rv.effects, true, "a passkey")) {
+	if ok && admin.NeedsPasskey(rv.effects, true, who.GetStepUpCritical()) {
 		rv.passkeyApprove = true
 		rv.passkeyBegin = func(ctx context.Context) ([]byte, error) {
 			a, err := pp.Begin(ctx)
@@ -420,7 +421,7 @@ func (s *Server) changeReview(rv *review, title string, p Pending, who *apiv1.Wh
 			return a.Challenge(), nil
 		}
 	}
-	rv.eachChange = ok && (who.GetStepUpEachChange() || requires(rv.effects, true, "a step-up for this change")) &&
+	rv.eachChange = ok && admin.NeedsStepUpForChange(rv.effects, true, who.GetStepUpEachChange()) &&
 		!rv.passkeyApprove
 	rv.run = func(ctx context.Context) (result, error) {
 		s.mu.Lock()

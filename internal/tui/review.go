@@ -207,7 +207,7 @@ func (m *model) reviewParts() (content, bottom []string) {
 			ask = "Apply this change?"
 		}
 		q := ask + " y yes · n no"
-		if r.forCS != nil || !r.noStep && m.needsStepUp(r.effects) {
+		if r.forCS != nil || !r.noStep && m.needsStepUp(r.effects, r.author) {
 			q = ask + " y yes (asks for the step-up: password and TOTP code) · n no"
 		}
 		bottom = append(bottom, stHeader.Render(q))

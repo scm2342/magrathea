@@ -49,9 +49,10 @@ type Client struct {
 }
 
 // stepUpForChange makes the step-up for the change set (its hash) when the network has auth.step_up.each_change
-// (question 141), or the approval requirements of its class need it (needs: Effects.needs of the review, plan 50).
+// (question 141), or the approval requirements of its class need it (the requirement of the review, plan 50, S-171;
+// author: the caller is the author of the change set).
 // The passkey of an approval is enough too (assertion).
-func (c *Client) stepUpForChange(ctx context.Context, hash []byte, assertion bool, needs string) error {
+func (c *Client) stepUpForChange(ctx context.Context, hash []byte, assertion bool, e *apiv1.Effects, author bool) error {
 	if assertion {
 		return nil
 	}
@@ -66,7 +67,7 @@ func (c *Client) stepUpForChange(ctx context.Context, hash []byte, assertion boo
 	if err != nil {
 		return err
 	}
-	if !who.GetStepUpEachChange() && !strings.Contains(needs, "step-up for this change") {
+	if !NeedsStepUpForChange(e, author, who.GetStepUpEachChange()) {
 		return nil
 	}
 	if c.ChangeStepUp == nil {
@@ -257,22 +258,65 @@ func (c *Client) Submit(ctx context.Context, ops ...*raftv1.Operation) (uint64, 
 	return p.Submit(ctx)
 }
 
-// passkeyPolicy returns the step-up policy (auth.step_up.critical) when it needs a passkey in the approval of a change
-// of this risk class (F21, question 150), else "".
+// passkeyPolicy returns why the approval of the author needs a passkey in it ("": it does not): the requirement of
+// the node (plan 50, S-171), or with an older node the policy auth.step_up.critical (F21, question 150).
 func (c *Client) passkeyPolicy(ctx context.Context, e *apiv1.Effects) (string, error) {
-	risk := e.GetRiskClass()
-	if risk < apiv1.RiskClass_RISK_CLASS_HIGH {
+	if e.GetRequirement() == nil && e.GetRiskClass() < apiv1.RiskClass_RISK_CLASS_HIGH {
 		return "", nil
 	}
 	who, err := c.WhoAmI(ctx)
 	if err != nil {
 		return "", err
 	}
-	switch policy := who.GetStepUpCritical(); {
-	case policy == "webauthn" && risk >= apiv1.RiskClass_RISK_CLASS_CRITICAL, policy == "webauthn-high":
-		return policy, nil
+	if !NeedsPasskey(e, true, who.GetStepUpCritical()) {
+		return "", nil
 	}
-	return "", nil
+	if e.GetRequirement() != nil {
+		return "the approval requirements", nil
+	}
+	return "auth.step_up.critical " + who.GetStepUpCritical(), nil
+}
+
+// StepUpOf is the step-up that the author (author true) or an approver needs for a change set with the effects e: the
+// requirement of the node (plan 50, S-171); "" when an older node did not send it.
+func StepUpOf(e *apiv1.Effects, author bool) string {
+	q := e.GetRequirement()
+	if q == nil {
+		return ""
+	}
+	if author {
+		return q.GetStepUp()
+	}
+	return q.GetApproverStepUp()
+}
+
+// NeedsPasskey reports whether the approval of the author (or of an approver) needs a passkey in it: from the
+// requirement of the node, else (an older node) from the policy auth.step_up.critical of WhoAmI.
+func NeedsPasskey(e *apiv1.Effects, author bool, policy string) bool {
+	if e.GetRequirement() != nil {
+		return StepUpOf(e, author) == "passkey"
+	}
+	risk := e.GetRiskClass()
+	return (policy == "webauthn" && risk >= apiv1.RiskClass_RISK_CLASS_CRITICAL) ||
+		(policy == "webauthn-high" && risk >= apiv1.RiskClass_RISK_CLASS_HIGH)
+}
+
+// NeedsStepUpForChange reports whether the approval needs a step-up for this change set (the password and the TOTP
+// code, or a passkey): the requirement each-change or passkey, else (an older node) auth.step_up.each_change.
+func NeedsStepUpForChange(e *apiv1.Effects, author bool, each bool) bool {
+	if e.GetRequirement() != nil {
+		s := StepUpOf(e, author)
+		return s == "each-change" || s == "passkey"
+	}
+	return each
+}
+
+// NeedsStepUp reports whether the approval needs a step-up (a login in the last 10 minutes or more).
+func NeedsStepUp(e *apiv1.Effects, author bool) bool {
+	if e.GetRequirement() != nil {
+		return StepUpOf(e, author) != "none" && StepUpOf(e, author) != ""
+	}
+	return e.GetRiskClass() >= apiv1.RiskClass_RISK_CLASS_MEDIUM
 }
 
 // PasskeyProposedError: the change set waits as proposed for the approval of its author with a passkey (in the web
@@ -280,7 +324,7 @@ func (c *Client) passkeyPolicy(ctx context.Context, e *apiv1.Effects) (string, e
 type PasskeyProposedError struct{ ID, Policy string }
 
 func (e *PasskeyProposedError) Error() string {
-	return "change set " + e.ID + " is proposed: its approval needs a passkey (auth.step_up.critical " + e.Policy +
+	return "change set " + e.ID + " is proposed: its approval needs a passkey (" + e.Policy +
 		"): approve it in magrathea gui (page Changes)"
 }
 
@@ -356,6 +400,7 @@ type PreparedSubmit struct {
 	c         *Client
 	second    bool   // the owner rule of the review (S-158)
 	needs     string // what the approval needs (plan 50)
+	effects   *apiv1.Effects
 	cs        *signv1.Signed
 	body      *raftv1.Approval
 	challenge []byte
@@ -390,7 +435,7 @@ func (p *Prepared) Begin(ctx context.Context) (*PreparedSubmit, error) {
 	}
 	ch := sha256.Sum256(raw)
 	return &PreparedSubmit{c: c, cs: cs, body: body, challenge: ch[:], second: p.Effects.GetSecondOwner(),
-		needs: p.Effects.GetNeeds()}, nil
+		needs: p.Effects.GetNeeds(), effects: p.Effects}, nil
 }
 
 // Challenge is the WebAuthn challenge of the approval.
@@ -406,7 +451,7 @@ func (q *PreparedSubmit) ChangeSetHash() []byte {
 func (q *PreparedSubmit) Submit(ctx context.Context, assertion *raftv1.PasskeyAssertion) (uint64, error) {
 	c := q.c
 	h := sha256.Sum256(q.cs.GetBody())
-	if err := c.stepUpForChange(ctx, h[:], assertion != nil, q.needs); err != nil {
+	if err := c.stepUpForChange(ctx, h[:], assertion != nil, q.effects, true); err != nil {
 		return 0, err
 	}
 	q.body.Session = c.Session // the session of the step-up for this change set
@@ -541,6 +586,7 @@ type PendingDecision struct {
 	body      *raftv1.Approval
 	Effects   *apiv1.Effects
 	challenge []byte
+	author    bool // the user of this decision is the author of the change set
 }
 
 // Challenge is the WebAuthn challenge of the approval.
@@ -592,7 +638,8 @@ func (c *Client) PrepareDecision(ctx context.Context, id string, reviewed []byte
 		return nil, err
 	}
 	ch := sha256.Sum256(raw)
-	return &PendingDecision{c: c, body: body, Effects: got.GetEffects(), challenge: ch[:]}, nil
+	return &PendingDecision{c: c, body: body, Effects: got.GetEffects(), challenge: ch[:],
+		author: cs.GetAuthorUserId() == user}, nil
 }
 
 // Submit signs and sends the decision; assertion is the passkey over Challenge (nil: none).
@@ -603,7 +650,7 @@ func (p *PendingDecision) Submit(ctx context.Context, assertion *raftv1.PasskeyA
 func (p *PendingDecision) submit(ctx context.Context, assertion *raftv1.PasskeyAssertion, root sign.Signer) (*apiv1.ApproveChangeSetResponse, error) {
 	c := p.c
 	if p.body.GetDecision() == raftv1.Approval_DECISION_APPROVE {
-		if err := c.stepUpForChange(ctx, p.body.GetChangeSetHash(), assertion != nil, p.Effects.GetNeeds()); err != nil {
+		if err := c.stepUpForChange(ctx, p.body.GetChangeSetHash(), assertion != nil, p.Effects, p.author); err != nil {
 			return nil, err
 		}
 		p.body.Session = c.Session

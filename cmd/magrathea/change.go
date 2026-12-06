@@ -359,11 +359,14 @@ func passkeyHint(ctx context.Context, c *admin.Client, id string) error {
 	if err != nil {
 		return err
 	}
-	risk, policy := g.GetEffects().GetRiskClass(), who.GetStepUpCritical()
-	if (policy == "webauthn" && risk >= apiv1.RiskClass_RISK_CLASS_CRITICAL) ||
-		(policy == "webauthn-high" && risk >= apiv1.RiskClass_RISK_CLASS_HIGH) {
-		return fmt.Errorf("this approval needs a passkey in it (auth.step_up.critical %s): approve it in magrathea gui "+
-			"(page Changes)", policy)
+	cs := &raftv1.ChangeSet{}
+	if err := proto.Unmarshal(g.GetChangeSet().GetBody(), cs); err != nil {
+		return err
+	}
+	// S-171: the requirement of the node for the author or for an approver (an older node: the policy).
+	if admin.NeedsPasskey(g.GetEffects(), cs.GetAuthorUserId() == who.GetUserId(), who.GetStepUpCritical()) {
+		return errors.New("this approval needs a passkey in it (the approval requirements of the network): approve " +
+			"it in magrathea gui (page Changes)")
 	}
 	return nil
 }

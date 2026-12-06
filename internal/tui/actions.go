@@ -33,6 +33,7 @@ type review struct {
 	reject  bool                                  // a rejection: a step-up without a passkey (F17)
 	forCS   []byte                                // an MCP proposal: the step-up for this change set (F31)
 	own     bool                                  // an own change set (not the decision on a proposal)
+	author  bool                                  // the user is the author (the requirement of the author, S-171)
 	ask     string                                // the question; default "Apply this change?"
 	stepUp  *loginForm                            // password and TOTP code, when the step-up is necessary and not valid
 	cs      *admin.Decoded                        // a proposal: the review shows its operations and approvals
@@ -124,13 +125,14 @@ func (m *model) prepared(msg preparedMsg) (tea.Model, tea.Cmd) {
 			return result{notice: fmt.Sprintf("%s: applied, revision %d.", title, rev)}, nil
 		}
 	}
-	m.rev = &review{title: title, note: msg.note, effects: msg.effects, run: run, own: msg.run == nil}
+	m.rev = &review{title: title, note: msg.note, effects: msg.effects, run: run, own: msg.run == nil, author: true}
 	return m, nil
 }
 
-// needsStepUp: an approval of class medium or higher needs a valid step-up (plans/19).
-func (m *model) needsStepUp(e *apiv1.Effects) bool {
-	if e.GetRiskClass() < apiv1.RiskClass_RISK_CLASS_MEDIUM {
+// needsStepUp: the approval needs a valid step-up (the requirement of the node for the author or an approver, S-171;
+// an older node: medium or higher, plans/19).
+func (m *model) needsStepUp(e *apiv1.Effects, author bool) bool {
+	if !admin.NeedsStepUp(e, author) {
 		return false
 	}
 	until := m.data.who.GetSession().GetStepUpUntilMs()
@@ -161,18 +163,18 @@ func (m *model) updateReview(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.notice = "Cancelled; nothing changed."
 		m.endPolicyEdit()
 	case "y":
-		if r.own && m.data.who.GetStepUpEachChange() {
+		if r.own && admin.NeedsStepUpForChange(r.effects, true, m.data.who.GetStepUpEachChange()) {
 			// Question 141: the step-up for an own change set needs its hash after the signature; the TUI does not
 			// make it yet (a limit of 0.14).
 			r.err = "each change set needs a step-up for it (auth.step_up.each_change): make this change in magrathea gui or the CLI"
 			return m, nil
 		}
-		if !r.noStep && !r.reject && passkeyApproval(m.data.who.GetStepUpCritical(), r.effects.GetRiskClass()) {
+		if !r.noStep && !r.reject && admin.NeedsPasskey(r.effects, r.author, m.data.who.GetStepUpCritical()) {
 			// Question 150 (F21): the approval itself needs a passkey assertion; the TUI has no passkeys (no cgo).
 			r.err = "this change needs a passkey in the approval (the policy of the network): approve it in magrathea gui"
 			return m, nil
 		}
-		if r.forCS != nil || !r.noStep && m.needsStepUp(r.effects) {
+		if r.forCS != nil || !r.noStep && m.needsStepUp(r.effects, r.author) {
 			r.stepUp = newLoginForm(m.data.who.GetLogin(), m.data.who.GetIdps())
 			r.stepUp.stepUp = true
 			return m, textinput.Blink
@@ -446,9 +448,10 @@ func (m *model) decide(d *admin.Decoded, approve bool) tea.Cmd {
 	if !approve {
 		title, ask = "Reject change set "+id, "Reject this change set?"
 	}
-	m.rev = &review{title: title, ask: ask, noStep: !approve && d.CS.GetAuthorUserId() == m.data.who.GetUserId(),
-		reject: !approve, effects: d.GetEffects(), forCS: changeSetFor(d, approve, m.data.who.GetStepUpEachChange()),
-		cs: d,
+	own := d.CS.GetAuthorUserId() == m.data.who.GetUserId()
+	m.rev = &review{title: title, ask: ask, noStep: !approve && own, author: own,
+		reject: !approve, effects: d.GetEffects(), cs: d,
+		forCS: changeSetFor(d, approve, admin.NeedsStepUpForChange(d.GetEffects(), own, m.data.who.GetStepUpEachChange())),
 		run: func(ctx context.Context) (result, error) {
 			resp, err := b.DecideReviewed(ctx, id, d.BodyHash(), approve)
 			if err != nil {
@@ -771,11 +774,4 @@ func changeSetFor(d *admin.Decoded, approve, eachChange bool) []byte {
 	}
 	h := sha256.Sum256(d.GetChangeSet().GetBody())
 	return h[:]
-}
-
-// passkeyApproval reports whether the policy of the network needs a passkey in an approval of this risk class
-// (F21, question 150; the state machine checks it).
-func passkeyApproval(policy string, risk apiv1.RiskClass) bool {
-	return (policy == "webauthn" && risk >= apiv1.RiskClass_RISK_CLASS_CRITICAL) ||
-		(policy == "webauthn-high" && risk >= apiv1.RiskClass_RISK_CLASS_HIGH)
 }

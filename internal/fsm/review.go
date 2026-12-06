@@ -58,6 +58,8 @@ type Review struct {
 	SecondOwner bool
 	// Needs is the requirement of the change set in words (plan 50), from the table before the change. Set by Preview.
 	Needs string
+	// Requirement is the same as a message (S-171).
+	Requirement *raftv1.ApprovalRequirement
 	// Guard: after the change a class of the approval requirements can not be met (plan 50 §5): only break-glass
 	// applies the change set.
 	Guard string
@@ -520,7 +522,7 @@ func Preview(ctx context.Context, db *sql.DB, author string, ops []*raftv1.Opera
 		req.ApproverRole = ApproverOwner
 		req.Approvers = max(req.GetApprovers(), 1)
 	}
-	rv.Needs = RequirementText(req)
+	rv.Needs, rv.Requirement = RequirementText(req), req
 	if second {
 		rv.Warnings = append(rv.Warnings, "this change needs the approval of a second owner (an admin can not approve it)")
 	}

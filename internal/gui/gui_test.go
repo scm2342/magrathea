@@ -49,11 +49,12 @@ type fake struct {
 	passkeys    []*apiv1.OwnCredential
 	pkErr       error // the answer of the node to a passkey ceremony
 
-	stepUpPolicy  string   // auth.step_up.critical (default any)
-	eachHint      bool     // WhoAmI: recommend the step-up for each change set (S-03)
-	eachChange    bool     // auth.step_up.each_change (question 141)
-	stepUpAuth    []string // the factors of the last step-up
-	methods       []string // auth.methods (default with webauthn)
+	stepUpPolicy  string                      // auth.step_up.critical (default any)
+	requirement   *raftv1.ApprovalRequirement // the requirement of the proposal chg_1 (plan 50, S-171)
+	eachHint      bool                        // WhoAmI: recommend the step-up for each change set (S-03)
+	eachChange    bool                        // auth.step_up.each_change (question 141)
+	stepUpAuth    []string                    // the factors of the last step-up
+	methods       []string                    // auth.methods (default with webauthn)
 	recommend     bool
 	offlineRoot   bool              // the network has an offline root (Advanced)
 	unmanaged     bool              // Hosts has the unmanaged device router
@@ -575,7 +576,8 @@ func (f *fake) ChangeSets(_ context.Context, state apiv1.ChangeSetState) ([]*api
 			opList(f.extraOp)...)})
 	g := &apiv1.GetChangeSetResponse{State: apiv1.ChangeSetState_CHANGE_SET_STATE_PROPOSED,
 		ChangeSet: &signv1.Signed{Body: body},
-		Effects:   &apiv1.Effects{RiskClass: apiv1.RiskClass_RISK_CLASS_HIGH, ChangedHosts: []string{"laptop"}}}
+		Effects: &apiv1.Effects{RiskClass: apiv1.RiskClass_RISK_CLASS_HIGH, ChangedHosts: []string{"laptop"},
+			Requirement: f.requirement}}
 	if f.decided {
 		ap, _ := proto.Marshal(&raftv1.Approval{UserId: "usr_alice", Decision: raftv1.Approval_DECISION_APPROVE})
 		g.Approvals = []*signv1.Signed{{Body: ap}}

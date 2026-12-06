@@ -31,6 +31,7 @@ type review struct {
 	ops             []op   // the operations of a change set (an approval or a rejection): the approver reads them
 	noStepUp        bool   // the author rejects the own proposal: no step-up (plans/19)
 	reject          bool   // a rejection: a step-up with each method, also without a passkey (F17)
+	author          bool   // the user is the author of the change set (the requirement of the author, S-171)
 	passkeyDone     bool   // a passkey of this review did the step-up for stepUpFor
 	stepUpFor       []byte // the approval of an MCP proposal: a step-up for this change set, at each risk (F31)
 	// passkeyApprove: the approval needs a passkey assertion over it (F21: the policy webauthn); pending is the
@@ -100,24 +101,25 @@ func (s *Server) dropReview(id string) {
 	delete(s.reviews, id)
 }
 
-// needsStepUp: a change of class medium or higher needs a valid step-up (plans/19), with a margin, so that the
-// step-up is still valid when the node applies the change set (as the TUI).
-func needsStepUp(e *apiv1.Effects, who *apiv1.WhoAmIResponse, now time.Time, anyMethod bool) bool {
-	switch n := e.GetNeeds(); {
-	case n != "" && strings.HasPrefix(n, "no step-up"): // plan 50: the requirement of the class
-		return false
-	case n == "" && e.GetRiskClass() < apiv1.RiskClass_RISK_CLASS_MEDIUM:
+// needsStepUp: the approval needs a valid step-up (the requirement of the node for the author or an approver,
+// S-171; an older node: medium or higher, plans/19), with a margin, so that the step-up is still valid when the node
+// applies the change set (as the TUI).
+func needsStepUp(e *apiv1.Effects, who *apiv1.WhoAmIResponse, now time.Time, anyMethod, author bool) bool {
+	if !admin.NeedsStepUp(e, author) {
 		return false
 	}
-	if !anyMethod && passkeyOnly(e, who) && !slices.Contains(who.GetSession().GetStepUpAuth(), "webauthn") {
+	if !anyMethod && passkeyOnly(e, who, author) && !slices.Contains(who.GetSession().GetStepUpAuth(), "webauthn") {
 		return true
 	}
 	return time.UnixMilli(who.GetSession().GetStepUpUntilMs()).Before(now.Add(30 * time.Second))
 }
 
-// passkeyOnly: the step-up of this change must be with a passkey (critical, auth.step_up.critical webauthn;
-// question 133).
-func passkeyOnly(e *apiv1.Effects, who *apiv1.WhoAmIResponse) bool {
+// passkeyOnly: the step-up of this change must be with a passkey (the requirement passkey; an older node: critical,
+// auth.step_up.critical webauthn; question 133).
+func passkeyOnly(e *apiv1.Effects, who *apiv1.WhoAmIResponse, author bool) bool {
+	if e.GetRequirement() != nil {
+		return admin.StepUpOf(e, author) == "passkey"
+	}
 	return e.GetRiskClass() >= apiv1.RiskClass_RISK_CLASS_CRITICAL && who.GetStepUpCritical() == "webauthn"
 }
 
@@ -194,9 +196,9 @@ func (s *Server) reviewPage(w http.ResponseWriter, r *http.Request) {
 func (s *Server) renderReview(w http.ResponseWriter, r *http.Request, d *pageData, rv *review, status int) {
 	p := &reviewPage{ID: rv.id, Title: rv.title, Note: rv.note, Risk: admin.RiskName(rv.effects),
 		StepUp: !rv.passkeyApprove && (rv.eachChange || rv.stepUpFor != nil ||
-			!rv.noStepUp && needsStepUp(rv.effects, d.Who, s.o.Now(), rv.reject)),
+			!rv.noStepUp && needsStepUp(rv.effects, d.Who, s.o.Now(), rv.reject, rv.author)),
 		ForChange: rv.stepUpFor != nil || rv.eachChange, PasskeyApprove: rv.passkeyApprove,
-		PasskeyOnly: !rv.reject && passkeyOnly(rv.effects, d.Who)}
+		PasskeyOnly: !rv.reject && passkeyOnly(rv.effects, d.Who, rv.author)}
 	p.Lines, p.Warnings = reviewLines(rv.effects)
 	p.Ops = rv.ops
 	p.Verb, p.Danger = verbOf(rv.title)
@@ -252,8 +254,8 @@ func (s *Server) reviewPost(w http.ResponseWriter, r *http.Request) {
 			s.mu.Unlock()
 		} else if rv.stepUpFor != nil && rv.passkeyDone {
 			// The passkey of this review did the step-up for the change set (webauthnFinish).
-		} else if rv.stepUpFor != nil || !rv.noStepUp && needsStepUp(rv.effects, who, s.o.Now(), rv.reject) {
-			if !rv.reject && passkeyOnly(rv.effects, who) {
+		} else if rv.stepUpFor != nil || !rv.noStepUp && needsStepUp(rv.effects, who, s.o.Now(), rv.reject, rv.author) {
+			if !rv.reject && passkeyOnly(rv.effects, who, rv.author) {
 				return errors.New("this critical change needs a step-up with a passkey: the button \"Passkey, then …\"")
 			}
 			if err := s.b.StepUpFor(ctx, rv.stepUpFor, r.PostFormValue("password"), r.PostFormValue("code")); err != nil {

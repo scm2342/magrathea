@@ -453,7 +453,10 @@ type Effects struct {
 	// The second approver must be an owner (the owner rule, plan 44 §3.2): set by PreviewChangeSet.
 	SecondOwner bool `protobuf:"varint,7,opt,name=second_owner,json=secondOwner,proto3" json:"second_owner,omitempty"`
 	// What the approval of the change set needs (plan 50): the step-up and the approvers; set by PreviewChangeSet.
-	Needs         string `protobuf:"bytes,8,opt,name=needs,proto3" json:"needs,omitempty"`
+	Needs string `protobuf:"bytes,8,opt,name=needs,proto3" json:"needs,omitempty"`
+	// The same as a message (S-171): the frontends decide the step-up of the author and of an approver from it. Empty
+	// from a node of release 0.37 or older.
+	Requirement   *v1.ApprovalRequirement `protobuf:"bytes,9,opt,name=requirement,proto3" json:"requirement,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -542,6 +545,13 @@ func (x *Effects) GetNeeds() string {
 		return x.Needs
 	}
 	return ""
+}
+
+func (x *Effects) GetRequirement() *v1.ApprovalRequirement {
+	if x != nil {
+		return x.Requirement
+	}
+	return nil
 }
 
 type PreviewChangeSetRequest struct {
@@ -1120,7 +1130,7 @@ const file_magrathea_api_v1_change_proto_rawDesc = "" +
 	"\x12GetRevisionRequest\x12\x16\n" +
 	"\x06number\x18\x01 \x01(\x04R\x06number\"M\n" +
 	"\x13GetRevisionResponse\x126\n" +
-	"\brevision\x18\x01 \x01(\v2\x1a.magrathea.api.v1.RevisionR\brevision\"\xba\x02\n" +
+	"\brevision\x18\x01 \x01(\v2\x1a.magrathea.api.v1.RevisionR\brevision\"\x84\x03\n" +
 	"\aEffects\x12!\n" +
 	"\feffects_hash\x18\x01 \x01(\fR\veffectsHash\x12:\n" +
 	"\n" +
@@ -1130,7 +1140,8 @@ const file_magrathea_api_v1_change_proto_rawDesc = "" +
 	"\x10new_certificates\x18\x05 \x03(\tR\x0fnewCertificates\x12\x1a\n" +
 	"\bwarnings\x18\x06 \x03(\tR\bwarnings\x12!\n" +
 	"\fsecond_owner\x18\a \x01(\bR\vsecondOwner\x12\x14\n" +
-	"\x05needs\x18\b \x01(\tR\x05needs\"W\n" +
+	"\x05needs\x18\b \x01(\tR\x05needs\x12H\n" +
+	"\vrequirement\x18\t \x01(\v2&.magrathea.raft.v1.ApprovalRequirementR\vrequirement\"W\n" +
 	"\x17PreviewChangeSetRequest\x12<\n" +
 	"\n" +
 	"operations\x18\x01 \x03(\v2\x1c.magrathea.raft.v1.OperationR\n" +
@@ -1227,7 +1238,8 @@ var file_magrathea_api_v1_change_proto_goTypes = []any{
 	(*ListChangeSetsRequest)(nil),    // 16: magrathea.api.v1.ListChangeSetsRequest
 	(*ListChangeSetsResponse)(nil),   // 17: magrathea.api.v1.ListChangeSetsResponse
 	(*v1.Operation)(nil),             // 18: magrathea.raft.v1.Operation
-	(*v11.Signed)(nil),               // 19: magrathea.sign.v1.Signed
+	(*v1.ApprovalRequirement)(nil),   // 19: magrathea.raft.v1.ApprovalRequirement
+	(*v11.Signed)(nil),               // 20: magrathea.sign.v1.Signed
 }
 var file_magrathea_api_v1_change_proto_depIdxs = []int32{
 	18, // 0: magrathea.api.v1.Revision.operations:type_name -> magrathea.raft.v1.Operation
@@ -1235,39 +1247,40 @@ var file_magrathea_api_v1_change_proto_depIdxs = []int32{
 	2,  // 2: magrathea.api.v1.ListRevisionsResponse.revisions:type_name -> magrathea.api.v1.Revision
 	2,  // 3: magrathea.api.v1.GetRevisionResponse.revision:type_name -> magrathea.api.v1.Revision
 	0,  // 4: magrathea.api.v1.Effects.risk_class:type_name -> magrathea.api.v1.RiskClass
-	18, // 5: magrathea.api.v1.PreviewChangeSetRequest.operations:type_name -> magrathea.raft.v1.Operation
-	7,  // 6: magrathea.api.v1.PreviewChangeSetResponse.effects:type_name -> magrathea.api.v1.Effects
-	19, // 7: magrathea.api.v1.SubmitChangeSetRequest.change_set:type_name -> magrathea.sign.v1.Signed
-	19, // 8: magrathea.api.v1.SubmitChangeSetRequest.approvals:type_name -> magrathea.sign.v1.Signed
-	1,  // 9: magrathea.api.v1.SubmitChangeSetResponse.state:type_name -> magrathea.api.v1.ChangeSetState
-	19, // 10: magrathea.api.v1.ApproveChangeSetRequest.approval:type_name -> magrathea.sign.v1.Signed
-	19, // 11: magrathea.api.v1.ApproveChangeSetRequest.root_approval:type_name -> magrathea.sign.v1.Signed
-	1,  // 12: magrathea.api.v1.ApproveChangeSetResponse.state:type_name -> magrathea.api.v1.ChangeSetState
-	19, // 13: magrathea.api.v1.GetChangeSetResponse.change_set:type_name -> magrathea.sign.v1.Signed
-	1,  // 14: magrathea.api.v1.GetChangeSetResponse.state:type_name -> magrathea.api.v1.ChangeSetState
-	7,  // 15: magrathea.api.v1.GetChangeSetResponse.effects:type_name -> magrathea.api.v1.Effects
-	19, // 16: magrathea.api.v1.GetChangeSetResponse.approvals:type_name -> magrathea.sign.v1.Signed
-	1,  // 17: magrathea.api.v1.ListChangeSetsRequest.state:type_name -> magrathea.api.v1.ChangeSetState
-	15, // 18: magrathea.api.v1.ListChangeSetsResponse.change_sets:type_name -> magrathea.api.v1.GetChangeSetResponse
-	8,  // 19: magrathea.api.v1.ChangeService.PreviewChangeSet:input_type -> magrathea.api.v1.PreviewChangeSetRequest
-	10, // 20: magrathea.api.v1.ChangeService.SubmitChangeSet:input_type -> magrathea.api.v1.SubmitChangeSetRequest
-	12, // 21: magrathea.api.v1.ChangeService.ApproveChangeSet:input_type -> magrathea.api.v1.ApproveChangeSetRequest
-	14, // 22: magrathea.api.v1.ChangeService.GetChangeSet:input_type -> magrathea.api.v1.GetChangeSetRequest
-	16, // 23: magrathea.api.v1.ChangeService.ListChangeSets:input_type -> magrathea.api.v1.ListChangeSetsRequest
-	3,  // 24: magrathea.api.v1.ChangeService.ListRevisions:input_type -> magrathea.api.v1.ListRevisionsRequest
-	5,  // 25: magrathea.api.v1.ChangeService.GetRevision:input_type -> magrathea.api.v1.GetRevisionRequest
-	9,  // 26: magrathea.api.v1.ChangeService.PreviewChangeSet:output_type -> magrathea.api.v1.PreviewChangeSetResponse
-	11, // 27: magrathea.api.v1.ChangeService.SubmitChangeSet:output_type -> magrathea.api.v1.SubmitChangeSetResponse
-	13, // 28: magrathea.api.v1.ChangeService.ApproveChangeSet:output_type -> magrathea.api.v1.ApproveChangeSetResponse
-	15, // 29: magrathea.api.v1.ChangeService.GetChangeSet:output_type -> magrathea.api.v1.GetChangeSetResponse
-	17, // 30: magrathea.api.v1.ChangeService.ListChangeSets:output_type -> magrathea.api.v1.ListChangeSetsResponse
-	4,  // 31: magrathea.api.v1.ChangeService.ListRevisions:output_type -> magrathea.api.v1.ListRevisionsResponse
-	6,  // 32: magrathea.api.v1.ChangeService.GetRevision:output_type -> magrathea.api.v1.GetRevisionResponse
-	26, // [26:33] is the sub-list for method output_type
-	19, // [19:26] is the sub-list for method input_type
-	19, // [19:19] is the sub-list for extension type_name
-	19, // [19:19] is the sub-list for extension extendee
-	0,  // [0:19] is the sub-list for field type_name
+	19, // 5: magrathea.api.v1.Effects.requirement:type_name -> magrathea.raft.v1.ApprovalRequirement
+	18, // 6: magrathea.api.v1.PreviewChangeSetRequest.operations:type_name -> magrathea.raft.v1.Operation
+	7,  // 7: magrathea.api.v1.PreviewChangeSetResponse.effects:type_name -> magrathea.api.v1.Effects
+	20, // 8: magrathea.api.v1.SubmitChangeSetRequest.change_set:type_name -> magrathea.sign.v1.Signed
+	20, // 9: magrathea.api.v1.SubmitChangeSetRequest.approvals:type_name -> magrathea.sign.v1.Signed
+	1,  // 10: magrathea.api.v1.SubmitChangeSetResponse.state:type_name -> magrathea.api.v1.ChangeSetState
+	20, // 11: magrathea.api.v1.ApproveChangeSetRequest.approval:type_name -> magrathea.sign.v1.Signed
+	20, // 12: magrathea.api.v1.ApproveChangeSetRequest.root_approval:type_name -> magrathea.sign.v1.Signed
+	1,  // 13: magrathea.api.v1.ApproveChangeSetResponse.state:type_name -> magrathea.api.v1.ChangeSetState
+	20, // 14: magrathea.api.v1.GetChangeSetResponse.change_set:type_name -> magrathea.sign.v1.Signed
+	1,  // 15: magrathea.api.v1.GetChangeSetResponse.state:type_name -> magrathea.api.v1.ChangeSetState
+	7,  // 16: magrathea.api.v1.GetChangeSetResponse.effects:type_name -> magrathea.api.v1.Effects
+	20, // 17: magrathea.api.v1.GetChangeSetResponse.approvals:type_name -> magrathea.sign.v1.Signed
+	1,  // 18: magrathea.api.v1.ListChangeSetsRequest.state:type_name -> magrathea.api.v1.ChangeSetState
+	15, // 19: magrathea.api.v1.ListChangeSetsResponse.change_sets:type_name -> magrathea.api.v1.GetChangeSetResponse
+	8,  // 20: magrathea.api.v1.ChangeService.PreviewChangeSet:input_type -> magrathea.api.v1.PreviewChangeSetRequest
+	10, // 21: magrathea.api.v1.ChangeService.SubmitChangeSet:input_type -> magrathea.api.v1.SubmitChangeSetRequest
+	12, // 22: magrathea.api.v1.ChangeService.ApproveChangeSet:input_type -> magrathea.api.v1.ApproveChangeSetRequest
+	14, // 23: magrathea.api.v1.ChangeService.GetChangeSet:input_type -> magrathea.api.v1.GetChangeSetRequest
+	16, // 24: magrathea.api.v1.ChangeService.ListChangeSets:input_type -> magrathea.api.v1.ListChangeSetsRequest
+	3,  // 25: magrathea.api.v1.ChangeService.ListRevisions:input_type -> magrathea.api.v1.ListRevisionsRequest
+	5,  // 26: magrathea.api.v1.ChangeService.GetRevision:input_type -> magrathea.api.v1.GetRevisionRequest
+	9,  // 27: magrathea.api.v1.ChangeService.PreviewChangeSet:output_type -> magrathea.api.v1.PreviewChangeSetResponse
+	11, // 28: magrathea.api.v1.ChangeService.SubmitChangeSet:output_type -> magrathea.api.v1.SubmitChangeSetResponse
+	13, // 29: magrathea.api.v1.ChangeService.ApproveChangeSet:output_type -> magrathea.api.v1.ApproveChangeSetResponse
+	15, // 30: magrathea.api.v1.ChangeService.GetChangeSet:output_type -> magrathea.api.v1.GetChangeSetResponse
+	17, // 31: magrathea.api.v1.ChangeService.ListChangeSets:output_type -> magrathea.api.v1.ListChangeSetsResponse
+	4,  // 32: magrathea.api.v1.ChangeService.ListRevisions:output_type -> magrathea.api.v1.ListRevisionsResponse
+	6,  // 33: magrathea.api.v1.ChangeService.GetRevision:output_type -> magrathea.api.v1.GetRevisionResponse
+	27, // [27:34] is the sub-list for method output_type
+	20, // [20:27] is the sub-list for method input_type
+	20, // [20:20] is the sub-list for extension type_name
+	20, // [20:20] is the sub-list for extension extendee
+	0,  // [0:20] is the sub-list for field type_name
 }
 
 func init() { file_magrathea_api_v1_change_proto_init() }

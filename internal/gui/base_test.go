@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 )
 
 // TestPagesBelowBase (F40 of the security review of 0.11.0): a browser sends the cookie of localhost to each port.
@@ -172,5 +174,22 @@ func TestStepUpEachChange(t *testing.T) {
 	e.req("POST", loc, url.Values{"action": {"apply"}, "password": {"pw"}, "code": {"123456"}}, nil)
 	if !e.f.called("begin") || !e.f.called(fmt.Sprintf("stepup-for %x", "hash of the change set")) || !e.f.called("submit") {
 		t.Fatalf("calls %v", e.f.calls)
+	}
+}
+
+// TestApproverLoginUnderAuthorPasskey (S-171, SR-2026-12-06): under the table high = a passkey of the author and a
+// login step-up of the approvers, an approver without a passkey approves with the step-up of the login. The old field
+// step_up_critical (webauthn-high: from the step-up of the author) does not decide it.
+func TestApproverLoginUnderAuthorPasskey(t *testing.T) {
+	e := newEnv(t)
+	e.login()
+	e.f.session = true
+	e.f.stepUpPolicy = "webauthn-high"
+	e.f.requirement = &raftv1.ApprovalRequirement{StepUp: "passkey", Approvers: 1, ApproverRole: "admin-or-owner",
+		ApproverStepUp: "login"}
+	loc := e.req("POST", "/changes/chg_1/approve", url.Values{}, nil).Header().Get("Location")
+	rev := e.req("GET", loc, nil, nil).Body.String()
+	if strings.Contains(rev, `data-passkey="approve"`) {
+		t.Fatalf("the approver needs a passkey: %s", rev)
 	}
 }

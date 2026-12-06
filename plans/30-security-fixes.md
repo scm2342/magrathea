@@ -1381,10 +1381,12 @@ stays in `.cache/security-round/SR-2026-12-06/`. Recommended to the owner before
   GUI form has the values of each class. Tests: `TestReviewOfLowering`, `TestApprovalsFormValues`. Done: the
   review had a warning of the lowering already; it now names the weaker parts; `change approve` and `approvals set`
   say until when it waits; the VM test `governance` checks both.
-- [ ] S-171 (medium, P-A, A5): the frontends decide the step-up of an author and of an approver from the old field
+- [x] S-171 (medium, P-A, A5): the frontends decide the step-up of an author and of an approver from the old field
   `step_up_critical` and from the text `needs`: a permitted table (high: author passkey, approvers login) blocks the
   approvers without a passkey in all frontends. Fix: the requirement as a message in `Effects`; the frontends decide
-  from it for the role of the caller. Tests: `TestApproverLoginUnderAuthorPasskey`.
+  from it for the role of the caller. Tests: `TestApproverLoginUnderAuthorPasskey`. Done: `Effects.requirement`
+  (a node of 0.37 does not send it: the frontends use the old settings); `admin.NeedsPasskey`, `NeedsStepUp`,
+  `NeedsStepUpForChange` in the CLI, the GUI and the TUI. Tests also: `TestStepUpOfRequirement`.
 - [x] S-172 (low, P-C, A6): the voters sign a statement of a credential key up to 2 hours ahead, so it is valid for 5
   hours, not 3. Fix: a voter signs only the current hour (a small margin); the agent accepts a small margin ahead.
   Tests: `TestStatement`. Done: 10 minutes ahead for a voter, 30 minutes for an agent.
