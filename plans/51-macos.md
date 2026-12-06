@@ -71,7 +71,7 @@ This plan is the design of release 0.39 (plan 48 §5, question 357). The decisio
 | c | Done: `internal/hostdns` (the keeper and the check for each operating system): `resolvectl` on Linux, the files in `/etc/resolver` on macOS (removed when Nebula stops; a file of another program stays); `magrathea service` on macOS starts Nebula with its DNS keeper |
 | d | The exit node and the kill switch on macOS: no calls of `ip` and `nft`; the agent reports that it can not do them (question 405) |
 | e | Done: `sudo magrathea install` and `uninstall [-purge]` on macOS: the copy of the binary in `/Library/Magrathea/bin`, the user `_magrathea` (`dscl`, an ID from 300 to 499), the plist of `magrathea service`, the log `/var/log/magrathea.log` with its rotation (newsyslog) |
-| f | The tray: a message instead of the stop; the `purego` spike in `spikes/macos-purego` (the menu bar icon, the keychain) |
+| f | Done: `magrathea tray` on macOS names `magrathea gui` and stops; the spike in `spikes/macos-purego` (the menu bar, a notification, the keychain; `plans/spikes/macos-purego.md`) waits for the Mac |
 | g | The checks: the cross-build of both builds for `darwin/arm64` and `darwin/amd64` and `go vet` for darwin in `check`; the darwin tarballs in the release |
 | h | The Homebrew tap (a formula from the release tarballs) and the documentation (marked "not tested" until level C) |
 | i | `check-darwin` (level A) and the script of level B (question 390) |
