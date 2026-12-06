@@ -1,6 +1,6 @@
 # Spike: macOS frameworks from Go without cgo (purego)
 
-- Date: 2026-12-06 (the code); the run on the Mac: open
+- Date: 2026-12-06 (the code and the run on the Mac of the owner)
 - Nebula version: not used
 - Test: manual on the Mac of the owner (plan 51, questions 379, 381 and 389): `spikes/macos-purego`
 
@@ -35,13 +35,23 @@ remove the attribute: `xattr -d com.apple.quarantine macospurego`.
 
 ## Result
 
-Open: the run on the Mac. The code builds for `darwin/arm64` and `darwin/amd64` without cgo, and `go vet` passes.
+The run on the Mac of the owner (2026-12-06): macOS 26.7.2 (25G332), Apple silicon, the binary of `go1.27.4
+darwin/arm64` without cgo, built on Linux.
+
+- `report`: the versions above; uid 501.
+- `keychain` as the user: `SecItemAdd: ok`, `SecItemCopyMatching: ok, the same 32 bytes`, `SecItemDelete: ok`,
+  `PASS: keychain`.
+- `sudo … keychain` (root, the system keychain): the same lines, `PASS: keychain`.
+- `menubar`: the icon shows in the menu bar ("M 14" on the photo of the owner: the number counts, so the updates from
+  another goroutine through the main thread operate). Not reported yet: the menu (a click on the icon), the
+  notification and "Quit".
 
 ## Decision
 
-Open. If steps 1 to 4 pass: the tray of macOS (a `tray.UI` for the menu bar) and a key protector with the keychain in
-0.39. If the menu bar fails: no tray in 0.39 (the web GUI in the browser). If the keychain fails: the keys stay files
-of root with mode 0600 (question 381).
+- The keychain (question 381): it operates as root and as the user. The keys of a device go into the system keychain
+  in 0.39 (a `KeyProtector` with the Security framework through purego).
+- The menu bar (question 379): the icon and its updates operate. The tray of macOS in 0.39 when the menu, the
+  notification and "Quit" operate too (the owner checks them).
 
 ## Effect on ADRs and ideas
 
