@@ -8,3 +8,8 @@ const (
 	defaultNebulaSocket = "/var/run/magrathea/nebula.sock"
 	defaultTunDev       = ""
 )
+
+// exitUnsupported: macOS has no exit node and no kill switch in this release (plan 51, question 405): pf and the
+// route socket are a separate design. The device says it; the review of the admin warns.
+var exitUnsupported = "macOS: this release of Magrathea has no exit node and no kill switch on macOS; the internet " +
+	"traffic does not go through the exit node"

@@ -21,7 +21,7 @@ This plan is the design of release 0.39 (plan 48 §5, question 357). The decisio
 | Keys | systemd credentials (TPM2), else files | files with mode 0600 (the protection "none") |
 | The tray | D-Bus (StatusNotifierItem, notifications) | stops: no session bus |
 
-## 2. Decisions (the agent, small technical defaults; question 405 for the owner)
+## 2. Decisions (the agent, small technical defaults; question 405: the owner)
 
 - **The paths** (the default of macOS daemons): the state in `/var/db/magrathea`, the sockets in
   `/var/run/magrathea-agent/agent.sock` and `/var/run/magrathea/nebula.sock`. The agent makes the folder of its
@@ -57,10 +57,10 @@ This plan is the design of release 0.39 (plan 48 §5, question 357). The decisio
 - **The server node** (question 388): `magrathea server` runs on macOS for the test network on the Mac (SQLite in
   pure Go operates on darwin). No launchd plist for a server node in 0.39.
 
-## 3. Questions for the owner
+## 3. Decisions of the owner
 
-- 405: exit node and kill switch on macOS (pf and the route socket): not in 0.39. Recommendation: the agent reports
-  that it can not do them; the review of a change that gives a macOS device an exit node shows a warning.
+- 405 (2026-12-06): no exit node and no kill switch on macOS in 0.39 (pf and the route socket are a separate design).
+  It must be transparent: the device says it, and the review warns.
 
 ## 4. Steps (Phase 1 without the Mac; each step with tests on Linux)
 
@@ -69,7 +69,7 @@ This plan is the design of release 0.39 (plan 48 §5, question 357). The decisio
 | a | Done: the table of the defaults for each operating system; the peer credentials of macOS; `magrathea service` on macOS (the agent as `_magrathea`, Nebula as root, the socket group `admin`) |
 | b | Done: `dns.json` and `routing.json` without a device name are valid (the device of Nebula); the gateway keeper does not touch the host without one. The DNS keeper of macOS takes the name from Nebula (`Control.Device`) when it needs it (step c) |
 | c | Done: `internal/hostdns` (the keeper and the check for each operating system): `resolvectl` on Linux, the files in `/etc/resolver` on macOS (removed when Nebula stops; a file of another program stays); `magrathea service` on macOS starts Nebula with its DNS keeper |
-| d | The exit node and the kill switch on macOS: no calls of `ip` and `nft`; the agent reports that it can not do them (question 405) |
+| d | Done (question 405): no calls of `ip` and `nft` (step b); the agent of macOS uses no exit node, says why in `magrathea exit` and `status`, and refuses a selection; the review names each device of macOS (the platform of its last posture report) with an exit mode or the DNS mode full |
 | e | Done: `sudo magrathea install` and `uninstall [-purge]` on macOS: the copy of the binary in `/Library/Magrathea/bin`, the user `_magrathea` (`dscl`, an ID from 300 to 499), the plist of `magrathea service`, the log `/var/log/magrathea.log` with its rotation (newsyslog) |
 | f | Done: `magrathea tray` on macOS names `magrathea gui` and stops; the spike in `spikes/macos-purego` (the menu bar, a notification, the keychain; `plans/spikes/macos-purego.md`) waits for the Mac |
 | g | The checks: the cross-build of both builds for `darwin/arm64` and `darwin/amd64` and `go vet` for darwin in `check`; the darwin tarballs in the release |

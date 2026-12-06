@@ -18,6 +18,8 @@ func exitChoice(o *apiv1.ExitOffer, selection string) (*apiv1.ExitNodeAddress, s
 	switch {
 	case o == nil:
 		return nil, "no exit node is offered to this device"
+	case exitUnsupported != "" && o.GetMode() != "off":
+		return nil, exitUnsupported
 	case o.GetMode() == "off" || len(o.GetExitNodes()) == 0:
 		if o.GetReason() != "" {
 			return nil, o.GetReason()
@@ -75,6 +77,9 @@ func checkSelection(o *apiv1.ExitOffer, selection string) error {
 // SetExit stores the selection of the user ("default", "off" or a name) as the override of exit.selection
 // (plans/24) and writes a new generation with it. "default" removes the override.
 func (a *Agent) SetExit(selection string) (*localv1.LocalExit, error) {
+	if exitUnsupported != "" && selection != "default" && selection != "off" {
+		return nil, errors.New(exitUnsupported)
+	}
 	b := a.currentBundle()
 	if err := checkSelection(b.GetExitOffer(), selection); err != nil {
 		return nil, err

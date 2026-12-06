@@ -92,3 +92,28 @@ func TestExitDNS(t *testing.T) {
 		t.Errorf("full: %+v", full)
 	}
 }
+
+// TestExitOnMacOS (plan 51, question 405): macOS has no exit node and no kill switch in this release. The device
+// uses no exit node, says why in the status, and refuses a selection; the review of the admin warns too.
+func TestExitOnMacOS(t *testing.T) {
+	old := exitUnsupported
+	exitUnsupported = "not on macOS"
+	defer func() { exitUnsupported = old }()
+	exits := []*apiv1.ExitNodeAddress{{Name: "eu-1", Ip4: "10.87.0.20"}}
+	for _, mode := range []string{"optional", "default-on", "required"} {
+		o := &apiv1.ExitOffer{Mode: mode, ExitNodes: exits, KillSwitch: mode == "required"}
+		if e, reason := exitChoice(o, "eu-1"); e != nil || reason != "not on macOS" {
+			t.Errorf("%s: exit %v, reason %q", mode, e, reason)
+		}
+		if s := exitStatus(&apiv1.ConfigBundle{ExitOffer: o}, ""); s.GetActive() != "" || s.GetReason() != "not on macOS" {
+			t.Errorf("%s: status %+v", mode, s)
+		}
+	}
+	if _, reason := exitChoice(&apiv1.ExitOffer{Mode: "off"}, ""); reason != "the exit mode is off" {
+		t.Errorf("off: %q", reason)
+	}
+	a := &Agent{}
+	if _, err := a.SetExit("eu-1"); err == nil || !strings.Contains(err.Error(), "not on macOS") {
+		t.Errorf("SetExit: %v", err)
+	}
+}

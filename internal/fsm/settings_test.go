@@ -5,7 +5,9 @@ import (
 	"strings"
 	"testing"
 
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	"google.golang.org/protobuf/proto"
 )
 
 // TestSettings (plans/24): the checks of SetSetting, the risk classes, the undo, and the warnings of the review
@@ -74,5 +76,38 @@ func TestSettings(t *testing.T) {
 	}
 	if u := n.lastUndo(); len(u) != 1 || u[0].GetSetSetting().GetPriority() != 5 {
 		t.Errorf("undo of the clear: %v", u)
+	}
+}
+
+// TestMacOSWarnings (plan 51, question 405): the review names a device of macOS (the platform of its last posture
+// report) that gets an exit mode (macOS has no exit node and no kill switch in this release) or the DNS mode full
+// (on macOS only the names of the zone go to the overlay DNS).
+func TestMacOSWarnings(t *testing.T) {
+	n := newAdminNet(t)
+	ctx := context.Background()
+	n.enableAll()
+	set := func(key, value string) *raftv1.SetSetting {
+		return &raftv1.SetSetting{Layer: "network", Key: key, Value: value, Rule: "locked"}
+	}
+	exitOn := ops(set("exit.mode", `"optional"`))
+	dnsFull := ops(set("dns.mode", `"full"`), set("dns.servers", `["9.9.9.9"]`))
+	has := func(list []*raftv1.Operation, want string) bool {
+		t.Helper()
+		rv, err := Preview(ctx, n.db, n.owner.user, list, n.f.now.UnixMilli())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.Contains(strings.Join(rv.Warnings, "\n"), want)
+	}
+	if has(exitOn, "macOS") || has(dnsFull, "macOS") {
+		t.Fatal("a warning of macOS without a device of macOS")
+	}
+	mac, _ := proto.Marshal(&apiv1.Posture{Platform: "darwin/arm64"})
+	mustApply(t, n.apply(n.postures(n.f.node, &raftv1.DevicePosture{DeviceId: n.owner.device, ReportedMs: 100, Posture: mac})))
+	if !has(exitOn, "(macOS): exit.mode optional does not apply") {
+		t.Error("no warning for the exit mode of a device of macOS")
+	}
+	if !has(dnsFull, "(macOS): DNS mode full: only the names of the zone") {
+		t.Error("no warning for the DNS mode full of a device of macOS")
 	}
 }

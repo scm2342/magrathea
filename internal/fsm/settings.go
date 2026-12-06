@@ -6,11 +6,14 @@ import (
 	"errors"
 	"fmt"
 	"net/netip"
+	"strings"
 
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/policy"
 	"github.com/scm2342/magrathea/internal/settings"
 	"github.com/scm2342/magrathea/internal/statemodel"
+	"google.golang.org/protobuf/proto"
 )
 
 // setSetting sets or removes the value and the rule of a client setting in one layer (plans/24, ADR-0017).
@@ -126,7 +129,11 @@ func (c *changeSet) settingWarnings(ctx context.Context, ops []*raftv1.Operation
 			byIP[h.IP4], byIP[h.IP6] = h, h
 		}
 	}
-	var conflicts, dns []string
+	macs, err := macDevices(ctx, c.tx, c.net.id)
+	if err != nil {
+		return nil, err
+	}
+	var conflicts, dns, mac []string
 	seen := map[string]bool{}
 	for _, h := range after.model.Hosts {
 		if !h.Operational || h.Device == "" {
@@ -137,6 +144,17 @@ func (c *changeSet) settingWarnings(ctx context.Context, ops []*raftv1.Operation
 			if !seen[x] {
 				seen[x] = true
 				conflicts = append(conflicts, x+" (device "+h.Device+")")
+			}
+		}
+		// Plan 51, question 405: macOS has no exit node and no kill switch, and the DNS mode full covers only the zone.
+		if macs[h.ID] {
+			if m := settings.String(eff["exit.mode"].Value); m != "" && m != "off" {
+				mac = append(mac, fmt.Sprintf("device %s (macOS): exit.mode %s does not apply: macOS has no exit node and "+
+					"no kill switch in this release; its internet traffic does not go through an exit node", h.Device, m))
+			}
+			if settings.String(eff["dns.mode"].Value) == "full" {
+				mac = append(mac, fmt.Sprintf("device %s (macOS): DNS mode full: only the names of the zone go to the "+
+					"overlay DNS; the other names use the DNS of the Mac", h.Device))
 			}
 		}
 		if settings.String(eff["dns.mode"].Value) != "full" {
@@ -163,7 +181,7 @@ func (c *changeSet) settingWarnings(ctx context.Context, ops []*raftv1.Operation
 		}
 	}
 	var out []string
-	for _, part := range [][]string{conflicts, dns} {
+	for _, part := range [][]string{conflicts, dns, mac} {
 		if len(part) > maxSettingWarnings {
 			part = append(part[:maxSettingWarnings:maxSettingWarnings], fmt.Sprintf("… and %d more", len(part)-maxSettingWarnings))
 		}
@@ -172,4 +190,27 @@ func (c *changeSet) settingWarnings(ctx context.Context, ops []*raftv1.Operation
 		}
 	}
 	return out, nil
+}
+
+// macDevices returns the devices whose last posture report names macOS (Posture.platform "darwin/<arch>"). The
+// report comes from the device: only for the warnings of the review (ADR-0014).
+func macDevices(ctx context.Context, q querier, networkID string) (map[string]bool, error) {
+	rows, err := q.QueryContext(ctx, `SELECT device_id, posture FROM device_postures WHERE network_id = ?`, networkID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]bool{}
+	for rows.Next() {
+		var id string
+		var b []byte
+		if err := rows.Scan(&id, &b); err != nil {
+			return nil, err
+		}
+		ps := &apiv1.Posture{}
+		if proto.Unmarshal(b, ps) == nil && strings.HasPrefix(ps.GetPlatform(), "darwin/") {
+			out[id] = true
+		}
+	}
+	return out, rows.Err()
 }

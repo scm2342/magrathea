@@ -1404,7 +1404,8 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
 
 #### Release 0.39: macOS (51)
 
-405. Exit node and kill switch on macOS (51 §3): on Linux they use `ip rule`, a routing table, `so_mark` and nftables;
+405. ~~Exit node and kill switch on macOS~~ (51 §3): on Linux they use `ip rule`, a routing table, `so_mark` and nftables;
      macOS needs pf and the route socket, a separate design. **Recommendation:** not in 0.39; the agent of a macOS
      device reports that it can not do them, and the review of a change that gives a macOS device an exit node or the
-     kill switch shows a warning.
+     kill switch shows a warning. **Decision (2026-12-06, the owner):** the recommendation;
+     it must be transparent: the device and the review say it.

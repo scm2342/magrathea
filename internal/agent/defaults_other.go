@@ -7,3 +7,6 @@ const (
 	defaultNebulaSocket = "/run/magrathea/nebula.sock"
 	defaultTunDev       = "mg0"
 )
+
+// exitUnsupported is the reason why this platform uses no exit node (empty: it can).
+var exitUnsupported = ""
