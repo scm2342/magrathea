@@ -265,6 +265,24 @@
               nix build -L --no-link ".#checks.aarch64-darwin.go-test" "$@"
             '';
           }
+          {
+            name = "darwin-level-b";
+            help = "the integration test on the Mac as root (plan 51, level B): build darwin-level-b there, run it through the test account (MAGRATHEA_DARWIN_HOST)";
+            command = ''
+              # Question 390: the key of the test account in ~/.cache/magrathea/level-b-key; its forced command runs
+              # only a store path of darwin-level-b (nix/darwin/forced-command.sh).
+              host=''${MAGRATHEA_DARWIN_HOST:?set MAGRATHEA_DARWIN_HOST=<account>@<mac>}
+              key="$HOME/.cache/magrathea/level-b-key"
+              [ -r "$key" ] || { echo "darwin-level-b: no key $key" >&2; exit 1; }
+              out=$(nix build --no-link --print-out-paths ".#packages.aarch64-darwin.darwin-level-b") || exit 1
+              mkdir -p "$PRJ_ROOT/.cache/darwin-test"
+              report="$PRJ_ROOT/.cache/darwin-test/level-b-$(date -u +%Y%m%dT%H%M%SZ).txt"
+              ssh -i "$key" -o IdentitiesOnly=yes "$host" "$out/bin/darwin-level-b" | tee "$report"
+              rc=''${PIPESTATUS[0]}
+              echo "the report: $report"
+              exit "$rc"
+            '';
+          }
         ];
       };
     };

@@ -74,7 +74,7 @@ This plan is the design of release 0.39 (plan 48 §5, question 357). The decisio
 | f | Done: `magrathea tray` on macOS names `magrathea gui` and stops; the spike in `spikes/macos-purego` (the menu bar, a notification, the keychain; `plans/spikes/macos-purego.md`) waits for the Mac |
 | g | The checks: the cross-build of both builds for `darwin/arm64` and `darwin/amd64` and `go vet` for darwin in `check`; the darwin tarballs in the release |
 | h | The Homebrew tap (a formula from the release tarballs) and the documentation (marked "not tested" until level C) |
-| i | `check-darwin` (level A) and the script of level B (question 390) |
+| i | Done: `check-darwin` (level A: the check `go-test` for `aarch64-darwin` through the remote builder); `darwin-level-b` (level B: the package `darwin-level-b` built on the Mac, run as root through the test account with the forced command `nix/darwin/forced-command.sh`; the report in `.cache/darwin-test/`) |
 
 Phase 2 (the Mac, questions 387 to 390): the spike result first; then levels A, B and C.
 

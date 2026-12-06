@@ -190,6 +190,9 @@
             go vet ./...
             # The minimal build magrathea-agent (plan 41 §2.5, P-14): the tag only changes cmd/magrathea.
             go vet -tags magrathea_agent ./cmd/magrathea
+            # Plan 51: the code and the tests of macOS compile (the tests run on the Mac: check-darwin).
+            GOOS=darwin GOARCH=arm64 go vet ./...
+            GOOS=darwin GOARCH=arm64 go vet -tags magrathea_agent ./cmd/magrathea
             go test -tags magrathea_agent ./cmd/magrathea
             # internal/admin runs about 6 minutes alone; the VM tests of check run at the same time.
             go test -timeout 30m ./...
@@ -443,6 +446,18 @@
             cp -r ${config.packages.release} d && chmod -R u+w d
             rm d/$(cd d && ls *.apk | head -n 1)
             if ${tool}/bin/release check-dist d ${pkgs.lib.fileContents ../VERSION} 2>/dev/null; then echo "accepted a missing apk"; exit 1; fi
+            # Plan 51: the Homebrew formula names both tarballs of macOS with their SHA-256, and is valid Ruby.
+            ${tool}/bin/release homebrew ${config.packages.release} https://example.org/v1 > magrathea.rb
+            ${pkgs.ruby}/bin/ruby -c magrathea.rb
+            for a in arm64 amd64; do
+              f=$(cd ${config.packages.release} && ls magrathea-*-darwin-$a.tar.gz)
+              grep -q "url \"https://example.org/v1/$f\"" magrathea.rb || { echo "no url of $f"; exit 1; }
+              s=$(sha256sum ${config.packages.release}/$f | cut -d' ' -f1)
+              grep -q "sha256 \"$s\"" magrathea.rb || { echo "no sha256 of $f"; exit 1; }
+            done
+            rm -r d && cp -r ${config.packages.release} d && chmod -R u+w d
+            rm d/magrathea-agent-*-darwin-arm64.tar.gz
+            if ${tool}/bin/release check-dist d ${pkgs.lib.fileContents ../VERSION} 2>/dev/null; then echo "accepted no macOS tarball"; exit 1; fi
             rm -r d && cp -r ${config.packages.release} d && chmod -R u+w d
             sed -i '/[.]rpm$/d' d/SHA256SUMS
             if ${tool}/bin/release check-dist d ${pkgs.lib.fileContents ../VERSION} 2>/dev/null; then echo "accepted no checksum"; exit 1; fi
@@ -712,6 +727,8 @@
         );
         # Phase 1 step 9i: the release build (all Linux targets of plans/09 stage 1 build at each check).
         release = config.packages.release;
+        # Plan 51: the script of level B passes shellcheck (it runs only on the Mac: darwin-level-b).
+        darwin-level-b = config.packages.darwin-level-b;
         # The installation without the NixOS module (contrib/, doc/installation.md).
         plain-systemd = pkgs.testers.runNixOSTest (
           import ./tests/plain-systemd.nix { magrathea = config.packages.magrathea; }

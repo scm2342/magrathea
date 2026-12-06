@@ -59,6 +59,23 @@
             ];
         };
       packages.default = config.packages.magrathea;
+      # Plan 51, level B (question 390): the integration test on the Mac, built through its remote builder; the
+      # forced command of the test account runs it as root (nix/darwin/forced-command.sh). It builds on Linux too
+      # (the check of shellcheck); it runs only on macOS.
+      packages.darwin-level-b = pkgs.writeShellApplication {
+        name = "darwin-level-b";
+        runtimeInputs = [
+          config.packages.magrathea
+          pkgs.oath-toolkit
+          pkgs.curl
+        ];
+        # Each step reports PASS or FAIL and the test continues: no errexit.
+        bashOptions = [
+          "nounset"
+          "pipefail"
+        ];
+        text = builtins.readFile ./darwin/level-b.sh;
+      };
       # The image of the edge for the Helm chart (release 0.22, plan 32 §12.5; contrib/helm/magrathea-edge): only the
       # binary; a user without a name (65532). The admin pushes it to a registry (docker load < result).
       # The binary has the version of VERSION (as the release tarballs), not <VERSION>-dev.
