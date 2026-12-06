@@ -18,13 +18,13 @@ A lost APK key means a new app for the users (plan 09). Keep both keys offline, 
 
 1. `update-vulndb` (a new pinned copy of the Go vulnerability database and its date; commit `nix/vulndb.nix`: the
    condition of the accepted pin, plan 30, S-43; `release sign` refuses a database that is more than 30 days older than
-   the tagged commit, E-03), then a full `check` passes on the release commit (`AGENTS.md`). Every few
-   releases, and before a release that changes the state machine, the enrollment or the signer, also the long tests
-   that are not in `check` (plan 30, M-03 and M-04): `fuzz-long` (about 8 hours with the default of 1h for each
-   target) and `vm-test chaos`. Add a row for each run to the table "Runs of the long tests" of
-   `plans/14-testing.md` (release 0.31). From release 1.0.0 on, `release sign` refuses a tag without a passed run of
-   each of the two tests (the column "Result" starts with `passed`) for its release or for one of the two minor
-   releases before it; before 1.0 the runs are optional, and `release sign` only warns (question 297).
+   the tagged commit, E-03), then a full `check` passes on the release commit (`AGENTS.md`). From release 1.0.0 on,
+   also the long tests that are not in `check` (plan 30, M-03 and M-04): `fuzz-long` (about 8 hours with the default
+   of 1h for each target) and `vm-test chaos`. Add a row for each run to the table "Runs of the long tests" of
+   `plans/14-testing.md`. From release 1.0.0 on, `release sign` refuses a tag without a passed run of each of the
+   two tests (the column "Result" starts with `passed`) for its release or for one of the two minor releases before
+   it. Before 1.0 the runs are not part of a release, and `release sign` only warns (question 297, the owner on
+   2026-12-06).
 2. Set `VERSION` to the release version (if it is not; also `version` and `appVersion` of
    `contrib/helm/magrathea-edge/Chart.yaml`, the check `helm-version`), commit, and tag the commit `v<VERSION>`
    (`git tag -s`).

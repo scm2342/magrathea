@@ -121,5 +121,5 @@ Bundling: all critical and high findings of a branch go into one patch release w
 critical finding does not wait for a high one. Several releases in one round are normal (for example a patch
 release of the last minor and the next minor).
 
-Long tests: recommend `fuzz-long` and `vm-test chaos` to the owner before a release that changes the state machine,
-the enrollment or the signer (`release/README.md`, step 1). The agent does not run them.
+Long tests: from release 1.0.0 on, recommend `fuzz-long` and `vm-test chaos` to the owner before each release
+(`release/README.md`, step 1). Before 1.0, do not recommend them. The agent does not run them.
