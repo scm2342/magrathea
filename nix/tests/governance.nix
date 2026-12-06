@@ -177,8 +177,11 @@ in
             out = alice("admin approvals set medium -approvers 0")
             show("the lowering", out)
             chg = proposed_id(out)
+            out = bob(f"change show {chg}")
+            show("the review of the lowering", out)
+            assert "weaker: medium: the approvers 1 → 0" in out, out
             out = bob(f"change approve {chg}")
-            assert "Applied: revision" in out, out
+            assert "Applied: revision" in out and "The new requirements are weaker: they wait until" in out, out
             out = alice("admin approvals show")
             show("approvals with a lowering", out)
             assert "A LOWERING WAITS" in out and re.search(r"^\s+medium\s+step-up login\s+approvers 1", out, re.M), out

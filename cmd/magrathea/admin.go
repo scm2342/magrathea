@@ -2613,9 +2613,27 @@ func adminApprovalsSet(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, 
 			if *waiting > 0 {
 				t.WaitingMs = waiting.Milliseconds()
 			}
-			return appliedTo(x.stdout)(st.c.Submit(st.ctx, admin.Op(&raftv1.SetApprovalRequirements{Requirements: t})))
+			rev, err := st.c.Submit(st.ctx, admin.Op(&raftv1.SetApprovalRequirements{Requirements: t}))
+			if err := appliedTo(x.stdout)(rev, err); err != nil || rev == 0 {
+				return err
+			}
+			loweringNote(st.ctx, st.c, "", x.stdout)
+			return nil
 		}
 	}
+}
+
+// loweringNote says that a weaker table waits (S-170): the change set applied, but the requirements did not change.
+// id: the change set of the lowering ("" any).
+func loweringNote(ctx context.Context, c *admin.Client, id string, w io.Writer) {
+	cur, err := c.Approvals(ctx)
+	if err != nil || cur.GetPending() == nil || cur.GetPendingUntilMs() == 0 ||
+		(id != "" && cur.GetPendingChangeSetId() != id) {
+		return
+	}
+	fmt.Fprintf(w, "The new requirements are weaker: they wait until %s; until then the requirements of before "+
+		"apply, and each owner or admin can cancel them (magrathea admin approvals cancel).\n",
+		time.UnixMilli(cur.GetPendingUntilMs()).UTC().Format(time.RFC3339))
 }
 
 // adminApprovalsCancel is admin approvals cancel (operation 89): each owner or admin alone.

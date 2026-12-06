@@ -1255,6 +1255,8 @@ func (f *fake) Webhook(context.Context) (*apiv1.GetWebhookResponse, error) {
 
 func (f *fake) Approvals(context.Context) (*apiv1.GetApprovalsResponse, error) {
 	t := fsm.FloorTable()
+	t.High.StepUp, t.High.Approvers, t.High.ApproverRole, t.High.ApproverStepUp = "each-change", 2, "owner", "each-change"
+	t.Critical = proto.Clone(t.High).(*raftv1.ApprovalRequirement)
 	return &apiv1.GetApprovalsResponse{Active: t, Enabled: true}, nil
 }
 

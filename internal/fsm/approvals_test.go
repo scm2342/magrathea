@@ -313,3 +313,24 @@ func TestGuardOfWaitingLowering(t *testing.T) {
 	}
 }
 
+// TestReviewOfLowering (S-170): the review of a lowering names the parts that become weaker.
+func TestReviewOfLowering(t *testing.T) {
+	n, u := approvalsNet(t)
+	bob := u[1]
+	strong := tableWith(1, ApproverOwner)
+	mustApply(t, n.apply(n.changeSetV2(n.owner, ops(&raftv1.SetApprovalRequirements{Requirements: strong}),
+		v2{stepUp: true, approvers: []party{n.owner, bob}})))
+	low := tableWith(1, ApproverAdminOrOwner)
+	low.WaitingMs = 48 * 3600_000
+	rv, err := Preview(ctx, n.db, n.owner.user, ops(&raftv1.SetApprovalRequirements{Requirements: low}), n.now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	w := strings.Join(rv.Warnings, "\n")
+	for _, want := range []string{"a lowering", "high: the role of the approvers owner → admin-or-owner",
+		"the waiting time 72h → 48h"} {
+		if !strings.Contains(w, want) {
+			t.Errorf("the review does not say %q: %s", want, w)
+		}
+	}
+}

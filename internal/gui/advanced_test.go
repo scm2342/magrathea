@@ -267,3 +267,24 @@ func TestInvitationsPage(t *testing.T) {
 		t.Errorf("the button: %d descriptors\n%s", e.f.descriptors, body)
 	}
 }
+
+// TestApprovalsFormValues (S-170, SR-2026-12-06): the form of each risk class has the values of the active table, so
+// that a change of one part (or of the waiting time) does not lower the other parts.
+func TestApprovalsFormValues(t *testing.T) {
+	e := newEnv(t)
+	e.login()
+	e.f.session = true
+	body := e.req("GET", "/advanced", nil, nil).Body.String()
+	i := strings.Index(body, `name="class" value="high"`)
+	if i < 0 {
+		t.Fatalf("no form of the class high: %s", body)
+	}
+	form := body[i:]
+	form = form[:strings.Index(form, "</form>")]
+	for _, want := range []string{"<option selected>each-change</option>", "<option selected>2</option>",
+		"<option selected>owner</option>", `value="72h0m0s"`} {
+		if !strings.Contains(form, want) {
+			t.Errorf("the form of the class high has no %q: %s", want, form)
+		}
+	}
+}

@@ -233,6 +233,35 @@ func lowering(cur, next *raftv1.ApprovalRequirements) bool {
 	return false
 }
 
+// weakerParts names the parts of next that are weaker than in cur, for the review of a lowering (S-170).
+func weakerParts(cur, next *raftv1.ApprovalRequirements) []string {
+	var out []string
+	for _, r := range riskClasses {
+		q, was := ClassRequirement(next, r), ClassRequirement(cur, r)
+		var parts []string
+		if stepUpOrder[q.GetStepUp()] < stepUpOrder[was.GetStepUp()] {
+			parts = append(parts, fmt.Sprintf("the step-up of the author %s → %s", was.GetStepUp(), q.GetStepUp()))
+		}
+		if q.GetApprovers() < was.GetApprovers() {
+			parts = append(parts, fmt.Sprintf("the approvers %d → %d", was.GetApprovers(), q.GetApprovers()))
+		}
+		if roleOrder[q.GetApproverRole()] < roleOrder[was.GetApproverRole()] {
+			parts = append(parts, fmt.Sprintf("the role of the approvers %s → %s", was.GetApproverRole(), q.GetApproverRole()))
+		}
+		if stepUpOrder[q.GetApproverStepUp()] < stepUpOrder[was.GetApproverStepUp()] {
+			parts = append(parts, fmt.Sprintf("the step-up of the approvers %s → %s", was.GetApproverStepUp(),
+				q.GetApproverStepUp()))
+		}
+		if len(parts) > 0 {
+			out = append(out, fmt.Sprintf("%v: %s", r, strings.Join(parts, ", ")))
+		}
+	}
+	if next.GetWaitingMs() < cur.GetWaitingMs() {
+		out = append(out, fmt.Sprintf("the waiting time %dh → %dh", cur.GetWaitingMs()/3600_000, next.GetWaitingMs()/3600_000))
+	}
+	return out
+}
+
 // hasPasskey reports whether a class of t needs a passkey.
 func hasPasskey(t *raftv1.ApprovalRequirements) bool {
 	for _, r := range riskClasses {

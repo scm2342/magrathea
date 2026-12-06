@@ -180,6 +180,7 @@ func changeDecide(st *clientCtx, verb string, failTo func(io.Writer, error) int,
 			switch r.GetState() {
 			case apiv1.ChangeSetState_CHANGE_SET_STATE_APPLIED:
 				fmt.Fprintf(stdout, "Applied: revision %d\n", r.GetRevision())
+				loweringNote(ctx, c, id, stdout) // S-170: a weaker table waits
 				// The join text of a token that an MCP session of this user proposed (plans/22).
 				if g, err := c.ChangeSet(ctx, id); err == nil {
 					for tok, text := range c.JoinTexts(ctx, admin.Decode(g)) {

@@ -56,6 +56,7 @@ type advancedView struct {
 	BackupLines   []string
 	Approvals     *apiv1.GetApprovalsResponse // release 0.38 (plan 50)
 	ApprovalLines []string
+	ApprovalForms []approvalForm // one form for each class, with its current values (S-170)
 	WebhookKinds  []string
 	// Older: the sections (oidc, edge) whose calls the server nodes do not have yet, with the note.
 	Older                     map[string]string
@@ -184,6 +185,7 @@ func (s *Server) advancedPage(w http.ResponseWriter, r *http.Request) {
 		section("approvals", err)
 		if v.Approvals != nil {
 			v.ApprovalLines = admin.ApprovalLines(v.Approvals, s.o.Now())
+			v.ApprovalForms = approvalForms(v.Approvals.GetActive())
 		}
 		ps, err := s.b.Profiles(ctx)
 		section("profiles", err)
@@ -908,6 +910,41 @@ func (s *Server) backupRun(w http.ResponseWriter, r *http.Request) {
 	redirect(w, r, back, "The leader makes a backup to each target in the next minute.")
 }
 
+// approvalForm is the form of one risk class with the values of the active table: a form that changes only one
+// part (or only the waiting time) keeps the others (S-170).
+type approvalForm struct {
+	Class                                 string
+	StepUp, Approvers, Role, ApproverStep []selOption
+}
+
+type selOption struct {
+	Value    string
+	Selected bool
+}
+
+func options(values []string, cur string) []selOption {
+	out := make([]selOption, len(values))
+	for i, v := range values {
+		out[i] = selOption{Value: v, Selected: v == cur}
+	}
+	return out
+}
+
+func approvalForms(t *raftv1.ApprovalRequirements) []approvalForm {
+	stepUps := []string{"none", "login", "each-change", "passkey"}
+	var out []approvalForm
+	for _, c := range []struct {
+		name string
+		q    *raftv1.ApprovalRequirement
+	}{{"low", t.GetLow()}, {"medium", t.GetMedium()}, {"high", t.GetHigh()}, {"critical", t.GetCritical()}} {
+		out = append(out, approvalForm{Class: c.name, StepUp: options(stepUps, c.q.GetStepUp()),
+			Approvers:    options([]string{"0", "1", "2"}, strconv.Itoa(int(c.q.GetApprovers()))),
+			Role:         options([]string{"admin-or-owner", "owner"}, c.q.GetApproverRole()),
+			ApproverStep: options(stepUps, c.q.GetApproverStepUp())})
+	}
+	return out
+}
+
 // approvalsSet sets the requirement of one class (as magrathea admin approvals set; an owner; critical): the classes
 // above it become at least as strong; a weaker table waits for the waiting time (plan 50).
 func (s *Server) approvalsSet(w http.ResponseWriter, r *http.Request) {
@@ -941,7 +978,7 @@ func (s *Server) approvalsSet(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, back, "The waiting time: a duration (for example 72h); nothing changed.")
 		return
 	}
-	s.change(w, r, back, "The approval requirements of the class "+class, "Critical. The classes above it become at "+
+	s.change(w, r, back, "The approval requirements of the class "+class+" (a weaker table waits: below)", "Critical. The classes above it become at "+
 		"least as strong. A weaker table waits for the waiting time; each owner or admin can cancel it.",
 		admin.Op(&raftv1.SetApprovalRequirements{Requirements: t}))
 }

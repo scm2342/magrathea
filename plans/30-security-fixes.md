@@ -1375,10 +1375,12 @@ stays in `.cache/security-round/SR-2026-12-06/`. Recommended to the owner before
   (two owner approvers and a shorter waiting time) activates as a table that the network can not satisfy. Fix: the
   guards check the waiting table too; `SetAuthMethods` and the passkey removal read both tables. Tests:
   `TestGuardOfWaitingLowering`. Done: `tableProblems`, `anyPasskey`.
-- [ ] S-170 (medium, P-OPS, A5): the review of a lowering does not say that it is a lowering and what gets weaker; the
+- [x] S-170 (medium, P-OPS, A5): the review of a lowering does not say that it is a lowering and what gets weaker; the
   CLI and the GUI say "applied" though it waits; the GUI form has fixed values, so a change of the waiting time
   lowers the class high. Fix: an effect line and a warning in the review; the result says until when it waits; the
-  GUI form has the values of each class. Tests: `TestReviewOfLowering`, `TestApprovalsFormValues`.
+  GUI form has the values of each class. Tests: `TestReviewOfLowering`, `TestApprovalsFormValues`. Done: the
+  review had a warning of the lowering already; it now names the weaker parts; `change approve` and `approvals set`
+  say until when it waits; the VM test `governance` checks both.
 - [ ] S-171 (medium, P-A, A5): the frontends decide the step-up of an author and of an approver from the old field
   `step_up_critical` and from the text `needs`: a permitted table (high: author passkey, approvers login) blocks the
   approvers without a passkey in all frontends. Fix: the requirement as a message in `Effects`; the frontends decide
