@@ -178,6 +178,13 @@ func (k *Keeper) Round(ctx context.Context) bool {
 				"error", err)
 			continue
 		}
+		// S-166: only the valid signatures of the voters; a bad one would make the merged statement fail.
+		s = sign.Filter(sign.PurposeFreshness, s, manifest.VoterIdentities(m))
+		if s == nil || !bytes.Equal(s.GetBody(), body) {
+			k.Log.Warn("freshness: the answer of a voter has no valid signature", "node", n.GetId(),
+				"manifest_version", m.GetVersion())
+			continue
+		}
 		parts = append(parts, s)
 	}
 	if len(parts) == 0 {

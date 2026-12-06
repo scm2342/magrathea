@@ -1357,11 +1357,12 @@ also in release 0.37 (the patch release 0.37.1); the other findings are in code 
 stays in `.cache/security-round/SR-2026-12-06/`. Recommended to the owner before v0.38.0 and v0.37.1: `fuzz-long` and
 `vm-test chaos` (the releases change the state machine).
 
-- [ ] S-166 (high, P-A, A6): the keepers of the freshness statement and of the credential key statement merge the
+- [x] S-166 (high, P-A, A6): the keepers of the freshness statement and of the credential key statement merge the
   signatures of the voters without a check; one bad signature of a known key makes the merged statement fail. One
   compromised voter so stops the statements on all nodes: no backup steps, consent steps and audit retention (0.37),
   no secrets in the frontends (0.38). Fix: each part is checked against the key of its voter before the merge; a bad
-  part is dropped with a log line. Tests: `TestKeeperBadVoter` (freshness, credkey).
+  part is dropped with a log line. Tests: `TestKeeperBadVoter` (freshness, credkey). Done: `sign.Filter` before
+  `Merge` in both keepers.
 - [ ] S-167 (high, P-I, A5): `settle` of 0.38 gives another result than 0.37 without a gate: an author with only the
   role approver and one admin approval (0.37 waits, 0.38 applies); a low change set with `step_up_each_change` and an
   approval with a passkey assertion and no session (0.37 applies, 0.38 refuses). The replicas of a cluster in an

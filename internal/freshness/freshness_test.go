@@ -116,3 +116,33 @@ func TestKeeper(t *testing.T) {
 		t.Error("not due in a new hour")
 	}
 }
+
+// TestKeeperBadVoter (S-166): a voter that answers with a bad signature of its key does not stop the statement of
+// the others.
+func TestKeeperBadVoter(t *testing.T) {
+	fp := []byte("fp")
+	var signers []sign.Signer
+	m := &signv1.Manifest{Version: 2}
+	for _, id := range []string{"n1", "n2", "n3"} {
+		s, _, _ := sign.GenerateEd25519()
+		signers = append(signers, s)
+		m.Nodes = append(m.Nodes, &signv1.ManifestNode{Id: id, Role: signv1.ManifestNode_ROLE_VOTER, ApiPubkey: s.Public().Key})
+	}
+	now := time.Date(2026, 11, 27, 22, 5, 0, 0, time.UTC)
+	k := &Keeper{Signer: signers[0], Fingerprint: fp, NodeID: "n1", Manifest: func() *signv1.Manifest { return m },
+		Now: func() time.Time { return now }, Log: slog.New(slog.DiscardHandler),
+		Ask: func(_ context.Context, id string, body []byte) ([]byte, error) {
+			s := Answer(signers[1], fp, m.GetVersion(), now, body)
+			if id == "n3" { // a compromised voter: its key ID, a bad signature
+				s = Answer(signers[2], fp, m.GetVersion(), now, body)
+				s.Signatures[0].Signature = make([]byte, len(s.Signatures[0].Signature))
+			}
+			return proto.Marshal(s)
+		}}
+	if !k.Round(context.Background()) {
+		t.Fatal("one voter with a bad signature stopped the statement")
+	}
+	if _, err := Verify(k.Get(), fp, m); err != nil {
+		t.Fatal(err)
+	}
+}

@@ -154,3 +154,32 @@ func TestKeeper(t *testing.T) {
 		t.Fatalf("statement of the new key: %x %v", got, err)
 	}
 }
+
+// TestKeeperBadVoter (S-166): a voter that answers with a bad signature of its key does not stop the statement of
+// the others.
+func TestKeeperBadVoter(t *testing.T) {
+	v := newVoters(t)
+	fp := []byte("fp")
+	key := bytes.Repeat([]byte{7}, 32)
+	now := time.Date(2026, 12, 5, 20, 17, 0, 0, time.UTC)
+	byID := map[string]sign.Signer{"a": v.signers[0], "b": v.signers[1], "c": v.signers[2]}
+	k := &Keeper{Signer: v.signers[0], Fingerprint: fp, NodeID: "a", Manifest: func() *signv1.Manifest { return v.m },
+		Key: func(context.Context) []byte { return key },
+		Ask: func(_ context.Context, id string, body []byte) ([]byte, error) {
+			s := Answer(byID[id], fp, 5, key, now, body)
+			if s != nil && id == "c" { // a compromised voter: its key ID, a bad signature
+				s.Signatures[0].Signature = make([]byte, len(s.Signatures[0].Signature))
+			}
+			if s == nil {
+				return nil, nil
+			}
+			return proto.Marshal(s)
+		},
+		Now: func() time.Time { return now }, Log: slog.New(slog.NewTextHandler(io.Discard, nil))}
+	if !k.Round(context.Background()) {
+		t.Fatal("one voter with a bad signature stopped the statement")
+	}
+	if _, err := Verify(k.Get(), fp, v.m, now); err != nil {
+		t.Fatal(err)
+	}
+}

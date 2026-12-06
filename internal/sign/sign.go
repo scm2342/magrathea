@@ -259,6 +259,31 @@ func Verify(p Purpose, s *signv1.Signed, ks KeySet) ([]KeyID, error) {
 	return ids, nil
 }
 
+// Filter returns a copy of s with only the valid signatures of the keys of set (S-166): a part of a statement that
+// another node gives, before it is merged with other parts. nil: no valid signature.
+func Filter(p Purpose, s *signv1.Signed, set []PublicKey) *signv1.Signed {
+	if s == nil || len(s.GetBody()) > MaxBodySize || len(s.GetSignatures()) > MaxSignatures {
+		return nil
+	}
+	ks := NewKeySet(set...)
+	msg := Message(p, s.GetBody())
+	out := &signv1.Signed{Body: s.GetBody()}
+	for _, sig := range s.GetSignatures() {
+		if len(sig.GetKeyId()) != len(KeyID{}) {
+			continue
+		}
+		var id KeyID
+		copy(id[:], sig.GetKeyId())
+		if k, ok := ks[id]; ok && sig.GetAlgorithm() == k.Algorithm && k.verify(msg, sig.GetSignature()) {
+			out.Signatures = append(out.Signatures, sig)
+		}
+	}
+	if len(out.Signatures) == 0 {
+		return nil
+	}
+	return out
+}
+
 // VerifyAll verifies that each key in required signed s.
 func VerifyAll(p Purpose, s *signv1.Signed, required ...PublicKey) error {
 	if len(required) == 0 {
