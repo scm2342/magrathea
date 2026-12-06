@@ -3,6 +3,7 @@ package polkit
 import (
 	"errors"
 	"os"
+	"runtime"
 	"testing"
 )
 
@@ -22,6 +23,9 @@ func TestParseStat(t *testing.T) {
 
 // TestProcStartTime: the own process has a start time and its own UID.
 func TestProcStartTime(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("polkit and /proc: only Linux")
+	}
 	start, uid, err := ProcStartTime(uint32(os.Getpid()))
 	if errors.Is(err, os.ErrPermission) {
 		t.Skip("/proc of this process is not readable here (a sandbox); the check go-test runs it")

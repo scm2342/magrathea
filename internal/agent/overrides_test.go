@@ -13,6 +13,7 @@ import (
 // TestOverrides (plans/24, ADR-0017): the rules simple, advanced and locked for the overrides of the user; the
 // advanced mode; a locked rule removes an override; the exit selection of release 0.7 is an override.
 func TestOverrides(t *testing.T) {
+	withExitNodes(t) // the route 0.0.0.0/0 of an exit node (not on macOS)
 	dir := t.TempDir()
 	a := newAgent(dir, time.Now)
 	a.state = &State{Exit: "eu-1"} // release 0.7: the selection in agent.json

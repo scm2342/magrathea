@@ -11,6 +11,7 @@ import (
 
 // TestExitChoice: the modes of question 104 and the selection of the user.
 func TestExitChoice(t *testing.T) {
+	withExitNodes(t)
 	exits := []*apiv1.ExitNodeAddress{{Name: "eu-1", Ip4: "10.87.0.20"}, {Name: "us-1", Ip4: "10.87.0.21"}}
 	offer := func(mode string) *apiv1.ExitOffer { return &apiv1.ExitOffer{Mode: mode, ExitNodes: exits} }
 	for _, c := range []struct {
@@ -116,4 +117,12 @@ func TestExitOnMacOS(t *testing.T) {
 	if _, err := a.SetExit("eu-1"); err == nil || !strings.Contains(err.Error(), "not on macOS") {
 		t.Errorf("SetExit: %v", err)
 	}
+}
+
+// withExitNodes runs a test with the exit node logic of the platforms that have it (on macOS it is off, question 405).
+func withExitNodes(t *testing.T) {
+	t.Helper()
+	old := exitUnsupported
+	exitUnsupported = ""
+	t.Cleanup(func() { exitUnsupported = old })
 }

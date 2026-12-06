@@ -710,6 +710,7 @@ func TestDecideProposals(t *testing.T) {
 // accepted text shows the review; the file is removed at the end.
 func TestPolicyEdit(t *testing.T) {
 	t.Setenv("XDG_CACHE_HOME", t.TempDir())
+	t.Setenv("HOME", t.TempDir()) // macOS: the cache folder is in HOME (Library/Caches), not in XDG_CACHE_HOME
 	f := adminFake(t)
 	m := loggedIn(t, f)
 	var texts = []string{"garbage\n", "allow from group:eng to group:servers tcp/22, tcp/443\n"}

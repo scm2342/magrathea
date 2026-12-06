@@ -153,7 +153,7 @@ func TestJoinAndLoop(t *testing.T) {
 	if err != nil {
 		t.Fatalf("dns.json: %v\n%s", err, raw)
 	}
-	if zf.Mode != zone.ModeSplit || zf.Zone != "home.internal" || zf.Dev != "mg0" || len(zf.Addresses) != 2 ||
+	if zf.Mode != zone.ModeSplit || zf.Zone != "home.internal" || zf.Dev != defaultTunDev || len(zf.Addresses) != 2 ||
 		zf.Addresses[0] != host.Networks()[0].Addr().String() || !strings.Contains(string(raw), `"laptop.alice.home.internal"`) {
 		t.Errorf("dns.json:\n%s", raw)
 	}

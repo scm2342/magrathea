@@ -72,8 +72,10 @@ func joinMain(fs *flag.FlagSet, x cmdIO) func() int {
 		"answers in the mode \"not joined\" (the magrathea-join of the OpenRC service runs as root, S-97)")
 	return func() int {
 		if joinAgentDefault {
+			dirSet := false
+			fs.Visit(func(f *flag.Flag) { dirSet = dirSet || f.Name == "dir" })
 			*agentSocket, *agentOnly = joinThroughAgent(defaultSocket, *agentSocket, *agentOnly,
-				*idp != "" || *device || *web || *request)
+				*idp != "" || *device || *web || *request, dirSet)
 		}
 		if *agentOnly && (*agentSocket == "" || *idp != "" || *device || *web || *request) {
 			fmt.Fprintln(stderr, "magrathea join: -agent-only needs -agent-socket and the join text (not -idp, -device, "+
