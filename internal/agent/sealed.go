@@ -184,6 +184,16 @@ func credentialKeys(credDir string) (signing, nebula []byte, err error) {
 	return signing, nebula, nil
 }
 
+// supervisorKeys returns the two wrapping keys that the root supervisor of macOS gives through a pipe (ADR-0080; nil:
+// none).
+func supervisorKeys() (signing, nebula []byte, err error) {
+	b, err := keystore.ReadPassedKeys(64)
+	if err != nil || b == nil {
+		return nil, nil, err
+	}
+	return b[:32], b[32:], nil
+}
+
 // migrate encrypts the plain keys of a slot (a device of an earlier release, or before the credentials existed). It
 // removes the plain files only after a test decryption of the encrypted ones.
 func (k SealedKeys) migrate(slot string) (bool, error) {
@@ -229,7 +239,8 @@ type KeyProtector interface {
 	KeyProtection() string
 }
 
-// keyProtection returns the protection of the keys for the posture report: tpm, host, keystore or none.
+// keyProtection returns the protection of the keys for the posture report: tpm, host, keychain (macOS), keystore or
+// none.
 func keyProtection(keys Keys, dataDir string) string {
 	if p, ok := keys.(KeyProtector); ok {
 		return p.KeyProtection()
@@ -241,8 +252,9 @@ func keyProtection(keys Keys, dataDir string) string {
 	if err != nil {
 		return "host"
 	}
-	if strings.TrimSpace(string(b)) == "tpm" {
-		return "tpm"
+	switch p := strings.TrimSpace(string(b)); p {
+	case "tpm", "keychain":
+		return p
 	}
 	return "host"
 }

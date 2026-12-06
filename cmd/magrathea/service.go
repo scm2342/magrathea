@@ -16,6 +16,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/scm2342/magrathea/internal/keystore"
 	"github.com/scm2342/magrathea/internal/nebulactl"
 )
 
@@ -79,6 +80,12 @@ func serviceMain(fs *flag.FlagSet, x cmdIO) func() int {
 		if err := serviceSetup(); err != nil {
 			return fail(err)
 		}
+		// ADR-0080: on macOS the wrapping keys of the device keys from the system keychain, for the children through a
+		// pipe (no file); nil on Linux (Alpine has no protection of the keys).
+		agentKeys, nebulaKey, err := serviceKeys(*dir)
+		if err != nil {
+			return fail(err)
+		}
 		env := []string{"PATH=/usr/sbin:/usr/bin:/sbin:/bin", "HOME=" + *dir}
 		startAgent := func() (*exec.Cmd, chan error, error) {
 			c := exec.Command(self, "agent", "-dir", *dir, "-nebula-socket", *nebulaSock, "-nebula-socket-group",
@@ -88,14 +95,23 @@ func serviceMain(fs *flag.FlagSet, x cmdIO) func() int {
 			c.Env, c.Dir = env, *dir
 			c.Stdout, c.Stderr = os.Stdout, os.Stderr
 			c.SysProcAttr = serviceAttr(agentUser, capNetBindService)
-			if err := c.Start(); err != nil {
+			if agentKeys != nil {
+				if err := keystore.PassKeys(c, agentKeys); err != nil {
+					return nil, nil, err
+				}
+			}
+			err := c.Start()
+			for _, f := range c.ExtraFiles {
+				f.Close()
+			}
+			if err != nil {
 				return nil, nil, err
 			}
 			done := make(chan error, 1)
 			go func() { done <- c.Wait() }()
 			return c, done, nil
 		}
-		n := &serviceNebula{self: self, dir: *dir, sock: *nebulaSock, cred: nebulaUser, env: env, log: log}
+		n := &serviceNebula{self: self, dir: *dir, sock: *nebulaSock, cred: nebulaUser, env: env, log: log, key: nebulaKey}
 		sigs := make(chan os.Signal, 2)
 		signal.Notify(sigs, os.Interrupt, syscall.SIGTERM)
 		defer signal.Stop(sigs)
@@ -198,6 +214,7 @@ type serviceNebula struct {
 	self, dir, sock string
 	cred            *syscall.Credential
 	env             []string
+	key             []byte // nebula-key for Nebula through a pipe (macOS); nil: none
 	log             *slog.Logger
 	cmd             *exec.Cmd
 	done            chan struct{}
@@ -246,7 +263,16 @@ func (n *serviceNebula) start() error {
 	c.Env, c.Dir = n.env, n.dir
 	c.Stdout, c.Stderr = os.Stdout, os.Stderr
 	c.SysProcAttr = serviceAttr(n.cred, capNetAdmin)
-	if err := c.Start(); err != nil {
+	if n.key != nil {
+		if err := keystore.PassKeys(c, n.key); err != nil {
+			return err
+		}
+	}
+	err := c.Start()
+	for _, f := range c.ExtraFiles {
+		f.Close()
+	}
+	if err != nil {
 		return err
 	}
 	n.cmd, n.done = c, make(chan struct{})

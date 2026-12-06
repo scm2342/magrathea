@@ -16,6 +16,7 @@ import (
 
 	"github.com/scm2342/magrathea/internal/generation"
 	"github.com/scm2342/magrathea/internal/hostdns"
+	"github.com/scm2342/magrathea/internal/keychain"
 	"github.com/scm2342/magrathea/internal/syscmd"
 )
 
@@ -162,6 +163,12 @@ func uninstallMain(fs *flag.FlagSet, x cmdIO) func() int {
 			return fail(err)
 		}
 		fmt.Fprintln(stdout, "removed "+defaultAgentDir)
+		// ADR-0080: the wrapping keys of the device keys in the system keychain.
+		for _, account := range []string{"agent-key", "nebula-key"} {
+			if err := keychain.Delete(keychainService, account); err != nil {
+				fmt.Fprintf(stderr, "warning: %v\n", err)
+			}
+		}
 		for _, p := range []string{"/Users/" + darwinUser, "/Groups/" + darwinUser} {
 			if _, err := darwinRun("dscl", ".", "-delete", p); err != nil {
 				fmt.Fprintf(stderr, "warning: %v\n", err)

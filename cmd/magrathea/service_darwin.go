@@ -5,8 +5,12 @@ package main
 import (
 	"fmt"
 	"os/user"
+	"path/filepath"
 	"strconv"
 	"syscall"
+
+	"github.com/scm2342/magrathea/internal/generation"
+	"github.com/scm2342/magrathea/internal/keychain"
 )
 
 // The capabilities of Linux: macOS has none (the children get only their user).
@@ -22,6 +26,26 @@ var serviceUsers = struct{ agent, group, socketGroup, settingsGroup string }{
 
 // serviceNebulaFlags: Nebula runs as root and writes the file of the zone in /etc/resolver (plan 51 §2).
 var serviceNebulaFlags []string
+
+// serviceKeys reads the two wrapping keys of the device keys from the system keychain (ADR-0080; made the first
+// time): agent-key and nebula-key for the agent, nebula-key for Nebula. The file key-protection says "keychain" for the
+// posture report. The agent encrypts plain keys of an earlier installation itself.
+func serviceKeys(dir string) (agent, nebula []byte, err error) {
+	signing, err := keychain.Key(keychainService, "agent-key", 32)
+	if err != nil {
+		return nil, nil, err
+	}
+	if nebula, err = keychain.Key(keychainService, "nebula-key", 32); err != nil {
+		return nil, nil, err
+	}
+	if err := generation.WriteFileAtomic(filepath.Join(dir, "key-protection"), []byte("keychain\n"), 0o644); err != nil {
+		return nil, nil, err
+	}
+	return append(signing, nebula...), nebula, nil
+}
+
+// keychainService is the service of the items of the system keychain.
+const keychainService = "org.magrathea.service"
 
 // serviceNebulaCred is the user of Nebula on macOS: root with the group _magrathea. A utun device and its routes need
 // root; macOS has no capability as CAP_NET_ADMIN (plan 51 §2, the conflict of ADR-0002).

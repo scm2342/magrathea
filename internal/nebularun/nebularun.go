@@ -74,12 +74,14 @@ func run(fs *flag.FlagSet, build, configPath string, configTest, setResolved boo
 	// ADR-0062: an encrypted Nebula key (nebula.key.enc): decrypted in memory with the credential nebula-key, after the
 	// load and after each reload (this callback runs before the callbacks of Nebula: they read the key from the
 	// settings).
-	if err := sealedKey(c); err != nil {
+	// The wrapping key is read once: the pipe of the supervisor of macOS can not be read again (ADR-0080).
+	wrap, wrapErr := nebulaWrap()
+	if err := sealedKey(c, wrap, wrapErr); err != nil {
 		fmt.Fprintf(os.Stderr, "magrathea nebula: %v\n", err)
 		return 1
 	}
 	c.RegisterReloadCallback(func(c *config.C, r *config.Reload) {
-		if err := sealedKey(c); err != nil {
+		if err := sealedKey(c, wrap, wrapErr); err != nil {
 			l.Error("the encrypted Nebula key", "error", err)
 			r.Failed()
 		}
@@ -193,21 +195,32 @@ func notifyReady() {
 	_, _ = conn.Write([]byte("READY=1"))
 }
 
+// nebulaWrap returns the wrapping key nebula-key: the credential of the unit (ADR-0062), or the pipe of the root
+// supervisor of macOS (ADR-0080); nil: none.
+func nebulaWrap() ([]byte, error) {
+	if dir := os.Getenv("CREDENTIALS_DIRECTORY"); dir != "" {
+		wrap, err := os.ReadFile(filepath.Join(dir, "nebula-key"))
+		if err != nil {
+			return nil, fmt.Errorf("the credential nebula-key: %w", err)
+		}
+		return wrap, nil
+	}
+	return keystore.ReadPassedKeys(32)
+}
+
 // sealedKey replaces the path of an encrypted Nebula key (pki.key ends with .enc) with the decrypted PEM, with the
-// wrapping key of the credential nebula-key of the unit (ADR-0062). The key stays in memory; Nebula reads an inline
-// PEM.
-func sealedKey(c *config.C) error {
+// wrapping key wrap (nebulaWrap; its error wrapErr). The key stays in memory; Nebula reads an inline PEM.
+func sealedKey(c *config.C, wrap []byte, wrapErr error) error {
 	path := c.GetString("pki.key", "")
 	if !strings.HasSuffix(path, ".enc") {
 		return nil
 	}
-	dir := os.Getenv("CREDENTIALS_DIRECTORY")
-	if dir == "" {
-		return fmt.Errorf("pki.key %s is encrypted, and the unit has no credentials (LoadCredentialEncrypted=nebula-key)", path)
+	if wrapErr != nil {
+		return wrapErr
 	}
-	wrap, err := os.ReadFile(filepath.Join(dir, "nebula-key"))
-	if err != nil {
-		return fmt.Errorf("the credential nebula-key: %w", err)
+	if wrap == nil {
+		return fmt.Errorf("pki.key %s is encrypted, and Nebula has no wrapping key (the credential nebula-key of the "+
+			"unit, or the keys of magrathea service)", path)
 	}
 	ks, err := keystore.New(filepath.Dir(path), wrap)
 	if err != nil {

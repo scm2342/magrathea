@@ -81,7 +81,7 @@ Phase 2 (the Mac, questions 387 to 390): the spike passed (2026-12-06, `plans/sp
 | Step | Content |
 |------|---------|
 | j | Done: `tray.MenuBar` (AppKit through purego: the icon, the tooltip, the menu from `tray.Menu`, changes on the main thread), the notifications through osascript (the text as arguments, not in the script), `-install-autostart` writes a LaunchAgent; the tray loop runs in a goroutine, the event loop on the main thread. The run on the Mac: level C |
-| k | The keys in the system keychain: a key protector of macOS with the Security framework (purego); `magrathea service` reads the wrapping key and gives it to the agent; the limit in the documentation (question 406) |
+| k | Done: `internal/keychain` (purego); `magrathea service` reads agent-key and nebula-key from the system keychain and gives them through a pipe (`MAGRATHEA_KEYS_FD`); the agent and Nebula use the encrypted keys of ADR-0062; the protection `keychain` in the posture and the frontends; `uninstall -purge` deletes the items; the limit in the documentation (question 406) |
 | l | Levels A, B and C on the Mac |
 
 The test network of level B (question 388: the server node on the Mac itself; the agent decides the details):

@@ -143,10 +143,16 @@ loads the credentials itself and also writes no plain key. Only when the agent d
 `systemctl stop magrathea-agent`) does `magrathea-join` write the keys as plain files first; the agent encrypts them
 at its start, but the free blocks of the disk can keep the plain files.
 
-- `magrathea admin device list` shows `keys: host key` (no TPM), `keys: plain files`, or `keys: not reported` (an agent
-  older than 0.31) for a device with a weaker or an unknown protection; nothing for the TPM and for a phone (the
-  Android Keystore). The TUI and the web GUI show it in the details of the device. The device reports the value
-  itself: it is information, not a condition.
+On macOS, `magrathea service` (root) reads two wrapping keys from the system keychain (it makes them the first time)
+and gives them to the agent and to Nebula through a pipe; no file has them. The keys of the device are encrypted as on
+Linux. The system keychain is not bound to the hardware: the key that opens it is a file of root on the same disk.
+It protects the keys against a copy of the state folder (for example a backup of it), not against a copy of the whole
+disk; FileVault protects the disk of a Mac that is off.
+
+- `magrathea admin device list` shows `keys: host key` (no TPM), `keys: macOS keychain`, `keys: plain files`, or
+  `keys: not reported` (an agent older than 0.31) for a device with a weaker or an unknown protection; nothing for
+  the TPM and for a phone (the Android Keystore). The TUI and the web GUI show it in the details of the device. The
+  device reports the value itself: it is information, not a condition.
 - With the TPM, a copy of the disk to other hardware, or a reset of the TPM, can not open the keys: the device must
   join again. With the host key only, a copy of the whole disk opens them.
 - A downgrade to a release older than 0.31 can not read the encrypted keys: the device must join again.

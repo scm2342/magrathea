@@ -22,6 +22,9 @@ var serviceUsers = struct{ agent, group, socketGroup, settingsGroup string }{
 // (Alpine).
 var serviceNebulaFlags = []string{"-resolved=false"}
 
+// serviceKeys: Alpine has no protection of the device keys (plain files, plan 42 §2.4).
+func serviceKeys(string) (agent, nebula []byte, err error) { return nil, nil, nil }
+
 // serviceNebulaCred is the user of Nebula: magrathea-nebula with the group magrathea (only CAP_NET_ADMIN).
 func serviceNebulaCred() (*syscall.Credential, error) {
 	return serviceCred("magrathea-nebula", serviceUsers.group)

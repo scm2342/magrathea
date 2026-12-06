@@ -31,6 +31,7 @@ func TestWeakKeyText(t *testing.T) {
 	}{
 		{"host", "0.31.0", "host key"}, {"none", "0.31.0", "plain files"}, {"", "0.30.0", "not reported"},
 		{"tpm", "0.31.0", ""}, {"keystore", "0.31.0", ""}, {"", "", ""},
+		{"keychain", "0.39.0", "macOS keychain"}, // ADR-0080: not bound to the hardware
 	} {
 		if got := WeakKeyText(&apiv1.Device{KeyProtection: c.keys, AgentVersion: c.agent}); got != c.want {
 			t.Errorf("%q %q: %q, want %q", c.keys, c.agent, got, c.want)

@@ -234,8 +234,10 @@ magrathea join <join file | MGJ1 text | join link>   # as an administrator of th
   (`-idp`, `-device`, `-web`, `-request`) operates as on Linux.
 - The agent socket: root and the members of the group `admin` (the administrators of the Mac). The user who joined
   the Mac can also switch the user and forget the network. There is no password dialog.
-- The state is in `/var/db/magrathea`. **The device keys are plain files** (mode 0600): a copy of the disk can use
-  them; the device reports `key_protection: none`. FileVault encrypts the disk when the Mac is off.
+- The state is in `/var/db/magrathea`. The device keys are encrypted with two keys in the system keychain;
+  `magrathea service` gives them to the agent and Nebula through a pipe. The system keychain is not bound to the
+  hardware: this protects against a copy of the state folder, not against a copy of the whole disk (refer to
+  [Devices](admin/devices.md#the-keys-of-a-device)). FileVault protects the disk when the Mac is off.
 - The overlay DNS: `magrathea nebula` writes `/etc/resolver/<zone>` (the stub resolver of the agent for the names of
   the zone) and removes it when Nebula stops. A file of another program for the same zone stays, and the names then
   do not go to the overlay DNS (`magrathea status` says it). The client setting `dns.mode full` covers only the
@@ -435,7 +437,7 @@ its state database at the start. Upgrade the server nodes first, one after the o
 | | `sudo magrathea uninstall -purge [-server]` | also the state and the users; on a server node, it asks for the name of the network, because the state is the network |
 | `magrathea up` | `magrathea down -purge` | `up` stops, and the state in `~/.local/state/magrathea` goes (after a question; `-yes`: none) |
 | macOS | `sudo magrathea uninstall` | the daemon stops; the plist, the binary in `/Library/Magrathea/bin` and the files of the overlay DNS go; the state and the user `_magrathea` stay |
-| | `sudo magrathea uninstall -purge` | also the state (`/var/db/magrathea`) and the user `_magrathea` |
+| | `sudo magrathea uninstall -purge` | also the state (`/var/db/magrathea`), the user `_magrathea` and the two keys in the system keychain |
 
 Before you remove the state of a device, the device leaves its network (`magrathea forget`), or an admin revokes it:
 `magrathea admin device revoke <name>`.

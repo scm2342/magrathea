@@ -3,9 +3,13 @@ package agent
 import (
 	"bytes"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/scm2342/magrathea/internal/keystore"
 )
 
 func wrapKeys() (signing, nebula []byte) {
@@ -109,5 +113,27 @@ func TestCredentialKeys(t *testing.T) {
 	_ = os.WriteFile(filepath.Join(dir, ProtectionFile), []byte("tpm\n"), 0o644)
 	if keyProtection(SealedKeys{}, dir) != "tpm" {
 		t.Error("the protection with a TPM")
+	}
+}
+
+// TestKeysOfSupervisor (plan 51, ADR-0080): on macOS the root supervisor gives the two wrapping keys of the keychain
+// through a pipe; the agent uses the encrypted keys and reports the protection "keychain".
+func TestKeysOfSupervisor(t *testing.T) {
+	t.Setenv("CREDENTIALS_DIRECTORY", "")
+	s, n := wrapKeys()
+	c := exec.Command("true")
+	if err := keystore.PassKeys(c, append(append([]byte{}, s...), n...)); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv(keystore.KeysFDEnv, strconv.Itoa(int(c.ExtraFiles[0].Fd())))
+	dir := t.TempDir()
+	a := New(Options{Dir: dir})
+	k, ok := a.opt.Keys.(SealedKeys)
+	if !ok || !bytes.Equal(k.Signing, s) || !bytes.Equal(k.Nebula, n) {
+		t.Fatalf("the keys: %T %v", a.opt.Keys, ok)
+	}
+	_ = os.WriteFile(filepath.Join(dir, ProtectionFile), []byte("keychain\n"), 0o644)
+	if p := keyProtection(k, dir); p != "keychain" {
+		t.Errorf("the protection %q", p)
 	}
 }

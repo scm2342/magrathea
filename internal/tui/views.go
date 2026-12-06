@@ -835,6 +835,8 @@ func keyProtectionText(k string) string {
 		return "plain files"
 	case "keystore":
 		return "in the Android Keystore"
+	case "keychain":
+		return "encrypted with a key in the system keychain of macOS (not bound to the hardware)"
 	case "":
 		return "not reported (an agent before release 0.31)"
 	}
