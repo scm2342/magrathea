@@ -89,9 +89,9 @@ type State struct {
 // Options configure the agent.
 type Options struct {
 	Dir          string
-	NebulaSocket string // control socket of magrathea-nebula; default /run/magrathea/nebula.sock
+	NebulaSocket string // control socket of magrathea-nebula; default defaultNebulaSocket
 	NebulaGroup  string // group of the control socket
-	TunDev       string // default "mg0"
+	TunDev       string // default defaultTunDev ("mg0"; macOS: empty, the system decides)
 	LogLevel     string
 	SocketPath   string // agent socket for local frontends (plans/13); empty: none
 	SocketGroup  string // group of the users that can use the socket
@@ -199,10 +199,10 @@ type Agent struct {
 // New returns the agent of the directory. Load reads an existing enrollment.
 func New(opt Options) *Agent {
 	if opt.NebulaSocket == "" {
-		opt.NebulaSocket = "/run/magrathea/nebula.sock"
+		opt.NebulaSocket = defaultNebulaSocket
 	}
 	if opt.TunDev == "" {
-		opt.TunDev = "mg0"
+		opt.TunDev = defaultTunDev
 	}
 	if opt.Log == nil {
 		opt.Log = slog.Default()

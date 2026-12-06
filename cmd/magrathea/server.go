@@ -26,8 +26,6 @@ import (
 	"github.com/scm2342/magrathea/internal/sign"
 )
 
-const defaultServerDir = "/var/lib/magrathea-server"
-
 // listFlag is a flag that can be given more than once.
 type listFlag []string
 
@@ -71,7 +69,7 @@ func serverInit(fs *flag.FlagSet, x cmdIO) func() int {
 	onNode := fs.Bool("root-on-node", false, "with -root-key: make the root key on this server node (only for a lab, ADR-0044)")
 	rootFile := fs.String("root-key", "", "`file` for the encrypted offline root key on this node (with -root-on-node)")
 	passFile := fs.String("root-passphrase-file", "", "`file` with the passphrase of the root key (default: read stdin)")
-	socket := fs.String("nebula-socket", "/run/magrathea-server/nebula.sock", "control socket `file` of the node's Nebula")
+	socket := fs.String("nebula-socket", defaultServerNebulaSocket, "control socket `file` of the node's Nebula")
 	socketGroup := fs.String("nebula-socket-group", "", "group of the control socket")
 	return func() int {
 		fail := func(format string, a ...any) int {
@@ -241,7 +239,7 @@ func serverPrepareJoin(fs *flag.FlagSet, x cmdIO) func() int {
 	apiPort := fs.Int("api-port", server.DefaultAPIPort, "TCP port of the Magrathea API")
 	nebulaPort := fs.Int("nebula-port", 4242, "UDP port of the Nebula lighthouse of this node")
 	out := fs.String("out", "", "write the request (MGN1 text) to this `file`")
-	socket := fs.String("nebula-socket", "/run/magrathea-server/nebula.sock", "control socket `file` of the node's Nebula")
+	socket := fs.String("nebula-socket", defaultServerNebulaSocket, "control socket `file` of the node's Nebula")
 	socketGroup := fs.String("nebula-socket-group", "", "group of the control socket")
 	return func() int {
 		if fs.NArg() != 0 {
@@ -351,7 +349,7 @@ func serverRecover(fs *flag.FlagSet, x cmdIO) func() int {
 	fs.Var(&endpoints, "endpoint", "with -from-backup: public host name or address of the new node (more than once possible)")
 	apiPort := fs.Int("api-port", server.DefaultAPIPort, "with -from-backup: TCP port of the Magrathea API")
 	nebulaPort := fs.Int("nebula-port", 4242, "with -from-backup: UDP port of the Nebula lighthouse")
-	socket := fs.String("nebula-socket", "/run/magrathea-server/nebula.sock", "with -from-backup: control socket `file` of the node's Nebula")
+	socket := fs.String("nebula-socket", defaultServerNebulaSocket, "with -from-backup: control socket `file` of the node's Nebula")
 	socketGroup := fs.String("nebula-socket-group", "", "with -from-backup: group of the control socket")
 	return func() int {
 		if fs.NArg() != 0 {

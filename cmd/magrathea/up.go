@@ -598,14 +598,3 @@ func downMain(fs *flag.FlagSet, x cmdIO) func() int {
 		return 0
 	}
 }
-
-// oneByte reads one byte at a time, without a buffer: the rest of stdin stays for the confirmation of the join.
-type oneByte struct{ r io.Reader }
-
-func (o oneByte) ReadByte() (byte, error) {
-	var b [1]byte
-	if _, err := io.ReadFull(o.r, b[:]); err != nil {
-		return 0, err
-	}
-	return b[0], nil
-}

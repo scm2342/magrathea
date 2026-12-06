@@ -116,10 +116,10 @@ func (o *InitOptions) defaults() {
 		o.APIPort = server.DefaultAPIPort
 	}
 	if o.NebulaSocket == "" {
-		o.NebulaSocket = "/run/magrathea-server/nebula.sock"
+		o.NebulaSocket = defaultNebulaSocket
 	}
 	if o.TunDev == "" {
-		o.TunDev = "mg-server"
+		o.TunDev = defaultTunDev
 	}
 	if o.Logger == nil {
 		o.Logger = slog.Default()

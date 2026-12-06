@@ -39,14 +39,12 @@ func (l logFlags) logger(w io.Writer) (*slog.Logger, error) {
 	return telemetry.NewLogger(w, *l.format, *l.level)
 }
 
-const defaultAgentDir = "/var/lib/magrathea"
-
 // agentFlags are the flags of join and agent: the NixOS module gives both the same flags (magrathea-join).
 func agentFlags(fs *flag.FlagSet) (dir, socket, group, tun *string, dns *bool) {
 	dir = fs.String("dir", defaultAgentDir, "state `dir`ectory of the agent")
-	socket = fs.String("nebula-socket", "/run/magrathea/nebula.sock", "control socket `file` of magrathea-nebula")
+	socket = fs.String("nebula-socket", defaultNebulaSocket, "control socket `file` of magrathea-nebula")
 	group = fs.String("nebula-socket-group", "", "group of the control socket")
-	tun = fs.String("tun-dev", "mg0", "TUN device of Nebula")
+	tun = fs.String("tun-dev", defaultTunDev, "TUN device of Nebula (empty: the system decides; macOS)")
 	dns = fs.Bool("dns", true, "the overlay DNS: a stub resolver on the overlay addresses, port 53 (needs CAP_NET_BIND_SERVICE)")
 	return
 }

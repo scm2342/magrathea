@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"github.com/scm2342/magrathea/internal/syscmd"
 	"html"
+	"io"
 	"os"
 	"os/exec"
 	"os/user"
@@ -23,9 +24,6 @@ func osUserName() string {
 	}
 	return ""
 }
-
-// defaultSocket is the agent socket for local frontends (plans/13).
-const defaultSocket = "/run/magrathea-agent/agent.sock"
 
 // openClient returns a client for the device: through the agent socket, or (if this user can read the device key,
 // that is the agent user) directly with the key in dir. It loads the session of this operating-system user.
@@ -178,4 +176,15 @@ func sessionFile() (string, error) {
 		return "", fmt.Errorf("no session file: %w (set MAGRATHEA_SESSION_FILE)", err)
 	}
 	return filepath.Join(dir, "magrathea", "session.pb"), nil
+}
+
+// oneByte reads one byte at a time, without a buffer: the rest of stdin stays for the confirmation of the join.
+type oneByte struct{ r io.Reader }
+
+func (o oneByte) ReadByte() (byte, error) {
+	var b [1]byte
+	if _, err := io.ReadFull(o.r, b[:]); err != nil {
+		return 0, err
+	}
+	return b[0], nil
 }
