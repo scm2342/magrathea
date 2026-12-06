@@ -1,0 +1,104 @@
+package main
+
+import (
+	"bytes"
+	"encoding/xml"
+	"fmt"
+	"slices"
+	"strconv"
+	"strings"
+)
+
+// The installation of macOS (plan 51 §2): one launchd daemon runs `magrathea service`, the root supervisor. The
+// binary of the daemon is a copy in a folder of root: the folder of Homebrew belongs to the user, and a program of the
+// user must not change the binary that runs as root.
+const (
+	launchdLabel   = "org.magrathea.service"
+	launchdPlist   = "/Library/LaunchDaemons/" + launchdLabel + ".plist"
+	darwinBinDir   = "/Library/Magrathea/bin"
+	darwinLog      = "/var/log/magrathea.log"
+	darwinRotation = "/etc/newsyslog.d/magrathea.conf"
+	darwinUser     = "_magrathea"
+)
+
+// launchdPlistFile is the plist of the daemon: the binary in binDir, `service`, started at the boot and again after a
+// stop; the output in darwinLog.
+func launchdPlistFile(binDir string) []byte {
+	esc := func(s string) string {
+		var b bytes.Buffer
+		_ = xml.EscapeText(&b, []byte(s))
+		return b.String()
+	}
+	return []byte(`<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>` + launchdLabel + `</string>
+	<key>ProgramArguments</key>
+	<array>
+		<string>` + esc(binDir+"/magrathea") + `</string>
+		<string>service</string>
+	</array>
+	<key>RunAtLoad</key>
+	<true/>
+	<key>KeepAlive</key>
+	<true/>
+	<key>StandardOutPath</key>
+	<string>` + darwinLog + `</string>
+	<key>StandardErrorPath</key>
+	<string>` + darwinLog + `</string>
+</dict>
+</plist>
+`)
+}
+
+// darwinRotationFile is the rotation of the log by newsyslog: mode 0640, 5 old files, at 1000 KB, compressed.
+func darwinRotationFile() []byte {
+	return []byte("# The log of magrathea service (magrathea install)\n" + darwinLog + "\t640\t5\t1000\t*\tJ\n")
+}
+
+// freeSystemID is the first ID from 300 to 499 that no user and no group of the Mac has (the system users of macOS
+// have IDs below 500, and the IDs of Apple are below 300).
+func freeSystemID(used []int) (int, error) {
+	for id := 300; id < 500; id++ {
+		if !slices.Contains(used, id) {
+			return id, nil
+		}
+	}
+	return 0, fmt.Errorf("no free ID from 300 to 499 for the user %s", darwinUser)
+}
+
+// dsclIDs reads the IDs of `dscl . -list /Users UniqueID` or `dscl . -list /Groups PrimaryGroupID`.
+func dsclIDs(out []byte) []int {
+	var ids []int
+	for _, line := range strings.Split(string(out), "\n") {
+		f := strings.Fields(line)
+		if len(f) == 2 {
+			if id, err := strconv.Atoi(f[1]); err == nil {
+				ids = append(ids, id)
+			}
+		}
+	}
+	return ids
+}
+
+// dsclCreate are the dscl commands that make the group and the user _magrathea with the ID id (no password, no
+// shell, no home, hidden).
+func dsclCreate(id int) [][]string {
+	g, u, n := "/Groups/"+darwinUser, "/Users/"+darwinUser, strconv.Itoa(id)
+	return [][]string{
+		{".", "-create", g},
+		{".", "-create", g, "PrimaryGroupID", n},
+		{".", "-create", g, "RealName", "Magrathea"},
+		{".", "-create", g, "Password", "*"},
+		{".", "-create", u},
+		{".", "-create", u, "UniqueID", n},
+		{".", "-create", u, "PrimaryGroupID", n},
+		{".", "-create", u, "RealName", "Magrathea"},
+		{".", "-create", u, "UserShell", "/usr/bin/false"},
+		{".", "-create", u, "NFSHomeDirectory", "/var/empty"},
+		{".", "-create", u, "Password", "*"},
+		{".", "-create", u, "IsHidden", "1"},
+	}
+}

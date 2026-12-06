@@ -43,7 +43,7 @@ type Socket struct {
 
 // ErrOlderAgent: the agent of this device does not know a call of this frontend (release 0.19, plan 33).
 var ErrOlderAgent = errors.New("the agent on this device is older than this frontend: restart the agent " +
-	"(sudo systemctl restart magrathea-agent) or update it")
+	"(" + restartAgent + ") or update it")
 
 // olderAgent turns the answer "unimplemented" of the agent socket into ErrOlderAgent: for example the web GUI of a
 // new package while the running agent is still the old binary.

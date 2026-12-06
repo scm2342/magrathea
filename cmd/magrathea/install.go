@@ -1,3 +1,5 @@
+//go:build !darwin
+
 package main
 
 import (
@@ -12,7 +14,6 @@ import (
 	iofs "io/fs"
 	"os"
 	"os/exec"
-	"os/user"
 	"path"
 	"path/filepath"
 	"slices"
@@ -267,19 +268,6 @@ func writeFile(name string, b []byte, mode os.FileMode) error {
 		return err
 	}
 	return os.Rename(tmp, name)
-}
-
-// upHomeOfCaller returns the home directory of the user that called sudo (empty: none).
-func upHomeOfCaller() string {
-	name := os.Getenv("SUDO_USER")
-	if name == "" || name == "root" {
-		return ""
-	}
-	u, err := user.Lookup(name)
-	if err != nil {
-		return ""
-	}
-	return u.HomeDir
 }
 
 // roleUnits are the units of a device and of a server node.

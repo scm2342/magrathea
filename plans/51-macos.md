@@ -47,8 +47,10 @@ This plan is the design of release 0.39 (plan 48 §5, question 357). The decisio
   keeper and the check for each operating system.
 - **Keys**: files of root (the agent: of `_magrathea`) with mode 0600 until the spike decides (question 381). A
   keychain key protector plugs into `KeyProtector` when the spike works.
-- **The service**: `sudo magrathea install` makes the user and the group `_magrathea`, writes the plist and starts it
-  with `launchctl bootstrap`; `magrathea uninstall` stops and removes it. The user switch and "Forget network" use
+- **The service**: `sudo magrathea install` copies the binary to `/Library/Magrathea/bin` (a folder of root: the folder
+  of Homebrew belongs to the user, and a program of the user must not change the binary that runs as root), makes the
+  user and the group `_magrathea`, writes the plist and starts it with `launchctl bootstrap`. After `brew upgrade`,
+  `sudo magrathea install` again installs the new binary. `magrathea uninstall` stops and removes it. The user switch and "Forget network" use
   the switcher of `magrathea service` (no launchd switcher). `magrathea up` stays Linux only.
 - **The tray**: without the spike, `magrathea tray` on macOS stops with a hint to `magrathea gui`. With the spike, a
   `UI` for the menu bar (the model of `internal/tray` stays).
@@ -68,7 +70,7 @@ This plan is the design of release 0.39 (plan 48 §5, question 357). The decisio
 | b | Done: `dns.json` and `routing.json` without a device name are valid (the device of Nebula); the gateway keeper does not touch the host without one. The DNS keeper of macOS takes the name from Nebula (`Control.Device`) when it needs it (step c) |
 | c | Done: `internal/hostdns` (the keeper and the check for each operating system): `resolvectl` on Linux, the files in `/etc/resolver` on macOS (removed when Nebula stops; a file of another program stays); `magrathea service` on macOS starts Nebula with its DNS keeper |
 | d | The exit node and the kill switch on macOS: no calls of `ip` and `nft`; the agent reports that it can not do them (question 405) |
-| e | launchd: `install` and `uninstall` on macOS (the user `_magrathea`, the plist of `magrathea service`) |
+| e | Done: `sudo magrathea install` and `uninstall [-purge]` on macOS: the copy of the binary in `/Library/Magrathea/bin`, the user `_magrathea` (`dscl`, an ID from 300 to 499), the plist of `magrathea service`, the log `/var/log/magrathea.log` with its rotation (newsyslog) |
 | f | The tray: a message instead of the stop; the `purego` spike in `spikes/macos-purego` (the menu bar icon, the keychain) |
 | g | The checks: the cross-build of both builds for `darwin/arm64` and `darwin/amd64` and `go vet` for darwin in `check`; the darwin tarballs in the release |
 | h | The Homebrew tap (a formula from the release tarballs) and the documentation (marked "not tested" until level C) |

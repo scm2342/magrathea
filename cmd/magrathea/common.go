@@ -188,3 +188,16 @@ func (o oneByte) ReadByte() (byte, error) {
 	}
 	return b[0], nil
 }
+
+// upHomeOfCaller returns the home directory of the user that called sudo (empty: none).
+func upHomeOfCaller() string {
+	name := os.Getenv("SUDO_USER")
+	if name == "" || name == "root" {
+		return ""
+	}
+	u, err := user.Lookup(name)
+	if err != nil {
+		return ""
+	}
+	return u.HomeDir
+}
