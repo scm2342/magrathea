@@ -184,10 +184,10 @@ The frontends (the CLI, the TUI, the web GUI, MCP and the Android app) encrypt s
 passwords, the TOTP seeds, the passkeys, the client secrets of the IdPs, the webhooks and the secrets of the backup
 targets. They do not take the key from one server node. The state has the current key, and each hour the voters sign
 a statement of it. The agent of the device checks the statement against its cluster manifest (more than half of the
-voters, at most 3 hours old) and gives the key to the frontends. Thus one server node that is not honest can not give
-its own key. After a new credential key, the voters sign a statement of the new key some seconds later. Without a
-valid statement the frontends do not send a secret; the message says why (for example, the server nodes are older
-than the frontend: update them).
+voters, at most 3 hours old by the clock of the device) and gives the key to the frontends. Thus one server node that
+is not honest can not give its own key. After a new credential key, the voters sign a statement of the new key some
+seconds later. Without a valid statement the frontends do not send a secret; the message says why (for example, the
+server nodes are older than the frontend: update them).
 
 The cluster manifest has the credential nodes: the voters sign the list, and the edge accepts only these nodes (refer to
 [The edge](edge.md)). A change of the setting is then a manifest change: the voters sign it, and with an offline root,

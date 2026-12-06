@@ -72,7 +72,13 @@ func (a *Agent) credentialKey(ctx context.Context, osUser string) (*[32]byte, er
 			return nil, err
 		}
 	}
-	return credkey.Verify(st, fp, m, a.opt.Now().Add(a.clock.Offset()))
+	return a.verifyCredentialStatement(st, fp, m)
+}
+
+// verifyCredentialStatement checks a statement at the local time (S-168): not with the clock offset of the signed
+// requests, which the header Date of the node that gives the statement sets.
+func (a *Agent) verifyCredentialStatement(st *signv1.Signed, fp []byte, m *signv1.Manifest) (*[32]byte, error) {
+	return credkey.Verify(st, fp, m, a.opt.Now())
 }
 
 // newerManifest returns the manifest of version v after the chain: the newer manifests of a node, verified on a copy

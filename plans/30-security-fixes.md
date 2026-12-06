@@ -1368,9 +1368,9 @@ stays in `.cache/security-round/SR-2026-12-06/`. Recommended to the owner before
   approval with a passkey assertion and no session (0.37 applies, 0.38 refuses). The replicas of a cluster in an
   upgrade diverge without a notice. Fix: with the gate `check/approval-requirements` closed, the rules of 0.37.
   Tests: `TestSettleWithoutApprovalsGate`. Done: `settle` (the level, each-change and four-eyes of 0.37).
-- [ ] S-168 (medium, P-C, A6): the agent checks the age of the credential key statement with the clock offset from
+- [x] S-168 (medium, P-C, A6): the agent checks the age of the credential key statement with the clock offset from
   the header `Date` of the node that gives the statement: a former credential node replays an old statement without
-  a time limit (as S-28). Fix: the local clock. Tests: `TestCredentialKeyOldStatementWithDate`.
+  a time limit (as S-28). Fix: the local clock. Tests: `TestCredentialKeyOldStatementWithDate`. Done.
 - [ ] S-169 (medium, P-A, A5): the guards of plan 50 §5 read only the active table: a lowering with a stronger part
   (two owner approvers and a shorter waiting time) activates as a table that the network can not satisfy. Fix: the
   guards check the waiting table too; `SetAuthMethods` and the passkey removal read both tables. Tests:
