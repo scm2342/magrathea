@@ -1389,9 +1389,10 @@ stays in `.cache/security-round/SR-2026-12-06/`. Recommended to the owner before
 - [ ] S-173 (low, P-A): while the table needs a passkey, no user can remove a passkey when one owner or admin has
   none. Fix: the removal is refused only when it makes a new problem of the table. Tests:
   `TestPasskeyGuardOfApprovalTable`.
-- [ ] S-174 (low, P-SUPPLY, A10): `govulncheck` of the fast checks uses the pinned database: on a cold cache the
+- [x] S-174 (low, P-SUPPLY, A10): `govulncheck` of the fast checks uses the pinned database: on a cold cache the
   fetch fails after a change upstream, and it never sees a newer entry. Fix: the fast checks run `govulncheck` with
-  the current database; the pin stays for `check` and the release.
+  the current database; the pin stays for `check` and the release. Done: a step of the workflow, `govulncheck` in the
+  devshell.
 - [ ] S-175 (low, P-SUPPLY, A10): Renovate can not fetch the input `git+ssh://` of the upgrade test. Backlog: from
   the soft release, `github:scm2342/magrathea/<tag>`.
 - [ ] S-176 (low, P-DOC): `doc/frontends.md` has no approval requirements; "72 hours" as a fixed value in

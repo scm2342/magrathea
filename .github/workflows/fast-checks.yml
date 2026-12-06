@@ -36,7 +36,6 @@ jobs:
             .#packages.x86_64-linux.magrathea \
             .#checks.x86_64-linux.go-test \
             .#checks.x86_64-linux.golangci-lint \
-            .#checks.x86_64-linux.govulncheck \
             .#checks.x86_64-linux.go-mod-tidy \
             .#checks.x86_64-linux.gen-up-to-date \
             .#checks.x86_64-linux.buf-lint \
@@ -45,3 +44,9 @@ jobs:
             .#checks.x86_64-linux.release-tool-rules \
             .#checks.x86_64-linux.desktop-files \
             .#checks.x86_64-linux.module-firewalls
+      # S-174: the current vulnerability database, not the pinned copy of `check` (a fetch with a fixed hash fails on
+      # a cold cache after a change upstream, and it does not see a newer entry).
+      - name: govulncheck with the current database
+        run: |
+          nix develop -c govulncheck ./...
+          nix develop -c govulncheck -tags magrathea_agent ./cmd/magrathea

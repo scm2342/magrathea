@@ -28,6 +28,8 @@
           gopls
           gotools
           golangci-lint
+          # govulncheck with the current database (the fast checks of GitHub, S-174; `check` uses the pinned copy).
+          (govulncheck.override { buildGoLatestModule = buildGoModule.override { go = go_1_27; }; })
           buf
           protoc-gen-go
           protoc-gen-connect-go
