@@ -16,8 +16,13 @@ func TestStepUpOfRequirement(t *testing.T) {
 	if !NeedsPasskey(e, true, "webauthn-high") || NeedsPasskey(e, false, "webauthn-high") {
 		t.Error("the passkey of the author, the login of the approver")
 	}
-	if !NeedsStepUp(e, false) || NeedsStepUpForChange(e, false, false) || !NeedsStepUpForChange(e, true, false) {
-		t.Error("the step-up of the approver: a login, not for this change set")
+	if !NeedsStepUp(e, false) || NeedsStepUpForChange(e, false, false) || NeedsStepUpForChange(e, true, false) {
+		t.Error("the step-up of the approver: a login, not for this change set; the author: the passkey is the step-up")
+	}
+	each := &apiv1.Effects{RiskClass: high, Requirement: &raftv1.ApprovalRequirement{StepUp: "each-change",
+		ApproverStepUp: "login"}}
+	if !NeedsStepUpForChange(each, true, false) || NeedsStepUpForChange(each, false, false) {
+		t.Error("each-change of the author, not of the approver")
 	}
 	medium := &apiv1.Effects{RiskClass: apiv1.RiskClass_RISK_CLASS_MEDIUM,
 		Requirement: &raftv1.ApprovalRequirement{StepUp: "passkey", ApproverStepUp: "passkey"}}

@@ -271,10 +271,10 @@ func (c *Client) passkeyPolicy(ctx context.Context, e *apiv1.Effects) (string, e
 	if !NeedsPasskey(e, true, who.GetStepUpCritical()) {
 		return "", nil
 	}
-	if e.GetRequirement() != nil {
-		return "the approval requirements", nil
+	if p := who.GetStepUpCritical(); p == "webauthn" || p == "webauthn-high" {
+		return p, nil // the policy auth.step_up.critical (also a part of the table)
 	}
-	return "auth.step_up.critical " + who.GetStepUpCritical(), nil
+	return "the approval requirements", nil
 }
 
 // StepUpOf is the step-up that the author (author true) or an approver needs for a change set with the effects e: the
@@ -302,11 +302,11 @@ func NeedsPasskey(e *apiv1.Effects, author bool, policy string) bool {
 }
 
 // NeedsStepUpForChange reports whether the approval needs a step-up for this change set (the password and the TOTP
-// code, or a passkey): the requirement each-change or passkey, else (an older node) auth.step_up.each_change.
+// code): the requirement each-change, else (an older node) auth.step_up.each_change. For the requirement passkey,
+// the passkey assertion in the approval is the step-up (NeedsPasskey).
 func NeedsStepUpForChange(e *apiv1.Effects, author bool, each bool) bool {
 	if e.GetRequirement() != nil {
-		s := StepUpOf(e, author)
-		return s == "each-change" || s == "passkey"
+		return StepUpOf(e, author) == "each-change"
 	}
 	return each
 }
@@ -320,11 +320,16 @@ func NeedsStepUp(e *apiv1.Effects, author bool) bool {
 }
 
 // PasskeyProposedError: the change set waits as proposed for the approval of its author with a passkey (in the web
-// GUI).
+// GUI). Policy: webauthn or webauthn-high (auth.step_up.critical), or "the approval requirements" (a passkey of the
+// table that the policy does not say).
 type PasskeyProposedError struct{ ID, Policy string }
 
 func (e *PasskeyProposedError) Error() string {
-	return "change set " + e.ID + " is proposed: its approval needs a passkey (" + e.Policy +
+	why := e.Policy
+	if why == "webauthn" || why == "webauthn-high" {
+		why = "auth.step_up.critical " + why
+	}
+	return "change set " + e.ID + " is proposed: its approval needs a passkey (" + why +
 		"): approve it in magrathea gui (page Changes)"
 }
 
