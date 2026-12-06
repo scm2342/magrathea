@@ -111,6 +111,7 @@ in
                 "for i in $(seq 600); do test -s /tmp/setup.rc && break; sleep 0.1; done"
             )
             assert laptop.succeed("cat /tmp/setup.rc").strip() == "0", laptop.succeed("cat /tmp/setup.out")
+            used_codes.append(laptop.succeed(f"oathtool --totp -b $(cat {secret})").strip())  # the setup used it
 
             def login(step_up=False):
                 code = laptop.succeed(f"oathtool --totp -b $(cat {secret})").strip()

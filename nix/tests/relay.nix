@@ -114,6 +114,7 @@ in
                 "for i in $(seq 600); do test -s /tmp/setup.rc && break; sleep 0.1; done"
             )
             assert clienta.succeed("cat /tmp/setup.rc").strip() == "0", clienta.succeed("cat /tmp/setup.out")
+            used_codes.append(clienta.succeed(f"oathtool --totp -b $(cat {secret})").strip())  # the setup used it
 
             def login(step_up=False):
                 code = clienta.succeed(f"oathtool --totp -b $(cat {secret})").strip()
