@@ -8,6 +8,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -77,7 +78,8 @@ func TestRotateKeysVoters(t *testing.T) {
 	for {
 		gid, _ := alice.NewID(ids.Group)
 		_, err := alice.Submit(ctx, Op(&raftv1.CreateGroup{Id: gid, Name: "after-rotation"}))
-		if err == nil {
+		// "in use": an earlier attempt was applied, but its answer did not come in time (a loaded host).
+		if err == nil || strings.Contains(err.Error(), `group name "after-rotation" is in use`) {
 			break
 		}
 		if time.Now().After(deadline) {
