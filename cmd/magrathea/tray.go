@@ -30,12 +30,14 @@ import (
 	"github.com/scm2342/magrathea/internal/tray"
 )
 
-const trayUsage = `usage: magrathea tray [-socket <agent socket>] [-dir <dir>] [-browser auto|app|default] [-install-autostart]
+const trayUsage = `usage: magrathea tray [-socket <agent socket>] [-dir <dir>] [-browser auto|app|default] [-install-autostart | -remove-autostart]
 
 The desktop app (release 0.29): a tray icon (grey: not connected; in color: connected; a warning sign: something
 needs your attention), its menu, notifications, and the web GUI as its window (in the browser). The menu
 "Notifications…" selects the notifications. GNOME shows the icon only with the AppIndicator extension.
-  -install-autostart  start the tray with the desktop session (~/.config/autostart/magrathea-tray.desktop), and stop
+  -install-autostart  start the tray with the desktop session (Linux: ~/.config/autostart/magrathea-tray.desktop;
+                      macOS: ~/Library/LaunchAgents/org.magrathea.tray.plist), and stop
+  -remove-autostart   remove that entry, and stop
 `
 
 // appBrowsers are browsers with an app mode (a window without tabs and address bar).
@@ -47,6 +49,7 @@ func trayMain(fs *flag.FlagSet, x cmdIO) func() int {
 	socket := fs.String("socket", "", "agent socket `file` (default: the agent of magrathea up, else "+defaultSocket+")")
 	browser := fs.String("browser", "auto", "the window: app (a browser in the app mode), default (the default browser), auto (app when one is installed)")
 	autostart := fs.Bool("install-autostart", false, "start the tray with the desktop session, and stop")
+	noAutostart := fs.Bool("remove-autostart", false, "remove the entry of -install-autostart, and stop")
 	return func() int {
 		if fs.NArg() != 0 {
 			fmt.Fprint(stderr, trayUsage)
@@ -56,10 +59,27 @@ func trayMain(fs *flag.FlagSet, x cmdIO) func() int {
 			fmt.Fprintln(stderr, "magrathea tray: run it as your user, not as root")
 			return 2
 		}
+		if *autostart && *noAutostart {
+			fmt.Fprint(stderr, trayUsage)
+			return 2
+		}
+		if *noAutostart {
+			path, removed, err := removeAutostart()
+			switch {
+			case err != nil:
+				fmt.Fprintf(stderr, "magrathea tray: %v\n", err)
+				return 1
+			case removed:
+				fmt.Fprintf(stdout, "The tray does not start with the desktop session any more (%s removed).\n", path)
+			default:
+				fmt.Fprintf(stdout, "No autostart entry of the tray (%s).\n", path)
+			}
+			return 0
+		}
 		if *autostart {
 			var args []string // S-40: the entry keeps the flags of this command line
 			fs.Visit(func(f *flag.Flag) {
-				if f.Name != "install-autostart" {
+				if f.Name != "install-autostart" && f.Name != "remove-autostart" {
 					args = append(args, "-"+f.Name+"="+f.Value.String())
 				}
 			})
@@ -343,32 +363,57 @@ func (t *trayApp) openLink(link string) error {
 	return openBrowser(link)
 }
 
+// autostartPath is the file of the autostart entry: the desktop entry of XDG autostart, on macOS a LaunchAgent of the
+// user (plan 51).
+func autostartPath() (string, error) {
+	if goruntime.GOOS == "darwin" {
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return "", err
+		}
+		return filepath.Join(home, "Library", "LaunchAgents", trayAgentLabel+".plist"), nil
+	}
+	dir, err := os.UserConfigDir()
+	if err != nil {
+		return "", err
+	}
+	return filepath.Join(dir, "autostart", "magrathea-tray.desktop"), nil
+}
+
+// removeAutostart removes the autostart entry; removed is false when there was none.
+func removeAutostart() (path string, removed bool, err error) {
+	if path, err = autostartPath(); err != nil {
+		return "", false, err
+	}
+	switch err := os.Remove(path); {
+	case errors.Is(err, os.ErrNotExist):
+		return path, false, nil
+	case err != nil:
+		return path, false, err
+	}
+	return path, true, nil
+}
+
 // installAutostart writes the autostart entry of the desktop session (XDG autostart) with the flags args.
 func installAutostart(args []string) (string, error) {
 	exe, err := os.Executable()
 	if err != nil {
 		return "", err
 	}
+	path, err := autostartPath()
+	if err != nil {
+		return "", err
+	}
 	if goruntime.GOOS == "darwin" { // plan 51: a LaunchAgent of the user
-		home, err := os.UserHomeDir()
-		if err != nil {
-			return "", err
-		}
 		program := trayCommandPath(exe)
 		if _, err := os.Stat(filepath.Join(darwinBinDir, "magrathea")); err == nil {
 			program = filepath.Join(darwinBinDir, "magrathea") // the copy of sudo magrathea install: it stays after an update
 		}
-		path := filepath.Join(home, "Library", "LaunchAgents", trayAgentLabel+".plist")
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			return "", err
 		}
 		return path, os.WriteFile(path, trayAgentPlist(program, args), 0o644)
 	}
-	dir, err := os.UserConfigDir()
-	if err != nil {
-		return "", err
-	}
-	path := filepath.Join(dir, "autostart", "magrathea-tray.desktop")
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return "", err
 	}

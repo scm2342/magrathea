@@ -3,6 +3,7 @@
 package main
 
 import (
+	"os"
 	"strings"
 	"testing"
 )
@@ -20,5 +21,26 @@ func TestAutostartEntry(t *testing.T) {
 	}
 	if got := desktopQuote("/usr/bin/magrathea"); got != "/usr/bin/magrathea" {
 		t.Errorf("a plain path: %s", got)
+	}
+}
+
+// TestRemoveAutostart: `magrathea tray -remove-autostart` removes the entry of -install-autostart (Linux: the desktop
+// entry; macOS: the LaunchAgent); without an entry it says so.
+func TestRemoveAutostart(t *testing.T) {
+	t.Setenv("HOME", t.TempDir())
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	path, err := installAutostart(nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, removed, err := removeAutostart()
+	if err != nil || !removed || got != path {
+		t.Fatalf("remove: %q %v %v (installed %q)", got, removed, err, path)
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Errorf("the entry stays: %v", err)
+	}
+	if _, removed, err := removeAutostart(); err != nil || removed {
+		t.Errorf("a second remove: %v %v", removed, err)
 	}
 }

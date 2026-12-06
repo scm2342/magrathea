@@ -247,6 +247,7 @@ from "Script Editor"; a click on one does not open a page. There is no profile o
 ```sh
 magrathea tray                       # in the desktop session of your user (not as root)
 magrathea tray -install-autostart    # start it with each desktop session (~/.config/autostart)
+magrathea tray -remove-autostart     # remove that entry again
 ```
 
 On a host that did not join yet, the menu has only "Join a network…" (the page "Join a network" of the
