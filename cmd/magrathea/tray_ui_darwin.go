@@ -1,4 +1,4 @@
-//go:build darwin
+//go:build darwin && !magrathea_agent
 
 package main
 
