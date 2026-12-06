@@ -78,6 +78,20 @@ This plan is the design of release 0.39 (plan 48 §5, question 357). The decisio
 
 Phase 2 (the Mac, questions 387 to 390): the spike result first; then levels A, B and C.
 
+The test network of level B (question 388: the server node on the Mac itself; the agent decides the details):
+
+- A server node and a device on one Mac can not both have a `utun`: each Nebula of macOS adds the route of the
+  overlay network to its device, and the second one fails ("failed to add route"). The Nebula of the server node runs
+  without a TUN device (`tun.disabled: true`, a second file in its configuration folder): it is the lighthouse and
+  answers a ping itself, so a ping of the device to the node goes through the tunnel. The Nebula of the node runs
+  with `-resolved=false`: only the device writes `/etc/resolver`.
+- The node: `server init -root-on-node` (the offline root in the same process; acceptable for a test network that
+  lives some minutes), `server run` without the signer (the keys of the node as files), the endpoint `127.0.0.1`,
+  all folders in a temporary folder.
+- The device: `sudo magrathea install` of the build under test, the join through the agent, a login of the owner
+  (TOTP), a policy that permits ICMP to the node, the ping, disconnect and connect, `/etc/resolver`, then
+  `uninstall -purge` and the removal of the test network.
+
 ## 5. Related
 
 - Questions 357, 379 to 381, 387 to 390, 405; plan 48 §5; ADR-0004, ADR-0011, ADR-0030, ADR-0069, ADR-0071.
