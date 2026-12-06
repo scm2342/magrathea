@@ -130,7 +130,8 @@ release yet. The parts of Phase 7 that moved out are IDEA-0022 to IDEA-0024.
   in the sandbox. Commands:
   `check` (all checks; at most 6 builds at once, `MAGRATHEA_CHECK_JOBS`; the log in `.cache/check/`),
   `check-status` (the progress of the running or last check: the running, finished and failed builds),
-  `check-remote` (all checks on nixbuild.net, `plans/14-testing.md`), `vm-test <name>` (one VM test),
+  `check-remote` (all checks on nixbuild.net, `plans/14-testing.md`), `check-darwin` (the unit tests on the Mac of the
+  owner through its remote builder; not in `check`; plan 51), `vm-test <name>` (one VM test),
   `fuzz-long [duration]` (each fuzz target for a long time, default 1h; not in `check`: the user runs it and
   `vm-test chaos` every few releases; agents do not run them),
   `gen-proto`

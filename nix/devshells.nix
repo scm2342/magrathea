@@ -252,6 +252,19 @@
               nix build -L "$attr" "$@"
             '';
           }
+          {
+            name = "check-darwin";
+            help = "the unit tests on the Mac (plan 51, level A): the check go-test for aarch64-darwin through the remote builder (not in check)";
+            command = ''
+              # Question 387: the Nix daemon has the remote builder of aarch64-darwin (nix.conf); the agent has no SSH key.
+              if ! nix config show builders 2>/dev/null | grep -q aarch64-darwin &&
+                ! grep -qs aarch64-darwin /etc/nix/machines; then
+                echo "check-darwin: no remote builder for aarch64-darwin (nix.conf builders or /etc/nix/machines)" >&2
+                exit 1
+              fi
+              nix build -L --no-link ".#checks.aarch64-darwin.go-test" "$@"
+            '';
+          }
         ];
       };
     };
