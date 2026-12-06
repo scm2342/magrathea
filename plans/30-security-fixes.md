@@ -1347,3 +1347,58 @@ chaos` (the release changes the state machine).
   tables of `adr/README.md`, `plans/README.md`, `release/README.md` (24 files) and plan 14; the runbook table.
   Done (the owner rule with S-148; the runbook table with S-152; the rest here). E-03: `FuzzDocumentText` is in
   `check` and `fuzz-long`.
+
+## The security round of 2026-12-06 (SR-2026-12-06; question 404)
+
+The eighth round with the skill `security-round`, before release 0.38 (auto mode). Baseline: `4a6f7461` (the HEAD of
+SR-2026-12-05b); HEAD `4bbf0f9b`. Five reviewers (areas A to E). Verdict: **home lab** (no change); the maturity table
+has no change. Found: 2 high, 4 medium, 5 low with an ID, info; 1 rejected (D-06: fixed before the round). S-166 is
+also in release 0.37 (the patch release 0.37.1); the other findings are in code of release 0.38 on `main`. The report
+stays in `.cache/security-round/SR-2026-12-06/`. Recommended to the owner before v0.38.0 and v0.37.1: `fuzz-long` and
+`vm-test chaos` (the releases change the state machine).
+
+- [ ] S-166 (high, P-A, A6): the keepers of the freshness statement and of the credential key statement merge the
+  signatures of the voters without a check; one bad signature of a known key makes the merged statement fail. One
+  compromised voter so stops the statements on all nodes: no backup steps, consent steps and audit retention (0.37),
+  no secrets in the frontends (0.38). Fix: each part is checked against the key of its voter before the merge; a bad
+  part is dropped with a log line. Tests: `TestKeeperBadVoter` (freshness, credkey).
+- [ ] S-167 (high, P-I, A5): `settle` of 0.38 gives another result than 0.37 without a gate: an author with only the
+  role approver and one admin approval (0.37 waits, 0.38 applies); a low change set with `step_up_each_change` and an
+  approval with a passkey assertion and no session (0.37 applies, 0.38 refuses). The replicas of a cluster in an
+  upgrade diverge without a notice. Fix: with the gate `check/approval-requirements` closed, the rules of 0.37.
+  Tests: `TestSettleWithoutApprovalsGate`.
+- [ ] S-168 (medium, P-C, A6): the agent checks the age of the credential key statement with the clock offset from
+  the header `Date` of the node that gives the statement: a former credential node replays an old statement without
+  a time limit (as S-28). Fix: the local clock. Tests: `TestCredentialKeyOldStatementWithDate`.
+- [ ] S-169 (medium, P-A, A5): the guards of plan 50 §5 read only the active table: a lowering with a stronger part
+  (two owner approvers and a shorter waiting time) activates as a table that the network can not satisfy. Fix: the
+  guards check the waiting table too; `SetAuthMethods` and the passkey removal read both tables. Tests:
+  `TestGuardOfWaitingLowering`.
+- [ ] S-170 (medium, P-OPS, A5): the review of a lowering does not say that it is a lowering and what gets weaker; the
+  CLI and the GUI say "applied" though it waits; the GUI form has fixed values, so a change of the waiting time
+  lowers the class high. Fix: an effect line and a warning in the review; the result says until when it waits; the
+  GUI form has the values of each class. Tests: `TestReviewOfLowering`, `TestApprovalsFormValues`.
+- [ ] S-171 (medium, P-A, A5): the frontends decide the step-up of an author and of an approver from the old field
+  `step_up_critical` and from the text `needs`: a permitted table (high: author passkey, approvers login) blocks the
+  approvers without a passkey in all frontends. Fix: the requirement as a message in `Effects`; the frontends decide
+  from it for the role of the caller. Tests: `TestApproverLoginUnderAuthorPasskey`.
+- [ ] S-172 (low, P-C, A6): the voters sign a statement of a credential key up to 2 hours ahead, so it is valid for 5
+  hours, not 3. Fix: a voter signs only the current hour (a small margin); the agent accepts a small margin ahead.
+  Tests: `TestStatement`.
+- [ ] S-173 (low, P-A): while the table needs a passkey, no user can remove a passkey when one owner or admin has
+  none. Fix: the removal is refused only when it makes a new problem of the table. Tests:
+  `TestPasskeyGuardOfApprovalTable`.
+- [ ] S-174 (low, P-SUPPLY, A10): `govulncheck` of the fast checks uses the pinned database: on a cold cache the
+  fetch fails after a change upstream, and it never sees a newer entry. Fix: the fast checks run `govulncheck` with
+  the current database; the pin stays for `check` and the release.
+- [ ] S-175 (low, P-SUPPLY, A10): Renovate can not fetch the input `git+ssh://` of the upgrade test. Backlog: from
+  the soft release, `github:scm2342/magrathea/<tag>`.
+- [ ] S-176 (low, P-DOC): `doc/frontends.md` has no approval requirements; "72 hours" as a fixed value in
+  `doc/admin/users.md` and `doc/admin/README.md`; messages name `auth.step_up.*` when the table is the cause; the MCP
+  text names a tool that does not exist.
+- Info: B-03 (no limit of `GetCredentialKey`; the socket limits of S-138 apply); A-06 (no guard for SCIM, the
+  liveness and the restore; an alert of the problems of the table is an idea); A-07 (the old step-up commands need
+  only an admin, as question 401: they stay, the documentation says it); C-06 (the frontends drop an error of
+  `GetApprovals`); D-05 (the settings of GitHub are not in the files); E-01 (Renovate and `vendorHash`), E-02 (plan 39
+  without the entry points of GitHub), E-03 (`FuzzApply` seeds 25 of 58 commands), E-04 (gofmt not before the push),
+  E-05 (plans 09 and 14 before the move), E-06 (large commits without a human review).

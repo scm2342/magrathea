@@ -1392,3 +1392,11 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      default):** the recommendation.
 403. ~~The release of plan 50~~: **Recommendation:** 0.41 with plan 47 steps f and g (the governance after the soft
      release). Alternative: 0.40. **Decision (2026-12-05, the owner):** before the soft release, in release 0.38.
+
+#### The security round SR-2026-12-06 (30)
+
+404. ~~The release of the findings of SR-2026-12-06~~ (30): **Decision by the agent (auto mode, SR-2026-12-06):**
+     S-166 (high) in a patch release 0.37.1 on the branch `release-0.37` (the freshness statement, in v0.37.0) and in
+     release 0.38 (also the credential key statement); S-167 to S-174 in release 0.38 (the code is not released, or
+     a small and safe low fix); S-175 in the backlog of plan 30 until the soft release (the repository is private);
+     S-176 (the documentation) in the round.
