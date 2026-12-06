@@ -80,8 +80,8 @@ Phase 2 (the Mac, questions 387 to 390): the spike passed (2026-12-06, `plans/sp
 
 | Step | Content |
 |------|---------|
-| j | The keys in the system keychain: a key protector of macOS with the Security framework (purego) |
-| k | The tray of macOS: a `tray.UI` for the menu bar (AppKit through purego), the notifications through osascript, the start at the login (a LaunchAgent) |
+| j | The tray of macOS: a `tray.UI` for the menu bar (AppKit through purego), the notifications through osascript, the start at the login (a LaunchAgent) |
+| k | The keys in the system keychain: a key protector of macOS with the Security framework (purego); `magrathea service` reads the wrapping key and gives it to the agent; the limit in the documentation (question 406) |
 | l | Levels A, B and C on the Mac |
 
 The test network of level B (question 388: the server node on the Mac itself; the agent decides the details):

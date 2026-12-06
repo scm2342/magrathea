@@ -1409,3 +1409,7 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      device reports that it can not do them, and the review of a change that gives a macOS device an exit node or the
      kill switch shows a warning. **Decision (2026-12-06, the owner):** the recommendation;
      it must be transparent: the device and the review say it.
+406. ~~The limit of the system keychain~~ (51, ADR-0080): the system keychain is not bound to the hardware (its key is a
+     file of root on the same disk): it protects against a copy of the state folder, not of the whole disk.
+     **Recommendation:** the keychain in 0.39 after the tray, with the limit in the documentation. **Decision
+     (2026-12-06, the owner):** the recommendation.
