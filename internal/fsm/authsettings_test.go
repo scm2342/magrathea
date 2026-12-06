@@ -100,3 +100,39 @@ func joinStrings(l []string) string {
 	}
 	return out
 }
+
+// TestPasskeyGuardOfApprovalTable (plan 50 §5): while the approval requirements need a passkey, also only for the
+// approvers, the last passkey of an owner or admin stays and the method webauthn stays on (the old policy of the
+// step-up is any with this table).
+func TestPasskeyGuardOfApprovalTable(t *testing.T) {
+	n := newAdminNet(t)
+	n.enableAll()
+	mustApply(t, n.apply(n.credential(nil, nil, "password", "totp")))
+	change := func(o any) []byte { return n.changeSetV2(n.owner, ops(o), v2{stepUp: true}) }
+	refused := func(o any) []byte {
+		return n.changeSetV2(n.owner, ops(o), v2{stepUp: true, effects: make([]byte, 32)})
+	}
+	mustApply(t, n.apply(change(&raftv1.SetAuthMethods{Methods: []string{"password", "totp", "webauthn"}})))
+	key, err := passkeytest.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustApply(t, n.apply(n.credential(n.session(nil, nil), func(c *raftv1.CredentialChange) {
+		c.Records[0].PasskeyCredentialId, c.Records[0].PasskeyPublicKey = key.ID, key.COSE()
+	}, "webauthn")))
+	tb := FloorTable()
+	tb.Critical.ApproverStepUp = StepUpPasskey
+	mustApply(t, n.apply(change(&raftv1.SetApprovalRequirements{Requirements: tb})))
+	var policy string
+	if err := n.db.QueryRow(`SELECT step_up_critical FROM networks`).Scan(&policy); err != nil || policy != StepUpAny {
+		t.Fatalf("the policy of the step-up: %q %v", policy, err)
+	}
+	var pk string
+	if err := n.db.QueryRow(`SELECT id FROM credentials WHERE type = 'webauthn'`).Scan(&pk); err != nil {
+		t.Fatal(err)
+	}
+	wantReject(t, n.apply(n.credential(n.session(nil, nil), func(c *raftv1.CredentialChange) { c.RemoveIds = []string{pk} })),
+		"approval requirements need a passkey")
+	wantReject(t, n.apply(refused(&raftv1.SetAuthMethods{Methods: []string{"password", "totp"}})),
+		"approval requirements need a passkey")
+}

@@ -225,19 +225,27 @@ func applySetOwnCredential(ctx context.Context, a *apply) error {
 		}
 	}
 	if len(c.GetRemoveIds()) > 0 && !types["webauthn"] {
-		// The last passkey of an owner or admin stays while critical changes need it (question 133).
+		// The last passkey of an owner or admin stays while critical changes need it (question 133), or the approval
+		// requirements (plan 50 §5).
 		policy, err := stepUpPolicy(ctx, a.tx, net.id)
 		if err != nil {
 			return err
 		}
-		if needsPasskeys(policy) {
+		table, err := ApprovalTable(ctx, a.tx, net.id)
+		if err != nil {
+			return err
+		}
+		if needsPasskeys(policy) || hasPasskey(table) {
 			lack, err := adminsWithoutPasskey(ctx, a.tx, net.id)
 			if err != nil {
 				return err
 			}
+			why := "critical changes need a passkey"
+			if !needsPasskeys(policy) { // plan 50 §5: a passkey of the approvers only, or of a class below high
+				why = "the approval requirements need a passkey"
+			}
 			if len(lack) > 0 {
-				return reject("the last passkey of an owner or admin stays while critical changes need a passkey (%s)",
-					strings.Join(lack, ", "))
+				return reject("the last passkey of an owner or admin stays while %s (%s)", why, strings.Join(lack, ", "))
 			}
 		}
 	}

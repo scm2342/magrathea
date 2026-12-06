@@ -104,7 +104,9 @@ A requirement has these parts. Each part has an order from weak to strong.
 - The TUI shows the table in the tab Features (with the backups), not in a view Settings; the webhook kinds are
   `approvals.lowering_pending`, `approvals.lowering_active` and `approvals.lowering_cancelled`; the metric is
   `magrathea_approvals_lowering_until_timestamp_seconds` (0: none).
-- Not in 0.38: a guard on the removal of the own passkey (the old rule of the passkey policy stays).
+- The passkeys (§5): while the table has a passkey part (also only for the approvers, or below high), the last
+  passkey of an owner or admin stays, and `SetAuthMethods` can not turn off `webauthn`, as the old rule of the
+  passkey policy (question 133).
 
 ## 8. Questions
 
