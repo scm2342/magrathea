@@ -338,7 +338,7 @@ magrathea admin auth step-up-each-change on            # or: off (default); crit
   state), and the policy works so only when all nodes have release 0.14 or later.
 - Both settings set the step-up parts of the [approval requirements](changes.md#approval-requirements) of all risk
   classes. To turn a setting off (or from `webauthn-high` to `webauthn`) makes the requirements weaker: the change
-  waits 72 hours, and each owner or admin can cancel it.
+  waits for the waiting time of the table (default 72 hours), and each owner or admin can cancel it.
 - `step-up-each-change on`: each change set needs the password and TOTP code (or a passkey) for
   this change set, also a low one. A program that has the session file of a user (for example an AI agent with a
   shell) can then not change the network alone. The CLI asks for them at each change (`MAGRATHEA_PASSWORD_FILE`

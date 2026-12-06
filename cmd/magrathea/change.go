@@ -375,7 +375,7 @@ func passkeyHint(ctx context.Context, c *admin.Client, id string) error {
 // question 141): in a terminal, or the password from MAGRATHEA_PASSWORD_FILE and the code on stdin (automation).
 func changeStepUp(stdout io.Writer) func(context.Context) (string, string, error) {
 	return func(context.Context) (string, string, error) {
-		fmt.Fprintln(stdout, "This network needs a step-up for each change set (auth.step_up.each_change).")
+		fmt.Fprintln(stdout, "This change set needs a step-up for it (the approval requirements: magrathea admin approvals show).")
 		p := newPrompter(stdin, stdout)
 		password, err := fromFileOr(p, os.Getenv("MAGRATHEA_PASSWORD_FILE"), "Password")
 		if err != nil {

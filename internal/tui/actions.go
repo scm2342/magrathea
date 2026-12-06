@@ -166,7 +166,7 @@ func (m *model) updateReview(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if r.own && admin.NeedsStepUpForChange(r.effects, true, m.data.who.GetStepUpEachChange()) {
 			// Question 141: the step-up for an own change set needs its hash after the signature; the TUI does not
 			// make it yet (a limit of 0.14).
-			r.err = "each change set needs a step-up for it (auth.step_up.each_change): make this change in magrathea gui or the CLI"
+			r.err = "this change set needs a step-up for it (the approval requirements): make this change in magrathea gui or the CLI"
 			return m, nil
 		}
 		if !r.noStep && !r.reject && admin.NeedsPasskey(r.effects, r.author, m.data.who.GetStepUpCritical()) {

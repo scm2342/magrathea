@@ -54,7 +54,8 @@ func ApprovalChallenge(a *raftv1.Approval) ([]byte, error) {
 
 // checkPasskeyAssertion checks the assertion of an approval.
 func checkPasskeyAssertion(ctx context.Context, a *apply, ap approval) error {
-	const need = "a passkey in the approval (the policy of the network): approve it in the web GUI (magrathea gui)"
+	const need = "a passkey in the approval (the approval requirements of the network, magrathea admin approvals show): " +
+		"approve it in the web GUI (magrathea gui)"
 	raw := ap.body.GetWebauthnAssertion()
 	if len(raw) == 0 {
 		return reject("%s", need)

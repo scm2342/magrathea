@@ -1401,9 +1401,10 @@ stays in `.cache/security-round/SR-2026-12-06/`. Recommended to the owner before
   devshell.
 - [ ] S-175 (low, P-SUPPLY, A10): Renovate can not fetch the input `git+ssh://` of the upgrade test. Backlog: from
   the soft release, `github:scm2342/magrathea/<tag>`.
-- [ ] S-176 (low, P-DOC): `doc/frontends.md` has no approval requirements; "72 hours" as a fixed value in
+- [x] S-176 (low, P-DOC): `doc/frontends.md` has no approval requirements; "72 hours" as a fixed value in
   `doc/admin/users.md` and `doc/admin/README.md`; messages name `auth.step_up.*` when the table is the cause; the MCP
-  text names a tool that does not exist.
+  text names a tool that does not exist. Done (`doc/frontends.md`, `doc/admin/users.md`, `doc/admin/README.md`, the
+  messages of the node, the CLI and the TUI, the MCP text).
 - Info: B-03 (no limit of `GetCredentialKey`; the socket limits of S-138 apply); A-06 (no guard for SCIM, the
   liveness and the restore; an alert of the problems of the table is an idea); A-07 (the old step-up commands need
   only an admin, as question 401: they stay, the documentation says it); C-06 (the frontends drop an error of

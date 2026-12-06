@@ -48,7 +48,8 @@ func addMore(s *mcp.Server, t *tools) {
 		" the check of a second node, and the warnings. Read only: an AI tool can not change a target.", t.backupStatus)
 	addRead(s, "approvals_status", "The approval requirements of each risk class (plan 50): the step-up of the author,"+
 		" the approvals of other persons, their role and their step-up; a lowering that waits and its end; the classes"+
-		" that the network can not satisfy. Read only: a change of the table is a proposal as each change.",
+		" that the network can not satisfy. Read only: the owners change the table in the CLI or the web GUI; MCP has"+
+		" no propose tool for it.",
 		t.approvalsStatus)
 	addRead(s, "get_revision", "One revision of the configuration: the operations (JSON, with \"name (ID)\") and the"+
 		" operations of its rollback.", t.getRevision)
