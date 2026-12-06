@@ -6,7 +6,10 @@ import (
 	"strings"
 	"testing"
 
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	"github.com/scm2342/magrathea/internal/ids"
+	"github.com/scm2342/magrathea/internal/passkeytest"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -250,4 +253,50 @@ func TestLegacyTable(t *testing.T) {
 	if !proto.Equal(legacyTable(StepUpAny, false), FloorTable()) {
 		t.Error("the default settings are not the floor")
 	}
+}
+
+// TestSettleWithoutApprovalsGate (S-167): without the gate check/approval-requirements, settle gives the results of
+// release 0.37, so that the replicas of a cluster in an upgrade do not diverge.
+func TestSettleWithoutApprovalsGate(t *testing.T) {
+	n := newAdminNet(t)
+	node := n.f.manifest.GetNodes()[0].GetId()
+	var fs []string
+	for _, f := range Features() {
+		if f != featureApprovals {
+			fs = append(fs, f)
+		}
+	}
+	mustApply(t, n.apply(n.report(n.f.node, node, &raftv1.ReportNodeVersion{NodeId: node, BinaryVersion: "0.37.0",
+		Features: fs})))
+	bob, abe := n.addUser("bob", "admin"), n.addUser("abe", "approver")
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(&raftv1.SetUserState{UserId: n.owner.user, State: "active"},
+		&raftv1.SetUserState{UserId: bob.user, State: "active"}, &raftv1.SetUserState{UserId: abe.user, State: "active"}), nil)))
+	mustApply(t, n.apply(n.changeSetV2(n.owner, ops(&raftv1.SetRequestAccess{On: true}),
+		v2{stepUp: true, approvers: []party{n.owner, bob}})))
+	body, _ := proto.Marshal(&apiv1.EnrollBody{Version: 1, DeviceName: "phone", NebulaPubkey: randKey(t), SigningPubkey: randKey(t)})
+	req := newID(t, ids.Access, n.f.now)
+	mustApply(t, n.apply(n.nodeCommand(n.f.node, n.nodeID(), raftv1.CommandType_COMMAND_TYPE_RECORD_ACCESS_REQUEST,
+		&raftv1.RecordAccessRequest{RequestId: req, EnrollBody: body, ClaimedName: "Dana", TimeMs: n.now})))
+
+	// 1. An author with only the role approver and the approval of one admin: 0.37 needs two approvals of owners
+	// or admins.
+	approve := ops(&raftv1.DecideAccessRequest{RequestId: req, Approve: true, DeviceId: newID(t, ids.Device, n.f.now),
+		UserId: abe.user, Mode: "auto"})
+	wantReject(t, n.apply(n.changeSetV2(abe, approve, v2{stepUp: true, approvers: []party{abe, bob}})), "four-eyes")
+
+	// 2. A low change set with each-change on and an approval with a passkey assertion and no session: 0.37 applies it.
+	mustApply(t, n.apply(n.changeSetV2(n.owner, ops(&raftv1.SetAuthMethods{Methods: []string{"password", "totp", "webauthn"}}),
+		v2{stepUp: true, approvers: []party{n.owner, bob}})))
+	mustApply(t, n.apply(n.credential(nil, nil, "password", "totp")))
+	key, err := passkeytest.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustApply(t, n.apply(n.credential(n.session(nil, nil), func(c *raftv1.CredentialChange) {
+		c.Records[0].PasskeyCredentialId, c.Records[0].PasskeyPublicKey = key.ID, key.COSE()
+	}, "webauthn")))
+	mustApply(t, n.apply(n.changeSetV2(n.owner, ops(&raftv1.SetStepUpEachChange{Enabled: true}),
+		v2{stepUp: true, approvers: []party{n.owner, bob}})))
+	mustApply(t, n.apply(n.changeSetV2(n.owner, ops(n.group("web")),
+		v2{editAppr: assertWith(t, key, "localhost", "http://localhost:4000", nil)})))
 }

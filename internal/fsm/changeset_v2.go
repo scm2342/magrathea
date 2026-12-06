@@ -217,6 +217,21 @@ func settle(ctx context.Context, a *apply, in *csInput, recorded, fresh []approv
 	if err != nil {
 		return settleWaiting, nil, err
 	}
+	// S-167: without the gate, the rules of release 0.37 (the replicas of a cluster in an upgrade must give the same
+	// result): no step-up below medium, each-change for all approvals, the passkey of the policy (the settings
+	// before the change), and two approvals of owners or admins for four-eyes.
+	gate, err := gateOpen(ctx, a, featureApprovals)
+	if err != nil {
+		return settleWaiting, nil, err
+	}
+	policy, err := stepUpPolicy(ctx, a.tx, in.net.id)
+	if err != nil {
+		return settleWaiting, nil, err
+	}
+	eachOn, err := stepUpEachChange(ctx, a.tx, in.net.id)
+	if err != nil {
+		return settleWaiting, nil, err
+	}
 	if _, err := a.tx.ExecContext(ctx, `SAVEPOINT settle`); err != nil {
 		return settleWaiting, nil, err
 	}
@@ -242,13 +257,26 @@ func settle(ctx context.Context, a *apply, in *csInput, recorded, fresh []approv
 		}
 		return req.GetApproverStepUp()
 	}
+	each := func(ap approval) bool { return level(ap) == StepUpEachChange }
+	if !gate {
+		level = func(approval) string {
+			switch {
+			case rv.Risk < RiskMedium:
+				return StepUpNone
+			case passkeyPolicy(policy, rv.Risk):
+				return StepUpPasskey
+			}
+			return StepUpLogin
+		}
+		each = func(approval) bool { return eachOn }
+	}
 	effects := rv.Effects.Hash()
 	for i, ap := range all {
 		if !bytes.Equal(ap.body.GetEffectsHash(), effects[:]) {
 			return settleWaiting, nil, reject("approval %d: the effects of the change set changed: review it again", i)
 		}
 	}
-	if err := humanApprovals(ctx, a, in, fresh, now, func(ap approval) bool { return level(ap) == StepUpEachChange }); err != nil {
+	if err := humanApprovals(ctx, a, in, fresh, now, each); err != nil {
 		return settleWaiting, nil, err
 	}
 	for i, ap := range fresh {
@@ -295,7 +323,11 @@ func settle(ctx context.Context, a *apply, in *csInput, recorded, fresh []approv
 	// the author; another admin can not apply it alone). Break-glass (ADR-0035): a root approval replaces the second
 	// owner or admin.
 	authorApproved := slices.ContainsFunc(all, func(ap approval) bool { return ap.user == in.author })
-	sufficient := rv.Guard == "" && authorApproved && (others >= needed || breakGlass) &&
+	fourEyesMet := others >= needed
+	if !gate {
+		fourEyesMet = !(rv.Risk >= RiskHigh && fe.required && fe.approvers < 2)
+	}
+	sufficient := rv.Guard == "" && authorApproved && (fourEyesMet || breakGlass) &&
 		!(second && fe.owners < 2 && !breakGlass)
 	if !sufficient || c.signing {
 		_, err := a.tx.ExecContext(ctx, `ROLLBACK TO settle`)

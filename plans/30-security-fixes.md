@@ -1363,11 +1363,11 @@ stays in `.cache/security-round/SR-2026-12-06/`. Recommended to the owner before
   no secrets in the frontends (0.38). Fix: each part is checked against the key of its voter before the merge; a bad
   part is dropped with a log line. Tests: `TestKeeperBadVoter` (freshness, credkey). Done: `sign.Filter` before
   `Merge` in both keepers.
-- [ ] S-167 (high, P-I, A5): `settle` of 0.38 gives another result than 0.37 without a gate: an author with only the
+- [x] S-167 (high, P-I, A5): `settle` of 0.38 gives another result than 0.37 without a gate: an author with only the
   role approver and one admin approval (0.37 waits, 0.38 applies); a low change set with `step_up_each_change` and an
   approval with a passkey assertion and no session (0.37 applies, 0.38 refuses). The replicas of a cluster in an
   upgrade diverge without a notice. Fix: with the gate `check/approval-requirements` closed, the rules of 0.37.
-  Tests: `TestSettleWithoutApprovalsGate`.
+  Tests: `TestSettleWithoutApprovalsGate`. Done: `settle` (the level, each-change and four-eyes of 0.37).
 - [ ] S-168 (medium, P-C, A6): the agent checks the age of the credential key statement with the clock offset from
   the header `Date` of the node that gives the statement: a former credential node replays an old statement without
   a time limit (as S-28). Fix: the local clock. Tests: `TestCredentialKeyOldStatementWithDate`.
