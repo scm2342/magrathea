@@ -18,6 +18,7 @@ import (
 	"os/signal"
 	"os/user"
 	"path/filepath"
+	goruntime "runtime"
 	"strings"
 	"sync"
 	"syscall"
@@ -103,6 +104,11 @@ func (t *trayApp) run() error {
 		return err
 	}
 	t.prefsPath = path
+	if goruntime.GOOS == "darwin" {
+		// Plan 51 §2: the menu bar of macOS needs its frameworks (the spike of purego, question 379).
+		return errors.New("the tray is not available on macOS in this version; magrathea gui opens the web GUI, and " +
+			"magrathea status shows the state")
+	}
 	if t.prefs, err = tray.LoadPrefs(path); err != nil {
 		t.log.Warn("the preferences of the tray (the defaults apply)", "file", path, "error", err)
 	}
