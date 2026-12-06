@@ -1401,3 +1401,10 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      a small and safe low fix); S-175 in the backlog of plan 30 until the soft release (the repository is private);
      S-176 (the documentation) in the round. **Decision (2026-12-06, the owner):** no patch release 0.37.1; S-166
      comes with release 0.38 (the branch `release-0.37` is not released).
+
+#### Release 0.39: macOS (51)
+
+405. Exit node and kill switch on macOS (51 §3): on Linux they use `ip rule`, a routing table, `so_mark` and nftables;
+     macOS needs pf and the route socket, a separate design. **Recommendation:** not in 0.39; the agent of a macOS
+     device reports that it can not do them, and the review of a change that gives a macOS device an exit node or the
+     kill switch shows a warning.

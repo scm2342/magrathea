@@ -1,0 +1,78 @@
+# 51 – macOS: the agent, the tray and a Homebrew tap (release 0.39)
+
+This plan is the design of release 0.39 (plan 48 §5, question 357). The decisions of questions 379 to 381 and 387 to
+390 apply. Magrathea has no cgo (ADR-0004): all code for macOS is Go, and the calls into the system frameworks use
+`purego` (question 379).
+
+## 1. Today
+
+- The binary and the minimal build `magrathea-agent` compile for `darwin/arm64` and `darwin/amd64` without a change.
+- Nebula (the patched copy in `third_party/nebula`) operates on macOS: `utun`, the routes, the control socket.
+- At runtime, the client path of Magrathea assumes Linux:
+
+| Area | Linux | macOS today |
+|------|-------|-------------|
+| The agent socket | `SO_PEERCRED`; `/run/magrathea-agent/` from systemd | each call is refused (no peer credentials); `/run` does not exist |
+| The paths | `/var/lib/magrathea`, `/run/magrathea` (systemd) | not the paths of macOS |
+| Nebula | a user with `CAP_NET_ADMIN`; the device `mg0` | a `utun` needs root; Nebula ignores `mg0` and takes a free `utunN`, but `dns.json` and `routing.json` name `mg0` |
+| DNS | `resolvectl` for the link | not set, and no message |
+| Exit node, kill switch | `ip rule`, a routing table, `so_mark`, nftables | do not operate; `ip` is not found every 10 seconds |
+| The service | systemd units, sysusers, polkit (`magrathea install`) | `install`, `up` and `service` stop with a message |
+| Keys | systemd credentials (TPM2), else files | files with mode 0600 (the protection "none") |
+| The tray | D-Bus (StatusNotifierItem, notifications) | stops: no session bus |
+
+## 2. Decisions (the agent, small technical defaults; question 405 for the owner)
+
+- **The paths** (the default of macOS daemons): the state in `/var/db/magrathea`, the sockets in
+  `/var/run/magrathea-agent/agent.sock` and `/var/run/magrathea/nebula.sock`. The agent makes the folder of its
+  socket (launchd does not). One table of the defaults for each operating system replaces the constants.
+- **The processes** (as Linux, ADR-0069): two launchd daemons in `/Library/LaunchDaemons`:
+  `org.magrathea.agent` (the agent, the user `_magrathea`) and `org.magrathea.nebula` (`magrathea nebula`, root), as
+  the actions of polkit.
+  Nebula needs root on macOS: a `utun` and the routes need it; there is no capability as `CAP_NET_ADMIN`. This is a
+  conflict of security and resilience (ADR-0002) that the platform decides: the code that runs as root is the code
+  that runs with `CAP_NET_ADMIN` on Linux (Nebula, the DNS keeper), not the agent. `install` makes the user and the
+  group `_magrathea` with `dscl`.
+- **The agent socket** (question 380): root, the members of the group `admin` and the user who joined. The peer
+  credentials come from `LOCAL_PEERCRED` and `LOCAL_PEERPID`. No polkit, no prompt for a password.
+- **The device of Nebula**: on macOS the device name is empty (Nebula takes the next free `utunN`). Nebula writes the
+  name of its device into the status of the control socket; the agent and the DNS keeper read it, not the
+  configuration.
+- **DNS**: a file `/etc/resolver/<zone>` for each zone of the network (`nameserver <overlay address>`), written by
+  `magrathea nebula` (root), removed when Nebula stops. A new interface `hostdns` (apply, revert, check) has two
+  implementations: `resolvectl` (Linux) and `/etc/resolver` (macOS). `magrathea status` shows the files.
+- **Keys**: files of root (the agent: of `_magrathea`) with mode 0600 until the spike decides (question 381). A
+  keychain key protector plugs into `KeyProtector` when the spike works.
+- **The service**: `sudo magrathea install` writes the two plists and starts them with `launchctl bootstrap`;
+  `magrathea uninstall` stops and removes them. A launchd switcher (`launchctl bootout`, `bootstrap`, `kickstart`)
+  stops and starts Nebula for the user switch and "Forget network". `magrathea up` and `magrathea service` stay Linux
+  only (they are for Linux hosts without systemd).
+- **The tray**: without the spike, `magrathea tray` on macOS stops with a hint to `magrathea gui`. With the spike, a
+  `UI` for the menu bar (the model of `internal/tray` stays).
+- **The server node** (question 388): `magrathea server` runs on macOS for the test network on the Mac (SQLite in
+  pure Go operates on darwin). No launchd plist for a server node in 0.39.
+
+## 3. Questions for the owner
+
+- 405: exit node and kill switch on macOS (pf and the route socket): not in 0.39. Recommendation: the agent reports
+  that it can not do them; the review of a change that gives a macOS device an exit node shows a warning.
+
+## 4. Steps (Phase 1 without the Mac; each step with tests on Linux)
+
+| Step | Content |
+|------|---------|
+| a | The table of the defaults for each operating system; the agent socket on macOS (peer credentials, the rule of question 380, the folder of the socket) |
+| b | Nebula on macOS: no device name, the name of the device in the status; the agent and the DNS keeper read it |
+| c | `hostdns`: the interface, `resolvectl` behind it, `/etc/resolver` for macOS |
+| d | The exit node and the kill switch on macOS: no calls of `ip` and `nft`; the agent reports that it can not do them (question 405) |
+| e | launchd: `install` and `uninstall` on macOS, the user `_magrathea`, the launchd switcher |
+| f | The tray: a message instead of the stop; the `purego` spike in `spikes/macos-purego` (the menu bar icon, the keychain) |
+| g | The checks: the cross-build of both builds for `darwin/arm64` and `darwin/amd64` and `go vet` for darwin in `check`; the darwin tarballs in the release |
+| h | The Homebrew tap (a formula from the release tarballs) and the documentation (marked "not tested" until level C) |
+| i | `check-darwin` (level A) and the script of level B (question 390) |
+
+Phase 2 (the Mac, questions 387 to 390): the spike result first; then levels A, B and C.
+
+## 5. Related
+
+- Questions 357, 379 to 381, 387 to 390, 405; plan 48 §5; ADR-0004, ADR-0011, ADR-0030, ADR-0069, ADR-0071.
