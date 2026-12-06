@@ -16,9 +16,9 @@ import (
 	"time"
 
 	"github.com/scm2342/magrathea/internal/gateway"
+	"github.com/scm2342/magrathea/internal/hostdns"
 	"github.com/scm2342/magrathea/internal/keystore"
 	"github.com/scm2342/magrathea/internal/nebulactl"
-	"github.com/scm2342/magrathea/internal/resolved"
 	"github.com/scm2342/magrathea/internal/zone"
 	"github.com/slackhq/nebula"
 	"github.com/slackhq/nebula/config"
@@ -45,7 +45,8 @@ func Main(args []string, build string) int {
 func Setup(fs *flag.FlagSet, build string) func() int {
 	configPath := fs.String("config", "", "path of the Nebula configuration `file` or directory")
 	configTest := fs.Bool("test", false, "test the configuration; a non-zero exit code means a faulty configuration")
-	setResolved := fs.Bool("resolved", true, "set the link DNS of systemd-resolved from dns.json next to the configuration (plans/21)")
+	setResolved := fs.Bool("resolved", true, "set the DNS of the host from dns.json next to the configuration: the link DNS of "+
+		"systemd-resolved, on macOS a file in /etc/resolver (plans/21, plan 51)")
 	return func() int {
 		return run(fs, build, *configPath, *configTest, *setResolved)
 	}
@@ -128,8 +129,7 @@ func run(fs *flag.FlagSet, build, configPath string, configTest, setResolved boo
 	local := localapi.Wire(ctrl.Context(), l, c, ctrl.Commands(), ctrl.InfoHandler())
 	if setResolved {
 		// The overlay DNS (plans/21, question 86): after the interface is up, and again after each change.
-		k := &resolved.Keeper{Path: filepath.Join(filepath.Dir(configPath), zone.FileName), Log: l}
-		go k.Run(ctrl.Context())
+		go hostdns.NewKeeper(filepath.Join(filepath.Dir(configPath), zone.FileName), l).Run(ctrl.Context())
 	}
 	// A subnet gateway (plans/24): forwarding, NAT and the site block from routing.json next to the configuration.
 	g := &gateway.Keeper{Path: filepath.Join(filepath.Dir(configPath), gateway.FileName), Log: l,

@@ -241,8 +241,8 @@ func (n *serviceNebula) ensure() {
 }
 
 func (n *serviceNebula) start() error {
-	// Without systemd-resolved integration of the root parent: Nebula does not set the link DNS (Alpine).
-	c := exec.Command(n.self, "nebula", "-config", filepath.Join(n.dir, "current", "nebula.yml"), "-resolved=false")
+	c := exec.Command(n.self, append([]string{"nebula", "-config", filepath.Join(n.dir, "current", "nebula.yml")},
+		serviceNebulaFlags...)...)
 	c.Env, c.Dir = n.env, n.dir
 	c.Stdout, c.Stderr = os.Stdout, os.Stderr
 	c.SysProcAttr = serviceAttr(n.cred, capNetAdmin)

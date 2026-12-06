@@ -24,7 +24,7 @@ import (
 	"github.com/scm2342/magrathea/internal/consent"
 	"github.com/scm2342/magrathea/internal/devfeature"
 	"github.com/scm2342/magrathea/internal/freshness"
-	"github.com/scm2342/magrathea/internal/resolved"
+	"github.com/scm2342/magrathea/internal/hostdns"
 	"github.com/scm2342/magrathea/internal/zone"
 
 	"github.com/scm2342/magrathea/internal/gateway"
@@ -307,7 +307,7 @@ func dnsLine(path string) string {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 	defer cancel()
-	_, detail := resolved.Check(ctx, f, resolved.Resolvectl)
+	_, detail := hostdns.Check(ctx, f)
 	mode := f.Mode
 	if f.Mode == zone.ModeFull {
 		mode += " (the other names to " + strings.Join(f.Servers, " ") + ")"

@@ -20,6 +20,9 @@ const (
 var serviceUsers = struct{ agent, group, socketGroup, settingsGroup string }{
 	agent: "_magrathea", group: "_magrathea", socketGroup: "admin", settingsGroup: "admin"}
 
+// serviceNebulaFlags: Nebula runs as root and writes the file of the zone in /etc/resolver (plan 51 §2).
+var serviceNebulaFlags []string
+
 // serviceNebulaCred is the user of Nebula on macOS: root with the group _magrathea. A utun device and its routes need
 // root; macOS has no capability as CAP_NET_ADMIN (plan 51 §2, the conflict of ADR-0002).
 func serviceNebulaCred() (*syscall.Credential, error) {

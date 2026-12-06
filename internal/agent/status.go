@@ -14,8 +14,8 @@ import (
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 	"github.com/scm2342/magrathea/internal/consent"
 	"github.com/scm2342/magrathea/internal/devfeature"
+	"github.com/scm2342/magrathea/internal/hostdns"
 	"github.com/scm2342/magrathea/internal/nebulactl"
-	"github.com/scm2342/magrathea/internal/resolved"
 	"github.com/scm2342/magrathea/internal/zone"
 	"github.com/slackhq/nebula/cert"
 )
@@ -46,7 +46,7 @@ func (a *Agent) Status() *localv1.GetStatusResponse {
 				out.Dns.Error = err.Error()
 			}
 			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-			out.Dns.Resolved, out.Dns.ResolvedDetail = resolved.Check(ctx, f, resolved.Resolvectl)
+			out.Dns.Resolved, out.Dns.ResolvedDetail = hostdns.Check(ctx, f)
 			cancel()
 		}
 	}

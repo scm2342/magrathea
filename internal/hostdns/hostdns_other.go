@@ -1,0 +1,21 @@
+//go:build !darwin
+
+package hostdns
+
+import (
+	"context"
+	"log/slog"
+
+	"github.com/scm2342/magrathea/internal/resolved"
+	"github.com/scm2342/magrathea/internal/zone"
+)
+
+// NewKeeper is the keeper of the host DNS of Linux: the link DNS of systemd-resolved (plans/21).
+func NewKeeper(path string, log *slog.Logger) interface{ Run(context.Context) } {
+	return &resolved.Keeper{Path: path, Log: log}
+}
+
+// Check reports whether systemd-resolved has the link DNS of f (for the status; read only).
+func Check(ctx context.Context, f *zone.File) (bool, string) {
+	return resolved.Check(ctx, f, resolved.Resolvectl)
+}

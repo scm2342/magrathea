@@ -18,6 +18,10 @@ import (
 var serviceUsers = struct{ agent, group, socketGroup, settingsGroup string }{
 	agent: "magrathea", group: "magrathea", socketGroup: "magrathea-users", settingsGroup: "magrathea-settings"}
 
+// serviceNebulaFlags: without systemd-resolved integration of the root parent, Nebula does not set the link DNS
+// (Alpine).
+var serviceNebulaFlags = []string{"-resolved=false"}
+
 // serviceNebulaCred is the user of Nebula: magrathea-nebula with the group magrathea (only CAP_NET_ADMIN).
 func serviceNebulaCred() (*syscall.Credential, error) {
 	return serviceCred("magrathea-nebula", serviceUsers.group)
