@@ -5,7 +5,7 @@ of the security reviews and their fixes are in [plan 30](plans/30-security-fixes
 [plan 05](plans/05-roadmap.md). There is no promise of compatibility before release 1.0. Each release migrates the
 state of the server nodes automatically; an older binary refuses a newer state.
 
-## Unreleased (0.38)
+## 0.38.0
 
 - The project files for GitHub: the fast checks of each change (the build, the unit tests, the lint, `govulncheck`),
   Renovate for the updates of the dependencies, the OpenSSF Scorecard, `CONTRIBUTING.md` and the templates.

@@ -60,11 +60,11 @@ Magrathea is not a good fit when:
 
 ## Status
 
-- **Release 0.37.0.** Linux (CLI, TUI, web GUI, tray, MCP) and Android. Packages for Debian, Ubuntu, Fedora and
-  Alpine; server nodes and the edge as packages; automatic encrypted backups. The changes of each release are in the
-  [changelog](CHANGELOG.md), the roadmap in [plan 05](plans/05-roadmap.md). There is no promise of compatibility
-  before release 1.0. Each release migrates the state of the server nodes automatically; an older binary refuses a
-  newer state.
+- **Release 0.38.0.** Linux (CLI, TUI, web GUI, tray, MCP) and Android. Packages for Debian, Ubuntu, Fedora and
+  Alpine; server nodes and the edge as packages; automatic encrypted backups; approval requirements for each risk
+  class. The changes of each release are in the [changelog](CHANGELOG.md), the roadmap in
+  [plan 05](plans/05-roadmap.md). There is no promise of compatibility before release 1.0. Each release migrates the
+  state of the server nodes automatically; an older binary refuses a newer state.
 - **Who makes it.** One maintainer, with an AI coding agent: the agent writes most of the code, the tests and the
   documentation, under the direction and the decisions of the maintainer (`Co-Authored-By` in the git history).
   There is no team, no company, and no service level.

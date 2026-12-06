@@ -48,7 +48,8 @@ SR-2026-12-04b); the patch release 0.35.1 on the branch `release-0.35` (the Andr
 0.36 (plan 42 step f, the NetworkManager plugin, ADR-0072; the parity of MCP, question 348; no local credentials for
 the users of an IdP, questions 349 to 352; the fixes of SR-2026-12-05); release 0.37 (plan 48 §3: plan 42 steps h and i,
 the packages magrathea-server and magrathea-edge; plan 44, the automatic backups, ADR-0074; the fixes of
-SR-2026-12-05b)**
+SR-2026-12-05b); release 0.38 (the hosting on GitHub; S-157, the credential key statement, ADR-0078; plan 50, the
+approval requirements, ADR-0079; the fixes of SR-2026-12-06)**
 (Linux: CLI, TUI, web GUI and MCP; Android: the app in `android/` with the Go core in `mobile/`). The exit tests
 of Phases 1 to 6 run on a real network and on phones.
 Next: the other platforms of Phase 8 (8b FreeBSD; 8c macOS and Windows); the self-update (plan 42 step g) has no
