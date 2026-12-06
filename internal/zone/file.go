@@ -95,7 +95,7 @@ func Parse(b []byte) (*File, error) {
 	if !ValidName(f.Zone) {
 		return nil, fmt.Errorf("zone: %q is not a DNS name", f.Zone)
 	}
-	if !devRE.MatchString(f.Dev) {
+	if f.Dev != "" && !devRE.MatchString(f.Dev) { // empty: the device of Nebula (macOS, plan 51)
 		return nil, fmt.Errorf("zone: interface %q", f.Dev)
 	}
 	if len(f.Addresses) == 0 {

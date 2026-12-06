@@ -29,6 +29,10 @@ func TestParse(t *testing.T) {
 	if f, err := Parse([]byte(`{"mode":"off","reason":"turned off on this device"}`)); err != nil || f.Mode != ModeOff {
 		t.Errorf("off: %v %+v", err, f)
 	}
+	// macOS (plan 51 §2): no device name; Nebula takes the next free utunN.
+	if v := view(); func() bool { v.Dev = ""; _, err := Parse(v.Marshal()); return err != nil }() {
+		t.Error("a view without a device name (macOS) is refused")
+	}
 	for _, bad := range []func(*File){
 		func(f *File) { f.Mode = "full" },
 		func(f *File) { f.Zone = "Home.internal" },

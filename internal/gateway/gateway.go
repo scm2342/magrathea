@@ -83,7 +83,7 @@ func Parse(b []byte) (*File, error) {
 	if err := d.Decode(f); err != nil {
 		return nil, fmt.Errorf("routing.json: %w", err)
 	}
-	if !devRE.MatchString(f.Dev) {
+	if f.Dev != "" && !devRE.MatchString(f.Dev) { // empty: the device of Nebula (macOS, plan 51)
 		return nil, fmt.Errorf("routing.json: interface %q", f.Dev)
 	}
 	for _, s := range f.Overlay {
@@ -356,6 +356,9 @@ func (k *Keeper) Step(ctx context.Context) error {
 	f, err := Parse(b)
 	if err != nil {
 		return err
+	}
+	if f.Dev == "" {
+		return nil // no device name (macOS, plan 51): no nftables, no routing table of Linux
 	}
 	// The kill switch first (it blocks), then the routes of the full tunnel.
 	if err := k.table(ctx, f); err != nil {

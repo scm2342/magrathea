@@ -37,9 +37,9 @@ This plan is the design of release 0.39 (plan 48 §5, question 357). The decisio
   `_magrathea` with `dscl`.
 - **The agent socket** (question 380): root, the members of the group `admin` and the user who joined. The peer
   credentials come from `LOCAL_PEERCRED` and `LOCAL_PEERPID`. No polkit, no prompt for a password.
-- **The device of Nebula**: on macOS the device name is empty (Nebula takes the next free `utunN`). Nebula writes the
-  name of its device into the status of the control socket; the agent and the DNS keeper read it, not the
-  configuration.
+- **The device of Nebula**: on macOS the device name is empty (Nebula takes the next free `utunN`). `dns.json` and
+  `routing.json` have no device name then; the keepers in `magrathea nebula` ask Nebula (`Control.Device`) when they
+  need the name.
 - **DNS**: a file `/etc/resolver/<zone>` for each zone of the network (`nameserver <overlay address>`), written by
   `magrathea nebula` (root), removed when Nebula stops. A new interface `hostdns` (apply, revert, check) has two
   implementations: `resolvectl` (Linux) and `/etc/resolver` (macOS). `magrathea status` shows the files.
@@ -63,7 +63,7 @@ This plan is the design of release 0.39 (plan 48 §5, question 357). The decisio
 | Step | Content |
 |------|---------|
 | a | Done: the table of the defaults for each operating system; the peer credentials of macOS; `magrathea service` on macOS (the agent as `_magrathea`, Nebula as root, the socket group `admin`) |
-| b | Nebula on macOS: no device name, the name of the device in the status; the agent and the DNS keeper read it |
+| b | Done: `dns.json` and `routing.json` without a device name are valid (the device of Nebula); the gateway keeper does not touch the host without one. The DNS keeper of macOS takes the name from Nebula (`Control.Device`) when it needs it (step c) |
 | c | `hostdns`: the interface, `resolvectl` behind it, `/etc/resolver` for macOS |
 | d | The exit node and the kill switch on macOS: no calls of `ip` and `nft`; the agent reports that it can not do them (question 405) |
 | e | launchd: `install` and `uninstall` on macOS (the user `_magrathea`, the plist of `magrathea service`) |

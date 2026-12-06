@@ -164,6 +164,10 @@ func TestParse(t *testing.T) {
 	if err != nil || len(f.Routes) != 2 || !f.Routes[0].SiteConnections {
 		t.Errorf("round trip: %+v %v", f, err)
 	}
+	// macOS (plan 51 §2): no device name; Nebula takes the next free utunN.
+	if _, err := Parse([]byte(`{"routes": []}`)); err != nil {
+		t.Errorf("no device name (macOS): %v", err)
+	}
 }
 
 // TestKeeper: the table and the forwarding follow routing.json. Magrathea turns forwarding off again only when it
@@ -181,6 +185,13 @@ func TestKeeper(t *testing.T) {
 	// No file: nothing.
 	if err := k.Step(ctx); err != nil || len(sys.calls) != 0 {
 		t.Fatalf("no file: %v %v", err, sys.calls)
+	}
+	// No device name (macOS, plan 51): no call of nft, ip or sysctl.
+	noDev := office(false)
+	noDev.Dev = ""
+	write(noDev)
+	if err := k.Step(ctx); err != nil || len(sys.calls) != 0 {
+		t.Fatalf("no device name: %v %v", err, sys.calls)
 	}
 	write(office(false))
 	if err := k.Step(ctx); err != nil {
