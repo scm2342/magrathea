@@ -19,6 +19,11 @@ state of the server nodes automatically; an older binary refuses a newer state.
   alone. The step-up settings are parts of the table: to turn one off waits too. While a class needs a passkey, an
   owner or admin can not remove the last own passkey, and passkeys can not be turned off.
 - The git hosting is GitHub (private until the soft release); the upgrade test takes the old release from there.
+- The fixes of the security round SR-2026-12-06 (plan 30, S-166 to S-176): one voter can no longer stop the
+  statements of the voters; the approval rules of 0.37 stay until all server nodes have 0.38; the age of the
+  credential key statement uses the clock of the device and is at most 3 hours; the guards also check a lowering
+  that waits; the review of a lowering names the weaker parts; the frontends take the step-up from the
+  requirement of the node.
 
 ## 0.37.0
 
