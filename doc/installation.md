@@ -243,8 +243,10 @@ magrathea join <join file | MGJ1 text | join link>   # as an administrator of th
 - **No exit node and no kill switch on macOS.** The device uses no exit node; `magrathea exit` and `magrathea status`
   say why, and the review of a change that gives a Mac an exit mode warns (refer to
   [Routing](admin/routing.md#exit-nodes)). A Mac can not be a subnet gateway or an exit node.
-- No tray: `magrathea tray` stops with a message. `magrathea gui` opens the web GUI in the browser; the CLI and the
-  TUI operate as on Linux. No NetworkManager plugin.
+- The tray is an icon in the menu bar: `magrathea tray` in the session of your user, and
+  `magrathea tray -install-autostart` starts it at each login (a LaunchAgent in `~/Library/LaunchAgents`). Its
+  notifications come from "Script Editor" (`osascript`); a click on a notification does not open a page. `magrathea
+  gui` opens the web GUI in the browser; the CLI and the TUI operate as on Linux. No NetworkManager plugin.
 - A Homebrew tap is not available yet.
 
 ## The minimal build for devices

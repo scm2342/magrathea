@@ -240,7 +240,9 @@ security key.
 
 ## The tray
 
-The tray is for the Linux desktop. On macOS, `magrathea tray` stops with a message: use `magrathea gui`.
+On macOS the icon is in the menu bar, and `-install-autostart` writes a LaunchAgent
+(`~/Library/LaunchAgents/org.magrathea.tray.plist`) instead of the autostart entry. The notifications of macOS come
+from "Script Editor"; a click on one does not open a page. There is no profile of NetworkManager on macOS.
 
 ```sh
 magrathea tray                       # in the desktop session of your user (not as root)

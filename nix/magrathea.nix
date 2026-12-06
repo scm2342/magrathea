@@ -34,7 +34,7 @@ buildGoModule {
   postPatch = ''
     mkdir -p third_party && ln -s ${nebula.src} third_party/nebula
   '';
-  vendorHash = "sha256-OeaSO8EhSBs6UfraJ7LyJRfvuOLN/S9+ow8yJpI8ajM=";
+  vendorHash = "sha256-GnLrseUO4wcNnKVVMm9hJA0uJnrOZoNUXXczZ8hvQmc=";
   subPackages = [ "cmd/magrathea" ];
   env.CGO_ENABLED = 0;
   ldflags = [

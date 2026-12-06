@@ -16,7 +16,6 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
-	"os/user"
 	"path/filepath"
 	goruntime "runtime"
 	"strings"
@@ -104,69 +103,25 @@ func (t *trayApp) run() error {
 		return err
 	}
 	t.prefsPath = path
-	if goruntime.GOOS == "darwin" {
-		// Plan 51 §2: the menu bar of macOS needs its frameworks (the spike of purego, question 379).
-		return errors.New("the tray is not available on macOS in this version; magrathea gui opens the web GUI, and " +
-			"magrathea status shows the state")
-	}
 	if t.prefs, err = tray.LoadPrefs(path); err != nil {
 		t.log.Warn("the preferences of the tray (the defaults apply)", "file", path, "error", err)
 	}
 	actions := make(chan tray.Action, 8)
-	bus, err := tray.NewBus(func(a tray.Action) { actions <- a })
-	if err != nil && bus == nil {
-		return err
-	}
-	if err != nil { // no StatusNotifierWatcher: only the notifications
-		t.log.Warn("no tray of the desktop (GNOME: the AppIndicator extension); only the notifications operate", "error", err)
-	}
-	defer bus.Close()
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()
-	defer func() {
-		t.mu.Lock()
-		if t.guiStop != nil {
-			t.guiStop()
-		}
-		t.mu.Unlock()
-	}()
-	t.syncProfile(ctx, bus)
-	return tray.Run(ctx, t, bus, actions, tray.Options{Log: t.log, Open: t.open,
+	defer t.stopGUI()
+	return t.runUI(ctx, actions, tray.Options{Log: t.log, Open: t.open,
 		Prefs: func() tray.Prefs { t.mu.Lock(); defer t.mu.Unlock(); return t.prefs }})
 }
 
-// syncProfile starts the profile of NetworkManager (release 0.36, ADR-0072): the tray adds it for this user and keeps
-// it equal to the state of the agent. Without the system bus or NetworkManager, nothing happens.
-func (t *trayApp) syncProfile(ctx context.Context, bus *tray.Bus) {
-	u, err := user.Current()
-	if err != nil {
-		return
+// stopGUI stops the web GUI of the tray, if it runs.
+func (t *trayApp) stopGUI() {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if t.guiStop != nil {
+		t.guiStop()
+		t.guiStop = nil
 	}
-	nm, err := tray.NewNMBus(u.Username)
-	if err != nil {
-		t.log.Info("no system bus: no profile of NetworkManager", "error", err)
-		return
-	}
-	state, err := tray.NMStatePath()
-	if err != nil {
-		nm.Close()
-		return
-	}
-	s := &tray.ProfileSync{NM: nm, State: state, Status: t.Status, Log: t.log, Settle: 3 * time.Second,
-		Pause: 30 * time.Second, Notify: func(n tray.Notification) {
-			t.mu.Lock()
-			on := t.prefs.On("connection")
-			t.mu.Unlock()
-			if on && bus != nil {
-				if err := bus.Notify(n); err != nil {
-					t.log.Info("notification", "error", err)
-				}
-			}
-		}}
-	go func() {
-		defer nm.Close()
-		tray.RunProfileSync(ctx, s, 5*time.Second)
-	}()
 }
 
 func (t *trayApp) dial(ctx context.Context) (*admin.Socket, error) {
@@ -393,6 +348,21 @@ func installAutostart(args []string) (string, error) {
 	exe, err := os.Executable()
 	if err != nil {
 		return "", err
+	}
+	if goruntime.GOOS == "darwin" { // plan 51: a LaunchAgent of the user
+		home, err := os.UserHomeDir()
+		if err != nil {
+			return "", err
+		}
+		program := trayCommandPath(exe)
+		if _, err := os.Stat(filepath.Join(darwinBinDir, "magrathea")); err == nil {
+			program = filepath.Join(darwinBinDir, "magrathea") // the copy of sudo magrathea install: it stays after an update
+		}
+		path := filepath.Join(home, "Library", "LaunchAgents", trayAgentLabel+".plist")
+		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+			return "", err
+		}
+		return path, os.WriteFile(path, trayAgentPlist(program, args), 0o644)
 	}
 	dir, err := os.UserConfigDir()
 	if err != nil {

@@ -37,6 +37,19 @@ func TestLaunchdPlist(t *testing.T) {
 	}
 }
 
+// TestTrayAgentPlist (plan 51): the LaunchAgent of the tray starts `magrathea tray` with the flags at the login, only
+// in the desktop session; each argument is escaped.
+func TestTrayAgentPlist(t *testing.T) {
+	b := string(trayAgentPlist("/Library/Magrathea/bin/magrathea", []string{"-gui-mode", "a&b"}))
+	for _, want := range []string{"<string>org.magrathea.tray</string>",
+		"<string>/Library/Magrathea/bin/magrathea</string>\n\t\t<string>tray</string>\n\t\t<string>-gui-mode</string>\n\t\t<string>a&amp;b</string>",
+		"<key>LimitLoadToSessionType</key>\n\t<string>Aqua</string>"} {
+		if !strings.Contains(b, want) {
+			t.Errorf("no %q in\n%s", want, b)
+		}
+	}
+}
+
 // TestDarwinUser: the ID of _magrathea is free for users and groups, from 300 to 499; dscl makes a user without a
 // password, a shell or a home.
 func TestDarwinUser(t *testing.T) {

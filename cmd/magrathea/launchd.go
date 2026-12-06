@@ -115,3 +115,36 @@ func joinThroughAgent(socket, flagSocket string, flagOnly, viaIdP bool) (string,
 	}
 	return flagSocket, true
 }
+
+// trayAgentLabel is the LaunchAgent of the tray (the login of each user, plan 51).
+const trayAgentLabel = "org.magrathea.tray"
+
+// trayAgentPlist is the LaunchAgent of `magrathea tray -install-autostart` on macOS: the tray with the flags args at
+// the login of the user, in the desktop session (Aqua) only; not again after Quit.
+func trayAgentPlist(program string, args []string) []byte {
+	esc := func(s string) string {
+		var b bytes.Buffer
+		_ = xml.EscapeText(&b, []byte(s))
+		return b.String()
+	}
+	var argv strings.Builder
+	for _, a := range append([]string{program, "tray"}, args...) {
+		argv.WriteString("\t\t<string>" + esc(a) + "</string>\n")
+	}
+	return []byte(`<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>` + trayAgentLabel + `</string>
+	<key>ProgramArguments</key>
+	<array>
+` + argv.String() + `	</array>
+	<key>RunAtLoad</key>
+	<true/>
+	<key>LimitLoadToSessionType</key>
+	<string>Aqua</string>
+</dict>
+</plist>
+`)
+}
