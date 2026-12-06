@@ -53,3 +53,5 @@ Details: plan 38 §2.2, questions 263 and 268.
 - IDEA-0026 (the keys of a Linux device in a TPM or a systemd credential): promoted by this ADR.
 - IDEA-0007 (measured boot and remote attestation): easier; a later step can bind the credentials to PCR values and
   report them.
+- IDEA-0006 (Kubernetes network integration): more difficult; an agent in a container has no systemd, thus a
+  gateway in a cluster needs a different place for the device keys.
