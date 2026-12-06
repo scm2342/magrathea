@@ -59,6 +59,9 @@ cleanup() {
   if [ -e /Library/LaunchDaemons/org.magrathea.service.plist ] || [ -e /var/db/magrathea ]; then
     fail "the installation stays after uninstall -purge"
   fi
+  if security find-generic-password -s org.magrathea.service -a agent-key >/dev/null 2>&1; then
+    fail "the wrapping key stays in the system keychain after uninstall -purge"
+  fi
   rm -rf "$T" /var/run/magrathea-server
   if [ "$failed" -eq 0 ]; then say "RESULT: PASS"; else say "RESULT: FAIL"; fi
 }
@@ -109,7 +112,19 @@ if [ -f "/etc/resolver/$NET.internal" ] && grep -q '^# Magrathea' "/etc/resolver
 else
   fail "no /etc/resolver/$NET.internal"; ls -l /etc/resolver 2>&1
 fi
-stat -f '%Su:%Sg %Lp' /var/db/magrathea/keys/* 2>/dev/null | sort | uniq -c
+# ADR-0080: the keys are encrypted with the wrapping keys of the system keychain; no plain key file.
+enc=$(find /var/db/magrathea/keys -name '*.key.enc' | wc -l | tr -d ' ')
+plain=$(find /var/db/magrathea/keys -name '*.key' | wc -l | tr -d ' ')
+if [ "$enc" -ge 2 ] && [ "$plain" -eq 0 ] && has keychain cat /var/db/magrathea/key-protection; then
+  pass "the device keys are encrypted ($enc files; protection keychain)"
+else
+  fail "the device keys: $enc encrypted, $plain plain"; find /var/db/magrathea/keys -type f -exec ls -l {} +
+fi
+if security find-generic-password -s org.magrathea.service -a agent-key /Library/Keychains/System.keychain >/dev/null 2>&1; then
+  pass "the wrapping key agent-key is in the system keychain"
+else
+  fail "no agent-key in the system keychain"
+fi
 
 # 3. The owner: credentials with TOTP, the login, a policy that permits ICMP to the node.
 mkfifo "$T/code"
