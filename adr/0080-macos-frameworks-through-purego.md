@@ -29,8 +29,12 @@ Questions 379 and 381 (the owner, 2026-12-05; the spike passed 2026-12-06):
 - The calls into the frameworks have no type check of the compiler: the code of macOS needs the tests of the Mac
   (levels A and C of plan 51).
 - ADR-0061 stays the decision for Linux; this ADR adds the way of macOS.
-- Without the Apple Developer Program (ADR-0011) the keychain item has no access group of a signed app: root and the
-  processes of root can read it. This is the same protection as the systemd credentials without a TPM.
+- The system keychain is open to root only: `magrathea service` (root) reads the wrapping key and gives it to the agent
+  (the user `_magrathea`), as systemd gives the credentials on Linux.
+- The protection is limited: the system keychain is not bound to the hardware (the key that opens it is a file of
+  root on the same disk). It protects the device keys against a copy of the state folder (for example a backup of
+  it), not against a copy of the whole disk; FileVault protects a disk of a Mac that is off. The Secure Enclave
+  needs a signed app (ADR-0011) and stays in Phase 9. The documentation says this.
 
 ## Related ideas
 
