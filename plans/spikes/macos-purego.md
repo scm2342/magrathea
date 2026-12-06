@@ -43,16 +43,16 @@ darwin/arm64` without cgo, built on Linux.
   `PASS: keychain`.
 - `sudo … keychain` (root, the system keychain): the same lines, `PASS: keychain`.
 - `menubar`: the icon shows in the menu bar ("M 14" on the photo of the owner: the number counts, so the updates from
-  another goroutine through the main thread operate). Not reported yet: the menu (a click on the icon), the
-  notification and "Quit".
+  another goroutine through the main thread operate). A click opens the menu; "Send a notification" shows the
+  notification (osascript); "Quit" ends the program.
 
 ## Decision
 
 - The keychain (question 381): it operates as root and as the user. The keys of a device go into the system keychain
   in 0.39 (a `KeyProtector` with the Security framework through purego).
-- The menu bar (question 379): the icon and its updates operate. The tray of macOS in 0.39 when the menu, the
-  notification and "Quit" operate too (the owner checks them).
+- The menu bar (question 379): all steps operate. The tray of macOS in 0.39: a `tray.UI` for the menu bar with
+  purego; the model of `internal/tray` stays.
 
 ## Effect on ADRs and ideas
 
-None yet. A positive result needs an amendment of ADR-0061 (the tray in pure Go, now also with purego on macOS).
+ADR-0080 (new): the frameworks of macOS through purego. ADR-0061 (the tray of Linux) and ADR-0004 (no cgo) stay.

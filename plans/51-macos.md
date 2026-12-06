@@ -45,15 +45,15 @@ This plan is the design of release 0.39 (plan 48 §5, question 357). The decisio
   Magrathea). The mode full sends only the names of the zone to the stub resolver on macOS (the other names use the
   DNS of the system), and the search domains do not apply: `magrathea status` says it. `internal/hostdns` has the
   keeper and the check for each operating system.
-- **Keys**: files of root (the agent: of `_magrathea`) with mode 0600 until the spike decides (question 381). A
-  keychain key protector plugs into `KeyProtector` when the spike works.
+- **Keys** (question 381, the spike passed): the system keychain through purego, a key protector behind
+  `KeyProtector` (as the systemd credentials of Linux).
 - **The service**: `sudo magrathea install` copies the binary to `/Library/Magrathea/bin` (a folder of root: the folder
   of Homebrew belongs to the user, and a program of the user must not change the binary that runs as root), makes the
   user and the group `_magrathea`, writes the plist and starts it with `launchctl bootstrap`. After `brew upgrade`,
   `sudo magrathea install` again installs the new binary. `magrathea uninstall` stops and removes it. The user switch
   and "Forget network" use the switcher of `magrathea service` (no launchd switcher). `magrathea up` stays Linux only.
-- **The tray**: without the spike, `magrathea tray` on macOS stops with a hint to `magrathea gui`. With the spike, a
-  `UI` for the menu bar (the model of `internal/tray` stays).
+- **The tray** (question 379, the spike passed): a `tray.UI` for the menu bar with purego (the model of
+  `internal/tray` stays); the notifications through osascript.
 - **The server node** (question 388): `magrathea server` runs on macOS for the test network on the Mac (SQLite in
   pure Go operates on darwin). No launchd plist for a server node in 0.39.
 
@@ -76,7 +76,13 @@ This plan is the design of release 0.39 (plan 48 §5, question 357). The decisio
 | h | Done: the documentation (marked "not tested" until level C); the formula of step g. The public tap starts with the soft release |
 | i | Done: `check-darwin` (level A: the check `go-test` for `aarch64-darwin` through the remote builder); `darwin-level-b` (level B: the package `darwin-level-b` built on the Mac, run as root through the test account with the forced command `nix/darwin/forced-command.sh`; the report in `.cache/darwin-test/`) |
 
-Phase 2 (the Mac, questions 387 to 390): the spike result first; then levels A, B and C.
+Phase 2 (the Mac, questions 387 to 390): the spike passed (2026-12-06, `plans/spikes/macos-purego.md`). Next:
+
+| Step | Content |
+|------|---------|
+| j | The keys in the system keychain: a key protector of macOS with the Security framework (purego) |
+| k | The tray of macOS: a `tray.UI` for the menu bar (AppKit through purego), the notifications through osascript, the start at the login (a LaunchAgent) |
+| l | Levels A, B and C on the Mac |
 
 The test network of level B (question 388: the server node on the Mac itself; the agent decides the details):
 
