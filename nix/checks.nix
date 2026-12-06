@@ -450,7 +450,7 @@
             ${tool}/bin/release homebrew ${config.packages.release} https://example.org/v1 > magrathea.rb
             ${pkgs.ruby}/bin/ruby -c magrathea.rb
             for a in arm64 amd64; do
-              f=$(cd ${config.packages.release} && ls magrathea-*-darwin-$a.tar.gz)
+              f=$(cd ${config.packages.release} && ls magrathea-[0-9]*-darwin-$a.tar.gz)
               grep -q "url \"https://example.org/v1/$f\"" magrathea.rb || { echo "no url of $f"; exit 1; }
               s=$(sha256sum ${config.packages.release}/$f | cut -d' ' -f1)
               grep -q "sha256 \"$s\"" magrathea.rb || { echo "no sha256 of $f"; exit 1; }

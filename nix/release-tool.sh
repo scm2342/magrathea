@@ -3,6 +3,7 @@
 #   release sign <minisign secret key> <APK keystore> [tag]
 #                                                       build the Linux release and the APK from the tag, sign all
 #                                                       files, verify them: dist/<tag>/
+#   release homebrew <dist/<tag>> <base URL>            the Homebrew formula of the macOS tarballs (plan 51)
 # The devshell gives PRJ_ROOT; writeShellApplication gives minisign, keytool and the other tools.
 
 usage() {
@@ -13,6 +14,9 @@ usage:
   release sign <minisign secret key> <APK keystore> [tag, default v<VERSION>]
       build the release of the tag (Linux tarballs, the image of the edge and the Android APK), sign the APK with
       the APK key, sign all files with minisign (one password prompt), and verify all: dist/<tag>/
+  release homebrew <dist/<tag>> <base URL>
+      write the Homebrew formula magrathea.rb for the macOS tarballs of the release to stdout; the base URL is the
+      folder of the files (for example https://github.com/scm2342/magrathea/releases/download/v0.39.0)
 EOF
   exit 2
 }
@@ -115,7 +119,7 @@ vulndb_rule() {
 
 # dist_rule: the files of the release build in the directory $1 for the version $2 are complete. P-14 (plan 41 §2.5):
 # each tarball of the full build has its tarball of the minimal build magrathea-agent, and both builds have their
-# SBOM. Plan 42 step e: the packages (§2.1: deb and rpm of both builds, apk of the minimal build, for amd64, arm64,
+# SBOM, and both have the tarballs of macOS for amd64 and arm64 (plan 51). Plan 42 step e: the packages (§2.1: deb and rpm of both builds, apk of the minimal build, for amd64, arm64,
 # armv7 and riscv64; release 0.37: deb and rpm of magrathea-server and magrathea-edge, for all architectures), and
 # SHA256SUMS lists each file.
 dist_rule() {
@@ -127,6 +131,10 @@ dist_rule() {
   done
   for b in magrathea magrathea-agent; do
     [ -f "$d/$b-$v.cdx.json" ] || die "the release has no SBOM $b-$v.cdx.json"
+    # Plan 51: macOS for amd64 and arm64 (the Homebrew tap installs both).
+    for a in amd64 arm64; do
+      [ -f "$d/$b-$v-darwin-$a.tar.gz" ] || die "the release has no tarball $b-$v-darwin-$a.tar.gz (macOS)"
+    done
   done
   for want in deb:10 rpm:10 apk:4; do
     ext=${want%%:*}
@@ -206,6 +214,57 @@ cmd_sign() {
   ls -1 "$out"
 }
 
+# cmd_homebrew: the formula of the tap (plan 51 §2): the tarball of each architecture with its SHA-256 of
+# SHA256SUMS. Homebrew does not need a signed binary; the Go linker signs darwin/arm64 ad hoc.
+cmd_homebrew() {
+  [ $# -eq 2 ] || usage
+  local d=$1 base=${2%/} v a sum sum_arm64="" sum_amd64=""
+  v=$(find "$d" -maxdepth 1 -name 'magrathea-[0-9]*-darwin-arm64.tar.gz' | sed -E 's|.*/magrathea-(.*)-darwin-arm64[.]tar[.]gz|\1|')
+  [ -n "$v" ] || die "$d has no tarball magrathea-<version>-darwin-arm64.tar.gz"
+  for a in arm64 amd64; do
+    sum=$(awk -v f="magrathea-$v-darwin-$a.tar.gz" '$2 == f { print $1 }' "$d/SHA256SUMS")
+    [ -n "$sum" ] || die "SHA256SUMS has no line for magrathea-$v-darwin-$a.tar.gz"
+    if [ "$a" = arm64 ]; then sum_arm64=$sum; else sum_amd64=$sum; fi
+  done
+  cat <<FORMULA
+# The formula of the Homebrew tap of Magrathea (release homebrew; plan 51).
+class Magrathea < Formula
+  desc "Management for Nebula overlay networks: the agent, the CLI, the TUI and the web GUI"
+  homepage "https://github.com/scm2342/magrathea"
+  version "$v"
+  license any_of: ["MIT", "Apache-2.0"]
+
+  on_macos do
+    on_arm do
+      url "$base/magrathea-$v-darwin-arm64.tar.gz"
+      sha256 "$sum_arm64"
+    end
+    on_intel do
+      url "$base/magrathea-$v-darwin-amd64.tar.gz"
+      sha256 "$sum_amd64"
+    end
+  end
+
+  def install
+    bin.install "magrathea"
+    doc.install "README.md", "doc"
+  end
+
+  def caveats
+    <<~TEXT
+      The device service runs as root from a copy of the binary in /Library/Magrathea/bin:
+        sudo magrathea install
+      After each brew upgrade, run it again. Then join the network: magrathea join <invitation>
+    TEXT
+  end
+
+  test do
+    assert_match version.to_s, shell_output("#{bin}/magrathea version")
+  end
+end
+FORMULA
+}
+
 [ $# -ge 1 ] || usage
 sub=$1
 shift
@@ -234,5 +293,6 @@ check-long-tests)
   long_tests_rule "$2" "the table of $file" <"$file"
   ;;
 sign) cmd_sign "$@" ;;
+homebrew) cmd_homebrew "$@" ;;
 *) usage ;;
 esac

@@ -72,8 +72,8 @@ This plan is the design of release 0.39 (plan 48 §5, question 357). The decisio
 | d | Done (question 405): no calls of `ip` and `nft` (step b); the agent of macOS uses no exit node, says why in `magrathea exit` and `status`, and refuses a selection; the review names each device of macOS (the platform of its last posture report) with an exit mode or the DNS mode full |
 | e | Done: `sudo magrathea install` and `uninstall [-purge]` on macOS: the copy of the binary in `/Library/Magrathea/bin`, the user `_magrathea` (`dscl`, an ID from 300 to 499), the plist of `magrathea service`, the log `/var/log/magrathea.log` with its rotation (newsyslog) |
 | f | Done: `magrathea tray` on macOS names `magrathea gui` and stops; the spike in `spikes/macos-purego` (the menu bar, a notification, the keychain; `plans/spikes/macos-purego.md`) waits for the Mac |
-| g | The checks: the cross-build of both builds for `darwin/arm64` and `darwin/amd64` and `go vet` for darwin in `check`; the darwin tarballs in the release |
-| h | The Homebrew tap (a formula from the release tarballs) and the documentation (marked "not tested" until level C) |
+| g | Done: `go vet` of the code and the tests for `darwin/arm64` in the check `go-test` (both builds); the tarballs of macOS (arm64, amd64, both builds) in the release, and `release sign` refuses a release without them; `release homebrew` writes the formula from `SHA256SUMS` (the check `release-tool-rules` tests it with `ruby -c`) |
+| h | Done: the documentation (marked "not tested" until level C); the formula of step g. The public tap starts with the soft release |
 | i | Done: `check-darwin` (level A: the check `go-test` for `aarch64-darwin` through the remote builder); `darwin-level-b` (level B: the package `darwin-level-b` built on the Mac, run as root through the test account with the forced command `nix/darwin/forced-command.sh`; the report in `.cache/darwin-test/`) |
 
 Phase 2 (the Mac, questions 387 to 390): the spike result first; then levels A, B and C.

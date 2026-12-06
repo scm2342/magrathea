@@ -52,6 +52,8 @@ A lost APK key means a new app for the users (plan 09). Keep both keys offline, 
      all). They have no signature of their own (question 307): they are in `SHA256SUMS` and get a `.minisig` as the
      other files.
      The tool stops when a package is missing or has no line in `SHA256SUMS` (the check `release-tool-rules`).
+   - The release also has the tarballs of macOS (`magrathea-<VERSION>-darwin-<arch>.tar.gz` and
+     `magrathea-agent-<VERSION>-darwin-<arch>.tar.gz`, arm64 and amd64; plan 51); the tool stops when one is missing.
    - The result is in `dist/<tag>/`: the tarballs, the packages, the SBOMs (`magrathea-<VERSION>.cdx.json`,
      `magrathea-agent-<VERSION>.cdx.json`), the image of the edge, `magrathea-<VERSION>.apk`, `SHA256SUMS`, and a
      `.minisig` for each file.
@@ -60,7 +62,9 @@ A lost APK key means a new app for the users (plan 09). Keep both keys offline, 
    Rotate the upgrade test to the new tag (plans/14): the flake input `magrathea-v<x>_<y>_<z>` with the URL of the
    remote, the file `nix/tests/upgrade-v<x>.<y>.<z>.nix` and the check in `nix/checks.nix`; the old input, file and
    check go. Then `nix flake lock` (the user; the sandbox has no SSH key: refer to plans/14).
-5. The image of the edge for the Helm chart (`doc/admin/edge.md`): from release 0.23.1 it is in `dist/<tag>/`,
+5. The Homebrew formula (plan 51): `release homebrew dist/<tag> <the URL of the folder of the release files>`
+   writes `magrathea.rb` to stdout; commit it to the tap (the public tap starts with the soft release).
+6. The image of the edge for the Helm chart (`doc/admin/edge.md`): from release 0.23.1 it is in `dist/<tag>/`,
    signed. Verify it (`minisign -Vm magrathea-edge-image-<VERSION>.tar.gz -p minisign.pub`), then
    `docker load < magrathea-edge-image-<VERSION>.tar.gz` and push it to the registry of the organization.
 

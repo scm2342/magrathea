@@ -1,5 +1,6 @@
 # The release build of Phase 1 step 9i (plans/09, questions 71 and 73): static Linux tarballs for all targets of
-# stage 1, the Linux packages (plan 42 step e: deb and rpm of both builds, apk of the minimal build) and SHA256SUMS.
+# stage 1, the macOS tarballs for amd64 and arm64 (plan 51; the Homebrew tap installs them), the Linux packages
+# (plan 42 step e: deb and rpm of both builds, apk of the minimal build) and SHA256SUMS.
 # `release sign` (devshell, release/README.md) signs them with minisign; there is no upload yet.
 {
   lib,
@@ -33,14 +34,14 @@ let
     inherit version;
     minimal = true;
   };
-  buildWith =
-    b: prefix: t:
+  buildFor =
+    goos: b: prefix: t:
     b.overrideAttrs (old: {
-      pname = "${prefix}-linux-${t.name}";
+      pname = "${prefix}-${goos}-${t.name}";
       env =
         old.env
         // {
-          GOOS = "linux";
+          GOOS = goos;
           GOARCH = t.goarch;
         }
         // lib.optionalAttrs (t ? goarm) { GOARM = t.goarm; }
@@ -51,8 +52,17 @@ let
       # No shell completion: the binary of another architecture does not run here (the tarball has no share/).
       postInstall = "";
     });
-  build = buildWith base "magrathea";
-  buildAgent = buildWith baseAgent "magrathea-agent";
+  build = buildFor "linux" base "magrathea";
+  buildAgent = buildFor "linux" baseAgent "magrathea-agent";
+  # Plan 51 (release 0.39): macOS, both builds; no cgo (ADR-0004).
+  darwinTargets = [
+    { name = "amd64"; goarch = "amd64"; }
+    { name = "arm64"; goarch = "arm64"; }
+  ];
+  buildDarwin = buildFor "darwin" base "magrathea";
+  buildDarwinAgent = buildFor "darwin" baseAgent "magrathea-agent";
+  nameDarwin = t: "magrathea-${version}-darwin-${t.name}";
+  nameDarwinAgent = t: "magrathea-agent-${version}-darwin-${t.name}";
   # Plan 42 §2.1: the packages for these targets; nfpm names the architecture of each format.
   packageArch = {
     amd64 = "amd64";
@@ -98,17 +108,17 @@ let
   name = t: "magrathea-${version}-linux-${t.name}";
   nameAgent = t: "magrathea-agent-${version}-linux-${t.name}";
   # The tarball of a build: the binary (always named magrathea: the units and magrathea install call it so), the
-  # README, the documentation, the installation files and the licenses.
-  tarball = n: drv: ''
+  # README, the documentation, the installation files of systemd (not for macOS: magrathea install writes the plist)
+  # and the licenses.
+  tarballWith = contrib: n: drv: ''
     d=work/${n}
     mkdir -p $d
-    # A cross build puts the binary into bin/linux_<arch>/.
+    # A cross build puts the binary into bin/<os>_<arch>/.
     install -m 0755 $(find ${drv}/bin -type f -name magrathea) $d/magrathea
     cp ${../README.md} $d/README.md
     cp -r ${../doc} $d/doc
     chmod -R u+w $d/doc
-    cp -r ${../contrib} $d/contrib
-    chmod -R u+w $d/contrib
+    ${lib.optionalString contrib "cp -r ${../contrib} $d/contrib && chmod -R u+w $d/contrib"}
     cp ${../LICENSE-MIT} $d/LICENSE-MIT
     cp ${../LICENSE-APACHE} $d/LICENSE-APACHE
     chmod 0644 $d/LICENSE-* $d/README.md
@@ -118,6 +128,7 @@ let
   '';
   # The SBOM (plan 30, M-05): the Go modules of a binary (its build information), as CycloneDX JSON; the same for
   # all targets. Reproducible: no time, no random serial number.
+  tarball = tarballWith true;
   sbom = component: bin: ''
     go version -m ${bin} > buildinfo.txt
     goversion=$(head -n 1 buildinfo.txt | awk '{print $2}')
@@ -142,6 +153,9 @@ in
 runCommand "magrathea-release-${version}" { nativeBuildInputs = [ go jq ]; } ''
   mkdir -p $out work
   ${lib.concatMapStrings (t: tarball (name t) (build t) + tarball (nameAgent t) (buildAgent t)) targets}
+  ${lib.concatMapStrings (
+    t: tarballWith false (nameDarwin t) (buildDarwin t) + tarballWith false (nameDarwinAgent t) (buildDarwinAgent t)
+  ) darwinTargets}
   # The amd64 binaries report the release version; the minimal build names itself.
   v=$(work/${name (builtins.head targets)}/magrathea version)
   echo "$v"
