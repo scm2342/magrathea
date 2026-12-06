@@ -11,4 +11,9 @@ const (
 	defaultTunDev             = ""
 	defaultServerDir          = "/var/db/magrathea-server"
 	defaultServerNebulaSocket = "/var/run/magrathea-server/nebula.sock"
+	// joinAgentDefault: `magrathea join` goes through the running agent (joinThroughAgent).
+	joinAgentDefault = true
+	// startService starts the service of the device; hasDesktop: `open` shows a link in the browser.
+	startService = "sudo magrathea install"
+	hasDesktop   = true
 )

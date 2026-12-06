@@ -71,6 +71,10 @@ func joinMain(fs *flag.FlagSet, x cmdIO) func() int {
 	agentOnly := fs.Bool("agent-only", false, "with -agent-socket: join only through the agent; fail when no agent "+
 		"answers in the mode \"not joined\" (the magrathea-join of the OpenRC service runs as root, S-97)")
 	return func() int {
+		if joinAgentDefault {
+			*agentSocket, *agentOnly = joinThroughAgent(defaultSocket, *agentSocket, *agentOnly,
+				*idp != "" || *device || *web || *request)
+		}
 		if *agentOnly && (*agentSocket == "" || *idp != "" || *device || *web || *request) {
 			fmt.Fprintln(stderr, "magrathea join: -agent-only needs -agent-socket and the join text (not -idp, -device, "+
 				"-web or -request)")
@@ -122,12 +126,12 @@ func joinMain(fs *flag.FlagSet, x cmdIO) func() int {
 			interactive := isFile && term.IsTerminal(int(f.Fd()))
 			if code, ok := socketJoin(context.Background(), *agentSocket, in, stdout, stderr, socketJoinOptions{
 				Input: input, Name: *name, Fingerprint: *fingerprint, Yes: *yes, Interactive: interactive,
-				Browser: !*noBrowser && (os.Getenv("DISPLAY") != "" || os.Getenv("WAYLAND_DISPLAY") != "")}); ok {
+				Browser: !*noBrowser && (hasDesktop || os.Getenv("DISPLAY") != "" || os.Getenv("WAYLAND_DISPLAY") != "")}); ok {
 				return code
 			}
 			if *agentOnly {
 				fmt.Fprintf(stderr, "magrathea join: no agent answers in the mode \"not joined\" on %s: start the service "+
-					"(rc-service magrathea start), or the device joined already (magrathea status)\n", *agentSocket)
+					"(%s), or the device joined already (magrathea status)\n", *agentSocket, startService)
 				return 1
 			}
 		}

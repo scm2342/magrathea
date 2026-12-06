@@ -11,4 +11,10 @@ const (
 	defaultTunDev             = "mg0"
 	defaultServerDir          = "/var/lib/magrathea-server"
 	defaultServerNebulaSocket = "/run/magrathea-server/nebula.sock"
+	// joinAgentDefault: on Linux the flags of magrathea-join choose the join through the agent.
+	joinAgentDefault = false
+	// startService starts the service of a device without systemd (Alpine); hasDesktop: only with DISPLAY or
+	// WAYLAND_DISPLAY.
+	startService = "rc-service magrathea start"
+	hasDesktop   = false
 )
