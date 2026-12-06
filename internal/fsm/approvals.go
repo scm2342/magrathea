@@ -314,35 +314,82 @@ func guardBefore(ctx context.Context, a *apply, networkID string, ops []*raftv1.
 	if on, err := gateOpen(ctx, a, featureApprovals); err != nil || !on {
 		return false, nil, err
 	}
-	p, err := approvalProblems(ctx, a.tx, networkID, t)
+	p, err := tableProblems(ctx, a.tx, networkID)
 	return true, p, err
+}
+
+// tableProblems are the problems of the active table and of a lowering that waits (S-169): the lowering becomes the
+// active table at the end of its waiting time.
+func tableProblems(ctx context.Context, q querier, networkID string) ([]string, error) {
+	t, err := ApprovalTable(ctx, q, networkID)
+	if err != nil {
+		return nil, err
+	}
+	out, err := approvalProblems(ctx, q, networkID, t)
+	if err != nil {
+		return nil, err
+	}
+	next, _, _, err := PendingLowering(ctx, q, networkID)
+	if err != nil || next == nil {
+		return out, err
+	}
+	more, err := approvalProblems(ctx, q, networkID, next)
+	if err != nil {
+		return nil, err
+	}
+	for _, p := range more {
+		c, rest, _ := strings.Cut(p, " needs ")
+		out = append(out, c+" of the waiting lowering needs "+rest)
+	}
+	return out, nil
+}
+
+// anyPasskey reports whether the active table or a lowering that waits needs a passkey.
+func anyPasskey(ctx context.Context, q querier, networkID string) (bool, error) {
+	t, err := ApprovalTable(ctx, q, networkID)
+	if err != nil {
+		return false, err
+	}
+	next, _, _, err := PendingLowering(ctx, q, networkID)
+	if err != nil {
+		return false, err
+	}
+	return hasPasskey(t) || (next != nil && hasPasskey(next)), nil
 }
 
 // guardAfter refuses a change set after which a class of the active table is not satisfiable, when it was before
 // (or the change set sets the table): the review says why. Break-glass stays the way out.
 func guardAfter(ctx context.Context, a *apply, networkID string, ops []*raftv1.Operation, before []string) error {
-	t, err := ApprovalTable(ctx, a.tx, networkID)
+	after, err := tableProblems(ctx, a.tx, networkID)
 	if err != nil {
 		return err
 	}
-	after, err := approvalProblems(ctx, a.tx, networkID, t)
-	if err != nil {
-		return err
+	if p := newProblem(before, after); p != "" || (setsTable(ops) && len(after) > 0) {
+		if p == "" {
+			p = after[0]
+		}
+		return reject("the approval requirements can not be met after this change: %s", p)
 	}
+	return nil
+}
+
+// newProblem returns the first problem of after whose class and kind is not in before ("" none).
+func newProblem(before, after []string) string {
 	class := func(p string) string {
-		c, _, _ := strings.Cut(p, " needs ")
-		return c + " " + strings.SplitN(p, " ", 4)[2]
+		c, rest, _ := strings.Cut(p, " needs ")
+		kind, _, _ := strings.Cut(rest, " ")
+		return c + " " + kind
 	}
 	var had []string
 	for _, p := range before {
 		had = append(had, class(p))
 	}
 	for _, p := range after {
-		if !slices.Contains(had, class(p)) || setsTable(ops) {
-			return reject("the approval requirements can not be met after this change: %s", p)
+		if !slices.Contains(had, class(p)) {
+			return p
 		}
 	}
-	return nil
+	return ""
 }
 
 // setsTable reports whether ops set the table (operation 88 or a step-up setting).
@@ -386,12 +433,22 @@ func approvalProblems(ctx context.Context, q querier, networkID string, t *raftv
 			WHERE u.network_id = ? AND u.state = 'active' AND r.role IN (`+roles+`)`+cond, networkID).Scan(&n)
 		return n, err
 	}
+	admins, err := count(`'owner', 'admin'`, false)
+	if err != nil {
+		return nil, err
+	}
 	var out []string
 	for _, r := range riskClasses {
 		c := ClassRequirement(t, r)
 		need := int(c.GetApprovers())
+		// The floor is conditional: it needs persons only when they are there. When they are (two or more owners
+		// and admins), its approver needs a passkey too (S-173).
+		passkeyNeed := need
 		if need <= int(floorRequirement(r).GetApprovers()) {
-			need = 0 // the floor is conditional
+			need = 0
+			if admins < 2 {
+				passkeyNeed = 0
+			}
 		}
 		roles, who := `'owner', 'admin'`, "owners and admins"
 		if c.GetApproverRole() == ApproverOwner {
@@ -407,7 +464,7 @@ func approvalProblems(ctx context.Context, q querier, networkID string, t *raftv
 			}
 		}
 		if c.GetStepUp() == StepUpPasskey || c.GetApproverStepUp() == StepUpPasskey {
-			want := need + 1
+			want := passkeyNeed + 1
 			if c.GetApproverStepUp() != StepUpPasskey {
 				want = 1
 			}

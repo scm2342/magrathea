@@ -80,11 +80,11 @@ func (c *changeSet) setAuthMethods(ctx context.Context, o *raftv1.SetAuthMethods
 		if needsPasskeys(p) {
 			return reject("the step-up for critical changes needs passkeys: set it to any first")
 		}
-		t, err := ApprovalTable(ctx, c.tx, c.net.id)
+		need, err := anyPasskey(ctx, c.tx, c.net.id)
 		if err != nil {
 			return err
 		}
-		if hasPasskey(t) { // plan 50 §5
+		if need { // plan 50 §5 (S-169: also a lowering that waits)
 			return reject("the approval requirements need a passkey: set a table without a passkey first")
 		}
 	}

@@ -136,3 +136,76 @@ func TestPasskeyGuardOfApprovalTable(t *testing.T) {
 	wantReject(t, n.apply(refused(&raftv1.SetAuthMethods{Methods: []string{"password", "totp"}})),
 		"approval requirements need a passkey")
 }
+
+// TestPasskeyRemovalWithOtherAdmin (S-173): while the table needs a passkey, an owner with two passkeys removes one,
+// also when another admin (carol) has none: the table has no new problem.
+func TestPasskeyRemovalWithOtherAdmin(t *testing.T) {
+	n := newAdminNet(t)
+	n.enableAll()
+	bob, carol := n.addUser("bob", "admin"), n.addUser("carol", "admin")
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(&raftv1.SetUserState{UserId: n.owner.user, State: "active"},
+		&raftv1.SetUserState{UserId: bob.user, State: "active"}, &raftv1.SetUserState{UserId: carol.user, State: "active"}), nil)))
+	// Bob has a passkey (written directly: the helpers make the credentials of the owner); carol has none.
+	if _, err := n.db.Exec(`INSERT INTO credentials VALUES ('crd_bob', ?, 'webauthn', x'01', 1, NULL, 0)`, bob.user); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := n.db.Exec(`INSERT INTO passkey_keys VALUES ('crd_bob', ?, x'01', x'01')`, bob.user); err != nil {
+		t.Fatal(err)
+	}
+	both := v2{stepUp: true, approvers: []party{n.owner, bob}}
+	mustApply(t, n.apply(n.credential(nil, nil, "password", "totp")))
+	mustApply(t, n.apply(n.changeSetV2(n.owner, ops(&raftv1.SetAuthMethods{Methods: []string{"password", "totp", "webauthn"}}), both)))
+	for range 2 {
+		key, err := passkeytest.New()
+		if err != nil {
+			t.Fatal(err)
+		}
+		mustApply(t, n.apply(n.credential(n.session(nil, nil), func(c *raftv1.CredentialChange) {
+			c.Records[0].PasskeyCredentialId, c.Records[0].PasskeyPublicKey = key.ID, key.COSE()
+		}, "webauthn")))
+	}
+	tb := FloorTable()
+	tb.Critical.ApproverStepUp = StepUpPasskey
+	mustApply(t, n.apply(n.changeSetV2(n.owner, ops(&raftv1.SetApprovalRequirements{Requirements: tb}), both)))
+	var pk string
+	if err := n.db.QueryRow(`SELECT id FROM credentials WHERE type = 'webauthn' AND user_id = ? LIMIT 1`, n.owner.user).Scan(&pk); err != nil {
+		t.Fatal(err)
+	}
+	mustApply(t, n.apply(n.credential(n.session(nil, nil), func(c *raftv1.CredentialChange) { c.RemoveIds = []string{pk} })))
+}
+
+// TestPasskeyRemovalUnderFloorFourEyes (S-173): with two owners and admins, the floor needs a second person at
+// critical; when the approvers need a passkey, the second passkey holder can not remove the last own passkey.
+func TestPasskeyRemovalUnderFloorFourEyes(t *testing.T) {
+	n := newAdminNet(t)
+	n.enableAll()
+	bob := n.addUser("bob", "admin")
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(&raftv1.SetUserState{UserId: n.owner.user, State: "active"},
+		&raftv1.SetUserState{UserId: bob.user, State: "active"}), nil)))
+	// Bob has a passkey (written directly: the helpers make the credentials of the owner).
+	if _, err := n.db.Exec(`INSERT INTO credentials VALUES ('crd_bob', ?, 'webauthn', x'01', 1, NULL, 0)`, bob.user); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := n.db.Exec(`INSERT INTO passkey_keys VALUES ('crd_bob', ?, x'01', x'01')`, bob.user); err != nil {
+		t.Fatal(err)
+	}
+	both := v2{stepUp: true, approvers: []party{n.owner, bob}}
+	mustApply(t, n.apply(n.credential(nil, nil, "password", "totp")))
+	mustApply(t, n.apply(n.changeSetV2(n.owner, ops(&raftv1.SetAuthMethods{Methods: []string{"password", "totp", "webauthn"}}), both)))
+	key, err := passkeytest.New()
+	if err != nil {
+		t.Fatal(err)
+	}
+	mustApply(t, n.apply(n.credential(n.session(nil, nil), func(c *raftv1.CredentialChange) {
+		c.Records[0].PasskeyCredentialId, c.Records[0].PasskeyPublicKey = key.ID, key.COSE()
+	}, "webauthn")))
+	tb := FloorTable()
+	tb.Critical.ApproverStepUp = StepUpPasskey
+	mustApply(t, n.apply(n.changeSetV2(n.owner, ops(&raftv1.SetApprovalRequirements{Requirements: tb}), both)))
+	var pk string
+	if err := n.db.QueryRow(`SELECT id FROM credentials WHERE type = 'webauthn' AND user_id = ?`, n.owner.user).Scan(&pk); err != nil {
+		t.Fatal(err)
+	}
+	wantReject(t, n.apply(n.credential(n.session(nil, nil), func(c *raftv1.CredentialChange) { c.RemoveIds = []string{pk} })),
+		"approval requirements need a passkey")
+}

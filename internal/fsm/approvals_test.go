@@ -300,3 +300,16 @@ func TestSettleWithoutApprovalsGate(t *testing.T) {
 	mustApply(t, n.apply(n.changeSetV2(n.owner, ops(n.group("web")),
 		v2{editAppr: assertWith(t, key, "localhost", "http://localhost:4000", nil)})))
 }
+
+// TestGuardOfWaitingLowering (S-169): a lowering with a stronger part (two owner approvers, a shorter waiting time)
+// has the guard when the network can not satisfy it.
+func TestGuardOfWaitingLowering(t *testing.T) {
+	n, _ := approvalsNet(t)
+	tb := tableWith(2, ApproverOwner)
+	tb.WaitingMs = 48 * 3600_000
+	rv, err := Preview(ctx, n.db, n.owner.user, ops(&raftv1.SetApprovalRequirements{Requirements: tb}), n.now)
+	if err != nil || !strings.Contains(rv.Guard, "can not be met") {
+		t.Fatalf("a lowering that the network can not satisfy: %+v %v", rv, err)
+	}
+}
+

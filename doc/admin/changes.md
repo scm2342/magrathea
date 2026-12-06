@@ -99,10 +99,12 @@ magrathea admin approvals cancel
 - **Guards:** a table that the network can not satisfy (more approvers than the owners and admins of the role, minus
   the author; a passkey that too few owners and admins have), or a change of the users (a role, a disable, a removal)
   after which a class can not be satisfied, does not apply with approvals: the review shows a warning, and the change
-  set waits as a proposal. Add the persons first, or approve it with break-glass.
-- **Passkeys:** while a class needs a passkey (of the author or of the approvers), an owner or admin can not remove
-  the last own passkey, and the method `webauthn` can not be turned off. Set a table without a passkey first (a
-  lowering: it waits).
+  set waits as a proposal. Add the persons first, or approve it with break-glass. The guards check the active table
+  and a lowering that waits.
+- **Passkeys:** while a class needs a passkey (of the author or of the approvers, also in a lowering that waits), the
+  method `webauthn` can not be turned off, and a passkey can not be removed when then too few owners and admins have
+  one (with two or more owners and admins, the approver of a class needs a passkey too). Set a table without a
+  passkey first (a lowering: it waits).
 - The settings `auth step-up-critical` and `auth step-up-each-change` (refer to [Users and
   authentication](users.md#step-up-policies)) set the step-up parts of all classes. To turn one off is a lowering: it
   waits.

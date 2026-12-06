@@ -1371,10 +1371,10 @@ stays in `.cache/security-round/SR-2026-12-06/`. Recommended to the owner before
 - [x] S-168 (medium, P-C, A6): the agent checks the age of the credential key statement with the clock offset from
   the header `Date` of the node that gives the statement: a former credential node replays an old statement without
   a time limit (as S-28). Fix: the local clock. Tests: `TestCredentialKeyOldStatementWithDate`. Done.
-- [ ] S-169 (medium, P-A, A5): the guards of plan 50 §5 read only the active table: a lowering with a stronger part
+- [x] S-169 (medium, P-A, A5): the guards of plan 50 §5 read only the active table: a lowering with a stronger part
   (two owner approvers and a shorter waiting time) activates as a table that the network can not satisfy. Fix: the
   guards check the waiting table too; `SetAuthMethods` and the passkey removal read both tables. Tests:
-  `TestGuardOfWaitingLowering`.
+  `TestGuardOfWaitingLowering`. Done: `tableProblems`, `anyPasskey`.
 - [ ] S-170 (medium, P-OPS, A5): the review of a lowering does not say that it is a lowering and what gets weaker; the
   CLI and the GUI say "applied" though it waits; the GUI form has fixed values, so a change of the waiting time
   lowers the class high. Fix: an effect line and a warning in the review; the result says until when it waits; the
@@ -1386,9 +1386,11 @@ stays in `.cache/security-round/SR-2026-12-06/`. Recommended to the owner before
 - [x] S-172 (low, P-C, A6): the voters sign a statement of a credential key up to 2 hours ahead, so it is valid for 5
   hours, not 3. Fix: a voter signs only the current hour (a small margin); the agent accepts a small margin ahead.
   Tests: `TestStatement`. Done: 10 minutes ahead for a voter, 30 minutes for an agent.
-- [ ] S-173 (low, P-A): while the table needs a passkey, no user can remove a passkey when one owner or admin has
+- [x] S-173 (low, P-A): while the table needs a passkey, no user can remove a passkey when one owner or admin has
   none. Fix: the removal is refused only when it makes a new problem of the table. Tests:
-  `TestPasskeyGuardOfApprovalTable`.
+  `TestPasskeyGuardOfApprovalTable`, `TestPasskeyRemovalWithOtherAdmin`, `TestPasskeyRemovalUnderFloorFourEyes`.
+  Done; also: the count of the passkeys includes the approver of the floor when the network has two or more owners
+  and admins (else the second passkey holder could remove the last own passkey).
 - [x] S-174 (low, P-SUPPLY, A10): `govulncheck` of the fast checks uses the pinned database: on a cold cache the
   fetch fails after a change upstream, and it never sees a newer entry. Fix: the fast checks run `govulncheck` with
   the current database; the pin stays for `check` and the release. Done: a step of the workflow, `govulncheck` in the

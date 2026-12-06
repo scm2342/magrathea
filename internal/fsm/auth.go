@@ -214,6 +214,18 @@ func applySetOwnCredential(ctx context.Context, a *apply) error {
 		return reject("the first credentials need a password and TOTP")
 	}
 
+	// The approval requirements (plan 50 §5, S-173): a removal must not make a new problem of the table (also of a
+	// lowering that waits). Without the gate: the rule of question 133.
+	gate, err := gateOpen(ctx, a, featureApprovals)
+	if err != nil {
+		return err
+	}
+	var before []string
+	if gate && len(c.GetRemoveIds()) > 0 {
+		if before, err = tableProblems(ctx, a.tx, net.id); err != nil {
+			return err
+		}
+	}
 	// Only passkeys can be removed; the password and TOTP stay as the fallback (question 140).
 	for _, id := range c.GetRemoveIds() {
 		res, err := a.tx.ExecContext(ctx, `DELETE FROM credentials WHERE id = ? AND user_id = ? AND type = 'webauthn'`, id, c.GetUserId())
@@ -224,28 +236,28 @@ func applySetOwnCredential(ctx context.Context, a *apply) error {
 			return reject("no passkey %q of this user", id)
 		}
 	}
-	if len(c.GetRemoveIds()) > 0 && !types["webauthn"] {
-		// The last passkey of an owner or admin stays while critical changes need it (question 133), or the approval
-		// requirements (plan 50 §5).
+	if len(c.GetRemoveIds()) > 0 && !types["webauthn"] && gate {
+		after, err := tableProblems(ctx, a.tx, net.id)
+		if err != nil {
+			return err
+		}
+		if p := newProblem(before, after); p != "" {
+			return reject("the last passkey of an owner or admin stays while the approval requirements need a passkey (%s)", p)
+		}
+	} else if len(c.GetRemoveIds()) > 0 && !types["webauthn"] {
+		// The last passkey of an owner or admin stays while critical changes need it (question 133).
 		policy, err := stepUpPolicy(ctx, a.tx, net.id)
 		if err != nil {
 			return err
 		}
-		table, err := ApprovalTable(ctx, a.tx, net.id)
-		if err != nil {
-			return err
-		}
-		if needsPasskeys(policy) || hasPasskey(table) {
+		if needsPasskeys(policy) {
 			lack, err := adminsWithoutPasskey(ctx, a.tx, net.id)
 			if err != nil {
 				return err
 			}
-			why := "critical changes need a passkey"
-			if !needsPasskeys(policy) { // plan 50 §5: a passkey of the approvers only, or of a class below high
-				why = "the approval requirements need a passkey"
-			}
 			if len(lack) > 0 {
-				return reject("the last passkey of an owner or admin stays while %s (%s)", why, strings.Join(lack, ", "))
+				return reject("the last passkey of an owner or admin stays while critical changes need a passkey (%s)",
+					strings.Join(lack, ", "))
 			}
 		}
 	}
