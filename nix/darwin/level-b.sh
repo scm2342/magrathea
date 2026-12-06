@@ -135,15 +135,15 @@ if wait_for 60 ping -c 1 -t 2 "$NODE_IP"; then pass "ping $NODE_IP through the t
 # The name of the device itself (<device>.<user>.<zone>): first at the stub resolver, then through macOS.
 DEV_IP=$(magrathea status 2>&1 | awk '/^Operational:/ { print $2; exit }')
 OWN="$DEV.owner.$NET.internal"
-if has "$DEV_IP" dig +short @"$DEV_IP" "$OWN"; then pass "the stub resolver answers $OWN"; else
-  fail "the stub resolver on $DEV_IP does not answer $OWN"; dig @"$DEV_IP" "$OWN" 2>&1 | tail -n 15
+if has "$DEV_IP" dig +short +time=2 +tries=2 -p 15353 @"$DEV_IP" "$OWN"; then pass "the stub resolver answers $OWN"; else
+  fail "the stub resolver on $DEV_IP does not answer $OWN"; dig +time=2 +tries=1 -p 15353 @"$DEV_IP" "$OWN" 2>&1 | tail -n 15
   grep -i 'stub' /var/log/magrathea.log | tail -n 5
 fi
-if wait_for 30 has "$DEV_IP" dscacheutil -q host -a name "$OWN"; then pass "$OWN resolves through /etc/resolver"; else
+if wait_for 5 has "$DEV_IP" dscacheutil -q host -a name "$OWN"; then pass "$OWN resolves through /etc/resolver"; else
   fail "$OWN does not resolve through macOS"; scutil --dns | grep -A4 "$NET.internal"
 fi
 if has "$NODE_IP" dscacheutil -q host -a name "$NODE.$NET.internal"; then pass "$NODE.$NET.internal resolves"; else
-  fail "$NODE.$NET.internal does not resolve"; dig @"$DEV_IP" "$NODE.$NET.internal" 2>&1 | tail -n 15
+  fail "$NODE.$NET.internal does not resolve"; dig +time=2 +tries=1 -p 15353 @"$DEV_IP" "$NODE.$NET.internal" 2>&1 | tail -n 15
 fi
 
 # 5. Disconnect and connect (ADR-0066): Nebula stops and the resolver file goes; then both come back.

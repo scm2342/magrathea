@@ -312,8 +312,8 @@ func dnsLine(path string) string {
 	if f.Mode == zone.ModeFull {
 		mode += " (the other names to " + strings.Join(f.Servers, " ") + ")"
 	}
-	line := fmt.Sprintf("%s, zone %s, %d records, stub resolver on %s port 53; %s", mode, f.Zone, len(f.Records),
-		strings.Join(f.Addresses, " "), detail)
+	line := fmt.Sprintf("%s, zone %s, %d records, stub resolver on %s port %d; %s", mode, f.Zone, len(f.Records),
+		strings.Join(f.Addresses, " "), zone.StubPort, detail)
 	if f.Reason != "" { // for example the DNS of an exit node (plan 31, question 170)
 		line += "; " + f.Reason
 	}

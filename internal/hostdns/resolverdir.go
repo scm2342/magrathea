@@ -21,7 +21,7 @@ const marker = "# Magrathea: the overlay DNS"
 // ResolverDir is the folder of the resolvers for a domain on macOS (resolver(5)).
 const ResolverDir = "/etc/resolver"
 
-// resolverFile is the content of the file for the zone of f: the stub resolver on the overlay addresses, port 53.
+// resolverFile is the content of the file for the zone of f: the stub resolver on the overlay addresses, its port.
 // The mode full has the same file: on macOS only the names of the zone go to the stub resolver (Check says it).
 func resolverFile(f *zone.File) []byte {
 	var b bytes.Buffer
@@ -29,7 +29,7 @@ func resolverFile(f *zone.File) []byte {
 	for _, a := range f.Addresses {
 		fmt.Fprintf(&b, "nameserver %s\n", a)
 	}
-	b.WriteString("port 53\n")
+	fmt.Fprintf(&b, "port %d\n", zone.StubPort)
 	return b.Bytes()
 }
 

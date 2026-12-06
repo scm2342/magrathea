@@ -1,6 +1,7 @@
 package hostdns
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -21,7 +22,7 @@ func TestSync(t *testing.T) {
 		t.Fatalf("first sync: %v %v", changed, err)
 	}
 	b, err := os.ReadFile(filepath.Join(dir, "home.internal"))
-	if err != nil || !strings.Contains(string(b), "nameserver 100.64.0.5\nnameserver fd10::5\nport 53\n") {
+	if err != nil || !strings.Contains(string(b), fmt.Sprintf("nameserver 100.64.0.5\nnameserver fd10::5\nport %d\n", zone.StubPort)) {
 		t.Fatalf("the file: %q %v", b, err)
 	}
 	if fi, _ := os.Stat(filepath.Join(dir, "home.internal")); fi.Mode().Perm() != 0o644 {

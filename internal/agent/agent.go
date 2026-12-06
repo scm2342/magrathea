@@ -118,7 +118,7 @@ type Options struct {
 	// nebulaPort); it wins over the client setting listen.port. 0: the setting decides.
 	ListenPort int
 	NoDNS      bool // the device turns the overlay DNS off (plans/21)
-	DNSPort    int  // port of the stub resolver; 0: 53
+	DNSPort    int  // port of the stub resolver; 0: zone.StubPort (53; macOS: a high port)
 	// The platform (plan 28). Nil: the files in <dir>/keys and magrathea-nebula through NebulaSocket.
 	Keys   Keys
 	Nebula Nebula
@@ -211,7 +211,7 @@ func New(opt Options) *Agent {
 		opt.Now = time.Now
 	}
 	if opt.DNSPort == 0 {
-		opt.DNSPort = 53
+		opt.DNSPort = zone.StubPort
 	}
 	var keysErr error
 	if opt.Keys == nil {

@@ -29,7 +29,8 @@ the same name.
   module install it). In `magrathea up`, root does it. All other names use the normal resolver of the device.
 - With the client setting `dns.mode full` (refer to [Client settings](client-settings.md)), all names go to the stub
   resolver, and it sends the other names to the DNS servers of the admin.
-- On macOS, `magrathea nebula` (root) writes the file `/etc/resolver/<zone>` instead, and removes it when Nebula
+- On macOS, the agent answers on port 15353 (macOS gives a port below 1024 on one address only to root), and
+  `magrathea nebula` (root) writes the file `/etc/resolver/<zone>` with this port instead, and removes it when Nebula
   stops. The mode `full` covers only the names of the zone on a Mac; the review warns about it.
 - `magrathea status` shows the state (`DNS:`). To turn it off on a device: `magrathea agent -dns=false`, or the
   NixOS option `services.magrathea.agent.dns = false`.
