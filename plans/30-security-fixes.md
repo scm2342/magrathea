@@ -1353,9 +1353,9 @@ chaos` (the release changes the state machine).
 The eighth round with the skill `security-round`, before release 0.38 (auto mode). Baseline: `4a6f7461` (the HEAD of
 SR-2026-12-05b); HEAD `4bbf0f9b`. Five reviewers (areas A to E). Verdict: **home lab** (no change); the maturity table
 has no change. Found: 2 high, 4 medium, 5 low with an ID, info; 1 rejected (D-06: fixed before the round). S-166 is
-also in release 0.37 (the patch release 0.37.1); the other findings are in code of release 0.38 on `main`. The report
-stays in `.cache/security-round/SR-2026-12-06/`. Recommended to the owner before v0.38.0 and v0.37.1: `fuzz-long` and
-`vm-test chaos` (the releases change the state machine).
+also in release 0.37; the owner decided: no patch release 0.37.1, the fix comes with 0.38 (question 404). The other
+findings are in code of release 0.38 on `main`. The report stays in `.cache/security-round/SR-2026-12-06/`.
+Recommended to the owner before v0.38.0: `fuzz-long` and `vm-test chaos` (the release changes the state machine).
 
 - [x] S-166 (high, P-A, A6): the keepers of the freshness statement and of the credential key statement merge the
   signatures of the voters without a check; one bad signature of a known key makes the merged statement fail. One

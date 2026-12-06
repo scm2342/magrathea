@@ -1399,4 +1399,5 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      S-166 (high) in a patch release 0.37.1 on the branch `release-0.37` (the freshness statement, in v0.37.0) and in
      release 0.38 (also the credential key statement); S-167 to S-174 in release 0.38 (the code is not released, or
      a small and safe low fix); S-175 in the backlog of plan 30 until the soft release (the repository is private);
-     S-176 (the documentation) in the round.
+     S-176 (the documentation) in the round. **Decision (2026-12-06, the owner):** no patch release 0.37.1; S-166
+     comes with release 0.38 (the branch `release-0.37` is not released).
