@@ -1383,9 +1383,9 @@ stays in `.cache/security-round/SR-2026-12-06/`. Recommended to the owner before
   `step_up_critical` and from the text `needs`: a permitted table (high: author passkey, approvers login) blocks the
   approvers without a passkey in all frontends. Fix: the requirement as a message in `Effects`; the frontends decide
   from it for the role of the caller. Tests: `TestApproverLoginUnderAuthorPasskey`.
-- [ ] S-172 (low, P-C, A6): the voters sign a statement of a credential key up to 2 hours ahead, so it is valid for 5
+- [x] S-172 (low, P-C, A6): the voters sign a statement of a credential key up to 2 hours ahead, so it is valid for 5
   hours, not 3. Fix: a voter signs only the current hour (a small margin); the agent accepts a small margin ahead.
-  Tests: `TestStatement`.
+  Tests: `TestStatement`. Done: 10 minutes ahead for a voter, 30 minutes for an agent.
 - [ ] S-173 (low, P-A): while the table needs a passkey, no user can remove a passkey when one owner or admin has
   none. Fix: the removal is refused only when it makes a new problem of the table. Tests:
   `TestPasskeyGuardOfApprovalTable`.

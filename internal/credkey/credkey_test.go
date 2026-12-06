@@ -65,6 +65,13 @@ func TestStatement(t *testing.T) {
 	if Answer(v.signers[0], fp, 5, key, now.Add(3*time.Hour), body) != nil {
 		t.Error("a voter signs an old hour")
 	}
+	// S-172: not a later hour (a statement would live longer than MaxAge); some minutes for the clocks of the nodes.
+	if Answer(v.signers[0], fp, 5, key, now.Add(-time.Hour), body) != nil {
+		t.Error("a voter signs an hour that did not start")
+	}
+	if Answer(v.signers[0], fp, 5, key, time.UnixMilli(hour).Add(-5*time.Minute), body) == nil {
+		t.Error("a voter whose clock is 5 minutes behind does not sign")
+	}
 	one := Answer(v.signers[0], fp, 5, key, now, body)
 	two := Answer(v.signers[1], fp, 5, key, now, body)
 	if one == nil || two == nil {
@@ -103,6 +110,12 @@ func TestStatement(t *testing.T) {
 	}
 	if _, err := Verify(both, fp, v.m, now.Add(-3*time.Hour)); err == nil {
 		t.Error("a statement from the future is valid")
+	}
+	if _, err := Verify(both, fp, v.m, time.UnixMilli(hour).Add(-time.Hour)); err == nil {
+		t.Error("a statement of 1 hour in the future is valid (S-172)")
+	}
+	if _, err := Verify(both, fp, v.m, time.UnixMilli(hour).Add(-20*time.Minute)); err != nil {
+		t.Errorf("a device clock 20 minutes behind: %v", err)
 	}
 	if _, err := Verify(nil, fp, v.m, now); !errors.Is(err, ErrNoStatement) {
 		t.Errorf("no statement: %v", err)

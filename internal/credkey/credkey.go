@@ -27,8 +27,13 @@ const (
 	// MaxAge is the age at which the agent refuses a statement: after a new key, an old statement of the old key
 	// stops to be valid.
 	MaxAge = 3 * time.Hour
-	// skew is the difference between the time of a statement and the clock of a voter or an agent.
+	// skew is the age of an hour that a voter still signs.
 	skew = 2 * time.Hour
+	// voterAhead and agentAhead are the time that a statement can be ahead of the clock of a voter (the clocks of
+	// the nodes) and of an agent (the clock error of a device, plans/08). Not more (S-172): a statement must not live
+	// longer than MaxAge.
+	voterAhead = 10 * time.Minute
+	agentAhead = 30 * time.Minute
 )
 
 // Errors of Verify.
@@ -72,7 +77,7 @@ func Answer(s sign.Signer, fingerprint []byte, current uint64, key []byte, now t
 		return nil
 	}
 	t := time.UnixMilli(st.GetTimeMs())
-	if st.GetTimeMs()%Interval.Milliseconds() != 0 || t.Sub(now).Abs() > skew {
+	if st.GetTimeMs()%Interval.Milliseconds() != 0 || now.Sub(t) > skew || t.Sub(now) > voterAhead {
 		return nil
 	}
 	signed, err := sign.Sign(sign.PurposeCredentialKey, body, s)
@@ -104,7 +109,7 @@ func Verify(s *signv1.Signed, fingerprint []byte, m *signv1.Manifest, now time.T
 		return nil, fmt.Errorf("credkey: %w", err)
 	}
 	t := time.UnixMilli(st.GetTimeMs())
-	if now.Sub(t) > MaxAge || t.Sub(now) > skew {
+	if now.Sub(t) > MaxAge || t.Sub(now) > agentAhead {
 		return nil, fmt.Errorf("credkey: the statement of %s is too old or in the future", t.UTC().Format(time.RFC3339))
 	}
 	var key [32]byte
