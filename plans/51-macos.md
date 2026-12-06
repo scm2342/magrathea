@@ -50,8 +50,8 @@ This plan is the design of release 0.39 (plan 48 §5, question 357). The decisio
 - **The service**: `sudo magrathea install` copies the binary to `/Library/Magrathea/bin` (a folder of root: the folder
   of Homebrew belongs to the user, and a program of the user must not change the binary that runs as root), makes the
   user and the group `_magrathea`, writes the plist and starts it with `launchctl bootstrap`. After `brew upgrade`,
-  `sudo magrathea install` again installs the new binary. `magrathea uninstall` stops and removes it. The user switch and "Forget network" use
-  the switcher of `magrathea service` (no launchd switcher). `magrathea up` stays Linux only.
+  `sudo magrathea install` again installs the new binary. `magrathea uninstall` stops and removes it. The user switch
+  and "Forget network" use the switcher of `magrathea service` (no launchd switcher). `magrathea up` stays Linux only.
 - **The tray**: without the spike, `magrathea tray` on macOS stops with a hint to `magrathea gui`. With the spike, a
   `UI` for the menu bar (the model of `internal/tray` stays).
 - **The server node** (question 388): `magrathea server` runs on macOS for the test network on the Mac (SQLite in
