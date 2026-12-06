@@ -26,6 +26,14 @@ pids=()
 failed=0
 
 say() { printf '%s %s\n' "$(date -u +%H:%M:%S)" "$*"; }
+# has <text> <command…>: the output of the command has the text. Not `command | grep -q`: grep -q ends at the first
+# match, the command gets SIGPIPE, and pipefail reports a failure.
+has() {
+  local want=$1 out
+  shift
+  out=$("$@" 2>&1)
+  grep -q -- "$want" <<<"$out"
+}
 pass() { say "PASS: $*"; }
 fail() { say "FAIL: $*"; failed=1; }
 # wait_for <seconds> <command…>: run the command each second until it succeeds.
@@ -93,9 +101,9 @@ if magrathea join -yes -name "$DEV" "$T/node/owner.mgjoin" >"$T/join.out" 2>&1 &
 else
   fail "join"; cat "$T/join.out"; tail -n 30 /var/log/magrathea.log; exit 1
 fi
-running() { magrathea status 2>&1 | grep -q "Nebula:      running"; }
+running() { has "Nebula:      running" magrathea status; }
 if wait_for 60 running; then pass "Nebula of the device runs"; else fail "Nebula of the device"; magrathea status; fi
-if ifconfig | grep -q '^utun'; then pass "a utun device"; else fail "no utun device"; fi
+if has '^utun' ifconfig; then pass "a utun device"; else fail "no utun device"; fi
 if [ -f "/etc/resolver/$NET.internal" ] && grep -q '^# Magrathea' "/etc/resolver/$NET.internal"; then
   pass "/etc/resolver/$NET.internal"
 else
@@ -124,10 +132,18 @@ fi
 
 # 4. The overlay: a ping through the tunnel; the name through /etc/resolver.
 if wait_for 60 ping -c 1 -t 2 "$NODE_IP"; then pass "ping $NODE_IP through the tunnel"; else fail "ping $NODE_IP"; fi
-if dscacheutil -q host -a name "$NODE.$NET.internal" | grep -q "$NODE_IP"; then
-  pass "$NODE.$NET.internal resolves through /etc/resolver"
-else
-  fail "$NODE.$NET.internal does not resolve"; scutil --dns | grep -A3 "$NET.internal"
+# The name of the device itself (<device>.<user>.<zone>): first at the stub resolver, then through macOS.
+DEV_IP=$(magrathea status 2>&1 | awk '/^Operational:/ { print $2; exit }')
+OWN="$DEV.owner.$NET.internal"
+if has "$DEV_IP" dig +short @"$DEV_IP" "$OWN"; then pass "the stub resolver answers $OWN"; else
+  fail "the stub resolver on $DEV_IP does not answer $OWN"; dig @"$DEV_IP" "$OWN" 2>&1 | tail -n 15
+  grep -i 'stub' /var/log/magrathea.log | tail -n 5
+fi
+if wait_for 30 has "$DEV_IP" dscacheutil -q host -a name "$OWN"; then pass "$OWN resolves through /etc/resolver"; else
+  fail "$OWN does not resolve through macOS"; scutil --dns | grep -A4 "$NET.internal"
+fi
+if has "$NODE_IP" dscacheutil -q host -a name "$NODE.$NET.internal"; then pass "$NODE.$NET.internal resolves"; else
+  fail "$NODE.$NET.internal does not resolve"; dig @"$DEV_IP" "$NODE.$NET.internal" 2>&1 | tail -n 15
 fi
 
 # 5. Disconnect and connect (ADR-0066): Nebula stops and the resolver file goes; then both come back.
@@ -142,7 +158,7 @@ if magrathea connect >"$T/conn.out" 2>&1 && wait_for 60 ping -c 1 -t 2 "$NODE_IP
 fi
 
 # 6. The exit node is not available on macOS (question 405): the device says it.
-if magrathea exit 2>&1 | grep -q .; then pass "magrathea exit answers"; else fail "magrathea exit"; fi
+if has . magrathea exit; then pass "magrathea exit answers"; else fail "magrathea exit"; fi
 
 say "the log of the service (the last lines):"
 tail -n 20 /var/log/magrathea.log
