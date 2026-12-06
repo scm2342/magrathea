@@ -37,6 +37,11 @@ the generated files, of the Helm chart and of the release tool. It does not run 
 on the machine of the maintainer before each push, as this ADR says. The Nix store of the fast checks is in the cache
 of GitHub Actions (question 377).
 
+## Addition (2026-12-06, the move)
+
+The git hosting moved to GitHub (`github.com/scm2342/magrathea`, private until the soft release). The flake inputs of
+the old releases (the upgrade tests) come from GitHub. The private Gitea is not the git hosting of Magrathea any more.
+
 ## Related ideas
 
 None.

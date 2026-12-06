@@ -5,7 +5,7 @@ with `minisign -G` and a passphrase, keeps the secret key offline, and commits o
 of the agent with this key (question 18) is not built: the binaries do not contain the key, and an update is a
 manual step of the admin (verify the signature first).
 
-Release procedure (Phase 1, questions 71 and 73; no upload before the move to GitHub):
+Release procedure (Phase 1, questions 71 and 73; no public upload before the soft release):
 
 The devshell command `release` does steps 2 and 3. There are two offline keys, in two files:
 

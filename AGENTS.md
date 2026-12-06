@@ -182,8 +182,10 @@ release yet. The parts of Phase 7 that moved out are IDEA-0022 to IDEA-0024.
 
 ### Git
 
-- The private Gitea is only the git hosting; there is no CI server (ADR-0034). Commit on `main`. Agents do not
-  push: the sandbox has no SSH keys, and the user pushes. Tell the user when `check` passed for the commits.
+- The git hosting is GitHub (`github.com/scm2342/magrathea`, private until the soft release; the remote `github`).
+  GitHub Actions runs only the fast checks; the full `check` runs locally before each push (ADR-0034). Commit on
+  `main`. Agents do not push: the sandbox has no SSH keys, and the user pushes. Tell the user when `check` passed for
+  the commits.
 - One commit for each logical change. The subject says what was decided or changed; the body lists the
   question numbers or ADRs.
 - Commit messages follow [Conventional Commits](https://www.conventionalcommits.org/) (from 2026-11-27):
