@@ -96,6 +96,12 @@ in
             laptop.succeed(f"{user} set-environment DBUS_SESSION_BUS_ADDRESS=unix:path=/tmp/bus")
             laptop.succeed(f"{user} start magrathea-tray.service")
             show("the user unit", laptop.succeed(f"{user} status magrathea-tray.service --no-pager || true"))
+            # "Open Magrathea" starts xdg-open: the PATH of the user unit (NixOS sets one) has it, and the browsers of
+            # the system and of the user (a bug on a NixOS desktop: "xdg-open": executable file not found in $PATH).
+            env_line = laptop.succeed(f"{user} show magrathea-tray.service -p Environment")
+            show("the environment of the user unit", env_line)
+            assert "xdg-utils" in env_line, env_line
+            assert "/run/current-system/sw/bin" in env_line and "/etc/profiles/per-user/alice/bin" in env_line, env_line
             laptop.wait_until_succeeds("grep -q StatusNotifierItem /tmp/tray.json", timeout=60)
 
         with subtest("before the join: the tray offers Join a network; the web GUI joins the device (plan 40 step e)"):

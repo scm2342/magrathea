@@ -492,6 +492,13 @@ in
           partOf = [ "graphical-session.target" ];
           after = [ "graphical-session.target" ];
           unitConfig.ConditionGroup = "magrathea-users";
+          # "Open Magrathea" starts xdg-open, and xdg-open the browser of the desktop: NixOS gives each unit its own PATH,
+          # so the unit needs xdg-utils, the programs of the system and the programs of the user (%u: the user).
+          path = [
+            pkgs.xdg-utils
+            "/run/current-system/sw"
+            "/etc/profiles/per-user/%u"
+          ];
           serviceConfig = {
             ExecStart = "${bin} tray";
             Restart = "on-failure";
