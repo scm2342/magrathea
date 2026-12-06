@@ -13,7 +13,7 @@ from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.oxml.ns import qn
 from pptx.util import Emu, Inches, Pt
 
-DATE = "2026-12-04"
+DATE = "2026-12-06"
 FONT = "Liberation Sans"
 MONO = "Liberation Mono"
 
@@ -236,7 +236,7 @@ add_text(s, MARGIN, Inches(2.0), W - 2 * MARGIN, Inches(1.4), ["Magrathea"], siz
 add_text(s, MARGIN, Inches(3.3), W - 2 * MARGIN, Inches(1.0),
          ["A distributed management system for Nebula networks"], size=26, color=SAND, bullets=False)
 add_text(s, MARGIN, Inches(4.9), W - 2 * MARGIN, Inches(1.2),
-         ["Concept, plan and setup", f"Status: Phases 1 to 6 (releases 0.2–0.12, 0.16, 0.17), security fixes 0.13–0.14, migration 0.15 – {DATE}"], size=18, color=WHITE, bullets=False)
+         ["Concept, plan and setup", f"Status: Phases 1 to 7 and 8a (releases 0.2 to 0.38) – {DATE}"], size=18, color=WHITE, bullets=False)
 _slide_no += 1
 
 # 2 Problem
@@ -1668,6 +1668,57 @@ add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
     'VM test consent; the emulator test of the web GUI in the app',
 ], size=13)
 
+s = new_slide('NetworkManager, MCP parity, IdP users: 0.36', 'plan 42, ADR-0072, SR-2026-12-05')
+table(s, MARGIN, BODY_TOP, Inches(6.3), ["Part", 'Release 0.36'], [
+    ['NM plugin', 'connect and disconnect in the network menu of the desktop'],
+    ['MCP parity', 'all information of the other frontends, not the sensitive fields'],
+    ['IdP users', 'no password and TOTP of Magrathea (oidc.local_credentials)'],
+    ['Android', 'the login with an IdP in a Custom Tab'],
+    ['Fix', 'the tray no longer blocks the agent socket of its user'],
+], [1.5, 4.8], size=12, row_h=0.6, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: TEAL_LIGHT, 3: TEAL_LIGHT, 4: TEAL_LIGHT, 5: TEAL_LIGHT})
+add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
+    '!Also',
+    'The tray adds the NetworkManager connection for its user',
+    '!Security',
+    'SR-2026-12-05: 1 high, 2 medium, 11 low, all fixed',
+    '!Tested',
+    'VM test of the NetworkManager plugin; the parity test of MCP',
+], size=13)
+
+s = new_slide('Server packages, automatic backups: 0.37', 'plans 42, 44, ADR-0074, SR-2026-12-05b')
+table(s, MARGIN, BODY_TOP, Inches(6.3), ["Part", 'Release 0.37'], [
+    ['Packages', 'magrathea-server and magrathea-edge, deb and rpm'],
+    ['Backups', 'automatic, encrypted: the spool of the nodes, S3, WebDAV'],
+    ['Owner rule', 'a second owner; 72 hours wait for a new remote target'],
+    ['Verify', 'a signed header: backup verify without the age key'],
+    ['Alerts', 'the check of a second node; alerts and webhooks'],
+], [1.5, 4.8], size=12, row_h=0.6, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: TEAL_LIGHT, 3: TEAL_LIGHT, 4: TEAL_LIGHT, 5: TEAL_LIGHT})
+add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
+    '!Limits',
+    'Two owners together can send the state to their target after the wait',
+    '!Security',
+    'SR-2026-12-05b: 2 high, 11 medium, 7 low; S-157 moved to 0.38',
+    '!Tested',
+    'VM tests on Debian 13, Ubuntu 24.04, Fedora 43 (SELinux); backups to S3 and WebDAV',
+], size=13)
+
+s = new_slide('GitHub, credential key, approvals: 0.38', 'plans 48, 50, ADR-0078, 0079')
+table(s, MARGIN, BODY_TOP, Inches(6.3), ["Part", 'Release 0.38'], [
+    ['GitHub', 'private until the soft release; fast checks, Renovate, Scorecard'],
+    ['S-157', 'secrets only to the credential key that the voters signed'],
+    ['Approvals', 'the step-up, approvers and role for each risk class'],
+    ['Ratchet', 'stronger at once; weaker waits 72 hours, each admin can cancel'],
+    ['Guards', 'no lock-out: approvers and passkeys must stay available'],
+], [1.5, 4.8], size=12, row_h=0.6, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: TEAL_LIGHT, 3: TEAL_LIGHT, 4: TEAL_LIGHT, 5: TEAL_LIGHT})
+add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
+    '!Also',
+    'The frontends take the step-up from the requirement of the node',
+    '!Security',
+    'SR-2026-12-06: 2 high, 4 medium, 5 low; all fixed except S-175 (low, until the soft release)',
+    '!Tested',
+    'VM test governance (the approval table, a lowering, cancel); upgrade test from 0.37',
+], size=13)
+
 # 15 Roadmap
 s = new_slide("Roadmap", "plans/05")
 phases = [
@@ -1679,7 +1730,7 @@ phases = [
     ("5", "Android", "0.10 the Android client"),
     ("6", "Frontends", "0.11 web GUI, 0.12 passkeys, 0.16 GUI admin, 0.17 app, debug"),
     ("7", "Public + OIDC", "0.21 OIDC, 0.22 the edge, 0.23 SCIM"),
-    ("8", "Other platforms", "8a Linux: 0.34 packages, 0.36 NM plugin; then FreeBSD, macOS, Windows"),
+    ("8", "Other platforms", "8a Linux: 0.34–0.37 packages, 0.36 NM; 0.39 macOS; then Windows, FreeBSD"),
     ("9", "Hardening", "TPM/HSM, external review"),
 ]
 cols = 5
@@ -1694,7 +1745,7 @@ for i, (n, name, desc) in enumerate(phases):
     box(s, x, yy, bw, bh, [f"Phase {n}" + (" ✓" if done else (" – next" if n == "8" else "")), name, desc],
         fill=fill, line=line, size=15)
 add_text(s, MARGIN, BODY_TOP + Inches(4.4), W - 2 * MARGIN, Inches(0.9), [
-    "Security (plan 30): 0.13, 0.14, 0.17.1, 0.18, 0.20, 0.23.1, 0.24, 0.25.1, 0.26, 0.30–0.35 ✓. 0.25 ✓ topology; 0.28 ✓ idle limits; 0.29 ✓ desktop app; 0.31/0.32 ✓ guided onboarding; 0.33 ✓ webhooks; 0.35 ✓ consent documents.",
+    "Security (plan 30): 0.13, 0.14, 0.17.1, 0.18, 0.20, 0.23.1, 0.24, 0.25.1, 0.26, 0.30–0.38 ✓. 0.33 ✓ webhooks; 0.35 ✓ consent documents; 0.37 ✓ backups; 0.38 ✓ GitHub, approvals. Next: 0.39 macOS, then the soft release.",
     "Later: MDM investigation (ADR-0018). Delayed until purchase: notarized macOS .pkg, signed MSI + winget, Google Play, iOS (ADR-0011)."],
     size=14, color=GREY, bullets=False)
 
@@ -1734,7 +1785,7 @@ rows = [
     ["0031", "Ideas register", "Accepted"],
     ["0032", "Network tests in NixOS VMs", "Accepted"],
     ["0033", "Private development first, then GitHub", "Superseded"],
-    ["0034", "Local checks, Gitea for git hosting", "Accepted"],
+    ["0034", "Local checks; git hosting (now GitHub)", "Accepted"],
     ["0035", "Break-glass with the offline root", "Accepted"],
     ["0036", "Unmanaged Nebula clients behind a gate", "Accepted"],
     ["0037", "Server nodes are participants of the network", "Accepted"],
@@ -1774,10 +1825,12 @@ rows = [
     ["0071", "Linux packages for end users", "Accepted"],
     ["0072", "The NetworkManager VPN plugin", "Accepted"],
     ["0073", "Declarative configuration, the proposer", "Proposed"],
-    ["0074", "Automatic encrypted backups to targets", "Proposed"],
+    ["0074", "Automatic encrypted backups to targets", "Accepted"],
     ["0075", "OpenTofu provider as a second Go module", "Proposed"],
     ["0076", "The web GUI in the Android app", "Proposed"],
     ["0077", "Consent documents, debug grants", "Proposed"],
+    ["0078", "The credential key in a statement of the voters", "Accepted"],
+    ["0079", "Approval requirements as a ratchet", "Accepted"],
 ]
 ncol = 3
 per = (len(rows) + ncol - 1) // ncol
@@ -1792,8 +1845,8 @@ for i in range(ncol):
 # 17 Open questions
 s = new_slide("Open questions", "plans/06")
 add_text(s, MARGIN, BODY_TOP, Inches(5.9), Inches(5.3), [
-    "!Repository hosting (17)",
-    "Decided: a hosted service at a later stage (ADR-0012). Open: which service.",
+    "!The conference field test (392–394)",
+    "On the branch field-test (plan 49): the probe first.",
     "!The conntrack flaw of Nebula (130)",
     "A firewall reload does not stop a running flow when the next packet goes in the other direction "
     "(ADR-0040, patch 0001).",
@@ -1802,16 +1855,16 @@ add_text(s, MARGIN, BODY_TOP, Inches(5.9), Inches(5.3), [
 ], size=15)
 add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.3), [
     "!All other questions are decided",
-    "351 of 353 questions: the decisions are in the plans and in ADR-0001 to ADR-0077.",
+    "400 of 404 questions: the decisions are in the plans and in ADR-0001 to ADR-0079.",
     "!Ideas",
-    "39 ideas in ideas/ for a later time (ADR-0031); they do not change a decision.",
+    "41 ideas in ideas/ for a later time (ADR-0031); they do not change a decision.",
     "!Next",
-    "Release 0.36: the NetworkManager plugin, MCP parity, no local passwords for IdP users (349–352).",
+    "Release 0.39: macOS (the agent, the tray, a Homebrew tap), then the soft release (plan 48).",
 ], size=15)
 
 # 18 Current state
 s = new_slide("Current state", DATE)
-box(s, MARGIN, BODY_TOP, Inches(3.9), Inches(1.0), ["Phases 1 to 7, Phase 8a", "releases 0.2 to 0.35.1"],
+box(s, MARGIN, BODY_TOP, Inches(3.9), Inches(1.0), ["Phases 1 to 7, Phase 8a", "releases 0.2 to 0.38"],
     fill=TEAL_LIGHT, line=TEAL, size=18)
 add_text(s, MARGIN, BODY_TOP + Inches(1.2), Inches(5.9), Inches(4.3), [
     "!Done",
@@ -1822,17 +1875,17 @@ add_text(s, MARGIN, BODY_TOP + Inches(1.2), Inches(5.9), Inches(4.3), [
     "0.19: presence; 0.21–0.23: OIDC, the edge, SCIM; 0.23.1, 0.24: the fixes of two assessments",
     "0.25: the topology view; 0.25.1: security fixes; 0.26: the backlog of plan 30, new designs; 0.27: the graph of the live paths",
     "0.28: idle limits, direct paths; 0.29: the desktop app; 0.30–0.32: hardening, guided onboarding",
-    "0.33: the user switch, Forget network, webhooks, runbooks, the minimal agent, polkit",
-    "0.34: Linux packages; 0.35: consent documents, the web GUI in the app",
+    "0.33: the user switch, Forget network, webhooks, the minimal agent, polkit",
+    "0.34–0.37: Linux packages, consent documents, NM plugin, backups; 0.38: GitHub, approvals",
     "VM tests, an Android emulator, a browser; signed tarballs, APK and edge image",
 ], size=11)
 add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.4), [
     "!Next steps",
-    "0.36: the NetworkManager plugin (Phase 8a); then FreeBSD (8b), macOS and Windows (8c).",
+    "0.39: macOS; then the soft release (a security round, the install from the public channels).",
     "Exit tests of the phases on real networks and phones; records in plan 14.",
     "!Limits now",
     "Linux and Android only; no independent security audit",
-    "No public upload of releases before the move to GitHub",
+    "No public upload of releases before the soft release (GitHub is private until then)",
 ], size=14)
 
 out = sys.argv[1] if len(sys.argv) > 1 else "magrathea.pptx"
