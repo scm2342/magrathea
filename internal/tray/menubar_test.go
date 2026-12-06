@@ -7,7 +7,8 @@ import (
 )
 
 // TestNotifyArgs (plan 51, ADR-0080): the notification of macOS goes through osascript; the title and the text are
-// arguments of the script, not a part of it (a text from the network can not change the script).
+// arguments of the script, not a part of it (a text from the network can not change the script). The title is that of
+// Linux: it starts with "Magrathea" already.
 func TestNotifyArgs(t *testing.T) {
 	n := Notification{Title: `a "title"`, Body: `x" & do shell script "touch /tmp/p`}
 	args := notifyArgs(n)
@@ -15,7 +16,7 @@ func TestNotifyArgs(t *testing.T) {
 	if strings.Contains(script, n.Title) || strings.Contains(script, "touch") {
 		t.Fatalf("the text is in the script: %q", args)
 	}
-	if !slices.Equal(args[len(args)-2:], []string{"Magrathea: " + n.Title, n.Body}) {
+	if !slices.Equal(args[len(args)-2:], []string{n.Title, n.Body}) {
 		t.Errorf("the arguments: %q", args)
 	}
 }

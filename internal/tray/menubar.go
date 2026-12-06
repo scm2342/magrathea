@@ -15,5 +15,5 @@ func tipText(v View) string {
 // UNUserNotificationCenter). The title and the text are arguments of the script (argv), never a part of it.
 func notifyArgs(n Notification) []string {
 	return []string{"-e", "on run argv", "-e", "display notification (item 2 of argv) with title (item 1 of argv)",
-		"-e", "end run", "Magrathea: " + n.Title, n.Body}
+		"-e", "end run", n.Title, n.Body}
 }
