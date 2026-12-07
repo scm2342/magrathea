@@ -7,6 +7,7 @@ the code of the other projects.
 |------|---------|
 | `patches/nebula/` | The Magrathea patches of Nebula 1.12.0 (`github.com/slackhq/nebula`), in the sequence of their numbers (`patch -p1`). |
 | `nebula` | Not in git: a link to the patched source (or, without Nix, a patched copy). `go.mod` replaces Nebula with it. |
+| `raft-pipeline-deadlock.md` | A bug of `github.com/hashicorp/raft` v1.8.0 without a patch: Magrathea turns the pipeline of the replication off. Not reported upstream yet. |
 
 ## How the patched Nebula gets built
 

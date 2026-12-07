@@ -131,7 +131,9 @@ device features do this, with a quota, a notice and a grace period. Technical de
 
 - **Raft transport**: TLS on the API port with the ALPN protocol `magrathea-raft/1` (one port per node). Both
   sides use the node TLS keys of the current manifest (mutual TLS with pins). A node dials the overlay address of
-  the other node first (Nebula between nodes, 02), and the public endpoint as a fallback.
+  the other node first (Nebula between nodes, 02), and the public endpoint as a fallback. The replication does not
+  use the pipeline of hashicorp/raft: each `AppendEntries` waits for its answer (question 409, a deadlock of v1.8.0,
+  `third_party/raft-pipeline-deadlock.md`).
 - **Write forwarding**: a follower sends the Raft entry (with the original signatures) to the leader through the
   same mTLS connection (RPC `ClusterService.Forward`); the leader applies it and returns the result. The API of
   each node accepts writes.

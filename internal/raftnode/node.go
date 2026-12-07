@@ -139,6 +139,9 @@ func Open(ctx context.Context, cfg Config) (*Node, error) {
 	if trans == nil {
 		addr, trans = raft.NewInmemTransport(addr)
 	}
+	if nt, ok := trans.(*raft.NetworkTransport); ok {
+		trans = noPipeline{nt}
+	}
 
 	exists, err := raft.HasExistingState(w, w, snaps)
 	if err != nil {
@@ -528,4 +531,16 @@ func (n *Node) waitApplied(ctx context.Context, index uint64) error {
 		case <-time.After(5 * time.Millisecond):
 		}
 	}
+}
+
+// noPipeline is the network transport without the pipeline of the replication: Raft then sends each AppendEntries and
+// waits for the answer. In hashicorp/raft v1.8.0 the sender of the pipeline can block forever after its decoder
+// stops (a stale term or a rejected entry): the follower then gets no more entries, and the shutdown of the leader
+// hangs (third_party/raft-pipeline-deadlock.md). The embedded pointer keeps the other interfaces of the transport
+// (WithClose, WithPreVote).
+type noPipeline struct{ *raft.NetworkTransport }
+
+// AppendEntriesPipeline refuses the pipeline; Raft uses the normal replication.
+func (noPipeline) AppendEntriesPipeline(raft.ServerID, raft.ServerAddress) (raft.AppendPipeline, error) {
+	return nil, raft.ErrPipelineReplicationNotSupported
 }

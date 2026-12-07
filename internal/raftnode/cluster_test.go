@@ -26,6 +26,7 @@ type peers struct {
 	mu    sync.Mutex
 	pins  map[string][]byte
 	addrs map[string]string
+	log   io.Writer // the log of Raft of all nodes; nil: no log
 }
 
 func (p *peers) NodeOfPin(pin []byte) (string, bool) {
@@ -104,10 +105,14 @@ func startClusterNodeIn(t *testing.T, p *peers, refuse map[string]bool, id, dir 
 	quietLog := slog.New(slog.NewTextHandler(io.Discard, nil))
 	mux := cluster.Listen(l, tlspin.ServerConfig(cert), refusing{p, refuse}, quietLog)
 	d := &cluster.Dialer{Cert: cert, Peers: p}
+	raftLog := io.Writer(io.Discard)
+	if p.log != nil {
+		raftLog = p.log
+	}
 	trans := raft.NewNetworkTransportWithConfig(&raft.NetworkTransportConfig{Stream: mux.StreamLayer(d), MaxPool: 3,
 		Timeout: 5 * time.Second, ServerAddressProvider: cluster.IDProvider{}})
 	n, err := Open(ctx, Config{NodeID: id, DataDir: dir, FSM: f, DB: db, Bootstrap: bootstrap, Join: join,
-		LogOutput: io.Discard, Transport: trans, Tune: fast,
+		LogOutput: raftLog, Transport: trans, Tune: fast,
 		Forward: func(ctx context.Context, leader string, entry []byte) (fsm.Result, error) {
 			r, err := d.Forward(ctx, leader, entry)
 			if err == nil && r.Error != "" {
