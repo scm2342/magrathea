@@ -1421,3 +1421,9 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
 408. ~~The long tests in the gate of the soft release~~ (48 §6; it changes question 359): **Decision (2026-12-07, the
      owner):** `fuzz-long` and `vm-test chaos` are not a condition of the soft release; they are conditions of the
      releases from 1.0 on (release/README.md). The owner can run them before.
+409. ~~The deadlock of the Raft pipeline~~ (07, 23; third_party/raft-pipeline-deadlock.md): in hashicorp/raft v1.8.0
+     the sender of the pipeline of the replication can block forever after its decoder stops; the follower then gets
+     no new entries, and the shutdown of the leader hangs. The check found it in a unit test. **Decision (2026-12-07,
+     the owner):** the patch release 0.39.1 before the soft release, made on `main`: Magrathea turns the pipeline off
+     (Raft then sends each `AppendEntries` and waits for the answer), and a bug report in `third_party/` keeps the
+     bug for a later report upstream.
