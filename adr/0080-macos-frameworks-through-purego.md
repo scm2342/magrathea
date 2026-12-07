@@ -1,6 +1,6 @@
 # ADR-0080: The frameworks of macOS through purego: the tray and the keychain
 
-- Status: Accepted
+- Status: Accepted; the keys: superseded by ADR-0081
 - Date: 2026-12-06
 
 ## Context

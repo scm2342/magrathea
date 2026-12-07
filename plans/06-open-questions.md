@@ -1413,3 +1413,8 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      file of root on the same disk): it protects against a copy of the state folder, not of the whole disk.
      **Recommendation:** the keychain in 0.39 after the tray, with the limit in the documentation. **Decision
      (2026-12-06, the owner):** the recommendation.
+407. ~~The keychain and the update on macOS~~ (51, ADR-0081): level C found that an update stops the device (macOS
+     gives the items only to the binary that made them; a binary without a signature of Apple changes at each
+     version). **Recommendation:** the device keys as files, as on Alpine, until a binary with a Developer ID; not
+     `/usr/bin/security` in the access list (each local user could read the keys). Alternative: the old binary gives
+     the trust to the new one at each update. **Decision (2026-12-07, the owner):** the recommendation.

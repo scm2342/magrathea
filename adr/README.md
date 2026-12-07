@@ -83,4 +83,5 @@ Each important decision has an ADR. Refer to ADR-0001 for the rules. Use `templa
 | [ADR-0077](0077-consent-documents-and-debug-grants.md) | Consent documents, the gate, and debug sessions under a grant | Proposed |
 | [ADR-0078](0078-the-credential-key-in-a-statement-of-the-voters.md) | The credential key in a statement of the voters (S-157) | Accepted |
 | [ADR-0079](0079-approval-requirements-as-a-ratchet.md) | Approval requirements for each risk class, as a ratchet | Accepted |
-| [ADR-0080](0080-macos-frameworks-through-purego.md) | The frameworks of macOS through purego: the tray and the keychain | Accepted |
+| [ADR-0080](0080-macos-frameworks-through-purego.md) | The frameworks of macOS through purego: the tray and the keychain | Accepted; the keys: superseded by ADR-0081 |
+| [ADR-0081](0081-macos-device-keys-as-files.md) | The device keys of macOS as files until a signed binary | Accepted |
