@@ -5,6 +5,13 @@ of the security reviews and their fixes are in [plan 30](plans/30-security-fixes
 [plan 05](plans/05-roadmap.md). There is no promise of compatibility before release 1.0. Each release migrates the
 state of the server nodes automatically; an older binary refuses a newer state.
 
+## 0.39.1
+
+- The server nodes no longer use the pipeline of the Raft replication. In hashicorp/raft v1.8.0 the leader could
+  stop the replication to a follower for all time (the follower then got no new changes), and the stop of that
+  leader did not end. Now the leader sends each batch of entries and waits for the answer.
+- The table of `sudo magrathea uninstall` on macOS names all the files that it removes.
+
 ## 0.39.0
 
 - macOS as a device (plan 51): the binaries for arm64 and amd64 (also the minimal build) in the release, and a

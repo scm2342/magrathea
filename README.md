@@ -61,7 +61,7 @@ Magrathea is not a good fit when:
 
 ## Status
 
-- **Release 0.39.0.** Linux (CLI, TUI, web GUI, tray, MCP), Android, and macOS as a device (not signed by Apple;
+- **Release 0.39.1.** Linux (CLI, TUI, web GUI, tray, MCP), Android, and macOS as a device (not signed by Apple;
   no exit node). Packages for Debian, Ubuntu, Fedora and Alpine; server nodes and the edge as packages; automatic
   encrypted backups; approval requirements for each risk class. The changes of each release are in the
   [changelog](CHANGELOG.md), the roadmap in [plan 05](plans/05-roadmap.md). There is no promise of compatibility
