@@ -69,6 +69,8 @@ has() {
   out=$("$@" 2>&1)
   grep -q -- "$want" <<<"$out"
 }
+# The status through the agent socket: "Device:      <name> (<id>), network <net>, state active".
+is_joined() { has ", state active" magrathea status; }
 nebula_runs() { has "Nebula:      running" magrathea status; }
 nebula_stopped() { ! nebula_runs; }
 start_tray() {
@@ -106,7 +108,7 @@ if has /Library/Magrathea/bin cat /etc/paths.d/magrathea; then pass "/etc/paths.
 
 step "2. The tray before the join"
 joined=0
-if has "State:       active" magrathea status; then
+if is_joined; then
   joined=1
   say "this Mac is joined already: the join through the tray is not tested"
 fi
@@ -119,12 +121,14 @@ if [ "$joined" -eq 0 ]; then
   say "Make an invitation for this Mac on another device of yours: \"Add a device\" in the web GUI, the TUI or the"
 say "Android app (the MGJ1: text or the join link), or: magrathea admin token create -user <you> -out mac.mgjoin."
   pause "Then click 'Join a network…' in the menu of the icon, and join in the browser page that opens."
-  if wait_for 120 has "State:       active" magrathea status; then pass "the Mac is joined"; else
+  say "waiting up to 120 seconds for the join"
+  if wait_for 120 is_joined; then pass "the Mac is joined"; else
     fail "the Mac is not joined"; magrathea status; exit 1
   fi
 else
   skip "the join through the tray (joined already)"
 fi
+say "waiting up to 60 seconds for Nebula"
 if wait_for 60 nebula_runs; then pass "Nebula runs"; else fail "Nebula does not run"; magrathea status; fi
 
 step "4. The keys in the keychain"
@@ -144,9 +148,11 @@ ask "The web GUI of Magrathea opened in the browser?"
 
 step "6. Disconnect and connect"
 pause "Click 'Disconnect' in the menu."
+say "waiting up to 30 seconds for the stop of Nebula"
 if wait_for 30 nebula_stopped; then pass "disconnect through the tray"; else fail "Nebula still runs after Disconnect"; fi
 ask "The icon shows 'disconnected', and the menu has 'Connect' instead of 'Disconnect'?"
 pause "Click 'Connect' in the menu."
+say "waiting up to 60 seconds for Nebula"
 if wait_for 60 nebula_runs; then pass "connect through the tray"; else fail "Nebula does not run after Connect"; fi
 
 step "7. The overlay network"
