@@ -287,7 +287,7 @@ func statusFromSocket(path string, stdout io.Writer, peers bool) (int, bool) {
 		fmt.Fprintf(stdout, "Nebula:      not running (%s)\n", st.GetNebulaError())
 	}
 	if d := st.GetDns(); d != nil {
-		fmt.Fprintf(stdout, "DNS:         %s %s\n", d.GetMode(), d.GetReason())
+		fmt.Fprintf(stdout, "DNS:         %s\n", socketDNSLine(d))
 	}
 	return 0, true
 }
@@ -472,4 +472,13 @@ func peerTable(out io.Writer, ts []*localv1.LocalTunnel) {
 		}
 		fmt.Fprintf(out, "  %-32s %-28s %s\n", name, strings.Join(t.GetOverlayAddresses(), " "), path)
 	}
+}
+
+// socketDNSLine is the DNS line of the status through the agent socket: the mode, and the reason in brackets (as
+// dnsLine).
+func socketDNSLine(d *localv1.LocalDNS) string {
+	if r := d.GetReason(); r != "" {
+		return d.GetMode() + " (" + r + ")"
+	}
+	return d.GetMode()
 }

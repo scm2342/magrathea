@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"google.golang.org/protobuf/proto"
 )
@@ -95,5 +96,21 @@ func TestEntitlementsLine(t *testing.T) {
 	}
 	if l := entitlementsLine(dir, 2); l != "" {
 		t.Errorf("three voters: %q", l)
+	}
+}
+
+// TestSocketDNSLine: the DNS line of the status through the agent socket has no space at the end when there is no
+// reason (seen on the Mac in level C, plan 51).
+func TestSocketDNSLine(t *testing.T) {
+	for _, c := range []struct {
+		d    *localv1.LocalDNS
+		want string
+	}{
+		{&localv1.LocalDNS{Mode: "split"}, "split"},
+		{&localv1.LocalDNS{Mode: "off", Reason: "no dns.json"}, "off (no dns.json)"},
+	} {
+		if got := socketDNSLine(c.d); got != c.want {
+			t.Errorf("socketDNSLine(%v) = %q, want %q", c.d, got, c.want)
+		}
 	}
 }
