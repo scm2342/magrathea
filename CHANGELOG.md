@@ -5,6 +5,22 @@ of the security reviews and their fixes are in [plan 30](plans/30-security-fixes
 [plan 05](plans/05-roadmap.md). There is no promise of compatibility before release 1.0. Each release migrates the
 state of the server nodes automatically; an older binary refuses a newer state.
 
+## 0.39.0
+
+- macOS as a device (plan 51): the binaries for arm64 and amd64 (also the minimal build) in the release, and a
+  formula for Homebrew. `sudo magrathea install` starts the launchd daemon `org.magrathea.service`
+  (`magrathea service`: the agent as the user `_magrathea`, Nebula as root); `magrathea join` joins through the
+  running agent; the overlay DNS through `/etc/resolver`; the agent socket for the administrators of the Mac. The
+  tray is an icon in the menu bar (`-install-autostart` writes a LaunchAgent). Tested on one Mac with Apple silicon.
+- macOS has no exit node and no kill switch (question 405): the device says it in `magrathea exit` and `status`,
+  and the review of a change that gives a Mac an exit mode or the DNS mode full warns.
+- The device keys of macOS are plain files (ADR-0081): the system keychain stopped the device at each update,
+  because a binary without a signature of Apple changes its identity for macOS. The keychain comes back with a
+  signed binary.
+- The tray: `magrathea tray -remove-autostart`; the NetworkManager plugin supports private connections
+  (NetworkManager 1.58); the user unit of the tray on NixOS finds `xdg-open` and the browser of the user.
+- `magrathea status` through the agent socket shows the DNS line as with the files.
+
 ## 0.38.0
 
 - The project files for GitHub: the fast checks of each change (the build, the unit tests, the lint, `govulncheck`),

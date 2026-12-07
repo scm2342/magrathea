@@ -49,11 +49,12 @@ SR-2026-12-04b); the patch release 0.35.1 on the branch `release-0.35` (the Andr
 the users of an IdP, questions 349 to 352; the fixes of SR-2026-12-05); release 0.37 (plan 48 §3: plan 42 steps h and i,
 the packages magrathea-server and magrathea-edge; plan 44, the automatic backups, ADR-0074; the fixes of
 SR-2026-12-05b); release 0.38 (the hosting on GitHub; S-157, the credential key statement, ADR-0078; plan 50, the
-approval requirements, ADR-0079; the fixes of SR-2026-12-06)**
-(Linux: CLI, TUI, web GUI and MCP; Android: the app in `android/` with the Go core in `mobile/`). The exit tests
-of Phases 1 to 6 run on a real network and on phones.
-Next: the other platforms of Phase 8 (8b FreeBSD; 8c macOS and Windows); the self-update (plan 42 step g) has no
-release yet. The parts of Phase 7 that moved out are IDEA-0022 to IDEA-0024.
+approval requirements, ADR-0079; the fixes of SR-2026-12-06); release 0.39 (macOS as a device, plan 51: the
+launchd daemon, the tray in the menu bar, no exit node; ADR-0080, ADR-0081)**
+(Linux: CLI, TUI, web GUI and MCP; Android: the app in `android/` with the Go core in `mobile/`; macOS: a device).
+The exit tests of Phases 1 to 6 run on a real network and on phones.
+Next: the soft release (plan 48); then the other platforms of Phase 8 (8b FreeBSD; 8c Windows); the self-update
+(plan 42 step g) has no release yet. The parts of Phase 7 that moved out are IDEA-0022 to IDEA-0024.
 
 ## Layout
 

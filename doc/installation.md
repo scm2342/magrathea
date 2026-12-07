@@ -5,7 +5,7 @@ the installation, refer to [Getting started](getting-started.md) or [Server node
 
 ## Requirements
 
-- Linux, or macOS for a device (not tested on a Mac yet; refer to [macOS](#macos)). On Linux: with systemd for the
+- Linux, or macOS for a device (refer to [macOS](#macos)). On Linux: with systemd for the
   permanent installation; `magrathea up` operates without systemd. The encrypted device
   keys need systemd 250 or later (`systemd-creds`); with an older systemd, `magrathea
   install` installs the device units without them. The tests run on
@@ -36,7 +36,7 @@ the installation, refer to [Getting started](getting-started.md) or [Server node
 | **NixOS module** | NixOS hosts | yes | `services.magrathea.server.enable` or `services.magrathea.agent.enable` |
 | **systemd installation** | other Linux hosts that must always be connected; server nodes without a package | yes | `sudo magrathea install [-server]` |
 | **`magrathea up`** | one user on a laptop, a test; no installation, no systemd | no | `sudo magrathea up` |
-| **macOS** | a Mac as a device (not tested yet) | yes | from the release, then `sudo ./magrathea install` |
+| **macOS** | a Mac as a device | yes | from the release, then `sudo ./magrathea install` |
 
 All of them run the same two processes: Nebula and the Magrathea process (refer to [Concepts](concepts.md)). No
 daemon runs as root: Nebula has only `CAP_NET_ADMIN`, the agent and the node have only `CAP_NET_BIND_SERVICE` (the
@@ -210,8 +210,9 @@ node on a host with the package is not tested.
 
 ## macOS
 
-A Mac can be a device (not a server node of a network in use). Not tested on a Mac yet: the code compiles for macOS
-and the parts that do not need a Mac have unit tests.
+A Mac can be a device (not a server node of a network in use). Tested on one Mac with Apple silicon (macOS 27): the
+installation, the join, the tray, the overlay network and DNS. Not tested: an Intel Mac, and the download through a
+browser (Gatekeeper).
 
 ```sh
 grep ' magrathea-<version>-darwin-arm64.tar.gz$' SHA256SUMS | shasum -a 256 -c   # after the check of the signature

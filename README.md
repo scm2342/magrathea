@@ -53,18 +53,20 @@ Magrathea is not a good fit when:
 
 - you need a mature, supported product. Use plain Nebula with your own tools, a managed Nebula service, or a
   mature mesh VPN (for example Tailscale, Headscale or NetBird);
-- you need clients for macOS, Windows or iOS. Magrathea has managed clients for Linux and Android only. Devices
+- you need clients for Windows or iOS, or a signed client for macOS with an exit node. Magrathea has managed clients
+  for Linux, Android and macOS (a device without an exit node; the binary has no signature of Apple). Devices
   with a plain Nebula (for example Mobile Nebula on iOS) can join as *unmanaged* devices, with less automation;
 - you need an independent security audit, a large community, or a guarantee of support and updates;
 - you need a management web service on the internet: the web GUI runs only on the local device.
 
 ## Status
 
-- **Release 0.38.0.** Linux (CLI, TUI, web GUI, tray, MCP) and Android. Packages for Debian, Ubuntu, Fedora and
-  Alpine; server nodes and the edge as packages; automatic encrypted backups; approval requirements for each risk
-  class. The changes of each release are in the [changelog](CHANGELOG.md), the roadmap in
-  [plan 05](plans/05-roadmap.md). There is no promise of compatibility before release 1.0. Each release migrates the
-  state of the server nodes automatically; an older binary refuses a newer state.
+- **Release 0.39.0.** Linux (CLI, TUI, web GUI, tray, MCP), Android, and macOS as a device (not signed by Apple;
+  no exit node). Packages for Debian, Ubuntu, Fedora and Alpine; server nodes and the edge as packages; automatic
+  encrypted backups; approval requirements for each risk class. The changes of each release are in the
+  [changelog](CHANGELOG.md), the roadmap in [plan 05](plans/05-roadmap.md). There is no promise of compatibility
+  before release 1.0. Each release migrates the state of the server nodes automatically; an older binary refuses a
+  newer state.
 - **Who makes it.** One maintainer, with an AI coding agent: the agent writes most of the code, the tests and the
   documentation, under the direction and the decisions of the maintainer (`Co-Authored-By` in the git history).
   There is no team, no company, and no service level.
