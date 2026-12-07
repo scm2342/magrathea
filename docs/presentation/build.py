@@ -13,7 +13,7 @@ from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.oxml.ns import qn
 from pptx.util import Emu, Inches, Pt
 
-DATE = "2026-12-06"
+DATE = "2026-12-07"
 FONT = "Liberation Sans"
 MONO = "Liberation Mono"
 
@@ -236,7 +236,7 @@ add_text(s, MARGIN, Inches(2.0), W - 2 * MARGIN, Inches(1.4), ["Magrathea"], siz
 add_text(s, MARGIN, Inches(3.3), W - 2 * MARGIN, Inches(1.0),
          ["A distributed management system for Nebula networks"], size=26, color=SAND, bullets=False)
 add_text(s, MARGIN, Inches(4.9), W - 2 * MARGIN, Inches(1.2),
-         ["Concept, plan and setup", f"Status: Phases 1 to 7 and 8a (releases 0.2 to 0.38) – {DATE}"], size=18, color=WHITE, bullets=False)
+         ["Concept, plan and setup", f"Status: Phases 1 to 7, 8a and macOS (releases 0.2 to 0.39) – {DATE}"], size=18, color=WHITE, bullets=False)
 _slide_no += 1
 
 # 2 Problem
@@ -1719,6 +1719,26 @@ add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
     'VM test governance (the approval table, a lowering, cancel); upgrade test from 0.37',
 ], size=13)
 
+s = new_slide('macOS as a device: 0.39', 'plan 51, ADR-0080, 0081')
+table(s, MARGIN, BODY_TOP, Inches(6.3), ["Part", 'Release 0.39'], [
+    ['Service', 'launchd daemon: the agent as _magrathea, Nebula as root'],
+    ['Join', 'through the running agent; the tray or the CLI'],
+    ['DNS', '/etc/resolver/<zone>; the stub resolver on port 15353'],
+    ['Tray', 'the menu bar through purego (no cgo); a LaunchAgent'],
+    ['Limits', 'no exit node, no kill switch; not signed by Apple'],
+    ['Keys', 'plain files: the keychain stopped each update (ADR-0081)'],
+], [1.5, 4.8], size=12, row_h=0.6, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: TEAL_LIGHT, 3: TEAL_LIGHT, 4: TEAL_LIGHT, 5: TEAL_LIGHT, 6: TEAL_LIGHT})
+add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
+    '!Tests on the Mac',
+    'A: the unit tests on the Mac (a Nix builder)',
+    'B: as root, a test network on the Mac: install, join, ping, DNS, update, removal',
+    'C: the owner in the desktop session: the tray, the join, the notifications',
+    '!Found on the Mac',
+    'The socket group, port 53, the second install, the keychain at an update',
+    '!Next',
+    'A Developer ID: the keychain, notarization; then the exit node (pf)',
+], size=13)
+
 # 15 Roadmap
 s = new_slide("Roadmap", "plans/05")
 phases = [
@@ -1730,7 +1750,7 @@ phases = [
     ("5", "Android", "0.10 the Android client"),
     ("6", "Frontends", "0.11 web GUI, 0.12 passkeys, 0.16 GUI admin, 0.17 app, debug"),
     ("7", "Public + OIDC", "0.21 OIDC, 0.22 the edge, 0.23 SCIM"),
-    ("8", "Other platforms", "8a Linux: 0.34–0.37 packages, 0.36 NM; 0.39 macOS; then Windows, FreeBSD"),
+    ("8", "Other platforms", "8a Linux: 0.34–0.37 packages, 0.36 NM; 0.39 macOS ✓; then FreeBSD, Windows"),
     ("9", "Hardening", "TPM/HSM, external review"),
 ]
 cols = 5
@@ -1745,7 +1765,7 @@ for i, (n, name, desc) in enumerate(phases):
     box(s, x, yy, bw, bh, [f"Phase {n}" + (" ✓" if done else (" – next" if n == "8" else "")), name, desc],
         fill=fill, line=line, size=15)
 add_text(s, MARGIN, BODY_TOP + Inches(4.4), W - 2 * MARGIN, Inches(0.9), [
-    "Security (plan 30): 0.13, 0.14, 0.17.1, 0.18, 0.20, 0.23.1, 0.24, 0.25.1, 0.26, 0.30–0.38 ✓. 0.33 ✓ webhooks; 0.35 ✓ consent documents; 0.37 ✓ backups; 0.38 ✓ GitHub, approvals. Next: 0.39 macOS, then the soft release.",
+    "Security (plan 30): 0.13, 0.14, 0.17.1, 0.18, 0.20, 0.23.1, 0.24, 0.25.1, 0.26, 0.30–0.38 ✓. 0.33 ✓ webhooks; 0.35 ✓ consent documents; 0.37 ✓ backups; 0.38 ✓ GitHub, approvals; 0.39 ✓ macOS. Next: the soft release.",
     "Later: MDM investigation (ADR-0018). Delayed until purchase: notarized macOS .pkg, signed MSI + winget, Google Play, iOS (ADR-0011)."],
     size=14, color=GREY, bullets=False)
 
@@ -1831,6 +1851,8 @@ rows = [
     ["0077", "Consent documents, debug grants", "Proposed"],
     ["0078", "The credential key in a statement of the voters", "Accepted"],
     ["0079", "Approval requirements as a ratchet", "Accepted"],
+    ["0080", "macOS frameworks through purego", "Accepted"],
+    ["0081", "macOS device keys as files", "Accepted"],
 ]
 ncol = 3
 per = (len(rows) + ncol - 1) // ncol
@@ -1855,16 +1877,16 @@ add_text(s, MARGIN, BODY_TOP, Inches(5.9), Inches(5.3), [
 ], size=15)
 add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.3), [
     "!All other questions are decided",
-    "400 of 404 questions: the decisions are in the plans and in ADR-0001 to ADR-0079.",
+    "403 of 407 questions: the decisions are in the plans and in ADR-0001 to ADR-0081.",
     "!Ideas",
     "41 ideas in ideas/ for a later time (ADR-0031); they do not change a decision.",
     "!Next",
-    "Release 0.39: macOS (the agent, the tray, a Homebrew tap), then the soft release (plan 48).",
+    "The soft release (plan 48): a security round, the install from the public channels.",
 ], size=15)
 
 # 18 Current state
 s = new_slide("Current state", DATE)
-box(s, MARGIN, BODY_TOP, Inches(3.9), Inches(1.0), ["Phases 1 to 7, Phase 8a", "releases 0.2 to 0.38"],
+box(s, MARGIN, BODY_TOP, Inches(3.9), Inches(1.0), ["Phases 1 to 7, 8a, macOS", "releases 0.2 to 0.39"],
     fill=TEAL_LIGHT, line=TEAL, size=18)
 add_text(s, MARGIN, BODY_TOP + Inches(1.2), Inches(5.9), Inches(4.3), [
     "!Done",
@@ -1876,15 +1898,15 @@ add_text(s, MARGIN, BODY_TOP + Inches(1.2), Inches(5.9), Inches(4.3), [
     "0.25: the topology view; 0.25.1: security fixes; 0.26: the backlog of plan 30, new designs; 0.27: the graph of the live paths",
     "0.28: idle limits, direct paths; 0.29: the desktop app; 0.30–0.32: hardening, guided onboarding",
     "0.33: the user switch, Forget network, webhooks, the minimal agent, polkit",
-    "0.34–0.37: Linux packages, consent documents, NM plugin, backups; 0.38: GitHub, approvals",
+    "0.34–0.37: Linux packages, consent documents, NM plugin, backups; 0.38: GitHub, approvals; 0.39: macOS",
     "VM tests, an Android emulator, a browser; signed tarballs, APK and edge image",
 ], size=11)
 add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.4), [
     "!Next steps",
-    "0.39: macOS; then the soft release (a security round, the install from the public channels).",
+    "The soft release (a security round, the install from the public channels).",
     "Exit tests of the phases on real networks and phones; records in plan 14.",
     "!Limits now",
-    "Linux and Android only; no independent security audit",
+    "Linux, Android, macOS (a device, not signed); no independent security audit",
     "No public upload of releases before the soft release (GitHub is private until then)",
 ], size=14)
 
