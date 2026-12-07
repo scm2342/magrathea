@@ -2,8 +2,11 @@ package main
 
 import (
 	"encoding/xml"
+	"errors"
+	"fmt"
 	"strings"
 	"testing"
+	"time"
 )
 
 // TestLaunchdPlist (plan 51 §2): the daemon runs the copy of the binary in the folder of root with `service`, at the
@@ -77,5 +80,61 @@ func TestDarwinUser(t *testing.T) {
 		if !strings.Contains(text, want) {
 			t.Errorf("no %q in\n%s", want, text)
 		}
+	}
+}
+
+// fakeLaunchd is launchctl for restartDaemon: after bootout, the job stays loaded for `lingers` more queries (launchd
+// stops the supervisor and its children first); bootstrap of a loaded job fails as on macOS ("Bootstrap failed: 5").
+type fakeLaunchd struct {
+	loaded  bool
+	lingers int
+	calls   []string
+}
+
+func (f *fakeLaunchd) run(name string, args ...string) ([]byte, error) {
+	f.calls = append(f.calls, strings.Join(append([]string{name}, args...), " "))
+	switch args[0] {
+	case "bootout":
+		if !f.loaded {
+			return nil, errors.New("not loaded")
+		}
+		f.lingers--
+		if f.lingers < 0 {
+			f.loaded = false
+		}
+		return nil, nil
+	case "print":
+		if !f.loaded {
+			return nil, errors.New("could not find service")
+		}
+		f.lingers--
+		if f.lingers < 0 {
+			f.loaded = false
+		}
+		return []byte("state = running"), nil
+	case "bootstrap":
+		if f.loaded {
+			return nil, errors.New("Bootstrap failed: 5: Input/output error")
+		}
+		f.loaded = true
+		return nil, nil
+	}
+	return nil, fmt.Errorf("unexpected %v", args)
+}
+
+// TestRestartDaemon (plan 51, level C): a second `magrathea install` (an update) waits until launchd removed the old
+// job, then loads the new one; the first installation loads it directly.
+func TestRestartDaemon(t *testing.T) {
+	for _, f := range []*fakeLaunchd{{loaded: true, lingers: 2}, {loaded: false}} {
+		if err := restartDaemon(f.run, func(time.Duration) {}); err != nil {
+			t.Fatalf("restartDaemon: %v (the calls: %q)", err, f.calls)
+		}
+		if !f.loaded {
+			t.Errorf("the job is not loaded (the calls: %q)", f.calls)
+		}
+	}
+	stuck := &fakeLaunchd{loaded: true, lingers: 1 << 30}
+	if err := restartDaemon(stuck.run, func(time.Duration) {}); err == nil {
+		t.Error("no error while the old job stays loaded")
 	}
 }

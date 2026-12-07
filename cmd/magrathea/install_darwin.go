@@ -118,9 +118,8 @@ func installMain(fs *flag.FlagSet, x cmdIO) func() int {
 		if err := generation.WriteFileAtomic(launchdPlist, launchdPlistFile(*binDir), 0o644); err != nil {
 			return fail(err)
 		}
-		// A new binary or plist: stop the old daemon first (an error: it did not run).
-		_, _ = darwinRun("launchctl", "bootout", "system/"+launchdLabel)
-		if _, err := darwinRun("launchctl", "bootstrap", "system", launchdPlist); err != nil {
+		// A new binary or plist: stop the old daemon first.
+		if err := restartDaemon(darwinRun, time.Sleep); err != nil {
 			return fail(err)
 		}
 		fmt.Fprintf(stdout, "installed: %s runs %s service (the log: %s)\n", launchdLabel, target, darwinLog)

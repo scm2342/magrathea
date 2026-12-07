@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // The installation of macOS (plan 51 §2): one launchd daemon runs `magrathea service`, the root supervisor. The
@@ -147,4 +148,22 @@ func trayAgentPlist(program string, args []string) []byte {
 </dict>
 </plist>
 `)
+}
+
+// restartDaemon stops the old job of the daemon and loads the plist again (a first installation, or an update). launchd
+// removes a job some time after bootout (the supervisor stops the agent and Nebula first), and a bootstrap of a job that
+// is still loaded fails ("Bootstrap failed: 5"): wait until `launchctl print` does not find it, up to one minute.
+func restartDaemon(run func(name string, args ...string) ([]byte, error), sleep func(time.Duration)) error {
+	_, _ = run("launchctl", "bootout", "system/"+launchdLabel) // an error: it did not run
+	for i := 0; ; i++ {
+		if _, err := run("launchctl", "print", "system/"+launchdLabel); err != nil {
+			break // not loaded
+		}
+		if i == 120 {
+			return fmt.Errorf("launchd did not remove the old job %s in one minute", launchdLabel)
+		}
+		sleep(500 * time.Millisecond)
+	}
+	_, err := run("launchctl", "bootstrap", "system", launchdPlist)
+	return err
 }
