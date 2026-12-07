@@ -6,12 +6,8 @@ import (
 	"fmt"
 	"os"
 	"os/user"
-	"path/filepath"
 	"strconv"
 	"syscall"
-
-	"github.com/scm2342/magrathea/internal/generation"
-	"github.com/scm2342/magrathea/internal/keychain"
 )
 
 // The capabilities of Linux: macOS has none (the children get only their user).
@@ -40,25 +36,11 @@ func serviceSocketDir(uint32) (uint32, os.FileMode, error) {
 	return uint32(gid), 0o750, err
 }
 
-// serviceKeys reads the two wrapping keys of the device keys from the system keychain (ADR-0080; made the first
-// time): agent-key and nebula-key for the agent, nebula-key for Nebula. The file key-protection says "keychain" for the
-// posture report. The agent encrypts plain keys of an earlier installation itself.
+// serviceKeys: no wrapping keys on macOS (ADR-0081): the device keys are files of mode 0600, as on Alpine, until a
+// signed binary can use the system keychain across updates. A state of a test build with the keychain is refused.
 func serviceKeys(dir string) (agent, nebula []byte, err error) {
-	signing, err := keychain.Key(keychainService, "agent-key", 32)
-	if err != nil {
-		return nil, nil, err
-	}
-	if nebula, err = keychain.Key(keychainService, "nebula-key", 32); err != nil {
-		return nil, nil, err
-	}
-	if err := generation.WriteFileAtomic(filepath.Join(dir, "key-protection"), []byte("keychain\n"), 0o644); err != nil {
-		return nil, nil, err
-	}
-	return append(signing, nebula...), nebula, nil
+	return nil, nil, keychainState(dir)
 }
-
-// keychainService is the service of the items of the system keychain.
-const keychainService = "org.magrathea.service"
 
 // serviceNebulaCred is the user of Nebula on macOS: root with the group _magrathea. A utun device and its routes need
 // root; macOS has no capability as CAP_NET_ADMIN (plan 51 §2, the conflict of ADR-0002).

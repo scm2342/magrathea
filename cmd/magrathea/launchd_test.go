@@ -4,6 +4,8 @@ import (
 	"encoding/xml"
 	"errors"
 	"fmt"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -136,5 +138,61 @@ func TestRestartDaemon(t *testing.T) {
 	stuck := &fakeLaunchd{loaded: true, lingers: 1 << 30}
 	if err := restartDaemon(stuck.run, func(time.Duration) {}); err == nil {
 		t.Error("no error while the old job stays loaded")
+	}
+}
+
+// TestKeychainState (ADR-0081): a state whose keys a build with the keychain encrypted gets a clear error; a state
+// without the file or with the protection none starts.
+func TestKeychainState(t *testing.T) {
+	dir := t.TempDir()
+	if err := keychainState(dir); err != nil {
+		t.Fatalf("no file: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "key-protection"), []byte("none\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := keychainState(dir); err != nil {
+		t.Fatalf("none: %v", err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "key-protection"), []byte("keychain\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := keychainState(dir); err == nil || !strings.Contains(err.Error(), "uninstall -purge") {
+		t.Fatalf("keychain: %v", err)
+	}
+}
+
+// TestCommandLink (plan 51): install links the command into a folder of the PATH when the name is free or is its own
+// link; it does not replace a file of another program (Homebrew on an Intel Mac); uninstall removes only its own link.
+func TestCommandLink(t *testing.T) {
+	dir := t.TempDir()
+	target := filepath.Join(dir, "bin", "magrathea")
+	link := filepath.Join(dir, "local", "bin", "magrathea")
+	for range 2 { // the second install keeps it
+		if err := linkCommand(link, target); err != nil {
+			t.Fatal(err)
+		}
+		if got, err := os.Readlink(link); err != nil || got != target {
+			t.Fatalf("the link: %q, %v", got, err)
+		}
+	}
+	if !unlinkCommand(link, target) {
+		t.Error("its own link stays")
+	}
+	if _, err := os.Lstat(link); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the link stays: %v", err)
+	}
+	// Another program has the name: install and uninstall keep it.
+	if err := os.Symlink("/opt/other/magrathea", link); err != nil {
+		t.Fatal(err)
+	}
+	if err := linkCommand(link, target); err == nil {
+		t.Error("no message for the link of another program")
+	}
+	if unlinkCommand(link, target) {
+		t.Error("uninstall removed the link of another program")
+	}
+	if got, _ := os.Readlink(link); got != "/opt/other/magrathea" {
+		t.Errorf("the link of another program changed: %q", got)
 	}
 }

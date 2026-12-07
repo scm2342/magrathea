@@ -22,7 +22,7 @@ confirm, and the keys never leave the device.
 |----------|---------|
 | Your devices | the name, the overlay addresses, the state, the groups, the end of the certificates |
 | Which devices are connected | "online via n1" or "seen 3h ago": a server node saw a tunnel or the agent (the admins can turn it off). Only the newest time, no history. |
-| The posture report | the platform, the agent version, the client settings that you changed, the advanced mode, how your device keeps its keys (the TPM, the host key, the macOS keychain, plain files or the Android Keystore), and on Android the switches "Always-on VPN" and "Block connections without VPN" |
+| The posture report | the platform, the agent version, the client settings that you changed, the advanced mode, how your device keeps its keys (the TPM, the host key, plain files or the Android Keystore), and on Android the switches "Always-on VPN" and "Block connections without VPN" |
 | Your documents | which version of each document of the network you accepted or withdrew, when, and on which device, with the signature of that device ([Documents](documents.md)) |
 | The audit log | your logins, your changes and approvals, with the time |
 | The public addresses | the lighthouses (the server nodes) see the internet address of each device, as in each Nebula network |

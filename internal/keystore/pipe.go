@@ -9,7 +9,7 @@ import (
 )
 
 // KeysFDEnv names the descriptor of the inherited pipe with the wrapping keys (plan 51, ADR-0080): the root
-// supervisor of macOS reads them from the keychain and gives them to its children, as systemd gives credentials.
+// supervisor can give them to its children, as systemd gives credentials (macOS had the keychain; ADR-0081: none now).
 const KeysFDEnv = "MAGRATHEA_KEYS_FD"
 
 // PassKeys gives keys to the command c through a new pipe: the keys are in the pipe before the start, and the

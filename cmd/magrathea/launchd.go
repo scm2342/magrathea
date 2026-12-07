@@ -4,6 +4,8 @@ import (
 	"bytes"
 	"encoding/xml"
 	"fmt"
+	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -166,4 +168,38 @@ func restartDaemon(run func(name string, args ...string) ([]byte, error), sleep 
 	}
 	_, err := run("launchctl", "bootstrap", "system", launchdPlist)
 	return err
+}
+
+// keychainState refuses a state whose device keys a build with the system keychain encrypted (ADR-0081: no keychain
+// until a signed binary). The keys can not be opened without the items of that build.
+func keychainState(dir string) error {
+	b, err := os.ReadFile(filepath.Join(dir, "key-protection"))
+	if err != nil || strings.TrimSpace(string(b)) != "keychain" {
+		return nil
+	}
+	return fmt.Errorf("the device keys in %s are encrypted with keys of the system keychain (a test build of 0.39): "+
+		"run sudo magrathea uninstall -purge with that build, then install and join again", dir)
+}
+
+// linkCommand makes link a symbolic link to target. It keeps a file of another program with the same name (Homebrew
+// on an Intel Mac links its magrathea there) and says so.
+func linkCommand(link, target string) error {
+	if got, err := os.Readlink(link); err == nil && got == target {
+		return nil
+	}
+	if _, err := os.Lstat(link); err == nil {
+		return fmt.Errorf("%s is a file of another program; the PATH has the magrathea of that program", link)
+	}
+	if err := os.MkdirAll(filepath.Dir(link), 0o755); err != nil {
+		return err
+	}
+	return os.Symlink(target, link)
+}
+
+// unlinkCommand removes link when it is the link to target; it reports whether it removed it.
+func unlinkCommand(link, target string) bool {
+	if got, err := os.Readlink(link); err != nil || got != target {
+		return false
+	}
+	return os.Remove(link) == nil
 }

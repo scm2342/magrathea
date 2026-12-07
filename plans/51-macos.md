@@ -45,8 +45,9 @@ This plan is the design of release 0.39 (plan 48 §5, question 357). The decisio
   Magrathea). The mode full sends only the names of the zone to the stub resolver on macOS (the other names use the
   DNS of the system), and the search domains do not apply: `magrathea status` says it. `internal/hostdns` has the
   keeper and the check for each operating system.
-- **Keys** (question 381, the spike passed): the system keychain through purego, a key protector behind
-  `KeyProtector` (as the systemd credentials of Linux).
+- **Keys** (question 407, ADR-0081; it replaces question 381): plain files, as on Alpine, until a binary with a
+  Developer ID. The system keychain stopped the device at each update (a binary without a signature changes its
+  identity for macOS).
 - **The service**: `sudo magrathea install` copies the binary to `/Library/Magrathea/bin` (a folder of root: the folder
   of Homebrew belongs to the user, and a program of the user must not change the binary that runs as root), makes the
   user and the group `_magrathea`, writes the plist and starts it with `launchctl bootstrap`. After `brew upgrade`,
@@ -81,8 +82,8 @@ Phase 2 (the Mac, questions 387 to 390): the spike passed (2026-12-06, `plans/sp
 | Step | Content |
 |------|---------|
 | j | Done: `tray.MenuBar` (AppKit through purego: the icon, the tooltip, the menu from `tray.Menu`, changes on the main thread), the notifications through osascript (the text as arguments, not in the script), `-install-autostart` writes a LaunchAgent; the tray loop runs in a goroutine, the event loop on the main thread. The run on the Mac: level C |
-| k | Done: `internal/keychain` (purego); `magrathea service` reads agent-key and nebula-key from the system keychain and gives them through a pipe (`MAGRATHEA_KEYS_FD`); the agent and Nebula use the encrypted keys of ADR-0062; the protection `keychain` in the posture and the frontends; `uninstall -purge` deletes the items; the limit in the documentation (question 406) |
-| l | Level A passes (2026-12-06, cc2f0eb4: 64 packages on the Mac of the owner; the first run found the join with `-dir` and five tests that assumed Linux). Level B passes (2026-12-06, run 6 on macOS 27.2.1, Apple silicon; the runs before found the group of the agent socket and port 53 of the stub resolver, both fixed). Level C: open; the script `darwin-level-c` (`nix/darwin/level-c.sh`) guides the owner in the desktop session (the tray before the join, the join through the tray, the keychain, the menu, disconnect and connect, a ping, the notifications, the autostart) and writes a report. Gatekeeper and the Homebrew tap: after the tag |
+| k | Done: `internal/keychain` (purego); `magrathea service` reads agent-key and nebula-key from the system keychain and gives them through a pipe (`MAGRATHEA_KEYS_FD`); the agent and Nebula use the encrypted keys of ADR-0062; the protection `keychain` in the posture and the frontends; `uninstall -purge` deletes the items; the limit in the documentation (question 406). Replaced by ADR-0081 (question 407): the keys are files; `internal/keychain` stays for a signed binary |
+| l | Level A passes (2026-12-06, cc2f0eb4: 64 packages on the Mac of the owner; the first run found the join with `-dir` and five tests that assumed Linux). Level B passes (2026-12-06, run 6 on macOS 27.2.1, Apple silicon; the runs before found the group of the agent socket and port 53 of the stub resolver, both fixed). Level C: open; the script `darwin-level-c` (`nix/darwin/level-c.sh`) guides the owner in the desktop session (the tray before the join, the join through the tray, the command and the keys, the menu, disconnect and connect, a ping, the notifications, the autostart) and writes a report. The first runs found: the second `install` failed (launchd removes the old job some time after `bootout`); an update stopped the device (the keychain, ADR-0081); the shell of nix-darwin does not read `/etc/paths.d` (now also the link `/usr/local/bin/magrathea`). Level B now installs a second time. Gatekeeper and the Homebrew tap: after the tag |
 
 The test network of level B (question 388: the server node on the Mac itself; the agent decides the details):
 

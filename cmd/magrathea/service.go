@@ -84,8 +84,8 @@ func serviceMain(fs *flag.FlagSet, x cmdIO) func() int {
 		if err := serviceSetup(); err != nil {
 			return fail(err)
 		}
-		// ADR-0080: on macOS the wrapping keys of the device keys from the system keychain, for the children through a
-		// pipe (no file); nil on Linux (Alpine has no protection of the keys).
+		// The wrapping keys of the device keys for the children through a pipe (no file): none on Alpine and on macOS
+		// (ADR-0081); a state that needs the keychain is refused.
 		agentKeys, nebulaKey, err := serviceKeys(*dir)
 		if err != nil {
 			return fail(err)

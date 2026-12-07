@@ -143,13 +143,12 @@ loads the credentials itself and also writes no plain key. Only when the agent d
 `systemctl stop magrathea-agent`) does `magrathea-join` write the keys as plain files first; the agent encrypts them
 at its start, but the free blocks of the disk can keep the plain files.
 
-On macOS, `magrathea service` (root) reads two wrapping keys from the system keychain (it makes them the first time)
-and gives them to the agent and to Nebula through a pipe; no file has them. The keys of the device are encrypted as on
-Linux. The system keychain is not bound to the hardware: the key that opens it is a file of root on the same disk.
-It protects the keys against a copy of the state folder (for example a backup of it), not against a copy of the whole
-disk; FileVault protects the disk of a Mac that is off.
+On macOS, the keys of the device are plain files in `/var/db/magrathea/keys` (only root and the user `_magrathea`
+can read them): a copy of the disk or of the state folder can use them. FileVault protects the disk of a Mac that is
+off. The system keychain does not protect them: macOS gives its items only to the program that made them, and a new
+version of Magrathea is another program for macOS (the binary has no signature of Apple).
 
-- `magrathea admin device list` shows `keys: host key` (no TPM), `keys: macOS keychain`, `keys: plain files`, or
+- `magrathea admin device list` shows `keys: host key` (no TPM), `keys: plain files` (also a Mac), or
   `keys: not reported` (an agent older than 0.31) for a device with a weaker or an unknown protection; nothing for
   the TPM and for a phone (the Android Keystore). The TUI and the web GUI show it in the details of the device. The
   device reports the value itself: it is information, not a condition.

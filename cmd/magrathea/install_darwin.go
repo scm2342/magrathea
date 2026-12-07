@@ -16,12 +16,15 @@ import (
 
 	"github.com/scm2342/magrathea/internal/generation"
 	"github.com/scm2342/magrathea/internal/hostdns"
-	"github.com/scm2342/magrathea/internal/keychain"
 	"github.com/scm2342/magrathea/internal/syscmd"
 )
 
 // darwinPaths puts the folder of the binary into the PATH of the shells (path_helper).
 const darwinPaths = "/etc/paths.d/magrathea"
+
+// darwinCommandLink puts the command into the PATH of all shells (also a shell of nix-darwin, which does not read
+// /etc/paths.d).
+const darwinCommandLink = "/usr/local/bin/magrathea"
 
 // darwinRun runs a command of the system (internal/syscmd: not from PATH).
 func darwinRun(name string, args ...string) ([]byte, error) {
@@ -112,6 +115,9 @@ func installMain(fs *flag.FlagSet, x cmdIO) func() int {
 		if err := generation.WriteFileAtomic(darwinPaths, []byte(*binDir+"\n"), 0o644); err != nil {
 			return fail(err)
 		}
+		if err := linkCommand(darwinCommandLink, target); err != nil {
+			fmt.Fprintf(stderr, "warning: %v\n", err)
+		}
 		if err := generation.WriteFileAtomic(darwinRotation, darwinRotationFile(), 0o644); err != nil {
 			return fail(err)
 		}
@@ -147,6 +153,9 @@ func uninstallMain(fs *flag.FlagSet, x cmdIO) func() int {
 			return fail(errors.New("root is necessary: sudo magrathea uninstall"))
 		}
 		_, _ = darwinRun("launchctl", "bootout", "system/"+launchdLabel)
+		if unlinkCommand(darwinCommandLink, filepath.Join(*binDir, "magrathea")) {
+			fmt.Fprintln(stdout, "removed "+darwinCommandLink)
+		}
 		for _, f := range []string{launchdPlist, darwinRotation, darwinPaths, filepath.Join(*binDir, "magrathea")} {
 			removeFile(stdout, f)
 		}
@@ -162,12 +171,6 @@ func uninstallMain(fs *flag.FlagSet, x cmdIO) func() int {
 			return fail(err)
 		}
 		fmt.Fprintln(stdout, "removed "+defaultAgentDir)
-		// ADR-0080: the wrapping keys of the device keys in the system keychain.
-		for _, account := range []string{"agent-key", "nebula-key"} {
-			if err := keychain.Delete(keychainService, account); err != nil {
-				fmt.Fprintf(stderr, "warning: %v\n", err)
-			}
-		}
 		for _, p := range []string{"/Users/" + darwinUser, "/Groups/" + darwinUser} {
 			if _, err := darwinRun("dscl", ".", "-delete", p); err != nil {
 				fmt.Fprintf(stderr, "warning: %v\n", err)

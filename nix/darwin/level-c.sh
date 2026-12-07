@@ -131,14 +131,18 @@ fi
 say "waiting up to 60 seconds for Nebula"
 if wait_for 60 nebula_runs; then pass "Nebula runs"; else fail "Nebula does not run"; magrathea status; fi
 
-step "4. The keys in the keychain"
-if has keychain sudo cat /var/db/magrathea/key-protection; then pass "the key protection is keychain"; else
-  fail "the key protection is not keychain: $(sudo cat /var/db/magrathea/key-protection 2>&1)"
+step "4. The command and the keys"
+if [ "$(readlink /usr/local/bin/magrathea)" = /Library/Magrathea/bin/magrathea ]; then
+  pass "/usr/local/bin/magrathea (the command in the PATH)"
+else
+  fail "no link /usr/local/bin/magrathea: $(ls -l /usr/local/bin/magrathea 2>&1)"
 fi
-plain=$(sudo find /var/db/magrathea/keys -name '*.key' | wc -l | tr -d ' ')
-if [ "$plain" -eq 0 ]; then pass "no plain key files"; else fail "$plain plain key files"; fi
-say "Open the app 'Keychain Access', select the keychain 'System', and search for org.magrathea.service."
-ask "Keychain Access shows two items 'org.magrathea.service' (agent-key and nebula-key)?"
+# ADR-0081: the device keys are files (no keychain), only for root and _magrathea.
+if [ "$(sudo stat -f %Lp /var/db/magrathea/keys/signing.key 2>/dev/null)" = 600 ] && ! cat /var/db/magrathea/keys/signing.key >/dev/null 2>&1; then
+  pass "the signing key is a file of mode 0600 that this user can not read"
+else
+  fail "the signing key: $(sudo ls -l /var/db/magrathea/keys 2>&1)"
+fi
 
 step "5. The menu of the tray"
 ask "The icon changed to 'connected', and the tooltip of the icon names the network?"

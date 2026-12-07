@@ -56,11 +56,8 @@ cleanup() {
   if grep -ls '^# Magrathea' /etc/resolver/* 2>/dev/null; then
     fail "a file of Magrathea stays in /etc/resolver"
   fi
-  if [ -e /Library/LaunchDaemons/org.magrathea.service.plist ] || [ -e /var/db/magrathea ]; then
+  if [ -e /Library/LaunchDaemons/org.magrathea.service.plist ] || [ -e /var/db/magrathea ] || [ -L /usr/local/bin/magrathea ]; then
     fail "the installation stays after uninstall -purge"
-  fi
-  if security find-generic-password -s org.magrathea.service -a agent-key >/dev/null 2>&1; then
-    fail "the wrapping key stays in the system keychain after uninstall -purge"
   fi
   rm -rf "$T" /var/run/magrathea-server
   if [ "$failed" -eq 0 ]; then say "RESULT: PASS"; else say "RESULT: FAIL"; fi
@@ -112,18 +109,13 @@ if [ -f "/etc/resolver/$NET.internal" ] && grep -q '^# Magrathea' "/etc/resolver
 else
   fail "no /etc/resolver/$NET.internal"; ls -l /etc/resolver 2>&1
 fi
-# ADR-0080: the keys are encrypted with the wrapping keys of the system keychain; no plain key file.
-enc=$(find /var/db/magrathea/keys -name '*.key.enc' | wc -l | tr -d ' ')
-plain=$(find /var/db/magrathea/keys -name '*.key' | wc -l | tr -d ' ')
-if [ "$enc" -ge 2 ] && [ "$plain" -eq 0 ] && has keychain cat /var/db/magrathea/key-protection; then
-  pass "the device keys are encrypted ($enc files; protection keychain)"
+# ADR-0081: the device keys are files (no keychain): the signing key 0600, the Nebula key 0640 (group _magrathea).
+if [ "$(stat -f %Lp /var/db/magrathea/keys/signing.key 2>/dev/null)" = 600 ] &&
+  [ "$(stat -f %Lp /var/db/magrathea/keys/nebula.key 2>/dev/null)" = 640 ] &&
+  [ -z "$(find /var/db/magrathea/keys -name '*.enc')" ]; then
+  pass "the device keys are files with the modes 0600 and 0640"
 else
-  fail "the device keys: $enc encrypted, $plain plain"; find /var/db/magrathea/keys -type f -exec ls -l {} +
-fi
-if security find-generic-password -s org.magrathea.service -a agent-key /Library/Keychains/System.keychain >/dev/null 2>&1; then
-  pass "the wrapping key agent-key is in the system keychain"
-else
-  fail "no agent-key in the system keychain"
+  fail "the device keys"; find /var/db/magrathea/keys -type f -exec ls -l {} +
 fi
 
 # 3. The owner: credentials with TOTP, the login, a policy that permits ICMP to the node.
@@ -174,6 +166,17 @@ fi
 
 # 6. The exit node is not available on macOS (question 405): the device says it.
 if has . magrathea exit; then pass "magrathea exit answers"; else fail "magrathea exit"; fi
+
+# 7. An update: install again while the daemon runs (launchd removes the old job some time after bootout); the
+# device comes back with its keys.
+if magrathea install >"$T/reinstall.out" 2>&1 && wait_for 60 running && wait_for 60 ping -c 1 -t 2 "$NODE_IP"; then
+  pass "install again (an update)"
+else
+  fail "install again"; cat "$T/reinstall.out"; tail -n 30 /var/log/magrathea.log
+fi
+if [ "$(readlink /usr/local/bin/magrathea)" = /Library/Magrathea/bin/magrathea ]; then pass "/usr/local/bin/magrathea"; else
+  fail "no link /usr/local/bin/magrathea"; ls -l /usr/local/bin/magrathea
+fi
 
 say "the log of the service (the last lines):"
 tail -n 20 /var/log/magrathea.log

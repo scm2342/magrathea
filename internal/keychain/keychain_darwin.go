@@ -1,7 +1,8 @@
 //go:build darwin
 
 // Package keychain keeps secrets of Magrathea in the keychain of macOS (ADR-0080): the Security framework through
-// purego (no cgo). As root, the items are in the system keychain.
+// purego (no cgo). As root, the items are in the system keychain. No command uses it now (ADR-0081): it waits for a
+// binary with a Developer ID, whose identity stays the same across updates.
 package keychain
 
 import (
