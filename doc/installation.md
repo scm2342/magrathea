@@ -438,7 +438,7 @@ its state database at the start. Upgrade the server nodes first, one after the o
 | systemd installation | `sudo magrathea uninstall [-server]` | the units, the commands, the users file and the binary go; the state and the users stay |
 | | `sudo magrathea uninstall -purge [-server]` | also the state and the users; on a server node, it asks for the name of the network, because the state is the network |
 | `magrathea up` | `magrathea down -purge` | `up` stops, and the state in `~/.local/state/magrathea` goes (after a question; `-yes`: none) |
-| macOS | `sudo magrathea uninstall` | the daemon stops; the plist, the binary in `/Library/Magrathea/bin`, the link `/usr/local/bin/magrathea` and the files of the overlay DNS go; the state and the user `_magrathea` stay |
+| macOS | `sudo magrathea uninstall` | the daemon stops; the plist, the binary in `/Library/Magrathea/bin`, the link `/usr/local/bin/magrathea`, `/etc/paths.d/magrathea`, `/etc/newsyslog.d/magrathea.conf` and the files of the overlay DNS go; the state and the user `_magrathea` stay |
 | | `sudo magrathea uninstall -purge` | also the state (`/var/db/magrathea`) and the user `_magrathea` |
 
 Before you remove the state of a device, the device leaves its network (`magrathea forget`), or an admin revokes it:
