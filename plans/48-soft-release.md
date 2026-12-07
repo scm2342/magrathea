@@ -87,7 +87,8 @@ on 2026-12-05).
 ## 6. The gate of the soft release (question 359)
 
 - A security round (the skill `security-round`) on the release of the soft release.
-- `fuzz-long` and `vm-test chaos` (the owner).
+- Not a condition (question 408): `fuzz-long` and `vm-test chaos`; they are conditions of the releases from 1.0 on.
+  The owner can run them before the soft release.
 - A test of the installation from the public channels: on clean images, the steps of a new user with the package
   repositories (they start with the soft release), the release files and the Homebrew tap, as a friend does it.
 - Not in the gate (question 359): a website of the documentation, the external security review (Phase 9), exit tests

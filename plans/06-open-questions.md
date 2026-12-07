@@ -1418,3 +1418,6 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      version). **Recommendation:** the device keys as files, as on Alpine, until a binary with a Developer ID; not
      `/usr/bin/security` in the access list (each local user could read the keys). Alternative: the old binary gives
      the trust to the new one at each update. **Decision (2026-12-07, the owner):** the recommendation.
+408. ~~The long tests in the gate of the soft release~~ (48 §6; it changes question 359): **Decision (2026-12-07, the
+     owner):** `fuzz-long` and `vm-test chaos` are not a condition of the soft release; they are conditions of the
+     releases from 1.0 on (release/README.md). The owner can run them before.
