@@ -146,8 +146,24 @@
             raise Exception(f"the guest: {cmd!r} failed (exit code {rc}):\n{out}")
         return out
 
+    # The errors of ssh before the command starts (the guest is slow under load: the banner comes after the
+    # ConnectTimeout). Only these are tried again: a command that started does not run twice.
+    SSH_NOT_STARTED = ("during banner exchange", "Connection timed out", "Connection refused")
+
     def guest_execute(host, cmd):
-        return host.execute(GUEST_SSH + " " + shlex.quote(GUEST_SUDO + "sh -c " + shlex.quote(cmd)))
+        for attempt in range(6):
+            # The errors (of ssh and of the command) go to a file, not into the output that the caller reads.
+            rc, out = host.execute(GUEST_SSH + " " + shlex.quote(GUEST_SUDO + "sh -c " + shlex.quote(cmd)) +
+                                   " 2>/root/ssh.err")
+            if rc == 0:
+                return rc, out
+            _, err = host.execute("cat /root/ssh.err")
+            if rc != 255 or attempt == 5 or not any(e in err for e in SSH_NOT_STARTED):
+                if err.strip():
+                    print(f"guest: the errors of {cmd!r} (exit code {rc}):\n{err}")
+                return rc, out
+            print(f"guest: ssh did not connect (attempt {attempt + 1}), again in 5 seconds: {err.strip()[-120:]}")
+            host.sleep(5)
 
     def guest_copy(host, src, dst):
         user = GUEST_SSH.rsplit(" ", 1)[1]
