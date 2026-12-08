@@ -609,3 +609,10 @@ tunnel.
   carrier NATs), no direct path is possible, and the relay carries the tunnel.
 - Tested: the VM test `direct-paths` (two clients in one LAN, each behind the firewall of NixOS, with a random
   port, and the relay n1: the tunnel between them is direct).
+- The addresses that a device reports to the lighthouses (the peers try each of them): the addresses of its
+  interfaces, also the private IPv4 addresses and the IPv6 ULAs (a direct path in the same local network). Not
+  reported: the addresses of the interfaces of containers and virtual machines (`docker*`, `br-*`, `veth*`,
+  `virbr*`, `vnet*`, `cni*`, `flannel*`, `cali*`, `podman*`, `lxcbr*`, `lxdbr*`, `vboxnet*`, `vmnet*`) and of the
+  Nebula interface, link-local addresses, and NAT64 addresses (`64:ff9b::/96`) of a private or link-local IPv4
+  address. On a network without IPv6, a try to an IPv6 address of a peer fails at once; `magrathea nebula` logs it
+  at the level `debug`, not as an error.

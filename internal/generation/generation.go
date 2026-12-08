@@ -13,6 +13,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strconv"
 	"strings"
@@ -285,6 +286,40 @@ type ExitRoute struct {
 	Mark     int
 }
 
+// virtualInterfaces are the interfaces of containers and virtual machines (regular expressions of Nebula): their
+// addresses are of this host only, and a peer can not reach them.
+var virtualInterfaces = []string{"docker.*", "br-.*", "veth.*", "virbr.*", "vnet.*", "cni.*", "flannel.*", "cali.*",
+	"podman.*", "lxcbr.*", "lxdbr.*", "vboxnet.*", "vmnet.*"}
+
+// LocalAllowList is lighthouse.local_allow_list of a device (the field test of 2026-12-08, question 421): the
+// addresses that it reports to the lighthouses. Not the addresses of virtual interfaces and of its own Nebula
+// interface dev, not link-local addresses, and not a NAT64 address (64:ff9b::/96) of a private or link-local IPv4
+// address, or of the local NAT64 prefix (64:ff9b:1::/48): a peer can not reach them, and each try of a peer is an
+// error in its log. The other addresses stay (also the private IPv4 addresses and the ULAs: a direct path in the
+// same local network, plan 36).
+func LocalAllowList(dev string) map[string]any {
+	ifs := map[string]any{}
+	for _, re := range virtualInterfaces {
+		ifs[re] = false
+	}
+	if dev != "" {
+		ifs[regexp.QuoteMeta(dev)] = false
+	}
+	return map[string]any{
+		"interfaces":          ifs,
+		"0.0.0.0/0":           true,
+		"169.254.0.0/16":      false,
+		"::/0":                true,
+		"fe80::/10":           false,
+		"64:ff9b::a00:0/104":  false, // 10.0.0.0/8
+		"64:ff9b::ac10:0/108": false, // 172.16.0.0/12
+		"64:ff9b::c0a8:0/112": false, // 192.168.0.0/16
+		"64:ff9b::a9fe:0/112": false, // 169.254.0.0/16
+		"64:ff9b::6440:0/106": false, // 100.64.0.0/10 (the shared address space of carriers)
+		"64:ff9b:1::/48":      false,
+	}
+}
+
 // Complete adds the local parts to the Nebula configuration of the server (YAML) and returns the file.
 func Complete(serverYAML []byte, l Local) ([]byte, error) {
 	cfg := map[string]any{}
@@ -321,6 +356,7 @@ func Complete(serverYAML []byte, l Local) ([]byte, error) {
 	if len(l.Advertise) > 0 {
 		section("lighthouse")["advertise_addrs"] = l.Advertise
 	}
+	section("lighthouse")["local_allow_list"] = LocalAllowList(l.TunDev)
 	// Release 0.28 (plan 36, ADR-0060): the peer sends a packet back through its firewall or NAT at once (delay 0: the
 	// punch must come before the relay answers, else the tunnel starts on the relay and stays there).
 	if !l.NoPunchy {

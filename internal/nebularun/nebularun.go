@@ -65,7 +65,7 @@ func run(fs *flag.FlagSet, build, configPath string, configTest, setResolved boo
 		return ctl(configPath, rest[1:])
 	}
 
-	l := logging.NewLogger(os.Stdout)
+	l := newLogger(os.Stdout)
 	c := config.NewC(l)
 	if err := c.Load(configPath); err != nil {
 		fmt.Fprintf(os.Stderr, "magrathea nebula: load config: %v\n", err)
