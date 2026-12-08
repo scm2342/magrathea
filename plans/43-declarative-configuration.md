@@ -173,6 +173,30 @@ member, so a document with its login gives this error after the removal: the adm
 A document has at most 512 KiB, the change set of a document at most 1000 operations (the limit of each change set),
 and the texts the limits of their operations (technical defaults, decided by the agent, 2026-12-04).
 
+### 3.6 The schema of version 1 (step a)
+
+`internal/netdoc/schema.go` has the schema; the field names are the fields of the operations in camel case. An object is
+named, never an ID. A duration is a text with one unit (`d`, `h`, `m`, `s`, `ms`; `-1ms` where the operation means
+"off" or "unlimited"); a number without a unit is refused.
+
+| Type | Fields (the operation) |
+|------|------------------------|
+| `policy` | a text (`SetPolicy`) |
+| `groups` | name → `description`, `idp`, `idpValue` (`CreateGroup`, `SetGroupDescription`, `SetGroupIdp`) |
+| `memberships` | group name → the logins (`SetGroupMembers`; the devices stay) |
+| `profiles` | name → `approvalMode`, `groups`, `flags`, `outageBudget`, `bootstrapLifetime`, `keyRotation`, `maxReplicaStaleness`, `strictOutbound`, `enrollWithoutQuorum`, `debugPermitted` (`PutProfile`); `idle`, `confirm` (`SetIdleLimit`) |
+| `dns` | `records`: a list of `name`, `type`, `value`, `ttl` (seconds) (`PutDNSRecord`, `DeleteDNSRecord`) |
+| `routes` | name → `cidrs`, `gateways` (a list of `device` or `node`, and `weight`), `routed`, `siteConnections` (`PutRoute`, `DeleteRoute`) |
+| `exits` | `nodes`: name → `device` or `node` (`PutExitNode`, `DeleteExitNode`); `offers`: a list of `profile` or `group`, `mode`, `exitNodes`, `killSwitch`, `blockLocalNetwork`, `priority` (`SetExitOffer`) |
+| `settings` | `network`: key → `value` (JSON), `rule`; `profiles` and `groups`: name → key → `value`, `rule`, `priority` (`SetSetting`) |
+| `nodes` | name → `groups`, `strictOutbound`, `relay` (`SetNodeGroups`, `SetNodeStrictOutbound`, `SetNodeRelay`) |
+| `idps` | name → `issuer`, `keyClaim`, `loginClaim`, `coupling`, `insecureHttp`, `clients` (kind → `id`, `auth`, `secret: {ref: idp/<name>/<kind>}`), `settings` (`refreshInterval`, `browserMaxAge`, `authMaxAge`, `unreachableGrace`, `unreachableResume`, `massRefusalPercent`, `massRefusalMin`, `logoutEffect`, `maxIdpGroups`, `scimMassPercent`, `scimMassMin`, `scimMassWindow`) (`PutIdp`) |
+| `identityRules` | a text (`SetIdentityRules`) |
+| `options` | `otlpEndpoint`, `auditRetention`, `debugAllowed`, `presence`, `pathReports` (`on`, `history`), `requestAccess`, `unmanagedMaxLifetime`, `idle` (`user`, `service`, `confirmUser`, `confirmService`), `lifecycle` (`restricted`, `pendingExpiry`, `restrictedForUsers`), `nodeRouting` (the operations of §2.2) |
+
+The canonical order of the named objects: by name; of the DNS records: by name, type and value; of the offers: the
+group offers, then the profile offers, by name; the lists of a set (groups, flags, CIDRs, logins, exit nodes): sorted.
+
 ## 4. The commands and the API
 
 ### 4.1 The CLI

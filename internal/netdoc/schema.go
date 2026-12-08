@@ -1,0 +1,214 @@
+// Package netdoc is the network document of plan 43 (ADR-0073): the network configuration as one YAML text that an
+// admin keeps in git. It has the schema of the object types, the strict parser, the canonical writer and the
+// difference. It does not read the state (the export is in internal/fsm): the OpenTofu provider of plan 45 imports
+// this package without SQLite.
+package netdoc
+
+// Version is the version of the document format that this package reads and writes (the gate config/document-1).
+const Version = 1
+
+// MaxSize is the largest document (plan 43 §3.5).
+const MaxSize = 512 * 1024
+
+// The object types of version 1, in the order of the canonical form (plan 43 §2.2). Each top-level key of a document
+// is one type; a type that is not in the document gets no operation.
+const (
+	TypePolicy        = "policy"
+	TypeGroups        = "groups"
+	TypeMemberships   = "memberships"
+	TypeProfiles      = "profiles"
+	TypeDNS           = "dns"
+	TypeRoutes        = "routes"
+	TypeExits         = "exits"
+	TypeSettings      = "settings"
+	TypeNodes         = "nodes"
+	TypeIdps          = "idps"
+	TypeIdentityRules = "identityRules"
+	TypeOptions       = "options"
+)
+
+// Types are the object types in the order of the canonical form.
+var Types = []string{TypePolicy, TypeGroups, TypeMemberships, TypeProfiles, TypeDNS, TypeRoutes, TypeExits,
+	TypeSettings, TypeNodes, TypeIdps, TypeIdentityRules, TypeOptions}
+
+// Document is a network document. A nil field is a type that the document does not control; Present lists the types
+// of the document (also an empty one: `groups: {}` deletes all groups, plan 43 §5).
+type Document struct {
+	Version       int
+	Network       string
+	Policy        *string
+	Groups        map[string]Group
+	Memberships   map[string][]string // the group name → the logins of its users
+	Profiles      map[string]Profile
+	DNS           *DNS
+	Routes        map[string]Route
+	Exits         *Exits
+	Settings      *Settings
+	Nodes         map[string]Node
+	Idps          map[string]Idp
+	IdentityRules *string
+	Options       *Options
+}
+
+// Group is a group: its description, and the IdP mapping of an IdP-managed group (plan 32 §7.5).
+type Group struct {
+	Description string `yaml:"description,omitempty"`
+	Idp         string `yaml:"idp,omitempty"`      // the name of the IdP
+	IdpValue    string `yaml:"idpValue,omitempty"` // the value of the group claim
+}
+
+// Profile is a profile (PutProfile) with its idle limits (SetIdleLimit of the profile layer).
+type Profile struct {
+	ApprovalMode        string   `yaml:"approvalMode,omitempty"`
+	Groups              []string `yaml:"groups,omitempty"`
+	Flags               []string `yaml:"flags,omitempty"`
+	OutageBudget        Duration `yaml:"outageBudget,omitempty"`
+	BootstrapLifetime   Duration `yaml:"bootstrapLifetime,omitempty"`
+	KeyRotation         Duration `yaml:"keyRotation,omitempty"`
+	MaxReplicaStaleness Duration `yaml:"maxReplicaStaleness,omitempty"`
+	StrictOutbound      bool     `yaml:"strictOutbound,omitempty"`
+	EnrollWithoutQuorum bool     `yaml:"enrollWithoutQuorum,omitempty"`
+	DebugPermitted      bool     `yaml:"debugPermitted,omitempty"`
+	Idle                Duration `yaml:"idle,omitempty"`    // the idle limit of its devices; 0: the default
+	Confirm             Duration `yaml:"confirm,omitempty"` // the confirmation limit of its devices
+}
+
+// DNS are the admin records of the overlay zone.
+type DNS struct {
+	Records []DNSRecord `yaml:"records"`
+}
+
+// DNSRecord is one admin record; name, type and value identify it.
+type DNSRecord struct {
+	Name  string `yaml:"name"`
+	Type  string `yaml:"type"`
+	Value string `yaml:"value"`
+	TTL   uint32 `yaml:"ttl,omitempty"` // seconds; 0: the default
+}
+
+// Route is a route to a site network.
+type Route struct {
+	CIDRs           []string  `yaml:"cidrs"`
+	Gateways        []Gateway `yaml:"gateways,omitempty"`
+	Routed          bool      `yaml:"routed,omitempty"`
+	SiteConnections bool      `yaml:"siteConnections,omitempty"`
+}
+
+// Gateway is a gateway of a route or the host of an exit node: a device or a server node, by name.
+type Gateway struct {
+	Device string `yaml:"device,omitempty"`
+	Node   string `yaml:"node,omitempty"`
+	Weight uint32 `yaml:"weight,omitempty"` // a route: 1 to 100; 0: 1
+}
+
+// Exits are the exit nodes and the offers of the profiles and groups.
+type Exits struct {
+	Nodes  map[string]Gateway `yaml:"nodes,omitempty"` // the name → its host (Weight is not used)
+	Offers []ExitOffer        `yaml:"offers,omitempty"`
+}
+
+// ExitOffer is the offer of a profile or a group (exactly one of them).
+type ExitOffer struct {
+	Profile           string   `yaml:"profile,omitempty"`
+	Group             string   `yaml:"group,omitempty"`
+	Mode              string   `yaml:"mode"`
+	ExitNodes         []string `yaml:"exitNodes,omitempty"`
+	KillSwitch        string   `yaml:"killSwitch,omitempty"`
+	BlockLocalNetwork bool     `yaml:"blockLocalNetwork,omitempty"`
+	Priority          int32    `yaml:"priority,omitempty"`
+}
+
+// Settings are the client settings of the layers network, profile and group (not the device layer, plan 43 §2.2).
+type Settings struct {
+	Network  map[string]Setting            `yaml:"network,omitempty"`
+	Profiles map[string]map[string]Setting `yaml:"profiles,omitempty"`
+	Groups   map[string]map[string]Setting `yaml:"groups,omitempty"`
+}
+
+// Setting is the entry of one key in one layer: a value (JSON), an override rule, and the priority of a group.
+type Setting struct {
+	Value    string `yaml:"value,omitempty"` // JSON, as `admin setting set`
+	Rule     string `yaml:"rule,omitempty"`  // simple, advanced or locked
+	Priority int32  `yaml:"priority,omitempty"`
+}
+
+// Node is the participant settings of an existing server node.
+type Node struct {
+	Groups         []string `yaml:"groups,omitempty"`
+	StrictOutbound bool     `yaml:"strictOutbound,omitempty"`
+	Relay          bool     `yaml:"relay,omitempty"`
+}
+
+// Idp is an OIDC identity provider. Its secrets are references (plan 43 §3.4).
+type Idp struct {
+	Issuer       string               `yaml:"issuer"`
+	KeyClaim     string               `yaml:"keyClaim,omitempty"`
+	LoginClaim   string               `yaml:"loginClaim,omitempty"`
+	Coupling     string               `yaml:"coupling,omitempty"`
+	InsecureHTTP bool                 `yaml:"insecureHttp,omitempty"`
+	Clients      map[string]IdpClient `yaml:"clients"` // the kind (browser, device, web) → the client
+	Settings     *IdpSettings         `yaml:"settings,omitempty"`
+}
+
+// IdpClient is a client of an IdP; a secret is only a reference.
+type IdpClient struct {
+	ID     string     `yaml:"id"`
+	Auth   string     `yaml:"auth"` // none or secret
+	Secret *SecretRef `yaml:"secret,omitempty"`
+}
+
+// SecretRef is a reference to a sealed secret in the state: idp/<IdP name>/<client kind>.
+type SecretRef struct {
+	Ref string `yaml:"ref"`
+}
+
+// IdpSettings are the settings of an IdP (plan 32 §2.9); a zero field is the default.
+type IdpSettings struct {
+	RefreshInterval    Duration `yaml:"refreshInterval,omitempty"`
+	BrowserMaxAge      Duration `yaml:"browserMaxAge,omitempty"` // -1: off
+	AuthMaxAge         Duration `yaml:"authMaxAge,omitempty"`
+	UnreachableGrace   Duration `yaml:"unreachableGrace,omitempty"` // -1: unlimited
+	UnreachableResume  string   `yaml:"unreachableResume,omitempty"`
+	MassRefusalPercent uint32   `yaml:"massRefusalPercent,omitempty"`
+	MassRefusalMin     uint32   `yaml:"massRefusalMin,omitempty"`
+	LogoutEffect       string   `yaml:"logoutEffect,omitempty"`
+	MaxIdpGroups       uint32   `yaml:"maxIdpGroups,omitempty"`
+	ScimMassPercent    uint32   `yaml:"scimMassPercent,omitempty"`
+	ScimMassMin        uint32   `yaml:"scimMassMin,omitempty"`
+	ScimMassWindow     Duration `yaml:"scimMassWindow,omitempty"`
+}
+
+// Options are the network options.
+type Options struct {
+	OtlpEndpoint         string       `yaml:"otlpEndpoint,omitempty"`
+	AuditRetention       Duration     `yaml:"auditRetention,omitempty"`
+	DebugAllowed         bool         `yaml:"debugAllowed,omitempty"`
+	Presence             bool         `yaml:"presence,omitempty"`
+	PathReports          *PathReports `yaml:"pathReports,omitempty"`
+	RequestAccess        bool         `yaml:"requestAccess,omitempty"`
+	UnmanagedMaxLifetime Duration     `yaml:"unmanagedMaxLifetime,omitempty"`
+	Idle                 *NetworkIdle `yaml:"idle,omitempty"`
+	Lifecycle            *Lifecycle   `yaml:"lifecycle,omitempty"`
+	NodeRouting          bool         `yaml:"nodeRouting,omitempty"`
+}
+
+// PathReports are the reports of the live paths (plan 34).
+type PathReports struct {
+	On      bool     `yaml:"on"`
+	History Duration `yaml:"history,omitempty"`
+}
+
+// NetworkIdle are the idle and confirmation limits of the network (plan 35).
+type NetworkIdle struct {
+	User           Duration `yaml:"user,omitempty"`
+	Service        Duration `yaml:"service,omitempty"`
+	ConfirmUser    Duration `yaml:"confirmUser,omitempty"`
+	ConfirmService Duration `yaml:"confirmService,omitempty"`
+}
+
+// Lifecycle are the settings of auto-restricted and of the expiry of pending devices.
+type Lifecycle struct {
+	Restricted         Duration `yaml:"restricted,omitempty"`
+	PendingExpiry      Duration `yaml:"pendingExpiry,omitempty"`
+	RestrictedForUsers bool     `yaml:"restrictedForUsers,omitempty"`
+}
