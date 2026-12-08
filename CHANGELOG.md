@@ -5,6 +5,16 @@ of the security reviews and their fixes are in [plan 30](plans/30-security-fixes
 [plan 05](plans/05-roadmap.md). There is no promise of compatibility before release 1.0. Each release migrates the
 state of the server nodes automatically; an older binary refuses a newer state.
 
+## 0.39.2
+
+A security release (the security round SR-2026-12-08). The checks apply when all server nodes have this release.
+
+- One compromised server node can not stop the changes of the network: the time of the state is the time that more
+  than half of the server nodes reached, not the time of one node. Before, one entry with a time far ahead made the
+  state refuse all later changes. The leader refuses an entry of a node whose clock is more than 10 minutes ahead.
+- Only a credential node records the use of a TOTP code or a recovery code, with bounds. Before, one compromised
+  server node could make the TOTP codes and the recovery codes of all local users not valid.
+
 ## 0.39.1
 
 - The server nodes no longer use the pipeline of the Raft replication. In hashicorp/raft v1.8.0 the leader could

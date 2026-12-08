@@ -459,6 +459,7 @@ Not public yet, for friends and other early users, but set up as a public projec
   package repositories, the files of a public project).
 - Release 0.39: macOS (the agent and the tray, a Homebrew tap, not notarized).
 - Release 0.39.1: no pipeline in the Raft replication (question 409, a deadlock of hashicorp/raft v1.8.0).
+- Release 0.39.2: the fixes S-177 and S-178 of SR-2026-12-08 (question 410).
 - The soft release after release 0.39 (question 365, changed).
 - After the soft release: release 0.40, the declarative configuration (plan 43) and plan 47 steps c, d and e; release
   0.41, plan 47 steps f and g.
