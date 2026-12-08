@@ -76,6 +76,17 @@ device closes a tunnel, so that the next packet builds it again (Nebula also tel
   the TUI, the web GUI and the Android core; the VM test `direct-paths` (a blocked direct path gives a relayed
   tunnel; after the block, `tunnel close` gives a direct tunnel; `-all` keeps the tunnel to n1).
 
+## 3b. The reported addresses (release 0.39.2, question 421)
+
+The field test of 2026-12-08 found that each device reported all its interface addresses, and that each peer tried
+each of them: on a network without IPv6, each try to an IPv6 address failed at once and gave an `ERROR` in the log.
+The agent now sets `lighthouse.local_allow_list` (`generation.LocalAllowList`): not the interfaces of containers and
+virtual machines and the Nebula interface, not link-local addresses, not NAT64 addresses of private, shared or
+link-local IPv4 addresses, not the local NAT64 prefix `64:ff9b:1::/48`. The private IPv4 addresses and the ULAs stay:
+the direct path in one local network needs them. `magrathea nebula` logs a handshake that fails with "network is
+unreachable" at the level debug. Open: a client setting for more networks, and a report to Nebula upstream about the
+level of the log line.
+
 ## 4. Steps
 
 1. A VM test that shows the problem first (it fails today): two devices behind the default NixOS firewall in one
