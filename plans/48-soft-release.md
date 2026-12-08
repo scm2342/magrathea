@@ -21,6 +21,7 @@ the gate. The decisions are questions 356 to 366; the questions of the design of
 | 0.38 | The public setup: the hosting on GitHub, the bot for the dependency updates, a check of each change, the files of a public project (the package repositories with the soft release, question 374); S-157 (ADR-0078); the approval requirements for each risk class (plan 50, question 403) | 09, 50, this plan §4 |
 | 0.39 | macOS: the agent and the tray, a Homebrew tap (not notarized) | 09, ADR-0030, ADR-0011 |
 | 0.39.1 | No pipeline in the Raft replication (a deadlock of hashicorp/raft v1.8.0; question 409) | 07, 23 |
+| 0.39.2 | The fixes S-177 and S-178 of SR-2026-12-08 (question 410) | 30 |
 | 0.40 | After the soft release: the declarative configuration (with the documents of the admins, question 382); plan 47 steps c, d and e (the notices, the debug grant, the carrier grant) | 43, 47 |
 | 0.41 | Plan 47 steps f and g (role attestations, access reviews, break-glass reasons; question 383) | 47 |
 | later | Windows; FreeBSD (phase 8b moves after the soft release); OpenTofu (plan 45) | 45 |
