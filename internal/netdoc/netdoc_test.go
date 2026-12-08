@@ -63,7 +63,7 @@ options:
   auditRetention: 365d
   presence: true
   pathReports: {on: true, history: 168h}
-  idle: {user: 30d}
+  idle: {user: 30d, service: 0s, confirmUser: 180d, confirmService: 0s}
 `
 
 func TestParseWriteRoundTrip(t *testing.T) {
@@ -71,7 +71,7 @@ func TestParseWriteRoundTrip(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if d.Network != "home" || len(d.Groups) != 4 || d.Groups["staff"].Idp != "corp" || d.Options.AuditRetention != 365*24*3600_000 {
+	if d.Network != "home" || len(d.Groups) != 4 || d.Groups["staff"].Idp != "corp" || *d.Options.AuditRetention != 365*24*3600_000 || d.Options.DebugAllowed != nil {
 		t.Fatalf("parsed: %+v", d)
 	}
 	out, err := Write(d)

@@ -185,15 +185,5 @@ func canonical(d *Document) *Document {
 			c.Idps[n] = x
 		}
 	}
-	if d.Options != nil {
-		o := *d.Options
-		if o.Idle != nil && *o.Idle == (NetworkIdle{}) {
-			o.Idle = nil
-		}
-		if o.Lifecycle != nil && *o.Lifecycle == (Lifecycle{}) {
-			o.Lifecycle = nil
-		}
-		c.Options = &o
-	}
 	return &c
 }

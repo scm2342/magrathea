@@ -194,7 +194,10 @@ named, never an ID. A duration is a text with one unit (`d`, `h`, `m`, `s`, `ms`
 | `identityRules` | a text (`SetIdentityRules`) |
 | `options` | `otlpEndpoint`, `auditRetention`, `debugAllowed`, `presence`, `pathReports` (`on`, `history`), `requestAccess`, `unmanagedMaxLifetime`, `idle` (`user`, `service`, `confirmUser`, `confirmService`), `lifecycle` (`restricted`, `pendingExpiry`, `restrictedForUsers`), `nodeRouting` (the operations of §2.2) |
 
-The canonical order of the named objects: by name; of the DNS records: by name, type and value; of the offers: the
+Each option of `options` is a named object without a deletion, as a profile: an option that is not in the document
+stays as it is (several options have a default that is not the zero value, for example `presence` on). The groups of
+an option (`pathReports`, `idle`, `lifecycle`) have all their fields, as their operation sets all of them. The export
+writes each option. The canonical order of the named objects: by name; of the DNS records: by name, type and value; of the offers: the
 group offers, then the profile offers, by name; the lists of a set (groups, flags, CIDRs, logins, exit nodes): sorted.
 
 ## 4. The commands and the API

@@ -178,37 +178,40 @@ type IdpSettings struct {
 	ScimMassWindow     Duration `yaml:"scimMassWindow,omitempty"`
 }
 
-// Options are the network options.
+// Options are the network options. Each option is a named object without a deletion (as a profile): an option that
+// is not in the document stays as it is (several options have a default that is not the zero value, for example
+// presence on). The export writes each option.
 type Options struct {
-	OtlpEndpoint         string       `yaml:"otlpEndpoint,omitempty"`
-	AuditRetention       Duration     `yaml:"auditRetention,omitempty"`
-	DebugAllowed         bool         `yaml:"debugAllowed,omitempty"`
-	Presence             bool         `yaml:"presence,omitempty"`
+	OtlpEndpoint         *string      `yaml:"otlpEndpoint,omitempty"`
+	AuditRetention       *Duration    `yaml:"auditRetention,omitempty"`
+	DebugAllowed         *bool        `yaml:"debugAllowed,omitempty"`
+	Presence             *bool        `yaml:"presence,omitempty"`
 	PathReports          *PathReports `yaml:"pathReports,omitempty"`
-	RequestAccess        bool         `yaml:"requestAccess,omitempty"`
-	UnmanagedMaxLifetime Duration     `yaml:"unmanagedMaxLifetime,omitempty"`
+	RequestAccess        *bool        `yaml:"requestAccess,omitempty"`
+	UnmanagedMaxLifetime *Duration    `yaml:"unmanagedMaxLifetime,omitempty"`
 	Idle                 *NetworkIdle `yaml:"idle,omitempty"`
 	Lifecycle            *Lifecycle   `yaml:"lifecycle,omitempty"`
-	NodeRouting          bool         `yaml:"nodeRouting,omitempty"`
+	NodeRouting          *bool        `yaml:"nodeRouting,omitempty"`
 }
 
-// PathReports are the reports of the live paths (plan 34).
+// PathReports are the reports of the live paths (plan 34): one option (SetPathReports sets both).
 type PathReports struct {
 	On      bool     `yaml:"on"`
-	History Duration `yaml:"history,omitempty"`
+	History Duration `yaml:"history"`
 }
 
-// NetworkIdle are the idle and confirmation limits of the network (plan 35).
+// NetworkIdle are the idle and confirmation limits of the network (plan 35): one option (SetNetworkIdle sets all four;
+// 0s: off).
 type NetworkIdle struct {
-	User           Duration `yaml:"user,omitempty"`
-	Service        Duration `yaml:"service,omitempty"`
-	ConfirmUser    Duration `yaml:"confirmUser,omitempty"`
-	ConfirmService Duration `yaml:"confirmService,omitempty"`
+	User           Duration `yaml:"user"`
+	Service        Duration `yaml:"service"`
+	ConfirmUser    Duration `yaml:"confirmUser"`
+	ConfirmService Duration `yaml:"confirmService"`
 }
 
-// Lifecycle are the settings of auto-restricted and of the expiry of pending devices.
+// Lifecycle are the settings of auto-restricted and of the expiry of pending devices: one option (SetDeviceLifecycle).
 type Lifecycle struct {
-	Restricted         Duration `yaml:"restricted,omitempty"`
-	PendingExpiry      Duration `yaml:"pendingExpiry,omitempty"`
-	RestrictedForUsers bool     `yaml:"restrictedForUsers,omitempty"`
+	Restricted         Duration `yaml:"restricted"`
+	PendingExpiry      Duration `yaml:"pendingExpiry"`
+	RestrictedForUsers bool     `yaml:"restrictedForUsers"`
 }
