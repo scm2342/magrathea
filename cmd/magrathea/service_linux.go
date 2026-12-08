@@ -5,6 +5,7 @@ package main
 import (
 	"errors"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -103,3 +104,6 @@ func serviceHarden() error {
 	}
 	return nil
 }
+
+// serviceOutput: on Alpine the output of the service and of its children goes to syslog (the OpenRC service, S-98).
+func serviceOutput() (*os.File, io.Writer, error) { return nil, nil, nil }

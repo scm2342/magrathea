@@ -118,7 +118,8 @@ func installMain(fs *flag.FlagSet, x cmdIO) func() int {
 		if err := linkCommand(darwinCommandLink, target); err != nil {
 			fmt.Fprintf(stderr, "warning: %v\n", err)
 		}
-		if err := generation.WriteFileAtomic(darwinRotation, darwinRotationFile(), 0o644); err != nil {
+		// S-182: the service rotates its log; the newsyslog file of an older release goes.
+		if err := os.Remove(darwinRotation); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return fail(err)
 		}
 		if err := generation.WriteFileAtomic(launchdPlist, launchdPlistFile(*binDir), 0o644); err != nil {
@@ -171,6 +172,11 @@ func uninstallMain(fs *flag.FlagSet, x cmdIO) func() int {
 			return fail(err)
 		}
 		fmt.Fprintln(stdout, "removed "+defaultAgentDir)
+		// The log and its old files (S-182).
+		removeFile(stdout, darwinLog)
+		for i := range darwinLogKeep {
+			removeFile(stdout, fmt.Sprintf("%s.%d", darwinLog, i))
+		}
 		for _, p := range []string{"/Users/" + darwinUser, "/Groups/" + darwinUser} {
 			if _, err := darwinRun("dscl", ".", "-delete", p); err != nil {
 				fmt.Fprintf(stderr, "warning: %v\n", err)

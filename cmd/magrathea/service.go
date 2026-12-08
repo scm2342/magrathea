@@ -84,6 +84,15 @@ func serviceMain(fs *flag.FlagSet, x cmdIO) func() int {
 		if err := serviceSetup(); err != nil {
 			return fail(err)
 		}
+		// S-182: on macOS the service writes its log itself and rotates it; the children write into a pipe.
+		childOut, logw, err := serviceOutput()
+		if err != nil {
+			return fail(err)
+		}
+		if logw != nil {
+			stderr = logw
+			log = slog.New(slog.NewTextHandler(logw, nil)).With("component", "service")
+		}
 		// The wrapping keys of the device keys for the children through a pipe (no file): none on Alpine and on macOS
 		// (ADR-0081); a state that needs the keychain is refused.
 		agentKeys, nebulaKey, err := serviceKeys(*dir)
@@ -97,7 +106,7 @@ func serviceMain(fs *flag.FlagSet, x cmdIO) func() int {
 				"-settings-group", serviceUsers.settingsGroup, "-nebula-supervised", "-metrics-listen", *metrics,
 				"-join-file", *joinFile)
 			c.Env, c.Dir = env, *dir
-			c.Stdout, c.Stderr = os.Stdout, os.Stderr
+			c.Stdout, c.Stderr = childOutputs(childOut)
 			c.SysProcAttr = serviceAttr(agentUser, capNetBindService)
 			if agentKeys != nil {
 				if err := keystore.PassKeys(c, agentKeys); err != nil {
@@ -115,7 +124,8 @@ func serviceMain(fs *flag.FlagSet, x cmdIO) func() int {
 			go func() { done <- c.Wait() }()
 			return c, done, nil
 		}
-		n := &serviceNebula{self: self, dir: *dir, sock: *nebulaSock, cred: nebulaUser, env: env, log: log, key: nebulaKey}
+		n := &serviceNebula{self: self, dir: *dir, sock: *nebulaSock, cred: nebulaUser, env: env, log: log, key: nebulaKey,
+			out: childOut}
 		sigs := make(chan os.Signal, 2)
 		signal.Notify(sigs, os.Interrupt, syscall.SIGTERM)
 		defer signal.Stop(sigs)
@@ -213,12 +223,21 @@ func serviceDir(path string, uid, gid uint32, mode os.FileMode) error {
 	return os.Chmod(path, mode)
 }
 
+// childOutputs are the stdout and the stderr of a child: out (the pipe of the log of macOS), or the output of the service.
+func childOutputs(out *os.File) (*os.File, *os.File) {
+	if out != nil {
+		return out, out
+	}
+	return os.Stdout, os.Stderr
+}
+
 // serviceNebula is the Nebula child of the service.
 type serviceNebula struct {
 	self, dir, sock string
 	cred            *syscall.Credential
 	env             []string
-	key             []byte // nebula-key for Nebula through a pipe (macOS); nil: none
+	key             []byte   // nebula-key for Nebula through a pipe (macOS); nil: none
+	out             *os.File // the output of Nebula (macOS: the pipe of the log); nil: the output of the service
 	log             *slog.Logger
 	cmd             *exec.Cmd
 	done            chan struct{}
@@ -265,7 +284,7 @@ func (n *serviceNebula) start() error {
 	c := exec.Command(n.self, append([]string{"nebula", "-config", filepath.Join(n.dir, "current", "nebula.yml")},
 		serviceNebulaFlags...)...)
 	c.Env, c.Dir = n.env, n.dir
-	c.Stdout, c.Stderr = os.Stdout, os.Stderr
+	c.Stdout, c.Stderr = childOutputs(n.out)
 	c.SysProcAttr = serviceAttr(n.cred, capNetAdmin)
 	if n.key != nil {
 		if err := keystore.PassKeys(c, n.key); err != nil {

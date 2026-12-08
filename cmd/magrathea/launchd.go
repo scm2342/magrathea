@@ -20,12 +20,13 @@ const (
 	launchdPlist   = "/Library/LaunchDaemons/" + launchdLabel + ".plist"
 	darwinBinDir   = "/Library/Magrathea/bin"
 	darwinLog      = "/var/log/magrathea.log"
-	darwinRotation = "/etc/newsyslog.d/magrathea.conf"
+	darwinRotation = "/etc/newsyslog.d/magrathea.conf" // of an older release: install and uninstall remove it
 	darwinUser     = "_magrathea"
 )
 
 // launchdPlistFile is the plist of the daemon: the binary in binDir, `service`, started at the boot and again after a
-// stop; the output in darwinLog.
+// stop. No output paths (S-182): the service writes darwinLog itself and rotates it (launchd would hold the file open,
+// and newsyslog can not make it open the new file).
 func launchdPlistFile(binDir string) []byte {
 	esc := func(s string) string {
 		var b bytes.Buffer
@@ -47,19 +48,16 @@ func launchdPlistFile(binDir string) []byte {
 	<true/>
 	<key>KeepAlive</key>
 	<true/>
-	<key>StandardOutPath</key>
-	<string>` + darwinLog + `</string>
-	<key>StandardErrorPath</key>
-	<string>` + darwinLog + `</string>
 </dict>
 </plist>
 `)
 }
 
-// darwinRotationFile is the rotation of the log by newsyslog: mode 0640, 5 old files, at 1000 KB, compressed.
-func darwinRotationFile() []byte {
-	return []byte("# The log of magrathea service (magrathea install)\n" + darwinLog + "\t640\t5\t1000\t*\tJ\n")
-}
+// The rotation of darwinLog by the service (S-182): a new file at 1000 KB, 5 old files (darwinLog.0 is the newest).
+const (
+	darwinLogMax  = 1000 * 1024
+	darwinLogKeep = 5
+)
 
 // freeSystemID is the first ID from 300 to 499 that no user and no group of the Mac has (the system users of macOS
 // have IDs below 500, and the IDs of Apple are below 300).
