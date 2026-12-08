@@ -77,8 +77,12 @@ type Keeper struct {
 	Log      *slog.Logger
 	Interval time.Duration                 // default 5 s
 	Index    func(dev string) (int, error) // default: net.InterfaceByName
-	last     string
-	reverted string
+	// ExitFallback reports whether the full tunnel of the exit node fell back (gateway.Keeper.FallBack); nil: never.
+	// Then the mode full of the exit node (zone.File.ExitFull) becomes the mode split.
+	ExitFallback func() bool
+	fellBack     bool
+	last         string
+	reverted     string
 }
 
 // Step does one comparison and, if necessary, one change. It returns the error of resolvectl.
@@ -95,6 +99,19 @@ func (k *Keeper) Step(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
+	fellBack := f.ExitFull && f.Mode == zone.ModeFull && k.ExitFallback != nil && k.ExitFallback()
+	if fellBack != k.fellBack {
+		if fellBack {
+			k.Log.Warn("exit node not reachable: the names outside the zone go to the resolver of the local network "+
+				"until it is reachable again (no kill switch)", "dev", f.Dev)
+		} else if f.Active() {
+			k.Log.Info("exit node reachable again: all names go to dns.servers (exit.dns)", "dev", f.Dev)
+		}
+		k.fellBack = fellBack
+	}
+	if fellBack {
+		f.Mode = zone.ModeSplit
+	}
 	if !f.Active() {
 		if f.Dev != "" && k.reverted != f.Dev {
 			if err := Revert(ctx, f.Dev, k.Exec); err != nil {
@@ -108,7 +125,7 @@ func (k *Keeper) Step(ctx context.Context) error {
 	if _, err := k.Index(f.Dev); err != nil {
 		return nil // Nebula did not make the interface yet; the next step tries again
 	}
-	if ok, _ := Check(ctx, f, k.Exec); ok {
+	if ok, _ := checkLink(ctx, f, k.Exec); ok {
 		return nil
 	}
 	if err := Apply(ctx, f, k.Exec); err != nil {
@@ -169,6 +186,22 @@ func (k *Keeper) Run(ctx context.Context) {
 
 // Check reports whether resolved has the link DNS of f (for the status, plans/21): read only, no privilege.
 func Check(ctx context.Context, f *zone.File, run Runner) (bool, string) {
+	ok, why := checkLink(ctx, f, run)
+	if ok || !f.ExitFull || f.Mode != zone.ModeFull {
+		return ok, why
+	}
+	// The mode full of the exit node without ~.: the full tunnel fell back (magrathea nebula).
+	split := *f
+	split.Mode = zone.ModeSplit
+	if ok, _ := checkLink(ctx, &split, run); ok {
+		return true, "the exit node is not reachable: systemd-resolved sends " + f.Zone + " to the stub resolver, the " +
+			"other names go to the resolver of the local network until it is reachable again"
+	}
+	return ok, why
+}
+
+// checkLink reports whether resolved has exactly the link DNS of f (the keeper uses it).
+func checkLink(ctx context.Context, f *zone.File, run Runner) (bool, string) {
 	if !f.Active() {
 		return false, "off"
 	}
@@ -189,6 +222,9 @@ func Check(ctx context.Context, f *zone.File, run Runner) (bool, string) {
 		if !slices.Contains(domains, d) {
 			return false, "systemd-resolved has not the domain " + d + " for " + f.Dev
 		}
+	}
+	if f.Mode != zone.ModeFull && slices.Contains(domains, "~.") {
+		return false, "systemd-resolved sends all names to the stub resolver, but the mode is " + f.Mode
 	}
 	if f.Mode == zone.ModeFull {
 		return true, "systemd-resolved sends all names to the stub resolver (the mode full)"

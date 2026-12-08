@@ -113,7 +113,11 @@ routing.md`) verified the method on Linux.
   interface, except the marked packets of Nebula, loopback, DHCP, the neighbor discovery and (unless blocked) the
   local network. The rules stay when the exit node is not reachable. Without the kill switch, `magrathea nebula`
   removes the rules when Nebula has no tunnel to the exit node for 30 seconds (and starts a handshake each step),
-  and installs them again when the tunnel is there.
+  and installs them again when the tunnel is there. The DNS of the exit node (the mode full of `exit.dns`) falls back
+  with the rules (question 421): `dns.json` marks it (`exit_full`), and the DNS keeper of `magrathea nebula` gives the
+  link only the zone while the gateway keeper reports the fall back; the other names go to the resolver of the local
+  network. A network that blocks other resolvers (a captive portal) then still answers. With the kill switch, both
+  stay.
 
 ## Steps of 0.7
 

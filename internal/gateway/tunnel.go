@@ -149,6 +149,7 @@ func (k *Keeper) tunnelOn(ctx context.Context, f *File) error {
 func (k *Keeper) tunnel(ctx context.Context, f *File) error {
 	ft := f.FullTunnel
 	if ft == nil {
+		k.fallBack.Store(false)
 		if k.exitOn != "" || !k.cleaned {
 			if err := k.tunnelOff(ctx); err != nil {
 				return err
@@ -176,12 +177,14 @@ func (k *Keeper) tunnel(ctx context.Context, f *File) error {
 		k.downSince = now
 	}
 	want := ft.KillSwitch || up || (k.exitOn == ft.Exit && now.Sub(k.downSince) < fallbackAfter)
+	k.fallBack.Store(!want)
 	if !want {
 		if k.exitOn != "" {
 			if err := k.tunnelOff(ctx); err != nil {
 				return err
 			}
-			k.Log.Warn("exit node not reachable: the traffic goes directly until it is reachable again (no kill switch)",
+			k.Log.Warn("exit node not reachable: the traffic and the DNS go directly until it is reachable again (no "+
+				"kill switch)",
 				"exit", ft.Exit)
 			k.exitOn = ""
 		}

@@ -75,7 +75,10 @@ can not be an exit node.
   local network does not go through the exit node, unless the offer has `-block-local-network`.
 - The kill switch (`-kill-switch on`; default on for `required`): an nftables chain blocks all traffic outside the
   tunnel, except Nebula, DHCP and the local network. Without the kill switch, the traffic goes directly when the
-  exit node is not reachable for 30 seconds, and through it again when it is reachable.
+  exit node is not reachable for 30 seconds, and through it again when it is reachable. On Linux, the DNS falls back
+  at the same time: the names outside the zone go to the resolver of the local network (a network that blocks other
+  resolvers, for example a captive portal, still answers), and `magrathea status` says it. With the kill switch, the
+  traffic and the DNS stay on the exit node. The Android app has no such fall back.
 - The DNS while an exit node is in use: with `dns.servers`, all names go to these servers
   (through the stub resolver of the agent, as the mode `full`), so that the resolver of the local network does
   not see them. The client setting `exit.dns` (`default`, `servers` or `keep`; rule `advanced`) changes it:

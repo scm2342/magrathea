@@ -1480,3 +1480,12 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
 420. ~~The order after the soft release~~ (52; plan 48, ADR-0030): ADR-0030 has Windows before FreeBSD; plan 48 has
      FreeBSD and Windows both "later". **Recommendation:** Windows first (the workstations of the admins, ADR-0030);
      FreeBSD after it. **Decision (2026-12-08, the owner):** the recommendation.
+
+#### The conference field test of 2026-12-08 (24, 49)
+
+421. ~~Two bugs of the field test~~ (24, 36): on `osborne1`, (1) the DNS of an exit node did not fall back with the
+     routes: without the kill switch, the traffic went directly after 30 seconds without the exit node, but all names
+     still went to `dns.servers`, which a captive portal blocks; (2) each device reports all its underlay addresses
+     (also of virtual interfaces, ULAs and NAT64 addresses of private IPv4 addresses), and Nebula logs an `ERROR` at
+     each handshake to an address that it can not reach. **Decision (2026-12-08, the owner):** both fixes in the
+     patch release 0.39.2.

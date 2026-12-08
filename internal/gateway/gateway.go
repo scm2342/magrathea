@@ -15,6 +15,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"time"
 
 	"github.com/scm2342/magrathea/internal/policy"
@@ -328,7 +329,12 @@ type Keeper struct {
 	exitKey   string        // its settings (the exit node, its addresses, block_local_network)
 	cleaned   bool          // the rules of a full tunnel were removed (once after the start)
 	downSince time.Time     // since then, no tunnel to the exit node
+	fallBack  atomic.Bool   // the full tunnel fell back (no kill switch, no tunnel for fallbackAfter)
 }
+
+// FallBack reports whether the full tunnel fell back: the exit node has no tunnel for fallbackAfter, there is no
+// kill switch, and the traffic goes directly. The DNS of the exit node falls back too (resolved.Keeper).
+func (k *Keeper) FallBack() bool { return k.fallBack.Load() }
 
 // markers returns the marker chains of the table (empty: no table).
 func (k *Keeper) markers(ctx context.Context) (exists bool, markers []string) {

@@ -13,7 +13,8 @@ import (
 
 // NewKeeper is the keeper of the host DNS of macOS: a file in /etc/resolver for the zone (plan 51 §2), only while the
 // agent holds the stub port (S-181: each local user can bind a port above 1023).
-func NewKeeper(path string, log *slog.Logger) interface{ Run(context.Context) } {
+// macOS has no exit node (plan 51): exitFallback is not used.
+func NewKeeper(path string, log *slog.Logger, _ func() bool) interface{ Run(context.Context) } {
 	return &DirKeeper{Path: path, Dir: ResolverDir, Log: log, Holders: lsofHolders("/usr/sbin/lsof")}
 }
 
