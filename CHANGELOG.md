@@ -14,6 +14,17 @@ A security release (the security round SR-2026-12-08). The checks apply when all
   state refuse all later changes. The leader refuses an entry of a node whose clock is more than 10 minutes ahead.
 - Only a credential node records the use of a TOTP code or a recovery code, with bounds. Before, one compromised
   server node could make the TOTP codes and the recovery codes of all local users not valid.
+- One server node can no longer pin false posture reports of the devices (the time of a report has an upper bound),
+  or end a staged rollout before its canaries are healthy.
+- A voter signs the hourly statement of the time at most 10 minutes ahead of its clock (before: 2 hours), so a
+  waiting time can not end early.
+- macOS: the file `/etc/resolver/<zone>` exists only while the agent holds the port of the stub resolver: another
+  user of the Mac can no longer answer the names of the zone. The service writes and rotates its log itself (mode
+  0640, the group `admin`); before, the log was lost after the first rotation. `install -bin-dir` checks each folder
+  above the binary. `uninstall -purge` also removes the log.
+- The release has the SBOMs of the macOS binaries, and `govulncheck` also checks the macOS build.
+- The documentation of macOS: a join through an IdP or an access request is not supported on a Mac; the rules of the
+  agent socket on a Mac in the pages for users.
 
 ## 0.39.1
 
