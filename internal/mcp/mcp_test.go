@@ -121,6 +121,11 @@ func (f *fake) Users(context.Context) ([]*apiv1.User, error) {
 		Idp: "corp", IdpKey: "dave@example.org"}}, f.auth()
 }
 func (f *fake) Groups(context.Context) ([]*apiv1.Group, error) { return nil, f.auth() }
+func (f *fake) ExportDocument(context.Context, []string) (*apiv1.ExportResponse, error) {
+	return &apiv1.ExportResponse{Document: []byte("version: 1\nnetwork: home\nmemberships:\n  admins: [alice]\n"),
+		Revision: 7, DocumentHash: []byte{0xab, 0xcd}}, f.auth()
+}
+
 func (f *fake) Policy(context.Context) (*apiv1.GetPolicyResponse, error) {
 	return &apiv1.GetPolicyResponse{Text: "allow from user:alice to device:db tcp/22\n", Revision: 4}, f.auth()
 }
@@ -279,7 +284,7 @@ func TestReadTools(t *testing.T) {
 	f := &fake{}
 	cs := connect2(t, f, Options{})
 	want := []string{"approvals_status", "backup_status", "consent_list_documents", "consent_status", "debug_compare_with_expected", "debug_get_logs", "debug_get_metrics", "debug_get_network",
-		"debug_get_state", "debug_list_clients", "device_status", "explain_reachability", "get_features", "get_metrics", "get_paths", "get_policy", "get_topology", "get_traces", "list_audit_events", "list_certificate_expiry",
+		"debug_get_state", "debug_list_clients", "device_status", "explain_reachability", "export_config", "get_features", "get_metrics", "get_paths", "get_policy", "get_topology", "get_traces", "list_audit_events", "list_certificate_expiry",
 		"list_devices", "list_dns_records", "list_exit_nodes", "list_groups", "list_proposals", "list_revisions", "list_routes",
 		"list_server_nodes", "list_settings", "list_users", "preview_policy", "propose_device_approve", "propose_device_confirm", "propose_device_groups", "propose_device_rename",
 		"propose_device_revoke", "propose_dns_record_add", "propose_dns_record_remove", "propose_exit_node", "propose_exit_offer",
@@ -510,5 +515,20 @@ func TestDocumentation(t *testing.T) {
 	}
 	if ins := cs.InitializeResult().Instructions; !strings.Contains(ins, "read_documentation") {
 		t.Errorf("instructions: %q", ins)
+	}
+}
+
+// TestExportConfig (plan 43, question 348): the tool export_config gives the revision and the document hash; the
+// document only with -show names (it has the logins).
+func TestExportConfig(t *testing.T) {
+	cs := connect2(t, &fake{}, Options{})
+	out, isErr := call(t, cs, "export_config", map[string]any{})
+	if isErr || !strings.Contains(out, `"document_hash":"abcd"`) || !strings.Contains(out, `"revision":7`) ||
+		strings.Contains(out, "alice") {
+		t.Errorf("without -show: %s", out)
+	}
+	cs = connect2(t, &fake{}, Options{Show: map[string]bool{"names": true}})
+	if out, _ := call(t, cs, "export_config", map[string]any{"types": []string{"memberships"}}); !strings.Contains(out, "alice") {
+		t.Errorf("with -show names: %s", out)
 	}
 }

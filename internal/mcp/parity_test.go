@@ -28,7 +28,7 @@ var parityRoots = []proto.Message{
 	&apiv1.DebugSessionInfo{}, &apiv1.GetDebugAnswerResponse{}, &apiv1.Profile{}, &apiv1.GetRolloutResponse{},
 	&apiv1.ListIdpsResponse{}, &apiv1.ListIdpGroupsResponse{}, &apiv1.GetScimStateResponse{}, &apiv1.EdgeAttachment{},
 	&apiv1.ListAccessRequestsResponse{}, &apiv1.GetWebhookResponse{}, &apiv1.WaitingDocument{}, &apiv1.OwnCredential{},
-	&apiv1.GetBackupStatusResponse{}, &apiv1.GetApprovalsResponse{},
+	&apiv1.GetBackupStatusResponse{}, &apiv1.GetApprovalsResponse{}, &apiv1.ExportResponse{},
 }
 
 // parityExceptions are the fields that MCP does not read, with the reason: a sensitive field (plan 22), or a field

@@ -33,6 +33,7 @@ type Backend interface {
 	Groups(ctx context.Context) ([]*apiv1.Group, error)
 	GroupUsersOp(ctx context.Context, group string, logins []string) (*raftv1.SetGroupMembers, error)
 	Policy(ctx context.Context) (*apiv1.GetPolicyResponse, error)
+	ExportDocument(ctx context.Context, types []string) (*apiv1.ExportResponse, error) // plan 43
 	AuditEvents(ctx context.Context, since time.Time) ([]*apiv1.AuditEvent, error)
 	Revisions(ctx context.Context, limit uint32) ([]*apiv1.Revision, error)
 	Features(ctx context.Context) (*apiv1.ListFeaturesResponse, error)
@@ -124,6 +125,9 @@ func NewServer(b Backend, o Options) *mcp.Server {
 	addRead(s, "get_policy", "The firewall policy of the network as text, with its revision. The language: `allow from"+
 		" <selector> to <selector> <proto>/<port>, …`; selectors any, group:<g>, user:<login>, device:<name>.",
 		t.getPolicy)
+	addRead(s, "export_config", "The network configuration as a document (plan 43; the same as `magrathea config"+
+		" export`): the revision and the document hash; the document itself only when the session shows names (it has"+
+		" the logins of the users)."+untrusted, t.exportConfig)
 	addRead(s, "list_certificate_expiry", "The devices by the end of their operational certificate, the earliest"+
 		" first."+untrusted, t.certExpiry)
 	addRead(s, "get_features", "The versions of the server nodes and of the agents, the features of the node gate"+
@@ -624,6 +628,35 @@ func (t *tools) getPolicy(ctx context.Context, _ none) (Policy, error) {
 		return Policy{}, err
 	}
 	return Policy{Text: p.GetText(), Revision: p.GetRevision()}, nil
+}
+
+// ConfigInput selects the object types of the export.
+type ConfigInput struct {
+	Types []string `json:"types,omitempty" jsonschema:"the object types (policy, groups, memberships, profiles, dns, routes, exits, settings, nodes, idps, identityRules, options); empty: all"`
+}
+
+// ConfigExport is the network document of the current revision.
+type ConfigExport struct {
+	Revision     uint64 `json:"revision"`
+	DocumentHash string `json:"document_hash"`
+	Document     string `json:"document,omitempty"`
+	Note         string `json:"note,omitempty"`
+}
+
+// exportConfig gives the document hash (plan 43: an exception to the redaction by the name; it identifies the
+// content), and the document only with -show names: the memberships have the logins of the users.
+func (t *tools) exportConfig(ctx context.Context, in ConfigInput) (ConfigExport, error) {
+	r, err := t.b.ExportDocument(ctx, in.Types)
+	if err != nil {
+		return ConfigExport{}, err
+	}
+	out := ConfigExport{Revision: r.GetRevision(), DocumentHash: hex.EncodeToString(r.GetDocumentHash())}
+	if t.o.Show["names"] {
+		out.Document = textsafe.Clean(string(r.GetDocument()))
+	} else {
+		out.Note = "the document is not shown: it has the logins of the users (start magrathea mcp with -show names)"
+	}
+	return out, nil
 }
 
 type CertExpiry struct {

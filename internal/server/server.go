@@ -245,6 +245,8 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle(path, s.authenticate(h))
 	path, h = apiv1connect.NewMonitorServiceHandler(&monitorService{s: s}, opts...)
 	mux.Handle(path, s.authenticate(h))
+	path, h = apiv1connect.NewConfigServiceHandler(&configService{s}, opts...) // plan 43
+	mux.Handle(path, s.authenticate(h))
 	health := telemetry.HealthHandler(s.Ready)
 	mux.Handle("GET /healthz", health)
 	mux.Handle("GET /readyz", health)

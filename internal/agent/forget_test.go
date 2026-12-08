@@ -144,6 +144,7 @@ func TestSignRequestHeaderServices(t *testing.T) {
 		apiv1connect.AgentServiceReportStatusProcedure: false, apiv1connect.AgentServiceRenewProcedure: false,
 		apiv1connect.AgentServiceWatchConfigProcedure: false, apiv1connect.EnrollServiceLeaveNetworkProcedure: false,
 		apiv1connect.AdminServiceListDevicesProcedure: true, apiv1connect.AuthServiceLoginProcedure: true,
+		apiv1connect.ConfigServiceExportProcedure: true, // plan 43
 	} {
 		_, err := l.SignRequestHeader(self(), connect.NewRequest(&localv1.SignRequestHeaderRequest{Method: "POST",
 			Path: path, BodySha256: h[:]}))

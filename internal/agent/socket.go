@@ -348,7 +348,8 @@ func (a *Agent) isServerNode(id string) bool {
 
 // frontendServices are the services that a frontend calls through the agent socket (S-70).
 var frontendServices = []string{"/magrathea.api.v1.AuthService/", "/magrathea.api.v1.AdminService/",
-	"/magrathea.api.v1.ChangeService/", "/magrathea.api.v1.MonitorService/", "/magrathea.api.v1.EnrollService/"}
+	"/magrathea.api.v1.ChangeService/", "/magrathea.api.v1.MonitorService/", "/magrathea.api.v1.EnrollService/",
+	"/magrathea.api.v1.ConfigService/"} // plan 43
 
 // frontendService reports whether path is a call of a service of the frontends.
 func frontendService(path string) bool {

@@ -1,0 +1,23 @@
+// The declarative configuration (plan 43, ADR-0073): the network document of the current revision. The later steps of
+// plan 43 add Plan, Propose, GetProposal and Withdraw.
+syntax = "proto3";
+
+package magrathea.api.v1;
+
+option go_package = "github.com/scm2342/magrathea/gen/magrathea/api/v1;apiv1";
+
+service ConfigService {
+  // The canonical network document of the current revision (plan 43 §3.2). The roles owner, admin, approver and
+  // viewer.
+  rpc Export(ExportRequest) returns (ExportResponse);
+}
+
+message ExportRequest {
+  repeated string types = 1; // the object types (plan 43 §2.2); empty: all
+}
+
+message ExportResponse {
+  bytes document = 1; // the canonical form (YAML)
+  uint64 revision = 2; // the revision of the state
+  bytes document_hash = 3; // SHA-256 of the document
+}

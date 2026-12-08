@@ -26,6 +26,7 @@ func fullCommands() []*command {
 		{name: "mcp", setup: mcpMain, values: map[string][]string{"show": {"names", "email"}}},
 		monitorCommand(),
 		changeCommand(),
+		configCommand(), // release 0.40 (plan 43)
 		trayCommand(),
 		nmPluginCommand(), // release 0.36 (ADR-0072)
 		debugCommand(),

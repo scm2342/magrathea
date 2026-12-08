@@ -14,10 +14,11 @@ Example configuration of an MCP client:
 
 - Read tools: `whoami`, `device_status`, `list_devices`, `list_users`, `list_groups`, `get_policy`,
   `list_certificate_expiry`, `list_audit_events`, `list_revisions`, `list_proposals`, `list_dns_records`,
-  `list_server_nodes`, `list_routes`, `list_exit_nodes`, `get_topology` and `get_paths`, `list_settings`,
-  `get_features` (the versions and the feature gate), `consent_list_documents` and `consent_status`
-  (the documents and who accepted them; an AI tool can not accept), and the telemetry of a server node:
-  `get_metrics`, `tail_logs`, `get_traces`.
+  `list_server_nodes`, `list_routes`, `list_exit_nodes`, `get_topology` and `get_paths`, `list_settings`, `get_features`
+  (the versions and the feature gate), `export_config` (the configuration as a document; the document itself only with
+  `-show names`, [The configuration as a document](config.md)), `consent_list_documents` and `consent_status` (the
+  documents and who accepted them; an AI tool can not accept), and the telemetry of a server node: `get_metrics`,
+  `tail_logs`, `get_traces`.
 - MCP shows all information that the other frontends show, except the sensitive fields (refer to "Privacy"). For
   example, `list_devices` has the agent version, the key protection and the Android kill switch; `list_server_nodes`
   has the CA, the node keys and the settings of the network; `device_status` has all of the status of the tray. More
