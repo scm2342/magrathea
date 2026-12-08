@@ -602,7 +602,7 @@ func applyExitDNS(f *zone.File, inUse bool, exitDNS string, servers []string) {
 			"resolver of the local network (set dns.servers)"
 		return
 	}
-	f.Mode, f.Servers = zone.ModeFull, use
+	f.Mode, f.Servers, f.ExitFull = zone.ModeFull, use, true
 	f.Reason = "an exit node is in use: all names go to dns.servers (exit.dns)"
 }
 

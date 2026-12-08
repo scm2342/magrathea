@@ -129,13 +129,14 @@ func run(fs *flag.FlagSet, build, configPath string, configTest, setResolved boo
 	}
 	restartCtrl.Store(ctrl)
 	local := localapi.Wire(ctrl.Context(), l, c, ctrl.Commands(), ctrl.InfoHandler())
-	if setResolved {
-		// The overlay DNS (plans/21, question 86): after the interface is up, and again after each change.
-		go hostdns.NewKeeper(filepath.Join(filepath.Dir(configPath), zone.FileName), l).Run(ctrl.Context())
-	}
 	// A subnet gateway (plans/24): forwarding, NAT and the site block from routing.json next to the configuration.
 	g := &gateway.Keeper{Path: filepath.Join(filepath.Dir(configPath), gateway.FileName), Log: l,
 		Tunnels: tunnels{ctrl}}
+	if setResolved {
+		// The overlay DNS (plans/21, question 86): after the interface is up, and again after each change. The DNS of
+		// an exit node falls back with its full tunnel (g.FallBack).
+		go hostdns.NewKeeper(filepath.Join(filepath.Dir(configPath), zone.FileName), l, g.FallBack).Run(ctrl.Context())
+	}
 	go g.Run(ctrl.Context())
 	go ctrl.ShutdownBlock()
 	notifyReady()

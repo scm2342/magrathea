@@ -31,6 +31,10 @@ type File struct {
 	Records   []Record `json:"records,omitempty"`
 	Servers   []string `json:"servers,omitempty"` // the mode full: the DNS servers of the admin
 	Search    []string `json:"search,omitempty"`  // search domains of the link (the setting dns.search)
+	// ExitFull: the mode full comes from the exit node (exit.dns), not from dns.mode. It falls back with the routes
+	// of the full tunnel: while the exit node is not reachable without the kill switch, `magrathea nebula` gives the
+	// link only the zone, and the other names go to the resolver of the local network.
+	ExitFull bool `json:"exit_full,omitempty"`
 }
 
 // Active reports whether the stub resolver serves (the mode split or full).

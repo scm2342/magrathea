@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -160,5 +161,46 @@ func TestNotRunning(t *testing.T) {
 	})
 	if ok || !strings.Contains(detail, "does not run") {
 		t.Errorf("Check: %v %q", ok, detail)
+	}
+}
+
+// TestExitFallback (the field test of 2026-12-08): the mode full of an exit node falls back with the routes: while
+// the exit node is not reachable (no kill switch), the link has no ~., so the other names go to the resolver of the
+// local network; the tunnel again gives ~. again. The mode full of dns.mode does not fall back.
+func TestExitFallback(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), zone.FileName)
+	r := &fakeResolved{}
+	fellBack := false
+	k := &Keeper{Path: path, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Exec: r.run,
+		Index: func(string) (int, error) { return 4, nil }, ExitFallback: func() bool { return fellBack }}
+	f := &zone.File{Mode: zone.ModeFull, ExitFull: true, Zone: "home.internal", Dev: "mg0",
+		Addresses: []string{"10.87.0.1"}, Servers: []string{"1.1.1.1"}}
+	if err := os.WriteFile(path, f.Marshal(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	has := func() bool { return slices.Contains(r.domains, "~.") }
+	if err := k.Step(ctx); err != nil || !has() {
+		t.Fatalf("the exit node is reachable: %v %q", err, r.domains)
+	}
+	fellBack = true
+	if err := k.Step(ctx); err != nil || has() || !slices.Contains(r.domains, "~home.internal") {
+		t.Errorf("the fall back: %v %q", err, r.domains)
+	}
+	if ok, why := Check(ctx, f, r.run); !ok || !strings.Contains(why, "resolver of the local network") {
+		t.Errorf("the status in the fall back: %v %s", ok, why)
+	}
+	fellBack = false
+	if err := k.Step(ctx); err != nil || !has() {
+		t.Errorf("the tunnel again: %v %q", err, r.domains)
+	}
+	// dns.mode full (not of the exit node): ~. stays.
+	f.ExitFull = false
+	if err := os.WriteFile(path, f.Marshal(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	fellBack = true
+	if err := k.Step(ctx); err != nil || !has() {
+		t.Errorf("dns.mode full: %v %q", err, r.domains)
 	}
 }

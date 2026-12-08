@@ -85,11 +85,15 @@ func TestExitDNS(t *testing.T) {
 		if f.Mode == zone.ModeFull && strings.Join(f.Servers, " ") != "10.87.0.53" {
 			t.Errorf("%s: servers %v", c.name, f.Servers)
 		}
+		// The mode full of the exit node falls back with its routes (magrathea nebula): the file says it.
+		if f.ExitFull != (f.Mode == zone.ModeFull) {
+			t.Errorf("%s: exit_full %v", c.name, f.ExitFull)
+		}
 	}
 	// The mode full stays full (its own servers).
 	full := &zone.File{Mode: zone.ModeFull, Servers: []string{"10.87.0.53"}, Addresses: []string{"10.87.0.16"}}
 	applyExitDNS(full, true, "default", servers)
-	if full.Mode != zone.ModeFull || len(full.Servers) != 1 {
+	if full.Mode != zone.ModeFull || len(full.Servers) != 1 || full.ExitFull {
 		t.Errorf("full: %+v", full)
 	}
 }

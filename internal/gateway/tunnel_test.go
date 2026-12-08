@@ -66,10 +66,17 @@ func TestFullTunnel(t *testing.T) {
 	if err := k.Step(ctx); err != nil || len(sys.rules["-4"]) != n {
 		t.Fatalf("at once after the loss: %v %q", err, sys.rules["-4"])
 	}
+	if k.FallBack() {
+		t.Error("the fall back at once after the loss")
+	}
 	k.downSince = time.Now().Add(-fallbackAfter - time.Second)
 	sys.calls = nil
 	if err := k.Step(ctx); err != nil || len(sys.rules["-4"]) != 0 || len(sys.rules["-6"]) != 0 || sys.routes["-4"] {
 		t.Fatalf("fallback: %v %q %v", err, sys.rules, sys.routes)
+	}
+	// The DNS of the exit node falls back too (the field test of 2026-12-08): the keeper reports it.
+	if !k.FallBack() {
+		t.Error("no fall back reported")
 	}
 	if first := slices.IndexFunc(sys.calls, func(c string) bool { return strings.Contains(c, "rule del pref") }); first < 0 ||
 		!strings.HasSuffix(sys.calls[first], "pref 5209") {
@@ -81,6 +88,9 @@ func TestFullTunnel(t *testing.T) {
 	tun.up = true
 	if err := k.Step(ctx); err != nil || len(sys.rules["-4"]) != n {
 		t.Errorf("back: %v %q", err, sys.rules["-4"])
+	}
+	if k.FallBack() {
+		t.Error("the fall back stays with the tunnel")
 	}
 
 	// The kill switch: an output chain; the rules stay without a tunnel.
@@ -101,6 +111,9 @@ func TestFullTunnel(t *testing.T) {
 	k.downSince = time.Now().Add(-time.Hour)
 	if err := k.Step(ctx); err != nil || len(sys.rules["-4"]) == 0 {
 		t.Errorf("kill switch: rules gone without a tunnel: %v %q", err, sys.rules["-4"])
+	}
+	if k.FallBack() {
+		t.Error("a fall back with the kill switch")
 	}
 
 	// No exit node any more: rules and table gone.

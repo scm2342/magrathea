@@ -1438,3 +1438,12 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      release 0.40, S-186 to S-188 (P-DOC) in the round on `main` (classification §6). **Decision (2026-12-08, the
      owner):** all findings of the round in the patch release 0.39.2 (a clean start for the next release), behind the
      same gate `check/fixes-0.39.2`.
+
+#### The conference field test of 2026-12-08 (24, 49)
+
+421. ~~Two bugs of the field test~~ (24, 36): on `osborne1`, (1) the DNS of an exit node did not fall back with the
+     routes: without the kill switch, the traffic went directly after 30 seconds without the exit node, but all names
+     still went to `dns.servers`, which a captive portal blocks; (2) each device reports all its underlay addresses
+     (also of virtual interfaces, ULAs and NAT64 addresses of private IPv4 addresses), and Nebula logs an `ERROR` at
+     each handshake to an address that it can not reach. **Decision (2026-12-08, the owner):** both fixes in the
+     patch release 0.39.2.
