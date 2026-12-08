@@ -1447,11 +1447,12 @@ into 0.39.2 (question 411). The report stays in `.cache/security-round/SR-2026-1
   report and after the minimum time (the seal times of the start and of the end); a failed canary permits only `halted`.
   A node can still halt a rollout (plan 39). Tests: `TestEndRolloutWithFailedCanary`. Done: `rolloutMayEnd` (the times
   of the leader: 2 minutes with all canaries healthy, else 10 minutes).
-- [ ] S-181 (medium, P-I, A7a; plausible): on macOS the stub resolver listens on the port 15353, which each local user
-  can bind; root writes `/etc/resolver/<zone>` without a check of who holds the port. Another OS user who binds the
-  port first answers the names of the zone for all users of the Mac. Fix: root writes the file only when the agent
-  user holds the port, and removes it when another user holds it. Tests: the decision with a fake holder; the level B
-  on the Mac.
+- [x] S-181 (medium, P-I, A7a; plausible): on macOS the stub resolver listens on the port 15353, which each local user
+  can bind; root writes `/etc/resolver/<zone>` without a check of who holds the port. Another OS user who binds the port
+  first answers the names of the zone for all users of the Mac. Fix: root writes the file only when the agent user holds
+  the port, and removes it when another user holds it. Tests: the decision with a fake holder; the level B on the Mac.
+  Done: `DirKeeper.Holders` (`lsof` on macOS; the owner of `dns.json` is the agent), `doc/admin/dns.md`,
+  `doc/installation.md`. Not run on a Mac: level B.
 - [ ] S-182 (medium, P-RES; plausible): on macOS launchd opens `/var/log/magrathea.log` for the service, and
   newsyslog rotates it without a signal: after the first rotation the lines go to a removed file that grows until a
   restart; before it, the file is readable by each local user. Fix: the service writes its log itself (mode 0640, a

@@ -240,10 +240,11 @@ magrathea join <join file | MGJ1 text | join link>   # as an administrator of th
   Nebula key 0640 for the group `_magrathea`); the device reports `keys: plain files`. A copy of the disk or of the
   state folder can use them (refer to [Devices](admin/devices.md#the-keys-of-a-device)). FileVault protects the disk
   when the Mac is off.
-- The overlay DNS: `magrathea nebula` writes `/etc/resolver/<zone>` (the stub resolver of the agent for the names of
-  the zone) and removes it when Nebula stops. A file of another program for the same zone stays, and the names then
-  do not go to the overlay DNS (`magrathea status` says it). The client setting `dns.mode full` covers only the
-  names of the zone on a Mac; the other names use the DNS of the Mac.
+- The overlay DNS: `magrathea nebula` writes `/etc/resolver/<zone>` (the stub resolver of the agent for the names of the
+  zone) and removes it when Nebula stops. It writes the file only while the agent listens on the port 15353 of the
+  overlay addresses: when another user of the Mac holds this port, the file goes, and the log says it. A file of another
+  program for the same zone stays, and the names then do not go to the overlay DNS (`magrathea status` says it). The
+  client setting `dns.mode full` covers only the names of the zone on a Mac; the other names use the DNS of the Mac.
 - **No exit node and no kill switch on macOS.** The device uses no exit node; `magrathea exit` and `magrathea status`
   say why, and the review of a change that gives a Mac an exit mode warns (refer to
   [Routing](admin/routing.md#exit-nodes)). A Mac can not be a subnet gateway or an exit node.
