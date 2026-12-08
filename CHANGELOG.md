@@ -25,6 +25,12 @@ A security release (the security round SR-2026-12-08). The checks apply when all
 - The release has the SBOMs of the macOS binaries, and `govulncheck` also checks the macOS build.
 - The documentation of macOS: a join through an IdP or an access request is not supported on a Mac; the rules of the
   agent socket on a Mac in the pages for users.
+- The DNS of an exit node falls back with its routes: without the kill switch, when the exit node is not reachable
+  for 30 seconds, the names outside the zone also go to the resolver of the local network (before, they still went
+  to `dns.servers`, which a captive portal blocks). `magrathea status` says it.
+- A device no longer reports the addresses of container and VM interfaces, link-local addresses and NAT64 addresses
+  of private IPv4 addresses to the lighthouses. A failed try to an IPv6 address on a network without IPv6 is logged
+  at the level `debug`, not as an error.
 
 ## 0.39.1
 
