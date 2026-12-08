@@ -207,8 +207,9 @@ const FeatureCredentialKey = "check/credential-key"
 func fixes034(ctx context.Context, a *apply) (bool, error) { return gateOpen(ctx, a, featureFixes034) }
 
 // featureFixes0392: the checks of the security round SR-2026-12-08 (release 0.39.2): the time of the state from a
-// majority of the nodes (S-177), and the bounds of RECORD_TOTP_STEPS (S-178). A node of an older release would refuse
-// the entries of the honest nodes after a seal time ahead, or apply the steps.
+// majority of the nodes (S-177), the bounds of RECORD_TOTP_STEPS (S-178), the time of a posture report (S-179) and the
+// end of a canary rollout (S-180). A node of an older release would refuse the entries of the honest nodes after a seal
+// time ahead, or apply the others.
 const featureFixes0392 = "check/fixes-0.39.2"
 
 // fixes0392 reports whether the checks of release 0.39.2 apply (all server nodes have the release).
