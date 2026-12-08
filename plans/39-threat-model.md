@@ -109,10 +109,16 @@ of plan 30, or the limits of the documentation).
   answers only with a local consent on the device (S-01; S-37: scopes and an end for the consent of a service device);
   the guard against old voters after a recovery and the agent rule (ADR-0063); the frontends encrypt secrets only to
   the credential key in a statement of the voters (ADR-0078, S-157).
-- **Stays:** one node can delay or refuse its own answers; a network with one voter has no containment (the
-  documentation says it). The automatic backup (plan 44): the node has the state in clear and can send it anywhere (as
-  before); it can not delete the history on S3 with object lock and put-only credentials; a false record gives
-  `alert.backup_missing` (the check of a second node); a stop of the backups gives the stale alert of the other nodes.
+- **Node commands (SR-2026-12-08):** each time and counter of a command of a node needs a bound that one node can not
+  set: the time of the state from a majority of the nodes (S-177), the TOTP steps only from a credential node
+  (S-178), the time of a posture report (S-179), the end of a rollout after the canaries (S-180), the freshness
+  statements at most 10 minutes ahead (S-184). A node still sets the seal time of its own entries: a time inside a
+  command can be up to the tolerance after it.
+- **Stays:** one node can delay or refuse its own answers, and halt a rollout; a network with one voter has no
+  containment (the documentation says it). The automatic backup (plan 44): the node has the state in clear and can send
+  it anywhere (as before); it can not delete the history on S3 with object lock and put-only credentials; a false record
+  gives `alert.backup_missing` (the check of a second node); a stop of the backups gives the stale alert of the other
+  nodes.
 
 ### A7 – A local attacker on a device
 
@@ -194,6 +200,8 @@ of plan 30, or the limits of the documentation).
 | The Linux packages (release 0.34, plan 42, ADR-0071; in the signed release from 0.35) | A10 (the supply chain, a changed package file), A7a, an admin of the host | The packages have no signature of their own (question 307): `SHA256SUMS` and its minisign signature cover them (`release sign` stops when a package is missing or has no checksum, `dist_rule`); the scripts run as root only the steps of `magrathea install` for a device (`systemd-sysusers`, `daemon-reload`, the path units; S-105); the units go to `/usr/lib/systemd/system`, and a host with an installation of `magrathea install` refuses the package and the reverse (S-106); `apt purge` deletes only the state and the files of a declarative join (S-102); polkit is a dependency (without it the agent can not stop Nebula); the XDG autostart starts the tray for each desktop user, and a user that polkit refuses sees only a grey icon (release 0.35) | A user who installs an apk on Alpine with `--allow-untrusted` without the check of `SHA256SUMS` trusts the file; the package scripts run as root (as each package); the software center and the autostart on a real desktop are not tested |
 | The root supervisor on Alpine (`magrathea service`, release 0.34, question 310, plan 42 §2.4) | A7a, A3 (a changed Nebula configuration), the supply chain | It refuses a link as its state directory and runs only without the systemd units (S-108); it starts the agent as `magrathea` (only `CAP_NET_BIND_SERVICE`) and Nebula as `magrathea-nebula` (only `CAP_NET_ADMIN`) with `no_new_privs`, a reduced bounding set and the umask 0027 (S-100); "Forget network" stops Nebula through the supervisor (S-96); the join runs only through the agent socket, not as root (S-97); syslog with rotation (S-98); the restart backoff resets (S-104) | A root process runs for the whole time (ADR-0071); no read-only system, no system call filter and no private devices as in the systemd units: accepted for Alpine |
 | Plain device keys on Alpine and macOS (release 0.34, ADR-0071, IDEA-0032; macOS: ADR-0081) | A thief of the disk or of a copy of it, root on the device | The key files have the modes 0600 and 0640 (the users of the processes); the device reports `key_protection: none`, and the device lists show `keys: plain files` (S-66) | A copy of the disk can use the keys until an admin revokes the device; a seal to the TPM without systemd is an idea (IDEA-0032) |
+| The root parts of a macOS device (release 0.39, plan 51, ADR-0080, ADR-0081; SR-2026-12-08) | A7a (another user of the Mac), A7b, the user `_magrathea` of the agent | Nebula runs as root (macOS has no capability as `CAP_NET_ADMIN`); the agent socket is for root and the group `admin`, without polkit; root writes `/etc/resolver/<zone>` only while the agent holds the stub port 15353 (S-181); the service writes its log with the mode 0640 (S-182); `install` checks each folder above the binary of root (S-185) | The agent user can give the root Nebula a changed configuration (B-05 of SR-2026-12-08: no path to code as root found); an administrator of the Mac is root in practice; a join through an IdP is not supported on macOS |
+| The download channels (the releases on GitHub, the Homebrew tap; from the soft release) | A10 (GitHub, the tap, a changed file) | minisign signatures of each file and of `SHA256SUMS`; the formula names the SHA-256 of each tarball; the key comes from the repository or the documentation, not only from the release | A user who does not check the signature trusts GitHub; the tap is a git repository of the owner; `brew upgrade` does not restart the daemon (`sudo magrathea install`) |
 
 ## 5. The accepted risks (plan 30)
 
