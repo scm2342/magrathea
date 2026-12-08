@@ -182,17 +182,17 @@ named, never an ID. A duration is a text with one unit (`d`, `h`, `m`, `s`, `ms`
 | Type | Fields (the operation) |
 |------|------------------------|
 | `policy` | a text (`SetPolicy`) |
-| `groups` | name → `description`, `idp`, `idpValue` (`CreateGroup`, `SetGroupDescription`, `SetGroupIdp`) |
+| `groups` | name → `description`, `idp`, `idpValue`, `idpApprove` (`CreateGroup`, `SetGroupDescription`, `SetGroupIdp`) |
 | `memberships` | group name → the logins (`SetGroupMembers`; the devices stay) |
-| `profiles` | name → `approvalMode`, `groups`, `flags`, `outageBudget`, `bootstrapLifetime`, `keyRotation`, `maxReplicaStaleness`, `strictOutbound`, `enrollWithoutQuorum`, `debugPermitted` (`PutProfile`); `idle`, `confirm` (`SetIdleLimit`) |
-| `dns` | `records`: a list of `name`, `type`, `value`, `ttl` (seconds) (`PutDNSRecord`, `DeleteDNSRecord`) |
+| `profiles` | name → `approvalMode`, `groups`, `flags`, `outageBudget`, `bootstrapLifetime`, `keyRotation`, `maxReplicaStaleness`, `strictOutbound`, `enrollWithoutQuorum`, `debugPermitted` (`PutProfile`); `idle`, `confirm` (`SetIdleLimit`; absent: the limit of the network, `0s`: off) |
+| `dns` | `records`: a list of `name`, `type`, `value`, `ttl` (seconds, required) (`PutDNSRecord`, `DeleteDNSRecord`) |
 | `routes` | name → `cidrs`, `gateways` (a list of `device` or `node`, and `weight`), `routed`, `siteConnections` (`PutRoute`, `DeleteRoute`) |
 | `exits` | `nodes`: name → `device` or `node` (`PutExitNode`, `DeleteExitNode`); `offers`: a list of `profile` or `group`, `mode`, `exitNodes`, `killSwitch`, `blockLocalNetwork`, `priority` (`SetExitOffer`) |
 | `settings` | `network`: key → `value` (JSON), `rule`; `profiles` and `groups`: name → key → `value`, `rule`, `priority` (`SetSetting`) |
 | `nodes` | name → `groups`, `strictOutbound`, `relay` (`SetNodeGroups`, `SetNodeStrictOutbound`, `SetNodeRelay`) |
 | `idps` | name → `issuer`, `keyClaim`, `loginClaim`, `coupling`, `insecureHttp`, `clients` (kind → `id`, `auth`, `secret: {ref: idp/<name>/<kind>}`), `settings` (`refreshInterval`, `browserMaxAge`, `authMaxAge`, `unreachableGrace`, `unreachableResume`, `massRefusalPercent`, `massRefusalMin`, `logoutEffect`, `maxIdpGroups`, `scimMassPercent`, `scimMassMin`, `scimMassWindow`) (`PutIdp`) |
 | `identityRules` | a text (`SetIdentityRules`) |
-| `options` | `otlpEndpoint`, `auditRetention`, `debugAllowed`, `presence`, `pathReports` (`on`, `history`), `requestAccess`, `unmanagedMaxLifetime`, `idle` (`user`, `service`, `confirmUser`, `confirmService`), `lifecycle` (`restricted`, `pendingExpiry`, `restrictedForUsers`), `nodeRouting` (the operations of §2.2) |
+| `options` | `otlpEndpoint`, `auditRetention`, `debugAllowed`, `presence`, `pathReports` (`enabled`, `history`), `requestAccess`, `unmanagedMaxLifetime`, `idle` (`user`, `service`, `confirmUser`, `confirmService`), `lifecycle` (`restricted`, `pendingExpiry`, `restrictedForUsers`), `nodeRouting` (the operations of §2.2) |
 
 Each option of `options` is a named object without a deletion, as a profile: an option that is not in the document
 stays as it is (several options have a default that is not the zero value, for example `presence` on). The groups of

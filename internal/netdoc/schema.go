@@ -53,24 +53,25 @@ type Document struct {
 // Group is a group: its description, and the IdP mapping of an IdP-managed group (plan 32 §7.5).
 type Group struct {
 	Description string `yaml:"description,omitempty"`
-	Idp         string `yaml:"idp,omitempty"`      // the name of the IdP
-	IdpValue    string `yaml:"idpValue,omitempty"` // the value of the group claim
+	Idp         string `yaml:"idp,omitempty"`        // the name of the IdP
+	IdpValue    string `yaml:"idpValue,omitempty"`   // the value of the group claim
+	IdpApprove  bool   `yaml:"idpApprove,omitempty"` // the memberships of the IdP wait for an approval
 }
 
 // Profile is a profile (PutProfile) with its idle limits (SetIdleLimit of the profile layer).
 type Profile struct {
-	ApprovalMode        string   `yaml:"approvalMode,omitempty"`
-	Groups              []string `yaml:"groups,omitempty"`
-	Flags               []string `yaml:"flags,omitempty"`
-	OutageBudget        Duration `yaml:"outageBudget,omitempty"`
-	BootstrapLifetime   Duration `yaml:"bootstrapLifetime,omitempty"`
-	KeyRotation         Duration `yaml:"keyRotation,omitempty"`
-	MaxReplicaStaleness Duration `yaml:"maxReplicaStaleness,omitempty"`
-	StrictOutbound      bool     `yaml:"strictOutbound,omitempty"`
-	EnrollWithoutQuorum bool     `yaml:"enrollWithoutQuorum,omitempty"`
-	DebugPermitted      bool     `yaml:"debugPermitted,omitempty"`
-	Idle                Duration `yaml:"idle,omitempty"`    // the idle limit of its devices; 0: the default
-	Confirm             Duration `yaml:"confirm,omitempty"` // the confirmation limit of its devices
+	ApprovalMode        string    `yaml:"approvalMode,omitempty"`
+	Groups              []string  `yaml:"groups,omitempty"`
+	Flags               []string  `yaml:"flags,omitempty"`
+	OutageBudget        Duration  `yaml:"outageBudget,omitempty"`
+	BootstrapLifetime   Duration  `yaml:"bootstrapLifetime,omitempty"`
+	KeyRotation         Duration  `yaml:"keyRotation,omitempty"`
+	MaxReplicaStaleness Duration  `yaml:"maxReplicaStaleness,omitempty"`
+	StrictOutbound      bool      `yaml:"strictOutbound,omitempty"`
+	EnrollWithoutQuorum bool      `yaml:"enrollWithoutQuorum,omitempty"`
+	DebugPermitted      bool      `yaml:"debugPermitted,omitempty"`
+	Idle                *Duration `yaml:"idle,omitempty"`    // the idle limit of its devices; nil: the network's; 0s: off
+	Confirm             *Duration `yaml:"confirm,omitempty"` // the confirmation limit of its devices; as Idle
 }
 
 // DNS are the admin records of the overlay zone.
@@ -83,7 +84,7 @@ type DNSRecord struct {
 	Name  string `yaml:"name"`
 	Type  string `yaml:"type"`
 	Value string `yaml:"value"`
-	TTL   uint32 `yaml:"ttl,omitempty"` // seconds; 0: the default
+	TTL   uint32 `yaml:"ttl"` // seconds, 1 to 86400
 }
 
 // Route is a route to a site network.
@@ -196,7 +197,7 @@ type Options struct {
 
 // PathReports are the reports of the live paths (plan 34): one option (SetPathReports sets both).
 type PathReports struct {
-	On      bool     `yaml:"on"`
+	Enabled bool     `yaml:"enabled"` // not "on": YAML 1.1 reads it as a boolean (the writer would quote it)
 	History Duration `yaml:"history"`
 }
 
@@ -215,3 +216,11 @@ type Lifecycle struct {
 	PendingExpiry      Duration `yaml:"pendingExpiry"`
 	RestrictedForUsers bool     `yaml:"restrictedForUsers"`
 }
+
+// The defaults of an IdP that a client fills in (internal/admin): the canonical form leaves them out, and the plan
+// (step b) fills them in for a document without them.
+const (
+	DefaultKeyClaim   = "sub"
+	DefaultLoginClaim = "preferred_username"
+	DefaultCoupling   = "account"
+)

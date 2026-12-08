@@ -1,0 +1,555 @@
+package fsm
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/scm2342/magrathea/internal/netdoc"
+)
+
+// ExportDocument is the network document of the state for the object types types (empty: all; plan 43 §3.2). It reads
+// only the state, so each node gives the same document at the same index; the state machine uses it for the check of
+// §8.3. Objects are named, never by ID; a value that is the default of its operation is left out.
+func ExportDocument(ctx context.Context, q querier, types []string) (*netdoc.Document, error) {
+	if len(types) == 0 {
+		types = netdoc.Types
+	}
+	for _, t := range types {
+		if !slices.Contains(netdoc.Types, t) {
+			return nil, fmt.Errorf("export: unknown object type %q", t)
+		}
+	}
+	e := &exporter{q: q}
+	if err := q.QueryRowContext(ctx, `SELECT id, name FROM networks`).Scan(&e.net, &e.name); err != nil {
+		return nil, fmt.Errorf("export: the network: %w", err)
+	}
+	if err := e.loadNames(ctx); err != nil {
+		return nil, err
+	}
+	d := &netdoc.Document{Version: netdoc.Version, Network: e.name}
+	for _, t := range types {
+		var err error
+		switch t {
+		case netdoc.TypePolicy:
+			var s string
+			err = q.QueryRowContext(ctx, `SELECT text FROM policies WHERE network_id = ?`, e.net).Scan(&s)
+			if errors.Is(err, sql.ErrNoRows) {
+				s, err = "", nil
+			}
+			d.Policy = &s
+		case netdoc.TypeIdentityRules:
+			var s string
+			err = q.QueryRowContext(ctx, `SELECT identity_rules FROM networks WHERE id = ?`, e.net).Scan(&s)
+			d.IdentityRules = &s
+		case netdoc.TypeGroups:
+			d.Groups, err = e.groups(ctx)
+		case netdoc.TypeMemberships:
+			d.Memberships, err = e.memberships(ctx)
+		case netdoc.TypeProfiles:
+			d.Profiles, err = e.profiles(ctx)
+		case netdoc.TypeDNS:
+			d.DNS, err = e.dns(ctx)
+		case netdoc.TypeRoutes:
+			d.Routes, err = e.routes(ctx)
+		case netdoc.TypeExits:
+			d.Exits, err = e.exits(ctx)
+		case netdoc.TypeSettings:
+			d.Settings, err = e.settings(ctx)
+		case netdoc.TypeNodes:
+			d.Nodes, err = e.nodes(ctx)
+		case netdoc.TypeIdps:
+			d.Idps, err = e.idps(ctx)
+		case netdoc.TypeOptions:
+			d.Options, err = e.options(ctx)
+		}
+		if err != nil {
+			return nil, fmt.Errorf("export %s: %w", t, err)
+		}
+	}
+	return d, nil
+}
+
+// exporter reads the state of one network; the maps give the names of the IDs.
+type exporter struct {
+	q                                             querier
+	net, name                                     string
+	groupN, profileN, deviceN, nodeN, idpN, exitN map[string]string // ID → name
+}
+
+func (e *exporter) loadNames(ctx context.Context) error {
+	var err error
+	for _, m := range []struct {
+		dst   *map[string]string
+		query string
+	}{
+		{&e.groupN, `SELECT id, name FROM groups WHERE network_id = ? AND deleted_ms IS NULL`},
+		{&e.profileN, `SELECT id, name FROM profiles WHERE network_id = ? AND deleted_ms IS NULL`},
+		{&e.deviceN, `SELECT id, name FROM devices WHERE network_id = ?`},
+		{&e.nodeN, `SELECT id, name FROM nodes WHERE network_id = ?`},
+		{&e.idpN, `SELECT id, name FROM idps WHERE network_id = ?`},
+		{&e.exitN, `SELECT id, name FROM exit_nodes WHERE network_id = ?`},
+	} {
+		if *m.dst, err = e.pairs(ctx, m.query); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (e *exporter) pairs(ctx context.Context, query string) (map[string]string, error) {
+	rows, err := e.q.QueryContext(ctx, query, e.net)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[string]string{}
+	for rows.Next() {
+		var k, v string
+		if err := rows.Scan(&k, &v); err != nil {
+			return nil, err
+		}
+		out[k] = v
+	}
+	return out, rows.Err()
+}
+
+// each runs query for the network and calls f for each row.
+func (e *exporter) each(ctx context.Context, query string, f func(*sql.Rows) error) error {
+	rows, err := e.q.QueryContext(ctx, query, e.net)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		if err := f(rows); err != nil {
+			return err
+		}
+	}
+	return rows.Err()
+}
+
+// name is the name of an ID; a missing name is an error (the state refers to a removed object).
+func name(m map[string]string, id, what string) (string, error) {
+	n, ok := m[id]
+	if !ok {
+		return "", fmt.Errorf("no %s with the ID %s", what, id)
+	}
+	return n, nil
+}
+
+func (e *exporter) groups(ctx context.Context) (map[string]netdoc.Group, error) {
+	out := map[string]netdoc.Group{}
+	err := e.each(ctx, `SELECT name, description, coalesce(idp_id, ''), coalesce(idp_value, ''), idp_approve FROM groups
+		WHERE network_id = ? AND deleted_ms IS NULL`, func(r *sql.Rows) error {
+		var n, idp string
+		var g netdoc.Group
+		if err := r.Scan(&n, &g.Description, &idp, &g.IdpValue, &g.IdpApprove); err != nil {
+			return err
+		}
+		if idp != "" {
+			var err error
+			if g.Idp, err = name(e.idpN, idp, "IdP"); err != nil {
+				return err
+			}
+		}
+		out[n] = g
+		return nil
+	})
+	return out, err
+}
+
+// memberships are the users of each group that no IdP manages (an IdP gives the members of its groups).
+func (e *exporter) memberships(ctx context.Context) (map[string][]string, error) {
+	out := map[string][]string{}
+	if err := e.each(ctx, `SELECT name FROM groups WHERE network_id = ? AND deleted_ms IS NULL AND idp_id IS NULL`,
+		func(r *sql.Rows) error {
+			var n string
+			if err := r.Scan(&n); err != nil {
+				return err
+			}
+			out[n] = []string{}
+			return nil
+		}); err != nil {
+		return nil, err
+	}
+	err := e.each(ctx, `SELECT g.name, u.login FROM user_groups ug JOIN groups g ON g.id = ug.group_id
+		JOIN users u ON u.id = ug.user_id WHERE g.network_id = ? AND g.deleted_ms IS NULL AND g.idp_id IS NULL
+		AND u.deleted_ms IS NULL`, func(r *sql.Rows) error {
+		var g, login string
+		if err := r.Scan(&g, &login); err != nil {
+			return err
+		}
+		out[g] = append(out[g], login)
+		return nil
+	})
+	return out, err
+}
+
+func (e *exporter) profiles(ctx context.Context) (map[string]netdoc.Profile, error) {
+	out := map[string]netdoc.Profile{}
+	byID := map[string]string{}
+	if err := e.each(ctx, `SELECT id, name, approval_mode, outage_budget_ms, bootstrap_lifetime_ms, key_rotation_ms,
+		max_replica_staleness_ms, lighthouse, relay, gateway, strict_outbound, enroll_without_quorum, debug_permitted,
+		idle_ms, confirm_ms FROM profiles WHERE network_id = ? AND deleted_ms IS NULL`, func(r *sql.Rows) error {
+		var id, n string
+		var p netdoc.Profile
+		var lighthouse, relay, gateway bool
+		var idle, confirm sql.NullInt64
+		if err := r.Scan(&id, &n, &p.ApprovalMode, &p.OutageBudget, &p.BootstrapLifetime, &p.KeyRotation,
+			&p.MaxReplicaStaleness, &lighthouse, &relay, &gateway, &p.StrictOutbound, &p.EnrollWithoutQuorum,
+			&p.DebugPermitted, &idle, &confirm); err != nil {
+			return err
+		}
+		for _, f := range []struct {
+			on   bool
+			name string
+		}{{gateway, "gateway"}, {lighthouse, "lighthouse"}, {relay, "relay"}} {
+			if f.on {
+				p.Flags = append(p.Flags, f.name)
+			}
+		}
+		if idle.Valid {
+			v := netdoc.Duration(idle.Int64)
+			p.Idle = &v
+		}
+		if confirm.Valid {
+			v := netdoc.Duration(confirm.Int64)
+			p.Confirm = &v
+		}
+		out[n], byID[id] = p, n
+		return nil
+	}); err != nil {
+		return nil, err
+	}
+	err := e.each(ctx, `SELECT pg.profile_id, pg.group_id FROM profile_groups pg JOIN profiles p ON p.id = pg.profile_id
+		WHERE p.network_id = ? AND p.deleted_ms IS NULL`, func(r *sql.Rows) error {
+		var pid, gid string
+		if err := r.Scan(&pid, &gid); err != nil {
+			return err
+		}
+		g, err := name(e.groupN, gid, "group")
+		if err != nil {
+			return err
+		}
+		p := out[byID[pid]]
+		p.Groups = append(p.Groups, g)
+		out[byID[pid]] = p
+		return nil
+	})
+	return out, err
+}
+
+func (e *exporter) dns(ctx context.Context) (*netdoc.DNS, error) {
+	out := &netdoc.DNS{Records: []netdoc.DNSRecord{}}
+	err := e.each(ctx, `SELECT name, type, value, ttl_s FROM dns_records WHERE network_id = ?`, func(r *sql.Rows) error {
+		var x netdoc.DNSRecord
+		if err := r.Scan(&x.Name, &x.Type, &x.Value, &x.TTL); err != nil {
+			return err
+		}
+		out.Records = append(out.Records, x)
+		return nil
+	})
+	return out, err
+}
+
+func (e *exporter) routes(ctx context.Context) (map[string]netdoc.Route, error) {
+	out := map[string]netdoc.Route{}
+	byID := map[string]string{}
+	if err := e.each(ctx, `SELECT id, name, cidrs, routed, site_connections FROM routes WHERE network_id = ?`,
+		func(r *sql.Rows) error {
+			var id, n, cidrs string
+			var x netdoc.Route
+			if err := r.Scan(&id, &n, &cidrs, &x.Routed, &x.SiteConnections); err != nil {
+				return err
+			}
+			x.CIDRs = strings.Split(cidrs, "\n")
+			out[n], byID[id] = x, n
+			return nil
+		}); err != nil {
+		return nil, err
+	}
+	for _, g := range []struct{ query, kind string }{
+		{`SELECT rg.route_id, rg.device_id, rg.weight FROM route_gateways rg JOIN routes r ON r.id = rg.route_id
+			WHERE r.network_id = ?`, "device"},
+		{`SELECT rg.route_id, rg.node_id, rg.weight FROM route_node_gateways rg JOIN routes r ON r.id = rg.route_id
+			WHERE r.network_id = ?`, "node"},
+	} {
+		if err := e.each(ctx, g.query, func(r *sql.Rows) error {
+			var rid, host string
+			var gw netdoc.Gateway
+			if err := r.Scan(&rid, &host, &gw.Weight); err != nil {
+				return err
+			}
+			var err error
+			if g.kind == "device" {
+				gw.Device, err = name(e.deviceN, host, "device")
+			} else {
+				gw.Node, err = name(e.nodeN, host, "server node")
+			}
+			if err != nil {
+				return err
+			}
+			x := out[byID[rid]]
+			x.Gateways = append(x.Gateways, gw)
+			out[byID[rid]] = x
+			return nil
+		}); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+func (e *exporter) exits(ctx context.Context) (*netdoc.Exits, error) {
+	out := &netdoc.Exits{Nodes: map[string]netdoc.Gateway{}, Offers: []netdoc.ExitOffer{}}
+	if err := e.each(ctx, `SELECT name, coalesce(device_id, ''), coalesce(node_id, '') FROM exit_nodes
+		WHERE network_id = ?`, func(r *sql.Rows) error {
+		var n, dev, node string
+		if err := r.Scan(&n, &dev, &node); err != nil {
+			return err
+		}
+		var h netdoc.Gateway
+		var err error
+		if dev != "" {
+			h.Device, err = name(e.deviceN, dev, "device")
+		} else {
+			h.Node, err = name(e.nodeN, node, "server node")
+		}
+		out.Nodes[n] = h
+		return err
+	}); err != nil {
+		return nil, err
+	}
+	err := e.each(ctx, `SELECT target_kind, target_id, mode, exit_node_ids, kill_switch, block_local_network, priority
+		FROM exit_offers WHERE network_id = ?`, func(r *sql.Rows) error {
+		var kind, target, ids string
+		var o netdoc.ExitOffer
+		if err := r.Scan(&kind, &target, &o.Mode, &ids, &o.KillSwitch, &o.BlockLocalNetwork, &o.Priority); err != nil {
+			return err
+		}
+		var err error
+		if kind == "profile" {
+			o.Profile, err = name(e.profileN, target, "profile")
+		} else {
+			o.Group, err = name(e.groupN, target, "group")
+		}
+		if err != nil {
+			return err
+		}
+		if o.KillSwitch == "default" {
+			o.KillSwitch = ""
+		}
+		for _, id := range strings.Split(ids, "\n") {
+			if id == "" {
+				continue
+			}
+			x, err := name(e.exitN, id, "exit node")
+			if err != nil {
+				return err
+			}
+			o.ExitNodes = append(o.ExitNodes, x)
+		}
+		out.Offers = append(out.Offers, o)
+		return nil
+	})
+	return out, err
+}
+
+func (e *exporter) settings(ctx context.Context) (*netdoc.Settings, error) {
+	out := &netdoc.Settings{Network: map[string]netdoc.Setting{}, Profiles: map[string]map[string]netdoc.Setting{},
+		Groups: map[string]map[string]netdoc.Setting{}}
+	err := e.each(ctx, `SELECT layer, target_id, key, value, rule, priority FROM settings
+		WHERE network_id = ? AND layer IN ('network', 'profile', 'group')`, func(r *sql.Rows) error {
+		var layer, target, key string
+		var s netdoc.Setting
+		if err := r.Scan(&layer, &target, &key, &s.Value, &s.Rule, &s.Priority); err != nil {
+			return err
+		}
+		switch layer {
+		case "network":
+			s.Priority = 0
+			out.Network[key] = s
+		case "profile":
+			n, err := name(e.profileN, target, "profile")
+			if err != nil {
+				return err
+			}
+			s.Priority = 0
+			if out.Profiles[n] == nil {
+				out.Profiles[n] = map[string]netdoc.Setting{}
+			}
+			out.Profiles[n][key] = s
+		case "group":
+			n, err := name(e.groupN, target, "group")
+			if err != nil {
+				return err
+			}
+			if out.Groups[n] == nil {
+				out.Groups[n] = map[string]netdoc.Setting{}
+			}
+			out.Groups[n][key] = s
+		}
+		return nil
+	})
+	return out, err
+}
+
+// nodes are the participant settings of the active server nodes.
+func (e *exporter) nodes(ctx context.Context) (map[string]netdoc.Node, error) {
+	out := map[string]netdoc.Node{}
+	byID := map[string]string{}
+	if err := e.each(ctx, `SELECT id, name, strict_outbound, relay FROM nodes WHERE network_id = ? AND state = 'active'`,
+		func(r *sql.Rows) error {
+			var id, n string
+			var x netdoc.Node
+			if err := r.Scan(&id, &n, &x.StrictOutbound, &x.Relay); err != nil {
+				return err
+			}
+			out[n], byID[id] = x, n
+			return nil
+		}); err != nil {
+		return nil, err
+	}
+	err := e.each(ctx, `SELECT ng.node_id, ng.group_id FROM node_groups ng JOIN nodes n ON n.id = ng.node_id
+		WHERE n.network_id = ? AND n.state = 'active'`, func(r *sql.Rows) error {
+		var nid, gid string
+		if err := r.Scan(&nid, &gid); err != nil {
+			return err
+		}
+		g, err := name(e.groupN, gid, "group")
+		if err != nil {
+			return err
+		}
+		x := out[byID[nid]]
+		x.Groups = append(x.Groups, g)
+		out[byID[nid]] = x
+		return nil
+	})
+	return out, err
+}
+
+// idps are the IdPs with their clients (a secret only as a reference, plan 43 §3.4) and the settings that are not the
+// default (IdpSettings).
+func (e *exporter) idps(ctx context.Context) (map[string]netdoc.Idp, error) {
+	out := map[string]netdoc.Idp{}
+	byID := map[string]string{}
+	if err := e.each(ctx, `SELECT id, name, issuer, key_claim, login_claim, coupling, insecure_http, refresh_interval_ms,
+		browser_max_age_ms, auth_max_age_ms, unreachable_grace_ms, unreachable_resume, mass_refusal_percent,
+		mass_refusal_min, logout_effect, max_idp_groups, scim_mass_percent, scim_mass_min, scim_mass_window_ms
+		FROM idps WHERE network_id = ?`, func(r *sql.Rows) error {
+		var id, n string
+		var x netdoc.Idp
+		var s netdoc.IdpSettings
+		if err := r.Scan(&id, &n, &x.Issuer, &x.KeyClaim, &x.LoginClaim, &x.Coupling, &x.InsecureHTTP,
+			&s.RefreshInterval, &s.BrowserMaxAge, &s.AuthMaxAge, &s.UnreachableGrace, &s.UnreachableResume,
+			&s.MassRefusalPercent, &s.MassRefusalMin, &s.LogoutEffect, &s.MaxIdpGroups, &s.ScimMassPercent,
+			&s.ScimMassMin, &s.ScimMassWindow); err != nil {
+			return err
+		}
+		def, err := IdpSettings(nil, x.Coupling)
+		if err != nil {
+			return err
+		}
+		withoutDefaults(&s, def)
+		if s != (netdoc.IdpSettings{}) {
+			x.Settings = &s
+		}
+		if x.KeyClaim == netdoc.DefaultKeyClaim {
+			x.KeyClaim = ""
+		}
+		if x.LoginClaim == netdoc.DefaultLoginClaim {
+			x.LoginClaim = ""
+		}
+		if x.Coupling == netdoc.DefaultCoupling {
+			x.Coupling = ""
+		}
+		x.Clients = map[string]netdoc.IdpClient{}
+		out[n], byID[id] = x, n
+		return nil
+	}); err != nil {
+		return nil, err
+	}
+	err := e.each(ctx, `SELECT c.idp_id, c.kind, c.client_id, c.auth FROM idp_clients c JOIN idps i ON i.id = c.idp_id
+		WHERE i.network_id = ?`, func(r *sql.Rows) error {
+		var iid string
+		var kind string
+		var c netdoc.IdpClient
+		if err := r.Scan(&iid, &kind, &c.ID, &c.Auth); err != nil {
+			return err
+		}
+		n := byID[iid]
+		if c.Auth == "secret" {
+			c.Secret = &netdoc.SecretRef{Ref: netdoc.SecretPath(n, kind)}
+		}
+		out[n].Clients[kind] = c
+		return nil
+	})
+	return out, err
+}
+
+// withoutDefaults sets each field of s that is the default def to the zero value (the document leaves it out).
+func withoutDefaults(s *netdoc.IdpSettings, def interface {
+	GetRefreshIntervalMs() int64
+	GetBrowserMaxAgeMs() int64
+	GetAuthMaxAgeMs() int64
+	GetUnreachableGraceMs() int64
+	GetUnreachableResume() string
+	GetMassRefusalPercent() uint32
+	GetMassRefusalMin() uint32
+	GetLogoutEffect() string
+	GetMaxIdpGroups() uint32
+	GetScimMassPercent() uint32
+	GetScimMassMin() uint32
+	GetScimMassWindowMs() int64
+}) {
+	zd := func(v *netdoc.Duration, d int64) {
+		if int64(*v) == d {
+			*v = 0
+		}
+	}
+	zu := func(v *uint32, d uint32) {
+		if *v == d {
+			*v = 0
+		}
+	}
+	zs := func(v *string, d string) {
+		if *v == d {
+			*v = ""
+		}
+	}
+	zd(&s.RefreshInterval, def.GetRefreshIntervalMs())
+	zd(&s.BrowserMaxAge, def.GetBrowserMaxAgeMs())
+	zd(&s.AuthMaxAge, def.GetAuthMaxAgeMs())
+	zd(&s.UnreachableGrace, def.GetUnreachableGraceMs())
+	zs(&s.UnreachableResume, def.GetUnreachableResume())
+	zu(&s.MassRefusalPercent, def.GetMassRefusalPercent())
+	zu(&s.MassRefusalMin, def.GetMassRefusalMin())
+	zs(&s.LogoutEffect, def.GetLogoutEffect())
+	zu(&s.MaxIdpGroups, def.GetMaxIdpGroups())
+	zu(&s.ScimMassPercent, def.GetScimMassPercent())
+	zu(&s.ScimMassMin, def.GetScimMassMin())
+	zd(&s.ScimMassWindow, def.GetScimMassWindowMs())
+}
+
+// options are all network options (the export writes each option, plan 43 §3.6).
+func (e *exporter) options(ctx context.Context) (*netdoc.Options, error) {
+	var otlp string
+	var audit, unmanaged, history netdoc.Duration
+	var debug, presence, paths, access, routing bool
+	idle, life := &netdoc.NetworkIdle{}, &netdoc.Lifecycle{}
+	if err := e.q.QueryRowContext(ctx, `SELECT otlp_endpoint, audit_retention_ms, debug_allowed, presence, path_reports,
+		path_history_ms, request_access, unmanaged_max_lifetime_ms, idle_user_ms, idle_service_ms, confirm_user_ms,
+		confirm_service_ms, restricted_ms, pending_expiry_ms, restricted_for_users, node_routing FROM networks
+		WHERE id = ?`, e.net).Scan(&otlp, &audit, &debug, &presence, &paths, &history, &access, &unmanaged, &idle.User,
+		&idle.Service, &idle.ConfirmUser, &idle.ConfirmService, &life.Restricted, &life.PendingExpiry,
+		&life.RestrictedForUsers, &routing); err != nil {
+		return nil, err
+	}
+	return &netdoc.Options{OtlpEndpoint: &otlp, AuditRetention: &audit, DebugAllowed: &debug, Presence: &presence,
+		PathReports: &netdoc.PathReports{Enabled: paths, History: history}, RequestAccess: &access,
+		UnmanagedMaxLifetime: &unmanaged, Idle: idle, Lifecycle: life, NodeRouting: &routing}, nil
+}

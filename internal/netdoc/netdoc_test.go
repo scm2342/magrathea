@@ -32,7 +32,7 @@ profiles:
 dns:
   records:
     - {name: gitlab, type: A, value: 10.42.0.5, ttl: 300}
-    - {name: ci, type: CNAME, value: gitlab.home.internal}
+    - {name: ci, type: CNAME, value: gitlab.home.internal, ttl: 60}
 routes:
   office:
     cidrs: [192.168.10.0/24, fd10::/64]
@@ -62,7 +62,7 @@ identityRules: |
 options:
   auditRetention: 365d
   presence: true
-  pathReports: {on: true, history: 168h}
+  pathReports: {enabled: true, history: 168h}
   idle: {user: 30d, service: 0s, confirmUser: 180d, confirmService: 0s}
 `
 
