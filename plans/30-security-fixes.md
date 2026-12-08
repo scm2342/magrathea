@@ -1438,10 +1438,10 @@ into 0.39.2 (question 411). The report stays in `.cache/security-round/SR-2026-1
   only for a credential `totp`, a recovery code only for `recovery`; at most 100 steps in a command. Tests: through
   `Apply`: a step 2^62, a command of a node without the credential role, and a recovery code on a TOTP credential
   are refused. Done: `verifyTOTPSteps`. Tests: `TestTOTPStepBounds`.
-- [ ] S-179 (medium, P-A, A6): `RECORD_POSTURES` keeps the report with the largest `reported_ms`, without an upper
-  bound: one node pins false reports (the features of the quota of the device features, the key protection, the
-  version) that the agents can not replace. Fix (gate `check/fixes-0.39.2`): `reported_ms` at most the tolerance after
-  the seal (as the presence). Tests: `TestPostureTimeAhead`.
+- [x] S-179 (medium, P-A, A6): `RECORD_POSTURES` keeps the report with the largest `reported_ms`, without an upper
+  bound: one node pins false reports (the features of the quota of the device features, the key protection, the version)
+  that the agents can not replace. Fix (gate `check/fixes-0.39.2`): `reported_ms` at most the tolerance after the seal
+  (as the presence). Tests: `TestPostureTimeAhead`. Done: `notAhead` for `reported_ms` in `applyRecordPostures`.
 - [ ] S-180 (medium, P-A, A6): each node can end a canary rollout as `done` at once; `applyEndRollout` checks
   neither the reports of the canaries nor the minimum time. Fix (gate `check/fixes-0.39.2`): `done` only without a
   failed canary report and after the minimum time (the seal times of the start and of the end); a failed canary

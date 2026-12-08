@@ -31,6 +31,11 @@ func applyRecordPostures(ctx context.Context, a *apply) error {
 	if n := len(p.GetPostures()); n == 0 || n > MaxPosturesBatch {
 		return reject("%d postures in the batch (1 to %d)", n, MaxPosturesBatch)
 	}
+	// S-179: a report time far ahead would never be replaced by the reports of the agents.
+	bounded, err := fixes0392(ctx, a)
+	if err != nil {
+		return err
+	}
 	for i, d := range p.GetPostures() {
 		ps := &apiv1.Posture{}
 		switch {
@@ -38,6 +43,11 @@ func applyRecordPostures(ctx context.Context, a *apply) error {
 			return reject("posture %d: %d bytes (at most %d)", i, len(d.GetPosture()), MaxPostureSize)
 		case proto.Unmarshal(d.GetPosture(), ps) != nil:
 			return reject("posture %d: malformed", i)
+		}
+		if bounded {
+			if err := a.notAhead(d.GetReportedMs()); err != nil {
+				return err
+			}
 		}
 		ok, err := (&changeSet{apply: a}).exists(ctx, `SELECT 1 FROM devices WHERE id = ? AND network_id = ?`, d.GetDeviceId(), net.id)
 		if err != nil {

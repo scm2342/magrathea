@@ -38,3 +38,15 @@ func TestRecordPostures(t *testing.T) {
 		t.Errorf("after a newer report: %v %v", c, err)
 	}
 }
+
+// TestPostureTimeAhead (S-179): a report time more than the tolerance after the seal is refused; else one node pins
+// a false report that the agents can not replace.
+func TestPostureTimeAhead(t *testing.T) {
+	n := newAdminNet(t)
+	n.enableAll()
+	plain, _ := proto.Marshal(&apiv1.Posture{})
+	wantReject(t, n.apply(n.postures(n.f.node, &raftv1.DevicePosture{DeviceId: n.owner.device,
+		ReportedMs: n.now + 3600_000, Posture: plain})), "after the time of the seal")
+	mustApply(t, n.apply(n.postures(n.f.node, &raftv1.DevicePosture{DeviceId: n.owner.device, ReportedMs: n.now,
+		Posture: plain})))
+}
