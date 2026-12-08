@@ -673,7 +673,8 @@ func TestJoinTokenProposal(t *testing.T) {
 }
 
 // TestRebase (plans/11, plans/22): of two proposals, the approval of the first makes the second a conflict; its
-// author proposes it again at the current revision, with the same origin, and approves it.
+// author proposes it again at the current revision, with the same origin, and approves it. The rebase withdraws the
+// old change set (the owner, 2026-12-08: before, it stayed in conflict until it expired).
 func TestRebase(t *testing.T) {
 	alice := owner(t)
 	ctx := context.Background()
@@ -704,6 +705,9 @@ func TestRebase(t *testing.T) {
 	g, err := alice.ChangeSet(ctx, again)
 	if err != nil || g.GetState() != apiv1.ChangeSetState_CHANGE_SET_STATE_PROPOSED || Decode(g).CS.GetOrigin() != "mcp: test client" {
 		t.Fatalf("the rebased change set: %v %v", g, err)
+	}
+	if old, err := alice.ChangeSet(ctx, second); err != nil || old.GetState() != apiv1.ChangeSetState_CHANGE_SET_STATE_REJECTED {
+		t.Errorf("the old change set after the rebase: %v %v", old.GetState(), err)
 	}
 	if resp, err := approveHuman(t, alice, "alice", again); err != nil || resp.GetState() != apiv1.ChangeSetState_CHANGE_SET_STATE_APPLIED {
 		t.Fatalf("approval after the rebase: %v %v", resp, err)

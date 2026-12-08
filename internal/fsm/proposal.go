@@ -120,8 +120,18 @@ func applyApproveChangeSet(ctx context.Context, a *apply) error {
 	if err := proto.Unmarshal(signedRaw, signedCS); err != nil {
 		return err
 	}
-	// The change set again with the rules of version 1 at this time: expiry and base revision (conflict).
-	in, err := verifyChangeSet(ctx, a, net, signedCS, now, cs(signedCS).GetAuthorUserId())
+	// The change set again with the rules of version 1 at this time: expiry and base revision (conflict). With the
+	// gate check/reject-proposal, a rejection of a proposal in conflict is permitted (else it stays until it expires),
+	// and the author can withdraw the own proposal.
+	rejecting := body.GetDecision() == raftv1.Approval_DECISION_REJECT
+	withdrawal := false
+	if rejecting {
+		if withdrawal, err = gateOpen(ctx, a, featureRejectProposal); err != nil {
+			return err
+		}
+	}
+	checkBase := !withdrawal
+	in, err := verifyChangeSetBase(ctx, a, net, signedCS, now, cs(signedCS).GetAuthorUserId(), checkBase)
 	if err != nil {
 		return err
 	}
@@ -140,14 +150,22 @@ func applyApproveChangeSet(ctx context.Context, a *apply) error {
 			return err
 		}
 	}
-	// An owner who approved already (for example, the author) can approve again with the root (break-glass).
-	if n > 0 && !breakGlass {
+	// An owner who approved already (for example, the author) can approve again with the root (break-glass); the author
+	// can withdraw the own proposal (the gate check/reject-proposal).
+	withdrawal = withdrawal && n > 0 && ap.user == in.author
+	if n > 0 && !breakGlass && !withdrawal {
 		return reject("user %s already decided on change set %s", ap.user, id)
 	}
 	if err := checkDecider(ctx, a, in, ap, now); err != nil {
 		return err
 	}
 	if ap.body.GetDecision() == raftv1.Approval_DECISION_REJECT {
+		if withdrawal { // the rejection of the author replaces the own approval
+			if _, err := a.tx.ExecContext(ctx, `DELETE FROM change_set_approvals WHERE change_set_id = ? AND user_id = ?`,
+				id, ap.user); err != nil {
+				return err
+			}
+		}
 		if err := insertApproval(ctx, a, id, ap); err != nil {
 			return err
 		}

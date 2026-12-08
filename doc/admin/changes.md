@@ -41,8 +41,8 @@ The class of a policy comes from its effects; the review shows the class before 
   magrathea change approve <change set ID>        # or: reject
   ```
 
-  A rejection of a proposal of risk medium or higher also needs a step-up. The author can withdraw the own
-  proposal (`reject`).
+  A rejection of the proposal of another user of risk medium or higher also needs a step-up. The author can withdraw
+  the own proposal (`reject`, without a step-up) when all server nodes have release 0.40 or later.
 - **Owner rule**: some changes need a second **owner** when the network has two or more active owners: the approval
   of an admin is refused. These are the backup recipients, a backup target and its removal, a shorter waiting time of
   the backups, the cancel of new backup recipients (refer to [Backups](backups.md)), a new owner, the role owner given
@@ -51,7 +51,10 @@ The class of a policy comes from its effects; the review shows the class before 
   The rule applies when all server nodes have the feature `check/owner-approval` (refer to
   [Server nodes](server-nodes.md#upgrade)).
 - **Conflict**: a proposal is for one revision. When another change came first, propose it again at the current
-  revision, and approve the new one: `magrathea change rebase <ID>`, then `magrathea change approve <new ID>`.
+  revision, and approve the new one: `magrathea change rebase <ID>`, then `magrathea change approve <new ID>`. The
+  rebase also withdraws the old proposal. A proposal in conflict that you do not want any more: `magrathea change
+  reject <ID>` (the author, or an owner or admin). When a server node is older than release 0.40, the network refuses
+  these rejections, and the old proposal stays until it expires.
 - **Break-glass**: an owner approves a high or critical change alone with the offline root key, when no second
   admin is available. All admins see an alert:
   `magrathea change approve -root-key /media/usb/magrathea-root.key <ID>`, or `-root-detached` when the root key is

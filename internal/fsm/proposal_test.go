@@ -2,6 +2,7 @@ package fsm
 
 import (
 	"crypto/sha256"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -269,4 +270,74 @@ func TestProposalWithoutApproval(t *testing.T) {
 	if n.state(id) != "applied" {
 		t.Fatalf("medium after the step-up: %s", n.state(id))
 	}
+}
+
+// TestRejectConflict (the owner, 2026-12-08): a proposal in conflict (another change set applied after it) can be
+// rejected, by its author (a withdrawal) or by another owner or admin; before, the check of the base revision refused
+// each decision, and the proposal stayed until it expired. The author can also withdraw a proposal without a conflict
+// (before: "already decided", the own approval of the proposal). An approval of a conflict stays refused. While a node lacks
+// the gate, the rule of the older releases applies (the same result on each node).
+func TestRejectConflict(t *testing.T) {
+	n := newAdminNet(t)
+	bob := n.addUser("bob", "admin")
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(&raftv1.SetUserState{UserId: n.owner.user, State: "active"},
+		&raftv1.SetUserState{UserId: bob.user, State: "active"}), nil)))
+	n.enableAll()
+	approve, rejectD := raftv1.Approval_DECISION_APPROVE, raftv1.Approval_DECISION_REJECT
+	conflict := func() string {
+		t.Helper()
+		data, id := n.propose(n.owner, ops(&raftv1.SetUserRoles{UserId: bob.user, Roles: []string{"approver"}}),
+			v2{stepUp: true})
+		mustApply(t, n.apply(data))
+		other, _ := n.propose(n.owner, ops(n.group(fmt.Sprintf("g%d", n.revision()))), v2{})
+		mustApply(t, n.apply(other))
+		return id
+	}
+	id := conflict()
+	wantReject(t, n.apply(n.decide(bob, id, approve, true, n.now)), "base revision")
+	wantReject(t, n.apply(n.decide(bob, id, rejectD, false, n.now)), "step-up") // risk medium: as before
+	mustApply(t, n.apply(n.decide(bob, id, rejectD, true, n.now)))
+	if n.state(id) != "rejected" {
+		t.Errorf("the rejection by another admin: %s", n.state(id))
+	}
+	id = conflict()
+	mustApply(t, n.apply(n.decide(n.owner, id, rejectD, false, n.now))) // the author withdraws it
+	if n.state(id) != "rejected" {
+		t.Errorf("the withdrawal: %s", n.state(id))
+	}
+	data, id := n.propose(n.owner, ops(&raftv1.SetUserRoles{UserId: bob.user, Roles: []string{"approver"}}),
+		v2{stepUp: true})
+	mustApply(t, n.apply(data))
+	wantReject(t, n.apply(n.decide(n.owner, id, approve, true, n.now)), "already decided")
+	mustApply(t, n.apply(n.decide(n.owner, id, rejectD, false, n.now)))
+	var decision string
+	_ = n.db.QueryRow(`SELECT decision FROM change_set_approvals WHERE change_set_id = ? AND user_id = ?`, id,
+		n.owner.user).Scan(&decision)
+	if n.state(id) != "rejected" || decision != "reject" {
+		t.Errorf("the withdrawal without a conflict: %s, the decision of the author %q", n.state(id), decision)
+	}
+}
+
+// TestRejectConflictWithoutGate: while a node lacks check/reject-proposal, the rules of the older releases apply.
+func TestRejectConflictWithoutGate(t *testing.T) {
+	n := newAdminNet(t)
+	bob := n.addUser("bob", "admin")
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(&raftv1.SetUserState{UserId: n.owner.user, State: "active"},
+		&raftv1.SetUserState{UserId: bob.user, State: "active"}), nil)))
+	var old []string
+	for _, f := range Features() {
+		if f != featureRejectProposal {
+			old = append(old, f)
+		}
+	}
+	node := n.nodeID()
+	mustApply(t, n.apply(n.report(n.f.node, node, &raftv1.ReportNodeVersion{NodeId: node, BinaryVersion: "0.39.2",
+		Features: old})))
+	data, id := n.propose(n.owner, ops(&raftv1.SetUserRoles{UserId: bob.user, Roles: []string{"approver"}}),
+		v2{stepUp: true})
+	mustApply(t, n.apply(data))
+	wantReject(t, n.apply(n.decide(n.owner, id, raftv1.Approval_DECISION_REJECT, false, n.now)), "already decided")
+	other, _ := n.propose(n.owner, ops(n.group("dev")), v2{})
+	mustApply(t, n.apply(other))
+	wantReject(t, n.apply(n.decide(bob, id, raftv1.Approval_DECISION_REJECT, true, n.now)), "base revision")
 }

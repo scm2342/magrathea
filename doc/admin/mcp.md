@@ -61,7 +61,7 @@ where it comes from (`mcp: <client name>`, a name that the client sets). The rul
   a file of your user on this device (mode 0600). After your approval, `magrathea change approve <ID>` prints the
   join text, the TUI shows the QR code, and `magrathea admin token show <token ID>` shows it again.
 - When you approve one of two proposals, the other one is in conflict: `magrathea change rebase <ID>` proposes it
-  again.
+  again (and withdraws the old one), or `magrathea change reject <ID>` removes it.
 
 ## Privacy
 

@@ -5,6 +5,14 @@ of the security reviews and their fixes are in [plan 30](plans/30-security-fixes
 [plan 05](plans/05-roadmap.md). There is no promise of compatibility before release 1.0. Each release migrates the
 state of the server nodes automatically; an older binary refuses a newer state.
 
+## Unreleased (0.40)
+
+- A proposal can be removed: the author can withdraw the own proposal (`magrathea change reject <ID>`), and an owner
+  or admin can reject a proposal in conflict. `magrathea change rebase` (and the GUI) withdraws the old proposal.
+  Before, a proposal in conflict stayed until it expired. This applies when all server nodes have release 0.40.
+- The tray shows the exit nodes in its menu also in a tray host that reads one level of the menu (for example in
+  XFCE); before, the submenu "Exit node" was empty there.
+
 ## 0.39.2
 
 A security release (the security round SR-2026-12-08). The checks apply when all server nodes have this release.

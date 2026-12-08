@@ -82,6 +82,13 @@ type csInput struct {
 // verifyChangeSet checks a signed change set of the envelope signer at time now (plans/19, the rules of version 1):
 // the signature of a device of the author, the content, the expiry and the base revision (the current revision).
 func verifyChangeSet(ctx context.Context, a *apply, net *network, signedCS *signv1.Signed, now int64, signer string) (*csInput, error) {
+	return verifyChangeSetBase(ctx, a, net, signedCS, now, signer, true)
+}
+
+// verifyChangeSetBase is verifyChangeSet; without checkBase, an older base revision is permitted (the rejection of a
+// proposal in conflict: it changes nothing in the state).
+func verifyChangeSetBase(ctx context.Context, a *apply, net *network, signedCS *signv1.Signed, now int64, signer string,
+	checkBase bool) (*csInput, error) {
 	cs := &raftv1.ChangeSet{}
 	if err := proto.Unmarshal(signedCS.GetBody(), cs); err != nil {
 		return nil, reject("malformed change set")
@@ -109,7 +116,7 @@ func verifyChangeSet(ctx context.Context, a *apply, net *network, signedCS *sign
 	if err != nil {
 		return nil, err
 	}
-	if cs.GetBaseRevision() != current {
+	if checkBase && cs.GetBaseRevision() != current {
 		return nil, reject("base revision %d is not the current revision %d: rebase, then approve again", cs.GetBaseRevision(), current)
 	}
 	return &csInput{net: net, signed: signedCS, cs: cs, hash: sha256.Sum256(signedCS.GetBody()), author: author,

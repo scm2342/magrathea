@@ -46,7 +46,7 @@ review first, in each frontend.
 | Client settings: set them for the network, a profile, a group or a device | `magrathea admin setting set -group remote dns.mode full`, `magrathea admin setting list -device laptop` |
 | A device with a plain Nebula, for example Mobile Nebula | `magrathea admin unmanaged gate 90d`, `magrathea admin unmanaged add -name simon -user alice -pubkey device.pub -out simon`, `magrathea admin unmanaged renew -out simon simon` |
 | Change sets that wait for a second admin (four-eyes) | `magrathea change list -proposed`, `magrathea change show <ID>`, `magrathea change approve <ID>` or `magrathea change reject <ID>` |
-| A proposal in conflict (another change came first): propose it again at the current revision, review and approve it | `magrathea change rebase <ID>`, then `magrathea change approve <new ID>` |
+| A proposal in conflict (another change came first): propose it again at the current revision, review and approve it | `magrathea change rebase <ID>`, then `magrathea change approve <new ID>` (the old one is withdrawn); or remove it: `magrathea change reject <ID>` |
 | Break-glass: approve a high or critical change alone, as an owner, when no second admin is available (all admins see an alert) | `magrathea change approve -root-key /media/usb/magrathea-root.key <ID>` (or `-root-detached`) |
 | Make the approvals of a risk class stronger (more approvers, a passkey; [Changes](changes.md#approval-requirements)); a weaker setting waits (default 72 hours) | `magrathea admin approvals set high -approvers 2`, `magrathea admin approvals show`, `magrathea admin approvals cancel` |
 | Show the revisions, roll one back | `magrathea change list`, `magrathea change show <n>`, `magrathea change rollback <n>` |

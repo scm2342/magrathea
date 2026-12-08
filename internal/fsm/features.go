@@ -75,7 +75,7 @@ var otherFeatures = []string{featurePolicyNode, featureHostNames, featureDeviceP
 	featureLeaseRelease, featureLeaseSize, featureAutoRestricted, featureDebugMode, featureEntitlements,
 	featureIssueLog, featureFixes0231, featureFixes024, featureFixes0251, featureFixes030, featureUserDisconnect, featureFixes033,
 	featureFixes0332, featureFixes034, FeatureFixes035, featureOwnerApproval, featureBackupEvents, featureApprovals,
-	FeatureCredentialKey, featureFixes0392}
+	FeatureCredentialKey, featureFixes0392, featureRejectProposal}
 
 const (
 	// featureUserDisconnect: the key connection.user_disconnect of the settings (release 0.33, ADR-0066, P-11).
@@ -216,6 +216,11 @@ const featureFixes0392 = "check/fixes-0.39.2"
 func fixes0392(ctx context.Context, a *apply) (bool, error) {
 	return gateOpen(ctx, a, featureFixes0392)
 }
+
+// featureRejectProposal (release 0.40): the author can withdraw the own proposal (a rejection that replaces the own
+// approval), and a proposal in conflict (its base revision is old) can be rejected. A node of an older release refuses
+// both (the author decided already; the base revision).
+const featureRejectProposal = "check/reject-proposal"
 
 // fixes0332 reports whether the rule of release 0.33.2 applies (all server nodes have the release).
 func fixes0332(ctx context.Context, a *apply) (bool, error) {

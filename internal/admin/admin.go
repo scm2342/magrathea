@@ -610,7 +610,9 @@ func (c *Client) PrepareDecision(ctx context.Context, id string, reviewed []byte
 	if err != nil {
 		return nil, err
 	}
-	if got.GetState() != apiv1.ChangeSetState_CHANGE_SET_STATE_PROPOSED {
+	// A rejection also of a change set in conflict (release 0.40): else it stays until it expires.
+	conflictReject := !approve && got.GetState() == apiv1.ChangeSetState_CHANGE_SET_STATE_CONFLICT
+	if got.GetState() != apiv1.ChangeSetState_CHANGE_SET_STATE_PROPOSED && !conflictReject {
 		return nil, fmt.Errorf("admin: change set %s is %s", id,
 			strings.ToLower(strings.TrimPrefix(got.GetState().String(), "CHANGE_SET_STATE_")))
 	}

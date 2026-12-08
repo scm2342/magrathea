@@ -192,7 +192,9 @@ func (c *Client) ProposeOps(ctx context.Context, origin string, ops ...*raftv1.O
 
 // Rebase proposes the operations of a change set in conflict (its base revision is old) again, at the current
 // revision, with the same origin (plans/11: the author signs it again; plans/22). Only the author can do it. The
-// new change set waits for the approval; the old one stays in conflict. It returns the new ID and the review.
+// new change set waits for the approval, and the author withdraws the old one (a rejection; a cluster with a server
+// node older than 0.40 refuses it, and the old one stays in conflict until it expires). It returns the new ID and the
+// review.
 func (c *Client) Rebase(ctx context.Context, id string) (string, *apiv1.Effects, error) {
 	g, err := c.ChangeSet(ctx, id)
 	if err != nil {
@@ -210,7 +212,12 @@ func (c *Client) Rebase(ctx context.Context, id string) (string, *apiv1.Effects,
 	if d.CS.GetAuthorUserId() != user {
 		return "", nil, errors.New("admin: only the author can rebase a change set")
 	}
-	return c.ProposeOps(ctx, d.CS.GetOrigin(), d.CS.GetOperations()...)
+	newID, e, err := c.ProposeOps(ctx, d.CS.GetOrigin(), d.CS.GetOperations()...)
+	if err != nil {
+		return newID, e, err
+	}
+	_, _ = c.Decide(ctx, id, false) // the old one: withdrawn (best effort, see above)
+	return newID, e, nil
 }
 
 // RiskName is the name of the risk class of the effects: low, medium, high or critical.
