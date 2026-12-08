@@ -72,6 +72,12 @@ func serviceAttr(cred *syscall.Credential, _ uintptr) *syscall.SysProcAttr {
 	return &syscall.SysProcAttr{Credential: cred}
 }
 
+// The rotation of darwinLog by the service (S-182): a new file at 1000 KB, 5 old files (darwinLog.0 is the newest).
+const (
+	darwinLogMax  = 1000 * 1024
+	darwinLogKeep = 5
+)
+
 // serviceOutput (S-182): the service writes darwinLog itself and rotates it by its size; the children write into a
 // pipe that the service copies into the log. launchd does not open the file (the plist has no output paths): a file
 // that launchd holds open would stay the old file after a rotation. The group admin can read the log (mode 0640).
@@ -90,6 +96,6 @@ func serviceOutput() (*os.File, io.Writer, error) {
 	if err != nil {
 		return nil, nil, err
 	}
-	go copyLines(l, r)
+	go func() { _, _ = io.Copy(l, r) }() // the output of the children, until the pipe ends
 	return w, l, nil
 }
