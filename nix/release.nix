@@ -129,7 +129,9 @@ let
   # The SBOM (plan 30, M-05): the Go modules of a binary (its build information), as CycloneDX JSON; the same for
   # all targets. Reproducible: no time, no random serial number.
   tarball = tarballWith true;
-  sbom = component: bin: ''
+  # sbomTo writes the SBOM of the binary bin to the file of the release.
+  sbom = component: sbomTo component "${component}-${version}.cdx.json";
+  sbomTo = component: file: bin: ''
     go version -m ${bin} > buildinfo.txt
     goversion=$(head -n 1 buildinfo.txt | awk '{print $2}')
     # A line "=>" replaces the module of the line before it (the patched Nebula in third_party/, ADR-0040).
@@ -146,8 +148,8 @@ let
              properties: ((if (.[2] // "") != "" then [{name: "go:sum", value: .[2]}] else [] end)
                + (if (.[3] // "") != "" then [{name: "go:replace", value: ("replaced by " + .[3])}] else [] end))}
              | if (.properties | length) == 0 then del(.properties) else . end ]}
-      ' > $out/${component}-${version}.cdx.json
-    jq -e '.components | length > 10' $out/${component}-${version}.cdx.json > /dev/null
+      ' > $out/${file}
+    jq -e '.components | length > 10' $out/${file} > /dev/null
   '';
 in
 runCommand "magrathea-release-${version}" { nativeBuildInputs = [ go jq ]; } ''
@@ -166,6 +168,10 @@ runCommand "magrathea-release-${version}" { nativeBuildInputs = [ go jq ]; } ''
   export HOME=$TMPDIR
   ${sbom "magrathea" "work/${name (builtins.head targets)}/magrathea"}
   ${sbom "magrathea-agent" "work/${nameAgent (builtins.head targets)}/magrathea"}
+  # S-183: the binaries of macOS have other modules (for example the calls of the system libraries).
+  ${sbomTo "magrathea" "magrathea-${version}-darwin.cdx.json" "work/${nameDarwin (builtins.head darwinTargets)}/magrathea"}
+  ${sbomTo "magrathea-agent" "magrathea-agent-${version}-darwin.cdx.json"
+    "work/${nameDarwinAgent (builtins.head darwinTargets)}/magrathea"}
   ${lib.concatMapStrings (p: "cp ${p}/* $out/
 ") linuxPackages}
   chmod 0644 $out/*.deb $out/*.rpm $out/*.apk

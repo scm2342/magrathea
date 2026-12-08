@@ -225,6 +225,8 @@ magrathea join <join file | MGJ1 text | join link>   # as an administrator of th
 
 - The binary has no signature of Apple and is not notarized. Gatekeeper stops a file that a browser downloaded;
   `xattr -d com.apple.quarantine` removes the mark of the download. A file of `curl` has no such mark.
+- The SBOMs of the binaries of macOS are `magrathea-<version>-darwin.cdx.json` and
+  `magrathea-agent-<version>-darwin.cdx.json` (they have other modules than the binaries of Linux).
 - `sudo magrathea install` copies the binary to `/Library/Magrathea/bin` (a folder that only root can change; the
   link `/usr/local/bin/magrathea` and the file `/etc/paths.d/magrathea` put it into the `PATH` of new shells; a
   `magrathea` of another program in `/usr/local/bin`, for example of Homebrew on an Intel Mac, stays), makes the

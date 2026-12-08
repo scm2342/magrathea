@@ -59,6 +59,8 @@ jobs:
         run: |
           nix develop -c govulncheck ./...
           nix develop -c govulncheck -tags magrathea_agent ./cmd/magrathea
+          GOOS=darwin nix develop -c govulncheck ./cmd/magrathea
+          GOOS=darwin nix develop -c govulncheck -tags magrathea_agent ./cmd/magrathea
       - name: The free disk space after the checks
         if: always()
         run: df -h /

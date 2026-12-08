@@ -232,6 +232,9 @@
             export HOME=$TMPDIR
             govulncheck -db file://$TMPDIR/vulndb ./...
             govulncheck -db file://$TMPDIR/vulndb -tags magrathea_agent ./cmd/magrathea # the minimal build (P-14)
+            # S-183: the code of macOS (other files and modules than Linux).
+            GOOS=darwin govulncheck -db file://$TMPDIR/vulndb ./cmd/magrathea
+            GOOS=darwin govulncheck -db file://$TMPDIR/vulndb -tags magrathea_agent ./cmd/magrathea
             runHook postCheck
           '';
           installPhase = "touch $out";
@@ -458,6 +461,11 @@
             rm -r d && cp -r ${config.packages.release} d && chmod -R u+w d
             rm d/magrathea-agent-*-darwin-arm64.tar.gz
             if ${tool}/bin/release check-dist d ${pkgs.lib.fileContents ../VERSION} 2>/dev/null; then echo "accepted no macOS tarball"; exit 1; fi
+            # S-183: the SBOM of macOS names the modules of the macOS build only.
+            rm -r d && cp -r ${config.packages.release} d && chmod -R u+w d
+            grep -q '"github.com/ebitengine/purego"' d/magrathea-*-darwin.cdx.json || { echo "no purego in the macOS SBOM"; exit 1; }
+            rm d/magrathea-agent-*-darwin.cdx.json
+            if ${tool}/bin/release check-dist d ${pkgs.lib.fileContents ../VERSION} 2>/dev/null; then echo "accepted no macOS SBOM"; exit 1; fi
             rm -r d && cp -r ${config.packages.release} d && chmod -R u+w d
             sed -i '/[.]rpm$/d' d/SHA256SUMS
             if ${tool}/bin/release check-dist d ${pkgs.lib.fileContents ../VERSION} 2>/dev/null; then echo "accepted no checksum"; exit 1; fi
