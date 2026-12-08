@@ -196,3 +196,40 @@ func TestCommandLink(t *testing.T) {
 		t.Errorf("the link of another program changed: %q", got)
 	}
 }
+
+// fakeInfo is a FileInfo of the test of rootOnlyFolders: the owner is in the name of the system data.
+type fakeInfo struct {
+	mode os.FileMode
+	uid  int
+}
+
+func (f fakeInfo) Name() string       { return "" }
+func (f fakeInfo) Size() int64        { return 0 }
+func (f fakeInfo) Mode() os.FileMode  { return f.mode }
+func (f fakeInfo) ModTime() time.Time { return time.Time{} }
+func (f fakeInfo) IsDir() bool        { return f.mode.IsDir() }
+func (f fakeInfo) Sys() any           { return f.uid }
+
+// TestRootOnlyFolders (S-185): the folder of the binary and each folder above it belong to root, and only root can
+// write them.
+func TestRootOnlyFolders(t *testing.T) {
+	dir := os.ModeDir | 0o755
+	tree := map[string]fakeInfo{"/": {dir, 0}, "/Library": {dir, 0}, "/Library/Magrathea": {dir, 0},
+		"/Library/Magrathea/bin": {dir, 0}, "/Users": {dir, 0}, "/Users/eve": {dir, 501},
+		"/Users/eve/root": {dir, 0}, "/opt": {os.ModeDir | 0o777, 0}, "/opt/bin": {dir, 0}}
+	lstat := func(p string) (os.FileInfo, error) {
+		if fi, ok := tree[p]; ok {
+			return fi, nil
+		}
+		return nil, os.ErrNotExist
+	}
+	owned := func(fi os.FileInfo) bool { return fi.Sys().(int) == 0 }
+	if err := rootOnlyFolders("/Library/Magrathea/bin", lstat, owned); err != nil {
+		t.Errorf("the default folder: %v", err)
+	}
+	for _, d := range []string{"/Users/eve/root", "/opt/bin"} {
+		if err := rootOnlyFolders(d, lstat, owned); err == nil {
+			t.Errorf("%s: accepted", d)
+		}
+	}
+}

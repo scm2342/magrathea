@@ -1466,9 +1466,9 @@ into 0.39.2 (question 411). The report stays in `.cache/security-round/SR-2026-1
 - [ ] S-184 (low, P-AUTHZ, A6): a voter signs a freshness statement up to 2 hours ahead, so a waiting time (a
   lowering, a backup target) can end up to 2 hours early. Fix: as S-172, at most 10 minutes ahead. Tests:
   `TestAnswer`.
-- [ ] S-185 (low, P-OPS): `magrathea install -bin-dir` on macOS checks only the last folder: a folder of root below a
+- [x] S-185 (low, P-OPS): `magrathea install -bin-dir` on macOS checks only the last folder: a folder of root below a
   folder of a user passes. Fix: each folder up to `/` belongs to root and only root can write it. Tests: the check of
-  the path.
+  the path. Done: `rootOnlyFolders` (after `filepath.EvalSymlinks`), the usage of `-bin-dir`.
 - [ ] S-186 (low, P-DOC; plausible): `doc/installation.md` says that a join with `-idp`, `-device`, `-web` or
   `-request` operates on macOS as on Linux; on macOS it writes as the caller into the folder of `_magrathea`. Fix:
   the documentation says the supported way.

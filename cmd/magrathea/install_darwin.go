@@ -72,7 +72,8 @@ func darwinEnsureUser(stdout io.Writer) error {
 // installation on macOS.
 func installMain(fs *flag.FlagSet, x cmdIO) func() int {
 	stdout, stderr := x.stdout, x.stderr
-	binDir := fs.String("bin-dir", darwinBinDir, "`dir`ectory of the copy of the binary that runs as root (a folder of root)")
+	binDir := fs.String("bin-dir", darwinBinDir,
+		"`dir`ectory of the copy of the binary that runs as root (it and each folder above it: of root, only root can write)")
 	return func() int {
 		if fs.NArg() != 0 {
 			fmt.Fprintln(stderr, "usage: sudo magrathea install [-bin-dir "+darwinBinDir+"] (a device; macOS)")
@@ -96,8 +97,12 @@ func installMain(fs *flag.FlagSet, x cmdIO) func() int {
 		if err := os.MkdirAll(*binDir, 0o755); err != nil {
 			return fail(err)
 		}
-		if fi, err := os.Lstat(*binDir); err != nil || !fi.IsDir() || !ownedByRoot(fi) || fi.Mode().Perm()&0o022 != 0 {
-			return fail(fmt.Errorf("%s must be a folder of root that only root can write", *binDir))
+		real, err := filepath.EvalSymlinks(*binDir)
+		if err != nil {
+			return fail(err)
+		}
+		if err := rootOnlyFolders(real, os.Lstat, ownedByRoot); err != nil {
+			return fail(err)
 		}
 		target := filepath.Join(*binDir, "magrathea")
 		if self != target {
