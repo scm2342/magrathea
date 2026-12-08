@@ -1427,3 +1427,13 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      the owner):** the patch release 0.39.1 before the soft release, made on `main`: Magrathea turns the pipeline off
      (Raft then sends each `AppendEntries` and waits for the answer), and a bug report in `third_party/` keeps the
      bug for a later report upstream.
+
+#### The security round SR-2026-12-08 (30)
+
+410. ~~The release of S-177 and S-178~~ (30): two high findings of one compromised server node (A6), also in release
+     0.39.1: a seal time far ahead stops the state machine of the cluster (S-177); one node ends the TOTP login of all
+     local users (S-178). **Decision by the agent (auto mode, SR-2026-12-08):** the patch release 0.39.2 on the branch
+     `release-0.39` (from `v0.39.1`) and `main`, behind the gate `check/fixes-0.39.2` (classification §6: high).
+411. ~~The release of the other findings of SR-2026-12-08~~ (30): **Decision by the agent (auto mode,
+     SR-2026-12-08):** S-179 to S-183 (medium) and S-184, S-185 (low, small fixes) in release 0.40; S-186 to S-188
+     (P-DOC) in the round on `main` (classification §6).
