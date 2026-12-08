@@ -131,6 +131,8 @@ dist_rule() {
   done
   for b in magrathea magrathea-agent; do
     [ -f "$d/$b-$v.cdx.json" ] || die "the release has no SBOM $b-$v.cdx.json"
+    # S-183: the SBOM of the binaries of macOS (other modules).
+    [ -f "$d/$b-$v-darwin.cdx.json" ] || die "the release has no SBOM $b-$v-darwin.cdx.json (macOS)"
     # Plan 51: macOS for amd64 and arm64 (the Homebrew tap installs both).
     for a in amd64 arm64; do
       [ -f "$d/$b-$v-darwin-$a.tar.gz" ] || die "the release has no tarball $b-$v-darwin-$a.tar.gz (macOS)"

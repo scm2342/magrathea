@@ -53,9 +53,11 @@ A lost APK key means a new app for the users (plan 09). Keep both keys offline, 
      other files.
      The tool stops when a package is missing or has no line in `SHA256SUMS` (the check `release-tool-rules`).
    - The release also has the tarballs of macOS (`magrathea-<VERSION>-darwin-<arch>.tar.gz` and
-     `magrathea-agent-<VERSION>-darwin-<arch>.tar.gz`, arm64 and amd64; plan 51); the tool stops when one is missing.
+     `magrathea-agent-<VERSION>-darwin-<arch>.tar.gz`, arm64 and amd64; plan 51) and their SBOMs
+     (`magrathea-<VERSION>-darwin.cdx.json`, `magrathea-agent-<VERSION>-darwin.cdx.json`; S-183); the tool stops when one
+     is missing.
    - The result is in `dist/<tag>/`: the tarballs, the packages, the SBOMs (`magrathea-<VERSION>.cdx.json`,
-     `magrathea-agent-<VERSION>.cdx.json`), the image of the edge, `magrathea-<VERSION>.apk`, `SHA256SUMS`, and a
+     `magrathea-agent-<VERSION>.cdx.json`, and the two of macOS), the image of the edge, `magrathea-<VERSION>.apk`, `SHA256SUMS`, and a
      `.minisig` for each file.
 4. Push `main` and the tag. Set `VERSION` (and the Helm chart) to the next version on `main` (the next minor version:
    `main` gets new functions).

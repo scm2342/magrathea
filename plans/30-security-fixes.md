@@ -1460,9 +1460,12 @@ into 0.39.2 (question 411). The report stays in `.cache/security-round/SR-2026-1
   paths. Done: `rotatingLog` and `serviceOutput` (macOS: a pipe for the children), the plist without output paths,
   `install` removes the newsyslog file of an older release, `uninstall -purge` removes the log; `doc/installation.md`.
   Not run on a Mac: level B.
-- [ ] S-183 (medium, P-SUPPLY, A10): the SBOM and `govulncheck` cover only the Linux build; the macOS binaries have
-  other modules (`ebitengine/purego`, `ncruces/go-strftime`). Fix: `govulncheck` also with `GOOS=darwin` (in `check`
-  and the fast checks); the SBOMs of the macOS binaries in the release. Tests: the check `release-tool-rules`.
+- [x] S-183 (medium, P-SUPPLY, A10): the SBOM and `govulncheck` cover only the Linux build; the macOS binaries have
+  other modules (`ebitengine/purego`, `ncruces/go-strftime`). Fix: `govulncheck` also with `GOOS=darwin` (in `check` and
+  the fast checks); the SBOMs of the macOS binaries in the release. Tests: the check `release-tool-rules`. Done: the
+  SBOMs `magrathea-<VERSION>-darwin.cdx.json` and `magrathea-agent-<VERSION>-darwin.cdx.json`, `release check-dist`
+  requires them, `govulncheck` with `GOOS=darwin` in `check` and in the fast checks; `release/README.md`,
+  `doc/installation.md`.
 - [ ] S-184 (low, P-AUTHZ, A6): a voter signs a freshness statement up to 2 hours ahead, so a waiting time (a
   lowering, a backup target) can end up to 2 hours early. Fix: as S-172, at most 10 minutes ahead. Tests:
   `TestAnswer`.
