@@ -170,3 +170,24 @@ func TestSubmenuLayout(t *testing.T) {
 		t.Errorf("AboutToShowGroup: %v", upd)
 	}
 }
+
+// TestFirstMenuBeforeRegister (the owner, 2026-12-08): the tray of the autostart showed no exit nodes, the same tray
+// started later did. The tray registered its icon with an empty menu, before the first status; the host read that
+// menu and did not take the submenu of a later update. Now the first Show sets the menu, and only then the icon
+// registers: the first menu that a host reads is complete.
+func TestFirstMenuBeforeRegister(t *testing.T) {
+	b := &Bus{}
+	if b.menu.Children != nil {
+		t.Fatal("a menu before the first Show")
+	}
+	rev, first := b.setMenu(View{Title: "Connected", ExitNodes: []string{"grumbrecht"}}, false)
+	if !first || rev == 0 {
+		t.Errorf("the first menu: first %v, revision %d", first, rev)
+	}
+	if e, ok := b.menu.Find(30); !ok || len(e.Children) != 3 {
+		t.Errorf("the exit node in the first menu: %+v", e)
+	}
+	if rev2, first := b.setMenu(View{Title: "Connected"}, false); first || rev2 <= rev {
+		t.Errorf("the second menu: first %v, revision %d", first, rev2)
+	}
+}

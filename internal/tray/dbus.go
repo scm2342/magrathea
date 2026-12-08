@@ -4,6 +4,7 @@ package tray
 // (com.canonical.dbusmenu) and the notifications (org.freedesktop.Notifications), on the session bus of the user.
 
 import (
+	"errors"
 	"fmt"
 	"os"
 	"sync"
@@ -46,13 +47,16 @@ type Bus struct {
 	mu       sync.Mutex
 	menu     MenuItem
 	revision uint32
+	shown    bool // the first menu is set: the icon registers only then
 	onAction func(Action)
 	notified map[uint32]string // the notification ID -> the page of its click
 }
 
-// NewBus connects to the session bus, exports the icon and the menu, and registers the icon with the
-// StatusNotifierWatcher (a tray of the desktop). onAction gets the menu actions, the activation of the icon and the
-// clicks of the notifications.
+// NewBus connects to the session bus and exports the icon and the menu. The icon registers with the
+// StatusNotifierWatcher (a tray of the desktop) at the first Show: a host reads the menu at the registration, and an
+// empty menu then can stay (the owner, 2026-12-08: no exit nodes in the tray of the autostart). NewBus reports an
+// error when there is no watcher. onAction gets the menu actions, the activation of the icon and the clicks of the
+// notifications.
 func NewBus(onAction func(Action)) (*Bus, error) {
 	conn, err := dbus.ConnectSessionBus()
 	if err != nil {
@@ -131,7 +135,15 @@ func NewBus(onAction func(Action)) (*Bus, error) {
 	ch := make(chan *dbus.Signal, 8)
 	conn.Signal(ch)
 	go b.signals(ch)
-	return b, b.Register()
+	var watcher bool
+	if err := conn.BusObject().Call("org.freedesktop.DBus.NameHasOwner", 0, "org.kde.StatusNotifierWatcher").
+		Store(&watcher); err != nil {
+		return b, err
+	}
+	if !watcher {
+		return b, errors.New("tray: no StatusNotifierWatcher on the session bus")
+	}
+	return b, nil
 }
 
 // Register registers the icon with the StatusNotifierWatcher; without a watcher (for example GNOME without the
@@ -147,7 +159,10 @@ func (b *Bus) Close() error { return b.conn.Close() }
 func (b *Bus) signals(ch chan *dbus.Signal) {
 	for s := range ch {
 		if s.Name == "org.freedesktop.DBus.NameOwnerChanged" && len(s.Body) == 3 {
-			if owner, _ := s.Body[2].(string); owner != "" {
+			b.mu.Lock()
+			shown := b.shown
+			b.mu.Unlock()
+			if owner, _ := s.Body[2].(string); owner != "" && shown {
 				_ = b.Register()
 			}
 			continue
@@ -191,12 +206,25 @@ func (b *Bus) Show(v View, admin bool) error {
 	_ = b.conn.Emit(sniPath, sniIface+".NewAttentionIcon")
 	_ = b.conn.Emit(sniPath, sniIface+".NewToolTip")
 	_ = b.conn.Emit(sniPath, sniIface+".NewStatus", status)
+	rev, first := b.setMenu(v, admin)
+	if err := b.conn.Emit(menuPath, menuIface+".LayoutUpdated", rev, int32(0)); err != nil {
+		return err
+	}
+	if first {
+		_ = b.Register() // without a watcher: only the notifications (NewBus reported it)
+	}
+	return nil
+}
+
+// setMenu sets the menu of v and returns its revision, and whether it is the first menu (then the icon registers).
+func (b *Bus) setMenu(v View, admin bool) (uint32, bool) {
 	b.mu.Lock()
+	defer b.mu.Unlock()
 	b.menu = Menu(v, admin)
 	b.revision++
-	rev := b.revision
-	b.mu.Unlock()
-	return b.conn.Emit(menuPath, menuIface+".LayoutUpdated", rev, int32(0))
+	first := !b.shown
+	b.shown = true
+	return b.revision, first
 }
 
 // Notify shows a notification; a click opens its page.

@@ -11,7 +11,8 @@ state of the server nodes automatically; an older binary refuses a newer state.
   or admin can reject a proposal in conflict. `magrathea change rebase` (and the GUI) withdraws the old proposal.
   Before, a proposal in conflict stayed until it expired. This applies when all server nodes have release 0.40.
 - The tray shows the exit nodes in its menu also in a tray host that reads one level of the menu (for example in
-  XFCE); before, the submenu "Exit node" was empty there.
+  XFCE), and it registers its icon only with its first complete menu; before, the submenu "Exit node" could stay
+  empty, for example in the tray of the autostart.
 
 ## 0.39.2
 
