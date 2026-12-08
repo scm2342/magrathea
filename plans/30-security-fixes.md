@@ -1411,3 +1411,68 @@ Recommended to the owner before v0.38.0: `fuzz-long` and `vm-test chaos` (the re
   `GetApprovals`); D-05 (the settings of GitHub are not in the files); E-01 (Renovate and `vendorHash`), E-02 (plan 39
   without the entry points of GitHub), E-03 (`FuzzApply` seeds 25 of 58 commands), E-04 (gofmt not before the push),
   E-05 (plans 09 and 14 before the move), E-06 (large commits without a human review).
+
+## The security round of 2026-12-08 (SR-2026-12-08; questions 410 and 411)
+
+The ninth round with the skill `security-round`, before the soft release (auto mode). Baseline: `4bbf0f9b` (the HEAD
+of SR-2026-12-06); HEAD `e9089f2a`. Five reviewers (areas A to E). Verdict: **home lab** (no change); the maturity
+table has no change. Found: 2 high, 5 medium, 5 low with an ID, info; none rejected. S-177 and S-178 are also in the
+code of release 0.39.1: the patch release 0.39.2 and `main` (question 410). The other findings go into
+release 0.40 or are fixed in the round (question 411). The report stays in `.cache/security-round/SR-2026-12-08/`.
+
+- [ ] S-177 (high, P-A, A6): the time of the state is the largest seal time of all entries (`max(time_ms)` of
+  `envelope_seen`), and a seal time has no upper bound. One node seals one entry 100 years ahead: each later entry of
+  each honest node is older than the time of the state and is refused, also the removal of the node and
+  `RECOVER_CLUSTER`. The cleanup of the digests also uses the seal time of the entry. Fix (gate
+  `check/fixes-0.39.2`): the state keeps the newest seal time of each node; the time of the state is the time that a
+  majority of the active nodes reached (with a floor from the time before the gate), so one node can not move it;
+  the cleanup uses the time of the state only. The leader refuses a forwarded entry with a seal time more than the
+  tolerance after its clock. Tests: through `Apply`: after an entry of one node 100 years ahead, a change set of an
+  honest node applies.
+- [ ] S-178 (high, P-A, A6): `RECORD_TOTP_STEPS` needs only the signature of an active node, the step has no upper
+  bound, and the type of the credential is not checked. One node that is not a credential node sets each TOTP step to
+  2^62 and marks each recovery code as used: no local user without a passkey can log in or make a step-up. Fix (gate
+  `check/fixes-0.39.2`): only an active credential node; a step at most 2 steps after the time of the seal; a step
+  only for a credential `totp`, a recovery code only for `recovery`; at most 100 steps in a command. Tests: through
+  `Apply`: a step 2^62, a command of a node without the credential role, and a recovery code on a TOTP credential
+  are refused.
+- [ ] S-179 (medium, P-A, A6): `RECORD_POSTURES` keeps the report with the largest `reported_ms`, without an upper
+  bound: one node pins false reports (the features of the quota of the device features, the key protection, the
+  version) that the agents can not replace. Fix (gate `check/fixes-0.40`): `reported_ms` at most the tolerance after
+  the seal (as the presence). Tests: `TestPostureTimeAhead`.
+- [ ] S-180 (medium, P-A, A6): each node can end a canary rollout as `done` at once; `applyEndRollout` checks
+  neither the reports of the canaries nor the minimum time. Fix (gate `check/fixes-0.40`): `done` only without a
+  failed canary report and after the minimum time (the seal times of the start and of the end); a failed canary
+  permits only `halted`. A node can still halt a rollout (plan 39). Tests: `TestEndRolloutWithFailedCanary`.
+- [ ] S-181 (medium, P-I, A7a; plausible): on macOS the stub resolver listens on the port 15353, which each local user
+  can bind; root writes `/etc/resolver/<zone>` without a check of who holds the port. Another OS user who binds the
+  port first answers the names of the zone for all users of the Mac. Fix: root writes the file only when the agent
+  user holds the port, and removes it when another user holds it. Tests: the decision with a fake holder; the level B
+  on the Mac.
+- [ ] S-182 (medium, P-RES; plausible): on macOS launchd opens `/var/log/magrathea.log` for the service, and
+  newsyslog rotates it without a signal: after the first rotation the lines go to a removed file that grows until a
+  restart; before it, the file is readable by each local user. Fix: the service writes its log itself (mode 0640, a
+  rotation by size in the service), not launchd and newsyslog. Tests: the rotation of the writer; the plist without
+  the output paths.
+- [ ] S-183 (medium, P-SUPPLY, A10): the SBOM and `govulncheck` cover only the Linux build; the macOS binaries have
+  other modules (`ebitengine/purego`, `ncruces/go-strftime`). Fix: `govulncheck` also with `GOOS=darwin` (in `check`
+  and the fast checks); the SBOMs of the macOS binaries in the release. Tests: the check `release-tool-rules`.
+- [ ] S-184 (low, P-AUTHZ, A6): a voter signs a freshness statement up to 2 hours ahead, so a waiting time (a
+  lowering, a backup target) can end up to 2 hours early. Fix: as S-172, at most 10 minutes ahead. Tests:
+  `TestAnswer`.
+- [ ] S-185 (low, P-OPS): `magrathea install -bin-dir` on macOS checks only the last folder: a folder of root below a
+  folder of a user passes. Fix: each folder up to `/` belongs to root and only root can write it. Tests: the check of
+  the path.
+- [ ] S-186 (low, P-DOC; plausible): `doc/installation.md` says that a join with `-idp`, `-device`, `-web` or
+  `-request` operates on macOS as on Linux; on macOS it writes as the caller into the folder of `_magrathea`. Fix:
+  the documentation says the supported way.
+- [ ] S-187 (low, P-DOC): the pages for users describe who can use the device only for Linux (`magrathea-users`,
+  polkit); on a Mac the group `admin` has the socket. Fix: the pages say the rule of macOS or link to it.
+- [ ] S-188 (low, P-DOC): `README.md` says that plan 14 records the tests on real hardware, but plan 14 has no row for
+  the Mac. Fix: the row in plan 14.
+- Info: A-06 (no limit of `CHECKPOINT`), B-05 (the root Nebula reads the folder of `_magrathea`), C-04 and E-02 (plan
+  39 gets the rows of the root parts of macOS and of the new download channels in this round), D-05 (the forced
+  command of the test account accepts `..`; sudoers stops it), D-06 (after `brew upgrade` the daemon runs the old
+  binary until `sudo magrathea install`), E-04 (dead keychain code after ADR-0081), E-05 (the key of the test account
+  of level B), E-06 (the remarks of the last round are open; plan 14 and AGENTS.md about the long tests), E-07 (the
+  defects of Raft and Nebula are not reported upstream; the guard of the Raft workaround is a log text).
