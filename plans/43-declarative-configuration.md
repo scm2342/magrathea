@@ -577,7 +577,7 @@ At the implementation, plan 39 §4 gets two rows (the proposer; the managed scop
 
 | Step | Release | Content | Tests |
 |------|---------|---------|-------|
-| a | 0.40 | `internal/netdoc`: the schema of all object types of §2.2, the parser, the canonical writer, the export from the state; `ConfigService.Export`; `config export` | the round trip, the parser, the fuzz target |
+| a | 0.40; done: `internal/netdoc` (the schema of §3.6, the parser, the writer, the hash), `fsm.ExportDocument`, `ConfigService.Export`, `config export`, the MCP tool `export_config` | `internal/netdoc`: the schema of all object types of §2.2, the parser, the canonical writer, the export from the state; `ConfigService.Export`; `config export` | the round trip, the parser, the fuzz target |
 | b | 0.40 | `ConfigService.Plan`, the difference (§4.3), the secrets by reference (`keep_sealed`), `SetGroupDescription`; `config plan` | the difference of each type; `TestExportNoSecrets` |
 | c | 0.40 | `ProposeChangeSet` version 3 for users: the document, the check of §8.3, the origin, `config propose` (`-commit`, `-wait`, `-approve`, `-secret`, `-replace`), `GetProposal`, `Withdraw`; the gate | `TestDocumentCheck`, `TestConfigExportPlanPropose`, `TestConfigRebase` |
 | d | 0.40 | the deletion rule (§5.1), the state of the last documents, the drift report, `config status` | `TestDeletionRisk`, `TestConfigDrift` |

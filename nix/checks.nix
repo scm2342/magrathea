@@ -265,6 +265,8 @@
             go test -run XXX -parallel 2 -fuzz "^FuzzBackupFileHeader$" -fuzztime 5s ./internal/backup
             # E-03 (SR-2026-12-05b): the text of a document (plan 47).
             go test -run XXX -parallel 2 -fuzz "^FuzzDocumentText$" -fuzztime 5s ./internal/fsm
+            # Plan 43 §11: the network document (the server nodes parse the documents of proposers).
+            go test -run XXX -parallel 2 -fuzz "^FuzzNetworkDocument$" -fuzztime 5s ./internal/netdoc
             for p in identity zone gateway nebulacfg; do
               go test -run XXX -parallel 2 -fuzz "^FuzzParse$" -fuzztime 5s ./internal/$p
             done

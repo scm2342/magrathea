@@ -200,8 +200,9 @@ func TestTextRoundTrip(t *testing.T) {
 	}
 }
 
-// FuzzParse: a document that parses writes a canonical form that parses to the same canonical form (plan 43 §11).
-func FuzzParse(f *testing.F) {
+// FuzzNetworkDocument: a document that parses writes a canonical form that parses to the same canonical form (plan
+// 43 §11). The server nodes parse the documents of proposers.
+func FuzzNetworkDocument(f *testing.F) {
 	f.Add([]byte(example))
 	f.Add([]byte("version: 1\nnetwork: h\ngroups: {}\n"))
 	f.Fuzz(func(t *testing.T, b []byte) {
