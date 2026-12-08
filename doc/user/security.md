@@ -75,4 +75,8 @@ with your internet traffic, do not join it on a device that you use for other th
   sign the calls of the device, set the first password of your user, connect, disconnect or forget the network without
   the password of an admin. Ask the admin of the computer who is in the group and whether polkit is on
   ([Devices](../admin/devices.md#who-can-join-a-host)).
+- On a Mac the rule is different: root and each administrator of the Mac (the group `admin`) can use the device for
+  Magrathea, also change its settings, connect, disconnect and forget the network, without a password dialog. The
+  user who joined the Mac can also switch and forget. Other users of the Mac can not use the device
+  ([macOS](../installation.md#macos)).
 - `magrathea status` shows the state of your device, its certificates, and the exit node and DNS settings in use.

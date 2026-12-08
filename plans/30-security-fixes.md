@@ -1472,13 +1472,17 @@ into 0.39.2 (question 411). The report stays in `.cache/security-round/SR-2026-1
 - [x] S-185 (low, P-OPS): `magrathea install -bin-dir` on macOS checks only the last folder: a folder of root below a
   folder of a user passes. Fix: each folder up to `/` belongs to root and only root can write it. Tests: the check of
   the path. Done: `rootOnlyFolders` (after `filepath.EvalSymlinks`), the usage of `-bin-dir`.
-- [ ] S-186 (low, P-DOC; plausible): `doc/installation.md` says that a join with `-idp`, `-device`, `-web` or
-  `-request` operates on macOS as on Linux; on macOS it writes as the caller into the folder of `_magrathea`. Fix:
-  the documentation says the supported way.
-- [ ] S-187 (low, P-DOC): the pages for users describe who can use the device only for Linux (`magrathea-users`,
-  polkit); on a Mac the group `admin` has the socket. Fix: the pages say the rule of macOS or link to it.
-- [ ] S-188 (low, P-DOC): `README.md` says that plan 14 records the tests on real hardware, but plan 14 has no row for
-  the Mac. Fix: the row in plan 14.
+- [x] S-186 (low, P-DOC; plausible): `doc/installation.md` says that a join with `-idp`, `-device`, `-web` or `-request`
+  operates on macOS as on Linux; on macOS it writes as the caller into the folder of `_magrathea`. Fix: the
+  documentation says the supported way. Done: `doc/installation.md` (in the commit of S-182: the same paragraph): a join
+  of a Mac with an invitation; a join through an IdP or a request is not supported on macOS. The support is backlog.
+- [x] S-187 (low, P-DOC): the pages for users describe who can use the device only for Linux (`magrathea-users`,
+  polkit); on a Mac the group `admin` has the socket. Fix: the pages say the rule of macOS or link to it. Done:
+  `doc/user/security.md`, `doc/user/daily-use.md` (the group `admin` of the Mac).
+- [x] S-188 (low, P-DOC): `README.md` says that plan 14 records the tests on real hardware, but plan 14 has no row for
+  the Mac. Fix: the row in plan 14. Done: three rows in plan 14 (levels A, B and C of macOS; level B was before the key
+  files of ADR-0081). E-03 also said that the row of the update in `doc/installation.md` is wrong: it stays "Not tested"
+  (no record of an update test after ADR-0081).
 - Info: A-06 (no limit of `CHECKPOINT`), B-05 (the root Nebula reads the folder of `_magrathea`), C-04 and E-02 (plan
   39 gets the rows of the root parts of macOS and of the new download channels in this round), D-05 (the forced
   command of the test account accepts `..`; sudoers stops it), D-06 (after `brew upgrade` the daemon runs the old
