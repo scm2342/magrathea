@@ -231,9 +231,12 @@ magrathea join <join file | MGJ1 text | join link>   # as an administrator of th
   system user `_magrathea`, and starts the launchd daemon `org.magrathea.service` (`/Library/LaunchDaemons`). The
   daemon runs `magrathea service`: a supervisor that runs as root for the whole time. It starts the agent as the user
   `_magrathea` and Nebula **as root**: macOS gives the `utun` device and its routes only to root, and it has no
-  capability as `CAP_NET_ADMIN`. The log is `/var/log/magrathea.log` (newsyslog rotates it).
-- `magrathea join` joins through the running agent: the agent makes the keys as `_magrathea`. A join through an IdP
-  (`-idp`, `-device`, `-web`, `-request`) operates as on Linux.
+  capability as `CAP_NET_ADMIN`. The log is `/var/log/magrathea.log` (mode 0640, the group `admin`): the service
+  writes it and keeps 5 old files of 1000 KB (`magrathea.log.0` is the newest).
+- `magrathea join` joins through the running agent: the agent makes the keys as `_magrathea`. Join a Mac with an
+  invitation (a join file, an `MGJ1` text or a join link). **Not supported on macOS:** a join through an IdP or an
+  access request (`-idp`, `-device`, `-web`, `-request`). It does not go through the agent: without `sudo` it can not
+  write `/var/db/magrathea`, and with `sudo` the files belong to root, and the agent can not read them.
 - The agent socket: root and the members of the group `admin` (the administrators of the Mac). The user who joined
   the Mac can also switch the user and forget the network. There is no password dialog.
 - The state is in `/var/db/magrathea`. **The device keys are plain files** (the signing key with the mode 0600, the
@@ -439,8 +442,8 @@ its state database at the start. Upgrade the server nodes first, one after the o
 | systemd installation | `sudo magrathea uninstall [-server]` | the units, the commands, the users file and the binary go; the state and the users stay |
 | | `sudo magrathea uninstall -purge [-server]` | also the state and the users; on a server node, it asks for the name of the network, because the state is the network |
 | `magrathea up` | `magrathea down -purge` | `up` stops, and the state in `~/.local/state/magrathea` goes (after a question; `-yes`: none) |
-| macOS | `sudo magrathea uninstall` | the daemon stops; the plist, the binary in `/Library/Magrathea/bin`, the link `/usr/local/bin/magrathea`, `/etc/paths.d/magrathea`, `/etc/newsyslog.d/magrathea.conf` and the files of the overlay DNS go; the state and the user `_magrathea` stay |
-| | `sudo magrathea uninstall -purge` | also the state (`/var/db/magrathea`) and the user `_magrathea` |
+| macOS | `sudo magrathea uninstall` | the daemon stops; the plist, the binary in `/Library/Magrathea/bin`, the link `/usr/local/bin/magrathea`, `/etc/paths.d/magrathea`, `/etc/newsyslog.d/magrathea.conf` (of an older release) and the files of the overlay DNS go; the state, the log and the user `_magrathea` stay |
+| | `sudo magrathea uninstall -purge` | also the state (`/var/db/magrathea`), the log (`/var/log/magrathea.log` and its old files) and the user `_magrathea` |
 
 Before you remove the state of a device, the device leaves its network (`magrathea forget`), or an admin revokes it:
 `magrathea admin device revoke <name>`.

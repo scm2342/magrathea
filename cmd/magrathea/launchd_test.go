@@ -17,7 +17,7 @@ func TestLaunchdPlist(t *testing.T) {
 	b := launchdPlistFile("/Library/Magrathea/bin")
 	for _, want := range []string{"<string>org.magrathea.service</string>",
 		"<string>/Library/Magrathea/bin/magrathea</string>\n\t\t<string>service</string>",
-		"<key>RunAtLoad</key>\n\t<true/>", "<key>KeepAlive</key>\n\t<true/>", "<string>/var/log/magrathea.log</string>"} {
+		"<key>RunAtLoad</key>\n\t<true/>", "<key>KeepAlive</key>\n\t<true/>"} {
 		if !strings.Contains(string(b), want) {
 			t.Errorf("no %q in\n%s", want, b)
 		}
@@ -36,9 +36,9 @@ func TestLaunchdPlist(t *testing.T) {
 	if !strings.Contains(string(odd), "/opt/a&amp;b&lt;c/magrathea") {
 		t.Errorf("not escaped:\n%s", odd)
 	}
-	// newsyslog: the log of the daemon, mode 0640, 5 old files, at 1000 KB, compressed.
-	if r := string(darwinRotationFile()); !strings.Contains(r, "/var/log/magrathea.log\t640\t5\t1000\t*\tJ\n") {
-		t.Errorf("rotation: %q", r)
+	// S-182: launchd does not open the log (the service writes and rotates it).
+	if strings.Contains(string(b), "StandardOutPath") || strings.Contains(string(b), "StandardErrorPath") {
+		t.Errorf("output paths in the plist:\n%s", b)
 	}
 }
 

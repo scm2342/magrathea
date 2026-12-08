@@ -1453,11 +1453,13 @@ into 0.39.2 (question 411). The report stays in `.cache/security-round/SR-2026-1
   the port, and removes it when another user holds it. Tests: the decision with a fake holder; the level B on the Mac.
   Done: `DirKeeper.Holders` (`lsof` on macOS; the owner of `dns.json` is the agent), `doc/admin/dns.md`,
   `doc/installation.md`. Not run on a Mac: level B.
-- [ ] S-182 (medium, P-RES; plausible): on macOS launchd opens `/var/log/magrathea.log` for the service, and
-  newsyslog rotates it without a signal: after the first rotation the lines go to a removed file that grows until a
-  restart; before it, the file is readable by each local user. Fix: the service writes its log itself (mode 0640, a
-  rotation by size in the service), not launchd and newsyslog. Tests: the rotation of the writer; the plist without
-  the output paths.
+- [x] S-182 (medium, P-RES; plausible): on macOS launchd opens `/var/log/magrathea.log` for the service, and newsyslog
+  rotates it without a signal: after the first rotation the lines go to a removed file that grows until a restart;
+  before it, the file is readable by each local user. Fix: the service writes its log itself (mode 0640, a rotation by
+  size in the service), not launchd and newsyslog. Tests: the rotation of the writer; the plist without the output
+  paths. Done: `rotatingLog` and `serviceOutput` (macOS: a pipe for the children), the plist without output paths,
+  `install` removes the newsyslog file of an older release, `uninstall -purge` removes the log; `doc/installation.md`.
+  Not run on a Mac: level B.
 - [ ] S-183 (medium, P-SUPPLY, A10): the SBOM and `govulncheck` cover only the Linux build; the macOS binaries have
   other modules (`ebitengine/purego`, `ncruces/go-strftime`). Fix: `govulncheck` also with `GOOS=darwin` (in `check`
   and the fast checks); the SBOMs of the macOS binaries in the release. Tests: the check `release-tool-rules`.

@@ -4,6 +4,7 @@ package main
 
 import (
 	"fmt"
+	"io"
 	"os"
 	"os/user"
 	"strconv"
@@ -69,4 +70,26 @@ func serviceSetup() error {
 // stops the process group of the service.
 func serviceAttr(cred *syscall.Credential, _ uintptr) *syscall.SysProcAttr {
 	return &syscall.SysProcAttr{Credential: cred}
+}
+
+// serviceOutput (S-182): the service writes darwinLog itself and rotates it by its size; the children write into a
+// pipe that the service copies into the log. launchd does not open the file (the plist has no output paths): a file
+// that launchd holds open would stay the old file after a rotation. The group admin can read the log (mode 0640).
+func serviceOutput() (*os.File, io.Writer, error) {
+	gid := -1
+	if g, err := user.LookupGroup(serviceUsers.socketGroup); err == nil {
+		if n, err := strconv.Atoi(g.Gid); err == nil {
+			gid = n
+		}
+	}
+	l := &rotatingLog{path: darwinLog, max: darwinLogMax, keep: darwinLogKeep, gid: gid}
+	if err := l.open(); err != nil {
+		return nil, nil, err
+	}
+	r, w, err := os.Pipe()
+	if err != nil {
+		return nil, nil, err
+	}
+	go copyLines(l, r)
+	return w, l, nil
 }
