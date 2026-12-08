@@ -3,9 +3,7 @@ package hostdns
 import (
 	"bufio"
 	"bytes"
-	"errors"
 	"net"
-	"os/exec"
 	"strconv"
 	"strings"
 )
@@ -30,20 +28,4 @@ func parseLsofUIDs(out []byte) []uint32 {
 		}
 	}
 	return uids
-}
-
-// lsofHolders runs lsof (macOS: /usr/sbin/lsof) for the users of the sockets on the port of addr. lsof exits with 1
-// and no output when no socket matches.
-func lsofHolders(lsof string) func(addr string, port int) ([]uint32, error) {
-	return func(addr string, port int) ([]uint32, error) {
-		out, err := exec.Command(lsof, lsofArgs(addr, port)...).Output()
-		var ee *exec.ExitError
-		if errors.As(err, &ee) && ee.ExitCode() == 1 && len(out) == 0 {
-			return nil, nil
-		}
-		if err != nil {
-			return nil, err
-		}
-		return parseLsofUIDs(out), nil
-	}
 }

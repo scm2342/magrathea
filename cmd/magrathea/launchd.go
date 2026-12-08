@@ -53,12 +53,6 @@ func launchdPlistFile(binDir string) []byte {
 `)
 }
 
-// The rotation of darwinLog by the service (S-182): a new file at 1000 KB, 5 old files (darwinLog.0 is the newest).
-const (
-	darwinLogMax  = 1000 * 1024
-	darwinLogKeep = 5
-)
-
 // freeSystemID is the first ID from 300 to 499 that no user and no group of the Mac has (the system users of macOS
 // have IDs below 500, and the IDs of Apple are below 300).
 func freeSystemID(used []int) (int, error) {

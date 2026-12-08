@@ -2,7 +2,6 @@ package main
 
 import (
 	"fmt"
-	"io"
 	"os"
 	"sync"
 )
@@ -54,7 +53,7 @@ func (r *rotatingLog) rotate() error {
 	}
 	os.Remove(fmt.Sprintf("%s.%d", r.path, r.keep-1))
 	for i := r.keep - 2; i >= 0; i-- {
-		os.Rename(fmt.Sprintf("%s.%d", r.path, i), fmt.Sprintf("%s.%d", r.path, i+1))
+		_ = os.Rename(fmt.Sprintf("%s.%d", r.path, i), fmt.Sprintf("%s.%d", r.path, i+1)) // a missing old file: no error
 	}
 	if err := os.Rename(r.path, r.path+".0"); err != nil && !os.IsNotExist(err) {
 		return err
@@ -79,9 +78,4 @@ func (r *rotatingLog) Write(p []byte) (int, error) {
 	n, err := r.f.Write(p)
 	r.size += int64(n)
 	return n, err
-}
-
-// copyLines copies the output of the children (a pipe) into the log until the pipe ends.
-func copyLines(dst io.Writer, src io.Reader) {
-	_, _ = io.Copy(dst, src)
 }
