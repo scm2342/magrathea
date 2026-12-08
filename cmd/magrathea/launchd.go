@@ -201,3 +201,22 @@ func unlinkCommand(link, target string) bool {
 	}
 	return os.Remove(link) == nil
 }
+
+// rootOnlyFolders checks dir and each folder above it up to / (S-185): a folder, of root, and only root can write it.
+// Else a user who can write a folder above could rename the folder of the binary and put another binary that launchd
+// runs as root. dir has no links (filepath.EvalSymlinks).
+func rootOnlyFolders(dir string, lstat func(string) (os.FileInfo, error), owned func(os.FileInfo) bool) error {
+	for p := filepath.Clean(dir); ; p = filepath.Dir(p) {
+		fi, err := lstat(p)
+		if err != nil {
+			return err
+		}
+		if !fi.IsDir() || !owned(fi) || fi.Mode().Perm()&0o022 != 0 {
+			return fmt.Errorf("%s must be a folder of root that only root can write (also each folder above it: %s)",
+				dir, p)
+		}
+		if p == filepath.Dir(p) {
+			return nil
+		}
+	}
+}
