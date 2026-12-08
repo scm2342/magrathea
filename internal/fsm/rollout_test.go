@@ -96,3 +96,60 @@ func TestTelemetryExport(t *testing.T) {
 		mustApply(t, n.apply(n.changeSet(n.owner, ops(&raftv1.SetTelemetryExport{OtlpEndpoint: e}), nil)))
 	}
 }
+
+// TestEndRolloutWithFailedCanary (S-180): a node ends a rollout as done only without a failed canary and after the
+// times of the canary phase (by the time of the seal).
+func TestEndRolloutWithFailedCanary(t *testing.T) {
+	n := newAdminNet(t)
+	n.enableAll()
+	n.addProfileToken("fleet", "auto", 0)
+	for i := range 25 {
+		mustApply(t, n.apply(n.enroll("fleet", fmt.Sprintf("web%02d", i), nil)))
+	}
+	policy := func(port int) {
+		t.Helper()
+		data, _ := n.propose(n.owner, ops(&raftv1.SetPolicy{Text: fmt.Sprintf("allow from any to any tcp/%d\n", port)}),
+			v2{stepUp: true})
+		mustApply(t, n.apply(data))
+	}
+	var start uint64
+	var canaries string
+	rollout := func() []string {
+		_ = n.db.QueryRow(`SELECT start_index, canaries FROM rollouts`).Scan(&start, &canaries)
+		return strings.Split(canaries, "\n")
+	}
+	// at seals an entry of the node of the fixture at the time ms (the time of the seal decides).
+	at := func(data []byte, ms int64) []byte {
+		env := &raftv1.Envelope{}
+		_ = proto.Unmarshal(data, env)
+		return sealEnvelope(t, env, n.nodeID(), ms, n.f.node)
+	}
+	report := func(dev string, ok bool) []byte {
+		return n.rolloutCmd(raftv1.CommandType_COMMAND_TYPE_CANARY_REPORT, &raftv1.CanaryReport{StartIndex: start,
+			DeviceId: dev, Ok: ok})
+	}
+	end := func(state string) []byte {
+		return n.rolloutCmd(raftv1.CommandType_COMMAND_TYPE_END_ROLLOUT, &raftv1.EndRollout{StartIndex: start,
+			State: state})
+	}
+	policy(22)
+	cs := rollout()
+	mustApply(t, n.apply(report(cs[0], true)))
+	wantReject(t, n.apply(end("done")), "canaries are healthy after")
+	mustApply(t, n.apply(report(cs[1], false)))
+	wantReject(t, n.apply(at(end("done"), n.now+20*60_000)), "reported a failure")
+	mustApply(t, n.apply(end("halted")))
+
+	// All canaries healthy: done after the waiting time; one missing: done after the maximum time.
+	policy(23)
+	cs = rollout()
+	for _, c := range cs {
+		mustApply(t, n.apply(report(c, true)))
+	}
+	mustApply(t, n.apply(at(end("done"), n.now+3*60_000)))
+	policy(24)
+	cs = rollout()
+	mustApply(t, n.apply(report(cs[0], true)))
+	wantReject(t, n.apply(at(end("done"), n.now+5*60_000)), "canaries are healthy after")
+	mustApply(t, n.apply(at(end("done"), n.now+11*60_000)))
+}
