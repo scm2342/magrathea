@@ -1437,3 +1437,44 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
 411. ~~The release of the other findings of SR-2026-12-08~~ (30): **Decision by the agent (auto mode,
      SR-2026-12-08):** S-179 to S-183 (medium) and S-184, S-185 (low, small fixes) in release 0.40; S-186 to S-188
      (P-DOC) in the round on `main` (classification §6).
+
+#### Windows (52)
+
+412. ~~The Windows versions~~ (52 §2): Windows 10 has no support from Microsoft since 2025-10-14. **Decision
+     (2026-12-08, the owner):** Windows 11 is the target; Windows 10 is "not tested".
+413. ~~The product key in the test image~~ (52 §5.1): a key in the image is readable by each local user through the
+     Nix store. **Decision (2026-12-08, the owner):** no key; the test VMs run without activation.
+414. ~~The test environment of Windows~~ (52 §5, ADR-0082): the owner has no Windows machine. **Decision (2026-12-08,
+     the owner):** VMs on the host of the owner from an image that Nix makes from the ISO of the owner and keeps in the
+     store; no WSL2, no Windows machine.
+415. The transport of the agent socket (52 §4): the frontends dial a Unix socket. Windows has AF_UNIX (from Windows 10
+     1803) with the peer process (`SIO_AF_UNIX_GETPEERPID`); the ACL of the socket file controls the connect. A named
+     pipe is the usual way of Windows (`GetNamedPipeClientProcessId`, the ACL of the pipe), but all clients need a
+     second transport. In both cases the agent gets the SID of the peer from the token of its process, and it keeps
+     the process open during the check (no reuse of the process ID). **Recommendation:** AF_UNIX with the ACL and the
+     SID from the token; a named pipe only if the spike finds a problem.
+416. The users of the agent socket on Windows (52 §4): on Linux and macOS these are root, a group of administrators
+     and the user who joined. On Windows an administrator without elevation has the group Administrators only as a
+     "deny only" SID (UAC). **Recommendation:** SYSTEM, the members of Administrators with an elevated token (as
+     `sudo`), and the user who joined (by SID); a frontend without elevation of an administrator acts as a normal
+     user. Alternative: each member of Administrators, also without elevation (no UAC prompt, but each program of
+     an administrator can then change the device).
+417. The processes on Windows (52 §4): wintun needs the rights of an administrator; on Linux the agent and Nebula run
+     as separate users with few rights. **Recommendation:** two services: `MagratheaAgent` runs the agent as a
+     virtual account (`NT SERVICE\MagratheaAgent`, no rights of an administrator; it owns the state); `Magrathea`
+     runs `magrathea service` as LocalSystem: Nebula and the DNS keeper, started and stopped by the switch of
+     ADR-0066. The code that runs as LocalSystem is the code that runs with `CAP_NET_ADMIN` on Linux (the conflict
+     of ADR-0002, as on macOS). Alternative: one service as LocalSystem for all (simple, but the agent then has all
+     rights).
+418. The device keys on Windows (52 §4): **Recommendation:** DPAPI with the scope of the machine and the service SID
+     in the ACL of the file: it protects against a copy of the state folder, not against an administrator or a copy of
+     the whole disk; the protection `dpapi` in the posture; the TPM (through TBS, with `go-tpm`) as a later step.
+     Alternative: the TPM in the first release (more work; the TPM of each machine must operate); or files, as on
+     macOS (question 407).
+419. Exit node, kill switch and the DNS mode full on Windows (52 §4): Windows needs routes to wintun and WFP filters
+     for the kill switch (the WFP code of Nebula and of wireguard-windows is a model). **Recommendation:** as on macOS
+     (question 405): not in the first Windows release; the device says it, and the review warns. Alternative: in the
+     first release (the largest single part of the work).
+420. The order after the soft release (52; plan 48, ADR-0030): ADR-0030 has Windows before FreeBSD; plan 48 has
+     FreeBSD and Windows both "later". **Recommendation:** Windows first (the workstations of the admins, ADR-0030);
+     FreeBSD after it.

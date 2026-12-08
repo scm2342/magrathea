@@ -42,6 +42,7 @@ how a developer or an AI agent runs the tests. Refer to ADR-0032.
 | Host | Go toolchain from the devshell | unit, property, golden, fuzz |
 | One VM with namespaces | Nix daemon with the `kvm` and `nixos-test` features | integration tests (fast: approximately 40 seconds for a cold start of a small test) |
 | More than one VM | the same | system, consistency, upgrade, resilience matrix (08) |
+| Windows VMs (plan 52 §5, ADR-0082) | the same, and the Windows ISO of the owner in the local Nix store | the levels A and B of Windows (`check-windows`, `windows-level-b`); not in `check`, not on nixbuild.net |
 | Local test cluster (`run-cluster`) | root or KVM in the session of the developer | interactive work with MCP (11). Not available in a sandboxed agent session |
 
 ### Tests in a sandbox (AI agents)
