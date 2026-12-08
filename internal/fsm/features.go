@@ -75,7 +75,7 @@ var otherFeatures = []string{featurePolicyNode, featureHostNames, featureDeviceP
 	featureLeaseRelease, featureLeaseSize, featureAutoRestricted, featureDebugMode, featureEntitlements,
 	featureIssueLog, featureFixes0231, featureFixes024, featureFixes0251, featureFixes030, featureUserDisconnect, featureFixes033,
 	featureFixes0332, featureFixes034, FeatureFixes035, featureOwnerApproval, featureBackupEvents, featureApprovals,
-	FeatureCredentialKey}
+	FeatureCredentialKey, featureFixes0392}
 
 const (
 	// featureUserDisconnect: the key connection.user_disconnect of the settings (release 0.33, ADR-0066, P-11).
@@ -205,6 +205,16 @@ const FeatureCredentialKey = "check/credential-key"
 
 // fixes034 reports whether the checks of release 0.34 apply (all server nodes have the release).
 func fixes034(ctx context.Context, a *apply) (bool, error) { return gateOpen(ctx, a, featureFixes034) }
+
+// featureFixes0392: the checks of the security round SR-2026-12-08 (release 0.39.2): the time of the state from a
+// majority of the nodes (S-177), and the bounds of RECORD_TOTP_STEPS (S-178). A node of an older release would refuse
+// the entries of the honest nodes after a seal time ahead, or apply the steps.
+const featureFixes0392 = "check/fixes-0.39.2"
+
+// fixes0392 reports whether the checks of release 0.39.2 apply (all server nodes have the release).
+func fixes0392(ctx context.Context, a *apply) (bool, error) {
+	return gateOpen(ctx, a, featureFixes0392)
+}
 
 // fixes0332 reports whether the rule of release 0.33.2 applies (all server nodes have the release).
 func fixes0332(ctx context.Context, a *apply) (bool, error) {

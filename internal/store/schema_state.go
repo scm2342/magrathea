@@ -1182,6 +1182,14 @@ var stateMigrations = []Migration{
 		}
 		return execAll(`ALTER TABLE networks ADD COLUMN approval_requirements BLOB`)(ctx, tx)
 	}},
+	// Release 0.39.2 (S-177): the newest seal time of each node; the time of the state is the time that a majority of
+	// the active nodes reached. The row of the node "" is the floor: the time of the state when the gate opened.
+	{Version: 63, Name: "seal times", Up: execAll(
+		`CREATE TABLE seal_times (
+			node_id TEXT PRIMARY KEY,
+			time_ms INTEGER NOT NULL
+		) STRICT, WITHOUT ROWID`,
+	)},
 }
 
 // looserCheck replaces the text of a CHECK in the schema of a table with a less strict CHECK (writable_schema).
