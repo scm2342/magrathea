@@ -1417,8 +1417,8 @@ Recommended to the owner before v0.38.0: `fuzz-long` and `vm-test chaos` (the re
 The ninth round with the skill `security-round`, before the soft release (auto mode). Baseline: `4bbf0f9b` (the HEAD
 of SR-2026-12-06); HEAD `e9089f2a`. Five reviewers (areas A to E). Verdict: **home lab** (no change); the maturity
 table has no change. Found: 2 high, 5 medium, 5 low with an ID, info; none rejected. S-177 and S-178 are also in the
-code of release 0.39.1: the patch release 0.39.2 and `main` (question 410). The other findings go into
-release 0.40 or are fixed in the round (question 411). The report stays in `.cache/security-round/SR-2026-12-08/`.
+code of release 0.39.1: the patch release 0.39.2 and `main` (question 410). The owner put all findings of the round
+into 0.39.2 (question 411). The report stays in `.cache/security-round/SR-2026-12-08/`.
 
 - [x] S-177 (high, P-A, A6): the time of the state is the largest seal time of all entries (`max(time_ms)` of
   `envelope_seen`), and a seal time has no upper bound. One node seals one entry 100 years ahead: each later entry of
@@ -1440,10 +1440,10 @@ release 0.40 or are fixed in the round (question 411). The report stays in `.cac
   are refused. Done: `verifyTOTPSteps`. Tests: `TestTOTPStepBounds`.
 - [ ] S-179 (medium, P-A, A6): `RECORD_POSTURES` keeps the report with the largest `reported_ms`, without an upper
   bound: one node pins false reports (the features of the quota of the device features, the key protection, the
-  version) that the agents can not replace. Fix (gate `check/fixes-0.40`): `reported_ms` at most the tolerance after
+  version) that the agents can not replace. Fix (gate `check/fixes-0.39.2`): `reported_ms` at most the tolerance after
   the seal (as the presence). Tests: `TestPostureTimeAhead`.
 - [ ] S-180 (medium, P-A, A6): each node can end a canary rollout as `done` at once; `applyEndRollout` checks
-  neither the reports of the canaries nor the minimum time. Fix (gate `check/fixes-0.40`): `done` only without a
+  neither the reports of the canaries nor the minimum time. Fix (gate `check/fixes-0.39.2`): `done` only without a
   failed canary report and after the minimum time (the seal times of the start and of the end); a failed canary
   permits only `halted`. A node can still halt a rollout (plan 39). Tests: `TestEndRolloutWithFailedCanary`.
 - [ ] S-181 (medium, P-I, A7a; plausible): on macOS the stub resolver listens on the port 15353, which each local user
