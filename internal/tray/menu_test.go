@@ -133,3 +133,40 @@ func TestMenuSwitch(t *testing.T) {
 		}
 	}
 }
+
+// TestSubmenuLayout (the owner, 2026-12-08): the submenu "Exit node" was empty in a tray host of XFCE. A host can read
+// one level (GetLayout with the depth 1), then open the submenu after AboutToShow: the layout of each depth above 0
+// has the whole subtree, and AboutToShow of an item with a submenu says that the host must read it again.
+func TestSubmenuLayout(t *testing.T) {
+	m := Menu(View{Title: "Connected", ExitNodes: []string{"grumbrecht"}, ExitChoice: "off"}, false)
+	d := &dbusMenu{menu: m}
+	_, l, err := d.GetLayout(0, 1, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	found := false
+	for _, v := range l.Children {
+		c := v.Value().(layout)
+		if c.ID == 30 {
+			found = true
+			if len(c.Children) != 3 {
+				t.Errorf("the submenu Exit node at the depth 1: %d entries", len(c.Children))
+			}
+		}
+	}
+	if !found {
+		t.Fatal("no item Exit node")
+	}
+	if _, l, _ := d.GetLayout(0, 0, nil); len(l.Children) != 0 {
+		t.Errorf("the depth 0: %d children", len(l.Children))
+	}
+	if update, _ := d.AboutToShow(30); !update {
+		t.Error("AboutToShow of the submenu: no update")
+	}
+	if update, _ := d.AboutToShow(40); update {
+		t.Error("AboutToShow of an item without a submenu: an update")
+	}
+	if upd, _, _ := d.AboutToShowGroup([]int32{0, 30, 40}); len(upd) != 2 {
+		t.Errorf("AboutToShowGroup: %v", upd)
+	}
+}

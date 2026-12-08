@@ -255,13 +255,16 @@ func props(m MenuItem) map[string]dbus.Variant {
 	return p
 }
 
+// toLayout is the layout of m. Depth 0: without children; each other depth: the whole subtree (the menu is small).
+// A tray host of XFCE asked for one level and showed the submenu "Exit node" empty (the owner, 2026-12-08); Qt and
+// libappindicator also send the whole tree.
 func toLayout(m MenuItem, depth int32) layout {
 	l := layout{ID: m.ID, Props: props(m), Children: []dbus.Variant{}}
 	if depth == 0 {
 		return l
 	}
 	for _, c := range m.Children {
-		l.Children = append(l.Children, dbus.MakeVariant(toLayout(c, depth-1)))
+		l.Children = append(l.Children, dbus.MakeVariant(toLayout(c, -1)))
 	}
 	return l
 }
@@ -334,8 +337,30 @@ func (d *dbusMenu) EventGroup(events []menuEvent) ([]int32, *dbus.Error) {
 	return []int32{}, nil
 }
 
-func (d *dbusMenu) AboutToShow(id int32) (bool, *dbus.Error) { return false, nil }
+// AboutToShow says that the host must read an item with a submenu again (GetLayout): a host that read only one level
+// gets its entries.
+func (d *dbusMenu) AboutToShow(id int32) (bool, *dbus.Error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	m, ok := d.menu.Find(id)
+	if !ok {
+		return false, dbus.MakeFailedError(fmt.Errorf("no menu item %d", id))
+	}
+	return len(m.Children) > 0, nil
+}
 
 func (d *dbusMenu) AboutToShowGroup(ids []int32) ([]int32, []int32, *dbus.Error) {
-	return []int32{}, []int32{}, nil
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	update, missing := []int32{}, []int32{}
+	for _, id := range ids {
+		m, ok := d.menu.Find(id)
+		switch {
+		case !ok:
+			missing = append(missing, id)
+		case len(m.Children) > 0:
+			update = append(update, id)
+		}
+	}
+	return update, missing, nil
 }
