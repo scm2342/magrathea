@@ -134,6 +134,10 @@ of plan 30, or the limits of the documentation).
   connections, and the fact that a local web server runs.
 - **Controls of the keys at rest:** ADR-0062: the keys of a Linux device are encrypted with wrapping keys in systemd
   credentials (the TPM when there is one); Nebula has only its own wrapping key.
+- **Windows (plan 52, ADR-0083; not implemented):** the agent socket is AF_UNIX with an ACL (SYSTEM, Administrators,
+  the user who joined), and the agent checks the SID in the token of the peer; an administrator without elevation is
+  a normal user (UAC). The agent runs as a virtual service account; Nebula and the DNS keeper run as LocalSystem. The
+  keys at rest: DPAPI with the scope of the machine (not against an administrator or a copy of the whole disk).
 - **Stays:** root on the device gets the keys (the protection is for the keys at rest); A7b with the session of the
   user can do what the user can do without a step-up.
 

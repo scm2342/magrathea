@@ -86,3 +86,4 @@ Each important decision has an ADR. Refer to ADR-0001 for the rules. Use `templa
 | [ADR-0080](0080-macos-frameworks-through-purego.md) | The frameworks of macOS through purego: the tray and the keychain | Accepted; the keys: superseded by ADR-0081 |
 | [ADR-0081](0081-macos-device-keys-as-files.md) | The device keys of macOS as files until a signed binary | Accepted |
 | [ADR-0082](0082-windows-tests-in-vms-from-a-nix-image.md) | Windows tests in VMs from an image that Nix makes from a local ISO | Proposed |
+| [ADR-0083](0083-the-security-model-of-windows.md) | The security model of Windows: the socket, the services and the keys | Accepted |

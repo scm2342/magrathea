@@ -1,8 +1,9 @@
 # 52 – Windows: the agent, the tray and the test VMs
 
 This plan is the design of Windows as a device (Phase 8c, ADR-0030). It has no release yet: Windows comes after the
-soft release (plan 48). The decisions of questions 412 to 414 apply. Questions 415 to 420 are open. Magrathea has no
-cgo (ADR-0004): all code for Windows is Go, and the calls into Windows use `golang.org/x/sys/windows`.
+soft release (plan 48), before FreeBSD (question 420). The decisions of questions 412 to 420 apply (ADR-0082,
+ADR-0083). Magrathea has no cgo (ADR-0004): all code for Windows is Go, and the calls into Windows use
+`golang.org/x/sys/windows`.
 
 The test environment (§5) comes first: the owner has no Windows machine. A Nix derivation installs Windows 11 into a
 disk image once, and the tests start VMs from that image (ADR-0082).
@@ -37,6 +38,9 @@ disk image once, and the tests start VMs from that image (ADR-0082).
 - 413 (2026-12-08): the test image has no product key. The test VMs run without activation.
 - 414 (2026-12-08): the tests run in VMs on the host of the owner, made by Nix from the ISO of the owner and kept in
   the Nix store (§5). No WSL2 (it runs Linux code and tests nothing of Windows), no Windows machine.
+- 415 to 419 (2026-12-08): the security model of §4 (ADR-0083): AF_UNIX with the SID of the peer; SYSTEM, the
+  elevated administrators and the user who joined; two services; DPAPI; no exit node and no kill switch at first.
+- 420 (2026-12-08): Windows comes before FreeBSD after the soft release.
 
 ## 3. Decisions (the agent, small technical defaults)
 
@@ -44,7 +48,7 @@ disk image once, and the tests start VMs from that image (ADR-0082).
 - **The paths**: the binary and `wintun.dll` in `%ProgramFiles%\Magrathea` (the layout of Nebula:
   `dist\windows\wintun\bin\<arch>\wintun.dll`); the state in `%ProgramData%\Magrathea`. `%ProgramData%` is readable
   by all users: the installation sets a protected ACL on the folder (SYSTEM, Administrators, the service of the
-  agent; §4 question 417). The paths come from the environment, not from a fixed `C:`.
+  agent; §4). The paths come from the environment, not from a fixed `C:`.
 - **The adapter**: the wintun adapter has the name `Magrathea` (the name that the user sees in the network settings).
 - **DNS**: a rule of the Name Resolution Policy Table (NRPT) for the zone sends its names to the overlay DNS server,
   as `/etc/resolver/<zone>` on macOS. The rule has a mark of Magrathea; a rule of another program stays. The keeper
@@ -66,14 +70,31 @@ disk image once, and the tests start VMs from that image (ADR-0082).
 - **The feature gate** (plan 23): a Windows device reports `windows/<arch>` as its platform in the posture. The
   review warns for each function that the platform does not have (as for macOS, question 405).
 
-## 4. Open questions (the owner; `plans/06-open-questions.md`)
+## 4. The security model of Windows (ADR-0083)
 
-- 415: the transport of the agent socket (AF_UNIX or a named pipe) and the identity of the peer.
-- 416: which local users may use the agent socket, and the role of UAC.
-- 417: the processes: the services and their accounts.
-- 418: the protection of the device keys.
-- 419: exit node, kill switch and the DNS mode full in the first Windows release.
-- 420: the order of Windows and FreeBSD after the soft release.
+- **The agent socket** (question 415): AF_UNIX, as on Linux and macOS; the clients do not change. The agent gets the
+  process of the peer (`SIO_AF_UNIX_GETPEERPID`), opens it at once, and reads the SID of the user and the groups from
+  its token. The open handle prevents the reuse of the process ID during the check. The ACL of the socket file
+  permits the connect only to SYSTEM, Administrators and the user who joined.
+- **The users of the socket** (question 416): SYSTEM, a member of Administrators with an elevated token (as `sudo`),
+  and the user who joined (by SID). An administrator without elevation is a normal user: the group Administrators is
+  "deny only" in that token. The frontends tell the user to start them "as administrator" for an operation of an
+  administrator.
+- **The processes** (question 417): two services.
+  - `MagratheaAgent` runs `magrathea agent` as the virtual account `NT SERVICE\MagratheaAgent`: no rights of an
+    administrator; it owns the state in `%ProgramData%\Magrathea`.
+  - `Magrathea` runs `magrathea service` as LocalSystem: Nebula (wintun needs it) and the DNS keeper, started and
+    stopped by the switch of ADR-0066.
+  - The code that runs as LocalSystem is the code that runs with `CAP_NET_ADMIN` on Linux. This is a conflict of
+    security and resilience that the platform decides (ADR-0002), as on macOS.
+- **The device keys** (question 418): DPAPI with the scope of the machine; the ACL of the key files permits only the
+  service SID of the agent, SYSTEM and Administrators (the Nebula key also the service `Magrathea`). It protects
+  against a copy of the state folder, not against an administrator or a copy of the whole disk (BitLocker protects a
+  disk of a machine that is off). The posture reports `dpapi`; the frontends and the documentation say the limit. The
+  TPM (through TBS, with `go-tpm`) is a later step.
+- **Exit node, kill switch, the DNS mode full** (question 419): not in the first Windows release, as on macOS
+  (question 405). The device says it in `magrathea exit` and `status` and refuses a selection; the review warns for a
+  Windows device with an exit mode, the kill switch or the DNS mode full.
 
 ## 5. The test environment (ADR-0082)
 
@@ -129,17 +150,17 @@ network, as an administrator), C (the desktop session, guided, by the owner).
 |------|---------|
 | a | The binary compiles for Windows (the stop of Nebula without `syscall.Kill`); `go vet` of the code and the tests for `windows/amd64` in the check `go-test` |
 | b | The spike (`plans/spikes/windows-vm.md`): the image without a person and without a network in the Nix sandbox, the time and the size, SSH, Nebula with wintun and a ping from a NixOS VM. Then `windows-golden` and level A (`check-windows`); the tests that assume Linux get a reason or a fix |
-| c | The identity of a local user as a type (a uid or a SID) in the agent; the agent socket of Windows (questions 415, 416) |
-| d | The paths and their ACLs; `magrathea service` and the services; `magrathea install` and `uninstall` (question 417) |
+| c | The identity of a local user as a type (a uid or a SID) in the agent; the agent socket of Windows, the elevated token (§4) |
+| d | The paths and their ACLs; `magrathea service` and the services and their accounts (§4); `magrathea install` and `uninstall` |
 | e | Nebula on Windows: `wintun.dll`, the adapter `Magrathea`, the start and the stop through the service |
 | f | DNS: the NRPT keeper and its check in `internal/hostdns` |
-| g | The device keys (question 418); the key protection in the posture and in the frontends |
-| h | Exit node and kill switch (question 419): the device says what it can not do, and the review warns |
+| g | The device keys with DPAPI (§4); the protection `dpapi` in the posture and in the frontends |
+| h | No exit node and no kill switch (§4): the device says it, and the review warns |
 | i | The tray (`Shell_NotifyIcon`), the notifications, the autostart |
 | j | The release: the zips, the Scoop manifest, `release sign` refuses a release without them |
 | k | The documentation (marked "not tested" until level C); levels B and C |
 
 ## 7. Related
 
-- Questions 412 to 420; plan 48 (the soft release); plan 51 (macOS, the model of this plan); plans 09 and 14.
-- ADR-0004, ADR-0011, ADR-0030, ADR-0032, ADR-0061, ADR-0082.
+- Questions 405, 407, 412 to 420; plan 48 (the soft release); plan 51 (macOS, the model of this plan); plans 09 and 14.
+- ADR-0002, ADR-0004, ADR-0011, ADR-0030, ADR-0032, ADR-0061, ADR-0066, ADR-0082, ADR-0083.
