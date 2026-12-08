@@ -808,6 +808,9 @@ func runOnce(ctx context.Context, dir string, o RunOptions) error {
 	// A follower forwards writes to the leader; the leader answers them (the FSM checks the signatures on each node).
 	wg.Go(func() {
 		mux.ServeForward(bctx, func(ctx context.Context, entry []byte) cluster.Result {
+			if err := fsm.SealAhead(entry, time.Now()); err != nil {
+				return cluster.Result{Error: err.Error()}
+			}
 			r, err := rt.raft.ApplyLocal(ctx, entry)
 			out := cluster.Result{Index: r.Index, Skipped: r.Skipped, Reason: r.Reason}
 			if err != nil {

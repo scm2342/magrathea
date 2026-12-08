@@ -9,6 +9,8 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"errors"
+	"fmt"
+	"time"
 
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
@@ -58,7 +60,24 @@ func checkSeal(ctx context.Context, a *apply) error {
 		Signatures: a.env.GetSubmitterSignatures()}, pub); err != nil {
 		return reject("seal: signature: %v", err)
 	}
-	if err := a.tx.QueryRowContext(ctx, `SELECT coalesce(max(time_ms), 0) FROM envelope_seen`).Scan(&a.hwm); err != nil {
+	// S-177: with the gate (or after it opened once: the floor is there), the time of the state comes from a majority
+	// of the nodes; else it is the newest seal time of all entries, which one node with a time ahead can set.
+	majority, err := sealTimesActive(ctx, a.tx)
+	if err != nil {
+		return err
+	}
+	if !majority {
+		if majority, err = fixes0392(ctx, a); err != nil {
+			return err
+		}
+		if majority {
+			if _, err := a.tx.ExecContext(ctx, `INSERT INTO seal_times
+				SELECT '', coalesce(max(time_ms), 0) FROM envelope_seen`); err != nil {
+				return err
+			}
+		}
+	}
+	if a.hwm, err = stateTime(ctx, a.tx, majority); err != nil {
 		return err
 	}
 	ms := a.env.GetSubmittedMs()
@@ -69,8 +88,51 @@ func checkSeal(ctx context.Context, a *apply) error {
 	if err := a.seen(ctx, d, ms, "replay of an entry"); err != nil {
 		return err
 	}
-	_, err = a.tx.ExecContext(ctx, `DELETE FROM envelope_seen WHERE time_ms < ?`, max(a.hwm, ms)-sealKeepMs)
+	if !majority {
+		_, err = a.tx.ExecContext(ctx, `DELETE FROM envelope_seen WHERE time_ms < ?`, max(a.hwm, ms)-sealKeepMs)
+		return err
+	}
+	if _, err := a.tx.ExecContext(ctx, `INSERT INTO seal_times VALUES (?, ?)
+		ON CONFLICT (node_id) DO UPDATE SET time_ms = max(time_ms, excluded.time_ms)`, a.env.GetSubmitter(), ms); err != nil {
+		return err
+	}
+	// The digests stay sealKeepMs after the time of the state: an entry ahead does not delete them.
+	_, err = a.tx.ExecContext(ctx, `DELETE FROM envelope_seen WHERE time_ms < ?`, a.hwm-sealKeepMs)
 	return err
+}
+
+// sealTimesActive reports whether the time of the state comes from the seal times of the nodes (S-177): the floor is
+// there after the gate check/fixes-0.39.2 opened once.
+func sealTimesActive(ctx context.Context, q querier) (bool, error) {
+	var ok bool
+	err := q.QueryRowContext(ctx, `SELECT count(*) > 0 FROM seal_times WHERE node_id = ''`).Scan(&ok)
+	return ok, err
+}
+
+// stateTime is the time of the state. majority (S-177): the newest seal time that more than half of the active nodes
+// reached, at least the floor; one node can not move it. Else: the newest seal time of all entries.
+func stateTime(ctx context.Context, q querier, majority bool) (int64, error) {
+	var ms int64
+	if !majority {
+		err := q.QueryRowContext(ctx, `SELECT coalesce(max(time_ms), 0) FROM envelope_seen`).Scan(&ms)
+		return ms, err
+	}
+	err := q.QueryRowContext(ctx, `SELECT max(
+			(SELECT time_ms FROM seal_times WHERE node_id = ''),
+			coalesce((SELECT s.time_ms FROM seal_times s JOIN nodes n ON n.id = s.node_id AND n.state = 'active'
+				ORDER BY s.time_ms DESC LIMIT 1 OFFSET (SELECT count(*) / 2 FROM nodes WHERE state = 'active')), 0))`).
+		Scan(&ms)
+	return ms, err
+}
+
+// StateTime is the time of the state (the same on each node at the same index): the time of the newest entries
+// that a majority of the nodes sealed (S-177), or the newest seal time before the gate check/fixes-0.39.2.
+func StateTime(ctx context.Context, q querier) (int64, error) {
+	majority, err := sealTimesActive(ctx, q)
+	if err != nil {
+		return 0, err
+	}
+	return stateTime(ctx, q, majority)
 }
 
 // seen records a digest; a digest that is there already is the rejection what.
@@ -118,6 +180,21 @@ func activeCredentialNode(ctx context.Context, a *apply, node string) (bool, err
 func (a *apply) sealedBy() error {
 	if a.sealed && a.env.GetSigner() != a.env.GetSubmitter() {
 		return reject("seal: the node %q submits a command of %q", a.env.GetSubmitter(), a.env.GetSigner())
+	}
+	return nil
+}
+
+// SealAhead refuses an entry with a seal time more than the tolerance after now (S-177): the leader checks the
+// entries that a follower forwards. The state machine can not use a clock; this check of the leader also finds a
+// wrong clock of an honest node, with a clear error.
+func SealAhead(entry []byte, now time.Time) error {
+	env := &raftv1.Envelope{}
+	if err := proto.Unmarshal(entry, env); err != nil {
+		return nil // the state machine refuses it
+	}
+	if ms := env.GetSubmittedMs(); ms > now.UnixMilli()+timeToleranceMs {
+		return fmt.Errorf("the seal time of the entry is %s after the clock of the leader (check the clocks of the "+
+			"server nodes)", time.Duration(ms-now.UnixMilli())*time.Millisecond)
 	}
 	return nil
 }

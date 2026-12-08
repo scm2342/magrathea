@@ -1420,7 +1420,7 @@ table has no change. Found: 2 high, 5 medium, 5 low with an ID, info; none rejec
 code of release 0.39.1: the patch release 0.39.2 and `main` (question 410). The other findings go into
 release 0.40 or are fixed in the round (question 411). The report stays in `.cache/security-round/SR-2026-12-08/`.
 
-- [ ] S-177 (high, P-A, A6): the time of the state is the largest seal time of all entries (`max(time_ms)` of
+- [x] S-177 (high, P-A, A6): the time of the state is the largest seal time of all entries (`max(time_ms)` of
   `envelope_seen`), and a seal time has no upper bound. One node seals one entry 100 years ahead: each later entry of
   each honest node is older than the time of the state and is refused, also the removal of the node and
   `RECOVER_CLUSTER`. The cleanup of the digests also uses the seal time of the entry. Fix (gate
@@ -1428,7 +1428,9 @@ release 0.40 or are fixed in the round (question 411). The report stays in `.cac
   majority of the active nodes reached (with a floor from the time before the gate), so one node can not move it;
   the cleanup uses the time of the state only. The leader refuses a forwarded entry with a seal time more than the
   tolerance after its clock. Tests: through `Apply`: after an entry of one node 100 years ahead, a change set of an
-  honest node applies.
+  honest node applies. Done: the table `seal_times` (migration 63), `stateTime` and `StateTime` (also for the
+  endpoints of the configuration), `SealAhead` on the leader, `doc/admin/server-nodes.md` (the clocks). Tests:
+  `TestSealTimeAhead`, `TestSealTimeWithoutGate`, `TestSealAhead`.
 - [ ] S-178 (high, P-A, A6): `RECORD_TOTP_STEPS` needs only the signature of an active node, the step has no upper
   bound, and the type of the credential is not checked. One node that is not a credential node sets each TOTP step to
   2^62 and marks each recovery code as used: no local user without a passkey can log in or make a step-up. Fix (gate

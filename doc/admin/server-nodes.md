@@ -98,6 +98,12 @@ device also asks a second node for newer manifests. When a device has no such st
 asks each node and warns (`magrathea status`, line `Manifest:`): a removed or compromised node can not keep its
 devices on an old list of server nodes.
 
+Keep the clocks of the server nodes correct (NTP). Each entry of the state has the time of the node that made it, and
+the state refuses an entry that is more than 10 minutes older than the time of the state. When all server nodes have
+release 0.39.2 or later, the time of the state is the time that more than half of the active server nodes reached:
+one node with a clock ahead, or a compromised node, can not move it. The leader refuses an entry of a node whose
+clock is more than 10 minutes ahead of its own clock; the error tells you to check the clocks.
+
 The commands of this page are tested with real hosts in the VM test `cluster` (three nodes: the join, a partition
 2/1 and a recovery).
 

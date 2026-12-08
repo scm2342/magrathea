@@ -880,6 +880,12 @@ CREATE TABLE scim_users (
 -- index scim_users_name
 CREATE INDEX scim_users_name ON scim_users (idp_id, user_name);
 
+-- table seal_times
+CREATE TABLE seal_times (
+			node_id TEXT PRIMARY KEY,
+			time_ms INTEGER NOT NULL
+		) STRICT, WITHOUT ROWID;
+
 -- table session_revocations
 CREATE TABLE session_revocations (
 			session_id TEXT PRIMARY KEY,
