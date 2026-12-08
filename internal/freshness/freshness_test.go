@@ -68,8 +68,10 @@ func TestFreshness(t *testing.T) {
 		"an older manifest": {6, fp, now, hour},
 		"another network":   {5, []byte("other"), now, hour},
 		"far in the future": {5, fp, now, hour + (3 * time.Hour).Milliseconds()},
-		"far in the past":   {5, fp, now, hour - (3 * time.Hour).Milliseconds()},
-		"not a whole hour":  {5, fp, now, hour + 1},
+		// S-184: the next hour is 43 minutes ahead of the clock: a waiting time would end early.
+		"the next hour":    {5, fp, now, hour + time.Hour.Milliseconds()},
+		"far in the past":  {5, fp, now, hour - (3 * time.Hour).Milliseconds()},
+		"not a whole hour": {5, fp, now, hour + 1},
 	} {
 		b, _ := Body(fp, 5, c.timeMs)
 		if Answer(signers[2], c.fp, c.current, c.now, b) != nil {

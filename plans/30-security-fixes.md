@@ -1466,9 +1466,9 @@ into 0.39.2 (question 411). The report stays in `.cache/security-round/SR-2026-1
   SBOMs `magrathea-<VERSION>-darwin.cdx.json` and `magrathea-agent-<VERSION>-darwin.cdx.json`, `release check-dist`
   requires them, `govulncheck` with `GOOS=darwin` in `check` and in the fast checks; `release/README.md`,
   `doc/installation.md`.
-- [ ] S-184 (low, P-AUTHZ, A6): a voter signs a freshness statement up to 2 hours ahead, so a waiting time (a
-  lowering, a backup target) can end up to 2 hours early. Fix: as S-172, at most 10 minutes ahead. Tests:
-  `TestAnswer`.
+- [x] S-184 (low, P-AUTHZ, A6): a voter signs a freshness statement up to 2 hours ahead, so a waiting time (a lowering,
+  a backup target) can end up to 2 hours early. Fix: as S-172, at most 10 minutes ahead. Tests: `TestAnswer`. Done:
+  `ahead` (10 minutes) in `freshness.Answer`.
 - [x] S-185 (low, P-OPS): `magrathea install -bin-dir` on macOS checks only the last folder: a folder of root below a
   folder of a user passes. Fix: each folder up to `/` belongs to root and only root can write it. Tests: the check of
   the path. Done: `rootOnlyFolders` (after `filepath.EvalSymlinks`), the usage of `-bin-dir`.
