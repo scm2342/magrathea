@@ -23,8 +23,10 @@ import (
 const (
 	Interval = time.Hour
 	MaxAge   = 7 * 24 * time.Hour
-	// skew is the difference between the time of a statement and the clock of a voter that signs it.
-	skew = 2 * time.Hour
+	// skew is the difference between the time of a statement and the clock of a voter that signs it: up to skew in
+	// the past, up to ahead in the future (S-184: a time ahead would end a waiting time early).
+	skew  = 2 * time.Hour
+	ahead = 10 * time.Minute
 )
 
 // Hour returns the start of the hour of t, in ms.
@@ -56,7 +58,7 @@ func Answer(s sign.Signer, fingerprint []byte, current uint64, now time.Time, bo
 		return nil
 	}
 	t := time.UnixMilli(f.GetTimeMs())
-	if f.GetTimeMs()%Interval.Milliseconds() != 0 || t.Sub(now).Abs() > skew {
+	if d := t.Sub(now); f.GetTimeMs()%Interval.Milliseconds() != 0 || d > ahead || -d > skew {
 		return nil
 	}
 	signed, err := sign.Sign(sign.PurposeFreshness, body, s)
