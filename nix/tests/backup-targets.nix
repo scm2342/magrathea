@@ -279,11 +279,20 @@ in
 
         with subtest("backup verify on the laptop without the age key; a changed byte fails"):
             desktop.succeed(f"{sigv4} -o /tmp/s3.mgbackup https://storage:7070/backups/{obj.group(1)}")
+            # A failure of 2026-12-08 ("the age data differ from the header") did not repeat: the size and the hash
+            # at each step show where a file changes (the listing, the download, the copy to the laptop).
+            size = re.search(r"<Size>(\d+)</Size>", listing)  # the listing has one object (KeyCount 1)
+            show("the size in the listing", size.group(1) if size else "(none)")
+            on_desktop = desktop.succeed("stat -c %s /tmp/s3.mgbackup; sha256sum /tmp/s3.mgbackup")
+            show("downloaded", on_desktop)
             data = desktop.succeed("base64 -w0 /tmp/s3.mgbackup").strip()  # in parts: a command line has a limit
             laptop.succeed("rm -f /tmp/s3.b64")
             for i in range(0, len(data), 65536):
                 laptop.succeed(f"echo -n {data[i:i + 65536]} >> /tmp/s3.b64")
             laptop.succeed("base64 -d /tmp/s3.b64 > /tmp/s3.mgbackup")
+            on_laptop = laptop.succeed("stat -c %s /tmp/s3.mgbackup; sha256sum /tmp/s3.mgbackup")
+            show("on the laptop", on_laptop)
+            assert on_laptop.split()[1] == on_desktop.split()[1], "the copy to the laptop changed the file"
             fpm = re.search(r"Network fingerprint ([0-9a-f]{64})", alice("admin node list"))
             assert fpm is not None
             fp = fpm.group(1)
