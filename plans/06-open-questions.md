@@ -1434,6 +1434,7 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      0.39.1: a seal time far ahead stops the state machine of the cluster (S-177); one node ends the TOTP login of all
      local users (S-178). **Decision by the agent (auto mode, SR-2026-12-08):** the patch release 0.39.2 on the branch
      `release-0.39` (from `v0.39.1`) and `main`, behind the gate `check/fixes-0.39.2` (classification §6: high).
-411. ~~The release of the other findings of SR-2026-12-08~~ (30): **Decision by the agent (auto mode,
-     SR-2026-12-08):** S-179 to S-183 (medium) and S-184, S-185 (low, small fixes) in release 0.40; S-186 to S-188
-     (P-DOC) in the round on `main` (classification §6).
+411. ~~The release of the other findings of SR-2026-12-08~~ (30): the agent decided (auto mode): S-179 to S-185 in
+     release 0.40, S-186 to S-188 (P-DOC) in the round on `main` (classification §6). **Decision (2026-12-08, the
+     owner):** all findings of the round in the patch release 0.39.2 (a clean start for the next release), behind the
+     same gate `check/fixes-0.39.2`.
