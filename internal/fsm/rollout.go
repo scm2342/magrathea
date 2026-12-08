@@ -128,6 +128,42 @@ func applyCanaryReport(ctx context.Context, a *apply) error {
 	return err
 }
 
+// The times of the canary phase (the same as the leader, internal/server): done after rolloutWaitMs when all
+// canaries reported success, or after rolloutMaxMs without a failure.
+const (
+	rolloutWaitMs = 2 * 60_000
+	rolloutMaxMs  = 10 * 60_000
+)
+
+// rolloutMayEnd checks the end of a rollout as done with the gate check/fixes-0.39.2 (S-180): no canary reported a
+// failure, and the time of the seal is after the waiting time (all canaries healthy) or after the maximum time.
+func rolloutMayEnd(ctx context.Context, a *apply, networkID string, start uint64) error {
+	var started int64
+	var canaries string
+	if err := a.tx.QueryRowContext(ctx, `SELECT started_ms, canaries FROM rollouts WHERE network_id = ?`, networkID).
+		Scan(&started, &canaries); err != nil {
+		return err
+	}
+	var ok, failed int
+	if err := a.tx.QueryRowContext(ctx, `SELECT coalesce(sum(ok), 0), coalesce(sum(1 - ok), 0) FROM canary_reports
+		WHERE start_index = ?`, start).Scan(&ok, &failed); err != nil {
+		return err
+	}
+	elapsed := a.env.GetSubmittedMs() - started
+	n := len(strings.Split(canaries, "\n"))
+	if canaries == "" {
+		n = 0
+	}
+	switch {
+	case failed > 0:
+		return reject("rollout %d: a canary reported a failure (only halted)", start)
+	case elapsed >= rolloutWaitMs && ok >= n, elapsed >= rolloutMaxMs:
+		return nil
+	}
+	return reject("rollout %d: %d of %d canaries are healthy after %d s (done after %d s with all, or %d s)", start,
+		ok, n, elapsed/1000, rolloutWaitMs/1000, rolloutMaxMs/1000)
+}
+
 // applyEndRollout ends the canary phase (node-signed by the leader): done or halted.
 func applyEndRollout(ctx context.Context, a *apply) error {
 	net, err := loadNetwork(ctx, a)
@@ -150,6 +186,17 @@ func applyEndRollout(ctx context.Context, a *apply) error {
 	}
 	if p.GetState() != "done" && p.GetState() != "halted" {
 		return reject("rollout state %q (done or halted)", p.GetState())
+	}
+	if p.GetState() == "done" {
+		gated, err := fixes0392(ctx, a)
+		if err != nil {
+			return err
+		}
+		if gated {
+			if err := rolloutMayEnd(ctx, a, net.id, p.GetStartIndex()); err != nil {
+				return err
+			}
+		}
 	}
 	if err := checkText("reason", p.GetReason()+" ", 500); err != nil {
 		return err

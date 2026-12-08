@@ -1442,10 +1442,11 @@ into 0.39.2 (question 411). The report stays in `.cache/security-round/SR-2026-1
   bound: one node pins false reports (the features of the quota of the device features, the key protection, the version)
   that the agents can not replace. Fix (gate `check/fixes-0.39.2`): `reported_ms` at most the tolerance after the seal
   (as the presence). Tests: `TestPostureTimeAhead`. Done: `notAhead` for `reported_ms` in `applyRecordPostures`.
-- [ ] S-180 (medium, P-A, A6): each node can end a canary rollout as `done` at once; `applyEndRollout` checks
-  neither the reports of the canaries nor the minimum time. Fix (gate `check/fixes-0.39.2`): `done` only without a
-  failed canary report and after the minimum time (the seal times of the start and of the end); a failed canary
-  permits only `halted`. A node can still halt a rollout (plan 39). Tests: `TestEndRolloutWithFailedCanary`.
+- [x] S-180 (medium, P-A, A6): each node can end a canary rollout as `done` at once; `applyEndRollout` checks neither
+  the reports of the canaries nor the minimum time. Fix (gate `check/fixes-0.39.2`): `done` only without a failed canary
+  report and after the minimum time (the seal times of the start and of the end); a failed canary permits only `halted`.
+  A node can still halt a rollout (plan 39). Tests: `TestEndRolloutWithFailedCanary`. Done: `rolloutMayEnd` (the times
+  of the leader: 2 minutes with all canaries healthy, else 10 minutes).
 - [ ] S-181 (medium, P-I, A7a; plausible): on macOS the stub resolver listens on the port 15353, which each local user
   can bind; root writes `/etc/resolver/<zone>` without a check of who holds the port. Another OS user who binds the
   port first answers the names of the zone for all users of the Mac. Fix: root writes the file only when the agent
