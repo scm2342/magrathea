@@ -294,6 +294,9 @@ this table there is no record of the phones, the OS versions and the IdPs.
 
 | Date | Tag | Function | Device, OS or service | Result |
 |------|-----|----------|-----------------------|--------|
+| 2026-12-06 | `main` before v0.39.0 (cc2f0eb4) | macOS level A (plan 51): the check `go-test` for `aarch64-darwin` | The Mac of the owner (Apple silicon), through its remote builder | Passed (64 packages) |
+| 2026-12-06 | `main` before v0.39.0 | macOS level B (plan 51): the installation as root, the join, the overlay network, the stub resolver | The Mac of the owner, macOS 27.2.1, Apple silicon (the report `.cache/darwin-test/level-b-20261206T194929Z.txt`) | Passed (run 6). This run is before the device keys as files (ADR-0081, 1fdfe3d5): level B did not run with the keys of v0.39.0 |
+| 2026-12-07 | `main` before v0.39.0 | macOS level C (plan 51): the installation, the join through the tray, the credentials, the overlay network | The Mac of the owner, Apple silicon (by hand, with `darwin-level-c`) | Passed (the owner) |
 | 2026-12-02 | v0.27.0 | An exit node on the Android app, with and without `dns.servers` for the group of the offer (the DNS mode `split`) | An Android phone of the owner (the model and the Android version are not recorded; the record is from the commit 043b99b, added in SR-2026-12-02, S-44) | Without `dns.servers`: the exit node operated (`http://1.1.1.1` answered), the names did not resolve; with `dns.servers 1.1.1.1,9.9.9.9`: they resolved |
 
 Open for release 0.35 (plan 46 §5.3; the owner, on a phone): the web GUI in the app: the open, the warning, the login

@@ -56,7 +56,8 @@ agent does not contact the network at all (it sends one last report "disconnecte
 sees the device as "disconnected by the user". After a long disconnect the certificates can be expired: the connect
 renews them first; after the idle limit of your network you must log in on the device (refer to
 [Your account](account.md)). `magrathea status` shows the line "Connection". The user who joined the device, root and
-the members of `magrathea-users` can switch; another user of the host needs the password of an admin (polkit). Your
+the members of `magrathea-users` can switch; another user of the host needs the password of an admin (polkit). On a
+Mac: the user who joined, root and the administrators of the Mac (the group `admin`), without a password dialog. Your
 admin can keep a device always on (the setting `connection.user_disconnect`): then `magrathea disconnect` says
 "always on". The TUI has the key `C` in "This device", the tray has the item "Connect" or "Disconnect", and the web
 GUI has the card "Connection" on "This device"; they show the switch only when the setting permits it or when the
@@ -98,7 +99,8 @@ until an admin revokes it. Give the text that starts with `MGL1:` to an admin: `
 revokes the device ([Devices](../admin/devices.md#groups-names-states)).
 
 Who may forget: the user who joined the device (polkit asks for your password), root and the members of
-`magrathea-users`; another user needs the password of an admin. With a declarative join (a join file, for example
+`magrathea-users`; another user needs the password of an admin. On a Mac: the user who joined, root and the
+administrators of the Mac (the group `admin`). With a declarative join (a join file, for example
 `services.magrathea.agent.joinFile`), the agent writes the marker `forgotten`, so that the join file does not join the
 device again after a reboot; `magrathea forget` names the join file, and root must delete it. A new join removes the
 marker. With `magrathea up`, `up` stops after the forget, as after `magrathea down`. An agent that you started by hand
@@ -154,7 +156,7 @@ mode), `locked` (no change). In the advanced mode, a wrong value can stop the ne
 A change of the settings (`settings set`, `settings advanced`, `settings reset`, `exit use`) changes the whole host:
 it needs root (`sudo`), the group `magrathea-settings` (NixOS: `services.magrathea.agent.settingsUsers`), or
 `magrathea up` (the user of `up`). Reading them needs the group `magrathea-users`, or (with polkit) an active local
-session at the screen of the host.
+session at the screen of the host. On a Mac, the administrators of the Mac (the group `admin`) read and change them.
 
 ## Debug mode
 
