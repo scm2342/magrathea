@@ -336,6 +336,17 @@ func applyRecordTOTPSteps(ctx context.Context, a *apply) error {
 	if err := proto.Unmarshal(a.env.GetPayload(), p); err != nil {
 		return reject("malformed RecordTOTPSteps")
 	}
+	// S-178: only a credential node checks the factors, and the values have bounds: else one node ends the TOTP
+	// login of all local users.
+	bounded, err := fixes0392(ctx, a)
+	if err != nil {
+		return err
+	}
+	if bounded {
+		if err := verifyTOTPSteps(ctx, a, net.id, p); err != nil {
+			return err
+		}
+	}
 	for _, s := range p.GetSteps() {
 		if s.GetUsedRecoveryCode() > 10 {
 			return reject("recovery code index %d", s.GetUsedRecoveryCode())
@@ -350,6 +361,47 @@ func applyRecordTOTPSteps(ctx context.Context, a *apply) error {
 				used_recovery_codes = used_recovery_codes | ?
 			WHERE id = ?`, s.GetStep(), s.GetStep(), used, s.GetCredentialId()); err != nil {
 			return err
+		}
+	}
+	return nil
+}
+
+// maxTOTPSteps is the largest number of steps in one RECORD_TOTP_STEPS (the server sends one).
+const maxTOTPSteps = 100
+
+// verifyTOTPSteps checks a RECORD_TOTP_STEPS with the gate check/fixes-0.39.2 (S-178): an active credential node signed
+// it; at most maxTOTPSteps; a step at most 2 steps of 30 s after the time of the seal, and only for a credential totp;
+// a recovery code only for a credential recovery. An unknown credential stays ignored (replaced in the meantime).
+func verifyTOTPSteps(ctx context.Context, a *apply, networkID string, p *raftv1.RecordTOTPSteps) error {
+	var cred bool
+	if err := a.tx.QueryRowContext(ctx, `SELECT credentials FROM nodes WHERE id = ? AND network_id = ?`,
+		a.env.GetSigner(), networkID).Scan(&cred); err != nil {
+		return err
+	}
+	if !cred {
+		return reject("only a credential node records the use of a credential")
+	}
+	if len(p.GetSteps()) > maxTOTPSteps {
+		return reject("%d steps in one command (at most %d)", len(p.GetSteps()), maxTOTPSteps)
+	}
+	limit := uint64(max(a.env.GetSubmittedMs(), 0)/30_000) + 2
+	for _, s := range p.GetSteps() {
+		if s.GetStep() > limit {
+			return reject("the TOTP step %d is after the time of the seal (step %d)", s.GetStep(), limit-2)
+		}
+		var typ string
+		err := a.tx.QueryRowContext(ctx, `SELECT type FROM credentials WHERE id = ?`, s.GetCredentialId()).Scan(&typ)
+		if errors.Is(err, sql.ErrNoRows) {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if s.GetStep() > 0 && typ != "totp" {
+			return reject("the credential %s is not a TOTP credential", s.GetCredentialId())
+		}
+		if s.GetUsedRecoveryCode() > 0 && typ != "recovery" {
+			return reject("the credential %s is not a recovery credential", s.GetCredentialId())
 		}
 	}
 	return nil

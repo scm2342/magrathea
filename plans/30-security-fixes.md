@@ -1431,13 +1431,13 @@ release 0.40 or are fixed in the round (question 411). The report stays in `.cac
   honest node applies. Done: the table `seal_times` (migration 63), `stateTime` and `StateTime` (also for the
   endpoints of the configuration), `SealAhead` on the leader, `doc/admin/server-nodes.md` (the clocks). Tests:
   `TestSealTimeAhead`, `TestSealTimeWithoutGate`, `TestSealAhead`.
-- [ ] S-178 (high, P-A, A6): `RECORD_TOTP_STEPS` needs only the signature of an active node, the step has no upper
+- [x] S-178 (high, P-A, A6): `RECORD_TOTP_STEPS` needs only the signature of an active node, the step has no upper
   bound, and the type of the credential is not checked. One node that is not a credential node sets each TOTP step to
   2^62 and marks each recovery code as used: no local user without a passkey can log in or make a step-up. Fix (gate
   `check/fixes-0.39.2`): only an active credential node; a step at most 2 steps after the time of the seal; a step
   only for a credential `totp`, a recovery code only for `recovery`; at most 100 steps in a command. Tests: through
   `Apply`: a step 2^62, a command of a node without the credential role, and a recovery code on a TOTP credential
-  are refused.
+  are refused. Done: `verifyTOTPSteps`. Tests: `TestTOTPStepBounds`.
 - [ ] S-179 (medium, P-A, A6): `RECORD_POSTURES` keeps the report with the largest `reported_ms`, without an upper
   bound: one node pins false reports (the features of the quota of the device features, the key protection, the
   version) that the agents can not replace. Fix (gate `check/fixes-0.40`): `reported_ms` at most the tolerance after
