@@ -62,9 +62,21 @@ A lost APK key means a new app for the users (plan 09). Keep both keys offline, 
    Rotate the upgrade test to the new tag (plans/14): the flake input `magrathea-v<x>_<y>_<z>` with the URL of the
    remote, the file `nix/tests/upgrade-v<x>.<y>.<z>.nix` and the check in `nix/checks.nix`; the old input, file and
    check go. Then `nix flake lock` (the user; the sandbox has no SSH key: refer to plans/14).
-5. The Homebrew formula (plan 51): `release homebrew dist/<tag> <the URL of the folder of the release files>`
-   writes `magrathea.rb` to stdout; commit it to the tap (the public tap starts with the soft release).
-6. The image of the edge for the Helm chart (`doc/admin/edge.md`): from release 0.23.1 it is in `dist/<tag>/`,
+5. The GitHub release (after the push of the tag): it gives the signed files for download. Write the section of
+   the release from `CHANGELOG.md` into a file (for example `notes.md`), then:
+
+   ```sh
+   gh release create <tag> dist/<tag>/* release/minisign.pub --repo scm2342/magrathea --verify-tag \
+     --title "Magrathea <VERSION>" --notes-file notes.md
+   ```
+
+   `--verify-tag` stops when the tag is not on GitHub. Each file has its `.minisig` beside it. The copy of
+   `minisign.pub` is only for convenience: a user gets the key from a different source (the repository or the
+   documentation) and compares it.
+6. The Homebrew formula (plan 51): `release homebrew dist/<tag> <the URL of the folder of the release files>`
+   (on GitHub: `https://github.com/scm2342/magrathea/releases/download/<tag>`) writes `magrathea.rb` to stdout;
+   commit it to the tap (the public tap starts with the soft release).
+7. The image of the edge for the Helm chart (`doc/admin/edge.md`): from release 0.23.1 it is in `dist/<tag>/`,
    signed. Verify it (`minisign -Vm magrathea-edge-image-<VERSION>.tar.gz -p minisign.pub`), then
    `docker load < magrathea-edge-image-<VERSION>.tar.gz` and push it to the registry of the organization.
 
