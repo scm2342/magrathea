@@ -59,6 +59,8 @@
             ];
         };
       packages.default = config.packages.magrathea;
+      # The presentation (docs/presentation/build.sh): not a package of the flake, so that `check` does not build it.
+      legacyPackages.presentation = pkgs.callPackage ./presentation.nix { };
       # Plan 51, level B (question 390): the integration test on the Mac, built through its remote builder; the
       # forced command of the test account runs it as root (nix/darwin/forced-command.sh). It builds on Linux too
       # (the check of shellcheck); it runs only on macOS.
