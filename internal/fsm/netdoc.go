@@ -7,7 +7,9 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
+	"github.com/scm2342/magrathea/internal/ids"
 	"github.com/scm2342/magrathea/internal/netdoc"
 )
 
@@ -553,3 +555,68 @@ func (e *exporter) options(ctx context.Context) (*netdoc.Options, error) {
 		PathReports: &netdoc.PathReports{Enabled: paths, History: history}, RequestAccess: &access,
 		UnmanagedMaxLifetime: &unmanaged, Idle: idle, Lifecycle: life, NodeRouting: &routing}, nil
 }
+
+// DocResolver gives the IDs of the objects of the state by name, new IDs, and the device members of a group: the
+// netdoc.Resolver of the plan on a server node (plan 43 §4.3).
+type DocResolver struct {
+	byKind  map[string]map[string]string // kind → name → ID
+	devices map[string][]string          // group ID → its device members
+	now     func() time.Time
+}
+
+// NewDocResolver reads the names of the state (one read: the caller gives a read transaction).
+func NewDocResolver(ctx context.Context, q querier, now func() time.Time) (*DocResolver, error) {
+	var netID string
+	if err := q.QueryRowContext(ctx, `SELECT id FROM networks`).Scan(&netID); err != nil {
+		return nil, err
+	}
+	e := &exporter{q: q, net: netID}
+	r := &DocResolver{byKind: map[string]map[string]string{}, devices: map[string][]string{}, now: now}
+	for kind, query := range map[string]string{
+		netdoc.KindGroup:   `SELECT name, id FROM groups WHERE network_id = ? AND deleted_ms IS NULL`,
+		netdoc.KindProfile: `SELECT name, id FROM profiles WHERE network_id = ? AND deleted_ms IS NULL`,
+		netdoc.KindUser:    `SELECT login, id FROM users WHERE network_id = ? AND deleted_ms IS NULL`,
+		netdoc.KindDevice:  `SELECT name, id FROM devices WHERE network_id = ? AND state <> 'revoked'`,
+		netdoc.KindNode:    `SELECT name, id FROM nodes WHERE network_id = ? AND state = 'active'`,
+		netdoc.KindIdp:     `SELECT name, id FROM idps WHERE network_id = ?`,
+		netdoc.KindExit:    `SELECT name, id FROM exit_nodes WHERE network_id = ?`,
+		netdoc.KindRoute:   `SELECT name, id FROM routes WHERE network_id = ?`,
+		netdoc.KindDNS:     `SELECT name || ' ' || type || ' ' || value, id FROM dns_records WHERE network_id = ?`,
+	} {
+		m, err := e.pairs(ctx, query)
+		if err != nil {
+			return nil, err
+		}
+		r.byKind[kind] = m
+	}
+	err := e.each(ctx, `SELECT dg.group_id, dg.device_id FROM device_groups dg JOIN groups g ON g.id = dg.group_id
+		WHERE g.network_id = ? ORDER BY dg.device_id`, func(rows *sql.Rows) error {
+		var g, dev string
+		if err := rows.Scan(&g, &dev); err != nil {
+			return err
+		}
+		r.devices[g] = append(r.devices[g], dev)
+		return nil
+	})
+	return r, err
+}
+
+// ID is the ID of the object kind with the name.
+func (r *DocResolver) ID(kind, name string) (string, bool) {
+	id, ok := r.byKind[kind][name]
+	return id, ok
+}
+
+// NewID is a new ID of the kind.
+func (r *DocResolver) NewID(kind string) (string, error) {
+	prefix, ok := map[string]string{netdoc.KindGroup: ids.Group, netdoc.KindProfile: ids.Profile,
+		netdoc.KindIdp: ids.Idp, netdoc.KindExit: ids.ExitNode, netdoc.KindRoute: ids.Route,
+		netdoc.KindDNS: ids.DNSRecord}[kind]
+	if !ok {
+		return "", fmt.Errorf("the document does not make a %s", kind)
+	}
+	return ids.New(prefix, r.now())
+}
+
+// DeviceMembers are the devices in the group (they stay: a document has only users).
+func (r *DocResolver) DeviceMembers(groupID string) []string { return r.devices[groupID] }

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"strings"
 	"testing"
+	"time"
 
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/ids"
@@ -12,7 +13,9 @@ import (
 
 // TestExportDocument (plan 43 step a): the export of a state with each object type names the objects (no IDs), leaves
 // out the defaults of the operations, and writes a canonical form that reads and writes to the same bytes.
-func TestExportDocument(t *testing.T) {
+// documentState is a state with an object of each type (the tests of plan 43).
+func documentState(t *testing.T) *adminNet {
+	t.Helper()
 	n := newAdminNet(t)
 	n.enableAll()
 	change := func(o ...any) {
@@ -41,6 +44,11 @@ func TestExportDocument(t *testing.T) {
 		Settings: &raftv1.IdpSettings{RefreshIntervalMs: 2 * 3600_000}})
 	change(&raftv1.SetPolicy{Text: "allow from group:staff to group:web tcp/443\n"})
 
+	return n
+}
+
+func TestExportDocument(t *testing.T) {
+	n := documentState(t)
 	d, err := ExportDocument(ctx, n.db, nil)
 	if err != nil {
 		t.Fatal(err)
@@ -99,4 +107,91 @@ func (n *adminNet) ownerLogin(t *testing.T) string {
 		t.Fatal(err)
 	}
 	return login
+}
+
+// TestPlanDocument (plan 43 step b): the plan of the export has no operation; the plan of a changed document gives the
+// operations in the order of §4.3, and after them the export is the document (the property of the check of §8.3).
+func TestPlanDocument(t *testing.T) {
+	n := documentState(t)
+	export := func() *netdoc.Document {
+		t.Helper()
+		d, err := ExportDocument(ctx, n.db, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return d
+	}
+	plan := func(doc *netdoc.Document) *netdoc.Plan {
+		t.Helper()
+		r, err := NewDocResolver(ctx, n.db, func() time.Time { return n.f.now })
+		if err != nil {
+			t.Fatal(err)
+		}
+		p, err := netdoc.Diff(export(), doc, r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	if p := plan(export()); len(p.Operations) != 0 {
+		t.Fatalf("the plan of the export: %v", p.Lines)
+	}
+	// A copy of the export, then the changes of the admin.
+	b, _ := netdoc.Write(export())
+	doc, err := netdoc.Parse(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc.Groups["db"] = netdoc.Group{Description: "the databases"}
+	doc.Groups["staff"] = netdoc.Group{Description: "all staff"}
+	doc.Memberships["db"] = []string{n.ownerLogin(t)}
+	doc.Memberships["staff"] = []string{}
+	doc.DNS.Records = []netdoc.DNSRecord{{Name: "ci", Type: "CNAME", Value: "gitlab.home.internal", TTL: 60}}
+	delete(doc.Routes, "office")
+	delete(doc.Settings.Network, "dns.mode")
+	p := doc.Profiles["server"]
+	p.Groups = []string{"db", "web"}
+	doc.Profiles["server"] = p
+	off := false
+	doc.Options.Presence = &off
+	policy := "allow from group:db to group:web tcp/5432\n"
+	doc.Policy = &policy
+
+	pl := plan(doc)
+	lines := strings.Join(pl.Lines, "\n")
+	for _, want := range []string{"+ group db", "~ group staff: description", "~ memberships staff", "+ dns ci CNAME",
+		"- dns gitlab A 10.87.0.30", "- route office", "- setting network dns.mode", "~ profile server",
+		"~ option presence", "~ policy"} {
+		if !strings.Contains(lines, want) {
+			t.Errorf("the plan has no %q:\n%s", want, lines)
+		}
+	}
+	// The order: the policy after the changes and before the deletions; the new group first.
+	if i, j := strings.Index(lines, "~ policy"), strings.Index(lines, "- "); i > j || !strings.HasPrefix(lines, "+ group db") {
+		t.Errorf("the order:\n%s", lines)
+	}
+	if pl.Deletions != 4 { // the DNS record, the route, the setting, the member of staff
+		t.Errorf("deletions %d:\n%s", pl.Deletions, lines)
+	}
+	mustApply(t, n.apply(n.changeSetV2(n.owner, pl.Operations, v2{stepUp: true})))
+	want, _ := netdoc.Write(doc)
+	got, _ := netdoc.Write(export())
+	if !bytes.Equal(want, got) {
+		t.Errorf("the state after the plan is not the document:\n%s\n---\n%s", want, got)
+	}
+	if p := plan(doc); len(p.Operations) != 0 {
+		t.Errorf("a second plan: %v", p.Lines)
+	}
+	// Names that the state does not have.
+	bad, _ := netdoc.Parse(want)
+	bad.Memberships["db"] = []string{"nobody"}
+	r, _ := NewDocResolver(ctx, n.db, func() time.Time { return n.f.now })
+	if _, err := netdoc.Diff(export(), bad, r); err == nil || !strings.Contains(err.Error(), "no user") {
+		t.Errorf("an unknown login: %v", err)
+	}
+	other, _ := netdoc.Parse(want)
+	other.Network = "office"
+	if _, err := netdoc.Diff(export(), other, r); err == nil || !strings.Contains(err.Error(), "network") {
+		t.Errorf("another network: %v", err)
+	}
 }
