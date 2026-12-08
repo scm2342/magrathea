@@ -479,6 +479,10 @@ A bug fix includes a failing test first (AGENTS.md). The tests of each step are 
 
 ## 11. Compatibility and the feature gates (plan 23)
 
+The numbers of the new operations, fields, command types and migrations of this plan are in the table of the numbers
+of release 0.40 (plan 43 §8.1): operations 94 to 99, `Approval` fields 11 to 13, command types from 59, migrations
+from 65.
+
 Each new behaviour of the state machine has a feature gate, so that a voter of an older release does not get a
 different result during a rolling update:
 
@@ -507,11 +511,11 @@ different result during a rolling update:
 |------|---------|---------|-------|
 | a | 0.35 | the base: documents (acknowledgements), versions, targets, the user acceptance, the gate with `mg:restricted`, the expiry, the withdrawal, "enforce now"; the CLI of both sides with the pager; the admin view and the export; the terms of use; the row of plan 39; `doc/admin/consent.md`, `doc/user/documents.md` | §9.1 (fsm, consent, server); the VM test `consent` |
 | b | 0.35 | the frontends: the TUI, the web GUI (the page "Documents"), the tray (the event), the Android app, MCP (read and propose); the guided onboarding (plan 40) | the frontend tests; `gui`; the Android core; the phone by hand |
-| c | not set | the generated documents: the privacy notice, the notice before the full tunnel; the announcements; the guest document with its end, in the invitation and the access request of the edge | `internal/consent`; the VM test `edge` (extension) |
-| d | not set | the debug grant (ADR-0077): the limits, the acceptance with the device key, operation 54 for user devices, the checks of the agent, the notifications, the end and the pause | `internal/agent`; the VM test `debug-grant` |
-| e | not set | the carrier grant and the locked settings | `internal/agent`; the VM test `gateway-exit` (extension) |
-| f | not set | the acceptance of a role and the access reviews | `internal/fsm`; the VM test `consent-roles` |
-| g | not set | the break-glass reason, the approval attestation, the key check of the backup recipients (after plan 44) | `internal/fsm`, `internal/server`; `consent-roles` |
+| c | 0.40 | the generated documents: the privacy notice, the notice before the full tunnel; the announcements; the guest document with its end, in the invitation and the access request of the edge | `internal/consent`; the VM test `edge` (extension) |
+| d | 0.40 | the debug grant (ADR-0077): the limits, the acceptance with the device key, operation 54 for user devices, the checks of the agent, the notifications, the end and the pause | `internal/agent`; the VM test `debug-grant` |
+| e | 0.40 | the carrier grant and the locked settings | `internal/agent`; the VM test `gateway-exit` (extension) |
+| f | 0.41 | the acceptance of a role and the access reviews | `internal/fsm`; the VM test `consent-roles` |
+| g | 0.41 | the break-glass reason, the approval attestation, the key check of the backup recipients (after plan 44) | `internal/fsm`, `internal/server`; `consent-roles` |
 
 - The steps go in the order of the table. Step a comes first; the other steps need it. Step b can come in the same
   release as step a. Step g needs the recipients of plan 44 for §7.4; §7.3 and §7.5 do not.

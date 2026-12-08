@@ -9,8 +9,8 @@ The owner decided the goal and the frame of this design on 2026-12-04 (questions
 - question 70 stays: an approval binds to the base revision, and the tools propose again after a rebase (question
   319).
 
-ADR-0073 (Proposed) records the decision. This plan has no release yet: the owner puts it into a release. Plan 45
-(the OpenTofu provider) uses the API of §4.
+ADR-0073 (Proposed) records the decision. Release 0.40 (questions 383 and 365; the owner started it on 2026-12-08).
+Plan 45 (the OpenTofu provider) uses the API of §4.
 
 The principle (IDEA-0034): **the file describes, the humans approve.** A file in a git repository, a CI runner or a
 server node never gives the permission to apply a change. Each change stays a change set (plan 11) with the approvals
@@ -387,16 +387,27 @@ get the steps.
 
 | Change | Content | Risk |
 |--------|---------|------|
-| op 78 `CreateProposer` | id, name, public key (Ed25519, 32 bytes), key ID, object types, `expires_ms` | critical |
-| op 79 `RevokeProposer` | proposer ID | low |
-| op 80 `SetManagedScopes` | the list of (object type, proposer IDs) | critical |
-| op 81 `SetGroupDescription` | group ID, description | low |
+| op 90 `CreateProposer` | id, name, public key (Ed25519, 32 bytes), key ID, object types, `expires_ms` | critical |
+| op 91 `RevokeProposer` | proposer ID | low |
+| op 92 `SetManagedScopes` | the list of (object type, proposer IDs) | critical |
+| op 93 `SetGroupDescription` | group ID, description | low |
 | `IdpClient.keep_sealed` (field 5) | keep the current sealed secret (§3.4) | – |
 | `ChangeSet.proposer_id` (10), `document_hash` (11), `document_types` (12) | the author is a proposer (`author_user_id` empty); the hash and the types of the document | – |
 | `ProposeChangeSet.document` (4), `replace` (5) | the canonical document; withdraw the older open proposals of the author | – |
 | `Approval.proposer_id` (10) | only a rejection of the own change set (`Withdraw`) | – |
 
-The field numbers are the next free numbers on 2026-12-04; step a takes the next free numbers at its start.
+The numbers of release 0.40 (the table of the numbers of plans 43 and 47, set at the start of step a, 2026-12-08: the
+next free numbers; a number is never used two times):
+
+| Kind | Plan 43 | Plan 47 (steps c to e in 0.40; f, g in 0.41) |
+|------|---------|----------------------------------------------|
+| operations (`Operation.op`) | 90 to 93 (above) | 94 to 99 (reserved; the steps give them in order) |
+| `Approval` | 10 `proposer_id` | 11 to 13 (reserved for §7.3 and §7.5 of plan 47, step g) |
+| `ChangeSet` | 10 `proposer_id`, 11 `document_hash`, 12 `document_types` | – |
+| `ProposeChangeSet` | 4 `document`, 5 `replace` | – |
+| `IdpClient` | 5 `keep_sealed` | – |
+| `CommandType` | – | 59 and the next (reserved; the steps give them in order) |
+| state migrations | 64 (the proposers, the managed scopes, the documents of the configuration) | 65 and the next (in the order of the steps) |
 
 ### 8.2 The command `ProposeChangeSet` version 3
 
@@ -539,14 +550,14 @@ At the implementation, plan 39 §4 gets two rows (the proposer; the managed scop
 
 | Step | Release | Content | Tests |
 |------|---------|---------|-------|
-| a | not set | `internal/netdoc`: the schema of all object types of §2.2, the parser, the canonical writer, the export from the state; `ConfigService.Export`; `config export` | the round trip, the parser, the fuzz target |
-| b | not set | `ConfigService.Plan`, the difference (§4.3), the secrets by reference (`keep_sealed`), `SetGroupDescription`; `config plan` | the difference of each type; `TestExportNoSecrets` |
-| c | not set | `ProposeChangeSet` version 3 for users: the document, the check of §8.3, the origin, `config propose` (`-commit`, `-wait`, `-approve`, `-secret`, `-replace`), `GetProposal`, `Withdraw`; the gate | `TestDocumentCheck`, `TestConfigExportPlanPropose`, `TestConfigRebase` |
-| d | not set | the deletion rule (§5.1), the state of the last documents, the drift report, `config status` | `TestDeletionRisk`, `TestConfigDrift` |
-| e | not set | the proposer: the operations, the token, the authentication, the approval rule, the limits, `admin proposer` | the tests of §11 for the proposer |
-| f | not set | the managed scopes, break-glass in a scope, `config manage` and `unmanage` | `TestManagedScopes` |
-| g | not set | the frontends (§9) | the tests of the GUI and the TUI |
-| h | not set | the VM test `config`, the documentation, plan 39 | the VM test `config` |
+| a | 0.40 | `internal/netdoc`: the schema of all object types of §2.2, the parser, the canonical writer, the export from the state; `ConfigService.Export`; `config export` | the round trip, the parser, the fuzz target |
+| b | 0.40 | `ConfigService.Plan`, the difference (§4.3), the secrets by reference (`keep_sealed`), `SetGroupDescription`; `config plan` | the difference of each type; `TestExportNoSecrets` |
+| c | 0.40 | `ProposeChangeSet` version 3 for users: the document, the check of §8.3, the origin, `config propose` (`-commit`, `-wait`, `-approve`, `-secret`, `-replace`), `GetProposal`, `Withdraw`; the gate | `TestDocumentCheck`, `TestConfigExportPlanPropose`, `TestConfigRebase` |
+| d | 0.40 | the deletion rule (§5.1), the state of the last documents, the drift report, `config status` | `TestDeletionRisk`, `TestConfigDrift` |
+| e | 0.40 | the proposer: the operations, the token, the authentication, the approval rule, the limits, `admin proposer` | the tests of §11 for the proposer |
+| f | 0.40 | the managed scopes, break-glass in a scope, `config manage` and `unmanage` | `TestManagedScopes` |
+| g | 0.40 | the frontends (§9) | the tests of the GUI and the TUI |
+| h | 0.40 | the VM test `config`, the documentation, plan 39 | the VM test `config` |
 
 The steps a to d add no new trust path (IDEA-0034). Steps e and f add one each: before them, a security round (the
 skill `security-round`) reads §10. The steps go in the order of the table.
