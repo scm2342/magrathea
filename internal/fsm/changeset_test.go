@@ -292,6 +292,8 @@ func ops(list ...any) []*raftv1.Operation {
 			op = &raftv1.Operation{Op: &raftv1.Operation_SetApprovalRequirements{SetApprovalRequirements: v}}
 		case *raftv1.CancelApprovalLowering:
 			op = &raftv1.Operation{Op: &raftv1.Operation_CancelApprovalLowering{CancelApprovalLowering: v}}
+		case *raftv1.SetGroupDescription:
+			op = &raftv1.Operation{Op: &raftv1.Operation_SetGroupDescription{SetGroupDescription: v}}
 		case *raftv1.Operation:
 			op = v
 		default:

@@ -157,6 +157,8 @@ func (c *changeSet) operation(ctx context.Context, op *raftv1.Operation) error {
 		return c.decideRuleMembership(ctx, o.DecideRuleMembership)
 	case *raftv1.Operation_SetGroupIdp:
 		return c.setGroupIdp(ctx, o.SetGroupIdp)
+	case *raftv1.Operation_SetGroupDescription:
+		return c.setGroupDescription(ctx, o.SetGroupDescription)
 	case *raftv1.Operation_SetEdgeAttachment:
 		return c.setEdgeAttachment(ctx, o.SetEdgeAttachment)
 	case *raftv1.Operation_SetRequestAccess:
@@ -447,6 +449,23 @@ func (c *changeSet) createGroup(ctx context.Context, o *raftv1.CreateGroup) erro
 	return c.exec(ctx, `INSERT INTO groups (id, network_id, name, description, created_ms) VALUES (?, ?, ?, ?, ?)`,
 		o.GetId(), c.net.id, o.GetName(),
 		o.GetDescription(), c.now)
+}
+
+// setGroupDescription changes the description of a group (operation 93, low; plan 43 §2.2).
+func (c *changeSet) setGroupDescription(ctx context.Context, o *raftv1.SetGroupDescription) error {
+	if err := c.require(rolesAdmin, "SetGroupDescription"); err != nil {
+		return err
+	}
+	if len(o.GetDescription()) > maxDescription {
+		return reject("description too long")
+	}
+	if ok, err := c.exists(ctx, `SELECT 1 FROM groups WHERE id = ? AND network_id = ? AND deleted_ms IS NULL`,
+		o.GetGroupId(), c.net.id); err != nil {
+		return err
+	} else if !ok {
+		return reject("SetGroupDescription: no group %q", o.GetGroupId())
+	}
+	return c.exec(ctx, `UPDATE groups SET description = ? WHERE id = ?`, o.GetDescription(), o.GetGroupId())
 }
 
 func (c *changeSet) deleteGroup(ctx context.Context, o *raftv1.DeleteGroup) error {

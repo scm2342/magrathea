@@ -17,6 +17,7 @@ import (
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/identity"
 	"github.com/scm2342/magrathea/internal/ids"
+	"google.golang.org/protobuf/proto"
 )
 
 // The limits of an IdP.
@@ -202,8 +203,45 @@ func LoadIdpSettings(ctx context.Context, q querier, id string) (*raftv1.IdpSett
 
 // putIdp adds an IdP or replaces its settings and clients (operation 59, critical). The issuer of an IdP with
 // users does not change: the keys of the users are values of the old issuer.
+// keepSealed returns o with the current sealed secret in each client with keep_sealed (plan 43 §3.4: a document has
+// only a reference, and the ciphertext does not leave the nodes). With the gate check/config-document only (an older
+// node would drop the secret).
+func (c *changeSet) keepSealed(ctx context.Context, o *raftv1.PutIdp) (*raftv1.PutIdp, error) {
+	if !slices.ContainsFunc(o.GetClients(), (*raftv1.IdpClient).GetKeepSealed) {
+		return o, nil
+	}
+	if open, err := gateOpen(ctx, c.apply, featureConfigDocument); err != nil {
+		return nil, err
+	} else if !open {
+		return nil, reject("keep_sealed needs release 0.40 on all server nodes")
+	}
+	out := proto.Clone(o).(*raftv1.PutIdp)
+	for _, cl := range out.GetClients() {
+		if !cl.GetKeepSealed() {
+			continue
+		}
+		if len(cl.GetSealedSecret()) != 0 {
+			return nil, reject("client %s: keep_sealed and a new sealed secret", cl.GetKind())
+		}
+		err := c.tx.QueryRowContext(ctx, `SELECT secret FROM idp_clients WHERE idp_id = ? AND kind = ? AND auth = 'secret'
+			AND secret IS NOT NULL`, o.GetId(), cl.GetKind()).Scan(&cl.SealedSecret)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, reject("client %s: no sealed secret to keep (set it with -secret)", cl.GetKind())
+		}
+		if err != nil {
+			return nil, err
+		}
+		cl.KeepSealed = false
+	}
+	return out, nil
+}
+
 func (c *changeSet) putIdp(ctx context.Context, o *raftv1.PutIdp) error {
 	if err := c.require(rolesAdmin, "PutIdp"); err != nil {
+		return err
+	}
+	o, err := c.keepSealed(ctx, o)
+	if err != nil {
 		return err
 	}
 	if err := checkIdp(o); err != nil {

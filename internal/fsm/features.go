@@ -61,7 +61,7 @@ var knownOps = map[protowire.Number]bool{1: true, 2: true, 3: true, 4: true, 5: 
 	59: true, 60: true, 61: true, 62: true, 63: true, 64: true,
 	65: true, 66: true, 67: true, 68: true, 69: true, 70: true, 71: true, 72: true, 73: true, 74: true, 75: true,
 	76: true, 77: true, 78: true, 79: true, 80: true, 81: true, 82: true, 83: true,
-	84: true, 85: true, 86: true, 87: true, 88: true, 89: true}
+	84: true, 85: true, 86: true, 87: true, 88: true, 89: true, 93: true}
 
 // otherFeatures are the features after release 0.6 that are not an operation or a command: parts of the policy
 // language, and new checks of the FSM. A node of an older release has a different result for them; thus they apply
@@ -75,7 +75,7 @@ var otherFeatures = []string{featurePolicyNode, featureHostNames, featureDeviceP
 	featureLeaseRelease, featureLeaseSize, featureAutoRestricted, featureDebugMode, featureEntitlements,
 	featureIssueLog, featureFixes0231, featureFixes024, featureFixes0251, featureFixes030, featureUserDisconnect, featureFixes033,
 	featureFixes0332, featureFixes034, FeatureFixes035, featureOwnerApproval, featureBackupEvents, featureApprovals,
-	FeatureCredentialKey, featureFixes0392, featureRejectProposal}
+	FeatureCredentialKey, featureFixes0392, featureRejectProposal, featureConfigDocument}
 
 const (
 	// featureUserDisconnect: the key connection.user_disconnect of the settings (release 0.33, ADR-0066, P-11).
@@ -216,6 +216,10 @@ const featureFixes0392 = "check/fixes-0.39.2"
 func fixes0392(ctx context.Context, a *apply) (bool, error) {
 	return gateOpen(ctx, a, featureFixes0392)
 }
+
+// featureConfigDocument (release 0.40, plan 43 §8.5): IdpClient.keep_sealed (a node of an older release would drop the
+// secret: the states would differ), and later the check of a document and its version 1.
+const featureConfigDocument = "check/config-document"
 
 // featureRejectProposal (release 0.40): the author can withdraw the own proposal (a rejection that replaces the own
 // approval), and a proposal in conflict (its base revision is old) can be rejected. A node of an older release refuses

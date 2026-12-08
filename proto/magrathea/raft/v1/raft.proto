@@ -242,6 +242,9 @@ message Operation {
     // Release 0.38 (plan 50, ADR-0079): the approval requirements of each risk class, as a ratchet.
     SetApprovalRequirements set_approval_requirements = 88; // critical; an owner; a lowering waits (plan 50 §4)
     CancelApprovalLowering cancel_approval_lowering = 89; // medium (the floor); each owner or admin alone
+    // Release 0.40 (plan 43; the table of the numbers in plan 43 §8.1: 90 to 92 are the proposers and the managed
+    // scopes, later steps).
+    SetGroupDescription set_group_description = 93; // low: the description of a group (a document can change it)
   }
 }
 
@@ -784,6 +787,9 @@ message IdpClient {
   string client_id = 2;
   string auth = 3; // none (a public client, PKCE only) or secret (client_secret_basic)
   bytes sealed_secret = 4; // auth secret: CredentialSecret.idp_client_secret, sealed
+  // Release 0.40 (plan 43 §3.4): keep the current sealed secret of the client of this kind (a document has only a
+  // reference); sealed_secret is then empty. The gate check/config-document.
+  bool keep_sealed = 5;
 }
 
 message RemoveIdp {
@@ -799,6 +805,13 @@ message DecideRuleMembership {
 
 // SetGroupIdp makes a group IdP-managed (plan 32 §7.5): its members are the users of the IdP whose values have the
 // value. idp_id empty: a local group again (the memberships of the IdP go).
+// SetGroupDescription changes the description of a group (release 0.40, plan 43 §2.2): CreateGroup was the only way to
+// set it.
+message SetGroupDescription {
+  string group_id = 1;
+  string description = 2;
+}
+
 message SetGroupIdp {
   string group_id = 1;
   string idp_id = 2;

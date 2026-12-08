@@ -40,6 +40,14 @@ func (c *changeSet) inverse(ctx context.Context, op *raftv1.Operation) (inv *raf
 			UserId: o.SetUserState.GetUserId(), State: state}}})
 	case *raftv1.Operation_CreateGroup:
 		return wrap(&raftv1.Operation{Op: &raftv1.Operation_DeleteGroup{DeleteGroup: &raftv1.DeleteGroup{GroupId: o.CreateGroup.GetId()}}})
+	case *raftv1.Operation_SetGroupDescription:
+		var d string
+		if err := q.QueryRowContext(ctx, `SELECT description FROM groups WHERE id = ?`,
+			o.SetGroupDescription.GetGroupId()).Scan(&d); err != nil {
+			return nilIfMissing(err)
+		}
+		return wrap(&raftv1.Operation{Op: &raftv1.Operation_SetGroupDescription{SetGroupDescription: &raftv1.SetGroupDescription{
+			GroupId: o.SetGroupDescription.GetGroupId(), Description: d}}})
 	case *raftv1.Operation_SetGroupMembers:
 		g := o.SetGroupMembers.GetGroupId()
 		users, err := column(ctx, q, `SELECT user_id FROM user_groups WHERE group_id = ? ORDER BY user_id`, g)

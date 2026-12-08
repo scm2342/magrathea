@@ -282,6 +282,7 @@ func (c *changeSet) operationsRisk(ops []*raftv1.Operation) Risk {
 		r := RiskMedium
 		switch v := op.GetOp().(type) {
 		case *raftv1.Operation_RenameDevice, *raftv1.Operation_CreateGroup, *raftv1.Operation_RevokeToken,
+			*raftv1.Operation_SetGroupDescription,
 			*raftv1.Operation_SetPolicy: // SetPolicy: from the effects
 			r = RiskLow
 		case *raftv1.Operation_CreateToken:
