@@ -89,6 +89,11 @@ func TestGeneratedTexts(t *testing.T) {
 	if ExitNoticeText(a) != ExitNoticeText(b) || !strings.Contains(ExitNoticeText(a), "through the exit node x or y") {
 		t.Errorf("the exit notice:\n%s", ExitNoticeText(a))
 	}
+	// S-201 (SR-2026-12-09): the path reports have no addresses of the internet (only the overlay addresses).
+	if p := PrivacyText(PrivacyFacts{PathReports: true}); strings.Contains(p, "addresses of the internet that they use") ||
+		!strings.Contains(p, "without the addresses of the internet") {
+		t.Errorf("the text of the path reports:\n%s", p)
+	}
 	if WithOwn("", "G") != "G" || WithOwn("O\n", "G") != "O\n\nG" {
 		t.Error("WithOwn")
 	}

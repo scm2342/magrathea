@@ -60,8 +60,8 @@ func PrivacyText(f PrivacyFacts) string {
 		if f.PathHistoryMs > 0 {
 			hist = "a history of " + Words(time.Duration(f.PathHistoryMs)*time.Millisecond)
 		}
-		line("Your devices report the paths of their tunnels, with the addresses of the internet that they use; "+
-			"the network keeps "+hist+". The admins see them.", "path reports, on")
+		line("Your devices report the paths of their tunnels (to which hosts, direct or through a relay), without the "+
+			"addresses of the internet; the network keeps "+hist+". The admins see them.", "path reports, on")
 	} else {
 		line("Your devices do not report the paths of their tunnels.", "path reports, off")
 	}
