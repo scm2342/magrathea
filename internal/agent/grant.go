@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 
 	"connectrpc.com/connect"
 
@@ -34,8 +35,8 @@ type DebugGrant struct {
 	Scopes       []string `json:"scopes"`
 	MCP          bool     `json:"mcp,omitempty"`
 	PauseMs      int64    `json:"pause_ms"`
-	AcceptedMs   int64    `json:"accepted_ms"`      // the local clock
-	EndMs        int64    `json:"end_ms,omitempty"` // the end of the acceptance in the local clock (0: none)
+	AcceptedMs   int64    `json:"accepted_ms"`       // the local clock
+	EndMs        int64    `json:"end_ms,omitempty"`  // the end of the acceptance in the local clock (0: none)
 	UserID       string   `json:"user_id,omitempty"` // the user of the device (the accepter of the signed records)
 }
 
@@ -328,12 +329,35 @@ func (l *localService) SetGrant(ctx context.Context, req *connect.Request[localv
 	if err != nil {
 		return nil, err
 	}
+	if err := l.a.grantRight(ctx, req.Header().Get(InteractiveHeader) == "1"); err != nil {
+		return nil, connect.NewError(connect.CodePermissionDenied, err)
+	}
 	if err := l.a.SetGrant(ctx, req.Msg); err != nil {
 		return nil, connect.NewError(connect.CodeFailedPrecondition, err)
 	}
 	l.a.log.Info("debug grant through the agent socket", "caller", p, "document", req.Msg.GetDocumentId(),
 		"accept", req.Msg.GetAccept())
 	return connect.NewResponse(&localv1.SetGrantResponse{Debug: l.a.DebugStatus()}), nil
+}
+
+// grantRight checks that the caller may accept or withdraw the debug grant of this device (S-193): the user who joined
+// the host, root and the user of the agent (the call needed the action grant: the own password); another user, also a
+// member of the socket group, needs grant-other (the password of an admin).
+func (a *Agent) grantRight(ctx context.Context, interactive bool) error {
+	c, ok := ctx.Value(callerKey{}).(caller)
+	if !ok {
+		return errors.New("agent: unknown caller")
+	}
+	if c.uid == 0 || int(c.uid) == a.ownUID {
+		return nil
+	}
+	a.mu.RLock()
+	joined := a.state != nil && a.state.JoinedBy != "" && a.state.JoinedBy == strconv.FormatUint(uint64(c.uid), 10)
+	a.mu.RUnlock()
+	if joined {
+		return nil
+	}
+	return a.authorize(ctx, actionGrantOther, interactive)
 }
 
 // EndDebug ends the debug session of this device (the session of the user or of an admin): the safe direction, thus

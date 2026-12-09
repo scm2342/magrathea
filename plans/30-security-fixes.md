@@ -1527,10 +1527,11 @@ minor release (§6). Decision by the agent (auto mode, SR-2026-12-09), question 
   new one only after the longest session plus the pause from the first sight of the last one; plan 39 and the docs
   record the residual risk (as for a service device). Tests: the agent test with two start values. Done:
   `noteAdminSession`; plan 39 (A6, release 0.40), `doc/admin/debug.md`. Tests: `TestGrantSessionRotation`.
-- [ ] S-193 (medium, P-AUTHZ, A7a): each OS user with the action `grant` (the members of `magrathea-users` without a
+- [x] S-193 (medium, P-AUTHZ, A7a): each OS user with the action `grant` (the members of `magrathea-users` without a
   password; another user of the session with the own password) accepts the debug grant of a device that another user
   joined. Fix: as `forget`: the user who joined the host, root or the user of the agent; another user needs the action
-  `grant-other` (the password of an admin). Tests: the authz test.
+  `grant-other` (the password of an admin). Tests: the authz test. Done: `grantRight` (not the socket group), the
+  polkit action `org.magrathea.agent.grant-other`, `doc/admin/devices.md`. Tests: `TestGrantRight`.
 - [ ] S-194 (medium, P-I; plausible): two parts of 0.40 have no gate: `RecordAccessRequest.enroll` (the nodes of 0.40
   check and store it, a node of 0.39.2 does not: the approval writes the acceptances on some nodes only), and
   `attachDocument` refuses fields of a document in PROPOSE versions 1 and 2, which a node of 0.39.2 applies. Fix: the

@@ -96,6 +96,17 @@
     <annotate key="org.freedesktop.policykit.owner">unix-user:magrathea</annotate>
   </action>
 
+  <action id="org.magrathea.agent.grant-other">
+    <description>Accept or withdraw the debug grant of this host, which another user joined</description>
+    <message>Authentication is required to accept or withdraw the debug grant of a host that another user joined</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin</allow_active>
+    </defaults>
+    <annotate key="org.freedesktop.policykit.owner">unix-user:magrathea</annotate>
+  </action>
+
   <action id="org.magrathea.agent.settings">
     <description>Change the settings of the Magrathea agent of this host (the DNS, the exit node, the debug consent)</description>
     <message>Authentication is required to change the settings of the Magrathea agent of this host</message>

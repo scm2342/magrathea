@@ -2,9 +2,13 @@ package agent
 
 import (
 	"context"
+	"os"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
+
+	"connectrpc.com/connect"
 
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
@@ -225,5 +229,26 @@ func TestGrantSessionRotation(t *testing.T) {
 	poll(now)
 	if !answered() {
 		t.Fatal("a new session after the longest session and the pause")
+	}
+}
+
+// TestGrantRight (S-193, SR-2026-12-09): only the user who joined the host, root and the user of the agent accept or
+// withdraw the debug grant of the device; another OS user needs grant-other (the password of an admin). The members of
+// the socket group are not enough.
+func TestGrantRight(t *testing.T) {
+	a := switchAgent(t, &fakeSwitcher{})
+	a.ownUID = os.Getuid() + 1
+	l := &localService{a}
+	ctx := stranger(4242, 100, 77)
+	set := func() error {
+		_, err := l.SetGrant(ctx, connect.NewRequest(&localv1.SetGrantRequest{DocumentId: "doc_1"}))
+		return err
+	}
+	if err := set(); connect.CodeOf(err) != connect.CodePermissionDenied {
+		t.Errorf("another user: %v", err)
+	}
+	a.state.JoinedBy = strconv.Itoa(4242)
+	if err := set(); connect.CodeOf(err) == connect.CodePermissionDenied {
+		t.Errorf("the user who joined: %v", err)
 	}
 }

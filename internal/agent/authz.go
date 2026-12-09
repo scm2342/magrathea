@@ -34,6 +34,8 @@ const (
 	actionSettings        = "org.magrathea.agent.settings"
 	// actionGrant: the acceptance or the withdrawal of a debug grant (release 0.40, plan 47 §6.1): the own password.
 	actionGrant = "org.magrathea.agent.grant"
+	// actionGrantOther: the debug grant of a host that another user joined (S-193): the password of an admin.
+	actionGrantOther = "org.magrathea.agent.grant-other"
 )
 
 // callActions is the action of each call of the socket (P-03: the debug consent needs the settings right).
@@ -149,7 +151,8 @@ func (a *Agent) authorize(ctx context.Context, action string, interactive bool) 
 	if action == actionSettings {
 		group = a.opt.SettingsGroup
 	}
-	if action != actionSwitchOther && action != actionForgetOther && action != actionCredentialOther && inGroup(c.uid, group) {
+	if action != actionSwitchOther && action != actionForgetOther && action != actionCredentialOther &&
+		action != actionGrantOther && inGroup(c.uid, group) {
 		return nil
 	}
 	z := &a.authz
