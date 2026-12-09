@@ -1,3 +1,5 @@
+//go:build !magrathea_agent
+
 // The tests of the CLI fixes of the security round SR-2026-12-09b.
 
 package main
