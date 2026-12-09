@@ -592,8 +592,9 @@ func (f *fake) ChangeSets(_ context.Context, state apiv1.ChangeSetState) ([]*api
 		Effects: &apiv1.Effects{RiskClass: apiv1.RiskClass_RISK_CLASS_HIGH, ChangedHosts: []string{"laptop"},
 			Requirement: f.requirement}}
 	if f.guarded {
-		g.Effects.Warnings = []string{"the object type dns is managed by a file: change the file (magrathea config " +
-			"propose), or use break-glass"}
+		g.Effects.Guard = "the object type dns is managed by a file: change the file (magrathea config propose), or use " +
+			"break-glass"
+		g.Effects.Warnings = []string{g.Effects.Guard}
 	}
 	if f.decided {
 		ap, _ := proto.Marshal(&raftv1.Approval{UserId: "usr_alice", Decision: raftv1.Approval_DECISION_APPROVE})

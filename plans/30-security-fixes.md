@@ -1683,9 +1683,11 @@ into 0.40 on `main` (§6). Decision by the agent (auto mode, SR-2026-12-09b), qu
   failed; retryGrantReports at each step of the loop (a refusal of a node drops it). Tests:
   TestDeviceGrantWithdrawWithoutNode.
 - [ ] S-227 (low, P-DOC): the polkit action `grant`, its text and the docs name only the debug grant. Fix: the texts.
-- [ ] S-228 (medium, P-DOC): `admin.GuardOf` finds the guard by the word "break-glass" in a warning (also the warning
-  of `SetRoot`), and the proposal of a direct change does not show it. Fix: the review has the guard in its own field
-  (`Effects.guard`). Tests: `SetRoot` is not a guard.
+- [x] S-228 (medium, P-DOC): `admin.GuardOf` finds the guard by the word "break-glass" in a warning (also the warning of
+  `SetRoot`), and the proposal of a direct change does not show it. Fix: the review has the guard in its own field
+  (`Effects.guard`). Tests: `SetRoot` is not a guard. Done: Effects.guard (from Review.Guard); GuardOf reads it;
+  ReviewLines shows it; the CLI shows the guard at the proposal of a direct change. Tests: TestGuardOf,
+  TestApproveGuarded.
 - [ ] S-229 (medium, P-CRYPTO, A6): the proposer client checks only the first manifest and then uses the pins of the
   token: a removed node stays trusted for the life of the token. Fix: the client checks the whole chain and uses only
   the targets whose pins are in the current manifest. Tests: a pin that the current manifest does not have.

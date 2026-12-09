@@ -237,6 +237,9 @@ func ReviewLines(e *apiv1.Effects) []string {
 	if n := e.GetNeeds(); n != "" { // plan 50: the requirement of the class
 		out = append(out, "  Needs: "+n)
 	}
+	if g := e.GetGuard(); g != "" { // S-228: more approvals do not apply it
+		out = append(out, "  Only break-glass applies it: "+g)
+	}
 	for _, l := range e.GetReachabilityDiff() {
 		out = append(out, "  "+l)
 	}

@@ -86,6 +86,9 @@ message Effects {
   // The same as a message (S-171): the frontends decide the step-up of the author and of an approver from it. Empty
   // from a node of release 0.37 or older.
   magrathea.raft.v1.ApprovalRequirement requirement = 9;
+  // S-228 (SR-2026-12-09b): the guard: only break-glass applies the change set (a managed scope, plan 43 §7; the
+  // approval requirements, plan 50 §5); empty: none.
+  string guard = 10;
 }
 
 message PreviewChangeSetRequest {

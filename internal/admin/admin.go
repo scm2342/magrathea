@@ -547,16 +547,9 @@ type ProposedError struct {
 	Guard string
 }
 
-// GuardOf is the warning of the guard of a review: only break-glass applies the change set ("": none).
-func GuardOf(e *apiv1.Effects) string {
-	guard := ""
-	for _, w := range e.GetWarnings() { // plan 50 §5, plan 43 §7
-		if strings.Contains(w, "break-glass") {
-			guard = w
-		}
-	}
-	return guard
-}
+// GuardOf is the guard of a review: only break-glass applies the change set ("": none; plan 50 §5, plan 43 §7). S-228:
+// the field of the review, not a word in a warning.
+func GuardOf(e *apiv1.Effects) string { return e.GetGuard() }
 
 // Needs is who must approve the proposal: "a second owner", "a second owner or admin", or two more of them (plan 50).
 func (e *ProposedError) Needs() string {

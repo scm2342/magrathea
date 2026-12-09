@@ -456,7 +456,10 @@ type Effects struct {
 	Needs string `protobuf:"bytes,8,opt,name=needs,proto3" json:"needs,omitempty"`
 	// The same as a message (S-171): the frontends decide the step-up of the author and of an approver from it. Empty
 	// from a node of release 0.37 or older.
-	Requirement   *v1.ApprovalRequirement `protobuf:"bytes,9,opt,name=requirement,proto3" json:"requirement,omitempty"`
+	Requirement *v1.ApprovalRequirement `protobuf:"bytes,9,opt,name=requirement,proto3" json:"requirement,omitempty"`
+	// S-228 (SR-2026-12-09b): the guard: only break-glass applies the change set (a managed scope, plan 43 §7; the
+	// approval requirements, plan 50 §5); empty: none.
+	Guard         string `protobuf:"bytes,10,opt,name=guard,proto3" json:"guard,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -552,6 +555,13 @@ func (x *Effects) GetRequirement() *v1.ApprovalRequirement {
 		return x.Requirement
 	}
 	return nil
+}
+
+func (x *Effects) GetGuard() string {
+	if x != nil {
+		return x.Guard
+	}
+	return ""
 }
 
 type PreviewChangeSetRequest struct {
@@ -1130,7 +1140,7 @@ const file_magrathea_api_v1_change_proto_rawDesc = "" +
 	"\x12GetRevisionRequest\x12\x16\n" +
 	"\x06number\x18\x01 \x01(\x04R\x06number\"M\n" +
 	"\x13GetRevisionResponse\x126\n" +
-	"\brevision\x18\x01 \x01(\v2\x1a.magrathea.api.v1.RevisionR\brevision\"\x84\x03\n" +
+	"\brevision\x18\x01 \x01(\v2\x1a.magrathea.api.v1.RevisionR\brevision\"\x9a\x03\n" +
 	"\aEffects\x12!\n" +
 	"\feffects_hash\x18\x01 \x01(\fR\veffectsHash\x12:\n" +
 	"\n" +
@@ -1141,7 +1151,9 @@ const file_magrathea_api_v1_change_proto_rawDesc = "" +
 	"\bwarnings\x18\x06 \x03(\tR\bwarnings\x12!\n" +
 	"\fsecond_owner\x18\a \x01(\bR\vsecondOwner\x12\x14\n" +
 	"\x05needs\x18\b \x01(\tR\x05needs\x12H\n" +
-	"\vrequirement\x18\t \x01(\v2&.magrathea.raft.v1.ApprovalRequirementR\vrequirement\"W\n" +
+	"\vrequirement\x18\t \x01(\v2&.magrathea.raft.v1.ApprovalRequirementR\vrequirement\x12\x14\n" +
+	"\x05guard\x18\n" +
+	" \x01(\tR\x05guard\"W\n" +
 	"\x17PreviewChangeSetRequest\x12<\n" +
 	"\n" +
 	"operations\x18\x01 \x03(\v2\x1c.magrathea.raft.v1.OperationR\n" +

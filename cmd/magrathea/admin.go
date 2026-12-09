@@ -547,6 +547,11 @@ func appliedTo(stdout io.Writer) func(rev uint64, err error) error {
 	return func(rev uint64, err error) error {
 		var pe *admin.ProposedError
 		if errors.As(err, &pe) {
+			if pe.Guard != "" { // S-228: more approvals do not apply it
+				fmt.Fprintf(stdout, "Proposed: change set %s. It does not apply: %s. Only break-glass applies it: "+
+					"magrathea change approve -root-key <file> %s\n", pe.ID, textsafe.Clean(pe.Guard), pe.ID)
+				return nil
+			}
 			fmt.Fprintf(stdout, "Proposed: change set %s. It needs the approval of %s:\n"+
 				"  magrathea change show %s; magrathea change approve %s\n", pe.ID, pe.Needs(), pe.ID, pe.ID)
 			return nil
