@@ -1708,8 +1708,9 @@ into 0.40 on `main` (§6). Decision by the agent (auto mode, SR-2026-12-09b), qu
   promise the name and the maker. Fix: MCP shows the proposer; the docs say where the name is shown.
 - [ ] S-232 (low, P-AUTHZ): the web GUI review of a new proposer has no types and expiry, and the review of the managed
   scopes has no proposers of `-only`. Fix: the titles and notes.
-- [ ] S-233 (low, P-I): `consent backup-key show` prints the recipient and the challenge without `textsafe`. Fix:
-  clean the recipient; print only an age armor.
+- [x] S-233 (low, P-I): `consent backup-key show` prints the recipient and the challenge without `textsafe`. Fix: clean
+  the recipient; print only an age armor. Done: writeBackupKeys cleans the recipient with textsafe and prints the
+  challenge only when it is one age armor. Tests: TestWriteBackupKeys.
 - [x] S-234 (medium, P-A, A10): `config propose -wait` of a proposer polls each 5 seconds and uses up the limit of the
   proposer; its other calls fail. Fix: the poll of a proposer each minute, and `GetProposal` has its own bucket. Tests:
   the limits. Done: GetProposal of a proposer has its own bucket (120 in an hour, burst 20); config propose -wait of a

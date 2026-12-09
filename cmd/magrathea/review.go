@@ -12,6 +12,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
 	"slices"
 	"strings"
 	"time"
@@ -20,6 +21,7 @@ import (
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/admin"
 	"github.com/scm2342/magrathea/internal/consent"
+	"github.com/scm2342/magrathea/internal/textsafe"
 )
 
 // accessReview returns the live access review of the network.
@@ -105,6 +107,48 @@ func adminBackupKeyHolder(noun, verb string) func(fs *flag.FlagSet, st *clientCt
 	}
 }
 
+// writeBackupKeys prints the backup recipients with a holder (S-233, SR-2026-12-09b: the recipient through textsafe,
+// the challenge only as an age armor; a node does not write control characters to the terminal).
+func writeBackupKeys(w io.Writer, keys []*apiv1.BackupKeyState) {
+	if len(keys) == 0 {
+		fmt.Fprintln(w, "No backup recipient has a holder.")
+	}
+	for _, k := range keys {
+		state := "attested " + time.UnixMilli(k.GetAttestedMs()).Local().Format(time.DateOnly)
+		if k.GetAttestedMs() == 0 {
+			state = "not attested"
+		}
+		if k.GetDue() {
+			state += ", due"
+		}
+		fmt.Fprintf(w, "%s  holder %s, %s\n", textsafe.Clean(k.GetRecipient()), cleanLines(k.GetHolder()), state)
+		if ch := k.GetChallenge(); len(ch) > 0 {
+			if !ageArmor(ch) {
+				fmt.Fprintln(w, "The challenge is not an age armor: ignored.")
+				continue
+			}
+			fmt.Fprintf(w, "The challenge (save it, then: age -d -i <key file> <file>):\n%s\n", strings.TrimSpace(string(ch)))
+		}
+	}
+}
+
+// ageArmor reports whether b is one age armor: the header, base64 lines and the footer.
+func ageArmor(b []byte) bool {
+	lines := strings.Split(strings.TrimSpace(string(b)), "\n")
+	if len(lines) < 3 || lines[0] != "-----BEGIN AGE ENCRYPTED FILE-----" ||
+		lines[len(lines)-1] != "-----END AGE ENCRYPTED FILE-----" {
+		return false
+	}
+	for _, l := range lines[1 : len(lines)-1] {
+		for _, r := range strings.TrimSuffix(l, "\r") {
+			if !(r >= 'A' && r <= 'Z' || r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '+' || r == '/' || r == '=') {
+				return false
+			}
+		}
+	}
+	return true
+}
+
 // consentBackupKey is magrathea consent backup-key show | attest -recipient <r> -code <c> (plan 47 §7.4): the holder
 // of a backup recipient decrypts the challenge with the key (age -d) and enters the code (medium: the step-up).
 func consentBackupKey(c *admin.Client, x cmdIO, args []string) int {
@@ -128,22 +172,7 @@ func consentBackupKey(c *admin.Client, x cmdIO, args []string) int {
 		if err != nil {
 			return fail(err)
 		}
-		if len(st.GetKeys()) == 0 {
-			fmt.Fprintln(x.stdout, "No backup recipient has a holder.")
-		}
-		for _, k := range st.GetKeys() {
-			state := "attested " + time.UnixMilli(k.GetAttestedMs()).Local().Format(time.DateOnly)
-			if k.GetAttestedMs() == 0 {
-				state = "not attested"
-			}
-			if k.GetDue() {
-				state += ", due"
-			}
-			fmt.Fprintf(x.stdout, "%s  holder %s, %s\n", k.GetRecipient(), cleanLines(k.GetHolder()), state)
-			if len(k.GetChallenge()) > 0 {
-				fmt.Fprintf(x.stdout, "The challenge (save it, then: age -d -i <key file> <file>):\n%s\n", k.GetChallenge())
-			}
-		}
+		writeBackupKeys(x.stdout, st.GetKeys())
 		return 0
 	case "attest":
 		if *recipient == "" || *code == "" {
