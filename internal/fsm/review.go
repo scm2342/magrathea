@@ -97,16 +97,17 @@ func ownerOperation(ctx context.Context, a *apply, networkID string, op *raftv1.
 		kind, err := documentKind(ctx, a.tx, v.SetDocumentRequired.GetDocumentId())
 		return kind == consent.KindAttestation, err
 	// S-148: an owner and an admin must not make (or remove) an owner under four-eyes and then use the owner rule.
+	// S-216 (SR-2026-12-09b): the roles that the user holds, also a pending or lapsed one (not only the roles that act).
 	case *raftv1.Operation_CreateUser:
 		return slices.Contains(v.CreateUser.GetRoles(), "owner"), nil
 	case *raftv1.Operation_SetUserRoles:
-		roles, err := userRoles(ctx, a, v.SetUserRoles.GetUserId())
+		roles, err := heldRoles(ctx, a, v.SetUserRoles.GetUserId())
 		return roles["owner"] != slices.Contains(v.SetUserRoles.GetRoles(), "owner"), err
 	case *raftv1.Operation_SetUserState:
-		roles, err := userRoles(ctx, a, v.SetUserState.GetUserId())
+		roles, err := heldRoles(ctx, a, v.SetUserState.GetUserId())
 		return roles["owner"], err
 	case *raftv1.Operation_RemoveUser:
-		roles, err := userRoles(ctx, a, v.RemoveUser.GetUserId())
+		roles, err := heldRoles(ctx, a, v.RemoveUser.GetUserId())
 		return roles["owner"], err
 	}
 	return false, nil

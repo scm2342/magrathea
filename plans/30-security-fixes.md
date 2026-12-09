@@ -1631,9 +1631,10 @@ into 0.40 on `main` (§6). Decision by the agent (auto mode, SR-2026-12-09b), qu
   high and without the owner rule (`SetDocumentRequired` off and `RetireDocument` are critical, only owners), and does
   not end the states of the roles. Fix: `PutDocument` of a required attestation with `required=false` has the risk
   and the owner rule of `SetDocumentRequired` off, and ends the states. Tests: the risk, the owner rule, the states.
-- [ ] S-216 (medium, P-AUTHZ, A5): the owner rule (`ownerOperation`) reads the roles that act: the removal or the
-  disabling of a pending or lapsed owner needs no second owner (S-148 again). Fix: `ownerOperation` reads
-  `user_roles` (the roles that a user holds). Tests: a lapsed owner.
+- [x] S-216 (medium, P-AUTHZ, A5): the owner rule (`ownerOperation`) reads the roles that act: the removal or the
+  disabling of a pending or lapsed owner needs no second owner (S-148 again). Fix: `ownerOperation` reads `user_roles`
+  (the roles that a user holds). Tests: a lapsed owner. Done: heldRoles in ownerOperation (SetUserRoles, SetUserState,
+  RemoveUser). Tests: TestS216OwnerRuleHeldRoles.
 - [ ] S-217 (medium, P-RES, A5 or none): after the lapse of a review in a network with one owner and admins, the
   confirmation of an entry (high) needs a second approver that acts, and there is none; without an offline root, no
   high or critical change is possible. Fix: a change set of only `ConfirmAccessEntry` of an owner needs no second
