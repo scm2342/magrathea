@@ -496,12 +496,19 @@ func TestConfigAgreement(t *testing.T) {
 	if _, err := alice.SetConfigAgreement(ctx, true, nil); err == nil || !strings.Contains(err.Error(), "on already") {
 		t.Fatalf("on when it is on: %v", err)
 	}
+	// The web GUI shows the switches of the current manifest.
+	if agree, ent, err := alice.ManifestSwitches(ctx); err != nil || !agree || !ent {
+		t.Fatalf("the switches of a new network: agreement %v, entitlements %v, %v", agree, ent, err)
+	}
 	if rev, err := alice.SetConfigAgreement(ctx, false, nil); err != nil || rev == 0 {
 		t.Fatalf("off: revision %d, %v", rev, err)
 	}
 	nodes, err := alice.Nodes(ctx)
 	if err != nil || nodes.GetManifestVersion() != 2 {
 		t.Fatalf("nodes: %v %v", nodes, err)
+	}
+	if agree, _, err := alice.ManifestSwitches(ctx); err != nil || agree {
+		t.Fatalf("the agreement after off: %v, %v", agree, err)
 	}
 	if _, err := alice.SetConfigAgreement(ctx, false, nil); err == nil || !strings.Contains(err.Error(), "off already") {
 		t.Fatalf("off when it is off: %v", err)

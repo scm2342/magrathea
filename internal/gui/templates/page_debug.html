@@ -25,7 +25,7 @@ it for diagnosis only. Each query is in the audit log.</p>
 {{end}}
 {{if .Admin}}
 <h2>Settings</h2>
-<form method="post" action="{{base}}/debug/settings/allowed" class="inline"><select name="on" aria-label="debug sessions in the network"><option>on</option><option>off</option></select>
+<form method="post" action="{{base}}/debug/settings/allowed" class="inline"><select name="on" required aria-label="debug sessions in the network"><option value="">(choose)</option><option>on</option><option>off</option></select>
   <p>Debug sessions in the network (off ends all sessions; on: high).</p><button type="submit" class="secondary">Set …</button></form>
 <details class="create"><summary>The debug session of a service device</summary>
 <form method="post" action="{{base}}/debug/settings/session" class="panel">

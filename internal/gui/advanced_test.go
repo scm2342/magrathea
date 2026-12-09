@@ -46,6 +46,10 @@ func (f *fake) SetEntitlementsOp(_ context.Context, on bool, root sign.Signer) (
 	return &raftv1.SetEntitlements{Required: on}, nil
 }
 
+func (f *fake) ManifestSwitches(context.Context) (bool, bool, error) {
+	return !f.agreementOff, true, nil
+}
+
 func (f *fake) SetNodeCredentialsOp(_ context.Context, name string, on bool, _ sign.Signer) (proto.Message, error) {
 	return &raftv1.SetNodeCredentials{NodeId: name, Credentials: on}, nil
 }

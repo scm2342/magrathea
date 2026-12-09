@@ -158,8 +158,8 @@ The pages:
   each field: a time as a date, a duration complete ("30m", "1h30m", "2d"), and keys and pins in base64.
 - With the role `owner`, `admin`, `approver` or `viewer` and a session: the pages **Devices** (approve or reject a
   pending device with its verification code, revoke, rename, suspend, activate and the groups of a
-  device; the groups and the strict outbound rules of a server node; "Promote" of an auto-restricted device; the
-  access requests; "Confirm the OIDC device"),
+  device; the groups and the strict outbound rules of a server node (with the current value); "Promote" of an
+  auto-restricted device; the access requests; "Confirm the OIDC device"),
   **Users** (disable, enable, remove),
   **Groups** (the users of a group; "Add a group"), **Policy**, **Certificates** (the earliest
   end first), **Audit** (24 hours; the retention) and **Changes** (the proposals; a halted staged rollout and
@@ -220,7 +220,9 @@ The pages:
   (refer to [The debug mode](admin/debug.md)).
 - **Advanced** (behind a warning): the server nodes (make a voter or a non-voter, relay, credential
   node, new keys, remove, add a node with its `MGN1:` request), the cluster (voter management and target, max staleness,
-  OTLP export, the recommendation, server nodes as gateways and exit nodes, the agreement of a second node), the
+  OTLP export, the recommendation, server nodes as gateways and exit nodes, the view of the connected devices, the
+  agreement of a second node, the requirement of the entitlements; each switch shows its current value and a button
+  for the other value), the
   authentication (methods, the step-up of critical changes, a step-up for each change set) and the device features
   (quota, grace period, hold, enable at once; refer to [Server nodes](admin/server-nodes.md#device-features)), and the
   unmanaged devices (the gate, add with the public key in PEM, renew, issue after an approval; the result has

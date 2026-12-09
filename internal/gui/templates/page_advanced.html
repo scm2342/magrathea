@@ -18,7 +18,7 @@ with <code>-root-key</code>; the key file stays offline.</p>{{end}}
   <td>{{.Name}}{{if .Leader}} (leader){{end}}</td><td>{{.Role}}</td><td>{{.Raft}}</td><td>{{.Version}}</td>
   <td>{{if .Credentials}}yes{{else}}no{{end}}</td><td>{{if .Relay}}yes{{else}}no{{end}}</td><td>{{.Groups}}</td>
   <td class="actions"><details><summary>Actions<span class="sr"> for {{.Name}}</span></summary><div class="panel">
-    <p class="dim">API: {{.Endpoints}}. Groups and strict outbound: the page Devices.</p>
+    <p class="dim">API: {{.Endpoints}}. Strict outbound: {{if .Strict}}on{{else}}off{{end}}. Groups and strict outbound: the page Devices.</p>
     {{if eq .Role "voter"}}<form method="post" action="{{base}}/advanced/nodes/{{.ID}}/demote"><button type="submit" class="secondary">Make a non-voter …</button></form>
     {{else}}<form method="post" action="{{base}}/advanced/nodes/{{.ID}}/promote"><button type="submit">Make a voter …</button></form>{{end}}
     <form method="post" action="{{base}}/advanced/nodes/{{.ID}}/relay"><input type="hidden" name="on" value="{{if .Relay}}off{{else}}on{{end}}"><button type="submit" class="secondary">Relay {{if .Relay}}off{{else}}on{{end}} …</button></form>
@@ -52,12 +52,16 @@ with <code>-root-key</code>; the key file stays offline.</p>{{end}}
   <p>Server nodes as gateways and exit nodes: {{if .NodeRouting}}on{{else}}off{{end}}.</p><button type="submit" class="secondary">Turn {{if .NodeRouting}}off{{else}}on{{end}} …</button></form>
 <form method="post" action="{{base}}/advanced/cluster/presence"><input type="hidden" name="on" value="{{if .Presence}}off{{else}}on{{end}}">
   <p>The view of the connected devices (the devices list shows "online via" and "seen … ago"): {{if .Presence}}on{{else}}off{{end}}.</p><button type="submit" class="secondary">Turn {{if .Presence}}off{{else}}on{{end}} …</button></form>
-<form method="post" action="{{base}}/advanced/cluster/agreement" class="inline"><p>The agreement of a second node on the configurations of the devices:</p>
-  <select name="on"><option>on</option><option>off</option></select><button type="submit" class="secondary">Set …</button></form>
+{{if .Switches}}<form method="post" action="{{base}}/advanced/cluster/agreement"><input type="hidden" name="on" value="{{if .Agreement}}off{{else}}on{{end}}">
+  <p>The agreement of a second node on the configurations of the devices: {{if .Agreement}}on{{else}}off{{end}}.</p><button type="submit" class="secondary">Turn {{if .Agreement}}off{{else}}on{{end}} …</button></form>
+{{else}}<form method="post" action="{{base}}/advanced/cluster/agreement" class="inline"><p>The agreement of a second node on the configurations of the devices:</p>
+  <select name="on" required aria-label="the agreement of a second node"><option value="">(choose)</option><option>on</option><option>off</option></select><button type="submit" class="secondary">Set …</button></form>{{end}}
 <form method="post" action="{{base}}/advanced/cluster/credential-roles" class="inline"><p>The credential nodes in the manifest that the voters sign: the edge then accepts only them. One time after the update; the warnings above tell when it is necessary.</p>
   <button type="submit" class="secondary">Credential nodes in the manifest …</button></form>
-<form method="post" action="{{base}}/advanced/cluster/entitlements" class="inline"><p>The signers issue only with an entitlement that a majority of the voters signed (it protects with 2 or more voters).</p>
-  <select name="on"><option>on</option><option>off</option></select><button type="submit" class="secondary">Set …</button></form>
+{{if .Switches}}<form method="post" action="{{base}}/advanced/cluster/entitlements"><input type="hidden" name="on" value="{{if .Entitlements}}off{{else}}on{{end}}">
+  <p>The signers issue only with an entitlement that a majority of the voters signed (it protects with 2 or more voters): {{if .Entitlements}}on{{else}}off{{end}}.</p><button type="submit" class="secondary">Turn {{if .Entitlements}}off{{else}}on{{end}} …</button></form>
+{{else}}<form method="post" action="{{base}}/advanced/cluster/entitlements" class="inline"><p>The signers issue only with an entitlement that a majority of the voters signed (it protects with 2 or more voters):</p>
+  <select name="on" required aria-label="the requirement of the entitlements"><option value="">(choose)</option><option>on</option><option>off</option></select><button type="submit" class="secondary">Set …</button></form>{{end}}
 
 <h2>Authentication</h2>
 <form method="post" action="{{base}}/advanced/auth" class="panel">
