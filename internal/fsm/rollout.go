@@ -136,7 +136,7 @@ const (
 )
 
 // rolloutMayEnd checks the end of a rollout as done with the gate check/fixes-0.39.2 (S-180): no canary reported a
-// failure, and the time of the seal is after the waiting time (all canaries healthy) or after the maximum time.
+// failure, and the time is after the waiting time (all canaries healthy) or after the maximum time.
 func rolloutMayEnd(ctx context.Context, a *apply, networkID string, start uint64) error {
 	var started int64
 	var canaries string
@@ -149,7 +149,14 @@ func rolloutMayEnd(ctx context.Context, a *apply, networkID string, start uint64
 		WHERE start_index = ?`, start).Scan(&ok, &failed); err != nil {
 		return err
 	}
-	elapsed := a.env.GetSubmittedMs() - started
+	// S-195 (SR-2026-12-09): the seal of one node can be up to the tolerance ahead (as long as the canary phase): count
+	// with the time of the state (a majority of the nodes, S-177), or the seal minus the tolerance when the state time
+	// is older (a quiet cluster: the end comes at most one tolerance later).
+	now := a.env.GetSubmittedMs()
+	if a.sealed {
+		now = max(a.hwm, now-timeToleranceMs)
+	}
+	elapsed := now - started
 	n := len(strings.Split(canaries, "\n"))
 	if canaries == "" {
 		n = 0

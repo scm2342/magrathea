@@ -98,7 +98,7 @@ func TestTelemetryExport(t *testing.T) {
 }
 
 // TestEndRolloutWithFailedCanary (S-180): a node ends a rollout as done only without a failed canary and after the
-// times of the canary phase (by the time of the seal).
+// times of the canary phase (by the time of the state, S-195).
 func TestEndRolloutWithFailedCanary(t *testing.T) {
 	n := newAdminNet(t)
 	n.enableAll()
@@ -146,10 +146,19 @@ func TestEndRolloutWithFailedCanary(t *testing.T) {
 	for _, c := range cs {
 		mustApply(t, n.apply(report(c, true)))
 	}
-	mustApply(t, n.apply(at(end("done"), n.now+3*60_000)))
+	// S-195: the time of the state counts (here one node: the seals of its entries before the end), not the seal of
+	// the end.
+	later := func(d int64) {
+		n.now += d
+		mustApply(t, n.apply(report(cs[0], true)))
+	}
+	later(3 * 60_000)
+	mustApply(t, n.apply(end("done")))
 	policy(24)
 	cs = rollout()
 	mustApply(t, n.apply(report(cs[0], true)))
-	wantReject(t, n.apply(at(end("done"), n.now+5*60_000)), "canaries are healthy after")
-	mustApply(t, n.apply(at(end("done"), n.now+11*60_000)))
+	later(5 * 60_000)
+	wantReject(t, n.apply(end("done")), "canaries are healthy after")
+	later(6 * 60_000)
+	mustApply(t, n.apply(end("done")))
 }

@@ -34,6 +34,9 @@ state of the server nodes automatically; an older binary refuses a newer state.
   admin access list` shows them.
 - MCP shows the limits of a debug grant, the generated documents, the end of display, the session of an admin, and the
   documents of an access request.
+- The fixes of the security round SR-2026-12-09: one server node can no longer end a staged rollout before its canary
+  phase (the time of the state counts; in a quiet cluster the end can come up to 10 minutes later), nor sign another
+  network document than the file of the admin, nor keep a debug grant that the user withdrew.
 - An admin can end the debug session of each device (`magrathea admin debug session <device> off`); before, only the
   user ended the session of a device of a user.
 - A proposal can be removed: the author can withdraw the own proposal (`magrathea change reject <ID>`), and an owner

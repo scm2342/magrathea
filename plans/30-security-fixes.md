@@ -1539,9 +1539,11 @@ minor release (§6). Decision by the agent (auto mode, SR-2026-12-09), question 
   the fields of versions 1 and 2 only with `check/config-document`. Tests: the fsm tests without the gate. Done:
   `applyRecordAccessRequest` and the server (`FeatureConsentTypes`), `attachDocument`. Tests:
   `TestAccessRequestEnrollWithoutGate`, `TestDocumentFieldsWithoutGate`.
-- [ ] S-195 (medium, P-A, A6): the fix of S-180 does not hold: `rolloutMayEnd` measures the canary phase with the seal
+- [x] S-195 (medium, P-A, A6): the fix of S-180 does not hold: `rolloutMayEnd` measures the canary phase with the seal
   time of one node, and the longest canary phase (10 minutes) equals the tolerance of a seal ahead. Fix: the time of
-  the state (`a.hwm`, S-177) for the canary phase. Tests: `TestSRRolloutDoneAtOnce` of the round.
+  the state (`a.hwm`, S-177) for the canary phase. Tests: `TestSRRolloutDoneAtOnce` of the round. Done:
+  `rolloutMayEnd` counts with the larger of the time of the state and the seal minus the tolerance (a quiet cluster
+  ends at most one tolerance later). Tests: `TestRolloutDoneSealAhead`, `TestEndRolloutWithFailedCanary`.
 - [ ] S-196 (medium, P-A, A5): `DeleteGroup` leaves the exit offers and the group settings of the group; from then on
   each export, plan and document change set of the types `exits` and `settings` fails, and no operation can remove
   the rows. Fix: `DeleteGroup` deletes them (with a gate), and the export skips a row of a deleted group. Tests:
