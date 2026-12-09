@@ -47,11 +47,23 @@ var proposerProcedures = map[string]bool{
 	apiv1connect.ConfigServiceWithdrawProcedure:    true,
 }
 
-// The limits of a proposer on each node (plan 43 §6.5): 60 calls in an hour, of which 12 proposals.
+// The limits of a proposer on each node (plan 43 §6.5): 60 calls in an hour, of which 12 proposals. The polls of the
+// state of a proposal have their own bucket (S-234, SR-2026-12-09b): 120 in an hour, so that a CI job that waits
+// (`config propose -wait` polls each minute) does not stop the other calls.
 var (
 	proposerCalls    = &ratelimit.Bucket{Burst: 60, Every: time.Minute}
 	proposerProposes = &ratelimit.Bucket{Burst: 12, Every: 5 * time.Minute}
+	proposerPolls    = &ratelimit.Bucket{Burst: 20, Every: 30 * time.Second}
 )
+
+// limitPoll applies the limit of the polls of a proposer.
+func (s *Server) limitPoll(p *proposerCaller) error {
+	if wait := proposerPolls.Allow(p.id, s.cfg.Now()); wait > 0 {
+		s.metrics.limited.WithLabelValues("proposer").Inc()
+		return tooMany(wait)
+	}
+	return nil
+}
 
 // lookupProposer finds the active proposer with the key ID (a signed request without a device).
 func (s *Server) lookupProposer(ctx context.Context, id sign.KeyID) (*proposerCaller, sign.PublicKey, error) {
@@ -104,7 +116,7 @@ func (c *configService) GetProposal(ctx context.Context, req *connect.Request[ap
 	s := c.s
 	var author, proposer string
 	if p := proposerFrom(ctx); p != nil {
-		if err := s.limitProposer(p, false); err != nil {
+		if err := s.limitPoll(p); err != nil {
 			return nil, err
 		}
 		proposer = p.id

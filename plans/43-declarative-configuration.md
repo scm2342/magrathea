@@ -357,7 +357,8 @@ A change set in conflict does not count in the limit of open proposals (§6.5).
 Technical defaults (decided by the agent, 2026-12-04):
 
 - On each node, for each proposer: at most 60 calls of `ConfigService` in an hour, of which at most 12 `Propose`
-  (`internal/ratelimit`). An answer over the limit is `ResourceExhausted` with the time to wait.
+  (`internal/ratelimit`). An answer over the limit is `ResourceExhausted` with the time to wait. `GetProposal` has
+  its own limit: 120 calls in an hour (burst 20); `config propose -wait` of a proposer polls each minute (S-234).
 - In the state machine: at most 3 open proposals of a proposer on the current base revision; the next proposal is
   refused with the hint `-replace`.
 - A change set of a proposer expires after 7 days (as each proposal).

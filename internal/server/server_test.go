@@ -2317,3 +2317,27 @@ func TestProposerPlanPrivacy(t *testing.T) {
 		t.Errorf("no drift: %v", p.GetDrift())
 	}
 }
+
+// TestProposerPollLimit (S-234, SR-2026-12-09b): the polls of the state of a proposal have their own bucket: a CI job
+// that waits does not use up the limit of the other calls of the proposer. The polls have a limit too.
+func TestProposerPollLimit(t *testing.T) {
+	e := newEnv(t, time.Second)
+	ctx := context.Background()
+	if err := e.srv.ReportVersion(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	pctx := context.WithValue(ctx, proposerKey{}, &proposerCaller{id: mustID(ids.Proposer), name: "ci",
+		types: []string{"groups"}})
+	c := &configService{e.srv}
+	limited := false
+	for i := 0; i < 200 && !limited; i++ {
+		_, err := c.GetProposal(pctx, connect.NewRequest(&apiv1.GetProposalRequest{ChangeSetId: mustID(ids.ChangeSet)}))
+		limited = connect.CodeOf(err) == connect.CodeResourceExhausted
+	}
+	if !limited {
+		t.Error("the polls have no limit")
+	}
+	if _, err := c.Export(pctx, connect.NewRequest(&apiv1.ExportRequest{Types: []string{"groups"}})); err != nil {
+		t.Errorf("an export after the polls: %v", err)
+	}
+}

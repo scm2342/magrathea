@@ -329,6 +329,10 @@ func configPropose(st *clientCtx, fail func(io.Writer, error) int) func(*flag.Fl
 // (5).
 func waitChangeSet(ctx context.Context, c *admin.Client, id string, d time.Duration, stdout io.Writer) int {
 	end := time.Now().Add(d)
+	every := 5 * time.Second
+	if c.Proposer() != "" {
+		every = time.Minute // S-234: a proposer has a limit of its polls on each node
+	}
 	for {
 		g, err := c.ProposalState(ctx, id) // ConfigService: also for a proposer
 		if err == nil {
@@ -351,7 +355,7 @@ func waitChangeSet(ctx context.Context, c *admin.Client, id string, d time.Durat
 		select {
 		case <-ctx.Done():
 			return 5
-		case <-time.After(5 * time.Second):
+		case <-time.After(min(every, time.Until(end)+time.Second)):
 		}
 	}
 }

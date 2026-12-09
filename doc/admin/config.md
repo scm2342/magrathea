@@ -124,7 +124,8 @@ magrathea config withdraw <change set ID>
   step-up for this change set, at each risk class (`magrathea change approve <ID>`). Four-eyes counts humans only:
   a high or critical change set of a proposer needs two different owners or admins when the network has two or more.
 - **The limits** on each server node: 60 calls of a proposer in an hour, of which 12 proposals; at most 3 open
-  proposals of a proposer on one revision (then `-replace`).
+  proposals of a proposer on one revision (then `-replace`). The state of a proposal has its own limit (120 reads in
+  an hour): `-wait` of a proposer reads the state each minute.
 - The review names the proposer as the author, with the user who made it, and the hash and the object types of the
   document: `magrathea change show`, the TUI, the page Changes of the web GUI and the Android app.
 - In the web GUI, the page **Configuration** (group Advanced) lists the proposers, creates one (the result shows the

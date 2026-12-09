@@ -1704,9 +1704,10 @@ into 0.40 on `main` (§6). Decision by the agent (auto mode, SR-2026-12-09b), qu
   scopes has no proposers of `-only`. Fix: the titles and notes.
 - [ ] S-233 (low, P-I): `consent backup-key show` prints the recipient and the challenge without `textsafe`. Fix:
   clean the recipient; print only an age armor.
-- [ ] S-234 (medium, P-A, A10): `config propose -wait` of a proposer polls each 5 seconds and uses up the limit of the
-  proposer; its other calls fail. Fix: the poll of a proposer each minute, and `GetProposal` has its own bucket.
-  Tests: the limits.
+- [x] S-234 (medium, P-A, A10): `config propose -wait` of a proposer polls each 5 seconds and uses up the limit of the
+  proposer; its other calls fail. Fix: the poll of a proposer each minute, and `GetProposal` has its own bucket. Tests:
+  the limits. Done: GetProposal of a proposer has its own bucket (120 in an hour, burst 20); config propose -wait of a
+  proposer polls each minute; plan 43 and doc/admin/config.md. Tests: TestProposerPollLimit.
 - [ ] S-235 (medium, P-DOC): the runbook of a stolen proposer token and the rotation of a token lock a type that is
   managed with `-only`, and `manage` or `unmanage` are then refused; the expiry does the same. Fix: `SetManagedScopes`
   checks only the proposers that a scope adds; the runbook and the docs give the order; the status warns. Tests: a
