@@ -7,9 +7,20 @@
   <dt>Device</dt><dd>{{.DeviceName}} <span class="dim">({{.DeviceId}})</span></dd>
   <dt>Network</dt><dd>{{.NetworkName}}</dd>
   <dt>State</dt><dd><span class="badge {{stateClass .DeviceState}}">{{.DeviceState}}</span></dd>
+  <dt>Connection</dt><dd>{{if .DisconnectedMs}}<span class="badge b-err">disconnected</span> by {{.DisconnectedBy}} at {{time .DisconnectedMs}}{{else}}<span class="badge b-ok">connected</span>{{end}}</dd>
   <dt>Settings</dt><dd>{{if .CustomSettings}}custom (the advanced mode or your values; <code>magrathea settings</code>){{else}}as the admin set them{{end}}</dd>
 </dl>
 </section>
+{{if or .DisconnectedMs .DisconnectPermitted}}
+<section class="card" aria-labelledby="h-connection">
+<h2 id="h-connection">Connection</h2>
+{{if .DisconnectedMs}}<p>Disconnected by {{.DisconnectedBy}} at {{time .DisconnectedMs}}: Nebula does not run, and the
+agent does not contact the network.</p>
+<form method="post" action="{{base}}/device/connection" class="inline local"><input type="hidden" name="connected" value="on"><button type="submit">Connect</button></form>
+{{else}}<p>Connected. A disconnect stops Nebula until you connect again (also after a reboot).</p>
+<form method="post" action="{{base}}/device/connection" class="inline local"><input type="hidden" name="connected" value="off"><button type="submit" class="secondary">Disconnect</button></form>{{end}}
+</section>
+{{end}}
 {{end}}
 {{range .Updates}}<p class="warn">{{.}}</p>{{end}}
 <div class="cards">
@@ -45,16 +56,6 @@
 </section>
 {{end}}
 </div>
-{{with .Status}}{{if or .DisconnectedMs .DisconnectPermitted}}
-<section class="card" aria-labelledby="h-connection">
-<h2 id="h-connection">Connection</h2>
-{{if .DisconnectedMs}}<p>Disconnected by {{.DisconnectedBy}} at {{time .DisconnectedMs}}: Nebula does not run, and the
-agent does not contact the network.</p>
-<form method="post" action="{{base}}/device/connection" class="inline local"><input type="hidden" name="connected" value="on"><button type="submit">Connect</button></form>
-{{else}}<p>Connected. A disconnect stops Nebula until you connect again (also after a reboot).</p>
-<form method="post" action="{{base}}/device/connection" class="inline local"><input type="hidden" name="connected" value="off"><button type="submit" class="secondary">Disconnect</button></form>{{end}}
-</section>
-{{end}}{{end}}
 <section class="card" aria-labelledby="h-nebula">
 <h2 id="h-nebula">Nebula</h2>
 {{with .Status}}
