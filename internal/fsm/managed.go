@@ -47,6 +47,17 @@ func (c *changeSet) setManagedScopes(ctx context.Context, o *raftv1.SetManagedSc
 	if c.proposer {
 		return reject("SetManagedScopes: a proposer can not change the managed scopes")
 	}
+	// S-235 (SR-2026-12-09b): only a proposer that a scope adds must be active. A revoked or expired proposer that is
+	// already in a scope does not lock the scopes: the owner can remove it, or the scope.
+	cur, err := ManagedScopes(ctx, c.tx, c.net.id)
+	if err != nil {
+		return err
+	}
+	had := func(t, id string) bool {
+		return slices.ContainsFunc(cur, func(s *raftv1.ManagedScope) bool {
+			return s.GetType() == t && slices.Contains(s.GetProposerIds(), id)
+		})
+	}
 	last := ""
 	for _, s := range o.GetScopes() {
 		if !slices.Contains(netdoc.Types, s.GetType()) {
@@ -57,6 +68,9 @@ func (c *changeSet) setManagedScopes(ctx context.Context, o *raftv1.SetManagedSc
 		}
 		last = s.GetType()
 		for _, id := range s.GetProposerIds() {
+			if had(s.GetType(), id) {
+				continue
+			}
 			if _, err := loadProposer(ctx, c.tx, c.net.id, id, c.now); err != nil {
 				return err
 			}

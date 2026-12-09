@@ -270,6 +270,9 @@ Signs: proposals with an origin that nobody knows (`config: …`), from a propos
 3. `magrathea config status`: check the drift of the types of the proposer; the token could read their export
    (the policy, the groups, the logins of the members, the DNS names).
 4. Make a new proposer (`admin proposer create`) and give its token to the CI.
+5. When a managed scope has the old proposer (`-only`; `magrathea config status` warns), only break-glass changes
+   the type: replace the proposer in the scope with `magrathea config manage -only <new proposer> <type>`
+   (critical), or remove the scope with `magrathea config unmanage <type>`.
 
 ## A backup is missing on the target
 

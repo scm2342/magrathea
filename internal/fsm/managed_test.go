@@ -89,4 +89,14 @@ func TestManagedScopes(t *testing.T) {
 	if n.state(id) != "applied" {
 		t.Fatalf("a document of the listed proposer: %s", n.state(id))
 	}
+
+	// S-235 (SR-2026-12-09b): a revoked proposer in a scope does not lock the scopes: the owner removes it or the
+	// scope; a new scope with a revoked proposer is refused.
+	mustApply(t, n.apply(n.changeSetV2(n.owner, ops(&raftv1.RevokeProposer{ProposerId: ci.id}), v2{stepUp: true})))
+	wantPreviewReject(t, n, n.owner, ops(&raftv1.SetManagedScopes{Scopes: []*raftv1.ManagedScope{
+		{Type: netdoc.TypeDNS, ProposerIds: []string{ci.id}}, {Type: netdoc.TypeGroups, ProposerIds: []string{ci.id}}}}),
+		"revoked")
+	mustApply(t, n.apply(n.changeSetV2(n.owner, ops(&raftv1.SetManagedScopes{Scopes: []*raftv1.ManagedScope{
+		{Type: netdoc.TypeDNS, ProposerIds: []string{ci.id}}, {Type: netdoc.TypeGroups}}}), v2{stepUp: true})))
+	mustApply(t, n.apply(n.changeSetV2(n.owner, ops(&raftv1.SetManagedScopes{}), v2{stepUp: true})))
 }

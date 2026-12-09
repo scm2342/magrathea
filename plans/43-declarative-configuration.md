@@ -381,6 +381,8 @@ Technical defaults (decided by the agent, 2026-12-04):
   types of §2.2 as **managed**. Optional: for each type, a list of proposers (`-only`).
 - In a managed object type, the state machine accepts an operation only in a **change set with a document** whose
   object types include that type (§8.3). With `-only`, the author must also be one of the listed proposers.
+  `SetManagedScopes` accepts only active proposers that a scope adds; a revoked or expired proposer that is already
+  in a scope stays possible, so that the owner can replace it or remove the scope (S-235). `config status` warns.
 - Each other change set with an operation of a managed type is refused, with the reason "the object type dns is
   managed by a file: change the file, or use break-glass". The state machine on each node enforces it (ADR-0014); a
   frontend only shows the reason earlier.

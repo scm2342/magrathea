@@ -100,7 +100,8 @@ magrathea admin proposer revoke ci                                         # low
 
 - The token (`MGP1:…`) is a secret: it has the key of the proposer, the network, its fingerprint and the API of the
   server nodes. Keep it in the store of secrets of the CI. The state of the network has only the public key. A new
-  token is a new proposer: make a new one, then revoke the old one.
+  token is a new proposer: make a new one, put it into the managed scopes of `-only` (`config manage -only`), then
+  revoke the old one.
 - `-types` are the object types that it proposes. `-expires` ends it (default 90 days, at most 365 days).
 - The token works when the change set of `create` is applied (critical: with two or more owners or admins, a second
   person approves).
@@ -147,6 +148,9 @@ magrathea config status                            # also the managed types
   the offline root applies it (`magrathea change approve -root-key <file> <ID>`, refer to
   [Changes and audit](changes.md)). Withdraw it with `magrathea change reject <ID>`.
 - With `-only`, only the documents of the listed proposers change the type: a document of a human waits too.
+- When a proposer of `-only` is revoked or expired (also at the rotation of a token), only break-glass changes the
+  type. `magrathea config status` warns. Replace the proposer in the scope: `magrathea config manage -only <new
+  proposer> <type>`, or remove the scope with `config unmanage`. A new scope accepts only active proposers.
 - In the web GUI, the page **Configuration** sets the managed types (a check box for each type, and the names of the
   proposers of `-only`). The pages of a managed type (for example DNS or Policy) show "Managed by a file".
 - Events stay possible in a managed type: a revocation, a removed user, an enrollment. They show as drift.

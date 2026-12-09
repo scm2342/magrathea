@@ -1708,10 +1708,12 @@ into 0.40 on `main` (§6). Decision by the agent (auto mode, SR-2026-12-09b), qu
   proposer; its other calls fail. Fix: the poll of a proposer each minute, and `GetProposal` has its own bucket. Tests:
   the limits. Done: GetProposal of a proposer has its own bucket (120 in an hour, burst 20); config propose -wait of a
   proposer polls each minute; plan 43 and doc/admin/config.md. Tests: TestProposerPollLimit.
-- [ ] S-235 (medium, P-DOC): the runbook of a stolen proposer token and the rotation of a token lock a type that is
+- [x] S-235 (medium, P-DOC): the runbook of a stolen proposer token and the rotation of a token lock a type that is
   managed with `-only`, and `manage` or `unmanage` are then refused; the expiry does the same. Fix: `SetManagedScopes`
   checks only the proposers that a scope adds; the runbook and the docs give the order; the status warns. Tests: a
-  revoked proposer in a scope.
+  revoked proposer in a scope. Done: SetManagedScopes checks only the proposers that a scope adds; config status warns
+  about a revoked or expired proposer of -only; the runbook and doc/admin/config.md give the order. Tests:
+  TestManagedScopes (a revoked proposer in a scope).
 - [ ] S-236 (low, P-DOC): the example of the access review fails (the CLI needs a text file). Fix: the CLI knows the
   type as generated.
 - [ ] S-237 (low, P-DOC): the example `-code 12345678` is not a verification code (`XXXX-XXXX`). Fix: the example and a

@@ -148,6 +148,7 @@ func configCommand() *command {
 						}
 						fmt.Fprintf(x.stdout, "%s: managed by a file%s\n", textsafe.Clean(m.GetType()), only)
 					}
+					writeScopeWarnings(st.ctx, st.c, x.stdout, r.GetManaged())
 					return 0
 				}
 			}),
@@ -321,6 +322,32 @@ func configPropose(st *clientCtx, fail func(io.Writer, error) int) func(*flag.Fl
 				return 0
 			}
 			return waitChangeSet(ctx, c, id, *wait, x.stdout)
+		}
+	}
+}
+
+// writeScopeWarnings warns about a proposer of -only that is revoked or expired (S-235, SR-2026-12-09b): then only
+// break-glass changes the type. Without the role to list the proposers, it says nothing.
+func writeScopeWarnings(ctx context.Context, c *admin.Client, w io.Writer, scopes []*raftv1.ManagedScope) {
+	var ps []*apiv1.Proposer
+	loaded := false
+	now := time.Now().UnixMilli()
+	for _, m := range scopes {
+		for _, id := range m.GetProposerIds() {
+			if !loaded {
+				var err error
+				if ps, err = c.Proposers(ctx); err != nil {
+					return
+				}
+				loaded = true
+			}
+			i := slices.IndexFunc(ps, func(p *apiv1.Proposer) bool { return p.GetId() == id })
+			if i >= 0 && ps[i].GetRevokedMs() == 0 && ps[i].GetExpiresMs() > now {
+				continue
+			}
+			fmt.Fprintf(w, "Warning: the proposer %s of %s is revoked or expired: only break-glass changes the type. "+
+				"Replace it: magrathea config manage -only <new proposer> %s\n", textsafe.Clean(id),
+				textsafe.Clean(m.GetType()), textsafe.Clean(m.GetType()))
 		}
 	}
 }
