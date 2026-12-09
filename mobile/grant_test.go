@@ -12,7 +12,7 @@ import (
 func TestDebugNotices(t *testing.T) {
 	until := time.Now().Add(time.Hour).UnixMilli()
 	got := DebugNotices(`{"debugAdminUntilMs":"` + strconv.FormatInt(until, 10) + `"}`)
-	if !strings.HasPrefix(got, "an admin started a debug session on this device until ") || strings.Contains(got, "magrathea") {
+	if !strings.HasPrefix(got, "An admin started a debug session on this device until ") || strings.Contains(got, "magrathea") {
 		t.Errorf("the notice: %q", got)
 	}
 	if DebugNotices(`{}`) != "" || DebugNotices("not json") != "" {

@@ -333,7 +333,8 @@ func IdleNotices(statusJSON string) string {
 	if protojson.Unmarshal([]byte(statusJSON), st) != nil {
 		return ""
 	}
-	return strings.Join(admin.IdleNotices(st, time.Now()), "\n")
+	return appLines(admin.IdleNotices(st, time.Now()), " (magrathea login, the TUI, the web GUI or the app)",
+		" (magrathea admin device confirm-idle)")
 }
 
 // CloseTunnel closes the tunnel to the peer (a name or an overlay address); the next packet builds it again, direct or
