@@ -1688,9 +1688,11 @@ into 0.40 on `main` (§6). Decision by the agent (auto mode, SR-2026-12-09b), qu
   (`Effects.guard`). Tests: `SetRoot` is not a guard. Done: Effects.guard (from Review.Guard); GuardOf reads it;
   ReviewLines shows it; the CLI shows the guard at the proposal of a direct change. Tests: TestGuardOf,
   TestApproveGuarded.
-- [ ] S-229 (medium, P-CRYPTO, A6): the proposer client checks only the first manifest and then uses the pins of the
+- [x] S-229 (medium, P-CRYPTO, A6): the proposer client checks only the first manifest and then uses the pins of the
   token: a removed node stays trusted for the life of the token. Fix: the client checks the whole chain and uses only
-  the targets whose pins are in the current manifest. Tests: a pin that the current manifest does not have.
+  the targets whose pins are in the current manifest. Tests: a pin that the current manifest does not have. Done:
+  NewProposerClient appends all manifests and keeps only the targets of the current manifest with its pins
+  (proposerTargets). Tests: TestProposerTargets, TestProposerAPI.
 - [ ] S-230 (medium, P-PRIV, A1): `ConfigService.Plan` gives a proposer the effects with the names of the devices and
   the logins of the drift. Fix: a proposer gets the lines of its types and the risk, without device names and logins.
   Tests: the plan of a proposer.

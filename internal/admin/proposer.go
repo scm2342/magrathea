@@ -151,6 +151,7 @@ func (p *proposerDevice) CredentialKey(context.Context) (*[32]byte, error) { ret
 // fingerprint of the token first (TLS with the pins of the token).
 func NewProposerClient(ctx context.Context, tok *apiv1.ProposerToken) (*Client, error) {
 	var lastErr error
+	var targets []*apiv1.ProposerTarget
 	verified := false
 	for _, t := range tok.GetTargets() {
 		c := apiv1connect.NewEnrollServiceClient(apiclient.New(t.GetPins(), nil, ""), t.GetBase())
@@ -168,17 +169,43 @@ func NewProposerClient(ctx context.Context, tok *apiv1.ProposerToken) (*Client, 
 		if err != nil {
 			return nil, fmt.Errorf("admin: the manifests of the network of the token: %w", err)
 		}
+		// S-229 (SR-2026-12-09b): the whole chain; then only the nodes of the current manifest, with its pins.
+		for _, m := range ms[1:] {
+			if err := chain.Append(m); err != nil {
+				return nil, fmt.Errorf("admin: the manifests of the network of the token: %w", err)
+			}
+		}
 		if chain.Current().GetNetworkId() != tok.GetNetworkId() {
 			return nil, errors.New("admin: the token names another network than its fingerprint")
 		}
+		targets = proposerTargets(chain.Current(), tok.GetTargets())
 		verified = true
 		break
 	}
 	if !verified {
 		return nil, fmt.Errorf("admin: no server node of the token answered: %v", lastErr)
 	}
-	dev := &proposerDevice{tok: tok, signer: sign.NewEd25519Signer(ed25519.NewKeyFromSeed(tok.GetSeed()))}
+	if len(targets) == 0 {
+		return nil, errors.New("admin: no server node of the token is in the current manifest: make a new token")
+	}
+	use := proto.Clone(tok).(*apiv1.ProposerToken)
+	use.Targets = targets
+	dev := &proposerDevice{tok: use, signer: sign.NewEd25519Signer(ed25519.NewKeyFromSeed(tok.GetSeed()))}
 	return &Client{dev: dev, networkID: tok.GetNetworkId(), proposerID: tok.GetProposerId(), Now: time.Now}, nil
+}
+
+// proposerTargets are the targets of the token whose node is in the manifest, with the pin of the manifest (S-229): a
+// removed node, or a pin of the token that the manifest does not have, is not trusted.
+func proposerTargets(m *signv1.Manifest, targets []*apiv1.ProposerTarget) []*apiv1.ProposerTarget {
+	var out []*apiv1.ProposerTarget
+	for _, t := range targets {
+		for _, n := range m.GetNodes() {
+			if n.GetId() == t.GetNodeId() && len(n.GetTlsSpkiHash()) > 0 {
+				out = append(out, &apiv1.ProposerTarget{NodeId: t.GetNodeId(), Base: t.GetBase(), Pins: [][]byte{n.GetTlsSpkiHash()}})
+			}
+		}
+	}
+	return out
 }
 
 // Proposer is the ID of the proposer of the client ("": a user).
