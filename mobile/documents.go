@@ -91,7 +91,7 @@ func DocumentNotices(statusJSON string) string {
 	return strings.Join(lines, "\n")
 }
 
-// DebugNotices is the session of an admin under the debug grant of this phone (release 0.40, plan 47 §6.1): one line,
+// DebugNotices is the session of an admin under the debug grant of this phone (release 0.40, plan 47, section 6.1): one line,
 // without the name of the admin; empty: none.
 func DebugNotices(statusJSON string) string {
 	st := &localv1.GetStatusResponse{}

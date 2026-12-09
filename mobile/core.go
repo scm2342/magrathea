@@ -392,7 +392,7 @@ func (c *Core) SetDebugMCPAlways(on bool) error {
 	return c.setDebug(&localv1.SetDebugRequest{McpAlways: map[bool]string{true: "on", false: "off"}[on]})
 }
 
-// Grants returns the debug grants of this phone with their texts (release 0.40, plan 47 §6.1; JSON of
+// Grants returns the debug grants of this phone with their texts (release 0.40, plan 47, section 6.1; JSON of
 // magrathea.local.v1.ListGrantsResponse): the agent checks the hash and the text of the limits.
 func (c *Core) Grants() (string, error) {
 	c.mu.Lock()
