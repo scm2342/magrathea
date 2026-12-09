@@ -142,11 +142,12 @@ seconds. It has no actions: the actions are on the other pages.
 
 The pages:
 
-- **This device**: the device, its certificates, DNS, the exit node (with the selection), the debug mode (on with
-  the duration, the scopes and MCP; off; the queries; a session of an admin under the debug grant with "End now"; the
-  page "The debug grant of the network" to read, accept or withdraw it) and the Nebula tunnels with their path (direct
-  or through a relay), the card "Connection" with "Connect" or "Disconnect", and the card "Forget
-  network". The page updates every 5 seconds.
+- **This device**: at the top the device, its state and the connection ("connected", or "disconnected" with who
+  disconnected it and when), then the card "Connection" with "Connect" or "Disconnect" (when the setting permits the
+  switch or the device is disconnected), its certificates, DNS, the exit node (with the selection), the debug mode
+  (on with the duration, the scopes and MCP; off; the queries; a session of an admin under the debug grant with "End
+  now"; the page "The debug grant of the network" to read, accept or withdraw it), the Nebula tunnels with their path
+  (direct or through a relay), and the card "Forget network". The page updates every 5 seconds.
 - **Log in** with the password and the TOTP code, a recovery code, or a passkey.
 - **Add a device**: the review, then the token as a QR code, as a join file to download, and as `MGJ1:` text (as in
   the TUI). A change that needs a step-up asks for the password and the TOTP code on the review page.

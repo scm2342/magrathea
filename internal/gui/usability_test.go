@@ -5,6 +5,8 @@ import (
 	"html"
 	"net/http"
 	"net/url"
+
+	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 	"regexp"
 	"strings"
 	"testing"
@@ -198,6 +200,36 @@ func TestRowToggleNames(t *testing.T) {
 		if b := e.req("GET", page, nil, nil).Body.String(); regexp.MustCompile(`<summary>(Actions|Details|Review)</summary>`).MatchString(b) {
 			t.Errorf("%s has a row toggle without the name of the row", page)
 		}
+	}
+}
+
+// TestConnectionInState: the card State at the top says connected or disconnected, also on a device that can not
+// disconnect; the card Connection with its button follows the card State.
+func TestConnectionInState(t *testing.T) {
+	e := newEnv(t)
+	e.login()
+	state := func() string {
+		b := e.req("GET", "/device", nil, nil).Body.String()
+		i := strings.Index(b, `aria-label="State"`)
+		j := strings.Index(b[max(i, 0):], "</section>")
+		if i < 0 || j < 0 {
+			t.Fatalf("no card State: %s", b)
+		}
+		return b[i : i+j]
+	}
+	if s := state(); !strings.Contains(s, `<dt>Connection</dt><dd><span class="badge b-ok">connected</span>`) {
+		t.Errorf("an always-on device: %s", s)
+	}
+	e.f.status = func(st *localv1.GetStatusResponse) {
+		st.DisconnectedMs, st.DisconnectedBy, st.NebulaRunning = 1_700_000_000_000, "alice", false
+	}
+	if s := state(); !strings.Contains(s, `<dt>Connection</dt><dd><span class="badge b-err">disconnected</span> by alice at`) {
+		t.Errorf("a disconnected device: %s", s)
+	}
+	b := e.req("GET", "/device", nil, nil).Body.String()
+	if i, j := strings.Index(b, `id="h-connection"`), strings.Index(b, `id="h-certs"`); i < 0 || i > j ||
+		strings.Count(b, `name="connected" value="on"`) != 1 {
+		t.Errorf("the card Connection is not after the card State, or it has more than one Connect: %s", b)
 	}
 }
 
