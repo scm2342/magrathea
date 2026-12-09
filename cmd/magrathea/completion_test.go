@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strings"
 	"testing"
+	"time"
 )
 
 type cmdPath struct {
@@ -422,6 +423,33 @@ func TestInterspersedFlags(t *testing.T) {
 		if !reflect.DeepEqual(got, c.want) || missing != c.missing || version != c.version {
 			t.Errorf("%q: args %q missing %v version %d", c.args, got, missing, version)
 		}
+	}
+}
+
+// TestDurationFlag: the duration flags of the admin commands accept days and Go durations, and print their
+// defaults short.
+func TestDurationFlag(t *testing.T) {
+	fs := flag.NewFlagSet("x", flag.ContinueOnError)
+	fs.SetOutput(&bytes.Buffer{})
+	d := durationFlag(fs, "valid", 24*time.Hour, "validity of the token")
+	for in, want := range map[string]time.Duration{"7d": 7 * 24 * time.Hour, "36h": 36 * time.Hour, "90m": 90 * time.Minute} {
+		if err := fs.Parse([]string{"-valid", in}); err != nil || *d != want {
+			t.Errorf("-valid %s: %v %v", in, *d, err)
+		}
+	}
+	if err := fs.Parse([]string{"-valid", "x"}); err == nil {
+		t.Error("-valid x: no error")
+	}
+	for d, want := range map[time.Duration]string{24 * time.Hour: "24h", 365 * 24 * time.Hour: "365d",
+		90 * time.Minute: "1h30m", 2 * time.Second: "2s", 4 * time.Hour: "4h", 0: "0s"} {
+		if got := shortDuration(d); got != want {
+			t.Errorf("shortDuration(%v) = %q, want %q", d, got, want)
+		}
+	}
+	var out, errb bytes.Buffer
+	if code := run([]string{"admin", "token", "create", "-h"}, &out, &errb); code != 0 ||
+		!strings.Contains(out.String(), "-valid duration") || !strings.Contains(out.String(), "(default 24h)") {
+		t.Errorf("admin token create -h: %d %q", code, out.String())
 	}
 }
 

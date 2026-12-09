@@ -25,7 +25,7 @@ func adminProposerCreate(noun, verb string) func(fs *flag.FlagSet, st *clientCtx
 	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 		name := fs.String("name", "", "the name of the proposer (a DNS label)")
 		types := fs.String("types", "", "the object types that it proposes, separated by commas: "+strings.Join(netdoc.Types, ", "))
-		expires := fs.Duration("expires", admin.DefaultProposerLife, "the proposer ends after this time (at most 8760h)")
+		expires := durationFlag(fs, "expires", admin.DefaultProposerLife, "the proposer ends after this time (at most 8760h)")
 		out := fs.String("out", "", "write the token to this `file` (mode 0600; default: the standard output)")
 		return func() error {
 			list := splitList(*types)

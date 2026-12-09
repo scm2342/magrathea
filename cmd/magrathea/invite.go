@@ -52,7 +52,7 @@ func adminInvite(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdI
 	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 		qr := fs.Bool("qr", false, "also show the QR code")
 		idp := fs.String("idp", "", "the IdP of the join descriptor (without an edge: necessary)")
-		valid := fs.Duration("valid", 365*24*time.Hour, "-idp: the validity of the join descriptor")
+		valid := durationFlag(fs, "valid", 365*24*time.Hour, "-idp: the validity of the join descriptor")
 		return func() error {
 			if fs.NArg() != 0 {
 				return errUsage

@@ -275,14 +275,14 @@ func adminDocumentPut(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x
 		file := fs.String("text-file", "", "a `file` with the text (plain text, at most 32 KiB; - for stdin)")
 		target := fs.String("target", "network", "network, group:<name>, or role:<role> (the attestation of a role)")
 		required := fs.Bool("required", false, "a missing acceptance restricts the devices after the grace period")
-		grace := fs.Duration("grace", consent.DefaultGrace, "the grace period (1 to 90 days, for example 168h)")
-		valid := fs.Duration("valid", 0, "an acceptance ends after this time (0: no end; at most 3 years, a grant 365 days); "+
+		grace := durationFlag(fs, "grace", consent.DefaultGrace, "the grace period (1 to 90 days)")
+		valid := durationFlag(fs, "valid", 0, "an acceptance ends after this time (0: no end; at most 3 years, a grant 365 days); "+
 			"access-review and backup-key: the period (30 to 365 days)")
-		maxSession := fs.Duration("max-session", 0, "debug-grant: the longest session of an admin (0: 2h; at most 24h)")
+		maxSession := durationFlag(fs, "max-session", 0, "debug-grant: the longest session of an admin (0: 2h; at most 24h)")
 		scope := fs.String("scope", "", "debug-grant: the scopes, separated by commas (empty: state,network)")
 		mcp := fs.Bool("mcp", false, "debug-grant: the queries of MCP sessions too")
-		pause := fs.Duration("pause", 0, "debug-grant: no session of an admin after the end by the user (0: 24h)")
-		displayFor := fs.Duration("display-for", 0, "announcement: show it for this time from now (0: no end of display)")
+		pause := durationFlag(fs, "pause", 0, "debug-grant: no session of an admin after the end by the user (0: 24h)")
+		displayFor := durationFlag(fs, "display-for", 0, "announcement: show it for this time from now (0: no end of display)")
 		return func() error {
 			set := map[string]bool{}
 			fs.Visit(func(f *flag.Flag) { set[f.Name] = true })
@@ -339,7 +339,7 @@ func adminDocumentPut(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x
 // adminDocumentRequire is admin document require [-grace <d>] <document> on|off.
 func adminDocumentRequire(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
-		grace := fs.Duration("grace", consent.DefaultGrace, "the grace period (1 to 90 days)")
+		grace := durationFlag(fs, "grace", consent.DefaultGrace, "the grace period (1 to 90 days)")
 		return func() error {
 			if fs.NArg() != 2 || (fs.Arg(1) != "on" && fs.Arg(1) != "off") {
 				return errUsage

@@ -179,7 +179,7 @@ func adminPaths(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO
 // adminPathReports sets the reports of the devices and the history (ADR-0056).
 func adminPathReports(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
-		history := fs.Duration("history", 0, "keep the paths for this time (0: only the current paths; at most 168h)")
+		history := durationFlag(fs, "history", 0, "keep the paths for this time (0: only the current paths; at most 168h)")
 		return func() error {
 			if fs.NArg() != 1 || (fs.Arg(0) != "on" && fs.Arg(0) != "off") {
 				return errUsage

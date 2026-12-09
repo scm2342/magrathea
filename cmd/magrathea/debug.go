@@ -73,7 +73,7 @@ func debugMain(fs *flag.FlagSet, x cmdIO) func() int {
 		case args[0] == "on":
 			sub := flag.NewFlagSet("debug on", flag.ContinueOnError)
 			sub.SetOutput(x.stderr)
-			d := sub.Duration("for", 4*time.Hour, "the duration (at most 7 days)")
+			d := durationFlag(sub, "for", 4*time.Hour, "the duration (at most 7 days)")
 			scope := sub.String("scope", "state,network,logs,metrics", "the scopes, separated by commas")
 			mcp := sub.Bool("mcp", false, "the queries of MCP sessions too")
 			if err := sub.Parse(args[1:]); err != nil || sub.NArg() != 0 {
@@ -90,7 +90,7 @@ func debugMain(fs *flag.FlagSet, x cmdIO) func() int {
 		case len(args) >= 2 && args[0] == "service" && args[1] == "on":
 			sub := flag.NewFlagSet("debug service on", flag.ContinueOnError)
 			sub.SetOutput(x.stderr)
-			d := sub.Duration("for", 0, "the end of the consent (0: no end)")
+			d := durationFlag(sub, "for", 0, "the end of the consent (0: no end)")
 			scope := sub.String("scope", "state", "the scopes, separated by commas, or all")
 			if err := sub.Parse(args[2:]); err != nil || sub.NArg() != 0 || *d < 0 {
 				fmt.Fprint(x.stderr, debugUsage)
@@ -365,7 +365,7 @@ func debugList(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 func debugQuery(_, scope string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 		level := fs.String("level", "info", "logs: the lowest level (debug, info, warn, error)")
-		wait := fs.Duration("wait", 60*time.Second, "the time to wait for the answer of the device")
+		wait := durationFlag(fs, "wait", 60*time.Second, "the time to wait for the answer of the device")
 		return func() error {
 			if fs.NArg() != 1 {
 				return errUsage
@@ -391,7 +391,7 @@ func debugQuery(_, scope string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) 
 
 // debugSession is admin debug session <device> on|off (a device of a profile with debug_permitted).
 func debugSession(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
-	d := fs.Duration("for", 4*time.Hour, "the duration (at most 7 days)")
+	d := durationFlag(fs, "for", 4*time.Hour, "the duration (at most 7 days)")
 	scope := fs.String("scope", "state,network,logs,metrics", "the scopes, separated by commas")
 	mcp := fs.Bool("mcp", false, "the queries of MCP sessions too")
 	return func() error {

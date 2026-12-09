@@ -1231,7 +1231,7 @@ func adminRolloutContinue(noun, verb string) func(fs *flag.FlagSet, st *clientCt
 // adminAuditList is admin audit list.
 func adminAuditList(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
-		since := fs.Duration("since", 24*time.Hour, "events of this time span")
+		since := durationFlag(fs, "since", 24*time.Hour, "events of this time span")
 		return func() error {
 			ctx := st.ctx
 			c := st.c
@@ -1462,7 +1462,7 @@ func adminNodeEndpoints(noun, verb string) func(fs *flag.FlagSet, st *clientCtx,
 		hosts := fs.String("endpoint", "", "the new public `hosts` of the node (names or addresses, separated by commas)")
 		nebulaPort := fs.Int("nebula-port", 0, "the UDP `port` of Nebula (default: the port of the current endpoints)")
 		apiPort := fs.Int("api-port", 0, "the TCP `port` of the API (default: the port of the current endpoints)")
-		overlap := fs.Duration("overlap", 7*24*time.Hour, "the time in which the hosts keep the old endpoints too")
+		overlap := durationFlag(fs, "overlap", 7*24*time.Hour, "the time in which the hosts keep the old endpoints too")
 		rf := addRootFlags(fs)
 		return func() error {
 			if fs.NArg() != 1 || *hosts == "" {
@@ -1830,7 +1830,7 @@ func tokenCreate(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 	user := fs.String("user", "", "login of the owner of the new device")
 	mode := fs.String("mode", "auto", "approval mode: auto, auto-restricted, holding or approval")
 	uses := fs.Uint("uses", 1, "number of devices (0: no limit)")
-	valid := fs.Duration("valid", 24*time.Hour, "validity of the token")
+	valid := durationFlag(fs, "valid", 24*time.Hour, "validity of the token")
 	out := fs.String("out", "", "write the join file (MGJ1 text) to this `file`")
 	ip4 := fs.String("ip4", "", "a fixed overlay `address` for the device (the token must be single-use)")
 	replace := fs.String("replace", "", "the `device` (name or ID) that the new device replaces")
@@ -1926,12 +1926,12 @@ func tokenCreate(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 
 func profilePut(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 	name := fs.String("name", "", "name of the profile")
-	budget := fs.Duration("outage-budget", 24*time.Hour, "outage budget B: certificate lifetime 4/3 (B + 2 min)")
-	boot := fs.Duration("bootstrap-lifetime", 90*24*time.Hour, "lifetime of the bootstrap certificate")
+	budget := durationFlag(fs, "outage-budget", 24*time.Hour, "outage budget B: certificate lifetime 4/3 (B + 2 min)")
+	boot := durationFlag(fs, "bootstrap-lifetime", 90*24*time.Hour, "lifetime of the bootstrap certificate")
 	mode := fs.String("mode", "auto", "approval mode of the profile")
 	groups := fs.String("groups", "", "groups of the profile, separated by commas")
 	strict := fs.Bool("strict-outbound", false, "outbound rules only from the inbound rules of the peers")
-	rotation := fs.Duration("key-rotation", 0, "the devices rotate their keys after this time (0: 12 months)")
+	rotation := durationFlag(fs, "key-rotation", 0, "the devices rotate their keys after this time (0: 12 months)")
 	debug := fs.Bool("debug-permitted", false, "an admin can turn on the debug session of the devices")
 	return func() error {
 		ctx := st.ctx
@@ -2490,9 +2490,9 @@ func adminBackupShow(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x 
 func adminBackupPolicy(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 		enabled := fs.String("enabled", "", "on or off")
-		interval := fs.Duration("interval", 0, "the time between two backups (1h to 168h)")
-		maxAge := fs.Duration("max-age", 0, "the alert when the newest good backup is older (the interval plus 1h, to 720h)")
-		waiting := fs.Duration("waiting", 0, "the waiting time of a new or changed remote target (24h to 720h)")
+		interval := durationFlag(fs, "interval", 0, "the time between two backups (1h to 168h)")
+		maxAge := durationFlag(fs, "max-age", 0, "the alert when the newest good backup is older (the interval plus 1h, to 720h)")
+		waiting := durationFlag(fs, "waiting", 0, "the waiting time of a new or changed remote target (24h to 720h)")
 		return func() error {
 			if fs.NArg() != 0 || (*enabled != "" && *enabled != "on" && *enabled != "off") {
 				return errUsage
@@ -2654,7 +2654,7 @@ func adminApprovalsSet(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, 
 		approvers := fs.Int("approvers", -1, "the approvals of other persons: 0, 1 or 2")
 		role := fs.String("role", "", "the role of the approvers: admin-or-owner or owner")
 		approverStepUp := fs.String("approver-step-up", "", "the step-up of the approvers: none, login, each-change or passkey")
-		waiting := fs.Duration("waiting", 0, "the waiting time of a lowering (24h to 720h)")
+		waiting := durationFlag(fs, "waiting", 0, "the waiting time of a lowering (24h to 720h)")
 		return func() error {
 			class, err := nameThenFlags(fs) // as the usage shows it: the class, then the flags
 			if err != nil || *approvers > 2 {

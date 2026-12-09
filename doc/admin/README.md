@@ -8,6 +8,9 @@ You can do most tasks in three frontends: the command line (`magrathea admin …
 (`magrathea tui`) and the web GUI (`magrathea gui`). Refer to [Frontends](../frontends.md). Each change shows a
 review first, in each frontend.
 
+In the commands, a flag with a duration (for example `-valid`, `-grace` or `-since`) accepts hours and minutes
+(`24h`, `90m`) or days (`30d`).
+
 ## Pages
 
 - [Server nodes](server-nodes.md): make a network, add server nodes, voters, quorum, recovery, upgrades.

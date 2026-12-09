@@ -86,7 +86,7 @@ func featuresText(x cmdIO, r *apiv1.ListFeaturesResponse, now time.Time) {
 func adminFeaturesSettings(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 		quota := fs.String("quota", "", "the `percent` of the active devices that a device feature needs for the notice (50 to 100)")
-		grace := fs.Duration("grace", 0, "the time from the notice to the enable (at least 24h)")
+		grace := durationFlag(fs, "grace", 0, "the time from the notice to the enable (at least 24h)")
 		return func() error {
 			if fs.NArg() != 0 || (*quota == "" && *grace == 0) {
 				return errUsage
