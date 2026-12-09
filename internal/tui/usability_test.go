@@ -196,3 +196,15 @@ func TestRecommendationText(t *testing.T) {
 		"This network has two or more owners and admins.", "step-up-each-change on")
 	dontWantScreen(t, m, "(question 133)", "(S-03)")
 }
+
+// TestActiveTabSign: the active tab has a sign also without colors and attributes (NO_COLOR), in the full and in
+// the compact tab bar.
+func TestActiveTabSign(t *testing.T) {
+	f := adminFake(t)
+	m := loggedIn(t, f)
+	keys(t, m, "2")
+	wantScreen(t, m, "[2 Devices]")
+	dontWantScreen(t, m, "[1 This device]")
+	run(t, m, tea.WindowSizeMsg{Width: 80, Height: 24})
+	wantScreen(t, m, "[2 Devices]")
+}

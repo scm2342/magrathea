@@ -559,8 +559,8 @@ func (m *model) tabBar() string {
 				name = fmt.Sprint(key)
 			}
 			st := stTab
-			if t == m.active {
-				st = stTabOn
+			if t == m.active { // brackets instead of the padding: the active tab is clear also without colors (NO_COLOR)
+				st, name = stTabOn.Padding(0), "["+name+"]"
 			}
 			if n := map[tab]int{tabDevices: pending, tabChanges: waiting}[t]; n > 0 {
 				b.WriteString(st.PaddingRight(0).Render(name) + stBadge.PaddingRight(1).Render(fmt.Sprintf(" ●%d", n)))
