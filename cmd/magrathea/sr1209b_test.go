@@ -4,10 +4,12 @@ package main
 
 import (
 	"bytes"
+	"flag"
 	"strings"
 	"testing"
 
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	"github.com/scm2342/magrathea/internal/consent"
 )
 
 // TestWriteBackupKeys (S-233, SR-2026-12-09b): consent backup-key show writes no control characters of a node: the
@@ -36,5 +38,22 @@ func TestDocumentNeedsText(t *testing.T) {
 		if got := documentNeedsText(typ); got != want {
 			t.Errorf("%s: %v, want %v", typ, got, want)
 		}
+	}
+}
+
+// TestDocumentPutUsage (S-238, SR-2026-12-09b): the usage of document put names each type of document and the target
+// of the attestation of a role.
+func TestDocumentPutUsage(t *testing.T) {
+	fs := flag.NewFlagSet("put", flag.ContinueOnError)
+	adminDocumentPut("document", "put")(fs, nil, cmdIO{})
+	for _, typ := range []string{consent.TypeTerms, consent.TypeAnnouncement, consent.TypeGuest, consent.TypePrivacy,
+		consent.TypeExitNotice, consent.TypeDebugGrant, consent.TypeCarrier, consent.TypeLockedSettings, consent.TypeRole,
+		consent.TypeAccessReview, consent.TypeBreakGlass, consent.TypeDeviceApproval, consent.TypeBackupKey} {
+		if !strings.Contains(fs.Lookup("type").Usage, typ) {
+			t.Errorf("-type does not name %s", typ)
+		}
+	}
+	if !strings.Contains(fs.Lookup("target").Usage, "role:<role>") {
+		t.Error("-target does not name role:<role>")
 	}
 }

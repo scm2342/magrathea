@@ -266,13 +266,15 @@ func documentNeedsText(typ string) bool {
 func adminDocumentPut(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 		id := fs.String("id", "", "the document (doc_…); empty: a new document")
-		typ := fs.String("type", consent.TypeTerms, "terms, announcement, guest, privacy, exit-notice, debug-grant, carrier or locked-settings")
+		typ := fs.String("type", consent.TypeTerms, "terms, announcement, guest, privacy, exit-notice, debug-grant, carrier, "+
+			"locked-settings, role, access-review, break-glass, device-approval or backup-key")
 		title := fs.String("title", "", "the title (one line, at most 120 bytes)")
 		file := fs.String("text-file", "", "a `file` with the text (plain text, at most 32 KiB; - for stdin)")
-		target := fs.String("target", "network", "network or group:<name>")
+		target := fs.String("target", "network", "network, group:<name>, or role:<role> (the attestation of a role)")
 		required := fs.Bool("required", false, "a missing acceptance restricts the devices after the grace period")
 		grace := fs.Duration("grace", consent.DefaultGrace, "the grace period (1 to 90 days, for example 168h)")
-		valid := fs.Duration("valid", 0, "an acceptance ends after this time (0: no end; at most 3 years, a grant 365 days)")
+		valid := fs.Duration("valid", 0, "an acceptance ends after this time (0: no end; at most 3 years, a grant 365 days); "+
+			"access-review and backup-key: the period (30 to 365 days)")
 		maxSession := fs.Duration("max-session", 0, "debug-grant: the longest session of an admin (0: 2h; at most 24h)")
 		scope := fs.String("scope", "", "debug-grant: the scopes, separated by commas (empty: state,network)")
 		mcp := fs.Bool("mcp", false, "debug-grant: the queries of MCP sessions too")

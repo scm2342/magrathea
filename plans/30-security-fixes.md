@@ -1726,7 +1726,9 @@ into 0.40 on `main` (§6). Decision by the agent (auto mode, SR-2026-12-09b), qu
   -text-file instead of the usage text. Tests: TestDocumentNeedsText.
 - [ ] S-237 (low, P-DOC): the example `-code 12345678` is not a verification code (`XXXX-XXXX`). Fix: the example and a
   normal form of the code in the CLI.
-- [ ] S-238 (low, P-DOC): the usage text of `admin document put` lacks the new types and `role:<role>`. Fix: the text.
+- [x] S-238 (low, P-DOC): the usage text of `admin document put` lacks the new types and `role:<role>`. Fix: the text.
+  Done: the flags -type, -target and -valid of document put and the usage of magrathea admin name all types, role:<role>
+  and the periods. Tests: TestDocumentPutUsage.
 - [ ] S-239 (low, P-DOC): `role.lapsed` comes also from the access review. Fix: the docs.
 - [ ] S-240 (low, P-A): the token of a proposer has the overlay addresses first; a CI job outside the overlay waits.
   Fix: the underlay addresses first.
