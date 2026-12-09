@@ -32,9 +32,9 @@ import (
 
 const trayUsage = `usage: magrathea tray [-socket <agent socket>] [-dir <dir>] [-browser auto|app|default] [-install-autostart | -remove-autostart]
 
-The desktop app (release 0.29): a tray icon (grey: not connected; in color: connected; a warning sign: something
-needs your attention), its menu, notifications, and the web GUI as its window (in the browser). The menu
-"Notifications…" selects the notifications. GNOME shows the icon only with the AppIndicator extension.
+The desktop app: a tray icon (grey: not connected; in color: connected; a warning sign: something needs your
+attention), its menu, notifications, and the web GUI as its window (in the browser). The menu item
+"Desktop settings…" selects the notifications and what a disconnect in the network menu does. GNOME shows the icon only with the AppIndicator extension.
   -install-autostart  start the tray with the desktop session (Linux: ~/.config/autostart/magrathea-tray.desktop;
                       macOS: ~/Library/LaunchAgents/org.magrathea.tray.plist), and stop
   -remove-autostart   remove that entry, and stop
