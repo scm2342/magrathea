@@ -31,3 +31,30 @@ func TestNoticesForTheApp(t *testing.T) {
 		}
 	}
 }
+
+// TestErrorsForTheApp: the app shows these errors as they are; they tell the next step, without the name of the
+// package.
+func TestErrorsForTheApp(t *testing.T) {
+	c := &Core{}
+	_, closeErr := c.CloseTunnel("n1")
+	_, exitErr := c.SetExit("off")
+	_, grantsErr := c.Grants()
+	_, confirmErr := c.Confirm("", "")
+	for _, tc := range []struct {
+		name string
+		err  error
+		want string
+	}{
+		{"close", closeErr, "Connect first: the VPN is off."},
+		{"exit", exitErr, "Connect first: the VPN is off."},
+		{"grants", grantsErr, "Connect first"},
+		{"grant", c.SetGrant("doc_1", "abcd", true), "Connect first"},
+		{"debug", c.SetDebug(true, 3600000, "", false), "Connect first"},
+		{"confirm", confirmErr, "Open the review again."},
+	} {
+		if tc.err == nil || !strings.HasPrefix(tc.err.Error(), tc.want) && !strings.HasSuffix(tc.err.Error(), tc.want) ||
+			strings.Contains(tc.err.Error(), "mobile:") {
+			t.Errorf("%s: %v, want %q", tc.name, tc.err, tc.want)
+		}
+	}
+}

@@ -292,7 +292,7 @@ func (c *Core) Confirm(password, totpCode string) (string, error) {
 	c.change.submit, c.change.cl = nil, nil
 	c.change.mu.Unlock()
 	if submit == nil || time.Since(at) > pendingLife {
-		return "", errors.New("mobile: no review to confirm (or older than 10 minutes): start again")
+		return "", appError("No review to confirm, or the review is older than 10 minutes. Open the review again.")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), adminTimeout)
 	defer cancel()
