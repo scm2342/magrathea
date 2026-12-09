@@ -52,6 +52,13 @@ func (s *Server) advancedRoutes(mux *http.ServeMux) {
 }
 
 type advancedView struct {
+	// The sections (advanced_sections.go): the contents, the summaries, the list "Needs attention" and the open
+	// sub-sections of the IdPs and of the approvals.
+	Sections                                                            map[string]*advancedSection
+	Contents                                                            []*advancedSection
+	Attention                                                           []attentionItem
+	OpenGroups, OpenRoleDevice, OpenLocalCredentials, OpenApprovalForms bool
+
 	Webhook       *apiv1.GetWebhookResponse      // release 0.33 (plan 41 §2.3)
 	Backups       *apiv1.GetBackupStatusResponse // release 0.37 (plan 44 §3.10)
 	BackupLines   []string
@@ -274,6 +281,7 @@ func (s *Server) advancedPage(w http.ResponseWriter, r *http.Request) {
 	for _, u := range l.users {
 		v.Users = append(v.Users, u.GetLogin())
 	}
+	v.fillSections()
 	d.Page = v
 	s.pages.renderStatus(w, r, "advanced", d, http.StatusOK)
 }

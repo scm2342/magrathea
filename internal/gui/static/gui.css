@@ -294,3 +294,21 @@ fieldset input:not([type="checkbox"], [type="radio"]) { width: 100%; min-width: 
   .review-grid { grid-template-columns: minmax(0, 1fr); }
   aside.decision { position: static; }
 }
+/* The sections of Advanced: the heading with a summary of the current values (it shows also when the section is
+   closed); the contents and the list "Needs attention" at the top. */
+nav.contents ul { columns: 15rem 3; margin: 0 0 var(--s4); padding-left: 1.2em; }
+nav.contents li { break-inside: avoid; margin: 0 0 var(--s1); }
+section.attention { background: var(--warn-bg); color: var(--warn); border-left: 4px solid var(--warn);
+  border-radius: var(--r-sm); padding: var(--s2) var(--s4); margin: 0 0 var(--s4); }
+section.attention h2 { margin: 0 0 var(--s1); font-size: var(--t-md); }
+section.attention ul { margin: 0; padding-left: 1.2em; }
+section.attention a { color: inherit; }
+details.section { border-top: 1px solid var(--line); padding: var(--s1) 0; }
+details.section[open] { padding-bottom: var(--s4); }
+details.section > summary { padding: var(--s2) 0; }
+details.section > summary h2 { display: inline; margin: 0; }
+details.section > summary .note { display: block; color: var(--dim); font-size: var(--t-sm); font-weight: 400;
+  margin: var(--s1) 0 0; overflow-wrap: anywhere; }
+details.sub { margin: var(--s3) 0; }
+details.sub > summary { font-weight: 650; padding: var(--s1) 0; }
+fieldset.columns { grid-template-columns: repeat(auto-fill, minmax(min(15rem, 100%), 1fr)); }

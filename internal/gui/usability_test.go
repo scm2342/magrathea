@@ -266,6 +266,37 @@ func TestSwitchesShowTheirValue(t *testing.T) {
 	}
 }
 
+// TestAdvancedSections: the page Advanced has a contents list and a list of what needs attention at the top; each
+// section folds, with a summary of its values; a section that needs attention is open; the warnings stay outside.
+func TestAdvancedSections(t *testing.T) {
+	e := richEnv(t)
+	e.f.offlineRoot = false
+	b := e.req("GET", "/advanced", nil, nil).Body.String()
+	first := strings.Index(b, `<details class="section"`)
+	if first < 0 {
+		t.Fatalf("no sections: %s", b)
+	}
+	top := b[:first]
+	for _, want := range []string{`<nav class="contents" aria-label="Sections of the page">`, `<a href="#cluster">Cluster</a>`,
+		`<a href="#unmanaged">Unmanaged devices</a>`, "Needs attention", `<a href="#cluster">Recommendation: make n2 a voter</a>`,
+		"These changes affect the whole network", "2 voters: no fault tolerance"} {
+		if !strings.Contains(top, want) {
+			t.Errorf("the top of Advanced has no %q", want)
+		}
+	}
+	for _, want := range []string{`<details class="section" id="cluster" open>`, `<details class="section" id="edge">`,
+		`<details class="section" id="backup"`, `<details class="section" id="approvals"`,
+		`<summary><h2>Cluster</h2> <span class="note">voter management manual, target 3`,
+		`<summary><h2>Device features</h2> <span class="note">quota 90 %`} {
+		if !strings.Contains(b, want) {
+			t.Errorf("Advanced has no %q", want)
+		}
+	}
+	if h2, sections := strings.Count(b[first:], "<h2>"), strings.Count(b, `<details class="section"`); h2 != sections {
+		t.Errorf("%d headings, %d sections: each section folds", h2, sections)
+	}
+}
+
 // TestClientSettingsTab: the tab of the client settings has the name of its page and of the guide.
 func TestClientSettingsTab(t *testing.T) {
 	e := richEnv(t)
