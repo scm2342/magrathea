@@ -48,3 +48,50 @@ func TestExportDocumentAPI(t *testing.T) {
 		t.Errorf("a user without a role: %v", err)
 	}
 }
+
+// TestPlanDocumentAPI (plan 43 step b): ConfigService.Plan of the export has no operation; a changed document gives
+// the lines, the operations and the review; it changes nothing. A broken document, a document of another network and
+// a user without a read role are refused.
+func TestPlanDocumentAPI(t *testing.T) {
+	alice := owner(t)
+	ctx := context.Background()
+	setupLogin(t, alice, "alice")
+	exp, err := alice.ExportDocument(ctx, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, err := alice.PlanDocument(ctx, exp.GetDocument())
+	if err != nil || len(p.GetOperations()) != 0 || p.GetBaseRevision() != exp.GetRevision() {
+		t.Fatalf("the plan of the export: %v %v", p.GetLines(), err)
+	}
+	doc := strings.Replace(string(exp.GetDocument()), "groups:", "groups:\n  db:\n    description: the databases", 1)
+	if !strings.Contains(doc, "db:") {
+		doc += "groups:\n  db:\n    description: the databases\n"
+	}
+	p, err = alice.PlanDocument(ctx, []byte("# a comment\n"+doc))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(p.GetLines()) != 1 || p.GetLines()[0] != "+ group db" || p.GetEffects().GetRiskClass() == 0 ||
+		len(p.GetOperations()) != 1 || p.GetOperations()[0].GetCreateGroup().GetId() == "" {
+		t.Errorf("the plan: %v, risk %v", p.GetLines(), p.GetEffects().GetRiskClass())
+	}
+	if h := sha256.Sum256(p.GetDocument()); string(h[:]) != string(p.GetDocumentHash()) || strings.Contains(string(p.GetDocument()), "#") {
+		t.Error("the canonical form and its hash")
+	}
+	if again, _ := alice.ExportDocument(ctx, []string{"groups"}); strings.Contains(string(again.GetDocument()), "db:") {
+		t.Error("the plan changed the network")
+	}
+	if _, err := alice.PlanDocument(ctx, []byte("version: 1\nnetwork: x\nfirewall: y\n")); connect.CodeOf(err) != connect.CodeInvalidArgument {
+		t.Errorf("a broken document: %v", err)
+	}
+	other := strings.Replace(string(exp.GetDocument()), "network: ", "network: other-", 1)
+	if _, err := alice.PlanDocument(ctx, []byte(other)); connect.CodeOf(err) != connect.CodeInvalidArgument ||
+		!strings.Contains(err.Error(), "network") {
+		t.Errorf("another network: %v", err)
+	}
+	pat, _ := invite(t, alice, "pat")
+	if _, err := pat.PlanDocument(ctx, exp.GetDocument()); connect.CodeOf(err) != connect.CodePermissionDenied {
+		t.Errorf("a user without a role: %v", err)
+	}
+}

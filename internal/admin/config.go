@@ -28,3 +28,16 @@ func (c *Client) ExportDocument(ctx context.Context, types []string) (*apiv1.Exp
 	})
 	return out, err
 }
+
+// PlanDocument is the difference between the document and the current revision, with the review (plan 43 §4.2).
+func (c *Client) PlanDocument(ctx context.Context, document []byte) (*apiv1.PlanResponse, error) {
+	var out *apiv1.PlanResponse
+	err := c.config(ctx, func(s apiv1connect.ConfigServiceClient) error {
+		r, err := s.Plan(ctx, connect.NewRequest(&apiv1.PlanRequest{Document: document}))
+		if err == nil {
+			out = r.Msg
+		}
+		return err
+	})
+	return out, err
+}

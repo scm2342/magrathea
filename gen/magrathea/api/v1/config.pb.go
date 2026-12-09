@@ -10,6 +10,7 @@
 package apiv1
 
 import (
+	v1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
@@ -128,19 +129,186 @@ func (x *ExportResponse) GetDocumentHash() []byte {
 	return nil
 }
 
+type PlanRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Document      []byte                 `protobuf:"bytes,1,opt,name=document,proto3" json:"document,omitempty"` // a network document (YAML)
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PlanRequest) Reset() {
+	*x = PlanRequest{}
+	mi := &file_magrathea_api_v1_config_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PlanRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PlanRequest) ProtoMessage() {}
+
+func (x *PlanRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_magrathea_api_v1_config_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PlanRequest.ProtoReflect.Descriptor instead.
+func (*PlanRequest) Descriptor() ([]byte, []int) {
+	return file_magrathea_api_v1_config_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *PlanRequest) GetDocument() []byte {
+	if x != nil {
+		return x.Document
+	}
+	return nil
+}
+
+type PlanResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	BaseRevision  uint64                 `protobuf:"varint,1,opt,name=base_revision,json=baseRevision,proto3" json:"base_revision,omitempty"`
+	Document      []byte                 `protobuf:"bytes,2,opt,name=document,proto3" json:"document,omitempty"`                             // the canonical form of the document
+	DocumentHash  []byte                 `protobuf:"bytes,3,opt,name=document_hash,json=documentHash,proto3" json:"document_hash,omitempty"` // SHA-256 of the canonical form
+	Types         []string               `protobuf:"bytes,4,rep,name=types,proto3" json:"types,omitempty"`                                   // the object types of the document
+	Operations    []*v1.Operation        `protobuf:"bytes,5,rep,name=operations,proto3" json:"operations,omitempty"`                         // the operations, with the IDs of new objects
+	Lines         []string               `protobuf:"bytes,6,rep,name=lines,proto3" json:"lines,omitempty"`                                   // one line for each change
+	Effects       *Effects               `protobuf:"bytes,7,opt,name=effects,proto3" json:"effects,omitempty"`                               // the review of plans/19 (empty without an operation, or for a viewer or an approver)
+	Deletions     uint32                 `protobuf:"varint,8,opt,name=deletions,proto3" json:"deletions,omitempty"`                          // plan 43 §5.1
+	Warnings      []string               `protobuf:"bytes,9,rep,name=warnings,proto3" json:"warnings,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PlanResponse) Reset() {
+	*x = PlanResponse{}
+	mi := &file_magrathea_api_v1_config_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PlanResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PlanResponse) ProtoMessage() {}
+
+func (x *PlanResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_magrathea_api_v1_config_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PlanResponse.ProtoReflect.Descriptor instead.
+func (*PlanResponse) Descriptor() ([]byte, []int) {
+	return file_magrathea_api_v1_config_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *PlanResponse) GetBaseRevision() uint64 {
+	if x != nil {
+		return x.BaseRevision
+	}
+	return 0
+}
+
+func (x *PlanResponse) GetDocument() []byte {
+	if x != nil {
+		return x.Document
+	}
+	return nil
+}
+
+func (x *PlanResponse) GetDocumentHash() []byte {
+	if x != nil {
+		return x.DocumentHash
+	}
+	return nil
+}
+
+func (x *PlanResponse) GetTypes() []string {
+	if x != nil {
+		return x.Types
+	}
+	return nil
+}
+
+func (x *PlanResponse) GetOperations() []*v1.Operation {
+	if x != nil {
+		return x.Operations
+	}
+	return nil
+}
+
+func (x *PlanResponse) GetLines() []string {
+	if x != nil {
+		return x.Lines
+	}
+	return nil
+}
+
+func (x *PlanResponse) GetEffects() *Effects {
+	if x != nil {
+		return x.Effects
+	}
+	return nil
+}
+
+func (x *PlanResponse) GetDeletions() uint32 {
+	if x != nil {
+		return x.Deletions
+	}
+	return 0
+}
+
+func (x *PlanResponse) GetWarnings() []string {
+	if x != nil {
+		return x.Warnings
+	}
+	return nil
+}
+
 var File_magrathea_api_v1_config_proto protoreflect.FileDescriptor
 
 const file_magrathea_api_v1_config_proto_rawDesc = "" +
 	"\n" +
-	"\x1dmagrathea/api/v1/config.proto\x12\x10magrathea.api.v1\"%\n" +
+	"\x1dmagrathea/api/v1/config.proto\x12\x10magrathea.api.v1\x1a\x1dmagrathea/api/v1/change.proto\x1a\x1cmagrathea/raft/v1/raft.proto\"%\n" +
 	"\rExportRequest\x12\x14\n" +
 	"\x05types\x18\x01 \x03(\tR\x05types\"m\n" +
 	"\x0eExportResponse\x12\x1a\n" +
 	"\bdocument\x18\x01 \x01(\fR\bdocument\x12\x1a\n" +
 	"\brevision\x18\x02 \x01(\x04R\brevision\x12#\n" +
-	"\rdocument_hash\x18\x03 \x01(\fR\fdocumentHash2\\\n" +
+	"\rdocument_hash\x18\x03 \x01(\fR\fdocumentHash\")\n" +
+	"\vPlanRequest\x12\x1a\n" +
+	"\bdocument\x18\x01 \x01(\fR\bdocument\"\xcd\x02\n" +
+	"\fPlanResponse\x12#\n" +
+	"\rbase_revision\x18\x01 \x01(\x04R\fbaseRevision\x12\x1a\n" +
+	"\bdocument\x18\x02 \x01(\fR\bdocument\x12#\n" +
+	"\rdocument_hash\x18\x03 \x01(\fR\fdocumentHash\x12\x14\n" +
+	"\x05types\x18\x04 \x03(\tR\x05types\x12<\n" +
+	"\n" +
+	"operations\x18\x05 \x03(\v2\x1c.magrathea.raft.v1.OperationR\n" +
+	"operations\x12\x14\n" +
+	"\x05lines\x18\x06 \x03(\tR\x05lines\x123\n" +
+	"\aeffects\x18\a \x01(\v2\x19.magrathea.api.v1.EffectsR\aeffects\x12\x1c\n" +
+	"\tdeletions\x18\b \x01(\rR\tdeletions\x12\x1a\n" +
+	"\bwarnings\x18\t \x03(\tR\bwarnings2\xa3\x01\n" +
 	"\rConfigService\x12K\n" +
-	"\x06Export\x12\x1f.magrathea.api.v1.ExportRequest\x1a .magrathea.api.v1.ExportResponseB9Z7github.com/scm2342/magrathea/gen/magrathea/api/v1;apiv1b\x06proto3"
+	"\x06Export\x12\x1f.magrathea.api.v1.ExportRequest\x1a .magrathea.api.v1.ExportResponse\x12E\n" +
+	"\x04Plan\x12\x1d.magrathea.api.v1.PlanRequest\x1a\x1e.magrathea.api.v1.PlanResponseB9Z7github.com/scm2342/magrathea/gen/magrathea/api/v1;apiv1b\x06proto3"
 
 var (
 	file_magrathea_api_v1_config_proto_rawDescOnce sync.Once
@@ -154,19 +322,27 @@ func file_magrathea_api_v1_config_proto_rawDescGZIP() []byte {
 	return file_magrathea_api_v1_config_proto_rawDescData
 }
 
-var file_magrathea_api_v1_config_proto_msgTypes = make([]protoimpl.MessageInfo, 2)
+var file_magrathea_api_v1_config_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
 var file_magrathea_api_v1_config_proto_goTypes = []any{
 	(*ExportRequest)(nil),  // 0: magrathea.api.v1.ExportRequest
 	(*ExportResponse)(nil), // 1: magrathea.api.v1.ExportResponse
+	(*PlanRequest)(nil),    // 2: magrathea.api.v1.PlanRequest
+	(*PlanResponse)(nil),   // 3: magrathea.api.v1.PlanResponse
+	(*v1.Operation)(nil),   // 4: magrathea.raft.v1.Operation
+	(*Effects)(nil),        // 5: magrathea.api.v1.Effects
 }
 var file_magrathea_api_v1_config_proto_depIdxs = []int32{
-	0, // 0: magrathea.api.v1.ConfigService.Export:input_type -> magrathea.api.v1.ExportRequest
-	1, // 1: magrathea.api.v1.ConfigService.Export:output_type -> magrathea.api.v1.ExportResponse
-	1, // [1:2] is the sub-list for method output_type
-	0, // [0:1] is the sub-list for method input_type
-	0, // [0:0] is the sub-list for extension type_name
-	0, // [0:0] is the sub-list for extension extendee
-	0, // [0:0] is the sub-list for field type_name
+	4, // 0: magrathea.api.v1.PlanResponse.operations:type_name -> magrathea.raft.v1.Operation
+	5, // 1: magrathea.api.v1.PlanResponse.effects:type_name -> magrathea.api.v1.Effects
+	0, // 2: magrathea.api.v1.ConfigService.Export:input_type -> magrathea.api.v1.ExportRequest
+	2, // 3: magrathea.api.v1.ConfigService.Plan:input_type -> magrathea.api.v1.PlanRequest
+	1, // 4: magrathea.api.v1.ConfigService.Export:output_type -> magrathea.api.v1.ExportResponse
+	3, // 5: magrathea.api.v1.ConfigService.Plan:output_type -> magrathea.api.v1.PlanResponse
+	4, // [4:6] is the sub-list for method output_type
+	2, // [2:4] is the sub-list for method input_type
+	2, // [2:2] is the sub-list for extension type_name
+	2, // [2:2] is the sub-list for extension extendee
+	0, // [0:2] is the sub-list for field type_name
 }
 
 func init() { file_magrathea_api_v1_config_proto_init() }
@@ -174,13 +350,14 @@ func file_magrathea_api_v1_config_proto_init() {
 	if File_magrathea_api_v1_config_proto != nil {
 		return
 	}
+	file_magrathea_api_v1_change_proto_init()
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_magrathea_api_v1_config_proto_rawDesc), len(file_magrathea_api_v1_config_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   2,
+			NumMessages:   4,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

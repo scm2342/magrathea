@@ -29,6 +29,7 @@ var parityRoots = []proto.Message{
 	&apiv1.ListIdpsResponse{}, &apiv1.ListIdpGroupsResponse{}, &apiv1.GetScimStateResponse{}, &apiv1.EdgeAttachment{},
 	&apiv1.ListAccessRequestsResponse{}, &apiv1.GetWebhookResponse{}, &apiv1.WaitingDocument{}, &apiv1.OwnCredential{},
 	&apiv1.GetBackupStatusResponse{}, &apiv1.GetApprovalsResponse{}, &apiv1.ExportResponse{},
+	&apiv1.PlanResponse{},
 }
 
 // parityExceptions are the fields that MCP does not read, with the reason: a sensitive field (plan 22), or a field
@@ -49,6 +50,8 @@ var parityExceptions = map[string]string{
 	"GetChangeSetResponse.change_set": "admin.Decode (the operations, the author, the expiry)",
 	"GetChangeSetResponse.approvals":  "admin.Decode (the approvals)",
 	"GetDebugAnswerResponse.done":     "the client library waits until the answer is done",
+	"PlanResponse.document":           "the canonical form of the document of the caller (its hash is shown)",
+	"PlanResponse.operations":         "the lines of the changes and the review show them",
 }
 
 // TestParity (question 348): MCP reads each field of the read responses, or the field is an exception with a

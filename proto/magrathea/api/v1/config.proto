@@ -6,10 +6,16 @@ package magrathea.api.v1;
 
 option go_package = "github.com/scm2342/magrathea/gen/magrathea/api/v1;apiv1";
 
+import "magrathea/api/v1/change.proto";
+import "magrathea/raft/v1/raft.proto";
+
 service ConfigService {
   // The canonical network document of the current revision (plan 43 §3.2). The roles owner, admin, approver and
   // viewer.
   rpc Export(ExportRequest) returns (ExportResponse);
+  // The difference between a document and the current revision, with the review (plan 43 §4.2); changes nothing.
+  // The same roles; the effects need a role that can change (owner, admin).
+  rpc Plan(PlanRequest) returns (PlanResponse);
 }
 
 message ExportRequest {
@@ -20,4 +26,20 @@ message ExportResponse {
   bytes document = 1; // the canonical form (YAML)
   uint64 revision = 2; // the revision of the state
   bytes document_hash = 3; // SHA-256 of the document
+}
+
+message PlanRequest {
+  bytes document = 1; // a network document (YAML)
+}
+
+message PlanResponse {
+  uint64 base_revision = 1;
+  bytes document = 2; // the canonical form of the document
+  bytes document_hash = 3; // SHA-256 of the canonical form
+  repeated string types = 4; // the object types of the document
+  repeated magrathea.raft.v1.Operation operations = 5; // the operations, with the IDs of new objects
+  repeated string lines = 6; // one line for each change
+  Effects effects = 7; // the review of plans/19 (empty without an operation, or for a viewer or an approver)
+  uint32 deletions = 8; // plan 43 §5.1
+  repeated string warnings = 9;
 }

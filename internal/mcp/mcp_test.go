@@ -126,6 +126,11 @@ func (f *fake) ExportDocument(context.Context, []string) (*apiv1.ExportResponse,
 		Revision: 7, DocumentHash: []byte{0xab, 0xcd}}, f.auth()
 }
 
+func (f *fake) PlanDocument(context.Context, []byte) (*apiv1.PlanResponse, error) {
+	return &apiv1.PlanResponse{BaseRevision: 7, DocumentHash: []byte{0xab}, Types: []string{"groups"},
+		Lines: []string{"+ group db"}, Deletions: 1, Warnings: []string{"the profile server is not in the document"}}, f.auth()
+}
+
 func (f *fake) Policy(context.Context) (*apiv1.GetPolicyResponse, error) {
 	return &apiv1.GetPolicyResponse{Text: "allow from user:alice to device:db tcp/22\n", Revision: 4}, f.auth()
 }
@@ -286,7 +291,7 @@ func TestReadTools(t *testing.T) {
 	want := []string{"approvals_status", "backup_status", "consent_list_documents", "consent_status", "debug_compare_with_expected", "debug_get_logs", "debug_get_metrics", "debug_get_network",
 		"debug_get_state", "debug_list_clients", "device_status", "explain_reachability", "export_config", "get_features", "get_metrics", "get_paths", "get_policy", "get_topology", "get_traces", "list_audit_events", "list_certificate_expiry",
 		"list_devices", "list_dns_records", "list_exit_nodes", "list_groups", "list_proposals", "list_revisions", "list_routes",
-		"list_server_nodes", "list_settings", "list_users", "preview_policy", "propose_device_approve", "propose_device_confirm", "propose_device_groups", "propose_device_rename",
+		"list_server_nodes", "list_settings", "list_users", "plan_config", "preview_policy", "propose_device_approve", "propose_device_confirm", "propose_device_groups", "propose_device_rename",
 		"propose_device_revoke", "propose_dns_record_add", "propose_dns_record_remove", "propose_exit_node", "propose_exit_offer",
 		"propose_group_users", "propose_join_token", "propose_node_groups", "propose_node_strict_outbound", "propose_policy", "propose_route", "propose_route_remove", "propose_setting", "read_documentation", "tail_logs", "whoami"}
 	// Release 0.36 (question 348): the read tools of the parity with the other frontends.
@@ -530,5 +535,15 @@ func TestExportConfig(t *testing.T) {
 	cs = connect2(t, &fake{}, Options{Show: map[string]bool{"names": true}})
 	if out, _ := call(t, cs, "export_config", map[string]any{"types": []string{"memberships"}}); !strings.Contains(out, "alice") {
 		t.Errorf("with -show names: %s", out)
+	}
+}
+
+// TestPlanConfig (plan 43): the tool plan_config gives the changes, the deletions and the warnings of a document.
+func TestPlanConfig(t *testing.T) {
+	cs := connect2(t, &fake{}, Options{})
+	out, isErr := call(t, cs, "plan_config", map[string]any{"document": "version: 1\nnetwork: home\ngroups:\n  db: {}\n"})
+	if isErr || !strings.Contains(out, "+ group db") || !strings.Contains(out, `"deletions":1`) ||
+		!strings.Contains(out, "is not in the document") {
+		t.Errorf("plan_config: %s", out)
 	}
 }

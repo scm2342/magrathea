@@ -224,3 +224,34 @@ const (
 	DefaultLoginClaim = "preferred_username"
 	DefaultCoupling   = "account"
 )
+
+// Has reports whether the document has the object type t.
+func (d *Document) Has(t string) bool {
+	switch t {
+	case TypePolicy:
+		return d.Policy != nil
+	case TypeGroups:
+		return d.Groups != nil
+	case TypeMemberships:
+		return d.Memberships != nil
+	case TypeProfiles:
+		return d.Profiles != nil
+	case TypeDNS:
+		return d.DNS != nil
+	case TypeRoutes:
+		return d.Routes != nil
+	case TypeExits:
+		return d.Exits != nil
+	case TypeSettings:
+		return d.Settings != nil
+	case TypeNodes:
+		return d.Nodes != nil
+	case TypeIdps:
+		return d.Idps != nil
+	case TypeIdentityRules:
+		return d.IdentityRules != nil
+	case TypeOptions:
+		return d.Options != nil
+	}
+	return false
+}

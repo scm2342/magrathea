@@ -34,6 +34,7 @@ type Backend interface {
 	GroupUsersOp(ctx context.Context, group string, logins []string) (*raftv1.SetGroupMembers, error)
 	Policy(ctx context.Context) (*apiv1.GetPolicyResponse, error)
 	ExportDocument(ctx context.Context, types []string) (*apiv1.ExportResponse, error) // plan 43
+	PlanDocument(ctx context.Context, document []byte) (*apiv1.PlanResponse, error)
 	AuditEvents(ctx context.Context, since time.Time) ([]*apiv1.AuditEvent, error)
 	Revisions(ctx context.Context, limit uint32) ([]*apiv1.Revision, error)
 	Features(ctx context.Context) (*apiv1.ListFeaturesResponse, error)
@@ -128,6 +129,10 @@ func NewServer(b Backend, o Options) *mcp.Server {
 	addRead(s, "export_config", "The network configuration as a document (plan 43; the same as `magrathea config"+
 		" export`): the revision and the document hash; the document itself only when the session shows names (it has"+
 		" the logins of the users)."+untrusted, t.exportConfig)
+	addRead(s, "plan_config", "Analyze: what a network document changes (plan 43; the same as `magrathea config plan`):"+
+		" one line for each change, the review (the risk class and the effects), the deletions and the warnings."+
+		" Changes nothing. To change the network, the user proposes the document with `magrathea config propose`.",
+		t.planConfig)
 	addRead(s, "list_certificate_expiry", "The devices by the end of their operational certificate, the earliest"+
 		" first."+untrusted, t.certExpiry)
 	addRead(s, "get_features", "The versions of the server nodes and of the agents, the features of the node gate"+
@@ -655,6 +660,41 @@ func (t *tools) exportConfig(ctx context.Context, in ConfigInput) (ConfigExport,
 		out.Document = textsafe.Clean(string(r.GetDocument()))
 	} else {
 		out.Note = "the document is not shown: it has the logins of the users (start magrathea mcp with -show names)"
+	}
+	return out, nil
+}
+
+// PlanInput is a network document.
+type PlanInput struct {
+	Document string `json:"document" jsonschema:"the network document (YAML), for example from export_config"`
+}
+
+// ConfigPlan is the difference between a document and the current revision.
+type ConfigPlan struct {
+	BaseRevision uint64   `json:"base_revision"`
+	DocumentHash string   `json:"document_hash"`
+	Types        []string `json:"types"`
+	Changes      []string `json:"changes"`
+	Review       []string `json:"review,omitempty"`
+	Deletions    uint32   `json:"deletions,omitempty"`
+	Warnings     []string `json:"warnings,omitempty"`
+}
+
+func (t *tools) planConfig(ctx context.Context, in PlanInput) (ConfigPlan, error) {
+	r, err := t.b.PlanDocument(ctx, []byte(in.Document))
+	if err != nil {
+		return ConfigPlan{}, err
+	}
+	out := ConfigPlan{BaseRevision: r.GetBaseRevision(), DocumentHash: hex.EncodeToString(r.GetDocumentHash()),
+		Types: r.GetTypes(), Deletions: r.GetDeletions()}
+	for _, l := range r.GetLines() {
+		out.Changes = append(out.Changes, textsafe.Clean(l))
+	}
+	if r.GetEffects().GetRiskClass() != 0 {
+		out.Review = admin.ReviewLines(r.GetEffects())
+	}
+	for _, w := range r.GetWarnings() {
+		out.Warnings = append(out.Warnings, textsafe.Clean(w))
 	}
 	return out, nil
 }

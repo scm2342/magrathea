@@ -38,6 +38,8 @@ const (
 const (
 	// ConfigServiceExportProcedure is the fully-qualified name of the ConfigService's Export RPC.
 	ConfigServiceExportProcedure = "/magrathea.api.v1.ConfigService/Export"
+	// ConfigServicePlanProcedure is the fully-qualified name of the ConfigService's Plan RPC.
+	ConfigServicePlanProcedure = "/magrathea.api.v1.ConfigService/Plan"
 )
 
 // ConfigServiceClient is a client for the magrathea.api.v1.ConfigService service.
@@ -45,6 +47,9 @@ type ConfigServiceClient interface {
 	// The canonical network document of the current revision (plan 43 §3.2). The roles owner, admin, approver and
 	// viewer.
 	Export(context.Context, *connect.Request[v1.ExportRequest]) (*connect.Response[v1.ExportResponse], error)
+	// The difference between a document and the current revision, with the review (plan 43 §4.2); changes nothing.
+	// The same roles; the effects need a role that can change (owner, admin).
+	Plan(context.Context, *connect.Request[v1.PlanRequest]) (*connect.Response[v1.PlanResponse], error)
 }
 
 // NewConfigServiceClient constructs a client for the magrathea.api.v1.ConfigService service. By
@@ -64,12 +69,19 @@ func NewConfigServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(configServiceMethods.ByName("Export")),
 			connect.WithClientOptions(opts...),
 		),
+		plan: connect.NewClient[v1.PlanRequest, v1.PlanResponse](
+			httpClient,
+			baseURL+ConfigServicePlanProcedure,
+			connect.WithSchema(configServiceMethods.ByName("Plan")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // configServiceClient implements ConfigServiceClient.
 type configServiceClient struct {
 	export *connect.Client[v1.ExportRequest, v1.ExportResponse]
+	plan   *connect.Client[v1.PlanRequest, v1.PlanResponse]
 }
 
 // Export calls magrathea.api.v1.ConfigService.Export.
@@ -77,11 +89,19 @@ func (c *configServiceClient) Export(ctx context.Context, req *connect.Request[v
 	return c.export.CallUnary(ctx, req)
 }
 
+// Plan calls magrathea.api.v1.ConfigService.Plan.
+func (c *configServiceClient) Plan(ctx context.Context, req *connect.Request[v1.PlanRequest]) (*connect.Response[v1.PlanResponse], error) {
+	return c.plan.CallUnary(ctx, req)
+}
+
 // ConfigServiceHandler is an implementation of the magrathea.api.v1.ConfigService service.
 type ConfigServiceHandler interface {
 	// The canonical network document of the current revision (plan 43 §3.2). The roles owner, admin, approver and
 	// viewer.
 	Export(context.Context, *connect.Request[v1.ExportRequest]) (*connect.Response[v1.ExportResponse], error)
+	// The difference between a document and the current revision, with the review (plan 43 §4.2); changes nothing.
+	// The same roles; the effects need a role that can change (owner, admin).
+	Plan(context.Context, *connect.Request[v1.PlanRequest]) (*connect.Response[v1.PlanResponse], error)
 }
 
 // NewConfigServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -97,10 +117,18 @@ func NewConfigServiceHandler(svc ConfigServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(configServiceMethods.ByName("Export")),
 		connect.WithHandlerOptions(opts...),
 	)
+	configServicePlanHandler := connect.NewUnaryHandler(
+		ConfigServicePlanProcedure,
+		svc.Plan,
+		connect.WithSchema(configServiceMethods.ByName("Plan")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/magrathea.api.v1.ConfigService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case ConfigServiceExportProcedure:
 			configServiceExportHandler.ServeHTTP(w, r)
+		case ConfigServicePlanProcedure:
+			configServicePlanHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -112,4 +140,8 @@ type UnimplementedConfigServiceHandler struct{}
 
 func (UnimplementedConfigServiceHandler) Export(context.Context, *connect.Request[v1.ExportRequest]) (*connect.Response[v1.ExportResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.api.v1.ConfigService.Export is not implemented"))
+}
+
+func (UnimplementedConfigServiceHandler) Plan(context.Context, *connect.Request[v1.PlanRequest]) (*connect.Response[v1.PlanResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.api.v1.ConfigService.Plan is not implemented"))
 }

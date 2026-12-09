@@ -9,7 +9,8 @@ state of the server nodes automatically; an older binary refuses a newer state.
 
 - `magrathea config export` (plan 43): the network configuration as one YAML document in a canonical form (the
   policy, groups, memberships, profiles, DNS records, routes, exit nodes, client settings, server nodes, identity
-  providers, identity rules and network options), without secrets; the MCP tool `export_config`.
+  providers, identity rules and network options), without secrets; the MCP tool `export_config`. `magrathea config
+  plan`: what a document changes, with the review (`-detailed-exitcode`); the MCP tool `plan_config`.
 - A proposal can be removed: the author can withdraw the own proposal (`magrathea change reject <ID>`), and an owner
   or admin can reject a proposal in conflict. `magrathea change rebase` (and the GUI) withdraws the old proposal.
   Before, a proposal in conflict stayed until it expired. This applies when all server nodes have release 0.40.
