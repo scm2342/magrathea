@@ -24,19 +24,22 @@ func TestView(t *testing.T) {
 		title string
 	}{
 		"connected":      {Snapshot{Status: connected(), Network: "home"}, "connected", "Connected to home"},
-		"no agent":       {Snapshot{StatusErr: "no socket"}, "disconnected-warn", "Needs attention: Not connected: the agent"},
-		"nebula stopped": {Snapshot{Status: &localv1.GetStatusResponse{}}, "disconnected-warn", "Needs attention: Not connected: Nebula does not run"},
-		"renewal refused": {Snapshot{Status: func() *localv1.GetStatusResponse {
+		"no agent":       {Snapshot{StatusErr: "no socket"}, "disconnected-warn", "Not connected – 1 item needs attention"},
+		"nebula stopped": {Snapshot{Status: &localv1.GetStatusResponse{}}, "disconnected-warn", "Not connected – 1 item needs attention"},
+		// U03 (question 427): the state stays in the title, with the number of the items that need attention.
+		"renewal refused": {Snapshot{Network: "acme", Status: func() *localv1.GetStatusResponse {
 			s := connected()
 			s.RenewalRefused, s.UserDevice = "idle: …", true
+			s.Exit = &localv1.LocalExit{Mode: "optional", ExitNodes: []string{"eu-1"}, Active: "eu-1", Selection: "eu-1"}
+			s.Updates = []*localv1.LocalUpdate{{}}
 			return s
-		}()}, "connected-warn", "Needs attention: Log in on this device"},
+		}()}, "connected-warn", "Connected to acme, exit node eu-1 – 2 items need attention"},
 		"proposals (no attention)": {Snapshot{Status: connected(), Admin: true, Waiting: 2}, "connected", "Connected"},
 	} {
 		var tr Tracker
 		tr.Step(c.snap, Prefs{}, now.Add(2*lostGrace))
 		v, _ := tr.Step(c.snap, Prefs{}, now.Add(4*lostGrace)) // after the grace of the connection
-		if v.IconName() != c.icon || !strings.HasPrefix(v.Title, c.title) {
+		if v.IconName() != c.icon || v.Title != c.title {
 			t.Errorf("%s: %s %q", name, v.IconName(), v.Title)
 		}
 	}

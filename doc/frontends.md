@@ -278,7 +278,8 @@ there are no notifications.
 | The app icon, in color | connected: the operational certificate is in use, and a tunnel to a server node |
 | With an amber "!" | something needs your attention (for example "log in on this device"; the menu says what) |
 
-- The tooltip and the first line of the menu say the state in words. The menu has these groups, with a separator
+- The tooltip and the first line of the menu say the state in words, and the number of the items that need your
+  attention (for example "Connected to home – 1 item needs attention"). The menu has these groups, with a separator
   between them. The items are always in the menu; an item that is not possible now is disabled.
   1. The state, and the items that need attention (a click opens their page).
   2. The connection: "Connect" or "Disconnect" (as `magrathea connect` and `magrathea disconnect`; disabled with
