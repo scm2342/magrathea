@@ -7,6 +7,12 @@ state of the server nodes automatically; an older binary refuses a newer state.
 
 ## Unreleased (0.40)
 
+- The attestation of a role and the access review (plan 47 step f): a holder attests the duties of a role
+  (`-type role -target role:<role>`); when it is required, a new role is pending until the attestation, and a role
+  without the attestation of a new version lapses. In the access review (`-type access-review`), an owner confirms
+  each user with a role in each period (`magrathea admin review confirm`); the roles of an entry that nobody
+  confirmed lapse (not the owners). A pending or lapsed role still counts for four-eyes but can not act. The webhook
+  event `role.lapsed`.
 - The carrier grant and the locked settings (plan 47 step e): a device of a user carries the traffic of others as a
   gateway or an exit node only after it accepts its carrier grant, and a lock of a setting of such a device applies
   only after it accepts it. Each device gets its own version with its roles or its locks; the agent applies only what

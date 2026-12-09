@@ -326,7 +326,7 @@ func (s *Server) rows(page string, l *lists, query, state string) *listView {
 				checks[r] = true
 			}
 			v.Rows = append(v.Rows, listRow{ID: u.GetId(), Cells: []string{u.GetLogin(), u.GetState(),
-				dash(strings.Join(u.GetRoles(), ", ")), u.GetDisplayName()}, Details: details(u), Kind: "user", State: u.GetState(),
+				dash(admin.RolesText(u, ", ")), u.GetDisplayName()}, Details: details(u), Kind: "user", State: u.GetState(),
 				Checks: checks, Fields: map[string]string{"idp": u.GetIdp(), "idpkey": u.GetIdpKey(), "name": u.GetLogin(),
 					"ownidle": limitField(u.GetIdleMs()), "ownconfirm": limitField(u.GetConfirmMs())}})
 		}

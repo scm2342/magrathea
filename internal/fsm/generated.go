@@ -33,7 +33,16 @@ const (
 )
 
 // generatedTypes are the types with a generated text, with the feature of their generator.
-var generatedTypes = map[string]string{consent.TypePrivacy: featurePrivacy1, consent.TypeExitNotice: featureExitNotice1}
+var generatedTypes = map[string]string{consent.TypePrivacy: featurePrivacy1, consent.TypeExitNotice: featureExitNotice1,
+	consent.TypeAccessReview: featureAccessReview}
+
+// generatedKind is the kind of a generated document of the type.
+func generatedKind(typ string) string {
+	if typ == consent.TypeAccessReview {
+		return consent.KindAttestation
+	}
+	return DocumentKindAcknowledgement
+}
 
 // checkNewTypes checks the parts of PutDocument of release 0.40: the gate, a guest document (required, with an end),
 // the end of display (only an announcement that is not required), one generated document of each type, and the own
@@ -97,6 +106,12 @@ func generatedText(ctx context.Context, q querier, networkID, typ, own string) (
 			return "", 0, err
 		}
 		return consent.WithOwn(own, consent.ExitNoticeText(offers)), consent.ExitNoticeGenerator, nil
+	case consent.TypeAccessReview:
+		entries, _, err := accessEntries(ctx, q, networkID)
+		if err != nil {
+			return "", 0, err
+		}
+		return consent.WithOwn(own, consent.AccessReviewText(entries)), consent.AccessReviewGenerator, nil
 	}
 	return "", 0, fmt.Errorf("no generator for %s", typ)
 }
@@ -197,8 +212,8 @@ func requiredOffers(ctx context.Context, q querier, networkID string) ([]consent
 func refreshGenerated(ctx context.Context, tx execQuerier, networkID string, now int64) ([]string, error) {
 	rows, err := tx.QueryContext(ctx, `SELECT d.id, d.type, d.version, coalesce(d.own_text, ''), v.title, v.text
 		FROM documents d JOIN document_versions v ON v.document_id = d.id AND v.version = d.version
-		WHERE d.network_id = ? AND d.retired_ms IS NULL AND d.type IN (?, ?) ORDER BY d.id`, networkID,
-		consent.TypePrivacy, consent.TypeExitNotice)
+		WHERE d.network_id = ? AND d.retired_ms IS NULL AND d.type IN (?, ?, ?) ORDER BY d.id`, networkID,
+		consent.TypePrivacy, consent.TypeExitNotice, consent.TypeAccessReview)
 	if err != nil {
 		return nil, err
 	}
@@ -225,7 +240,7 @@ func refreshGenerated(ctx context.Context, tx execQuerier, networkID string, now
 		if text == d.text {
 			continue
 		}
-		v := &raftv1.DocumentVersion{NetworkId: networkID, DocumentId: d.id, Kind: DocumentKindAcknowledgement, Type: d.typ,
+		v := &raftv1.DocumentVersion{NetworkId: networkID, DocumentId: d.id, Kind: generatedKind(d.typ), Type: d.typ,
 			Title: d.title, Text: text, Version: d.version + 1, Generator: gen}
 		if _, err := tx.ExecContext(ctx, `UPDATE documents SET version = ? WHERE id = ?`, v.Version, d.id); err != nil {
 			return nil, err

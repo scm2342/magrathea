@@ -19,6 +19,7 @@ There are five types of acknowledgements, all for users, three grants for device
 | `carrier` | The carrier grant: a device of a user carries the traffic of others (a gateway or an exit node) only after it accepts. Required: the network requires the grant (a new network has it). Refer to [The grants of a device](#the-grants-of-a-device). |
 | `locked-settings` | The locked settings: a lock of a setting of a device of a user applies only after the device accepts it. Required: the gate after the grace period. Refer to [The grants of a device](#the-grants-of-a-device). |
 | `role` | The attestation of a role (`-target role:<role>`): the duties of the role, which each holder attests with a step-up. Required: a new role is pending until the attestation, and after a new version a role without it lapses. Refer to [The attestation of a role](#the-attestation-of-a-role). |
+| `access-review` | The access review: Magrathea writes the list of the users with a role; in each period, an owner confirms each entry. Refer to [The access review](#the-access-review). |
 
 The legal value of an acceptance is a question of your organization. Magrathea records who accepted which text
 (the hash) and when, and keeps the signed records.
@@ -98,6 +99,25 @@ magrathea admin document put -type role -target role:admin -title "The duties of
   lapse never makes four-eyes weaker; it can block an approval, and then break-glass stays.
 - The last owner whose role acts never lapses.
 - The attestation off (`require <doc> off`) or retired: critical, and only owners approve it. The states end.
+
+## The access review
+
+```sh
+magrathea admin document put -type access-review -title "Access review" -required -valid 2160h -grace 336h
+magrathea admin review show                    # the list and its hash
+magrathea admin review confirm bob             # high, only owners: bob keeps his roles for this period
+```
+
+- `-valid` is the period (30 to 365 days, default 90 days), counted from the publication. Magrathea writes the list
+  of the users with a role; a change of the roles makes a new version.
+- In each period, an owner confirms each entry (also on the page of the document in the web GUI), or removes the
+  roles (`magrathea admin user roles`). An owner does not confirm the own entry when the network has two or more
+  owners.
+- After the period and the grace period, the roles of each entry that nobody confirmed in the period lapse (the
+  state `review`), at the next step of the gate; not the role owner. Only a confirmation brings them back (not the
+  attestation of the holder): the review is the control of the owners. The webhook event `role.lapsed`.
+- The user list (`magrathea admin user list`, the web GUI, the TUI, MCP) shows a role that does not act with its
+  state: `admin (pending)`, `(lapsed)` or `(review)`.
 
 ## The documents that Magrathea writes
 

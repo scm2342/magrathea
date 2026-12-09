@@ -396,6 +396,9 @@ message User {
   bool idp_refresh = 12;
   int64 idle_ms = 13; // release 0.28: the idle limit of the user (-1: inherit, 0: off)
   int64 confirm_ms = 14; // release 0.28: the confirmation limit of the user (-1: inherit, 0: off)
+  // Release 0.40 (plan 47 §7): the roles that do not act, with their state: pending (the attestation is missing),
+  // lapsed (the attestation of a new version is missing), review (an access review did not confirm it).
+  map<string, string> role_states = 15;
 }
 
 message ListUsersRequest {

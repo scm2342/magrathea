@@ -293,3 +293,15 @@ func DocumentText(cs *raftv1.ChangeSet) string {
 	}
 	return fmt.Sprintf("network document %x…, object types %s", h[:min(8, len(h))], strings.Join(cs.GetDocumentTypes(), ", "))
 }
+
+// RolesText is the roles of the user, each with its state when it does not act (plan 47 §7): "admin (lapsed)".
+func RolesText(u *apiv1.User, sep string) string {
+	out := make([]string, 0, len(u.GetRoles()))
+	for _, r := range u.GetRoles() {
+		if st := u.GetRoleStates()[r]; st != "" {
+			r += " (" + st + ")"
+		}
+		out = append(out, r)
+	}
+	return strings.Join(out, sep)
+}

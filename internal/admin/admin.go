@@ -999,6 +999,8 @@ func Op(m any) *raftv1.Operation {
 		return &raftv1.Operation{Op: &raftv1.Operation_SetGroupIdp{SetGroupIdp: v}}
 	case *raftv1.SetGroupDescription:
 		return &raftv1.Operation{Op: &raftv1.Operation_SetGroupDescription{SetGroupDescription: v}}
+	case *raftv1.ConfirmAccessEntry: // release 0.40 (plan 47 §7.2)
+		return &raftv1.Operation{Op: &raftv1.Operation_ConfirmAccessEntry{ConfirmAccessEntry: v}}
 	case *raftv1.CreateProposer: // release 0.40 (plan 43 §6)
 		return &raftv1.Operation{Op: &raftv1.Operation_CreateProposer{CreateProposer: v}}
 	case *raftv1.RevokeProposer:

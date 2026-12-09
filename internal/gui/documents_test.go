@@ -111,3 +111,21 @@ func TestDocumentsPage(t *testing.T) {
 		t.Fatalf("the end of display: %v", e.f.lastOp())
 	}
 }
+
+// TestReviewConfirm (plan 47 §7.2): the form of the access review confirms the entry of a user with the hash of the
+// page and the roles of the user now.
+func TestReviewConfirm(t *testing.T) {
+	e := newEnv(t)
+	e.login()
+	e.f.session = true
+	e.apply(e.req("POST", "/documents/doc_r/confirm", url.Values{"login": {"alice"}, "hash": {"abcd"}}, nil))
+	c := e.f.lastOp().GetConfirmAccessEntry()
+	if c.GetDocumentId() != "doc_r" || c.GetUserId() != "usr_alice" || strings.Join(c.GetRoles(), ",") != "owner" ||
+		hex.EncodeToString(c.GetHash()) != "abcd" {
+		t.Fatalf("the operation: %v", e.f.lastOp())
+	}
+	if w := e.req("POST", "/documents/doc_r/confirm", url.Values{"login": {"nobody"}, "hash": {"abcd"}}, nil); !strings.Contains(
+		w.Header().Get("Location"), "nothing+changed") {
+		t.Errorf("an unknown user: %s", w.Header().Get("Location"))
+	}
+}

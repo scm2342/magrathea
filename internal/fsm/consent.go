@@ -132,9 +132,10 @@ func (c *changeSet) putDocument(ctx context.Context, o *raftv1.PutDocument) erro
 	grant := o.GetType() == consent.TypeDebugGrant
 	deviceGrant := isDeviceGrant(o.GetType()) // plan 47 §6.2, §6.3: a version for each device
 	role := o.GetType() == consent.TypeRole       // plan 47 §7.1
-	if !documentTypes[o.GetType()] && !grant && !deviceGrant && !role && !isNewType(o.GetType()) {
-		return reject("PutDocument: type %q (terms, announcement, guest, privacy, exit-notice, debug-grant, carrier or "+
-			"locked-settings)", o.GetType())
+	review := o.GetType() == consent.TypeAccessReview // plan 47 §7.2
+	if !documentTypes[o.GetType()] && !grant && !deviceGrant && !role && !review && !isNewType(o.GetType()) {
+		return reject("PutDocument: type %q (terms, announcement, guest, privacy, exit-notice, debug-grant, carrier, "+
+			"locked-settings, role or access-review)", o.GetType())
 	}
 	if err := c.checkNewTypes(ctx, o); err != nil {
 		return err
@@ -154,6 +155,12 @@ func (c *changeSet) putDocument(ctx context.Context, o *raftv1.PutDocument) erro
 		if text, generator, err = generatedText(ctx, c.tx, c.net.id, o.GetType(), text); err != nil {
 			return err
 		}
+	}
+	if o.GetType() == consent.TypeAccessReview { // plan 47 §7.2: the period, the gate (and the generator above)
+		if err := c.checkAccessReview(ctx, o); err != nil {
+			return err
+		}
+		kind = consent.KindAttestation
 	}
 	if role {
 		if err := c.checkRoleDocument(ctx, o); err != nil {
@@ -199,7 +206,7 @@ func (c *changeSet) putDocument(ctx context.Context, o *raftv1.PutDocument) erro
 	if v := o.GetAcceptValidMs(); v < 0 || v > MaxAcceptValid.Milliseconds() || (v > 0 && v < MinDocumentGrace.Milliseconds()) {
 		return reject("PutDocument: the validity of an acceptance must be 1 day to 3 years, or 0 (no end)")
 	}
-	if o.GetRequired() && !deviceGrant && !role { // a device grant: its own device feature; a role: no gate
+	if o.GetRequired() && !deviceGrant && !role && o.GetType() != consent.TypeAccessReview { // these have no gate of devices
 		if err := c.requireConsentFeature(ctx, "PutDocument", o.GetType()); err != nil {
 			return err
 		}
@@ -567,6 +574,14 @@ func consentGate(ctx context.Context, a *apply, networkID string, now int64) err
 	lapsed, err := lapseRoles(ctx, a, networkID, now) // plan 47 §7.1
 	if err != nil {
 		return err
+	}
+	reviewed, err := lapseReviews(ctx, a, networkID, now) // plan 47 §7.2
+	if err != nil {
+		return err
+	}
+	lapsed = append(lapsed, reviewed...)
+	if len(lapsed) > maxWebhookObjects {
+		lapsed = lapsed[:maxWebhookObjects]
 	}
 	if len(lapsed) > 0 {
 		if err := webhookEvent(ctx, a, networkID, EventRoleLapsed, now, "", lapsed...); err != nil {

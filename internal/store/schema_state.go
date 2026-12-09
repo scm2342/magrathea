@@ -1300,6 +1300,11 @@ var stateMigrations = []Migration{
 		return looserCheck("documents", "CHECK (kind IN ('acknowledgement', 'grant'))",
 			"CHECK (kind IN ('acknowledgement', 'grant', 'attestation'))")(ctx, tx)
 	}},
+	// Release 0.40 (plan 47 §7.2): the periods of an access review that the step closed (the lapse happens once for
+	// each period).
+	{Version: 71, Name: "access review periods", Up: execAll(
+		`ALTER TABLE documents ADD COLUMN review_period INTEGER NOT NULL DEFAULT 0`,
+	)},
 }
 
 // looserCheck replaces the text of a CHECK in the schema of a table with a less strict CHECK (writable_schema).

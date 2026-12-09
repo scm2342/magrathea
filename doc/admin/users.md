@@ -41,6 +41,10 @@ magrathea admin user list -removed                    # also the removed users
 A **proposer** (a CI job that proposes network documents) is not a user: it has no role, no session and no device.
 Refer to [The network configuration as a document](config.md#a-proposer-documents-from-a-ci-job).
 
+A role can wait for the attestation of its holder, and an access review can let it lapse: then it does not act
+(it still counts for four-eyes). Refer to [The attestation of a role](consent.md#the-attestation-of-a-role) and
+[The access review](consent.md#the-access-review).
+
 ## Groups of users
 
 ```sh

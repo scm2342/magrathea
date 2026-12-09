@@ -20,6 +20,10 @@ Hash <code>{{.Hash}}</code></p>
 {{range .Status.Waiting}}<tr><td>–</td><td>{{.Login}}</td><td>{{if .Restricted}}restricted{{else}}waiting{{end}}</td><td>–</td><td>{{if .DeadlineMs}}until {{time .DeadlineMs}}{{end}}</td></tr>{{end}}</tbody>
 </table></div>
 <p><a class="button secondary" href="{{base}}/documents/{{.Doc.Id}}/export" download>Export the signed records (JSON)</a></p>
+{{if eq .Doc.Type "access-review"}}<form method="post" action="{{base}}/documents/{{.Doc.Id}}/confirm" class="form">
+<input type="hidden" name="hash" value="{{.Hash}}">
+<label>Confirm the entry of the user (only owners; for the current period) <input name="login" required></label>
+<div class="buttons"><button type="submit">Review</button></div></form>{{end}}
 </section>{{end}}
 <p><a href="{{base}}/documents">Back</a></p>
 {{end}}{{else}}

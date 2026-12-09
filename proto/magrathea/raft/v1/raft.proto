@@ -261,6 +261,8 @@ message Operation {
     RevokeProposer revoke_proposer = 91; // low: less access; the open proposals of the proposer end
     SetManagedScopes set_managed_scopes = 92; // critical: the object types that only a document changes (plan 43 §7)
     SetGroupDescription set_group_description = 93; // low: the description of a group (a document can change it)
+    // Release 0.40 (plan 47 §7.2): an owner confirms an entry of the access review (high, only owners).
+    ConfirmAccessEntry confirm_access_entry = 94;
   }
 }
 
@@ -870,6 +872,16 @@ message DecideRuleMembership {
 message SetGroupDescription {
   string group_id = 1;
   string description = 2;
+}
+
+// ConfirmAccessEntry (plan 47 §7.2): an owner confirms that the user keeps the roles for the current period of the
+// access review (the hash of the version that the owner saw). It also brings back the roles of the user that the
+// review lapsed.
+message ConfirmAccessEntry {
+  string document_id = 1;
+  bytes hash = 2;
+  string user_id = 3;
+  repeated string roles = 4; // sorted: the roles of the user in the list of the review
 }
 
 message SetGroupIdp {

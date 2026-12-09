@@ -569,6 +569,8 @@ type User struct {
 	// The own limits of the user (release 0.28): inherit, off or a duration.
 	IdleLimit    string `json:"idle_limit,omitempty"`
 	ConfirmLimit string `json:"confirm_limit,omitempty"`
+	// The roles that do not act (release 0.40, plan 47 §7): pending, lapsed or review.
+	RoleStates map[string]string `json:"role_states,omitempty"`
 }
 
 type UserList struct {
@@ -585,7 +587,8 @@ func (t *tools) listUsers(ctx context.Context, _ none) (UserList, error) {
 		user := User{Login: u.GetLogin(), ID: u.GetId(), Roles: nonNil(u.GetRoles()), State: u.GetState(),
 			Removed: timeText(u.GetRemovedMs()), Idp: u.GetIdp(),
 			IdpAccountAt: timeText(u.GetIdpAccountAtMs()), IdpSeenAt: timeText(u.GetIdpSeenAtMs()), IdpLapse: u.GetIdpLapse(),
-			IdpRefresh: u.GetIdpRefresh(), IdleLimit: ownLimit(u.GetIdleMs()), ConfirmLimit: ownLimit(u.GetConfirmMs())}
+			IdpRefresh: u.GetIdpRefresh(), IdleLimit: ownLimit(u.GetIdleMs()), ConfirmLimit: ownLimit(u.GetConfirmMs()),
+			RoleStates: u.GetRoleStates()}
 		if t.o.Show["names"] {
 			user.DisplayName = u.GetDisplayName()
 		}

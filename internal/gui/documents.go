@@ -56,6 +56,7 @@ func (s *Server) documentRoutes(mux *http.ServeMux) {
 		return admin.Op(&raftv1.EnforceDocument{DocumentId: id})
 	}))
 	mux.HandleFunc("GET /documents/{id}/export", s.documentExport)
+	mux.HandleFunc("POST /documents/{id}/confirm", s.reviewConfirm) // release 0.40 (plan 47 §7.2)
 }
 
 // ownState is the state of a document of the user in words.
@@ -277,4 +278,31 @@ func (s *Server) documentExport(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.attachment(w, r, "/documents/"+id, "magrathea-consent-"+id+".json", b)
+}
+
+// reviewConfirm confirms the entry of a user of the access review for the current period (operation 94, high, only
+// owners): the hash of the version that the page showed, and the roles of the user now.
+func (s *Server) reviewConfirm(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	back := "/documents/" + id
+	hash, err := hex.DecodeString(r.PostFormValue("hash"))
+	login := r.PostFormValue("login")
+	if err != nil || login == "" {
+		fail(w, r, back, "Confirm: the login of a user; nothing changed.")
+		return
+	}
+	var users []*apiv1.User
+	if err := s.do(r, func(ctx context.Context) (err error) { users, err = s.b.Users(ctx); return err }); err != nil {
+		fail(w, r, back, "Confirm: "+err.Error())
+		return
+	}
+	i := slices.IndexFunc(users, func(u *apiv1.User) bool { return u.GetLogin() == login })
+	if i < 0 {
+		fail(w, r, back, "Confirm: no user "+login+"; nothing changed.")
+		return
+	}
+	roles := slices.Sorted(slices.Values(users[i].GetRoles()))
+	s.change(w, r, back, "Confirm the access of "+login+" ("+strings.Join(roles, ", ")+")",
+		"For the current period of the access review; without it, the roles lapse after the period.",
+		admin.Op(&raftv1.ConfirmAccessEntry{DocumentId: id, Hash: hash, UserId: users[i].GetId(), Roles: roles}))
 }

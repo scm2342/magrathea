@@ -237,6 +237,22 @@ func (a *adminService) ListUsers(ctx context.Context, req *connect.Request[apiv1
 		if u.Roles, err = column(ctx, s.cfg.State, `SELECT role FROM user_roles WHERE user_id = ? ORDER BY role`, u.Id); err != nil {
 			return nil, err
 		}
+		states, err := s.cfg.State.QueryContext(ctx, `SELECT role, state FROM role_states WHERE user_id = ?`, u.Id)
+		if err != nil {
+			return nil, err
+		}
+		for states.Next() {
+			var role, state string
+			if err := states.Scan(&role, &state); err != nil {
+				states.Close()
+				return nil, err
+			}
+			if u.RoleStates == nil {
+				u.RoleStates = map[string]string{}
+			}
+			u.RoleStates[role] = state
+		}
+		states.Close()
 	}
 	return connect.NewResponse(resp), nil
 }

@@ -37,6 +37,7 @@ var (
 		"node credentials": "Advanced: Credential node", "node credential-roles": "Advanced: Cluster, Credential nodes in the manifest", "node settings": "Advanced: Cluster",
 		"node recommendation": "Advanced: Cluster", "dns record list": "DNS", "dns record add": "DNS: Add a record",
 		"dns record remove": "DNS: Remove", "route list": "Routes", "route put": "Routes", "route remove": "Routes",
+		"review show": "Documents: the access review", "review confirm": "Documents: the access review, Confirm",
 		"proposer create": "Configuration: Create a proposer", "proposer list": "Configuration: Proposers",
 		"proposer revoke": "Configuration: Revoke",
 		"document put":    "Documents: Publish a document", "document require": "Documents: Required",

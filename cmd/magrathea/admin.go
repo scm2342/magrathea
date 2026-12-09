@@ -198,7 +198,7 @@ Commands (Phase 1; each change is a change set, signed with the key of this devi
   proposer list | proposer revoke <name or ID>
                                       revoke: low; its open proposals end
   document put -title <t> -text-file <file> [-id <doc>]
-               [-type terms|announcement|guest|privacy|exit-notice|debug-grant]
+               [-type terms|announcement|guest|privacy|exit-notice|debug-grant|carrier|locked-settings|role|access-review]
                [-target network|group:<g>] [-required] [-grace <d>] [-valid <d>] [-display-for <d>]
                [-max-session <d>] [-scope <s,…>] [-mcp] [-pause <d>]
                                       publish a document, or with -id its next version (the flags that you do
@@ -213,6 +213,14 @@ Commands (Phase 1; each change is a change set, signed with the key of this devi
                                       after the end by the user (default 24h, 1h to 30 days), -valid (the end
                                       of an acceptance, at most 365 days); the text file is optional (Magrathea
                                       adds the text of the limits)
+                                      -type role -target role:<role>: the duties of a role (a holder attests them;
+                                      required: a new role is pending until then, a role lapses without it);
+                                      -type access-review -valid <period> (30 to 365 days, default 90 days):
+                                      Magrathea writes the list of the users with a role
+  review show | review confirm <login>
+                                      the access review: the list; an owner confirms the entry of a user for the
+                                      current period (high, only owners); an entry without it lapses after the
+                                      period (not the owners)
   document require [-grace <d>] <doc> on|off
   document retire <doc>
   document enforce <doc>              end the grace period at once: the devices that wait are restricted (critical)
@@ -430,6 +438,8 @@ func adminLeaves() []adminLeaf {
 		{path: "proposer list", setup: adminProposerList},
 		{path: "proposer revoke", setup: adminProposerRevoke},
 		{path: "document require", setup: adminDocumentRequire},
+		{path: "review show", setup: adminReviewShow}, // release 0.40 (plan 47 §7.2)
+		{path: "review confirm", setup: adminReviewConfirm},
 		{path: "document retire", setup: adminDocumentRetire},
 		{path: "document enforce", setup: adminDocumentEnforce},
 		{path: "consent list", setup: adminConsentList},
@@ -904,7 +914,7 @@ func adminUserList(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cm
 				return err
 			}
 			for _, u := range users {
-				roles := strings.Join(u.GetRoles(), ",")
+				roles := strings.ReplaceAll(admin.RolesText(u, ","), " ", "") // plan 47 §7: admin(lapsed)
 				if roles == "" {
 					roles = "-"
 				}

@@ -204,6 +204,33 @@ in
             assert re.search(r"^bob\s+\S+\s+viewer\b", alice("admin user list"), re.M), alice("admin user list")
             server.succeed("journalctl -u magrathea-server | grep -q 'alert: break-glass'")
 
+        with subtest("plan 47 §7.1: a new role is pending until its holder attests it"):
+            step_up(laptop, "alice")
+            laptop.succeed("echo 'Review each change before you approve it.' > /tmp/duties.txt && chmod 0644 /tmp/duties.txt")
+            out = alice("admin document put -type role -target role:admin -title 'The duties of an admin' "
+                        "-text-file /tmp/duties.txt -required")
+            show("the attestation of the role admin", out)
+            found = re.search(r"document (doc_[0-9A-Z]+)", out)
+            assert found is not None and "Applied" in out, out
+            doc = found.group(1)
+            step_up(laptop, "alice")
+            out = alice("admin user roles bob admin")
+            show("bob admin again", out)
+            assert "Applied" in out, out
+            out = alice("admin user list")
+            show("users", out)
+            assert re.search(r"^bob\s+\S+\s+admin\(pending\)", out, re.M), out
+            step_up(desktop, "bob")
+            rc, out = desktop.execute(as_user("bob", "magrathea admin user create -login erin -name Erin") + " 2>&1")
+            show("bob acts with a pending role", out)
+            assert rc != 0 and "needs one of the roles" in out, out
+            out = desktop.succeed("echo yes | " + as_user("bob", f"magrathea consent accept {doc}") + " 2>&1")
+            show("bob attests", out)
+            # The class medium needs a second approver here (the subtest of the approval requirements): a proposal.
+            _, out = desktop.execute(as_user("bob", "magrathea admin user create -login erin -name Erin") + " 2>&1")
+            show("bob acts after the attestation", out)
+            assert "needs one of the roles" not in out and ("Applied" in out or "is proposed" in out), out
+
         with subtest("the audit log has the story"):
             for action in ["change_set.proposed", "change_set.approved", "change_set.rejected_by", "alert.break_glass"]:
                 laptop.wait_until_succeeds(as_user("alice", "magrathea admin audit list -since 2h") + f" | grep -q ' {action} '",

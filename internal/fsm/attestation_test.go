@@ -141,3 +141,72 @@ func wantPreviewReject(t *testing.T, n *adminNet, author party, list []*raftv1.O
 		t.Errorf("want a refusal with %q, got %v", want, err)
 	}
 }
+
+// TestAccessReview (plan 47 §7.2): the generated list (a change of the roles is a new version), the confirmation of an
+// owner (the current hash, an entry of the list, high and only owners), the lapse of an entry without a confirmation
+// at the step after the period and the grace period (not the owners, once for each period), and only a confirmation
+// brings it back.
+func TestAccessReview(t *testing.T) {
+	n := newAdminNet(t)
+	n.enableAll()
+	carol := n.addUser("carol", "admin")
+	dave := n.addUser("dave", "viewer")
+	id := newID(t, ids.Document, n.f.now)
+	day := int64(86400_000)
+	put := ops(&raftv1.PutDocument{DocumentId: id, Type: consent.TypeAccessReview, Title: "Access review", Target: "network",
+		Required: true, AcceptValidMs: 30 * day, GraceMs: day})
+	wantPreviewReject(t, n, n.owner, ops(&raftv1.PutDocument{DocumentId: id, Type: consent.TypeAccessReview, Title: "x",
+		Target: "network", AcceptValidMs: day}), "30 to 365 days")
+	if st := n.approveAll(put, carol); st != "applied" {
+		t.Fatalf("the review: %s", st)
+	}
+	d, err := DocumentByHash(ctx, n.db, id, nil)
+	if err != nil || d.GetKind() != consent.KindAttestation || !strings.Contains(d.GetText(), "- carol: admin\n") ||
+		!strings.Contains(d.GetText(), "- dave: viewer\n") {
+		t.Fatalf("the review: %v %v", d, err)
+	}
+	confirm := func(p party, roles ...string) []*raftv1.Operation {
+		return ops(&raftv1.ConfirmAccessEntry{DocumentId: id, Hash: n.docHash(id), UserId: p.user, Roles: roles})
+	}
+	wantPreviewReject(t, n, carol, confirm(dave, "viewer"), "needs one of the roles")
+	wantPreviewReject(t, n, n.owner, confirm(dave, "admin"), "is not an entry of the review")
+	if r := (&changeSet{net: &network{}}).operationsRisk(confirm(dave, "viewer")); r != RiskHigh {
+		t.Errorf("the risk of a confirmation: %v", r)
+	}
+	if st := n.approveAll(confirm(carol, "admin"), carol); st != "applied" {
+		t.Fatalf("confirm carol: %s", st)
+	}
+	// The period and the grace period end: dave lapses (no confirmation), carol and the owner do not.
+	hour := int64(3600_000)
+	step := n.now - n.now%hour + 32*day
+	n.now = step
+	mustApply(t, n.apply(n.consentStep(step)))
+	if r := n.actingRoles(dave); len(r) != 0 {
+		t.Fatalf("dave did not lapse: %v", r)
+	}
+	if r := n.actingRoles(carol); !slices.Equal(r, []string{"admin"}) {
+		t.Fatalf("carol lapsed: %v", r)
+	}
+	if r := n.actingRoles(n.owner); !slices.Contains(r, "owner") {
+		t.Fatalf("the owner lapsed: %v", r)
+	}
+	// Only a confirmation brings dave back; then the next step of the same period does not lapse him again.
+	if st := n.approveAll(confirm(dave, "viewer"), carol); st != "applied" {
+		t.Fatalf("confirm dave: %s", st)
+	}
+	n.now += hour
+	mustApply(t, n.apply(n.consentStep(step+hour)))
+	if r := n.actingRoles(dave); !slices.Equal(r, []string{"viewer"}) {
+		t.Fatalf("dave after the confirmation: %v", r)
+	}
+	// A change of the roles is a new version: the old hash is refused.
+	old := n.docHash(id)
+	if st := n.approveAll(ops(&raftv1.SetUserRoles{UserId: dave.user, Roles: []string{"approver"}}), carol); st != "applied" {
+		t.Fatalf("set roles: %s", st)
+	}
+	if string(n.docHash(id)) == string(old) {
+		t.Fatal("no new version after a change of the roles")
+	}
+	wantPreviewReject(t, n, n.owner, ops(&raftv1.ConfirmAccessEntry{DocumentId: id, Hash: old, UserId: dave.user,
+		Roles: []string{"approver"}}), "the list of the review changed")
+}

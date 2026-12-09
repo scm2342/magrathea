@@ -429,7 +429,7 @@ func (m *model) rows() []row {
 		}
 	case tabUsers:
 		for _, u := range m.data.users {
-			rows = append(rows, row{item: u, cells: []string{u.GetLogin(), u.GetState(), dash(strings.Join(u.GetRoles(), ",")),
+			rows = append(rows, row{item: u, cells: []string{u.GetLogin(), u.GetState(), dash(admin.RolesText(u, ",")),
 				u.GetDisplayName()}, styles: []*lipgloss.Style{nil, stateStyle(u.GetState())},
 				details: protoDetails(u), preview: userPreview(u)})
 		}
@@ -613,7 +613,7 @@ func (m *model) devicePreview(d *apiv1.Device) func() []string {
 func userPreview(u *apiv1.User) func() []string {
 	return func() []string {
 		out := []string{field("Login", u.GetLogin()), field("Name", dash(u.GetDisplayName())),
-			field("State", u.GetState()), field("Roles", dash(strings.Join(u.GetRoles(), ", ")))}
+			field("State", u.GetState()), field("Roles", dash(admin.RolesText(u, ", ")))}
 		if u.GetIdp() != "" {
 			idp := u.GetIdp() + " (" + u.GetIdpKey() + ")"
 			if u.GetIdpLapse() != "" {
