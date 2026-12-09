@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"connectrpc.com/connect"
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/ids"
 	"github.com/scm2342/magrathea/internal/netdoc"
@@ -94,4 +95,104 @@ func TestPlanDocumentAPI(t *testing.T) {
 	if _, err := pat.PlanDocument(ctx, exp.GetDocument()); connect.CodeOf(err) != connect.CodePermissionDenied {
 		t.Errorf("a user without a role: %v", err)
 	}
+}
+
+// TestConfigExportPlanPropose (plan 43 §11, step c): a user exports, edits, plans and proposes; the same document on
+// the same revision is the same change set (idempotent); the author approves it with the step-up for this change set,
+// and the network is the document.
+func TestConfigExportPlanPropose(t *testing.T) {
+	alice := owner(t)
+	ctx := context.Background()
+	setupLogin(t, alice, "alice")
+	exp, err := alice.ExportDocument(ctx, []string{"groups"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc := strings.Replace(string(exp.GetDocument()), "groups:", "groups:\n  db:\n    description: the databases", 1)
+	if !strings.Contains(doc, "db:") {
+		doc += "groups:\n  db:\n    description: the databases\n"
+	}
+	plan, err := alice.PlanDocument(ctx, []byte(doc))
+	if err != nil || len(plan.GetOperations()) != 1 {
+		t.Fatalf("the plan: %v %v", plan.GetLines(), err)
+	}
+	r, err := alice.ProposeDocument(ctx, plan, "config: abc123", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.GetState() != apiv1.ChangeSetState_CHANGE_SET_STATE_PROPOSED || r.GetExisting() {
+		t.Fatalf("the proposal: %v", r)
+	}
+	again, err := alice.ProposeDocument(ctx, plan, "config: abc123", false)
+	if err != nil || !again.GetExisting() || again.GetChangeSetId() != r.GetChangeSetId() {
+		t.Errorf("the same document again: %v %v", again, err)
+	}
+	if resp, err := approveHuman(t, alice, "alice", r.GetChangeSetId()); err != nil ||
+		resp.GetState() != apiv1.ChangeSetState_CHANGE_SET_STATE_APPLIED {
+		t.Fatalf("the approval: %v %v", resp, err)
+	}
+	after, err := alice.ExportDocument(ctx, []string{"groups"})
+	if err != nil || !strings.Contains(string(after.GetDocument()), "db:\n    description: the databases") {
+		t.Errorf("the network after the approval: %v\n%s", err, after.GetDocument())
+	}
+	g, err := alice.ChangeSet(ctx, r.GetChangeSetId())
+	if err != nil || Decode(g).CS.GetOrigin() != "config: abc123" || len(Decode(g).CS.GetDocumentHash()) != 32 {
+		t.Errorf("the change set: %v", err)
+	}
+	if p, _ := alice.PlanDocument(ctx, []byte(doc)); len(p.GetOperations()) != 0 {
+		t.Errorf("a plan after the apply: %v", p.GetLines())
+	}
+}
+
+// TestConfigSecrets (plan 43 §3.4, TestExportNoSecrets of §11): a new client secret comes with -secret (the client
+// seals it); the export has only the reference; a later plan with the reference keeps it; a reference to a secret that
+// the network does not have is an error of the plan.
+func TestConfigSecrets(t *testing.T) {
+	alice := owner(t)
+	ctx := context.Background()
+	setupLogin(t, alice, "alice")
+	doc := "version: 1\nnetwork: " + networkName(t, alice) + "\nidps:\n  corp:\n    issuer: https://idp.example.com\n" +
+		"    clients:\n      web:\n        id: magrathea-web\n        auth: secret\n        secret:\n          ref: idp/corp/web\n"
+	if _, err := alice.PlanDocument(ctx, []byte(doc)); err == nil || !strings.Contains(err.Error(), "-secret idp/corp/web") {
+		t.Fatalf("a reference without a secret: %v", err)
+	}
+	plan, err := alice.PlanDocument(ctx, []byte(doc), "idp/corp/web")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := alice.SealIdpSecrets(ctx, plan, map[string]string{"idp/corp/web": "s3cret-value"}); err != nil {
+		t.Fatal(err)
+	}
+	r, err := alice.ProposeDocument(ctx, plan, "config: secrets", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resp, err := approveHuman(t, alice, "alice", r.GetChangeSetId()); err != nil ||
+		resp.GetState() != apiv1.ChangeSetState_CHANGE_SET_STATE_APPLIED {
+		t.Fatalf("the approval: %v %v", resp, err)
+	}
+	exp, err := alice.ExportDocument(ctx, []string{"idps"})
+	if err != nil || !strings.Contains(string(exp.GetDocument()), "ref: idp/corp/web") ||
+		strings.Contains(string(exp.GetDocument()), "s3cret") {
+		t.Errorf("the export: %v\n%s", err, exp.GetDocument())
+	}
+	if p, err := alice.PlanDocument(ctx, exp.GetDocument()); err != nil || len(p.GetOperations()) != 0 {
+		t.Errorf("the plan of the export keeps the secret: %v %v", p.GetLines(), err)
+	}
+}
+
+// networkName is the name of the network of the client (from its export).
+func networkName(t *testing.T, c *Client) string {
+	t.Helper()
+	r, err := c.ExportDocument(context.Background(), []string{"policy"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, l := range strings.Split(string(r.GetDocument()), "\n") {
+		if n, ok := strings.CutPrefix(l, "network: "); ok {
+			return n
+		}
+	}
+	t.Fatal("no network name")
+	return ""
 }

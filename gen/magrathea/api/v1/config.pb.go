@@ -11,6 +11,7 @@ package apiv1
 
 import (
 	v1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	v11 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
 	reflect "reflect"
@@ -132,6 +133,7 @@ func (x *ExportResponse) GetDocumentHash() []byte {
 type PlanRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Document      []byte                 `protobuf:"bytes,1,opt,name=document,proto3" json:"document,omitempty"` // a network document (YAML)
+	Secrets       []string               `protobuf:"bytes,2,rep,name=secrets,proto3" json:"secrets,omitempty"`   // the secret references that the client gives (plan 43 §3.4: idp/<name>/<kind>)
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -169,6 +171,13 @@ func (*PlanRequest) Descriptor() ([]byte, []int) {
 func (x *PlanRequest) GetDocument() []byte {
 	if x != nil {
 		return x.Document
+	}
+	return nil
+}
+
+func (x *PlanRequest) GetSecrets() []string {
+	if x != nil {
+		return x.Secrets
 	}
 	return nil
 }
@@ -281,19 +290,156 @@ func (x *PlanResponse) GetWarnings() []string {
 	return nil
 }
 
+type ProposeRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ChangeSet     *v11.Signed            `protobuf:"bytes,1,opt,name=change_set,json=changeSet,proto3" json:"change_set,omitempty"` // with document_hash and document_types
+	Document      []byte                 `protobuf:"bytes,2,opt,name=document,proto3" json:"document,omitempty"`                    // the canonical document
+	Replace       bool                   `protobuf:"varint,3,opt,name=replace,proto3" json:"replace,omitempty"`                     // withdraw the older open document proposals of the author
+	Approvals     []*v11.Signed          `protobuf:"bytes,4,rep,name=approvals,proto3" json:"approvals,omitempty"`                  // the approval of the author (-approve)
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ProposeRequest) Reset() {
+	*x = ProposeRequest{}
+	mi := &file_magrathea_api_v1_config_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ProposeRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ProposeRequest) ProtoMessage() {}
+
+func (x *ProposeRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_magrathea_api_v1_config_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ProposeRequest.ProtoReflect.Descriptor instead.
+func (*ProposeRequest) Descriptor() ([]byte, []int) {
+	return file_magrathea_api_v1_config_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *ProposeRequest) GetChangeSet() *v11.Signed {
+	if x != nil {
+		return x.ChangeSet
+	}
+	return nil
+}
+
+func (x *ProposeRequest) GetDocument() []byte {
+	if x != nil {
+		return x.Document
+	}
+	return nil
+}
+
+func (x *ProposeRequest) GetReplace() bool {
+	if x != nil {
+		return x.Replace
+	}
+	return false
+}
+
+func (x *ProposeRequest) GetApprovals() []*v11.Signed {
+	if x != nil {
+		return x.Approvals
+	}
+	return nil
+}
+
+type ProposeResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ChangeSetId   string                 `protobuf:"bytes,1,opt,name=change_set_id,json=changeSetId,proto3" json:"change_set_id,omitempty"`
+	State         ChangeSetState         `protobuf:"varint,2,opt,name=state,proto3,enum=magrathea.api.v1.ChangeSetState" json:"state,omitempty"`
+	Revision      uint64                 `protobuf:"varint,3,opt,name=revision,proto3" json:"revision,omitempty"` // when applied
+	Existing      bool                   `protobuf:"varint,4,opt,name=existing,proto3" json:"existing,omitempty"` // the same document on the same base revision was proposed already
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ProposeResponse) Reset() {
+	*x = ProposeResponse{}
+	mi := &file_magrathea_api_v1_config_proto_msgTypes[5]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ProposeResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ProposeResponse) ProtoMessage() {}
+
+func (x *ProposeResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_magrathea_api_v1_config_proto_msgTypes[5]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ProposeResponse.ProtoReflect.Descriptor instead.
+func (*ProposeResponse) Descriptor() ([]byte, []int) {
+	return file_magrathea_api_v1_config_proto_rawDescGZIP(), []int{5}
+}
+
+func (x *ProposeResponse) GetChangeSetId() string {
+	if x != nil {
+		return x.ChangeSetId
+	}
+	return ""
+}
+
+func (x *ProposeResponse) GetState() ChangeSetState {
+	if x != nil {
+		return x.State
+	}
+	return ChangeSetState_CHANGE_SET_STATE_UNSPECIFIED
+}
+
+func (x *ProposeResponse) GetRevision() uint64 {
+	if x != nil {
+		return x.Revision
+	}
+	return 0
+}
+
+func (x *ProposeResponse) GetExisting() bool {
+	if x != nil {
+		return x.Existing
+	}
+	return false
+}
+
 var File_magrathea_api_v1_config_proto protoreflect.FileDescriptor
 
 const file_magrathea_api_v1_config_proto_rawDesc = "" +
 	"\n" +
-	"\x1dmagrathea/api/v1/config.proto\x12\x10magrathea.api.v1\x1a\x1dmagrathea/api/v1/change.proto\x1a\x1cmagrathea/raft/v1/raft.proto\"%\n" +
+	"\x1dmagrathea/api/v1/config.proto\x12\x10magrathea.api.v1\x1a\x1dmagrathea/api/v1/change.proto\x1a\x1cmagrathea/raft/v1/raft.proto\x1a\x1cmagrathea/sign/v1/sign.proto\"%\n" +
 	"\rExportRequest\x12\x14\n" +
 	"\x05types\x18\x01 \x03(\tR\x05types\"m\n" +
 	"\x0eExportResponse\x12\x1a\n" +
 	"\bdocument\x18\x01 \x01(\fR\bdocument\x12\x1a\n" +
 	"\brevision\x18\x02 \x01(\x04R\brevision\x12#\n" +
-	"\rdocument_hash\x18\x03 \x01(\fR\fdocumentHash\")\n" +
+	"\rdocument_hash\x18\x03 \x01(\fR\fdocumentHash\"C\n" +
 	"\vPlanRequest\x12\x1a\n" +
-	"\bdocument\x18\x01 \x01(\fR\bdocument\"\xcd\x02\n" +
+	"\bdocument\x18\x01 \x01(\fR\bdocument\x12\x18\n" +
+	"\asecrets\x18\x02 \x03(\tR\asecrets\"\xcd\x02\n" +
 	"\fPlanResponse\x12#\n" +
 	"\rbase_revision\x18\x01 \x01(\x04R\fbaseRevision\x12\x1a\n" +
 	"\bdocument\x18\x02 \x01(\fR\bdocument\x12#\n" +
@@ -305,10 +451,22 @@ const file_magrathea_api_v1_config_proto_rawDesc = "" +
 	"\x05lines\x18\x06 \x03(\tR\x05lines\x123\n" +
 	"\aeffects\x18\a \x01(\v2\x19.magrathea.api.v1.EffectsR\aeffects\x12\x1c\n" +
 	"\tdeletions\x18\b \x01(\rR\tdeletions\x12\x1a\n" +
-	"\bwarnings\x18\t \x03(\tR\bwarnings2\xa3\x01\n" +
+	"\bwarnings\x18\t \x03(\tR\bwarnings\"\xb9\x01\n" +
+	"\x0eProposeRequest\x128\n" +
+	"\n" +
+	"change_set\x18\x01 \x01(\v2\x19.magrathea.sign.v1.SignedR\tchangeSet\x12\x1a\n" +
+	"\bdocument\x18\x02 \x01(\fR\bdocument\x12\x18\n" +
+	"\areplace\x18\x03 \x01(\bR\areplace\x127\n" +
+	"\tapprovals\x18\x04 \x03(\v2\x19.magrathea.sign.v1.SignedR\tapprovals\"\xa5\x01\n" +
+	"\x0fProposeResponse\x12\"\n" +
+	"\rchange_set_id\x18\x01 \x01(\tR\vchangeSetId\x126\n" +
+	"\x05state\x18\x02 \x01(\x0e2 .magrathea.api.v1.ChangeSetStateR\x05state\x12\x1a\n" +
+	"\brevision\x18\x03 \x01(\x04R\brevision\x12\x1a\n" +
+	"\bexisting\x18\x04 \x01(\bR\bexisting2\xf3\x01\n" +
 	"\rConfigService\x12K\n" +
 	"\x06Export\x12\x1f.magrathea.api.v1.ExportRequest\x1a .magrathea.api.v1.ExportResponse\x12E\n" +
-	"\x04Plan\x12\x1d.magrathea.api.v1.PlanRequest\x1a\x1e.magrathea.api.v1.PlanResponseB9Z7github.com/scm2342/magrathea/gen/magrathea/api/v1;apiv1b\x06proto3"
+	"\x04Plan\x12\x1d.magrathea.api.v1.PlanRequest\x1a\x1e.magrathea.api.v1.PlanResponse\x12N\n" +
+	"\aPropose\x12 .magrathea.api.v1.ProposeRequest\x1a!.magrathea.api.v1.ProposeResponseB9Z7github.com/scm2342/magrathea/gen/magrathea/api/v1;apiv1b\x06proto3"
 
 var (
 	file_magrathea_api_v1_config_proto_rawDescOnce sync.Once
@@ -322,27 +480,36 @@ func file_magrathea_api_v1_config_proto_rawDescGZIP() []byte {
 	return file_magrathea_api_v1_config_proto_rawDescData
 }
 
-var file_magrathea_api_v1_config_proto_msgTypes = make([]protoimpl.MessageInfo, 4)
+var file_magrathea_api_v1_config_proto_msgTypes = make([]protoimpl.MessageInfo, 6)
 var file_magrathea_api_v1_config_proto_goTypes = []any{
-	(*ExportRequest)(nil),  // 0: magrathea.api.v1.ExportRequest
-	(*ExportResponse)(nil), // 1: magrathea.api.v1.ExportResponse
-	(*PlanRequest)(nil),    // 2: magrathea.api.v1.PlanRequest
-	(*PlanResponse)(nil),   // 3: magrathea.api.v1.PlanResponse
-	(*v1.Operation)(nil),   // 4: magrathea.raft.v1.Operation
-	(*Effects)(nil),        // 5: magrathea.api.v1.Effects
+	(*ExportRequest)(nil),   // 0: magrathea.api.v1.ExportRequest
+	(*ExportResponse)(nil),  // 1: magrathea.api.v1.ExportResponse
+	(*PlanRequest)(nil),     // 2: magrathea.api.v1.PlanRequest
+	(*PlanResponse)(nil),    // 3: magrathea.api.v1.PlanResponse
+	(*ProposeRequest)(nil),  // 4: magrathea.api.v1.ProposeRequest
+	(*ProposeResponse)(nil), // 5: magrathea.api.v1.ProposeResponse
+	(*v1.Operation)(nil),    // 6: magrathea.raft.v1.Operation
+	(*Effects)(nil),         // 7: magrathea.api.v1.Effects
+	(*v11.Signed)(nil),      // 8: magrathea.sign.v1.Signed
+	(ChangeSetState)(0),     // 9: magrathea.api.v1.ChangeSetState
 }
 var file_magrathea_api_v1_config_proto_depIdxs = []int32{
-	4, // 0: magrathea.api.v1.PlanResponse.operations:type_name -> magrathea.raft.v1.Operation
-	5, // 1: magrathea.api.v1.PlanResponse.effects:type_name -> magrathea.api.v1.Effects
-	0, // 2: magrathea.api.v1.ConfigService.Export:input_type -> magrathea.api.v1.ExportRequest
-	2, // 3: magrathea.api.v1.ConfigService.Plan:input_type -> magrathea.api.v1.PlanRequest
-	1, // 4: magrathea.api.v1.ConfigService.Export:output_type -> magrathea.api.v1.ExportResponse
-	3, // 5: magrathea.api.v1.ConfigService.Plan:output_type -> magrathea.api.v1.PlanResponse
-	4, // [4:6] is the sub-list for method output_type
-	2, // [2:4] is the sub-list for method input_type
-	2, // [2:2] is the sub-list for extension type_name
-	2, // [2:2] is the sub-list for extension extendee
-	0, // [0:2] is the sub-list for field type_name
+	6, // 0: magrathea.api.v1.PlanResponse.operations:type_name -> magrathea.raft.v1.Operation
+	7, // 1: magrathea.api.v1.PlanResponse.effects:type_name -> magrathea.api.v1.Effects
+	8, // 2: magrathea.api.v1.ProposeRequest.change_set:type_name -> magrathea.sign.v1.Signed
+	8, // 3: magrathea.api.v1.ProposeRequest.approvals:type_name -> magrathea.sign.v1.Signed
+	9, // 4: magrathea.api.v1.ProposeResponse.state:type_name -> magrathea.api.v1.ChangeSetState
+	0, // 5: magrathea.api.v1.ConfigService.Export:input_type -> magrathea.api.v1.ExportRequest
+	2, // 6: magrathea.api.v1.ConfigService.Plan:input_type -> magrathea.api.v1.PlanRequest
+	4, // 7: magrathea.api.v1.ConfigService.Propose:input_type -> magrathea.api.v1.ProposeRequest
+	1, // 8: magrathea.api.v1.ConfigService.Export:output_type -> magrathea.api.v1.ExportResponse
+	3, // 9: magrathea.api.v1.ConfigService.Plan:output_type -> magrathea.api.v1.PlanResponse
+	5, // 10: magrathea.api.v1.ConfigService.Propose:output_type -> magrathea.api.v1.ProposeResponse
+	8, // [8:11] is the sub-list for method output_type
+	5, // [5:8] is the sub-list for method input_type
+	5, // [5:5] is the sub-list for extension type_name
+	5, // [5:5] is the sub-list for extension extendee
+	0, // [0:5] is the sub-list for field type_name
 }
 
 func init() { file_magrathea_api_v1_config_proto_init() }
@@ -357,7 +524,7 @@ func file_magrathea_api_v1_config_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_magrathea_api_v1_config_proto_rawDesc), len(file_magrathea_api_v1_config_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   4,
+			NumMessages:   6,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

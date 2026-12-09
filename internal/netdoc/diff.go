@@ -46,11 +46,15 @@ type Plan struct {
 // Diff computes the operations that make the state cur (the export of the current revision, with all types) into the
 // document doc. A type that doc does not have gets no operation. A name that the state does not have (a user, a
 // device, a server node) is an error.
-func Diff(cur, doc *Document, r Resolver) (*Plan, error) {
+func Diff(cur, doc *Document, r Resolver, opts ...Option) (*Plan, error) {
 	if doc.Network != cur.Network {
 		return nil, fmt.Errorf("the document is for the network %q, not %q", doc.Network, cur.Network)
 	}
-	d := &differ{cur: canonical(cur), doc: canonical(doc), r: r, p: &Plan{}, newIDs: map[string]string{}}
+	d := &differ{cur: canonical(cur), doc: canonical(doc), r: r, p: &Plan{}, newIDs: map[string]string{},
+		secrets: map[string]bool{}}
+	for _, o := range opts {
+		o(d)
+	}
 	var del []func() error
 	for _, step := range []func() (func() error, error){d.groups, d.profiles, d.idps, d.memberships, d.routes, d.exits,
 		d.dns, d.settings, d.nodes, d.options, d.texts} {
@@ -76,6 +80,20 @@ type differ struct {
 	r        Resolver
 	p        *Plan
 	newIDs   map[string]string // kind + " " + name → the ID of an object that this plan makes
+	secrets  map[string]bool   // the secret references that the client gives (a new value)
+}
+
+// Option is an option of Diff.
+type Option func(*differ)
+
+// WithSecrets: the client gives a new value for these secret references (plan 43 §3.4, -secret): the PutIdp of the
+// plan has neither keep_sealed nor a sealed value for them, and the client seals the value before the signature.
+func WithSecrets(refs ...string) Option {
+	return func(d *differ) {
+		for _, r := range refs {
+			d.secrets[r] = true
+		}
+	}
 }
 
 func (d *differ) add(op *raftv1.Operation, line string) {
@@ -348,7 +366,11 @@ func (d *differ) idps() (func() error, error) {
 	for _, n := range names(d.doc.Idps) {
 		x := d.doc.Idps[n]
 		old, exists := d.cur.Idps[n]
-		if exists && reflect.DeepEqual(x, old) {
+		newSecret := false
+		for kind, c := range x.Clients {
+			newSecret = newSecret || (c.Secret != nil && d.secrets[SecretPath(n, kind)])
+		}
+		if exists && reflect.DeepEqual(x, old) && !newSecret {
 			continue
 		}
 		id, _, err := d.idOrNew(KindIdp, n)
@@ -361,7 +383,8 @@ func (d *differ) idps() (func() error, error) {
 		for _, kind := range names(x.Clients) {
 			c := x.Clients[kind]
 			cl := &raftv1.IdpClient{Kind: kind, ClientId: c.ID, Auth: c.Auth}
-			if c.Secret != nil {
+			// A reference keeps the current secret; with a new value of the client (-secret), the client seals it.
+			if c.Secret != nil && !d.secrets[c.Secret.Ref] {
 				if oc, ok := old.Clients[kind]; !ok || oc.Secret == nil {
 					return nil, fmt.Errorf("idps.%s.clients.%s: no secret to keep: give it with -secret %s=<file>", n,
 						kind, c.Secret.Ref)

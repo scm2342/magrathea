@@ -50,5 +50,35 @@ magrathea config plan -detailed-exitcode home.yaml   # the exit code 0: no chang
 - The plan calculates the operations on the server node. When the network changes during the plan, the command fails:
   plan again.
 
+## Propose a document
+
+`magrathea config propose` makes a change set of a document: the plan, then a proposal that the author signs. The
+change goes through the review and the approvals of its risk class, as each change set
+([Changes and audit](changes.md)). The roles `owner` and `admin` can propose.
+
+```sh
+magrathea config propose home.yaml                     # it waits for the approval
+magrathea config propose -approve home.yaml            # approve it at once, with the step-up for this change set
+magrathea config propose -wait 10m home.yaml           # wait for the result (the exit codes below)
+magrathea config propose -secret idp/corp/web=web.secret home.yaml   # a new client secret
+```
+
+- The origin of the change set is `config: <commit>`: the git commit of the folder of the file (`git rev-parse
+  HEAD`), with `+dirty` when the file has changes that are not committed. `-commit` sets it. The review shows the
+  origin; nobody verifies it.
+- The approval of a proposal with an origin needs a step-up for this change set (the password and the TOTP code):
+  `magrathea change approve <ID>`, or `-approve` in the same command.
+- The server nodes check the document again: the state after the change must be the document. When the network
+  changed after the plan, the change set is refused: plan and propose again. The same document on the same revision
+  gives the same change set again (for example after a timeout).
+- `-replace` withdraws your older open proposals of documents first.
+- `-wait` waits for the result, at most for the duration. The exit codes: 0 applied, 3 rejected or expired, 4 in
+  conflict (another change came first: plan and propose again), 5 the time ended.
+- `-secret <reference>=<file>` gives a new client secret of an identity provider. The command seals it on your machine
+  with the credential key of the network; the secret is never in the document and never in the plan. A document with a
+  reference to a secret that the network does not have needs `-secret`.
+- In a group, the devices stay members: a document changes only the users of a group.
+- Withdraw a proposal: `magrathea change reject <ID>`.
+
 The MCP tools `export_config` and `plan_config` give the same results. `export_config` shows the document only when
 `magrathea mcp` runs with `-show names`.

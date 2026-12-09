@@ -40,6 +40,8 @@ const (
 	ConfigServiceExportProcedure = "/magrathea.api.v1.ConfigService/Export"
 	// ConfigServicePlanProcedure is the fully-qualified name of the ConfigService's Plan RPC.
 	ConfigServicePlanProcedure = "/magrathea.api.v1.ConfigService/Plan"
+	// ConfigServiceProposeProcedure is the fully-qualified name of the ConfigService's Propose RPC.
+	ConfigServiceProposeProcedure = "/magrathea.api.v1.ConfigService/Propose"
 )
 
 // ConfigServiceClient is a client for the magrathea.api.v1.ConfigService service.
@@ -50,6 +52,9 @@ type ConfigServiceClient interface {
 	// The difference between a document and the current revision, with the review (plan 43 §4.2); changes nothing.
 	// The same roles; the effects need a role that can change (owner, admin).
 	Plan(context.Context, *connect.Request[v1.PlanRequest]) (*connect.Response[v1.PlanResponse], error)
+	// A signed change set of a document as a proposal (plan 43 §4.2): applied at once when the approvals are sufficient.
+	// Idempotent: an open proposal of the author with the same document hash on the same base revision is the answer.
+	Propose(context.Context, *connect.Request[v1.ProposeRequest]) (*connect.Response[v1.ProposeResponse], error)
 }
 
 // NewConfigServiceClient constructs a client for the magrathea.api.v1.ConfigService service. By
@@ -75,13 +80,20 @@ func NewConfigServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(configServiceMethods.ByName("Plan")),
 			connect.WithClientOptions(opts...),
 		),
+		propose: connect.NewClient[v1.ProposeRequest, v1.ProposeResponse](
+			httpClient,
+			baseURL+ConfigServiceProposeProcedure,
+			connect.WithSchema(configServiceMethods.ByName("Propose")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // configServiceClient implements ConfigServiceClient.
 type configServiceClient struct {
-	export *connect.Client[v1.ExportRequest, v1.ExportResponse]
-	plan   *connect.Client[v1.PlanRequest, v1.PlanResponse]
+	export  *connect.Client[v1.ExportRequest, v1.ExportResponse]
+	plan    *connect.Client[v1.PlanRequest, v1.PlanResponse]
+	propose *connect.Client[v1.ProposeRequest, v1.ProposeResponse]
 }
 
 // Export calls magrathea.api.v1.ConfigService.Export.
@@ -94,6 +106,11 @@ func (c *configServiceClient) Plan(ctx context.Context, req *connect.Request[v1.
 	return c.plan.CallUnary(ctx, req)
 }
 
+// Propose calls magrathea.api.v1.ConfigService.Propose.
+func (c *configServiceClient) Propose(ctx context.Context, req *connect.Request[v1.ProposeRequest]) (*connect.Response[v1.ProposeResponse], error) {
+	return c.propose.CallUnary(ctx, req)
+}
+
 // ConfigServiceHandler is an implementation of the magrathea.api.v1.ConfigService service.
 type ConfigServiceHandler interface {
 	// The canonical network document of the current revision (plan 43 §3.2). The roles owner, admin, approver and
@@ -102,6 +119,9 @@ type ConfigServiceHandler interface {
 	// The difference between a document and the current revision, with the review (plan 43 §4.2); changes nothing.
 	// The same roles; the effects need a role that can change (owner, admin).
 	Plan(context.Context, *connect.Request[v1.PlanRequest]) (*connect.Response[v1.PlanResponse], error)
+	// A signed change set of a document as a proposal (plan 43 §4.2): applied at once when the approvals are sufficient.
+	// Idempotent: an open proposal of the author with the same document hash on the same base revision is the answer.
+	Propose(context.Context, *connect.Request[v1.ProposeRequest]) (*connect.Response[v1.ProposeResponse], error)
 }
 
 // NewConfigServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -123,12 +143,20 @@ func NewConfigServiceHandler(svc ConfigServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(configServiceMethods.ByName("Plan")),
 		connect.WithHandlerOptions(opts...),
 	)
+	configServiceProposeHandler := connect.NewUnaryHandler(
+		ConfigServiceProposeProcedure,
+		svc.Propose,
+		connect.WithSchema(configServiceMethods.ByName("Propose")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/magrathea.api.v1.ConfigService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case ConfigServiceExportProcedure:
 			configServiceExportHandler.ServeHTTP(w, r)
 		case ConfigServicePlanProcedure:
 			configServicePlanHandler.ServeHTTP(w, r)
+		case ConfigServiceProposeProcedure:
+			configServiceProposeHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -144,4 +172,8 @@ func (UnimplementedConfigServiceHandler) Export(context.Context, *connect.Reques
 
 func (UnimplementedConfigServiceHandler) Plan(context.Context, *connect.Request[v1.PlanRequest]) (*connect.Response[v1.PlanResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.api.v1.ConfigService.Plan is not implemented"))
+}
+
+func (UnimplementedConfigServiceHandler) Propose(context.Context, *connect.Request[v1.ProposeRequest]) (*connect.Response[v1.ProposeResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.api.v1.ConfigService.Propose is not implemented"))
 }

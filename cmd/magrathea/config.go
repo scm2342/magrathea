@@ -8,6 +8,8 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -18,7 +20,8 @@ import (
 	"github.com/scm2342/magrathea/internal/textsafe"
 )
 
-const configUsage = "usage: magrathea config export [-types <type,…>] [-out <file>] | plan [-detailed-exitcode] <file>\n"
+const configUsage = "usage: magrathea config export [-types <type,…>] [-out <file>] | plan [-detailed-exitcode] <file> |\n" +
+	"  propose [-commit <ID>] [-replace] [-wait <duration>] [-approve] [-secret <ref>=<file>]… <file>\n"
 
 // configCommand is `magrathea config` (plan 43, ADR-0073): the network configuration as a document.
 func configCommand() *command {
@@ -36,6 +39,8 @@ func configCommand() *command {
 				if err != nil {
 					return fail(x.stderr, err)
 				}
+				c.Confirm = reviewer(x.stdout, true) // the review is shown before (-approve)
+				c.ChangeStepUp = changeStepUp(x.stdout)
 				st.c = c
 				st.ctx, st.cancel = context.WithTimeout(context.Background(), 2*time.Minute)
 				return next
@@ -100,6 +105,7 @@ func configCommand() *command {
 					return 0
 				}
 			}),
+			leaf("propose", configPropose(st, fail)),
 		}}
 }
 
@@ -127,4 +133,155 @@ func writePlan(w io.Writer, r *apiv1.PlanResponse) {
 	for _, warn := range r.GetWarnings() {
 		fmt.Fprintln(w, "Warning: "+textsafe.Clean(warn))
 	}
+}
+
+// secretFlags is the repeated flag -secret <reference>=<file>.
+type secretFlags map[string]string
+
+func (s secretFlags) String() string { return "" }
+
+func (s secretFlags) Set(v string) error {
+	ref, file, ok := strings.Cut(v, "=")
+	if !ok || ref == "" || file == "" {
+		return fmt.Errorf("-secret %q: <reference>=<file>, for example idp/corp/web=web.secret", v)
+	}
+	b, err := os.ReadFile(file)
+	if err != nil {
+		return err
+	}
+	s[ref] = strings.TrimRight(string(b), "\r\n")
+	return nil
+}
+
+// configPropose is `magrathea config propose` (plan 43 §4.1): the plan, then a signed change set of the document. The
+// exit codes of -wait: 0 applied, 3 rejected or expired, 4 conflict (propose again), 5 the time ended.
+func configPropose(st *clientCtx, fail func(io.Writer, error) int) func(*flag.FlagSet, cmdIO) func() int {
+	return func(fs *flag.FlagSet, x cmdIO) func() int {
+		commit := fs.String("commit", "", "the git commit for the origin (default: git rev-parse HEAD in the folder of the file)")
+		replace := fs.Bool("replace", false, "withdraw the older open document proposals of the author first")
+		wait := fs.Duration("wait", 0, "wait until the change set is applied, rejected, expired or in conflict (at most this long)")
+		approve := fs.Bool("approve", false, "approve it as its author, with the step-up for this change set")
+		secrets := secretFlags{}
+		fs.Var(secrets, "secret", "a new client secret: `<reference>=<file>` (for example idp/corp/web=web.secret); repeatable")
+		return func() int {
+			if fs.NArg() != 1 {
+				fmt.Fprint(x.stderr, configUsage)
+				return 2
+			}
+			ctx, c := st.ctx, st.c
+			if *wait > 0 {
+				var cancel context.CancelFunc
+				ctx, cancel = context.WithTimeout(context.Background(), *wait+2*time.Minute)
+				defer cancel()
+			}
+			doc, err := os.ReadFile(fs.Arg(0))
+			if err != nil {
+				return fail(x.stderr, err)
+			}
+			refs := make([]string, 0, len(secrets))
+			for r := range secrets {
+				refs = append(refs, r)
+			}
+			slices.Sort(refs)
+			plan, err := c.PlanDocument(ctx, doc, refs...)
+			if err != nil {
+				return fail(x.stderr, err)
+			}
+			writePlan(x.stdout, plan)
+			if len(plan.GetOperations()) == 0 {
+				return 0
+			}
+			if err := c.SealIdpSecrets(ctx, plan, secrets); err != nil {
+				return fail(x.stderr, err)
+			}
+			if *commit == "" {
+				*commit = gitCommit(fs.Arg(0))
+			}
+			origin := "config: " + *commit
+			if len(origin) > 120 {
+				origin = origin[:120]
+			}
+			r, err := c.ProposeDocument(ctx, plan, origin, *replace)
+			if err != nil {
+				return fail(x.stderr, err)
+			}
+			id := r.GetChangeSetId()
+			if r.GetExisting() {
+				fmt.Fprintf(x.stdout, "The same document on the same revision is proposed already: %s\n", id)
+			} else {
+				fmt.Fprintf(x.stdout, "Proposed: %s (origin %q)\n", id, origin)
+			}
+			state := r.GetState()
+			if *approve && state == apiv1.ChangeSetState_CHANGE_SET_STATE_PROPOSED {
+				if err := passkeyHint(ctx, c, id); err != nil {
+					return fail(x.stderr, err)
+				}
+				if err := humanStepUp(ctx, c, id, "", x.stdout); err != nil {
+					return fail(x.stderr, err)
+				}
+				d, err := c.Decide(ctx, id, true)
+				if err != nil {
+					return fail(x.stderr, err)
+				}
+				state = d.GetState()
+			}
+			switch state {
+			case apiv1.ChangeSetState_CHANGE_SET_STATE_APPLIED:
+				fmt.Fprintln(x.stdout, "Applied.")
+			case apiv1.ChangeSetState_CHANGE_SET_STATE_PROPOSED:
+				fmt.Fprintf(x.stdout, "It waits for the approval: magrathea change approve %s\n", id)
+			}
+			if *wait <= 0 {
+				return 0
+			}
+			return waitChangeSet(ctx, c, id, *wait, x.stdout)
+		}
+	}
+}
+
+// waitChangeSet waits until the change set is applied (0), rejected or expired (3), in conflict (4), or the time ends
+// (5).
+func waitChangeSet(ctx context.Context, c *admin.Client, id string, d time.Duration, stdout io.Writer) int {
+	end := time.Now().Add(d)
+	for {
+		g, err := c.ChangeSet(ctx, id)
+		if err == nil {
+			switch g.GetState() {
+			case apiv1.ChangeSetState_CHANGE_SET_STATE_APPLIED:
+				fmt.Fprintf(stdout, "Applied: revision %d\n", g.GetRevision())
+				return 0
+			case apiv1.ChangeSetState_CHANGE_SET_STATE_REJECTED, apiv1.ChangeSetState_CHANGE_SET_STATE_EXPIRED:
+				fmt.Fprintln(stdout, "Rejected or expired.")
+				return 3
+			case apiv1.ChangeSetState_CHANGE_SET_STATE_CONFLICT:
+				fmt.Fprintln(stdout, "In conflict: another change came first; plan and propose again.")
+				return 4
+			}
+		}
+		if time.Now().After(end) {
+			fmt.Fprintln(stdout, "The time ended; the change set still waits.")
+			return 5
+		}
+		select {
+		case <-ctx.Done():
+			return 5
+		case <-time.After(5 * time.Second):
+		}
+	}
+}
+
+// gitCommit is the commit of the folder of the file for the origin, with "+dirty" when the file has changes that are
+// not committed; "unknown" without git.
+func gitCommit(file string) string {
+	dir := filepath.Dir(file)
+	out, err := exec.Command("git", "-C", dir, "rev-parse", "HEAD").Output()
+	if err != nil {
+		return "unknown"
+	}
+	commit := strings.TrimSpace(string(out))
+	if st, err := exec.Command("git", "-C", dir, "status", "--porcelain", "--", filepath.Base(file)).Output(); err == nil &&
+		len(strings.TrimSpace(string(st))) > 0 {
+		commit += "+dirty"
+	}
+	return commit
 }

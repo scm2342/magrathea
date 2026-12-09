@@ -8,6 +8,7 @@ option go_package = "github.com/scm2342/magrathea/gen/magrathea/api/v1;apiv1";
 
 import "magrathea/api/v1/change.proto";
 import "magrathea/raft/v1/raft.proto";
+import "magrathea/sign/v1/sign.proto";
 
 service ConfigService {
   // The canonical network document of the current revision (plan 43 §3.2). The roles owner, admin, approver and
@@ -16,6 +17,9 @@ service ConfigService {
   // The difference between a document and the current revision, with the review (plan 43 §4.2); changes nothing.
   // The same roles; the effects need a role that can change (owner, admin).
   rpc Plan(PlanRequest) returns (PlanResponse);
+  // A signed change set of a document as a proposal (plan 43 §4.2): applied at once when the approvals are sufficient.
+  // Idempotent: an open proposal of the author with the same document hash on the same base revision is the answer.
+  rpc Propose(ProposeRequest) returns (ProposeResponse);
 }
 
 message ExportRequest {
@@ -30,6 +34,7 @@ message ExportResponse {
 
 message PlanRequest {
   bytes document = 1; // a network document (YAML)
+  repeated string secrets = 2; // the secret references that the client gives (plan 43 §3.4: idp/<name>/<kind>)
 }
 
 message PlanResponse {
@@ -42,4 +47,18 @@ message PlanResponse {
   Effects effects = 7; // the review of plans/19 (empty without an operation, or for a viewer or an approver)
   uint32 deletions = 8; // plan 43 §5.1
   repeated string warnings = 9;
+}
+
+message ProposeRequest {
+  magrathea.sign.v1.Signed change_set = 1; // with document_hash and document_types
+  bytes document = 2; // the canonical document
+  bool replace = 3; // withdraw the older open document proposals of the author
+  repeated magrathea.sign.v1.Signed approvals = 4; // the approval of the author (-approve)
+}
+
+message ProposeResponse {
+  string change_set_id = 1;
+  ChangeSetState state = 2;
+  uint64 revision = 3; // when applied
+  bool existing = 4; // the same document on the same base revision was proposed already
 }

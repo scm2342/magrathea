@@ -34,7 +34,7 @@ type Backend interface {
 	GroupUsersOp(ctx context.Context, group string, logins []string) (*raftv1.SetGroupMembers, error)
 	Policy(ctx context.Context) (*apiv1.GetPolicyResponse, error)
 	ExportDocument(ctx context.Context, types []string) (*apiv1.ExportResponse, error) // plan 43
-	PlanDocument(ctx context.Context, document []byte) (*apiv1.PlanResponse, error)
+	PlanDocument(ctx context.Context, document []byte, secrets ...string) (*apiv1.PlanResponse, error)
 	AuditEvents(ctx context.Context, since time.Time) ([]*apiv1.AuditEvent, error)
 	Revisions(ctx context.Context, limit uint32) ([]*apiv1.Revision, error)
 	Features(ctx context.Context) (*apiv1.ListFeaturesResponse, error)

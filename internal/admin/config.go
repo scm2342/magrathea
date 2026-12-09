@@ -2,11 +2,17 @@ package admin
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 
 	"connectrpc.com/connect"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	"github.com/scm2342/magrathea/gen/magrathea/api/v1/apiv1connect"
+	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	"github.com/scm2342/magrathea/internal/credential"
+	"github.com/scm2342/magrathea/internal/ids"
+	"github.com/scm2342/magrathea/internal/netdoc"
+	"github.com/scm2342/magrathea/internal/sign"
 )
 
 // config calls the ConfigService (plan 43).
@@ -30,10 +36,82 @@ func (c *Client) ExportDocument(ctx context.Context, types []string) (*apiv1.Exp
 }
 
 // PlanDocument is the difference between the document and the current revision, with the review (plan 43 §4.2).
-func (c *Client) PlanDocument(ctx context.Context, document []byte) (*apiv1.PlanResponse, error) {
+// secrets are the references of the secrets that the caller gives (-secret).
+func (c *Client) PlanDocument(ctx context.Context, document []byte, secrets ...string) (*apiv1.PlanResponse, error) {
 	var out *apiv1.PlanResponse
 	err := c.config(ctx, func(s apiv1connect.ConfigServiceClient) error {
-		r, err := s.Plan(ctx, connect.NewRequest(&apiv1.PlanRequest{Document: document}))
+		r, err := s.Plan(ctx, connect.NewRequest(&apiv1.PlanRequest{Document: document, Secrets: secrets}))
+		if err == nil {
+			out = r.Msg
+		}
+		return err
+	})
+	return out, err
+}
+
+// SealIdpSecrets puts the new client secrets of the plan into its PutIdp operations (plan 43 §3.4, -secret): each
+// value is sealed to the credential key on this machine, as `admin idp put` does. secrets: the reference → the value.
+func (c *Client) SealIdpSecrets(ctx context.Context, plan *apiv1.PlanResponse, secrets map[string]string) error {
+	if len(secrets) == 0 {
+		return nil
+	}
+	used := map[string]bool{}
+	var pub *[32]byte
+	for _, op := range plan.GetOperations() {
+		p := op.GetPutIdp()
+		for _, cl := range p.GetClients() {
+			ref := netdoc.SecretPath(p.GetName(), cl.GetKind())
+			value, ok := secrets[ref]
+			if !ok || cl.GetKeepSealed() || cl.GetAuth() != "secret" {
+				continue
+			}
+			if pub == nil {
+				var err error
+				if pub, err = c.credentialKey(ctx); err != nil {
+					return err
+				}
+			}
+			sealed, err := credential.Seal(pub, &raftv1.CredentialSecret{Version: 1,
+				UserId: credential.IdpSecretUser(p.GetId()), CredentialId: cl.GetKind(),
+				Secret: &raftv1.CredentialSecret_IdpClientSecret{IdpClientSecret: value}})
+			if err != nil {
+				return err
+			}
+			cl.SealedSecret, used[ref] = sealed, true
+		}
+	}
+	for ref := range secrets {
+		if !used[ref] {
+			return fmt.Errorf("admin: the secret %s is not a client secret of the document (auth: secret)", ref)
+		}
+	}
+	return nil
+}
+
+// ProposeDocument signs the change set of a plan with its document and proposes it (plan 43 §4.2): origin
+// "config: <commit>"; replace withdraws the older open document proposals of the author. It waits for the approval
+// of its author (an approval with the step-up for this change set, F31), unless it is applied at once.
+func (c *Client) ProposeDocument(ctx context.Context, plan *apiv1.PlanResponse, origin string, replace bool) (*apiv1.ProposeResponse, error) {
+	user, err := c.User(ctx)
+	if err != nil {
+		return nil, err
+	}
+	id, err := c.NewID(ids.ChangeSet)
+	if err != nil {
+		return nil, err
+	}
+	now := c.Now()
+	cs, err := c.dev.Sign(ctx, sign.PurposeChangeSet, &raftv1.ChangeSet{Version: 1, Id: id, NetworkId: c.networkID,
+		BaseRevision: plan.GetBaseRevision(), Operations: plan.GetOperations(), AuthorUserId: user,
+		CreatedMs: now.UnixMilli(), ExpiresMs: now.Add(ProposalLifetime).UnixMilli(), Origin: origin,
+		DocumentHash: plan.GetDocumentHash(), DocumentTypes: plan.GetTypes()}, c.Session)
+	if err != nil {
+		return nil, err
+	}
+	var out *apiv1.ProposeResponse
+	err = c.config(ctx, func(s apiv1connect.ConfigServiceClient) error {
+		r, err := s.Propose(ctx, connect.NewRequest(&apiv1.ProposeRequest{ChangeSet: cs, Document: plan.GetDocument(),
+			Replace: replace}))
 		if err == nil {
 			out = r.Msg
 		}

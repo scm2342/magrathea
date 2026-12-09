@@ -1,15 +1,19 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"errors"
 
 	"connectrpc.com/connect"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/fsm"
 	"github.com/scm2342/magrathea/internal/netdoc"
+	"google.golang.org/protobuf/proto"
 )
 
 // configService is the declarative configuration (plan 43, ADR-0073).
@@ -82,7 +86,7 @@ func (c *configService) Plan(ctx context.Context, req *connect.Request[apiv1.Pla
 	if err != nil {
 		return nil, err
 	}
-	p, err := netdoc.Diff(cur, doc, r)
+	p, err := netdoc.Diff(cur, doc, r, netdoc.WithSecrets(req.Msg.GetSecrets()...))
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, err)
 	}
@@ -96,7 +100,7 @@ func (c *configService) Plan(ctx context.Context, req *connect.Request[apiv1.Pla
 		resp.Warnings = append(resp.Warnings, "no review: the effects need the role owner or admin")
 		return connect.NewResponse(resp), nil
 	}
-	rv, err := s.preview(ctx, user, p.Operations, s.cfg.Now().UnixMilli())
+	rv, err := s.preview(ctx, user, withSecretPlaceholders(p.Operations), s.cfg.Now().UnixMilli())
 	var pe *fsm.PreviewError
 	switch {
 	case errors.As(err, &pe):
@@ -108,4 +112,100 @@ func (c *configService) Plan(ctx context.Context, req *connect.Request[apiv1.Pla
 	}
 	resp.Effects = apiEffects(ctx, s.cfg.State, rv)
 	return connect.NewResponse(resp), nil
+}
+
+// Propose submits a signed change set of a document (plan 43 §4.2): ProposeChangeSet version 3; the state machine
+// checks the document (§8.3). Idempotent: an open proposal of the author with the same document hash on the same base
+// revision is the answer (a CI job that runs again after a timeout waits for the same change set).
+func (c *configService) Propose(ctx context.Context, req *connect.Request[apiv1.ProposeRequest]) (*connect.Response[apiv1.ProposeResponse], error) {
+	s := c.s
+	user, err := s.caller(ctx, adminRoles)
+	if err != nil {
+		return nil, err
+	}
+	cs := &raftv1.ChangeSet{}
+	if err := proto.Unmarshal(req.Msg.GetChangeSet().GetBody(), cs); err != nil {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("malformed change set"))
+	}
+	if cs.GetAuthorUserId() != user {
+		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("the author is not the user of this device"))
+	}
+	if h := sha256.Sum256(req.Msg.GetDocument()); len(cs.GetDocumentHash()) == 0 || !bytes.Equal(h[:], cs.GetDocumentHash()) {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("the document is not the document of the change set"))
+	}
+	if err := s.changeDevice(ctx, user); err != nil {
+		return nil, err
+	}
+	if id, ok, err := s.openDocumentProposal(ctx, user, cs); err != nil {
+		return nil, err
+	} else if ok {
+		state, rev, err := s.changeSetState(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		return connect.NewResponse(&apiv1.ProposeResponse{ChangeSetId: id, State: state, Revision: rev, Existing: true}), nil
+	}
+	payload, err := proto.Marshal(&raftv1.ProposeChangeSet{ChangeSet: req.Msg.GetChangeSet(), Approvals: req.Msg.GetApprovals(),
+		TimeMs: s.cfg.Now().UnixMilli(), Document: req.Msg.GetDocument(), Replace: req.Msg.GetReplace()})
+	if err != nil {
+		return nil, err
+	}
+	entry, err := proto.Marshal(&raftv1.Envelope{Version: 3, Type: raftv1.CommandType_COMMAND_TYPE_PROPOSE_CHANGE_SET,
+		Payload: payload, Signer: user})
+	if err != nil {
+		return nil, err
+	}
+	if err := s.apply(ctx, entry); err != nil {
+		if connect.CodeOf(err) == connect.CodeFailedPrecondition {
+			s.audit(ctx, user, auditChangeRejected, cs.GetId(), map[string]any{"device": deviceFrom(ctx).id, "reason": errText(err)})
+		}
+		return nil, err
+	}
+	state, rev, err := s.changeSetState(ctx, cs.GetId())
+	if err != nil {
+		return nil, err
+	}
+	s.audit(ctx, user, auditChangeProposed, cs.GetId(), map[string]any{"device": deviceFrom(ctx).id,
+		"operations": len(cs.GetOperations()), "origin": cs.GetOrigin(), "document": hex.EncodeToString(cs.GetDocumentHash())})
+	return connect.NewResponse(&apiv1.ProposeResponse{ChangeSetId: cs.GetId(), State: state, Revision: rev}), nil
+}
+
+// openDocumentProposal is an open proposal of the author with the document hash of cs on its base revision.
+func (s *Server) openDocumentProposal(ctx context.Context, user string, cs *raftv1.ChangeSet) (string, bool, error) {
+	rows, err := s.cfg.State.QueryContext(ctx, `SELECT id, document FROM change_sets WHERE author_user_id = ?
+		AND state = 'proposed' AND base_revision = ? AND document IS NOT NULL`, user, cs.GetBaseRevision())
+	if err != nil {
+		return "", false, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		var doc []byte
+		if err := rows.Scan(&id, &doc); err != nil {
+			return "", false, err
+		}
+		if h := sha256.Sum256(doc); bytes.Equal(h[:], cs.GetDocumentHash()) {
+			return id, true, nil
+		}
+	}
+	return "", false, rows.Err()
+}
+
+// withSecretPlaceholders is a copy of the operations for the preview of a plan: a client secret that the client gives
+// later (-secret, it seals the value after the plan) gets a placeholder. The review does not depend on its bytes.
+func withSecretPlaceholders(ops []*raftv1.Operation) []*raftv1.Operation {
+	out := make([]*raftv1.Operation, len(ops))
+	for i, op := range ops {
+		if p := op.GetPutIdp(); p != nil {
+			c := proto.Clone(op).(*raftv1.Operation)
+			for _, cl := range c.GetPutIdp().GetClients() {
+				if cl.GetAuth() == "secret" && !cl.GetKeepSealed() && len(cl.GetSealedSecret()) == 0 {
+					cl.SealedSecret = []byte{0}
+				}
+			}
+			op = c
+		}
+		out[i] = op
+	}
+	return out
 }

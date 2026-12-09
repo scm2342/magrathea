@@ -126,7 +126,7 @@ func (f *fake) ExportDocument(context.Context, []string) (*apiv1.ExportResponse,
 		Revision: 7, DocumentHash: []byte{0xab, 0xcd}}, f.auth()
 }
 
-func (f *fake) PlanDocument(context.Context, []byte) (*apiv1.PlanResponse, error) {
+func (f *fake) PlanDocument(context.Context, []byte, ...string) (*apiv1.PlanResponse, error) {
 	return &apiv1.PlanResponse{BaseRevision: 7, DocumentHash: []byte{0xab}, Types: []string{"groups"},
 		Lines: []string{"+ group db"}, Deletions: 1, Warnings: []string{"the profile server is not in the document"}}, f.auth()
 }
