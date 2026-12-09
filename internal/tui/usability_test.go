@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 )
 
 // lastLine is the last line of the screen (the key chips).
@@ -38,4 +39,16 @@ func TestFooterHelpAndQuit(t *testing.T) {
 		!strings.Contains(last, "R revoke") {
 		t.Fatalf("the keys of an active device: %q", last)
 	}
+}
+
+// TestForgetPromptWraps: at 80 columns the question of "Forget network" is not cut: the instruction what to type is
+// on its own line.
+func TestForgetPromptWraps(t *testing.T) {
+	f := &fake{who: &apiv1.WhoAmIResponse{DeviceId: "dev_1"}}
+	m := start(t, f)
+	run(t, m, tea.WindowSizeMsg{Width: 80, Height: 24})
+	keys(t, m, "F")
+	wantScreen(t, m, "Routes through this host stop.", "Type the name of the network (home) to continue:")
+	keys(t, m, "h", "ome", "enter")
+	wantScreen(t, m, "give the text below to an admin", "Type yes to delete:")
 }
