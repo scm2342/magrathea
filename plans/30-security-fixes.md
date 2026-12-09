@@ -1561,9 +1561,9 @@ minor release (§6). Decision by the agent (auto mode, SR-2026-12-09), question 
 - [ ] S-199 (medium, P-AUTHZ, A6): the Android app gives no notification of the system for a session of an admin
   (ADR-0077 and plan 47 §6.1 require one); the card shows only in the open app. Fix: a notification of the VPN service
   with "End now", without the name of the admin. Tests: the Android core and the check `android-emulator`.
-- [ ] S-200 (medium, P-AUTHZ, A7a): the key `D` of the TUI during a session of an admin turns on a session of 4 hours
+- [x] S-200 (medium, P-AUTHZ, A7a): the key `D` of the TUI during a session of an admin turns on a session of 4 hours
   with all scopes (the session of the user replaces the session of the admin). Fix: `D` ends the session then. Tests:
-  the TUI test.
+  the TUI test. Done: `toggleDebug`, `doc/frontends.md`. Tests: `TestDebugKeyEndsAdminSession`.
 - [ ] S-201 (medium, P-DOC): the privacy notice says that the path reports have "the addresses of the internet that
   they use"; they have only the overlay addresses. Fix: the text of the generator (version 1 is not released). Tests:
   `TestGeneratedTexts`.

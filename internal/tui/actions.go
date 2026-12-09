@@ -654,7 +654,8 @@ func (m *model) promptTunnel() tea.Cmd {
 
 // toggleDebug turns the debug session of this device on (4 hours, all scopes, without MCP) or off (release 0.17).
 func (m *model) toggleDebug() tea.Cmd {
-	on := m.data.debug.GetUntilMs() == 0
+	// S-200 (SR-2026-12-09): during a session of an admin under the debug grant, D ends it (the safe direction).
+	on := m.data.debug.GetUntilMs() == 0 && m.data.debug.GetAdminUntilMs() <= m.o.Now().UnixMilli()
 	req := &localv1.SetDebugRequest{On: on}
 	what := "off"
 	if on {

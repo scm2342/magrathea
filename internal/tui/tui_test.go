@@ -1154,3 +1154,15 @@ func TestForgetTUI(t *testing.T) {
 		t.Errorf("calls: %v", f.calls)
 	}
 }
+
+// TestDebugKeyEndsAdminSession (S-200, SR-2026-12-09): during a session of an admin under the debug grant, D ends it;
+// it does not turn on a session of the user (4 hours, all scopes) that replaces it.
+func TestDebugKeyEndsAdminSession(t *testing.T) {
+	f := &fake{who: &apiv1.WhoAmIResponse{DeviceId: "dev_1"}}
+	f.debug = &localv1.GetDebugResponse{AdminUntilMs: now.Add(time.Hour).UnixMilli(), Admin: "alice"}
+	m := start(t, f)
+	keys(t, m, "D")
+	if f.debug.GetUntilMs() != 0 || f.debug.GetAdminUntilMs() != 0 {
+		t.Errorf("D during a session of an admin: %v", f.debug)
+	}
+}

@@ -79,7 +79,8 @@ then the inactive tabs show only their numbers, and the tables cut the last colu
   default of the mode, each offered exit node, and off (not for the mode `required`). This is the same as
   `magrathea exit use` and needs the right to change the settings of the host.
 - In This device, the section DEBUG MODE shows the debug session and the queries of the debuggers.
-  `D` turns it on (4 hours, all scopes, without MCP) or off; `magrathea debug on` has the other options (refer to
+  `D` turns it on (4 hours, all scopes, without MCP) or off; during a session of an admin under the debug grant, `D`
+  ends it; `magrathea debug on` has the other options (refer to
   [The debug mode](admin/debug.md)). It needs the same right as `x`.
 
 The VM test `tui` covers the login, "add device", the approval and the policy edit. The scan of the QR code with
