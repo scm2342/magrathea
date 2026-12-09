@@ -45,6 +45,7 @@ type review struct {
 // prompt asks for one line (for example the new name of a device).
 type prompt struct {
 	label string
+	ask   string // the instruction what to type, on its own line (for example "Type yes to delete:")
 	input textinput.Model
 	done  func(string) []*raftv1.Operation
 	title func(string) string
@@ -302,9 +303,21 @@ func (m *model) updatePrompt(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, cmd
 }
 
+// promptView wraps the question to the width: each word of a confirmation must be visible.
 func (m *model) promptView() []string {
-	return []string{stTitle.Render(m.prm.label), "", "  " + m.prm.input.View(), "",
-		stDim.Render("  enter: show the review · esc: cancel")}
+	var out []string
+	for _, l := range wrap(m.prm.label, max(m.w-4, 20)) {
+		out = append(out, stTitle.Render(l))
+	}
+	if m.prm.ask != "" {
+		out = append(out, "")
+		out = append(out, wrap(m.prm.ask, max(m.w-4, 20))...)
+	}
+	next := "enter: show the review · esc: cancel"
+	if m.prm.local != nil {
+		next = "enter: continue · esc: cancel"
+	}
+	return append(out, "", "  "+m.prm.input.View(), "", stDim.Render("  "+next))
 }
 
 // action runs the key of a row action (plans/20, question 83). The server and the FSM check each change.
@@ -578,8 +591,9 @@ type forgotMsg struct {
 func (m *model) promptForget() tea.Cmd {
 	t := textinput.New()
 	t.Prompt = ""
-	m.prm = &prompt{label: "Forget the network " + m.data.status.GetNetworkName() + ": the device is revoked, and the " +
-		"agent deletes its state; routes through this host stop. Type the name of the network", input: t,
+	network := m.data.status.GetNetworkName()
+	m.prm = &prompt{label: "Forget the network " + network + ": the device is revoked, and the agent deletes its " +
+		"state. Routes through this host stop.", ask: "Type the name of the network (" + network + ") to continue:", input: t,
 		local: func(v string) tea.Cmd { return m.forget(strings.TrimSpace(v), false) }}
 	return m.prm.input.Focus()
 }
@@ -607,7 +621,7 @@ func (m *model) forgot(msg forgotMsg) (tea.Model, tea.Cmd) {
 		t := textinput.New()
 		t.Prompt = ""
 		m.prm = &prompt{label: "Delete the network on this device only? The device stays in the network until an admin " +
-			"revokes it (give the text below to an admin). Type yes", input: t,
+			"revokes it (give the text below to an admin).", ask: "Type yes to delete:", input: t,
 			local: func(v string) tea.Cmd {
 				if strings.TrimSpace(v) != "yes" {
 					m.notice = "Nothing deleted."
