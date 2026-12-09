@@ -30,14 +30,14 @@ func installMain(fs *flag.FlagSet, x cmdIO) func() int {
 	stdout := x.stdout
 	stderr := x.stderr
 	server := fs.Bool("server", false, "install the units of a server node (default: the units of a device)")
-	edgeRole := fs.Bool("edge", false, "install the unit of the edge, magrathea-edge (release 0.22; the configuration: /etc/magrathea/edge.yaml)")
+	edgeRole := fs.Bool("edge", false, "install the unit of the edge, magrathea-edge (the configuration: /etc/magrathea/edge.yaml)")
 	binDir := fs.String("bin-dir", "/usr/local/bin", "`dir`ectory of the binary and the commands (the units use it)")
 	runtime := fs.Bool("runtime", false, "units and users only until the next restart (/run; for tests and a read-only /etc)")
 	joinFile := fs.String("join-file", "", "a device: join with this join `file` once, by the unit magrathea-agent-join (a declarative join)")
 	joinName := fs.String("join-name", "", "the name of the device for -join-file (default: the host name)")
 	fingerprint := fs.String("fingerprint", "", "the fingerprint of the network (hex), necessary with -join-file")
 	withoutPolkit := fs.Bool("without-polkit", false, "a device: install also without the polkit daemon "+
-		"(then disconnect, connect and the overlay DNS do not work; question 312)")
+		"(then disconnect, connect and the overlay DNS do not work)")
 	return func() int {
 		if fs.NArg() != 0 || (*joinFile != "" && (*server || *edgeRole || *fingerprint == "")) || (*server && *edgeRole) {
 			fmt.Fprintln(stderr, "usage: magrathea install [-server | -edge] [-without-polkit] [-bin-dir /usr/local/bin] [-runtime]\n"+
@@ -124,7 +124,7 @@ func installMain(fs *flag.FlagSet, x cmdIO) func() int {
 		// load no credentials, and the agent keeps plain key files (as `keyProtection = "off"` of the NixOS module).
 		if !*server {
 			if ok, why := credsSupported(); !ok {
-				fmt.Fprintf(stderr, "warning: %s: the device keys stay plain files (no key protection, ADR-0062)\n", why)
+				fmt.Fprintf(stderr, "warning: %s: the device keys stay plain files (no key protection)\n", why)
 				prev := fix
 				fix = func(b []byte) []byte { return withoutKeyProtection(prev(b)) }
 				oneshots = slices.DeleteFunc(slices.Clone(oneshots), func(u string) bool { return u == "magrathea-agent-key" })
@@ -144,7 +144,7 @@ func installMain(fs *flag.FlagSet, x cmdIO) func() int {
 				copies["polkit/"+agentPolicy] = filepath.Join(polkitActionsDir, agentPolicy)
 			} else {
 				fmt.Fprintf(stderr, "warning: no %s: polkit can not decide the socket calls of other users; only root and "+
-					"the groups magrathea-users and magrathea-settings use the agent (ADR-0069)\n", polkitActionsDir)
+					"the groups magrathea-users and magrathea-settings use the agent\n", polkitActionsDir)
 			}
 		}
 		for _, c := range []string{"magrathea-join", "magrathea-server-init", "magrathea-server-join"} {
@@ -462,7 +462,7 @@ func uninstallMain(fs *flag.FlagSet, x cmdIO) func() int {
 	binDir := fs.String("bin-dir", "/usr/local/bin", "`dir`ectory of the binary and the commands")
 	purge := fs.Bool("purge", false, "also remove the state directory and the users")
 	yes := fs.Bool("yes", false, "with -purge -server: do not ask for the name of the network (automation)")
-	edgeRole := fs.Bool("edge", false, "remove the unit of the edge (release 0.22); -purge: also its state and its user")
+	edgeRole := fs.Bool("edge", false, "remove the unit of the edge; -purge: also its state and its user")
 	return func() int {
 		if fs.NArg() != 0 || (*server && *edgeRole) {
 			fmt.Fprintln(stderr, "usage: magrathea uninstall [-server | -edge] [-purge [-yes]] [-bin-dir /usr/local/bin]")

@@ -29,7 +29,7 @@ func backupCommand() *command {
 }
 
 func backupVerifyMain(fs *flag.FlagSet, x cmdIO) func() int {
-	fp := fs.String("fingerprint", "", "the network `fingerprint` (hex; magrathea status or the join file)")
+	fp := fs.String("fingerprint", "", "the network `fingerprint` (64 hex characters; magrathea admin node list shows it)")
 	identity := fs.String("identity", "", "optional: the age identity `file` of a backup recipient (decrypt and check the content)")
 	return func() int {
 		fail := func(err error) int {

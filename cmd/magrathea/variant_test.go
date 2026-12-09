@@ -42,6 +42,35 @@ func TestVariant(t *testing.T) {
 	}
 }
 
+// TestUsageOverview: the overview of magrathea -h has a line for each command of the build, and no line of a
+// command that the build does not have.
+func TestUsageOverview(t *testing.T) {
+	var b bytes.Buffer
+	usage(&b)
+	listed := map[string]bool{}
+	for _, l := range strings.Split(b.String(), "\n") {
+		if strings.HasPrefix(l, "  ") && !strings.HasPrefix(l, "   ") {
+			listed[strings.Fields(l)[0]] = true
+		}
+	}
+	root := commands()
+	for _, c := range root.subs {
+		if !c.hidden && !listed[c.name] {
+			t.Errorf("the build %s: the overview has no line for %s", Variant, c.name)
+		}
+	}
+	for n := range listed {
+		if root.sub(n) == nil {
+			t.Errorf("the build %s: the overview has %s, which is not a command", Variant, n)
+		}
+	}
+	for _, l := range strings.Split(b.String(), "\n") {
+		if strings.HasSuffix(l, ":") && !strings.HasPrefix(l, " ") && !strings.Contains(b.String(), l+"\n  ") {
+			t.Errorf("the build %s: the section %q has no command", Variant, l)
+		}
+	}
+}
+
 // TestNoBuildTagsInInternal (P-14): the build tag of the minimal build only in cmd/magrathea.
 func TestNoBuildTagsInInternal(t *testing.T) {
 	root := filepath.Join("..", "..", "internal")

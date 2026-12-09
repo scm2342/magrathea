@@ -18,9 +18,9 @@ import (
 // only for the protocol; messages go to stderr.
 func mcpMain(fs *flag.FlagSet, x cmdIO) func() int {
 	stderr := x.stderr
-	dir := fs.String("dir", clientDefaultDir(), "state `dir`ectory of the agent of this device")
-	socket := fs.String("socket", "", "agent socket `file` (default "+defaultSocket+"; the key in -dir if this user can read it)")
-	local := fs.Bool("local", false, "only the state of this device, without a login (question 92)")
+	dir := fs.String("dir", clientDefaultDir(), dirHelp)
+	socket := fs.String("socket", "", socketHelpClient)
+	local := fs.Bool("local", false, "only the state of this device, without a login")
 	show := fs.String("show", "", "show more fields to the AI: names (the display names of users, the claimed name of an "+
 		"access request), email (the claimed email address of an access request)")
 	return func() int {

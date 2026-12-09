@@ -226,8 +226,8 @@ func authCommand(cmd string, words ...string) *command {
 
 func authMain(cmd string, fs *flag.FlagSet, x cmdIO) func() int {
 	stdin, stdout, stderr := x.stdin, x.stdout, x.stderr
-	dir := fs.String("dir", clientDefaultDir(), "state `dir`ectory of the agent of this device")
-	socket := fs.String("socket", "", "agent socket `file` (default "+defaultSocket+"; the key in -dir if this user can read it)")
+	dir := fs.String("dir", clientDefaultDir(), dirHelp)
+	socket := fs.String("socket", "", socketHelpClient)
 	login := fs.String("user", "", "login (default: the owner of this device)")
 	passFile := fs.String("password-file", "", "read the password from this `file` (automation)")
 	recovery := fs.Bool("recovery", false, "log in with a recovery code instead of TOTP")
@@ -237,7 +237,7 @@ func authMain(cmd string, fs *flag.FlagSet, x cmdIO) func() int {
 	noBrowser := fs.Bool("no-browser", false, "with -webauthn or -idp: only print the link; do not open the browser")
 	idp := fs.String("idp", "", "log in with this OIDC identity `provider` (magrathea admin idp list; with -step-up: a step-up)")
 	device := fs.Bool("device", false, "with -idp: the device grant (type a code on another device) instead of the browser")
-	web := fs.Bool("web", false, "with -idp: a link for a browser on any device, through the edge (release 0.22)")
+	web := fs.Bool("web", false, "with -idp: a link for a browser on any device, through the edge")
 	return func() int {
 		fail := func(err error) int {
 			fmt.Fprintf(stderr, "magrathea %s: %v\n", cmd, err)

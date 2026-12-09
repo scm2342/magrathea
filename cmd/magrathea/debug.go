@@ -26,7 +26,7 @@ const debugUsage = `usage: magrathea debug [-socket <agent socket>] [on [-for 4h
        status | mcp-always on|off | service on [-scope state|S|all] [-for D] | service off |
        grant [show [-no-pager] | accept [-hash <h>] | withdraw]]
 
-The debug mode of this device (release 0.17): a user with the role debugger can read the data of the scopes until
+The debug mode of this device: a user with the role debugger can read the data of the scopes until
 the end of the session. Never keys, tokens or traffic; no commands. Each query is in the audit log.
   on          turn on a debug session (default: 4 hours, all scopes; at most 7 days)
     -for D      the duration
@@ -56,7 +56,7 @@ the end of the session. Never keys, tokens or traffic; no commands. Each query i
 
 // debugMain runs `magrathea debug` through the agent socket.
 func debugMain(fs *flag.FlagSet, x cmdIO) func() int {
-	socket := fs.String("socket", "", "agent socket `file` (default: the agent of magrathea up, else "+defaultSocket+")")
+	socket := fs.String("socket", "", socketHelpUp)
 	return func() int {
 		args := fs.Args()
 		if helpRequested(args) {

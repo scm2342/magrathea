@@ -42,7 +42,7 @@ func (l logFlags) logger(w io.Writer) (*slog.Logger, error) {
 
 // agentFlags are the flags of join and agent: the NixOS module gives both the same flags (magrathea-join).
 func agentFlags(fs *flag.FlagSet) (dir, socket, group, tun *string, dns *bool) {
-	dir = fs.String("dir", defaultAgentDir, "state `dir`ectory of the agent")
+	dir = fs.String("dir", defaultAgentDir, agentDirHelp)
 	socket = fs.String("nebula-socket", defaultNebulaSocket, "control socket `file` of magrathea-nebula")
 	group = fs.String("nebula-socket-group", "", "group of the control socket")
 	tun = fs.String("tun-dev", defaultTunDev, "TUN device of Nebula (empty: the system decides; macOS)")
@@ -63,16 +63,16 @@ func joinMain(fs *flag.FlagSet, x cmdIO) func() int {
 	idp := fs.String("idp", "", "a descriptor without a token: log in at this IdP (default: the IdP of the descriptor)")
 	device := fs.Bool("device", false, "without a token: the device grant (type a code in a browser on another device)")
 	noBrowser := fs.Bool("no-browser", false, "without a token: only print the link of the IdP; do not open the browser")
-	web := fs.Bool("web", false, "without a token: a link for a browser on any device, through the edge (release 0.22)")
-	request := fs.Bool("request", false, "without a token: an access request; an approver decides (release 0.22)")
+	web := fs.Bool("web", false, "without a token: a link for a browser on any device, through the edge")
+	request := fs.Bool("request", false, "without a token: an access request; an approver decides")
 	claimName := fs.String("claim-name", "", "-request: your name for the approver (not verified)")
 	claimEmail := fs.String("claim-email", "", "-request: your e-mail address for the approver (not verified)")
 	acceptDocs := fs.Bool("accept-documents", false, "-request: accept the required documents of the network that the "+
 		"command shows (else it asks on a terminal)")
 	agentSocket := fs.String("agent-socket", "", "join through this agent `socket` when the agent runs in the mode "+
-		"\"not joined\" (the agent makes the keys, encrypted with its credentials; magrathea-join uses it, S-64)")
+		"\"not joined\" (the agent makes the keys, encrypted with its credentials; magrathea-join uses it)")
 	agentOnly := fs.Bool("agent-only", false, "with -agent-socket: join only through the agent; fail when no agent "+
-		"answers in the mode \"not joined\" (the magrathea-join of the OpenRC service runs as root, S-97)")
+		"answers in the mode \"not joined\" (the magrathea-join of the OpenRC service runs as root)")
 	return func() int {
 		if joinAgentDefault {
 			dirSet := false
@@ -323,24 +323,24 @@ func fingerprintMatches(want string, fp []byte) bool {
 func agentMain(fs *flag.FlagSet, x cmdIO) func() int {
 	stderr := x.stderr
 	dir, socket, group, tun, dns := agentFlags(fs)
-	agentSocket := fs.String("socket", defaultSocket, "agent socket `file` for local frontends (empty: none)")
+	agentSocket := fs.String("socket", defaultSocket, agentSocketHelp)
 	socketGroup := fs.String("socket-group", "", "group of the users that can use the agent socket")
 	settingsGroup := fs.String("settings-group", "", "group of the users that can change the settings of this host through the socket (root and the user of the agent can always)")
 	nebulaUnit := fs.String("nebula-unit", "", "the systemd unit of Nebula: the user can disconnect and connect the device "+
-		"(the agent stops and starts the unit; ADR-0066)")
-	joinFile := fs.String("join-file", "", "the join `file` of the declarative join: \"Forget network\" names it for root to delete (P-07)")
+		"(the agent stops and starts the unit)")
+	joinFile := fs.String("join-file", "", "the join `file` of the declarative join: \"Forget network\" names it for root to delete")
 	nebulaPid := fs.String("nebula-pid", "", "the pid `file` of the Nebula of magrathea up: the user can disconnect and connect the "+
-		"device (set by magrathea up; ADR-0066)")
-	nebulaSupervised := fs.Bool("nebula-supervised", false, "root supervises Nebula (magrathea service, release 0.34): the "+
-		"user can disconnect and connect the device; the agent writes the file disconnected and waits (ADR-0066)")
-	usePolkit := fs.Bool("polkit", false, "polkit decides the socket calls of other users (the socket gets the mode 0666; ADR-0069); "+
+		"device (set by magrathea up)")
+	nebulaSupervised := fs.Bool("nebula-supervised", false, "root supervises Nebula (magrathea service): the "+
+		"user can disconnect and connect the device; the agent writes the file disconnected and waits")
+	usePolkit := fs.Bool("polkit", false, "polkit decides the socket calls of other users (the socket gets the mode 0666); "+
 		"without polkit or its policy file, only root and the groups")
 	logFlags := addLogFlags(fs)
 	metrics := fs.String("metrics-listen", "127.0.0.1:9465", "address of /metrics, /healthz and /readyz (empty: none)")
 	deadMan := fs.Duration("dead-man", agent.DefaultDeadMan, "time in which a new configuration must reach a node through the overlay")
-	listenPort := fs.Int("listen-port", 0, "a fixed UDP port of Nebula on this device; it wins over the client setting listen.port (0: the setting decides; release 0.28)")
+	listenPort := fs.Int("listen-port", 0, "a fixed UDP port of Nebula on this device; it wins over the client setting listen.port (0: the setting decides)")
 	makeKeys := fs.Bool("make-wrapping-keys", false, "make the credentials of the wrapping keys of the device keys (dir/agent-key.cred, "+
-		"dir/nebula-key.cred, with systemd-creds; root; once; ADR-0062) and stop")
+		"dir/nebula-key.cred, with systemd-creds; root; once) and stop")
 	return func() int {
 		if *makeKeys {
 			if err := makeAgentKeys(*dir); err != nil {

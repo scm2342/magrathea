@@ -13,7 +13,7 @@ import (
 
 const exitUsage = `usage: magrathea exit [-socket <agent socket>] [use <name>|off|default]
 
-Without a command: the exit node offer of this device and the exit node in use (plans/24).
+Without a command: the exit node offer of this device and the exit node in use.
   use <name>   send the internet traffic of this device through this exit node
   use off      no exit node (not possible when the admin set the mode required)
   use default  the default of the mode: none for optional, the first exit node for default-on and required
@@ -23,7 +23,7 @@ Without a command: the exit node offer of this device and the exit node in use (
 func exitMain(fs *flag.FlagSet, x cmdIO) func() int {
 	stdout := x.stdout
 	stderr := x.stderr
-	socket := fs.String("socket", "", "agent socket `file` (default: the agent of magrathea up, else "+defaultSocket+")")
+	socket := fs.String("socket", "", socketHelpUp)
 	return func() int {
 		rest := fs.Args()
 		if helpRequested(rest) {

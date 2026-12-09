@@ -84,8 +84,8 @@ func clientDirFor(system, socket, up string) string {
 func statusMain(fs *flag.FlagSet, x cmdIO) func() int {
 	stdout := x.stdout
 	stderr := x.stderr
-	dir := fs.String("dir", clientDefaultDir(), "state `dir`ectory of the agent")
-	peers := fs.Bool("peers", false, "a table of the tunnels: each peer, direct or through a relay (release 0.25)")
+	dir := fs.String("dir", clientDefaultDir(), dirHelp)
+	peers := fs.Bool("peers", false, "a table of the tunnels: each peer, direct or through a relay")
 	return func() int {
 		b, err := os.ReadFile(filepath.Join(*dir, "agent.json"))
 		if errors.Is(err, os.ErrPermission) {

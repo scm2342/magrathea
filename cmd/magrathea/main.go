@@ -163,51 +163,82 @@ func agentUsage(text string) string {
 			out = append(out, l)
 		}
 	}
-	text = strings.Join(out, "\n")
+	text = strings.Join(dropEmptySections(out), "\n")
 	text = strings.NewReplacer(" [-server | -edge] [-without-polkit]:", " [-without-polkit]:", " [-server | -edge] [-purge]:",
 		" [-purge]:").Replace(text) // no server and no edge here
 	return text + "\nThis is the minimal build magrathea-agent: the full build has the server, the admin commands, " +
 		"the TUI, the web GUI, the tray and MCP.\n"
 }
 
+// dropEmptySections removes the heading of a section (a line without an indent that ends with ":") that has no
+// command left, and the empty line after it.
+func dropEmptySections(lines []string) []string {
+	var out []string
+	for i := 0; i < len(lines); i++ {
+		l := lines[i]
+		if l != "" && !strings.HasPrefix(l, " ") && strings.HasSuffix(l, ":") &&
+			(i+1 == len(lines) || !strings.HasPrefix(lines[i+1], "  ")) {
+			if i+1 < len(lines) && lines[i+1] == "" {
+				i++
+			}
+			continue
+		}
+		out = append(out, l)
+	}
+	return out
+}
+
 func fullUsage(w io.Writer) {
 	fmt.Fprint(w, `Usage: magrathea <command> [flags]
+magrathea <command> -h (or magrathea help <command>) shows the help of a command.
 
-Commands for a device without systemd units (end-user mode):
-  up        sudo magrathea up [<join file | MGJ1 text>]: join if necessary, run Nebula and the agent until Ctrl-C
-  down      stop magrathea up
-  service   magrathea service: the agent and Nebula of a device without systemd (OpenRC on Alpine; root; release 0.34)
-  status    the state of this device (both modes)
-  connect   connect this device again after a disconnect (needs the agent socket; release 0.33)
-  disconnect stop Nebula of this device until magrathea connect; the agent stays silent (release 0.33)
-  forget    leave the network: the device revokes itself, then the agent deletes its state (release 0.33)
+This device (the commands that need the agent socket work in both modes: with systemd and with magrathea up):
+  status    the state of this device
+  connect   connect this device again after a disconnect (needs the agent socket)
+  disconnect stop Nebula of this device until magrathea connect; the agent stays silent
   exit      the exit node of this device: exit, exit use <name>|off|default (needs the agent socket)
   settings  the client settings of this device: settings, settings set|reset|advanced (needs the agent socket)
-  debug     the debug mode of this device: debug on|off|status (needs the agent socket; release 0.17)
-
-Installation with systemd:
-  tunnel    close a tunnel of this device: tunnel close <peer> | tunnel close -all (needs the agent socket; release 0.28)
-  install   sudo magrathea install [-server | -edge] [-without-polkit]: users, units and the commands magrathea-join, magrathea-server-init, magrathea-server-join
-  uninstall sudo magrathea uninstall [-server | -edge] [-purge]: remove the installation (-purge: also the state, the users)
-
-Commands:
-  nebula    run the Nebula data plane (-config <file>), or control it (-config <file> ctl <command>)
-  server    init: make a network with this node; run: run the node
-  signer    the process with the keys of a server node (ADR-0049): its socket for magrathea server run -signer-socket
-  edge      the public component of an organization (-config <file>; release 0.22): discovery, the relay to the nodes
-  join      enroll this device with a join file, MGJ1 text or join link
-  agent     run the agent of this device
-  admin     administration with the key of this device (tokens, profiles, devices, policy); needs a login
-  credential setup|password|totp|recovery: set the own credentials
-  login     log in with password and TOTP (or -recovery); logout, whoami
-  change    list, show, approve and reject change sets; list and roll back revisions
-  tui       the terminal frontend: this device, and the daily administration (needs a terminal)
+  tunnel    close a tunnel of this device: tunnel close <peer> | tunnel close -all (needs the agent socket)
+  debug     the debug mode of this device: debug on|off|status|grant (needs the agent socket)
+  consent   the documents of the network and the grants of this device: list, show, accept, withdraw
+  forget    leave the network: the device revokes itself, then the agent deletes its state
+  tray      the desktop app: a tray icon with a menu, notifications, the web GUI as its window
   gui       the local web GUI in the browser (on localhost only): this device, add a device
+  tui       the terminal frontend: this device, and the daily administration (needs a terminal)
+
+Join and run this device:
+  join      enroll this device with a join file, MGJ1 text or join link
+  up        sudo magrathea up [<join file | MGJ1 text>]: join if necessary, run Nebula and the agent until Ctrl-C
+  down      stop magrathea up
+  service   magrathea service: the agent and Nebula of a device without systemd (OpenRC on Alpine; root)
+  install   sudo magrathea install [-server | -edge] [-without-polkit]: users, units and the commands magrathea-join,
+            magrathea-server-init, magrathea-server-join (systemd)
+  uninstall sudo magrathea uninstall [-server | -edge] [-purge]: remove the installation (-purge: also the state, the users)
+  agent     run the agent of this device
+  nebula    run the Nebula data plane (-config <file>), or control it (-config <file> ctl <command>)
+
+Administration (with the key of this device and a login):
+  login     log in with password and TOTP (or -recovery, or -idp <name>)
+  logout    end the session of this user on this device
+  whoami    the user of the session, and its roles
+  credential setup|password|totp|recovery: set the own credentials
+  admin     the administration: tokens, users, devices, policy, routes, settings and more
+  change    list, show, approve and reject change sets; list and roll back revisions
+  config    the network configuration as a file: export, plan, propose, status, withdraw, manage
+  monitor   the telemetry of all server nodes: logs, traces, top, serve (Prometheus)
   mcp       the MCP server for an AI tool through stdio (-local: only this device, without a login)
-  monitor   the telemetry of all server nodes: logs, top, serve (Prometheus)
-  docs      the user documentation: the pages, docs <page>, docs -out <dir> (Markdown files)
   root      init|pub|sign: the offline root key on the machine of the admin (not on a server node)
+
+Server nodes:
+  server    init|prepare-join|join|revoke-local|recover|rejoin|run: make a network, add a node, run the node
+  signer    the process with the keys of a server node: its socket for magrathea server run -signer-socket
+  edge      the public component of an organization (-config <file>): discovery, the relay to the nodes
+  backup    backup verify -fingerprint <fingerprint> <file>: check a backup file of the network
+
+Other:
+  docs      the user documentation: the pages, docs <page>, docs -out <dir> (Markdown files)
   completion bash|zsh|fish: print the shell completion script (for example: source <(magrathea completion bash))
-  version   print the version
+  version   print the version (also magrathea -version)
+  help      help <command>: the help of a command
 `)
 }

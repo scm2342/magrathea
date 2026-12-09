@@ -18,7 +18,7 @@ import (
 
 const nmPluginUsage = `usage: magrathea nm-plugin [-socket <agent socket>] [-bus-name <name>]
 
-The NetworkManager VPN plugin (release 0.36, ADR-0072). NetworkManager starts it (as root, through the link
+The NetworkManager VPN plugin. NetworkManager starts it (as root, through the link
 nm-magrathea-service of the package); do not start it yourself. Connect and disconnect in the menu of the desktop
 are the switch of "magrathea connect" and "magrathea disconnect"; the tray adds the profile.
 `

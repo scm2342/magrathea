@@ -20,7 +20,7 @@ import (
 )
 
 func forgetMain(fs *flag.FlagSet, x cmdIO) func() int {
-	socket := fs.String("socket", "", "agent socket `file` (default: the agent of magrathea up, else "+defaultSocket+")")
+	socket := fs.String("socket", "", socketHelpUp)
 	network := fs.String("network", "", "the name of the network, as the confirmation (for scripts; else the command asks)")
 	local := fs.Bool("local", false, "when no node takes the revocation: delete the state on this host without a second question")
 	return func() int {

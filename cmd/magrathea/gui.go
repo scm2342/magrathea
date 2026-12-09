@@ -21,8 +21,8 @@ import (
 func guiMain(fs *flag.FlagSet, x cmdIO) func() int {
 	stdout := x.stdout
 	stderr := x.stderr
-	dir := fs.String("dir", clientDefaultDir(), "state `dir`ectory of the agent of this device")
-	socket := fs.String("socket", "", "agent socket `file` (default "+defaultSocket+"; the key in -dir if this user can read it)")
+	dir := fs.String("dir", clientDefaultDir(), dirHelp)
+	socket := fs.String("socket", "", socketHelpClient)
 	noBrowser := fs.Bool("no-browser", false, "only print the link; do not open the browser")
 	idle := fs.Duration("idle-stop", 12*time.Hour, "stop after this time without a request (0: never)")
 	return func() int {
