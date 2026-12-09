@@ -41,8 +41,8 @@ type UI interface {
 
 // Options are the options of Run.
 type Options struct {
-	Prefs     func() Prefs      // the preferences now (the page "Desktop" can change them)
-	Open      func(page string) // open a page of the web GUI
+	Prefs     func() Prefs            // the preferences now (the page "Desktop" can change them)
+	Open      func(page string) error // open a page of the web GUI
 	Log       *slog.Logger
 	Now       func() time.Time
 	Poll      time.Duration // the interval of the polling of an older agent; default 5 s
@@ -153,7 +153,12 @@ func Run(ctx context.Context, b Backend, ui UI, actions <-chan Action, o Options
 			case "quit":
 				return nil
 			case "open":
-				o.Open(a.Arg)
+				// U06: a click that opens nothing gives a notification; the error goes to the log (S-38).
+				if err := o.Open(a.Arg); err != nil {
+					logWarn(o.Log, "tray: open the web GUI", err)
+					_ = ui.Notify(Notification{Key: "open-action", Title: "Magrathea: the window did not open",
+						Body: "Run magrathea gui in a terminal for the details.", Urgency: 1})
+				}
 			// S-38 (SR-2026-12-02): a notification has a fixed text; the error of the agent can name peers (the lock
 			// screen), so it goes to the log, and the page "This device" shows the state.
 			case "exit":

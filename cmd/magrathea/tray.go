@@ -259,17 +259,17 @@ func (t *trayApp) CloseAll(ctx context.Context) ([]string, error) {
 }
 
 // open opens a page of the web GUI: the server runs in this process while the window is used (30 minutes after the
-// last request it stops); each "Open" makes a new single-use link (plan 37 §3.5).
-func (t *trayApp) open(page string) {
+// last request it stops); each "Open" makes a new single-use link (plan 37 §3.5). The loop of the tray logs an error
+// and gives a notification (U06).
+func (t *trayApp) open(page string) error {
 	s, err := t.guiServer()
 	if err != nil {
-		t.log.Warn("the web GUI", "error", err)
-		return
+		return fmt.Errorf("the web GUI: %w", err)
 	}
-	link := s.NewLink(page)
-	if err := t.openLink(link); err != nil {
-		t.log.Warn("open the browser", "error", err)
+	if err := t.openLink(s.NewLink(page)); err != nil {
+		return fmt.Errorf("open the browser: %w", err)
 	}
+	return nil
 }
 
 func (t *trayApp) guiServer() (*gui.Server, error) {

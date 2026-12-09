@@ -314,7 +314,9 @@ there are no notifications.
 - The window: the tray runs the web GUI in its own process when you open it (and stops it after 30 minutes without
   use), with the protections of `magrathea gui`; each "Open" makes a new single-use link, through a file of mode
   0600. `-browser auto` (the default) uses a browser in the app mode when one is installed (Chromium, Chrome, Brave,
-  Edge: a window without tabs), else the default browser; `-browser default` always the default browser.
+  Edge: a window without tabs), else the default browser; `-browser default` always the default browser. When the
+  web GUI or the browser does not start, the notification "Magrathea: the window did not open" comes; run
+  `magrathea gui` in a terminal for the details.
 - The state comes from the agent socket as a long-poll (`WatchStatus`): the icon changes at once. With an agent
   older than 0.29, the tray asks each 5 seconds.
 - Desktops: KDE Plasma, Xfce, Cinnamon, sway with waybar, and others with StatusNotifierItem. GNOME shows the icon
