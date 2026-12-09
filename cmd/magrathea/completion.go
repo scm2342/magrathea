@@ -45,7 +45,8 @@ func completionTree() *compNode { return toComp(commands()) }
 func toComp(c *command) *compNode {
 	n := newCompNode()
 	n.args = c.args
-	c.describe().VisitAll(func(f *flag.Flag) {
+	fs := c.describe()
+	visibleFlags(fs).VisitAll(func(f *flag.Flag) {
 		n.flags[f.Name] = &compFlag{value: !isBool(f), kind: flagKind(f), values: c.values[f.Name]}
 	})
 	for _, s := range c.subs {

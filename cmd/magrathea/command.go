@@ -135,6 +135,38 @@ alternatives:
 	return false
 }
 
+// hiddenFlags are the flags of a shared flag set that a command does not use (showOnly): the help and the
+// completion do not show them; a script that gives one still works.
+var hiddenFlags = map[*flag.FlagSet]map[string]bool{}
+
+// showOnly hides the flags of fs that are not in names from the help and the completion.
+func showOnly(fs *flag.FlagSet, names ...string) {
+	h := map[string]bool{}
+	fs.VisitAll(func(f *flag.Flag) {
+		if !slices.Contains(names, f.Name) {
+			h[f.Name] = true
+		}
+	})
+	hiddenFlags[fs] = h
+}
+
+// visibleFlags returns fs, or a copy without its hidden flags (with the same defaults).
+func visibleFlags(fs *flag.FlagSet) *flag.FlagSet {
+	h := hiddenFlags[fs]
+	if len(h) == 0 {
+		return fs
+	}
+	v := flag.NewFlagSet(fs.Name(), flag.ContinueOnError)
+	v.SetOutput(fs.Output())
+	fs.VisitAll(func(f *flag.Flag) {
+		if !h[f.Name] {
+			v.Var(f.Value, f.Name, f.Usage)
+			v.Lookup(f.Name).DefValue = f.DefValue
+		}
+	})
+	return v
+}
+
 // printHelp is the answer to -h: the usage of the command (or of the next command above it, below the root, with
 // a usage text) and its flags.
 func printHelp(chain []*command, path string, fs *flag.FlagSet, w io.Writer) {
@@ -153,6 +185,7 @@ func printHelp(chain []*command, path string, fs *flag.FlagSet, w io.Writer) {
 	} else {
 		fmt.Fprintf(w, "usage: %s [flags]\n", path)
 	}
+	fs = visibleFlags(fs)
 	n := 0
 	fs.VisitAll(func(*flag.Flag) { n++ })
 	if n == 0 {
