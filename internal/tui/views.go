@@ -8,6 +8,7 @@ import (
 
 	"github.com/charmbracelet/lipgloss"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 	"github.com/scm2342/magrathea/internal/admin"
 	"github.com/scm2342/magrathea/internal/devclient"
 	"github.com/scm2342/magrathea/internal/devfeature"
@@ -126,12 +127,14 @@ func (m *model) deviceView() []string {
 		}
 		out = append(out, "")
 	}
+	connection := connectionText(st)
 	out = append(out,
 		section("THIS DEVICE"),
-		fmt.Sprintf("  Device:   %s (%s)", st.GetDeviceName(), st.GetDeviceId()),
-		fmt.Sprintf("  Network:  %s", st.GetNetworkName()),
-		fmt.Sprintf("  State:    %s", st.GetDeviceState()),
-		"  Settings: "+map[bool]string{true: "custom (the advanced mode or your values; magrathea settings)",
+		"  Connection: "+connection,
+		fmt.Sprintf("  Device:     %s (%s)", st.GetDeviceName(), st.GetDeviceId()),
+		fmt.Sprintf("  Network:    %s", st.GetNetworkName()),
+		fmt.Sprintf("  State:      %s", st.GetDeviceState()),
+		"  Settings:   "+map[bool]string{true: "custom (the advanced mode or your values; magrathea settings)",
 			false: "as the admin set them"}[st.GetCustomSettings()],
 	)
 	for _, l := range append(append(append(devfeature.Notices(st.GetUpdates(), st.GetUpdateRefused()), admin.IdleNotices(st, m.o.Now())...),
@@ -217,27 +220,7 @@ func (m *model) deviceView() []string {
 			out = append(out, fmt.Sprintf("  %s  %-8s %s", time.UnixMilli(q.GetTimeMs()).Local().Format(time.DateTime), q.GetScope(), who))
 		}
 	}
-	out = append(out, "")
-	switch {
-	case st.GetDisconnectedMs() > 0: // release 0.33 (ADR-0066)
-		out = append(out, section("NEBULA", stWarn.Render("○ "+admin.ConnectionText(st))+" (C: connect)"))
-	case !st.GetNebulaRunning():
-		out = append(out, section("NEBULA", stErr.Render("✗ not reachable: "+st.GetNebulaError())))
-	default:
-		summary := "running, " + plural(len(st.GetTunnels()), "tunnel", "tunnels")
-		if len(st.GetTunnels()) > 0 {
-			direct, relay, none := admin.PathCounts(st.GetTunnels())
-			for _, c := range []struct {
-				n    int
-				text string
-			}{{direct, "direct"}, {relay, "via a relay"}, {none, "no path yet"}} {
-				if c.n > 0 {
-					summary += fmt.Sprintf(" · %d %s", c.n, c.text)
-				}
-			}
-		}
-		out = append(out, section("NEBULA", stOK.Render("●")+" "+summary))
-	}
+	out = append(out, "", section("NEBULA", connection))
 	if st.GetNebulaRunning() && len(st.GetTunnels()) > 0 {
 		var rows []row
 		for _, t := range st.GetTunnels() {
@@ -299,6 +282,31 @@ func (m *model) deviceView() []string {
 		}
 	}
 	return out
+}
+
+// connectionText is the state of the connection of this device: disconnected, Nebula not reachable, or running with
+// the number of tunnels and their paths.
+func connectionText(st *localv1.GetStatusResponse) string {
+	switch {
+	case st.GetDisconnectedMs() > 0: // release 0.33 (ADR-0066)
+		// The TUI names its key, not the command.
+		return stWarn.Render("○ "+strings.TrimSuffix(admin.ConnectionText(st), " (magrathea connect)")) + " (C: connect)"
+	case !st.GetNebulaRunning():
+		return stErr.Render("✗ not reachable: " + st.GetNebulaError())
+	}
+	summary := "running, " + plural(len(st.GetTunnels()), "tunnel", "tunnels")
+	if len(st.GetTunnels()) > 0 {
+		direct, relay, none := admin.PathCounts(st.GetTunnels())
+		for _, c := range []struct {
+			n    int
+			text string
+		}{{direct, "direct"}, {relay, "via a relay"}, {none, "no path yet"}} {
+			if c.n > 0 {
+				summary += fmt.Sprintf(" · %d %s", c.n, c.text)
+			}
+		}
+	}
+	return stOK.Render("●") + " " + summary
 }
 
 func isAdmin(roles []string) bool {

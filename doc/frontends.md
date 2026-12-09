@@ -36,8 +36,9 @@ then the inactive tabs show only their numbers, and the tables cut the last colu
   When a view can not load its data (for example the agent does not answer), the view shows the error and the next
   step; `r` tries again.
 
-- **This device** (each user who can use the agent socket, also without a role): the device, its certificates,
-  Nebula and the tunnels with the name of each peer and the path (direct or through a relay). The
+- **This device** (each user who can use the agent socket, also without a role): the connection first (running
+  with the number of tunnels, disconnected, or Nebula not reachable), the device, its certificates, Nebula and the
+  tunnels with the name of each peer and the path (direct or through a relay). The
   recommendations for owners and admins are in a box at the end of the view.
 - With the role `owner`, `admin`, `approver` or `viewer`: the views Devices (pending first), Users, Groups,
   Policy, Certificates (the earliest end first), Audit (24 hours), Changes (the proposals), Features (the
