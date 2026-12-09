@@ -431,10 +431,33 @@ func (m *model) action(key string) tea.Cmd {
 
 // actionKeys are the keys of the row actions of each tab, for the footer.
 var actionKeys = map[tab][]chip{
-	tabDevices: {{"a", "approve"}, {"x", "reject"}, {"R", "revoke"}, {"n", "rename"}, {"c", "confirm idle"}},
 	tabUsers:   {{"d", "disable"}, {"e", "enable"}, {"R", "remove"}},
 	tabGroups:  {{"u", "users"}},
 	tabChanges: {{"a", "approve"}, {"x", "reject"}},
+}
+
+// deviceKeys are the keys of the selected device in the tab Devices, for the footer: only the keys that do
+// something for this row (the same conditions as action).
+func (m *model) deviceKeys(d *apiv1.Device) []chip {
+	if d == nil {
+		return nil
+	}
+	var cs []chip
+	state := d.GetState()
+	switch {
+	case d.GetRestrictedUntilMs() > 0:
+		cs = append(cs, chip{"a", "promote"})
+	case state == apiv1.DeviceState_DEVICE_STATE_PENDING || state == apiv1.DeviceState_DEVICE_STATE_QUARANTINED:
+		cs = append(cs, chip{"a", "approve"}, chip{"x", "reject"})
+	}
+	if state != apiv1.DeviceState_DEVICE_STATE_REVOKED {
+		cs = append(cs, chip{"R", "revoke"})
+	}
+	cs = append(cs, chip{"n", "rename"})
+	if strings.HasPrefix(d.GetOwner(), "profile:") && admin.IdleText(d, m.o.Now()) != "" {
+		cs = append(cs, chip{"c", "confirm idle"})
+	}
+	return cs
 }
 
 // nodeKeys are the keys of a server node in the tab Devices (plan 26).

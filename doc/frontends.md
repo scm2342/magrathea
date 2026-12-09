@@ -30,7 +30,9 @@ then the inactive tabs show only their numbers, and the tables cut the last colu
   (`step-up none`: there is no valid step-up), and on the right the work that waits (for example
   `● 1 pending device · 1 proposal`, else `nothing waits`). The tabs Devices and Changes show a counter (`●1`) of
   the pending devices and of the proposals that wait for you. The footer shows the result of the last action, the
-  time of the data, and the keys of the current screen.
+  time of the data, and the keys of the current screen. `? help` and `q quit` are always at the end; when the
+  terminal is too narrow for all keys, the help shows the other keys. In Devices, the footer shows only the keys
+  of the selected row (for example `a approve` and `x reject` only for a device that waits).
 
 - **This device** (each user who can use the agent socket, also without a role): the device, its certificates,
   Nebula and the tunnels with the name of each peer and the path (direct or through a relay). The
