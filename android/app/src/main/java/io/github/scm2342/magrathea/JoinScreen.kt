@@ -4,6 +4,7 @@ import android.content.Intent
 import android.net.VpnService
 import android.os.Build
 import android.os.Bundle
+import androidx.activity.compose.BackHandler
 import android.provider.Settings
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -36,9 +37,11 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -51,6 +54,7 @@ import androidx.compose.ui.unit.dp
 import io.github.scm2342.magrathea.mobile.Mobile
 import java.text.DateFormat
 import java.util.Date
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -65,19 +69,27 @@ fun groups(hex: String) = hex.chunked(4).joinToString(" ")
  * the domain of the organization) goes to the engine of the Go core, which asks the questions (the network of a
  * domain, the way to join, the name, the confirmation with the fingerprint) and gives the notices (the login at the
  * IdP in the browser, the verification code of an access request). An access request of an earlier start continues.
+ *
+ * The engine lives in the core, longer than the activity: after a rotation or a stop in the background, the screen
+ * reads the state of the engine again (all notices, the open question, the result). started and seen are saved.
  */
 @Composable
 fun JoinScreen(app: MagratheaApp, shared: String, onJoined: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var text by remember(shared) { mutableStateOf(shared) }
+    var text by rememberSaveable(shared) { mutableStateOf(shared) }
     val defaultName = remember { Build.MODEL.lowercase().replace(Regex("[^a-z0-9-]+"), "-").trim('-').take(63) }
-    var started by remember { mutableStateOf(false) }
+    // An engine is on the screen: it runs, or it gave its result (until "Continue" or "Cancel").
+    var started by rememberSaveable { mutableStateOf(false) }
+    // The last notice that the screen showed: a new screen opens the login page only for newer notices.
+    var seen by rememberSaveable { mutableLongStateOf(0L) }
     var question by remember { mutableStateOf<JSONObject?>(null) }
     val notices = remember { mutableStateListOf<JSONObject>() }
     var result by remember { mutableStateOf<JSONObject?>(null) }
-    var error by remember { mutableStateOf<String?>(null) }
-    var scanning by remember { mutableStateOf(false) }
+    var error by rememberSaveable { mutableStateOf<String?>(null) }
+    var scanning by rememberSaveable { mutableStateOf(false) }
+    // Back in the scanner closes the scanner, not the app.
+    BackHandler(enabled = scanning) { scanning = false }
     val open = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         uri?.let { u ->
             scope.launch {
@@ -92,6 +104,7 @@ fun JoinScreen(app: MagratheaApp, shared: String, onJoined: () -> Unit) {
         result = null
         try {
             app.core.onboardStart(input, defaultName)
+            seen = 0L
             started = true
         } catch (e: Exception) {
             error = e.message
@@ -99,15 +112,21 @@ fun JoinScreen(app: MagratheaApp, shared: String, onJoined: () -> Unit) {
     }
     // Question 276: an access request of an earlier start continues at once.
     LaunchedEffect(Unit) {
-        if (shared.isBlank() && withContext(Dispatchers.IO) { app.core.onboardPending() }) start("")
+        if (!started && shared.isBlank() && withContext(Dispatchers.IO) { app.core.onboardPending() }) start("")
     }
     LaunchedEffect(started) {
+        // From 0: a new screen gets all notices again.
+        notices.clear()
         var seq = 0L
         while (started) {
             val st = try {
                 JSONObject(withContext(Dispatchers.IO) { app.core.onboardWait(seq, 25000) })
+            } catch (e: CancellationException) {
+                throw e // a new value of started: the next effect continues
             } catch (e: Exception) {
-                error = e.message
+                // The engine stopped with the app (Android ended it in the background): the start form again, with
+                // the text of the user.
+                if (seq != 0L || e.message?.contains("no guided onboarding runs") != true) error = e.message
                 started = false
                 break
             }
@@ -117,15 +136,22 @@ fun JoinScreen(app: MagratheaApp, shared: String, onJoined: () -> Unit) {
                     val n = a.getJSONObject(i)
                     notices.add(n)
                     // The login at the IdP: a Custom Tab (the core asks the node until the login is complete).
-                    if (n.optString("url").isNotEmpty() && n.optString("code").isEmpty()) {
+                    if (n.optLong("seq") > seen && n.optString("url").isNotEmpty() && n.optString("code").isEmpty()) {
                         openLoginPage(context, n.optString("url"))
                     }
+                    seen = maxOf(seen, n.optLong("seq"))
                 }
             }
             question = st.optJSONObject("question")
             if (st.optBoolean("done")) {
-                if (st.optString("error").isNotEmpty()) error = st.optString("error") else result = st.optJSONObject("result")
-                started = false
+                if (st.optString("error").isNotEmpty()) {
+                    error = st.optString("error")
+                    started = false
+                } else {
+                    // started stays: a new screen reads the result again.
+                    result = st.optJSONObject("result")
+                }
+                break
             }
         }
     }
@@ -152,16 +178,16 @@ fun JoinScreen(app: MagratheaApp, shared: String, onJoined: () -> Unit) {
                             openLoginPage(context, url)
                         }) { Text(if (n.optString("code").isEmpty()) "Open the login page" else "Open $url") }
                     }
-                    if (n.optString("code").isNotEmpty()) CodeText("Code", n.optString("code"))
+                    if (n.optString("code").isNotEmpty()) {
+                        CodeText(if (n.optString("step") == "result") "Verification code" else "Code", n.optString("code"))
+                    }
                 }
             }
         }
         result?.let { r ->
-            StatusLine(Icons.Connected, "Joined. State: ${r.optString("state")}.")
-            if (r.optString("verificationCode").isNotEmpty()) CodeText("Verification code", r.optString("verificationCode"))
-            Text("Next: \"Connect\" on the Home tab. Android asks for the VPN permission once.",
-                style = MaterialTheme.typography.bodySmall)
-            Button(onClick = onJoined) { Text("Continue") }
+            // The result notice above says the state in words and shows the verification code.
+            Text(joinNextStep(r.optString("state")), style = MaterialTheme.typography.bodySmall)
+            Button(onClick = { started = false; onJoined() }) { Text("Continue") }
             return@Column
         }
         error?.let { ErrorText(it) }
@@ -201,6 +227,14 @@ fun JoinScreen(app: MagratheaApp, shared: String, onJoined: () -> Unit) {
     }
 }
 
+/** The next step after the join: an active (or auto-restricted) device connects; else an admin approves first. */
+fun joinNextStep(state: String): String = when (state) {
+    "active", "auto_restricted", "auto-restricted" ->
+        "Next: \"Connect\" on the Home tab. Android asks for the VPN permission once."
+    else -> "Next: tell your administrator the verification code. Then \"Connect\" on the Home tab. Android asks " +
+        "for the VPN permission once."
+}
+
 /** A question of the engine: the details (the fingerprint), the choices or a text field. */
 @Composable
 fun GuidedQuestion(q: JSONObject, onAnswer: (String) -> Unit) {
@@ -213,7 +247,7 @@ fun GuidedQuestion(q: JSONObject, onAnswer: (String) -> Unit) {
             Text(q.optString("text"), style = MaterialTheme.typography.titleMedium)
             val choices = q.optJSONArray("choices")
             if (choices != null && choices.length() > 0) {
-                var selected by remember(q.optLong("id")) { mutableStateOf(q.optString("default")) }
+                var selected by rememberSaveable(q.optLong("id")) { mutableStateOf(q.optString("default")) }
                 for (i in 0 until choices.length()) {
                     val c = choices.getJSONObject(i)
                     Row(
@@ -228,7 +262,7 @@ fun GuidedQuestion(q: JSONObject, onAnswer: (String) -> Unit) {
                 }
                 Button(onClick = { onAnswer(selected) }) { Text("Continue") }
             } else {
-                var value by remember(q.optLong("id")) { mutableStateOf("") }
+                var value by rememberSaveable(q.optLong("id")) { mutableStateOf("") }
                 OutlinedTextField(value, { value = it }, Modifier.fillMaxWidth(),
                     placeholder = { Text(q.optString("default")) })
                 Button(onClick = { onAnswer(value) }) { Text("Continue") }
