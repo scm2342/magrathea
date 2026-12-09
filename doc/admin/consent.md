@@ -141,6 +141,10 @@ magrathea admin device approve -code 12345678 tablet
   verification code with the person and types it: `-code` in the CLI, the field at "Approve" on the page Devices of
   the web GUI. The state machine compares it with the code of the device. The TUI, the Android app and MCP have no
   field for it: they show the refusal; approve in the CLI or the web GUI.
+  The attestation covers each device that waits for an approval (pending or quarantined). An approved access request
+  then makes a pending device, also with the mode `auto` or `auto-restricted`: approve it with the code after the
+  request. It does not cover the promotion of an auto-restricted device and the confirmation of an OIDC device
+  (`device confirm-oidc`): these devices are already in the network, and they have no code to compare.
 - Both have the target network, one document each, and no end. Off or retired: critical, only owners.
 
 ## The backup keys

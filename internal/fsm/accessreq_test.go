@@ -171,3 +171,30 @@ func TestAccessRequestDocuments(t *testing.T) {
 		t.Errorf("the titles: %v %v", titles, err)
 	}
 }
+
+// TestAccessRequestAttestation (S-220, SR-2026-12-09b): with a required attestation device-approval, an approved
+// access request makes a pending device (also with the mode auto): an approver then compares the verification code
+// with device approve.
+func TestAccessRequestAttestation(t *testing.T) {
+	n := newAdminNet(t)
+	n.enableAll()
+	change := func(o ...any) []byte { return n.changeSetV2(n.owner, ops(o...), v2{stepUp: true}) }
+	mustApply(t, n.apply(change(&raftv1.SetRequestAccess{On: true})))
+	mustApply(t, n.apply(change(&raftv1.PutDocument{DocumentId: newID(t, ids.Document, n.f.now),
+		Type: consent.TypeDeviceApproval, Title: "Approvals", Text: "I compared the verification code with the person.",
+		Target: "network", Required: true})))
+	for _, mode := range []string{"auto", "auto-restricted"} {
+		b := &apiv1.EnrollBody{Version: 1, DeviceName: "phone-" + mode, NebulaPubkey: randKey(t), SigningPubkey: randKey(t)}
+		body, _ := proto.Marshal(b)
+		id := newID(t, ids.Access, n.f.now)
+		mustApply(t, n.apply(n.nodeCommand(n.f.node, n.nodeID(), raftv1.CommandType_COMMAND_TYPE_RECORD_ACCESS_REQUEST,
+			&raftv1.RecordAccessRequest{RequestId: id, EnrollBody: body, ClaimedName: "Dana", TimeMs: n.now})))
+		dev := newID(t, ids.Device, n.f.now)
+		mustApply(t, n.apply(change(&raftv1.DecideAccessRequest{RequestId: id, Approve: true, DeviceId: dev, Mode: mode,
+			UserId: n.owner.user})))
+		var state string
+		if err := n.db.QueryRow(`SELECT state FROM devices WHERE id = ?`, dev).Scan(&state); err != nil || state != "pending" {
+			t.Errorf("the device of an access request with %s: %q %v", mode, state, err)
+		}
+	}
+}

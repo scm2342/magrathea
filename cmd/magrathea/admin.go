@@ -1074,7 +1074,13 @@ func adminDeviceApprove(noun, verb string) func(fs *flag.FlagSet, st *clientCtx,
 			switch verb {
 			case "approve":
 				op := &raftv1.ApproveDevice{DeviceId: d.GetId()}
-				// Plan 47 §7.5: the attestation of the approval, when the network requires it.
+				// Plan 47 §7.5: the attestation of the approval, when the network requires it. S-220: only for a
+				// device that waits (pending or quarantined); the promotion of an auto-restricted device has no code.
+				st := d.GetState()
+				if d.GetRestrictedUntilMs() > 0 || (st != apiv1.DeviceState_DEVICE_STATE_PENDING &&
+					st != apiv1.DeviceState_DEVICE_STATE_QUARANTINED) {
+					return applied(c.Submit(ctx, admin.Op(op)))
+				}
 				if att, err := c.ApprovalAttestation(ctx); err != nil {
 					return err
 				} else if att != nil {

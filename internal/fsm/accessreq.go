@@ -13,6 +13,7 @@ import (
 
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	"github.com/scm2342/magrathea/internal/consent"
 	"github.com/scm2342/magrathea/internal/ids"
 	"github.com/scm2342/magrathea/internal/sign"
 	"google.golang.org/protobuf/proto"
@@ -200,6 +201,13 @@ func (c *changeSet) decideAccessRequest(ctx context.Context, o *raftv1.DecideAcc
 	state, restrictedUntil, err := modeState(ctx, c.apply, c.net.id, o.GetMode(), c.now)
 	if err != nil {
 		return err
+	}
+	// S-220 (SR-2026-12-09b): with a required attestation device-approval, the device of a request waits: an approver
+	// compares the verification code with the person (device approve -code), as for each other pending device.
+	if hash, err := requiredAttestation(ctx, c.apply, c.net.id, consent.TypeDeviceApproval); err != nil {
+		return err
+	} else if hash != nil {
+		state, restrictedUntil = "pending", nil
 	}
 	_, ip4, ip6, err := NextDeviceAddrs(ctx, c.tx, c.net.id, c.now)
 	if err != nil {

@@ -1653,10 +1653,13 @@ into 0.40 on `main` (§6). Decision by the agent (auto mode, SR-2026-12-09b), qu
   docs say it can not). Fix: the state machine refuses a `PutIdp` of a proposer with a sealed secret (only
   `keep_sealed`); `ConfigService.Propose` too. Tests: the scenario. Done: checkProposerProposal refuses a PutIdp with a
   sealed secret (the state machine; ConfigService.Propose gets the refusal). Tests: TestS219ProposerNoSecret.
-- [ ] S-220 (medium, P-AUTHZ, A5): the attestation `device-approval` does not cover the approval of an access request,
-  `ConfirmOidcDevice` and the promotion of an auto-restricted device (the CLI asks for a code there that nobody
-  checks). Fix: the docs say what it covers; an approved access request makes a pending device when the attestation
-  is required; the CLI asks for the code only where it is checked. Tests: the access request.
+- [x] S-220 (medium, P-AUTHZ, A5): the attestation `device-approval` does not cover the approval of an access request,
+  `ConfirmOidcDevice` and the promotion of an auto-restricted device (the CLI asks for a code there that nobody checks).
+  Fix: the docs say what it covers; an approved access request makes a pending device when the attestation is required;
+  the CLI asks for the code only where it is checked. Tests: the access request. Done: an approved access request makes
+  a pending device when device-approval is required (each mode); the CLI asks for the code only for a pending or
+  quarantined device; plan 47 §7.5, doc/admin/consent.md and devices.md say what it covers. Tests:
+  TestAccessRequestAttestation.
 - [ ] S-221 (low, P-AUTHZ, A5): the lapse of a review overwrites a pending or lapsed state, so a confirmation lets a
   role act without the attestation of the holder; a retired review leaves its states. Fix: a role in another state
   keeps it; the retirement or "off" of the review ends its states. Tests: the scenario.

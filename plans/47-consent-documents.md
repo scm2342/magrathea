@@ -399,6 +399,9 @@ agent can use the same mechanism. Each is a new type with its own design; not in
 - When it is required, `ApproveDevice` contains the hash and the verification code that the approver typed. The
   state machine compares the code with the code of the device. The CLI, the TUI, the web GUI and the Android admin
   screen ask for it.
+- It covers each device that waits (pending or quarantined). An approved access request makes a pending device when
+  the attestation is required, with each mode (S-220). The promotion of an auto-restricted device and
+  `ConfirmOidcDevice` have no code: the device is already in the network; the docs say it.
 
 ## 8. Security
 
