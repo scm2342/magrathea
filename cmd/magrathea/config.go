@@ -243,7 +243,7 @@ func configPropose(st *clientCtx, fail func(io.Writer, error) int) func(*flag.Fl
 	return func(fs *flag.FlagSet, x cmdIO) func() int {
 		commit := fs.String("commit", "", "the git commit for the origin (default: git rev-parse HEAD in the folder of the file)")
 		replace := fs.Bool("replace", false, "withdraw the older open document proposals of the author first")
-		wait := fs.Duration("wait", 0, "wait until the change set is applied, rejected, expired or in conflict (at most this long)")
+		wait := durationFlag(fs, "wait", 0, "wait until the change set is applied, rejected, expired or in conflict (at most this long)")
 		approve := fs.Bool("approve", false, "approve it as its author, with the step-up for this change set")
 		secrets := secretFlags{}
 		fs.Var(secrets, "secret", "a new client secret: `<reference>=<file>` (for example idp/corp/web=web.secret); repeatable")

@@ -131,7 +131,7 @@ func idpAdmin(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) 
 // idpDescriptor is admin idp descriptor <name>: a join descriptor without a token for the enrollment with the IdP.
 func idpDescriptor(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
-		valid := fs.Duration("valid", 365*24*time.Hour, "the validity of the descriptor (at most 3 years)")
+		valid := durationFlag(fs, "valid", 365*24*time.Hour, "the validity of the descriptor (at most 3 years)")
 		out := fs.String("out", "", "write the descriptor (the join file) to this `file`")
 		return func() error {
 			if fs.NArg() != 1 {

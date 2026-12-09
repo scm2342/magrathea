@@ -537,7 +537,7 @@ The time of the steps is the time that a majority of the voters signed (their fr
 the clock of one node. The settings and the controls:
 
 ```sh
-magrathea admin features settings -quota 80 -grace 336h   # high
+magrathea admin features settings -quota 80 -grace 14d   # high
 magrathea admin features hold device/<name> on            # stop the phases of a feature (high); off: continue
 magrathea admin features enable device/<name>             # at once, without the quota and the grace (critical)
 ```
@@ -560,7 +560,7 @@ node ([Routing](routing.md#a-server-node-as-a-gateway-or-an-exit-node)).
 A server node can get new public endpoints (for example a new address or a new DNS name):
 
 ```sh
-magrathea admin node endpoints -endpoint vpn2.example.org -overlap 168h n1   # critical; a root: -root-detached
+magrathea admin node endpoints -endpoint vpn2.example.org -overlap 7d n1   # critical; a root: -root-detached
 ```
 
 The ports stay (`-nebula-port` and `-api-port` change them). The next manifest has the new endpoints (the voters

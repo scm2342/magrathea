@@ -32,9 +32,9 @@ The legal value of an acceptance is a question of your organization. Magrathea r
 ```sh
 magrathea admin document put -title "Terms of use" -text-file terms.txt            # a new document (it prints its ID)
 magrathea admin document put -id <doc> -text-file terms.txt  # the next version (the other settings stay)
-magrathea admin document require -grace 168h <doc> on                               # required, 7 days to accept
+magrathea admin document require -grace 7d <doc> on                                 # required, 7 days to accept
 magrathea admin document require <doc> off
-magrathea admin document put -type guest -required -valid 720h -target group:guests -title "Guests" -text-file g.txt
+magrathea admin document put -type guest -required -valid 30d -target group:guests -title "Guests" -text-file g.txt
 magrathea admin document retire <doc>
 ```
 
@@ -65,7 +65,7 @@ unmanaged clients need no grant.
 ```sh
 magrathea admin features enable device/carrier-grant     # critical: the agents of an earlier release can not accept it
 magrathea admin document put -type carrier -title "Carry the traffic of others" -required
-magrathea admin document put -type locked-settings -title "Locked settings" -required -grace 168h
+magrathea admin document put -type locked-settings -title "Locked settings" -required -grace 7d
 magrathea admin document require <doc> off               # the network does not require the grant (high)
 ```
 
@@ -89,7 +89,7 @@ magrathea admin document require <doc> off               # the network does not 
 
 ```sh
 magrathea admin document put -type role -target role:admin -title "The duties of an admin" -text-file duties.txt \
-  -required -grace 336h
+  -required -grace 14d
 ```
 
 - One document for each role: `owner`, `admin`, `approver`, `viewer`, `debugger`, `monitor`. The holder attests it
@@ -106,7 +106,7 @@ magrathea admin document put -type role -target role:admin -title "The duties of
 ## The access review
 
 ```sh
-magrathea admin document put -type access-review -title "Access review" -required -valid 2160h -grace 336h
+magrathea admin document put -type access-review -title "Access review" -required -valid 90d -grace 14d
 magrathea admin review show                    # the list and its hash
 magrathea admin review confirm bob             # high, only owners: bob keeps his roles for this period
 ```
@@ -154,7 +154,7 @@ magrathea admin device approve -code 7K3M-Q2XA tablet
 ## The backup keys
 
 ```sh
-magrathea admin document put -type backup-key -title "Backup keys" -text-file keys.txt -required -valid 4320h
+magrathea admin document put -type backup-key -title "Backup keys" -text-file keys.txt -required -valid 180d
 magrathea admin backup key-holder age1… bob          # high, only owners ("-": no holder)
 magrathea consent backup-key show                    # bob: the challenge of his recipient
 age -d -i bob-backup.key challenge.age               # outside Magrathea: prints the code
