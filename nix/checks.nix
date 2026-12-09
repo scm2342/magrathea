@@ -792,6 +792,13 @@
             magrathea = config.packages.magrathea;
           }
         );
+        # Release 0.40: the network document, a proposer of a CI job, managed scopes (plan 43 §11).
+        config = pkgs.testers.runNixOSTest (
+          import ./tests/config.nix {
+            magratheaModule = ./module.nix;
+            magrathea = config.packages.magrathea;
+          }
+        );
         # Release 0.5: the MCP server through stdio (plans/22).
         mcp = pkgs.testers.runNixOSTest (
           import ./tests/mcp.nix {

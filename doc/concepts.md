@@ -83,5 +83,9 @@ This page tells how Magrathea works and gives the terms that the other pages use
   admin is available. All admins see an alert.
 - **Revision**: an applied change set. The revisions form a hash chain; you can roll a revision back with a new
   change set.
+- **Network document**: the policy, the groups, DNS, the routes, the settings and more as one YAML file, for example
+  in git (`magrathea config export`, `plan`, `propose`). A **proposer** is a service identity for a CI job: it only
+  proposes documents of its object types, and an owner or admin approves each one. A **managed** object type changes
+  only through a document. Refer to [The network configuration as a document](admin/config.md).
 
 Refer to [Changes and audit](admin/changes.md) for the details.

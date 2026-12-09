@@ -1,7 +1,9 @@
 # Client settings
 
 The admin sets client settings in layers: the network, a profile or a group, a device. The user can change a
-setting on the device when the admin permits it. The VM test `settings` covers it on NixOS.
+setting on the device when the admin permits it. The VM test `settings` covers it on NixOS. The settings of the
+network, the profiles and the groups can also be part of the network document in git, as the type `settings` (refer
+to [The network configuration as a document](config.md)).
 
 ```sh
 magrathea admin setting set -group remote -rule locked tun.mtu 1400   # locked: high; else medium

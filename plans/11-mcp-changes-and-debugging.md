@@ -149,6 +149,9 @@ who gets which groups.
 
 ### Versioned, audited configuration
 
+- Release 0.40 (plan 43, ADR-0073): the configuration of the network is also one document (`magrathea config
+  export`); a change set of a document has the hash and the object types of the document, and so has its revision.
+  A **proposer** (a CI job) can be the author of a change set, never an approver.
 - Each applied change set makes a new **revision** with a number that increases by one.
 - Each revision contains: the operations, the author, the approvers, the origin, the time, the base revision and
   the hash of the previous revision (**hash chain**). Thus, a change of old revisions is visible.

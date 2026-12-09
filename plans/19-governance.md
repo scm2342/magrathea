@@ -34,6 +34,9 @@ set is the highest class of its operations and of its effects.
 | `SetUserState` `disabled` | high |
 | `CreateUser` with roles, `SetUserRoles` | critical |
 | `SetPolicy` | from the effects |
+| `CreateProposer`, `SetManagedScopes` (release 0.40, plan 43) | critical |
+| `RevokeProposer`, `SetGroupDescription` (release 0.40) | low |
+| A network document that deletes (release 0.40, plan 43 §5.1) | at least medium; five deletions, or all objects of a type: high |
 
 Effects (17, `policy.Diff`): only removed grants, or no change → low; added grants on fewer than 10 hosts →
 medium; added grants on 10 or more hosts, or on more than half of the hosts → high. Changed certificates count as

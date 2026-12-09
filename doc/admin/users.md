@@ -38,6 +38,9 @@ magrathea admin user list -removed                    # also the removed users
   unmanaged device for it. This needs release 0.34 or later on all server nodes (the gate `check/fixes-0.34`); with
   older nodes, an admin can set a removed user active again, and a new device of it stops the changes of all admins.
 
+A **proposer** (a CI job that proposes network documents) is not a user: it has no role, no session and no device.
+Refer to [The network configuration as a document](config.md#a-proposer-documents-from-a-ci-job).
+
 ## Groups of users
 
 ```sh

@@ -166,6 +166,10 @@ The agent accepts a new manifest when all these are true:
 ChangeSet { version, id, network_id, base_revision, operations[], author_user_id, created, expires, origin }
 Approval  { version, change_set_hash, base_revision, effects_hash, decision (approve, reject), user_id,
             time, webauthn_assertion? }
+Release 0.40 (plan 43 §8): ChangeSet + { proposer_id, document_hash, document_types[] } (a proposer: author_user_id
+is empty); Approval + { proposer_id } (only the withdrawal of a proposer); ProposeChangeSet version 3 (the document);
+the proposer token `MGP1:` + base64url(ProposerToken { version, network_id, network_fingerprint, targets[], proposer_id,
+seed }).
 ApplyChangeSet (Raft) { change_set: { body, author signature "change-set" },
                         approvals: [ { body, signature "approval" } ] }
 ```

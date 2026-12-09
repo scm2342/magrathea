@@ -30,7 +30,7 @@ tasks). Refer to [the admin guide](admin/README.md).
 | [Devices](admin/devices.md) | Profiles, join tokens, approvals, groups, suspend and revoke. |
 | [Policy](admin/policy.md) | The policy language, server nodes in the policy, the staged rollout. |
 | [Changes and audit](admin/changes.md) | Change sets, the review, risk classes, step-up, four-eyes, rollback, the audit log. |
-| [The configuration as a document](admin/config.md) | `magrathea config export`: the network configuration in one YAML file. |
+| [The configuration as a document](admin/config.md) | `magrathea config export`, `plan`, `propose`: the network configuration in one YAML file; proposers for a CI job; managed scopes. |
 | [Overlay DNS](admin/dns.md) | The names of the overlay zone and the admin records. |
 | [Routing](admin/routing.md) | Subnet gateways and exit nodes, also on a server node. |
 | [Client settings](admin/client-settings.md) | Settings in layers, override rules, the posture report. |

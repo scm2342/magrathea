@@ -1,6 +1,8 @@
 # Routing: subnet gateways and exit nodes
 
 Both functions need the programs `nft` (nftables) and `ip` (iproute2) on the hosts (the NixOS module adds them).
+The routes and the exit nodes can also be part of the network document in git, as the types `routes` and `exits`
+(refer to [The network configuration as a document](config.md)).
 
 ## Subnet gateways
 

@@ -1,7 +1,9 @@
 # Overlay DNS
 
 With systemd-resolved, each device resolves the names of the overlay zone (`<network>.internal`, for example
-`home.internal`). The VM test `dns` covers the whole path on NixOS; other distributions are not tested.
+`home.internal`). The VM test `dns` covers the whole path on NixOS; other distributions are not tested. The admin
+records can also be part of the network document in git, as the type `dns` (refer to
+[The network configuration as a document](config.md)).
 
 ## Names
 

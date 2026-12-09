@@ -104,6 +104,10 @@ features), `list_revisions`, `whoami`, the consent tools, `device_status` (all o
 new read tools `list_profiles`, `get_rollout`, `list_idps`, `list_idp_groups`, `get_scim_state`, `list_edges`,
 `list_access_requests`, `get_webhook`, `get_revision`, `list_own_documents`, `list_own_credentials`.
 
+Release 0.40 (plan 43 §9): MCP gets no tool to propose a network document; `export_config`, `plan_config` and
+`config_status` read. A proposal of MCP in a managed object type waits as each direct change, and only break-glass
+applies it.
+
 ## Audit
 
 - Each propose tool makes a change set: the audit log has `change_set.proposed` with the origin. The start of an MCP

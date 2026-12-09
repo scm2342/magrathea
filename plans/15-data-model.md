@@ -192,6 +192,11 @@ Rules of `Apply` (Phase 1 step 4b, `internal/fsm`):
 
 Commands signed by a node are limited to these types (ADR-0027). A node signature never authorizes a change set.
 
+Release 0.40 (plan 43 §8.4): the tables `config_documents` (the last document of each object type: the revision, the
+hash, the origin), `proposers` (the ID, the name, the public key and its key ID, the types, the maker, the expiry, the
+revocation) and `managed_scopes` (the type and the proposers of `-only`); `change_sets.author_user_id` can be empty
+(a proposer, migration 68).
+
 ## Database
 
 - SQLite with one table for each entity and the membership tables. Migrations are Go code with a schema version.

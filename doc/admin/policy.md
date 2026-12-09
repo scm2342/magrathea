@@ -2,7 +2,9 @@
 
 Magrathea denies all traffic that the policy does not allow. The policy is one text file for the network; the
 server nodes compile the Nebula firewall of each host from it. This page describes the language: the rules, the
-selectors and the ports.
+selectors and the ports. The policy can also be part of the network document in git (refer to
+[The network configuration as a document](config.md)); when the type `policy` is managed by a file, a change with
+`magrathea admin policy set` waits, and only break-glass applies it.
 
 ## Write and set the policy
 
