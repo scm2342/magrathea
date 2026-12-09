@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -90,5 +91,50 @@ func TestHelpScrolls(t *testing.T) {
 	keys(t, m, "esc")
 	if m.help {
 		t.Fatal("esc did not close the help")
+	}
+}
+
+// TestIdpOnlyUser: a user of an IdP without local credentials (or with local credentials refused) is not told to run
+// "magrathea credential setup"; the login form offers only the IdP, and enter starts it. "add device" opens it.
+func TestIdpOnlyUser(t *testing.T) {
+	f := &fake{who: &apiv1.WhoAmIResponse{UserId: "usr_dora", Login: "dora", Roles: []string{"admin"},
+		IdpAccount: "corp", Idps: []string{"lab", "corp"}, LocalCredentials: "refused"}}
+	m := start(t, f)
+	wantScreen(t, m, "Log in as dora", "enter: log in with corp")
+	dontWantScreen(t, m, "Password:", "recovery code")
+	keys(t, m, "esc")
+	wantScreen(t, m, "not logged in (L: log in with corp)")
+	dontWantScreen(t, m, "credential setup")
+	keys(t, m, "2")
+	wantScreen(t, m, "Press L to log in with corp")
+	keys(t, m, "1", "a")
+	dontWantScreen(t, m, "credential setup")
+	wantScreen(t, m, "Log in as dora", "enter: log in with corp")
+	keys(t, m, "enter")
+	if f.logins != 1 || !slices.Contains(f.calls, "begin oidc corp device false") {
+		t.Fatalf("logins %d, calls %v", f.logins, f.calls)
+	}
+
+	// Local credentials permitted, but the user has none: the same.
+	f2 := &fake{who: &apiv1.WhoAmIResponse{UserId: "usr_dora", Login: "dora", Roles: []string{"admin"},
+		HasCredentials: true, IdpAccount: "corp", Idps: []string{"corp"}, LocalCredentials: "permitted"}}
+	m = start(t, f2)
+	wantScreen(t, m, "enter: log in with corp")
+	dontWantScreen(t, m, "Password:")
+}
+
+// TestLoginFormIdpFirst: with an IdP and local credentials, the IdP line is above the password fields, and the
+// footer names ctrl+o.
+func TestLoginFormIdpFirst(t *testing.T) {
+	f := adminFake(t)
+	f.who.Idps = []string{"corp"}
+	f.who.HasLocalCredentials = true
+	m := start(t, f)
+	s := screen(m)
+	if i, j := strings.Index(s, "ctrl+o: log in with corp"), strings.Index(s, "Password:"); i < 0 || j < 0 || i > j {
+		t.Fatalf("the IdP line is not above the fields:\n%s", s)
+	}
+	if !strings.Contains(lastLine(m), "ctrl+o log in with corp") {
+		t.Fatalf("footer %q", lastLine(m))
 	}
 }

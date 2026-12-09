@@ -176,8 +176,7 @@ func (m *model) updateReview(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		if r.forCS != nil || !r.noStep && m.needsStepUp(r.effects, r.author) {
-			r.stepUp = newLoginForm(m.data.who.GetLogin(), m.data.who.GetIdps())
-			r.stepUp.stepUp = true
+			r.stepUp = m.newLogin(true)
 			return m, textinput.Blink
 		}
 		return m, m.submit()
