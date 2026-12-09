@@ -1589,8 +1589,9 @@ minor release (§6). Decision by the agent (auto mode, SR-2026-12-09), question 
   `TestRejectDocumentStepUp` (a regression test).
 - [x] S-207 (low, P-I, A5): `keep_sealed` keeps the client secret when the issuer of the IdP changes. Fix: refused for
   another issuer. Tests: fsm. Done: `keepSealed` refuses another issuer or `insecure_http`. Tests: `TestKeepSealed`.
-- [ ] S-208 (low, P-I, A6): the time of the acceptances of an access request is the time of the body, without a bound.
-  Fix: the time of the request record. Tests: fsm.
+- [x] S-208 (low, P-I, A6): the time of the acceptances of an access request is the time of the body, without a bound.
+  Fix: the time of the request record. Tests: fsm. Done: `recordJoinAcceptances` (at most the time of the request).
+  Tests: `TestAccessRequestDocuments`.
 - [ ] S-209 (low, P-OPS, A6): the object types of a plan and of the drift go to the terminal and to MCP without the
   text check. Fix: `textsafe.Clean` and only known types. Tests: the CLI and MCP tests.
 - [x] S-210 (low, P-DOC): the tray says "The debug session did not end" when only the report to the node failed. Fix:

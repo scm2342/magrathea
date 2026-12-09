@@ -309,7 +309,7 @@ func DocumentTitles(ctx context.Context, q querier, hashes [][]byte) ([]string, 
 // recordJoinAcceptances records the documents that the requester accepted in the access request as the acceptances
 // of the user of the new device (plan 47 §5.4): each hash of the current version of a document of JoinDocuments, at
 // the time of the request, with the signed request as the proof (the accepter request).
-func (c *changeSet) recordJoinAcceptances(ctx context.Context, signed []byte, userID, deviceID string) error {
+func (c *changeSet) recordJoinAcceptances(ctx context.Context, signed []byte, userID, deviceID string, requested int64) error {
 	if signed == nil {
 		return nil // an agent or a node of an earlier release: the user stays in the notice of the documents
 	}
@@ -328,6 +328,8 @@ func (c *changeSet) recordJoinAcceptances(ctx context.Context, signed []byte, us
 	if err != nil {
 		return err
 	}
+	// S-208 (SR-2026-12-09): the time of the body is the time of the requester: at most the time of the request record.
+	at := min(body.GetTimeMs(), requested)
 	for _, h := range body.GetAcceptedDocuments() {
 		i := slices.IndexFunc(docs, func(d *apiv1.Document) bool { return bytes.Equal(d.GetHash(), h) })
 		if i < 0 {
@@ -338,12 +340,12 @@ func (c *changeSet) recordJoinAcceptances(ctx context.Context, signed []byte, us
 			userID, docs[i].GetId()).Scan(&last); err != nil {
 			return err
 		}
-		if last.Valid && body.GetTimeMs() <= last.Int64 {
+		if last.Valid && at <= last.Int64 {
 			continue
 		}
 		if err := c.exec(ctx, `INSERT INTO consent_records (document_id, version, user_id, device_id, action, time_ms,
 			recorded_ms, acceptance, accepter) VALUES (?, ?, ?, ?, 'accept', ?, ?, ?, 'request')`, docs[i].GetId(),
-			docs[i].GetVersion(), userID, deviceID, body.GetTimeMs(), c.now, signed); err != nil {
+			docs[i].GetVersion(), userID, deviceID, at, c.now, signed); err != nil {
 			return err
 		}
 	}

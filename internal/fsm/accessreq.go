@@ -151,12 +151,12 @@ func (c *changeSet) decideAccessRequest(ctx context.Context, o *raftv1.DecideAcc
 	}
 	var name string
 	var nebula, signing, body, signed []byte
-	var expires int64
+	var expires, created int64
 	var denied sql.NullInt64
 	var device sql.NullString
 	err := c.tx.QueryRowContext(ctx, `SELECT name, nebula_pubkey, signing_pubkey, enroll_body, expires_ms, denied_ms, device_id,
-		enroll_signed FROM access_requests WHERE id = ? AND network_id = ?`, o.GetRequestId(), c.net.id).
-		Scan(&name, &nebula, &signing, &body, &expires, &denied, &device, &signed)
+		enroll_signed, created_ms FROM access_requests WHERE id = ? AND network_id = ?`, o.GetRequestId(), c.net.id).
+		Scan(&name, &nebula, &signing, &body, &expires, &denied, &device, &signed, &created)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		return reject("no access request %q", o.GetRequestId())
@@ -214,7 +214,7 @@ func (c *changeSet) decideAccessRequest(ctx context.Context, o *raftv1.DecideAcc
 		return err
 	}
 	if user.Valid { // release 0.40 (plan 47 §5.4): the documents that the requester accepted
-		return c.recordJoinAcceptances(ctx, signed, user.String, o.GetDeviceId())
+		return c.recordJoinAcceptances(ctx, signed, user.String, o.GetDeviceId(), created)
 	}
 	return nil
 }

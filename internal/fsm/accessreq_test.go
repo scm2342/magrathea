@@ -148,6 +148,24 @@ func TestAccessRequestDocuments(t *testing.T) {
 	if w, err := waiting(ctx, n.db, dev, n.now); err != nil || len(w) != 0 {
 		t.Errorf("the new device waits for documents: %v %v", w, err)
 	}
+	// S-208 (SR-2026-12-09): the time of the acceptance is at most the time of the request (the body has the time of
+	// the requester).
+	key2, _, _ := sign.GenerateEd25519()
+	id2, e2 := request("tablet", key2, [][]byte{docs[0].GetHash()}, func(r *raftv1.RecordAccessRequest) {
+		b := &apiv1.EnrollBody{}
+		_ = proto.Unmarshal(r.GetEnrollBody(), b)
+		b.TimeMs = n.now + 10*365*86400_000
+		signed, _ := sign.SignMessage(sign.PurposeEnroll, b, key2)
+		r.EnrollBody, r.Enroll = signed.GetBody(), signed
+	})
+	mustApply(t, n.apply(e2))
+	user2, dev2 := newID(t, ids.User, n.f.now), newID(t, ids.Device, n.f.now)
+	mustApply(t, n.apply(change(&raftv1.DecideAccessRequest{RequestId: id2, Approve: true, DeviceId: dev2, Mode: "auto",
+		NewUser: &raftv1.CreateUser{Id: user2, Login: "erin", DisplayName: "Erin"}})))
+	var at int64
+	if err := n.db.QueryRow(`SELECT time_ms FROM consent_records WHERE user_id = ?`, user2).Scan(&at); err != nil || at > n.now {
+		t.Errorf("the time of the acceptance: %d (the request at %d) %v", at, n.now, err)
+	}
 	if titles, err := DocumentTitles(ctx, n.db, [][]byte{docs[0].GetHash()}); err != nil || len(titles) != 1 ||
 		titles[0] != "Guests (version 1)" {
 		t.Errorf("the titles: %v %v", titles, err)
