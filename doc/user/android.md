@@ -84,7 +84,8 @@ and the fingerprint character by character.
   after a warning).
 - **Debug mode**: the tab "Settings", "Debug mode": turn it on for 1, 4 or 24 hours with the scopes
   (and the queries of MCP sessions, if you want), or off. It needs the connection. The screen shows the newest
-  queries. "Debug grant": read the debug grant of your network and accept or withdraw it (the lock of the phone).
+  queries. "Grants of this phone", "Show the grants of this phone": read the grants of your network for this phone
+  (the debug grant, the carrier grant and the locked settings), and accept or withdraw each (the lock of the phone).
   When an admin starts a session under the grant, the phone shows a notification with "End now" (Android asks for
   the permission of the notifications at the acceptance), the tab "Home" shows a card, and "Debug mode" has "End now".
   The same as `magrathea debug` (refer to [The debug mode](../admin/debug.md)).
