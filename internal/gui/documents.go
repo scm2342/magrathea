@@ -130,7 +130,7 @@ func (s *Server) documentOne(w http.ResponseWriter, r *http.Request) {
 		return err
 	})
 	if err != nil {
-		fail(w, r, "/documents", "Document: "+err.Error())
+		fail(w, r, "/documents", "Document: "+errText(err))
 		return
 	}
 	d.Page = p
@@ -154,7 +154,7 @@ func (s *Server) documentConsent(withdraw bool) http.HandlerFunc {
 			return s.b.Consent(ctx, id, doc.GetHash(), withdraw)
 		})
 		if err != nil {
-			fail(w, r, back, err.Error())
+			fail(w, r, back, errText(err))
 			return
 		}
 		if withdraw {
@@ -187,18 +187,18 @@ func (s *Server) documentPut(w http.ResponseWriter, r *http.Request) {
 	if id == "" {
 		var err error
 		if id, err = ids.New(ids.Document, s.o.Now()); err != nil {
-			fail(w, r, back, err.Error())
+			fail(w, r, back, errText(err))
 			return
 		}
 	}
 	grace, err := days(r.PostFormValue("grace"), consent.DefaultGrace)
 	if err != nil {
-		fail(w, r, back, "The grace period: "+err.Error())
+		fail(w, r, back, "The grace period: "+errText(err))
 		return
 	}
 	valid, err := days(r.PostFormValue("valid"), 0)
 	if err != nil {
-		fail(w, r, back, "The validity: "+err.Error())
+		fail(w, r, back, "The validity: "+errText(err))
 		return
 	}
 	text := strings.ReplaceAll(r.PostFormValue("text"), "\r\n", "\n") // a text area sends CR LF
@@ -208,7 +208,7 @@ func (s *Server) documentPut(w http.ResponseWriter, r *http.Request) {
 	}
 	display, err := days(r.PostFormValue("display"), 0)
 	if err != nil {
-		fail(w, r, back, "The end of display: "+err.Error())
+		fail(w, r, back, "The end of display: "+errText(err))
 		return
 	}
 	op := &raftv1.PutDocument{DocumentId: id, Type: r.PostFormValue("type"), Title: strings.TrimSpace(r.PostFormValue("title")),
@@ -219,7 +219,7 @@ func (s *Server) documentPut(w http.ResponseWriter, r *http.Request) {
 	if strings.TrimSpace(r.PostFormValue("id")) != "" { // S-115: the next version keeps the settings of the document
 		var cur *apiv1.Document
 		if err := s.do(r, func(ctx context.Context) (err error) { cur, err = s.b.Document(ctx, id, nil); return err }); err != nil {
-			fail(w, r, back, "Publish a document: "+err.Error())
+			fail(w, r, back, "Publish a document: "+errText(err))
 			return
 		}
 		op.Type, op.Target, op.Required, op.GraceMs, op.AcceptValidMs = cur.GetType(), cur.GetTarget(), cur.GetRequired(),
@@ -247,7 +247,7 @@ func (s *Server) documentRequired(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	grace, err := days(r.PostFormValue("grace"), consent.DefaultGrace)
 	if err != nil {
-		fail(w, r, "/documents", "The grace period: "+err.Error())
+		fail(w, r, "/documents", "The grace period: "+errText(err))
 		return
 	}
 	on := r.PostFormValue("required") == "on"
@@ -269,12 +269,12 @@ func (s *Server) documentExport(w http.ResponseWriter, r *http.Request) {
 	id := r.PathValue("id")
 	var st *apiv1.GetDocumentStatusResponse
 	if err := s.do(r, func(ctx context.Context) (err error) { st, err = s.b.DocumentStatus(ctx, id, 0); return err }); err != nil {
-		fail(w, r, "/documents/"+id, "Export: "+err.Error())
+		fail(w, r, "/documents/"+id, "Export: "+errText(err))
 		return
 	}
 	b, err := protojson.MarshalOptions{Multiline: true}.Marshal(st)
 	if err != nil {
-		fail(w, r, "/documents/"+id, "Export: "+err.Error())
+		fail(w, r, "/documents/"+id, "Export: "+errText(err))
 		return
 	}
 	s.attachment(w, r, "/documents/"+id, "magrathea-consent-"+id+".json", b)
@@ -293,7 +293,7 @@ func (s *Server) reviewConfirm(w http.ResponseWriter, r *http.Request) {
 	}
 	var users []*apiv1.User
 	if err := s.do(r, func(ctx context.Context) (err error) { users, err = s.b.Users(ctx); return err }); err != nil {
-		fail(w, r, back, "Confirm: "+err.Error())
+		fail(w, r, back, "Confirm: "+errText(err))
 		return
 	}
 	i := slices.IndexFunc(users, func(u *apiv1.User) bool { return u.GetLogin() == login })

@@ -190,7 +190,7 @@ func (s *Server) decidePost(w http.ResponseWriter, r *http.Request) {
 		return err
 	})
 	if err != nil {
-		fail(w, r, back, err.Error())
+		fail(w, r, back, errText(err))
 		return
 	}
 	var d *admin.Decoded
@@ -333,7 +333,7 @@ func (s *Server) policyEditPost(w http.ResponseWriter, r *http.Request) {
 		return nil
 	})
 	if err != nil {
-		fail(w, r, "/policy", "Policy: "+err.Error())
+		fail(w, r, "/policy", "Policy: "+errText(err))
 		return
 	}
 	if text == cur.GetText() {
@@ -371,7 +371,7 @@ func (s *Server) rebasePost(w http.ResponseWriter, r *http.Request) {
 	var id string
 	err := s.do(r, func(ctx context.Context) (err error) { id, _, err = s.b.Rebase(ctx, r.PathValue("id")); return err })
 	if err != nil {
-		fail(w, r, back, "Rebase: "+err.Error())
+		fail(w, r, back, "Rebase: "+errText(err))
 		return
 	}
 	redirect(w, r, back, "Proposed again as "+id+" at the current revision: review and approve it in the list.")
@@ -388,7 +388,7 @@ func (s *Server) rollbackPost(w http.ResponseWriter, r *http.Request) {
 	}
 	var revs []*apiv1.Revision
 	if err := s.do(r, func(ctx context.Context) (err error) { revs, err = s.b.Revisions(ctx, 20); return err }); err != nil {
-		fail(w, r, back, err.Error())
+		fail(w, r, back, errText(err))
 		return
 	}
 	for _, rv := range revs {
@@ -412,7 +412,7 @@ func (s *Server) rolloutContinue(w http.ResponseWriter, r *http.Request) {
 	const back = "/changes"
 	var ro *apiv1.GetRolloutResponse
 	if err := s.do(r, func(ctx context.Context) (err error) { ro, err = s.b.Rollout(ctx); return err }); err != nil {
-		fail(w, r, back, err.Error())
+		fail(w, r, back, errText(err))
 		return
 	}
 	if ro.GetState() != "halted" {

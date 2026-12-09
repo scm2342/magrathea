@@ -182,7 +182,7 @@ func (s *Server) exitPut(w http.ResponseWriter, r *http.Request) {
 		return err
 	})
 	if err != nil {
-		fail(w, r, back, err.Error())
+		fail(w, r, back, errText(err))
 		return
 	}
 	device, node, ok := hostRef(hosts, host)
@@ -199,7 +199,7 @@ func (s *Server) exitPut(w http.ResponseWriter, r *http.Request) {
 	}
 	if op.Id == "" {
 		if op.Id, err = s.b.NewID(ids.ExitNode); err != nil {
-			fail(w, r, back, err.Error())
+			fail(w, r, back, errText(err))
 			return
 		}
 	}
@@ -211,7 +211,7 @@ func (s *Server) exitRemove(w http.ResponseWriter, r *http.Request) {
 	const back = "/exits"
 	var list *apiv1.ListExitNodesResponse
 	if err := s.do(r, func(ctx context.Context) (err error) { list, err = s.b.ExitNodes(ctx); return err }); err != nil {
-		fail(w, r, back, err.Error())
+		fail(w, r, back, errText(err))
 		return
 	}
 	for _, e := range list.GetExitNodes() {
@@ -261,7 +261,7 @@ func (s *Server) offerSet(w http.ResponseWriter, r *http.Request) {
 		return err
 	})
 	if err != nil {
-		fail(w, r, back, err.Error())
+		fail(w, r, back, errText(err))
 		return
 	}
 	op := &raftv1.SetExitOffer{TargetKind: kind, Clear: clear, KillSwitch: kill,
@@ -353,7 +353,7 @@ func (s *Server) routePut(w http.ResponseWriter, r *http.Request) {
 		return err
 	})
 	if err != nil {
-		fail(w, r, back, err.Error())
+		fail(w, r, back, errText(err))
 		return
 	}
 	op := &raftv1.PutRoute{Name: name, Cidrs: cidrs, Routed: r.PostFormValue("routed") != "",
@@ -366,7 +366,7 @@ func (s *Server) routePut(w http.ResponseWriter, r *http.Request) {
 	}
 	if op.Id == "" {
 		if op.Id, err = s.b.NewID(ids.Route); err != nil {
-			fail(w, r, back, err.Error())
+			fail(w, r, back, errText(err))
 			return
 		}
 	}
@@ -394,7 +394,7 @@ func (s *Server) routeRemove(w http.ResponseWriter, r *http.Request) {
 	const back = "/routes"
 	var routes []*apiv1.Route
 	if err := s.do(r, func(ctx context.Context) (err error) { routes, err = s.b.Routes(ctx); return err }); err != nil {
-		fail(w, r, back, err.Error())
+		fail(w, r, back, errText(err))
 		return
 	}
 	for _, rt := range routes {
@@ -426,7 +426,7 @@ func (s *Server) dnsAdd(w http.ResponseWriter, r *http.Request) {
 	}
 	id, err := s.b.NewID(ids.DNSRecord)
 	if err != nil {
-		fail(w, r, back, err.Error())
+		fail(w, r, back, errText(err))
 		return
 	}
 	s.change(w, r, back, fmt.Sprintf("DNS record %s %s %s", name, typ, value), "",
@@ -447,7 +447,7 @@ func (s *Server) dnsRemove(w http.ResponseWriter, r *http.Request) {
 		return err
 	})
 	if err != nil {
-		fail(w, r, back, err.Error())
+		fail(w, r, back, errText(err))
 		return
 	}
 	if rec == nil {
@@ -548,7 +548,7 @@ func (s *Server) profilePut(w http.ResponseWriter, r *http.Request) {
 		return err
 	})
 	if err != nil {
-		fail(w, r, back, err.Error())
+		fail(w, r, back, errText(err))
 		return
 	}
 	op := &raftv1.PutProfile{Name: name, OutageBudgetMs: budget.Milliseconds(), BootstrapLifetimeMs: boot.Milliseconds(),
@@ -562,7 +562,7 @@ func (s *Server) profilePut(w http.ResponseWriter, r *http.Request) {
 	}
 	if op.Id == "" {
 		if op.Id, err = s.b.NewID(ids.Profile); err != nil {
-			fail(w, r, back, err.Error())
+			fail(w, r, back, errText(err))
 			return
 		}
 	}
@@ -659,12 +659,12 @@ func (s *Server) tokenCreate(w http.ResponseWriter, r *http.Request) {
 		return nil
 	})
 	if err != nil {
-		fail(w, r, back, err.Error()+"; nothing changed.")
+		fail(w, r, back, errText(err)+"; nothing changed.")
 		return
 	}
 	value, err := s.b.NewJoinToken(tok, valid)
 	if err != nil {
-		fail(w, r, back, err.Error())
+		fail(w, r, back, errText(err))
 		return
 	}
 	ops = append(ops, admin.Op(tok))
@@ -691,7 +691,7 @@ func (s *Server) changeJoin(w http.ResponseWriter, r *http.Request, back, title,
 		return err
 	})
 	if err != nil {
-		fail(w, r, back, title+": "+err.Error())
+		fail(w, r, back, title+": "+errText(err))
 		return
 	}
 	rv := s.changeReview(&review{title: title, back: back, effects: effects}, title, p, who)
@@ -837,7 +837,7 @@ func (s *Server) settingSet(w http.ResponseWriter, r *http.Request) {
 		return nil
 	})
 	if err != nil {
-		fail(w, r, back, err.Error())
+		fail(w, r, back, errText(err))
 		return
 	}
 	if layer != settings.LayerNetwork && op.TargetId == "" {

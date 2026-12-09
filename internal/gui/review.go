@@ -165,7 +165,7 @@ func (s *Server) addDevicePost(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		fail(w, r, "/device", "Add a device: "+err.Error())
+		fail(w, r, "/device", "Add a device: "+errText(err))
 		return
 	}
 	note := "The new device is active at once (mode auto)."
@@ -272,7 +272,7 @@ func (s *Server) reviewPost(w http.ResponseWriter, r *http.Request) {
 	})
 	if err != nil {
 		d := s.base(r, "review", rv.title)
-		d.Error = joinErr(d.Error, err.Error())
+		d.Error = joinErr(d.Error, errText(err))
 		s.renderReview(w, r, d, rv, http.StatusConflict)
 		return
 	}
@@ -311,7 +311,7 @@ func (s *Server) attachment(w http.ResponseWriter, r *http.Request, back, name s
 	const mime = "application/octet-stream"
 	if s.o.Save != nil {
 		if err := s.o.Save(name, mime, data); err != nil {
-			fail(w, r, back, "Save "+name+": "+err.Error())
+			fail(w, r, back, "Save "+name+": "+errText(err))
 			return
 		}
 		redirect(w, r, back, "Choose where to save "+name+".")

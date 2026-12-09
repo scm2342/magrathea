@@ -70,7 +70,7 @@ func (s *Server) oidcBegin(w http.ResponseWriter, r *http.Request) {
 		return err
 	})
 	if err != nil {
-		fail(w, r, back, "Login with "+idp+": "+err.Error())
+		fail(w, r, back, "Login with "+idp+": "+errText(err))
 		return
 	}
 	s.mu.Lock()
@@ -160,7 +160,7 @@ func (s *Server) idpPut(w http.ResponseWriter, r *http.Request) {
 		err = fmt.Errorf("a new IdP needs the issuer")
 	}
 	if err != nil {
-		fail(w, r, back, "Identity provider: "+err.Error())
+		fail(w, r, back, "Identity provider: "+errText(err))
 		return
 	}
 	note := "The linked accounts of the IdP can log in as their users (critical). Register the redirect URI " +
@@ -175,7 +175,7 @@ func (s *Server) idpRemove(w http.ResponseWriter, r *http.Request) {
 	const back = "/advanced"
 	var list []*apiv1.Idp
 	if err := s.do(r, func(ctx context.Context) (err error) { list, err = s.b.ListIdps(ctx); return err }); err != nil {
-		fail(w, r, back, err.Error())
+		fail(w, r, back, errText(err))
 		return
 	}
 	for _, i := range list {
@@ -201,7 +201,7 @@ func (s *Server) userIdp(w http.ResponseWriter, r *http.Request, u *apiv1.User) 
 		op, err = s.b.LinkUserIdpOp(ctx, u.GetLogin(), idp, key)
 		return err
 	}); err != nil {
-		fail(w, r, back, err.Error())
+		fail(w, r, back, errText(err))
 		return
 	}
 	title := "No IdP account for " + u.GetLogin()
@@ -258,7 +258,7 @@ func (s *Server) idpDescriptor(w http.ResponseWriter, r *http.Request) {
 		return fmt.Errorf("no identity provider %s", r.PathValue("id"))
 	})
 	if err != nil {
-		fail(w, r, back, "Join descriptor: "+err.Error())
+		fail(w, r, back, "Join descriptor: "+errText(err))
 		return
 	}
 	// The join file as a download (as the backup): not a secret; each user of the IdP can enroll a device with it.
@@ -284,7 +284,7 @@ func (s *Server) idpAdopt(w http.ResponseWriter, r *http.Request) {
 	name, value := strings.TrimSpace(r.PostFormValue("name")), r.PostFormValue("value")
 	var list []*apiv1.Idp
 	if err := s.do(r, func(ctx context.Context) (err error) { list, err = s.b.ListIdps(ctx); return err }); err != nil {
-		fail(w, r, back, err.Error())
+		fail(w, r, back, errText(err))
 		return
 	}
 	idp := ""
@@ -324,7 +324,7 @@ func (s *Server) groupIdp(w http.ResponseWriter, r *http.Request) {
 		return fmt.Errorf("no group %s", r.PathValue("id"))
 	})
 	if err != nil {
-		fail(w, r, back, err.Error())
+		fail(w, r, back, errText(err))
 		return
 	}
 	s.change(w, r, back, "The IdP value of the group", "An IdP-managed group gets its users from the IdP (high).", admin.Op(op))
@@ -391,7 +391,7 @@ func (s *Server) accessDecide(w http.ResponseWriter, r *http.Request) {
 		return err
 	})
 	if err != nil {
-		fail(w, r, back, err.Error())
+		fail(w, r, back, errText(err))
 		return
 	}
 	if verb == "deny" {
@@ -407,7 +407,7 @@ func (s *Server) accessDecide(w http.ResponseWriter, r *http.Request) {
 func (s *Server) scimToken(w http.ResponseWriter, r *http.Request) {
 	token, err := admin.NewScimToken()
 	if err != nil {
-		fail(w, r, "/advanced", err.Error())
+		fail(w, r, "/advanced", errText(err))
 		return
 	}
 	sum := sha256.Sum256([]byte(token))

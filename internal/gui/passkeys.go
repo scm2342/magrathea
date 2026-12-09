@@ -264,7 +264,7 @@ func (s *Server) accountStepUp(w http.ResponseWriter, r *http.Request) {
 		return nil
 	})
 	if err != nil {
-		fail(w, r, "/account", "Step-up: "+err.Error())
+		fail(w, r, "/account", "Step-up: "+errText(err))
 		return
 	}
 	redirect(w, r, "/account", "Step-up done.")

@@ -400,7 +400,7 @@ func (s *Server) change(w http.ResponseWriter, r *http.Request, back, title, not
 		return err
 	})
 	if err != nil {
-		fail(w, r, back, title+": "+err.Error())
+		fail(w, r, back, title+": "+errText(err))
 		return
 	}
 	id := s.addReview(s.changeReview(&review{title: title, note: note, back: back, effects: effects}, title, p, who))
@@ -507,7 +507,7 @@ func (s *Server) deviceAction(w http.ResponseWriter, r *http.Request) {
 	const back = "/devices"
 	d, groups, err := s.device(r, r.PathValue("id"))
 	if err != nil {
-		fail(w, r, back, err.Error())
+		fail(w, r, back, errText(err))
 		return
 	}
 	name, id, state := d.GetName(), d.GetId(), d.GetState()
@@ -536,7 +536,7 @@ func (s *Server) deviceAction(w http.ResponseWriter, r *http.Request) {
 		// Plan 47 §7.5: the attestation of the approval, when the network requires it: the code that the approver typed.
 		var att *apiv1.Document
 		if err := s.do(r, func(ctx context.Context) (err error) { att, err = s.b.ApprovalAttestation(ctx); return err }); err != nil {
-			fail(w, r, back, "Approve: "+err.Error())
+			fail(w, r, back, "Approve: "+errText(err))
 			return
 		}
 		if att != nil {
@@ -634,7 +634,7 @@ func (s *Server) userAction(w http.ResponseWriter, r *http.Request) {
 	const back = "/users"
 	var users []*apiv1.User
 	if err := s.do(r, func(ctx context.Context) (err error) { users, err = s.b.Users(ctx); return err }); err != nil {
-		fail(w, r, back, err.Error())
+		fail(w, r, back, errText(err))
 		return
 	}
 	i := slices.IndexFunc(users, func(u *apiv1.User) bool { return u.GetId() == r.PathValue("id") })
@@ -692,7 +692,7 @@ func (s *Server) groupUsers(w http.ResponseWriter, r *http.Request) {
 		return err
 	})
 	if err != nil {
-		fail(w, r, back, err.Error())
+		fail(w, r, back, errText(err))
 		return
 	}
 	i := slices.IndexFunc(groups, func(g *apiv1.Group) bool { return g.GetId() == r.PathValue("id") })
@@ -782,7 +782,7 @@ func (s *Server) userCreate(w http.ResponseWriter, r *http.Request) {
 	}
 	id, err := s.b.NewID(ids.User)
 	if err != nil {
-		fail(w, r, back, err.Error())
+		fail(w, r, back, errText(err))
 		return
 	}
 	s.change(w, r, back, "Add the user "+login, "Then invite the user: Profiles and tokens, a join token for the user.",
@@ -800,7 +800,7 @@ func (s *Server) groupCreate(w http.ResponseWriter, r *http.Request) {
 	}
 	id, err := s.b.NewID(ids.Group)
 	if err != nil {
-		fail(w, r, back, err.Error())
+		fail(w, r, back, errText(err))
 		return
 	}
 	s.change(w, r, back, "Add the group "+name, "Then give it to users (here), devices (Devices) or profiles, and use "+
