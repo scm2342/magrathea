@@ -24,7 +24,7 @@ import java.util.Date
 
 /**
  * The Settings tab: a list of the account, this device (the debug mode; "add a device" for a user without an admin
- * role), the network settings (the client settings of plans/24) and the versions. Each row opens a screen.
+ * role), the client settings (plans/24) and the versions. Each row opens a screen.
  */
 @Composable
 fun SettingsTab(app: MagratheaApp, model: AppModel) {
@@ -63,7 +63,7 @@ fun SettingsTab(app: MagratheaApp, model: AppModel) {
         }
         Group("Network")
         val custom = model.status?.optBoolean("customSettings") == true
-        NavRow(Icons.Tune, "Network settings", if (custom) "Your changes are in use" else "The values of the network") {
+        NavRow(Icons.Tune, "Client settings", if (custom) "Your changes are in use" else "The values of the network") {
             sub = "settings"
         }
         NavRow(Icons.Warning, "Forget network", "Leave the network: the device revokes itself, the app deletes its state") {

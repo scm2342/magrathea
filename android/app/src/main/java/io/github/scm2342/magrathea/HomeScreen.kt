@@ -183,7 +183,7 @@ fun TunnelSummary(st: JSONObject, conn: Conn) {
         val active = e.optString("active")
         when {
             active.isNotEmpty() -> StatusLine(Icons.Exit, "Exit node: $active")
-            e.list("exitNodes").isNotEmpty() -> StatusLine(Icons.Exit, "No exit node: only the overlay")
+            e.list("exitNodes").isNotEmpty() -> StatusLine(Icons.Exit, "No exit node (only the overlay)")
         }
     }
 }
@@ -205,8 +205,8 @@ fun ExitSection(app: MagratheaApp, e: JSONObject, running: Boolean, onChange: ()
         e.optString("reason").takeIf { it.isNotEmpty() && e.optString("active").isEmpty() }?.let {
             Text(it, style = MaterialTheme.typography.bodySmall)
         }
-        val options = listOf("" to "Default of the network") + nodes.map { it to it } +
-            (if (e.optString("mode") != "required") listOf("off" to "Off: only the overlay") else emptyList())
+        val options = listOf("" to "The default of the network") + nodes.map { it to it } +
+            (if (e.optString("mode") != "required") listOf("off" to "No exit node (only the overlay)") else emptyList())
         Column(Modifier.selectableGroup()) {
             options.forEach { (value, label) ->
                 Row(
