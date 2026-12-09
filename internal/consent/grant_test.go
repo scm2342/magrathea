@@ -59,3 +59,37 @@ func TestDebugGrantLimits(t *testing.T) {
 		t.Error("the words of a duration")
 	}
 }
+
+// TestGeneratedTexts (plan 47 §5.2, §5.3): the same facts give the same text; each setting changes it; the order of
+// the offers does not.
+func TestGeneratedTexts(t *testing.T) {
+	f := PrivacyFacts{Presence: true, AuditRetentionMs: 30 * 86400_000, DebugAllowed: true}
+	base := PrivacyText(f)
+	if base != PrivacyText(f) || !strings.Contains(base, "keeps them for 30 days") || CheckText("t", base, MaxText, true) != nil {
+		t.Fatalf("the base text:\n%s", base)
+	}
+	for name, change := range map[string]func(*PrivacyFacts){
+		"presence":  func(f *PrivacyFacts) { f.Presence = false },
+		"paths":     func(f *PrivacyFacts) { f.PathReports = true },
+		"debug":     func(f *PrivacyFacts) { f.DebugGrant = true },
+		"webhook":   func(f *PrivacyFacts) { f.Webhook = true },
+		"backups":   func(f *PrivacyFacts) { f.Backups, f.BackupTargets = true, 2 },
+		"idps":      func(f *PrivacyFacts) { f.Idps = 1 },
+		"exit":      func(f *PrivacyFacts) { f.ExitOffers = 1 },
+		"telemetry": func(f *PrivacyFacts) { f.Telemetry = true },
+	} {
+		g := f
+		change(&g)
+		if PrivacyText(g) == base {
+			t.Errorf("%s does not change the text", name)
+		}
+	}
+	a := []ExitOffer{{Target: "group:b", ExitNodes: []string{"y", "x"}, KillSwitch: "on"}, {Target: "group:a", KillSwitch: "off"}}
+	b := []ExitOffer{a[1], {Target: "group:b", ExitNodes: []string{"x", "y"}, KillSwitch: "on"}}
+	if ExitNoticeText(a) != ExitNoticeText(b) || !strings.Contains(ExitNoticeText(a), "through the exit node x or y") {
+		t.Errorf("the exit notice:\n%s", ExitNoticeText(a))
+	}
+	if WithOwn("", "G") != "G" || WithOwn("O\n", "G") != "O\n\nG" {
+		t.Error("WithOwn")
+	}
+}

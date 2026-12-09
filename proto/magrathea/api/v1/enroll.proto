@@ -228,6 +228,8 @@ message Document {
   int64 retired_ms = 13;
   magrathea.sign.v1.DebugGrant debug_grant = 14; // the kind grant, the type debug-grant (release 0.40)
   uint32 generator = 15; // the version of the generator of the text (0: the text of the admin only)
+  int64 display_until_ms = 16; // an announcement: not shown after this time (0: no end)
+  string own_text = 17; // a generated document: the own text of the admin before the generated text
 }
 
 message DeviceFeature {

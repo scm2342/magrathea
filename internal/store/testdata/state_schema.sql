@@ -314,7 +314,7 @@ CREATE TABLE documents (
 			version         INTEGER NOT NULL CHECK (version > 0),
 			created_ms      INTEGER NOT NULL,
 			retired_ms      INTEGER
-		) STRICT;
+		, display_until_ms INTEGER NOT NULL DEFAULT 0 CHECK (display_until_ms >= 0), own_text TEXT) STRICT;
 
 -- table edge_attachments
 CREATE TABLE edge_attachments (

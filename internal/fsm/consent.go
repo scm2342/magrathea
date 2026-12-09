@@ -33,6 +33,9 @@ const (
 	// DeviceFeatureConsent: the agent shows the documents and records the acceptances (plan 47 §11). A document can
 	// be required only when the device feature is enabled.
 	DeviceFeatureConsent = "device/consent"
+	// DeviceFeatureConsentGenerated (release 0.40): the frontends check the hash of a generated text; a generated
+	// document can be required only when it is enabled (a frontend of an earlier release can not accept it).
+	DeviceFeatureConsentGenerated = "device/consent-generated"
 
 	// DefaultDocumentGrace is the grace period of a required document; MinDocumentGrace and MaxDocumentGrace limit it.
 	DefaultDocumentGrace = consent.DefaultGrace
@@ -98,14 +101,20 @@ func (c *changeSet) checkDocumentTarget(ctx context.Context, target string) erro
 
 // requireConsentFeature refuses a required document while the device feature device/consent is not enabled: else
 // an agent without it would be restricted without a notice (plan 47 §11).
-func (c *changeSet) requireConsentFeature(ctx context.Context, what string) error {
-	st, err := loadDeviceFeature(ctx, c.tx, c.net.id, DeviceFeatureConsent)
-	if err != nil {
-		return err
+func (c *changeSet) requireConsentFeature(ctx context.Context, what, typ string) error {
+	features := []string{DeviceFeatureConsent}
+	if _, ok := generatedTypes[typ]; ok {
+		features = append(features, DeviceFeatureConsentGenerated)
 	}
-	if st.phase != "enabled" {
-		return reject("%s: a required document needs the device feature %s in the phase enabled (now %s): magrathea admin "+
-			"features enable %s", what, DeviceFeatureConsent, st.phase, DeviceFeatureConsent)
+	for _, f := range features {
+		st, err := loadDeviceFeature(ctx, c.tx, c.net.id, f)
+		if err != nil {
+			return err
+		}
+		if st.phase != "enabled" {
+			return reject("%s: a required document of the type %s needs the device feature %s in the phase enabled (now %s): "+
+				"magrathea admin features enable %s", what, typ, f, st.phase, f)
+		}
 	}
 	return nil
 }
@@ -121,12 +130,28 @@ func (c *changeSet) putDocument(ctx context.Context, o *raftv1.PutDocument) erro
 		return reject("PutDocument: document ID %q", o.GetDocumentId())
 	}
 	grant := o.GetType() == consent.TypeDebugGrant
-	if !documentTypes[o.GetType()] && !grant {
-		return reject("PutDocument: type %q (terms, announcement or debug-grant)", o.GetType())
+	if !documentTypes[o.GetType()] && !grant && !isNewType(o.GetType()) {
+		return reject("PutDocument: type %q (terms, announcement, guest, privacy, exit-notice or debug-grant)", o.GetType())
+	}
+	if err := c.checkNewTypes(ctx, o); err != nil {
+		return err
 	}
 	kind, text := DocumentKindAcknowledgement, o.GetText()
 	var generator uint32
+	var own sql.NullString
 	var limits *signv1.DebugGrant
+	if _, ok := generatedTypes[o.GetType()]; ok { // plan 47 §5.2, §5.3: the own text, then the text of Magrathea
+		if text != "" {
+			if err := CheckDocumentText("PutDocument: the text", text, consent.MaxOwnText, true); err != nil {
+				return err
+			}
+		}
+		own = sql.NullString{String: text, Valid: true}
+		var err error
+		if text, generator, err = generatedText(ctx, c.tx, c.net.id, o.GetType(), text); err != nil {
+			return err
+		}
+	}
 	if grant {
 		var err error
 		if limits, err = c.grantLimits(ctx, o); err != nil {
@@ -158,7 +183,7 @@ func (c *changeSet) putDocument(ctx context.Context, o *raftv1.PutDocument) erro
 		return reject("PutDocument: the validity of an acceptance must be 1 day to 3 years, or 0 (no end)")
 	}
 	if o.GetRequired() {
-		if err := c.requireConsentFeature(ctx, "PutDocument"); err != nil {
+		if err := c.requireConsentFeature(ctx, "PutDocument", o.GetType()); err != nil {
 			return err
 		}
 	}
@@ -180,8 +205,9 @@ func (c *changeSet) putDocument(ctx context.Context, o *raftv1.PutDocument) erro
 			return reject("PutDocument: at most %d documents (retire one first)", maxDocuments)
 		}
 		if err := c.exec(ctx, `INSERT INTO documents (id, network_id, kind, type, target, required, grace_ms, accept_valid_ms,
-			version, created_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`, o.GetDocumentId(), c.net.id,
-			kind, o.GetType(), o.GetTarget(), o.GetRequired(), grace, o.GetAcceptValidMs(), c.now); err != nil {
+			version, created_ms, display_until_ms, own_text) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)`, o.GetDocumentId(),
+			c.net.id, kind, o.GetType(), o.GetTarget(), o.GetRequired(), grace, o.GetAcceptValidMs(), c.now,
+			o.GetDisplayUntilMs(), own); err != nil {
 			return err
 		}
 		v.Version = 1
@@ -193,8 +219,9 @@ func (c *changeSet) putDocument(ctx context.Context, o *raftv1.PutDocument) erro
 	case typ != o.GetType():
 		return reject("PutDocument: the type of document %s is %s", o.GetDocumentId(), typ)
 	}
-	if err := c.exec(ctx, `UPDATE documents SET target = ?, required = ?, grace_ms = ?, accept_valid_ms = ? WHERE id = ?`,
-		o.GetTarget(), o.GetRequired(), grace, o.GetAcceptValidMs(), o.GetDocumentId()); err != nil {
+	if err := c.exec(ctx, `UPDATE documents SET target = ?, required = ?, grace_ms = ?, accept_valid_ms = ?, display_until_ms = ?,
+		own_text = ? WHERE id = ?`, o.GetTarget(), o.GetRequired(), grace, o.GetAcceptValidMs(), o.GetDisplayUntilMs(), own,
+		o.GetDocumentId()); err != nil {
 		return err
 	}
 	var title, oldText string
@@ -224,8 +251,9 @@ func (c *changeSet) addVersion(ctx context.Context, v *raftv1.DocumentVersion) e
 		return err
 	}
 	if limits == nil {
-		return c.exec(ctx, `INSERT INTO document_versions (document_id, version, hash, title, text, published_ms)
-			VALUES (?, ?, ?, ?, ?, ?)`, v.GetDocumentId(), v.GetVersion(), consent.HashVersion(v), v.GetTitle(), v.GetText(), c.now)
+		return c.exec(ctx, `INSERT INTO document_versions (document_id, version, hash, title, text, published_ms, generator)
+			VALUES (?, ?, ?, ?, ?, ?, ?)`, v.GetDocumentId(), v.GetVersion(), consent.HashVersion(v), v.GetTitle(), v.GetText(),
+			c.now, v.GetGenerator())
 	}
 	return c.exec(ctx, `INSERT INTO document_versions (document_id, version, hash, title, text, published_ms, limits, generator)
 		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, v.GetDocumentId(), v.GetVersion(), consent.HashVersion(v), v.GetTitle(), v.GetText(),
@@ -276,7 +304,11 @@ func (c *changeSet) setDocumentRequired(ctx context.Context, o *raftv1.SetDocume
 		return err
 	}
 	if o.GetRequired() {
-		if err := c.requireConsentFeature(ctx, "SetDocumentRequired"); err != nil {
+		var typ string
+		if err := c.tx.QueryRowContext(ctx, `SELECT type FROM documents WHERE id = ?`, o.GetDocumentId()).Scan(&typ); err != nil {
+			return err
+		}
+		if err := c.requireConsentFeature(ctx, "SetDocumentRequired", typ); err != nil {
 			return err
 		}
 	}
@@ -407,12 +439,14 @@ func documentsOf(ctx context.Context, q querier, deviceID string, now int64, all
 	}
 	rows, err := q.QueryContext(ctx, `SELECT d.id, d.type, v.title, v.hash, d.required, d.grace_ms, d.accept_valid_ms,
 		v.published_ms, v.enforced_ms FROM documents d JOIN document_versions v ON v.document_id = d.id AND v.version = d.version
-		WHERE d.network_id = ? AND d.retired_ms IS NULL AND d.kind = 'acknowledgement' AND (d.target = 'network'
+		WHERE d.network_id = ? AND d.retired_ms IS NULL AND d.kind = 'acknowledgement'
+			AND (d.display_until_ms = 0 OR d.display_until_ms > ? OR d.required)
+			AND (d.type <> 'exit-notice' OR `+exitAppliesSQL+`) AND (d.target = 'network'
 			OR (d.target LIKE 'group:%' AND EXISTS (SELECT 1 FROM groups g WHERE g.network_id = d.network_id
 				AND g.deleted_ms IS NULL AND 'group:' || g.name = d.target
 				AND (EXISTS (SELECT 1 FROM user_groups ug WHERE ug.group_id = g.id AND ug.user_id = ?)
 					OR EXISTS (SELECT 1 FROM device_groups dg WHERE dg.group_id = g.id AND dg.device_id = ?)))))
-		ORDER BY d.id`, networkID, user.String, deviceID)
+		ORDER BY d.id`, networkID, now, deviceID, deviceID, user.String, user.String, deviceID)
 	if err != nil {
 		return nil, err
 	}
@@ -686,7 +720,8 @@ func DocumentByHash(ctx context.Context, q querier, id string, hash []byte) (*ap
 	d := &apiv1.Document{Id: id}
 	var retired sql.NullInt64
 	query := `SELECT d.type, d.kind, d.target, d.required, d.grace_ms, d.accept_valid_ms, d.retired_ms, v.version, v.hash,
-		v.title, v.text, v.published_ms, v.limits, v.generator FROM documents d JOIN document_versions v ON v.document_id = d.id
+		v.title, v.text, v.published_ms, v.limits, v.generator, d.display_until_ms, coalesce(d.own_text, '')
+		FROM documents d JOIN document_versions v ON v.document_id = d.id
 		WHERE d.id = ? AND `
 	args := []any{id}
 	if len(hash) == 0 {
@@ -697,7 +732,7 @@ func DocumentByHash(ctx context.Context, q querier, id string, hash []byte) (*ap
 	}
 	var limits []byte
 	err := q.QueryRowContext(ctx, query, args...).Scan(&d.Type, &d.Kind, &d.Target, &d.Required, &d.GraceMs, &d.AcceptValidMs,
-		&retired, &d.Version, &d.Hash, &d.Title, &d.Text, &d.PublishedMs, &limits, &d.Generator)
+		&retired, &d.Version, &d.Hash, &d.Title, &d.Text, &d.PublishedMs, &limits, &d.Generator, &d.DisplayUntilMs, &d.OwnText)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNoDocument
 	}

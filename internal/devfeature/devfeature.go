@@ -18,6 +18,9 @@ import (
 // feature: add it here, with the release, and use it in the server nodes only when it is enabled.
 var Features = []string{
 	"device/consent", // release 0.35 (plan 47 §11): the agent shows the documents; a document can be required only when enabled
+	// release 0.40 (plan 47 §5.2, §5.3): the frontends check the hash of a generated text (with its generator); a
+	// generated document can be required only when enabled
+	"device/consent-generated",
 }
 
 // Report returns a copy of Features for a report of the agent.

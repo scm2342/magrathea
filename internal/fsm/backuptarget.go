@@ -615,7 +615,12 @@ func applyBackupStep(ctx context.Context, a *apply) error {
 			return err
 		}
 	}
-	// A lowering of the approval requirements (plan 50 §4) uses the same time of the voters.
+	// Release 0.40 (plan 47 §5.2): an active target changes the privacy notice (a network without a generated document
+	// does not change).
+	if _, err := refreshGenerated(ctx, a.tx, net.id, now); err != nil {
+		return err
+	}
+		// A lowering of the approval requirements (plan 50 §4) uses the same time of the voters.
 	low, until, _, err := PendingLowering(ctx, a.tx, net.id)
 	if err != nil || low == nil || until > now {
 		return err

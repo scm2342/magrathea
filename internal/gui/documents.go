@@ -205,8 +205,16 @@ func (s *Server) documentPut(w http.ResponseWriter, r *http.Request) {
 	if target == "" {
 		target = "network"
 	}
+	display, err := days(r.PostFormValue("display"), 0)
+	if err != nil {
+		fail(w, r, back, "The end of display: "+err.Error())
+		return
+	}
 	op := &raftv1.PutDocument{DocumentId: id, Type: r.PostFormValue("type"), Title: strings.TrimSpace(r.PostFormValue("title")),
 		Text: text, Target: target, Required: r.PostFormValue("required") != "", GraceMs: grace, AcceptValidMs: valid}
+	if display > 0 {
+		op.DisplayUntilMs = s.o.Now().UnixMilli() + display
+	}
 	if strings.TrimSpace(r.PostFormValue("id")) != "" { // S-115: the next version keeps the settings of the document
 		var cur *apiv1.Document
 		if err := s.do(r, func(ctx context.Context) (err error) { cur, err = s.b.Document(ctx, id, nil); return err }); err != nil {
@@ -215,6 +223,20 @@ func (s *Server) documentPut(w http.ResponseWriter, r *http.Request) {
 		}
 		op.Type, op.Target, op.Required, op.GraceMs, op.AcceptValidMs = cur.GetType(), cur.GetTarget(), cur.GetRequired(),
 			cur.GetGraceMs(), cur.GetAcceptValidMs()
+		// Release 0.40: the limits of a debug grant and the end of display stay; an empty text of a generated document
+		// or a grant keeps the own text of the admin.
+		op.DebugGrant = cur.GetDebugGrant()
+		if display == 0 {
+			op.DisplayUntilMs = cur.GetDisplayUntilMs()
+		}
+		if text == "" {
+			switch {
+			case cur.GetGenerator() > 0 && cur.GetDebugGrant() == nil:
+				op.Text = cur.GetOwnText()
+			case cur.GetDebugGrant() != nil:
+				op.Text = strings.TrimSuffix(strings.TrimSuffix(cur.GetText(), consent.DebugGrantText(cur.GetDebugGrant())), "\n\n")
+			}
+		}
 	}
 	s.change(w, r, back, "Publish a document", "A new title or text is a new version: each user accepts it again.",
 		admin.Op(op))

@@ -1498,24 +1498,26 @@ func (x *WaitingDocument) GetAcceptedMs() int64 {
 
 // A document with its current (or a named) version (plan 47 §3; the admin API and GetDocument).
 type Document struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	Type          string                 `protobuf:"bytes,2,opt,name=type,proto3" json:"type,omitempty"`
-	Kind          string                 `protobuf:"bytes,3,opt,name=kind,proto3" json:"kind,omitempty"` // acknowledgement, grant
-	Title         string                 `protobuf:"bytes,4,opt,name=title,proto3" json:"title,omitempty"`
-	Text          string                 `protobuf:"bytes,5,opt,name=text,proto3" json:"text,omitempty"`
-	Target        string                 `protobuf:"bytes,6,opt,name=target,proto3" json:"target,omitempty"`
-	Required      bool                   `protobuf:"varint,7,opt,name=required,proto3" json:"required,omitempty"`
-	GraceMs       int64                  `protobuf:"varint,8,opt,name=grace_ms,json=graceMs,proto3" json:"grace_ms,omitempty"`
-	AcceptValidMs int64                  `protobuf:"varint,9,opt,name=accept_valid_ms,json=acceptValidMs,proto3" json:"accept_valid_ms,omitempty"`
-	Version       uint32                 `protobuf:"varint,10,opt,name=version,proto3" json:"version,omitempty"`
-	Hash          []byte                 `protobuf:"bytes,11,opt,name=hash,proto3" json:"hash,omitempty"`
-	PublishedMs   int64                  `protobuf:"varint,12,opt,name=published_ms,json=publishedMs,proto3" json:"published_ms,omitempty"`
-	RetiredMs     int64                  `protobuf:"varint,13,opt,name=retired_ms,json=retiredMs,proto3" json:"retired_ms,omitempty"`
-	DebugGrant    *v1.DebugGrant         `protobuf:"bytes,14,opt,name=debug_grant,json=debugGrant,proto3" json:"debug_grant,omitempty"` // the kind grant, the type debug-grant (release 0.40)
-	Generator     uint32                 `protobuf:"varint,15,opt,name=generator,proto3" json:"generator,omitempty"`                    // the version of the generator of the text (0: the text of the admin only)
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state          protoimpl.MessageState `protogen:"open.v1"`
+	Id             string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Type           string                 `protobuf:"bytes,2,opt,name=type,proto3" json:"type,omitempty"`
+	Kind           string                 `protobuf:"bytes,3,opt,name=kind,proto3" json:"kind,omitempty"` // acknowledgement, grant
+	Title          string                 `protobuf:"bytes,4,opt,name=title,proto3" json:"title,omitempty"`
+	Text           string                 `protobuf:"bytes,5,opt,name=text,proto3" json:"text,omitempty"`
+	Target         string                 `protobuf:"bytes,6,opt,name=target,proto3" json:"target,omitempty"`
+	Required       bool                   `protobuf:"varint,7,opt,name=required,proto3" json:"required,omitempty"`
+	GraceMs        int64                  `protobuf:"varint,8,opt,name=grace_ms,json=graceMs,proto3" json:"grace_ms,omitempty"`
+	AcceptValidMs  int64                  `protobuf:"varint,9,opt,name=accept_valid_ms,json=acceptValidMs,proto3" json:"accept_valid_ms,omitempty"`
+	Version        uint32                 `protobuf:"varint,10,opt,name=version,proto3" json:"version,omitempty"`
+	Hash           []byte                 `protobuf:"bytes,11,opt,name=hash,proto3" json:"hash,omitempty"`
+	PublishedMs    int64                  `protobuf:"varint,12,opt,name=published_ms,json=publishedMs,proto3" json:"published_ms,omitempty"`
+	RetiredMs      int64                  `protobuf:"varint,13,opt,name=retired_ms,json=retiredMs,proto3" json:"retired_ms,omitempty"`
+	DebugGrant     *v1.DebugGrant         `protobuf:"bytes,14,opt,name=debug_grant,json=debugGrant,proto3" json:"debug_grant,omitempty"`                // the kind grant, the type debug-grant (release 0.40)
+	Generator      uint32                 `protobuf:"varint,15,opt,name=generator,proto3" json:"generator,omitempty"`                                   // the version of the generator of the text (0: the text of the admin only)
+	DisplayUntilMs int64                  `protobuf:"varint,16,opt,name=display_until_ms,json=displayUntilMs,proto3" json:"display_until_ms,omitempty"` // an announcement: not shown after this time (0: no end)
+	OwnText        string                 `protobuf:"bytes,17,opt,name=own_text,json=ownText,proto3" json:"own_text,omitempty"`                         // a generated document: the own text of the admin before the generated text
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *Document) Reset() {
@@ -1651,6 +1653,20 @@ func (x *Document) GetGenerator() uint32 {
 		return x.Generator
 	}
 	return 0
+}
+
+func (x *Document) GetDisplayUntilMs() int64 {
+	if x != nil {
+		return x.DisplayUntilMs
+	}
+	return 0
+}
+
+func (x *Document) GetOwnText() string {
+	if x != nil {
+		return x.OwnText
+	}
+	return ""
 }
 
 type DeviceFeature struct {
@@ -2339,7 +2355,7 @@ const file_magrathea_api_v1_enroll_proto_rawDesc = "" +
 	"restricted\x18\x06 \x01(\bR\n" +
 	"restricted\x12\x1f\n" +
 	"\vaccepted_ms\x18\a \x01(\x03R\n" +
-	"acceptedMs\"\xb1\x03\n" +
+	"acceptedMs\"\xf6\x03\n" +
 	"\bDocument\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04type\x18\x02 \x01(\tR\x04type\x12\x12\n" +
@@ -2358,7 +2374,9 @@ const file_magrathea_api_v1_enroll_proto_rawDesc = "" +
 	"retired_ms\x18\r \x01(\x03R\tretiredMs\x12>\n" +
 	"\vdebug_grant\x18\x0e \x01(\v2\x1d.magrathea.sign.v1.DebugGrantR\n" +
 	"debugGrant\x12\x1c\n" +
-	"\tgenerator\x18\x0f \x01(\rR\tgenerator\"Z\n" +
+	"\tgenerator\x18\x0f \x01(\rR\tgenerator\x12(\n" +
+	"\x10display_until_ms\x18\x10 \x01(\x03R\x0edisplayUntilMs\x12\x19\n" +
+	"\bown_text\x18\x11 \x01(\tR\aownText\"Z\n" +
 	"\rDeviceFeature\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x14\n" +
 	"\x05phase\x18\x02 \x01(\tR\x05phase\x12\x1f\n" +

@@ -582,6 +582,23 @@ the VM test `debug-mode`. Tests: `TestDebugGrant` (fsm), `TestDebugGrantLimits` 
 - The audit: the change set of operation 54 names the author; its review names the grant and its version. The record of
   the grant is the audit event `consent.accept` or `consent.withdraw` with the accepter `device`.
 
+Done (2026-12-09): step c, part 1. The types `guest`, `privacy` and `exit-notice`, the end of display of an
+announcement (`PutDocument.display_until_ms`), migration 66 (`documents.display_until_ms`, `documents.own_text`), the
+features `check/consent-types`, `consent/privacy-1` and `consent/exit-notice-1`, the device feature
+`device/consent-generated`, the generators in `internal/consent` (`PrivacyText`, `ExitNoticeText`), the new version in
+each change set and in `BACKUP_STEP` (`refreshGenerated`), the CLI (`-display-for`), the web GUI and the docs. Tests:
+`TestGeneratedDocuments` (fsm), `TestGeneratedTexts` (consent). Defaults of the agent (2026-12-09):
+
+- The notice before the full tunnel applies to a device when an exit offer with the mode `required` selects its
+  profile, a group of the device or of its user, also when an offer with a higher priority gives another mode (the
+  notice shows once too often, never too rarely). One text for the network names all such offers.
+- The target of a generated document is `network`; a network has at most one of each type.
+- A required generated document needs the device feature `device/consent-generated`: the frontends of 0.35 to 0.39
+  check the hash without the generator and can not accept it.
+- A guest document is always required and has an end (`-valid`); the access ends with the acceptance (§4.5, no grace).
+- The end of display applies only to an announcement that is not required.
+- The privacy notice does not change at the `CONSENT_STEP` (no setting in its text changes there).
+
 ## 13. Decided questions
 
 The owner decided the questions on 2026-12-04, as recommended (plan 06):

@@ -44,14 +44,16 @@ restricts your devices after its deadline: they reach only the server nodes.</p>
 <h3>Publish a document</h3>
 <form method="post" action="{{base}}/documents" class="form">
 <label>Document (empty: a new one; the ID of a document: its next version, with the settings of the document) <input name="id" placeholder="doc_…"></label>
-<label>Type <select name="type"><option value="terms">terms of use</option><option value="announcement">announcement</option></select></label>
+<label>Type <select name="type" aria-describedby="type-help"><option value="terms">terms of use</option><option value="announcement">announcement</option><option value="guest">guest (required, with an end)</option><option value="privacy">privacy notice (Magrathea writes it)</option><option value="exit-notice">notice before the full tunnel (Magrathea writes it)</option></select></label>
+<p id="type-help" class="small dim">For the privacy notice and the notice before the full tunnel, Magrathea writes the text from the settings; your text (optional, at most 8 KiB) comes before it.</p>
 <label>Title <input name="title" maxlength="120" required></label>
-<label>Text (plain text, at most 32 KiB) <textarea name="text" rows="10" required></textarea></label>
+<label>Text (plain text, at most 32 KiB) <textarea name="text" rows="10"></textarea></label>
 <label>Target <input name="target" value="network" aria-describedby="target-help"></label>
 <p id="target-help" class="small dim">network, or group:&lt;name&gt;</p>
 <label><input type="checkbox" name="required"> Required (a document can be required only when the device feature device/consent is enabled: Advanced)</label>
 <label>Grace period in days <input name="grace" inputmode="numeric" value="7"></label>
 <label>An acceptance ends after days (0: no end) <input name="valid" inputmode="numeric" value="0"></label>
+<label>An announcement is shown for days (0: no end) <input name="display" inputmode="numeric" value="0"></label>
 <div class="buttons"><button type="submit">Review</button></div>
 </form>
 </section>{{end}}

@@ -5683,7 +5683,7 @@ func (x *DeviceExpiryStep) GetFreshness() *v1.Signed {
 type PutDocument struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	DocumentId    string                 `protobuf:"bytes,1,opt,name=document_id,json=documentId,proto3" json:"document_id,omitempty"`             // doc_<ULID>; a new ID publishes a new document
-	Type          string                 `protobuf:"bytes,2,opt,name=type,proto3" json:"type,omitempty"`                                           // terms, announcement
+	Type          string                 `protobuf:"bytes,2,opt,name=type,proto3" json:"type,omitempty"`                                           // terms, announcement, guest; privacy, exit-notice (generated); debug-grant
 	Title         string                 `protobuf:"bytes,3,opt,name=title,proto3" json:"title,omitempty"`                                         // at most 120 characters, plain text
 	Text          string                 `protobuf:"bytes,4,opt,name=text,proto3" json:"text,omitempty"`                                           // at most 32 KiB of UTF-8, plain text (no control character but a new line and a tab)
 	Target        string                 `protobuf:"bytes,5,opt,name=target,proto3" json:"target,omitempty"`                                       // network, profile:<name>, group:<name>
@@ -5692,9 +5692,12 @@ type PutDocument struct {
 	AcceptValidMs int64                  `protobuf:"varint,8,opt,name=accept_valid_ms,json=acceptValidMs,proto3" json:"accept_valid_ms,omitempty"` // the end of an acceptance after its time (at most 3 years; 0: no end)
 	// Release 0.40 (plan 47 §6.1): the limits of the type debug-grant (the kind grant). The text is the own text of the
 	// admin (can be empty); the state machine adds the text of the limits after it.
-	DebugGrant    *v1.DebugGrant `protobuf:"bytes,9,opt,name=debug_grant,json=debugGrant,proto3" json:"debug_grant,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	DebugGrant *v1.DebugGrant `protobuf:"bytes,9,opt,name=debug_grant,json=debugGrant,proto3" json:"debug_grant,omitempty"`
+	// Release 0.40 (plan 47 §5.5): an announcement that is not required is not shown after this time (0: no end of
+	// display); the records stay.
+	DisplayUntilMs int64 `protobuf:"varint,10,opt,name=display_until_ms,json=displayUntilMs,proto3" json:"display_until_ms,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *PutDocument) Reset() {
@@ -5788,6 +5791,13 @@ func (x *PutDocument) GetDebugGrant() *v1.DebugGrant {
 		return x.DebugGrant
 	}
 	return nil
+}
+
+func (x *PutDocument) GetDisplayUntilMs() int64 {
+	if x != nil {
+		return x.DisplayUntilMs
+	}
+	return 0
 }
 
 // SetDocumentRequired sets required and the grace period without a new version (plan 47 §3.3).
@@ -14628,7 +14638,7 @@ const file_magrathea_raft_v1_raft_proto_rawDesc = "" +
 	"\x11pending_expiry_ms\x18\x02 \x01(\x03R\x0fpendingExpiryMs\x120\n" +
 	"\x14restricted_for_users\x18\x03 \x01(\bR\x12restrictedForUsers\"K\n" +
 	"\x10DeviceExpiryStep\x127\n" +
-	"\tfreshness\x18\x01 \x01(\v2\x19.magrathea.sign.v1.SignedR\tfreshness\"\xa3\x02\n" +
+	"\tfreshness\x18\x01 \x01(\v2\x19.magrathea.sign.v1.SignedR\tfreshness\"\xcd\x02\n" +
 	"\vPutDocument\x12\x1f\n" +
 	"\vdocument_id\x18\x01 \x01(\tR\n" +
 	"documentId\x12\x12\n" +
@@ -14640,7 +14650,9 @@ const file_magrathea_raft_v1_raft_proto_rawDesc = "" +
 	"\bgrace_ms\x18\a \x01(\x03R\agraceMs\x12&\n" +
 	"\x0faccept_valid_ms\x18\b \x01(\x03R\racceptValidMs\x12>\n" +
 	"\vdebug_grant\x18\t \x01(\v2\x1d.magrathea.sign.v1.DebugGrantR\n" +
-	"debugGrant\"m\n" +
+	"debugGrant\x12(\n" +
+	"\x10display_until_ms\x18\n" +
+	" \x01(\x03R\x0edisplayUntilMs\"m\n" +
 	"\x13SetDocumentRequired\x12\x1f\n" +
 	"\vdocument_id\x18\x01 \x01(\tR\n" +
 	"documentId\x12\x1a\n" +

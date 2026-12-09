@@ -6,12 +6,15 @@ in the replicated state, with the hash of the version that the user saw. A **req
 accept restricts the devices of the user after a grace period: they reach only the server nodes, until the user
 accepts.
 
-There are two types of acknowledgements, both for users, and one grant for devices:
+There are five types of acknowledgements, all for users, and one grant for devices:
 
 | Type | Use |
 |------|-----|
 | `terms` | The terms of use (an acceptable use policy) of your organization. |
-| `announcement` | A notice that the users read, with a read receipt; required or not. |
+| `announcement` | A notice that the users read, with a read receipt; required or not. `-display-for <d>`: an announcement that is not required is not shown after this time (the records stay). |
+| `guest` | The access of a contractor or a guest: always required and with an end (`-valid`). After the end, the devices of the user are restricted at once, without a grace period. |
+| `privacy` | The privacy notice: Magrathea writes the text from the settings of the network (below). |
+| `exit-notice` | The notice before the full tunnel: Magrathea writes the text from the exit offers with the mode `required`; it applies only to the devices of such an offer. |
 | `debug-grant` | The debug grant: a device accepts it, and then an admin can start a debug session on it in its limits. Never required. Refer to [the debug mode](debug.md#the-debug-grant). |
 
 The legal value of an acceptance is a question of your organization. Magrathea records who accepted which text
@@ -42,6 +45,31 @@ magrathea admin document retire <doc>
   audit](changes.md)).
 - A network has at most 32 documents that are not retired. A retired document is not shown, and its versions and
   records stay.
+
+## The documents that Magrathea writes
+
+The privacy notice (`-type privacy`) tells the users what the network records about them. Magrathea writes it from
+the settings, and each part names its setting and value, for example "The network records the time when your devices
+were last seen. The admins see it. (setting: presence, on)". It names the presence, the path reports, the audit
+retention, the debug mode and the debug grant, the webhook and its events, the automatic backups, the identity
+providers and SCIM, the exit offers and the telemetry export.
+
+The notice before the full tunnel (`-type exit-notice`) names, for each exit offer with the mode `required`, its
+profile or group, its exit nodes and its kill switch. It applies to a device when such an offer selects its profile, a
+group of the device or a group of its user (also when an offer with a higher priority gives another mode).
+
+```sh
+magrathea admin document put -type privacy -title "What the network records" [-text-file intro.txt]
+magrathea admin document put -type exit-notice -title "Your traffic and the exit node"
+```
+
+- The text file is optional (at most 8 KiB): it comes before the text of Magrathea. The target is always `network`.
+- A network has at most one document of each of the two types.
+- A change set that changes a setting in the text makes a new version: each user accepts again. Its review says it
+  ("a new version … of the privacy document"). The activation of a backup target makes a new version too.
+- A required document of these types also needs the device feature `device/consent-generated` in the phase
+  `enabled`: the frontends of release 0.40 or later check the hash of a written text; an earlier frontend can not
+  accept it.
 
 ## The gate
 

@@ -1244,6 +1244,12 @@ var stateMigrations = []Migration{
 		return looserCheck("documents", "CHECK (kind IN ('acknowledgement'))",
 			"CHECK (kind IN ('acknowledgement', 'grant'))")(ctx, tx)
 	}},
+	// Release 0.40 (plan 47 §5.2 to §5.5): the end of display of an announcement, and the own text of the admin before
+	// the text of a generated document (the privacy notice, the notice before the full tunnel).
+	{Version: 66, Name: "generated documents", Up: execAll(
+		`ALTER TABLE documents ADD COLUMN display_until_ms INTEGER NOT NULL DEFAULT 0 CHECK (display_until_ms >= 0)`,
+		`ALTER TABLE documents ADD COLUMN own_text TEXT`,
+	)},
 }
 
 // looserCheck replaces the text of a CHECK in the schema of a table with a less strict CHECK (writable_schema).

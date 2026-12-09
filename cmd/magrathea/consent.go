@@ -236,7 +236,7 @@ func isTerminal(f *os.File) bool {
 func adminDocumentPut(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 		id := fs.String("id", "", "the document (doc_…); empty: a new document")
-		typ := fs.String("type", consent.TypeTerms, "terms, announcement or debug-grant")
+		typ := fs.String("type", consent.TypeTerms, "terms, announcement, guest, privacy, exit-notice or debug-grant")
 		title := fs.String("title", "", "the title (one line, at most 120 bytes)")
 		file := fs.String("text-file", "", "a `file` with the text (plain text, at most 32 KiB; - for stdin)")
 		target := fs.String("target", "network", "network or group:<name>")
@@ -247,6 +247,7 @@ func adminDocumentPut(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x
 		scope := fs.String("scope", "", "debug-grant: the scopes, separated by commas (empty: state,network)")
 		mcp := fs.Bool("mcp", false, "debug-grant: the queries of MCP sessions too")
 		pause := fs.Duration("pause", 0, "debug-grant: no session of an admin after the end by the user (0: 24h)")
+		displayFor := fs.Duration("display-for", 0, "announcement: show it for this time from now (0: no end of display)")
 		return func() error {
 			set := map[string]bool{}
 			fs.Visit(func(f *flag.Flag) { set[f.Name] = true })
@@ -258,7 +259,8 @@ func adminDocumentPut(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x
 				}
 			}
 			grant := *typ == consent.TypeDebugGrant || (!set["type"] && cur.GetType() == consent.TypeDebugGrant)
-			if fs.NArg() != 0 || (*title == "" && *id == "") || (*file == "" && !grant) {
+			generated := *typ == consent.TypePrivacy || *typ == consent.TypeExitNotice || (!set["type"] && cur.GetGenerator() > 0)
+			if fs.NArg() != 0 || (*title == "" && *id == "") || (*file == "" && !grant && !generated && cur == nil) {
 				return errUsage
 			}
 			var text []byte
@@ -281,6 +283,9 @@ func adminDocumentPut(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x
 			}
 			op := &raftv1.PutDocument{DocumentId: docID, Type: *typ, Title: *title, Text: string(text), Target: *target,
 				Required: *required, GraceMs: grace.Milliseconds(), AcceptValidMs: valid.Milliseconds()}
+			if *displayFor > 0 {
+				op.DisplayUntilMs = time.Now().Add(*displayFor).UnixMilli()
+			}
 			if grant {
 				op.DebugGrant = &signv1.DebugGrant{MaxSessionMs: maxSession.Milliseconds(), Scopes: splitList(*scope),
 					Mcp: *mcp, PauseMs: pause.Milliseconds()}
@@ -455,6 +460,15 @@ func mergeDocument(op *raftv1.PutDocument, cur *apiv1.Document, set map[string]b
 	}
 	if !set["valid"] {
 		op.AcceptValidMs = cur.GetAcceptValidMs()
+	}
+	if !set["display-for"] {
+		op.DisplayUntilMs = cur.GetDisplayUntilMs()
+	}
+	if !set["text-file"] && cur.GetDebugGrant() == nil && cur.GetGenerator() > 0 { // a generated document: the own text
+		op.Text = cur.GetOwnText()
+	}
+	if !set["text-file"] && cur.GetGenerator() == 0 && op.Text == "" { // release 0.40: -id without a new text
+		op.Text = cur.GetText()
 	}
 	// A debug grant (release 0.40): the limits that are not given; the own text of the admin is the part before the
 	// text of the limits.

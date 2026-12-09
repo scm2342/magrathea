@@ -192,11 +192,16 @@ Commands (Phase 1; each change is a change set, signed with the key of this devi
                                       the webhook of the network (an owner; high; release 0.33): the events
                                       as JSON with an HMAC of the secret; -events: the kinds (default: all)
   webhook show | webhook remove
-  document put -title <t> -text-file <file> [-id <doc>] [-type terms|announcement|debug-grant]
-               [-target network|group:<g>] [-required] [-grace <d>] [-valid <d>]
+  document put -title <t> -text-file <file> [-id <doc>]
+               [-type terms|announcement|guest|privacy|exit-notice|debug-grant]
+               [-target network|group:<g>] [-required] [-grace <d>] [-valid <d>] [-display-for <d>]
                [-max-session <d>] [-scope <s,…>] [-mcp] [-pause <d>]
                                       publish a document, or with -id its next version (the flags that you do
                                       not give keep their values) (release 0.35; medium, required: high).
+                                      Release 0.40: guest (required, with -valid: the access ends with it);
+                                      privacy and exit-notice: Magrathea writes the text from the settings
+                                      (the text file is optional, at most 8 KiB, before it); -display-for: an
+                                      announcement is not shown after this time.
                                       -type debug-grant (release 0.40; high, only owners): the limits of the
                                       debug sessions of an admin on the devices that accept it: -max-session
                                       (default 2h, at most 24h), -scope (default state,network), -mcp, -pause

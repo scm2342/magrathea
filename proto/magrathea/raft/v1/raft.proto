@@ -674,7 +674,7 @@ message DeviceExpiryStep {
 // new version (the users accept again); the other fields only change the document.
 message PutDocument {
   string document_id = 1; // doc_<ULID>; a new ID publishes a new document
-  string type = 2; // terms, announcement
+  string type = 2; // terms, announcement, guest; privacy, exit-notice (generated); debug-grant
   string title = 3; // at most 120 characters, plain text
   string text = 4; // at most 32 KiB of UTF-8, plain text (no control character but a new line and a tab)
   string target = 5; // network, profile:<name>, group:<name>
@@ -684,6 +684,9 @@ message PutDocument {
   // Release 0.40 (plan 47 §6.1): the limits of the type debug-grant (the kind grant). The text is the own text of the
   // admin (can be empty); the state machine adds the text of the limits after it.
   magrathea.sign.v1.DebugGrant debug_grant = 9;
+  // Release 0.40 (plan 47 §5.5): an announcement that is not required is not shown after this time (0: no end of
+  // display); the records stay.
+  int64 display_until_ms = 10;
 }
 
 // SetDocumentRequired sets required and the grace period without a new version (plan 47 §3.3).

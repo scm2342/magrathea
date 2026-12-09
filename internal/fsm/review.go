@@ -198,6 +198,12 @@ func (c *changeSet) runOperations(ctx context.Context, ops []*raftv1.Operation) 
 			return nil, nil, false, err
 		}
 	}
+	// Release 0.40 (plan 47 §5.2, §5.3): the generated documents for the state after the operations.
+	generated, err := refreshGenerated(ctx, c.tx, c.net.id, c.now)
+	if err != nil {
+		return nil, nil, false, err
+	}
+	c.extraWarnings = append(c.extraWarnings, generated...)
 	after, err := compileState(ctx, c.tx, c.net.id)
 	if err != nil {
 		return nil, nil, false, err

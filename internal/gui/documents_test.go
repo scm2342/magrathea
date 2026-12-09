@@ -9,6 +9,8 @@ import (
 	"testing"
 
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"github.com/scm2342/magrathea/internal/consent"
 )
 
 // The documents of the fake: one required terms document with a hostile text (plan 47 §3.2).
@@ -91,5 +93,21 @@ func TestDocumentsPage(t *testing.T) {
 	e.apply(e.req("POST", "/documents", url.Values{"id": {"doc_1"}, "title": {"Terms"}, "text": {"v3"}, "grace": {"7"}}, nil))
 	if op := e.f.lastOp().GetPutDocument(); !op.GetRequired() || op.GetTarget() != "network" || op.GetText() != "v3" {
 		t.Fatalf("the next version: %v", e.f.lastOp())
+	}
+	// Release 0.40: the next version of a debug grant keeps its limits and the own text (an empty text field).
+	saved := fakeDoc
+	defer func() { fakeDoc = saved }()
+	l := &signv1.DebugGrant{MaxSessionMs: 3600_000, Scopes: []string{"state"}, PauseMs: 86400_000}
+	fakeDoc = &apiv1.Document{Id: "doc_1", Type: consent.TypeDebugGrant, Kind: consent.KindGrant, Title: "Grant",
+		Text: consent.GrantText("Own.", l), DebugGrant: l, Generator: consent.DebugGrantGenerator, Target: "network"}
+	e.apply(e.req("POST", "/documents", url.Values{"id": {"doc_1"}, "title": {"Grant 2"}, "grace": {"7"}}, nil))
+	if op := e.f.lastOp().GetPutDocument(); op.GetDebugGrant().GetMaxSessionMs() != 3600_000 || op.GetText() != "Own." {
+		t.Fatalf("the next version of a grant: %v", e.f.lastOp())
+	}
+	// An announcement with an end of display.
+	e.apply(e.req("POST", "/documents", url.Values{"title": {"Maintenance"}, "text": {"Sunday"}, "type": {"announcement"},
+		"display": {"3"}}, nil))
+	if op := e.f.lastOp().GetPutDocument(); op.GetDisplayUntilMs() != e.now.UnixMilli()+3*86400_000 {
+		t.Fatalf("the end of display: %v", e.f.lastOp())
 	}
 }
