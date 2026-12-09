@@ -259,12 +259,12 @@ func (m *model) deviceView() []string {
 	// The recommendations are in one box at the end, not between the sections.
 	var recs []string
 	if w := m.data.who; w.GetRecommendPasskeyStepUp() && isAdmin(w.GetRoles()) {
-		recs = append(recs, "Each owner and admin has a passkey: critical changes can need a step-up with a passkey: "+
-			"magrathea admin auth step-up-critical webauthn (question 133)")
+		recs = append(recs, "Each owner and admin has a passkey. Critical changes can need a step-up with a passkey: "+
+			"magrathea admin auth step-up-critical webauthn")
 	}
 	if w := m.data.who; w.GetRecommendEachChange() && isAdmin(w.GetRoles()) {
-		recs = append(recs, "Two or more owners and admins: the recommended setup is a step-up for each change set: "+
-			"magrathea admin auth step-up-each-change on (S-03)")
+		recs = append(recs, "This network has two or more owners and admins. The recommended setup is a step-up for "+
+			"each change set: magrathea admin auth step-up-each-change on")
 	}
 	if len(recs) > 0 {
 		var lines []string

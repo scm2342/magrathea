@@ -877,7 +877,7 @@ func TestRecommendEachChange(t *testing.T) {
 	f.who.RecommendEachChange = true
 	m := loggedIn(t, f)
 	keys(t, m, "1", "pgdown") // the recommendations are in a box at the end of the view
-	wantScreen(t, m, "Recommendation", "Two or more owners and admins")
+	wantScreen(t, m, "Recommendation", "two or more owners and admins")
 }
 
 // TestExitNode (plans/24, question 104): the view This device shows the exit node; e selects the next one: the
