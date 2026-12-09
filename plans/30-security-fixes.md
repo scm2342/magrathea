@@ -1509,11 +1509,13 @@ minor release (§6). Decision by the agent (auto mode, SR-2026-12-09), question 
   ones of the file (also in `Rebase` of a document proposal). Tests: a plan with another document is refused. Done:
   `checkPlan` in `PlanDocument` (the CLI, `config propose` and MCP); `Rebase` refuses a change set of a document.
   Tests: `TestCheckPlan`.
-- [ ] S-190 (high, P-AUTHZ, A6): the withdrawal of the debug grant needs a node: `SetGrant` calls `ListGrants` first, so
+- [x] S-190 (high, P-AUTHZ, A6): the withdrawal of the debug grant needs a node: `SetGrant` calls `ListGrants` first, so
   a node error, an empty list or no node keeps the grant in the agent; the frontends offer "withdraw" only for a grant
   of the list. Fix: the withdrawal is local first and needs no node (the local copy names the document and the hash);
   the report to the node after it; the frontends offer "withdraw" for the local grant. Tests: the withdrawal without a
-  node ends the grant in the agent.
+  node ends the grant in the agent. Done: `withdrawGrant` (local first; the user ID is in the local copy), the CLI
+  withdraws the local grant, "Withdraw the grant" on "This device" of the web GUI and in the Android app. Tests:
+  `TestGrantWithdrawWithoutNode`.
 - [ ] S-191 (medium, P-AUTHZ, A6): the local copy of the grant does not end with a new version, a retirement or a lost
   target, and its end comes from the node (`accept_valid_ms` is not in the hash). Fix: the agent drops its copy when
   the list of the grants of a node does not have its hash as accepted; the local end is at most 365 days after the

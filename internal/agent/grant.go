@@ -36,6 +36,7 @@ type DebugGrant struct {
 	PauseMs      int64    `json:"pause_ms"`
 	AcceptedMs   int64    `json:"accepted_ms"`      // the local clock
 	EndMs        int64    `json:"end_ms,omitempty"` // the end of the acceptance in the local clock (0: none)
+	UserID       string   `json:"user_id,omitempty"` // the user of the device (the accepter of the signed records)
 }
 
 // adminSession is the session of an admin in the state, from the last long-poll.
@@ -176,11 +177,12 @@ func (a *Agent) ListGrants(ctx context.Context) ([]*localv1.LocalGrant, error) {
 }
 
 // SetGrant accepts the version of the debug grant with the hash (the version that the user read), or withdraws the
-// grant of this device. The withdrawal is local first: the agent answers no query of an admin from then on.
+// grant of this device (an empty document: the grant of this device). The withdrawal is local first and needs no
+// node (S-190): the agent answers no query of an admin from then on; the report to a node follows.
 func (a *Agent) SetGrant(ctx context.Context, m *localv1.SetGrantRequest) error {
-	a.mu.RLock()
-	st := a.state.Debug
-	a.mu.RUnlock()
+	if !m.GetAccept() {
+		return a.withdrawGrant(ctx, m.GetDocumentId())
+	}
 	gs, userID, err := a.fetchGrants(ctx)
 	if err != nil {
 		return err
@@ -195,25 +197,6 @@ func (a *Agent) SetGrant(ctx context.Context, m *localv1.SetGrantRequest) error 
 			doc = g.GetDocument()
 		}
 	}
-	if !m.GetAccept() {
-		if st.Grant == nil || st.Grant.DocumentID != m.GetDocumentId() {
-			return fmt.Errorf("this device did not accept the debug grant %s", m.GetDocumentId())
-		}
-		a.endAdminLocally()
-		a.mu.Lock()
-		hash := a.state.Debug.Grant.Hash
-		a.state.Debug.Grant = nil
-		a.mu.Unlock()
-		if err := a.saveState(); err != nil {
-			return err
-		}
-		a.log.Info("debug: the grant is withdrawn on this device", "document", m.GetDocumentId())
-		if _, err := a.recordGrant(ctx, m.GetDocumentId(), hash, userID, "withdraw", 0); err != nil {
-			return fmt.Errorf("the grant is withdrawn on this device (it answers no session of an admin); the report to the "+
-				"node failed: %w", err)
-		}
-		return nil
-	}
 	if doc == nil {
 		return fmt.Errorf("no debug grant %s for this device", m.GetDocumentId())
 	}
@@ -221,9 +204,10 @@ func (a *Agent) SetGrant(ctx context.Context, m *localv1.SetGrantRequest) error 
 		return errors.New("the debug grant has a new version: read it again (magrathea debug grant show)")
 	}
 	now := a.opt.Now().UnixMilli()
-	var localEnd int64
-	if v := doc.GetAcceptValidMs(); v > 0 {
-		localEnd = now + v
+	// S-191: the end comes from the node (not in the hash): at most the longest end of a grant.
+	valid := doc.GetAcceptValidMs()
+	if valid <= 0 || valid > consent.MaxGrantValid.Milliseconds() {
+		valid = consent.MaxGrantValid.Milliseconds()
 	}
 	if _, err := a.recordGrant(ctx, doc.GetId(), doc.GetHash(), userID, "accept", doc.GetAcceptValidMs()); err != nil {
 		return err
@@ -232,10 +216,39 @@ func (a *Agent) SetGrant(ctx context.Context, m *localv1.SetGrantRequest) error 
 	a.mu.Lock()
 	a.state.Debug.Grant = &DebugGrant{DocumentID: doc.GetId(), Version: doc.GetVersion(), Hash: doc.GetHash(),
 		Title: doc.GetTitle(), MaxSessionMs: l.GetMaxSessionMs(), Scopes: l.GetScopes(), MCP: l.GetMcp(),
-		PauseMs: l.GetPauseMs(), AcceptedMs: now, EndMs: localEnd}
+		PauseMs: l.GetPauseMs(), AcceptedMs: now, EndMs: now + valid, UserID: userID}
 	a.mu.Unlock()
 	a.log.Info("debug: the grant is accepted on this device", "document", doc.GetId(), "version", doc.GetVersion())
 	return a.saveState()
+}
+
+// withdrawGrant withdraws the grant of this device: first locally (one lock: two withdrawals at the same time drop it
+// once, S-198), then the report to a node.
+func (a *Agent) withdrawGrant(ctx context.Context, id string) error {
+	a.endAdminLocally()
+	a.mu.Lock()
+	g := a.state.Debug.Grant
+	if g == nil || (id != "" && g.DocumentID != id) {
+		a.mu.Unlock()
+		return fmt.Errorf("this device did not accept the debug grant %s", id)
+	}
+	a.state.Debug.Grant = nil
+	a.mu.Unlock()
+	if err := a.saveState(); err != nil {
+		return err
+	}
+	a.log.Info("debug: the grant is withdrawn on this device", "document", g.DocumentID)
+	userID := g.UserID
+	if userID == "" { // a grant of an earlier build of 0.40: the node names the user
+		if _, u, err := a.fetchGrants(ctx); err == nil {
+			userID = u
+		}
+	}
+	if _, err := a.recordGrant(ctx, g.DocumentID, g.Hash, userID, "withdraw", 0); err != nil {
+		return fmt.Errorf("the grant is withdrawn on this device (it answers no session of an admin); the report to the "+
+			"node failed: %w", err)
+	}
+	return nil
 }
 
 // signedTime is the time of a signed record in the clock of the node, after the last one.

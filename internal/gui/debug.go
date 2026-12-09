@@ -32,6 +32,7 @@ type debugLocal struct {
 	// of this device in words, and the end of the pause.
 	AdminUntil, Admin string
 	Grant, Pause      string
+	GrantID           string // S-190: withdraw the grant of this device without the list of a node
 }
 
 type debugQueryRow struct {
@@ -55,7 +56,7 @@ func (s *Server) localDebug(r *http.Request) (*debugLocal, error) {
 		v.Service = time.UnixMilli(st.GetServerUntilMs()).Local().Format(time.DateTime)
 	}
 	if g := st.GetGrant(); g != nil {
-		v.Grant = grantWords(g)
+		v.Grant, v.GrantID = grantWords(g), g.GetDocumentId()
 	}
 	if p := st.GetPauseUntilMs(); p > now.UnixMilli() {
 		v.Pause = time.UnixMilli(p).Local().Format(time.DateTime)

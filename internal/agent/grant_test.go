@@ -109,3 +109,30 @@ func TestDebugOffKeepsPause(t *testing.T) {
 		t.Fatalf("after debug off: the pause %d, the session of the admin until %d", st.GetPauseUntilMs(), st.GetAdminUntilMs())
 	}
 }
+
+// TestGrantWithdrawWithoutNode (S-190, SR-2026-12-09): the withdrawal of the debug grant is local first: without a
+// node, the agent drops its copy and answers no session of an admin.
+func TestGrantWithdrawWithoutNode(t *testing.T) {
+	n := startNode(t)
+	dir := t.TempDir()
+	ctx := context.Background()
+	if _, err := newAgent(dir, nil).Join(ctx, n.joinText, "laptop", "linux", func(Confirmation) bool { return true }); err != nil {
+		t.Fatal(err)
+	}
+	a := newAgent(dir, nil)
+	if err := a.Load(); err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now().UnixMilli()
+	a.state.Debug.Grant = &DebugGrant{DocumentID: "doc_1", Hash: []byte{1}, MaxSessionMs: time.Hour.Milliseconds(),
+		Scopes: []string{"state"}, PauseMs: time.Hour.Milliseconds(), AcceptedMs: now, UserID: "usr_1"}
+	n.stop()
+	n.stop = func() {}
+	err := a.SetGrant(ctx, &localv1.SetGrantRequest{DocumentId: "doc_1"})
+	if a.DebugStatus().GetGrant() != nil {
+		t.Fatalf("the grant stays without a node (%v)", err)
+	}
+	if b := New(Options{Dir: dir, Log: quiet, DeadMan: -1}); b.Load() != nil || b.state.Debug.Grant != nil {
+		t.Error("the withdrawal is not in the saved state")
+	}
+}

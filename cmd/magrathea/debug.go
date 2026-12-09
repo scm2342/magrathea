@@ -148,6 +148,33 @@ func debugGrant(x cmdIO, socket string, args []string) int {
 	if err != nil {
 		return fail(fmt.Errorf("agent socket: %w (is the agent running?)", err))
 	}
+	if sub == "withdraw" { // S-190: the grant of this device, without a node
+		st, err := s.Debug(ctx)
+		if err != nil {
+			return fail(err)
+		}
+		g := st.GetGrant()
+		if g == nil {
+			return fail(errors.New("this device did not accept a debug grant"))
+		}
+		fmt.Fprintf(x.stdout, "Withdraw the debug grant %q? This device answers no session of an admin from then on. Type yes: ",
+			cleanLines(g.GetTitle()))
+		if !readYes(x) {
+			return fail(errors.New("not withdrawn"))
+		}
+		st, err = s.SetGrant(ctx, g.GetDocumentId(), nil, false)
+		if err != nil {
+			fmt.Fprintf(x.stderr, "magrathea debug grant: %v\n", err)
+		}
+		if st == nil {
+			st, _ = s.Debug(ctx)
+		}
+		debugText(x.stdout, st, time.Now())
+		if err != nil {
+			return 1
+		}
+		return 0
+	}
 	gs, err := s.ListGrants(ctx)
 	if err != nil {
 		return fail(err)
@@ -168,12 +195,6 @@ func debugGrant(x cmdIO, socket string, args []string) int {
 		}
 		fmt.Fprintln(x.stdout, grantState(g, time.Now()))
 		return 0
-	case "withdraw":
-		fmt.Fprintf(x.stdout, "Withdraw the debug grant %q? This device answers no session of an admin from then on. Type yes: ",
-			cleanLines(g.GetTitle()))
-		if !readYes(x) {
-			return fail(errors.New("not withdrawn"))
-		}
 	default:
 		if *hash != "" {
 			if !strings.EqualFold(*hash, hex.EncodeToString(g.GetHash())) {

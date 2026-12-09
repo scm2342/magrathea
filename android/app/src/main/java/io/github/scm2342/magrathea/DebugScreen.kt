@@ -99,6 +99,12 @@ fun DebugSection(app: MagratheaApp, running: Boolean, tick: Int, onChange: () ->
         grant?.let {
             Text("Debug grant: \"${it.optString("title")}\" version ${it.optInt("version")} accepted.",
                 style = MaterialTheme.typography.bodySmall)
+            // S-190: the withdrawal of the grant of this phone, without the list of a node.
+            val context = LocalContext.current
+            OutlinedButton(onClick = {
+                unlock(context, "Debug grant", "Unlock to withdraw the debug grant",
+                    { run { app.core.setGrant(it.optString("documentId"), "", false) } }, { error = it })
+            }) { Text("Withdraw the grant") }
         }
         if (pause > System.currentTimeMillis()) {
             Text("No session of an admin until ${fmt.format(Date(pause))} (you ended a session).",
