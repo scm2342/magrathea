@@ -1510,3 +1510,28 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
 425. ~~The releases of the findings of SR-2026-12-09b~~ (30): S-215 to S-242; all are in code of release 0.40 only (no
      critical, no high). **Recommendation (classification §6):** all into release 0.40 on `main`; no patch release.
      **Decision by the agent (auto mode, SR-2026-12-09b):** the recommendation.
+426. ~~The page Advanced of the web GUI~~ (53, release 0.40.1): one page of about 10,000 px with 14 sections.
+     **Recommendation:** a contents list with links and a list "Needs attention" at the top; each section collapses,
+     closed by default, open when it needs attention or a value is not the default; the warnings stay visible.
+     **Decision (2026-12-10, the owner):** the recommendation.
+427. ~~The connection state first in all frontends~~ (53): **Recommendation:** the TUI and the web GUI show the
+     connection first on "This device" (also on a device that can not disconnect); the title of the tray keeps the
+     state and adds the count of the items that need attention. **Decision (2026-12-10, the owner):** the
+     recommendation.
+428. ~~The menu of the tray~~ (53; the exit nodes that a tray host did not show): **Recommendation:** a stable
+     structure (all items always there, disabled when not possible), in groups (the connection, Magrathea, "Forget
+     network…", "Quit"); "Notifications…" becomes "Desktop settings…". **Decision (2026-12-10, the owner):** the
+     recommendation.
+429. ~~One verb for the closing of a tunnel~~ (53): **Recommendation:** "Reconnect" in the labels of all frontends
+     (the CLI command `tunnel close` stays). **Decision (2026-12-10, the owner):** the recommendation.
+430. ~~The keys of the TUI~~ (53): **Recommendation:** `D` asks before it turns on the debug mode (off without a
+     question); the exit node on "This device" moves from `x` to `e`, so that `x` is "reject" in each view.
+     **Decision (2026-12-10, the owner):** the recommendation.
+431. ~~The questions of the CLI~~ (53): **Recommendation:** `[y/N]` accepts `y` and `yes`; the questions go to
+     stderr; a refusal names `-yes`. An admin change without a terminal and without `-yes` still applies in 0.40.1,
+     with a note on stderr. **Decision (2026-12-10, the owner):** the recommendation. Open for 0.41: refuse such a
+     change without `-yes`, and an exit code of its own for "proposed".
+432. ~~The notification of a debug session always on~~ (53): **Recommendation:** always on (security). **Decision
+     (2026-12-10, the owner):** no; it stays a choice on the page Desktop.
+433. ~~A shape for the icon "disconnected"~~ (53): **Recommendation:** a slash in the icon. **Decision (2026-12-10, the
+     owner):** no; the icons stay.
