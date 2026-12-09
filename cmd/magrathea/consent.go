@@ -67,6 +67,9 @@ func consentMain(fs *flag.FlagSet, x cmdIO) func() int {
 			fmt.Fprint(x.stderr, consentUsage)
 			return 2
 		}
+		if helpRequested(fs.Args()) {
+			return showHelp(fs, x.stdout)
+		}
 		if fs.Arg(0) == "backup-key" { // plan 47 §7.4
 			c, err := openClient(*dir, *socket)
 			if err != nil {

@@ -26,7 +26,10 @@ func exitMain(fs *flag.FlagSet, x cmdIO) func() int {
 	socket := fs.String("socket", "", "agent socket `file` (default: the agent of magrathea up, else "+defaultSocket+")")
 	return func() int {
 		rest := fs.Args()
-		if len(rest) != 0 && (len(rest) != 2 || rest[0] != "use") {
+		if helpRequested(rest) {
+			return showHelp(fs, stdout)
+		}
+		if len(rest) != 0 && (len(rest) != 2 || rest[0] != "use" || strings.HasPrefix(rest[1], "-")) {
 			fmt.Fprint(stderr, exitUsage)
 			return 2
 		}

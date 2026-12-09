@@ -35,6 +35,9 @@ func settingsMain(fs *flag.FlagSet, x cmdIO) func() int {
 	yes := fs.Bool("yes", false, "confirm the warning of the advanced mode")
 	return func() int {
 		rest := fs.Args()
+		if helpRequested(rest) {
+			return showHelp(fs, stdout)
+		}
 		usage := func() int { fmt.Fprint(stderr, settingsUsage); return 2 }
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
