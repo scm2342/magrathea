@@ -1067,6 +1067,9 @@ func adminDeviceList(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x 
 func adminDeviceApprove(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 		code := fs.String("code", "", "approve: the verification code that you compared with the person (the network can require it)")
+		if verb != "approve" {
+			showOnly(fs)
+		}
 		return func() error {
 			ctx := st.ctx
 			c := st.c
@@ -2268,6 +2271,12 @@ func settingAdmin(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmd
 		device := fs.String("device", "", "the layer of a device (list: its effective settings)")
 		priority := fs.Int("priority", 0, "the priority of a group setting: the highest wins")
 		rule := fs.String("rule", "", "the override rule: simple, advanced or locked")
+		switch verb { // one flag set for list, set and clear: the help shows the flags of this one
+		case "list":
+			showOnly(fs, "device")
+		case "clear":
+			showOnly(fs, "network", "profile", "group", "device", "priority")
+		}
 		return func() error {
 			ctx := st.ctx
 			c := st.c

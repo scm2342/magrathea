@@ -48,6 +48,14 @@ func unmanagedAdmin(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x c
 		keyFile := fs.String("key", "", "the private key `file` that -make-key wrote (issue, renew): the configuration with the key inline")
 		lifetime := fs.String("lifetime", "30d", "lifetime of the certificate (at most the gate)")
 		out := fs.String("out", "", "`dir`ectory for ca.crt, host.crt and nebula.yml")
+		switch verb { // one flag set for the four: the help shows the flags of this one
+		case "gate":
+			showOnly(fs)
+		case "renew":
+			showOnly(fs, "lifetime", "key", "out")
+		case "issue":
+			showOnly(fs, "key", "out")
+		}
 		return func() error {
 			ctx := st.ctx
 			c := st.c

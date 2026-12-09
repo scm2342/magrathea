@@ -453,6 +453,48 @@ func TestDurationFlag(t *testing.T) {
 	}
 }
 
+// TestHiddenFlags: a command of a shared flag set shows only its own flags in the help and the completion, and still
+// accepts the others (scripts).
+func TestHiddenFlags(t *testing.T) {
+	for _, c := range []struct {
+		args          []string
+		want, notWant []string
+	}{
+		{[]string{"whoami", "-h"}, []string{"-dir", "-socket"}, []string{"-password-file", "-idp", "-webauthn"}},
+		{[]string{"logout", "-h"}, []string{"-socket"}, []string{"-totp-secret-out"}},
+		{[]string{"login", "-h"}, []string{"-password-file", "-idp"}, []string{"-totp-secret-out"}},
+		{[]string{"credential", "password", "-h"}, []string{"-totp-secret-out"}, []string{"-webauthn"}},
+		{[]string{"admin", "device", "suspend", "-h"}, nil, []string{"-code"}},
+		{[]string{"admin", "device", "approve", "-h"}, []string{"-code"}, nil},
+		{[]string{"admin", "setting", "list", "-h"}, []string{"-device"}, []string{"-rule", "-priority"}},
+		{[]string{"admin", "unmanaged", "gate", "-h"}, nil, []string{"-pubkey", "-make-key"}},
+		{[]string{"admin", "unmanaged", "issue", "-h"}, []string{"-key"}, []string{"-pubkey", "-lifetime"}},
+	} {
+		var out, errb bytes.Buffer
+		if code := run(c.args, &out, &errb); code != 0 {
+			t.Errorf("%q: code %d %s", c.args, code, errb.String())
+		}
+		for _, w := range c.want {
+			if !strings.Contains(out.String(), "  "+w+" ") && !strings.Contains(out.String(), "  "+w+"\n") {
+				t.Errorf("%q: no %s in %q", c.args, w, out.String())
+			}
+		}
+		for _, w := range c.notWant {
+			if strings.Contains(out.String(), "  "+w+" ") || strings.Contains(out.String(), "  "+w+"\n") {
+				t.Errorf("%q: %s in %q", c.args, w, out.String())
+			}
+		}
+	}
+	if got := complete(completionTree(), []string{"whoami", "-"}); !reflect.DeepEqual(got, []string{"-dir", "-socket"}) {
+		t.Errorf("whoami -: %q", got)
+	}
+	// A hidden flag still parses: the work runs (and fails without an agent), not the usage.
+	var out, errb bytes.Buffer
+	if code := run([]string{"whoami", "-dir", t.TempDir(), "-socket", "/nonexistent/agent.sock", "-webauthn"}, &out, &errb); code != 1 {
+		t.Errorf("whoami -webauthn: code %d %s", code, errb.String())
+	}
+}
+
 // historyRef matches a reference that the reader cannot use in a help text: a release, an ADR, a plan, a question,
 // a finding or a phase.
 var historyRef = regexp.MustCompile(`release 0\.|ADR-[0-9]|plans?[ /§]*[0-9]|question [0-9]|\b[SPMHF]-[0-9]|Phase [0-9]|§`)

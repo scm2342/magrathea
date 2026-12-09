@@ -238,7 +238,19 @@ func authMain(cmd string, fs *flag.FlagSet, x cmdIO) func() int {
 	idp := fs.String("idp", "", "log in with this OIDC identity `provider` (magrathea admin idp list; with -step-up: a step-up)")
 	device := fs.Bool("device", false, "with -idp: the device grant (type a code on another device) instead of the browser")
 	web := fs.Bool("web", false, "with -idp: a link for a browser on any device, through the edge")
+	switch cmd { // one flag set for the four commands: the help shows the flags of this one
+	case "login":
+		showOnly(fs, "dir", "socket", "user", "password-file", "recovery", "step-up", "webauthn", "no-browser", "idp",
+			"device", "web")
+	case "credential":
+		showOnly(fs, "dir", "socket", "password-file", "totp-secret-out")
+	default:
+		showOnly(fs, "dir", "socket")
+	}
 	return func() int {
+		if helpRequested(fs.Args()) { // credential password -h
+			return showHelp(fs, stdout)
+		}
 		fail := func(err error) int {
 			fmt.Fprintf(stderr, "magrathea %s: %v\n", cmd, err)
 			return 1
