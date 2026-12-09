@@ -24,7 +24,8 @@ TUI (a join file of your user is read by the TUI); then it continues with the jo
 invitation without a token of the network
 ([Invitations](admin/devices.md#invitations-without-a-token)). It operates in a terminal with 80 columns:
 then the inactive tabs show only their numbers, and the tables cut the last columns. Without colors (for example with
-`NO_COLOR`), each risk class and each state also has a text and a sign.
+`NO_COLOR`), each risk class and each state also has a text and a sign, and the active tab is in brackets (for
+example `[2 Devices]`).
 
 - The header bar shows the network, your login and roles, the remaining time of the session and of the step-up
   (`step-up none`: there is no valid step-up), and on the right the work that waits (for example
