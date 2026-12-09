@@ -60,6 +60,7 @@ func clientLeaf(name, prefix, usage string, st *clientCtx,
 		}
 	})
 	c.usage = usage
+	c.interspersed = true
 	return c
 }
 

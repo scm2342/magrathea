@@ -41,6 +41,9 @@ type command struct {
 	hidden bool // not in the completion
 	// raw: no flags; fs.Args() are the arguments as they are, also words that start with "-".
 	raw bool
+	// interspersed: flags can also follow the positional arguments (admin consent show <doc> -missing); a word that
+	// is not a flag of the command stays an argument (a value such as -1), and so do "-" and the words after "--".
+	interspersed bool
 	// after runs when the command chain ends (for example the cancel of a context that the function made).
 	after func()
 }
@@ -220,7 +223,7 @@ func (c *command) exec(path string, args []string, x cmdIO) int {
 		helpPath := path
 		// The help comes from exec (printHelp): -h prints it on stdout, a wrong flag on stderr.
 		fs.Usage = func() {}
-		if err := fs.Parse(args); err != nil {
+		if err := parseArgs(fs, args, cur.interspersed); err != nil {
 			if errors.Is(err, flag.ErrHelp) {
 				printHelp(cmds, helpPath, fs, x.stdout)
 				return 0
@@ -275,6 +278,48 @@ func (c *command) exec(path string, args []string, x cmdIO) int {
 		}
 	}
 	return 2
+}
+
+// parseArgs parses the flags of args; interspersed: also the flags after the positional arguments.
+func parseArgs(fs *flag.FlagSet, args []string, interspersed bool) error {
+	if !interspersed {
+		return fs.Parse(args)
+	}
+	var pos []string
+	for {
+		if err := fs.Parse(args); err != nil {
+			return err
+		}
+		rest := fs.Args()
+		if len(rest) == 0 {
+			break
+		}
+		if used := len(args) - len(rest); used > 0 && args[used-1] == "--" {
+			pos = append(pos, rest...) // the words after "--"
+			break
+		}
+		pos = append(pos, rest[0])
+		args = rest[1:]
+		// The next words up to a flag of the command are arguments too (a value such as -1).
+		for len(args) > 0 && !isFlagOf(fs, args[0]) {
+			pos = append(pos, args[0])
+			args = args[1:]
+		}
+	}
+	return fs.Parse(append([]string{"--"}, pos...))
+}
+
+// isFlagOf reports whether word is a flag of fs (or -h, -help, or "--").
+func isFlagOf(fs *flag.FlagSet, word string) bool {
+	if word == "--" {
+		return true
+	}
+	if len(word) < 2 || word[0] != '-' {
+		return false
+	}
+	name := strings.TrimPrefix(strings.TrimPrefix(word, "-"), "-")
+	name, _, _ = strings.Cut(name, "=")
+	return name == "h" || name == "help" || fs.Lookup(name) != nil
 }
 
 // helpRequested reports whether the words that a command reads itself (after its subcommand word, for example
