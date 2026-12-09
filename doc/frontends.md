@@ -279,8 +279,9 @@ there are no notifications.
 | With an amber "!" | something needs your attention (for example "log in on this device"; the menu says what) |
 
 - The tooltip and the first line of the menu say the state in words. The menu has the items that need attention
-  (a click opens their page), "Open Magrathea" (the web GUI), "Notifications…", the exit node (as `magrathea exit
-  use`; it needs the settings group), "Reconnect all tunnels" (as `magrathea tunnel close -all`), "Log in", for
+  (a click opens their page), "Open Magrathea" (the web GUI), "Notifications…", "Exit node" (as `magrathea exit
+  use`; it needs the settings group; on Linux always in the menu, with "No exit node is offered" when the network
+  offers none), "Reconnect all tunnels" (as `magrathea tunnel close -all`), "Log in", for
   admins "Changes", and "Quit the tray" (only the tray stops, not the agent).
 - Notifications: the connection is lost (after 60 seconds) or back; only the bootstrap certificate is in use; the
   server nodes refuse new certificates; the confirmation of the device is due in 14 days; an update is necessary;

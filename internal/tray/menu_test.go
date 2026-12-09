@@ -1,6 +1,8 @@
 package tray
 
 import (
+	"runtime"
+	"slices"
 	"testing"
 	"time"
 
@@ -189,5 +191,35 @@ func TestFirstMenuBeforeRegister(t *testing.T) {
 	}
 	if rev2, first := b.setMenu(View{Title: "Connected"}, false); first || rev2 <= rev {
 		t.Errorf("the second menu: first %v, revision %d", first, rev2)
+	}
+}
+
+// TestExitItemStable (the owner, 2026-12-09: no exit nodes in the tray after a restart of the agent): on Linux the item
+// "Exit node" is always in the menu, so the structure of the menu does not change when the offer arrives later; a host
+// that read the menu once reads the entries again when the submenu opens (AboutToShow).
+func TestExitItemStable(t *testing.T) {
+	if runtime.GOOS == "darwin" {
+		t.Skip("macOS has no exit node")
+	}
+	empty := Menu(View{Title: "Connected"}, false)
+	exit, ok := empty.Find(30)
+	if !ok || !exit.Enabled || len(exit.Children) != 1 || exit.Children[0].Enabled ||
+		exit.Children[0].Label != "No exit node is offered" {
+		t.Fatalf("the exit node without an offer: %+v", exit)
+	}
+	full := Menu(View{Title: "Connected", ExitNodes: []string{"grumbrecht"}}, false)
+	ids := func(m MenuItem) (out []int32) {
+		for _, c := range m.Children {
+			out = append(out, c.ID)
+		}
+		return out
+	}
+	if !slices.Equal(ids(empty), ids(full)) {
+		t.Errorf("the top level changes with the offer: %v and %v", ids(empty), ids(full))
+	}
+	b := &Bus{}
+	b.setMenu(View{Title: "Connected"}, false)
+	if update, _ := (*dbusMenu)(b).AboutToShow(30); !update {
+		t.Error("AboutToShow of the exit node: no update")
 	}
 }

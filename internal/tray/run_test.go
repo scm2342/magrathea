@@ -261,3 +261,56 @@ func TestEndDebugText(t *testing.T) {
 	cancel()
 	<-done
 }
+
+// TestRunWaitsForStatus (the owner, 2026-12-09): the first icon and menu wait for the first status of the agent (the
+// admin data can come first): a tray host reads the menu at the registration. Without an answer of the agent, the icon
+// comes after FirstShowWait.
+func TestRunWaitsForStatus(t *testing.T) {
+	b := &fakeBackend{st: connected(), watch: true, changed: make(chan struct{}, 1), watchErr: errors.New("hold")}
+	release := make(chan struct{})
+	slow := &slowWatch{fakeBackend: b, release: release}
+	ui := &fakeUI{}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	go func() {
+		_ = Run(ctx, slow, ui, make(chan Action), Options{Prefs: func() Prefs { return Prefs{} }, Open: func(string) {},
+			FirstShowWait: time.Minute})
+	}()
+	time.Sleep(200 * time.Millisecond) // the admin data is there; the status is not
+	ui.mu.Lock()
+	n := len(ui.views)
+	ui.mu.Unlock()
+	if n != 0 {
+		t.Fatalf("%d views before the first status", n)
+	}
+	close(release)
+	waitFor(t, "the first view with the status", func() bool { v, _ := ui.last(); return v.IconName() == "connected" })
+	ui.mu.Lock()
+	first := ui.views[0]
+	ui.mu.Unlock()
+	if first.IconName() != "connected" {
+		t.Errorf("the first view: %s", first.IconName())
+	}
+}
+
+// slowWatch answers the first Watch only after release.
+type slowWatch struct {
+	*fakeBackend
+	release chan struct{}
+}
+
+func (s *slowWatch) Watch(ctx context.Context, known string, d time.Duration) (*localv1.GetStatusResponse, string, error) {
+	select {
+	case <-s.release:
+	case <-ctx.Done():
+		return nil, "", ctx.Err()
+	}
+	s.fakeBackend.mu.Lock()
+	st := s.fakeBackend.st
+	s.fakeBackend.mu.Unlock()
+	if known != "" {
+		<-ctx.Done()
+		return nil, "", ctx.Err()
+	}
+	return st, "h1", nil
+}
