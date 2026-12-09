@@ -1671,12 +1671,17 @@ into 0.40 on `main` (§6). Decision by the agent (auto mode, SR-2026-12-09b), qu
   agent compares them too. Tests: a route with new networks is a new version and is not offered. Done:
   sign.v1.Carrier.networks (the networks of each route, canonical); the text names them; CarrierHasRoute in the
   compiler, the issuance, the server and the agent. Tests: TestS224CarrierNetworks, TestGrantViewNetworks.
-- [ ] S-225 (medium, P-AUTHZ, A6): the withdrawal of a carrier grant or of the locked settings needs the list of a
-  node in each frontend (S-190 again). Fix: the CLI and the web GUI withdraw the local copy by its type without a
-  node. Tests: the withdrawal without a node.
-- [ ] S-226 (medium, P-ACC, A2, A6): a withdrawal whose report fails is not sent again; the state keeps the
-  acceptance (the node offers a route that the device no longer carries). Fix: the agent keeps the withdrawals that
-  wait and sends them again. Tests: the report fails, then succeeds.
+- [x] S-225 (medium, P-AUTHZ, A6): the withdrawal of a carrier grant or of the locked settings needs the list of a node
+  in each frontend (S-190 again). Fix: the CLI and the web GUI withdraw the local copy by its type without a node.
+  Tests: the withdrawal without a node. Done: the agent takes the type as the ID of a withdrawal; magrathea consent
+  withdraw carrier|locked-settings without ListGrants; the web GUI page offers the withdrawal by the type when no node
+  answers (the Android list still needs a node; the debug grant has its own button). Tests:
+  TestDeviceGrantWithdrawWithoutNode, TestGrantPageWithoutNode.
+- [x] S-226 (medium, P-ACC, A2, A6): a withdrawal whose report fails is not sent again; the state keeps the acceptance
+  (the node offers a route that the device no longer carries). Fix: the agent keeps the withdrawals that wait and sends
+  them again. Tests: the report fails, then succeeds. Done: State.GrantReports keeps a signed withdrawal whose report
+  failed; retryGrantReports at each step of the loop (a refusal of a node drops it). Tests:
+  TestDeviceGrantWithdrawWithoutNode.
 - [ ] S-227 (low, P-DOC): the polkit action `grant`, its text and the docs name only the debug grant. Fix: the texts.
 - [ ] S-228 (medium, P-DOC): `admin.GuardOf` finds the guard by the word "break-glass" in a warning (also the warning
   of `SetRoot`), and the proposal of a direct change does not show it. Fix: the review has the guard in its own field

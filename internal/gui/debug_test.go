@@ -2,6 +2,7 @@ package gui
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -92,6 +93,9 @@ func TestDebugMode(t *testing.T) {
 }
 
 func (f *fake) LocalGrants(context.Context) ([]*localv1.LocalGrant, error) {
+	if f.grantsDown {
+		return nil, errors.New("no server node answered")
+	}
 	gs := []*localv1.LocalGrant{{DocumentId: "doc_1", Version: 2, Hash: []byte{0xab, 0xcd}, Title: "Help desk",
 		Text: "<b>not bold</b>\nWith this grant, …"}}
 	if f.carrier {
@@ -154,5 +158,20 @@ func TestDebugGrantPage(t *testing.T) {
 		if !strings.Contains(body, want) {
 			t.Errorf("This device has no %q", want)
 		}
+	}
+}
+
+// TestGrantPageWithoutNode (S-225): without a node, the page offers the withdrawal of the local copies by their type.
+func TestGrantPageWithoutNode(t *testing.T) {
+	e := newEnv(t)
+	e.login()
+	e.f.grantsDown = true
+	body := e.req("GET", "/device/grant", nil, nil).Body.String()
+	if !strings.Contains(body, `name="id" value="carrier"`) || !strings.Contains(body, "Withdraw the locked settings") {
+		t.Fatalf("the page without a node: %s", body)
+	}
+	e.req("POST", "/device/grant", url.Values{"id": {"carrier"}, "hash": {""}, "action": {"withdraw"}}, nil)
+	if !e.f.called("grant carrier  false") {
+		t.Errorf("calls: %v", e.f.calls)
 	}
 }

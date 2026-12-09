@@ -98,7 +98,8 @@ func grantWords(g *localv1.LocalGrant) string {
 // grantPage is the page "Debug grant" (release 0.40, plan 47 §6.1): the grant of the network for this device, its
 // text as a text node, and accept or withdraw.
 type grantPage struct {
-	Grants []grantRow
+	Grants  []grantRow
+	Offline bool // the list of a node failed: the withdrawal by the type (S-225)
 }
 
 type grantRow struct {
@@ -127,10 +128,11 @@ func (s *Server) grantRoutes(mux *http.ServeMux) {
 func (s *Server) grantPageGet(w http.ResponseWriter, r *http.Request) {
 	d := s.base(r, "device", "Grants of this device")
 	var gs []*localv1.LocalGrant
-	if err := s.do(r, func(ctx context.Context) (err error) { gs, err = s.b.LocalGrants(ctx); return err }); err != nil {
-		d.Error = joinErr(d.Error, "debug grant: "+err.Error())
-	}
 	p := &grantPage{}
+	if err := s.do(r, func(ctx context.Context) (err error) { gs, err = s.b.LocalGrants(ctx); return err }); err != nil {
+		d.Error = joinErr(d.Error, "grants: "+err.Error())
+		p.Offline = true // S-225: the withdrawal of the local copies by their type, without a node
+	}
 	for _, g := range gs {
 		typ := g.GetType()
 		if typ == "" {

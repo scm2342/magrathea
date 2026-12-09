@@ -77,6 +77,7 @@ type fake struct {
 	guarded       bool                   // chg_1 waits for break-glass (a managed scope); an approval keeps it proposed
 	carrier       bool                   // LocalGrants has a carrier grant of this device (plan 47 §6.2)
 	approvalCode  bool                   // the network requires the attestation device-approval (plan 47 §7.5)
+	grantsDown    bool                   // LocalGrants fails: no node answers (S-225)
 }
 
 // older is the answer of a server node of release 0.20 to a newer call (admin.ErrOlderServer).

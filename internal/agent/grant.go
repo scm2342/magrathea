@@ -16,6 +16,7 @@ import (
 	"strconv"
 
 	"connectrpc.com/connect"
+	"google.golang.org/protobuf/proto"
 
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	"github.com/scm2342/magrathea/gen/magrathea/api/v1/apiv1connect"
@@ -345,11 +346,61 @@ func (a *Agent) recordGrant(ctx context.Context, docID string, hash []byte, user
 	if err != nil {
 		return 0, err
 	}
+	err = a.sendGrantRecord(ctx, signed)
+	if err != nil && action == "withdraw" {
+		// S-226 (SR-2026-12-09b): the withdrawal is local already; its report waits and goes again with the next step.
+		a.mu.Lock()
+		raw, _ := proto.Marshal(signed)
+		a.state.GrantReports = append(a.state.GrantReports, raw)
+		a.mu.Unlock()
+		if serr := a.saveState(); serr != nil {
+			a.log.Warn("grant: save the report that waits", "error", serr)
+		}
+	}
+	return t, err
+}
+
+// sendGrantRecord sends a signed acceptance or withdrawal to a node (RECORD_GRANT).
+func (a *Agent) sendGrantRecord(ctx context.Context, signed *signv1.Signed) error {
 	c := a.newClient()
-	return t, c.agentCall(ctx, func(ctx context.Context, s apiv1connect.AgentServiceClient) error {
+	return c.agentCall(ctx, func(ctx context.Context, s apiv1connect.AgentServiceClient) error {
 		_, err := s.RecordGrant(ctx, connect.NewRequest(&apiv1.RecordGrantRequest{Acceptance: signed}))
 		return err
 	})
+}
+
+// retryGrantReports sends the withdrawals whose report failed (S-226), in their order; it stops at the first error.
+// A record that a node refuses (for example, a newer record exists) is dropped: the state machine decided.
+func (a *Agent) retryGrantReports(ctx context.Context) {
+	for {
+		a.mu.RLock()
+		if a.state == nil || len(a.state.GrantReports) == 0 {
+			a.mu.RUnlock()
+			return
+		}
+		raw := a.state.GrantReports[0]
+		a.mu.RUnlock()
+		signed := &signv1.Signed{}
+		err := proto.Unmarshal(raw, signed)
+		if err == nil {
+			err = a.sendGrantRecord(ctx, signed)
+			if err != nil && connect.CodeOf(err) == connect.CodeUnavailable {
+				return // no node: the next step
+			}
+			if err != nil {
+				a.log.Warn("grant: a node refused a withdrawal that waited; it is dropped", "error", err)
+			}
+		}
+		a.mu.Lock()
+		if len(a.state.GrantReports) > 0 {
+			a.state.GrantReports = a.state.GrantReports[1:]
+		}
+		a.mu.Unlock()
+		if err := a.saveState(); err != nil {
+			a.log.Warn("grant: save the reports", "error", err)
+			return
+		}
+	}
 }
 
 func (l *localService) ListGrants(ctx context.Context, _ *connect.Request[localv1.ListGrantsRequest]) (*connect.Response[localv1.ListGrantsResponse], error) {

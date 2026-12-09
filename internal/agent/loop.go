@@ -163,6 +163,7 @@ func (a *Agent) configStep(ctx context.Context, c *client, wait time.Duration) e
 	if err := a.retryPending(ctx, c); err != nil {
 		return err
 	}
+	a.retryGrantReports(ctx) // S-226: the withdrawals that wait
 	a.checkManifests(ctx, c)
 	if a.pending != nil && wait > agreeRetry {
 		wait = agreeRetry // ask the other nodes again soon (ADR-0043)

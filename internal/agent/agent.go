@@ -87,6 +87,8 @@ type State struct {
 	// Carrier and Locked are the device grants that this device accepted (release 0.40, plan 47 §6.2, §6.3).
 	Carrier *DeviceGrantCopy `json:"carrier,omitempty"`
 	Locked  *DeviceGrantCopy `json:"locked_settings,omitempty"`
+	// GrantReports are the signed withdrawals of a grant whose report to a node failed (S-226): sent again.
+	GrantReports [][]byte `json:"grant_reports,omitempty"`
 }
 
 // Options configure the agent.

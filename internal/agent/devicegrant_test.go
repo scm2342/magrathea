@@ -1,11 +1,13 @@
 package agent
 
 import (
+	"context"
 	"testing"
 
 	"google.golang.org/protobuf/proto"
 
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 )
 
@@ -60,5 +62,38 @@ func TestGrantViewNetworks(t *testing.T) {
 	b.GatewayRoutes[0].Cidrs = []string{"10.1.0.0/16"}
 	if v := a.grantView(b); len(v.GetGatewayRoutes()) != 0 {
 		t.Fatal("other networks of the route run without an acceptance")
+	}
+}
+
+// TestDeviceGrantWithdrawWithoutNode (S-225, S-226): the withdrawal of a carrier grant by its type needs no node; its
+// report waits in the state and is sent again.
+func TestDeviceGrantWithdrawWithoutNode(t *testing.T) {
+	n := startNode(t)
+	dir := t.TempDir()
+	ctx := context.Background()
+	if _, err := newAgent(dir, nil).Join(ctx, n.joinText, "laptop", "linux", func(Confirmation) bool { return true }); err != nil {
+		t.Fatal(err)
+	}
+	a := newAgent(dir, nil)
+	if err := a.Load(); err != nil {
+		t.Fatal(err)
+	}
+	raw, _ := proto.Marshal(&signv1.Carrier{Routes: []string{"lab"}})
+	a.state.Carrier = &DeviceGrantCopy{DocumentID: "doc_c", Hash: []byte{1}, Content: raw, UserID: "usr_1"}
+	n.stop()
+	n.stop = func() {}
+	err := a.SetGrant(ctx, &localv1.SetGrantRequest{DocumentId: "carrier"})
+	if a.state.Carrier != nil {
+		t.Fatalf("the copy stays without a node (%v)", err)
+	}
+	if len(a.state.GrantReports) != 1 {
+		t.Fatalf("the report does not wait: %d", len(a.state.GrantReports))
+	}
+	if b := New(Options{Dir: dir, Log: quiet, DeadMan: -1}); b.Load() != nil || b.state.Carrier != nil || len(b.state.GrantReports) != 1 {
+		t.Error("the withdrawal and its report are not in the saved state")
+	}
+	a.retryGrantReports(ctx) // still no node: the report keeps waiting
+	if len(a.state.GrantReports) != 1 {
+		t.Fatalf("the report was dropped without a node: %d", len(a.state.GrantReports))
 	}
 }

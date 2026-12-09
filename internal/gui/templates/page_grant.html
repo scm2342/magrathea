@@ -5,7 +5,10 @@
 <h2 id="h-grant">Grants of this device</h2>
 <p class="dim">A grant permits something on this device that the network can not do without you. This device signs your
 acceptance with its key and applies only what you accepted. Accept and withdraw need your own password.</p>
-{{if not .Grants}}<p>The network has no grant for this device: only you turn on a debug session.</p>{{end}}
+{{if .Offline}}<p>No server node answered. You can still withdraw a grant of this device (its roles or locks end at once):</p>
+<form method="post" action="{{base}}/device/grant" class="inline local"><input type="hidden" name="id" value="carrier"><input type="hidden" name="hash" value=""><input type="hidden" name="action" value="withdraw"><button type="submit" class="secondary">Withdraw the carrier grant</button></form>
+<form method="post" action="{{base}}/device/grant" class="inline local"><input type="hidden" name="id" value="locked-settings"><input type="hidden" name="hash" value=""><input type="hidden" name="action" value="withdraw"><button type="submit" class="secondary">Withdraw the locked settings</button></form>
+{{else if not .Grants}}<p>The network has no grant for this device: only you turn on a debug session.</p>{{end}}
 {{range .Grants}}
 <h3>{{.Title}}</h3>
 <p class="dim">{{.Kind}}</p>

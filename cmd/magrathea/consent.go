@@ -537,6 +537,17 @@ func deviceGrantCommand(x cmdIO, socket, sub, typ, hash string, noPager bool) in
 	if err != nil {
 		return fail(fmt.Errorf("agent socket: %w (is the agent running?)", err))
 	}
+	if sub == "withdraw" { // S-225: the local copy by its type, without the list of a node
+		fmt.Fprintf(x.stdout, "Withdraw the %s grant of this device? Its roles or locks end at once. Type yes: ", typ)
+		if !readYes(x) {
+			return fail(errors.New("not withdrawn"))
+		}
+		if _, err := s.SetGrant(ctx, typ, nil, false); err != nil {
+			return fail(err)
+		}
+		fmt.Fprintln(x.stdout, "Withdrawn.")
+		return 0
+	}
 	gs, err := s.ListGrants(ctx)
 	if err != nil {
 		return fail(err)
@@ -566,11 +577,6 @@ func deviceGrantCommand(x cmdIO, socket, sub, typ, hash string, noPager bool) in
 			fmt.Fprintf(x.stdout, "This device did not accept this version (magrathea consent accept %s).\n", typ)
 		}
 		return 0
-	case sub == "withdraw":
-		fmt.Fprintf(x.stdout, "Withdraw the %s grant of this device? Its roles or locks end at once. Type yes: ", typ)
-		if !readYes(x) {
-			return fail(errors.New("not withdrawn"))
-		}
 	case len(g.GetHash()) == 0:
 		return fail(fmt.Errorf("this device has no roles or locks of the %s grant now", typ))
 	case hash != "":

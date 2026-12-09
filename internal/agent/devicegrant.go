@@ -141,10 +141,11 @@ func (a *Agent) acceptDeviceGrant(ctx context.Context, doc *apiv1.Document, hash
 func (a *Agent) withdrawDeviceGrant(ctx context.Context, id string) (bool, error) {
 	a.mu.Lock()
 	var cp *DeviceGrantCopy
+	// S-225 (SR-2026-12-09b): the type names the local copy too: the frontends withdraw without the list of a node.
 	switch {
-	case a.state.Carrier != nil && (id == a.state.Carrier.DocumentID):
+	case a.state.Carrier != nil && (id == a.state.Carrier.DocumentID || id == consent.TypeCarrier):
 		cp, a.state.Carrier = a.state.Carrier, nil
-	case a.state.Locked != nil && (id == a.state.Locked.DocumentID):
+	case a.state.Locked != nil && (id == a.state.Locked.DocumentID || id == consent.TypeLockedSettings):
 		cp, a.state.Locked = a.state.Locked, nil
 	}
 	a.mu.Unlock()
