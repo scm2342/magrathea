@@ -122,9 +122,9 @@ this start, and not after the GUI stopped (another app can not take the port and
 
 The layout: a navigation on the left with the groups "My device" (This device, Account), "Network"
 (Dashboard, Devices, Topology, Policy, DNS, Routes, Exit nodes), "People" (Users, Groups, Profiles and tokens),
-"Security" (Changes, Certificates, Audit) and "Advanced" (Settings, Configuration, Advanced, Debug). The navigation
-shows only the pages of your roles. On a screen narrower than approximately 800 pixels, the navigation is a list above
-the page. The header shows the network, your login and roles, the end of the session and of the step-up ("no
+"Security" (Changes, Certificates, Audit) and "Advanced" (Client settings, Configuration, Advanced, Debug). The
+navigation shows only the pages of your roles. On a screen narrower than approximately 800 pixels, the navigation
+is a list above the page. The header shows the network, your login and roles, the end of the session and of the step-up ("no
 step-up" when there is none), and the badge with the work that waits: the pending devices and the proposals that
 wait for you. The colors follow the light or dark mode of the system. A state and a risk class show as a word and as
 a color. Each page has the link "Skip to the content" for the keyboard.
@@ -199,8 +199,8 @@ The pages:
     account", as `magrathea admin user create`, `user roles` and `user idp` (refer to
     [Users](admin/users.md)). Then invite the user with a join token for
     the user.
-  - **Settings**: the client settings of all layers; "Set a setting" (the layer, the profile, group or device, the
-    priority of a group, the setting from the catalogue, the value, the override rule) and, under "Actions", change
+  - **Client settings**: the client settings of all layers; "Set a setting" (the layer, the profile, group or device,
+    the priority of a group, the setting from the catalogue, the value, the override rule) and, under "Actions", change
     or remove an entry, as `magrathea admin setting set|clear`. "The effective settings of a device" shows the
     values of one device with their source and the conflicts, as `setting list -device` (refer to
     [Client settings](admin/client-settings.md)).
