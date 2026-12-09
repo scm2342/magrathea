@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"reflect"
 	"sync"
 
 	"github.com/godbus/dbus/v5"
@@ -48,8 +49,13 @@ type Bus struct {
 	menu     MenuItem
 	revision uint32
 	shown    bool // the first menu is set: the icon registers only then
-	onAction func(Action)
-	notified map[uint32]string // the notification ID -> the page of its click
+	// The icon, the tooltip and the status that the host has (U07: the signals only on a change).
+	iconSet    bool
+	lastIcon   string
+	lastTip    toolTip
+	lastStatus string
+	onAction   func(Action)
+	notified   map[uint32]string // the notification ID -> the page of its click
 }
 
 // NewBus connects to the session bus and exports the icon and the menu. The icon registers with the
@@ -180,12 +186,9 @@ func (b *Bus) signals(ch chan *dbus.Signal) {
 	}
 }
 
-// Show sets the icon, the tooltip and the menu of the view.
+// Show sets the icon, the tooltip and the menu of the view. The loop calls it at each step, also without a change: the
+// signals go out only for a change (U07: some hosts close an open menu or submenu on LayoutUpdated).
 func (b *Bus) Show(v View, admin bool) error {
-	icon, err := Pixmaps(v.IconName())
-	if err != nil {
-		return err
-	}
 	text := ""
 	for i, c := range append(v.Attention, v.Info...) {
 		if i > 0 {
@@ -197,18 +200,27 @@ func (b *Bus) Show(v View, admin bool) error {
 	if len(v.Attention) > 0 {
 		status = "NeedsAttention"
 	}
-	b.props.SetMust(sniIface, "IconPixmap", icon)
-	b.props.SetMust(sniIface, "AttentionIconPixmap", icon)
-	b.props.SetMust(sniIface, "ToolTip", toolTip{Title: "Magrathea: " + v.Title, Text: text})
-	b.props.SetMust(sniIface, "Status", status)
-	// The signals of StatusNotifierItem (the hosts read the properties again).
-	_ = b.conn.Emit(sniPath, sniIface+".NewIcon")
-	_ = b.conn.Emit(sniPath, sniIface+".NewAttentionIcon")
-	_ = b.conn.Emit(sniPath, sniIface+".NewToolTip")
-	_ = b.conn.Emit(sniPath, sniIface+".NewStatus", status)
-	rev, first := b.setMenu(v, admin)
-	if err := b.conn.Emit(menuPath, menuIface+".LayoutUpdated", rev, int32(0)); err != nil {
-		return err
+	tip := toolTip{Title: "Magrathea: " + v.Title, Text: text}
+	if b.iconChanged(v.IconName(), tip, status) {
+		icon, err := Pixmaps(v.IconName())
+		if err != nil {
+			return err
+		}
+		b.props.SetMust(sniIface, "IconPixmap", icon)
+		b.props.SetMust(sniIface, "AttentionIconPixmap", icon)
+		b.props.SetMust(sniIface, "ToolTip", tip)
+		b.props.SetMust(sniIface, "Status", status)
+		// The signals of StatusNotifierItem (the hosts read the properties again).
+		_ = b.conn.Emit(sniPath, sniIface+".NewIcon")
+		_ = b.conn.Emit(sniPath, sniIface+".NewAttentionIcon")
+		_ = b.conn.Emit(sniPath, sniIface+".NewToolTip")
+		_ = b.conn.Emit(sniPath, sniIface+".NewStatus", status)
+	}
+	rev, changed, first := b.setMenu(v, admin)
+	if changed {
+		if err := b.conn.Emit(menuPath, menuIface+".LayoutUpdated", rev, int32(0)); err != nil {
+			return err
+		}
 	}
 	if first {
 		_ = b.Register() // without a watcher: only the notifications (NewBus reported it)
@@ -216,15 +228,32 @@ func (b *Bus) Show(v View, admin bool) error {
 	return nil
 }
 
-// setMenu sets the menu of v and returns its revision, and whether it is the first menu (then the icon registers).
-func (b *Bus) setMenu(v View, admin bool) (uint32, bool) {
+// iconChanged records the icon, the tooltip and the status, and reports whether they changed (the first time: yes).
+func (b *Bus) iconChanged(icon string, tip toolTip, status string) bool {
 	b.mu.Lock()
 	defer b.mu.Unlock()
-	b.menu = Menu(v, admin)
-	b.revision++
+	if b.iconSet && b.lastIcon == icon && b.lastStatus == status && b.lastTip.Title == tip.Title &&
+		b.lastTip.Text == tip.Text {
+		return false
+	}
+	b.iconSet, b.lastIcon, b.lastTip, b.lastStatus = true, icon, tip, status
+	return true
+}
+
+// setMenu sets the menu of v and returns its revision, whether the menu changed (the first menu: yes), and whether it
+// is the first menu (then the icon registers).
+func (b *Bus) setMenu(v View, admin bool) (uint32, bool, bool) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	m := Menu(v, admin)
 	first := !b.shown
+	if !first && reflect.DeepEqual(m, b.menu) {
+		return b.revision, false, false
+	}
+	b.menu = m
+	b.revision++
 	b.shown = true
-	return b.revision, first
+	return b.revision, true, first
 }
 
 // Notify shows a notification; a click opens its page.

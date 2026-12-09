@@ -182,14 +182,14 @@ func TestFirstMenuBeforeRegister(t *testing.T) {
 	if b.menu.Children != nil {
 		t.Fatal("a menu before the first Show")
 	}
-	rev, first := b.setMenu(View{Title: "Connected", ExitNodes: []string{"grumbrecht"}}, false)
+	rev, _, first := b.setMenu(View{Title: "Connected", ExitNodes: []string{"grumbrecht"}}, false)
 	if !first || rev == 0 {
 		t.Errorf("the first menu: first %v, revision %d", first, rev)
 	}
 	if e, ok := b.menu.Find(30); !ok || len(e.Children) != 3 {
 		t.Errorf("the exit node in the first menu: %+v", e)
 	}
-	if rev2, first := b.setMenu(View{Title: "Connected"}, false); first || rev2 <= rev {
+	if rev2, _, first := b.setMenu(View{Title: "Connected"}, false); first || rev2 <= rev {
 		t.Errorf("the second menu: first %v, revision %d", first, rev2)
 	}
 }
@@ -307,4 +307,36 @@ func TestMenuOrder(t *testing.T) {
 		}
 	}
 	walk(m)
+}
+
+// TestShowWithoutChange (U07): the loop shows the view at each step (each minute, and after each answer of the admin
+// data). Without a change of the menu, the revision stays and no LayoutUpdated goes out (some hosts close an open
+// submenu on it); without a change of the icon, the tooltip and the status, no signal of the icon goes out.
+func TestShowWithoutChange(t *testing.T) {
+	b := &Bus{}
+	v := View{Title: "Connected", ExitNodes: []string{"gw1"}, ExitChoice: "gw1"}
+	rev, changed, first := b.setMenu(v, false)
+	if !changed || !first {
+		t.Fatalf("the first menu: changed %v, first %v", changed, first)
+	}
+	if rev2, changed, _ := b.setMenu(v, false); changed || rev2 != rev {
+		t.Errorf("the same view: changed %v, revision %d after %d", changed, rev2, rev)
+	}
+	v.ExitChoice = ""
+	if rev3, changed, _ := b.setMenu(v, false); !changed || rev3 <= rev {
+		t.Errorf("another radio item: changed %v, revision %d after %d", changed, rev3, rev)
+	}
+	tip := toolTip{Title: "Magrathea: Connected"}
+	if !b.iconChanged("connected", tip, "Active") {
+		t.Error("the first icon: no change")
+	}
+	if b.iconChanged("connected", tip, "Active") {
+		t.Error("the same icon: a change")
+	}
+	if !b.iconChanged("connected", toolTip{Title: "Magrathea: Connected", Text: "A line"}, "Active") {
+		t.Error("another tooltip: no change")
+	}
+	if !b.iconChanged("connected-warn", toolTip{Title: "Magrathea: Connected", Text: "A line"}, "NeedsAttention") {
+		t.Error("another icon: no change")
+	}
 }
