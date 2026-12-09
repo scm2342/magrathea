@@ -184,3 +184,15 @@ func TestConnectionFirst(t *testing.T) {
 	keys(t, m, "C")
 	wantScreen(t, m, "Connection: ○ disconnected", "(C: connect)")
 }
+
+// TestRecommendationText: the recommendations have no internal references (question numbers, finding IDs).
+func TestRecommendationText(t *testing.T) {
+	f := adminFake(t)
+	f.who.RecommendEachChange, f.who.RecommendPasskeyStepUp = true, true
+	m := loggedIn(t, f)
+	run(t, m, tea.WindowSizeMsg{Width: 120, Height: 80})
+	keys(t, m, "1")
+	wantScreen(t, m, "Each owner and admin has a passkey.", "step-up-critical webauthn",
+		"This network has two or more owners and admins.", "step-up-each-change on")
+	dontWantScreen(t, m, "(question 133)", "(S-03)")
+}
