@@ -94,11 +94,9 @@ func conditions(s Snapshot, now time.Time) []Condition {
 	var out []Condition
 	st := s.Status
 	if st == nil {
-		why := "the agent of this device does not answer"
-		if s.StatusErr != "" {
-			why += " (" + s.StatusErr + ")"
-		}
-		return []Condition{{"connection", "Not connected: " + why, "device", true}}
+		// U05: a fixed text with the next step; the error of the socket goes to the log (Run).
+		return []Condition{{"connection", "Not connected: the Magrathea agent does not answer. Start it (Linux with " +
+			"systemd: sudo systemctl start magrathea-agent)", "device", true}}
 	}
 	if st.GetDisconnectedMs() > 0 {
 		// ADR-0066: the user disconnected the device: no "connection lost" (the title and the menu say it).
@@ -185,9 +183,43 @@ func plural(n int, one, more string) string {
 }
 
 // Notification is a notification of the desktop: no secrets and no names of other users (the lock screen can show
-// it); a click opens the page.
+// it); a click opens the page. The next notification of the same key replaces it (U10).
 type Notification struct {
 	Key, Title, Body, Page string
+	Urgency                byte // 0 low, 1 normal, 2 critical (the hint of org.freedesktop.Notifications)
+	Close                  bool // the condition of the key ended: close its notification (no text)
+}
+
+// titles are the titles of the notifications of the conditions (U05): the title says the event.
+var titles = map[string]string{
+	"connection": "Magrathea: connection lost",
+	"bootstrap":  "Magrathea: only the bootstrap certificate",
+	"renewal":    "Magrathea: log in on this device",
+	"confirm":    "Magrathea: log in on this device",
+	"documents":  "Magrathea: a document waits",
+	"debug":      "Magrathea: debug session started",
+	"update":     "Magrathea: update necessary",
+	"config":     "Magrathea: configuration rolled back",
+	"manifest":   "Magrathea: old list of server nodes",
+	"exit":       "Magrathea: exit node not reachable",
+	"relay":      "Magrathea: a tunnel through a relay",
+	"proposals":  "Magrathea: approvals wait for you",
+	"session":    "Magrathea: the session ends",
+}
+
+func notifyTitle(key string) string {
+	if t, ok := titles[key]; ok {
+		return t
+	}
+	return "Magrathea"
+}
+
+// urgency of a condition (U10): critical for a lost connection and for refused certificates.
+func urgency(key string) byte {
+	if key == "connection" || key == "renewal" {
+		return 2
+	}
+	return 1
 }
 
 // View is the state for the icon, the tooltip and the menu.
@@ -239,8 +271,12 @@ func (t *Tracker) Step(s Snapshot, prefs Prefs, now time.Time) (View, []Notifica
 	if s.Status == nil && s.Refused {
 		// Plan 42 step e: the package starts the tray for each desktop user; a user without the right is not an
 		// error of the device: no warning sign and no notification.
+		var out []Notification
+		for key := range t.active {
+			out = append(out, Notification{Key: key, Close: true})
+		}
 		t.active, t.notified, t.lostSince = map[string]Condition{}, map[string]time.Time{}, time.Time{}
-		return View{Refused: true, Title: "This user may not use Magrathea on this computer: ask the admin of this computer"}, nil
+		return View{Refused: true, Title: "This user may not use Magrathea on this computer: ask the admin of this computer"}, out
 	}
 	conds := conditions(s, now)
 	v := View{Connected: Connected(s.Status), UserDisconnected: s.Status.GetDisconnectedMs() > 0}
@@ -287,8 +323,10 @@ func (t *Tracker) Step(s Snapshot, prefs Prefs, now time.Time) (View, []Notifica
 		}
 	} else {
 		if _, was := t.active["connection"]; was && prefs.On("connection") {
-			out = append(out, Notification{"connection", "Magrathea: connected again", "The connection to the network is back.",
-				"device"})
+			// It replaces the notification of the lost connection (the same key).
+			out = append(out, Notification{Key: "connection", Title: "Magrathea: connected again",
+				Body: "The connection to the network is back.", Page: "device", Urgency: 1})
+			delete(t.active, "connection") // no close
 		}
 		t.lostSince = time.Time{}
 	}
@@ -296,8 +334,16 @@ func (t *Tracker) Step(s Snapshot, prefs Prefs, now time.Time) (View, []Notifica
 		old, was := t.active[key]
 		again := (key == "confirm" || key == "documents") && now.Sub(t.notified[key]) >= 24*time.Hour
 		if (!was || old.Text != c.Text || again) && prefs.On(key) {
-			out = append(out, Notification{key, "Magrathea", c.Text, c.Page})
+			out = append(out, Notification{Key: key, Title: notifyTitle(key), Body: c.Text, Page: c.Page,
+				Urgency: urgency(key)})
 			t.notified[key] = now
+		}
+	}
+	// U10: the notification of a condition that ended closes (a resolved state does not stay in the list).
+	for key := range t.active {
+		if _, ok := cur[key]; !ok {
+			out = append(out, Notification{Key: key, Close: true})
+			delete(t.notified, key)
 		}
 	}
 	t.active = cur

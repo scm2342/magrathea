@@ -56,6 +56,7 @@ type Bus struct {
 	lastStatus string
 	onAction   func(Action)
 	notified   map[uint32]string // the notification ID -> the page of its click
+	keyIDs     map[string]uint32 // the key -> the ID of its last notification (U10: replaces_id, the close)
 }
 
 // NewBus connects to the session bus and exports the icon and the menu. The icon registers with the
@@ -68,7 +69,7 @@ func NewBus(onAction func(Action)) (*Bus, error) {
 	if err != nil {
 		return nil, fmt.Errorf("tray: the session bus: %w", err)
 	}
-	b := &Bus{conn: conn, onAction: onAction, notified: map[uint32]string{}, revision: 1,
+	b := &Bus{conn: conn, onAction: onAction, notified: map[uint32]string{}, keyIDs: map[string]uint32{}, revision: 1,
 		name: fmt.Sprintf("org.kde.StatusNotifierItem-%d-1", os.Getpid())}
 	icon, err := Pixmaps("disconnected")
 	if err != nil {
@@ -136,6 +137,7 @@ func NewBus(onAction func(Action)) (*Bus, error) {
 	}
 	// The clicks of the notifications, and a StatusNotifierWatcher that starts later (register again).
 	_ = conn.AddMatchSignal(dbus.WithMatchInterface(notifyName), dbus.WithMatchMember("ActionInvoked"))
+	_ = conn.AddMatchSignal(dbus.WithMatchInterface(notifyName), dbus.WithMatchMember("NotificationClosed"))
 	_ = conn.AddMatchSignal(dbus.WithMatchInterface("org.freedesktop.DBus"), dbus.WithMatchMember("NameOwnerChanged"),
 		dbus.WithMatchArg(0, "org.kde.StatusNotifierWatcher"))
 	ch := make(chan *dbus.Signal, 8)
@@ -170,6 +172,15 @@ func (b *Bus) signals(ch chan *dbus.Signal) {
 			b.mu.Unlock()
 			if owner, _ := s.Body[2].(string); owner != "" && shown {
 				_ = b.Register()
+			}
+			continue
+		}
+		if s.Name == notifyName+".NotificationClosed" && len(s.Body) == 2 {
+			// Only a close by the user (2) or by the tray (3): an expired one (1) can stay in the list of the
+			// desktop, and a click on it still opens its page.
+			id, _ := s.Body[0].(uint32)
+			if reason, _ := s.Body[1].(uint32); reason == 2 || reason == 3 {
+				b.closed(id)
 			}
 			continue
 		}
@@ -256,18 +267,78 @@ func (b *Bus) setMenu(v View, admin bool) (uint32, bool, bool) {
 	return b.revision, true, first
 }
 
-// Notify shows a notification; a click opens its page.
+// Notify shows a notification; a click opens its page. It replaces the last notification of the same key, and
+// n.Close closes it (U10).
 func (b *Bus) Notify(n Notification) error {
+	obj := b.conn.Object(notifyName, notifyPath)
+	if n.Close {
+		if id, ok := b.forget(n.Key); ok {
+			return obj.Call(notifyName+".CloseNotification", 0, id).Err
+		}
+		return nil
+	}
+	actions := []string{}
+	if n.Page != "" {
+		actions = []string{"default", "Open"}
+	}
+	replaced := b.replaces(n.Key)
 	var id uint32
-	err := b.conn.Object(notifyName, notifyPath).Call(notifyName+".Notify", 0, "Magrathea", uint32(0), "",
-		n.Title, n.Body, []string{"default", "Open"}, map[string]dbus.Variant{}, int32(-1)).Store(&id)
+	err := obj.Call(notifyName+".Notify", 0, "Magrathea", replaced, "", n.Title, n.Body, actions, notifyHints(n),
+		int32(-1)).Store(&id)
 	if err != nil {
 		return err
 	}
-	b.mu.Lock()
-	b.notified[id] = n.Page
-	b.mu.Unlock()
+	b.record(n, replaced, id)
 	return nil
+}
+
+// notifyHints are the hints of a notification: the urgency.
+func notifyHints(n Notification) map[string]dbus.Variant {
+	return map[string]dbus.Variant{"urgency": dbus.MakeVariant(n.Urgency)}
+}
+
+// replaces is the ID of the last notification of the key (0: none).
+func (b *Bus) replaces(key string) uint32 {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	return b.keyIDs[key]
+}
+
+// record keeps the ID of a new notification of the key; the ID that it replaced has no click any more.
+func (b *Bus) record(n Notification, replaced, id uint32) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	if replaced != 0 {
+		delete(b.notified, replaced)
+	}
+	if n.Page != "" {
+		b.notified[id] = n.Page
+	}
+	b.keyIDs[n.Key] = id
+}
+
+// forget removes the notification of the key, and returns its ID.
+func (b *Bus) forget(key string) (uint32, bool) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	id, ok := b.keyIDs[key]
+	if ok {
+		delete(b.keyIDs, key)
+		delete(b.notified, id)
+	}
+	return id, ok
+}
+
+// closed removes a notification that the desktop closed.
+func (b *Bus) closed(id uint32) {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	delete(b.notified, id)
+	for k, v := range b.keyIDs {
+		if v == id {
+			delete(b.keyIDs, k)
+		}
+	}
 }
 
 // sni is the object of org.kde.StatusNotifierItem.

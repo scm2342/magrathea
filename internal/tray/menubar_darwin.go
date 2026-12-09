@@ -111,6 +111,9 @@ func (m *MenuBar) Show(v View, admin bool) error {
 
 // Notify shows a notification through osascript. A click on it does not open a page (no bundle, ADR-0080).
 func (m *MenuBar) Notify(n Notification) error {
+	if n.Close { // osascript can not close a notification
+		return nil
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	if out, err := exec.CommandContext(ctx, "/usr/bin/osascript", notifyArgs(n)...).CombinedOutput(); err != nil {

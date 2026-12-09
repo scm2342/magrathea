@@ -70,7 +70,7 @@ func TestNotifications(t *testing.T) {
 	now := time.Now()
 	step := func(s Snapshot, p Prefs, d time.Duration) []Notification {
 		_, n := tr.Step(s, p, now.Add(d))
-		return n
+		return shown(n)
 	}
 	if n := step(Snapshot{Status: connected()}, Prefs{}, 0); len(n) != 0 {
 		t.Fatalf("connected at the start: %v", n)
@@ -187,5 +187,83 @@ func TestEventLabels(t *testing.T) {
 	if d, ok := Menu(View{Title: "Connected"}, false).Find(22); !ok || d.Label != "Desktop settings…" ||
 		d.Action != (Action{"open", "desktop"}) {
 		t.Errorf("the item of the page Desktop: %+v", d)
+	}
+}
+
+// shown are the notifications to show (not the ones to close).
+func shown(ns []Notification) (out []Notification) {
+	for _, n := range ns {
+		if !n.Close {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
+// TestNotificationTexts (U05): each event has a title of its own; the agent that does not answer gives a fixed text
+// with the next step, not the error of the socket (it goes to the log).
+func TestNotificationTexts(t *testing.T) {
+	var tr Tracker
+	now := time.Now()
+	s := Snapshot{StatusErr: "dial unix /run/magrathea-agent/agent.sock: connect: connection refused"}
+	tr.Step(s, Prefs{}, now)
+	v, ns := tr.Step(s, Prefs{}, now.Add(2*lostGrace))
+	if len(ns) != 1 || ns[0].Title != "Magrathea: connection lost" || strings.Contains(ns[0].Body, "dial unix") ||
+		!strings.Contains(ns[0].Body, "systemctl start magrathea-agent") || strings.Contains(v.Attention[0].Text, "dial") {
+		t.Errorf("the agent does not answer: %+v", ns)
+	}
+	st := connected()
+	st.RenewalRefused, st.UserDevice = "idle", true
+	st.Updates = []*localv1.LocalUpdate{{}}
+	_, ns = tr.Step(Snapshot{Status: st}, Prefs{}, now.Add(3*lostGrace))
+	titles := map[string]string{}
+	for _, n := range shown(ns) {
+		titles[n.Key] = n.Title
+	}
+	if titles["renewal"] != "Magrathea: log in on this device" || titles["update"] != "Magrathea: update necessary" {
+		t.Errorf("the titles: %v", titles)
+	}
+	for _, e := range Events {
+		if title := notifyTitle(e.Key); title == "Magrathea" || !strings.HasPrefix(title, "Magrathea: ") {
+			t.Errorf("the title of %s: %q", e.Key, title)
+		}
+	}
+}
+
+// TestNotificationReplace (U10): a condition that ends closes its notification; "connected again" replaces "connection
+// lost" (the same key, no close); a lost connection and refused certificates have the urgency critical, the others
+// normal.
+func TestNotificationReplace(t *testing.T) {
+	var tr Tracker
+	now := time.Now()
+	down := Snapshot{Status: &localv1.GetStatusResponse{}}
+	tr.Step(down, Prefs{}, now)
+	_, ns := tr.Step(down, Prefs{}, now.Add(2*lostGrace))
+	if len(ns) != 1 || ns[0].Urgency != 2 {
+		t.Fatalf("lost: %+v", ns)
+	}
+	_, ns = tr.Step(Snapshot{Status: connected()}, Prefs{}, now.Add(3*lostGrace))
+	if len(ns) != 1 || ns[0].Key != "connection" || ns[0].Close || ns[0].Urgency != 1 {
+		t.Errorf("back: %+v", ns)
+	}
+	st := connected()
+	st.RenewalRefused, st.UserDevice = "idle", true
+	st.ConfigFailed = true
+	_, ns = tr.Step(Snapshot{Status: st}, Prefs{}, now.Add(4*lostGrace))
+	urgency := map[string]byte{}
+	for _, n := range ns {
+		urgency[n.Key] = n.Urgency
+	}
+	if urgency["renewal"] != 2 || urgency["config"] != 1 {
+		t.Errorf("the urgency: %v", urgency)
+	}
+	st.ConfigFailed = false
+	_, ns = tr.Step(Snapshot{Status: st}, Prefs{}, now.Add(5*lostGrace))
+	if len(ns) != 1 || ns[0].Key != "config" || !ns[0].Close {
+		t.Errorf("the end of the condition config: %+v", ns)
+	}
+	_, ns = tr.Step(Snapshot{Status: st}, Prefs{}, now.Add(6*lostGrace))
+	if len(ns) != 0 {
+		t.Errorf("no change: %+v", ns)
 	}
 }

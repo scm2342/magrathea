@@ -1,8 +1,11 @@
 package tray
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"fmt"
+	"log/slog"
 	"slices"
 	"strings"
 	"sync"
@@ -217,7 +220,7 @@ func TestRunErrorTexts(t *testing.T) {
 		_, ns := ui.last()
 		n := 0
 		for _, x := range ns {
-			if x.Key == "reconnect" || x.Key == "exit" {
+			if x.Key == "reconnect" || x.Key == "exit-action" {
 				n++
 			}
 		}
@@ -250,11 +253,11 @@ func TestEndDebugText(t *testing.T) {
 	actions <- Action{"end-debug", ""}
 	waitFor(t, "the notification", func() bool {
 		_, ns := ui.last()
-		return slices.ContainsFunc(ns, func(n Notification) bool { return n.Key == "debug" })
+		return slices.ContainsFunc(ns, func(n Notification) bool { return n.Key == "debug-action" })
 	})
 	_, ns := ui.last()
 	for _, n := range ns {
-		if n.Key == "debug" && (strings.Contains(n.Body, "did not end") || !strings.Contains(n.Body, "ended on this device")) {
+		if n.Key == "debug-action" && (strings.Contains(n.Body, "did not end") || !strings.Contains(n.Body, "ended on this device")) {
 			t.Errorf("the text: %q", n.Body)
 		}
 	}
@@ -313,4 +316,48 @@ func (s *slowWatch) Watch(ctx context.Context, known string, d time.Duration) (*
 		return nil, "", ctx.Err()
 	}
 	return st, "h1", nil
+}
+
+// TestRunAgentErrorLog (U05): the error of the agent socket goes to the log once for each change, not into the texts
+// and not at each poll.
+func TestRunAgentErrorLog(t *testing.T) {
+	b := &fakeBackend{watch: true, changed: make(chan struct{}, 1),
+		watchErr: errors.New("dial unix /run/magrathea-agent/agent.sock: connect: connection refused")}
+	ui := &fakeUI{}
+	var buf syncBuffer
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() {
+		done <- Run(ctx, b, ui, make(chan Action), Options{Prefs: func() Prefs { return Prefs{} }, Open: func(string) {},
+			Poll: 5 * time.Millisecond, Log: slog.New(slog.NewTextHandler(&buf, nil))})
+	}()
+	waitFor(t, "a view", func() bool { v, _ := ui.last(); return v.Title != "" })
+	time.Sleep(100 * time.Millisecond) // some polls
+	cancel()
+	<-done
+	if n := strings.Count(buf.String(), "connection refused"); n != 1 {
+		t.Errorf("the error in the log %d times:\n%s", n, buf.String())
+	}
+	if v, _ := ui.last(); strings.Contains(v.Title+fmt.Sprint(v.Attention), "connection refused") {
+		t.Errorf("the error in the view: %+v", v)
+	}
+}
+
+// syncBuffer is a bytes.Buffer for a log of another goroutine.
+type syncBuffer struct {
+	mu  sync.Mutex
+	buf bytes.Buffer
+}
+
+func (s *syncBuffer) Write(p []byte) (int, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.buf.Write(p)
+}
+
+func (s *syncBuffer) String() string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.buf.String()
 }
