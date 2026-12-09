@@ -169,7 +169,9 @@ Commands (Phase 1; each change is a change set, signed with the key of this devi
                                       devices); without the revoked devices (-state all, revoked, waiting, active,
                                       …; release 0.27)
   device presence on|off              the view of the connected devices (high; on by default)
-  device approve <name>
+  device approve [-code <code>] <name>
+                                      -code: the verification code that the person reads (the network can require
+                                      it: the attestation device-approval)
   device confirm-oidc <name>          an OIDC device: the roles of its user count on it (high; release 0.24, S-16)
   device groups <name> [<group> …]
   device rename <name> <new name>
@@ -1046,6 +1048,7 @@ func adminDeviceList(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x 
 // adminDeviceApprove is admin device approve, device suspend, device activate, device groups.
 func adminDeviceApprove(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
+		code := fs.String("code", "", "approve: the verification code that you compared with the person (the network can require it)")
 		return func() error {
 			ctx := st.ctx
 			c := st.c
@@ -1061,7 +1064,19 @@ func adminDeviceApprove(noun, verb string) func(fs *flag.FlagSet, st *clientCtx,
 			}
 			switch verb {
 			case "approve":
-				return applied(c.Submit(ctx, admin.Op(&raftv1.ApproveDevice{DeviceId: d.GetId()})))
+				op := &raftv1.ApproveDevice{DeviceId: d.GetId()}
+				// Plan 47 §7.5: the attestation of the approval, when the network requires it.
+				if att, err := c.ApprovalAttestation(ctx); err != nil {
+					return err
+				} else if att != nil {
+					fmt.Fprintf(stdout, "%s\n%s\n", cleanLines(att.GetTitle()), cleanLines(att.GetText()))
+					if *code == "" {
+						return errors.New("the network requires the verification code: compare it with the person, then " +
+							"magrathea admin device approve -code <code> " + args[0])
+					}
+					op.AttestationHash, op.VerificationCode = att.GetHash(), *code
+				}
+				return applied(c.Submit(ctx, admin.Op(op)))
 			case "confirm-oidc": // S-16
 				return applied(c.Submit(ctx, admin.Op(&raftv1.ConfirmOidcDevice{DeviceId: d.GetId()})))
 			case "groups":

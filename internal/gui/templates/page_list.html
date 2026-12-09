@@ -23,7 +23,7 @@
   {{if eq .Kind "device"}}
     {{if .Waiting}}
     {{if .Code}}<p>Verification code: <strong>{{.Code}}</strong> (compare it with the code on the device)</p>{{end}}
-    <form method="post" action="{{base}}/devices/{{.ID}}/approve"><button type="submit">Approve</button></form>
+    <form method="post" action="{{base}}/devices/{{.ID}}/approve"><label>The code that the person reads (when the network requires it) <input name="code" size="10" inputmode="numeric"></label> <button type="submit">Approve</button></form>
     <form method="post" action="{{base}}/devices/{{.ID}}/reject"><button type="submit" class="secondary">Reject</button></form>
     {{end}}
     {{if .Restricted}}<form method="post" action="{{base}}/devices/{{.ID}}/approve"><button type="submit">Promote (end the restriction)</button></form>{{end}}

@@ -126,6 +126,10 @@ message Approval {
   // Release 0.40 (plan 43 §6.2): a proposer rejects (withdraws) its own change set; then user_id is empty and the key
   // of the proposer signed the approval.
   string proposer_id = 10;
+  // Release 0.40 (plan 47 §7.3): in a root approval (break-glass), the hash of the version of the attestation
+  // break-glass that the owner read, and the reason of the owner (1 to 500 characters, one line).
+  bytes break_glass_hash = 11;
+  string break_glass_reason = 12;
 }
 
 // The envelope signer is the author user ID; the signatures are in change_set and approvals.
@@ -454,6 +458,10 @@ message ApproveDevice {
   string device_id = 1;
   string profile_id = 2; // optional
   repeated string group_ids = 3;
+  // Release 0.40 (plan 47 §7.5): with a required attestation device-approval, the hash of its current version and the
+  // verification code that the approver compared with the person and typed.
+  bytes attestation_hash = 4;
+  string verification_code = 5;
 }
 
 message SetDeviceGroups {

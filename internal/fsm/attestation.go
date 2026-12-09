@@ -16,6 +16,7 @@ import (
 
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/consent"
+	"github.com/scm2342/magrathea/internal/statemodel"
 )
 
 // featureRoleAttestation (plan 47 §11): the documents of the kind attestation of the type role, role_states, and
@@ -265,4 +266,99 @@ func clearRoleStates(ctx context.Context, c *changeSet, docID string) error {
 	}
 	return c.exec(ctx, `DELETE FROM role_states WHERE role = ? AND state IN ('pending', 'lapsed')
 		AND user_id IN (SELECT id FROM users WHERE network_id = ?)`, strings.TrimPrefix(target, "role:"), c.net.id)
+}
+
+// featureBreakGlassReason (plan 47 §7.3): the attestation break-glass and its check in a root approval.
+const featureBreakGlassReason = "check/break-glass-reason"
+
+// featureApprovalAttestation (plan 47 §7.5): the attestation device-approval and its check in ApproveDevice.
+const featureApprovalAttestation = "check/approval-attestation"
+
+// networkAttestations are the attestations with one document for the network, and their gates (§7.3, §7.5).
+var networkAttestations = map[string]string{consent.TypeBreakGlass: featureBreakGlassReason,
+	consent.TypeDeviceApproval: featureApprovalAttestation}
+
+// checkNetworkAttestation checks the parts of PutDocument of the attestation break-glass or device-approval: the gate,
+// the target network, one document, no end.
+func (c *changeSet) checkNetworkAttestation(ctx context.Context, o *raftv1.PutDocument) error {
+	t := o.GetType()
+	if open, err := gateOpen(ctx, c.apply, networkAttestations[t]); err != nil {
+		return err
+	} else if !open {
+		return reject("PutDocument: the attestation %s needs release 0.40 on all server nodes", t)
+	}
+	if o.GetTarget() != "network" || o.GetAcceptValidMs() != 0 || o.GetDisplayUntilMs() != 0 || o.GetDebugGrant() != nil {
+		return reject("PutDocument: the attestation %s has the target network, no end and no limits", t)
+	}
+	var n int
+	if err := c.tx.QueryRowContext(ctx, `SELECT count(*) FROM documents WHERE network_id = ? AND type = ? AND retired_ms IS NULL
+		AND id <> ?`, c.net.id, t, o.GetDocumentId()).Scan(&n); err != nil {
+		return err
+	}
+	if n > 0 {
+		return reject("PutDocument: the network has an attestation %s (change it, or retire it first)", t)
+	}
+	return nil
+}
+
+// requiredAttestation returns the hash of the current version of the required attestation of the type (nil: none).
+func requiredAttestation(ctx context.Context, a *apply, networkID, typ string) ([]byte, error) {
+	if open, err := gateOpen(ctx, a, networkAttestations[typ]); err != nil || !open {
+		return nil, err
+	}
+	var hash []byte
+	var required bool
+	err := a.tx.QueryRowContext(ctx, `SELECT v.hash, d.required FROM documents d JOIN document_versions v
+		ON v.document_id = d.id AND v.version = d.version WHERE d.network_id = ? AND d.type = ? AND d.retired_ms IS NULL
+		ORDER BY d.id LIMIT 1`, networkID, typ).Scan(&hash, &required)
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && !required) {
+		return nil, nil
+	}
+	return hash, err
+}
+
+// checkApprovalCode checks ApproveDevice of a pending or quarantined device (plan 47 §7.5): with a required
+// attestation device-approval, the hash of its current version and the verification code of the device.
+func (c *changeSet) checkApprovalCode(ctx context.Context, o *raftv1.ApproveDevice) error {
+	hash, err := requiredAttestation(ctx, c.apply, c.net.id, consent.TypeDeviceApproval)
+	if err != nil || hash == nil {
+		return err
+	}
+	var nebula, signing []byte
+	if err := c.tx.QueryRowContext(ctx, `SELECT nebula_pubkey, signing_pubkey FROM devices WHERE id = ?`, o.GetDeviceId()).
+		Scan(&nebula, &signing); err != nil {
+		return err
+	}
+	long, err := gateOpen(ctx, c.apply, FeatureFixes024)
+	if err != nil {
+		return err
+	}
+	if string(o.GetAttestationHash()) != string(hash) {
+		return reject("ApproveDevice: the network requires the attestation of the approval: compare the verification " +
+			"code with the person and type it (magrathea admin device approve -code <code>)")
+	}
+	if o.GetVerificationCode() != statemodel.VerificationCode(nebula, signing, long) {
+		return reject("ApproveDevice: the verification code is not the code of device %s", o.GetDeviceId())
+	}
+	return nil
+}
+
+// checkBreakGlassReason checks the reason of a root approval (plan 47 §7.3): when the network requires the attestation
+// break-glass, the root approval has the hash of its current version and a reason of 1 to 500 characters in one line.
+// A reason without a required attestation is checked too (it goes into the audit log).
+func checkBreakGlassReason(ctx context.Context, a *apply, networkID string, body *raftv1.Approval) error {
+	if r := body.GetBreakGlassReason(); r != "" {
+		if err := CheckDocumentText("break-glass: the reason", r, consent.MaxBreakGlassReason, false); err != nil {
+			return err
+		}
+	}
+	hash, err := requiredAttestation(ctx, a, networkID, consent.TypeBreakGlass)
+	if err != nil || hash == nil {
+		return err
+	}
+	if body.GetBreakGlassReason() == "" || string(body.GetBreakGlassHash()) != string(hash) {
+		return reject("break-glass: the network requires the reason of the owner and the current version of the " +
+			"attestation break-glass (magrathea change approve -root-key <file> -reason <text>)")
+	}
+	return nil
 }

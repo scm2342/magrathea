@@ -627,6 +627,17 @@ func (c *Client) BreakGlass(ctx context.Context, id string, root sign.Signer) (*
 	return c.decide(ctx, id, nil, true, root)
 }
 
+// BreakGlassReason approves with the offline root as BreakGlass, with the reason of the owner and the hash of the
+// version of the attestation break-glass that the owner read (plan 47 §7.3; the network requires it).
+func (c *Client) BreakGlassReason(ctx context.Context, id string, root sign.Signer, hash []byte, reason string) (*apiv1.ApproveChangeSetResponse, error) {
+	p, err := c.PrepareDecision(ctx, id, nil, true)
+	if err != nil {
+		return nil, err
+	}
+	p.bgHash, p.bgReason = hash, reason
+	return p.submit(ctx, nil, root)
+}
+
 func (c *Client) decide(ctx context.Context, id string, reviewed []byte, approve bool, root sign.Signer) (*apiv1.ApproveChangeSetResponse, error) {
 	p, err := c.PrepareDecision(ctx, id, reviewed, approve)
 	if err != nil {
@@ -644,6 +655,8 @@ type PendingDecision struct {
 	Effects   *apiv1.Effects
 	challenge []byte
 	author    bool // the user of this decision is the author of the change set
+	bgHash   []byte // plan 47 §7.3: the root approval with the reason of the owner
+	bgReason string
 }
 
 // Challenge is the WebAuthn challenge of the approval.
@@ -730,6 +743,7 @@ func (p *PendingDecision) submit(ctx context.Context, assertion *raftv1.PasskeyA
 	if root != nil {
 		rb := proto.Clone(body).(*raftv1.Approval)
 		rb.UserId, rb.Session, rb.WebauthnAssertion = "", nil, nil
+		rb.BreakGlassHash, rb.BreakGlassReason = p.bgHash, p.bgReason // plan 47 §7.3
 		if req.RootApproval, err = sign.SignMessage(sign.PurposeBreakGlass, rb, root); err != nil {
 			return nil, err
 		}

@@ -287,6 +287,9 @@ func verifyRootApproval(ctx context.Context, a *apply, in *csInput, ap approval,
 	case body.GetDecision() != raftv1.Approval_DECISION_APPROVE || ap.body.GetDecision() != raftv1.Approval_DECISION_APPROVE:
 		return reject("break-glass: the decision is not approve")
 	}
+	if err := checkBreakGlassReason(ctx, a, in.net.id, body); err != nil { // plan 47 §7.3
+		return err
+	}
 	roles, err := userRoles(ctx, a, ap.user)
 	if err != nil {
 		return err

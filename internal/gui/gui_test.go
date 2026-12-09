@@ -76,6 +76,7 @@ type fake struct {
 	byProposer    bool                   // chg_1 is a document of the proposer ci-dns (plan 43 §9)
 	guarded       bool                   // chg_1 waits for break-glass (a managed scope); an approval keeps it proposed
 	carrier       bool                   // LocalGrants has a carrier grant of this device (plan 47 §6.2)
+	approvalCode  bool                   // the network requires the attestation device-approval (plan 47 §7.5)
 }
 
 // older is the answer of a server node of release 0.20 to a newer call (admin.ErrOlderServer).

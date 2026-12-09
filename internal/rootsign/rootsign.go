@@ -24,6 +24,7 @@ import (
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/sign"
+	"github.com/scm2342/magrathea/internal/textsafe"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -221,6 +222,9 @@ func describeItem(r *signv1.RootItem) []string {
 		out = append(out, fmt.Sprintf("Break-glass approval (all admins see an alert) of the change set with the hash %s "+
 			"at revision %d; compare the hash with magrathea change show", hex.EncodeToString(a.GetChangeSetHash()),
 			a.GetBaseRevision()))
+		if a.GetBreakGlassReason() != "" { // plan 47 §7.3
+			out = append(out, "  the reason: "+textsafe.Clean(a.GetBreakGlassReason()))
+		}
 	default:
 		out = append(out, "WARNING: an unknown purpose: do not sign it unless you know why")
 	}

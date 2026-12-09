@@ -14,6 +14,12 @@ const (
 	// TypeRole is the attestation of a role (the target role:<role>); TypeAccessReview the access review.
 	TypeRole         = "role"
 	TypeAccessReview = "access-review"
+	// TypeBreakGlass is the attestation of a break-glass approval (§7.3): the reason of the owner.
+	TypeBreakGlass = "break-glass"
+	// TypeDeviceApproval is the attestation of the approval of a device (§7.5): the approver typed the code.
+	TypeDeviceApproval = "device-approval"
+	// MaxBreakGlassReason is the longest reason of a break-glass approval.
+	MaxBreakGlassReason = 500
 	// AccessReviewGenerator is the version of the text of the list of an access review.
 	AccessReviewGenerator = 1
 )

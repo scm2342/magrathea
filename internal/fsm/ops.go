@@ -828,6 +828,9 @@ func (c *changeSet) approveDevice(ctx context.Context, o *raftv1.ApproveDevice) 
 	if state != "pending" && state != "quarantined" {
 		return reject("device %s is %s, not pending, quarantined or restricted", o.GetDeviceId(), state)
 	}
+	if err := c.checkApprovalCode(ctx, o); err != nil { // plan 47 §7.5
+		return err
+	}
 	if dis, err := c.ownerDisabled(ctx, o.GetDeviceId()); err != nil {
 		return err
 	} else if dis && o.GetProfileId() == "" {

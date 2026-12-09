@@ -9,6 +9,7 @@ import (
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/consent"
 	"github.com/scm2342/magrathea/internal/ids"
+	"github.com/scm2342/magrathea/internal/statemodel"
 )
 
 // actingRoles returns the roles of the user that act.
@@ -209,4 +210,71 @@ func TestAccessReview(t *testing.T) {
 	}
 	wantPreviewReject(t, n, n.owner, ops(&raftv1.ConfirmAccessEntry{DocumentId: id, Hash: old, UserId: dave.user,
 		Roles: []string{"approver"}}), "the list of the review changed")
+}
+
+// TestBreakGlassReason (plan 47 §7.3): with a required attestation break-glass, a root approval needs the hash of its
+// current version and a reason of the owner (one line, at most 500 characters); without it the path is as before.
+func TestBreakGlassReason(t *testing.T) {
+	n := newAdminNetWith(t, func(f *fixture) { f.withRoot() })
+	n.enableAll()
+	root := n.f.root
+	bob := n.addUser("bob", "admin")
+	carol := n.addUser("carol")
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(&raftv1.SetUserState{UserId: n.owner.user, State: "active"},
+		&raftv1.SetUserState{UserId: bob.user, State: "active"}, &raftv1.SetUserState{UserId: carol.user, State: "active"}), nil)))
+	id := newID(t, ids.Document, n.f.now)
+	if st := n.approveAll(ops(&raftv1.PutDocument{DocumentId: id, Type: consent.TypeBreakGlass, Title: "Break-glass",
+		Text: "I use break-glass only when no second admin is reachable.", Target: "network", Required: true}), bob); st != "applied" {
+		t.Fatalf("the attestation: %s", st)
+	}
+	hash := n.docHash(id)
+	data, cs := n.propose(n.owner, ops(&raftv1.SetUserState{UserId: carol.user, State: "disabled"}), v2{stepUp: true})
+	mustApply(t, n.apply(data))
+	wantReject(t, n.apply(n.decideRoot(n.owner, cs, root, nil)), "requires the reason of the owner")
+	wantReject(t, n.apply(n.decideRoot(n.owner, cs, root, func(a *raftv1.Approval) {
+		a.BreakGlassHash, a.BreakGlassReason = []byte("old"), "the second admin is on a plane"
+	})), "requires the reason")
+	wantReject(t, n.apply(n.decideRoot(n.owner, cs, root, func(a *raftv1.Approval) {
+		a.BreakGlassHash, a.BreakGlassReason = hash, "two\nlines"
+	})), "the reason")
+	mustApply(t, n.apply(n.decideRoot(n.owner, cs, root, func(a *raftv1.Approval) {
+		a.BreakGlassHash, a.BreakGlassReason = hash, "the second admin is on a plane"
+	})))
+	if n.state(cs) != "applied" {
+		t.Fatalf("break-glass with the reason: %s", n.state(cs))
+	}
+}
+
+// TestApprovalAttestation (plan 47 §7.5): with a required attestation device-approval, ApproveDevice needs the hash of
+// its current version and the verification code of the device.
+func TestApprovalAttestation(t *testing.T) {
+	n := newAdminNet(t)
+	n.enableAll()
+	bob := n.addUser("bob")
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(n.token("t-pending", "user", bob.user, "approval", 1)), nil)))
+	var dev string
+	mustApply(t, n.apply(n.enroll("t-pending", "bob-tablet", func(p *raftv1.EnrollDevice) { dev = p.DeviceId })))
+	id := newID(t, ids.Document, n.f.now)
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(&raftv1.PutDocument{DocumentId: id, Type: consent.TypeDeviceApproval,
+		Title: "Approvals", Text: "I compared the verification code with the person.", Target: "network", Required: true}), nil)))
+	hash := n.docHash(id)
+	var nebula, signing []byte
+	if err := n.db.QueryRow(`SELECT nebula_pubkey, signing_pubkey FROM devices WHERE id = ?`, dev).Scan(&nebula, &signing); err != nil {
+		t.Fatal(err)
+	}
+	long, err := FeatureOn(ctx, n.db, FeatureFixes024)
+	if err != nil {
+		t.Fatal(err)
+	}
+	code := statemodel.VerificationCode(nebula, signing, long)
+	approve := func(h []byte, c string) []byte {
+		return n.changeSet(n.owner, ops(&raftv1.ApproveDevice{DeviceId: dev, AttestationHash: h, VerificationCode: c}), nil)
+	}
+	wantReject(t, n.apply(approve(nil, "")), "requires the attestation of the approval")
+	wantReject(t, n.apply(approve(hash, "00000000")), "not the code of device")
+	mustApply(t, n.apply(approve(hash, code)))
+	var state string
+	if err := n.db.QueryRow(`SELECT state FROM devices WHERE id = ?`, dev).Scan(&state); err != nil || state != "active" {
+		t.Fatalf("the device: %q %v", state, err)
+	}
 }

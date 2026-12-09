@@ -78,7 +78,7 @@ var otherFeatures = []string{featurePolicyNode, featureHostNames, featureDeviceP
 	featureFixes0332, featureFixes034, FeatureFixes035, featureOwnerApproval, featureBackupEvents, featureApprovals,
 	FeatureCredentialKey, featureFixes0392, featureRejectProposal, featureConfigDocument, featureDebugGrant, featureFixes040,
 	FeatureConsentTypes, featurePrivacy1, featureExitNotice1, featureCarrierGrant, featureLockedGrant,
-	featureRoleAttestation, featureAccessReview}
+	featureRoleAttestation, featureAccessReview, featureBreakGlassReason, featureApprovalAttestation}
 
 const (
 	// featureUserDisconnect: the key connection.user_disconnect of the settings (release 0.33, ADR-0066, P-11).

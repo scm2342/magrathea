@@ -173,6 +173,8 @@ type Backend interface {
 
 	// The network document (release 0.40, plan 43 §9): the page Configuration.
 	ConfigStatus(ctx context.Context) (*apiv1.StatusResponse, error)
+	// ApprovalAttestation is the required attestation device-approval (nil: none; plan 47 §7.5).
+	ApprovalAttestation(ctx context.Context) (*apiv1.Document, error)
 	Proposers(ctx context.Context) ([]*apiv1.Proposer, error)
 	ProposerTargets(ctx context.Context) ([]byte, []*apiv1.ProposerTarget, error)
 	NetworkID() string

@@ -148,3 +148,29 @@ func TestApproveGuarded(t *testing.T) {
 		t.Fatalf("notice: %q", notice)
 	}
 }
+
+func (f *fake) ApprovalAttestation(context.Context) (*apiv1.Document, error) {
+	if !f.approvalCode {
+		return nil, nil
+	}
+	return &apiv1.Document{Id: "doc_a", Type: "device-approval", Title: "Approvals", Text: "I compared the code.",
+		Hash: []byte{0xaa}}, nil
+}
+
+// TestApproveWithCode (plan 47 §7.5): with a required attestation device-approval, the approval of a device needs the
+// code that the approver typed; the operation has it and the hash of the attestation.
+func TestApproveWithCode(t *testing.T) {
+	e := newEnv(t)
+	e.login()
+	e.f.session = true
+	e.f.approvalCode = true
+	if w := e.req("POST", "/devices/dev_phone/approve", url.Values{}, nil); !strings.Contains(w.Header().Get("Location"),
+		"nothing+changed") {
+		t.Fatalf("without the code: %s", w.Header().Get("Location"))
+	}
+	e.apply(e.req("POST", "/devices/dev_phone/approve", url.Values{"code": {"4711"}}, nil))
+	op := e.f.lastOp().GetApproveDevice()
+	if op.GetDeviceId() != "dev_phone" || op.GetVerificationCode() != "4711" || string(op.GetAttestationHash()) != "\xaa" {
+		t.Fatalf("the operation: %v", e.f.lastOp())
+	}
+}

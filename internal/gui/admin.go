@@ -531,7 +531,24 @@ func (s *Server) deviceAction(w http.ResponseWriter, r *http.Request) {
 		if c := d.GetVerificationCode(); c != "" {
 			note = "Compare the verification code with the code on the device: " + c
 		}
-		s.change(w, r, back, "Approve device "+name, note, admin.Op(&raftv1.ApproveDevice{DeviceId: id}))
+		op := &raftv1.ApproveDevice{DeviceId: id}
+		// Plan 47 §7.5: the attestation of the approval, when the network requires it: the code that the approver typed.
+		var att *apiv1.Document
+		if err := s.do(r, func(ctx context.Context) (err error) { att, err = s.b.ApprovalAttestation(ctx); return err }); err != nil {
+			fail(w, r, back, "Approve: "+err.Error())
+			return
+		}
+		if att != nil {
+			code := strings.TrimSpace(r.PostFormValue("code"))
+			if code == "" {
+				fail(w, r, back, "The network requires the verification code: compare it with the person and type it "+
+					"(\""+att.GetTitle()+"\"); nothing changed.")
+				return
+			}
+			op.AttestationHash, op.VerificationCode = att.GetHash(), code
+			note = att.GetTitle() + ": " + att.GetText()
+		}
+		s.change(w, r, back, "Approve device "+name, note, admin.Op(op))
 	case "confirm-idle": // release 0.28 (plan 35): a service device
 		if !strings.HasPrefix(d.GetOwner(), "profile:") {
 			fail(w, r, back, name+" is a user device: a login of its owner on the device confirms it.")

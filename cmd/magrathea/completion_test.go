@@ -172,7 +172,7 @@ func TestComplete(t *testing.T) {
 		{[]string{"monitor", "logs", "-"}, []string{"-component", "-follow", "-json", "-level", "-node"}},
 		{[]string{"credential", ""}, []string{"password", "recovery", "setup", "totp"}},
 		{[]string{"change", "list", "-"}, []string{"-n", "-proposed"}},
-		{[]string{"change", "approve", "-"}, []string{"-password-file", "-root-detached", "-root-key", "-root-passphrase-file",
+		{[]string{"change", "approve", "-"}, []string{"-password-file", "-reason", "-root-detached", "-root-key", "-root-passphrase-file",
 			"-root-request-dir"}},
 		{[]string{"change", "approve", "-root-key", ""}, []string{":file"}},
 		{[]string{"exit", "use", ""}, []string{"default", "off"}},

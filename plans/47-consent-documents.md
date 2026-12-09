@@ -670,6 +670,30 @@ Defaults of the agent for step f (2026-12-09; question 424 moved it into 0.40):
   MCP reads the states; it can not attest or confirm (an AI agent does not give the consent of a person).
 - **The webhook event** `role.lapsed` (fixed words, no text of a document), and the metric of the lapsed roles.
 
+Defaults of the agent for step g (2026-12-09):
+
+- **§7.3:** the attestation `break-glass` (kind attestation, the target network, one document, no end). `Approval`
+  gets `break_glass_hash` (11) and `break_glass_reason` (12) in the root approval; when the attestation is required,
+  `verifyRootApproval` needs the hash of its current version and a reason (one line, 1 to 500 characters). The audit
+  event `alert.break_glass` and the log of the leader have the reason; `magrathea root sign` shows it. Gate
+  `check/break-glass-reason`.
+- **§7.5:** the attestation `device-approval` (as §7.3). `ApproveDevice` gets `attestation_hash` and
+  `verification_code`; when it is required, the approval of a pending or quarantined device needs them, and the code
+  of the device (the 8 digits after `check/fixes-0.24`). The promotion of an auto-restricted device needs no code (the
+  person enrolled with a token). The CLI (`-code`) and the web GUI (the field at "Approve") ask for it; the TUI, the
+  Android app and MCP show the refusal. Gate `check/approval-attestation`.
+- **§7.4** (the backup keys): the attestation `backup-key` (as §7.3; its `-valid` is the period, default 180 days).
+  Operation 95 `SetBackupKeyHolder` (the recipient, the user; high, only owners) names the holder. The node command
+  `BACKUP_KEY_CHALLENGE` (60): the leader makes a random code of 8 characters for each recipient with a holder whose
+  attestation is older than the period (or none), encrypts it to the recipient with age, and records the ciphertext,
+  the SHA-256 of the code and the time (the code is not deterministic, so a node makes it; a node knows the code: the
+  control proves the key to the owners against a lost key, not against a compromised node, as plan 47 says: an
+  alert, no removal). Operation 96 `AttestBackupKey` (the recipient and the code; low; only its holder, with the
+  step-up) records the attestation when the hash matches a challenge of the last 7 days. `magrathea consent
+  backup-key show` prints the ciphertext (for `age -d`), `magrathea consent backup-key attest -recipient <r> -code
+  <c>`. A recipient without a current attestation is a warning in `magrathea admin backup status` and the web GUI,
+  and the metric `magrathea_backup_key_unattested`. Gate `check/backup-key`; migration 72.
+
 ## 13. Decided questions
 
 The owner decided the questions on 2026-12-04, as recommended (plan 06):

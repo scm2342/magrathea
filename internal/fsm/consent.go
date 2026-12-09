@@ -133,9 +133,10 @@ func (c *changeSet) putDocument(ctx context.Context, o *raftv1.PutDocument) erro
 	deviceGrant := isDeviceGrant(o.GetType()) // plan 47 §6.2, §6.3: a version for each device
 	role := o.GetType() == consent.TypeRole       // plan 47 §7.1
 	review := o.GetType() == consent.TypeAccessReview // plan 47 §7.2
-	if !documentTypes[o.GetType()] && !grant && !deviceGrant && !role && !review && !isNewType(o.GetType()) {
+	_, breakGlass := networkAttestations[o.GetType()] // plan 47 §7.3, §7.5
+	if !documentTypes[o.GetType()] && !grant && !deviceGrant && !role && !review && !breakGlass && !isNewType(o.GetType()) {
 		return reject("PutDocument: type %q (terms, announcement, guest, privacy, exit-notice, debug-grant, carrier, "+
-			"locked-settings, role or access-review)", o.GetType())
+			"locked-settings, role, access-review, break-glass or device-approval)", o.GetType())
 	}
 	if err := c.checkNewTypes(ctx, o); err != nil {
 		return err
@@ -158,6 +159,12 @@ func (c *changeSet) putDocument(ctx context.Context, o *raftv1.PutDocument) erro
 	}
 	if o.GetType() == consent.TypeAccessReview { // plan 47 §7.2: the period, the gate (and the generator above)
 		if err := c.checkAccessReview(ctx, o); err != nil {
+			return err
+		}
+		kind = consent.KindAttestation
+	}
+	if breakGlass {
+		if err := c.checkNetworkAttestation(ctx, o); err != nil {
 			return err
 		}
 		kind = consent.KindAttestation
@@ -206,7 +213,7 @@ func (c *changeSet) putDocument(ctx context.Context, o *raftv1.PutDocument) erro
 	if v := o.GetAcceptValidMs(); v < 0 || v > MaxAcceptValid.Milliseconds() || (v > 0 && v < MinDocumentGrace.Milliseconds()) {
 		return reject("PutDocument: the validity of an acceptance must be 1 day to 3 years, or 0 (no end)")
 	}
-	if o.GetRequired() && !deviceGrant && !role && o.GetType() != consent.TypeAccessReview { // these have no gate of devices
+	if o.GetRequired() && !deviceGrant && !role && !review && !breakGlass { // these have no gate of devices
 		if err := c.requireConsentFeature(ctx, "PutDocument", o.GetType()); err != nil {
 			return err
 		}

@@ -231,6 +231,31 @@ in
             show("bob acts after the attestation", out)
             assert "needs one of the roles" not in out and ("Applied" in out or "is proposed" in out), out
 
+        with subtest("plan 47 §7.3: break-glass with the reason of the owner"):
+            step_up(laptop, "alice")
+            laptop.succeed("echo 'I use break-glass only when no second admin is reachable.' > /tmp/bg.txt && chmod 0644 /tmp/bg.txt")
+            out = alice("admin document put -type break-glass -title 'Break-glass' -text-file /tmp/bg.txt -required")
+            show("the attestation break-glass", out)
+            chg = proposed_id(out)
+            step_up(desktop, "bob")
+            assert "Applied" in bob(f"change approve {chg}")
+            # A new proposal after the attestation (bob's proposal before it is in conflict now).
+            step_up(desktop, "bob")
+            _, out = desktop.execute(as_user("bob", "magrathea admin user create -login frank -name Frank") + " 2>&1")
+            found = re.search(r"(chg_[0-9A-Z]+)", out)
+            assert found is not None, out
+            chg_erin = found.group(1)
+            rc, out = laptop.execute(as_user("alice", f"magrathea change approve -root-key /tmp/root.key "
+                                             f"-root-passphrase-file /tmp/rootpass {chg_erin}") + " 2>&1")
+            show("break-glass without the reason", out)
+            assert rc != 0 and "-reason" in out, out
+            out = alice(f"change approve -root-key /tmp/root.key -root-passphrase-file /tmp/rootpass "
+                        f"-reason 'the second admin is on a plane' {chg_erin}")
+            show("break-glass with the reason", out)
+            assert "Applied: revision" in out and "no second admin is reachable" in out, out
+            laptop.wait_until_succeeds(as_user("alice", "magrathea admin audit list -since 2h") +
+                                       " | grep alert.break_glass | grep -q 'on a plane'", timeout=60)
+
         with subtest("the audit log has the story"):
             for action in ["change_set.proposed", "change_set.approved", "change_set.rejected_by", "alert.break_glass"]:
                 laptop.wait_until_succeeds(as_user("alice", "magrathea admin audit list -since 2h") + f" | grep -q ' {action} '",

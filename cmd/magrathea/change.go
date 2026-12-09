@@ -20,6 +20,7 @@ import (
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/admin"
+	"github.com/scm2342/magrathea/internal/consent"
 	"github.com/scm2342/magrathea/internal/rootkey"
 	"github.com/scm2342/magrathea/internal/textsafe"
 	"golang.org/x/term"
@@ -27,7 +28,8 @@ import (
 )
 
 const changeUsage = "usage: magrathea change list [-n N] [-proposed] | show <revision | change set ID> | " +
-	"approve|reject <change set ID> | rebase <change set ID> | rollback <revision>\n"
+	"approve|reject <change set ID> | rebase <change set ID> | rollback <revision>\n" +
+	"  approve -root-key <file> [-reason <text>] <ID>: break-glass (the network can require the reason)\n"
 
 // changeCommand is `magrathea change` and its commands.
 func changeCommand() *command {
@@ -146,6 +148,7 @@ func changeDecide(st *clientCtx, verb string, failTo func(io.Writer, error) int,
 	return func(fs *flag.FlagSet, x cmdIO) func() int {
 		rf := addRootFlags(fs) // break-glass (ADR-0035): approve as an owner with the offline root
 		pwFile := fs.String("password-file", "", "an MCP proposal: read the password of the step-up from this `file` (automation)")
+		reason := fs.String("reason", "", "break-glass: the reason (one line, at most 500 characters); the network can require it")
 		return func() int {
 			ctx, c, stdout, stderr := st.ctx, st.c, x.stdout, x.stderr
 			fail := func(err error) int { return failTo(stderr, err) }
@@ -162,7 +165,24 @@ func changeDecide(st *clientCtx, verb string, failTo func(io.Writer, error) int,
 					return fail(rerr)
 				}
 				fmt.Fprintln(stdout, "Break-glass: the approval with the offline root replaces a second owner or admin. All admins see an alert.")
-				r, err = c.BreakGlass(ctx, id, root)
+				// Plan 47 §7.3: the attestation break-glass of the network (its text, and its hash in the root approval).
+				var hash []byte
+				if ds, derr := c.Documents(ctx, false); derr == nil {
+					for _, s := range ds {
+						if d := s.GetDocument(); d.GetType() == consent.TypeBreakGlass {
+							full, ferr := c.Document(ctx, d.GetId(), nil)
+							if ferr != nil {
+								return fail(ferr)
+							}
+							fmt.Fprintf(stdout, "%s\n%s\n", cleanLines(full.GetTitle()), cleanLines(full.GetText()))
+							hash = full.GetHash()
+							if d.GetRequired() && *reason == "" {
+								return fail(errors.New("the network requires the reason of a break-glass approval: -reason <text>"))
+							}
+						}
+					}
+				}
+				r, err = c.BreakGlassReason(ctx, id, root, hash, *reason)
 			} else {
 				if verb == "approve" {
 					if err := passkeyHint(ctx, c, id); err != nil {

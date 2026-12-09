@@ -640,13 +640,20 @@ func (c *changeService) ApproveChangeSet(ctx context.Context, req *connect.Reque
 	if ap.GetDecision() == raftv1.Approval_DECISION_REJECT {
 		action = auditChangeRejectedBy
 	}
+	details := map[string]any{"device": deviceFrom(ctx).id, "state": state.String(), "revision": rev}
 	if req.Msg.GetRootApproval() != nil {
-		// Break-glass (ADR-0035): all admins must see it.
+		// Break-glass (ADR-0035): all admins must see it, with the reason of the owner (plan 47 §7.3).
 		action = auditBreakGlass
-		s.log.Warn("alert: break-glass approval with the offline root", "change_set", id, "user", user, "revision", rev)
+		root := &raftv1.Approval{}
+		_ = proto.Unmarshal(req.Msg.GetRootApproval().GetBody(), root)
+		if r := root.GetBreakGlassReason(); r != "" {
+			details["reason"] = r
+		}
+		s.log.Warn("alert: break-glass approval with the offline root", "change_set", id, "user", user, "revision", rev,
+			"reason", root.GetBreakGlassReason())
 		s.metrics.alerts.WithLabelValues("break_glass").Inc()
 	}
-	s.audit(ctx, user, action, id, map[string]any{"device": deviceFrom(ctx).id, "state": state.String(), "revision": rev})
+	s.audit(ctx, user, action, id, details)
 	return connect.NewResponse(&apiv1.ApproveChangeSetResponse{State: state, Revision: rev}), nil
 }
 

@@ -20,6 +20,8 @@ There are five types of acknowledgements, all for users, three grants for device
 | `locked-settings` | The locked settings: a lock of a setting of a device of a user applies only after the device accepts it. Required: the gate after the grace period. Refer to [The grants of a device](#the-grants-of-a-device). |
 | `role` | The attestation of a role (`-target role:<role>`): the duties of the role, which each holder attests with a step-up. Required: a new role is pending until the attestation, and after a new version a role without it lapses. Refer to [The attestation of a role](#the-attestation-of-a-role). |
 | `access-review` | The access review: Magrathea writes the list of the users with a role; in each period, an owner confirms each entry. Refer to [The access review](#the-access-review). |
+| `break-glass` | The reason of a break-glass approval: the text of the admin; required: a break-glass approval has the reason of the owner. Refer to [Break-glass and device approvals](#break-glass-and-device-approvals). |
+| `device-approval` | The approval of a device: "I compared the verification code with the person"; required: the approver types the code. Refer to [Break-glass and device approvals](#break-glass-and-device-approvals). |
 
 The legal value of an acceptance is a question of your organization. Magrathea records who accepted which text
 (the hash) and when, and keeps the signed records.
@@ -118,6 +120,25 @@ magrathea admin review confirm bob             # high, only owners: bob keeps hi
   attestation of the holder): the review is the control of the owners. The webhook event `role.lapsed`.
 - The user list (`magrathea admin user list`, the web GUI, the TUI, MCP) shows a role that does not act with its
   state: `admin (pending)`, `(lapsed)` or `(review)`.
+
+## Break-glass and device approvals
+
+```sh
+magrathea admin document put -type break-glass -title "Break-glass" -text-file bg.txt -required
+magrathea change approve -root-key root.key -reason "the second admin is on a plane" <change set>
+magrathea admin document put -type device-approval -title "Approvals" -text-file approvals.txt -required
+magrathea admin device approve -code 12345678 tablet
+```
+
+- **Break-glass:** when the attestation `break-glass` is required, a break-glass approval with the offline root has
+  the reason of the owner (one line, at most 500 characters) and the hash of the version that the owner read, both
+  signed by the root key. The owner writes it in the same step: the path never waits for another person. The alert
+  `alert.break_glass` and the audit log have the reason; `magrathea root sign` (the offline signer) shows it.
+- **The approval of a device:** when the attestation `device-approval` is required, the approver compares the
+  verification code with the person and types it: `-code` in the CLI, the field at "Approve" on the page Devices of
+  the web GUI. The state machine compares it with the code of the device. The TUI, the Android app and MCP have no
+  field for it: they show the refusal; approve in the CLI or the web GUI.
+- Both have the target network, one document each, and no end. Off or retired: critical, only owners.
 
 ## The documents that Magrathea writes
 

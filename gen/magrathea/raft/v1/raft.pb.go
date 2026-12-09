@@ -550,9 +550,13 @@ type Approval struct {
 	Session *v1.Signed `protobuf:"bytes,9,opt,name=session,proto3" json:"session,omitempty"`
 	// Release 0.40 (plan 43 §6.2): a proposer rejects (withdraws) its own change set; then user_id is empty and the key
 	// of the proposer signed the approval.
-	ProposerId    string `protobuf:"bytes,10,opt,name=proposer_id,json=proposerId,proto3" json:"proposer_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	ProposerId string `protobuf:"bytes,10,opt,name=proposer_id,json=proposerId,proto3" json:"proposer_id,omitempty"`
+	// Release 0.40 (plan 47 §7.3): in a root approval (break-glass), the hash of the version of the attestation
+	// break-glass that the owner read, and the reason of the owner (1 to 500 characters, one line).
+	BreakGlassHash   []byte `protobuf:"bytes,11,opt,name=break_glass_hash,json=breakGlassHash,proto3" json:"break_glass_hash,omitempty"`
+	BreakGlassReason string `protobuf:"bytes,12,opt,name=break_glass_reason,json=breakGlassReason,proto3" json:"break_glass_reason,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *Approval) Reset() {
@@ -651,6 +655,20 @@ func (x *Approval) GetSession() *v1.Signed {
 func (x *Approval) GetProposerId() string {
 	if x != nil {
 		return x.ProposerId
+	}
+	return ""
+}
+
+func (x *Approval) GetBreakGlassHash() []byte {
+	if x != nil {
+		return x.BreakGlassHash
+	}
+	return nil
+}
+
+func (x *Approval) GetBreakGlassReason() string {
+	if x != nil {
+		return x.BreakGlassReason
 	}
 	return ""
 }
@@ -3952,12 +3970,16 @@ func (x *RevokeToken) GetTokenId() string {
 }
 
 type ApproveDevice struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	DeviceId      string                 `protobuf:"bytes,1,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
-	ProfileId     string                 `protobuf:"bytes,2,opt,name=profile_id,json=profileId,proto3" json:"profile_id,omitempty"` // optional
-	GroupIds      []string               `protobuf:"bytes,3,rep,name=group_ids,json=groupIds,proto3" json:"group_ids,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	DeviceId  string                 `protobuf:"bytes,1,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
+	ProfileId string                 `protobuf:"bytes,2,opt,name=profile_id,json=profileId,proto3" json:"profile_id,omitempty"` // optional
+	GroupIds  []string               `protobuf:"bytes,3,rep,name=group_ids,json=groupIds,proto3" json:"group_ids,omitempty"`
+	// Release 0.40 (plan 47 §7.5): with a required attestation device-approval, the hash of its current version and the
+	// verification code that the approver compared with the person and typed.
+	AttestationHash  []byte `protobuf:"bytes,4,opt,name=attestation_hash,json=attestationHash,proto3" json:"attestation_hash,omitempty"`
+	VerificationCode string `protobuf:"bytes,5,opt,name=verification_code,json=verificationCode,proto3" json:"verification_code,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *ApproveDevice) Reset() {
@@ -4009,6 +4031,20 @@ func (x *ApproveDevice) GetGroupIds() []string {
 		return x.GroupIds
 	}
 	return nil
+}
+
+func (x *ApproveDevice) GetAttestationHash() []byte {
+	if x != nil {
+		return x.AttestationHash
+	}
+	return nil
+}
+
+func (x *ApproveDevice) GetVerificationCode() string {
+	if x != nil {
+		return x.VerificationCode
+	}
+	return ""
 }
 
 type SetDeviceGroups struct {
@@ -14698,7 +14734,7 @@ const file_magrathea_raft_v1_raft_proto_rawDesc = "" +
 	" \x01(\tR\n" +
 	"proposerId\x12#\n" +
 	"\rdocument_hash\x18\v \x01(\fR\fdocumentHash\x12%\n" +
-	"\x0edocument_types\x18\f \x03(\tR\rdocumentTypes\"\xde\x03\n" +
+	"\x0edocument_types\x18\f \x03(\tR\rdocumentTypes\"\xb6\x04\n" +
 	"\bApproval\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\rR\aversion\x12&\n" +
 	"\x0fchange_set_hash\x18\x02 \x01(\fR\rchangeSetHash\x12#\n" +
@@ -14711,7 +14747,9 @@ const file_magrathea_raft_v1_raft_proto_rawDesc = "" +
 	"\asession\x18\t \x01(\v2\x19.magrathea.sign.v1.SignedR\asession\x12\x1f\n" +
 	"\vproposer_id\x18\n" +
 	" \x01(\tR\n" +
-	"proposerId\"O\n" +
+	"proposerId\x12(\n" +
+	"\x10break_glass_hash\x18\v \x01(\fR\x0ebreakGlassHash\x12,\n" +
+	"\x12break_glass_reason\x18\f \x01(\tR\x10breakGlassReason\"O\n" +
 	"\bDecision\x12\x18\n" +
 	"\x14DECISION_UNSPECIFIED\x10\x00\x12\x14\n" +
 	"\x10DECISION_APPROVE\x10\x01\x12\x13\n" +
@@ -14954,12 +14992,14 @@ const file_magrathea_raft_v1_raft_proto_rawDesc = "" +
 	" \x01(\tR\x03ip4\x12,\n" +
 	"\x12replaces_device_id\x18\v \x01(\tR\x10replacesDeviceId\"(\n" +
 	"\vRevokeToken\x12\x19\n" +
-	"\btoken_id\x18\x01 \x01(\tR\atokenId\"h\n" +
+	"\btoken_id\x18\x01 \x01(\tR\atokenId\"\xc0\x01\n" +
 	"\rApproveDevice\x12\x1b\n" +
 	"\tdevice_id\x18\x01 \x01(\tR\bdeviceId\x12\x1d\n" +
 	"\n" +
 	"profile_id\x18\x02 \x01(\tR\tprofileId\x12\x1b\n" +
-	"\tgroup_ids\x18\x03 \x03(\tR\bgroupIds\"K\n" +
+	"\tgroup_ids\x18\x03 \x03(\tR\bgroupIds\x12)\n" +
+	"\x10attestation_hash\x18\x04 \x01(\fR\x0fattestationHash\x12+\n" +
+	"\x11verification_code\x18\x05 \x01(\tR\x10verificationCode\"K\n" +
 	"\x0fSetDeviceGroups\x12\x1b\n" +
 	"\tdevice_id\x18\x01 \x01(\tR\bdeviceId\x12\x1b\n" +
 	"\tgroup_ids\x18\x02 \x03(\tR\bgroupIds\"C\n" +

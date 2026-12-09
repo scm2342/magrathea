@@ -106,3 +106,18 @@ func (c *Client) DocumentStatus(ctx context.Context, id string, version uint32) 
 	})
 	return out, err
 }
+
+// ApprovalAttestation returns the required attestation device-approval of the network (nil: none; plan 47 §7.5): the
+// approval of a device then has its hash and the verification code that the approver typed.
+func (c *Client) ApprovalAttestation(ctx context.Context) (*apiv1.Document, error) {
+	ds, err := c.Documents(ctx, false)
+	if err != nil {
+		return nil, err
+	}
+	for _, s := range ds {
+		if d := s.GetDocument(); d.GetType() == consent.TypeDeviceApproval && d.GetRequired() {
+			return c.Document(ctx, d.GetId(), nil)
+		}
+	}
+	return nil, nil
+}
