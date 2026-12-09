@@ -607,8 +607,9 @@ in `access list`, the web GUI and MCP. Tests: `TestAccessRequestDocuments` (fsm)
 Defaults of the agent (2026-12-09):
 
 - The documents come from the server nodes over the pinned TLS of the join text, not from the edge bundle: the edge can
-  not change them (A8), and the edge page shows no documents. The agent checks the texts (plain text) but not the hash
-  (it has no manifest before the approval); the state machine accepts only the hash of a current version.
+  not change them (A8), and the edge page shows no documents. The agent checks the texts (plain text) and their hashes
+  with the network ID of the manifests of the join text (S-204); the state machine accepts only the hash of a current
+  version.
 - The guided onboarding (`magrathea join` without arguments, the web GUI, the tray, the Android app) does not show the
   documents in 0.40: the user accepts them after the join.
 

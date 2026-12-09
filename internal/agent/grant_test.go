@@ -12,6 +12,7 @@ import (
 
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
+	"github.com/scm2342/magrathea/internal/consent"
 )
 
 // TestDebugGrantConsent (release 0.40, plan 47 §6.1, §9.1): the agent answers in the session of an admin only in the
@@ -250,5 +251,23 @@ func TestGrantRight(t *testing.T) {
 	a.state.JoinedBy = strconv.Itoa(4242)
 	if err := set(); connect.CodeOf(err) == connect.CodePermissionDenied {
 		t.Errorf("the user who joined: %v", err)
+	}
+}
+
+// TestCheckJoinDocuments (S-204, SR-2026-12-09): the agent signs only hashes of the texts that it shows: each document
+// of the node must match its hash for the network of the manifests.
+func TestCheckJoinDocuments(t *testing.T) {
+	d := &apiv1.Document{Id: "doc_1", Kind: "acknowledgement", Type: "terms", Title: "Terms", Text: "Rules.", Version: 1}
+	d.Hash = consent.DocumentHash("net_1", d)
+	if err := checkJoinDocuments("net_1", []*apiv1.Document{d}); err != nil {
+		t.Fatalf("a good document: %v", err)
+	}
+	shown := &apiv1.Document{Id: "doc_1", Kind: "acknowledgement", Type: "terms", Title: "Terms", Text: "Other rules.",
+		Version: 1, Hash: d.Hash}
+	if err := checkJoinDocuments("net_1", []*apiv1.Document{shown}); err == nil {
+		t.Error("a text with the hash of another text")
+	}
+	if err := checkJoinDocuments("net_2", []*apiv1.Document{d}); err == nil {
+		t.Error("a document of another network")
 	}
 }

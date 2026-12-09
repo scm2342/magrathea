@@ -1576,9 +1576,9 @@ minor release (§6). Decision by the agent (auto mode, SR-2026-12-09), question 
 - [x] S-203 (medium, P-DOC, A7a): `config export -out` keeps the mode of a file that exists (for example 0644);
   `doc/admin/config.md` says 0600. Fix: the mode 0600 also for a file that exists. Tests: the CLI test. Done:
   `writePrivate`. Tests: `TestWritePrivate`.
-- [ ] S-204 (low, P-I, A6): `join -request` signs the hashes of the documents of the node without a check against the
+- [x] S-204 (low, P-I, A6): `join -request` signs the hashes of the documents of the node without a check against the
   texts that it shows. Fix: the agent checks the hash with the network ID of the manifests of the join. Tests: the
-  agent test.
+  agent test. Done: `checkJoinDocuments` after `fetchChain`. Tests: `TestCheckJoinDocuments`.
 - [ ] S-205 (low, P-ACC, A6): `ProposeChangeSet.replace` is not signed by the author, and a withdrawn proposal gets no
   audit record. Fix: backlog (the replace in the signed change set needs a new field); an audit event for the
   withdrawal.

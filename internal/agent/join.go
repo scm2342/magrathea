@@ -1,6 +1,7 @@
 package agent
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -731,9 +732,31 @@ func (a *Agent) joinDocuments(ctx context.Context, d *signv1.Descriptor) ([]*api
 				return nil, fmt.Errorf("agent: the node gave a document %s that is not plain text", doc.GetId())
 			}
 		}
+		if len(resp.Msg.GetDocuments()) == 0 {
+			return nil, nil
+		}
+		// S-204 (SR-2026-12-09): the hashes that the request signs are the hashes of the texts that it shows: the
+		// network ID from the manifests of the fingerprint.
+		chain, err := fetchChain(ctx, d)
+		if err != nil {
+			return nil, err
+		}
+		if err := checkJoinDocuments(chain.Current().GetNetworkId(), resp.Msg.GetDocuments()); err != nil {
+			return nil, err
+		}
 		return resp.Msg.GetDocuments(), nil
 	}
 	return nil, fmt.Errorf("agent: the documents of the network: %w", lastErr)
+}
+
+// checkJoinDocuments checks that each document matches its hash for the network (S-204).
+func checkJoinDocuments(networkID string, docs []*apiv1.Document) error {
+	for _, doc := range docs {
+		if !bytes.Equal(consent.DocumentHash(networkID, doc), doc.GetHash()) {
+			return fmt.Errorf("agent: the node gave a document %s that does not match its hash", doc.GetId())
+		}
+	}
+	return nil
 }
 
 // pollAccess asks the node until an approver decided the access request id.
