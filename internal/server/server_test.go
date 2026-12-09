@@ -2341,3 +2341,61 @@ func TestProposerPollLimit(t *testing.T) {
 		t.Errorf("an export after the polls: %v", err)
 	}
 }
+
+// TestProposerLimitsAndExpiry (S-242, SR-2026-12-09b; plan 43 §6.5): a proposer has 60 calls in an hour on a node, of
+// which 12 proposals; an expired or revoked proposer is not found for a signed request.
+func TestProposerLimitsAndExpiry(t *testing.T) {
+	e := newEnv(t, time.Second)
+	ctx := context.Background()
+	if err := e.srv.ReportVersion(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	laptop := e.enroll(e.net.OwnerToken, "laptop")
+	key, _, _ := sign.GenerateEd25519()
+	pub := key.Public().Key
+	pid := mustID(ids.Proposer)
+	if res := e.changeSet(laptop, &raftv1.Operation{Op: &raftv1.Operation_CreateProposer{CreateProposer: &raftv1.CreateProposer{
+		Id: pid, Name: "ci", PublicKey: pub, Types: []string{"groups"},
+		ExpiresMs: time.Now().Add(time.Hour).UnixMilli()}}}); res.Rejected() {
+		t.Fatal(res.Reason)
+	}
+	kid := sign.DeviceKey(pub).ID()
+	if p, _, err := e.srv.lookupProposer(ctx, kid); err != nil || p.id != pid {
+		t.Fatalf("the active proposer: %v %v", p, err)
+	}
+
+	// The proposals: 12, then the limit; the other calls: 60 in all.
+	p := &proposerCaller{id: pid, name: "ci", types: []string{"groups"}}
+	for i := 0; i < 12; i++ {
+		if err := e.srv.limitProposer(p, true); err != nil {
+			t.Fatalf("proposal %d: %v", i+1, err)
+		}
+	}
+	if err := e.srv.limitProposer(p, true); connect.CodeOf(err) != connect.CodeResourceExhausted {
+		t.Errorf("the 13th proposal: %v", err)
+	}
+	for i := 13; i < 60; i++ {
+		if err := e.srv.limitProposer(p, false); err != nil {
+			t.Fatalf("call %d: %v", i+1, err)
+		}
+	}
+	if err := e.srv.limitProposer(p, false); connect.CodeOf(err) != connect.CodeResourceExhausted {
+		t.Errorf("the 61st call: %v", err)
+	}
+
+	// Expired, then revoked: not found.
+	if _, err := e.state.Exec(`UPDATE proposers SET expires_ms = ? WHERE id = ?`, time.Now().Add(-time.Minute).UnixMilli(),
+		pid); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := e.srv.lookupProposer(ctx, kid); !errors.Is(err, sql.ErrNoRows) {
+		t.Errorf("an expired proposer: %v", err)
+	}
+	if _, err := e.state.Exec(`UPDATE proposers SET expires_ms = ?, revoked_ms = ? WHERE id = ?`,
+		time.Now().Add(time.Hour).UnixMilli(), time.Now().UnixMilli(), pid); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := e.srv.lookupProposer(ctx, kid); !errors.Is(err, sql.ErrNoRows) {
+		t.Errorf("a revoked proposer: %v", err)
+	}
+}

@@ -1744,7 +1744,8 @@ into 0.40 on `main` (§6). Decision by the agent (auto mode, SR-2026-12-09b), qu
 - [x] S-241 (low, P-RES): the 8 new gates of 0.40 and the hold of the device features have no test with the gate closed.
   Fix: the tests (as `gates040_test.go`). Done: TestGates040Closed (each gate of plan 47 closed: the documents and
   SetBackupKeyHolder are refused with the reason) and TestDeviceGrantFeatureHold (question 384).
-- [ ] S-242 (low, P-A): the rate limits and the expiry of a proposer have no test. Fix: the tests.
+- [x] S-242 (low, P-A): the rate limits and the expiry of a proposer have no test. Fix: the tests. Done:
+  TestProposerLimitsAndExpiry (12 proposals, 60 calls, an expired and a revoked proposer) and TestProposerPollLimit.
 - Info: plan 39 does not have plan 47 steps e to g (updated in this round); VM tests of steps e to g partly missing
   (the unit tests through the API cover them); no full `check` since the last round (it runs before the release);
   `main` not gofmt-clean (fixed in the round); ADR-0073, 0076 and 0077 are still "Proposed" (the owner decides);
