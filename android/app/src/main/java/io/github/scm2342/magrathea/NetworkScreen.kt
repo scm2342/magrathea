@@ -103,8 +103,15 @@ fun NetworkTab(model: AppModel) {
                 val c = st.optJSONArray("certificates")
                 for (i in 0 until (c?.length() ?: 0)) {
                     val o = c!!.getJSONObject(i)
-                    val until = DateFormat.getDateTimeInstance().format(Date(o.optString("notAfterMs").toLongOrNull() ?: 0))
-                    Text("${o.optString("kind")}${if (o.optBoolean("inUse")) " (in use)" else ""}: valid until $until")
+                    val notAfter = o.optString("notAfterMs").toLongOrNull() ?: 0
+                    val until = DateFormat.getDateTimeInstance().format(Date(notAfter))
+                    val name = "${o.optString("kind")}${if (o.optBoolean("inUse")) " (in use)" else ""}"
+                    // An expired certificate blocks the device: a warning with an icon and a text, not only a color.
+                    if (notAfter < System.currentTimeMillis()) {
+                        StatusLine(Icons.Warning, "$name: expired on $until", tint = MaterialTheme.colorScheme.error)
+                    } else {
+                        Text("$name: valid until $until")
+                    }
                 }
             }
         }
