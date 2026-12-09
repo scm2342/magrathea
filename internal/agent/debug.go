@@ -364,6 +364,17 @@ func (a *Agent) answerDebug(ctx context.Context, c *client, resp *apiv1.WatchCon
 	}
 	if a.noteAdminSession(admin) {
 		a.log.Info("debug: an admin started a debug session on this device", "admin", admin.admin, "scopes", admin.scopes)
+		go func() { // S-191: the grant of a new version or a retired one ends here too
+			a.mu.RLock()
+			joined := a.chain != nil && len(a.state.Endpoints) > 0
+			a.mu.RUnlock()
+			if !joined {
+				return
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+			defer cancel()
+			_, _, _ = a.fetchGrants(ctx)
+		}()
 	}
 	a.debug.mu.Lock()
 	a.debug.serverUntil = resp.GetDebugUntilMs()

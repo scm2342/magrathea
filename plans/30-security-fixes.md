@@ -1516,10 +1516,11 @@ minor release (§6). Decision by the agent (auto mode, SR-2026-12-09), question 
   node ends the grant in the agent. Done: `withdrawGrant` (local first; the user ID is in the local copy), the CLI
   withdraws the local grant, "Withdraw the grant" on "This device" of the web GUI and in the Android app. Tests:
   `TestGrantWithdrawWithoutNode`.
-- [ ] S-191 (medium, P-AUTHZ, A6): the local copy of the grant does not end with a new version, a retirement or a lost
+- [x] S-191 (medium, P-AUTHZ, A6): the local copy of the grant does not end with a new version, a retirement or a lost
   target, and its end comes from the node (`accept_valid_ms` is not in the hash). Fix: the agent drops its copy when
   the list of the grants of a node does not have its hash as accepted; the local end is at most 365 days after the
-  acceptance. Tests: the agent test.
+  acceptance. Tests: the agent test. Done: `syncGrant` after each list of a node (also at the first sight of a session
+  of an admin); the local end at most 365 days. Tests: `TestGrantDroppedByList`.
 - [ ] S-192 (medium, P-AUTHZ, A6): one node puts a session of an admin into the long-poll; each new start value gives a
   new first sight, so the longest session of the grant is no bound (47 hours under a grant of 1 hour). The residual
   risk (one node opens sessions in the limits) is not recorded. Fix: after a session of an admin, the agent answers a
@@ -1545,9 +1546,10 @@ minor release (§6). Decision by the agent (auto mode, SR-2026-12-09), question 
   check of plan 43 §8.3, no deletion rule (its four-eyes), no record, and the drift list hides the revision. Fix:
   `verifyChangeSet` refuses `document_hash` or `document_types` without the document (gate `check/config-document`).
   Tests: `TestSRApplyWithDocumentHash` of the round.
-- [ ] S-198 (medium, P-A, A7a): two withdrawals of the grant at the same time dereference nil with the mutex of the
+- [x] S-198 (medium, P-A, A7a): two withdrawals of the grant at the same time dereference nil with the mutex of the
   state locked; the agent blocks for good. Fix: the check of the grant and its removal under one lock. Tests: two
-  withdrawals at the same time.
+  withdrawals at the same time. Done: in the commit of S-190 (`withdrawGrant` takes the grant under the lock); the test
+  came after it. Tests: `TestGrantWithdrawTwice`.
 - [ ] S-199 (medium, P-AUTHZ, A6): the Android app gives no notification of the system for a session of an admin
   (ADR-0077 and plan 47 §6.1 require one); the card shows only in the open app. Fix: a notification of the VPN service
   with "End now", without the name of the admin. Tests: the Android core and the check `android-emulator`.

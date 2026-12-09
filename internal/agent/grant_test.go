@@ -2,6 +2,7 @@ package agent
 
 import (
 	"context"
+	"strings"
 	"testing"
 	"time"
 
@@ -134,5 +135,62 @@ func TestGrantWithdrawWithoutNode(t *testing.T) {
 	}
 	if b := New(Options{Dir: dir, Log: quiet, DeadMan: -1}); b.Load() != nil || b.state.Debug.Grant != nil {
 		t.Error("the withdrawal is not in the saved state")
+	}
+}
+
+// TestGrantWithdrawTwice (S-198, SR-2026-12-09): two withdrawals at the same time drop the grant once; the second one
+// is an error, not a nil dereference with the lock of the state held.
+func TestGrantWithdrawTwice(t *testing.T) {
+	n := startNode(t)
+	dir := t.TempDir()
+	if _, err := newAgent(dir, nil).Join(context.Background(), n.joinText, "laptop", "linux",
+		func(Confirmation) bool { return true }); err != nil {
+		t.Fatal(err)
+	}
+	a := newAgent(dir, nil)
+	if err := a.Load(); err != nil {
+		t.Fatal(err)
+	}
+	n.stop()
+	n.stop = func() {}
+	a.state.Debug.Grant = &DebugGrant{DocumentID: "doc_1", Hash: []byte{1}, UserID: "usr_1"}
+	errs := make(chan error, 2)
+	for range 2 {
+		go func() { errs <- a.withdrawGrant(context.Background(), "doc_1") }()
+	}
+	var refused int
+	for range 2 {
+		select {
+		case err := <-errs:
+			if err != nil && strings.Contains(err.Error(), "did not accept") {
+				refused++
+			}
+		case <-time.After(10 * time.Second):
+			t.Fatal("a withdrawal blocks")
+		}
+	}
+	if refused != 1 || a.DebugStatus().GetGrant() != nil {
+		t.Fatalf("refused %d, grant %v", refused, a.DebugStatus().GetGrant())
+	}
+}
+
+// TestGrantDroppedByList (S-191, SR-2026-12-09): the local copy ends when the list of a node does not have its version
+// as accepted (a new version, a retirement, a lost target).
+func TestGrantDroppedByList(t *testing.T) {
+	a := newAgent(t.TempDir(), nil)
+	a.state = &State{DeviceID: "dev_1", UserDevice: true}
+	a.state.Debug.Grant = &DebugGrant{DocumentID: "doc_1", Hash: []byte{1}, UserID: "usr_1"}
+	a.syncGrant([]*apiv1.DeviceGrant{{Document: &apiv1.Document{Id: "doc_1", Hash: []byte{1}}, AcceptedMs: 5}})
+	if a.DebugStatus().GetGrant() == nil {
+		t.Fatal("the grant that the list has as accepted is dropped")
+	}
+	a.syncGrant([]*apiv1.DeviceGrant{{Document: &apiv1.Document{Id: "doc_1", Hash: []byte{2}}}})
+	if a.DebugStatus().GetGrant() != nil {
+		t.Fatal("the grant of an old version stays")
+	}
+	a.state.Debug.Grant = &DebugGrant{DocumentID: "doc_1", Hash: []byte{1}}
+	a.syncGrant(nil)
+	if a.DebugStatus().GetGrant() != nil {
+		t.Fatal("the grant of a retired document stays")
 	}
 }

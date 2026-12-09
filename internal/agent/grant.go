@@ -138,6 +138,7 @@ func (a *Agent) fetchGrants(ctx context.Context) ([]*apiv1.DeviceGrant, string, 
 		return nil, "", err
 	}
 	netID := a.chain.Current().GetNetworkId()
+	defer func() { a.syncGrant(resp.GetGrants()) }()
 	for _, g := range resp.GetGrants() {
 		d := g.GetDocument()
 		if d.GetType() != consent.TypeDebugGrant || d.GetKind() != consent.KindGrant ||
@@ -152,6 +153,29 @@ func (a *Agent) fetchGrants(ctx context.Context) ([]*apiv1.DeviceGrant, string, 
 		}
 	}
 	return resp.GetGrants(), resp.GetUserId(), nil
+}
+
+// syncGrant drops the local copy of the grant when the list of a node does not have its version as accepted: a new
+// version, a retirement or a lost target (S-191). The list can not make the grant larger: it only ends it.
+func (a *Agent) syncGrant(list []*apiv1.DeviceGrant) {
+	a.mu.Lock()
+	g := a.state.Debug.Grant
+	if g == nil || slices.ContainsFunc(list, func(d *apiv1.DeviceGrant) bool {
+		return d.GetDocument().GetId() == g.DocumentID && bytes.Equal(d.GetDocument().GetHash(), g.Hash) && d.GetAcceptedMs() > 0
+	}) {
+		a.mu.Unlock()
+		return
+	}
+	a.mu.Unlock()
+	a.endAdminLocally()
+	a.mu.Lock()
+	a.state.Debug.Grant = nil
+	a.mu.Unlock()
+	a.log.Info("debug: the grant of this device ended (a new version, a retirement or another target)", "document",
+		g.DocumentID)
+	if err := a.saveState(); err != nil {
+		a.log.Warn("debug: save the end of the grant", "error", err)
+	}
 }
 
 // ListGrants returns the debug grants of this device with their texts (checked), and the acceptance of this agent.
