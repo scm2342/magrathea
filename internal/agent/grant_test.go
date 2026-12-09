@@ -60,7 +60,9 @@ func TestDebugGrantConsent(t *testing.T) {
 	now = now.Add(time.Hour + time.Second)
 	check("after the longest session of the grant", q("state", ""), false)
 
-	// A new session; the user ends it: no answer before the report to the node, and a pause.
+	// A new session (after the longest session and the pause from the last one, S-192); the user ends it: no answer
+	// before the report to the node, and a pause.
+	now = now.Add(2 * time.Hour)
 	session.DebugAdminMs = now.UnixMilli()
 	a.answerDebug(t.Context(), nil, session)
 	check("a new session", q("state", ""), true)
@@ -73,7 +75,7 @@ func TestDebugGrantConsent(t *testing.T) {
 	now = now.Add(time.Minute)
 	a.answerDebug(t.Context(), nil, session)
 	check("a session in the pause", q("state", ""), false)
-	now = now.Add(2 * time.Hour)
+	now = now.Add(3 * time.Hour)
 	session.DebugAdminMs = now.UnixMilli()
 	a.answerDebug(t.Context(), nil, session)
 	check("a session after the pause", q("state", ""), true)
@@ -192,5 +194,36 @@ func TestGrantDroppedByList(t *testing.T) {
 	a.syncGrant(nil)
 	if a.DebugStatus().GetGrant() != nil {
 		t.Fatal("the grant of a retired document stays")
+	}
+}
+
+// TestGrantSessionRotation (S-192, SR-2026-12-09): a node that gives a new start value for each long-poll gets no
+// longer session than the grant: a new session of an admin needs the longest session plus the pause after the first
+// sight of the last one.
+func TestGrantSessionRotation(t *testing.T) {
+	now := time.UnixMilli(1_800_000_000_000)
+	a := newAgent(t.TempDir(), func() time.Time { return now })
+	a.state = &State{DeviceID: "dev_1", UserDevice: true}
+	a.state.Debug.Grant = &DebugGrant{DocumentID: "doc_1", Hash: []byte{1}, MaxSessionMs: time.Hour.Milliseconds(),
+		Scopes: []string{"state"}, PauseMs: 2 * time.Hour.Milliseconds(), AcceptedMs: now.UnixMilli()}
+	q := &apiv1.DebugQueryInfo{Id: "dq_1", Scope: "state"}
+	poll := func(start time.Time) {
+		a.answerDebug(t.Context(), nil, &apiv1.WatchConfigResponse{DebugUntilMs: now.Add(7 * 24 * time.Hour).UnixMilli(),
+			DebugScopes: []string{"state"}, DebugAdmin: "alice", DebugAdminMs: start.UnixMilli()})
+	}
+	answered := func() bool { _, err := a.debugData(t.Context(), q); return err == nil }
+	poll(now)
+	if !answered() {
+		t.Fatal("the first session")
+	}
+	now = now.Add(time.Hour + time.Minute)
+	poll(now) // a new start value: the node rotates it
+	if answered() {
+		t.Fatal("a new session right after the longest session: the grant is no bound")
+	}
+	now = now.Add(2 * time.Hour)
+	poll(now)
+	if !answered() {
+		t.Fatal("a new session after the longest session and the pause")
 	}
 }

@@ -143,7 +143,11 @@ magrathea admin debug session laptop off
 - The device shows the session: `magrathea status` (`Debug:`), the tray (a notification without the name of the
   admin, and "End the debug session now"), the web GUI and the Android app. `magrathea debug status` names the admin.
 - The agent answers only in the limits of its own copy of the grant, also when the state has a larger session: the time
-  counts from the first time that the agent sees the session.
+  counts from the first time that the agent sees the session. After a session of an admin, the agent answers a new
+  one only after the longest session plus the pause (from the first time that it saw the last one).
+- The device has no proof that an admin started the session: one server node that is not honest can open a session in
+  the limits of the grant, without a change set. Give the smallest scopes and the shortest session that your support
+  needs. The device shows each session, and the user can end it.
 - `magrathea debug off` on the device ends the session at once on the device, then in the state, and starts the pause.
 - The withdrawal of the grant ends the session at once; a new version needs a new acceptance.
 

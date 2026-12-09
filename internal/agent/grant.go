@@ -98,7 +98,15 @@ func (a *Agent) noteAdminSession(s adminSession) bool {
 		a.mu.Unlock()
 		return false
 	}
-	st.AdminMs, st.AdminSeenMs = s.startMs, a.opt.Now().UnixMilli()
+	// S-192: the agent has no proof of a session of an admin (one node can give new start values). A new session
+	// counts only after the longest session plus the pause from the first sight of the last one; else the longest
+	// session of the grant would be no bound.
+	now := a.opt.Now().UnixMilli()
+	if st.AdminSeenMs > 0 && now < st.AdminSeenMs+st.Grant.MaxSessionMs+st.Grant.PauseMs {
+		a.mu.Unlock()
+		return false
+	}
+	st.AdminMs, st.AdminSeenMs = s.startMs, now
 	a.mu.Unlock()
 	if err := a.saveState(); err != nil {
 		a.log.Warn("debug: save the start of the session of an admin", "error", err)

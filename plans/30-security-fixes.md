@@ -1521,11 +1521,12 @@ minor release (§6). Decision by the agent (auto mode, SR-2026-12-09), question 
   the list of the grants of a node does not have its hash as accepted; the local end is at most 365 days after the
   acceptance. Tests: the agent test. Done: `syncGrant` after each list of a node (also at the first sight of a session
   of an admin); the local end at most 365 days. Tests: `TestGrantDroppedByList`.
-- [ ] S-192 (medium, P-AUTHZ, A6): one node puts a session of an admin into the long-poll; each new start value gives a
+- [x] S-192 (medium, P-AUTHZ, A6): one node puts a session of an admin into the long-poll; each new start value gives a
   new first sight, so the longest session of the grant is no bound (47 hours under a grant of 1 hour). The residual
   risk (one node opens sessions in the limits) is not recorded. Fix: after a session of an admin, the agent answers a
   new one only after the longest session plus the pause from the first sight of the last one; plan 39 and the docs
-  record the residual risk (as for a service device). Tests: the agent test with two start values.
+  record the residual risk (as for a service device). Tests: the agent test with two start values. Done:
+  `noteAdminSession`; plan 39 (A6, release 0.40), `doc/admin/debug.md`. Tests: `TestGrantSessionRotation`.
 - [ ] S-193 (medium, P-AUTHZ, A7a): each OS user with the action `grant` (the members of `magrathea-users` without a
   password; another user of the session with the own password) accepts the debug grant of a device that another user
   joined. Fix: as `forget`: the user who joined the host, root or the user of the agent; another user needs the action

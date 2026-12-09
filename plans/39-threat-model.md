@@ -119,6 +119,15 @@ of plan 30, or the limits of the documentation).
   it anywhere (as before); it can not delete the history on S3 with object lock and put-only credentials; a false record
   gives `alert.backup_missing` (the check of a second node); a stop of the backups gives the stale alert of the other
   nodes.
+- **Release 0.40 (SR-2026-12-09):** the debug grant (plan 47 §6.1): the agent checks each session of an admin against
+  its own copy of the grant; the agent has no proof that an admin started a session. One node can open sessions on
+  each device with a grant in its limits (the scopes, MCP, the longest session), without an admin and without a change
+  set: the residual risk, as for a service device with `debug service on`. The agent answers a new session only after
+  the longest session plus the pause from the last one (S-192); the device shows each session, and the user ends it or
+  withdraws the grant without a node (S-190). The network document (plan 43): the client signs only the plan of its
+  own file (S-189), and the state machine compares the state after the change with the document. The public call
+  `ListJoinDocuments` gives the required documents of the network while access requests are on (their texts are
+  public then).
 
 ### A7 – A local attacker on a device
 
