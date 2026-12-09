@@ -72,7 +72,11 @@ func Menu(v View, admin bool) MenuItem {
 	}
 	if len(v.ExitNodes) > 0 {
 		exit := MenuItem{ID: 30, Label: "Exit node", Enabled: true}
-		choices := append([]string{"", "off"}, v.ExitNodes...)
+		choices := []string{"", "off"}
+		if v.ExitMode == "required" { // the agent does not accept off (as the web GUI and the TUI)
+			choices = []string{""}
+		}
+		choices = append(choices, v.ExitNodes...)
 		for i, ch := range choices {
 			label := ch
 			switch ch {

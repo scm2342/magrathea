@@ -204,6 +204,7 @@ type View struct {
 	ExitActive       string
 	ExitNodes        []string
 	ExitChoice       string // the selection of the user ("" default, off, a name)
+	ExitMode         string // the exit mode of the network: with "required" the menu has no "No exit node"
 	DebugAdmin       bool   // release 0.40: a session of an admin under the debug grant: the menu has "End now"
 }
 
@@ -246,7 +247,7 @@ func (t *Tracker) Step(s Snapshot, prefs Prefs, now time.Time) (View, []Notifica
 	// Connect is always offered after a disconnect; disconnect only when the network permits it.
 	v.SwitchPermitted = v.UserDisconnected || s.Status.GetDisconnectPermitted()
 	if e := s.Status.GetExit(); e != nil {
-		v.ExitActive, v.ExitNodes, v.ExitChoice = e.GetActive(), e.GetExitNodes(), e.GetSelection()
+		v.ExitActive, v.ExitNodes, v.ExitChoice, v.ExitMode = e.GetActive(), e.GetExitNodes(), e.GetSelection(), e.GetMode()
 	}
 	v.DebugAdmin = s.Status.GetDebugAdminUntilMs() > now.UnixMilli()
 	cur := map[string]Condition{}
