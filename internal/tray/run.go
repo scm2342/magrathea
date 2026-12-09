@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"strings"
 	"sync"
 	"time"
 
@@ -149,6 +150,10 @@ func Run(ctx context.Context, b Backend, ui UI, actions <-chan Action, o Options
 				if err := b.EndDebug(ctx); err != nil {
 					logWarn(o.Log, "tray: end the debug session", err)
 					text = "The debug session did not end. Open Magrathea for the details."
+					// S-210: the end is local first; only the report to the server nodes failed.
+					if strings.Contains(err.Error(), "is off on this device") {
+						text = "The debug session ended on this device; the server nodes did not get the report yet."
+					}
 				}
 				_ = ui.Notify(Notification{"debug", "Magrathea: debug session", text, "device"})
 			case "reconnect":

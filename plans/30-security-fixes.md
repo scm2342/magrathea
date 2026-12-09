@@ -1587,8 +1587,8 @@ minor release (§6). Decision by the agent (auto mode, SR-2026-12-09), question 
   Fix: the time of the request record. Tests: fsm.
 - [ ] S-209 (low, P-OPS, A6): the object types of a plan and of the drift go to the terminal and to MCP without the
   text check. Fix: `textsafe.Clean` and only known types. Tests: the CLI and MCP tests.
-- [ ] S-210 (low, P-DOC): the tray says "The debug session did not end" when only the report to the node failed. Fix:
-  the text. Tests: the tray test.
+- [x] S-210 (low, P-DOC): the tray says "The debug session did not end" when only the report to the node failed. Fix:
+  the text. Tests: the tray test. Done: `Run` ("ended on this device"). Tests: `TestEndDebugText`.
 - [ ] S-211 (low, P-DOC): the example of the debug grant has `-valid 90d`; the flag needs a Go duration. Fix: `2160h`.
 - [ ] S-212 (low, P-DOC): a guest document needs `-required` and `-valid`; the error does not name the flags, and no
   page has an example. Fix: the error and an example.

@@ -3,6 +3,7 @@ package tray
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -24,13 +25,14 @@ type fakeBackend struct {
 	watchErr error  // the error of Watch
 	switches []bool // the calls of SetConnected
 	ended    int    // the calls of EndDebug (release 0.40)
+	endErr   error  // the error of EndDebug
 }
 
 func (f *fakeBackend) EndDebug(context.Context) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.ended++
-	return nil
+	return f.endErr
 }
 
 func (f *fakeBackend) SetConnected(_ context.Context, on bool) error {
@@ -225,6 +227,35 @@ func TestRunErrorTexts(t *testing.T) {
 	for _, n := range ns {
 		if strings.Contains(n.Body, "phone.bob") {
 			t.Errorf("the notification %q names a peer: %q", n.Key, n.Body)
+		}
+	}
+	cancel()
+	<-done
+}
+
+// TestEndDebugText (S-210, SR-2026-12-09): when the session ended on the device and only the report to the node
+// failed, the notification says that it ended on this device (not "did not end").
+func TestEndDebugText(t *testing.T) {
+	b := &fakeBackend{st: connected(), watch: true, changed: make(chan struct{}, 1),
+		endErr: errors.New("failed_precondition: the session is off on this device; the report to the node failed (the " +
+			"node ends it at its time): unavailable")}
+	ui := &fakeUI{}
+	actions := make(chan Action, 1)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() {
+		done <- Run(ctx, b, ui, actions, Options{Prefs: func() Prefs { return Prefs{} }, Open: func(string) {}})
+	}()
+	actions <- Action{"end-debug", ""}
+	waitFor(t, "the notification", func() bool {
+		_, ns := ui.last()
+		return slices.ContainsFunc(ns, func(n Notification) bool { return n.Key == "debug" })
+	})
+	_, ns := ui.last()
+	for _, n := range ns {
+		if n.Key == "debug" && (strings.Contains(n.Body, "did not end") || !strings.Contains(n.Body, "ended on this device")) {
+			t.Errorf("the text: %q", n.Body)
 		}
 	}
 	cancel()
