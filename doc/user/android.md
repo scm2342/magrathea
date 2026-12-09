@@ -52,7 +52,7 @@ The app has a bar with tabs at the bottom:
   example `pixel → n1 → nas`). Below: the addresses of this device, the DNS and the certificates.
 - **Admin**: only for a user with the role `owner`, `admin` or `approver` (the server nodes check the roles of each
   change; the tab is not a control). Refer to "Admin" below.
-- **Settings**: the account, the debug mode, "Add a device" (for a user without the Admin tab), the network
+- **Settings**: the account, the debug mode, "Add a device" (for a user without the Admin tab), the client
   settings, "Forget network", and the versions of the app and the core. "Forget network" asks for the name of the
   network and for the lock of the phone (PIN, pattern or biometric; a phone without a screen lock: only the name),
   then works as `magrathea forget` ([Daily use](daily-use.md#forget-network)): the phone
@@ -79,7 +79,7 @@ and the fingerprint character by character.
   them.
 - **Exit node**: the tab "Home" lists the exit nodes of the offer; the choice is the same as `magrathea exit`.
   With the full tunnel, the local network stays local unless the setting `exit.local_network` is `block`.
-- **Network settings** (the tab "Settings"): the same settings as `magrathea settings` (simple, and advanced
+- **Client settings** (the tab "Settings"): the same settings as `magrathea settings` (simple, and advanced
   after a warning).
 - **Debug mode**: the tab "Settings", "Debug mode": turn it on for 1, 4 or 24 hours with the scopes
   (and the queries of MCP sessions, if you want), or off. It needs the connection. The screen shows the newest
