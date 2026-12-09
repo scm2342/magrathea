@@ -1688,7 +1688,9 @@ into 0.40 on `main` (§6). Decision by the agent (auto mode, SR-2026-12-09b), qu
   them again. Tests: the report fails, then succeeds. Done: State.GrantReports keeps a signed withdrawal whose report
   failed; retryGrantReports at each step of the loop (a refusal of a node drops it). Tests:
   TestDeviceGrantWithdrawWithoutNode.
-- [ ] S-227 (low, P-DOC): the polkit action `grant`, its text and the docs name only the debug grant. Fix: the texts.
+- [x] S-227 (low, P-DOC): the polkit action `grant`, its text and the docs name only the debug grant. Fix: the texts.
+  Done: the polkit texts of grant and grant-other, the comments in authz.go and doc/admin/devices.md name the debug
+  grant, the carrier grant and the locked settings. Tests: TestPolkitGrantTexts.
 - [x] S-228 (medium, P-DOC): `admin.GuardOf` finds the guard by the word "break-glass" in a warning (also the warning of
   `SetRoot`), and the proposal of a direct change does not show it. Fix: the review has the guard in its own field
   (`Effects.guard`). Tests: `SetRoot` is not a guard. Done: Effects.guard (from Review.Guard); GuardOf reads it;

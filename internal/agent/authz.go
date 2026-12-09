@@ -32,9 +32,10 @@ const (
 	// actionCredentialOther: the first credentials of a user signed for a user who did not join the host (S-71).
 	actionCredentialOther = "org.magrathea.agent.credential-other"
 	actionSettings        = "org.magrathea.agent.settings"
-	// actionGrant: the acceptance or the withdrawal of a debug grant (release 0.40, plan 47 §6.1): the own password.
+	// actionGrant: the acceptance or the withdrawal of a grant of the host (release 0.40, plan 47 §6.1 to §6.3: the debug
+	// grant, the carrier grant, the locked settings): the own password.
 	actionGrant = "org.magrathea.agent.grant"
-	// actionGrantOther: the debug grant of a host that another user joined (S-193): the password of an admin.
+	// actionGrantOther: a grant of a host that another user joined (S-193, S-227): the password of an admin.
 	actionGrantOther = "org.magrathea.agent.grant-other"
 )
 

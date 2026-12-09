@@ -92,8 +92,8 @@ users that are not root and not in the groups:
 | `org.magrathea.agent.use` (the status, login, admin, change) | yes | the password of an admin |
 | `org.magrathea.agent.join` | yes | the password of an admin |
 | `org.magrathea.agent.settings` (the settings, the exit node, the debug consent) | the password of an admin | the password of an admin |
-| `org.magrathea.agent.grant` (accept or withdraw the debug grant, `magrathea debug grant`; the user who joined the host) | the password of the user | the password of an admin |
-| `org.magrathea.agent.grant-other` (the debug grant of a host that another user joined; also a member of `magrathea-users`) | the password of an admin | the password of an admin |
+| `org.magrathea.agent.grant` (accept or withdraw a grant of the host: the debug grant, `magrathea debug grant`, the carrier grant and the locked settings, `magrathea consent accept carrier`; the user who joined the host) | the password of the user | the password of an admin |
+| `org.magrathea.agent.grant-other` (a grant of a host that another user joined; also a member of `magrathea-users`) | the password of an admin | the password of an admin |
 | `org.magrathea.agent.switch` (connect, disconnect; the user who joined the host) | yes | the password of an admin |
 | `org.magrathea.agent.switch-other` (connect, disconnect of a host that another user joined) | the password of an admin | the password of an admin |
 | `org.magrathea.agent.forget` ("Forget network"; the user who joined the host) | the password of the user | the password of an admin |
