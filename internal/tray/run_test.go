@@ -143,7 +143,7 @@ func TestRun(t *testing.T) {
 		done := make(chan error, 1)
 		go func() {
 			done <- Run(context.Background(), b, ui, actions, Options{Prefs: func() Prefs { return Prefs{} },
-				Open: func(p string) { opened <- p }, Poll: 20 * time.Millisecond})
+				Open: func(p string) error { opened <- p; return nil }, Poll: 20 * time.Millisecond})
 		}()
 		waitFor(t, "connected icon", func() bool { v, _ := ui.last(); return v.IconName() == "connected" })
 		waitFor(t, "admin notification", func() bool {
@@ -191,7 +191,7 @@ func TestRunRefused(t *testing.T) {
 	defer cancel()
 	done := make(chan error, 1)
 	go func() {
-		done <- Run(ctx, b, ui, make(chan Action), Options{Prefs: func() Prefs { return Prefs{} }, Open: func(string) {}})
+		done <- Run(ctx, b, ui, make(chan Action), Options{Prefs: func() Prefs { return Prefs{} }, Open: func(string) error { return nil }})
 	}()
 	waitFor(t, "a view", func() bool { v, _ := ui.last(); return v.Title != "" })
 	if v, _ := ui.last(); v.IconName() != "disconnected" || !strings.Contains(v.Title, "admin of this computer") {
@@ -212,7 +212,7 @@ func TestRunErrorTexts(t *testing.T) {
 	defer cancel()
 	done := make(chan error, 1)
 	go func() {
-		done <- Run(ctx, b, ui, actions, Options{Prefs: func() Prefs { return Prefs{} }, Open: func(string) {}})
+		done <- Run(ctx, b, ui, actions, Options{Prefs: func() Prefs { return Prefs{} }, Open: func(string) error { return nil }})
 	}()
 	actions <- Action{"reconnect", ""}
 	actions <- Action{"exit", "eu-1"}
@@ -248,7 +248,7 @@ func TestEndDebugText(t *testing.T) {
 	defer cancel()
 	done := make(chan error, 1)
 	go func() {
-		done <- Run(ctx, b, ui, actions, Options{Prefs: func() Prefs { return Prefs{} }, Open: func(string) {}})
+		done <- Run(ctx, b, ui, actions, Options{Prefs: func() Prefs { return Prefs{} }, Open: func(string) error { return nil }})
 	}()
 	actions <- Action{"end-debug", ""}
 	waitFor(t, "the notification", func() bool {
@@ -276,7 +276,7 @@ func TestRunWaitsForStatus(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	go func() {
-		_ = Run(ctx, slow, ui, make(chan Action), Options{Prefs: func() Prefs { return Prefs{} }, Open: func(string) {},
+		_ = Run(ctx, slow, ui, make(chan Action), Options{Prefs: func() Prefs { return Prefs{} }, Open: func(string) error { return nil },
 			FirstShowWait: time.Minute})
 	}()
 	time.Sleep(200 * time.Millisecond) // the admin data is there; the status is not
@@ -329,7 +329,7 @@ func TestRunAgentErrorLog(t *testing.T) {
 	defer cancel()
 	done := make(chan error, 1)
 	go func() {
-		done <- Run(ctx, b, ui, make(chan Action), Options{Prefs: func() Prefs { return Prefs{} }, Open: func(string) {},
+		done <- Run(ctx, b, ui, make(chan Action), Options{Prefs: func() Prefs { return Prefs{} }, Open: func(string) error { return nil },
 			Poll: 5 * time.Millisecond, Log: slog.New(slog.NewTextHandler(&buf, nil))})
 	}()
 	waitFor(t, "a view", func() bool { v, _ := ui.last(); return v.Title != "" })
@@ -360,4 +360,34 @@ func (s *syncBuffer) String() string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.buf.String()
+}
+
+// TestRunOpenFails (U06): when the web GUI or the browser does not start, a notification with a fixed text says it
+// (the error goes to the log); it has no page.
+func TestRunOpenFails(t *testing.T) {
+	b := &fakeBackend{st: connected(), watch: true, changed: make(chan struct{}, 1)}
+	ui := &fakeUI{}
+	actions := make(chan Action, 1)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() {
+		done <- Run(ctx, b, ui, actions, Options{Prefs: func() Prefs { return Prefs{} }, Open: func(string) error {
+			return errors.New("no browser with an app mode (chromium, google-chrome, brave, microsoft-edge)")
+		}})
+	}()
+	actions <- Action{"open", "start"}
+	waitFor(t, "the notification", func() bool {
+		_, ns := ui.last()
+		return slices.ContainsFunc(ns, func(n Notification) bool { return n.Key == "open-action" })
+	})
+	_, ns := ui.last()
+	for _, n := range ns {
+		if n.Key == "open-action" && (n.Title != "Magrathea: the window did not open" || n.Page != "" ||
+			!strings.Contains(n.Body, "magrathea gui") || strings.Contains(n.Body, "chromium")) {
+			t.Errorf("the notification: %+v", n)
+		}
+	}
+	cancel()
+	<-done
 }
