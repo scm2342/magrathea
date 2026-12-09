@@ -1706,8 +1706,10 @@ into 0.40 on `main` (§6). Decision by the agent (auto mode, SR-2026-12-09b), qu
   Tests: the plan of a proposer. Done: ConfigService.Plan removes the reachability, the changed hosts, the new
   certificates, the warnings of the review and the drift authors for a proposer (forProposer); doc/admin/config.md says
   it. Tests: TestProposerPlanPrivacy, TestProposerAPI.
-- [ ] S-231 (low, P-DOC): the TUI and the Android app show a proposer by its ID, MCP shows an empty author; the docs
-  promise the name and the maker. Fix: MCP shows the proposer; the docs say where the name is shown.
+- [x] S-231 (low, P-DOC): the TUI and the Android app show a proposer by its ID, MCP shows an empty author; the docs
+  promise the name and the maker. Fix: MCP shows the proposer; the docs say where the name is shown. Done:
+  list_proposals of MCP has proposer_id; doc/admin/config.md says which frontend shows the name and which the ID. Tests:
+  TestProposalsProposer.
 - [ ] S-232 (low, P-AUTHZ): the web GUI review of a new proposer has no types and expiry, and the review of the managed
   scopes has no proposers of `-only`. Fix: the titles and notes.
 - [x] S-233 (low, P-I): `consent backup-key show` prints the recipient and the challenge without `textsafe`. Fix: clean

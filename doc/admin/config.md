@@ -127,8 +127,10 @@ magrathea config withdraw <change set ID>
 - **The limits** on each server node: 60 calls of a proposer in an hour, of which 12 proposals; at most 3 open
   proposals of a proposer on one revision (then `-replace`). The state of a proposal has its own limit (120 reads in
   an hour): `-wait` of a proposer reads the state each minute.
-- The review names the proposer as the author, with the user who made it, and the hash and the object types of the
-  document: `magrathea change show`, the TUI, the page Changes of the web GUI and the Android app.
+- The review names the proposer as the author, and the hash and the object types of the document. `magrathea change
+  show` and the page Changes of the web GUI give its name and the user who made it; the TUI and the Android app give
+  its ID ("the proposer prp_…"); MCP gives `proposer_id` in `list_proposals`. `magrathea admin proposer list` gives
+  the name of an ID.
 - In the web GUI, the page **Configuration** (group Advanced) lists the proposers, creates one (the result shows the
   token one time, as a download) and revokes one. It needs the agent of the device, as the CLI.
 

@@ -15,6 +15,7 @@ import (
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"google.golang.org/protobuf/proto"
 )
 
 var now = time.Date(2026, 11, 24, 12, 0, 0, 0, time.UTC)
@@ -26,6 +27,7 @@ type fake struct {
 	proposed  []*raftv1.Operation
 	token     *raftv1.CreateToken
 	valid     time.Duration
+	changes   []*apiv1.GetChangeSetResponse
 }
 
 func (f *fake) ProposeOps(_ context.Context, origin string, ops ...*raftv1.Operation) (string, *apiv1.Effects, error) {
@@ -149,7 +151,7 @@ func (f *fake) Features(context.Context) (*apiv1.ListFeaturesResponse, error) {
 		AgentVersions: []*apiv1.VersionCount{{Version: "0.19.0", Count: 2}}}, f.auth()
 }
 func (f *fake) ChangeSets(context.Context, apiv1.ChangeSetState) ([]*apiv1.GetChangeSetResponse, error) {
-	return nil, f.auth()
+	return f.changes, f.auth()
 }
 func (f *fake) Paths(context.Context) (*apiv1.ListPathsResponse, error) {
 	return &apiv1.ListPathsResponse{Paths: []*apiv1.LivePath{{From: "laptop", To: "db", Kind: "relay", Relay: "n1",
@@ -561,5 +563,16 @@ func TestConfigStatus(t *testing.T) {
 	if isErr || !strings.Contains(out, `"drifted":true`) || !strings.Contains(out, "+ dns x A 10.0.0.1") ||
 		!strings.Contains(out, "revision 5 by alice") {
 		t.Errorf("config_status: %s", out)
+	}
+}
+
+// TestProposalsProposer (S-231, SR-2026-12-09b): list_proposals names the proposer of a change set; its author is
+// empty.
+func TestProposalsProposer(t *testing.T) {
+	body, _ := proto.Marshal(&raftv1.ChangeSet{Id: "chg_1", ProposerId: "prp_1"})
+	f := &fake{changes: []*apiv1.GetChangeSetResponse{{ChangeSet: &signv1.Signed{Body: body}}}}
+	out, err := (&tools{b: f}).proposals(context.Background(), none{})
+	if err != nil || len(out.Proposals) != 1 || out.Proposals[0].Proposer != "prp_1" {
+		t.Fatalf("the proposals: %+v %v", out, err)
 	}
 }
