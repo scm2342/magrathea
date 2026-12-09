@@ -102,7 +102,7 @@ class MagratheaVpnService : VpnService() {
                         PendingIntent.FLAG_IMMUTABLE)
                     val time = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(until))
                     nm.notify(DEBUG_NOTIFICATION, Notification.Builder(this, DEBUG_CHANNEL)
-                        .setSmallIcon(R.mipmap.ic_launcher)
+                        .setSmallIcon(R.drawable.ic_launcher_monochrome) // one color: the status bar uses only the alpha
                         .setContentTitle("Magrathea: debug session")
                         .setContentText("An admin started a debug session on this phone until $time")
                         .setContentIntent(open)
