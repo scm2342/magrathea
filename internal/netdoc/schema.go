@@ -255,3 +255,35 @@ func (d *Document) Has(t string) bool {
 	}
 	return false
 }
+
+// Section is a document with only the object type t of d (the record of the drift, plan 43 §5.2).
+func Section(d *Document, t string) *Document {
+	s := &Document{Version: d.Version, Network: d.Network}
+	switch t {
+	case TypePolicy:
+		s.Policy = d.Policy
+	case TypeGroups:
+		s.Groups = d.Groups
+	case TypeMemberships:
+		s.Memberships = d.Memberships
+	case TypeProfiles:
+		s.Profiles = d.Profiles
+	case TypeDNS:
+		s.DNS = d.DNS
+	case TypeRoutes:
+		s.Routes = d.Routes
+	case TypeExits:
+		s.Exits = d.Exits
+	case TypeSettings:
+		s.Settings = d.Settings
+	case TypeNodes:
+		s.Nodes = d.Nodes
+	case TypeIdps:
+		s.Idps = d.Idps
+	case TypeIdentityRules:
+		s.IdentityRules = d.IdentityRules
+	case TypeOptions:
+		s.Options = d.Options
+	}
+	return s
+}

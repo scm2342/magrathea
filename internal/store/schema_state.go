@@ -1190,6 +1190,41 @@ var stateMigrations = []Migration{
 			time_ms INTEGER NOT NULL
 		) STRICT, WITHOUT ROWID`,
 	)},
+	// Release 0.40 (plan 43 §8.4): the declarative configuration. The document of a change set that waits (its
+	// approval checks it again), the last applied document of each object type (the drift), the proposers (step e)
+	// and the managed scopes (step f).
+	{Version: 64, Name: "configuration documents", Up: execAll(
+		`ALTER TABLE change_sets ADD COLUMN document BLOB`,
+		`ALTER TABLE change_sets ADD COLUMN proposer_id TEXT`,
+		`CREATE TABLE config_documents (
+			network_id    TEXT NOT NULL REFERENCES networks (id),
+			type          TEXT NOT NULL,
+			revision      INTEGER NOT NULL,
+			document_hash BLOB NOT NULL CHECK (length(document_hash) = 32),
+			origin        TEXT NOT NULL,
+			section       BLOB NOT NULL,
+			PRIMARY KEY (network_id, type)
+		) STRICT`,
+		`CREATE TABLE proposers (
+			id          TEXT PRIMARY KEY,
+			network_id  TEXT NOT NULL REFERENCES networks (id),
+			name        TEXT NOT NULL,
+			public_key  BLOB NOT NULL CHECK (length(public_key) = 32),
+			key_id      TEXT NOT NULL UNIQUE,
+			types       TEXT NOT NULL,
+			created_by  TEXT NOT NULL REFERENCES users (id),
+			created_ms  INTEGER NOT NULL,
+			expires_ms  INTEGER NOT NULL,
+			revoked_ms  INTEGER,
+			UNIQUE (network_id, name)
+		) STRICT`,
+		`CREATE TABLE managed_scopes (
+			network_id   TEXT NOT NULL REFERENCES networks (id),
+			type         TEXT NOT NULL,
+			proposer_ids TEXT NOT NULL DEFAULT '',
+			PRIMARY KEY (network_id, type)
+		) STRICT`,
+	)},
 }
 
 // looserCheck replaces the text of a CHECK in the schema of a table with a less strict CHECK (writable_schema).

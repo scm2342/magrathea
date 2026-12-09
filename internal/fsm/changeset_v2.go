@@ -10,6 +10,7 @@ import (
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/ids"
+	"github.com/scm2342/magrathea/internal/netdoc"
 	"github.com/scm2342/magrathea/internal/sign"
 	"google.golang.org/protobuf/proto"
 )
@@ -77,6 +78,9 @@ type csInput struct {
 	author   string
 	current  uint64
 	prevHash []byte
+	// A change set of a network document (plan 43 §8.3): the canonical document and its parsed form; nil: none.
+	document []byte
+	doc      *netdoc.Document
 }
 
 // verifyChangeSet checks a signed change set of the envelope signer at time now (plans/19, the rules of version 1):
@@ -243,10 +247,15 @@ func settle(ctx context.Context, a *apply, in *csInput, recorded, fresh []approv
 		return settleWaiting, nil, err
 	}
 	c := &changeSet{apply: a, net: in.net, id: in.cs.GetId(), author: in.author, roles: roles, now: now, revision: in.current + 1,
-		breakGlass: breakGlass}
+		breakGlass: breakGlass, document: in.doc != nil}
 	rv, undo, reversible, err := c.runOperations(ctx, in.cs.GetOperations())
 	if err != nil {
 		return settleWaiting, nil, err
+	}
+	if in.doc != nil { // plan 43 §8.3: the state after the operations is the document
+		if err := checkDocument(ctx, a, in); err != nil {
+			return settleWaiting, nil, err
+		}
 	}
 	if guard { // plan 50 §5: only break-glass applies a change set after which a class can not be met
 		if err := guardAfter(ctx, a, in.net.id, in.cs.GetOperations(), problemsBefore); err != nil {
@@ -352,6 +361,11 @@ func settle(ctx context.Context, a *apply, in *csInput, recorded, fresh []approv
 	if err := record(rv); err != nil {
 		return settleWaiting, nil, err
 	}
+	if in.doc != nil {
+		if err := recordDocument(ctx, a, in); err != nil {
+			return settleWaiting, nil, err
+		}
+	}
 	if err := startRollout(ctx, a, in, rv, now); err != nil {
 		return settleWaiting, nil, err
 	}
@@ -376,9 +390,9 @@ func insertChangeSet(ctx context.Context, a *apply, in *csInput, state string, e
 	if err != nil {
 		return err
 	}
-	if _, err := a.tx.ExecContext(ctx, `INSERT INTO change_sets VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+	if _, err := a.tx.ExecContext(ctx, `INSERT INTO change_sets VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
 		in.cs.GetId(), in.net.id, in.cs.GetBaseRevision(), in.author, state, effects[:], signedRaw, in.hash[:],
-		in.cs.GetCreatedMs(), in.cs.GetExpiresMs()); err != nil {
+		in.cs.GetCreatedMs(), in.cs.GetExpiresMs(), nullBytes(in.document)); err != nil {
 		return err
 	}
 	if state == "proposed" { // release 0.33 (plan 41 §2.3): it waits for more approvals

@@ -121,7 +121,7 @@ CREATE TABLE change_sets (
 			hash           BLOB NOT NULL UNIQUE CHECK (length(hash) = 32),
 			created_ms     INTEGER NOT NULL,
 			expires_ms     INTEGER NOT NULL
-		) STRICT;
+		, document BLOB, proposer_id TEXT) STRICT;
 
 -- index change_sets_state
 CREATE INDEX change_sets_state ON change_sets (network_id, state);
@@ -133,6 +133,17 @@ CREATE TABLE command_rejections (
 			version      INTEGER NOT NULL,
 			signer       TEXT NOT NULL,
 			reason       TEXT NOT NULL
+		) STRICT;
+
+-- table config_documents
+CREATE TABLE config_documents (
+			network_id    TEXT NOT NULL REFERENCES networks (id),
+			type          TEXT NOT NULL,
+			revision      INTEGER NOT NULL,
+			document_hash BLOB NOT NULL CHECK (length(document_hash) = 32),
+			origin        TEXT NOT NULL,
+			section       BLOB NOT NULL,
+			PRIMARY KEY (network_id, type)
 		) STRICT;
 
 -- table consent_records
@@ -562,6 +573,14 @@ CREATE TABLE logout_tokens (
 			PRIMARY KEY (idp_id, jti)
 		) STRICT, WITHOUT ROWID;
 
+-- table managed_scopes
+CREATE TABLE managed_scopes (
+			network_id   TEXT NOT NULL REFERENCES networks (id),
+			type         TEXT NOT NULL,
+			proposer_ids TEXT NOT NULL DEFAULT '',
+			PRIMARY KEY (network_id, type)
+		) STRICT;
+
 -- table manifest_signatures
 CREATE TABLE manifest_signatures (
 			change_set_id TEXT NOT NULL REFERENCES change_sets (id),
@@ -742,6 +761,21 @@ CREATE TABLE profiles (
 
 -- index profiles_name
 CREATE UNIQUE INDEX profiles_name ON profiles (network_id, name) WHERE deleted_ms IS NULL;
+
+-- table proposers
+CREATE TABLE proposers (
+			id          TEXT PRIMARY KEY,
+			network_id  TEXT NOT NULL REFERENCES networks (id),
+			name        TEXT NOT NULL,
+			public_key  BLOB NOT NULL CHECK (length(public_key) = 32),
+			key_id      TEXT NOT NULL UNIQUE,
+			types       TEXT NOT NULL,
+			created_by  TEXT NOT NULL REFERENCES users (id),
+			created_ms  INTEGER NOT NULL,
+			expires_ms  INTEGER NOT NULL,
+			revoked_ms  INTEGER,
+			UNIQUE (network_id, name)
+		) STRICT;
 
 -- table refresher_lease
 CREATE TABLE refresher_lease (

@@ -525,9 +525,6 @@ func (c *changeSet) setGroupMembers(ctx context.Context, o *raftv1.SetGroupMembe
 			return err
 		}
 	}
-	if err := c.exec(ctx, `DELETE FROM device_groups WHERE group_id = ?`, g); err != nil {
-		return err
-	}
 	for _, u := range o.GetUserIds() {
 		if idpManaged {
 			break
@@ -535,6 +532,14 @@ func (c *changeSet) setGroupMembers(ctx context.Context, o *raftv1.SetGroupMembe
 		if err := c.exec(ctx, `INSERT INTO user_groups VALUES (?, ?)`, u, g); err != nil {
 			return err
 		}
+	}
+	// A change set of a document (plan 43 §2.2): the document has only the users; the devices of the group stay (a
+	// device that enrolls between the plan and the approval stays a member).
+	if c.document {
+		return nil
+	}
+	if err := c.exec(ctx, `DELETE FROM device_groups WHERE group_id = ?`, g); err != nil {
+		return err
 	}
 	for _, d := range o.GetDeviceIds() {
 		if err := c.exec(ctx, `INSERT INTO device_groups VALUES (?, ?)`, d, g); err != nil {

@@ -34,6 +34,7 @@ type changeSet struct {
 	revision uint64 // the revision that this change set makes
 
 	policyChanged bool // SetPolicy was applied: check the policy after all operations
+	document      bool // a change set of a network document (plan 43): SetGroupMembers keeps the devices
 	manifestOps   int  // operations that change the cluster manifest (at most one, plans/23)
 	signing       bool // the manifest waits for the signatures of the voters (settle: state "approved")
 	// The limits of release 0.28 (plan 35): the risk of a longer value than the layer above, and its warnings.
@@ -203,7 +204,7 @@ func applyChangeSet(ctx context.Context, a *apply) error {
 	if err != nil {
 		return err
 	}
-	if _, err := a.tx.ExecContext(ctx, `INSERT INTO change_sets VALUES (?, ?, ?, ?, 'applied', NULL, ?, ?, ?, ?)`,
+	if _, err := a.tx.ExecContext(ctx, `INSERT INTO change_sets VALUES (?, ?, ?, ?, 'applied', NULL, ?, ?, ?, ?, NULL, NULL)`,
 		cs.GetId(), net.id, cs.GetBaseRevision(), author, signedRaw, csHash[:], cs.GetCreatedMs(), cs.GetExpiresMs()); err != nil {
 		return err
 	}

@@ -407,7 +407,11 @@ type ChangeSet struct {
 	ExpiresMs    int64                  `protobuf:"varint,8,opt,name=expires_ms,json=expiresMs,proto3" json:"expires_ms,omitempty"`
 	// Where the change set comes from, for example "mcp: <client name>" (plans/22). The client sets it; it is not
 	// verified. ProposeChangeSet version 2 checks its form.
-	Origin        string `protobuf:"bytes,9,opt,name=origin,proto3" json:"origin,omitempty"`
+	Origin string `protobuf:"bytes,9,opt,name=origin,proto3" json:"origin,omitempty"`
+	// Release 0.40 (plan 43 §8.1): a change set of a network document: the SHA-256 of the canonical document and its
+	// object types (ProposeChangeSet version 3). Field 10 is the proposer (plan 43 step e).
+	DocumentHash  []byte   `protobuf:"bytes,11,opt,name=document_hash,json=documentHash,proto3" json:"document_hash,omitempty"`
+	DocumentTypes []string `protobuf:"bytes,12,rep,name=document_types,json=documentTypes,proto3" json:"document_types,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -503,6 +507,20 @@ func (x *ChangeSet) GetOrigin() string {
 		return x.Origin
 	}
 	return ""
+}
+
+func (x *ChangeSet) GetDocumentHash() []byte {
+	if x != nil {
+		return x.DocumentHash
+	}
+	return nil
+}
+
+func (x *ChangeSet) GetDocumentTypes() []string {
+	if x != nil {
+		return x.DocumentTypes
+	}
+	return nil
 }
 
 // An approval or a rejection. Signed by the approver (purpose "approval").
@@ -621,10 +639,14 @@ func (x *Approval) GetSession() *v1.Signed {
 // FSM applies it at once (as ApplyChangeSet version 2); else it stores it as proposed. Signed (envelope) by the
 // author.
 type ProposeChangeSet struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	ChangeSet     *v1.Signed             `protobuf:"bytes,1,opt,name=change_set,json=changeSet,proto3" json:"change_set,omitempty"`
-	Approvals     []*v1.Signed           `protobuf:"bytes,2,rep,name=approvals,proto3" json:"approvals,omitempty"`
-	TimeMs        int64                  `protobuf:"varint,3,opt,name=time_ms,json=timeMs,proto3" json:"time_ms,omitempty"` // set by the leader
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	ChangeSet *v1.Signed             `protobuf:"bytes,1,opt,name=change_set,json=changeSet,proto3" json:"change_set,omitempty"`
+	Approvals []*v1.Signed           `protobuf:"bytes,2,rep,name=approvals,proto3" json:"approvals,omitempty"`
+	TimeMs    int64                  `protobuf:"varint,3,opt,name=time_ms,json=timeMs,proto3" json:"time_ms,omitempty"` // set by the leader
+	// Version 3 (release 0.40, plan 43 §8.2): the canonical network document of the change set (its SHA-256 is
+	// ChangeSet.document_hash), and the withdrawal of the older open document proposals of the author.
+	Document      []byte `protobuf:"bytes,4,opt,name=document,proto3" json:"document,omitempty"`
+	Replace       bool   `protobuf:"varint,5,opt,name=replace,proto3" json:"replace,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -678,6 +700,20 @@ func (x *ProposeChangeSet) GetTimeMs() int64 {
 		return x.TimeMs
 	}
 	return 0
+}
+
+func (x *ProposeChangeSet) GetDocument() []byte {
+	if x != nil {
+		return x.Document
+	}
+	return nil
+}
+
+func (x *ProposeChangeSet) GetReplace() bool {
+	if x != nil {
+		return x.Replace
+	}
+	return false
 }
 
 // An approval or a rejection of a proposed change set (plans/19). When the approvals are sufficient, the FSM applies
@@ -14144,7 +14180,7 @@ const file_magrathea_raft_v1_raft_proto_rawDesc = "" +
 	"signatures\x12\x1c\n" +
 	"\tsubmitter\x18\x06 \x01(\tR\tsubmitter\x12!\n" +
 	"\fsubmitted_ms\x18\a \x01(\x03R\vsubmittedMs\x12O\n" +
-	"\x14submitter_signatures\x18\b \x03(\v2\x1c.magrathea.sign.v1.SignatureR\x13submitterSignatures\"\xb3\x02\n" +
+	"\x14submitter_signatures\x18\b \x03(\v2\x1c.magrathea.sign.v1.SignatureR\x13submitterSignatures\"\xff\x02\n" +
 	"\tChangeSet\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\rR\aversion\x12\x0e\n" +
 	"\x02id\x18\x02 \x01(\tR\x02id\x12\x1d\n" +
@@ -14159,7 +14195,9 @@ const file_magrathea_raft_v1_raft_proto_rawDesc = "" +
 	"created_ms\x18\a \x01(\x03R\tcreatedMs\x12\x1d\n" +
 	"\n" +
 	"expires_ms\x18\b \x01(\x03R\texpiresMs\x12\x16\n" +
-	"\x06origin\x18\t \x01(\tR\x06origin\"\xbd\x03\n" +
+	"\x06origin\x18\t \x01(\tR\x06origin\x12#\n" +
+	"\rdocument_hash\x18\v \x01(\fR\fdocumentHash\x12%\n" +
+	"\x0edocument_types\x18\f \x03(\tR\rdocumentTypes\"\xbd\x03\n" +
 	"\bApproval\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\rR\aversion\x12&\n" +
 	"\x0fchange_set_hash\x18\x02 \x01(\fR\rchangeSetHash\x12#\n" +
@@ -14173,12 +14211,14 @@ const file_magrathea_raft_v1_raft_proto_rawDesc = "" +
 	"\bDecision\x12\x18\n" +
 	"\x14DECISION_UNSPECIFIED\x10\x00\x12\x14\n" +
 	"\x10DECISION_APPROVE\x10\x01\x12\x13\n" +
-	"\x0fDECISION_REJECT\x10\x02\"\x9e\x01\n" +
+	"\x0fDECISION_REJECT\x10\x02\"\xd4\x01\n" +
 	"\x10ProposeChangeSet\x128\n" +
 	"\n" +
 	"change_set\x18\x01 \x01(\v2\x19.magrathea.sign.v1.SignedR\tchangeSet\x127\n" +
 	"\tapprovals\x18\x02 \x03(\v2\x19.magrathea.sign.v1.SignedR\tapprovals\x12\x17\n" +
-	"\atime_ms\x18\x03 \x01(\x03R\x06timeMs\"\xa2\x01\n" +
+	"\atime_ms\x18\x03 \x01(\x03R\x06timeMs\x12\x1a\n" +
+	"\bdocument\x18\x04 \x01(\fR\bdocument\x12\x18\n" +
+	"\areplace\x18\x05 \x01(\bR\areplace\"\xa2\x01\n" +
 	"\x10ApproveChangeSet\x125\n" +
 	"\bapproval\x18\x01 \x01(\v2\x19.magrathea.sign.v1.SignedR\bapproval\x12\x17\n" +
 	"\atime_ms\x18\x02 \x01(\x03R\x06timeMs\x12>\n" +

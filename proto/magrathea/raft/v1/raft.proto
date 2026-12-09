@@ -97,6 +97,10 @@ message ChangeSet {
   // Where the change set comes from, for example "mcp: <client name>" (plans/22). The client sets it; it is not
   // verified. ProposeChangeSet version 2 checks its form.
   string origin = 9;
+  // Release 0.40 (plan 43 §8.1): a change set of a network document: the SHA-256 of the canonical document and its
+  // object types (ProposeChangeSet version 3). Field 10 is the proposer (plan 43 step e).
+  bytes document_hash = 11;
+  repeated string document_types = 12;
 }
 
 // An approval or a rejection. Signed by the approver (purpose "approval").
@@ -127,6 +131,10 @@ message ProposeChangeSet {
   magrathea.sign.v1.Signed change_set = 1;
   repeated magrathea.sign.v1.Signed approvals = 2;
   int64 time_ms = 3; // set by the leader
+  // Version 3 (release 0.40, plan 43 §8.2): the canonical network document of the change set (its SHA-256 is
+  // ChangeSet.document_hash), and the withdrawal of the older open document proposals of the author.
+  bytes document = 4;
+  bool replace = 5;
 }
 
 // An approval or a rejection of a proposed change set (plans/19). When the approvals are sufficient, the FSM applies

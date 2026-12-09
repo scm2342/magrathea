@@ -106,7 +106,7 @@ var commands = map[raftv1.CommandType]map[uint32]handler{
 	raftv1.CommandType_COMMAND_TYPE_INIT_NETWORK:          {1: applyInitNetwork},
 	raftv1.CommandType_COMMAND_TYPE_ENROLL_DEVICE:         {1: applyEnrollDevice},
 	raftv1.CommandType_COMMAND_TYPE_APPLY_CHANGE_SET:      {1: applyChangeSet, 2: applyChangeSetV2},
-	raftv1.CommandType_COMMAND_TYPE_PROPOSE_CHANGE_SET:    {1: applyProposeChangeSet, 2: applyProposeChangeSetV2},
+	raftv1.CommandType_COMMAND_TYPE_PROPOSE_CHANGE_SET:    {1: applyProposeChangeSet, 2: applyProposeChangeSetV2, 3: applyProposeChangeSetV3},
 	raftv1.CommandType_COMMAND_TYPE_APPROVE_CHANGE_SET:    {1: applyApproveChangeSet},
 	raftv1.CommandType_COMMAND_TYPE_SET_OWN_CREDENTIAL:    {1: applySetOwnCredential},
 	raftv1.CommandType_COMMAND_TYPE_REVOKE_SESSION:        {1: applyRevokeSession},

@@ -29,6 +29,12 @@ func applyProposeChangeSetV2(ctx context.Context, a *apply) error {
 	return proposeChangeSet(ctx, a, true)
 }
 
+// applyProposeChangeSetV3 is version 3 (release 0.40, plan 43 §8.2): version 2 with a network document (the check of
+// §8.3) and replace.
+func applyProposeChangeSetV3(ctx context.Context, a *apply) error {
+	return proposeChangeSet(ctx, a, true)
+}
+
 // maxOrigin is the length limit of ChangeSet.origin.
 const maxOrigin = 120
 
@@ -51,6 +57,14 @@ func proposeChangeSet(ctx context.Context, a *apply, v2 bool) error {
 	in, err := verifyChangeSet(ctx, a, net, p.GetChangeSet(), now, a.env.GetSigner())
 	if err != nil {
 		return err
+	}
+	if err := attachDocument(ctx, a, in, p, a.env.GetVersion()); err != nil {
+		return err
+	}
+	if p.GetReplace() && in.doc != nil {
+		if err := withdrawOlder(ctx, a, in); err != nil {
+			return err
+		}
 	}
 	if v2 {
 		o := in.cs.GetOrigin()
@@ -134,6 +148,11 @@ func applyApproveChangeSet(ctx context.Context, a *apply) error {
 	in, err := verifyChangeSetBase(ctx, a, net, signedCS, now, cs(signedCS).GetAuthorUserId(), checkBase)
 	if err != nil {
 		return err
+	}
+	if !rejecting { // plan 43 §8.3: the approval checks the document of the change set again
+		if err := loadDocument(ctx, a, in, id); err != nil {
+			return err
+		}
 	}
 	ap, err := verifyApproval(ctx, a, in, 0, p.GetApproval())
 	if err != nil {

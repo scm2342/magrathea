@@ -1,0 +1,182 @@
+package fsm
+
+import (
+	"bytes"
+	"context"
+	"crypto/sha256"
+	"database/sql"
+	"errors"
+	"slices"
+
+	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	"github.com/scm2342/magrathea/internal/netdoc"
+)
+
+// docType is the object type of an operation in a change set of a document (plan 43 §2.2); "" is an operation that a
+// document can not have (§2.3).
+func docType(op *raftv1.Operation) string {
+	switch v := op.GetOp().(type) {
+	case *raftv1.Operation_SetPolicy:
+		return netdoc.TypePolicy
+	case *raftv1.Operation_CreateGroup, *raftv1.Operation_SetGroupDescription, *raftv1.Operation_DeleteGroup,
+		*raftv1.Operation_SetGroupIdp:
+		return netdoc.TypeGroups
+	case *raftv1.Operation_SetGroupMembers:
+		return netdoc.TypeMemberships
+	case *raftv1.Operation_PutProfile, *raftv1.Operation_SetIdleLimit: // SetIdleLimit: checked for a profile below
+		return netdoc.TypeProfiles
+	case *raftv1.Operation_PutDnsRecord, *raftv1.Operation_DeleteDnsRecord:
+		return netdoc.TypeDNS
+	case *raftv1.Operation_PutRoute, *raftv1.Operation_DeleteRoute:
+		return netdoc.TypeRoutes
+	case *raftv1.Operation_PutExitNode, *raftv1.Operation_DeleteExitNode, *raftv1.Operation_SetExitOffer:
+		return netdoc.TypeExits
+	case *raftv1.Operation_SetSetting:
+		if v.SetSetting.GetLayer() == "device" {
+			return ""
+		}
+		return netdoc.TypeSettings
+	case *raftv1.Operation_SetNodeGroups, *raftv1.Operation_SetNodeStrictOutbound, *raftv1.Operation_SetNodeRelay:
+		return netdoc.TypeNodes
+	case *raftv1.Operation_PutIdp, *raftv1.Operation_RemoveIdp:
+		return netdoc.TypeIdps
+	case *raftv1.Operation_SetIdentityRules:
+		return netdoc.TypeIdentityRules
+	case *raftv1.Operation_SetTelemetryExport, *raftv1.Operation_SetAuditRetention, *raftv1.Operation_SetDebugAllowed,
+		*raftv1.Operation_SetPresence, *raftv1.Operation_SetPathReports, *raftv1.Operation_SetRequestAccess,
+		*raftv1.Operation_SetUnmanagedClients, *raftv1.Operation_SetNetworkIdle, *raftv1.Operation_SetDeviceLifecycle,
+		*raftv1.Operation_SetNodeRouting:
+		return netdoc.TypeOptions
+	}
+	return ""
+}
+
+// attachDocument checks the document of a change set (plan 43 §8.2, §8.3) and puts it into in. A change set has a
+// document when it has a document hash: then the command is version 3, the gate check/config-document is open, the
+// document is the canonical form with this hash and of this network, its types are the document types of the change
+// set, and each operation is an operation of these types. Without a document hash, a document is refused.
+func attachDocument(ctx context.Context, a *apply, in *csInput, p *raftv1.ProposeChangeSet, version uint32) error {
+	cs := in.cs
+	if len(cs.GetDocumentHash()) == 0 {
+		if len(p.GetDocument()) > 0 || len(cs.GetDocumentTypes()) > 0 || p.GetReplace() {
+			return reject("a document without its hash in the change set")
+		}
+		return nil
+	}
+	open, err := gateOpen(ctx, a, featureConfigDocument)
+	if err != nil {
+		return err
+	}
+	if version < 3 || !open {
+		return reject("a change set of a document needs ProposeChangeSet version 3 and release 0.40 on all server nodes")
+	}
+	return useDocument(ctx, a, in, p.GetDocument())
+}
+
+// useDocument checks the canonical document raw of the change set in and puts it into in (also for the approval of a
+// change set that waits: its document is in the state).
+func useDocument(ctx context.Context, a *apply, in *csInput, raw []byte) error {
+	cs := in.cs
+	if h := sha256.Sum256(raw); !bytes.Equal(h[:], cs.GetDocumentHash()) {
+		return reject("the document is not the document of the change set (another hash)")
+	}
+	doc, err := netdoc.Parse(raw)
+	if err != nil {
+		return reject("the document: %v", err)
+	}
+	if canon, err := netdoc.Write(doc); err != nil || !bytes.Equal(canon, raw) {
+		return reject("the document is not in the canonical form")
+	}
+	var name string
+	if err := a.tx.QueryRowContext(ctx, `SELECT name FROM networks WHERE id = ?`, in.net.id).Scan(&name); err != nil {
+		return err
+	}
+	if doc.Network != name {
+		return reject("the document is for the network %q", doc.Network)
+	}
+	var types []string
+	for _, t := range netdoc.Types {
+		if doc.Has(t) {
+			types = append(types, t)
+		}
+	}
+	if !slices.Equal(types, cs.GetDocumentTypes()) {
+		return reject("the document types of the change set are not the types of the document")
+	}
+	for i, op := range cs.GetOperations() {
+		t := docType(op)
+		if t == "" || !slices.Contains(types, t) {
+			return reject("operation %d is not an operation of the object types of the document", i)
+		}
+		if l := op.GetSetIdleLimit(); l != nil {
+			var n int
+			if err := a.tx.QueryRowContext(ctx, `SELECT count(*) FROM profiles WHERE id = ?`, l.GetSubjectId()).Scan(&n); err != nil {
+				return err
+			}
+			if n == 0 {
+				return reject("operation %d: a document sets the idle limits of a profile only", i)
+			}
+		}
+	}
+	in.document, in.doc = raw, doc
+	return nil
+}
+
+// checkDocument compares the state after the operations (in the savepoint of settle) with the document, for each of
+// its types (plan 43 §8.3): an event between the plan and the proposal, or another plan, can make them different.
+func checkDocument(ctx context.Context, a *apply, in *csInput) error {
+	got, err := ExportDocument(ctx, a.tx, in.cs.GetDocumentTypes())
+	if err != nil {
+		return err
+	}
+	have, err := netdoc.Write(got)
+	if err != nil {
+		return err
+	}
+	if !bytes.Equal(have, in.document) {
+		return reject("the state after the change is not the document: plan again")
+	}
+	return nil
+}
+
+// recordDocument records the applied document for each of its types (plan 43 §5.2: the drift): the revision, the
+// hash, the origin and the canonical section of the type.
+func recordDocument(ctx context.Context, a *apply, in *csInput) error {
+	for _, t := range in.cs.GetDocumentTypes() {
+		section, err := netdoc.Write(netdoc.Section(in.doc, t))
+		if err != nil {
+			return err
+		}
+		if _, err := a.tx.ExecContext(ctx, `INSERT INTO config_documents VALUES (?, ?, ?, ?, ?, ?)
+			ON CONFLICT (network_id, type) DO UPDATE SET revision = excluded.revision,
+			document_hash = excluded.document_hash, origin = excluded.origin, section = excluded.section`,
+			in.net.id, t, in.current+1, in.cs.GetDocumentHash(), in.cs.GetOrigin(), section); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// loadDocument puts the document of a change set that waits into in (its approval checks it again).
+func loadDocument(ctx context.Context, a *apply, in *csInput, id string) error {
+	if len(in.cs.GetDocumentHash()) == 0 {
+		return nil
+	}
+	var raw []byte
+	err := a.tx.QueryRowContext(ctx, `SELECT document FROM change_sets WHERE id = ?`, id).Scan(&raw)
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && raw == nil) {
+		return reject("the change set has a document hash, but no document")
+	}
+	if err != nil {
+		return err
+	}
+	return useDocument(ctx, a, in, raw)
+}
+
+// withdrawOlder withdraws the older open document proposals of the author (ProposeChangeSet.replace, plan 43 §4.1:
+// a CI job that proposes each new commit).
+func withdrawOlder(ctx context.Context, a *apply, in *csInput) error {
+	_, err := a.tx.ExecContext(ctx, `UPDATE change_sets SET state = 'rejected' WHERE network_id = ? AND author_user_id = ?
+		AND state = 'proposed' AND document IS NOT NULL`, in.net.id, in.author)
+	return err
+}

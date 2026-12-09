@@ -92,7 +92,7 @@ func TestRevisionConstraints(t *testing.T) {
 	fails(t, db, "revision 1 without prev_hash", ins, 1, nil, key(2), nil)
 	fails(t, db, "revision 1 without change set", ins, 1, nil, key(2), key(1))
 	fails(t, db, "revision 0 twice", ins, 0, nil, key(3), nil)
-	must(t, db, `INSERT INTO change_sets VALUES ('chg_1', 'net_1', 0, 'usr_1', 'applied', NULL, x'00', ?, 1, 2)`, key(9))
+	must(t, db, `INSERT INTO change_sets VALUES ('chg_1', 'net_1', 0, 'usr_1', 'applied', NULL, x'00', ?, 1, 2, NULL, NULL)`, key(9))
 	must(t, db, ins, 1, "chg_1", key(2), key(1))
 	fails(t, db, "change set in two revisions", ins, 2, "chg_1", key(3), key(2))
 }
