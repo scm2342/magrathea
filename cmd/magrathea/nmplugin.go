@@ -26,10 +26,6 @@ are the switch of "magrathea connect" and "magrathea disconnect"; the tray adds 
 func nmPluginMain(fs *flag.FlagSet, x cmdIO) func() int {
 	socket := fs.String("socket", defaultSocket, "agent socket `file`")
 	busName := fs.String("bus-name", nmplugin.BusName, "the D-Bus `name` (NetworkManager gives it for more connections)")
-	fs.Usage = func() {
-		fmt.Fprint(x.stderr, nmPluginUsage)
-		fs.PrintDefaults()
-	}
 	return func() int {
 		if fs.NArg() != 0 {
 			fmt.Fprint(x.stderr, nmPluginUsage)

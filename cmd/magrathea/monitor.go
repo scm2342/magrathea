@@ -58,7 +58,6 @@ func monitorCommand() *command {
 		setup: func(fs *flag.FlagSet, x cmdIO) func() int {
 			dir := fs.String("dir", clientDefaultDir(), "state `dir`ectory of the agent of this device")
 			socket := fs.String("socket", "", "agent socket `file` `file` (default "+defaultSocket+")")
-			fs.Usage = func() { fmt.Fprint(x.stderr, monitorUsage) }
 			return func() int {
 				c, err := openClient(*dir, *socket)
 				if err != nil {

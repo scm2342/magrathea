@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime/debug"
+	"slices"
 	"strings"
 
 	"github.com/scm2342/magrathea/internal/nebularun"
@@ -55,8 +56,12 @@ func run(args []string, stdout, stderr io.Writer) int {
 // closures.
 func commands() *command {
 	root := &command{name: "magrathea", setup: func(fs *flag.FlagSet, x cmdIO) func() int {
-		fs.Usage = func() { usage(x.stdout) }
+		version := fs.Bool("version", false, "print the version (the same as magrathea version)")
 		return func() int {
+			if *version {
+				printVersion(x.stdout)
+				return 0
+			}
 			if fs.NArg() == 0 {
 				usage(x.stderr)
 				return 2
@@ -84,18 +89,44 @@ func commands() *command {
 		leaf("install", installMain),
 		leaf("uninstall", uninstallMain),
 		leaf("version", func(_ *flag.FlagSet, x cmdIO) func() int {
+			return func() int { printVersion(x.stdout); return 0 }
+		}),
+		{name: "help", raw: true, setup: func(fs *flag.FlagSet, x cmdIO) func() int {
 			return func() int {
-				fmt.Fprintf(x.stdout, "magrathea %s (nebula %s)%s\n", Version, nebulaVersion, variantText)
-				return 0
+				if fs.NArg() == 0 {
+					usage(x.stdout)
+					return 0
+				}
+				t := commands() // magrathea help <command>: <command> -h
+				return t.exec("magrathea", helpArgs(t, fs.Args()), x)
 			}
-		}),
-		leaf("help", func(_ *flag.FlagSet, x cmdIO) func() int {
-			return func() int { usage(x.stdout); return 0 }
-		}),
+		}},
 	}
 	// The commands that the minimal build magrathea-agent does not have (release 0.33, plan 41 §2.5, ADR-0067).
 	root.subs = append(root.subs, fullCommands()...)
 	return root
+}
+
+// printVersion is the output of magrathea version.
+func printVersion(w io.Writer) {
+	fmt.Fprintf(w, "magrathea %s (nebula %s)%s\n", Version, nebulaVersion, variantText)
+}
+
+// helpArgs are the arguments of magrathea help <command words>: the words of the commands, then -h (the other
+// words are for the function of the command, for example magrathea help exit use).
+func helpArgs(root *command, words []string) []string {
+	c, n := root, 0
+	for n < len(words) {
+		s := c.sub(words[n])
+		if s == nil || !s.runs() {
+			break
+		}
+		c, n = s, n+1
+	}
+	if n == 0 {
+		return append(slices.Clone(words[:1]), "-h") // an unknown command: its error
+	}
+	return append(slices.Clone(words[:n]), "-h")
 }
 
 // logValues are the values of the flags of addLogFlags.
