@@ -1558,9 +1558,12 @@ minor release (§6). Decision by the agent (auto mode, SR-2026-12-09), question 
   state locked; the agent blocks for good. Fix: the check of the grant and its removal under one lock. Tests: two
   withdrawals at the same time. Done: in the commit of S-190 (`withdrawGrant` takes the grant under the lock); the test
   came after it. Tests: `TestGrantWithdrawTwice`.
-- [ ] S-199 (medium, P-AUTHZ, A6): the Android app gives no notification of the system for a session of an admin
+- [x] S-199 (medium, P-AUTHZ, A6): the Android app gives no notification of the system for a session of an admin
   (ADR-0077 and plan 47 §6.1 require one); the card shows only in the open app. Fix: a notification of the VPN service
-  with "End now", without the name of the admin. Tests: the Android core and the check `android-emulator`.
+  with "End now", without the name of the admin. Tests: the Android core and the check `android-emulator`. Done:
+  `watchDebug` of `MagratheaVpnService` (the channel "Debug sessions of an admin", "End now" ends the session), the
+  permission `POST_NOTIFICATIONS` (asked at the acceptance of the grant). Tests: the build of the APK; the phone by
+  hand is open.
 - [x] S-200 (medium, P-AUTHZ, A7a): the key `D` of the TUI during a session of an admin turns on a session of 4 hours
   with all scopes (the session of the user replaces the session of the admin). Fix: `D` ends the session then. Tests:
   the TUI test. Done: `toggleDebug`, `doc/frontends.md`. Tests: `TestDebugKeyEndsAdminSession`.

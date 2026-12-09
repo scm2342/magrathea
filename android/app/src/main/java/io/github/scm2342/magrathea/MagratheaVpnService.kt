@@ -1,5 +1,9 @@
 package io.github.scm2342.magrathea
 
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.content.Intent
 import android.net.ConnectivityManager
 import android.net.IpPrefix
@@ -16,10 +20,22 @@ import java.net.InetAddress
  */
 class MagratheaVpnService : VpnService() {
     private val app get() = application as MagratheaApp
+    @Volatile
     private var running = false
     private var callback: ConnectivityManager.NetworkCallback? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_END_DEBUG) { // S-199: "End now" of the notification of a debug session
+            Thread {
+                try {
+                    app.core.setDebug(false, 0, "", false)
+                } catch (e: Exception) {
+                    Log.w(KeystorePlatform.TAG, "the end of the debug session", e)
+                }
+                getSystemService(NotificationManager::class.java)?.cancel(DEBUG_NOTIFICATION)
+            }.start()
+            return START_STICKY
+        }
         if (intent?.action == ACTION_STOP) {
             stopVpn()
             stopSelf()
@@ -59,6 +75,49 @@ class MagratheaVpnService : VpnService() {
         app.startedWithoutNetwork = false
         app.readKillSwitch()
         watchUnderlay()
+        watchDebug()
+    }
+
+    /**
+     * S-199 (plan 47 §6.1): a notification when an admin starts a debug session under the debug grant, with "End
+     * now". No name of the admin (the lock screen can show it); the tab Settings, "Debug mode" has it.
+     */
+    private fun watchDebug() {
+        val nm = getSystemService(NotificationManager::class.java) ?: return
+        nm.createNotificationChannel(NotificationChannel(DEBUG_CHANNEL, "Debug sessions of an admin",
+            NotificationManager.IMPORTANCE_HIGH))
+        Thread {
+            var shown = 0L
+            while (running) {
+                val until = try {
+                    JSONObject(app.core.status()).optString("debugAdminUntilMs").toLongOrNull() ?: 0L
+                } catch (e: Exception) {
+                    0L
+                }
+                if (until > System.currentTimeMillis() && until != shown) {
+                    val end = PendingIntent.getService(this, 0,
+                        Intent(this, MagratheaVpnService::class.java).setAction(ACTION_END_DEBUG),
+                        PendingIntent.FLAG_IMMUTABLE)
+                    val open = PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java),
+                        PendingIntent.FLAG_IMMUTABLE)
+                    val time = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(java.util.Date(until))
+                    nm.notify(DEBUG_NOTIFICATION, Notification.Builder(this, DEBUG_CHANNEL)
+                        .setSmallIcon(R.mipmap.ic_launcher)
+                        .setContentTitle("Magrathea: debug session")
+                        .setContentText("An admin started a debug session on this phone until $time")
+                        .setContentIntent(open)
+                        .addAction(Notification.Action.Builder(null, "End now", end).build())
+                        .setOngoing(true)
+                        .build())
+                    shown = until
+                } else if (until <= System.currentTimeMillis() && shown != 0L) {
+                    nm.cancel(DEBUG_NOTIFICATION)
+                    shown = 0L
+                }
+                Thread.sleep(15_000)
+            }
+            nm.cancel(DEBUG_NOTIFICATION)
+        }.start()
     }
 
     /** A new TUN after a change of the routes (Android can not change the routes of a running VPN). */
@@ -120,6 +179,9 @@ class MagratheaVpnService : VpnService() {
 
     companion object {
         const val ACTION_STOP = "io.github.scm2342.magrathea.STOP"
+        const val ACTION_END_DEBUG = "io.github.scm2342.magrathea.END_DEBUG"
+        private const val DEBUG_CHANNEL = "debug"
+        private const val DEBUG_NOTIFICATION = 40
 
         /** The error of the last start, for the UI. */
         @Volatile

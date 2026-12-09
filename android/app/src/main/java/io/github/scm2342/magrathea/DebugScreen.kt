@@ -182,6 +182,9 @@ fun GrantSection(app: MagratheaApp, running: Boolean, onChange: () -> Unit) {
                 try {
                     withContext(Dispatchers.IO) { app.core.setGrant(id, hash, accept) }
                     error = null
+                    // S-199: the notification of a session of an admin needs the permission of Android 13 and later.
+                    if (accept) (context as? android.app.Activity)?.requestPermissions(
+                        arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 40)
                 } catch (x: Exception) {
                     error = x.message
                 }

@@ -577,8 +577,8 @@ the VM test `debug-mode`. Tests: `TestDebugGrant` (fsm), `TestDebugGrantLimits` 
 - No device feature `device/debug-grant`: an agent of an earlier release can not accept a grant (no call), thus the
   state machine never starts a session on it. The documents of the user (`ListOwnDocuments`, the gate) do not list
   grants: an app of 0.35 does not see them.
-- Android: a card on the tab Home and "End now" in "Debug mode", not a notification of the system (the app has no
-  notifications yet, as the documents of step b).
+- Android: a notification of the VPN service with "End now" (S-199, SR-2026-12-09), a card on the tab Home and "End
+  now" in "Debug mode".
 - The audit: the change set of operation 54 names the author; its review names the grant and its version. The record of
   the grant is the audit event `consent.accept` or `consent.withdraw` with the accepter `device`.
 
