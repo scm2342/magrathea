@@ -426,7 +426,7 @@ get the steps.
 The numbers of release 0.40 (the table of the numbers of plans 43 and 47, set at the start of step a, 2026-12-08: the
 next free numbers; a number is never used two times):
 
-| Kind | Plan 43 | Plan 47 (steps c to e in 0.40; f, g in 0.41) |
+| Kind | Plan 43 | Plan 47 (steps c to g in 0.40, question 424) |
 |------|---------|----------------------------------------------|
 | operations (`Operation.op`) | 90 to 93 (above) | 94 to 99 (reserved; the steps give them in order) |
 | `Approval` | 10 `proposer_id` | 11 to 13 (reserved for §7.3 and §7.5 of plan 47, step g) |

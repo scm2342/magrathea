@@ -5,8 +5,8 @@ This plan is the design of IDEA-0038. An admin publishes a **document**. A user,
 acceptance is missing. The owner decided the main points on 2026-12-04 (questions 326 to 328, plan 06); ADR-0077
 records the decision. ADR-0077 supersedes ADR-0022 for one point: the start of a debug session under a grant.
 
-Release 0.35 has the steps a and b (§12, question 344); release 0.40 has the steps c to e, release 0.41 the steps f
-and g (question 383). Each step is complete with its tests and its documentation.
+Release 0.35 has the steps a and b (§12, question 344); release 0.40 has the steps c to g (questions 383 and 424).
+Each step is complete with its tests and its documentation.
 
 ## 1. Goals
 
@@ -514,8 +514,8 @@ different result during a rolling update:
 | c | 0.40 | the generated documents: the privacy notice, the notice before the full tunnel; the announcements; the guest document with its end, in the invitation and the access request of the edge | `internal/consent`; the VM test `edge` (extension) |
 | d | 0.40 | the debug grant (ADR-0077): the limits, the acceptance with the device key, operation 54 for user devices, the checks of the agent, the notifications, the end and the pause | `internal/agent`; the VM test `debug-grant` |
 | e | 0.40 | the carrier grant and the locked settings | `internal/agent`; the VM test `gateway-exit` (extension) |
-| f | 0.41 | the acceptance of a role and the access reviews | `internal/fsm`; the VM test `consent-roles` |
-| g | 0.41 | the break-glass reason, the approval attestation, the key check of the backup recipients (after plan 44) | `internal/fsm`, `internal/server`; `consent-roles` |
+| f | 0.40 (question 424) | the acceptance of a role and the access reviews | `internal/fsm`; the VM test `consent-roles` |
+| g | 0.40 (question 424) | the break-glass reason, the approval attestation, the key check of the backup recipients (after plan 44) | `internal/fsm`, `internal/server`; `consent-roles` |
 
 - The steps go in the order of the table. Step a comes first; the other steps need it. Step b can come in the same
   release as step a. Step g needs the recipients of plan 44 for §7.4; §7.3 and §7.5 do not.

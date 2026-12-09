@@ -1324,7 +1324,8 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      steps c, d and e; 0.41 has plan 47 steps f and g (role attestations, access reviews, break-glass reasons: the
      governance of organizations, not of friends); the soft release stays after 0.40. **Decision (2026-12-05, the
      owner):** the recommendation (0.40: plan 43 and plan 47 steps c, d, e; 0.41: steps f and g; the soft release after
-     0.40). The soft release moved before 0.40 (question 365, changed).
+     0.40). The soft release moved before 0.40 (question 365, changed). Changed by question 424: steps f and g are in
+     release 0.40 too.
 384. ~~The device features of the grants of plan 47 and question 346~~: by question 346 a device feature enables by
      itself; then 0.40 locks out the older agents (also the macOS agents of 0.39) in networks without grants.
      **Recommendation:** these features stay held until the first document of their type is published. **Decision
@@ -1496,3 +1497,13 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      only; S-195 (medium) is also in 0.39.2. **Recommendation (classification §6):** all into release 0.40 on `main`;
      no patch release (no critical, and the high findings are not in a released version); S-205 partly backlog.
      **Decision by the agent (auto mode, SR-2026-12-09):** the recommendation.
+423. ~~The versions of the carrier grant and of the locked settings~~ (47 §6.2, §6.3): the plan has one document of
+     each type for the network, but the text that Magrathea makes names the routes and exit nodes (or the locks) of one
+     device, and a new route makes a new version. **Recommendation:** a version for each device: one document of each
+     type, and for each device a generated version whose hash covers the device ID and its roles or locks; it is not
+     in `document_versions`; the acceptance keeps the accepted roles or locks; the compiler and the agent offer and
+     apply only those. **Decision (2026-12-09, the owner):** the recommendation, in release 0.40.
+424. ~~Plan 47 steps f and g in release 0.40~~ (47, 48; changes question 383): a full check takes about two hours, and
+     each release needs one, a security round and an upgrade test. **Recommendation:** release 0.40 also has plan 47
+     steps f and g; the order is 47 e, f, g, the security round of the release, one full check. **Decision
+     (2026-12-09, the owner):** the recommendation. There is no separate release 0.41 for plan 47.
