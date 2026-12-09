@@ -337,6 +337,12 @@ func IdleNotices(statusJSON string) string {
 		" (magrathea admin device confirm-idle)")
 }
 
+// errOff is the error of a function that needs the running core.
+var errOff = appError("Connect first: the VPN is off.")
+
+// appError is an error for the user of the app: the app shows the text as it is, so it is a sentence.
+func appError(text string) error { return errors.New(text) }
+
 // CloseTunnel closes the tunnel to the peer (a name or an overlay address); the next packet builds it again, direct or
 // through a relay (release 0.28, plan 36). It returns the name of the closed tunnel.
 func (c *Core) CloseTunnel(peer string) (string, error) {
@@ -344,7 +350,7 @@ func (c *Core) CloseTunnel(peer string) (string, error) {
 	a := c.a
 	c.mu.Unlock()
 	if a == nil {
-		return "", errors.New("mobile: the core does not run")
+		return "", errOff
 	}
 	closed, err := a.CloseTunnels(peer, false)
 	if err != nil {
@@ -361,7 +367,7 @@ func (c *Core) SetExit(selection string) (string, error) {
 	a := c.a
 	c.mu.Unlock()
 	if a == nil {
-		return "", errors.New("mobile: the core does not run")
+		return "", errOff
 	}
 	e, err := a.SetExit(selection)
 	if err != nil {
@@ -400,7 +406,7 @@ func (c *Core) Grants() (string, error) {
 	a := c.a
 	c.mu.Unlock()
 	if a == nil {
-		return "", errors.New("mobile: connect to read the debug grant")
+		return "", appError("Connect first to read the grants of this phone.")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
@@ -423,7 +429,7 @@ func (c *Core) SetGrant(id, hashHex string, accept bool) error {
 	a := c.a
 	c.mu.Unlock()
 	if a == nil {
-		return errors.New("mobile: connect to change the debug grant")
+		return appError("Connect first to change a grant.")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
@@ -435,7 +441,7 @@ func (c *Core) setDebug(req *localv1.SetDebugRequest) error {
 	a := c.a
 	c.mu.Unlock()
 	if a == nil {
-		return errors.New("mobile: connect to change the debug mode")
+		return appError("Connect first to change the debug mode.")
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()

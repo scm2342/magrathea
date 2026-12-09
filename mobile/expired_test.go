@@ -130,7 +130,7 @@ func TestStartWithExpiredCertificate(t *testing.T) {
 		t.Errorf("CloseTunnel of an unknown peer: %v", err)
 	}
 	c.Stop()
-	if _, err := c.CloseTunnel("nobody"); err == nil || !strings.Contains(err.Error(), "does not run") {
+	if _, err := c.CloseTunnel("nobody"); err == nil || !strings.Contains(err.Error(), "Connect first") {
 		t.Errorf("CloseTunnel without the core: %v", err)
 	}
 

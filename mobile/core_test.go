@@ -357,7 +357,7 @@ func TestCore(t *testing.T) {
 		t.Fatalf("status after the connect: %s", s)
 	}
 	c.Stop()
-	if err := c.SetDebug(true, 0, "", false); err == nil || !strings.Contains(err.Error(), "connect") {
+	if err := c.SetDebug(true, 0, "", false); err == nil || !strings.Contains(err.Error(), "Connect first") {
 		t.Errorf("debug without the running core: %v", err)
 	}
 	if c.neb.running() {
