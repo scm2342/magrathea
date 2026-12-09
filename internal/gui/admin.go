@@ -33,7 +33,7 @@ var adminTabs = []tabLink{
 	{Name: "Invitations", Path: "/invitations", Group: "People"}, // release 0.31 (plan 40 §3.5)
 	{Name: "Changes", Path: "/changes", Group: "Security"}, {Name: "Certificates", Path: "/certificates", Group: "Security"},
 	{Name: "Audit", Path: "/audit", Group: "Security"},
-	{Name: "Settings", Path: "/settings", Group: "Advanced"},
+	{Name: "Client settings", Path: "/settings", Group: "Advanced"},
 	{Name: "Configuration", Path: "/config", Group: "Advanced"}, // release 0.40 (plan 43 §9)
 	{Name: "Advanced", Path: "/advanced", Group: "Advanced"},
 }
@@ -73,7 +73,7 @@ type lists struct {
 	exits     *apiv1.ListExitNodesResponse
 	settings  *apiv1.ListSettingsResponse
 	nodes     *apiv1.ListNodesResponse // the network settings (the retention of the audit log)
-	device    string                   // the device of the effective settings (the page Settings)
+	device    string                   // the device of the effective settings (the page Client settings)
 	profiles  []*apiv1.Profile
 	access    *apiv1.ListAccessRequestsResponse // the page Devices (release 0.22)
 	backups   *apiv1.GetBackupStatusResponse    // the dashboard: a change of a backup target waits (plan 44 §3.3)

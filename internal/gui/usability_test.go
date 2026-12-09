@@ -49,6 +49,15 @@ func TestNoHistoryInTexts(t *testing.T) {
 	}
 }
 
+// TestClientSettingsTab: the tab of the client settings has the name of its page and of the guide.
+func TestClientSettingsTab(t *testing.T) {
+	e := richEnv(t)
+	b := e.req("GET", "/settings", nil, nil).Body.String()
+	if !strings.Contains(b, `aria-current="page">Client settings</a>`) || !strings.Contains(b, "<h1>Client settings</h1>") {
+		t.Errorf("the tab or the title of the client settings: %s", b)
+	}
+}
+
 // TestInvitationsNameTheControls: the page Invitations names the controls of the join tokens with the names that
 // the other pages show.
 func TestInvitationsNameTheControls(t *testing.T) {
