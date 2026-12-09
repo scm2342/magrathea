@@ -78,7 +78,8 @@ example `[2 Devices]`).
   the TOTP code in a box below the review; it sends nothing before the step-up. A change that needs a second admin
   becomes a proposal.
 - In Changes, `a` approves and `x` rejects a proposal of another user, after its review. A rejection of a proposal
-  of risk medium or higher needs a step-up too.
+  of risk medium or higher needs a step-up too. To withdraw your own proposal, use `magrathea change reject <ID>`;
+  the TUI tells this when you press `a` or `x` on it.
 - In Policy, `e` opens the policy in `$VISUAL` or `$EDITOR` (default `vi`). After the editor, the TUI shows the
   review. When the node does not accept the text, the TUI shows the error: `e` edits again, `esc` cancels.
 - In This device, `a` adds a device: the TUI creates a token for one new device of your user, valid for 24 hours,

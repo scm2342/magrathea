@@ -384,6 +384,10 @@ func (m *model) action(key string) tea.Cmd {
 		}
 		if !d.WaitsFor(m.data.who.GetUserId()) {
 			m.notice = "You decided on " + d.CS.GetId() + " already."
+			if d.CS.GetAuthorUserId() == m.data.who.GetUserId() {
+				m.notice = "You are the author of " + d.CS.GetId() + ". To withdraw it: magrathea change reject " +
+					d.CS.GetId()
+			}
 			return nil
 		}
 		return m.decide(d, key == "a")
