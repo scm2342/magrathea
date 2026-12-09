@@ -2,12 +2,14 @@ package fsm
 
 import (
 	"context"
+	"database/sql"
 	"encoding/hex"
 	"slices"
 	"time"
 
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"github.com/scm2342/magrathea/internal/consent"
 	"github.com/scm2342/magrathea/internal/ids"
 	"github.com/scm2342/magrathea/internal/manifest"
 	"github.com/scm2342/magrathea/internal/sign"
@@ -192,7 +194,34 @@ func applyInitNetwork(ctx context.Context, a *apply) error {
 			return err
 		}
 	}
+	// Release 0.40 (plan 47 §6.2, question 339): the carrier grant of a new network, required.
+	if id := p.GetCarrierDocumentId(); id != "" {
+		if !ids.Valid(ids.Document, id) {
+			return reject("InitNetwork: the carrier document ID %q", id)
+		}
+		if err := initCarrierDocument(ctx, a.tx, netID, id, now); err != nil {
+			return err
+		}
+	}
 	return nil
+}
+
+// CarrierDocumentTitle is the title of the carrier grant of a new network.
+const CarrierDocumentTitle = "This device carries the traffic of others"
+
+// initCarrierDocument adds the required carrier grant of a new network (no own text).
+func initCarrierDocument(ctx context.Context, tx *sql.Tx, networkID, id string, now int64) error {
+	text := templateText(consent.TypeCarrier, "")
+	v := &raftv1.DocumentVersion{NetworkId: networkID, DocumentId: id, Kind: consent.KindGrant, Type: consent.TypeCarrier,
+		Title: CarrierDocumentTitle, Text: text, Version: 1, Generator: consent.CarrierGenerator}
+	if _, err := tx.ExecContext(ctx, `INSERT INTO documents (id, network_id, kind, type, target, required, grace_ms,
+		accept_valid_ms, version, created_ms, display_until_ms, own_text) VALUES (?, ?, 'grant', ?, 'network', 1, ?, 0, 1, ?, 0, '')`,
+		id, networkID, consent.TypeCarrier, DefaultDocumentGrace.Milliseconds(), now); err != nil {
+		return err
+	}
+	_, err := tx.ExecContext(ctx, `INSERT INTO document_versions (document_id, version, hash, title, text, published_ms, generator)
+		VALUES (?, 1, ?, ?, ?, ?, ?)`, id, consent.HashVersion(v), CarrierDocumentTitle, text, now, consent.CarrierGenerator)
+	return err
 }
 
 // parseNodeCA checks the CA certificate of a node: a self-signed v2 Curve25519 CA that is valid at now.

@@ -749,6 +749,11 @@ message DocumentVersion {
   uint32 version = 7;
   uint32 generator = 8; // the version of the generator of a generated text (0: the text of the admin)
   magrathea.sign.v1.DebugGrant debug_grant = 9; // the limits of a debug grant (release 0.40)
+  // Release 0.40 (plan 47 §6.2, §6.3, question 423): the version of one device of a carrier grant or of the locked
+  // settings: the device and its content.
+  string device_id = 10;
+  magrathea.sign.v1.Carrier carrier = 11;
+  magrathea.sign.v1.LockedSettings locked_settings = 12;
 }
 
 // RecordConsent (the payload of RECORD_CONSENT, plan 47 §4.2): the acceptance that the device of the user signed, and
@@ -1660,6 +1665,9 @@ message InitNetwork {
   // Release 0.36 (plan 32 §2.11): oidc.local_credentials of a new network (refused). Empty: permitted (the entries
   // of the releases before 0.36).
   string local_credentials = 11;
+  // Release 0.40 (plan 47 §6.2, question 339): the document of the carrier grant of a new network, required (the
+  // ID of the document; empty: none, the entries of the releases before 0.40).
+  string carrier_document_id = 12;
 }
 
 // SetOwnCredential (plans/13, plans/16): the leader adds the time to the change that the user's device signed.

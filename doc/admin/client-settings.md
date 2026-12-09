@@ -63,7 +63,9 @@ and `connection.user_disconnect` need a newer release on all server nodes (the f
   reach the servers (udp/53, tcp/53); the review warns when it is missing. In the mode `split`, `dns.search` can
   only have the zone and names in it.
 - Override rules (`-rule`): `simple` (the user can change it), `advanced` (only in the advanced mode), `locked` (not
-  on the device; the admin's lock removes the value of the user). A rule is not a security control: the user
+  on the device; the admin's lock removes the value of the user). With the grant of the locked settings, a lock of a
+  device of a user applies only after the device accepts it (refer to
+  [The grants of a device](consent.md#the-grants-of-a-device)). A rule is not a security control: the user
   controls the device.
 - In the layer of the profiles and groups, the highest `-priority` wins, then the profile, then the first group
   name. The review warns about two values with the same priority.

@@ -16,12 +16,14 @@ import (
 	"io"
 	"os"
 	"os/exec"
+	"slices"
 	"strings"
 	"time"
 
 	"google.golang.org/protobuf/encoding/protojson"
 
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/admin"
@@ -39,6 +41,9 @@ that you do not accept restricts your devices after its deadline: they reach onl
   accept <document> [-hash <h>] accept the current version: the text first, then the question (-hash: the full hash
                                 of the version that you read, without a question)
   withdraw <document>           withdraw your acceptance (a required document restricts your devices at the next step)
+The grants of this device (accepted by the device; your own password, polkit): <document> is carrier (this device
+carries the traffic of others as a gateway or an exit node) or locked-settings (the settings that the admin locks on
+this device), or the ID of such a document. The text names the roles or the locks of this device.
 `
 
 func consentCommand() *command {
@@ -76,12 +81,20 @@ func consentMain(fs *flag.FlagSet, x cmdIO) func() int {
 			fmt.Fprint(x.stderr, consentUsage)
 			return 2
 		}
+		if len(args) == 2 && slices.Contains(consent.DeviceGrantTypes, args[1]) { // plan 47 §6.2, §6.3
+			return deviceGrantCommand(x, *socket, args[0], args[1], *hash, *noPager)
+		}
 		c, err := openClient(*dir, *socket)
 		if err != nil {
 			return fail(err)
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
 		defer cancel()
+		if len(args) == 2 && args[0] != "list" {
+			if d, err := c.Document(ctx, args[1], nil); err == nil && slices.Contains(consent.DeviceGrantTypes, d.GetType()) {
+				return deviceGrantCommand(x, *socket, args[0], d.GetType(), *hash, *noPager)
+			}
+		}
 		switch args[0] {
 		case "list":
 			ds, err := c.OwnDocuments(ctx)
@@ -236,7 +249,7 @@ func isTerminal(f *os.File) bool {
 func adminDocumentPut(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 		id := fs.String("id", "", "the document (doc_…); empty: a new document")
-		typ := fs.String("type", consent.TypeTerms, "terms, announcement, guest, privacy, exit-notice or debug-grant")
+		typ := fs.String("type", consent.TypeTerms, "terms, announcement, guest, privacy, exit-notice, debug-grant, carrier or locked-settings")
 		title := fs.String("title", "", "the title (one line, at most 120 bytes)")
 		file := fs.String("text-file", "", "a `file` with the text (plain text, at most 32 KiB; - for stdin)")
 		target := fs.String("target", "network", "network or group:<name>")
@@ -259,7 +272,8 @@ func adminDocumentPut(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x
 				}
 			}
 			grant := *typ == consent.TypeDebugGrant || (!set["type"] && cur.GetType() == consent.TypeDebugGrant)
-			generated := *typ == consent.TypePrivacy || *typ == consent.TypeExitNotice || (!set["type"] && cur.GetGenerator() > 0)
+			generated := *typ == consent.TypePrivacy || *typ == consent.TypeExitNotice ||
+				slices.Contains(consent.DeviceGrantTypes, *typ) || (!set["type"] && cur.GetGenerator() > 0)
 			if fs.NArg() != 0 || (*title == "" && *id == "") || (*file == "" && !grant && !generated && cur == nil) {
 				return errUsage
 			}
@@ -494,4 +508,81 @@ func mergeDocument(op *raftv1.PutDocument, cur *apiv1.Document, set map[string]b
 			op.Text = strings.TrimSuffix(own, "\n\n")
 		}
 	}
+}
+
+// deviceGrantCommand is show, accept or withdraw of a grant of this device (plan 47 §6.2, §6.3) through the agent
+// socket: the agent checks the text and signs with the device key.
+func deviceGrantCommand(x cmdIO, socket, sub, typ, hash string, noPager bool) int {
+	fail := func(err error) int {
+		fmt.Fprintf(x.stderr, "magrathea consent: %v\n", err)
+		return 1
+	}
+	if sub != "show" && sub != "accept" && sub != "withdraw" {
+		fmt.Fprint(x.stderr, consentUsage)
+		return 2
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	s, err := admin.DialSocket(ctx, frontendSocket(socket))
+	if err != nil {
+		return fail(fmt.Errorf("agent socket: %w (is the agent running?)", err))
+	}
+	gs, err := s.ListGrants(ctx)
+	if err != nil {
+		return fail(err)
+	}
+	i := slices.IndexFunc(gs, func(g *localv1.LocalGrant) bool { return g.GetType() == typ })
+	if i < 0 {
+		if sub == "show" {
+			fmt.Fprintf(x.stdout, "This device has no %s grant: the network has none, or the device has no roles or locks.\n", typ)
+			return 0
+		}
+		return fail(fmt.Errorf("this device has no %s grant", typ))
+	}
+	g := gs[i]
+	doc := &apiv1.Document{Id: g.GetDocumentId(), Title: g.GetTitle(), Text: g.GetText(), Version: g.GetVersion(), Hash: g.GetHash()}
+	switch {
+	case sub == "show":
+		if len(g.GetHash()) == 0 {
+			fmt.Fprintf(x.stdout, "This device has no roles or locks of the %s grant now; it can withdraw its acceptance.\n", typ)
+			return 0
+		}
+		if err := showDocument(x, doc, noPager); err != nil {
+			return fail(err)
+		}
+		if g.GetAcceptedMs() > 0 {
+			fmt.Fprintln(x.stdout, "This device accepted this version.")
+		} else {
+			fmt.Fprintf(x.stdout, "This device did not accept this version (magrathea consent accept %s).\n", typ)
+		}
+		return 0
+	case sub == "withdraw":
+		fmt.Fprintf(x.stdout, "Withdraw the %s grant of this device? Its roles or locks end at once. Type yes: ", typ)
+		if !readYes(x) {
+			return fail(errors.New("not withdrawn"))
+		}
+	case len(g.GetHash()) == 0:
+		return fail(fmt.Errorf("this device has no roles or locks of the %s grant now", typ))
+	case hash != "":
+		if !strings.EqualFold(hash, hex.EncodeToString(g.GetHash())) {
+			return fail(fmt.Errorf("the hash is not the hash of the current version of this device: %x", g.GetHash()))
+		}
+	default:
+		if err := showDocument(x, doc, true); err != nil {
+			return fail(err)
+		}
+		fmt.Fprintf(x.stdout, "\nAccept the %s grant of this device (hash %x)? Type yes: ", typ, g.GetHash()[:8])
+		if !readYes(x) {
+			return fail(errors.New("not accepted"))
+		}
+	}
+	if _, err := s.SetGrant(ctx, g.GetDocumentId(), g.GetHash(), sub == "accept"); err != nil {
+		return fail(err)
+	}
+	if sub == "accept" {
+		fmt.Fprintln(x.stdout, "Accepted. The roles or the locks apply with the next configuration (some seconds).")
+	} else {
+		fmt.Fprintln(x.stdout, "Withdrawn.")
+	}
+	return 0
 }

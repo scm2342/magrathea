@@ -286,7 +286,7 @@ func (a *Agent) posture(version uint64) *apiv1.Posture {
 	if a.opt.AndroidVpn != nil { // release 0.35 (plan 28)
 		p.AndroidVpn = a.opt.AndroidVpn()
 	}
-	eff := effective(b, o)
+	eff := a.effective(b, o)
 	for _, d := range settings.Catalogue {
 		e := eff[d.Key]
 		if e.Source == "user" {

@@ -22,6 +22,7 @@ import (
 
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	"github.com/scm2342/magrathea/internal/consent"
 	"github.com/scm2342/magrathea/internal/devfeature"
 	"github.com/scm2342/magrathea/internal/freshness"
 	"google.golang.org/protobuf/proto"
@@ -121,6 +122,18 @@ func applyDeviceFeatureStep(ctx context.Context, a *apply) error {
 		}
 		if st.held || st.phase == "enabled" {
 			continue
+		}
+		// Question 384: the device features of the grants stay where they are until the first document of their type,
+		// so that a network without the grant does not lock out the agents of an earlier release.
+		if typ := map[string]string{DeviceFeatureCarrier: consent.TypeCarrier, DeviceFeatureLocked: consent.TypeLockedSettings}[f]; typ != "" {
+			var n int
+			if err := a.tx.QueryRowContext(ctx, `SELECT count(*) FROM documents WHERE network_id = ? AND type = ?`, net.id,
+				typ).Scan(&n); err != nil {
+				return err
+			}
+			if n == 0 {
+				continue
+			}
 		}
 		switch st.phase {
 		case "waiting":

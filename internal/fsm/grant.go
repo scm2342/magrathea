@@ -289,6 +289,14 @@ func applyRecordGrant(ctx context.Context, a *apply) error {
 	if acc.GetTimeMs() > now+consentFuture.Milliseconds() {
 		return reject("grant: the time is in the future")
 	}
+	var typ string
+	if err := a.tx.QueryRowContext(ctx, `SELECT type FROM documents WHERE id = ? AND network_id = ?`, acc.GetDocumentId(),
+		net.id).Scan(&typ); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	if isDeviceGrant(typ) { // plan 47 §6.2, §6.3: a version for each device
+		return recordDeviceGrant(ctx, a, net.id, typ, p, acc, now)
+	}
 	g, err := liveGrant(ctx, a.tx, net.id, acc.GetUserId(), acc.GetDeviceId())
 	if err != nil {
 		return err
@@ -359,9 +367,13 @@ func DeviceGrants(ctx context.Context, q querier, deviceID string, now int64) ([
 	if err != nil {
 		return nil, err
 	}
+	devGrants, err := deviceGrantsOf(ctx, q, networkID, deviceID) // plan 47 §6.2, §6.3
+	if err != nil {
+		return nil, err
+	}
 	g, err := liveGrant(ctx, q, networkID, user.String, deviceID)
 	if err != nil || g == nil {
-		return nil, err
+		return devGrants, err
 	}
 	d, err := DocumentByHash(ctx, q, g.id, nil)
 	if err != nil {
@@ -373,7 +385,7 @@ func DeviceGrants(ctx context.Context, q querier, deviceID string, now int64) ([
 	} else if info != nil {
 		out.AcceptedMs, out.EndMs = info.acceptedMs, info.endMs
 	}
-	return []*apiv1.DeviceGrant{out}, nil
+	return append([]*apiv1.DeviceGrant{out}, devGrants...), nil
 }
 
 // grantAccepted counts the devices with an acceptance of the current version of a grant at now (the view of the

@@ -114,12 +114,16 @@ func (x *ListGrantsResponse) GetUserId() string {
 
 // DeviceGrant is a grant document that applies to the device, in its current version.
 type DeviceGrant struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Document      *Document              `protobuf:"bytes,1,opt,name=document,proto3" json:"document,omitempty"`                        // with the text, the limits and the hash
-	AcceptedMs    int64                  `protobuf:"varint,2,opt,name=accepted_ms,json=acceptedMs,proto3" json:"accepted_ms,omitempty"` // the acceptance of this version by the device (0: none, or withdrawn)
-	EndMs         int64                  `protobuf:"varint,3,opt,name=end_ms,json=endMs,proto3" json:"end_ms,omitempty"`                // the end of the acceptance (0: none)
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	Document   *Document              `protobuf:"bytes,1,opt,name=document,proto3" json:"document,omitempty"`                        // with the text, the limits and the hash
+	AcceptedMs int64                  `protobuf:"varint,2,opt,name=accepted_ms,json=acceptedMs,proto3" json:"accepted_ms,omitempty"` // the acceptance of this version by the device (0: none, or withdrawn)
+	EndMs      int64                  `protobuf:"varint,3,opt,name=end_ms,json=endMs,proto3" json:"end_ms,omitempty"`                // the end of the acceptance (0: none)
+	// Release 0.40 (plan 47 §6.2, §6.3): the content of the last valid acceptance of a carrier grant or of the locked
+	// settings (it can be older than the version of the document: the agent keeps the accepted roles and locks).
+	AcceptedCarrier        *v1.Carrier        `protobuf:"bytes,4,opt,name=accepted_carrier,json=acceptedCarrier,proto3" json:"accepted_carrier,omitempty"`
+	AcceptedLockedSettings *v1.LockedSettings `protobuf:"bytes,5,opt,name=accepted_locked_settings,json=acceptedLockedSettings,proto3" json:"accepted_locked_settings,omitempty"`
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *DeviceGrant) Reset() {
@@ -171,6 +175,20 @@ func (x *DeviceGrant) GetEndMs() int64 {
 		return x.EndMs
 	}
 	return 0
+}
+
+func (x *DeviceGrant) GetAcceptedCarrier() *v1.Carrier {
+	if x != nil {
+		return x.AcceptedCarrier
+	}
+	return nil
+}
+
+func (x *DeviceGrant) GetAcceptedLockedSettings() *v1.LockedSettings {
+	if x != nil {
+		return x.AcceptedLockedSettings
+	}
+	return nil
 }
 
 type RecordGrantRequest struct {
@@ -1280,12 +1298,14 @@ const file_magrathea_api_v1_agent_proto_rawDesc = "" +
 	"\x11ListGrantsRequest\"d\n" +
 	"\x12ListGrantsResponse\x125\n" +
 	"\x06grants\x18\x01 \x03(\v2\x1d.magrathea.api.v1.DeviceGrantR\x06grants\x12\x17\n" +
-	"\auser_id\x18\x02 \x01(\tR\x06userId\"}\n" +
+	"\auser_id\x18\x02 \x01(\tR\x06userId\"\xa1\x02\n" +
 	"\vDeviceGrant\x126\n" +
 	"\bdocument\x18\x01 \x01(\v2\x1a.magrathea.api.v1.DocumentR\bdocument\x12\x1f\n" +
 	"\vaccepted_ms\x18\x02 \x01(\x03R\n" +
 	"acceptedMs\x12\x15\n" +
-	"\x06end_ms\x18\x03 \x01(\x03R\x05endMs\"O\n" +
+	"\x06end_ms\x18\x03 \x01(\x03R\x05endMs\x12E\n" +
+	"\x10accepted_carrier\x18\x04 \x01(\v2\x1a.magrathea.sign.v1.CarrierR\x0facceptedCarrier\x12[\n" +
+	"\x18accepted_locked_settings\x18\x05 \x01(\v2!.magrathea.sign.v1.LockedSettingsR\x16acceptedLockedSettings\"O\n" +
 	"\x12RecordGrantRequest\x129\n" +
 	"\n" +
 	"acceptance\x18\x01 \x01(\v2\x19.magrathea.sign.v1.SignedR\n" +
@@ -1417,52 +1437,56 @@ var file_magrathea_api_v1_agent_proto_goTypes = []any{
 	(*Posture)(nil),              // 18: magrathea.api.v1.Posture
 	(*ReportStatusResponse)(nil), // 19: magrathea.api.v1.ReportStatusResponse
 	(*Document)(nil),             // 20: magrathea.api.v1.Document
-	(*v1.Signed)(nil),            // 21: magrathea.sign.v1.Signed
-	(*ConfigBundle)(nil),         // 22: magrathea.api.v1.ConfigBundle
-	(*CertBundle)(nil),           // 23: magrathea.api.v1.CertBundle
-	(DeviceState)(0),             // 24: magrathea.api.v1.DeviceState
-	(*Setting)(nil),              // 25: magrathea.api.v1.Setting
-	(*AndroidVpn)(nil),           // 26: magrathea.api.v1.AndroidVpn
+	(*v1.Carrier)(nil),           // 21: magrathea.sign.v1.Carrier
+	(*v1.LockedSettings)(nil),    // 22: magrathea.sign.v1.LockedSettings
+	(*v1.Signed)(nil),            // 23: magrathea.sign.v1.Signed
+	(*ConfigBundle)(nil),         // 24: magrathea.api.v1.ConfigBundle
+	(*CertBundle)(nil),           // 25: magrathea.api.v1.CertBundle
+	(DeviceState)(0),             // 26: magrathea.api.v1.DeviceState
+	(*Setting)(nil),              // 27: magrathea.api.v1.Setting
+	(*AndroidVpn)(nil),           // 28: magrathea.api.v1.AndroidVpn
 }
 var file_magrathea_api_v1_agent_proto_depIdxs = []int32{
 	2,  // 0: magrathea.api.v1.ListGrantsResponse.grants:type_name -> magrathea.api.v1.DeviceGrant
 	20, // 1: magrathea.api.v1.DeviceGrant.document:type_name -> magrathea.api.v1.Document
-	21, // 2: magrathea.api.v1.RecordGrantRequest.acceptance:type_name -> magrathea.sign.v1.Signed
-	6,  // 3: magrathea.api.v1.WatchConfigRequest.paths:type_name -> magrathea.api.v1.LocalPath
-	22, // 4: magrathea.api.v1.WatchConfigResponse.config:type_name -> magrathea.api.v1.ConfigBundle
-	8,  // 5: magrathea.api.v1.WatchConfigResponse.debug_queries:type_name -> magrathea.api.v1.DebugQueryInfo
-	21, // 6: magrathea.api.v1.ReportDebugRequest.session:type_name -> magrathea.sign.v1.Signed
-	21, // 7: magrathea.api.v1.ReportDebugRequest.answer:type_name -> magrathea.sign.v1.Signed
-	23, // 8: magrathea.api.v1.RenewResponse.certs:type_name -> magrathea.api.v1.CertBundle
-	24, // 9: magrathea.api.v1.RenewResponse.state:type_name -> magrathea.api.v1.DeviceState
-	21, // 10: magrathea.api.v1.GetManifestsResponse.manifests:type_name -> magrathea.sign.v1.Signed
-	21, // 11: magrathea.api.v1.GetManifestsResponse.freshness:type_name -> magrathea.sign.v1.Signed
-	21, // 12: magrathea.api.v1.RotateKeysRequest.rotation:type_name -> magrathea.sign.v1.Signed
-	23, // 13: magrathea.api.v1.RotateKeysResponse.certs:type_name -> magrathea.api.v1.CertBundle
-	25, // 14: magrathea.api.v1.Posture.overrides:type_name -> magrathea.api.v1.Setting
-	25, // 15: magrathea.api.v1.Posture.settings:type_name -> magrathea.api.v1.Setting
-	26, // 16: magrathea.api.v1.Posture.android_vpn:type_name -> magrathea.api.v1.AndroidVpn
-	5,  // 17: magrathea.api.v1.AgentService.WatchConfig:input_type -> magrathea.api.v1.WatchConfigRequest
-	11, // 18: magrathea.api.v1.AgentService.Renew:input_type -> magrathea.api.v1.RenewRequest
-	13, // 19: magrathea.api.v1.AgentService.GetManifests:input_type -> magrathea.api.v1.GetManifestsRequest
-	15, // 20: magrathea.api.v1.AgentService.RotateKeys:input_type -> magrathea.api.v1.RotateKeysRequest
-	17, // 21: magrathea.api.v1.AgentService.ReportStatus:input_type -> magrathea.api.v1.ReportStatusRequest
-	9,  // 22: magrathea.api.v1.AgentService.ReportDebug:input_type -> magrathea.api.v1.ReportDebugRequest
-	0,  // 23: magrathea.api.v1.AgentService.ListGrants:input_type -> magrathea.api.v1.ListGrantsRequest
-	3,  // 24: magrathea.api.v1.AgentService.RecordGrant:input_type -> magrathea.api.v1.RecordGrantRequest
-	7,  // 25: magrathea.api.v1.AgentService.WatchConfig:output_type -> magrathea.api.v1.WatchConfigResponse
-	12, // 26: magrathea.api.v1.AgentService.Renew:output_type -> magrathea.api.v1.RenewResponse
-	14, // 27: magrathea.api.v1.AgentService.GetManifests:output_type -> magrathea.api.v1.GetManifestsResponse
-	16, // 28: magrathea.api.v1.AgentService.RotateKeys:output_type -> magrathea.api.v1.RotateKeysResponse
-	19, // 29: magrathea.api.v1.AgentService.ReportStatus:output_type -> magrathea.api.v1.ReportStatusResponse
-	10, // 30: magrathea.api.v1.AgentService.ReportDebug:output_type -> magrathea.api.v1.ReportDebugResponse
-	1,  // 31: magrathea.api.v1.AgentService.ListGrants:output_type -> magrathea.api.v1.ListGrantsResponse
-	4,  // 32: magrathea.api.v1.AgentService.RecordGrant:output_type -> magrathea.api.v1.RecordGrantResponse
-	25, // [25:33] is the sub-list for method output_type
-	17, // [17:25] is the sub-list for method input_type
-	17, // [17:17] is the sub-list for extension type_name
-	17, // [17:17] is the sub-list for extension extendee
-	0,  // [0:17] is the sub-list for field type_name
+	21, // 2: magrathea.api.v1.DeviceGrant.accepted_carrier:type_name -> magrathea.sign.v1.Carrier
+	22, // 3: magrathea.api.v1.DeviceGrant.accepted_locked_settings:type_name -> magrathea.sign.v1.LockedSettings
+	23, // 4: magrathea.api.v1.RecordGrantRequest.acceptance:type_name -> magrathea.sign.v1.Signed
+	6,  // 5: magrathea.api.v1.WatchConfigRequest.paths:type_name -> magrathea.api.v1.LocalPath
+	24, // 6: magrathea.api.v1.WatchConfigResponse.config:type_name -> magrathea.api.v1.ConfigBundle
+	8,  // 7: magrathea.api.v1.WatchConfigResponse.debug_queries:type_name -> magrathea.api.v1.DebugQueryInfo
+	23, // 8: magrathea.api.v1.ReportDebugRequest.session:type_name -> magrathea.sign.v1.Signed
+	23, // 9: magrathea.api.v1.ReportDebugRequest.answer:type_name -> magrathea.sign.v1.Signed
+	25, // 10: magrathea.api.v1.RenewResponse.certs:type_name -> magrathea.api.v1.CertBundle
+	26, // 11: magrathea.api.v1.RenewResponse.state:type_name -> magrathea.api.v1.DeviceState
+	23, // 12: magrathea.api.v1.GetManifestsResponse.manifests:type_name -> magrathea.sign.v1.Signed
+	23, // 13: magrathea.api.v1.GetManifestsResponse.freshness:type_name -> magrathea.sign.v1.Signed
+	23, // 14: magrathea.api.v1.RotateKeysRequest.rotation:type_name -> magrathea.sign.v1.Signed
+	25, // 15: magrathea.api.v1.RotateKeysResponse.certs:type_name -> magrathea.api.v1.CertBundle
+	27, // 16: magrathea.api.v1.Posture.overrides:type_name -> magrathea.api.v1.Setting
+	27, // 17: magrathea.api.v1.Posture.settings:type_name -> magrathea.api.v1.Setting
+	28, // 18: magrathea.api.v1.Posture.android_vpn:type_name -> magrathea.api.v1.AndroidVpn
+	5,  // 19: magrathea.api.v1.AgentService.WatchConfig:input_type -> magrathea.api.v1.WatchConfigRequest
+	11, // 20: magrathea.api.v1.AgentService.Renew:input_type -> magrathea.api.v1.RenewRequest
+	13, // 21: magrathea.api.v1.AgentService.GetManifests:input_type -> magrathea.api.v1.GetManifestsRequest
+	15, // 22: magrathea.api.v1.AgentService.RotateKeys:input_type -> magrathea.api.v1.RotateKeysRequest
+	17, // 23: magrathea.api.v1.AgentService.ReportStatus:input_type -> magrathea.api.v1.ReportStatusRequest
+	9,  // 24: magrathea.api.v1.AgentService.ReportDebug:input_type -> magrathea.api.v1.ReportDebugRequest
+	0,  // 25: magrathea.api.v1.AgentService.ListGrants:input_type -> magrathea.api.v1.ListGrantsRequest
+	3,  // 26: magrathea.api.v1.AgentService.RecordGrant:input_type -> magrathea.api.v1.RecordGrantRequest
+	7,  // 27: magrathea.api.v1.AgentService.WatchConfig:output_type -> magrathea.api.v1.WatchConfigResponse
+	12, // 28: magrathea.api.v1.AgentService.Renew:output_type -> magrathea.api.v1.RenewResponse
+	14, // 29: magrathea.api.v1.AgentService.GetManifests:output_type -> magrathea.api.v1.GetManifestsResponse
+	16, // 30: magrathea.api.v1.AgentService.RotateKeys:output_type -> magrathea.api.v1.RotateKeysResponse
+	19, // 31: magrathea.api.v1.AgentService.ReportStatus:output_type -> magrathea.api.v1.ReportStatusResponse
+	10, // 32: magrathea.api.v1.AgentService.ReportDebug:output_type -> magrathea.api.v1.ReportDebugResponse
+	1,  // 33: magrathea.api.v1.AgentService.ListGrants:output_type -> magrathea.api.v1.ListGrantsResponse
+	4,  // 34: magrathea.api.v1.AgentService.RecordGrant:output_type -> magrathea.api.v1.RecordGrantResponse
+	27, // [27:35] is the sub-list for method output_type
+	19, // [19:27] is the sub-list for method input_type
+	19, // [19:19] is the sub-list for extension type_name
+	19, // [19:19] is the sub-list for extension extendee
+	0,  // [0:19] is the sub-list for field type_name
 }
 
 func init() { file_magrathea_api_v1_agent_proto_init() }

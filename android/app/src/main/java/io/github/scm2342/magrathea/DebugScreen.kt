@@ -192,7 +192,7 @@ fun GrantSection(app: MagratheaApp, running: Boolean, onChange: () -> Unit) {
                 load()
             }
         }, { error = it })
-    Section("Debug grant") {
+    Section("Grants of this phone") {
         val list = grants
         if (list == null) {
             Text("With the debug grant of your network, an admin can start a debug session on this phone without you, " +
@@ -204,17 +204,26 @@ fun GrantSection(app: MagratheaApp, running: Boolean, onChange: () -> Unit) {
             for (i in 0 until list.length()) {
                 val g = list.getJSONObject(i)
                 val accepted = (g.optString("acceptedMs").toLongOrNull() ?: 0L) > 0
+                val type = g.optString("type").ifEmpty { "debug-grant" }
                 Text(g.optString("title"), style = MaterialTheme.typography.titleSmall)
-                Text("Version ${g.optInt("version")}: " + if (accepted) "accepted on this phone" else "not accepted",
+                // Release 0.40 (plan 47 §6.2, §6.3): the carrier grant and the locked settings have a version for this
+                // phone (its roles or its locks); the debug grant has the version of the network.
+                Text(when (type) {
+                    "carrier" -> "Carrier grant: this phone carries the traffic of others (a gateway or an exit node)."
+                    "locked-settings" -> "Locked settings: the admin fixes some settings of this phone."
+                    else -> "Debug grant: an admin can start a debug session on this phone in its limits."
+                }, style = MaterialTheme.typography.bodySmall)
+                Text((if (type == "debug-grant") "Version ${g.optInt("version")}: " else "") +
+                    if (accepted) "accepted on this phone" else "not accepted",
                     style = MaterialTheme.typography.bodySmall)
                 Text(g.optString("text"))
                 val hash = android.util.Base64.decode(g.optString("hash"), android.util.Base64.DEFAULT)
                     .joinToString("") { "%02x".format(it) }
                 if (accepted) {
                     OutlinedButton(enabled = running, onClick = { set(g.optString("documentId"), hash, false) }) { Text("Withdraw") }
-                } else {
+                } else if (hash.isNotEmpty()) {
                     Button(enabled = running, onClick = { set(g.optString("documentId"), hash, true) }) {
-                        Text("Accept version ${g.optInt("version")}")
+                        Text(if (type == "debug-grant") "Accept version ${g.optInt("version")}" else "Accept")
                     }
                 }
             }

@@ -2,7 +2,8 @@
 # exit node (home): the setup of a home gateway of a plain Nebula network. The laptop has the route and the full
 # tunnel at the same time: it reaches the NAS of the home network through the route and the "internet" through the
 # exit node. The phone has only the exit node: it reaches the internet, not the home network (the exit node blocks
-# the networks on its links, F27).
+# the networks on its links, F27). Release 0.40 (plan 47 §6.2): the laptop of alice as an exit node waits for its
+# carrier grant, and the withdrawal stops the role at once.
 { magratheaModule, magrathea }:
 let
   common = {
@@ -232,6 +233,21 @@ in
             laptop.wait_until_succeeds(web_get, timeout=90)
             laptop.succeed(nas_get)
             show("laptop listen", laptop.succeed("ss -ulpn | grep 4243; nft list table inet magrathea"))
+
+        with subtest("plan 47 §6.2: a device of a user as an exit node waits for the carrier grant; the withdrawal stops it"):
+            # A new network requires the carrier grant (question 339); the laptop is the device of alice.
+            alice("admin -yes exit put -name lap -device laptop")
+            laptop.wait_until_succeeds("magrathea consent show carrier -no-pager | grep -q 'the exit node lap'", timeout=90)
+            show("the carrier grant of the laptop", laptop.succeed("magrathea consent show carrier -no-pager"))
+            laptop.sleep(10)
+            laptop.fail("grep -q '\"exit\": true' /var/lib/magrathea/current/routing.json")
+            out = laptop.succeed("echo yes | magrathea consent accept carrier")
+            show("accept", out)
+            laptop.wait_until_succeeds("grep -q '\"exit\": true' /var/lib/magrathea/current/routing.json", timeout=90)
+            out = laptop.succeed("echo yes | magrathea consent withdraw carrier")
+            show("withdraw", out)
+            # At once (the agent writes the generation again before the report to a node).
+            laptop.wait_until_fails("grep -q '\"exit\": true' /var/lib/magrathea/current/routing.json", timeout=10)
     except Exception:
         diagnose()
         raise

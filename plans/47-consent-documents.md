@@ -513,7 +513,7 @@ different result during a rolling update:
 | b | 0.35 | the frontends: the TUI, the web GUI (the page "Documents"), the tray (the event), the Android app, MCP (read and propose); the guided onboarding (plan 40) | the frontend tests; `gui`; the Android core; the phone by hand |
 | c | 0.40 | the generated documents: the privacy notice, the notice before the full tunnel; the announcements; the guest document with its end, in the invitation and the access request of the edge | `internal/consent`; the VM test `edge` (extension) |
 | d | 0.40 | the debug grant (ADR-0077): the limits, the acceptance with the device key, operation 54 for user devices, the checks of the agent, the notifications, the end and the pause | `internal/agent`; the VM test `debug-grant` |
-| e | 0.40 | the carrier grant and the locked settings | `internal/agent`; the VM test `gateway-exit` (extension) |
+| e | 0.40; done: the types `carrier` and `locked-settings` with a version for each device (question 423), migration 69, the filter of the compiler and of the issuance, the bundle flags, the gate of the locks, the carrier grant of a new network, the agent copy and its view, `magrathea consent accept carrier`, the page "Grants of this device", the Android list | the carrier grant and the locked settings | `TestCarrierGrant`, `TestLockedGrant` (fsm), `TestRoutes` (server), `TestGrantView` (agent), `TestCarrierGrantPage` (gui); the VM test `gateway-exit` (extension) |
 | f | 0.40 (question 424) | the acceptance of a role and the access reviews | `internal/fsm`; the VM test `consent-roles` |
 | g | 0.40 (question 424) | the break-glass reason, the approval attestation, the key check of the backup recipients (after plan 44) | `internal/fsm`, `internal/server`; `consent-roles` |
 
@@ -612,6 +612,63 @@ Defaults of the agent (2026-12-09):
   version.
 - The guided onboarding (`magrathea join` without arguments, the web GUI, the tray, the Android app) does not show the
   documents in 0.40: the user accepts them after the join.
+
+Defaults of the agent for step e (2026-12-09, after question 423: a version for each device):
+
+- **The document.** One document of each type `carrier` and `locked-settings` (kind `grant`, `PutDocument`, the target
+  `network`); the admin text is optional and comes before the generated text. `required` on the carrier document
+  means "the network requires the carrier grant" (no gate: the effect of §3.1); on the locked-settings document it
+  means the gate of §4.4 for the devices with locks. A new network gets the carrier document, required, at its init
+  (C1); a network that exists has none (off).
+- **The version of a device.** `DocumentVersion` gets `device_id` and the content: `sign.v1.Carrier` (the names of
+  the routes that the device carries as a gateway and of its exit nodes, sorted) or `sign.v1.LockedSettings` (the keys
+  and the canonical values of the settings with the rule `locked` that apply to the device, sorted; not the keys that
+  are always locked). The text, the content and the hash come from the state at each call (not in
+  `document_versions`); `consent_records.version` names the version of the document (the admin text), and the new
+  column `content` keeps the accepted content (migration 69). Only a managed device of a user has a version; a device
+  without roles or locks has none.
+- **The acceptance.** `RECORD_GRANT` as for the debug grant: the hash must be the hash of the current version of the
+  device. An acceptance stays valid for its content after a new version (the agent keeps the old roles and waits with
+  the new ones); a withdrawal ends it at once.
+- **The effect of the carrier grant** (when required): the compiler offers a route of a gateway device of a user, or
+  its exit node, only when the content of its last valid acceptance has the name. The bundle of the device says that
+  the network requires the grant; then the agent starts the forward rules and the NAT only for the names in its own
+  copy of the accepted content (ADR-0014). A node that says "not required" gives the behaviour before step e, not more.
+- **The effect of the locked settings** (when required): a lock applies with the rule `locked` only when the accepted
+  content has the key with the same value; else with the rule `simple`. The agent checks it against its own copy. The
+  gate starts the grace period of a version at the first `CONSENT_STEP` that sees it (the table
+  `device_grant_versions`).
+- **The gates:** `check/carrier-grant`, `check/locked-grant`; the device features `device/carrier-grant` and
+  `device/locked-grant` stay held until the first document of the type (question 384).
+- **The frontends:** `ListGrants` gives the documents of the device with its generated text and hash; the accept and
+  the withdrawal go through the calls of the debug grant (`SetGrant`, polkit `org.magrathea.agent.grant`).
+
+Defaults of the agent for step f (2026-12-09; question 424 moved it into 0.40):
+
+- **The attestation of a role** is a document of the kind `attestation`, the type `role`, the target `role:<role>`
+  (one document for each role). The holder accepts it with `RECORD_CONSENT` (a user document; the accepter is the user,
+  with the session and a step-up), as an acknowledgement.
+- **The state of a role** is in the table `role_states` (user, role, state `pending` or `lapsed`, since). The rows of
+  `user_roles` stay: the four-eyes count (`admins`, `owners`) counts each role in `user_roles`, so a pending or lapsed
+  role never makes four-eyes weaker (§7.1). `userRoles` (the roles that act: `require`, the approvers, the owner rule)
+  and the roles of a session on the server nodes leave out the roles in `role_states`.
+- **Pending:** when the attestation of a role is required, `SetUserRoles` and `CreateUser` put each new role of the
+  role into `role_states` as `pending`; the acceptance of the current version removes the row. **Lapsed:** the
+  `CONSENT_STEP` after the grace period of a new version lapses each holder without an acceptance of it, except the
+  last active owner that acts. The acceptance of the holder removes the row (the role comes back).
+- **The access review** is a document of the type `access-review` with the period (`accept_valid_ms` is the period:
+  30 to 365 days, default 90). Magrathea makes the text: the list of the users with a role and their roles (the
+  generator), so the hash binds to the list. Operation 94 `ConfirmAccessEntry` (the user, the roles, the hash of the
+  review; high, only owners; an owner can not confirm the own entry when the network has two or more owners) confirms
+  an entry for the period. The step after the end of the period and the grace period lapses each entry that nobody
+  confirmed, except owners (an alert `role.lapsed` instead). A lapsed entry of a review comes back only with
+  `ConfirmAccessEntry` (operation 94 again), not with the attestation of the holder.
+- **The gates:** `check/role-attestation` (the documents of the kind attestation, `role_states`, the user roles that
+  act), `check/access-review` (operation 94 and the lapse of the review). Migration 70.
+- **The frontends:** `magrathea consent accept <document>` for the holder; `magrathea admin review show|confirm`; the
+  web GUI (Users: the state of each role; Documents: the review with "Confirm"); the TUI shows the state of a role.
+  MCP reads the states; it can not attest or confirm (an AI agent does not give the consent of a person).
+- **The webhook event** `role.lapsed` (fixed words, no text of a document), and the metric of the lapsed roles.
 
 ## 13. Decided questions
 

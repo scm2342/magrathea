@@ -35,6 +35,7 @@ import (
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/apiclient"
 	"github.com/scm2342/magrathea/internal/fsm"
+	"github.com/scm2342/magrathea/internal/consent"
 	"github.com/scm2342/magrathea/internal/ids"
 	"github.com/scm2342/magrathea/internal/joindesc"
 	"github.com/scm2342/magrathea/internal/manifest"
@@ -1520,6 +1521,19 @@ func TestRoutes(t *testing.T) {
 		op(&raftv1.SetPolicy{Text: "allow from device:laptop to route:office tcp/443\n"})); res.Rejected() {
 		t.Fatal(res.Reason)
 	}
+	// Plan 47 §6.2: a new network requires the carrier grant; before the acceptance of gw, no offer and no role.
+	if snap, err := e.srv.config(ctx); err != nil {
+		t.Fatal(err)
+	} else if len(snap.bundles[gw.id].GetGatewayRoutes()) != 0 || !snap.bundles[gw.id].GetCarrierRequired() ||
+		strings.Contains(string(snap.bundles[laptop.id].GetNebulaConfig()), "192.168.10.0/24") {
+		t.Fatalf("before the acceptance: %v", snap.bundles[gw.id].GetGatewayRoutes())
+	}
+	if r, err := gw.client.Renew(ctx, connect.NewRequest(&apiv1.RenewRequest{Operational: true})); err != nil {
+		t.Fatal(err)
+	} else if c := parseCert(t, r.Msg.GetCerts().GetOperationalCert()); len(c.UnsafeNetworks()) != 0 {
+		t.Fatalf("unsafe networks before the acceptance: %v", c.UnsafeNetworks())
+	}
+	e.acceptCarrier(gw)
 	r, err := gw.client.Renew(ctx, connect.NewRequest(&apiv1.RenewRequest{Operational: true}))
 	if err != nil {
 		t.Fatal(err)
@@ -1588,6 +1602,7 @@ func TestExitOffer(t *testing.T) {
 	); res.Rejected() {
 		t.Fatal(res.Reason)
 	}
+	e.acceptCarrier(exit) // plan 47 §6.2
 	snap, err := e.srv.config(ctx)
 	if err != nil {
 		t.Fatal(err)
@@ -1672,6 +1687,7 @@ func TestSettings(t *testing.T) {
 	); res.Rejected() {
 		t.Fatal(res.Reason)
 	}
+	e.acceptCarrier(exit) // plan 47 §6.2
 	if snap, err = e.srv.config(ctx); err != nil {
 		t.Fatal(err)
 	}
@@ -2147,4 +2163,36 @@ func TestAgentServiceWithoutOSUser(t *testing.T) {
 	if code := e.post(proc, msg, header); code != http.StatusOK {
 		t.Fatalf("the agent itself: %d", code)
 	}
+}
+
+// acceptCarrier accepts the carrier grant of the device as its agent does (plan 47 §6.2): ListGrants, the version of
+// the device, the acceptance signed with the device key, RecordGrant. A new network requires the grant (question 339).
+func (e *env) acceptCarrier(a *agent) {
+	e.t.Helper()
+	ctx := context.Background()
+	r, err := a.client.ListGrants(ctx, connect.NewRequest(&apiv1.ListGrantsRequest{}))
+	if err != nil {
+		e.t.Fatal(err)
+	}
+	for _, g := range r.Msg.GetGrants() {
+		d := g.GetDocument()
+		if d.GetType() != consent.TypeCarrier || len(d.GetHash()) == 0 {
+			continue
+		}
+		if err := consent.CheckDeviceGrant(d, a.id); err != nil {
+			e.t.Fatal(err)
+		}
+		acc := &signv1.Acceptance{Version: 1, NetworkId: e.net.NetworkID, DocumentId: d.GetId(), Hash: d.GetHash(),
+			UserId: r.Msg.GetUserId(), DeviceId: a.id, TimeMs: e.srv.cfg.Now().UnixMilli(), Action: "accept",
+			Accepter: consent.AccepterDevice}
+		signed, err := sign.SignMessage(sign.PurposeConsent, acc, a.signer)
+		if err != nil {
+			e.t.Fatal(err)
+		}
+		if _, err := a.client.RecordGrant(ctx, connect.NewRequest(&apiv1.RecordGrantRequest{Acceptance: signed})); err != nil {
+			e.t.Fatal(err)
+		}
+		return
+	}
+	e.t.Fatalf("device %s has no version of the carrier grant", a.id)
 }

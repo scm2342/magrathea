@@ -210,6 +210,10 @@ message ConfigBundle {
   bool path_reports = 16;
   // The documents that wait for this device or its user (release 0.35, plan 47 §4.3): without the text (GetDocument).
   repeated WaitingDocument documents = 17;
+  // Release 0.40 (plan 47 §6.2, §6.3): the network requires the carrier grant, or the grant of the locked settings.
+  // The agent then starts the roles, and applies the locks, only of its own copy of the accepted content (ADR-0014).
+  bool carrier_required = 18;
+  bool locked_required = 19;
 }
 
 // A document that waits for an acceptance (plan 47 §4.3).
@@ -242,6 +246,10 @@ message Document {
   uint32 generator = 15; // the version of the generator of the text (0: the text of the admin only)
   int64 display_until_ms = 16; // an announcement: not shown after this time (0: no end)
   string own_text = 17; // a generated document: the own text of the admin before the generated text
+  // Release 0.40 (plan 47 §6.2, §6.3): the version of one device: the device and its content.
+  string device_id = 18;
+  magrathea.sign.v1.Carrier carrier = 19;
+  magrathea.sign.v1.LockedSettings locked_settings = 20;
 }
 
 message DeviceFeature {

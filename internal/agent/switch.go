@@ -56,7 +56,7 @@ func (a *Agent) disconnected() (disconnectState, bool) {
 // disconnectPermitted reports whether the setting connection.user_disconnect permits a disconnect. Its default is
 // deny when the exit node is required or the kill switch is on (P-09), unless an admin set the key.
 func (a *Agent) disconnectPermitted() bool {
-	return permitsDisconnect(effective(a.currentBundle(), a.loadOverrides()))
+	return permitsDisconnect(a.effective(a.currentBundle(), a.loadOverrides()))
 }
 
 // permitsDisconnect is the rule of disconnectPermitted on the effective settings.

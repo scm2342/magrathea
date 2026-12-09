@@ -36,6 +36,10 @@ var parityRoots = []proto.Message{
 // that MCP shows in another form. A field of the API that MCP does not read must be here (question 348).
 var parityExceptions = map[string]string{
 	"next_page_token": "the client library reads all pages",
+	// Plan 47 §6.2, §6.3: only the version of one device has the content; it goes to the agent of that device
+	// (ListGrants), not to the admin API that MCP reads.
+	"Document.carrier":         "the version of one device: only its agent gets it",
+	"Document.locked_settings": "the version of one device: only its agent gets it",
 	// Sensitive (plan 22).
 	"IdpClientInfo.sealed_secret": "sensitive: the client secret, sealed to the credential key (has_secret only)",
 	// In another form.

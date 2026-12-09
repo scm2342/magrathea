@@ -1258,6 +1258,19 @@ var stateMigrations = []Migration{
 	// Release 0.40 (plan 43 §6): a change set of a proposer has no user as its author (change_sets.proposer_id).
 	{Version: 68, Name: "proposer change sets", Up: looserCheck("change_sets",
 		"author_user_id TEXT NOT NULL REFERENCES users (id)", "author_user_id TEXT REFERENCES users (id)")},
+	// Release 0.40 (plan 47 §6.2, §6.3, question 423): the grants with a version for each device. The content of an
+	// acceptance (the accepted roles or locks), and the first time that the gate saw the version of a device (the start
+	// of its grace period).
+	{Version: 69, Name: "device grants", Up: execAll(
+		`ALTER TABLE consent_records ADD COLUMN content BLOB`,
+		`CREATE TABLE device_grant_versions (
+			device_id   TEXT NOT NULL REFERENCES devices (id),
+			document_id TEXT NOT NULL REFERENCES documents (id),
+			hash        BLOB NOT NULL CHECK (length(hash) = 32),
+			since_ms    INTEGER NOT NULL,
+			PRIMARY KEY (device_id, document_id)
+		) STRICT`,
+	)},
 }
 
 // looserCheck replaces the text of a CHECK in the schema of a table with a less strict CHECK (writable_schema).

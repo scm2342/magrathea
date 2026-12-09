@@ -150,6 +150,21 @@ func (a *Agent) fetchGrants(ctx context.Context) ([]*apiv1.DeviceGrant, string, 
 	defer func() { a.syncGrant(resp.GetGrants()) }()
 	for _, g := range resp.GetGrants() {
 		d := g.GetDocument()
+		if slices.Contains(consent.DeviceGrantTypes, d.GetType()) { // plan 47 §6.2, §6.3: the version of this device
+			if len(d.GetHash()) == 0 {
+				continue // no roles or locks now: only the withdrawal of an acceptance
+			}
+			a.mu.RLock()
+			deviceID := a.state.DeviceID
+			a.mu.RUnlock()
+			if !bytes.Equal(consent.DocumentHash(netID, d), d.GetHash()) {
+				return nil, "", fmt.Errorf("the server node gave a grant %s that does not match its hash", d.GetId())
+			}
+			if err := consent.CheckDeviceGrant(d, deviceID); err != nil {
+				return nil, "", err
+			}
+			continue
+		}
 		if d.GetType() != consent.TypeDebugGrant || d.GetKind() != consent.KindGrant ||
 			!bytes.Equal(consent.DocumentHash(netID, d), d.GetHash()) {
 			return nil, "", fmt.Errorf("the server node gave a grant %s that does not match its hash", d.GetId())
@@ -197,12 +212,27 @@ func (a *Agent) ListGrants(ctx context.Context) ([]*localv1.LocalGrant, error) {
 	own := a.state.Debug.Grant
 	a.mu.RUnlock()
 	var out []*localv1.LocalGrant
+	a.mu.RLock()
+	copies := map[string]*DeviceGrantCopy{}
+	for _, c := range []*DeviceGrantCopy{a.state.Carrier, a.state.Locked} {
+		if c != nil {
+			copies[c.DocumentID] = c
+		}
+	}
+	a.mu.RUnlock()
 	for _, g := range gs {
 		d := g.GetDocument()
 		lg := &localv1.LocalGrant{DocumentId: d.GetId(), Version: d.GetVersion(), Hash: d.GetHash(), Title: d.GetTitle(),
-			Text: d.GetText(), Limits: d.GetDebugGrant()}
+			Text: d.GetText(), Limits: d.GetDebugGrant(), Type: d.GetType(), Carrier: d.GetCarrier(),
+			LockedSettings: d.GetLockedSettings()}
+		if lg.Type == "" {
+			lg.Type = consent.TypeDebugGrant
+		}
 		if own != nil && own.DocumentID == d.GetId() && bytes.Equal(own.Hash, d.GetHash()) {
 			lg.AcceptedMs, lg.EndMs = own.AcceptedMs, own.EndMs
+		}
+		if c := copies[d.GetId()]; c != nil && bytes.Equal(c.Hash, d.GetHash()) {
+			lg.AcceptedMs = c.AcceptedMs
 		}
 		out = append(out, lg)
 	}
@@ -214,6 +244,9 @@ func (a *Agent) ListGrants(ctx context.Context) ([]*localv1.LocalGrant, error) {
 // node (S-190): the agent answers no query of an admin from then on; the report to a node follows.
 func (a *Agent) SetGrant(ctx context.Context, m *localv1.SetGrantRequest) error {
 	if !m.GetAccept() {
+		if done, err := a.withdrawDeviceGrant(ctx, m.GetDocumentId()); done || err != nil { // plan 47 §6.2, §6.3
+			return err
+		}
 		return a.withdrawGrant(ctx, m.GetDocumentId())
 	}
 	gs, userID, err := a.fetchGrants(ctx)
@@ -232,6 +265,12 @@ func (a *Agent) SetGrant(ctx context.Context, m *localv1.SetGrantRequest) error 
 	}
 	if doc == nil {
 		return fmt.Errorf("no debug grant %s for this device", m.GetDocumentId())
+	}
+	if slices.Contains(consent.DeviceGrantTypes, doc.GetType()) { // plan 47 §6.2, §6.3
+		if len(doc.GetHash()) == 0 {
+			return fmt.Errorf("this device has no version of the grant %s (no roles or locks)", doc.GetId())
+		}
+		return a.acceptDeviceGrant(ctx, doc, m.GetHash(), userID)
 	}
 	if !bytes.Equal(doc.GetHash(), m.GetHash()) {
 		return errors.New("the debug grant has a new version: read it again (magrathea debug grant show)")

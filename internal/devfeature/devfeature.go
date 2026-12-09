@@ -21,6 +21,10 @@ var Features = []string{
 	// release 0.40 (plan 47 §5.2, §5.3): the frontends check the hash of a generated text (with its generator); a
 	// generated document can be required only when enabled
 	"device/consent-generated",
+	// release 0.40 (plan 47 §6.2, §6.3): the agent shows the carrier grant and the locked settings and checks its own
+	// copy; held until the first document of the type (question 384)
+	"device/carrier-grant",
+	"device/locked-grant",
 }
 
 // Report returns a copy of Features for a report of the agent.

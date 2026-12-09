@@ -105,6 +105,18 @@ type grantRow struct {
 	ID, Title, Text, Hash, State string
 	Version                      uint32
 	Accepted                     bool
+	Kind                         string // what the grant permits (plan 47 §6)
+	Device                       bool   // a version of this device (the carrier grant, the locked settings)
+}
+
+// grantKinds explain the types of the grants of a device (plan 47 §6.1 to §6.3).
+var grantKinds = map[string]string{
+	"debug-grant": "Debug grant: an owner or an admin can start a debug session on this device without you, in its " +
+		"limits. This device shows each session, and you can end it at each time.",
+	"carrier": "Carrier grant: this device carries the traffic of others as a subnet gateway or an exit node. Without " +
+		"the grant, it does not; the withdrawal stops the roles at once.",
+	"locked-settings": "Locked settings: the admin fixes some settings of this device. Without the grant, you can change " +
+		"them; a required grant restricts the device after the grace period.",
 }
 
 func (s *Server) grantRoutes(mux *http.ServeMux) {
@@ -113,15 +125,23 @@ func (s *Server) grantRoutes(mux *http.ServeMux) {
 }
 
 func (s *Server) grantPageGet(w http.ResponseWriter, r *http.Request) {
-	d := s.base(r, "device", "Debug grant")
+	d := s.base(r, "device", "Grants of this device")
 	var gs []*localv1.LocalGrant
 	if err := s.do(r, func(ctx context.Context) (err error) { gs, err = s.b.LocalGrants(ctx); return err }); err != nil {
 		d.Error = joinErr(d.Error, "debug grant: "+err.Error())
 	}
 	p := &grantPage{}
 	for _, g := range gs {
+		typ := g.GetType()
+		if typ == "" {
+			typ = "debug-grant"
+		}
 		row := grantRow{ID: g.GetDocumentId(), Title: g.GetTitle(), Text: g.GetText(), Hash: hex.EncodeToString(g.GetHash()),
-			Version: g.GetVersion(), Accepted: g.GetAcceptedMs() > 0, State: "not accepted on this device"}
+			Version: g.GetVersion(), Accepted: g.GetAcceptedMs() > 0, State: "not accepted on this device",
+			Kind: grantKinds[typ], Device: typ != "debug-grant"}
+		if row.Device && len(g.GetHash()) == 0 {
+			row.State = "this device has no roles or locks of it now"
+		}
 		if row.Accepted {
 			row.State = "accepted on this device at " + time.UnixMilli(g.GetAcceptedMs()).Local().Format(time.DateTime)
 			if g.GetEndMs() > 0 {
@@ -146,10 +166,10 @@ func (s *Server) grantPost(w http.ResponseWriter, r *http.Request) {
 		_, err := s.b.SetLocalGrant(ctx, r.PostFormValue("id"), hash, accept)
 		return err
 	}); err != nil {
-		fail(w, r, "/device/grant", "Debug grant: "+err.Error())
+		fail(w, r, "/device/grant", "Grant: "+err.Error())
 		return
 	}
-	redirect(w, r, "/device", "Debug grant: "+map[bool]string{true: "accepted", false: "withdrawn"}[accept]+".")
+	redirect(w, r, "/device", "Grant: "+map[bool]string{true: "accepted", false: "withdrawn"}[accept]+".")
 }
 
 // localDebugPost is the form of "This device": on (with the duration and the scopes), off, the MCP consent.

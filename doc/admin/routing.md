@@ -2,7 +2,9 @@
 
 Both functions need the programs `nft` (nftables) and `ip` (iproute2) on the hosts (the NixOS module adds them).
 The routes and the exit nodes can also be part of the network document in git, as the types `routes` and `exits`
-(refer to [The network configuration as a document](config.md)).
+(refer to [The network configuration as a document](config.md)). A device of a user as a gateway or an exit node
+needs its carrier grant when the network requires it (a new network does): the user accepts it on the device (refer
+to [The grants of a device](consent.md#the-grants-of-a-device)). Service devices and server nodes need none.
 
 ## Subnet gateways
 

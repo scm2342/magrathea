@@ -273,6 +273,24 @@ message DebugGrant {
   int64 pause_ms = 4; // after the user ended a session: no session of an admin; 1 hour to 30 days (default 24 hours)
 }
 
+// The roles of a device of a user that carries the traffic of others (release 0.40, plan 47 §6.2): in the hash of the
+// version of the device, so that an acceptance names them.
+message Carrier {
+  repeated string routes = 1; // the names of the routes that the device carries as a gateway, sorted
+  repeated string exit_nodes = 2; // the names of its exit nodes, sorted
+}
+
+// The locks of the settings of a device (release 0.40, plan 47 §6.3): the keys with the rule locked that an admin set
+// for the device, and their canonical values (JSON), sorted by the key.
+message LockedSettings {
+  repeated LockedSetting settings = 1;
+}
+
+message LockedSetting {
+  string key = 1;
+  string value = 2; // JSON
+}
+
 // Key rotation (plans/16). Signed by the old and the new signing key (purpose "rotate").
 message RotateDeviceKeys {
   uint32 version = 1;

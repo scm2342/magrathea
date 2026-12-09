@@ -175,9 +175,15 @@ func debugGrant(x cmdIO, socket string, args []string) int {
 		}
 		return 0
 	}
-	gs, err := s.ListGrants(ctx)
+	all, err := s.ListGrants(ctx)
 	if err != nil {
 		return fail(err)
+	}
+	var gs []*localv1.LocalGrant // only the debug grant (ListGrants also has the grants of plan 47 §6.2, §6.3)
+	for _, g := range all {
+		if g.GetType() == "" || g.GetType() == consent.TypeDebugGrant {
+			gs = append(gs, g)
+		}
 	}
 	if len(gs) == 0 {
 		if sub == "show" {

@@ -60,3 +60,24 @@ magrathea debug off                    # end the session now
   a session until you accept the new version.
 - The same in the web GUI ("This device", "The debug grant of the network") and in the Android app (the tab Settings,
   "Debug mode", "Debug grant"; the lock of the phone).
+
+## The grants of this device
+
+Two more grants name the roles or the settings of this device:
+
+- **The carrier grant:** your admin made this device a subnet gateway or an exit node. Then the traffic of other users
+  goes through it. When your network requires the grant, the device does it only after you accept; a new route or
+  exit node waits for a new acceptance. The withdrawal stops the roles at once.
+- **The locked settings:** your admin fixes some settings of this device (for example the DNS mode). A lock applies
+  only after you accept; until then, you can change the setting. When your network requires the grant, a device
+  that does not accept is restricted after the grace period.
+
+```sh
+magrathea consent show carrier          # the text with the roles of this device, and whether it accepted it
+magrathea consent accept carrier        # the text, then the question; type yes (your own password)
+magrathea consent withdraw carrier
+magrathea consent accept locked-settings
+```
+
+The web GUI has the page "Grants of this device" (on "This device"); the Android app shows the grants in the
+settings, "Debug mode". The agent applies only what this device accepted.

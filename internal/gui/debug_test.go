@@ -92,8 +92,32 @@ func TestDebugMode(t *testing.T) {
 }
 
 func (f *fake) LocalGrants(context.Context) ([]*localv1.LocalGrant, error) {
-	return []*localv1.LocalGrant{{DocumentId: "doc_1", Version: 2, Hash: []byte{0xab, 0xcd}, Title: "Help desk",
-		Text: "<b>not bold</b>\nWith this grant, …"}}, nil
+	gs := []*localv1.LocalGrant{{DocumentId: "doc_1", Version: 2, Hash: []byte{0xab, 0xcd}, Title: "Help desk",
+		Text: "<b>not bold</b>\nWith this grant, …"}}
+	if f.carrier {
+		gs = append(gs, &localv1.LocalGrant{DocumentId: "doc_c", Version: 1, Hash: []byte{0xcc, 0xdd}, Type: "carrier",
+			Title: "Carry traffic", Text: "With this grant, this device can carry the traffic of others:\n- as the exit node lap"})
+	}
+	return gs, nil
+}
+
+// TestCarrierGrantPage (plan 47 §6.2): the carrier grant of this device on the page of the grants, with its kind,
+// accept with the hash of the version of this device, and the withdrawal of an earlier acceptance.
+func TestCarrierGrantPage(t *testing.T) {
+	e := newEnv(t)
+	e.login()
+	e.f.carrier = true
+	body := e.req("GET", "/device/grant", nil, nil).Body.String()
+	for _, want := range []string{"Grants of this device", "Carrier grant: this device carries the traffic", "the exit node lap",
+		`name="hash" value="ccdd"`, "Withdraw an earlier acceptance"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the page has no %q", want)
+		}
+	}
+	e.req("POST", "/device/grant", url.Values{"id": {"doc_c"}, "hash": {"ccdd"}, "action": {"accept"}}, nil)
+	if !e.f.called("grant doc_c ccdd true") {
+		t.Errorf("calls: %v", e.f.calls)
+	}
 }
 
 func (f *fake) SetLocalGrant(_ context.Context, id string, hash []byte, accept bool) (*localv1.GetDebugResponse, error) {

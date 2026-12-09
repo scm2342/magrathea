@@ -118,6 +118,11 @@ message LocalGrant {
   magrathea.sign.v1.DebugGrant limits = 6;
   int64 accepted_ms = 7; // 0: not accepted
   int64 end_ms = 8; // the end of the acceptance (0: none)
+  // Release 0.40 (plan 47 §6.2, §6.3): the type (debug-grant, carrier, locked-settings) and the content of the version
+  // of this device.
+  string type = 9;
+  magrathea.sign.v1.Carrier carrier = 10;
+  magrathea.sign.v1.LockedSettings locked_settings = 11;
 }
 
 message ListGrantsRequest {}

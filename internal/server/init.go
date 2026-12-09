@@ -182,6 +182,10 @@ func NewNetwork(p NetworkParams) (*Network, error) {
 		AuthMethods:      fsm.DefaultAuthMethods,
 		LocalCredentials: fsm.LocalCredentialsRefused,
 	}
+	// Plan 47 §6.2 (question 339): a new network requires the carrier grant.
+	if cmd.CarrierDocumentId, err = ids.NewFrom(ids.Document, p.Now, p.Rand); err != nil {
+		return nil, err
+	}
 	if n.InitEntry, err = nodeCommand(nodeSigner, n.NodeID, raftv1.CommandType_COMMAND_TYPE_INIT_NETWORK, cmd); err != nil {
 		return nil, err
 	}

@@ -6239,18 +6239,23 @@ func (x *EnforceDocument) GetDocumentId() string {
 // DocumentVersion is the input of the hash of a version (plan 47 §3.3): its deterministic encoding, SHA-256. Thus an
 // acceptance of one network or one document is not valid for another.
 type DocumentVersion struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	NetworkId     string                 `protobuf:"bytes,1,opt,name=network_id,json=networkId,proto3" json:"network_id,omitempty"`
-	DocumentId    string                 `protobuf:"bytes,2,opt,name=document_id,json=documentId,proto3" json:"document_id,omitempty"`
-	Kind          string                 `protobuf:"bytes,3,opt,name=kind,proto3" json:"kind,omitempty"`
-	Type          string                 `protobuf:"bytes,4,opt,name=type,proto3" json:"type,omitempty"`
-	Title         string                 `protobuf:"bytes,5,opt,name=title,proto3" json:"title,omitempty"`
-	Text          string                 `protobuf:"bytes,6,opt,name=text,proto3" json:"text,omitempty"`
-	Version       uint32                 `protobuf:"varint,7,opt,name=version,proto3" json:"version,omitempty"`
-	Generator     uint32                 `protobuf:"varint,8,opt,name=generator,proto3" json:"generator,omitempty"`                    // the version of the generator of a generated text (0: the text of the admin)
-	DebugGrant    *v1.DebugGrant         `protobuf:"bytes,9,opt,name=debug_grant,json=debugGrant,proto3" json:"debug_grant,omitempty"` // the limits of a debug grant (release 0.40)
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state      protoimpl.MessageState `protogen:"open.v1"`
+	NetworkId  string                 `protobuf:"bytes,1,opt,name=network_id,json=networkId,proto3" json:"network_id,omitempty"`
+	DocumentId string                 `protobuf:"bytes,2,opt,name=document_id,json=documentId,proto3" json:"document_id,omitempty"`
+	Kind       string                 `protobuf:"bytes,3,opt,name=kind,proto3" json:"kind,omitempty"`
+	Type       string                 `protobuf:"bytes,4,opt,name=type,proto3" json:"type,omitempty"`
+	Title      string                 `protobuf:"bytes,5,opt,name=title,proto3" json:"title,omitempty"`
+	Text       string                 `protobuf:"bytes,6,opt,name=text,proto3" json:"text,omitempty"`
+	Version    uint32                 `protobuf:"varint,7,opt,name=version,proto3" json:"version,omitempty"`
+	Generator  uint32                 `protobuf:"varint,8,opt,name=generator,proto3" json:"generator,omitempty"`                    // the version of the generator of a generated text (0: the text of the admin)
+	DebugGrant *v1.DebugGrant         `protobuf:"bytes,9,opt,name=debug_grant,json=debugGrant,proto3" json:"debug_grant,omitempty"` // the limits of a debug grant (release 0.40)
+	// Release 0.40 (plan 47 §6.2, §6.3, question 423): the version of one device of a carrier grant or of the locked
+	// settings: the device and its content.
+	DeviceId       string             `protobuf:"bytes,10,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`
+	Carrier        *v1.Carrier        `protobuf:"bytes,11,opt,name=carrier,proto3" json:"carrier,omitempty"`
+	LockedSettings *v1.LockedSettings `protobuf:"bytes,12,opt,name=locked_settings,json=lockedSettings,proto3" json:"locked_settings,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *DocumentVersion) Reset() {
@@ -6342,6 +6347,27 @@ func (x *DocumentVersion) GetGenerator() uint32 {
 func (x *DocumentVersion) GetDebugGrant() *v1.DebugGrant {
 	if x != nil {
 		return x.DebugGrant
+	}
+	return nil
+}
+
+func (x *DocumentVersion) GetDeviceId() string {
+	if x != nil {
+		return x.DeviceId
+	}
+	return ""
+}
+
+func (x *DocumentVersion) GetCarrier() *v1.Carrier {
+	if x != nil {
+		return x.Carrier
+	}
+	return nil
+}
+
+func (x *DocumentVersion) GetLockedSettings() *v1.LockedSettings {
+	if x != nil {
+		return x.LockedSettings
 	}
 	return nil
 }
@@ -13406,8 +13432,11 @@ type InitNetwork struct {
 	// Release 0.36 (plan 32 §2.11): oidc.local_credentials of a new network (refused). Empty: permitted (the entries
 	// of the releases before 0.36).
 	LocalCredentials string `protobuf:"bytes,11,opt,name=local_credentials,json=localCredentials,proto3" json:"local_credentials,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// Release 0.40 (plan 47 §6.2, question 339): the document of the carrier grant of a new network, required (the
+	// ID of the document; empty: none, the entries of the releases before 0.40).
+	CarrierDocumentId string `protobuf:"bytes,12,opt,name=carrier_document_id,json=carrierDocumentId,proto3" json:"carrier_document_id,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *InitNetwork) Reset() {
@@ -13513,6 +13542,13 @@ func (x *InitNetwork) GetAuthMethods() []string {
 func (x *InitNetwork) GetLocalCredentials() string {
 	if x != nil {
 		return x.LocalCredentials
+	}
+	return ""
+}
+
+func (x *InitNetwork) GetCarrierDocumentId() string {
+	if x != nil {
+		return x.CarrierDocumentId
 	}
 	return ""
 }
@@ -14984,7 +15020,7 @@ const file_magrathea_raft_v1_raft_proto_rawDesc = "" +
 	"documentId\"2\n" +
 	"\x0fEnforceDocument\x12\x1f\n" +
 	"\vdocument_id\x18\x01 \x01(\tR\n" +
-	"documentId\"\x9b\x02\n" +
+	"documentId\"\xba\x03\n" +
 	"\x0fDocumentVersion\x12\x1d\n" +
 	"\n" +
 	"network_id\x18\x01 \x01(\tR\tnetworkId\x12\x1f\n" +
@@ -14997,7 +15033,11 @@ const file_magrathea_raft_v1_raft_proto_rawDesc = "" +
 	"\aversion\x18\a \x01(\rR\aversion\x12\x1c\n" +
 	"\tgenerator\x18\b \x01(\rR\tgenerator\x12>\n" +
 	"\vdebug_grant\x18\t \x01(\v2\x1d.magrathea.sign.v1.DebugGrantR\n" +
-	"debugGrant\"\x7f\n" +
+	"debugGrant\x12\x1b\n" +
+	"\tdevice_id\x18\n" +
+	" \x01(\tR\bdeviceId\x124\n" +
+	"\acarrier\x18\v \x01(\v2\x1a.magrathea.sign.v1.CarrierR\acarrier\x12J\n" +
+	"\x0flocked_settings\x18\f \x01(\v2!.magrathea.sign.v1.LockedSettingsR\x0elockedSettings\"\x7f\n" +
 	"\rRecordConsent\x129\n" +
 	"\n" +
 	"acceptance\x18\x01 \x01(\v2\x19.magrathea.sign.v1.SignedR\n" +
@@ -15561,7 +15601,7 @@ const file_magrathea_raft_v1_raft_proto_rawDesc = "" +
 	"\x0fRecordTOTPSteps\x121\n" +
 	"\x05steps\x18\x01 \x03(\v2\x1b.magrathea.raft.v1.TotpStepR\x05steps\"H\n" +
 	"\x0fPublishManifest\x125\n" +
-	"\bmanifest\x18\x01 \x01(\v2\x19.magrathea.sign.v1.SignedR\bmanifest\"\xa7\x03\n" +
+	"\bmanifest\x18\x01 \x01(\v2\x19.magrathea.sign.v1.SignedR\bmanifest\"\xd7\x03\n" +
 	"\vInitNetwork\x12\x1d\n" +
 	"\n" +
 	"network_id\x18\x01 \x01(\tR\tnetworkId\x12\x12\n" +
@@ -15575,7 +15615,8 @@ const file_magrathea_raft_v1_raft_proto_rawDesc = "" +
 	"\atime_ms\x18\t \x01(\x03R\x06timeMs\x12!\n" +
 	"\fauth_methods\x18\n" +
 	" \x03(\tR\vauthMethods\x12+\n" +
-	"\x11local_credentials\x18\v \x01(\tR\x10localCredentials\"^\n" +
+	"\x11local_credentials\x18\v \x01(\tR\x10localCredentials\x12.\n" +
+	"\x13carrier_document_id\x18\f \x01(\tR\x11carrierDocumentId\"^\n" +
 	"\x10SetOwnCredential\x121\n" +
 	"\x06change\x18\x01 \x01(\v2\x19.magrathea.sign.v1.SignedR\x06change\x12\x17\n" +
 	"\atime_ms\x18\x02 \x01(\x03R\x06timeMs\"\x94\x02\n" +
@@ -15935,6 +15976,8 @@ var file_magrathea_raft_v1_raft_proto_goTypes = []any{
 	(*v1.Signature)(nil),                  // 194: magrathea.sign.v1.Signature
 	(*v1.Signed)(nil),                     // 195: magrathea.sign.v1.Signed
 	(*v1.DebugGrant)(nil),                 // 196: magrathea.sign.v1.DebugGrant
+	(*v1.Carrier)(nil),                    // 197: magrathea.sign.v1.Carrier
+	(*v1.LockedSettings)(nil),             // 198: magrathea.sign.v1.LockedSettings
 }
 var file_magrathea_raft_v1_raft_proto_depIdxs = []int32{
 	0,   // 0: magrathea.raft.v1.Envelope.type:type_name -> magrathea.raft.v1.CommandType
@@ -16058,82 +16101,84 @@ var file_magrathea_raft_v1_raft_proto_depIdxs = []int32{
 	195, // 118: magrathea.raft.v1.DeviceExpiryStep.freshness:type_name -> magrathea.sign.v1.Signed
 	196, // 119: magrathea.raft.v1.PutDocument.debug_grant:type_name -> magrathea.sign.v1.DebugGrant
 	196, // 120: magrathea.raft.v1.DocumentVersion.debug_grant:type_name -> magrathea.sign.v1.DebugGrant
-	195, // 121: magrathea.raft.v1.RecordConsent.acceptance:type_name -> magrathea.sign.v1.Signed
-	195, // 122: magrathea.raft.v1.RecordConsent.session:type_name -> magrathea.sign.v1.Signed
-	195, // 123: magrathea.raft.v1.RecordGrant.acceptance:type_name -> magrathea.sign.v1.Signed
-	195, // 124: magrathea.raft.v1.ConsentStep.freshness:type_name -> magrathea.sign.v1.Signed
-	195, // 125: magrathea.raft.v1.DeviceDebugSession.session:type_name -> magrathea.sign.v1.Signed
-	85,  // 126: magrathea.raft.v1.PutIdp.clients:type_name -> magrathea.raft.v1.IdpClient
-	84,  // 127: magrathea.raft.v1.PutIdp.settings:type_name -> magrathea.raft.v1.IdpSettings
-	23,  // 128: magrathea.raft.v1.DecideAccessRequest.new_user:type_name -> magrathea.raft.v1.CreateUser
-	195, // 129: magrathea.raft.v1.DebugQuery.session:type_name -> magrathea.sign.v1.Signed
-	195, // 130: magrathea.raft.v1.DebugAnswer.answer:type_name -> magrathea.sign.v1.Signed
-	195, // 131: magrathea.raft.v1.SignEntitlements.entitlements:type_name -> magrathea.sign.v1.Signed
-	105, // 132: magrathea.raft.v1.ReportPresence.seen:type_name -> magrathea.raft.v1.Presence
-	104, // 133: magrathea.raft.v1.ReportPaths.paths:type_name -> magrathea.raft.v1.HostPath
-	195, // 134: magrathea.raft.v1.SetNodeEndpoints.manifest:type_name -> magrathea.sign.v1.Signed
-	194, // 135: magrathea.raft.v1.EnrollDevice.token_proof:type_name -> magrathea.sign.v1.Signature
-	120, // 136: magrathea.raft.v1.EnrollOidcDevice.device:type_name -> magrathea.raft.v1.EnrollDevice
-	132, // 137: magrathea.raft.v1.EnrollOidcDevice.proof:type_name -> magrathea.raft.v1.RecordIdpLogin
-	195, // 138: magrathea.raft.v1.RecordAccessRequest.enroll:type_name -> magrathea.sign.v1.Signed
-	124, // 139: magrathea.raft.v1.ApplyScim.user:type_name -> magrathea.raft.v1.ScimUserChange
-	125, // 140: magrathea.raft.v1.ApplyScim.group:type_name -> magrathea.raft.v1.ScimGroupChange
-	126, // 141: magrathea.raft.v1.ScimGroupChange.member_ops:type_name -> magrathea.raft.v1.ScimMemberOp
-	131, // 142: magrathea.raft.v1.RecordIdpRefresh.results:type_name -> magrathea.raft.v1.IdpRefreshResult
-	133, // 143: magrathea.raft.v1.IdpRefreshResult.rules:type_name -> magrathea.raft.v1.RuleGroups
-	133, // 144: magrathea.raft.v1.RecordIdpLogin.rules:type_name -> magrathea.raft.v1.RuleGroups
-	195, // 145: magrathea.raft.v1.IssuedCert.line:type_name -> magrathea.sign.v1.Signed
-	134, // 146: magrathea.raft.v1.RecordIssuedCerts.certs:type_name -> magrathea.raft.v1.IssuedCert
-	195, // 147: magrathea.raft.v1.RevokeDeviceLocal.revocation:type_name -> magrathea.sign.v1.Signed
-	195, // 148: magrathea.raft.v1.RevokeDeviceSelf.revocation:type_name -> magrathea.sign.v1.Signed
-	195, // 149: magrathea.raft.v1.RecoverCluster.manifest:type_name -> magrathea.sign.v1.Signed
-	195, // 150: magrathea.raft.v1.RecoverCluster.join_request:type_name -> magrathea.sign.v1.Signed
-	32,  // 151: magrathea.raft.v1.RecoverCluster.owner_invitation:type_name -> magrathea.raft.v1.CreateToken
-	145, // 152: magrathea.raft.v1.RecordAuditEvents.events:type_name -> magrathea.raft.v1.AuditEvent
-	195, // 153: magrathea.raft.v1.ProposeCARotation.manifest:type_name -> magrathea.sign.v1.Signed
-	194, // 154: magrathea.raft.v1.SignCARotation.signature:type_name -> magrathea.sign.v1.Signature
-	194, // 155: magrathea.raft.v1.SignCARotation.vote_signature:type_name -> magrathea.sign.v1.Signature
-	195, // 156: magrathea.raft.v1.ApproveCARotation.manifest:type_name -> magrathea.sign.v1.Signed
-	151, // 157: magrathea.raft.v1.SetBackupTarget.target:type_name -> magrathea.raft.v1.BackupTarget
-	156, // 158: magrathea.raft.v1.ApprovalRequirements.low:type_name -> magrathea.raft.v1.ApprovalRequirement
-	156, // 159: magrathea.raft.v1.ApprovalRequirements.medium:type_name -> magrathea.raft.v1.ApprovalRequirement
-	156, // 160: magrathea.raft.v1.ApprovalRequirements.high:type_name -> magrathea.raft.v1.ApprovalRequirement
-	156, // 161: magrathea.raft.v1.ApprovalRequirements.critical:type_name -> magrathea.raft.v1.ApprovalRequirement
-	157, // 162: magrathea.raft.v1.SetApprovalRequirements.requirements:type_name -> magrathea.raft.v1.ApprovalRequirements
-	195, // 163: magrathea.raft.v1.BackupStep.freshness:type_name -> magrathea.sign.v1.Signed
-	195, // 164: magrathea.raft.v1.ProposeNodeKeys.keys:type_name -> magrathea.sign.v1.Signed
-	195, // 165: magrathea.raft.v1.ProposeNodeKeys.manifest:type_name -> magrathea.sign.v1.Signed
-	194, // 166: magrathea.raft.v1.SignNodeKeys.signature:type_name -> magrathea.sign.v1.Signature
-	194, // 167: magrathea.raft.v1.SignNodeKeys.vote_signature:type_name -> magrathea.sign.v1.Signature
-	195, // 168: magrathea.raft.v1.ApproveNodeKeys.manifest:type_name -> magrathea.sign.v1.Signed
-	195, // 169: magrathea.raft.v1.ApproveNodeKeys.node_cert:type_name -> magrathea.sign.v1.Signed
-	194, // 170: magrathea.raft.v1.SignManifest.signature:type_name -> magrathea.sign.v1.Signature
-	194, // 171: magrathea.raft.v1.SignManifest.vote_signature:type_name -> magrathea.sign.v1.Signature
-	175, // 172: magrathea.raft.v1.RotateCredentialKey.records:type_name -> magrathea.raft.v1.SealedCredential
-	170, // 173: magrathea.raft.v1.RotateCredentialKey.shares:type_name -> magrathea.raft.v1.ShareCredentialKey
-	173, // 174: magrathea.raft.v1.RotateCredentialKey.idp_clients:type_name -> magrathea.raft.v1.SealedIdpClient
-	174, // 175: magrathea.raft.v1.RotateCredentialKey.refresh_tokens:type_name -> magrathea.raft.v1.SealedRefreshToken
-	164, // 176: magrathea.raft.v1.RotateCredentialKey.backup_secrets:type_name -> magrathea.raft.v1.SealedBackupSecret
-	176, // 177: magrathea.raft.v1.RecordTOTPSteps.steps:type_name -> magrathea.raft.v1.TotpStep
-	195, // 178: magrathea.raft.v1.PublishManifest.manifest:type_name -> magrathea.sign.v1.Signed
-	195, // 179: magrathea.raft.v1.InitNetwork.manifest:type_name -> magrathea.sign.v1.Signed
-	23,  // 180: magrathea.raft.v1.InitNetwork.owner:type_name -> magrathea.raft.v1.CreateUser
-	32,  // 181: magrathea.raft.v1.InitNetwork.owner_invitation:type_name -> magrathea.raft.v1.CreateToken
-	195, // 182: magrathea.raft.v1.SetOwnCredential.change:type_name -> magrathea.sign.v1.Signed
-	195, // 183: magrathea.raft.v1.CredentialChange.session:type_name -> magrathea.sign.v1.Signed
-	182, // 184: magrathea.raft.v1.CredentialChange.records:type_name -> magrathea.raft.v1.CredentialRecord
-	186, // 185: magrathea.raft.v1.CredentialSecret.password:type_name -> magrathea.raft.v1.PasswordHash
-	187, // 186: magrathea.raft.v1.CredentialSecret.recovery:type_name -> magrathea.raft.v1.RecoveryCodes
-	185, // 187: magrathea.raft.v1.CredentialSecret.webauthn:type_name -> magrathea.raft.v1.WebAuthnCredential
-	195, // 188: magrathea.raft.v1.RotateDeviceKeys.rotation:type_name -> magrathea.sign.v1.Signed
-	195, // 189: magrathea.raft.v1.RevokeSession.revocation:type_name -> magrathea.sign.v1.Signed
-	8,   // 190: magrathea.raft.v1.OperationList.operations:type_name -> magrathea.raft.v1.Operation
-	193, // 191: magrathea.raft.v1.RecordPostures.postures:type_name -> magrathea.raft.v1.DevicePosture
-	192, // [192:192] is the sub-list for method output_type
-	192, // [192:192] is the sub-list for method input_type
-	192, // [192:192] is the sub-list for extension type_name
-	192, // [192:192] is the sub-list for extension extendee
-	0,   // [0:192] is the sub-list for field type_name
+	197, // 121: magrathea.raft.v1.DocumentVersion.carrier:type_name -> magrathea.sign.v1.Carrier
+	198, // 122: magrathea.raft.v1.DocumentVersion.locked_settings:type_name -> magrathea.sign.v1.LockedSettings
+	195, // 123: magrathea.raft.v1.RecordConsent.acceptance:type_name -> magrathea.sign.v1.Signed
+	195, // 124: magrathea.raft.v1.RecordConsent.session:type_name -> magrathea.sign.v1.Signed
+	195, // 125: magrathea.raft.v1.RecordGrant.acceptance:type_name -> magrathea.sign.v1.Signed
+	195, // 126: magrathea.raft.v1.ConsentStep.freshness:type_name -> magrathea.sign.v1.Signed
+	195, // 127: magrathea.raft.v1.DeviceDebugSession.session:type_name -> magrathea.sign.v1.Signed
+	85,  // 128: magrathea.raft.v1.PutIdp.clients:type_name -> magrathea.raft.v1.IdpClient
+	84,  // 129: magrathea.raft.v1.PutIdp.settings:type_name -> magrathea.raft.v1.IdpSettings
+	23,  // 130: magrathea.raft.v1.DecideAccessRequest.new_user:type_name -> magrathea.raft.v1.CreateUser
+	195, // 131: magrathea.raft.v1.DebugQuery.session:type_name -> magrathea.sign.v1.Signed
+	195, // 132: magrathea.raft.v1.DebugAnswer.answer:type_name -> magrathea.sign.v1.Signed
+	195, // 133: magrathea.raft.v1.SignEntitlements.entitlements:type_name -> magrathea.sign.v1.Signed
+	105, // 134: magrathea.raft.v1.ReportPresence.seen:type_name -> magrathea.raft.v1.Presence
+	104, // 135: magrathea.raft.v1.ReportPaths.paths:type_name -> magrathea.raft.v1.HostPath
+	195, // 136: magrathea.raft.v1.SetNodeEndpoints.manifest:type_name -> magrathea.sign.v1.Signed
+	194, // 137: magrathea.raft.v1.EnrollDevice.token_proof:type_name -> magrathea.sign.v1.Signature
+	120, // 138: magrathea.raft.v1.EnrollOidcDevice.device:type_name -> magrathea.raft.v1.EnrollDevice
+	132, // 139: magrathea.raft.v1.EnrollOidcDevice.proof:type_name -> magrathea.raft.v1.RecordIdpLogin
+	195, // 140: magrathea.raft.v1.RecordAccessRequest.enroll:type_name -> magrathea.sign.v1.Signed
+	124, // 141: magrathea.raft.v1.ApplyScim.user:type_name -> magrathea.raft.v1.ScimUserChange
+	125, // 142: magrathea.raft.v1.ApplyScim.group:type_name -> magrathea.raft.v1.ScimGroupChange
+	126, // 143: magrathea.raft.v1.ScimGroupChange.member_ops:type_name -> magrathea.raft.v1.ScimMemberOp
+	131, // 144: magrathea.raft.v1.RecordIdpRefresh.results:type_name -> magrathea.raft.v1.IdpRefreshResult
+	133, // 145: magrathea.raft.v1.IdpRefreshResult.rules:type_name -> magrathea.raft.v1.RuleGroups
+	133, // 146: magrathea.raft.v1.RecordIdpLogin.rules:type_name -> magrathea.raft.v1.RuleGroups
+	195, // 147: magrathea.raft.v1.IssuedCert.line:type_name -> magrathea.sign.v1.Signed
+	134, // 148: magrathea.raft.v1.RecordIssuedCerts.certs:type_name -> magrathea.raft.v1.IssuedCert
+	195, // 149: magrathea.raft.v1.RevokeDeviceLocal.revocation:type_name -> magrathea.sign.v1.Signed
+	195, // 150: magrathea.raft.v1.RevokeDeviceSelf.revocation:type_name -> magrathea.sign.v1.Signed
+	195, // 151: magrathea.raft.v1.RecoverCluster.manifest:type_name -> magrathea.sign.v1.Signed
+	195, // 152: magrathea.raft.v1.RecoverCluster.join_request:type_name -> magrathea.sign.v1.Signed
+	32,  // 153: magrathea.raft.v1.RecoverCluster.owner_invitation:type_name -> magrathea.raft.v1.CreateToken
+	145, // 154: magrathea.raft.v1.RecordAuditEvents.events:type_name -> magrathea.raft.v1.AuditEvent
+	195, // 155: magrathea.raft.v1.ProposeCARotation.manifest:type_name -> magrathea.sign.v1.Signed
+	194, // 156: magrathea.raft.v1.SignCARotation.signature:type_name -> magrathea.sign.v1.Signature
+	194, // 157: magrathea.raft.v1.SignCARotation.vote_signature:type_name -> magrathea.sign.v1.Signature
+	195, // 158: magrathea.raft.v1.ApproveCARotation.manifest:type_name -> magrathea.sign.v1.Signed
+	151, // 159: magrathea.raft.v1.SetBackupTarget.target:type_name -> magrathea.raft.v1.BackupTarget
+	156, // 160: magrathea.raft.v1.ApprovalRequirements.low:type_name -> magrathea.raft.v1.ApprovalRequirement
+	156, // 161: magrathea.raft.v1.ApprovalRequirements.medium:type_name -> magrathea.raft.v1.ApprovalRequirement
+	156, // 162: magrathea.raft.v1.ApprovalRequirements.high:type_name -> magrathea.raft.v1.ApprovalRequirement
+	156, // 163: magrathea.raft.v1.ApprovalRequirements.critical:type_name -> magrathea.raft.v1.ApprovalRequirement
+	157, // 164: magrathea.raft.v1.SetApprovalRequirements.requirements:type_name -> magrathea.raft.v1.ApprovalRequirements
+	195, // 165: magrathea.raft.v1.BackupStep.freshness:type_name -> magrathea.sign.v1.Signed
+	195, // 166: magrathea.raft.v1.ProposeNodeKeys.keys:type_name -> magrathea.sign.v1.Signed
+	195, // 167: magrathea.raft.v1.ProposeNodeKeys.manifest:type_name -> magrathea.sign.v1.Signed
+	194, // 168: magrathea.raft.v1.SignNodeKeys.signature:type_name -> magrathea.sign.v1.Signature
+	194, // 169: magrathea.raft.v1.SignNodeKeys.vote_signature:type_name -> magrathea.sign.v1.Signature
+	195, // 170: magrathea.raft.v1.ApproveNodeKeys.manifest:type_name -> magrathea.sign.v1.Signed
+	195, // 171: magrathea.raft.v1.ApproveNodeKeys.node_cert:type_name -> magrathea.sign.v1.Signed
+	194, // 172: magrathea.raft.v1.SignManifest.signature:type_name -> magrathea.sign.v1.Signature
+	194, // 173: magrathea.raft.v1.SignManifest.vote_signature:type_name -> magrathea.sign.v1.Signature
+	175, // 174: magrathea.raft.v1.RotateCredentialKey.records:type_name -> magrathea.raft.v1.SealedCredential
+	170, // 175: magrathea.raft.v1.RotateCredentialKey.shares:type_name -> magrathea.raft.v1.ShareCredentialKey
+	173, // 176: magrathea.raft.v1.RotateCredentialKey.idp_clients:type_name -> magrathea.raft.v1.SealedIdpClient
+	174, // 177: magrathea.raft.v1.RotateCredentialKey.refresh_tokens:type_name -> magrathea.raft.v1.SealedRefreshToken
+	164, // 178: magrathea.raft.v1.RotateCredentialKey.backup_secrets:type_name -> magrathea.raft.v1.SealedBackupSecret
+	176, // 179: magrathea.raft.v1.RecordTOTPSteps.steps:type_name -> magrathea.raft.v1.TotpStep
+	195, // 180: magrathea.raft.v1.PublishManifest.manifest:type_name -> magrathea.sign.v1.Signed
+	195, // 181: magrathea.raft.v1.InitNetwork.manifest:type_name -> magrathea.sign.v1.Signed
+	23,  // 182: magrathea.raft.v1.InitNetwork.owner:type_name -> magrathea.raft.v1.CreateUser
+	32,  // 183: magrathea.raft.v1.InitNetwork.owner_invitation:type_name -> magrathea.raft.v1.CreateToken
+	195, // 184: magrathea.raft.v1.SetOwnCredential.change:type_name -> magrathea.sign.v1.Signed
+	195, // 185: magrathea.raft.v1.CredentialChange.session:type_name -> magrathea.sign.v1.Signed
+	182, // 186: magrathea.raft.v1.CredentialChange.records:type_name -> magrathea.raft.v1.CredentialRecord
+	186, // 187: magrathea.raft.v1.CredentialSecret.password:type_name -> magrathea.raft.v1.PasswordHash
+	187, // 188: magrathea.raft.v1.CredentialSecret.recovery:type_name -> magrathea.raft.v1.RecoveryCodes
+	185, // 189: magrathea.raft.v1.CredentialSecret.webauthn:type_name -> magrathea.raft.v1.WebAuthnCredential
+	195, // 190: magrathea.raft.v1.RotateDeviceKeys.rotation:type_name -> magrathea.sign.v1.Signed
+	195, // 191: magrathea.raft.v1.RevokeSession.revocation:type_name -> magrathea.sign.v1.Signed
+	8,   // 192: magrathea.raft.v1.OperationList.operations:type_name -> magrathea.raft.v1.Operation
+	193, // 193: magrathea.raft.v1.RecordPostures.postures:type_name -> magrathea.raft.v1.DevicePosture
+	194, // [194:194] is the sub-list for method output_type
+	194, // [194:194] is the sub-list for method input_type
+	194, // [194:194] is the sub-list for extension type_name
+	194, // [194:194] is the sub-list for extension extendee
+	0,   // [0:194] is the sub-list for field type_name
 }
 
 func init() { file_magrathea_raft_v1_raft_proto_init() }

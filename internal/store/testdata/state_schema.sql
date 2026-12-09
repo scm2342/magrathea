@@ -156,7 +156,7 @@ CREATE TABLE consent_records (
 			action      TEXT NOT NULL CHECK (action IN ('accept', 'withdraw')),
 			time_ms     INTEGER NOT NULL,
 			recorded_ms INTEGER NOT NULL,
-			acceptance  BLOB NOT NULL, accepter TEXT NOT NULL DEFAULT 'user', end_ms INTEGER NOT NULL DEFAULT 0,
+			acceptance  BLOB NOT NULL, accepter TEXT NOT NULL DEFAULT 'user', end_ms INTEGER NOT NULL DEFAULT 0, content BLOB,
 			FOREIGN KEY (document_id, version) REFERENCES document_versions (document_id, version)
 		) STRICT;
 
@@ -214,6 +214,15 @@ CREATE TABLE device_features (
 			enabled_ms  INTEGER NOT NULL DEFAULT 0,
 			PRIMARY KEY (network_id, feature)
 		) STRICT, WITHOUT ROWID;
+
+-- table device_grant_versions
+CREATE TABLE device_grant_versions (
+			device_id   TEXT NOT NULL REFERENCES devices (id),
+			document_id TEXT NOT NULL REFERENCES documents (id),
+			hash        BLOB NOT NULL CHECK (length(hash) = 32),
+			since_ms    INTEGER NOT NULL,
+			PRIMARY KEY (device_id, document_id)
+		) STRICT;
 
 -- table device_groups
 CREATE TABLE device_groups (

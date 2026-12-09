@@ -84,6 +84,9 @@ type State struct {
 	UserDevice     bool   `json:"user_device,omitempty"`
 	// Debug is the debug session that this agent signed last (release 0.17), and the permanent MCP consent.
 	Debug DebugState `json:"debug,omitzero"`
+	// Carrier and Locked are the device grants that this device accepted (release 0.40, plan 47 §6.2, §6.3).
+	Carrier *DeviceGrantCopy `json:"carrier,omitempty"`
+	Locked  *DeviceGrantCopy `json:"locked_settings,omitempty"`
 }
 
 // Options configure the agent.
@@ -609,6 +612,7 @@ func applyExitDNS(f *zone.File, inUse bool, exitDNS string, servers []string) {
 // routingFile makes routing.json for the generation (plans/24): the routes of this host as a gateway, the Nebula
 // interface, and the overlay networks of the host certificate (the sources of the NAT).
 func (a *Agent) routingFile(b *apiv1.ConfigBundle, host []byte) *gateway.File {
+	b = a.grantView(b) // plan 47 §6.2: only the roles of the own copy of the carrier grant
 	f := &gateway.File{Dev: a.opt.TunDev, Exit: b.GetExitNode()}
 	if c, _, err := cert.UnmarshalCertificateFromPEM(host); err == nil {
 		for _, n := range c.Networks() {

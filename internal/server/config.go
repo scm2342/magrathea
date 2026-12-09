@@ -193,6 +193,10 @@ func (s *Server) build(ctx context.Context, q querier, index uint64) (*snapshot,
 	if err != nil {
 		return nil, err
 	}
+	grants, err := statemodel.LoadGrants(ctx, q, n.id)
+	if err != nil {
+		return nil, err
+	}
 	devSettings, offers, exitHosts, err := deviceSettings(ctx, q, n.id, model, out)
 	if err != nil {
 		return nil, err
@@ -265,6 +269,9 @@ func (s *Server) build(ctx context.Context, q querier, index uint64) (*snapshot,
 		if h.Device != "" {
 			b.DeviceFeatures = devFeatures // question 174: the notice and the enabled features for each agent
 			b.PathReports = pathReports
+			// Plan 47 §6.2, §6.3: only a managed device of a user (a service device has no acceptance: its agent would
+			// stop all its roles; the VM test gateway-exit found it).
+			b.CarrierRequired, b.LockedRequired = grants.Applies(h.ID)
 			if documents {
 				if b.Documents, err = fsm.WaitingDocuments(ctx, q, h.ID); err != nil {
 					return nil, err
@@ -312,6 +319,10 @@ func gatewayRoutes(ctx context.Context, q querier, networkID string) (map[string
 	if err != nil {
 		return nil, err
 	}
+	grants, err := statemodel.LoadGrants(ctx, q, networkID) // plan 47 §6.2: only the accepted roles
+	if err != nil {
+		return nil, err
+	}
 	rows, err := q.QueryContext(ctx, `SELECT g.host, r.name, r.cidrs, r.routed, r.site_connections
 		FROM (SELECT route_id, device_id AS host FROM route_gateways
 			UNION ALL SELECT route_id, node_id FROM route_node_gateways WHERE ?) g
@@ -326,6 +337,9 @@ func gatewayRoutes(ctx context.Context, q querier, networkID string) (map[string
 		r := &apiv1.GatewayRoute{}
 		if err := rows.Scan(&device, &r.Name, &cidrs, &r.Routed, &r.SiteConnections); err != nil {
 			return nil, err
+		}
+		if !grants.CarrierAllows(device, r.GetName(), "") {
+			continue
 		}
 		r.Cidrs = strings.Split(cidrs, "\n")
 		out[device] = append(out[device], r)

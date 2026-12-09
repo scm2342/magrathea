@@ -79,7 +79,7 @@ no commands. Each query is in the audit log.</p>
 <form method="post" action="{{base}}/device/debug" class="inline local"><input type="hidden" name="action" value="off"><button type="submit">End now</button></form>
 {{end}}{{if .Grant}}<p>Debug grant: {{.Grant}}.</p>
 <form method="post" action="{{base}}/device/grant" class="inline local"><input type="hidden" name="id" value="{{.GrantID}}"><input type="hidden" name="hash" value=""><input type="hidden" name="action" value="withdraw"><button type="submit" class="secondary">Withdraw the grant</button></form>{{end}}{{if .Pause}}<p>No session of an admin until {{.Pause}} (you ended a session).</p>{{end}}
-<p><a href="{{base}}/device/grant">The debug grant of the network …</a></p>
+<p><a href="{{base}}/device/grant">The grants of this device …</a></p>
 {{if .On}}<p>On until {{.Until}}, scopes {{.Scopes}}{{if .MCP}}, also MCP sessions{{end}}.</p>
 <form method="post" action="{{base}}/device/debug" class="inline local"><input type="hidden" name="action" value="off"><button type="submit" class="secondary">Turn off</button></form>
 {{else}}{{if .Service}}<p>On until {{.Service}}: an admin turned it on (a service device).</p>{{else}}<p>Off.</p>{{end}}

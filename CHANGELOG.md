@@ -7,6 +7,12 @@ state of the server nodes automatically; an older binary refuses a newer state.
 
 ## Unreleased (0.40)
 
+- The carrier grant and the locked settings (plan 47 step e): a device of a user carries the traffic of others as a
+  gateway or an exit node only after it accepts its carrier grant, and a lock of a setting of such a device applies
+  only after it accepts it. Each device gets its own version with its roles or its locks; the agent applies only what
+  it accepted. A new network requires the carrier grant; in a network that exists, an admin publishes it (`magrathea
+  admin document put -type carrier -required`). The user accepts with `magrathea consent accept carrier`, on the page
+  "Grants of this device" of the web GUI, or in the Android app.
 - `magrathea config export` (plan 43): the network configuration as one YAML document in a canonical form (the
   policy, groups, memberships, profiles, DNS records, routes, exit nodes, client settings, server nodes, identity
   providers, identity rules and network options), without secrets; the MCP tool `export_config`. `magrathea config

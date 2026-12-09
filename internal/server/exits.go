@@ -28,6 +28,10 @@ func deviceSettings(ctx context.Context, q querier, networkID string, model *pol
 	if err != nil {
 		return nil, nil, nil, err
 	}
+	grants, err := statemodel.LoadGrants(ctx, q, networkID) // plan 47 §6.3: a lock applies only when accepted
+	if err != nil {
+		return nil, nil, nil, err
+	}
 	hosts := map[string]policy.Host{}
 	for _, h := range model.Hosts {
 		hosts[h.ID] = h
@@ -38,6 +42,12 @@ func deviceSettings(ctx context.Context, q querier, networkID string, model *pol
 			continue
 		}
 		eff, _ := settings.Resolve(src.Entries(h.ID, profiles[h.ID], h.Groups))
+		for _, d := range settings.Catalogue {
+			if e := eff[d.Key]; !d.AdminOnly && e.Rule == settings.Locked && !grants.LockApplies(h.ID, d.Key, e.Value) {
+				e.Rule = settings.Simple // the lock waits for the acceptance of the device
+				eff[d.Key] = e
+			}
+		}
 		// Only the settings that differ from the catalogue: the agent knows the defaults, and a network without
 		// settings keeps the same bundles.
 		for _, d := range settings.Catalogue {

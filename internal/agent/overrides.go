@@ -58,7 +58,7 @@ func (a *Agent) saveOverrides(o Overrides) error {
 
 // effective returns the settings of this device: the catalogue, the settings of the bundle, and the overrides that
 // their rules permit.
-func effective(b *apiv1.ConfigBundle, o Overrides) map[string]settings.Effective {
+func effectiveOf(b *apiv1.ConfigBundle, o Overrides) map[string]settings.Effective {
 	eff, _ := settings.Resolve(nil)
 	for _, s := range b.GetSettings() {
 		if d := settings.Lookup(s.GetKey()); d != nil {
@@ -83,7 +83,7 @@ func effective(b *apiv1.ConfigBundle, o Overrides) map[string]settings.Effective
 // pruneLocked removes the overrides whose rule is now locked (plans/10).
 func (a *Agent) pruneLocked(b *apiv1.ConfigBundle) {
 	o := a.loadOverrides()
-	eff := effective(b, Overrides{})
+	eff := a.effective(b, Overrides{})
 	var gone []string
 	for k := range o.Values {
 		if e, ok := eff[k]; ok && e.Rule == settings.Locked {
@@ -109,7 +109,7 @@ func (a *Agent) Settings() *localv1.GetSettingsResponse { return a.localSettings
 func (a *Agent) localSettings() *localv1.GetSettingsResponse {
 	b := a.currentBundle()
 	o := a.loadOverrides()
-	eff := effective(b, o)
+	eff := a.effective(b, o)
 	out := &localv1.GetSettingsResponse{Advanced: o.Advanced}
 	for _, d := range settings.Catalogue {
 		e := eff[d.Key]
@@ -127,7 +127,7 @@ func (a *Agent) customSettings(b *apiv1.ConfigBundle) bool {
 	if o.Advanced {
 		return true
 	}
-	for _, e := range effective(b, o) {
+	for _, e := range a.effective(b, o) {
 		if e.Source == "user" {
 			return true
 		}
@@ -156,7 +156,7 @@ func (a *Agent) SetOverride(key, value string, resetAll bool) error {
 		if err != nil {
 			return err
 		}
-		e := effective(b, Overrides{})[key]
+		e := a.effective(b, Overrides{})[key]
 		switch {
 		case e.Rule == settings.Locked:
 			return fmt.Errorf("setting %s is locked by the admin (%s)", key, e.Source)
@@ -240,5 +240,5 @@ func (l *localService) SetAdvanced(ctx context.Context, req *connect.Request[loc
 
 // settingValues returns the effective settings of the bundle with the overrides (for the generation).
 func (a *Agent) settingValues(b *apiv1.ConfigBundle) map[string]settings.Effective {
-	return effective(b, a.loadOverrides())
+	return a.effective(b, a.loadOverrides())
 }

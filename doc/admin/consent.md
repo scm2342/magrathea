@@ -6,7 +6,7 @@ in the replicated state, with the hash of the version that the user saw. A **req
 accept restricts the devices of the user after a grace period: they reach only the server nodes, until the user
 accepts.
 
-There are five types of acknowledgements, all for users, and one grant for devices:
+There are five types of acknowledgements, all for users, and three grants for devices:
 
 | Type | Use |
 |------|-----|
@@ -16,6 +16,8 @@ There are five types of acknowledgements, all for users, and one grant for devic
 | `privacy` | The privacy notice: Magrathea writes the text from the settings of the network (below). |
 | `exit-notice` | The notice before the full tunnel: Magrathea writes the text from the exit offers with the mode `required`; it applies only to the devices of such an offer. |
 | `debug-grant` | The debug grant: a device accepts it, and then an admin can start a debug session on it in its limits. Never required. Refer to [the debug mode](debug.md#the-debug-grant). |
+| `carrier` | The carrier grant: a device of a user carries the traffic of others (a gateway or an exit node) only after it accepts. Required: the network requires the grant (a new network has it). Refer to [The grants of a device](#the-grants-of-a-device). |
+| `locked-settings` | The locked settings: a lock of a setting of a device of a user applies only after the device accepts it. Required: the gate after the grace period. Refer to [The grants of a device](#the-grants-of-a-device). |
 
 The legal value of an acceptance is a question of your organization. Magrathea records who accepted which text
 (the hash) and when, and keeps the signed records.
@@ -46,6 +48,37 @@ magrathea admin document retire <doc>
   audit](changes.md)).
 - A network has at most 32 documents that are not retired. A retired document is not shown, and its versions and
   records stay.
+
+## The grants of a device
+
+The carrier grant and the locked settings have one document each, and a version for each device of a user: Magrathea
+writes the text from the roles of the device (its routes as a gateway, its exit nodes) or from its locks (the
+settings with the rule `locked` that an admin set for it; not `exit.mode`, `exit.nodes` and `listen.*`, which are
+always locked). Your text (`-text-file`, optional, at most 8 KiB) comes before it. Service devices, server nodes and
+unmanaged clients need no grant.
+
+```sh
+magrathea admin features enable device/carrier-grant     # critical: the agents of an earlier release can not accept it
+magrathea admin document put -type carrier -title "Carry the traffic of others" -required
+magrathea admin document put -type locked-settings -title "Locked settings" -required -grace 168h
+magrathea admin document require <doc> off               # the network does not require the grant (high)
+```
+
+- **The carrier grant, required:** the server nodes offer a route or an exit node of a device of a user only when the
+  device accepted a version with it. A new route or exit node of the device is a new version: the accepted roles stay,
+  the new one waits. A withdrawal stops all roles at once. A new network has the carrier grant, required; a network
+  that exists has none (create it to turn it on).
+- **The locked settings, required:** a lock applies only when the device accepted a version with the key and the
+  value; until then, the user can change the setting. A device that does not accept the version of its locks is
+  restricted after the grace period, which starts at the first step of the gate that sees the version. The withdrawal:
+  the locks end, and the device is restricted at the next step. The locks are not a security control: the user
+  controls the device.
+- The agent of the device applies only the roles and the locks of its own copy of the acceptance: a server node can
+  not make a grant larger.
+- `-required` needs the device feature `device/carrier-grant` or `device/locked-grant` in the phase enabled. These
+  features stay where they are until the first document of their type exists.
+- The user accepts on the device: `magrathea consent accept carrier` (or `locked-settings`), the page "Grants of
+  this device" of the web GUI, the Android app (refer to [Documents](../user/documents.md#the-grants-of-this-device)).
 
 ## The documents that Magrathea writes
 

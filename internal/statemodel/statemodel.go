@@ -76,6 +76,11 @@ func Groups(ctx context.Context, q Querier, deviceID, profileID, ownerUserID, ow
 	if restricted {
 		return []string{policy.GroupRestricted}, nil
 	}
+	return baseGroups(ctx, q, deviceID, profileID, ownerUserID, ownerLogin)
+}
+
+// baseGroups are the groups of a device without a restriction: of its profile, of the device and of its owner.
+func baseGroups(ctx context.Context, q Querier, deviceID, profileID, ownerUserID, ownerLogin string) ([]string, error) {
 	profileGroups, err := list(ctx, q, `SELECT g.name FROM profile_groups pg JOIN groups g ON g.id = pg.group_id
 		WHERE pg.profile_id = ? AND g.deleted_ms IS NULL`, profileID)
 	if err != nil {
@@ -238,6 +243,10 @@ func Routes(ctx context.Context, q Querier, networkID string) ([]policy.Route, e
 	if err != nil {
 		return nil, err
 	}
+	grants, err := LoadGrants(ctx, q, networkID) // plan 47 §6.2: only the accepted roles of a device of a user
+	if err != nil {
+		return nil, err
+	}
 	rows, err := q.QueryContext(ctx, `SELECT r.name, r.cidrs, coalesce(g.host, ''), coalesce(g.weight, 0)
 		FROM routes r LEFT JOIN (
 			SELECT route_id, device_id AS host, weight FROM route_gateways
@@ -268,7 +277,7 @@ func Routes(ctx context.Context, q Querier, networkID string) ([]policy.Route, e
 			}
 			out = append(out, rt)
 		}
-		if device != "" {
+		if device != "" && grants.CarrierAllows(device, name, "") {
 			rt := &out[len(out)-1]
 			rt.Gateways = append(rt.Gateways, policy.Gateway{HostID: device, Weight: weight})
 		}
@@ -292,30 +301,74 @@ func Exits(ctx context.Context, q Querier, networkID string) ([]policy.Exit, err
 		return nil, err
 	}
 	defer rows.Close()
-	var out []policy.Exit
+	var all []policy.Exit
 	for rows.Next() {
 		var e policy.Exit
 		if err := rows.Scan(&e.Name, &e.HostID); err != nil {
 			return nil, err
 		}
-		out = append(out, e)
+		all = append(all, e)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rows.Close()
+	grants, err := LoadGrants(ctx, q, networkID) // plan 47 §6.2: only the accepted exit nodes of a device of a user
+	if err != nil {
+		return nil, err
+	}
+	var out []policy.Exit
+	for _, e := range all {
+		if grants.CarrierAllows(e.HostID, "", e.Name) {
+			out = append(out, e)
+		}
+	}
+	return out, nil
 }
 
 // UnsafeNetworks returns the networks of the routes of a device as a gateway, and the default routes of an exit
 // node (plans/24), sorted: the unsafe networks of its operational certificate.
 func UnsafeNetworks(ctx context.Context, q Querier, deviceID string) ([]netip.Prefix, error) {
-	cidrs, err := list(ctx, q, `SELECT r.cidrs FROM routes r JOIN route_gateways g ON g.route_id = r.id
-		WHERE g.device_id = ?`, deviceID)
+	var networkID string
+	if err := q.QueryRowContext(ctx, `SELECT network_id FROM devices WHERE id = ?`, deviceID).Scan(&networkID); err != nil &&
+		!errors.Is(err, sql.ErrNoRows) {
+		return nil, err
+	}
+	// Plan 47 §6.2: only the accepted roles (the same filter as Routes and Exits; else the agent renews in a loop).
+	grants, err := LoadGrants(ctx, q, networkID)
 	if err != nil {
 		return nil, err
 	}
-	var out []netip.Prefix
-	if exit, err := list(ctx, q, `SELECT id FROM exit_nodes WHERE device_id = ? LIMIT 1`, deviceID); err != nil {
+	rows, err := q.QueryContext(ctx, `SELECT r.name, r.cidrs FROM routes r JOIN route_gateways g ON g.route_id = r.id
+		WHERE g.device_id = ? ORDER BY r.name`, deviceID)
+	if err != nil {
 		return nil, err
-	} else if len(exit) > 0 {
-		out = append(out, DefaultRoutes...)
+	}
+	var cidrs []string
+	for rows.Next() {
+		var name, c string
+		if err := rows.Scan(&name, &c); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		if grants.CarrierAllows(deviceID, name, "") {
+			cidrs = append(cidrs, c)
+		}
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	var out []netip.Prefix
+	exits, err := list(ctx, q, `SELECT name FROM exit_nodes WHERE device_id = ? ORDER BY name`, deviceID)
+	if err != nil {
+		return nil, err
+	}
+	for _, e := range exits {
+		if grants.CarrierAllows(deviceID, "", e) {
+			out = append(out, DefaultRoutes...)
+			break
+		}
 	}
 	for _, c := range cidrs {
 		for _, s := range strings.Split(c, "\n") {

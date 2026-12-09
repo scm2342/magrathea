@@ -130,8 +130,10 @@ func (c *changeSet) putDocument(ctx context.Context, o *raftv1.PutDocument) erro
 		return reject("PutDocument: document ID %q", o.GetDocumentId())
 	}
 	grant := o.GetType() == consent.TypeDebugGrant
-	if !documentTypes[o.GetType()] && !grant && !isNewType(o.GetType()) {
-		return reject("PutDocument: type %q (terms, announcement, guest, privacy, exit-notice or debug-grant)", o.GetType())
+	deviceGrant := isDeviceGrant(o.GetType()) // plan 47 §6.2, §6.3: a version for each device
+	if !documentTypes[o.GetType()] && !grant && !deviceGrant && !isNewType(o.GetType()) {
+		return reject("PutDocument: type %q (terms, announcement, guest, privacy, exit-notice, debug-grant, carrier or "+
+			"locked-settings)", o.GetType())
 	}
 	if err := c.checkNewTypes(ctx, o); err != nil {
 		return err
@@ -152,7 +154,14 @@ func (c *changeSet) putDocument(ctx context.Context, o *raftv1.PutDocument) erro
 			return err
 		}
 	}
-	if grant {
+	if deviceGrant {
+		var err error
+		if text, err = c.checkDeviceGrantDocument(ctx, o); err != nil {
+			return err
+		}
+		own = sql.NullString{String: o.GetText(), Valid: true}
+		kind, generator = consent.KindGrant, deviceGrantGenerator(o.GetType())
+	} else if grant {
 		var err error
 		if limits, err = c.grantLimits(ctx, o); err != nil {
 			return err
@@ -182,7 +191,7 @@ func (c *changeSet) putDocument(ctx context.Context, o *raftv1.PutDocument) erro
 	if v := o.GetAcceptValidMs(); v < 0 || v > MaxAcceptValid.Milliseconds() || (v > 0 && v < MinDocumentGrace.Milliseconds()) {
 		return reject("PutDocument: the validity of an acceptance must be 1 day to 3 years, or 0 (no end)")
 	}
-	if o.GetRequired() {
+	if o.GetRequired() && !deviceGrant { // a device grant: its own device feature (checkDeviceGrantDocument)
 		if err := c.requireConsentFeature(ctx, "PutDocument", o.GetType()); err != nil {
 			return err
 		}
@@ -266,6 +275,11 @@ func (c *changeSet) grantOperation(ctx context.Context, what, id string) error {
 	if err != nil {
 		return err
 	}
+	var typ string
+	_ = c.tx.QueryRowContext(ctx, `SELECT type FROM documents WHERE id = ?`, id).Scan(&typ)
+	if what == "SetDocumentRequired" && isDeviceGrant(typ) {
+		return nil // plan 47 §6.2, §6.3: "the network requires the grant"
+	}
 	if kind == consent.KindGrant {
 		return reject("%s: document %s is a grant: a grant is never required", what, id)
 	}
@@ -308,7 +322,16 @@ func (c *changeSet) setDocumentRequired(ctx context.Context, o *raftv1.SetDocume
 		if err := c.tx.QueryRowContext(ctx, `SELECT type FROM documents WHERE id = ?`, o.GetDocumentId()).Scan(&typ); err != nil {
 			return err
 		}
-		if err := c.requireConsentFeature(ctx, "SetDocumentRequired", typ); err != nil {
+		if _, device := deviceGrantFeature(typ); device != "" {
+			st, err := loadDeviceFeature(ctx, c.tx, c.net.id, device)
+			if err != nil {
+				return err
+			}
+			if st.phase != "enabled" {
+				return reject("SetDocumentRequired: a required %s document needs the device feature %s in the phase enabled "+
+					"(now %s): magrathea admin features enable %s", typ, device, st.phase, device)
+			}
+		} else if err := c.requireConsentFeature(ctx, "SetDocumentRequired", typ); err != nil {
 			return err
 		}
 	}
@@ -504,6 +527,12 @@ func documentsOf(ctx context.Context, q querier, deviceID string, now int64, all
 		}
 		out = append(out, w)
 	}
+	// Plan 47 §6.3: the locked settings of the device, when the network requires them.
+	if w, err := lockedWaiting(ctx, q, networkID, deviceID, created, now); err != nil {
+		return nil, err
+	} else if w != nil {
+		out = append(out, *w)
+	}
 	return out, nil
 }
 
@@ -512,6 +541,9 @@ func documentsOf(ctx context.Context, q querier, deviceID string, now int64, all
 // consent.restricted (S-116).
 func consentGate(ctx context.Context, a *apply, networkID string, now int64) error {
 	tx := a.tx
+	if err := stepDeviceGrantVersions(ctx, tx, networkID, now); err != nil { // plan 47 §6.3: the start of the grace
+		return err
+	}
 	var restricted []WebhookObject
 	devs, err := column(ctx, tx, `SELECT id FROM devices WHERE network_id = ? AND state = 'active' AND owner_user_id IS NOT NULL`,
 		networkID)
