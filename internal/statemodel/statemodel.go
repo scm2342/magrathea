@@ -277,7 +277,7 @@ func Routes(ctx context.Context, q Querier, networkID string) ([]policy.Route, e
 			}
 			out = append(out, rt)
 		}
-		if device != "" && grants.CarrierAllows(device, name, "") {
+		if device != "" && grants.CarrierAllowsRoute(device, name, strings.Split(cidrs, "\n")) {
 			rt := &out[len(out)-1]
 			rt.Gateways = append(rt.Gateways, policy.Gateway{HostID: device, Weight: weight})
 		}
@@ -319,7 +319,7 @@ func Exits(ctx context.Context, q Querier, networkID string) ([]policy.Exit, err
 	}
 	var out []policy.Exit
 	for _, e := range all {
-		if grants.CarrierAllows(e.HostID, "", e.Name) {
+		if grants.CarrierAllows(e.HostID, e.Name) {
 			out = append(out, e)
 		}
 	}
@@ -351,7 +351,7 @@ func UnsafeNetworks(ctx context.Context, q Querier, deviceID string) ([]netip.Pr
 			rows.Close()
 			return nil, err
 		}
-		if grants.CarrierAllows(deviceID, name, "") {
+		if grants.CarrierAllowsRoute(deviceID, name, strings.Split(c, "\n")) {
 			cidrs = append(cidrs, c)
 		}
 	}
@@ -365,7 +365,7 @@ func UnsafeNetworks(ctx context.Context, q Querier, deviceID string) ([]netip.Pr
 		return nil, err
 	}
 	for _, e := range exits {
-		if grants.CarrierAllows(deviceID, "", e) {
+		if grants.CarrierAllows(deviceID, e) {
 			out = append(out, DefaultRoutes...)
 			break
 		}

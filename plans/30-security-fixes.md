@@ -1666,9 +1666,11 @@ into 0.40 on `main` (§6). Decision by the agent (auto mode, SR-2026-12-09b), qu
 - [ ] S-223 (low, P-I, A5): `DeleteGroup` changes the managed types memberships, exits and settings without a document
   of these types. Fix: `managedViolation` treats `DeleteGroup` as an operation of these types too. Tests: managed
   memberships.
-- [ ] S-224 (medium, P-AUTHZ, A5): the carrier grant binds the names of the routes; an admin changes the networks of
-  an accepted route without a new acceptance. Fix: the content has the networks of each route (generator version 2),
-  the agent compares them too. Tests: a route with new networks is a new version and is not offered.
+- [x] S-224 (medium, P-AUTHZ, A5): the carrier grant binds the names of the routes; an admin changes the networks of an
+  accepted route without a new acceptance. Fix: the content has the networks of each route (generator version 2), the
+  agent compares them too. Tests: a route with new networks is a new version and is not offered. Done:
+  sign.v1.Carrier.networks (the networks of each route, canonical); the text names them; CarrierHasRoute in the
+  compiler, the issuance, the server and the agent. Tests: TestS224CarrierNetworks, TestGrantViewNetworks.
 - [ ] S-225 (medium, P-AUTHZ, A6): the withdrawal of a carrier grant or of the locked settings needs the list of a
   node in each frontend (S-190 again). Fix: the CLI and the web GUI withdraw the local copy by its type without a
   node. Tests: the withdrawal without a node.

@@ -66,8 +66,9 @@ magrathea debug off                    # end the session now
 Two more grants name the roles or the settings of this device:
 
 - **The carrier grant:** your admin made this device a subnet gateway or an exit node. Then the traffic of other users
-  goes through it. When your network requires the grant, the device does it only after you accept; a new route or
-  exit node waits for a new acceptance. The withdrawal stops the roles at once.
+  goes through it. When your network requires the grant, the device does it only after you accept; the text names each
+  route with its networks. A new route, new networks of a route or a new exit node wait for a new acceptance. The
+  withdrawal stops the roles at once.
 - **The locked settings:** your admin fixes some settings of this device (for example the DNS mode). A lock applies
   only after you accept; until then, you can change the setting. When your network requires the grant, a device
   that does not accept is restricted after the grace period.

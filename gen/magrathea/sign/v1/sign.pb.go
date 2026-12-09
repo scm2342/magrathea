@@ -2096,9 +2096,12 @@ func (x *DebugGrant) GetPauseMs() int64 {
 // The roles of a device of a user that carries the traffic of others (release 0.40, plan 47 §6.2): in the hash of the
 // version of the device, so that an acceptance names them.
 type Carrier struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Routes        []string               `protobuf:"bytes,1,rep,name=routes,proto3" json:"routes,omitempty"`                        // the names of the routes that the device carries as a gateway, sorted
-	ExitNodes     []string               `protobuf:"bytes,2,rep,name=exit_nodes,json=exitNodes,proto3" json:"exit_nodes,omitempty"` // the names of its exit nodes, sorted
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	Routes    []string               `protobuf:"bytes,1,rep,name=routes,proto3" json:"routes,omitempty"`                        // the names of the routes that the device carries as a gateway, sorted
+	ExitNodes []string               `protobuf:"bytes,2,rep,name=exit_nodes,json=exitNodes,proto3" json:"exit_nodes,omitempty"` // the names of its exit nodes, sorted
+	// S-224 (SR-2026-12-09b): the networks of each route (the name → its networks, sorted, separated by commas): the
+	// device accepts what it carries, not only the name.
+	Networks      map[string]string `protobuf:"bytes,3,rep,name=networks,proto3" json:"networks,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2143,6 +2146,13 @@ func (x *Carrier) GetRoutes() []string {
 func (x *Carrier) GetExitNodes() []string {
 	if x != nil {
 		return x.ExitNodes
+	}
+	return nil
+}
+
+func (x *Carrier) GetNetworks() map[string]string {
+	if x != nil {
+		return x.Networks
 	}
 	return nil
 }
@@ -2545,11 +2555,15 @@ const file_magrathea_sign_v1_sign_proto_rawDesc = "" +
 	"\x0emax_session_ms\x18\x01 \x01(\x03R\fmaxSessionMs\x12\x16\n" +
 	"\x06scopes\x18\x02 \x03(\tR\x06scopes\x12\x10\n" +
 	"\x03mcp\x18\x03 \x01(\bR\x03mcp\x12\x19\n" +
-	"\bpause_ms\x18\x04 \x01(\x03R\apauseMs\"@\n" +
+	"\bpause_ms\x18\x04 \x01(\x03R\apauseMs\"\xc3\x01\n" +
 	"\aCarrier\x12\x16\n" +
 	"\x06routes\x18\x01 \x03(\tR\x06routes\x12\x1d\n" +
 	"\n" +
-	"exit_nodes\x18\x02 \x03(\tR\texitNodes\"N\n" +
+	"exit_nodes\x18\x02 \x03(\tR\texitNodes\x12D\n" +
+	"\bnetworks\x18\x03 \x03(\v2(.magrathea.sign.v1.Carrier.NetworksEntryR\bnetworks\x1a;\n" +
+	"\rNetworksEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\"N\n" +
 	"\x0eLockedSettings\x12<\n" +
 	"\bsettings\x18\x01 \x03(\v2 .magrathea.sign.v1.LockedSettingR\bsettings\"7\n" +
 	"\rLockedSetting\x12\x10\n" +
@@ -2580,7 +2594,7 @@ func file_magrathea_sign_v1_sign_proto_rawDescGZIP() []byte {
 }
 
 var file_magrathea_sign_v1_sign_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_magrathea_sign_v1_sign_proto_msgTypes = make([]protoimpl.MessageInfo, 26)
+var file_magrathea_sign_v1_sign_proto_msgTypes = make([]protoimpl.MessageInfo, 27)
 var file_magrathea_sign_v1_sign_proto_goTypes = []any{
 	(Algorithm)(0),                 // 0: magrathea.sign.v1.Algorithm
 	(ManifestNode_Role)(0),         // 1: magrathea.sign.v1.ManifestNode.Role
@@ -2610,6 +2624,7 @@ var file_magrathea_sign_v1_sign_proto_goTypes = []any{
 	(*LockedSettings)(nil),         // 25: magrathea.sign.v1.LockedSettings
 	(*LockedSetting)(nil),          // 26: magrathea.sign.v1.LockedSetting
 	(*RotateDeviceKeys)(nil),       // 27: magrathea.sign.v1.RotateDeviceKeys
+	nil,                            // 28: magrathea.sign.v1.Carrier.NetworksEntry
 }
 var file_magrathea_sign_v1_sign_proto_depIdxs = []int32{
 	0,  // 0: magrathea.sign.v1.Signature.algorithm:type_name -> magrathea.sign.v1.Algorithm
@@ -2620,12 +2635,13 @@ var file_magrathea_sign_v1_sign_proto_depIdxs = []int32{
 	1,  // 5: magrathea.sign.v1.ManifestNode.role:type_name -> magrathea.sign.v1.ManifestNode.Role
 	18, // 6: magrathea.sign.v1.RootRequest.items:type_name -> magrathea.sign.v1.RootItem
 	2,  // 7: magrathea.sign.v1.RootSignature.signatures:type_name -> magrathea.sign.v1.Signature
-	26, // 8: magrathea.sign.v1.LockedSettings.settings:type_name -> magrathea.sign.v1.LockedSetting
-	9,  // [9:9] is the sub-list for method output_type
-	9,  // [9:9] is the sub-list for method input_type
-	9,  // [9:9] is the sub-list for extension type_name
-	9,  // [9:9] is the sub-list for extension extendee
-	0,  // [0:9] is the sub-list for field type_name
+	28, // 8: magrathea.sign.v1.Carrier.networks:type_name -> magrathea.sign.v1.Carrier.NetworksEntry
+	26, // 9: magrathea.sign.v1.LockedSettings.settings:type_name -> magrathea.sign.v1.LockedSetting
+	10, // [10:10] is the sub-list for method output_type
+	10, // [10:10] is the sub-list for method input_type
+	10, // [10:10] is the sub-list for extension type_name
+	10, // [10:10] is the sub-list for extension extendee
+	0,  // [0:10] is the sub-list for field type_name
 }
 
 func init() { file_magrathea_sign_v1_sign_proto_init() }
@@ -2639,7 +2655,7 @@ func file_magrathea_sign_v1_sign_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_magrathea_sign_v1_sign_proto_rawDesc), len(file_magrathea_sign_v1_sign_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   26,
+			NumMessages:   27,
 			NumExtensions: 0,
 			NumServices:   0,
 		},

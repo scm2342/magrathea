@@ -9,6 +9,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"strings"
 
 	"google.golang.org/protobuf/proto"
 
@@ -132,13 +133,22 @@ func (g *Grants) Applies(hostID string) (carrier, locked bool) {
 	return g.CarrierRequired, g.LockedRequired
 }
 
-// CarrierAllows reports whether the compiler offers the route or the exit node of the host: always for a host that
-// is not a managed device of a user, and when the network does not require the carrier grant.
-func (g *Grants) CarrierAllows(hostID, route, exitNode string) bool {
+// CarrierAllows reports whether the compiler offers the exit node of the host: always for a host that is not a
+// managed device of a user, and when the network does not require the carrier grant.
+func (g *Grants) CarrierAllows(hostID, exitNode string) bool {
 	if g == nil || !g.CarrierRequired || !g.userDevices[hostID] {
 		return true
 	}
-	return consent.CarrierHas(g.carrier[hostID], route, exitNode)
+	return consent.CarrierHas(g.carrier[hostID], exitNode)
+}
+
+// CarrierAllowsRoute reports whether the compiler offers the route with these networks of the host (S-224: the
+// accepted content has the name and the networks).
+func (g *Grants) CarrierAllowsRoute(hostID, route string, cidrs []string) bool {
+	if g == nil || !g.CarrierRequired || !g.userDevices[hostID] {
+		return true
+	}
+	return consent.CarrierHasRoute(g.carrier[hostID], route, cidrs)
 }
 
 // LockApplies reports whether a lock of the setting with the value applies to the device with the rule locked.
@@ -151,16 +161,31 @@ func (g *Grants) LockApplies(deviceID, key, value string) bool {
 
 // DeviceCarrier returns the roles of a device as a carrier: the names of its routes and exit nodes.
 func DeviceCarrier(ctx context.Context, q Querier, deviceID string) (*signv1.Carrier, error) {
-	routes, err := list(ctx, q, `SELECT r.name FROM routes r JOIN route_gateways g ON g.route_id = r.id
+	rows, err := q.QueryContext(ctx, `SELECT r.name, r.cidrs FROM routes r JOIN route_gateways g ON g.route_id = r.id
 		WHERE g.device_id = ? ORDER BY r.name`, deviceID)
 	if err != nil {
+		return nil, err
+	}
+	var routes []string
+	networks := map[string]string{}
+	for rows.Next() {
+		var name, cidrs string
+		if err := rows.Scan(&name, &cidrs); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		routes = append(routes, name)
+		networks[name] = consent.Networks(strings.Split(cidrs, "\n"))
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
 		return nil, err
 	}
 	exits, err := list(ctx, q, `SELECT name FROM exit_nodes WHERE device_id = ? ORDER BY name`, deviceID)
 	if err != nil {
 		return nil, err
 	}
-	return consent.NormalizeCarrier(&signv1.Carrier{Routes: routes, ExitNodes: exits}), nil
+	return consent.NormalizeCarrier(&signv1.Carrier{Routes: routes, ExitNodes: exits, Networks: networks}), nil
 }
 
 // DeviceLocks returns the locks that an admin set for a device: the settings with the rule locked from an entry (not

@@ -30,8 +30,11 @@ var DeviceGrantTypes = []string{TypeCarrier, TypeLockedSettings}
 // NormalizeCarrier returns the roles sorted, each name once.
 func NormalizeCarrier(c *signv1.Carrier) *signv1.Carrier {
 	return &signv1.Carrier{Routes: slices.Compact(slices.Sorted(slices.Values(c.GetRoutes()))),
-		ExitNodes: slices.Compact(slices.Sorted(slices.Values(c.GetExitNodes())))}
+		ExitNodes: slices.Compact(slices.Sorted(slices.Values(c.GetExitNodes()))), Networks: c.GetNetworks()}
 }
+
+// Networks is the canonical form of the networks of a route in the content: sorted, separated by commas.
+func Networks(cidrs []string) string { return strings.Join(slices.Sorted(slices.Values(cidrs)), ",") }
 
 // NormalizeLocked returns the locks sorted by the key (the last value of a key wins).
 func NormalizeLocked(l *signv1.LockedSettings) *signv1.LockedSettings {
@@ -51,7 +54,8 @@ func CarrierText(c *signv1.Carrier) string {
 	var b strings.Builder
 	b.WriteString("With this grant, this device can carry the traffic of other users and devices of the network:\n")
 	for _, r := range c.GetRoutes() {
-		fmt.Fprintf(&b, "- as a subnet gateway for the route %s\n", r)
+		fmt.Fprintf(&b, "- as a subnet gateway for the route %s (the networks %s)\n", r,
+			strings.ReplaceAll(c.GetNetworks()[r], ",", ", "))
 	}
 	for _, e := range c.GetExitNodes() {
 		fmt.Fprintf(&b, "- as the exit node %s (the internet traffic of the users that use it)\n", e)
@@ -107,12 +111,12 @@ func CheckDeviceGrant(d *apiv1.Document, deviceID string) error {
 	return nil
 }
 
-// CarrierHas reports whether the accepted roles have the route or the exit node with the name.
-func CarrierHas(c *signv1.Carrier, route, exitNode string) bool {
-	if route != "" {
-		return slices.Contains(c.GetRoutes(), route)
-	}
-	return slices.Contains(c.GetExitNodes(), exitNode)
+// CarrierHas reports whether the accepted roles have the exit node with the name.
+func CarrierHas(c *signv1.Carrier, exitNode string) bool { return slices.Contains(c.GetExitNodes(), exitNode) }
+
+// CarrierHasRoute reports whether the accepted roles have the route with the name and these networks (S-224).
+func CarrierHasRoute(c *signv1.Carrier, route string, cidrs []string) bool {
+	return slices.Contains(c.GetRoutes(), route) && c.GetNetworks()[route] == Networks(cidrs)
 }
 
 // LockHas reports whether the accepted locks have the key with the value.

@@ -48,3 +48,17 @@ func TestGrantView(t *testing.T) {
 		t.Fatal("without an acceptance: roles")
 	}
 }
+
+// TestGrantViewNetworks (S-224): a route of the bundle with other networks than the accepted ones does not run.
+func TestGrantViewNetworks(t *testing.T) {
+	raw, _ := proto.Marshal(&signv1.Carrier{Routes: []string{"lab"}, Networks: map[string]string{"lab": "10.1.0.0/24"}})
+	a := &Agent{state: &State{DeviceID: "dev_1", Carrier: &DeviceGrantCopy{DocumentID: "doc_c", Content: raw}}}
+	b := &apiv1.ConfigBundle{CarrierRequired: true, GatewayRoutes: []*apiv1.GatewayRoute{{Name: "lab", Cidrs: []string{"10.1.0.0/24"}}}}
+	if v := a.grantView(b); len(v.GetGatewayRoutes()) != 1 {
+		t.Fatal("the accepted networks do not run")
+	}
+	b.GatewayRoutes[0].Cidrs = []string{"10.1.0.0/16"}
+	if v := a.grantView(b); len(v.GetGatewayRoutes()) != 0 {
+		t.Fatal("other networks of the route run without an acceptance")
+	}
+}

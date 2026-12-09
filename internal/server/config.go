@@ -338,10 +338,10 @@ func gatewayRoutes(ctx context.Context, q querier, networkID string) (map[string
 		if err := rows.Scan(&device, &r.Name, &cidrs, &r.Routed, &r.SiteConnections); err != nil {
 			return nil, err
 		}
-		if !grants.CarrierAllows(device, r.GetName(), "") {
+		r.Cidrs = strings.Split(cidrs, "\n")
+		if !grants.CarrierAllowsRoute(device, r.GetName(), r.GetCidrs()) {
 			continue
 		}
-		r.Cidrs = strings.Split(cidrs, "\n")
 		out[device] = append(out[device], r)
 	}
 	return out, rows.Err()

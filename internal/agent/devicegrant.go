@@ -69,7 +69,7 @@ func (a *Agent) grantView(b *apiv1.ConfigBundle) *apiv1.ConfigBundle {
 		c := a.carrierCopy()
 		var routes []*apiv1.GatewayRoute
 		for _, r := range v.GetGatewayRoutes() {
-			if consent.CarrierHas(c, r.GetName(), "") {
+			if consent.CarrierHasRoute(c, r.GetName(), r.GetCidrs()) { // S-224: the name and the networks
 				routes = append(routes, r)
 			}
 		}

@@ -1,6 +1,7 @@
 package fsm
 
 import (
+	"strings"
 	"testing"
 
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
@@ -199,5 +200,35 @@ func TestS219ProposerNoSecret(t *testing.T) {
 	mustApply(t, n.apply(data))
 	if n.state(csID) != "proposed" {
 		t.Fatalf("keep_sealed: %s", n.state(csID))
+	}
+}
+
+// TestS224CarrierNetworks: new networks of an accepted route are a new version; the route is not offered until the
+// device accepts it.
+func TestS224CarrierNetworks(t *testing.T) {
+	n := newAdminNet(t)
+	n.enableAll()
+	bob := n.addUser("bob")
+	lab := n.route("lab", []string{"10.1.0.0/24"}, bob.device)
+	id := newID(t, ids.Document, n.f.now)
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(lab, &raftv1.EnableDeviceFeature{Feature: DeviceFeatureCarrier}), nil)))
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(&raftv1.PutDocument{DocumentId: id, Type: consent.TypeCarrier,
+		Title: "Carry", Target: "network", Required: true}), nil)))
+	hash, text := n.deviceDoc(consent.TypeCarrier, bob.device)
+	if !strings.Contains(text, "10.1.0.0/24") {
+		t.Fatalf("the text has no networks: %q", text)
+	}
+	mustApply(t, n.apply(n.grant(bob, bob.key, id, hash, "accept", n.now, 0)))
+	if len(n.gateways("lab")) != 1 {
+		t.Fatal("not offered after the acceptance")
+	}
+	n.now += 1000
+	wide := &raftv1.PutRoute{Id: lab.Id, Name: "lab", Cidrs: []string{"10.1.0.0/16"}, Gateways: lab.Gateways}
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(wide), nil)))
+	if g := n.gateways("lab"); len(g) != 0 {
+		t.Fatalf("the route with other networks is offered without a new acceptance: %v", g)
+	}
+	if h, text := n.deviceDoc(consent.TypeCarrier, bob.device); string(h) == string(hash) || !strings.Contains(text, "10.1.0.0/16") {
+		t.Fatalf("no new version: %q", text)
 	}
 }

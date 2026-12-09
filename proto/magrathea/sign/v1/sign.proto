@@ -278,6 +278,9 @@ message DebugGrant {
 message Carrier {
   repeated string routes = 1; // the names of the routes that the device carries as a gateway, sorted
   repeated string exit_nodes = 2; // the names of its exit nodes, sorted
+  // S-224 (SR-2026-12-09b): the networks of each route (the name → its networks, sorted, separated by commas): the
+  // device accepts what it carries, not only the name.
+  map<string, string> networks = 3;
 }
 
 // The locks of the settings of a device (release 0.40, plan 47 §6.3): the keys with the rule locked that an admin set
