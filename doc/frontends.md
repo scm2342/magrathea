@@ -33,6 +33,8 @@ then the inactive tabs show only their numbers, and the tables cut the last colu
   time of the data, and the keys of the current screen. `? help` and `q quit` are always at the end; when the
   terminal is too narrow for all keys, the help shows the other keys. In Devices, the footer shows only the keys
   of the selected row (for example `a approve` and `x reject` only for a device that waits).
+  When a view can not load its data (for example the agent does not answer), the view shows the error and the next
+  step; `r` tries again.
 
 - **This device** (each user who can use the agent socket, also without a role): the device, its certificates,
   Nebula and the tunnels with the name of each peer and the path (direct or through a relay). The

@@ -47,7 +47,7 @@ func (m *model) body() []string {
 		return scrolled(m.featuresView(), m.scroll[tabFeatures])
 	}
 	if !m.fetchedFor(m.active) {
-		return []string{stDim.Render("loading …")}
+		return m.notLoaded()
 	}
 	rows := m.rows()
 	if m.details {
@@ -69,6 +69,22 @@ func (m *model) body() []string {
 var emptyText = map[tab]string{
 	tabDevices: "No devices.", tabUsers: "No users.", tabGroups: "No groups.", tabCerts: "No devices.",
 	tabAudit: "No events in the last 24 hours.", tabChanges: "No proposals.", tabPaths: "No live paths yet.",
+}
+
+// notLoaded is the body of a view without data: "loading …" while the TUI loads it; after an error, the error and
+// the next step.
+func (m *model) notLoaded(hints ...string) []string {
+	if m.loading || m.errLine == "" {
+		return []string{stDim.Render("loading …")}
+	}
+	out := wrap("Could not load "+tabNames[m.active]+": "+m.errLine, max(m.w-2, 20))
+	for i := range out {
+		out[i] = stErr.Render(out[i])
+	}
+	for _, h := range hints {
+		out = append(out, wrap(h, max(m.w-2, 20))...)
+	}
+	return append(out, "", stDim.Render("r: try again"))
 }
 
 func (m *model) fetchedFor(t tab) bool {
@@ -95,7 +111,8 @@ func field(label, value string) string {
 func (m *model) deviceView() []string {
 	st := m.data.status
 	if st == nil {
-		return []string{stDim.Render("loading …")}
+		return m.notLoaded("Is the agent running, and are you in its group (magrathea-users)? " +
+			"systemctl status magrathea-agent")
 	}
 	now := m.o.Now()
 	var out []string
@@ -291,7 +308,7 @@ func isAdmin(roles []string) bool {
 func (m *model) policyView() []string {
 	p := m.data.policy
 	if p == nil {
-		return []string{stDim.Render("loading …")}
+		return m.notLoaded()
 	}
 	out := []string{stDim.Render(fmt.Sprintf("# revision %d", p.GetRevision()))}
 	return append(out, strings.Split(strings.TrimRight(p.GetText(), "\n"), "\n")...)
@@ -303,7 +320,7 @@ func (m *model) policyView() []string {
 func (m *model) featuresView() []string {
 	f := m.data.feats
 	if f == nil {
-		return []string{stDim.Render("loading …")}
+		return m.notLoaded()
 	}
 	out := []string{section("VERSIONS"), "  " + admin.VersionsText("server nodes", f.GetNodeVersions()),
 		"  " + admin.VersionsText("agents", f.GetAgentVersions()), "",

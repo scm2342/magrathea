@@ -1,6 +1,8 @@
 package tui
 
 import (
+	"context"
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -8,6 +10,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 )
 
 // lastLine is the last line of the screen (the key chips).
@@ -137,4 +140,34 @@ func TestLoginFormIdpFirst(t *testing.T) {
 	if !strings.Contains(lastLine(m), "ctrl+o log in with corp") {
 		t.Fatalf("footer %q", lastLine(m))
 	}
+}
+
+// noAgent is a backend whose agent socket does not answer.
+type noAgent struct{ *fake }
+
+func (noAgent) LocalStatus(context.Context) (*localv1.GetStatusResponse, error) {
+	return nil, errors.New("dial unix /run/magrathea-agent/agent.sock: connect: no such file or directory")
+}
+
+// noUsers is a backend that can not read the users.
+type noUsers struct{ *fake }
+
+func (noUsers) Users(context.Context) ([]*apiv1.User, error) {
+	return nil, errors.New("permission denied")
+}
+
+// TestLoadError: a view whose first load fails shows the error and the next step, not "loading …" forever.
+func TestLoadError(t *testing.T) {
+	m := start(t, &fake{who: &apiv1.WhoAmIResponse{DeviceId: "dev_1"}})
+	m.b = noAgent{&fake{who: &apiv1.WhoAmIResponse{DeviceId: "dev_1"}}}
+	m.data.status = nil
+	keys(t, m, "r")
+	wantScreen(t, m, "Could not load This device: status: dial unix", "r: try again", "Is the agent running")
+	dontWantScreen(t, m, "loading …")
+
+	f := adminFake(t)
+	m = loggedIn(t, f)
+	m.b = noUsers{f}
+	keys(t, m, "3")
+	wantScreen(t, m, "Could not load Users: users: permission denied", "r: try again")
 }
