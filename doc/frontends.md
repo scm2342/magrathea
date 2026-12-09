@@ -124,12 +124,15 @@ The layout: a navigation on the left with the groups "My device" (This device, A
 (Dashboard, Devices, Topology, Policy, DNS, Routes, Exit nodes), "People" (Users, Groups, Profiles and tokens),
 "Security" (Changes, Certificates, Audit) and "Advanced" (Client settings, Configuration, Advanced, Debug). The
 navigation shows only the pages of your roles. On a screen narrower than approximately 800 pixels, the navigation
-is a list above the page. The header shows the network, your login and roles, the end of the session and of the step-up ("no
-step-up" when there is none), and the badge with the work that waits: the pending devices and the proposals that
-wait for you. The colors follow the light or dark mode of the system. A state and a risk class show as a word and as
-a color. Each page has the link "Skip to the content" for the keyboard. When a server node refuses an action, the
-page shows the message of the node first, then the next step (for example "Do a step-up on the page Account", "Log
-in again" or "ask an owner"), and the code of the API at the end as a detail.
+is a list above the page. The header shows the network, your login and roles, the end of the session and of the
+step-up ("no step-up" when there is none), and the badge with the work that waits: the pending devices and the
+proposals that wait for you. The colors follow the light or dark mode of the system. A state and a risk class show
+as a word and as a color. Each page has the link "Skip to the content" for the keyboard.
+
+A button that ends with "…" (or the button "Review") shows the review page first; a button without "…" acts at
+once. When a server node refuses an action, the page shows the message of the node first, then the next step (for
+example "Do a step-up on the page Account", "Log in again" or "ask an owner"), and the code of the API at the end as
+a detail.
 
 The start page is the **Dashboard** for a user with the role `owner`, `admin`, `approver` or `viewer` and a session,
 else **This device**. The dashboard shows the counts (the proposals that wait for you, the pending devices, the

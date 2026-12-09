@@ -41,9 +41,9 @@ restricts your devices after its deadline: they reach only the server nodes.</p>
 <td>{{if .RetiredMs}}retired{{else if .Required}}required{{else}}optional{{end}}</td>{{end}}
 <td>{{.Accepted}}</td><td>{{.Waiting}}{{if .RestrictedDevices}} ({{.RestrictedDevices}} restricted){{end}}</td>
 <td>{{with .Document}}{{if not .RetiredMs}}<form method="post" action="{{base}}/documents/{{.Id}}/required" class="inline">
-<input type="hidden" name="required" value="{{if .Required}}off{{else}}on{{end}}"><button type="submit" class="secondary">{{if .Required}}Not required{{else}}Required{{end}}</button></form>
-{{if .Required}}<form method="post" action="{{base}}/documents/{{.Id}}/enforce" class="inline"><button type="submit" class="danger">Enforce now</button></form>{{end}}
-<form method="post" action="{{base}}/documents/{{.Id}}/retire" class="inline"><button type="submit" class="secondary">Retire</button></form>{{end}}{{end}}</td></tr>{{end}}</tbody>
+<input type="hidden" name="required" value="{{if .Required}}off{{else}}on{{end}}"><button type="submit" class="secondary">{{if .Required}}Not required{{else}}Required{{end}} …</button></form>
+{{if .Required}}<form method="post" action="{{base}}/documents/{{.Id}}/enforce" class="inline"><button type="submit" class="danger">Enforce now …</button></form>{{end}}
+<form method="post" action="{{base}}/documents/{{.Id}}/retire" class="inline"><button type="submit" class="secondary">Retire …</button></form>{{end}}{{end}}</td></tr>{{end}}</tbody>
 </table></div>{{else}}<p>No documents yet.</p>{{end}}
 <h3>Publish a document</h3>
 <form method="post" action="{{base}}/documents" class="form">

@@ -4,7 +4,7 @@
 {{define "idle-form"}}<form method="post" action="{{base}}/limits/{{.ID}}" class="inline"><input type="hidden" name="name" value="{{if index .Fields "name"}}{{index .Fields "name"}}{{else}}{{.Value}}{{end}}">
   <label>Idle limit (for example 60d, off; empty: inherit) <input name="idle" value="{{index .Fields "ownidle"}}" size="8"></label>
   <label>Confirmation limit <input name="confirm" value="{{index .Fields "ownconfirm"}}" size="8"></label>
-  <button type="submit">Set the limits</button>{{with index .Fields "limits"}} <span class="dim">Effective: {{.}}</span>{{end}}
+  <button type="submit">Set the limits …</button>{{with index .Fields "limits"}} <span class="dim">Effective: {{.}}</span>{{end}}
 </form>{{end}}
 
 {{/* The fields of a message (the gallery review, finding 3): names and readable values; a text with lines as a block. */}}

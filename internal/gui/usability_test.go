@@ -1,7 +1,10 @@
 package gui
 
 import (
+	"cmp"
+	"html"
 	"net/http"
+	"net/url"
 	"regexp"
 	"strings"
 	"testing"
@@ -45,6 +48,134 @@ func TestNoHistoryInTexts(t *testing.T) {
 		}
 		for _, m := range historyRef.FindAllStringIndex(b, -1) {
 			t.Errorf("%s: %q", p, b[max(0, m[0]-60):min(len(b), m[1]+20)])
+		}
+	}
+}
+
+var (
+	postFormRe = regexp.MustCompile(`(?s)<form method="post" action="([^"]*)"[^>]*>(.*?)</form>`)
+	inputRe    = regexp.MustCompile(`<input ([^>]*)>`)
+	attrRe     = regexp.MustCompile(`([a-z-]+)(?:="([^"]*)")?`)
+	selectRe   = regexp.MustCompile(`(?s)<select name="([^"]*)"[^>]*>(.*?)</select>`)
+	optionRe   = regexp.MustCompile(`<option([^>]*)>([^<]*)`)
+	textareaRe = regexp.MustCompile(`(?s)<textarea name="([^"]*)"[^>]*>(.*?)</textarea>`)
+	buttonRe   = regexp.MustCompile(`(?s)<button([^>]*)>(.*?)</button>`)
+	tagRe      = regexp.MustCompile(`<[^>]*>`)
+)
+
+func attrs(s string) map[string]string {
+	m := map[string]string{}
+	for _, a := range attrRe.FindAllStringSubmatch(s, -1) {
+		m[a[1]] = html.UnescapeString(a[2])
+	}
+	return m
+}
+
+// dummy is a value for an empty field that the form requires (as the gallery).
+func dummy(name string) string {
+	switch name {
+	case "request":
+		return "MGN1:ABC"
+	case "url":
+		return "https://edge.example.org/n/home"
+	case "secret", "password":
+		return "0123456789abcdef0123"
+	case "cidrs":
+		return "192.168.2.0/24"
+	case "host":
+		return "laptop"
+	case "owner", "login", "target":
+		return "alice"
+	case "text":
+		return "MGL1:abc"
+	case "value":
+		return "10.0.0.9"
+	case "pubkey":
+		return "-----BEGIN NEBULA X25519 PUBLIC KEY-----\nAA==\n-----END NEBULA X25519 PUBLIC KEY-----"
+	}
+	return "x1"
+}
+
+// formValues are the values that a browser sends for a form without changes, with dummy values in the empty
+// required fields.
+func formValues(body string) url.Values {
+	v := url.Values{}
+	for _, m := range inputRe.FindAllStringSubmatch(body, -1) {
+		a := attrs(m[1])
+		name, ok := a["name"]
+		if !ok {
+			continue
+		}
+		if t := a["type"]; t == "checkbox" || t == "radio" {
+			if _, on := a["checked"]; on {
+				v.Add(name, cmp.Or(a["value"], "on"))
+			}
+			continue
+		}
+		val := a["value"]
+		if _, req := a["required"]; req && val == "" {
+			val = dummy(name)
+		}
+		v.Add(name, val)
+	}
+	for _, m := range selectRe.FindAllStringSubmatch(body, -1) {
+		var first, sel string
+		for i, o := range optionRe.FindAllStringSubmatch(m[2], -1) {
+			a := attrs(o[1])
+			val, ok := a["value"]
+			if !ok {
+				val = html.UnescapeString(o[2])
+			}
+			if i == 0 {
+				first = val
+			}
+			if _, s := a["selected"]; s {
+				sel = val
+			}
+		}
+		v.Set(m[1], cmp.Or(sel, first))
+	}
+	for _, m := range textareaRe.FindAllStringSubmatch(body, -1) {
+		v.Set(m[1], cmp.Or(html.UnescapeString(m[2]), dummy(m[1])))
+	}
+	return v
+}
+
+// TestReviewButtonsEndWithEllipsis: a button that opens a review ends with "…" (or is "Review"); a button that
+// acts at once has no "…". The test sends each form of the pages and reads the answer.
+func TestReviewButtonsEndWithEllipsis(t *testing.T) {
+	e := richEnv(t)
+	seen := map[string]bool{}
+	for _, p := range guiPages {
+		page := e.req("GET", p, nil, nil).Body.String()
+		for _, f := range postFormRe.FindAllStringSubmatch(page, -1) {
+			action := html.UnescapeString(f[1])
+			for _, b := range buttonRe.FindAllStringSubmatch(f[2], -1) {
+				a := attrs(b[1])
+				if a["type"] == "button" || a["data-passkey"] != "" {
+					continue
+				}
+				text := strings.Join(strings.Fields(html.UnescapeString(tagRe.ReplaceAllString(b[2], ""))), " ")
+				if seen[action+" "+text] {
+					continue
+				}
+				seen[action+" "+text] = true
+				form := formValues(f[2])
+				if n := a["name"]; n != "" {
+					form.Set(n, a["value"])
+				}
+				loc := e.req("POST", action, form, nil).Header().Get("Location")
+				// A review asks for the decision; a result (for example a certificate) is on a review page too.
+				review := strings.HasPrefix(loc, "/review/") &&
+					strings.Contains(e.req("GET", loc, nil, nil).Body.String(), `value="apply"`)
+				ellipsis := strings.HasSuffix(text, "…") || text == "Review"
+				switch {
+				case review && !ellipsis:
+					t.Errorf("%s: the button %q (%s) opens a review: it needs \"…\"", p, text, action)
+				case !review && strings.HasSuffix(text, "…") && strings.Contains(loc, "notice="):
+					t.Errorf("%s: the button %q (%s) acts at once: no \"…\"", p, text, action)
+				}
+			}
 		}
 	}
 }

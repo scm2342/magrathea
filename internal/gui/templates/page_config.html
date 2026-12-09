@@ -25,7 +25,7 @@ and show as drift. A change of the managed scopes is critical.</p>
 {{if .Proposers}}<div class="tablewrap"><table>
 <thead><tr><th scope="col">Name</th><th scope="col">ID</th><th scope="col">Object types</th><th scope="col">State</th><th scope="col">Made by</th><th scope="col"><span class="sr">Actions</span></th></tr></thead>
 <tbody>{{range .Proposers}}<tr><td>{{.Name}}</td><td><code>{{.ID}}</code></td><td>{{.Types}}</td><td>{{.State}}</td><td>{{.CreatedBy}}</td>
-<td>{{if .Active}}<form method="post" action="{{base}}/config/proposers/{{.ID}}/revoke" class="inline"><button type="submit" class="danger">Revoke</button></form>{{end}}</td></tr>{{end}}</tbody>
+<td>{{if .Active}}<form method="post" action="{{base}}/config/proposers/{{.ID}}/revoke" class="inline"><button type="submit" class="danger">Revoke …</button></form>{{end}}</td></tr>{{end}}</tbody>
 </table></div>{{else}}<p>No proposers.</p>{{end}}
 <h3>Create a proposer</h3>
 <form method="post" action="{{base}}/config/proposers" class="form">

@@ -79,7 +79,7 @@ client browser. This device seals the secrets to the credential key. Users: "Set
 <td>{{range .Clients}}{{.Kind}}: {{.ClientId}} ({{.Auth}}) {{end}}</td><td>{{.Coupling}}</td><td>{{.Users}}</td>
 <td class="actions"><details><summary>Actions<span class="sr"> for {{.Name}}</span></summary><div class="panel">
 <form method="post" action="{{base}}/advanced/idps/{{.Id}}/descriptor"><button type="submit">Join descriptor (a file without a token, for 365 days)</button></form>
-<form method="post" action="{{base}}/advanced/idps/{{.Id}}/remove"><button type="submit" class="danger">Remove (only without users)</button></form>
+<form method="post" action="{{base}}/advanced/idps/{{.Id}}/remove"><button type="submit" class="danger">Remove (only without users) …</button></form>
 </div></details></td></tr>{{end}}
 </tbody></table></div>
 {{else}}<p class="dim">No identity provider.</p>{{end}}
@@ -106,18 +106,18 @@ group (its users come from the IdP). A grant with <code>approve</code> makes a p
 {{range .IdpGroups}}{{$idp := .ID}}<h4>{{.Name}}</h4>
 {{with .Scim}}<div class="panel"><p>SCIM: {{if .Token}}a token; {{.Users}} users, {{.Groups}} groups{{else}}no token{{end}}.
 The SCIM URL is &lt;the edge&gt;/scim/v2; SCIM needs an edge.</p>
-<form method="post" action="{{base}}/advanced/idps/{{$idp}}/scim-token" class="inline"><button type="submit">New SCIM token (critical)</button></form>
-{{if .Token}}<form method="post" action="{{base}}/advanced/idps/{{$idp}}/scim-token/remove" class="inline"><button type="submit" class="danger">Remove the SCIM token</button></form>{{end}}
+<form method="post" action="{{base}}/advanced/idps/{{$idp}}/scim-token" class="inline"><button type="submit">New SCIM token (critical) …</button></form>
+{{if .Token}}<form method="post" action="{{base}}/advanced/idps/{{$idp}}/scim-token/remove" class="inline"><button type="submit" class="danger">Remove the SCIM token …</button></form>{{end}}
 {{if .Held}}<p class="warn">The mass brake holds {{len .Held}} deactivations of SCIM:{{range .Held}} {{.Login}}{{end}}.</p>
-<form method="post" action="{{base}}/advanced/idps/{{$idp}}/scim-hold/approve" class="inline"><button type="submit">Apply them</button></form>
-<form method="post" action="{{base}}/advanced/idps/{{$idp}}/scim-hold/reject" class="inline"><button type="submit" class="secondary">Keep the users active</button></form>{{end}}
+<form method="post" action="{{base}}/advanced/idps/{{$idp}}/scim-hold/approve" class="inline"><button type="submit">Apply them …</button></form>
+<form method="post" action="{{base}}/advanced/idps/{{$idp}}/scim-hold/reject" class="inline"><button type="submit" class="secondary">Keep the users active …</button></form>{{end}}
 </div>{{end}}
 {{range .List.Groups}}<p>group {{.Group}}: {{.Value}} ({{.Users}} users)</p>{{end}}
 {{if .List.Candidates}}<div class="tablewrap"><table class="list"><thead><tr><th scope="col">Value</th><th scope="col">Users</th><th scope="col"><span class="sr">Actions</span></th></tr></thead><tbody>
-{{range .List.Candidates}}<tr><td>{{.Value}}</td><td>{{.Users}}</td><td><form method="post" action="{{base}}/advanced/idp-groups/{{$idp}}/adopt" class="inline"><input type="hidden" name="value" value="{{.Value}}"><label>Name <input name="name" required></label><button type="submit">Adopt</button></form></td></tr>{{end}}
+{{range .List.Candidates}}<tr><td>{{.Value}}</td><td>{{.Users}}</td><td><form method="post" action="{{base}}/advanced/idp-groups/{{$idp}}/adopt" class="inline"><input type="hidden" name="value" value="{{.Value}}"><label>Name <input name="name" required></label><button type="submit">Adopt …</button></form></td></tr>{{end}}
 </tbody></table></div>{{else}}<p class="dim">No candidates.</p>{{end}}{{end}}
 {{if .Memberships}}<div class="tablewrap"><table class="list"><thead><tr><th scope="col">User</th><th scope="col">Group</th><th scope="col">State</th><th scope="col"><span class="sr">Actions</span></th></tr></thead><tbody>
-{{range .Memberships}}<tr><td>{{.Login}}</td><td>{{.Group}}</td><td>{{.State}}</td><td>{{if eq .State "proposed"}}<form method="post" action="{{base}}/advanced/rule-memberships/{{.UserId}}/{{.GroupId}}/approve" class="inline"><button type="submit">Approve</button></form> <form method="post" action="{{base}}/advanced/rule-memberships/{{.UserId}}/{{.GroupId}}/reject" class="inline"><button type="submit" class="secondary">Reject</button></form>{{end}}</td></tr>{{end}}
+{{range .Memberships}}<tr><td>{{.Login}}</td><td>{{.Group}}</td><td>{{.State}}</td><td>{{if eq .State "proposed"}}<form method="post" action="{{base}}/advanced/rule-memberships/{{.UserId}}/{{.GroupId}}/approve" class="inline"><button type="submit">Approve …</button></form> <form method="post" action="{{base}}/advanced/rule-memberships/{{.UserId}}/{{.GroupId}}/reject" class="inline"><button type="submit" class="secondary">Reject …</button></form>{{end}}</td></tr>{{end}}
 </tbody></table></div>{{end}}
 <h3>A new OIDC device of a user with a role</h3>
 <p class="dim">One server node checks the ID token of an OIDC enrollment. With <code>role-waits</code>
@@ -153,7 +153,7 @@ and the profile of a new device (<code>enroll</code>), with CEL (the guide for a
 <p class="dim">The public component of the organization: the credential nodes publish the
 public bundle to it and poll the requests that it holds. The edge needs the network in its configuration too.</p>
 {{range .Edges}}<p>{{.PublicUrl}}{{if .RelayUrl}} (relay {{.RelayUrl}}){{end}}
-<form method="post" action="{{base}}/advanced/edges/detach" class="inline"><input type="hidden" name="url" value="{{.PublicUrl}}"><button type="submit" class="danger">Detach</button></form></p>{{else}}<p class="dim">No edge.</p>{{end}}
+<form method="post" action="{{base}}/advanced/edges/detach" class="inline"><input type="hidden" name="url" value="{{.PublicUrl}}"><button type="submit" class="danger">Detach …</button></form></p>{{else}}<p class="dim">No edge.</p>{{end}}
 <details class="create"><summary>Attach the network to an edge</summary>
 <form method="post" action="{{base}}/advanced/edges" class="panel">
   <label>Public URL (https://&lt;host&gt;/n/&lt;network&gt;) <input name="url" required></label>
@@ -209,10 +209,10 @@ ratchet), also when an older node joins later.</p>
 {{$lines := .BackupLines}}{{if index .Older "backups"}}<p class="dim">{{index .Older "backups"}}</p>{{else}}{{with .Backups}}
 <pre class="status">{{range $lines}}{{.}}
 {{end}}</pre>
-{{if .RecipientsPendingUntilMs}}<form method="post" action="{{base}}/advanced/backup/target/recipients/cancel" class="inline"><button type="submit" class="secondary">Cancel the new recipients</button></form>{{end}}
+{{if .RecipientsPendingUntilMs}}<form method="post" action="{{base}}/advanced/backup/target/recipients/cancel" class="inline"><button type="submit" class="secondary">Cancel the new recipients …</button></form>{{end}}
 {{range .Targets}}{{$t := .Target}}{{if not $t}}{{$t = .Pending}}{{end}}<p><strong>{{$t.Name}}</strong>
-{{if .Pending}}<form method="post" action="{{base}}/advanced/backup/target/{{$t.Id}}/cancel" class="inline"><button type="submit" class="secondary">Cancel the change that waits</button></form>{{end}}
-<form method="post" action="{{base}}/advanced/backup/target/{{$t.Id}}/remove" class="inline"><button type="submit" class="secondary">Remove</button></form></p>
+{{if .Pending}}<form method="post" action="{{base}}/advanced/backup/target/{{$t.Id}}/cancel" class="inline"><button type="submit" class="secondary">Cancel the change that waits …</button></form>{{end}}
+<form method="post" action="{{base}}/advanced/backup/target/{{$t.Id}}/remove" class="inline"><button type="submit" class="secondary">Remove …</button></form></p>
 {{end}}
 <form method="post" action="{{base}}/advanced/backup/policy" class="panel">
   <label><input type="checkbox" name="enabled"{{if .Enabled}} checked{{end}}> Automatic backups on</label>
@@ -244,7 +244,7 @@ ratchet), also when an older node joins later.</p>
 <p class="dim">What a change set of each risk class needs. A stronger requirement applies at once; a weaker one waits for the waiting time, all owners and admins get a notice, and each of them can cancel it alone.</p>
 <pre class="status">{{range $al}}{{.}}
 {{end}}</pre>
-{{if .Pending}}<form method="post" action="{{base}}/advanced/approvals/cancel" class="inline"><button type="submit" class="secondary">Cancel the lowering</button></form>{{end}}
+{{if .Pending}}<form method="post" action="{{base}}/advanced/approvals/cancel" class="inline"><button type="submit" class="secondary">Cancel the lowering …</button></form>{{end}}
 {{if .Enabled}}{{$w := ms .Active.WaitingMs}}{{range $af}}<form method="post" action="{{base}}/advanced/approvals" class="panel">
   <input type="hidden" name="class" value="{{.Class}}"><strong>Risk class {{.Class}}</strong>
   <label>Step-up of the author <select name="step_up">{{range .StepUp}}<option{{if .Selected}} selected{{end}}>{{.Value}}</option>{{end}}</select></label>
@@ -263,7 +263,7 @@ security alerts) as JSON with an HMAC-SHA-256 of the secret in the header Magrat
 receiver gets the IDs and the names of the objects: an owner sets it (high).</p>
 {{with .Webhook}}{{if .Url}}<p>URL <code>{{.Url}}</code>, events: {{if .Events}}{{join .Events ", "}}{{else}}all{{end}};
 waiting {{.Waiting}}, failed {{.Failed}}{{if .Sender}}, sender {{.Sender}}{{end}}.</p>
-<form method="post" action="{{base}}/advanced/webhook/remove" class="inline"><button type="submit" class="secondary">Remove the webhook</button></form>{{end}}{{end}}
+<form method="post" action="{{base}}/advanced/webhook/remove" class="inline"><button type="submit" class="secondary">Remove the webhook …</button></form>{{end}}{{end}}
 <form method="post" action="{{base}}/advanced/webhook" class="panel">
   <label>URL (https://…; the full URL is sealed, the page shows only its origin) <input name="url" required autocomplete="off"></label>
   <fieldset><legend>Events (none: all)</legend>{{range .WebhookKinds}}<label><input type="checkbox" name="events" value="{{.}}"> {{.}}</label> {{end}}</fieldset>
