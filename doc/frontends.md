@@ -132,7 +132,10 @@ as a word and as a color. Each page has the link "Skip to the content" for the k
 A button that ends with "…" (or the button "Review") shows the review page first; a button without "…" acts at
 once. When a server node refuses an action, the page shows the message of the node first, then the next step (for
 example "Do a step-up on the page Account", "Log in again" or "ask an owner"), and the code of the API at the end as
-a detail.
+a detail. The form stays open with your values and the error next to it. The pages that update every 5 seconds do
+not update while you work on the page: while a field has the focus, while a panel ("Actions", "Details" or a form)
+that you opened is open, while a refused form shows its error, or while you select text. A notice, an error or a
+warning after an action stays on the page until you go to another page.
 
 The start page is the **Dashboard** for a user with the role `owner`, `admin`, `approver` or `viewer` and a session,
 else **This device**. The dashboard shows the counts (the proposals that wait for you, the pending devices, the

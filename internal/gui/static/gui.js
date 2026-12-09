@@ -29,14 +29,16 @@ async function start(el) {
   el.className = "error";
 }
 
-// The updates: every few seconds, the main part of the page again (as the TUI), but not while the user works in a
-// form of the page. An update must have the key of this start of the GUI (S-110): after a stop, another program can
-// listen on the port; its answers do not have the key, and the page stops the updates.
-function refresh(main) {
+// The updates: every few seconds, the main part of the page again (as the TUI), but not while the user works on the
+// page (busy). An update must have the key of this start of the GUI (S-110): after a stop, another program can
+// listen on the port; its answers do not have the key, and the page stops the updates. The notice, the error or the
+// warning of the first load (flash) stays after each update, until the user leaves the page.
+function refresh(main, flash) {
   const seconds = Number(main.dataset.refresh);
   const key = document.documentElement.dataset.instance;
+  markServerOpen(main);
   const timer = setInterval(async () => {
-    if (document.hidden || main.contains(document.activeElement) && document.activeElement !== main) {
+    if (document.hidden || busy(main)) {
       return;
     }
     let r;
@@ -50,11 +52,48 @@ function refresh(main) {
       stopped(main);
       return;
     }
-    if (r.ok && r.headers.get("Content-Type")?.startsWith("text/html")) {
+    if (r.ok && r.headers.get("Content-Type")?.startsWith("text/html") && !busy(main)) {
       main.innerHTML = await r.text();
+      const shown = [...main.querySelectorAll(".notice, .error, .warn-box")].map((e) => e.textContent);
+      for (const c of flash) {
+        if (shown.includes(c.textContent)) continue;
+        const h1 = main.querySelector("h1");
+        if (h1) h1.before(c.cloneNode(true));
+        else main.prepend(c.cloneNode(true));
+      }
+      markServerOpen(main);
       labelCells(main);
     }
   }, seconds * 1000);
+}
+
+// markServerOpen marks the panels (details) that the page opened itself: a panel that the user opened stops the
+// updates.
+function markServerOpen(main) {
+  for (const d of main.querySelectorAll("details[open]")) d.dataset.serverOpen = "1";
+}
+
+// busy: the user works on the page, and an update would take away the input, the error or the panel (rule: keep the
+// input after an error; do not hide errors). The focus in a control of the page; a refused form with its error
+// next to it; a panel that the user opened (in Safari a click on a summary does not move the focus); a selected text
+// (for example a device ID to copy).
+function busy(main) {
+  const a = document.activeElement;
+  if (main.contains(a) && a !== main) return true;
+  if (main.querySelector(".near-form, details[open]:not([data-server-open])")) return true;
+  const sel = window.getSelection();
+  return !!sel && !sel.isCollapsed && main.contains(sel.anchorNode);
+}
+
+// flashOfFirstLoad: copies of the notice, the error and the warning that the address of the first load gave
+// (?notice=, ?error=, ?warn=); without the role, so that a screen reader does not read them again after each update.
+function flashOfFirstLoad(main) {
+  if (!/[?&](notice|error|warn)=/.test(location.search)) return [];
+  return [...main.querySelectorAll(":scope > .notice, :scope > .error[role=alert], :scope > .warn-box")].map((e) => {
+    const c = e.cloneNode(true);
+    for (const x of [c, ...c.querySelectorAll("[role]")]) x.removeAttribute("role");
+    return c;
+  });
 }
 
 // stopped tells the user that this GUI stopped (S-110): the page does not use the answers of the port again, and its
@@ -308,14 +347,15 @@ document.addEventListener("DOMContentLoaded", () => {
   labelCells();
   restoreForm();
   document.querySelector('.side a[aria-current="page"]')?.scrollIntoView({block: "nearest", inline: "center"});
-  // A notice, an error or a warning is shown once: remove it from the address, so that a reload or an update does not
-  // show it again.
+  const main = document.getElementById("main");
+  const flash = main ? flashOfFirstLoad(main) : [];
+  // A notice, an error or a warning comes once from the address: remove it from the address, so that a reload does
+  // not show it again (the updates keep it on this page).
   if (/[?&](notice|error|warn)=/.test(location.search)) {
     history.replaceState(null, "", location.pathname);
   }
-  const main = document.getElementById("main");
   if (main?.dataset.refresh) {
-    refresh(main);
+    refresh(main, flash);
   }
   watch();
 });
