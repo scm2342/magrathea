@@ -26,3 +26,4 @@ func TestWritePrivate(t *testing.T) {
 		t.Errorf("the content: %q", b)
 	}
 }
+

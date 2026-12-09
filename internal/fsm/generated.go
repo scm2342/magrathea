@@ -53,8 +53,8 @@ func (c *changeSet) checkNewTypes(ctx context.Context, o *raftv1.PutDocument) er
 		return reject("PutDocument: only an announcement that is not required has an end of display")
 	}
 	if t == consent.TypeGuest && (!o.GetRequired() || o.GetAcceptValidMs() == 0) {
-		return reject("PutDocument: a guest document is required and has an end of the acceptance (-valid): the access " +
-			"of the guest ends with it")
+		return reject("PutDocument: a guest document is required (-required) and has an end of the acceptance (-valid): " +
+			"the access of the guest ends with it")
 	}
 	if !generated {
 		return nil

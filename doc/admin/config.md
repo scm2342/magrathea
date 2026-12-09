@@ -33,6 +33,8 @@ magrathea config plan home.yaml
 magrathea config plan -detailed-exitcode home.yaml   # the exit code 0: no change, 2: changes, 1: an error
 ```
 
+- With `-detailed-exitcode`, a missing file is the exit code 1; an unknown flag stops the command before it with the
+  exit code 2 (as each command): a CI job checks the flags with a run without `-detailed-exitcode` first.
 - The output has the base revision, the document hash, one line for each change (`+` new, `~` changed, `-` deleted)
   and the review of the change: the risk class and the effects, as for each change set
   ([Changes and audit](changes.md)). The review needs the role `owner` or `admin`; for the other roles, a warning says
@@ -91,5 +93,5 @@ in the CLI, the TUI, the web GUI or MCP, a rollback, or an event). It lists thes
 author and time. `config plan` shows the drift of the object types of the document too. A change in a frontend stays
 permitted; the drift only makes it visible.
 
-The MCP tools `export_config` and `plan_config` give the same results. `export_config` shows the document only when
-`magrathea mcp` runs with `-show names`.
+The MCP tools `export_config`, `plan_config` and `config_status` give the same results. `export_config` shows the
+document only when `magrathea mcp` runs with `-show names`.

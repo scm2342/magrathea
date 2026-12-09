@@ -27,6 +27,7 @@ magrathea admin document put -title "Terms of use" -text-file terms.txt         
 magrathea admin document put -id <doc> -text-file terms.txt  # the next version (the other settings stay)
 magrathea admin document require -grace 168h <doc> on                               # required, 7 days to accept
 magrathea admin document require <doc> off
+magrathea admin document put -type guest -required -valid 720h -target group:guests -title "Guests" -text-file g.txt
 magrathea admin document retire <doc>
 ```
 

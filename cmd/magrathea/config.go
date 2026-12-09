@@ -88,6 +88,9 @@ func configCommand() *command {
 				return func() int {
 					if fs.NArg() != 1 {
 						fmt.Fprint(x.stderr, configUsage)
+						if *detailed { // S-213: 2 is "changes" with -detailed-exitcode
+							return 1
+						}
 						return 2
 					}
 					doc, err := os.ReadFile(fs.Arg(0))

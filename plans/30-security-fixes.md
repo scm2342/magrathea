@@ -1592,11 +1592,15 @@ minor release (§6). Decision by the agent (auto mode, SR-2026-12-09), question 
   text check. Fix: `textsafe.Clean` and only known types. Tests: the CLI and MCP tests.
 - [x] S-210 (low, P-DOC): the tray says "The debug session did not end" when only the report to the node failed. Fix:
   the text. Tests: the tray test. Done: `Run` ("ended on this device"). Tests: `TestEndDebugText`.
-- [ ] S-211 (low, P-DOC): the example of the debug grant has `-valid 90d`; the flag needs a Go duration. Fix: `2160h`.
-- [ ] S-212 (low, P-DOC): a guest document needs `-required` and `-valid`; the error does not name the flags, and no
-  page has an example. Fix: the error and an example.
-- [ ] S-213 (low, P-DOC): `config plan -detailed-exitcode` returns 2 also for a usage error. Fix: the docs name it (the
-  exit code 2 of the flags package), or a usage error is 64. Tests: the CLI test.
+- [x] S-211 (low, P-DOC): the example of the debug grant has `-valid 90d`; the flag needs a Go duration. Fix: `2160h`.
+  Done: `doc/admin/debug.md`.
+- [x] S-212 (low, P-DOC): a guest document needs `-required` and `-valid`; the error does not name the flags, and no
+  page has an example. Fix: the error and an example. Done: the error names `-required`; the example in
+  `doc/admin/consent.md`.
+- [x] S-213 (low, P-DOC): `config plan -detailed-exitcode` returns 2 also for a usage error. Fix: the docs name it (the
+  exit code 2 of the flags package), or a usage error is 64. Tests: the CLI test. Done: a usage error with
+  `-detailed-exitcode` is 1; `doc/admin/config.md` says that a flag error is 2. No test (the CLI test client fails
+  before the plan).
 - [x] S-214 (low, P-RES): the gates `check/debug-grant`, `check/consent-types`, `consent/privacy-1` and
   `consent/exit-notice-1` have no test with the gate closed (the tests pass by `op/78`). Fix: tests with the gate
   closed. Done: `TestConsentGatesClosed` (each gate with a node that lacks it; RECORD_GRANT too).

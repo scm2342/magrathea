@@ -112,7 +112,7 @@ another owner). The network has at most one debug grant.
 
 ```sh
 magrathea admin document put -type debug-grant -title "Debug sessions of the help desk" \
-  -max-session 2h -scope state,network -pause 24h -valid 90d [-mcp] [-text-file intro.txt] [-target group:staff]
+  -max-session 2h -scope state,network -pause 24h -valid 2160h [-mcp] [-text-file intro.txt] [-target group:staff]
 magrathea admin consent list                       # the grant: the number of devices that accepted it
 magrathea admin document retire <doc>              # only owners; ends the sessions of the admins at once
 ```
