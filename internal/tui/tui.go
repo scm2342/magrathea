@@ -185,7 +185,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.loading = false
 		m.merge(msg.s)
 		if m.needLogin() && m.login == nil && !m.skipped {
-			m.login = newLoginForm(m.data.who.GetLogin(), m.data.who.GetIdps())
+			m.login = m.newLogin(false)
 			return m, textinput.Blink
 		}
 		if !slices.Contains(m.tabs(), m.active) {
@@ -293,7 +293,7 @@ func (m *model) updateKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, m.refresh()
 	case "L":
 		if canLogin(m.data.who) {
-			m.login, m.skipped = newLoginForm(m.data.who.GetLogin(), m.data.who.GetIdps()), false
+			m.login, m.skipped = m.newLogin(false), false
 			return m, textinput.Blink
 		}
 	case "tab", "right", "l", "shift+tab", "left", "h":
@@ -509,8 +509,10 @@ func (m *model) header() string {
 			if w.GetReadOnlyReason() != "" { // release 0.27: a device of another user
 				who += " · read only"
 			}
-		case !w.GetHasCredentials():
+		case !canLogin(w):
 			who += "  │  no credentials (magrathea credential setup)"
+		case w.GetIdpAccount() != "" && (idpOnly(w) || !w.GetHasCredentials()):
+			who += "  │  not logged in (L: log in with " + w.GetIdpAccount() + ")"
 		default:
 			who += "  │  not logged in (L)"
 		}
@@ -698,6 +700,11 @@ func (m *model) keepChips() []chip {
 // keyChips are the keys of the current screen, the most important first.
 func (m *model) keyChips() []chip {
 	switch {
+	case m.login != nil && m.login.idpOnly:
+		return []chip{{"enter", "log in with " + m.login.idps[m.login.idp]}, {"esc", "cancel"}}
+	case m.login != nil && len(m.login.idps) > 0:
+		return []chip{{"enter", "log in"}, {"ctrl+o", "log in with " + m.login.idps[m.login.idp]}, {"tab", "next field"},
+			{"ctrl+r", "recovery code"}, {"esc", "cancel"}}
 	case m.login != nil:
 		return []chip{{"enter", "log in"}, {"tab", "next field"}, {"ctrl+r", "recovery code"}, {"esc", "cancel"}}
 	case m.rev != nil && m.rev.stepUp != nil:

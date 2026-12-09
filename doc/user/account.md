@@ -51,7 +51,9 @@ magrathea login -idp corp -web         # a link for a browser on any device (wit
 - The web GUI: the login page has "Log in with <IdP>", the page Account "Step-up with <IdP>". The IdP sends the
   browser back to `http://127.0.0.1:<port of the GUI>/oidc/callback`, and the GUI then shows the page again.
 - The TUI: `ctrl+o` on the login form (and on the step-up form) starts the device grant with the IdP (`ctrl+n`: the
-  next IdP); the TUI shows the address and the code.
+  next IdP); the TUI shows the address and the code. When you can not log in with a password and a TOTP code
+  (refer to the next item, or you have none), the form shows only the IdP of your account, and `enter` starts the
+  login.
 - When your network accepts no password and TOTP of Magrathea for the users of an IdP (the setting
   `oidc.local_credentials refused`, the default of a new network), you log in only with the IdP: `credential setup`
   and the page Credentials refuse a password and say which IdP to use. A passkey (refer to "Passkeys") is still

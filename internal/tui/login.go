@@ -3,11 +3,13 @@ package tui
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/charmbracelet/bubbles/textinput"
 	tea "github.com/charmbracelet/bubbletea"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	"github.com/scm2342/magrathea/internal/localcred"
 )
 
 // loginForm asks for the password and the TOTP code (or a recovery code). The input is not visible.
@@ -17,6 +19,7 @@ type loginForm struct {
 	focus    int
 	recovery bool
 	stepUp   bool // the step-up of the session: password and TOTP code, no recovery code
+	idpOnly  bool // the user can log in only with the IdP: no password fields; enter starts the IdP login
 	busy     bool
 	err      string
 	// OIDC (release 0.21, plan 32): the identity providers, the selected one, and the device grant that runs.
@@ -28,7 +31,7 @@ type loginForm struct {
 }
 
 func newLoginForm(login string, idps []string) *loginForm {
-	f := &loginForm{login: login, idps: idps}
+	f := &loginForm{login: login, idps: slices.Clone(idps)}
 	for i := range f.fields {
 		t := textinput.New()
 		t.EchoMode = textinput.EchoPassword
@@ -62,19 +65,48 @@ func (f *loginForm) view() []string {
 	return append(out, "", stDim.Render("  Without a login, only the view \"This device\" has data."))
 }
 
-// fieldLines are the fields, the IdP and the state of the form (also in the step-up box of the review).
-func (f *loginForm) fieldLines() []string {
-	out := []string{
-		"  Password:      " + f.fields[0].View(),
-		"  " + pad(f.codeLabel()+":", 15) + f.fields[1].View(),
-		"",
+// newLogin is the login form (or the step-up form) of the user: the IdP of the account first; only the IdP when the
+// user can not use a password and a TOTP code.
+func (m *model) newLogin(stepUp bool) *loginForm {
+	w := m.data.who
+	f := newLoginForm(w.GetLogin(), w.GetIdps())
+	f.stepUp = stepUp
+	if i := slices.Index(f.idps, w.GetIdpAccount()); i >= 0 {
+		f.idp = i
 	}
+	f.idpOnly = idpOnly(w) && len(f.idps) > 0
+	return f
+}
+
+// idpOnly: the user has an account of an IdP and no password and TOTP code that Magrathea accepts (the setting
+// refuses the local credentials, or the user has none).
+func idpOnly(w *apiv1.WhoAmIResponse) bool {
+	return w.GetIdpAccount() != "" && (w.GetLocalCredentials() == localcred.Refused || !w.GetHasLocalCredentials())
+}
+
+// fieldLines are the IdP, the fields and the state of the form (also in the step-up box of the review).
+func (f *loginForm) fieldLines() []string {
+	var out []string
 	if len(f.idps) > 0 && f.userCode == "" {
 		line := "  ctrl+o: log in with " + f.idps[f.idp] + " (a code to type in a browser on any device)"
+		if f.idpOnly {
+			line = "  enter: log in with " + f.idps[f.idp] + " (a code to type in a browser on any device)"
+		}
 		if len(f.idps) > 1 {
 			line += " · ctrl+n: the next IdP"
 		}
-		out = append(out, stDim.Render(line))
+		if f.idpOnly {
+			out = append(out, line, "")
+		} else {
+			out = append(out, stDim.Render(line), "")
+		}
+	}
+	if !f.idpOnly {
+		out = append(out,
+			"  Password:      "+f.fields[0].View(),
+			"  "+pad(f.codeLabel()+":", 15)+f.fields[1].View(),
+			"",
+		)
 	}
 	switch {
 	case f.userCode != "":
@@ -85,7 +117,7 @@ func (f *loginForm) fieldLines() []string {
 	case f.err != "":
 		out = append(out, stErr.Render("  "+f.err))
 	}
-	if !f.stepUp && !f.recovery {
+	if !f.stepUp && !f.recovery && !f.idpOnly {
 		out = append(out, stDim.Render("  ctrl+r: a recovery code instead of the TOTP code"))
 	}
 	return out
@@ -228,7 +260,11 @@ func (m *model) oidcBegun(msg oidcBegunMsg) (tea.Model, tea.Cmd) {
 
 // formKey handles the keys of a login or step-up form, except esc and the submit.
 func (m *model) formKey(f *loginForm, k tea.KeyMsg) (tea.Model, tea.Cmd) {
-	switch k.String() {
+	key := k.String()
+	if f.idpOnly && key == "enter" {
+		key = "ctrl+o"
+	}
+	switch key {
 	case "ctrl+o":
 		if len(f.idps) == 0 {
 			return m, nil

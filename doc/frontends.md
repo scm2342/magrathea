@@ -45,7 +45,10 @@ then the inactive tabs show only their numbers, and the tables cut the last colu
   `0`: the live paths as a table, as `magrathea admin paths`; a stale path is dim). The header shows a badge
   with the number of pending devices and of the proposals that wait for you. Devices has the column SEEN (which
   devices are connected).
-- Without a session, the TUI asks for the password and the TOTP code (`ctrl+r`: a recovery code).
+- Without a session, the TUI asks for the password and the TOTP code (`ctrl+r`: a recovery code). With an IdP,
+  `ctrl+o` logs in with it (a code to type in a browser); `ctrl+n` selects the next IdP. When you can log in only
+  with the IdP (refer to [Your account](user/account.md)), the form shows only the IdP, and `enter` starts the
+  login. The header then says `not logged in (L: log in with <IdP>)`, not `magrathea credential setup`.
 - Keys: `1` … `9`, `0` or `tab` select a view, `j`/`k` move, `/` filters, `r` refreshes (else at the interval of
   `-interval`, default 5 seconds; with `-interval 0`, only `r` and the actions refresh), `?` shows the help (the keys of
   the current view first; `j`/`k` scroll it, `esc` closes it), `q` quits. The view Paths shows the live paths; the

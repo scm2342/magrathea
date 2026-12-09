@@ -33,8 +33,8 @@ func qrLines(text string) ([]string, error) { return qrtext.Lines(text) }
 // addDevice starts "add device" (key a in the view This device): the review of the token, then the QR code.
 func (m *model) addDevice() tea.Cmd {
 	if !m.loggedIn() {
-		if m.data.who.GetHasCredentials() {
-			m.login, m.skipped = newLoginForm(m.data.who.GetLogin(), m.data.who.GetIdps()), false
+		if canLogin(m.data.who) {
+			m.login, m.skipped = m.newLogin(false), false
 			m.notice = "\"Add device\" needs a login."
 		} else {
 			m.notice = "\"Add device\" needs credentials: magrathea credential setup"
