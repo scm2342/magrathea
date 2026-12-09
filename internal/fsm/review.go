@@ -86,7 +86,14 @@ func ownerOperation(ctx context.Context, a *apply, networkID string, op *raftv1.
 		return v.PutDocument.GetType() == consent.TypeDebugGrant, nil
 	case *raftv1.Operation_RetireDocument:
 		kind, err := documentKind(ctx, a.tx, v.RetireDocument.GetDocumentId())
-		return kind == consent.KindGrant, err
+		return kind == consent.KindGrant || kind == consent.KindAttestation, err
+	// Plan 47 §3.5: an attestation off is a decision of the owners (else an admin turns off a control of the governance).
+	case *raftv1.Operation_SetDocumentRequired:
+		if v.SetDocumentRequired.GetRequired() {
+			return false, nil
+		}
+		kind, err := documentKind(ctx, a.tx, v.SetDocumentRequired.GetDocumentId())
+		return kind == consent.KindAttestation, err
 	// S-148: an owner and an admin must not make (or remove) an owner under four-eyes and then use the owner rule.
 	case *raftv1.Operation_CreateUser:
 		return slices.Contains(v.CreateUser.GetRoles(), "owner"), nil
@@ -413,8 +420,14 @@ func (c *changeSet) operationsRisk(ops []*raftv1.Operation) Risk {
 			if c.documentGrant(op) || op.GetPutDocument().GetRequired() || c.documentRequired(id) {
 				r = RiskHigh // a grant (plan 47 §3.5): high, only owners approve
 			}
+			if rd := op.GetRetireDocument(); rd != nil && c.documentAttestation(rd.GetDocumentId()) {
+				r = RiskCritical // plan 47 §3.5: an attestation off: critical, only owners
+			}
 		case *raftv1.Operation_SetDocumentRequired:
 			r = RiskHigh
+			if !v.SetDocumentRequired.GetRequired() && c.documentAttestation(v.SetDocumentRequired.GetDocumentId()) {
+				r = RiskCritical // plan 47 §3.5: an attestation off: critical, only owners
+			}
 		case *raftv1.Operation_EnforceDocument:
 			r = RiskCritical // the devices that wait become restricted at once (plan 47 §4.4)
 		case *raftv1.Operation_SetRequestAccess:

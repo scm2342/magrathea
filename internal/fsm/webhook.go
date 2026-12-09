@@ -37,6 +37,7 @@ const (
 	EventConfigRollback  = hookevent.ConfigRollback
 	// EventConsentRestricted: the gate of the documents restricted devices (S-116).
 	EventConsentRestricted = hookevent.ConsentRestricted
+	EventRoleLapsed        = hookevent.RoleLapsed
 )
 
 const (
@@ -61,7 +62,7 @@ var webhookKindGate = map[string]string{EventConsentRestricted: FeatureFixes035,
 	EventBackupTargetCancelled: featureBackupEvents, EventBackupDisabled: featureBackupEvents,
 	EventBackupFailed: featureBackupEvents, EventBackupStale: featureBackupEvents, EventBackupMissing: featureBackupEvents,
 	EventApprovalsLoweringPending: featureApprovals, EventApprovalsLoweringActive: featureApprovals,
-	EventApprovalsLoweringCancelled: featureApprovals}
+	EventApprovalsLoweringCancelled: featureApprovals, EventRoleLapsed: featureRoleAttestation}
 
 // alertKinds are the kinds of RecordAlert.
 var alertKinds = []string{EventConfigRollback, EventLogDiverged, EventOldVoter, EventSignerRefused, EventBackupStale}

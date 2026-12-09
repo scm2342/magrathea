@@ -1271,6 +1271,35 @@ var stateMigrations = []Migration{
 			PRIMARY KEY (device_id, document_id)
 		) STRICT`,
 	)},
+	// Release 0.40 (plan 47 §7.1, §7.2): the attestations. A role that is pending or lapsed is in role_states; it stays
+	// in user_roles (the four-eyes count), and acting_roles leaves it out (the roles that act). The confirmations of
+	// an access review.
+	{Version: 70, Name: "attestations", Up: func(ctx context.Context, tx *sql.Tx) error {
+		if err := execAll(
+			`CREATE TABLE role_states (
+				user_id  TEXT NOT NULL REFERENCES users (id),
+				role     TEXT NOT NULL,
+				state    TEXT NOT NULL CHECK (state IN ('pending', 'lapsed', 'review')),
+				since_ms INTEGER NOT NULL,
+				PRIMARY KEY (user_id, role)
+			) STRICT`,
+			`CREATE VIEW acting_roles AS SELECT r.user_id, r.role FROM user_roles r
+				WHERE NOT EXISTS (SELECT 1 FROM role_states s WHERE s.user_id = r.user_id AND s.role = r.role)`,
+			`CREATE TABLE access_confirmations (
+				document_id  TEXT NOT NULL REFERENCES documents (id),
+				version      INTEGER NOT NULL,
+				user_id      TEXT NOT NULL REFERENCES users (id),
+				roles        TEXT NOT NULL,
+				confirmed_by TEXT NOT NULL REFERENCES users (id),
+				time_ms      INTEGER NOT NULL,
+				PRIMARY KEY (document_id, version, user_id)
+			) STRICT`,
+		)(ctx, tx); err != nil {
+			return err
+		}
+		return looserCheck("documents", "CHECK (kind IN ('acknowledgement', 'grant'))",
+			"CHECK (kind IN ('acknowledgement', 'grant', 'attestation'))")(ctx, tx)
+	}},
 }
 
 // looserCheck replaces the text of a CHECK in the schema of a table with a less strict CHECK (writable_schema).

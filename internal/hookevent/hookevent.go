@@ -15,6 +15,8 @@ const (
 	ConfigRollback  = "alert.config_rollback"      // a device reports a rollback of its configuration
 	// ConsentRestricted: the gate of the documents restricted devices (release 0.35, plan 47 §4.6, S-116).
 	ConsentRestricted = "consent.restricted"
+	// RoleLapsed: roles lapsed without their attestation (release 0.40, plan 47 §7.1).
+	RoleLapsed = "role.lapsed"
 	// The automatic backups (release 0.37, plan 44 §3.8).
 	BackupTargetPending   = "backup.target_pending"   // a new or changed target (or new recipients) waits
 	BackupTargetActive    = "backup.target_active"    // the waiting time ended: the change applies
@@ -32,4 +34,4 @@ const (
 // Kinds are all kinds, sorted.
 var Kinds = []string{AccessRequested, BackupMissing, BackupStale, ConfigRollback, LogDiverged, OldVoter, SignerRefused,
 	UnloggedCert, ApprovalsLoweringActive, ApprovalsLoweringCancelled, ApprovalsLoweringPending, BackupDisabled, BackupFailed, BackupTargetActive, BackupTargetCancelled, BackupTargetPending,
-	ChangeProposed, ConsentRestricted, DevicePending, ScimHeld}
+	ChangeProposed, ConsentRestricted, DevicePending, RoleLapsed, ScimHeld}

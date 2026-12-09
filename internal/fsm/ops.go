@@ -318,7 +318,10 @@ func (c *changeSet) createUser(ctx context.Context, o *raftv1.CreateUser) error 
 		o.GetLogin(), o.GetDisplayName(), nullString(o.GetEmail()), c.now); err != nil {
 		return err
 	}
-	return c.insertRoles(ctx, o.GetId(), o.GetRoles())
+	if err := c.insertRoles(ctx, o.GetId(), o.GetRoles()); err != nil {
+		return err
+	}
+	return c.pendingRoles(ctx, o.GetId(), nil, o.GetRoles()) // plan 47 §7.1
 }
 
 func (c *changeSet) insertRoles(ctx context.Context, userID string, roles []string) error {
@@ -368,10 +371,17 @@ func (c *changeSet) setUserRoles(ctx context.Context, o *raftv1.SetUserRoles) er
 	if err := c.gateRoles(ctx, o.GetRoles()); err != nil {
 		return err
 	}
+	old, err := column(ctx, c.tx, `SELECT role FROM user_roles WHERE user_id = ?`, o.GetUserId())
+	if err != nil {
+		return err
+	}
 	if err := c.exec(ctx, `DELETE FROM user_roles WHERE user_id = ?`, o.GetUserId()); err != nil {
 		return err
 	}
-	return c.insertRoles(ctx, o.GetUserId(), o.GetRoles())
+	if err := c.insertRoles(ctx, o.GetUserId(), o.GetRoles()); err != nil {
+		return err
+	}
+	return c.pendingRoles(ctx, o.GetUserId(), old, o.GetRoles()) // plan 47 §7.1
 }
 
 func (c *changeSet) setUserState(ctx context.Context, o *raftv1.SetUserState) error {

@@ -267,7 +267,7 @@ func (a *adminService) ListPaths(ctx context.Context, _ *connect.Request[apiv1.L
 	if err != nil {
 		return nil, err
 	}
-	roles, err := column(ctx, s.cfg.State, `SELECT role FROM user_roles WHERE user_id = ?`, sess.GetUserId())
+	roles, err := column(ctx, s.cfg.State, `SELECT role FROM acting_roles WHERE user_id = ?`, sess.GetUserId())
 	if err != nil {
 		return nil, err
 	}

@@ -55,6 +55,7 @@ you set the webhook again. A secret that does not open in the sender is logged a
 | `access.requested` | an access request waits | the request (ID); the device name and the claimed name of the person (not verified) |
 | `scim.held` | the SCIM brake holds a deactivation | the IdP and the user (IDs) |
 | `consent.restricted` | the gate of the documents restricted devices ("enforce now" or the step after a deadline); the webhook can select it only when all server nodes have release 0.35 or later | the devices (IDs and names, at most 20) |
+| `role.lapsed` | roles lapsed: their holders did not attest the duties of the role (a required attestation of a role); the webhook can select it only when all server nodes have release 0.40 or later | the users with the role (IDs, logins and roles, at most 20) |
 | `backup.target_pending` | a new or changed backup target, or new backup recipients, wait for the waiting time; the webhook can select the kinds `backup.*` and `alert.backup_*` only when all server nodes have release 0.37 or later | the target (its ID, its name, its kind and its location) or the recipients, the end of the waiting time, and the author |
 | `backup.target_active` | the waiting time of a target or of the recipients ended, or a root approval applied the target at once | the target or the recipients |
 | `backup.target_cancelled` | an owner cancelled a change that waited | the target or the recipients, and the owner |

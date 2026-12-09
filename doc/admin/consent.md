@@ -6,7 +6,7 @@ in the replicated state, with the hash of the version that the user saw. A **req
 accept restricts the devices of the user after a grace period: they reach only the server nodes, until the user
 accepts.
 
-There are five types of acknowledgements, all for users, and three grants for devices:
+There are five types of acknowledgements, all for users, three grants for devices, and the attestation of a role:
 
 | Type | Use |
 |------|-----|
@@ -18,6 +18,7 @@ There are five types of acknowledgements, all for users, and three grants for de
 | `debug-grant` | The debug grant: a device accepts it, and then an admin can start a debug session on it in its limits. Never required. Refer to [the debug mode](debug.md#the-debug-grant). |
 | `carrier` | The carrier grant: a device of a user carries the traffic of others (a gateway or an exit node) only after it accepts. Required: the network requires the grant (a new network has it). Refer to [The grants of a device](#the-grants-of-a-device). |
 | `locked-settings` | The locked settings: a lock of a setting of a device of a user applies only after the device accepts it. Required: the gate after the grace period. Refer to [The grants of a device](#the-grants-of-a-device). |
+| `role` | The attestation of a role (`-target role:<role>`): the duties of the role, which each holder attests with a step-up. Required: a new role is pending until the attestation, and after a new version a role without it lapses. Refer to [The attestation of a role](#the-attestation-of-a-role). |
 
 The legal value of an acceptance is a question of your organization. Magrathea records who accepted which text
 (the hash) and when, and keeps the signed records.
@@ -79,6 +80,24 @@ magrathea admin document require <doc> off               # the network does not 
   features stay where they are until the first document of their type exists.
 - The user accepts on the device: `magrathea consent accept carrier` (or `locked-settings`), the page "Grants of
   this device" of the web GUI, the Android app (refer to [Documents](../user/documents.md#the-grants-of-this-device)).
+
+## The attestation of a role
+
+```sh
+magrathea admin document put -type role -target role:admin -title "The duties of an admin" -text-file duties.txt \
+  -required -grace 336h
+```
+
+- One document for each role: `owner`, `admin`, `approver`, `viewer`, `debugger`, `monitor`. The holder attests it
+  with `magrathea consent accept <document>` (a step-up: the password and the TOTP code, or a passkey).
+- Required: a new role of a user is **pending** until the user attests it; a pending role can not act. After a new
+  version and its grace period, the role of each holder without the attestation **lapses** at the next step of the
+  gate (about each hour); the attestation brings it back. A withdrawal lapses the role at once. The webhook event
+  `role.lapsed`.
+- A pending or lapsed role still counts for four-eyes ("two or more owners or admins"), but it can not approve: a
+  lapse never makes four-eyes weaker; it can block an approval, and then break-glass stays.
+- The last owner whose role acts never lapses.
+- The attestation off (`require <doc> off`) or retired: critical, and only owners approve it. The states end.
 
 ## The documents that Magrathea writes
 

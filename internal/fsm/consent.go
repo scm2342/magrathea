@@ -131,7 +131,8 @@ func (c *changeSet) putDocument(ctx context.Context, o *raftv1.PutDocument) erro
 	}
 	grant := o.GetType() == consent.TypeDebugGrant
 	deviceGrant := isDeviceGrant(o.GetType()) // plan 47 §6.2, §6.3: a version for each device
-	if !documentTypes[o.GetType()] && !grant && !deviceGrant && !isNewType(o.GetType()) {
+	role := o.GetType() == consent.TypeRole       // plan 47 §7.1
+	if !documentTypes[o.GetType()] && !grant && !deviceGrant && !role && !isNewType(o.GetType()) {
 		return reject("PutDocument: type %q (terms, announcement, guest, privacy, exit-notice, debug-grant, carrier or "+
 			"locked-settings)", o.GetType())
 	}
@@ -154,7 +155,12 @@ func (c *changeSet) putDocument(ctx context.Context, o *raftv1.PutDocument) erro
 			return err
 		}
 	}
-	if deviceGrant {
+	if role {
+		if err := c.checkRoleDocument(ctx, o); err != nil {
+			return err
+		}
+		kind = consent.KindAttestation
+	} else if deviceGrant {
 		var err error
 		if text, err = c.checkDeviceGrantDocument(ctx, o); err != nil {
 			return err
@@ -181,8 +187,10 @@ func (c *changeSet) putDocument(ctx context.Context, o *raftv1.PutDocument) erro
 	if err := CheckDocumentText("PutDocument: the text", text, MaxDocumentText, true); err != nil {
 		return err
 	}
-	if err := c.checkDocumentTarget(ctx, o.GetTarget()); err != nil {
-		return err
+	if !role { // the target role:<role> (checkRoleDocument)
+		if err := c.checkDocumentTarget(ctx, o.GetTarget()); err != nil {
+			return err
+		}
 	}
 	grace, err := documentGrace("PutDocument", o.GetGraceMs())
 	if err != nil {
@@ -191,7 +199,7 @@ func (c *changeSet) putDocument(ctx context.Context, o *raftv1.PutDocument) erro
 	if v := o.GetAcceptValidMs(); v < 0 || v > MaxAcceptValid.Milliseconds() || (v > 0 && v < MinDocumentGrace.Milliseconds()) {
 		return reject("PutDocument: the validity of an acceptance must be 1 day to 3 years, or 0 (no end)")
 	}
-	if o.GetRequired() && !deviceGrant { // a device grant: its own device feature (checkDeviceGrantDocument)
+	if o.GetRequired() && !deviceGrant && !role { // a device grant: its own device feature; a role: no gate
 		if err := c.requireConsentFeature(ctx, "PutDocument", o.GetType()); err != nil {
 			return err
 		}
@@ -340,6 +348,9 @@ func (c *changeSet) setDocumentRequired(ctx context.Context, o *raftv1.SetDocume
 		return err
 	}
 	if !o.GetRequired() {
+		if err := clearRoleStates(ctx, c, o.GetDocumentId()); err != nil { // plan 47 §7.1
+			return err
+		}
 		return c.liftRestrictions(ctx)
 	}
 	return nil
@@ -365,6 +376,9 @@ func (c *changeSet) retireDocument(ctx context.Context, o *raftv1.RetireDocument
 		if err := endAdminSessions(ctx, c.tx, c.net.id); err != nil {
 			return err
 		}
+	}
+	if err := clearRoleStates(ctx, c, o.GetDocumentId()); err != nil { // plan 47 §7.1
+		return err
 	}
 	if err := c.exec(ctx, `UPDATE documents SET retired_ms = ?, required = 0 WHERE id = ?`, c.now, o.GetDocumentId()); err != nil {
 		return err
@@ -527,6 +541,12 @@ func documentsOf(ctx context.Context, q querier, deviceID string, now int64, all
 		}
 		out = append(out, w)
 	}
+	// Plan 47 §7.1: the attestations of the roles of the user (no gate).
+	rs, err := roleWaiting(ctx, q, networkID, user.String, all)
+	if err != nil {
+		return nil, err
+	}
+	out = append(out, rs...)
 	// Plan 47 §6.3: the locked settings of the device, when the network requires them.
 	if w, err := lockedWaiting(ctx, q, networkID, deviceID, created, now); err != nil {
 		return nil, err
@@ -543,6 +563,15 @@ func consentGate(ctx context.Context, a *apply, networkID string, now int64) err
 	tx := a.tx
 	if err := stepDeviceGrantVersions(ctx, tx, networkID, now); err != nil { // plan 47 §6.3: the start of the grace
 		return err
+	}
+	lapsed, err := lapseRoles(ctx, a, networkID, now) // plan 47 §7.1
+	if err != nil {
+		return err
+	}
+	if len(lapsed) > 0 {
+		if err := webhookEvent(ctx, a, networkID, EventRoleLapsed, now, "", lapsed...); err != nil {
+			return err
+		}
 	}
 	var restricted []WebhookObject
 	devs, err := column(ctx, tx, `SELECT id FROM devices WHERE network_id = ? AND state = 'active' AND owner_user_id IS NOT NULL`,
@@ -643,7 +672,11 @@ func applyRecordConsent(ctx context.Context, a *apply) error {
 		return reject("acceptance: %v", err)
 	}
 	now := max(a.env.GetSubmittedMs(), a.hwm) // the seal of the entry
-	if err := verifySession(ctx, a, p.GetSession(), acc.GetUserId(), acc.GetDeviceId(), now, false); err != nil {
+	var docType string
+	_ = a.tx.QueryRowContext(ctx, `SELECT type FROM documents WHERE id = ? AND network_id = ?`, acc.GetDocumentId(), net.id).
+		Scan(&docType)
+	// Plan 47 §7.1: the attestation of a role needs a step-up (the holder, not a process with the session file).
+	if err := verifySession(ctx, a, p.GetSession(), acc.GetUserId(), acc.GetDeviceId(), now, docType == consent.TypeRole); err != nil {
 		return err
 	}
 	if acc.GetTimeMs() > now+consentFuture.Milliseconds() {
@@ -697,6 +730,11 @@ func applyRecordConsent(ctx context.Context, a *apply) error {
 		recorded_ms, acceptance) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, acc.GetDocumentId(), version, acc.GetUserId(),
 		acc.GetDeviceId(), acc.GetAction(), acc.GetTimeMs(), now, raw); err != nil {
 		return err
+	}
+	if docType == consent.TypeRole {
+		if err := roleRecorded(ctx, a.tx, net.id, acc.GetDocumentId(), acc.GetUserId(), acc.GetAction(), now); err != nil {
+			return err
+		}
 	}
 	// The devices of the user: an acceptance ends the restriction at once; a withdrawal of a required document
 	// restricts at the next step (the user selected it, plan 47 §4.5).
@@ -785,6 +823,15 @@ func (c *changeSet) documentRequired(op interface{ GetDocumentId() string }) boo
 	_ = c.tx.QueryRowContext(context.Background(), `SELECT required FROM documents WHERE id = ?`, op.GetDocumentId()).
 		Scan(&required)
 	return required
+}
+
+// documentAttestation reports whether the document is an attestation (plan 47 §7; the risk class).
+func (c *changeSet) documentAttestation(id string) bool {
+	if c.apply == nil || c.tx == nil {
+		return false
+	}
+	kind, _ := documentKind(context.Background(), c.tx, id)
+	return kind == consent.KindAttestation
 }
 
 // documentGrant reports whether the operation (PutDocument or RetireDocument) is on a grant (the risk class).

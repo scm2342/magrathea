@@ -286,7 +286,8 @@ func currentRevision(ctx context.Context, a *apply, networkID string) (uint64, [
 }
 
 func userRoles(ctx context.Context, a *apply, userID string) (map[string]bool, error) {
-	rows, err := a.tx.QueryContext(ctx, `SELECT role FROM user_roles WHERE user_id = ?`, userID)
+	// Plan 47 §7.1: the roles that act (a pending or lapsed role does not; acting_roles is user_roles before the gate).
+	rows, err := a.tx.QueryContext(ctx, `SELECT role FROM acting_roles WHERE user_id = ?`, userID)
 	if err != nil {
 		return nil, err
 	}

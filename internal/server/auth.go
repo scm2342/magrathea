@@ -647,7 +647,7 @@ func (a *authService) WhoAmI(ctx context.Context, _ *connect.Request[apiv1.WhoAm
 			Scan(&resp.Idp, &seen, &maxAge, &resp.IdpLapse); err == nil && maxAge > 0 {
 			resp.IdpLoginDueMs = seen + maxAge
 		}
-		roles, err := column(ctx, a.s.cfg.State, `SELECT role FROM user_roles WHERE user_id = ? ORDER BY role`, user)
+		roles, err := column(ctx, a.s.cfg.State, `SELECT role FROM acting_roles WHERE user_id = ? ORDER BY role`, user)
 		if err != nil {
 			return nil, err
 		}

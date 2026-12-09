@@ -38,7 +38,7 @@ func (s *Server) caller(ctx context.Context, need []string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	roles, err := column(ctx, s.cfg.State, `SELECT role FROM user_roles WHERE user_id = ?`, sess.GetUserId())
+	roles, err := column(ctx, s.cfg.State, `SELECT role FROM acting_roles WHERE user_id = ?`, sess.GetUserId())
 	if err != nil {
 		return "", err
 	}
@@ -62,7 +62,7 @@ func (a *adminService) ListDevices(ctx context.Context, req *connect.Request[api
 	if err != nil {
 		return nil, err
 	}
-	roles, err := column(ctx, s.cfg.State, `SELECT role FROM user_roles WHERE user_id = ?`, sess.GetUserId())
+	roles, err := column(ctx, s.cfg.State, `SELECT role FROM acting_roles WHERE user_id = ?`, sess.GetUserId())
 	if err != nil {
 		return nil, err
 	}

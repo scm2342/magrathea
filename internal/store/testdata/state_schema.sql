@@ -1,3 +1,14 @@
+-- table access_confirmations
+CREATE TABLE access_confirmations (
+				document_id  TEXT NOT NULL REFERENCES documents (id),
+				version      INTEGER NOT NULL,
+				user_id      TEXT NOT NULL REFERENCES users (id),
+				roles        TEXT NOT NULL,
+				confirmed_by TEXT NOT NULL REFERENCES users (id),
+				time_ms      INTEGER NOT NULL,
+				PRIMARY KEY (document_id, version, user_id)
+			) STRICT;
+
 -- table access_requests
 CREATE TABLE access_requests (
 			id             TEXT PRIMARY KEY,
@@ -13,6 +24,10 @@ CREATE TABLE access_requests (
 			denied_ms      INTEGER,
 			device_id      TEXT REFERENCES devices (id)
 		, enroll_signed BLOB) STRICT;
+
+-- view acting_roles
+CREATE VIEW acting_roles AS SELECT r.user_id, r.role FROM user_roles r
+				WHERE NOT EXISTS (SELECT 1 FROM role_states s WHERE s.user_id = r.user_id AND s.role = r.role);
 
 -- table audit_chain
 CREATE TABLE audit_chain (
@@ -314,7 +329,7 @@ CREATE TABLE document_versions (
 CREATE TABLE documents (
 			id              TEXT PRIMARY KEY,
 			network_id      TEXT NOT NULL REFERENCES networks (id),
-			kind            TEXT NOT NULL CHECK (kind IN ('acknowledgement', 'grant')),
+			kind            TEXT NOT NULL CHECK (kind IN ('acknowledgement', 'grant', 'attestation')),
 			type            TEXT NOT NULL,
 			target          TEXT NOT NULL,
 			required        INTEGER NOT NULL DEFAULT 0 CHECK (required IN (0, 1)),
@@ -809,6 +824,15 @@ CREATE TABLE revisions (
 			CHECK ((number = 0) = (prev_hash IS NULL)),
 			CHECK ((number = 0) = (change_set_id IS NULL))
 		) STRICT;
+
+-- table role_states
+CREATE TABLE role_states (
+				user_id  TEXT NOT NULL REFERENCES users (id),
+				role     TEXT NOT NULL,
+				state    TEXT NOT NULL CHECK (state IN ('pending', 'lapsed', 'review')),
+				since_ms INTEGER NOT NULL,
+				PRIMARY KEY (user_id, role)
+			) STRICT;
 
 -- table rollouts
 CREATE TABLE rollouts (
