@@ -10,6 +10,8 @@ import (
 	"errors"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"google.golang.org/protobuf/encoding/protojson"
 
@@ -84,11 +86,7 @@ func DocumentNotices(statusJSON string) string {
 	if protojson.Unmarshal([]byte(statusJSON), st) != nil {
 		return ""
 	}
-	lines := devclient.DocumentNotices(st, time.Now())
-	for i, l := range lines {
-		lines[i] = strings.TrimSuffix(l, " (magrathea consent list)")
-	}
-	return strings.Join(lines, "\n")
+	return appLines(devclient.DocumentNotices(st, time.Now()), " (magrathea consent list)")
 }
 
 // DebugNotices is the session of an admin under the debug grant of this phone (release 0.40, plan 47, section 6.1): one line,
@@ -98,9 +96,26 @@ func DebugNotices(statusJSON string) string {
 	if protojson.Unmarshal([]byte(statusJSON), st) != nil {
 		return ""
 	}
-	lines := devclient.DebugNotices(st, time.Now())
-	for i, l := range lines {
-		lines[i] = strings.TrimSuffix(l, " (magrathea debug off ends it)")
+	return appLines(devclient.DebugNotices(st, time.Now()), " (magrathea debug off ends it)")
+}
+
+// appLines are the notices of the CLI for a card of the app: without the commands of the CLI (the card tells the
+// place in the app), each line a sentence with an upper-case letter first and a full stop.
+func appLines(lines []string, commands ...string) string {
+	out := make([]string, 0, len(lines))
+	for _, l := range lines {
+		for _, c := range commands {
+			l = strings.ReplaceAll(l, c, "")
+		}
+		if l == "" {
+			continue
+		}
+		r, n := utf8.DecodeRuneInString(l)
+		l = string(unicode.ToUpper(r)) + l[n:]
+		if !strings.HasSuffix(l, ".") {
+			l += "."
+		}
+		out = append(out, l)
 	}
-	return strings.Join(lines, "\n")
+	return strings.Join(out, "\n")
 }
