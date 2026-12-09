@@ -1721,8 +1721,9 @@ into 0.40 on `main` (§6). Decision by the agent (auto mode, SR-2026-12-09b), qu
   revoked proposer in a scope. Done: SetManagedScopes checks only the proposers that a scope adds; config status warns
   about a revoked or expired proposer of -only; the runbook and doc/admin/config.md give the order. Tests:
   TestManagedScopes (a revoked proposer in a scope).
-- [ ] S-236 (low, P-DOC): the example of the access review fails (the CLI needs a text file). Fix: the CLI knows the
-  type as generated.
+- [x] S-236 (low, P-DOC): the example of the access review fails (the CLI needs a text file). Fix: the CLI knows the
+  type as generated. Done: document put knows the access review as generated (documentNeedsText) and names the missing
+  -text-file instead of the usage text. Tests: TestDocumentNeedsText.
 - [ ] S-237 (low, P-DOC): the example `-code 12345678` is not a verification code (`XXXX-XXXX`). Fix: the example and a
   normal form of the code in the CLI.
 - [ ] S-238 (low, P-DOC): the usage text of `admin document put` lacks the new types and `role:<role>`. Fix: the text.

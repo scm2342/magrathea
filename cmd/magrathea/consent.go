@@ -255,6 +255,13 @@ func isTerminal(f *os.File) bool {
 	return err == nil && fi.Mode()&os.ModeCharDevice != 0
 }
 
+// documentNeedsText reports whether a new document of the type needs a text from the admin: not the debug grant and
+// not the types whose text Magrathea writes (S-236, SR-2026-12-09b: also the access review).
+func documentNeedsText(typ string) bool {
+	return typ != consent.TypeDebugGrant && typ != consent.TypePrivacy && typ != consent.TypeExitNotice &&
+		typ != consent.TypeAccessReview && !slices.Contains(consent.DeviceGrantTypes, typ)
+}
+
 // adminDocumentPut is admin document put: a new document (no -id) or its next version.
 func adminDocumentPut(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
@@ -282,10 +289,11 @@ func adminDocumentPut(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x
 				}
 			}
 			grant := *typ == consent.TypeDebugGrant || (!set["type"] && cur.GetType() == consent.TypeDebugGrant)
-			generated := *typ == consent.TypePrivacy || *typ == consent.TypeExitNotice ||
-				slices.Contains(consent.DeviceGrantTypes, *typ) || (!set["type"] && cur.GetGenerator() > 0)
-			if fs.NArg() != 0 || (*title == "" && *id == "") || (*file == "" && !grant && !generated && cur == nil) {
+			if fs.NArg() != 0 || (*title == "" && *id == "") {
 				return errUsage
+			}
+			if *file == "" && cur == nil && documentNeedsText(*typ) {
+				return fmt.Errorf("a document of the type %s needs its text: -text-file <file>", *typ)
 			}
 			var text []byte
 			var err error
