@@ -40,7 +40,16 @@ func RunOnboard(ctx context.Context, b OnboardBackend, o OnboardOptions) (*local
 	if _, err := tea.NewProgram(m, tea.WithAltScreen(), tea.WithContext(ctx)).Run(); err != nil {
 		return nil, err
 	}
+	return m.outcome()
+}
+
+// outcome is the result of the wizard: the joined device, the error that stopped it, or "the join was stopped"
+// after esc.
+func (m *onboardModel) outcome() (*localv1.WatchOnboardResponse, error) {
 	if m.result == nil {
+		if !m.cancelled && m.err != "" {
+			return nil, errors.New(m.err)
+		}
 		return nil, errors.New("the join was stopped")
 	}
 	if m.result.GetError() != "" {
@@ -50,19 +59,20 @@ func RunOnboard(ctx context.Context, b OnboardBackend, o OnboardOptions) (*local
 }
 
 type onboardModel struct {
-	ctx     context.Context
-	b       OnboardBackend
-	o       OnboardOptions
-	session string
-	seq     uint64
-	q       *localv1.OnboardQuestion
-	input   textinput.Model
-	choice  int
-	notices []*localv1.OnboardNotice
-	result  *localv1.WatchOnboardResponse
-	err     string
-	sent    uint64 // the question that was answered (wait for the next one)
-	w       int
+	ctx       context.Context
+	b         OnboardBackend
+	o         OnboardOptions
+	session   string
+	seq       uint64
+	q         *localv1.OnboardQuestion
+	input     textinput.Model
+	choice    int
+	notices   []*localv1.OnboardNotice
+	result    *localv1.WatchOnboardResponse
+	err       string
+	sent      uint64 // the question that was answered (wait for the next one)
+	cancelled bool   // the user stopped the wizard (esc, ctrl+c)
+	w         int
 }
 
 type onboardStarted struct {
@@ -163,6 +173,7 @@ func (m *onboardModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 func (m *onboardModel) key(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 	switch k.String() {
 	case "ctrl+c", "esc":
+		m.cancelled = true
 		if m.session != "" && m.result == nil {
 			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 			_ = m.b.Cancel(ctx, m.session)
@@ -232,7 +243,15 @@ func (m *onboardModel) View() string {
 	case m.result != nil && m.result.GetError() != "":
 		out = append(out, "", stErr.Render("The join stopped: "+m.result.GetError()), "", stDim.Render("Enter: close"))
 	case m.result != nil:
-		out = append(out, "", stOK.Render("Done."), stDim.Render("Enter: continue"))
+		done := "Done."
+		if r := m.result; r.GetName() != "" {
+			done += fmt.Sprintf(" Joined as %s (state %s).", r.GetName(), r.GetState())
+		}
+		out = append(out, "", stOK.Render(done))
+		if m.result.GetState() == "pending" {
+			out = append(out, "An admin must approve the device.")
+		}
+		out = append(out, stDim.Render("Enter: continue"))
 	case m.q != nil && m.q.GetId() != m.sent:
 		out = append(out, "")
 		out = append(out, m.q.GetDetail()...)
