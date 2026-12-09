@@ -49,8 +49,8 @@ func TestMenu(t *testing.T) {
 	if f, ok := m.Find(25); !ok || f.Action != (Action{"open", "device/forget"}) { // release 0.33
 		t.Errorf("Forget network: %+v", f)
 	}
-	if _, ok := Menu(View{}, false).Find(42); ok {
-		t.Error("Changes without admin rights")
+	if c, ok := Menu(View{}, false).Find(42); !ok || c.Enabled || c.Label != "Changes (log in as an admin)" {
+		t.Errorf("Changes without admin rights: %+v", c)
 	}
 	l := toLayout(m, -1)
 	if l.ID != 0 || len(l.Children) != len(m.Children) {
@@ -108,7 +108,7 @@ func TestMenuRefused(t *testing.T) {
 }
 
 // TestMenuSwitch (release 0.33, ADR-0066): "Disconnect" when the network permits it, "Connect" after a disconnect, and
-// nothing when the device is always on; a disconnect of the user is not a lost connection.
+// a disabled "Disconnect" when the device is always on (question 428); a disconnect of the user is not a lost connection.
 func TestMenuSwitch(t *testing.T) {
 	var tr Tracker
 	now := time.Now()
@@ -119,8 +119,8 @@ func TestMenuSwitch(t *testing.T) {
 	}
 	always := &localv1.GetStatusResponse{NebulaRunning: true}
 	v, _ = tr.Step(Snapshot{Status: always}, Prefs{}, now)
-	if _, ok := Menu(v, false).Find(24); ok {
-		t.Error("always on: a switch in the menu")
+	if d, ok := Menu(v, false).Find(24); !ok || d.Enabled || d.Label != "Disconnect (the network does not permit it)" {
+		t.Errorf("always on: %+v", d)
 	}
 	off := &localv1.GetStatusResponse{DisconnectedMs: now.UnixMilli(), DisconnectedBy: "alice"}
 	var tr2 Tracker
@@ -217,6 +217,29 @@ func TestExitItemStable(t *testing.T) {
 	if !slices.Equal(ids(empty), ids(full)) {
 		t.Errorf("the top level changes with the offer: %v and %v", ids(empty), ids(full))
 	}
+	// U02 (question 428): no item of the top level comes or goes with the state of a joined device (the lines of the
+	// conditions above the first separator are the only exception).
+	fixed := func(m MenuItem) (out []int32) {
+		for _, id := range ids(m) {
+			if id < 2 || id > 9 {
+				out = append(out, id)
+			}
+		}
+		return out
+	}
+	for _, c := range []struct {
+		v     View
+		admin bool
+	}{
+		{View{Title: "Connected", SwitchPermitted: true}, true},
+		{View{Title: "Disconnected (by you)", UserDisconnected: true, SwitchPermitted: true}, false},
+		{View{Title: "Connected", DebugAdmin: true, ExitNodes: []string{"gw1"}}, true},
+		{View{Title: "Not connected", Attention: []Condition{{"renewal", "Log in on this device", "account", true}}}, false},
+	} {
+		if got := fixed(Menu(c.v, c.admin)); !slices.Equal(got, fixed(empty)) {
+			t.Errorf("the top level of %+v (admin %v): %v, not %v", c.v, c.admin, got, fixed(empty))
+		}
+	}
 	b := &Bus{}
 	b.setMenu(View{Title: "Connected"}, false)
 	if update, _ := (*dbusMenu)(b).AboutToShow(30); !update {
@@ -248,4 +271,40 @@ func TestExitRequired(t *testing.T) {
 	if exit, _ := Menu(v, false).Find(30); len(exit.Children) != 4 || exit.Children[1].Action.Arg != "off" {
 		t.Errorf("the mode optional: %+v", exit)
 	}
+}
+
+// TestMenuOrder (U11, question 428): the items in groups with a separator between them: the state and the items that
+// need attention; the connection; Magrathea; "Forget network…" apart; "Quit the tray".
+func TestMenuOrder(t *testing.T) {
+	if runtime.GOOS == "darwin" {
+		t.Skip("macOS has no exit node")
+	}
+	m := Menu(View{Title: "Connected", SwitchPermitted: true,
+		Attention: []Condition{{"renewal", "Log in on this device", "account", true}}}, true)
+	var got []string
+	for _, c := range m.Children {
+		if c.Sep {
+			got = append(got, "|")
+			continue
+		}
+		got = append(got, c.Label)
+	}
+	want := []string{"Connected", "Log in on this device", "|", "Disconnect", "Exit node", "Reconnect all tunnels",
+		"No debug session", "|", "Open Magrathea", "Log in", "Changes", "Add a device…", "Desktop settings…", "|",
+		"Forget network…", "|", "Quit the tray"}
+	if !slices.Equal(got, want) {
+		t.Errorf("the menu:\n%q\nwant\n%q", got, want)
+	}
+	seen := map[int32]bool{}
+	var walk func(MenuItem)
+	walk = func(i MenuItem) {
+		if seen[i.ID] {
+			t.Errorf("the ID %d twice", i.ID)
+		}
+		seen[i.ID] = true
+		for _, c := range i.Children {
+			walk(c)
+		}
+	}
+	walk(m)
 }
