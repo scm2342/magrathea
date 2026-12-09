@@ -29,7 +29,7 @@
     {{if .Restricted}}<form method="post" action="{{base}}/devices/{{.ID}}/approve"><button type="submit">Promote (end the restriction)</button></form>{{end}}
     {{with index .Fields "idle"}}<p class="warn">{{.}}</p>{{end}}
     {{if index .Checks "confirmidle"}}<form method="post" action="{{base}}/devices/{{.ID}}/confirm-idle"><button type="submit">Confirm the idle device</button></form>{{end}}
-    {{if .Unconfirmed}}<p>An OIDC device: the roles of its user wait for a confirmation (S-16).</p><form method="post" action="{{base}}/devices/{{.ID}}/confirm-oidc"><button type="submit">Confirm the OIDC device</button></form>{{end}}
+    {{if .Unconfirmed}}<p>An OIDC device: the roles of its user wait for a confirmation.</p><form method="post" action="{{base}}/devices/{{.ID}}/confirm-oidc"><button type="submit">Confirm the OIDC device</button></form>{{end}}
     {{if ne .State "revoked"}}<form method="post" action="{{base}}/devices/{{.ID}}/revoke"><button type="submit" class="danger">Revoke</button></form>{{end}}
     {{if eq .State "active"}}<form method="post" action="{{base}}/devices/{{.ID}}/suspend"><button type="submit" class="secondary">Suspend</button></form>{{end}}
     {{if eq .State "suspended"}}<form method="post" action="{{base}}/devices/{{.ID}}/activate"><button type="submit">Activate</button></form>{{end}}
@@ -215,7 +215,7 @@
 {{else if eq .Page "devices"}}{{with .Access}}
 <details class="create"{{range .Requests}}{{if eq .State "open"}} open{{end}}{{end}}><summary>Access requests ({{if .RequestAccess}}on{{else}}off{{end}})</summary>
 <div class="panel">
-<p>Devices without a credential can ask for access (release 0.22). The name and the e-mail address of a request are
+<p>Devices without a credential can ask for access. The name and the e-mail address of a request are
 not verified: compare the verification code with the person through another channel (for example, by phone).</p>
 <form method="post" action="{{base}}/access-requests/{{if .RequestAccess}}off{{else}}on{{end}}" class="inline">
 <button type="submit" class="secondary">{{if .RequestAccess}}Off (deletes the open requests){{else}}On (high){{end}}</button></form>
@@ -239,7 +239,7 @@ claims {{.ClaimedName}}{{if .ClaimedEmail}} &lt;{{.ClaimedEmail}}&gt;{{end}}</p>
 </div>
 </details>
 {{end}}
-<details class="create"><summary>The self-revocation of a device (release 0.33)</summary>
+<details class="create"><summary>The self-revocation of a device</summary>
 <div class="panel">
 <p>A device that forgot its network while no server node answered gives a text that starts with <code>MGL1:</code>
 (<code>magrathea forget</code>). The signature of the device is the proof: the server node revokes the device.</p>
@@ -270,7 +270,7 @@ claims {{.ClaimedName}}{{if .ClaimedEmail}} &lt;{{.ClaimedEmail}}&gt;{{end}}</p>
   <label>Groups (separated by commas) <input name="groups" value="{{index .Fields "groups"}}" list="groups"></label>
   <label>Key rotation (empty: 12 months) <input name="rotation" value="{{index .Fields "rotation"}}"></label>
   <label><input type="checkbox" name="strict"{{if index .Checks "strict"}} checked{{end}}> Strict outbound (outbound rules only to the hosts that accept it)</label>
-  <label><input type="checkbox" name="debug"{{if index .Checks "debug"}} checked{{end}}> Debug permitted (an admin can turn on the debug session of its devices; release 0.17)</label>
+  <label><input type="checkbox" name="debug"{{if index .Checks "debug"}} checked{{end}}> Debug permitted (an admin can turn on the debug session of its devices)</label>
 {{end}}
 
 {{define "role-fields"}}

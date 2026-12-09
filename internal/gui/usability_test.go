@@ -1,0 +1,50 @@
+package gui
+
+import (
+	"net/http"
+	"regexp"
+	"strings"
+	"testing"
+)
+
+// richEnv is a logged-in owner with a step-up and the optional parts of the pages (as the gallery).
+func richEnv(t *testing.T) *env {
+	e := newEnv(t)
+	e.login()
+	e.f.session = true
+	e.f.stepUp = e.now.Add(1e12)
+	e.f.offlineRoot, e.f.unmanaged, e.f.restricted, e.f.revoked, e.f.idleService, e.f.halted = true, true, true, true, true, true
+	return e
+}
+
+// guiPages are the pages without parameters of the GUI.
+var guiPages = []string{"/device", "/account", "/documents", "/credentials", "/dashboard", "/devices", "/topology",
+	"/policy", "/dns", "/routes", "/exits", "/users", "/groups", "/profiles", "/invitations", "/changes", "/certificates",
+	"/audit", "/settings", "/config", "/advanced", "/debug"}
+
+// historyRef is a reference to the history or the design in a text for the users: a release, a plan, a question,
+// a finding or an ADR.
+var historyRef = regexp.MustCompile(`releases? 0\.[0-9]+|plans?/? ?[0-9]+|question [0-9]+|\bS-[0-9]+|ADR-[0-9]+|IDEA-[0-9]+`)
+
+// TestNoHistoryInTexts: the pages do not name releases, plans, questions or findings. A version stays only where
+// the reader compares it with the versions in the network (the feature gate, the start of the limits).
+func TestNoHistoryInTexts(t *testing.T) {
+	e := richEnv(t)
+	allowed := []string{"Enabled after the base of release 0.15.0", "when all server nodes have\nrelease 0.28",
+		// The catalogue of the client settings (internal/settings) is shared with the CLI and the TUI.
+		"(release 0.28, ADR-0060;"}
+	for _, p := range guiPages {
+		w := e.req("GET", p, nil, nil)
+		if w.Code != http.StatusOK {
+			t.Errorf("%s: %d", p, w.Code)
+			continue
+		}
+		b := w.Body.String()
+		for _, a := range allowed {
+			b = strings.ReplaceAll(b, a, "")
+		}
+		for _, m := range historyRef.FindAllStringIndex(b, -1) {
+			t.Errorf("%s: %q", p, b[max(0, m[0]-60):min(len(b), m[1]+20)])
+		}
+	}
+}

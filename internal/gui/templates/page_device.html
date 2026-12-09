@@ -111,7 +111,7 @@ The text stays valid: whoever sends it revokes this device, also later. Keep it 
 <pre class="wrap">{{.Statement}}</pre>
 <form method="post" action="{{base}}/device/forget" class="inline local"><input type="hidden" name="network" value="{{.Network}}"><input type="hidden" name="local" value="on"><button type="submit" class="danger">Delete on this device only</button></form>
 {{end}}
-<details{{if .ForgetAsk}} open{{end}}><summary>Forget the network {{.Status.GetNetworkName}} (release 0.33)</summary>
+<details{{if .ForgetAsk}} open{{end}}><summary>Forget the network {{.Status.GetNetworkName}}</summary>
 <p>The device is revoked in the network, and the agent deletes its keys, certificates and configuration. If this host
 is a subnet gateway or an exit node, the routes of the other devices through it stop. A new join is necessary to use
 a network again.</p>
