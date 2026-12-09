@@ -343,8 +343,11 @@ func (m *model) updateKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 			return m, textinput.Blink
 		}
 	case "x":
-		if m.active == tabDevice {
-			return m, m.nextExit()
+		if m.active == tabDevice { // x rejects in the lists; the exit node of this device is e
+			if e := m.data.status.GetExit(); e != nil && len(e.GetExitNodes()) > 0 {
+				m.notice = "e selects the next exit node."
+			}
+			return m, nil
 		}
 		if m.isList() && !m.details && m.loggedIn() {
 			return m, m.action(key)
@@ -385,6 +388,9 @@ func (m *model) updateKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 			return m, m.action(key)
 		}
 	case "e":
+		if m.active == tabDevice {
+			return m, m.nextExit()
+		}
 		if m.active == tabPolicy && m.loggedIn() && m.pol == nil {
 			return m, m.startPolicyEdit()
 		}
@@ -717,7 +723,7 @@ func (m *model) keyChips() []chip {
 			cs = append(cs, chip{"C", "disconnect"})
 		}
 		if e := m.data.status.GetExit(); e != nil && len(e.GetExitNodes()) > 0 {
-			cs = append(cs, chip{"x", "next exit node"})
+			cs = append(cs, chip{"e", "next exit node"})
 		}
 		cs = append(cs, chip{"a", "add device"}, chip{"D", "debug mode"}, chip{"t", "close a tunnel"},
 			chip{"T", "close all"}, chip{"F", "forget network"}, chip{"j/k", "scroll"})

@@ -77,13 +77,13 @@ then the inactive tabs show only their numbers, and the tables cut the last colu
   0600, in the current directory). Owners and admins get the mode `auto`. A user without a role gets the mode
   `approval`: the new device waits until an admin approves it. The QR code needs a terminal with about 44 lines
   and 73 columns, and a dark background.
-- In This device, the section EXIT NODE shows the offer and the exit node in use. `x` selects the next one: the
+- In This device, the section EXIT NODE shows the offer and the exit node in use. `e` selects the next one: the
   default of the mode, each offered exit node, and off (not for the mode `required`). This is the same as
   `magrathea exit use` and needs the right to change the settings of the host.
 - In This device, the section DEBUG MODE shows the debug session and the queries of the debuggers.
   `D` turns it on (4 hours, all scopes, without MCP) or off; during a session of an admin under the debug grant, `D`
   ends it; `magrathea debug on` has the other options (refer to
-  [The debug mode](admin/debug.md)). It needs the same right as `x`.
+  [The debug mode](admin/debug.md)). It needs the same right as `e`.
 
 The VM test `tui` covers the login, "add device", the approval and the policy edit. The scan of the QR code with
 a phone is not tested.
