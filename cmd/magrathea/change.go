@@ -196,6 +196,12 @@ func changeDecide(st *clientCtx, verb string, failTo func(io.Writer, error) int,
 			case apiv1.ChangeSetState_CHANGE_SET_STATE_SIGNING:
 				fmt.Fprintln(stdout, "Approved. The cluster manifest of the change set waits for the signatures of the voter nodes.")
 			default:
+				// A guard (a managed scope, plan 43 §7; plan 50 §5): more approvals do not apply it.
+				if g, err := c.ChangeSet(ctx, id); err == nil && admin.GuardOf(g.GetEffects()) != "" {
+					fmt.Fprintf(stdout, "Approved, but it does not apply: %s. Only break-glass applies it: magrathea change "+
+						"approve -root-key <file> %s\n", textsafe.Clean(admin.GuardOf(g.GetEffects())), id)
+					break
+				}
 				fmt.Fprintln(stdout, "Approved. The change set still waits for the approval of a second owner or admin.")
 			}
 			return 0

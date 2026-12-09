@@ -271,6 +271,9 @@ func (c *Core) ReviewDecision(id string, approve bool) (string, error) {
 			case apiv1.ChangeSetState_CHANGE_SET_STATE_SIGNING:
 				return changeResult{Notice: title + ": approved; it waits for the signatures of the voter nodes."}, nil
 			}
+			if g := admin.GuardOf(d.GetEffects()); g != "" { // plan 43 §7, plan 50 §5
+				return changeResult{Notice: title + ": recorded, but it does not apply: " + g + "."}, nil
+			}
 			return changeResult{Notice: title + ": recorded; it waits for more approvals."}, nil
 		})
 		return nil

@@ -134,3 +134,17 @@ func TestChangesByProposer(t *testing.T) {
 		t.Errorf("the review: %s", rv)
 	}
 }
+
+// TestApproveGuarded (the VM test config): the approval of a change set in a managed scope is recorded, but the
+// notice says that it does not apply (not "it waits for more approvals").
+func TestApproveGuarded(t *testing.T) {
+	e := newEnv(t)
+	e.login()
+	e.f.session = true
+	e.f.guarded = true
+	notice := e.apply(e.req("POST", "/changes/chg_1/approve", url.Values{}, nil))
+	if !strings.Contains(notice, "does not apply") || !strings.Contains(notice, "managed by a file") ||
+		strings.Contains(notice, "more approvals") {
+		t.Fatalf("notice: %q", notice)
+	}
+}

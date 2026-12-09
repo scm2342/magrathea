@@ -516,13 +516,8 @@ func (q *PreparedSubmit) Submit(ctx context.Context, assertion *raftv1.PasskeyAs
 	}
 	switch resp.Msg.GetState() {
 	case apiv1.ChangeSetState_CHANGE_SET_STATE_PROPOSED:
-		e := &ProposedError{ID: resp.Msg.GetChangeSetId(), SecondOwner: q.second, Requirement: q.needs}
-		for _, w := range q.effects.GetWarnings() { // a guard: only break-glass applies it (plan 50 §5, plan 43 §7)
-			if strings.Contains(w, "break-glass") {
-				e.Guard = w
-			}
-		}
-		return 0, e
+		return 0, &ProposedError{ID: resp.Msg.GetChangeSetId(), SecondOwner: q.second, Requirement: q.needs,
+			Guard: GuardOf(q.effects)}
 	case apiv1.ChangeSetState_CHANGE_SET_STATE_SIGNING:
 		return 0, &SigningError{ID: resp.Msg.GetChangeSetId()}
 	}
@@ -550,6 +545,17 @@ type ProposedError struct {
 	Requirement string
 	// Guard: only break-glass applies the change set (a managed scope, plan 43 §7; the guard of plan 50 §5).
 	Guard string
+}
+
+// GuardOf is the warning of the guard of a review: only break-glass applies the change set ("": none).
+func GuardOf(e *apiv1.Effects) string {
+	guard := ""
+	for _, w := range e.GetWarnings() { // plan 50 §5, plan 43 §7
+		if strings.Contains(w, "break-glass") {
+			guard = w
+		}
+	}
+	return guard
 }
 
 // Needs is who must approve the proposal: "a second owner", "a second owner or admin", or two more of them (plan 50).

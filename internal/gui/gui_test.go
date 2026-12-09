@@ -74,6 +74,8 @@ type fake struct {
 	olderServer   bool                   // the server node is release 0.20: no OIDC, edge and access calls
 	managed       []*raftv1.ManagedScope // ConfigStatus (release 0.40, plan 43)
 	byProposer    bool                   // chg_1 is a document of the proposer ci-dns (plan 43 §9)
+	guarded       bool                   // chg_1 waits for break-glass (a managed scope); an approval keeps it proposed
+	carrier       bool                   // LocalGrants has a carrier grant of this device (plan 47 §6.2)
 }
 
 // older is the answer of a server node of release 0.20 to a newer call (admin.ErrOlderServer).
@@ -587,6 +589,10 @@ func (f *fake) ChangeSets(_ context.Context, state apiv1.ChangeSetState) ([]*api
 		ChangeSet: &signv1.Signed{Body: body},
 		Effects: &apiv1.Effects{RiskClass: apiv1.RiskClass_RISK_CLASS_HIGH, ChangedHosts: []string{"laptop"},
 			Requirement: f.requirement}}
+	if f.guarded {
+		g.Effects.Warnings = []string{"the object type dns is managed by a file: change the file (magrathea config " +
+			"propose), or use break-glass"}
+	}
 	if f.decided {
 		ap, _ := proto.Marshal(&raftv1.Approval{UserId: "usr_alice", Decision: raftv1.Approval_DECISION_APPROVE})
 		g.Approvals = []*signv1.Signed{{Body: ap}}
@@ -628,6 +634,9 @@ func (f *fake) DecideReviewed(_ context.Context, id string, reviewed []byte, app
 	}
 	if !approve {
 		return &apiv1.ApproveChangeSetResponse{State: apiv1.ChangeSetState_CHANGE_SET_STATE_REJECTED}, nil
+	}
+	if f.guarded {
+		return &apiv1.ApproveChangeSetResponse{State: apiv1.ChangeSetState_CHANGE_SET_STATE_PROPOSED}, nil
 	}
 	return &apiv1.ApproveChangeSetResponse{State: apiv1.ChangeSetState_CHANGE_SET_STATE_APPLIED, Revision: 43}, nil
 }

@@ -475,6 +475,9 @@ func (m *model) decide(d *admin.Decoded, approve bool) tea.Cmd {
 			case apiv1.ChangeSetState_CHANGE_SET_STATE_SIGNING:
 				return result{notice: title + ": approved; the cluster manifest waits for the signatures of the voter nodes."}, nil
 			}
+			if g := admin.GuardOf(d.GetEffects()); g != "" { // plan 43 §7, plan 50 §5
+				return result{notice: title + ": recorded, but it does not apply: " + g + "."}, nil
+			}
 			return result{notice: title + ": recorded; it waits for more approvals."}, nil
 		}}
 	return nil
