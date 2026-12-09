@@ -1615,3 +1615,92 @@ minor release (§6). Decision by the agent (auto mode, SR-2026-12-09), question 
   `release/README.md`; `config_status` is missing in `doc/admin/config.md`), E-03 (no full `check` of 0.40 yet), E-04
   (the tests that plans 43 and 47 name), E-05 (plan 39 lacks the debug grant, `ListJoinDocuments`, the network
   document: updated in this round), E-06 (gofmt; the size of one commit), E-07 (the older remarks).
+
+## The security round of 2026-12-09, second (SR-2026-12-09b; question 425)
+
+The eleventh round with the skill `security-round`, the round of release 0.40 after plan 43 steps e to h, plan 47
+steps e to g and the fix of ADR-0084 (auto mode). Baseline: `4d32be27` (the HEAD of SR-2026-12-09); HEAD `ac2f24f4`.
+Five reviewers (areas A to E). Verdict: **home lab** (no change); the maturity table has no change (E: the threat
+model is again behind for plan 47 steps e to g; two files of `main` were not gofmt-clean). Found: no critical, no
+high, 16 medium, 12 low with an ID, info; none rejected (merged: the debug query A-08, E-02; the carrier grant by
+name A-10, B-01; the coverage of `device-approval` A-06, C-05). All findings are in code of release 0.40 only: they go
+into 0.40 on `main` (§6). Decision by the agent (auto mode, SR-2026-12-09b), question 425. The report stays in
+`.cache/security-round/SR-2026-12-09b/`.
+
+- [ ] S-215 (medium, P-AUTHZ, A5): `PutDocument` with `required=false` turns a required attestation off at the risk
+  high and without the owner rule (`SetDocumentRequired` off and `RetireDocument` are critical, only owners), and does
+  not end the states of the roles. Fix: `PutDocument` of a required attestation with `required=false` has the risk
+  and the owner rule of `SetDocumentRequired` off, and ends the states. Tests: the risk, the owner rule, the states.
+- [ ] S-216 (medium, P-AUTHZ, A5): the owner rule (`ownerOperation`) reads the roles that act: the removal or the
+  disabling of a pending or lapsed owner needs no second owner (S-148 again). Fix: `ownerOperation` reads
+  `user_roles` (the roles that a user holds). Tests: a lapsed owner.
+- [ ] S-217 (medium, P-RES, A5 or none): after the lapse of a review in a network with one owner and admins, the
+  confirmation of an entry (high) needs a second approver that acts, and there is none; without an offline root, no
+  high or critical change is possible. Fix: a change set of only `ConfirmAccessEntry` of an owner needs no second
+  approver when no other owner or admin acts; the docs say it. Tests: one owner, one lapsed admin.
+- [ ] S-218 (medium, P-OPS, A5): the grace period of a role attestation and the periods of an access review count from
+  the publication and the creation, also when the document becomes required later: the next step lapses at once.
+  Fix: the time when a document became required (`documents.required_ms`); the grace period and the first period
+  count from the later time; a change of the period closes the old periods without a lapse. Tests: required later.
+- [ ] S-219 (medium, P-AUTHZ, A1, A10): a proposer can set a new sealed client secret of an IdP (plan 43 §3.4 and the
+  docs say it can not). Fix: the state machine refuses a `PutIdp` of a proposer with a sealed secret (only
+  `keep_sealed`); `ConfigService.Propose` too. Tests: the scenario.
+- [ ] S-220 (medium, P-AUTHZ, A5): the attestation `device-approval` does not cover the approval of an access request,
+  `ConfirmOidcDevice` and the promotion of an auto-restricted device (the CLI asks for a code there that nobody
+  checks). Fix: the docs say what it covers; an approved access request makes a pending device when the attestation
+  is required; the CLI asks for the code only where it is checked. Tests: the access request.
+- [ ] S-221 (low, P-AUTHZ, A5): the lapse of a review overwrites a pending or lapsed state, so a confirmation lets a
+  role act without the attestation of the holder; a retired review leaves its states. Fix: a role in another state
+  keeps it; the retirement or "off" of the review ends its states. Tests: the scenario.
+- [ ] S-222 (medium, P-AUTHZ, A6): `DEBUG_QUERY` checks the role debugger in `user_roles`, not in the roles that act.
+  Fix: `acting_roles`. Tests: a lapsed debugger.
+- [ ] S-223 (low, P-I, A5): `DeleteGroup` changes the managed types memberships, exits and settings without a document
+  of these types. Fix: `managedViolation` treats `DeleteGroup` as an operation of these types too. Tests: managed
+  memberships.
+- [ ] S-224 (medium, P-AUTHZ, A5): the carrier grant binds the names of the routes; an admin changes the networks of
+  an accepted route without a new acceptance. Fix: the content has the networks of each route (generator version 2),
+  the agent compares them too. Tests: a route with new networks is a new version and is not offered.
+- [ ] S-225 (medium, P-AUTHZ, A6): the withdrawal of a carrier grant or of the locked settings needs the list of a
+  node in each frontend (S-190 again). Fix: the CLI and the web GUI withdraw the local copy by its type without a
+  node. Tests: the withdrawal without a node.
+- [ ] S-226 (medium, P-ACC, A2, A6): a withdrawal whose report fails is not sent again; the state keeps the
+  acceptance (the node offers a route that the device no longer carries). Fix: the agent keeps the withdrawals that
+  wait and sends them again. Tests: the report fails, then succeeds.
+- [ ] S-227 (low, P-DOC): the polkit action `grant`, its text and the docs name only the debug grant. Fix: the texts.
+- [ ] S-228 (medium, P-DOC): `admin.GuardOf` finds the guard by the word "break-glass" in a warning (also the warning
+  of `SetRoot`), and the proposal of a direct change does not show it. Fix: the review has the guard in its own field
+  (`Effects.guard`). Tests: `SetRoot` is not a guard.
+- [ ] S-229 (medium, P-CRYPTO, A6): the proposer client checks only the first manifest and then uses the pins of the
+  token: a removed node stays trusted for the life of the token. Fix: the client checks the whole chain and uses only
+  the targets whose pins are in the current manifest. Tests: a pin that the current manifest does not have.
+- [ ] S-230 (medium, P-PRIV, A1): `ConfigService.Plan` gives a proposer the effects with the names of the devices and
+  the logins of the drift. Fix: a proposer gets the lines of its types and the risk, without device names and logins.
+  Tests: the plan of a proposer.
+- [ ] S-231 (low, P-DOC): the TUI and the Android app show a proposer by its ID, MCP shows an empty author; the docs
+  promise the name and the maker. Fix: MCP shows the proposer; the docs say where the name is shown.
+- [ ] S-232 (low, P-AUTHZ): the web GUI review of a new proposer has no types and expiry, and the review of the managed
+  scopes has no proposers of `-only`. Fix: the titles and notes.
+- [ ] S-233 (low, P-I): `consent backup-key show` prints the recipient and the challenge without `textsafe`. Fix:
+  clean the recipient; print only an age armor.
+- [ ] S-234 (medium, P-A, A10): `config propose -wait` of a proposer polls each 5 seconds and uses up the limit of the
+  proposer; its other calls fail. Fix: the poll of a proposer each minute, and `GetProposal` has its own bucket.
+  Tests: the limits.
+- [ ] S-235 (medium, P-DOC): the runbook of a stolen proposer token and the rotation of a token lock a type that is
+  managed with `-only`, and `manage` or `unmanage` are then refused; the expiry does the same. Fix: `SetManagedScopes`
+  checks only the proposers that a scope adds; the runbook and the docs give the order; the status warns. Tests: a
+  revoked proposer in a scope.
+- [ ] S-236 (low, P-DOC): the example of the access review fails (the CLI needs a text file). Fix: the CLI knows the
+  type as generated.
+- [ ] S-237 (low, P-DOC): the example `-code 12345678` is not a verification code (`XXXX-XXXX`). Fix: the example and a
+  normal form of the code in the CLI.
+- [ ] S-238 (low, P-DOC): the usage text of `admin document put` lacks the new types and `role:<role>`. Fix: the text.
+- [ ] S-239 (low, P-DOC): `role.lapsed` comes also from the access review. Fix: the docs.
+- [ ] S-240 (low, P-A): the token of a proposer has the overlay addresses first; a CI job outside the overlay waits.
+  Fix: the underlay addresses first.
+- [ ] S-241 (low, P-RES): the 8 new gates of 0.40 and the hold of the device features have no test with the gate
+  closed. Fix: the tests (as `gates040_test.go`).
+- [ ] S-242 (low, P-A): the rate limits and the expiry of a proposer have no test. Fix: the tests.
+- Info: plan 39 does not have plan 47 steps e to g (updated in this round); VM tests of steps e to g partly missing
+  (the unit tests through the API cover them); no full `check` since the last round (it runs before the release);
+  `main` not gofmt-clean (fixed in the round); ADR-0073, 0076 and 0077 are still "Proposed" (the owner decides);
+  the GUI token stays readable for the review time; the flag name `-tun` in `90-magrathea.conf`.

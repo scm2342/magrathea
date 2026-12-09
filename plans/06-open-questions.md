@@ -1507,3 +1507,6 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      each release needs one, a security round and an upgrade test. **Recommendation:** release 0.40 also has plan 47
      steps f and g; the order is 47 e, f, g, the security round of the release, one full check. **Decision
      (2026-12-09, the owner):** the recommendation. There is no separate release 0.41 for plan 47.
+425. ~~The releases of the findings of SR-2026-12-09b~~ (30): S-215 to S-242; all are in code of release 0.40 only (no
+     critical, no high). **Recommendation (classification §6):** all into release 0.40 on `main`; no patch release.
+     **Decision by the agent (auto mode, SR-2026-12-09b):** the recommendation.
