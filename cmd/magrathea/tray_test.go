@@ -44,3 +44,11 @@ func TestRemoveAutostart(t *testing.T) {
 		t.Errorf("a second remove: %v %v", removed, err)
 	}
 }
+
+// TestTrayUsageText: the help names the menu item "Desktop settings…" and has no release numbers (no history in a
+// user text).
+func TestTrayUsageText(t *testing.T) {
+	if strings.Contains(trayUsage, "release") || !strings.Contains(trayUsage, `"Desktop settings…"`) {
+		t.Errorf("the help of magrathea tray:\n%s", trayUsage)
+	}
+}

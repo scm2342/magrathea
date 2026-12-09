@@ -172,3 +172,17 @@ func TestDebugEvent(t *testing.T) {
 		t.Errorf("after the end: %+v", v)
 	}
 }
+
+// TestEventLabels: the labels of the page "Desktop" have no release numbers (no history in a user text), and the menu
+// item that opens the page has the name "Desktop settings…" (the page has the notifications and the network menu).
+func TestEventLabels(t *testing.T) {
+	for _, e := range Events {
+		if strings.Contains(e.Label, "release") {
+			t.Errorf("the label of %s: %q", e.Key, e.Label)
+		}
+	}
+	if d, ok := Menu(View{Title: "Connected"}, false).Find(22); !ok || d.Label != "Desktop settings…" ||
+		d.Action != (Action{"open", "desktop"}) {
+		t.Errorf("the item of the page Desktop: %+v", d)
+	}
+}
