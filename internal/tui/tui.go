@@ -57,6 +57,7 @@ type model struct {
 	skipped   bool    // the user closed the login form: no automatic login form again
 	rev       *review // the review screen of a change
 	prm       *prompt // a question for one line (rename)
+	ask       *yesNo  // a question with y or n (the debug mode on)
 	notice    string  // the result of the last action
 	pol       *policyEdit
 	add       *added // the join text of a new token
@@ -258,6 +259,9 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		if m.login == nil && m.rev == nil && m.pol != nil && m.pol.err != "" {
 			return m.updatePolicyError(msg)
+		}
+		if m.login == nil && m.rev == nil && m.prm == nil && m.ask != nil {
+			return m.updateAsk(msg)
 		}
 		if m.login == nil && m.rev == nil && m.prm == nil && m.filterOn {
 			return m.updateFilter(msg)
@@ -465,6 +469,8 @@ func (m *model) View() string {
 		body = m.reviewView()
 	case m.prm != nil:
 		body = m.promptView()
+	case m.ask != nil:
+		body = m.askView()
 	case m.pol != nil && m.pol.err != "":
 		body = m.policyErrorView()
 	case m.help:
@@ -691,7 +697,7 @@ var common = []chip{{"?", "help"}, {"q", "quit"}}
 // keepChips are the chips at the end of the footer that do not drop: the common keys of a view; none on a screen
 // that has its own keys (a form, the review, the help).
 func (m *model) keepChips() []chip {
-	if m.login != nil || m.rev != nil || m.prm != nil || (m.pol != nil && m.pol.err != "") || m.help || m.details {
+	if m.login != nil || m.rev != nil || m.prm != nil || m.ask != nil || (m.pol != nil && m.pol.err != "") || m.help || m.details {
 		return nil
 	}
 	return common
@@ -713,6 +719,8 @@ func (m *model) keyChips() []chip {
 		return []chip{{"y", "apply"}, {"n", "cancel, no change"}, {"j/k", "scroll the review"}}
 	case m.prm != nil:
 		return []chip{{"enter", "review"}, {"esc", "cancel"}}
+	case m.ask != nil:
+		return []chip{{"y", "yes"}, {"n", "no"}}
 	case m.pol != nil && m.pol.err != "":
 		return []chip{{"e", "edit again"}, {"esc", "cancel"}}
 	case m.help:
@@ -817,7 +825,7 @@ func (m *model) helpSections() []helpSection {
 			{"C", "connect or disconnect this device (when the setting permits it)"},
 			{"e", "select the next exit node: the default, each offered exit node, off"},
 			{"a", "add a device: a token for one new device of yours, as a QR code (w writes the join file)"},
-			{"D", "debug mode on (4 hours, all scopes) or off: a debugger can read the state and the logs"},
+			{"D", "debug mode on (4 hours, all scopes; it asks first) or off: a debugger can read the state and the logs"},
 			{"t", "close the tunnel to a peer; the next packet builds it again"},
 			{"T", "close all tunnels (not the tunnels to the server nodes)"},
 			{"F", "forget the network: type its name to continue"},

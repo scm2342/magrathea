@@ -916,7 +916,18 @@ func TestDebugMode(t *testing.T) {
 	f := &fake{who: &apiv1.WhoAmIResponse{DeviceId: "dev_1"}}
 	m := start(t, f)
 	wantScreen(t, m, "DEBUG MODE", "off (D: on for 4 hours", "D debug mode")
+	// On asks first (question 430); n changes nothing.
 	keys(t, m, "D")
+	wantScreen(t, m, "Turn on the debug mode for 4 hours?", "A debugger can read the state and the logs", "y yes")
+	if f.debug.GetUntilMs() != 0 {
+		t.Fatal("D turned the debug mode on without the question")
+	}
+	keys(t, m, "n")
+	wantScreen(t, m, "Debug mode: nothing changed.")
+	if f.debug.GetUntilMs() != 0 {
+		t.Fatal("n turned the debug mode on")
+	}
+	keys(t, m, "D", "y")
 	wantScreen(t, m, "Debug mode: on for 4 hours, all scopes", "scopes logs, metrics, network, state", "carol")
 	keys(t, m, "D")
 	if f.debug.GetUntilMs() != 0 {

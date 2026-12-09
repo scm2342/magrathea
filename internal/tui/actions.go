@@ -695,10 +695,55 @@ func (m *model) promptTunnel() tea.Cmd {
 	return m.prm.input.Focus()
 }
 
-// toggleDebug turns the debug session of this device on (4 hours, all scopes, without MCP) or off (release 0.17).
+// yesNo is a question that y answers (the action) and n or esc cancels.
+type yesNo struct {
+	lines []string
+	yes   func() tea.Cmd
+	no    string // the notice after n
+}
+
+func (m *model) updateAsk(k tea.KeyMsg) (tea.Model, tea.Cmd) {
+	a := m.ask
+	switch k.String() {
+	case "y":
+		m.ask = nil
+		return m, a.yes()
+	case "n", "esc", "q":
+		m.ask, m.notice = nil, a.no
+	}
+	return m, nil
+}
+
+func (m *model) askView() []string {
+	var out []string
+	for i, l := range m.ask.lines {
+		for _, w := range wrap(l, max(m.w-4, 20)) {
+			if i == 0 {
+				w = stTitle.Render(w)
+			}
+			out = append(out, w)
+		}
+	}
+	return append(out, "", stDim.Render("  y: yes · n: no"))
+}
+
+// toggleDebug turns the debug session of this device on (4 hours, all scopes, without MCP) after a question, or off
+// at once (release 0.17; question 430).
 func (m *model) toggleDebug() tea.Cmd {
 	// S-200 (SR-2026-12-09): during a session of an admin under the debug grant, D ends it (the safe direction).
 	on := m.data.debug.GetUntilMs() == 0 && m.data.debug.GetAdminUntilMs() <= m.o.Now().UnixMilli()
+	if !on {
+		return m.setDebug(false)
+	}
+	m.ask = &yesNo{lines: []string{"Turn on the debug mode for 4 hours?",
+		"A debugger can read the state and the logs of this device (all scopes). D turns it off again.",
+		"magrathea debug on has the other options."},
+		yes: func() tea.Cmd { return m.setDebug(true) }, no: "Debug mode: nothing changed."}
+	return nil
+}
+
+// setDebug turns the debug session of this device on or off.
+func (m *model) setDebug(on bool) tea.Cmd {
 	req := &localv1.SetDebugRequest{On: on}
 	what := "off"
 	if on {
