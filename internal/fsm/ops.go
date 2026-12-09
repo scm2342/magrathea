@@ -517,6 +517,17 @@ func (c *changeSet) setGroupMembers(ctx context.Context, o *raftv1.SetGroupMembe
 			return reject("group %s is IdP-managed: its users come from the IdP", g)
 		}
 	} else {
+		if c.document { // plan 43 §5.1: a member that goes is a deletion
+			current, err := column(ctx, c.tx, `SELECT user_id FROM user_groups WHERE group_id = ?`, g)
+			if err != nil {
+				return err
+			}
+			for _, u := range current {
+				if !slices.Contains(o.GetUserIds(), u) {
+					c.memberLosses++
+				}
+			}
+		}
 		if err := c.exec(ctx, `DELETE FROM user_groups WHERE group_id = ?`, g); err != nil {
 			return err
 		}

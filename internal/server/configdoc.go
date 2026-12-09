@@ -100,7 +100,7 @@ func (c *configService) Plan(ctx context.Context, req *connect.Request[apiv1.Pla
 		resp.Warnings = append(resp.Warnings, "no review: the effects need the role owner or admin")
 		return connect.NewResponse(resp), nil
 	}
-	rv, err := s.preview(ctx, user, withSecretPlaceholders(p.Operations), s.cfg.Now().UnixMilli())
+	rv, err := s.previewWith(ctx, user, withSecretPlaceholders(p.Operations), s.cfg.Now().UnixMilli(), true)
 	var pe *fsm.PreviewError
 	switch {
 	case errors.As(err, &pe):

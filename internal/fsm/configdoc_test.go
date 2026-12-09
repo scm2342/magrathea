@@ -2,6 +2,7 @@ package fsm
 
 import (
 	"crypto/sha256"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -187,4 +188,63 @@ func TestDocumentWithoutGate(t *testing.T) {
 	})
 	data, _ := n.docProposal(n.owner, list, doc, true, 3, nil)
 	wantReject(t, n.apply(data), "release 0.40")
+}
+
+// TestDeletionRisk (plan 43 §5.1): in a change set of a document, a deletion makes it at least medium; five or more
+// deletions, or the deletion of all objects of a type, make it high. A change set without a document keeps its class.
+func TestDeletionRisk(t *testing.T) {
+	n := documentState(t)
+	for _, name := range []string{"a", "b", "c", "d", "e"} {
+		mustApply(t, n.apply(n.changeSetV2(n.owner, ops(n.dnsRecord(name, "A", "10.87.0.4"+string(rune('0'+len(name))))),
+			v2{stepUp: true})))
+	}
+	risk := func(edit func(*netdoc.Document), document bool) (Risk, []string) {
+		t.Helper()
+		_, list := docPlan(t, n, func(d *netdoc.Document) {
+			d.Groups, d.Memberships, d.Policy = nil, nil, nil // only the change of edit
+			edit(d)
+		})
+		var rv *Review
+		var err error
+		if document {
+			rv, err = PreviewDocument(ctx, n.db, n.owner.user, list, n.now)
+		} else {
+			rv, err = Preview(ctx, n.db, n.owner.user, list, n.now)
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		return rv.Risk, rv.Warnings
+	}
+	keep := func(names ...string) func(*netdoc.Document) {
+		return func(d *netdoc.Document) {
+			var out []netdoc.DNSRecord
+			for _, r := range d.DNS.Records {
+				if slices.Contains(names, r.Name) {
+					out = append(out, r)
+				}
+			}
+			d.DNS.Records = out
+		}
+	}
+	if r, w := risk(keep("gitlab", "a", "b", "c", "d"), true); r != RiskMedium || !strings.Contains(strings.Join(w, ";"), "deletes 1") {
+		t.Errorf("one deletion: %v %v", r, w)
+	}
+	if r, _ := risk(keep("gitlab"), true); r != RiskHigh {
+		t.Errorf("five deletions: %v", r)
+	}
+	if r, w := risk(keep(), true); r != RiskHigh || !strings.Contains(strings.Join(w, ";"), "all objects of dns") {
+		t.Errorf("all records: %v %v", r, w)
+	}
+	if r, _ := risk(keep(), false); r == RiskHigh {
+		t.Errorf("without a document: %v", r)
+	}
+	// A member that goes is a deletion.
+	_, list := docPlan(t, n, func(d *netdoc.Document) {
+		d.Groups, d.Policy = nil, nil
+		d.Memberships = map[string][]string{"staff": {}, "web": {}}
+	})
+	if rv, err := PreviewDocument(ctx, n.db, n.owner.user, list, n.now); err != nil || rv.Risk < RiskMedium {
+		t.Errorf("a member goes: %v %v", rv, err)
+	}
 }

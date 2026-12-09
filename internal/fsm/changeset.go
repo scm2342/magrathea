@@ -35,6 +35,7 @@ type changeSet struct {
 
 	policyChanged bool // SetPolicy was applied: check the policy after all operations
 	document      bool // a change set of a network document (plan 43): SetGroupMembers keeps the devices
+	memberLosses  int  // a change set of a document: the users that leave a group (the deletion rule, plan 43 §5.1)
 	manifestOps   int  // operations that change the cluster manifest (at most one, plans/23)
 	signing       bool // the manifest waits for the signatures of the voters (settle: state "approved")
 	// The limits of release 0.28 (plan 35): the risk of a longer value than the layer above, and its warnings.

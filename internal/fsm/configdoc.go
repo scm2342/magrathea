@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"errors"
+	"fmt"
 	"slices"
 
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
@@ -179,4 +180,69 @@ func withdrawOlder(ctx context.Context, a *apply, in *csInput) error {
 	_, err := a.tx.ExecContext(ctx, `UPDATE change_sets SET state = 'rejected' WHERE network_id = ? AND author_user_id = ?
 		AND state = 'proposed' AND document IS NOT NULL`, in.net.id, in.author)
 	return err
+}
+
+// deletionRisk is the deletion rule of plan 43 §5.1 for a change set of a document: each deletion makes it at least
+// medium; five or more deletions, or the deletion of all objects of a type, make it high (four-eyes with two or more
+// admins). It runs after the operations (the counts of the types after them).
+func (c *changeSet) deletionRisk(ctx context.Context, ops []*raftv1.Operation) (Risk, []string, error) {
+	n := c.memberLosses
+	deleted := map[string]bool{}
+	for _, op := range ops {
+		t := ""
+		switch v := op.GetOp().(type) {
+		case *raftv1.Operation_DeleteGroup:
+			t = netdoc.TypeGroups
+		case *raftv1.Operation_DeleteDnsRecord:
+			t = netdoc.TypeDNS
+		case *raftv1.Operation_DeleteRoute:
+			t = netdoc.TypeRoutes
+		case *raftv1.Operation_DeleteExitNode:
+			t = netdoc.TypeExits
+		case *raftv1.Operation_SetExitOffer:
+			if v.SetExitOffer.GetClear() {
+				t = netdoc.TypeExits
+			}
+		case *raftv1.Operation_RemoveIdp:
+			t = netdoc.TypeIdps
+		case *raftv1.Operation_SetSetting:
+			if v.SetSetting.GetValue() == "" && v.SetSetting.GetRule() == "" {
+				t = netdoc.TypeSettings
+			}
+		}
+		if t != "" {
+			n++
+			deleted[t] = true
+		}
+	}
+	if n == 0 {
+		return RiskLow, nil, nil
+	}
+	risk := RiskMedium
+	warnings := []string{fmt.Sprintf("the document deletes %d objects or memberships", n)}
+	if n >= 5 {
+		risk = RiskHigh
+	}
+	left := map[string]string{
+		netdoc.TypeGroups:   `SELECT count(*) FROM groups WHERE network_id = ? AND deleted_ms IS NULL`,
+		netdoc.TypeDNS:      `SELECT count(*) FROM dns_records WHERE network_id = ?`,
+		netdoc.TypeRoutes:   `SELECT count(*) FROM routes WHERE network_id = ?`,
+		netdoc.TypeExits:    `SELECT (SELECT count(*) FROM exit_nodes WHERE network_id = ?1) + (SELECT count(*) FROM exit_offers WHERE network_id = ?1)`,
+		netdoc.TypeIdps:     `SELECT count(*) FROM idps WHERE network_id = ?`,
+		netdoc.TypeSettings: `SELECT count(*) FROM settings WHERE network_id = ? AND layer <> 'device'`,
+	}
+	for _, t := range netdoc.Types {
+		if !deleted[t] {
+			continue
+		}
+		var count int
+		if err := c.tx.QueryRowContext(ctx, left[t], c.net.id).Scan(&count); err != nil {
+			return 0, nil, err
+		}
+		if count == 0 {
+			risk = RiskHigh
+			warnings = append(warnings, "the document deletes all objects of "+t)
+		}
+	}
+	return risk, warnings, nil
 }

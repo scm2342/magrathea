@@ -240,6 +240,13 @@ func (c *changeSet) runOperations(ctx context.Context, ops []*raftv1.Operation) 
 		warnings = append(warnings, nw...)
 		risk = max(risk, RiskHigh)
 	}
+	if c.document {
+		dr, dw, err := c.deletionRisk(ctx, ops)
+		if err != nil {
+			return nil, nil, false, err
+		}
+		risk, warnings = max(risk, dr), append(warnings, dw...)
+	}
 	return &Review{Effects: eff, Risk: risk, Warnings: warnings}, undo, reversible, nil
 }
 
@@ -468,6 +475,16 @@ func (e *PreviewError) Unwrap() error { return ErrPreview }
 // Preview calculates the review of operations by author at the current state, with the same code as
 // ApplyChangeSet, in a transaction that it rolls back (plans/19). It changes nothing.
 func Preview(ctx context.Context, db *sql.DB, author string, ops []*raftv1.Operation, nowMs int64) (*Review, error) {
+	return preview(ctx, db, author, ops, nowMs, false)
+}
+
+// PreviewDocument is Preview for a change set of a network document (plan 43): the deletion rule of §5.1, and the
+// devices of a group stay.
+func PreviewDocument(ctx context.Context, db *sql.DB, author string, ops []*raftv1.Operation, nowMs int64) (*Review, error) {
+	return preview(ctx, db, author, ops, nowMs, true)
+}
+
+func preview(ctx context.Context, db *sql.DB, author string, ops []*raftv1.Operation, nowMs int64, document bool) (*Review, error) {
 	tx, err := db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, err
@@ -498,7 +515,8 @@ func Preview(ctx context.Context, db *sql.DB, author string, ops []*raftv1.Opera
 	if err != nil {
 		return nil, err
 	}
-	c := &changeSet{apply: a, net: net, id: "preview", author: author, roles: roles, now: nowMs, revision: current + 1}
+	c := &changeSet{apply: a, net: net, id: "preview", author: author, roles: roles, now: nowMs, revision: current + 1,
+		document: document}
 	rv, _, _, err := c.runOperations(ctx, ops)
 	if err == nil && guard {
 		if gerr := guardAfter(ctx, a, net.id, ops, before); gerr != nil {

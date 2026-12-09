@@ -673,7 +673,8 @@ func (s *Server) getChangeSet(ctx context.Context, id string, review bool) (*api
 		if err := proto.Unmarshal(resp.ChangeSet.GetBody(), cs); err != nil {
 			return nil, err
 		}
-		rv, err := s.preview(ctx, cs.GetAuthorUserId(), cs.GetOperations(), s.cfg.Now().UnixMilli())
+		rv, err := s.previewWith(ctx, cs.GetAuthorUserId(), cs.GetOperations(), s.cfg.Now().UnixMilli(),
+			len(cs.GetDocumentHash()) > 0)
 		if err != nil {
 			return nil, err
 		}
@@ -901,6 +902,12 @@ const maxPreviews = 2
 
 // preview is fsm.Preview with a limit of parallel calls; a call waits for a free place until its deadline.
 func (s *Server) preview(ctx context.Context, author string, ops []*raftv1.Operation, nowMs int64) (*fsm.Review, error) {
+	return s.previewWith(ctx, author, ops, nowMs, false)
+}
+
+// previewWith is preview; document: a change set of a network document (plan 43: the deletion rule, the devices of a
+// group stay), so that the review is the review of the state machine.
+func (s *Server) previewWith(ctx context.Context, author string, ops []*raftv1.Operation, nowMs int64, document bool) (*fsm.Review, error) {
 	select {
 	case s.previews <- struct{}{}:
 	case <-ctx.Done():
@@ -909,6 +916,9 @@ func (s *Server) preview(ctx context.Context, author string, ops []*raftv1.Opera
 	defer func() { <-s.previews }()
 	if err := checkIdentityRules(ops); err != nil {
 		return nil, err
+	}
+	if document {
+		return fsm.PreviewDocument(ctx, s.cfg.State, author, ops, nowMs)
 	}
 	return fsm.Preview(ctx, s.cfg.State, author, ops, nowMs)
 }

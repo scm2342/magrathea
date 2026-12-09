@@ -196,3 +196,33 @@ func networkName(t *testing.T, c *Client) string {
 	t.Fatal("no network name")
 	return ""
 }
+
+// TestDeletionRiskAPI (plan 43 §5.1): a document that deletes all DNS records is high in the plan, in the review of
+// the proposal and in the state machine (the approval signs the same effects).
+func TestDeletionRiskAPI(t *testing.T) {
+	alice := owner(t)
+	ctx := context.Background()
+	setupLogin(t, alice, "alice")
+	id, _ := alice.NewID(ids.DNSRecord)
+	if _, err := alice.Submit(ctx, Op(&raftv1.PutDNSRecord{Id: id, Name: "gitlab", Type: "A", Value: "10.87.0.30",
+		TtlS: 300})); err != nil {
+		t.Fatal(err)
+	}
+	doc := "version: 1\nnetwork: " + networkName(t, alice) + "\ndns:\n  records: []\n"
+	plan, err := alice.PlanDocument(ctx, []byte(doc))
+	if err != nil || plan.GetEffects().GetRiskClass() != apiv1.RiskClass_RISK_CLASS_HIGH || plan.GetDeletions() != 1 {
+		t.Fatalf("the plan: %v %v %v", plan.GetEffects().GetRiskClass(), plan.GetDeletions(), err)
+	}
+	r, err := alice.ProposeDocument(ctx, plan, "config: delete", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g, err := alice.ChangeSet(ctx, r.GetChangeSetId())
+	if err != nil || g.GetEffects().GetRiskClass() != apiv1.RiskClass_RISK_CLASS_HIGH {
+		t.Errorf("the review of the proposal: %v %v", g.GetEffects().GetRiskClass(), err)
+	}
+	if resp, err := approveHuman(t, alice, "alice", r.GetChangeSetId()); err != nil ||
+		resp.GetState() != apiv1.ChangeSetState_CHANGE_SET_STATE_APPLIED {
+		t.Fatalf("the approval: %v %v", resp, err)
+	}
+}
