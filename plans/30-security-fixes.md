@@ -1502,11 +1502,13 @@ but S-195 are in code of release 0.40 only: they go into 0.40 on `main`. S-195 (
 minor release (§6). Decision by the agent (auto mode, SR-2026-12-09), question 422. The report stays in
 `.cache/security-round/SR-2026-12-09/`.
 
-- [ ] S-189 (high, P-I, A6): `magrathea config propose` signs the operations, the document hash, the types and the
+- [x] S-189 (high, P-I, A6): `magrathea config propose` signs the operations, the document hash, the types and the
   canonical document from the answer of `Plan` of one node; the CLI does not compare them with the file of the admin.
   A compromised node gives another document with matching operations; the check of plan 43 §8.3 passes. Fix: the
   client parses its file, makes the canonical form, and refuses a plan whose document or hash or types are not the
-  ones of the file (also in `Rebase` of a document proposal). Tests: a plan with another document is refused.
+  ones of the file (also in `Rebase` of a document proposal). Tests: a plan with another document is refused. Done:
+  `checkPlan` in `PlanDocument` (the CLI, `config propose` and MCP); `Rebase` refuses a change set of a document.
+  Tests: `TestCheckPlan`.
 - [ ] S-190 (high, P-AUTHZ, A6): the withdrawal of the debug grant needs a node: `SetGrant` calls `ListGrants` first, so
   a node error, an empty list or no node keeps the grant in the agent; the frontends offer "withdraw" only for a grant
   of the list. Fix: the withdrawal is local first and needs no node (the local copy names the document and the hash);

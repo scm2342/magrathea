@@ -212,6 +212,12 @@ func (c *Client) Rebase(ctx context.Context, id string) (string, *apiv1.Effects,
 	if d.CS.GetAuthorUserId() != user {
 		return "", nil, errors.New("admin: only the author can rebase a change set")
 	}
+	// S-189: a change set of a document is planned again from the file of the admin (the operations of a node are not
+	// signed again without the document).
+	if len(d.CS.GetDocumentHash()) > 0 {
+		return "", nil, errors.New("admin: a change set of a document is not rebased: plan and propose the document again " +
+			"(magrathea config propose -replace)")
+	}
 	newID, e, err := c.ProposeOps(ctx, d.CS.GetOrigin(), d.CS.GetOperations()...)
 	if err != nil {
 		return newID, e, err

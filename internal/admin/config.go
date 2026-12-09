@@ -1,9 +1,13 @@
 package admin
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
+	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 
 	"connectrpc.com/connect"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
@@ -46,7 +50,41 @@ func (c *Client) PlanDocument(ctx context.Context, document []byte, secrets ...s
 		}
 		return err
 	})
-	return out, err
+	if err != nil {
+		return nil, err
+	}
+	// S-189 (SR-2026-12-09): the client signs only the plan of this document, not one that a node gives.
+	if err := checkPlan(document, out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+// checkPlan checks that the plan is the plan of the document: the canonical form, its SHA-256 and its object types
+// from the file of the caller. The state machine then checks that the state after the operations is this document
+// (plan 43 §8.3), so a node can not give other operations either.
+func checkPlan(document []byte, plan *apiv1.PlanResponse) error {
+	d, err := netdoc.Parse(document)
+	if err != nil {
+		return fmt.Errorf("admin: the document: %w", err)
+	}
+	canon, err := netdoc.Write(d)
+	if err != nil {
+		return err
+	}
+	var types []string
+	for _, t := range netdoc.Types {
+		if d.Has(t) {
+			types = append(types, t)
+		}
+	}
+	h := sha256.Sum256(canon)
+	if !bytes.Equal(plan.GetDocument(), canon) || !bytes.Equal(plan.GetDocumentHash(), h[:]) ||
+		!slices.Equal(plan.GetTypes(), types) {
+		return errors.New("admin: the answer of the server node is not the plan of the document (another document, " +
+			"hash or types): try another server node, and tell an admin")
+	}
+	return nil
 }
 
 // SealIdpSecrets puts the new client secrets of the plan into its PutIdp operations (plan 43 §3.4, -secret): each
