@@ -87,7 +87,7 @@ func (s *Server) dashboard(l *lists, userID string) *dashboardView {
 			continue
 		}
 		v.Waiting++
-		from := login(c.CS.GetAuthorUserId())
+		from := admin.AuthorText(c.CS, login, nil)
 		if o := c.CS.GetOrigin(); o != "" {
 			from += " (" + o + ", not verified)"
 		}

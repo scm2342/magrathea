@@ -7,6 +7,7 @@ package mobile
 // CLI.
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -336,12 +337,14 @@ func (c *Core) Proposals() (string, error) {
 		names := cl.Names(ctx) // release 0.28: the names of the IDs in the operations
 		for _, g := range cs {
 			d := admin.Decode(g)
-			p := proposalJSON{ID: d.CS.GetId(), Author: login[d.CS.GetAuthorUserId()], Origin: d.CS.GetOrigin(),
+			// Plan 43: the author can be a proposer (a CI job); the network document is the first line of the review.
+			author := admin.AuthorText(d.CS, func(id string) string { return cmp.Or(login[id], id) }, nil)
+			p := proposalJSON{ID: d.CS.GetId(), Author: author, Origin: d.CS.GetOrigin(),
 				Risk: admin.RiskName(d.GetEffects()), Lines: admin.ReviewLines(d.GetEffects())[1:],
 				Operations: opTexts(d.CS.GetOperations(), names), Waits: d.WaitsFor(who.GetUserId()),
 				Own: d.CS.GetAuthorUserId() == who.GetUserId()}
-			if p.Author == "" {
-				p.Author = d.CS.GetAuthorUserId()
+			if t := admin.DocumentText(d.CS); t != "" {
+				p.Lines = append([]string{"A " + t}, p.Lines...)
 			}
 			if p.Waits {
 				wait = append(wait, p)

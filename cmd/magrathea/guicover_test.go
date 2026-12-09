@@ -37,7 +37,9 @@ var (
 		"node credentials": "Advanced: Credential node", "node credential-roles": "Advanced: Cluster, Credential nodes in the manifest", "node settings": "Advanced: Cluster",
 		"node recommendation": "Advanced: Cluster", "dns record list": "DNS", "dns record add": "DNS: Add a record",
 		"dns record remove": "DNS: Remove", "route list": "Routes", "route put": "Routes", "route remove": "Routes",
-		"document put": "Documents: Publish a document", "document require": "Documents: Required",
+		"proposer create": "Configuration: Create a proposer", "proposer list": "Configuration: Proposers",
+		"proposer revoke": "Configuration: Revoke",
+		"document put":    "Documents: Publish a document", "document require": "Documents: Required",
 		"document retire": "Documents: Retire", "document enforce": "Documents: Enforce now",
 		"consent list": "Documents", "consent show": "Documents: a document",
 		"consent export": "Documents: Export the signed records",
@@ -82,10 +84,6 @@ var (
 		"node endpoints": "rare, and the overlap needs care (plan 29)",
 		"root set":       "the offline root key stays offline (plan 29)",
 		"idp rules test": "a local check of a file with the claims of an ID token",
-		// Plan 43 step g adds the page "Configuration" with the proposers; until then the CLI.
-		"proposer create": "plan 43 step g (the page Configuration of the web GUI)",
-		"proposer list":   "plan 43 step g",
-		"proposer revoke": "plan 43 step g",
 	}
 )
 

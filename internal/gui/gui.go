@@ -170,6 +170,12 @@ type Backend interface {
 	GroupIdpOp(ctx context.Context, group, idp, value string) (*raftv1.SetGroupIdp, error)
 	PutIdpOp(ctx context.Context, spec admin.IdpSpec) (*raftv1.PutIdp, error)
 	LinkUserIdpOp(ctx context.Context, login, idp, key string) (*raftv1.SetUserIdp, error)
+
+	// The network document (release 0.40, plan 43 §9): the page Configuration.
+	ConfigStatus(ctx context.Context) (*apiv1.StatusResponse, error)
+	Proposers(ctx context.Context) ([]*apiv1.Proposer, error)
+	ProposerTargets(ctx context.Context) ([]byte, []*apiv1.ProposerTarget, error)
+	NetworkID() string
 }
 
 // Asserted is an own change set whose approval gets a passkey assertion (admin.PreparedSubmit, F21).

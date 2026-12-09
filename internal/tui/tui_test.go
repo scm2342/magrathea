@@ -1166,3 +1166,25 @@ func TestDebugKeyEndsAdminSession(t *testing.T) {
 		t.Errorf("D during a session of an admin: %v", f.debug)
 	}
 }
+
+// TestReviewOfProposer (plan 43 §9): the review shows a proposer as the author, its withdrawal, and the network
+// document with its object types.
+func TestReviewOfProposer(t *testing.T) {
+	body, _ := proto.Marshal(&raftv1.ChangeSet{Id: "chg_9", ProposerId: "prp_x", Origin: "ci: job 3",
+		DocumentHash: bytes.Repeat([]byte{0xab}, 32), DocumentTypes: []string{"dns", "routes"},
+		ExpiresMs: time.Now().Add(time.Hour).UnixMilli()})
+	ap, _ := proto.Marshal(&raftv1.Approval{ProposerId: "prp_x", Decision: raftv1.Approval_DECISION_REJECT})
+	d := admin.Decode(&apiv1.GetChangeSetResponse{ChangeSet: &signv1.Signed{Body: body},
+		Approvals: []*signv1.Signed{{Body: ap}}})
+	login := func(id string) string { return "login-of-" + id }
+	text := strings.Join(append(changeMeta(d, login, time.Now()), approvalLines(d, login)...), "\n")
+	for _, want := range []string{"By the proposer prp_x;", "network document abababababababab…, object types dns, routes",
+		"the proposer prp_x reject"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("the review has no %q:\n%s", want, text)
+		}
+	}
+	if strings.Contains(text, "login-of-") {
+		t.Errorf("a user as the author of a proposer document:\n%s", text)
+	}
+}

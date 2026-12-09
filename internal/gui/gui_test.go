@@ -1,6 +1,7 @@
 package gui
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -69,8 +70,10 @@ type fake struct {
 	noCredentials bool              // WhoAmI: the user has no credentials yet
 	refusedIdp    string            // WhoAmI: an IdP account, and oidc.local_credentials refused
 	creds         []admin.Credentials
-	idps          []*apiv1.Idp // release 0.21
-	olderServer   bool         // the server node is release 0.20: no OIDC, edge and access calls
+	idps          []*apiv1.Idp           // release 0.21
+	olderServer   bool                   // the server node is release 0.20: no OIDC, edge and access calls
+	managed       []*raftv1.ManagedScope // ConfigStatus (release 0.40, plan 43)
+	byProposer    bool                   // chg_1 is a document of the proposer ci-dns (plan 43 §9)
 }
 
 // older is the answer of a server node of release 0.20 to a newer call (admin.ErrOlderServer).
@@ -571,10 +574,15 @@ func (f *fake) ChangeSets(_ context.Context, state apiv1.ChangeSetState) ([]*api
 	if state == apiv1.ChangeSetState_CHANGE_SET_STATE_CONFLICT {
 		return f.conflicts(), nil
 	}
-	body, _ := proto.Marshal(&raftv1.ChangeSet{Id: "chg_1", AuthorUserId: "usr_bob", Origin: "claude",
+	cs := &raftv1.ChangeSet{Id: "chg_1", AuthorUserId: "usr_bob", Origin: "claude",
 		ExpiresMs: f.now().Add(time.Hour).UnixMilli(),
 		Operations: append([]*raftv1.Operation{admin.Op(&raftv1.SetDeviceState{DeviceId: "dev_laptop", State: "revoked"})},
-			opList(f.extraOp)...)})
+			opList(f.extraOp)...)}
+	if f.byProposer {
+		cs.AuthorUserId, cs.ProposerId, cs.Origin = "", fakeProposerID, "ci: pipeline 7"
+		cs.DocumentHash, cs.DocumentTypes = bytes.Repeat([]byte{0xab}, 32), []string{"dns"}
+	}
+	body, _ := proto.Marshal(cs)
 	g := &apiv1.GetChangeSetResponse{State: apiv1.ChangeSetState_CHANGE_SET_STATE_PROPOSED,
 		ChangeSet: &signv1.Signed{Body: body},
 		Effects: &apiv1.Effects{RiskClass: apiv1.RiskClass_RISK_CLASS_HIGH, ChangedHosts: []string{"laptop"},

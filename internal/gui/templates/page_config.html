@@ -1,0 +1,43 @@
+{{define "main"}}
+{{template "flash" .}}
+{{with .Page}}
+<h1>Configuration</h1>
+<p class="dim">The network document: a file in git that describes the policy, the groups, DNS and more
+(<code>magrathea config export</code>, <code>plan</code>, <code>propose</code>). Here: which object types the file manages,
+the last document of each type and its drift, and the proposers (CI jobs that propose documents).</p>
+<section class="panel" aria-labelledby="h-types"><h2 id="h-types">Object types</h2>
+<form method="post" action="{{base}}/config/managed" class="form">
+<div class="tablewrap"><table>
+<thead><tr><th scope="col">Type</th><th scope="col">Managed</th><th scope="col">Only the proposers</th><th scope="col">Last document</th><th scope="col">Drift</th></tr></thead>
+<tbody>{{range .Types}}<tr><td><code>{{.Type}}</code></td>
+<td><label><input type="checkbox" name="managed_{{.Type}}"{{if .Managed}} checked{{end}}><span class="sr"> {{.Type}} managed</span></label></td>
+<td><label><span class="sr">Only the proposers of {{.Type}}</span><input name="only_{{.Type}}" value="{{.Only}}" size="16" placeholder="each author"></label></td>
+<td>{{if .Revision}}revision {{.Revision}}, <code>{{.Hash}}</code>{{with .Origin}}, from "{{.}}" (not verified){{end}}{{else}}-{{end}}</td>
+<td>{{if .Drifted}}<strong>drifted</strong>{{range .Lines}}<br>{{.}}{{end}}{{range .Drifts}}<br><span class="small dim">{{.}}</span>{{end}}{{else if .Revision}}none{{else}}-{{end}}</td></tr>{{end}}</tbody>
+</table></div>
+<p class="small dim">In a managed object type, only a change set of a network document changes it. Each other change waits,
+and only break-glass applies it. With proposers: only their documents. Events (a revocation, an enrollment) stay possible
+and show as drift. A change of the managed scopes is critical.</p>
+<div class="buttons"><button type="submit">Review</button></div>
+</form>
+</section>
+<section class="panel" aria-labelledby="h-proposers"><h2 id="h-proposers">Proposers</h2>
+{{if .Proposers}}<div class="tablewrap"><table>
+<thead><tr><th scope="col">Name</th><th scope="col">ID</th><th scope="col">Object types</th><th scope="col">State</th><th scope="col">Made by</th><th scope="col"><span class="sr">Actions</span></th></tr></thead>
+<tbody>{{range .Proposers}}<tr><td>{{.Name}}</td><td><code>{{.ID}}</code></td><td>{{.Types}}</td><td>{{.State}}</td><td>{{.CreatedBy}}</td>
+<td>{{if .Active}}<form method="post" action="{{base}}/config/proposers/{{.ID}}/revoke" class="inline"><button type="submit" class="danger">Revoke</button></form>{{end}}</td></tr>{{end}}</tbody>
+</table></div>{{else}}<p>No proposers.</p>{{end}}
+<h3>Create a proposer</h3>
+<form method="post" action="{{base}}/config/proposers" class="form">
+<label>Name (a DNS label) <input name="name" required maxlength="63"></label>
+<fieldset><legend>Object types that it proposes</legend>
+{{range .AllTypes}}<label class="inline"><input type="checkbox" name="types" value="{{.}}"> {{.}}</label> {{end}}
+</fieldset>
+<label>Days until it ends (at most 365) <input name="days" inputmode="numeric" value="{{.Days}}"></label>
+<p class="small dim">A proposer can only propose network documents of its types; a human approves each one. The token is
+shown one time after the review. It needs the agent of this device (the fingerprint of the network).</p>
+<div class="buttons"><button type="submit">Review</button></div>
+</form>
+</section>
+{{end}}
+{{end}}

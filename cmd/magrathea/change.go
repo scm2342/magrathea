@@ -21,6 +21,7 @@ import (
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/admin"
 	"github.com/scm2342/magrathea/internal/rootkey"
+	"github.com/scm2342/magrathea/internal/textsafe"
 	"golang.org/x/term"
 	"google.golang.org/protobuf/proto"
 )
@@ -74,6 +75,9 @@ func changeCommand() *command {
 							line := fmt.Sprintf("%s  %s  risk %-8s %d operations, %d approvals", cs.GetId(),
 								time.UnixMilli(cs.GetCreatedMs()).UTC().Format(time.RFC3339), admin.RiskName(g.GetEffects()),
 								len(cs.GetOperations()), len(g.GetApprovals()))
+							if p := cs.GetProposerId(); p != "" {
+								line += "  by the proposer " + p
+							}
 							if o := cs.GetOrigin(); o != "" {
 								line += fmt.Sprintf("  from %q (not verified)", o)
 							}
@@ -259,10 +263,11 @@ func showChangeSet(ctx context.Context, c *admin.Client, id string, stdout io.Wr
 	}
 	d := admin.Decode(g)
 	cs := d.CS
-	author := cs.GetAuthorUserId()
-	if author == "" { // plan 43 §6: a proposer (a CI job), not a user
-		author = "the proposer " + cs.GetProposerId()
+	var proposers []*apiv1.Proposer
+	if cs.GetProposerId() != "" {
+		proposers, _ = c.Proposers(ctx) // the name of the proposer and its maker; else the ID
 	}
+	author := textsafe.Clean(admin.AuthorText(cs, func(id string) string { return id }, proposers))
 	fmt.Fprintf(stdout, "Change set %s, %s, by %s, base revision %d, expires %s\n", cs.GetId(),
 		strings.ToLower(strings.TrimPrefix(g.GetState().String(), "CHANGE_SET_STATE_")), author,
 		cs.GetBaseRevision(), time.UnixMilli(cs.GetExpiresMs()).UTC().Format(time.RFC3339))
@@ -271,6 +276,9 @@ func showChangeSet(ctx context.Context, c *admin.Client, id string, stdout io.Wr
 	fmt.Fprintf(stdout, "Hash: %x\n", h)
 	if o := cs.GetOrigin(); o != "" {
 		fmt.Fprintf(stdout, "Origin: %q (set by the client, not verified)\n", o)
+	}
+	if t := admin.DocumentText(cs); t != "" {
+		fmt.Fprintf(stdout, "Document: %s\n", t)
 	}
 	fmt.Fprintln(stdout, "Operations:")
 	names := c.Names(ctx) // release 0.28: "name (ID)" in the operations
@@ -284,7 +292,8 @@ func showChangeSet(ctx context.Context, c *admin.Client, id string, stdout io.Wr
 	}
 	fmt.Fprintln(stdout, "Approvals:")
 	for _, ap := range d.Approvals {
-		fmt.Fprintf(stdout, "  %s %s at %s\n", ap.GetUserId(),
+		fmt.Fprintf(stdout, "  %s %s at %s\n", textsafe.Clean(admin.ApproverText(ap, func(id string) string { return id },
+			proposers)),
 			strings.ToLower(strings.TrimPrefix(ap.GetDecision().String(), "DECISION_")),
 			time.UnixMilli(ap.GetTimeMs()).UTC().Format(time.RFC3339))
 	}

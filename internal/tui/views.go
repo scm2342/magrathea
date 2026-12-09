@@ -484,7 +484,7 @@ func (m *model) rows() []row {
 			if st, ok := riskStyle[risk]; ok {
 				riskSt = &st
 			}
-			r := row{item: d, cells: []string{d.CS.GetId(), riskText(risk), m.loginOf(d.CS.GetAuthorUserId()),
+			r := row{item: d, cells: []string{d.CS.GetId(), riskText(risk), textsafe.Clean(admin.AuthorText(d.CS, m.loginOf, nil)),
 				dash(d.CS.GetOrigin()), fmt.Sprint(len(d.CS.GetOperations())),
 				short(time.UnixMilli(d.CS.GetExpiresMs()).Sub(now)), mark},
 				styles:  []*lipgloss.Style{nil, riskSt, nil, nil, nil, nil, markSt},

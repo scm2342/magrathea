@@ -32,7 +32,9 @@ var adminTabs = []tabLink{
 	{Name: "Invitations", Path: "/invitations", Group: "People"}, // release 0.31 (plan 40 §3.5)
 	{Name: "Changes", Path: "/changes", Group: "Security"}, {Name: "Certificates", Path: "/certificates", Group: "Security"},
 	{Name: "Audit", Path: "/audit", Group: "Security"},
-	{Name: "Settings", Path: "/settings", Group: "Advanced"}, {Name: "Advanced", Path: "/advanced", Group: "Advanced"},
+	{Name: "Settings", Path: "/settings", Group: "Advanced"},
+	{Name: "Configuration", Path: "/config", Group: "Advanced"}, // release 0.40 (plan 43 §9)
+	{Name: "Advanced", Path: "/advanced", Group: "Advanced"},
 }
 
 func (s *Server) adminRoutes(mux *http.ServeMux) {
@@ -53,6 +55,7 @@ func (s *Server) adminRoutes(mux *http.ServeMux) {
 	s.networkRoutes(mux)
 	s.advancedRoutes(mux)
 	s.oidcRoutes(mux)
+	s.configRoutes(mux)
 }
 
 // lists is the data of the admin pages: the devices and the proposals always (for the badge), the rest for the

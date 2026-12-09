@@ -110,12 +110,12 @@ this start, and not after the GUI stopped (another app can not take the port and
 
 The layout: a navigation on the left with the groups "My device" (This device, Account), "Network"
 (Dashboard, Devices, Topology, Policy, DNS, Routes, Exit nodes), "People" (Users, Groups, Profiles and tokens),
-"Security" (Changes, Certificates, Audit) and "Advanced" (Settings, Advanced, Debug). The navigation shows only the
-pages of your roles. On a screen narrower than approximately 800 pixels, the navigation is a list above the page. The
-header shows the network, your login and roles, the end of the session and of the step-up ("no step-up" when there
-is none), and the badge with the work that waits: the pending devices and the proposals that wait for you. The
-colors follow the light or dark mode of the system. A state and a risk class show as a word and as a color. Each
-page has the link "Skip to the content" for the keyboard.
+"Security" (Changes, Certificates, Audit) and "Advanced" (Settings, Configuration, Advanced, Debug). The navigation
+shows only the pages of your roles. On a screen narrower than approximately 800 pixels, the navigation is a list above
+the page. The header shows the network, your login and roles, the end of the session and of the step-up ("no
+step-up" when there is none), and the badge with the work that waits: the pending devices and the proposals that
+wait for you. The colors follow the light or dark mode of the system. A state and a risk class show as a word and as
+a color. Each page has the link "Skip to the content" for the keyboard.
 
 The start page is the **Dashboard** for a user with the role `owner`, `admin`, `approver` or `viewer` and a session,
 else **This device**. The dashboard shows the counts (the proposals that wait for you, the pending devices, the
@@ -192,6 +192,10 @@ The pages:
     or remove an entry, as `magrathea admin setting set|clear`. "The effective settings of a device" shows the
     values of one device with their source and the conflicts, as `setting list -device` (refer to
     [Client settings](admin/client-settings.md)).
+  - **Configuration**: the object types of the network document with their managed scope, the last document and
+    its drift (as `magrathea config status`); "Review" sets the managed types (as `config manage`); the proposers
+    with "Create a proposer" and "Revoke" (as `magrathea admin proposer`; refer to
+    [The network configuration as a document](admin/config.md)).
 - **Debug** (for the read roles and the role `debugger`): the open debug sessions; for a debugger a
   query of each scope with its answer (for the scope state also the configuration that the server node compiled
   for the device); for an owner or admin the switch of the network and the debug session of a service device

@@ -24,6 +24,10 @@ state of the server nodes automatically; an older binary refuses a newer state.
   (critical): a managed object type changes only through a document of the type (with `-only`: of the listed
   proposers); another change set waits and only break-glass applies it. `config status` and the MCP tool
   `config_status` show the managed types.
+- The web GUI page "Configuration" (plan 43 step g): the managed scopes, the last network document of each type with
+  its drift, and the proposers (create, with the token one time; revoke). The pages of a managed type show "Managed by
+  a file". The review in the CLI, the TUI, the web GUI and the Android app shows a proposer as the author, and the
+  hash and the object types of a network document.
 - The debug grant (plan 47 step d, ADR-0077): an owner publishes the limits of the debug sessions of an admin
   (`magrathea admin document put -type debug-grant`: the longest session, the scopes, MCP, the pause after the end by
   the user, the end of an acceptance; high, only owners). A user accepts it on a device (`magrathea debug grant

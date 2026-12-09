@@ -583,7 +583,7 @@ At the implementation, plan 39 §4 gets two rows (the proposer; the managed scop
 | d | 0.40; done: the deletion rule in the state machine and `fsm.PreviewDocument`, `config_documents`, `fsm.Drift`, `ConfigService.Status`, the drift in `Plan`, `config status`, the MCP tool `config_status` | the deletion rule (§5.1), the state of the last documents, the drift report, `config status` | `TestDeletionRisk`, `TestConfigDrift` |
 | e | 0.40; done: operations 90 `CreateProposer` (critical) and 91 `RevokeProposer` (low), `ChangeSet.proposer_id`, `Approval.proposer_id` (the withdrawal), migration 68 (`change_sets.author_user_id` can be empty), the approval rule of §6.4 and the limit of 3 open proposals in the state machine, the authentication of a proposer with an allow-list of the five procedures, `GetProposal`, `Withdraw`, `ListProposers`, the rate limits, the token `MGP1:` (`ProposerToken`), `admin proposer create|list|revoke`, `config withdraw`, the environment variables of the token | the proposer: the operations, the token, the authentication, the approval rule, the limits, `admin proposer` | `TestProposerChangeSet`, `TestProposerFourEyes` (fsm), `TestProposerAPI` (admin) |
 | f | 0.40; done: operation 92 `SetManagedScopes` (critical, with its undo), the check in the state machine (a guard of the review: the change set waits, and only break-glass applies it), the managed types in `Status` and MCP, `config manage`, `unmanage`, the runbooks | the managed scopes, break-glass in a scope, `config manage` and `unmanage` | `TestManagedScopes` (fsm), `TestManagedScopesAPI` (admin) |
-| g | 0.40 | the frontends (§9) | the tests of the GUI and the TUI |
+| g | 0.40; done: the author as a user or a proposer (with its maker), the document hash and types in the review of the CLI, the TUI, the web GUI and the Android app; the web GUI page "Configuration" (the managed scopes, the last documents and the drift, the proposers: create with the token one time, revoke); the note "Managed by a file" on the pages of a managed type | the frontends (§9) | `TestConfigPage`, `TestConfigProposerCreate`, `TestChangesByProposer` (gui), `TestReviewOfProposer` (tui) |
 | h | 0.40 | the VM test `config`, the documentation, plan 39 | the VM test `config` |
 
 The steps a to d add no new trust path (IDEA-0034). Steps e and f add one each: before them, a security round (the
@@ -600,7 +600,9 @@ Defaults of the agent for step e (2026-12-09):
   its author anyway), and it counts as an admin inside its types (owner operations are refused).
 - The proposer key is Ed25519 from the seed of the token; its key ID is the ID of a device key (a key that a device
   has is refused).
-- The web GUI and the TUI show a change set of a proposer with its ID until step g.
+- Step g: the TUI and the Android app show a proposer by its ID (they do not read the list of the proposers); the
+  CLI and the web GUI show its name and its maker. The web GUI marks a managed type on the pages Policy, DNS,
+  Routes, Exit nodes, Groups, Profiles and tokens, Settings and Advanced.
 - Step f: a change set without a document in a managed type is not refused at once: it waits as a proposal with the
   guard of the review (as plan 50 §5), because break-glass approves a proposal; an APPLY with the approvals is
   refused with the reason. The scopes before the change count.

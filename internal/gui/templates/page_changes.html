@@ -15,6 +15,7 @@
   <details><summary>Review</summary>
   <div class="panel">
     {{if .Origin}}<p class="warn">From "{{.Origin}}" (set by the client, not verified).</p>{{end}}
+    {{if .Document}}<p>A {{.Document}}.</p>{{end}}
     <section class="review review-{{.Risk}}"><p class="risk">Review: risk {{.Risk}}</p>
     {{template "effects" .}}</section>
     <p><strong>Operations</strong></p>{{template "ops" .Ops}}

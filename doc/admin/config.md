@@ -122,7 +122,10 @@ magrathea config withdraw <change set ID>
   a high or critical change set of a proposer needs two different owners or admins when the network has two or more.
 - **The limits** on each server node: 60 calls of a proposer in an hour, of which 12 proposals; at most 3 open
   proposals of a proposer on one revision (then `-replace`).
-- The review in `magrathea change show` names the proposer as the author.
+- The review names the proposer as the author, with the user who made it, and the hash and the object types of the
+  document: `magrathea change show`, the TUI, the page Changes of the web GUI and the Android app.
+- In the web GUI, the page **Configuration** (group Advanced) lists the proposers, creates one (the result shows the
+  token one time, as a download) and revokes one. It needs the agent of the device, as the CLI.
 
 ## Managed scopes
 
@@ -140,6 +143,8 @@ magrathea config status                            # also the managed types
   the offline root applies it (`magrathea change approve -root-key <file> <ID>`, refer to
   [Changes and audit](changes.md)). Withdraw it with `magrathea change reject <ID>`.
 - With `-only`, only the documents of the listed proposers change the type: a document of a human waits too.
+- In the web GUI, the page **Configuration** sets the managed types (a check box for each type, and the names of the
+  proposers of `-only`). The pages of a managed type (for example DNS or Policy) show "Managed by a file".
 - Events stay possible in a managed type: a revocation, a removed user, an enrollment. They show as drift.
 - A managed scope makes a fast change in an incident slower (for example a change of the policy that stops an
   attack): a commit and a proposal, break-glass, or `config unmanage` (critical, four-eyes). The revocation of
@@ -154,7 +159,8 @@ magrathea config status                            # also the managed types
 `magrathea config status` shows, for each object type with an applied document, the revision, the origin and the
 hash of the last document, and the drift: the changes since the document that did not come from a document (a change
 in the CLI, the TUI, the web GUI or MCP, a rollback, or an event). It lists these changes and the revisions with their
-author and time. `config plan` shows the drift of the object types of the document too. A change in a frontend stays
+author and time. `config plan` shows the drift of the object types of the document too. The page Configuration of
+the web GUI shows the same table. A change in a frontend stays
 permitted; the drift only makes it visible.
 
 The MCP tools `export_config`, `plan_config` and `config_status` give the same results. `export_config` shows the

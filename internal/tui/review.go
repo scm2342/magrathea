@@ -102,11 +102,15 @@ func cleanAll(l []string) []string {
 // changeMeta are the author, the number of operations, the base revision, the end and the origin of a proposal.
 func changeMeta(d *admin.Decoded, login func(string) string, now time.Time) []string {
 	exp := time.UnixMilli(d.CS.GetExpiresMs())
-	out := []string{fmt.Sprintf("By %s; %s · base revision %d · expires %s (%s)", login(d.CS.GetAuthorUserId()),
+	out := []string{fmt.Sprintf("By %s; %s · base revision %d · expires %s (%s)",
+		textsafe.Clean(admin.AuthorText(d.CS, login, nil)),
 		plural(len(d.CS.GetOperations()), "operation", "operations"), d.CS.GetBaseRevision(),
 		exp.Local().Format(time.DateTime), short(exp.Sub(now)))}
 	if o := d.CS.GetOrigin(); o != "" {
 		out = append(out, stWarn.Render(fmt.Sprintf("from %q (set by the client, not verified)", textsafe.Clean(o))))
+	}
+	if t := admin.DocumentText(d.CS); t != "" {
+		out = append(out, "A "+t)
 	}
 	return out
 }
@@ -144,7 +148,7 @@ func approvalLines(d *admin.Decoded, login func(string) string) []string {
 		if decision != "approve" {
 			sign = stErr.Render("✗")
 		}
-		out = append(out, fmt.Sprintf("  %s %s %s at %s", sign, login(ap.GetUserId()), decision,
+		out = append(out, fmt.Sprintf("  %s %s %s at %s", sign, textsafe.Clean(admin.ApproverText(ap, login, nil)), decision,
 			time.UnixMilli(ap.GetTimeMs()).Local().Format(time.DateTime)))
 	}
 	return out

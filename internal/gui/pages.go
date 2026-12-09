@@ -139,6 +139,7 @@ type pageData struct {
 	Notice   string
 	Error    string
 	Warn     string // a warning after a redirect: the change needs a step outside the GUI
+	Managed  string // the object types of the page are managed by a file (plan 43 §9)
 	Cmd      string // the command of Warn, shown apart (a copy and no line break inside an option)
 	Refresh  bool   // gui.js updates the main part every 5 s
 	Page     any
@@ -275,6 +276,7 @@ func (s *Server) base(r *http.Request, tab, title string) *pageData {
 	}
 	if d.LoggedIn && canRead(who.GetRoles()) {
 		d.Tabs = append(d.Tabs, adminTabs...)
+		d.Managed = s.managedNote(r, tab)
 	}
 	if d.LoggedIn && (canRead(who.GetRoles()) || slices.Contains(who.GetRoles(), "debugger")) {
 		d.Tabs = append(d.Tabs, tabLink{Name: "Debug", Path: "/debug", Group: "Advanced"})

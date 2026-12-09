@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"fmt"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -45,6 +46,7 @@ type revisionRow struct {
 
 type changeRow struct {
 	ID, Risk, Author, Origin, Expires string
+	Document                          string // the network document of the change set (plan 43 §9)
 	Operations                        int
 	Waits                             bool
 	Lines, Warnings                   []string // the review
@@ -59,10 +61,12 @@ func (s *Server) changesPage(w http.ResponseWriter, r *http.Request) {
 	}
 	login := loginOf(l.users)
 	names := s.names(r) // release 0.28: "name (ID)" in the operations
+	proposers := s.proposersOf(r, l.changes)
 	v := &changesView{}
 	now := s.o.Now()
 	for _, c := range l.changes {
-		row := changeRow{ID: c.CS.GetId(), Risk: admin.RiskName(c.GetEffects()), Author: login(c.CS.GetAuthorUserId()),
+		row := changeRow{ID: c.CS.GetId(), Risk: admin.RiskName(c.GetEffects()),
+			Author: admin.AuthorText(c.CS, login, proposers), Document: admin.DocumentText(c.CS),
 			Origin: c.CS.GetOrigin(), Operations: len(c.CS.GetOperations()), Waits: c.WaitsFor(d.Who.GetUserId()),
 			Expires: short(time.UnixMilli(c.CS.GetExpiresMs()).Sub(now))}
 		row.Lines, row.Warnings = reviewLines(c.GetEffects())
@@ -70,7 +74,7 @@ func (s *Server) changesPage(w http.ResponseWriter, r *http.Request) {
 			row.Ops = append(row.Ops, opView(o, names))
 		}
 		for _, ap := range c.Approvals {
-			row.Approvals = append(row.Approvals, fmt.Sprintf("%s %s at %s", login(ap.GetUserId()),
+			row.Approvals = append(row.Approvals, fmt.Sprintf("%s %s at %s", admin.ApproverText(ap, login, proposers),
 				strings.ToLower(strings.TrimPrefix(ap.GetDecision().String(), "DECISION_")),
 				time.UnixMilli(ap.GetTimeMs()).Local().Format(time.DateTime)))
 		}
@@ -141,6 +145,17 @@ func (s *Server) adminPage(w http.ResponseWriter, r *http.Request, page, title s
 	return d, l, true
 }
 
+// proposersOf are the proposers of the network when a change set of the list has one as its author (else nil: no
+// call). An error gives nil: the review shows the ID of the proposer.
+func (s *Server) proposersOf(r *http.Request, changes []*admin.Decoded) []*apiv1.Proposer {
+	if !slices.ContainsFunc(changes, func(c *admin.Decoded) bool { return c.CS.GetProposerId() != "" }) {
+		return nil
+	}
+	var ps []*apiv1.Proposer
+	_ = s.do(r, func(ctx context.Context) (err error) { ps, err = s.b.Proposers(ctx); return err })
+	return ps
+}
+
 func loginOf(users []*apiv1.User) func(string) string {
 	return func(id string) string {
 		for _, u := range users {
@@ -193,7 +208,7 @@ func (s *Server) decidePost(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, back, "You decided on "+id+" already.")
 		return
 	}
-	author := loginOf(users)(d.CS.GetAuthorUserId())
+	author := admin.AuthorText(d.CS, loginOf(users), s.proposersOf(r, []*admin.Decoded{d}))
 	title := "Approve change set " + id + " by " + author
 	if !approve {
 		title = "Reject change set " + id + " by " + author
@@ -214,6 +229,9 @@ func (s *Server) decidePost(w http.ResponseWriter, r *http.Request) {
 	}
 	if o := d.CS.GetOrigin(); o != "" {
 		rv.note = "From \"" + o + "\" (set by the client, not verified)."
+	}
+	if t := admin.DocumentText(d.CS); t != "" {
+		rv.note = strings.TrimSpace(rv.note + " A " + t + ".")
 	}
 	rv.run = func(ctx context.Context) (result, error) {
 		s.mu.Lock()

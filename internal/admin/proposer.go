@@ -256,3 +256,40 @@ func (c *Client) ProposerTargets(ctx context.Context) ([]byte, []*apiv1.Proposer
 
 // NetworkID is the network of the client.
 func (c *Client) NetworkID() string { return c.networkID }
+
+// AuthorText is the author of a change set for a review (plan 43 §9): the login of a user, or a proposer with its name
+// and the user who made it (proposers: the list of the network; nil or unknown: the ID).
+func AuthorText(cs *raftv1.ChangeSet, login func(string) string, proposers []*apiv1.Proposer) string {
+	id := cs.GetProposerId()
+	if id == "" {
+		return login(cs.GetAuthorUserId())
+	}
+	return ProposerText(id, proposers)
+}
+
+// ApproverText is the user of an approval, or the proposer of a withdrawal.
+func ApproverText(ap *raftv1.Approval, login func(string) string, proposers []*apiv1.Proposer) string {
+	if id := ap.GetProposerId(); id != "" {
+		return ProposerText(id, proposers)
+	}
+	return login(ap.GetUserId())
+}
+
+// ProposerText is "the proposer <name> (<ID>, made by <login>)", or with the ID only.
+func ProposerText(id string, proposers []*apiv1.Proposer) string {
+	for _, p := range proposers {
+		if p.GetId() == id {
+			return fmt.Sprintf("the proposer %s (%s, made by %s)", p.GetName(), id, p.GetCreatedBy())
+		}
+	}
+	return "the proposer " + id
+}
+
+// DocumentText is the network document of a change set ("": not a document): the hash and the object types.
+func DocumentText(cs *raftv1.ChangeSet) string {
+	h := cs.GetDocumentHash()
+	if len(h) == 0 {
+		return ""
+	}
+	return fmt.Sprintf("network document %x…, object types %s", h[:min(8, len(h))], strings.Join(cs.GetDocumentTypes(), ", "))
+}
