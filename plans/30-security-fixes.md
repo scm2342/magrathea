@@ -1732,7 +1732,8 @@ into 0.40 on `main` (§6). Decision by the agent (auto mode, SR-2026-12-09b), qu
 - [x] S-238 (low, P-DOC): the usage text of `admin document put` lacks the new types and `role:<role>`. Fix: the text.
   Done: the flags -type, -target and -valid of document put and the usage of magrathea admin name all types, role:<role>
   and the periods. Tests: TestDocumentPutUsage.
-- [ ] S-239 (low, P-DOC): `role.lapsed` comes also from the access review. Fix: the docs.
+- [x] S-239 (low, P-DOC): `role.lapsed` comes also from the access review. Fix: the docs. Done: doc/admin/webhooks.md:
+  role.lapsed also comes from the access review (the name with review).
 - [ ] S-240 (low, P-A): the token of a proposer has the overlay addresses first; a CI job outside the overlay waits.
   Fix: the underlay addresses first.
 - [ ] S-241 (low, P-RES): the 8 new gates of 0.40 and the hold of the device features have no test with the gate
