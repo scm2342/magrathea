@@ -1710,8 +1710,10 @@ into 0.40 on `main` (§6). Decision by the agent (auto mode, SR-2026-12-09b), qu
   promise the name and the maker. Fix: MCP shows the proposer; the docs say where the name is shown. Done:
   list_proposals of MCP has proposer_id; doc/admin/config.md says which frontend shows the name and which the ID. Tests:
   TestProposalsProposer.
-- [ ] S-232 (low, P-AUTHZ): the web GUI review of a new proposer has no types and expiry, and the review of the managed
-  scopes has no proposers of `-only`. Fix: the titles and notes.
+- [x] S-232 (low, P-AUTHZ): the web GUI review of a new proposer has no types and expiry, and the review of the managed
+  scopes has no proposers of `-only`. Fix: the titles and notes. Done: the web GUI review of a new proposer names its
+  object types and its end; the review of the managed scopes names the proposers of -only. Tests: TestConfigPage,
+  TestConfigProposerCreate.
 - [x] S-233 (low, P-I): `consent backup-key show` prints the recipient and the challenge without `textsafe`. Fix: clean
   the recipient; print only an age armor. Done: writeBackupKeys cleans the recipient with textsafe and prints the
   challenge only when it is one age armor. Tests: TestWriteBackupKeys.

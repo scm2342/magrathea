@@ -156,7 +156,8 @@ func (s *Server) configManaged(w http.ResponseWriter, r *http.Request) {
 			continue
 		}
 		sc := &raftv1.ManagedScope{Type: t}
-		for _, v := range splitComma(r.PostFormValue("only_" + t)) {
+		only := splitComma(r.PostFormValue("only_" + t))
+		for _, v := range only {
 			id, err := proposerID(v, ps, s.o.Now())
 			if err != nil {
 				fail(w, r, back, "Managed scopes: "+err.Error())
@@ -165,6 +166,9 @@ func (s *Server) configManaged(w http.ResponseWriter, r *http.Request) {
 			sc.ProposerIds = append(sc.ProposerIds, id)
 		}
 		op.Scopes = append(op.Scopes, sc)
+		if len(only) > 0 { // S-232: the review names the proposers of -only
+			t += " (only " + strings.Join(only, ", ") + ")"
+		}
 		names = append(names, t)
 	}
 	slices.SortFunc(op.Scopes, func(a, b *raftv1.ManagedScope) int { return strings.Compare(a.GetType(), b.GetType()) })
@@ -204,7 +208,9 @@ func (s *Server) proposerCreate(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	title := "Create the proposer " + name
+	// S-232: the review names the object types and the end (the token works only for them, until then).
+	title := "Create the proposer " + name + ": object types " + strings.Join(slices.Sorted(slices.Values(types)), ", ") +
+		", until " + s.o.Now().Add(time.Duration(days)*24*time.Hour).Format(time.DateOnly)
 	var fp []byte
 	var targets []*apiv1.ProposerTarget
 	var effects *apiv1.Effects

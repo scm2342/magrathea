@@ -63,14 +63,19 @@ func TestConfigPage(t *testing.T) {
 	if b := e.req("GET", "/routes", nil, nil).Body.String(); strings.Contains(b, "Managed by a file") {
 		t.Error("the routes page with the note, but routes is not managed")
 	}
-	e.apply(e.req("POST", "/config/managed", url.Values{"managed_routes": {"on"}, "managed_dns": {"on"},
-		"only_dns": {"ci-dns"}}, nil))
+	w := e.req("POST", "/config/managed", url.Values{"managed_routes": {"on"}, "managed_dns": {"on"},
+		"only_dns": {"ci-dns"}}, nil)
+	// S-232: the review names the proposers of -only.
+	if b := e.req("GET", w.Header().Get("Location"), nil, nil).Body.String(); !strings.Contains(b, "dns (only ci-dns)") {
+		t.Errorf("the review of the scopes without the proposers of -only:\n%s", b)
+	}
+	e.apply(w)
 	sc := e.f.lastOp().GetSetManagedScopes().GetScopes()
 	if len(sc) != 2 || sc[0].GetType() != "dns" || sc[0].GetProposerIds()[0] != fakeProposerID || sc[1].GetType() != "routes" ||
 		len(sc[1].GetProposerIds()) != 0 {
 		t.Fatalf("managed scopes: %v", e.f.lastOp())
 	}
-	w := e.req("POST", "/config/managed", url.Values{"managed_dns": {"on"}, "only_dns": {"nobody"}}, nil)
+	w = e.req("POST", "/config/managed", url.Values{"managed_dns": {"on"}, "only_dns": {"nobody"}}, nil)
 	if !strings.Contains(w.Header().Get("Location"), urlQuery(`no active proposer "nobody"`)) {
 		t.Errorf("an unknown proposer: %s", w.Header().Get("Location"))
 	}
@@ -88,6 +93,11 @@ func TestConfigProposerCreate(t *testing.T) {
 	e.f.session = true
 	w := e.req("POST", "/config/proposers", url.Values{"name": {"ci-net"}, "types": {"routes", "dns"}, "days": {"30"}}, nil)
 	loc := w.Header().Get("Location")
+	// S-232: the review names the object types and the end.
+	if b := e.req("GET", loc, nil, nil).Body.String(); !strings.Contains(b, "object types dns, routes") ||
+		!strings.Contains(b, "until "+e.f.now().Add(30*24*time.Hour).Format(time.DateOnly)) {
+		t.Errorf("the review of a new proposer without its types and end:\n%s", b)
+	}
 	e.apply(w)
 	op := e.f.lastOp().GetCreateProposer()
 	if op.GetName() != "ci-net" || strings.Join(op.GetTypes(), ",") != "dns,routes" ||
