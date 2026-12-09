@@ -4,6 +4,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
@@ -99,4 +100,54 @@ func TestConsentGatesClosed(t *testing.T) {
 	n := newAdminNet(t)
 	n.oldNode(featureDebugGrant)
 	wantReject(t, n.apply(n.grant(n.owner, n.owner.key, "doc_x", nil, "accept", n.now, 0)), "RECORD_GRANT needs release 0.40")
+}
+
+// TestGates040Closed (S-241, SR-2026-12-09b): while a node lacks a gate of plan 47 (release 0.40), the state machine
+// refuses the documents and the operations of the gate, with the reason; a node of 0.39.2 does not know them.
+func TestGates040Closed(t *testing.T) {
+	doc := func(typ, target string) *raftv1.Operation {
+		return &raftv1.Operation{Op: &raftv1.Operation_PutDocument{PutDocument: &raftv1.PutDocument{DocumentId: newID(t, ids.Document, time.Now()),
+			Type: typ, Title: "A document", Text: "The text.", Target: target, AcceptValidMs: 90 * 86400_000}}}
+	}
+	for gate, op := range map[string]*raftv1.Operation{
+		featureRoleAttestation:     doc(consent.TypeRole, "role:admin"),
+		featureAccessReview:        doc(consent.TypeAccessReview, "network"),
+		featureBreakGlassReason:    doc(consent.TypeBreakGlass, "network"),
+		featureApprovalAttestation: doc(consent.TypeDeviceApproval, "network"),
+		featureBackupKey:           doc(consent.TypeBackupKey, "network"),
+		featureCarrierGrant:        doc(consent.TypeCarrier, "network"),
+		featureLockedGrant:         doc(consent.TypeLockedSettings, "network"),
+	} {
+		t.Run(gate, func(t *testing.T) {
+			n := newAdminNet(t)
+			n.oldNode(gate)
+			wantPreviewReject(t, n, n.owner, []*raftv1.Operation{op}, "needs release 0.40")
+		})
+	}
+	t.Run("holder of a backup key", func(t *testing.T) {
+		n := newAdminNet(t)
+		n.oldNode(featureBackupKey)
+		wantPreviewReject(t, n, n.owner, ops(&raftv1.SetBackupKeyHolder{Recipient: "age1x", UserId: n.owner.user}), "needs release 0.40")
+	})
+}
+
+// TestDeviceGrantFeatureHold (S-241, question 384): the device features of the grants stay where they are until the
+// first document of their type: a network without a carrier document does not start the notice, even when all devices
+// report the feature; the first document starts it.
+func TestDeviceGrantFeatureHold(t *testing.T) {
+	n := newAdminNet(t)
+	n.enableAll()
+	hour := time.Hour.Milliseconds()
+	base := n.now - n.now%hour + hour
+	n.reportFeatures(n.owner.device, n.now, DeviceFeatureCarrier)
+	mustApply(t, n.apply(n.featureStep(n.f.node, base, DeviceFeatureCarrier)))
+	if p, _, _ := n.featurePhase(DeviceFeatureCarrier); p == "notice" || p == "enabled" {
+		t.Fatalf("without a carrier document: phase %s", p)
+	}
+	mustApply(t, n.apply(n.changeSetV2(n.owner, ops(&raftv1.PutDocument{DocumentId: newID(t, ids.Document, n.f.now),
+		Type: consent.TypeCarrier, Title: "Carrier", Text: "Our rule.", Target: "network"}), v2{stepUp: true})))
+	mustApply(t, n.apply(n.featureStep(n.f.node, base+hour, DeviceFeatureCarrier)))
+	if p, _, _ := n.featurePhase(DeviceFeatureCarrier); p != "notice" {
+		t.Fatalf("after the first carrier document: phase %s", p)
+	}
 }

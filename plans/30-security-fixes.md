@@ -1741,8 +1741,9 @@ into 0.40 on `main` (§6). Decision by the agent (auto mode, SR-2026-12-09b), qu
 - [x] S-240 (low, P-A): the token of a proposer has the overlay addresses first; a CI job outside the overlay waits.
   Fix: the underlay addresses first. Done: localv1.Target.overlay (GetIdentity sets it); the proposer token has the
   underlay endpoints first (tokenTargets). Tests: TestTokenTargets.
-- [ ] S-241 (low, P-RES): the 8 new gates of 0.40 and the hold of the device features have no test with the gate
-  closed. Fix: the tests (as `gates040_test.go`).
+- [x] S-241 (low, P-RES): the 8 new gates of 0.40 and the hold of the device features have no test with the gate closed.
+  Fix: the tests (as `gates040_test.go`). Done: TestGates040Closed (each gate of plan 47 closed: the documents and
+  SetBackupKeyHolder are refused with the reason) and TestDeviceGrantFeatureHold (question 384).
 - [ ] S-242 (low, P-A): the rate limits and the expiry of a proposer have no test. Fix: the tests.
 - Info: plan 39 does not have plan 47 steps e to g (updated in this round); VM tests of steps e to g partly missing
   (the unit tests through the API cover them); no full `check` since the last round (it runs before the release);
