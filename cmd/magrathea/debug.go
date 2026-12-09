@@ -59,6 +59,9 @@ func debugMain(fs *flag.FlagSet, x cmdIO) func() int {
 	socket := fs.String("socket", "", "agent socket `file` (default: the agent of magrathea up, else "+defaultSocket+")")
 	return func() int {
 		args := fs.Args()
+		if helpRequested(args) {
+			return showHelp(fs, x.stdout)
+		}
 		if len(args) > 0 && args[0] == "grant" {
 			return debugGrant(x, *socket, args[1:])
 		}

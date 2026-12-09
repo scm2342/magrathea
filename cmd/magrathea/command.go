@@ -277,6 +277,29 @@ func (c *command) exec(path string, args []string, x cmdIO) int {
 	return 2
 }
 
+// helpRequested reports whether the words that a command reads itself (after its subcommand word, for example
+// tunnel close -h) ask for the help: -h, -help or --help, before a "--".
+func helpRequested(args []string) bool {
+	for _, a := range args {
+		switch a {
+		case "--":
+			return false
+		case "-h", "-help", "--help":
+			return true
+		}
+	}
+	return false
+}
+
+// showHelp prints the help of the command of fs (printHelp) on w; for a command that reads its words itself.
+func showHelp(fs *flag.FlagSet, w io.Writer) int {
+	out := fs.Output()
+	fs.SetOutput(w)
+	fs.Usage()
+	fs.SetOutput(out)
+	return 0
+}
+
 // runs reports whether c or a command below it has a function; else c is only a word for the completion.
 func (c *command) runs() bool {
 	if c.setup != nil {

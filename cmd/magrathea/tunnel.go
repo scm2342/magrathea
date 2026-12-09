@@ -27,6 +27,10 @@ func tunnelMain(fs *flag.FlagSet, x cmdIO) func() int {
 	return func() int {
 		usage := func() int { fmt.Fprint(stderr, tunnelUsage); return 2 }
 		rest := fs.Args()
+		if helpRequested(rest) {
+			return showHelp(fs, stdout)
+		}
+		fs.Usage = func() {} // the re-parse below prints its own usage
 		if len(rest) == 0 || rest[0] != "close" {
 			return usage()
 		}

@@ -297,6 +297,33 @@ func TestHelp(t *testing.T) {
 	}
 }
 
+// TestHelpWords: -h after the words of a command that reads its words itself prints the help and does nothing
+// (no agent: the socket does not exist); another word with "-" after exit use is a usage error.
+func TestHelpWords(t *testing.T) {
+	sock := []string{"-socket", "/nonexistent/agent.sock"}
+	for _, c := range []struct {
+		args []string
+		want string
+	}{
+		{[]string{"exit", "use", "-h"}, "use <name>"},
+		{[]string{"tunnel", "close", "-h"}, "tunnel close"},
+		{[]string{"tunnel", "close", "laptop", "--help"}, "tunnel close"},
+		{[]string{"settings", "set", "-h"}, "settings set <key> <value>"},
+		{[]string{"debug", "on", "-h"}, "turn on a debug session"},
+		{[]string{"consent", "accept", "-h"}, "accept <document>"},
+	} {
+		var out, errb bytes.Buffer
+		args := append(append([]string{c.args[0]}, sock...), c.args[1:]...)
+		if code := run(args, &out, &errb); code != 0 || !strings.Contains(out.String(), c.want) || errb.Len() != 0 {
+			t.Errorf("%q: code %d, stdout %q, stderr %q", c.args, code, out.String(), errb.String())
+		}
+	}
+	var out, errb bytes.Buffer
+	if code := run([]string{"exit", "-socket", "/nonexistent/agent.sock", "use", "-x"}, &out, &errb); code != 2 {
+		t.Errorf("exit use -x: code %d, %q", code, errb.String())
+	}
+}
+
 // TestUsageErrors: a command without its arguments prints only its lines of the usage; an unknown command gets a
 // suggestion for a close name.
 func TestUsageErrors(t *testing.T) {
