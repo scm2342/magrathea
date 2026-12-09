@@ -119,6 +119,8 @@ magrathea admin review confirm bob             # high, only owners: bob keeps hi
 - After the period and the grace period, the roles of each entry that nobody confirmed in the period lapse (the
   state `review`), at the next step of the gate; not the role owner. Only a confirmation brings them back (not the
   attestation of the holder): the review is the control of the owners. The webhook event `role.lapsed`.
+- A confirmation needs the approval of a second owner or admin (high, four-eyes), but not when no other owner or admin
+  acts (for example, the review lapsed all admins of a network with one owner): then the owner confirms alone.
 - The user list (`magrathea admin user list`, the web GUI, the TUI, MCP) shows a role that does not act with its
   state: `admin (pending)`, `(lapsed)` or `(review)`.
 

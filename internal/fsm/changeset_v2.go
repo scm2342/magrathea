@@ -55,6 +55,24 @@ func admins(ctx context.Context, a *apply, networkID string) (int, error) {
 	return n, err
 }
 
+// actingAdmins returns the number of active users with the role owner or admin that acts (plan 47 §7).
+func actingAdmins(ctx context.Context, a *apply, networkID string) (int, error) {
+	var n int
+	err := a.tx.QueryRowContext(ctx, `SELECT count(DISTINCT u.id) FROM users u JOIN acting_roles r ON r.user_id = u.id
+		WHERE u.network_id = ? AND u.state = 'active' AND r.role IN ('owner', 'admin')`, networkID).Scan(&n)
+	return n, err
+}
+
+// onlyConfirmations reports whether the change set has only confirmations of an access review (operation 94).
+func onlyConfirmations(cs *raftv1.ChangeSet) bool {
+	for _, op := range cs.GetOperations() {
+		if op.GetConfirmAccessEntry() == nil {
+			return false
+		}
+	}
+	return len(cs.GetOperations()) > 0
+}
+
 // owners returns the number of active users with the role owner (the owner rule, plan 44 §3.2).
 func owners(ctx context.Context, a *apply, networkID string) (int, error) {
 	var n int
@@ -226,6 +244,17 @@ func settle(ctx context.Context, a *apply, in *csInput, recorded, fresh []approv
 	fe, err := fourEyesBefore(ctx, a, in.net.id, in.author, all)
 	if err != nil {
 		return settleWaiting, nil, err
+	}
+	// S-217 (SR-2026-12-09b): the confirmations of an access review need no second approver when no other owner or
+	// admin acts (the review lapsed them): else only break-glass could bring the roles back.
+	if fe.required && onlyConfirmations(in.cs) {
+		n, err := actingAdmins(ctx, a, in.net.id)
+		if err != nil {
+			return settleWaiting, nil, err
+		}
+		if n < 2 {
+			fe.required = false
+		}
 	}
 	second, err := ownerRule(ctx, a, in.net.id, in.cs.GetOperations()) // plan 44 §3.2: the state before the change
 	if err != nil {

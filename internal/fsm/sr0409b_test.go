@@ -139,3 +139,32 @@ func TestS218RequiredLater(t *testing.T) {
 		t.Fatalf("after the grace period: %q %v", state, err)
 	}
 }
+
+// TestS217ConfirmAlone: after the lapse of a review, the only owner confirms an admin alone (no other owner or admin
+// acts, so a second approver can not come).
+func TestS217ConfirmAlone(t *testing.T) {
+	n := newAdminNet(t)
+	n.enableAll()
+	carol := n.addUser("carol", "admin")
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(&raftv1.SetUserState{UserId: n.owner.user, State: "active"},
+		&raftv1.SetUserState{UserId: carol.user, State: "active"}), nil)))
+	day, hour := int64(86400_000), int64(3600_000)
+	id := newID(t, ids.Document, n.f.now)
+	if st := n.approveAll(ops(&raftv1.PutDocument{DocumentId: id, Type: consent.TypeAccessReview, Title: "Review",
+		Target: "network", Required: true, AcceptValidMs: 30 * day, GraceMs: day}), carol); st != "applied" {
+		t.Fatalf("the review: %s", st)
+	}
+	n.now = n.now - n.now%hour + 32*day
+	mustApply(t, n.apply(n.consentStep(n.now)))
+	if r := n.actingRoles(carol); len(r) != 0 {
+		t.Fatalf("carol did not lapse: %v", r)
+	}
+	confirm := ops(&raftv1.ConfirmAccessEntry{DocumentId: id, Hash: n.docHash(id), UserId: carol.user, Roles: []string{"admin"}})
+	if st := n.approveAll(confirm); st != "applied" {
+		t.Fatalf("the confirmation of the only owner: %s", st)
+	}
+	// Another high change still needs the second approver (carol acts again).
+	if st := n.approveAll(ops(&raftv1.SetUserState{UserId: carol.user, State: "disabled"})); st != "proposed" {
+		t.Fatalf("four-eyes after the confirmation: %s", st)
+	}
+}

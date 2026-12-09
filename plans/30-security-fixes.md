@@ -1636,10 +1636,12 @@ into 0.40 on `main` (§6). Decision by the agent (auto mode, SR-2026-12-09b), qu
   disabling of a pending or lapsed owner needs no second owner (S-148 again). Fix: `ownerOperation` reads `user_roles`
   (the roles that a user holds). Tests: a lapsed owner. Done: heldRoles in ownerOperation (SetUserRoles, SetUserState,
   RemoveUser). Tests: TestS216OwnerRuleHeldRoles.
-- [ ] S-217 (medium, P-RES, A5 or none): after the lapse of a review in a network with one owner and admins, the
-  confirmation of an entry (high) needs a second approver that acts, and there is none; without an offline root, no
-  high or critical change is possible. Fix: a change set of only `ConfirmAccessEntry` of an owner needs no second
-  approver when no other owner or admin acts; the docs say it. Tests: one owner, one lapsed admin.
+- [x] S-217 (medium, P-RES, A5 or none): after the lapse of a review in a network with one owner and admins, the
+  confirmation of an entry (high) needs a second approver that acts, and there is none; without an offline root, no high
+  or critical change is possible. Fix: a change set of only `ConfirmAccessEntry` of an owner needs no second approver
+  when no other owner or admin acts; the docs say it. Tests: one owner, one lapsed admin. Done: settle: a change set of
+  only ConfirmAccessEntry needs no second approver when fewer than two owners or admins act (actingAdmins);
+  doc/admin/consent.md. Tests: TestS217ConfirmAlone.
 - [x] S-218 (medium, P-OPS, A5): the grace period of a role attestation and the periods of an access review count from
   the publication and the creation, also when the document becomes required later: the next step lapses at once. Fix:
   the time when a document became required (`documents.required_ms`); the grace period and the first period count from
