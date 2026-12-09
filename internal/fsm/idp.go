@@ -215,6 +215,18 @@ func (c *changeSet) keepSealed(ctx context.Context, o *raftv1.PutIdp) (*raftv1.P
 	} else if !open {
 		return nil, reject("keep_sealed needs release 0.40 on all server nodes")
 	}
+	// S-207 (SR-2026-12-09): a kept secret only for the same issuer and the same transport: else the credential nodes
+	// would send the secret of the old IdP to new endpoints.
+	var issuer string
+	var insecure bool
+	err := c.tx.QueryRowContext(ctx, `SELECT issuer, insecure_http FROM idps WHERE id = ? AND network_id = ?`, o.GetId(),
+		c.net.id).Scan(&issuer, &insecure)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return nil, err
+	}
+	if err == nil && (issuer != o.GetIssuer() || insecure != o.GetInsecureHttp()) {
+		return nil, reject("keep_sealed with another issuer (or insecure_http): give the client secret again (-secret)")
+	}
 	out := proto.Clone(o).(*raftv1.PutIdp)
 	for _, cl := range out.GetClients() {
 		if !cl.GetKeepSealed() {
@@ -223,7 +235,7 @@ func (c *changeSet) keepSealed(ctx context.Context, o *raftv1.PutIdp) (*raftv1.P
 		if len(cl.GetSealedSecret()) != 0 {
 			return nil, reject("client %s: keep_sealed and a new sealed secret", cl.GetKind())
 		}
-		err := c.tx.QueryRowContext(ctx, `SELECT secret FROM idp_clients WHERE idp_id = ? AND kind = ? AND auth = 'secret'
+		err = c.tx.QueryRowContext(ctx, `SELECT secret FROM idp_clients WHERE idp_id = ? AND kind = ? AND auth = 'secret'
 			AND secret IS NOT NULL`, o.GetId(), cl.GetKind()).Scan(&cl.SealedSecret)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, reject("client %s: no sealed secret to keep (set it with -secret)", cl.GetKind())

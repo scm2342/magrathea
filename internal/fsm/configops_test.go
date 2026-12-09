@@ -60,6 +60,11 @@ func TestKeepSealed(t *testing.T) {
 	}
 	wantReject(t, n.apply(put(&raftv1.IdpClient{Kind: "web", ClientId: "mg", Auth: "secret", KeepSealed: true,
 		SealedSecret: []byte("sealed-2")}, true)), "keep_sealed")
+	// S-207 (SR-2026-12-09): no secret for another issuer (the credential nodes would send it to the new endpoints).
+	moved := n.changeSetV2(n.owner, ops(&raftv1.PutIdp{Id: id, Name: "corp", Issuer: "https://idp.attacker.example",
+		KeyClaim: "sub", LoginClaim: "preferred_username", Coupling: "account", Clients: []*raftv1.IdpClient{{Kind: "web",
+			ClientId: "mg-2", Auth: "secret", KeepSealed: true}}}), v2{stepUp: true, effects: noPreview})
+	wantReject(t, n.apply(moved), "another issuer")
 }
 
 // noPreview is a placeholder of the effects for a change set that the state machine refuses before the effects.

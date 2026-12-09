@@ -1587,8 +1587,8 @@ minor release (§6). Decision by the agent (auto mode, SR-2026-12-09), question 
   each operation that the deletion rule counts is medium by itself, so a rejection of medium needs the step-up
   already; the rule changes only medium to high, and the rejection threshold is medium. Tests:
   `TestRejectDocumentStepUp` (a regression test).
-- [ ] S-207 (low, P-I, A5): `keep_sealed` keeps the client secret when the issuer of the IdP changes. Fix: refused for
-  another issuer. Tests: fsm.
+- [x] S-207 (low, P-I, A5): `keep_sealed` keeps the client secret when the issuer of the IdP changes. Fix: refused for
+  another issuer. Tests: fsm. Done: `keepSealed` refuses another issuer or `insecure_http`. Tests: `TestKeepSealed`.
 - [ ] S-208 (low, P-I, A6): the time of the acceptances of an access request is the time of the body, without a bound.
   Fix: the time of the request record. Tests: fsm.
 - [ ] S-209 (low, P-OPS, A6): the object types of a plan and of the drift go to the terminal and to MCP without the
