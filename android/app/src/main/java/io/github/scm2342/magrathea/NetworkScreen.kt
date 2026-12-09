@@ -60,14 +60,6 @@ fun NetworkTab(model: AppModel) {
                 }
             }
         }
-        tunnels.firstOrNull { it.optString("name") == selected && selected.isNotEmpty() }?.let { t ->
-            PathCard(s?.optString("deviceName") ?: "this device", t)
-            // Release 0.28: close the tunnel, so that it is built again (for example to leave a relay).
-            OutlinedButton(onClick = { model.reconnect(t.list("overlayAddresses").firstOrNull() ?: t.optString("name")) }) {
-                Text("Reconnect")
-            }
-        }
-        model.tunnelNotice?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
         SectionCard("Peers", Icons.Network) {
             val shown = tunnels.filter { filter == "all" || it.optString("path") == filter }
             when {
@@ -76,7 +68,19 @@ fun NetworkTab(model: AppModel) {
             }
             shown.forEachIndexed { i, t ->
                 if (i > 0) HorizontalDivider()
-                PeerRow(t, note(t)) { selected = if (selected == t.optString("name")) "" else t.optString("name") }
+                PeerRow(t, note(t)) {
+                    selected = if (selected == t.optString("name")) "" else t.optString("name")
+                    model.tunnelNotice = null
+                }
+                // The path of the selected peer, directly below it (in view after the tap).
+                if (selected.isNotEmpty() && t.optString("name") == selected) {
+                    PathCard(s?.optString("deviceName") ?: "this device", t)
+                    // Release 0.28: close the tunnel, so that it is built again (for example to leave a relay).
+                    OutlinedButton(onClick = { model.reconnect(t.list("overlayAddresses").firstOrNull() ?: t.optString("name")) }) {
+                        Text("Reconnect")
+                    }
+                    model.tunnelNotice?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                }
             }
             if (shown.isNotEmpty()) {
                 Text("Tap a peer for its path.", style = MaterialTheme.typography.bodySmall,
