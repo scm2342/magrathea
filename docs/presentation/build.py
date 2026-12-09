@@ -13,7 +13,7 @@ from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.oxml.ns import qn
 from pptx.util import Emu, Inches, Pt
 
-DATE = "2026-12-08"
+DATE = "2026-12-09"
 FONT = "Liberation Sans"
 MONO = "Liberation Mono"
 
@@ -236,7 +236,7 @@ add_text(s, MARGIN, Inches(2.0), W - 2 * MARGIN, Inches(1.4), ["Magrathea"], siz
 add_text(s, MARGIN, Inches(3.3), W - 2 * MARGIN, Inches(1.0),
          ["A distributed management system for Nebula networks"], size=26, color=SAND, bullets=False)
 add_text(s, MARGIN, Inches(4.9), W - 2 * MARGIN, Inches(1.2),
-         ["Concept, plan and setup", f"Status: Phases 1 to 7, 8a and macOS (releases 0.2 to 0.39.2) – {DATE}"], size=18, color=WHITE, bullets=False)
+         ["Concept, plan and setup", f"Status: Phases 1 to 7, 8a and macOS (releases 0.2 to 0.40) – {DATE}"], size=18, color=WHITE, bullets=False)
 _slide_no += 1
 
 # 2 Problem
@@ -1757,6 +1757,24 @@ add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
     'Each fix with a failing test first; the upgrade test from 0.39.1 and 0.39.2',
 ], size=13)
 
+s = new_slide('Release 0.40: the network as a file, consent', 'plans 43, 47; ADR-0073, 0077, 0084')
+table(s, MARGIN, BODY_TOP, Inches(6.3), ["Part", 'Release 0.40'], [
+    ['Config', 'export, plan, propose: the network as one YAML file'],
+    ['Proposer', 'a CI job proposes; a human approves with a step-up'],
+    ['Managed', 'a type changes only through its file, or break-glass'],
+    ['Grants', 'debug grant; carrier grant and locks for each device'],
+    ['Attest', 'roles, access review, break-glass reason, codes, backup keys'],
+    ['NM', 'a sleep no longer turns the switch off (ADR-0084)'],
+], [1.5, 4.8], size=12, row_h=0.6, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: TEAL_LIGHT, 3: TEAL_LIGHT, 4: TEAL_LIGHT, 5: TEAL_LIGHT, 6: TEAL_LIGHT})
+add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
+    '!Security',
+    'SR-2026-12-09: 2 high, 13 medium, 11 low; SR-2026-12-09b: 16 medium, 12 low; all fixed in 0.40',
+    '!Gates',
+    'The new state rules act when all server nodes have 0.40; the device grants wait for their first document',
+    '!Tested',
+    'VM tests config, governance, nm-plugin, gateway-exit; the upgrade test from 0.39.2',
+], size=13)
+
 # 15 Roadmap
 s = new_slide("Roadmap", "plans/05")
 phases = [
@@ -1783,7 +1801,7 @@ for i, (n, name, desc) in enumerate(phases):
     box(s, x, yy, bw, bh, [f"Phase {n}" + (" ✓" if done else (" – next" if n == "8" else "")), name, desc],
         fill=fill, line=line, size=15)
 add_text(s, MARGIN, BODY_TOP + Inches(4.4), W - 2 * MARGIN, Inches(0.9), [
-    "Security (plan 30): 0.13, 0.14, 0.17.1, 0.18, 0.20, 0.23.1, 0.24, 0.25.1, 0.26, 0.30–0.38 ✓. 0.33 ✓ webhooks; 0.35 ✓ consent documents; 0.37 ✓ backups; 0.38 ✓ GitHub, approvals; 0.39 ✓ macOS; 0.39.2 ✓ SR-2026-12-08. Next: the soft release, then Windows (plan 52).",
+    "Security (plan 30): 0.13, 0.14, 0.17.1, 0.18, 0.20, 0.23.1, 0.24, 0.25.1, 0.26, 0.30–0.38 ✓. 0.33 ✓ webhooks; 0.35 ✓ consent documents; 0.37 ✓ backups; 0.38 ✓ GitHub, approvals; 0.39 ✓ macOS; 0.39.2 ✓ SR-2026-12-08; 0.40 ✓ config as a file, consent, SR-2026-12-09 and 09b. Next: the soft release, then Windows (plan 52).",
     "Later: MDM investigation (ADR-0018). Delayed until purchase: notarized macOS .pkg, signed MSI + winget, Google Play, iOS (ADR-0011)."],
     size=14, color=GREY, bullets=False)
 
@@ -1871,6 +1889,9 @@ rows = [
     ["0079", "Approval requirements as a ratchet", "Accepted"],
     ["0080", "macOS frameworks through purego", "Accepted"],
     ["0081", "macOS device keys as files", "Accepted"],
+    ["0082", "Windows tests in VMs from a Nix image", "Proposed"],
+    ["0083", "The security model of Windows", "Accepted"],
+    ["0084", "NM deactivation does not switch the agent", "Accepted"],
 ]
 ncol = 3
 per = (len(rows) + ncol - 1) // ncol
@@ -1895,17 +1916,17 @@ add_text(s, MARGIN, BODY_TOP, Inches(5.9), Inches(5.3), [
 ], size=15)
 add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.3), [
     "!All other questions are decided",
-    "417 of 418 questions: the decisions are in the plans and in ADR-0001 to ADR-0083.",
+    "424 of 425 questions on main: the decisions are in the plans and in ADR-0001 to ADR-0084.",
     "!Ideas",
     "41 ideas in ideas/ for a later time (ADR-0031); they do not change a decision.",
     "!Next",
-    "The soft release (plan 48): the install from the public channels (the security round is done: 0.39.2).",
+    "The soft release (plan 48): the install from the public channels (the security rounds of 0.40 are done).",
     "Then Windows as a device (plan 52, ADR-0082, ADR-0083).",
 ], size=15)
 
 # 18 Current state
 s = new_slide("Current state", DATE)
-box(s, MARGIN, BODY_TOP, Inches(3.9), Inches(1.0), ["Phases 1 to 7, 8a, macOS", "releases 0.2 to 0.39.2"],
+box(s, MARGIN, BODY_TOP, Inches(3.9), Inches(1.0), ["Phases 1 to 7, 8a, macOS", "releases 0.2 to 0.40"],
     fill=TEAL_LIGHT, line=TEAL, size=18)
 add_text(s, MARGIN, BODY_TOP + Inches(1.2), Inches(5.9), Inches(4.3), [
     "!Done",
@@ -1919,6 +1940,7 @@ add_text(s, MARGIN, BODY_TOP + Inches(1.2), Inches(5.9), Inches(4.3), [
     "0.33: the user switch, Forget network, webhooks, the minimal agent, polkit",
     "0.34–0.37: Linux packages, consent documents, NM plugin, backups; 0.38: GitHub, approvals; 0.39: macOS",
     "0.39.1: Raft without the pipeline; 0.39.2: the fixes of SR-2026-12-08 and of the field test",
+    "0.40: the network as a file, proposers, managed scopes; consent grants and attestations",
     "VM tests, an Android emulator, a browser; signed tarballs, APK and edge image",
 ], size=10)
 add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.4), [

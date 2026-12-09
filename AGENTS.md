@@ -51,7 +51,10 @@ the packages magrathea-server and magrathea-edge; plan 44, the automatic backups
 SR-2026-12-05b); release 0.38 (the hosting on GitHub; S-157, the credential key statement, ADR-0078; plan 50, the
 approval requirements, ADR-0079; the fixes of SR-2026-12-06); release 0.39 (macOS as a device, plan 51: the
 launchd daemon, the tray in the menu bar, no exit node; ADR-0080, ADR-0081); the patch release 0.39.1 (no pipeline in
-the Raft replication, question 409); the patch release 0.39.2 (all fixes of SR-2026-12-08, two bugs of the field test)**
+the Raft replication, question 409); the patch release 0.39.2 (all fixes of SR-2026-12-08, two bugs of the field test); release 0.40 (plan 43, the
+network configuration as a file: export, plan, propose, proposers, managed scopes, ADR-0073; plan 47 steps c to g:
+the generated documents, the debug grant, the carrier grant and the locked settings for each device, the attestations;
+ADR-0084, the NetworkManager plugin after a sleep; the fixes of SR-2026-12-09 and SR-2026-12-09b)**
 (Linux: CLI, TUI, web GUI and MCP; Android: the app in `android/` with the Go core in `mobile/`; macOS: a device).
 The exit tests of Phases 1 to 6 run on a real network and on phones.
 Next: the soft release (plan 48); then the other platforms of Phase 8 (8b FreeBSD; 8c Windows); the self-update

@@ -5,7 +5,7 @@ of the security reviews and their fixes are in [plan 30](plans/30-security-fixes
 [plan 05](plans/05-roadmap.md). There is no promise of compatibility before release 1.0. Each release migrates the
 state of the server nodes automatically; an older binary refuses a newer state.
 
-## Unreleased (0.40)
+## 0.40.0
 
 - The reason of a break-glass approval and the code of a device approval (plan 47 step g): with the attestation
   `break-glass`, required, a break-glass approval has the reason of the owner (`magrathea change approve -root-key
@@ -73,6 +73,14 @@ state of the server nodes automatically; an older binary refuses a newer state.
 - The fixes of the security round SR-2026-12-09: one server node can no longer end a staged rollout before its canary
   phase (the time of the state counts; in a quiet cluster the end can come up to 10 minutes later), nor sign another
   network document than the file of the admin, nor keep a debug grant that the user withdrew.
+- The fixes of the security round SR-2026-12-09b (all in the new features of this release): the carrier grant binds
+  the networks of each route; a pending or lapsed role can not act in the owner rule, the debug query or four-eyes;
+  a confirmation of the access review does not replace the attestation of a role; with a required `device-approval`,
+  an approved access request makes a pending device; the plan of a proposer has no device names and no logins;
+  `config propose -wait` of a proposer reads the state each minute (its own limit); a revoked proposer of `-only` no
+  longer locks the managed scopes (`config status` warns); the deletion of a group counts for the managed
+  memberships, exits and settings; the withdrawal of a device grant needs no node; the verification code of an
+  approval can be typed in lower case and without the dash; the proposer token has the underlay endpoints first.
 - An admin can end the debug session of each device (`magrathea admin debug session <device> off`); before, only the
   user ended the session of a device of a user.
 - A proposal can be removed: the author can withdraw the own proposal (`magrathea change reject <ID>`), and an owner
