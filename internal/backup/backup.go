@@ -16,6 +16,7 @@ import (
 	"path/filepath"
 
 	"filippo.io/age"
+	"filippo.io/age/armor"
 	backupv1 "github.com/scm2342/magrathea/gen/magrathea/backup/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/attest"
@@ -201,4 +202,29 @@ func Verify(ctx context.Context, b *backupv1.Backup, tmpDir string) (*manifest.C
 		return nil, fmt.Errorf("backup: %d of %d voters attested the checkpoint, a majority is necessary", agree, voters)
 	}
 	return chain, nil
+}
+
+// EncryptText encrypts a short text to one age X25519 recipient, armored (plan 47 §7.4: the challenge of a backup key;
+// the holder decrypts it with age -d).
+func EncryptText(text []byte, recipient string) ([]byte, error) {
+	r, err := age.ParseX25519Recipient(recipient)
+	if err != nil {
+		return nil, err
+	}
+	var out bytes.Buffer
+	a := armor.NewWriter(&out)
+	w, err := age.Encrypt(a, r)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := w.Write(text); err != nil {
+		return nil, err
+	}
+	if err := w.Close(); err != nil {
+		return nil, err
+	}
+	if err := a.Close(); err != nil {
+		return nil, err
+	}
+	return out.Bytes(), nil
 }

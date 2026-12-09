@@ -276,7 +276,7 @@ const featureApprovalAttestation = "check/approval-attestation"
 
 // networkAttestations are the attestations with one document for the network, and their gates (§7.3, §7.5).
 var networkAttestations = map[string]string{consent.TypeBreakGlass: featureBreakGlassReason,
-	consent.TypeDeviceApproval: featureApprovalAttestation}
+	consent.TypeDeviceApproval: featureApprovalAttestation, consent.TypeBackupKey: featureBackupKey}
 
 // checkNetworkAttestation checks the parts of PutDocument of the attestation break-glass or device-approval: the gate,
 // the target network, one document, no end.
@@ -287,7 +287,14 @@ func (c *changeSet) checkNetworkAttestation(ctx context.Context, o *raftv1.PutDo
 	} else if !open {
 		return reject("PutDocument: the attestation %s needs release 0.40 on all server nodes", t)
 	}
-	if o.GetTarget() != "network" || o.GetAcceptValidMs() != 0 || o.GetDisplayUntilMs() != 0 || o.GetDebugGrant() != nil {
+	valid := o.GetAcceptValidMs()
+	if t == consent.TypeBackupKey { // plan 47 §7.4: -valid is the period (30 to 365 days)
+		if valid != 0 && (valid < MinReviewPeriod.Milliseconds() || valid > MaxReviewPeriod.Milliseconds()) {
+			return reject("PutDocument: the period of the attestation backup-key is 30 to 365 days")
+		}
+		valid = 0
+	}
+	if o.GetTarget() != "network" || valid != 0 || o.GetDisplayUntilMs() != 0 || o.GetDebugGrant() != nil {
 		return reject("PutDocument: the attestation %s has the target network, no end and no limits", t)
 	}
 	var n int

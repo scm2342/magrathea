@@ -56,6 +56,18 @@ CREATE UNIQUE INDEX audit_events_seq ON audit_events (network_id, seq) WHERE seq
 -- index audit_events_time
 CREATE INDEX audit_events_time ON audit_events (network_id, time_ms);
 
+-- table backup_keys
+CREATE TABLE backup_keys (
+			network_id     TEXT NOT NULL REFERENCES networks (id),
+			recipient      TEXT NOT NULL,
+			holder_user_id TEXT REFERENCES users (id),
+			ciphertext     BLOB,
+			code_hash      BLOB,
+			challenge_ms   INTEGER NOT NULL DEFAULT 0,
+			attested_ms    INTEGER NOT NULL DEFAULT 0,
+			PRIMARY KEY (network_id, recipient)
+		) STRICT;
+
 -- table backup_records
 CREATE TABLE backup_records (
 			network_id       TEXT NOT NULL REFERENCES networks (id),

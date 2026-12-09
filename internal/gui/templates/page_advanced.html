@@ -199,7 +199,12 @@ ratchet), also when an older node joins later (plan 23).</p>
   <label>The age recipients (age1…, one per line; 1 to 8) <textarea name="recipients" rows="3">{{.Recipients}}</textarea></label>
   <button type="submit">Review</button>
 </form>
-{{if .Recipients}}<form method="post" action="{{base}}/advanced/backup"><p>A backup needs the role owner and a step-up.</p><button type="submit">Download a backup</button></form>{{end}}
+{{if .Recipients}}<form method="post" action="{{base}}/advanced/backup"><p>A backup needs the role owner and a step-up.</p><button type="submit">Download a backup</button></form>
+<form method="post" action="{{base}}/advanced/backup/holder" class="panel">
+  <label>The holder of a recipient key (it proves the key with a code; empty login: none) <input name="recipient" placeholder="age1…"></label>
+  <label>Login <input name="login"></label>
+  <button type="submit">Review</button>
+</form>{{end}}
 <h3>Automatic backups</h3>
 {{$lines := .BackupLines}}{{if index .Older "backups"}}<p class="dim">{{index .Older "backups"}}</p>{{else}}{{with .Backups}}
 <pre class="status">{{range $lines}}{{.}}

@@ -13,6 +13,8 @@ import (
 	"flag"
 	"fmt"
 	"slices"
+	"strings"
+	"time"
 
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
@@ -76,4 +78,84 @@ func adminReviewConfirm(noun, verb string) func(fs *flag.FlagSet, st *clientCtx,
 				Hash: d.GetHash(), UserId: users[i].GetId(), Roles: roles})))
 		}
 	}
+}
+
+// adminBackupKeyHolder is admin backup key-holder <recipient> <login or ->: the holder of a backup recipient (plan 47
+// §7.4; high, only owners; "-": none).
+func adminBackupKeyHolder(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
+	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
+		return func() error {
+			if fs.NArg() != 2 {
+				return errUsage
+			}
+			op := &raftv1.SetBackupKeyHolder{Recipient: fs.Arg(0)}
+			if fs.Arg(1) != "-" {
+				users, err := st.c.Users(st.ctx)
+				if err != nil {
+					return err
+				}
+				i := slices.IndexFunc(users, func(u *apiv1.User) bool { return u.GetLogin() == fs.Arg(1) })
+				if i < 0 {
+					return fmt.Errorf("no user %q", fs.Arg(1))
+				}
+				op.UserId = users[i].GetId()
+			}
+			return appliedTo(x.stdout)(st.c.Submit(st.ctx, admin.Op(op)))
+		}
+	}
+}
+
+// consentBackupKey is magrathea consent backup-key show | attest -recipient <r> -code <c> (plan 47 §7.4): the holder
+// of a backup recipient decrypts the challenge with the key (age -d) and enters the code (medium: the step-up).
+func consentBackupKey(c *admin.Client, x cmdIO, args []string) int {
+	fail := func(err error) int {
+		fmt.Fprintf(x.stderr, "magrathea consent backup-key: %v\n", err)
+		return 1
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	fs := flag.NewFlagSet("consent backup-key", flag.ContinueOnError)
+	fs.SetOutput(x.stderr)
+	recipient := fs.String("recipient", "", "attest: the age recipient (age1…)")
+	code := fs.String("code", "", "attest: the code that age -d printed")
+	if len(args) == 0 || fs.Parse(args[1:]) != nil || fs.NArg() != 0 {
+		fmt.Fprint(x.stderr, consentUsage)
+		return 2
+	}
+	switch args[0] {
+	case "show":
+		st, err := c.BackupStatus(ctx)
+		if err != nil {
+			return fail(err)
+		}
+		if len(st.GetKeys()) == 0 {
+			fmt.Fprintln(x.stdout, "No backup recipient has a holder.")
+		}
+		for _, k := range st.GetKeys() {
+			state := "attested " + time.UnixMilli(k.GetAttestedMs()).Local().Format(time.DateOnly)
+			if k.GetAttestedMs() == 0 {
+				state = "not attested"
+			}
+			if k.GetDue() {
+				state += ", due"
+			}
+			fmt.Fprintf(x.stdout, "%s  holder %s, %s\n", k.GetRecipient(), cleanLines(k.GetHolder()), state)
+			if len(k.GetChallenge()) > 0 {
+				fmt.Fprintf(x.stdout, "The challenge (save it, then: age -d -i <key file> <file>):\n%s\n", k.GetChallenge())
+			}
+		}
+		return 0
+	case "attest":
+		if *recipient == "" || *code == "" {
+			fmt.Fprint(x.stderr, consentUsage)
+			return 2
+		}
+		if err := appliedTo(x.stdout)(c.Submit(ctx, admin.Op(&raftv1.AttestBackupKey{Recipient: *recipient,
+			Code: strings.ToUpper(strings.TrimSpace(*code))}))); err != nil {
+			return fail(err)
+		}
+		return 0
+	}
+	fmt.Fprint(x.stderr, consentUsage)
+	return 2
 }

@@ -133,10 +133,10 @@ func (c *changeSet) putDocument(ctx context.Context, o *raftv1.PutDocument) erro
 	deviceGrant := isDeviceGrant(o.GetType()) // plan 47 §6.2, §6.3: a version for each device
 	role := o.GetType() == consent.TypeRole       // plan 47 §7.1
 	review := o.GetType() == consent.TypeAccessReview // plan 47 §7.2
-	_, breakGlass := networkAttestations[o.GetType()] // plan 47 §7.3, §7.5
+	_, breakGlass := networkAttestations[o.GetType()] // plan 47 §7.3, §7.4, §7.5
 	if !documentTypes[o.GetType()] && !grant && !deviceGrant && !role && !review && !breakGlass && !isNewType(o.GetType()) {
 		return reject("PutDocument: type %q (terms, announcement, guest, privacy, exit-notice, debug-grant, carrier, "+
-			"locked-settings, role, access-review, break-glass or device-approval)", o.GetType())
+			"locked-settings, role, access-review, break-glass, device-approval or backup-key)", o.GetType())
 	}
 	if err := c.checkNewTypes(ctx, o); err != nil {
 		return err

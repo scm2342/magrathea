@@ -36,6 +36,7 @@ func (s *Server) advancedRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /advanced/features/{action}", s.featureAction)
 	mux.HandleFunc("POST /advanced/lifecycle", s.lifecycleSet)
 	mux.HandleFunc("POST /advanced/backup/recipients", s.backupRecipients)
+	mux.HandleFunc("POST /advanced/backup/holder", s.backupHolder) // release 0.40 (plan 47 §7.4)
 	mux.HandleFunc("POST /advanced/backup", s.backupDownload)
 	mux.HandleFunc("POST /advanced/backup/target", s.backupTargetSet)                  // release 0.37 (plan 44)
 	mux.HandleFunc("POST /advanced/backup/target/{id}/{action}", s.backupTargetAction) // remove, cancel
@@ -780,6 +781,32 @@ func (s *Server) backupRecipients(w http.ResponseWriter, r *http.Request) {
 	s.change(w, r, back, "The recipients of the backups: "+strings.Join(rs, " "),
 		"Each holder of a recipient key can read the whole state, also the credentials (critical). Keep the keys offline.",
 		admin.Op(&raftv1.SetBackupRecipients{Recipients: rs}))
+}
+
+// backupHolder names the holder of a backup recipient (plan 47 §7.4; high, only owners).
+func (s *Server) backupHolder(w http.ResponseWriter, r *http.Request) {
+	const back = "/advanced"
+	recipient, login := strings.TrimSpace(r.PostFormValue("recipient")), strings.TrimSpace(r.PostFormValue("login"))
+	if recipient == "" {
+		fail(w, r, back, "The recipient (age1…); nothing changed.")
+		return
+	}
+	op := &raftv1.SetBackupKeyHolder{Recipient: recipient}
+	if login != "" {
+		var users []*apiv1.User
+		if err := s.do(r, func(ctx context.Context) (err error) { users, err = s.b.Users(ctx); return err }); err != nil {
+			fail(w, r, back, err.Error())
+			return
+		}
+		i := slices.IndexFunc(users, func(u *apiv1.User) bool { return u.GetLogin() == login })
+		if i < 0 {
+			fail(w, r, back, "No user "+login+"; nothing changed.")
+			return
+		}
+		op.UserId = users[i].GetId()
+	}
+	s.change(w, r, back, "The holder of the backup recipient "+recipient+": "+dash(login),
+		"The holder proves the key with a code that a node encrypts to it (magrathea consent backup-key).", admin.Op(op))
 }
 
 // webhookSet sets the webhook of the network (as magrathea admin webhook set; an owner, high).

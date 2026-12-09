@@ -515,7 +515,7 @@ different result during a rolling update:
 | d | 0.40 | the debug grant (ADR-0077): the limits, the acceptance with the device key, operation 54 for user devices, the checks of the agent, the notifications, the end and the pause | `internal/agent`; the VM test `debug-grant` |
 | e | 0.40; done: the types `carrier` and `locked-settings` with a version for each device (question 423), migration 69, the filter of the compiler and of the issuance, the bundle flags, the gate of the locks, the carrier grant of a new network, the agent copy and its view, `magrathea consent accept carrier`, the page "Grants of this device", the Android list | the carrier grant and the locked settings | `TestCarrierGrant`, `TestLockedGrant` (fsm), `TestRoutes` (server), `TestGrantView` (agent), `TestCarrierGrantPage` (gui); the VM test `gateway-exit` (extension) |
 | f | 0.40 (question 424); done: the attestation of a role (pending, lapsed, the view acting_roles, migration 70), the access review (the generated list, operation 94 ConfirmAccessEntry, the lapse once for each period, migration 71), the webhook event role.lapsed, `magrathea admin review show|confirm`, the page of the review, the states in the user list | the acceptance of a role and the access reviews | `TestRoleAttestation`, `TestAccessReview` (fsm), `TestReviewConfirm` (gui); the VM test `governance` (extension: a pending role) |
-| g | 0.40 (question 424) | the break-glass reason, the approval attestation, the key check of the backup recipients (after plan 44) | `internal/fsm`, `internal/server`; `consent-roles` |
+| g | 0.40 (question 424); done: §7.3 (the reason in the root approval), §7.5 (the code in ApproveDevice), §7.4 (the holders, BACKUP_KEY_CHALLENGE, AttestBackupKey; migration 72); tests `TestBreakGlassReason`, `TestApprovalAttestation`, `TestBackupKey`, `TestBackupKeyChallenge`, `TestEncryptText`, `TestApproveWithCode`; the VM test `governance` (break-glass with the reason) | the break-glass reason, the approval attestation, the key check of the backup recipients (after plan 44) | `internal/fsm`, `internal/server`; `consent-roles` |
 
 - The steps go in the order of the table. Step a comes first; the other steps need it. Step b can come in the same
   release as step a. Step g needs the recipients of plan 44 for §7.4; §7.3 and §7.5 do not.
@@ -691,8 +691,9 @@ Defaults of the agent for step g (2026-12-09):
   alert, no removal). Operation 96 `AttestBackupKey` (the recipient and the code; low; only its holder, with the
   step-up) records the attestation when the hash matches a challenge of the last 7 days. `magrathea consent
   backup-key show` prints the ciphertext (for `age -d`), `magrathea consent backup-key attest -recipient <r> -code
-  <c>`. A recipient without a current attestation is a warning in `magrathea admin backup status` and the web GUI,
-  and the metric `magrathea_backup_key_unattested`. Gate `check/backup-key`; migration 72.
+  <c>`. A recipient without a current attestation is a warning of the backup status (`magrathea admin backup show`, the
+  web GUI). Gate `check/backup-key`; migration 72. The holder needs a reading role (the challenge is in the backup
+  status).
 
 ## 13. Decided questions
 

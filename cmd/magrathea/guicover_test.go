@@ -24,7 +24,7 @@ var (
 		"device settings": "Advanced: New devices", "policy set": "Policy: Edit", "policy show": "Policy",
 		"rollout status": "Changes: Staged rollout", "rollout continue": "Changes: Continue to all hosts",
 		"audit list": "Audit", "audit retention": "Audit: the retention", "backup": "Advanced: Download a backup",
-		"backup recipients": "Advanced: Backup", "auth show": "Advanced: Authentication",
+		"backup recipients": "Advanced: Backup", "backup key-holder": "Advanced: Backup, the holder", "auth show": "Advanced: Authentication",
 		"auth methods": "Advanced: Authentication", "auth step-up-critical": "Advanced: Authentication",
 		"auth step-up-each-change": "Advanced: Authentication", "features list": "Advanced: Device features",
 		"features settings": "Advanced: Device features", "features hold": "Advanced: Device features",

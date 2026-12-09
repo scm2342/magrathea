@@ -4,6 +4,7 @@ package server
 
 import (
 	"context"
+	"crypto/rand"
 	"crypto/sha256"
 	"crypto/x509"
 	"database/sql"
@@ -488,4 +489,59 @@ func (s *Server) RequestBackup(ctx context.Context, userID string) error {
 		return err
 	}
 	return s.apply(ctx, entry)
+}
+
+// backupCodeAlphabet are the characters of a challenge code (no 0, O, 1, I: the holder types it).
+const backupCodeAlphabet = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+
+// BackupKeyChallenges makes a challenge for each backup recipient whose attestation is due (plan 47 §7.4): a random code
+// of 8 characters, encrypted to the recipient with age (armored), and its SHA-256 in BACKUP_KEY_CHALLENGE. The leader
+// calls it about each hour.
+func (s *Server) BackupKeyChallenges(ctx context.Context) error {
+	if on, err := fsm.FeatureOn(ctx, s.cfg.State, "cmd/60/1"); err != nil || !on {
+		return err
+	}
+	n, err := s.network(ctx)
+	if err != nil {
+		return err
+	}
+	due, err := fsm.BackupKeysToChallenge(ctx, s.cfg.State, n.id, s.cfg.Now().UnixMilli())
+	if err != nil {
+		return err
+	}
+	for _, r := range due {
+		code, err := randomCode(8)
+		if err != nil {
+			return err
+		}
+		ct, err := backup.EncryptText([]byte(code+"\n"), r)
+		if err != nil {
+			s.log.Warn("backup key challenge", "recipient", r, "error", err)
+			continue
+		}
+		h := sha256.Sum256([]byte(code))
+		entry, err := nodeCommand(s.signer, s.cfg.NodeID, raftv1.CommandType_COMMAND_TYPE_BACKUP_KEY_CHALLENGE,
+			&raftv1.BackupKeyChallenge{Recipient: r, Ciphertext: ct, CodeHash: h[:]})
+		if err != nil {
+			return err
+		}
+		if res, err := s.raftApply(ctx, entry); err != nil {
+			return err
+		} else if res.Rejected() {
+			s.log.Warn("backup key challenge refused", "recipient", r, "reason", res.Reason)
+		}
+	}
+	return nil
+}
+
+// randomCode is a random code of n characters of backupCodeAlphabet.
+func randomCode(n int) (string, error) {
+	b := make([]byte, n)
+	if _, err := rand.Read(b); err != nil {
+		return "", err
+	}
+	for i := range b {
+		b[i] = backupCodeAlphabet[int(b[i])%len(backupCodeAlphabet)]
+	}
+	return string(b), nil
 }

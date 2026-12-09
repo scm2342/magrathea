@@ -161,6 +161,10 @@ func (c *changeSet) operation(ctx context.Context, op *raftv1.Operation) error {
 		return c.setGroupDescription(ctx, o.SetGroupDescription)
 	case *raftv1.Operation_ConfirmAccessEntry: // release 0.40 (plan 47 §7.2)
 		return c.confirmAccessEntry(ctx, o.ConfirmAccessEntry)
+	case *raftv1.Operation_SetBackupKeyHolder: // release 0.40 (plan 47 §7.4)
+		return c.setBackupKeyHolder(ctx, o.SetBackupKeyHolder)
+	case *raftv1.Operation_AttestBackupKey:
+		return c.attestBackupKey(ctx, o.AttestBackupKey)
 	case *raftv1.Operation_CreateProposer: // release 0.40 (plan 43 §6.6)
 		return c.createProposer(ctx, o.CreateProposer)
 	case *raftv1.Operation_RevokeProposer:

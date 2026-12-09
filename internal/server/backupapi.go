@@ -5,7 +5,9 @@ package server
 
 import (
 	"context"
+	"fmt"
 	"strings"
+	"time"
 
 	"connectrpc.com/connect"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
@@ -52,6 +54,16 @@ func BackupStatus(ctx context.Context, q fsm.Querier, networkID string) (*apiv1.
 		WaitingMs: pol.WaitMs}
 	if resp.Recipients, err = fsm.BackupRecipients(ctx, q); err != nil {
 		return nil, err
+	}
+	// Plan 47 §7.4: the holders of the recipients; a due attestation is a warning (no recipient is removed).
+	if resp.Keys, err = fsm.BackupKeys(ctx, q, networkID, time.Now().UnixMilli()); err != nil {
+		return nil, err
+	}
+	for _, k := range resp.Keys {
+		if k.GetDue() {
+			resp.Warnings = append(resp.Warnings, fmt.Sprintf("the holder %s did not prove the key of the backup "+
+				"recipient %s in its period (magrathea consent backup-key attest)", k.GetHolder(), k.GetRecipient()))
+		}
 	}
 	targets, err := fsm.BackupTargets(ctx, q, networkID)
 	if err != nil {

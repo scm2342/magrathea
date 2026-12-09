@@ -83,6 +83,7 @@ enum CommandType {
   COMMAND_TYPE_REQUEST_BACKUP = 57; // release 0.37 (plan 44 §3.5): admin backup run, for the leader
   COMMAND_TYPE_RECORD_CREDENTIAL_KEY = 58; // release 0.38 (ADR-0078, S-157): the public credential key in the state
   COMMAND_TYPE_RECORD_GRANT = 59; // release 0.40 (plan 47 §6.1): the acceptance of a device grant, signed by the device
+  COMMAND_TYPE_BACKUP_KEY_CHALLENGE = 60; // release 0.40 (plan 47 §7.4): a code encrypted to a backup recipient
 }
 
 // A change set (plans/11, plans/16). Signed by the author (purpose "change-set").
@@ -267,6 +268,9 @@ message Operation {
     SetGroupDescription set_group_description = 93; // low: the description of a group (a document can change it)
     // Release 0.40 (plan 47 §7.2): an owner confirms an entry of the access review (high, only owners).
     ConfirmAccessEntry confirm_access_entry = 94;
+    // Release 0.40 (plan 47 §7.4): the holder of a backup recipient (high, only owners), and the proof of the holder.
+    SetBackupKeyHolder set_backup_key_holder = 95;
+    AttestBackupKey attest_backup_key = 96;
   }
 }
 
@@ -880,6 +884,26 @@ message DecideRuleMembership {
 message SetGroupDescription {
   string group_id = 1;
   string description = 2;
+}
+
+// SetBackupKeyHolder (plan 47 §7.4): the user who holds the key of a backup recipient (empty user: none).
+message SetBackupKeyHolder {
+  string recipient = 1; // an age recipient of the backups
+  string user_id = 2;
+}
+
+// AttestBackupKey (plan 47 §7.4): the holder decrypted the code of the last challenge with the key (age -d).
+message AttestBackupKey {
+  string recipient = 1;
+  string code = 2;
+}
+
+// BackupKeyChallenge (the payload of BACKUP_KEY_CHALLENGE, plan 47 §7.4): the leader made a random code and encrypted
+// it to the recipient (age, armored); the state keeps the ciphertext and the SHA-256 of the code.
+message BackupKeyChallenge {
+  string recipient = 1;
+  bytes ciphertext = 2;
+  bytes code_hash = 3;
 }
 
 // ConfirmAccessEntry (plan 47 §7.2): an owner confirms that the user keeps the roles for the current period of the

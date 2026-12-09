@@ -10,7 +10,9 @@ state of the server nodes automatically; an older binary refuses a newer state.
 - The reason of a break-glass approval and the code of a device approval (plan 47 step g): with the attestation
   `break-glass`, required, a break-glass approval has the reason of the owner (`magrathea change approve -root-key
   <file> -reason <text>`; in the alert and the audit log). With the attestation `device-approval`, required, the
-  approver types the verification code of the device (`magrathea admin device approve -code <code>`, the web GUI).
+  approver types the verification code of the device (`magrathea admin device approve -code <code>`, the web GUI). With
+  the attestation `backup-key`, required, the holder of each backup recipient proves the key in each period: a node
+  encrypts a code to the recipient, and the holder decrypts it with age and enters it (`magrathea consent backup-key`).
 - The attestation of a role and the access review (plan 47 step f): a holder attests the duties of a role
   (`-type role -target role:<role>`); when it is required, a new role is pending until the attestation, and a role
   without the attestation of a new version lapses. In the access review (`-type access-review`), an owner confirms

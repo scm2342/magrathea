@@ -39,6 +39,7 @@ var parityExceptions = map[string]string{
 	// Plan 47 §6.2, §6.3: only the version of one device has the content; it goes to the agent of that device
 	// (ListGrants), not to the admin API that MCP reads.
 	"Document.carrier":         "the version of one device: only its agent gets it",
+	"BackupKeyState.challenge": "the code encrypted to a backup key: for its holder (the CLI)",
 	"Document.locked_settings": "the version of one device: only its agent gets it",
 	// Sensitive (plan 22).
 	"IdpClientInfo.sealed_secret": "sensitive: the client secret, sealed to the credential key (has_secret only)",

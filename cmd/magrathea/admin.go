@@ -239,6 +239,9 @@ Commands (Phase 1; each change is a change set, signed with the key of this devi
   audit list [-since 24h]  the replicated audit events (the newest some seconds later)
   audit retention <days>   keep the audit events for this time (at least 30, default 365; less than 365: high)
   backup -out <file>       an encrypted backup of the state (an owner with a step-up; ADR-0046)
+  backup key-holder <age1...> <login|->
+                                      the holder of a backup recipient: proves the key with a code that a node
+                                      encrypts to it (with a required attestation backup-key; high, only owners)
   backup recipients <age1...> [...]
                            the age recipients of the backups (1 to 8; critical; two owners: a second owner)
   backup show              the automatic backups: the policy, the targets, the newest backups, the notices
@@ -462,6 +465,7 @@ func adminLeaves() []adminLeaf {
 		{path: "audit retention", setup: adminAuditRetention},
 		{path: "backup", setup: adminBackup},
 		{path: "backup recipients", setup: adminBackupRecipients},
+		{path: "backup key-holder", setup: adminBackupKeyHolder}, // release 0.40 (plan 47 §7.4)
 		{path: "backup show", setup: adminBackupShow},
 		{path: "backup policy", setup: adminBackupPolicy},
 		{path: "backup target set", setup: adminBackupTargetSet},

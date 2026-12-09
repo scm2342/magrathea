@@ -120,6 +120,17 @@ message GetBackupStatusResponse {
   repeated string recipients_previous = 7; // the recipients before the change that waits
   repeated BackupTargetStatus targets = 8;
   repeated string warnings = 9;
+  // Release 0.40 (plan 47 §7.4): the holders of the recipients and their attestations.
+  repeated BackupKeyState keys = 10;
+}
+
+message BackupKeyState {
+  string recipient = 1;
+  string holder = 2; // the login (empty: none)
+  int64 attested_ms = 3; // the last attestation (0: none)
+  bytes challenge = 4; // the code encrypted to the recipient (age, armored; empty: none)
+  int64 challenge_ms = 5;
+  bool due = 6; // the attestation is older than the period (the network requires it)
 }
 
 message GetApprovalsRequest {}

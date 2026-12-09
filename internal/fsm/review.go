@@ -87,7 +87,7 @@ func ownerOperation(ctx context.Context, a *apply, networkID string, op *raftv1.
 	case *raftv1.Operation_RetireDocument:
 		kind, err := documentKind(ctx, a.tx, v.RetireDocument.GetDocumentId())
 		return kind == consent.KindGrant || kind == consent.KindAttestation, err
-	case *raftv1.Operation_ConfirmAccessEntry: // plan 47 §7.2: the control of the owners
+	case *raftv1.Operation_ConfirmAccessEntry, *raftv1.Operation_SetBackupKeyHolder: // plan 47 §7.2, §7.4
 		return true, nil
 	// Plan 47 §3.5: an attestation off is a decision of the owners (else an admin turns off a control of the governance).
 	case *raftv1.Operation_SetDocumentRequired:
@@ -427,6 +427,10 @@ func (c *changeSet) operationsRisk(ops []*raftv1.Operation) Risk {
 			}
 		case *raftv1.Operation_ConfirmAccessEntry:
 			r = RiskHigh // plan 47 §7.2: high, only owners
+		case *raftv1.Operation_SetBackupKeyHolder:
+			r = RiskHigh // plan 47 §7.4: only owners
+		case *raftv1.Operation_AttestBackupKey:
+			r = RiskMedium // plan 47 §7.4: the holder, with the step-up
 		case *raftv1.Operation_SetDocumentRequired:
 			r = RiskHigh
 			if !v.SetDocumentRequired.GetRequired() && c.documentAttestation(v.SetDocumentRequired.GetDocumentId()) {

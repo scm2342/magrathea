@@ -1305,6 +1305,19 @@ var stateMigrations = []Migration{
 	{Version: 71, Name: "access review periods", Up: execAll(
 		`ALTER TABLE documents ADD COLUMN review_period INTEGER NOT NULL DEFAULT 0`,
 	)},
+	// Release 0.40 (plan 47 §7.4): the holder of each backup recipient, the last challenge and attestation.
+	{Version: 72, Name: "backup keys", Up: execAll(
+		`CREATE TABLE backup_keys (
+			network_id     TEXT NOT NULL REFERENCES networks (id),
+			recipient      TEXT NOT NULL,
+			holder_user_id TEXT REFERENCES users (id),
+			ciphertext     BLOB,
+			code_hash      BLOB,
+			challenge_ms   INTEGER NOT NULL DEFAULT 0,
+			attested_ms    INTEGER NOT NULL DEFAULT 0,
+			PRIMARY KEY (network_id, recipient)
+		) STRICT`,
+	)},
 }
 
 // looserCheck replaces the text of a CHECK in the schema of a table with a less strict CHECK (writable_schema).

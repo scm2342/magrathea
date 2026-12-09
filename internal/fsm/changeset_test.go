@@ -296,6 +296,10 @@ func ops(list ...any) []*raftv1.Operation {
 			op = &raftv1.Operation{Op: &raftv1.Operation_SetGroupDescription{SetGroupDescription: v}}
 		case *raftv1.ConfirmAccessEntry:
 			op = &raftv1.Operation{Op: &raftv1.Operation_ConfirmAccessEntry{ConfirmAccessEntry: v}}
+		case *raftv1.SetBackupKeyHolder:
+			op = &raftv1.Operation{Op: &raftv1.Operation_SetBackupKeyHolder{SetBackupKeyHolder: v}}
+		case *raftv1.AttestBackupKey:
+			op = &raftv1.Operation{Op: &raftv1.Operation_AttestBackupKey{AttestBackupKey: v}}
 		case *raftv1.CreateProposer:
 			op = &raftv1.Operation{Op: &raftv1.Operation_CreateProposer{CreateProposer: v}}
 		case *raftv1.RevokeProposer:

@@ -11,6 +11,8 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"errors"
+	"filippo.io/age"
+	"filippo.io/age/armor"
 	"fmt"
 	"io"
 	"log/slog"
@@ -34,8 +36,8 @@ import (
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/apiclient"
-	"github.com/scm2342/magrathea/internal/fsm"
 	"github.com/scm2342/magrathea/internal/consent"
+	"github.com/scm2342/magrathea/internal/fsm"
 	"github.com/scm2342/magrathea/internal/ids"
 	"github.com/scm2342/magrathea/internal/joindesc"
 	"github.com/scm2342/magrathea/internal/manifest"
@@ -792,6 +794,12 @@ func op(m proto.Message) *raftv1.Operation {
 		return &raftv1.Operation{Op: &raftv1.Operation_SetUserRoles{SetUserRoles: v}}
 	case *raftv1.SetPathReports:
 		return &raftv1.Operation{Op: &raftv1.Operation_SetPathReports{SetPathReports: v}}
+	case *raftv1.SetBackupKeyHolder:
+		return &raftv1.Operation{Op: &raftv1.Operation_SetBackupKeyHolder{SetBackupKeyHolder: v}}
+	case *raftv1.AttestBackupKey:
+		return &raftv1.Operation{Op: &raftv1.Operation_AttestBackupKey{AttestBackupKey: v}}
+	case *raftv1.PutDocument:
+		return &raftv1.Operation{Op: &raftv1.Operation_PutDocument{PutDocument: v}}
 	}
 	panic("operation")
 }
@@ -2195,4 +2203,45 @@ func (e *env) acceptCarrier(a *agent) {
 		return
 	}
 	e.t.Fatalf("device %s has no version of the carrier grant", a.id)
+}
+
+// TestBackupKeyChallenge (plan 47 §7.4): the leader encrypts a code to each recipient whose attestation is due, and
+// the holder decrypts it with the key and attests through the API.
+func TestBackupKeyChallenge(t *testing.T) {
+	e := newEnv(t, time.Second)
+	ctx := context.Background()
+	if err := e.srv.ReportVersion(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	laptop := e.enroll(e.net.OwnerToken, "laptop")
+	var user string
+	if err := e.state.QueryRow(`SELECT owner_user_id FROM devices WHERE id = ?`, laptop.id).Scan(&user); err != nil {
+		t.Fatal(err)
+	}
+	key, _ := age.GenerateX25519Identity()
+	r := key.Recipient().String()
+	if res := e.changeSet(laptop, op(&raftv1.SetBackupRecipients{Recipients: []string{r}}),
+		op(&raftv1.SetBackupKeyHolder{Recipient: r, UserId: user}),
+		op(&raftv1.PutDocument{DocumentId: mustID(ids.Document), Type: consent.TypeBackupKey, Title: "Backup keys",
+			Text: "I keep the key offline.", Target: "network", Required: true})); res.Rejected() {
+		t.Fatal(res.Reason)
+	}
+	if err := e.srv.BackupKeyChallenges(ctx); err != nil {
+		t.Fatal(err)
+	}
+	st, err := BackupStatus(ctx, e.state, e.net.NetworkID)
+	if err != nil || len(st.GetKeys()) != 1 || len(st.GetKeys()[0].GetChallenge()) == 0 || !st.GetKeys()[0].GetDue() {
+		t.Fatalf("the status: %v %v", st.GetKeys(), err)
+	}
+	dr, err := age.Decrypt(armor.NewReader(bytes.NewReader(st.GetKeys()[0].GetChallenge())), key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	code, _ := io.ReadAll(dr)
+	if res := e.changeSet(laptop, op(&raftv1.AttestBackupKey{Recipient: r, Code: strings.TrimSpace(string(code))})); res.Rejected() {
+		t.Fatal(res.Reason)
+	}
+	if st, _ := BackupStatus(ctx, e.state, e.net.NetworkID); st.GetKeys()[0].GetDue() || len(st.GetWarnings()) != 0 {
+		t.Fatalf("after the attestation: %v %v", st.GetKeys(), st.GetWarnings())
+	}
 }

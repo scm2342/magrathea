@@ -483,6 +483,16 @@ type BackupStatus struct {
 	RecipientsPrevious []string       `json:"recipients_before,omitempty"`
 	Targets            []BackupTarget `json:"targets"`
 	Warnings           []string       `json:"warnings,omitempty"`
+	Keys               []BackupKey    `json:"keys,omitempty"` // release 0.40 (plan 47 §7.4)
+}
+
+// BackupKey is the holder of a backup recipient and its last proof (plan 47 §7.4); not the challenge (for its holder).
+type BackupKey struct {
+	Recipient   string `json:"recipient"`
+	Holder      string `json:"holder,omitempty"`
+	AttestedMs  string `json:"attested_ms,omitempty"`  // the time of the last proof
+	ChallengeMs string `json:"challenge_ms,omitempty"` // the time of the last challenge
+	Due         bool   `json:"due,omitempty"`
 }
 
 func backupRecord(r *apiv1.BackupRecordInfo) *BackupRecord {
@@ -515,6 +525,10 @@ func (t *tools) backupStatus(ctx context.Context, _ none) (BackupStatus, error) 
 			bt.Pending = admin.TargetLocation(p)
 		}
 		out.Targets = append(out.Targets, bt)
+	}
+	for _, k := range st.GetKeys() {
+		out.Keys = append(out.Keys, BackupKey{Recipient: k.GetRecipient(), Holder: k.GetHolder(),
+			AttestedMs: timeText(k.GetAttestedMs()), ChallengeMs: timeText(k.GetChallengeMs()), Due: k.GetDue()})
 	}
 	return out, nil
 }

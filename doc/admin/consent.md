@@ -22,6 +22,7 @@ There are five types of acknowledgements, all for users, three grants for device
 | `access-review` | The access review: Magrathea writes the list of the users with a role; in each period, an owner confirms each entry. Refer to [The access review](#the-access-review). |
 | `break-glass` | The reason of a break-glass approval: the text of the admin; required: a break-glass approval has the reason of the owner. Refer to [Break-glass and device approvals](#break-glass-and-device-approvals). |
 | `device-approval` | The approval of a device: "I compared the verification code with the person"; required: the approver types the code. Refer to [Break-glass and device approvals](#break-glass-and-device-approvals). |
+| `backup-key` | The holders of the backup keys: each holder proves the key of a backup recipient in each period (`-valid`, default 180 days). Refer to [The backup keys](#the-backup-keys). |
 
 The legal value of an acceptance is a question of your organization. Magrathea records who accepted which text
 (the hash) and when, and keeps the signed records.
@@ -139,6 +140,24 @@ magrathea admin device approve -code 12345678 tablet
   the web GUI. The state machine compares it with the code of the device. The TUI, the Android app and MCP have no
   field for it: they show the refusal; approve in the CLI or the web GUI.
 - Both have the target network, one document each, and no end. Off or retired: critical, only owners.
+
+## The backup keys
+
+```sh
+magrathea admin document put -type backup-key -title "Backup keys" -text-file keys.txt -required -valid 4320h
+magrathea admin backup key-holder age1… bob          # high, only owners ("-": no holder)
+magrathea consent backup-key show                    # bob: the challenge of his recipient
+age -d -i bob-backup.key challenge.age               # outside Magrathea: prints the code
+magrathea consent backup-key attest -recipient age1… -code ABCD2345    # medium (the step-up)
+```
+
+- An owner names a holder for each recipient of the backups (also on the page Advanced of the web GUI, "Backup").
+- When the attestation is required and the proof of a holder is older than the period, the leader encrypts a random
+  code of 8 characters to the recipient with age, about each hour; the challenge is valid for 7 days. The key never
+  comes to Magrathea. The holder needs a role that reads the network (the backup status).
+- A missing proof is a warning of the backup status (`magrathea admin backup show`, the web GUI). No recipient is
+  removed: a removal could lose the backups.
+- A server node knows the code: the control finds a lost key, not a compromised node.
 
 ## The documents that Magrathea writes
 

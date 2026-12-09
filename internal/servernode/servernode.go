@@ -959,6 +959,10 @@ func runOnce(ctx context.Context, dir string, o RunOptions) error {
 			if _, err := rt.srv.BackupStep(fctx); err != nil && ctx.Err() == nil {
 				log.Warn("backup targets", "error", err)
 			}
+			// The challenges of the backup keys (release 0.40, plan 47 §7.4).
+			if err := rt.srv.BackupKeyChallenges(fctx); err != nil && ctx.Err() == nil {
+				log.Warn("backup keys", "error", err)
+			}
 			fcancel()
 		}
 		// The refresher of the OIDC refresh tokens (release 0.21, plan 32 §2.6): one credential node, once a minute.

@@ -44,6 +44,9 @@ that you do not accept restricts your devices after its deadline: they reach onl
 The grants of this device (accepted by the device; your own password, polkit): <document> is carrier (this device
 carries the traffic of others as a gateway or an exit node) or locked-settings (the settings that the admin locks on
 this device), or the ID of such a document. The text names the roles or the locks of this device.
+  backup-key show                the backup recipients with a holder, and the challenge to decrypt (age -d)
+  backup-key attest -recipient <age1...> -code <code>
+                                 the holder proves the key of a backup recipient (the step-up)
 `
 
 func consentCommand() *command {
@@ -63,6 +66,13 @@ func consentMain(fs *flag.FlagSet, x cmdIO) func() int {
 		if fs.NArg() == 0 {
 			fmt.Fprint(x.stderr, consentUsage)
 			return 2
+		}
+		if fs.Arg(0) == "backup-key" { // plan 47 §7.4
+			c, err := openClient(*dir, *socket)
+			if err != nil {
+				return fail(err)
+			}
+			return consentBackupKey(c, x, fs.Args()[1:])
 		}
 		// The flags can also follow the command word and the document (S-121: magrathea consent accept <document>
 		// -hash <h>).

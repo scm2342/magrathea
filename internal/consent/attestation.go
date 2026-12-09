@@ -16,6 +16,8 @@ const (
 	TypeAccessReview = "access-review"
 	// TypeBreakGlass is the attestation of a break-glass approval (§7.3): the reason of the owner.
 	TypeBreakGlass = "break-glass"
+	// TypeBackupKey is the attestation of the holders of the backup keys (§7.4).
+	TypeBackupKey = "backup-key"
 	// TypeDeviceApproval is the attestation of the approval of a device (§7.5): the approver typed the code.
 	TypeDeviceApproval = "device-approval"
 	// MaxBreakGlassReason is the longest reason of a break-glass approval.
