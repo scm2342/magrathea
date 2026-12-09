@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"html"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
@@ -294,6 +295,21 @@ func TestAdvancedSections(t *testing.T) {
 	}
 	if h2, sections := strings.Count(b[first:], "<h2>"), strings.Count(b, `<details class="section"`); h2 != sections {
 		t.Errorf("%d headings, %d sections: each section folds", h2, sections)
+	}
+}
+
+// TestMessageBeforeAnchor: a page with an anchor (/advanced#approvals) gets the error or the notice in the query,
+// before the anchor; else the browser takes it as a part of the anchor, and the page does not show it.
+func TestMessageBeforeAnchor(t *testing.T) {
+	e := richEnv(t)
+	loc := e.req("POST", "/advanced/approvals", url.Values{"class": {"high"}, "approvers": {"9"}}, nil).Header().Get("Location")
+	if !strings.HasPrefix(loc, "/advanced?error=") || !strings.HasSuffix(loc, "#approvals") {
+		t.Errorf("the error of the approvals: %q", loc)
+	}
+	w := httptest.NewRecorder()
+	redirect(w, httptest.NewRequest("POST", "/x", nil), "/advanced#backup", "done")
+	if loc := w.Header().Get("Location"); loc != "/advanced?notice=done#backup" {
+		t.Errorf("the notice: %q", loc)
 	}
 }
 

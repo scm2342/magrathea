@@ -324,7 +324,7 @@ func (s *Server) startPage(w http.ResponseWriter, r *http.Request) {
 // redirect goes back to a page with a notice (POST, redirect, GET).
 func redirect(w http.ResponseWriter, r *http.Request, path, notice string) {
 	if notice != "" {
-		path += "?notice=" + urlQuery(notice)
+		path = withQuery(path, "notice="+urlQuery(notice))
 	}
 	http.Redirect(w, r, path, http.StatusSeeOther)
 }
@@ -332,12 +332,27 @@ func redirect(w http.ResponseWriter, r *http.Request, path, notice string) {
 // fail goes back to a page with an error: a refused form or an error of the node (the gallery review: a failure
 // is not a green notice).
 func fail(w http.ResponseWriter, r *http.Request, path, msg string) {
-	http.Redirect(w, r, path+"?error="+urlQuery(msg), http.StatusSeeOther)
+	http.Redirect(w, r, withQuery(path, "error="+urlQuery(msg)), http.StatusSeeOther)
 }
 
 // needRoot goes back to a page with the command of the offline root: a warning, the command apart.
 func needRoot(w http.ResponseWriter, r *http.Request, path, cmd string) {
-	http.Redirect(w, r, path+"?warn="+urlQuery(rootNote)+"&cmd="+urlQuery(rootCmd(cmd)), http.StatusSeeOther)
+	http.Redirect(w, r, withQuery(path, "warn="+urlQuery(rootNote)+"&cmd="+urlQuery(rootCmd(cmd))), http.StatusSeeOther)
+}
+
+// withQuery adds the query q to path, before its anchor (/advanced#approvals): after the anchor, the browser takes
+// the query as a part of the anchor, and the page does not show the message.
+func withQuery(path, q string) string {
+	path, anchor, hasAnchor := strings.Cut(path, "#")
+	sep := "?"
+	if strings.Contains(path, "?") {
+		sep = "&"
+	}
+	path += sep + q
+	if hasAnchor {
+		path += "#" + anchor
+	}
+	return path
 }
 
 func urlQuery(s string) string { return template.URLQueryEscaper(s) }
