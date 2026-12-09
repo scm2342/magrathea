@@ -74,7 +74,7 @@ func configCommand() *command {
 					if *out == "" {
 						_, err = x.stdout.Write(r.GetDocument())
 					} else {
-						err = os.WriteFile(*out, r.GetDocument(), 0o600)
+						err = writePrivate(*out, r.GetDocument())
 					}
 					if err != nil {
 						return fail(x.stderr, err)
@@ -321,4 +321,22 @@ func gitCommit(file string) string {
 		commit += "+dirty"
 	}
 	return commit
+}
+
+// writePrivate writes data to the file with the mode 0600, also when the file exists with another mode (S-203): the
+// mode changes before the data comes.
+func writePrivate(path string, data []byte) error {
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
+	if err != nil {
+		return err
+	}
+	if err := f.Chmod(0o600); err != nil {
+		f.Close()
+		return err
+	}
+	if _, err := f.Write(data); err != nil {
+		f.Close()
+		return err
+	}
+	return f.Close()
 }
