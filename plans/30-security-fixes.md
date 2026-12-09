@@ -1489,3 +1489,99 @@ into 0.39.2 (question 411). The report stays in `.cache/security-round/SR-2026-1
   binary until `sudo magrathea install`), E-04 (dead keychain code after ADR-0081), E-05 (the key of the test account
   of level B), E-06 (the remarks of the last round are open; plan 14 and AGENTS.md about the long tests), E-07 (the
   defects of Raft and Nebula are not reported upstream; the guard of the Raft workaround is a log text).
+
+## The security round of 2026-12-09 (SR-2026-12-09; question 422)
+
+The tenth round with the skill `security-round`, in release 0.40 after plan 43 steps a to d and plan 47 steps c and d
+(auto mode). Baseline: `e9089f2a` (the HEAD of SR-2026-12-08); HEAD `4d32be27`. Five reviewers (areas A to E).
+Verdict: **home lab** (no change); the maturity table has no change (E: the threat model is again one release behind,
+one file of `main` was not gofmt-clean). Found: 2 high, 13 medium, 11 low with an ID, info; none rejected (merged: the
+withdrawal of the grant B-01, C-02; the other OS user C-03, D-01; the hash of the join documents C-05, B-07; the mode
+of the export C-06, D-04, A-09; the example `-valid 90d` D-05, E-02; the session of one node B-02, C-09). All findings
+but S-195 are in code of release 0.40 only: they go into 0.40 on `main`. S-195 (medium) is also in 0.39.2: the next
+minor release (§6). Decision by the agent (auto mode, SR-2026-12-09), question 422. The report stays in
+`.cache/security-round/SR-2026-12-09/`.
+
+- [ ] S-189 (high, P-I, A6): `magrathea config propose` signs the operations, the document hash, the types and the
+  canonical document from the answer of `Plan` of one node; the CLI does not compare them with the file of the admin.
+  A compromised node gives another document with matching operations; the check of plan 43 §8.3 passes. Fix: the
+  client parses its file, makes the canonical form, and refuses a plan whose document or hash or types are not the
+  ones of the file (also in `Rebase` of a document proposal). Tests: a plan with another document is refused.
+- [ ] S-190 (high, P-AUTHZ, A6): the withdrawal of the debug grant needs a node: `SetGrant` calls `ListGrants` first, so
+  a node error, an empty list or no node keeps the grant in the agent; the frontends offer "withdraw" only for a grant
+  of the list. Fix: the withdrawal is local first and needs no node (the local copy names the document and the hash);
+  the report to the node after it; the frontends offer "withdraw" for the local grant. Tests: the withdrawal without a
+  node ends the grant in the agent.
+- [ ] S-191 (medium, P-AUTHZ, A6): the local copy of the grant does not end with a new version, a retirement or a lost
+  target, and its end comes from the node (`accept_valid_ms` is not in the hash). Fix: the agent drops its copy when
+  the list of the grants of a node does not have its hash as accepted; the local end is at most 365 days after the
+  acceptance. Tests: the agent test.
+- [ ] S-192 (medium, P-AUTHZ, A6): one node puts a session of an admin into the long-poll; each new start value gives a
+  new first sight, so the longest session of the grant is no bound (47 hours under a grant of 1 hour). The residual
+  risk (one node opens sessions in the limits) is not recorded. Fix: after a session of an admin, the agent answers a
+  new one only after the longest session plus the pause from the first sight of the last one; plan 39 and the docs
+  record the residual risk (as for a service device). Tests: the agent test with two start values.
+- [ ] S-193 (medium, P-AUTHZ, A7a): each OS user with the action `grant` (the members of `magrathea-users` without a
+  password; another user of the session with the own password) accepts the debug grant of a device that another user
+  joined. Fix: as `forget`: the user who joined the host, root or the user of the agent; another user needs the action
+  `grant-other` (the password of an admin). Tests: the authz test.
+- [ ] S-194 (medium, P-I; plausible): two parts of 0.40 have no gate: `RecordAccessRequest.enroll` (the nodes of 0.40
+  check and store it, a node of 0.39.2 does not: the approval writes the acceptances on some nodes only), and
+  `attachDocument` refuses fields of a document in PROPOSE versions 1 and 2, which a node of 0.39.2 applies. Fix: the
+  server sends `enroll` and the state machine checks it only with `check/consent-types`; `attachDocument` refuses
+  the fields of versions 1 and 2 only with `check/config-document`. Tests: the fsm tests without the gate.
+- [ ] S-195 (medium, P-A, A6): the fix of S-180 does not hold: `rolloutMayEnd` measures the canary phase with the seal
+  time of one node, and the longest canary phase (10 minutes) equals the tolerance of a seal ahead. Fix: the time of
+  the state (`a.hwm`, S-177) for the canary phase. Tests: `TestSRRolloutDoneAtOnce` of the round.
+- [ ] S-196 (medium, P-A, A5): `DeleteGroup` leaves the exit offers and the group settings of the group; from then on
+  each export, plan and document change set of the types `exits` and `settings` fails, and no operation can remove
+  the rows. Fix: `DeleteGroup` deletes them (with a gate), and the export skips a row of a deleted group. Tests:
+  `TestSRExportAfterDeleteGroup` of the round.
+- [ ] S-197 (medium, P-AUTHZ, A6): APPLY_CHANGE_SET accepts a change set with a document hash without the document: no
+  check of plan 43 §8.3, no deletion rule (its four-eyes), no record, and the drift list hides the revision. Fix:
+  `verifyChangeSet` refuses `document_hash` or `document_types` without the document (gate `check/config-document`).
+  Tests: `TestSRApplyWithDocumentHash` of the round.
+- [ ] S-198 (medium, P-A, A7a): two withdrawals of the grant at the same time dereference nil with the mutex of the
+  state locked; the agent blocks for good. Fix: the check of the grant and its removal under one lock. Tests: two
+  withdrawals at the same time.
+- [ ] S-199 (medium, P-AUTHZ, A6): the Android app gives no notification of the system for a session of an admin
+  (ADR-0077 and plan 47 §6.1 require one); the card shows only in the open app. Fix: a notification of the VPN service
+  with "End now", without the name of the admin. Tests: the Android core and the check `android-emulator`.
+- [ ] S-200 (medium, P-AUTHZ, A7a): the key `D` of the TUI during a session of an admin turns on a session of 4 hours
+  with all scopes (the session of the user replaces the session of the admin). Fix: `D` ends the session then. Tests:
+  the TUI test.
+- [ ] S-201 (medium, P-DOC): the privacy notice says that the path reports have "the addresses of the internet that
+  they use"; they have only the overlay addresses. Fix: the text of the generator (version 1 is not released). Tests:
+  `TestGeneratedTexts`.
+- [ ] S-202 (medium, P-DOC): the docs say that the devices of a guest are restricted "at once" after the end; the
+  restriction comes with the next step of the leader (about each hour), and not without a quorum. Fix: the docs.
+- [ ] S-203 (medium, P-DOC, A7a): `config export -out` keeps the mode of a file that exists (for example 0644);
+  `doc/admin/config.md` says 0600. Fix: the mode 0600 also for a file that exists. Tests: the CLI test.
+- [ ] S-204 (low, P-I, A6): `join -request` signs the hashes of the documents of the node without a check against the
+  texts that it shows. Fix: the agent checks the hash with the network ID of the manifests of the join. Tests: the
+  agent test.
+- [ ] S-205 (low, P-ACC, A6): `ProposeChangeSet.replace` is not signed by the author, and a withdrawn proposal gets no
+  audit record. Fix: backlog (the replace in the signed change set needs a new field); an audit event for the
+  withdrawal.
+- [ ] S-206 (low, P-AUTHZ, A6): the rejection of a document proposal that is medium or high only by the deletion rule
+  needs no step-up. Fix: the risk of the rejection uses the stored review. Tests: fsm.
+- [ ] S-207 (low, P-I, A5): `keep_sealed` keeps the client secret when the issuer of the IdP changes. Fix: refused for
+  another issuer. Tests: fsm.
+- [ ] S-208 (low, P-I, A6): the time of the acceptances of an access request is the time of the body, without a bound.
+  Fix: the time of the request record. Tests: fsm.
+- [ ] S-209 (low, P-OPS, A6): the object types of a plan and of the drift go to the terminal and to MCP without the
+  text check. Fix: `textsafe.Clean` and only known types. Tests: the CLI and MCP tests.
+- [ ] S-210 (low, P-DOC): the tray says "The debug session did not end" when only the report to the node failed. Fix:
+  the text. Tests: the tray test.
+- [ ] S-211 (low, P-DOC): the example of the debug grant has `-valid 90d`; the flag needs a Go duration. Fix: `2160h`.
+- [ ] S-212 (low, P-DOC): a guest document needs `-required` and `-valid`; the error does not name the flags, and no
+  page has an example. Fix: the error and an example.
+- [ ] S-213 (low, P-DOC): `config plan -detailed-exitcode` returns 2 also for a usage error. Fix: the docs name it (the
+  exit code 2 of the flags package), or a usage error is 64. Tests: the CLI test.
+- [ ] S-214 (low, P-RES): the gates `check/debug-grant`, `check/consent-types`, `consent/privacy-1` and
+  `consent/exit-notice-1` have no test with the gate closed (the tests pass by `op/78`). Fix: tests with the gate
+  closed.
+- Info: A-10, B-08 (`br-.*` in the underlay allow list also matches `br-lan`), C-08, D-08 (two long lines in
+  `release/README.md`; `config_status` is missing in `doc/admin/config.md`), E-03 (no full `check` of 0.40 yet), E-04
+  (the tests that plans 43 and 47 name), E-05 (plan 39 lacks the debug grant, `ListJoinDocuments`, the network
+  document: updated in this round), E-06 (gofmt; the size of one commit), E-07 (the older remarks).

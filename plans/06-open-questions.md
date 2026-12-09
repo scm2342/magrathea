@@ -1489,3 +1489,10 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      (also of virtual interfaces, ULAs and NAT64 addresses of private IPv4 addresses), and Nebula logs an `ERROR` at
      each handshake to an address that it can not reach. **Decision (2026-12-08, the owner):** both fixes in the
      patch release 0.39.2.
+
+#### The security round SR-2026-12-09 (30)
+
+422. ~~The releases of the findings of SR-2026-12-09~~ (30): S-189 to S-214; all but S-195 are in code of release 0.40
+     only; S-195 (medium) is also in 0.39.2. **Recommendation (classification §6):** all into release 0.40 on `main`;
+     no patch release (no critical, and the high findings are not in a released version); S-205 partly backlog.
+     **Decision by the agent (auto mode, SR-2026-12-09):** the recommendation.
