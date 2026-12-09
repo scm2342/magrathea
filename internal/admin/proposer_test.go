@@ -77,6 +77,18 @@ func TestProposerAPI(t *testing.T) {
 	if err != nil || len(plan.GetOperations()) != 1 || plan.GetEffects().GetRiskClass() == 0 {
 		t.Fatalf("the plan of the proposer: %v %v", plan, err)
 	}
+	// S-230 (SR-2026-12-09b): no device names and no logins for a proposer.
+	if e := plan.GetEffects(); len(e.GetChangedHosts())+len(e.GetNewCertificates())+len(e.GetReachabilityDiff())+
+		len(e.GetWarnings()) > 0 {
+		t.Errorf("the effects for a proposer: %v", e)
+	}
+	for _, ts := range plan.GetDrift() {
+		for _, r := range ts.GetRevisions() {
+			if r.GetAuthor() != "" {
+				t.Errorf("a login in the drift for a proposer: %v", r)
+			}
+		}
+	}
 	r, err := ci.ProposeDocument(ctx, plan, "config: ci-1", false)
 	if err != nil || r.GetState() != apiv1.ChangeSetState_CHANGE_SET_STATE_PROPOSED {
 		t.Fatalf("the proposal: %v %v", r, err)

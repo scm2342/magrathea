@@ -42,6 +42,7 @@ import (
 	"github.com/scm2342/magrathea/internal/joindesc"
 	"github.com/scm2342/magrathea/internal/manifest"
 	"github.com/scm2342/magrathea/internal/nebulacfg"
+	"github.com/scm2342/magrathea/internal/netdoc"
 	"github.com/scm2342/magrathea/internal/policy"
 	"github.com/scm2342/magrathea/internal/raftnode"
 	"github.com/scm2342/magrathea/internal/sign"
@@ -2243,5 +2244,76 @@ func TestBackupKeyChallenge(t *testing.T) {
 	}
 	if st, _ := BackupStatus(ctx, e.state, e.net.NetworkID); st.GetKeys()[0].GetDue() || len(st.GetWarnings()) != 0 {
 		t.Fatalf("after the attestation: %v %v", st.GetKeys(), st.GetWarnings())
+	}
+}
+
+// TestProposerPlanPrivacy (S-230, SR-2026-12-09b): the plan of a proposer has the lines of its types and the risk, but
+// no names of devices and no logins: no changed hosts, no new certificates, no reachability, no warnings of the review,
+// and no authors in the drift.
+func TestProposerPlanPrivacy(t *testing.T) {
+	e := newEnv(t, time.Second)
+	ctx := context.Background()
+	if err := e.srv.ReportVersion(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	laptop := e.enroll(e.net.OwnerToken, "laptop")
+	// A document of the type groups, then a change without a document: drift with the login of the owner.
+	tx, err := e.state.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cur, err := fsm.ExportDocument(ctx, tx, []string{"groups"})
+	_ = tx.Rollback()
+	if err != nil {
+		t.Fatal(err)
+	}
+	section, err := netdoc.Write(cur)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var rev uint64
+	if err := e.state.QueryRow(`SELECT max(number) FROM revisions`).Scan(&rev); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.state.Exec(`INSERT INTO config_documents VALUES (?, 'groups', ?, ?, 'test', ?)`, e.net.NetworkID,
+		rev, make([]byte, 32), section); err != nil {
+		t.Fatal(err)
+	}
+	pid := mustID(ids.Proposer)
+	pub := make([]byte, 32)
+	pub[0] = 1
+	if res := e.changeSet(laptop, op(&raftv1.CreateGroup{Id: mustID(ids.Group), Name: "web"}),
+		&raftv1.Operation{Op: &raftv1.Operation_CreateProposer{CreateProposer: &raftv1.CreateProposer{Id: pid, Name: "ci",
+			PublicKey: pub, Types: []string{"groups"}, ExpiresMs: time.Now().Add(time.Hour).UnixMilli()}}}); res.Rejected() {
+		t.Fatal(res.Reason)
+	}
+	doc := strings.Replace(string(section), "groups:", "groups:\n  db:\n    description: the databases", 1)
+	if !strings.Contains(doc, "db:") {
+		doc += "groups:\n  db:\n    description: the databases\n"
+	}
+	pctx := context.WithValue(ctx, proposerKey{}, &proposerCaller{id: pid, name: "ci", types: []string{"groups"}})
+	r, err := (&configService{e.srv}).Plan(pctx, connect.NewRequest(&apiv1.PlanRequest{Document: []byte(doc)}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	p := r.Msg
+	if len(p.GetOperations()) == 0 || p.GetEffects().GetRiskClass() == apiv1.RiskClass_RISK_CLASS_UNSPECIFIED {
+		t.Fatalf("the plan: %v", p)
+	}
+	if ef := p.GetEffects(); len(ef.GetChangedHosts())+len(ef.GetNewCertificates())+len(ef.GetReachabilityDiff())+
+		len(ef.GetWarnings()) > 0 {
+		t.Errorf("the effects for a proposer: %v", ef)
+	}
+	revs := 0
+	for _, ts := range p.GetDrift() {
+		for _, dr := range ts.GetRevisions() {
+			revs++
+			if dr.GetAuthor() != "" {
+				t.Errorf("a login in the drift for a proposer: %v", dr)
+			}
+		}
+	}
+	if revs == 0 {
+		t.Errorf("no drift: %v", p.GetDrift())
 	}
 }

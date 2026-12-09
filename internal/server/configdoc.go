@@ -121,6 +121,9 @@ func (c *configService) Plan(ctx context.Context, req *connect.Request[apiv1.Pla
 	resp.Operations, resp.Lines, resp.Deletions, resp.Warnings = p.Operations, p.Lines, uint32(p.Deletions), p.Warnings
 	resp.Effects = &apiv1.Effects{}
 	if len(p.Operations) == 0 {
+		if prop != nil {
+			forProposer(resp)
+		}
 		return connect.NewResponse(resp), nil
 	}
 	if prop == nil {
@@ -140,7 +143,24 @@ func (c *configService) Plan(ctx context.Context, req *connect.Request[apiv1.Pla
 		return nil, connect.NewError(connect.CodeAborted, errors.New("the network changed during the plan: plan again"))
 	}
 	resp.Effects = apiEffects(ctx, s.cfg.State, rv)
+	if prop != nil {
+		forProposer(resp)
+	}
 	return connect.NewResponse(resp), nil
+}
+
+// forProposer removes from a plan what a proposer must not read (S-230, SR-2026-12-09b): the names of the devices and
+// the logins. The proposer keeps the lines of its types, the risk and what the approval needs; the human who approves
+// reads the full review.
+func forProposer(resp *apiv1.PlanResponse) {
+	if e := resp.GetEffects(); e != nil {
+		e.ReachabilityDiff, e.ChangedHosts, e.NewCertificates, e.Warnings = nil, nil, nil, nil
+	}
+	for _, ts := range resp.GetDrift() {
+		for _, r := range ts.GetRevisions() {
+			r.Author = ""
+		}
+	}
 }
 
 // Propose submits a signed change set of a document (plan 43 §4.2): ProposeChangeSet version 3; the state machine

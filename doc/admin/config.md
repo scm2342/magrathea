@@ -117,6 +117,9 @@ magrathea config withdraw <change set ID>
 - The CI reaches the API port of the server nodes (the addresses in the token; TLS with the pins of the token). The
   command checks the manifests of the network from its fingerprint first.
 - A change set of a proposer always has a document and an origin, and only operations of its object types.
+- The plan of a proposer shows the lines of its object types, the risk class and what the approval needs. It does
+  not show the names of the devices (changed hosts, new certificates, reachability) or the logins of the drift: the
+  person who approves reads the full review.
 - **The approval:** a change set of a proposer applies only with the approval of an active owner or admin, with a
   step-up for this change set, at each risk class (`magrathea change approve <ID>`). Four-eyes counts humans only:
   a high or critical change set of a proposer needs two different owners or admins when the network has two or more.

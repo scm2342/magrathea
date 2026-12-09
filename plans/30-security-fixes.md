@@ -1693,9 +1693,11 @@ into 0.40 on `main` (§6). Decision by the agent (auto mode, SR-2026-12-09b), qu
   the targets whose pins are in the current manifest. Tests: a pin that the current manifest does not have. Done:
   NewProposerClient appends all manifests and keeps only the targets of the current manifest with its pins
   (proposerTargets). Tests: TestProposerTargets, TestProposerAPI.
-- [ ] S-230 (medium, P-PRIV, A1): `ConfigService.Plan` gives a proposer the effects with the names of the devices and
+- [x] S-230 (medium, P-PRIV, A1): `ConfigService.Plan` gives a proposer the effects with the names of the devices and
   the logins of the drift. Fix: a proposer gets the lines of its types and the risk, without device names and logins.
-  Tests: the plan of a proposer.
+  Tests: the plan of a proposer. Done: ConfigService.Plan removes the reachability, the changed hosts, the new
+  certificates, the warnings of the review and the drift authors for a proposer (forProposer); doc/admin/config.md says
+  it. Tests: TestProposerPlanPrivacy, TestProposerAPI.
 - [ ] S-231 (low, P-DOC): the TUI and the Android app show a proposer by its ID, MCP shows an empty author; the docs
   promise the name and the maker. Fix: MCP shows the proposer; the docs say where the name is shown.
 - [ ] S-232 (low, P-AUTHZ): the web GUI review of a new proposer has no types and expiry, and the review of the managed
