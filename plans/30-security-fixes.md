@@ -1581,7 +1581,8 @@ minor release (§6). Decision by the agent (auto mode, SR-2026-12-09), question 
   agent test. Done: `checkJoinDocuments` after `fetchChain`. Tests: `TestCheckJoinDocuments`.
 - [ ] S-205 (low, P-ACC, A6): `ProposeChangeSet.replace` is not signed by the author, and a withdrawn proposal gets no
   audit record. Fix: backlog (the replace in the signed change set needs a new field); an audit event for the
-  withdrawal.
+  withdrawal. Decision (auto mode): the backlog; the field in the signed change set changes a wire format of the
+  author, and an audit record of a node does not prove more than the state (the proposal is `rejected`).
 - [x] S-206 (low, P-AUTHZ, A6): the rejection of a document proposal that is medium or high only by the deletion rule
   needs no step-up. Fix: the risk of the rejection uses the stored review. Tests: fsm. Done (in the fix): no effect;
   each operation that the deletion rule counts is medium by itself, so a rejection of medium needs the step-up
