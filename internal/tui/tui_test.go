@@ -764,7 +764,7 @@ func TestAddDevice(t *testing.T) {
 	f := &fake{who: &apiv1.WhoAmIResponse{UserId: "usr_carol", Login: "carol", HasCredentials: true},
 		password: "a long password", code: "123456"}
 	m := start(t, f)
-	wantScreen(t, m, "a add device (QR code)")
+	wantScreen(t, m, "a add device")
 	keys(t, m, "a")
 	wantScreen(t, m, "Log in as carol", `"Add device" needs a login.`)
 	keys(t, m, f.password, "enter", f.code, "enter")
@@ -909,7 +909,7 @@ func TestExitNode(t *testing.T) {
 func TestDebugMode(t *testing.T) {
 	f := &fake{who: &apiv1.WhoAmIResponse{DeviceId: "dev_1"}}
 	m := start(t, f)
-	wantScreen(t, m, "DEBUG MODE", "off (D: on for 4 hours", "D debug mode on/off")
+	wantScreen(t, m, "DEBUG MODE", "off (D: on for 4 hours", "D debug mode")
 	keys(t, m, "D")
 	wantScreen(t, m, "Debug mode: on for 4 hours, all scopes", "scopes logs, metrics, network, state", "carol")
 	keys(t, m, "D")

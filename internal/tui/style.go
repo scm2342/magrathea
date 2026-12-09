@@ -89,24 +89,51 @@ func stateStyle(state string) *lipgloss.Style {
 // chip is a key and what it does, for the footer.
 type chip struct{ key, label string }
 
-// chips renders the key chips in one line of the width. A chip that does not fit is not shown (not cut).
-func chips(cs []chip, w int) string {
-	var b strings.Builder
+// chips renders the key chips in one line of the width. A chip that does not fit is not shown (not cut). The chips
+// of keep are always at the end (for example "? help" and "q quit"): the chips of cs that do not fit before them
+// are dropped.
+func chips(cs []chip, w int, keep ...chip) string {
+	width := func(c chip) int { return lipgloss.Width(c.key + " " + c.label) }
+	reserved := 0
+	for i, c := range keep {
+		if i > 0 {
+			reserved += 3
+		}
+		reserved += width(c)
+	}
+	var shown []chip
 	n := 0
-	for i, c := range cs {
-		plain := c.key + " " + c.label
+	for _, c := range cs {
+		sep := 0
+		if len(shown) > 0 {
+			sep = 3
+		}
+		after := 0
+		if len(keep) > 0 {
+			after = 3 + reserved
+		}
+		if n+sep+width(c)+after > w {
+			break
+		}
+		shown = append(shown, c)
+		n += sep + width(c)
+	}
+	shown = append(shown, keep...)
+	var b strings.Builder
+	n = 0
+	for i, c := range shown {
 		sep := 0
 		if i > 0 {
 			sep = 3
 		}
-		if n+sep+lipgloss.Width(plain) > w {
+		if n+sep+width(c) > w {
 			break
 		}
 		if i > 0 {
 			b.WriteString("   ")
 		}
 		b.WriteString(stKey.Render(c.key) + " " + stDim.Render(c.label))
-		n += sep + lipgloss.Width(plain)
+		n += sep + width(c)
 	}
 	return b.String()
 }

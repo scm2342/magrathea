@@ -673,11 +673,21 @@ func (m *model) footer() string {
 	if gap := m.w - lipgloss.Width(status) - lipgloss.Width(right) - 1; right != "" && gap >= 2 {
 		status += strings.Repeat(" ", gap) + stDim.Render(right)
 	}
-	return truncate(status, m.w) + "\n" + " " + chips(m.keyChips(), m.w-1)
+	return truncate(status, m.w) + "\n" + " " + chips(m.keyChips(), m.w-1, m.keepChips()...)
 }
 
-// common are the keys of each view.
-var common = []chip{{"?", "help"}, {"q", "quit"}, {"0-9", "view"}, {"tab", "next view"}, {"r", "refresh"}}
+// common are the keys of each view: the footer always shows them, at the end. The tab bar shows the keys of the
+// views.
+var common = []chip{{"?", "help"}, {"q", "quit"}}
+
+// keepChips are the chips at the end of the footer that do not drop: the common keys of a view; none on a screen
+// that has its own keys (a form, the review, the help).
+func (m *model) keepChips() []chip {
+	if m.login != nil || m.rev != nil || m.prm != nil || (m.pol != nil && m.pol.err != "") || m.help || m.details {
+		return nil
+	}
+	return common
+}
 
 // keyChips are the keys of the current screen, the most important first.
 func (m *model) keyChips() []chip {
@@ -700,17 +710,17 @@ func (m *model) keyChips() []chip {
 	var cs []chip
 	switch {
 	case m.active == tabDevice:
-		if e := m.data.status.GetExit(); e != nil && len(e.GetExitNodes()) > 0 {
-			cs = append(cs, chip{"x", "next exit node"})
-		}
-		cs = append(cs, chip{"a", "add device (QR code)"}, chip{"D", "debug mode on/off"}, chip{"t", "close a tunnel"},
-			chip{"T", "close all tunnels"})
+		// The connection first (the state of this device), then the frequent keys; the help has all keys.
 		if st := m.data.status; st.GetDisconnectedMs() > 0 {
 			cs = append(cs, chip{"C", "connect"})
 		} else if st.GetDisconnectPermitted() {
 			cs = append(cs, chip{"C", "disconnect"})
 		}
-		cs = append(cs, chip{"F", "forget network"}, chip{"j/k", "scroll"})
+		if e := m.data.status.GetExit(); e != nil && len(e.GetExitNodes()) > 0 {
+			cs = append(cs, chip{"x", "next exit node"})
+		}
+		cs = append(cs, chip{"a", "add device"}, chip{"D", "debug mode"}, chip{"t", "close a tunnel"},
+			chip{"T", "close all"}, chip{"F", "forget network"}, chip{"j/k", "scroll"})
 	case m.active == tabPolicy && m.loggedIn():
 		cs = append(cs, chip{"e", "edit in $EDITOR"}, chip{"j/k", "scroll"})
 	case m.isList():
@@ -718,6 +728,8 @@ func (m *model) keyChips() []chip {
 		case !m.loggedIn():
 		case m.active == tabDevices && m.selectedDevice().GetServerNode():
 			cs = append(cs, nodeKeys...)
+		case m.active == tabDevices:
+			cs = append(cs, m.deviceKeys(m.selectedDevice())...)
 		default:
 			cs = append(cs, actionKeys[m.active]...)
 		}
@@ -733,7 +745,7 @@ func (m *model) keyChips() []chip {
 	default:
 		cs = append(cs, chip{"j/k", "scroll"})
 	}
-	return append(cs, common...)
+	return append(cs, chip{"r", "refresh"})
 }
 
 var helpLines = []string{
