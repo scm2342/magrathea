@@ -57,7 +57,7 @@ fun SettingsTab(app: MagratheaApp, model: AppModel) {
         NavRow(Icons.Person, "Account", account) { sub = "account" }
         NavRow(Icons.Info, "Documents", "The terms of use and the announcements of your network") { sub = "documents" }
         Group("This device")
-        NavRow(Icons.Debug, "Debug mode", "A debugger reads the data of this device for some hours") { sub = "debug" }
+        NavRow(Icons.Debug, "Debug mode", "The debug mode and the grants of this phone") { sub = "debug" }
         if (!model.admin) {
             NavRow(Icons.Add, "Add a device", "A single-use QR code for one new device of yours") { sub = "add" }
         }

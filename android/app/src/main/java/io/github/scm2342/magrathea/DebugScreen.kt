@@ -63,6 +63,13 @@ fun DebugSection(app: MagratheaApp, running: Boolean, tick: Int, onChange: () ->
     var hours by remember { mutableStateOf(4) }
     var mcp by remember { mutableStateOf(false) }
     val scopes = listOf("state", "network", "logs", "metrics")
+    // The labels of the scopes (the key stays the value).
+    val scopeLabels = mapOf(
+        "state" to "State of the device (versions, settings, certificates)",
+        "network" to "Network and tunnels",
+        "logs" to "Logs of the agent",
+        "metrics" to "Metrics of the agent",
+    )
     val chosen = remember { mutableStateMapOf<String, Boolean>().apply { scopes.forEach { put(it, true) } } }
     LaunchedEffect(tick) {
         while (true) {
@@ -126,14 +133,14 @@ fun DebugSection(app: MagratheaApp, running: Boolean, tick: Int, onChange: () ->
                     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(selected = hours == h, role = Role.RadioButton,
                         onClick = { hours = h }), verticalAlignment = Alignment.CenterVertically) {
                         RadioButton(selected = hours == h, onClick = null)
-                        Text("For $h hours", Modifier.padding(start = 8.dp))
+                        Text(if (h == 1) "For 1 hour" else "For $h hours", Modifier.padding(start = 8.dp))
                     }
                 }
                 scopes.forEach { sc ->
                     Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(selected = chosen[sc] == true, role = Role.Checkbox,
                         onClick = { chosen[sc] = chosen[sc] != true }), verticalAlignment = Alignment.CenterVertically) {
                         Checkbox(checked = chosen[sc] == true, onCheckedChange = null)
-                        Text(sc, Modifier.padding(start = 8.dp))
+                        Text(scopeLabels[sc] ?: sc, Modifier.padding(start = 8.dp))
                     }
                 }
                 Row(Modifier.fillMaxWidth().heightIn(min = 48.dp).selectable(selected = mcp, role = Role.Checkbox,
@@ -195,11 +202,12 @@ fun GrantSection(app: MagratheaApp, running: Boolean, onChange: () -> Unit) {
     Section("Grants of this phone") {
         val list = grants
         if (list == null) {
-            Text("With the debug grant of your network, an admin can start a debug session on this phone without you, " +
-                "in its limits. This phone shows each session, and you can end it.", style = MaterialTheme.typography.bodySmall)
-            OutlinedButton(enabled = running, onClick = { load() }) { Text("Show the debug grant") }
+            Text("The grants of your network: the debug grant (an admin can start a debug session on this phone " +
+                "without you, in its limits; this phone shows each session, and you can end it), the carrier grant " +
+                "and the locked settings.", style = MaterialTheme.typography.bodySmall)
+            OutlinedButton(enabled = running, onClick = { load() }) { Text("Show the grants of this phone") }
         } else if (list.length() == 0) {
-            Text("The network has no debug grant for this phone: only you turn on a debug session.")
+            Text("The network has no grant for this phone: only you turn on a debug session.")
         } else {
             for (i in 0 until list.length()) {
                 val g = list.getJSONObject(i)
