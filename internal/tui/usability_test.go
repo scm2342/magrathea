@@ -171,3 +171,16 @@ func TestLoadError(t *testing.T) {
 	keys(t, m, "3")
 	wantScreen(t, m, "Could not load Users: users: permission denied", "r: try again")
 }
+
+// TestConnectionFirst: the section THIS DEVICE has the connection state, above the certificates; also at 80×24.
+func TestConnectionFirst(t *testing.T) {
+	f := &fake{who: &apiv1.WhoAmIResponse{DeviceId: "dev_1"}, permitted: true}
+	m := start(t, f)
+	run(t, m, tea.WindowSizeMsg{Width: 80, Height: 24})
+	wantScreen(t, m, "Connection: ● running, 1 tunnel")
+	if s := screen(m); strings.Index(s, "Connection:") > strings.Index(s, "CERTIFICATES") {
+		t.Fatalf("the connection is below the certificates:\n%s", s)
+	}
+	keys(t, m, "C")
+	wantScreen(t, m, "Connection: ○ disconnected", "(C: connect)")
+}
