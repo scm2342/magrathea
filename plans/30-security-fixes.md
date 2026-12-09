@@ -1660,9 +1660,11 @@ into 0.40 on `main` (§6). Decision by the agent (auto mode, SR-2026-12-09b), qu
   a pending device when device-approval is required (each mode); the CLI asks for the code only for a pending or
   quarantined device; plan 47 §7.5, doc/admin/consent.md and devices.md say what it covers. Tests:
   TestAccessRequestAttestation.
-- [ ] S-221 (low, P-AUTHZ, A5): the lapse of a review overwrites a pending or lapsed state, so a confirmation lets a
-  role act without the attestation of the holder; a retired review leaves its states. Fix: a role in another state
-  keeps it; the retirement or "off" of the review ends its states. Tests: the scenario.
+- [x] S-221 (low, P-AUTHZ, A5): the lapse of a review overwrites a pending or lapsed state, so a confirmation lets a
+  role act without the attestation of the holder; a retired review leaves its states. Fix: a role in another state keeps
+  it; the retirement or "off" of the review ends its states. Tests: the scenario. Done: ConfirmAccessEntry ends a review
+  lapse; a role without the attestation of its current required version becomes lapsed (endReviewLapse); clearRoleStates
+  of the access review ends the states review. Tests: TestAccessReviewKeepsAttestation.
 - [x] S-222 (medium, P-AUTHZ, A6): `DEBUG_QUERY` checks the role debugger in `user_roles`, not in the roles that act.
   Fix: `acting_roles`. Tests: a lapsed debugger. Done: acting_roles in applyDebugQuery. Tests:
   TestS222DebugQueryActingRole.

@@ -257,11 +257,15 @@ func roleWaiting(ctx context.Context, q querier, networkID, userID string, all b
 }
 
 // clearRoleStates removes the states pending and lapsed of the role of the document (the attestation is no longer
-// required, or retired).
+// required, or retired); for the access review, the states review.
 func clearRoleStates(ctx context.Context, c *changeSet, docID string) error {
 	var target, typ string
 	if err := c.tx.QueryRowContext(ctx, `SELECT target, type FROM documents WHERE id = ?`, docID).Scan(&target, &typ); err != nil {
 		return err
+	}
+	if typ == consent.TypeAccessReview { // S-221: the lapses of the review end with the review
+		return c.exec(ctx, `DELETE FROM role_states WHERE state = 'review' AND user_id IN (SELECT id FROM users
+			WHERE network_id = ?)`, c.net.id)
 	}
 	if typ != consent.TypeRole {
 		return nil

@@ -371,7 +371,9 @@ agent can use the same mechanism. Each is a new type with its own design; not in
   the TUI.
 - After the period and the grace period, each entry that nobody confirmed lapses (as §7.1). The owners never lapse
   through a review; an owner entry that nobody confirmed gets an alert. A lapsed entry comes back only with the
-  confirmation of an owner (high, the step-up), because the review is the control of the owners.
+  confirmation of an owner (high, the step-up), because the review is the control of the owners. The confirmation
+  does not replace the attestation of §7.1: a role without the attestation of its current version stays lapsed. The
+  retirement of the review, or "not required", ends the lapses of the review (S-221).
 - This is a general form of the confirmation limit of devices (plan 35, ADR-0059) for the roles. It is a usual
   control of ISO 27001 and SOC 2; the documentation does not claim a certification.
 

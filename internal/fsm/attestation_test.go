@@ -278,3 +278,49 @@ func TestApprovalAttestation(t *testing.T) {
 		t.Fatalf("the device: %q %v", state, err)
 	}
 }
+
+// TestAccessReviewKeepsAttestation (S-221, SR-2026-12-09b): the confirmation of an entry after a lapse of the review
+// does not give a role that the holder did not attest: the role waits for the attestation again. The retirement of
+// the review ends the lapses of the review.
+func TestAccessReviewKeepsAttestation(t *testing.T) {
+	n := newAdminNet(t)
+	n.enableAll()
+	carol := n.addUser("carol", "admin")
+	dave := n.addUser("dave", "viewer")
+	day, hour := int64(86400_000), int64(3600_000)
+	review, role := newID(t, ids.Document, n.f.now), newID(t, ids.Document, n.f.now)
+	if st := n.approveAll(ops(&raftv1.PutDocument{DocumentId: role, Type: consent.TypeRole, Title: "The viewers",
+		Text: "I keep the data private.", Target: "role:viewer", Required: true, GraceMs: day}), carol); st != "applied" {
+		t.Fatalf("the role attestation: %s", st)
+	}
+	if st := n.approveAll(ops(&raftv1.PutDocument{DocumentId: review, Type: consent.TypeAccessReview, Title: "Access review",
+		Target: "network", Required: true, AcceptValidMs: 30 * day, GraceMs: day}), carol); st != "applied" {
+		t.Fatalf("the review: %s", st)
+	}
+	step := n.now - n.now%hour + 32*day
+	n.now = step
+	mustApply(t, n.apply(n.consentStep(step)))
+	if r := n.actingRoles(dave); len(r) != 0 {
+		t.Fatalf("dave did not lapse: %v", r)
+	}
+	if st := n.approveAll(ops(&raftv1.ConfirmAccessEntry{DocumentId: review, Hash: n.docHash(review), UserId: dave.user,
+		Roles: []string{"viewer"}}), carol); st != "applied" {
+		t.Fatalf("confirm dave: %s", st)
+	}
+	if r := n.actingRoles(dave); len(r) != 0 {
+		t.Errorf("dave acts without the attestation of the role: %v", r)
+	}
+	// The next period ends without a confirmation of carol: her role lapses; the retirement of the review ends it.
+	step += 31 * day
+	n.now = step
+	mustApply(t, n.apply(n.consentStep(step)))
+	if r := n.actingRoles(carol); len(r) != 0 {
+		t.Fatalf("carol did not lapse: %v", r)
+	}
+	if st := n.approveAll(ops(&raftv1.RetireDocument{DocumentId: review}), n.owner); st != "applied" {
+		t.Fatalf("retire: %s", st)
+	}
+	if r := n.actingRoles(carol); !slices.Equal(r, []string{"admin"}) {
+		t.Errorf("carol after the retirement of the review: %v", r)
+	}
+}

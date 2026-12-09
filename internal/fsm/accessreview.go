@@ -139,7 +139,39 @@ func (c *changeSet) confirmAccessEntry(ctx context.Context, o *raftv1.ConfirmAcc
 		strings.Join(o.GetRoles(), ","), c.author, c.now); err != nil {
 		return err
 	}
-	return c.exec(ctx, `DELETE FROM role_states WHERE user_id = ? AND state = 'review'`, o.GetUserId())
+	return c.endReviewLapse(ctx, o.GetUserId())
+}
+
+// endReviewLapse ends the lapse of the review of the roles of the user (S-221, SR-2026-12-09b): a role with a
+// required attestation that the user did not attest in its current version lapses again (it waits for the
+// attestation); each other role acts again.
+func (c *changeSet) endReviewLapse(ctx context.Context, userID string) error {
+	roles, err := column(ctx, c.tx, `SELECT role FROM role_states WHERE user_id = ? AND state = 'review' ORDER BY role`,
+		userID)
+	if err != nil {
+		return err
+	}
+	docs, err := liveRoleDocs(ctx, c.tx, c.net.id)
+	if err != nil {
+		return err
+	}
+	for _, r := range roles {
+		if d := docs[r]; d != nil && d.required {
+			if ok, err := attested(ctx, c.tx, d.id, userID, d.hash); err != nil {
+				return err
+			} else if !ok {
+				if err := c.exec(ctx, `UPDATE role_states SET state = 'lapsed', since_ms = ? WHERE user_id = ? AND role = ?`,
+					c.now, userID, r); err != nil {
+					return err
+				}
+				continue
+			}
+		}
+		if err := c.exec(ctx, `DELETE FROM role_states WHERE user_id = ? AND role = ?`, userID, r); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // lapseReviews closes each period of the required access review whose end plus the grace period is before now: the
