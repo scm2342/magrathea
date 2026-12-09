@@ -209,7 +209,7 @@ func proposedOrErr(err error, device, key, out string, stdout io.Writer) (bool, 
 // (Mobile Nebula scans them).
 func printUnmanaged(w io.Writer, r *apiv1.IssueUnmanagedCertificateResponse, tty bool) {
 	fmt.Fprintf(w, "Unmanaged device %s (%s %s), network %s. The certificate is valid until %s.\n", r.GetName(), r.GetIp4(),
-		r.GetIp6(), r.GetNetwork(), time.UnixMilli(r.GetNotAfterMs()).Local().Format(time.DateTime))
+		r.GetIp6(), r.GetNetwork(), localTime(time.UnixMilli(r.GetNotAfterMs())))
 	for _, part := range []struct {
 		title string
 		pem   []byte

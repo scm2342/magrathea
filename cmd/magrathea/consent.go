@@ -419,12 +419,12 @@ func adminConsentShow(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x
 			fmt.Fprintf(x.stdout, "%s (%s, version %d, hash %x)\n", cleanLines(d.GetTitle()), d.GetType(), d.GetVersion(), d.GetHash())
 			if !*missing {
 				for _, rec := range r.GetRecords() {
-					fmt.Fprintf(x.stdout, "  %s  %-8s %-20s v%d on %s\n", time.UnixMilli(rec.GetTimeMs()).Local().Format(time.DateTime),
+					fmt.Fprintf(x.stdout, "  %s  %-8s %-20s v%d on %s\n", localTime(time.UnixMilli(rec.GetTimeMs())),
 						rec.GetAction(), rec.GetLogin(), rec.GetVersion(), rec.GetDeviceName())
 				}
 			}
 			for _, w := range r.GetWaiting() {
-				state := "waiting until " + time.UnixMilli(w.GetDeadlineMs()).Local().Format(time.DateTime)
+				state := "waiting until " + localTime(time.UnixMilli(w.GetDeadlineMs()))
 				if w.GetDeadlineMs() == 0 {
 					state = "waiting (optional)"
 				}

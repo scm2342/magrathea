@@ -368,7 +368,7 @@ func serverRecover(fs *flag.FlagSet, x cmdIO) func() int {
 		}
 		age := "unknown"
 		if !info.FreshAt.IsZero() {
-			age = time.Since(info.FreshAt).Round(time.Minute).String()
+			age = remaining(time.Since(info.FreshAt))
 		}
 		fmt.Fprintf(stdout, "Replica of this node: last applied index %d, last confirmed current %s ago, %d active nodes.\n"+
 			"Use the node with the newest replica. This node becomes the only voter of a new cluster; the other nodes "+

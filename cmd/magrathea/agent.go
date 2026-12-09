@@ -250,7 +250,7 @@ func joinMain(fs *flag.FlagSet, x cmdIO) func() int {
 				Show: func(code, id string, expires time.Time) {
 					fmt.Fprintf(stdout, "Access request %s sent. Verification code: %s\n", id, code)
 					fmt.Fprintf(stdout, "Tell an administrator the code through another channel (for example, by phone). "+
-						"The request ends at %s. Waiting...\n", expires.Local().Format(time.DateTime))
+						"The request ends at %s. Waiting...\n", localTime(expires))
 				},
 				// Release 0.40 (plan 47 §5.4): the required documents of the network, before the request.
 				Documents: func(docs []*apiv1.Document) bool {
