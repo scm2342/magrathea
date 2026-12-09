@@ -383,6 +383,8 @@ Technical defaults (decided by the agent, 2026-12-04):
   object types include that type (§8.3). With `-only`, the author must also be one of the listed proposers.
   `SetManagedScopes` accepts only active proposers that a scope adds; a revoked or expired proposer that is already
   in a scope stays possible, so that the owner can replace it or remove the scope (S-235). `config status` warns.
+- `DeleteGroup` counts as an operation of the types groups, memberships, exits and settings: the deletion removes
+  the memberships, the exit bindings and the settings of the group (S-223).
 - Each other change set with an operation of a managed type is refused, with the reason "the object type dns is
   managed by a file: change the file, or use break-glass". The state machine on each node enforces it (ADR-0014); a
   frontend only shows the reason earlier.

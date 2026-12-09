@@ -1668,9 +1668,10 @@ into 0.40 on `main` (§6). Decision by the agent (auto mode, SR-2026-12-09b), qu
 - [x] S-222 (medium, P-AUTHZ, A6): `DEBUG_QUERY` checks the role debugger in `user_roles`, not in the roles that act.
   Fix: `acting_roles`. Tests: a lapsed debugger. Done: acting_roles in applyDebugQuery. Tests:
   TestS222DebugQueryActingRole.
-- [ ] S-223 (low, P-I, A5): `DeleteGroup` changes the managed types memberships, exits and settings without a document
+- [x] S-223 (low, P-I, A5): `DeleteGroup` changes the managed types memberships, exits and settings without a document
   of these types. Fix: `managedViolation` treats `DeleteGroup` as an operation of these types too. Tests: managed
-  memberships.
+  memberships. Done: managedViolation checks DeleteGroup as an operation of groups, memberships, exits and settings
+  (managedTypes); plan 43 and doc/admin/config.md. Tests: TestManagedDeleteGroup.
 - [x] S-224 (medium, P-AUTHZ, A5): the carrier grant binds the names of the routes; an admin changes the networks of an
   accepted route without a new acceptance. Fix: the content has the networks of each route (generator version 2), the
   agent compares them too. Tests: a route with new networks is a new version and is not offered. Done:

@@ -153,6 +153,8 @@ magrathea config status                            # also the managed types
   proposer> <type>`, or remove the scope with `config unmanage`. A new scope accepts only active proposers.
 - In the web GUI, the page **Configuration** sets the managed types (a check box for each type, and the names of the
   proposers of `-only`). The pages of a managed type (for example DNS or Policy) show "Managed by a file".
+- The deletion of a group also changes the memberships, the exit nodes and the settings of the group: when one of
+  these types is managed, the deletion needs a document of that type too (or break-glass).
 - Events stay possible in a managed type: a revocation, a removed user, an enrollment. They show as drift.
 - A managed scope makes a fast change in an incident slower (for example a change of the policy that stops an
   attack): a commit and a proposal, break-glass, or `config unmanage` (critical, four-eyes). The revocation of

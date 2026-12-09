@@ -100,3 +100,16 @@ func TestManagedScopes(t *testing.T) {
 		{Type: netdoc.TypeDNS, ProposerIds: []string{ci.id}}, {Type: netdoc.TypeGroups}}}), v2{stepUp: true})))
 	mustApply(t, n.apply(n.changeSetV2(n.owner, ops(&raftv1.SetManagedScopes{}), v2{stepUp: true})))
 }
+
+// TestManagedDeleteGroup (S-223, SR-2026-12-09b): DeleteGroup removes the memberships of the group: with the type
+// memberships managed, a direct DeleteGroup is refused (the deletion goes through a document or break-glass).
+func TestManagedDeleteGroup(t *testing.T) {
+	n := newAdminNet(t)
+	n.enableAll()
+	g := n.group("staff")
+	mustApply(t, n.apply(n.changeSetV2(n.owner, ops(g), v2{stepUp: true})))
+	mustApply(t, n.apply(n.changeSetV2(n.owner, ops(&raftv1.SetManagedScopes{Scopes: []*raftv1.ManagedScope{
+		{Type: netdoc.TypeMemberships}}}), v2{stepUp: true})))
+	wantReject(t, n.apply(n.changeSetV2(n.owner, ops(&raftv1.DeleteGroup{GroupId: g.GetId()}),
+		v2{stepUp: true})), "memberships is managed by a file")
+}

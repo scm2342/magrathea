@@ -97,23 +97,35 @@ func managedViolation(ctx context.Context, q querier, in *csInput) (string, erro
 		return "", err
 	}
 	for _, op := range in.cs.GetOperations() {
-		t := docType(op)
-		if t == "" {
-			continue
-		}
-		i := slices.IndexFunc(scopes, func(s *raftv1.ManagedScope) bool { return s.GetType() == t })
-		if i < 0 {
-			continue
-		}
-		s := scopes[i]
-		switch {
-		case in.doc == nil || !slices.Contains(in.cs.GetDocumentTypes(), t):
-			return fmt.Sprintf("the object type %s is managed by a file: change the file (magrathea config propose), or "+
-				"use break-glass", t), nil
-		case len(s.GetProposerIds()) > 0 && !(in.proposer && slices.Contains(s.GetProposerIds(), in.author)):
-			return fmt.Sprintf("the object type %s is managed by the proposers %s: only their documents change it, or "+
-				"break-glass", t, strings.Join(s.GetProposerIds(), ", ")), nil
+		for _, t := range managedTypes(op) {
+			i := slices.IndexFunc(scopes, func(s *raftv1.ManagedScope) bool { return s.GetType() == t })
+			if i < 0 {
+				continue
+			}
+			s := scopes[i]
+			switch {
+			case in.doc == nil || !slices.Contains(in.cs.GetDocumentTypes(), t):
+				return fmt.Sprintf("the object type %s is managed by a file: change the file (magrathea config propose), "+
+					"or use break-glass", t), nil
+			case len(s.GetProposerIds()) > 0 && !(in.proposer && slices.Contains(s.GetProposerIds(), in.author)):
+				return fmt.Sprintf("the object type %s is managed by the proposers %s: only their documents change it, or "+
+					"break-glass", t, strings.Join(s.GetProposerIds(), ", ")), nil
+			}
 		}
 	}
 	return "", nil
+}
+
+// managedTypes are the object types that the operation changes for the managed scopes: its type, and for DeleteGroup
+// also the types that refer to the group (S-223, SR-2026-12-09b: the deletion removes its memberships, its exit
+// bindings and its settings).
+func managedTypes(op *raftv1.Operation) []string {
+	t := docType(op)
+	if t == "" {
+		return nil
+	}
+	if op.GetDeleteGroup() != nil {
+		return []string{t, netdoc.TypeMemberships, netdoc.TypeExits, netdoc.TypeSettings}
+	}
+	return []string{t}
 }
