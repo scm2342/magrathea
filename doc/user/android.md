@@ -96,14 +96,15 @@ and the fingerprint character by character.
   sends it back to the app. When the network accepts no password and TOTP of Magrathea for the users of an IdP
   (`oidc.local_credentials refused`), the screen offers only the login with the IdP. A user without a role sees
   "This device needs no login" first: the device works without a session; "Set up a login anyway" shows the setup.
-- **Admin** (the tab "Admin"): "Add a device" makes a token for one new device of yours, valid 24
-  hours, and shows its QR code (a user without the Admin tab finds it in the tab "Settings"). "Devices" lists the
-  devices that wait: approve (or promote an auto-restricted device) or reject a device, with its verification code.
-  "Changes" lists the proposed change sets with their risk: approve or reject a proposal. Each change shows the
-  review of the server node first; risk medium and higher needs your password and the TOTP code (a step-up). The
-  other admin functions (for example the policy) are in the web GUI (also in the app, below), the TUI and the CLI.
-  The screens with secrets (the TOTP secret, the recovery codes, the QR code of "Add a device") are not in
-  screenshots and in the image of the recent apps (`FLAG_SECURE`).
+- **Admin** (the tab "Admin"): "Devices" lists the devices that wait: approve (or promote an auto-restricted
+  device) or reject a device, with its verification code. "Changes" lists the proposed change sets with their risk:
+  approve or reject a proposal (your own proposal shows "Your proposal"). Below the lists, "Add a device" makes a
+  token for one new device of yours, valid 24 hours, and shows its QR code and its text (a user without the Admin
+  tab finds it in the tab "Settings"). Each change shows the review of the server node first, and the button of the
+  review has the name of the action (for example "Approve"); risk medium and higher needs your password and the
+  TOTP code (a step-up). The other admin functions (for example the policy) are in the web GUI (also in the app,
+  below), the TUI and the CLI. The screens with secrets (the TOTP secret, the recovery codes, the QR code of "Add a
+  device") are not in screenshots and in the image of the recent apps (`FLAG_SECURE`).
 - **Web GUI** (an advanced function): the tab "Settings", group "Advanced", "Open the web
   GUI", or the link at the end of the tab "Admin". It shows for a user with a login and the role `owner`, `admin`,
   `approver`, `viewer` or `debugger`. A warning comes first: the web GUI has all admin functions of the network and

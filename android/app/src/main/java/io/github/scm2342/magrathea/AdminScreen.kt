@@ -59,6 +59,8 @@ fun AdminScreen(app: MagratheaApp, addOnly: Boolean = false, onBack: (() -> Unit
     var devices by remember { mutableStateOf<JSONObject?>(null) }
     var proposals by remember { mutableStateOf<JSONObject?>(null) }
     var review by remember { mutableStateOf<JSONObject?>(null) }
+    // The verb of the button that opened the review: the label of the confirmation button.
+    var verb by remember { mutableStateOf("") }
     var result by remember { mutableStateOf<JSONObject?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
@@ -105,6 +107,7 @@ fun AdminScreen(app: MagratheaApp, addOnly: Boolean = false, onBack: (() -> Unit
             busy = false
         }
     }
+    fun openReview(v: String, op: () -> String) = run(op) { review = it; verb = v }
     Column(Modifier.padding(16.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         ScreenHeader(if (addOnly) "Add a device" else "Admin", onBack)
         error?.let { ErrorText(it) }
@@ -115,7 +118,7 @@ fun AdminScreen(app: MagratheaApp, addOnly: Boolean = false, onBack: (() -> Unit
                     r.optString("join_text").takeIf { it.isNotEmpty() }?.let { text ->
                         SecureScreen() // question 337: the QR code and the text of a join token
                         QrImage(text)
-                        Text("Scan it on the new device (the app: \"Scan QR code\"), or share the text:")
+                        Text("Scan it on the new device (the app: \"Scan QR code\"). Or enter this text on the new device:")
                         Text(text, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall)
                     }
                     OutlinedButton(onClick = { result = null; reload++ }) { Text("Close") }
@@ -150,7 +153,7 @@ fun AdminScreen(app: MagratheaApp, addOnly: Boolean = false, onBack: (() -> Unit
                         }, colors = if (rv.optString("risk") in listOf("high", "critical")) {
                             ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error,
                                 contentColor = MaterialTheme.colorScheme.onError)
-                        } else ButtonDefaults.buttonColors()) { Text("Confirm") }
+                        } else ButtonDefaults.buttonColors()) { Text(verb.ifEmpty { "Confirm" }) }
                         OutlinedButton(onClick = { review = null; password = ""; code = "" }) { Text("Cancel") }
                     }
                 }
@@ -160,11 +163,18 @@ fun AdminScreen(app: MagratheaApp, addOnly: Boolean = false, onBack: (() -> Unit
         if (readOnly.isNotEmpty()) Card(Modifier.fillMaxWidth()) {
             Text("Read only. $readOnly", Modifier.padding(12.dp))
         }
-        Section("Add a device") {
-            Text("A single-use token for one new device of yours, valid 24 hours, as a QR code.")
-            Button(enabled = !busy && readOnly.isEmpty(), onClick = { run({ app.core.reviewAddDevice() }) { review = it } }) { Text("Add a device …") }
+        val addDevice = @Composable {
+            Section("Add a device") {
+                Text("A single-use token for one new device of yours, valid 24 hours, as a QR code.")
+                Button(enabled = !busy && readOnly.isEmpty(), onClick = { openReview("Make the token") { app.core.reviewAddDevice() } }) {
+                    Text("Add a device …")
+                }
+            }
         }
-        if (addOnly) return@Column
+        if (addOnly) {
+            addDevice()
+            return@Column
+        }
         val waiting = devices?.optJSONArray("devices")?.let { a ->
             List(a.length()) { a.getJSONObject(it) }.count { d ->
                 d.optString("state") == "pending" || d.optString("state") == "quarantined" || d.optBoolean("restricted") ||
@@ -203,15 +213,17 @@ fun AdminScreen(app: MagratheaApp, addOnly: Boolean = false, onBack: (() -> Unit
                         d.optString("kill_switch").takeIf { it.isNotEmpty() }?.let { Text("Kill switch: $it") } // release 0.35
                         if (confirmIdle && state == "active" && !restricted) Row {
                             Button(enabled = !busy && readOnly.isEmpty(), onClick = {
-                                run({ app.core.reviewConfirmDevice(d.optString("id"), d.optString("name")) }) { review = it }
+                                openReview("Confirm the device") { app.core.reviewConfirmDevice(d.optString("id"), d.optString("name")) }
                             }) { Text("Confirm …") }
                         } else Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button(enabled = !busy && readOnly.isEmpty(), onClick = {
-                                run({ app.core.reviewDevice(d.optString("id"), d.optString("name"), true, d.optString("verification_code")) }) { review = it }
+                                openReview(if (restricted) "Promote" else "Approve") {
+                                    app.core.reviewDevice(d.optString("id"), d.optString("name"), true, d.optString("verification_code"))
+                                }
                             }) { Text(if (restricted) "Promote …" else "Approve …") }
                             if (!restricted) {
                                 OutlinedButton(enabled = !busy && readOnly.isEmpty(), onClick = {
-                                    run({ app.core.reviewDevice(d.optString("id"), d.optString("name"), false, "") }) { review = it }
+                                    openReview("Reject") { app.core.reviewDevice(d.optString("id"), d.optString("name"), false, "") }
                                 }) { Text("Reject …") }
                             }
                         }
@@ -234,20 +246,23 @@ fun AdminScreen(app: MagratheaApp, addOnly: Boolean = false, onBack: (() -> Unit
                         p.list("lines").forEach { Text(it.trim(), style = MaterialTheme.typography.bodySmall) }
                         if (p.optBoolean("waits")) {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Button(enabled = !busy && readOnly.isEmpty(), onClick = { run({ app.core.reviewDecision(p.optString("id"), true) }) { review = it } }) {
+                                Button(enabled = !busy && readOnly.isEmpty(), onClick = { openReview("Approve") { app.core.reviewDecision(p.optString("id"), true) } }) {
                                     Text("Approve …")
                                 }
-                                OutlinedButton(enabled = !busy && readOnly.isEmpty(), onClick = { run({ app.core.reviewDecision(p.optString("id"), false) }) { review = it } }) {
+                                OutlinedButton(enabled = !busy && readOnly.isEmpty(), onClick = { openReview("Reject") { app.core.reviewDecision(p.optString("id"), false) } }) {
                                     Text("Reject …")
                                 }
                             }
                         } else {
-                            Text("You decided already.", style = MaterialTheme.typography.bodySmall)
+                            Text(if (p.optBoolean("own")) "Your proposal: it waits for other approvals." else "You decided already.",
+                                style = MaterialTheme.typography.bodySmall)
                         }
                     }
                 }
             }
         }
+        // The lists that wait come first; "Add a device" after them.
+        addDevice()
         OutlinedButton(onClick = { reload++ }) { Text("Refresh") }
         model?.let { WebGuiEntry(it, row = false) } // plan 46 §3.1
     }
