@@ -64,7 +64,14 @@ fun connState(running: Boolean, status: JSONObject?): Conn = when {
  * request of the user (the VpnService runs), the text is the state.
  */
 @Composable
-fun StatusCard(conn: Conn, title: String, detail: String, onToggle: (Boolean) -> Unit, extra: @Composable () -> Unit = {}) {
+fun StatusCard(
+    conn: Conn,
+    title: String,
+    detail: String,
+    onToggle: (Boolean) -> Unit,
+    enabled: Boolean = true,
+    extra: @Composable () -> Unit = {},
+) {
     val on = conn != Conn.OFF
     val colors = when (conn) {
         Conn.CONNECTED -> CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer,
@@ -78,10 +85,11 @@ fun StatusCard(conn: Conn, title: String, detail: String, onToggle: (Boolean) ->
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(
                 Modifier.fillMaxWidth().heightIn(min = 64.dp)
-                    .toggleable(value = on, role = Role.Switch, onValueChange = onToggle)
+                    .toggleable(value = on, enabled = enabled, role = Role.Switch, onValueChange = onToggle)
                     .semantics(mergeDescendants = true) {
                         contentDescription = "VPN"
-                        stateDescription = conn.text
+                        // A disabled switch: TalkBack tells why (the network does not permit a disconnect).
+                        stateDescription = if (enabled) conn.text else "${conn.text}, always on"
                     },
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -92,7 +100,8 @@ fun StatusCard(conn: Conn, title: String, detail: String, onToggle: (Boolean) ->
                     Text(conn.text, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
                 }
                 // The large switch: 1.3 times the default size, in the touch area of the row.
-                Switch(checked = on, onCheckedChange = null, Modifier.padding(start = 12.dp, end = 8.dp).scale(1.3f))
+                Switch(checked = on, onCheckedChange = null, enabled = enabled,
+                    modifier = Modifier.padding(start = 12.dp, end = 8.dp).scale(1.3f))
             }
             if (detail.isNotEmpty()) Text(detail, style = MaterialTheme.typography.bodyMedium, fontFamily = FontFamily.Monospace)
             extra()

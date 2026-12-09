@@ -89,6 +89,8 @@ fun HomeTab(app: MagratheaApp, model: AppModel) {
     val v = model.vpn
     val running = model.running
     val conn = connState(running, s)
+    // The network does not permit a disconnect (protojson omits false: a missing field is false).
+    val alwaysOn = running && s != null && !s.optBoolean("disconnectPermitted")
     Column(Modifier.padding(16.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text(s?.optString("networkName")?.ifEmpty { null } ?: "Magrathea", style = MaterialTheme.typography.headlineSmall)
         StatusCard(
@@ -96,6 +98,7 @@ fun HomeTab(app: MagratheaApp, model: AppModel) {
             title = s?.optString("deviceName") ?: "",
             detail = (v?.list("addresses") ?: emptyList()).joinToString(" · "),
             onToggle = ::connect,
+            enabled = !alwaysOn,
         ) {
             s?.let { TunnelSummary(it, conn) }
         }
@@ -108,7 +111,7 @@ fun HomeTab(app: MagratheaApp, model: AppModel) {
         if (!running && (s?.optString("disconnectedMs") ?: "").isNotEmpty()) {
             StatusLine(Icons.Info, "Disconnected by you: the device does not contact the network until you connect.")
         }
-        if (running && s != null && !s.optBoolean("disconnectPermitted")) {
+        if (alwaysOn) {
             StatusLine(Icons.Info, "Always on: your network does not permit a disconnect.")
         }
         // The device features that this app lacks (question 174): the user must update the app.
@@ -151,7 +154,7 @@ fun HomeTab(app: MagratheaApp, model: AppModel) {
         s?.optJSONObject("exit")?.let { e -> ExitSection(app, e, running) { model.refresh() } }
         // A second, clear text target next to the switch of the card.
         if (running) {
-            if (s?.optBoolean("disconnectPermitted") != false) {
+            if (!alwaysOn) {
                 OutlinedButton(onClick = { connect(false) }, Modifier.fillMaxWidth()) { Text("Disconnect") }
             }
         } else {
