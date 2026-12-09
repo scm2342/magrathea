@@ -223,3 +223,29 @@ func TestExitItemStable(t *testing.T) {
 		t.Error("AboutToShow of the exit node: no update")
 	}
 }
+
+// TestExitRequired: with the exit mode "required", the agent does not accept "off"; the submenu does not offer "No
+// exit node" (as the web GUI and the TUI).
+func TestExitRequired(t *testing.T) {
+	var tr Tracker
+	st := connected()
+	st.Exit = &localv1.LocalExit{Mode: "required", ExitNodes: []string{"gw1", "gw2"}, Selection: "gw1", Active: "gw1"}
+	v, _ := tr.Step(Snapshot{Status: st}, Prefs{}, time.Now())
+	if v.ExitMode != "required" {
+		t.Fatalf("the exit mode: %q", v.ExitMode)
+	}
+	exit, ok := Menu(v, false).Find(30)
+	if !ok || len(exit.Children) != 3 {
+		t.Fatalf("the exit node: %+v", exit)
+	}
+	for _, c := range exit.Children {
+		if c.Action.Arg == "off" {
+			t.Errorf("an item %q with the mode required", c.Label)
+		}
+	}
+	st.Exit.Mode = "optional"
+	v, _ = tr.Step(Snapshot{Status: st}, Prefs{}, time.Now())
+	if exit, _ := Menu(v, false).Find(30); len(exit.Children) != 4 || exit.Children[1].Action.Arg != "off" {
+		t.Errorf("the mode optional: %+v", exit)
+	}
+}
