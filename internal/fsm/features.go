@@ -75,7 +75,7 @@ var otherFeatures = []string{featurePolicyNode, featureHostNames, featureDeviceP
 	featureLeaseRelease, featureLeaseSize, featureAutoRestricted, featureDebugMode, featureEntitlements,
 	featureIssueLog, featureFixes0231, featureFixes024, featureFixes0251, featureFixes030, featureUserDisconnect, featureFixes033,
 	featureFixes0332, featureFixes034, FeatureFixes035, featureOwnerApproval, featureBackupEvents, featureApprovals,
-	FeatureCredentialKey, featureFixes0392, featureRejectProposal, featureConfigDocument, featureDebugGrant,
+	FeatureCredentialKey, featureFixes0392, featureRejectProposal, featureConfigDocument, featureDebugGrant, featureFixes040,
 	FeatureConsentTypes, featurePrivacy1, featureExitNotice1}
 
 const (
@@ -221,6 +221,10 @@ func fixes0392(ctx context.Context, a *apply) (bool, error) {
 // featureConfigDocument (release 0.40, plan 43 §8.5): IdpClient.keep_sealed (a node of an older release would drop the
 // secret: the states would differ), and later the check of a document and its version 1.
 const featureConfigDocument = "check/config-document"
+
+// featureFixes040: the fixes of the security round SR-2026-12-09 that change a result of the state machine (release
+// 0.40): DeleteGroup removes the exit offers and the settings of the group (S-196).
+const featureFixes040 = "check/fixes-0.40"
 
 // featureRejectProposal (release 0.40): the author can withdraw the own proposal (a rejection that replaces the own
 // approval), and a proposal in conflict (its base revision is old) can be rejected. A node of an older release refuses

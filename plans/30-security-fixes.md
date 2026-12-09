@@ -1544,10 +1544,11 @@ minor release (§6). Decision by the agent (auto mode, SR-2026-12-09), question 
   the state (`a.hwm`, S-177) for the canary phase. Tests: `TestSRRolloutDoneAtOnce` of the round. Done:
   `rolloutMayEnd` counts with the larger of the time of the state and the seal minus the tolerance (a quiet cluster
   ends at most one tolerance later). Tests: `TestRolloutDoneSealAhead`, `TestEndRolloutWithFailedCanary`.
-- [ ] S-196 (medium, P-A, A5): `DeleteGroup` leaves the exit offers and the group settings of the group; from then on
+- [x] S-196 (medium, P-A, A5): `DeleteGroup` leaves the exit offers and the group settings of the group; from then on
   each export, plan and document change set of the types `exits` and `settings` fails, and no operation can remove
   the rows. Fix: `DeleteGroup` deletes them (with a gate), and the export skips a row of a deleted group. Tests:
-  `TestSRExportAfterDeleteGroup` of the round.
+  `TestSRExportAfterDeleteGroup` of the round. Done: `deleteGroup` (gate `check/fixes-0.40`), the export skips the
+  rows of a deleted group. Tests: `TestExportAfterDeleteGroup`.
 - [ ] S-197 (medium, P-AUTHZ, A6): APPLY_CHANGE_SET accepts a change set with a document hash without the document: no
   check of plan 43 §8.3, no deletion rule (its four-eyes), no record, and the drift list hides the revision. Fix:
   `verifyChangeSet` refuses `document_hash` or `document_types` without the document (gate `check/config-document`).

@@ -481,6 +481,18 @@ func (c *changeSet) deleteGroup(ctx context.Context, o *raftv1.DeleteGroup) erro
 			return err
 		}
 	}
+	// S-196 (SR-2026-12-09): the exit offers and the settings of the group go with it (else no operation can remove
+	// them, and the export of the network document fails). A node of an older release keeps them: the gate.
+	if fixed, err := gateOpen(ctx, c.apply, featureFixes040); err != nil {
+		return err
+	} else if fixed {
+		for _, q := range []string{`DELETE FROM exit_offers WHERE target_kind = 'group' AND target_id = ?`,
+			`DELETE FROM settings WHERE layer = 'group' AND target_id = ?`} {
+			if err := c.exec(ctx, q, o.GetGroupId()); err != nil {
+				return err
+			}
+		}
+	}
 	return c.exec(ctx, `UPDATE groups SET deleted_ms = ? WHERE id = ?`, c.now, o.GetGroupId())
 }
 

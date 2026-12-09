@@ -330,7 +330,8 @@ func (e *exporter) exits(ctx context.Context) (*netdoc.Exits, error) {
 		return nil, err
 	}
 	err := e.each(ctx, `SELECT target_kind, target_id, mode, exit_node_ids, kill_switch, block_local_network, priority
-		FROM exit_offers WHERE network_id = ?`, func(r *sql.Rows) error {
+		FROM exit_offers WHERE network_id = ? AND NOT (target_kind = 'group'
+			AND target_id IN (SELECT id FROM groups WHERE deleted_ms IS NOT NULL))`, func(r *sql.Rows) error {
 		var kind, target, ids string
 		var o netdoc.ExitOffer
 		if err := r.Scan(&kind, &target, &o.Mode, &ids, &o.KillSwitch, &o.BlockLocalNetwork, &o.Priority); err != nil {
@@ -368,7 +369,8 @@ func (e *exporter) settings(ctx context.Context) (*netdoc.Settings, error) {
 	out := &netdoc.Settings{Network: map[string]netdoc.Setting{}, Profiles: map[string]map[string]netdoc.Setting{},
 		Groups: map[string]map[string]netdoc.Setting{}}
 	err := e.each(ctx, `SELECT layer, target_id, key, value, rule, priority FROM settings
-		WHERE network_id = ? AND layer IN ('network', 'profile', 'group')`, func(r *sql.Rows) error {
+		WHERE network_id = ? AND layer IN ('network', 'profile', 'group') AND NOT (layer = 'group'
+			AND target_id IN (SELECT id FROM groups WHERE deleted_ms IS NOT NULL))`, func(r *sql.Rows) error {
 		var layer, target, key string
 		var s netdoc.Setting
 		if err := r.Scan(&layer, &target, &key, &s.Value, &s.Rule, &s.Priority); err != nil {
