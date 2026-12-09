@@ -77,6 +77,19 @@ func attachDocument(ctx context.Context, a *apply, in *csInput, p *raftv1.Propos
 	return useDocument(ctx, a, in, p.GetDocument())
 }
 
+// withoutDocument refuses a change set of a document on a path without its document (APPLY_CHANGE_SET, S-197): the
+// check of §8.3, the deletion rule and the record need the document (PROPOSE version 3).
+func withoutDocument(ctx context.Context, a *apply, in *csInput) error {
+	if len(in.cs.GetDocumentHash()) == 0 && len(in.cs.GetDocumentTypes()) == 0 {
+		return nil
+	}
+	if open, err := gateOpen(ctx, a, featureConfigDocument); err != nil || !open {
+		return err // a node of 0.39.2 does not know the fields: the same result
+	}
+	return reject("a change set of a document without its document: propose it with the document (magrathea config " +
+		"propose)")
+}
+
 // useDocument checks the canonical document raw of the change set in and puts it into in (also for the approval of a
 // change set that waits: its document is in the state).
 func useDocument(ctx context.Context, a *apply, in *csInput, raw []byte) error {

@@ -1549,10 +1549,11 @@ minor release (§6). Decision by the agent (auto mode, SR-2026-12-09), question 
   the rows. Fix: `DeleteGroup` deletes them (with a gate), and the export skips a row of a deleted group. Tests:
   `TestSRExportAfterDeleteGroup` of the round. Done: `deleteGroup` (gate `check/fixes-0.40`), the export skips the
   rows of a deleted group. Tests: `TestExportAfterDeleteGroup`.
-- [ ] S-197 (medium, P-AUTHZ, A6): APPLY_CHANGE_SET accepts a change set with a document hash without the document: no
+- [x] S-197 (medium, P-AUTHZ, A6): APPLY_CHANGE_SET accepts a change set with a document hash without the document: no
   check of plan 43 §8.3, no deletion rule (its four-eyes), no record, and the drift list hides the revision. Fix:
   `verifyChangeSet` refuses `document_hash` or `document_types` without the document (gate `check/config-document`).
-  Tests: `TestSRApplyWithDocumentHash` of the round.
+  Tests: `TestSRApplyWithDocumentHash` of the round. Done: `withoutDocument` in APPLY_CHANGE_SET versions 1 and 2. Tests:
+  `TestApplyWithDocumentHash`.
 - [x] S-198 (medium, P-A, A7a): two withdrawals of the grant at the same time dereference nil with the mutex of the
   state locked; the agent blocks for good. Fix: the check of the grant and its removal under one lock. Tests: two
   withdrawals at the same time. Done: in the commit of S-190 (`withdrawGrant` takes the grant under the lock); the test

@@ -443,6 +443,9 @@ func applyChangeSetV2(ctx context.Context, a *apply) error {
 	if err != nil {
 		return err
 	}
+	if err := withoutDocument(ctx, a, in); err != nil {
+		return err
+	}
 	approvals, err := verifyApprovals(ctx, a, in, p.GetApprovals())
 	if err != nil {
 		return err

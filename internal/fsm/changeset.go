@@ -108,6 +108,9 @@ func applyChangeSet(ctx context.Context, a *apply) error {
 	if cs.GetCreatedMs() > now+maxClockSkewMs || cs.GetExpiresMs() <= now {
 		return reject("change set is expired or not yet created at time_ms")
 	}
+	if err := withoutDocument(ctx, a, &csInput{cs: cs}); err != nil { // S-197: version 1 has no document either
+		return err
+	}
 	if n := len(cs.GetOperations()); n == 0 || n > maxOperations {
 		return reject("change set has %d operations (1 to %d)", n, maxOperations)
 	}
