@@ -282,7 +282,7 @@ func call(t *testing.T, cs *mcp.ClientSession, name string, args any) (string, b
 // TestLocal: `magrathea mcp --local` has only the state of the own device (question 92).
 func TestLocal(t *testing.T) {
 	cs := connect2(t, &fake{noSession: true}, Options{Local: true})
-	if got := toolNames(t, cs); strings.Join(got, " ") != "device_status read_documentation" {
+	if got := toolNames(t, cs); strings.Join(got, " ") != "device_status read_documentation search_documentation" {
 		t.Fatalf("tools %v", got)
 	}
 	out, isErr := call(t, cs, "device_status", map[string]any{})
@@ -301,7 +301,7 @@ func TestReadTools(t *testing.T) {
 		"list_devices", "list_dns_records", "list_exit_nodes", "list_groups", "list_proposals", "list_revisions", "list_routes",
 		"list_server_nodes", "list_settings", "list_users", "plan_config", "preview_policy", "propose_device_approve", "propose_device_confirm", "propose_device_groups", "propose_device_rename",
 		"propose_device_revoke", "propose_dns_record_add", "propose_dns_record_remove", "propose_exit_node", "propose_exit_offer",
-		"propose_group_users", "propose_join_token", "propose_node_groups", "propose_node_strict_outbound", "propose_policy", "propose_route", "propose_route_remove", "propose_setting", "read_documentation", "tail_logs", "whoami"}
+		"propose_group_users", "propose_join_token", "propose_node_groups", "propose_node_strict_outbound", "propose_policy", "propose_route", "propose_route_remove", "propose_setting", "read_documentation", "search_documentation", "tail_logs", "whoami"}
 	// Release 0.36 (question 348): the read tools of the parity with the other frontends.
 	want = append(want, "get_revision", "get_rollout", "get_scim_state", "get_webhook", "list_access_requests", "list_edges",
 		"list_idp_groups", "list_idps", "list_own_credentials", "list_own_documents", "list_profiles")
@@ -526,8 +526,17 @@ func TestDocumentation(t *testing.T) {
 	if err != nil || len(r.Contents) != 1 || !strings.Contains(r.Contents[0].Text, "Risk classes") {
 		t.Fatalf("resource: %v", err)
 	}
-	if ins := cs.InitializeResult().Instructions; !strings.Contains(ins, "read_documentation") {
+	if ins := cs.InitializeResult().Instructions; !strings.Contains(ins, "read_documentation") ||
+		!strings.Contains(ins, "search_documentation") {
 		t.Errorf("instructions: %q", ins)
+	}
+	// Question 434: the search finds a flag with its page and section.
+	out, isErr = call(t, cs, "search_documentation", map[string]any{"query": "-detailed-exitcode", "prefix": "admin/"})
+	if isErr || !strings.Contains(out, "doc/admin/config.md") || !strings.Contains(out, `"section"`) {
+		t.Fatalf("search: %.300s", out)
+	}
+	if out, isErr = call(t, cs, "search_documentation", map[string]any{"query": "(", "regex": true}); !isErr {
+		t.Errorf("an invalid regex: %s", out)
 	}
 }
 

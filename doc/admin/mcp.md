@@ -42,9 +42,10 @@ Example configuration of an MCP client:
 ## The documentation for the AI tool
 
 `magrathea mcp` gives the AI tool this documentation from the binary: the tool
-`read_documentation` (the list of the pages, or one page), and each page as a resource `magrathea://doc/<path>`.
-The instructions of the server tell the AI tool where the policy language and the risk classes are. The pages are
-those of your release, also without a network.
+`read_documentation` (the list of the pages, or one page), the tool `search_documentation` (the sections with all
+the words of a query, or a regular expression: the page, the section, the line and the lines around it), and each
+page as a resource `magrathea://doc/<path>`. The instructions of the server tell the AI tool where the policy
+language and the risk classes are, and to search first. The pages are those of your release, also without a network.
 
 ## Approve a proposal
 
@@ -66,7 +67,7 @@ where it comes from (`mcp: <client name>`, a name that the client sets). The rul
 
 ## Privacy
 
-- `magrathea mcp -local`: only the state of this device (`device_status`), without a login.
+- `magrathea mcp -local`: only the state of this device (`device_status`) and the documentation, without a login.
 - The display names of users, and the name that a person claims in an access request, are hidden; `-show names`
   shows them to the AI. The email addresses (of users, and the one that a person claims in an access request) and the
   key of the IdP account of a user (it can be an email address) are hidden; `-show email` shows them

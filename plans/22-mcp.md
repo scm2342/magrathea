@@ -135,6 +135,9 @@ behavior of the network. Thus `magrathea mcp` gives it the user documentation (`
 - MCP resources `magrathea://doc/<page>` (for example `magrathea://doc/admin/policy.md`), and the read tool
   `read_documentation` (without an argument: the list of the pages with their titles; with a page: its text) for
   the clients without resources. The tool loads one page; the server does not put all pages into the context.
+- The read tool `search_documentation` (release 0.40.1, question 434): the sections of the pages with all words of
+  a query (or a regular expression, RE2): the page, the section, the line and two lines around it; at most 50
+  matches. The same in the CLI: `magrathea docs search`. A plain search over the pages of the binary, no index.
 - The instructions of the server (the field `instructions` of the MCP initialization): some lines (what Magrathea
   is, that a proposal needs the approval of a human, which page has the policy language).
 - No security cost: the pages are public, without secrets, read only, and come from the binary, not from the
