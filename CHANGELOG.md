@@ -15,6 +15,11 @@ state of the server nodes automatically; an older binary refuses a newer state.
   nodes check that the state after the change is the document. A document that deletes is at least medium; five
   deletions, or all objects of a type, make it high. `magrathea config status` and the MCP tool `config_status`: the
   drift since the last document of each type.
+- Proposers (plan 43 step e): a service identity for a CI job (`magrathea admin proposer create|list|revoke`; create
+  is critical) with a token `MGP1:…`. With `MAGRATHEA_PROPOSER_TOKEN_FILE` or `MAGRATHEA_PROPOSER_TOKEN`, `magrathea
+  config` exports, plans, proposes and withdraws (`config withdraw`) documents of the object types of the proposer, and
+  nothing else. A change set of a proposer needs the approval of an owner or admin with a step-up for it; four-eyes
+  counts humans only.
 - The debug grant (plan 47 step d, ADR-0077): an owner publishes the limits of the debug sessions of an admin
   (`magrathea admin document put -type debug-grant`: the longest session, the scopes, MCP, the pause after the end by
   the user, the end of an acceptance; high, only owners). A user accepts it on a device (`magrathea debug grant

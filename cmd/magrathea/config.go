@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -21,7 +22,10 @@ import (
 )
 
 const configUsage = "usage: magrathea config export [-types <type,…>] [-out <file>] | plan [-detailed-exitcode] <file> |\n" +
-	"  propose [-commit <ID>] [-replace] [-wait <duration>] [-approve] [-secret <ref>=<file>]… <file> | status\n"
+	"  propose [-commit <ID>] [-replace] [-wait <duration>] [-approve] [-secret <ref>=<file>]… <file> | status |\n" +
+	"  withdraw <change set>\n" +
+	"With MAGRATHEA_PROPOSER_TOKEN_FILE (or MAGRATHEA_PROPOSER_TOKEN), the command acts as the proposer of the token\n" +
+	"(a CI job): export, plan, propose (without -approve and -secret) and withdraw, only of its object types.\n"
 
 // configCommand is `magrathea config` (plan 43, ADR-0073): the network configuration as a document.
 func configCommand() *command {
@@ -35,6 +39,19 @@ func configCommand() *command {
 			dir := fs.String("dir", clientDefaultDir(), "state `dir`ectory of the agent of this device")
 			socket := fs.String("socket", "", "agent socket `file` (default "+defaultSocket+")")
 			return func() int {
+				st.ctx, st.cancel = context.WithTimeout(context.Background(), 2*time.Minute)
+				// Plan 43 §6: a proposer token in the environment: the client of the proposer, no agent.
+				if tok, ok, err := admin.ProposerTokenFromEnv(); ok {
+					if err != nil {
+						return fail(x.stderr, err)
+					}
+					c, err := admin.NewProposerClient(st.ctx, tok)
+					if err != nil {
+						return fail(x.stderr, err)
+					}
+					st.c = c
+					return next
+				}
 				c, err := openClient(*dir, *socket)
 				if err != nil {
 					return fail(x.stderr, err)
@@ -42,7 +59,6 @@ func configCommand() *command {
 				c.Confirm = reviewer(x.stdout, true) // the review is shown before (-approve)
 				c.ChangeStepUp = changeStepUp(x.stdout)
 				st.c = c
-				st.ctx, st.cancel = context.WithTimeout(context.Background(), 2*time.Minute)
 				return next
 			}
 		},
@@ -123,6 +139,22 @@ func configCommand() *command {
 						fmt.Fprintln(x.stdout, "No object type has an applied document.")
 					}
 					writeDrift(x.stdout, r.GetTypes())
+					return 0
+				}
+			}),
+			leaf("withdraw", func(fs *flag.FlagSet, x cmdIO) func() int {
+				return func() int {
+					if fs.NArg() != 1 {
+						fmt.Fprint(x.stderr, configUsage)
+						return 2
+					}
+					if st.c.Proposer() == "" {
+						return fail(x.stderr, errors.New("a user withdraws a proposal with magrathea change reject"))
+					}
+					if err := st.c.WithdrawProposal(st.ctx, fs.Arg(0)); err != nil {
+						return fail(x.stderr, err)
+					}
+					fmt.Fprintln(x.stdout, "Withdrawn.")
 					return 0
 				}
 			}),
@@ -209,6 +241,9 @@ func configPropose(st *clientCtx, fail func(io.Writer, error) int) func(*flag.Fl
 				return 2
 			}
 			ctx, c := st.ctx, st.c
+			if c.Proposer() != "" && (*approve || len(secrets) > 0) {
+				return fail(x.stderr, errors.New("a proposer does not approve and does not set a secret"))
+			}
 			if *wait > 0 {
 				var cancel context.CancelFunc
 				ctx, cancel = context.WithTimeout(context.Background(), *wait+2*time.Minute)
@@ -269,7 +304,7 @@ func configPropose(st *clientCtx, fail func(io.Writer, error) int) func(*flag.Fl
 			case apiv1.ChangeSetState_CHANGE_SET_STATE_APPLIED:
 				fmt.Fprintln(x.stdout, "Applied.")
 			case apiv1.ChangeSetState_CHANGE_SET_STATE_PROPOSED:
-				fmt.Fprintf(x.stdout, "It waits for the approval: magrathea change approve %s\n", id)
+				fmt.Fprintf(x.stdout, "It waits for the approval of an owner or admin: magrathea change approve %s\n", id)
 			}
 			if *wait <= 0 {
 				return 0
@@ -284,7 +319,7 @@ func configPropose(st *clientCtx, fail func(io.Writer, error) int) func(*flag.Fl
 func waitChangeSet(ctx context.Context, c *admin.Client, id string, d time.Duration, stdout io.Writer) int {
 	end := time.Now().Add(d)
 	for {
-		g, err := c.ChangeSet(ctx, id)
+		g, err := c.ProposalState(ctx, id) // ConfigService: also for a proposer
 		if err == nil {
 			switch g.GetState() {
 			case apiv1.ChangeSetState_CHANGE_SET_STATE_APPLIED:

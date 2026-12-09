@@ -192,6 +192,11 @@ Commands (Phase 1; each change is a change set, signed with the key of this devi
                                       the webhook of the network (an owner; high; release 0.33): the events
                                       as JSON with an HMAC of the secret; -events: the kinds (default: all)
   webhook show | webhook remove
+  proposer create -name <n> -types <type,…> [-expires <d>] [-out <file>]
+                                      a proposer: a CI job that proposes network documents of these object
+                                      types (release 0.40; critical); prints its token MGP1:… one time
+  proposer list | proposer revoke <name or ID>
+                                      revoke: low; its open proposals end
   document put -title <t> -text-file <file> [-id <doc>]
                [-type terms|announcement|guest|privacy|exit-notice|debug-grant]
                [-target network|group:<g>] [-required] [-grace <d>] [-valid <d>] [-display-for <d>]
@@ -420,7 +425,10 @@ func adminLeaves() []adminLeaf {
 		{path: "webhook set", setup: adminWebhookSet},
 		{path: "webhook show", setup: adminWebhookShow},
 		{path: "webhook remove", setup: adminWebhookRemove},
-		{path: "document put", setup: adminDocumentPut}, // release 0.35 (plan 47)
+		{path: "document put", setup: adminDocumentPut},       // release 0.35 (plan 47)
+		{path: "proposer create", setup: adminProposerCreate}, // release 0.40 (plan 43 §6)
+		{path: "proposer list", setup: adminProposerList},
+		{path: "proposer revoke", setup: adminProposerRevoke},
 		{path: "document require", setup: adminDocumentRequire},
 		{path: "document retire", setup: adminDocumentRetire},
 		{path: "document enforce", setup: adminDocumentEnforce},

@@ -1,0 +1,132 @@
+package admin
+
+import (
+	"context"
+	"encoding/hex"
+	"strings"
+	"testing"
+	"time"
+
+	"connectrpc.com/connect"
+	"google.golang.org/protobuf/proto"
+
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"github.com/scm2342/magrathea/internal/ids"
+	"github.com/scm2342/magrathea/internal/joindesc"
+)
+
+// TestProposerAPI (plan 43 §6, §11 TestProposerAuth): a proposer exports and plans only its object types, proposes a
+// document that waits for a human, reads the state of its proposal, withdraws one, and can not call another
+// procedure; an owner approves with the step-up; after the revocation the proposer is refused.
+func TestProposerAPI(t *testing.T) {
+	n := ownerNode(t, nil)
+	alice := n.c
+	ctx := context.Background()
+	setupLogin(t, alice, "alice")
+	seed, pub, err := NewProposerSeed()
+	if err != nil {
+		t.Fatal(err)
+	}
+	id, _ := ids.New(ids.Proposer, time.Now())
+	if _, err := alice.Submit(ctx, Op(&raftv1.CreateProposer{Id: id, Name: "ci", PublicKey: pub, Types: []string{"groups"},
+		ExpiresMs: time.Now().Add(24 * time.Hour).UnixMilli()})); err != nil {
+		t.Fatal(err)
+	}
+	sd, err := joindesc.Parse(n.joinText)
+	if err != nil {
+		t.Fatal(err)
+	}
+	d := &signv1.Descriptor{}
+	if err := proto.Unmarshal(sd.GetBody().GetBody(), d); err != nil {
+		t.Fatal(err)
+	}
+	fp, _ := hex.DecodeString(n.fingerprint)
+	tok := &apiv1.ProposerToken{Version: 1, NetworkId: alice.NetworkID(), NetworkFingerprint: fp, ProposerId: id, Seed: seed,
+		Targets: []*apiv1.ProposerTarget{{NodeId: d.GetIssuerNodeId(), Base: d.GetEndpoints()[0], Pins: d.GetPins()}}}
+	text, err := EncodeProposerToken(tok)
+	if err != nil {
+		t.Fatal(err)
+	}
+	parsed, err := ParseProposerToken(text)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ci, err := NewProposerClient(ctx, parsed)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// Export and plan of its types only.
+	exp, err := ci.ExportDocument(ctx, []string{"groups"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ci.ExportDocument(ctx, []string{"dns"}); connect.CodeOf(err) != connect.CodePermissionDenied {
+		t.Errorf("an export of another type: %v", err)
+	}
+	if _, err := ci.ExportDocument(ctx, nil); err != nil { // all its types
+		t.Errorf("an export of all its types: %v", err)
+	}
+	doc := strings.Replace(string(exp.GetDocument()), "groups:", "groups:\n  db:\n    description: the databases", 1)
+	if !strings.Contains(doc, "db:") {
+		doc += "groups:\n  db:\n    description: the databases\n"
+	}
+	plan, err := ci.PlanDocument(ctx, []byte(doc))
+	if err != nil || len(plan.GetOperations()) != 1 || plan.GetEffects().GetRiskClass() == 0 {
+		t.Fatalf("the plan of the proposer: %v %v", plan, err)
+	}
+	r, err := ci.ProposeDocument(ctx, plan, "config: ci-1", false)
+	if err != nil || r.GetState() != apiv1.ChangeSetState_CHANGE_SET_STATE_PROPOSED {
+		t.Fatalf("the proposal: %v %v", r, err)
+	}
+	if st, err := ci.ProposalState(ctx, r.GetChangeSetId()); err != nil || st.GetState() != apiv1.ChangeSetState_CHANGE_SET_STATE_PROPOSED {
+		t.Errorf("the state of the proposal: %v %v", st, err)
+	}
+
+	// Only the five procedures.
+	if _, err := ci.ConfigStatus(ctx); err == nil {
+		t.Error("a proposer reads the status")
+	}
+	if _, err := ci.Users(ctx); err == nil {
+		t.Error("a proposer reads the users")
+	}
+
+	// A human approves (the step-up for this change set).
+	if resp, err := approveHuman(t, alice, "alice", r.GetChangeSetId()); err != nil ||
+		resp.GetState() != apiv1.ChangeSetState_CHANGE_SET_STATE_APPLIED {
+		t.Fatalf("the approval of the owner: %v %v", resp, err)
+	}
+	if g, err := alice.ChangeSet(ctx, r.GetChangeSetId()); err != nil || Decode(g).CS.GetProposerId() != id {
+		t.Errorf("the change set of the proposer: %v", err)
+	}
+
+	// The withdrawal of an own proposal.
+	doc2 := strings.Replace(doc, "the databases", "the database servers", 1)
+	plan2, err := ci.PlanDocument(ctx, []byte(doc2))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r2, err := ci.ProposeDocument(ctx, plan2, "config: ci-2", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ci.WithdrawProposal(ctx, r2.GetChangeSetId()); err != nil {
+		t.Fatal(err)
+	}
+	if st, _ := ci.ProposalState(ctx, r2.GetChangeSetId()); st.GetState() != apiv1.ChangeSetState_CHANGE_SET_STATE_REJECTED {
+		t.Errorf("after the withdrawal: %v", st)
+	}
+
+	// The revocation: refused from then on.
+	if _, err := alice.Submit(ctx, Op(&raftv1.RevokeProposer{ProposerId: id})); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ci.ExportDocument(ctx, []string{"groups"}); err == nil {
+		t.Error("a revoked proposer exports")
+	}
+	if ps, err := alice.Proposers(ctx); err != nil || len(ps) != 1 || ps[0].GetRevokedMs() == 0 || ps[0].GetCreatedBy() != "alice" {
+		t.Errorf("the list of the proposers: %v %v", ps, err)
+	}
+}

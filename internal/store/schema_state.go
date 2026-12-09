@@ -1255,6 +1255,9 @@ var stateMigrations = []Migration{
 	{Version: 67, Name: "access request documents", Up: execAll(
 		`ALTER TABLE access_requests ADD COLUMN enroll_signed BLOB`,
 	)},
+	// Release 0.40 (plan 43 §6): a change set of a proposer has no user as its author (change_sets.proposer_id).
+	{Version: 68, Name: "proposer change sets", Up: looserCheck("change_sets",
+		"author_user_id TEXT NOT NULL REFERENCES users (id)", "author_user_id TEXT REFERENCES users (id)")},
 }
 
 // looserCheck replaces the text of a CHECK in the schema of a table with a less strict CHECK (writable_schema).

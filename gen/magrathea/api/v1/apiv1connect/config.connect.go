@@ -44,6 +44,14 @@ const (
 	ConfigServiceProposeProcedure = "/magrathea.api.v1.ConfigService/Propose"
 	// ConfigServiceStatusProcedure is the fully-qualified name of the ConfigService's Status RPC.
 	ConfigServiceStatusProcedure = "/magrathea.api.v1.ConfigService/Status"
+	// ConfigServiceGetProposalProcedure is the fully-qualified name of the ConfigService's GetProposal
+	// RPC.
+	ConfigServiceGetProposalProcedure = "/magrathea.api.v1.ConfigService/GetProposal"
+	// ConfigServiceWithdrawProcedure is the fully-qualified name of the ConfigService's Withdraw RPC.
+	ConfigServiceWithdrawProcedure = "/magrathea.api.v1.ConfigService/Withdraw"
+	// ConfigServiceListProposersProcedure is the fully-qualified name of the ConfigService's
+	// ListProposers RPC.
+	ConfigServiceListProposersProcedure = "/magrathea.api.v1.ConfigService/ListProposers"
 )
 
 // ConfigServiceClient is a client for the magrathea.api.v1.ConfigService service.
@@ -59,6 +67,12 @@ type ConfigServiceClient interface {
 	Propose(context.Context, *connect.Request[v1.ProposeRequest]) (*connect.Response[v1.ProposeResponse], error)
 	// The last document of each object type and the drift since it (plan 43 §5.2). The roles of Export.
 	Status(context.Context, *connect.Request[v1.StatusRequest]) (*connect.Response[v1.StatusResponse], error)
+	// Release 0.40 (plan 43 §4.2, §6): the state of an own change set, and the withdrawal of an own open proposal by a
+	// proposer (a user withdraws with the ChangeService: magrathea change reject).
+	GetProposal(context.Context, *connect.Request[v1.GetProposalRequest]) (*connect.Response[v1.GetProposalResponse], error)
+	Withdraw(context.Context, *connect.Request[v1.WithdrawRequest]) (*connect.Response[v1.WithdrawResponse], error)
+	// The proposers of the network (plan 43 §6): the roles of Export.
+	ListProposers(context.Context, *connect.Request[v1.ListProposersRequest]) (*connect.Response[v1.ListProposersResponse], error)
 }
 
 // NewConfigServiceClient constructs a client for the magrathea.api.v1.ConfigService service. By
@@ -96,15 +110,36 @@ func NewConfigServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(configServiceMethods.ByName("Status")),
 			connect.WithClientOptions(opts...),
 		),
+		getProposal: connect.NewClient[v1.GetProposalRequest, v1.GetProposalResponse](
+			httpClient,
+			baseURL+ConfigServiceGetProposalProcedure,
+			connect.WithSchema(configServiceMethods.ByName("GetProposal")),
+			connect.WithClientOptions(opts...),
+		),
+		withdraw: connect.NewClient[v1.WithdrawRequest, v1.WithdrawResponse](
+			httpClient,
+			baseURL+ConfigServiceWithdrawProcedure,
+			connect.WithSchema(configServiceMethods.ByName("Withdraw")),
+			connect.WithClientOptions(opts...),
+		),
+		listProposers: connect.NewClient[v1.ListProposersRequest, v1.ListProposersResponse](
+			httpClient,
+			baseURL+ConfigServiceListProposersProcedure,
+			connect.WithSchema(configServiceMethods.ByName("ListProposers")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // configServiceClient implements ConfigServiceClient.
 type configServiceClient struct {
-	export  *connect.Client[v1.ExportRequest, v1.ExportResponse]
-	plan    *connect.Client[v1.PlanRequest, v1.PlanResponse]
-	propose *connect.Client[v1.ProposeRequest, v1.ProposeResponse]
-	status  *connect.Client[v1.StatusRequest, v1.StatusResponse]
+	export        *connect.Client[v1.ExportRequest, v1.ExportResponse]
+	plan          *connect.Client[v1.PlanRequest, v1.PlanResponse]
+	propose       *connect.Client[v1.ProposeRequest, v1.ProposeResponse]
+	status        *connect.Client[v1.StatusRequest, v1.StatusResponse]
+	getProposal   *connect.Client[v1.GetProposalRequest, v1.GetProposalResponse]
+	withdraw      *connect.Client[v1.WithdrawRequest, v1.WithdrawResponse]
+	listProposers *connect.Client[v1.ListProposersRequest, v1.ListProposersResponse]
 }
 
 // Export calls magrathea.api.v1.ConfigService.Export.
@@ -127,6 +162,21 @@ func (c *configServiceClient) Status(ctx context.Context, req *connect.Request[v
 	return c.status.CallUnary(ctx, req)
 }
 
+// GetProposal calls magrathea.api.v1.ConfigService.GetProposal.
+func (c *configServiceClient) GetProposal(ctx context.Context, req *connect.Request[v1.GetProposalRequest]) (*connect.Response[v1.GetProposalResponse], error) {
+	return c.getProposal.CallUnary(ctx, req)
+}
+
+// Withdraw calls magrathea.api.v1.ConfigService.Withdraw.
+func (c *configServiceClient) Withdraw(ctx context.Context, req *connect.Request[v1.WithdrawRequest]) (*connect.Response[v1.WithdrawResponse], error) {
+	return c.withdraw.CallUnary(ctx, req)
+}
+
+// ListProposers calls magrathea.api.v1.ConfigService.ListProposers.
+func (c *configServiceClient) ListProposers(ctx context.Context, req *connect.Request[v1.ListProposersRequest]) (*connect.Response[v1.ListProposersResponse], error) {
+	return c.listProposers.CallUnary(ctx, req)
+}
+
 // ConfigServiceHandler is an implementation of the magrathea.api.v1.ConfigService service.
 type ConfigServiceHandler interface {
 	// The canonical network document of the current revision (plan 43 §3.2). The roles owner, admin, approver and
@@ -140,6 +190,12 @@ type ConfigServiceHandler interface {
 	Propose(context.Context, *connect.Request[v1.ProposeRequest]) (*connect.Response[v1.ProposeResponse], error)
 	// The last document of each object type and the drift since it (plan 43 §5.2). The roles of Export.
 	Status(context.Context, *connect.Request[v1.StatusRequest]) (*connect.Response[v1.StatusResponse], error)
+	// Release 0.40 (plan 43 §4.2, §6): the state of an own change set, and the withdrawal of an own open proposal by a
+	// proposer (a user withdraws with the ChangeService: magrathea change reject).
+	GetProposal(context.Context, *connect.Request[v1.GetProposalRequest]) (*connect.Response[v1.GetProposalResponse], error)
+	Withdraw(context.Context, *connect.Request[v1.WithdrawRequest]) (*connect.Response[v1.WithdrawResponse], error)
+	// The proposers of the network (plan 43 §6): the roles of Export.
+	ListProposers(context.Context, *connect.Request[v1.ListProposersRequest]) (*connect.Response[v1.ListProposersResponse], error)
 }
 
 // NewConfigServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -173,6 +229,24 @@ func NewConfigServiceHandler(svc ConfigServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(configServiceMethods.ByName("Status")),
 		connect.WithHandlerOptions(opts...),
 	)
+	configServiceGetProposalHandler := connect.NewUnaryHandler(
+		ConfigServiceGetProposalProcedure,
+		svc.GetProposal,
+		connect.WithSchema(configServiceMethods.ByName("GetProposal")),
+		connect.WithHandlerOptions(opts...),
+	)
+	configServiceWithdrawHandler := connect.NewUnaryHandler(
+		ConfigServiceWithdrawProcedure,
+		svc.Withdraw,
+		connect.WithSchema(configServiceMethods.ByName("Withdraw")),
+		connect.WithHandlerOptions(opts...),
+	)
+	configServiceListProposersHandler := connect.NewUnaryHandler(
+		ConfigServiceListProposersProcedure,
+		svc.ListProposers,
+		connect.WithSchema(configServiceMethods.ByName("ListProposers")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/magrathea.api.v1.ConfigService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case ConfigServiceExportProcedure:
@@ -183,6 +257,12 @@ func NewConfigServiceHandler(svc ConfigServiceHandler, opts ...connect.HandlerOp
 			configServiceProposeHandler.ServeHTTP(w, r)
 		case ConfigServiceStatusProcedure:
 			configServiceStatusHandler.ServeHTTP(w, r)
+		case ConfigServiceGetProposalProcedure:
+			configServiceGetProposalHandler.ServeHTTP(w, r)
+		case ConfigServiceWithdrawProcedure:
+			configServiceWithdrawHandler.ServeHTTP(w, r)
+		case ConfigServiceListProposersProcedure:
+			configServiceListProposersHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -206,4 +286,16 @@ func (UnimplementedConfigServiceHandler) Propose(context.Context, *connect.Reque
 
 func (UnimplementedConfigServiceHandler) Status(context.Context, *connect.Request[v1.StatusRequest]) (*connect.Response[v1.StatusResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.api.v1.ConfigService.Status is not implemented"))
+}
+
+func (UnimplementedConfigServiceHandler) GetProposal(context.Context, *connect.Request[v1.GetProposalRequest]) (*connect.Response[v1.GetProposalResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.api.v1.ConfigService.GetProposal is not implemented"))
+}
+
+func (UnimplementedConfigServiceHandler) Withdraw(context.Context, *connect.Request[v1.WithdrawRequest]) (*connect.Response[v1.WithdrawResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.api.v1.ConfigService.Withdraw is not implemented"))
+}
+
+func (UnimplementedConfigServiceHandler) ListProposers(context.Context, *connect.Request[v1.ListProposersRequest]) (*connect.Response[v1.ListProposersResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.api.v1.ConfigService.ListProposers is not implemented"))
 }

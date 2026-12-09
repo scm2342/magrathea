@@ -159,6 +159,10 @@ func (c *changeSet) operation(ctx context.Context, op *raftv1.Operation) error {
 		return c.setGroupIdp(ctx, o.SetGroupIdp)
 	case *raftv1.Operation_SetGroupDescription:
 		return c.setGroupDescription(ctx, o.SetGroupDescription)
+	case *raftv1.Operation_CreateProposer: // release 0.40 (plan 43 §6.6)
+		return c.createProposer(ctx, o.CreateProposer)
+	case *raftv1.Operation_RevokeProposer:
+		return c.revokeProposer(ctx, o.RevokeProposer)
 	case *raftv1.Operation_SetEdgeAttachment:
 		return c.setEdgeAttachment(ctx, o.SetEdgeAttachment)
 	case *raftv1.Operation_SetRequestAccess:

@@ -10,6 +10,7 @@ import (
 
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/consent"
+	"github.com/scm2342/magrathea/internal/ids"
 	"github.com/scm2342/magrathea/internal/policy"
 	"github.com/scm2342/magrathea/internal/statemodel"
 	"google.golang.org/protobuf/proto"
@@ -395,6 +396,10 @@ func (c *changeSet) operationsRisk(ops []*raftv1.Operation) Risk {
 			r = RiskCritical // a new way to log in as a user; the rules give groups to future users (plan 32 §7.4)
 		case *raftv1.Operation_SetWebhook:
 			r = RiskHigh // the receiver gets the metadata of the events (ADR-0068); remove: also high (no alerts then)
+		case *raftv1.Operation_CreateProposer:
+			r = RiskCritical // plan 43 §6.6: a new principal that puts change sets into the queue of the admins
+		case *raftv1.Operation_RevokeProposer:
+			r = RiskLow // less access
 		case *raftv1.Operation_PutDocument, *raftv1.Operation_RetireDocument: // plan 47 §3.5
 			// Medium for a document that is not required; high when it is required, or was (a new version: all
 			// accepters accept again; off or retired: the gate ends).
@@ -508,7 +513,8 @@ func preview(ctx context.Context, db *sql.DB, author string, ops []*raftv1.Opera
 	if err != nil {
 		return nil, err
 	}
-	roles, err := userRoles(ctx, a, author)
+	proposer := ids.Valid(ids.Proposer, author) // plan 43 §6: the review of a change set of a proposer
+	roles, err := authorRoles(ctx, a, &csInput{author: author, proposer: proposer})
 	if err != nil {
 		return nil, err
 	}
@@ -529,7 +535,7 @@ func preview(ctx context.Context, db *sql.DB, author string, ops []*raftv1.Opera
 		return nil, err
 	}
 	c := &changeSet{apply: a, net: net, id: "preview", author: author, roles: roles, now: nowMs, revision: current + 1,
-		document: document}
+		document: document, proposer: proposer}
 	rv, _, _, err := c.runOperations(ctx, ops)
 	if err == nil && guard {
 		if gerr := guardAfter(ctx, a, net.id, ops, before); gerr != nil {

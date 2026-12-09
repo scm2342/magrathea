@@ -43,6 +43,10 @@ The class of a policy comes from its effects; the review shows the class before 
 
   A rejection of the proposal of another user of risk medium or higher also needs a step-up. The author can withdraw
   the own proposal (`reject`, without a step-up) when all server nodes have release 0.40 or later.
+- **A proposer** (a CI job; refer to
+  [The network configuration as a document](config.md#a-proposer-documents-from-a-ci-job)): its change set needs the
+  approval of an active owner or admin with a step-up for this change set, at each risk class; four-eyes counts
+  humans only.
 - **Owner rule**: some changes need a second **owner** when the network has two or more active owners: the approval
   of an admin is refused. These are the backup recipients, a backup target and its removal, a shorter waiting time of
   the backups, the cancel of new backup recipients (refer to [Backups](backups.md)), a new owner, the role owner given

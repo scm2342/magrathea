@@ -3,6 +3,7 @@ package agent
 import (
 	"context"
 	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"net"
@@ -180,6 +181,7 @@ func (l *localService) GetIdentity(ctx context.Context, _ *connect.Request[local
 	defer a.mu.RUnlock()
 	resp := &localv1.GetIdentityResponse{DeviceId: a.state.DeviceID, NetworkId: a.chain.Current().GetNetworkId(),
 		NetworkName: a.state.NetworkName, NodeId: a.state.NodeID, Pins: a.state.Pins, OsUser: p}
+	resp.NetworkFingerprint, _ = hex.DecodeString(a.state.Fingerprint) // release 0.40: the token of a proposer
 	for _, t := range targets {
 		resp.Targets = append(resp.Targets, &localv1.Target{Base: t.base, NodeId: t.node, Pins: t.pins})
 		if t.node == a.state.NodeID {

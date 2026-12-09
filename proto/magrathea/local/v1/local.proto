@@ -349,6 +349,7 @@ message GetIdentityResponse {
   // The addresses of the API of all server nodes, in the order of the agent (plans/23). Each request to a target
   // is signed for its node (SignRequestHeaderRequest.node_id) and checked with its pin.
   repeated Target targets = 8;
+  bytes network_fingerprint = 9; // release 0.40: the trust anchor of the network (the token of a proposer, plan 43)
 }
 
 message Target {

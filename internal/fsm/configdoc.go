@@ -193,8 +193,8 @@ func loadDocument(ctx context.Context, a *apply, in *csInput, id string) error {
 // withdrawOlder withdraws the older open document proposals of the author (ProposeChangeSet.replace, plan 43 §4.1:
 // a CI job that proposes each new commit).
 func withdrawOlder(ctx context.Context, a *apply, in *csInput) error {
-	_, err := a.tx.ExecContext(ctx, `UPDATE change_sets SET state = 'rejected' WHERE network_id = ? AND author_user_id = ?
-		AND state = 'proposed' AND document IS NOT NULL`, in.net.id, in.author)
+	_, err := a.tx.ExecContext(ctx, `UPDATE change_sets SET state = 'rejected' WHERE network_id = ?
+		AND (author_user_id = ?2 OR proposer_id = ?2) AND state = 'proposed' AND document IS NOT NULL`, in.net.id, in.author)
 	return err
 }
 

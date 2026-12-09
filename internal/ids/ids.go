@@ -34,6 +34,7 @@ const (
 	ScimGroup    = "scg"
 	Document     = "doc" // release 0.35 (plan 47)
 	BackupTarget = "bkt" // release 0.37 (plan 44)
+	Proposer     = "prp" // release 0.40 (plan 43 §6)
 	encodedLen   = 26
 	crockford    = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 	maxTimestamp = 1<<48 - 1

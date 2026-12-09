@@ -85,6 +85,45 @@ magrathea config propose -secret idp/corp/web=web.secret home.yaml   # a new cli
   or the deletion of all objects of a type, make it high: with two or more owners or admins, a second person
   approves.
 
+## A proposer: documents from a CI job
+
+A **proposer** is a service identity of the network for a CI job (for example a pipeline of the repository with
+the documents). It is not a user: it has no role, no session, no device and no address in the network. It can export
+and plan documents of its object types, propose them, read the state of its own proposals and withdraw them. It can
+not approve, can not set a secret, and can not call each other function of the API.
+
+```sh
+magrathea admin proposer create -name ci -types policy,dns -out ci.token   # critical; prints the token one time
+magrathea admin proposer list
+magrathea admin proposer revoke ci                                         # low; its open proposals end
+```
+
+- The token (`MGP1:…`) is a secret: it has the key of the proposer, the network, its fingerprint and the API of the
+  server nodes. Keep it in the store of secrets of the CI. The state of the network has only the public key. A new
+  token is a new proposer: make a new one, then revoke the old one.
+- `-types` are the object types that it proposes. `-expires` ends it (default 90 days, at most 365 days).
+- The token works when the change set of `create` is applied (critical: with two or more owners or admins, a second
+  person approves).
+
+In the CI, give the token in the environment; then `magrathea config` acts as the proposer, without an agent:
+
+```sh
+export MAGRATHEA_PROPOSER_TOKEN_FILE=/run/secrets/magrathea-proposer   # or MAGRATHEA_PROPOSER_TOKEN=MGP1:…
+magrathea config plan -detailed-exitcode network.yaml
+magrathea config propose -replace -wait 24h network.yaml
+magrathea config withdraw <change set ID>
+```
+
+- The CI reaches the API port of the server nodes (the addresses in the token; TLS with the pins of the token). The
+  command checks the manifests of the network from its fingerprint first.
+- A change set of a proposer always has a document and an origin, and only operations of its object types.
+- **The approval:** a change set of a proposer applies only with the approval of an active owner or admin, with a
+  step-up for this change set, at each risk class (`magrathea change approve <ID>`). Four-eyes counts humans only:
+  a high or critical change set of a proposer needs two different owners or admins when the network has two or more.
+- **The limits** on each server node: 60 calls of a proposer in an hour, of which 12 proposals; at most 3 open
+  proposals of a proposer on one revision (then `-replace`).
+- The review in `magrathea change show` names the proposer as the author.
+
 ## The drift
 
 `magrathea config status` shows, for each object type with an applied document, the revision, the origin and the

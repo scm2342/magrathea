@@ -259,8 +259,12 @@ func showChangeSet(ctx context.Context, c *admin.Client, id string, stdout io.Wr
 	}
 	d := admin.Decode(g)
 	cs := d.CS
+	author := cs.GetAuthorUserId()
+	if author == "" { // plan 43 §6: a proposer (a CI job), not a user
+		author = "the proposer " + cs.GetProposerId()
+	}
 	fmt.Fprintf(stdout, "Change set %s, %s, by %s, base revision %d, expires %s\n", cs.GetId(),
-		strings.ToLower(strings.TrimPrefix(g.GetState().String(), "CHANGE_SET_STATE_")), cs.GetAuthorUserId(),
+		strings.ToLower(strings.TrimPrefix(g.GetState().String(), "CHANGE_SET_STATE_")), author,
 		cs.GetBaseRevision(), time.UnixMilli(cs.GetExpiresMs()).UTC().Format(time.RFC3339))
 	// The hash that an approval signs (also a break-glass approval of the offline root, ADR-0044).
 	h := sha256.Sum256(g.GetChangeSet().GetBody())

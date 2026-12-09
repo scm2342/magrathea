@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"database/sql"
 	"fmt"
 	"slices"
 
@@ -81,6 +82,9 @@ type csInput struct {
 	// A change set of a network document (plan 43 §8.3): the canonical document and its parsed form; nil: none.
 	document []byte
 	doc      *netdoc.Document
+	// A change set of a proposer (plan 43 §6): author is the proposer ID; its object types.
+	proposer      bool
+	proposerTypes []string
 }
 
 // verifyChangeSet checks a signed change set of the envelope signer at time now (plans/19, the rules of version 1):
@@ -98,11 +102,20 @@ func verifyChangeSetBase(ctx context.Context, a *apply, net *network, signedCS *
 		return nil, reject("malformed change set")
 	}
 	author := cs.GetAuthorUserId()
-	if signer != author {
-		return nil, reject("envelope signer %q is not the author", signer)
-	}
-	if err := verifyUserSignature(ctx, a, net.id, author, sign.PurposeChangeSet, signedCS); err != nil {
-		return nil, err
+	var prop *proposerRow
+	if cs.GetProposerId() != "" { // plan 43 §6: the author is a proposer
+		var err error
+		if prop, err = verifyProposerChangeSet(ctx, a, net, cs, signedCS, now, signer); err != nil {
+			return nil, err
+		}
+		author = prop.id
+	} else {
+		if signer != author {
+			return nil, reject("envelope signer %q is not the author", signer)
+		}
+		if err := verifyUserSignature(ctx, a, net.id, author, sign.PurposeChangeSet, signedCS); err != nil {
+			return nil, err
+		}
 	}
 	if cs.GetVersion() != 1 {
 		return nil, reject("change set body version %d unknown", cs.GetVersion())
@@ -123,8 +136,12 @@ func verifyChangeSetBase(ctx context.Context, a *apply, net *network, signedCS *
 	if checkBase && cs.GetBaseRevision() != current {
 		return nil, reject("base revision %d is not the current revision %d: rebase, then approve again", cs.GetBaseRevision(), current)
 	}
-	return &csInput{net: net, signed: signedCS, cs: cs, hash: sha256.Sum256(signedCS.GetBody()), author: author,
-		current: current, prevHash: prevHash}, nil
+	in := &csInput{net: net, signed: signedCS, cs: cs, hash: sha256.Sum256(signedCS.GetBody()), author: author,
+		current: current, prevHash: prevHash}
+	if prop != nil {
+		in.proposer, in.proposerTypes = true, prop.types
+	}
+	return in, nil
 }
 
 // verifyApproval checks the signature and the content of an approval of in (not the effects and the step-up: they
@@ -214,7 +231,7 @@ func settle(ctx context.Context, a *apply, in *csInput, recorded, fresh []approv
 	if err != nil {
 		return settleWaiting, nil, err
 	}
-	roles, err := userRoles(ctx, a, in.author)
+	roles, err := authorRoles(ctx, a, in)
 	if err != nil {
 		return settleWaiting, nil, err
 	}
@@ -247,7 +264,7 @@ func settle(ctx context.Context, a *apply, in *csInput, recorded, fresh []approv
 		return settleWaiting, nil, err
 	}
 	c := &changeSet{apply: a, net: in.net, id: in.cs.GetId(), author: in.author, roles: roles, now: now, revision: in.current + 1,
-		breakGlass: breakGlass, document: in.doc != nil}
+		breakGlass: breakGlass, document: in.doc != nil, proposer: in.proposer}
 	rv, undo, reversible, err := c.runOperations(ctx, in.cs.GetOperations())
 	if err != nil {
 		return settleWaiting, nil, err
@@ -339,6 +356,10 @@ func settle(ctx context.Context, a *apply, in *csInput, recorded, fresh []approv
 	// the author; another admin can not apply it alone). Break-glass (ADR-0035): a root approval replaces the second
 	// owner or admin.
 	authorApproved := slices.ContainsFunc(all, func(ap approval) bool { return ap.user == in.author })
+	if in.proposer { // plan 43 §6.4: the first approval of an owner or admin takes the place of the author
+		authorApproved = others >= 1
+		others = max(others-1, 0)
+	}
 	fourEyesMet := others >= needed
 	if !gate {
 		fourEyesMet = !(rv.Risk >= RiskHigh && fe.required && fe.approvers < 2)
@@ -390,15 +411,19 @@ func insertChangeSet(ctx context.Context, a *apply, in *csInput, state string, e
 	if err != nil {
 		return err
 	}
-	if _, err := a.tx.ExecContext(ctx, `INSERT INTO change_sets VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL)`,
-		in.cs.GetId(), in.net.id, in.cs.GetBaseRevision(), in.author, state, effects[:], signedRaw, in.hash[:],
-		in.cs.GetCreatedMs(), in.cs.GetExpiresMs(), nullBytes(in.document)); err != nil {
+	author, proposer := sql.NullString{String: in.author, Valid: !in.proposer}, sql.NullString{}
+	if in.proposer {
+		proposer = sql.NullString{String: in.author, Valid: true}
+	}
+	if _, err := a.tx.ExecContext(ctx, `INSERT INTO change_sets VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		in.cs.GetId(), in.net.id, in.cs.GetBaseRevision(), author, state, effects[:], signedRaw, in.hash[:],
+		in.cs.GetCreatedMs(), in.cs.GetExpiresMs(), nullBytes(in.document), proposer); err != nil {
 		return err
 	}
 	if state == "proposed" { // release 0.33 (plan 41 §2.3): it waits for more approvals
 		if err := webhookEvent(ctx, a, in.net.id, EventChangeProposed, in.cs.GetCreatedMs(), "",
 			WebhookObject{Type: "change_set", ID: in.cs.GetId(), Verified: true},
-			WebhookObject{Type: "user", ID: in.author, Verified: true}); err != nil {
+			WebhookObject{Type: map[bool]string{true: "proposer", false: "user"}[in.proposer], ID: in.author, Verified: true}); err != nil {
 			return err
 		}
 	}

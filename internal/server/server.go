@@ -335,10 +335,20 @@ func (s *Server) authenticate(next http.Handler, open ...string) http.Handler {
 			http.Error(w, "request body", http.StatusRequestEntityTooLarge)
 			return
 		}
-		d, err := s.verifyRequest(r, body)
+		d, prop, err := s.verifyRequest(r, body)
 		if err != nil {
 			s.log.Info("signed request refused", "path", r.URL.Path, "remote", r.RemoteAddr, "error", err)
 			http.Error(w, "unauthenticated", http.StatusUnauthorized)
+			return
+		}
+		if prop != nil { // plan 43 §6.2: a proposer calls only its procedures (fail closed)
+			if !proposerProcedures[r.URL.Path] {
+				s.log.Info("request of a proposer refused", "path", r.URL.Path, "proposer", prop.name)
+				http.Error(w, "a proposer can not call this procedure", http.StatusForbidden)
+				return
+			}
+			r.Body = io.NopCloser(bytes.NewReader(body))
+			next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), proposerKey{}, prop)))
 			return
 		}
 		if d.state != "active" && !inactiveAllowed(r.URL.Path) && !(d.state == "lapsed" && lapsedAllowed(r.URL.Path)) {
@@ -364,9 +374,10 @@ func (s *Server) authenticate(next http.Handler, open ...string) http.Handler {
 	})
 }
 
-func (s *Server) verifyRequest(r *http.Request, body []byte) (*device, error) {
+func (s *Server) verifyRequest(r *http.Request, body []byte) (*device, *proposerCaller, error) {
 	ctx := r.Context()
 	var d *device
+	var prop *proposerCaller
 	var lookupErr error
 	lookup := func(id sign.KeyID) (sign.PublicKey, bool) {
 		var key []byte
@@ -380,10 +391,19 @@ func (s *Server) verifyRequest(r *http.Request, body []byte) (*device, error) {
 					WHERE signing_key_id = ?`, id[:]).Scan(&dd.id, &dd.state, &key, &ip4, &ip6)
 			}
 		}
-		if err != nil {
-			if !errors.Is(err, sql.ErrNoRows) {
-				lookupErr = err
+		if errors.Is(err, sql.ErrNoRows) { // plan 43 §6.3: a proposer (no device has the key)
+			p, key, perr := s.lookupProposer(ctx, id)
+			if perr == nil {
+				prop = p
+				return key, true
 			}
+			if !errors.Is(perr, sql.ErrNoRows) {
+				lookupErr = perr
+			}
+			return sign.PublicKey{}, false
+		}
+		if err != nil {
+			lookupErr = err
 			return sign.PublicKey{}, false
 		}
 		if !callerStates[dd.state] {
@@ -399,17 +419,20 @@ func (s *Server) verifyRequest(r *http.Request, body []byte) (*device, error) {
 	h, err := s.verifier.Verify(r.Header.Get(sign.RequestHeaderName), r.Method, r.URL.Path, body, lookup)
 	if err != nil {
 		if lookupErr != nil {
-			return nil, fmt.Errorf("%w: %v", err, lookupErr)
+			return nil, nil, fmt.Errorf("%w: %v", err, lookupErr)
 		}
-		return nil, err
+		return nil, nil, err
+	}
+	if prop != nil {
+		return nil, prop, nil
 	}
 	d.osUser = h.OSUser
 	// Through Nebula, the source address must be the address of the device (plans/16). A request from the
 	// underlay (enrollment endpoint, HTTPS fallback) has an address outside the overlay networks.
 	if err := s.checkSource(ctx, r.RemoteAddr, d); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return d, nil
+	return d, nil, nil
 }
 
 func (s *Server) checkSource(ctx context.Context, remote string, d *device) error {

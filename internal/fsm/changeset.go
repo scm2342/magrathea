@@ -48,6 +48,8 @@ type changeSet struct {
 	// breakGlass: a root approval (ADR-0035) approves the change set; a backup target and new recipients apply at once
 	// (44-C, question 333).
 	breakGlass bool
+	// proposer: the author is a proposer (plan 43 §6), not a user.
+	proposer bool
 }
 
 // applyChangeSet applies an approved change set as one revision (plans/11, plans/16). Version 1 checks:

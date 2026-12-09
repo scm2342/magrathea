@@ -22,6 +22,66 @@ service ConfigService {
   rpc Propose(ProposeRequest) returns (ProposeResponse);
   // The last document of each object type and the drift since it (plan 43 §5.2). The roles of Export.
   rpc Status(StatusRequest) returns (StatusResponse);
+  // Release 0.40 (plan 43 §4.2, §6): the state of an own change set, and the withdrawal of an own open proposal by a
+  // proposer (a user withdraws with the ChangeService: magrathea change reject).
+  rpc GetProposal(GetProposalRequest) returns (GetProposalResponse);
+  rpc Withdraw(WithdrawRequest) returns (WithdrawResponse);
+  // The proposers of the network (plan 43 §6): the roles of Export.
+  rpc ListProposers(ListProposersRequest) returns (ListProposersResponse);
+}
+
+message GetProposalRequest {
+  string change_set_id = 1;
+}
+
+message GetProposalResponse {
+  ChangeSetState state = 1;
+  uint64 revision = 2; // when applied
+  uint32 approvals = 3; // the number of approvals (not the signed approvals: they have the sessions of the approvers)
+  bytes change_set_hash = 4; // SHA-256 of the signed body: a rejection names it
+  uint64 base_revision = 5;
+}
+
+message WithdrawRequest {
+  // A rejection (raft.v1.Approval with proposer_id, decision reject), signed by the key of the proposer (purpose
+  // approval).
+  magrathea.sign.v1.Signed approval = 1;
+}
+
+message WithdrawResponse {}
+
+message ListProposersRequest {}
+
+message ListProposersResponse {
+  repeated Proposer proposers = 1;
+}
+
+// ProposerToken is the secret of a proposer (plan 43 §6.1): the text MGP1:<base64url of this message>. The CI keeps
+// it in its store of secrets; the state has only the public key.
+message ProposerToken {
+  uint32 version = 1; // 1
+  string network_id = 2;
+  bytes network_fingerprint = 3; // SHA-256 of the body of manifest version 1: the client checks the chain
+  repeated ProposerTarget targets = 4; // the API of the server nodes
+  string proposer_id = 5;
+  bytes seed = 6; // the Ed25519 seed (32 bytes)
+}
+
+message ProposerTarget {
+  string node_id = 1;
+  string base = 2; // https://host:port
+  repeated bytes pins = 3;
+}
+
+// Proposer is a service identity that proposes documents (plan 43 §6). Never the key or the token.
+message Proposer {
+  string id = 1;
+  string name = 2;
+  repeated string types = 3;
+  string created_by = 4; // the login of the user who made it
+  int64 created_ms = 5;
+  int64 expires_ms = 6;
+  int64 revoked_ms = 7; // 0: not revoked
 }
 
 message ExportRequest {

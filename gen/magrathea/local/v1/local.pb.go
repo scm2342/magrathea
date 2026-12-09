@@ -2539,9 +2539,10 @@ type GetIdentityResponse struct {
 	OsUser      string                 `protobuf:"bytes,7,opt,name=os_user,json=osUser,proto3" json:"os_user,omitempty"` // the caller, as the agent sees it
 	// The addresses of the API of all server nodes, in the order of the agent (plans/23). Each request to a target
 	// is signed for its node (SignRequestHeaderRequest.node_id) and checked with its pin.
-	Targets       []*Target `protobuf:"bytes,8,rep,name=targets,proto3" json:"targets,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Targets            []*Target `protobuf:"bytes,8,rep,name=targets,proto3" json:"targets,omitempty"`
+	NetworkFingerprint []byte    `protobuf:"bytes,9,opt,name=network_fingerprint,json=networkFingerprint,proto3" json:"network_fingerprint,omitempty"` // release 0.40: the trust anchor of the network (the token of a proposer, plan 43)
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *GetIdentityResponse) Reset() {
@@ -2626,6 +2627,13 @@ func (x *GetIdentityResponse) GetOsUser() string {
 func (x *GetIdentityResponse) GetTargets() []*Target {
 	if x != nil {
 		return x.Targets
+	}
+	return nil
+}
+
+func (x *GetIdentityResponse) GetNetworkFingerprint() []byte {
+	if x != nil {
+		return x.NetworkFingerprint
 	}
 	return nil
 }
@@ -3773,7 +3781,7 @@ const file_magrathea_local_v1_local_proto_rawDesc = "" +
 	"\x05error\x18\x06 \x01(\tR\x05error\x12\x1a\n" +
 	"\bresolved\x18\a \x01(\bR\bresolved\x12'\n" +
 	"\x0fresolved_detail\x18\b \x01(\tR\x0eresolvedDetail\"\x14\n" +
-	"\x12GetIdentityRequest\"\x86\x02\n" +
+	"\x12GetIdentityRequest\"\xb7\x02\n" +
 	"\x13GetIdentityResponse\x12\x1b\n" +
 	"\tdevice_id\x18\x01 \x01(\tR\bdeviceId\x12\x1d\n" +
 	"\n" +
@@ -3783,7 +3791,8 @@ const file_magrathea_local_v1_local_proto_rawDesc = "" +
 	"\x05bases\x18\x05 \x03(\tR\x05bases\x12\x12\n" +
 	"\x04pins\x18\x06 \x03(\fR\x04pins\x12\x17\n" +
 	"\aos_user\x18\a \x01(\tR\x06osUser\x124\n" +
-	"\atargets\x18\b \x03(\v2\x1a.magrathea.local.v1.TargetR\atargets\"I\n" +
+	"\atargets\x18\b \x03(\v2\x1a.magrathea.local.v1.TargetR\atargets\x12/\n" +
+	"\x13network_fingerprint\x18\t \x01(\fR\x12networkFingerprint\"I\n" +
 	"\x06Target\x12\x12\n" +
 	"\x04base\x18\x01 \x01(\tR\x04base\x12\x17\n" +
 	"\anode_id\x18\x02 \x01(\tR\x06nodeId\x12\x12\n" +

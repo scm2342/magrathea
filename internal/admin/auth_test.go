@@ -55,6 +55,7 @@ type firstNode struct {
 	fingerprint string // hex
 	dir         string // the data directory of the node
 	stop        func() // stops the node
+	joinText    string // the join text of the owner (its descriptor: the node, the endpoint, the pins)
 }
 
 func ownerNode(t *testing.T, root sign.Signer) *firstNode {
@@ -112,7 +113,7 @@ func ownerNodeOpts(t *testing.T, root sign.Signer, edit func(*servernode.RunOpti
 		t.Fatal(err)
 	}
 	return &firstNode{c: newClient(t, a, "alice"), addr: addr, fingerprint: hex.EncodeToString(res.Network.Fingerprint), dir: dir,
-		stop: stop}
+		stop: stop, joinText: res.JoinText}
 }
 
 // waitReport waits until the node of dir reported its features (plans/23): before, the feature gate refuses the

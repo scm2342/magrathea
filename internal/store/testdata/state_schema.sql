@@ -114,7 +114,7 @@ CREATE TABLE change_sets (
 			id             TEXT PRIMARY KEY,
 			network_id     TEXT NOT NULL REFERENCES networks (id),
 			base_revision  INTEGER NOT NULL,
-			author_user_id TEXT NOT NULL REFERENCES users (id),
+			author_user_id TEXT REFERENCES users (id),
 			state          TEXT NOT NULL CHECK (state IN ('proposed', 'approved', 'applied', 'rejected', 'expired')),
 			effects_hash   BLOB,
 			signed         BLOB NOT NULL,

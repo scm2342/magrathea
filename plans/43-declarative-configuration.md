@@ -581,13 +581,26 @@ At the implementation, plan 39 §4 gets two rows (the proposer; the managed scop
 | b | 0.40; done: `netdoc.Diff` with `fsm.DocResolver`, `SetGroupDescription` (operation 93), `IdpClient.keep_sealed`, `ConfigService.Plan`, `config plan`, the MCP tool `plan_config` | `ConfigService.Plan`, the difference (§4.3), the secrets by reference (`keep_sealed`), `SetGroupDescription`; `config plan` | the difference of each type; `TestExportNoSecrets` |
 | c | 0.40; done: `ProposeChangeSet` version 3 (the check of §8.3, the approval checks again, the devices of a group stay, `replace`), migration 64, `ConfigService.Propose` (idempotent), `config propose` with `-commit`, `-replace`, `-wait`, `-approve`, `-secret`; `GetProposal` and `Withdraw` move to step e (only a proposer needs them: a human uses `change reject`) | `ProposeChangeSet` version 3 for users: the document, the check of §8.3, the origin, `config propose` (`-commit`, `-wait`, `-approve`, `-secret`, `-replace`), `GetProposal`, `Withdraw`; the gate | `TestDocumentCheck`, `TestConfigExportPlanPropose`, `TestConfigRebase` |
 | d | 0.40; done: the deletion rule in the state machine and `fsm.PreviewDocument`, `config_documents`, `fsm.Drift`, `ConfigService.Status`, the drift in `Plan`, `config status`, the MCP tool `config_status` | the deletion rule (§5.1), the state of the last documents, the drift report, `config status` | `TestDeletionRisk`, `TestConfigDrift` |
-| e | 0.40 | the proposer: the operations, the token, the authentication, the approval rule, the limits, `admin proposer` | the tests of §11 for the proposer |
+| e | 0.40; done: operations 90 `CreateProposer` (critical) and 91 `RevokeProposer` (low), `ChangeSet.proposer_id`, `Approval.proposer_id` (the withdrawal), migration 68 (`change_sets.author_user_id` can be empty), the approval rule of §6.4 and the limit of 3 open proposals in the state machine, the authentication of a proposer with an allow-list of the five procedures, `GetProposal`, `Withdraw`, `ListProposers`, the rate limits, the token `MGP1:` (`ProposerToken`), `admin proposer create|list|revoke`, `config withdraw`, the environment variables of the token | the proposer: the operations, the token, the authentication, the approval rule, the limits, `admin proposer` | `TestProposerChangeSet`, `TestProposerFourEyes` (fsm), `TestProposerAPI` (admin) |
 | f | 0.40 | the managed scopes, break-glass in a scope, `config manage` and `unmanage` | `TestManagedScopes` |
 | g | 0.40 | the frontends (§9) | the tests of the GUI and the TUI |
 | h | 0.40 | the VM test `config`, the documentation, plan 39 | the VM test `config` |
 
 The steps a to d add no new trust path (IDEA-0034). Steps e and f add one each: before them, a security round (the
 skill `security-round`) reads §10. The steps go in the order of the table.
+
+Defaults of the agent for step e (2026-12-09):
+
+- A proposer can not call `Status` (the five procedures of §6.2 only); a user withdraws with `change reject`, so
+  `Withdraw` is only for a proposer; `GetProposal` is for both.
+- The token has the targets of the agent of the admin who makes it (the overlay and the underlay addresses, with the
+  pins); the CI tries them in order. A new address of a node needs a new token (or the CI uses an underlay address
+  that stays).
+- A proposer is never the author of an operation outside the document types (`CreateProposer` refuses a proposer as
+  its author anyway), and it counts as an admin inside its types (owner operations are refused).
+- The proposer key is Ed25519 from the seed of the token; its key ID is the ID of a device key (a key that a device
+  has is refused).
+- The web GUI and the TUI show a change set of a proposer with its ID until step g.
 
 ## 14. Decided points
 

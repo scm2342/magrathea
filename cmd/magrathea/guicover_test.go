@@ -82,6 +82,10 @@ var (
 		"node endpoints": "rare, and the overlap needs care (plan 29)",
 		"root set":       "the offline root key stays offline (plan 29)",
 		"idp rules test": "a local check of a file with the claims of an ID token",
+		// Plan 43 step g adds the page "Configuration" with the proposers; until then the CLI.
+		"proposer create": "plan 43 step g (the page Configuration of the web GUI)",
+		"proposer list":   "plan 43 step g",
+		"proposer revoke": "plan 43 step g",
 	}
 )
 

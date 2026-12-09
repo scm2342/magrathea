@@ -99,7 +99,8 @@ message ChangeSet {
   // verified. ProposeChangeSet version 2 checks its form.
   string origin = 9;
   // Release 0.40 (plan 43 §8.1): a change set of a network document: the SHA-256 of the canonical document and its
-  // object types (ProposeChangeSet version 3). Field 10 is the proposer (plan 43 step e).
+  // object types (ProposeChangeSet version 3).
+  string proposer_id = 10; // the author is a proposer (plan 43 §6; then author_user_id is empty)
   bytes document_hash = 11;
   repeated string document_types = 12;
 }
@@ -122,6 +123,9 @@ message Approval {
   // The step-up proof of a medium, high or critical change set (ApplyChangeSet version 2, plans/19): the session
   // of the approver, signed by a node, with a step-up that is valid at the time of the command.
   magrathea.sign.v1.Signed session = 9;
+  // Release 0.40 (plan 43 §6.2): a proposer rejects (withdraws) its own change set; then user_id is empty and the key
+  // of the proposer signed the approval.
+  string proposer_id = 10;
 }
 
 // The envelope signer is the author user ID; the signatures are in change_set and approvals.
@@ -253,8 +257,24 @@ message Operation {
     CancelApprovalLowering cancel_approval_lowering = 89; // medium (the floor); each owner or admin alone
     // Release 0.40 (plan 43; the table of the numbers in plan 43 §8.1: 90 to 92 are the proposers and the managed
     // scopes, later steps).
+    CreateProposer create_proposer = 90; // critical: a new principal that can propose documents (plan 43 §6)
+    RevokeProposer revoke_proposer = 91; // low: less access; the open proposals of the proposer end
     SetGroupDescription set_group_description = 93; // low: the description of a group (a document can change it)
   }
+}
+
+// CreateProposer makes a proposer (plan 43 §6.1): a service identity that proposes network documents of its object
+// types. The public key is Ed25519 (from the seed of the token); the state has no secret.
+message CreateProposer {
+  string id = 1; // prp_<ULID>
+  string name = 2; // a DNS label, unique in the network
+  bytes public_key = 3; // Ed25519, 32 bytes
+  repeated string types = 4; // the object types of plan 43 §2.2, sorted
+  int64 expires_ms = 5; // at most 365 days after the change set
+}
+
+message RevokeProposer {
+  string proposer_id = 1;
 }
 
 // SetNetworkIdle sets the network defaults of the idle limit and the confirmation limit (plan 35, ADR-0059;

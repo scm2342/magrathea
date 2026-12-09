@@ -61,6 +61,11 @@ func proposeChangeSet(ctx context.Context, a *apply, v2 bool) error {
 	if err := attachDocument(ctx, a, in, p, a.env.GetVersion()); err != nil {
 		return err
 	}
+	if in.proposer { // plan 43 §6.2, §6.5
+		if err := checkProposerProposal(ctx, a, in, p); err != nil {
+			return err
+		}
+	}
 	if p.GetReplace() && in.doc != nil {
 		if err := withdrawOlder(ctx, a, in); err != nil {
 			return err
@@ -114,7 +119,7 @@ func applyApproveChangeSet(ctx context.Context, a *apply) error {
 	if err := proto.Unmarshal(p.GetApproval().GetBody(), body); err != nil {
 		return reject("malformed approval")
 	}
-	if a.env.GetSigner() != body.GetUserId() {
+	if a.env.GetSigner() != body.GetUserId() && body.GetProposerId() == "" {
 		return reject("envelope signer %q is not the approver", a.env.GetSigner())
 	}
 	var id, state string
@@ -134,6 +139,9 @@ func applyApproveChangeSet(ctx context.Context, a *apply) error {
 	if err := proto.Unmarshal(signedRaw, signedCS); err != nil {
 		return err
 	}
+	if body.GetProposerId() != "" { // plan 43 §4.2: Withdraw of a proposer
+		return withdrawByProposer(ctx, a, net, body, p.GetApproval(), id, state, signedCS, now)
+	}
 	// The change set again with the rules of version 1 at this time: expiry and base revision (conflict). With the
 	// gate check/reject-proposal, a rejection of a proposal in conflict is permitted (else it stays until it expires),
 	// and the author can withdraw the own proposal.
@@ -145,7 +153,11 @@ func applyApproveChangeSet(ctx context.Context, a *apply) error {
 		}
 	}
 	checkBase := !withdrawal
-	in, err := verifyChangeSetBase(ctx, a, net, signedCS, now, cs(signedCS).GetAuthorUserId(), checkBase)
+	author := cs(signedCS).GetAuthorUserId()
+	if author == "" {
+		author = cs(signedCS).GetProposerId()
+	}
+	in, err := verifyChangeSetBase(ctx, a, net, signedCS, now, author, checkBase)
 	if err != nil {
 		return err
 	}
@@ -389,14 +401,15 @@ func checkDecider(ctx context.Context, a *apply, in *csInput, ap approval, now i
 // currentRisk is the risk class of a proposed change set now: its operations run and roll back. A change set whose
 // operations are rejected now has the risk critical (the safe default).
 func currentRisk(ctx context.Context, a *apply, in *csInput, now int64) (Risk, error) {
-	roles, err := userRoles(ctx, a, in.author)
+	roles, err := authorRoles(ctx, a, in)
 	if err != nil {
 		return 0, err
 	}
 	if _, err := a.tx.ExecContext(ctx, `SAVEPOINT risk`); err != nil {
 		return 0, err
 	}
-	c := &changeSet{apply: a, net: in.net, id: in.cs.GetId(), author: in.author, roles: roles, now: now, revision: in.current + 1}
+	c := &changeSet{apply: a, net: in.net, id: in.cs.GetId(), author: in.author, roles: roles, now: now, revision: in.current + 1,
+		proposer: in.proposer, document: len(in.cs.GetDocumentHash()) > 0}
 	rv, _, _, runErr := c.runOperations(ctx, in.cs.GetOperations())
 	if _, err := a.tx.ExecContext(ctx, `ROLLBACK TO risk`); err != nil {
 		return 0, err

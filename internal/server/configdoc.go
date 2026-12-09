@@ -23,7 +23,16 @@ type configService struct{ s *Server }
 // approver and viewer. The document and the revision come from one read of the state.
 func (c *configService) Export(ctx context.Context, req *connect.Request[apiv1.ExportRequest]) (*connect.Response[apiv1.ExportResponse], error) {
 	s := c.s
-	if _, err := s.caller(ctx, readRoles); err != nil {
+	types := req.Msg.GetTypes()
+	if p := proposerFrom(ctx); p != nil { // plan 43 §6.2: only the object types of the proposer
+		if err := s.limitProposer(p, false); err != nil {
+			return nil, err
+		}
+		var err error
+		if types, err = p.checkTypes(types); err != nil {
+			return nil, err
+		}
+	} else if _, err := s.caller(ctx, readRoles); err != nil {
 		return nil, err
 	}
 	tx, err := s.cfg.State.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
@@ -35,7 +44,7 @@ func (c *configService) Export(ctx context.Context, req *connect.Request[apiv1.E
 	if err := tx.QueryRowContext(ctx, `SELECT coalesce(max(number), 0) FROM revisions`).Scan(&rev); err != nil {
 		return nil, err
 	}
-	d, err := fsm.ExportDocument(ctx, tx, req.Msg.GetTypes())
+	d, err := fsm.ExportDocument(ctx, tx, types)
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, err)
 	}
@@ -51,8 +60,18 @@ func (c *configService) Export(ctx context.Context, req *connect.Request[apiv1.E
 // nothing. The roles of Export; the effects need a role that can change the network (else a warning says it).
 func (c *configService) Plan(ctx context.Context, req *connect.Request[apiv1.PlanRequest]) (*connect.Response[apiv1.PlanResponse], error) {
 	s := c.s
-	user, err := s.caller(ctx, readRoles)
-	if err != nil {
+	prop := proposerFrom(ctx)
+	var user string
+	var err error
+	if prop != nil {
+		if err := s.limitProposer(prop, false); err != nil {
+			return nil, err
+		}
+		if len(req.Msg.GetSecrets()) > 0 {
+			return nil, connect.NewError(connect.CodePermissionDenied, errors.New("a proposer does not set a secret"))
+		}
+		user = prop.id
+	} else if user, err = s.caller(ctx, readRoles); err != nil {
 		return nil, err
 	}
 	doc, err := netdoc.Parse(req.Msg.GetDocument())
@@ -68,6 +87,11 @@ func (c *configService) Plan(ctx context.Context, req *connect.Request[apiv1.Pla
 	for _, t := range netdoc.Types {
 		if doc.Has(t) {
 			resp.Types = append(resp.Types, t)
+		}
+	}
+	if prop != nil {
+		if _, err := prop.checkTypes(resp.Types); err != nil {
+			return nil, err
 		}
 	}
 	tx, err := s.cfg.State.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
@@ -99,9 +123,11 @@ func (c *configService) Plan(ctx context.Context, req *connect.Request[apiv1.Pla
 	if len(p.Operations) == 0 {
 		return connect.NewResponse(resp), nil
 	}
-	if _, err := s.caller(ctx, adminRoles); err != nil {
-		resp.Warnings = append(resp.Warnings, "no review: the effects need the role owner or admin")
-		return connect.NewResponse(resp), nil
+	if prop == nil {
+		if _, err := s.caller(ctx, adminRoles); err != nil {
+			resp.Warnings = append(resp.Warnings, "no review: the effects need the role owner or admin")
+			return connect.NewResponse(resp), nil
+		}
 	}
 	rv, err := s.previewWith(ctx, user, withSecretPlaceholders(p.Operations), s.cfg.Now().UnixMilli(), true)
 	var pe *fsm.PreviewError
@@ -122,22 +148,37 @@ func (c *configService) Plan(ctx context.Context, req *connect.Request[apiv1.Pla
 // revision is the answer (a CI job that runs again after a timeout waits for the same change set).
 func (c *configService) Propose(ctx context.Context, req *connect.Request[apiv1.ProposeRequest]) (*connect.Response[apiv1.ProposeResponse], error) {
 	s := c.s
-	user, err := s.caller(ctx, adminRoles)
-	if err != nil {
-		return nil, err
-	}
+	prop := proposerFrom(ctx)
 	cs := &raftv1.ChangeSet{}
 	if err := proto.Unmarshal(req.Msg.GetChangeSet().GetBody(), cs); err != nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("malformed change set"))
 	}
-	if cs.GetAuthorUserId() != user {
-		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("the author is not the user of this device"))
+	var user string
+	actor := map[string]any{}
+	if prop != nil { // plan 43 §6: the author is the proposer; it does not approve
+		if err := s.limitProposer(prop, true); err != nil {
+			return nil, err
+		}
+		if cs.GetProposerId() != prop.id || cs.GetAuthorUserId() != "" || len(req.Msg.GetApprovals()) > 0 {
+			return nil, connect.NewError(connect.CodePermissionDenied, errors.New("the author is not this proposer, or an "+
+				"approval of a proposer"))
+		}
+		user, actor["proposer"] = prop.id, prop.name
+	} else {
+		var err error
+		if user, err = s.caller(ctx, adminRoles); err != nil {
+			return nil, err
+		}
+		if cs.GetAuthorUserId() != user || cs.GetProposerId() != "" {
+			return nil, connect.NewError(connect.CodePermissionDenied, errors.New("the author is not the user of this device"))
+		}
+		if err := s.changeDevice(ctx, user); err != nil {
+			return nil, err
+		}
+		actor["device"] = deviceFrom(ctx).id
 	}
 	if h := sha256.Sum256(req.Msg.GetDocument()); len(cs.GetDocumentHash()) == 0 || !bytes.Equal(h[:], cs.GetDocumentHash()) {
 		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("the document is not the document of the change set"))
-	}
-	if err := s.changeDevice(ctx, user); err != nil {
-		return nil, err
 	}
 	if id, ok, err := s.openDocumentProposal(ctx, user, cs); err != nil {
 		return nil, err
@@ -160,7 +201,9 @@ func (c *configService) Propose(ctx context.Context, req *connect.Request[apiv1.
 	}
 	if err := s.apply(ctx, entry); err != nil {
 		if connect.CodeOf(err) == connect.CodeFailedPrecondition {
-			s.audit(ctx, user, auditChangeRejected, cs.GetId(), map[string]any{"device": deviceFrom(ctx).id, "reason": errText(err)})
+			actor["reason"] = errText(err)
+			s.audit(ctx, user, auditChangeRejected, cs.GetId(), actor)
+			delete(actor, "reason")
 		}
 		return nil, err
 	}
@@ -168,15 +211,16 @@ func (c *configService) Propose(ctx context.Context, req *connect.Request[apiv1.
 	if err != nil {
 		return nil, err
 	}
-	s.audit(ctx, user, auditChangeProposed, cs.GetId(), map[string]any{"device": deviceFrom(ctx).id,
-		"operations": len(cs.GetOperations()), "origin": cs.GetOrigin(), "document": hex.EncodeToString(cs.GetDocumentHash())})
+	actor["operations"], actor["origin"], actor["document"] = len(cs.GetOperations()), cs.GetOrigin(),
+		hex.EncodeToString(cs.GetDocumentHash())
+	s.audit(ctx, user, auditChangeProposed, cs.GetId(), actor)
 	return connect.NewResponse(&apiv1.ProposeResponse{ChangeSetId: cs.GetId(), State: state, Revision: rev}), nil
 }
 
 // openDocumentProposal is an open proposal of the author with the document hash of cs on its base revision.
 func (s *Server) openDocumentProposal(ctx context.Context, user string, cs *raftv1.ChangeSet) (string, bool, error) {
-	rows, err := s.cfg.State.QueryContext(ctx, `SELECT id, document FROM change_sets WHERE author_user_id = ?
-		AND state = 'proposed' AND base_revision = ? AND document IS NOT NULL`, user, cs.GetBaseRevision())
+	rows, err := s.cfg.State.QueryContext(ctx, `SELECT id, document FROM change_sets WHERE (author_user_id = ?1 OR
+		proposer_id = ?1) AND state = 'proposed' AND base_revision = ?2 AND document IS NOT NULL`, user, cs.GetBaseRevision())
 	if err != nil {
 		return "", false, err
 	}

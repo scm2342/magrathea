@@ -130,9 +130,12 @@ func (c *Client) SealIdpSecrets(ctx context.Context, plan *apiv1.PlanResponse, s
 // "config: <commit>"; replace withdraws the older open document proposals of the author. It waits for the approval
 // of its author (an approval with the step-up for this change set, F31), unless it is applied at once.
 func (c *Client) ProposeDocument(ctx context.Context, plan *apiv1.PlanResponse, origin string, replace bool) (*apiv1.ProposeResponse, error) {
-	user, err := c.User(ctx)
-	if err != nil {
-		return nil, err
+	var user string
+	if c.proposerID == "" { // a proposer is the author itself (plan 43 §6)
+		var err error
+		if user, err = c.User(ctx); err != nil {
+			return nil, err
+		}
 	}
 	id, err := c.NewID(ids.ChangeSet)
 	if err != nil {
@@ -141,8 +144,8 @@ func (c *Client) ProposeDocument(ctx context.Context, plan *apiv1.PlanResponse, 
 	now := c.Now()
 	cs, err := c.dev.Sign(ctx, sign.PurposeChangeSet, &raftv1.ChangeSet{Version: 1, Id: id, NetworkId: c.networkID,
 		BaseRevision: plan.GetBaseRevision(), Operations: plan.GetOperations(), AuthorUserId: user,
-		CreatedMs: now.UnixMilli(), ExpiresMs: now.Add(ProposalLifetime).UnixMilli(), Origin: origin,
-		DocumentHash: plan.GetDocumentHash(), DocumentTypes: plan.GetTypes()}, c.Session)
+		ProposerId: c.proposerID, CreatedMs: now.UnixMilli(), ExpiresMs: now.Add(ProposalLifetime).UnixMilli(),
+		Origin: origin, DocumentHash: plan.GetDocumentHash(), DocumentTypes: plan.GetTypes()}, c.Session)
 	if err != nil {
 		return nil, err
 	}

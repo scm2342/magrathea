@@ -673,7 +673,11 @@ func (s *Server) getChangeSet(ctx context.Context, id string, review bool) (*api
 		if err := proto.Unmarshal(resp.ChangeSet.GetBody(), cs); err != nil {
 			return nil, err
 		}
-		rv, err := s.previewWith(ctx, cs.GetAuthorUserId(), cs.GetOperations(), s.cfg.Now().UnixMilli(),
+		author := cs.GetAuthorUserId()
+		if author == "" {
+			author = cs.GetProposerId() // plan 43 §6: the review of a change set of a proposer
+		}
+		rv, err := s.previewWith(ctx, author, cs.GetOperations(), s.cfg.Now().UnixMilli(),
 			len(cs.GetDocumentHash()) > 0)
 		if err != nil {
 			return nil, err
@@ -821,8 +825,9 @@ func (s *Server) revision(ctx context.Context, n uint64) (*apiv1.Revision, error
 	var csID, author, login sql.NullString
 	var signed, undo []byte
 	err := s.cfg.State.QueryRowContext(ctx, `SELECT r.change_set_id, r.hash, r.prev_hash, r.applied_ms, r.undo,
-			c.author_user_id, u.login, c.signed
+			coalesce(c.author_user_id, c.proposer_id), coalesce(u.login, 'proposer ' || p.name), c.signed
 		FROM revisions r LEFT JOIN change_sets c ON c.id = r.change_set_id LEFT JOIN users u ON u.id = c.author_user_id
+		LEFT JOIN proposers p ON p.id = c.proposer_id
 		WHERE r.number = ?`, n).Scan(&csID, &r.Hash, &r.PrevHash, &r.AppliedMs, &undo, &author, &login, &signed)
 	if err != nil {
 		return nil, err

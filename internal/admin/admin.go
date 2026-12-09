@@ -35,8 +35,10 @@ type Client struct {
 	deviceID  string
 	networkID string
 	userID    string
-	OSUser    string         // operating-system user of this frontend (plans/13)
-	Session   *signv1.Signed // the session, after Login (or loaded by the caller)
+	// proposerID: the client of a proposer token (plan 43 §6); "": a user.
+	proposerID string
+	OSUser     string         // operating-system user of this frontend (plans/13)
+	Session    *signv1.Signed // the session, after Login (or loaded by the caller)
 	// SessionFile is the file of the session of this OS user ("" none): Forget deletes it (S-76).
 	SessionFile string
 	Now         func() time.Time
@@ -979,6 +981,10 @@ func Op(m any) *raftv1.Operation {
 		return &raftv1.Operation{Op: &raftv1.Operation_SetGroupIdp{SetGroupIdp: v}}
 	case *raftv1.SetGroupDescription:
 		return &raftv1.Operation{Op: &raftv1.Operation_SetGroupDescription{SetGroupDescription: v}}
+	case *raftv1.CreateProposer: // release 0.40 (plan 43 §6)
+		return &raftv1.Operation{Op: &raftv1.Operation_CreateProposer{CreateProposer: v}}
+	case *raftv1.RevokeProposer:
+		return &raftv1.Operation{Op: &raftv1.Operation_RevokeProposer{RevokeProposer: v}}
 	case *raftv1.SetEdgeAttachment:
 		return &raftv1.Operation{Op: &raftv1.Operation_SetEdgeAttachment{SetEdgeAttachment: v}}
 	case *raftv1.DecideScimHold:
