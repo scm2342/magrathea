@@ -12,7 +12,7 @@
   <td><code>{{.ID}}</code></td><td><span class="badge risk-{{.Risk}}">{{.Risk}}</span></td><td>{{.Author}}</td><td>{{or .Origin "-"}}</td>
   <td>{{.Operations}}</td><td>{{.Expires}}</td><td>{{if .Waits}}<span class="badge b-warn">waits for you</span>{{end}}</td>
   <td class="actions">
-  <details><summary>Review</summary>
+  <details><summary>Review<span class="sr"> change set {{.ID}}</span></summary>
   <div class="panel">
     {{if .Origin}}<p class="warn">From "{{.Origin}}" (set by the client, not verified).</p>{{end}}
     {{if .Document}}<p>A {{.Document}}.</p>{{end}}
@@ -37,7 +37,7 @@
 <p class="dim">Another change came first: propose them again at the current revision, then approve them.</p>
 <div class="tablewrap"><table class="list"><thead><tr><th scope="col">ID</th><th scope="col">Risk</th><th scope="col">Operations</th><th scope="col"><span class="sr">Actions</span></th></tr></thead><tbody>
 {{range .Conflicts}}<tr><td><code>{{.ID}}</code></td><td><span class="badge risk-{{.Risk}}">{{.Risk}}</span></td><td>{{.Operations}}</td>
-<td class="actions"><details><summary>Actions</summary><div class="panel">{{template "ops" .Ops}}<form method="post" action="{{base}}/changes/{{.ID}}/rebase"><button type="submit">Rebase</button></form></div></details></td></tr>{{end}}
+<td class="actions"><details><summary>Actions<span class="sr"> for {{.ID}}</span></summary><div class="panel">{{template "ops" .Ops}}<form method="post" action="{{base}}/changes/{{.ID}}/rebase"><button type="submit">Rebase</button></form></div></details></td></tr>{{end}}
 </tbody></table></div>
 {{end}}
 {{with .Rollout}}{{if .StartIndex}}
@@ -51,7 +51,7 @@
 <p class="dim">The newest 20. {{if .ChainOK}}The hash chain is complete.{{else}}<strong class="warn">The hash chain does not link: tell the owners.</strong>{{end}}</p>
 <div class="tablewrap"><table class="list"><thead><tr><th scope="col">Revision</th><th scope="col">Author</th><th scope="col">Applied</th><th scope="col">Change set</th><th scope="col"><span class="sr">Details</span></th></tr></thead><tbody>
 {{range .Revisions}}<tr><td>{{.Number}}</td><td>{{.Author}}</td><td>{{.Applied}}</td><td><code>{{.Change}}</code></td>
-<td class="actions"><details><summary>Details</summary><div class="panel">
+<td class="actions"><details><summary>Details<span class="sr"> of revision {{.Number}}</span></summary><div class="panel">
 <p><strong>Operations</strong></p>{{template "ops" .Ops}}
 {{if .Reversible}}<p><strong>Undo</strong></p>{{template "ops" .Undo}}
 <form method="post" action="{{base}}/revisions/{{.Number}}/rollback"><button type="submit" class="secondary">Roll back …</button></form>

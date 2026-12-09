@@ -18,7 +18,7 @@
 <tr{{if .Class}} class="{{.Class}}"{{end}}>
   {{range $i, $c := .Cells}}<td>{{if eq (at $cols $i) "State"}}<span class="badge {{stateClass $c}}">{{stateWord $c}}</span>{{with stateRest $c}} <span class="state-note">{{.}}</span>{{end}}{{else}}{{$c}}{{end}}</td>{{end}}
   <td class="actions">
-  <details><summary>{{if .Kind}}Actions{{else}}Details{{end}}</summary>
+  <details><summary>{{if .Kind}}Actions{{else}}Details{{end}}<span class="sr"> for {{index .Cells 0}}</span></summary>
   <div class="panel">
   {{if eq .Kind "device"}}
     {{if .Waiting}}

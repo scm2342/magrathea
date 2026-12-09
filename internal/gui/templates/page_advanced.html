@@ -17,7 +17,7 @@ with <code>-root-key</code>; the key file stays offline.</p>{{end}}
 <tr>
   <td>{{.Name}}{{if .Leader}} (leader){{end}}</td><td>{{.Role}}</td><td>{{.Raft}}</td><td>{{.Version}}</td>
   <td>{{if .Credentials}}yes{{else}}no{{end}}</td><td>{{if .Relay}}yes{{else}}no{{end}}</td><td>{{.Groups}}</td>
-  <td class="actions"><details><summary>Actions</summary><div class="panel">
+  <td class="actions"><details><summary>Actions<span class="sr"> for {{.Name}}</span></summary><div class="panel">
     <p class="dim">API: {{.Endpoints}}. Groups and strict outbound: the page Devices.</p>
     {{if eq .Role "voter"}}<form method="post" action="{{base}}/advanced/nodes/{{.ID}}/demote"><button type="submit" class="secondary">Make a non-voter …</button></form>
     {{else}}<form method="post" action="{{base}}/advanced/nodes/{{.ID}}/promote"><button type="submit">Make a voter …</button></form>{{end}}
@@ -77,7 +77,7 @@ client browser. This device seals the secrets to the credential key. Users: "Set
 <div class="tablewrap"><table class="list"><thead><tr><th scope="col">Name</th><th scope="col">Issuer</th><th scope="col">Clients</th><th scope="col">Coupling</th><th scope="col">Users</th><th scope="col"><span class="sr">Actions</span></th></tr></thead><tbody>
 {{range .Idps}}<tr><td>{{.Name}}</td><td>{{.Issuer}}{{if .InsecureHttp}} <span class="warn">(plain HTTP: only for tests)</span>{{end}}</td>
 <td>{{range .Clients}}{{.Kind}}: {{.ClientId}} ({{.Auth}}) {{end}}</td><td>{{.Coupling}}</td><td>{{.Users}}</td>
-<td class="actions"><details><summary>Actions</summary><div class="panel">
+<td class="actions"><details><summary>Actions<span class="sr"> for {{.Name}}</span></summary><div class="panel">
 <form method="post" action="{{base}}/advanced/idps/{{.Id}}/descriptor"><button type="submit">Join descriptor (a file without a token, for 365 days)</button></form>
 <form method="post" action="{{base}}/advanced/idps/{{.Id}}/remove"><button type="submit" class="danger">Remove (only without users)</button></form>
 </div></details></td></tr>{{end}}
@@ -178,7 +178,7 @@ ratchet), also when an older node joins later.</p>
 {{if .FeatureRows}}
 <div class="tablewrap"><table class="list"><thead><tr><th scope="col">Feature</th><th scope="col">Phase</th><th scope="col">Devices</th><th scope="col">Deadline</th><th scope="col"><span class="sr">Actions</span></th></tr></thead><tbody>
 {{range .FeatureRows}}<tr><td>{{.Name}}</td><td>{{.Phase}}{{if .Held}}, held{{end}}</td><td>{{.With}} of {{.Active}}</td><td>{{or .Deadline "-"}}</td>
-<td class="actions"><details><summary>Actions</summary><div class="panel">
+<td class="actions"><details><summary>Actions<span class="sr"> for {{.Name}}</span></summary><div class="panel">
 {{if .Lacking}}<p>Lacking: {{.Lacking}}</p>{{end}}
 {{if ne .Phase "enabled"}}
 <form method="post" action="{{base}}/advanced/features/{{if .Held}}release{{else}}hold{{end}}"><input type="hidden" name="name" value="{{.Name}}"><button type="submit" class="secondary">{{if .Held}}Release{{else}}Hold{{end}} …</button></form>
@@ -306,7 +306,7 @@ the device. The admin renews them.</p>
 {{if .Unmanaged}}
 <div class="tablewrap"><table class="list"><thead><tr><th scope="col">Name</th><th scope="col">Owner</th><th scope="col">State</th><th scope="col">Lifetime</th><th scope="col"><span class="sr">Actions</span></th></tr></thead><tbody>
 {{range .Unmanaged}}<tr><td>{{.Name}}</td><td>{{.Owner}}</td><td>{{.State}}</td><td>{{.Lifetime}}</td>
-<td class="actions"><details><summary>Actions</summary><div class="panel">
+<td class="actions"><details><summary>Actions<span class="sr"> for {{.Name}}</span></summary><div class="panel">
 <form method="post" action="{{base}}/advanced/unmanaged/{{.ID}}/renew" class="inline"><label>Lifetime <input name="lifetime" value="{{.Lifetime}}"></label><button type="submit">Renew …</button></form>
 <form method="post" action="{{base}}/advanced/unmanaged/{{.ID}}/issue"><button type="submit" class="secondary">Issue (after an approval)</button></form>
 </div></details></td></tr>{{end}}
