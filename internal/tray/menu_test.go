@@ -12,7 +12,7 @@ import (
 // TestMenu (release 0.29, plan 37 §3.6): the state in words first, the items that need attention with their page,
 // the exit node as radio items, and only actions without a step-up (ADR-0061).
 func TestMenu(t *testing.T) {
-	v := View{Title: "Needs attention: Log in on this device",
+	v := View{Title: "Connected – 1 item needs attention",
 		Attention:  []Condition{{"renewal", "Log in on this device", "account", true}},
 		ExitNodes:  []string{"gw1"},
 		ExitChoice: "gw1"}

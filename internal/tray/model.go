@@ -272,8 +272,9 @@ func (t *Tracker) Step(s Snapshot, prefs Prefs, now time.Time) (View, []Notifica
 	if v.ExitActive != "" {
 		v.Title += ", exit node " + v.ExitActive
 	}
-	if len(v.Attention) > 0 {
-		v.Title = "Needs attention: " + v.Attention[0].Text
+	// U03 (question 427): the state stays; the menu lines under the title and the tooltip say what needs attention.
+	if n := len(v.Attention); n > 0 {
+		v.Title += " – " + plural(n, "item needs", "items need") + " attention"
 	}
 	// The connection: lost only after lostGrace; "connected again" only after a lost one was notified.
 	var out []Notification
