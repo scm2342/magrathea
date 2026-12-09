@@ -1567,8 +1567,9 @@ minor release (§6). Decision by the agent (auto mode, SR-2026-12-09), question 
 - [x] S-201 (medium, P-DOC): the privacy notice says that the path reports have "the addresses of the internet that
   they use"; they have only the overlay addresses. Fix: the text of the generator (version 1 is not released). Tests:
   `TestGeneratedTexts`. Done: `PrivacyText`.
-- [ ] S-202 (medium, P-DOC): the docs say that the devices of a guest are restricted "at once" after the end; the
-  restriction comes with the next step of the leader (about each hour), and not without a quorum. Fix: the docs.
+- [x] S-202 (medium, P-DOC): the docs say that the devices of a guest are restricted "at once" after the end; the
+  restriction comes with the next step of the leader (about each hour), and not without a quorum. Fix: the docs. Done:
+  `doc/admin/consent.md`, `doc/user/documents.md`, `CHANGELOG.md`.
 - [ ] S-203 (medium, P-DOC, A7a): `config export -out` keeps the mode of a file that exists (for example 0644);
   `doc/admin/config.md` says 0600. Fix: the mode 0600 also for a file that exists. Tests: the CLI test.
 - [ ] S-204 (low, P-I, A6): `join -request` signs the hashes of the documents of the node without a check against the

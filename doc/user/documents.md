@@ -22,7 +22,8 @@ magrathea consent withdraw <document>
 - Some documents are written by Magrathea from the settings of the network: the privacy notice (what the network
   records about you; each part names its setting) and the notice before the full tunnel (when all the internet traffic
   of your device goes through an exit node). When a setting changes, the text changes, and you accept the new version.
-- A guest document ends: after its end, your devices are restricted at once, until the admin extends your access.
+- A guest document ends: after its end, your devices are restricted at the next step (about each hour), until the admin
+  extends your access.
 - An announcement can have an end of display: after it, the frontends do not show it.
 - On the minimal build `magrathea-agent` (Alpine), accept on another device of yours.
 - The same in the web GUI (the page "Documents") and in the Android app (the tab Settings, "Documents"). The tray

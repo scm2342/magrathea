@@ -12,7 +12,7 @@ There are five types of acknowledgements, all for users, and one grant for devic
 |------|-----|
 | `terms` | The terms of use (an acceptable use policy) of your organization. |
 | `announcement` | A notice that the users read, with a read receipt; required or not. `-display-for <d>`: an announcement that is not required is not shown after this time (the records stay). |
-| `guest` | The access of a contractor or a guest: always required and with an end (`-valid`). After the end, the devices of the user are restricted at once, without a grace period. |
+| `guest` | The access of a contractor or a guest: required (`-required`) and with an end (`-valid`). After the end, the devices of the user are restricted at the next step of the leader (about each hour; not without a quorum), without a grace period. |
 | `privacy` | The privacy notice: Magrathea writes the text from the settings of the network (below). |
 | `exit-notice` | The notice before the full tunnel: Magrathea writes the text from the exit offers with the mode `required`; it applies only to the devices of such an offer. |
 | `debug-grant` | The debug grant: a device accepts it, and then an admin can start a debug session on it in its limits. Never required. Refer to [the debug mode](debug.md#the-debug-grant). |

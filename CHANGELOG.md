@@ -27,8 +27,8 @@ state of the server nodes automatically; an older binary refuses a newer state.
 - More documents (plan 47 step c): the privacy notice (`-type privacy`) and the notice before the full tunnel
   (`-type exit-notice`), whose text Magrathea writes from the settings and the exit offers (a change of a setting makes
   a new version); the guest document (`-type guest`: required, with an end; after it the devices are restricted at
-  once); and an end of display for an announcement (`-display-for`). A required written document needs the new device
-  feature `device/consent-generated`. This applies when all server nodes have release 0.40.
+  the next hourly step); and an end of display for an announcement (`-display-for`). A required written document
+  needs the new device feature `device/consent-generated`. This applies when all server nodes have release 0.40.
 - An access request (`magrathea join -request`) shows the required documents of the network, and the requester can
   accept them in the signed request (`-accept-documents`); the approval records them for the new user, and `magrathea
   admin access list` shows them.
