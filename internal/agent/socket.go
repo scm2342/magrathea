@@ -183,7 +183,7 @@ func (l *localService) GetIdentity(ctx context.Context, _ *connect.Request[local
 		NetworkName: a.state.NetworkName, NodeId: a.state.NodeID, Pins: a.state.Pins, OsUser: p}
 	resp.NetworkFingerprint, _ = hex.DecodeString(a.state.Fingerprint) // release 0.40: the token of a proposer
 	for _, t := range targets {
-		resp.Targets = append(resp.Targets, &localv1.Target{Base: t.base, NodeId: t.node, Pins: t.pins})
+		resp.Targets = append(resp.Targets, &localv1.Target{Base: t.base, NodeId: t.node, Pins: t.pins, Overlay: t.overlay})
 		if t.node == a.state.NodeID {
 			resp.Bases = append(resp.Bases, t.base) // for older clients: the node of the join descriptor
 		}

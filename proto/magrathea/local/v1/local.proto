@@ -361,6 +361,9 @@ message Target {
   string base = 1;
   string node_id = 2;
   repeated bytes pins = 3;
+  // S-240 (SR-2026-12-09b): the overlay address of the node (a proposer token puts these targets last: a CI job is
+  // often outside the overlay).
+  bool overlay = 4;
 }
 
 message SignRequestHeaderRequest {

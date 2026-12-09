@@ -1,9 +1,11 @@
 package admin
 
 import (
+	"slices"
 	"testing"
 
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 )
 
@@ -31,5 +33,21 @@ func TestProposerTargets(t *testing.T) {
 	})
 	if len(got) != 1 || got[0].GetNodeId() != "nod_a" || len(got[0].GetPins()) != 1 || string(got[0].GetPins()[0]) != "pin-a" {
 		t.Fatalf("the targets: %v", got)
+	}
+}
+
+// TestTokenTargets (S-240, SR-2026-12-09b): a proposer token has the underlay endpoints first.
+func TestTokenTargets(t *testing.T) {
+	got := tokenTargets([]*localv1.Target{{Base: "https://10.87.0.1:7443", NodeId: "a", Overlay: true},
+		{Base: "https://n1.example.org:7443", NodeId: "a"}, {Base: "https://10.87.0.2:7443", NodeId: "b", Overlay: true},
+		{Base: "https://n2.example.org:7443", NodeId: "b"}})
+	var bases []string
+	for _, p := range got {
+		bases = append(bases, p.GetBase())
+	}
+	want := []string{"https://n1.example.org:7443", "https://n2.example.org:7443", "https://10.87.0.1:7443",
+		"https://10.87.0.2:7443"}
+	if !slices.Equal(bases, want) {
+		t.Errorf("the order: %v", bases)
 	}
 }

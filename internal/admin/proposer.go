@@ -274,11 +274,22 @@ func (c *Client) ProposerTargets(ctx context.Context) ([]byte, []*apiv1.Proposer
 	if len(r.Msg.GetNetworkFingerprint()) != 32 {
 		return nil, nil, errors.New("admin: the agent of this device is older than release 0.40: update it first")
 	}
-	var out []*apiv1.ProposerTarget
-	for _, t := range r.Msg.GetTargets() {
-		out = append(out, &apiv1.ProposerTarget{NodeId: t.GetNodeId(), Base: t.GetBase(), Pins: t.GetPins()})
+	return r.Msg.GetNetworkFingerprint(), tokenTargets(r.Msg.GetTargets()), nil
+}
+
+// tokenTargets are the targets of a proposer token (S-240, SR-2026-12-09b): the underlay endpoints first, the overlay
+// addresses last: a CI job is often outside the overlay, and an overlay address waits for its timeout there.
+func tokenTargets(ts []*localv1.Target) []*apiv1.ProposerTarget {
+	var under, over []*apiv1.ProposerTarget
+	for _, t := range ts {
+		p := &apiv1.ProposerTarget{NodeId: t.GetNodeId(), Base: t.GetBase(), Pins: t.GetPins()}
+		if t.GetOverlay() {
+			over = append(over, p)
+		} else {
+			under = append(under, p)
+		}
 	}
-	return r.Msg.GetNetworkFingerprint(), out, nil
+	return append(under, over...)
 }
 
 // NetworkID is the network of the client.

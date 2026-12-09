@@ -2665,10 +2665,13 @@ func (x *GetIdentityResponse) GetNetworkFingerprint() []byte {
 }
 
 type Target struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Base          string                 `protobuf:"bytes,1,opt,name=base,proto3" json:"base,omitempty"`
-	NodeId        string                 `protobuf:"bytes,2,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"`
-	Pins          [][]byte               `protobuf:"bytes,3,rep,name=pins,proto3" json:"pins,omitempty"`
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	Base   string                 `protobuf:"bytes,1,opt,name=base,proto3" json:"base,omitempty"`
+	NodeId string                 `protobuf:"bytes,2,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"`
+	Pins   [][]byte               `protobuf:"bytes,3,rep,name=pins,proto3" json:"pins,omitempty"`
+	// S-240 (SR-2026-12-09b): the overlay address of the node (a proposer token puts these targets last: a CI job is
+	// often outside the overlay).
+	Overlay       bool `protobuf:"varint,4,opt,name=overlay,proto3" json:"overlay,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2722,6 +2725,13 @@ func (x *Target) GetPins() [][]byte {
 		return x.Pins
 	}
 	return nil
+}
+
+func (x *Target) GetOverlay() bool {
+	if x != nil {
+		return x.Overlay
+	}
+	return false
 }
 
 type SignRequestHeaderRequest struct {
@@ -3822,11 +3832,12 @@ const file_magrathea_local_v1_local_proto_rawDesc = "" +
 	"\x04pins\x18\x06 \x03(\fR\x04pins\x12\x17\n" +
 	"\aos_user\x18\a \x01(\tR\x06osUser\x124\n" +
 	"\atargets\x18\b \x03(\v2\x1a.magrathea.local.v1.TargetR\atargets\x12/\n" +
-	"\x13network_fingerprint\x18\t \x01(\fR\x12networkFingerprint\"I\n" +
+	"\x13network_fingerprint\x18\t \x01(\fR\x12networkFingerprint\"c\n" +
 	"\x06Target\x12\x12\n" +
 	"\x04base\x18\x01 \x01(\tR\x04base\x12\x17\n" +
 	"\anode_id\x18\x02 \x01(\tR\x06nodeId\x12\x12\n" +
-	"\x04pins\x18\x03 \x03(\fR\x04pins\"\x80\x01\n" +
+	"\x04pins\x18\x03 \x03(\fR\x04pins\x12\x18\n" +
+	"\aoverlay\x18\x04 \x01(\bR\aoverlay\"\x80\x01\n" +
 	"\x18SignRequestHeaderRequest\x12\x16\n" +
 	"\x06method\x18\x01 \x01(\tR\x06method\x12\x12\n" +
 	"\x04path\x18\x02 \x01(\tR\x04path\x12\x1f\n" +

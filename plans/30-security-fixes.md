@@ -1734,8 +1734,9 @@ into 0.40 on `main` (§6). Decision by the agent (auto mode, SR-2026-12-09b), qu
   and the periods. Tests: TestDocumentPutUsage.
 - [x] S-239 (low, P-DOC): `role.lapsed` comes also from the access review. Fix: the docs. Done: doc/admin/webhooks.md:
   role.lapsed also comes from the access review (the name with review).
-- [ ] S-240 (low, P-A): the token of a proposer has the overlay addresses first; a CI job outside the overlay waits.
-  Fix: the underlay addresses first.
+- [x] S-240 (low, P-A): the token of a proposer has the overlay addresses first; a CI job outside the overlay waits.
+  Fix: the underlay addresses first. Done: localv1.Target.overlay (GetIdentity sets it); the proposer token has the
+  underlay endpoints first (tokenTargets). Tests: TestTokenTargets.
 - [ ] S-241 (low, P-RES): the 8 new gates of 0.40 and the hold of the device features have no test with the gate
   closed. Fix: the tests (as `gates040_test.go`).
 - [ ] S-242 (low, P-A): the rate limits and the expiry of a proposer have no test. Fix: the tests.
