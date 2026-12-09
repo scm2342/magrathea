@@ -51,6 +51,11 @@ const (
 	// AgentServiceReportDebugProcedure is the fully-qualified name of the AgentService's ReportDebug
 	// RPC.
 	AgentServiceReportDebugProcedure = "/magrathea.api.v1.AgentService/ReportDebug"
+	// AgentServiceListGrantsProcedure is the fully-qualified name of the AgentService's ListGrants RPC.
+	AgentServiceListGrantsProcedure = "/magrathea.api.v1.AgentService/ListGrants"
+	// AgentServiceRecordGrantProcedure is the fully-qualified name of the AgentService's RecordGrant
+	// RPC.
+	AgentServiceRecordGrantProcedure = "/magrathea.api.v1.AgentService/RecordGrant"
 )
 
 // AgentServiceClient is a client for the magrathea.api.v1.AgentService service.
@@ -63,6 +68,10 @@ type AgentServiceClient interface {
 	ReportStatus(context.Context, *connect.Request[v1.ReportStatusRequest]) (*connect.Response[v1.ReportStatusResponse], error)
 	// The debug mode (release 0.17, plans/29): the session of the device, and the answers to the queries.
 	ReportDebug(context.Context, *connect.Request[v1.ReportDebugRequest]) (*connect.Response[v1.ReportDebugResponse], error)
+	// Release 0.40 (plan 47 §6.1): the device grants of this device (the current versions with the limits), and the
+	// acceptance or the withdrawal that the device signed.
+	ListGrants(context.Context, *connect.Request[v1.ListGrantsRequest]) (*connect.Response[v1.ListGrantsResponse], error)
+	RecordGrant(context.Context, *connect.Request[v1.RecordGrantRequest]) (*connect.Response[v1.RecordGrantResponse], error)
 }
 
 // NewAgentServiceClient constructs a client for the magrathea.api.v1.AgentService service. By
@@ -112,6 +121,18 @@ func NewAgentServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(agentServiceMethods.ByName("ReportDebug")),
 			connect.WithClientOptions(opts...),
 		),
+		listGrants: connect.NewClient[v1.ListGrantsRequest, v1.ListGrantsResponse](
+			httpClient,
+			baseURL+AgentServiceListGrantsProcedure,
+			connect.WithSchema(agentServiceMethods.ByName("ListGrants")),
+			connect.WithClientOptions(opts...),
+		),
+		recordGrant: connect.NewClient[v1.RecordGrantRequest, v1.RecordGrantResponse](
+			httpClient,
+			baseURL+AgentServiceRecordGrantProcedure,
+			connect.WithSchema(agentServiceMethods.ByName("RecordGrant")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -123,6 +144,8 @@ type agentServiceClient struct {
 	rotateKeys   *connect.Client[v1.RotateKeysRequest, v1.RotateKeysResponse]
 	reportStatus *connect.Client[v1.ReportStatusRequest, v1.ReportStatusResponse]
 	reportDebug  *connect.Client[v1.ReportDebugRequest, v1.ReportDebugResponse]
+	listGrants   *connect.Client[v1.ListGrantsRequest, v1.ListGrantsResponse]
+	recordGrant  *connect.Client[v1.RecordGrantRequest, v1.RecordGrantResponse]
 }
 
 // WatchConfig calls magrathea.api.v1.AgentService.WatchConfig.
@@ -155,6 +178,16 @@ func (c *agentServiceClient) ReportDebug(ctx context.Context, req *connect.Reque
 	return c.reportDebug.CallUnary(ctx, req)
 }
 
+// ListGrants calls magrathea.api.v1.AgentService.ListGrants.
+func (c *agentServiceClient) ListGrants(ctx context.Context, req *connect.Request[v1.ListGrantsRequest]) (*connect.Response[v1.ListGrantsResponse], error) {
+	return c.listGrants.CallUnary(ctx, req)
+}
+
+// RecordGrant calls magrathea.api.v1.AgentService.RecordGrant.
+func (c *agentServiceClient) RecordGrant(ctx context.Context, req *connect.Request[v1.RecordGrantRequest]) (*connect.Response[v1.RecordGrantResponse], error) {
+	return c.recordGrant.CallUnary(ctx, req)
+}
+
 // AgentServiceHandler is an implementation of the magrathea.api.v1.AgentService service.
 type AgentServiceHandler interface {
 	// Long-poll: returns when the configuration version is higher than known_version, or after a timeout.
@@ -165,6 +198,10 @@ type AgentServiceHandler interface {
 	ReportStatus(context.Context, *connect.Request[v1.ReportStatusRequest]) (*connect.Response[v1.ReportStatusResponse], error)
 	// The debug mode (release 0.17, plans/29): the session of the device, and the answers to the queries.
 	ReportDebug(context.Context, *connect.Request[v1.ReportDebugRequest]) (*connect.Response[v1.ReportDebugResponse], error)
+	// Release 0.40 (plan 47 §6.1): the device grants of this device (the current versions with the limits), and the
+	// acceptance or the withdrawal that the device signed.
+	ListGrants(context.Context, *connect.Request[v1.ListGrantsRequest]) (*connect.Response[v1.ListGrantsResponse], error)
+	RecordGrant(context.Context, *connect.Request[v1.RecordGrantRequest]) (*connect.Response[v1.RecordGrantResponse], error)
 }
 
 // NewAgentServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -210,6 +247,18 @@ func NewAgentServiceHandler(svc AgentServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(agentServiceMethods.ByName("ReportDebug")),
 		connect.WithHandlerOptions(opts...),
 	)
+	agentServiceListGrantsHandler := connect.NewUnaryHandler(
+		AgentServiceListGrantsProcedure,
+		svc.ListGrants,
+		connect.WithSchema(agentServiceMethods.ByName("ListGrants")),
+		connect.WithHandlerOptions(opts...),
+	)
+	agentServiceRecordGrantHandler := connect.NewUnaryHandler(
+		AgentServiceRecordGrantProcedure,
+		svc.RecordGrant,
+		connect.WithSchema(agentServiceMethods.ByName("RecordGrant")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/magrathea.api.v1.AgentService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case AgentServiceWatchConfigProcedure:
@@ -224,6 +273,10 @@ func NewAgentServiceHandler(svc AgentServiceHandler, opts ...connect.HandlerOpti
 			agentServiceReportStatusHandler.ServeHTTP(w, r)
 		case AgentServiceReportDebugProcedure:
 			agentServiceReportDebugHandler.ServeHTTP(w, r)
+		case AgentServiceListGrantsProcedure:
+			agentServiceListGrantsHandler.ServeHTTP(w, r)
+		case AgentServiceRecordGrantProcedure:
+			agentServiceRecordGrantHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -255,4 +308,12 @@ func (UnimplementedAgentServiceHandler) ReportStatus(context.Context, *connect.R
 
 func (UnimplementedAgentServiceHandler) ReportDebug(context.Context, *connect.Request[v1.ReportDebugRequest]) (*connect.Response[v1.ReportDebugResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.api.v1.AgentService.ReportDebug is not implemented"))
+}
+
+func (UnimplementedAgentServiceHandler) ListGrants(context.Context, *connect.Request[v1.ListGrantsRequest]) (*connect.Response[v1.ListGrantsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.api.v1.AgentService.ListGrants is not implemented"))
+}
+
+func (UnimplementedAgentServiceHandler) RecordGrant(context.Context, *connect.Request[v1.RecordGrantRequest]) (*connect.Response[v1.RecordGrantResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.api.v1.AgentService.RecordGrant is not implemented"))
 }

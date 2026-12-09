@@ -30,7 +30,7 @@ confirm, and the keys never leave the device.
 | Internet traffic through an exit node | when you use an exit node, that host carries your internet traffic (as a VPN provider). Without an exit node, your internet traffic does not go through the network. |
 | Your paths | the server nodes see the tunnels that they carry as a relay (as in each Nebula network). Only when the admins turn the reports on, your device also reports the paths of its tunnels: which devices it talks to, directly or through a relay (no traffic, no addresses). |
 | Traffic to a site through a gateway | the gateway host carries the traffic to the networks of its route |
-| The state of your device in a debug session | only when you turn on the debug mode, a user with the role `debugger` reads the state, the network data, the logs or the metrics of that device until the end that you select (`magrathea debug status` shows who read what) |
+| The state of your device in a debug session | only when you turn on the debug mode, or when you accepted the debug grant on the device and an admin starts a session in its limits, a user with the role `debugger` reads the state, the network data, the logs or the metrics of that device until the end (`magrathea debug status` shows who read what) |
 
 ## What they can not see
 

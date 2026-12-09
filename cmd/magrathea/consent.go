@@ -23,6 +23,7 @@ import (
 
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/admin"
 	"github.com/scm2342/magrathea/internal/consent"
 	"github.com/scm2342/magrathea/internal/ids"
@@ -235,22 +236,38 @@ func isTerminal(f *os.File) bool {
 func adminDocumentPut(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 		id := fs.String("id", "", "the document (doc_…); empty: a new document")
-		typ := fs.String("type", consent.TypeTerms, "terms or announcement")
+		typ := fs.String("type", consent.TypeTerms, "terms, announcement or debug-grant")
 		title := fs.String("title", "", "the title (one line, at most 120 bytes)")
 		file := fs.String("text-file", "", "a `file` with the text (plain text, at most 32 KiB; - for stdin)")
 		target := fs.String("target", "network", "network or group:<name>")
 		required := fs.Bool("required", false, "a missing acceptance restricts the devices after the grace period")
 		grace := fs.Duration("grace", consent.DefaultGrace, "the grace period (1 to 90 days, for example 168h)")
-		valid := fs.Duration("valid", 0, "an acceptance ends after this time (0: no end; at most 3 years)")
+		valid := fs.Duration("valid", 0, "an acceptance ends after this time (0: no end; at most 3 years, a grant 365 days)")
+		maxSession := fs.Duration("max-session", 0, "debug-grant: the longest session of an admin (0: 2h; at most 24h)")
+		scope := fs.String("scope", "", "debug-grant: the scopes, separated by commas (empty: state,network)")
+		mcp := fs.Bool("mcp", false, "debug-grant: the queries of MCP sessions too")
+		pause := fs.Duration("pause", 0, "debug-grant: no session of an admin after the end by the user (0: 24h)")
 		return func() error {
-			if fs.NArg() != 0 || (*title == "" && *id == "") || *file == "" {
+			set := map[string]bool{}
+			fs.Visit(func(f *flag.Flag) { set[f.Name] = true })
+			var cur *apiv1.Document
+			if *id != "" { // S-115: the next version keeps the current values of the flags that are not set
+				var err error
+				if cur, err = st.c.Document(st.ctx, *id, nil); err != nil {
+					return err
+				}
+			}
+			grant := *typ == consent.TypeDebugGrant || (!set["type"] && cur.GetType() == consent.TypeDebugGrant)
+			if fs.NArg() != 0 || (*title == "" && *id == "") || (*file == "" && !grant) {
 				return errUsage
 			}
 			var text []byte
 			var err error
-			if *file == "-" {
+			switch *file {
+			case "":
+			case "-":
 				text, err = io.ReadAll(io.LimitReader(x.stdin, consent.MaxText+1))
-			} else {
+			default:
 				text, err = os.ReadFile(*file)
 			}
 			if err != nil {
@@ -264,13 +281,11 @@ func adminDocumentPut(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x
 			}
 			op := &raftv1.PutDocument{DocumentId: docID, Type: *typ, Title: *title, Text: string(text), Target: *target,
 				Required: *required, GraceMs: grace.Milliseconds(), AcceptValidMs: valid.Milliseconds()}
-			if *id != "" { // S-115: the next version keeps the current values of the flags that are not set
-				cur, err := st.c.Document(st.ctx, *id, nil)
-				if err != nil {
-					return err
-				}
-				set := map[string]bool{}
-				fs.Visit(func(f *flag.Flag) { set[f.Name] = true })
+			if grant {
+				op.DebugGrant = &signv1.DebugGrant{MaxSessionMs: maxSession.Milliseconds(), Scopes: splitList(*scope),
+					Mcp: *mcp, PauseMs: pause.Milliseconds()}
+			}
+			if cur != nil {
 				mergeDocument(op, cur, set)
 			}
 			fmt.Fprintf(x.stdout, "document %s\n", docID)
@@ -440,5 +455,29 @@ func mergeDocument(op *raftv1.PutDocument, cur *apiv1.Document, set map[string]b
 	}
 	if !set["valid"] {
 		op.AcceptValidMs = cur.GetAcceptValidMs()
+	}
+	// A debug grant (release 0.40): the limits that are not given; the own text of the admin is the part before the
+	// text of the limits.
+	if l := cur.GetDebugGrant(); l != nil && op.GetType() == consent.TypeDebugGrant {
+		if op.DebugGrant == nil {
+			op.DebugGrant = &signv1.DebugGrant{}
+		}
+		g := op.DebugGrant
+		if !set["max-session"] {
+			g.MaxSessionMs = l.GetMaxSessionMs()
+		}
+		if !set["scope"] {
+			g.Scopes = l.GetScopes()
+		}
+		if !set["mcp"] {
+			g.Mcp = l.GetMcp()
+		}
+		if !set["pause"] {
+			g.PauseMs = l.GetPauseMs()
+		}
+		if !set["text-file"] {
+			own := strings.TrimSuffix(cur.GetText(), consent.DebugGrantText(l))
+			op.Text = strings.TrimSuffix(own, "\n\n")
+		}
 	}
 }

@@ -1,0 +1,20 @@
+{{define "main"}}
+{{template "flash" .}}
+{{with .Page}}
+<section class="card" aria-labelledby="h-grant">
+<h2 id="h-grant">Debug grant</h2>
+<p class="dim">With the debug grant, an owner or an admin of the network can start a debug session on this device without
+you, in the limits of the grant. This device shows each session, and you can end it at each time. Accept and withdraw
+need your own password.</p>
+{{if not .Grants}}<p>The network has no debug grant for this device: only you turn on a debug session.</p>{{end}}
+{{range .Grants}}
+<h3>{{.Title}}</h3>
+<p>Version {{.Version}}, {{.State}}. Hash <code>{{.Hash}}</code></p>
+<pre class="wrap">{{.Text}}</pre>
+<form method="post" action="{{base}}/device/grant" class="inline local"><input type="hidden" name="id" value="{{.ID}}"><input type="hidden" name="hash" value="{{.Hash}}">
+{{if .Accepted}}<input type="hidden" name="action" value="withdraw"><button type="submit" class="danger">Withdraw the grant</button>
+{{else}}<input type="hidden" name="action" value="accept"><button type="submit">Accept version {{.Version}}</button>{{end}}</form>
+{{end}}
+<p><a href="{{base}}/device">Back to This device</a></p>
+</section>
+{{end}}{{end}}

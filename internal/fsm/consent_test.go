@@ -89,7 +89,7 @@ func TestDocumentChecks(t *testing.T) {
 		"longer than 120":     func(p *raftv1.PutDocument) { p.Title = strings.Repeat("x", 121) },
 		"no group":            func(p *raftv1.PutDocument) { p.Target = "group:none" },
 		"(network or group":   func(p *raftv1.PutDocument) { p.Target = "profile:x" },
-		"type":                func(p *raftv1.PutDocument) { p.Type = "debug-grant" },
+		"type":                func(p *raftv1.PutDocument) { p.Type = "carrier" },
 		"1 to 90 days":        func(p *raftv1.PutDocument) { p.GraceMs = 3600_000 },
 		"1 day to 3 years":    func(p *raftv1.PutDocument) { p.AcceptValidMs = 60_000 },
 		"the device feature ": func(p *raftv1.PutDocument) { p.Required = true },

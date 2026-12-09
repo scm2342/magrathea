@@ -241,6 +241,15 @@ func (t *trayApp) SetConnected(ctx context.Context, connected bool) error {
 	return s.SetConnected(ctx, connected)
 }
 
+func (t *trayApp) EndDebug(ctx context.Context) error {
+	s, err := t.dial(ctx)
+	if err != nil {
+		return err
+	}
+	_, err = s.EndDebug(ctx)
+	return err
+}
+
 func (t *trayApp) CloseAll(ctx context.Context) ([]string, error) {
 	s, err := t.dial(ctx)
 	if err != nil {

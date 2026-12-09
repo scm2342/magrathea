@@ -24,6 +24,235 @@ const (
 	_ = protoimpl.EnforceVersion(protoimpl.MaxVersion - 20)
 )
 
+type ListGrantsRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListGrantsRequest) Reset() {
+	*x = ListGrantsRequest{}
+	mi := &file_magrathea_api_v1_agent_proto_msgTypes[0]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListGrantsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListGrantsRequest) ProtoMessage() {}
+
+func (x *ListGrantsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_magrathea_api_v1_agent_proto_msgTypes[0]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListGrantsRequest.ProtoReflect.Descriptor instead.
+func (*ListGrantsRequest) Descriptor() ([]byte, []int) {
+	return file_magrathea_api_v1_agent_proto_rawDescGZIP(), []int{0}
+}
+
+type ListGrantsResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Grants        []*DeviceGrant         `protobuf:"bytes,1,rep,name=grants,proto3" json:"grants,omitempty"`
+	UserId        string                 `protobuf:"bytes,2,opt,name=user_id,json=userId,proto3" json:"user_id,omitempty"` // the user of the device (the accepter of the signed acceptance; the state machine checks it)
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListGrantsResponse) Reset() {
+	*x = ListGrantsResponse{}
+	mi := &file_magrathea_api_v1_agent_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListGrantsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListGrantsResponse) ProtoMessage() {}
+
+func (x *ListGrantsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_magrathea_api_v1_agent_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListGrantsResponse.ProtoReflect.Descriptor instead.
+func (*ListGrantsResponse) Descriptor() ([]byte, []int) {
+	return file_magrathea_api_v1_agent_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *ListGrantsResponse) GetGrants() []*DeviceGrant {
+	if x != nil {
+		return x.Grants
+	}
+	return nil
+}
+
+func (x *ListGrantsResponse) GetUserId() string {
+	if x != nil {
+		return x.UserId
+	}
+	return ""
+}
+
+// DeviceGrant is a grant document that applies to the device, in its current version.
+type DeviceGrant struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Document      *Document              `protobuf:"bytes,1,opt,name=document,proto3" json:"document,omitempty"`                        // with the text, the limits and the hash
+	AcceptedMs    int64                  `protobuf:"varint,2,opt,name=accepted_ms,json=acceptedMs,proto3" json:"accepted_ms,omitempty"` // the acceptance of this version by the device (0: none, or withdrawn)
+	EndMs         int64                  `protobuf:"varint,3,opt,name=end_ms,json=endMs,proto3" json:"end_ms,omitempty"`                // the end of the acceptance (0: none)
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *DeviceGrant) Reset() {
+	*x = DeviceGrant{}
+	mi := &file_magrathea_api_v1_agent_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *DeviceGrant) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*DeviceGrant) ProtoMessage() {}
+
+func (x *DeviceGrant) ProtoReflect() protoreflect.Message {
+	mi := &file_magrathea_api_v1_agent_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use DeviceGrant.ProtoReflect.Descriptor instead.
+func (*DeviceGrant) Descriptor() ([]byte, []int) {
+	return file_magrathea_api_v1_agent_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *DeviceGrant) GetDocument() *Document {
+	if x != nil {
+		return x.Document
+	}
+	return nil
+}
+
+func (x *DeviceGrant) GetAcceptedMs() int64 {
+	if x != nil {
+		return x.AcceptedMs
+	}
+	return 0
+}
+
+func (x *DeviceGrant) GetEndMs() int64 {
+	if x != nil {
+		return x.EndMs
+	}
+	return 0
+}
+
+type RecordGrantRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Acceptance    *v1.Signed             `protobuf:"bytes,1,opt,name=acceptance,proto3" json:"acceptance,omitempty"` // purpose "consent", accepter "device"
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RecordGrantRequest) Reset() {
+	*x = RecordGrantRequest{}
+	mi := &file_magrathea_api_v1_agent_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RecordGrantRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RecordGrantRequest) ProtoMessage() {}
+
+func (x *RecordGrantRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_magrathea_api_v1_agent_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RecordGrantRequest.ProtoReflect.Descriptor instead.
+func (*RecordGrantRequest) Descriptor() ([]byte, []int) {
+	return file_magrathea_api_v1_agent_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *RecordGrantRequest) GetAcceptance() *v1.Signed {
+	if x != nil {
+		return x.Acceptance
+	}
+	return nil
+}
+
+type RecordGrantResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RecordGrantResponse) Reset() {
+	*x = RecordGrantResponse{}
+	mi := &file_magrathea_api_v1_agent_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RecordGrantResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RecordGrantResponse) ProtoMessage() {}
+
+func (x *RecordGrantResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_magrathea_api_v1_agent_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RecordGrantResponse.ProtoReflect.Descriptor instead.
+func (*RecordGrantResponse) Descriptor() ([]byte, []int) {
+	return file_magrathea_api_v1_agent_proto_rawDescGZIP(), []int{4}
+}
+
 type WatchConfigRequest struct {
 	state                protoimpl.MessageState `protogen:"open.v1"`
 	KnownVersion         uint64                 `protobuf:"varint,1,opt,name=known_version,json=knownVersion,proto3" json:"known_version,omitempty"`
@@ -39,7 +268,7 @@ type WatchConfigRequest struct {
 
 func (x *WatchConfigRequest) Reset() {
 	*x = WatchConfigRequest{}
-	mi := &file_magrathea_api_v1_agent_proto_msgTypes[0]
+	mi := &file_magrathea_api_v1_agent_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -51,7 +280,7 @@ func (x *WatchConfigRequest) String() string {
 func (*WatchConfigRequest) ProtoMessage() {}
 
 func (x *WatchConfigRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_api_v1_agent_proto_msgTypes[0]
+	mi := &file_magrathea_api_v1_agent_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -64,7 +293,7 @@ func (x *WatchConfigRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WatchConfigRequest.ProtoReflect.Descriptor instead.
 func (*WatchConfigRequest) Descriptor() ([]byte, []int) {
-	return file_magrathea_api_v1_agent_proto_rawDescGZIP(), []int{0}
+	return file_magrathea_api_v1_agent_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *WatchConfigRequest) GetKnownVersion() uint64 {
@@ -113,7 +342,7 @@ type LocalPath struct {
 
 func (x *LocalPath) Reset() {
 	*x = LocalPath{}
-	mi := &file_magrathea_api_v1_agent_proto_msgTypes[1]
+	mi := &file_magrathea_api_v1_agent_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -125,7 +354,7 @@ func (x *LocalPath) String() string {
 func (*LocalPath) ProtoMessage() {}
 
 func (x *LocalPath) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_api_v1_agent_proto_msgTypes[1]
+	mi := &file_magrathea_api_v1_agent_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -138,7 +367,7 @@ func (x *LocalPath) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LocalPath.ProtoReflect.Descriptor instead.
 func (*LocalPath) Descriptor() ([]byte, []int) {
-	return file_magrathea_api_v1_agent_proto_rawDescGZIP(), []int{1}
+	return file_magrathea_api_v1_agent_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *LocalPath) GetPeer() string {
@@ -172,14 +401,20 @@ type WatchConfigResponse struct {
 	// The debug session of the device in the state (0: none).
 	DebugUntilMs int64 `protobuf:"varint,5,opt,name=debug_until_ms,json=debugUntilMs,proto3" json:"debug_until_ms,omitempty"`
 	// The device reports the paths of its tunnels with its next long-poll (release 0.25, plan 34, ADR-0056).
-	PathReports   bool `protobuf:"varint,6,opt,name=path_reports,json=pathReports,proto3" json:"path_reports,omitempty"`
+	PathReports bool `protobuf:"varint,6,opt,name=path_reports,json=pathReports,proto3" json:"path_reports,omitempty"`
+	// Release 0.40 (plan 47 §6.1): the scopes and the MCP flag of the session in the state, and the admin who started
+	// it (the login; empty: the device or an earlier release) with its start in the clock of the state.
+	DebugScopes   []string `protobuf:"bytes,7,rep,name=debug_scopes,json=debugScopes,proto3" json:"debug_scopes,omitempty"`
+	DebugMcp      bool     `protobuf:"varint,8,opt,name=debug_mcp,json=debugMcp,proto3" json:"debug_mcp,omitempty"`
+	DebugAdmin    string   `protobuf:"bytes,9,opt,name=debug_admin,json=debugAdmin,proto3" json:"debug_admin,omitempty"`
+	DebugAdminMs  int64    `protobuf:"varint,10,opt,name=debug_admin_ms,json=debugAdminMs,proto3" json:"debug_admin_ms,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *WatchConfigResponse) Reset() {
 	*x = WatchConfigResponse{}
-	mi := &file_magrathea_api_v1_agent_proto_msgTypes[2]
+	mi := &file_magrathea_api_v1_agent_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -191,7 +426,7 @@ func (x *WatchConfigResponse) String() string {
 func (*WatchConfigResponse) ProtoMessage() {}
 
 func (x *WatchConfigResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_api_v1_agent_proto_msgTypes[2]
+	mi := &file_magrathea_api_v1_agent_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -204,7 +439,7 @@ func (x *WatchConfigResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use WatchConfigResponse.ProtoReflect.Descriptor instead.
 func (*WatchConfigResponse) Descriptor() ([]byte, []int) {
-	return file_magrathea_api_v1_agent_proto_rawDescGZIP(), []int{2}
+	return file_magrathea_api_v1_agent_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *WatchConfigResponse) GetConfig() *ConfigBundle {
@@ -249,6 +484,34 @@ func (x *WatchConfigResponse) GetPathReports() bool {
 	return false
 }
 
+func (x *WatchConfigResponse) GetDebugScopes() []string {
+	if x != nil {
+		return x.DebugScopes
+	}
+	return nil
+}
+
+func (x *WatchConfigResponse) GetDebugMcp() bool {
+	if x != nil {
+		return x.DebugMcp
+	}
+	return false
+}
+
+func (x *WatchConfigResponse) GetDebugAdmin() string {
+	if x != nil {
+		return x.DebugAdmin
+	}
+	return ""
+}
+
+func (x *WatchConfigResponse) GetDebugAdminMs() int64 {
+	if x != nil {
+		return x.DebugAdminMs
+	}
+	return 0
+}
+
 type DebugQueryInfo struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -263,7 +526,7 @@ type DebugQueryInfo struct {
 
 func (x *DebugQueryInfo) Reset() {
 	*x = DebugQueryInfo{}
-	mi := &file_magrathea_api_v1_agent_proto_msgTypes[3]
+	mi := &file_magrathea_api_v1_agent_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -275,7 +538,7 @@ func (x *DebugQueryInfo) String() string {
 func (*DebugQueryInfo) ProtoMessage() {}
 
 func (x *DebugQueryInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_api_v1_agent_proto_msgTypes[3]
+	mi := &file_magrathea_api_v1_agent_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -288,7 +551,7 @@ func (x *DebugQueryInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DebugQueryInfo.ProtoReflect.Descriptor instead.
 func (*DebugQueryInfo) Descriptor() ([]byte, []int) {
-	return file_magrathea_api_v1_agent_proto_rawDescGZIP(), []int{3}
+	return file_magrathea_api_v1_agent_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *DebugQueryInfo) GetId() string {
@@ -343,7 +606,7 @@ type ReportDebugRequest struct {
 
 func (x *ReportDebugRequest) Reset() {
 	*x = ReportDebugRequest{}
-	mi := &file_magrathea_api_v1_agent_proto_msgTypes[4]
+	mi := &file_magrathea_api_v1_agent_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -355,7 +618,7 @@ func (x *ReportDebugRequest) String() string {
 func (*ReportDebugRequest) ProtoMessage() {}
 
 func (x *ReportDebugRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_api_v1_agent_proto_msgTypes[4]
+	mi := &file_magrathea_api_v1_agent_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -368,7 +631,7 @@ func (x *ReportDebugRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReportDebugRequest.ProtoReflect.Descriptor instead.
 func (*ReportDebugRequest) Descriptor() ([]byte, []int) {
-	return file_magrathea_api_v1_agent_proto_rawDescGZIP(), []int{4}
+	return file_magrathea_api_v1_agent_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *ReportDebugRequest) GetSession() *v1.Signed {
@@ -393,7 +656,7 @@ type ReportDebugResponse struct {
 
 func (x *ReportDebugResponse) Reset() {
 	*x = ReportDebugResponse{}
-	mi := &file_magrathea_api_v1_agent_proto_msgTypes[5]
+	mi := &file_magrathea_api_v1_agent_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -405,7 +668,7 @@ func (x *ReportDebugResponse) String() string {
 func (*ReportDebugResponse) ProtoMessage() {}
 
 func (x *ReportDebugResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_api_v1_agent_proto_msgTypes[5]
+	mi := &file_magrathea_api_v1_agent_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -418,7 +681,7 @@ func (x *ReportDebugResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReportDebugResponse.ProtoReflect.Descriptor instead.
 func (*ReportDebugResponse) Descriptor() ([]byte, []int) {
-	return file_magrathea_api_v1_agent_proto_rawDescGZIP(), []int{5}
+	return file_magrathea_api_v1_agent_proto_rawDescGZIP(), []int{10}
 }
 
 type RenewRequest struct {
@@ -434,7 +697,7 @@ type RenewRequest struct {
 
 func (x *RenewRequest) Reset() {
 	*x = RenewRequest{}
-	mi := &file_magrathea_api_v1_agent_proto_msgTypes[6]
+	mi := &file_magrathea_api_v1_agent_proto_msgTypes[11]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -446,7 +709,7 @@ func (x *RenewRequest) String() string {
 func (*RenewRequest) ProtoMessage() {}
 
 func (x *RenewRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_api_v1_agent_proto_msgTypes[6]
+	mi := &file_magrathea_api_v1_agent_proto_msgTypes[11]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -459,7 +722,7 @@ func (x *RenewRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RenewRequest.ProtoReflect.Descriptor instead.
 func (*RenewRequest) Descriptor() ([]byte, []int) {
-	return file_magrathea_api_v1_agent_proto_rawDescGZIP(), []int{6}
+	return file_magrathea_api_v1_agent_proto_rawDescGZIP(), []int{11}
 }
 
 func (x *RenewRequest) GetOperational() bool {
@@ -499,7 +762,7 @@ type RenewResponse struct {
 
 func (x *RenewResponse) Reset() {
 	*x = RenewResponse{}
-	mi := &file_magrathea_api_v1_agent_proto_msgTypes[7]
+	mi := &file_magrathea_api_v1_agent_proto_msgTypes[12]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -511,7 +774,7 @@ func (x *RenewResponse) String() string {
 func (*RenewResponse) ProtoMessage() {}
 
 func (x *RenewResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_api_v1_agent_proto_msgTypes[7]
+	mi := &file_magrathea_api_v1_agent_proto_msgTypes[12]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -524,7 +787,7 @@ func (x *RenewResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RenewResponse.ProtoReflect.Descriptor instead.
 func (*RenewResponse) Descriptor() ([]byte, []int) {
-	return file_magrathea_api_v1_agent_proto_rawDescGZIP(), []int{7}
+	return file_magrathea_api_v1_agent_proto_rawDescGZIP(), []int{12}
 }
 
 func (x *RenewResponse) GetCerts() *CertBundle {
@@ -578,7 +841,7 @@ type GetManifestsRequest struct {
 
 func (x *GetManifestsRequest) Reset() {
 	*x = GetManifestsRequest{}
-	mi := &file_magrathea_api_v1_agent_proto_msgTypes[8]
+	mi := &file_magrathea_api_v1_agent_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -590,7 +853,7 @@ func (x *GetManifestsRequest) String() string {
 func (*GetManifestsRequest) ProtoMessage() {}
 
 func (x *GetManifestsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_api_v1_agent_proto_msgTypes[8]
+	mi := &file_magrathea_api_v1_agent_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -603,7 +866,7 @@ func (x *GetManifestsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetManifestsRequest.ProtoReflect.Descriptor instead.
 func (*GetManifestsRequest) Descriptor() ([]byte, []int) {
-	return file_magrathea_api_v1_agent_proto_rawDescGZIP(), []int{8}
+	return file_magrathea_api_v1_agent_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *GetManifestsRequest) GetSinceVersion() uint64 {
@@ -624,7 +887,7 @@ type GetManifestsResponse struct {
 
 func (x *GetManifestsResponse) Reset() {
 	*x = GetManifestsResponse{}
-	mi := &file_magrathea_api_v1_agent_proto_msgTypes[9]
+	mi := &file_magrathea_api_v1_agent_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -636,7 +899,7 @@ func (x *GetManifestsResponse) String() string {
 func (*GetManifestsResponse) ProtoMessage() {}
 
 func (x *GetManifestsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_api_v1_agent_proto_msgTypes[9]
+	mi := &file_magrathea_api_v1_agent_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -649,7 +912,7 @@ func (x *GetManifestsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetManifestsResponse.ProtoReflect.Descriptor instead.
 func (*GetManifestsResponse) Descriptor() ([]byte, []int) {
-	return file_magrathea_api_v1_agent_proto_rawDescGZIP(), []int{9}
+	return file_magrathea_api_v1_agent_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *GetManifestsResponse) GetManifests() []*v1.Signed {
@@ -676,7 +939,7 @@ type RotateKeysRequest struct {
 
 func (x *RotateKeysRequest) Reset() {
 	*x = RotateKeysRequest{}
-	mi := &file_magrathea_api_v1_agent_proto_msgTypes[10]
+	mi := &file_magrathea_api_v1_agent_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -688,7 +951,7 @@ func (x *RotateKeysRequest) String() string {
 func (*RotateKeysRequest) ProtoMessage() {}
 
 func (x *RotateKeysRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_api_v1_agent_proto_msgTypes[10]
+	mi := &file_magrathea_api_v1_agent_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -701,7 +964,7 @@ func (x *RotateKeysRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RotateKeysRequest.ProtoReflect.Descriptor instead.
 func (*RotateKeysRequest) Descriptor() ([]byte, []int) {
-	return file_magrathea_api_v1_agent_proto_rawDescGZIP(), []int{10}
+	return file_magrathea_api_v1_agent_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *RotateKeysRequest) GetRotation() *v1.Signed {
@@ -727,7 +990,7 @@ type RotateKeysResponse struct {
 
 func (x *RotateKeysResponse) Reset() {
 	*x = RotateKeysResponse{}
-	mi := &file_magrathea_api_v1_agent_proto_msgTypes[11]
+	mi := &file_magrathea_api_v1_agent_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -739,7 +1002,7 @@ func (x *RotateKeysResponse) String() string {
 func (*RotateKeysResponse) ProtoMessage() {}
 
 func (x *RotateKeysResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_api_v1_agent_proto_msgTypes[11]
+	mi := &file_magrathea_api_v1_agent_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -752,7 +1015,7 @@ func (x *RotateKeysResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RotateKeysResponse.ProtoReflect.Descriptor instead.
 func (*RotateKeysResponse) Descriptor() ([]byte, []int) {
-	return file_magrathea_api_v1_agent_proto_rawDescGZIP(), []int{11}
+	return file_magrathea_api_v1_agent_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *RotateKeysResponse) GetCerts() *CertBundle {
@@ -777,7 +1040,7 @@ type ReportStatusRequest struct {
 
 func (x *ReportStatusRequest) Reset() {
 	*x = ReportStatusRequest{}
-	mi := &file_magrathea_api_v1_agent_proto_msgTypes[12]
+	mi := &file_magrathea_api_v1_agent_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -789,7 +1052,7 @@ func (x *ReportStatusRequest) String() string {
 func (*ReportStatusRequest) ProtoMessage() {}
 
 func (x *ReportStatusRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_api_v1_agent_proto_msgTypes[12]
+	mi := &file_magrathea_api_v1_agent_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -802,7 +1065,7 @@ func (x *ReportStatusRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReportStatusRequest.ProtoReflect.Descriptor instead.
 func (*ReportStatusRequest) Descriptor() ([]byte, []int) {
-	return file_magrathea_api_v1_agent_proto_rawDescGZIP(), []int{12}
+	return file_magrathea_api_v1_agent_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *ReportStatusRequest) GetAppliedConfigVersion() uint64 {
@@ -875,7 +1138,7 @@ type Posture struct {
 
 func (x *Posture) Reset() {
 	*x = Posture{}
-	mi := &file_magrathea_api_v1_agent_proto_msgTypes[13]
+	mi := &file_magrathea_api_v1_agent_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -887,7 +1150,7 @@ func (x *Posture) String() string {
 func (*Posture) ProtoMessage() {}
 
 func (x *Posture) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_api_v1_agent_proto_msgTypes[13]
+	mi := &file_magrathea_api_v1_agent_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -900,7 +1163,7 @@ func (x *Posture) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Posture.ProtoReflect.Descriptor instead.
 func (*Posture) Descriptor() ([]byte, []int) {
-	return file_magrathea_api_v1_agent_proto_rawDescGZIP(), []int{13}
+	return file_magrathea_api_v1_agent_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *Posture) GetAdvanced() bool {
@@ -981,7 +1244,7 @@ type ReportStatusResponse struct {
 
 func (x *ReportStatusResponse) Reset() {
 	*x = ReportStatusResponse{}
-	mi := &file_magrathea_api_v1_agent_proto_msgTypes[14]
+	mi := &file_magrathea_api_v1_agent_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -993,7 +1256,7 @@ func (x *ReportStatusResponse) String() string {
 func (*ReportStatusResponse) ProtoMessage() {}
 
 func (x *ReportStatusResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_magrathea_api_v1_agent_proto_msgTypes[14]
+	mi := &file_magrathea_api_v1_agent_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1006,14 +1269,28 @@ func (x *ReportStatusResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ReportStatusResponse.ProtoReflect.Descriptor instead.
 func (*ReportStatusResponse) Descriptor() ([]byte, []int) {
-	return file_magrathea_api_v1_agent_proto_rawDescGZIP(), []int{14}
+	return file_magrathea_api_v1_agent_proto_rawDescGZIP(), []int{19}
 }
 
 var File_magrathea_api_v1_agent_proto protoreflect.FileDescriptor
 
 const file_magrathea_api_v1_agent_proto_rawDesc = "" +
 	"\n" +
-	"\x1cmagrathea/api/v1/agent.proto\x12\x10magrathea.api.v1\x1a\x1dmagrathea/api/v1/enroll.proto\x1a\x1cmagrathea/sign/v1/sign.proto\"\xf1\x01\n" +
+	"\x1cmagrathea/api/v1/agent.proto\x12\x10magrathea.api.v1\x1a\x1dmagrathea/api/v1/enroll.proto\x1a\x1cmagrathea/sign/v1/sign.proto\"\x13\n" +
+	"\x11ListGrantsRequest\"d\n" +
+	"\x12ListGrantsResponse\x125\n" +
+	"\x06grants\x18\x01 \x03(\v2\x1d.magrathea.api.v1.DeviceGrantR\x06grants\x12\x17\n" +
+	"\auser_id\x18\x02 \x01(\tR\x06userId\"}\n" +
+	"\vDeviceGrant\x126\n" +
+	"\bdocument\x18\x01 \x01(\v2\x1a.magrathea.api.v1.DocumentR\bdocument\x12\x1f\n" +
+	"\vaccepted_ms\x18\x02 \x01(\x03R\n" +
+	"acceptedMs\x12\x15\n" +
+	"\x06end_ms\x18\x03 \x01(\x03R\x05endMs\"O\n" +
+	"\x12RecordGrantRequest\x129\n" +
+	"\n" +
+	"acceptance\x18\x01 \x01(\v2\x19.magrathea.sign.v1.SignedR\n" +
+	"acceptance\"\x15\n" +
+	"\x13RecordGrantResponse\"\xf1\x01\n" +
 	"\x12WatchConfigRequest\x12#\n" +
 	"\rknown_version\x18\x01 \x01(\x04R\fknownVersion\x124\n" +
 	"\x16known_manifest_version\x18\x02 \x01(\x04R\x14knownManifestVersion\x12\x1d\n" +
@@ -1024,14 +1301,20 @@ const file_magrathea_api_v1_agent_proto_rawDesc = "" +
 	"\tLocalPath\x12\x12\n" +
 	"\x04peer\x18\x01 \x01(\tR\x04peer\x12\x12\n" +
 	"\x04kind\x18\x02 \x01(\tR\x04kind\x12\x16\n" +
-	"\x06relays\x18\x03 \x03(\tR\x06relays\"\xbb\x02\n" +
+	"\x06relays\x18\x03 \x03(\tR\x06relays\"\xc2\x03\n" +
 	"\x13WatchConfigResponse\x126\n" +
 	"\x06config\x18\x01 \x01(\v2\x1e.magrathea.api.v1.ConfigBundleR\x06config\x126\n" +
 	"\x17latest_manifest_version\x18\x02 \x01(\x04R\x15latestManifestVersion\x12$\n" +
 	"\x0eserver_time_ms\x18\x03 \x01(\x03R\fserverTimeMs\x12E\n" +
 	"\rdebug_queries\x18\x04 \x03(\v2 .magrathea.api.v1.DebugQueryInfoR\fdebugQueries\x12$\n" +
 	"\x0edebug_until_ms\x18\x05 \x01(\x03R\fdebugUntilMs\x12!\n" +
-	"\fpath_reports\x18\x06 \x01(\bR\vpathReports\"\x99\x01\n" +
+	"\fpath_reports\x18\x06 \x01(\bR\vpathReports\x12!\n" +
+	"\fdebug_scopes\x18\a \x03(\tR\vdebugScopes\x12\x1b\n" +
+	"\tdebug_mcp\x18\b \x01(\bR\bdebugMcp\x12\x1f\n" +
+	"\vdebug_admin\x18\t \x01(\tR\n" +
+	"debugAdmin\x12$\n" +
+	"\x0edebug_admin_ms\x18\n" +
+	" \x01(\x03R\fdebugAdminMs\"\x99\x01\n" +
 	"\x0eDebugQueryInfo\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n" +
 	"\x05scope\x18\x02 \x01(\tR\x05scope\x12\x14\n" +
@@ -1086,7 +1369,7 @@ const file_magrathea_api_v1_agent_proto_rawDesc = "" +
 	"\vandroid_vpn\x18\n" +
 	" \x01(\v2\x1c.magrathea.api.v1.AndroidVpnR\n" +
 	"androidVpn\"\x16\n" +
-	"\x14ReportStatusResponse2\xa7\x04\n" +
+	"\x14ReportStatusResponse2\xdc\x05\n" +
 	"\fAgentService\x12Z\n" +
 	"\vWatchConfig\x12$.magrathea.api.v1.WatchConfigRequest\x1a%.magrathea.api.v1.WatchConfigResponse\x12H\n" +
 	"\x05Renew\x12\x1e.magrathea.api.v1.RenewRequest\x1a\x1f.magrathea.api.v1.RenewResponse\x12]\n" +
@@ -1094,7 +1377,10 @@ const file_magrathea_api_v1_agent_proto_rawDesc = "" +
 	"\n" +
 	"RotateKeys\x12#.magrathea.api.v1.RotateKeysRequest\x1a$.magrathea.api.v1.RotateKeysResponse\x12]\n" +
 	"\fReportStatus\x12%.magrathea.api.v1.ReportStatusRequest\x1a&.magrathea.api.v1.ReportStatusResponse\x12Z\n" +
-	"\vReportDebug\x12$.magrathea.api.v1.ReportDebugRequest\x1a%.magrathea.api.v1.ReportDebugResponseB9Z7github.com/scm2342/magrathea/gen/magrathea/api/v1;apiv1b\x06proto3"
+	"\vReportDebug\x12$.magrathea.api.v1.ReportDebugRequest\x1a%.magrathea.api.v1.ReportDebugResponse\x12W\n" +
+	"\n" +
+	"ListGrants\x12#.magrathea.api.v1.ListGrantsRequest\x1a$.magrathea.api.v1.ListGrantsResponse\x12Z\n" +
+	"\vRecordGrant\x12$.magrathea.api.v1.RecordGrantRequest\x1a%.magrathea.api.v1.RecordGrantResponseB9Z7github.com/scm2342/magrathea/gen/magrathea/api/v1;apiv1b\x06proto3"
 
 var (
 	file_magrathea_api_v1_agent_proto_rawDescOnce sync.Once
@@ -1108,62 +1394,75 @@ func file_magrathea_api_v1_agent_proto_rawDescGZIP() []byte {
 	return file_magrathea_api_v1_agent_proto_rawDescData
 }
 
-var file_magrathea_api_v1_agent_proto_msgTypes = make([]protoimpl.MessageInfo, 15)
+var file_magrathea_api_v1_agent_proto_msgTypes = make([]protoimpl.MessageInfo, 20)
 var file_magrathea_api_v1_agent_proto_goTypes = []any{
-	(*WatchConfigRequest)(nil),   // 0: magrathea.api.v1.WatchConfigRequest
-	(*LocalPath)(nil),            // 1: magrathea.api.v1.LocalPath
-	(*WatchConfigResponse)(nil),  // 2: magrathea.api.v1.WatchConfigResponse
-	(*DebugQueryInfo)(nil),       // 3: magrathea.api.v1.DebugQueryInfo
-	(*ReportDebugRequest)(nil),   // 4: magrathea.api.v1.ReportDebugRequest
-	(*ReportDebugResponse)(nil),  // 5: magrathea.api.v1.ReportDebugResponse
-	(*RenewRequest)(nil),         // 6: magrathea.api.v1.RenewRequest
-	(*RenewResponse)(nil),        // 7: magrathea.api.v1.RenewResponse
-	(*GetManifestsRequest)(nil),  // 8: magrathea.api.v1.GetManifestsRequest
-	(*GetManifestsResponse)(nil), // 9: magrathea.api.v1.GetManifestsResponse
-	(*RotateKeysRequest)(nil),    // 10: magrathea.api.v1.RotateKeysRequest
-	(*RotateKeysResponse)(nil),   // 11: magrathea.api.v1.RotateKeysResponse
-	(*ReportStatusRequest)(nil),  // 12: magrathea.api.v1.ReportStatusRequest
-	(*Posture)(nil),              // 13: magrathea.api.v1.Posture
-	(*ReportStatusResponse)(nil), // 14: magrathea.api.v1.ReportStatusResponse
-	(*ConfigBundle)(nil),         // 15: magrathea.api.v1.ConfigBundle
-	(*v1.Signed)(nil),            // 16: magrathea.sign.v1.Signed
-	(*CertBundle)(nil),           // 17: magrathea.api.v1.CertBundle
-	(DeviceState)(0),             // 18: magrathea.api.v1.DeviceState
-	(*Setting)(nil),              // 19: magrathea.api.v1.Setting
-	(*AndroidVpn)(nil),           // 20: magrathea.api.v1.AndroidVpn
+	(*ListGrantsRequest)(nil),    // 0: magrathea.api.v1.ListGrantsRequest
+	(*ListGrantsResponse)(nil),   // 1: magrathea.api.v1.ListGrantsResponse
+	(*DeviceGrant)(nil),          // 2: magrathea.api.v1.DeviceGrant
+	(*RecordGrantRequest)(nil),   // 3: magrathea.api.v1.RecordGrantRequest
+	(*RecordGrantResponse)(nil),  // 4: magrathea.api.v1.RecordGrantResponse
+	(*WatchConfigRequest)(nil),   // 5: magrathea.api.v1.WatchConfigRequest
+	(*LocalPath)(nil),            // 6: magrathea.api.v1.LocalPath
+	(*WatchConfigResponse)(nil),  // 7: magrathea.api.v1.WatchConfigResponse
+	(*DebugQueryInfo)(nil),       // 8: magrathea.api.v1.DebugQueryInfo
+	(*ReportDebugRequest)(nil),   // 9: magrathea.api.v1.ReportDebugRequest
+	(*ReportDebugResponse)(nil),  // 10: magrathea.api.v1.ReportDebugResponse
+	(*RenewRequest)(nil),         // 11: magrathea.api.v1.RenewRequest
+	(*RenewResponse)(nil),        // 12: magrathea.api.v1.RenewResponse
+	(*GetManifestsRequest)(nil),  // 13: magrathea.api.v1.GetManifestsRequest
+	(*GetManifestsResponse)(nil), // 14: magrathea.api.v1.GetManifestsResponse
+	(*RotateKeysRequest)(nil),    // 15: magrathea.api.v1.RotateKeysRequest
+	(*RotateKeysResponse)(nil),   // 16: magrathea.api.v1.RotateKeysResponse
+	(*ReportStatusRequest)(nil),  // 17: magrathea.api.v1.ReportStatusRequest
+	(*Posture)(nil),              // 18: magrathea.api.v1.Posture
+	(*ReportStatusResponse)(nil), // 19: magrathea.api.v1.ReportStatusResponse
+	(*Document)(nil),             // 20: magrathea.api.v1.Document
+	(*v1.Signed)(nil),            // 21: magrathea.sign.v1.Signed
+	(*ConfigBundle)(nil),         // 22: magrathea.api.v1.ConfigBundle
+	(*CertBundle)(nil),           // 23: magrathea.api.v1.CertBundle
+	(DeviceState)(0),             // 24: magrathea.api.v1.DeviceState
+	(*Setting)(nil),              // 25: magrathea.api.v1.Setting
+	(*AndroidVpn)(nil),           // 26: magrathea.api.v1.AndroidVpn
 }
 var file_magrathea_api_v1_agent_proto_depIdxs = []int32{
-	1,  // 0: magrathea.api.v1.WatchConfigRequest.paths:type_name -> magrathea.api.v1.LocalPath
-	15, // 1: magrathea.api.v1.WatchConfigResponse.config:type_name -> magrathea.api.v1.ConfigBundle
-	3,  // 2: magrathea.api.v1.WatchConfigResponse.debug_queries:type_name -> magrathea.api.v1.DebugQueryInfo
-	16, // 3: magrathea.api.v1.ReportDebugRequest.session:type_name -> magrathea.sign.v1.Signed
-	16, // 4: magrathea.api.v1.ReportDebugRequest.answer:type_name -> magrathea.sign.v1.Signed
-	17, // 5: magrathea.api.v1.RenewResponse.certs:type_name -> magrathea.api.v1.CertBundle
-	18, // 6: magrathea.api.v1.RenewResponse.state:type_name -> magrathea.api.v1.DeviceState
-	16, // 7: magrathea.api.v1.GetManifestsResponse.manifests:type_name -> magrathea.sign.v1.Signed
-	16, // 8: magrathea.api.v1.GetManifestsResponse.freshness:type_name -> magrathea.sign.v1.Signed
-	16, // 9: magrathea.api.v1.RotateKeysRequest.rotation:type_name -> magrathea.sign.v1.Signed
-	17, // 10: magrathea.api.v1.RotateKeysResponse.certs:type_name -> magrathea.api.v1.CertBundle
-	19, // 11: magrathea.api.v1.Posture.overrides:type_name -> magrathea.api.v1.Setting
-	19, // 12: magrathea.api.v1.Posture.settings:type_name -> magrathea.api.v1.Setting
-	20, // 13: magrathea.api.v1.Posture.android_vpn:type_name -> magrathea.api.v1.AndroidVpn
-	0,  // 14: magrathea.api.v1.AgentService.WatchConfig:input_type -> magrathea.api.v1.WatchConfigRequest
-	6,  // 15: magrathea.api.v1.AgentService.Renew:input_type -> magrathea.api.v1.RenewRequest
-	8,  // 16: magrathea.api.v1.AgentService.GetManifests:input_type -> magrathea.api.v1.GetManifestsRequest
-	10, // 17: magrathea.api.v1.AgentService.RotateKeys:input_type -> magrathea.api.v1.RotateKeysRequest
-	12, // 18: magrathea.api.v1.AgentService.ReportStatus:input_type -> magrathea.api.v1.ReportStatusRequest
-	4,  // 19: magrathea.api.v1.AgentService.ReportDebug:input_type -> magrathea.api.v1.ReportDebugRequest
-	2,  // 20: magrathea.api.v1.AgentService.WatchConfig:output_type -> magrathea.api.v1.WatchConfigResponse
-	7,  // 21: magrathea.api.v1.AgentService.Renew:output_type -> magrathea.api.v1.RenewResponse
-	9,  // 22: magrathea.api.v1.AgentService.GetManifests:output_type -> magrathea.api.v1.GetManifestsResponse
-	11, // 23: magrathea.api.v1.AgentService.RotateKeys:output_type -> magrathea.api.v1.RotateKeysResponse
-	14, // 24: magrathea.api.v1.AgentService.ReportStatus:output_type -> magrathea.api.v1.ReportStatusResponse
-	5,  // 25: magrathea.api.v1.AgentService.ReportDebug:output_type -> magrathea.api.v1.ReportDebugResponse
-	20, // [20:26] is the sub-list for method output_type
-	14, // [14:20] is the sub-list for method input_type
-	14, // [14:14] is the sub-list for extension type_name
-	14, // [14:14] is the sub-list for extension extendee
-	0,  // [0:14] is the sub-list for field type_name
+	2,  // 0: magrathea.api.v1.ListGrantsResponse.grants:type_name -> magrathea.api.v1.DeviceGrant
+	20, // 1: magrathea.api.v1.DeviceGrant.document:type_name -> magrathea.api.v1.Document
+	21, // 2: magrathea.api.v1.RecordGrantRequest.acceptance:type_name -> magrathea.sign.v1.Signed
+	6,  // 3: magrathea.api.v1.WatchConfigRequest.paths:type_name -> magrathea.api.v1.LocalPath
+	22, // 4: magrathea.api.v1.WatchConfigResponse.config:type_name -> magrathea.api.v1.ConfigBundle
+	8,  // 5: magrathea.api.v1.WatchConfigResponse.debug_queries:type_name -> magrathea.api.v1.DebugQueryInfo
+	21, // 6: magrathea.api.v1.ReportDebugRequest.session:type_name -> magrathea.sign.v1.Signed
+	21, // 7: magrathea.api.v1.ReportDebugRequest.answer:type_name -> magrathea.sign.v1.Signed
+	23, // 8: magrathea.api.v1.RenewResponse.certs:type_name -> magrathea.api.v1.CertBundle
+	24, // 9: magrathea.api.v1.RenewResponse.state:type_name -> magrathea.api.v1.DeviceState
+	21, // 10: magrathea.api.v1.GetManifestsResponse.manifests:type_name -> magrathea.sign.v1.Signed
+	21, // 11: magrathea.api.v1.GetManifestsResponse.freshness:type_name -> magrathea.sign.v1.Signed
+	21, // 12: magrathea.api.v1.RotateKeysRequest.rotation:type_name -> magrathea.sign.v1.Signed
+	23, // 13: magrathea.api.v1.RotateKeysResponse.certs:type_name -> magrathea.api.v1.CertBundle
+	25, // 14: magrathea.api.v1.Posture.overrides:type_name -> magrathea.api.v1.Setting
+	25, // 15: magrathea.api.v1.Posture.settings:type_name -> magrathea.api.v1.Setting
+	26, // 16: magrathea.api.v1.Posture.android_vpn:type_name -> magrathea.api.v1.AndroidVpn
+	5,  // 17: magrathea.api.v1.AgentService.WatchConfig:input_type -> magrathea.api.v1.WatchConfigRequest
+	11, // 18: magrathea.api.v1.AgentService.Renew:input_type -> magrathea.api.v1.RenewRequest
+	13, // 19: magrathea.api.v1.AgentService.GetManifests:input_type -> magrathea.api.v1.GetManifestsRequest
+	15, // 20: magrathea.api.v1.AgentService.RotateKeys:input_type -> magrathea.api.v1.RotateKeysRequest
+	17, // 21: magrathea.api.v1.AgentService.ReportStatus:input_type -> magrathea.api.v1.ReportStatusRequest
+	9,  // 22: magrathea.api.v1.AgentService.ReportDebug:input_type -> magrathea.api.v1.ReportDebugRequest
+	0,  // 23: magrathea.api.v1.AgentService.ListGrants:input_type -> magrathea.api.v1.ListGrantsRequest
+	3,  // 24: magrathea.api.v1.AgentService.RecordGrant:input_type -> magrathea.api.v1.RecordGrantRequest
+	7,  // 25: magrathea.api.v1.AgentService.WatchConfig:output_type -> magrathea.api.v1.WatchConfigResponse
+	12, // 26: magrathea.api.v1.AgentService.Renew:output_type -> magrathea.api.v1.RenewResponse
+	14, // 27: magrathea.api.v1.AgentService.GetManifests:output_type -> magrathea.api.v1.GetManifestsResponse
+	16, // 28: magrathea.api.v1.AgentService.RotateKeys:output_type -> magrathea.api.v1.RotateKeysResponse
+	19, // 29: magrathea.api.v1.AgentService.ReportStatus:output_type -> magrathea.api.v1.ReportStatusResponse
+	10, // 30: magrathea.api.v1.AgentService.ReportDebug:output_type -> magrathea.api.v1.ReportDebugResponse
+	1,  // 31: magrathea.api.v1.AgentService.ListGrants:output_type -> magrathea.api.v1.ListGrantsResponse
+	4,  // 32: magrathea.api.v1.AgentService.RecordGrant:output_type -> magrathea.api.v1.RecordGrantResponse
+	25, // [25:33] is the sub-list for method output_type
+	17, // [17:25] is the sub-list for method input_type
+	17, // [17:17] is the sub-list for extension type_name
+	17, // [17:17] is the sub-list for extension extendee
+	0,  // [0:17] is the sub-list for field type_name
 }
 
 func init() { file_magrathea_api_v1_agent_proto_init() }
@@ -1178,7 +1477,7 @@ func file_magrathea_api_v1_agent_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_magrathea_api_v1_agent_proto_rawDesc), len(file_magrathea_api_v1_agent_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   15,
+			NumMessages:   20,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

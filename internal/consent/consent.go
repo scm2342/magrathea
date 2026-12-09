@@ -4,13 +4,10 @@
 package consent
 
 import (
-	"crypto/sha256"
 	"fmt"
 	"time"
 	"unicode"
 	"unicode/utf8"
-
-	"google.golang.org/protobuf/proto"
 
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
@@ -50,10 +47,8 @@ func CheckText(what, s string, max int, lines bool) error {
 
 // Hash is the hash of a version of a document (plan 47 §3.3).
 func Hash(networkID, documentID, kind, typ, title, text string, version uint32) []byte {
-	b, _ := proto.MarshalOptions{Deterministic: true}.Marshal(&raftv1.DocumentVersion{NetworkId: networkID,
-		DocumentId: documentID, Kind: kind, Type: typ, Title: title, Text: text, Version: version})
-	h := sha256.Sum256(b)
-	return h[:]
+	return HashVersion(&raftv1.DocumentVersion{NetworkId: networkID, DocumentId: documentID, Kind: kind, Type: typ,
+		Title: title, Text: text, Version: version})
 }
 
 // SetDocuments fills the documents of the status from the configuration bundle (release 0.35, plan 47 §4.3): the

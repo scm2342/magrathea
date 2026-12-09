@@ -25,3 +25,32 @@ magrathea consent withdraw <document>
 
 The admins see who accepted which version and when. Refer to [Security and privacy](security.md) for what the admins
 can see.
+
+## The debug grant
+
+Your network can have a debug grant. When you accept it on a device, an owner or an admin of the network can start a
+debug session on this device without you, in the limits of the grant: the longest session, the data that a debugger
+can read (the scopes), and whether an AI tool (MCP) can read it. The grant is for one device: accept it on each
+device where you want it. Without it, only you turn on a debug session (refer to
+[the debug mode](../admin/debug.md)).
+
+```sh
+magrathea debug grant                  # the text with the limits, and whether this device accepted it
+magrathea debug grant accept           # the text, then the question; type yes (your own password)
+magrathea debug grant withdraw         # this device answers no session of an admin from then on
+magrathea debug status                 # the session, the admin who started it, the grant and the pause
+magrathea debug off                    # end the session now
+```
+
+- This device shows each session of an admin: `magrathea status` ("Debug: …"), the tray (a notification and the menu
+  item "End the debug session now"), the web GUI ("This device", "End now"), and the Android app (a card on the tab
+  Home; the tab Settings, "Debug mode", "End now"). The notification does not name the admin; `magrathea debug status`
+  does.
+- When you end a session, no admin can start a new one for the pause of the grant (for example 24 hours).
+- The agent of the device checks each query against its own copy of the grant. A server node cannot make the grant
+  larger.
+- A debugger never gets keys, tokens or the content of your traffic, and cannot run commands on the device.
+- When the admin changes the grant, it is a new version: the old acceptance does not apply, and an admin cannot start
+  a session until you accept the new version.
+- The same in the web GUI ("This device", "The debug grant of the network") and in the Android app (the tab Settings,
+  "Debug mode", "Debug grant"; the lock of the phone).

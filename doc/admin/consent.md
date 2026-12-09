@@ -6,12 +6,13 @@ in the replicated state, with the hash of the version that the user saw. A **req
 accept restricts the devices of the user after a grace period: they reach only the server nodes, until the user
 accepts.
 
-There are two types, both for users:
+There are two types of acknowledgements, both for users, and one grant for devices:
 
 | Type | Use |
 |------|-----|
 | `terms` | The terms of use (an acceptable use policy) of your organization. |
 | `announcement` | A notice that the users read, with a read receipt; required or not. |
+| `debug-grant` | The debug grant: a device accepts it, and then an admin can start a debug session on it in its limits. Never required. Refer to [the debug mode](debug.md#the-debug-grant). |
 
 The legal value of an acceptance is a question of your organization. Magrathea records who accepted which text
 (the hash) and when, and keeps the signed records.

@@ -7,18 +7,24 @@ package main
 
 import (
 	"context"
+	"encoding/hex"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"strings"
 	"time"
 
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 	"github.com/scm2342/magrathea/internal/admin"
+	"github.com/scm2342/magrathea/internal/consent"
+	"github.com/scm2342/magrathea/internal/textsafe"
 )
 
 const debugUsage = `usage: magrathea debug [-socket <agent socket>] [on [-for 4h] [-scope state,network,logs,metrics] [-mcp] | off |
-       status | mcp-always on|off | service on [-scope state|S|all] [-for D] | service off]
+       status | mcp-always on|off | service on [-scope state|S|all] [-for D] | service off |
+       grant [show [-no-pager] | accept [-hash <h>] | withdraw]]
 
 The debug mode of this device (release 0.17): a user with the role debugger can read the data of the scopes until
 the end of the session. Never keys, tokens or traffic; no commands. Each query is in the audit log.
@@ -26,7 +32,8 @@ the end of the session. Never keys, tokens or traffic; no commands. Each query i
     -for D      the duration
     -scope S    the scopes, separated by commas: state, network, logs, metrics
     -mcp        the queries of MCP sessions (an AI tool of the debugger) too
-  off         end the debug session
+  off         end the debug session, also a session that an admin started under the debug grant (then no admin
+              can start a new one for the pause of the grant)
   status      the session and the queries of the debuggers (also without a command)
   mcp-always on|off
               the permanent consent for the queries of MCP sessions on this device
@@ -36,6 +43,15 @@ the end of the session. Never keys, tokens or traffic; no commands. Each query i
               Refused on a device of a user (its user turns on a session).
     -scope S    the scopes of the consent, separated by commas, or all (default: state)
     -for D      the end of the consent (default: no end; turn it off after the case)
+  grant [show]
+              the debug grant of the network for this device: the text with its limits, and whether this device
+              accepted it. With the grant, an owner or an admin can start a debug session on this device without you,
+              in its limits; this device shows each session, and you can end it at each time.
+  grant accept [-hash <h>]
+              accept the current version: the text first, then the question (-hash: the full hash of the version that
+              you read, without a question). Needs your own password (polkit).
+  grant withdraw
+              withdraw the grant: this device answers no session of an admin from then on
 `
 
 // debugMain runs `magrathea debug` through the agent socket.
@@ -43,8 +59,11 @@ func debugMain(fs *flag.FlagSet, x cmdIO) func() int {
 	socket := fs.String("socket", "", "agent socket `file` (default: the agent of magrathea up, else "+defaultSocket+")")
 	return func() int {
 		args := fs.Args()
+		if len(args) > 0 && args[0] == "grant" {
+			return debugGrant(x, *socket, args[1:])
+		}
 		req := &localv1.SetDebugRequest{}
-		change := true
+		change, end := true, false
 		switch {
 		case len(args) == 0 || len(args) == 1 && args[0] == "status":
 			change = false
@@ -60,6 +79,7 @@ func debugMain(fs *flag.FlagSet, x cmdIO) func() int {
 			}
 			req.On, req.ForMs, req.Scopes, req.Mcp = true, d.Milliseconds(), splitList(*scope), *mcp
 		case len(args) == 1 && args[0] == "off":
+			end = true
 		case len(args) == 2 && args[0] == "mcp-always" && (args[1] == "on" || args[1] == "off"):
 			req.McpAlways = args[1]
 		case len(args) == 2 && args[0] == "service" && args[1] == "off":
@@ -87,9 +107,12 @@ func debugMain(fs *flag.FlagSet, x cmdIO) func() int {
 			return 1
 		}
 		var st *localv1.GetDebugResponse
-		if change {
+		switch {
+		case end:
+			st, err = s.EndDebug(ctx)
+		case change:
 			st, err = s.SetDebug(ctx, req)
-		} else {
+		default:
 			st, err = s.Debug(ctx)
 		}
 		if err != nil {
@@ -101,9 +124,100 @@ func debugMain(fs *flag.FlagSet, x cmdIO) func() int {
 	}
 }
 
+// debugGrant is magrathea debug grant [show|accept|withdraw] (release 0.40, plan 47 §6.1).
+func debugGrant(x cmdIO, socket string, args []string) int {
+	fs := flag.NewFlagSet("debug grant", flag.ContinueOnError)
+	fs.SetOutput(x.stderr)
+	hash := fs.String("hash", "", "accept: the full hash of the version (hex), without a question")
+	noPager := fs.Bool("no-pager", false, "show: print the text, no pager")
+	sub := "show"
+	if len(args) > 0 && !strings.HasPrefix(args[0], "-") {
+		sub, args = args[0], args[1:]
+	}
+	if err := fs.Parse(args); err != nil || fs.NArg() != 0 || (sub != "show" && sub != "accept" && sub != "withdraw") {
+		fmt.Fprint(x.stderr, debugUsage)
+		return 2
+	}
+	fail := func(err error) int {
+		fmt.Fprintf(x.stderr, "magrathea debug grant: %v\n", err)
+		return 1
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+	defer cancel()
+	s, err := admin.DialSocket(ctx, frontendSocket(socket))
+	if err != nil {
+		return fail(fmt.Errorf("agent socket: %w (is the agent running?)", err))
+	}
+	gs, err := s.ListGrants(ctx)
+	if err != nil {
+		return fail(err)
+	}
+	if len(gs) == 0 {
+		if sub == "show" {
+			fmt.Fprintln(x.stdout, "The network has no debug grant for this device: only you turn on a debug session (magrathea debug on).")
+			return 0
+		}
+		return fail(errors.New("the network has no debug grant for this device"))
+	}
+	g := gs[0]
+	doc := &apiv1.Document{Id: g.GetDocumentId(), Title: g.GetTitle(), Text: g.GetText(), Version: g.GetVersion(), Hash: g.GetHash()}
+	switch sub {
+	case "show":
+		if err := showDocument(x, doc, *noPager); err != nil {
+			return fail(err)
+		}
+		fmt.Fprintln(x.stdout, grantState(g, time.Now()))
+		return 0
+	case "withdraw":
+		fmt.Fprintf(x.stdout, "Withdraw the debug grant %q? This device answers no session of an admin from then on. Type yes: ",
+			cleanLines(g.GetTitle()))
+		if !readYes(x) {
+			return fail(errors.New("not withdrawn"))
+		}
+	default:
+		if *hash != "" {
+			if !strings.EqualFold(*hash, hex.EncodeToString(g.GetHash())) {
+				return fail(fmt.Errorf("the hash is not the hash of the current version %d: %x", g.GetVersion(), g.GetHash()))
+			}
+		} else {
+			if err := showDocument(x, doc, true); err != nil {
+				return fail(err)
+			}
+			fmt.Fprintf(x.stdout, "\nAccept version %d of the debug grant %q (hash %x)? Type yes: ", g.GetVersion(),
+				cleanLines(g.GetTitle()), g.GetHash()[:8])
+			if !readYes(x) {
+				return fail(errors.New("not accepted"))
+			}
+		}
+	}
+	st, err := s.SetGrant(ctx, g.GetDocumentId(), g.GetHash(), sub == "accept")
+	if err != nil {
+		return fail(err)
+	}
+	debugText(x.stdout, st, time.Now())
+	return 0
+}
+
+// grantState is the acceptance of a debug grant in words.
+func grantState(g *localv1.LocalGrant, now time.Time) string {
+	switch {
+	case g.GetAcceptedMs() == 0:
+		return "This device did not accept this version (magrathea debug grant accept)."
+	case g.GetEndMs() > 0 && g.GetEndMs() <= now.UnixMilli():
+		return "The acceptance of this device ended at " + time.UnixMilli(g.GetEndMs()).Local().Format(time.DateTime) + "."
+	case g.GetEndMs() > 0:
+		return "Accepted on this device at " + time.UnixMilli(g.GetAcceptedMs()).Local().Format(time.DateTime) + ", until " +
+			time.UnixMilli(g.GetEndMs()).Local().Format(time.DateTime) + "."
+	}
+	return "Accepted on this device at " + time.UnixMilli(g.GetAcceptedMs()).Local().Format(time.DateTime) + "."
+}
+
 // debugText prints the debug status of the device.
 func debugText(out io.Writer, st *localv1.GetDebugResponse, now time.Time) {
 	switch {
+	case st.GetAdminUntilMs() > now.UnixMilli():
+		fmt.Fprintf(out, "Debug session: on until %s, started by the admin %s under the debug grant (magrathea debug off "+
+			"ends it)\n", time.UnixMilli(st.GetAdminUntilMs()).Local().Format(time.DateTime), textsafe.Clean(st.GetAdmin()))
 	case st.GetUntilMs() > 0:
 		until := time.UnixMilli(st.GetUntilMs())
 		mcp := "no"
@@ -112,18 +226,36 @@ func debugText(out io.Writer, st *localv1.GetDebugResponse, now time.Time) {
 		}
 		fmt.Fprintf(out, "Debug session: on until %s (%s), scopes %s, MCP sessions: %s\n", until.Local().Format(time.DateTime),
 			until.Sub(now).Round(time.Minute), strings.Join(st.GetScopes(), ", "), mcp)
-	case st.GetServerUntilMs() > now.UnixMilli():
+	case st.GetServerUntilMs() > now.UnixMilli() && st.GetGrant() == nil:
 		fmt.Fprintf(out, "Debug session: on until %s (an admin turned it on: a service device)\n",
 			time.UnixMilli(st.GetServerUntilMs()).Local().Format(time.DateTime))
 	default:
 		fmt.Fprintln(out, "Debug session: off")
+	}
+	if g := st.GetGrant(); g != nil {
+		l := g.GetLimits()
+		mcp := "no MCP"
+		if l.GetMcp() {
+			mcp = "MCP permitted"
+		}
+		fmt.Fprintf(out, "Debug grant: %q version %d accepted; sessions of an admin of at most %s, scopes %s, %s, a pause "+
+			"of %s after your end\n", cleanLines(g.GetTitle()), g.GetVersion(),
+			consent.Words(time.Duration(l.GetMaxSessionMs())*time.Millisecond), strings.Join(l.GetScopes(), ", "), mcp,
+			consent.Words(time.Duration(l.GetPauseMs())*time.Millisecond))
+		if g.GetEndMs() > 0 {
+			fmt.Fprintf(out, "  the grant ends at %s\n", time.UnixMilli(g.GetEndMs()).Local().Format(time.DateTime))
+		}
+	}
+	if p := st.GetPauseUntilMs(); p > now.UnixMilli() {
+		fmt.Fprintf(out, "Pause: no session of an admin until %s (you ended a session)\n",
+			time.UnixMilli(p).Local().Format(time.DateTime))
 	}
 	if st.GetMcpAlways() {
 		fmt.Fprintln(out, "MCP sessions: always permitted on this device (mcp-always on)")
 	}
 	if st.GetService() {
 		fmt.Fprintln(out, serviceText(st, now))
-	} else if st.GetServerUntilMs() > now.UnixMilli() && st.GetUntilMs() == 0 {
+	} else if st.GetServerUntilMs() > now.UnixMilli() && st.GetUntilMs() == 0 && st.GetAdminUntilMs() == 0 && st.GetGrant() == nil {
 		fmt.Fprintln(out, "Sessions of an admin: not permitted on this device; it answers no query (magrathea debug service on)")
 	}
 	if len(st.GetQueries()) == 0 {
@@ -170,7 +302,7 @@ func serviceText(st *localv1.GetDebugResponse, now time.Time) string {
 func debugCommand() *command {
 	return &command{name: "debug", setup: debugMain, usage: debugUsage, subs: []*command{
 		group("on"), group("off"), group("status"), group("mcp-always", group("on"), group("off")),
-		group("service", group("on"), group("off")),
+		group("service", group("on"), group("off")), group("grant", group("show"), group("accept"), group("withdraw")),
 	}}
 }
 

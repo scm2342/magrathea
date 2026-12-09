@@ -1225,6 +1225,25 @@ var stateMigrations = []Migration{
 			PRIMARY KEY (network_id, type)
 		) STRICT`,
 	)},
+	// Release 0.40 (plan 47 §6.1, ADR-0077): the debug grant. The kind grant, the limits and the generator of a
+	// version, the accepter and the end of a record (a device grant), and of a device: the admin who started its debug
+	// session and when, and the end of the last session by the user (the pause).
+	{Version: 65, Name: "debug grant", Up: func(ctx context.Context, tx *sql.Tx) error {
+		if err := execAll(
+			`ALTER TABLE document_versions ADD COLUMN limits BLOB`,
+			`ALTER TABLE document_versions ADD COLUMN generator INTEGER NOT NULL DEFAULT 0`,
+			`ALTER TABLE consent_records ADD COLUMN accepter TEXT NOT NULL DEFAULT 'user'`,
+			`ALTER TABLE consent_records ADD COLUMN end_ms INTEGER NOT NULL DEFAULT 0`,
+			`CREATE INDEX consent_records_device ON consent_records (device_id, document_id, time_ms)`,
+			`ALTER TABLE devices ADD COLUMN debug_admin_user_id TEXT`,
+			`ALTER TABLE devices ADD COLUMN debug_admin_ms INTEGER NOT NULL DEFAULT 0`,
+			`ALTER TABLE devices ADD COLUMN debug_ended_ms INTEGER NOT NULL DEFAULT 0`,
+		)(ctx, tx); err != nil {
+			return err
+		}
+		return looserCheck("documents", "CHECK (kind IN ('acknowledgement'))",
+			"CHECK (kind IN ('acknowledgement', 'grant'))")(ctx, tx)
+	}},
 }
 
 // looserCheck replaces the text of a CHECK in the schema of a table with a less strict CHECK (writable_schema).

@@ -387,7 +387,8 @@ func (s *Server) renderDevice(w http.ResponseWriter, r *http.Request, forget *fo
 		d.Error = joinErr(d.Error, "status: "+err.Error())
 	}
 	p := &devicePage{Status: st, Updates: append(devfeature.Notices(st.GetUpdates(), st.GetUpdateRefused()),
-		append(admin.IdleNotices(st, s.o.Now()), devclient.DocumentNotices(st, s.o.Now())...)...)} // releases 0.28, 0.35
+		append(append(admin.IdleNotices(st, s.o.Now()), devclient.DocumentNotices(st, s.o.Now())...),
+			devclient.DebugNotices(st, s.o.Now())...)...)} // releases 0.28, 0.35, 0.40
 	now := s.o.Now()
 	for _, c := range st.GetCertificates() {
 		until := time.UnixMilli(c.GetNotAfterMs())

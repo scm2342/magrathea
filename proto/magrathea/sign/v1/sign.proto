@@ -258,6 +258,19 @@ message Acceptance {
   string device_id = 6;
   int64 time_ms = 7;
   string action = 8; // accept, withdraw
+  // Release 0.40 (plan 47 §6.1): the accepter of a device grant is the device ("device"; user_id is the user of the
+  // device); empty: the user (an acknowledgement).
+  string accepter = 9;
+  int64 end_ms = 10; // a device grant: the end of the acceptance (time_ms plus the validity of the document; 0: none)
+}
+
+// The limits of a debug grant (release 0.40, plan 47 §6.1, ADR-0077): in the hash of the document version
+// (DocumentVersion), so that an acceptance names them. The state machine and the agent have the same maxima.
+message DebugGrant {
+  int64 max_session_ms = 1; // the longest session of an admin: 1 minute to 24 hours (default 2 hours)
+  repeated string scopes = 2; // a subset of state, network, logs, metrics, sorted (default state, network)
+  bool mcp = 3; // the queries of MCP sessions
+  int64 pause_ms = 4; // after the user ended a session: no session of an admin; 1 hour to 30 days (default 24 hours)
 }
 
 // Key rotation (plans/16). Signed by the old and the new signing key (purpose "rotate").

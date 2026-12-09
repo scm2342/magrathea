@@ -59,6 +59,17 @@ func PathCounts(ts []*localv1.LocalTunnel) (direct, relay, none int) {
 
 // DocumentNotices are the lines about the documents that wait for this device or its user (release 0.35, plan 47
 // §4.3): the restriction, the deadline of a required document, or an optional one to read.
+// DebugNotices is the session of an admin under the debug grant of this device (release 0.40, plan 47 §6.1), without
+// the name of the admin (the lock screen; magrathea debug status has it).
+func DebugNotices(st *localv1.GetStatusResponse, now time.Time) []string {
+	until := st.GetDebugAdminUntilMs()
+	if until <= now.UnixMilli() {
+		return nil
+	}
+	return []string{"an admin started a debug session on this device until " + time.UnixMilli(until).Local().Format("15:04") +
+		" (magrathea debug off ends it)"}
+}
+
 func DocumentNotices(st *localv1.GetStatusResponse, now time.Time) []string {
 	n := st.GetDocumentsWaiting()
 	if n == 0 {

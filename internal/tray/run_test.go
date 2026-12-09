@@ -23,6 +23,14 @@ type fakeBackend struct {
 	fail     error  // the error of SetExit and CloseAll
 	watchErr error  // the error of Watch
 	switches []bool // the calls of SetConnected
+	ended    int    // the calls of EndDebug (release 0.40)
+}
+
+func (f *fakeBackend) EndDebug(context.Context) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.ended++
+	return nil
 }
 
 func (f *fakeBackend) SetConnected(_ context.Context, on bool) error {

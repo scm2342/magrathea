@@ -134,6 +134,17 @@ func applyDeviceDebugSession(ctx context.Context, a *apply) error {
 	if err := checkDebugSession(sess.GetUntilMs(), sess.GetTimeMs(), sess.GetScopes()); err != nil {
 		return err
 	}
+	// Release 0.40 (plan 47 §6.1): the session of the device replaces the session of an admin; the end of an open
+	// session of an admin by the user starts the pause of the debug grant (the end of the own session does not).
+	if open, err := gateOpen(ctx, a, featureDebugGrant); err != nil {
+		return err
+	} else if open {
+		if _, err := a.tx.ExecContext(ctx, `UPDATE devices SET debug_ended_ms = CASE WHEN ? = 0 AND debug_until_ms > ?
+			AND debug_admin_user_id IS NOT NULL THEN ? ELSE debug_ended_ms END, debug_admin_user_id = NULL WHERE id = ?`,
+			sess.GetUntilMs(), sess.GetTimeMs(), sess.GetTimeMs(), sess.GetDeviceId()); err != nil {
+			return err
+		}
+	}
 	return saveDebugSession(ctx, a.tx, sess.GetDeviceId(), sess.GetUntilMs(), sess.GetScopes(), sess.GetMcp(), sess.GetTimeMs())
 }
 
@@ -160,6 +171,14 @@ func (c *changeSet) setDebugSession(ctx context.Context, o *raftv1.SetDebugSessi
 	fixed, err := fixes0231(ctx, c.apply)
 	if err != nil {
 		return err
+	}
+	// Release 0.40 (plan 47 §6.1, ADR-0077): a device of a user in the limits of the debug grant that it accepted.
+	if user.Valid && fixed {
+		if open, err := gateOpen(ctx, c.apply, featureDebugGrant); err != nil {
+			return err
+		} else if open {
+			return c.grantDebugSession(ctx, o, state)
+		}
 	}
 	switch {
 	case user.Valid && fixed || !permitted.Valid:

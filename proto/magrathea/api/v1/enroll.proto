@@ -215,7 +215,7 @@ message WaitingDocument {
 message Document {
   string id = 1;
   string type = 2;
-  string kind = 3; // acknowledgement
+  string kind = 3; // acknowledgement, grant
   string title = 4;
   string text = 5;
   string target = 6;
@@ -226,6 +226,8 @@ message Document {
   bytes hash = 11;
   int64 published_ms = 12;
   int64 retired_ms = 13;
+  magrathea.sign.v1.DebugGrant debug_grant = 14; // the kind grant, the type debug-grant (release 0.40)
+  uint32 generator = 15; // the version of the generator of the text (0: the text of the admin only)
 }
 
 message DeviceFeature {

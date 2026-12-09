@@ -48,7 +48,7 @@ func (a *agentService) WatchConfig(ctx context.Context, req *connect.Request[api
 		if resp.DebugQueries, err = s.debugQueries(ctx, id); err != nil {
 			return nil, err
 		}
-		if resp.DebugUntilMs, err = s.debugUntil(ctx, id); err != nil {
+		if err := s.debugSession(ctx, id, resp); err != nil {
 			return nil, err
 		}
 		newQuery := slices.ContainsFunc(resp.DebugQueries, func(q *apiv1.DebugQueryInfo) bool {

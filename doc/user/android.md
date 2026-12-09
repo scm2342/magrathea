@@ -83,7 +83,8 @@ and the fingerprint character by character.
   after a warning).
 - **Debug mode**: the tab "Settings", "Debug mode": turn it on for 1, 4 or 24 hours with the scopes
   (and the queries of MCP sessions, if you want), or off. It needs the connection. The screen shows the newest
-  queries.
+  queries. "Debug grant": read the debug grant of your network and accept or withdraw it (the lock of the phone).
+  When an admin starts a session under the grant, the tab "Home" shows a card, and "Debug mode" has "End now".
   The same as `magrathea debug` (refer to [The debug mode](../admin/debug.md)).
 - **Update necessary**: when the app is too old for the network, the tab "Home" shows a card with the date. Install
   the new release of the app before that date, else the phone gets no new certificate after it (refer to

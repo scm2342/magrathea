@@ -392,6 +392,43 @@ func (c *Core) SetDebugMCPAlways(on bool) error {
 	return c.setDebug(&localv1.SetDebugRequest{McpAlways: map[bool]string{true: "on", false: "off"}[on]})
 }
 
+// Grants returns the debug grants of this phone with their texts (release 0.40, plan 47 §6.1; JSON of
+// magrathea.local.v1.ListGrantsResponse): the agent checks the hash and the text of the limits.
+func (c *Core) Grants() (string, error) {
+	c.mu.Lock()
+	a := c.a
+	c.mu.Unlock()
+	if a == nil {
+		return "", errors.New("mobile: connect to read the debug grant")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	gs, err := a.ListGrants(ctx)
+	if err != nil {
+		return "", err
+	}
+	b, err := protojson.Marshal(&localv1.ListGrantsResponse{Grants: gs})
+	return string(b), err
+}
+
+// SetGrant accepts the version with the hash (hex: the version that the app showed) of the debug grant, or withdraws
+// it (accept false). The app asks for the lock of the phone first.
+func (c *Core) SetGrant(id, hashHex string, accept bool) error {
+	hash, err := hex.DecodeString(hashHex)
+	if err != nil {
+		return fmt.Errorf("mobile: the hash: %w", err)
+	}
+	c.mu.Lock()
+	a := c.a
+	c.mu.Unlock()
+	if a == nil {
+		return errors.New("mobile: connect to change the debug grant")
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	return a.SetGrant(ctx, &localv1.SetGrantRequest{DocumentId: id, Hash: hash, Accept: accept})
+}
+
 func (c *Core) setDebug(req *localv1.SetDebugRequest) error {
 	c.mu.Lock()
 	a := c.a

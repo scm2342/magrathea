@@ -300,5 +300,36 @@ func (s *Socket) Debug(ctx context.Context) (*localv1.GetDebugResponse, error) {
 	return resp.Msg, nil
 }
 
+// ListGrants returns the debug grants of this device with their texts, checked by the agent (release 0.40).
+func (s *Socket) ListGrants(ctx context.Context) ([]*localv1.LocalGrant, error) {
+	resp, err := s.local.ListGrants(ctx, connect.NewRequest(&localv1.ListGrantsRequest{}))
+	if err != nil {
+		return nil, err
+	}
+	return resp.Msg.GetGrants(), nil
+}
+
+// SetGrant accepts the version with the hash of a debug grant, or withdraws it (release 0.40).
+func (s *Socket) SetGrant(ctx context.Context, id string, hash []byte, accept bool) (*localv1.GetDebugResponse, error) {
+	resp, err := s.local.SetGrant(ctx, connect.NewRequest(&localv1.SetGrantRequest{DocumentId: id, Hash: hash, Accept: accept}))
+	if err != nil {
+		return nil, err
+	}
+	return resp.Msg.GetDebug(), nil
+}
+
+// EndDebug ends the debug session of this device, also the session of an admin (release 0.40: the action use). An
+// agent of an earlier release has no EndDebug: then SetDebug off.
+func (s *Socket) EndDebug(ctx context.Context) (*localv1.GetDebugResponse, error) {
+	resp, err := s.local.EndDebug(ctx, connect.NewRequest(&localv1.EndDebugRequest{}))
+	if code := connect.CodeOf(err); code == connect.CodeNotFound || code == connect.CodeUnimplemented {
+		return s.SetDebug(ctx, &localv1.SetDebugRequest{})
+	}
+	if err != nil {
+		return nil, err
+	}
+	return resp.Msg.GetDebug(), nil
+}
+
 // Local is the client of the socket (for the calls without a function here).
 func (s *Socket) Local() localv1connect.LocalAgentServiceClient { return s.local }

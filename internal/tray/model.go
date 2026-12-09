@@ -27,6 +27,7 @@ var Events = []Event{
 	{"renewal", "The server nodes refuse new certificates (log in on this device)", true},
 	{"confirm", "The confirmation of this device is due soon", true},
 	{"documents", "A document waits for your acceptance (release 0.35)", true},
+	{"debug", "An admin started a debug session on this device (release 0.40)", true},
 	{"update", "An update of Magrathea is necessary", true},
 	{"config", "A new configuration was rolled back", true},
 	{"manifest", "The list of the server nodes is old (more than 7 days)", true},
@@ -136,6 +137,11 @@ func conditions(s Snapshot, now time.Time) []Condition {
 		out = append(out, Condition{"documents", strings.TrimSuffix(lines[0], " (magrathea consent list)"), "documents",
 			st.GetDocumentsDeadlineMs() > 0})
 	}
+	// Release 0.40 (plan 47 §6.1): a session of an admin under the debug grant; no name of the admin (the lock screen).
+	if until := st.GetDebugAdminUntilMs(); until > now.UnixMilli() {
+		out = append(out, Condition{"debug", "An admin started a debug session on this device until " +
+			time.UnixMilli(until).Local().Format("15:04"), "device", true})
+	}
 	if ms := st.GetManifestConfirmedMs(); ms > 0 && now.Sub(time.UnixMilli(ms)) > manifestOld {
 		out = append(out, Condition{"manifest", "The list of the server nodes is old: tell your admin", "device", true})
 	}
@@ -198,6 +204,7 @@ type View struct {
 	ExitActive       string
 	ExitNodes        []string
 	ExitChoice       string // the selection of the user ("" default, off, a name)
+	DebugAdmin       bool   // release 0.40: a session of an admin under the debug grant: the menu has "End now"
 }
 
 // IconName is the name of the icon files: connected or disconnected, with -warn when something needs attention.
@@ -241,6 +248,7 @@ func (t *Tracker) Step(s Snapshot, prefs Prefs, now time.Time) (View, []Notifica
 	if e := s.Status.GetExit(); e != nil {
 		v.ExitActive, v.ExitNodes, v.ExitChoice = e.GetActive(), e.GetExitNodes(), e.GetSelection()
 	}
+	v.DebugAdmin = s.Status.GetDebugAdminUntilMs() > now.UnixMilli()
 	cur := map[string]Condition{}
 	for _, c := range conds {
 		cur[c.Key] = c

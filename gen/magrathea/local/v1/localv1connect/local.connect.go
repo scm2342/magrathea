@@ -72,6 +72,15 @@ const (
 	// LocalAgentServiceGetDebugProcedure is the fully-qualified name of the LocalAgentService's
 	// GetDebug RPC.
 	LocalAgentServiceGetDebugProcedure = "/magrathea.local.v1.LocalAgentService/GetDebug"
+	// LocalAgentServiceListGrantsProcedure is the fully-qualified name of the LocalAgentService's
+	// ListGrants RPC.
+	LocalAgentServiceListGrantsProcedure = "/magrathea.local.v1.LocalAgentService/ListGrants"
+	// LocalAgentServiceSetGrantProcedure is the fully-qualified name of the LocalAgentService's
+	// SetGrant RPC.
+	LocalAgentServiceSetGrantProcedure = "/magrathea.local.v1.LocalAgentService/SetGrant"
+	// LocalAgentServiceEndDebugProcedure is the fully-qualified name of the LocalAgentService's
+	// EndDebug RPC.
+	LocalAgentServiceEndDebugProcedure = "/magrathea.local.v1.LocalAgentService/EndDebug"
 	// LocalAgentServiceSetConnectedProcedure is the fully-qualified name of the LocalAgentService's
 	// SetConnected RPC.
 	LocalAgentServiceSetConnectedProcedure = "/magrathea.local.v1.LocalAgentService/SetConnected"
@@ -124,6 +133,12 @@ type LocalAgentServiceClient interface {
 	// with the device key), and its status with the queries of the debuggers.
 	SetDebug(context.Context, *connect.Request[v1.SetDebugRequest]) (*connect.Response[v1.SetDebugResponse], error)
 	GetDebug(context.Context, *connect.Request[v1.GetDebugRequest]) (*connect.Response[v1.GetDebugResponse], error)
+	// Release 0.40 (plan 47 §6.1, ADR-0077): the debug grants of this device (the agent checks the text and the hash),
+	// their acceptance or withdrawal (the polkit action grant: the own password), and the end of the open debug
+	// session by the user (the action use: the end is the safe direction).
+	ListGrants(context.Context, *connect.Request[v1.ListGrantsRequest]) (*connect.Response[v1.ListGrantsResponse], error)
+	SetGrant(context.Context, *connect.Request[v1.SetGrantRequest]) (*connect.Response[v1.SetGrantResponse], error)
+	EndDebug(context.Context, *connect.Request[v1.EndDebugRequest]) (*connect.Response[v1.EndDebugResponse], error)
 	// Release 0.33 (ADR-0066, ADR-0070, plan 41 §2.1): the user connects or disconnects this device. Disconnect stops
 	// Nebula, and the agent does not contact the server nodes until the connect (it sends one last report first).
 	SetConnected(context.Context, *connect.Request[v1.SetConnectedRequest]) (*connect.Response[v1.SetConnectedResponse], error)
@@ -226,6 +241,24 @@ func NewLocalAgentServiceClient(httpClient connect.HTTPClient, baseURL string, o
 			connect.WithSchema(localAgentServiceMethods.ByName("GetDebug")),
 			connect.WithClientOptions(opts...),
 		),
+		listGrants: connect.NewClient[v1.ListGrantsRequest, v1.ListGrantsResponse](
+			httpClient,
+			baseURL+LocalAgentServiceListGrantsProcedure,
+			connect.WithSchema(localAgentServiceMethods.ByName("ListGrants")),
+			connect.WithClientOptions(opts...),
+		),
+		setGrant: connect.NewClient[v1.SetGrantRequest, v1.SetGrantResponse](
+			httpClient,
+			baseURL+LocalAgentServiceSetGrantProcedure,
+			connect.WithSchema(localAgentServiceMethods.ByName("SetGrant")),
+			connect.WithClientOptions(opts...),
+		),
+		endDebug: connect.NewClient[v1.EndDebugRequest, v1.EndDebugResponse](
+			httpClient,
+			baseURL+LocalAgentServiceEndDebugProcedure,
+			connect.WithSchema(localAgentServiceMethods.ByName("EndDebug")),
+			connect.WithClientOptions(opts...),
+		),
 		setConnected: connect.NewClient[v1.SetConnectedRequest, v1.SetConnectedResponse](
 			httpClient,
 			baseURL+LocalAgentServiceSetConnectedProcedure,
@@ -285,6 +318,9 @@ type localAgentServiceClient struct {
 	setAdvanced       *connect.Client[v1.SetAdvancedRequest, v1.SetAdvancedResponse]
 	setDebug          *connect.Client[v1.SetDebugRequest, v1.SetDebugResponse]
 	getDebug          *connect.Client[v1.GetDebugRequest, v1.GetDebugResponse]
+	listGrants        *connect.Client[v1.ListGrantsRequest, v1.ListGrantsResponse]
+	setGrant          *connect.Client[v1.SetGrantRequest, v1.SetGrantResponse]
+	endDebug          *connect.Client[v1.EndDebugRequest, v1.EndDebugResponse]
 	setConnected      *connect.Client[v1.SetConnectedRequest, v1.SetConnectedResponse]
 	forget            *connect.Client[v1.ForgetRequest, v1.ForgetResponse]
 	startOnboard      *connect.Client[v1.StartOnboardRequest, v1.StartOnboardResponse]
@@ -354,6 +390,21 @@ func (c *localAgentServiceClient) GetDebug(ctx context.Context, req *connect.Req
 	return c.getDebug.CallUnary(ctx, req)
 }
 
+// ListGrants calls magrathea.local.v1.LocalAgentService.ListGrants.
+func (c *localAgentServiceClient) ListGrants(ctx context.Context, req *connect.Request[v1.ListGrantsRequest]) (*connect.Response[v1.ListGrantsResponse], error) {
+	return c.listGrants.CallUnary(ctx, req)
+}
+
+// SetGrant calls magrathea.local.v1.LocalAgentService.SetGrant.
+func (c *localAgentServiceClient) SetGrant(ctx context.Context, req *connect.Request[v1.SetGrantRequest]) (*connect.Response[v1.SetGrantResponse], error) {
+	return c.setGrant.CallUnary(ctx, req)
+}
+
+// EndDebug calls magrathea.local.v1.LocalAgentService.EndDebug.
+func (c *localAgentServiceClient) EndDebug(ctx context.Context, req *connect.Request[v1.EndDebugRequest]) (*connect.Response[v1.EndDebugResponse], error) {
+	return c.endDebug.CallUnary(ctx, req)
+}
+
 // SetConnected calls magrathea.local.v1.LocalAgentService.SetConnected.
 func (c *localAgentServiceClient) SetConnected(ctx context.Context, req *connect.Request[v1.SetConnectedRequest]) (*connect.Response[v1.SetConnectedResponse], error) {
 	return c.setConnected.CallUnary(ctx, req)
@@ -419,6 +470,12 @@ type LocalAgentServiceHandler interface {
 	// with the device key), and its status with the queries of the debuggers.
 	SetDebug(context.Context, *connect.Request[v1.SetDebugRequest]) (*connect.Response[v1.SetDebugResponse], error)
 	GetDebug(context.Context, *connect.Request[v1.GetDebugRequest]) (*connect.Response[v1.GetDebugResponse], error)
+	// Release 0.40 (plan 47 §6.1, ADR-0077): the debug grants of this device (the agent checks the text and the hash),
+	// their acceptance or withdrawal (the polkit action grant: the own password), and the end of the open debug
+	// session by the user (the action use: the end is the safe direction).
+	ListGrants(context.Context, *connect.Request[v1.ListGrantsRequest]) (*connect.Response[v1.ListGrantsResponse], error)
+	SetGrant(context.Context, *connect.Request[v1.SetGrantRequest]) (*connect.Response[v1.SetGrantResponse], error)
+	EndDebug(context.Context, *connect.Request[v1.EndDebugRequest]) (*connect.Response[v1.EndDebugResponse], error)
 	// Release 0.33 (ADR-0066, ADR-0070, plan 41 §2.1): the user connects or disconnects this device. Disconnect stops
 	// Nebula, and the agent does not contact the server nodes until the connect (it sends one last report first).
 	SetConnected(context.Context, *connect.Request[v1.SetConnectedRequest]) (*connect.Response[v1.SetConnectedResponse], error)
@@ -517,6 +574,24 @@ func NewLocalAgentServiceHandler(svc LocalAgentServiceHandler, opts ...connect.H
 		connect.WithSchema(localAgentServiceMethods.ByName("GetDebug")),
 		connect.WithHandlerOptions(opts...),
 	)
+	localAgentServiceListGrantsHandler := connect.NewUnaryHandler(
+		LocalAgentServiceListGrantsProcedure,
+		svc.ListGrants,
+		connect.WithSchema(localAgentServiceMethods.ByName("ListGrants")),
+		connect.WithHandlerOptions(opts...),
+	)
+	localAgentServiceSetGrantHandler := connect.NewUnaryHandler(
+		LocalAgentServiceSetGrantProcedure,
+		svc.SetGrant,
+		connect.WithSchema(localAgentServiceMethods.ByName("SetGrant")),
+		connect.WithHandlerOptions(opts...),
+	)
+	localAgentServiceEndDebugHandler := connect.NewUnaryHandler(
+		LocalAgentServiceEndDebugProcedure,
+		svc.EndDebug,
+		connect.WithSchema(localAgentServiceMethods.ByName("EndDebug")),
+		connect.WithHandlerOptions(opts...),
+	)
 	localAgentServiceSetConnectedHandler := connect.NewUnaryHandler(
 		LocalAgentServiceSetConnectedProcedure,
 		svc.SetConnected,
@@ -585,6 +660,12 @@ func NewLocalAgentServiceHandler(svc LocalAgentServiceHandler, opts ...connect.H
 			localAgentServiceSetDebugHandler.ServeHTTP(w, r)
 		case LocalAgentServiceGetDebugProcedure:
 			localAgentServiceGetDebugHandler.ServeHTTP(w, r)
+		case LocalAgentServiceListGrantsProcedure:
+			localAgentServiceListGrantsHandler.ServeHTTP(w, r)
+		case LocalAgentServiceSetGrantProcedure:
+			localAgentServiceSetGrantHandler.ServeHTTP(w, r)
+		case LocalAgentServiceEndDebugProcedure:
+			localAgentServiceEndDebugHandler.ServeHTTP(w, r)
 		case LocalAgentServiceSetConnectedProcedure:
 			localAgentServiceSetConnectedHandler.ServeHTTP(w, r)
 		case LocalAgentServiceForgetProcedure:
@@ -654,6 +735,18 @@ func (UnimplementedLocalAgentServiceHandler) SetDebug(context.Context, *connect.
 
 func (UnimplementedLocalAgentServiceHandler) GetDebug(context.Context, *connect.Request[v1.GetDebugRequest]) (*connect.Response[v1.GetDebugResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.local.v1.LocalAgentService.GetDebug is not implemented"))
+}
+
+func (UnimplementedLocalAgentServiceHandler) ListGrants(context.Context, *connect.Request[v1.ListGrantsRequest]) (*connect.Response[v1.ListGrantsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.local.v1.LocalAgentService.ListGrants is not implemented"))
+}
+
+func (UnimplementedLocalAgentServiceHandler) SetGrant(context.Context, *connect.Request[v1.SetGrantRequest]) (*connect.Response[v1.SetGrantResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.local.v1.LocalAgentService.SetGrant is not implemented"))
+}
+
+func (UnimplementedLocalAgentServiceHandler) EndDebug(context.Context, *connect.Request[v1.EndDebugRequest]) (*connect.Response[v1.EndDebugResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.local.v1.LocalAgentService.EndDebug is not implemented"))
 }
 
 func (UnimplementedLocalAgentServiceHandler) SetConnected(context.Context, *connect.Request[v1.SetConnectedRequest]) (*connect.Response[v1.SetConnectedResponse], error) {

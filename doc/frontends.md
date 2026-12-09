@@ -125,7 +125,8 @@ seconds. It has no actions: the actions are on the other pages.
 The pages:
 
 - **This device**: the device, its certificates, DNS, the exit node (with the selection), the debug mode (on with
-  the duration, the scopes and MCP; off; the queries) and the Nebula tunnels with their path (direct
+  the duration, the scopes and MCP; off; the queries; a session of an admin under the debug grant with "End now"; the
+  page "The debug grant of the network" to read, accept or withdraw it) and the Nebula tunnels with their path (direct
   or through a relay), the card "Connection" with "Connect" or "Disconnect", and the card "Forget
   network". The page updates every 5 seconds.
 - **Log in** with the password and the TOTP code, a recovery code, or a passkey.

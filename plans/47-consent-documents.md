@@ -5,8 +5,8 @@ This plan is the design of IDEA-0038. An admin publishes a **document**. A user,
 acceptance is missing. The owner decided the main points on 2026-12-04 (questions 326 to 328, plan 06); ADR-0077
 records the decision. ADR-0077 supersedes ADR-0022 for one point: the start of a debug session under a grant.
 
-Release 0.35 has the steps a and b (§12, question 344); the steps c to g have no release yet. Each step is complete
-with its tests and its documentation.
+Release 0.35 has the steps a and b (§12, question 344); release 0.40 has the steps c to e, release 0.41 the steps f
+and g (question 383). Each step is complete with its tests and its documentation.
 
 ## 1. Goals
 
@@ -552,6 +552,35 @@ tab Home), MCP (`consent_list_documents`, `consent_status`, read only). Defaults
 the documents of the network in 0.35 (the web GUI and the CLI have it); the guided onboarding shows no documents (the
 user has no session during the join; the grace period starts at the join); MCP does not propose a document in 0.35.
 Tests: `TestDocumentsEvent`, `TestReadTools`; the check `android-emulator`.
+
+Done (2026-12-09): step d, the debug grant (ADR-0077). The document of the kind `grant` and the type `debug-grant`
+(`PutDocument.debug_grant`, the limits in `DocumentVersion` and in its hash, the generator 1 of the text of the limits),
+the node command 59 `RECORD_GRANT` (the acceptance that the device signs, with the accepter `device` and the end),
+migration 65, the feature `check/debug-grant`, operation 54 for a device of a user in the limits, the agent calls
+`ListGrants` and `RecordGrant`, the socket calls `ListGrants`, `SetGrant` (the polkit action `org.magrathea.agent.grant`)
+and `EndDebug` (the action `use`), `magrathea debug grant`, the line `Debug:` of `magrathea status`, the tray event
+`debug` with "End the debug session now", the web GUI ("This device" and the page of the grant), the Android app, and
+the VM test `debug-mode`. Tests: `TestDebugGrant` (fsm), `TestDebugGrantLimits` (consent), `TestDebugGrantConsent`
+(agent), `TestDebugGrantText`, `TestDebugGrantMerge` (CLI), `TestDebugGrantPage` (GUI), `TestDebugEvent` (tray),
+`TestDebugNotices` (mobile). Defaults of the agent (2026-12-09):
+
+- A network has at most one debug grant (not retired): the check of operation 54 uses "the" grant of the device.
+- The targets of a grant are `network` and `group:<name>`, as the acknowledgements (§3.4: `profile:` stays open). Only a
+  device of a user accepts it; a service device keeps `debug service on` (§6.1).
+- A grant is never required (`SetDocumentRequired` and `EnforceDocument` refuse it): without it, nothing changes.
+- The end of a grant is the validity of the acceptance (`-valid`, at most 365 days); the acceptance signs its end.
+- The pause starts only when the user ends a session of an admin, not the own session of the user. The agent keeps its
+  own pause (the local clock) and the start of each session of an admin that it saw: the time of the grant counts from
+  the first sight, also after a restart of the agent.
+- The withdrawal and the retirement end the session of an admin at once; an admin can end the session of each device
+  (operation 54 off, the safe direction).
+- No device feature `device/debug-grant`: an agent of an earlier release can not accept a grant (no call), thus the
+  state machine never starts a session on it. The documents of the user (`ListOwnDocuments`, the gate) do not list
+  grants: an app of 0.35 does not see them.
+- Android: a card on the tab Home and "End now" in "Debug mode", not a notification of the system (the app has no
+  notifications yet, as the documents of step b).
+- The audit: the change set of operation 54 names the author; its review names the grant and its version. The record of
+  the grant is the audit event `consent.accept` or `consent.withdraw` with the accepter `device`.
 
 ## 13. Decided questions
 

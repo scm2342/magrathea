@@ -37,6 +37,12 @@ service LocalAgentService {
   // with the device key), and its status with the queries of the debuggers.
   rpc SetDebug(SetDebugRequest) returns (SetDebugResponse);
   rpc GetDebug(GetDebugRequest) returns (GetDebugResponse);
+  // Release 0.40 (plan 47 §6.1, ADR-0077): the debug grants of this device (the agent checks the text and the hash),
+  // their acceptance or withdrawal (the polkit action grant: the own password), and the end of the open debug
+  // session by the user (the action use: the end is the safe direction).
+  rpc ListGrants(ListGrantsRequest) returns (ListGrantsResponse);
+  rpc SetGrant(SetGrantRequest) returns (SetGrantResponse);
+  rpc EndDebug(EndDebugRequest) returns (EndDebugResponse);
   // Release 0.33 (ADR-0066, ADR-0070, plan 41 §2.1): the user connects or disconnects this device. Disconnect stops
   // Nebula, and the agent does not contact the server nodes until the connect (it sends one last report first).
   rpc SetConnected(SetConnectedRequest) returns (SetConnectedResponse);
@@ -93,6 +99,48 @@ message GetDebugResponse {
   // an earlier release, all scopes.
   repeated string service_scopes = 8;
   int64 service_until_ms = 9; // the end of the consent for the sessions of an admin (local clock); 0: no end
+  // Release 0.40 (plan 47 §6.1): the debug grant that this device accepted (none: no grant), the session of an admin
+  // that the agent answers (its local end; 0: none) with the login of the admin, and the end of the pause after the
+  // user ended a session (local clock).
+  LocalGrant grant = 10;
+  int64 admin_until_ms = 11;
+  string admin = 12;
+  int64 pause_until_ms = 13;
+}
+
+// LocalGrant is a debug grant: the document, its version and limits, and the acceptance of this device.
+message LocalGrant {
+  string document_id = 1;
+  uint32 version = 2;
+  bytes hash = 3;
+  string title = 4;
+  string text = 5; // empty in GetDebug (ListGrants has it)
+  magrathea.sign.v1.DebugGrant limits = 6;
+  int64 accepted_ms = 7; // 0: not accepted
+  int64 end_ms = 8; // the end of the acceptance (0: none)
+}
+
+message ListGrantsRequest {}
+
+message ListGrantsResponse {
+  repeated LocalGrant grants = 1;
+}
+
+// SetGrantRequest accepts the version with the hash (the version that the user read) or withdraws the grant.
+message SetGrantRequest {
+  string document_id = 1;
+  bytes hash = 2; // accept: the full hash of the version
+  bool accept = 3; // false: withdraw
+}
+
+message SetGrantResponse {
+  GetDebugResponse debug = 1;
+}
+
+message EndDebugRequest {}
+
+message EndDebugResponse {
+  GetDebugResponse debug = 1;
 }
 
 message LocalDebugQuery {
@@ -233,6 +281,9 @@ message GetStatusResponse {
   uint32 documents_waiting = 23;
   int64 documents_deadline_ms = 24;
   bool documents_restricted = 25;
+  // Release 0.40 (plan 47 §6.1): an admin started a debug session on this device under its debug grant, and the agent
+  // answers in it until this time (local clock; 0: none). No name of the admin (the lock screen); GetDebug has it.
+  int64 debug_admin_until_ms = 27;
 }
 
 message SetConnectedRequest {

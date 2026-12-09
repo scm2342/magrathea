@@ -166,12 +166,14 @@ the logs and the metrics of this device, for a limited time:
 ```sh
 sudo magrathea debug on -for 1h        # default 4 hours, all scopes; -scope state,logs: fewer
 magrathea debug status                 # who read what
-sudo magrathea debug off
+magrathea debug off
 ```
 
 The data never contains keys or traffic, and the debugger cannot change the device. The device ends the session by its
-own clock, and `debug off` ends it on the device at once, also when no server node answers. Refer to
-[The debug mode](../admin/debug.md).
+own clock, and `debug off` ends it on the device at once, also when no server node answers. `debug off` needs only
+the right to use the agent, not the right of the settings. When your network has a debug grant and you accept it on
+this device, an admin can start a session without you, in the limits of the grant (refer to
+[Documents](documents.md#the-debug-grant)). Refer to [The debug mode](../admin/debug.md).
 
 ## Add another device of yours
 

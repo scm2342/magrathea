@@ -146,6 +146,10 @@ func statusMain(fs *flag.FlagSet, x cmdIO) func() int {
 		for _, l := range devclient.DocumentNotices(docs, now) {
 			fmt.Fprintf(stdout, "Documents:   %s\n", l)
 		}
+		// Release 0.40 (plan 47 §6.1): the session of an admin is in the memory of the running agent: its socket.
+		for _, l := range debugFromSocket(frontendSocket(""), now) {
+			fmt.Fprintf(stdout, "Debug:       %s\n", l)
+		}
 		for _, kind := range []string{"operational", "bootstrap"} {
 			pemBytes, err := os.ReadFile(filepath.Join(*dir, "current", kind+".crt"))
 			if err != nil || len(pemBytes) == 0 {
@@ -242,6 +246,21 @@ func connectionLine(dir string) string {
 
 // statusFromSocket prints the status that the agent socket gives (a user who can not read the files of the agent;
 // release 0.33). ok is false when the socket does not answer.
+// debugFromSocket is the line of a session of an admin from the running agent (none without an answer in 2 s).
+func debugFromSocket(path string, now time.Time) []string {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	s, err := devclient.DialSocket(ctx, path)
+	if err != nil {
+		return nil
+	}
+	st, err := s.Status(ctx)
+	if err != nil {
+		return nil
+	}
+	return devclient.DebugNotices(st, now)
+}
+
 func statusFromSocket(path string, stdout io.Writer, peers bool) (int, bool) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
@@ -269,6 +288,9 @@ func statusFromSocket(path string, stdout io.Writer, peers bool) (int, bool) {
 	}
 	for _, l := range devclient.DocumentNotices(st, now) { // release 0.35 (plan 47 §4.3)
 		fmt.Fprintf(stdout, "Documents:   %s\n", l)
+	}
+	for _, l := range devclient.DebugNotices(st, now) { // release 0.40 (plan 47 §6.1)
+		fmt.Fprintf(stdout, "Debug:       %s\n", l)
 	}
 	for _, c := range st.GetCertificates() {
 		label := strings.ToUpper(c.GetKind()[:1]) + c.GetKind()[1:] + ":"

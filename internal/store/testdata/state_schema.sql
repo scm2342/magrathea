@@ -156,9 +156,12 @@ CREATE TABLE consent_records (
 			action      TEXT NOT NULL CHECK (action IN ('accept', 'withdraw')),
 			time_ms     INTEGER NOT NULL,
 			recorded_ms INTEGER NOT NULL,
-			acceptance  BLOB NOT NULL,
+			acceptance  BLOB NOT NULL, accepter TEXT NOT NULL DEFAULT 'user', end_ms INTEGER NOT NULL DEFAULT 0,
 			FOREIGN KEY (document_id, version) REFERENCES document_versions (document_id, version)
 		) STRICT;
+
+-- index consent_records_device
+CREATE INDEX consent_records_device ON consent_records (device_id, document_id, time_ms);
 
 -- index consent_records_user
 CREATE INDEX consent_records_user ON consent_records (user_id, document_id, time_ms);
@@ -258,7 +261,7 @@ CREATE TABLE devices (
 			ip4              TEXT NOT NULL,
 			ip6              TEXT NOT NULL,
 			created_ms       INTEGER NOT NULL, suspended_with_owner INTEGER NOT NULL DEFAULT 0 CHECK (suspended_with_owner IN (0, 1)), restricted_until_ms INTEGER, state_since_ms INTEGER NOT NULL DEFAULT 0, debug_until_ms INTEGER NOT NULL DEFAULT 0, debug_scopes TEXT NOT NULL DEFAULT '', debug_mcp INTEGER NOT NULL DEFAULT 0 CHECK (debug_mcp IN (0, 1)), debug_time_ms INTEGER NOT NULL DEFAULT 0, lapsed_with_owner INTEGER NOT NULL DEFAULT 0
-			CHECK (lapsed_with_owner IN (0, 1)), oidc_unconfirmed INTEGER NOT NULL DEFAULT 0 CHECK (oidc_unconfirmed IN (0, 1)), idle_ms INTEGER CHECK (idle_ms >= 0), confirm_ms INTEGER CHECK (confirm_ms >= 0), confirmed_ms INTEGER NOT NULL DEFAULT 0 CHECK (confirmed_ms >= 0), consent_restricted_ms INTEGER,
+			CHECK (lapsed_with_owner IN (0, 1)), oidc_unconfirmed INTEGER NOT NULL DEFAULT 0 CHECK (oidc_unconfirmed IN (0, 1)), idle_ms INTEGER CHECK (idle_ms >= 0), confirm_ms INTEGER CHECK (confirm_ms >= 0), confirmed_ms INTEGER NOT NULL DEFAULT 0 CHECK (confirmed_ms >= 0), consent_restricted_ms INTEGER, debug_admin_user_id TEXT, debug_admin_ms INTEGER NOT NULL DEFAULT 0, debug_ended_ms INTEGER NOT NULL DEFAULT 0,
 			CHECK (owner_user_id IS NOT NULL OR owner_profile_id IS NOT NULL)
 		) STRICT;
 
@@ -294,7 +297,7 @@ CREATE TABLE document_versions (
 			title        TEXT NOT NULL,
 			text         TEXT NOT NULL,
 			published_ms INTEGER NOT NULL,
-			enforced_ms  INTEGER,
+			enforced_ms  INTEGER, limits BLOB, generator INTEGER NOT NULL DEFAULT 0,
 			PRIMARY KEY (document_id, version)
 		) STRICT;
 
@@ -302,7 +305,7 @@ CREATE TABLE document_versions (
 CREATE TABLE documents (
 			id              TEXT PRIMARY KEY,
 			network_id      TEXT NOT NULL REFERENCES networks (id),
-			kind            TEXT NOT NULL CHECK (kind IN ('acknowledgement')),
+			kind            TEXT NOT NULL CHECK (kind IN ('acknowledgement', 'grant')),
 			type            TEXT NOT NULL,
 			target          TEXT NOT NULL,
 			required        INTEGER NOT NULL DEFAULT 0 CHECK (required IN (0, 1)),

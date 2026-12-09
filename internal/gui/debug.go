@@ -5,6 +5,7 @@ package gui
 
 import (
 	"context"
+	"encoding/hex"
 	"fmt"
 	"net/http"
 	"slices"
@@ -15,6 +16,7 @@ import (
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/admin"
+	"github.com/scm2342/magrathea/internal/consent"
 )
 
 // debugScopes are the scopes of the debug mode, in the order of the page.
@@ -26,6 +28,10 @@ type debugLocal struct {
 	Until, Service     string
 	Scopes             string
 	Queries            []debugQueryRow
+	// Release 0.40 (plan 47 §6.1): the session of an admin under the debug grant (its end and the admin), the grant
+	// of this device in words, and the end of the pause.
+	AdminUntil, Admin string
+	Grant, Pause      string
 }
 
 type debugQueryRow struct {
@@ -39,10 +45,20 @@ func (s *Server) localDebug(r *http.Request) (*debugLocal, error) {
 		return nil, err
 	}
 	v := &debugLocal{MCPAlways: st.GetMcpAlways(), MCP: st.GetMcp(), Scopes: strings.Join(st.GetScopes(), ", ")}
-	if st.GetUntilMs() > 0 {
+	now := s.o.Now()
+	switch {
+	case st.GetAdminUntilMs() > now.UnixMilli():
+		v.AdminUntil, v.Admin = time.UnixMilli(st.GetAdminUntilMs()).Local().Format(time.DateTime), st.GetAdmin()
+	case st.GetUntilMs() > 0:
 		v.On, v.Until = true, time.UnixMilli(st.GetUntilMs()).Local().Format(time.DateTime)
-	} else if st.GetServerUntilMs() > s.o.Now().UnixMilli() {
+	case st.GetServerUntilMs() > now.UnixMilli() && st.GetGrant() == nil:
 		v.Service = time.UnixMilli(st.GetServerUntilMs()).Local().Format(time.DateTime)
+	}
+	if g := st.GetGrant(); g != nil {
+		v.Grant = grantWords(g)
+	}
+	if p := st.GetPauseUntilMs(); p > now.UnixMilli() {
+		v.Pause = time.UnixMilli(p).Local().Format(time.DateTime)
 	}
 	for _, q := range st.GetQueries() {
 		who := q.GetDebugger()
@@ -60,6 +76,79 @@ func (s *Server) localDebug(r *http.Request) (*debugLocal, error) {
 			Scope: q.GetScope(), Who: who, Result: res})
 	}
 	return v, nil
+}
+
+// grantWords is a debug grant and its limits in words.
+func grantWords(g *localv1.LocalGrant) string {
+	l := g.GetLimits()
+	mcp := "no MCP"
+	if l.GetMcp() {
+		mcp = "MCP permitted"
+	}
+	out := fmt.Sprintf("%q version %d: sessions of an admin of at most %s, scopes %s, %s, a pause of %s after your end",
+		g.GetTitle(), g.GetVersion(), consent.Words(time.Duration(l.GetMaxSessionMs())*time.Millisecond),
+		strings.Join(l.GetScopes(), ", "), mcp, consent.Words(time.Duration(l.GetPauseMs())*time.Millisecond))
+	if g.GetEndMs() > 0 {
+		out += ", until " + time.UnixMilli(g.GetEndMs()).Local().Format(time.DateTime)
+	}
+	return out
+}
+
+// grantPage is the page "Debug grant" (release 0.40, plan 47 §6.1): the grant of the network for this device, its
+// text as a text node, and accept or withdraw.
+type grantPage struct {
+	Grants []grantRow
+}
+
+type grantRow struct {
+	ID, Title, Text, Hash, State string
+	Version                      uint32
+	Accepted                     bool
+}
+
+func (s *Server) grantRoutes(mux *http.ServeMux) {
+	mux.HandleFunc("GET /device/grant", s.grantPageGet)
+	mux.HandleFunc("POST /device/grant", s.grantPost)
+}
+
+func (s *Server) grantPageGet(w http.ResponseWriter, r *http.Request) {
+	d := s.base(r, "device", "Debug grant")
+	var gs []*localv1.LocalGrant
+	if err := s.do(r, func(ctx context.Context) (err error) { gs, err = s.b.LocalGrants(ctx); return err }); err != nil {
+		d.Error = joinErr(d.Error, "debug grant: "+err.Error())
+	}
+	p := &grantPage{}
+	for _, g := range gs {
+		row := grantRow{ID: g.GetDocumentId(), Title: g.GetTitle(), Text: g.GetText(), Hash: hex.EncodeToString(g.GetHash()),
+			Version: g.GetVersion(), Accepted: g.GetAcceptedMs() > 0, State: "not accepted on this device"}
+		if row.Accepted {
+			row.State = "accepted on this device at " + time.UnixMilli(g.GetAcceptedMs()).Local().Format(time.DateTime)
+			if g.GetEndMs() > 0 {
+				row.State += ", until " + time.UnixMilli(g.GetEndMs()).Local().Format(time.DateTime)
+			}
+		}
+		p.Grants = append(p.Grants, row)
+	}
+	d.Page = p
+	s.pages.renderStatus(w, r, "grant", d, http.StatusOK)
+}
+
+// grantPost accepts the version with the hash of the form (the version that the page showed), or withdraws the grant.
+func (s *Server) grantPost(w http.ResponseWriter, r *http.Request) {
+	hash, err := hex.DecodeString(r.PostFormValue("hash"))
+	accept := r.PostFormValue("action") == "accept"
+	if err != nil || (!accept && r.PostFormValue("action") != "withdraw") {
+		http.Error(w, "bad form", http.StatusBadRequest)
+		return
+	}
+	if err := s.do(r, func(ctx context.Context) error {
+		_, err := s.b.SetLocalGrant(ctx, r.PostFormValue("id"), hash, accept)
+		return err
+	}); err != nil {
+		fail(w, r, "/device/grant", "Debug grant: "+err.Error())
+		return
+	}
+	redirect(w, r, "/device", "Debug grant: "+map[bool]string{true: "accepted", false: "withdrawn"}[accept]+".")
 }
 
 // localDebugPost is the form of "This device": on (with the duration and the scopes), off, the MCP consent.
@@ -213,7 +302,8 @@ func (s *Server) debugSettings(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		s.change(w, r, back, "The debug session of "+name+": "+onOff(on),
-			"Only for a device of a profile that permits it (debug permitted).", admin.Op(o))
+			"Only for a device of a profile that permits it (debug permitted), or a device of a user in the limits of "+
+				"the debug grant that it accepted.", admin.Op(o))
 	default:
 		http.Error(w, "unknown setting", http.StatusBadRequest)
 	}
@@ -225,5 +315,6 @@ func (s *Server) debugRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /debug/settings/{what}", s.debugSettings)
 	if !s.o.InApp { // plan 46: the debug mode of this device is in the tab Settings of the app
 		mux.HandleFunc("POST /device/debug", s.localDebugPost)
+		s.grantRoutes(mux)
 	}
 }

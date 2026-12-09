@@ -80,6 +80,9 @@ func Menu(v View, admin bool) MenuItem {
 		}
 		add(exit)
 	}
+	if v.DebugAdmin { // release 0.40 (plan 47 §6.1)
+		add(MenuItem{ID: 43, Label: "End the debug session now", Enabled: true, Action: Action{"end-debug", ""}})
+	}
 	add(MenuItem{ID: 40, Label: "Reconnect all tunnels", Enabled: true, Action: Action{"reconnect", ""}})
 	add(MenuItem{ID: 41, Label: "Log in", Enabled: true, Action: Action{"open", "login"}})
 	if admin {

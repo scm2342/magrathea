@@ -9,6 +9,7 @@ import (
 	"strconv"
 
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	"github.com/scm2342/magrathea/internal/consent"
 	"github.com/scm2342/magrathea/internal/policy"
 	"github.com/scm2342/magrathea/internal/statemodel"
 	"google.golang.org/protobuf/proto"
@@ -78,6 +79,12 @@ func ownerOperation(ctx context.Context, a *apply, networkID string, op *raftv1.
 	// not (each owner alone).
 	case *raftv1.Operation_CancelBackupTarget:
 		return v.CancelBackupTarget.GetId() == BackupRecipientsID, nil
+	// Plan 47 §3.5, §6.1: only owners approve a debug grant (else one admin writes the limits and then uses them).
+	case *raftv1.Operation_PutDocument:
+		return v.PutDocument.GetType() == consent.TypeDebugGrant, nil
+	case *raftv1.Operation_RetireDocument:
+		kind, err := documentKind(ctx, a.tx, v.RetireDocument.GetDocumentId())
+		return kind == consent.KindGrant, err
 	// S-148: an owner and an admin must not make (or remove) an owner under four-eyes and then use the owner rule.
 	case *raftv1.Operation_CreateUser:
 		return slices.Contains(v.CreateUser.GetRoles(), "owner"), nil
@@ -389,8 +396,8 @@ func (c *changeSet) operationsRisk(ops []*raftv1.Operation) Risk {
 			if p := op.GetPutDocument(); p != nil {
 				id = p
 			}
-			if op.GetPutDocument().GetRequired() || c.documentRequired(id) {
-				r = RiskHigh
+			if c.documentGrant(op) || op.GetPutDocument().GetRequired() || c.documentRequired(id) {
+				r = RiskHigh // a grant (plan 47 §3.5): high, only owners approve
 			}
 		case *raftv1.Operation_SetDocumentRequired:
 			r = RiskHigh

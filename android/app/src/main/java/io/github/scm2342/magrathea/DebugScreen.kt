@@ -85,14 +85,34 @@ fun DebugSection(app: MagratheaApp, running: Boolean, tick: Int, onChange: () ->
     Section("Debug mode") {
         val until = d.optString("untilMs").toLongOrNull() ?: 0L
         val server = d.optString("serverUntilMs").toLongOrNull() ?: 0L
+        val adminUntil = d.optString("adminUntilMs").toLongOrNull() ?: 0L
+        val pause = d.optString("pauseUntilMs").toLongOrNull() ?: 0L
+        val grant = d.optJSONObject("grant")
         val fmt = DateFormat.getDateTimeInstance()
+        // Release 0.40 (plan 47 §6.1): the session of an admin under the debug grant, the grant, and the pause.
+        if (adminUntil > System.currentTimeMillis()) {
+            WarningCard("Debug session of an admin") {
+                Text("${d.optString("admin")} started a debug session on this phone until ${fmt.format(Date(adminUntil))}.")
+                Button(enabled = running, onClick = { run { app.core.setDebug(false, 0, "", false) } }) { Text("End now") }
+            }
+        }
+        grant?.let {
+            Text("Debug grant: \"${it.optString("title")}\" version ${it.optInt("version")} accepted.",
+                style = MaterialTheme.typography.bodySmall)
+        }
+        if (pause > System.currentTimeMillis()) {
+            Text("No session of an admin until ${fmt.format(Date(pause))} (you ended a session).",
+                style = MaterialTheme.typography.bodySmall)
+        }
         when {
+            adminUntil > System.currentTimeMillis() -> {}
             until > 0 -> {
                 Text("On until ${fmt.format(Date(until))}, scopes ${d.list("scopes").joinToString(", ")}" +
                     if (d.optBoolean("mcp")) ", also MCP sessions" else "")
                 OutlinedButton(enabled = running, onClick = { run { app.core.setDebug(false, 0, "", false) } }) { Text("Turn off") }
             }
-            server > System.currentTimeMillis() -> Text("On until ${fmt.format(Date(server))}: an admin turned it on (a service device).")
+            server > System.currentTimeMillis() && grant == null ->
+                Text("On until ${fmt.format(Date(server))}: an admin turned it on (a service device).")
             else -> {
                 Text("Off. A debugger reads only the data of the scopes, until the end; never keys or traffic.",
                     style = MaterialTheme.typography.bodySmall)
@@ -129,6 +149,67 @@ fun DebugSection(app: MagratheaApp, running: Boolean, tick: Int, onChange: () ->
                 style = MaterialTheme.typography.bodySmall)
         }
         if (!running) Text("Connect to change the debug mode.", style = MaterialTheme.typography.bodySmall)
+        error?.let { ErrorText(it) }
+    }
+    GrantSection(app, running, onChange)
+}
+
+// The debug grant (release 0.40, plan 47 §6.1): with it, an owner or an admin can start a debug session on this phone
+// without the user, in its limits. The text is plain text; accept and withdraw need the lock of the phone.
+@Composable
+fun GrantSection(app: MagratheaApp, running: Boolean, onChange: () -> Unit) {
+    val scope = rememberCoroutineScope()
+    val context = LocalContext.current
+    var grants by remember { mutableStateOf<org.json.JSONArray?>(null) }
+    var error by remember { mutableStateOf<String?>(null) }
+    fun load() = scope.launch {
+        try {
+            grants = withContext(Dispatchers.IO) { JSONObject(app.core.grants()).optJSONArray("grants") ?: org.json.JSONArray() }
+            error = null
+        } catch (x: Exception) {
+            error = x.message
+        }
+    }
+    fun set(id: String, hash: String, accept: Boolean) = unlock(context, "Debug grant",
+        if (accept) "Unlock to accept the debug grant" else "Unlock to withdraw the debug grant", {
+            scope.launch {
+                try {
+                    withContext(Dispatchers.IO) { app.core.setGrant(id, hash, accept) }
+                    error = null
+                } catch (x: Exception) {
+                    error = x.message
+                }
+                onChange()
+                load()
+            }
+        }, { error = it })
+    Section("Debug grant") {
+        val list = grants
+        if (list == null) {
+            Text("With the debug grant of your network, an admin can start a debug session on this phone without you, " +
+                "in its limits. This phone shows each session, and you can end it.", style = MaterialTheme.typography.bodySmall)
+            OutlinedButton(enabled = running, onClick = { load() }) { Text("Show the debug grant") }
+        } else if (list.length() == 0) {
+            Text("The network has no debug grant for this phone: only you turn on a debug session.")
+        } else {
+            for (i in 0 until list.length()) {
+                val g = list.getJSONObject(i)
+                val accepted = (g.optString("acceptedMs").toLongOrNull() ?: 0L) > 0
+                Text(g.optString("title"), style = MaterialTheme.typography.titleSmall)
+                Text("Version ${g.optInt("version")}: " + if (accepted) "accepted on this phone" else "not accepted",
+                    style = MaterialTheme.typography.bodySmall)
+                Text(g.optString("text"))
+                val hash = android.util.Base64.decode(g.optString("hash"), android.util.Base64.DEFAULT)
+                    .joinToString("") { "%02x".format(it) }
+                if (accepted) {
+                    OutlinedButton(enabled = running, onClick = { set(g.optString("documentId"), hash, false) }) { Text("Withdraw") }
+                } else {
+                    Button(enabled = running, onClick = { set(g.optString("documentId"), hash, true) }) {
+                        Text("Accept version ${g.optInt("version")}")
+                    }
+                }
+            }
+        }
         error?.let { ErrorText(it) }
     }
 }

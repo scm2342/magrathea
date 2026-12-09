@@ -118,7 +118,8 @@ fun ForgetScreen(app: MagratheaApp, model: AppModel, onBack: () -> Unit) {
         Button(
             onClick = {
                 error = null
-                unlock(context, onOk = { forget(false) }, onError = { error = it })
+                unlock(context, "Forget network", "Unlock to remove this phone from its network",
+                    onOk = { forget(false) }, onError = { error = it })
             },
             enabled = !busy && typed.trim() == network && network.isNotEmpty(),
             colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error),
@@ -131,7 +132,7 @@ fun ForgetScreen(app: MagratheaApp, model: AppModel, onBack: () -> Unit) {
  * The lock of the phone (plan 41 §2.2): BiometricPrompt with the device credential. A phone without a screen lock
  * has nothing to ask: the typed name is the guard.
  */
-private fun unlock(context: Context, onOk: () -> Unit, onError: (String) -> Unit) {
+fun unlock(context: Context, title: String, subtitle: String, onOk: () -> Unit, onError: (String) -> Unit) {
     val auth = BiometricManager.Authenticators.BIOMETRIC_STRONG or BiometricManager.Authenticators.DEVICE_CREDENTIAL
     val bm = context.getSystemService(BiometricManager::class.java)
     if (bm?.canAuthenticate(auth) == BiometricManager.BIOMETRIC_ERROR_NONE_ENROLLED) {
@@ -139,8 +140,8 @@ private fun unlock(context: Context, onOk: () -> Unit, onError: (String) -> Unit
         return
     }
     BiometricPrompt.Builder(context)
-        .setTitle("Forget network")
-        .setSubtitle("Unlock to remove this phone from its network")
+        .setTitle(title)
+        .setSubtitle(subtitle)
         .setAllowedAuthenticators(auth)
         .build()
         .authenticate(CancellationSignal(), context.mainExecutor, object : BiometricPrompt.AuthenticationCallback() {

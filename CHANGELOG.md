@@ -15,6 +15,17 @@ state of the server nodes automatically; an older binary refuses a newer state.
   nodes check that the state after the change is the document. A document that deletes is at least medium; five
   deletions, or all objects of a type, make it high. `magrathea config status` and the MCP tool `config_status`: the
   drift since the last document of each type.
+- The debug grant (plan 47 step d, ADR-0077): an owner publishes the limits of the debug sessions of an admin
+  (`magrathea admin document put -type debug-grant`: the longest session, the scopes, MCP, the pause after the end by
+  the user, the end of an acceptance; high, only owners). A user accepts it on a device (`magrathea debug grant
+  accept`, the web GUI, the Android app; on Linux the polkit action `org.magrathea.agent.grant`); then an owner or
+  admin can start a debug session on that device without the user (`magrathea admin debug session`). The agent
+  answers only in the limits of its own copy of the grant. The device shows each session (`magrathea status`, the
+  tray with "End the debug session now", the web GUI, a card in the Android app); `magrathea debug off` ends it and
+  starts the pause. This applies when all server nodes have release 0.40.
+- `magrathea admin debug session <device> on|off` parses again; before, it refused the device as an unknown command.
+- An admin can end the debug session of each device (`magrathea admin debug session <device> off`); before, only the
+  user ended the session of a device of a user.
 - A proposal can be removed: the author can withdraw the own proposal (`magrathea change reject <ID>`), and an owner
   or admin can reject a proposal in conflict. `magrathea change rebase` (and the GUI) withdraws the old proposal.
   Before, a proposal in conflict stayed until it expired. This applies when all server nodes have release 0.40.

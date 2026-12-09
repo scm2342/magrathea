@@ -145,3 +145,30 @@ func TestDocumentsEvent(t *testing.T) {
 		t.Errorf("after the acceptance: %+v", v.Attention)
 	}
 }
+
+// TestDebugEvent (release 0.40, plan 47 §6.1): a session of an admin under the debug grant is a warning with a
+// notification without the name of the admin, and the menu has "End the debug session now".
+func TestDebugEvent(t *testing.T) {
+	var tr Tracker
+	now := time.Now()
+	st := connected()
+	st.DebugAdminUntilMs = now.Add(time.Hour).UnixMilli()
+	v, n := tr.Step(Snapshot{Status: st}, Prefs{}, now)
+	if len(v.Attention) != 1 || v.Attention[0].Key != "debug" || !strings.Contains(v.Attention[0].Text, "An admin started a debug session") {
+		t.Fatalf("the view: %+v", v)
+	}
+	if len(n) != 1 || n[0].Key != "debug" {
+		t.Fatalf("the notification: %v", n)
+	}
+	if !v.DebugAdmin {
+		t.Fatal("no debug session in the view")
+	}
+	if item, ok := Menu(v, false).Find(43); !ok || item.Action != (Action{"end-debug", ""}) {
+		t.Errorf("the menu: %+v", item)
+	}
+	st.DebugAdminUntilMs = 0
+	v, _ = tr.Step(Snapshot{Status: st}, Prefs{}, now.Add(time.Minute))
+	if _, ok := Menu(v, false).Find(43); ok || len(v.Attention) != 0 {
+		t.Errorf("after the end: %+v", v)
+	}
+}

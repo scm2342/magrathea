@@ -32,6 +32,8 @@ const (
 	// actionCredentialOther: the first credentials of a user signed for a user who did not join the host (S-71).
 	actionCredentialOther = "org.magrathea.agent.credential-other"
 	actionSettings        = "org.magrathea.agent.settings"
+	// actionGrant: the acceptance or the withdrawal of a debug grant (release 0.40, plan 47 §6.1): the own password.
+	actionGrant = "org.magrathea.agent.grant"
 )
 
 // callActions is the action of each call of the socket (P-03: the debug consent needs the settings right).
@@ -48,6 +50,9 @@ var callActions = map[string]string{
 	"/magrathea.local.v1.LocalAgentService/SetOverride":       actionSettings,
 	"/magrathea.local.v1.LocalAgentService/SetAdvanced":       actionSettings,
 	"/magrathea.local.v1.LocalAgentService/SetDebug":          actionSettings,
+	"/magrathea.local.v1.LocalAgentService/ListGrants":        actionUse,
+	"/magrathea.local.v1.LocalAgentService/SetGrant":          actionGrant,
+	"/magrathea.local.v1.LocalAgentService/EndDebug":          actionUse,
 	"/magrathea.local.v1.LocalAgentService/SetConnected":      actionSwitch, // the handler asks switch-other
 	"/magrathea.local.v1.LocalAgentService/Forget":            actionForget, // the handler asks forget-other
 	"/magrathea.local.v1.LocalAgentService/StartOnboard":      actionJoin,

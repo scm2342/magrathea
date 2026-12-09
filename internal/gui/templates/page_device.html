@@ -75,6 +75,10 @@ agent does not contact the network.</p>
 <h2 id="h-debug">Debug mode</h2>
 <p class="dim">A user with the role debugger reads the data of the scopes until the end: never keys, tokens or traffic;
 no commands. Each query is in the audit log.</p>
+{{if .AdminUntil}}<p class="warn">An admin ({{.Admin}}) started a debug session on this device under the debug grant, until {{.AdminUntil}}.</p>
+<form method="post" action="{{base}}/device/debug" class="inline local"><input type="hidden" name="action" value="off"><button type="submit">End now</button></form>
+{{end}}{{if .Grant}}<p>Debug grant: {{.Grant}}.</p>{{end}}{{if .Pause}}<p>No session of an admin until {{.Pause}} (you ended a session).</p>{{end}}
+<p><a href="{{base}}/device/grant">The debug grant of the network …</a></p>
 {{if .On}}<p>On until {{.Until}}, scopes {{.Scopes}}{{if .MCP}}, also MCP sessions{{end}}.</p>
 <form method="post" action="{{base}}/device/debug" class="inline local"><input type="hidden" name="action" value="off"><button type="submit" class="secondary">Turn off</button></form>
 {{else}}{{if .Service}}<p>On until {{.Service}}: an admin turned it on (a service device).</p>{{else}}<p>Off.</p>{{end}}

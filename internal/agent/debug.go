@@ -54,6 +54,16 @@ type DebugState struct {
 	// clock; 0: no end). Empty scopes with Service: a consent of an earlier release, all scopes.
 	ServiceScopes  []string `json:"service_scopes,omitempty"`
 	ServiceUntilMs int64    `json:"service_until_ms,omitempty"`
+	// Release 0.40 (plan 47 §6.1): the debug grant that this device accepted (nil: none), the signed time of the last
+	// record of a grant (each new one is newer), the session of an admin that the agent answers (its start in the
+	// state, and its first sight in the local clock), the start of the last session that the user ended, and the end
+	// of the pause after it (local clock).
+	Grant        *DebugGrant `json:"grant,omitempty"`
+	GrantTimeMs  int64       `json:"grant_time_ms,omitempty"`
+	AdminMs      int64       `json:"admin_ms,omitempty"`
+	AdminSeenMs  int64       `json:"admin_seen_ms,omitempty"`
+	AdminEndedMs int64       `json:"admin_ended_ms,omitempty"`
+	PauseUntilMs int64       `json:"pause_until_ms,omitempty"`
 }
 
 // debugRun is the state of the debug mode in memory: the open and answered queries, the session in the state.
@@ -62,6 +72,7 @@ type debugRun struct {
 	known       map[string]bool // the queries that the agent answered or tries
 	recent      []*localv1.LocalDebugQuery
 	serverUntil int64
+	admin       adminSession // the session of an admin in the state (release 0.40)
 }
 
 // logRing keeps the newest log lines of the agent for the scope logs.
@@ -274,8 +285,10 @@ func (a *Agent) SetDebug(ctx context.Context, m *localv1.SetDebugRequest) error 
 	if err != nil {
 		return err
 	}
-	// S-27: the end of a session is local first: a node that does not take the report can not keep the consent.
+	// S-27: the end of a session is local first: a node that does not take the report can not keep the consent. The
+	// end of the session of an admin starts the pause of the debug grant (release 0.40).
 	if !m.GetOn() {
+		a.endAdminLocally()
 		a.mu.Lock()
 		a.state.Debug.UntilMs, a.state.Debug.Scopes, a.state.Debug.MCP = 0, nil, false
 		a.mu.Unlock()
@@ -295,6 +308,10 @@ func (a *Agent) SetDebug(ctx context.Context, m *localv1.SetDebugRequest) error 
 		return err
 	}
 	a.mu.Lock()
+	// The grant and the session of an admin can change during the report (endAdminLocally, a long-poll): keep them.
+	cur := a.state.Debug
+	next.Grant, next.GrantTimeMs, next.AdminMs, next.AdminSeenMs = cur.Grant, cur.GrantTimeMs, cur.AdminMs, cur.AdminSeenMs
+	next.AdminEndedMs, next.PauseUntilMs = cur.AdminEndedMs, cur.PauseUntilMs
 	a.state.Debug = next
 	a.mu.Unlock()
 	a.log.Info("debug session", "on", m.GetOn(), "until", time.UnixMilli(next.UntilMs), "scopes", next.Scopes, "mcp", next.MCP)
@@ -311,8 +328,19 @@ func (a *Agent) DebugStatus() *localv1.GetDebugResponse {
 	if st.UntilMs > a.opt.Now().UnixMilli() {
 		out.UntilMs, out.Scopes, out.Mcp = st.UntilMs, st.Scopes, st.MCP
 	}
+	if g := st.Grant; g != nil {
+		out.Grant = &localv1.LocalGrant{DocumentId: g.DocumentID, Version: g.Version, Hash: g.Hash, Title: g.Title,
+			Limits: g.limits(), AcceptedMs: g.AcceptedMs, EndMs: g.EndMs}
+	}
+	now := a.opt.Now().UnixMilli()
+	if st.PauseUntilMs > now {
+		out.PauseUntilMs = st.PauseUntilMs
+	}
 	a.debug.mu.Lock()
 	out.ServerUntilMs = a.debug.serverUntil
+	if until := adminUntil(st, a.debug.admin, now); until > 0 {
+		out.AdminUntilMs, out.Admin = until, a.debug.admin.admin
+	}
 	for _, q := range slices.Backward(a.debug.recent) {
 		out.Queries = append(out.Queries, q)
 	}
@@ -329,8 +357,17 @@ func (a *Agent) knownDebugQueries() []string {
 
 // answerDebug answers the new queries of the long-poll.
 func (a *Agent) answerDebug(ctx context.Context, c *client, resp *apiv1.WatchConfigResponse) {
+	admin := adminSession{untilMs: resp.GetDebugUntilMs(), scopes: resp.GetDebugScopes(), mcp: resp.GetDebugMcp(),
+		admin: resp.GetDebugAdmin(), startMs: resp.GetDebugAdminMs()}
+	if admin.admin == "" {
+		admin.startMs = 0
+	}
+	if a.noteAdminSession(admin) {
+		a.log.Info("debug: an admin started a debug session on this device", "admin", admin.admin, "scopes", admin.scopes)
+	}
 	a.debug.mu.Lock()
 	a.debug.serverUntil = resp.GetDebugUntilMs()
+	a.debug.admin = admin
 	var todo []*apiv1.DebugQueryInfo
 	open := map[string]bool{}
 	for _, q := range resp.GetDebugQueries() {
@@ -395,7 +432,10 @@ func (a *Agent) debugData(_ context.Context, q *apiv1.DebugQueryInfo) ([]byte, e
 	a.mu.RLock()
 	st := a.state.Debug
 	a.mu.RUnlock()
-	if err := debugConsent(st, a.opt.Now().UnixMilli(), q); err != nil {
+	a.debug.mu.Lock()
+	admin := a.debug.admin
+	a.debug.mu.Unlock()
+	if err := debugConsent(st, admin, a.opt.Now().UnixMilli(), q); err != nil {
 		return nil, err
 	}
 	pj := protojson.MarshalOptions{UseProtoNames: true}
@@ -462,7 +502,15 @@ func (a *Agent) debugData(_ context.Context, q *apiv1.DebugQueryInfo) ([]byte, e
 // current consent on this device. A session that the user turned on: its time, its scopes, and MCP only with its
 // consent. A service device (the admin turned the session on, question 146): only with the local consent `magrathea
 // debug service on`; the state machine checked the scope; MCP only with mcp-always.
-func debugConsent(st DebugState, now int64, q *apiv1.DebugQueryInfo) error {
+//
+// Release 0.40 (plan 47 §6.1): the session of an admin on a device of a user only in the limits of the debug grant
+// that this device accepted (grantConsent).
+func debugConsent(st DebugState, admin adminSession, now int64, q *apiv1.DebugQueryInfo) error {
+	if st.UntilMs <= now {
+		if in, err := grantConsent(st, admin, now, q); in {
+			return err
+		}
+	}
 	switch {
 	case st.UntilMs > now:
 		if !slices.Contains(st.Scopes, q.GetScope()) {

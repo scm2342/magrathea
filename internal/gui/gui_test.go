@@ -26,6 +26,7 @@ import (
 )
 
 type fake struct {
+	debug       *localv1.GetDebugResponse        // LocalDebug (release 0.40: the debug grant)
 	backupRuns  int                              // RunBackup (plan 44)
 	connected   []bool                           // the calls of SetConnected (release 0.33)
 	forgetOK    bool                             // Forget: a node takes the self-revocation (release 0.33)

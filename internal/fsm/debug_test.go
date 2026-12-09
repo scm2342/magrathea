@@ -151,6 +151,6 @@ func TestDebugMode(t *testing.T) {
 	}
 	wantReject(t, n.apply(n.changeSet(n.owner, ops(&raftv1.SetDebugSession{DeviceId: dev, UntilMs: n.now + 3600_000,
 		Scopes: []string{"state"}}), nil)), "only the user")
-	// Off is also only by the user.
-	wantReject(t, n.apply(n.changeSet(n.owner, ops(&raftv1.SetDebugSession{DeviceId: dev}), nil)), "only the user")
+	// Release 0.40 (plan 47 §6.1): an admin can end the session of a device of a user (the safe direction).
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(&raftv1.SetDebugSession{DeviceId: dev}), nil)))
 }

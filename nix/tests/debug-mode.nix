@@ -1,6 +1,9 @@
 # Release 0.17 (plans/29, questions 135, 143, 144, 146): the debug mode. The user of a device turns on a debug
 # session; a user with the role debugger reads the state and the logs of the device. A query without the role, without
 # a session, or for a scope that the session does not give, is refused; each query is in the audit log.
+# Release 0.40 (plan 47 §6.1, ADR-0077): the debug grant. The owner publishes it; the box accepts it; then the owner
+# starts a session on the box without its user, in the limits; the user ends it, and the pause refuses a new one; the
+# withdrawal.
 { magratheaModule, magrathea }:
 let
   common = {
@@ -150,6 +153,47 @@ in
             box.succeed("magrathea debug off")
             out = alice_fails("admin debug state box")
             assert "no open debug session" in out, out
+
+        with subtest("the debug grant: an admin starts a session in its limits"):
+            login(step_up=True)
+            out = alice("admin -yes document put -type debug-grant -title 'Help desk' -max-session 1h "
+                        "-scope state,network -pause 2h")
+            show("the debug grant", out)
+            out = alice_fails("admin -yes debug session -for 30m -scope state box on")
+            assert "did not accept the debug grant" in out, out
+            text = box.succeed("magrathea debug grant show -no-pager")
+            show("the grant on the box", text)
+            assert "at most 1 hour" in text and "did not accept" in text, text
+            out = box.succeed("echo yes | magrathea debug grant accept")
+            show("accept", out)
+            assert "Debug grant: \"Help desk\" version 1 accepted" in out, out
+            out = alice_fails("admin -yes debug session -for 2h -scope state box on")
+            assert "at most 1 hour" in out, out
+            alice("admin -yes debug session -for 30m -scope state box on")
+            state = alice("admin debug state box")
+            assert '"device_name": "box"' in state, state
+            out = alice_fails("admin debug logs box")
+            assert "scope logs" in out, out
+            status = box.succeed("magrathea debug status")
+            show("debug status with the session of the admin", status)
+            assert "started by the admin alice" in status, status
+            status = box.succeed("magrathea status 2>&1")
+            show("status on the box", status)
+            assert "Debug:       an admin started a debug session" in status, status
+
+        with subtest("the user ends the session of the admin: the pause, then the withdrawal"):
+            box.succeed("magrathea debug off")
+            out = alice_fails("admin debug state box")
+            assert "no open debug session" in out, out
+            out = alice_fails("admin -yes debug session -for 30m -scope state box on")
+            assert "ended a debug session" in out, out
+            assert "Pause: no session of an admin until" in box.succeed("magrathea debug status")
+            out = box.succeed("echo yes | magrathea debug grant withdraw")
+            show("withdraw", out)
+            assert "Debug grant:" not in out, out
+            listing = alice("admin consent list")
+            show("the documents", listing)
+            assert "Help desk" in listing, listing
     except Exception:
         diagnose()
         raise

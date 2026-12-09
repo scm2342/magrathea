@@ -192,10 +192,17 @@ Commands (Phase 1; each change is a change set, signed with the key of this devi
                                       the webhook of the network (an owner; high; release 0.33): the events
                                       as JSON with an HMAC of the secret; -events: the kinds (default: all)
   webhook show | webhook remove
-  document put -title <t> -text-file <file> [-id <doc>] [-type terms|announcement] [-target network|group:<g>]
-               [-required] [-grace <d>] [-valid <d>]
+  document put -title <t> -text-file <file> [-id <doc>] [-type terms|announcement|debug-grant]
+               [-target network|group:<g>] [-required] [-grace <d>] [-valid <d>]
+               [-max-session <d>] [-scope <s,…>] [-mcp] [-pause <d>]
                                       publish a document, or with -id its next version (the flags that you do
-                                      not give keep their values) (release 0.35; medium, required: high)
+                                      not give keep their values) (release 0.35; medium, required: high).
+                                      -type debug-grant (release 0.40; high, only owners): the limits of the
+                                      debug sessions of an admin on the devices that accept it: -max-session
+                                      (default 2h, at most 24h), -scope (default state,network), -mcp, -pause
+                                      after the end by the user (default 24h, 1h to 30 days), -valid (the end
+                                      of an acceptance, at most 365 days); the text file is optional (Magrathea
+                                      adds the text of the limits)
   document require [-grace <d>] <doc> on|off
   document retire <doc>
   document enforce <doc>              end the grace period at once: the devices that wait are restricted (critical)
@@ -276,7 +283,9 @@ Commands (Phase 1; each change is a change set, signed with the key of this devi
                                       a query of the open debug session of the device (the role debugger); the
                                       data comes from the device: untrusted, for diagnosis only
   debug session [-for 4h] [-scope state,network,logs,metrics] [-mcp] <device> on|off
-                                      the debug session of a device of a profile with -debug-permitted (medium)
+                                      the debug session of a device of a profile with -debug-permitted, or of a
+                                      device of a user in the limits of the debug grant that it accepted
+                                      (release 0.40) (medium); off: each device
   debug allowed on|off                debug sessions in the network (default on; on: high; off ends all sessions)
 
 Change sets (magrathea change …):
@@ -493,7 +502,7 @@ func adminLeaves() []adminLeaf {
 		{path: "debug network", setup: debugQuery},
 		{path: "debug logs", setup: debugQuery, values: map[string][]string{"level": {"debug", "info", "warn", "error"}}},
 		{path: "debug metrics", setup: debugQuery},
-		{path: "debug session", setup: noVerb(debugSession), words: onOff},
+		{path: "debug session", setup: noVerb(debugSession)}, // <device> on|off: no fixed words (the device is first)
 		{path: "debug allowed", setup: noVerb(debugAllowed), words: onOff},
 		{path: "device presence", setup: noVerb(devicePresence), words: onOff},
 	}

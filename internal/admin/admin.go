@@ -138,9 +138,41 @@ func (c *Client) LocalDebug(ctx context.Context) (*localv1.GetDebugResponse, err
 	return c.dev.Debug(ctx)
 }
 
-// SetLocalDebug turns the debug session of this device on or off, or changes the permanent MCP consent.
+// SetLocalDebug turns the debug session of this device on or off, or changes the permanent MCP consent. Off through
+// the agent socket is EndDebug (release 0.40: the action use; it also ends the session of an admin).
 func (c *Client) SetLocalDebug(ctx context.Context, req *localv1.SetDebugRequest) (*localv1.GetDebugResponse, error) {
+	if g, ok := c.dev.(grantDevice); ok && !req.GetOn() && req.GetMcpAlways() == "" && req.GetService() == "" {
+		return g.EndDebug(ctx)
+	}
 	return c.dev.SetDebug(ctx, req)
+}
+
+// grantDevice is the agent socket with the debug grant (release 0.40, plan 47 §6.1).
+type grantDevice interface {
+	ListGrants(ctx context.Context) ([]*localv1.LocalGrant, error)
+	SetGrant(ctx context.Context, id string, hash []byte, accept bool) (*localv1.GetDebugResponse, error)
+	EndDebug(ctx context.Context) (*localv1.GetDebugResponse, error)
+}
+
+// errNoGrant: the debug grant needs the agent socket.
+var errNoGrant = errors.New("admin: the debug grant needs the agent socket (magrathea debug grant)")
+
+// LocalGrants returns the debug grants of this device, checked by the agent (release 0.40).
+func (c *Client) LocalGrants(ctx context.Context) ([]*localv1.LocalGrant, error) {
+	g, ok := c.dev.(grantDevice)
+	if !ok {
+		return nil, errNoGrant
+	}
+	return g.ListGrants(ctx)
+}
+
+// SetLocalGrant accepts the version with the hash of a debug grant, or withdraws it (release 0.40).
+func (c *Client) SetLocalGrant(ctx context.Context, id string, hash []byte, accept bool) (*localv1.GetDebugResponse, error) {
+	g, ok := c.dev.(grantDevice)
+	if !ok {
+		return nil, errNoGrant
+	}
+	return g.SetGrant(ctx, id, hash, accept)
 }
 
 // New returns a client that acts through the device.

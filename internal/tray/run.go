@@ -29,6 +29,7 @@ type Backend interface {
 	SetExit(ctx context.Context, selection string) error
 	CloseAll(ctx context.Context) ([]string, error)
 	SetConnected(ctx context.Context, connected bool) error // release 0.33 (ADR-0066)
+	EndDebug(ctx context.Context) error                     // release 0.40 (plan 47 §6.1): "End now"
 }
 
 // UI is the display: the icon and the menu, and the notifications.
@@ -143,6 +144,13 @@ func Run(ctx context.Context, b Backend, ui UI, actions <-chan Action, o Options
 					_ = ui.Notify(Notification{"switch", "Magrathea: " + a.Kind, "The device did not " + a.Kind +
 						". Open Magrathea for the details.", "device"})
 				}
+			case "end-debug":
+				text := "The debug session ended. No admin can start a new one for the pause of the debug grant."
+				if err := b.EndDebug(ctx); err != nil {
+					logWarn(o.Log, "tray: end the debug session", err)
+					text = "The debug session did not end. Open Magrathea for the details."
+				}
+				_ = ui.Notify(Notification{"debug", "Magrathea: debug session", text, "device"})
 			case "reconnect":
 				closed, err := b.CloseAll(ctx)
 				text := "The tunnels are built again at the next packet."

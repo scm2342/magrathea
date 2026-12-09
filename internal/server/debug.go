@@ -10,11 +10,14 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"unicode/utf8"
 
 	"connectrpc.com/connect"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"github.com/scm2342/magrathea/internal/consent"
 	"github.com/scm2342/magrathea/internal/fsm"
 	"github.com/scm2342/magrathea/internal/ids"
 	"github.com/scm2342/magrathea/internal/textsafe"
@@ -101,14 +104,71 @@ func (s *Server) debugQueries(ctx context.Context, device string) ([]*apiv1.Debu
 	return out, rows.Err()
 }
 
-// debugUntil returns the end of the open debug session of a device (0: none).
-func (s *Server) debugUntil(ctx context.Context, device string) (int64, error) {
-	var until int64
-	err := s.cfg.State.QueryRowContext(ctx, `SELECT debug_until_ms FROM devices WHERE id = ?`, device).Scan(&until)
-	if errors.Is(err, sql.ErrNoRows) || until <= s.cfg.Now().UnixMilli() {
-		return 0, nil
+// debugSession fills the open debug session of a device into the long-poll (none: nothing): its end, and (release
+// 0.40, plan 47 §6.1) its scopes, the MCP flag, and the admin who started it under the debug grant.
+func (s *Server) debugSession(ctx context.Context, device string, resp *apiv1.WatchConfigResponse) error {
+	var until, adminMs int64
+	var scopes, admin string
+	var mcp bool
+	err := s.cfg.State.QueryRowContext(ctx, `SELECT d.debug_until_ms, d.debug_scopes, d.debug_mcp, coalesce(u.login, ''),
+		d.debug_admin_ms FROM devices d LEFT JOIN users u ON u.id = d.debug_admin_user_id WHERE d.id = ?`, device).
+		Scan(&until, &scopes, &mcp, &admin, &adminMs)
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && until <= s.cfg.Now().UnixMilli()) {
+		return nil
 	}
-	return until, err
+	if err != nil {
+		return err
+	}
+	resp.DebugUntilMs, resp.DebugMcp = until, mcp
+	if scopes != "" {
+		resp.DebugScopes = strings.Split(scopes, ",")
+	}
+	if admin != "" {
+		resp.DebugAdmin, resp.DebugAdminMs = admin, adminMs
+	}
+	return nil
+}
+
+// ListGrants returns the device grants of the device of the request (release 0.40, plan 47 §6.1); the agent checks
+// the hash and the text.
+func (a *agentService) ListGrants(ctx context.Context, _ *connect.Request[apiv1.ListGrantsRequest]) (*connect.Response[apiv1.ListGrantsResponse], error) {
+	id := deviceFrom(ctx).id
+	gs, err := fsm.DeviceGrants(ctx, a.s.cfg.State, id, a.s.cfg.Now().UnixMilli())
+	if err != nil {
+		return nil, err
+	}
+	var user sql.NullString
+	if err := a.s.cfg.State.QueryRowContext(ctx, `SELECT owner_user_id FROM devices WHERE id = ?`, id).Scan(&user); err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(&apiv1.ListGrantsResponse{Grants: gs, UserId: user.String}), nil
+}
+
+// RecordGrant submits the acceptance or the withdrawal of a device grant (RECORD_GRANT) that the device of the request
+// signed. The state machine checks the signature, the document and the end.
+func (a *agentService) RecordGrant(ctx context.Context, req *connect.Request[apiv1.RecordGrantRequest]) (*connect.Response[apiv1.RecordGrantResponse], error) {
+	s := a.s
+	id := deviceFrom(ctx).id
+	acc := &signv1.Acceptance{}
+	if err := proto.Unmarshal(req.Msg.GetAcceptance().GetBody(), acc); err != nil || acc.GetDeviceId() != id ||
+		acc.GetAccepter() != consent.AccepterDevice {
+		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("the acceptance is not a grant of this device"))
+	}
+	if wait := s.limits.debugSession.Allow(id, s.cfg.Now()); wait > 0 {
+		s.metrics.limited.WithLabelValues("debug").Inc()
+		return nil, tooMany(wait)
+	}
+	if err := s.submitNode(ctx, raftv1.CommandType_COMMAND_TYPE_RECORD_GRANT, &raftv1.RecordGrant{Acceptance: req.Msg.GetAcceptance()}); err != nil {
+		s.log.Info("grant refused", "device", id, "document", acc.GetDocumentId(), "error", err)
+		return nil, err
+	}
+	action := auditConsentAccept
+	if acc.GetAction() == "withdraw" {
+		action = auditConsentWithdraw
+	}
+	s.audit(ctx, id, action, acc.GetDocumentId(), map[string]any{"device": id, "accepter": consent.AccepterDevice,
+		"hash": fmt.Sprintf("%x", acc.GetHash()), "end_ms": acc.GetEndMs()})
+	return connect.NewResponse(&apiv1.RecordGrantResponse{}), nil
 }
 
 func (a *adminService) ListDebugSessions(ctx context.Context, _ *connect.Request[apiv1.ListDebugSessionsRequest]) (*connect.Response[apiv1.ListDebugSessionsResponse], error) {

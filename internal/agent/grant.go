@@ -1,0 +1,306 @@
+package agent
+
+// The debug grant (release 0.40, plan 47 §6.1, ADR-0077). The user accepts the debug grant of the network on this
+// device (the polkit action grant: the own password); the agent signs the acceptance with the device key and keeps the
+// grant (the hash and the limits) in agent.json. Then an owner or an admin can start a debug session on this device
+// without the user. The agent answers in such a session only in the limits of its own copy of the grant: the time from
+// the first sight of the session, the scopes, MCP, the pause after the user ended a session, and the end of the
+// grant. A node can not make the grant larger (ADR-0014).
+
+import (
+	"bytes"
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+
+	"connectrpc.com/connect"
+
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	"github.com/scm2342/magrathea/gen/magrathea/api/v1/apiv1connect"
+	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
+	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"github.com/scm2342/magrathea/internal/consent"
+	"github.com/scm2342/magrathea/internal/sign"
+)
+
+// DebugGrant is the debug grant that this device accepted (in agent.json).
+type DebugGrant struct {
+	DocumentID   string   `json:"document_id"`
+	Version      uint32   `json:"version"`
+	Hash         []byte   `json:"hash"`
+	Title        string   `json:"title"`
+	MaxSessionMs int64    `json:"max_session_ms"`
+	Scopes       []string `json:"scopes"`
+	MCP          bool     `json:"mcp,omitempty"`
+	PauseMs      int64    `json:"pause_ms"`
+	AcceptedMs   int64    `json:"accepted_ms"`      // the local clock
+	EndMs        int64    `json:"end_ms,omitempty"` // the end of the acceptance in the local clock (0: none)
+}
+
+// adminSession is the session of an admin in the state, from the last long-poll.
+type adminSession struct {
+	untilMs int64 // the end in the state (the clock of the node)
+	scopes  []string
+	mcp     bool
+	admin   string // the login of the admin
+	startMs int64  // the start in the state: the identity of the session
+}
+
+// limits returns the limits of the grant as a message.
+func (g *DebugGrant) limits() *signv1.DebugGrant {
+	return &signv1.DebugGrant{MaxSessionMs: g.MaxSessionMs, Scopes: g.Scopes, Mcp: g.MCP, PauseMs: g.PauseMs}
+}
+
+// adminUntil is the local end of the session of an admin that the agent answers at now (0: none): the session must be
+// the one of the last long-poll, not ended by the user, after the pause, in the time of the grant from its first
+// sight, and the grant must not have ended.
+func adminUntil(st DebugState, s adminSession, now int64) int64 {
+	g := st.Grant
+	switch {
+	case g == nil, s.startMs == 0, s.startMs != st.AdminMs, st.AdminMs == st.AdminEndedMs:
+		return 0
+	case g.EndMs > 0 && now >= g.EndMs, now < st.PauseUntilMs:
+		return 0
+	}
+	until := st.AdminSeenMs + g.MaxSessionMs
+	if g.EndMs > 0 {
+		until = min(until, g.EndMs)
+	}
+	if now >= until {
+		return 0
+	}
+	return until
+}
+
+// grantConsent checks a query in the session of an admin against the grant (the scopes of the grant and of the
+// session, MCP only when both permit it).
+func grantConsent(st DebugState, s adminSession, now int64, q *apiv1.DebugQueryInfo) (bool, error) {
+	if adminUntil(st, s, now) == 0 {
+		return false, nil
+	}
+	if !slices.Contains(st.Grant.Scopes, q.GetScope()) || !slices.Contains(s.scopes, q.GetScope()) {
+		return true, fmt.Errorf("the debug grant of this device does not give the scope %s", q.GetScope())
+	}
+	if q.GetOrigin() != "" && (!st.Grant.MCP || !s.mcp) {
+		return true, errors.New("the debug grant of this device does not permit the queries of MCP sessions")
+	}
+	return true, nil
+}
+
+// noteAdminSession records the first sight of a new session of an admin (its start in the state), so that its time
+// counts from then also after a restart of the agent. It reports whether the session is new.
+func (a *Agent) noteAdminSession(s adminSession) bool {
+	a.mu.Lock()
+	st := &a.state.Debug
+	if st.Grant == nil || s.startMs == 0 || s.startMs == st.AdminMs {
+		a.mu.Unlock()
+		return false
+	}
+	st.AdminMs, st.AdminSeenMs = s.startMs, a.opt.Now().UnixMilli()
+	a.mu.Unlock()
+	if err := a.saveState(); err != nil {
+		a.log.Warn("debug: save the start of the session of an admin", "error", err)
+	}
+	return true
+}
+
+// endAdminLocally ends the session of an admin on this device (the user ended it): the agent answers no more query
+// in it, and no new session for the pause of the grant. Before the report to the node (S-27).
+func (a *Agent) endAdminLocally() {
+	now := a.opt.Now().UnixMilli()
+	a.debug.mu.Lock()
+	s := a.debug.admin
+	a.debug.mu.Unlock()
+	a.mu.Lock()
+	st := &a.state.Debug
+	if adminUntil(*st, s, now) > 0 {
+		st.AdminEndedMs = st.AdminMs
+		st.PauseUntilMs = now + st.Grant.PauseMs
+	}
+	a.mu.Unlock()
+}
+
+// fetchGrants gets the debug grants of this device from a node and checks each one: the hash of the version over
+// the network of the manifest, and the text of the limits in the text (the user reads the limits that the agent
+// enforces).
+func (a *Agent) fetchGrants(ctx context.Context) ([]*apiv1.DeviceGrant, string, error) {
+	var resp *apiv1.ListGrantsResponse
+	c := a.newClient()
+	if err := c.agentCall(ctx, func(ctx context.Context, s apiv1connect.AgentServiceClient) error {
+		r, err := s.ListGrants(ctx, connect.NewRequest(&apiv1.ListGrantsRequest{}))
+		if err == nil {
+			resp = r.Msg
+		}
+		return err
+	}); err != nil {
+		return nil, "", err
+	}
+	netID := a.chain.Current().GetNetworkId()
+	for _, g := range resp.GetGrants() {
+		d := g.GetDocument()
+		if d.GetType() != consent.TypeDebugGrant || d.GetKind() != consent.KindGrant ||
+			!bytes.Equal(consent.DocumentHash(netID, d), d.GetHash()) {
+			return nil, "", fmt.Errorf("the server node gave a grant %s that does not match its hash", d.GetId())
+		}
+		if err := consent.CheckGrantText(d); err != nil {
+			return nil, "", err
+		}
+		if _, err := consent.NormalizeDebugGrant(d.GetDebugGrant()); err != nil {
+			return nil, "", fmt.Errorf("the grant %s: %v", d.GetId(), err)
+		}
+	}
+	return resp.GetGrants(), resp.GetUserId(), nil
+}
+
+// ListGrants returns the debug grants of this device with their texts (checked), and the acceptance of this agent.
+func (a *Agent) ListGrants(ctx context.Context) ([]*localv1.LocalGrant, error) {
+	gs, _, err := a.fetchGrants(ctx)
+	if err != nil {
+		return nil, err
+	}
+	a.mu.RLock()
+	own := a.state.Debug.Grant
+	a.mu.RUnlock()
+	var out []*localv1.LocalGrant
+	for _, g := range gs {
+		d := g.GetDocument()
+		lg := &localv1.LocalGrant{DocumentId: d.GetId(), Version: d.GetVersion(), Hash: d.GetHash(), Title: d.GetTitle(),
+			Text: d.GetText(), Limits: d.GetDebugGrant()}
+		if own != nil && own.DocumentID == d.GetId() && bytes.Equal(own.Hash, d.GetHash()) {
+			lg.AcceptedMs, lg.EndMs = own.AcceptedMs, own.EndMs
+		}
+		out = append(out, lg)
+	}
+	return out, nil
+}
+
+// SetGrant accepts the version of the debug grant with the hash (the version that the user read), or withdraws the
+// grant of this device. The withdrawal is local first: the agent answers no query of an admin from then on.
+func (a *Agent) SetGrant(ctx context.Context, m *localv1.SetGrantRequest) error {
+	a.mu.RLock()
+	st := a.state.Debug
+	a.mu.RUnlock()
+	gs, userID, err := a.fetchGrants(ctx)
+	if err != nil {
+		return err
+	}
+	// The node names the user of the device (state.UserDevice comes only with a renewal); the state machine checks it.
+	if userID == "" {
+		return errors.New("a debug grant is for a device of a user; a service device uses magrathea debug service on")
+	}
+	var doc *apiv1.Document
+	for _, g := range gs {
+		if g.GetDocument().GetId() == m.GetDocumentId() {
+			doc = g.GetDocument()
+		}
+	}
+	if !m.GetAccept() {
+		if st.Grant == nil || st.Grant.DocumentID != m.GetDocumentId() {
+			return fmt.Errorf("this device did not accept the debug grant %s", m.GetDocumentId())
+		}
+		a.endAdminLocally()
+		a.mu.Lock()
+		hash := a.state.Debug.Grant.Hash
+		a.state.Debug.Grant = nil
+		a.mu.Unlock()
+		if err := a.saveState(); err != nil {
+			return err
+		}
+		a.log.Info("debug: the grant is withdrawn on this device", "document", m.GetDocumentId())
+		if _, err := a.recordGrant(ctx, m.GetDocumentId(), hash, userID, "withdraw", 0); err != nil {
+			return fmt.Errorf("the grant is withdrawn on this device (it answers no session of an admin); the report to the "+
+				"node failed: %w", err)
+		}
+		return nil
+	}
+	if doc == nil {
+		return fmt.Errorf("no debug grant %s for this device", m.GetDocumentId())
+	}
+	if !bytes.Equal(doc.GetHash(), m.GetHash()) {
+		return errors.New("the debug grant has a new version: read it again (magrathea debug grant show)")
+	}
+	now := a.opt.Now().UnixMilli()
+	var localEnd int64
+	if v := doc.GetAcceptValidMs(); v > 0 {
+		localEnd = now + v
+	}
+	if _, err := a.recordGrant(ctx, doc.GetId(), doc.GetHash(), userID, "accept", doc.GetAcceptValidMs()); err != nil {
+		return err
+	}
+	l := doc.GetDebugGrant()
+	a.mu.Lock()
+	a.state.Debug.Grant = &DebugGrant{DocumentID: doc.GetId(), Version: doc.GetVersion(), Hash: doc.GetHash(),
+		Title: doc.GetTitle(), MaxSessionMs: l.GetMaxSessionMs(), Scopes: l.GetScopes(), MCP: l.GetMcp(),
+		PauseMs: l.GetPauseMs(), AcceptedMs: now, EndMs: localEnd}
+	a.mu.Unlock()
+	a.log.Info("debug: the grant is accepted on this device", "document", doc.GetId(), "version", doc.GetVersion())
+	return a.saveState()
+}
+
+// signedTime is the time of a signed record in the clock of the node, after the last one.
+func (a *Agent) signedTime(last int64) int64 {
+	return max(a.opt.Now().Add(a.clock.Offset()).UnixMilli(), last+1)
+}
+
+// recordGrant signs the acceptance (with the end after validMs; 0: none) or the withdrawal with the device key and
+// sends it to a node (RECORD_GRANT). It returns the signed time.
+func (a *Agent) recordGrant(ctx context.Context, docID string, hash []byte, userID, action string, validMs int64) (int64, error) {
+	a.mu.Lock()
+	t := a.signedTime(a.state.Debug.GrantTimeMs)
+	a.state.Debug.GrantTimeMs = t
+	a.mu.Unlock()
+	var end int64
+	if action == "accept" && validMs > 0 {
+		end = t + validMs
+	}
+	acc := &signv1.Acceptance{Version: 1, NetworkId: a.chain.Current().GetNetworkId(), DocumentId: docID, Hash: hash,
+		UserId: userID, DeviceId: a.state.DeviceID, TimeMs: t, Action: action, Accepter: consent.AccepterDevice, EndMs: end}
+	signed, err := sign.SignMessage(sign.PurposeConsent, acc, a.signer())
+	if err != nil {
+		return 0, err
+	}
+	c := a.newClient()
+	return t, c.agentCall(ctx, func(ctx context.Context, s apiv1connect.AgentServiceClient) error {
+		_, err := s.RecordGrant(ctx, connect.NewRequest(&apiv1.RecordGrantRequest{Acceptance: signed}))
+		return err
+	})
+}
+
+func (l *localService) ListGrants(ctx context.Context, _ *connect.Request[localv1.ListGrantsRequest]) (*connect.Response[localv1.ListGrantsResponse], error) {
+	if _, err := peer(ctx); err != nil {
+		return nil, err
+	}
+	gs, err := l.a.ListGrants(ctx)
+	if err != nil {
+		return nil, connect.NewError(connect.CodeUnavailable, err)
+	}
+	return connect.NewResponse(&localv1.ListGrantsResponse{Grants: gs}), nil
+}
+
+func (l *localService) SetGrant(ctx context.Context, req *connect.Request[localv1.SetGrantRequest]) (*connect.Response[localv1.SetGrantResponse], error) {
+	p, err := peer(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if err := l.a.SetGrant(ctx, req.Msg); err != nil {
+		return nil, connect.NewError(connect.CodeFailedPrecondition, err)
+	}
+	l.a.log.Info("debug grant through the agent socket", "caller", p, "document", req.Msg.GetDocumentId(),
+		"accept", req.Msg.GetAccept())
+	return connect.NewResponse(&localv1.SetGrantResponse{Debug: l.a.DebugStatus()}), nil
+}
+
+// EndDebug ends the debug session of this device (the session of the user or of an admin): the safe direction, thus
+// the action use (plan 47 §6.1). The pause of the grant starts.
+func (l *localService) EndDebug(ctx context.Context, _ *connect.Request[localv1.EndDebugRequest]) (*connect.Response[localv1.EndDebugResponse], error) {
+	p, err := peer(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if err := l.a.SetDebug(ctx, &localv1.SetDebugRequest{}); err != nil {
+		return nil, connect.NewError(connect.CodeFailedPrecondition, err)
+	}
+	l.a.log.Info("debug session ended through the agent socket", "caller", p)
+	return connect.NewResponse(&localv1.EndDebugResponse{Debug: l.a.DebugStatus()}), nil
+}

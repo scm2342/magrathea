@@ -122,6 +122,13 @@ fun HomeTab(app: MagratheaApp, model: AppModel) {
                 Text("Read and accept: the tab Settings, Documents.")
             }
         }
+        // Release 0.40 (plan 47 §6.1): a session of an admin under the debug grant; the tab Settings, Debug mode ends it.
+        s?.let { Mobile.debugNotices(it.toString()) }?.takeIf { it.isNotEmpty() }?.let { notices ->
+            WarningCard("Debug session") {
+                notices.lines().forEach { Text(it) }
+                Text("End it: the tab Settings, Debug mode, End now.")
+            }
+        }
         // Release 0.28: the idle limit and the confirmation limit (a login of the owner on this device).
         s?.let { Mobile.idleNotices(it.toString()) }?.takeIf { it.isNotEmpty() }?.let { notices ->
             WarningCard("Confirm this device") {

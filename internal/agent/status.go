@@ -34,6 +34,13 @@ func (a *Agent) Status() *localv1.GetStatusResponse {
 	out.DisconnectPermitted = a.opt.Switcher != nil && a.disconnectPermitted()
 	// Release 0.35 (plan 47 §4.3): the documents of the bundle.
 	consent.SetDocuments(out, a.currentBundle().GetDocuments())
+	// Release 0.40 (plan 47 §6.1): a session of an admin under the debug grant (no name: the lock screen).
+	a.mu.RLock()
+	dst := a.state.Debug
+	a.mu.RUnlock()
+	a.debug.mu.Lock()
+	out.DebugAdminUntilMs = adminUntil(dst, a.debug.admin, a.opt.Now().UnixMilli())
+	a.debug.mu.Unlock()
 	out.Dns = &localv1.LocalDNS{Mode: zone.ModeOff, Reason: "no dns.json in the current generation"}
 	if f := a.dnsCurrent(); f != nil {
 		out.Dns.Mode, out.Dns.Reason = f.Mode, f.Reason

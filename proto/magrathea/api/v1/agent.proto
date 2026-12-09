@@ -17,7 +17,31 @@ service AgentService {
   rpc ReportStatus(ReportStatusRequest) returns (ReportStatusResponse);
   // The debug mode (release 0.17, plans/29): the session of the device, and the answers to the queries.
   rpc ReportDebug(ReportDebugRequest) returns (ReportDebugResponse);
+  // Release 0.40 (plan 47 §6.1): the device grants of this device (the current versions with the limits), and the
+  // acceptance or the withdrawal that the device signed.
+  rpc ListGrants(ListGrantsRequest) returns (ListGrantsResponse);
+  rpc RecordGrant(RecordGrantRequest) returns (RecordGrantResponse);
 }
+
+message ListGrantsRequest {}
+
+message ListGrantsResponse {
+  repeated DeviceGrant grants = 1;
+  string user_id = 2; // the user of the device (the accepter of the signed acceptance; the state machine checks it)
+}
+
+// DeviceGrant is a grant document that applies to the device, in its current version.
+message DeviceGrant {
+  Document document = 1; // with the text, the limits and the hash
+  int64 accepted_ms = 2; // the acceptance of this version by the device (0: none, or withdrawn)
+  int64 end_ms = 3; // the end of the acceptance (0: none)
+}
+
+message RecordGrantRequest {
+  magrathea.sign.v1.Signed acceptance = 1; // purpose "consent", accepter "device"
+}
+
+message RecordGrantResponse {}
 
 message WatchConfigRequest {
   uint64 known_version = 1;
@@ -45,6 +69,12 @@ message WatchConfigResponse {
   int64 debug_until_ms = 5;
   // The device reports the paths of its tunnels with its next long-poll (release 0.25, plan 34, ADR-0056).
   bool path_reports = 6;
+  // Release 0.40 (plan 47 §6.1): the scopes and the MCP flag of the session in the state, and the admin who started
+  // it (the login; empty: the device or an earlier release) with its start in the clock of the state.
+  repeated string debug_scopes = 7;
+  bool debug_mcp = 8;
+  string debug_admin = 9;
+  int64 debug_admin_ms = 10;
 }
 
 message DebugQueryInfo {

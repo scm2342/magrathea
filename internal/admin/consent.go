@@ -47,7 +47,7 @@ func (c *Client) Document(ctx context.Context, id string, hash []byte) (*apiv1.D
 	if err != nil {
 		return nil, err
 	}
-	want := consent.Hash(c.networkID, d.GetId(), d.GetKind(), d.GetType(), d.GetTitle(), d.GetText(), d.GetVersion())
+	want := consent.DocumentHash(c.networkID, d)
 	if d.GetId() != id || !bytes.Equal(want, d.GetHash()) || (len(hash) > 0 && !bytes.Equal(hash, want)) {
 		return nil, errors.New("the server node gave a document that does not match its hash")
 	}

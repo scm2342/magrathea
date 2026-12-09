@@ -110,8 +110,9 @@ func (c *changeSet) requireConsentFeature(ctx context.Context, what string) erro
 	return nil
 }
 
-// putDocument publishes a document or its next version (operation 78): owner or admin. A new title or text makes a
-// new version; the other fields only change the document.
+// putDocument publishes a document or its next version (operation 78): owner or admin. A new title, text or limits
+// make a new version; the other fields only change the document. A debug grant (release 0.40, plan 47 §6.1): only
+// owners, the kind grant, the limits, and the text of the limits after the own text of the admin.
 func (c *changeSet) putDocument(ctx context.Context, o *raftv1.PutDocument) error {
 	if err := c.require(rolesAdmin, "PutDocument"); err != nil {
 		return err
@@ -119,13 +120,31 @@ func (c *changeSet) putDocument(ctx context.Context, o *raftv1.PutDocument) erro
 	if !ids.Valid(ids.Document, o.GetDocumentId()) {
 		return reject("PutDocument: document ID %q", o.GetDocumentId())
 	}
-	if !documentTypes[o.GetType()] {
-		return reject("PutDocument: type %q (terms or announcement)", o.GetType())
+	grant := o.GetType() == consent.TypeDebugGrant
+	if !documentTypes[o.GetType()] && !grant {
+		return reject("PutDocument: type %q (terms, announcement or debug-grant)", o.GetType())
+	}
+	kind, text := DocumentKindAcknowledgement, o.GetText()
+	var generator uint32
+	var limits *signv1.DebugGrant
+	if grant {
+		var err error
+		if limits, err = c.grantLimits(ctx, o); err != nil {
+			return err
+		}
+		if text != "" {
+			if err := CheckDocumentText("PutDocument: the text", text, MaxDocumentText, true); err != nil {
+				return err
+			}
+		}
+		kind, generator, text = consent.KindGrant, consent.DebugGrantGenerator, consent.GrantText(text, limits)
+	} else if o.GetDebugGrant() != nil {
+		return reject("PutDocument: limits of a debug grant in a document of the type %s", o.GetType())
 	}
 	if err := CheckDocumentText("PutDocument: the title", o.GetTitle(), MaxDocumentTitle, false); err != nil {
 		return err
 	}
-	if err := CheckDocumentText("PutDocument: the text", o.GetText(), MaxDocumentText, true); err != nil {
+	if err := CheckDocumentText("PutDocument: the text", text, MaxDocumentText, true); err != nil {
 		return err
 	}
 	if err := c.checkDocumentTarget(ctx, o.GetTarget()); err != nil {
@@ -143,6 +162,8 @@ func (c *changeSet) putDocument(ctx context.Context, o *raftv1.PutDocument) erro
 			return err
 		}
 	}
+	v := &raftv1.DocumentVersion{NetworkId: c.net.id, DocumentId: o.GetDocumentId(), Kind: kind, Type: o.GetType(),
+		Title: o.GetTitle(), Text: text, Generator: generator, DebugGrant: limits}
 	var typ string
 	var version uint32
 	var retired sql.NullInt64
@@ -160,10 +181,11 @@ func (c *changeSet) putDocument(ctx context.Context, o *raftv1.PutDocument) erro
 		}
 		if err := c.exec(ctx, `INSERT INTO documents (id, network_id, kind, type, target, required, grace_ms, accept_valid_ms,
 			version, created_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?)`, o.GetDocumentId(), c.net.id,
-			DocumentKindAcknowledgement, o.GetType(), o.GetTarget(), o.GetRequired(), grace, o.GetAcceptValidMs(), c.now); err != nil {
+			kind, o.GetType(), o.GetTarget(), o.GetRequired(), grace, o.GetAcceptValidMs(), c.now); err != nil {
 			return err
 		}
-		return c.addVersion(ctx, o, 1)
+		v.Version = 1
+		return c.addVersion(ctx, v)
 	case err != nil:
 		return err
 	case retired.Valid:
@@ -175,24 +197,51 @@ func (c *changeSet) putDocument(ctx context.Context, o *raftv1.PutDocument) erro
 		o.GetTarget(), o.GetRequired(), grace, o.GetAcceptValidMs(), o.GetDocumentId()); err != nil {
 		return err
 	}
-	var title, text string
-	if err := c.tx.QueryRowContext(ctx, `SELECT title, text FROM document_versions WHERE document_id = ? AND version = ?`,
-		o.GetDocumentId(), version).Scan(&title, &text); err != nil {
+	var title, oldText string
+	var raw []byte
+	if err := c.tx.QueryRowContext(ctx, `SELECT title, text, limits FROM document_versions WHERE document_id = ? AND version = ?`,
+		o.GetDocumentId(), version).Scan(&title, &oldText, &raw); err != nil {
 		return err
 	}
-	if title == o.GetTitle() && text == o.GetText() {
+	oldLimits, err := unmarshalLimits(raw)
+	if err != nil {
+		return err
+	}
+	if title == o.GetTitle() && oldText == text && proto.Equal(oldLimits, limits) {
 		return nil // no new version: the users do not accept again
 	}
 	if err := c.exec(ctx, `UPDATE documents SET version = ? WHERE id = ?`, version+1, o.GetDocumentId()); err != nil {
 		return err
 	}
-	return c.addVersion(ctx, o, version+1)
+	v.Version = version + 1
+	return c.addVersion(ctx, v)
 }
 
-func (c *changeSet) addVersion(ctx context.Context, o *raftv1.PutDocument, version uint32) error {
-	h := DocumentHash(c.net.id, o.GetDocumentId(), DocumentKindAcknowledgement, o.GetType(), o.GetTitle(), o.GetText(), version)
-	return c.exec(ctx, `INSERT INTO document_versions (document_id, version, hash, title, text, published_ms)
-		VALUES (?, ?, ?, ?, ?, ?)`, o.GetDocumentId(), version, h, o.GetTitle(), o.GetText(), c.now)
+// addVersion stores the version v with its hash (plan 47 §3.3); a grant also with its limits and the generator.
+func (c *changeSet) addVersion(ctx context.Context, v *raftv1.DocumentVersion) error {
+	limits, err := marshalLimits(v.GetDebugGrant())
+	if err != nil {
+		return err
+	}
+	if limits == nil {
+		return c.exec(ctx, `INSERT INTO document_versions (document_id, version, hash, title, text, published_ms)
+			VALUES (?, ?, ?, ?, ?, ?)`, v.GetDocumentId(), v.GetVersion(), consent.HashVersion(v), v.GetTitle(), v.GetText(), c.now)
+	}
+	return c.exec(ctx, `INSERT INTO document_versions (document_id, version, hash, title, text, published_ms, limits, generator)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, v.GetDocumentId(), v.GetVersion(), consent.HashVersion(v), v.GetTitle(), v.GetText(),
+		c.now, limits, v.GetGenerator())
+}
+
+// grantOperation refuses an operation of the gate on a grant: a grant is never required (plan 47 §6.1).
+func (c *changeSet) grantOperation(ctx context.Context, what, id string) error {
+	kind, err := documentKind(ctx, c.tx, id)
+	if err != nil {
+		return err
+	}
+	if kind == consent.KindGrant {
+		return reject("%s: document %s is a grant: a grant is never required", what, id)
+	}
+	return nil
 }
 
 // liveDocument checks that the document exists and is not retired.
@@ -217,6 +266,9 @@ func (c *changeSet) setDocumentRequired(ctx context.Context, o *raftv1.SetDocume
 		return err
 	}
 	if err := c.liveDocument(ctx, "SetDocumentRequired", o.GetDocumentId()); err != nil {
+		return err
+	}
+	if err := c.grantOperation(ctx, "SetDocumentRequired", o.GetDocumentId()); err != nil {
 		return err
 	}
 	grace, err := documentGrace("SetDocumentRequired", o.GetGraceMs())
@@ -247,6 +299,18 @@ func (c *changeSet) retireDocument(ctx context.Context, o *raftv1.RetireDocument
 	if err := c.liveDocument(ctx, "RetireDocument", o.GetDocumentId()); err != nil {
 		return err
 	}
+	kind, err := documentKind(ctx, c.tx, o.GetDocumentId())
+	if err != nil {
+		return err
+	}
+	if kind == consent.KindGrant { // plan 47 §3.5: only owners; the sessions of the admins under it end
+		if err := c.require(rolesRBAC, "RetireDocument of a grant"); err != nil {
+			return err
+		}
+		if err := endAdminSessions(ctx, c.tx, c.net.id); err != nil {
+			return err
+		}
+	}
 	if err := c.exec(ctx, `UPDATE documents SET retired_ms = ?, required = 0 WHERE id = ?`, c.now, o.GetDocumentId()); err != nil {
 		return err
 	}
@@ -260,6 +324,9 @@ func (c *changeSet) enforceDocument(ctx context.Context, o *raftv1.EnforceDocume
 		return err
 	}
 	if err := c.liveDocument(ctx, "EnforceDocument", o.GetDocumentId()); err != nil {
+		return err
+	}
+	if err := c.grantOperation(ctx, "EnforceDocument", o.GetDocumentId()); err != nil {
 		return err
 	}
 	var required bool
@@ -340,7 +407,7 @@ func documentsOf(ctx context.Context, q querier, deviceID string, now int64, all
 	}
 	rows, err := q.QueryContext(ctx, `SELECT d.id, d.type, v.title, v.hash, d.required, d.grace_ms, d.accept_valid_ms,
 		v.published_ms, v.enforced_ms FROM documents d JOIN document_versions v ON v.document_id = d.id AND v.version = d.version
-		WHERE d.network_id = ? AND d.retired_ms IS NULL AND (d.target = 'network'
+		WHERE d.network_id = ? AND d.retired_ms IS NULL AND d.kind = 'acknowledgement' AND (d.target = 'network'
 			OR (d.target LIKE 'group:%' AND EXISTS (SELECT 1 FROM groups g WHERE g.network_id = d.network_id
 				AND g.deleted_ms IS NULL AND 'group:' || g.name = d.target
 				AND (EXISTS (SELECT 1 FROM user_groups ug WHERE ug.group_id = g.id AND ug.user_id = ?)
@@ -619,7 +686,8 @@ func DocumentByHash(ctx context.Context, q querier, id string, hash []byte) (*ap
 	d := &apiv1.Document{Id: id}
 	var retired sql.NullInt64
 	query := `SELECT d.type, d.kind, d.target, d.required, d.grace_ms, d.accept_valid_ms, d.retired_ms, v.version, v.hash,
-		v.title, v.text, v.published_ms FROM documents d JOIN document_versions v ON v.document_id = d.id WHERE d.id = ? AND `
+		v.title, v.text, v.published_ms, v.limits, v.generator FROM documents d JOIN document_versions v ON v.document_id = d.id
+		WHERE d.id = ? AND `
 	args := []any{id}
 	if len(hash) == 0 {
 		query += `v.version = d.version`
@@ -627,12 +695,17 @@ func DocumentByHash(ctx context.Context, q querier, id string, hash []byte) (*ap
 		query += `v.hash = ?`
 		args = append(args, hash)
 	}
+	var limits []byte
 	err := q.QueryRowContext(ctx, query, args...).Scan(&d.Type, &d.Kind, &d.Target, &d.Required, &d.GraceMs, &d.AcceptValidMs,
-		&retired, &d.Version, &d.Hash, &d.Title, &d.Text, &d.PublishedMs)
+		&retired, &d.Version, &d.Hash, &d.Title, &d.Text, &d.PublishedMs, &limits, &d.Generator)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNoDocument
 	}
+	if err != nil {
+		return nil, err
+	}
 	d.RetiredMs = retired.Int64
+	d.DebugGrant, err = unmarshalLimits(limits)
 	return d, err
 }
 
@@ -645,6 +718,15 @@ func (c *changeSet) documentRequired(op interface{ GetDocumentId() string }) boo
 	_ = c.tx.QueryRowContext(context.Background(), `SELECT required FROM documents WHERE id = ?`, op.GetDocumentId()).
 		Scan(&required)
 	return required
+}
+
+// documentGrant reports whether the operation (PutDocument or RetireDocument) is on a grant (the risk class).
+func (c *changeSet) documentGrant(op *raftv1.Operation) bool {
+	if p := op.GetPutDocument(); p != nil {
+		return p.GetType() == consent.TypeDebugGrant
+	}
+	kind, _ := documentKind(context.Background(), c.tx, op.GetRetireDocument().GetDocumentId())
+	return kind == consent.KindGrant
 }
 
 // OwnDocuments returns the documents of the device and its user at now, also the accepted ones (the frontends of
@@ -691,6 +773,13 @@ func DocumentSummaries(ctx context.Context, q querier, retired bool, now int64) 
 			return nil, err
 		}
 		sum := &apiv1.DocumentSummary{Document: d}
+		if d.GetKind() == consent.KindGrant { // a device grant: the devices that accepted it (none waits)
+			if sum.Accepted, err = grantAccepted(ctx, q, id, now); err != nil {
+				return nil, err
+			}
+			out = append(out, sum)
+			continue
+		}
 		for _, st := range accepters[id] {
 			switch {
 			case st.accepted:

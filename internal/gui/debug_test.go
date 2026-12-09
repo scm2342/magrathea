@@ -2,6 +2,7 @@ package gui
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"net/url"
 	"strings"
@@ -10,9 +11,13 @@ import (
 
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
+	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 )
 
 func (f *fake) LocalDebug(context.Context) (*localv1.GetDebugResponse, error) {
+	if f.debug != nil {
+		return f.debug, nil
+	}
 	return &localv1.GetDebugResponse{UntilMs: f.now().Add(time.Hour).UnixMilli(), Scopes: []string{"logs", "state"},
 		Queries: []*localv1.LocalDebugQuery{{Scope: "logs", Debugger: "carol", Origin: "mcp: tool", TimeMs: f.now().UnixMilli(),
 			AnsweredMs: f.now().UnixMilli()}}}, nil
@@ -83,5 +88,47 @@ func TestDebugMode(t *testing.T) {
 	o := e.f.lastOp().GetSetDebugSession()
 	if o.GetDeviceId() != "dev_laptop" || o.GetUntilMs() != e.now.Add(2*time.Hour).UnixMilli() || strings.Join(o.GetScopes(), ",") != "metrics" {
 		t.Errorf("session: %v", o)
+	}
+}
+
+func (f *fake) LocalGrants(context.Context) ([]*localv1.LocalGrant, error) {
+	return []*localv1.LocalGrant{{DocumentId: "doc_1", Version: 2, Hash: []byte{0xab, 0xcd}, Title: "Help desk",
+		Text: "<b>not bold</b>\nWith this grant, …"}}, nil
+}
+
+func (f *fake) SetLocalGrant(_ context.Context, id string, hash []byte, accept bool) (*localv1.GetDebugResponse, error) {
+	f.record(fmt.Sprintf("grant %s %x %v", id, hash, accept))
+	return &localv1.GetDebugResponse{}, nil
+}
+
+// TestDebugGrantPage (release 0.40, plan 47 §6.1): the page shows the text of the grant as text (no HTML), accepts the
+// version with the hash of the page, and "This device" shows the session of an admin with "End now".
+func TestDebugGrantPage(t *testing.T) {
+	e := newEnv(t)
+	e.login()
+	body := e.req("GET", "/device/grant", nil, nil).Body.String()
+	for _, want := range []string{"Help desk", "&lt;b&gt;not bold&lt;/b&gt;", "abcd", "Accept version 2"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the page has no %q:\n%s", want, body)
+		}
+	}
+	if strings.Contains(body, "<b>not bold") {
+		t.Error("the text as HTML")
+	}
+	e.req("POST", "/device/grant", url.Values{"id": {"doc_1"}, "hash": {"abcd"}, "action": {"accept"}}, nil)
+	if !e.f.called("grant doc_1 abcd true") {
+		t.Errorf("no acceptance in %q", e.f.calls)
+	}
+	if w := e.req("POST", "/device/grant", url.Values{"id": {"doc_1"}, "hash": {"zz"}, "action": {"accept"}}, nil); w.Code != http.StatusBadRequest {
+		t.Errorf("a bad hash: %d", w.Code)
+	}
+	e.f.debug = &localv1.GetDebugResponse{AdminUntilMs: e.now.Add(time.Hour).UnixMilli(), Admin: "alice",
+		Grant: &localv1.LocalGrant{Title: "Help desk", Version: 2, Limits: &signv1.DebugGrant{MaxSessionMs: 3600_000,
+			Scopes: []string{"state"}, PauseMs: 86400_000}}}
+	body = e.req("GET", "/device", nil, nil).Body.String()
+	for _, want := range []string{"An admin (alice) started a debug session", "End now", "at most 1 hour, scopes state"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("This device has no %q", want)
+		}
 	}
 }

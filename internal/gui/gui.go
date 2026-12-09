@@ -78,6 +78,9 @@ type Backend interface {
 	// The debug mode (release 0.17): the session of this device, and the queries of a debugger.
 	LocalDebug(ctx context.Context) (*localv1.GetDebugResponse, error)
 	SetLocalDebug(ctx context.Context, req *localv1.SetDebugRequest) (*localv1.GetDebugResponse, error)
+	// The debug grant of this device (release 0.40, plan 47 §6.1).
+	LocalGrants(ctx context.Context) ([]*localv1.LocalGrant, error)
+	SetLocalGrant(ctx context.Context, id string, hash []byte, accept bool) (*localv1.GetDebugResponse, error)
 	DebugSessions(ctx context.Context) ([]*apiv1.DebugSessionInfo, error)
 	DebugQuery(ctx context.Context, device, scope, level, origin string, wait time.Duration) (*apiv1.GetDebugAnswerResponse, error)
 	// PrepareAddDevice prepares a single-use token for the own user (plans/20): the review, the approval mode, and

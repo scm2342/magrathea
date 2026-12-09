@@ -82,6 +82,7 @@ enum CommandType {
   COMMAND_TYPE_RECORD_BACKUP = 56; // release 0.37 (plan 44 §3.5, §3.9): an upload to a target, or the check of a second node
   COMMAND_TYPE_REQUEST_BACKUP = 57; // release 0.37 (plan 44 §3.5): admin backup run, for the leader
   COMMAND_TYPE_RECORD_CREDENTIAL_KEY = 58; // release 0.38 (ADR-0078, S-157): the public credential key in the state
+  COMMAND_TYPE_RECORD_GRANT = 59; // release 0.40 (plan 47 §6.1): the acceptance of a device grant, signed by the device
 }
 
 // A change set (plans/11, plans/16). Signed by the author (purpose "change-set").
@@ -680,6 +681,9 @@ message PutDocument {
   bool required = 6; // a missing acceptance starts the gate (§4.4)
   int64 grace_ms = 7; // the grace period of the gate: 1 to 90 days; 0: 7 days
   int64 accept_valid_ms = 8; // the end of an acceptance after its time (at most 3 years; 0: no end)
+  // Release 0.40 (plan 47 §6.1): the limits of the type debug-grant (the kind grant). The text is the own text of the
+  // admin (can be empty); the state machine adds the text of the limits after it.
+  magrathea.sign.v1.DebugGrant debug_grant = 9;
 }
 
 // SetDocumentRequired sets required and the grace period without a new version (plan 47 §3.3).
@@ -709,6 +713,7 @@ message DocumentVersion {
   string text = 6;
   uint32 version = 7;
   uint32 generator = 8; // the version of the generator of a generated text (0: the text of the admin)
+  magrathea.sign.v1.DebugGrant debug_grant = 9; // the limits of a debug grant (release 0.40)
 }
 
 // RecordConsent (the payload of RECORD_CONSENT, plan 47 §4.2): the acceptance that the device of the user signed, and
@@ -716,6 +721,13 @@ message DocumentVersion {
 message RecordConsent {
   magrathea.sign.v1.Signed acceptance = 1; // purpose "consent", body magrathea.sign.v1.Acceptance
   magrathea.sign.v1.Signed session = 2;
+}
+
+// RecordGrant (the payload of RECORD_GRANT, release 0.40, plan 47 §6.1): the acceptance or the withdrawal of a device
+// grant that the device signed (accepter "device") after the local authorization of its user. No session: the agent
+// enforces the grant, and the device key proves the device.
+message RecordGrant {
+  magrathea.sign.v1.Signed acceptance = 1; // purpose "consent", body magrathea.sign.v1.Acceptance
 }
 
 // ConsentStep (the payload of CONSENT_STEP, plan 47 §4.4): the gate at the time of a freshness statement of the voters.
