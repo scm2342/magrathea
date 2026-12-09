@@ -1627,10 +1627,11 @@ name A-10, B-01; the coverage of `device-approval` A-06, C-05). All findings are
 into 0.40 on `main` (§6). Decision by the agent (auto mode, SR-2026-12-09b), question 425. The report stays in
 `.cache/security-round/SR-2026-12-09b/`.
 
-- [ ] S-215 (medium, P-AUTHZ, A5): `PutDocument` with `required=false` turns a required attestation off at the risk
-  high and without the owner rule (`SetDocumentRequired` off and `RetireDocument` are critical, only owners), and does
-  not end the states of the roles. Fix: `PutDocument` of a required attestation with `required=false` has the risk
-  and the owner rule of `SetDocumentRequired` off, and ends the states. Tests: the risk, the owner rule, the states.
+- [x] S-215 (medium, P-AUTHZ, A5): `PutDocument` with `required=false` turns a required attestation off at the risk high
+  and without the owner rule (`SetDocumentRequired` off and `RetireDocument` are critical, only owners), and does not
+  end the states of the roles. Fix: `PutDocument` of a required attestation with `required=false` has the risk and the
+  owner rule of `SetDocumentRequired` off, and ends the states. Tests: the risk, the owner rule, the states. Done:
+  attestationOff in operationsRisk, ownerOperation and putDocument (clearRoleStates). Tests: TestS215PutDocumentOff.
 - [x] S-216 (medium, P-AUTHZ, A5): the owner rule (`ownerOperation`) reads the roles that act: the removal or the
   disabling of a pending or lapsed owner needs no second owner (S-148 again). Fix: `ownerOperation` reads `user_roles`
   (the roles that a user holds). Tests: a lapsed owner. Done: heldRoles in ownerOperation (SetUserRoles, SetUserState,

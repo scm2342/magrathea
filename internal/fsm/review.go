@@ -83,7 +83,11 @@ func ownerOperation(ctx context.Context, a *apply, networkID string, op *raftv1.
 		return v.CancelBackupTarget.GetId() == BackupRecipientsID, nil
 	// Plan 47 §3.5, §6.1: only owners approve a debug grant (else one admin writes the limits and then uses them).
 	case *raftv1.Operation_PutDocument:
-		return v.PutDocument.GetType() == consent.TypeDebugGrant, nil
+		if v.PutDocument.GetType() == consent.TypeDebugGrant {
+			return true, nil
+		}
+		// S-215 (SR-2026-12-09b): a required attestation without required is the attestation off.
+		return (&changeSet{apply: a}).attestationOff(v.PutDocument), nil
 	case *raftv1.Operation_RetireDocument:
 		kind, err := documentKind(ctx, a.tx, v.RetireDocument.GetDocumentId())
 		return kind == consent.KindGrant || kind == consent.KindAttestation, err
@@ -425,6 +429,9 @@ func (c *changeSet) operationsRisk(ops []*raftv1.Operation) Risk {
 			}
 			if rd := op.GetRetireDocument(); rd != nil && c.documentAttestation(rd.GetDocumentId()) {
 				r = RiskCritical // plan 47 §3.5: an attestation off: critical, only owners
+			}
+			if c.attestationOff(op.GetPutDocument()) {
+				r = RiskCritical // S-215: PutDocument without required on a required attestation is "off"
 			}
 		case *raftv1.Operation_ConfirmAccessEntry:
 			r = RiskHigh // plan 47 §7.2: high, only owners

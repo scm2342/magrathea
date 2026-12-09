@@ -250,6 +250,11 @@ func (c *changeSet) putDocument(ctx context.Context, o *raftv1.PutDocument) erro
 	case typ != o.GetType():
 		return reject("PutDocument: the type of document %s is %s", o.GetDocumentId(), typ)
 	}
+	if c.attestationOff(o) { // S-215: as SetDocumentRequired off: the states of the roles end
+		if err := clearRoleStates(ctx, c, o.GetDocumentId()); err != nil {
+			return err
+		}
+	}
 	if err := c.exec(ctx, `UPDATE documents SET target = ?, required = ?, grace_ms = ?, accept_valid_ms = ?, display_until_ms = ?,
 		own_text = ? WHERE id = ?`, o.GetTarget(), o.GetRequired(), grace, o.GetAcceptValidMs(), o.GetDisplayUntilMs(), own,
 		o.GetDocumentId()); err != nil {
@@ -845,6 +850,14 @@ func (c *changeSet) documentRequired(op interface{ GetDocumentId() string }) boo
 	_ = c.tx.QueryRowContext(context.Background(), `SELECT required FROM documents WHERE id = ?`, op.GetDocumentId()).
 		Scan(&required)
 	return required
+}
+
+// attestationOff reports whether the PutDocument turns a required attestation off (S-215).
+func (c *changeSet) attestationOff(p *raftv1.PutDocument) bool {
+	if p == nil || p.GetRequired() || c.apply == nil || c.tx == nil {
+		return false
+	}
+	return c.documentAttestation(p.GetDocumentId()) && c.documentRequired(p)
 }
 
 // documentAttestation reports whether the document is an attestation (plan 47 §7; the risk class).

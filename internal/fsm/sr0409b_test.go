@@ -70,3 +70,43 @@ func TestS222DebugQueryActingRole(t *testing.T) {
 	wantReject(t, n.apply(n.debugQuery(newID(t, ids.DebugQuery, n.f.now), n.owner.device, "state", "", sess)),
 		"not an active user with the role debugger")
 }
+
+// TestS215PutDocumentOff: PutDocument without required on a required attestation is the attestation off: critical,
+// only owners, and the states of the roles end.
+func TestS215PutDocumentOff(t *testing.T) {
+	n, _ := lapsedOwnerNet(t)
+	var id string
+	if err := n.db.QueryRow(`SELECT id FROM documents WHERE type = 'role'`).Scan(&id); err != nil {
+		t.Fatal(err)
+	}
+	off := ops(&raftv1.PutDocument{DocumentId: id, Type: consent.TypeRole, Title: "Owners", Text: "Keep the root key.",
+		Target: "role:owner"})
+	tx := mustTx(t, n.db)
+	if r := (&changeSet{net: &network{}, apply: &apply{tx: tx}}).operationsRisk(off); r != RiskCritical {
+		t.Errorf("the risk: %v", r)
+	}
+	if on, err := ownerOperation(ctx, &apply{tx: tx}, n.netID(), off[0]); err != nil || !on {
+		t.Errorf("only owners: %v %v", on, err)
+	}
+	_ = tx.Rollback()
+	// The states end (a role that four-eyes does not count: a lapsed owner can only block, plan 47 §7.1).
+	m := newAdminNet(t)
+	m.enableAll()
+	vera := m.addUser("vera", "viewer")
+	vid := newID(t, ids.Document, m.f.now)
+	put := func(required bool) []byte {
+		return m.changeSet(m.owner, ops(&raftv1.PutDocument{DocumentId: vid, Type: consent.TypeRole, Title: "Viewers",
+			Text: "Read only.", Target: "role:viewer", Required: required, GraceMs: 86400_000}), nil)
+	}
+	mustApply(t, m.apply(put(true)))
+	hour := int64(3600_000)
+	m.now = m.now - m.now%hour + 25*hour
+	mustApply(t, m.apply(m.consentStep(m.now)))
+	if r := m.actingRoles(vera); len(r) != 0 {
+		t.Fatalf("vera did not lapse: %v", r)
+	}
+	mustApply(t, m.apply(put(false)))
+	if r := m.actingRoles(vera); len(r) != 1 {
+		t.Fatalf("the states did not end: %v", r)
+	}
+}
