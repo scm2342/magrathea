@@ -880,16 +880,21 @@ func TestRecommendEachChange(t *testing.T) {
 	wantScreen(t, m, "Recommendation", "Two or more owners and admins")
 }
 
-// TestExitNode (plans/24, question 104): the view This device shows the exit node; x selects the next one: the
-// default, the offered exit nodes, off.
+// TestExitNode (plans/24, question 104): the view This device shows the exit node; e selects the next one: the
+// default, the offered exit nodes, off. x (reject in the lists) does not change it (question 430).
 func TestExitNode(t *testing.T) {
 	f := &fake{who: &apiv1.WhoAmIResponse{DeviceId: "dev_1"}, exit: &localv1.LocalExit{Mode: "default-on",
 		ExitNodes: []string{"eu-1", "us-1"}, Active: "eu-1"}}
 	m := start(t, f)
 	wantScreen(t, m, "EXIT NODE", "in use:   eu-1", "offered:  eu-1, us-1 (mode default-on, selection default)",
-		"x next exit node")
+		"e next exit node")
+	keys(t, m, "x")
+	if sel := f.exit.GetSelection(); sel != "" {
+		t.Fatalf("x changed the exit node: %q", sel)
+	}
+	wantScreen(t, m, "e selects the next exit node.")
 	for _, want := range []string{"eu-1", "us-1", "off", "default"} {
-		keys(t, m, "x")
+		keys(t, m, "e")
 		if sel := f.exit.GetSelection(); sel != map[string]string{"default": ""}[want] && sel != want {
 			t.Fatalf("after x: selection %q, want %q", sel, want)
 		}
@@ -898,7 +903,7 @@ func TestExitNode(t *testing.T) {
 	f.exit = &localv1.LocalExit{Mode: "required", ExitNodes: []string{"eu-1"}, Active: "eu-1", KillSwitch: true}
 	keys(t, m, "r")
 	wantScreen(t, m, "kill switch on")
-	keys(t, m, "x", "x")
+	keys(t, m, "e", "e")
 	if f.exit.GetSelection() == "off" {
 		t.Error("off in the mode required")
 	}
