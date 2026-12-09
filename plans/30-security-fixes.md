@@ -1649,9 +1649,10 @@ into 0.40 on `main` (§6). Decision by the agent (auto mode, SR-2026-12-09b), qu
   73 documents.required_ms (set at the requirement and at a new period of a review, review_period 0); lapseRoles counts
   from max(published, required_ms), lapseReviews from max(created, required_ms); SetDocumentRequired asks no device
   feature for an attestation (as PutDocument). Tests: TestS218RequiredLater.
-- [ ] S-219 (medium, P-AUTHZ, A1, A10): a proposer can set a new sealed client secret of an IdP (plan 43 §3.4 and the
+- [x] S-219 (medium, P-AUTHZ, A1, A10): a proposer can set a new sealed client secret of an IdP (plan 43 §3.4 and the
   docs say it can not). Fix: the state machine refuses a `PutIdp` of a proposer with a sealed secret (only
-  `keep_sealed`); `ConfigService.Propose` too. Tests: the scenario.
+  `keep_sealed`); `ConfigService.Propose` too. Tests: the scenario. Done: checkProposerProposal refuses a PutIdp with a
+  sealed secret (the state machine; ConfigService.Propose gets the refusal). Tests: TestS219ProposerNoSecret.
 - [ ] S-220 (medium, P-AUTHZ, A5): the attestation `device-approval` does not cover the approval of an access request,
   `ConfirmOidcDevice` and the promotion of an auto-restricted device (the CLI asks for a code there that nobody
   checks). Fix: the docs say what it covers; an approved access request makes a pending device when the attestation

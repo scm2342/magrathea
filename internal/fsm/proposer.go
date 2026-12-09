@@ -173,6 +173,16 @@ func checkProposerProposal(ctx context.Context, a *apply, in *csInput, p *raftv1
 	if in.doc == nil {
 		return reject("a change set of a proposer has a network document")
 	}
+	// S-219 (SR-2026-12-09b), plan 43 §3.4: only a human with a session gives a secret to the network; a proposer
+	// keeps the sealed value (keep_sealed).
+	for _, op := range in.cs.GetOperations() {
+		for _, cl := range op.GetPutIdp().GetClients() {
+			if len(cl.GetSealedSecret()) > 0 {
+				return reject("a proposer does not set a secret: the client %s of the IdP keeps its sealed value "+
+					"(magrathea config propose by a user with -secret)", cl.GetClientId())
+			}
+		}
+	}
 	for _, t := range in.cs.GetDocumentTypes() {
 		if !slices.Contains(in.proposerTypes, t) {
 			return reject("proposer: the object type %s is not a type of the proposer (%s)", t,

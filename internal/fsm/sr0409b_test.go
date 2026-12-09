@@ -7,6 +7,7 @@ import (
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/consent"
 	"github.com/scm2342/magrathea/internal/ids"
+	"github.com/scm2342/magrathea/internal/netdoc"
 )
 
 // The tests of the findings of SR-2026-12-09b (plan 30).
@@ -166,5 +167,37 @@ func TestS217ConfirmAlone(t *testing.T) {
 	// Another high change still needs the second approver (carol acts again).
 	if st := n.approveAll(ops(&raftv1.SetUserState{UserId: carol.user, State: "disabled"})); st != "proposed" {
 		t.Fatalf("four-eyes after the confirmation: %s", st)
+	}
+}
+
+// TestS219ProposerNoSecret: a proposer can not set a sealed secret (only keep_sealed, plan 43 §3.4).
+func TestS219ProposerNoSecret(t *testing.T) {
+	n := newAdminNet(t)
+	n.enableAll()
+	mustApply(t, n.apply(n.changeSetV2(n.owner, ops(&raftv1.SetUserState{UserId: n.owner.user, State: "active"}), v2{stepUp: true})))
+	id := newID(t, ids.Idp, n.f.now)
+	idp := func(c *raftv1.IdpClient) []*raftv1.Operation {
+		return ops(&raftv1.PutIdp{Id: id, Name: "corp", Issuer: "https://idp.example.com", KeyClaim: "sub",
+			LoginClaim: "preferred_username", Coupling: "account", Clients: []*raftv1.IdpClient{c}})
+	}
+	mustApply(t, n.apply(n.changeSetV2(n.owner, idp(&raftv1.IdpClient{Kind: "web", ClientId: "mg", Auth: "secret",
+		SealedSecret: []byte("sealed-by-the-owner")}), v2{stepUp: true})))
+	ci := n.newProposer("ci", netdoc.TypeIdps)
+	cur, err := ExportDocument(ctx, n.db, []string{netdoc.TypeIdps})
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc, err := netdoc.Write(cur)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, _ := n.proposerDoc(ci, ci.key, idp(&raftv1.IdpClient{Kind: "web", ClientId: "mg", Auth: "secret",
+		SealedSecret: []byte("sealed-by-the-proposer")}), doc)
+	wantReject(t, n.apply(data), "a proposer does not set a secret")
+	data, csID := n.proposerDoc(ci, ci.key, idp(&raftv1.IdpClient{Kind: "web", ClientId: "mg", Auth: "secret",
+		KeepSealed: true}), doc)
+	mustApply(t, n.apply(data))
+	if n.state(csID) != "proposed" {
+		t.Fatalf("keep_sealed: %s", n.state(csID))
 	}
 }
