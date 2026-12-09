@@ -1582,8 +1582,11 @@ minor release (§6). Decision by the agent (auto mode, SR-2026-12-09), question 
 - [ ] S-205 (low, P-ACC, A6): `ProposeChangeSet.replace` is not signed by the author, and a withdrawn proposal gets no
   audit record. Fix: backlog (the replace in the signed change set needs a new field); an audit event for the
   withdrawal.
-- [ ] S-206 (low, P-AUTHZ, A6): the rejection of a document proposal that is medium or high only by the deletion rule
-  needs no step-up. Fix: the risk of the rejection uses the stored review. Tests: fsm.
+- [x] S-206 (low, P-AUTHZ, A6): the rejection of a document proposal that is medium or high only by the deletion rule
+  needs no step-up. Fix: the risk of the rejection uses the stored review. Tests: fsm. Done (in the fix): no effect;
+  each operation that the deletion rule counts is medium by itself, so a rejection of medium needs the step-up
+  already; the rule changes only medium to high, and the rejection threshold is medium. Tests:
+  `TestRejectDocumentStepUp` (a regression test).
 - [ ] S-207 (low, P-I, A5): `keep_sealed` keeps the client secret when the issuer of the IdP changes. Fix: refused for
   another issuer. Tests: fsm.
 - [ ] S-208 (low, P-I, A6): the time of the acceptances of an access request is the time of the body, without a bound.
