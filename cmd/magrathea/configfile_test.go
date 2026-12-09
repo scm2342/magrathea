@@ -30,7 +30,6 @@ func TestWritePrivate(t *testing.T) {
 	}
 }
 
-
 // TestConfigTypesClean (S-209, SR-2026-12-09): the object types from a node go to the terminal without control
 // characters (a node could hide the lines of a plan).
 func TestConfigTypesClean(t *testing.T) {

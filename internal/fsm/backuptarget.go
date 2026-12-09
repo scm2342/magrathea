@@ -620,7 +620,7 @@ func applyBackupStep(ctx context.Context, a *apply) error {
 	if _, err := refreshGenerated(ctx, a.tx, net.id, now); err != nil {
 		return err
 	}
-		// A lowering of the approval requirements (plan 50 §4) uses the same time of the voters.
+	// A lowering of the approval requirements (plan 50 §4) uses the same time of the voters.
 	low, until, _, err := PendingLowering(ctx, a.tx, net.id)
 	if err != nil || low == nil || until > now {
 		return err

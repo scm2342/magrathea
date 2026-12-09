@@ -100,4 +100,3 @@ func TestConsentGatesClosed(t *testing.T) {
 	n.oldNode(featureDebugGrant)
 	wantReject(t, n.apply(n.grant(n.owner, n.owner.key, "doc_x", nil, "accept", n.now, 0)), "RECORD_GRANT needs release 0.40")
 }
-
