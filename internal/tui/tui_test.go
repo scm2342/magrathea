@@ -1098,7 +1098,7 @@ func (f *fake) CloseTunnel(_ context.Context, peer string, all bool) ([]string, 
 func TestCloseTunnelTUI(t *testing.T) {
 	f := &fake{who: &apiv1.WhoAmIResponse{DeviceId: "dev_1"}}
 	m := start(t, f)
-	wantScreen(t, m, "t close a tunnel")
+	wantScreen(t, m, "t reconnect a tunnel")
 	keys(t, m, "t", "laptop", "enter")
 	wantScreen(t, m, "Closed: laptop.bob. The tunnel is built again at the next packet.")
 	keys(t, m, "T")

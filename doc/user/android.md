@@ -142,7 +142,7 @@ and the fingerprint character by character.
   bootstrap certificate is expired too, the app says so: connect to the internet and try again, or join again.
 - The tab Network has "Reconnect" for the selected peer: the app closes the tunnel, and the next packet builds it
   again (for example to leave a relay when a direct path is possible; refer to
-  [Daily use](daily-use.md#close-a-tunnel)). Disconnect and Connect close all tunnels.
+  [Daily use](daily-use.md#reconnect-a-tunnel-magrathea-tunnel-close)). Disconnect and Connect close all tunnels.
 - The card "Confirm this device" on Home asks you to log in (the tab Settings, Account) after a
   long time without use or at the latest every 180 days (refer to [Daily use](daily-use.md#the-status-of-your-device)).
 

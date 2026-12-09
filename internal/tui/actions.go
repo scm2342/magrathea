@@ -690,7 +690,7 @@ func (m *model) closeTunnel(peer string, all bool) tea.Cmd {
 func (m *model) promptTunnel() tea.Cmd {
 	t := textinput.New()
 	t.Prompt = ""
-	m.prm = &prompt{label: "Close the tunnel to (a device name or an overlay address)", input: t,
+	m.prm = &prompt{label: "Reconnect the tunnel to (a device name or an overlay address)", input: t,
 		local: func(v string) tea.Cmd { return m.closeTunnel(strings.TrimSpace(v), false) }}
 	return m.prm.input.Focus()
 }

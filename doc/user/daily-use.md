@@ -27,10 +27,11 @@ limit, by default 30 days), or at the latest every 180 days (the confirmation li
 (`magrathea login`, or the login of the TUI, the web GUI or the app); the device continues at once, without a new
 join. Before the login, the device gets no new certificate, and its tunnels end when its certificate expires.
 
-### Close a tunnel
+### Reconnect a tunnel (`magrathea tunnel close`)
 
 A tunnel that started through a relay stays on the relay, also when a direct path is possible later (for example
-after a change of a firewall). Close it: the next packet builds it again, with a new choice of the path.
+after a change of a firewall). Reconnect it: the agent closes the tunnel, and the next packet builds it again, with
+a new choice of the path.
 
 ```sh
 magrathea tunnel close nas        # the tunnel to nas (a device name, a server node, or an overlay address)
@@ -39,10 +40,10 @@ magrathea status -peers           # the new path, after the next packet
 ```
 
 It needs root (sudo), the user of the agent, or the settings group (NixOS: `services.magrathea.agent.settingsUsers`),
-as `magrathea exit`. The TUI has the keys `t` (one tunnel) and `T` (all) in "This device"; the web GUI has
-"Reconnect" for each tunnel and "Reconnect all" on "This device"; the Android app has "Reconnect" in the tab
-Network (tap a peer). The agent writes each close into its log. It is a function of this device only: no change of
-the network, no review.
+as `magrathea exit`. The TUI has the keys `t` (reconnect a tunnel) and `T` (reconnect all) in "This device". The
+web GUI has "Reconnect" for each tunnel and "Reconnect all" on "This device". The Android app has "Reconnect" in the
+tab Network (tap a peer). The agent writes each close into its log. It is a function of this device only: no change
+of the network, no review.
 
 ## Connect and disconnect
 

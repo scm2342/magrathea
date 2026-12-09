@@ -740,8 +740,8 @@ func (m *model) keyChips() []chip {
 		if e := m.data.status.GetExit(); e != nil && len(e.GetExitNodes()) > 0 {
 			cs = append(cs, chip{"e", "next exit node"})
 		}
-		cs = append(cs, chip{"a", "add device"}, chip{"D", "debug mode"}, chip{"t", "close a tunnel"},
-			chip{"T", "close all"}, chip{"F", "forget network"}, chip{"j/k", "scroll"})
+		cs = append(cs, chip{"a", "add device"}, chip{"D", "debug mode"}, chip{"t", "reconnect a tunnel"},
+			chip{"T", "reconnect all"}, chip{"F", "forget network"}, chip{"j/k", "scroll"})
 	case m.active == tabPolicy && m.loggedIn():
 		cs = append(cs, chip{"e", "edit in $EDITOR"}, chip{"j/k", "scroll"})
 	case m.isList():
@@ -826,8 +826,8 @@ func (m *model) helpSections() []helpSection {
 			{"e", "select the next exit node: the default, each offered exit node, off"},
 			{"a", "add a device: a token for one new device of yours, as a QR code (w writes the join file)"},
 			{"D", "debug mode on (4 hours, all scopes; it asks first) or off: a debugger can read the state and the logs"},
-			{"t", "close the tunnel to a peer; the next packet builds it again"},
-			{"T", "close all tunnels (not the tunnels to the server nodes)"},
+			{"t", "reconnect a tunnel: close the tunnel to a peer; the next packet builds it again"},
+			{"T", "reconnect all tunnels (not the tunnels to the server nodes)"},
 			{"F", "forget the network: type its name to continue"},
 		}},
 		{"Devices", []tab{tabDevices, tabCerts}, []helpKey{

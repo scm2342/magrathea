@@ -58,8 +58,8 @@ example `[2 Devices]`).
   the current view first; `j`/`k` scroll it, `esc` closes it), `q` quits. The view Paths shows the live paths; the
   web GUI shows them on the page Topology. In Devices and Certificates, `s` changes the state filter: `current`
   (the default: without the revoked devices), `waiting`, `revoked` and `all`. The footer shows the number of the
-  hidden devices. In This device, `t` closes the tunnel to a peer and `T` all tunnels but the ones to the server
-  nodes (refer to [Daily use](user/daily-use.md#close-a-tunnel)); `C` connects or
+  hidden devices. In This device, `t` reconnects the tunnel to a peer and `T` all tunnels but the ones to the server
+  nodes (refer to [Daily use](user/daily-use.md#reconnect-a-tunnel-magrathea-tunnel-close)); `C` connects or
   disconnects the device, when the setting permits it (refer to
   [Daily use](user/daily-use.md#connect-and-disconnect)); `F` forgets the network (it asks for its name;
   [Daily use](user/daily-use.md#forget-network)). In Devices, `c`
