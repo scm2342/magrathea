@@ -9,6 +9,8 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -43,6 +45,9 @@ type command struct {
 	after func()
 }
 
+// usageCode is a result of the function of a command: exec prints the usage of the command and returns 2.
+const usageCode = -2
+
 func (c *command) sub(name string) *command {
 	for _, s := range c.subs {
 		if s.name == name {
@@ -52,10 +57,18 @@ func (c *command) sub(name string) *command {
 	return nil
 }
 
+// printUsage prints the usage of c. A usage text of a command below the second word (magrathea admin user remove)
+// is shortened to the lines of its words (scopedUsage), when it has such lines.
 func (c *command) printUsage(path string, w io.Writer) {
 	if c.usage != "" {
-		fmt.Fprint(w, c.usage)
-		if !strings.HasSuffix(c.usage, "\n") {
+		text := c.usage
+		if words := strings.Fields(path); len(words) > 2 {
+			if s := scopedUsage(c.usage, words[:2], words[2:]); s != "" {
+				text = s
+			}
+		}
+		fmt.Fprint(w, text)
+		if !strings.HasSuffix(text, "\n") {
 			fmt.Fprintln(w)
 		}
 		return
@@ -69,6 +82,121 @@ func (c *command) printUsage(path string, w io.Writer) {
 	fmt.Fprintf(w, "usage: %s %s\n", path, strings.Join(names, "|"))
 }
 
+// usageWord is a word of a command in a usage line (a|b: alternatives).
+var usageWord = regexp.MustCompile(`^[a-z][a-z0-9-]*(\|[a-z0-9-]+)*$`)
+
+// scopedUsage returns the first line of a usage text, the command lines that start with words (a line with an
+// indent of two spaces; "a|b" and "x | y" are alternatives), their continuation lines (a larger indent), and a
+// reference to the full text. Empty: no line starts with words.
+func scopedUsage(text string, base, words []string) string {
+	lines := strings.Split(text, "\n")
+	var out []string
+	keep := false
+	for _, l := range lines[1:] {
+		indent := len(l) - len(strings.TrimLeft(l, " "))
+		rest := strings.TrimSpace(l)
+		switch {
+		case rest == "" || indent == 0:
+			keep = false
+		case indent == 2:
+			keep = usageLineMatches(rest, words)
+		}
+		if keep && rest != "" {
+			out = append(out, l)
+		}
+	}
+	if len(out) == 0 {
+		return ""
+	}
+	return lines[0] + "\n" + strings.Join(out, "\n") + "\nAll commands: " + strings.Join(base, " ") + " -h\n"
+}
+
+// usageLineMatches reports whether a command line of a usage text starts with words.
+func usageLineMatches(line string, words []string) bool {
+	if i := strings.Index(line, "  "); i >= 0 {
+		line = line[:i]
+	}
+alternatives:
+	for _, alt := range strings.Split(line, " | ") {
+		f := strings.Fields(alt)
+		if len(f) < len(words) {
+			continue
+		}
+		for i, w := range words {
+			if !usageWord.MatchString(f[i]) || !slices.Contains(strings.Split(f[i], "|"), w) {
+				continue alternatives
+			}
+		}
+		return true
+	}
+	return false
+}
+
+// printHelp is the answer to -h: the usage of the command (or of the next command above it, below the root, with
+// a usage text) and its flags.
+func printHelp(chain []*command, path string, fs *flag.FlagSet, w io.Writer) {
+	var owner *command
+	for i := len(chain) - 1; i >= 0; i-- {
+		if i == 0 && len(chain) > 1 {
+			break // not the overview of all commands for a command
+		}
+		if c := chain[i]; c.usage != "" || i == len(chain)-1 && len(c.subs) > 0 {
+			owner = c
+			break
+		}
+	}
+	if owner != nil {
+		owner.printUsage(path, w)
+	} else {
+		fmt.Fprintf(w, "usage: %s [flags]\n", path)
+	}
+	n := 0
+	fs.VisitAll(func(*flag.Flag) { n++ })
+	if n == 0 {
+		return
+	}
+	fmt.Fprintln(w, "\nFlags:")
+	out := fs.Output()
+	fs.SetOutput(w)
+	fs.PrintDefaults()
+	fs.SetOutput(out)
+}
+
+// suggest returns the name of a subcommand of c that is near to word (a typo), or "".
+func (c *command) suggest(word string) string {
+	best, bestD := "", 3
+	for _, s := range c.subs {
+		if s.hidden {
+			continue
+		}
+		if d := editDistance(word, s.name); d < bestD {
+			best, bestD = s.name, d
+		}
+	}
+	return best
+}
+
+// editDistance is the Levenshtein distance of a and b.
+func editDistance(a, b string) int {
+	prev := make([]int, len(b)+1)
+	for j := range prev {
+		prev[j] = j
+	}
+	for i := 1; i <= len(a); i++ {
+		cur := make([]int, len(b)+1)
+		cur[0] = i
+		for j := 1; j <= len(b); j++ {
+			cost := 1
+			if a[i-1] == b[j-1] {
+				cost = 0
+			}
+			cur[j] = min(prev[j]+1, cur[j-1]+1, prev[j-1]+cost)
+		}
+		prev = cur
+	}
+	return prev[len(b)]
+}
+
 // exec parses the flags of c and of its subcommands (all before any work, so that a wrong flag or -h needs no
 // agent), then runs the function of each command of the chain, the subcommand last.
 func (c *command) exec(path string, args []string, x cmdIO) int {
@@ -77,6 +205,7 @@ func (c *command) exec(path string, args []string, x cmdIO) int {
 		run func() int
 	}
 	var chain []step
+	var cmds []*command
 	for cur := c; ; {
 		fs := flag.NewFlagSet(path, flag.ContinueOnError)
 		fs.SetOutput(x.stderr)
@@ -87,12 +216,19 @@ func (c *command) exec(path string, args []string, x cmdIO) int {
 		if cur.raw {
 			args = append([]string{"--"}, args...)
 		}
+		cmds = append(cmds, cur)
+		helpPath := path
+		// The help comes from exec (printHelp): -h prints it on stdout, a wrong flag on stderr.
+		fs.Usage = func() {}
 		if err := fs.Parse(args); err != nil {
 			if errors.Is(err, flag.ErrHelp) {
+				printHelp(cmds, helpPath, fs, x.stdout)
 				return 0
 			}
+			printHelp(cmds, helpPath, fs, x.stderr)
 			return 2
 		}
+		fs.Usage = func() { printHelp(cmds, helpPath, fs, fs.Output()) }
 		chain = append(chain, step{cur, run})
 		rest := fs.Args()
 		if len(cur.subs) == 0 || len(rest) == 0 {
@@ -101,7 +237,16 @@ func (c *command) exec(path string, args []string, x cmdIO) int {
 		sub := cur.sub(rest[0])
 		if sub == nil {
 			fmt.Fprintf(x.stderr, "%s: unknown command %q\n", path, rest[0])
-			cur.printUsage(path, x.stderr)
+			if s := cur.suggest(rest[0]); s != "" {
+				fmt.Fprintf(x.stderr, "Did you mean %q?\n", s)
+			}
+			var b strings.Builder
+			cur.printUsage(path, &b)
+			if strings.Count(b.String(), "\n") > 25 {
+				fmt.Fprintf(x.stderr, "All commands: %s -h\n", path)
+			} else {
+				fmt.Fprint(x.stderr, b.String())
+			}
 			return 2
 		}
 		if !sub.runs() {
@@ -116,6 +261,10 @@ func (c *command) exec(path string, args []string, x cmdIO) int {
 		code := next
 		if st.run != nil {
 			code = st.run()
+		}
+		if code == usageCode {
+			st.c.printUsage(path, x.stderr)
+			return 2
 		}
 		if code != next {
 			return code

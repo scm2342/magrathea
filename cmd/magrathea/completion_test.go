@@ -258,6 +258,75 @@ func TestExec(t *testing.T) {
 	}
 }
 
+// TestHelp: -h of each kind of command prints its usage and its flags on stdout with the exit code 0; help <command>
+// is the same; the usage of a command below the second word has only its lines.
+func TestHelp(t *testing.T) {
+	for _, c := range []struct {
+		args          []string
+		want, notWant []string
+	}{
+		{[]string{"admin", "-h"}, []string{"token create", "user remove <login>", "-yes"}, nil},
+		{[]string{"server", "-h"}, []string{"usage: magrathea server init|"}, nil},
+		{[]string{"admin", "user", "remove", "-h"}, []string{"user remove <login>", "All commands: magrathea admin -h"},
+			[]string{"token create", "user create"}},
+		{[]string{"help", "admin", "user", "remove"}, []string{"user remove <login>"}, []string{"token create"}},
+		{[]string{"help", "admin"}, []string{"token create", "-yes"}, nil},
+		{[]string{"help", "exit", "use"}, []string{"use <name>", "-socket"}, nil},
+		{[]string{"root", "sign", "-h"}, []string{"sign [-root-key <file>]", "-root-passphrase-file"}, []string{"pub -root-key"}},
+		{[]string{"change", "rollback", "-h"}, []string{"rollback <revision>"}, nil},
+		{[]string{"monitor", "logs", "-h"}, []string{"logs [-node <name>]", "-follow"}, []string{"top [-once]"}},
+		{[]string{"status", "-h"}, []string{"usage: magrathea status", "-peers"}, nil},
+		{[]string{"-version"}, []string{"magrathea " + Version}, nil},
+		{[]string{"--version"}, []string{"magrathea " + Version}, nil},
+	} {
+		var out, errb bytes.Buffer
+		code := run(c.args, &out, &errb)
+		if code != 0 || errb.Len() != 0 {
+			t.Errorf("%q: code %d, stderr %q", c.args, code, errb.String())
+		}
+		for _, w := range c.want {
+			if !strings.Contains(out.String(), w) {
+				t.Errorf("%q: no %q in %q", c.args, w, out.String())
+			}
+		}
+		for _, w := range c.notWant {
+			if strings.Contains(out.String(), w) {
+				t.Errorf("%q: %q in %q", c.args, w, out.String())
+			}
+		}
+	}
+}
+
+// TestUsageErrors: a command without its arguments prints only its lines of the usage; an unknown command gets a
+// suggestion for a close name.
+func TestUsageErrors(t *testing.T) {
+	for _, c := range []struct {
+		args          []string
+		want, notWant []string
+	}{
+		{[]string{"admin", "user"}, []string{"user remove <login>", "All commands: magrathea admin -h"}, []string{"token create"}},
+		{[]string{"statsu"}, []string{`unknown command "statsu"`, `Did you mean "status"?`, "All commands: magrathea -h"},
+			[]string{"Commands:"}},
+		{[]string{"admin", "uesr"}, []string{`Did you mean "user"?`}, []string{"token create"}},
+		{[]string{"completion", "tsch"}, []string{"usage: magrathea completion bash|zsh|fish"}, nil},
+	} {
+		var out, errb bytes.Buffer
+		if code := run(c.args, &out, &errb); code != 2 {
+			t.Errorf("%q: code %d", c.args, code)
+		}
+		for _, w := range c.want {
+			if !strings.Contains(errb.String(), w) {
+				t.Errorf("%q: no %q in %q", c.args, w, errb.String())
+			}
+		}
+		for _, w := range c.notWant {
+			if strings.Contains(errb.String(), w) {
+				t.Errorf("%q: %q in %q", c.args, w, errb.String())
+			}
+		}
+	}
+}
+
 // TestLeafWithSubcommand: a command with its own work and a subcommand (admin backup and admin backup recipients):
 // the word of the subcommand runs the subcommand, not the work of the command.
 func TestLeafWithSubcommand(t *testing.T) {
