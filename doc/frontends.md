@@ -298,8 +298,12 @@ there are no notifications.
   back; the list of the server nodes is old; the exit node is not reachable; proposals or new devices
   wait (admins, with a session). Off by default: a tunnel through a relay; the end of the session.
   Each notification comes once until its condition ends or its text changes; the confirmation and the documents
-  come again each day. A click opens the page. The page "Desktop" of the web GUI
-  (only from the tray) has a switch for each one; the switches are in `~/.config/magrathea/tray.json` of your user.
+  come again each day. The title says the event (for example "Magrathea: connection lost"). A new notification of
+  the same event replaces the old one ("connected again" replaces "connection lost"), and when a condition ends,
+  its notification closes. A lost connection and refused certificates have the urgency "critical". When the agent
+  does not answer, the text says how to start it; the error is in the log of the tray. A click opens the page.
+  The page "Desktop" of the web GUI (only from the tray) has a switch for each one; the switches are in
+  `~/.config/magrathea/tray.json` of your user.
   The "do not disturb" of the desktop applies too.
 - NetworkManager: the tray adds the VPN connection "Magrathea <network>" for your user and
   keeps it equal to the state of the agent; the menu of the desktop then switches the device ([Daily

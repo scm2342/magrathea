@@ -340,3 +340,34 @@ func TestShowWithoutChange(t *testing.T) {
 		t.Error("another icon: no change")
 	}
 }
+
+// TestNotificationIDs (U10): the bus keeps the ID of the last notification of each key: the next one of the key
+// replaces it, a close removes it, and the map of the clicks does not grow with replaced or closed IDs.
+func TestNotificationIDs(t *testing.T) {
+	b := &Bus{notified: map[uint32]string{}, keyIDs: map[string]uint32{}}
+	b.record(Notification{Key: "connection", Page: "device"}, 0, 7)
+	if b.replaces("connection") != 7 || b.notified[7] != "device" {
+		t.Fatalf("the first: %v %v", b.keyIDs, b.notified)
+	}
+	b.record(Notification{Key: "exit-action", Page: "device"}, 0, 8)
+	b.record(Notification{Key: "connection", Page: "account"}, 7, 9) // a server that gave a new ID
+	if _, ok := b.notified[7]; ok || b.notified[9] != "account" || b.replaces("connection") != 9 {
+		t.Errorf("replaced: %v %v", b.keyIDs, b.notified)
+	}
+	if id, ok := b.forget("connection"); !ok || id != 9 || b.replaces("connection") != 0 {
+		t.Errorf("forget: %d %v %v", id, ok, b.keyIDs)
+	}
+	if _, ok := b.notified[9]; ok {
+		t.Errorf("the click of a closed notification: %v", b.notified)
+	}
+	if _, ok := b.forget("connection"); ok {
+		t.Error("forget twice")
+	}
+	b.closed(8)
+	if len(b.notified) != 0 || len(b.keyIDs) != 0 {
+		t.Errorf("after NotificationClosed: %v %v", b.keyIDs, b.notified)
+	}
+	if h := notifyHints(Notification{Urgency: 2}); h["urgency"].Value() != byte(2) {
+		t.Errorf("the hints: %v", h)
+	}
+}

@@ -81,13 +81,21 @@ func Run(ctx context.Context, b Backend, ui UI, actions <-chan Action, o Options
 		}
 	}
 	go func() { // the status of the device
-		known := ""
+		known, lastErr := "", ""
 		for ctx.Err() == nil {
 			st, h, err := b.Watch(ctx, known, 60*time.Second)
 			poll := errors.Is(err, ErrNoWatch)
 			if poll { // an older agent
 				st, err = b.Status(ctx)
 				h = ""
+			}
+			// U05: the error goes to the log once for each change (the texts have a fixed sentence).
+			if err != nil && err.Error() != lastErr && connect.CodeOf(err) != connect.CodePermissionDenied && ctx.Err() == nil {
+				logWarn(o.Log, "tray: the agent does not answer", err)
+			}
+			lastErr = ""
+			if err != nil {
+				lastErr = err.Error()
 			}
 			mu.Lock()
 			if err != nil {
@@ -151,14 +159,16 @@ func Run(ctx context.Context, b Backend, ui UI, actions <-chan Action, o Options
 			case "exit":
 				if err := b.SetExit(ctx, a.Arg); err != nil {
 					logWarn(o.Log, "tray: the exit node", err)
-					_ = ui.Notify(Notification{"exit", "Magrathea: the exit node", "The exit node did not change. Open " +
-						"Magrathea for the details.", "device"})
+					// The key of an action result is not the key of a condition: the end of the condition closes only
+					// its own notification (U10).
+					_ = ui.Notify(Notification{Key: "exit-action", Title: "Magrathea: the exit node",
+						Body: "The exit node did not change. Open Magrathea for the details.", Page: "device", Urgency: 1})
 				}
 			case "connect", "disconnect":
 				if err := b.SetConnected(ctx, a.Kind == "connect"); err != nil {
 					logWarn(o.Log, "tray: "+a.Kind, err)
-					_ = ui.Notify(Notification{"switch", "Magrathea: " + a.Kind, "The device did not " + a.Kind +
-						". Open Magrathea for the details.", "device"})
+					_ = ui.Notify(Notification{Key: "switch", Title: "Magrathea: " + a.Kind, Body: "The device did not " +
+						a.Kind + ". Open Magrathea for the details.", Page: "device", Urgency: 1})
 				}
 			case "end-debug":
 				text := "The debug session ended. No admin can start a new one for the pause of the debug grant."
@@ -170,7 +180,8 @@ func Run(ctx context.Context, b Backend, ui UI, actions <-chan Action, o Options
 						text = "The debug session ended on this device; the server nodes did not get the report yet."
 					}
 				}
-				_ = ui.Notify(Notification{"debug", "Magrathea: debug session", text, "device"})
+				_ = ui.Notify(Notification{Key: "debug-action", Title: "Magrathea: debug session", Body: text, Page: "device",
+					Urgency: 1})
 			case "reconnect":
 				closed, err := b.CloseAll(ctx)
 				text := "The tunnels are built again at the next packet."
@@ -180,7 +191,8 @@ func Run(ctx context.Context, b Backend, ui UI, actions <-chan Action, o Options
 				} else if len(closed) == 0 {
 					text = "No tunnel to close (the tunnels to the server nodes stay)."
 				}
-				_ = ui.Notify(Notification{"reconnect", "Magrathea: reconnect", text, "device"})
+				_ = ui.Notify(Notification{Key: "reconnect", Title: "Magrathea: reconnect", Body: text, Page: "device",
+					Urgency: 1})
 			}
 			continue
 		}
