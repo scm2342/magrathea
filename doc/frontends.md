@@ -46,9 +46,11 @@ then the inactive tabs show only their numbers, and the tables cut the last colu
   with the number of pending devices and of the proposals that wait for you. Devices has the column SEEN (which
   devices are connected).
 - Without a session, the TUI asks for the password and the TOTP code (`ctrl+r`: a recovery code).
-- Keys: `1` … `9`, `0` or `tab` select a view, `j`/`k` move, `/` filters, `r` refreshes (else every 5 seconds),
-  `?` shows the help, `q` stops. In Devices and Certificates, `s` changes the state filter: `current` (the default:
-  without the revoked devices), `waiting`, `revoked` and `all`. The footer shows the number of the
+- Keys: `1` … `9`, `0` or `tab` select a view, `j`/`k` move, `/` filters, `r` refreshes (else at the interval of
+  `-interval`, default 5 seconds; with `-interval 0`, only `r` and the actions refresh), `?` shows the help (the keys of
+  the current view first; `j`/`k` scroll it, `esc` closes it), `q` quits. The view Paths shows the live paths; the
+  web GUI shows them on the page Topology. In Devices and Certificates, `s` changes the state filter: `current`
+  (the default: without the revoked devices), `waiting`, `revoked` and `all`. The footer shows the number of the
   hidden devices. In This device, `t` closes the tunnel to a peer and `T` all tunnels but the ones to the server
   nodes (refer to [Daily use](user/daily-use.md#close-a-tunnel)); `C` connects or
   disconnects the device, when the setting permits it (refer to

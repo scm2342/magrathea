@@ -49,6 +49,7 @@ type model struct {
 	scroll    [numTabs]int
 	details   bool // the details of the selected row
 	help      bool
+	helpTop   int // the first line of the help on the screen (j/k)
 	filter    textinput.Model
 	filterOn  bool
 	state     int // the state filter of Devices and Certificates (release 0.27): an index of stateCycle
@@ -280,14 +281,13 @@ func (m *model) updateKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 	tabs := m.tabs()
 	key := k.String()
 	if m.help {
-		m.help = false
-		return m, nil
+		return m.updateHelp(key)
 	}
 	switch key {
 	case "q":
 		return m, tea.Quit
 	case "?":
-		m.help = true
+		m.help, m.helpTop = true, 0
 	case "r":
 		m.notice = ""
 		return m, m.refresh()
@@ -468,7 +468,7 @@ func (m *model) View() string {
 	case m.pol != nil && m.pol.err != "":
 		body = m.policyErrorView()
 	case m.help:
-		body = helpLines
+		body = scrolled(m.helpLines(), m.helpTop)
 	default:
 		body = m.body()
 	}
@@ -709,7 +709,7 @@ func (m *model) keyChips() []chip {
 	case m.pol != nil && m.pol.err != "":
 		return []chip{{"e", "edit again"}, {"esc", "cancel"}}
 	case m.help:
-		return []chip{{"any key", "close the help"}}
+		return []chip{{"j/k", "scroll"}, {"esc", "close the help"}}
 	case m.details:
 		return []chip{{"esc", "back"}, {"j/k", "scroll"}}
 	}
@@ -754,31 +754,134 @@ func (m *model) keyChips() []chip {
 	return append(cs, chip{"r", "refresh"})
 }
 
-var helpLines = []string{
-	"Keys",
-	"",
-	"  1 … 9, 0, tab, shift+tab select a view (0: Paths)",
-	"  j/k, up/down            move the cursor or scroll",
-	"  g/G, pgup/pgdown        first/last row, page",
-	"  enter / esc             details / back",
-	"  /                       filter the rows (esc clears)",
-	"  s                       Devices, Certificates: the state filter (current: without the revoked",
-	"                          devices; waiting; revoked; all)",
-	"  r                       refresh now (else every 5 seconds)",
-	"  L                       log in",
-	"  Devices: a approve, x reject (pending), R revoke, n rename",
-	"  Users: d disable, e enable, R remove (the login is free again)",
-	"  Changes: a approve, x reject a proposal",
-	"  This device: a add device (a token for one new device of yours, as a QR code)",
-	"  i                       the invitation without a token (the link of the edge or of the IdP, as a QR code)",
-	"  This device: D debug mode on (4 hours, all scopes) or off: a debugger reads the state and the logs",
-	"  This device: t close the tunnel to a peer, T all tunnels (not to the server nodes); the next packet builds it again",
-	"  Policy: e edit in $VISUAL or $EDITOR (default vi), then the review",
-	"  Each change shows the review first (j/k scroll it); y applies it, n cancels.",
-	"  q, ctrl+c               stop",
-	"",
-	"The rare setup tasks (new users, roles, tokens for other users, rollback, break-glass) are in the CLI:",
-	"magrathea admin -h, magrathea change -h.",
+// updateHelp scrolls the help; esc, q, ? and enter close it.
+func (m *model) updateHelp(key string) (tea.Model, tea.Cmd) {
+	last := max(len(m.helpLines())-m.bodyHeight(), 0)
+	switch key {
+	case "esc", "q", "?", "enter":
+		m.help = false
+	case "down", "j":
+		m.helpTop = min(m.helpTop+1, last)
+	case "up", "k":
+		m.helpTop = max(m.helpTop-1, 0)
+	case "pgdown", "ctrl+d", " ":
+		m.helpTop = min(m.helpTop+m.bodyHeight()/2, last)
+	case "pgup", "ctrl+u":
+		m.helpTop = max(m.helpTop-m.bodyHeight()/2, 0)
+	case "home", "g":
+		m.helpTop = 0
+	case "end", "G":
+		m.helpTop = last
+	}
+	return m, nil
+}
+
+// helpKey is one line of the help: the keys and what they do.
+type helpKey struct{ keys, text string }
+
+// helpSection is the help of one view.
+type helpSection struct {
+	title string
+	tabs  []tab // the views of the section; none: all views
+	keys  []helpKey
+}
+
+// helpSections are the keys of the TUI, by view.
+func (m *model) helpSections() []helpSection {
+	refresh := "refresh now (no automatic refresh)"
+	if m.o.Interval > 0 {
+		refresh = "refresh now (else each " + short(m.o.Interval) + ")"
+	}
+	return []helpSection{
+		{"All views", nil, []helpKey{
+			{"1 … 9, 0", "select a view (0: Paths)"},
+			{"tab, shift+tab", "the next or the previous view"},
+			{"j/k, up/down", "move the cursor or scroll"},
+			{"g/G, pgup/pgdown", "the first or the last row, one page"},
+			{"enter / esc", "the details / back"},
+			{"/", "filter the rows (esc clears the filter)"},
+			{"r", refresh},
+			{"L", "log in"},
+			{"i", "the invitation without a token (the link of the edge or of the IdP, as a QR code)"},
+			{"?", "this help (esc closes it)"},
+			{"q, ctrl+c", "quit"},
+		}},
+		{"This device", []tab{tabDevice}, []helpKey{
+			{"C", "connect or disconnect this device (when the setting permits it)"},
+			{"e", "select the next exit node: the default, each offered exit node, off"},
+			{"a", "add a device: a token for one new device of yours, as a QR code (w writes the join file)"},
+			{"D", "debug mode on (4 hours, all scopes) or off: a debugger can read the state and the logs"},
+			{"t", "close the tunnel to a peer; the next packet builds it again"},
+			{"T", "close all tunnels (not the tunnels to the server nodes)"},
+			{"F", "forget the network: type its name to continue"},
+		}},
+		{"Devices", []tab{tabDevices, tabCerts}, []helpKey{
+			{"a / x", "approve / reject a pending or quarantined device (compare the verification code)"},
+			{"R / n", "revoke / rename a device"},
+			{"c", "confirm an idle service device"},
+			{"m / o", "the groups of a server node / its strict outbound rules"},
+			{"s", "Devices and Certificates: the state filter (current: without the revoked devices; waiting; " +
+				"revoked; all)"},
+		}},
+		{"Users", []tab{tabUsers}, []helpKey{
+			{"d / e", "disable / enable a user"},
+			{"R", "remove a user (the login is free again)"},
+		}},
+		{"Groups", []tab{tabGroups}, []helpKey{{"u", "set the users of a group"}}},
+		{"Policy", []tab{tabPolicy}, []helpKey{{"e", "edit in $VISUAL or $EDITOR (default vi), then the review"}}},
+		{"Changes", []tab{tabChanges}, []helpKey{{"a / x", "approve / reject a proposal of another user"}}},
+		{"Paths", []tab{tabPaths}, []helpKey{{"0", "the live paths (the web GUI shows them on the page Topology)"}}},
+		{"Reviews and the login", nil, []helpKey{
+			{"y / n", "each change shows the review first (j/k scroll it); y applies it, n cancels"},
+			{"ctrl+o", "log in with the IdP (a code to type in a browser); ctrl+n: the next IdP"},
+			{"ctrl+r", "a recovery code instead of the TOTP code"},
+		}},
+	}
+}
+
+// helpLines are the lines of the help, wrapped to the width: the section of the current view first.
+func (m *model) helpLines() []string {
+	secs := m.helpSections()
+	slices.SortStableFunc(secs, func(a, b helpSection) int {
+		ai, bi := slices.Contains(a.tabs, m.active), slices.Contains(b.tabs, m.active)
+		switch {
+		case ai && !bi:
+			return -1
+		case bi && !ai:
+			return 1
+		}
+		return 0
+	})
+	const col = 20 // the width of the key column
+	textW := max(m.w-col-4, 20)
+	var out []string
+	for i, sec := range secs {
+		if i > 0 {
+			out = append(out, "")
+		}
+		out = append(out, stSection.Render(sec.title))
+		for _, k := range sec.keys {
+			for j, l := range wrap(k.text, textW) {
+				key := ""
+				if j == 0 {
+					key = k.keys
+				}
+				key += strings.Repeat(" ", max(col-lipgloss.Width(key), 1))
+				out = append(out, "  "+stKey.UnsetBackground().Render(key)+l)
+			}
+		}
+	}
+	out = append(out, "", "The rare setup tasks (new users, roles, tokens for other users, rollback, break-glass) are in "+
+		"the CLI: magrathea admin -h, magrathea change -h.")
+	var wrapped []string
+	for _, l := range out {
+		if lipgloss.Width(l) > m.w-1 && !strings.Contains(l, "\x1b") {
+			wrapped = append(wrapped, wrap(l, max(m.w-1, 20))...)
+			continue
+		}
+		wrapped = append(wrapped, l)
+	}
+	return wrapped
 }
 
 // truncate cuts a line to the width (with styles).
