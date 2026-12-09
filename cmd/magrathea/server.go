@@ -399,10 +399,10 @@ func serverRecover(fs *flag.FlagSet, x cmdIO) func() int {
 			root = sign.NewEd25519Signer(key)
 		}
 		if !*yes {
-			fmt.Fprint(stdout, "Type yes to continue: ")
+			fmt.Fprint(stderr, "Type yes to continue: ")
 			line, _ := bufio.NewReader(stdin).ReadString('\n')
 			if strings.TrimSpace(line) != "yes" {
-				fmt.Fprintln(stderr, "magrathea server recover: canceled")
+				fmt.Fprintln(stderr, "magrathea server recover: canceled (-yes continues without a question)")
 				return 1
 			}
 		}
@@ -491,10 +491,10 @@ func restoreMain(ctx context.Context, x cmdIO, a restoreArgs) int {
 	fmt.Fprintf(stdout, "Restore of a lost network from %s into a new node %s in %s. The backup: %s. The credentials of "+
 		"all users go: each user sets them again; the owner gets a new invitation.\n", a.file, a.name, a.dir, summary)
 	if !a.yes {
-		fmt.Fprint(stdout, "Type yes to continue: ")
+		fmt.Fprint(stderr, "Type yes to continue: ")
 		line, _ := bufio.NewReader(x.stdin).ReadString('\n')
 		if strings.TrimSpace(line) != "yes" {
-			fmt.Fprintln(stderr, "magrathea server recover: canceled")
+			fmt.Fprintln(stderr, "magrathea server recover: canceled (-yes continues without a question)")
 			return 1
 		}
 	}

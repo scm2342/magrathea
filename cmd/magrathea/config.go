@@ -58,7 +58,7 @@ func configCommand() *command {
 				if err != nil {
 					return fail(x.stderr, err)
 				}
-				c.Confirm = reviewer(x.stdout, true) // the review is shown before (-approve)
+				c.Confirm = reviewer(x.stdout, x.stderr, true, false) // the review is shown before (-approve)
 				c.ChangeStepUp = changeStepUp(x.stdout)
 				st.c = c
 				return next
@@ -471,7 +471,7 @@ func configManage(st *clientCtx, fail func(io.Writer, error) int, manage bool) f
 			for _, t := range slices.Sorted(maps.Keys(scopes)) {
 				op.Scopes = append(op.Scopes, &raftv1.ManagedScope{Type: t, ProposerIds: scopes[t]})
 			}
-			c.Confirm = reviewer(x.stdout, false)
+			c.Confirm = reviewer(x.stdout, x.stderr, false, false)
 			if err := appliedTo(x.stdout)(c.Submit(ctx, admin.Op(op))); err != nil {
 				return fail(x.stderr, err)
 			}

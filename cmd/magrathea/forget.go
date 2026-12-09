@@ -57,7 +57,7 @@ func forgetMain(fs *flag.FlagSet, x cmdIO) func() int {
 			fmt.Fprintln(x.stdout, "The device is revoked in the network, and the agent deletes its keys, certificates and "+
 				"configuration. If this host is a subnet gateway or an exit node, the routes of the other devices through "+
 				"it stop. A new join is necessary to use a network again.")
-			fmt.Fprint(x.stdout, "Type the name of the network to confirm: ")
+			fmt.Fprint(x.stderr, "Type the name of the network to confirm (-network <name> in scripts): ")
 			line, _ := in.ReadString('\n')
 			name = strings.TrimSpace(line)
 		}
@@ -72,10 +72,10 @@ func forgetMain(fs *flag.FlagSet, x cmdIO) func() int {
 					printStatement(x, res.GetStatement())
 					return fail(errors.New("the state stays; -local deletes it on this host only"))
 				}
-				fmt.Fprint(x.stdout, "Delete the network on this host only? The device stays in the network until an "+
+				fmt.Fprint(x.stderr, "Delete the network on this host only? The device stays in the network until an "+
 					"admin revokes it. [y/N] ")
 				line, _ := in.ReadString('\n')
-				if a := strings.ToLower(strings.TrimSpace(line)); a != "y" && a != "yes" {
+				if !isYes(line) {
 					printStatement(x, res.GetStatement())
 					fmt.Fprintln(x.stdout, "Nothing deleted.")
 					return 1

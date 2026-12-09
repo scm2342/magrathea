@@ -62,6 +62,14 @@ func TestRootCommands(t *testing.T) {
 	if !strings.Contains(out.String(), "Purpose: node-cert") {
 		t.Errorf("no description: %q", out.String())
 	}
+	// The question and the refusal on stderr; the refusal names -yes.
+	if !strings.Contains(errb.String(), "Sign it? [y/N]") || !strings.Contains(errb.String(), "-yes") {
+		t.Errorf("the question: stdout %q, stderr %q", out.String(), errb.String())
+	}
+	stdin = strings.NewReader("Yes\n") // y or yes, in any case
+	if code := run([]string{"root", "sign", "-root-key", key, "-root-passphrase-file", pass, reqFile}, &out, &errb); code != 0 {
+		t.Fatalf("sign with Yes: %s", errb.String())
+	}
 	stdin = strings.NewReader("y\n")
 	if code := run([]string{"root", "sign", "-root-key", key, "-root-passphrase-file", pass, reqFile}, &out, &errb); code != 0 {
 		t.Fatalf("sign: %s", errb.String())

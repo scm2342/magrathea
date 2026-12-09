@@ -13,6 +13,7 @@ import (
 	"os/user"
 	"path/filepath"
 	"runtime"
+	"strings"
 	"time"
 )
 
@@ -30,6 +31,13 @@ const (
 	// agentDirHelp is -dir of a command that runs the agent.
 	agentDirHelp = "state `dir`ectory of the agent"
 )
+
+// isYes reports whether the answer to a question with [y/N] is yes: y or yes, in any case. A severe action asks
+// for "Type yes" or a name instead, and compares exactly.
+func isYes(line string) bool {
+	a := strings.ToLower(strings.TrimSpace(line))
+	return a == "y" || a == "yes"
+}
 
 // The helpers of the commands of both builds (the full build and magrathea-agent; plan 41 §2.5).
 
