@@ -7,11 +7,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -41,6 +43,7 @@ fun DocumentsScreen(app: MagratheaApp, onBack: () -> Unit) {
     var notice by remember { mutableStateOf<String?>(null) }
     var busy by remember { mutableStateOf(false) }
     var reload by remember { mutableStateOf(0) }
+    var confirmWithdraw by remember { mutableStateOf(false) }
     BackHandler(enabled = open != null) { open = null }
     fun run(op: () -> Unit) {
         busy = true
@@ -79,15 +82,33 @@ fun DocumentsScreen(app: MagratheaApp, onBack: () -> Unit) {
             }
             val accepted = list.any { it.optString("documentId") == doc.optString("id") && it.optLong("acceptedMs") > 0 }
             if (accepted) {
+                val required = doc.optBoolean("required")
+                // The effect of a withdrawal shows before the button.
+                val effect = if (required) "If you withdraw it, your devices are restricted until you accept it again."
+                else "You can accept it again later."
                 Text("You accepted this version.")
-                OutlinedButton(enabled = !busy, onClick = {
-                    run {
-                        app.core.withdrawDocument(doc.optString("id"))
-                        notice = "Withdrawn. A required document restricts your devices at the next step."
-                        open = null
-                        reload++
-                    }
-                }) { Text("Withdraw my acceptance") }
+                if (required) StatusLine(Icons.Warning, effect)
+                OutlinedButton(enabled = !busy, onClick = { confirmWithdraw = true }) { Text("Withdraw my acceptance") }
+                if (confirmWithdraw) {
+                    AlertDialog(
+                        onDismissRequest = { confirmWithdraw = false },
+                        title = { Text("Withdraw \"${doc.optString("title")}\"?") },
+                        text = { Text(effect) },
+                        confirmButton = {
+                            TextButton(onClick = {
+                                confirmWithdraw = false
+                                run {
+                                    app.core.withdrawDocument(doc.optString("id"))
+                                    notice = if (required) "Withdrawn. Your devices are restricted at the next step, " +
+                                        "until you accept it again." else "Withdrawn."
+                                    open = null
+                                    reload++
+                                }
+                            }) { Text("Withdraw") }
+                        },
+                        dismissButton = { TextButton(onClick = { confirmWithdraw = false }) { Text("Cancel") } },
+                    )
+                }
             } else {
                 Button(enabled = !busy, onClick = {
                     run {
