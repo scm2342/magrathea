@@ -54,9 +54,9 @@ with <code>-root-key</code>; the key file stays offline.</p>{{end}}
   <p>The view of the connected devices (the devices list shows "online via" and "seen … ago"): {{if .Presence}}on{{else}}off{{end}}.</p><button type="submit" class="secondary">Turn {{if .Presence}}off{{else}}on{{end}} …</button></form>
 <form method="post" action="{{base}}/advanced/cluster/agreement" class="inline"><p>The agreement of a second node on the configurations of the devices:</p>
   <select name="on"><option>on</option><option>off</option></select><button type="submit" class="secondary">Set …</button></form>
-<form method="post" action="{{base}}/advanced/cluster/credential-roles" class="inline"><p>The credential nodes in the manifest that the voters sign (release 0.26): the edge then accepts only them. One time after the update; the warnings above tell when it is necessary.</p>
+<form method="post" action="{{base}}/advanced/cluster/credential-roles" class="inline"><p>The credential nodes in the manifest that the voters sign: the edge then accepts only them. One time after the update; the warnings above tell when it is necessary.</p>
   <button type="submit" class="secondary">Credential nodes in the manifest …</button></form>
-<form method="post" action="{{base}}/advanced/cluster/entitlements" class="inline"><p>The signers issue only with an entitlement that a majority of the voters signed (release 0.18; it protects with 2 or more voters):</p>
+<form method="post" action="{{base}}/advanced/cluster/entitlements" class="inline"><p>The signers issue only with an entitlement that a majority of the voters signed (it protects with 2 or more voters).</p>
   <select name="on"><option>on</option><option>off</option></select><button type="submit" class="secondary">Set …</button></form>
 
 <h2>Authentication</h2>
@@ -70,7 +70,7 @@ with <code>-root-key</code>; the key file stays offline.</p>{{end}}
 
 <h2>Identity providers (OIDC)</h2>
 {{if .Older.oidc}}<p class="warn">Not available: {{.Older.oidc}}.</p>{{else}}
-<p class="dim">The users log in with an account of an IdP (release 0.21, plan 32); the roles come from Magrathea.
+<p class="dim">The users log in with an account of an IdP; the roles come from Magrathea.
 Register the redirect URI <code>{{.Redirect}}</code> with any port (Keycloak: <code>http://127.0.0.1/*</code>) for the
 client browser. This device seals the secrets to the credential key. Users: "Set the IdP account".</p>
 {{if .Idps}}
@@ -95,7 +95,7 @@ client browser. This device seals the secrets to the credential key. Users: "Set
   <label>Secret browser (a confidential client) <input type="password" name="browsersecret" autocomplete="off"></label>
   <label>Client ID device (the device grant; empty: the browser client) <input name="device"></label>
   <label>Secret device <input type="password" name="devicesecret" autocomplete="off"></label>
-  <label>Client ID web (the edge, from release 0.22) <input name="web"></label>
+  <label>Client ID web (the edge) <input name="web"></label>
   <label>Secret web <input type="password" name="websecret" autocomplete="off"></label>
   <label><input type="checkbox" name="insecure" value="on"> Plain HTTP to the issuer (only for tests)</label>
   <button type="submit">Review</button>
@@ -104,7 +104,7 @@ client browser. This device seals the secrets to the credential key. Users: "Set
 <p class="dim">The values of <code>give groups from</code> without a group are candidates: "Adopt" makes an IdP-managed
 group (its users come from the IdP). A grant with <code>approve</code> makes a proposal.</p>
 {{range .IdpGroups}}{{$idp := .ID}}<h4>{{.Name}}</h4>
-{{with .Scim}}<div class="panel"><p>SCIM (release 0.23): {{if .Token}}a token; {{.Users}} users, {{.Groups}} groups{{else}}no token{{end}}.
+{{with .Scim}}<div class="panel"><p>SCIM: {{if .Token}}a token; {{.Users}} users, {{.Groups}} groups{{else}}no token{{end}}.
 The SCIM URL is &lt;the edge&gt;/scim/v2; SCIM needs an edge.</p>
 <form method="post" action="{{base}}/advanced/idps/{{$idp}}/scim-token" class="inline"><button type="submit">New SCIM token (critical)</button></form>
 {{if .Token}}<form method="post" action="{{base}}/advanced/idps/{{$idp}}/scim-token/remove" class="inline"><button type="submit" class="danger">Remove the SCIM token</button></form>{{end}}
@@ -120,7 +120,7 @@ The SCIM URL is &lt;the edge&gt;/scim/v2; SCIM needs an edge.</p>
 {{range .Memberships}}<tr><td>{{.Login}}</td><td>{{.Group}}</td><td>{{.State}}</td><td>{{if eq .State "proposed"}}<form method="post" action="{{base}}/advanced/rule-memberships/{{.UserId}}/{{.GroupId}}/approve" class="inline"><button type="submit">Approve</button></form> <form method="post" action="{{base}}/advanced/rule-memberships/{{.UserId}}/{{.GroupId}}/reject" class="inline"><button type="submit" class="secondary">Reject</button></form>{{end}}</td></tr>{{end}}
 </tbody></table></div>{{end}}
 <h3>A new OIDC device of a user with a role</h3>
-<p class="dim">One server node checks the ID token of an OIDC enrollment (S-16, release 0.24). With <code>role-waits</code>
+<p class="dim">One server node checks the ID token of an OIDC enrollment. With <code>role-waits</code>
 (the default), the roles of the user have no effect on a new OIDC device until an approver confirms it (Devices,
 "Confirm the OIDC device"); <code>device-waits</code> makes the device wait for an approval; <code>none</code> has no
 limit.</p>
@@ -129,7 +129,7 @@ limit.</p>
   <button type="submit">Review</button>
 </form>
 <h3>A password and TOTP for the users of an IdP</h3>
-<p class="dim">With <code>refused</code> (a new network, release 0.36), a user with an IdP account logs in only with
+<p class="dim">With <code>refused</code> (the default of a new network), a user with an IdP account logs in only with
 the IdP: its MFA and its offboarding apply. Passkeys stay for the step-up. A network of an older release keeps
 <code>permitted</code>; <code>refused</code> is recommended. If the IdP fails, only a local user (without an IdP
 account) can log in: keep a local owner. Users of an IdP with a password or TOTP now: {{.IdpUsersWithLocalCredentials}}
@@ -140,7 +140,7 @@ account) can log in: keep a local owner. Users of an IdP with a password or TOTP
 </form>
 <h3>Identity rules</h3>
 <p class="dim">Which claims Magrathea keeps (<code>keep</code>), who is denied, the groups (<code>grant</code>) and the mode
-and the profile of a new device (<code>enroll</code>), with CEL (plan 32 §7.4; the guide for admins, "Users"). Without an
+and the profile of a new device (<code>enroll</code>), with CEL (the guide for admins, "Users"). Without an
 <code>enroll</code> rule, no user can enroll with OIDC. The node type-checks the rules before the review.</p>
 <form method="post" action="{{base}}/advanced/identity-rules" class="panel">
   <label>The rules <textarea name="rules" rows="10" spellcheck="false">{{.IdentityRules}}</textarea></label>
@@ -150,7 +150,7 @@ and the profile of a new device (<code>enroll</code>), with CEL (plan 32 §7.4; 
 
 <h2>The edge</h2>
 {{if .Older.edge}}<p class="warn">Not available: {{.Older.edge}}.</p>{{else}}
-<p class="dim">The public component of the organization (release 0.22, plan 32 §4): the credential nodes publish the
+<p class="dim">The public component of the organization: the credential nodes publish the
 public bundle to it and poll the requests that it holds. The edge needs the network in its configuration too.</p>
 {{range .Edges}}<p>{{.PublicUrl}}{{if .RelayUrl}} (relay {{.RelayUrl}}){{end}}
 <form method="post" action="{{base}}/advanced/edges/detach" class="inline"><input type="hidden" name="url" value="{{.PublicUrl}}"><button type="submit" class="danger">Detach</button></form></p>{{else}}<p class="dim">No edge.</p>{{end}}
@@ -166,14 +166,14 @@ public bundle to it and poll the requests that it holds. The edge needs the netw
 <h2>Versions and the feature gate</h2>
 {{range .Versions}}<p>{{.}}</p>{{end}}
 <p class="dim">A new function of the server nodes opens when all active server nodes report it; then it stays open (the
-ratchet), also when an older node joins later (plan 23).</p>
+ratchet), also when an older node joins later.</p>
 {{if .EnabledFeatures}}<details><summary>Enabled after the base of release 0.15.0: {{len .EnabledFeatures}}</summary>
 <pre class="details">{{range .EnabledFeatures}}{{.}}
 {{end}}</pre></details>{{end}}
 
 <h2>Device features</h2>
 <p class="dim">A device feature opens when {{.Quota}} % of the active devices have it, after a notice and a grace period of
-{{.Grace}} (question 174). The old devices tell their users to update.</p>
+{{.Grace}}. The old devices tell their users to update.</p>
 {{range .NodeFeatures}}<p class="warn">Waits for server nodes: {{.}}</p>{{end}}
 {{if .FeatureRows}}
 <div class="tablewrap"><table class="list"><thead><tr><th scope="col">Feature</th><th scope="col">Phase</th><th scope="col">Devices</th><th scope="col">Deadline</th><th scope="col"><span class="sr">Actions</span></th></tr></thead><tbody>
@@ -259,7 +259,7 @@ ratchet), also when an older node joins later (plan 23).</p>
 <h2>Webhook</h2>
 {{if index .Older "webhook"}}<p class="dim">{{index .Older "webhook"}}</p>{{else}}
 <p class="dim">The server nodes send events (a device or a change set that waits, an access request, the SCIM brake,
-security alerts) as JSON with an HMAC-SHA-256 of the secret in the header Magrathea-Signature (release 0.33). The
+security alerts) as JSON with an HMAC-SHA-256 of the secret in the header Magrathea-Signature. The
 receiver gets the IDs and the names of the objects: an owner sets it (high).</p>
 {{with .Webhook}}{{if .Url}}<p>URL <code>{{.Url}}</code>, events: {{if .Events}}{{join .Events ", "}}{{else}}all{{end}};
 waiting {{.Waiting}}, failed {{.Failed}}{{if .Sender}}, sender {{.Sender}}{{end}}.</p>
@@ -299,7 +299,7 @@ pending. A pending or quarantined device is revoked after the pending expiry.</p
 
 <h2>Unmanaged devices</h2>
 <p class="dim">Devices with a plain Nebula (for example Mobile Nebula): long-lived certificates, no agent, the key on
-the device (plans/25). The admin renews them.</p>
+the device. The admin renews them.</p>
 <form method="post" action="{{base}}/advanced/unmanaged/gate" class="inline">
   <label>Maximum lifetime (off, or for example 30d) <input name="max" value="{{.UnmanagedMax}}"></label><button type="submit">Review</button>
 </form>

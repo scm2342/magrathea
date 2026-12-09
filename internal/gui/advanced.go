@@ -431,7 +431,7 @@ func (s *Server) clusterAction(w http.ResponseWriter, r *http.Request) {
 	switch r.PathValue("action") {
 	case "routing":
 		s.change(w, r, back, "Server nodes as gateways and exit nodes: "+onOff(on),
-			"On: the CA hosts forward the traffic of other hosts (critical, ADR-0038).",
+			"On: the CA hosts forward the traffic of other hosts (critical).",
 			admin.Op(&raftv1.SetNodeRouting{Enabled: on}))
 	case "presence": // release 0.19, plan 33, question 206
 		s.change(w, r, back, "The view of the connected devices: "+onOff(on),
@@ -594,7 +594,7 @@ func (s *Server) unmanagedGate(w http.ResponseWriter, r *http.Request) {
 		}
 		ms = d.Milliseconds()
 	}
-	s.change(w, r, back, "Unmanaged devices: "+v, "An exception from the short-lived certificates (critical, ADR-0036).",
+	s.change(w, r, back, "Unmanaged devices: "+v, "An exception from the short-lived certificates (critical).",
 		admin.Op(&raftv1.SetUnmanagedClients{MaxLifetimeMs: ms}))
 }
 
