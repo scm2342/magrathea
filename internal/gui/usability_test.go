@@ -233,6 +233,39 @@ func TestConnectionInState(t *testing.T) {
 	}
 }
 
+// TestSwitchesShowTheirValue: an on/off control shows the current value and offers the other one; without a current
+// value, the select has no preselected value.
+func TestSwitchesShowTheirValue(t *testing.T) {
+	e := richEnv(t)
+	e.f.offlineRoot = false
+	flat := func(p string) string {
+		return strings.Join(strings.Fields(e.req("GET", p, nil, nil).Body.String()), " ")
+	}
+	b := flat("/advanced")
+	for _, want := range []string{
+		`<input type="hidden" name="on" value="off"> <p>The agreement of a second node on the configurations of the devices: on.</p>`,
+		`<input type="hidden" name="on" value="off"> <p>The signers issue only with an entitlement that a majority of the voters signed (it protects with 2 or more voters): on.</p>`,
+		"Strict outbound: off.",
+	} {
+		if !strings.Contains(b, want) {
+			t.Errorf("Advanced has no %q", want)
+		}
+	}
+	e.f.agreementOff = true
+	if b := flat("/advanced"); !strings.Contains(b, `<input type="hidden" name="on" value="on"> <p>The agreement of a second node on the configurations of the devices: off.</p>`) {
+		t.Errorf("Advanced with the agreement off: %s", b)
+	}
+	if b := flat("/devices"); !strings.Contains(b, `<input type="hidden" name="strict" value="on"><p>Strict outbound: off.</p><button type="submit" class="secondary">Turn on …</button>`) {
+		t.Errorf("Devices: the strict outbound of n1: %s", b)
+	}
+	if b := flat("/debug"); !strings.Contains(b, `<select name="on" required aria-label="debug sessions in the network"><option value="">(choose)</option>`) {
+		t.Errorf("Debug: the select of the debug sessions: %s", b)
+	}
+	if loc := e.req("POST", "/debug/settings/allowed", url.Values{"on": {""}}, nil).Header().Get("Location"); !strings.Contains(loc, "error=") {
+		t.Errorf("Debug sessions without a value: %s", loc)
+	}
+}
+
 // TestClientSettingsTab: the tab of the client settings has the name of its page and of the guide.
 func TestClientSettingsTab(t *testing.T) {
 	e := richEnv(t)

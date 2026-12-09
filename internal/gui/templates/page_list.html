@@ -38,7 +38,8 @@
     {{template "idle-form" .}}
   {{else if eq .Kind "node"}}
     <form method="post" action="{{base}}/devices/{{.ID}}/groups" class="inline"><label>Groups (separated by spaces) <input name="groups" value="{{.Value}}" list="groups"></label><button type="submit">Set the groups …</button></form>
-    <form method="post" action="{{base}}/devices/{{.ID}}/outbound" class="inline"><label>Strict outbound <select name="strict"><option>on</option><option>off</option></select></label><button type="submit">Set …</button></form>
+    {{$id := .ID}}{{with index .Fields "strict"}}<form method="post" action="{{base}}/devices/{{$id}}/outbound" class="inline"><input type="hidden" name="strict" value="{{if eq . "on"}}off{{else}}on{{end}}"><p>Strict outbound: {{.}}.</p><button type="submit" class="secondary">Turn {{if eq . "on"}}off{{else}}on{{end}} …</button></form>
+    {{else}}<form method="post" action="{{base}}/devices/{{.ID}}/outbound" class="inline"><label>Strict outbound <select name="strict" required><option value="">(choose)</option><option>on</option><option>off</option></select></label><button type="submit">Set …</button></form>{{end}}
   {{else if eq .Kind "user"}}
     {{if eq .State "disabled"}}<form method="post" action="{{base}}/users/{{.ID}}/enable"><button type="submit">Enable …</button></form>
     {{else}}<form method="post" action="{{base}}/users/{{.ID}}/disable"><button type="submit" class="danger">Disable …</button></form>{{end}}

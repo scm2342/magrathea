@@ -118,6 +118,8 @@ func (s *Server) fetch(r *http.Request, page string) (*lists, error) {
 			note("users", err)
 			l.profiles, err = s.b.Profiles(ctx)
 			note("profiles", err)
+			l.nodes, err = s.b.Nodes(ctx) // the strict outbound of the server nodes
+			note("server nodes", err)
 		case "dashboard":
 			l.users, err = s.b.Users(ctx)
 			note("users", err)
@@ -316,6 +318,12 @@ func (s *Server) rows(page string, l *lists, query, state string) *listView {
 					}
 				}
 				row.Value = strings.Join(own, " ")
+				// The strict outbound rules of the node: "on", "off", or "" when the list of the nodes has no value.
+				for _, n := range l.nodes.GetNodes() {
+					if n.GetId() == d.GetId() {
+						row.Fields["strict"] = onOff(n.GetStrictOutbound())
+					}
+				}
 			}
 			v.Rows = append(v.Rows, row)
 		}

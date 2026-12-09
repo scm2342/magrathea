@@ -296,6 +296,10 @@ func (s *Server) debugSettings(w http.ResponseWriter, r *http.Request) {
 	switch r.PathValue("what") {
 	case "allowed":
 		on := r.PostFormValue("on") == "on"
+		if !on && r.PostFormValue("on") != "off" {
+			fail(w, r, back, "Debug sessions in the network: choose on or off; nothing changed.")
+			return
+		}
 		s.change(w, r, back, "Debug sessions in the network: "+onOff(on), "Off ends all open debug sessions.",
 			admin.Op(&raftv1.SetDebugAllowed{Allowed: on}))
 	case "session":

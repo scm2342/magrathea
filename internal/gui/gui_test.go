@@ -79,6 +79,7 @@ type fake struct {
 	approvalCode  bool                   // the network requires the attestation device-approval (plan 47 §7.5)
 	grantsDown    bool                   // LocalGrants fails: no node answers (S-225)
 	prepareErr    error                  // the answer of Prepare
+	agreementOff  bool                   // the manifest: no agreement of a second node on the configurations
 }
 
 // older is the answer of a server node of release 0.20 to a newer call (admin.ErrOlderServer).

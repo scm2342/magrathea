@@ -134,6 +134,8 @@ type Backend interface {
 	RemoveNodeOp(ctx context.Context, name string, root sign.Signer) (proto.Message, error)
 	SetConfigAgreementOp(ctx context.Context, enabled bool, root sign.Signer) (proto.Message, error)
 	SetEntitlementsOp(ctx context.Context, required bool, root sign.Signer) (proto.Message, error)
+	// ManifestSwitches: the agreement of a second node and the requirement of the entitlements in the manifest.
+	ManifestSwitches(ctx context.Context) (agreement, entitlements bool, err error)
 	SetNodeCredentialsOp(ctx context.Context, name string, on bool, root sign.Signer) (proto.Message, error)
 	CredentialRolesOp(ctx context.Context, root sign.Signer) (proto.Message, []string, error)
 	Features(ctx context.Context) (*apiv1.ListFeaturesResponse, error)

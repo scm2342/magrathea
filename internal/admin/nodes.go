@@ -476,6 +476,18 @@ func (c *Client) NetworkRoot(ctx context.Context) (ed25519.PublicKey, error) {
 	return nil, nil
 }
 
+// ManifestSwitches returns the switches of the current manifest, from the verified chain: the agreement of a second
+// node on the configurations (ADR-0043) and the requirement of the entitlements (ADR-0052). The web GUI shows them
+// next to their buttons.
+func (c *Client) ManifestSwitches(ctx context.Context) (agreement, entitlements bool, err error) {
+	chain, err := c.manifestChain(ctx)
+	if err != nil {
+		return false, false, err
+	}
+	m := chain.Current()
+	return !m.GetConfigAgreementOff(), m.GetEntitlementsRequired(), nil
+}
+
 // manifestChain returns the manifest chain of the network, verified from version 1.
 func (c *Client) manifestChain(ctx context.Context) (*manifest.Chain, error) {
 	var ms []*signv1.Signed

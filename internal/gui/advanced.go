@@ -60,30 +60,32 @@ type advancedView struct {
 	ApprovalForms []approvalForm // one form for each class, with its current values (S-170)
 	WebhookKinds  []string
 	// Older: the sections (oidc, edge) whose calls the server nodes do not have yet, with the note.
-	Older                     map[string]string
-	OfflineRoot               bool
-	Nodes                     []nodeView
-	Warnings                  []string
-	Recommend                 string // the non-voter of the recommendation of the automatic voter management
-	Management                string
-	Target                    uint32
-	Staleness                 string // budget, off or a duration
-	NodeRouting               bool
-	Presence                  bool // the view of the connected devices (release 0.19, plan 33)
-	Methods                   map[string]bool
-	StepUp                    string
-	EachChange                bool
-	Features                  *apiv1.ListFeaturesResponse
-	FeatureRows               []featureRow
-	Quota                     uint32
-	Grace                     string
-	NodeFeatures              []string // the features of the node gate that wait for server nodes
-	EnabledFeatures           []string // the enabled features of the node gate (the ratchet; release 0.19)
-	Versions                  []string // the versions of the server nodes and of the agents (release 0.19)
-	Profiles                  []string
-	Users                     []string
-	Recipients                string // the age recipients of the backups, one per line
-	Restricted, PendingExpiry string // the lifecycle of new devices (release 0.17)
+	Older       map[string]string
+	OfflineRoot bool
+	Nodes       []nodeView
+	Warnings    []string
+	Recommend   string // the non-voter of the recommendation of the automatic voter management
+	Management  string
+	Target      uint32
+	Staleness   string // budget, off or a duration
+	NodeRouting bool
+	Presence    bool // the view of the connected devices (release 0.19, plan 33)
+	// The switches of the manifest (Switches: they are known): the agreement of a second node, the entitlements.
+	Switches, Agreement, Entitlements bool
+	Methods                           map[string]bool
+	StepUp                            string
+	EachChange                        bool
+	Features                          *apiv1.ListFeaturesResponse
+	FeatureRows                       []featureRow
+	Quota                             uint32
+	Grace                             string
+	NodeFeatures                      []string // the features of the node gate that wait for server nodes
+	EnabledFeatures                   []string // the enabled features of the node gate (the ratchet; release 0.19)
+	Versions                          []string // the versions of the server nodes and of the agents (release 0.19)
+	Profiles                          []string
+	Users                             []string
+	Recipients                        string // the age recipients of the backups, one per line
+	Restricted, PendingExpiry         string // the lifecycle of new devices (release 0.17)
 	// The network defaults of the limits (release 0.28, plan 35), and whether they started (the gate).
 	IdleUser, IdleService, ConfirmUser, ConfirmService string
 	IdleStarted                                        bool
@@ -149,6 +151,8 @@ func (s *Server) advancedPage(w http.ResponseWriter, r *http.Request) {
 		var err error
 		nodes, err = s.b.Nodes(ctx)
 		section("nodes", err)
+		v.Agreement, v.Entitlements, err = s.b.ManifestSwitches(ctx)
+		v.Switches = section("manifest", err)
 		v.Features, err = s.b.Features(ctx)
 		section("features", err)
 		v.Idps, err = s.b.ListIdps(ctx)
@@ -428,6 +432,11 @@ func (s *Server) clusterSet(w http.ResponseWriter, r *http.Request) {
 func (s *Server) clusterAction(w http.ResponseWriter, r *http.Request) {
 	const back = "/advanced"
 	on := r.PostFormValue("on") == "on"
+	if a := r.PathValue("action"); (a == "routing" || a == "presence" || a == "entitlements" || a == "agreement") &&
+		!on && r.PostFormValue("on") != "off" {
+		fail(w, r, back, "Choose on or off; nothing changed.")
+		return
+	}
 	switch r.PathValue("action") {
 	case "routing":
 		s.change(w, r, back, "Server nodes as gateways and exit nodes: "+onOff(on),
