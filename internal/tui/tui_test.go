@@ -702,8 +702,9 @@ func TestDecideProposals(t *testing.T) {
 		}
 	}
 
+	// The own proposal: the message tells how to withdraw it.
 	keys(t, m, "j", "a")
-	wantScreen(t, m, "You decided on chg_B already.")
+	wantScreen(t, m, "You are the author of chg_B. To withdraw it: magrathea change reject chg_B")
 }
 
 // TestPolicyEdit: the policy goes into a file of mode 0600 for the editor; a rejected text can be edited again; an
