@@ -1535,3 +1535,8 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      (2026-12-10, the owner):** no; it stays a choice on the page Desktop.
 433. ~~A shape for the icon "disconnected"~~ (53): **Recommendation:** a slash in the icon. **Decision (2026-12-10, the
      owner):** no; the icons stay.
+434. ~~A search in the documentation~~ (22, release 0.40.1; the suggestion of the owner, 2026-12-10): the AI tool and
+     the user find a flag, a setting or an error text without reading all pages. **Recommendation:** the read tool
+     `search_documentation` in `magrathea mcp` (also `-local`) and `magrathea docs search`, one function in
+     `internal/userdocs` (words in one section or RE2, `prefix`, `limit` at most 50); in 0.40.1 as an exception to
+     "no new function" (read only, data of the binary). **Decision (2026-12-10, the owner):** the recommendation.

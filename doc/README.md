@@ -4,7 +4,8 @@
 
 The binary has this documentation too: `magrathea docs` lists the pages, `magrathea docs <page>` shows
 one (for example `magrathea docs admin/policy`), and `magrathea docs -out <dir>` writes all of them as
-Markdown files.
+Markdown files. `magrathea docs search <words>` finds the sections that have all the words (`-prefix admin/`, `-regex`,
+`-limit`; put `--` before a word that starts with `-`, for example `magrathea docs search -- -detailed-exitcode`).
 
 The documentation has three parts: the general part for everyone, the guide for admins (the people who operate
 the network), and the guide for users (the people who use a device in the network).
