@@ -47,6 +47,9 @@ type Options struct {
 	Now       func() time.Time
 	Poll      time.Duration // the interval of the polling of an older agent; default 5 s
 	AdminPoll time.Duration // the interval of the admin data; default 60 s
+	// FirstShowWait is the longest wait for the first answer of the agent before the first icon (default 10 s): a tray
+	// host reads the menu when the icon registers, and some hosts keep that first menu.
+	FirstShowWait time.Duration
 }
 
 // Run runs the tray until ctx ends or the user quits. actions are the actions of the menu, of the icon and of the
@@ -61,10 +64,15 @@ func Run(ctx context.Context, b Backend, ui UI, actions <-chan Action, o Options
 	if o.AdminPoll == 0 {
 		o.AdminPoll = time.Minute
 	}
+	if o.FirstShowWait == 0 {
+		o.FirstShowWait = 10 * time.Second
+	}
+	start := o.Now()
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	var mu sync.Mutex
 	var snap Snapshot
+	answered := false // the agent answered the status once (an answer or an error)
 	changed := make(chan struct{}, 1)
 	kick := func() {
 		select {
@@ -88,6 +96,7 @@ func Run(ctx context.Context, b Backend, ui UI, actions <-chan Action, o Options
 				snap.Status, snap.StatusErr = st, ""
 			}
 			snap.Refused = connect.CodeOf(err) == connect.CodePermissionDenied
+			answered = true
 			mu.Unlock()
 			kick()
 			if err != nil || poll { // polling, or the agent does not answer: again after the interval
@@ -119,12 +128,18 @@ func Run(ctx context.Context, b Backend, ui UI, actions <-chan Action, o Options
 	var t Tracker
 	refresh := time.NewTicker(time.Minute) // the time rules (the grace of the connection, the confirmation)
 	defer refresh.Stop()
+	// The first icon waits for the first answer of the agent, at most FirstShowWait (the owner, 2026-12-09: a tray that
+	// started with a restart of the agent showed no exit nodes until its own restart).
+	firstShow := time.NewTimer(o.FirstShowWait)
+	defer firstShow.Stop()
+	shown := false
 	for {
 		select {
 		case <-ctx.Done():
 			return nil
 		case <-changed:
 		case <-refresh.C:
+		case <-firstShow.C:
 		case a := <-actions:
 			switch a.Kind {
 			case "quit":
@@ -170,8 +185,12 @@ func Run(ctx context.Context, b Backend, ui UI, actions <-chan Action, o Options
 			continue
 		}
 		mu.Lock()
-		s := snap
+		s, ready := snap, answered
 		mu.Unlock()
+		if !shown && !ready && o.Now().Before(start.Add(o.FirstShowWait)) {
+			continue
+		}
+		shown = true
 		v, ns := t.Step(s, o.Prefs(), o.Now())
 		if err := ui.Show(v, s.Admin); err != nil && o.Log != nil {
 			o.Log.Warn("tray: the icon", "error", err)

@@ -9,6 +9,7 @@ import (
 	"embed"
 	"image"
 	"image/png"
+	"runtime"
 	"slices"
 	"strconv"
 )
@@ -62,6 +63,12 @@ func Menu(v View, admin bool) MenuItem {
 		} else {
 			add(MenuItem{ID: 24, Label: "Disconnect", Enabled: true, Action: Action{"disconnect", ""}})
 		}
+	}
+	// On Linux the item is always there (the owner, 2026-12-09): some tray hosts keep the structure of the first menu,
+	// and read only the entries of a submenu again when it opens (AboutToShow). macOS has no exit node.
+	if len(v.ExitNodes) == 0 && runtime.GOOS != "darwin" {
+		add(MenuItem{ID: 30, Label: "Exit node", Enabled: true, Children: []MenuItem{
+			{ID: 300, Label: "No exit node is offered", Enabled: false}}})
 	}
 	if len(v.ExitNodes) > 0 {
 		exit := MenuItem{ID: 30, Label: "Exit node", Enabled: true}
