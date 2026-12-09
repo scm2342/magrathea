@@ -49,7 +49,7 @@ func (v *advancedView) fillSections() {
 			need("nodes", "A new CA of the server node %s waits for the offline root", n.Name)
 		}
 	}
-	sum("nodes", "%s (%d voters), leader %s", plural(len(v.Nodes), "server node", "server nodes"), voters, leader)
+	sum("nodes", "%s (%s), leader %s", plural(len(v.Nodes), "server node", "server nodes"), plural(voters, "voter", "voters"), leader)
 
 	cluster := fmt.Sprintf("voter management %s, target %d, max staleness %s; gateways and exit nodes %s; "+
 		"the view of the connected devices %s", v.Management, v.Target, v.Staleness, onOff(v.NodeRouting), onOff(v.Presence))
@@ -137,6 +137,9 @@ func (v *advancedView) fillSections() {
 		plural(len(v.FeatureRows), "device feature", "device features"), waiting)
 
 	recipients := len(strings.Fields(v.Recipients))
+	if v.Backups != nil {
+		recipients = len(v.Backups.GetRecipients())
+	}
 	backup := plural(recipients, "recipient", "recipients")
 	if recipients == 0 && len(v.Nodes) > 0 {
 		need("backup", "The backups have no recipients")
