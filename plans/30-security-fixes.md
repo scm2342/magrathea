@@ -1592,8 +1592,10 @@ minor release (§6). Decision by the agent (auto mode, SR-2026-12-09), question 
 - [x] S-208 (low, P-I, A6): the time of the acceptances of an access request is the time of the body, without a bound.
   Fix: the time of the request record. Tests: fsm. Done: `recordJoinAcceptances` (at most the time of the request).
   Tests: `TestAccessRequestDocuments`.
-- [ ] S-209 (low, P-OPS, A6): the object types of a plan and of the drift go to the terminal and to MCP without the
-  text check. Fix: `textsafe.Clean` and only known types. Tests: the CLI and MCP tests.
+- [x] S-209 (low, P-OPS, A6): the object types of a plan and of the drift go to the terminal and to MCP without the
+  text check. Fix: `textsafe.Clean` and only known types. Tests: the CLI and MCP tests. Done: `textsafe.Clean` in
+  `writePlan`, `writeDrift` and the MCP tools (the types of a plan are the types of the file since S-189). Tests:
+  `TestConfigTypesClean`.
 - [x] S-210 (low, P-DOC): the tray says "The debug session did not end" when only the report to the node failed. Fix:
   the text. Tests: the tray test. Done: `Run` ("ended on this device"). Tests: `TestEndDebugText`.
 - [x] S-211 (low, P-DOC): the example of the debug grant has `-valid 90d`; the flag needs a Go duration. Fix: `2160h`.

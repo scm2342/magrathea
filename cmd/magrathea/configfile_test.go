@@ -5,7 +5,10 @@ package main
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
+
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 )
 
 // TestWritePrivate (S-203, SR-2026-12-09): config export -out gives the file the mode 0600, also a file that exists
@@ -27,3 +30,15 @@ func TestWritePrivate(t *testing.T) {
 	}
 }
 
+
+// TestConfigTypesClean (S-209, SR-2026-12-09): the object types from a node go to the terminal without control
+// characters (a node could hide the lines of a plan).
+func TestConfigTypesClean(t *testing.T) {
+	var b strings.Builder
+	evil := "policy\x1b[2K\x1b[1A"
+	writePlan(&b, &apiv1.PlanResponse{Types: []string{evil}})
+	writeDrift(&b, []*apiv1.TypeStatus{{Type: evil, Revision: 1}})
+	if strings.Contains(b.String(), "\x1b") {
+		t.Errorf("an escape sequence of a node:\n%q", b.String())
+	}
+}

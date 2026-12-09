@@ -133,7 +133,7 @@ func configCommand() *command {
 // deletions and the warnings.
 func writePlan(w io.Writer, r *apiv1.PlanResponse) {
 	fmt.Fprintf(w, "Base revision %d, document hash %x (%s)\n", r.GetBaseRevision(), r.GetDocumentHash(),
-		strings.Join(r.GetTypes(), ", "))
+		textsafe.Clean(strings.Join(r.GetTypes(), ", "))) // S-209: the types come from a node
 	if len(r.GetOperations()) == 0 {
 		fmt.Fprintln(w, "No change: the network is the document.")
 	} else {
@@ -163,7 +163,7 @@ func writeDrift(w io.Writer, types []*apiv1.TypeStatus) {
 		if t.GetDrifted() {
 			state = "drift"
 		}
-		fmt.Fprintf(w, "%s: the document of revision %d (%s, %x): %s\n", t.GetType(), t.GetRevision(),
+		fmt.Fprintf(w, "%s: the document of revision %d (%s, %x): %s\n", textsafe.Clean(t.GetType()), t.GetRevision(),
 			textsafe.Clean(t.GetOrigin()), t.GetDocumentHash()[:min(8, len(t.GetDocumentHash()))], state)
 		for _, l := range t.GetLines() {
 			fmt.Fprintln(w, "    "+textsafe.Clean(l))

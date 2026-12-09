@@ -702,7 +702,7 @@ type TypeStatus struct {
 func typeStatuses(in []*apiv1.TypeStatus) []TypeStatus {
 	var out []TypeStatus
 	for _, t := range in {
-		ts := TypeStatus{Type: t.GetType(), Revision: t.GetRevision(), DocumentHash: hex.EncodeToString(t.GetDocumentHash()),
+		ts := TypeStatus{Type: textsafe.Clean(t.GetType()), Revision: t.GetRevision(), DocumentHash: hex.EncodeToString(t.GetDocumentHash()),
 			Origin: textsafe.Clean(t.GetOrigin()), Drifted: t.GetDrifted()}
 		for _, l := range t.GetLines() {
 			ts.Changes = append(ts.Changes, textsafe.Clean(l))
@@ -735,7 +735,7 @@ func (t *tools) planConfig(ctx context.Context, in PlanInput) (ConfigPlan, error
 		return ConfigPlan{}, err
 	}
 	out := ConfigPlan{BaseRevision: r.GetBaseRevision(), DocumentHash: hex.EncodeToString(r.GetDocumentHash()),
-		Types: r.GetTypes(), Deletions: r.GetDeletions()}
+		Types: cleanAll(r.GetTypes()), Deletions: r.GetDeletions()}
 	for _, l := range r.GetLines() {
 		out.Changes = append(out.Changes, textsafe.Clean(l))
 	}
@@ -1770,4 +1770,13 @@ func (t *tools) consentStatus(ctx context.Context, in ConsentInput) (ConsentStat
 		out.Waiting = append(out.Waiting, cw)
 	}
 	return out, nil
+}
+
+// cleanAll is each text through textsafe.Clean (S-209: the names from a node).
+func cleanAll(l []string) []string {
+	out := make([]string, len(l))
+	for i, x := range l {
+		out[i] = textsafe.Clean(x)
+	}
+	return out
 }
