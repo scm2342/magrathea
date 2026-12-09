@@ -60,10 +60,11 @@ the members of `magrathea-users` can switch; another user of the host needs the 
 Mac: the user who joined, root and the administrators of the Mac (the group `admin`), without a password dialog. Your
 admin can keep a device always on (the setting `connection.user_disconnect`): then `magrathea disconnect` says
 "always on". The TUI has the key `C` in "This device", the tray has the item "Connect" or "Disconnect", and the web
-GUI has the card "Connection" on "This device"; they show the switch only when the setting permits it or when the
-device is disconnected. With `magrathea up`, the switch is the same: `up` does not start Nebula while the device is
-disconnected (it checks every 5 seconds, so a connect can take some seconds). Tested in the VM tests `switch` (the
-systemd installation) and `up-mode`; the TUI, the tray and the web GUI: unit tests.
+GUI has the card "Connection" on "This device". The TUI and the web GUI show the switch only when the setting permits
+it or when the device is disconnected; the tray always has the item, disabled when the setting does not permit it.
+With `magrathea up`, the switch is the same: `up` does not start Nebula while the device is disconnected (it checks
+every 5 seconds, so a connect can take some seconds). Tested in the VM tests `switch` (the systemd installation) and
+`up-mode`; the TUI, the tray and the web GUI: unit tests.
 
 The network menu of the desktop: with NetworkManager and the package `magrathea` (or the
 NixOS option `services.magrathea.tray.networkmanager`), the tray adds the VPN connection "Magrathea <network>" for

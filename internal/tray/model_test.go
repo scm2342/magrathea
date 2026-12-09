@@ -168,7 +168,7 @@ func TestDebugEvent(t *testing.T) {
 	}
 	st.DebugAdminUntilMs = 0
 	v, _ = tr.Step(Snapshot{Status: st}, Prefs{}, now.Add(time.Minute))
-	if _, ok := Menu(v, false).Find(43); ok || len(v.Attention) != 0 {
+	if d, ok := Menu(v, false).Find(43); !ok || d.Enabled || d.Label != "No debug session" || len(v.Attention) != 0 {
 		t.Errorf("after the end: %+v", v)
 	}
 }

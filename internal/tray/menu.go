@@ -51,21 +51,21 @@ func Menu(v View, admin bool) MenuItem {
 		}
 		add(MenuItem{ID: int32(2 + i), Label: c.Text, Enabled: true, Action: Action{"open", c.Page}})
 	}
+	// A stable structure (question 428): on a joined device the items of the top level do not come and go with the
+	// state; an item that is not possible now is disabled. Some tray hosts keep the structure of the first menu, and
+	// read only the entries of a submenu again when it opens (AboutToShow). The lines of the conditions above are the
+	// exception; the first line says the number of the items that need attention.
+	// The connection.
 	add(MenuItem{ID: 20, Sep: true})
-	add(MenuItem{ID: 21, Label: "Open Magrathea", Enabled: true, Action: Action{"open", "start"}})
-	add(MenuItem{ID: 22, Label: "Desktop settings…", Enabled: true, Action: Action{"open", "desktop"}})
-	add(MenuItem{ID: 23, Label: "Add a device…", Enabled: true, Action: Action{"open", "device"}}) // plan 40 step e
-	// Release 0.33 (plan 41 §2.2): the card of the web GUI, where the user types the name of the network.
-	add(MenuItem{ID: 25, Label: "Forget network…", Enabled: true, Action: Action{"open", "device/forget"}})
-	if v.SwitchPermitted { // release 0.33 (ADR-0066)
-		if v.UserDisconnected {
-			add(MenuItem{ID: 24, Label: "Connect", Enabled: true, Action: Action{"connect", ""}})
-		} else {
-			add(MenuItem{ID: 24, Label: "Disconnect", Enabled: true, Action: Action{"disconnect", ""}})
-		}
+	switch { // release 0.33 (ADR-0066)
+	case v.UserDisconnected:
+		add(MenuItem{ID: 24, Label: "Connect", Enabled: true, Action: Action{"connect", ""}})
+	case v.SwitchPermitted:
+		add(MenuItem{ID: 24, Label: "Disconnect", Enabled: true, Action: Action{"disconnect", ""}})
+	default:
+		add(MenuItem{ID: 24, Label: "Disconnect (the network does not permit it)", Enabled: false})
 	}
-	// On Linux the item is always there (the owner, 2026-12-09): some tray hosts keep the structure of the first menu,
-	// and read only the entries of a submenu again when it opens (AboutToShow). macOS has no exit node.
+	// On Linux the item is always there (the owner, 2026-12-09). macOS has no exit node.
 	if len(v.ExitNodes) == 0 && runtime.GOOS != "darwin" {
 		add(MenuItem{ID: 30, Label: "Exit node", Enabled: true, Children: []MenuItem{
 			{ID: 300, Label: "No exit node is offered", Enabled: false}}})
@@ -91,14 +91,27 @@ func Menu(v View, admin bool) MenuItem {
 		}
 		add(exit)
 	}
+	add(MenuItem{ID: 40, Label: "Reconnect all tunnels", Enabled: true, Action: Action{"reconnect", ""}})
 	if v.DebugAdmin { // release 0.40 (plan 47 §6.1)
 		add(MenuItem{ID: 43, Label: "End the debug session now", Enabled: true, Action: Action{"end-debug", ""}})
+	} else {
+		add(MenuItem{ID: 43, Label: "No debug session", Enabled: false})
 	}
-	add(MenuItem{ID: 40, Label: "Reconnect all tunnels", Enabled: true, Action: Action{"reconnect", ""}})
+	// Magrathea.
+	add(MenuItem{ID: 26, Sep: true})
+	add(MenuItem{ID: 21, Label: "Open Magrathea", Enabled: true, Action: Action{"open", "start"}})
 	add(MenuItem{ID: 41, Label: "Log in", Enabled: true, Action: Action{"open", "login"}})
 	if admin {
 		add(MenuItem{ID: 42, Label: "Changes", Enabled: true, Action: Action{"open", "changes"}})
+	} else {
+		add(MenuItem{ID: 42, Label: "Changes (log in as an admin)", Enabled: false})
 	}
+	add(MenuItem{ID: 23, Label: "Add a device…", Enabled: true, Action: Action{"open", "device"}}) // plan 40 step e
+	add(MenuItem{ID: 22, Label: "Desktop settings…", Enabled: true, Action: Action{"open", "desktop"}})
+	// A severe action apart. Release 0.33 (plan 41 §2.2): the card of the web GUI, where the user types the name of
+	// the network.
+	add(MenuItem{ID: 27, Sep: true})
+	add(MenuItem{ID: 25, Label: "Forget network…", Enabled: true, Action: Action{"open", "device/forget"}})
 	add(MenuItem{ID: 98, Sep: true})
 	add(MenuItem{ID: 99, Label: "Quit the tray", Enabled: true, Action: Action{"quit", ""}})
 	return root

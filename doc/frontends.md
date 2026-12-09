@@ -278,17 +278,26 @@ there are no notifications.
 | The app icon, in color | connected: the operational certificate is in use, and a tunnel to a server node |
 | With an amber "!" | something needs your attention (for example "log in on this device"; the menu says what) |
 
-- The tooltip and the first line of the menu say the state in words. The menu has the items that need attention
-  (a click opens their page), "Open Magrathea" (the web GUI), "Desktop settings…" (the page "Desktop"), "Exit
-  node" (as `magrathea exit use`; it needs the settings group; on Linux always in the menu, with "No exit node is
-  offered" when the network offers none; without "No exit node" when the network requires an exit node),
-  "Reconnect all tunnels" (as `magrathea tunnel close -all`), "Log in", for admins "Changes", and "Quit the tray"
-  (only the tray stops, not the agent).
+- The tooltip and the first line of the menu say the state in words. The menu has these groups, with a separator
+  between them. The items are always in the menu; an item that is not possible now is disabled.
+  1. The state, and the items that need attention (a click opens their page).
+  2. The connection: "Connect" or "Disconnect" (as `magrathea connect` and `magrathea disconnect`; disabled with
+     "(the network does not permit it)" when the device is always on); "Exit node" (as `magrathea exit use`; it
+     needs the settings group; on Linux always in the menu, with "No exit node is offered" when the network offers
+     none; without "No exit node" when the network requires an exit node); "Reconnect all tunnels" (as
+     `magrathea tunnel close -all`); "End the debug session now" while an admin has a debug session on this
+     device, else the disabled "No debug session".
+  3. Magrathea: "Open Magrathea" (the web GUI); "Log in"; "Changes" (only for admins with a session, else
+     disabled); "Add a device…"; "Desktop settings…" (the page "Desktop").
+  4. "Forget network…" (the page "This device", where you type the name of the network).
+  5. "Quit the tray" (only the tray stops, not the agent).
 - Notifications: the connection is lost (after 60 seconds) or back; only the bootstrap certificate is in use; the
-  server nodes refuse new certificates; the confirmation of the device is due in 14 days; an update is necessary;
-  a configuration was rolled back; the list of the server nodes is old; the exit node is not reachable; proposals
-  or new devices wait (admins, with a session). Off by default: a tunnel through a relay; the end of the session.
-  Each notification comes once, until its condition ends. A click opens the page. The page "Desktop" of the web GUI
+  server nodes refuse new certificates; the confirmation of the device is due in 14 days; a document waits for your
+  acceptance; an admin started a debug session on this device; an update is necessary; a configuration was rolled
+  back; the list of the server nodes is old; the exit node is not reachable; proposals or new devices
+  wait (admins, with a session). Off by default: a tunnel through a relay; the end of the session.
+  Each notification comes once until its condition ends or its text changes; the confirmation and the documents
+  come again each day. A click opens the page. The page "Desktop" of the web GUI
   (only from the tray) has a switch for each one; the switches are in `~/.config/magrathea/tray.json` of your user.
   The "do not disturb" of the desktop applies too.
 - NetworkManager: the tray adds the VPN connection "Magrathea <network>" for your user and
