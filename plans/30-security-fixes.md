@@ -1625,7 +1625,9 @@ model is again behind for plan 47 steps e to g; two files of `main` were not gof
 high, 16 medium, 12 low with an ID, info; none rejected (merged: the debug query A-08, E-02; the carrier grant by
 name A-10, B-01; the coverage of `device-approval` A-06, C-05). All findings are in code of release 0.40 only: they go
 into 0.40 on `main` (§6). Decision by the agent (auto mode, SR-2026-12-09b), question 425. The report stays in
-`.cache/security-round/SR-2026-12-09b/`.
+`.cache/security-round/SR-2026-12-09b/`. Status: all findings are fixed on `main` for 0.40 (the last commit
+`831352ea`); the info items: plan 39 has rows for plan 47 steps e to g, `main` is gofmt-clean, the status of ADR-0073,
+ADR-0076 and ADR-0077 is a decision of the owner.
 
 - [x] S-215 (medium, P-AUTHZ, A5): `PutDocument` with `required=false` turns a required attestation off at the risk high
   and without the owner rule (`SetDocumentRequired` off and `RetireDocument` are critical, only owners), and does not
