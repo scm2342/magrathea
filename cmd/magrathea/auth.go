@@ -273,7 +273,7 @@ func authMain(cmd string, fs *flag.FlagSet, x cmdIO) func() int {
 				who.GetUserId(), strings.Join(who.GetRoles(), ","), who.GetDeviceId(), who.GetOsUser())
 			if s := who.GetSession(); s != nil {
 				fmt.Fprintf(stdout, "Session: %s, until %s, step-up until %s\n", s.GetSessionId(),
-					time.UnixMilli(s.GetExpiresMs()).Format(time.RFC3339), time.UnixMilli(s.GetStepUpUntilMs()).Format(time.RFC3339))
+					localTime(time.UnixMilli(s.GetExpiresMs())), localTime(time.UnixMilli(s.GetStepUpUntilMs())))
 			} else if idp := refusedIdp(who); idp != "" {
 				// Release 0.36 (plan 32 §2.11): a user of an IdP logs in with the IdP.
 				fmt.Fprintf(stdout, "No session: magrathea login -idp %s\n", idp)
@@ -287,7 +287,7 @@ func authMain(cmd string, fs *flag.FlagSet, x cmdIO) func() int {
 					"login: magrathea login -idp %s\n", who.GetIdp(), l, who.GetIdp())
 			} else if due := who.GetIdpLoginDueMs(); due > 0 && time.Until(time.UnixMilli(due)) < 3*24*time.Hour {
 				fmt.Fprintf(stdout, "A login at the IdP %s is due before %s: magrathea login -idp %s\n", who.GetIdp(),
-					time.UnixMilli(due).Local().Format(time.DateTime), who.GetIdp())
+					localTime(time.UnixMilli(due)), who.GetIdp())
 			}
 			if idps := who.GetIdps(); len(idps) > 0 {
 				fmt.Fprintf(stdout, "Identity providers: %s (magrathea login -idp <name>)\n", strings.Join(idps, ", "))

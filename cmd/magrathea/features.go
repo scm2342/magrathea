@@ -55,7 +55,7 @@ func featuresText(x cmdIO, r *apiv1.ListFeaturesResponse, now time.Time) {
 	grace := time.Duration(r.GetGraceMs()) * time.Millisecond
 	step := "none yet"
 	if r.GetStepMs() > 0 {
-		step = time.UnixMilli(r.GetStepMs()).Local().Format(time.DateTime)
+		step = localTime(time.UnixMilli(r.GetStepMs()))
 	}
 	fmt.Fprintf(out, "Device features: quota %d %% of %d active devices, grace period %s, last step %s\n",
 		r.GetQuotaPercent(), r.GetActiveDevices(), grace, step)
@@ -67,9 +67,9 @@ func featuresText(x cmdIO, r *apiv1.ListFeaturesResponse, now time.Time) {
 		switch f.GetPhase() {
 		case "notice":
 			d := time.UnixMilli(f.GetDeadlineMs())
-			line += fmt.Sprintf(" until %s (%s)", d.Local().Format(time.DateTime), d.Sub(now).Round(time.Minute))
+			line += fmt.Sprintf(" until %s (%s)", localTime(d), remaining(d.Sub(now)))
 		case "enabled":
-			line += " since " + time.UnixMilli(f.GetEnabledMs()).Local().Format(time.DateTime)
+			line += " since " + localTime(time.UnixMilli(f.GetEnabledMs()))
 		}
 		if f.GetHeld() {
 			line += ", held"

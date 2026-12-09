@@ -629,10 +629,10 @@ func adminWebhookShow(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x
 				events = "all"
 			}
 			fmt.Fprintf(x.stdout, "URL:       %s\nEvents:    %s\nSet:       %s\n", w.GetUrl(), events,
-				time.UnixMilli(w.GetSetMs()).Local().Format(time.DateTime))
+				localTime(time.UnixMilli(w.GetSetMs())))
 			last := "none yet"
 			if w.GetLastDeliveredMs() > 0 {
-				last = time.UnixMilli(w.GetLastDeliveredMs()).Local().Format(time.DateTime)
+				last = localTime(time.UnixMilli(w.GetLastDeliveredMs()))
 			}
 			fmt.Fprintf(x.stdout, "Waiting:   %d\nFailed:    %d (no delivery in 1 hour; the last day)\nDelivered: %s\n",
 				w.GetWaiting(), w.GetFailed(), last)
@@ -946,7 +946,7 @@ func adminUserList(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cm
 				if u.GetIdp() != "" {
 					idp = fmt.Sprintf(" (IdP %s: %s", u.GetIdp(), textsafe.Clean(u.GetIdpKey()))
 					if ms := u.GetIdpSeenAtMs(); ms > 0 {
-						idp += ", last login at the IdP " + time.UnixMilli(ms).Local().Format(time.DateTime)
+						idp += ", last login at the IdP " + localTime(time.UnixMilli(ms))
 					}
 					if l := u.GetIdpLapse(); l != "" {
 						idp += ", lapsed: " + l
@@ -1017,43 +1017,7 @@ func adminDeviceList(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x 
 					hidden++
 					continue
 				}
-				custom := ""
-				if d.GetServerNode() { // plan 26: a host of the kind node
-					custom = "  (server node"
-					if ms := d.GetOperationalNotAfterMs(); ms > 0 {
-						custom += ", certificate until " + time.UnixMilli(ms).Local().Format(time.DateOnly)
-					}
-					custom += ")"
-				}
-				if d.GetCustomSettings() {
-					custom = "  (custom settings)" // the posture report (plans/24)
-				}
-				if d.GetUnmanagedLifetimeMs() > 0 { // plans/25
-					custom += "  (unmanaged"
-					if ms := d.GetOperationalNotAfterMs(); ms > 0 {
-						custom += ", valid until " + time.UnixMilli(ms).Local().Format(time.DateOnly)
-					}
-					custom += ")"
-				}
-				if ms := d.GetRestrictedUntilMs(); ms > 0 { // auto-restricted (release 0.17): approve promotes it
-					custom += "  (restricted until " + time.UnixMilli(ms).Local().Format(time.DateTime) + "; approve: promote)"
-				}
-				if p := admin.PresenceText(d, time.Now()); p != "" { // release 0.19 (plan 33)
-					custom += "  (" + p + ")"
-				}
-				if v := d.GetAgentVersion(); v != "" {
-					custom += "  (agent " + v + ")"
-				}
-				if k := admin.WeakKeyText(d); k != "" { // ADR-0062, S-66: only the weaker protections
-					custom += "  (keys: " + k + ")"
-				}
-				if k := admin.KillSwitchText(d); k != "" { // release 0.35 (plan 28): Android, not complete
-					custom += "  (kill switch: " + k + ")"
-				}
-				if d.GetOidcUnconfirmed() { // S-16 (release 0.24)
-					custom += "  (OIDC device: the roles wait for device confirm-oidc)"
-				}
-				custom += idleText(d, time.Now()) // release 0.28 (plan 35)
+				custom := deviceNotes(d, time.Now())
 				fmt.Fprintf(stdout, "%-20s %-12s %-15s %-8s %-20s %s%s\n", d.GetName(),
 					strings.ToLower(strings.TrimPrefix(d.GetState().String(), "DEVICE_STATE_")), d.GetIp4(),
 					d.GetVerificationCode(), d.GetOwner(), strings.Join(d.GetGroups(), ","), custom)
@@ -1061,6 +1025,48 @@ func adminDeviceList(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x 
 			return nil
 		}
 	}
+}
+
+// deviceNotes are the notes of a line of admin device list: the kind, the settings, the state and the presence.
+func deviceNotes(d *apiv1.Device, now time.Time) string {
+	custom := ""
+	if d.GetServerNode() { // plan 26: a host of the kind node
+		custom = "  (server node"
+		if ms := d.GetOperationalNotAfterMs(); ms > 0 {
+			custom += ", certificate until " + time.UnixMilli(ms).Local().Format(time.DateOnly)
+		}
+		custom += ")"
+	}
+	if d.GetCustomSettings() {
+		custom += "  (custom settings)" // the posture report (plans/24)
+	}
+	if d.GetUnmanagedLifetimeMs() > 0 { // plans/25
+		custom += "  (unmanaged"
+		if ms := d.GetOperationalNotAfterMs(); ms > 0 {
+			custom += ", valid until " + time.UnixMilli(ms).Local().Format(time.DateOnly)
+		}
+		custom += ")"
+	}
+	if ms := d.GetRestrictedUntilMs(); ms > 0 { // auto-restricted (release 0.17): approve promotes it
+		custom += "  (restricted until " + localTime(time.UnixMilli(ms)) + "; approve: promote)"
+	}
+	if p := admin.PresenceText(d, now); p != "" { // release 0.19 (plan 33)
+		custom += "  (" + p + ")"
+	}
+	if v := d.GetAgentVersion(); v != "" {
+		custom += "  (agent " + v + ")"
+	}
+	if k := admin.WeakKeyText(d); k != "" { // ADR-0062, S-66: only the weaker protections
+		custom += "  (keys: " + k + ")"
+	}
+	if k := admin.KillSwitchText(d); k != "" { // release 0.35 (plan 28): Android, not complete
+		custom += "  (kill switch: " + k + ")"
+	}
+	if d.GetOidcUnconfirmed() { // S-16 (release 0.24)
+		custom += "  (OIDC device: the roles wait for device confirm-oidc)"
+	}
+	custom += idleText(d, now) // release 0.28 (plan 35)
+	return custom
 }
 
 // adminDeviceApprove is admin device approve, device suspend, device activate, device groups.
@@ -1248,7 +1254,7 @@ func adminAuditList(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x c
 			}
 			for _, e := range events {
 				// Text of other parties: no control characters for the terminal (F32 of the security review).
-				fmt.Fprintf(stdout, "%s %-22s %-30s %-30s %s\n", time.UnixMilli(e.GetTimeMs()).UTC().Format(time.RFC3339),
+				fmt.Fprintf(stdout, "%s %-22s %-30s %-30s %s\n", localTime(time.UnixMilli(e.GetTimeMs())),
 					textsafe.Clean(e.GetAction()), textsafe.Clean(e.GetActor()), textsafe.Clean(e.GetTarget()),
 					textsafe.Clean(e.GetDetailsJson()))
 			}
@@ -2723,7 +2729,7 @@ func loweringNote(ctx context.Context, c *admin.Client, id string, w io.Writer) 
 	}
 	fmt.Fprintf(w, "The new requirements are weaker: they wait until %s; until then the requirements of before "+
 		"apply, and each owner or admin can cancel them (magrathea admin approvals cancel).\n",
-		time.UnixMilli(cur.GetPendingUntilMs()).UTC().Format(time.RFC3339))
+		localTime(time.UnixMilli(cur.GetPendingUntilMs())))
 }
 
 // adminApprovalsCancel is admin approvals cancel (operation 89): each owner or admin alone.

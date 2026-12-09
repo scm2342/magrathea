@@ -214,7 +214,7 @@ func writeDrift(w io.Writer, types []*apiv1.TypeStatus) {
 		}
 		for _, r := range t.GetRevisions() {
 			fmt.Fprintf(w, "  revision %d by %s at %s %s\n", r.GetNumber(), textsafe.Clean(r.GetAuthor()),
-				time.UnixMilli(r.GetTimeMs()).UTC().Format(time.RFC3339), textsafe.Clean(r.GetOrigin()))
+				localTime(time.UnixMilli(r.GetTimeMs())), textsafe.Clean(r.GetOrigin()))
 		}
 	}
 }

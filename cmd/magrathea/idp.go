@@ -425,7 +425,7 @@ func idpGroups(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO)
 				}
 				for _, m := range l.GetMemberships() {
 					fmt.Fprintf(out, "%-10s %-20s %-20s since %s\n", m.GetState(), m.GetLogin(), m.GetGroup(),
-						time.UnixMilli(m.GetSinceMs()).Local().Format(time.DateTime))
+						localTime(time.UnixMilli(m.GetSinceMs())))
 				}
 				return nil
 			}
@@ -531,7 +531,7 @@ func accessAdmin(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdI
 					fmt.Fprintf(out, "%-8s %s %-20s code %s  claims %q <%s>  %s  until %s\n", r.GetState(), r.GetId(),
 						r.GetName(), r.GetVerificationCode(), textsafe.Clean(r.GetClaimedName()),
 						textsafe.Clean(r.GetClaimedEmail()), textsafe.Clean(r.GetPlatform()),
-						time.UnixMilli(r.GetExpiresMs()).Local().Format(time.DateTime))
+						localTime(time.UnixMilli(r.GetExpiresMs())))
 					for _, d := range r.GetAcceptedDocuments() { // release 0.40 (plan 47 §5.4)
 						fmt.Fprintf(out, "         accepted: %s\n", textsafe.Clean(d))
 					}
@@ -634,7 +634,7 @@ func idpScimHeld(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdI
 			if verb == "scim-held" {
 				if st.GetToken() {
 					fmt.Fprintf(out, "SCIM token since %s; %d users, %d groups\n",
-						time.UnixMilli(st.GetTokenCreatedMs()).Local().Format(time.DateTime), st.GetUsers(), st.GetGroups())
+						localTime(time.UnixMilli(st.GetTokenCreatedMs())), st.GetUsers(), st.GetGroups())
 				} else {
 					fmt.Fprintln(out, "No SCIM token.")
 				}
@@ -642,7 +642,7 @@ func idpScimHeld(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdI
 					fmt.Fprintln(out, "No held deactivations.")
 				}
 				for _, h := range st.GetHeld() {
-					fmt.Fprintf(out, "held  %-20s since %s\n", h.GetLogin(), time.UnixMilli(h.GetHeldMs()).Local().Format(time.DateTime))
+					fmt.Fprintf(out, "held  %-20s since %s\n", h.GetLogin(), localTime(time.UnixMilli(h.GetHeldMs())))
 				}
 				return nil
 			}

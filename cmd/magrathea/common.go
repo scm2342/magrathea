@@ -32,6 +32,26 @@ const (
 	agentDirHelp = "state `dir`ectory of the agent"
 )
 
+// timeLayout is the format of a time in the human output of all commands: the local time, without seconds.
+const timeLayout = "2006-01-02 15:04"
+
+// localTime prints t in the human output: the local time, without seconds.
+func localTime(t time.Time) string { return t.Local().Format(timeLayout) }
+
+// remaining prints a remaining time or an age in the human output: 45 min, 31 h, 79 days (rounded down).
+func remaining(d time.Duration) string {
+	switch {
+	case d < 0:
+		return "0 min"
+	case d < time.Hour:
+		return fmt.Sprintf("%d min", int(d/time.Minute))
+	case d < 48*time.Hour:
+		return fmt.Sprintf("%d h", int(d/time.Hour))
+	default:
+		return fmt.Sprintf("%d days", int(d/(24*time.Hour)))
+	}
+}
+
 // isYes reports whether the answer to a question with [y/N] is yes: y or yes, in any case. A severe action asks
 // for "Type yes" or a name instead, and compares exactly.
 func isYes(line string) bool {

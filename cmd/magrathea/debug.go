@@ -234,12 +234,12 @@ func grantState(g *localv1.LocalGrant, now time.Time) string {
 	case g.GetAcceptedMs() == 0:
 		return "This device did not accept this version (magrathea debug grant accept)."
 	case g.GetEndMs() > 0 && g.GetEndMs() <= now.UnixMilli():
-		return "The acceptance of this device ended at " + time.UnixMilli(g.GetEndMs()).Local().Format(time.DateTime) + "."
+		return "The acceptance of this device ended at " + localTime(time.UnixMilli(g.GetEndMs())) + "."
 	case g.GetEndMs() > 0:
-		return "Accepted on this device at " + time.UnixMilli(g.GetAcceptedMs()).Local().Format(time.DateTime) + ", until " +
-			time.UnixMilli(g.GetEndMs()).Local().Format(time.DateTime) + "."
+		return "Accepted on this device at " + localTime(time.UnixMilli(g.GetAcceptedMs())) + ", until " +
+			localTime(time.UnixMilli(g.GetEndMs())) + "."
 	}
-	return "Accepted on this device at " + time.UnixMilli(g.GetAcceptedMs()).Local().Format(time.DateTime) + "."
+	return "Accepted on this device at " + localTime(time.UnixMilli(g.GetAcceptedMs())) + "."
 }
 
 // debugText prints the debug status of the device.
@@ -247,18 +247,18 @@ func debugText(out io.Writer, st *localv1.GetDebugResponse, now time.Time) {
 	switch {
 	case st.GetAdminUntilMs() > now.UnixMilli():
 		fmt.Fprintf(out, "Debug session: on until %s, started by the admin %s under the debug grant (magrathea debug off "+
-			"ends it)\n", time.UnixMilli(st.GetAdminUntilMs()).Local().Format(time.DateTime), textsafe.Clean(st.GetAdmin()))
+			"ends it)\n", localTime(time.UnixMilli(st.GetAdminUntilMs())), textsafe.Clean(st.GetAdmin()))
 	case st.GetUntilMs() > 0:
 		until := time.UnixMilli(st.GetUntilMs())
 		mcp := "no"
 		if st.GetMcp() {
 			mcp = "yes"
 		}
-		fmt.Fprintf(out, "Debug session: on until %s (%s), scopes %s, MCP sessions: %s\n", until.Local().Format(time.DateTime),
-			until.Sub(now).Round(time.Minute), strings.Join(st.GetScopes(), ", "), mcp)
+		fmt.Fprintf(out, "Debug session: on until %s (%s), scopes %s, MCP sessions: %s\n", localTime(until),
+			remaining(until.Sub(now)), strings.Join(st.GetScopes(), ", "), mcp)
 	case st.GetServerUntilMs() > now.UnixMilli() && st.GetGrant() == nil:
 		fmt.Fprintf(out, "Debug session: on until %s (an admin turned it on: a service device)\n",
-			time.UnixMilli(st.GetServerUntilMs()).Local().Format(time.DateTime))
+			localTime(time.UnixMilli(st.GetServerUntilMs())))
 	default:
 		fmt.Fprintln(out, "Debug session: off")
 	}
@@ -273,12 +273,12 @@ func debugText(out io.Writer, st *localv1.GetDebugResponse, now time.Time) {
 			consent.Words(time.Duration(l.GetMaxSessionMs())*time.Millisecond), strings.Join(l.GetScopes(), ", "), mcp,
 			consent.Words(time.Duration(l.GetPauseMs())*time.Millisecond))
 		if g.GetEndMs() > 0 {
-			fmt.Fprintf(out, "  the grant ends at %s\n", time.UnixMilli(g.GetEndMs()).Local().Format(time.DateTime))
+			fmt.Fprintf(out, "  the grant ends at %s\n", localTime(time.UnixMilli(g.GetEndMs())))
 		}
 	}
 	if p := st.GetPauseUntilMs(); p > now.UnixMilli() {
 		fmt.Fprintf(out, "Pause: no session of an admin until %s (you ended a session)\n",
-			time.UnixMilli(p).Local().Format(time.DateTime))
+			localTime(time.UnixMilli(p)))
 	}
 	if st.GetMcpAlways() {
 		fmt.Fprintln(out, "MCP sessions: always permitted on this device (mcp-always on)")
@@ -304,7 +304,7 @@ func debugText(out io.Writer, st *localv1.GetDebugResponse, now time.Time) {
 		case q.GetError() != "":
 			result = "refused: " + q.GetError()
 		}
-		fmt.Fprintf(out, "  %s  %-8s %s: %s\n", time.UnixMilli(q.GetTimeMs()).Local().Format(time.DateTime), q.GetScope(), who, result)
+		fmt.Fprintf(out, "  %s  %-8s %s: %s\n", localTime(time.UnixMilli(q.GetTimeMs())), q.GetScope(), who, result)
 	}
 }
 
@@ -322,10 +322,10 @@ func serviceText(st *localv1.GetDebugResponse, now time.Time) string {
 		return fmt.Sprintf("Sessions of an admin: permitted on this device (service on), %s, no end", scopes)
 	case until <= now.UnixMilli():
 		return fmt.Sprintf("Sessions of an admin: the consent ended at %s; this device answers no query of an admin session",
-			time.UnixMilli(until).Local().Format(time.DateTime))
+			localTime(time.UnixMilli(until)))
 	default:
 		return fmt.Sprintf("Sessions of an admin: permitted on this device (service on), %s, until %s", scopes,
-			time.UnixMilli(until).Local().Format(time.DateTime))
+			localTime(time.UnixMilli(until)))
 	}
 }
 
@@ -355,7 +355,7 @@ func debugList(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 				mcp = ", MCP sessions permitted"
 			}
 			fmt.Fprintf(x.stdout, "%-24s until %s, scopes %s%s\n", r.GetDevice(),
-				time.UnixMilli(r.GetUntilMs()).Local().Format(time.DateTime), strings.Join(r.GetScopes(), ","), mcp)
+				localTime(time.UnixMilli(r.GetUntilMs())), strings.Join(r.GetScopes(), ","), mcp)
 		}
 		return nil
 	}
@@ -382,7 +382,7 @@ func debugQuery(_, scope string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) 
 				return fmt.Errorf("the device refused the query: %s", ans.GetError())
 			}
 			fmt.Fprintf(x.stderr, "The data of %s (%s, %s): from the device, untrusted.\n", fs.Arg(0), scope,
-				time.UnixMilli(ans.GetTimeMs()).Local().Format(time.DateTime))
+				localTime(time.UnixMilli(ans.GetTimeMs())))
 			_, err = x.stdout.Write(ans.GetData())
 			return err
 		}

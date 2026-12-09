@@ -11,7 +11,6 @@ import (
 	"flag"
 	"fmt"
 	"os"
-	"time"
 
 	"filippo.io/age"
 	"github.com/scm2342/magrathea/internal/backup"
@@ -54,7 +53,7 @@ func backupVerifyMain(fs *flag.FlagSet, x cmdIO) func() int {
 		}
 		fmt.Fprintf(x.stdout, "The header is good: network %s, node %s (%s), made %s, revision %d, the entries up to %d "+
 			"(checkpoint %d), %d of %d voters attested, %d bytes of age data for %d recipients.\n", h.Network, h.NodeName,
-			h.GetNodeId(), h.Created.Format(time.RFC3339), h.GetRevision(), h.GetLastIndex(), h.GetCheckpointIndex(),
+			h.GetNodeId(), localTime(h.Created), h.GetRevision(), h.GetLastIndex(), h.GetCheckpointIndex(),
 			h.Attested, h.Voters, h.GetDataSize(), len(h.GetRecipients()))
 		if *identity == "" {
 			return 0

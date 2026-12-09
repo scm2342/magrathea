@@ -14,13 +14,27 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
+// TestTimeTexts: one format of a time and of a remaining time in the human output.
+func TestTimeTexts(t *testing.T) {
+	at := time.Date(2026, 11, 27, 22, 5, 30, 0, time.Local)
+	if got := localTime(at); got != "2026-11-27 22:05" {
+		t.Errorf("localTime: %q", got)
+	}
+	for d, want := range map[time.Duration]string{-time.Minute: "0 min", 45*time.Minute + 30*time.Second: "45 min",
+		31*time.Hour + 19*time.Minute: "31 h", 1898*time.Hour + 56*time.Minute: "79 days"} {
+		if got := remaining(d); got != want {
+			t.Errorf("remaining(%v) = %q, want %q", d, got, want)
+		}
+	}
+}
+
 // TestManifestLine: the line of the freshness statement in magrathea status (ADR-0043).
 func TestManifestLine(t *testing.T) {
 	now := time.Date(2026, 11, 27, 22, 0, 0, 0, time.UTC)
 	if l := manifestLine(3, 0, 0, now); !strings.Contains(l, "no freshness statement") {
 		t.Error(l)
 	}
-	if l := manifestLine(3, 3, now.Add(-2*time.Hour).UnixMilli(), now); !strings.Contains(l, "2h0m0s ago") || strings.Contains(l, "WARNING") {
+	if l := manifestLine(3, 3, now.Add(-2*time.Hour).UnixMilli(), now); !strings.Contains(l, "2 h ago") || strings.Contains(l, "WARNING") {
 		t.Error(l)
 	}
 	if l := manifestLine(3, 3, now.Add(-8*24*time.Hour).UnixMilli(), now); !strings.Contains(l, "WARNING") {

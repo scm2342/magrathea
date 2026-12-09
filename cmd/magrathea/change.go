@@ -75,7 +75,7 @@ func changeCommand() *command {
 							cs := &raftv1.ChangeSet{}
 							_ = proto.Unmarshal(g.GetChangeSet().GetBody(), cs)
 							line := fmt.Sprintf("%s  %s  risk %-8s %d operations, %d approvals", cs.GetId(),
-								time.UnixMilli(cs.GetCreatedMs()).UTC().Format(time.RFC3339), admin.RiskName(g.GetEffects()),
+								localTime(time.UnixMilli(cs.GetCreatedMs())), admin.RiskName(g.GetEffects()),
 								len(cs.GetOperations()), len(g.GetApprovals()))
 							if p := cs.GetProposerId(); p != "" {
 								line += "  by the proposer " + p
@@ -110,7 +110,7 @@ func changeCommand() *command {
 							author, rev = "(init)", "-"
 						}
 						fmt.Fprintf(stdout, "%5d  %s  %-12s %-12s %s\n", r.GetNumber(),
-							time.UnixMilli(r.GetAppliedMs()).UTC().Format(time.RFC3339), author, rev, hex.EncodeToString(r.GetHash())[:16])
+							localTime(time.UnixMilli(r.GetAppliedMs())), author, rev, hex.EncodeToString(r.GetHash())[:16])
 					}
 					if !admin.ChainOK(revs) {
 						return fail(fmt.Errorf("the hash chain of the revisions is broken"))
@@ -264,7 +264,7 @@ func changeShow(st *clientCtx, verb string, failTo func(io.Writer, error) int, u
 			}
 			names := c.Names(ctx) // release 0.28: "name (ID)" in the operations
 			fmt.Fprintf(stdout, "Revision %d by %s at %s, change set %s\nhash %x\nprev %x\nOperations:\n", r.GetNumber(),
-				r.GetAuthorLogin(), time.UnixMilli(r.GetAppliedMs()).UTC().Format(time.RFC3339), r.GetChangeSetId(), r.GetHash(), r.GetPrevHash())
+				r.GetAuthorLogin(), localTime(time.UnixMilli(r.GetAppliedMs())), r.GetChangeSetId(), r.GetHash(), r.GetPrevHash())
 			for _, op := range r.GetOperations() {
 				fmt.Fprintf(stdout, "  %s\n", admin.OpTextIndent(op, names))
 			}
@@ -296,7 +296,7 @@ func showChangeSet(ctx context.Context, c *admin.Client, id string, stdout io.Wr
 	author := textsafe.Clean(admin.AuthorText(cs, func(id string) string { return id }, proposers))
 	fmt.Fprintf(stdout, "Change set %s, %s, by %s, base revision %d, expires %s\n", cs.GetId(),
 		strings.ToLower(strings.TrimPrefix(g.GetState().String(), "CHANGE_SET_STATE_")), author,
-		cs.GetBaseRevision(), time.UnixMilli(cs.GetExpiresMs()).UTC().Format(time.RFC3339))
+		cs.GetBaseRevision(), localTime(time.UnixMilli(cs.GetExpiresMs())))
 	// The hash that an approval signs (also a break-glass approval of the offline root, ADR-0044).
 	h := sha256.Sum256(g.GetChangeSet().GetBody())
 	fmt.Fprintf(stdout, "Hash: %x\n", h)
@@ -321,7 +321,7 @@ func showChangeSet(ctx context.Context, c *admin.Client, id string, stdout io.Wr
 		fmt.Fprintf(stdout, "  %s %s at %s\n", textsafe.Clean(admin.ApproverText(ap, func(id string) string { return id },
 			proposers)),
 			strings.ToLower(strings.TrimPrefix(ap.GetDecision().String(), "DECISION_")),
-			time.UnixMilli(ap.GetTimeMs()).UTC().Format(time.RFC3339))
+			localTime(time.UnixMilli(ap.GetTimeMs())))
 	}
 	return 0
 }

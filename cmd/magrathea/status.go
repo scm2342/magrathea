@@ -165,7 +165,7 @@ func statusMain(fs *flag.FlagSet, x cmdIO) func() int {
 				nets = append(nets, n.Addr().String())
 			}
 			fmt.Fprintf(stdout, "%-12s %s, valid until %s (%s)\n", strings.ToUpper(kind[:1])+kind[1:]+":",
-				strings.Join(nets, " "), c.NotAfter().Local().Format(time.DateTime), c.NotAfter().Sub(now).Round(time.Minute))
+				strings.Join(nets, " "), localTime(c.NotAfter()), remaining(c.NotAfter().Sub(now)))
 		}
 		if host, err1 := os.ReadFile(filepath.Join(*dir, "current", "host.crt")); err1 == nil {
 			if op, err2 := os.ReadFile(filepath.Join(*dir, "current", "operational.crt")); err2 == nil && string(op) == string(host) {
@@ -296,7 +296,7 @@ func statusFromSocket(path string, stdout io.Writer, peers bool) (int, bool) {
 		label := strings.ToUpper(c.GetKind()[:1]) + c.GetKind()[1:] + ":"
 		until := time.UnixMilli(c.GetNotAfterMs())
 		fmt.Fprintf(stdout, "%-12s %s, valid until %s (%s)\n", label, strings.Join(c.GetAddresses(), " "),
-			until.Local().Format(time.DateTime), until.Sub(now).Round(time.Minute))
+			localTime(until), remaining(until.Sub(now)))
 	}
 	if st.GetNebulaRunning() {
 		direct, relay, none := devclient.PathCounts(st.GetTunnels())
@@ -348,11 +348,11 @@ func manifestLine(version, confirmedVersion uint64, confirmedMs int64, now time.
 		return fmt.Sprintf("version %d (no freshness statement of the voters yet; the nodes have it from release 0.14)", version)
 	}
 	at := time.UnixMilli(confirmedMs)
-	age := now.Sub(at).Round(time.Minute)
-	line := fmt.Sprintf("version %d, confirmed by the voters at %s (%s ago)", version, at.UTC().Format(time.RFC3339), age)
+	age := now.Sub(at)
+	line := fmt.Sprintf("version %d, confirmed by the voters at %s (%s ago)", version, localTime(at), remaining(age))
 	if confirmedVersion != 0 && confirmedVersion != version {
 		line = fmt.Sprintf("version %d (not confirmed yet; the voters confirmed version %d at %s, %s ago)", version,
-			confirmedVersion, at.UTC().Format(time.RFC3339), age)
+			confirmedVersion, localTime(at), remaining(age))
 	}
 	if age > freshness.MaxAge {
 		line += "; WARNING: older than 7 days: the list of server nodes of this device can be old; tell your admin"

@@ -399,7 +399,7 @@ a file without the age key, for example on the host of the backups (`-fingerprin
 
 ```sh
 magrathea backup verify -fingerprint 033bc0c0… state-2026-11-28.mgbackup
-# The header is good: network net_…, node n1 (nod_…), made 2026-11-28T02:00:00Z, revision 812, …
+# The header is good: network net_…, node n1 (nod_…), made 2026-11-28 03:00, revision 812, …
 magrathea backup verify -fingerprint 033bc0c0… -identity backup-key.txt state-2026-11-28.mgbackup   # also the content
 ```
 
