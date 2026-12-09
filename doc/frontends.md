@@ -1,10 +1,10 @@
 # Frontends
 
-Magrathea has three frontends on a Linux device: the command line, the TUI, the web GUI and the
-tray of the desktop (it opens the web GUI as its window). All use the agent socket of the device and the same
-session: a login in one is a login in all. Each change shows the same
-review in each frontend, and the server nodes check each change again. On Android, the app is the frontend
-(refer to [Android](user/android.md)); the app also shows the web GUI as an advanced function (below).
+Magrathea has four frontends on a Linux device: the command line, the TUI, the web GUI and the tray of the
+desktop. The tray opens the web GUI as its window. All frontends use the agent socket of the device and the same
+session: a login in one frontend is a login in all frontends. Each change shows the same review in each frontend.
+The server nodes check each change again. On Android, the app is the frontend (refer to [Android](user/android.md)).
+The app also shows the web GUI as an advanced function (refer to [The web GUI](#the-web-gui)).
 
 ## Command line
 

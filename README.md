@@ -31,8 +31,9 @@ available: Magrathea is not in the data path.
   Magrathea, a fallback certificate for long offline times, more server nodes with Raft.
 - **Network services.** Overlay DNS (with systemd-resolved), subnet gateways to site networks, exit nodes for the
   internet traffic, client settings with override rules.
-- **Frontends.** A command line (with shell completion), a terminal UI, a local web GUI, an MCP server for AI tools
-  (the AI proposes, a human approves), and an Android client.
+- **Frontends.** A command line (with shell completion), a terminal UI, a local web GUI, a tray for the desktop
+  (Linux) and the menu bar (macOS), an MCP server for AI tools (the AI proposes, a human approves), and an Android
+  client.
 
 ## Get started
 
