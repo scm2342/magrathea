@@ -112,3 +112,39 @@ func TestInvitationKey(t *testing.T) {
 	keys(t, m, "esc")
 	dontWantScreen(t, m, "not a secret")
 }
+
+// failStart is an onboarding backend whose Start fails (for example polkit refuses).
+type failStart struct{ fakeOnboard }
+
+func (failStart) Start(context.Context, *localv1.StartOnboardRequest) (string, error) {
+	return "", errors.New("polkit: not authorized")
+}
+
+// TestOnboardStartError: an error of Start is the error of the wizard, not "the join was stopped"; esc stops it.
+// The end shows the name and the state of the device.
+func TestOnboardStartError(t *testing.T) {
+	m := newOnboardModel(context.Background(), &failStart{}, OnboardOptions{})
+	m.Update(m.Init()())
+	if _, err := m.outcome(); err == nil || !strings.Contains(err.Error(), "polkit: not authorized") {
+		t.Fatalf("the error of Start: %v", err)
+	}
+
+	m = newOnboardModel(context.Background(), &fakeOnboard{}, OnboardOptions{})
+	m.Update(onboardStarted{session: "s1"})
+	m.Update(onboardWatched{err: errors.New("watch: timeout")})
+	m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	if _, err := m.outcome(); err == nil || err.Error() != "the join was stopped" {
+		t.Fatalf("esc: %v", err)
+	}
+
+	m = newOnboardModel(context.Background(), &fakeOnboard{}, OnboardOptions{})
+	m.Update(onboardStarted{session: "s1"})
+	m.Update(onboardWatched{r: &localv1.WatchOnboardResponse{Seq: 2, Done: true, Name: "laptop", State: "pending"}})
+	if v := m.View(); !strings.Contains(v, "Joined as laptop (state pending).") ||
+		!strings.Contains(v, "An admin must approve the device.") {
+		t.Errorf("the result:\n%s", v)
+	}
+	if r, err := m.outcome(); err != nil || r.GetName() != "laptop" {
+		t.Errorf("the outcome: %v %v", r, err)
+	}
+}
