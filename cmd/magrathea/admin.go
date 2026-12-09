@@ -30,6 +30,7 @@ import (
 	"github.com/scm2342/magrathea/internal/rootsign"
 	"github.com/scm2342/magrathea/internal/settings"
 	"github.com/scm2342/magrathea/internal/sign"
+	"github.com/scm2342/magrathea/internal/statemodel"
 	"github.com/scm2342/magrathea/internal/textsafe"
 	"golang.org/x/term"
 )
@@ -1093,7 +1094,7 @@ func adminDeviceApprove(noun, verb string) func(fs *flag.FlagSet, st *clientCtx,
 						return errors.New("the network requires the verification code: compare it with the person, then " +
 							"magrathea admin device approve -code <code> " + args[0])
 					}
-					op.AttestationHash, op.VerificationCode = att.GetHash(), *code
+					op.AttestationHash, op.VerificationCode = att.GetHash(), statemodel.NormalCode(*code)
 				}
 				return applied(c.Submit(ctx, admin.Op(op)))
 			case "confirm-oidc": // S-16

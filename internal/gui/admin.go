@@ -14,6 +14,7 @@ import (
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/admin"
 	"github.com/scm2342/magrathea/internal/ids"
+	"github.com/scm2342/magrathea/internal/statemodel"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -545,7 +546,7 @@ func (s *Server) deviceAction(w http.ResponseWriter, r *http.Request) {
 					"(\""+att.GetTitle()+"\"); nothing changed.")
 				return
 			}
-			op.AttestationHash, op.VerificationCode = att.GetHash(), code
+			op.AttestationHash, op.VerificationCode = att.GetHash(), statemodel.NormalCode(code)
 			note = att.GetTitle() + ": " + att.GetText()
 		}
 		s.change(w, r, back, "Approve device "+name, note, admin.Op(op))

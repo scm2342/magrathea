@@ -168,9 +168,10 @@ func TestApproveWithCode(t *testing.T) {
 		"nothing+changed") {
 		t.Fatalf("without the code: %s", w.Header().Get("Location"))
 	}
-	e.apply(e.req("POST", "/devices/dev_phone/approve", url.Values{"code": {"4711"}}, nil))
+	// S-237: the normal form of the code (upper case, the dash).
+	e.apply(e.req("POST", "/devices/dev_phone/approve", url.Values{"code": {"7k3m q2xa"}}, nil))
 	op := e.f.lastOp().GetApproveDevice()
-	if op.GetDeviceId() != "dev_phone" || op.GetVerificationCode() != "4711" || string(op.GetAttestationHash()) != "\xaa" {
+	if op.GetDeviceId() != "dev_phone" || op.GetVerificationCode() != "7K3M-Q2XA" || string(op.GetAttestationHash()) != "\xaa" {
 		t.Fatalf("the operation: %v", e.f.lastOp())
 	}
 }

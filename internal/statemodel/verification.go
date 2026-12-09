@@ -29,3 +29,32 @@ func VerificationCode(nebulaPub, signingPub []byte, long bool) string {
 	}
 	return string(out)
 }
+
+// NormalCode is the normal form of a verification code that a person typed (S-237, SR-2026-12-09b): upper case,
+// without spaces, the Crockford letters O as 0 and I or L as 1, and the dash in the middle. The state machine compares
+// the code exactly; the clients send the normal form.
+func NormalCode(s string) string {
+	var b []byte
+	for _, r := range s {
+		switch {
+		case r == ' ' || r == '-' || r == '\t':
+			continue
+		case r >= 'a' && r <= 'z':
+			r -= 'a' - 'A'
+		}
+		switch r {
+		case 'O':
+			r = '0'
+		case 'I', 'L':
+			r = '1'
+		}
+		if r > 0x7f {
+			return s
+		}
+		b = append(b, byte(r))
+	}
+	if len(b) != 6 && len(b) != 8 {
+		return s
+	}
+	return string(b[:len(b)/2]) + "-" + string(b[len(b)/2:])
+}

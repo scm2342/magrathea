@@ -1724,8 +1724,9 @@ into 0.40 on `main` (§6). Decision by the agent (auto mode, SR-2026-12-09b), qu
 - [x] S-236 (low, P-DOC): the example of the access review fails (the CLI needs a text file). Fix: the CLI knows the
   type as generated. Done: document put knows the access review as generated (documentNeedsText) and names the missing
   -text-file instead of the usage text. Tests: TestDocumentNeedsText.
-- [ ] S-237 (low, P-DOC): the example `-code 12345678` is not a verification code (`XXXX-XXXX`). Fix: the example and a
-  normal form of the code in the CLI.
+- [x] S-237 (low, P-DOC): the example `-code 12345678` is not a verification code (`XXXX-XXXX`). Fix: the example and a
+  normal form of the code in the CLI. Done: statemodel.NormalCode (upper case, O/I/L, the dash); the CLI and the web GUI
+  send the normal form; the example 7K3M-Q2XA. Tests: TestNormalCode, TestApproveWithCode.
 - [x] S-238 (low, P-DOC): the usage text of `admin document put` lacks the new types and `role:<role>`. Fix: the text.
   Done: the flags -type, -target and -valid of document put and the usage of magrathea admin name all types, role:<role>
   and the periods. Tests: TestDocumentPutUsage.
