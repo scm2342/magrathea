@@ -131,6 +131,12 @@ func (f *fake) PlanDocument(context.Context, []byte, ...string) (*apiv1.PlanResp
 		Lines: []string{"+ group db"}, Deletions: 1, Warnings: []string{"the profile server is not in the document"}}, f.auth()
 }
 
+func (f *fake) ConfigStatus(context.Context) (*apiv1.StatusResponse, error) {
+	return &apiv1.StatusResponse{Types: []*apiv1.TypeStatus{{Type: "dns", Revision: 4, DocumentHash: []byte{1}, Origin: "config: abc",
+		Drifted: true, Lines: []string{"+ dns x A 10.0.0.1"}, Revisions: []*apiv1.DriftRevision{{Number: 5, Author: "alice",
+			TimeMs: 1, Origin: ""}}}}}, f.auth()
+}
+
 func (f *fake) Policy(context.Context) (*apiv1.GetPolicyResponse, error) {
 	return &apiv1.GetPolicyResponse{Text: "allow from user:alice to device:db tcp/22\n", Revision: 4}, f.auth()
 }
@@ -288,7 +294,7 @@ func TestLocal(t *testing.T) {
 func TestReadTools(t *testing.T) {
 	f := &fake{}
 	cs := connect2(t, f, Options{})
-	want := []string{"approvals_status", "backup_status", "consent_list_documents", "consent_status", "debug_compare_with_expected", "debug_get_logs", "debug_get_metrics", "debug_get_network",
+	want := []string{"approvals_status", "backup_status", "config_status", "consent_list_documents", "consent_status", "debug_compare_with_expected", "debug_get_logs", "debug_get_metrics", "debug_get_network",
 		"debug_get_state", "debug_list_clients", "device_status", "explain_reachability", "export_config", "get_features", "get_metrics", "get_paths", "get_policy", "get_topology", "get_traces", "list_audit_events", "list_certificate_expiry",
 		"list_devices", "list_dns_records", "list_exit_nodes", "list_groups", "list_proposals", "list_revisions", "list_routes",
 		"list_server_nodes", "list_settings", "list_users", "plan_config", "preview_policy", "propose_device_approve", "propose_device_confirm", "propose_device_groups", "propose_device_rename",
@@ -545,5 +551,15 @@ func TestPlanConfig(t *testing.T) {
 	if isErr || !strings.Contains(out, "+ group db") || !strings.Contains(out, `"deletions":1`) ||
 		!strings.Contains(out, "is not in the document") {
 		t.Errorf("plan_config: %s", out)
+	}
+}
+
+// TestConfigStatus (plan 43 §5.2): the tool config_status gives the drift of each type with an applied document.
+func TestConfigStatus(t *testing.T) {
+	cs := connect2(t, &fake{}, Options{})
+	out, isErr := call(t, cs, "config_status", map[string]any{})
+	if isErr || !strings.Contains(out, `"drifted":true`) || !strings.Contains(out, "+ dns x A 10.0.0.1") ||
+		!strings.Contains(out, "revision 5 by alice") {
+		t.Errorf("config_status: %s", out)
 	}
 }

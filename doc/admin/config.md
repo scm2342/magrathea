@@ -79,6 +79,17 @@ magrathea config propose -secret idp/corp/web=web.secret home.yaml   # a new cli
   reference to a secret that the network does not have needs `-secret`.
 - In a group, the devices stay members: a document changes only the users of a group.
 - Withdraw a proposal: `magrathea change reject <ID>`.
+- A document that deletes is at least the risk class medium. Five or more deletions (also users that leave a group),
+  or the deletion of all objects of a type, make it high: with two or more owners or admins, a second person
+  approves.
+
+## The drift
+
+`magrathea config status` shows, for each object type with an applied document, the revision, the origin and the
+hash of the last document, and the drift: the changes since the document that did not come from a document (a change
+in the CLI, the TUI, the web GUI or MCP, a rollback, or an event). It lists these changes and the revisions with their
+author and time. `config plan` shows the drift of the object types of the document too. A change in a frontend stays
+permitted; the drift only makes it visible.
 
 The MCP tools `export_config` and `plan_config` give the same results. `export_config` shows the document only when
 `magrathea mcp` runs with `-show names`.

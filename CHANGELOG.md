@@ -12,7 +12,9 @@ state of the server nodes automatically; an older binary refuses a newer state.
   providers, identity rules and network options), without secrets; the MCP tool `export_config`. `magrathea config
   plan`: what a document changes, with the review (`-detailed-exitcode`); the MCP tool `plan_config`. `magrathea
   config propose` (`-approve`, `-wait`, `-replace`, `-secret`, `-commit`): a document as a change set; the server
-  nodes check that the state after the change is the document.
+  nodes check that the state after the change is the document. A document that deletes is at least medium; five
+  deletions, or all objects of a type, make it high. `magrathea config status` and the MCP tool `config_status`: the
+  drift since the last document of each type.
 - A proposal can be removed: the author can withdraw the own proposal (`magrathea change reject <ID>`), and an owner
   or admin can reject a proposal in conflict. `magrathea change rebase` (and the GUI) withdraws the old proposal.
   Before, a proposal in conflict stayed until it expired. This applies when all server nodes have release 0.40.

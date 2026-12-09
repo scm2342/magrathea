@@ -9,8 +9,11 @@ import (
 	"strings"
 	"time"
 
+	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/ids"
 	"github.com/scm2342/magrathea/internal/netdoc"
+	"google.golang.org/protobuf/proto"
 )
 
 // ExportDocument is the network document of the state for the object types types (empty: all; plan 43 §3.2). It reads
@@ -620,3 +623,105 @@ func (r *DocResolver) NewID(kind string) (string, error) {
 
 // DeviceMembers are the devices in the group (they stay: a document has only users).
 func (r *DocResolver) DeviceMembers(groupID string) []string { return r.devices[groupID] }
+
+// DriftRevision is a revision without a document that changed an object type after its last document.
+type DriftRevision struct {
+	Number uint64
+	Author string // the login
+	TimeMs int64
+	Origin string
+}
+
+// TypeDrift is the state of one object type against its last applied document (plan 43 §5.2).
+type TypeDrift struct {
+	Type         string
+	Revision     uint64 // the revision of the last document
+	DocumentHash []byte
+	Origin       string
+	Drifted      bool            // the state of the type is not the section of the last document
+	Lines        []string        // the changes since the document
+	Revisions    []DriftRevision // the revisions without a document that changed the type after it
+}
+
+// Drift compares each object type of types (empty: all) that has an applied document with the state (plan 43 §5.2):
+// a change in a frontend, a rollback or an event after the document is drift.
+func Drift(ctx context.Context, q querier, types []string) ([]TypeDrift, error) {
+	if len(types) == 0 {
+		types = netdoc.Types
+	}
+	var out []TypeDrift
+	for _, t := range types {
+		td := TypeDrift{Type: t}
+		var section []byte
+		err := q.QueryRowContext(ctx, `SELECT revision, document_hash, origin, section FROM config_documents WHERE type = ?`,
+			t).Scan(&td.Revision, &td.DocumentHash, &td.Origin, &section)
+		if errors.Is(err, sql.ErrNoRows) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		old, err := netdoc.Parse(section)
+		if err != nil {
+			return nil, fmt.Errorf("drift %s: the recorded section: %w", t, err)
+		}
+		now, err := ExportDocument(ctx, q, []string{t})
+		if err != nil {
+			return nil, err
+		}
+		cur, err := netdoc.Write(now)
+		if err != nil {
+			return nil, err
+		}
+		if string(cur) != string(section) {
+			td.Drifted = true
+			old.Network = now.Network // a renamed network is not drift of a type
+			p, err := netdoc.Diff(old, now, nameResolver{})
+			if err != nil {
+				return nil, err
+			}
+			td.Lines = p.Lines
+		}
+		if td.Revisions, err = driftRevisions(ctx, q, t, td.Revision); err != nil {
+			return nil, err
+		}
+		out = append(out, td)
+	}
+	return out, nil
+}
+
+// driftRevisions are the revisions after rev without a document with an operation of the type t.
+func driftRevisions(ctx context.Context, q querier, t string, rev uint64) ([]DriftRevision, error) {
+	rows, err := q.QueryContext(ctx, `SELECT r.number, r.applied_ms, coalesce(u.login, ''), c.signed
+		FROM revisions r JOIN change_sets c ON c.id = r.change_set_id LEFT JOIN users u ON u.id = c.author_user_id
+		WHERE r.number > ? ORDER BY r.number`, rev)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []DriftRevision
+	for rows.Next() {
+		var d DriftRevision
+		var signed []byte
+		if err := rows.Scan(&d.Number, &d.TimeMs, &d.Author, &signed); err != nil {
+			return nil, err
+		}
+		s := &signv1.Signed{}
+		cs := &raftv1.ChangeSet{}
+		if proto.Unmarshal(signed, s) != nil || proto.Unmarshal(s.GetBody(), cs) != nil || len(cs.GetDocumentHash()) > 0 {
+			continue
+		}
+		if slices.ContainsFunc(cs.GetOperations(), func(op *raftv1.Operation) bool { return docType(op) == t }) {
+			d.Origin = cs.GetOrigin()
+			out = append(out, d)
+		}
+	}
+	return out, rows.Err()
+}
+
+// nameResolver names the objects of the drift lines (no IDs: the lines only).
+type nameResolver struct{}
+
+func (nameResolver) ID(_, name string) (string, bool)  { return name, true }
+func (nameResolver) NewID(kind string) (string, error) { return "new " + kind, nil }
+func (nameResolver) DeviceMembers(string) []string     { return nil }

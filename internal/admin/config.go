@@ -119,3 +119,16 @@ func (c *Client) ProposeDocument(ctx context.Context, plan *apiv1.PlanResponse, 
 	})
 	return out, err
 }
+
+// ConfigStatus is the last document of each object type and the drift since it (plan 43 §5.2).
+func (c *Client) ConfigStatus(ctx context.Context) (*apiv1.StatusResponse, error) {
+	var out *apiv1.StatusResponse
+	err := c.config(ctx, func(s apiv1connect.ConfigServiceClient) error {
+		r, err := s.Status(ctx, connect.NewRequest(&apiv1.StatusRequest{}))
+		if err == nil {
+			out = r.Msg
+		}
+		return err
+	})
+	return out, err
+}

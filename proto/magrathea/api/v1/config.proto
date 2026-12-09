@@ -20,6 +20,8 @@ service ConfigService {
   // A signed change set of a document as a proposal (plan 43 §4.2): applied at once when the approvals are sufficient.
   // Idempotent: an open proposal of the author with the same document hash on the same base revision is the answer.
   rpc Propose(ProposeRequest) returns (ProposeResponse);
+  // The last document of each object type and the drift since it (plan 43 §5.2). The roles of Export.
+  rpc Status(StatusRequest) returns (StatusResponse);
 }
 
 message ExportRequest {
@@ -47,6 +49,7 @@ message PlanResponse {
   Effects effects = 7; // the review of plans/19 (empty without an operation, or for a viewer or an approver)
   uint32 deletions = 8; // plan 43 §5.1
   repeated string warnings = 9;
+  repeated TypeStatus drift = 10; // the types of the document that have an applied document (plan 43 §5.2)
 }
 
 message ProposeRequest {
@@ -61,4 +64,28 @@ message ProposeResponse {
   ChangeSetState state = 2;
   uint64 revision = 3; // when applied
   bool existing = 4; // the same document on the same base revision was proposed already
+}
+
+message StatusRequest {}
+
+message StatusResponse {
+  repeated TypeStatus types = 1; // only the types with an applied document
+}
+
+// TypeStatus is an object type against its last applied document (plan 43 §5.2).
+message TypeStatus {
+  string type = 1;
+  uint64 revision = 2; // of the last document
+  bytes document_hash = 3;
+  string origin = 4;
+  bool drifted = 5; // the state of the type is not the document
+  repeated string lines = 6; // the changes since the document
+  repeated DriftRevision revisions = 7; // the revisions without a document that changed the type after it
+}
+
+message DriftRevision {
+  uint64 number = 1;
+  string author = 2; // the login
+  int64 time_ms = 3;
+  string origin = 4;
 }

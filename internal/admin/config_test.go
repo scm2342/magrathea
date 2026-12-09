@@ -226,3 +226,40 @@ func TestDeletionRiskAPI(t *testing.T) {
 		t.Fatalf("the approval: %v %v", resp, err)
 	}
 }
+
+// TestConfigDriftAPI (plan 43 §5.2): after a document, config status has the type without drift; a change in a
+// frontend is drift, also in the plan of the document.
+func TestConfigDriftAPI(t *testing.T) {
+	alice := owner(t)
+	ctx := context.Background()
+	setupLogin(t, alice, "alice")
+	doc := "version: 1\nnetwork: " + networkName(t, alice) + "\ngroups:\n  db: {}\n"
+	plan, err := alice.PlanDocument(ctx, []byte(doc))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := alice.ProposeDocument(ctx, plan, "config: drift", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := approveHuman(t, alice, "alice", r.GetChangeSetId()); err != nil {
+		t.Fatal(err)
+	}
+	st, err := alice.ConfigStatus(ctx)
+	if err != nil || len(st.GetTypes()) != 1 || st.GetTypes()[0].GetType() != "groups" || st.GetTypes()[0].GetDrifted() {
+		t.Fatalf("after the document: %v %v", st.GetTypes(), err)
+	}
+	gid, _ := alice.NewID(ids.Group)
+	if _, err := alice.Submit(ctx, Op(&raftv1.CreateGroup{Id: gid, Name: "ops"})); err != nil {
+		t.Fatal(err)
+	}
+	st, err = alice.ConfigStatus(ctx)
+	if err != nil || !st.GetTypes()[0].GetDrifted() || strings.Join(st.GetTypes()[0].GetLines(), ";") != "+ group ops" ||
+		len(st.GetTypes()[0].GetRevisions()) != 1 || st.GetTypes()[0].GetRevisions()[0].GetAuthor() != "alice" {
+		t.Errorf("after a change in a frontend: %v %v", st.GetTypes(), err)
+	}
+	p, err := alice.PlanDocument(ctx, []byte(doc))
+	if err != nil || len(p.GetDrift()) != 1 || !p.GetDrift()[0].GetDrifted() || len(p.GetLines()) != 1 {
+		t.Errorf("the plan shows the drift: %v %v %v", p.GetDrift(), p.GetLines(), err)
+	}
+}

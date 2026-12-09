@@ -21,7 +21,7 @@ import (
 )
 
 const configUsage = "usage: magrathea config export [-types <type,…>] [-out <file>] | plan [-detailed-exitcode] <file> |\n" +
-	"  propose [-commit <ID>] [-replace] [-wait <duration>] [-approve] [-secret <ref>=<file>]… <file>\n"
+	"  propose [-commit <ID>] [-replace] [-wait <duration>] [-approve] [-secret <ref>=<file>]… <file> | status\n"
 
 // configCommand is `magrathea config` (plan 43, ADR-0073): the network configuration as a document.
 func configCommand() *command {
@@ -106,6 +106,23 @@ func configCommand() *command {
 				}
 			}),
 			leaf("propose", configPropose(st, fail)),
+			leaf("status", func(fs *flag.FlagSet, x cmdIO) func() int {
+				return func() int {
+					if fs.NArg() != 0 {
+						fmt.Fprint(x.stderr, configUsage)
+						return 2
+					}
+					r, err := st.c.ConfigStatus(st.ctx)
+					if err != nil {
+						return fail(x.stderr, err)
+					}
+					if len(r.GetTypes()) == 0 {
+						fmt.Fprintln(x.stdout, "No object type has an applied document.")
+					}
+					writeDrift(x.stdout, r.GetTypes())
+					return 0
+				}
+			}),
 		}}
 }
 
@@ -132,6 +149,26 @@ func writePlan(w io.Writer, r *apiv1.PlanResponse) {
 	}
 	for _, warn := range r.GetWarnings() {
 		fmt.Fprintln(w, "Warning: "+textsafe.Clean(warn))
+	}
+	writeDrift(w, r.GetDrift())
+}
+
+// writeDrift writes the last document of each type and the drift since it (plan 43 §5.2).
+func writeDrift(w io.Writer, types []*apiv1.TypeStatus) {
+	for _, t := range types {
+		state := "no drift"
+		if t.GetDrifted() {
+			state = "drift"
+		}
+		fmt.Fprintf(w, "%s: the document of revision %d (%s, %x): %s\n", t.GetType(), t.GetRevision(),
+			textsafe.Clean(t.GetOrigin()), t.GetDocumentHash()[:min(8, len(t.GetDocumentHash()))], state)
+		for _, l := range t.GetLines() {
+			fmt.Fprintln(w, "    "+textsafe.Clean(l))
+		}
+		for _, r := range t.GetRevisions() {
+			fmt.Fprintf(w, "  revision %d by %s at %s %s\n", r.GetNumber(), textsafe.Clean(r.GetAuthor()),
+				time.UnixMilli(r.GetTimeMs()).UTC().Format(time.RFC3339), textsafe.Clean(r.GetOrigin()))
+		}
 	}
 }
 

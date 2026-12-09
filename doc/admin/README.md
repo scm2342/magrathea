@@ -15,8 +15,8 @@ review first, in each frontend.
 - [Devices](devices.md): profiles, join tokens, approvals, groups, suspend and revoke.
 - [Policy](policy.md): the policy language, server nodes in the policy, the staged rollout.
 - [Changes and audit](changes.md): change sets, the review, risk classes, step-up, four-eyes, rollback, the audit.
-- [The configuration as a document](config.md): `magrathea config export`, `plan` and `propose`, the network
-  configuration in one file.
+- [The configuration as a document](config.md): `magrathea config export`, `plan`, `propose` and `status`, the
+  network configuration in one file.
 - [Overlay DNS](dns.md): the names of the overlay zone and the admin records.
 - [Routing](routing.md): subnet gateways and exit nodes, also on a server node.
 - [Client settings](client-settings.md): settings in layers, override rules, the posture report.

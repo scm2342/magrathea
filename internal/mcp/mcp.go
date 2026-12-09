@@ -35,6 +35,7 @@ type Backend interface {
 	Policy(ctx context.Context) (*apiv1.GetPolicyResponse, error)
 	ExportDocument(ctx context.Context, types []string) (*apiv1.ExportResponse, error) // plan 43
 	PlanDocument(ctx context.Context, document []byte, secrets ...string) (*apiv1.PlanResponse, error)
+	ConfigStatus(ctx context.Context) (*apiv1.StatusResponse, error)
 	AuditEvents(ctx context.Context, since time.Time) ([]*apiv1.AuditEvent, error)
 	Revisions(ctx context.Context, limit uint32) ([]*apiv1.Revision, error)
 	Features(ctx context.Context) (*apiv1.ListFeaturesResponse, error)
@@ -133,6 +134,9 @@ func NewServer(b Backend, o Options) *mcp.Server {
 		" one line for each change, the review (the risk class and the effects), the deletions and the warnings."+
 		" Changes nothing. To change the network, the user proposes the document with `magrathea config propose`.",
 		t.planConfig)
+	addRead(s, "config_status", "The last applied network document of each object type and the drift since it: the"+
+		" changes and the revisions without a document (plan 43; the same as `magrathea config status`)."+untrusted,
+		t.configStatus)
 	addRead(s, "list_certificate_expiry", "The devices by the end of their operational certificate, the earliest"+
 		" first."+untrusted, t.certExpiry)
 	addRead(s, "get_features", "The versions of the server nodes and of the agents, the features of the node gate"+
@@ -671,13 +675,55 @@ type PlanInput struct {
 
 // ConfigPlan is the difference between a document and the current revision.
 type ConfigPlan struct {
-	BaseRevision uint64   `json:"base_revision"`
+	BaseRevision uint64       `json:"base_revision"`
+	DocumentHash string       `json:"document_hash"`
+	Types        []string     `json:"types"`
+	Changes      []string     `json:"changes"`
+	Review       []string     `json:"review,omitempty"`
+	Deletions    uint32       `json:"deletions,omitempty"`
+	Warnings     []string     `json:"warnings,omitempty"`
+	Drift        []TypeStatus `json:"drift,omitempty"`
+}
+
+// TypeStatus is an object type against its last applied document.
+type TypeStatus struct {
+	Type         string   `json:"type"`
+	Revision     uint64   `json:"revision"`
 	DocumentHash string   `json:"document_hash"`
-	Types        []string `json:"types"`
-	Changes      []string `json:"changes"`
-	Review       []string `json:"review,omitempty"`
-	Deletions    uint32   `json:"deletions,omitempty"`
-	Warnings     []string `json:"warnings,omitempty"`
+	Origin       string   `json:"origin"`
+	Drifted      bool     `json:"drifted"`
+	Changes      []string `json:"changes,omitempty"`
+	Revisions    []string `json:"revisions,omitempty"`
+}
+
+func typeStatuses(in []*apiv1.TypeStatus) []TypeStatus {
+	var out []TypeStatus
+	for _, t := range in {
+		ts := TypeStatus{Type: t.GetType(), Revision: t.GetRevision(), DocumentHash: hex.EncodeToString(t.GetDocumentHash()),
+			Origin: textsafe.Clean(t.GetOrigin()), Drifted: t.GetDrifted()}
+		for _, l := range t.GetLines() {
+			ts.Changes = append(ts.Changes, textsafe.Clean(l))
+		}
+		for _, r := range t.GetRevisions() {
+			ts.Revisions = append(ts.Revisions, fmt.Sprintf("revision %d by %s at %s %s", r.GetNumber(),
+				textsafe.Clean(r.GetAuthor()), timeText(r.GetTimeMs()), textsafe.Clean(r.GetOrigin())))
+		}
+		out = append(out, ts)
+	}
+	return out
+}
+
+// ConfigStatusOut is the status of the documents.
+type ConfigStatusOut struct {
+	Types []TypeStatus `json:"types"`
+}
+
+func (t *tools) configStatus(ctx context.Context, _ none) (ConfigStatusOut, error) {
+	r, err := t.b.ConfigStatus(ctx)
+	if err != nil {
+		return ConfigStatusOut{}, err
+	}
+	return ConfigStatusOut{Types: typeStatuses(r.GetTypes())}, nil
 }
 
 func (t *tools) planConfig(ctx context.Context, in PlanInput) (ConfigPlan, error) {
@@ -696,6 +742,7 @@ func (t *tools) planConfig(ctx context.Context, in PlanInput) (ConfigPlan, error
 	for _, w := range r.GetWarnings() {
 		out.Warnings = append(out.Warnings, textsafe.Clean(w))
 	}
+	out.Drift = typeStatuses(r.GetDrift())
 	return out, nil
 }
 

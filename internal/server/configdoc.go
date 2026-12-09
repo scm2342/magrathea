@@ -90,6 +90,9 @@ func (c *configService) Plan(ctx context.Context, req *connect.Request[apiv1.Pla
 	if err != nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, err)
 	}
+	if resp.Drift, err = driftStatus(ctx, tx, resp.Types); err != nil {
+		return nil, err
+	}
 	_ = tx.Rollback()
 	resp.Operations, resp.Lines, resp.Deletions, resp.Warnings = p.Operations, p.Lines, uint32(p.Deletions), p.Warnings
 	resp.Effects = &apiv1.Effects{}
@@ -208,4 +211,41 @@ func withSecretPlaceholders(ops []*raftv1.Operation) []*raftv1.Operation {
 		out[i] = op
 	}
 	return out
+}
+
+// Status gives the last document of each object type and the drift since it (plan 43 §5.2).
+func (c *configService) Status(ctx context.Context, _ *connect.Request[apiv1.StatusRequest]) (*connect.Response[apiv1.StatusResponse], error) {
+	s := c.s
+	if _, err := s.caller(ctx, readRoles); err != nil {
+		return nil, err
+	}
+	tx, err := s.cfg.State.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return nil, err
+	}
+	defer func() { _ = tx.Rollback() }() // a read: nothing to keep
+	types, err := driftStatus(ctx, tx, nil)
+	if err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(&apiv1.StatusResponse{Types: types}), nil
+}
+
+// driftStatus is fsm.Drift for the API.
+func driftStatus(ctx context.Context, tx *sql.Tx, types []string) ([]*apiv1.TypeStatus, error) {
+	d, err := fsm.Drift(ctx, tx, types)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]*apiv1.TypeStatus, 0, len(d))
+	for _, t := range d {
+		ts := &apiv1.TypeStatus{Type: t.Type, Revision: t.Revision, DocumentHash: t.DocumentHash, Origin: t.Origin,
+			Drifted: t.Drifted, Lines: t.Lines}
+		for _, r := range t.Revisions {
+			ts.Revisions = append(ts.Revisions, &apiv1.DriftRevision{Number: r.Number, Author: r.Author, TimeMs: r.TimeMs,
+				Origin: r.Origin})
+		}
+		out = append(out, ts)
+	}
+	return out, nil
 }

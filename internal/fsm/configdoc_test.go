@@ -53,6 +53,19 @@ func (n *adminNet) docProposal(author party, list []*raftv1.Operation, doc []byt
 	return data, cs(p.GetChangeSet()).GetId()
 }
 
+// approveDoc approves a document proposal that waits, as its author: a proposal with an origin needs a step-up for
+// this change set (F31).
+func (n *adminNet) approveDoc(t *testing.T, id string) {
+	t.Helper()
+	var signed []byte
+	_ = n.db.QueryRow(`SELECT signed FROM change_sets WHERE id = ?`, id).Scan(&signed)
+	sc := &signv1.Signed{}
+	_ = proto.Unmarshal(signed, sc)
+	hash := sha256.Sum256(sc.GetBody())
+	mustApply(t, n.apply(n.decideWith(n.owner, id, raftv1.Approval_DECISION_APPROVE,
+		func(s *signv1.Session) { s.StepUpChangeSet = hash[:] }, n.now)))
+}
+
 // docPlan is a changed document of the state of documentState (a new group db with the owner as its member, a new
 // policy), its canonical form and the operations of its plan.
 func docPlan(t *testing.T, n *adminNet, edit func(*netdoc.Document)) ([]byte, []*raftv1.Operation) {
@@ -132,14 +145,7 @@ func TestDocumentCheck(t *testing.T) {
 	if n.state(first) != "rejected" || n.state(second) != "proposed" {
 		t.Fatalf("replace: %s %s", n.state(first), n.state(second))
 	}
-	// A proposal with an origin: the approval has a step-up for this change set (F31).
-	var signed []byte
-	_ = n.db.QueryRow(`SELECT signed FROM change_sets WHERE id = ?`, second).Scan(&signed)
-	sc := &signv1.Signed{}
-	_ = proto.Unmarshal(signed, sc)
-	hash := sha256.Sum256(sc.GetBody())
-	mustApply(t, n.apply(n.decideWith(n.owner, second, raftv1.Approval_DECISION_APPROVE,
-		func(s *signv1.Session) { s.StepUpChangeSet = hash[:] }, n.now)))
+	n.approveDoc(t, second)
 	if n.state(second) != "applied" {
 		t.Fatalf("the approval: %s", n.state(second))
 	}
@@ -246,5 +252,31 @@ func TestDeletionRisk(t *testing.T) {
 	})
 	if rv, err := PreviewDocument(ctx, n.db, n.owner.user, list, n.now); err != nil || rv.Risk < RiskMedium {
 		t.Errorf("a member goes: %v %v", rv, err)
+	}
+}
+
+// TestConfigDrift (plan 43 §5.2): after a document, the type has no drift; a change in a frontend is drift, with its
+// lines and its revision; a type without a document has no entry.
+func TestConfigDrift(t *testing.T) {
+	n := documentState(t)
+	doc, list := docPlan(t, n, nil)
+	data, id := n.docProposal(n.owner, list, doc, false, 3, nil)
+	mustApply(t, n.apply(data))
+	n.approveDoc(t, id)
+	d, err := Drift(ctx, n.db, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(d) != 3 || d[0].Type != netdoc.TypePolicy || d[0].Drifted || d[0].Origin != "config: test" {
+		t.Fatalf("after the document: %+v", d)
+	}
+	mustApply(t, n.apply(n.changeSetV2(n.owner, ops(n.group("ops")), v2{stepUp: true})))
+	d, err = Drift(ctx, n.db, []string{netdoc.TypeGroups, netdoc.TypeDNS})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(d) != 1 || !d[0].Drifted || strings.Join(d[0].Lines, ";") != "+ group ops" || len(d[0].Revisions) != 1 ||
+		d[0].Revisions[0].Author != n.ownerLogin(t) {
+		t.Errorf("after a change in a frontend: %+v", d)
 	}
 }
