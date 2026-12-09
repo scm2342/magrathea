@@ -338,6 +338,20 @@ function restoreForm() {
   setTimeout(() => f.scrollIntoView({block: "center"}), 50); // after the panel row (toggle) moved the form
 }
 
+// openTarget opens the folded sections (details) around the element of an anchor (#approvals, a link of the
+// contents or of "Needs attention"), so that the browser can show it.
+function openTarget(id) {
+  const t = id && document.getElementById(id);
+  if (!t) return;
+  for (let d = t.closest("details"); d; d = d.parentElement?.closest("details")) d.open = true;
+}
+
+document.addEventListener("click", (e) => {
+  const a = e.target.closest?.('a[href^="#"]');
+  if (a) openTarget(a.getAttribute("href").slice(1));
+});
+window.addEventListener("hashchange", () => openTarget(location.hash.slice(1)));
+
 document.addEventListener("DOMContentLoaded", () => {
   const s = document.getElementById("start");
   if (s) {
@@ -345,6 +359,10 @@ document.addEventListener("DOMContentLoaded", () => {
     return;
   }
   labelCells();
+  if (location.hash) {
+    openTarget(location.hash.slice(1));
+    document.getElementById(location.hash.slice(1))?.scrollIntoView();
+  }
   restoreForm();
   document.querySelector('.side a[aria-current="page"]')?.scrollIntoView({block: "nearest", inline: "center"});
   const main = document.getElementById("main");

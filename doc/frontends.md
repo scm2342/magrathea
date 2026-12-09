@@ -221,12 +221,16 @@ The pages:
   query of each scope with its answer (for the scope state also the configuration that the server node compiled
   for the device); for an owner or admin the switch of the network and the debug session of a service device
   (refer to [The debug mode](admin/debug.md)).
-- **Advanced** (behind a warning): the server nodes (make a voter or a non-voter, relay, credential
-  node, new keys, remove, add a node with its `MGN1:` request), the cluster (voter management and target, max staleness,
-  OTLP export, the recommendation, server nodes as gateways and exit nodes, the view of the connected devices, the
-  agreement of a second node, the requirement of the entitlements; each switch shows its current value and a button
-  for the other value), the
-  authentication (methods, the step-up of critical changes, a step-up for each change set) and the device features
+- **Advanced** (behind a warning): at the top, the warnings of the cluster, the list "Needs attention" (for example a
+  recommendation of a voter, the mass brake of SCIM, a change of a backup target that waits, a lowering of the
+  approval requirements that waits, a webhook that fails, a device feature in its notice or grace period; each item
+  links to its section) and the list of the sections. Each section folds: its title shows a summary of the current
+  values, and it is open when it needs attention or when a protection in it is off. The sections: the server nodes
+  (make a voter or a non-voter, relay, credential node, new keys, remove, add a node with its `MGN1:` request), the
+  cluster (voter management and target, max staleness, OTLP export, the recommendation, server nodes as gateways
+  and exit nodes, the view of the connected devices, the agreement of a second node, the requirement of the
+  entitlements; each switch shows its current value and a button for the other value), the authentication
+  (methods, the step-up of critical changes, a step-up for each change set) and the device features
   (quota, grace period, hold, enable at once; refer to [Server nodes](admin/server-nodes.md#device-features)), and the
   unmanaged devices (the gate, add with the public key in PEM, renew, issue after an approval; the result has
   `host.crt`, `ca.crt` and `nebula.yml` to download; refer to [Unmanaged clients](admin/unmanaged-clients.md)), the
@@ -237,7 +241,7 @@ The pages:
   edge (attach and detach; refer to [The edge](admin/edge.md)), the versions and the feature gate, and the section
   Backup (the recipients, the download of a backup, and the automatic backups: the status, the targets, the policy,
   the cancel of a change that waits, "Backup now"; refer to [Backups](admin/backups.md)), and the section Approvals
-  (the requirements of each risk class, a form for each class with its current values, the cancel of a lowering;
+  (the requirements of each risk class, a folded form for each class with its current values, the cancel of a lowering;
   refer to [Changes](admin/changes.md#approval-requirements)). The dashboard lists a change of a backup target or of
   the recipients that waits, and a lowering of the approval requirements that waits, as pending work. It is only
   ease of use: the server nodes check each change, as from the CLI. A change that needs the signature of the

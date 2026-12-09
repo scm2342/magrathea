@@ -8,8 +8,11 @@ admin. Read each review carefully.</p>
 {{if .OfflineRoot}}<p>This network has an offline root: a change of the cluster manifest shows the command of the CLI
 with <code>-root-key</code>; the key file stays offline.</p>{{end}}
 {{range .Warnings}}<p class="warn">{{.}}</p>{{end}}
+{{if .Attention}}<section class="attention" aria-labelledby="h-attention"><h2 id="h-attention">Needs attention</h2>
+<ul>{{range .Attention}}<li><a href="#{{.ID}}">{{.Text}}</a></li>{{end}}</ul></section>{{end}}
+<nav class="contents" aria-label="Sections of the page"><ul>{{range .Contents}}<li><a href="#{{.ID}}">{{.Title}}</a></li>{{end}}</ul></nav>
 
-<h2>Server nodes</h2>
+{{template "section" index .Sections "nodes"}}
 <div class="tablewrap"><table class="list">
 <thead><tr><th scope="col">Name</th><th scope="col">Role</th><th scope="col">Raft</th><th scope="col">Version</th><th scope="col">Credentials</th><th scope="col">Relay</th><th scope="col">Groups</th><th scope="col"><span class="sr">Actions</span></th></tr></thead>
 <tbody>
@@ -38,8 +41,9 @@ with <code>-root-key</code>; the key file stays offline.</p>{{end}}
   <button type="submit">Review</button>
 </form>
 </details>
+</details>
 
-<h2>Cluster</h2>
+{{template "section" index .Sections "cluster"}}
 <form method="post" action="{{base}}/advanced/cluster" class="panel">
   <label>Voter management <select name="management">{{$m := .Management}}{{range $o := managements}}<option{{if eq $o $m}} selected{{end}}>{{$o}}</option>{{end}}</select></label>
   <label>Voter target <select name="target"><option{{if eq .Target 3}} selected{{end}}>3</option><option{{if eq .Target 5}} selected{{end}}>5</option></select></label>
@@ -62,8 +66,9 @@ with <code>-root-key</code>; the key file stays offline.</p>{{end}}
   <p>The signers issue only with an entitlement that a majority of the voters signed (it protects with 2 or more voters): {{if .Entitlements}}on{{else}}off{{end}}.</p><button type="submit" class="secondary">Turn {{if .Entitlements}}off{{else}}on{{end}} …</button></form>
 {{else}}<form method="post" action="{{base}}/advanced/cluster/entitlements" class="inline"><p>The signers issue only with an entitlement that a majority of the voters signed (it protects with 2 or more voters):</p>
   <select name="on" required aria-label="the requirement of the entitlements"><option value="">(choose)</option><option>on</option><option>off</option></select><button type="submit" class="secondary">Set …</button></form>{{end}}
+</details>
 
-<h2>Authentication</h2>
+{{template "section" index .Sections "auth"}}
 <form method="post" action="{{base}}/advanced/auth" class="panel">
   <fieldset><legend>Methods (a method that you turn off loses the credentials of all users)</legend>
   {{$h := .Methods}}{{range $o := methods}}<label><input type="checkbox" name="method-{{$o}}"{{if index $h $o}} checked{{end}}> {{$o}}</label>{{end}}</fieldset>
@@ -71,8 +76,9 @@ with <code>-root-key</code>; the key file stays offline.</p>{{end}}
   <label><input type="checkbox" name="each"{{if .EachChange}} checked{{end}} value="on"> A step-up for each change set (for hosts with untrusted programs)</label>
   <button type="submit">Review</button>
 </form>
+</details>
 
-<h2>Identity providers (OIDC)</h2>
+{{template "section" index .Sections "idps"}}
 {{if .Older.oidc}}<p class="warn">Not available: {{.Older.oidc}}.</p>{{else}}
 <p class="dim">The users log in with an account of an IdP; the roles come from Magrathea.
 Register the redirect URI <code>{{.Redirect}}</code> with any port (Keycloak: <code>http://127.0.0.1/*</code>) for the
@@ -104,7 +110,7 @@ client browser. This device seals the secrets to the credential key. Users: "Set
   <label><input type="checkbox" name="insecure" value="on"> Plain HTTP to the issuer (only for tests)</label>
   <button type="submit">Review</button>
 </form></details>
-<h3>Groups of the IdP</h3>
+<details class="sub"{{if .OpenGroups}} open{{end}}><summary>Groups of the IdP</summary>
 <p class="dim">The values of <code>give groups from</code> without a group are candidates: "Adopt" makes an IdP-managed
 group (its users come from the IdP). A grant with <code>approve</code> makes a proposal.</p>
 {{range .IdpGroups}}{{$idp := .ID}}<h4>{{.Name}}</h4>
@@ -123,7 +129,8 @@ The SCIM URL is &lt;the edge&gt;/scim/v2; SCIM needs an edge.</p>
 {{if .Memberships}}<div class="tablewrap"><table class="list"><thead><tr><th scope="col">User</th><th scope="col">Group</th><th scope="col">State</th><th scope="col"><span class="sr">Actions</span></th></tr></thead><tbody>
 {{range .Memberships}}<tr><td>{{.Login}}</td><td>{{.Group}}</td><td>{{.State}}</td><td>{{if eq .State "proposed"}}<form method="post" action="{{base}}/advanced/rule-memberships/{{.UserId}}/{{.GroupId}}/approve" class="inline"><button type="submit">Approve …</button></form> <form method="post" action="{{base}}/advanced/rule-memberships/{{.UserId}}/{{.GroupId}}/reject" class="inline"><button type="submit" class="secondary">Reject …</button></form>{{end}}</td></tr>{{end}}
 </tbody></table></div>{{end}}
-<h3>A new OIDC device of a user with a role</h3>
+</details>
+<details class="sub"{{if .OpenRoleDevice}} open{{end}}><summary>A new OIDC device of a user with a role: {{or .OidcRoleDevice "-"}}</summary>
 <p class="dim">One server node checks the ID token of an OIDC enrollment. With <code>role-waits</code>
 (the default), the roles of the user have no effect on a new OIDC device until an approver confirms it (Devices,
 "Confirm the OIDC device"); <code>device-waits</code> makes the device wait for an approval; <code>none</code> has no
@@ -132,7 +139,8 @@ limit.</p>
   <label>oidc.role_device <select name="mode"><option{{if eq .OidcRoleDevice "role-waits"}} selected{{end}}>role-waits</option><option{{if eq .OidcRoleDevice "device-waits"}} selected{{end}}>device-waits</option><option{{if eq .OidcRoleDevice "none"}} selected{{end}}>none</option></select></label>
   <button type="submit">Review</button>
 </form>
-<h3>A password and TOTP for the users of an IdP</h3>
+</details>
+<details class="sub"{{if .OpenLocalCredentials}} open{{end}}><summary>A password and TOTP for the users of an IdP: {{or .OidcLocalCredentials "-"}}</summary>
 <p class="dim">With <code>refused</code> (the default of a new network), a user with an IdP account logs in only with
 the IdP: its MFA and its offboarding apply. Passkeys stay for the step-up. A network of an older release keeps
 <code>permitted</code>; <code>refused</code> is recommended. If the IdP fails, only a local user (without an IdP
@@ -142,7 +150,8 @@ account) can log in: keep a local owner. Users of an IdP with a password or TOTP
   <label>oidc.local_credentials <select name="mode"><option{{if eq .OidcLocalCredentials "refused"}} selected{{end}}>refused</option><option{{if eq .OidcLocalCredentials "permitted"}} selected{{end}}>permitted</option></select></label>
   <button type="submit">Review</button>
 </form>
-<h3>Identity rules</h3>
+</details>
+<details class="sub"><summary>Identity rules</summary>
 <p class="dim">Which claims Magrathea keeps (<code>keep</code>), who is denied, the groups (<code>grant</code>) and the mode
 and the profile of a new device (<code>enroll</code>), with CEL (the guide for admins, "Users"). Without an
 <code>enroll</code> rule, no user can enroll with OIDC. The node type-checks the rules before the review.</p>
@@ -150,9 +159,11 @@ and the profile of a new device (<code>enroll</code>), with CEL (the guide for a
   <label>The rules <textarea name="rules" rows="10" spellcheck="false">{{.IdentityRules}}</textarea></label>
   <button type="submit">Review</button>
 </form>
+</details>
 {{end}}
+</details>
 
-<h2>The edge</h2>
+{{template "section" index .Sections "edge"}}
 {{if .Older.edge}}<p class="warn">Not available: {{.Older.edge}}.</p>{{else}}
 <p class="dim">The public component of the organization: the credential nodes publish the
 public bundle to it and poll the requests that it holds. The edge needs the network in its configuration too.</p>
@@ -166,16 +177,18 @@ public bundle to it and poll the requests that it holds. The edge needs the netw
   <button type="submit">Review</button>
 </form></details>
 {{end}}
+</details>
 
-<h2>Versions and the feature gate</h2>
+{{template "section" index .Sections "versions"}}
 {{range .Versions}}<p>{{.}}</p>{{end}}
 <p class="dim">A new function of the server nodes opens when all active server nodes report it; then it stays open (the
 ratchet), also when an older node joins later.</p>
 {{if .EnabledFeatures}}<details><summary>Enabled after the base of release 0.15.0: {{len .EnabledFeatures}}</summary>
 <pre class="details">{{range .EnabledFeatures}}{{.}}
 {{end}}</pre></details>{{end}}
+</details>
 
-<h2>Device features</h2>
+{{template "section" index .Sections "features"}}
 <p class="dim">A device feature opens when {{.Quota}} % of the active devices have it, after a notice and a grace period of
 {{.Grace}}. The old devices tell their users to update.</p>
 {{range .NodeFeatures}}<p class="warn">Waits for server nodes: {{.}}</p>{{end}}
@@ -196,8 +209,9 @@ ratchet), also when an older node joins later.</p>
   <label>Grace period <input name="grace" value="{{.Grace}}"></label>
   <button type="submit">Review</button>
 </form>
+</details>
 
-<h2 id="backup">Backup</h2>
+{{template "section" index .Sections "backup"}}
 <p class="dim">An encrypted backup of the replicated state: only the holders of the recipient keys can read it.</p>
 <form method="post" action="{{base}}/advanced/backup/recipients" class="panel">
   <label>The age recipients (age1…, one per line; 1 to 8) <textarea name="recipients" rows="3">{{.Recipients}}</textarea></label>
@@ -225,6 +239,7 @@ ratchet), also when an older node joins later.</p>
   <label>Waiting time of a new remote target <input name="waiting" value="{{ms .WaitingMs}}"></label>
   <button type="submit">Review</button>
 </form>
+<details class="create"><summary>Add or change a backup target</summary>
 <form method="post" action="{{base}}/advanced/backup/target" class="panel">
   <p class="dim">A target: the spool folder of the nodes (applies at once), S3 (versioning and object lock recommended) or WebDAV (the credentials of the nodes can delete the backups). A new remote target waits for the waiting time; all owners get a notice and each can cancel it.</p>
   <label>Name <input name="name" required pattern="[a-z0-9][a-z0-9-]{0,31}"></label>
@@ -240,27 +255,31 @@ ratchet), also when an older node joins later.</p>
   <label><input type="checkbox" name="no_check"> No check of a second node</label>
   <button type="submit">Review</button>
 </form>
+</details>
 <form method="post" action="{{base}}/advanced/backup/run" class="inline"><button type="submit" class="secondary">Backup now</button></form>
 {{end}}{{end}}
+</details>
 
-<h2 id="approvals">Approvals</h2>
-{{$al := .ApprovalLines}}{{$af := .ApprovalForms}}{{if index .Older "approvals"}}<p class="dim">{{index .Older "approvals"}}</p>{{else}}{{with .Approvals}}
+{{template "section" index .Sections "approvals"}}
+{{$al := .ApprovalLines}}{{$af := .ApprovalForms}}{{$ao := .OpenApprovalForms}}{{if index .Older "approvals"}}<p class="dim">{{index .Older "approvals"}}</p>{{else}}{{with .Approvals}}
 <p class="dim">What a change set of each risk class needs. A stronger requirement applies at once; a weaker one waits for the waiting time, all owners and admins get a notice, and each of them can cancel it alone.</p>
 <pre class="status">{{range $al}}{{.}}
 {{end}}</pre>
 {{if .Pending}}<form method="post" action="{{base}}/advanced/approvals/cancel" class="inline"><button type="submit" class="secondary">Cancel the lowering …</button></form>{{end}}
-{{if .Enabled}}{{$w := ms .Active.WaitingMs}}{{range $af}}<form method="post" action="{{base}}/advanced/approvals" class="panel">
-  <input type="hidden" name="class" value="{{.Class}}"><strong>Risk class {{.Class}}</strong>
+{{if .Enabled}}{{$w := ms .Active.WaitingMs}}{{range $af}}<details class="sub"{{if $ao}} open{{end}}><summary>Change the risk class {{.Class}}</summary>
+<form method="post" action="{{base}}/advanced/approvals" class="panel">
+  <input type="hidden" name="class" value="{{.Class}}">
   <label>Step-up of the author <select name="step_up">{{range .StepUp}}<option{{if .Selected}} selected{{end}}>{{.Value}}</option>{{end}}</select></label>
   <label>Approvals of other persons <select name="approvers">{{range .Approvers}}<option{{if .Selected}} selected{{end}}>{{.Value}}</option>{{end}}</select></label>
   <label>Role of the approvers <select name="role">{{range .Role}}<option{{if .Selected}} selected{{end}}>{{.Value}}</option>{{end}}</select></label>
   <label>Step-up of the approvers <select name="approver_step_up">{{range .ApproverStep}}<option{{if .Selected}} selected{{end}}>{{.Value}}</option>{{end}}</select></label>
   <label>Waiting time of a lowering <input name="waiting" value="{{$w}}"></label>
   <button type="submit">Review</button>
-</form>{{end}}{{end}}
+</form></details>{{end}}{{end}}
 {{end}}{{end}}
+</details>
 
-<h2>Webhook</h2>
+{{template "section" index .Sections "webhook"}}
 {{if index .Older "webhook"}}<p class="dim">{{index .Older "webhook"}}</p>{{else}}
 <p class="dim">The server nodes send events (a device or a change set that waits, an access request, the SCIM brake,
 security alerts) as JSON with an HMAC-SHA-256 of the secret in the header Magrathea-Signature. The
@@ -270,13 +289,14 @@ waiting {{.Waiting}}, failed {{.Failed}}{{if .Sender}}, sender {{.Sender}}{{end}
 <form method="post" action="{{base}}/advanced/webhook/remove" class="inline"><button type="submit" class="secondary">Remove the webhook …</button></form>{{end}}{{end}}
 <form method="post" action="{{base}}/advanced/webhook" class="panel">
   <label>URL (https://…; the full URL is sealed, the page shows only its origin) <input name="url" required autocomplete="off"></label>
-  <fieldset><legend>Events (none: all)</legend>{{range .WebhookKinds}}<label><input type="checkbox" name="events" value="{{.}}"> {{.}}</label> {{end}}</fieldset>
+  <fieldset class="columns"><legend>Events (none: all)</legend>{{range .WebhookKinds}}<label><input type="checkbox" name="events" value="{{.}}"> {{.}}</label> {{end}}</fieldset>
   <label>Secret (at least 16 characters; the receiver checks the HMAC with it) <input name="secret" type="password" required minlength="16" autocomplete="new-password"></label>
   <button type="submit">Review</button>
 </form>
 {{end}}
+</details>
 
-<h2>Idle devices</h2>
+{{template "section" index .Sections "idle"}}
 <p class="dim">A device that did not renew for longer than its idle limit, or had no confirmation for longer than its
 confirmation limit, gets no certificate until its owner logs in on it (a service device: until an admin confirms it
 on the page Devices). A limit is at least 7 days. A user, a profile or a device can have its own values (their
@@ -289,8 +309,9 @@ release 0.28.{{end}}</p>
   <label>Confirmation limit of the service devices <input name="confirmservice" value="{{.ConfirmService}}"></label>
   <button type="submit">Review</button>
 </form>
+</details>
 
-<h2>New devices</h2>
+{{template "section" index .Sections "new-devices"}}
 <p class="dim">The mode auto-restricted: a new device is active at once, but only with the group mg:new-device (the
 API, the overlay DNS and the rules for group:mg:new-device) until an approver promotes it; after the period, it is
 pending. A pending or quarantined device is revoked after the pending expiry.</p>
@@ -300,8 +321,9 @@ pending. A pending or quarantined device is revoked after the pending expiry.</p
   <label><input type="checkbox" name="forusers" value="on"{{if .RestrictedForUsers}} checked{{end}}> "Add device" of a user without a role makes an auto-restricted device (instead of approval)</label>
   <button type="submit">Review</button>
 </form>
+</details>
 
-<h2>Unmanaged devices</h2>
+{{template "section" index .Sections "unmanaged"}}
 <p class="dim">Devices with a plain Nebula (for example Mobile Nebula): long-lived certificates, no agent, the key on
 the device. The admin renews them.</p>
 <form method="post" action="{{base}}/advanced/unmanaged/gate" class="inline">
@@ -330,5 +352,9 @@ the device. The admin renews them.</p>
 </details>
 <datalist id="owners">{{range .Users}}<option value="{{.}}">{{end}}{{range .Profiles}}<option value="{{.}}">{{end}}</datalist>
 {{end}}
+</details>
 {{end}}
 {{end}}
+
+{{/* The head of a section of Advanced: a details with the heading and the summary of the values. */}}
+{{define "section"}}<details class="section" id="{{.ID}}"{{if .Open}} open{{end}}><summary><h2>{{.Title}}</h2>{{with .Summary}} <span class="note">{{.}}</span>{{end}}</summary>{{end}}
