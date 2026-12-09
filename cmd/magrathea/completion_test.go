@@ -388,6 +388,43 @@ func TestLeafWithSubcommand(t *testing.T) {
 	}
 }
 
+// TestInterspersedFlags: the flags of an admin command can follow its arguments (admin consent show <doc>
+// -missing); a word that is not a flag of the command, "-" and the words after "--" stay arguments.
+func TestInterspersedFlags(t *testing.T) {
+	var got []string
+	var missing bool
+	var version int
+	l := clientLeaf("show", "test", "usage\n", nil, func(fs *flag.FlagSet, _ *clientCtx, _ cmdIO) func() error {
+		fs.BoolVar(&missing, "missing", false, "")
+		fs.IntVar(&version, "version", 0, "")
+		return func() error { got = fs.Args(); return nil }
+	})
+	root := &command{name: "x", subs: []*command{l}}
+	for _, c := range []struct {
+		args    []string
+		want    []string
+		missing bool
+		version int
+	}{
+		{[]string{"show", "terms", "-missing"}, []string{"terms"}, true, 0},
+		{[]string{"show", "-missing", "terms"}, []string{"terms"}, true, 0},
+		{[]string{"show", "terms", "-version", "3", "-missing"}, []string{"terms"}, true, 3},
+		{[]string{"show", "a", "-1", "b"}, []string{"a", "-1", "b"}, false, 0},
+		{[]string{"show", "-", "-missing"}, []string{"-"}, true, 0},
+		{[]string{"show", "a", "--", "-missing"}, []string{"a", "-missing"}, false, 0},
+	} {
+		got, missing, version = nil, false, 0
+		var out, errb bytes.Buffer
+		if code := root.exec("x", c.args, cmdIO{stdout: &out, stderr: &errb}); code != 0 {
+			t.Errorf("%q: code %d %s", c.args, code, errb.String())
+			continue
+		}
+		if !reflect.DeepEqual(got, c.want) || missing != c.missing || version != c.version {
+			t.Errorf("%q: args %q missing %v version %d", c.args, got, missing, version)
+		}
+	}
+}
+
 // historyRef matches a reference that the reader cannot use in a help text: a release, an ADR, a plan, a question,
 // a finding or a phase.
 var historyRef = regexp.MustCompile(`release 0\.|ADR-[0-9]|plans?[ /§]*[0-9]|question [0-9]|\b[SPMHF]-[0-9]|Phase [0-9]|§`)
