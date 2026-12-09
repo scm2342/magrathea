@@ -218,9 +218,13 @@ func joinMain(fs *flag.FlagSet, x cmdIO) func() int {
 			if *yes {
 				return true
 			}
-			fmt.Fprint(stdout, "Join this network? [y/N] ")
+			fmt.Fprint(stderr, "Join this network? [y/N] ")
 			line, _ := in.ReadString('\n')
-			return strings.TrimSpace(strings.ToLower(line)) == "y"
+			if !isYes(line) {
+				fmt.Fprintln(stderr, "Not confirmed (-yes or -fingerprint <hex> joins without a question).")
+				return false
+			}
+			return true
 		}
 		ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer cancel()
@@ -266,7 +270,7 @@ func joinMain(fs *flag.FlagSet, x cmdIO) func() int {
 						fmt.Fprintln(stdout, "\nNot accepted: accept them after the approval (magrathea consent list).")
 						return false
 					}
-					fmt.Fprint(stdout, "\nAccept these documents? Type yes: ")
+					fmt.Fprint(stderr, "\nAccept these documents? Type yes: ")
 					line, _ := bufio.NewReader(stdin).ReadString('\n')
 					return strings.TrimSpace(line) == "yes"
 				}}

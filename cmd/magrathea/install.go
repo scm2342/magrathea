@@ -492,11 +492,11 @@ func uninstallMain(fs *flag.FlagSet, x cmdIO) func() int {
 			}
 			if b, err := os.ReadFile(filepath.Join(stateDir, "node.json")); err == nil && json.Unmarshal(b, &cfg) == nil &&
 				cfg.NetworkName != "" {
-				fmt.Fprintf(stdout, "This removes the network %q: its CA, its devices and its history. Without another node,\n"+
+				fmt.Fprintf(stderr, "This removes the network %q: its CA, its devices and its history. Without another node,\n"+
 					"no device can renew its certificates after that. Type the name of the network to continue: ", cfg.NetworkName)
 				line, _ := bufio.NewReader(stdin).ReadString('\n')
 				if strings.TrimSpace(line) != cfg.NetworkName {
-					return fail(errors.New("not confirmed; nothing changed"))
+					return fail(errors.New("not confirmed; nothing changed (-yes removes it without a question)"))
 				}
 			}
 		}

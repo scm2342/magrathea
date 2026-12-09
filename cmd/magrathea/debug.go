@@ -160,7 +160,7 @@ func debugGrant(x cmdIO, socket string, args []string) int {
 		if g == nil {
 			return fail(errors.New("this device did not accept a debug grant"))
 		}
-		fmt.Fprintf(x.stdout, "Withdraw the debug grant %q? This device answers no session of an admin from then on. Type yes: ",
+		fmt.Fprintf(x.stderr, "Withdraw the debug grant %q? This device answers no session of an admin from then on. Type yes: ",
 			cleanLines(g.GetTitle()))
 		if !readYes(x) {
 			return fail(errors.New("not withdrawn"))
@@ -213,10 +213,10 @@ func debugGrant(x cmdIO, socket string, args []string) int {
 			if err := showDocument(x, doc, true); err != nil {
 				return fail(err)
 			}
-			fmt.Fprintf(x.stdout, "\nAccept version %d of the debug grant %q (hash %x)? Type yes: ", g.GetVersion(),
+			fmt.Fprintf(x.stderr, "\nAccept version %d of the debug grant %q (hash %x)? Type yes: ", g.GetVersion(),
 				cleanLines(g.GetTitle()), g.GetHash()[:8])
 			if !readYes(x) {
-				return fail(errors.New("not accepted"))
+				return fail(errors.New("not accepted (-hash <h> accepts without a question)"))
 			}
 		}
 	}

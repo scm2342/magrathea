@@ -158,3 +158,28 @@ func TestServerEndpointHost(t *testing.T) {
 		}
 	}
 }
+
+// TestConfirmAnswers: a question with [y/N] accepts y and yes in any case; the review of a change set without a
+// terminal applies without a question and says so on stderr, with -yes for scripts.
+func TestConfirmAnswers(t *testing.T) {
+	for in, want := range map[string]bool{"y\n": true, "Y": true, "yes\n": true, " YES ": true, "n": false, "": false,
+		"yess": false, "ja": false} {
+		if isYes(in) != want {
+			t.Errorf("isYes(%q) = %v", in, !want)
+		}
+	}
+	saved := stdin
+	defer func() { stdin = saved }()
+	stdin = strings.NewReader("")
+	var out, errb bytes.Buffer
+	if err := reviewer(&out, &errb, false, true)(nil); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(errb.String(), "no terminal: applied without a question; give -yes in scripts") {
+		t.Errorf("no note: %q", errb.String())
+	}
+	errb.Reset()
+	if err := reviewer(&out, &errb, true, true)(nil); err != nil || errb.Len() != 0 {
+		t.Errorf("-yes: %v %q", err, errb.String())
+	}
+}

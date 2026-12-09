@@ -15,8 +15,9 @@ tab of the Android app shows the reason and disables its buttons. The node check
 
 Before a change applies, each frontend shows the review: the risk class, the effects (for example
 `user:alice gets tcp/22 on 3 hosts`), the hosts that get a new configuration or certificate, and warnings. In a
-terminal, the CLI asks for a confirmation; `-yes` (for example `magrathea admin -yes …`) skips the question, but
-the review is still shown.
+terminal, the CLI asks for a confirmation on stderr: type `y` or `yes`. `-yes` (for example
+`magrathea admin -yes …`) skips the question, but the review is still shown. Without a terminal (a script or a
+pipe), the CLI does not ask: the change set goes on, and a note on stderr tells you to give `-yes` in scripts.
 
 ## Risk classes and approvals
 

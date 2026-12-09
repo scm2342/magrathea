@@ -6,7 +6,6 @@ import (
 	"flag"
 	"fmt"
 	"github.com/scm2342/magrathea/internal/devclient"
-	"strings"
 	"time"
 
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
@@ -68,10 +67,10 @@ func settingsMain(fs *flag.FlagSet, x cmdIO) func() int {
 			on := rest[1] == "on"
 			if on && !*yes {
 				fmt.Fprintln(stdout, advancedWarning)
-				fmt.Fprint(stdout, "Turn on the advanced mode? [y/N] ")
+				fmt.Fprint(stderr, "Turn on the advanced mode? [y/N] ")
 				line, _ := bufio.NewReader(stdin).ReadString('\n')
-				if strings.TrimSpace(strings.ToLower(line)) != "y" {
-					fmt.Fprintln(stdout, "Not confirmed; nothing changed.")
+				if !isYes(line) {
+					fmt.Fprintln(stderr, "Not confirmed; nothing changed (-yes confirms the warning without a question).")
 					return 1
 				}
 			}

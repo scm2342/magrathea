@@ -139,7 +139,7 @@ func consentMain(fs *flag.FlagSet, x cmdIO) func() int {
 			withdraw := args[0] == "withdraw"
 			switch {
 			case withdraw:
-				fmt.Fprintf(x.stdout, "Withdraw your acceptance of %q? A required document restricts your devices at the "+
+				fmt.Fprintf(x.stderr, "Withdraw your acceptance of %q? A required document restricts your devices at the "+
 					"next step: they reach only the server nodes until you accept again. Type yes: ", cleanLines(d.GetTitle()))
 				if !readYes(x) {
 					return fail(errors.New("not withdrawn"))
@@ -153,9 +153,9 @@ func consentMain(fs *flag.FlagSet, x cmdIO) func() int {
 				if err := showDocument(x, d, true); err != nil {
 					return fail(err)
 				}
-				fmt.Fprintf(x.stdout, "\nAccept version %d of %q (hash %x)? Type yes: ", d.GetVersion(), cleanLines(d.GetTitle()), d.GetHash()[:8])
+				fmt.Fprintf(x.stderr, "\nAccept version %d of %q (hash %x)? Type yes: ", d.GetVersion(), cleanLines(d.GetTitle()), d.GetHash()[:8])
 				if !readYes(x) {
-					return fail(errors.New("not accepted"))
+					return fail(errors.New("not accepted (-hash <h> accepts without a question)"))
 				}
 			}
 			if err := c.Consent(ctx, d.GetId(), d.GetHash(), withdraw); err != nil {
@@ -551,7 +551,7 @@ func deviceGrantCommand(x cmdIO, socket, sub, typ, hash string, noPager bool) in
 		return fail(fmt.Errorf("agent socket: %w (is the agent running?)", err))
 	}
 	if sub == "withdraw" { // S-225: the local copy by its type, without the list of a node
-		fmt.Fprintf(x.stdout, "Withdraw the %s grant of this device? Its roles or locks end at once. Type yes: ", typ)
+		fmt.Fprintf(x.stderr, "Withdraw the %s grant of this device? Its roles or locks end at once. Type yes: ", typ)
 		if !readYes(x) {
 			return fail(errors.New("not withdrawn"))
 		}
@@ -600,9 +600,9 @@ func deviceGrantCommand(x cmdIO, socket, sub, typ, hash string, noPager bool) in
 		if err := showDocument(x, doc, true); err != nil {
 			return fail(err)
 		}
-		fmt.Fprintf(x.stdout, "\nAccept the %s grant of this device (hash %x)? Type yes: ", typ, g.GetHash()[:8])
+		fmt.Fprintf(x.stderr, "\nAccept the %s grant of this device (hash %x)? Type yes: ", typ, g.GetHash()[:8])
 		if !readYes(x) {
-			return fail(errors.New("not accepted"))
+			return fail(errors.New("not accepted (-hash <h> accepts without a question)"))
 		}
 	}
 	if _, err := s.SetGrant(ctx, g.GetDocumentId(), g.GetHash(), sub == "accept"); err != nil {

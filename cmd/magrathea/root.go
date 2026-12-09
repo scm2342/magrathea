@@ -107,10 +107,10 @@ func rootSign(fs *flag.FlagSet, x cmdIO) func() int {
 			fmt.Fprintln(x.stdout, "  "+l)
 		}
 		if !*yes {
-			fmt.Fprint(x.stdout, "Sign it? [y/N] ")
+			fmt.Fprint(x.stderr, "Sign it? [y/N] ")
 			line, _ := bufio.NewReader(x.stdin).ReadString('\n')
-			if strings.TrimSpace(strings.ToLower(line)) != "y" {
-				fmt.Fprintln(x.stdout, "Not signed.")
+			if !isYes(line) {
+				fmt.Fprintln(x.stderr, "Not signed (-yes signs without a question).")
 				return 1
 			}
 		}

@@ -49,7 +49,7 @@ func changeCommand() *command {
 				if err != nil {
 					return fail(x.stderr, err)
 				}
-				c.Confirm = reviewer(x.stdout, *yes)
+				c.Confirm = reviewer(x.stdout, x.stderr, *yes, true)
 				c.ChangeStepUp = changeStepUp(x.stdout)
 				st.c = c
 				st.ctx, st.cancel = context.WithTimeout(context.Background(), 2*time.Minute)

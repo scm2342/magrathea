@@ -348,7 +348,7 @@ func adminCommand() *command {
 					fmt.Fprintf(x.stderr, "magrathea admin: %v\n", err)
 					return 1
 				}
-				c.Confirm = reviewer(x.stdout, *yes)
+				c.Confirm = reviewer(x.stdout, x.stderr, *yes, true)
 				c.ChangeStepUp = changeStepUp(x.stdout)
 				st.c = c
 				st.ctx, st.cancel = context.WithTimeout(context.Background(), 2*time.Minute)
@@ -1980,8 +1980,10 @@ func splitList(s string) []string {
 }
 
 // reviewer returns the Confirm hook of the admin client (plans/19): it shows the review of each change set (risk
-// class, effects) and, in an interactive terminal (stdin and stdout), asks for a confirmation unless yes.
-func reviewer(stdout io.Writer, yes bool) func(*apiv1.Effects) error {
+// class, effects) and, in an interactive terminal (stdin and stdout), asks for a confirmation on stderr unless yes.
+// Without a terminal and without yes, it notes on stderr that the change set goes on without a question; yesFlag:
+// the command has -yes (the note names it).
+func reviewer(stdout, stderr io.Writer, yes, yesFlag bool) func(*apiv1.Effects) error {
 	return func(e *apiv1.Effects) error {
 		for _, l := range admin.ReviewLines(e) {
 			fmt.Fprintln(stdout, l)
@@ -1990,13 +1992,21 @@ func reviewer(stdout io.Writer, yes bool) func(*apiv1.Effects) error {
 		// review without a question (a console of a VM is a terminal for stdin).
 		f, ok := stdin.(*os.File)
 		o, ok2 := stdout.(*os.File)
-		if yes || !ok || !ok2 || !term.IsTerminal(int(f.Fd())) || !term.IsTerminal(int(o.Fd())) {
+		if yes {
 			return nil
 		}
-		fmt.Fprint(stdout, "Apply this change? [y/N] ")
+		if !ok || !ok2 || !term.IsTerminal(int(f.Fd())) || !term.IsTerminal(int(o.Fd())) {
+			if yesFlag {
+				fmt.Fprintln(stderr, "(no terminal: applied without a question; give -yes in scripts)")
+			} else {
+				fmt.Fprintln(stderr, "(no terminal: applied without a question)")
+			}
+			return nil
+		}
+		fmt.Fprint(stderr, "Apply this change? [y/N] ")
 		line, _ := bufio.NewReader(f).ReadString('\n')
-		if strings.TrimSpace(strings.ToLower(line)) != "y" {
-			return errors.New("not confirmed; nothing changed")
+		if !isYes(line) {
+			return errors.New("not confirmed; nothing changed (-yes applies without a question)")
 		}
 		return nil
 	}
