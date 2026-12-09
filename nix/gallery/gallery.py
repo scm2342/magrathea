@@ -235,6 +235,18 @@ print("gallery: update with an open panel:", before, "->", after, flush=True)
 for k in ("open", "notice"):
     if before[k] and before[k] != after[k]:
         findings.append(f"{widths[0]}\tupdate\tthe update every 5 seconds removed {k}: {before[k]} -> {after[k]}")
+# A notice alone: the update runs (a marker in main goes away), and the notice stays.
+d.get(base + "devices?notice=" + "A+test+notice+of+the+gallery")
+settle()
+d.execute_script("const m = document.createElement('i'); m.id = 'gallery-marker'; document.getElementById('main').append(m);")
+time.sleep(6.5)
+updated = d.execute_script("return !document.getElementById('gallery-marker')")
+after = d.execute_script(UPDATE_STATE, -1)
+print("gallery: update with a notice: updated", updated, "->", after, flush=True)
+if not updated:
+    findings.append(f"{widths[0]}\tupdate\tthe page /devices did not update in 6.5 seconds")
+elif not after["notice"]:
+    findings.append(f"{widths[0]}\tupdate\tthe update every 5 seconds removed the notice")
 
 with open(f"{out}/findings.txt", "w") as fh:
     fh.write("\n".join(findings) + "\n")
