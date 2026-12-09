@@ -17,6 +17,7 @@ import (
 	"syscall"
 	"time"
 
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	"github.com/scm2342/magrathea/internal/agent"
 	"github.com/scm2342/magrathea/internal/oidcflow"
 	"github.com/scm2342/magrathea/internal/syscmd"
@@ -66,6 +67,8 @@ func joinMain(fs *flag.FlagSet, x cmdIO) func() int {
 	request := fs.Bool("request", false, "without a token: an access request; an approver decides (release 0.22)")
 	claimName := fs.String("claim-name", "", "-request: your name for the approver (not verified)")
 	claimEmail := fs.String("claim-email", "", "-request: your e-mail address for the approver (not verified)")
+	acceptDocs := fs.Bool("accept-documents", false, "-request: accept the required documents of the network that the "+
+		"command shows (else it asks on a terminal)")
 	agentSocket := fs.String("agent-socket", "", "join through this agent `socket` when the agent runs in the mode "+
 		"\"not joined\" (the agent makes the keys, encrypted with its credentials; magrathea-join uses it, S-64)")
 	agentOnly := fs.Bool("agent-only", false, "with -agent-socket: join only through the agent; fail when no agent "+
@@ -244,6 +247,28 @@ func joinMain(fs *flag.FlagSet, x cmdIO) func() int {
 					fmt.Fprintf(stdout, "Access request %s sent. Verification code: %s\n", id, code)
 					fmt.Fprintf(stdout, "Tell an administrator the code through another channel (for example, by phone). "+
 						"The request ends at %s. Waiting...\n", expires.Local().Format(time.DateTime))
+				},
+				// Release 0.40 (plan 47 §5.4): the required documents of the network, before the request.
+				Documents: func(docs []*apiv1.Document) bool {
+					fmt.Fprintln(stdout, "The network asks you to accept these documents:")
+					for _, d := range docs {
+						fmt.Fprintf(stdout, "\n%s (version %d, hash %x)\n\n", textsafe.Clean(d.GetTitle()), d.GetVersion(), d.GetHash()[:8])
+						for _, l := range strings.Split(d.GetText(), "\n") {
+							fmt.Fprintln(stdout, textsafe.Clean(l))
+						}
+					}
+					if *acceptDocs {
+						fmt.Fprintln(stdout, "\nAccepted (-accept-documents).")
+						return true
+					}
+					f, ok := stdin.(*os.File)
+					if !ok || !term.IsTerminal(int(f.Fd())) {
+						fmt.Fprintln(stdout, "\nNot accepted: accept them after the approval (magrathea consent list).")
+						return false
+					}
+					fmt.Fprint(stdout, "\nAccept these documents? Type yes: ")
+					line, _ := bufio.NewReader(stdin).ReadString('\n')
+					return strings.TrimSpace(line) == "yes"
 				}}
 		}
 		resp, err := a.JoinWith(ctx, text, *name, runtime.GOOS, confirm, oj)

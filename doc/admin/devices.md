@@ -227,6 +227,11 @@ magrathea admin access deny phone
   (`-profile`). `-mode` is the approval mode of the device (default `auto`). The state machine gives the device the
   lowest free address. The device gets its certificates at its next poll (each 10 seconds).
 - The argument is the ID of the request or the device name of one open request.
+- The required documents of the network (target `network`) are public while access requests are on: `magrathea join
+  -request` shows them and the requester can accept them in the signed request. `access list` shows the accepted
+  documents ("accepted: Guests (version 1)"); an approval for a new user records them as the acceptances of the user
+  (the accepter `request`; the export has the signed request as the proof). An approval for an existing user records
+  them too, when they are newer than the last record of the user.
 - The risk: `access on` and an approval are high, an approval with a new user with roles is critical; `access off`
   and a denial are low.
 - At most 50 open requests are in a network; a request ends after 7 days. The enrollment rate limits of the source

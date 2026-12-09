@@ -22,6 +22,7 @@ import (
 	"github.com/scm2342/magrathea/gen/magrathea/api/v1/apiv1connect"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/apiclient"
+	"github.com/scm2342/magrathea/internal/consent"
 	"github.com/scm2342/magrathea/internal/devfeature"
 	"github.com/scm2342/magrathea/internal/generation"
 	"github.com/scm2342/magrathea/internal/joindesc"
@@ -57,6 +58,9 @@ type AccessJoin struct {
 	Show func(code, requestID string, expires time.Time)
 	// Interval is the time between the polls (default 10 s).
 	Interval time.Duration
+	// Documents shows the required documents of the network (release 0.40, plan 47 §5.4) and reports whether the
+	// requester accepts them; nil: the request accepts none (the user accepts them after the approval).
+	Documents func(docs []*apiv1.Document) bool
 }
 
 // ErrAccessDenied: an approver denied the access request.
@@ -658,8 +662,20 @@ func (a *Agent) enrollOidc(ctx context.Context, d *signv1.Descriptor, name, plat
 // requestAccess sends an access request (plan 32 §5.2) and polls it until an approver decided.
 func (a *Agent) requestAccess(ctx context.Context, text string, d *signv1.Descriptor, name, platform string, nebPub,
 	pub []byte, o *AccessJoin) (*apiv1.EnrollResponse, error) {
-	body, err := sign.SignMessage(sign.PurposeEnroll, &apiv1.EnrollBody{Version: 1, NetworkFingerprint: d.GetNetworkFingerprint(),
-		DeviceName: name, Platform: platform, NebulaPubkey: nebPub, SigningPubkey: pub, TimeMs: a.opt.Now().UnixMilli()}, a.sign)
+	eb := &apiv1.EnrollBody{Version: 1, NetworkFingerprint: d.GetNetworkFingerprint(), DeviceName: name, Platform: platform,
+		NebulaPubkey: nebPub, SigningPubkey: pub, TimeMs: a.opt.Now().UnixMilli()}
+	if o.Documents != nil {
+		docs, err := a.joinDocuments(ctx, d)
+		if err != nil {
+			return nil, err
+		}
+		if len(docs) > 0 && o.Documents(docs) {
+			for _, doc := range docs {
+				eb.AcceptedDocuments = append(eb.AcceptedDocuments, doc.GetHash())
+			}
+		}
+	}
+	body, err := sign.SignMessage(sign.PurposeEnroll, eb, a.sign)
 	if err != nil {
 		return nil, err
 	}
@@ -691,6 +707,33 @@ func (a *Agent) requestAccess(ctx context.Context, text string, d *signv1.Descri
 		_ = os.Remove(a.path(pendingAccessFile)) // decided (or refused): the file goes; a stop keeps it
 	}
 	return r, err
+}
+
+// joinDocuments gets the required documents of the network for a new user from a node of the descriptor (pinned TLS;
+// release 0.40, plan 47 §5.4). The texts must pass the check of the state machine (no control characters). A node of
+// an earlier release has no call: no documents.
+func (a *Agent) joinDocuments(ctx context.Context, d *signv1.Descriptor) ([]*apiv1.Document, error) {
+	var lastErr error
+	for _, ep := range d.GetEndpoints() {
+		c := apiv1connect.NewEnrollServiceClient(apiclient.New(d.GetPins(), nil, ""), ep)
+		resp, err := c.ListJoinDocuments(ctx, connect.NewRequest(&apiv1.ListJoinDocumentsRequest{}))
+		switch connect.CodeOf(err) {
+		case connect.CodeUnimplemented, connect.CodeNotFound:
+			return nil, nil
+		}
+		if err != nil {
+			lastErr = err
+			continue
+		}
+		for _, doc := range resp.Msg.GetDocuments() {
+			if consent.CheckText("the title", doc.GetTitle(), consent.MaxTitle, false) != nil ||
+				consent.CheckText("the text", doc.GetText(), consent.MaxText, true) != nil || len(doc.GetHash()) != 32 {
+				return nil, fmt.Errorf("agent: the node gave a document %s that is not plain text", doc.GetId())
+			}
+		}
+		return resp.Msg.GetDocuments(), nil
+	}
+	return nil, fmt.Errorf("agent: the documents of the network: %w", lastErr)
 }
 
 // pollAccess asks the node until an approver decided the access request id.

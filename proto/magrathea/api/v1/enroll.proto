@@ -27,6 +27,9 @@ service EnrollService {
   // the result with a poll signed by its signing key; after the approval the answer has the enrollment.
   rpc RequestAccess(RequestAccessRequest) returns (RequestAccessResponse);
   rpc GetAccessRequest(GetAccessRequestRequest) returns (GetAccessRequestResponse);
+  // Release 0.40 (plan 47 §5.4): the required documents of the network for a new user (the target network), with
+  // their texts; the requester accepts them in the access request (EnrollBody.accepted_documents).
+  rpc ListJoinDocuments(ListJoinDocumentsRequest) returns (ListJoinDocumentsResponse);
   // "Forget network" (release 0.33, plan 41 §2.2, ADR-0070 P-01 and P-12): a device leaves its network with a body
   // that it signed. Any sender, also later (the text of `magrathea forget` without a node).
   rpc LeaveNetwork(LeaveNetworkRequest) returns (LeaveNetworkResponse);
@@ -136,6 +139,15 @@ message EnrollBody {
   bytes signing_pubkey = 7;
   int64 time_ms = 8;
   string idp = 9; // release 0.21: the enrollment with this IdP (plan 32 §5.3); then token_hash is empty
+  // Release 0.40 (plan 47 §5.4): an access request: the hashes of the versions of the documents that the requester
+  // accepted (ListJoinDocuments). At the approval for a new user, they are the acceptances of the user.
+  repeated bytes accepted_documents = 10;
+}
+
+message ListJoinDocumentsRequest {}
+
+message ListJoinDocumentsResponse {
+  repeated Document documents = 1;
 }
 
 message EnrollResponse {

@@ -1136,6 +1136,9 @@ message RecordAccessRequest {
   string claimed_name = 3; // not verified
   string claimed_email = 4; // not verified
   int64 time_ms = 5;
+  // Release 0.40 (plan 47 §5.4): the signed EnrollBody (purpose enroll, the key of the request): the proof of the
+  // accepted documents. Its body is enroll_body.
+  magrathea.sign.v1.Signed enroll = 6;
 }
 
 // ApplyScim (node-signed, a credential node; plan 32 §13.1): one change of a SCIM request of an IdP. The state machine

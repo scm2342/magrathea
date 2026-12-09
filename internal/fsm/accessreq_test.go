@@ -5,7 +5,9 @@ import (
 
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	"github.com/scm2342/magrathea/internal/consent"
 	"github.com/scm2342/magrathea/internal/ids"
+	"github.com/scm2342/magrathea/internal/sign"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -89,5 +91,65 @@ func TestAccessRequest(t *testing.T) {
 	var c int
 	if err := n.db.QueryRow(`SELECT count(*) FROM access_requests WHERE id = ?`, pending).Scan(&c); err != nil || c != 0 {
 		t.Errorf("the open request stays after off: %d %v", c, err)
+	}
+}
+
+// TestAccessRequestDocuments (release 0.40, plan 47 §5.4): the requester accepts the required documents in the signed
+// access request; the approval for a new user records them; a forged signature, or a body that is not the signed one,
+// is refused; a hash of another version is no acceptance.
+func TestAccessRequestDocuments(t *testing.T) {
+	n := newAdminNet(t)
+	n.enableAll()
+	change := func(o ...any) []byte { return n.changeSetV2(n.owner, ops(o...), v2{stepUp: true}) }
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(&raftv1.EnableDeviceFeature{Feature: DeviceFeatureConsent}), nil)))
+	guest := &raftv1.PutDocument{DocumentId: newID(t, ids.Document, n.f.now), Type: consent.TypeGuest, Title: "Guests",
+		Text: "Be a good guest.", Target: "network", Required: true, AcceptValidMs: 30 * 86400_000}
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(guest), nil)))
+	mustApply(t, n.apply(change(&raftv1.SetRequestAccess{On: true})))
+	docs, err := JoinDocuments(ctx, n.db, n.f.payload.GetNetworkId())
+	if err != nil || len(docs) != 1 || docs[0].GetId() != guest.DocumentId {
+		t.Fatalf("the join documents: %v %v", docs, err)
+	}
+	request := func(name string, key sign.Signer, hashes [][]byte, edit func(*raftv1.RecordAccessRequest)) (string, []byte) {
+		pub := key.Public().Key
+		b := &apiv1.EnrollBody{Version: 1, DeviceName: name, NebulaPubkey: randKey(t), SigningPubkey: pub, TimeMs: n.now,
+			AcceptedDocuments: hashes}
+		signed, err := sign.SignMessage(sign.PurposeEnroll, b, key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		id := newID(t, ids.Access, n.f.now)
+		r := &raftv1.RecordAccessRequest{RequestId: id, EnrollBody: signed.GetBody(), ClaimedName: "Dana", TimeMs: n.now,
+			Enroll: signed}
+		if edit != nil {
+			edit(r)
+		}
+		return id, n.nodeCommand(n.f.node, n.nodeID(), raftv1.CommandType_COMMAND_TYPE_RECORD_ACCESS_REQUEST, r)
+	}
+	key, _, _ := sign.GenerateEd25519()
+	other, _, _ := sign.GenerateEd25519()
+	_, e := request("phone", key, [][]byte{docs[0].GetHash()}, func(r *raftv1.RecordAccessRequest) {
+		forged, _ := sign.SignMessage(sign.PurposeEnroll, &apiv1.EnrollBody{DeviceName: "phone"}, other)
+		r.Enroll = forged
+	})
+	wantReject(t, n.apply(e), "signed body is not the body")
+	id, e := request("phone", key, [][]byte{docs[0].GetHash(), make([]byte, 32)}, nil)
+	mustApply(t, n.apply(e))
+	user, dev := newID(t, ids.User, n.f.now), newID(t, ids.Device, n.f.now)
+	n.now += 1000
+	mustApply(t, n.apply(change(&raftv1.DecideAccessRequest{RequestId: id, Approve: true, DeviceId: dev, Mode: "auto",
+		NewUser: &raftv1.CreateUser{Id: user, Login: "dana", DisplayName: "Dana"}})))
+	var count int
+	var accepter string
+	if err := n.db.QueryRow(`SELECT count(*), max(accepter) FROM consent_records WHERE user_id = ? AND document_id = ?`, user,
+		guest.DocumentId).Scan(&count, &accepter); err != nil || count != 1 || accepter != "request" {
+		t.Fatalf("the acceptance of the new user: %d %q %v", count, accepter, err)
+	}
+	if w, err := waiting(ctx, n.db, dev, n.now); err != nil || len(w) != 0 {
+		t.Errorf("the new device waits for documents: %v %v", w, err)
+	}
+	if titles, err := DocumentTitles(ctx, n.db, [][]byte{docs[0].GetHash()}); err != nil || len(titles) != 1 ||
+		titles[0] != "Guests (version 1)" {
+		t.Errorf("the titles: %v %v", titles, err)
 	}
 }

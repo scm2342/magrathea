@@ -7,6 +7,7 @@ package fsm
 // text and hash. A new text is a new version: the users accept again.
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"errors"
@@ -14,8 +15,11 @@ import (
 	"slices"
 	"strings"
 
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/consent"
+	"google.golang.org/protobuf/proto"
 )
 
 const (
@@ -261,3 +265,87 @@ var newTypes = []string{consent.TypeGuest, consent.TypePrivacy, consent.TypeExit
 
 // isNewType reports whether t is a type of release 0.40.
 func isNewType(t string) bool { return slices.Contains(newTypes, t) }
+
+// JoinDocuments are the documents that a new user accepts in an access request (plan 47 §5.4): the required
+// acknowledgements of the target network (not the notice before the full tunnel: it depends on the device), in their
+// current versions.
+func JoinDocuments(ctx context.Context, q querier, networkID string) ([]*apiv1.Document, error) {
+	idsList, err := column(ctx, q, `SELECT id FROM documents WHERE network_id = ? AND retired_ms IS NULL AND required
+		AND kind = 'acknowledgement' AND target = 'network' AND type <> ? ORDER BY created_ms, id`, networkID, consent.TypeExitNotice)
+	if err != nil {
+		return nil, err
+	}
+	var out []*apiv1.Document
+	for _, id := range idsList {
+		d, err := DocumentByHash(ctx, q, id, nil)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, d)
+	}
+	return out, nil
+}
+
+// DocumentTitles returns the titles of the versions with the hashes (the view of an access request); an unknown hash
+// is "unknown version <hash>".
+func DocumentTitles(ctx context.Context, q querier, hashes [][]byte) ([]string, error) {
+	var out []string
+	for _, h := range hashes {
+		var title string
+		var version uint32
+		err := q.QueryRowContext(ctx, `SELECT title, version FROM document_versions WHERE hash = ?`, h).Scan(&title, &version)
+		switch {
+		case errors.Is(err, sql.ErrNoRows):
+			out = append(out, fmt.Sprintf("unknown version %x", h[:min(8, len(h))]))
+		case err != nil:
+			return nil, err
+		default:
+			out = append(out, fmt.Sprintf("%s (version %d)", title, version))
+		}
+	}
+	return out, nil
+}
+
+// recordJoinAcceptances records the documents that the requester accepted in the access request as the acceptances
+// of the user of the new device (plan 47 §5.4): each hash of the current version of a document of JoinDocuments, at
+// the time of the request, with the signed request as the proof (the accepter request).
+func (c *changeSet) recordJoinAcceptances(ctx context.Context, signed []byte, userID, deviceID string) error {
+	if signed == nil {
+		return nil // an agent or a node of an earlier release: the user stays in the notice of the documents
+	}
+	if open, err := gateOpen(ctx, c.apply, featureConsentTypes); err != nil || !open {
+		return err
+	}
+	s := &signv1.Signed{}
+	body := &apiv1.EnrollBody{}
+	if err := proto.Unmarshal(signed, s); err != nil {
+		return err
+	}
+	if err := proto.Unmarshal(s.GetBody(), body); err != nil {
+		return err
+	}
+	docs, err := JoinDocuments(ctx, c.tx, c.net.id)
+	if err != nil {
+		return err
+	}
+	for _, h := range body.GetAcceptedDocuments() {
+		i := slices.IndexFunc(docs, func(d *apiv1.Document) bool { return bytes.Equal(d.GetHash(), h) })
+		if i < 0 {
+			continue // an old version or another document: the user accepts it later
+		}
+		var last sql.NullInt64
+		if err := c.tx.QueryRowContext(ctx, `SELECT max(time_ms) FROM consent_records WHERE user_id = ? AND document_id = ?`,
+			userID, docs[i].GetId()).Scan(&last); err != nil {
+			return err
+		}
+		if last.Valid && body.GetTimeMs() <= last.Int64 {
+			continue
+		}
+		if err := c.exec(ctx, `INSERT INTO consent_records (document_id, version, user_id, device_id, action, time_ms,
+			recorded_ms, acceptance, accepter) VALUES (?, ?, ?, ?, 'accept', ?, ?, ?, 'request')`, docs[i].GetId(),
+			docs[i].GetVersion(), userID, deviceID, body.GetTimeMs(), c.now, signed); err != nil {
+			return err
+		}
+	}
+	return nil
+}

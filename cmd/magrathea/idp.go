@@ -532,6 +532,9 @@ func accessAdmin(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdI
 						r.GetName(), r.GetVerificationCode(), textsafe.Clean(r.GetClaimedName()),
 						textsafe.Clean(r.GetClaimedEmail()), textsafe.Clean(r.GetPlatform()),
 						time.UnixMilli(r.GetExpiresMs()).Local().Format(time.DateTime))
+					for _, d := range r.GetAcceptedDocuments() { // release 0.40 (plan 47 §5.4)
+						fmt.Fprintf(out, "         accepted: %s\n", textsafe.Clean(d))
+					}
 				}
 				return nil
 			case "on", "off":

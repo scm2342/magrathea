@@ -4,6 +4,7 @@ package fsm
 // an approver compares the verification code through another channel and decides.
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
 	"errors"
@@ -13,6 +14,7 @@ import (
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/ids"
+	"github.com/scm2342/magrathea/internal/sign"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -104,10 +106,26 @@ func applyRecordAccessRequest(ctx context.Context, a *apply) error {
 	if n != 0 {
 		return reject("a key of the device is in use")
 	}
+	// Release 0.40 (plan 47 §5.4): the signed body, the proof of the accepted documents.
+	var signed []byte
+	if e := r.GetEnroll(); e != nil {
+		if !bytes.Equal(e.GetBody(), r.GetEnrollBody()) {
+			return reject("RecordAccessRequest: the signed body is not the body")
+		}
+		if err := sign.VerifyAll(sign.PurposeEnroll, e, sign.DeviceKey(body.GetSigningPubkey())); err != nil {
+			return reject("RecordAccessRequest: the signature of the request: %v", err)
+		}
+		if len(body.GetAcceptedDocuments()) > maxDocuments {
+			return reject("RecordAccessRequest: more than %d accepted documents", maxDocuments)
+		}
+		if signed, err = proto.Marshal(e); err != nil {
+			return err
+		}
+	}
 	_, err = a.tx.ExecContext(ctx, `INSERT INTO access_requests (id, network_id, name, nebula_pubkey, signing_pubkey,
-		enroll_body, claimed_name, claimed_email, created_ms, expires_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		enroll_body, claimed_name, claimed_email, created_ms, expires_ms, enroll_signed) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 		r.GetRequestId(), net.id, body.GetDeviceName(), body.GetNebulaPubkey(), body.GetSigningPubkey(), r.GetEnrollBody(),
-		r.GetClaimedName(), r.GetClaimedEmail(), now, now+AccessRequestLifetime.Milliseconds())
+		r.GetClaimedName(), r.GetClaimedEmail(), now, now+AccessRequestLifetime.Milliseconds(), signed)
 	if err != nil && strings.Contains(err.Error(), "UNIQUE") {
 		return reject("a key of the device has an access request already")
 	}
@@ -127,13 +145,13 @@ func (c *changeSet) decideAccessRequest(ctx context.Context, o *raftv1.DecideAcc
 		return err
 	}
 	var name string
-	var nebula, signing, body []byte
+	var nebula, signing, body, signed []byte
 	var expires int64
 	var denied sql.NullInt64
 	var device sql.NullString
-	err := c.tx.QueryRowContext(ctx, `SELECT name, nebula_pubkey, signing_pubkey, enroll_body, expires_ms, denied_ms, device_id
-		FROM access_requests WHERE id = ? AND network_id = ?`, o.GetRequestId(), c.net.id).
-		Scan(&name, &nebula, &signing, &body, &expires, &denied, &device)
+	err := c.tx.QueryRowContext(ctx, `SELECT name, nebula_pubkey, signing_pubkey, enroll_body, expires_ms, denied_ms, device_id,
+		enroll_signed FROM access_requests WHERE id = ? AND network_id = ?`, o.GetRequestId(), c.net.id).
+		Scan(&name, &nebula, &signing, &body, &expires, &denied, &device, &signed)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		return reject("no access request %q", o.GetRequestId())
@@ -187,5 +205,11 @@ func (c *changeSet) decideAccessRequest(ctx context.Context, o *raftv1.DecideAcc
 	if err := enrollRows(ctx, c.apply, c.net, p, "", user, profile, sql.NullString{}, state, restrictedUntil); err != nil {
 		return err
 	}
-	return c.exec(ctx, `UPDATE access_requests SET device_id = ? WHERE id = ?`, o.GetDeviceId(), o.GetRequestId())
+	if err := c.exec(ctx, `UPDATE access_requests SET device_id = ? WHERE id = ?`, o.GetDeviceId(), o.GetRequestId()); err != nil {
+		return err
+	}
+	if user.Valid { // release 0.40 (plan 47 §5.4): the documents that the requester accepted
+		return c.recordJoinAcceptances(ctx, signed, user.String, o.GetDeviceId())
+	}
+	return nil
 }

@@ -50,7 +50,7 @@ func (e *enrollService) RequestAccess(ctx context.Context, req *connect.Request[
 		}
 		entry, err := nodeCommand(s.signer, s.cfg.NodeID, raftv1.CommandType_COMMAND_TYPE_RECORD_ACCESS_REQUEST,
 			&raftv1.RecordAccessRequest{RequestId: id, EnrollBody: signed.GetBody(), ClaimedName: req.Msg.GetClaimedName(),
-				ClaimedEmail: req.Msg.GetClaimedEmail(), TimeMs: now.UnixMilli()})
+				ClaimedEmail: req.Msg.GetClaimedEmail(), TimeMs: now.UnixMilli(), Enroll: signed})
 		if err != nil {
 			return err
 		}
@@ -150,6 +150,7 @@ func (a *adminService) ListAccessRequests(ctx context.Context, _ *connect.Reques
 		return nil, err
 	}
 	defer rows.Close()
+	var accepted [][][]byte
 	for rows.Next() {
 		r := &apiv1.AccessRequest{State: "open"}
 		var nebula, signing, body []byte
@@ -164,6 +165,7 @@ func (a *adminService) ListAccessRequests(ctx context.Context, _ *connect.Reques
 		if proto.Unmarshal(body, b) == nil {
 			r.Platform = b.GetPlatform()
 		}
+		accepted = append(accepted, b.GetAcceptedDocuments())
 		switch {
 		case denied.Valid:
 			r.State = "denied"
@@ -172,5 +174,38 @@ func (a *adminService) ListAccessRequests(ctx context.Context, _ *connect.Reques
 		}
 		resp.Requests = append(resp.Requests, r)
 	}
-	return connect.NewResponse(resp), rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rows.Close()
+	for i, hs := range accepted { // release 0.40 (plan 47 §5.4): the documents that the requester accepted
+		if resp.Requests[i].AcceptedDocuments, err = fsm.DocumentTitles(ctx, s.cfg.State, hs); err != nil {
+			return nil, err
+		}
+	}
+	return connect.NewResponse(resp), nil
+}
+
+// ListJoinDocuments gives the required documents of the network for a new user (plan 47 §5.4): public, as the
+// manifests, with the rate limit of the source. The agent checks the hashes.
+func (e *enrollService) ListJoinDocuments(ctx context.Context, req *connect.Request[apiv1.ListJoinDocumentsRequest]) (*connect.Response[apiv1.ListJoinDocumentsResponse], error) {
+	s := e.s
+	if wait := s.limits.manifests.Allow(sourceKey(req.Peer().Addr), s.cfg.Now()); wait > 0 {
+		s.metrics.limited.WithLabelValues("join_documents").Inc()
+		return nil, tooMany(wait)
+	}
+	n, err := s.network(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if on, err := fsm.RequestAccessOn(ctx, s.cfg.State, n.id); err != nil {
+		return nil, err
+	} else if !on {
+		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("the network accepts no access requests"))
+	}
+	ds, err := fsm.JoinDocuments(ctx, s.cfg.State, n.id)
+	if err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(&apiv1.ListJoinDocumentsResponse{Documents: ds}), nil
 }

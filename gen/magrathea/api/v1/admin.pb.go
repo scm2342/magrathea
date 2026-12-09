@@ -1136,19 +1136,20 @@ func (*ListAccessRequestsRequest) Descriptor() ([]byte, []int) {
 }
 
 type AccessRequest struct {
-	state            protoimpl.MessageState `protogen:"open.v1"`
-	Id               string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	Name             string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`                                                 // the device name
-	VerificationCode string                 `protobuf:"bytes,3,opt,name=verification_code,json=verificationCode,proto3" json:"verification_code,omitempty"` // the approver compares it with the code on the device
-	ClaimedName      string                 `protobuf:"bytes,4,opt,name=claimed_name,json=claimedName,proto3" json:"claimed_name,omitempty"`                // not verified
-	ClaimedEmail     string                 `protobuf:"bytes,5,opt,name=claimed_email,json=claimedEmail,proto3" json:"claimed_email,omitempty"`             // not verified
-	Platform         string                 `protobuf:"bytes,6,opt,name=platform,proto3" json:"platform,omitempty"`
-	CreatedMs        int64                  `protobuf:"varint,7,opt,name=created_ms,json=createdMs,proto3" json:"created_ms,omitempty"`
-	ExpiresMs        int64                  `protobuf:"varint,8,opt,name=expires_ms,json=expiresMs,proto3" json:"expires_ms,omitempty"`
-	State            string                 `protobuf:"bytes,9,opt,name=state,proto3" json:"state,omitempty"`                        // open, denied or approved
-	DeviceId         string                 `protobuf:"bytes,10,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"` // approved: the device
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	state             protoimpl.MessageState `protogen:"open.v1"`
+	Id                string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Name              string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`                                                 // the device name
+	VerificationCode  string                 `protobuf:"bytes,3,opt,name=verification_code,json=verificationCode,proto3" json:"verification_code,omitempty"` // the approver compares it with the code on the device
+	ClaimedName       string                 `protobuf:"bytes,4,opt,name=claimed_name,json=claimedName,proto3" json:"claimed_name,omitempty"`                // not verified
+	ClaimedEmail      string                 `protobuf:"bytes,5,opt,name=claimed_email,json=claimedEmail,proto3" json:"claimed_email,omitempty"`             // not verified
+	Platform          string                 `protobuf:"bytes,6,opt,name=platform,proto3" json:"platform,omitempty"`
+	CreatedMs         int64                  `protobuf:"varint,7,opt,name=created_ms,json=createdMs,proto3" json:"created_ms,omitempty"`
+	ExpiresMs         int64                  `protobuf:"varint,8,opt,name=expires_ms,json=expiresMs,proto3" json:"expires_ms,omitempty"`
+	State             string                 `protobuf:"bytes,9,opt,name=state,proto3" json:"state,omitempty"`                                                   // open, denied or approved
+	DeviceId          string                 `protobuf:"bytes,10,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`                            // approved: the device
+	AcceptedDocuments []string               `protobuf:"bytes,11,rep,name=accepted_documents,json=acceptedDocuments,proto3" json:"accepted_documents,omitempty"` // release 0.40: the titles of the documents that the requester accepted
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *AccessRequest) Reset() {
@@ -1249,6 +1250,13 @@ func (x *AccessRequest) GetDeviceId() string {
 		return x.DeviceId
 	}
 	return ""
+}
+
+func (x *AccessRequest) GetAcceptedDocuments() []string {
+	if x != nil {
+		return x.AcceptedDocuments
+	}
+	return nil
 }
 
 type ListAccessRequestsResponse struct {
@@ -7521,7 +7529,7 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"\x05users\x18\x03 \x01(\rR\x05users\x12\x16\n" +
 	"\x06groups\x18\x04 \x01(\rR\x06groups\x122\n" +
 	"\x04held\x18\x05 \x03(\v2\x1e.magrathea.api.v1.ScimHeldUserR\x04held\"\x1b\n" +
-	"\x19ListAccessRequestsRequest\"\xb5\x02\n" +
+	"\x19ListAccessRequestsRequest\"\xe4\x02\n" +
 	"\rAccessRequest\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12+\n" +
@@ -7535,7 +7543,8 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"expires_ms\x18\b \x01(\x03R\texpiresMs\x12\x14\n" +
 	"\x05state\x18\t \x01(\tR\x05state\x12\x1b\n" +
 	"\tdevice_id\x18\n" +
-	" \x01(\tR\bdeviceId\"\x80\x01\n" +
+	" \x01(\tR\bdeviceId\x12-\n" +
+	"\x12accepted_documents\x18\v \x03(\tR\x11acceptedDocuments\"\x80\x01\n" +
 	"\x1aListAccessRequestsResponse\x12%\n" +
 	"\x0erequest_access\x18\x01 \x01(\bR\rrequestAccess\x12;\n" +
 	"\brequests\x18\x02 \x03(\v2\x1f.magrathea.api.v1.AccessRequestR\brequests\"\xcd\x02\n" +

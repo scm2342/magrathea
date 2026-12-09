@@ -304,6 +304,8 @@ type DeviceStatus struct {
 	DocumentsWaiting    uint32 `json:"documents_waiting,omitempty"`
 	DocumentsDeadline   string `json:"documents_deadline,omitempty"`
 	DocumentsRestricted bool   `json:"documents_restricted,omitempty"`
+	// Release 0.40 (plan 47 §6.1): an admin started a debug session under the debug grant, until this time.
+	DebugAdminUntil string `json:"debug_admin_until,omitempty"`
 }
 
 type LocalExit struct {
@@ -380,6 +382,7 @@ func (t *tools) deviceStatus(ctx context.Context, _ none) (DeviceStatus, error) 
 	out.SwitchRight = st.GetSwitchRight()
 	out.DocumentsWaiting, out.DocumentsDeadline = st.GetDocumentsWaiting(), timeText(st.GetDocumentsDeadlineMs())
 	out.DocumentsRestricted = st.GetDocumentsRestricted()
+	out.DebugAdminUntil = timeText(st.GetDebugAdminUntilMs())
 	switch {
 	case d == nil || d.GetMode() != "split":
 		out.DNS = "off: " + d.GetReason()
@@ -1662,14 +1665,34 @@ type Document struct {
 	Published   string `json:"published,omitempty"`
 	Grace       string `json:"grace,omitempty"`
 	AcceptValid string `json:"acceptance_valid,omitempty"`
+	// Release 0.40 (plan 47): a text that Magrathea writes (the version of its generator) with the own text of the
+	// admin before it, the end of display of an announcement, and the limits of a debug grant.
+	Generator    uint32       `json:"generator,omitempty"`
+	OwnText      string       `json:"own_text,omitempty"`
+	DisplayUntil string       `json:"display_until,omitempty"`
+	DebugGrant   *GrantLimits `json:"debug_grant,omitempty"`
+}
+
+// GrantLimits are the limits of a debug grant.
+type GrantLimits struct {
+	MaxSession string   `json:"max_session"`
+	Scopes     []string `json:"scopes"`
+	MCP        bool     `json:"mcp"`
+	Pause      string   `json:"pause"`
 }
 
 // document is the Document of the API without the counts.
 func document(d *apiv1.Document) Document {
-	return Document{ID: d.GetId(), Type: d.GetType(), Title: d.GetTitle(), Version: d.GetVersion(),
+	out := Document{ID: d.GetId(), Type: d.GetType(), Title: d.GetTitle(), Version: d.GetVersion(),
 		Required: d.GetRequired(), Retired: d.GetRetiredMs() > 0, Hash: hex.EncodeToString(d.GetHash()),
 		Published: timeText(d.GetPublishedMs()), Grace: limitText(d.GetGraceMs()),
-		AcceptValid: limitText(d.GetAcceptValidMs())}
+		AcceptValid: limitText(d.GetAcceptValidMs()), Generator: d.GetGenerator(), OwnText: d.GetOwnText(),
+		DisplayUntil: timeText(d.GetDisplayUntilMs())}
+	if l := d.GetDebugGrant(); l != nil {
+		out.DebugGrant = &GrantLimits{MaxSession: limitText(l.GetMaxSessionMs()), Scopes: l.GetScopes(), MCP: l.GetMcp(),
+			Pause: limitText(l.GetPauseMs())}
+	}
+	return out
 }
 
 type Documents struct {

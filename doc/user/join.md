@@ -148,6 +148,13 @@ address that you give are not verified, and the admin compares the code before t
 the request, the device gets its certificates and the command continues as a normal join. A denied request ends with
 an error. A request ends after 7 days; Ctrl-C stops the wait, and then you start again with a new request.
 
+When the network has required documents (for example the terms of use or a guest document), the command shows them
+before the request and asks you to accept them (type yes; `-accept-documents` accepts them without the question). The
+request carries the versions that you accepted, signed by the key of the device; when the admin approves the request
+for a new user, they are your acceptances. Without them, you accept the documents after the join (`magrathea consent
+list`). The guided join (`magrathea join` without arguments, the web GUI, the tray and the Android app) does not show
+the documents: accept them after the join.
+
 ## After the join
 
 The output shows the state:

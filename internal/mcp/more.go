@@ -309,6 +309,8 @@ type AccessRequest struct {
 	DeviceID         string `json:"device_id,omitempty"` // approved: the device
 	ClaimedName      string `json:"claimed_name,omitempty"`
 	ClaimedEmail     string `json:"claimed_email,omitempty"`
+	// Release 0.40 (plan 47 §5.4): the documents that the requester accepted (their titles and versions).
+	AcceptedDocuments []string `json:"accepted_documents,omitempty"`
 }
 
 type AccessRequests struct {
@@ -326,6 +328,9 @@ func (t *tools) listAccessRequests(ctx context.Context, _ none) (AccessRequests,
 		a := AccessRequest{ID: q.GetId(), Device: textsafe.Clean(q.GetName()), VerificationCode: q.GetVerificationCode(),
 			Platform: textsafe.Clean(q.GetPlatform()), Created: timeText(q.GetCreatedMs()), Expires: timeText(q.GetExpiresMs()),
 			State: q.GetState(), DeviceID: q.GetDeviceId()}
+		for _, d := range q.GetAcceptedDocuments() {
+			a.AcceptedDocuments = append(a.AcceptedDocuments, textsafe.Clean(d))
+		}
 		if t.o.Show["names"] {
 			a.ClaimedName = textsafe.Clean(q.GetClaimedName())
 		}

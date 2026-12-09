@@ -599,6 +599,19 @@ each change set and in `BACKUP_STEP` (`refreshGenerated`), the CLI (`-display-fo
 - The end of display applies only to an announcement that is not required.
 - The privacy notice does not change at the `CONSENT_STEP` (no setting in its text changes there).
 
+Done (2026-12-09): step c, part 2 (§5.4): the enroll call `ListJoinDocuments` (public while access requests are on:
+the required documents of the target `network`, not the notice before the full tunnel), `EnrollBody.accepted_documents`,
+`RecordAccessRequest.enroll` (the signed body; migration 67 `access_requests.enroll_signed`), the acceptances of the user
+at the approval (the accepter `request`), `magrathea join -request` with `-accept-documents`, and the accepted documents
+in `access list`, the web GUI and MCP. Tests: `TestAccessRequestDocuments` (fsm), `TestAccessRequest` (server).
+Defaults of the agent (2026-12-09):
+
+- The documents come from the server nodes over the pinned TLS of the join text, not from the edge bundle: the edge can
+  not change them (A8), and the edge page shows no documents. The agent checks the texts (plain text) but not the hash
+  (it has no manifest before the approval); the state machine accepts only the hash of a current version.
+- The guided onboarding (`magrathea join` without arguments, the web GUI, the tray, the Android app) does not show the
+  documents in 0.40: the user accepts them after the join.
+
 ## 13. Decided questions
 
 The owner decided the questions on 2026-12-04, as recommended (plan 06):

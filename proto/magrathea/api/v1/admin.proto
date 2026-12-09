@@ -200,6 +200,7 @@ message AccessRequest {
   int64 expires_ms = 8;
   string state = 9; // open, denied or approved
   string device_id = 10; // approved: the device
+  repeated string accepted_documents = 11; // release 0.40: the titles of the documents that the requester accepted
 }
 
 message ListAccessRequestsResponse {

@@ -223,6 +223,7 @@ not verified: compare the verification code with the person through another chan
 <div class="panel">
 <p><strong>{{.Name}}</strong> ({{.State}}{{if .Platform}}, {{.Platform}}{{end}}): code <strong>{{.VerificationCode}}</strong>,
 claims {{.ClaimedName}}{{if .ClaimedEmail}} &lt;{{.ClaimedEmail}}&gt;{{end}}</p>
+{{if .AcceptedDocuments}}<p class="small">Accepted: {{range $i, $d := .AcceptedDocuments}}{{if $i}}; {{end}}{{$d}}{{end}}</p>{{end}}
 {{if eq .State "open"}}
 <form method="post" action="{{base}}/access-requests/{{.Id}}/approve" class="inline">
   <label>Owner <select name="kind"><option value="new">a new user</option><option value="user">an existing user</option><option value="profile">a profile</option></select></label>

@@ -1250,6 +1250,11 @@ var stateMigrations = []Migration{
 		`ALTER TABLE documents ADD COLUMN display_until_ms INTEGER NOT NULL DEFAULT 0 CHECK (display_until_ms >= 0)`,
 		`ALTER TABLE documents ADD COLUMN own_text TEXT`,
 	)},
+	// Release 0.40 (plan 47 §5.4): the signed body of an access request, the proof of the documents that the requester
+	// accepted.
+	{Version: 67, Name: "access request documents", Up: execAll(
+		`ALTER TABLE access_requests ADD COLUMN enroll_signed BLOB`,
+	)},
 }
 
 // looserCheck replaces the text of a CHECK in the schema of a table with a less strict CHECK (writable_schema).

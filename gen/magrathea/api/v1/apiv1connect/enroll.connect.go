@@ -55,6 +55,9 @@ const (
 	// EnrollServiceGetAccessRequestProcedure is the fully-qualified name of the EnrollService's
 	// GetAccessRequest RPC.
 	EnrollServiceGetAccessRequestProcedure = "/magrathea.api.v1.EnrollService/GetAccessRequest"
+	// EnrollServiceListJoinDocumentsProcedure is the fully-qualified name of the EnrollService's
+	// ListJoinDocuments RPC.
+	EnrollServiceListJoinDocumentsProcedure = "/magrathea.api.v1.EnrollService/ListJoinDocuments"
 	// EnrollServiceLeaveNetworkProcedure is the fully-qualified name of the EnrollService's
 	// LeaveNetwork RPC.
 	EnrollServiceLeaveNetworkProcedure = "/magrathea.api.v1.EnrollService/LeaveNetwork"
@@ -80,6 +83,9 @@ type EnrollServiceClient interface {
 	// the result with a poll signed by its signing key; after the approval the answer has the enrollment.
 	RequestAccess(context.Context, *connect.Request[v1.RequestAccessRequest]) (*connect.Response[v1.RequestAccessResponse], error)
 	GetAccessRequest(context.Context, *connect.Request[v1.GetAccessRequestRequest]) (*connect.Response[v1.GetAccessRequestResponse], error)
+	// Release 0.40 (plan 47 §5.4): the required documents of the network for a new user (the target network), with
+	// their texts; the requester accepts them in the access request (EnrollBody.accepted_documents).
+	ListJoinDocuments(context.Context, *connect.Request[v1.ListJoinDocumentsRequest]) (*connect.Response[v1.ListJoinDocumentsResponse], error)
 	// "Forget network" (release 0.33, plan 41 §2.2, ADR-0070 P-01 and P-12): a device leaves its network with a body
 	// that it signed. Any sender, also later (the text of `magrathea forget` without a node).
 	LeaveNetwork(context.Context, *connect.Request[v1.LeaveNetworkRequest]) (*connect.Response[v1.LeaveNetworkResponse], error)
@@ -138,6 +144,12 @@ func NewEnrollServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(enrollServiceMethods.ByName("GetAccessRequest")),
 			connect.WithClientOptions(opts...),
 		),
+		listJoinDocuments: connect.NewClient[v1.ListJoinDocumentsRequest, v1.ListJoinDocumentsResponse](
+			httpClient,
+			baseURL+EnrollServiceListJoinDocumentsProcedure,
+			connect.WithSchema(enrollServiceMethods.ByName("ListJoinDocuments")),
+			connect.WithClientOptions(opts...),
+		),
 		leaveNetwork: connect.NewClient[v1.LeaveNetworkRequest, v1.LeaveNetworkResponse](
 			httpClient,
 			baseURL+EnrollServiceLeaveNetworkProcedure,
@@ -156,6 +168,7 @@ type enrollServiceClient struct {
 	completeOidcEnroll  *connect.Client[v1.CompleteOidcEnrollRequest, v1.CompleteOidcEnrollResponse]
 	requestAccess       *connect.Client[v1.RequestAccessRequest, v1.RequestAccessResponse]
 	getAccessRequest    *connect.Client[v1.GetAccessRequestRequest, v1.GetAccessRequestResponse]
+	listJoinDocuments   *connect.Client[v1.ListJoinDocumentsRequest, v1.ListJoinDocumentsResponse]
 	leaveNetwork        *connect.Client[v1.LeaveNetworkRequest, v1.LeaveNetworkResponse]
 }
 
@@ -194,6 +207,11 @@ func (c *enrollServiceClient) GetAccessRequest(ctx context.Context, req *connect
 	return c.getAccessRequest.CallUnary(ctx, req)
 }
 
+// ListJoinDocuments calls magrathea.api.v1.EnrollService.ListJoinDocuments.
+func (c *enrollServiceClient) ListJoinDocuments(ctx context.Context, req *connect.Request[v1.ListJoinDocumentsRequest]) (*connect.Response[v1.ListJoinDocumentsResponse], error) {
+	return c.listJoinDocuments.CallUnary(ctx, req)
+}
+
 // LeaveNetwork calls magrathea.api.v1.EnrollService.LeaveNetwork.
 func (c *enrollServiceClient) LeaveNetwork(ctx context.Context, req *connect.Request[v1.LeaveNetworkRequest]) (*connect.Response[v1.LeaveNetworkResponse], error) {
 	return c.leaveNetwork.CallUnary(ctx, req)
@@ -219,6 +237,9 @@ type EnrollServiceHandler interface {
 	// the result with a poll signed by its signing key; after the approval the answer has the enrollment.
 	RequestAccess(context.Context, *connect.Request[v1.RequestAccessRequest]) (*connect.Response[v1.RequestAccessResponse], error)
 	GetAccessRequest(context.Context, *connect.Request[v1.GetAccessRequestRequest]) (*connect.Response[v1.GetAccessRequestResponse], error)
+	// Release 0.40 (plan 47 §5.4): the required documents of the network for a new user (the target network), with
+	// their texts; the requester accepts them in the access request (EnrollBody.accepted_documents).
+	ListJoinDocuments(context.Context, *connect.Request[v1.ListJoinDocumentsRequest]) (*connect.Response[v1.ListJoinDocumentsResponse], error)
 	// "Forget network" (release 0.33, plan 41 §2.2, ADR-0070 P-01 and P-12): a device leaves its network with a body
 	// that it signed. Any sender, also later (the text of `magrathea forget` without a node).
 	LeaveNetwork(context.Context, *connect.Request[v1.LeaveNetworkRequest]) (*connect.Response[v1.LeaveNetworkResponse], error)
@@ -273,6 +294,12 @@ func NewEnrollServiceHandler(svc EnrollServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(enrollServiceMethods.ByName("GetAccessRequest")),
 		connect.WithHandlerOptions(opts...),
 	)
+	enrollServiceListJoinDocumentsHandler := connect.NewUnaryHandler(
+		EnrollServiceListJoinDocumentsProcedure,
+		svc.ListJoinDocuments,
+		connect.WithSchema(enrollServiceMethods.ByName("ListJoinDocuments")),
+		connect.WithHandlerOptions(opts...),
+	)
 	enrollServiceLeaveNetworkHandler := connect.NewUnaryHandler(
 		EnrollServiceLeaveNetworkProcedure,
 		svc.LeaveNetwork,
@@ -295,6 +322,8 @@ func NewEnrollServiceHandler(svc EnrollServiceHandler, opts ...connect.HandlerOp
 			enrollServiceRequestAccessHandler.ServeHTTP(w, r)
 		case EnrollServiceGetAccessRequestProcedure:
 			enrollServiceGetAccessRequestHandler.ServeHTTP(w, r)
+		case EnrollServiceListJoinDocumentsProcedure:
+			enrollServiceListJoinDocumentsHandler.ServeHTTP(w, r)
 		case EnrollServiceLeaveNetworkProcedure:
 			enrollServiceLeaveNetworkHandler.ServeHTTP(w, r)
 		default:
@@ -332,6 +361,10 @@ func (UnimplementedEnrollServiceHandler) RequestAccess(context.Context, *connect
 
 func (UnimplementedEnrollServiceHandler) GetAccessRequest(context.Context, *connect.Request[v1.GetAccessRequestRequest]) (*connect.Response[v1.GetAccessRequestResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.api.v1.EnrollService.GetAccessRequest is not implemented"))
+}
+
+func (UnimplementedEnrollServiceHandler) ListJoinDocuments(context.Context, *connect.Request[v1.ListJoinDocumentsRequest]) (*connect.Response[v1.ListJoinDocumentsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.api.v1.EnrollService.ListJoinDocuments is not implemented"))
 }
 
 func (UnimplementedEnrollServiceHandler) LeaveNetwork(context.Context, *connect.Request[v1.LeaveNetworkRequest]) (*connect.Response[v1.LeaveNetworkResponse], error) {

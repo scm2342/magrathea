@@ -12,7 +12,7 @@ CREATE TABLE access_requests (
 			expires_ms     INTEGER NOT NULL,
 			denied_ms      INTEGER,
 			device_id      TEXT REFERENCES devices (id)
-		) STRICT;
+		, enroll_signed BLOB) STRICT;
 
 -- table audit_chain
 CREATE TABLE audit_chain (

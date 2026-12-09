@@ -29,6 +29,11 @@ state of the server nodes automatically; an older binary refuses a newer state.
   a new version); the guest document (`-type guest`: required, with an end; after it the devices are restricted at
   once); and an end of display for an announcement (`-display-for`). A required written document needs the new device
   feature `device/consent-generated`. This applies when all server nodes have release 0.40.
+- An access request (`magrathea join -request`) shows the required documents of the network, and the requester can
+  accept them in the signed request (`-accept-documents`); the approval records them for the new user, and `magrathea
+  admin access list` shows them.
+- MCP shows the limits of a debug grant, the generated documents, the end of display, the session of an admin, and the
+  documents of an access request.
 - An admin can end the debug session of each device (`magrathea admin debug session <device> off`); before, only the
   user ended the session of a device of a user.
 - A proposal can be removed: the author can withdraw the own proposal (`magrathea change reject <ID>`), and an owner

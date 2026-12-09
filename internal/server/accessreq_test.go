@@ -33,11 +33,21 @@ func TestAccessRequest(t *testing.T) {
 	if res := e.changeSet(owner, op(&raftv1.SetRequestAccess{On: true})); res.Rejected() {
 		t.Fatal(res.Reason)
 	}
+	// Release 0.40 (plan 47 §5.4): the required documents for a new user, public while access requests are on.
+	if docs, err := c.ListJoinDocuments(ctx, connect.NewRequest(&apiv1.ListJoinDocumentsRequest{})); err != nil ||
+		len(docs.Msg.GetDocuments()) != 0 {
+		t.Fatalf("the join documents: %v %v", docs, err)
+	}
 	resp, err := c.RequestAccess(ctx, connect.NewRequest(req))
 	if err != nil {
 		t.Fatal(err)
 	}
 	id := resp.Msg.GetRequestId()
+	var signed []byte
+	if err := e.srv.cfg.State.QueryRowContext(ctx, `SELECT enroll_signed FROM access_requests WHERE id = ?`, id).Scan(&signed); err != nil ||
+		len(signed) == 0 {
+		t.Errorf("the signed body of the request: %d bytes %v", len(signed), err)
+	}
 	if resp.Msg.GetVerificationCode() == "" || resp.Msg.GetExpiresMs() <= time.Now().UnixMilli() {
 		t.Errorf("the answer: %v", resp.Msg)
 	}
