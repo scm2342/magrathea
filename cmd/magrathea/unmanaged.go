@@ -44,7 +44,7 @@ func unmanagedAdmin(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x c
 		user := fs.String("user", "", "login of the owner (add)")
 		profile := fs.String("profile", "", "profile of the device instead of a user (add)")
 		pubFile := fs.String("pubkey", "", "the Nebula public key `file` of the device (PEM, for example device.pub of Mobile Nebula)")
-		makeKey := fs.Bool("make-key", false, "make the key here (it leaves this device: ADR-0036); needs -out")
+		makeKey := fs.Bool("make-key", false, "make the key here (it leaves this device); needs -out")
 		keyFile := fs.String("key", "", "the private key `file` that -make-key wrote (issue, renew): the configuration with the key inline")
 		lifetime := fs.String("lifetime", "30d", "lifetime of the certificate (at most the gate)")
 		out := fs.String("out", "", "`dir`ectory for ca.crt, host.crt and nebula.yml")
@@ -115,7 +115,7 @@ func unmanagedAdmin(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x c
 					}
 					op.NebulaPubkey = pub
 					fmt.Fprintf(stdout, "Warning: the private key of %s was made on this device (%s, mode 0600); move it to the device "+
-						"and remove it here (ADR-0036).\n", *name, key)
+						"and remove it here.\n", *name, key)
 				} else {
 					b, err := os.ReadFile(*pubFile)
 					if err != nil {

@@ -16,6 +16,21 @@ import (
 	"time"
 )
 
+// The texts of the flags -dir and -socket of the frontends: one text for each meaning.
+const (
+	// dirHelp is -dir of a frontend: the state directory of the agent of this device.
+	dirHelp = "state `dir`ectory of the agent of this device"
+	// socketHelpUp is -socket of a command that uses frontendSocket.
+	socketHelpUp = "agent socket `file` (default: the agent of magrathea up, else " + defaultSocket + ")"
+	// socketHelpClient is -socket of a command that uses openClient.
+	socketHelpClient = "agent socket `file` (default: the agent of magrathea up, else the key in -dir when this user " +
+		"can read it, else " + defaultSocket + ")"
+	// agentSocketHelp is -socket of a command that runs the agent: the socket that it makes.
+	agentSocketHelp = "agent socket `file` for local frontends (empty: none)"
+	// agentDirHelp is -dir of a command that runs the agent.
+	agentDirHelp = "state `dir`ectory of the agent"
+)
+
 // The helpers of the commands of both builds (the full build and magrathea-agent; plan 41 §2.5).
 
 func osUserName() string {

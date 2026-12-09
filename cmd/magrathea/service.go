@@ -28,10 +28,10 @@ import (
 // (ADR-0009). The output of both goes to the output of the service, not through a pipe.
 func serviceMain(fs *flag.FlagSet, x cmdIO) func() int {
 	stderr := x.stderr
-	dir := fs.String("dir", defaultAgentDir, "the state `dir`ectory of the device")
+	dir := fs.String("dir", defaultAgentDir, agentDirHelp)
 	tun := fs.String("tun-dev", defaultTunDev, "TUN device of Nebula")
 	nebulaSock := fs.String("nebula-socket", defaultNebulaSocket, "the control socket of Nebula")
-	agentSock := fs.String("socket", defaultSocket, "the agent socket for local frontends")
+	agentSock := fs.String("socket", defaultSocket, agentSocketHelp)
 	joinFile := fs.String("join-file", "/etc/magrathea/join.mgjoin", "the join `file` of a declarative join (magrathea agent -join-file)")
 	metrics := fs.String("metrics-listen", "127.0.0.1:9465", "address of /metrics, /healthz and /readyz of the agent (empty: none)")
 	return func() int {

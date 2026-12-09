@@ -63,8 +63,8 @@ func (b tuiBackend) PrepareAddDevice(ctx context.Context, valid time.Duration) (
 // tuiMain runs `magrathea tui` (plans/20).
 func tuiMain(fs *flag.FlagSet, x cmdIO) func() int {
 	stderr := x.stderr
-	dir := fs.String("dir", clientDefaultDir(), "state `dir`ectory of the agent of this device")
-	socket := fs.String("socket", "", "agent socket `file` (default "+defaultSocket+"; the key in -dir if this user can read it)")
+	dir := fs.String("dir", clientDefaultDir(), dirHelp)
+	socket := fs.String("socket", "", socketHelpClient)
 	interval := fs.Duration("interval", 5*time.Second, "time between two refreshes")
 	return func() int {
 		if fs.NArg() != 0 {

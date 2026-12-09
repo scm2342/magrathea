@@ -15,7 +15,7 @@ import (
 
 const settingsUsage = `usage: magrathea settings [-socket <agent socket>] [-yes] [command]
 
-The client settings of this device (plans/24): the value, the override rule of the admin (simple: you can change
+The client settings of this device: the value, the override rule of the admin (simple: you can change
 it; advanced: only in the advanced mode; locked: no change), and where the value comes from.
   settings                     show them
   settings set <key> <value>   your value (a list: separated by commas)
@@ -31,7 +31,7 @@ func settingsMain(fs *flag.FlagSet, x cmdIO) func() int {
 	stdin := x.stdin
 	stdout := x.stdout
 	stderr := x.stderr
-	socket := fs.String("socket", "", "agent socket `file` (default: the agent of magrathea up, else "+defaultSocket+")")
+	socket := fs.String("socket", "", socketHelpUp)
 	yes := fs.Bool("yes", false, "confirm the warning of the advanced mode")
 	return func() int {
 		rest := fs.Args()

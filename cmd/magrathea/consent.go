@@ -34,7 +34,7 @@ import (
 
 const consentUsage = `usage: magrathea consent [-dir <dir>] [-socket <agent socket>] <command>
 
-The documents of your network (release 0.35): terms of use and announcements that you accept. A required document
+The documents of your network: terms of use and announcements that you accept. A required document
 that you do not accept restricts your devices after its deadline: they reach only the server nodes.
   list                          the documents of this device and your user, with the deadlines
   show <document>               the text (in a pager; -no-pager prints it)
@@ -54,8 +54,8 @@ func consentCommand() *command {
 }
 
 func consentMain(fs *flag.FlagSet, x cmdIO) func() int {
-	dir := fs.String("dir", clientDefaultDir(), "state `dir`ectory of the agent of this device")
-	socket := fs.String("socket", "", "agent socket `file` (default "+defaultSocket+")")
+	dir := fs.String("dir", clientDefaultDir(), dirHelp)
+	socket := fs.String("socket", "", socketHelpClient)
 	hash := fs.String("hash", "", "accept: the full hash of the version (hex), without a question")
 	noPager := fs.Bool("no-pager", false, "show: print the text, no pager")
 	return func() int {

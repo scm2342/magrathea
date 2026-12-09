@@ -37,26 +37,29 @@ import (
 
 const adminUsage = `usage: magrathea admin [-socket <agent socket>] [-yes] <command>
 
-Commands (Phase 1; each change is a change set, signed with the key of this device and self-approved):
-  token create (-profile <name> | -user <login>) [-mode auto|holding|approval] [-uses N] [-valid 24h] [-out <file>]
-               [-ip4 <address>]
-                                      -ip4: a fixed overlay address for the device (single-use token; release 0.15)
+The human output can change between releases; for automation, use MCP or the API.
+
+Commands (each change is a change set, signed with the key of this device; the approval requirements decide if it
+applies at once or waits for approvals: magrathea admin approvals show):
+  token create (-profile <name> | -user <login>) [-mode auto|auto-restricted|holding|approval] [-uses N]
+               [-valid 24h] [-out <file>] [-ip4 <address>]
+                                      -ip4: a fixed overlay address for the device (single-use token)
   token create -replace <device> [-mode …] [-valid 24h] [-out <file>]
                                       a device that replaces <device> (name or ID): its name, owner, groups and
                                       address; an active <device> is revoked in the same change set (high)
-                                      -qr (release 0.31): also the invitation as a QR code: the join link when
+                                      -qr: also the invitation as a QR code: the join link when
                                       the network has an edge, else the MGJ1 text (a secret)
   invite [-qr] [-idp <name> [-valid 8760h]]
-                                      the invitation without a token (release 0.31): the invitation link of the
+                                      the invitation without a token: the invitation link of the
                                       edge, or the join descriptor of the IdP; not a secret
   node list                           the server nodes, their role, Raft membership and groups
-  node groups <node> [<group> …]      the groups of a server node (the complete list; plan 26)
-  node strict-outbound <node> on|off  outbound rules of the node only to the hosts that accept it (plan 26)
-  node relay <node> on|off            the node is a Nebula relay for the devices (ADR-0051; on: high)
+  node groups <node> [<group> …]      the groups of a server node (the complete list)
+  node strict-outbound <node> on|off  outbound rules of the node only to the hosts that accept it
+  node relay <node> on|off            the node is a Nebula relay for the devices (on: high)
   node endpoints -endpoint <host>[,<host>…] [-nebula-port N] [-api-port N] [-overlap 168h]
                [-root-key <file> | -root-detached] <node>
                                       new endpoints of the node (critical); the old ones stay for the overlap
-  node routing on|off                 server nodes can be gateways and exit nodes (plan 27; on: critical)
+  node routing on|off                 server nodes can be gateways and exit nodes (on: critical)
   root set -new-root-pub <MGK1:…> [-new-root-key <file>] [-root-key <file> | -root-detached]
                                       a new offline root (critical; magrathea root init makes it): the old root
                                       and the new root sign (without -new-root-key: a request for the new one too)
@@ -64,7 +67,7 @@ Commands (Phase 1; each change is a change set, signed with the key of this devi
                                       off: the devices apply a new configuration without a second node (critical)
   node entitlements [-root-key <file> | -root-detached] on|off
                                       on: the signers issue only with an entitlement that a majority of the voters
-                                      signed (release 0.18, ADR-0052; critical; on for new networks)
+                                      signed (critical; on for new networks)
   auth show                           the authentication methods and the step-up for critical changes
   auth methods <method> …             the methods: password totp [recovery] [webauthn] (critical; a method that is
                                       turned off loses the credentials of all users)
@@ -83,15 +86,15 @@ Commands (Phase 1; each change is a change set, signed with the key of this devi
   node promote|demote|remove [-root-key <file> | -root-detached] <name>
                                       make a node a voter or a non-voter, or remove it (critical)
   node rotate-ca [-root-key <file> | -root-detached] <name>
-                                      sign the new CA of a node with the offline root (ADR-0047; high)
+                                      sign the new CA of a node with the offline root (high)
   node rotate-keys [-root-key <file> | -root-detached] <name>
-                                      new keys of a node (ADR-0048; high); with an offline root, again with the
+                                      new keys of a node (high); with an offline root, again with the
                                       root to sign the proposed keys
   node credentials [-root-key <file> | -root-detached] <name> on|off
                                       a credential node checks logins (critical; off: a new credential key)
   node credential-roles [-root-key <file> | -root-detached]
                                       write the credential nodes into the manifest: the edge then accepts only
-                                      them (release 0.26, ADR-0058; critical; one time after the update)
+                                      them (critical; one time after the update)
   node settings [-management manual|automatic] [-target 3|5] [-max-staleness budget|off|<duration>] [-otlp <url>|off]
                                       the voter management, max_replica_staleness, the OTLP export (high)
   node recommendation [-root-key <file> | -root-detached] apply
@@ -111,13 +114,13 @@ Commands (Phase 1; each change is a change set, signed with the key of this devi
   user list [-removed]                -removed: also the removed users
   user roles <login> [<role> …]       set the roles (no role: only the own devices)
   user disable|enable <login>
-  user remove <login>                 remove the user (high; release 0.17): its devices and open tokens are revoked,
+  user remove <login>                 remove the user (high): its devices and open tokens are revoked,
                                       its credentials deleted; the login is free again. Refused while the policy
                                       names user:<login>
   user idp <login> [<idp> <key>]      the account of the user at the IdP: the value of its key claim (for example
-                                      sub); without <idp>: no account (critical; release 0.21, plan 32)
+                                      sub); without <idp>: no account (critical)
   user remove-credentials <login>     remove the password, the TOTP secret and the recovery codes of a user of an
-                                      IdP (medium; release 0.36); the passkeys stay; also the user itself
+                                      IdP (medium); the passkeys stay; also the user itself
   idp list                            the OIDC identity providers
   idp show <name>                     its settings and clients, and the redirect URI to register at the IdP
   idp put -name <name> [-issuer <https URL>] [-key-claim sub] [-login-claim preferred_username]
@@ -129,31 +132,32 @@ Commands (Phase 1; each change is a change set, signed with the key of this devi
           [-scim-mass-window 1h]
                                       add or change an IdP (critical); the secrets are sealed to the credential
                                       key; the client flags give all clients (without them, the clients stay);
-                                      the liveness settings of plan 32 §2.9 (without them, they stay)
+                                      -refresh-interval and the flags after it: the liveness and SCIM
+                                      settings (without them, they stay)
   idp remove <name>                   only without users (critical)
   idp descriptor [-valid 8760h] [-out <file>] <name>
                                       a join descriptor without a token: magrathea join with it enrolls with the
                                       IdP (not a secret; each user of the IdP can use it)
   idp scim-token [-remove] <name>     a new SCIM token of the IdP (critical; shown one time), or -remove; the
-                                      SCIM URL is <edge>/scim/v2 (release 0.23)
+                                      SCIM URL is <edge>/scim/v2
   idp scim-held <name>                the SCIM state: the token, the users and groups, the held deactivations
   idp scim-hold approve|reject <name> apply the deactivations that the mass brake held, or keep the users (high)
   idp role-device [role-waits|device-waits|none]
-                                      a new OIDC device of a user with a role (critical; release 0.24, S-16): the
+                                      a new OIDC device of a user with a role (critical): the
                                       roles wait for an approver (default), the device waits, or no limit
   idp local-credentials [refused|permitted]
                                       a password, TOTP and recovery codes of Magrathea for the users of an IdP
-                                      (release 0.36): refused (a new network; they log in with the IdP, passkeys
+                                      refused (a new network; they log in with the IdP, passkeys
                                       only for the step-up) or permitted; to permitted: high, else medium
   idp candidates <idp>                the values of give groups from without a group, the most users first
   idp memberships                     the proposals of the grant rules with approve, and the rejected ones
   idp membership approve|reject <login> <group>
                                       decide a proposal of approve (high)
-  edge list                           the edges of the network (release 0.22, plan 32 §4)
+  edge list                           the edges of the network
   edge attach [-relay <URL>] [-spki <hex>] https://<host>/n/<network>
                                       attach the network to an edge: the credential nodes publish and poll (high)
   edge detach <public URL>            (high)
-  access list                         the access requests without a credential (release 0.22, plan 32 §5.2)
+  access list                         the access requests without a credential
   access on|off                       the network accepts access requests or not (on: high; off deletes the open
                                       requests)
   access approve (-user <login> | -new-user <login> [-display-name <text>] [-roles <list>] | -profile <name>)
@@ -161,25 +165,24 @@ Commands (Phase 1; each change is a change set, signed with the key of this devi
                                       make the device of the request (high; a new user with roles: critical);
                                       compare the verification code with the device first
   access deny <ID or device name>
-  idp rules show                      the identity rules (plan 32 §7.4)
+  idp rules show                      the identity rules
   idp rules set <file>                the identity rules in CEL (critical; the node type-checks them first)
   idp rules test -idp <name> -claims <json file> [-login <login>] <file>
                                       evaluate the rules of a file for the claims of an ID token, on this device
   device list [-state <state>]        pending and quarantined devices first; the server nodes last; "online via
-                                      <node>" or "seen 3h ago" (release 0.19; a user without a role: the own
-                                      devices); without the revoked devices (-state all, revoked, waiting, active,
-                                      …; release 0.27)
+                                      <node>" or "seen 3h ago" (a user without a role: the own devices); without
+                                      the revoked devices (-state all, revoked, waiting, active, …)
   device presence on|off              the view of the connected devices (high; on by default)
   device approve [-code <code>] <name>
                                       -code: the verification code that the person reads (the network can require
                                       it: the attestation device-approval)
-  device confirm-oidc <name>          an OIDC device: the roles of its user count on it (high; release 0.24, S-16)
+  device confirm-oidc <name>          an OIDC device: the roles of its user count on it (high)
   device groups <name> [<group> …]
   device rename <name> <new name>
   device idle-defaults [-user-devices 30d|off] [-service-devices off] [-confirm-user-devices 180d|off]
                       [-confirm-service-devices off]
-                                      the network defaults of the idle limit and the confirmation limit (release
-                                      0.28; longer or off: critical; without flags: show them)
+                                      the network defaults of the idle limit and the confirmation limit (longer
+                                      or off: critical; without flags: show them)
   device idle <name> [-idle 60d|off|inherit] [-confirm 365d|off|inherit]
   user idle <login> [-idle …] [-confirm …]
   profile idle <name> [-idle …] [-confirm …]
@@ -188,16 +191,16 @@ Commands (Phase 1; each change is a change set, signed with the key of this devi
   device confirm-idle <name>          an admin confirms an idle service device, or one with a confirmation due
   device settings [-restricted 7d] [-pending-expiry 30d] [-restricted-for-users on|off]
                                       auto-restricted and the expiry of pending devices (high; without flags:
-                                      the current values; release 0.17)
+                                      the current values)
   device suspend|activate|revoke <name>
   device revoke -local <name>         revoke on the node that answers, also without quorum (step-up)
   webhook set -url <https://…> -secret-file <file> [-events <kind,…>]
-                                      the webhook of the network (an owner; high; release 0.33): the events
+                                      the webhook of the network (an owner; high): the events
                                       as JSON with an HMAC of the secret; -events: the kinds (default: all)
   webhook show | webhook remove
   proposer create -name <n> -types <type,…> [-expires <d>] [-out <file>]
                                       a proposer: a CI job that proposes network documents of these object
-                                      types (release 0.40; critical); prints its token MGP1:… one time
+                                      types (critical); prints its token MGP1:… one time
   proposer list | proposer revoke <name or ID>
                                       revoke: low; its open proposals end
   document put -title <t> -text-file <file> [-id <doc>]
@@ -206,12 +209,12 @@ Commands (Phase 1; each change is a change set, signed with the key of this devi
                [-target network|group:<g>|role:<role>] [-required] [-grace <d>] [-valid <d>] [-display-for <d>]
                [-max-session <d>] [-scope <s,…>] [-mcp] [-pause <d>]
                                       publish a document, or with -id its next version (the flags that you do
-                                      not give keep their values) (release 0.35; medium, required: high).
-                                      Release 0.40: guest (required, with -valid: the access ends with it);
+                                      not give keep their values) (medium, required: high).
+                                      -type guest (required, with -valid: the access ends with it);
                                       privacy and exit-notice: Magrathea writes the text from the settings
                                       (the text file is optional, at most 8 KiB, before it); -display-for: an
                                       announcement is not shown after this time.
-                                      -type debug-grant (release 0.40; high, only owners): the limits of the
+                                      -type debug-grant (high, only owners): the limits of the
                                       debug sessions of an admin on the devices that accept it: -max-session
                                       (default 2h, at most 24h), -scope (default state,network), -mcp, -pause
                                       after the end by the user (default 24h, 1h to 30 days), -valid (the end
@@ -237,13 +240,13 @@ Commands (Phase 1; each change is a change set, signed with the key of this devi
   consent export -format csv|json <doc>
                                       the signed records for an auditor
   device left <MGL1 text | ->         send the self-revocation of a device that forgot its network without a node
-                                      (the text of magrathea forget; no session necessary; release 0.33)
+                                      (the text of magrathea forget; no session necessary)
   policy set [-now] <file>            -now: without the canary phase (a change of more than 20 hosts)
   rollout status|continue             the staged rollout; continue a halted one
   policy show
   audit list [-since 24h]  the replicated audit events (the newest some seconds later)
   audit retention <days>   keep the audit events for this time (at least 30, default 365; less than 365: high)
-  backup -out <file>       an encrypted backup of the state (an owner with a step-up; ADR-0046)
+  backup -out <file>       an encrypted backup of the state (an owner with a step-up)
   backup key-holder <age1...> <login|->
                                       the holder of a backup recipient: proves the key with a code that a node
                                       encrypts to it (with a required attestation backup-key; high, only owners)
@@ -272,27 +275,28 @@ Commands (Phase 1; each change is a change set, signed with the key of this devi
                                       <name> is relative to the zone (gitlab → gitlab.<zone>)
   dns record remove <name> [-type T] [-value V]
   topology                            the server nodes, the groups with their hosts, the gateways and the exit
-                                      nodes (release 0.25)
+                                      nodes
   path <from> <to> [tcp|udp/<port>|icmp]
-                                      can the host from reach to, and by which lines of the policy (release 0.25)
-  paths                               the live paths between the hosts: direct or through a relay (release 0.25)
+                                      can the host from reach to, and by which lines of the policy
+  paths [-host <host>] [-group <group>] [-dot]
+                                      the live paths between the hosts: direct or through a relay
   paths reports [-history 24h] on|off the devices report their paths (high when on; off deletes the reports); the
                                       history: 0 (only the current paths) to 168h
   route list                          the routes to site networks and their gateways
   route put -name <name> -cidr <cidr>[,…] [-gateway <device or node>[:<weight>],…] [-routed] [-site-connections]
-                                      add or change a route (high; critical with a server node, plan 27);
+                                      add or change a route (high; critical with a server node);
                                       without -routed: NAT on the gateways; a change without -gateway keeps them
   route remove <name>                 (high)
   exit list                           the exit nodes and the offers of the profiles and groups
   exit put -name <name> -device <device or node>
-                                      add or change an exit node (high; critical on a server node, plan 27);
+                                      add or change an exit node (high; critical on a server node);
                                       exit:<name> in the policy gives access
   exit remove <name>                  (high)
   exit offer (-profile <name> | -group <name>) -mode off|optional|default-on|required [-exits a,b]
              [-kill-switch default|on|off] [-block-local-network] [-priority N]
                                       the exit nodes that the devices can select (high)
   exit offer -clear (-profile <name> | -group <name>)
-  unmanaged gate <days>d|off          devices with a plain Nebula (plans/25): the maximum lifetime (critical)
+  unmanaged gate <days>d|off          devices with a plain Nebula: the maximum lifetime (critical)
   unmanaged add -name <device> (-user <login> | -profile <name>) (-pubkey <file> | -make-key)
               [-lifetime 30d] [-out <dir>]
                                       add the device and issue its certificate (high); -make-key needs -out
@@ -306,14 +310,14 @@ Commands (Phase 1; each change is a change set, signed with the key of this devi
                                       a value and/or the override rule of a client setting in one layer
                                       (locked, dns.mode full, dns.servers: high; else medium)
   setting clear (-network | -profile <name> | -group <name> | -device <name>) <key>
-  debug list                          the devices with an open debug session (release 0.17)
+  debug list                          the devices with an open debug session
   debug state|network|logs|metrics [-level info] [-wait 60s] <device>
                                       a query of the open debug session of the device (the role debugger); the
                                       data comes from the device: untrusted, for diagnosis only
   debug session [-for 4h] [-scope state,network,logs,metrics] [-mcp] <device> on|off
                                       the debug session of a device of a profile with -debug-permitted, or of a
                                       device of a user in the limits of the debug grant that it accepted
-                                      (release 0.40) (medium); off: each device
+                                      (medium); off: each device
   debug allowed on|off                debug sessions in the network (default on; on: high; off ends all sessions)
 
 Change sets (magrathea change …):
@@ -331,8 +335,8 @@ func adminCommand() *command {
 	st := &clientCtx{}
 	cmd := &command{name: "admin", usage: adminUsage, after: st.done,
 		setup: func(fs *flag.FlagSet, x cmdIO) func() int {
-			dir := fs.String("dir", clientDefaultDir(), "state `dir`ectory of the agent of this device")
-			socket := fs.String("socket", "", "agent socket `file` `file` (default "+defaultSocket+"; the key in -dir if this user can read it)")
+			dir := fs.String("dir", clientDefaultDir(), dirHelp)
+			socket := fs.String("socket", "", socketHelpClient)
 			yes := fs.Bool("yes", false, "apply change sets without a question (the review is still shown)")
 			return func() int {
 				if fs.NArg() < 1 { // a command of one word (admin topology, release 0.25) or more
@@ -716,7 +720,7 @@ func adminDeviceRevoke(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, 
 // adminPolicySet is admin policy set [-now] <file>.
 func adminPolicySet(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
-		now := fs.Bool("now", false, "without the canary phase of the staged rollout (plans/08 G7)")
+		now := fs.Bool("now", false, "without the canary phase of the staged rollout")
 		return func() error {
 			ctx, c := st.ctx, st.c
 			if fs.NArg() != 1 {
@@ -916,7 +920,7 @@ func adminUserCreate(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x 
 // adminUserList is admin user list.
 func adminUserList(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
-		removed := fs.Bool("removed", false, "also the removed users (release 0.17)")
+		removed := fs.Bool("removed", false, "also the removed users")
 		return func() error {
 			ctx := st.ctx
 			c := st.c
@@ -1830,7 +1834,7 @@ func tokenCreate(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 	out := fs.String("out", "", "write the join file (MGJ1 text) to this `file`")
 	ip4 := fs.String("ip4", "", "a fixed overlay `address` for the device (the token must be single-use)")
 	replace := fs.String("replace", "", "the `device` (name or ID) that the new device replaces")
-	qr := fs.Bool("qr", false, "also show the invitation as a QR code (plan 40: the join link with an edge, else MGJ1)")
+	qr := fs.Bool("qr", false, "also show the invitation as a QR code (the join link with an edge, else MGJ1)")
 	return func() error {
 		ctx := st.ctx
 		c := st.c
@@ -1922,13 +1926,13 @@ func tokenCreate(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 
 func profilePut(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 	name := fs.String("name", "", "name of the profile")
-	budget := fs.Duration("outage-budget", 24*time.Hour, "outage budget B (plans/08): certificate lifetime 4/3 (B + 2 min)")
+	budget := fs.Duration("outage-budget", 24*time.Hour, "outage budget B: certificate lifetime 4/3 (B + 2 min)")
 	boot := fs.Duration("bootstrap-lifetime", 90*24*time.Hour, "lifetime of the bootstrap certificate")
 	mode := fs.String("mode", "auto", "approval mode of the profile")
 	groups := fs.String("groups", "", "groups of the profile, separated by commas")
 	strict := fs.Bool("strict-outbound", false, "outbound rules only from the inbound rules of the peers")
 	rotation := fs.Duration("key-rotation", 0, "the devices rotate their keys after this time (0: 12 months)")
-	debug := fs.Bool("debug-permitted", false, "an admin can turn on the debug session of the devices (release 0.17)")
+	debug := fs.Bool("debug-permitted", false, "an admin can turn on the debug session of the devices")
 	return func() error {
 		ctx := st.ctx
 		c := st.c
@@ -2052,7 +2056,7 @@ func route(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) fun
 						owner := "service device"
 						switch {
 						case g.GetServerNode():
-							owner = "server node (plan 27)"
+							owner = "server node"
 						case g.GetOwner() != "":
 							owner = "device of the user " + g.GetOwner()
 						}
@@ -2125,7 +2129,7 @@ func exitAdmin(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO)
 		switch verb {
 		case "put":
 			name = fs.String("name", "", "name of the exit node (exit:<name> in the policy)")
-			device = fs.String("device", "", "the device or server node (plan 27) that sends the internet traffic")
+			device = fs.String("device", "", "the device or server node that sends the internet traffic")
 		case "offer":
 			profile = fs.String("profile", "", "the offer of the devices of this profile")
 			group = fs.String("group", "", "the offer of the devices with this group")
@@ -2134,7 +2138,7 @@ func exitAdmin(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO)
 			kill = fs.String("kill-switch", "default", "default (on for required, off for default-on), on or off")
 			block = fs.Bool("block-local-network", false, "the local network of the device goes through the exit node too")
 			clear = fs.Bool("clear", false, "remove the offer")
-			priority = fs.Int("priority", 0, "the order of the offers of a device: the highest wins (release 0.8)")
+			priority = fs.Int("priority", 0, "the order of the offers of a device: the highest wins")
 		}
 		return func() error {
 			ctx, c, stdout := st.ctx, st.c, x.stdout
@@ -2164,7 +2168,7 @@ func exitAdmin(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO)
 					owner, kind := "service device", "device"
 					switch {
 					case e.GetServerNode():
-						owner, kind = "server node (plan 27)", "node  "
+						owner, kind = "server node", "node  "
 					case e.GetOwner() != "":
 						owner = "device of the user " + e.GetOwner()
 					}

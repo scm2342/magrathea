@@ -22,7 +22,7 @@ through a relay; magrathea status -peers shows it). It needs root, the user of t
 
 func tunnelMain(fs *flag.FlagSet, x cmdIO) func() int {
 	stdout, stderr := x.stdout, x.stderr
-	socket := fs.String("socket", "", "agent socket `file` (default: the agent of magrathea up, else "+defaultSocket+")")
+	socket := fs.String("socket", "", socketHelpUp)
 	all := fs.Bool("all", false, "all tunnels but the ones to the server nodes")
 	return func() int {
 		usage := func() int { fmt.Fprint(stderr, tunnelUsage); return 2 }

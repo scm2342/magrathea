@@ -38,8 +38,8 @@ func configCommand() *command {
 	}
 	return &command{name: "config", usage: configUsage, after: st.done,
 		setup: func(fs *flag.FlagSet, x cmdIO) func() int {
-			dir := fs.String("dir", clientDefaultDir(), "state `dir`ectory of the agent of this device")
-			socket := fs.String("socket", "", "agent socket `file` (default "+defaultSocket+")")
+			dir := fs.String("dir", clientDefaultDir(), dirHelp)
+			socket := fs.String("socket", "", socketHelpClient)
 			return func() int {
 				st.ctx, st.cancel = context.WithTimeout(context.Background(), 2*time.Minute)
 				// Plan 43 §6: a proposer token in the environment: the client of the proposer, no agent.

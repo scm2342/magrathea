@@ -62,11 +62,11 @@ func serverInit(fs *flag.FlagSet, x cmdIO) func() int {
 	zone := fs.String("zone", "", "DNS zone of the overlay (default: <network>.internal)")
 	apiPort := fs.Int("api-port", server.DefaultAPIPort, "TCP port of the Magrathea API")
 	nebulaPort := fs.Int("nebula-port", 4242, "UDP port of the Nebula lighthouse of this node")
-	noRoot := fs.Bool("no-offline-root", false, "make no offline root key (trust on first use, ADR-0006)")
+	noRoot := fs.Bool("no-offline-root", false, "make no offline root key (trust on first use)")
 	rootPub := fs.String("root-pub", "", "the public key of the offline root (MGK1:…, from magrathea root init on your machine); "+
 		"the root signs the requests of the init there")
 	requestDir := fs.String("root-request-dir", ".", "`dir`ectory for the requests of the offline root (-root-pub)")
-	onNode := fs.Bool("root-on-node", false, "with -root-key: make the root key on this server node (only for a lab, ADR-0044)")
+	onNode := fs.Bool("root-on-node", false, "with -root-key: make the root key on this server node (only for a lab)")
 	rootFile := fs.String("root-key", "", "`file` for the encrypted offline root key on this node (with -root-on-node)")
 	passFile := fs.String("root-passphrase-file", "", "`file` with the passphrase of the root key (default: read stdin)")
 	socket := fs.String("nebula-socket", defaultServerNebulaSocket, "control socket `file` of the node's Nebula")
@@ -125,7 +125,7 @@ func serverInit(fs *flag.FlagSet, x cmdIO) func() int {
 					"magrathea root init and give -root-pub (or add -root-on-node, only for a lab)")
 			}
 			fmt.Fprintln(stderr, "magrathea server init: WARNING: the offline root key is made on this server node "+
-				"(-root-on-node): move it off the node now (ADR-0044)")
+				"(-root-on-node): move it off the node now")
 			priv, err := makeRootKey(*rootFile, *passFile, stdin, stderr)
 			if err != nil {
 				return fail("%v", err)
@@ -187,12 +187,12 @@ func serverRun(fs *flag.FlagSet, x cmdIO) func() int {
 	dir := fs.String("dir", defaultServerDir, "data `dir`ectory of the node")
 	logFlags := addLogFlags(fs)
 	metrics := fs.String("metrics-listen", "127.0.0.1:9464", "address of /metrics, /healthz and /readyz (empty: none)")
-	signerSocket := fs.String("signer-socket", "", "the socket of magrathea signer, which has the keys (ADR-0049); "+
+	signerSocket := fs.String("signer-socket", "", "the socket of magrathea signer, which has the keys; "+
 		"empty: the key files of the node")
 	auditSyslog := fs.String("audit-syslog", "", "send the audit events of this node to syslog (RFC 5424): "+
 		"tls://host:port[?ca=<file>], or tcp://, udp:// to the loopback, or unix:///dev/log")
 	tokenFile := fs.String("metrics-token-file", "", "`file` with a bearer token that /metrics needs")
-	dns := fs.Bool("dns", true, "the overlay DNS on this host: the stub resolver and dns.json for systemd-resolved (plan 26)")
+	dns := fs.Bool("dns", true, "the overlay DNS on this host: the stub resolver and dns.json for systemd-resolved")
 	dnsPort := fs.Int("dns-port", 53, "port of the stub resolver on the overlay addresses")
 	oidcPublic := fs.Bool("oidc-public-only", false, "connect to an IdP only at a public address: not to the loopback, "+
 		"private, link-local or shared addresses, and not through a proxy")
@@ -489,7 +489,7 @@ func restoreMain(ctx context.Context, x cmdIO, a restoreArgs) int {
 		return fail(err)
 	}
 	fmt.Fprintf(stdout, "Restore of a lost network from %s into a new node %s in %s. The backup: %s. The credentials of "+
-		"all users go: each user sets them again; the owner gets a new invitation (ADR-0050).\n", a.file, a.name, a.dir, summary)
+		"all users go: each user sets them again; the owner gets a new invitation.\n", a.file, a.name, a.dir, summary)
 	if !a.yes {
 		fmt.Fprint(stdout, "Type yes to continue: ")
 		line, _ := bufio.NewReader(x.stdin).ReadString('\n')

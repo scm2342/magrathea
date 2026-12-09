@@ -34,9 +34,9 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-const monitorUsage = `usage: magrathea monitor [-dir <dir>] [-socket <socket>] <command>
+const monitorUsage = `usage: magrathea monitor [-dir <dir>] [-socket <agent socket>] <command>
 
-The telemetry of all server nodes (plans/12). It needs a session with the role owner, admin, viewer or monitor.
+The telemetry of all server nodes. It needs a session with the role owner, admin, viewer or monitor.
 
   logs [-node <name>] [-level warn] [-component raft] [-follow] [-json]
                                      the recent logs of the nodes (their ring buffers)
@@ -56,8 +56,8 @@ func monitorCommand() *command {
 	}
 	return &command{name: "monitor", usage: monitorUsage, after: st.done,
 		setup: func(fs *flag.FlagSet, x cmdIO) func() int {
-			dir := fs.String("dir", clientDefaultDir(), "state `dir`ectory of the agent of this device")
-			socket := fs.String("socket", "", "agent socket `file` `file` (default "+defaultSocket+")")
+			dir := fs.String("dir", clientDefaultDir(), dirHelp)
+			socket := fs.String("socket", "", socketHelpClient)
 			return func() int {
 				c, err := openClient(*dir, *socket)
 				if err != nil {
@@ -299,7 +299,7 @@ func monitorServe(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 			return err
 		}
 		if ip := net.ParseIP(host); ip == nil || !ip.IsLoopback() {
-			return fmt.Errorf("-listen %s: only a loopback address (ADR-0027: the local endpoint supplies telemetry only)", *listen)
+			return fmt.Errorf("-listen %s: only a loopback address (the local endpoint supplies telemetry only)", *listen)
 		}
 		token, err := monitorToken(*tokenFile)
 		if err != nil {

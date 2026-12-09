@@ -41,8 +41,8 @@ func changeCommand() *command {
 	usage := func(stderr io.Writer) int { fmt.Fprint(stderr, changeUsage); return 2 }
 	return &command{name: "change", usage: changeUsage, after: st.done,
 		setup: func(fs *flag.FlagSet, x cmdIO) func() int {
-			dir := fs.String("dir", clientDefaultDir(), "state `dir`ectory of the agent of this device")
-			socket := fs.String("socket", "", "agent socket `file` `file` (default "+defaultSocket+")")
+			dir := fs.String("dir", clientDefaultDir(), dirHelp)
+			socket := fs.String("socket", "", socketHelpClient)
 			yes := fs.Bool("yes", false, "roll back without a question (the review is still shown)")
 			return func() int {
 				c, err := openClient(*dir, *socket)

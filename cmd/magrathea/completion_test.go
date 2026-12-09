@@ -387,3 +387,26 @@ func TestLeafWithSubcommand(t *testing.T) {
 		t.Errorf("ran %q", got)
 	}
 }
+
+// historyRef matches a reference that the reader cannot use in a help text: a release, an ADR, a plan, a question,
+// a finding or a phase.
+var historyRef = regexp.MustCompile(`release 0\.|ADR-[0-9]|plans?[ /§]*[0-9]|question [0-9]|\b[SPMHF]-[0-9]|Phase [0-9]|§`)
+
+// TestHelpNoReferences: the help of each command has no references to the history of the project.
+func TestHelpNoReferences(t *testing.T) {
+	var paths []cmdPath
+	walkCommands(commands(), nil, &paths)
+	for _, p := range paths {
+		// tray: its texts belong to the tray (TestTray*).
+		if p.c.hidden || !p.c.runs() || len(p.words) > 0 && p.words[0] == "tray" {
+			continue
+		}
+		var out, errb bytes.Buffer
+		run(append(append([]string{}, p.words...), "-h"), &out, &errb)
+		for _, l := range strings.Split(out.String(), "\n") {
+			if historyRef.MatchString(l) {
+				t.Errorf("%s -h: %q", strings.Join(p.words, " "), strings.TrimSpace(l))
+			}
+		}
+	}
+}

@@ -46,7 +46,7 @@ func Setup(fs *flag.FlagSet, build string) func() int {
 	configPath := fs.String("config", "", "path of the Nebula configuration `file` or directory")
 	configTest := fs.Bool("test", false, "test the configuration; a non-zero exit code means a faulty configuration")
 	setResolved := fs.Bool("resolved", true, "set the DNS of the host from dns.json next to the configuration: the link DNS of "+
-		"systemd-resolved, on macOS a file in /etc/resolver (plans/21, plan 51)")
+		"systemd-resolved, on macOS a file in /etc/resolver")
 	return func() int {
 		return run(fs, build, *configPath, *configTest, *setResolved)
 	}

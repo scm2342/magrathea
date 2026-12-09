@@ -163,8 +163,8 @@ func upMain(fs *flag.FlagSet, x cmdIO) func() int {
 	idp := fs.String("idp", "", "a join file without a token: log in at this IdP (default: the IdP of the file)")
 	device := fs.Bool("device", false, "without a token: the device grant (a code to type in a browser on another device)")
 	noBrowser := fs.Bool("no-browser", false, "without a token: only print the link of the IdP")
-	web := fs.Bool("web", false, "without a token: a link for a browser on any device, through the edge (release 0.22)")
-	request := fs.Bool("request", false, "without a token: an access request; an approver decides (release 0.22)")
+	web := fs.Bool("web", false, "without a token: a link for a browser on any device, through the edge")
+	request := fs.Bool("request", false, "without a token: an access request; an approver decides")
 	claimName := fs.String("claim-name", "", "-request: your name for the approver (not verified)")
 	claimEmail := fs.String("claim-email", "", "-request: your e-mail address for the approver (not verified)")
 	return func() int {

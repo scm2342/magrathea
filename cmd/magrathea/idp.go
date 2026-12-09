@@ -36,7 +36,7 @@ func idpAdmin(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) 
 			fs.StringVar(&spec.Issuer, "issuer", "", "the issuer URL (https; a change keeps the value)")
 			fs.StringVar(&spec.KeyClaim, "key-claim", "", "the claim of the user key (default sub)")
 			fs.StringVar(&spec.LoginClaim, "login-claim", "", "the claim of the login (default preferred_username)")
-			fs.StringVar(&spec.Coupling, "coupling", "", "account (default), session or login-only (plan 32)")
+			fs.StringVar(&spec.Coupling, "coupling", "", "account (default), session or login-only")
 			fs.BoolVar(&spec.InsecureHTTP, "insecure-http", false, "permit an issuer over plain HTTP: only for tests")
 			for _, k := range []string{"browser", "device", "web"} {
 				clients[k] = fs.String(k+"-client", "", "the client `ID` of the kind "+k+" at the IdP")
@@ -296,7 +296,7 @@ var idpSettingFlags = []struct{ name, usage string }{
 	{"mass-refusal-min", "the minimum number of refused users for the brake (default 5)"},
 	{"logout-effect", "sessions (default) or devices (the coupling session sets devices)"},
 	{"max-idp-groups", "the groups that a user gets from the IdP (default 16)"},
-	{"scim-mass-percent", "SCIM: more deactivations in the window are held for a human (default 10, release 0.23)"},
+	{"scim-mass-percent", "SCIM: more deactivations in the window are held for a human (default 10)"},
 	{"scim-mass-min", "SCIM: the minimum number of deactivations for the brake (default 20)"},
 	{"scim-mass-window", "SCIM: the window of the mass brake (default 1h)"},
 }
@@ -374,7 +374,7 @@ func idpGroups(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO)
 	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 		approve := new(bool)
 		if noun == "group" {
-			approve = fs.Bool("approve", false, "a group with critical access: each membership from the IdP (claims or SCIM) is a proposal for an approver (release 0.23)")
+			approve = fs.Bool("approve", false, "a group with critical access: each membership from the IdP (claims or SCIM) is a proposal for an approver")
 		}
 		return func() error {
 			ctx, c, out := st.ctx, st.c, x.stdout

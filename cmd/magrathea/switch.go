@@ -14,7 +14,7 @@ import (
 // switchMain is magrathea connect (on true) or magrathea disconnect.
 func switchMain(on bool) func(fs *flag.FlagSet, x cmdIO) func() int {
 	return func(fs *flag.FlagSet, x cmdIO) func() int {
-		socket := fs.String("socket", "", "agent socket `file` (default: the agent of magrathea up, else "+defaultSocket+")")
+		socket := fs.String("socket", "", socketHelpUp)
 		return func() int {
 			name := map[bool]string{true: "connect", false: "disconnect"}[on]
 			if fs.NArg() != 0 {
