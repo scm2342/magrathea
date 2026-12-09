@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/consent"
 	"github.com/scm2342/magrathea/internal/ids"
 )
@@ -46,4 +47,26 @@ func TestS216OwnerRuleHeldRoles(t *testing.T) {
 			t.Errorf("%v: an owner operation %v %v", op, on, err)
 		}
 	}
+}
+
+// TestS222DebugQueryActingRole: the state machine refuses a debug query of a debugger whose role lapsed (one node can
+// not pass the role check of the server).
+func TestS222DebugQueryActingRole(t *testing.T) {
+	n := newAdminNet(t)
+	n.enableAll()
+	dave := n.addUser("dave", RoleDebugger)
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(&raftv1.SetUserState{UserId: dave.user, State: "active"}), nil)))
+	id := newID(t, ids.Document, n.f.now)
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(&raftv1.PutDocument{DocumentId: id, Type: consent.TypeRole,
+		Title: "Debuggers", Text: "Read only what the case needs.", Target: "role:debugger", Required: true,
+		GraceMs: 86400_000}), nil)))
+	hour := int64(3600_000)
+	n.now = n.now - n.now%hour + 25*hour
+	mustApply(t, n.apply(n.consentStep(n.now)))
+	if r := n.actingRoles(dave); len(r) != 0 {
+		t.Fatalf("dave did not lapse: %v", r)
+	}
+	sess := n.session(func(s *signv1.Session) { s.UserId, s.DeviceId = dave.user, dave.device }, nil)
+	wantReject(t, n.apply(n.debugQuery(newID(t, ids.DebugQuery, n.f.now), n.owner.device, "state", "", sess)),
+		"not an active user with the role debugger")
 }

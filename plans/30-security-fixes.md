@@ -1653,8 +1653,9 @@ into 0.40 on `main` (§6). Decision by the agent (auto mode, SR-2026-12-09b), qu
 - [ ] S-221 (low, P-AUTHZ, A5): the lapse of a review overwrites a pending or lapsed state, so a confirmation lets a
   role act without the attestation of the holder; a retired review leaves its states. Fix: a role in another state
   keeps it; the retirement or "off" of the review ends its states. Tests: the scenario.
-- [ ] S-222 (medium, P-AUTHZ, A6): `DEBUG_QUERY` checks the role debugger in `user_roles`, not in the roles that act.
-  Fix: `acting_roles`. Tests: a lapsed debugger.
+- [x] S-222 (medium, P-AUTHZ, A6): `DEBUG_QUERY` checks the role debugger in `user_roles`, not in the roles that act.
+  Fix: `acting_roles`. Tests: a lapsed debugger. Done: acting_roles in applyDebugQuery. Tests:
+  TestS222DebugQueryActingRole.
 - [ ] S-223 (low, P-I, A5): `DeleteGroup` changes the managed types memberships, exits and settings without a document
   of these types. Fix: `managedViolation` treats `DeleteGroup` as an operation of these types too. Tests: managed
   memberships.

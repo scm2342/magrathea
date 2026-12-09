@@ -246,7 +246,8 @@ func applyDebugQuery(ctx context.Context, a *apply) error {
 	if err := verifySession(ctx, a, p.GetSession(), sess.GetUserId(), sess.GetDeviceId(), now, false); err != nil {
 		return err
 	}
-	roles, err := column(ctx, a.tx, `SELECT r.role FROM user_roles r JOIN users u ON u.id = r.user_id
+	// S-222 (SR-2026-12-09b): the roles that act (a pending or lapsed debugger can not query, plan 47 §7.1).
+	roles, err := column(ctx, a.tx, `SELECT r.role FROM acting_roles r JOIN users u ON u.id = r.user_id
 		WHERE r.user_id = ? AND u.state = 'active'`, sess.GetUserId())
 	if err != nil {
 		return err
