@@ -203,7 +203,7 @@ This device (the commands that need the agent socket work in both modes: with sy
   consent   the documents of the network and the grants of this device: list, show, accept, withdraw
   forget    leave the network: the device revokes itself, then the agent deletes its state
   tray      the desktop app: a tray icon with a menu, notifications, the web GUI as its window
-  gui       the local web GUI in the browser (on localhost only): this device, add a device
+  gui       the local web GUI in the browser (on localhost only): this device and all admin pages
   tui       the terminal frontend: this device, and the daily administration (needs a terminal)
 
 Join and run this device:

@@ -2,13 +2,13 @@
 
 The app is a client: it joins a network, but it does not run a server node. It has some admin functions (refer to
 "Admin" below), and the web GUI with all other admin functions ("Web GUI" below). It needs Android 13 (API 33) or
-later, and all server nodes on release 0.10 or later.
+later.
 
 ## Get the app
 
-- Get the APK of the release (`magrathea-<version>.apk`, signed by the owner of the project; F-Droid comes after
-  the move to a public host), and install it ("install unknown apps" for the file manager or the browser). Not
-  tested on a phone yet: the test of the app runs in the Android emulator (the check `android-emulator`).
+- Get the APK of the release (`magrathea-<version>.apk`, signed by the owner of the project), and install it
+  ("install unknown apps" for the file manager or the browser). Not tested on a phone yet: the test of the app
+  runs in the Android emulator (the check `android-emulator`).
 - Or build it: `nix build .#android-release` (the release APK, unsigned: sign it with `apksigner`, or use
   `release sign` of the devshell, `release/README.md`) or `nix build .#android-apk` (the debug APK). Without Nix:
   `android/build-core.sh` (Go, `patch`, the Android SDK and NDK), then Gradle 9.4.1 in `android/` (not tested).
