@@ -47,6 +47,8 @@ The class of a policy comes from its effects; the review shows the class before 
   [The network configuration as a document](config.md#a-proposer-documents-from-a-ci-job)): its change set needs the
   approval of an active owner or admin with a step-up for this change set, at each risk class; four-eyes counts
   humans only.
+- **A managed object type** (refer to [Managed scopes](config.md#managed-scopes)): a change set without a document of
+  the type waits as a proposal, and only break-glass applies it.
 - **Owner rule**: some changes need a second **owner** when the network has two or more active owners: the approval
   of an admin is refused. These are the backup recipients, a backup target and its removal, a shorter waiting time of
   the backups, the cancel of new backup recipients (refer to [Backups](backups.md)), a new owner, the role owner given

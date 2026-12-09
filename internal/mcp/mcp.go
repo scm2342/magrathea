@@ -719,6 +719,14 @@ func typeStatuses(in []*apiv1.TypeStatus) []TypeStatus {
 // ConfigStatusOut is the status of the documents.
 type ConfigStatusOut struct {
 	Types []TypeStatus `json:"types"`
+	// Managed are the object types that only a document changes (plan 43 §7), with the proposers of -only.
+	Managed []ManagedScope `json:"managed,omitempty"`
+}
+
+// ManagedScope is a managed object type.
+type ManagedScope struct {
+	Type      string   `json:"type"`
+	Proposers []string `json:"proposers,omitempty"`
 }
 
 func (t *tools) configStatus(ctx context.Context, _ none) (ConfigStatusOut, error) {
@@ -726,7 +734,11 @@ func (t *tools) configStatus(ctx context.Context, _ none) (ConfigStatusOut, erro
 	if err != nil {
 		return ConfigStatusOut{}, err
 	}
-	return ConfigStatusOut{Types: typeStatuses(r.GetTypes())}, nil
+	out := ConfigStatusOut{Types: typeStatuses(r.GetTypes())}
+	for _, m := range r.GetManaged() {
+		out.Managed = append(out.Managed, ManagedScope{Type: textsafe.Clean(m.GetType()), Proposers: cleanAll(m.GetProposerIds())})
+	}
+	return out, nil
 }
 
 func (t *tools) planConfig(ctx context.Context, in PlanInput) (ConfigPlan, error) {

@@ -20,6 +20,10 @@ state of the server nodes automatically; an older binary refuses a newer state.
   config` exports, plans, proposes and withdraws (`config withdraw`) documents of the object types of the proposer, and
   nothing else. A change set of a proposer needs the approval of an owner or admin with a step-up for it; four-eyes
   counts humans only.
+- Managed scopes (plan 43 step f): `magrathea config manage [-only <proposer,…>] <type,…>` and `config unmanage`
+  (critical): a managed object type changes only through a document of the type (with `-only`: of the listed
+  proposers); another change set waits and only break-glass applies it. `config status` and the MCP tool
+  `config_status` show the managed types.
 - The debug grant (plan 47 step d, ADR-0077): an owner publishes the limits of the debug sessions of an admin
   (`magrathea admin document put -type debug-grant`: the longest session, the scopes, MCP, the pause after the end by
   the user, the end of an acceptance; high, only owners). A user accepts it on a device (`magrathea debug grant

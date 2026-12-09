@@ -516,7 +516,13 @@ func (q *PreparedSubmit) Submit(ctx context.Context, assertion *raftv1.PasskeyAs
 	}
 	switch resp.Msg.GetState() {
 	case apiv1.ChangeSetState_CHANGE_SET_STATE_PROPOSED:
-		return 0, &ProposedError{ID: resp.Msg.GetChangeSetId(), SecondOwner: q.second, Requirement: q.needs}
+		e := &ProposedError{ID: resp.Msg.GetChangeSetId(), SecondOwner: q.second, Requirement: q.needs}
+		for _, w := range q.effects.GetWarnings() { // a guard: only break-glass applies it (plan 50 §5, plan 43 §7)
+			if strings.Contains(w, "break-glass") {
+				e.Guard = w
+			}
+		}
+		return 0, e
 	case apiv1.ChangeSetState_CHANGE_SET_STATE_SIGNING:
 		return 0, &SigningError{ID: resp.Msg.GetChangeSetId()}
 	}
@@ -542,6 +548,8 @@ type ProposedError struct {
 	SecondOwner bool // the owner rule (plan 44 §3.2): the second approver must be an owner (S-158)
 	// Requirement is what the approval needs, from the review (Effects.needs, plan 50); empty from an older node.
 	Requirement string
+	// Guard: only break-glass applies the change set (a managed scope, plan 43 §7; the guard of plan 50 §5).
+	Guard string
 }
 
 // Needs is who must approve the proposal: "a second owner", "a second owner or admin", or two more of them (plan 50).
@@ -558,6 +566,10 @@ func (e *ProposedError) Needs() string {
 }
 
 func (e *ProposedError) Error() string {
+	if e.Guard != "" {
+		return "change set " + e.ID + " is proposed, but it does not apply: " + e.Guard + " (break-glass: magrathea " +
+			"change approve -root-key <file> " + e.ID + "; or withdraw it: magrathea change reject " + e.ID + ")"
+	}
 	return "change set " + e.ID + " is proposed: it needs the approval of " + e.Needs() + " (magrathea change approve " +
 		e.ID + ")"
 }
@@ -985,6 +997,8 @@ func Op(m any) *raftv1.Operation {
 		return &raftv1.Operation{Op: &raftv1.Operation_CreateProposer{CreateProposer: v}}
 	case *raftv1.RevokeProposer:
 		return &raftv1.Operation{Op: &raftv1.Operation_RevokeProposer{RevokeProposer: v}}
+	case *raftv1.SetManagedScopes:
+		return &raftv1.Operation{Op: &raftv1.Operation_SetManagedScopes{SetManagedScopes: v}}
 	case *raftv1.SetEdgeAttachment:
 		return &raftv1.Operation{Op: &raftv1.Operation_SetEdgeAttachment{SetEdgeAttachment: v}}
 	case *raftv1.DecideScimHold:

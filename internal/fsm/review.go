@@ -11,6 +11,7 @@ import (
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/consent"
 	"github.com/scm2342/magrathea/internal/ids"
+	"github.com/scm2342/magrathea/internal/netdoc"
 	"github.com/scm2342/magrathea/internal/policy"
 	"github.com/scm2342/magrathea/internal/statemodel"
 	"google.golang.org/protobuf/proto"
@@ -396,6 +397,8 @@ func (c *changeSet) operationsRisk(ops []*raftv1.Operation) Risk {
 			r = RiskCritical // a new way to log in as a user; the rules give groups to future users (plan 32 §7.4)
 		case *raftv1.Operation_SetWebhook:
 			r = RiskHigh // the receiver gets the metadata of the events (ADR-0068); remove: also high (no alerts then)
+		case *raftv1.Operation_SetManagedScopes:
+			r = RiskCritical // plan 43 §7.1: also to remove a scope (a less strict rule)
 		case *raftv1.Operation_CreateProposer:
 			r = RiskCritical // plan 43 §6.6: a new principal that puts change sets into the queue of the admins
 		case *raftv1.Operation_RevokeProposer:
@@ -534,9 +537,27 @@ func preview(ctx context.Context, db *sql.DB, author string, ops []*raftv1.Opera
 	if err != nil {
 		return nil, err
 	}
+	// Plan 43 §7: a managed object type (a document plan has the types of its operations).
+	pin := &csInput{net: net, cs: &raftv1.ChangeSet{Operations: ops}, author: author, proposer: proposer}
+	if document {
+		pin.doc = &netdoc.Document{}
+		for _, op := range ops {
+			if t := docType(op); t != "" && !slices.Contains(pin.cs.DocumentTypes, t) {
+				pin.cs.DocumentTypes = append(pin.cs.DocumentTypes, t)
+			}
+		}
+	}
+	managed, err := managedViolation(ctx, a.tx, pin)
+	if err != nil {
+		return nil, err
+	}
 	c := &changeSet{apply: a, net: net, id: "preview", author: author, roles: roles, now: nowMs, revision: current + 1,
 		document: document, proposer: proposer}
 	rv, _, _, err := c.runOperations(ctx, ops)
+	if err == nil && managed != "" {
+		rv.Guard = managed
+		rv.Warnings = append(rv.Warnings, managed)
+	}
 	if err == nil && guard {
 		if gerr := guardAfter(ctx, a, net.id, ops, before); gerr != nil {
 			r := asRejection(gerr)

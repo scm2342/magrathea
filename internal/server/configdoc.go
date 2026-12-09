@@ -272,7 +272,15 @@ func (c *configService) Status(ctx context.Context, _ *connect.Request[apiv1.Sta
 	if err != nil {
 		return nil, err
 	}
-	return connect.NewResponse(&apiv1.StatusResponse{Types: types}), nil
+	n, err := s.network(ctx)
+	if err != nil {
+		return nil, err
+	}
+	managed, err := fsm.ManagedScopes(ctx, tx, n.id) // plan 43 §7
+	if err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(&apiv1.StatusResponse{Types: types, Managed: managed}), nil
 }
 
 // driftStatus is fsm.Drift for the API.

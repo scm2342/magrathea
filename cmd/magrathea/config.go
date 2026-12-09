@@ -7,7 +7,9 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -23,7 +25,7 @@ import (
 
 const configUsage = "usage: magrathea config export [-types <type,…>] [-out <file>] | plan [-detailed-exitcode] <file> |\n" +
 	"  propose [-commit <ID>] [-replace] [-wait <duration>] [-approve] [-secret <ref>=<file>]… <file> | status |\n" +
-	"  withdraw <change set>\n" +
+	"  withdraw <change set> | manage [-only <proposer,…>] <type,…> | unmanage <type,…>\n" +
 	"With MAGRATHEA_PROPOSER_TOKEN_FILE (or MAGRATHEA_PROPOSER_TOKEN), the command acts as the proposer of the token\n" +
 	"(a CI job): export, plan, propose (without -approve and -secret) and withdraw, only of its object types.\n"
 
@@ -139,9 +141,18 @@ func configCommand() *command {
 						fmt.Fprintln(x.stdout, "No object type has an applied document.")
 					}
 					writeDrift(x.stdout, r.GetTypes())
+					for _, m := range r.GetManaged() { // plan 43 §7
+						only := ""
+						if len(m.GetProposerIds()) > 0 {
+							only = " (only the documents of the proposers " + textsafe.Clean(strings.Join(m.GetProposerIds(), ", ")) + ")"
+						}
+						fmt.Fprintf(x.stdout, "%s: managed by a file%s\n", textsafe.Clean(m.GetType()), only)
+					}
 					return 0
 				}
 			}),
+			leaf("manage", configManage(st, fail, true)),
+			leaf("unmanage", configManage(st, fail, false)),
 			leaf("withdraw", func(fs *flag.FlagSet, x cmdIO) func() int {
 				return func() int {
 					if fs.NArg() != 1 {
@@ -377,4 +388,63 @@ func writePrivate(path string, data []byte) error {
 		return err
 	}
 	return f.Close()
+}
+
+// configManage is config manage [-only <proposer,…>] <type,…> and config unmanage <type,…> (plan 43 §7, critical):
+// the managed scopes of the network, with a change set of the whole list.
+func configManage(st *clientCtx, fail func(io.Writer, error) int, manage bool) func(*flag.FlagSet, cmdIO) func() int {
+	return func(fs *flag.FlagSet, x cmdIO) func() int {
+		var only *string
+		if manage {
+			only = fs.String("only", "", "only the documents of these proposers (names), separated by commas")
+		}
+		return func() int {
+			if fs.NArg() != 1 {
+				fmt.Fprint(x.stderr, configUsage)
+				return 2
+			}
+			ctx, c := st.ctx, st.c
+			r, err := c.ConfigStatus(ctx)
+			if err != nil {
+				return fail(x.stderr, err)
+			}
+			scopes := map[string][]string{}
+			for _, m := range r.GetManaged() {
+				scopes[m.GetType()] = m.GetProposerIds()
+			}
+			var ids []string
+			if manage && *only != "" {
+				ps, err := c.Proposers(ctx)
+				if err != nil {
+					return fail(x.stderr, err)
+				}
+				for _, name := range splitList(*only) {
+					i := slices.IndexFunc(ps, func(p *apiv1.Proposer) bool { return p.GetName() == name && p.GetRevokedMs() == 0 })
+					if i < 0 {
+						return fail(x.stderr, fmt.Errorf("no active proposer %q", name))
+					}
+					ids = append(ids, ps[i].GetId())
+				}
+			}
+			for _, t := range splitList(fs.Arg(0)) {
+				if !slices.Contains(netdoc.Types, t) {
+					return fail(x.stderr, fmt.Errorf("object type %q (%s)", t, strings.Join(netdoc.Types, ", ")))
+				}
+				if manage {
+					scopes[t] = ids
+				} else {
+					delete(scopes, t)
+				}
+			}
+			op := &raftv1.SetManagedScopes{}
+			for _, t := range slices.Sorted(maps.Keys(scopes)) {
+				op.Scopes = append(op.Scopes, &raftv1.ManagedScope{Type: t, ProposerIds: scopes[t]})
+			}
+			c.Confirm = reviewer(x.stdout, false)
+			if err := appliedTo(x.stdout)(c.Submit(ctx, admin.Op(op))); err != nil {
+				return fail(x.stderr, err)
+			}
+			return 0
+		}
+	}
 }

@@ -163,6 +163,8 @@ func (c *changeSet) operation(ctx context.Context, op *raftv1.Operation) error {
 		return c.createProposer(ctx, o.CreateProposer)
 	case *raftv1.Operation_RevokeProposer:
 		return c.revokeProposer(ctx, o.RevokeProposer)
+	case *raftv1.Operation_SetManagedScopes:
+		return c.setManagedScopes(ctx, o.SetManagedScopes)
 	case *raftv1.Operation_SetEdgeAttachment:
 		return c.setEdgeAttachment(ctx, o.SetEdgeAttachment)
 	case *raftv1.Operation_SetRequestAccess:

@@ -124,6 +124,31 @@ magrathea config withdraw <change set ID>
   proposals of a proposer on one revision (then `-replace`).
 - The review in `magrathea change show` names the proposer as the author.
 
+## Managed scopes
+
+A **managed** object type changes only through a document of the type: the file in git and the state stay the same.
+
+```sh
+magrathea config manage policy,dns                 # critical (also to remove a scope)
+magrathea config manage -only ci dns               # only the documents of the proposer ci
+magrathea config unmanage dns                      # critical
+magrathea config status                            # also the managed types
+```
+
+- In a managed type, a change set without a document of the type (a change in the CLI, the TUI, the web GUI or MCP, a
+  rollback) does not apply: it waits as a proposal, the review says "managed by a file", and only break-glass with
+  the offline root applies it (`magrathea change approve -root-key <file> <ID>`, refer to
+  [Changes and audit](changes.md)). Withdraw it with `magrathea change reject <ID>`.
+- With `-only`, only the documents of the listed proposers change the type: a document of a human waits too.
+- Events stay possible in a managed type: a revocation, a removed user, an enrollment. They show as drift.
+- A managed scope makes a fast change in an incident slower (for example a change of the policy that stops an
+  attack): a commit and a proposal, break-glass, or `config unmanage` (critical, four-eyes). The revocation of
+  devices and users stays possible at each time. With `-only`, an outage of the CI also blocks the documents of
+  humans; without `-only` (the default), an owner or admin can propose a document from the own machine.
+- The managed scopes guarantee that each change of the type is a complete document with its hash in the revision.
+  They do not guarantee that the document came from the repository or that its pull request had a review: the server
+  nodes can not verify git.
+
 ## The drift
 
 `magrathea config status` shows, for each object type with an applied document, the revision, the origin and the

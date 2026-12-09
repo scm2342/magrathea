@@ -260,6 +260,13 @@ func settle(ctx context.Context, a *apply, in *csInput, recorded, fresh []approv
 	if err != nil {
 		return settleWaiting, nil, err
 	}
+	// Plan 43 §7: a managed object type (the scopes before the change); break-glass passes.
+	managed := ""
+	if !breakGlass {
+		if managed, err = managedViolation(ctx, a.tx, in); err != nil {
+			return settleWaiting, nil, err
+		}
+	}
 	if _, err := a.tx.ExecContext(ctx, `SAVEPOINT settle`); err != nil {
 		return settleWaiting, nil, err
 	}
@@ -282,6 +289,9 @@ func settle(ctx context.Context, a *apply, in *csInput, recorded, fresh []approv
 			}
 			rv.Guard = r.reason
 		}
+	}
+	if managed != "" {
+		rv.Guard = managed
 	}
 	req := tableRequirement(table, in.cs.GetOperations(), rv.Risk) // the table before the change
 	level := func(ap approval) string {

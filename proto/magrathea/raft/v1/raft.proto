@@ -259,6 +259,7 @@ message Operation {
     // scopes, later steps).
     CreateProposer create_proposer = 90; // critical: a new principal that can propose documents (plan 43 §6)
     RevokeProposer revoke_proposer = 91; // low: less access; the open proposals of the proposer end
+    SetManagedScopes set_managed_scopes = 92; // critical: the object types that only a document changes (plan 43 §7)
     SetGroupDescription set_group_description = 93; // low: the description of a group (a document can change it)
   }
 }
@@ -275,6 +276,17 @@ message CreateProposer {
 
 message RevokeProposer {
   string proposer_id = 1;
+}
+
+// SetManagedScopes replaces the managed scopes of the network (plan 43 §7.1): in a managed object type, only a change
+// set with a document of the type changes it (or break-glass). Empty: no managed type.
+message SetManagedScopes {
+  repeated ManagedScope scopes = 1; // one for each object type, sorted by the type
+}
+
+message ManagedScope {
+  string type = 1; // an object type of plan 43 §2.2
+  repeated string proposer_ids = 2; // -only: only the documents of these proposers (empty: each author)
 }
 
 // SetNetworkIdle sets the network defaults of the idle limit and the confirmation limit (plan 35, ADR-0059;

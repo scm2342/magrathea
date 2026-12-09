@@ -993,7 +993,8 @@ func (*StatusRequest) Descriptor() ([]byte, []int) {
 
 type StatusResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
-	Types         []*TypeStatus          `protobuf:"bytes,1,rep,name=types,proto3" json:"types,omitempty"` // only the types with an applied document
+	Types         []*TypeStatus          `protobuf:"bytes,1,rep,name=types,proto3" json:"types,omitempty"`     // only the types with an applied document
+	Managed       []*v11.ManagedScope    `protobuf:"bytes,2,rep,name=managed,proto3" json:"managed,omitempty"` // release 0.40 (plan 43 §7): the managed object types
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1031,6 +1032,13 @@ func (*StatusResponse) Descriptor() ([]byte, []int) {
 func (x *StatusResponse) GetTypes() []*TypeStatus {
 	if x != nil {
 		return x.Types
+	}
+	return nil
+}
+
+func (x *StatusResponse) GetManaged() []*v11.ManagedScope {
+	if x != nil {
+		return x.Managed
 	}
 	return nil
 }
@@ -1274,9 +1282,10 @@ const file_magrathea_api_v1_config_proto_rawDesc = "" +
 	"\x05state\x18\x02 \x01(\x0e2 .magrathea.api.v1.ChangeSetStateR\x05state\x12\x1a\n" +
 	"\brevision\x18\x03 \x01(\x04R\brevision\x12\x1a\n" +
 	"\bexisting\x18\x04 \x01(\bR\bexisting\"\x0f\n" +
-	"\rStatusRequest\"D\n" +
+	"\rStatusRequest\"\x7f\n" +
 	"\x0eStatusResponse\x122\n" +
-	"\x05types\x18\x01 \x03(\v2\x1c.magrathea.api.v1.TypeStatusR\x05types\"\xe8\x01\n" +
+	"\x05types\x18\x01 \x03(\v2\x1c.magrathea.api.v1.TypeStatusR\x05types\x129\n" +
+	"\amanaged\x18\x02 \x03(\v2\x1f.magrathea.raft.v1.ManagedScopeR\amanaged\"\xe8\x01\n" +
 	"\n" +
 	"TypeStatus\x12\x12\n" +
 	"\x04type\x18\x01 \x01(\tR\x04type\x12\x1a\n" +
@@ -1337,6 +1346,7 @@ var file_magrathea_api_v1_config_proto_goTypes = []any{
 	(*v1.Signed)(nil),             // 20: magrathea.sign.v1.Signed
 	(*v11.Operation)(nil),         // 21: magrathea.raft.v1.Operation
 	(*Effects)(nil),               // 22: magrathea.api.v1.Effects
+	(*v11.ManagedScope)(nil),      // 23: magrathea.raft.v1.ManagedScope
 }
 var file_magrathea_api_v1_config_proto_depIdxs = []int32{
 	19, // 0: magrathea.api.v1.GetProposalResponse.state:type_name -> magrathea.api.v1.ChangeSetState
@@ -1350,26 +1360,27 @@ var file_magrathea_api_v1_config_proto_depIdxs = []int32{
 	20, // 8: magrathea.api.v1.ProposeRequest.approvals:type_name -> magrathea.sign.v1.Signed
 	19, // 9: magrathea.api.v1.ProposeResponse.state:type_name -> magrathea.api.v1.ChangeSetState
 	17, // 10: magrathea.api.v1.StatusResponse.types:type_name -> magrathea.api.v1.TypeStatus
-	18, // 11: magrathea.api.v1.TypeStatus.revisions:type_name -> magrathea.api.v1.DriftRevision
-	9,  // 12: magrathea.api.v1.ConfigService.Export:input_type -> magrathea.api.v1.ExportRequest
-	11, // 13: magrathea.api.v1.ConfigService.Plan:input_type -> magrathea.api.v1.PlanRequest
-	13, // 14: magrathea.api.v1.ConfigService.Propose:input_type -> magrathea.api.v1.ProposeRequest
-	15, // 15: magrathea.api.v1.ConfigService.Status:input_type -> magrathea.api.v1.StatusRequest
-	0,  // 16: magrathea.api.v1.ConfigService.GetProposal:input_type -> magrathea.api.v1.GetProposalRequest
-	2,  // 17: magrathea.api.v1.ConfigService.Withdraw:input_type -> magrathea.api.v1.WithdrawRequest
-	4,  // 18: magrathea.api.v1.ConfigService.ListProposers:input_type -> magrathea.api.v1.ListProposersRequest
-	10, // 19: magrathea.api.v1.ConfigService.Export:output_type -> magrathea.api.v1.ExportResponse
-	12, // 20: magrathea.api.v1.ConfigService.Plan:output_type -> magrathea.api.v1.PlanResponse
-	14, // 21: magrathea.api.v1.ConfigService.Propose:output_type -> magrathea.api.v1.ProposeResponse
-	16, // 22: magrathea.api.v1.ConfigService.Status:output_type -> magrathea.api.v1.StatusResponse
-	1,  // 23: magrathea.api.v1.ConfigService.GetProposal:output_type -> magrathea.api.v1.GetProposalResponse
-	3,  // 24: magrathea.api.v1.ConfigService.Withdraw:output_type -> magrathea.api.v1.WithdrawResponse
-	5,  // 25: magrathea.api.v1.ConfigService.ListProposers:output_type -> magrathea.api.v1.ListProposersResponse
-	19, // [19:26] is the sub-list for method output_type
-	12, // [12:19] is the sub-list for method input_type
-	12, // [12:12] is the sub-list for extension type_name
-	12, // [12:12] is the sub-list for extension extendee
-	0,  // [0:12] is the sub-list for field type_name
+	23, // 11: magrathea.api.v1.StatusResponse.managed:type_name -> magrathea.raft.v1.ManagedScope
+	18, // 12: magrathea.api.v1.TypeStatus.revisions:type_name -> magrathea.api.v1.DriftRevision
+	9,  // 13: magrathea.api.v1.ConfigService.Export:input_type -> magrathea.api.v1.ExportRequest
+	11, // 14: magrathea.api.v1.ConfigService.Plan:input_type -> magrathea.api.v1.PlanRequest
+	13, // 15: magrathea.api.v1.ConfigService.Propose:input_type -> magrathea.api.v1.ProposeRequest
+	15, // 16: magrathea.api.v1.ConfigService.Status:input_type -> magrathea.api.v1.StatusRequest
+	0,  // 17: magrathea.api.v1.ConfigService.GetProposal:input_type -> magrathea.api.v1.GetProposalRequest
+	2,  // 18: magrathea.api.v1.ConfigService.Withdraw:input_type -> magrathea.api.v1.WithdrawRequest
+	4,  // 19: magrathea.api.v1.ConfigService.ListProposers:input_type -> magrathea.api.v1.ListProposersRequest
+	10, // 20: magrathea.api.v1.ConfigService.Export:output_type -> magrathea.api.v1.ExportResponse
+	12, // 21: magrathea.api.v1.ConfigService.Plan:output_type -> magrathea.api.v1.PlanResponse
+	14, // 22: magrathea.api.v1.ConfigService.Propose:output_type -> magrathea.api.v1.ProposeResponse
+	16, // 23: magrathea.api.v1.ConfigService.Status:output_type -> magrathea.api.v1.StatusResponse
+	1,  // 24: magrathea.api.v1.ConfigService.GetProposal:output_type -> magrathea.api.v1.GetProposalResponse
+	3,  // 25: magrathea.api.v1.ConfigService.Withdraw:output_type -> magrathea.api.v1.WithdrawResponse
+	5,  // 26: magrathea.api.v1.ConfigService.ListProposers:output_type -> magrathea.api.v1.ListProposersResponse
+	20, // [20:27] is the sub-list for method output_type
+	13, // [13:20] is the sub-list for method input_type
+	13, // [13:13] is the sub-list for extension type_name
+	13, // [13:13] is the sub-list for extension extendee
+	0,  // [0:13] is the sub-list for field type_name
 }
 
 func init() { file_magrathea_api_v1_config_proto_init() }

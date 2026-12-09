@@ -248,6 +248,29 @@ admin approvals show` and the review of the change set.
 3. When you do not know the change, or do not agree: `magrathea admin approvals cancel`. Each owner and each admin can
    do it alone. Then examine the accounts of the authors (refer to "A compromised device").
 
+## A fast change in a managed scope
+
+Signs: an incident needs a change of an object type that is managed by a file (for example the policy), and the CI
+is slow or down.
+
+1. Revoke the devices or users first: a revocation is an event and stays possible at each time.
+2. Without `-only`: change the file on your machine and run `magrathea config propose -approve <file>` (a second
+   owner or admin approves a high change).
+3. Else: the change in a frontend waits as a proposal; approve it with break-glass (`magrathea change approve
+   -root-key <file> <ID>`), or remove the scope with `magrathea config unmanage <type>` (critical). Put the change
+   into the repository afterwards, so that the next document does not undo it.
+
+## A stolen proposer token
+
+Signs: proposals with an origin that nobody knows (`config: …`), from a proposer; a leak of the CI or of its secrets.
+
+1. `magrathea admin proposer revoke <name>`: the proposer is refused at once, and its open proposals end.
+2. Reject each proposal of the proposer that is still open (`magrathea change list -proposed`, `magrathea change
+   reject <ID>`).
+3. `magrathea config status`: check the drift of the types of the proposer; the token could read their export
+   (the policy, the groups, the logins of the members, the DNS names).
+4. Make a new proposer (`admin proposer create`) and give its token to the CI.
+
 ## A backup is missing on the target
 
 Signs: the alert `MagratheaBackupMissing`; the audit event `backup.check_failed` of the node that checked; the

@@ -130,6 +130,7 @@ message StatusRequest {}
 
 message StatusResponse {
   repeated TypeStatus types = 1; // only the types with an applied document
+  repeated magrathea.raft.v1.ManagedScope managed = 2; // release 0.40 (plan 43 §7): the managed object types
 }
 
 // TypeStatus is an object type against its last applied document (plan 43 §5.2).

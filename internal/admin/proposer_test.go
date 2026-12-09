@@ -130,3 +130,43 @@ func TestProposerAPI(t *testing.T) {
 		t.Errorf("the list of the proposers: %v %v", ps, err)
 	}
 }
+
+// TestManagedScopesAPI (plan 43 §7): a managed object type refuses a direct change through the API with the reason;
+// the status shows the managed types; a document of the type passes.
+func TestManagedScopesAPI(t *testing.T) {
+	alice := owner(t)
+	ctx := context.Background()
+	setupLogin(t, alice, "alice")
+	if _, err := alice.Submit(ctx, Op(&raftv1.SetManagedScopes{Scopes: []*raftv1.ManagedScope{{Type: "groups"}}})); err != nil {
+		t.Fatal(err)
+	}
+	st, err := alice.ConfigStatus(ctx)
+	if err != nil || len(st.GetManaged()) != 1 || st.GetManaged()[0].GetType() != "groups" {
+		t.Fatalf("the status: %v %v", st, err)
+	}
+	gid, _ := alice.NewID(ids.Group)
+	if _, err := alice.Submit(ctx, Op(&raftv1.CreateGroup{Id: gid, Name: "db"})); err == nil ||
+		!strings.Contains(err.Error(), "managed by a file") || !strings.Contains(err.Error(), "does not apply") {
+		t.Fatalf("a direct change of a managed type: %v", err)
+	}
+	exp, err := alice.ExportDocument(ctx, []string{"groups"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc := strings.Replace(string(exp.GetDocument()), "groups:", "groups:\n  db:\n    description: the databases", 1)
+	if !strings.Contains(doc, "db:") {
+		doc += "groups:\n  db:\n    description: the databases\n"
+	}
+	plan, err := alice.PlanDocument(ctx, []byte(doc))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r, err := alice.ProposeDocument(ctx, plan, "config: m1", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if resp, err := approveHuman(t, alice, "alice", r.GetChangeSetId()); err != nil ||
+		resp.GetState() != apiv1.ChangeSetState_CHANGE_SET_STATE_APPLIED {
+		t.Fatalf("a document of the managed type: %v %v", resp, err)
+	}
+}

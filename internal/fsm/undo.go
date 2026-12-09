@@ -17,6 +17,13 @@ func (c *changeSet) inverse(ctx context.Context, op *raftv1.Operation) (inv *raf
 	q := c.tx
 	wrap := func(o *raftv1.Operation) (*raftv1.Operation, bool, error) { return o, true, nil }
 	switch o := op.GetOp().(type) {
+	case *raftv1.Operation_SetManagedScopes: // plan 43 §7: the scopes before
+		scopes, err := ManagedScopes(ctx, q, c.net.id)
+		if err != nil {
+			return nil, false, err
+		}
+		return wrap(&raftv1.Operation{Op: &raftv1.Operation_SetManagedScopes{SetManagedScopes: &raftv1.SetManagedScopes{
+			Scopes: scopes}}})
 	case *raftv1.Operation_CreateUser:
 		// There is no delete operation: the rollback disables the user.
 		return wrap(&raftv1.Operation{Op: &raftv1.Operation_SetUserState{SetUserState: &raftv1.SetUserState{
