@@ -48,3 +48,21 @@ func TestNoHistoryInTexts(t *testing.T) {
 		}
 	}
 }
+
+// TestInvitationsNameTheControls: the page Invitations names the controls of the join tokens with the names that
+// the other pages show.
+func TestInvitationsNameTheControls(t *testing.T) {
+	e := richEnv(t)
+	b := strings.Join(strings.Fields(e.req("GET", "/invitations", nil, nil).Body.String()), " ")
+	for _, want := range []string{`"Profiles and tokens" ("Make a join token")`, `"This device" ("Add a device")`} {
+		if !strings.Contains(b, want) {
+			t.Errorf("the page Invitations has no %q", want)
+		}
+	}
+	if b := e.req("GET", "/profiles", nil, nil).Body.String(); !strings.Contains(b, "<summary>Make a join token</summary>") {
+		t.Error("the page Profiles and tokens has no control \"Make a join token\"")
+	}
+	if b := e.req("GET", "/device", nil, nil).Body.String(); !strings.Contains(b, "Add a device") {
+		t.Error("the page This device has no control \"Add a device\"")
+	}
+}

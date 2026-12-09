@@ -2,8 +2,8 @@
 {{template "flash" .}}
 <h1>Invitations</h1>
 <p class="dim">The invitations without a token: a new device scans the QR code with the Magrathea app,
-or its user gives the text to <code>magrathea join</code>. A token for one device (a secret) is on the page "Profiles
-and tokens" ("Add a device").</p>
+or its user gives the text to <code>magrathea join</code>. A join token for one device (a secret) is on the page
+"Profiles and tokens" ("Make a join token"), or for your own device on "This device" ("Add a device").</p>
 {{range .Page}}<section class="panel">
 <h2>{{.Title}}</h2>
 {{if .Text}}<div class="qrbox">{{.QR}}</div>
@@ -12,7 +12,8 @@ and tokens" ("Add a device").</p>
 type="submit">Make the invitation</button></form>{{end}}
 <p class="dim">{{.Note}}</p>
 </section>
-{{else}}<p>The network has no edge and no IdP: invite a device with a token ("Add a device"), or attach an edge
+{{else}}<p>The network has no edge and no IdP: invite a device with a join token ("Profiles and
+tokens": "Make a join token"), or attach an edge
 (<a href="{{base}}/advanced">Advanced</a>) or add an IdP.</p>
 {{end}}
 {{end}}
