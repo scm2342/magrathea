@@ -10,15 +10,37 @@ magrathea admin setting list -device laptop                            # the eff
 magrathea admin setting clear -group remote tun.mtu
 ```
 
-- Settings: `exit.selection`, `exit.kill_switch`, `exit.local_network`, `exit.mode` and `exit.nodes` (the exit
-  offers are this layer), `routes.unused`, `routes.excluded`, `routes.additional`, `tun.mtu`, `log.level`,
-  `dns.mode`, `dns.servers`, `dns.search`, `exit.dns` (the DNS while an exit node is in use,
-  refer to [Routing](routing.md#exit-nodes)), `relay.use` (`off`: the device does not use the
-  relays, refer to [server nodes](server-nodes.md#relays)), `routes.forced` (routes through the overlay also on
-  a local network with the same prefix, refer to [Routing](routing.md#subnet-gateways)), and `listen.port` and
-  `listen.advertise` (refer to the next item), `punchy` (`off`: the device does not punch holes for direct tunnels;
-  refer to [Server nodes](server-nodes.md#direct-paths-first); the setting needs release 0.28 or later on
-  all server nodes), and `connection.user_disconnect` (refer to the next item).
+## All settings
+
+| Key | Default | Values | Rule | Meaning |
+|-----|---------|--------|------|---------|
+| `connection.user_disconnect` | `allow` | `allow`, `deny` | simple | The user may disconnect the device; `deny` keeps it always on (the next items). |
+| `dns.mode` | `split` | `split`, `full`, `off` | advanced | `split`: only the overlay zone; `full`: all names to `dns.servers`; `off`: Magrathea does not change the DNS. |
+| `dns.search` | `[]` | up to 8 DNS names | advanced | The search domains of the overlay link. |
+| `dns.servers` | `[]` | up to 4 IP addresses | advanced | The DNS servers of the mode `full`. |
+| `exit.dns` | `default` | `default`, `servers`, `keep` | advanced | The DNS while an exit node is in use: `servers` sends all names to `dns.servers` (the default when there are servers); `keep` (refer to [Routing](routing.md#exit-nodes)). |
+| `exit.kill_switch` | `default` | `default`, `on`, `off` | advanced | `default`: on for the mode `required`, else off. |
+| `exit.local_network` | `allow` | `allow`, `block` | simple | `block`: the local network goes through the exit node too. |
+| `exit.mode` | `off` | `off`, `optional`, `default-on`, `required` | locked, only the admin | The exit node mode (the exit offers are this layer). |
+| `exit.nodes` | `[]` | up to 16 names of exit nodes | locked, only the admin | The exit nodes that the network offers. |
+| `exit.selection` | `default` | `default`, `off`, or the name of an exit node | simple | The exit node in use. |
+| `listen.advertise` | `[]` | up to 4 `host:port` | locked, only the admin | The public addresses of the device (a port forward to `listen.port`), for the lighthouses. |
+| `listen.port` | `0` | 0 to 65535 | locked, only the admin | The UDP port of Nebula on the device; `0`: random. |
+| `log.level` | `info` | `error`, `warning`, `info`, `debug` | simple | The log level of Nebula. |
+| `punchy` | `on` | `on`, `off` | advanced | `off`: Nebula does not punch holes for direct paths (refer to [Server nodes](server-nodes.md#direct-paths-first)). |
+| `relay.use` | `on` | `on`, `off` | advanced | `off`: the device does not use the relays, and other devices do not reach it through them (refer to [Server nodes](server-nodes.md#relays)). |
+| `routes.additional` | `[]` | up to 16 networks (CIDR) | advanced | Networks through the exit node in use, also without the full tunnel. |
+| `routes.excluded` | `[]` | up to 16 networks (CIDR) | advanced | Networks that do not go through the exit node. |
+| `routes.forced` | `[]` | up to 32 names of routes | advanced | Routes through the overlay also when their network is a local network of the device (refer to [Routing](routing.md#subnet-gateways)). |
+| `routes.unused` | `[]` | up to 32 names of routes | advanced | Routes that the device does not use. |
+| `tun.mtu` | `1300` | 1280 to 9000 | advanced | The MTU of the Nebula interface. |
+
+The rule is the default override rule (refer to the item "Override rules"). A list (`[]`) has its items separated by
+commas in the command (`magrathea admin setting set -network dns.servers 192.0.2.53,192.0.2.54`). The keys `punchy`
+and `connection.user_disconnect` need a newer release on all server nodes (the feature gate): 0.28 and 0.33.
+
+## The details
+
 - `connection.user_disconnect`: `allow` (the default) lets the user disconnect the device (`magrathea disconnect`);
   `deny` keeps it always on. On a device with `exit.mode required` or the kill switch on, the default is `deny`, unless
   an admin sets the key. Example: `magrathea admin setting set -network -rule locked connection.user_disconnect deny`.
