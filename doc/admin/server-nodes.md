@@ -395,7 +395,7 @@ The audit log has each backup.
 The file has a header before the encrypted data: the network, the node that made the file, the time, the revision,
 the manifest chain, the attestations of the voters, and the hash of the encrypted data. The node signs the header. Check
 a file without the age key, for example on the host of the backups (`-fingerprint`: the fingerprint of the network,
-from `magrathea status` or the join file):
+64 hex characters; `magrathea admin node list` shows it):
 
 ```sh
 magrathea backup verify -fingerprint 033bc0c0… state-2026-11-28.mgbackup
