@@ -1318,6 +1318,11 @@ var stateMigrations = []Migration{
 			PRIMARY KEY (network_id, recipient)
 		) STRICT`,
 	)},
+	// Release 0.40 (S-218, SR-2026-12-09b): the time when a document became required (or when the period of an access
+	// review changed): the grace period and the periods count from then.
+	{Version: 73, Name: "document required time", Up: execAll(
+		`ALTER TABLE documents ADD COLUMN required_ms INTEGER NOT NULL DEFAULT 0`,
+	)},
 }
 
 // looserCheck replaces the text of a CHECK in the schema of a table with a less strict CHECK (writable_schema).

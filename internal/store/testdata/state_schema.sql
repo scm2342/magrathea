@@ -350,7 +350,7 @@ CREATE TABLE documents (
 			version         INTEGER NOT NULL CHECK (version > 0),
 			created_ms      INTEGER NOT NULL,
 			retired_ms      INTEGER
-		, display_until_ms INTEGER NOT NULL DEFAULT 0 CHECK (display_until_ms >= 0), own_text TEXT, review_period INTEGER NOT NULL DEFAULT 0) STRICT;
+		, display_until_ms INTEGER NOT NULL DEFAULT 0 CHECK (display_until_ms >= 0), own_text TEXT, review_period INTEGER NOT NULL DEFAULT 0, required_ms INTEGER NOT NULL DEFAULT 0) STRICT;
 
 -- table edge_attachments
 CREATE TABLE edge_attachments (

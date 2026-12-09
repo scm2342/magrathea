@@ -110,3 +110,32 @@ func TestS215PutDocumentOff(t *testing.T) {
 		t.Fatalf("the states did not end: %v", r)
 	}
 }
+
+// TestS218RequiredLater: a document that becomes required later gets its grace period from then (a role attestation)
+// and its first period from then (an access review); the next step does not lapse at once.
+func TestS218RequiredLater(t *testing.T) {
+	n := newAdminNet(t)
+	n.enableAll()
+	vera := n.addUser("vera", "viewer")
+	day, hour := int64(86400_000), int64(3600_000)
+	rid, rv := newID(t, ids.Document, n.f.now), newID(t, ids.Document, n.f.now)
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(&raftv1.PutDocument{DocumentId: rid, Type: consent.TypeRole, Title: "Viewers",
+		Text: "Read only.", Target: "role:viewer", GraceMs: day}, &raftv1.PutDocument{DocumentId: rv,
+		Type: consent.TypeAccessReview, Title: "Review", Target: "network", AcceptValidMs: 30 * day, GraceMs: day}), nil)))
+	// 40 days later both become required.
+	n.now += 40 * day
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(&raftv1.SetDocumentRequired{DocumentId: rid, Required: true, GraceMs: day},
+		&raftv1.SetDocumentRequired{DocumentId: rv, Required: true, GraceMs: day}), nil)))
+	n.now = n.now - n.now%hour + 2*hour
+	mustApply(t, n.apply(n.consentStep(n.now)))
+	if r := n.actingRoles(vera); len(r) != 1 {
+		t.Fatalf("vera lapsed at once: %v", r)
+	}
+	// After the grace period of the attestation: vera lapses (she did not attest).
+	n.now += 2 * day
+	mustApply(t, n.apply(n.consentStep(n.now)))
+	var state string
+	if err := n.db.QueryRow(`SELECT state FROM role_states WHERE user_id = ?`, vera.user).Scan(&state); err != nil || state != "lapsed" {
+		t.Fatalf("after the grace period: %q %v", state, err)
+	}
+}

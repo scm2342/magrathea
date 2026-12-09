@@ -1640,10 +1640,13 @@ into 0.40 on `main` (§6). Decision by the agent (auto mode, SR-2026-12-09b), qu
   confirmation of an entry (high) needs a second approver that acts, and there is none; without an offline root, no
   high or critical change is possible. Fix: a change set of only `ConfirmAccessEntry` of an owner needs no second
   approver when no other owner or admin acts; the docs say it. Tests: one owner, one lapsed admin.
-- [ ] S-218 (medium, P-OPS, A5): the grace period of a role attestation and the periods of an access review count from
-  the publication and the creation, also when the document becomes required later: the next step lapses at once.
-  Fix: the time when a document became required (`documents.required_ms`); the grace period and the first period
-  count from the later time; a change of the period closes the old periods without a lapse. Tests: required later.
+- [x] S-218 (medium, P-OPS, A5): the grace period of a role attestation and the periods of an access review count from
+  the publication and the creation, also when the document becomes required later: the next step lapses at once. Fix:
+  the time when a document became required (`documents.required_ms`); the grace period and the first period count from
+  the later time; a change of the period closes the old periods without a lapse. Tests: required later. Done: migration
+  73 documents.required_ms (set at the requirement and at a new period of a review, review_period 0); lapseRoles counts
+  from max(published, required_ms), lapseReviews from max(created, required_ms); SetDocumentRequired asks no device
+  feature for an attestation (as PutDocument). Tests: TestS218RequiredLater.
 - [ ] S-219 (medium, P-AUTHZ, A1, A10): a proposer can set a new sealed client secret of an IdP (plan 43 §3.4 and the
   docs say it can not). Fix: the state machine refuses a `PutIdp` of a proposer with a sealed secret (only
   `keep_sealed`); `ConfigService.Propose` too. Tests: the scenario.

@@ -35,7 +35,9 @@ type roleDoc struct {
 
 // liveRoleDocs returns the live attestations of the roles of the network, by the role.
 func liveRoleDocs(ctx context.Context, q querier, networkID string) (map[string]*roleDoc, error) {
-	rows, err := q.QueryContext(ctx, `SELECT d.id, d.target, v.title, d.version, v.hash, d.required, d.grace_ms, v.published_ms
+	// S-218: the grace period counts from the later of the publication and the time of the requirement.
+	rows, err := q.QueryContext(ctx, `SELECT d.id, d.target, v.title, d.version, v.hash, d.required, d.grace_ms,
+		max(v.published_ms, d.required_ms)
 		FROM documents d JOIN document_versions v ON v.document_id = d.id AND v.version = d.version
 		WHERE d.network_id = ? AND d.kind = 'attestation' AND d.type = 'role' AND d.retired_ms IS NULL`, networkID)
 	if err != nil {

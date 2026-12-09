@@ -83,7 +83,9 @@ type reviewDoc struct {
 
 func liveReview(ctx context.Context, q querier, networkID string) (*reviewDoc, error) {
 	d := &reviewDoc{}
-	err := q.QueryRowContext(ctx, `SELECT d.id, d.version, v.hash, d.required, d.created_ms, d.accept_valid_ms, d.grace_ms,
+	// S-218: the periods count from the time of the requirement (or of the last change of the period).
+	err := q.QueryRowContext(ctx, `SELECT d.id, d.version, v.hash, d.required, max(d.created_ms, d.required_ms),
+		d.accept_valid_ms, d.grace_ms,
 		d.review_period FROM documents d JOIN document_versions v ON v.document_id = d.id AND v.version = d.version
 		WHERE d.network_id = ? AND d.type = ? AND d.retired_ms IS NULL ORDER BY d.id LIMIT 1`, networkID,
 		consent.TypeAccessReview).Scan(&d.id, &d.version, &d.hash, &d.required, &d.created, &d.period, &d.grace, &d.closed)

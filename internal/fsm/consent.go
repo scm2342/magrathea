@@ -236,9 +236,9 @@ func (c *changeSet) putDocument(ctx context.Context, o *raftv1.PutDocument) erro
 			return reject("PutDocument: at most %d documents (retire one first)", maxDocuments)
 		}
 		if err := c.exec(ctx, `INSERT INTO documents (id, network_id, kind, type, target, required, grace_ms, accept_valid_ms,
-			version, created_ms, display_until_ms, own_text) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?)`, o.GetDocumentId(),
-			c.net.id, kind, o.GetType(), o.GetTarget(), o.GetRequired(), grace, o.GetAcceptValidMs(), c.now,
-			o.GetDisplayUntilMs(), own); err != nil {
+			version, created_ms, display_until_ms, own_text, required_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?)`,
+			o.GetDocumentId(), c.net.id, kind, o.GetType(), o.GetTarget(), o.GetRequired(), grace, o.GetAcceptValidMs(),
+			c.now, o.GetDisplayUntilMs(), own, c.now); err != nil {
 			return err
 		}
 		v.Version = 1
@@ -249,6 +249,13 @@ func (c *changeSet) putDocument(ctx context.Context, o *raftv1.PutDocument) erro
 		return reject("PutDocument: document %s is retired", o.GetDocumentId())
 	case typ != o.GetType():
 		return reject("PutDocument: the type of document %s is %s", o.GetDocumentId(), typ)
+	}
+	// S-218: a requirement that starts now, or a new period of an access review: the grace period and the periods
+	// count from now.
+	if err := c.exec(ctx, `UPDATE documents SET required_ms = ?, review_period = 0 WHERE id = ? AND ? AND (required = 0
+		OR (type = 'access-review' AND accept_valid_ms <> ?))`, c.now, o.GetDocumentId(), o.GetRequired(),
+		o.GetAcceptValidMs()); err != nil {
+		return err
 	}
 	if c.attestationOff(o) { // S-215: as SetDocumentRequired off: the states of the roles end
 		if err := clearRoleStates(ctx, c, o.GetDocumentId()); err != nil {
@@ -349,7 +356,11 @@ func (c *changeSet) setDocumentRequired(ctx context.Context, o *raftv1.SetDocume
 		if err := c.tx.QueryRowContext(ctx, `SELECT type FROM documents WHERE id = ?`, o.GetDocumentId()).Scan(&typ); err != nil {
 			return err
 		}
-		if _, device := deviceGrantFeature(typ); device != "" {
+		if kind, err := documentKind(ctx, c.tx, o.GetDocumentId()); err != nil {
+			return err
+		} else if kind == consent.KindAttestation {
+			// An attestation has no gate of devices (as PutDocument, S-218).
+		} else if _, device := deviceGrantFeature(typ); device != "" {
 			st, err := loadDeviceFeature(ctx, c.tx, c.net.id, device)
 			if err != nil {
 				return err
@@ -359,6 +370,12 @@ func (c *changeSet) setDocumentRequired(ctx context.Context, o *raftv1.SetDocume
 					"(now %s): magrathea admin features enable %s", typ, device, st.phase, device)
 			}
 		} else if err := c.requireConsentFeature(ctx, "SetDocumentRequired", typ); err != nil {
+			return err
+		}
+	}
+	if o.GetRequired() { // S-218: the grace period and the periods count from the time of the requirement
+		if err := c.exec(ctx, `UPDATE documents SET required_ms = ?, review_period = 0 WHERE id = ? AND required = 0`, c.now,
+			o.GetDocumentId()); err != nil {
 			return err
 		}
 	}
