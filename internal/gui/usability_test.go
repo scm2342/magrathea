@@ -49,6 +49,27 @@ func TestNoHistoryInTexts(t *testing.T) {
 	}
 }
 
+// TestRowToggleNames: the "Actions", "Details" and "Review" of a row name the row for a screen reader and for voice
+// control; the visible text stays at the start.
+func TestRowToggleNames(t *testing.T) {
+	e := richEnv(t)
+	for page, want := range map[string]string{
+		"/devices":  `<summary>Actions<span class="sr"> for laptop</span></summary>`,
+		"/audit":    `<summary>Details<span class="sr"> for `,
+		"/advanced": `<summary>Actions<span class="sr"> for n2</span></summary>`,
+		"/changes":  `<summary>Review<span class="sr"> change set chg_1</span></summary>`,
+	} {
+		if b := e.req("GET", page, nil, nil).Body.String(); !strings.Contains(b, want) {
+			t.Errorf("%s has no %q", page, want)
+		}
+	}
+	for _, page := range []string{"/devices", "/advanced", "/changes", "/audit", "/users", "/routes"} {
+		if b := e.req("GET", page, nil, nil).Body.String(); regexp.MustCompile(`<summary>(Actions|Details|Review)</summary>`).MatchString(b) {
+			t.Errorf("%s has a row toggle without the name of the row", page)
+		}
+	}
+}
+
 // TestClientSettingsTab: the tab of the client settings has the name of its page and of the guide.
 func TestClientSettingsTab(t *testing.T) {
 	e := richEnv(t)
