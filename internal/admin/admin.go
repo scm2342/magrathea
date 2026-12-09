@@ -647,9 +647,9 @@ type PendingDecision struct {
 	body      *raftv1.Approval
 	Effects   *apiv1.Effects
 	challenge []byte
-	author    bool // the user of this decision is the author of the change set
-	bgHash   []byte // plan 47 §7.3: the root approval with the reason of the owner
-	bgReason string
+	author    bool   // the user of this decision is the author of the change set
+	bgHash    []byte // plan 47 §7.3: the root approval with the reason of the owner
+	bgReason  string
 }
 
 // Challenge is the WebAuthn challenge of the approval.

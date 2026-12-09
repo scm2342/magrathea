@@ -130,8 +130,8 @@ func (c *changeSet) putDocument(ctx context.Context, o *raftv1.PutDocument) erro
 		return reject("PutDocument: document ID %q", o.GetDocumentId())
 	}
 	grant := o.GetType() == consent.TypeDebugGrant
-	deviceGrant := isDeviceGrant(o.GetType()) // plan 47 §6.2, §6.3: a version for each device
-	role := o.GetType() == consent.TypeRole       // plan 47 §7.1
+	deviceGrant := isDeviceGrant(o.GetType())         // plan 47 §6.2, §6.3: a version for each device
+	role := o.GetType() == consent.TypeRole           // plan 47 §7.1
 	review := o.GetType() == consent.TypeAccessReview // plan 47 §7.2
 	_, breakGlass := networkAttestations[o.GetType()] // plan 47 §7.3, §7.4, §7.5
 	if !documentTypes[o.GetType()] && !grant && !deviceGrant && !role && !review && !breakGlass && !isNewType(o.GetType()) {

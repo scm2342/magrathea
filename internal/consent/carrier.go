@@ -112,7 +112,9 @@ func CheckDeviceGrant(d *apiv1.Document, deviceID string) error {
 }
 
 // CarrierHas reports whether the accepted roles have the exit node with the name.
-func CarrierHas(c *signv1.Carrier, exitNode string) bool { return slices.Contains(c.GetExitNodes(), exitNode) }
+func CarrierHas(c *signv1.Carrier, exitNode string) bool {
+	return slices.Contains(c.GetExitNodes(), exitNode)
+}
 
 // CarrierHasRoute reports whether the accepted roles have the route with the name and these networks (S-224).
 func CarrierHasRoute(c *signv1.Carrier, route string, cidrs []string) bool {
