@@ -22,6 +22,8 @@ type NMProfile struct {
 	Path    string // the D-Bus path of the connection
 	UUID    string
 	Network string // vpn.data network
+	// Disconnect is vpn.data disconnect (ADR-0084): switch (also empty) or ignore.
+	Disconnect string
 }
 
 // NM is the part of NetworkManager that the tray uses.
@@ -35,6 +37,8 @@ type NM interface {
 	// Active reports whether the profile has an active connection (each state: activating, activated, deactivating).
 	Active(ctx context.Context, p NMProfile) (bool, error)
 	Activate(ctx context.Context, p NMProfile) error
+	// SetDisconnect sets vpn.data disconnect of the profile (ADR-0084).
+	SetDisconnect(ctx context.Context, p NMProfile, mode string) error
 }
 
 // The profile state file: the UUID of the profile that the tray added, or "off" when the user deleted it.
@@ -51,6 +55,9 @@ type ProfileSync struct {
 	Notify func(Notification)
 	Log    *slog.Logger
 	Now    func() time.Time
+	// Disconnect is the preference of the user for a disconnect in the network menu (ADR-0084): switch (also empty)
+	// or ignore. nil: switch.
+	Disconnect func() string
 
 	// Settle is the time that the profile must be inactive while the tunnel is up before the tray activates it: a
 	// disconnect in the menu reaches the agent after NetworkManager deactivates the profile.
@@ -154,6 +161,14 @@ func (s *ProfileSync) Step(ctx context.Context, st *localv1.GetStatusResponse) {
 		s.writeState("")
 		return
 	}
+	// ADR-0084: the preference of the user for a disconnect in the menu, in vpn.data of the profile.
+	if want := s.disconnectMode(); want != normalMode(p.Disconnect) {
+		if err := s.NM.SetDisconnect(ctx, p, want); err != nil {
+			s.Log.Warn("set vpn.data disconnect of the profile of NetworkManager", "error", err)
+		} else {
+			s.Log.Info("the profile of NetworkManager: a disconnect in the menu", "disconnect", want)
+		}
+	}
 	active, err := s.NM.Active(ctx, p)
 	if err != nil {
 		s.Log.Info("the active connections of NetworkManager", "error", err)
@@ -213,4 +228,19 @@ func RunProfileSync(ctx context.Context, s *ProfileSync, every time.Duration) {
 		case <-t.C:
 		}
 	}
+}
+
+// normalMode is switch or ignore (an empty or unknown value: switch, the default of the plugin).
+func normalMode(m string) string {
+	if m == nmplugin.DisconnectIgnore {
+		return m
+	}
+	return nmplugin.DisconnectSwitch
+}
+
+func (s *ProfileSync) disconnectMode() string {
+	if s.Disconnect == nil {
+		return nmplugin.DisconnectSwitch
+	}
+	return normalMode(s.Disconnect())
 }

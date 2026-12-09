@@ -101,7 +101,9 @@ of its build (`magrathea-<version>.cdx.json` or `magrathea-agent-<version>.cdx.j
 - The NetworkManager VPN plugin: `/usr/lib/NetworkManager/VPN/nm-magrathea-service.name`,
   the D-Bus policy `/usr/share/dbus-1/system.d/nm-magrathea-service.conf` and the link
   `/usr/lib/magrathea/nm-magrathea-service` (NetworkManager starts it as root; it runs `magrathea nm-plugin`, a
-  client of the agent socket). The tray adds the connection for its user
+  client of the agent socket), and `/usr/lib/NetworkManager/conf.d/90-magrathea.conf` (NetworkManager does not
+  manage the Nebula interface `mg0`; NixOS: `networking.networkmanager.unmanaged`). The tray adds the connection for
+  its user
   ([Daily use](user/daily-use.md#connect-and-disconnect)). On NixOS:
   `services.magrathea.tray.networkmanager` (default: on with NetworkManager and the tray).
 

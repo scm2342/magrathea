@@ -47,6 +47,11 @@ state of the server nodes automatically; an older binary refuses a newer state.
   admin access list` shows them.
 - MCP shows the limits of a debug grant, the generated documents, the end of display, the session of an admin, and the
   documents of an access request.
+- A fix of the NetworkManager plugin (ADR-0084): a sleep, a lost network device or `nmcli networking off` turned off
+  the switch of the user, and the device stayed disconnected after the wake. The plugin now switches the agent only
+  for a disconnect by a person, and NetworkManager no longer manages the Nebula interface (before, a sleep removed its
+  addresses). On the page Desktop of the tray, "The network menu" selects what a disconnect in the
+  menu does: it disconnects the device (the default), or it only stops the entry (`vpn.data disconnect=ignore`).
 - The fixes of the security round SR-2026-12-09: one server node can no longer end a staged rollout before its canary
   phase (the time of the state counts; in a quiet cluster the end can come up to 10 minutes later), nor sign another
   network document than the file of the admin, nor keep a debug grant that the user withdrew.

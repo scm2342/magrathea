@@ -114,6 +114,10 @@ gets a small policy module, and the plan records it; the units do not turn SELin
   the settings of the connection come from Magrathea, not from NetworkManager.
 - The plugin is only a client of the agent socket: Connect and Disconnect are the switch of ADR-0066 (silent; the
   setting `connection.user_disconnect` of the admin applies). The plugin has no key and no configuration of Nebula.
+- ADR-0084 (the bug of 2026-12-09, release 0.40): a Disconnect that NetworkManager starts itself (logind
+  `PreparingForSleep`, the state `asleep`, the networking off, the base device not `activated`) does not switch the
+  agent; `vpn.data disconnect=ignore` lets the menu stop only the profile (the owner: in 0.40, the choice on the page
+  Desktop of the tray, which writes it into the profile).
 - Nebula keeps its own TUN, routes and DNS (resolved). The plugin must not give the TUN to NetworkManager.
 - The agent adds the connection profile (type `vpn`, the service type of the plugin, the network name) after a join
   when NetworkManager runs and the plugin is installed, and removes it at "Forget network". Changed after the spike

@@ -109,6 +109,8 @@ var signals = []introspect.Signal{
 func Serve(ctx context.Context, conn *dbus.Conn, name string, dial func(ctx context.Context) (Agent, error), log *slog.Logger) error {
 	sig := &busSignals{conn: conn, log: log}
 	p := New(dial, sig, log)
+	p.Why = SystemReason(conn) // ADR-0084: a deactivation by NetworkManager itself does not switch the agent
+	p.Mode = SystemMode(conn)  // ADR-0084: the tray can change vpn.data disconnect while the connection runs
 	obj := &object{p: p, log: log}
 	if err := conn.Export(obj, Path, Iface); err != nil {
 		return err

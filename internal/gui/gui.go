@@ -237,6 +237,10 @@ type Options struct {
 type Desktop struct {
 	Get func() []DesktopEvent
 	Set func(on map[string]bool) error
+	// Menu and SetMenu: what a disconnect in the network menu does (ADR-0084): switch or ignore. nil: no profile of
+	// NetworkManager on this platform.
+	Menu    func() string
+	SetMenu func(mode string) error
 }
 
 // DesktopEvent is a notification of the tray and its switch.

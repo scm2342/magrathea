@@ -79,7 +79,7 @@ func (n *NMBus) Profile(ctx context.Context) (NMProfile, bool, error) {
 		}
 		uuid, _ := s["connection"]["uuid"].Value().(string)
 		data, _ := s["vpn"]["data"].Value().(map[string]string)
-		return NMProfile{Path: string(p), UUID: uuid, Network: data["network"]}, true, nil
+		return NMProfile{Path: string(p), UUID: uuid, Network: data["network"], Disconnect: data["disconnect"]}, true, nil
 	}
 	return NMProfile{}, false, nil
 }
@@ -144,4 +144,28 @@ func (n *NMBus) Activate(ctx context.Context, p NMProfile) error {
 	var active dbus.ObjectPath
 	return n.conn.Object(nmName, nmPath).CallWithContext(ctx, nmName+".ActivateConnection", 0,
 		dbus.ObjectPath(p.Path), dbus.ObjectPath("/"), dbus.ObjectPath("/")).Store(&active)
+}
+
+// SetDisconnect sets vpn.data disconnect of the profile (ADR-0084); switch removes the key (the default).
+func (n *NMBus) SetDisconnect(ctx context.Context, p NMProfile, mode string) error {
+	obj := n.conn.Object(nmName, dbus.ObjectPath(p.Path))
+	var s nmSettingsMap
+	if err := obj.CallWithContext(ctx, nmName+".Settings.Connection.GetSettings", 0).Store(&s); err != nil {
+		return err
+	}
+	data, _ := s["vpn"]["data"].Value().(map[string]string)
+	out := map[string]string{}
+	for k, v := range data {
+		out[k] = v
+	}
+	if mode == nmplugin.DisconnectIgnore {
+		out["disconnect"] = mode
+	} else {
+		delete(out, "disconnect")
+	}
+	s["vpn"]["data"] = dbus.MakeVariant(out)
+	// Only the sections that the tray made (Add): the other sections that GetSettings gives can have deprecated keys
+	// that Update refuses; without them, NetworkManager uses its defaults, as for a new profile.
+	return obj.CallWithContext(ctx, nmName+".Settings.Connection.Update", 0,
+		nmSettingsMap{"connection": s["connection"], "vpn": s["vpn"]}).Err
 }

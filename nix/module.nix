@@ -524,6 +524,9 @@ in
         );
         # dhcpcd does not manage the Nebula interface: through resolvconf, it removed the link DNS (VM test dns).
         networking.dhcpcd.denyInterfaces = [ cfg.agent.tunDev ];
+        # ADR-0084 (contrib/networkmanager/90-magrathea.conf): NetworkManager does not manage the Nebula interface; else it
+        # deactivates it before a sleep and at "networking off" and removes its addresses.
+        networking.networkmanager.unmanaged = [ "interface-name:${cfg.agent.tunDev}" ];
         # The overlay DNS (plans/21, question 86): the same rule as contrib/polkit (magrathea install). ADR-0069:
         # polkit decides the agent socket calls of the other users (the actions of the agent).
         # ADR-0066: the same file has the rule of the switch (the agent starts and stops magrathea-nebula).

@@ -75,7 +75,7 @@ Each important decision has an ADR. Refer to ADR-0001 for the rules. Use `templa
 | [ADR-0069](0069-polkit-for-the-agent-socket.md) | Polkit decides the calls of the agent socket | Accepted (amended by ADR-0070) |
 | [ADR-0070](0070-amendments-after-the-security-review-of-plan-41.md) | Amendments after the security review of plan 41 | Accepted |
 | [ADR-0071](0071-linux-packages-for-end-users.md) | Linux packages for end users | Accepted |
-| [ADR-0072](0072-the-networkmanager-vpn-plugin.md) | The NetworkManager VPN plugin | Accepted |
+| [ADR-0072](0072-the-networkmanager-vpn-plugin.md) | The NetworkManager VPN plugin | Accepted; `Disconnect` after a sleep or a lost device: superseded by ADR-0084 |
 | [ADR-0073](0073-declarative-configuration-and-the-proposer.md) | Declarative configuration: the network document, the proposer and managed scopes | Proposed |
 | [ADR-0074](0074-automatic-backups-to-targets.md) | Automatic encrypted backups to targets, approved by the owners | Accepted |
 | [ADR-0075](0075-opentofu-provider-as-a-second-go-module.md) | The OpenTofu provider as a second Go module in this repository | Proposed |
@@ -87,3 +87,4 @@ Each important decision has an ADR. Refer to ADR-0001 for the rules. Use `templa
 | [ADR-0081](0081-macos-device-keys-as-files.md) | The device keys of macOS as files until a signed binary | Accepted |
 | [ADR-0082](0082-windows-tests-in-vms-from-a-nix-image.md) | Windows tests in VMs from an image that Nix makes from a local ISO | Proposed |
 | [ADR-0083](0083-the-security-model-of-windows.md) | The security model of Windows: the socket, the services and the keys | Accepted |
+| [ADR-0084](0084-a-deactivation-by-networkmanager-does-not-switch-the-agent.md) | A deactivation by NetworkManager itself does not switch the agent | Accepted |

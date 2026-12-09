@@ -30,3 +30,17 @@ func TestNMPluginPrivateConnections(t *testing.T) {
 		t.Errorf("no supports-safe-private-file-access=true in [VPN Connection]:\n%s", b)
 	}
 }
+
+// TestNMUnmanagedNebula (ADR-0084): NetworkManager does not manage the Nebula interface (the default TUN device mg0 of
+// the agent): else it removes its addresses before a sleep (the VM test nm-plugin found it with networking off).
+func TestNMUnmanagedNebula(t *testing.T) {
+	b, err := os.ReadFile("networkmanager/90-magrathea.conf")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"\n[device-magrathea-nebula]\n", "\nmatch-device=interface-name:mg0\n", "\nmanaged=0\n"} {
+		if !strings.Contains(string(b), want) {
+			t.Errorf("no %q in 90-magrathea.conf", want)
+		}
+	}
+}

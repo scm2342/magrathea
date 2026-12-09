@@ -313,3 +313,90 @@ func TestPluginDisconnectWithoutUser(t *testing.T) {
 		}
 	}
 }
+
+// profileWith is a profile of alice with its UUID and vpn.data.
+func profileWith(data map[string]string) map[string]map[string]dbus.Variant {
+	s := profile("alice")
+	s["connection"]["uuid"] = dbus.MakeVariant("uuid-1")
+	s["vpn"] = map[string]dbus.Variant{"data": dbus.MakeVariant(data)}
+	return s
+}
+
+// TestDisconnectNotByPerson (the bug of 2026-12-09, ADR-0084): NetworkManager deactivates the profile itself (the
+// sleep, the loss of the device of the base connection): the plugin stops and does not switch the agent. A
+// deactivation by a person (no such reason) switches as before.
+func TestDisconnectNotByPerson(t *testing.T) {
+	for _, tc := range []struct {
+		reason string
+		want   []bool
+	}{
+		{"", []bool{true, false}},
+		{"the system prepares for sleep", []bool{true}},
+		{"the device of the base connection is not active", []bool{true}},
+	} {
+		a, s := newAgent(up), &fakeSignals{}
+		p := newPlugin(a, s)
+		var asked string
+		p.Why = func(_ context.Context, uuid string) string { asked = uuid; return tc.reason }
+		if err := p.Connect(profileWith(map[string]string{"network": "home"})); err != nil {
+			t.Fatal(err)
+		}
+		waitState(t, p, StateStarted)
+		if err := p.Disconnect(context.Background()); err != nil {
+			t.Errorf("%q: %v", tc.reason, err)
+		}
+		if !ended(p) {
+			t.Fatalf("%q: the plugin did not stop", tc.reason)
+		}
+		if asked != "uuid-1" {
+			t.Errorf("%q: the reason of the profile %q", tc.reason, asked)
+		}
+		if !slices.Equal(a.switches, tc.want) {
+			t.Errorf("%q: switches %v, want %v", tc.reason, a.switches, tc.want)
+		}
+	}
+}
+
+// TestDisconnectIgnore (ADR-0084): vpn.data disconnect=ignore: the network menu does not control the agent; an
+// unknown value is refused.
+func TestDisconnectIgnore(t *testing.T) {
+	a, s := newAgent(up), &fakeSignals{}
+	p := newPlugin(a, s)
+	if err := p.Connect(profileWith(map[string]string{"network": "home", "disconnect": "ignore"})); err != nil {
+		t.Fatal(err)
+	}
+	waitState(t, p, StateStarted)
+	if err := p.Disconnect(context.Background()); err != nil || !ended(p) {
+		t.Fatalf("disconnect: %v", err)
+	}
+	if !slices.Equal(a.switches, []bool{true}) {
+		t.Errorf("switches %v", a.switches)
+	}
+	p = newPlugin(newAgent(up), &fakeSignals{})
+	if err := p.Connect(profileWith(map[string]string{"disconnect": "maybe"})); err == nil {
+		t.Error("an unknown value of disconnect")
+	}
+}
+
+// TestDisconnectModeChanged (ADR-0084, the VM test nm-plugin): the tray changes vpn.data disconnect while the
+// connection runs; the plugin reads the current value at Disconnect, not the value of Connect.
+func TestDisconnectModeChanged(t *testing.T) {
+	a, s := newAgent(up), &fakeSignals{}
+	p := newPlugin(a, s)
+	p.Mode = func(_ context.Context, uuid string) string {
+		if uuid != "uuid-1" {
+			t.Errorf("the mode of %q", uuid)
+		}
+		return DisconnectIgnore
+	}
+	if err := p.Connect(profileWith(map[string]string{"network": "home"})); err != nil {
+		t.Fatal(err)
+	}
+	waitState(t, p, StateStarted)
+	if err := p.Disconnect(context.Background()); err != nil || !ended(p) {
+		t.Fatalf("disconnect: %v", err)
+	}
+	if !slices.Equal(a.switches, []bool{true}) {
+		t.Errorf("switches %v", a.switches)
+	}
+}

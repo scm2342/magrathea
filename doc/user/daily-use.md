@@ -74,8 +74,18 @@ on, a disconnect in the menu shows "disconnected" for a short time; then the tra
 tells you the reason. Only the user who can switch without the password of an admin gets the entry; other users of
 the computer do not see it. Delete the entry (in the settings of the desktop, or `nmcli connection delete`) if you
 do not want it: the tray does not add it again until a new join. NetworkManager does not change the interface of
-Nebula, its routes or its DNS. Tested in the VM test `nm-plugin` (with `nmcli`); the menus of GNOME and KDE are not
-tested yet.
+Nebula, its routes or its DNS.
+
+When NetworkManager stops the entry itself (before a sleep, when the Wi-Fi or the cable goes away, `nmcli networking
+off`), the switch does not change: Nebula continues, and the tray activates the entry again when the tunnel is up.
+NetworkManager does not manage the Nebula interface `mg0` (the file `90-magrathea.conf` in
+`/usr/lib/NetworkManager/conf.d/` of the packages; the NixOS module sets it): else a sleep removes its addresses.
+If the menu must not control Magrathea at all, select "only stops the entry" under "The network menu" on the page
+Desktop of the web GUI of the tray: a disconnect in the menu then only stops the entry, the device stays connected,
+and you switch in the tray, the web GUI or the CLI. The tray writes the choice into the entry (`vpn.data
+disconnect=ignore`; without the tray: `nmcli connection modify "Magrathea <network>" +vpn.data disconnect=ignore`).
+Tested in the VM test `nm-plugin` (with `nmcli`, `networking off` and the choice of the tray); a real sleep and the
+menus of GNOME and KDE are not tested yet.
 
 ## Forget network
 

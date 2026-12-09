@@ -13,12 +13,40 @@ func (s *Server) desktopRoutes(mux *http.ServeMux) {
 	}
 	mux.HandleFunc("GET /desktop", s.desktopPage)
 	mux.HandleFunc("POST /desktop", s.desktopPost)
+	mux.HandleFunc("POST /desktop/menu", s.desktopMenu)
+}
+
+// desktopView is the data of the page: the notifications, and the choice of the network menu ("": no choice).
+type desktopView struct {
+	Events []DesktopEvent
+	Menu   string
 }
 
 func (s *Server) desktopPage(w http.ResponseWriter, r *http.Request) {
 	d := s.base(r, "desktop", "Desktop")
-	d.Page = s.o.Desktop.Get()
+	v := &desktopView{Events: s.o.Desktop.Get()}
+	if s.o.Desktop.Menu != nil {
+		v.Menu = s.o.Desktop.Menu()
+		if v.Menu != "ignore" {
+			v.Menu = "switch"
+		}
+	}
+	d.Page = v
 	s.pages.renderStatus(w, r, "desktop", d, http.StatusOK)
+}
+
+// desktopMenu sets what a disconnect in the network menu does (ADR-0084).
+func (s *Server) desktopMenu(w http.ResponseWriter, r *http.Request) {
+	mode := r.PostFormValue("menu")
+	if s.o.Desktop.SetMenu == nil || (mode != "switch" && mode != "ignore") {
+		fail(w, r, "/desktop", "The network menu: switch or ignore; nothing changed.")
+		return
+	}
+	if err := s.o.Desktop.SetMenu(mode); err != nil {
+		fail(w, r, "/desktop", "The network menu: "+err.Error())
+		return
+	}
+	redirect(w, r, "/desktop", "Saved. The tray changes the entry of the network menu in some seconds.")
 }
 
 func (s *Server) desktopPost(w http.ResponseWriter, r *http.Request) {

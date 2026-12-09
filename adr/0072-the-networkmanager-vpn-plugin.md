@@ -1,7 +1,8 @@
 # ADR-0072: The NetworkManager VPN plugin
 
 - Status: Accepted (the design: question 301; the authorization: question 353; the technical defaults from the spike
-  nm-plugin: the agent, 2026-12-04)
+  nm-plugin: the agent, 2026-12-04); the rule of `Disconnect` for a deactivation by NetworkManager itself: superseded
+  by ADR-0084
 - Date: 2026-12-04
 
 ## Context

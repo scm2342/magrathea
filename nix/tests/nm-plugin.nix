@@ -4,7 +4,8 @@
 # interface of Nebula, its routes or its DNS. alice disconnects and connects in NetworkManager (nmcli, as the menu of
 # the desktop): the agent follows. A disconnect and a connect by the CLI: the profile follows. bob does not see the
 # profile. The admin locks connection.user_disconnect to deny: a disconnect in NetworkManager is refused, and the tray
-# activates the profile again. "Forget network" removes the profile.
+# activates the profile again. "Forget network" removes the profile. ADR-0084: a deactivation by NetworkManager itself
+# (networking off, as a sleep) and a disconnect with vpn.data disconnect=ignore do not switch the agent.
 { magratheaModule, magrathea }:
 let
   common = {
@@ -29,6 +30,9 @@ in
         services.magrathea.tray.enable = true;
         networking.networkmanager.enable = true;
         networking.networkmanager.logLevel = "DEBUG";
+        # The underlay of Nebula (the static address of the test network): NetworkManager does not manage it, so
+        # `nmcli networking off` (the subtest of ADR-0084) does not remove the address. The profile uses eth0.
+        networking.networkmanager.unmanaged = [ "eth1" ];
         services.getty.autologinUser = "alice"; # an active local session (polkit of NetworkManager)
         users.users.alice.isNormalUser = true;
         users.users.bob.isNormalUser = true;
@@ -176,6 +180,39 @@ in
             laptop.succeed(as_alice("magrathea connect"))
             laptop.wait_until_succeeds("systemctl is-active magrathea-nebula", timeout=90)
             laptop.wait_until_succeeds(f"nmcli -g GENERAL.STATE connection show {profile} | grep -q activated", timeout=90)
+
+        with subtest("ADR-0084: NetworkManager deactivates the profile itself (networking off, as a sleep): no switch"):
+            laptop.succeed("nmcli networking off")
+            # The tray may activate the profile again at once (the tunnel stays up): wait for the plugin, not for a state.
+            laptop.wait_until_succeeds("journalctl --no-pager | grep -q 'the agent stays connected: NetworkManager deactivates'", timeout=60)
+            show("the plugin after networking off", laptop.succeed("journalctl --no-pager | grep 'the agent stays connected'"))
+            laptop.sleep(5)
+            laptop.fail("test -e /var/lib/magrathea/disconnected")
+            laptop.succeed("systemctl is-active magrathea-nebula")
+            show("mg0 after networking off", laptop.succeed("ip addr show dev mg0; ip -4 route show dev mg0 || true"))
+            laptop.succeed("nmcli networking on")
+            # The tray activates the profile again: the tunnel is up (ADR-0072).
+            laptop.wait_until_succeeds(f"nmcli -g GENERAL.STATE connection show {profile} | grep -q activated", timeout=120)
+            show("mg0 after networking on", laptop.succeed("ip addr show dev mg0; ip -4 route show dev mg0; nmcli device status || true"))
+            laptop.wait_until_succeeds("curl -skf -o /dev/null https://10.87.0.1:4242/healthz", timeout=120)
+
+        with subtest("ADR-0084: vpn.data disconnect=ignore: a disconnect in NetworkManager does not switch the agent"):
+            # The choice of the page Desktop: tray.json of alice; the tray writes it into the profile.
+            laptop.succeed("runuser -u alice -- sh -c 'mkdir -p ~/.config/magrathea && "
+                           "echo {\\\"nm_disconnect\\\":\\\"ignore\\\"} > ~/.config/magrathea/tray.json'")
+            laptop.succeed(f"{user} restart magrathea-tray.service")
+            laptop.wait_until_succeeds(f"nmcli -g vpn.data connection show {profile} | grep -q 'disconnect = ignore'", timeout=60)
+            show("vpn.data", laptop.succeed(f"nmcli -g vpn.data connection show {profile}"))
+            rc, out = laptop.execute(in_session(f"nmcli connection down {profile}") + " 2>&1")
+            show(f"nmcli down (ignore) rc={rc}", out)
+            assert rc == 0, out
+            laptop.sleep(5)
+            laptop.fail("test -e /var/lib/magrathea/disconnected")
+            laptop.succeed("systemctl is-active magrathea-nebula")
+            laptop.wait_until_succeeds(f"nmcli -g GENERAL.STATE connection show {profile} | grep -q activated", timeout=120)
+            laptop.succeed("runuser -u alice -- sh -c 'echo {} > ~/.config/magrathea/tray.json'")
+            laptop.succeed(f"{user} restart magrathea-tray.service")
+            laptop.wait_until_fails(f"nmcli -g vpn.data connection show {profile} | grep -q disconnect", timeout=60)
 
         with subtest("S-132: a profile of another user, and a profile without one user, do not switch"):
             # The plugin has one connection at a time: alice disconnects first. root can activate each profile; the

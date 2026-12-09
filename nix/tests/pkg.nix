@@ -95,6 +95,7 @@
                                 "grep -q '^program=/usr/lib/magrathea/nm-magrathea-service$' "
                                 "/usr/lib/NetworkManager/VPN/nm-magrathea-service.name && "
                                 "test -f /usr/share/dbus-1/system.d/nm-magrathea-service.conf && "
+                                "grep -q '^match-device=interface-name:mg0$' /usr/lib/NetworkManager/conf.d/90-magrathea.conf && "
                                 "test \"$(readlink /usr/lib/magrathea/nm-magrathea-service)\" = /usr/bin/magrathea")
             guest_succeed(host, "/usr/lib/magrathea/nm-magrathea-service -h 2>&1 | grep -q 'NetworkManager VPN plugin'")
             rc, out = guest_execute(host, "timeout 20 runuser -u nobody -- /usr/lib/magrathea/nm-magrathea-service 2>&1")

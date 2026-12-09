@@ -297,7 +297,7 @@ func (t *trayApp) guiServer() (*gui.Server, error) {
 			return nil, cerr
 		}
 		s, err = gui.New(gui.AdminBackend(c), gui.Options{OnLogin: func() error { return saveSession(c) }, IdleStop: 30 * time.Minute,
-			Log: t.log, Desktop: &gui.Desktop{Get: t.desktopEvents, Set: t.setDesktop}})
+			Log: t.log, Desktop: t.desktop()})
 	}
 	if err != nil {
 		return nil, err
@@ -335,7 +335,7 @@ func (t *trayApp) desktopEvents() []gui.DesktopEvent {
 func (t *trayApp) setDesktop(on map[string]bool) error {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	p := tray.Prefs{Notify: on}
+	p := tray.Prefs{Notify: on, NMDisconnect: t.prefs.NMDisconnect}
 	if err := tray.SavePrefs(t.prefsPath, p); err != nil {
 		return err
 	}
@@ -485,4 +485,32 @@ func (t *trayApp) notJoined(ctx context.Context, wait time.Duration) (*localv1.G
 		}
 	}
 	return &localv1.GetStatusResponse{NotJoined: true}, true
+}
+
+// menuMode is what a disconnect in the network menu does (ADR-0084): switch or ignore.
+func (t *trayApp) menuMode() string {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	return t.prefs.NMDisconnect
+}
+
+// setMenuMode saves the choice; the profile sync of the tray writes it into the profile of NetworkManager.
+func (t *trayApp) setMenuMode(mode string) error {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	p := tray.Prefs{Notify: t.prefs.Notify, NMDisconnect: mode}
+	if err := tray.SavePrefs(t.prefsPath, p); err != nil {
+		return err
+	}
+	t.prefs.NMDisconnect = mode
+	return nil
+}
+
+// desktop is the page Desktop of the tray: the notifications, and on Linux the choice of the network menu.
+func (t *trayApp) desktop() *gui.Desktop {
+	d := &gui.Desktop{Get: t.desktopEvents, Set: t.setDesktop}
+	if goruntime.GOOS == "linux" { // the profile of NetworkManager (ADR-0072, ADR-0084)
+		d.Menu, d.SetMenu = t.menuMode, t.setMenuMode
+	}
+	return d
 }

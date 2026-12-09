@@ -9,6 +9,7 @@ import (
 	"context"
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"log/slog"
 	"strings"
 	"sync"
@@ -76,10 +77,18 @@ type Plugin struct {
 	SwitchTimeout, UpTimeout time.Duration
 	// Retry is the time between two calls of WatchStatus after an error (for example a restart of the agent).
 	Retry time.Duration
+	// Why is the reason why NetworkManager deactivates the profile with the UUID itself (ADR-0084: the sleep, the
+	// loss of the device of the base connection); "": a person, or not known. nil: always "".
+	Why func(ctx context.Context, uuid string) string
+	// Mode is the current vpn.data disconnect of the connection with the UUID ("": not known; the value of Connect
+	// applies). The tray can change it while the connection runs (ADR-0084).
+	Mode func(ctx context.Context, uuid string) string
 
 	mu     sync.Mutex
 	state  uint32
 	user   string             // the user of the profile (S-132)
+	uuid   string             // connection.uuid of the profile (ADR-0084)
+	ignore bool               // vpn.data disconnect=ignore: Disconnect never switches the agent (ADR-0084)
 	cancel context.CancelFunc // the connection or its watch
 	done   chan struct{}
 	once   sync.Once
@@ -133,10 +142,39 @@ func ProfileUser(settings map[string]map[string]dbus.Variant) (string, error) {
 	return users[0], nil
 }
 
+// The values of vpn.data disconnect (ADR-0084): what a deactivation by a person in NetworkManager does.
+const (
+	DisconnectSwitch = "switch" // the default: the switch of the user (ADR-0072)
+	DisconnectIgnore = "ignore" // NetworkManager does not control the agent: only the profile stops
+)
+
+// disconnectMode is vpn.data disconnect of the settings of a profile.
+func disconnectMode(settings map[string]map[string]dbus.Variant) (ignore bool, err error) {
+	data, _ := settings["vpn"]["data"].Value().(map[string]string)
+	switch v := data["disconnect"]; v {
+	case "", DisconnectSwitch:
+		return false, nil
+	case DisconnectIgnore:
+		return true, nil
+	default:
+		return false, fmt.Errorf("magrathea: vpn.data disconnect=%q: the values are %s and %s", v, DisconnectSwitch,
+			DisconnectIgnore)
+	}
+}
+
 // Connect starts the connection for the user of the profile: the switch of the agent, then "started" when the tunnel
 // is up. It returns at once; NetworkManager waits for the signals.
 func (p *Plugin) Connect(settings map[string]map[string]dbus.Variant) error {
 	user, err := ProfileUser(settings)
+	if err == nil {
+		var ignore bool
+		if ignore, err = disconnectMode(settings); err == nil {
+			uuid, _ := settings["connection"]["uuid"].Value().(string)
+			p.mu.Lock()
+			p.uuid, p.ignore = uuid, ignore
+			p.mu.Unlock()
+		}
+	}
 	if err != nil {
 		p.mu.Lock()
 		p.user = "" // S-156: a refused profile leaves no user of an earlier one for Disconnect
@@ -241,6 +279,10 @@ func (p *Plugin) sleep(ctx context.Context, d time.Duration) {
 // Disconnect is the switch "disconnected" of the agent. The plugin stops also when the agent refuses (the setting
 // connection.user_disconnect deny): NetworkManager ignores the error, and the tray activates the profile again
 // (ADR-0072). The error goes to NetworkManager and to the log.
+//
+// ADR-0084: the call has no reason. When NetworkManager deactivates the profile itself (the sleep, the loss of the
+// device of the base connection; Why), or with vpn.data disconnect=ignore, the plugin only stops: Nebula continues,
+// and the tray activates the profile again when the tunnel is up.
 func (p *Plugin) Disconnect(ctx context.Context) error {
 	p.mu.Lock()
 	if p.cancel != nil {
@@ -255,6 +297,27 @@ func (p *Plugin) Disconnect(ctx context.Context) error {
 		// the agent, and a call without a user is one of root. Nothing to do.
 		p.log.Info("disconnected (the profile was refused, the agent was not switched)")
 		return nil
+	}
+	p.mu.Lock()
+	uuid, ignore := p.uuid, p.ignore
+	p.mu.Unlock()
+	if p.Mode != nil {
+		switch p.Mode(ctx, uuid) {
+		case DisconnectIgnore:
+			ignore = true
+		case DisconnectSwitch:
+			ignore = false
+		}
+	}
+	if ignore {
+		p.log.Info("stopped; the agent stays connected (vpn.data disconnect=ignore)")
+		return nil
+	}
+	if p.Why != nil {
+		if why := p.Why(ctx, uuid); why != "" {
+			p.log.Info("stopped; the agent stays connected: NetworkManager deactivates the profile itself", "reason", why)
+			return nil
+		}
 	}
 	a, err := p.dial(ctx)
 	if err != nil {

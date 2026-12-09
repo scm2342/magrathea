@@ -13,6 +13,9 @@ import (
 // Prefs are the switches of the notifications; a missing key has the default of its event.
 type Prefs struct {
 	Notify map[string]bool `json:"notify,omitempty"`
+	// NMDisconnect is what a disconnect in the network menu does (ADR-0084): switch (the default; also empty) or
+	// ignore. The tray writes it into vpn.data of its profile of NetworkManager.
+	NMDisconnect string `json:"nm_disconnect,omitempty"`
 }
 
 // On reports whether the notification of the event is on.
@@ -53,6 +56,9 @@ func LoadPrefs(path string) (Prefs, error) {
 // SavePrefs writes the preferences (mode 0600, the directory 0700), only the known events.
 func SavePrefs(path string, p Prefs) error {
 	clean := Prefs{Notify: map[string]bool{}}
+	if p.NMDisconnect == "ignore" { // switch is the default: not written
+		clean.NMDisconnect = p.NMDisconnect
+	}
 	for _, e := range Events {
 		if v, ok := p.Notify[e.Key]; ok {
 			clean.Notify[e.Key] = v

@@ -291,7 +291,10 @@ there are no notifications.
   The "do not disturb" of the desktop applies too.
 - NetworkManager: the tray adds the VPN connection "Magrathea <network>" for your user and
   keeps it equal to the state of the agent; the menu of the desktop then switches the device ([Daily
-  use](user/daily-use.md#connect-and-disconnect)). The file `~/.config/magrathea/nm-profile` records it.
+  use](user/daily-use.md#connect-and-disconnect)). The file `~/.config/magrathea/nm-profile` records it. A sleep or a
+  lost network device does not switch the agent off. The page "Desktop" has the choice "The network menu": a
+  disconnect in the menu disconnects the device (the default), or only stops the entry (the preference
+  `nm_disconnect` in `tray.json`).
 - The window: the tray runs the web GUI in its own process when you open it (and stops it after 30 minutes without
   use), with the protections of `magrathea gui`; each "Open" makes a new single-use link, through a file of mode
   0600. `-browser auto` (the default) uses a browser in the app mode when one is installed (Chromium, Chrome, Brave,

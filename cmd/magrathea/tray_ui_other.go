@@ -42,7 +42,8 @@ func (t *trayApp) syncProfile(ctx context.Context, bus *tray.Bus) {
 		return
 	}
 	s := &tray.ProfileSync{NM: nm, State: state, Status: t.Status, Log: t.log, Settle: 3 * time.Second,
-		Pause: 30 * time.Second, Notify: func(n tray.Notification) {
+		Disconnect: t.menuMode, // ADR-0084
+		Pause:      30 * time.Second, Notify: func(n tray.Notification) {
 			t.mu.Lock()
 			on := t.prefs.On("connection")
 			t.mu.Unlock()

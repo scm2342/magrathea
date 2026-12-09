@@ -23,6 +23,13 @@ type fakeNM struct {
 	removes     int
 	activates   int
 	activateErr error
+	modes       []string // the calls of SetDisconnect
+}
+
+func (f *fakeNM) SetDisconnect(_ context.Context, _ NMProfile, mode string) error {
+	f.modes = append(f.modes, mode)
+	f.profile.Disconnect = mode
+	return nil
 }
 
 func (f *fakeNM) Available(context.Context) bool { return f.available }
@@ -213,5 +220,29 @@ func TestProfileActivateErrorOnce(t *testing.T) {
 	}
 	if n := strings.Count(log.String(), "private connections"); n != 1 {
 		t.Errorf("the error %d times in the log:\n%s", n, log.String())
+	}
+}
+
+// TestProfileDisconnectMode (ADR-0084): the tray writes the preference of the user (switch or ignore) into vpn.data
+// of the profile, once for each change.
+func TestProfileDisconnectMode(t *testing.T) {
+	f := newSync(t)
+	mode := ""
+	f.s.Disconnect = func() string { return mode }
+	f.step(time.Second, status(true, true)) // adds the profile
+	f.step(time.Second, status(true, true))
+	if len(f.nm.modes) != 0 {
+		t.Fatalf("the default switch written: %v", f.nm.modes)
+	}
+	mode = "ignore"
+	f.step(time.Second, status(true, true))
+	f.step(time.Second, status(true, true))
+	if strings.Join(f.nm.modes, ",") != "ignore" {
+		t.Fatalf("modes %v", f.nm.modes)
+	}
+	mode = "switch"
+	f.step(time.Second, status(true, true))
+	if strings.Join(f.nm.modes, ",") != "ignore,switch" {
+		t.Fatalf("modes %v", f.nm.modes)
 	}
 }

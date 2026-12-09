@@ -5,7 +5,19 @@
 computer only (<code>~/.config/magrathea/tray.json</code>), not settings of the network. The "do not disturb" of your
 desktop also applies.</p>
 <form method="post" action="{{base}}/desktop" class="panel local">
-{{range .Page}}<label><input type="checkbox" name="{{.Key}}" value="on"{{if .On}} checked{{end}}> {{.Label}}</label>
+{{range .Page.Events}}<label><input type="checkbox" name="{{.Key}}" value="on"{{if .On}} checked{{end}}> {{.Label}}</label>
 {{end}}<button type="submit">Save</button>
 </form>
+{{with .Page.Menu}}<h2>The network menu</h2>
+<form method="post" action="{{base}}/desktop/menu" class="panel local">
+<fieldset><legend>A disconnect of the entry "Magrathea" in the network menu of the desktop</legend>
+<label><input type="radio" name="menu" value="switch"{{if eq . "switch"}} checked{{end}}> disconnects this device from the
+network (as magrathea disconnect), until you connect again</label>
+<label><input type="radio" name="menu" value="ignore"{{if eq . "ignore"}} checked{{end}}> only stops the entry: the device
+stays connected, and the tray starts the entry again; you switch in the tray, here or in the CLI</label>
+</fieldset>
+<p class="small dim">A sleep and a lost network do not disconnect the device in both cases. When the admin keeps the
+device always on, a disconnect is not possible anyway.</p>
+<button type="submit">Save</button>
+</form>{{end}}
 {{end}}
