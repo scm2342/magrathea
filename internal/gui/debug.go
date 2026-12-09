@@ -168,7 +168,7 @@ func (s *Server) grantPost(w http.ResponseWriter, r *http.Request) {
 		_, err := s.b.SetLocalGrant(ctx, r.PostFormValue("id"), hash, accept)
 		return err
 	}); err != nil {
-		fail(w, r, "/device/grant", "Grant: "+err.Error())
+		fail(w, r, "/device/grant", "Grant: "+errText(err))
 		return
 	}
 	redirect(w, r, "/device", "Grant: "+map[bool]string{true: "accepted", false: "withdrawn"}[accept]+".")
@@ -203,7 +203,7 @@ func (s *Server) localDebugPost(w http.ResponseWriter, r *http.Request) {
 	}
 	err := s.do(r, func(ctx context.Context) error { _, err := s.b.SetLocalDebug(ctx, req); return err })
 	if err != nil {
-		fail(w, r, "/device", "Debug mode: "+err.Error())
+		fail(w, r, "/device", "Debug mode: "+errText(err))
 		return
 	}
 	redirect(w, r, "/device", "Debug mode: "+r.PostFormValue("action")+".")
@@ -302,7 +302,7 @@ func (s *Server) debugSettings(w http.ResponseWriter, r *http.Request) {
 		name, on := strings.TrimSpace(r.PostFormValue("device")), r.PostFormValue("on") == "on"
 		var hosts []*apiv1.Device
 		if err := s.do(r, func(ctx context.Context) (err error) { hosts, err = s.b.Hosts(ctx); return err }); err != nil {
-			fail(w, r, back, "Debug session: "+err.Error())
+			fail(w, r, back, "Debug session: "+errText(err))
 			return
 		}
 		i := slices.IndexFunc(hosts, func(h *apiv1.Device) bool { return h.GetName() == name && !h.GetServerNode() })

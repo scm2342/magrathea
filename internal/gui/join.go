@@ -102,7 +102,7 @@ func (s *Server) joinPage(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) joinAnswer(w http.ResponseWriter, r *http.Request) {
 	if err := r.ParseMultipartForm(64 << 10); err != nil && err != http.ErrNotMultipart {
-		fail(w, r, "/join", "The answer: "+err.Error())
+		fail(w, r, "/join", "The answer: "+errText(err))
 		return
 	}
 	q, _ := strconv.ParseUint(r.PostFormValue("question"), 10, 64)
@@ -122,7 +122,7 @@ func (s *Server) joinAnswer(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), s.o.Timeout)
 	defer cancel()
 	if err := s.o.Onboard.Answer(ctx, session, q, answer); err != nil {
-		fail(w, r, "/join", "The answer: "+err.Error())
+		fail(w, r, "/join", "The answer: "+errText(err))
 		return
 	}
 	redirect(w, r, "/join", "")

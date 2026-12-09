@@ -43,7 +43,7 @@ func (s *Server) desktopMenu(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := s.o.Desktop.SetMenu(mode); err != nil {
-		fail(w, r, "/desktop", "The network menu: "+err.Error())
+		fail(w, r, "/desktop", "The network menu: "+errText(err))
 		return
 	}
 	redirect(w, r, "/desktop", "Saved. The tray changes the entry of the network menu in some seconds.")
@@ -55,7 +55,7 @@ func (s *Server) desktopPost(w http.ResponseWriter, r *http.Request) {
 		on[e.Key] = r.PostFormValue(e.Key) == "on"
 	}
 	if err := s.o.Desktop.Set(on); err != nil {
-		fail(w, r, "/desktop", "The notifications: "+err.Error())
+		fail(w, r, "/desktop", "The notifications: "+errText(err))
 		return
 	}
 	redirect(w, r, "/desktop", "The notifications are saved.")

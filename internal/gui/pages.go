@@ -428,7 +428,7 @@ func (s *Server) exitPost(w http.ResponseWriter, r *http.Request) {
 	sel := r.PostFormValue("selection")
 	err := s.do(r, func(ctx context.Context) error { _, err := s.b.SetExit(ctx, sel); return err })
 	if err != nil {
-		fail(w, r, "/device", "Exit node: "+err.Error())
+		fail(w, r, "/device", "Exit node: "+errText(err))
 		return
 	}
 	redirect(w, r, "/device", "Exit node: "+sel+".")
@@ -441,7 +441,7 @@ func (s *Server) tunnelPost(w http.ResponseWriter, r *http.Request) {
 	err := s.do(r, func(ctx context.Context) (err error) { closed, err = s.b.CloseTunnel(ctx, peer, all); return err })
 	switch {
 	case err != nil:
-		fail(w, r, "/device", "Reconnect: "+err.Error())
+		fail(w, r, "/device", "Reconnect: "+errText(err))
 	case len(closed) == 0:
 		redirect(w, r, "/device", "No tunnel to close (the tunnels to the server nodes stay).")
 	default:
@@ -458,7 +458,7 @@ func (s *Server) forgetPost(w http.ResponseWriter, r *http.Request) {
 	err := s.doFor(r, 2*time.Minute, func(ctx context.Context) (err error) { res, err = s.b.Forget(ctx, network, local); return err })
 	switch {
 	case err != nil:
-		fail(w, r, "/device", "Forget network: "+err.Error())
+		fail(w, r, "/device", "Forget network: "+errText(err))
 	case !res.GetDeleted():
 		s.renderDevice(w, r, &forgetView{Network: network, Error: res.GetError(), Statement: res.GetStatement()})
 	default:
@@ -482,7 +482,7 @@ func (s *Server) deviceLeft(w http.ResponseWriter, r *http.Request) {
 	})
 	switch {
 	case err != nil:
-		fail(w, r, "/devices", "The self-revocation: "+err.Error())
+		fail(w, r, "/devices", "The self-revocation: "+errText(err))
 	case already:
 		fail(w, r, "/devices", "The device was revoked before: nothing changed.")
 	default:
@@ -496,7 +496,7 @@ func (s *Server) connectionPost(w http.ResponseWriter, r *http.Request) {
 	err := s.do(r, func(ctx context.Context) error { return s.b.SetConnected(ctx, on) })
 	switch {
 	case err != nil:
-		fail(w, r, "/device", "The connection: "+err.Error())
+		fail(w, r, "/device", "The connection: "+errText(err))
 	case on:
 		redirect(w, r, "/device", "Connected: the agent renews and gets the configuration, then Nebula starts.")
 	default:

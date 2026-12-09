@@ -296,7 +296,7 @@ func (s *Server) manifestChange(w http.ResponseWriter, r *http.Request, title, n
 	const back = "/advanced"
 	var op proto.Message
 	if err := s.do(r, func(ctx context.Context) (err error) { op, err = make(ctx); return err }); err != nil {
-		fail(w, r, back, title+": "+err.Error())
+		fail(w, r, back, title+": "+errText(err))
 		return
 	}
 	s.change(w, r, back, title, note, admin.Op(op))
@@ -307,7 +307,7 @@ func (s *Server) nodeAction(w http.ResponseWriter, r *http.Request) {
 	const back = "/advanced"
 	nodes, err := s.nodes(r)
 	if err != nil {
-		fail(w, r, back, err.Error())
+		fail(w, r, back, errText(err))
 		return
 	}
 	i := slices.IndexFunc(nodes.GetNodes(), func(n *apiv1.ServerNode) bool { return n.GetId() == r.PathValue("id") })
@@ -378,7 +378,7 @@ func (s *Server) nodeAdd(w http.ResponseWriter, r *http.Request) {
 	}
 	nodes, err := s.nodes(r)
 	if err != nil {
-		fail(w, r, back, err.Error())
+		fail(w, r, back, errText(err))
 		return
 	}
 	if nodes.GetOfflineRoot() {
@@ -440,7 +440,7 @@ func (s *Server) clusterAction(w http.ResponseWriter, r *http.Request) {
 	case "entitlements": // ADR-0052, question 179
 		nodes, err := s.nodes(r)
 		if err != nil {
-			fail(w, r, back, err.Error())
+			fail(w, r, back, errText(err))
 			return
 		}
 		if nodes.GetOfflineRoot() {
@@ -453,7 +453,7 @@ func (s *Server) clusterAction(w http.ResponseWriter, r *http.Request) {
 	case "credential-roles": // S-10, release 0.26, ADR-0058
 		nodes, err := s.nodes(r)
 		if err != nil {
-			fail(w, r, back, err.Error())
+			fail(w, r, back, errText(err))
 			return
 		}
 		if nodes.GetOfflineRoot() {
@@ -469,7 +469,7 @@ func (s *Server) clusterAction(w http.ResponseWriter, r *http.Request) {
 	case "agreement", "recommendation":
 		nodes, err := s.nodes(r)
 		if err != nil {
-			fail(w, r, back, err.Error())
+			fail(w, r, back, errText(err))
 			return
 		}
 		if r.PathValue("action") == "agreement" {
@@ -503,7 +503,7 @@ func (s *Server) authSet(w http.ResponseWriter, r *http.Request) {
 	const back = "/advanced"
 	var who *apiv1.WhoAmIResponse
 	if err := s.do(r, func(ctx context.Context) (err error) { who, err = s.b.WhoAmI(ctx); return err }); err != nil {
-		fail(w, r, back, err.Error())
+		fail(w, r, back, errText(err))
 		return
 	}
 	var methods []string
@@ -617,7 +617,7 @@ func (s *Server) unmanagedAdd(w http.ResponseWriter, r *http.Request) {
 	}
 	id, err := s.b.NewID(ids.Device)
 	if err != nil {
-		fail(w, r, back, err.Error())
+		fail(w, r, back, errText(err))
 		return
 	}
 	op := &raftv1.AddUnmanagedDevice{DeviceId: id, Name: name, NebulaPubkey: pub, LifetimeMs: life.Milliseconds()}
@@ -646,7 +646,7 @@ func (s *Server) unmanagedAdd(w http.ResponseWriter, r *http.Request) {
 		return err
 	})
 	if err != nil {
-		fail(w, r, back, err.Error()+"; nothing changed.")
+		fail(w, r, back, errText(err)+"; nothing changed.")
 		return
 	}
 	s.unmanagedChange(w, r, "Add the unmanaged device "+name+", certificate for "+duration(life.Milliseconds()), name,
@@ -659,7 +659,7 @@ func (s *Server) unmanagedAction(w http.ResponseWriter, r *http.Request) {
 	const back = "/advanced"
 	var hosts []*apiv1.Device
 	if err := s.do(r, func(ctx context.Context) (err error) { hosts, err = s.b.Hosts(ctx); return err }); err != nil {
-		fail(w, r, back, err.Error())
+		fail(w, r, back, errText(err))
 		return
 	}
 	i := slices.IndexFunc(hosts, func(d *apiv1.Device) bool { return d.GetId() == r.PathValue("id") && d.GetUnmanagedLifetimeMs() > 0 })
@@ -681,7 +681,7 @@ func (s *Server) unmanagedAction(w http.ResponseWriter, r *http.Request) {
 		var res result
 		err := s.do(r, func(ctx context.Context) (err error) { res, err = s.unmanagedResult(ctx, dev.GetName()); return err })
 		if err != nil {
-			fail(w, r, back, "Issue: "+err.Error())
+			fail(w, r, back, "Issue: "+errText(err))
 			return
 		}
 		id := s.addReview(&review{title: "The certificate of " + dev.GetName(), back: back, done: &res})
@@ -705,7 +705,7 @@ func (s *Server) unmanagedChange(w http.ResponseWriter, r *http.Request, title, 
 		return err
 	})
 	if err != nil {
-		fail(w, r, back, title+": "+err.Error())
+		fail(w, r, back, title+": "+errText(err))
 		return
 	}
 	rv := s.changeReview(&review{title: title, back: back, effects: effects}, title, p, who)
@@ -795,7 +795,7 @@ func (s *Server) backupHolder(w http.ResponseWriter, r *http.Request) {
 	if login != "" {
 		var users []*apiv1.User
 		if err := s.do(r, func(ctx context.Context) (err error) { users, err = s.b.Users(ctx); return err }); err != nil {
-			fail(w, r, back, err.Error())
+			fail(w, r, back, errText(err))
 			return
 		}
 		i := slices.IndexFunc(users, func(u *apiv1.User) bool { return u.GetLogin() == login })
@@ -813,7 +813,7 @@ func (s *Server) backupHolder(w http.ResponseWriter, r *http.Request) {
 func (s *Server) webhookSet(w http.ResponseWriter, r *http.Request) {
 	const back = "/advanced"
 	if err := r.ParseForm(); err != nil {
-		fail(w, r, back, err.Error())
+		fail(w, r, back, errText(err))
 		return
 	}
 	url := strings.TrimSpace(r.PostFormValue("url"))
@@ -823,7 +823,7 @@ func (s *Server) webhookSet(w http.ResponseWriter, r *http.Request) {
 		op, err = s.b.WebhookOp(ctx, url, events, []byte(r.PostFormValue("secret")))
 		return err
 	}); err != nil {
-		fail(w, r, back, "The webhook: "+err.Error()+"; nothing changed.")
+		fail(w, r, back, "The webhook: "+errText(err)+"; nothing changed.")
 		return
 	}
 	what := "all events"
@@ -846,7 +846,7 @@ func (s *Server) backupDownload(w http.ResponseWriter, r *http.Request) {
 	const back = "/advanced"
 	var b *apiv1.BackupResponse
 	if err := s.do(r, func(ctx context.Context) (err error) { b, err = s.b.Backup(ctx); return err }); err != nil {
-		fail(w, r, back, "Backup: "+err.Error()+" (a backup needs the role owner and a step-up: the page Account)")
+		fail(w, r, back, withHint("Backup: "+errText(err), " (a backup needs the role owner and a step-up: the page Account)"))
 		return
 	}
 	s.attachment(w, r, back, "magrathea-backup-"+s.o.Now().Format("20060102-150405")+".mgbackup", b.GetBackup())
@@ -857,7 +857,7 @@ func (s *Server) backupDownload(w http.ResponseWriter, r *http.Request) {
 func (s *Server) backupTargetSet(w http.ResponseWriter, r *http.Request) {
 	const back = "/advanced"
 	if err := r.ParseForm(); err != nil {
-		fail(w, r, back, err.Error())
+		fail(w, r, back, errText(err))
 		return
 	}
 	f := func(k string) string { return strings.TrimSpace(r.PostFormValue(k)) }
@@ -869,7 +869,7 @@ func (s *Server) backupTargetSet(w http.ResponseWriter, r *http.Request) {
 		op, err = s.b.BackupTargetOp(ctx, t, []byte(r.PostFormValue("secret")))
 		return err
 	}); err != nil {
-		fail(w, r, back, "The backup target: "+err.Error()+"; nothing changed.")
+		fail(w, r, back, "The backup target: "+errText(err)+"; nothing changed.")
 		return
 	}
 	note := "The leader sends the encrypted backups to " + admin.TargetLocation(t) + "."
@@ -910,7 +910,7 @@ func (s *Server) backupTargetAction(w http.ResponseWriter, r *http.Request) {
 func (s *Server) backupPolicy(w http.ResponseWriter, r *http.Request) {
 	const back = "/advanced"
 	if err := r.ParseForm(); err != nil {
-		fail(w, r, back, err.Error())
+		fail(w, r, back, errText(err))
 		return
 	}
 	var ms [3]int64
@@ -931,7 +931,7 @@ func (s *Server) backupPolicy(w http.ResponseWriter, r *http.Request) {
 func (s *Server) backupRun(w http.ResponseWriter, r *http.Request) {
 	const back = "/advanced"
 	if err := s.do(r, func(ctx context.Context) error { return s.b.RunBackup(ctx) }); err != nil {
-		fail(w, r, back, "Backup now: "+err.Error()+" (an owner with a step-up: the page Account)")
+		fail(w, r, back, withHint("Backup now: "+errText(err), " (an owner with a step-up: the page Account)"))
 		return
 	}
 	redirect(w, r, back, "The leader makes a backup to each target in the next minute.")
@@ -977,12 +977,12 @@ func approvalForms(t *raftv1.ApprovalRequirements) []approvalForm {
 func (s *Server) approvalsSet(w http.ResponseWriter, r *http.Request) {
 	const back = "/advanced#approvals"
 	if err := r.ParseForm(); err != nil {
-		fail(w, r, back, err.Error())
+		fail(w, r, back, errText(err))
 		return
 	}
 	var cur *apiv1.GetApprovalsResponse
 	if err := s.do(r, func(ctx context.Context) (err error) { cur, err = s.b.Approvals(ctx); return err }); err != nil {
-		fail(w, r, back, "The approval requirements: "+err.Error())
+		fail(w, r, back, "The approval requirements: "+errText(err))
 		return
 	}
 	approvers, err := strconv.Atoi(r.PostFormValue("approvers"))
@@ -996,7 +996,7 @@ func (s *Server) approvalsSet(w http.ResponseWriter, r *http.Request) {
 		q.Approvers, q.ApproverRole = uint32(approvers), r.PostFormValue("role")
 	})
 	if err != nil {
-		fail(w, r, back, err.Error())
+		fail(w, r, back, errText(err))
 		return
 	}
 	if d, err := time.ParseDuration(strings.TrimSpace(r.PostFormValue("waiting"))); err == nil {

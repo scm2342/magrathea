@@ -29,7 +29,7 @@ func (s *Server) idleDefaults(w http.ResponseWriter, r *http.Request) {
 		{"confirmservice", &op.ConfirmServiceMs}} {
 		v, err := admin.ParseLimit(r.PostFormValue(f.name), false)
 		if err != nil {
-			fail(w, r, back, "The limits: "+err.Error()+"; nothing changed.")
+			fail(w, r, back, "The limits: "+errText(err)+"; nothing changed.")
 			return
 		}
 		*f.dst = v

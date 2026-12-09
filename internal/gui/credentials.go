@@ -103,13 +103,13 @@ func (s *Server) credentialsStart(w http.ResponseWriter, r *http.Request) {
 	case p.setup:
 		var err error
 		if p.password, err = newPassword(r); err != nil {
-			fail(w, r, back, err.Error()+"; nothing changed.")
+			fail(w, r, back, errText(err)+"; nothing changed.")
 			return
 		}
 	}
 	seed, err := credential.NewTOTPSeed(rand.Reader)
 	if err != nil {
-		fail(w, r, back, err.Error())
+		fail(w, r, back, errText(err))
 		return
 	}
 	p.seed = seed
@@ -161,7 +161,7 @@ func (s *Server) credentialsConfirm(w http.ResponseWriter, r *http.Request) {
 func (s *Server) credentialsPassword(w http.ResponseWriter, r *http.Request) {
 	p, err := newPassword(r)
 	if err != nil {
-		fail(w, r, "/credentials", err.Error()+"; nothing changed.")
+		fail(w, r, "/credentials", errText(err)+"; nothing changed.")
 		return
 	}
 	s.finishCredentials(w, r, admin.Credentials{Password: p}, nil)
@@ -177,8 +177,8 @@ func (s *Server) finishCredentials(w http.ResponseWriter, r *http.Request, cr ad
 	var codes []string
 	err := s.do(r, func(ctx context.Context) (err error) { codes, err = s.b.SetCredentials(ctx, cr); return err })
 	if err != nil {
-		fail(w, r, "/credentials", "The credentials: "+err.Error()+" (a change needs a session with a step-up: "+
-			"Account)")
+		fail(w, r, "/credentials", withHint("The credentials: "+errText(err), " (a change needs a session with a step-up: "+
+			"Account)"))
 		return
 	}
 	if done != nil {

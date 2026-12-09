@@ -78,6 +78,7 @@ type fake struct {
 	carrier       bool                   // LocalGrants has a carrier grant of this device (plan 47 §6.2)
 	approvalCode  bool                   // the network requires the attestation device-approval (plan 47 §7.5)
 	grantsDown    bool                   // LocalGrants fails: no node answers (S-225)
+	prepareErr    error                  // the answer of Prepare
 }
 
 // older is the answer of a server node of release 0.20 to a newer call (admin.ErrOlderServer).
@@ -676,6 +677,9 @@ func (f *fake) Prepare(_ context.Context, ops ...*raftv1.Operation) (*apiv1.Effe
 	f.ops = append(f.ops, ops...)
 	f.mu.Unlock()
 	f.record("prepare-ops")
+	if f.prepareErr != nil {
+		return nil, nil, f.prepareErr
+	}
 	if t := ops[0].GetSetPolicy().GetText(); strings.Contains(t, "SYNTAX") {
 		return nil, nil, errors.New("line 2: unknown word SYNTAX")
 	}

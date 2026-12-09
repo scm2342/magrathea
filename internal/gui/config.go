@@ -146,7 +146,7 @@ func (s *Server) configManaged(w http.ResponseWriter, r *http.Request) {
 	const back = "/config"
 	var ps []*apiv1.Proposer
 	if err := s.do(r, func(ctx context.Context) (err error) { ps, err = s.b.Proposers(ctx); return err }); err != nil {
-		fail(w, r, back, "Managed scopes: "+err.Error())
+		fail(w, r, back, "Managed scopes: "+errText(err))
 		return
 	}
 	op := &raftv1.SetManagedScopes{}
@@ -160,7 +160,7 @@ func (s *Server) configManaged(w http.ResponseWriter, r *http.Request) {
 		for _, v := range only {
 			id, err := proposerID(v, ps, s.o.Now())
 			if err != nil {
-				fail(w, r, back, "Managed scopes: "+err.Error())
+				fail(w, r, back, "Managed scopes: "+errText(err))
 				return
 			}
 			sc.ProposerIds = append(sc.ProposerIds, id)
@@ -241,7 +241,7 @@ func (s *Server) proposerCreate(w http.ResponseWriter, r *http.Request) {
 		return err
 	})
 	if err != nil {
-		fail(w, r, back, title+": "+err.Error())
+		fail(w, r, back, title+": "+errText(err))
 		return
 	}
 	rv := s.changeReview(&review{title: title, back: back, effects: effects,
