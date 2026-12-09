@@ -1532,11 +1532,13 @@ minor release (§6). Decision by the agent (auto mode, SR-2026-12-09), question 
   joined. Fix: as `forget`: the user who joined the host, root or the user of the agent; another user needs the action
   `grant-other` (the password of an admin). Tests: the authz test. Done: `grantRight` (not the socket group), the
   polkit action `org.magrathea.agent.grant-other`, `doc/admin/devices.md`. Tests: `TestGrantRight`.
-- [ ] S-194 (medium, P-I; plausible): two parts of 0.40 have no gate: `RecordAccessRequest.enroll` (the nodes of 0.40
+- [x] S-194 (medium, P-I; plausible): two parts of 0.40 have no gate: `RecordAccessRequest.enroll` (the nodes of 0.40
   check and store it, a node of 0.39.2 does not: the approval writes the acceptances on some nodes only), and
   `attachDocument` refuses fields of a document in PROPOSE versions 1 and 2, which a node of 0.39.2 applies. Fix: the
   server sends `enroll` and the state machine checks it only with `check/consent-types`; `attachDocument` refuses
-  the fields of versions 1 and 2 only with `check/config-document`. Tests: the fsm tests without the gate.
+  the fields of versions 1 and 2 only with `check/config-document`. Tests: the fsm tests without the gate. Done:
+  `applyRecordAccessRequest` and the server (`FeatureConsentTypes`), `attachDocument`. Tests:
+  `TestAccessRequestEnrollWithoutGate`, `TestDocumentFieldsWithoutGate`.
 - [ ] S-195 (medium, P-A, A6): the fix of S-180 does not hold: `rolloutMayEnd` measures the canary phase with the seal
   time of one node, and the longest canary phase (10 minutes) equals the tolerance of a seal ahead. Fix: the time of
   the state (`a.hwm`, S-177) for the canary phase. Tests: `TestSRRolloutDoneAtOnce` of the round.
@@ -1586,9 +1588,9 @@ minor release (§6). Decision by the agent (auto mode, SR-2026-12-09), question 
   page has an example. Fix: the error and an example.
 - [ ] S-213 (low, P-DOC): `config plan -detailed-exitcode` returns 2 also for a usage error. Fix: the docs name it (the
   exit code 2 of the flags package), or a usage error is 64. Tests: the CLI test.
-- [ ] S-214 (low, P-RES): the gates `check/debug-grant`, `check/consent-types`, `consent/privacy-1` and
+- [x] S-214 (low, P-RES): the gates `check/debug-grant`, `check/consent-types`, `consent/privacy-1` and
   `consent/exit-notice-1` have no test with the gate closed (the tests pass by `op/78`). Fix: tests with the gate
-  closed.
+  closed. Done: `TestConsentGatesClosed` (each gate with a node that lacks it; RECORD_GRANT too).
 - Info: A-10, B-08 (`br-.*` in the underlay allow list also matches `br-lan`), C-08, D-08 (two long lines in
   `release/README.md`; `config_status` is missing in `doc/admin/config.md`), E-03 (no full `check` of 0.40 yet), E-04
   (the tests that plans 43 and 47 name), E-05 (plan 39 lacks the debug grant, `ListJoinDocuments`, the network

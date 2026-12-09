@@ -108,7 +108,12 @@ func applyRecordAccessRequest(ctx context.Context, a *apply) error {
 	}
 	// Release 0.40 (plan 47 §5.4): the signed body, the proof of the accepted documents.
 	var signed []byte
-	if e := r.GetEnroll(); e != nil {
+	// S-194: only with the gate (a node of 0.39.2 does not know the field: no check and no store there).
+	gated, err := gateOpen(ctx, a, FeatureConsentTypes)
+	if err != nil {
+		return err
+	}
+	if e := r.GetEnroll(); e != nil && gated {
 		if !bytes.Equal(e.GetBody(), r.GetEnrollBody()) {
 			return reject("RecordAccessRequest: the signed body is not the body")
 		}

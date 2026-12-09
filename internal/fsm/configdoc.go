@@ -58,15 +58,18 @@ func docType(op *raftv1.Operation) string {
 // set, and each operation is an operation of these types. Without a document hash, a document is refused.
 func attachDocument(ctx context.Context, a *apply, in *csInput, p *raftv1.ProposeChangeSet, version uint32) error {
 	cs := in.cs
+	open, err := gateOpen(ctx, a, featureConfigDocument)
+	if err != nil {
+		return err
+	}
+	if version < 3 && !open {
+		return nil // S-194: a node of 0.39.2 does not know the fields of a document: the same result
+	}
 	if len(cs.GetDocumentHash()) == 0 {
 		if len(p.GetDocument()) > 0 || len(cs.GetDocumentTypes()) > 0 || p.GetReplace() {
 			return reject("a document without its hash in the change set")
 		}
 		return nil
-	}
-	open, err := gateOpen(ctx, a, featureConfigDocument)
-	if err != nil {
-		return err
 	}
 	if version < 3 || !open {
 		return reject("a change set of a document needs ProposeChangeSet version 3 and release 0.40 on all server nodes")

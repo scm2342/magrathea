@@ -48,9 +48,15 @@ func (e *enrollService) RequestAccess(ctx context.Context, req *connect.Request[
 		if err != nil {
 			return err
 		}
-		entry, err := nodeCommand(s.signer, s.cfg.NodeID, raftv1.CommandType_COMMAND_TYPE_RECORD_ACCESS_REQUEST,
-			&raftv1.RecordAccessRequest{RequestId: id, EnrollBody: signed.GetBody(), ClaimedName: req.Msg.GetClaimedName(),
-				ClaimedEmail: req.Msg.GetClaimedEmail(), TimeMs: now.UnixMilli(), Enroll: signed})
+		rec := &raftv1.RecordAccessRequest{RequestId: id, EnrollBody: signed.GetBody(), ClaimedName: req.Msg.GetClaimedName(),
+			ClaimedEmail: req.Msg.GetClaimedEmail(), TimeMs: now.UnixMilli()}
+		// S-194: the signed body (the accepted documents) only when all server nodes have release 0.40.
+		if on, err := fsm.FeatureOn(ctx, s.cfg.State, fsm.FeatureConsentTypes); err != nil {
+			return err
+		} else if on {
+			rec.Enroll = signed
+		}
+		entry, err := nodeCommand(s.signer, s.cfg.NodeID, raftv1.CommandType_COMMAND_TYPE_RECORD_ACCESS_REQUEST, rec)
 		if err != nil {
 			return err
 		}

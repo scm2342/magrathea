@@ -23,9 +23,9 @@ import (
 )
 
 const (
-	// featureConsentTypes: the types guest, privacy and exit-notice, and the end of display (release 0.40). A node of an
+	// FeatureConsentTypes: the types guest, privacy and exit-notice, and the end of display (release 0.40). A node of an
 	// older release refuses them.
-	featureConsentTypes = "check/consent-types"
+	FeatureConsentTypes = "check/consent-types"
 	// featurePrivacy1 and featureExitNotice1: the generators of version 1 (plan 47 §11: each later version is a new
 	// feature, so that the text of the network changes only when all nodes have the new generator).
 	featurePrivacy1    = "consent/privacy-1"
@@ -44,7 +44,7 @@ func (c *changeSet) checkNewTypes(ctx context.Context, o *raftv1.PutDocument) er
 	if t != consent.TypeGuest && !generated && o.GetDisplayUntilMs() == 0 {
 		return nil
 	}
-	if open, err := gateOpen(ctx, c.apply, featureConsentTypes); err != nil {
+	if open, err := gateOpen(ctx, c.apply, FeatureConsentTypes); err != nil {
 		return err
 	} else if !open {
 		return reject("PutDocument: the type %s and the end of display need release 0.40 on all server nodes", t)
@@ -313,7 +313,7 @@ func (c *changeSet) recordJoinAcceptances(ctx context.Context, signed []byte, us
 	if signed == nil {
 		return nil // an agent or a node of an earlier release: the user stays in the notice of the documents
 	}
-	if open, err := gateOpen(ctx, c.apply, featureConsentTypes); err != nil || !open {
+	if open, err := gateOpen(ctx, c.apply, FeatureConsentTypes); err != nil || !open {
 		return err
 	}
 	s := &signv1.Signed{}
