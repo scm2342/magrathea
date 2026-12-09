@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 )
 
@@ -51,4 +52,43 @@ func TestForgetPromptWraps(t *testing.T) {
 	wantScreen(t, m, "Routes through this host stop.", "Type the name of the network (home) to continue:")
 	keys(t, m, "h", "ome", "enter")
 	wantScreen(t, m, "give the text below to an admin", "Type yes to delete:")
+}
+
+// TestHelpScrolls: at 80×24 the help fits the width, scrolls with j/k and G, and has the keys of each view; j does
+// not close it, esc does. The refresh line tells the real interval.
+func TestHelpScrolls(t *testing.T) {
+	f := adminFake(t)
+	m := loggedIn(t, f)
+	run(t, m, tea.WindowSizeMsg{Width: 80, Height: 24})
+	keys(t, m, "2", "?")
+	wantScreen(t, m, "Devices", "approve", "j/k scroll")
+	for i, l := range strings.Split(m.View(), "\n") {
+		if w := lipgloss.Width(l); w > 80 {
+			t.Fatalf("help line %d has %d columns:\n%s", i, w, screen(m))
+		}
+	}
+	keys(t, m, "j")
+	if !m.help {
+		t.Fatal("j closed the help")
+	}
+	var all strings.Builder
+	for range 60 {
+		all.WriteString(screen(m))
+		keys(t, m, "j")
+	}
+	all.WriteString(screen(m))
+	for _, want := range []string{"connect or disconnect", "forget the network", "the next exit node",
+		"confirm an idle service device", "the groups of a server node", "the users of a group",
+		"no automatic refresh", "quit", "the web GUI shows them", "magrathea admin -h"} {
+		if !strings.Contains(all.String(), want) {
+			t.Errorf("the help has no %q:\n%s", want, all.String())
+		}
+	}
+	if strings.Contains(all.String(), "every 5 seconds") {
+		t.Error("the help names a fixed interval")
+	}
+	keys(t, m, "esc")
+	if m.help {
+		t.Fatal("esc did not close the help")
+	}
 }
