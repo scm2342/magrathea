@@ -3,6 +3,7 @@ package raftnode
 import (
 	"bytes"
 	"context"
+	"errors"
 	"strings"
 	"sync"
 	"testing"
@@ -60,14 +61,25 @@ func TestNoPipelineReplication(t *testing.T) {
 		}
 	}
 	// Entries for the follower: Raft starts the pipeline when the follower has the log of the leader.
-	for i := range 5 {
-		if _, err := n1.n.Apply(ctx, junk(100+i)); err != nil {
+	// Under load (the full check) the leadership can move between the two nodes: apply on the current leader.
+	for i := 0; i < 5; {
+		leader := n1
+		if n2.n.IsLeader() {
+			leader = n2
+		}
+		_, err := leader.n.Apply(ctx, junk(100+i))
+		switch {
+		case err == nil:
+			i++
+		case errors.Is(err, ErrNotLeader) && ctx.Err() == nil:
+			time.Sleep(200 * time.Millisecond)
+		default:
 			t.Fatalf("apply %d: %v", i, err)
 		}
 	}
-	for n2.n.AppliedIndex() < n1.n.AppliedIndex() {
+	for n1.n.AppliedIndex() != n2.n.AppliedIndex() {
 		if ctx.Err() != nil {
-			t.Fatalf("the follower is at %d, the leader at %d", n2.n.AppliedIndex(), n1.n.AppliedIndex())
+			t.Fatalf("the nodes are at %d and %d", n1.n.AppliedIndex(), n2.n.AppliedIndex())
 		}
 		time.Sleep(50 * time.Millisecond)
 	}
