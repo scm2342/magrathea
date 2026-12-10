@@ -17,11 +17,10 @@ magrathea admin user list -removed                    # also the removed users
 ```
 
 - The roles: `owner` (all, also the roles of users), `admin` (all except the roles), `approver` (approve a new
-  device of a user that has no groups), `viewer` (read), `monitor` (only the telemetry of the server nodes),
-  `debugger` (the queries of the open debug sessions of devices; only an owner gives it, refer to
-  [The debug mode](debug.md)). A user
-  without a role manages only the own devices, and can make a token for one own device (it then waits for an
-  approval).
+  device of a user that has no groups; also confirm a new OIDC device), `viewer` (read), `monitor` (only the
+  telemetry of the server nodes), `debugger` (the queries of the open debug sessions of devices; only an owner gives
+  it, refer to [The debug mode](debug.md)). A user without a role manages only the own devices, and can make a token
+  for one own device (it then waits for an approval).
 - An invited user joins the first device with the token and then sets the credentials without a session
   (`magrathea credential setup`, refer to [Your account](../user/account.md)).
 - A token for another user has the risk class high.
