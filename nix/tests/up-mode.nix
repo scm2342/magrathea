@@ -204,7 +204,7 @@
             laptop.succeed(as_alice(f"ln -s /etc/f25-dir {state}/evil"))
             out = laptop.succeed("SUDO_USER=alice magrathea down -purge -yes")
             show("down -purge", out)
-            assert "magrathea admin -yes device revoke" in out, out
+            assert "magrathea admin device revoke" in out, out
             laptop.fail(f"test -e {state}")
             laptop.succeed("test \"$(cat /etc/f25-dir/keep)\" = keep")
             laptop.fail("pgrep -u alice -f 'magrathea (agent|nebula)'")
