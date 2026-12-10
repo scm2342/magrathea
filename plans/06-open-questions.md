@@ -1555,6 +1555,9 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      `upgrade` (a check that the running agent has the version of the new system after the switch: the agent
      reports a build ID in its status); then fix the module (for example `restartTriggers` with the package).
      **Decision (2026-12-10, the owner):** in 0.41 (the recommendation).
+     Done: the cause is the stop before the activation: the path units start the stopped services again from the old
+     units. The module sets `stopIfChanged = false` (a restart after the activation); the VM test `upgrade` checks the
+     binary of each running service after the switch, without a restart by hand.
 437. ~~The forwarding of the other interfaces~~ (54 §5, S-243 of plan 30): when Magrathea turns on the forwarding of a
      gateway or an exit node, the host also forwards between its other interfaces. A drop of that traffic is
      secure, but stops Docker, libvirt or LXD when they start later on the same host (the drop of Magrathea wins).

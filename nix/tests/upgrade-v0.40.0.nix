@@ -86,10 +86,15 @@ in
         return m.succeed("magrathea version").strip()
 
     def switch(m, units):
-        # As `nixos-rebuild switch` to the current release, then a restart of the services.
+        # As `nixos-rebuild switch` to the current release. Question 436: without a restart by hand, each service runs
+        # the binary of the new package afterwards (the switch restarts it; a path unit must not start the old unit).
         out = m.succeed("/run/current-system/specialisation/current/bin/switch-to-configuration test 2>&1")
         show(f"{m.name} switch", out)
-        m.succeed("systemctl restart " + " ".join(units))
+        for u in units:
+            m.wait_until_succeeds(f"systemctl is-active {u}", timeout=60)
+            exe = m.succeed(f"readlink /proc/$(systemctl show -p MainPID --value {u})/exe").strip()
+            show(f"{m.name} {u} runs", exe)
+            assert exe.startswith("${magrathea}/"), f"{u} on {m.name} runs {exe}, not the new package (question 436)"
         show(f"{m.name} version", version(m))
 
     def generation(m):

@@ -7,6 +7,9 @@ state of the server nodes automatically; an older binary refuses a newer state.
 
 ## Unreleased
 
+- NixOS: after `nixos-rebuild switch`, the services of Magrathea run the new binary (question 436). Before, a path unit
+  could start a service again from the old unit during the switch, and the old binary kept running until a restart
+  by hand.
 - Local hooks (plan 54): `magrathea hooks` (the unit `magrathea-hooks.service`, off by default; NixOS
   `services.magrathea.hooks.enable`) runs the files of root in `/etc/magrathea/hooks.d` at the events of the agent
   (`start`, `connected`, `disconnected`, `addresses-changed`, `routes-changed`, `exit-changed`), with the event in

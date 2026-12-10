@@ -88,6 +88,9 @@ let
   # Nebula of a generation directory: started by a path unit when the first generation exists.
   nebulaUnit = description: base: socketDir: {
     inherit description;
+    # Question 436: a restart after the switch, not a stop before it: else the path unit starts the service again
+    # from the old unit, before the switch loads the new units, and the old binary keeps running.
+    stopIfChanged = false;
     after = [ "network-online.target" ];
     wants = [ "network-online.target" ];
     environment = helpers;
@@ -118,6 +121,9 @@ let
 
   magratheaUnit = description: exec: runtimeDir: dataDir: {
     inherit description;
+    # Question 436: a restart after the switch, not a stop before it: else the path unit starts the service again
+    # from the old unit, before the switch loads the new units, and the old binary keeps running.
+    stopIfChanged = false;
     after = [ "network-online.target" ];
     wants = [ "network-online.target" ];
     environment = helpers;
@@ -416,6 +422,7 @@ in
       in
       {
         systemd.services.magrathea-agent-key = {
+          stopIfChanged = false; # question 436 (refer to nebulaUnit)
           description = "Make the wrapping keys of the Magrathea device keys (once; ADR-0062)";
           unitConfig.ConditionPathExists = "!${d}/nebula-key.cred";
           environment = helpers;
@@ -650,6 +657,7 @@ in
         users.users.magrathea.extraGroups = [ "magrathea-signer" ];
         # The wrapping key of the signer, once: a systemd credential (the TPM when the host has one).
         systemd.services.magrathea-signer-key = {
+          stopIfChanged = false; # question 436 (refer to nebulaUnit)
           description = "Make the wrapping key of the Magrathea signer (once; ADR-0049)";
           environment = helpers;
           unitConfig.ConditionPathExists = "!${signerDir}/wrapping-key.cred";
@@ -660,6 +668,7 @@ in
           };
         };
         systemd.services.magrathea-signer = {
+          stopIfChanged = false; # question 436 (refer to nebulaUnit)
           description = "Magrathea signer: the keys of the server node (ADR-0049)";
           requires = [ "magrathea-signer-key.service" ];
           after = [ "magrathea-signer-key.service" ];
