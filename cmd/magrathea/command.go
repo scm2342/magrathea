@@ -139,17 +139,6 @@ alternatives:
 // completion do not show them; a script that gives one still works.
 var hiddenFlags = map[*flag.FlagSet]map[string]bool{}
 
-// showOnly hides the flags of fs that are not in names from the help and the completion.
-func showOnly(fs *flag.FlagSet, names ...string) {
-	h := map[string]bool{}
-	fs.VisitAll(func(f *flag.Flag) {
-		if !slices.Contains(names, f.Name) {
-			h[f.Name] = true
-		}
-	})
-	hiddenFlags[fs] = h
-}
-
 // visibleFlags returns fs, or a copy without its hidden flags (with the same defaults).
 func visibleFlags(fs *flag.FlagSet) *flag.FlagSet {
 	h := hiddenFlags[fs]

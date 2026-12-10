@@ -23,9 +23,6 @@ const (
 	dirHelp = "state `dir`ectory of the agent of this device"
 	// socketHelpUp is -socket of a command that uses frontendSocket.
 	socketHelpUp = "agent socket `file` (default: the agent of magrathea up, else " + defaultSocket + ")"
-	// socketHelpClient is -socket of a command that uses openClient.
-	socketHelpClient = "agent socket `file` (default: the agent of magrathea up, else the key in -dir when this user " +
-		"can read it, else " + defaultSocket + ")"
 	// agentSocketHelp is -socket of a command that runs the agent: the socket that it makes.
 	agentSocketHelp = "agent socket `file` for local frontends (empty: none)"
 	// agentDirHelp is -dir of a command that runs the agent.
