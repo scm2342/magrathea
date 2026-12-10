@@ -52,8 +52,8 @@ magrathea admin token create -user alice -out laptop.mgjoin             # a devi
   client settings `listen.port` and `listen.advertise` (refer to [Client settings](client-settings.md)).
 - A host that you install again later keeps its name, groups and address: `magrathea admin token create -replace
   <host>` (refer to [Devices](devices.md#join-tokens)).
-- A device that can not run the agent (for example Mobile Nebula): an unmanaged client (refer to
-  [Unmanaged clients](unmanaged-clients.md)).
+- A device that can not run the agent (for example Mobile Nebula): an unmanaged device (refer to
+  [Unmanaged devices](unmanaged-clients.md)).
 
 Services that bind to the overlay address of the host: start them after `magrathea-nebula.service` (it tells
 systemd that it is ready after the interface is up), or set `net.ipv4.ip_nonlocal_bind = 1` (and

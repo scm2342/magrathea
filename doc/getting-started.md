@@ -3,8 +3,8 @@
 > Magrathea is early software without guarantees. Use a test network for this tutorial (refer to the
 > [status](../README.md#status)).
 
-In this tutorial, you make a network with one server node and two clients, and you write a policy that lets one
-client reach a web service on the other client. It takes about 30 minutes.
+In this tutorial, you make a network with one server node and two devices, and you write a policy that lets one
+device reach a web service on the other device. It takes about 30 minutes.
 
 ```
                  vpn.example.com
@@ -27,8 +27,8 @@ The VM test `getting-started` runs these steps on NixOS VMs (refer to [Tested](#
 ## Before you start
 
 - Three Linux hosts with systemd. The server host has a public address or host name (here `vpn.example.com`) with
-  TCP 4242 and UDP 4242 open. The clients need only an outgoing connection to it.
-- On the clients (`laptop`, `nas`): polkit (`polkitd` on Debian and Ubuntu, `polkit` on Fedora; most desktops have
+  TCP 4242 and UDP 4242 open. The devices need only an outgoing connection to it.
+- On the devices (`laptop`, `nas`): polkit (`polkitd` on Debian and Ubuntu, `polkit` on Fedora; most desktops have
   it). `magrathea install` refuses a device without it ([Installation](installation.md)).
 - The release of Magrathea on each host, verified and unpacked (refer to
   [Installation](installation.md#get-the-release)). The commands below run in the unpacked directory.

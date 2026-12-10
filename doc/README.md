@@ -14,7 +14,7 @@ the network), and the guide for users (the people who use a device in the networ
 
 | Document | Content |
 |----------|---------|
-| [Getting started](getting-started.md) | A tutorial: one server node, two clients, a policy for a service. |
+| [Getting started](getting-started.md) | A tutorial: one server node, two devices, a policy for a service. |
 | [Concepts](concepts.md) | How Magrathea works, and the terms of this documentation. |
 | [Installation](installation.md) | The requirements, the three ways to run Magrathea, update, removal, shell completion. |
 | [Frontends](frontends.md) | The command line, the TUI, the web GUI and the tray. |
@@ -35,7 +35,7 @@ tasks). Refer to [the admin guide](admin/README.md).
 | [Overlay DNS](admin/dns.md) | The names of the overlay zone and the admin records. |
 | [Routing](admin/routing.md) | Subnet gateways and exit nodes, also on a server node. |
 | [Client settings](admin/client-settings.md) | Settings in layers, override rules, the posture report. |
-| [Unmanaged clients](admin/unmanaged-clients.md) | Devices with a plain Nebula, for example Mobile Nebula. |
+| [Unmanaged devices](admin/unmanaged-clients.md) | Devices with a plain Nebula, for example Mobile Nebula. |
 | [Monitoring](admin/monitoring.md) | Metrics, health, logs, `magrathea monitor`, OpenTelemetry. |
 | [Backups](admin/backups.md) | The automatic encrypted backups to the spool folder, S3 and WebDAV; the owner rule and the waiting time. |
 | [Webhooks](admin/webhooks.md) | The events of the network (approvals that wait, alerts) to a receiver of yours, for example a chat. |

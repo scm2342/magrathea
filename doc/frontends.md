@@ -233,7 +233,7 @@ The pages:
   (methods, the step-up of critical changes, a step-up for each change set) and the device features
   (quota, grace period, hold, enable at once; refer to [Server nodes](admin/server-nodes.md#device-features)), and the
   unmanaged devices (the gate, add with the public key in PEM, renew, issue after an approval; the result has
-  `host.crt`, `ca.crt` and `nebula.yml` to download; refer to [Unmanaged clients](admin/unmanaged-clients.md)), the
+  `host.crt`, `ca.crt` and `nebula.yml` to download; refer to [Unmanaged devices](admin/unmanaged-clients.md)), the
   backup (the recipients, and "Download a backup": an owner with a step-up), a new CA of a node that waits for the
   offline root (the CLI command), and the identity providers (OIDC; refer to
   [Users](admin/users.md#identity-providers-oidc)), with the SCIM token and the mass brake of an IdP and the setting

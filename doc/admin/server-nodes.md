@@ -255,7 +255,7 @@ rotation did not happen; examine the log of the node), and urgently in the last 
 certificates with shorter lifetimes, and after the end none. Without a rotation, replace the node: add a new node,
 then remove the old one (refer to [Add a node](#add-a-node) and [Voters](#voters)).
 
-An unmanaged device (a plain Nebula, refer to [unmanaged clients](unmanaged-clients.md)) gets the new CA only with its
+An unmanaged device (a plain Nebula, refer to [unmanaged devices](unmanaged-clients.md)) gets the new CA only with its
 next renewal (`unmanaged renew`); its maximum lifetime is part of the overlap.
 
 ## The keys of a node

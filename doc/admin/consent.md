@@ -60,7 +60,7 @@ The carrier grant and the locked settings have one document each, and a version 
 writes the text from the roles of the device (its routes as a gateway, its exit nodes) or from its locks (the
 settings with the rule `locked` that an admin set for it; not `exit.mode`, `exit.nodes` and `listen.*`, which are
 always locked). Your text (`-text-file`, optional, at most 8 KiB) comes before it. Service devices, server nodes and
-unmanaged clients need no grant.
+unmanaged devices need no grant.
 
 ```sh
 magrathea admin features enable device/carrier-grant     # critical: the agents of an earlier release can not accept it
@@ -214,7 +214,7 @@ magrathea admin document put -type exit-notice -title "Your traffic and the exit
   document is restricted in the same change set.
 - Without a quorum there is no step: no device becomes restricted, and no acceptance can be recorded. A restricted
   device stays restricted until the quorum is back (the secure default).
-- The gate counts only the active devices of users. Server nodes, unmanaged clients and service devices (devices of
+- The gate counts only the active devices of users. Server nodes, unmanaged devices and service devices (devices of
   a profile without a user) wait for no user document.
 - The minimal build `magrathea-agent` (Alpine) has no `magrathea consent`: its user accepts on another device (an
   acceptance is for all devices of the user).
