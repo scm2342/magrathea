@@ -8,8 +8,19 @@
 
 The agent runs local programs at events, as the dispatcher of NetworkManager: for example after the start of
 Nebula (the overlay interface exists), after a connect or a disconnect, when the exit node changes, before a stop.
-The program gets the event and some values (the interface, the overlay addresses, the exit node) in the
-environment.
+The input of a hook:
+
+- stdin: the event as one JSON object, with a version (the interface for the admins; new fields can come, the
+  meaning of a field does not change in a version). Example:
+  `{"version":1,"event":"nebula-up","time":"…","device":"laptop","interface":"nebula1","addresses":[…],"exit":{…}}`.
+- `argv[1]`: the name of the event (as the dispatcher of NetworkManager), so that a shell script can select the
+  event without `jq`.
+- A clean environment: only `PATH` and `MAGRATHEA_HOOK_VERSION`, not the environment of the agent.
+
+Reasons (the owner and the agent, 2026-12-10): JSON has lists and nested values without a fragile encoding, and a
+version; stdin has no limit of the size; the arguments of a process are visible to all users of the host
+(`/proc/<pid>/cmdline`), stdin is not. The agent writes the event and closes stdin; a hook that does not read it
+is permitted (the agent ignores a broken pipe).
 
 - Only local files: a directory such as `/etc/magrathea/hooks.d/<event>/`. The network can not start, change, name
   or send a hook. Magrathea is not a code executor for the network (the owner, 2026-12-10).
