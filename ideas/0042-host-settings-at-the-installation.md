@@ -16,9 +16,12 @@ declarative file in the network configuration (plan 43), for a profile or a grou
 - At the first start, the agent applies the settings and records the hash of the applied file.
 - The agent reports the hash. The server nodes compare it with the hash of the approved file. A different hash
   (a local change) shows a warning in all frontends, and the admin can see the difference.
-- A change of the settings is a change of the network configuration. It goes through the approvals (plan 50). The
-  first settings of a profile can also need an approval of the admins.
-- The device shows the settings to its user before it applies them (as a consent document of plan 47).
+- Two approvals are always necessary, for the first settings and for each change (the owner, 2026-12-10):
+  - the admins of Magrathea: a change of the network configuration, through the approvals (plan 50);
+  - the admin of the host (root on the machine): the agent shows the settings and their difference, and applies
+    them only after a local confirmation as root (for example `sudo magrathea host-settings accept`). A user of the
+    device without root can not accept them.
+- The agent never applies settings that only one of the two approved.
 
 ## Reason
 
@@ -32,8 +35,8 @@ gives a device that is complete and that agrees with an approved state. The hash
   mistakes and changes by the user, not an attacker on the device. The documentation must say this.
 - Risk: a script runs as root on each device of the group. A compromised admin account, or a compromised server
   node, could run code on all devices. Thus: a declarative format (only firewall rules and systemd settings) is
-  safer than a script; the approval of a second admin, or of the root, for each change; the device shows the change
-  before it applies it; and the user of a device can refuse the settings of a network.
+  safer than a script; the approval of a second admin, or of the root, for each change. The approval of the host
+  admin limits the risk: a compromised network alone can not change a host.
 - ADR-0002: a wrong firewall rule can stop the access to the device and to the overlay. The agent must keep its
   own rules (Nebula, the agent socket) and must roll back when the device can not reach the network after the
   change (as `nixos-rebuild test`).
