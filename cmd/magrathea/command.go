@@ -290,6 +290,13 @@ func (c *command) exec(path string, args []string, x cmdIO) int {
 		}
 		cur, path, args = sub, path+" "+sub.name, rest[1:]
 	}
+	// A group without a function of its own and without its subcommand (magrathea admin user): only the usage. The
+	// functions above it do not run: they can need the agent, and the usage does not (the owner, 2026-12-10: the
+	// Nix build has no agent socket).
+	if last := chain[len(chain)-1]; last.run == nil && len(last.c.subs) > 0 {
+		last.c.printUsage(path, x.stderr)
+		return 2
+	}
 	for i, st := range chain {
 		if st.c.after != nil {
 			defer st.c.after()
