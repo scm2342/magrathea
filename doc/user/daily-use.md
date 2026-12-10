@@ -1,5 +1,8 @@
 # Daily use
 
+This page is for the users of a device. It tells how to see the status, connect and disconnect, and forget the
+network. It also tells about the names, the exit node, the settings and the debug mode.
+
 ## The status of your device
 
 ```sh
