@@ -422,10 +422,78 @@ func (a *Agent) targets() []target {
 			return 0
 		})
 	}
+	// The owner, 2026-12-10: when the overlay can not work, its addresses come last (each one cost the connect timeout
+	// of 5 s); the address that answered last comes first for a minute.
+	if !a.overlayUsable() {
+		slices.SortStableFunc(out, func(x, y target) int {
+			switch {
+			case x.overlay && !y.overlay:
+				return 1
+			case y.overlay && !x.overlay:
+				return -1
+			}
+			return 0
+		})
+	}
+	if base := a.recentBase(); base != "" {
+		slices.SortStableFunc(out, func(x, y target) int {
+			switch {
+			case x.base == base && y.base != base:
+				return -1
+			case y.base == base && x.base != base:
+				return 1
+			}
+			return 0
+		})
+	}
 	if a.testTargets != nil {
 		out = a.testTargets(out)
 	}
 	return out
+}
+
+// lastBaseFor is how long the address that answered last comes first; then the order of targets applies again (the
+// overlay, when it works again).
+const lastBaseFor = time.Minute
+
+type answeredBase struct {
+	base string
+	at   time.Time
+}
+
+// now is opt.Now, or the clock (an agent of a test without options).
+func (a *Agent) now() time.Time {
+	if a.opt.Now == nil {
+		return time.Now()
+	}
+	return a.opt.Now()
+}
+
+// answered records the address of a successful call.
+func (a *Agent) answered(base string) { a.lastBase.Store(answeredBase{base, a.now()}) }
+
+// recentBase is the address that answered in the last minute ("": none).
+func (a *Agent) recentBase() string {
+	b, _ := a.lastBase.Load().(answeredBase)
+	if b.base == "" || a.now().Sub(b.at) > lastBaseFor {
+		return ""
+	}
+	return b.base
+}
+
+// overlayUsable reports whether the overlay can carry a call now: the device is not disconnected, and Nebula answers
+// on its control socket. Without a Nebula (tests), it is usable.
+func (a *Agent) overlayUsable() bool {
+	if a.opt.Dir != "" {
+		if _, off := a.disconnected(); off {
+			return false
+		}
+	}
+	if a.nebula == nil {
+		return true
+	}
+	_, err := a.nebula.Hostmap()
+	return err == nil
 }
 
 // oldVoter reports whether the node is a non-voter or not a node in the newest manifest of this agent (ADR-0063).
@@ -528,6 +596,7 @@ func (c *client) agentCallOnce(ctx context.Context, fn func(context.Context, api
 		if !retryable(ctx, err) {
 			if err == nil {
 				c.a.lastNode.Store(t.node)
+				c.a.answered(t.base)
 			}
 			return err
 		}
@@ -586,6 +655,7 @@ func (a *Agent) CallAs(ctx context.Context, osUser, session string, fn func(h *h
 		if !retryable(ctx, err) {
 			if err == nil {
 				a.lastNode.Store(t.node)
+				a.answered(t.base)
 			}
 			return err
 		}

@@ -2,8 +2,11 @@ package agent
 
 import (
 	"bytes"
+	"errors"
 	"fmt"
 	"net/netip"
+	"os"
+	"path/filepath"
 	"slices"
 	"testing"
 	"time"
@@ -13,6 +16,7 @@ import (
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/generation"
 	"github.com/scm2342/magrathea/internal/manifest"
+	"github.com/scm2342/magrathea/internal/nebulactl"
 	"github.com/scm2342/magrathea/internal/pki"
 	"github.com/scm2342/magrathea/internal/sign"
 	"google.golang.org/protobuf/proto"
@@ -205,5 +209,69 @@ func TestTargets(t *testing.T) {
 	a.state.Endpoints = []string{"https://n1.example:4242"}
 	if got := list(); !slices.Equal(got, want) {
 		t.Fatalf("a listed endpoint of the descriptor\n%q\nwant\n%q", got, want)
+	}
+}
+
+// downNebula is a Nebula whose control socket does not answer (it does not run).
+type downNebula struct{}
+
+func (downNebula) Reload() error                        { return errors.New("no nebula") }
+func (downNebula) Hostmap() ([]nebulactl.Tunnel, error) { return nil, errors.New("no nebula") }
+func (downNebula) CloseTunnel(string) error             { return errors.New("no nebula") }
+
+// TestTargetsOverlayDown (the owner, 2026-12-10: each API call waited 5 s for the overlay address of a disconnected
+// device): when the overlay can not work (the device is disconnected, or Nebula does not answer), the overlay
+// addresses come last; the address that answered last comes first for a minute, then the order is as before.
+func TestTargetsOverlayDown(t *testing.T) {
+	k1, _, _ := sign.GenerateEd25519()
+	pin := bytes.Repeat([]byte{1}, 32)
+	body, err := manifest.First(&signv1.Manifest{VersionFormat: 1, NetworkId: "net_x", Nodes: []*signv1.ManifestNode{
+		{Id: "nod_1", Name: "n1", Role: signv1.ManifestNode_ROLE_VOTER, ApiPubkey: k1.Public().Key, TlsSpkiHash: pin,
+			ApiEndpoints: []string{"https://n1.example:4242"}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	signed, err := sign.Sign(sign.PurposeManifest, body, k1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	chain, err := manifest.New(signed, manifest.Fingerprint(signed))
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	now := time.Unix(1_800_000_000, 0)
+	a := &Agent{chain: chain, gens: generation.Store{Base: dir}, state: &State{NodeID: "nod_1", APIPort: 4242},
+		opt: Options{Dir: dir, Now: func() time.Time { return now }}, nebula: &fakeTunnels{}}
+	raw, _ := proto.Marshal(&apiv1.ConfigBundle{ServerNodes: []*apiv1.ServerNodeAddress{{NodeId: "nod_1", Ip4: "10.87.0.1"}}})
+	if _, err := a.gens.Write(map[string][]byte{"bundle.pb": raw}); err != nil {
+		t.Fatal(err)
+	}
+	first := func() string { return a.targets()[0].base }
+	if b := first(); b != "https://10.87.0.1:4242" {
+		t.Fatalf("the overlay works: first %s", b)
+	}
+	a.nebula = downNebula{}
+	if b := first(); b != "https://n1.example:4242" {
+		t.Errorf("Nebula does not answer: first %s", b)
+	}
+	a.nebula = &fakeTunnels{}
+	if err := os.WriteFile(filepath.Join(dir, disconnectedFile), []byte(`{"since_ms":1,"by":"alice"}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if b := first(); b != "https://n1.example:4242" {
+		t.Errorf("disconnected: first %s", b)
+	}
+	if err := os.Remove(filepath.Join(dir, disconnectedFile)); err != nil {
+		t.Fatal(err)
+	}
+	// The overlay is up, but the underlay answered last: the underlay first for a minute.
+	a.answered("https://n1.example:4242")
+	if b := first(); b != "https://n1.example:4242" {
+		t.Errorf("the address that answered last: first %s", b)
+	}
+	now = now.Add(61 * time.Second)
+	if b := first(); b != "https://10.87.0.1:4242" {
+		t.Errorf("after a minute the overlay again: first %s", b)
 	}
 }
