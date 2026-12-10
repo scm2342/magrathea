@@ -1824,9 +1824,10 @@ built (E-03); the modes `protect` and `off` run in no VM test with a ruleset of 
   exit`), the local web GUI, the event field `exit.firewall_mode`, `gateway rules` also for a kill switch, the flag
   text, `doc/admin/routing.md`, `doc/admin/hooks.md`. Tests: `TestExitLinesFirewallOff`, `TestSnapshot`,
   `TestGatewayRules`.
-- [ ] S-249 (medium, P-DOC): `doc/installation.md` says "No daemon runs as root", but `magrathea-hooks.service` runs
+- [x] S-249 (medium, P-DOC): `doc/installation.md` says "No daemon runs as root", but `magrathea-hooks.service` runs
   as root (off by default). Fix: the page names the service as an exception and lists it with the units of
   `install`. Tests: none (docs).
+  Done: `doc/installation.md` (the exception, the unit list of `install`).
 - [x] S-250 (medium, P-DOC): `doc/admin/hooks.md` says that the service logs the reason for each file that it does
   not run; a file with another name (for example `10-firewall.sh`) is skipped without a log line. Fix: the service
   logs each skipped name once. Tests: a file with a dot: one log line.
@@ -1842,10 +1843,12 @@ built (E-03); the modes `protect` and `off` run in no VM test with a ruleset of 
 - [ ] S-253 (low, P-OPS): `magrathea consent backup-key attest` submits its change set without the review and
   without the question of the other admin commands. Fix: the same reviewer (`-yes`). Tests: refused without a
   terminal and without `-yes`.
-- [ ] S-254 (low, P-OPS): the package scripts do not restart `magrathea-hooks.service` at an update (the old binary
+- [x] S-254 (low, P-OPS): the package scripts do not restart `magrathea-hooks.service` at an update (the old binary
   runs on as root) and do not stop it at a removal; the update table of `doc/installation.md` does not name it. Fix:
   `postinstall.sh` restarts it when it runs, `preremove.sh` disables and stops it, the docs name it. Tests: the
   package VM tests.
+  Done: `postinstall.sh` (`try-restart`), `preremove.sh` (`disable --now`), `doc/installation.md`. Tests: the
+  package VM tests run with the final check.
 - [ ] S-255 (low, P-RES, A6): the address that answered last (0.40.1) comes before the order of ADR-0063, also when
   its node is a recent old voter: the agent asks the old voter first again for about two minutes. Fix: no
   preference for the address of a recent old voter. Tests: two nodes, the old voter answered last: the other node

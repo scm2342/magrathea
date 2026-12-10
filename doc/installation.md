@@ -44,7 +44,9 @@ overlay DNS on port 53), and the signer of a node has no privileges. Only the on
 keys (`magrathea-agent-key`, `magrathea-signer-key`) run as root, for `systemd-creds`; they write each file
 as a new file and have a sandbox too. Two exceptions: without systemd, a root process starts the two processes and
 stays: `magrathea up`, and on Alpine and macOS the supervisor `magrathea service` (below). On macOS, Nebula runs as
-root. Use one way for each host.
+root. Use one way for each host. One more exception on a device: the service `magrathea-hooks` (off by default)
+runs the [local hooks](admin/hooks.md) of the host admin as root; it has no sandbox, because the hooks change the
+firewall and the services of the host.
 `magrathea up` refuses to start when the systemd units run.
 
 ## Get the release
@@ -118,7 +120,8 @@ image of Fedora 43 does not have it.
   units in `/usr/lib/systemd/system`, the polkit files, and the encrypted device keys. The agent starts at
   once in the mode "not joined": a user at the screen joins with the tray or the web GUI ([Join a
   device](user/join.md#the-guided-way)), or `sudo magrathea-join <join file>`.
-- An update (`apt install` of a newer package) restarts the agent and Nebula: the tunnels stop for some seconds.
+- An update (`apt install` of a newer package) restarts the agent and Nebula: the tunnels stop for some seconds. It
+  also restarts `magrathea-hooks` when it runs; the removal stops it.
 - A server node: the package `magrathea-server` (below). The edge: the package `magrathea-edge`, `magrathea install
   -edge`, the Helm chart or the NixOS module (refer to [The edge](admin/edge.md#the-installation)).
 - A host with an installation of `magrathea install` refuses the package: run `sudo magrathea uninstall` first (it
@@ -312,9 +315,9 @@ sudo ./magrathea install
 sudo usermod -a -G magrathea-users alice
 ```
 
-- `install`: the same, but with the units of a device (`magrathea-agent`, `magrathea-nebula`, and
+- `install`: the same, but with the units of a device (`magrathea-agent`, `magrathea-nebula`,
   `magrathea-agent-key`, which makes the wrapping keys of the device keys one time: [The keys of a
-  device](admin/devices.md#the-keys-of-a-device)) and the command
+  device](admin/devices.md#the-keys-of-a-device), and `magrathea-hooks`, off until you enable it) and the command
   `magrathea-join`. The agent also runs before the join, in the mode "not joined": its socket
   offers only the guided onboarding (refer to [Join a device](user/join.md#the-guided-way)); Nebula
   starts when the device joined. `install` needs the polkit daemon (the requirements above), and it
@@ -420,7 +423,7 @@ magrathea completion fish | source             # fish: or save it as ~/.config/f
 |-----|----------|
 | Linux package | `sudo apt install ./magrathea_<new version>_amd64.deb`, `sudo dnf install ./magrathea-<new version>-1.x86_64.rpm` or `apk add --allow-untrusted ./magrathea-agent_<new version>_x86_64.apk`: it restarts the agent and Nebula (VM tests `pkg-debian`, `pkg-ubuntu`, `pkg-fedora`, `pkg-alpine`); a server node with both files (`magrathea` and `magrathea-server`): it restarts the signer, the server and the Nebula of the server (VM tests `pkg-server-*`) |
 | NixOS module | update the flake input of Magrathea, then `sudo nixos-rebuild switch` (the VM test `upgrade-v0.40.0` tests this from v0.40.0) |
-| systemd installation | verify and unpack the new release, `sudo ./magrathea install [-server]`, then `sudo systemctl restart magrathea-agent magrathea-nebula` (a server node: `magrathea-signer magrathea-server magrathea-server-nebula`; the host of the edge: `magrathea-edge`). The signer must restart too: else the old signer keeps running. Not tested. |
+| systemd installation | verify and unpack the new release, `sudo ./magrathea install [-server]`, then `sudo systemctl restart magrathea-agent magrathea-nebula` (and `magrathea-hooks` when you enabled it; a server node: `magrathea-signer magrathea-server magrathea-server-nebula`; the host of the edge: `magrathea-edge`). The signer must restart too: else the old signer keeps running. Not tested. |
 | `magrathea up` | `magrathea down`, then `sudo ./magrathea up` with the new binary. Not tested. |
 | macOS | verify and unpack the new release, then `sudo ./magrathea install`: it copies the new binary and restarts the daemon. Not tested. |
 

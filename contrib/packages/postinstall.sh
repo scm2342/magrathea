@@ -36,3 +36,5 @@ if [ "$first" = yes ]; then
 else
   systemctl try-restart magrathea-agent.service magrathea-nebula.service
 fi
+# S-254 (SR-2026-12-10): the hook service runs as root; an update restarts it when it runs (it is off by default).
+systemctl try-restart magrathea-hooks.service >/dev/null 2>&1 || true
