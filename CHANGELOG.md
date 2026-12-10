@@ -5,6 +5,38 @@ of the security reviews and their fixes are in [plan 30](plans/30-security-fixes
 [plan 05](plans/05-roadmap.md). There is no promise of compatibility before release 1.0. Each release migrates the
 state of the server nodes automatically; an older binary refuses a newer state.
 
+## 0.40.1
+
+A usability release: no new state rules and no new wire formats; the same server nodes work with 0.40.0 and 0.40.1.
+
+- The tray: the exit nodes are in the menu also when the agent answered late (for example after a system update);
+  the menu has a stable structure in groups (the connection, Magrathea, "Forget network…", "Quit the tray"), and an
+  item that is not possible now is disabled with the reason. The title keeps the state of the connection and counts
+  the items that need attention. "Notifications…" is now "Desktop settings…". Each notification has its own title,
+  replaces the one before it and closes when its condition ends. A window that does not open gives a notification.
+  With a required exit node, the menu does not offer "No exit node".
+- The TUI: the footer always shows "? help" and "q quit"; the help scrolls and has all keys; "This device" shows the
+  connection first; `e` selects the exit node (`x` is "reject" in each view); `D` asks before it turns the debug
+  mode on; a view that can not load shows the error; a user of an identity provider logs in with it; the guided join
+  shows the real error.
+- The web GUI: the page Advanced has a list of its sections and a list of what needs attention, and each section
+  collapses; the page updates keep errors, typed values and open panels; on/off controls show their value; the
+  errors of the server nodes say the next step; a button that opens a review ends with "…"; "This device" shows the
+  connection at the top; the tab "Settings" is now "Client settings".
+- The CLI: `-h` of each command shows its usage, also after its words (for example `magrathea exit use -h`);
+  `magrathea help <command>` and `magrathea -version`; the overview lists all commands; the flags of an admin command
+  can follow its arguments; the duration flags of the admin commands accept days (`30d`); the questions accept `y`
+  and `yes` and go to stderr; an admin change without a terminal and without `-yes` says so on stderr; the device
+  list keeps the note of a server node; one format for times.
+- The Android app: the guided onboarding survives a rotation and the back key; the join result shows one code and
+  the right next step; no "Disconnect" when the network keeps the device on; the Admin tab shows the lists that
+  wait first; the terms are those of the tray and the web GUI; the withdrawal of a document says its effect first.
+- "Reconnect" is the word for the closing of a tunnel in all frontends (the CLI command stays `magrathea tunnel
+  close`).
+- The search in the documentation: `magrathea docs search <words>` and the MCP tool `search_documentation`.
+- The documentation: `doc/frontends.md` in short sentences with the pages of the web GUI and the tray in their
+  order; entry points for a new admin and for an invited user; one term for unmanaged devices.
+
 ## 0.40.0
 
 - The reason of a break-glass approval and the code of a device approval (plan 47 step g): with the attestation
