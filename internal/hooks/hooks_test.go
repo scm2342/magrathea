@@ -345,3 +345,21 @@ func TestRoutingLimits(t *testing.T) {
 		t.Error("a regular file was not read")
 	}
 }
+
+// TestRunnerLogsSkippedName (S-250, SR-2026-12-10): a file with a name that does not run (for example with a dot) is
+// in the log once, so that the host admin sees why it does not run.
+func TestRunnerLogsSkippedName(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("no hooks on Windows")
+	}
+	dir := t.TempDir()
+	writeHook(t, dir, "10-firewall.sh", "#!/bin/sh\n", 0o755)
+	var buf strings.Builder
+	r := testRunner(t, dir)
+	r.Log = slog.New(slog.NewTextHandler(&buf, nil))
+	r.Run(context.Background(), Event{Version: Version, Event: EventStart})
+	r.Run(context.Background(), Event{Version: Version, Event: EventConnected})
+	if n := strings.Count(buf.String(), "10-firewall.sh"); n != 1 {
+		t.Errorf("the skipped name in the log %d times:\n%s", n, buf.String())
+	}
+}

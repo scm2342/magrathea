@@ -37,6 +37,7 @@ type Runner struct {
 	rootUID uint32 // the owner that the checks require (0; tests: the user of the test)
 	// trustAbove: the directories above this path are not checked (tests only; empty: all up to /).
 	trustAbove string
+	skipped    map[string]bool // the names that do not run, logged once (S-250)
 }
 
 // Run runs each hook of the directory for the event, one after the other, in the order of the names. A hook that
@@ -81,8 +82,17 @@ func (r *Runner) hooks() ([]string, error) {
 	}
 	var out []string
 	for _, e := range entries {
-		if nameRE.MatchString(e.Name()) && !e.IsDir() {
+		switch {
+		case e.IsDir():
+		case nameRE.MatchString(e.Name()):
 			out = append(out, filepath.Join(dir, e.Name()))
+		case !r.skipped[e.Name()]: // S-250 (SR-2026-12-10): the host admin sees why a file does not run
+			if r.skipped == nil {
+				r.skipped = map[string]bool{}
+			}
+			r.skipped[e.Name()] = true
+			r.Log.Warn("hooks: a file not run: the name has a character other than letters, digits, - and _",
+				"file", filepath.Join(dir, e.Name()))
 		}
 	}
 	slices.Sort(out)

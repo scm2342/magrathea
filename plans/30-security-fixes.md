@@ -1823,9 +1823,10 @@ built (E-03); the modes `protect` and `off` run in no VM test with a ruleset of 
 - [ ] S-249 (medium, P-DOC): `doc/installation.md` says "No daemon runs as root", but `magrathea-hooks.service` runs
   as root (off by default). Fix: the page names the service as an exception and lists it with the units of
   `install`. Tests: none (docs).
-- [ ] S-250 (medium, P-DOC): `doc/admin/hooks.md` says that the service logs the reason for each file that it does
+- [x] S-250 (medium, P-DOC): `doc/admin/hooks.md` says that the service logs the reason for each file that it does
   not run; a file with another name (for example `10-firewall.sh`) is skipped without a log line. Fix: the service
   logs each skipped name once. Tests: a file with a dot: one log line.
+  Done: `Runner.hooks` logs each skipped name once. Tests: `TestRunnerLogsSkippedName`.
 - [ ] S-251 (low, P-DOC): `magrathea change rebase` does not ask and ignores `-yes` (it only proposes; the approval
   asks), but the docs, the flag text, the CHANGELOG and question 431 say that it is refused without a terminal; it
   ends with 0 for a proposal. Fix: the texts say that `rebase` makes a proposal without a question; it ends with
