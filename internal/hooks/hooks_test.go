@@ -247,3 +247,35 @@ func TestService(t *testing.T) {
 		t.Errorf("events %q, want %q", b, want)
 	}
 }
+
+// TestRunnerLinkedDir (S-245, SR-2026-12-10): for a linked hook directory the checks go up the real path: a real
+// parent that the others can write stops all hooks (else its owner could link another directory of root in).
+func TestRunnerLinkedDir(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("no hooks on Windows")
+	}
+	base := t.TempDir()
+	loose := filepath.Join(base, "loose")
+	if err := os.MkdirAll(filepath.Join(loose, "hooks.d"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(loose, 0o777); err != nil {
+		t.Fatal(err)
+	}
+	ran := filepath.Join(base, "ran")
+	writeHook(t, filepath.Join(loose, "hooks.d"), "10-x", "#!/bin/sh\ntouch "+ran+"\n", 0o755)
+	etc := filepath.Join(base, "etc")
+	if err := os.Mkdir(etc, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(etc, "hooks.d")
+	if err := os.Symlink(filepath.Join(loose, "hooks.d"), link); err != nil {
+		t.Fatal(err)
+	}
+	r := testRunner(t, link)
+	r.trustAbove = base
+	r.Run(context.Background(), Event{Version: Version, Event: EventStart})
+	if _, err := os.Stat(ran); !os.IsNotExist(err) {
+		t.Error("a hook ran from a linked directory whose real parent the others can write")
+	}
+}

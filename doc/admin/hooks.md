@@ -41,7 +41,8 @@ magrathea-hooks`) and does not run it:
 
 - The name has only letters, digits, `-` and `_` (no `.bak`, no `.dpkg-old`, no `~`).
 - It is a regular file (not a link), root owns it, root can run it, and the group and the others can not write it.
-- Root owns each directory above it, and the group and the others can not write the directory.
+- Root owns each directory above it, and the group and the others can not write the directory. When the directory
+  (or a directory above it) is a link, the service checks the real path, and runs the hooks from there.
 
 A hook runs as root, with a timeout of 30 seconds (`magrathea hooks -timeout`); then the service stops it and its
 children. A hook that fails or runs too long does not stop the next hook, and the agent does not wait for the hooks.

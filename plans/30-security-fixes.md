@@ -1793,11 +1793,12 @@ built (E-03); the modes `protect` and `off` run in no VM test with a ruleset of 
   the reviewer (fails today).
   Done: `attestationWeaker` (also a longer grace period of a required attestation, also with SetDocumentRequired),
   the gate `check/fixes-0.41`, `doc/admin/consent.md`. Tests: `TestS244ReviewWeaker`.
-- [ ] S-245 (medium, P-AUTHZ, A7a): the checks of the hook directory follow links (`filepath.Abs`, `os.Stat`): for a
+- [x] S-245 (medium, P-AUTHZ, A7a): the checks of the hook directory follow links (`filepath.Abs`, `os.Stat`): for a
   linked `hooks.d` the real parent directories are not checked, and a user who can write such a parent selects which
   directory of root runs as root. Fix: resolve the directory (`filepath.EvalSymlinks`), check each component of the
   real path, and run the hooks by the real path; `doc/admin/hooks.md` states it. Tests: a linked directory with a
   real parent that others can write: no hook runs.
+  Done: `Runner.hooks` and `checkDirs` resolve the links first. Tests: `TestRunnerLinkedDir`.
 - [ ] S-246 (medium, P-OPS, A1): in the mode `off` the keeper deletes each table `inet magrathea`, also the table
   that the host admin loads from `magrathea gateway rules`: the site block and the input limit go away after 10 s.
   Fix: `magrathea gateway rules` writes the table `magrathea_host` (`-table`); the keeper owns only `inet magrathea`;

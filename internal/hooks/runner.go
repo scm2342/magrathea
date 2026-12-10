@@ -63,21 +63,26 @@ func (r *Runner) Run(ctx context.Context, ev Event) {
 
 // hooks returns the files of the directory with a name of run-parts, in the order of the names; an error when the
 // directory itself fails the checks. No directory: no hooks.
+// The directory is resolved first (S-245, SR-2026-12-10): the checks go up the real path, and the hooks run from it.
 func (r *Runner) hooks() ([]string, error) {
-	entries, err := os.ReadDir(r.Dir)
+	dir, err := filepath.EvalSymlinks(r.Dir)
 	if errors.Is(err, os.ErrNotExist) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, err
 	}
-	if err := r.checkDirs(r.Dir); err != nil {
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return nil, err
+	}
+	if err := r.checkDirs(dir); err != nil {
 		return nil, err
 	}
 	var out []string
 	for _, e := range entries {
 		if nameRE.MatchString(e.Name()) && !e.IsDir() {
-			out = append(out, filepath.Join(r.Dir, e.Name()))
+			out = append(out, filepath.Join(dir, e.Name()))
 		}
 	}
 	slices.Sort(out)
@@ -117,13 +122,23 @@ func (r *Runner) checkInfo(path string, fi os.FileInfo) error {
 	return nil
 }
 
+// checkDirs checks the real path of dir (no links: S-245) and each directory above it.
 func (r *Runner) checkDirs(dir string) error {
 	dir, err := filepath.Abs(dir)
 	if err != nil {
 		return err
 	}
+	if dir, err = filepath.EvalSymlinks(dir); err != nil {
+		return err
+	}
+	trust := r.trustAbove
+	if trust != "" {
+		if t, err := filepath.EvalSymlinks(trust); err == nil {
+			trust = t
+		}
+	}
 	for {
-		if r.trustAbove != "" && (dir == r.trustAbove || !strings.HasPrefix(dir, r.trustAbove)) {
+		if trust != "" && (dir == trust || !strings.HasPrefix(dir, trust)) {
 			return nil
 		}
 		fi, err := os.Stat(dir)
