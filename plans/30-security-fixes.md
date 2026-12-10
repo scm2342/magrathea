@@ -1785,12 +1785,14 @@ SR-2026-12-10), question 443. The report stays in `.cache/security-round/SR-2026
 the event, so a ruleset of the host admin must fail closed (D-08); plan 39 and plan 54 need the text of plan 54 as
 built (E-03); the modes `protect` and `off` run in no VM test with a ruleset of the admin (E-05).
 
-- [ ] S-244 (medium, P-AUTHZ, A5): a `PutDocument` of a required access review with another period sets
+- [x] S-244 (medium, P-AUTHZ, A5): a `PutDocument` of a required access review with another period sets
   `required_ms` to now (the fix of S-218), so the periods start again. Two admins, without an owner (risk high),
   hold off the lapse of their own roles for ever. Fix: a `PutDocument` of a required access review that changes the
   period or makes the grace period longer is critical and needs an owner (as the attestation off, S-215), with the
   gate `check/fixes-0.41`; `doc/admin/consent.md` says from when the periods count. Tests: the state machine test of
   the reviewer (fails today).
+  Done: `attestationWeaker` (also a longer grace period of a required attestation, also with SetDocumentRequired),
+  the gate `check/fixes-0.41`, `doc/admin/consent.md`. Tests: `TestS244ReviewWeaker`.
 - [ ] S-245 (medium, P-AUTHZ, A7a): the checks of the hook directory follow links (`filepath.Abs`, `os.Stat`): for a
   linked `hooks.d` the real parent directories are not checked, and a user who can write such a parent selects which
   directory of root runs as root. Fix: resolve the directory (`filepath.EvalSymlinks`), check each component of the

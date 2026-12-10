@@ -86,8 +86,10 @@ func ownerOperation(ctx context.Context, a *apply, networkID string, op *raftv1.
 		if v.PutDocument.GetType() == consent.TypeDebugGrant {
 			return true, nil
 		}
-		// S-215 (SR-2026-12-09b): a required attestation without required is the attestation off.
-		return (&changeSet{apply: a}).attestationOff(v.PutDocument), nil
+		// S-215 (SR-2026-12-09b): a required attestation without required is the attestation off; S-244
+		// (SR-2026-12-10): a weaker one (a longer grace period, another period of a review).
+		c := &changeSet{apply: a}
+		return c.attestationOff(v.PutDocument) || c.documentWeaker(op), nil
 	case *raftv1.Operation_RetireDocument:
 		kind, err := documentKind(ctx, a.tx, v.RetireDocument.GetDocumentId())
 		return kind == consent.KindGrant || kind == consent.KindAttestation, err
@@ -96,7 +98,7 @@ func ownerOperation(ctx context.Context, a *apply, networkID string, op *raftv1.
 	// Plan 47 §3.5: an attestation off is a decision of the owners (else an admin turns off a control of the governance).
 	case *raftv1.Operation_SetDocumentRequired:
 		if v.SetDocumentRequired.GetRequired() {
-			return false, nil
+			return (&changeSet{apply: a}).documentWeaker(op), nil // S-244
 		}
 		kind, err := documentKind(ctx, a.tx, v.SetDocumentRequired.GetDocumentId())
 		return kind == consent.KindAttestation, err
@@ -430,8 +432,8 @@ func (c *changeSet) operationsRisk(ops []*raftv1.Operation) Risk {
 			if rd := op.GetRetireDocument(); rd != nil && c.documentAttestation(rd.GetDocumentId()) {
 				r = RiskCritical // plan 47 §3.5: an attestation off: critical, only owners
 			}
-			if c.attestationOff(op.GetPutDocument()) {
-				r = RiskCritical // S-215: PutDocument without required on a required attestation is "off"
+			if c.attestationOff(op.GetPutDocument()) || c.documentWeaker(op) {
+				r = RiskCritical // S-215: PutDocument without required on a required attestation is "off"; S-244: weaker
 			}
 		case *raftv1.Operation_ConfirmAccessEntry:
 			r = RiskHigh // plan 47 §7.2: high, only owners
@@ -441,8 +443,9 @@ func (c *changeSet) operationsRisk(ops []*raftv1.Operation) Risk {
 			r = RiskMedium // plan 47 §7.4: the holder, with the step-up
 		case *raftv1.Operation_SetDocumentRequired:
 			r = RiskHigh
-			if !v.SetDocumentRequired.GetRequired() && c.documentAttestation(v.SetDocumentRequired.GetDocumentId()) {
-				r = RiskCritical // plan 47 §3.5: an attestation off: critical, only owners
+			if !v.SetDocumentRequired.GetRequired() && c.documentAttestation(v.SetDocumentRequired.GetDocumentId()) ||
+				c.documentWeaker(op) {
+				r = RiskCritical // plan 47 §3.5: an attestation off: critical, only owners; S-244: weaker
 			}
 		case *raftv1.Operation_EnforceDocument:
 			r = RiskCritical // the devices that wait become restricted at once (plan 47 §4.4)

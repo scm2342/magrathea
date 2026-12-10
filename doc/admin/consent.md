@@ -101,7 +101,8 @@ magrathea admin document put -type role -target role:admin -title "The duties of
 - A pending or lapsed role still counts for four-eyes ("two or more owners or admins"), but it can not approve: a
   lapse never makes four-eyes weaker; it can block an approval, and then break-glass stays.
 - The last owner whose role acts never lapses.
-- The attestation off (`require <doc> off`) or retired: critical, and only owners approve it. The states end.
+- The attestation off (`require <doc> off`) or retired: critical, and only owners approve it. The states end. A
+  longer grace period of a required attestation: critical, only owners too.
 
 ## The access review
 
@@ -111,8 +112,12 @@ magrathea admin review show                    # the list and its hash
 magrathea admin review confirm bob             # high, only owners: bob keeps his roles for this period
 ```
 
-- `-valid` is the period (30 to 365 days, default 90 days), counted from the publication. Magrathea writes the list
-  of the users with a role; a change of the roles makes a new version.
+- `-valid` is the period (30 to 365 days, default 90 days), counted from the time when the review became required.
+  Another period starts the periods again from that time. Magrathea writes the list of the users with a role; a
+  change of the roles makes a new version.
+- Another period or a longer grace period of a required review (also of a required attestation of a role: a longer
+  grace period) is critical, and only owners approve it, as the review off: else the persons whom the review checks
+  could move their own lapse. This needs release 0.41 or later on all server nodes (the gate `check/fixes-0.41`).
 - In each period, an owner confirms each entry (also on the page of the document in the web GUI), or removes the
   roles (`magrathea admin user roles`). An owner does not confirm the own entry when the network has two or more
   owners.

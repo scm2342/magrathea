@@ -877,6 +877,44 @@ func (c *changeSet) attestationOff(p *raftv1.PutDocument) bool {
 	return c.documentAttestation(p.GetDocumentId()) && c.documentRequired(p)
 }
 
+// attestationWeaker reports whether a PutDocument or SetDocumentRequired that keeps a required attestation required
+// makes it weaker (S-244, SR-2026-12-10): a longer grace period, or another period of an access review (its periods
+// start again: the fix of S-218). It is a decision of the owners, as the attestation off; else the persons that the
+// attestation reviews hold off their own lapse. With the gate of release 0.41 (the risk and the owner rule change).
+func (c *changeSet) attestationWeaker(docID string, required bool, graceMs int64, period *int64) bool {
+	if !required || c.apply == nil || c.tx == nil || !c.documentAttestation(docID) {
+		return false
+	}
+	ctx := context.Background()
+	if open, err := gateOpen(ctx, c.apply, featureFixes041); err != nil || !open {
+		return false
+	}
+	var stored bool
+	var typ string
+	var grace, valid sql.NullInt64
+	if err := c.tx.QueryRowContext(ctx, `SELECT required, type, grace_ms, accept_valid_ms FROM documents WHERE id = ?`,
+		docID).Scan(&stored, &typ, &grace, &valid); err != nil || !stored {
+		return false
+	}
+	if period != nil && typ == consent.TypeAccessReview && *period != valid.Int64 {
+		return true
+	}
+	g, err := documentGrace("", graceMs)
+	return err == nil && g > grace.Int64
+}
+
+// documentWeaker is attestationWeaker for an operation (nil: not a PutDocument or SetDocumentRequired).
+func (c *changeSet) documentWeaker(op *raftv1.Operation) bool {
+	if p := op.GetPutDocument(); p != nil {
+		period := p.GetAcceptValidMs()
+		return c.attestationWeaker(p.GetDocumentId(), p.GetRequired(), p.GetGraceMs(), &period)
+	}
+	if r := op.GetSetDocumentRequired(); r != nil {
+		return c.attestationWeaker(r.GetDocumentId(), r.GetRequired(), r.GetGraceMs(), nil)
+	}
+	return false
+}
+
 // documentAttestation reports whether the document is an attestation (plan 47 §7; the risk class).
 func (c *changeSet) documentAttestation(id string) bool {
 	if c.apply == nil || c.tx == nil {
