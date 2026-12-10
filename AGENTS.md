@@ -54,7 +54,9 @@ launchd daemon, the tray in the menu bar, no exit node; ADR-0080, ADR-0081); the
 the Raft replication, question 409); the patch release 0.39.2 (all fixes of SR-2026-12-08, two bugs of the field test); release 0.40 (plan 43, the
 network configuration as a file: export, plan, propose, proposers, managed scopes, ADR-0073; plan 47 steps c to g:
 the generated documents, the debug grant, the carrier grant and the locked settings for each device, the attestations;
-ADR-0084, the NetworkManager plugin after a sleep; the fixes of SR-2026-12-09 and SR-2026-12-09b)**
+ADR-0084, the NetworkManager plugin after a sleep; the fixes of SR-2026-12-09 and SR-2026-12-09b); the patch release
+0.40.1 on the branch `release-0.40` (a usability round of all frontends and the docs, questions 426 to 433; the
+search in the documentation, question 434)**
 (Linux: CLI, TUI, web GUI and MCP; Android: the app in `android/` with the Go core in `mobile/`; macOS: a device).
 The exit tests of Phases 1 to 6 run on a real network and on phones.
 Next: the soft release (plan 48); then the other platforms of Phase 8 (8b FreeBSD; 8c Windows); the self-update
