@@ -1547,3 +1547,9 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      **Recommendation:** not in a patch release; for 0.41, measure the loss to the exit node (the answers of the
      forwarder of the DNS mode full, or a probe) and show it in the status and the tray first; a fallback on loss
      only as a choice of the admin, off by default.
+436. An agent that did not run the new binary after `nixos-rebuild switch` (09; the owner, 2026-12-10): the unit
+     `magrathea-agent.service` named the new binary, but the agent that ran (started one second before the new system)
+     still had the old code, until `systemctl restart magrathea-agent`. A possible cause: `magrathea-agent.path`
+     started the service from the old unit during the switch. **Recommendation:** reproduce it in the VM test
+     `upgrade` (a check that the running agent has the version of the new system after the switch: the agent
+     reports a build ID in its status); then fix the module (for example `restartTriggers` with the package).

@@ -240,7 +240,8 @@ device features do this, with a quota, a notice and a grace period. Technical de
       Release 0.40.1 (the owner, 2026-12-10: each call of a disconnected device waited 5 s for an overlay address):
       when the overlay can not work (the device is disconnected, or Nebula does not answer on its control socket),
       the overlay addresses come last; the address of the last successful call comes first for one minute. A
-      report that waits (S-226) stays on each transport error, also on a timeout.
+      report that waits (S-226) stays on each transport error, also on a timeout. The frontends (the client of
+      the agent socket) also try the address that answered last first for one minute.
     - The configuration bundle has the overlay addresses of the server nodes (`server_nodes`); the pins and
       the endpoints come from the verified manifest.
     - The local socket gives the targets to the CLI, the TUI and the MCP server (`GetIdentity.targets`), and

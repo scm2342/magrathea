@@ -12,6 +12,8 @@ import "os"
 
 import "time"
 
+import "sync"
+
 import "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 
 import "google.golang.org/protobuf/proto"
@@ -39,6 +41,44 @@ import "github.com/scm2342/magrathea/gen/magrathea/local/v1/localv1connect"
 type Socket struct {
 	local localv1connect.LocalAgentServiceClient
 	id    *localv1.GetIdentityResponse
+	now   func() time.Time // tests; nil: the clock
+
+	mu       sync.Mutex
+	lastBase string    // the address that answered last (the owner, 2026-12-10)
+	lastAt   time.Time // its time
+}
+
+// lastBaseFor is how long the address that answered last comes first (as in the agent).
+const lastBaseFor = time.Minute
+
+func (s *Socket) clock() time.Time {
+	if s.now == nil {
+		return time.Now()
+	}
+	return s.now()
+}
+
+// ordered returns the targets with the address that answered last first, for a minute; else the order of the agent
+// (the overlay last when it can not work).
+func (s *Socket) ordered(targets []*localv1.Target) []*localv1.Target {
+	s.mu.Lock()
+	base, at := s.lastBase, s.lastAt
+	s.mu.Unlock()
+	if base == "" || s.clock().Sub(at) > lastBaseFor {
+		return targets
+	}
+	out := make([]*localv1.Target, 0, len(targets))
+	for _, t := range targets {
+		if t.GetBase() == base {
+			out = append(out, t)
+		}
+	}
+	for _, t := range targets {
+		if t.GetBase() != base {
+			out = append(out, t)
+		}
+	}
+	return out
 }
 
 // ErrOlderAgent: the agent of this device does not know a call of this frontend (release 0.19, plan 33).
@@ -147,7 +187,7 @@ func (s *Socket) Call(ctx context.Context, session string, fn func(h *http.Clien
 	}
 	var err error
 	only := agent.NodeFrom(ctx)
-	for _, t := range targets {
+	for _, t := range s.ordered(targets) {
 		if only != "" && t.GetNodeId() != only {
 			continue
 		}
@@ -156,6 +196,11 @@ func (s *Socket) Call(ctx context.Context, session string, fn func(h *http.Clien
 		err = fn(h, t.GetBase())
 		h.CloseIdleConnections() // a client for each call: no idle connection stays on the node (S-04)
 		if !agent.Retryable(ctx, err) {
+			if err == nil {
+				s.mu.Lock()
+				s.lastBase, s.lastAt = t.GetBase(), s.clock()
+				s.mu.Unlock()
+			}
 			return err
 		}
 	}
