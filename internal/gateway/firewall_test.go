@@ -231,4 +231,10 @@ func TestRules(t *testing.T) {
 	if _, err := Rules(context.Background(), office(false), "none"); err == nil {
 		t.Error("accepted the mode none")
 	}
+	// S-246 (SR-2026-12-10): the keeper owns the table magrathea (the mode off removes it); the rules for the host
+	// admin go into another table.
+	s, err = Rules(context.Background(), office(false), ModeOff)
+	if err != nil || strings.Contains(s, "table inet magrathea {") || !strings.Contains(s, "table inet magrathea_host {") {
+		t.Fatalf("off: the table of the keeper: %v\n%s", err, s)
+	}
 }

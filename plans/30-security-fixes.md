@@ -1799,10 +1799,12 @@ built (E-03); the modes `protect` and `off` run in no VM test with a ruleset of 
   real path, and run the hooks by the real path; `doc/admin/hooks.md` states it. Tests: a linked directory with a
   real parent that others can write: no hook runs.
   Done: `Runner.hooks` and `checkDirs` resolve the links first. Tests: `TestRunnerLinkedDir`.
-- [ ] S-246 (medium, P-OPS, A1): in the mode `off` the keeper deletes each table `inet magrathea`, also the table
+- [x] S-246 (medium, P-OPS, A1): in the mode `off` the keeper deletes each table `inet magrathea`, also the table
   that the host admin loads from `magrathea gateway rules`: the site block and the input limit go away after 10 s.
   Fix: `magrathea gateway rules` writes the table `magrathea_host` (`-table`); the keeper owns only `inet magrathea`;
   `doc/admin/routing.md` says it. Tests: the mode `off` keeps the table of the admin.
+  Done: the table `HostTable` (`magrathea_host`) in `gateway.Rules`, `doc/admin/routing.md`. Tests: `TestRules`,
+  `TestGatewayRules`, the VM test `gateway-exit` (`nft -c` of the script).
 - [ ] S-247 (medium, P-I, A6 through the agent account): the root service `magrathea hooks` reads
   `<agent-dir>/current/routing.json` through links and without a limit (a FIFO stops it, `/dev/zero` fills the
   memory), keeps all output of a hook, and gives the status fields of the agent (device, network, addresses, exit

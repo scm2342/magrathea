@@ -306,7 +306,8 @@ in
             gwx.succeed("journalctl -u magrathea-nebula --no-pager | grep 'another firewall' | grep -q 'table ip hostfw'")
             gwx.succeed("magrathea gateway check | grep -q 'table ip hostfw, chain hostforward (policy drop)'")
             rules = gwx.succeed("magrathea gateway rules -mode protect")
-            assert "table inet magrathea {" in rules and "masquerade" not in rules, rules
+            assert "table inet magrathea_host {" in rules and "masquerade" not in rules, rules
+            gwx.succeed("magrathea gateway rules | nft -c -f -")  # S-246: a valid script for the table magrathea_host
             gwx.succeed("nft delete table ip hostfw")
     except Exception:
         diagnose()

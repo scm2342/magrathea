@@ -29,7 +29,7 @@ func TestGatewayRules(t *testing.T) {
 		return code, out.String(), errb.String()
 	}
 	code, out, errs := run("gateway", "rules", "-agent-dir", dir)
-	if code != 0 || !strings.Contains(out, "table inet magrathea {") || !strings.Contains(out, "masquerade") {
+	if code != 0 || !strings.Contains(out, "table inet magrathea_host {") || !strings.Contains(out, "masquerade") {
 		t.Fatalf("managed: %d %q %q", code, out, errs)
 	}
 	code, out, _ = run("gateway", "rules", "-agent-dir", dir, "-mode", "protect")

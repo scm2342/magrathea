@@ -121,7 +121,9 @@ NixOS `services.magrathea.firewall.mode`.
   you turn it on.
 - The policy of the network does not change: the Nebula firewall of the gateway still enforces it.
 - `magrathea gateway rules` writes the rules of Magrathea for the current routes of this host (`-mode protect`:
-  without the NAT), for your own ruleset. The script replaces the table `magrathea` (`nft -f`).
+  without the NAT), for your own ruleset. The script replaces the table `inet magrathea_host` (`nft -f`). Do not
+  put your rules into the table `inet magrathea`: `magrathea nebula` owns it in each mode, and the mode `off`
+  removes it.
 - [Local hooks](hooks.md) can load your rules at the events of the agent; the event `routes-changed` has the
   interface, the overlay networks and the routes with NAT or routed.
 

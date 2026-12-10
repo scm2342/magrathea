@@ -28,6 +28,10 @@ const FileName = "routing.json"
 // Table is the nftables table of Magrathea (family inet).
 const Table = "magrathea"
 
+// HostTable is the table of the rules that magrathea gateway rules writes for the host admin (S-246, SR-2026-12-10):
+// the keeper owns Table in each mode (the mode off removes it), so the rules of the admin need another name.
+const HostTable = "magrathea_host"
+
 // The full tunnel through an exit node (plans/24, spike routing): Nebula marks its own packets (listen.so_mark);
 // the rules send the other traffic to the route table, whose default route is the Nebula interface.
 const (
@@ -54,6 +58,8 @@ type File struct {
 	forwardOther bool
 	// mode is the firewall mode of the keeper (plan 54): protect has no NAT.
 	mode string
+	// table is the name of the table of the script (empty: Table); magrathea gateway rules writes HostTable (S-246).
+	table string
 }
 
 // FullTunnel is the exit node that a device uses.
@@ -178,7 +184,11 @@ func (f *File) Script(markers []string) (script string, v4, v6 bool) {
 	ov4, ov6 := families(f.Overlay)
 	dev := `"` + f.Dev + `"`
 	var b strings.Builder
-	fmt.Fprintf(&b, "table inet %s\ndelete table inet %s\ntable inet %s {\n", Table, Table, Table)
+	name := Table
+	if f.table != "" {
+		name = f.table
+	}
+	fmt.Fprintf(&b, "table inet %s\ndelete table inet %s\ntable inet %s {\n", name, name, name)
 	if len(f.Routes) > 0 || f.Exit {
 		b.WriteString("\tchain forward {\n\t\ttype filter hook forward priority filter; policy accept;\n")
 		// Replies always pass (plans/10); the traffic from the overlay goes only to the networks of the routes (the

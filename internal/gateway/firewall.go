@@ -285,7 +285,8 @@ func (k *Keeper) status(ctx context.Context, f *File) error {
 }
 
 // Rules returns the nftables script of Magrathea for the file in the mode managed or protect (magrathea gateway
-// rules): the rules for the ruleset of a host admin. For an exit node it reads the routes of this host (ip route).
+// rules): the rules for the ruleset of a host admin, in the table HostTable. For an exit node it reads the routes of
+// this host (ip route).
 func Rules(ctx context.Context, f *File, mode string) (string, error) {
 	mode, err := ParseMode(mode)
 	if err != nil {
@@ -301,7 +302,7 @@ func Rules(ctx context.Context, f *File, mode string) (string, error) {
 		}
 		f.localNets = nets
 	}
-	f.mode = mode
+	f.mode, f.table = mode, HostTable
 	s, _, _ := f.Script(nil)
 	return s, nil
 }
