@@ -464,6 +464,11 @@ Not public yet, for friends and other early users, but set up as a public projec
 - Release 0.40: the declarative configuration (plan 43) and plan 47 steps c to g (question 424: steps f and g moved
   from 0.41 into 0.40); ADR-0084; the fixes of SR-2026-12-09 and SR-2026-12-09b (questions 422 and 425). The owner
   asked to finish it before the soft release.
+- Release 0.40.1 (the branch `release-0.40`): a usability round of all frontends and the docs (questions 426 to
+  433), the search in the documentation (question 434).
+- Release 0.41: plan 54, the host integration (the firewall mode of a host, the diagnosis of a drop of another
+  firewall, local hooks; questions 437 to 441) and the fix of S-243. Gate (the owner, 2026-12-10): a security round
+  after all changes of 0.41, before the tag; its fixes go into 0.41.
 - The gate of the soft release: a security round and a test of the installation from the public channels (the
   long tests from 1.0 on, question 408). FreeBSD (phase 8b) and Windows after the soft release.
 

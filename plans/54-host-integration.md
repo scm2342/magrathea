@@ -93,3 +93,9 @@ launchd: after Linux).
   `protect` and the rules of the host admin (the traffic passes, the site block stays), and a second LAN interface
   (S-243: no forwarding between the LANs). A VM test `hooks`: the events, the JSON, a file that the group can write
   (not run).
+
+## 9. The release
+
+A security round (`.claude/skills/security-round`) after all changes of 0.41, before the tag (the owner,
+2026-12-10). It reviews also the new attack surface of this plan: the hook service as root, the checks of the
+owners and the modes of the hook files, the parser of the ruleset, and the mode `off`.
