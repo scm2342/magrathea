@@ -238,3 +238,27 @@ func TestRules(t *testing.T) {
 		t.Fatalf("off: the table of the keeper: %v\n%s", err, s)
 	}
 }
+
+// TestKeeperDiagnosisWarnsOnce (S-259, SR-2026-12-10): a ruleset that the keeper can not read gives one warning, not
+// one at each step (10 s).
+func TestKeeperDiagnosisWarnsOnce(t *testing.T) {
+	ctx := context.Background()
+	dir := t.TempDir()
+	path := filepath.Join(dir, FileName)
+	if err := os.WriteFile(path, office(false).Marshal(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	sys := &rulesetSystem{fakeSystem: fakeSystem{sysctls: map[string]string{Forward4: "0", Forward6: "0"}},
+		ruleset: "nft: a warning on stderr {"}
+	var buf strings.Builder
+	k := &Keeper{Path: path, Sys: sys, Log: slog.New(slog.NewTextHandler(&buf, nil)),
+		StatusPath: filepath.Join(dir, StatusFile)}
+	for range 3 {
+		if err := k.Step(ctx); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if n := strings.Count(buf.String(), "no diagnosis"); n != 1 {
+		t.Errorf("%d warnings:\n%s", n, buf.String())
+	}
+}

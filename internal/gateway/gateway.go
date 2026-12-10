@@ -360,6 +360,7 @@ type Keeper struct {
 	now          func() time.Time // tests
 	lastDrops    string           // the drops of other tables in the last log
 	otherPackets int64            // the last counter of the drop of S-243
+	lastDiagErr  string           // the last error of the diagnosis (logged once, S-259)
 	otherAt      time.Time        // the last time that the counter increased
 	last         string           // the last script that was applied
 	owned        []string         // the markers of the last script: also when another program removed the table

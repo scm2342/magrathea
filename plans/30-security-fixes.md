@@ -1869,8 +1869,9 @@ built (E-03); the modes `protect` and `off` run in no VM test with a ruleset of 
   the unit for the packages), and `magrathea service` (OpenRC) can not set them and writes no status file. Fix: the
   drop-in in `doc/admin/routing.md`; `magrathea service -firewall` and `-forward-other`; the status path next to the
   socket. Tests: the flags of `magrathea service`.
-- [ ] S-259 (low, P-OPS): when `nft -j list ruleset` fails, the keeper logs the warning "no diagnosis" at each step
+- [x] S-259 (low, P-OPS): when `nft -j list ruleset` fails, the keeper logs the warning "no diagnosis" at each step
   (10 s). Fix: log it once for each new error. Tests: two failed steps, one warning.
+  Done: `Keeper.lastDiagErr`. Tests: `TestKeeperDiagnosisWarnsOnce`.
 - [ ] S-260 (low, P-SC): `release publish` uploads `dist/<tag>/` without a check that it is the signed release of
   the commit of the tag. Fix: compare the commit of the tag with the commit in the files of `dist/<tag>/` and
   verify the signatures before the upload. Tests: the check `release-tool`.

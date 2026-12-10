@@ -226,8 +226,12 @@ func (k *Keeper) status(ctx context.Context, f *File) error {
 			rs, err = parseRuleset(out)
 		}
 		if err != nil {
-			k.Log.Warn("gateway: the ruleset of the host not read; no diagnosis", "error", err)
+			if msg := err.Error(); msg != k.lastDiagErr { // S-259: once for each new error, not at each step
+				k.Log.Warn("gateway: the ruleset of the host not read; no diagnosis", "error", err)
+				k.lastDiagErr = msg
+			}
 		} else {
+			k.lastDiagErr = ""
 			drops := rs.otherDrops("forward")
 			if len(drops) > 0 {
 				s.Warnings = append(s.Warnings, WarnOtherDropForward)
