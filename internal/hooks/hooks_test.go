@@ -49,6 +49,9 @@ func TestSnapshot(t *testing.T) {
 		g.Routes[1].NAT || g.Routes[1].Name != "lab" || g.ExitNode {
 		t.Fatalf("gateway %+v", g)
 	}
+	if e := snapshot(status(true, []string{"10.87.0.17", "fd00::17"}, ""), nil, now); e.check() != nil {
+		t.Errorf("S-247: the addresses of the agent (without a prefix length): %v", e.check())
+	}
 	st := status(true, nil, "home")
 	st.Exit.FirewallMode = gateway.ModeOff
 	if e := snapshot(st, nil, now); e.Exit.FirewallMode != gateway.ModeOff || e.check() != nil {

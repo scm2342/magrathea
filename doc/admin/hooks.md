@@ -62,7 +62,9 @@ children. A hook that fails or runs too long does not stop the next hook, and th
 | `routes-changed` | the routes of this host as a gateway, or its role as an exit node, changed |
 | `exit-changed` | the exit node that this device uses changed |
 
-The service reads the status of the agent at least each 30 seconds: an event can come up to 30 seconds late. In one
+The service reads the status of the agent at least each 30 seconds: an event can come up to 30 seconds late. Rules
+that a hook loads come after the event: when they protect (the modes `protect` and `off`), load a ruleset that
+fails closed at the boot (for example with `nftables.service`), and let the hooks only change it. In one
 step, `disconnected` comes first and `connected` last.
 
 ```json
@@ -74,7 +76,7 @@ step, `disconnected` comes first and `connected` last.
   "network": "home",
   "connected": true,
   "interface": "mg0",
-  "addresses": ["10.87.0.5/16"],
+  "addresses": ["10.87.0.5"],
   "exit": {"name": "home", "kill_switch": false, "block_local_network": false},
   "gateway": {
     "overlay": ["10.87.0.0/16"],
@@ -90,11 +92,12 @@ step, `disconnected` comes first and `connected` last.
   `-routed`. With the firewall mode `protect` or `off` (refer to
   [Routing](routing.md#the-firewall-of-a-gateway-or-an-exit-node)), these are the data for your own rules.
 
-The values come from the agent, which runs without privileges. The service checks them before a hook runs: the
-names (`device`, `network`, `exit.name`, the routes) are DNS labels, the addresses and networks are addresses with a
-prefix length, and `interface` is an interface name. When a value fails, no hook runs, and the log says why. Still,
-quote each value in your scripts, and do not give a value to `eval` or `sh -c`. The service reads at most 1 MiB of
-`routing.json` of the agent, and keeps at most 2 KiB of the output of a hook for the log.
+The values come from the agent, which runs without privileges. The service checks them before a hook runs: the names
+(`device`, `network`, `exit.name`, the routes) are DNS labels, the addresses and networks are addresses with a prefix
+length (the addresses of the device without it), and `interface` is an interface name. When a value fails, no hook
+runs, and the log says why. Still, quote each value in your scripts, and do not give a value to `eval` or `sh -c`. The
+service reads at most 1 MiB of `routing.json` of the agent, and keeps at most 2 KiB of the output of a hook for the
+log.
 
 To write a hook, see the input of the current state: `sudo magrathea hooks -print`. To run the hooks once with the
 current state: `sudo magrathea hooks -run connected`.

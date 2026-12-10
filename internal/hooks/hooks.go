@@ -37,7 +37,7 @@ type Event struct {
 	Network   string    `json:"network,omitempty"`
 	Connected bool      `json:"connected"`
 	Interface string    `json:"interface,omitempty"` // the Nebula interface, for example mg0
-	Addresses []string  `json:"addresses,omitempty"` // the overlay addresses of this device (with the prefix length)
+	Addresses []string  `json:"addresses,omitempty"` // the overlay addresses of this device
 	Exit      *Exit     `json:"exit,omitempty"`      // the exit node that this device uses
 	Gateway   *Gateway  `json:"gateway,omitempty"`   // this host as a gateway or an exit node
 }
@@ -158,8 +158,11 @@ func (e *Event) check() error {
 		}
 	}
 	for _, a := range e.Addresses {
+		if ip, err := netip.ParseAddr(a); err == nil && ip.String() == a {
+			continue
+		}
 		if p, err := netip.ParsePrefix(a); err != nil || p.String() != a {
-			return fmt.Errorf("the address %q is not an address with a prefix length", a)
+			return fmt.Errorf("the address %q is not an IP address", a)
 		}
 	}
 	return nil
