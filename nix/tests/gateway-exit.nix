@@ -304,6 +304,9 @@ in
             show("device list", out)
             assert "hostfw" not in out and "hostforward" not in out, out
             gwx.succeed("journalctl -u magrathea-nebula --no-pager | grep 'another firewall' | grep -q 'table ip hostfw'")
+            gwx.succeed("magrathea gateway check | grep -q 'table ip hostfw, chain hostforward (policy drop)'")
+            rules = gwx.succeed("magrathea gateway rules -mode protect")
+            assert "table inet magrathea {" in rules and "masquerade" not in rules, rules
             gwx.succeed("nft delete table ip hostfw")
     except Exception:
         diagnose()

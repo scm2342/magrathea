@@ -1,0 +1,45 @@
+package main
+
+import (
+	"bytes"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/scm2342/magrathea/internal/gateway"
+)
+
+// TestGatewayRules (plan 54 §3): magrathea gateway rules writes the nftables script of the routing.json of the agent,
+// in the mode managed or protect; a host without routes is an error.
+func TestGatewayRules(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "current"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, "current", gateway.FileName)
+	f := &gateway.File{Dev: "mg0", Overlay: []string{"10.87.0.0/16"},
+		Routes: []gateway.Route{{Name: "office", CIDRs: []string{"192.168.10.0/24"}}}}
+	if err := os.WriteFile(path, f.Marshal(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	run := func(args ...string) (int, string, string) {
+		var out, errb bytes.Buffer
+		code := commands().exec("magrathea", args, cmdIO{stdout: &out, stderr: &errb})
+		return code, out.String(), errb.String()
+	}
+	code, out, errs := run("gateway", "rules", "-agent-dir", dir)
+	if code != 0 || !strings.Contains(out, "table inet magrathea {") || !strings.Contains(out, "masquerade") {
+		t.Fatalf("managed: %d %q %q", code, out, errs)
+	}
+	code, out, _ = run("gateway", "rules", "-agent-dir", dir, "-mode", "protect")
+	if code != 0 || strings.Contains(out, "masquerade") {
+		t.Fatalf("protect: %d %q", code, out)
+	}
+	if err := os.WriteFile(path, (&gateway.File{Dev: "mg0"}).Marshal(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if code, _, errs := run("gateway", "rules", "-agent-dir", dir); code != 1 || !strings.Contains(errs, "not a gateway") {
+		t.Errorf("no routes: %d %q", code, errs)
+	}
+}

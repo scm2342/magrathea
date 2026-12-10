@@ -124,5 +124,6 @@ NAT or routed, the exit node, and an event `routes-changed`. The hook service ne
   the agent (the routes are not in the status); the long-poll of 30 s is the longest delay of `routes-changed`. The
   checks: the names of run-parts, a regular file of root, no write of the group or the others for the file and each
   directory above it. `magrathea hooks -print` and `-run <event>`.
-- Not done yet: `magrathea gateway rules` (§3) and `magrathea gateway check` (§4, the details on the host); an rc.d
-  script and macOS (question 442).
+- `magrathea gateway rules [-mode managed|protect]` (§3; `off` shows all rules) and `magrathea gateway check` (§4:
+  the mode, the warnings and the names of the chains, on the host only).
+- Not done yet: an rc.d script and macOS (question 442).

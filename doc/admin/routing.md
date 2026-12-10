@@ -120,6 +120,8 @@ NixOS `services.magrathea.firewall.mode`.
 - When the mode changes to `protect` or `off`, Magrathea turns the IP forwarding off again if it turned it on. Then
   you turn it on.
 - The policy of the network does not change: the Nebula firewall of the gateway still enforces it.
+- `magrathea gateway rules` writes the rules of Magrathea for the current routes of this host (`-mode protect`:
+  without the NAT), for your own ruleset. The script replaces the table `magrathea` (`nft -f`).
 - [Local hooks](hooks.md) can load your rules at the events of the agent; the event `routes-changed` has the
   interface, the overlay networks and the routes with NAT or routed.
 
@@ -142,8 +144,9 @@ device reports warnings, and the device lists of the CLI, the TUI, the web GUI, 
 - the IP forwarding is off (the modes `protect` and `off`, when the routes or the exit node need it).
 
 The warnings do not contain names of tables, chains or rules, or addresses: the ruleset of a host can be sensitive.
-The log of `magrathea nebula` on the host names the table and the chain (`journalctl -u magrathea-nebula`). The
-device reports the warnings itself: they are information, not a control.
+On the host, `sudo magrathea gateway check` shows the mode, the warnings and the names of the chains, and the log
+of `magrathea nebula` names them too (`journalctl -u magrathea-nebula`). The device reports the warnings itself:
+they are information, not a control.
 
 ## A server node as a gateway or an exit node
 

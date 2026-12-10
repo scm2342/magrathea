@@ -217,3 +217,18 @@ func TestKeeperModes(t *testing.T) {
 		t.Error("accepted the mode none")
 	}
 }
+
+// TestRules (plan 54 §3): magrathea gateway rules shows the script of the mode: managed with the NAT, protect without.
+func TestRules(t *testing.T) {
+	s, err := Rules(context.Background(), office(false), ModeManaged)
+	if err != nil || !strings.Contains(s, "masquerade") || !strings.Contains(s, `iifname "mg0" counter drop`) {
+		t.Fatalf("managed: %v\n%s", err, s)
+	}
+	s, err = Rules(context.Background(), office(false), ModeProtect)
+	if err != nil || strings.Contains(s, "masquerade") || !strings.Contains(s, `iifname "mg0" counter drop`) {
+		t.Fatalf("protect: %v\n%s", err, s)
+	}
+	if _, err := Rules(context.Background(), office(false), "none"); err == nil {
+		t.Error("accepted the mode none")
+	}
+}

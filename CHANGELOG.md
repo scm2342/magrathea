@@ -18,6 +18,9 @@ state of the server nodes automatically; an older binary refuses a newer state.
   the ruleset of the host and warns when another firewall can drop the forwarded traffic; the device reports the
   mode and the warnings (codes only, no names of the host firewall), and the device lists of the CLI, the TUI, the
   web GUI, MCP and the Android app show them.
+- `magrathea gateway rules` shows the nftables rules of Magrathea for the routes of the host (for the ruleset of the
+  host admin), and `magrathea gateway check` shows the firewall mode, the warnings and the chains of other tables that
+  can drop the forwarded traffic (on the host only).
 - Security (S-243): when a gateway or an exit node turns on the IP forwarding (it was off), the forwarding is only
   for the traffic of the overlay; before, the host also forwarded between its other interfaces. A host with
   Docker, libvirt or LXD that start later needs `magrathea nebula -forward-other` (NixOS:

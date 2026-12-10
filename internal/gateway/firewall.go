@@ -283,3 +283,39 @@ func (k *Keeper) status(ctx context.Context, f *File) error {
 	}
 	return os.Rename(tmp.Name(), k.StatusPath)
 }
+
+// Rules returns the nftables script of Magrathea for the file in the mode managed or protect (magrathea gateway
+// rules): the rules for the ruleset of a host admin. For an exit node it reads the routes of this host (ip route).
+func Rules(ctx context.Context, f *File, mode string) (string, error) {
+	mode, err := ParseMode(mode)
+	if err != nil {
+		return "", err
+	}
+	if mode == ModeOff {
+		mode = ModeManaged // off: all rules, also the protections, for the host admin
+	}
+	if f.Exit {
+		nets, err := localNetworks(ctx, Host{}, f.Dev)
+		if err != nil {
+			return "", fmt.Errorf("gateway: the routes of the host: %w", err)
+		}
+		f.localNets = nets
+	}
+	f.mode = mode
+	s, _, _ := f.Script(nil)
+	return s, nil
+}
+
+// Check returns the base chains of other tables on the hook forward that drop, with their names (magrathea gateway
+// check, as root on the host; the details that the status does not have, question 440).
+func Check(ctx context.Context) ([]string, error) {
+	out, err := Host{}.Nft(ctx, "", "-j", "list", "ruleset")
+	if err != nil {
+		return nil, err
+	}
+	rs, err := parseRuleset(out)
+	if err != nil {
+		return nil, err
+	}
+	return rs.otherDrops("forward"), nil
+}
