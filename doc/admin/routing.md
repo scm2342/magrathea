@@ -33,6 +33,13 @@ magrathea admin route remove office
   pass. When the routes are gone, it removes the table and turns forwarding off again, if it turned it on. A route
   with IPv6 networks turns on IPv6 forwarding: then Linux does not accept router advertisements on the interfaces
   of the gateway (set `accept_ra = 2` if necessary).
+- When `magrathea nebula` of a gateway or an exit node turns the forwarding on (it was off), the forwarding is only
+  for the traffic of the overlay: the table `magrathea` drops the other forwarded traffic of that IP version, so
+  that the host does not route between its other interfaces. When the forwarding was on before, the table does not
+  change the other traffic. On a host with Docker, libvirt or LXD that start after Magrathea, start `magrathea
+  nebula` with `-forward-other` (NixOS: `services.magrathea.firewall.forwardOther = true;`), else their containers
+  have no network. The counter of the rule shows the dropped packets: `nft list table inet magrathea` (the rule
+  with the comment `other forwarding`).
 - `-site-connections` permits new connections from the site into the overlay. Then the hosts of the site act with
   the groups of the gateway: give a gateway a profile with few groups. On a device of a user, the user controls
   the block.

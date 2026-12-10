@@ -1758,7 +1758,7 @@ ADR-0076 and ADR-0077 is a decision of the owner.
 The owner asked whether the firewall rules of an exit node conflict with a firewall of the host (plan 54). The
 check of `internal/gateway` found:
 
-- [ ] S-243 (low, P-I, A1 on a network of the host): when the keeper turns on the forwarding of a gateway or an exit
+- [x] S-243 (low, P-I, A1 on a network of the host): when the keeper turns on the forwarding of a gateway or an exit
   node (it was off), the host also forwards between its other interfaces: the chain `forward` of Magrathea only
   decides the traffic of the overlay interface, and its policy is `accept`. A host with two networks and without its
   own forward rules then routes between them. Rating: low (the attacker must be on a network of the host and send
@@ -1766,3 +1766,7 @@ check of `internal/gateway` found:
   with the marker, a drop of the other forwarded traffic; a flag for the old behavior (Docker, libvirt and LXD
   need it when they start later); a warning when the drop counter increases. Tests: the script with and without
   the marker; the VM test `gateway-exit` with a second LAN.
+  Done: the drop with the comment `other forwarding`, `magrathea nebula -forward-other`, NixOS
+  `services.magrathea.firewall.forwardOther`, `doc/admin/routing.md`. Tests: `TestScriptOtherForwarding`,
+  `TestKeeperForwardOther`, the VM test `gateway-exit` (the server sends to the NAS through the exit node: dropped).
+  Open: the warning in the status when the counter increases (plan 54, with the diagnosis of question 440).

@@ -5,6 +5,13 @@ of the security reviews and their fixes are in [plan 30](plans/30-security-fixes
 [plan 05](plans/05-roadmap.md). There is no promise of compatibility before release 1.0. Each release migrates the
 state of the server nodes automatically; an older binary refuses a newer state.
 
+## Unreleased
+
+- Security (S-243): when a gateway or an exit node turns on the IP forwarding (it was off), the forwarding is only
+  for the traffic of the overlay; before, the host also forwarded between its other interfaces. A host with
+  Docker, libvirt or LXD that start later needs `magrathea nebula -forward-other` (NixOS:
+  `services.magrathea.firewall.forwardOther`).
+
 ## 0.40.1
 
 A usability release: no new state rules and no new wire formats; the same server nodes work with 0.40.0 and 0.40.1.

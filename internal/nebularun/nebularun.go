@@ -47,12 +47,15 @@ func Setup(fs *flag.FlagSet, build string) func() int {
 	configTest := fs.Bool("test", false, "test the configuration; a non-zero exit code means a faulty configuration")
 	setResolved := fs.Bool("resolved", true, "set the DNS of the host from dns.json next to the configuration: the link DNS of "+
 		"systemd-resolved, on macOS a file in /etc/resolver")
+	forwardOther := fs.Bool("forward-other", false, "a gateway or an exit node: when Magrathea turns on the IP "+
+		"forwarding, also forward the traffic between the other interfaces of the host (for example for Docker, "+
+		"libvirt or LXD); default: only the traffic of the overlay")
 	return func() int {
-		return run(fs, build, *configPath, *configTest, *setResolved)
+		return run(fs, build, *configPath, *configTest, *setResolved, *forwardOther)
 	}
 }
 
-func run(fs *flag.FlagSet, build, configPath string, configTest, setResolved bool) int {
+func run(fs *flag.FlagSet, build, configPath string, configTest, setResolved, forwardOther bool) int {
 	if configPath == "" {
 		fmt.Fprintln(os.Stderr, "magrathea nebula: -config is necessary")
 		return 2
@@ -131,7 +134,7 @@ func run(fs *flag.FlagSet, build, configPath string, configTest, setResolved boo
 	local := localapi.Wire(ctrl.Context(), l, c, ctrl.Commands(), ctrl.InfoHandler())
 	// A subnet gateway (plans/24): forwarding, NAT and the site block from routing.json next to the configuration.
 	g := &gateway.Keeper{Path: filepath.Join(filepath.Dir(configPath), gateway.FileName), Log: l,
-		Tunnels: tunnels{ctrl}}
+		Tunnels: tunnels{ctrl}, ForwardOther: forwardOther}
 	if setResolved {
 		// The overlay DNS (plans/21, question 86): after the interface is up, and again after each change. The DNS of
 		// an exit node falls back with its full tunnel (g.FallBack).

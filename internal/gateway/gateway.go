@@ -50,6 +50,8 @@ type File struct {
 	// localNets are the networks of the routes of this host (the routing table at run time, F27 of the security
 	// review): an exit node does not forward the overlay to them. The keeper sets them.
 	localNets []string
+	// forwardOther: the host admin permits the other forwarded traffic (Keeper.ForwardOther, S-243).
+	forwardOther bool
 }
 
 // FullTunnel is the exit node that a device uses.
@@ -208,7 +210,18 @@ func (f *File) Script(markers []string) (script string, v4, v6 bool) {
 		if len(site6) > 0 {
 			fmt.Fprintf(&b, "\t\toifname %s ip6 saddr %s accept\n", dev, set(site6))
 		}
-		fmt.Fprintf(&b, "\t\toifname %s counter drop\n\t}\n", dev)
+		fmt.Fprintf(&b, "\t\toifname %s counter drop\n", dev)
+		// S-243: when Magrathea turned the forwarding on, the host does not route between its other interfaces (the
+		// forwarding of Linux is for all of them). Not when it was on before (the host admin decided), and not with
+		// ForwardOther (for example Docker, libvirt or LXD that start later on the same host).
+		if !f.forwardOther {
+			for _, m := range []struct{ marker, family string }{{"forwarding_v4", "ipv4"}, {"forwarding_v6", "ipv6"}} {
+				if slices.Contains(markers, m.marker) {
+					fmt.Fprintf(&b, "\t\tmeta nfproto %s counter drop comment \"other forwarding\"\n", m.family)
+				}
+			}
+		}
+		b.WriteString("\t}\n")
 		// The input chain (F27): from the overlay, only the overlay addresses of this host (the Nebula firewall checks
 		// the policy) and the networks of its routes; not its other addresses (the services on its public address).
 		b.WriteString("\tchain input {\n\t\ttype filter hook input priority filter; policy accept;\n")
@@ -318,18 +331,21 @@ func (Host) WriteSysctl(path, value string) error {
 // Keeper keeps the nftables table and the forwarding equal to routing.json. Another program can remove the table
 // (for example a firewall that flushes the full ruleset): each step checks that the table is there.
 type Keeper struct {
-	Path      string // routing.json
-	Sys       System
-	Log       *slog.Logger
-	Interval  time.Duration // default 10 s
-	last      string        // the last script that was applied
-	owned     []string      // the markers of the last script: also when another program removed the table
-	Tunnels   Tunnels       // nil: the keeper assumes a tunnel to the exit node
-	exitOn    string        // the exit node of the installed full tunnel
-	exitKey   string        // its settings (the exit node, its addresses, block_local_network)
-	cleaned   bool          // the rules of a full tunnel were removed (once after the start)
-	downSince time.Time     // since then, no tunnel to the exit node
-	fallBack  atomic.Bool   // the full tunnel fell back (no kill switch, no tunnel for fallbackAfter)
+	Path     string // routing.json
+	Sys      System
+	Log      *slog.Logger
+	Interval time.Duration // default 10 s
+	// ForwardOther: the host forwards also the traffic that is not of the overlay when Magrathea turned the forwarding
+	// on (the flag -forward-other of magrathea nebula; S-243). Default: the chain forward drops it.
+	ForwardOther bool
+	last         string      // the last script that was applied
+	owned        []string    // the markers of the last script: also when another program removed the table
+	Tunnels      Tunnels     // nil: the keeper assumes a tunnel to the exit node
+	exitOn       string      // the exit node of the installed full tunnel
+	exitKey      string      // its settings (the exit node, its addresses, block_local_network)
+	cleaned      bool        // the rules of a full tunnel were removed (once after the start)
+	downSince    time.Time   // since then, no tunnel to the exit node
+	fallBack     atomic.Bool // the full tunnel fell back (no kill switch, no tunnel for fallbackAfter)
 }
 
 // FallBack reports whether the full tunnel fell back: the exit node has no tunnel for fallbackAfter, there is no
@@ -378,6 +394,7 @@ func (f *File) killSwitch() bool { return f.FullTunnel != nil && f.FullTunnel.Ki
 
 // table keeps the nftables table and the forwarding.
 func (k *Keeper) table(ctx context.Context, f *File) error {
+	f.forwardOther = k.ForwardOther
 	exists, markers := k.markers(ctx)
 	for _, m := range k.owned {
 		if !slices.Contains(markers, m) {

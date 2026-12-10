@@ -213,6 +213,19 @@ in
             # Also not the router of the home network (a network on a link of the exit node, F27).
             phone.fail("curl -sf --max-time 3 http://192.168.2.254/")
 
+        with subtest("S-243: the forwarding of Magrathea is only for the overlay, not between the other interfaces"):
+            # Magrathea turned the forwarding of gwx on; the server (VLAN 1) sends to the NAS (VLAN 2) through gwx,
+            # outside the overlay, and the NAS has the route back. The table magrathea drops it.
+            show("gwx forwarding", gwx.succeed("sysctl net.ipv4.ip_forward; nft list table inet magrathea"))
+            assert "chain forwarding_v4" in gwx.succeed("nft list table inet magrathea"), "the forwarding was on before"
+            server.succeed(f"ip route replace 192.168.2.10/32 via {addr(gwx, 'eth1')}")
+            nas.succeed(f"ip route replace {addr(server, 'eth1')}/32 via {addr(gwx, 'eth2')}")
+            server.fail(nas_get)
+            out = gwx.succeed("nft list table inet magrathea | grep 'other forwarding'")
+            show("gwx other forwarding", out)
+            assert re.search(r"packets [1-9]", out), out
+            server.succeed("ip route del 192.168.2.10/32")
+
         with subtest("the route alone: without the full tunnel, the laptop still reaches the NAS"):
             alice("exit use off")
             laptop.wait_until_fails(web_get, timeout=60)

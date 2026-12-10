@@ -222,3 +222,53 @@ func TestKeeper(t *testing.T) {
 		t.Errorf("no routes: %v %v %q", err, sys.sysctls, sys.table)
 	}
 }
+
+// TestScriptOtherForwarding (S-243): when Magrathea turned the forwarding on (the marker), the chain forward drops the
+// other forwarded traffic of that IP version: the host does not route between its other interfaces. Without the
+// marker (the forwarding was on before), or with ForwardOther (the flag of the host admin), it does not.
+func TestScriptOtherForwarding(t *testing.T) {
+	const drop4, drop6 = `meta nfproto ipv4 counter drop comment "other forwarding"`,
+		`meta nfproto ipv6 counter drop comment "other forwarding"`
+	s, _, _ := office(false).Script([]string{"forwarding_v4"})
+	if !strings.Contains(s, drop4) || strings.Contains(s, drop6) {
+		t.Errorf("only the IPv4 forwarding is of Magrathea: want the drop of IPv4 only:\n%s", s)
+	}
+	// The drop is the last rule of the chain forward: the traffic of the overlay is decided before it.
+	fwd := s[strings.Index(s, "chain forward {"):]
+	fwd = fwd[:strings.Index(fwd, "}")]
+	if i := strings.Index(fwd, drop4); i < strings.LastIndex(fwd, `oifname "mg0" counter drop`) {
+		t.Errorf("the drop is not after the rules of the overlay:\n%s", fwd)
+	}
+	s, _, _ = office(false).Script([]string{"forwarding_v4", "forwarding_v6"})
+	if !strings.Contains(s, drop4) || !strings.Contains(s, drop6) {
+		t.Errorf("both forwardings of Magrathea: want both drops:\n%s", s)
+	}
+	s, _, _ = office(false).Script(nil)
+	if strings.Contains(s, "other forwarding") {
+		t.Errorf("the forwarding was on before: no drop:\n%s", s)
+	}
+	f := office(false)
+	f.forwardOther = true
+	s, _, _ = f.Script([]string{"forwarding_v4", "forwarding_v6"})
+	if strings.Contains(s, "other forwarding") {
+		t.Errorf("ForwardOther: no drop:\n%s", s)
+	}
+}
+
+// TestKeeperForwardOther (S-243): the keeper gives its ForwardOther to the script.
+func TestKeeperForwardOther(t *testing.T) {
+	for _, other := range []bool{false, true} {
+		path := filepath.Join(t.TempDir(), FileName)
+		if err := os.WriteFile(path, office(false).Marshal(), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		sys := &fakeSystem{sysctls: map[string]string{Forward4: "0", Forward6: "0"}}
+		k := &Keeper{Path: path, Sys: sys, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), ForwardOther: other}
+		if err := k.Step(context.Background()); err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Contains(sys.table, "other forwarding"); got == other {
+			t.Errorf("ForwardOther %v: the drop in the table %v:\n%s", other, got, sys.table)
+		}
+	}
+}
