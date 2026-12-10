@@ -222,11 +222,12 @@
           }
           {
             name = "release";
-            help = "the release of a tag: release apk-key <keystore> | release sign <minisign key> <APK keystore> [tag] (release/README.md)";
+            help = "the release of a tag: release apk-key <keystore> | release sign <minisign key> <APK keystore> [tag] | release publish [tag] (release/README.md)";
             package = pkgs.writeShellApplication {
               name = "release";
               runtimeInputs = [
                 pkgs.minisign
+                pkgs.gh # release publish
                 pkgs.jdk17_headless # keytool, and apksigner is a Java program
                 pkgs.git
                 pkgs.coreutils

@@ -3,7 +3,9 @@
 #   release sign <minisign secret key> <APK keystore> [tag]
 #                                                       build the Linux release and the APK from the tag, sign all
 #                                                       files, verify them: dist/<tag>/
-#   release homebrew <dist/<tag>> <base URL>            the Homebrew formula of the macOS tarballs (plan 51)
+#   release homebrew <dist/<tag>> [base URL]            the Homebrew formula of the macOS tarballs (plan 51)
+#   release notes [tag]                                 the section of the tag in CHANGELOG.md
+#   release publish [tag]                               the GitHub release of dist/<tag>/ (needs the network and gh)
 # The devshell gives PRJ_ROOT; writeShellApplication gives minisign, keytool and the other tools.
 
 usage() {
@@ -14,9 +16,17 @@ usage:
   release sign <minisign secret key> <APK keystore> [tag, default v<VERSION>]
       build the release of the tag (Linux tarballs, the image of the edge and the Android APK), sign the APK with
       the APK key, sign all files with minisign (one password prompt), and verify all: dist/<tag>/
-  release homebrew <dist/<tag>> <base URL>
+      (it also writes the Homebrew formula to dist/homebrew-<tag>/magrathea.rb)
+  release homebrew <dist/<tag>> [base URL]
       write the Homebrew formula magrathea.rb for the macOS tarballs of the release to stdout; the base URL is the
-      folder of the files (for example https://github.com/scm2342/magrathea/releases/download/v0.39.0)
+      folder of the files (default: the GitHub release of the tag, the name of the directory, for example
+      https://github.com/scm2342/magrathea/releases/download/v0.39.0)
+  release notes [tag, default v<VERSION>]
+      write the section of the tag in CHANGELOG.md (of the tag) to stdout, without its heading
+  release publish [tag, default v<VERSION>]
+      verify the signed files of dist/<tag>/ again, then make the GitHub release of the tag with gh: the files,
+      release/minisign.pub of the tag, and the notes of CHANGELOG.md. It needs the network, and the tag on GitHub
+      (push it first). RELEASE_GITHUB_REPO selects another repository (default scm2342/magrathea).
 EOF
   exit 2
 }
@@ -117,6 +127,22 @@ vulndb_rule() {
     die "$2: the vulnerability database of $m is $age days older than the commit (run update-vulndb: release/README.md step 1)"
 }
 
+# github_repo: the repository of the GitHub releases.
+github_repo() {
+  echo "${RELEASE_GITHUB_REPO:-scm2342/magrathea}"
+}
+
+# notes_rule: the section "## <version>" of CHANGELOG.md from stdin, without its heading and without the blank lines
+# at its start and end; $1 the version (v0.40.1 or 0.40.1), $2 the name for the message. A missing or empty section
+# stops the tool.
+notes_rule() {
+  local v=${1#v} body
+  body=$(awk -v h="## $v" '$0 == h { f = 1; next } f && /^## / { exit } f')
+  body=$(printf '%s\n' "$body" | sed -e '/./,$!d')
+  [ -n "$(printf '%s' "$body" | tr -d '[:space:]')" ] || die "$2 has no section \"## $v\" with text"
+  printf '%s\n' "$body"
+}
+
 # dist_rule: the files of the release build in the directory $1 for the version $2 are complete. P-14 (plan 41 §2.5):
 # each tarball of the full build has its tarball of the minimal build magrathea-agent, and both builds have their
 # SBOM, and both have the tarballs of macOS for amd64 and arm64 (plan 51). Plan 42 step e: the packages (§2.1: deb and rpm of both builds, apk of the minimal build, for amd64, arm64,
@@ -214,13 +240,52 @@ cmd_sign() {
   (cd "$out" && sha256sum -c --quiet SHA256SUMS)
   echo "release: signed and verified: $out"
   ls -1 "$out"
+  # The formula of the tap: beside dist/<tag>/, not in it (release publish uploads only signed files).
+  mkdir -p "dist/homebrew-$tag"
+  cmd_homebrew "$out" >"dist/homebrew-$tag/magrathea.rb"
+  echo "release: the Homebrew formula: dist/homebrew-$tag/magrathea.rb (commit it to the tap as Formula/magrathea.rb)"
+}
+
+cmd_notes() {
+  [ $# -le 1 ] || usage
+  cd "$PRJ_ROOT"
+  local tag=${1:-v$(cat VERSION)}
+  git rev-parse -q --verify "refs/tags/$tag" >/dev/null || die "no tag $tag"
+  git show "$tag:CHANGELOG.md" | notes_rule "$tag" "CHANGELOG.md in $tag"
+}
+
+# cmd_publish: the GitHub release (release/README.md step 5). The only step that needs the network: release sign
+# stays offline. It verifies the files again, so that only the signed files of the tag go up.
+cmd_publish() {
+  [ $# -le 1 ] || usage
+  cd "$PRJ_ROOT"
+  tag=${1:-v$(cat VERSION)}
+  local v=${tag#v} out="dist/$tag" f
+  command -v gh >/dev/null || die "no gh in the PATH (run release from the devshell)"
+  git rev-parse -q --verify "refs/tags/$tag" >/dev/null || die "no tag $tag"
+  [ -f "$out/SHA256SUMS.minisig" ] || die "$out has no signed release (release sign <minisign key> <APK keystore> $tag)"
+  pubdir=$(mktemp -d)
+  trap 'rm -rf "$pubdir"' EXIT
+  git show "$tag:release/minisign.pub" >"$pubdir/minisign.pub" || die "$tag has no release/minisign.pub"
+  echo "release: verify $out with release/minisign.pub of $tag"
+  for f in "$out"/*; do
+    case "$f" in *.minisig) continue ;; esac
+    minisign -V -q -p "$pubdir/minisign.pub" -m "$f" || die "$f has no valid signature (only signed files go up)"
+  done
+  (cd "$out" && sha256sum -c --quiet SHA256SUMS)
+  git show "$tag:CHANGELOG.md" | notes_rule "$tag" "CHANGELOG.md in $tag" >"$pubdir/notes.md"
+  echo "release: the GitHub release $tag of $(github_repo)"
+  gh release create "$tag" "$out"/* "$pubdir/minisign.pub" --repo "$(github_repo)" --verify-tag \
+    --title "Magrathea $v" --notes-file "$pubdir/notes.md"
 }
 
 # cmd_homebrew: the formula of the tap (plan 51 §2): the tarball of each architecture with its SHA-256 of
 # SHA256SUMS. Homebrew does not need a signed binary; the Go linker signs darwin/arm64 ad hoc.
 cmd_homebrew() {
-  [ $# -eq 2 ] || usage
-  local d=$1 base=${2%/} v a sum sum_arm64="" sum_amd64=""
+  [ $# -ge 1 ] && [ $# -le 2 ] || usage
+  local d=${1%/} base v a sum sum_arm64="" sum_amd64=""
+  base=${2:-https://github.com/$(github_repo)/releases/download/${d##*/}}
+  base=${base%/}
   v=$(find "$d" -maxdepth 1 -name 'magrathea-[0-9]*-darwin-arm64.tar.gz' | sed -E 's|.*/magrathea-(.*)-darwin-arm64[.]tar[.]gz|\1|')
   [ -n "$v" ] || die "$d has no tarball magrathea-<version>-darwin-arm64.tar.gz"
   for a in arm64 amd64; do
@@ -289,6 +354,11 @@ check-dist)
   [ $# -eq 2 ] || usage
   dist_rule "$1" "$2"
   ;;
+# The rule of the release notes on a file (the check release-tool-rules): check-notes <file> <version>.
+check-notes)
+  [ $# -eq 2 ] || usage
+  notes_rule "$2" "the file $1" <"$1"
+  ;;
 check-long-tests)
   [ $# -eq 2 ] || usage
   file=$1
@@ -296,5 +366,7 @@ check-long-tests)
   ;;
 sign) cmd_sign "$@" ;;
 homebrew) cmd_homebrew "$@" ;;
+notes) cmd_notes "$@" ;;
+publish) cmd_publish "$@" ;;
 *) usage ;;
 esac

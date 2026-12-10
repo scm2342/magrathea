@@ -460,6 +460,20 @@
               s=$(sha256sum ${config.packages.release}/$f | cut -d' ' -f1)
               grep -q "sha256 \"$s\"" magrathea.rb || { echo "no sha256 of $f"; exit 1; }
             done
+            # Without a base URL: the folder of the release of the tag on GitHub (the name of the directory is the tag).
+            cp -r ${config.packages.release} v9.9.9 && chmod -R u+w v9.9.9
+            ${tool}/bin/release homebrew v9.9.9 > default.rb
+            grep -q 'url "https://github.com/scm2342/magrathea/releases/download/v9.9.9/magrathea-' default.rb ||
+              { echo "no default URL: $(grep url default.rb)"; exit 1; }
+            rm -r v9.9.9
+            # release notes: the section of the version in CHANGELOG.md, without its heading; refused when missing or empty.
+            printf '# Changelog\n\nintro\n\n## 1.2.4\n\n- new\n\n## 1.2.3\n\n- old line\n- more\n\n## 1.2.2\n\n- older\n' > c.md
+            ${tool}/bin/release check-notes c.md v1.2.3 > n.md
+            { grep -qx -- '- old line' n.md && grep -qx -- '- more' n.md; } || { echo "notes: $(cat n.md)"; exit 1; }
+            if grep -qE -- 'new|older|^## |^$' n.md; then echo "notes of other sections or blank lines: $(cat n.md)"; exit 1; fi
+            if ${tool}/bin/release check-notes c.md v1.2.5 2>/dev/null; then echo "notes of a missing version"; exit 1; fi
+            printf '## 1.2.3\n\n## 1.2.2\n\n- x\n' > e.md
+            if ${tool}/bin/release check-notes e.md 1.2.3 2>/dev/null; then echo "accepted empty notes"; exit 1; fi
             rm -r d && cp -r ${config.packages.release} d && chmod -R u+w d
             rm d/magrathea-agent-*-darwin-arm64.tar.gz
             if ${tool}/bin/release check-dist d ${pkgs.lib.fileContents ../VERSION} 2>/dev/null; then echo "accepted no macOS tarball"; exit 1; fi
