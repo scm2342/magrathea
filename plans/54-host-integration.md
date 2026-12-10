@@ -1,7 +1,7 @@
 # 54 – Host integration: the firewall mode of a host and local hooks (draft for release 0.41)
 
-Status: draft. The design of IDEA-0043 and IDEA-0044 for release 0.41 (the owner, 2026-12-10). Open questions:
-437 to 441 of `06-open-questions.md`. Related: S-243 (plan 30).
+Status: design for release 0.41 (the owner, 2026-12-10), questions 437 to 441 decided. IDEA-0043 and IDEA-0044.
+Related: S-243 (plan 30).
 
 ## 1. Facts of the current code
 
@@ -38,20 +38,25 @@ module; in the packages a drop-in file of the unit). Only root changes it. The n
 |------|-----------------------------|----------------|
 | `managed` (default) | all rules, as now | nothing |
 | `protect` | only the rules that protect (the drops of `forward` and `input`, the kill switch); no accept, no NAT | the accept of the traffic, the NAT and the forwarding (sysctl) |
+| `off` | no table | all, also the protections (the site block, the input limit, the kill switch) |
 
 - `magrathea gateway rules` shows the rules of the mode `managed` for the current routes: the host admin can copy
   the accept and the NAT rules into the own ruleset.
 - In `protect`, the keeper does not change the forwarding; the status warns when the routes need it and it is off.
-- A mode without any rule of Magrathea (`off`) is not in 0.41 (ADR-0002: the protections stay; question 438).
-- The agent reports the mode; the frontends show it on the device ("firewall: protect").
+- `off` (question 438): ADR-0002, a conflict of security and control: the default stays `managed`, and `off` is the
+  less secure option that the host admin selects. The keeper writes no table and does not change the forwarding;
+  `magrathea gateway rules` shows all rules, also the protections. The frontends show `off` as a warning.
+- The agent reports the mode; the frontends show it on the device when it is not `managed` (question 439).
 
 ## 4. The diagnosis (both modes)
 
 The keeper reads the ruleset (`nft -j list ruleset`) at each step and finds the base chains of other tables on the
 hooks `forward`, `input` and `postrouting` with the policy `drop`, or with a rule that drops all. When such a
-chain exists and the routes or the exit node need the hook, the status names the chain:
-"the chain filter/FORWARD (policy drop) of the table ip filter can stop the exit traffic". The frontends show it as
-a warning of the device. Question 440.
+chain exists and the routes or the exit node need the hook, the status of the device has a warning with only
+the hook and the kind: "another firewall of the host drops on the hook forward: it can stop the exit traffic". No
+names of tables or chains, no rules, no addresses go to the network (question 440: the ruleset of a host can be
+sensitive). The details are only on the host: in the log of `magrathea nebula`, and with a local command as root
+(`magrathea gateway check`). The frontends show the warning of the device.
 
 ## 5. S-243: the forwarding of the other interfaces
 
