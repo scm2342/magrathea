@@ -1,6 +1,7 @@
-# 54 – Host integration: the firewall mode of a host and local hooks (draft for release 0.41)
+# 54 – Host integration: the firewall mode of a host and local hooks (release 0.41)
 
-Status: design for release 0.41 (the owner, 2026-12-10), questions 437 to 441 decided. IDEA-0043 and IDEA-0044.
+Status: implemented on `main` for release 0.41 on Linux (§11), with the fixes of SR-2026-12-10 (S-245 to S-250,
+S-258, S-259); questions 437 to 441 decided, 442 open. IDEA-0043 and IDEA-0044.
 Related: S-243 (plan 30).
 
 ## 1. Facts of the current code
@@ -51,7 +52,8 @@ module; in the packages a drop-in file of the unit). Only root changes it. The n
 ## 4. The diagnosis (both modes)
 
 The keeper reads the ruleset (`nft -j list ruleset`) at each step and finds the base chains of other tables on the
-hooks `forward`, `input` and `postrouting` with the policy `drop`, or with a rule that drops all. When such a
+hook `forward` with the policy `drop`, or with a rule that drops all (as built; the hooks `input` and `postrouting`
+are not read yet). When such a
 chain exists and the routes or the exit node need the hook, the status of the device has a warning with only
 the hook and the kind: "another firewall of the host drops on the hook forward: it can stop the exit traffic". No
 names of tables or chains, no rules, no addresses go to the network (question 440: the ruleset of a host can be
@@ -76,8 +78,13 @@ drop increases. Question 437.
   `MAGRATHEA_HOOK_VERSION`.
 - The checks: root owns each file and each parent directory, and the group and the others can not write them; else
   the service does not run the file and logs the reason. A timeout (30 s), no wait of the agent.
-- The first events: `connected`, `disconnected`, `exit-changed`, `addresses-changed`. Later events only with a new
-  version of the JSON. Question 441.
+- The events: `start`, `connected`, `disconnected`, `addresses-changed`, `routes-changed`, `exit-changed`. Later
+  events only with a new version of the JSON. Question 441.
+- As built, with the fixes of SR-2026-12-10: the checks go up the real path of a linked directory (S-245); the
+  service checks the values of the agent before a hook runs (names as DNS labels, addresses, at most 1 MiB of
+  `routing.json`, no link at its name, no FIFO; S-247), logs a file with another name once (S-250), and the event
+  has `exit.firewall_mode` (S-248). `magrathea gateway rules` writes the table `inet magrathea_host`, because the
+  keeper owns `inet magrathea` in each mode (S-246).
 - The network can not start, name, change or send a hook.
 
 ## 7. Not in 0.41
@@ -89,10 +96,10 @@ launchd: after Linux).
 
 - Unit tests of `internal/gateway`: the script of `protect` (no accept, no NAT, all drops), the drop of S-243 only
   with the marker, the parser of the ruleset (base chains of other tables with the policy drop).
-- VM tests: `gateway-exit` with a host firewall that drops the forwarding (the status names the chain), with
-  `protect` and the rules of the host admin (the traffic passes, the site block stays), and a second LAN interface
-  (S-243: no forwarding between the LANs). A VM test `hooks`: the events, the JSON, a file that the group can write
-  (not run).
+- VM tests: `gateway-exit` with a host firewall that drops the forwarding (the status has only the code; the log
+  and `gateway check` name the chain), a second LAN interface (S-243: no forwarding between the LANs), and the hooks
+  (the events, the JSON, a file that the group can write: not run). As built, no VM test runs `protect` or `off`
+  with the rules of a host admin (E-05 of SR-2026-12-10: the unit tests cover the scripts).
 
 ## 9. The release
 

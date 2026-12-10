@@ -1862,6 +1862,8 @@ built (E-03); the modes `protect` and `off` run in no VM test with a ruleset of 
 - [ ] S-256 (low, P-I, A1): the marker "Magrathea turned the forwarding on" is only in the table and in the memory
   of the keeper; a flush of the ruleset while `magrathea nebula` does not run loses it, and the drop of S-243 does
   not come back. Fix: keep the markers also in a file of the runtime directory. Tests: a flush and a new keeper.
+  Backlog (§6, low; the decision of the agent, SR-2026-12-10): a new state file of the keeper; not small enough for
+  0.41 after the round.
 - [x] S-257 (low, P-A): the DNS forwarder of the mode full takes the first answer of any server, also SERVFAIL or
   REFUSED of a fast second server, over a good answer of the first server 300 ms later. Fix: keep an error answer as
   the fallback and wait for a good answer until the budget ends. Tests: server 1 answers late, server 2 SERVFAIL at
@@ -1879,4 +1881,6 @@ built (E-03); the modes `protect` and `off` run in no VM test with a ruleset of 
 - [ ] S-260 (low, P-SC): `release publish` uploads `dist/<tag>/` without a check that it is the signed release of
   the commit of the tag. Fix: compare the commit of the tag with the commit in the files of `dist/<tag>/` and
   verify the signatures before the upload. Tests: the check `release-tool`.
+  Backlog (§6, low; the decision of the agent, SR-2026-12-10): a change of the release flow that only the owner
+  runs; the files have valid signatures, so a wrong upload is visible.
 
