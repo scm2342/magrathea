@@ -1752,3 +1752,17 @@ ADR-0076 and ADR-0077 is a decision of the owner.
   (the unit tests through the API cover them); no full `check` since the last round (it runs before the release);
   `main` not gofmt-clean (fixed in the round); ADR-0073, 0076 and 0077 are still "Proposed" (the owner decides);
   the GUI token stays readable for the review time; the flag name `-tun` in `90-magrathea.conf`.
+
+## A finding outside a round (2026-12-10; question 437)
+
+The owner asked whether the firewall rules of an exit node conflict with a firewall of the host (plan 54). The
+check of `internal/gateway` found:
+
+- [ ] S-243 (low, P-I, A1 on a network of the host): when the keeper turns on the forwarding of a gateway or an exit
+  node (it was off), the host also forwards between its other interfaces: the chain `forward` of Magrathea only
+  decides the traffic of the overlay interface, and its policy is `accept`. A host with two networks and without its
+  own forward rules then routes between them. Rating: low (the attacker must be on a network of the host and send
+  through it; a host firewall with a forward policy `drop` stops it). Fix (question 437, release 0.41, plan 54 §5):
+  with the marker, a drop of the other forwarded traffic; a flag for the old behavior (Docker, libvirt and LXD
+  need it when they start later); a warning when the drop counter increases. Tests: the script with and without
+  the marker; the VM test `gateway-exit` with a second LAN.

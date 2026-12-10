@@ -46,8 +46,8 @@ This directory keeps ideas that we possibly examine at a later time. An idea is 
 | [IDEA-0040](0040-configurable-approvals-by-risk-class.md) | Configurable approvals for each risk class, as a ratchet | Promoted to plan 50 / ADR-0079 | ADR-0035, ADR-0074, ADR-0002 |
 | [IDEA-0041](0041-a-root-of-k-of-n-persons.md) | A root of k of n persons: shares of the root key, or k of n root keys | New | ADR-0044, ADR-0035, ADR-0079 |
 | [IDEA-0042](0042-host-settings-at-the-installation.md) | Local host settings with a reported hash, for transparency (no code from the network) | New | ADR-0014, ADR-0002 |
-| [IDEA-0043](0043-the-firewall-mode-of-a-host.md) | The firewall mode of a host: Magrathea writes the rules (default), or the host admin does | New | ADR-0027, ADR-0002, ADR-0014 |
-| [IDEA-0044](0044-local-hooks-of-the-agent.md) | Local hooks of the agent at events (only local files of root) | New | ADR-0014 |
+| [IDEA-0043](0043-the-firewall-mode-of-a-host.md) | The firewall mode of a host: Magrathea writes the rules (default), or the host admin does | Promoted to plan 54 | ADR-0027, ADR-0002, ADR-0014 |
+| [IDEA-0044](0044-local-hooks-of-the-agent.md) | Local hooks of the agent at events (only local files of root) | Promoted to plan 54 | ADR-0014 |
 
 ## Rules (ADR-0031)
 

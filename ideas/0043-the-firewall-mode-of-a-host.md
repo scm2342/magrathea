@@ -1,6 +1,6 @@
 # IDEA-0043: The firewall mode of a host: Magrathea writes the rules, or the host admin does
 
-- Status: New
+- Status: Promoted to plan 54 (draft for release 0.41)
 - Date: 2026-12-10
 - Related ADRs: ADR-0027 (the gateway: no new connections from the site into the overlay), ADR-0002 (the secure
   default; the admin can select the other option), ADR-0014 (the reported mode is a statement of the device)

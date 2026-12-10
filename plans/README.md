@@ -56,6 +56,7 @@ Magrathea runs on the lighthouses. Thus, it has the same resilience as Nebula.
 | [50-approval-requirements.md](50-approval-requirements.md) | Approval requirements for each risk class, as a ratchet: the way up at once, the way down after 72 hours with a cancel by each admin (IDEA-0040, ADR-0079) |
 | [51-macos.md](51-macos.md) | macOS in release 0.39: the agent socket, the paths, Nebula as root, DNS with `/etc/resolver`, launchd, the tray and the keys after the `purego` spike, the Homebrew tap |
 | [52-windows.md](52-windows.md) | Windows (Phase 8c, no release yet): the agent socket and the SID of the peer, the services, wintun, DNS with the NRPT, the tray, the zip and Scoop; the test VMs from an image that Nix makes from the ISO of the owner |
+| [54-host-integration.md](54-host-integration.md) | Host integration (draft for 0.41): the firewall mode of a host, the diagnosis of a drop of another firewall, the forwarding of the other interfaces (S-243), local hooks |
 | [29-frontends-on-more-devices.md](29-frontends-on-more-devices.md) | Frontends on more devices (Phase 6, releases 0.11 and later): the local web GUI, passkeys, Android admin functions, debug mode |
 
 Decisions are in [`../adr/`](../adr/README.md). Ideas for a later time are in [`../ideas/`](../ideas/README.md).

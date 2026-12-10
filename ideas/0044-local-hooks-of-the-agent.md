@@ -1,6 +1,6 @@
 # IDEA-0044: Local hooks of the agent
 
-- Status: New
+- Status: Promoted to plan 54 (draft for release 0.41)
 - Date: 2026-12-10
 - Related ADRs: ADR-0014 (the hooks are a function of the host, not a control of the network)
 
@@ -41,8 +41,8 @@ systemd unit with a timer or a watch of the interface.
 
 ## Notes
 
-- The hooks run as root (the agent is root on Linux). The checks of the owner and of the modes are the security;
-  test them as the checks of the signer files.
+- The agent runs as the user `magrathea` (no root): the hooks run in a separate service as root (plan 54 §6).
+  The checks of the owner and of the modes are the security; test them as the checks of the signer files.
 - A slow or failing hook must not stop the agent or the connection: a timeout, and no wait for the result, except
   for a hook that the admin marks as required before the connect (option; risk: no connection).
 - The events must be stable: they are an interface for admins (a change is a breaking change).

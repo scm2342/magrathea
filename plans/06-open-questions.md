@@ -1553,3 +1553,24 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      started the service from the old unit during the switch. **Recommendation:** reproduce it in the VM test
      `upgrade` (a check that the running agent has the version of the new system after the switch: the agent
      reports a build ID in its status); then fix the module (for example `restartTriggers` with the package).
+437. The forwarding of the other interfaces (54 §5, S-243 of plan 30): when Magrathea turns on the forwarding of a
+     gateway or an exit node, the host also forwards between its other interfaces. A drop of that traffic is
+     secure, but stops Docker, libvirt or LXD when they start later on the same host (the drop of Magrathea wins).
+     **Recommendation:** release 0.41: the drop only when Magrathea turned the forwarding on, a flag of
+     `magrathea nebula` for the old behavior, a warning in the status when the drop counter increases, and a note
+     in the documentation of gateways and exit nodes. Not in a patch release (a change of the behavior).
+438. The firewall modes of a host (54 §3, IDEA-0043): **Recommendation:** two modes, `managed` (default, as now) and
+     `protect` (Magrathea writes only the drops that protect: the site block, the input limit, the kill switch; the
+     host admin writes the accept, the NAT and the forwarding), a flag of `magrathea nebula` that only root
+     changes, and `magrathea gateway rules` to show the rules. No mode without rules of Magrathea in 0.41
+     (ADR-0002).
+439. The firewall mode in the frontends (54 §3): **Recommendation:** the agent reports the mode; the device views
+     of all frontends show it when it is not `managed`. The network can not change it.
+440. The diagnosis of a drop of another table (54 §4): **Recommendation:** the keeper reads the ruleset and the
+     status names a base chain of another table with the policy `drop` on a hook that the routes or the exit node
+     need; a warning of the device in all frontends. In both modes.
+441. The local hooks (54 §6, IDEA-0044): **Recommendation:** a separate service `magrathea hooks` (root, off by
+     default) that watches the agent and runs `/etc/magrathea/hooks.d/*` with the event in `argv[1]` and as JSON
+     on stdin; only files that root owns in directories that root owns and that nobody else can write; a timeout of
+     30 s; the events `connected`, `disconnected`, `exit-changed`, `addresses-changed`. The agent stays without
+     privileges.
