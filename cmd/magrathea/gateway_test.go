@@ -42,4 +42,12 @@ func TestGatewayRules(t *testing.T) {
 	if code, _, errs := run("gateway", "rules", "-agent-dir", dir); code != 1 || !strings.Contains(errs, "not a gateway") {
 		t.Errorf("no routes: %d %q", code, errs)
 	}
+	// S-248: a device with the kill switch gets the rules of the kill switch (for the mode off).
+	ks := &gateway.File{Dev: "mg0", FullTunnel: &gateway.FullTunnel{Exit: "home", IP4: "10.87.0.1", KillSwitch: true}}
+	if err := os.WriteFile(path, ks.Marshal(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if code, out, errs := run("gateway", "rules", "-agent-dir", dir); code != 0 || !strings.Contains(out, "chain output") {
+		t.Errorf("the kill switch: %d %q %q", code, out, errs)
+	}
 }

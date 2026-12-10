@@ -4,9 +4,11 @@ import (
 	"context"
 	"flag"
 	"fmt"
-	"github.com/scm2342/magrathea/internal/devclient"
 	"strings"
 	"time"
+
+	"github.com/scm2342/magrathea/internal/devclient"
+	"github.com/scm2342/magrathea/internal/gateway"
 
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 )
@@ -61,6 +63,17 @@ func exitMain(fs *flag.FlagSet, x cmdIO) func() int {
 	}
 }
 
+// killSwitchText is the kill switch in the status; with the firewall mode off Magrathea does not enforce it (S-248).
+func killSwitchText(on bool, firewallMode string) string {
+	switch {
+	case !on:
+		return ""
+	case firewallMode == gateway.ModeOff:
+		return "kill switch not enforced by Magrathea (firewall mode off: the host admin enforces it)"
+	}
+	return "kill switch on"
+}
+
 // exitLines describes the exit node of the device (also `magrathea status`).
 func exitLines(e *localv1.LocalExit) []string {
 	if e.GetMode() == "" || e.GetMode() == "off" && len(e.GetExitNodes()) == 0 {
@@ -81,8 +94,8 @@ func exitLines(e *localv1.LocalExit) []string {
 		sel = "default"
 	}
 	opts := []string{"mode " + e.GetMode(), "selection " + sel}
-	if e.GetKillSwitch() {
-		opts = append(opts, "kill switch on")
+	if k := killSwitchText(e.GetKillSwitch(), e.GetFirewallMode()); k != "" {
+		opts = append(opts, k)
 	}
 	if e.GetBlockLocalNetwork() {
 		opts = append(opts, "local network through the exit node")

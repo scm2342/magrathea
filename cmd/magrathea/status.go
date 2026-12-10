@@ -6,9 +6,6 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
-	"github.com/scm2342/magrathea/internal/agent"
-	"github.com/scm2342/magrathea/internal/devclient"
 	"io"
 	"maps"
 	"net"
@@ -18,6 +15,10 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
+	"github.com/scm2342/magrathea/internal/agent"
+	"github.com/scm2342/magrathea/internal/devclient"
 
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
@@ -204,8 +205,8 @@ func statusMain(fs *flag.FlagSet, x cmdIO) func() int {
 			if f, err := gateway.Parse(b); err == nil {
 				if ft := f.FullTunnel; ft != nil {
 					line := "Exit node:   " + ft.Exit + " (the full tunnel; magrathea exit shows the offer"
-					if ft.KillSwitch {
-						line += ", kill switch on"
+					if k := killSwitchText(ft.KillSwitch, hostFirewallMode()); k != "" {
+						line += ", " + k
 					}
 					fmt.Fprintln(stdout, line+")")
 				}
@@ -503,4 +504,17 @@ func socketDNSLine(d *localv1.LocalDNS) string {
 		return d.GetMode() + " (" + r + ")"
 	}
 	return d.GetMode()
+}
+
+// hostFirewallMode is the firewall mode in the status file of magrathea nebula ("" without one; S-248).
+func hostFirewallMode() string {
+	b, err := os.ReadFile(filepath.Join(filepath.Dir(defaultNebulaSocket), gateway.StatusFile))
+	if err != nil {
+		return ""
+	}
+	var s gateway.Status
+	if json.Unmarshal(b, &s) != nil {
+		return ""
+	}
+	return s.Mode
 }

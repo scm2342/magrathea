@@ -39,8 +39,9 @@ func gatewayRulesMain(fs *flag.FlagSet, x cmdIO) func() int {
 			fmt.Fprintln(x.stderr, "magrathea gateway rules:", err)
 			return 1
 		}
-		if len(f.Routes) == 0 && !f.Exit {
-			fmt.Fprintln(x.stderr, "magrathea gateway rules: this host is not a gateway or an exit node (no routes)")
+		if len(f.Routes) == 0 && !f.Exit && (f.FullTunnel == nil || !f.FullTunnel.KillSwitch) {
+			fmt.Fprintln(x.stderr, "magrathea gateway rules: this host is not a gateway or an exit node, and has no kill "+
+				"switch (no rules)")
 			return 1
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)

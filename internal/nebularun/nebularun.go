@@ -50,9 +50,10 @@ func Setup(fs *flag.FlagSet, build string) func() int {
 	forwardOther := fs.Bool("forward-other", false, "a gateway or an exit node: when Magrathea turns on the IP "+
 		"forwarding, also forward the traffic between the other interfaces of the host (for example for Docker, "+
 		"libvirt or LXD); default: only the traffic of the overlay")
-	firewall := fs.String("firewall", gateway.ModeManaged, "the firewall `mode` of a gateway or an exit node (Linux): managed "+
+	firewall := fs.String("firewall", gateway.ModeManaged, "the firewall `mode` of this host (Linux; a gateway, an exit node, the kill switch): managed "+
 		"(the table magrathea, the NAT and the forwarding), protect (only the rules that protect; the host admin sets "+
-		"the NAT and the forwarding) or off (no rules of Magrathea; the host admin sets all, also the protections)")
+		"the NAT and the forwarding) or off (no rules of Magrathea; the host admin sets all, also the protections and "+
+		"the kill switch)")
 	return func() int {
 		mode, err := gateway.ParseMode(*firewall)
 		if err != nil {

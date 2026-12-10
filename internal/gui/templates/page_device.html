@@ -49,6 +49,7 @@ agent does not contact the network.</p>
 <h2 id="h-exit">Exit node</h2>
 <p>In use: {{.InUse}}<br>Offered: {{join .Offered ", "}} <span class="dim">(mode {{.Mode}}, selection {{.Selection}})</span></p>
 {{if .KillSwitch}}<p>Kill switch on: no traffic outside the tunnel.</p>{{end}}
+{{if .KillSwitchNotEnforced}}<p class="warn">Kill switch not enforced by Magrathea: the firewall mode of this host is off; the host admin enforces it.</p>{{end}}
 <form method="post" action="{{base}}/exit" class="inline local">
   <label>Selection <select name="selection">{{$sel := .Selection}}{{range .Choices}}<option value="{{.}}"{{if eq . $sel}} selected{{end}}>{{.}}</option>{{end}}</select></label>
   <button type="submit">Select</button>

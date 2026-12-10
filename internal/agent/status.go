@@ -14,6 +14,7 @@ import (
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 	"github.com/scm2342/magrathea/internal/consent"
 	"github.com/scm2342/magrathea/internal/devfeature"
+	"github.com/scm2342/magrathea/internal/gateway"
 	"github.com/scm2342/magrathea/internal/hostdns"
 	"github.com/scm2342/magrathea/internal/nebulactl"
 	"github.com/scm2342/magrathea/internal/zone"
@@ -59,6 +60,9 @@ func (a *Agent) Status() *localv1.GetStatusResponse {
 	}
 	b := a.currentBundle()
 	out.Exit = exitStatus(b, a.exitSelection(b))
+	if m := a.hostFirewall().GetMode(); m != "" && m != gateway.ModeManaged {
+		out.Exit.FirewallMode = m // S-248: with off, Magrathea does not enforce the kill switch
+	}
 	out.CustomSettings = a.customSettings(b)
 	out.ManifestConfirmedMs = a.state.ManifestConfirmedMs
 	out.Updates = devfeature.Lacking(b)

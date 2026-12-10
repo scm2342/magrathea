@@ -1815,11 +1815,15 @@ built (E-03); the modes `protect` and `off` run in no VM test with a ruleset of 
   Done: `readRouting` (no link at the name, no FIFO, 1 MiB), `Event.check` (labels and canonical prefixes; else no
   hook runs), the output of a hook capped, `connect.WithReadMaxBytes` in `devclient`, `doc/admin/hooks.md`. Tests:
   `TestServiceRefusesUnsafeStatus`, `TestRoutingLimits`.
-- [ ] S-248 (medium, P-DOC, A2): the mode `off` also removes the kill switch chain of a device that uses an exit node,
+- [x] S-248 (medium, P-DOC, A2): the mode `off` also removes the kill switch chain of a device that uses an exit node,
   but `magrathea status`, `magrathea exit` and the event of a hook still say "kill switch on". Fix: the local status
   has the firewall mode (from the status file of the keeper); the CLI, the tray and the web GUI say "kill switch:
   not enforced by Magrathea (firewall mode off)"; the event has `firewall_mode`; the flag text and the docs say that
   the mode also applies to the kill switch of a device. Tests: the status output with the mode `off`.
+  Done: `LocalExit.firewall_mode`, `killSwitchText` (CLI status from the socket and from the files, `magrathea
+  exit`), the local web GUI, the event field `exit.firewall_mode`, `gateway rules` also for a kill switch, the flag
+  text, `doc/admin/routing.md`, `doc/admin/hooks.md`. Tests: `TestExitLinesFirewallOff`, `TestSnapshot`,
+  `TestGatewayRules`.
 - [ ] S-249 (medium, P-DOC): `doc/installation.md` says "No daemon runs as root", but `magrathea-hooks.service` runs
   as root (off by default). Fix: the page names the service as an exception and lists it with the units of
   `install`. Tests: none (docs).

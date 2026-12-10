@@ -84,7 +84,8 @@ step, `disconnected` comes first and `connected` last.
 }
 ```
 
-- `exit`: only when this device uses an exit node.
+- `exit`: only when this device uses an exit node. `firewall_mode` is there only when the firewall mode of this host
+  is not `managed`; with `off`, Magrathea does not enforce the kill switch: your rules do.
 - `gateway`: only when this host is a gateway (`routes`) or an exit node (`exit_node`). `nat: false` is a route with
   `-routed`. With the firewall mode `protect` or `off` (refer to
   [Routing](routing.md#the-firewall-of-a-gateway-or-an-exit-node)), these are the data for your own rules.

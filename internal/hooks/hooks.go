@@ -47,6 +47,9 @@ type Exit struct {
 	Name              string `json:"name"`
 	KillSwitch        bool   `json:"kill_switch"`
 	BlockLocalNetwork bool   `json:"block_local_network"`
+	// FirewallMode is the firewall mode of this host when it is not managed (S-248): with off, Magrathea does not
+	// enforce the kill switch.
+	FirewallMode string `json:"firewall_mode,omitempty"`
 }
 
 // Gateway is this host as a gateway or an exit node: the data of the rules of a host admin (question 442).
@@ -74,7 +77,8 @@ func snapshot(st *localv1.GetStatusResponse, rf *gateway.File, now time.Time) Ev
 		}
 	}
 	if x := st.GetExit(); x.GetActive() != "" {
-		e.Exit = &Exit{Name: x.GetActive(), KillSwitch: x.GetKillSwitch(), BlockLocalNetwork: x.GetBlockLocalNetwork()}
+		e.Exit = &Exit{Name: x.GetActive(), KillSwitch: x.GetKillSwitch(), BlockLocalNetwork: x.GetBlockLocalNetwork(),
+			FirewallMode: x.GetFirewallMode()}
 	}
 	if rf != nil {
 		e.Interface = rf.Dev
@@ -147,6 +151,11 @@ func (e *Event) check() error {
 	}
 	if e.Exit != nil && !labelRE.MatchString(e.Exit.Name) {
 		return fmt.Errorf("the exit node %q is not a DNS label", e.Exit.Name)
+	}
+	if e.Exit != nil && e.Exit.FirewallMode != "" {
+		if _, err := gateway.ParseMode(e.Exit.FirewallMode); err != nil {
+			return err
+		}
 	}
 	for _, a := range e.Addresses {
 		if p, err := netip.ParsePrefix(a); err != nil || p.String() != a {

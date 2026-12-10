@@ -5,14 +5,16 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/scm2342/magrathea/internal/admin"
-	"github.com/scm2342/magrathea/internal/devclient"
 	"html/template"
 	"io/fs"
 	"net/http"
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/scm2342/magrathea/internal/admin"
+	"github.com/scm2342/magrathea/internal/devclient"
+	"github.com/scm2342/magrathea/internal/gateway"
 
 	"connectrpc.com/connect"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
@@ -384,6 +386,7 @@ type exitView struct {
 	Offered                []string
 	Choices                []string // the selections that the user can make
 	KillSwitch             bool
+	KillSwitchNotEnforced  bool // S-248: the firewall mode off; the host admin enforces it
 }
 
 func (s *Server) devicePage(w http.ResponseWriter, r *http.Request) {
@@ -414,7 +417,8 @@ func (s *Server) renderDevice(w http.ResponseWriter, r *http.Request, forget *fo
 	}
 	if e := st.GetExit(); e != nil && (e.GetMode() != "off" || len(e.GetExitNodes()) > 0) {
 		v := &exitView{InUse: e.GetActive(), Mode: e.GetMode(), Selection: e.GetSelection(), Offered: e.GetExitNodes(),
-			KillSwitch: e.GetKillSwitch()}
+			KillSwitch:            e.GetKillSwitch() && e.GetFirewallMode() != gateway.ModeOff,
+			KillSwitchNotEnforced: e.GetKillSwitch() && e.GetFirewallMode() == gateway.ModeOff}
 		if v.InUse == "" {
 			v.InUse = "none: " + e.GetReason()
 		}

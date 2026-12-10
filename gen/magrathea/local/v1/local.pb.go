@@ -1485,8 +1485,11 @@ type LocalExit struct {
 	KillSwitch        bool                   `protobuf:"varint,5,opt,name=kill_switch,json=killSwitch,proto3" json:"kill_switch,omitempty"`
 	BlockLocalNetwork bool                   `protobuf:"varint,6,opt,name=block_local_network,json=blockLocalNetwork,proto3" json:"block_local_network,omitempty"`
 	Reason            string                 `protobuf:"bytes,7,opt,name=reason,proto3" json:"reason,omitempty"` // why no exit node is in use
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	// The firewall mode of the host when it is not managed (release 0.41, S-248): with off, Magrathea does not enforce
+	// the kill switch (the host admin does).
+	FirewallMode  string `protobuf:"bytes,8,opt,name=firewall_mode,json=firewallMode,proto3" json:"firewall_mode,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *LocalExit) Reset() {
@@ -1564,6 +1567,13 @@ func (x *LocalExit) GetBlockLocalNetwork() bool {
 func (x *LocalExit) GetReason() string {
 	if x != nil {
 		return x.Reason
+	}
+	return ""
+}
+
+func (x *LocalExit) GetFirewallMode() string {
+	if x != nil {
+		return x.FirewallMode
 	}
 	return ""
 }
@@ -3727,7 +3737,7 @@ const file_magrathea_local_v1_local_proto_rawDesc = "" +
 	"\x04peer\x18\x01 \x01(\tR\x04peer\x12\x10\n" +
 	"\x03all\x18\x02 \x01(\bR\x03all\"-\n" +
 	"\x13CloseTunnelResponse\x12\x16\n" +
-	"\x06closed\x18\x01 \x03(\tR\x06closed\"\xdd\x01\n" +
+	"\x06closed\x18\x01 \x03(\tR\x06closed\"\x82\x02\n" +
 	"\tLocalExit\x12\x12\n" +
 	"\x04mode\x18\x01 \x01(\tR\x04mode\x12\x1d\n" +
 	"\n" +
@@ -3737,7 +3747,8 @@ const file_magrathea_local_v1_local_proto_rawDesc = "" +
 	"\vkill_switch\x18\x05 \x01(\bR\n" +
 	"killSwitch\x12.\n" +
 	"\x13block_local_network\x18\x06 \x01(\bR\x11blockLocalNetwork\x12\x16\n" +
-	"\x06reason\x18\a \x01(\tR\x06reason\"\x12\n" +
+	"\x06reason\x18\a \x01(\tR\x06reason\x12#\n" +
+	"\rfirewall_mode\x18\b \x01(\tR\ffirewallMode\"\x12\n" +
 	"\x10GetStatusRequest\"}\n" +
 	"\x10LocalCertificate\x12\x12\n" +
 	"\x04kind\x18\x01 \x01(\tR\x04kind\x12\x1c\n" +

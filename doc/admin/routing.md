@@ -117,6 +117,9 @@ NixOS `services.magrathea.firewall.mode`.
 - `off` removes protections: without your rules, the hosts of the site can open connections into the overlay with
   the groups of the gateway, and the overlay can reach the other addresses of the host. Use it only when your own
   ruleset has the same rules. The frontends show `off` on the device as a warning.
+- The mode applies to each host, also to a device that only uses an exit node: with `off`, Magrathea does not
+  enforce the kill switch of the exit offer (the chain `output`). `magrathea status`, `magrathea exit` and the local
+  web GUI then say "kill switch not enforced by Magrathea"; your rules must drop the traffic outside the tunnel.
 - When the mode changes to `protect` or `off`, Magrathea turns the IP forwarding off again if it turned it on. Then
   you turn it on.
 - The policy of the network does not change: the Nebula firewall of the gateway still enforces it.

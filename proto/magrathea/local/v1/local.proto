@@ -221,6 +221,9 @@ message LocalExit {
   bool kill_switch = 5;
   bool block_local_network = 6;
   string reason = 7; // why no exit node is in use
+  // The firewall mode of the host when it is not managed (release 0.41, S-248): with off, Magrathea does not enforce
+  // the kill switch (the host admin does).
+  string firewall_mode = 8;
 }
 
 message GetStatusRequest {}

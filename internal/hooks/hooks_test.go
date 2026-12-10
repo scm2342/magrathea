@@ -49,6 +49,15 @@ func TestSnapshot(t *testing.T) {
 		g.Routes[1].NAT || g.Routes[1].Name != "lab" || g.ExitNode {
 		t.Fatalf("gateway %+v", g)
 	}
+	st := status(true, nil, "home")
+	st.Exit.FirewallMode = gateway.ModeOff
+	if e := snapshot(st, nil, now); e.Exit.FirewallMode != gateway.ModeOff || e.check() != nil {
+		t.Errorf("S-248: the firewall mode: %+v", e.Exit)
+	}
+	st.Exit.FirewallMode = "none"
+	if e := snapshot(st, nil, now); e.check() == nil {
+		t.Error("an unknown firewall mode passed")
+	}
 	if e := snapshot(status(false, nil, ""), &gateway.File{Dev: "mg0"}, now); e.Connected || e.Exit != nil ||
 		e.Gateway != nil || e.Interface != "mg0" {
 		t.Errorf("disconnected, no routes: %+v", e)
