@@ -384,8 +384,8 @@ func (a *Agent) retryGrantReports(ctx context.Context) {
 		err := proto.Unmarshal(raw, signed)
 		if err == nil {
 			err = a.sendGrantRecord(ctx, signed)
-			if err != nil && connect.CodeOf(err) == connect.CodeUnavailable {
-				return // no node: the next step
+			if err != nil && (retryable(ctx, err) || ctx.Err() != nil) {
+				return // no node (also a timeout of an address), or the agent stops: the next step
 			}
 			if err != nil {
 				a.log.Warn("grant: a node refused a withdrawal that waited; it is dropped", "error", err)

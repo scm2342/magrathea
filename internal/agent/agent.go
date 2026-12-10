@@ -176,6 +176,7 @@ type Agent struct {
 	unsafeTry     time.Time               // the last renewal for the unsafe networks of a gateway (plans/24)
 	dnsCh         chan struct{}           // a new dns.json
 	lastNode      atomic.Value            // string: the server node of the last successful API call (plans/23)
+	lastBase      atomic.Value            // answeredBase: the address of the last successful API call and its time
 	keysErr       error                   // ADR-0062: the credentials of the unit can not be read
 	oldVoters     sync.Map                // node ID -> time.Time: a node that served an older manifest as an old voter (ADR-0063)
 	testTargets   func([]target) []target // tests: changes the targets
