@@ -69,7 +69,7 @@ This page tells how Magrathea works and gives the terms that the other pages use
 - **Roles**: `owner` (all, also the roles of users), `admin` (all except the roles), `approver` (approve a new
   device of a user that has no groups; also confirm a new OIDC device), `viewer` (read),
   `monitor` (only the telemetry of the server nodes), `debugger` (the queries of the debug sessions that the users
-  of devices turn on). A user without a role manages only the own devices.
+  of devices turn on; only an owner gives it). A user without a role manages only the own devices.
 - **Session**: `magrathea login` (password and TOTP code, a recovery code, or a passkey) starts a session for 12
   hours, for one device and one operating-system user.
 - **Review**: before a change applies, Magrathea shows its effects and its **risk class**: low, medium, high or
@@ -89,3 +89,25 @@ This page tells how Magrathea works and gives the terms that the other pages use
   only through a document. Refer to [The network configuration as a document](admin/config.md).
 
 Refer to [Changes and audit](admin/changes.md) for the details.
+
+## Network services and access
+
+- **Voter**: a server node that takes part in the decisions of the cluster (Raft). The **quorum** is more than half
+  of the voters. Refer to [Server nodes](admin/server-nodes.md#voters).
+- **Feature gate**: a new function operates only when all active server nodes have it. A **device feature** also
+  needs the new agent on the devices. Refer to [Server nodes](admin/server-nodes.md#upgrade).
+- **Subnet gateway**: a device or a server node that makes a site network (for example the office LAN) reachable
+  through the overlay. Refer to [Routing](admin/routing.md#subnet-gateways).
+- **Exit node**: a device or a server node that sends the internet traffic of other devices. Refer to
+  [Routing](admin/routing.md#exit-nodes).
+- **Kill switch**: it blocks the traffic outside the tunnel. On Linux it comes with an exit node
+  ([Routing](admin/routing.md#exit-nodes)); on Android it is a setting of the system
+  ([Devices](admin/devices.md#the-kill-switch-of-android)).
+- **IdP**: an OIDC identity provider of your organization. A user can log in and join with an account of the IdP.
+  Refer to [Users](admin/users.md#identity-providers-oidc).
+- **Edge**: the optional public web server of an organization. It has the discovery, the join links, the redirect of
+  the IdP and SCIM. It keeps no secret of a network. Refer to [The edge](admin/edge.md).
+- **Invitation without a token**: a link or QR code that is not a secret. The device joins through the IdP or an
+  access request. Refer to [Devices](admin/devices.md#invitations-without-a-token).
+- **Debug mode**: the user of a device lets a user with the role `debugger` read diagnostic data of the device, for a
+  limited time. Refer to [The debug mode](admin/debug.md).
