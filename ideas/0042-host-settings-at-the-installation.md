@@ -1,48 +1,45 @@
-# IDEA-0042: Host settings at the installation, with a hash and an approval
+# IDEA-0042: Local host settings with a reported hash, for transparency
 
 - Status: New
 - Date: 2026-12-10
 - Related ADRs: ADR-0014 (security does not depend on the client: the hash is a statement of the device, not a
-  control), ADR-0002 (a change of the host firewall can lock out the device; the secure default), ADR-0077 (consent
-  documents and grants: a similar flow of a document, a review and an approval), ADR-0079 (the approvals of a risk
-  class)
+  control), ADR-0002 (a host firewall can lock out the device)
 
 ## Idea
 
-An admin can give settings of the host to a device at the installation: for example firewall rules of the host
-(nftables) and systemd settings (units to enable or disable, drop-in files). The settings are a script or a
-declarative file in the network configuration (plan 43), for a profile or a group of devices.
+The admin of a host (root on the machine) keeps settings of the host in local files: for example firewall rules
+(nftables) and systemd drop-in files. Magrathea is not a code executor: the network never sends code or settings
+to a host (the owner, 2026-12-10).
 
-- At the first start, the agent applies the settings and records the hash of the applied file.
-- The agent reports the hash. The server nodes compare it with the hash of the approved file. A different hash
-  (a local change) shows a warning in all frontends, and the admin can see the difference.
-- Two approvals are always necessary, for the first settings and for each change (the owner, 2026-12-10):
-  - the admins of Magrathea: a change of the network configuration, through the approvals (plan 50);
-  - the admin of the host (root on the machine): the agent shows the settings and their difference, and applies
-    them only after a local confirmation as root (for example `sudo magrathea host-settings accept`). A user of the
-    device without root can not accept them.
-- The agent never applies settings that only one of the two approved.
+- Root puts the files on the machine and starts the agent with a flag that names them, for example
+  `magrathea agent -host-files /etc/magrathea/host.d/firewall.nft,/etc/magrathea/host.d/units.conf`.
+- The agent computes the hash of each file at the start and after each change, and reports the names and the
+  hashes. The frontends show them for each device: the admins of the network see which settings a host has.
+- The host applies the files, not Magrathea: a systemd unit, nftables, or the configuration of NixOS.
+- No approval: the files are the decision of the host admin. The hash is only for transparency.
+
+Options for later:
+
+- A hook: when the settings must start after the overlay interface exists (for example rules for `nebula1`), the
+  agent runs one local file after the start of Nebula, as the dispatcher of NetworkManager. Only a file that root
+  owns, in a directory that root owns, and that the group and the others can not write. The network can not start,
+  change or name the hook.
+- An expected hash for a group: a device with another hash shows a warning. Only a warning, not a block.
 
 ## Reason
 
-Admins often need the same host settings on all devices of a group: a host firewall, a disabled service, a
-setting of the time sync. Now they use other tools for this, or a script by hand. With the idea, the installation
-gives a device that is complete and that agrees with an approved state. The hash shows local changes.
+Admins of a network want to know the host settings of the devices (for example: has each server of the group a
+host firewall?). Now they ask the host admins, or they use other tools. With the idea, the frontends show it, and
+a local change is visible.
 
 ## Notes
 
-- ADR-0014: the hash comes from the device. A compromised device can report the approved hash. The hash finds
-  mistakes and changes by the user, not an attacker on the device. The documentation must say this.
-- Risk: a script runs as root on each device of the group. A compromised admin account, or a compromised server
-  node, could run code on all devices. Thus: a declarative format (only firewall rules and systemd settings) is
-  safer than a script; the approval of a second admin, or of the root, for each change. The approval of the host
-  admin limits the risk: a compromised network alone can not change a host.
-- ADR-0002: a wrong firewall rule can stop the access to the device and to the overlay. The agent must keep its
-  own rules (Nebula, the agent socket) and must roll back when the device can not reach the network after the
-  change (as `nixos-rebuild test`).
-- Platforms: Linux (nftables, systemd) first. macOS (pf, launchd), Android (no host settings) and Windows are
-  different. The format must name the platform.
-- NixOS: the host settings are in the configuration of the system. The agent must not change them; it can only
-  report the hash.
-- Open: is this a function of Magrathea, or of a configuration management tool (Ansible, NixOS) with the
-  Magrathea groups as an inventory? The second option keeps Magrathea smaller.
+- ADR-0014: the hash comes from the device. A compromised host can report any hash. The hash shows mistakes and
+  changes by the host admin, not an attacker on the host. The documentation must say this.
+- The flag (not a setting of the network) keeps the decision with root: only root can change the unit of the agent.
+- The hook (option) runs as root. The checks of the owner and of the modes must include each parent directory.
+  ADR-0002: a wrong firewall rule can stop the access to the overlay; the host admin is responsible, and the
+  documentation must show a safe example (the rules of Nebula stay open).
+- Privacy: the names of the files can tell about the host. The agent reports only the files of the flag.
+- Platforms: Linux first; macOS (pf, launchd) is similar; Android has no host settings. NixOS: the files come from
+  the configuration of the system; the module can give the flag.
