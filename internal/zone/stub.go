@@ -146,35 +146,74 @@ func (s *Stub) Run(ctx context.Context, load func() *File, port int, interval ti
 	}
 }
 
-// forwardTimeout is the time for one DNS server.
-const forwardTimeout = 2 * time.Second
+// The times of Forward (the owner, 2026-12-10: on a tunnel with packet loss, one lost packet cost 2 s, and two lost
+// packets gave SERVFAIL): a server gets the query again after forwardRetry; the next server starts forwardStagger
+// after the one before it; the first answer wins; after forwardBudget: SERVFAIL.
+const (
+	forwardRetry   = 700 * time.Millisecond
+	forwardStagger = 300 * time.Millisecond
+	forwardBudget  = 3 * time.Second
+)
 
-// Forward sends the query to the servers in order (UDP; TCP when the answer is truncated, or when the client used
-// TCP), and returns the first answer, or SERVFAIL.
+// Forward sends the query to the servers (UDP; TCP when the answer is truncated, or when the client used TCP), and
+// returns the first answer, or SERVFAIL. The first server starts at once and the others a little later, so the first
+// server answers when it can; a server that did not answer gets the query again.
 func Forward(req *dns.Msg, servers []string, udp bool) *dns.Msg {
-	for _, srv := range servers {
+	ctx, cancel := context.WithTimeout(context.Background(), forwardBudget)
+	defer cancel()
+	answers := make(chan *dns.Msg, len(servers))
+	for i, srv := range servers {
 		addr := srv
 		if _, _, err := net.SplitHostPort(srv); err != nil {
 			addr = net.JoinHostPort(srv, "53") // an address without a port (tests give one)
 		}
-		c := &dns.Client{Net: "udp", Timeout: forwardTimeout}
-		if !udp {
-			c.Net = "tcp"
-		}
-		r, _, err := c.Exchange(req, addr)
-		if err == nil && r.Truncated && udp {
-			c.Net = "tcp"
-			if rt, _, err2 := c.Exchange(req, addr); err2 == nil {
-				r = rt
+		go func(delay time.Duration) {
+			select {
+			case <-ctx.Done():
+				return
+			case <-time.After(delay):
 			}
-		}
-		if err == nil && r != nil {
-			return r
+			for ctx.Err() == nil {
+				next := time.Now().Add(forwardRetry)
+				if r := exchange(ctx, req, addr, udp, forwardRetry); r != nil {
+					answers <- r
+					return
+				}
+				select { // a fast error (for example ICMP unreachable) waits for the next try
+				case <-ctx.Done():
+					return
+				case <-time.After(time.Until(next)):
+				}
+			}
+		}(time.Duration(i) * forwardStagger)
+	}
+	select {
+	case r := <-answers:
+		return r
+	case <-ctx.Done():
+		m := new(dns.Msg)
+		m.SetRcode(req, dns.RcodeServerFailure)
+		return m
+	}
+}
+
+// exchange is one try at one server: UDP, then TCP for a truncated answer (or TCP when the client used it).
+func exchange(ctx context.Context, req *dns.Msg, addr string, udp bool, timeout time.Duration) *dns.Msg {
+	c := &dns.Client{Net: "udp", Timeout: timeout}
+	if !udp {
+		c.Net, c.Timeout = "tcp", forwardBudget
+	}
+	r, _, err := c.ExchangeContext(ctx, req, addr)
+	if err == nil && r.Truncated && udp {
+		c.Net, c.Timeout = "tcp", forwardBudget
+		if rt, _, err2 := c.ExchangeContext(ctx, req, addr); err2 == nil {
+			r = rt
 		}
 	}
-	m := new(dns.Msg)
-	m.SetRcode(req, dns.RcodeServerFailure)
-	return m
+	if err != nil || r == nil {
+		return nil
+	}
+	return r
 }
 
 // maxCNAME is the length limit of a CNAME chain in the zone.

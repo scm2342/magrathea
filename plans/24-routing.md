@@ -221,7 +221,9 @@ The rules come from 10 (client settings and user overrides) and ADR-0017. Decisi
   selection of 0.7 in `agent.json` moves to `overrides.json`.
 - 0.8c: the DNS mode `full` (the forwarder in the stub resolver, resolved with `~.`), the search domains. Done: the
   stub resolver sends the names outside the zone to the servers in order (UDP, TCP for a truncated answer;
-  SERVFAIL when no server answers); a server that is an address of the stub itself is ignored; without servers,
+  SERVFAIL when no server answers; release 0.40.1: the query goes again to a server after 0.7 s, the next server
+  starts 0.3 s after the one before it, the first answer wins, SERVFAIL after 3 s); a server that is an address of
+  the stub itself is ignored; without servers,
   the device stays in the mode `split` with the reason; in `split`, a search domain outside the zone is ignored (it
   would go to the stub resolver and fail). The polkit rule needs no new action (`~.` is a domain).
 - 0.8d: the posture report, "custom settings" in the device list and the TUI, the MCP tools. Done: the agent sends
