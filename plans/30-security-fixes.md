@@ -1832,17 +1832,22 @@ built (E-03); the modes `protect` and `off` run in no VM test with a ruleset of 
   not run; a file with another name (for example `10-firewall.sh`) is skipped without a log line. Fix: the service
   logs each skipped name once. Tests: a file with a dot: one log line.
   Done: `Runner.hooks` logs each skipped name once. Tests: `TestRunnerLogsSkippedName`.
-- [ ] S-251 (low, P-DOC): `magrathea change rebase` does not ask and ignores `-yes` (it only proposes; the approval
+- [x] S-251 (low, P-DOC): `magrathea change rebase` does not ask and ignores `-yes` (it only proposes; the approval
   asks), but the docs, the flag text, the CHANGELOG and question 431 say that it is refused without a terminal; it
   ends with 0 for a proposal. Fix: the texts say that `rebase` makes a proposal without a question; it ends with
   the exit code 3. Tests: the exit code.
-- [ ] S-252 (low, P-DOC): the exit codes of `doc/admin/changes.md` are wrong for `admin unmanaged add|renew` and
+  Done: the texts (`doc/admin/changes.md`, the flag text, the CHANGELOG, question 431): `rebase` and `config
+  propose` make a proposal without a question and end with 0 (scripts and CI expect 0 for a made proposal).
+- [x] S-252 (low, P-DOC): the exit codes of `doc/admin/changes.md` are wrong for `admin unmanaged add|renew` and
   `config propose` (0 for a proposal), and for a proposal that waits for the passkey of its author (1). Fix: these
   end with 3; the page says that 0 is also a change set whose manifest waits for the signatures of the voters. Tests:
   the exit codes.
-- [ ] S-253 (low, P-OPS): `magrathea consent backup-key attest` submits its change set without the review and
+  Done: `appliedTo` (the passkey proposal: 3), `proposedOrErr` (3), `doc/admin/changes.md` (the manifest that
+  waits: 0; `config propose`: 0, as S-251). Tests: `TestProposedExitCode`.
+- [x] S-253 (low, P-OPS): `magrathea consent backup-key attest` submits its change set without the review and
   without the question of the other admin commands. Fix: the same reviewer (`-yes`). Tests: refused without a
   terminal and without `-yes`.
+  Done: `consent backup-key attest -yes` and the reviewer. Tests: `TestBackupKeyAttestReview`.
 - [x] S-254 (low, P-OPS): the package scripts do not restart `magrathea-hooks.service` at an update (the old binary
   runs on as root) and do not stop it at a removal; the update table of `doc/installation.md` does not name it. Fix:
   `postinstall.sh` restarts it when it runs, `preremove.sh` disables and stops it, the docs name it. Tests: the

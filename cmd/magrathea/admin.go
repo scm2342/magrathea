@@ -582,6 +582,12 @@ func appliedTo(stdout io.Writer) func(rev uint64, err error) error {
 				"  magrathea change show %s; magrathea change approve %s\n", pe.ID, pe.Needs(), pe.ID, pe.ID)
 			return nil
 		}
+		var pk *admin.PasskeyProposedError
+		if errors.As(err, &pk) { // S-252: it waits as a proposal for the approval of the author in the web GUI
+			proposedOut.Store(stdout, true)
+			fmt.Fprintf(stdout, "Proposed: %s\n", textsafe.Clean(pk.Error()))
+			return nil
+		}
 		var se *admin.SigningError
 		if errors.As(err, &se) {
 			fmt.Fprintf(stdout, "Approved: change set %s. Its cluster manifest waits for the signatures of the voter "+

@@ -18,10 +18,15 @@ Before a change applies, each frontend shows the review: the risk class, the eff
 terminal, the CLI asks for a confirmation on stderr: type `y` or `yes`. `-yes` (for example
 `magrathea admin -yes …`) skips the question, but the review is still shown. Without a terminal (a script or a
 pipe) and without `-yes`, the CLI refuses the change or the approval: nothing changes. A script gives `-yes`
-(`magrathea admin -yes …`, `magrathea change -yes approve|rebase|rollback …`).
+(`magrathea admin -yes …`, `magrathea change -yes approve|rollback …`, `magrathea consent backup-key attest -yes
+…`). `magrathea change rebase` and `magrathea config propose` only make a proposal: they show the review and do not
+ask; the approval asks.
 
-The exit code of a CLI command that makes a change set: 0 when it applied, 3 when it became a proposal that waits
-for approvals (refer to "Four-eyes" below), 1 for an error, 2 for a wrong use of the command.
+The exit code of a CLI command that makes a change set: 0 when it applied (also when its cluster manifest waits for
+the signatures of the voter nodes: they sign it automatically), 3 when it became a proposal that waits for approvals
+(refer to "Four-eyes" below; also a proposal that waits for the passkey of its author in the web GUI), 1 for an
+error, 2 for a wrong use of the command. `change rebase` and `config propose` end with 0 when they made the
+proposal.
 
 ## Risk classes and approvals
 

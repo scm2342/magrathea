@@ -199,6 +199,17 @@ func TestProposedExitCode(t *testing.T) {
 	if takeProposed(&out) {
 		t.Error("the mark stays after it was taken")
 	}
+	// S-252 (SR-2026-12-10): a proposal that waits for the passkey of its author, and a proposal of admin unmanaged.
+	var pk bytes.Buffer
+	if err := appliedTo(&pk)(0, &admin.PasskeyProposedError{ID: "chg_3", Policy: "webauthn"}); err != nil ||
+		!strings.Contains(pk.String(), "chg_3") || !takeProposed(&pk) {
+		t.Errorf("passkey: %v %q", err, pk.String())
+	}
+	var um bytes.Buffer
+	if done, err := proposedOrErr(&admin.ProposedError{ID: "chg_4"}, "simon", "", "", &um); !done || err != nil ||
+		!takeProposed(&um) {
+		t.Errorf("unmanaged: %v %v %q", done, err, um.String())
+	}
 	var applied bytes.Buffer
 	if err := appliedTo(&applied)(7, nil); err != nil || takeProposed(&applied) {
 		t.Errorf("applied: %v", err)
@@ -215,5 +226,21 @@ func TestProposedExitCode(t *testing.T) {
 	if code := l.exec("magrathea", []string{"x"}, cmdIO{stdout: &o, stderr: &e}); code != proposedCode ||
 		!strings.Contains(o.String(), "the secret") {
 		t.Errorf("exit code %d, output %q %q", code, o.String(), e.String())
+	}
+}
+
+// TestBackupKeyAttestReview (S-253, SR-2026-12-10): consent backup-key attest has the review and the question of the
+// other admin commands: without a terminal and without -yes it is refused.
+func TestBackupKeyAttestReview(t *testing.T) {
+	c := &admin.Client{}
+	var out, errb bytes.Buffer
+	if code := consentBackupKey(c, cmdIO{stdout: &out, stderr: &errb}, []string{"attest"}); code != 2 {
+		t.Fatalf("usage: %d", code)
+	}
+	if c.Confirm == nil {
+		t.Fatal("no review")
+	}
+	if err := c.Confirm(nil); err == nil || !strings.Contains(err.Error(), "-yes") {
+		t.Errorf("no terminal, no -yes: %v", err)
 	}
 }

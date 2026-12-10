@@ -191,6 +191,7 @@ func unmanagedAdmin(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x c
 func proposedOrErr(err error, device, key, out string, stdout io.Writer) (bool, error) {
 	var pe *admin.ProposedError
 	if errors.As(err, &pe) {
+		proposedOut.Store(stdout, true) // S-252: the exit code 3
 		next := "magrathea admin unmanaged issue " + device
 		if key != "" {
 			next += " -key " + key

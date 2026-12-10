@@ -1531,8 +1531,9 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      stderr; a refusal names `-yes`. An admin change without a terminal and without `-yes` still applies in 0.40.1,
      with a note on stderr. **Decision (2026-12-10, the owner):** the recommendation. Open for 0.41: refuse such a
      change without `-yes`, and an exit code of its own for "proposed". **Scope (2026-12-10, the owner):** in 0.41.
-     Done (0.41): the CLI refuses an admin change, an approval, a rebase or a rollback without a terminal and without
-     `-yes` (`config manage|unmanage` got `-yes`); a proposal that waits for approvals ends with the exit code 3.
+     Done (0.41): the CLI refuses an admin change, an approval or a rollback without a terminal and without `-yes`
+     (`config manage|unmanage` and `consent backup-key attest` got `-yes`); a change that became a proposal that
+     waits for approvals ends with the exit code 3 (`change rebase` and `config propose` only propose: 0; S-251).
 432. ~~The notification of a debug session always on~~ (53): **Recommendation:** always on (security). **Decision
      (2026-12-10, the owner):** no; it stays a choice on the page Desktop.
 433. ~~A shape for the icon "disconnected"~~ (53): **Recommendation:** a slash in the icon. **Decision (2026-12-10, the

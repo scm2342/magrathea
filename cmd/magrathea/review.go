@@ -162,10 +162,14 @@ func consentBackupKey(c *admin.Client, x cmdIO, args []string) int {
 	fs.SetOutput(x.stderr)
 	recipient := fs.String("recipient", "", "attest: the age recipient (age1…)")
 	code := fs.String("code", "", "attest: the code that age -d printed")
+	yes := fs.Bool("yes", false, "attest without a question (the review is still shown)")
 	if len(args) == 0 || fs.Parse(args[1:]) != nil || fs.NArg() != 0 {
 		fmt.Fprint(x.stderr, consentUsage)
 		return 2
 	}
+	// S-253 (SR-2026-12-10): the review and the question of the other admin commands.
+	c.Confirm = reviewer(x.stdout, x.stderr, *yes, true)
+	c.ChangeStepUp = changeStepUp(x.stdout)
 	switch args[0] {
 	case "show":
 		st, err := c.BackupStatus(ctx)
