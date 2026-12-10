@@ -6,7 +6,9 @@ import (
 	"time"
 )
 
-// TestParseTime: documents at the limit parse fast (the server nodes parse documents of proposers).
+// TestParseTime: documents at the limit parse fast (the server nodes parse documents of proposers). The limit is
+// 10 s: alone the four documents take about 0.3 s, under the load of the full check up to 3 s (the check of 0.40.1,
+// 2026-12-10); a parser that is quadratic in the size takes minutes.
 func TestParseTime(t *testing.T) {
 	for name, doc := range map[string]string{
 		"deep":  "version: 1\nnetwork: h\npolicy: " + strings.Repeat("[", 200000) + strings.Repeat("]", 200000),
@@ -19,7 +21,7 @@ func TestParseTime(t *testing.T) {
 		}
 		start := time.Now()
 		_, err := Parse([]byte(doc))
-		if d := time.Since(start); d > 2*time.Second {
+		if d := time.Since(start); d > 10*time.Second {
 			t.Errorf("%s: %v (%v)", name, d, err)
 		}
 	}
