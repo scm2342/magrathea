@@ -1854,10 +1854,11 @@ built (E-03); the modes `protect` and `off` run in no VM test with a ruleset of 
   package VM tests.
   Done: `postinstall.sh` (`try-restart`), `preremove.sh` (`disable --now`), `doc/installation.md`. Tests: the
   package VM tests run with the final check.
-- [ ] S-255 (low, P-RES, A6): the address that answered last (0.40.1) comes before the order of ADR-0063, also when
+- [x] S-255 (low, P-RES, A6): the address that answered last (0.40.1) comes before the order of ADR-0063, also when
   its node is a recent old voter: the agent asks the old voter first again for about two minutes. Fix: no
   preference for the address of a recent old voter. Tests: two nodes, the old voter answered last: the other node
   comes first.
+  Done: `targets` skips the preference for the address of a recent old voter. Tests: `TestTargetsOldVoterNotFirst`.
 - [ ] S-256 (low, P-I, A1): the marker "Magrathea turned the forwarding on" is only in the table and in the memory
   of the keeper; a flush of the ruleset while `magrathea nebula` does not run loses it, and the drop of S-243 does
   not come back. Fix: keep the markers also in a file of the runtime directory. Tests: a flush and a new keeper.

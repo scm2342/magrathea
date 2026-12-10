@@ -435,7 +435,10 @@ func (a *Agent) targets() []target {
 			return 0
 		})
 	}
-	if base := a.recentBase(); base != "" {
+	// S-255 (SR-2026-12-10): not the address of a recent old voter (ADR-0063: the old voters last).
+	if base := a.recentBase(); base != "" && !slices.ContainsFunc(out, func(t target) bool {
+		return t.base == base && a.recentOldVoter(t.node)
+	}) {
 		slices.SortStableFunc(out, func(x, y target) int {
 			switch {
 			case x.base == base && y.base != base:

@@ -275,3 +275,38 @@ func TestTargetsOverlayDown(t *testing.T) {
 		t.Errorf("after a minute the overlay again: first %s", b)
 	}
 }
+
+// TestTargetsOldVoterNotFirst (S-255, SR-2026-12-10): the address that answered last does not come first when its
+// node is a recent old voter (ADR-0063: the old voters last); else the agent asks the old voter again for a minute.
+func TestTargetsOldVoterNotFirst(t *testing.T) {
+	k1, _, _ := sign.GenerateEd25519()
+	k2, _, _ := sign.GenerateEd25519()
+	pin := bytes.Repeat([]byte{1}, 32)
+	body, err := manifest.First(&signv1.Manifest{VersionFormat: 1, NetworkId: "net_x", Nodes: []*signv1.ManifestNode{
+		{Id: "nod_1", Name: "n1", Role: signv1.ManifestNode_ROLE_VOTER, ApiPubkey: k1.Public().Key, TlsSpkiHash: pin,
+			ApiEndpoints: []string{"https://n1.example:4242"}},
+		{Id: "nod_2", Name: "n2", Role: signv1.ManifestNode_ROLE_VOTER, ApiPubkey: k2.Public().Key, TlsSpkiHash: pin,
+			ApiEndpoints: []string{"https://n2.example:4242"}}}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	signed, err := sign.Sign(sign.PurposeManifest, body, k1, k2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	chain, err := manifest.New(signed, manifest.Fingerprint(signed))
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Unix(1_800_000_000, 0)
+	a := &Agent{chain: chain, gens: generation.Store{Base: t.TempDir()}, state: &State{NodeID: "nod_1", APIPort: 4242},
+		opt: Options{Now: func() time.Time { return now }}, nebula: &fakeTunnels{}}
+	a.answered("https://n1.example:4242")
+	if b := a.targets()[0].base; b != "https://n1.example:4242" {
+		t.Fatalf("the address that answered last: first %s", b)
+	}
+	a.oldVoters.Store("nod_1", now)
+	if b := a.targets()[0].base; b != "https://n2.example:4242" {
+		t.Errorf("the old voter answered last: first %s", b)
+	}
+}
