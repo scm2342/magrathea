@@ -1548,6 +1548,9 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      forwarder of the DNS mode full, or a probe) and show it in the status and the tray first; a fallback on loss only
      as a choice of the admin, off by default.
      **Decision (2026-12-10, the owner):** in 0.41: the measurement and the display (the recommendation).
+     **Changed (2026-12-10, the owner):** not in 0.41; back to the ideas (IDEA-0045). The method needed a decision:
+     Nebula 1.12 has no loss value and no probe in its `Control`; a probe with the test packets of Nebula needs the
+     first feature patch of Nebula (ADR-0040), and the forwarder of the DNS mode full measures only in that mode.
 436. ~~An agent that did not run the new binary after `nixos-rebuild switch`~~ (09; the owner, 2026-12-10): the unit
      `magrathea-agent.service` named the new binary, but the agent that ran (started one second before the new system)
      still had the old code, until `systemctl restart magrathea-agent`. A possible cause: `magrathea-agent.path`

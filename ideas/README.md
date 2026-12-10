@@ -48,6 +48,7 @@ This directory keeps ideas that we possibly examine at a later time. An idea is 
 | [IDEA-0042](0042-host-settings-at-the-installation.md) | Local host settings with a reported hash, for transparency (no code from the network) | New | ADR-0014, ADR-0002 |
 | [IDEA-0043](0043-the-firewall-mode-of-a-host.md) | The firewall mode of a host: Magrathea writes the rules (default), or the host admin does | Promoted to plan 54 | ADR-0027, ADR-0002, ADR-0014 |
 | [IDEA-0044](0044-local-hooks-of-the-agent.md) | Local hooks of the agent at events (only local files of root) | Promoted to plan 54 | ADR-0014 |
+| [IDEA-0045](0045-the-packet-loss-to-the-exit-node.md) | The packet loss to the exit node in the status and the tray (question 435) | New | ADR-0040, ADR-0002 |
 
 ## Rules (ADR-0031)
 

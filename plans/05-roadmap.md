@@ -468,8 +468,8 @@ Not public yet, for friends and other early users, but set up as a public projec
   433), the search in the documentation (question 434).
 - Release 0.41: plan 54, the host integration (the firewall mode of a host, the diagnosis of a drop of another
   firewall, local hooks; questions 437 to 441) and the fix of S-243; question 436 (the agent after `nixos-rebuild
-  switch`), question 435 (the measurement of the packet loss to the exit node), the follow-up of question 431 (an admin
-  change without a terminal and without `-yes` is refused; an exit code for "proposed"). Not in 0.41: question 442.
+  switch`), the follow-up of question 431 (an admin change without a terminal and without `-yes` is refused; an exit
+  code for "proposed"). Not in 0.41: question 442; question 435 (the packet loss to the exit node: IDEA-0045).
   Gate (the owner, 2026-12-10): a security round after all changes of 0.41, before the tag; its fixes go into 0.41.
 - The gate of the soft release: a security round and a test of the installation from the public channels (the
   long tests from 1.0 on, question 408). FreeBSD (phase 8b) and Windows after the soft release.
