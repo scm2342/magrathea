@@ -1554,7 +1554,7 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      started the service from the old unit during the switch. **Recommendation:** reproduce it in the VM test
      `upgrade` (a check that the running agent has the version of the new system after the switch: the agent
      reports a build ID in its status); then fix the module (for example `restartTriggers` with the package).
-     **Decision (2026-12-10, the owner):** in 0.41 (the recommendation); also in 0.40.1 (bac27e6f).
+     **Decision (2026-12-10, the owner):** in 0.41 (the recommendation).
      Done: the cause is the stop before the activation: the path units start the stopped services again from the old
      units. The module sets `stopIfChanged = false` (a restart after the activation); the VM test `upgrade` checks the
      binary of each running service after the switch, without a restart by hand.
