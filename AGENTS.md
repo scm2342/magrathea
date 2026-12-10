@@ -56,7 +56,9 @@ network configuration as a file: export, plan, propose, proposers, managed scope
 the generated documents, the debug grant, the carrier grant and the locked settings for each device, the attestations;
 ADR-0084, the NetworkManager plugin after a sleep; the fixes of SR-2026-12-09 and SR-2026-12-09b); the patch release
 0.40.1 on the branch `release-0.40` (a usability round of all frontends and the docs, questions 426 to 433; the
-search in the documentation, question 434)**
+search in the documentation, question 434); release 0.41 (plan 54, the host integration: the firewall mode
+of a host, the diagnosis of another firewall, local hooks in the service `magrathea-hooks`; the fix of S-243; question
+436; the follow-up of question 431; the fixes of SR-2026-12-10)**
 (Linux: CLI, TUI, web GUI and MCP; Android: the app in `android/` with the Go core in `mobile/`; macOS: a device).
 The exit tests of Phases 1 to 6 run on a real network and on phones.
 Next: the soft release (plan 48); then the other platforms of Phase 8 (8b FreeBSD; 8c Windows); the self-update

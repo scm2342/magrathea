@@ -236,7 +236,7 @@ add_text(s, MARGIN, Inches(2.0), W - 2 * MARGIN, Inches(1.4), ["Magrathea"], siz
 add_text(s, MARGIN, Inches(3.3), W - 2 * MARGIN, Inches(1.0),
          ["A distributed management system for Nebula networks"], size=26, color=SAND, bullets=False)
 add_text(s, MARGIN, Inches(4.9), W - 2 * MARGIN, Inches(1.2),
-         ["Concept, plan and setup", f"Status: Phases 1 to 7, 8a and macOS (releases 0.2 to 0.40.1) – {DATE}"], size=18, color=WHITE, bullets=False)
+         ["Concept, plan and setup", f"Status: Phases 1 to 7, 8a and macOS (releases 0.2 to 0.41) – {DATE}"], size=18, color=WHITE, bullets=False)
 _slide_no += 1
 
 # 2 Problem
@@ -1793,6 +1793,24 @@ add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
     'The guided join survives a rotation; the same terms as the tray and the web GUI',
 ], size=13)
 
+s = new_slide('Release 0.41: the host integration', 'plan 54; questions 431, 436 to 441')
+table(s, MARGIN, BODY_TOP, Inches(6.3), ["Part", 'Release 0.41'], [
+    ['Firewall', 'modes managed, protect, off for a gateway or an exit node'],
+    ['Diagnosis', 'a warning when another firewall drops; codes only to the network'],
+    ['Hooks', 'local scripts of root at the events of the agent (magrathea-hooks)'],
+    ['S-243', 'forwarding of other interfaces: drop, -forward-other permits it'],
+    ['NixOS', 'the services run the new binary after a switch (q436)'],
+    ['CLI', 'an admin change needs a terminal or -yes; exit code 3 = proposed'],
+], [1.5, 4.8], size=12, row_h=0.6, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: TEAL_LIGHT, 3: TEAL_LIGHT, 4: TEAL_LIGHT, 5: TEAL_LIGHT, 6: TEAL_LIGHT})
+add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
+    '!Owner decisions',
+    'Mode off is a choice of the host admin (an ADR-0002 conflict, written down); the network can not set the mode or start a hook',
+    '!Security round SR-2026-12-10',
+    '7 medium, 10 low (S-244 to S-260); all fixed in 0.41 except S-256 and S-260 (backlog)',
+    '!Not in 0.41',
+    'The packet loss to the exit node (IDEA-0045); hosts that are not Linux (question 442)',
+], size=13)
+
 # 15 Roadmap
 s = new_slide("Roadmap", "plans/05")
 phases = [
@@ -1819,7 +1837,7 @@ for i, (n, name, desc) in enumerate(phases):
     box(s, x, yy, bw, bh, [f"Phase {n}" + (" ✓" if done else (" – next" if n == "8" else "")), name, desc],
         fill=fill, line=line, size=15)
 add_text(s, MARGIN, BODY_TOP + Inches(4.4), W - 2 * MARGIN, Inches(0.9), [
-    "Security (plan 30): 0.13, 0.14, 0.17.1, 0.18, 0.20, 0.23.1, 0.24, 0.25.1, 0.26, 0.30–0.38 ✓. 0.33 ✓ webhooks; 0.35 ✓ consent documents; 0.37 ✓ backups; 0.38 ✓ GitHub, approvals; 0.39 ✓ macOS; 0.39.2 ✓ SR-2026-12-08; 0.40 ✓ config as a file, consent, SR-2026-12-09 and 09b; 0.40.1 ✓ usability. Next: the soft release, then Windows (plan 52).",
+    "Security (plan 30): 0.13, 0.14, 0.17.1, 0.18, 0.20, 0.23.1, 0.24, 0.25.1, 0.26, 0.30–0.38 ✓. 0.33 ✓ webhooks; 0.35 ✓ consent documents; 0.37 ✓ backups; 0.38 ✓ GitHub, approvals; 0.39 ✓ macOS; 0.39.2 ✓ SR-2026-12-08; 0.40 ✓ config as a file, consent, SR-2026-12-09 and 09b; 0.40.1 ✓ usability; 0.41 ✓ host integration, SR-2026-12-10. Next: the soft release, then Windows (plan 52).",
     "Later: MDM investigation (ADR-0018). Delayed until purchase: notarized macOS .pkg, signed MSI + winget, Google Play, iOS (ADR-0011)."],
     size=14, color=GREY, bullets=False)
 
@@ -1934,9 +1952,9 @@ add_text(s, MARGIN, BODY_TOP, Inches(5.9), Inches(5.3), [
 ], size=15)
 add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.3), [
     "!All other questions are decided",
-    "433 of 434 questions on main: the decisions are in the plans and in ADR-0001 to ADR-0084.",
+    "441 of 443 questions on main: the decisions are in the plans and in ADR-0001 to ADR-0084.",
     "!Ideas",
-    "41 ideas in ideas/ for a later time (ADR-0031); they do not change a decision.",
+    "45 ideas in ideas/ for a later time (ADR-0031); they do not change a decision.",
     "!Next",
     "The soft release (plan 48): the install from the public channels (the security rounds of 0.40 are done).",
     "Then Windows as a device (plan 52, ADR-0082, ADR-0083).",
@@ -1944,9 +1962,9 @@ add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.3), [
 
 # 18 Current state
 s = new_slide("Current state", DATE)
-box(s, MARGIN, BODY_TOP, Inches(3.9), Inches(1.0), ["Phases 1 to 7, 8a, macOS", "releases 0.2 to 0.40.1"],
+box(s, MARGIN, BODY_TOP, Inches(3.9), Inches(1.0), ["Phases 1 to 7, 8a, macOS", "releases 0.2 to 0.41"],
     fill=TEAL_LIGHT, line=TEAL, size=18)
-add_text(s, MARGIN, BODY_TOP + Inches(1.2), Inches(5.9), Inches(4.3), [
+add_text(s, MARGIN, BODY_TOP + Inches(1.1), Inches(5.9), Inches(4.3), [
     "!Done",
     "0.1–0.5: CA, Raft + SQLite, compiler, enrollment; governance, TUI, overlay DNS, MCP",
     "0.6–0.9.5: more server nodes, gateways and exit nodes, client settings, unmanaged clients",
@@ -1958,7 +1976,8 @@ add_text(s, MARGIN, BODY_TOP + Inches(1.2), Inches(5.9), Inches(4.3), [
     "0.33: the user switch, Forget network, webhooks, the minimal agent, polkit",
     "0.34–0.37: Linux packages, consent documents, NM plugin, backups; 0.38: GitHub, approvals; 0.39: macOS",
     "0.39.1: Raft without the pipeline; 0.39.2: the fixes of SR-2026-12-08 and of the field test",
-    "0.40: the network as a file, proposers, managed scopes; consent grants and attestations; 0.40.1: usability",
+    "0.40: the network as a file, proposers, consent grants; 0.40.1: usability",
+    "0.41: the firewall mode of a host, local hooks; the fixes of SR-2026-12-10",
     "VM tests, an Android emulator, a browser; signed tarballs, APK and edge image",
 ], size=10)
 add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.4), [

@@ -64,11 +64,12 @@ Magrathea is not a good fit when:
 
 ## Status
 
-- **Release 0.40.1.** Linux (CLI, TUI, web GUI, tray, MCP), Android, and macOS as a device (not signed by Apple;
+- **Release 0.41.0.** Linux (CLI, TUI, web GUI, tray, MCP), Android, and macOS as a device (not signed by Apple;
   no exit node). Packages for Debian, Ubuntu, Fedora and Alpine; server nodes and the edge as packages; automatic
   encrypted backups; approval requirements for each risk class; the network configuration as a file (with a CI job
-  as a proposer); consent documents, device grants and attestations. The changes of each release are in the
-  [changelog](CHANGELOG.md), the roadmap in [plan 05](plans/05-roadmap.md). There is no promise of compatibility
+  as a proposer); consent documents, device grants and attestations; on Linux the firewall mode of a gateway or an
+  exit node and local hooks. The changes of each release are in the [changelog](CHANGELOG.md), the roadmap in
+  [plan 05](plans/05-roadmap.md). There is no promise of compatibility
   before release 1.0. Each release migrates the state of the server nodes automatically; an older binary refuses a
   newer state.
 - **Who makes it.** One maintainer, with an AI coding agent: the agent writes most of the code, the tests and the

@@ -5,7 +5,7 @@ of the security reviews and their fixes are in [plan 30](plans/30-security-fixes
 [plan 05](plans/05-roadmap.md). There is no promise of compatibility before release 1.0. Each release migrates the
 state of the server nodes automatically; an older binary refuses a newer state.
 
-## Unreleased
+## 0.41.0
 
 - **Incompatible (CLI):** an admin change without a terminal and without `-yes` is refused; before, it applied with a
   note on stderr. Scripts give `magrathea admin -yes …` (also `change -yes approve|rollback …`, `config
