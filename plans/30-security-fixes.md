@@ -1783,7 +1783,9 @@ and C-01 with D-06). No patch release (§6): all findings go into 0.41 on `main`
 SR-2026-12-10), question 443. The report stays in `.cache/security-round/SR-2026-12-10/`. Info: the MCP tool
 `list_devices` shows `host_firewall` of a node without `gateway.Known` (A-03); a hook that loads rules comes after
 the event, so a ruleset of the host admin must fail closed (D-08); plan 39 and plan 54 need the text of plan 54 as
-built (E-03); the modes `protect` and `off` run in no VM test with a ruleset of the admin (E-05).
+built (E-03); the modes `protect` and `off` run in no VM test with a ruleset of the admin (E-05). Status: all findings
+are fixed on `main` for 0.41 except S-256 and S-260 (backlog, low); plan 39 and plan 54 have the text of plan 54 as
+built.
 
 - [x] S-244 (medium, P-AUTHZ, A5): a `PutDocument` of a required access review with another period sets
   `required_ms` to now (the fix of S-218), so the periods start again. Two admins, without an owner (risk high),
