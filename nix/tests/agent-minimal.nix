@@ -38,7 +38,7 @@
             out = device.succeed("magrathea version")
             show("version", out)
             assert "minimal build magrathea-agent" in out, out
-            out = device.fail("magrathea admin device list 2>&1")
+            out = device.fail("magrathea admin -yes device list 2>&1")
             assert "unknown command" in out, out
             out = device.fail("magrathea install -server 2>&1")
             assert "no server" in out, out

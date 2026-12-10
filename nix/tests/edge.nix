@@ -191,12 +191,12 @@ in
             spki = owner.succeed("openssl s_client -connect corp.test:443 -servername corp.test < /dev/null 2>/dev/null | "
                                  "openssl x509 -pubkey -noout | openssl pkey -pubin -outform der | sha256sum").split()[0]
             owner.succeed(as_user("alice", f"magrathea admin -yes edge attach -spki {spki} https://corp.test/n/home"))
-            show("edges", owner.succeed(as_user("alice", "magrathea admin edge list")))
+            show("edges", owner.succeed(as_user("alice", "magrathea admin -yes edge list")))
             phone.wait_until_succeeds("curl -sf --cacert /tmp/root.pem https://corp.test/.well-known/magrathea "
                                       "| grep -q request", timeout=120)
             show("discovery", phone.succeed("curl -sf --cacert /tmp/root.pem https://corp.test/.well-known/magrathea"))
             # Plan 40 step c: the invitation without a token (the link of the edge) and the QR code of the landing page.
-            invite = owner.succeed(as_user("alice", "magrathea admin invite -qr"))
+            invite = owner.succeed(as_user("alice", "magrathea admin -yes invite -qr"))
             show("invite", invite)
             assert "https://corp.test/n/home/j" in invite and "█" in invite, invite
             page = phone.succeed("curl -sf --cacert /tmp/root.pem https://corp.test/n/home/j")
@@ -225,7 +225,7 @@ in
             phone.succeed("pkill -INT -f 'magrathea join' || true")
             phone.wait_until_succeeds("test -s /tmp/join.rc", timeout=30)
             phone.succeed("test -s /var/lib/magrathea/access-request.json")
-            requests = owner.succeed(as_user("alice", "magrathea admin access list"))
+            requests = owner.succeed(as_user("alice", "magrathea admin -yes access list"))
             show("access requests", requests)
             assert re.search(r"^open .* phone .*code " + re.escape(code) + r".*Dana Smith", requests, re.M), requests
             owner.succeed(as_user("alice", "magrathea admin -yes access approve -new-user dana -display-name 'Dana Smith' phone"))
@@ -241,10 +241,10 @@ in
             assert "still waits. Continue it?" in jlog and "Network:      home" in jlog and code in jlog, jlog
             phone.fail("test -e /var/lib/magrathea/access-request.json")
             assert "The device phone joined the network." in jlog, jlog
-            devices = owner.succeed(as_user("alice", "magrathea admin device list"))
+            devices = owner.succeed(as_user("alice", "magrathea admin -yes device list"))
             show("devices", devices)
             assert re.search(r"phone\s+active", devices), devices
-            assert "approved" in owner.succeed(as_user("alice", "magrathea admin access list"))
+            assert "approved" in owner.succeed(as_user("alice", "magrathea admin -yes access list"))
 
         with subtest("SCIM through the edge (release 0.23): a token, a user, a group, a deactivation"):
             owner.succeed(as_user("alice", "magrathea admin -yes idp put -name corp -issuer https://idp.corp.test "
@@ -273,10 +273,10 @@ in
             group = json.loads(phone.succeed(scim + "-X POST -d " + shlex.quote(json.dumps({
                 "displayName": "Engineering", "members": [{"value": uid}]})) + f" {base}/Groups"))
             show("SCIM group", json.dumps(group))
-            users = owner.succeed(as_user("alice", "magrathea admin user list"))
+            users = owner.succeed(as_user("alice", "magrathea admin -yes user list"))
             show("users", users)
             assert re.search(r"^erin-example\s+active.*IdP corp", users, re.M), users
-            groups = owner.succeed(as_user("alice", "magrathea admin group list"))
+            groups = owner.succeed(as_user("alice", "magrathea admin -yes group list"))
             show("groups", groups)
             assert re.search(r"eng.*erin-example", groups), groups
             phone.succeed(scim + "-X PATCH -d " + shlex.quote(json.dumps({
@@ -284,7 +284,7 @@ in
                 "Operations": [{"op": "Replace", "value": {"active": "False"}}]})) + f" {base}/Users/{uid}")
             got = json.loads(phone.succeed(scim + f"{base}/Users/{uid}"))
             assert got["active"] is False, got
-            show("scim-held", owner.succeed(as_user("alice", "magrathea admin idp scim-held corp")))
+            show("scim-held", owner.succeed(as_user("alice", "magrathea admin -yes idp scim-held corp")))
     except Exception:
         diagnose()
         raise

@@ -18,6 +18,7 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
@@ -551,11 +552,27 @@ func noVerb(f func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error) func(
 	return func(string, string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error { return f }
 }
 
+// proposedCode is the exit code of a command whose change set waits for approvals: not applied yet (release 0.41,
+// question 431). 1 is an error, 2 the usage.
+const proposedCode = 3
+
+// proposedOut are the stdout writers of the commands that proposed a change set (appliedTo marks them; clientLeaf
+// takes the mark for the exit code). The command goes on after the proposal: a secret that it shows only once still
+// comes.
+var proposedOut sync.Map
+
+// takeProposed reports whether a change set of the command with this stdout became a proposal, and removes the mark.
+func takeProposed(stdout io.Writer) bool {
+	_, ok := proposedOut.LoadAndDelete(stdout)
+	return ok
+}
+
 // appliedTo reports the result of a change set: applied, proposed (four-eyes) or waiting for the signatures.
 func appliedTo(stdout io.Writer) func(rev uint64, err error) error {
 	return func(rev uint64, err error) error {
 		var pe *admin.ProposedError
 		if errors.As(err, &pe) {
+			proposedOut.Store(stdout, true)
 			if pe.Guard != "" { // S-228: more approvals do not apply it
 				fmt.Fprintf(stdout, "Proposed: change set %s. It does not apply: %s. Only break-glass applies it: "+
 					"magrathea change approve -root-key <file> %s\n", pe.ID, textsafe.Clean(pe.Guard), pe.ID)
@@ -1993,8 +2010,8 @@ func splitList(s string) []string {
 
 // reviewer returns the Confirm hook of the admin client (plans/19): it shows the review of each change set (risk
 // class, effects) and, in an interactive terminal (stdin and stdout), asks for a confirmation on stderr unless yes.
-// Without a terminal and without yes, it notes on stderr that the change set goes on without a question; yesFlag:
-// the command has -yes (the note names it).
+// Without a terminal and without yes, it refuses (release 0.41, question 431): a script gives -yes; yesFlag: the
+// command has -yes (the error names it).
 func reviewer(stdout, stderr io.Writer, yes, yesFlag bool) func(*apiv1.Effects) error {
 	return func(e *apiv1.Effects) error {
 		for _, l := range admin.ReviewLines(e) {
@@ -2009,11 +2026,9 @@ func reviewer(stdout, stderr io.Writer, yes, yesFlag bool) func(*apiv1.Effects) 
 		}
 		if !ok || !ok2 || !term.IsTerminal(int(f.Fd())) || !term.IsTerminal(int(o.Fd())) {
 			if yesFlag {
-				fmt.Fprintln(stderr, "(no terminal: applied without a question; give -yes in scripts)")
-			} else {
-				fmt.Fprintln(stderr, "(no terminal: applied without a question)")
+				return errors.New("no terminal: nothing changed; -yes applies without a question")
 			}
-			return nil
+			return errors.New("no terminal: nothing changed; run it in a terminal to confirm the change")
 		}
 		fmt.Fprint(stderr, "Apply this change? [y/N] ")
 		line, _ := bufio.NewReader(f).ReadString('\n')

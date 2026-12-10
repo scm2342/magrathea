@@ -121,7 +121,7 @@ in
 
         with subtest("the admin sees the disconnect (the last report)"):
             # The owner is on the disconnected laptop: the API through the underlay still works for its admin commands.
-            out = laptop.succeed(as_alice("magrathea admin device list"))
+            out = laptop.succeed(as_alice("magrathea admin -yes device list"))
             show("device list", out)
             assert re.search(r"^laptop .*disconnected by the user", out, re.M), out
 
@@ -132,7 +132,7 @@ in
             laptop.succeed("systemctl is-active magrathea-nebula.path")
             laptop.wait_until_succeeds("curl -skf -o /dev/null https://10.87.0.1:4242/healthz", timeout=120)
             laptop.fail("test -e /var/lib/magrathea/disconnected")
-            laptop.wait_until_succeeds(as_alice("magrathea admin device list") + " | grep '^laptop ' | "
+            laptop.wait_until_succeeds(as_alice("magrathea admin -yes device list") + " | grep '^laptop ' | "
                                        "grep -vq 'disconnected by the user'", timeout=60)
 
         with subtest("always on: the admin locks connection.user_disconnect to deny"):

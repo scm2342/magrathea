@@ -214,8 +214,8 @@ in
             laptop.succeed("printf 'allow from group:remote to exit:home any\\n"
                            "allow from device:laptop to route:homelan tcp/80\\n' > /tmp/policy.mgpolicy")
             alice("admin -yes policy set /tmp/policy.mgpolicy")
-            show("route list", alice("admin route list"))
-            show("exit list", alice("admin exit list"))
+            show("route list", alice("admin -yes route list"))
+            show("exit list", alice("admin -yes exit list"))
 
         with subtest("the laptop: the full tunnel and the route at the same time"):
             laptop.wait_until_succeeds(web_get, timeout=120)
@@ -298,9 +298,9 @@ in
             gwx.succeed("nft add table ip hostfw && "
                         "nft add chain ip hostfw hostforward '{ type filter hook forward priority 0; policy drop; }'")
             gwx.wait_until_succeeds("grep -q other-drop-forward /run/magrathea/firewall.json", timeout=60)
-            laptop.wait_until_succeeds(as_alice("magrathea admin device list") + " | grep gwx | grep -q "
+            laptop.wait_until_succeeds(as_alice("magrathea admin -yes device list") + " | grep gwx | grep -q "
                                        "'another firewall of the host can drop the forwarded traffic'", timeout=240)
-            out = alice("admin device list")
+            out = alice("admin -yes device list")
             show("device list", out)
             assert "hostfw" not in out and "hostforward" not in out, out
             gwx.succeed("journalctl -u magrathea-nebula --no-pager | grep 'another firewall' | grep -q 'table ip hostfw'")

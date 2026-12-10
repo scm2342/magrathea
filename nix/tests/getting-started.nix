@@ -135,8 +135,8 @@ in
             show("whoami", laptop.succeed(as_alice("magrathea whoami")))
 
         with subtest("step 4: invite nas"):
-            show("profile", laptop.succeed(as_alice("magrathea admin profile put -name servers -outage-budget 72h")))
-            show("token", laptop.succeed(as_alice("magrathea admin token create -profile servers -mode holding -out nas.mgjoin")))
+            show("profile", laptop.succeed(as_alice("magrathea admin -yes profile put -name servers -outage-budget 72h")))
+            show("token", laptop.succeed(as_alice("magrathea admin -yes token create -profile servers -mode holding -out nas.mgjoin")))
             copy(laptop, "/home/alice/nas.mgjoin", nas, "/tmp/nas.mgjoin")
 
         with subtest("step 5: nas joins and waits for the approval"):
@@ -146,12 +146,12 @@ in
             assert "State: quarantined" in out
             code = re.search(r"Verification code: (\S+)", out)
             assert code is not None, "no verification code"
-            listing = laptop.succeed(as_alice("magrathea admin device list"))
+            listing = laptop.succeed(as_alice("magrathea admin -yes device list"))
             show("device list", listing)
             line = next(l for l in listing.splitlines() if l.startswith("nas "))
             assert "quarantined" in line and code.group(1) in line
             nas_ip = line.split()[2]
-            laptop.succeed(as_alice("magrathea admin device approve nas"))
+            laptop.succeed(as_alice("magrathea admin -yes device approve nas"))
             nas.wait_until_succeeds("test -s /var/lib/magrathea/current/operational.crt", timeout=90)
 
         with subtest("step 6: a service on nas; the policy denies it"):
@@ -162,11 +162,11 @@ in
 
         with subtest("step 7: the policy allows the laptop to reach the service"):
             laptop.succeed(as_alice("echo 'allow from device:laptop to device:nas tcp/8080' > home.mgpolicy"))
-            show("policy set", laptop.succeed(as_alice("magrathea admin policy set home.mgpolicy")))
+            show("policy set", laptop.succeed(as_alice("magrathea admin -yes policy set home.mgpolicy")))
             laptop.wait_until_succeeds(f"curl -sf --max-time 5 http://{nas_ip}:8080/ | grep -q 'hello from nas'", timeout=120)
             show("curl", laptop.succeed(f"curl -sf http://{nas_ip}:8080/"))
             # The rule has one direction: nas does not reach the laptop.
-            laptop_ip = laptop.succeed(as_alice("magrathea admin device list")).split("\n")
+            laptop_ip = laptop.succeed(as_alice("magrathea admin -yes device list")).split("\n")
             laptop_ip = next(l for l in laptop_ip if l.startswith("laptop ")).split()[2]
             nas.fail(f"ping -c 2 -W 2 {laptop_ip}")
     except Exception:

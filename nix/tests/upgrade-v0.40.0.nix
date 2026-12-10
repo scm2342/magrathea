@@ -139,16 +139,16 @@ in
             used_codes.append(laptop.succeed(f"oathtool --totp -b $(cat {secret})").strip())
             login()
             # A short outage budget: web renews often, also between the steps of the upgrade.
-            laptop.succeed(as_alice("magrathea admin profile put -name short -outage-budget 3m"))
-            laptop.succeed(as_alice("magrathea admin token create -profile short -mode auto -out /tmp/web.mgjoin"))
+            laptop.succeed(as_alice("magrathea admin -yes profile put -name short -outage-budget 3m"))
+            laptop.succeed(as_alice("magrathea admin -yes token create -profile short -mode auto -out /tmp/web.mgjoin"))
             copy(laptop, "/tmp/web.mgjoin", web, "/tmp/web.mgjoin")
             web.succeed("magrathea-join -yes -name web /tmp/web.mgjoin")
             web.wait_for_file("/var/lib/magrathea/current/operational.crt")
-            listing = laptop.succeed(as_alice("magrathea admin device list"))
+            listing = laptop.succeed(as_alice("magrathea admin -yes device list"))
             show("device list (old)", listing)
             web_ip = next(l for l in listing.splitlines() if l.startswith("web ")).split()[2]
             laptop.succeed(as_alice("echo 'allow from user:alice to device:web icmp' > policy.mgpolicy"))
-            laptop.succeed(as_alice("magrathea admin policy set policy.mgpolicy"))
+            laptop.succeed(as_alice("magrathea admin -yes policy set policy.mgpolicy"))
             laptop.wait_until_succeeds(f"ping -c 1 -W 2 {web_ip}", timeout=120)
 
         with subtest("the server node switches first: old agents and the old CLI operate with it"):
@@ -161,8 +161,8 @@ in
             # The old CLI: a change through the new server node reaches the devices.
             login()
             before = generation(web)
-            laptop.succeed(as_alice("magrathea admin group create upgraded"))
-            laptop.succeed(as_alice("magrathea admin device groups web upgraded"))
+            laptop.succeed(as_alice("magrathea admin -yes group create upgraded"))
+            laptop.succeed(as_alice("magrathea admin -yes device groups web upgraded"))
             new_generation(web, before)
             show("web status (old agent, new node)", web.succeed("magrathea status"))
 
@@ -179,12 +179,12 @@ in
             laptop.succeed(as_alice(
                 "printf 'allow from user:alice to device:web icmp\\nallow from user:alice to group:upgraded tcp/22\\n'"
                 " > policy.mgpolicy"))
-            show("policy set (new)", laptop.succeed(as_alice("magrathea admin policy set policy.mgpolicy")))
+            show("policy set (new)", laptop.succeed(as_alice("magrathea admin -yes policy set policy.mgpolicy")))
             new_generation(web, before)
             out = web.succeed("magrathea status")
             show("web status (new)", out)
             assert "Nebula:      running" in out, out
-            show("device list (new)", laptop.succeed(as_alice("magrathea admin device list")))
+            show("device list (new)", laptop.succeed(as_alice("magrathea admin -yes device list")))
             state = json.loads(web.succeed("cat /var/lib/magrathea/agent.json"))
             show("web agent state", json.dumps(state, indent=2))
 
@@ -195,7 +195,7 @@ in
                                  "/var/lib/magrathea-server/node.json | grep -o '[0-9a-f]*$'").strip()
             assert pinned and pinned == node_fp, (pinned, node_fp)
             # A v0.40.0 network has the credential nodes in the manifest from its start (server/init.go).
-            out = laptop.succeed(as_alice("magrathea admin node list"))
+            out = laptop.succeed(as_alice("magrathea admin -yes node list"))
             show("node list", out)
             assert "no credential nodes" not in out, out
             login(step_up=True)
@@ -221,7 +221,7 @@ in
                 "http://signer/magrathea.signer.v1.SignerService/Issue")
             show("forged request", out)
             assert out.rstrip().endswith("403") and "permission_denied" in out, out
-            out = laptop.succeed(as_alice("magrathea admin node list"))
+            out = laptop.succeed(as_alice("magrathea admin -yes node list"))
             show("node list", out)
             # No anomaly of the numbered issue log (S-01a). A content anomaly of the group change above can be there
             # (question 99: a certificate during the change of the groups).

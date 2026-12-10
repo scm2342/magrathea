@@ -138,7 +138,7 @@
         with subtest("the removal keeps the state; the next installation starts the node with it"):
             rc, out = pm("remove", "magrathea-server")
             print(out)
-            assert rc == 0 and "magrathea admin node remove" in out, out
+            assert rc == 0 and "magrathea admin -yes node remove" in out, out
             guest_succeed(host, "! systemctl is-active --quiet magrathea-server")
             guest_succeed(host, "test -f /var/lib/magrathea-server/node.json")
             rc, out = pm("install", "/tmp/server-update.${format}")

@@ -17,7 +17,11 @@ Before a change applies, each frontend shows the review: the risk class, the eff
 `user:alice gets tcp/22 on 3 hosts`), the hosts that get a new configuration or certificate, and warnings. In a
 terminal, the CLI asks for a confirmation on stderr: type `y` or `yes`. `-yes` (for example
 `magrathea admin -yes …`) skips the question, but the review is still shown. Without a terminal (a script or a
-pipe), the CLI does not ask: the change set goes on, and a note on stderr tells you to give `-yes` in scripts.
+pipe) and without `-yes`, the CLI refuses the change or the approval: nothing changes. A script gives `-yes`
+(`magrathea admin -yes …`, `magrathea change -yes approve|rebase|rollback …`).
+
+The exit code of a CLI command that makes a change set: 0 when it applied, 3 when it became a proposal that waits
+for approvals (refer to "Four-eyes" below), 1 for an error, 2 for a wrong use of the command.
 
 ## Risk classes and approvals
 

@@ -123,12 +123,12 @@ in
                 laptop.succeed(f"echo {code} | " + as_alice(f"magrathea login {flag}-password-file /tmp/pass"))
 
             login()
-            laptop.succeed(as_alice("magrathea admin profile put -name short -outage-budget 3m"))
-            laptop.succeed(as_alice("magrathea admin token create -profile short -mode auto -out /tmp/web.mgjoin"))
+            laptop.succeed(as_alice("magrathea admin -yes profile put -name short -outage-budget 3m"))
+            laptop.succeed(as_alice("magrathea admin -yes token create -profile short -mode auto -out /tmp/web.mgjoin"))
             copy(laptop, "/tmp/web.mgjoin", web, "/tmp/join.mgjoin")
             web.succeed("magrathea-join -yes -name web /tmp/join.mgjoin")
             web.wait_for_file("/var/lib/magrathea/current/operational.crt")
-            laptop.succeed(as_alice("magrathea admin group create before-backup"))
+            laptop.succeed(as_alice("magrathea admin -yes group create before-backup"))
 
         with subtest("backup: the age recipient (critical) and the backup of an owner with a step-up"):
             laptop.succeed("age-keygen -o /tmp/backup-key.txt 2>/dev/null && chmod 0644 /tmp/backup-key.txt")
@@ -142,7 +142,7 @@ in
             laptop.succeed("grep -q age-encryption.org /tmp/state.age")
             laptop.fail("grep -q before-backup /tmp/state.age")
             # The check without the age key, and with it; a changed byte fails.
-            found = re.search(r"Network fingerprint ([0-9a-f]{64})", laptop.succeed(as_alice("magrathea admin node list")))
+            found = re.search(r"Network fingerprint ([0-9a-f]{64})", laptop.succeed(as_alice("magrathea admin -yes node list")))
             assert found is not None
             fp = found.group(1)
             show("verify", laptop.succeed(f"magrathea backup verify -fingerprint {fp} /tmp/state.age"))

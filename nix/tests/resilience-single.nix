@@ -60,7 +60,7 @@ in
         machine.succeed(f"echo '{text}' > {path}")
 
     def addr(machine, name):
-        for line in laptop.succeed(as_alice("magrathea admin device list")).splitlines():
+        for line in laptop.succeed(as_alice("magrathea admin -yes device list")).splitlines():
             f = line.split()
             if f and f[0] == name:
                 return f[2]
@@ -113,19 +113,19 @@ in
                     code = laptop.succeed(f"oathtool --totp -b $(cat {secret})").strip()
                 used_codes.append(code)
                 laptop.succeed(f"echo {code} | " + as_alice("magrathea login -step-up -password-file /tmp/pass"))
-            laptop.succeed(as_alice("magrathea admin profile put -name short -outage-budget 2m"))
-            laptop.succeed(as_alice("magrathea admin profile put -name long"))
+            laptop.succeed(as_alice("magrathea admin -yes profile put -name short -outage-budget 2m"))
+            laptop.succeed(as_alice("magrathea admin -yes profile put -name long"))
             for name, profile in (("web", "short"), ("db", "long")):
-                laptop.succeed(as_alice(f"magrathea admin token create -profile {profile} -mode auto -out /tmp/{name}.mgjoin"))
+                laptop.succeed(as_alice(f"magrathea admin -yes token create -profile {profile} -mode auto -out /tmp/{name}.mgjoin"))
                 m = web if name == "web" else db
                 copy_join(laptop.succeed(f"cat /tmp/{name}.mgjoin"), m, "/tmp/join.mgjoin")
                 show(f"{name} join", m.succeed(f"magrathea-join -yes -name {name} /tmp/join.mgjoin"))
             laptop.succeed("echo 'allow from user:alice to any icmp' > /tmp/policy.mgpolicy")
-            laptop.succeed(as_alice("magrathea admin policy set /tmp/policy.mgpolicy"))
+            laptop.succeed(as_alice("magrathea admin -yes policy set /tmp/policy.mgpolicy"))
             web_ip, db_ip = addr(laptop, "web"), addr(laptop, "db")
             for ip in (web_ip, db_ip):
                 laptop.wait_until_succeeds(f"ping -c 1 -W 1 {ip}", timeout=120)
-            show("devices", laptop.succeed(as_alice("magrathea admin device list")))
+            show("devices", laptop.succeed(as_alice("magrathea admin -yes device list")))
 
         with subtest("kill -9 of the agent: Nebula continues, the agent starts again"):
             pid = db.succeed("systemctl show -p MainPID --value magrathea-nebula").strip()
@@ -136,7 +136,7 @@ in
             db.wait_until_succeeds("curl -sf http://127.0.0.1:9465/readyz", timeout=60)
             # The new agent process works with the running Nebula: a new configuration is applied with a reload.
             laptop.succeed("echo 'allow from user:alice to any icmp, tcp/22' > /tmp/policy.mgpolicy")
-            laptop.succeed(as_alice("magrathea admin policy set /tmp/policy.mgpolicy"))
+            laptop.succeed(as_alice("magrathea admin -yes policy set /tmp/policy.mgpolicy"))
             db.wait_until_succeeds("grep -q 'port: .22.$' /var/lib/magrathea/current/nebula.yml", timeout=90)
             assert db.succeed("systemctl show -p MainPID --value magrathea-nebula").strip() == pid, "Nebula restarted"
             laptop.succeed(f"ping -c 1 -w 6 {db_ip}")
@@ -185,7 +185,7 @@ in
             # A new configuration still reaches db: its signed requests have the time of the node.
             laptop.succeed("echo 'allow from user:alice to any icmp, tcp/22, tcp/80' > /tmp/policy.mgpolicy")
             step_up()
-            laptop.succeed(as_alice("magrathea admin policy set /tmp/policy.mgpolicy"))
+            laptop.succeed(as_alice("magrathea admin -yes policy set /tmp/policy.mgpolicy"))
             db.wait_until_succeeds("grep -q 'port: .80.$' /var/lib/magrathea/current/nebula.yml", timeout=120)
             laptop.succeed(f"ping -c 1 -w 6 {db_ip}")
             db.succeed("date -s '-30 min'")

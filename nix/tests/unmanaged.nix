@@ -142,9 +142,9 @@ in
             copy(laptop, "/tmp/router/nebula.yml", router, "/etc/nebula/nebula.yml")
             start_nebula(router)
             router_ip = ip4(router, "tun0")
-            show("device list", alice("admin device list"))
+            show("device list", alice("admin -yes device list"))
             for name in ("simon", "router"):
-                line = [l for l in alice("admin device list").splitlines() if l.startswith(name + " ")]
+                line = [l for l in alice("admin -yes device list").splitlines() if l.startswith(name + " ")]
                 assert line and "(unmanaged" in line[0], line
 
         with subtest("the policy: simon reaches the laptop; the laptop reaches router after the renewal"):

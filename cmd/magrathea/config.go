@@ -25,7 +25,7 @@ import (
 
 const configUsage = "usage: magrathea config export [-types <type,…>] [-out <file>] | plan [-detailed-exitcode] <file> |\n" +
 	"  propose [-commit <ID>] [-replace] [-wait <duration>] [-approve] [-secret <ref>=<file>]… <file> | status |\n" +
-	"  withdraw <change set> | manage [-only <proposer,…>] <type,…> | unmanage <type,…>\n" +
+	"  withdraw <change set> | manage [-only <proposer,…>] [-yes] <type,…> | unmanage [-yes] <type,…>\n" +
 	"With MAGRATHEA_PROPOSER_TOKEN_FILE (or MAGRATHEA_PROPOSER_TOKEN), the command acts as the proposer of the token\n" +
 	"(a CI job): export, plan, propose (without -approve and -secret) and withdraw, only of its object types.\n"
 
@@ -429,6 +429,7 @@ func configManage(st *clientCtx, fail func(io.Writer, error) int, manage bool) f
 		if manage {
 			only = fs.String("only", "", "only the documents of these proposers (names), separated by commas")
 		}
+		yes := fs.Bool("yes", false, "apply the change set without a question (the review is still shown)")
 		return func() int {
 			if fs.NArg() != 1 {
 				fmt.Fprint(x.stderr, configUsage)
@@ -471,9 +472,12 @@ func configManage(st *clientCtx, fail func(io.Writer, error) int, manage bool) f
 			for _, t := range slices.Sorted(maps.Keys(scopes)) {
 				op.Scopes = append(op.Scopes, &raftv1.ManagedScope{Type: t, ProposerIds: scopes[t]})
 			}
-			c.Confirm = reviewer(x.stdout, x.stderr, false, false)
+			c.Confirm = reviewer(x.stdout, x.stderr, *yes, true)
 			if err := appliedTo(x.stdout)(c.Submit(ctx, admin.Op(op))); err != nil {
 				return fail(x.stderr, err)
+			}
+			if takeProposed(x.stdout) {
+				return proposedCode
 			}
 			return 0
 		}

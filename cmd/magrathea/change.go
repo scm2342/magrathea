@@ -43,7 +43,7 @@ func changeCommand() *command {
 		setup: func(fs *flag.FlagSet, x cmdIO) func() int {
 			dir := fs.String("dir", clientDefaultDir(), dirHelp)
 			socket := fs.String("socket", "", socketHelpClient)
-			yes := fs.Bool("yes", false, "roll back without a question (the review is still shown)")
+			yes := fs.Bool("yes", false, "approve, rebase or roll back without a question (the review is still shown)")
 			return func() int {
 				c, err := openClient(*dir, *socket)
 				if err != nil {
@@ -250,7 +250,7 @@ func changeShow(st *clientCtx, verb string, failTo func(io.Writer, error) int, u
 				var pe *admin.ProposedError
 				if errors.As(err, &pe) {
 					fmt.Fprintf(stdout, "Proposed: change set %s (it needs the approval of %s)\n", pe.ID, pe.Needs())
-					return 0
+					return proposedCode
 				}
 				if err != nil {
 					return fail(err)

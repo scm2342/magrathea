@@ -102,9 +102,9 @@ in
             laptop.succeed(as_alice("magrathea admin -yes policy set policy.mgpolicy"))
 
         with subtest("the kiosk joins auto-restricted: only mg:new-device; the API, not the service"):
-            laptop.succeed(as_alice("magrathea admin group create kiosks"))
-            laptop.succeed(as_alice("magrathea admin profile put -name kiosk -groups kiosks"))
-            laptop.succeed(as_alice("magrathea admin token create -profile kiosk -mode auto-restricted -out /tmp/kiosk.mgjoin"))
+            laptop.succeed(as_alice("magrathea admin -yes group create kiosks"))
+            laptop.succeed(as_alice("magrathea admin -yes profile put -name kiosk -groups kiosks"))
+            laptop.succeed(as_alice("magrathea admin -yes token create -profile kiosk -mode auto-restricted -out /tmp/kiosk.mgjoin"))
             copy(laptop, "/tmp/kiosk.mgjoin", kiosk, "/tmp/kiosk.mgjoin")
             out = kiosk.succeed("magrathea-join -yes -name kiosk /tmp/kiosk.mgjoin")
             show("join", out)
@@ -112,7 +112,7 @@ in
             g = groups(kiosk)
             show("kiosk certificate", g)
             assert "mg:new-device" in g and "mg:member" not in g and "kiosks" not in g, g
-            listing = laptop.succeed(as_alice("magrathea admin device list"))
+            listing = laptop.succeed(as_alice("magrathea admin -yes device list"))
             show("device list", listing)
             assert "restricted until" in listing, listing
             laptop_ip = next(l for l in listing.splitlines() if l.startswith("laptop ")).split()[2]
@@ -127,19 +127,19 @@ in
             assert "mg:member" in g and "mg:new-device" not in g, g
             kiosk.wait_until_succeeds(f"curl -sf --max-time 5 http://{laptop_ip}:8080/ | grep -q 'hello from the laptop'",
                                       timeout=120)
-            assert "restricted" not in laptop.succeed(as_alice("magrathea admin device list"))
+            assert "restricted" not in laptop.succeed(as_alice("magrathea admin -yes device list"))
 
         with subtest("release 0.28 (plan 35): the limits start with the gate; a login confirms the laptop; a profile limit; confirm-idle"):
-            out = laptop.succeed(as_alice("magrathea admin device idle-defaults"))
+            out = laptop.succeed(as_alice("magrathea admin -yes device idle-defaults"))
             show("idle-defaults", out)
             assert "user devices: idle 30 days, confirmation 180 days" in out and "; started" in out, out
             # The laptop is confirmed: by the login of its owner (setup; the audit record device.confirmed), or, when the
             # gate of release 0.30 opened before that login, by its approval (S-25: confirmed_ms = state_since_ms; a
             # login within confirmEvery adds no confirmation). Which one comes first is a race of the gates, so the test
             # checks the result (no "Confirm:" in the status, below); the unit tests of idle.go cover the login.
-            show("audit", laptop.succeed(as_alice("magrathea admin audit list")))
+            show("audit", laptop.succeed(as_alice("magrathea admin -yes audit list")))
             laptop.succeed(as_alice("magrathea admin -yes profile idle kiosk -idle 14d"))  # shorter than off: low
-            out = laptop.succeed(as_alice("magrathea admin device idle kiosk"))
+            out = laptop.succeed(as_alice("magrathea admin -yes device idle kiosk"))
             show("device idle kiosk", out)
             assert "effective: idle 14 days (profile)" in out, out
             laptop.succeed(as_alice("magrathea admin -yes device confirm-idle kiosk"))

@@ -106,12 +106,12 @@ in
     # The approval of a proposal with an origin (each proposal of a proposer): the step-up for this change set.
     def approve(m, user, chg):
         out = m.succeed(f"echo {fresh_code(m, user)} | " +
-                        as_user(user, f"magrathea change approve -password-file /tmp/pass {chg}") + " 2>&1")
+                        as_user(user, f"magrathea change -yes approve -password-file /tmp/pass {chg}") + " 2>&1")
         show(f"{user} approves {chg}", out)
         return out
 
     def records():
-        out = alice("admin dns record list")
+        out = alice("admin -yes dns record list")
         return {line.split()[0] for line in out.splitlines()[1:] if line.strip()}
 
     def b64_copy(src, src_path, dst, dst_path):
@@ -124,6 +124,14 @@ in
         return found.group(1)
 
     alice = lambda cmd: laptop.succeed(as_user("alice", "magrathea " + cmd))
+
+    def proposing(m, user, cmd):
+        # Release 0.41 (question 431): a change set that waits for approvals ends with the exit code 3.
+        rc, out = m.execute(as_user(user, "magrathea " + cmd))
+        assert rc == 3, f"exit code {rc}, not 3 (proposed): {out}"
+        return out
+
+    alice_proposes = lambda cmd: proposing(laptop, "alice", cmd)
     bob = lambda cmd: desktop.succeed(as_user("bob", "magrathea " + cmd))
     # The CI job: the token from a file, the repository in /repo.
     ci_env = "cd /repo && MAGRATHEA_PROPOSER_TOKEN_FILE=/run/ci.token "
@@ -149,8 +157,8 @@ in
             laptop.succeed("magrathea-join -yes -name laptop /tmp/owner.mgjoin")
             laptop.wait_for_file("/run/magrathea-agent/agent.sock")
             credentials_and_login(laptop, "alice")
-            alice("admin user create -login bob -name Bob -roles admin")
-            alice("admin token create -user bob -out /tmp/bob.mgjoin")
+            alice("admin -yes user create -login bob -name Bob -roles admin")
+            alice("admin -yes token create -user bob -out /tmp/bob.mgjoin")
             copy_text(laptop.succeed("cat /tmp/bob.mgjoin"), desktop, "/tmp/bob.mgjoin")
             desktop.succeed("magrathea-join -yes -name desktop /tmp/bob.mgjoin")
             desktop.wait_for_file("/run/magrathea-agent/agent.sock")
@@ -168,13 +176,13 @@ in
 
         with subtest("Alice makes the proposer ci (critical: Bob approves); the token goes to ci"):
             step_up(laptop, "alice")
-            out = alice("admin proposer create -name ci -types policy,dns -out /tmp/ci.token")
+            out = alice_proposes("admin -yes proposer create -name ci -types policy,dns -out /tmp/ci.token")
             show("proposer create", out)
             chg = proposed_id(out)
             step_up(desktop, "bob")
-            out = bob(f"change approve {chg}")
+            out = bob(f"change -yes approve {chg}")
             assert "Applied: revision" in out, out
-            show("proposers", alice("admin proposer list"))
+            show("proposers", alice("admin -yes proposer list"))
             b64_copy(laptop, "/tmp/ci.token", ci, "/run/ci.token")
             ci.succeed("chmod 0600 /run/ci.token")
 
@@ -193,7 +201,7 @@ in
             chg_ci = proposed_id(out)
             assert "wiki" not in records()
             # ci can not approve, and has no other function than the config commands.
-            rc, out = ci_run(f"change approve {chg_ci}")
+            rc, out = ci_run(f"change -yes approve {chg_ci}")
             show("ci approves", out)
             assert rc != 0, out
             rc, out = ci_run("config status")
@@ -205,16 +213,16 @@ in
             assert "the proposer ci (" in out and "made by alice" in out and "object types policy, dns" in out, out
             assert "not verified" in out, out
             # The session alone does not approve a proposal of a proposer (F31).
-            rc, out = laptop.execute(as_user("alice", f"magrathea change approve {chg_ci} < /dev/null") + " 2>&1")
+            rc, out = laptop.execute(as_user("alice", f"magrathea change -yes approve {chg_ci} < /dev/null") + " 2>&1")
             assert rc != 0, out
             out = approve(laptop, "alice", chg_ci)
             assert "Applied: revision" in out, out
             assert "wiki" in records(), records()
-            assert "tcp/8080" in alice("admin policy show")
+            assert "tcp/8080" in alice("admin -yes policy show")
 
         with subtest("a change of Alice in the CLI is drift on ci"):
             step_up(laptop, "alice")
-            alice("admin dns record add -name extra -type A -value 10.87.0.10")
+            alice("admin -yes dns record add -name extra -type A -value 10.87.0.10")
             rc, out = ci_run("config plan -detailed-exitcode network.yaml")
             show("plan with drift", out)
             assert rc == 2 and "extra" in out, f"rc={rc}: {out}"
@@ -224,19 +232,19 @@ in
 
         with subtest("policy and dns become managed (critical: Bob approves); a direct change waits"):
             step_up(laptop, "alice")
-            chg = proposed_id(alice("config manage policy,dns"))
+            chg = proposed_id(alice_proposes("config manage -yes policy,dns"))
             step_up(desktop, "bob")
-            assert "Applied: revision" in bob(f"change approve {chg}")
+            assert "Applied: revision" in bob(f"change -yes approve {chg}")
             out = alice("config status")
             show("managed", out)
             assert "dns: managed by a file" in out and "policy: managed by a file" in out, out
             step_up(laptop, "alice")
-            out = alice("admin dns record add -name direct -type A -value 10.87.0.11")
+            out = alice_proposes("admin -yes dns record add -name direct -type A -value 10.87.0.11")
             show("a direct change in a managed scope", out)
             assert "managed by a file" in out, out
             chg_direct = proposed_id(out)
             step_up(desktop, "bob")
-            rc, out = desktop.execute(as_user("bob", f"magrathea change approve {chg_direct}") + " 2>&1")
+            rc, out = desktop.execute(as_user("bob", f"magrathea change -yes approve {chg_direct}") + " 2>&1")
             show("Bob approves the direct change", out)
             assert "does not apply" in out and "Only break-glass" in out, out
             assert "direct" not in records()
@@ -245,7 +253,7 @@ in
             key = server.succeed("base64 -w0 /root/magrathea-root.key").strip()
             laptop.succeed(f"echo {key} | base64 -d > /tmp/root.key && chmod 0644 /tmp/root.key")
             laptop.succeed("echo 'correct horse battery staple' > /tmp/rootpass && chmod 0644 /tmp/rootpass")
-            out = alice(f"change approve -root-key /tmp/root.key -root-passphrase-file /tmp/rootpass {chg_direct}")
+            out = alice(f"change -yes approve -root-key /tmp/root.key -root-passphrase-file /tmp/rootpass {chg_direct}")
             show("break-glass", out)
             assert "Applied: revision" in out, out
             assert "direct" in records()
@@ -279,7 +287,7 @@ in
             chg_two = proposed_id(out)
             assert "Applied: revision" in approve(laptop, "alice", chg_one)
             rc, out = laptop.execute(f"echo {fresh_code(laptop, 'alice')} | " +
-                                     as_user("alice", f"magrathea change approve -password-file /tmp/pass {chg_two}") + " 2>&1")
+                                     as_user("alice", f"magrathea change -yes approve -password-file /tmp/pass {chg_two}") + " 2>&1")
             show("approve the second", out)
             assert rc != 0, out
             out = alice("change list -proposed")
@@ -297,20 +305,20 @@ in
             assert rc == 0, out
             chg_open = proposed_id(out)
             step_up(laptop, "alice")
-            out = alice("admin proposer revoke ci")
+            out = alice("admin -yes proposer revoke ci")
             show("revoke", out)
             assert "Applied: revision" in out, out
             rc, out = ci_run("config plan network.yaml")
             show("ci after the revocation", out)
             assert rc != 0, out
             rc, out = laptop.execute(f"echo {fresh_code(laptop, 'alice')} | " +
-                                     as_user("alice", f"magrathea change approve -password-file /tmp/pass {chg_open}") + " 2>&1")
+                                     as_user("alice", f"magrathea change -yes approve -password-file /tmp/pass {chg_open}") + " 2>&1")
             show("approve the proposal of the revoked proposer", out)
             assert rc != 0, out
-            show("proposers", alice("admin proposer list"))
+            show("proposers", alice("admin -yes proposer list"))
 
         with subtest("the audit log"):
-            show("audit log", alice("admin audit list -since 2h"))
+            show("audit log", alice("admin -yes audit list -since 2h"))
     except Exception:
         diagnose()
         raise

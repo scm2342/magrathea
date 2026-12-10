@@ -148,9 +148,9 @@ in
             laptop.wait_until_succeeds("curl -skf -o /dev/null https://10.87.0.1:4242/healthz", timeout=120)
             # The posture reports reach the node: the admin sees the weaker protection of the desktop.
             desktop.succeed("systemctl restart magrathea-agent")
-            laptop.wait_until_succeeds(as_alice("magrathea admin device list") + " | grep desktop | grep -q 'keys: host key'",
+            laptop.wait_until_succeeds(as_alice("magrathea admin -yes device list") + " | grep desktop | grep -q 'keys: host key'",
                                        timeout=180)
-            out = laptop.succeed(as_alice("magrathea admin device list"))
+            out = laptop.succeed(as_alice("magrathea admin -yes device list"))
             show("device list", out)
             assert not re.search(r"^laptop .*keys:", out, re.M), out
     except Exception:

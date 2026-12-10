@@ -104,19 +104,19 @@ in
             assert laptop.succeed("cat /tmp/setup.rc").strip() == "0", laptop.succeed("cat /tmp/setup.out")
             used_codes.append(laptop.succeed(f"oathtool --totp -b $(cat {secret})").strip())
             login()
-            alice("admin token create -user alice -out /tmp/box.mgjoin")
+            alice("admin -yes token create -user alice -out /tmp/box.mgjoin")
             copy(laptop, "/tmp/box.mgjoin", box, "/tmp/box.mgjoin")
             box.succeed("magrathea-join -yes -name box /tmp/box.mgjoin")
             box.wait_for_file("/run/magrathea-agent/agent.sock")
             box.wait_for_file("/var/lib/magrathea/current/operational.crt")
 
         with subtest("without the role debugger, and without a session: refused"):
-            assert "role" in alice_fails("admin debug state box")
-            assert "No device has an open debug session" in alice("admin debug list")
+            assert "role" in alice_fails("admin -yes debug state box")
+            assert "No device has an open debug session" in alice("admin -yes debug list")
             login(step_up=True)
             out = alice("admin -yes user roles alice owner debugger")
             show("roles", out)
-            out = alice_fails("admin debug state box")
+            out = alice_fails("admin -yes debug state box")
             assert "no open debug session" in out, out
             assert "Debug session: off" in box.succeed("magrathea debug status")
 
@@ -124,16 +124,16 @@ in
             out = box.succeed("magrathea debug on -for 1h -scope state,logs")
             show("debug on", out)
             assert "Debug session: on until" in out and "logs, state" in out, out
-            listing = alice("admin debug list")
+            listing = alice("admin -yes debug list")
             show("debug list", listing)
             assert listing.startswith("box ") and "logs,state" in listing, listing
-            state = alice("admin debug state box")
+            state = alice("admin -yes debug state box")
             show("debug state", state)
             assert '"config_version"' in state and '"device_name": "box"' in state, state
-            logs = alice("admin debug logs -level debug box")
+            logs = alice("admin -yes debug logs -level debug box")
             show("debug logs", logs)
             assert "debug session" in logs, logs
-            out = alice_fails("admin debug metrics box")
+            out = alice_fails("admin -yes debug metrics box")
             assert "scope metrics" in out, out
             status = box.succeed("magrathea debug status")
             show("debug status on the box", status)
@@ -142,16 +142,16 @@ in
         with subtest("each query is in the audit log"):
             # The audit events come to the cluster asynchronously (ReplicateLogs): wait for all three queries (a race of
             # the check of 2026-11-30 saw only two).
-            laptop.wait_until_succeeds(as_alice("magrathea admin audit list -since 2h") +
+            laptop.wait_until_succeeds(as_alice("magrathea admin -yes audit list -since 2h") +
                                        " | grep -c 'debug.query' | grep -qvE '^[0-2]$'", timeout=90)
-            audit = alice("admin audit list -since 2h")
+            audit = alice("admin -yes audit list -since 2h")
             show("audit", audit)
             assert audit.count("debug.query") >= 3, audit
             assert "device.debug_session" in audit, audit
 
         with subtest("debug off: refused again"):
             box.succeed("magrathea debug off")
-            out = alice_fails("admin debug state box")
+            out = alice_fails("admin -yes debug state box")
             assert "no open debug session" in out, out
 
         with subtest("the debug grant: an admin starts a session in its limits"):
@@ -170,9 +170,9 @@ in
             out = alice_fails("admin -yes debug session -for 2h -scope state box on")
             assert "at most 1 hour" in out, out
             alice("admin -yes debug session -for 30m -scope state box on")
-            state = alice("admin debug state box")
+            state = alice("admin -yes debug state box")
             assert '"device_name": "box"' in state, state
-            out = alice_fails("admin debug logs box")
+            out = alice_fails("admin -yes debug logs box")
             assert "scope logs" in out, out
             status = box.succeed("magrathea debug status")
             show("debug status with the session of the admin", status)
@@ -183,7 +183,7 @@ in
 
         with subtest("the user ends the session of the admin: the pause, then the withdrawal"):
             box.succeed("magrathea debug off")
-            out = alice_fails("admin debug state box")
+            out = alice_fails("admin -yes debug state box")
             assert "no open debug session" in out, out
             out = alice_fails("admin -yes debug session -for 30m -scope state box on")
             assert "ended a debug session" in out, out
@@ -191,7 +191,7 @@ in
             out = box.succeed("echo yes | magrathea debug grant withdraw")
             show("withdraw", out)
             assert "Debug grant:" not in out, out
-            listing = alice("admin consent list")
+            listing = alice("admin -yes consent list")
             show("the documents", listing)
             assert "Help desk" in listing, listing
     except Exception:

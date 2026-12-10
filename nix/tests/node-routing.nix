@@ -167,7 +167,7 @@ in
             out = alice("admin -yes node routing on")
             show("node routing on", out)
             assert "critical" in out, out
-            assert "Gateways and exit nodes on server nodes: on" in alice("admin node list")
+            assert "Gateways and exit nodes on server nodes: on" in alice("admin -yes node list")
 
         with subtest("the server node as a gateway (critical): the laptop reaches the site with NAT"):
             login(step_up=True)
@@ -177,7 +177,7 @@ in
             login(step_up=True)
             laptop.succeed("echo 'allow from device:laptop to route:office tcp/80' > /tmp/policy.mgpolicy")
             alice("admin -yes policy set /tmp/policy.mgpolicy")
-            out = alice("admin route list")
+            out = alice("admin -yes route list")
             show("route list", out)
             assert "server node" in out, out
             # The node renews its certificate for the network, and its Nebula sets forwarding and NAT.
@@ -203,7 +203,7 @@ in
                            "> /tmp/policy.mgpolicy")
             login(step_up=True)
             alice("admin -yes policy set /tmp/policy.mgpolicy")
-            out = alice("admin exit list")
+            out = alice("admin -yes exit list")
             show("exit list", out)
             assert "server node" in out, out
             laptop.wait_until_succeeds(web_get, timeout=120)
@@ -217,7 +217,7 @@ in
             server.wait_until_succeeds("! nft list table inet magrathea", timeout=90)
             laptop.wait_until_fails(f"curl -sf --max-time 3 http://{site_ip}/", timeout=90)
             # The routes stay in the state.
-            assert "office" in alice("admin route list")
+            assert "office" in alice("admin -yes route list")
     except Exception:
         diagnose()
         raise

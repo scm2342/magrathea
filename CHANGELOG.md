@@ -7,6 +7,10 @@ state of the server nodes automatically; an older binary refuses a newer state.
 
 ## Unreleased
 
+- **Incompatible (CLI):** an admin change without a terminal and without `-yes` is refused; before, it applied with
+  a note on stderr. Scripts give `magrathea admin -yes …` (also `change -yes approve|rebase|rollback …`, `config
+  manage|unmanage -yes`). A command whose change set becomes a proposal that waits for approvals ends with the exit
+  code 3 (question 431).
 - NixOS: after `nixos-rebuild switch`, the services of Magrathea run the new binary (question 436). Before, a path unit
   could start a service again from the old unit during the switch, and the old binary kept running until a restart
   by hand.

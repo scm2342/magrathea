@@ -138,7 +138,7 @@ in
             alice("settings set tun.mtu 1380")
             laptop.wait_until_succeeds("ip link show mg0 | grep -q 'mtu 1380'", timeout=60)
             # The posture report: with the next step of the agent (after the long-poll, at most about 1 min).
-            laptop.wait_until_succeeds(as_alice("magrathea admin device list") + " | grep laptop | grep -q 'custom settings'",
+            laptop.wait_until_succeeds(as_alice("magrathea admin -yes device list") + " | grep laptop | grep -q 'custom settings'",
                                        timeout=150)
             alice("settings reset")
             laptop.wait_until_succeeds("ip link show mg0 | grep -q 'mtu 1400'", timeout=60)

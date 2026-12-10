@@ -145,7 +145,7 @@ in
             resolves(laptop, "gitlab.home.internal", "10.87.0.99")
             resolves(laptop, "docs.home.internal", "10.87.0.99")
             resolves(db, "gitlab.home.internal", "10.87.0.99")
-            show("dns record list", alice("admin dns record list"))
+            show("dns record list", alice("admin -yes dns record list"))
 
         with subtest("without the server node, the names still resolve"):
             server.succeed("systemctl stop magrathea-server")
@@ -178,10 +178,10 @@ in
                            "allow from group:services to device:db icmp\\n' > /tmp/policy.mgpolicy")
             alice("admin -yes policy set /tmp/policy.mgpolicy")
             server.wait_until_succeeds(f"ping -c 1 -W 2 {db_ip}", timeout=60)
-            out = alice("admin node list")
+            out = alice("admin -yes node list")
             show("node list", out)
             assert "groups services" in out, out
-            out = alice("admin group list")
+            out = alice("admin -yes group list")
             show("group list", out)
             assert re.search(r"^services\s.*\bn1\b", out, re.M), out
 

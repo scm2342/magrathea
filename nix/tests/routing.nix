@@ -223,7 +223,7 @@ in
             assert "high" in out, out
             laptop.succeed("echo 'allow from device:laptop to route:office tcp/80' > /tmp/policy.mgpolicy")
             alice("admin -yes policy set /tmp/policy.mgpolicy")
-            show("route list", alice("admin route list"))
+            show("route list", alice("admin -yes route list"))
             # The gateway renews its certificate for the networks of the route, and sets forwarding and NAT.
             gw.wait_until_succeeds("journalctl -u magrathea-nebula | grep -q 'gateway: forwarding, NAT and the site block set'",
                                    timeout=60)
@@ -269,7 +269,7 @@ in
             alice("admin -yes exit offer -group remote -mode default-on -exits eu-1")
             laptop.succeed("echo 'allow from group:remote to exit:eu-1 any' > /tmp/policy.mgpolicy")
             alice("admin -yes policy set /tmp/policy.mgpolicy")
-            show("exit list", alice("admin exit list"))
+            show("exit list", alice("admin -yes exit list"))
             laptop.wait_until_succeeds(web_get, timeout=120)
             show("laptop exit", alice("exit"))
             assert "Exit node:   eu-1" in alice("exit")
@@ -286,7 +286,7 @@ in
             exitn.wait_until_succeeds("curl -sf --max-time 3 http://198.51.100.1:8080/ > /dev/null", timeout=30)
             laptop.fail("curl -sf --max-time 3 http://198.51.100.1:8080/")
             # The overlay and the API of the server node still operate (the dead-man check keeps the generation).
-            alice("admin route list")
+            alice("admin -yes route list")
             laptop.succeed("ip rule | grep -q 5209")
 
         with subtest("magrathea exit use off and use eu-1"):

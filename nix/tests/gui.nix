@@ -148,11 +148,11 @@
             out = phone.succeed("magrathea-join -yes -name phone /tmp/phone.mgjoin")
             show("phone join", out)
             assert "pending" not in out, out
-            devices = laptop.succeed(as_user("alice", "magrathea admin device list"))
+            devices = laptop.succeed(as_user("alice", "magrathea admin -yes device list"))
             show("devices", devices)
             assert re.search(r"^phone\s+active", devices, re.M), devices
             assert re.search(r"^tablet2\s+active", devices, re.M), devices
-            policy = laptop.succeed(as_user("alice", "magrathea admin policy show"))
+            policy = laptop.succeed(as_user("alice", "magrathea admin -yes policy show"))
             assert "allow from user:alice to device:tablet2 icmp" in policy, policy
     except Exception:
         diagnose()

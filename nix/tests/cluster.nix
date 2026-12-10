@@ -86,7 +86,7 @@ in
         return m.succeed("sha256sum /var/lib/magrathea/current/operational.crt").split()[0]
 
     def node_list():
-        out = laptop.succeed(as_alice("magrathea admin node list"))
+        out = laptop.succeed(as_alice("magrathea admin -yes node list"))
         show("node list", out)
         return out
 
@@ -143,8 +143,8 @@ in
                 laptop.succeed(f"echo {code} | " + as_alice(f"magrathea login {flag}-password-file /tmp/pass"))
 
             login()
-            laptop.succeed(as_alice("magrathea admin profile put -name short -outage-budget 3m"))
-            laptop.succeed(as_alice("magrathea admin token create -profile short -mode auto -out /tmp/web.mgjoin"))
+            laptop.succeed(as_alice("magrathea admin -yes profile put -name short -outage-budget 3m"))
+            laptop.succeed(as_alice("magrathea admin -yes token create -profile short -mode auto -out /tmp/web.mgjoin"))
             copy(laptop, "/tmp/web.mgjoin", web, "/tmp/join.mgjoin")
             web.succeed("magrathea-join -yes -name web /tmp/join.mgjoin")
             web.wait_for_file("/var/lib/magrathea/current/operational.crt")
@@ -162,7 +162,7 @@ in
                 m.succeed(f"magrathea-server-join complete -fingerprint {fingerprint} https://{ips['n1']}:4242")
                 m.wait_for_unit("magrathea-server.service")
                 m.wait_for_open_port(4242)
-                laptop.wait_until_succeeds(as_alice("magrathea admin node list") + f" | grep -E '^{m.name} +voter +raft voter'", timeout=180)
+                laptop.wait_until_succeeds(as_alice("magrathea admin -yes node list") + f" | grep -E '^{m.name} +voter +raft voter'", timeout=180)
             out = node_list()
             assert all(raft_role(out, n) == "voter" for n in ("n1", "n2", "n3")), out
             assert out.count("credentials") >= 3, out  # voters are credential nodes
@@ -221,7 +221,7 @@ in
         with subtest("node keys (F11c, ADR-0048): the root signs the new keys of n3; the cluster works on"):
             login(step_up=True)
             show("rotate-keys", laptop.succeed(as_alice("magrathea admin -yes node rotate-keys n3")))
-            laptop.wait_until_succeeds(as_alice("magrathea admin node list") + " | grep '^n3 .*new keys wait for signatures'",
+            laptop.wait_until_succeeds(as_alice("magrathea admin -yes node list") + " | grep '^n3 .*new keys wait for signatures'",
                                        timeout=120)
             login(step_up=True)
             laptop.succeed(as_alice(
@@ -230,8 +230,8 @@ in
             n3.wait_until_succeeds("journalctl -u magrathea-server --no-pager | grep -q 'starts again with its new keys'",
                                    timeout=60)
             login()  # the sessions of the old key of n3 end
-            laptop.wait_until_succeeds(as_alice("magrathea admin node list") + " | grep -E '^n3 +voter +raft voter'", timeout=180)
-            laptop.wait_until_succeeds(as_alice("magrathea admin group create after-key-rotation"), timeout=120)
+            laptop.wait_until_succeeds(as_alice("magrathea admin -yes node list") + " | grep -E '^n3 +voter +raft voter'", timeout=180)
+            laptop.wait_until_succeeds(as_alice("magrathea admin -yes group create after-key-rotation"), timeout=120)
             show("node list after the key rotation", node_list())
 
         with subtest("web uses the other nodes when n1 is down"):
@@ -247,7 +247,7 @@ in
                 n3.succeed(f"iptables -I INPUT -s {ips[other]} -j DROP && iptables -I OUTPUT -d {ips[other]} -j DROP")
             n3.wait_until_succeeds("curl -sf http://127.0.0.1:9464/metrics | grep -q '^magrathea_raft_quorum 0'", timeout=60)
             # The majority accepts a change.
-            laptop.succeed(as_alice("magrathea admin group create during-partition"))
+            laptop.succeed(as_alice("magrathea admin -yes group create during-partition"))
             # n3 renews from its replica (web reaches it directly; its state is fresh for the outage budget).
             before = cert_of(web)
             web.succeed(f"iptables -I OUTPUT -d {ips['n1']} -j DROP && iptables -I OUTPUT -d {ips['n2']} -j DROP")
@@ -263,13 +263,13 @@ in
         with subtest("2 of 3 voters destroyed: recover with the root key, changes work again"):
             stop_node(n2)
             stop_node(n3)
-            laptop.fail(as_alice("timeout 60 magrathea admin group create without-quorum"))
+            laptop.fail(as_alice("timeout 60 magrathea admin -yes group create without-quorum"))
             stop_node(n1)
             show("recover", n1.succeed("magrathea server recover -dir /var/lib/magrathea-server -root-on-node -root-key /tmp/root.key "
                                        "-root-passphrase-file /tmp/pass -yes"))
             n1.succeed("chown -R magrathea:magrathea /var/lib/magrathea-server")
             start_node(n1)
-            laptop.wait_until_succeeds(as_alice("magrathea admin group create after-recovery"), timeout=120)
+            laptop.wait_until_succeeds(as_alice("magrathea admin -yes group create after-recovery"), timeout=120)
             out = node_list()
             assert re.search(r"^n2 +nonvoter", out, re.M) and re.search(r"^n3 +nonvoter", out, re.M), out
             before = cert_of(web)
@@ -302,7 +302,7 @@ in
             show("n3 (the old cluster)", n3.succeed("curl -sf http://127.0.0.1:9464/metrics | grep -E '^magrathea_raft_' || true"))
             for m in (n2, n3):
                 m.succeed("iptables -F INPUT && iptables -F OUTPUT")
-            laptop.wait_until_succeeds(as_alice("magrathea admin group create after-old-voters"), timeout=120)
+            laptop.wait_until_succeeds(as_alice("magrathea admin -yes group create after-old-voters"), timeout=120)
             for m in (n2, n3):
                 m.wait_until_succeeds("test -f /var/lib/magrathea-server/stale-voter", timeout=120)
                 m.wait_until_succeeds("systemctl show -p ExecMainStatus magrathea-server | grep -q '=78'", timeout=60)
@@ -314,7 +314,7 @@ in
             out = node_list()
             assert re.search(r"^n1 +voter", out, re.M) and re.search(r"^n2 +nonvoter", out, re.M) and \
                 re.search(r"^n3 +nonvoter", out, re.M), out
-            laptop.wait_until_succeeds(as_alice("magrathea admin group create after-old-voters-stopped"), timeout=120)
+            laptop.wait_until_succeeds(as_alice("magrathea admin -yes group create after-old-voters-stopped"), timeout=120)
 
         with subtest("runbook \"An old voter\" (doc/admin/runbooks.md): rejoin, then the start of the units"):
             n2.succeed(f"sudo -u magrathea magrathea server rejoin https://{ips['n1']}:4242")
@@ -334,7 +334,7 @@ in
                                     "-root-passphrase-file /tmp/rootpass n3"))
             out = node_list()
             assert not re.search(r"^n3 ", out, re.M), out
-            laptop.wait_until_succeeds(as_alice("magrathea admin group create after-node-remove"), timeout=120)
+            laptop.wait_until_succeeds(as_alice("magrathea admin -yes group create after-node-remove"), timeout=120)
     except Exception:
         diagnose()
         raise

@@ -98,14 +98,14 @@
                         ns("laptop", "magrathea login -step-up -dir /var/lib/mg-laptop -password-file /root/pass"))
 
     with subtest("groups, profiles and service devices"):
-        admin("admin group create web")
-        admin("admin group create db")
-        admin("admin profile put -name web -groups web")
-        admin("admin profile put -name db -groups db")
+        admin("admin -yes group create web")
+        admin("admin -yes group create db")
+        admin("admin -yes profile put -name web -groups web")
+        admin("admin -yes profile put -name db -groups db")
         for name, profile in [("web1", "web"), ("web2", "web"), ("db1", "db")]:
-            admin(f"admin token create -profile {profile} -mode auto -out /root/{name}.mgjoin")
+            admin(f"admin -yes token create -profile {profile} -mode auto -out /root/{name}.mgjoin")
             join(name, f"/root/{name}.mgjoin")
-        listing = admin("admin device list")
+        listing = admin("admin -yes device list")
         show("devices", listing)
         overlay = {}
         for line in listing.splitlines():
@@ -171,7 +171,7 @@
 
     def set_policy(text):
         machine.succeed(f"cat > /root/policy.mgpolicy << 'EOF'\n{text}EOF")
-        admin("admin policy set /root/policy.mgpolicy")
+        admin("admin -yes policy set /root/policy.mgpolicy")
 
     with subtest("matrix 1: the policy"):
         set_policy("allow from user:alice to any icmp, tcp/22\n"
@@ -190,7 +190,7 @@
 
     with subtest("matrix 3: web2 revoked"):
         step_up()
-        admin("admin device revoke web2")
+        admin("admin -yes device revoke web2")
         devices.remove("web2")
         everyone = devices
         matrix(expect([(["laptop"], everyone, ["icmp", "tcp/22"]),

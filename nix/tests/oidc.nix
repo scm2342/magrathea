@@ -209,8 +209,8 @@ in
             owner.succeed(f"printf %s {shlex.quote(rules)} > /tmp/rules && chmod 0644 /tmp/rules")
             show("rules", owner.succeed("cat /tmp/rules"))
             owner.succeed(as_user("alice", "magrathea admin -yes idp rules set /tmp/rules"))
-            show("idp show", owner.succeed(as_user("alice", "magrathea admin idp show corp")))
-            owner.succeed(as_user("alice", "magrathea admin idp descriptor -out /tmp/corp.mgjoin corp"))
+            show("idp show", owner.succeed(as_user("alice", "magrathea admin -yes idp show corp")))
+            owner.succeed(as_user("alice", "magrathea admin -yes idp descriptor -out /tmp/corp.mgjoin corp"))
             text = owner.succeed("cat /tmp/corp.mgjoin").strip()
             laptop.succeed(f"echo '{text}' > /root/corp.mgjoin")
 
@@ -219,21 +219,21 @@ in
             out = browser("/tmp/up.log")
             assert "login is complete" in out, out
             laptop.wait_until_succeeds("test -s /home/dave/.local/state/magrathea/run/agent.pid", timeout=60)
-            users = owner.succeed(as_user("alice", "magrathea admin user list"))
+            users = owner.succeed(as_user("alice", "magrathea admin -yes user list"))
             show("users", users)
             assert re.search(r"^dave\s+active.*IdP corp", users, re.M), users
-            groups = owner.succeed(as_user("alice", "magrathea admin group list"))
+            groups = owner.succeed(as_user("alice", "magrathea admin -yes group list"))
             show("groups", groups)
             assert "dave" in groups, groups
-            devices = owner.succeed(as_user("alice", "magrathea admin device list"))
+            devices = owner.succeed(as_user("alice", "magrathea admin -yes device list"))
             show("devices", devices)
             assert re.search(r"dave-pc.*active", devices), devices
 
         with subtest("a disable at the IdP: the refresher lapses dave"):
             uid = json.loads(keycloak_admin("GET", "/admin/realms/corp/users?username=dave"))[0]["id"]
             keycloak_admin("PUT", f"/admin/realms/corp/users/{uid}", {"enabled": False})
-            owner.wait_until_succeeds(as_user("alice", "magrathea admin device list | grep dave-pc | grep -q lapsed"), timeout=180)
-            show("users after the lapse", owner.succeed(as_user("alice", "magrathea admin user list")))
+            owner.wait_until_succeeds(as_user("alice", "magrathea admin -yes device list | grep dave-pc | grep -q lapsed"), timeout=180)
+            show("users after the lapse", owner.succeed(as_user("alice", "magrathea admin -yes user list")))
 
         with subtest("after the enable, a login with OIDC resumes the device"):
             keycloak_admin("PUT", f"/admin/realms/corp/users/{uid}", {"enabled": True})
@@ -244,7 +244,7 @@ in
             browser("/tmp/login.log")
             laptop.wait_until_succeeds("test -s /tmp/login.rc", timeout=60)
             assert laptop.succeed("cat /tmp/login.rc").strip() == "0", laptop.succeed("cat /tmp/login.log")
-            owner.wait_until_succeeds(as_user("alice", "magrathea admin device list | grep dave-pc | grep -q active"), timeout=60)
+            owner.wait_until_succeeds(as_user("alice", "magrathea admin -yes device list | grep dave-pc | grep -q active"), timeout=60)
             show("whoami of dave", laptop.succeed(as_user("dave", "magrathea whoami")))
     except Exception:
         diagnose()

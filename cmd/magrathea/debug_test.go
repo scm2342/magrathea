@@ -78,8 +78,8 @@ func TestDebugGrantMerge(t *testing.T) {
 func TestAdminDebugSessionParse(t *testing.T) {
 	dir := t.TempDir()
 	for _, args := range [][]string{
-		{"admin", "-dir", dir, "-socket", dir + "/none.sock", "debug", "session", "-for", "30m", "box", "on"},
-		{"admin", "-dir", dir, "-socket", dir + "/none.sock", "debug", "session", "box", "off"},
+		{"admin", "-yes", "-dir", dir, "-socket", dir + "/none.sock", "debug", "session", "-for", "30m", "box", "on"},
+		{"admin", "-yes", "-dir", dir, "-socket", dir + "/none.sock", "debug", "session", "box", "off"},
 	} {
 		var out, errb bytes.Buffer
 		if code := run(args, &out, &errb); code == 2 || strings.Contains(errb.String(), "unknown command") {

@@ -94,11 +94,13 @@ func TestCLIFlow(t *testing.T) {
 	if !strings.Contains(out, "State: active") || !strings.Contains(out, "Offline root: none") {
 		t.Errorf("join output:\n%s", out)
 	}
-	adm := func(args ...string) string { return cli(t, append([]string{"admin", "-dir", laptop}, args...)...) }
+	adm := func(args ...string) string {
+		return cli(t, append([]string{"admin", "-yes", "-dir", laptop}, args...)...)
+	}
 
 	// Credentials and login (step 8a): administration needs a session.
 	t.Setenv("MAGRATHEA_SESSION_FILE", filepath.Join(base, "session.pb"))
-	if errOut := cliFails(t, "admin", "-dir", laptop, "device", "list"); !strings.Contains(errOut, "login necessary") {
+	if errOut := cliFails(t, "admin", "-yes", "-dir", laptop, "device", "list"); !strings.Contains(errOut, "login necessary") {
 		t.Errorf("admin without login: %s", errOut)
 	}
 	passFile, secretFile := filepath.Join(base, "pass"), filepath.Join(base, "totp")
@@ -128,12 +130,12 @@ func TestCLIFlow(t *testing.T) {
 		t.Errorf("second join:\n%s", out)
 	}
 	// A quarantined device can not call the admin service (ADR-0027 item 4).
-	if errOut := cliFails(t, "admin", "-dir", db, "token", "create", "-profile", "server"); !strings.Contains(errOut, "permission_denied") {
+	if errOut := cliFails(t, "admin", "-yes", "-dir", db, "token", "create", "-profile", "server"); !strings.Contains(errOut, "permission_denied") {
 		t.Errorf("admin from a quarantined device: %s", errOut)
 	}
 	adm("device", "approve", "db")
 	// The session of the laptop (the same session file) does not work for another device (plans/13).
-	if errOut := cliFails(t, "admin", "-dir", db, "token", "create", "-profile", "server"); !strings.Contains(errOut, "unauthenticated") {
+	if errOut := cliFails(t, "admin", "-yes", "-dir", db, "token", "create", "-profile", "server"); !strings.Contains(errOut, "unauthenticated") {
 		t.Errorf("session of another device: %s", errOut)
 	}
 	policy := filepath.Join(base, "policy.mgpolicy")
@@ -149,7 +151,9 @@ func TestCLIFlow(t *testing.T) {
 		t.Errorf("policy show:\n%s", out)
 	}
 	// Revisions (step 8c): list with the hash chain, show, and rollback of the policy change.
-	chg := func(args ...string) string { return cli(t, append([]string{"change", "-dir", laptop}, args...)...) }
+	chg := func(args ...string) string {
+		return cli(t, append([]string{"change", "-yes", "-dir", laptop}, args...)...)
+	}
 	top := func() string { return strings.Fields(chg("list"))[0] }
 	policyRev := top()
 	if show := chg("show", policyRev); !strings.Contains(show, "setPolicy") || !strings.Contains(show, "Undo") {
@@ -163,7 +167,7 @@ func TestCLIFlow(t *testing.T) {
 	if err := os.WriteFile(policy, []byte("allow from group:nope to any icmp\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if errOut := cliFails(t, "admin", "-dir", laptop, "policy", "set", policy); !strings.Contains(errOut, "group:nope does not exist") {
+	if errOut := cliFails(t, "admin", "-yes", "-dir", laptop, "policy", "set", policy); !strings.Contains(errOut, "group:nope does not exist") {
 		t.Errorf("bad policy: %s", errOut)
 	}
 	list := adm("device", "list")
@@ -181,7 +185,7 @@ func TestCLIFlow(t *testing.T) {
 		!strings.Contains(lines[len(lines)-1], "(server node, certificate until") {
 		t.Errorf("device list without the server node:\n%s", list)
 	}
-	if errOut := cliFails(t, "admin", "-dir", laptop, "device", "suspend", "n1"); !strings.Contains(errOut, `no device "n1"`) {
+	if errOut := cliFails(t, "admin", "-yes", "-dir", laptop, "device", "suspend", "n1"); !strings.Contains(errOut, `no device "n1"`) {
 		t.Errorf("suspend of a server node: %s", errOut)
 	}
 	adm("node", "strict-outbound", "n1", "on")
@@ -203,7 +207,7 @@ func TestCLIFlow(t *testing.T) {
 	if out := adm("features", "list"); !strings.Contains(out, "quota 80 %") || !strings.Contains(out, "grace period 48h0m0s") {
 		t.Errorf("features after the settings:\n%s", out)
 	}
-	if errOut := cliFails(t, "admin", "-dir", laptop, "features", "hold", "device/none", "on"); !strings.Contains(errOut,
+	if errOut := cliFails(t, "admin", "-yes", "-dir", laptop, "features", "hold", "device/none", "on"); !strings.Contains(errOut,
 		"not a device feature") {
 		t.Errorf("hold of an unknown feature: %s", errOut)
 	}
@@ -241,7 +245,7 @@ func TestCLIFlow(t *testing.T) {
 	// Rename (plan 26): a name of a server node is not free.
 	adm("device", "rename", "db", "db-1")
 	adm("device", "rename", "db-1", "db")
-	if errOut := cliFails(t, "admin", "-dir", laptop, "device", "rename", "db", "n1"); !strings.Contains(errOut, "in use by a server node") {
+	if errOut := cliFails(t, "admin", "-yes", "-dir", laptop, "device", "rename", "db", "n1"); !strings.Contains(errOut, "in use by a server node") {
 		t.Errorf("rename to the node name: %s", errOut)
 	}
 	dbAddr := regexp.MustCompile(`(?m)^db\s.*?(10\.87\.[0-9.]+)`).FindStringSubmatch(adm("device", "list"))
@@ -249,7 +253,7 @@ func TestCLIFlow(t *testing.T) {
 		t.Fatalf("no address of db:\n%s", adm("device", "list"))
 	}
 	adm("device", "revoke", "db")
-	if errOut := cliFails(t, "change", "-dir", laptop, "rollback", top()); !strings.Contains(errOut, "can not be reverted") {
+	if errOut := cliFails(t, "change", "-yes", "-dir", laptop, "rollback", top()); !strings.Contains(errOut, "can not be reverted") {
 		t.Errorf("rollback of a revocation: %s", errOut)
 	}
 	// Release 0.27: the list hides the revoked devices by default; -state revoked shows them.
@@ -259,7 +263,7 @@ func TestCLIFlow(t *testing.T) {
 	if list := adm("device", "list", "-state", "revoked"); !regexp.MustCompile(`(?m)^db\s.*revoked`).MatchString(list) {
 		t.Errorf("device list -state revoked:\n%s", list)
 	}
-	if errOut := cliFails(t, "admin", "-dir", laptop, "device", "list", "-state", "gone"); !strings.Contains(errOut, `unknown state "gone"`) {
+	if errOut := cliFails(t, "admin", "-yes", "-dir", laptop, "device", "list", "-state", "gone"); !strings.Contains(errOut, `unknown state "gone"`) {
 		t.Errorf("device list -state gone: %s", errOut)
 	}
 	// Release 0.28 (plan 35): the network defaults of the limits and the limits of a user.
@@ -270,14 +274,14 @@ func TestCLIFlow(t *testing.T) {
 	if out := adm("user", "idle", "alice"); !strings.Contains(out, "user alice: idle inherit, confirmation inherit") {
 		t.Errorf("user idle:\n%s", out)
 	}
-	if errOut := cliFails(t, "admin", "-dir", laptop, "user", "idle", "alice", "-idle", "1d"); !strings.Contains(errOut, "minimum") {
+	if errOut := cliFails(t, "admin", "-yes", "-dir", laptop, "user", "idle", "alice", "-idle", "1d"); !strings.Contains(errOut, "minimum") {
 		t.Errorf("user idle -idle 1d (the flag after the name): %s", errOut)
 	}
-	if errOut := cliFails(t, "admin", "-dir", laptop, "device", "idle-defaults", "-user-devices", "inherit"); !strings.Contains(errOut, "inherit: only") &&
+	if errOut := cliFails(t, "admin", "-yes", "-dir", laptop, "device", "idle-defaults", "-user-devices", "inherit"); !strings.Contains(errOut, "inherit: only") &&
 		!strings.Contains(errOut, "a duration") {
 		t.Errorf("idle-defaults inherit: %s", errOut)
 	}
-	if errOut := cliFails(t, "admin", "-dir", laptop, "device", "revoke", "db"); !strings.Contains(errOut, `no device "db"`) {
+	if errOut := cliFails(t, "admin", "-yes", "-dir", laptop, "device", "revoke", "db"); !strings.Contains(errOut, `no device "db"`) {
 		t.Errorf("second revoke: %s", errOut)
 	}
 	// A replacement (plan 31, question 168): the new device gets the name and the address of the revoked db.
@@ -332,7 +336,7 @@ func TestCLIFlow(t *testing.T) {
 	if l := groupLine(); strings.Contains(l, "alice") || !strings.Contains(l, "laptop") {
 		t.Errorf("group list without users: %q", l)
 	}
-	if errOut := cliFails(t, "admin", "-dir", laptop, "group", "members", "nope", "alice"); !strings.Contains(errOut, `no group "nope"`) {
+	if errOut := cliFails(t, "admin", "-yes", "-dir", laptop, "group", "members", "nope", "alice"); !strings.Contains(errOut, `no group "nope"`) {
 		t.Errorf("members of a missing group: %s", errOut)
 	}
 	if l := userLine("alice"); !strings.Contains(l, "owner") {
@@ -349,7 +353,7 @@ func TestCLIFlow(t *testing.T) {
 			t.Errorf("dns record list without %q:\n%s", want, out)
 		}
 	}
-	if errOut := cliFails(t, "admin", "-dir", laptop, "dns", "record", "add", "-name", "gitlab", "-type", "CNAME",
+	if errOut := cliFails(t, "admin", "-yes", "-dir", laptop, "dns", "record", "add", "-name", "gitlab", "-type", "CNAME",
 		"-value", "example.org"); !strings.Contains(errOut, "a CNAME can not be together") {
 		t.Errorf("CNAME next to A: %s", errOut)
 	}
@@ -358,12 +362,12 @@ func TestCLIFlow(t *testing.T) {
 	if out := adm("dns", "record", "list"); strings.Contains(out, "10.87.0.30") || strings.Contains(out, "hides") {
 		t.Errorf("dns record list after remove:\n%s", out)
 	}
-	if errOut := cliFails(t, "admin", "-dir", laptop, "dns", "record", "remove", "gitlab"); !strings.Contains(errOut, "no DNS record gitlab") {
+	if errOut := cliFails(t, "admin", "-yes", "-dir", laptop, "dns", "record", "remove", "gitlab"); !strings.Contains(errOut, "no DNS record gitlab") {
 		t.Errorf("second remove: %s", errOut)
 	}
 	unmanagedFlow(t, base, adm)
 	cli(t, "logout", "-dir", laptop)
-	if errOut := cliFails(t, "admin", "-dir", laptop, "device", "list"); !strings.Contains(errOut, "login necessary") {
+	if errOut := cliFails(t, "admin", "-yes", "-dir", laptop, "device", "list"); !strings.Contains(errOut, "login necessary") {
 		t.Errorf("admin after logout: %s", errOut)
 	}
 }
@@ -408,7 +412,7 @@ func unmanagedFlow(t *testing.T, base string, adm func(...string) string) {
 	if err := os.WriteFile(pubFile, cert.MarshalPublicKeyToPEM(cert.Curve_CURVE25519, pub), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if errOut := cliFails(t, "admin", "-dir", filepath.Join(base, "laptop"), "unmanaged", "add", "-name", "simon",
+	if errOut := cliFails(t, "admin", "-yes", "-dir", filepath.Join(base, "laptop"), "unmanaged", "add", "-name", "simon",
 		"-user", "alice", "-pubkey", pubFile); !strings.Contains(errOut, "off in this network") {
 		t.Errorf("add without the gate: %s", errOut)
 	}
@@ -452,7 +456,7 @@ func unmanagedFlow(t *testing.T, base string, adm func(...string) string) {
 	// The renewal: a new certificate for the same key; with -key, the configuration has the key again.
 	adm("unmanaged", "renew", "-lifetime", "20d", "-key", filepath.Join(way2, "router.key"), "-out", way2, "router")
 	checkUnmanagedFiles(t, way2, routerPub, 20, true)
-	if errOut := cliFails(t, "admin", "-dir", filepath.Join(base, "laptop"), "unmanaged", "renew", "-lifetime", "91d",
+	if errOut := cliFails(t, "admin", "-yes", "-dir", filepath.Join(base, "laptop"), "unmanaged", "renew", "-lifetime", "91d",
 		"simon"); !strings.Contains(errOut, "lifetime") {
 		t.Errorf("renew over the gate: %s", errOut)
 	}

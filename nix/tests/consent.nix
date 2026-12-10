@@ -54,7 +54,7 @@ in
         for m in (laptop, desk):
             _, out = m.execute("magrathea status 2>&1; ls -la /var/lib/magrathea/current/")
             show(f"{m.name} status", out)
-        _, out = laptop.execute(as_alice("magrathea admin consent list 2>&1; magrathea consent list 2>&1"))
+        _, out = laptop.execute(as_alice("magrathea admin -yes consent list 2>&1; magrathea consent list 2>&1"))
         show("consent", out)
         for m in (n1, laptop, desk):
             for unit in ("magrathea-agent", "magrathea-server"):
@@ -112,7 +112,7 @@ in
             copy(laptop, "/tmp/desk.mgjoin", desk, "/tmp/desk.mgjoin")
             desk.succeed("magrathea-join -yes -name desk /tmp/desk.mgjoin")
             desk.wait_for_file("/var/lib/magrathea/current/operational.crt")
-            listing = laptop.succeed(as_alice("magrathea admin device list"))
+            listing = laptop.succeed(as_alice("magrathea admin -yes device list"))
             show("device list", listing)
             laptop_ip = next(l for l in listing.splitlines() if l.startswith("laptop ")).split()[2]
             desk.wait_until_succeeds(f"curl -sf --max-time 5 http://{laptop_ip}:8080/ | grep -q 'hello from the laptop'",
@@ -150,7 +150,7 @@ in
             st = status(desk)
             show("desk status", st)
             assert "this device is restricted" in st, st
-            out = laptop.succeed(as_alice("magrathea admin consent list"))
+            out = laptop.succeed(as_alice("magrathea admin -yes consent list"))
             show("admin consent list", out)
             assert "1 waiting, 1 restricted" in out, out
 
@@ -169,10 +169,10 @@ in
             assert "accepted" in laptop.succeed(as_alice("magrathea consent list"))
 
         with subtest("the view of the admins and the export"):
-            out = laptop.succeed(as_alice(f"magrathea admin consent show {doc}"))
+            out = laptop.succeed(as_alice(f"magrathea admin -yes consent show {doc}"))
             show("admin consent show", out)
             assert "accept" in out and "alice" in out, out
-            csv = laptop.succeed(as_alice(f"magrathea admin consent export -format csv {doc}"))
+            csv = laptop.succeed(as_alice(f"magrathea admin -yes consent export -format csv {doc}"))
             show("export", csv)
             assert csv.count("\n") == 2 and ",accept," in csv, csv
     except Exception:

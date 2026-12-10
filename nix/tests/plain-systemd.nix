@@ -167,9 +167,9 @@ in
             )
             assert laptop.succeed("cat /tmp/setup.rc").strip() == "0", laptop.succeed("cat /tmp/setup.out")
             laptop.succeed(f"oathtool --totp -b $(cat {secret}) | " + as_alice("magrathea login -password-file /tmp/pass"))
-            show("device list", laptop.succeed(as_alice("magrathea admin device list")))
+            show("device list", laptop.succeed(as_alice("magrathea admin -yes device list")))
             laptop.succeed("echo 'allow from user:alice to any icmp' > /tmp/policy.mgpolicy")
-            laptop.succeed(as_alice("magrathea admin policy set /tmp/policy.mgpolicy"))
+            laptop.succeed(as_alice("magrathea admin -yes policy set /tmp/policy.mgpolicy"))
             # A token for the declarative join later (plan 31, question 171).
             laptop.succeed(as_alice("magrathea admin -yes profile put -name servers"))
             laptop.succeed(as_alice("magrathea admin -yes token create -profile servers -out /tmp/db.mgjoin"))

@@ -126,8 +126,8 @@ in
                 clienta.succeed(f"echo {code} | " + as_alice(f"magrathea login {flag}-password-file /tmp/pass"))
 
             login()
-            clienta.succeed(as_alice("magrathea admin profile put -name devices"))
-            clienta.succeed(as_alice("magrathea admin token create -profile devices -mode auto -out /tmp/b.mgjoin"))
+            clienta.succeed(as_alice("magrathea admin -yes profile put -name devices"))
+            clienta.succeed(as_alice("magrathea admin -yes token create -profile devices -mode auto -out /tmp/b.mgjoin"))
             copy(clienta, "/tmp/b.mgjoin", clientb, "/tmp/join.mgjoin")
             clientb.succeed("magrathea-join -yes -name clientb /tmp/join.mgjoin")
             clientb.wait_for_file("/var/lib/magrathea/current/operational.crt")
@@ -148,7 +148,7 @@ in
         with subtest("admin node relay n1 on (high): a reaches b through the relay"):
             login(step_up=True)
             show("relay on", clienta.succeed(as_alice("magrathea admin -yes node relay n1 on")))
-            show("node list", clienta.succeed(as_alice("magrathea admin node list")))
+            show("node list", clienta.succeed(as_alice("magrathea admin -yes node list")))
             n1.wait_until_succeeds("grep -q 'am_relay: true' /var/lib/magrathea-server/nebula/current/nebula.yml", timeout=60)
             for m in (clienta, clientb):
                 m.wait_until_succeeds("grep -q 'use_relays: true' /var/lib/magrathea/current/nebula.yml", timeout=120)
@@ -161,32 +161,32 @@ in
             show("status -peers", out)
             assert "through a relay" in out and "via n1" in out, out
             # Level 2: the intended topology and the path between the two clients.
-            topo = clienta.succeed(as_alice("magrathea admin topology"))
+            topo = clienta.succeed(as_alice("magrathea admin -yes topology"))
             show("admin topology", topo)
             assert "relay" in topo and "n1" in topo, topo
-            path = clienta.succeed(as_alice("magrathea admin path clienta clientb"))
+            path = clienta.succeed(as_alice("magrathea admin -yes path clienta clientb"))
             show("admin path", path)
             assert "clienta clientb: permitted" in path, path
             # Level 3: the live paths. n1 reports the pair that it relays (each minute); the reports of the devices are
             # off by default, then on (high).
-            clienta.wait_until_succeeds(as_alice("magrathea admin paths") + " | grep -q 'clienta -> clientb: via n1 (server node n1'",
+            clienta.wait_until_succeeds(as_alice("magrathea admin -yes paths") + " | grep -q 'clienta -> clientb: via n1 (server node n1'",
                                         timeout=180)
-            show("admin paths", clienta.succeed(as_alice("magrathea admin paths")))
+            show("admin paths", clienta.succeed(as_alice("magrathea admin -yes paths")))
             # Level 4 (release 0.27): the graph for Graphviz, and the filter by host.
-            dot = clienta.succeed(as_alice("magrathea admin paths -dot"))
+            dot = clienta.succeed(as_alice("magrathea admin -yes paths -dot"))
             show("admin paths -dot", dot)
             assert dot.startswith("graph live_paths {") and '"clienta" -- "n1" -- "clientb" [style=dashed' in dot, dot
             assert '"n1" [shape=box' in dot, dot
-            out = clienta.succeed(as_alice("magrathea admin paths -host clientb"))
+            out = clienta.succeed(as_alice("magrathea admin -yes paths -host clientb"))
             show("admin paths -host clientb", out)
             assert "clienta -> clientb" in out, out
             assert all("clientb" in l for l in out.splitlines()[1:]), out
-            out = clienta.succeed(as_alice("magrathea admin paths -host nobody"))
+            out = clienta.succeed(as_alice("magrathea admin -yes paths -host nobody"))
             assert "->" not in out, out
             login(step_up=True)
             clienta.succeed(as_alice("magrathea admin -yes paths reports on"))
-            clienta.wait_until_succeeds(as_alice("magrathea admin paths") + " | grep -q 'report of the device'", timeout=300)
-            show("admin paths with the reports", clienta.succeed(as_alice("magrathea admin paths")))
+            clienta.wait_until_succeeds(as_alice("magrathea admin -yes paths") + " | grep -q 'report of the device'", timeout=300)
+            show("admin paths with the reports", clienta.succeed(as_alice("magrathea admin -yes paths")))
 
         with subtest("relay.use off on client b: its configuration does not use the relays"):
             login()

@@ -152,8 +152,8 @@ in
 
         with subtest("Bob (no role) joins in the TUI (plan 40: the guided onboarding); his TUI shows only This device"):
             # Bob is a user without a role: a medium change (the login of Alice is new: step-up valid).
-            alice("admin user create -login bob -name Bob")
-            alice("admin token create -user bob -out /tmp/bob.mgjoin")
+            alice("admin -yes user create -login bob -name Bob")
+            alice("admin -yes token create -user bob -out /tmp/bob.mgjoin")
             copy_join(laptop.succeed("cat /tmp/bob.mgjoin"), desktop, "/tmp/bob.mgjoin")
             desktop.succeed("chown bob /tmp/bob.mgjoin && chmod 0600 /tmp/bob.mgjoin")
             # The agent runs before the join (the mode "not joined"); Eve is not in magrathea-users: no access.
@@ -221,7 +221,7 @@ in
             if "Step-up" in out:
                 tui_login(laptop, "alice", "Step-up for alice")
             wait_screen(laptop, "alice", "Approve device phone: applied, revision")
-            assert re.search(r"^phone\s+active", alice("admin device list"), re.M), alice("admin device list")
+            assert re.search(r"^phone\s+active", alice("admin -yes device list"), re.M), alice("admin -yes device list")
 
         with subtest("Alice edits the policy in $EDITOR"):
             keys(laptop, "alice", "5")
@@ -233,7 +233,7 @@ in
             if "Step-up" in out:
                 tui_login(laptop, "alice", "Step-up for alice")
             wait_screen(laptop, "alice", "Set the policy: applied, revision")
-            assert "allow from user:alice to device:phone icmp" in alice("admin policy show")
+            assert "allow from user:alice to device:phone icmp" in alice("admin -yes policy show")
             assert laptop.succeed("ls /home/alice/.cache/magrathea/ | grep -c mgpolicy || true").strip() == "0"
 
         with subtest("q stops the TUI"):

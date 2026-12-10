@@ -4,10 +4,14 @@ package main
 
 import (
 	"bytes"
+	"flag"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/scm2342/magrathea/internal/admin"
 )
 
 func TestRunUnknownCommand(t *testing.T) {
@@ -160,7 +164,7 @@ func TestServerEndpointHost(t *testing.T) {
 }
 
 // TestConfirmAnswers: a question with [y/N] accepts y and yes in any case; the review of a change set without a
-// terminal applies without a question and says so on stderr, with -yes for scripts.
+// terminal and without -yes is refused (release 0.41, question 431): nothing changes, and the error names -yes.
 func TestConfirmAnswers(t *testing.T) {
 	for in, want := range map[string]bool{"y\n": true, "Y": true, "yes\n": true, " YES ": true, "n": false, "": false,
 		"yess": false, "ja": false} {
@@ -172,14 +176,44 @@ func TestConfirmAnswers(t *testing.T) {
 	defer func() { stdin = saved }()
 	stdin = strings.NewReader("")
 	var out, errb bytes.Buffer
-	if err := reviewer(&out, &errb, false, true)(nil); err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(errb.String(), "no terminal: applied without a question; give -yes in scripts") {
-		t.Errorf("no note: %q", errb.String())
+	err := reviewer(&out, &errb, false, true)(nil)
+	if err == nil || !strings.Contains(err.Error(), "no terminal: nothing changed; -yes applies without a question") {
+		t.Fatalf("no terminal, no -yes: %v", err)
 	}
 	errb.Reset()
 	if err := reviewer(&out, &errb, true, true)(nil); err != nil || errb.Len() != 0 {
 		t.Errorf("-yes: %v %q", err, errb.String())
+	}
+}
+
+// TestProposedExitCode (release 0.41, question 431): a command whose change set waits for approvals ends with the
+// exit code 3, after its output (a secret that the command shows only once still comes).
+func TestProposedExitCode(t *testing.T) {
+	var out bytes.Buffer
+	if err := appliedTo(&out)(0, &admin.ProposedError{ID: "chg_1"}); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out.String(), "Proposed: change set chg_1") || !takeProposed(&out) {
+		t.Fatalf("proposed: %q", out.String())
+	}
+	if takeProposed(&out) {
+		t.Error("the mark stays after it was taken")
+	}
+	var applied bytes.Buffer
+	if err := appliedTo(&applied)(7, nil); err != nil || takeProposed(&applied) {
+		t.Errorf("applied: %v", err)
+	}
+	st := &clientCtx{}
+	l := clientLeaf("x", "magrathea test", "", st, func(_ *flag.FlagSet, _ *clientCtx, x cmdIO) func() error {
+		return func() error {
+			_ = appliedTo(x.stdout)(0, &admin.ProposedError{ID: "chg_2"})
+			fmt.Fprintln(x.stdout, "the secret")
+			return nil
+		}
+	})
+	var o, e bytes.Buffer
+	if code := l.exec("magrathea", []string{"x"}, cmdIO{stdout: &o, stderr: &e}); code != proposedCode ||
+		!strings.Contains(o.String(), "the secret") {
+		t.Errorf("exit code %d, output %q %q", code, o.String(), e.String())
 	}
 }

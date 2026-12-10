@@ -94,6 +94,14 @@ in
         return found.group(1)
 
     alice = lambda cmd: laptop.succeed(as_user("alice", "magrathea " + cmd))
+
+    def proposing(m, user, cmd):
+        # Release 0.41 (question 431): a change set that waits for approvals ends with the exit code 3.
+        rc, out = m.execute(as_user(user, "magrathea " + cmd))
+        assert rc == 3, f"exit code {rc}, not 3 (proposed): {out}"
+        return out
+
+    alice_proposes = lambda cmd: proposing(laptop, "alice", cmd)
     bob = lambda cmd: desktop.succeed(as_user("bob", "magrathea " + cmd))
 
     found = re.search(r"inet (\S+)/", server.succeed("ip -4 -o addr show dev eth1"))
@@ -127,19 +135,19 @@ in
             credentials_and_login(laptop, "alice")
 
         with subtest("Alice makes Bob an admin (critical; one admin: alone) and invites him"):
-            out = alice("admin user create -login bob -name Bob -roles admin")
+            out = alice("admin -yes user create -login bob -name Bob -roles admin")
             show("user create", out)
             assert "Review: risk critical" in out and "Applied" in out, out
-            alice("admin token create -user bob -out /tmp/bob.mgjoin")
+            alice("admin -yes token create -user bob -out /tmp/bob.mgjoin")
             copy_join(laptop.succeed("cat /tmp/bob.mgjoin"), desktop, "/tmp/bob.mgjoin")
             desktop.succeed("magrathea-join -yes -name desktop /tmp/bob.mgjoin")
             desktop.wait_for_file("/run/magrathea-agent/agent.sock")
             credentials_and_login(desktop, "bob")
-            show("users", alice("admin user list"))
+            show("users", alice("admin -yes user list"))
 
         with subtest("a high change of Alice waits until Bob approves it"):
-            alice("admin user create -login carol -name Carol")
-            out = alice("admin user disable carol")
+            alice("admin -yes user create -login carol -name Carol")
+            out = alice_proposes("admin -yes user disable carol")
             show("disable carol", out)
             assert "Review: risk high" in out, out
             chg = proposed_id(out)
@@ -147,120 +155,121 @@ in
             show("proposals for Bob", listing)
             assert chg in listing and "risk high" in listing, listing
             show("change show", bob(f"change show {chg}"))
-            out = bob(f"change approve {chg}")
+            out = bob(f"change -yes approve {chg}")
             show("Bob approves", out)
             assert "Applied: revision" in out, out
-            assert re.search(r"^carol\s+disabled", alice("admin user list"), re.M), alice("admin user list")
+            assert re.search(r"^carol\s+disabled", alice("admin -yes user list"), re.M), alice("admin -yes user list")
 
         with subtest("Bob rejects the next one"):
             step_up(laptop, "alice")
-            chg = proposed_id(alice("admin user roles bob viewer"))
+            chg = proposed_id(alice_proposes("admin -yes user roles bob viewer"))
             out = bob(f"change reject {chg}")
             assert "Rejected." in out, out
-            desktop.fail(as_user("bob", f"magrathea change approve {chg}"))
-            assert re.search(r"^bob\s+\S+\s+admin\b", alice("admin user list"), re.M), alice("admin user list")
+            desktop.fail(as_user("bob", f"magrathea change -yes approve {chg}"))
+            assert re.search(r"^bob\s+\S+\s+admin\b", alice("admin -yes user list"), re.M), alice("admin -yes user list")
 
         with subtest("approval requirements: a stronger table at once, a lowering waits, Bob cancels it alone"):
             step_up(laptop, "alice")
             step_up(desktop, "bob")
             # Medium needs a second person (critical; the table of before: Bob approves).
-            chg = proposed_id(alice("admin approvals set medium -approvers 1"))
-            out = bob(f"change approve {chg}")
+            chg = proposed_id(alice_proposes("admin -yes approvals set medium -approvers 1"))
+            out = bob(f"change -yes approve {chg}")
             show("Bob approves the stronger table", out)
             assert "Applied: revision" in out, out
-            out = alice("admin approvals show")
+            out = alice("admin -yes approvals show")
             show("approvals", out)
             assert re.search(r"^\s+medium\s+step-up login\s+approvers 1", out, re.M), out
             # The way down: approved by both, but it waits; Bob alone cancels it (medium, no second person).
             step_up(laptop, "alice")
             step_up(desktop, "bob")
-            out = alice("admin approvals set medium -approvers 0")
+            out = alice_proposes("admin -yes approvals set medium -approvers 0")
             show("the lowering", out)
             chg = proposed_id(out)
             out = bob(f"change show {chg}")
             show("the review of the lowering", out)
             assert "weaker: medium: the approvers 1 → 0" in out, out
-            out = bob(f"change approve {chg}")
+            out = bob(f"change -yes approve {chg}")
             assert "Applied: revision" in out and "The new requirements are weaker: they wait until" in out, out
-            out = alice("admin approvals show")
+            out = alice("admin -yes approvals show")
             show("approvals with a lowering", out)
             assert "A LOWERING WAITS" in out and re.search(r"^\s+medium\s+step-up login\s+approvers 1", out, re.M), out
-            out = bob("admin approvals cancel")
+            out = bob("admin -yes approvals cancel")
             show("Bob cancels", out)
             assert "Applied: revision" in out, out
-            out = alice("admin approvals show")
+            out = alice("admin -yes approvals show")
             assert "LOWERING" not in out, out
 
         with subtest("break-glass: Alice alone with the offline root"):
             step_up(laptop, "alice")
-            chg = proposed_id(alice("admin user roles bob viewer"))
+            chg = proposed_id(alice_proposes("admin -yes user roles bob viewer"))
             # The root key is offline; here it comes from the server host, where the test made it.
             key = server.succeed("base64 -w0 /tmp/root.key").strip()
             laptop.succeed(f"echo {key} | base64 -d > /tmp/root.key && chmod 0644 /tmp/root.key")
             laptop.succeed("echo 'correct horse battery staple' > /tmp/rootpass && chmod 0644 /tmp/rootpass")
-            out = alice(f"change approve -root-key /tmp/root.key -root-passphrase-file /tmp/rootpass {chg}")
+            out = alice(f"change -yes approve -root-key /tmp/root.key -root-passphrase-file /tmp/rootpass {chg}")
             show("break-glass", out)
             assert "Applied: revision" in out, out
-            assert re.search(r"^bob\s+\S+\s+viewer\b", alice("admin user list"), re.M), alice("admin user list")
+            assert re.search(r"^bob\s+\S+\s+viewer\b", alice("admin -yes user list"), re.M), alice("admin -yes user list")
             server.succeed("journalctl -u magrathea-server | grep -q 'alert: break-glass'")
 
         with subtest("plan 47 §7.1: a new role is pending until its holder attests it"):
             step_up(laptop, "alice")
             laptop.succeed("echo 'Review each change before you approve it.' > /tmp/duties.txt && chmod 0644 /tmp/duties.txt")
-            out = alice("admin document put -type role -target role:admin -title 'The duties of an admin' "
+            out = alice("admin -yes document put -type role -target role:admin -title 'The duties of an admin' "
                         "-text-file /tmp/duties.txt -required")
             show("the attestation of the role admin", out)
             found = re.search(r"document (doc_[0-9A-Z]+)", out)
             assert found is not None and "Applied" in out, out
             doc = found.group(1)
             step_up(laptop, "alice")
-            out = alice("admin user roles bob admin")
+            out = alice("admin -yes user roles bob admin")
             show("bob admin again", out)
             assert "Applied" in out, out
-            out = alice("admin user list")
+            out = alice("admin -yes user list")
             show("users", out)
             assert re.search(r"^bob\s+\S+\s+admin\(pending\)", out, re.M), out
             step_up(desktop, "bob")
-            rc, out = desktop.execute(as_user("bob", "magrathea admin user create -login erin -name Erin") + " 2>&1")
+            rc, out = desktop.execute(as_user("bob", "magrathea admin -yes user create -login erin -name Erin") + " 2>&1")
             show("bob acts with a pending role", out)
             assert rc != 0 and "needs one of the roles" in out, out
             out = desktop.succeed("echo yes | " + as_user("bob", f"magrathea consent accept {doc}") + " 2>&1")
             show("bob attests", out)
             # The class medium needs a second approver here (the subtest of the approval requirements): a proposal.
-            _, out = desktop.execute(as_user("bob", "magrathea admin user create -login erin -name Erin") + " 2>&1")
+            _, out = desktop.execute(as_user("bob", "magrathea admin -yes user create -login erin -name Erin") + " 2>&1")
             show("bob acts after the attestation", out)
             assert "needs one of the roles" not in out and ("Applied" in out or "is proposed" in out), out
 
         with subtest("plan 47 §7.3: break-glass with the reason of the owner"):
             step_up(laptop, "alice")
             laptop.succeed("echo 'I use break-glass only when no second admin is reachable.' > /tmp/bg.txt && chmod 0644 /tmp/bg.txt")
-            out = alice("admin document put -type break-glass -title 'Break-glass' -text-file /tmp/bg.txt -required")
+            out = alice_proposes("admin -yes document put -type break-glass -title 'Break-glass' -text-file /tmp/bg.txt -required")
             show("the attestation break-glass", out)
             chg = proposed_id(out)
             step_up(desktop, "bob")
-            assert "Applied" in bob(f"change approve {chg}")
+            assert "Applied" in bob(f"change -yes approve {chg}")
             # A new proposal after the attestation (bob's proposal before it is in conflict now).
             step_up(desktop, "bob")
-            _, out = desktop.execute(as_user("bob", "magrathea admin user create -login frank -name Frank") + " 2>&1")
+            _, out = desktop.execute(as_user("bob", "magrathea admin -yes user create -login frank -name Frank") + " 2>&1")
             found = re.search(r"(chg_[0-9A-Z]+)", out)
             assert found is not None, out
             chg_erin = found.group(1)
-            rc, out = laptop.execute(as_user("alice", f"magrathea change approve -root-key /tmp/root.key "
+            rc, out = laptop.execute(as_user("alice", f"magrathea change -yes approve -root-key /tmp/root.key "
                                              f"-root-passphrase-file /tmp/rootpass {chg_erin}") + " 2>&1")
             show("break-glass without the reason", out)
             assert rc != 0 and "-reason" in out, out
-            out = alice(f"change approve -root-key /tmp/root.key -root-passphrase-file /tmp/rootpass "
+            out = alice(f"change -yes approve -root-key /tmp/root.key -root-passphrase-file /tmp/rootpass "
                         f"-reason 'the second admin is on a plane' {chg_erin}")
             show("break-glass with the reason", out)
             assert "Applied: revision" in out and "no second admin is reachable" in out, out
-            laptop.wait_until_succeeds(as_user("alice", "magrathea admin audit list -since 2h") +
+            laptop.wait_until_succeeds(as_user("alice", "magrathea admin -yes audit list -since 2h") +
                                        " | grep alert.break_glass | grep -q 'on a plane'", timeout=60)
 
         with subtest("the audit log has the story"):
+            # grep reads all the output: with pipefail, grep -q can stop the CLI with SIGPIPE on a long list.
             for action in ["change_set.proposed", "change_set.approved", "change_set.rejected_by", "alert.break_glass"]:
-                laptop.wait_until_succeeds(as_user("alice", "magrathea admin audit list -since 2h") + f" | grep -q ' {action} '",
+                laptop.wait_until_succeeds(as_user("alice", "magrathea admin -yes audit list -since 2h") + f" | grep ' {action} ' >/dev/null",
                                            timeout=60)
-            show("audit log", alice("admin audit list -since 2h"))
+            show("audit log", alice("admin -yes audit list -since 2h"))
     except Exception:
         diagnose()
         raise

@@ -146,17 +146,25 @@ in
         machine.succeed(f"echo '{text}' > {path}")
 
     alice = lambda cmd: laptop.succeed(as_user("alice", "magrathea " + cmd))
+
+    def proposing(m, user, cmd):
+        # Release 0.41 (question 431): a change set that waits for approvals ends with the exit code 3.
+        rc, out = m.execute(as_user(user, "magrathea " + cmd))
+        assert rc == 3, f"exit code {rc}, not 3 (proposed): {out}"
+        return out
+
+    alice_proposes = lambda cmd: proposing(laptop, "alice", cmd)
     bob = lambda cmd: desktop.succeed(as_user("bob", "magrathea " + cmd))
     sigv4 = ("curl -sS --cacert /etc/storage-tls/ca.pem --aws-sigv4 aws:amz:eu-central-1:s3 "
              "--user '${s3Access}:${s3Secret}'")
 
     def status():
-        out = alice("admin backup show")
+        out = alice("admin -yes backup show")
         show("backup show", out)
         return out
 
     def diagnose():
-        _, out = laptop.execute(as_user("alice", "magrathea admin backup show"))
+        _, out = laptop.execute(as_user("alice", "magrathea admin -yes backup show"))
         show("backup show at the end", out)
         _, out = server.execute("journalctl -u magrathea-server --no-pager | grep -i backup | tail -n 40")
         show("server backup log", out)
@@ -178,7 +186,7 @@ in
             laptop.wait_for_file("/run/magrathea-agent/agent.sock")
             credentials_and_login(laptop, "alice")
             alice("admin -yes user create -login bob -name Bob -roles owner")
-            alice("admin token create -user bob -out /tmp/bob.mgjoin")
+            alice("admin -yes token create -user bob -out /tmp/bob.mgjoin")
             copy_join(laptop.succeed("cat /tmp/bob.mgjoin"), desktop, "/tmp/bob.mgjoin")
             desktop.succeed("magrathea-join -yes -name desktop /tmp/bob.mgjoin")
             desktop.wait_for_file("/run/magrathea-agent/agent.sock")
@@ -194,24 +202,24 @@ in
             laptop.succeed("age-keygen -o /tmp/backup-key.txt 2>/dev/null && chmod 0644 /tmp/backup-key.txt")
             recipient = laptop.succeed("age-keygen -y /tmp/backup-key.txt").strip()
             step_up(laptop, "alice")
-            out = alice(f"admin -yes backup recipients {recipient}")
+            out = alice_proposes(f"admin -yes backup recipients {recipient}")
             show("recipients", out)
             assert "a second owner" in out, out
             chg = proposed_id(out)
             # Break-glass: the recipients apply at once and do not wait for the remote uploads (44-A, 44-C).
-            out = alice(f"change approve -root-key /tmp/root.key -root-passphrase-file /tmp/rootpass {chg}")
+            out = alice(f"change -yes approve -root-key /tmp/root.key -root-passphrase-file /tmp/rootpass {chg}")
             assert "Applied" in out, out
             assert "new recipients" not in status()
             step_up(laptop, "alice")
-            chg = proposed_id(alice("admin -yes backup policy -enabled on -interval 1h -max-age 2h -waiting 24h"))
+            chg = proposed_id(alice_proposes("admin -yes backup policy -enabled on -interval 1h -max-age 2h -waiting 24h"))
             step_up(desktop, "bob")
-            assert "Applied" in bob(f"change approve {chg}")
+            assert "Applied" in bob(f"change -yes approve {chg}")
 
         with subtest("the spool target applies at once; a remote target waits, bob cancels it"):
             step_up(laptop, "alice")
-            chg = proposed_id(alice("admin -yes backup target set spool -kind spool"))
+            chg = proposed_id(alice_proposes("admin -yes backup target set spool -kind spool"))
             step_up(desktop, "bob")
-            bob(f"change approve {chg}")
+            bob(f"change -yes approve {chg}")
             laptop.succeed("echo '${s3Secret}' > /tmp/s3.secret && chmod 0644 /tmp/s3.secret")
             ca = desktop.succeed("base64 -w0 /etc/storage-tls/ca.pem").strip()
             laptop.succeed(f"echo {ca} | base64 -d > /tmp/storage-ca.pem")
@@ -222,9 +230,9 @@ in
             s3 = ("admin -yes backup target set offsite -kind s3 -endpoint https://storage:7070 -region eu-central-1 "
                   "-bucket backups -prefix home/ -access-key ${s3Access} -secret-file /tmp/s3.secret "
                   "-ca-file /tmp/storage-ca.pem -object-lock")
-            chg = proposed_id(alice(s3))
+            chg = proposed_id(alice_proposes(s3))
             step_up(desktop, "bob")
-            bob(f"change approve {chg}")
+            bob(f"change -yes approve {chg}")
             out = status()
             assert "Target spool" in out and "Target offsite" in out and "NOTICE: a change waits until" in out, out
             assert "${s3Secret}" not in out, out
@@ -235,24 +243,24 @@ in
 
         with subtest("break-glass applies the S3 and the WebDAV targets at once"):
             step_up(laptop, "alice")
-            chg = proposed_id(alice(s3))
-            out = alice(f"change approve -root-key /tmp/root.key -root-passphrase-file /tmp/rootpass {chg}")
+            chg = proposed_id(alice_proposes(s3))
+            out = alice(f"change -yes approve -root-key /tmp/root.key -root-passphrase-file /tmp/rootpass {chg}")
             assert "Applied" in out, out
             laptop.succeed("echo 'the password of the nodes' > /tmp/dav.secret && chmod 0644 /tmp/dav.secret")
             step_up(laptop, "alice")
-            out = alice("admin -yes backup target set nas -kind webdav -endpoint https://storage:8443/backups/ "
+            out = alice_proposes("admin -yes backup target set nas -kind webdav -endpoint https://storage:8443/backups/ "
                         "-user magrathea -secret-file /tmp/dav.secret -ca-file /tmp/storage-ca.pem")
             assert "can delete and change the backups" in out, out
             chg = proposed_id(out)
-            assert "Applied" in alice(f"change approve -root-key /tmp/root.key -root-passphrase-file /tmp/rootpass {chg}")
+            assert "Applied" in alice(f"change -yes approve -root-key /tmp/root.key -root-passphrase-file /tmp/rootpass {chg}")
             out = status()
             assert "NOTICE: a change waits" not in out and "Target offsite" in out and "Target nas" in out, out
 
         with subtest("the leader sends the backups; S3 stops: the reason connect, the metric; S3 again: the retry"):
             desktop.succeed("systemctl stop versitygw")
             step_up(laptop, "alice")
-            alice("admin backup run")
-            laptop.wait_until_succeeds(as_user("alice", "magrathea admin backup show") +
+            alice("admin -yes backup run")
+            laptop.wait_until_succeeds(as_user("alice", "magrathea admin -yes backup show") +
                                        " | grep -q 'the last upload failed .*: connect'", timeout=180)
             metrics = server.succeed("curl -s http://127.0.0.1:9464/metrics | grep magrathea_backup_")
             show("metrics", metrics)
@@ -260,11 +268,11 @@ in
             assert 'magrathea_backup_targets{state="active"} 3' in metrics, metrics
             # S-150: a second request within 10 minutes is refused.
             step_up(laptop, "alice")
-            laptop.fail(as_user("alice", "magrathea admin backup run"))
+            laptop.fail(as_user("alice", "magrathea admin -yes backup run"))
             desktop.succeed("systemctl start versitygw")
             desktop.wait_for_open_port(7070)
             # The leader tries again after the backoff (the target has no good backup: it is due).
-            laptop.wait_until_succeeds(as_user("alice", "magrathea admin backup show") +
+            laptop.wait_until_succeeds(as_user("alice", "magrathea admin -yes backup show") +
                                        " | grep -c 'newest good backup' | grep -qx 3", timeout=300)
             out = status()
             server.succeed("ls /var/lib/magrathea-backup | grep -q '^home-.*\\.mgbackup$'")
@@ -274,7 +282,7 @@ in
             obj = re.search(r"<Key>(home/home-[^<]+[.]mgbackup)</Key>", listing)
             assert obj is not None, listing
             desktop.succeed("ls /var/lib/webdav/backups | grep -q '^home-.*\\.mgbackup$'")
-            laptop.wait_until_succeeds(as_user("alice", "magrathea admin audit list") + " | grep -q backup.uploaded",
+            laptop.wait_until_succeeds(as_user("alice", "magrathea admin -yes audit list") + " | grep backup.uploaded >/dev/null",
                                        timeout=120)
 
         with subtest("backup verify on the laptop without the age key; a changed byte fails"):
@@ -293,7 +301,7 @@ in
             on_laptop = laptop.succeed("stat -c %s /tmp/s3.mgbackup; sha256sum /tmp/s3.mgbackup")
             show("on the laptop", on_laptop)
             assert on_laptop.split()[1] == on_desktop.split()[1], "the copy to the laptop changed the file"
-            fpm = re.search(r"Network fingerprint ([0-9a-f]{64})", alice("admin node list"))
+            fpm = re.search(r"Network fingerprint ([0-9a-f]{64})", alice("admin -yes node list"))
             assert fpm is not None
             fp = fpm.group(1)
             show("verify", laptop.succeed(f"magrathea backup verify -fingerprint {fp} /tmp/s3.mgbackup"))

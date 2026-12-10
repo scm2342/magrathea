@@ -110,7 +110,7 @@ in
             # alice can not reach the Nebula control socket, and not the device key.
             laptop.fail(as_alice("ls /run/magrathea"))
             laptop.fail(as_alice("cat /var/lib/magrathea/keys/signing.key"))
-            laptop.fail(as_alice("magrathea admin device list"))
+            laptop.fail(as_alice("magrathea admin -yes device list"))
             laptop.succeed("echo 'correct horse battery staple' > /tmp/pass && chmod 0644 /tmp/pass")
             secret = "/home/alice/totp.secret"
             # The TOTP code depends on the new secret of the same command: a FIFO gives it the code later.
@@ -140,11 +140,11 @@ in
             show("whoami", who)
             assert "operating-system user: alice" in who and "Session: ses_" in who
             # root has no session: the session belongs to alice.
-            laptop.fail("magrathea admin -socket /run/magrathea-agent/agent.sock device list")
+            laptop.fail("magrathea admin -yes -socket /run/magrathea-agent/agent.sock device list")
 
         with subtest("admin: profile and token; db joins quarantined"):
-            show("profile", laptop.succeed(as_alice("magrathea admin profile put -name server -mode holding -outage-budget 6m -key-rotation 5m")))
-            out = laptop.succeed(as_alice("magrathea admin token create -profile server -mode holding -uses 0 -out /tmp/db.mgjoin"))
+            show("profile", laptop.succeed(as_alice("magrathea admin -yes profile put -name server -mode holding -outage-budget 6m -key-rotation 5m")))
+            out = laptop.succeed(as_alice("magrathea admin -yes token create -profile server -mode holding -uses 0 -out /tmp/db.mgjoin"))
             show("token", out)
             copy_join(laptop.succeed("cat /tmp/db.mgjoin"), db, "/tmp/db.mgjoin")
             out = db.succeed("magrathea-join -yes -name db /tmp/db.mgjoin")
@@ -154,12 +154,12 @@ in
             # The bootstrap certificate reaches only the API of the node.
             db.wait_until_succeeds("curl -skf -o /dev/null https://10.87.0.1:4242/healthz", timeout=60)
             laptop.fail("ping -c 2 -W 2 10.87.0.17")
-            show("device list", laptop.succeed(as_alice("magrathea admin device list")))
+            show("device list", laptop.succeed(as_alice("magrathea admin -yes device list")))
 
         with subtest("approve and policy: the laptop reaches db"):
-            laptop.succeed(as_alice("magrathea admin device approve db"))
+            laptop.succeed(as_alice("magrathea admin -yes device approve db"))
             laptop.succeed("echo 'allow from user:alice to device:db icmp, tcp/22' > /tmp/policy.mgpolicy")
-            laptop.succeed(as_alice("magrathea admin policy set /tmp/policy.mgpolicy"))
+            laptop.succeed(as_alice("magrathea admin -yes policy set /tmp/policy.mgpolicy"))
             db.wait_until_succeeds("test -s /var/lib/magrathea/current/operational.crt", timeout=90)
             laptop.wait_until_succeeds("ping -c 1 -W 1 10.87.0.17", timeout=90)
             show("db nebula.yml", db.succeed("cat /var/lib/magrathea/current/nebula.yml"))
@@ -217,7 +217,7 @@ in
             server.succeed("iptables -I INPUT -i mg-server -s 10.87.0.17 -p tcp --dport 4242 -j DROP")
             laptop.succeed("echo 'allow from user:alice to device:db icmp, tcp/22, tcp/80' > /tmp/policy.mgpolicy")
             step_up()
-            laptop.succeed(as_alice("magrathea admin policy set /tmp/policy.mgpolicy"))
+            laptop.succeed(as_alice("magrathea admin -yes policy set /tmp/policy.mgpolicy"))
             db.wait_until_succeeds("journalctl -u magrathea-agent | grep -q 'dead-man check failed'", timeout=180)
             show("db agent after the rollback", db.succeed("journalctl -u magrathea-agent --no-pager | tail -n 15"))
             # The restored generation has not the new rule (tcp/80). Not "the same file as before": a key rotation of db
@@ -231,7 +231,7 @@ in
             server.succeed("iptables -D INPUT -i mg-server -s 10.87.0.17 -p tcp --dport 4242 -j DROP")
             laptop.succeed("echo 'allow from user:alice to device:db icmp, tcp/22, tcp/443' > /tmp/policy.mgpolicy")
             step_up()
-            laptop.succeed(as_alice("magrathea admin policy set /tmp/policy.mgpolicy"))
+            laptop.succeed(as_alice("magrathea admin -yes policy set /tmp/policy.mgpolicy"))
             db.wait_until_succeeds("! grep -q failed_config_hash /var/lib/magrathea/agent.json", timeout=150)
             # Another configuration can pass the check first (a renewal): wait for the one with tcp/443 (a race of the
             # check of 2026-12-01).
@@ -240,12 +240,12 @@ in
         with subtest("revoke: the tunnel closes"):
             before = blocked()
             step_up()
-            laptop.succeed(as_alice("magrathea admin device revoke db"))
+            laptop.succeed(as_alice("magrathea admin -yes device revoke db"))
             laptop.wait_until_succeeds(
                 f"test $(grep -o '[0-9a-f]\\{{64\\}}' /var/lib/magrathea/current/nebula.yml | wc -l) -gt {before}", timeout=90)
             laptop.wait_until_fails("ping -c 1 -W 1 10.87.0.17", timeout=60)
             show("laptop nebula.yml after revoke", laptop.succeed("cat /var/lib/magrathea/current/nebula.yml"))
-            show("device list", laptop.succeed(as_alice("magrathea admin device list")))
+            show("device list", laptop.succeed(as_alice("magrathea admin -yes device list")))
             show("revisions", laptop.succeed(as_alice("magrathea change list")))
             show("server journal", server.succeed("journalctl -u magrathea-server --no-pager | tail -n 40"))
 
@@ -260,9 +260,9 @@ in
             db.succeed("systemctl start magrathea-agent")
             out = db.succeed("magrathea-join -yes -name db /tmp/db2.mgjoin 2>&1")
             show("db joins again", out)
-            laptop.wait_until_succeeds(as_alice("magrathea admin device list") + " | grep -E '^db +active +10.87.0.17 '",
+            laptop.wait_until_succeeds(as_alice("magrathea admin -yes device list") + " | grep -E '^db +active +10.87.0.17 '",
                                        timeout=120)
-            show("device list after the replacement", laptop.succeed(as_alice("magrathea admin device list -state all")))
+            show("device list after the replacement", laptop.succeed(as_alice("magrathea admin -yes device list -state all")))
 
         with subtest("the signer has the keys (F12, ADR-0049): encrypted, its own user, no network"):
             server.fail("test -e /var/lib/magrathea-server/keys/node.key")
@@ -284,11 +284,11 @@ in
 
         with subtest("which devices are connected, the versions and the feature gate (release 0.19, plan 33)"):
             # The laptop has a tunnel to the server node and an open long-poll: "online via" the node.
-            laptop.wait_until_succeeds(as_alice("magrathea admin device list") + " | grep -E '^laptop .*online via '",
+            laptop.wait_until_succeeds(as_alice("magrathea admin -yes device list") + " | grep -E '^laptop .*online via '",
                                        timeout=120)
-            out = laptop.succeed(as_alice("magrathea admin device list"))
+            out = laptop.succeed(as_alice("magrathea admin -yes device list"))
             show("device list (presence)", out)
-            out = laptop.succeed(as_alice("magrathea admin features list"))
+            out = laptop.succeed(as_alice("magrathea admin -yes features list"))
             show("features list", out)
             assert "Versions: server nodes: " in out and "enabled  cmd/39/1" in out and "waits" not in out, out
 
@@ -329,8 +329,8 @@ in
 
         with subtest("audit log: the events of the node are replicated and listed"):
             for action in ["device.enrolled", "login", "change_set.applied", "device.keys_rotated", "agent.config_rollback"]:
-                laptop.wait_until_succeeds(as_alice("magrathea admin audit list -since 2h") + f" | grep -q ' {action} '", timeout=90)
-            show("audit log", laptop.succeed(as_alice("magrathea admin audit list -since 2h")))
+                laptop.wait_until_succeeds(as_alice("magrathea admin -yes audit list -since 2h") + f" | grep ' {action} ' >/dev/null", timeout=90)
+            show("audit log", laptop.succeed(as_alice("magrathea admin -yes audit list -since 2h")))
 
         with subtest("audit log: the node exports its own events to syslog (RFC 5424, with the hash chain)"):
             server.wait_until_succeeds("grep -q 'magrathea - login \\[audit@32473 .* seq=\"[0-9]*\"' /root/audit-syslog.log", timeout=90)

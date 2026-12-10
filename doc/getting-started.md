@@ -213,7 +213,8 @@ The rule has one direction: `nas` can not open connections to the laptop. To all
 
 The VM test `getting-started` (`nix/tests/getting-started.nix`) runs these steps with three NixOS VMs and the
 systemd installation. Differences: `install -runtime` (NixOS has a read-only `/etc/systemd/system`), `-yes`
-instead of the comparison of the fingerprint, files for the passphrase and the password, `oathtool` instead of the
+instead of the comparison of the fingerprint and of the confirmation of each change (`magrathea admin -yes`: the
+test has no terminal), files for the passphrase and the password, `oathtool` instead of the
 authenticator app, a FIFO for the path of the signature file, and the overlay address instead of the name. Other
 distributions are not tested.
 

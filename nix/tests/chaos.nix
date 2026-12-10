@@ -87,7 +87,7 @@ in
         return m.succeed("sha256sum /var/lib/magrathea/current/operational.crt").split()[0]
 
     def node_list():
-        out = laptop.succeed(as_alice("magrathea admin node list"))
+        out = laptop.succeed(as_alice("magrathea admin -yes node list"))
         show("node list", out)
         return out
 
@@ -144,8 +144,8 @@ in
                 laptop.succeed(f"echo {code} | " + as_alice(f"magrathea login {flag}-password-file /tmp/pass"))
 
             login()
-            laptop.succeed(as_alice("magrathea admin profile put -name short -outage-budget 3m"))
-            laptop.succeed(as_alice("magrathea admin token create -profile short -mode auto -out /tmp/web.mgjoin"))
+            laptop.succeed(as_alice("magrathea admin -yes profile put -name short -outage-budget 3m"))
+            laptop.succeed(as_alice("magrathea admin -yes token create -profile short -mode auto -out /tmp/web.mgjoin"))
             copy(laptop, "/tmp/web.mgjoin", web, "/tmp/join.mgjoin")
             web.succeed("magrathea-join -yes -name web /tmp/join.mgjoin")
             web.wait_for_file("/var/lib/magrathea/current/operational.crt")
@@ -163,7 +163,7 @@ in
                 m.succeed(f"magrathea-server-join complete -fingerprint {fingerprint} https://{ips['n1']}:4242")
                 m.wait_for_unit("magrathea-server.service")
                 m.wait_for_open_port(4242)
-                laptop.wait_until_succeeds(as_alice("magrathea admin node list") + f" | grep -E '^{m.name} +voter +raft voter'", timeout=180)
+                laptop.wait_until_succeeds(as_alice("magrathea admin -yes node list") + f" | grep -E '^{m.name} +voter +raft voter'", timeout=180)
             out = node_list()
             assert all(raft_role(out, n) == "voter" for n in ("n1", "n2", "n3")), out
             assert out.count("credentials") >= 3, out  # voters are credential nodes
@@ -192,7 +192,7 @@ in
                     return f[0]
             return ""
 
-        listing = laptop.succeed(as_alice("magrathea admin device list"))
+        listing = laptop.succeed(as_alice("magrathea admin -yes device list"))
         web_ip = next(l for l in listing.splitlines() if l.startswith("web ")).split()[2]
         laptop.succeed(as_alice("echo 'allow from user:alice to device:web icmp' > policy.mgpolicy"))
         login(step_up=True)
@@ -201,7 +201,7 @@ in
 
         with subtest("chaos 1: the leader dies during an enrollment"):
             login()
-            laptop.succeed(as_alice("magrathea admin token create -profile short -mode auto -out /tmp/kiosk.mgjoin"))
+            laptop.succeed(as_alice("magrathea admin -yes token create -profile short -mode auto -out /tmp/kiosk.mgjoin"))
             copy(laptop, "/tmp/kiosk.mgjoin", kiosk, "/tmp/kiosk.mgjoin")
             first = leader()
             victim = {"n1": n1, "n2": n2, "n3": n3}[first]
@@ -232,11 +232,11 @@ in
                 m.succeed("modprobe sch_netem && tc qdisc add dev eth1 root netem loss 20% delay 50ms")
             first = leader()
             {"n1": n1, "n2": n2, "n3": n3}[first].succeed("systemctl restart magrathea-server")
-            laptop.wait_until_succeeds(as_alice("magrathea admin node list") + " | grep -q leader", timeout=240)
+            laptop.wait_until_succeeds(as_alice("magrathea admin -yes node list") + " | grep -q leader", timeout=240)
             login(step_up=True)
             # Under packet loss an answer can get lost: the result counts (the group exists), not one answer.
-            laptop.wait_until_succeeds(as_alice("magrathea admin group create after-chaos || "
-                                                "magrathea admin group list | grep -q after-chaos"), timeout=240)
+            laptop.wait_until_succeeds(as_alice("magrathea admin -yes group create after-chaos || "
+                                                "magrathea admin -yes group list | grep -q after-chaos"), timeout=240)
             for m in nodes:
                 m.succeed("tc qdisc del dev eth1 root")
             converged("chaos 3")

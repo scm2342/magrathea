@@ -54,9 +54,13 @@ func clientLeaf(name, prefix, usage string, st *clientCtx,
 			if errors.Is(err, errUsage) {
 				return usageCode // the lines of this command in usage (printUsage)
 			}
+			proposed := takeProposed(x.stdout)
 			if err != nil {
 				fmt.Fprintf(x.stderr, "%s: %v\n", prefix, err)
 				return 1
+			}
+			if proposed {
+				return proposedCode // question 431: the change set waits for approvals
 			}
 			return 0
 		}

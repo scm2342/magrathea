@@ -91,8 +91,8 @@ in
             laptop.succeed(f"oathtool --totp -b $(cat {secret}) | " + as_alice("magrathea login -password-file /tmp/pass"))
 
         with subtest("a token for 10.23.42.254 (in the lease): the node releases it; the gateway joins with it"):
-            laptop.succeed(as_alice("magrathea admin profile put -name servers -outage-budget 72h"))
-            out = laptop.succeed(as_alice("magrathea admin token create -profile servers -mode auto "
+            laptop.succeed(as_alice("magrathea admin -yes profile put -name servers -outage-budget 72h"))
+            out = laptop.succeed(as_alice("magrathea admin -yes token create -profile servers -mode auto "
                                           "-ip4 10.23.42.254 -out /tmp/gw.mgjoin"))
             show("token create", out)
             copy(laptop, "/tmp/gw.mgjoin", gw, "/tmp/gw.mgjoin")

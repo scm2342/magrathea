@@ -117,7 +117,7 @@ in
 
     def approve_human(chg):
         # F31: the approval of an MCP proposal needs the password and a TOTP code for this change set.
-        return laptop.execute(f"echo {fresh_code()} | " + as_alice(f"magrathea change approve -password-file /tmp/pass {chg} 2>&1"))
+        return laptop.execute(f"echo {fresh_code()} | " + as_alice(f"magrathea change -yes approve -password-file /tmp/pass {chg} 2>&1"))
 
     def diagnose():
         for m in (server, laptop, db):
@@ -195,7 +195,7 @@ in
             chg_policy = json.loads(policy_text)["change_set_id"]
             chg_token = json.loads(token_text)["change_set_id"]
             token_id = json.loads(token_text)["token_id"]
-            assert "allow from user:alice" not in alice("admin policy show")
+            assert "allow from user:alice" not in alice("admin -yes policy show")
             listing = alice("change list -proposed")
             show("change list -proposed", listing)
             assert chg_policy in listing and 'from "mcp: magrathea-vm-test" (not verified)' in listing, listing
@@ -204,7 +204,7 @@ in
 
         with subtest("Alice approves; the policy applies; a rebase; the join text appears only in the CLI"):
             # F31: the session alone (a process of Alice, for example the agent with a shell) does not approve it.
-            rc, out = laptop.execute(as_alice(f"magrathea change approve {chg_policy} < /dev/null 2>&1"))
+            rc, out = laptop.execute(as_alice(f"magrathea change -yes approve {chg_policy} < /dev/null 2>&1"))
             show("approve without the factors", out)
             assert rc != 0 and "password and TOTP code" in out, out
             rc, out = approve_human(chg_policy)
@@ -217,7 +217,7 @@ in
             show("approve the second proposal", out)
             assert rc != 0 and f"magrathea change rebase {chg_token}" in out, out
             assert f"magrathea change rebase {chg_token}" in alice("change list -proposed")
-            out = alice(f"change rebase {chg_token}")
+            out = alice(f"change -yes rebase {chg_token}")
             show("rebase", out)
             found = re.search(r"Proposed again as (chg_\S+)\.", out)
             assert found is not None, out
@@ -225,7 +225,7 @@ in
             show("approve token", out)
             assert rc == 0, out
             assert "Join text of token" in out and "MGJ1:" in out, out
-            assert alice(f"admin token show {token_id}").startswith("MGJ1:")
+            assert alice(f"admin -yes token show {token_id}").startswith("MGJ1:")
 
         with subtest("mcp -local without a login"):
             alice("logout")

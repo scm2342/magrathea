@@ -137,14 +137,14 @@ in
             out = laptop.succeed(as_alice("magrathea admin -yes webhook set -url https://receiver:8443/hook "
                                           "-secret-file /tmp/webhook.secret -events device.pending"))
             show("webhook set", out)
-            out = laptop.succeed(as_alice("magrathea admin webhook show"))
+            out = laptop.succeed(as_alice("magrathea admin -yes webhook show"))
             show("webhook show", out)
             # S-72: show has the origin only (the full URL is sealed with the secret).
             assert "https://receiver:8443" in out and "/hook" not in out and "device.pending" in out, out
             assert "secret of the" not in out, out
 
         with subtest("a device in the mode holding: the event reaches the receiver with a valid HMAC"):
-            laptop.succeed(as_alice("magrathea admin token create -user alice -mode holding -out /tmp/db.mgjoin"))
+            laptop.succeed(as_alice("magrathea admin -yes token create -user alice -mode holding -out /tmp/db.mgjoin"))
             data = laptop.succeed("base64 -w0 /tmp/db.mgjoin").strip()
             db.succeed(f"echo {data} | base64 -d > /tmp/db.mgjoin")
             out = db.succeed("magrathea-join -yes -name db /tmp/db.mgjoin")
@@ -163,12 +163,12 @@ in
                 "want = \"sha256=\" + hmac.new(b\"the secret of the receiver 1234\", body, hashlib.sha256).hexdigest(); "
                 "sys.exit(0 if hmac.compare_digest(want, sig) else 1)'"
             )
-            laptop.wait_until_succeeds(as_alice("magrathea admin webhook show") + " | grep -q 'Waiting:   0'", timeout=60)
-            show("webhook show", laptop.succeed(as_alice("magrathea admin webhook show")))
+            laptop.wait_until_succeeds(as_alice("magrathea admin -yes webhook show") + " | grep -q 'Waiting:   0'", timeout=60)
+            show("webhook show", laptop.succeed(as_alice("magrathea admin -yes webhook show")))
 
         with subtest("remove: no more posts"):
             laptop.succeed(as_alice("magrathea admin -yes webhook remove"))
-            assert "No webhook" in laptop.succeed(as_alice("magrathea admin webhook show"))
+            assert "No webhook" in laptop.succeed(as_alice("magrathea admin -yes webhook show"))
     except Exception:
         diagnose()
         raise

@@ -100,7 +100,7 @@ in
             laptop.succeed(f"echo {code} | " + as_alice("magrathea login -password-file /tmp/pass"))
 
         with subtest("db joins declaratively"):
-            laptop.succeed(as_alice("magrathea admin token create -user alice -out /tmp/db.mgjoin"))
+            laptop.succeed(as_alice("magrathea admin -yes token create -user alice -out /tmp/db.mgjoin"))
             data = laptop.succeed("base64 -w0 /tmp/db.mgjoin").strip()
             db.succeed(f"mkdir -p /var/keys && umask 077 && echo {data} | base64 -d > /var/keys/magrathea-join")
             db.succeed("mkdir -p /run/systemd/system/magrathea-agent-join.service.d && printf '[Service]\\n"
@@ -142,12 +142,12 @@ in
             db.wait_for_unit("magrathea-agent.service")  # the mode "not joined"
 
         with subtest("an admin sends the text: db is revoked"):
-            out = laptop.succeed(as_alice(f"magrathea admin device left {statement}"))
+            out = laptop.succeed(as_alice(f"magrathea admin -yes device left {statement}"))
             show("device left", out)
             assert "Revoked" in out, out
-            out = laptop.succeed(as_alice(f"magrathea admin device left {statement}"))
+            out = laptop.succeed(as_alice(f"magrathea admin -yes device left {statement}"))
             assert "revoked before" in out, out
-            out = laptop.succeed(as_alice("magrathea admin device list -state all"))
+            out = laptop.succeed(as_alice("magrathea admin -yes device list -state all"))
             show("devices", out)
             line = [l for l in out.splitlines() if " db " in f" {l} "]
             assert line and "revoked" in line[0], out

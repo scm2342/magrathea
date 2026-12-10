@@ -183,6 +183,9 @@ func consentBackupKey(c *admin.Client, x cmdIO, args []string) int {
 			Code: strings.ToUpper(strings.TrimSpace(*code))}))); err != nil {
 			return fail(err)
 		}
+		if takeProposed(x.stdout) {
+			return proposedCode
+		}
 		return 0
 	}
 	fmt.Fprint(x.stderr, consentUsage)
