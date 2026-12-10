@@ -2360,6 +2360,61 @@ func (x *AndroidVpn) GetLockdown() bool {
 	return false
 }
 
+// The firewall of a gateway or an exit node (release 0.41, plan 54): the mode that the host admin selected
+// (managed, protect, off) and warnings as codes (other-drop-forward, other-forwarding-dropped, forwarding-off). No
+// names of tables, chains, rules or addresses of the host (question 440). The device reports it itself (ADR-0014).
+type HostFirewall struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Mode          string                 `protobuf:"bytes,1,opt,name=mode,proto3" json:"mode,omitempty"`
+	Warnings      []string               `protobuf:"bytes,2,rep,name=warnings,proto3" json:"warnings,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *HostFirewall) Reset() {
+	*x = HostFirewall{}
+	mi := &file_magrathea_api_v1_enroll_proto_msgTypes[33]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *HostFirewall) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*HostFirewall) ProtoMessage() {}
+
+func (x *HostFirewall) ProtoReflect() protoreflect.Message {
+	mi := &file_magrathea_api_v1_enroll_proto_msgTypes[33]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use HostFirewall.ProtoReflect.Descriptor instead.
+func (*HostFirewall) Descriptor() ([]byte, []int) {
+	return file_magrathea_api_v1_enroll_proto_rawDescGZIP(), []int{33}
+}
+
+func (x *HostFirewall) GetMode() string {
+	if x != nil {
+		return x.Mode
+	}
+	return ""
+}
+
+func (x *HostFirewall) GetWarnings() []string {
+	if x != nil {
+		return x.Warnings
+	}
+	return nil
+}
+
 var File_magrathea_api_v1_enroll_proto protoreflect.FileDescriptor
 
 const file_magrathea_api_v1_enroll_proto_rawDesc = "" +
@@ -2562,7 +2617,10 @@ const file_magrathea_api_v1_enroll_proto_rawDesc = "" +
 	"\n" +
 	"AndroidVpn\x12\x1b\n" +
 	"\talways_on\x18\x01 \x01(\bR\balwaysOn\x12\x1a\n" +
-	"\blockdown\x18\x02 \x01(\bR\blockdown*\xe7\x01\n" +
+	"\blockdown\x18\x02 \x01(\bR\blockdown\">\n" +
+	"\fHostFirewall\x12\x12\n" +
+	"\x04mode\x18\x01 \x01(\tR\x04mode\x12\x1a\n" +
+	"\bwarnings\x18\x02 \x03(\tR\bwarnings*\xe7\x01\n" +
 	"\vDeviceState\x12\x1c\n" +
 	"\x18DEVICE_STATE_UNSPECIFIED\x10\x00\x12\x18\n" +
 	"\x14DEVICE_STATE_PENDING\x10\x01\x12\x1c\n" +
@@ -2596,7 +2654,7 @@ func file_magrathea_api_v1_enroll_proto_rawDescGZIP() []byte {
 }
 
 var file_magrathea_api_v1_enroll_proto_enumTypes = make([]protoimpl.EnumInfo, 1)
-var file_magrathea_api_v1_enroll_proto_msgTypes = make([]protoimpl.MessageInfo, 33)
+var file_magrathea_api_v1_enroll_proto_msgTypes = make([]protoimpl.MessageInfo, 34)
 var file_magrathea_api_v1_enroll_proto_goTypes = []any{
 	(DeviceState)(0),                    // 0: magrathea.api.v1.DeviceState
 	(*LeaveNetworkRequest)(nil),         // 1: magrathea.api.v1.LeaveNetworkRequest
@@ -2632,30 +2690,31 @@ var file_magrathea_api_v1_enroll_proto_goTypes = []any{
 	(*ZoneView)(nil),                    // 31: magrathea.api.v1.ZoneView
 	(*ZoneRecord)(nil),                  // 32: magrathea.api.v1.ZoneRecord
 	(*AndroidVpn)(nil),                  // 33: magrathea.api.v1.AndroidVpn
-	(*v1.Signed)(nil),                   // 34: magrathea.sign.v1.Signed
-	(*BeginOidcLoginResponse)(nil),      // 35: magrathea.api.v1.BeginOidcLoginResponse
-	(*v1.Signature)(nil),                // 36: magrathea.sign.v1.Signature
-	(*v1.DebugGrant)(nil),               // 37: magrathea.sign.v1.DebugGrant
-	(*v1.Carrier)(nil),                  // 38: magrathea.sign.v1.Carrier
-	(*v1.LockedSettings)(nil),           // 39: magrathea.sign.v1.LockedSettings
+	(*HostFirewall)(nil),                // 34: magrathea.api.v1.HostFirewall
+	(*v1.Signed)(nil),                   // 35: magrathea.sign.v1.Signed
+	(*BeginOidcLoginResponse)(nil),      // 36: magrathea.api.v1.BeginOidcLoginResponse
+	(*v1.Signature)(nil),                // 37: magrathea.sign.v1.Signature
+	(*v1.DebugGrant)(nil),               // 38: magrathea.sign.v1.DebugGrant
+	(*v1.Carrier)(nil),                  // 39: magrathea.sign.v1.Carrier
+	(*v1.LockedSettings)(nil),           // 40: magrathea.sign.v1.LockedSettings
 }
 var file_magrathea_api_v1_enroll_proto_depIdxs = []int32{
-	34, // 0: magrathea.api.v1.LeaveNetworkRequest.revocation:type_name -> magrathea.sign.v1.Signed
-	34, // 1: magrathea.api.v1.RequestAccessRequest.body:type_name -> magrathea.sign.v1.Signed
-	34, // 2: magrathea.api.v1.GetAccessRequestRequest.poll:type_name -> magrathea.sign.v1.Signed
+	35, // 0: magrathea.api.v1.LeaveNetworkRequest.revocation:type_name -> magrathea.sign.v1.Signed
+	35, // 1: magrathea.api.v1.RequestAccessRequest.body:type_name -> magrathea.sign.v1.Signed
+	35, // 2: magrathea.api.v1.GetAccessRequestRequest.poll:type_name -> magrathea.sign.v1.Signed
 	18, // 3: magrathea.api.v1.GetAccessRequestResponse.enrollment:type_name -> magrathea.api.v1.EnrollResponse
-	34, // 4: magrathea.api.v1.BeginOidcEnrollRequest.body:type_name -> magrathea.sign.v1.Signed
-	35, // 5: magrathea.api.v1.BeginOidcEnrollResponse.begin:type_name -> magrathea.api.v1.BeginOidcLoginResponse
-	34, // 6: magrathea.api.v1.CompleteOidcEnrollRequest.challenge:type_name -> magrathea.sign.v1.Signed
-	34, // 7: magrathea.api.v1.CompleteOidcEnrollRequest.body:type_name -> magrathea.sign.v1.Signed
+	35, // 4: magrathea.api.v1.BeginOidcEnrollRequest.body:type_name -> magrathea.sign.v1.Signed
+	36, // 5: magrathea.api.v1.BeginOidcEnrollResponse.begin:type_name -> magrathea.api.v1.BeginOidcLoginResponse
+	35, // 6: magrathea.api.v1.CompleteOidcEnrollRequest.challenge:type_name -> magrathea.sign.v1.Signed
+	35, // 7: magrathea.api.v1.CompleteOidcEnrollRequest.body:type_name -> magrathea.sign.v1.Signed
 	18, // 8: magrathea.api.v1.CompleteOidcEnrollResponse.enrollment:type_name -> magrathea.api.v1.EnrollResponse
-	34, // 9: magrathea.api.v1.GetNetworkManifestsResponse.manifests:type_name -> magrathea.sign.v1.Signed
-	36, // 10: magrathea.api.v1.EnrollRequest.token_proof:type_name -> magrathea.sign.v1.Signature
-	34, // 11: magrathea.api.v1.EnrollRequest.body:type_name -> magrathea.sign.v1.Signed
+	35, // 9: magrathea.api.v1.GetNetworkManifestsResponse.manifests:type_name -> magrathea.sign.v1.Signed
+	37, // 10: magrathea.api.v1.EnrollRequest.token_proof:type_name -> magrathea.sign.v1.Signature
+	35, // 11: magrathea.api.v1.EnrollRequest.body:type_name -> magrathea.sign.v1.Signed
 	24, // 12: magrathea.api.v1.ListJoinDocumentsResponse.documents:type_name -> magrathea.api.v1.Document
 	0,  // 13: magrathea.api.v1.EnrollResponse.state:type_name -> magrathea.api.v1.DeviceState
 	21, // 14: magrathea.api.v1.EnrollResponse.certs:type_name -> magrathea.api.v1.CertBundle
-	34, // 15: magrathea.api.v1.EnrollResponse.manifests:type_name -> magrathea.sign.v1.Signed
+	35, // 15: magrathea.api.v1.EnrollResponse.manifests:type_name -> magrathea.sign.v1.Signed
 	22, // 16: magrathea.api.v1.EnrollResponse.config:type_name -> magrathea.api.v1.ConfigBundle
 	0,  // 17: magrathea.api.v1.GetEnrollmentStatusResponse.state:type_name -> magrathea.api.v1.DeviceState
 	21, // 18: magrathea.api.v1.GetEnrollmentStatusResponse.certs:type_name -> magrathea.api.v1.CertBundle
@@ -2667,9 +2726,9 @@ var file_magrathea_api_v1_enroll_proto_depIdxs = []int32{
 	29, // 24: magrathea.api.v1.ConfigBundle.routes:type_name -> magrathea.api.v1.GatewayRoute
 	25, // 25: magrathea.api.v1.ConfigBundle.device_features:type_name -> magrathea.api.v1.DeviceFeature
 	23, // 26: magrathea.api.v1.ConfigBundle.documents:type_name -> magrathea.api.v1.WaitingDocument
-	37, // 27: magrathea.api.v1.Document.debug_grant:type_name -> magrathea.sign.v1.DebugGrant
-	38, // 28: magrathea.api.v1.Document.carrier:type_name -> magrathea.sign.v1.Carrier
-	39, // 29: magrathea.api.v1.Document.locked_settings:type_name -> magrathea.sign.v1.LockedSettings
+	38, // 27: magrathea.api.v1.Document.debug_grant:type_name -> magrathea.sign.v1.DebugGrant
+	39, // 28: magrathea.api.v1.Document.carrier:type_name -> magrathea.sign.v1.Carrier
+	40, // 29: magrathea.api.v1.Document.locked_settings:type_name -> magrathea.sign.v1.LockedSettings
 	28, // 30: magrathea.api.v1.ExitOffer.exit_nodes:type_name -> magrathea.api.v1.ExitNodeAddress
 	32, // 31: magrathea.api.v1.ZoneView.records:type_name -> magrathea.api.v1.ZoneRecord
 	14, // 32: magrathea.api.v1.EnrollService.Enroll:input_type -> magrathea.api.v1.EnrollRequest
@@ -2709,7 +2768,7 @@ func file_magrathea_api_v1_enroll_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_magrathea_api_v1_enroll_proto_rawDesc), len(file_magrathea_api_v1_enroll_proto_rawDesc)),
 			NumEnums:      1,
-			NumMessages:   33,
+			NumMessages:   34,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

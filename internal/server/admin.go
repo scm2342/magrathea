@@ -16,6 +16,7 @@ import (
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/fsm"
+	"github.com/scm2342/magrathea/internal/gateway"
 	"github.com/scm2342/magrathea/internal/joindesc"
 	"github.com/scm2342/magrathea/internal/statemodel"
 	"github.com/scm2342/magrathea/internal/tlspin"
@@ -158,6 +159,11 @@ func (a *adminService) ListDevices(ctx context.Context, req *connect.Request[api
 			dev.KeyProtection = ps.GetKeyProtection()   // ADR-0062
 			dev.DisconnectedMs = ps.GetDisconnectedMs() // ADR-0066
 			dev.AndroidVpn = ps.GetAndroidVpn()         // release 0.35 (plan 28)
+			if hf := ps.GetHostFirewall(); hf != nil {  // release 0.41 (plan 54): only the known values
+				if mode, warnings, ok := gateway.Known(hf.GetMode(), hf.GetWarnings()); ok {
+					dev.HostFirewall = &apiv1.HostFirewall{Mode: mode, Warnings: warnings}
+				}
+			}
 		}
 		if err := s.cfg.State.QueryRowContext(ctx, `SELECT lifetime_ms FROM unmanaged_devices WHERE device_id = ?`, id).
 			Scan(&dev.UnmanagedLifetimeMs); err != nil && !errors.Is(err, sql.ErrNoRows) {

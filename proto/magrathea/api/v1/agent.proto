@@ -166,6 +166,9 @@ message Posture {
   // Release 0.35 (plan 28, question 311): the kill switch of Android, as the app read it from its running VPN; absent:
   // not an Android device, or the app did not read it yet.
   AndroidVpn android_vpn = 10;
+  // Release 0.41 (plan 54): the firewall of a gateway or an exit node (Linux); absent: no routes and no exit node, or
+  // an agent before 0.41.
+  HostFirewall host_firewall = 11;
 }
 
 message ReportStatusResponse {}

@@ -375,6 +375,7 @@ message Device {
   string key_protection = 29; // ADR-0062: of the last posture report (tpm, host, none; empty: no report or before 0.31)
   int64 disconnected_ms = 30; // ADR-0066: the user disconnected the device at this time (the last posture report; 0: no)
   AndroidVpn android_vpn = 31; // release 0.35 (plan 28): the kill switch of Android (the last posture report; absent: none)
+  HostFirewall host_firewall = 32; // release 0.41 (plan 54): the firewall of a gateway or an exit node (the last posture report)
 }
 
 message ListDevicesRequest {

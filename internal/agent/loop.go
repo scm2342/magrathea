@@ -156,6 +156,7 @@ func (a *Agent) Step(ctx context.Context, c *client, wait time.Duration) error {
 // configStep is the part of Step after the renewal: the posture report, the pending configuration, the manifests, and
 // one long-poll of the configuration.
 func (a *Agent) configStep(ctx context.Context, c *client, wait time.Duration) error {
+	a.checkHostFirewall() // plan 54: a change of the firewall of a gateway or an exit node
 	// The posture report also each hour (plans/24): a change of the overrides between two configurations.
 	if b := a.currentBundle(); b != nil && a.opt.Now().Sub(time.UnixMilli(a.lastReport.Load())) >= postureInterval {
 		a.report(ctx, c, b.GetConfigVersion(), "")
@@ -287,6 +288,8 @@ func (a *Agent) posture(version uint64) *apiv1.Posture {
 	if a.opt.AndroidVpn != nil { // release 0.35 (plan 28)
 		p.AndroidVpn = a.opt.AndroidVpn()
 	}
+	p.HostFirewall = a.hostFirewall() // release 0.41 (plan 54)
+	a.reportedFirewall.Store(hostFirewallKey(p.HostFirewall))
 	eff := a.effective(b, o)
 	for _, d := range settings.Catalogue {
 		e := eff[d.Key]

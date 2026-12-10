@@ -1736,7 +1736,9 @@ func TestPostureReport(t *testing.T) {
 		t.Fatal(err)
 	}
 	posture, _ := proto.Marshal(&apiv1.Posture{Overrides: []*apiv1.Setting{{Key: "tun.mtu", Value: "1400", Source: "user"}},
-		AndroidVpn: &apiv1.AndroidVpn{AlwaysOn: true}})
+		AndroidVpn: &apiv1.AndroidVpn{AlwaysOn: true},
+		// Release 0.41 (plan 54): only the known mode and codes reach the view (the device can report anything).
+		HostFirewall: &apiv1.HostFirewall{Mode: "protect", Warnings: []string{"forwarding-off", "<script>", "other-drop-forward"}}})
 	if _, err := laptop.client.ReportStatus(ctx, connect.NewRequest(&apiv1.ReportStatusRequest{AppliedConfigVersion: 1,
 		Posture: posture, AgentVersion: "0.18.0"})); err != nil {
 		t.Fatal(err)
@@ -1752,6 +1754,10 @@ func TestPostureReport(t *testing.T) {
 	if d := resp.Msg.GetDevices()[0]; !d.GetCustomSettings() || d.GetPostureReportedMs() == 0 || d.GetAgentVersion() != "0.18.0" ||
 		!d.GetAndroidVpn().GetAlwaysOn() || d.GetAndroidVpn().GetLockdown() { // release 0.35: the kill switch of Android
 		t.Errorf("device: %v", d)
+	}
+	if hf := resp.Msg.GetDevices()[0].GetHostFirewall(); hf.GetMode() != "protect" ||
+		!slices.Equal(hf.GetWarnings(), []string{"forwarding-off", "other-drop-forward"}) {
+		t.Errorf("the host firewall: %v", hf)
 	}
 	f, err := (&adminService{e.srv}).ListFeatures(sctx, connect.NewRequest(&apiv1.ListFeaturesRequest{}))
 	if err != nil {

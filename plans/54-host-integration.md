@@ -99,3 +99,21 @@ launchd: after Linux).
 A security round (`.claude/skills/security-round`) after all changes of 0.41, before the tag (the owner,
 2026-12-10). It reviews also the new attack surface of this plan: the hook service as root, the checks of the
 owners and the modes of the hook files, the parser of the ruleset, and the mode `off`.
+
+## 10. Hosts that are not Linux (question 442, open)
+
+The proposal of the owner: on FreeBSD, OpenBSD and macOS the mode is always `off`, and the host admin uses the
+hooks. Then the events of the hooks need more data: the overlay interface and networks, the networks of the routes,
+NAT or routed, the exit node, and an event `routes-changed`. The hook service needs an rc.d script.
+
+## 11. The implementation (0.41, Linux)
+
+- `magrathea nebula -firewall managed|protect|off` (`gateway.ParseMode`; NixOS `services.magrathea.firewall.mode`);
+  `-forward-other` (S-243; NixOS `services.magrathea.firewall.forwardOther`).
+- The keeper writes `firewall.json` (mode, warnings as codes, time) into `RUNTIME_DIRECTORY` of its unit (0640, the
+  group magrathea). The agent reads it next to the control socket of Nebula (at most 2 minutes old) and reports it in
+  the posture (`Posture.host_firewall`) when the mode is not `managed` or there is a warning; a change makes the next
+  step of the loop send the report. The server node gives only the known mode and codes to the device view
+  (`Device.host_firewall`, `gateway.Known`). The frontends use `admin.HostFirewallText`.
+- The codes: `other-drop-forward`, `other-forwarding-dropped`, `forwarding-off`.
+- A server node as a gateway does not report its status (no posture); its log has the warnings.

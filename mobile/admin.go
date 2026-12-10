@@ -68,6 +68,7 @@ type adminDevice struct {
 	Idle        string `json:"idle,omitempty"`
 	ConfirmIdle bool   `json:"confirm_idle,omitempty"`
 	KillSwitch  string `json:"kill_switch,omitempty"` // release 0.35 (plan 28): "off", "always-on, not blocking"; empty: ok or unknown
+	Firewall    string `json:"firewall,omitempty"`    // release 0.41 (plan 54): a gateway or an exit node; empty: managed, no warning
 }
 
 // proposalJSON is a proposed change set in the list of the app.
@@ -115,7 +116,7 @@ func (c *Core) Devices() (string, error) {
 		for _, d := range ds {
 			out.Devices = append(out.Devices, adminDevice{ID: d.GetId(), Name: d.GetName(), Owner: d.GetOwner(),
 				State: stateName(d.GetState()), VerificationCode: d.GetVerificationCode(), Restricted: d.GetRestrictedUntilMs() > 0,
-				Presence: admin.PresenceText(d, time.Now()), Idle: admin.IdleText(d, time.Now()), KillSwitch: admin.KillSwitchText(d),
+				Presence: admin.PresenceText(d, time.Now()), Idle: admin.IdleText(d, time.Now()), KillSwitch: admin.KillSwitchText(d), Firewall: admin.HostFirewallText(d),
 				ConfirmIdle: admin.IdleText(d, time.Now()) != "" && strings.HasPrefix(d.GetOwner(), "profile:")})
 		}
 		return nil

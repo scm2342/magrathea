@@ -75,6 +75,21 @@ func TestKillSwitchNote(t *testing.T) {
 	}
 }
 
+// TestHostFirewallNote (release 0.41, plan 54): the devices page names the firewall of a gateway or an exit node when
+// it is not managed, or has a warning.
+func TestHostFirewallNote(t *testing.T) {
+	e := newEnv(t)
+	e.login()
+	e.f.session = true
+	if b := e.req("GET", "/devices", nil, nil).Body.String(); strings.Contains(b, "firewall:") {
+		t.Fatalf("no report: %s", b)
+	}
+	e.f.phoneFirewall = &apiv1.HostFirewall{Mode: "off"}
+	if b := e.req("GET", "/devices", nil, nil).Body.String(); !strings.Contains(b, "firewall: off (no rules of Magrathea") {
+		t.Fatalf("the state cell: %s", b)
+	}
+}
+
 // TestStateBadge (the gallery review, finding 5): the badge of a state is the state word; the rest of the cell
 // (a restriction, the reason of an idle device) is text next to it, not in the badge.
 func TestStateBadge(t *testing.T) {

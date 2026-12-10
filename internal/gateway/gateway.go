@@ -52,6 +52,8 @@ type File struct {
 	localNets []string
 	// forwardOther: the host admin permits the other forwarded traffic (Keeper.ForwardOther, S-243).
 	forwardOther bool
+	// mode is the firewall mode of the keeper (plan 54): protect has no NAT.
+	mode string
 }
 
 // FullTunnel is the exit node that a device uses.
@@ -214,7 +216,7 @@ func (f *File) Script(markers []string) (script string, v4, v6 bool) {
 		// S-243: when Magrathea turned the forwarding on, the host does not route between its other interfaces (the
 		// forwarding of Linux is for all of them). Not when it was on before (the host admin decided), and not with
 		// ForwardOther (for example Docker, libvirt or LXD that start later on the same host).
-		if !f.forwardOther {
+		if !f.forwardOther && f.mode != ModeProtect {
 			for _, m := range []struct{ marker, family string }{{"forwarding_v4", "ipv4"}, {"forwarding_v6", "ipv6"}} {
 				if slices.Contains(markers, m.marker) {
 					fmt.Fprintf(&b, "\t\tmeta nfproto %s counter drop comment \"other forwarding\"\n", m.family)
@@ -238,8 +240,10 @@ func (f *File) Script(markers []string) (script string, v4, v6 bool) {
 			fmt.Fprintf(&b, "\t\tiifname %s ip6 daddr != %s fib daddr type local counter drop\n", dev, set(ov6))
 		}
 		b.WriteString("\t}\n")
+	}
+	if (len(f.Routes) > 0 || f.Exit) && f.mode != ModeProtect {
 		// NAT: the hosts of the site see the address of the gateway (in postrouting, the input interface is not known:
-		// the source is an overlay address).
+		// the source is an overlay address). Not in the mode protect: the host admin sets it (plan 54 §3).
 		b.WriteString("\tchain postrouting {\n\t\ttype nat hook postrouting priority srcnat; policy accept;\n")
 		if f.Exit {
 			// All traffic from the overlay to other interfaces (the sets of the routes would overlap 0.0.0.0/0).
@@ -338,14 +342,23 @@ type Keeper struct {
 	// ForwardOther: the host forwards also the traffic that is not of the overlay when Magrathea turned the forwarding
 	// on (the flag -forward-other of magrathea nebula; S-243). Default: the chain forward drops it.
 	ForwardOther bool
-	last         string      // the last script that was applied
-	owned        []string    // the markers of the last script: also when another program removed the table
-	Tunnels      Tunnels     // nil: the keeper assumes a tunnel to the exit node
-	exitOn       string      // the exit node of the installed full tunnel
-	exitKey      string      // its settings (the exit node, its addresses, block_local_network)
-	cleaned      bool        // the rules of a full tunnel were removed (once after the start)
-	downSince    time.Time   // since then, no tunnel to the exit node
-	fallBack     atomic.Bool // the full tunnel fell back (no kill switch, no tunnel for fallbackAfter)
+	// Mode is the firewall mode (ModeManaged, ModeProtect, ModeOff; empty: managed), the flag -firewall of magrathea
+	// nebula (plan 54 §3).
+	Mode string
+	// StatusPath is the status file for the agent (StatusFile in the runtime directory); empty: none.
+	StatusPath   string
+	now          func() time.Time // tests
+	lastDrops    string           // the drops of other tables in the last log
+	otherPackets int64            // the last counter of the drop of S-243
+	otherAt      time.Time        // the last time that the counter increased
+	last         string           // the last script that was applied
+	owned        []string         // the markers of the last script: also when another program removed the table
+	Tunnels      Tunnels          // nil: the keeper assumes a tunnel to the exit node
+	exitOn       string           // the exit node of the installed full tunnel
+	exitKey      string           // its settings (the exit node, its addresses, block_local_network)
+	cleaned      bool             // the rules of a full tunnel were removed (once after the start)
+	downSince    time.Time        // since then, no tunnel to the exit node
+	fallBack     atomic.Bool      // the full tunnel fell back (no kill switch, no tunnel for fallbackAfter)
 }
 
 // FallBack reports whether the full tunnel fell back: the exit node has no tunnel for fallbackAfter, there is no
@@ -386,6 +399,9 @@ func (k *Keeper) Step(ctx context.Context) error {
 	if err := k.table(ctx, f); err != nil {
 		return err
 	}
+	if err := k.status(ctx, f); err != nil {
+		k.Log.Warn("gateway: the status file not written", "error", err)
+	}
 	return k.tunnel(ctx, f)
 }
 
@@ -394,14 +410,14 @@ func (f *File) killSwitch() bool { return f.FullTunnel != nil && f.FullTunnel.Ki
 
 // table keeps the nftables table and the forwarding.
 func (k *Keeper) table(ctx context.Context, f *File) error {
-	f.forwardOther = k.ForwardOther
+	f.forwardOther, f.mode = k.ForwardOther, k.mode()
 	exists, markers := k.markers(ctx)
 	for _, m := range k.owned {
 		if !slices.Contains(markers, m) {
 			markers = append(markers, m)
 		}
 	}
-	if len(f.Routes) == 0 && !f.Exit && !f.killSwitch() {
+	if f.mode == ModeOff || len(f.Routes) == 0 && !f.Exit && !f.killSwitch() {
 		if !exists && len(markers) == 0 {
 			k.last = ""
 			return nil
@@ -416,7 +432,12 @@ func (k *Keeper) table(ctx context.Context, f *File) error {
 				return err
 			}
 		}
-		k.Log.Info("gateway: no routes and no kill switch; nftables table removed", "forwarding_off", strings.Join(markers, " "))
+		if f.mode == ModeOff {
+			k.Log.Warn("gateway: the firewall mode off: no table of Magrathea; the host admin sets the forwarding, the NAT "+
+				"and the protections (the site block, the input limit, the kill switch)", "forwarding_off", strings.Join(markers, " "))
+		} else {
+			k.Log.Info("gateway: no routes and no kill switch; nftables table removed", "forwarding_off", strings.Join(markers, " "))
+		}
 		k.last, k.owned = "", nil
 		return nil
 	}
@@ -434,7 +455,8 @@ func (k *Keeper) table(ctx context.Context, f *File) error {
 		path   string
 		marker string
 	}{{v4, Forward4, "forwarding_v4"}, {v6, Forward6, "forwarding_v6"}} {
-		if i := slices.Index(markers, w.marker); i >= 0 && !w.on {
+		// The mode protect: the host admin keeps the forwarding; Magrathea gives back what it turned on.
+		if i := slices.Index(markers, w.marker); i >= 0 && (!w.on || f.mode != ModeManaged) {
 			if err := k.Sys.WriteSysctl(w.path, "0"); err != nil {
 				return err
 			}
@@ -446,7 +468,7 @@ func (k *Keeper) table(ctx context.Context, f *File) error {
 		path   string
 		marker string
 	}{{v4, Forward4, "forwarding_v4"}, {v6, Forward6, "forwarding_v6"}} {
-		if !w.on || slices.Contains(markers, w.marker) {
+		if !w.on || f.mode != ModeManaged || slices.Contains(markers, w.marker) {
 			continue
 		}
 		if v, err := k.Sys.ReadSysctl(w.path); err == nil && v == "0" {
@@ -465,7 +487,7 @@ func (k *Keeper) table(ctx context.Context, f *File) error {
 		on   bool
 		path string
 	}{{v4, Forward4}, {v6, Forward6}} {
-		if w.on {
+		if w.on && f.mode == ModeManaged {
 			if err := k.Sys.WriteSysctl(w.path, "1"); err != nil {
 				return err
 			}

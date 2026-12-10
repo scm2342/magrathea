@@ -7,6 +7,12 @@ state of the server nodes automatically; an older binary refuses a newer state.
 
 ## Unreleased
 
+- The firewall of a gateway or an exit node (Linux, plan 54): the host admin selects the mode with `magrathea nebula
+  -firewall managed|protect|off` (NixOS `services.magrathea.firewall.mode`): `protect` writes only the rules that
+  protect (no NAT; the host admin sets the NAT and the forwarding), `off` writes no rules. `magrathea nebula` reads
+  the ruleset of the host and warns when another firewall can drop the forwarded traffic; the device reports the
+  mode and the warnings (codes only, no names of the host firewall), and the device lists of the CLI, the TUI, the
+  web GUI, MCP and the Android app show them.
 - Security (S-243): when a gateway or an exit node turns on the IP forwarding (it was off), the forwarding is only
   for the traffic of the overlay; before, the host also forwarded between its other interfaces. A host with
   Docker, libvirt or LXD that start later needs `magrathea nebula -forward-other` (NixOS:

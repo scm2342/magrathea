@@ -291,6 +291,9 @@ func (s *Server) rows(page string, l *lists, query, state string) *listView {
 			if k := admin.KillSwitchText(d); k != "" { // release 0.35 (plan 28): Android, not complete
 				state += ", kill switch: " + k
 			}
+			if f := admin.HostFirewallText(d); f != "" { // release 0.41 (plan 54): a gateway or an exit node
+				state += ", firewall: " + f
+			}
 			idle := admin.IdleText(d, now) // release 0.28 (plan 35)
 			if idle != "" {
 				state += ", " + strings.SplitN(idle, ";", 2)[0]

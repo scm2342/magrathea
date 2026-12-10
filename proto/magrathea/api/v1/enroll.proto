@@ -309,3 +309,11 @@ message AndroidVpn {
   bool always_on = 1; // "Always-on VPN"
   bool lockdown = 2; // "Block connections without VPN"
 }
+
+// The firewall of a gateway or an exit node (release 0.41, plan 54): the mode that the host admin selected
+// (managed, protect, off) and warnings as codes (other-drop-forward, other-forwarding-dropped, forwarding-off). No
+// names of tables, chains, rules or addresses of the host (question 440). The device reports it itself (ADR-0014).
+message HostFirewall {
+  string mode = 1;
+  repeated string warnings = 2;
+}

@@ -92,7 +92,7 @@ let
     wants = [ "network-online.target" ];
     environment = helpers;
     serviceConfig = sandbox // {
-      ExecStart = "${bin} nebula -config ${base}/current/nebula.yml${lib.optionalString cfg.firewall.forwardOther " -forward-other"}";
+      ExecStart = "${bin} nebula -config ${base}/current/nebula.yml -firewall ${cfg.firewall.mode}${lib.optionalString cfg.firewall.forwardOther " -forward-other"}";
       ExecReload = "${pkgs.coreutils}/bin/kill -HUP $MAINPID";
       # The group magrathea: Nebula reads the files of the agent and shares its control socket with the agent.
       # magrathea-nebula: the group of the files of v0.1.0 installations.
@@ -155,6 +155,15 @@ in
     package = lib.mkOption {
       type = lib.types.package;
       description = "The magrathea package: the full build, or the minimal build magrathea-agent for a device without the server, the edge and the tray (release 0.33).";
+    };
+    firewall.mode = lib.mkOption {
+      type = lib.types.enum [
+        "managed"
+        "protect"
+        "off"
+      ];
+      default = "managed";
+      description = "The firewall mode of a gateway or an exit node (magrathea nebula -firewall): managed (the nftables table magrathea with the NAT and the forwarding), protect (only the rules that protect; you set the NAT and the forwarding), off (no rules of Magrathea; you set all, also the site block, the input limit and the kill switch).";
     };
     firewall.forwardOther = lib.mkOption {
       type = lib.types.bool;

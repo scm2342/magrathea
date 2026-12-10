@@ -2519,18 +2519,19 @@ type Device struct {
 	// The limits of release 0.28 (plan 35, ADR-0059): the effective values (0: off) and their layers (network, user,
 	// profile, device), the value of the device itself (-1: inherit), the times (0: off or not started), and the
 	// reason when the node refuses the renewal now (idle, or the confirmation is due).
-	IdleLimitMs    int64       `protobuf:"varint,20,opt,name=idle_limit_ms,json=idleLimitMs,proto3" json:"idle_limit_ms,omitempty"`
-	IdleLayer      string      `protobuf:"bytes,21,opt,name=idle_layer,json=idleLayer,proto3" json:"idle_layer,omitempty"`
-	ConfirmLimitMs int64       `protobuf:"varint,22,opt,name=confirm_limit_ms,json=confirmLimitMs,proto3" json:"confirm_limit_ms,omitempty"`
-	ConfirmLayer   string      `protobuf:"bytes,23,opt,name=confirm_layer,json=confirmLayer,proto3" json:"confirm_layer,omitempty"`
-	OwnIdleMs      int64       `protobuf:"varint,24,opt,name=own_idle_ms,json=ownIdleMs,proto3" json:"own_idle_ms,omitempty"`
-	OwnConfirmMs   int64       `protobuf:"varint,25,opt,name=own_confirm_ms,json=ownConfirmMs,proto3" json:"own_confirm_ms,omitempty"`
-	IdleAtMs       int64       `protobuf:"varint,26,opt,name=idle_at_ms,json=idleAtMs,proto3" json:"idle_at_ms,omitempty"`
-	ConfirmDueMs   int64       `protobuf:"varint,27,opt,name=confirm_due_ms,json=confirmDueMs,proto3" json:"confirm_due_ms,omitempty"`
-	IdleReason     string      `protobuf:"bytes,28,opt,name=idle_reason,json=idleReason,proto3" json:"idle_reason,omitempty"`
-	KeyProtection  string      `protobuf:"bytes,29,opt,name=key_protection,json=keyProtection,proto3" json:"key_protection,omitempty"`     // ADR-0062: of the last posture report (tpm, host, none; empty: no report or before 0.31)
-	DisconnectedMs int64       `protobuf:"varint,30,opt,name=disconnected_ms,json=disconnectedMs,proto3" json:"disconnected_ms,omitempty"` // ADR-0066: the user disconnected the device at this time (the last posture report; 0: no)
-	AndroidVpn     *AndroidVpn `protobuf:"bytes,31,opt,name=android_vpn,json=androidVpn,proto3" json:"android_vpn,omitempty"`              // release 0.35 (plan 28): the kill switch of Android (the last posture report; absent: none)
+	IdleLimitMs    int64         `protobuf:"varint,20,opt,name=idle_limit_ms,json=idleLimitMs,proto3" json:"idle_limit_ms,omitempty"`
+	IdleLayer      string        `protobuf:"bytes,21,opt,name=idle_layer,json=idleLayer,proto3" json:"idle_layer,omitempty"`
+	ConfirmLimitMs int64         `protobuf:"varint,22,opt,name=confirm_limit_ms,json=confirmLimitMs,proto3" json:"confirm_limit_ms,omitempty"`
+	ConfirmLayer   string        `protobuf:"bytes,23,opt,name=confirm_layer,json=confirmLayer,proto3" json:"confirm_layer,omitempty"`
+	OwnIdleMs      int64         `protobuf:"varint,24,opt,name=own_idle_ms,json=ownIdleMs,proto3" json:"own_idle_ms,omitempty"`
+	OwnConfirmMs   int64         `protobuf:"varint,25,opt,name=own_confirm_ms,json=ownConfirmMs,proto3" json:"own_confirm_ms,omitempty"`
+	IdleAtMs       int64         `protobuf:"varint,26,opt,name=idle_at_ms,json=idleAtMs,proto3" json:"idle_at_ms,omitempty"`
+	ConfirmDueMs   int64         `protobuf:"varint,27,opt,name=confirm_due_ms,json=confirmDueMs,proto3" json:"confirm_due_ms,omitempty"`
+	IdleReason     string        `protobuf:"bytes,28,opt,name=idle_reason,json=idleReason,proto3" json:"idle_reason,omitempty"`
+	KeyProtection  string        `protobuf:"bytes,29,opt,name=key_protection,json=keyProtection,proto3" json:"key_protection,omitempty"`     // ADR-0062: of the last posture report (tpm, host, none; empty: no report or before 0.31)
+	DisconnectedMs int64         `protobuf:"varint,30,opt,name=disconnected_ms,json=disconnectedMs,proto3" json:"disconnected_ms,omitempty"` // ADR-0066: the user disconnected the device at this time (the last posture report; 0: no)
+	AndroidVpn     *AndroidVpn   `protobuf:"bytes,31,opt,name=android_vpn,json=androidVpn,proto3" json:"android_vpn,omitempty"`              // release 0.35 (plan 28): the kill switch of Android (the last posture report; absent: none)
+	HostFirewall   *HostFirewall `protobuf:"bytes,32,opt,name=host_firewall,json=hostFirewall,proto3" json:"host_firewall,omitempty"`        // release 0.41 (plan 54): the firewall of a gateway or an exit node (the last posture report)
 	unknownFields  protoimpl.UnknownFields
 	sizeCache      protoimpl.SizeCache
 }
@@ -2778,6 +2779,13 @@ func (x *Device) GetDisconnectedMs() int64 {
 func (x *Device) GetAndroidVpn() *AndroidVpn {
 	if x != nil {
 		return x.AndroidVpn
+	}
+	return nil
+}
+
+func (x *Device) GetHostFirewall() *HostFirewall {
+	if x != nil {
+		return x.HostFirewall
 	}
 	return nil
 }
@@ -7744,7 +7752,7 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"\x1aMakeJoinDescriptorResponse\x12\x12\n" +
 	"\x04text\x18\x01 \x01(\tR\x04text\x12\x12\n" +
 	"\x04link\x18\x02 \x01(\tR\x04link\x12$\n" +
-	"\x0ewaits_for_node\x18\x03 \x01(\tR\fwaitsForNode\"\xf5\b\n" +
+	"\x0ewaits_for_node\x18\x03 \x01(\tR\fwaitsForNode\"\xba\t\n" +
 	"\x06Device\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x14\n" +
@@ -7783,7 +7791,8 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"\x0ekey_protection\x18\x1d \x01(\tR\rkeyProtection\x12'\n" +
 	"\x0fdisconnected_ms\x18\x1e \x01(\x03R\x0edisconnectedMs\x12=\n" +
 	"\vandroid_vpn\x18\x1f \x01(\v2\x1c.magrathea.api.v1.AndroidVpnR\n" +
-	"androidVpn\"\xc0\x01\n" +
+	"androidVpn\x12C\n" +
+	"\rhost_firewall\x18  \x01(\v2\x1e.magrathea.api.v1.HostFirewallR\fhostFirewall\"\xc0\x01\n" +
 	"\x12ListDevicesRequest\x123\n" +
 	"\x05state\x18\x01 \x01(\x0e2\x1d.magrathea.api.v1.DeviceStateR\x05state\x12\x14\n" +
 	"\x05owner\x18\x02 \x01(\tR\x05owner\x12\x1d\n" +
@@ -8352,10 +8361,11 @@ var file_magrathea_api_v1_admin_proto_goTypes = []any{
 	(*v1.IdpSettings)(nil),                    // 112: magrathea.raft.v1.IdpSettings
 	(DeviceState)(0),                          // 113: magrathea.api.v1.DeviceState
 	(*AndroidVpn)(nil),                        // 114: magrathea.api.v1.AndroidVpn
-	(*Setting)(nil),                           // 115: magrathea.api.v1.Setting
-	(*v11.Signed)(nil),                        // 116: magrathea.sign.v1.Signed
-	(*Document)(nil),                          // 117: magrathea.api.v1.Document
-	(*WaitingDocument)(nil),                   // 118: magrathea.api.v1.WaitingDocument
+	(*HostFirewall)(nil),                      // 115: magrathea.api.v1.HostFirewall
+	(*Setting)(nil),                           // 116: magrathea.api.v1.Setting
+	(*v11.Signed)(nil),                        // 117: magrathea.sign.v1.Signed
+	(*Document)(nil),                          // 118: magrathea.api.v1.Document
+	(*WaitingDocument)(nil),                   // 119: magrathea.api.v1.WaitingDocument
 }
 var file_magrathea_api_v1_admin_proto_depIdxs = []int32{
 	110, // 0: magrathea.api.v1.BackupTargetStatus.target:type_name -> magrathea.raft.v1.BackupTarget
@@ -8380,119 +8390,120 @@ var file_magrathea_api_v1_admin_proto_depIdxs = []int32{
 	32,  // 19: magrathea.api.v1.ListProfilesResponse.profiles:type_name -> magrathea.api.v1.Profile
 	113, // 20: magrathea.api.v1.Device.state:type_name -> magrathea.api.v1.DeviceState
 	114, // 21: magrathea.api.v1.Device.android_vpn:type_name -> magrathea.api.v1.AndroidVpn
-	113, // 22: magrathea.api.v1.ListDevicesRequest.state:type_name -> magrathea.api.v1.DeviceState
-	37,  // 23: magrathea.api.v1.ListDevicesResponse.devices:type_name -> magrathea.api.v1.Device
-	109, // 24: magrathea.api.v1.User.role_states:type_name -> magrathea.api.v1.User.RoleStatesEntry
-	40,  // 25: magrathea.api.v1.ListUsersResponse.users:type_name -> magrathea.api.v1.User
-	43,  // 26: magrathea.api.v1.ListGroupsResponse.groups:type_name -> magrathea.api.v1.Group
-	48,  // 27: magrathea.api.v1.ListAuditEventsResponse.events:type_name -> magrathea.api.v1.AuditEvent
-	53,  // 28: magrathea.api.v1.ListDNSRecordsResponse.records:type_name -> magrathea.api.v1.DNSRecord
-	57,  // 29: magrathea.api.v1.Route.gateways:type_name -> magrathea.api.v1.RouteGatewayInfo
-	56,  // 30: magrathea.api.v1.ListRoutesResponse.routes:type_name -> magrathea.api.v1.Route
-	63,  // 31: magrathea.api.v1.IssueUnmanagedCertificateResponse.lighthouses:type_name -> magrathea.api.v1.UnmanagedLighthouse
-	66,  // 32: magrathea.api.v1.ListSettingsResponse.entries:type_name -> magrathea.api.v1.SettingEntry
-	115, // 33: magrathea.api.v1.ListSettingsResponse.effective:type_name -> magrathea.api.v1.Setting
-	60,  // 34: magrathea.api.v1.ListExitNodesResponse.exit_nodes:type_name -> magrathea.api.v1.ExitNode
-	61,  // 35: magrathea.api.v1.ListExitNodesResponse.offers:type_name -> magrathea.api.v1.ExitOfferInfo
-	71,  // 36: magrathea.api.v1.ExplainReachabilityResponse.policy_lines:type_name -> magrathea.api.v1.PolicyLine
-	116, // 37: magrathea.api.v1.ServerNode.proposed_keys:type_name -> magrathea.sign.v1.Signed
-	116, // 38: magrathea.api.v1.RevokeDeviceLocalRequest.revocation:type_name -> magrathea.sign.v1.Signed
-	80,  // 39: magrathea.api.v1.GetRolloutResponse.canaries:type_name -> magrathea.api.v1.Canary
-	73,  // 40: magrathea.api.v1.ListNodesResponse.nodes:type_name -> magrathea.api.v1.ServerNode
-	83,  // 41: magrathea.api.v1.ListNodesResponse.recommendation:type_name -> magrathea.api.v1.VoterRecommendation
-	87,  // 42: magrathea.api.v1.ListFeaturesResponse.node_features:type_name -> magrathea.api.v1.NodeFeature
-	88,  // 43: magrathea.api.v1.ListFeaturesResponse.device_features:type_name -> magrathea.api.v1.DeviceFeatureState
-	86,  // 44: magrathea.api.v1.ListFeaturesResponse.node_versions:type_name -> magrathea.api.v1.VersionCount
-	86,  // 45: magrathea.api.v1.ListFeaturesResponse.agent_versions:type_name -> magrathea.api.v1.VersionCount
-	91,  // 46: magrathea.api.v1.ListDebugSessionsResponse.sessions:type_name -> magrathea.api.v1.DebugSessionInfo
-	117, // 47: magrathea.api.v1.GetDocumentResponse.document:type_name -> magrathea.api.v1.Document
-	116, // 48: magrathea.api.v1.RecordConsentRequest.acceptance:type_name -> magrathea.sign.v1.Signed
-	118, // 49: magrathea.api.v1.ListOwnDocumentsResponse.documents:type_name -> magrathea.api.v1.WaitingDocument
-	104, // 50: magrathea.api.v1.ListDocumentsResponse.documents:type_name -> magrathea.api.v1.DocumentSummary
-	117, // 51: magrathea.api.v1.DocumentSummary.document:type_name -> magrathea.api.v1.Document
-	117, // 52: magrathea.api.v1.GetDocumentStatusResponse.document:type_name -> magrathea.api.v1.Document
-	107, // 53: magrathea.api.v1.GetDocumentStatusResponse.records:type_name -> magrathea.api.v1.ConsentRecord
-	108, // 54: magrathea.api.v1.GetDocumentStatusResponse.waiting:type_name -> magrathea.api.v1.DocumentAccepter
-	116, // 55: magrathea.api.v1.ConsentRecord.acceptance:type_name -> magrathea.sign.v1.Signed
-	38,  // 56: magrathea.api.v1.AdminService.ListDevices:input_type -> magrathea.api.v1.ListDevicesRequest
-	41,  // 57: magrathea.api.v1.AdminService.ListUsers:input_type -> magrathea.api.v1.ListUsersRequest
-	44,  // 58: magrathea.api.v1.AdminService.ListGroups:input_type -> magrathea.api.v1.ListGroupsRequest
-	46,  // 59: magrathea.api.v1.AdminService.GetPolicy:input_type -> magrathea.api.v1.GetPolicyRequest
-	49,  // 60: magrathea.api.v1.AdminService.ListAuditEvents:input_type -> magrathea.api.v1.ListAuditEventsRequest
-	51,  // 61: magrathea.api.v1.AdminService.GetClusterStatus:input_type -> magrathea.api.v1.GetClusterStatusRequest
-	33,  // 62: magrathea.api.v1.AdminService.ListProfiles:input_type -> magrathea.api.v1.ListProfilesRequest
-	54,  // 63: magrathea.api.v1.AdminService.ListDNSRecords:input_type -> magrathea.api.v1.ListDNSRecordsRequest
-	58,  // 64: magrathea.api.v1.AdminService.ListRoutes:input_type -> magrathea.api.v1.ListRoutesRequest
-	68,  // 65: magrathea.api.v1.AdminService.ListExitNodes:input_type -> magrathea.api.v1.ListExitNodesRequest
-	65,  // 66: magrathea.api.v1.AdminService.ListSettings:input_type -> magrathea.api.v1.ListSettingsRequest
-	62,  // 67: magrathea.api.v1.AdminService.IssueUnmanagedCertificate:input_type -> magrathea.api.v1.IssueUnmanagedCertificateRequest
-	70,  // 68: magrathea.api.v1.AdminService.ExplainReachability:input_type -> magrathea.api.v1.ExplainReachabilityRequest
-	76,  // 69: magrathea.api.v1.AdminService.RevokeDeviceLocal:input_type -> magrathea.api.v1.RevokeDeviceLocalRequest
-	74,  // 70: magrathea.api.v1.AdminService.Backup:input_type -> magrathea.api.v1.BackupRequest
-	78,  // 71: magrathea.api.v1.AdminService.GetRollout:input_type -> magrathea.api.v1.GetRolloutRequest
-	81,  // 72: magrathea.api.v1.AdminService.ListNodes:input_type -> magrathea.api.v1.ListNodesRequest
-	84,  // 73: magrathea.api.v1.AdminService.ListFeatures:input_type -> magrathea.api.v1.ListFeaturesRequest
-	89,  // 74: magrathea.api.v1.AdminService.ListDebugSessions:input_type -> magrathea.api.v1.ListDebugSessionsRequest
-	92,  // 75: magrathea.api.v1.AdminService.StartDebugQuery:input_type -> magrathea.api.v1.StartDebugQueryRequest
-	94,  // 76: magrathea.api.v1.AdminService.GetDebugAnswer:input_type -> magrathea.api.v1.GetDebugAnswerRequest
-	35,  // 77: magrathea.api.v1.AdminService.MakeJoinDescriptor:input_type -> magrathea.api.v1.MakeJoinDescriptorRequest
-	30,  // 78: magrathea.api.v1.AdminService.ListIdps:input_type -> magrathea.api.v1.ListIdpsRequest
-	22,  // 79: magrathea.api.v1.AdminService.ListIdpGroups:input_type -> magrathea.api.v1.ListIdpGroupsRequest
-	27,  // 80: magrathea.api.v1.AdminService.ListEdges:input_type -> magrathea.api.v1.ListEdgesRequest
-	17,  // 81: magrathea.api.v1.AdminService.ListAccessRequests:input_type -> magrathea.api.v1.ListAccessRequestsRequest
-	14,  // 82: magrathea.api.v1.AdminService.GetScimState:input_type -> magrathea.api.v1.GetScimStateRequest
-	11,  // 83: magrathea.api.v1.AdminService.ListPaths:input_type -> magrathea.api.v1.ListPathsRequest
-	9,   // 84: magrathea.api.v1.AdminService.GetWebhook:input_type -> magrathea.api.v1.GetWebhookRequest
-	0,   // 85: magrathea.api.v1.AdminService.GetBackupStatus:input_type -> magrathea.api.v1.GetBackupStatusRequest
-	7,   // 86: magrathea.api.v1.AdminService.RunBackup:input_type -> magrathea.api.v1.RunBackupRequest
-	5,   // 87: magrathea.api.v1.AdminService.GetApprovals:input_type -> magrathea.api.v1.GetApprovalsRequest
-	100, // 88: magrathea.api.v1.AdminService.ListOwnDocuments:input_type -> magrathea.api.v1.ListOwnDocumentsRequest
-	96,  // 89: magrathea.api.v1.AdminService.GetDocument:input_type -> magrathea.api.v1.GetDocumentRequest
-	98,  // 90: magrathea.api.v1.AdminService.RecordConsent:input_type -> magrathea.api.v1.RecordConsentRequest
-	102, // 91: magrathea.api.v1.AdminService.ListDocuments:input_type -> magrathea.api.v1.ListDocumentsRequest
-	105, // 92: magrathea.api.v1.AdminService.GetDocumentStatus:input_type -> magrathea.api.v1.GetDocumentStatusRequest
-	39,  // 93: magrathea.api.v1.AdminService.ListDevices:output_type -> magrathea.api.v1.ListDevicesResponse
-	42,  // 94: magrathea.api.v1.AdminService.ListUsers:output_type -> magrathea.api.v1.ListUsersResponse
-	45,  // 95: magrathea.api.v1.AdminService.ListGroups:output_type -> magrathea.api.v1.ListGroupsResponse
-	47,  // 96: magrathea.api.v1.AdminService.GetPolicy:output_type -> magrathea.api.v1.GetPolicyResponse
-	50,  // 97: magrathea.api.v1.AdminService.ListAuditEvents:output_type -> magrathea.api.v1.ListAuditEventsResponse
-	52,  // 98: magrathea.api.v1.AdminService.GetClusterStatus:output_type -> magrathea.api.v1.GetClusterStatusResponse
-	34,  // 99: magrathea.api.v1.AdminService.ListProfiles:output_type -> magrathea.api.v1.ListProfilesResponse
-	55,  // 100: magrathea.api.v1.AdminService.ListDNSRecords:output_type -> magrathea.api.v1.ListDNSRecordsResponse
-	59,  // 101: magrathea.api.v1.AdminService.ListRoutes:output_type -> magrathea.api.v1.ListRoutesResponse
-	69,  // 102: magrathea.api.v1.AdminService.ListExitNodes:output_type -> magrathea.api.v1.ListExitNodesResponse
-	67,  // 103: magrathea.api.v1.AdminService.ListSettings:output_type -> magrathea.api.v1.ListSettingsResponse
-	64,  // 104: magrathea.api.v1.AdminService.IssueUnmanagedCertificate:output_type -> magrathea.api.v1.IssueUnmanagedCertificateResponse
-	72,  // 105: magrathea.api.v1.AdminService.ExplainReachability:output_type -> magrathea.api.v1.ExplainReachabilityResponse
-	77,  // 106: magrathea.api.v1.AdminService.RevokeDeviceLocal:output_type -> magrathea.api.v1.RevokeDeviceLocalResponse
-	75,  // 107: magrathea.api.v1.AdminService.Backup:output_type -> magrathea.api.v1.BackupResponse
-	79,  // 108: magrathea.api.v1.AdminService.GetRollout:output_type -> magrathea.api.v1.GetRolloutResponse
-	82,  // 109: magrathea.api.v1.AdminService.ListNodes:output_type -> magrathea.api.v1.ListNodesResponse
-	85,  // 110: magrathea.api.v1.AdminService.ListFeatures:output_type -> magrathea.api.v1.ListFeaturesResponse
-	90,  // 111: magrathea.api.v1.AdminService.ListDebugSessions:output_type -> magrathea.api.v1.ListDebugSessionsResponse
-	93,  // 112: magrathea.api.v1.AdminService.StartDebugQuery:output_type -> magrathea.api.v1.StartDebugQueryResponse
-	95,  // 113: magrathea.api.v1.AdminService.GetDebugAnswer:output_type -> magrathea.api.v1.GetDebugAnswerResponse
-	36,  // 114: magrathea.api.v1.AdminService.MakeJoinDescriptor:output_type -> magrathea.api.v1.MakeJoinDescriptorResponse
-	31,  // 115: magrathea.api.v1.AdminService.ListIdps:output_type -> magrathea.api.v1.ListIdpsResponse
-	26,  // 116: magrathea.api.v1.AdminService.ListIdpGroups:output_type -> magrathea.api.v1.ListIdpGroupsResponse
-	29,  // 117: magrathea.api.v1.AdminService.ListEdges:output_type -> magrathea.api.v1.ListEdgesResponse
-	19,  // 118: magrathea.api.v1.AdminService.ListAccessRequests:output_type -> magrathea.api.v1.ListAccessRequestsResponse
-	16,  // 119: magrathea.api.v1.AdminService.GetScimState:output_type -> magrathea.api.v1.GetScimStateResponse
-	12,  // 120: magrathea.api.v1.AdminService.ListPaths:output_type -> magrathea.api.v1.ListPathsResponse
-	10,  // 121: magrathea.api.v1.AdminService.GetWebhook:output_type -> magrathea.api.v1.GetWebhookResponse
-	3,   // 122: magrathea.api.v1.AdminService.GetBackupStatus:output_type -> magrathea.api.v1.GetBackupStatusResponse
-	8,   // 123: magrathea.api.v1.AdminService.RunBackup:output_type -> magrathea.api.v1.RunBackupResponse
-	6,   // 124: magrathea.api.v1.AdminService.GetApprovals:output_type -> magrathea.api.v1.GetApprovalsResponse
-	101, // 125: magrathea.api.v1.AdminService.ListOwnDocuments:output_type -> magrathea.api.v1.ListOwnDocumentsResponse
-	97,  // 126: magrathea.api.v1.AdminService.GetDocument:output_type -> magrathea.api.v1.GetDocumentResponse
-	99,  // 127: magrathea.api.v1.AdminService.RecordConsent:output_type -> magrathea.api.v1.RecordConsentResponse
-	103, // 128: magrathea.api.v1.AdminService.ListDocuments:output_type -> magrathea.api.v1.ListDocumentsResponse
-	106, // 129: magrathea.api.v1.AdminService.GetDocumentStatus:output_type -> magrathea.api.v1.GetDocumentStatusResponse
-	93,  // [93:130] is the sub-list for method output_type
-	56,  // [56:93] is the sub-list for method input_type
-	56,  // [56:56] is the sub-list for extension type_name
-	56,  // [56:56] is the sub-list for extension extendee
-	0,   // [0:56] is the sub-list for field type_name
+	115, // 22: magrathea.api.v1.Device.host_firewall:type_name -> magrathea.api.v1.HostFirewall
+	113, // 23: magrathea.api.v1.ListDevicesRequest.state:type_name -> magrathea.api.v1.DeviceState
+	37,  // 24: magrathea.api.v1.ListDevicesResponse.devices:type_name -> magrathea.api.v1.Device
+	109, // 25: magrathea.api.v1.User.role_states:type_name -> magrathea.api.v1.User.RoleStatesEntry
+	40,  // 26: magrathea.api.v1.ListUsersResponse.users:type_name -> magrathea.api.v1.User
+	43,  // 27: magrathea.api.v1.ListGroupsResponse.groups:type_name -> magrathea.api.v1.Group
+	48,  // 28: magrathea.api.v1.ListAuditEventsResponse.events:type_name -> magrathea.api.v1.AuditEvent
+	53,  // 29: magrathea.api.v1.ListDNSRecordsResponse.records:type_name -> magrathea.api.v1.DNSRecord
+	57,  // 30: magrathea.api.v1.Route.gateways:type_name -> magrathea.api.v1.RouteGatewayInfo
+	56,  // 31: magrathea.api.v1.ListRoutesResponse.routes:type_name -> magrathea.api.v1.Route
+	63,  // 32: magrathea.api.v1.IssueUnmanagedCertificateResponse.lighthouses:type_name -> magrathea.api.v1.UnmanagedLighthouse
+	66,  // 33: magrathea.api.v1.ListSettingsResponse.entries:type_name -> magrathea.api.v1.SettingEntry
+	116, // 34: magrathea.api.v1.ListSettingsResponse.effective:type_name -> magrathea.api.v1.Setting
+	60,  // 35: magrathea.api.v1.ListExitNodesResponse.exit_nodes:type_name -> magrathea.api.v1.ExitNode
+	61,  // 36: magrathea.api.v1.ListExitNodesResponse.offers:type_name -> magrathea.api.v1.ExitOfferInfo
+	71,  // 37: magrathea.api.v1.ExplainReachabilityResponse.policy_lines:type_name -> magrathea.api.v1.PolicyLine
+	117, // 38: magrathea.api.v1.ServerNode.proposed_keys:type_name -> magrathea.sign.v1.Signed
+	117, // 39: magrathea.api.v1.RevokeDeviceLocalRequest.revocation:type_name -> magrathea.sign.v1.Signed
+	80,  // 40: magrathea.api.v1.GetRolloutResponse.canaries:type_name -> magrathea.api.v1.Canary
+	73,  // 41: magrathea.api.v1.ListNodesResponse.nodes:type_name -> magrathea.api.v1.ServerNode
+	83,  // 42: magrathea.api.v1.ListNodesResponse.recommendation:type_name -> magrathea.api.v1.VoterRecommendation
+	87,  // 43: magrathea.api.v1.ListFeaturesResponse.node_features:type_name -> magrathea.api.v1.NodeFeature
+	88,  // 44: magrathea.api.v1.ListFeaturesResponse.device_features:type_name -> magrathea.api.v1.DeviceFeatureState
+	86,  // 45: magrathea.api.v1.ListFeaturesResponse.node_versions:type_name -> magrathea.api.v1.VersionCount
+	86,  // 46: magrathea.api.v1.ListFeaturesResponse.agent_versions:type_name -> magrathea.api.v1.VersionCount
+	91,  // 47: magrathea.api.v1.ListDebugSessionsResponse.sessions:type_name -> magrathea.api.v1.DebugSessionInfo
+	118, // 48: magrathea.api.v1.GetDocumentResponse.document:type_name -> magrathea.api.v1.Document
+	117, // 49: magrathea.api.v1.RecordConsentRequest.acceptance:type_name -> magrathea.sign.v1.Signed
+	119, // 50: magrathea.api.v1.ListOwnDocumentsResponse.documents:type_name -> magrathea.api.v1.WaitingDocument
+	104, // 51: magrathea.api.v1.ListDocumentsResponse.documents:type_name -> magrathea.api.v1.DocumentSummary
+	118, // 52: magrathea.api.v1.DocumentSummary.document:type_name -> magrathea.api.v1.Document
+	118, // 53: magrathea.api.v1.GetDocumentStatusResponse.document:type_name -> magrathea.api.v1.Document
+	107, // 54: magrathea.api.v1.GetDocumentStatusResponse.records:type_name -> magrathea.api.v1.ConsentRecord
+	108, // 55: magrathea.api.v1.GetDocumentStatusResponse.waiting:type_name -> magrathea.api.v1.DocumentAccepter
+	117, // 56: magrathea.api.v1.ConsentRecord.acceptance:type_name -> magrathea.sign.v1.Signed
+	38,  // 57: magrathea.api.v1.AdminService.ListDevices:input_type -> magrathea.api.v1.ListDevicesRequest
+	41,  // 58: magrathea.api.v1.AdminService.ListUsers:input_type -> magrathea.api.v1.ListUsersRequest
+	44,  // 59: magrathea.api.v1.AdminService.ListGroups:input_type -> magrathea.api.v1.ListGroupsRequest
+	46,  // 60: magrathea.api.v1.AdminService.GetPolicy:input_type -> magrathea.api.v1.GetPolicyRequest
+	49,  // 61: magrathea.api.v1.AdminService.ListAuditEvents:input_type -> magrathea.api.v1.ListAuditEventsRequest
+	51,  // 62: magrathea.api.v1.AdminService.GetClusterStatus:input_type -> magrathea.api.v1.GetClusterStatusRequest
+	33,  // 63: magrathea.api.v1.AdminService.ListProfiles:input_type -> magrathea.api.v1.ListProfilesRequest
+	54,  // 64: magrathea.api.v1.AdminService.ListDNSRecords:input_type -> magrathea.api.v1.ListDNSRecordsRequest
+	58,  // 65: magrathea.api.v1.AdminService.ListRoutes:input_type -> magrathea.api.v1.ListRoutesRequest
+	68,  // 66: magrathea.api.v1.AdminService.ListExitNodes:input_type -> magrathea.api.v1.ListExitNodesRequest
+	65,  // 67: magrathea.api.v1.AdminService.ListSettings:input_type -> magrathea.api.v1.ListSettingsRequest
+	62,  // 68: magrathea.api.v1.AdminService.IssueUnmanagedCertificate:input_type -> magrathea.api.v1.IssueUnmanagedCertificateRequest
+	70,  // 69: magrathea.api.v1.AdminService.ExplainReachability:input_type -> magrathea.api.v1.ExplainReachabilityRequest
+	76,  // 70: magrathea.api.v1.AdminService.RevokeDeviceLocal:input_type -> magrathea.api.v1.RevokeDeviceLocalRequest
+	74,  // 71: magrathea.api.v1.AdminService.Backup:input_type -> magrathea.api.v1.BackupRequest
+	78,  // 72: magrathea.api.v1.AdminService.GetRollout:input_type -> magrathea.api.v1.GetRolloutRequest
+	81,  // 73: magrathea.api.v1.AdminService.ListNodes:input_type -> magrathea.api.v1.ListNodesRequest
+	84,  // 74: magrathea.api.v1.AdminService.ListFeatures:input_type -> magrathea.api.v1.ListFeaturesRequest
+	89,  // 75: magrathea.api.v1.AdminService.ListDebugSessions:input_type -> magrathea.api.v1.ListDebugSessionsRequest
+	92,  // 76: magrathea.api.v1.AdminService.StartDebugQuery:input_type -> magrathea.api.v1.StartDebugQueryRequest
+	94,  // 77: magrathea.api.v1.AdminService.GetDebugAnswer:input_type -> magrathea.api.v1.GetDebugAnswerRequest
+	35,  // 78: magrathea.api.v1.AdminService.MakeJoinDescriptor:input_type -> magrathea.api.v1.MakeJoinDescriptorRequest
+	30,  // 79: magrathea.api.v1.AdminService.ListIdps:input_type -> magrathea.api.v1.ListIdpsRequest
+	22,  // 80: magrathea.api.v1.AdminService.ListIdpGroups:input_type -> magrathea.api.v1.ListIdpGroupsRequest
+	27,  // 81: magrathea.api.v1.AdminService.ListEdges:input_type -> magrathea.api.v1.ListEdgesRequest
+	17,  // 82: magrathea.api.v1.AdminService.ListAccessRequests:input_type -> magrathea.api.v1.ListAccessRequestsRequest
+	14,  // 83: magrathea.api.v1.AdminService.GetScimState:input_type -> magrathea.api.v1.GetScimStateRequest
+	11,  // 84: magrathea.api.v1.AdminService.ListPaths:input_type -> magrathea.api.v1.ListPathsRequest
+	9,   // 85: magrathea.api.v1.AdminService.GetWebhook:input_type -> magrathea.api.v1.GetWebhookRequest
+	0,   // 86: magrathea.api.v1.AdminService.GetBackupStatus:input_type -> magrathea.api.v1.GetBackupStatusRequest
+	7,   // 87: magrathea.api.v1.AdminService.RunBackup:input_type -> magrathea.api.v1.RunBackupRequest
+	5,   // 88: magrathea.api.v1.AdminService.GetApprovals:input_type -> magrathea.api.v1.GetApprovalsRequest
+	100, // 89: magrathea.api.v1.AdminService.ListOwnDocuments:input_type -> magrathea.api.v1.ListOwnDocumentsRequest
+	96,  // 90: magrathea.api.v1.AdminService.GetDocument:input_type -> magrathea.api.v1.GetDocumentRequest
+	98,  // 91: magrathea.api.v1.AdminService.RecordConsent:input_type -> magrathea.api.v1.RecordConsentRequest
+	102, // 92: magrathea.api.v1.AdminService.ListDocuments:input_type -> magrathea.api.v1.ListDocumentsRequest
+	105, // 93: magrathea.api.v1.AdminService.GetDocumentStatus:input_type -> magrathea.api.v1.GetDocumentStatusRequest
+	39,  // 94: magrathea.api.v1.AdminService.ListDevices:output_type -> magrathea.api.v1.ListDevicesResponse
+	42,  // 95: magrathea.api.v1.AdminService.ListUsers:output_type -> magrathea.api.v1.ListUsersResponse
+	45,  // 96: magrathea.api.v1.AdminService.ListGroups:output_type -> magrathea.api.v1.ListGroupsResponse
+	47,  // 97: magrathea.api.v1.AdminService.GetPolicy:output_type -> magrathea.api.v1.GetPolicyResponse
+	50,  // 98: magrathea.api.v1.AdminService.ListAuditEvents:output_type -> magrathea.api.v1.ListAuditEventsResponse
+	52,  // 99: magrathea.api.v1.AdminService.GetClusterStatus:output_type -> magrathea.api.v1.GetClusterStatusResponse
+	34,  // 100: magrathea.api.v1.AdminService.ListProfiles:output_type -> magrathea.api.v1.ListProfilesResponse
+	55,  // 101: magrathea.api.v1.AdminService.ListDNSRecords:output_type -> magrathea.api.v1.ListDNSRecordsResponse
+	59,  // 102: magrathea.api.v1.AdminService.ListRoutes:output_type -> magrathea.api.v1.ListRoutesResponse
+	69,  // 103: magrathea.api.v1.AdminService.ListExitNodes:output_type -> magrathea.api.v1.ListExitNodesResponse
+	67,  // 104: magrathea.api.v1.AdminService.ListSettings:output_type -> magrathea.api.v1.ListSettingsResponse
+	64,  // 105: magrathea.api.v1.AdminService.IssueUnmanagedCertificate:output_type -> magrathea.api.v1.IssueUnmanagedCertificateResponse
+	72,  // 106: magrathea.api.v1.AdminService.ExplainReachability:output_type -> magrathea.api.v1.ExplainReachabilityResponse
+	77,  // 107: magrathea.api.v1.AdminService.RevokeDeviceLocal:output_type -> magrathea.api.v1.RevokeDeviceLocalResponse
+	75,  // 108: magrathea.api.v1.AdminService.Backup:output_type -> magrathea.api.v1.BackupResponse
+	79,  // 109: magrathea.api.v1.AdminService.GetRollout:output_type -> magrathea.api.v1.GetRolloutResponse
+	82,  // 110: magrathea.api.v1.AdminService.ListNodes:output_type -> magrathea.api.v1.ListNodesResponse
+	85,  // 111: magrathea.api.v1.AdminService.ListFeatures:output_type -> magrathea.api.v1.ListFeaturesResponse
+	90,  // 112: magrathea.api.v1.AdminService.ListDebugSessions:output_type -> magrathea.api.v1.ListDebugSessionsResponse
+	93,  // 113: magrathea.api.v1.AdminService.StartDebugQuery:output_type -> magrathea.api.v1.StartDebugQueryResponse
+	95,  // 114: magrathea.api.v1.AdminService.GetDebugAnswer:output_type -> magrathea.api.v1.GetDebugAnswerResponse
+	36,  // 115: magrathea.api.v1.AdminService.MakeJoinDescriptor:output_type -> magrathea.api.v1.MakeJoinDescriptorResponse
+	31,  // 116: magrathea.api.v1.AdminService.ListIdps:output_type -> magrathea.api.v1.ListIdpsResponse
+	26,  // 117: magrathea.api.v1.AdminService.ListIdpGroups:output_type -> magrathea.api.v1.ListIdpGroupsResponse
+	29,  // 118: magrathea.api.v1.AdminService.ListEdges:output_type -> magrathea.api.v1.ListEdgesResponse
+	19,  // 119: magrathea.api.v1.AdminService.ListAccessRequests:output_type -> magrathea.api.v1.ListAccessRequestsResponse
+	16,  // 120: magrathea.api.v1.AdminService.GetScimState:output_type -> magrathea.api.v1.GetScimStateResponse
+	12,  // 121: magrathea.api.v1.AdminService.ListPaths:output_type -> magrathea.api.v1.ListPathsResponse
+	10,  // 122: magrathea.api.v1.AdminService.GetWebhook:output_type -> magrathea.api.v1.GetWebhookResponse
+	3,   // 123: magrathea.api.v1.AdminService.GetBackupStatus:output_type -> magrathea.api.v1.GetBackupStatusResponse
+	8,   // 124: magrathea.api.v1.AdminService.RunBackup:output_type -> magrathea.api.v1.RunBackupResponse
+	6,   // 125: magrathea.api.v1.AdminService.GetApprovals:output_type -> magrathea.api.v1.GetApprovalsResponse
+	101, // 126: magrathea.api.v1.AdminService.ListOwnDocuments:output_type -> magrathea.api.v1.ListOwnDocumentsResponse
+	97,  // 127: magrathea.api.v1.AdminService.GetDocument:output_type -> magrathea.api.v1.GetDocumentResponse
+	99,  // 128: magrathea.api.v1.AdminService.RecordConsent:output_type -> magrathea.api.v1.RecordConsentResponse
+	103, // 129: magrathea.api.v1.AdminService.ListDocuments:output_type -> magrathea.api.v1.ListDocumentsResponse
+	106, // 130: magrathea.api.v1.AdminService.GetDocumentStatus:output_type -> magrathea.api.v1.GetDocumentStatusResponse
+	94,  // [94:131] is the sub-list for method output_type
+	57,  // [57:94] is the sub-list for method input_type
+	57,  // [57:57] is the sub-list for extension type_name
+	57,  // [57:57] is the sub-list for extension extendee
+	0,   // [0:57] is the sub-list for field type_name
 }
 
 func init() { file_magrathea_api_v1_admin_proto_init() }

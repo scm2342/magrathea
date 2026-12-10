@@ -33,13 +33,8 @@ magrathea admin route remove office
   pass. When the routes are gone, it removes the table and turns forwarding off again, if it turned it on. A route
   with IPv6 networks turns on IPv6 forwarding: then Linux does not accept router advertisements on the interfaces
   of the gateway (set `accept_ra = 2` if necessary).
-- When `magrathea nebula` of a gateway or an exit node turns the forwarding on (it was off), the forwarding is only
-  for the traffic of the overlay: the table `magrathea` drops the other forwarded traffic of that IP version, so
-  that the host does not route between its other interfaces. When the forwarding was on before, the table does not
-  change the other traffic. On a host with Docker, libvirt or LXD that start after Magrathea, start `magrathea
-  nebula` with `-forward-other` (NixOS: `services.magrathea.firewall.forwardOther = true;`), else their containers
-  have no network. The counter of the rule shows the dropped packets: `nft list table inet magrathea` (the rule
-  with the comment `other forwarding`).
+- A firewall of the host, Docker, libvirt or LXD on the same host: refer to [The firewall of a gateway or an exit
+  node](#the-firewall-of-a-gateway-or-an-exit-node).
 - `-site-connections` permits new connections from the site into the overlay. Then the hosts of the site act with
   the groups of the gateway: give a gateway a profile with few groups. On a device of a user, the user controls
   the block.
@@ -104,6 +99,50 @@ can not be an exit node.
   operated (`http://1.1.1.1` answered), but the names did not resolve while the exit node was in use; with
   `dns.servers`, they did.
 
+## The firewall of a gateway or an exit node
+
+On Linux, `magrathea nebula` writes the nftables table `inet magrathea`. nftables runs the chains of all tables on
+a hook, and a `drop` in one table wins over an `accept` in another table. Thus the firewall of the host can stop the
+traffic of a gateway or an exit node, and the rules of Magrathea can stop traffic of the host.
+
+**The mode** (the host admin selects it; the network can not change it): `magrathea nebula -firewall <mode>`, in
+NixOS `services.magrathea.firewall.mode`.
+
+| Mode | Magrathea writes | You set |
+|------|------------------|---------|
+| `managed` (default) | the table with all rules, the NAT, the IP forwarding | nothing |
+| `protect` | the table without the NAT: the site block, the limit of the input from the overlay, the kill switch | the NAT and the IP forwarding, and the accept of the forwarded traffic in your firewall |
+| `off` | nothing | all: also the site block, the limit of the input and the kill switch |
+
+- `off` removes protections: without your rules, the hosts of the site can open connections into the overlay with
+  the groups of the gateway, and the overlay can reach the other addresses of the host. Use it only when your own
+  ruleset has the same rules. The frontends show `off` on the device as a warning.
+- When the mode changes to `protect` or `off`, Magrathea turns the IP forwarding off again if it turned it on. Then
+  you turn it on.
+- The policy of the network does not change: the Nebula firewall of the gateway still enforces it.
+
+**The forwarding of the other interfaces.** When `magrathea nebula` turns the IP forwarding on (it was off), the
+forwarding is only for the traffic of the overlay: the table drops the other forwarded traffic of that IP version, so
+that the host does not route between its other interfaces. When the forwarding was on before, the table does not
+change the other traffic. On a host with Docker, libvirt or LXD that start after Magrathea, start `magrathea nebula`
+with `-forward-other` (NixOS: `services.magrathea.firewall.forwardOther = true;`), else their containers have no
+network. The counter of the rule with the comment `other forwarding` shows the dropped packets (`nft list table inet
+magrathea`).
+
+**The diagnosis.** Each 10 seconds, `magrathea nebula` reads the ruleset of the host (`nft -j list ruleset`). The
+device reports warnings, and the device lists of the CLI, the TUI, the web GUI, MCP and the Android app show them
+("firewall: …"):
+
+- another firewall of the host can drop the forwarded traffic: a base chain of another table on the hook `forward`
+  with the policy `drop`, or with a rule that drops all. Rules in chains that a base chain jumps to are not
+  examined.
+- forwarded traffic of other interfaces was dropped (in the last 10 minutes; refer to `-forward-other` above).
+- the IP forwarding is off (the modes `protect` and `off`, when the routes or the exit node need it).
+
+The warnings do not contain names of tables, chains or rules, or addresses: the ruleset of a host can be sensitive.
+The log of `magrathea nebula` on the host names the table and the chain (`journalctl -u magrathea-nebula`). The
+device reports the warnings itself: they are information, not a control.
+
 ## A server node as a gateway or an exit node
 
 A server node, for example a lighthouse with a public address, can be a gateway and an exit node when the gate of
@@ -119,3 +158,5 @@ magrathea admin node routing off       # the routes and exit nodes stay, but the
 - `-gateway` and `-device` take the name of a device or of a server node. The lists show "server node".
 - The node renews its certificate for the networks at once, and its `magrathea nebula` sets forwarding and the
   table `magrathea`, as on a device. The VM test `node-routing` covers it.
+- The firewall mode and `-forward-other` apply also to the `magrathea nebula` of a server node. A server node does not
+  report the warnings of the diagnosis to the frontends: read its log (`journalctl -u magrathea-server-nebula`).

@@ -594,6 +594,9 @@ func (m *model) devicePreview(d *apiv1.Device) func() []string {
 		if v := d.GetAndroidVpn(); v != nil { // release 0.35 (plan 28): the kill switch of Android
 			out = append(out, field("Kill switch", admin.KillSwitchDetail(v)))
 		}
+		if f := admin.HostFirewallText(d); f != "" { // release 0.41 (plan 54): a gateway or an exit node
+			out = append(out, field("Firewall", f+" (reported by the device)"))
+		}
 		seen := admin.PresenceText(d, now)
 		if seen == "" {
 			seen = "not seen"

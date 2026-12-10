@@ -1584,3 +1584,11 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      30 s; the events `connected`, `disconnected`, `exit-changed`, `addresses-changed`. The agent stays without
      privileges.
      **Decision (2026-12-10, the owner):** the recommendation.
+442. Gateways and exit nodes on hosts that are not Linux (54 §10; the owner, 2026-12-10): FreeBSD (phase 8b),
+     OpenBSD (the request of a beta tester), macOS. **Recommendation (the proposal of the owner):** in their first
+     release, Magrathea does not change the firewall, the forwarding or the NAT there: the mode is always `off` (the
+     other modes refused), and the host admin sets all with the local hooks (pf). The Nebula firewall still
+     enforces the policy. Conditions: the frontends show `off` as a warning; the documentation names the rules that
+     protect (the site block, the input limit) with a pf example, marked "not tested"; the events of the hooks have
+     the data for the rules (the overlay interface and networks, the networks of the routes, NAT or routed, the exit
+     node) and an event when the routes change; the hook service runs also with rc.d.

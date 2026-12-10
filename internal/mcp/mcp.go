@@ -501,6 +501,15 @@ type Device struct {
 	KeyProtection   string             `json:"key_protection,omitempty"`
 	Disconnected    string             `json:"disconnected,omitempty"`
 	AndroidVpn      *AndroidKillSwitch `json:"android_kill_switch,omitempty"`
+	// The firewall of a gateway or an exit node (release 0.41): the mode (managed, protect, off) and the warnings (codes).
+	HostFirewall *HostFirewall `json:"host_firewall,omitempty"`
+}
+
+// HostFirewall is the firewall of a gateway or an exit node that the device reports (release 0.41, plan 54).
+type HostFirewall struct {
+	Mode     string   `json:"mode"`
+	Warnings []string `json:"warnings,omitempty"`
+	Text     string   `json:"text,omitempty"`
 }
 
 // AndroidKillSwitch is the kill switch of Android that the device reports (release 0.35).
@@ -545,6 +554,10 @@ func (t *tools) listDevices(ctx context.Context, _ none) (DeviceList, error) {
 			Disconnected: timeText(d.GetDisconnectedMs())})
 		if v := d.GetAndroidVpn(); v != nil {
 			out.Devices[len(out.Devices)-1].AndroidVpn = &AndroidKillSwitch{AlwaysOn: v.GetAlwaysOn(), Lockdown: v.GetLockdown()}
+		}
+		if f := d.GetHostFirewall(); f != nil {
+			out.Devices[len(out.Devices)-1].HostFirewall = &HostFirewall{Mode: f.GetMode(), Warnings: f.GetWarnings(),
+				Text: admin.HostFirewallText(d)}
 		}
 	}
 	return out, nil

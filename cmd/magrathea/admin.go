@@ -1062,6 +1062,9 @@ func deviceNotes(d *apiv1.Device, now time.Time) string {
 	if k := admin.KillSwitchText(d); k != "" { // release 0.35 (plan 28): Android, not complete
 		custom += "  (kill switch: " + k + ")"
 	}
+	if f := admin.HostFirewallText(d); f != "" { // release 0.41 (plan 54): a gateway or an exit node
+		custom += "  (firewall: " + f + ")"
+	}
 	if d.GetOidcUnconfirmed() { // S-16 (release 0.24)
 		custom += "  (OIDC device: the roles wait for device confirm-oidc)"
 	}

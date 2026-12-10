@@ -170,16 +170,17 @@ type Agent struct {
 	watchCalls atomic.Int64
 	stub       *zone.Stub // the stub resolver of the overlay zone (plans/21)
 	// reloadPending: the last reload of Nebula failed (Nebula was starting); keepReloaded tries again.
-	reloadPending atomic.Bool
-	lastReport    atomic.Int64            // the last status report with the posture (unix ms; plans/24)
-	genMu         sync.Mutex              // one writeGeneration at a time (the loop, and SetExit from the socket)
-	unsafeTry     time.Time               // the last renewal for the unsafe networks of a gateway (plans/24)
-	dnsCh         chan struct{}           // a new dns.json
-	lastNode      atomic.Value            // string: the server node of the last successful API call (plans/23)
-	lastBase      atomic.Value            // answeredBase: the address of the last successful API call and its time
-	keysErr       error                   // ADR-0062: the credentials of the unit can not be read
-	oldVoters     sync.Map                // node ID -> time.Time: a node that served an older manifest as an old voter (ADR-0063)
-	testTargets   func([]target) []target // tests: changes the targets
+	reloadPending    atomic.Bool
+	lastReport       atomic.Int64            // the last status report with the posture (unix ms; plans/24)
+	reportedFirewall atomic.Value            // the firewall status of the last posture report (plan 54; a string)
+	genMu            sync.Mutex              // one writeGeneration at a time (the loop, and SetExit from the socket)
+	unsafeTry        time.Time               // the last renewal for the unsafe networks of a gateway (plans/24)
+	dnsCh            chan struct{}           // a new dns.json
+	lastNode         atomic.Value            // string: the server node of the last successful API call (plans/23)
+	lastBase         atomic.Value            // answeredBase: the address of the last successful API call and its time
+	keysErr          error                   // ADR-0062: the credentials of the unit can not be read
+	oldVoters        sync.Map                // node ID -> time.Time: a node that served an older manifest as an old voter (ADR-0063)
+	testTargets      func([]target) []target // tests: changes the targets
 	// rediscoveredAt: the last search for nodes with new keys (unix ms; rediscover).
 	rediscoveredAt atomic.Int64
 	// The agreement of a second node (ADR-0043). peers returns the other nodes of the manifest, peerBundle the
