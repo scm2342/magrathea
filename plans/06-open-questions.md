@@ -1540,3 +1540,10 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      `search_documentation` in `magrathea mcp` (also `-local`) and `magrathea docs search`, one function in
      `internal/userdocs` (words in one section or RE2, `prefix`, `limit` at most 50); in 0.40.1 as an exception to
      "no new function" (read only, data of the binary). **Decision (2026-12-10, the owner):** the recommendation.
+435. The full tunnel on a path with packet loss (24; the report of the slow API, 2026-12-10): without the kill switch,
+     the full tunnel falls back only after 30 s without a tunnel to the exit node (`fallbackAfter`); a tunnel with
+     packet loss that still exists does not fall back, and the traffic and the DNS stay on the bad path. A fallback
+     sends the traffic outside the tunnel (a security choice, ADR-0002), and a shorter limit makes roaming flap.
+     **Recommendation:** not in a patch release; for 0.41, measure the loss to the exit node (the answers of the
+     forwarder of the DNS mode full, or a probe) and show it in the status and the tray first; a fallback on loss
+     only as a choice of the admin, off by default.
