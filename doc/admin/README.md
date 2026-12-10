@@ -25,7 +25,8 @@ In the commands, a flag with a duration (for example `-valid`, `-grace` or `-sin
 - [Client settings](client-settings.md): settings in layers, override rules, the posture report.
 - [Unmanaged devices](unmanaged-clients.md): devices with a plain Nebula, for example Mobile Nebula.
 - [Monitoring](monitoring.md): metrics, health, logs, `magrathea monitor`, OpenTelemetry.
-- [Webhooks](webhooks.md): the events of the network (approvals that wait, alerts) to a receiver of yours, for example a chat.
+- [Webhooks](webhooks.md): the events of the network (approvals that wait, alerts) to a receiver of yours, for
+  example a chat.
 - [AI tools (MCP)](mcp.md): an AI tool reads the network and proposes changes; you approve them.
 - [Documents](consent.md): terms of use and announcements that the users accept; the gate of a required document.
 - [The debug mode](debug.md): a debugger reads the state and the logs of a device, with the consent of its user.
