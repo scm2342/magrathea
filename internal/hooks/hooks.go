@@ -4,6 +4,9 @@
 package hooks
 
 import (
+	"fmt"
+	"net/netip"
+	"regexp"
 	"slices"
 	"time"
 
@@ -129,3 +132,27 @@ func gatewayEqual(a, b *Gateway) bool {
 				slices.Equal(x.Networks, y.Networks)
 		})
 }
+
+// labelRE is a DNS label: the names of devices, networks and exit nodes.
+var labelRE = regexp.MustCompile(`^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$`)
+
+// check refuses an event with a value of the agent that is not a name or an address (S-247, SR-2026-12-10): the
+// status comes from the agent, an account without privileges, and the hooks of root use the values (for example in
+// nft rules). The values of routing.json are checked by gateway.Parse.
+func (e *Event) check() error {
+	for _, n := range []struct{ what, v string }{{"device", e.Device}, {"network", e.Network}} {
+		if n.v != "" && !labelRE.MatchString(n.v) {
+			return fmt.Errorf("the %s name %q is not a DNS label", n.what, n.v)
+		}
+	}
+	if e.Exit != nil && !labelRE.MatchString(e.Exit.Name) {
+		return fmt.Errorf("the exit node %q is not a DNS label", e.Exit.Name)
+	}
+	for _, a := range e.Addresses {
+		if p, err := netip.ParsePrefix(a); err != nil || p.String() != a {
+			return fmt.Errorf("the address %q is not an address with a prefix length", a)
+		}
+	}
+	return nil
+}
+

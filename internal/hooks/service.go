@@ -3,6 +3,8 @@ package hooks
 import (
 	"context"
 	"errors"
+	"fmt"
+	"io"
 	"log/slog"
 	"os"
 	"time"
@@ -26,6 +28,18 @@ type Service struct {
 	now         func() time.Time
 	prev        *Event
 	known       string
+	lastWarn    string // the last warning about the input of the agent (logged once for each change)
+}
+
+// maxRouting is the largest routing.json that the service reads (S-247).
+const maxRouting = 1 << 20
+
+// warnOnce logs a warning about the input of the agent once for each new text.
+func (s *Service) warnOnce(msg string, err error) {
+	if t := msg + ": " + err.Error(); t != s.lastWarn {
+		s.Log.Warn(msg, "error", err)
+		s.lastWarn = t
+	}
 }
 
 func (s *Service) clock() time.Time {
@@ -41,24 +55,44 @@ func (s *Service) Current(ctx context.Context, w Watcher) (Event, error) {
 	if err != nil {
 		return Event{}, err
 	}
-	return snapshot(st, s.routing(), s.clock()), nil
+	e := snapshot(st, s.routing(), s.clock())
+	return e, e.check()
 }
 
-// routing reads routing.json; nil without one.
+// routing reads routing.json; nil without one. The file belongs to the agent (S-247, SR-2026-12-10): only a regular
+// file, not a link at its own name, at most maxRouting bytes; then the strict parse of gateway.Parse.
 func (s *Service) routing() *gateway.File {
-	b, err := os.ReadFile(s.RoutingPath)
+	b, err := readRouting(s.RoutingPath)
 	if err != nil {
 		if !errors.Is(err, os.ErrNotExist) {
-			s.Log.Warn("hooks: routing.json not read", "error", err)
+			s.warnOnce("hooks: routing.json not read", err)
 		}
 		return nil
 	}
 	f, err := gateway.Parse(b)
 	if err != nil {
-		s.Log.Warn("hooks: routing.json not read", "error", err)
+		s.warnOnce("hooks: routing.json not read", err)
 		return nil
 	}
 	return f
+}
+
+func readRouting(path string) ([]byte, error) {
+	f, err := openNoFollow(path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	if fi, err := f.Stat(); err != nil {
+		return nil, err
+	} else if !fi.Mode().IsRegular() {
+		return nil, fmt.Errorf("%s is not a regular file", path)
+	}
+	b, err := io.ReadAll(io.LimitReader(f, maxRouting+1))
+	if err == nil && len(b) > maxRouting {
+		err = fmt.Errorf("%s is larger than %d bytes", path, maxRouting)
+	}
+	return b, err
 }
 
 // Step waits for a new status (at most Wait), and runs the hooks for each change.
@@ -73,6 +107,10 @@ func (s *Service) Step(ctx context.Context, w Watcher) error {
 	}
 	s.known = hash
 	cur := snapshot(st, s.routing(), s.clock())
+	if err := cur.check(); err != nil {
+		s.warnOnce("hooks: the status of the agent has a value that is not permitted; no hook runs", err)
+		return nil
+	}
 	for _, name := range changes(s.prev, &cur) {
 		ev := cur
 		ev.Event = name

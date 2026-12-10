@@ -1805,13 +1805,16 @@ built (E-03); the modes `protect` and `off` run in no VM test with a ruleset of 
   `doc/admin/routing.md` says it. Tests: the mode `off` keeps the table of the admin.
   Done: the table `HostTable` (`magrathea_host`) in `gateway.Rules`, `doc/admin/routing.md`. Tests: `TestRules`,
   `TestGatewayRules`, the VM test `gateway-exit` (`nft -c` of the script).
-- [ ] S-247 (medium, P-I, A6 through the agent account): the root service `magrathea hooks` reads
+- [x] S-247 (medium, P-I, A6 through the agent account): the root service `magrathea hooks` reads
   `<agent-dir>/current/routing.json` through links and without a limit (a FIFO stops it, `/dev/zero` fills the
   memory), keeps all output of a hook, and gives the status fields of the agent (device, network, addresses, exit
   node) to the hooks without a check. Fix: open `routing.json` without following a link at the last component, only a
   regular file, at most 1 MiB; check the fields of the status in the event (addresses as prefixes, names as labels;
   else no hook runs and the log says why); a limit of the output of a hook and of the answer of the socket;
   `doc/admin/hooks.md` says which fields are checked. Tests: a FIFO, a large file, a hostile address.
+  Done: `readRouting` (no link at the name, no FIFO, 1 MiB), `Event.check` (labels and canonical prefixes; else no
+  hook runs), the output of a hook capped, `connect.WithReadMaxBytes` in `devclient`, `doc/admin/hooks.md`. Tests:
+  `TestServiceRefusesUnsafeStatus`, `TestRoutingLimits`.
 - [ ] S-248 (medium, P-DOC, A2): the mode `off` also removes the kill switch chain of a device that uses an exit node,
   but `magrathea status`, `magrathea exit` and the event of a hook still say "kill switch on". Fix: the local status
   has the firewall mode (from the status file of the keeper); the CLI, the tray and the web GUI say "kill switch:

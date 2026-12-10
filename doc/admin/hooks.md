@@ -89,5 +89,11 @@ step, `disconnected` comes first and `connected` last.
   `-routed`. With the firewall mode `protect` or `off` (refer to
   [Routing](routing.md#the-firewall-of-a-gateway-or-an-exit-node)), these are the data for your own rules.
 
+The values come from the agent, which runs without privileges. The service checks them before a hook runs: the
+names (`device`, `network`, `exit.name`, the routes) are DNS labels, the addresses and networks are addresses with a
+prefix length, and `interface` is an interface name. When a value fails, no hook runs, and the log says why. Still,
+quote each value in your scripts, and do not give a value to `eval` or `sh -c`. The service reads at most 1 MiB of
+`routing.json` of the agent, and keeps at most 2 KiB of the output of a hook for the log.
+
 To write a hook, see the input of the current state: `sudo magrathea hooks -print`. To run the hooks once with the
 current state: `sudo magrathea hooks -run connected`.

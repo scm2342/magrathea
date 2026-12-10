@@ -132,11 +132,14 @@ func interactiveSession() bool {
 	return term.IsTerminal(int(os.Stdin.Fd())) // not each character device: /dev/null is one too
 }
 
+// maxAnswer is the largest answer of the agent that a client reads (S-247: also the root service magrathea hooks).
+const maxAnswer = 16 << 20
+
 // DialSocket connects to the agent socket at path.
 func DialSocket(ctx context.Context, path string) (*Socket, error) {
 	h := socketClient(path)
 	s := &Socket{local: localv1connect.NewLocalAgentServiceClient(h, "http://agent",
-		connect.WithInterceptors(connect.UnaryInterceptorFunc(olderAgent)))}
+		connect.WithInterceptors(connect.UnaryInterceptorFunc(olderAgent)), connect.WithReadMaxBytes(maxAnswer))}
 	resp, err := s.local.GetIdentity(ctx, connect.NewRequest(&localv1.GetIdentityRequest{}))
 	if err != nil {
 		return nil, err

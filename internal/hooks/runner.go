@@ -171,8 +171,8 @@ func (r *Runner) run(ctx context.Context, path, event string, in []byte) {
 		path0 = "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 	}
 	cmd.Env = []string{"PATH=" + path0, "MAGRATHEA_HOOK_VERSION=" + strconv.Itoa(Version)}
-	var out bytes.Buffer
-	cmd.Stdout, cmd.Stderr = &out, &out
+	out := &capped{max: maxOutput + 1} // the log has maxOutput bytes (S-247: not all output of a hook in memory)
+	cmd.Stdout, cmd.Stderr = out, out
 	processGroup(cmd) // the timeout ends the children of the hook too
 	cmd.WaitDelay = 2 * time.Second
 	start := time.Now()
@@ -194,3 +194,17 @@ func (r *Runner) run(ctx context.Context, path, event string, in []byte) {
 		r.Log.Info("hooks: a hook ran", attrs...)
 	}
 }
+
+// capped keeps the first max bytes of the output of a hook and drops the rest.
+type capped struct {
+	bytes.Buffer
+	max int
+}
+
+func (c *capped) Write(p []byte) (int, error) {
+	if room := c.max - c.Len(); room > 0 {
+		c.Buffer.Write(p[:min(len(p), room)])
+	}
+	return len(p), nil
+}
+

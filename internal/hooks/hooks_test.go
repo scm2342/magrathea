@@ -279,3 +279,69 @@ func TestRunnerLinkedDir(t *testing.T) {
 		t.Error("a hook ran from a linked directory whose real parent the others can write")
 	}
 }
+
+// TestServiceRefusesUnsafeStatus (S-247, SR-2026-12-10): the status comes from the agent (an account without
+// privileges); a value that is not an address or a name does not go to a hook of root: no hook runs.
+func TestServiceRefusesUnsafeStatus(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("no hooks on Windows")
+	}
+	for name, st := range map[string]*localv1.GetStatusResponse{
+		"an address":   status(true, []string{"10.87.0.5/16 accept; flush ruleset"}, ""),
+		"a device":     func() *localv1.GetStatusResponse { s := status(true, nil, ""); s.DeviceName = "gw1\nx"; return s }(),
+		"a network":    func() *localv1.GetStatusResponse { s := status(true, nil, ""); s.NetworkName = "home;x"; return s }(),
+		"an exit node": status(true, nil, "home $(reboot)"),
+	} {
+		base := t.TempDir()
+		dir := filepath.Join(base, "hooks.d")
+		if err := os.Mkdir(dir, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		logFile := filepath.Join(base, "events")
+		writeHook(t, dir, "10-log", "#!/bin/sh\necho \"$1\" >> "+logFile+"\n", 0o755)
+		s := &Service{RoutingPath: filepath.Join(base, "none.json"), Runner: testRunner(t, dir), Log: quiet}
+		if err := s.Step(context.Background(), &fakeWatcher{statuses: []*localv1.GetStatusResponse{st}}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := os.Stat(logFile); !os.IsNotExist(err) {
+			t.Errorf("%s: a hook ran with an unsafe status", name)
+		}
+	}
+}
+
+// TestRoutingLimits (S-247): routing.json of the agent is read only as a regular file of at most 1 MiB, without
+// following a link at its own name: a FIFO does not stop the service, a large file does not fill the memory.
+func TestRoutingLimits(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("no hooks on Windows")
+	}
+	base := t.TempDir()
+	big := filepath.Join(base, "big.json")
+	if err := os.WriteFile(big, make([]byte, 2<<20), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(base, "link.json")
+	good := filepath.Join(base, "good.json")
+	if err := os.WriteFile(good, office.Marshal(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(good, link); err != nil {
+		t.Fatal(err)
+	}
+	for _, p := range []string{big, link, mkfifo(t, base)} {
+		s := &Service{RoutingPath: p, Log: quiet}
+		done := make(chan *gateway.File, 1)
+		go func() { done <- s.routing() }()
+		select {
+		case f := <-done:
+			if f != nil {
+				t.Errorf("%s: read", p)
+			}
+		case <-time.After(3 * time.Second):
+			t.Fatalf("%s: the read blocks", p)
+		}
+	}
+	if f := (&Service{RoutingPath: good, Log: quiet}).routing(); f == nil {
+		t.Error("a regular file was not read")
+	}
+}
