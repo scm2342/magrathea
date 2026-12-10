@@ -1530,7 +1530,7 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
 431. ~~The questions of the CLI~~ (53): **Recommendation:** `[y/N]` accepts `y` and `yes`; the questions go to
      stderr; a refusal names `-yes`. An admin change without a terminal and without `-yes` still applies in 0.40.1,
      with a note on stderr. **Decision (2026-12-10, the owner):** the recommendation. Open for 0.41: refuse such a
-     change without `-yes`, and an exit code of its own for "proposed".
+     change without `-yes`, and an exit code of its own for "proposed". **Scope (2026-12-10, the owner):** in 0.41.
 432. ~~The notification of a debug session always on~~ (53): **Recommendation:** always on (security). **Decision
      (2026-12-10, the owner):** no; it stays a choice on the page Desktop.
 433. ~~A shape for the icon "disconnected"~~ (53): **Recommendation:** a slash in the icon. **Decision (2026-12-10, the
@@ -1540,19 +1540,21 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      `search_documentation` in `magrathea mcp` (also `-local`) and `magrathea docs search`, one function in
      `internal/userdocs` (words in one section or RE2, `prefix`, `limit` at most 50); in 0.40.1 as an exception to
      "no new function" (read only, data of the binary). **Decision (2026-12-10, the owner):** the recommendation.
-435. The full tunnel on a path with packet loss (24; the report of the slow API, 2026-12-10): without the kill switch,
-     the full tunnel falls back only after 30 s without a tunnel to the exit node (`fallbackAfter`); a tunnel with
-     packet loss that still exists does not fall back, and the traffic and the DNS stay on the bad path. A fallback
+435. ~~The full tunnel on a path with packet loss~~ (24; the report of the slow API, 2026-12-10): without the kill
+     switch, the full tunnel falls back only after 30 s without a tunnel to the exit node (`fallbackAfter`); a tunnel
+     with packet loss that still exists does not fall back, and the traffic and the DNS stay on the bad path. A fallback
      sends the traffic outside the tunnel (a security choice, ADR-0002), and a shorter limit makes roaming flap.
      **Recommendation:** not in a patch release; for 0.41, measure the loss to the exit node (the answers of the
-     forwarder of the DNS mode full, or a probe) and show it in the status and the tray first; a fallback on loss
-     only as a choice of the admin, off by default.
-436. An agent that did not run the new binary after `nixos-rebuild switch` (09; the owner, 2026-12-10): the unit
+     forwarder of the DNS mode full, or a probe) and show it in the status and the tray first; a fallback on loss only
+     as a choice of the admin, off by default.
+     **Decision (2026-12-10, the owner):** in 0.41: the measurement and the display (the recommendation).
+436. ~~An agent that did not run the new binary after `nixos-rebuild switch`~~ (09; the owner, 2026-12-10): the unit
      `magrathea-agent.service` named the new binary, but the agent that ran (started one second before the new system)
      still had the old code, until `systemctl restart magrathea-agent`. A possible cause: `magrathea-agent.path`
      started the service from the old unit during the switch. **Recommendation:** reproduce it in the VM test
      `upgrade` (a check that the running agent has the version of the new system after the switch: the agent
      reports a build ID in its status); then fix the module (for example `restartTriggers` with the package).
+     **Decision (2026-12-10, the owner):** in 0.41 (the recommendation).
 437. ~~The forwarding of the other interfaces~~ (54 §5, S-243 of plan 30): when Magrathea turns on the forwarding of a
      gateway or an exit node, the host also forwards between its other interfaces. A drop of that traffic is
      secure, but stops Docker, libvirt or LXD when they start later on the same host (the drop of Magrathea wins).
@@ -1592,3 +1594,4 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      protect (the site block, the input limit) with a pf example, marked "not tested"; the events of the hooks have
      the data for the rules (the overlay interface and networks, the networks of the routes, NAT or routed, the exit
      node) and an event when the routes change; the hook service runs also with rc.d.
+     **Scope (2026-12-10, the owner):** not in 0.41; the question stays open.
