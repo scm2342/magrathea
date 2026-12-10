@@ -33,6 +33,15 @@ state of the server nodes automatically; an older binary refuses a newer state.
   for the traffic of the overlay; before, the host also forwarded between its other interfaces. A host with
   Docker, libvirt or LXD that start later needs `magrathea nebula -forward-other` (NixOS:
   `services.magrathea.firewall.forwardOther`).
+- The fixes of the security round SR-2026-12-10 (plan 30, S-244 to S-259): another period or a longer grace period of
+  a required access review or attestation is critical and only for owners (the gate `check/fixes-0.41`); the hook
+  service checks the real path of a linked hook directory, the values of the agent and the size of `routing.json`,
+  and logs a file with another name; `magrathea gateway rules` writes the table `inet magrathea_host` (the mode
+  `off` removed the table `inet magrathea` of the host admin); with the mode `off` the device says "kill switch not
+  enforced by Magrathea"; `magrathea service -firewall` and `-forward-other`; the packages restart and stop
+  `magrathea-hooks`; the DNS forwarder waits for a better answer than SERVFAIL or REFUSED; an old voter does not come
+  first after its answer; the exit codes of `admin unmanaged` and of a passkey proposal; `consent backup-key attest`
+  shows the review and asks.
 
 ## 0.40.1
 
