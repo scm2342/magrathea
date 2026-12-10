@@ -41,5 +41,6 @@ a local change is visible.
   ADR-0002: a wrong firewall rule can stop the access to the overlay; the host admin is responsible, and the
   documentation must show a safe example (the rules of Nebula stay open).
 - Privacy: the names of the files can tell about the host. The agent reports only the files of the flag.
+- Related: IDEA-0043 (the firewall mode of a host), IDEA-0044 (local hooks; the hook option above).
 - Platforms: Linux first; macOS (pf, launchd) is similar; Android has no host settings. NixOS: the files come from
   the configuration of the system; the module can give the flag.
