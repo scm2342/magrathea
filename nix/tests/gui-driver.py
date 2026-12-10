@@ -274,7 +274,7 @@ try:
     text_present("Download the join file")
     create("Users", "Add a user", {"login": "carol", "name": "Carol"}, checks=("role-viewer",))
     apply_review("Add the user carol: applied, revision")
-    create("Settings", "Set a setting", {"value": "corp.internal"}, {"layer": "network", "key": "dns.search"})
+    create("Client settings", "Set a setting", {"value": "corp.internal"}, {"layer": "network", "key": "dns.search"})
     apply_review("Setting dns.search of the network: corp.internal: applied, revision")
     step("release 0.16.1: a group in the GUI, the groups of a device, an exit offer for the group")
     create("Groups", "Add a group", {"name": "remote"})
@@ -299,6 +299,9 @@ try:
     d.find_element(By.LINK_TEXT, "Advanced").click()
     text_present("These changes affect the whole network")
     text_present("Server nodes")
+    features = d.find_element(By.ID, "features")  # the sections of Advanced are closed when nothing needs attention
+    if features.get_attribute("open") is None:
+        features.find_element(By.TAG_NAME, "summary").click()
     q = d.find_element(By.CSS_SELECTOR, "form[action$='/advanced/features'] input[name='quota']")
     q.clear()
     q.send_keys("80")
