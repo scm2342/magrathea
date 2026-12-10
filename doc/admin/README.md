@@ -23,7 +23,7 @@ In the commands, a flag with a duration (for example `-valid`, `-grace` or `-sin
 - [Overlay DNS](dns.md): the names of the overlay zone and the admin records.
 - [Routing](routing.md): subnet gateways and exit nodes, also on a server node.
 - [Client settings](client-settings.md): settings in layers, override rules, the posture report.
-- [Unmanaged clients](unmanaged-clients.md): devices with a plain Nebula, for example Mobile Nebula.
+- [Unmanaged devices](unmanaged-clients.md): devices with a plain Nebula, for example Mobile Nebula.
 - [Monitoring](monitoring.md): metrics, health, logs, `magrathea monitor`, OpenTelemetry.
 - [Webhooks](webhooks.md): the events of the network (approvals that wait, alerts) to a receiver of yours, for example a chat.
 - [AI tools (MCP)](mcp.md): an AI tool reads the network and proposes changes; you approve them.

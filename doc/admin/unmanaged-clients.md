@@ -1,4 +1,4 @@
-# Unmanaged Nebula clients
+# Unmanaged devices (a plain Nebula)
 
 An unmanaged device has a plain Nebula, without the agent: Mobile Nebula on a phone (also on iOS), a router, the
 Nebula CLI. The policy treats it as each device, and the other hosts enforce the policy. But the device does not

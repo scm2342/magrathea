@@ -37,8 +37,8 @@ available: Magrathea is not in the data path.
 
 ## Get started
 
-- [Getting started](doc/getting-started.md): a network with one server node and two clients, and a policy that
-  lets one client reach a service on the other one. About 30 minutes.
+- [Getting started](doc/getting-started.md): a network with one server node and two devices, and a policy that
+  lets one device reach a service on the other one. About 30 minutes.
 - [Documentation](doc/README.md): the concepts, the installation, the guide for admins and the guide for users.
 
 ## Is Magrathea for you?
