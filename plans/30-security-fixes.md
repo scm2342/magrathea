@@ -1867,10 +1867,12 @@ built (E-03); the modes `protect` and `off` run in no VM test with a ruleset of 
   the fallback and wait for a good answer until the budget ends. Tests: server 1 answers late, server 2 SERVFAIL at
   once: the answer of server 1.
   Done: `zone.Forward` keeps SERVFAIL and REFUSED as the fallback. Tests: `TestForwardPrefersAnswer`.
-- [ ] S-258 (low, P-DOC): the docs give no way to set `-firewall` and `-forward-other` without NixOS (a drop-in of
+- [x] S-258 (low, P-DOC): the docs give no way to set `-firewall` and `-forward-other` without NixOS (a drop-in of
   the unit for the packages), and `magrathea service` (OpenRC) can not set them and writes no status file. Fix: the
   drop-in in `doc/admin/routing.md`; `magrathea service -firewall` and `-forward-other`; the status path next to the
   socket. Tests: the flags of `magrathea service`.
+  Done: `magrathea service -firewall` and `-forward-other` (`serviceNebulaArgs`, the runtime directory for the
+  status file), `MAGRATHEA_SERVICE_ARGS` of OpenRC, `doc/admin/routing.md`. Tests: `TestServiceNebulaArgs`.
 - [x] S-259 (low, P-OPS): when `nft -j list ruleset` fails, the keeper logs the warning "no diagnosis" at each step
   (10 s). Fix: log it once for each new error. Tests: two failed steps, one warning.
   Done: `Keeper.lastDiagErr`. Tests: `TestKeeperDiagnosisWarnsOnce`.

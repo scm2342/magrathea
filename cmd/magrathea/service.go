@@ -16,6 +16,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/scm2342/magrathea/internal/gateway"
+
 	"github.com/scm2342/magrathea/internal/keystore"
 	"github.com/scm2342/magrathea/internal/nebulactl"
 )
@@ -34,6 +36,9 @@ func serviceMain(fs *flag.FlagSet, x cmdIO) func() int {
 	agentSock := fs.String("socket", defaultSocket, agentSocketHelp)
 	joinFile := fs.String("join-file", "/etc/magrathea/join.mgjoin", "the join `file` of a declarative join (magrathea agent -join-file)")
 	metrics := fs.String("metrics-listen", "127.0.0.1:9465", "address of /metrics, /healthz and /readyz of the agent (empty: none)")
+	firewall := fs.String("firewall", "", "the firewall `mode` of this host for Nebula (Linux): managed (default), "+
+		"protect or off (magrathea nebula -firewall)")
+	forwardOther := fs.Bool("forward-other", false, "magrathea nebula -forward-other (a gateway or an exit node)")
 	return func() int {
 		log := slog.New(slog.NewTextHandler(stderr, nil)).With("component", "service")
 		fail := func(err error) int {
@@ -43,6 +48,12 @@ func serviceMain(fs *flag.FlagSet, x cmdIO) func() int {
 		if fs.NArg() != 0 {
 			fmt.Fprintln(stderr, "usage: magrathea service [-dir "+defaultAgentDir+"] (root; for a host without systemd)")
 			return 2
+		}
+		if *firewall != "" {
+			if _, err := gateway.ParseMode(*firewall); err != nil {
+				fmt.Fprintln(stderr, "magrathea service:", err)
+				return 2
+			}
 		}
 		if os.Geteuid() != 0 {
 			return fail(errors.New("root is necessary (the service of OpenRC or launchd starts it)"))
@@ -124,7 +135,9 @@ func serviceMain(fs *flag.FlagSet, x cmdIO) func() int {
 			go func() { done <- c.Wait() }()
 			return c, done, nil
 		}
-		n := &serviceNebula{self: self, dir: *dir, sock: *nebulaSock, cred: nebulaUser, env: env, log: log, key: nebulaKey,
+		nebulaArgs, nebulaEnv := serviceNebulaArgs(*dir, *nebulaSock, *firewall, *forwardOther)
+		n := &serviceNebula{self: self, dir: *dir, sock: *nebulaSock, cred: nebulaUser, env: append(env, nebulaEnv...),
+			args: nebulaArgs, log: log, key: nebulaKey,
 			out: childOut}
 		sigs := make(chan os.Signal, 2)
 		signal.Notify(sigs, os.Interrupt, syscall.SIGTERM)
@@ -234,6 +247,7 @@ func childOutputs(out *os.File) (*os.File, *os.File) {
 // serviceNebula is the Nebula child of the service.
 type serviceNebula struct {
 	self, dir, sock string
+	args            []string // the arguments of magrathea nebula (serviceNebulaArgs)
 	cred            *syscall.Credential
 	env             []string
 	key             []byte   // nebula-key for Nebula through a pipe (macOS); nil: none
@@ -280,9 +294,22 @@ func (n *serviceNebula) ensure() {
 	}
 }
 
+// serviceNebulaArgs returns the arguments of magrathea nebula and its environment (S-258, SR-2026-12-10): the
+// firewall mode and -forward-other of the host admin, and the directory of the Nebula socket as the runtime directory
+// (the status file of the firewall for the agent, as RUNTIME_DIRECTORY of the systemd unit).
+func serviceNebulaArgs(dir, sock, firewall string, forwardOther bool) ([]string, []string) {
+	args := append([]string{"nebula", "-config", filepath.Join(dir, "current", "nebula.yml")}, serviceNebulaFlags...)
+	if firewall != "" {
+		args = append(args, "-firewall", firewall)
+	}
+	if forwardOther {
+		args = append(args, "-forward-other")
+	}
+	return args, []string{"RUNTIME_DIRECTORY=" + filepath.Dir(sock)}
+}
+
 func (n *serviceNebula) start() error {
-	c := exec.Command(n.self, append([]string{"nebula", "-config", filepath.Join(n.dir, "current", "nebula.yml")},
-		serviceNebulaFlags...)...)
+	c := exec.Command(n.self, n.args...)
 	c.Env, c.Dir = n.env, n.dir
 	c.Stdout, c.Stderr = childOutputs(n.out)
 	c.SysProcAttr = serviceAttr(n.cred, capNetAdmin)

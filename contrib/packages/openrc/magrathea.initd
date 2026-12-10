@@ -4,7 +4,8 @@
 # here (no systemd credentials, ADR-0062, ADR-0071).
 description="Magrathea: the agent and Nebula of this device"
 command=/usr/bin/magrathea
-command_args="service"
+# MAGRATHEA_SERVICE_ARGS in /etc/conf.d/magrathea: for example "-firewall protect" or "-forward-other" (S-258).
+command_args="service ${MAGRATHEA_SERVICE_ARGS}"
 supervisor=supervise-daemon
 respawn_delay=2
 # S-98: the output goes to syslog (busybox syslogd of Alpine rotates /var/log/messages by its size), not into a file

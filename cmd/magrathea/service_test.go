@@ -107,3 +107,30 @@ func TestServiceRefusals(t *testing.T) {
 		t.Fatal("the running unit of Nebula is not seen")
 	}
 }
+
+// TestServiceNebulaArgs (S-258, SR-2026-12-10): magrathea service gives the firewall mode and -forward-other to
+// Nebula, and the directory of the Nebula socket as its runtime directory (the status file for the agent).
+func TestServiceNebulaArgs(t *testing.T) {
+	args, env := serviceNebulaArgs("/var/lib/magrathea", "/run/magrathea/nebula.sock", "protect", true)
+	got := strings.Join(args, " ")
+	if !strings.Contains(got, "-firewall protect") || !strings.Contains(got, "-forward-other") ||
+		!strings.Contains(got, "-config /var/lib/magrathea/current/nebula.yml") {
+		t.Errorf("args %q", got)
+	}
+	if !slicesContains(env, "RUNTIME_DIRECTORY=/run/magrathea") {
+		t.Errorf("env %q", env)
+	}
+	args, _ = serviceNebulaArgs("/var/lib/magrathea", "/run/magrathea/nebula.sock", "", false)
+	if got := strings.Join(args, " "); strings.Contains(got, "-firewall") || strings.Contains(got, "-forward-other") {
+		t.Errorf("the defaults: %q", got)
+	}
+}
+
+func slicesContains(s []string, v string) bool {
+	for _, x := range s {
+		if x == v {
+			return true
+		}
+	}
+	return false
+}

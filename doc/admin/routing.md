@@ -106,7 +106,13 @@ a hook, and a `drop` in one table wins over an `accept` in another table. Thus t
 traffic of a gateway or an exit node, and the rules of Magrathea can stop traffic of the host.
 
 **The mode** (the host admin selects it; the network can not change it): `magrathea nebula -firewall <mode>`, in
-NixOS `services.magrathea.firewall.mode`.
+NixOS `services.magrathea.firewall.mode`. The same for `-forward-other` (below). On other hosts:
+
+- The packages and `magrathea install` (systemd): `sudo systemctl edit magrathea-nebula`; in the section
+  `[Service]` an empty `ExecStart=`, then the line `ExecStart=` of `systemctl cat magrathea-nebula` with
+  `-firewall <mode>` at the end. Not tested.
+- Alpine (OpenRC, `magrathea service`): `MAGRATHEA_SERVICE_ARGS="-firewall <mode>"` in `/etc/conf.d/magrathea`,
+  then `rc-service magrathea restart`. Not tested.
 
 | Mode | Magrathea writes | You set |
 |------|------------------|---------|
