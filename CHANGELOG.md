@@ -37,6 +37,9 @@ A usability release: no new state rules and no new wire formats; the same server
   nodes: the calls go to the public address at once, and the address that answered last comes first for a minute.
   Before, the web GUI, the tray, MCP and the CLI were slow when the overlay was down. A withdrawal of a grant that
   waits for a server node also stays after a timeout.
+- The DNS mode full on a network with packet loss: a lost query goes again to its server after 0.7 seconds, and a
+  server that does not answer no longer delays the next one by 2 seconds. Before, one lost packet cost 2 seconds,
+  and two lost packets gave an error.
 - The search in the documentation: `magrathea docs search <words>` and the MCP tool `search_documentation`.
 - The documentation: `doc/frontends.md` in short sentences with the pages of the web GUI and the tray in their
   order; entry points for a new admin and for an invited user; one term for unmanaged devices.

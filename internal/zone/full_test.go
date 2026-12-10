@@ -2,7 +2,9 @@ package zone
 
 import (
 	"net"
+	"sync"
 	"testing"
+	"time"
 
 	"github.com/miekg/dns"
 )
@@ -54,5 +56,64 @@ func TestParseFull(t *testing.T) {
 		if _, err := Parse([]byte(bad)); err == nil {
 			t.Errorf("no error: %s", bad)
 		}
+	}
+}
+
+// lossyUpstream is a DNS server that drops the first `drop` queries (a tunnel with packet loss), then answers.
+func lossyUpstream(t *testing.T, drop int) string {
+	t.Helper()
+	pc, err := net.ListenPacket("udp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var mu sync.Mutex
+	seen := 0
+	srv := &dns.Server{PacketConn: pc, Handler: dns.HandlerFunc(func(w dns.ResponseWriter, r *dns.Msg) {
+		mu.Lock()
+		seen++
+		lost := seen <= drop
+		mu.Unlock()
+		if lost {
+			return
+		}
+		m := new(dns.Msg)
+		m.SetReply(r)
+		m.Answer = append(m.Answer, &dns.A{Hdr: dns.RR_Header{Name: r.Question[0].Name, Rrtype: dns.TypeA, Class: dns.ClassINET,
+			Ttl: 60}, A: net.ParseIP("192.0.2.8")})
+		_ = w.WriteMsg(m)
+	})}
+	go func() { _ = srv.ActivateAndServe() }()
+	t.Cleanup(func() { _ = srv.Shutdown() })
+	return pc.LocalAddr().String()
+}
+
+// TestForwardLoss (the owner, 2026-12-10: the DNS of a full tunnel with packet loss): a lost query is sent again
+// within a second, and a silent first server does not delay the second one by the whole timeout.
+func TestForwardLoss(t *testing.T) {
+	q := new(dns.Msg)
+	q.SetQuestion("example.org.", dns.TypeA)
+	start := time.Now()
+	r := Forward(q, []string{lossyUpstream(t, 1)}, true)
+	if r.Rcode != dns.RcodeSuccess || len(r.Answer) != 1 {
+		t.Fatalf("one lost query: %v", r)
+	}
+	if d := time.Since(start); d > 1500*time.Millisecond {
+		t.Errorf("one lost query took %s", d)
+	}
+	silent := lossyUpstream(t, 1000)
+	start = time.Now()
+	r = Forward(q, []string{silent, upstream(t)}, true)
+	if r.Rcode != dns.RcodeSuccess || len(r.Answer) != 1 || r.Answer[0].(*dns.A).A.String() != "192.0.2.7" {
+		t.Fatalf("a silent first server: %v", r)
+	}
+	if d := time.Since(start); d > time.Second {
+		t.Errorf("a silent first server delayed the answer by %s", d)
+	}
+	start = time.Now()
+	if r := Forward(q, []string{silent}, true); r.Rcode != dns.RcodeServerFailure {
+		t.Errorf("no answer: %v", r)
+	}
+	if d := time.Since(start); d > 4*time.Second {
+		t.Errorf("SERVFAIL after %s", d)
 	}
 }
