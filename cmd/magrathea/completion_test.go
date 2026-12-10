@@ -333,6 +333,9 @@ func TestUsageErrors(t *testing.T) {
 		want, notWant []string
 	}{
 		{[]string{"admin", "user"}, []string{"user remove <login>", "All commands: magrathea admin -h"}, []string{"token create"}},
+		// The usage needs no agent (the Nix build has no socket; the owner, 2026-12-10).
+		{[]string{"admin", "-socket", "/nonexistent/agent.sock", "user"}, []string{"user remove <login>"}, nil},
+		{[]string{"admin", "-socket", "/nonexistent/agent.sock", "uesr"}, []string{`Did you mean "user"?`}, nil},
 		{[]string{"statsu"}, []string{`unknown command "statsu"`, `Did you mean "status"?`, "All commands: magrathea -h"},
 			[]string{"Commands:"}},
 		{[]string{"admin", "uesr"}, []string{`Did you mean "user"?`}, []string{"token create"}},
