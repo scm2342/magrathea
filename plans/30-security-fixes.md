@@ -1769,4 +1769,88 @@ check of `internal/gateway` found:
   Done: the drop with the comment `other forwarding`, `magrathea nebula -forward-other`, NixOS
   `services.magrathea.firewall.forwardOther`, `doc/admin/routing.md`. Tests: `TestScriptOtherForwarding`,
   `TestKeeperForwardOther`, the VM test `gateway-exit` (the server sends to the NAS through the exit node: dropped).
-  Open: the warning in the status when the counter increases (plan 54, with the diagnosis of question 440).
+  Done also: the warning `other-forwarding-dropped` in the status when the counter increases (plan 54, question 440).
+
+## The security round of 2026-12-10 (SR-2026-12-10; question 443)
+
+The twelfth round with the skill `security-round`, the round of release 0.41 after plan 54 (the firewall modes, the
+diagnosis, the local hooks), S-243, questions 431 and 436, and the changes of 0.40.1 (auto mode). Baseline:
+`ac2f24f4` (the HEAD of SR-2026-12-09b); HEAD `02d23d2c`. Five reviewers (areas A to E). Verdict: **home lab** (no
+change); the maturity table has no change (E: the threat model is behind for plan 54). Found: no critical, no high,
+7 medium, 10 low with an ID, info; none rejected (merged: the input of the hook service B-03, C-04, D-04, E-02; the
+kill switch in the mode `off` B-04, E-01; the mode outside NixOS B-08, D-05, E-06; the exit codes A-02, C-02, D-06,
+and C-01 with D-06). No patch release (§6): all findings go into 0.41 on `main`. Decision by the agent (auto mode,
+SR-2026-12-10), question 443. The report stays in `.cache/security-round/SR-2026-12-10/`. Info: the MCP tool
+`list_devices` shows `host_firewall` of a node without `gateway.Known` (A-03); a hook that loads rules comes after
+the event, so a ruleset of the host admin must fail closed (D-08); plan 39 and plan 54 need the text of plan 54 as
+built (E-03); the modes `protect` and `off` run in no VM test with a ruleset of the admin (E-05).
+
+- [ ] S-244 (medium, P-AUTHZ, A5): a `PutDocument` of a required access review with another period sets
+  `required_ms` to now (the fix of S-218), so the periods start again. Two admins, without an owner (risk high),
+  hold off the lapse of their own roles for ever. Fix: a `PutDocument` of a required access review that changes the
+  period or makes the grace period longer is critical and needs an owner (as the attestation off, S-215), with the
+  gate `check/fixes-0.41`; `doc/admin/consent.md` says from when the periods count. Tests: the state machine test of
+  the reviewer (fails today).
+- [ ] S-245 (medium, P-AUTHZ, A7a): the checks of the hook directory follow links (`filepath.Abs`, `os.Stat`): for a
+  linked `hooks.d` the real parent directories are not checked, and a user who can write such a parent selects which
+  directory of root runs as root. Fix: resolve the directory (`filepath.EvalSymlinks`), check each component of the
+  real path, and run the hooks by the real path; `doc/admin/hooks.md` states it. Tests: a linked directory with a
+  real parent that others can write: no hook runs.
+- [ ] S-246 (medium, P-OPS, A1): in the mode `off` the keeper deletes each table `inet magrathea`, also the table
+  that the host admin loads from `magrathea gateway rules`: the site block and the input limit go away after 10 s.
+  Fix: `magrathea gateway rules` writes the table `magrathea_host` (`-table`); the keeper owns only `inet magrathea`;
+  `doc/admin/routing.md` says it. Tests: the mode `off` keeps the table of the admin.
+- [ ] S-247 (medium, P-I, A6 through the agent account): the root service `magrathea hooks` reads
+  `<agent-dir>/current/routing.json` through links and without a limit (a FIFO stops it, `/dev/zero` fills the
+  memory), keeps all output of a hook, and gives the status fields of the agent (device, network, addresses, exit
+  node) to the hooks without a check. Fix: open `routing.json` without following a link at the last component, only a
+  regular file, at most 1 MiB; check the fields of the status in the event (addresses as prefixes, names as labels;
+  else no hook runs and the log says why); a limit of the output of a hook and of the answer of the socket;
+  `doc/admin/hooks.md` says which fields are checked. Tests: a FIFO, a large file, a hostile address.
+- [ ] S-248 (medium, P-DOC, A2): the mode `off` also removes the kill switch chain of a device that uses an exit node,
+  but `magrathea status`, `magrathea exit` and the event of a hook still say "kill switch on". Fix: the local status
+  has the firewall mode (from the status file of the keeper); the CLI, the tray and the web GUI say "kill switch:
+  not enforced by Magrathea (firewall mode off)"; the event has `firewall_mode`; the flag text and the docs say that
+  the mode also applies to the kill switch of a device. Tests: the status output with the mode `off`.
+- [ ] S-249 (medium, P-DOC): `doc/installation.md` says "No daemon runs as root", but `magrathea-hooks.service` runs
+  as root (off by default). Fix: the page names the service as an exception and lists it with the units of
+  `install`. Tests: none (docs).
+- [ ] S-250 (medium, P-DOC): `doc/admin/hooks.md` says that the service logs the reason for each file that it does
+  not run; a file with another name (for example `10-firewall.sh`) is skipped without a log line. Fix: the service
+  logs each skipped name once. Tests: a file with a dot: one log line.
+- [ ] S-251 (low, P-DOC): `magrathea change rebase` does not ask and ignores `-yes` (it only proposes; the approval
+  asks), but the docs, the flag text, the CHANGELOG and question 431 say that it is refused without a terminal; it
+  ends with 0 for a proposal. Fix: the texts say that `rebase` makes a proposal without a question; it ends with
+  the exit code 3. Tests: the exit code.
+- [ ] S-252 (low, P-DOC): the exit codes of `doc/admin/changes.md` are wrong for `admin unmanaged add|renew` and
+  `config propose` (0 for a proposal), and for a proposal that waits for the passkey of its author (1). Fix: these
+  end with 3; the page says that 0 is also a change set whose manifest waits for the signatures of the voters. Tests:
+  the exit codes.
+- [ ] S-253 (low, P-OPS): `magrathea consent backup-key attest` submits its change set without the review and
+  without the question of the other admin commands. Fix: the same reviewer (`-yes`). Tests: refused without a
+  terminal and without `-yes`.
+- [ ] S-254 (low, P-OPS): the package scripts do not restart `magrathea-hooks.service` at an update (the old binary
+  runs on as root) and do not stop it at a removal; the update table of `doc/installation.md` does not name it. Fix:
+  `postinstall.sh` restarts it when it runs, `preremove.sh` disables and stops it, the docs name it. Tests: the
+  package VM tests.
+- [ ] S-255 (low, P-RES, A6): the address that answered last (0.40.1) comes before the order of ADR-0063, also when
+  its node is a recent old voter: the agent asks the old voter first again for about two minutes. Fix: no
+  preference for the address of a recent old voter. Tests: two nodes, the old voter answered last: the other node
+  comes first.
+- [ ] S-256 (low, P-I, A1): the marker "Magrathea turned the forwarding on" is only in the table and in the memory
+  of the keeper; a flush of the ruleset while `magrathea nebula` does not run loses it, and the drop of S-243 does
+  not come back. Fix: keep the markers also in a file of the runtime directory. Tests: a flush and a new keeper.
+- [ ] S-257 (low, P-A): the DNS forwarder of the mode full takes the first answer of any server, also SERVFAIL or
+  REFUSED of a fast second server, over a good answer of the first server 300 ms later. Fix: keep an error answer as
+  the fallback and wait for a good answer until the budget ends. Tests: server 1 answers late, server 2 SERVFAIL at
+  once: the answer of server 1.
+- [ ] S-258 (low, P-DOC): the docs give no way to set `-firewall` and `-forward-other` without NixOS (a drop-in of
+  the unit for the packages), and `magrathea service` (OpenRC) can not set them and writes no status file. Fix: the
+  drop-in in `doc/admin/routing.md`; `magrathea service -firewall` and `-forward-other`; the status path next to the
+  socket. Tests: the flags of `magrathea service`.
+- [ ] S-259 (low, P-OPS): when `nft -j list ruleset` fails, the keeper logs the warning "no diagnosis" at each step
+  (10 s). Fix: log it once for each new error. Tests: two failed steps, one warning.
+- [ ] S-260 (low, P-SC): `release publish` uploads `dist/<tag>/` without a check that it is the signed release of
+  the commit of the tag. Fix: compare the commit of the tag with the commit in the files of `dist/<tag>/` and
+  verify the signatures before the upload. Tests: the check `release-tool`.
+

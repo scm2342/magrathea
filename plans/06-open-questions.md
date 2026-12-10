@@ -1603,3 +1603,6 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      the data for the rules (the overlay interface and networks, the networks of the routes, NAT or routed, the exit
      node) and an event when the routes change; the hook service runs also with rc.d.
      **Scope (2026-12-10, the owner):** not in 0.41; the question stays open.
+443. ~~The releases of the findings of SR-2026-12-10~~ (30): S-244 to S-260; no critical, no high; all in code of
+     release 0.40.1 or of `main` (0.41). **Recommendation (classification §6):** all into release 0.41 on `main`; no
+     patch release of 0.40. **Decision by the agent (auto mode, SR-2026-12-10):** the recommendation.
