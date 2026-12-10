@@ -1,5 +1,8 @@
 # Users and authentication
 
+This page is for owners and admins. It tells about users and roles, groups of users, and the authentication methods.
+It also tells about identity providers, SCIM, the step-up policies and the sessions.
+
 ## Users and roles
 
 ```sh

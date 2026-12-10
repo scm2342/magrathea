@@ -1,5 +1,8 @@
 # Monitoring
 
+This page is for admins and the role `monitor`. It tells about the metrics, the health, the logs and the telemetry
+of the server nodes and the agents.
+
 ## Endpoints on each host
 
 | Endpoint | Default | Content |

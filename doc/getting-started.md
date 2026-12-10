@@ -219,6 +219,9 @@ distributions are not tested.
 
 ## Next steps
 
+- Make a backup of the network, and turn on the automatic backups: [Backups](admin/backups.md).
+- Give the network a second owner, so that the owner rule and four-eyes can operate:
+  [Changes and audit](admin/changes.md#risk-classes-and-approvals).
 - Add a user: [Users and authentication](admin/users.md). Add devices of users: [Join a device](user/join.md).
 - Groups and a larger policy: [Policy](admin/policy.md).
 - A second and third server node for resilience: [Server nodes](admin/server-nodes.md).

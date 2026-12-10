@@ -39,6 +39,8 @@ available: Magrathea is not in the data path.
 
 - [Getting started](doc/getting-started.md): a network with one server node and two devices, and a policy that
   lets one device reach a service on the other one. About 30 minutes.
+- You got an invitation from your admin: [Join a device](doc/user/join.md) (Linux, macOS) or
+  [Android](doc/user/android.md).
 - [Documentation](doc/README.md): the concepts, the installation, the guide for admins and the guide for users.
 
 ## Is Magrathea for you?
