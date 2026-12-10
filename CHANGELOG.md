@@ -7,6 +7,11 @@ state of the server nodes automatically; an older binary refuses a newer state.
 
 ## Unreleased
 
+- Local hooks (plan 54): `magrathea hooks` (the unit `magrathea-hooks.service`, off by default; NixOS
+  `services.magrathea.hooks.enable`) runs the files of root in `/etc/magrathea/hooks.d` at the events of the agent
+  (`start`, `connected`, `disconnected`, `addresses-changed`, `routes-changed`, `exit-changed`), with the event in
+  `argv[1]` and as JSON on stdin (the interface, the overlay addresses, the exit node, the routes of a gateway). The
+  network can not send or start a hook.
 - The firewall of a gateway or an exit node (Linux, plan 54): the host admin selects the mode with `magrathea nebula
   -firewall managed|protect|off` (NixOS `services.magrathea.firewall.mode`): `protect` writes only the rules that
   protect (no NAT; the host admin sets the NAT and the forwarding), `off` writes no rules. `magrathea nebula` reads

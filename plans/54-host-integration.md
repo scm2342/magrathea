@@ -117,3 +117,12 @@ NAT or routed, the exit node, and an event `routes-changed`. The hook service ne
   (`Device.host_firewall`, `gateway.Known`). The frontends use `admin.HostFirewallText`.
 - The codes: `other-drop-forward`, `other-forwarding-dropped`, `forwarding-off`.
 - A server node as a gateway does not report its status (no posture); its log has the warnings.
+- The hooks: `internal/hooks` and `magrathea hooks` (also in the minimal build); the unit `magrathea-hooks.service`
+  (installed, not enabled), NixOS `services.magrathea.hooks.enable` and `.path`. The events `start`, `connected`,
+  `disconnected`, `addresses-changed`, `routes-changed`, `exit-changed`; the JSON has the data of question 442 (the
+  interface, the overlay networks, the routes with NAT or routed, the exit node). The service reads `routing.json` of
+  the agent (the routes are not in the status); the long-poll of 30 s is the longest delay of `routes-changed`. The
+  checks: the names of run-parts, a regular file of root, no write of the group or the others for the file and each
+  directory above it. `magrathea hooks -print` and `-run <event>`.
+- Not done yet: `magrathea gateway rules` (§3) and `magrathea gateway check` (§4, the details on the host); an rc.d
+  script and macOS (question 442).

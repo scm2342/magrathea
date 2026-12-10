@@ -34,6 +34,7 @@ tasks). Refer to [the admin guide](admin/README.md).
 | [The configuration as a document](admin/config.md) | `magrathea config export`, `plan`, `propose`: the network configuration in one YAML file; proposers for a CI job; managed scopes. |
 | [Overlay DNS](admin/dns.md) | The names of the overlay zone and the admin records. |
 | [Routing](admin/routing.md) | Subnet gateways and exit nodes, also on a server node. |
+| [Local hooks](admin/hooks.md) | Programs of the host admin that run at the events of the agent (connected, routes changed, …). |
 | [Client settings](admin/client-settings.md) | Settings in layers, override rules, the posture report. |
 | [Unmanaged devices](admin/unmanaged-clients.md) | Devices with a plain Nebula, for example Mobile Nebula. |
 | [Monitoring](admin/monitoring.md) | Metrics, health, logs, `magrathea monitor`, OpenTelemetry. |

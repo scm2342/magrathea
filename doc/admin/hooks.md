@@ -1,0 +1,92 @@
+# Local hooks
+
+A local hook is a program of the host admin that `magrathea hooks` runs at an event of the agent: for example,
+load firewall rules for the Nebula interface when the device connects, or start a service only with the overlay.
+The hooks are local files of root. The network can not start, name, change or send a hook: Magrathea does not run
+code of the network on a host.
+
+Linux with systemd. The VM test `gateway-exit` covers the hooks on NixOS.
+
+## Turn it on
+
+The service `magrathea-hooks.service` is off by default.
+
+- NixOS: `services.magrathea.hooks.enable = true;`. Give the hooks with `environment.etc` and a `mode` (a file
+  without a mode is a link into the Nix store, and the service does not run links). `services.magrathea.hooks.path`
+  adds programs to the `PATH` of the hooks (coreutils, nftables, iproute2 and systemd are in it).
+
+  ```nix
+  services.magrathea.hooks.enable = true;
+  environment.etc."magrathea/hooks.d/50-local" = {
+    mode = "0755";
+    text = ''
+      #!/bin/sh
+      case "$1" in
+        connected) logger "magrathea: connected" ;;
+      esac
+    '';
+  };
+  ```
+
+- `magrathea install` and the packages: `sudo systemctl enable --now magrathea-hooks.service`.
+
+## The hooks
+
+The service runs each file of `/etc/magrathea/hooks.d/` for each event, one after the other, in the order of the
+names. One script can do all; a package, the NixOS module and you can each add a file (for example `10-firewall`,
+`90-notify`). A hook ignores the events that it does not know: a later release can add events.
+
+The service runs a file only when all of these are true. Else it logs the reason (`journalctl -u
+magrathea-hooks`) and does not run it:
+
+- The name has only letters, digits, `-` and `_` (no `.bak`, no `.dpkg-old`, no `~`).
+- It is a regular file (not a link), root owns it, root can run it, and the group and the others can not write it.
+- Root owns each directory above it, and the group and the others can not write the directory.
+
+A hook runs as root, with a timeout of 30 seconds (`magrathea hooks -timeout`); then the service stops it and its
+children. A hook that fails or runs too long does not stop the next hook, and the agent does not wait for the hooks.
+
+## The input
+
+- `argv[1]`: the name of the event.
+- The environment: only `PATH` and `MAGRATHEA_HOOK_VERSION` (now `1`).
+- stdin: the event as one JSON object. New fields can come in a version; the meaning of a field does not change.
+
+| Event | When |
+|-------|------|
+| `start` | the service started: the current state |
+| `connected` | Nebula runs and the device is connected |
+| `disconnected` | the user disconnected the device, or Nebula stopped |
+| `addresses-changed` | the overlay addresses of the certificate in use changed |
+| `routes-changed` | the routes of this host as a gateway, or its role as an exit node, changed |
+| `exit-changed` | the exit node that this device uses changed |
+
+The service reads the status of the agent at least each 30 seconds: an event can come up to 30 seconds late. In one
+step, `disconnected` comes first and `connected` last.
+
+```json
+{
+  "version": 1,
+  "event": "routes-changed",
+  "time": "2026-12-10T12:00:00Z",
+  "device": "gw1",
+  "network": "home",
+  "connected": true,
+  "interface": "mg0",
+  "addresses": ["10.87.0.5/16"],
+  "exit": {"name": "home", "kill_switch": false, "block_local_network": false},
+  "gateway": {
+    "overlay": ["10.87.0.0/16"],
+    "routes": [{"name": "office", "networks": ["192.168.10.0/24"], "nat": true, "site_connections": false}],
+    "exit_node": false
+  }
+}
+```
+
+- `exit`: only when this device uses an exit node.
+- `gateway`: only when this host is a gateway (`routes`) or an exit node (`exit_node`). `nat: false` is a route with
+  `-routed`. With the firewall mode `protect` or `off` (refer to
+  [Routing](routing.md#the-firewall-of-a-gateway-or-an-exit-node)), these are the data for your own rules.
+
+To write a hook, see the input of the current state: `sudo magrathea hooks -print`. To run the hooks once with the
+current state: `sudo magrathea hooks -run connected`.

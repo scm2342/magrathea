@@ -22,6 +22,7 @@ In the commands, a flag with a duration (for example `-valid`, `-grace` or `-sin
   network configuration in one file; proposers for a CI job; managed scopes.
 - [Overlay DNS](dns.md): the names of the overlay zone and the admin records.
 - [Routing](routing.md): subnet gateways and exit nodes, also on a server node.
+- [Local hooks](hooks.md): programs of the host admin that run at the events of the agent.
 - [Client settings](client-settings.md): settings in layers, override rules, the posture report.
 - [Unmanaged devices](unmanaged-clients.md): devices with a plain Nebula, for example Mobile Nebula.
 - [Monitoring](monitoring.md): metrics, health, logs, `magrathea monitor`, OpenTelemetry.

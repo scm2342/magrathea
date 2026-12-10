@@ -156,6 +156,14 @@ in
       type = lib.types.package;
       description = "The magrathea package: the full build, or the minimal build magrathea-agent for a device without the server, the edge and the tray (release 0.33).";
     };
+    hooks = {
+      enable = lib.mkEnableOption "the local hooks (plan 54): magrathea hooks runs the files of /etc/magrathea/hooks.d as root at the events of the agent (start, connected, disconnected, addresses-changed, routes-changed, exit-changed; the event in argv[1], the JSON on stdin). Give the files with environment.etc and mode = \"0755\" (a link into the Nix store is not run)";
+      path = lib.mkOption {
+        type = lib.types.listOf lib.types.package;
+        default = [ ];
+        description = "More packages in the PATH of the hooks (coreutils, nftables, iproute2 and systemd are in it).";
+      };
+    };
     firewall.mode = lib.mkOption {
       type = lib.types.enum [
         "managed"
@@ -498,6 +506,24 @@ in
               wantedBy = [ "multi-user.target" ];
             };
         systemd.paths.magrathea-agent = pathUnit "${cfg.agent.dataDir}/agent.json" "magrathea-agent.service";
+        # Plan 54: the local hooks of the host admin, as root (off by default).
+        systemd.services.magrathea-hooks = lib.mkIf cfg.hooks.enable {
+          description = "Magrathea local hooks";
+          after = [ "magrathea-agent.service" ];
+          wantedBy = [ "multi-user.target" ];
+          path = [
+            pkgs.coreutils
+            pkgs.nftables
+            pkgs.iproute2
+            pkgs.systemd
+          ]
+          ++ cfg.hooks.path;
+          serviceConfig = {
+            ExecStart = "${bin} hooks -socket /run/magrathea-agent/agent.sock -agent-dir ${cfg.agent.dataDir}";
+            Restart = "always";
+            RestartSec = 5;
+          };
+        };
         networking.firewall.trustedInterfaces = lib.mkIf cfg.agent.trustInterface [ cfg.agent.tunDev ];
         # Release 0.29 (plan 37): the tray in the graphical session; only for the users of the agent socket.
         systemd.user.services.magrathea-tray = lib.mkIf cfg.tray.enable {

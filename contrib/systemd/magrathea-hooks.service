@@ -1,0 +1,14 @@
+[Unit]
+Description=Magrathea local hooks (the files of /etc/magrathea/hooks.d at the events of the agent)
+# Plan 54: off by default. The host admin turns it on: systemctl enable --now magrathea-hooks.service
+After=magrathea-agent.service
+
+[Service]
+# Root: the hooks of the host admin run as root (only files of root that nobody else can write). The service itself
+# reads the agent socket and the routing.json of the agent; the hooks need a host without a sandbox (nft, systemctl).
+ExecStart=/usr/local/bin/magrathea hooks
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

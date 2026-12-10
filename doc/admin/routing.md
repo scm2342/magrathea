@@ -120,6 +120,8 @@ NixOS `services.magrathea.firewall.mode`.
 - When the mode changes to `protect` or `off`, Magrathea turns the IP forwarding off again if it turned it on. Then
   you turn it on.
 - The policy of the network does not change: the Nebula firewall of the gateway still enforces it.
+- [Local hooks](hooks.md) can load your rules at the events of the agent; the event `routes-changed` has the
+  interface, the overlay networks and the routes with NAT or routed.
 
 **The forwarding of the other interfaces.** When `magrathea nebula` turns the IP forwarding on (it was off), the
 forwarding is only for the traffic of the overlay: the table drops the other forwarded traffic of that IP version, so

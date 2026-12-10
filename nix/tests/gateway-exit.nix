@@ -3,7 +3,9 @@
 # tunnel at the same time: it reaches the NAS of the home network through the route and the "internet" through the
 # exit node. The phone has only the exit node: it reaches the internet, not the home network (the exit node blocks
 # the networks on its links, F27). Release 0.40 (plan 47 §6.2): the laptop of alice as an exit node waits for its
-# carrier grant, and the withdrawal stops the role at once.
+# carrier grant, and the withdrawal stops the role at once. Release 0.41 (plan 54): the local hooks on gwx (the
+# events, the data of the exit node, a hook that the group can write does not run), and the diagnosis of a drop of
+# another firewall (the warning in the device list, without the names of the host firewall).
 { magratheaModule, magrathea }:
 let
   common = {
@@ -60,6 +62,23 @@ in
           interface = "eth2";
         };
         services.magrathea.agent.enable = true;
+        # Plan 54: the local hooks; a hook that the group can write does not run.
+        services.magrathea.hooks.enable = true;
+        environment.etc."magrathea/hooks.d/10-log" = {
+          mode = "0755";
+          text = ''
+            #!/bin/sh
+            echo "$1 $MAGRATHEA_HOOK_VERSION" >> /run/hook-events
+            cat > "/run/hook-$1.json"
+          '';
+        };
+        environment.etc."magrathea/hooks.d/20-group-writable" = {
+          mode = "0775";
+          text = ''
+            #!/bin/sh
+            touch /run/hook-group-writable-ran
+          '';
+        };
       };
     # The NAS in the home network.
     nas = {
@@ -90,6 +109,7 @@ in
   };
 
   testScript = ''
+    import json
     import re
     import shlex
 
@@ -261,6 +281,30 @@ in
             show("withdraw", out)
             # At once (the agent writes the generation again before the report to a node).
             laptop.wait_until_fails("grep -q '\"exit\": true' /var/lib/magrathea/current/routing.json", timeout=10)
+
+        with subtest("plan 54: the local hooks of gwx have the events and the data of the exit node"):
+            gwx.wait_until_succeeds("grep -q '^routes-changed 1' /run/hook-events", timeout=60)
+            show("gwx hook events", gwx.succeed("cat /run/hook-events; journalctl -u magrathea-hooks --no-pager | tail -n 20"))
+            gwx.succeed("grep -q '^start 1' /run/hook-events")
+            ev = json.loads(gwx.succeed("cat /run/hook-routes-changed.json"))
+            assert ev["version"] == 1 and ev["event"] == "routes-changed", ev
+            assert ev["gateway"]["exit_node"] and ev["interface"] == "mg0", ev
+            assert any(r["name"] == "homelan" for r in ev["gateway"]["routes"]), ev
+            gwx.fail("test -e /run/hook-group-writable-ran")
+            gwx.succeed("journalctl -u magrathea-hooks --no-pager | grep -q 'the group or the others can write it'")
+            print(gwx.succeed("magrathea hooks -print"))
+
+        with subtest("plan 54: a forward chain of another table with the policy drop: a warning without its names"):
+            gwx.succeed("nft add table ip hostfw && "
+                        "nft add chain ip hostfw hostforward '{ type filter hook forward priority 0; policy drop; }'")
+            gwx.wait_until_succeeds("grep -q other-drop-forward /run/magrathea/firewall.json", timeout=60)
+            laptop.wait_until_succeeds(as_alice("magrathea admin device list") + " | grep gwx | grep -q "
+                                       "'another firewall of the host can drop the forwarded traffic'", timeout=240)
+            out = alice("admin device list")
+            show("device list", out)
+            assert "hostfw" not in out and "hostforward" not in out, out
+            gwx.succeed("journalctl -u magrathea-nebula --no-pager | grep 'another firewall' | grep -q 'table ip hostfw'")
+            gwx.succeed("nft delete table ip hostfw")
     except Exception:
         diagnose()
         raise
