@@ -164,4 +164,3 @@ func (e *Event) check() error {
 	}
 	return nil
 }
-
