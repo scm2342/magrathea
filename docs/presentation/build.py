@@ -13,7 +13,7 @@ from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.oxml.ns import qn
 from pptx.util import Emu, Inches, Pt
 
-DATE = "2026-12-09"
+DATE = "2026-12-10"
 FONT = "Liberation Sans"
 MONO = "Liberation Mono"
 
@@ -236,7 +236,7 @@ add_text(s, MARGIN, Inches(2.0), W - 2 * MARGIN, Inches(1.4), ["Magrathea"], siz
 add_text(s, MARGIN, Inches(3.3), W - 2 * MARGIN, Inches(1.0),
          ["A distributed management system for Nebula networks"], size=26, color=SAND, bullets=False)
 add_text(s, MARGIN, Inches(4.9), W - 2 * MARGIN, Inches(1.2),
-         ["Concept, plan and setup", f"Status: Phases 1 to 7, 8a and macOS (releases 0.2 to 0.40) – {DATE}"], size=18, color=WHITE, bullets=False)
+         ["Concept, plan and setup", f"Status: Phases 1 to 7, 8a and macOS (releases 0.2 to 0.40.1) – {DATE}"], size=18, color=WHITE, bullets=False)
 _slide_no += 1
 
 # 2 Problem
@@ -1775,6 +1775,24 @@ add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
     'VM tests config, governance, nm-plugin, gateway-exit; the upgrade test from 0.39.2',
 ], size=13)
 
+s = new_slide('The patch release 0.40.1: usability', 'questions 426–434')
+table(s, MARGIN, BODY_TOP, Inches(6.3), ["Part", 'Release 0.40.1'], [
+    ['Method', 'UI/UX principles first, 6 reviews, 83 findings, all verified'],
+    ['Tray', 'a stable menu in groups; the exit nodes after a late agent'],
+    ['TUI', 'help and keys; the connection first; D asks first'],
+    ['Web GUI', 'Advanced with contents and collapsible sections'],
+    ['CLI', '-h everywhere, help <cmd>, -version, one rule for questions'],
+    ['Docs', 'short sentences; search_documentation, docs search'],
+], [1.5, 4.8], size=12, row_h=0.6, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: TEAL_LIGHT, 3: TEAL_LIGHT, 4: TEAL_LIGHT, 5: TEAL_LIGHT, 6: TEAL_LIGHT})
+add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
+    '!Scope',
+    'Usability only: no new state rules, no new wire formats; one exception: the search in the documentation',
+    '!Decisions of the owner',
+    'Advanced collapses; the state first; "Reconnect" everywhere; no new icons; the debug notice stays a choice',
+    '!Android too',
+    'The guided join survives a rotation; the same terms as the tray and the web GUI',
+], size=13)
+
 # 15 Roadmap
 s = new_slide("Roadmap", "plans/05")
 phases = [
@@ -1801,7 +1819,7 @@ for i, (n, name, desc) in enumerate(phases):
     box(s, x, yy, bw, bh, [f"Phase {n}" + (" ✓" if done else (" – next" if n == "8" else "")), name, desc],
         fill=fill, line=line, size=15)
 add_text(s, MARGIN, BODY_TOP + Inches(4.4), W - 2 * MARGIN, Inches(0.9), [
-    "Security (plan 30): 0.13, 0.14, 0.17.1, 0.18, 0.20, 0.23.1, 0.24, 0.25.1, 0.26, 0.30–0.38 ✓. 0.33 ✓ webhooks; 0.35 ✓ consent documents; 0.37 ✓ backups; 0.38 ✓ GitHub, approvals; 0.39 ✓ macOS; 0.39.2 ✓ SR-2026-12-08; 0.40 ✓ config as a file, consent, SR-2026-12-09 and 09b. Next: the soft release, then Windows (plan 52).",
+    "Security (plan 30): 0.13, 0.14, 0.17.1, 0.18, 0.20, 0.23.1, 0.24, 0.25.1, 0.26, 0.30–0.38 ✓. 0.33 ✓ webhooks; 0.35 ✓ consent documents; 0.37 ✓ backups; 0.38 ✓ GitHub, approvals; 0.39 ✓ macOS; 0.39.2 ✓ SR-2026-12-08; 0.40 ✓ config as a file, consent, SR-2026-12-09 and 09b; 0.40.1 ✓ usability. Next: the soft release, then Windows (plan 52).",
     "Later: MDM investigation (ADR-0018). Delayed until purchase: notarized macOS .pkg, signed MSI + winget, Google Play, iOS (ADR-0011)."],
     size=14, color=GREY, bullets=False)
 
@@ -1916,7 +1934,7 @@ add_text(s, MARGIN, BODY_TOP, Inches(5.9), Inches(5.3), [
 ], size=15)
 add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.3), [
     "!All other questions are decided",
-    "424 of 425 questions on main: the decisions are in the plans and in ADR-0001 to ADR-0084.",
+    "433 of 434 questions on main: the decisions are in the plans and in ADR-0001 to ADR-0084.",
     "!Ideas",
     "41 ideas in ideas/ for a later time (ADR-0031); they do not change a decision.",
     "!Next",
@@ -1926,7 +1944,7 @@ add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.3), [
 
 # 18 Current state
 s = new_slide("Current state", DATE)
-box(s, MARGIN, BODY_TOP, Inches(3.9), Inches(1.0), ["Phases 1 to 7, 8a, macOS", "releases 0.2 to 0.40"],
+box(s, MARGIN, BODY_TOP, Inches(3.9), Inches(1.0), ["Phases 1 to 7, 8a, macOS", "releases 0.2 to 0.40.1"],
     fill=TEAL_LIGHT, line=TEAL, size=18)
 add_text(s, MARGIN, BODY_TOP + Inches(1.2), Inches(5.9), Inches(4.3), [
     "!Done",
@@ -1940,7 +1958,7 @@ add_text(s, MARGIN, BODY_TOP + Inches(1.2), Inches(5.9), Inches(4.3), [
     "0.33: the user switch, Forget network, webhooks, the minimal agent, polkit",
     "0.34–0.37: Linux packages, consent documents, NM plugin, backups; 0.38: GitHub, approvals; 0.39: macOS",
     "0.39.1: Raft without the pipeline; 0.39.2: the fixes of SR-2026-12-08 and of the field test",
-    "0.40: the network as a file, proposers, managed scopes; consent grants and attestations",
+    "0.40: the network as a file, proposers, managed scopes; consent grants and attestations; 0.40.1: usability",
     "VM tests, an Android emulator, a browser; signed tarballs, APK and edge image",
 ], size=10)
 add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.4), [
