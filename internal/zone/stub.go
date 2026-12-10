@@ -157,7 +157,8 @@ const (
 
 // Forward sends the query to the servers (UDP; TCP when the answer is truncated, or when the client used TCP), and
 // returns the first answer, or SERVFAIL. The first server starts at once and the others a little later, so the first
-// server answers when it can; a server that did not answer gets the query again.
+// server answers when it can; a server that did not answer gets the query again. SERVFAIL or REFUSED of a server
+// comes only when no other server gives a better answer.
 func Forward(req *dns.Msg, servers []string, udp bool) *dns.Msg {
 	ctx, cancel := context.WithTimeout(context.Background(), forwardBudget)
 	defer cancel()
@@ -187,14 +188,28 @@ func Forward(req *dns.Msg, servers []string, udp bool) *dns.Msg {
 			}
 		}(time.Duration(i) * forwardStagger)
 	}
-	select {
-	case r := <-answers:
-		return r
-	case <-ctx.Done():
-		m := new(dns.Msg)
-		m.SetRcode(req, dns.RcodeServerFailure)
-		return m
+	// S-257 (SR-2026-12-10): SERVFAIL or REFUSED of one server waits for a better answer of the others; it comes only
+	// when no server gives a better one.
+	var fallback *dns.Msg
+	for n := 0; n < len(servers); n++ {
+		select {
+		case r := <-answers:
+			if r.Rcode != dns.RcodeServerFailure && r.Rcode != dns.RcodeRefused {
+				return r
+			}
+			if fallback == nil {
+				fallback = r
+			}
+		case <-ctx.Done():
+			n = len(servers)
+		}
 	}
+	if fallback != nil {
+		return fallback
+	}
+	m := new(dns.Msg)
+	m.SetRcode(req, dns.RcodeServerFailure)
+	return m
 }
 
 // exchange is one try at one server: UDP, then TCP for a truncated answer (or TCP when the client used it).

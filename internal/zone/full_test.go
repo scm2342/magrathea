@@ -117,3 +117,41 @@ func TestForwardLoss(t *testing.T) {
 		t.Errorf("SERVFAIL after %s", d)
 	}
 }
+
+// answering is a DNS server that answers after delay with rcode (success: 192.0.2.7).
+func answering(t *testing.T, delay time.Duration, rcode int) string {
+	t.Helper()
+	pc, err := net.ListenPacket("udp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := &dns.Server{PacketConn: pc, Handler: dns.HandlerFunc(func(w dns.ResponseWriter, r *dns.Msg) {
+		time.Sleep(delay)
+		m := new(dns.Msg)
+		m.SetRcode(r, rcode)
+		if rcode == dns.RcodeSuccess {
+			m.Answer = append(m.Answer, &dns.A{Hdr: dns.RR_Header{Name: r.Question[0].Name, Rrtype: dns.TypeA,
+				Class: dns.ClassINET, Ttl: 60}, A: net.ParseIP("192.0.2.7")})
+		}
+		_ = w.WriteMsg(m)
+	})}
+	go func() { _ = srv.ActivateAndServe() }()
+	t.Cleanup(func() { _ = srv.Shutdown() })
+	return pc.LocalAddr().String()
+}
+
+// TestForwardPrefersAnswer (S-257, SR-2026-12-10): a fast SERVFAIL or REFUSED of the second server does not win over
+// the answer of the first server that comes later; without a better answer, the error comes.
+func TestForwardPrefersAnswer(t *testing.T) {
+	q := new(dns.Msg)
+	q.SetQuestion("example.org.", dns.TypeA)
+	for _, rc := range []int{dns.RcodeServerFailure, dns.RcodeRefused} {
+		slow, bad := answering(t, 500*time.Millisecond, dns.RcodeSuccess), answering(t, 0, rc)
+		if r := Forward(q, []string{slow, bad}, true); r.Rcode != dns.RcodeSuccess || len(r.Answer) != 1 {
+			t.Errorf("%s: %v", dns.RcodeToString[rc], r)
+		}
+	}
+	if r := Forward(q, []string{answering(t, 0, dns.RcodeRefused)}, true); r.Rcode != dns.RcodeRefused {
+		t.Errorf("only an error: %v", r)
+	}
+}
