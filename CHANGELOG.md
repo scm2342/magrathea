@@ -7,9 +7,6 @@ state of the server nodes automatically; an older binary refuses a newer state.
 
 ## Unreleased
 
-- NixOS: after `nixos-rebuild switch`, the services of Magrathea run the new binary (question 436). Before, a path unit
-  could start a service again from the old unit during the switch, and the old binary kept running until a restart
-  by hand.
 - Local hooks (plan 54): `magrathea hooks` (the unit `magrathea-hooks.service`, off by default; NixOS
   `services.magrathea.hooks.enable`) runs the files of root in `/etc/magrathea/hooks.d` at the events of the agent
   (`start`, `connected`, `disconnected`, `addresses-changed`, `routes-changed`, `exit-changed`), with the event in
@@ -33,6 +30,9 @@ state of the server nodes automatically; an older binary refuses a newer state.
 
 A usability release: no new state rules and no new wire formats; the same server nodes work with 0.40.0 and 0.40.1.
 
+- NixOS: after `nixos-rebuild switch`, the services of Magrathea run the new binary (question 436). Before, a path unit
+  could start a service again from the old unit during the switch, and the old binary kept running until a restart
+  by hand. The fix applies from the switch to this release on.
 - The tray: the exit nodes are in the menu also when the agent answered late (for example after a system update);
   the menu has a stable structure in groups (the connection, Magrathea, "Forget network…", "Quit the tray"), and an
   item that is not possible now is disabled with the reason. The title keeps the state of the connection and counts
