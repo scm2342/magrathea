@@ -472,6 +472,8 @@ Not public yet, for friends and other early users, but set up as a public projec
   code for "proposed"). Not in 0.41: question 442; question 435 (the packet loss to the exit node: IDEA-0045).
   Gate (the owner, 2026-12-10): a security round after all changes of 0.41, before the tag; its fixes go into 0.41.
   Done: SR-2026-12-10 (S-244 to S-260; all fixed in 0.41 except S-256 and S-260, the backlog of plan 30).
+- Release 0.42 (the owner, 2026-12-11; more can come): the preparation of the soft release. S-260 and S-256 (the
+  backlog of plan 30), `check-status` shows only the builds that run, then the gate of the soft release below.
 - The gate of the soft release: a security round and a test of the installation from the public channels (the
   long tests from 1.0 on, question 408). FreeBSD (phase 8b) and Windows after the soft release.
 
