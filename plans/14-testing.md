@@ -53,7 +53,7 @@ all levels except the interactive test cluster:
 
 ```
 nix build -L .#checks.x86_64-linux.<test>       # one test, with the log
-check                                            # all checks (nix flake check -L, at most 6 builds at once)
+check                                            # all checks (nix flake check -L --keep-going; at most 6 builds)
 check-status                                     # the progress of the running or last check
 nix log <derivation>                             # log of an earlier run
 ```
