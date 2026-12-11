@@ -41,8 +41,9 @@ A lost APK key means a new app for the users (plan 09). Keep both keys offline, 
      from the tree of the tag (not the working tree).
    - It signs the APK with the APK key (the password of the keystore), and adds it to `SHA256SUMS`.
    - It adds the image of the edge as `magrathea-edge-image-<VERSION>.tar.gz` to `SHA256SUMS`.
-   - It signs all files with minisign in one call (one password prompt; the default trusted comment has the time
-     and the file name), and verifies each signature with `minisign.pub` of the tag and all checksums.
+   - It signs all files with minisign in one call (one password prompt). The trusted comment of each signature has
+     the time, the tag and the commit of the tag (`timestamp:<seconds> tag:<tag> commit:<hash>`; S-260). It verifies
+     each signature with `minisign.pub` of the tag, all checksums, and the tag and the commit in the comment.
    - From release 0.33 (plan 41 §2.5, P-14) the release also has the tarballs of the minimal build
      (`magrathea-agent-<VERSION>-linux-<arch>.tar.gz`, the binary `magrathea` with only the agent and the local
      commands) and its SBOM (`magrathea-agent-<VERSION>.cdx.json`); the tool stops when one of them is missing.
@@ -73,11 +74,13 @@ A lost APK key means a new app for the users (plan 09). Keep both keys offline, 
    ```
 
    It verifies all files of `dist/<tag>/` again with `minisign.pub` of the tag and `SHA256SUMS` (a file without a
-   valid signature stops it), takes the section of the tag from `CHANGELOG.md` of the tag as the notes (`release
-   notes [tag]` shows them), and runs `gh release create` with `--verify-tag` (it stops when the tag is not on
-   GitHub) and the title "Magrathea <VERSION>". `RELEASE_GITHUB_REPO` selects another repository (default
-   `scm2342/magrathea`). Each file has its `.minisig` beside it. The copy of `minisign.pub` is only for convenience:
-   a user gets the key from a different source (the repository or the documentation) and compares it.
+   valid signature stops it), and that the trusted comment of the signature of `SHA256SUMS` names the tag and its
+   commit (a release of another commit or another tag stops it: run `release sign` again; S-260). It takes the
+   section of the tag from `CHANGELOG.md` of the tag as the notes (`release notes [tag]` shows them), and runs `gh
+   release create` with `--verify-tag` (it stops when the tag is not on GitHub) and the title "Magrathea <VERSION>".
+   `RELEASE_GITHUB_REPO` selects another repository (default `scm2342/magrathea`). Each file has its `.minisig`
+   beside it. The copy of `minisign.pub` is only for convenience: a user gets the key from a different source (the
+   repository or the documentation) and compares it.
 6. The Homebrew formula (plan 51): `release sign` wrote it to `dist/homebrew-<tag>/magrathea.rb`, with the URLs of
    the GitHub release of the tag. Commit it to the tap as `Formula/magrathea.rb` (the public tap starts with the soft
    release; until then, keep the file). `release homebrew dist/<tag> [base URL]` writes it again to stdout, for

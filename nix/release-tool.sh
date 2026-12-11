@@ -24,7 +24,8 @@ usage:
   release notes [tag, default v<VERSION>]
       write the section of the tag in CHANGELOG.md (of the tag) to stdout, without its heading
   release publish [tag, default v<VERSION>]
-      verify the signed files of dist/<tag>/ again, then make the GitHub release of the tag with gh: the files,
+      verify the signed files of dist/<tag>/ again and that they are the release of the commit of the tag (the
+      trusted comment of the signatures of release sign), then make the GitHub release of the tag with gh: the files,
       release/minisign.pub of the tag, and the notes of CHANGELOG.md. It needs the network, and the tag on GitHub
       (push it first). RELEASE_GITHUB_REPO selects another repository (default scm2342/magrathea).
 EOF
@@ -174,6 +175,18 @@ dist_rule() {
   done
 }
 
+# S-260 (SR-2026-12-10): the release of dist/<tag>/ is the release of the commit of the tag. release sign puts the tag
+# and the commit into the trusted comment of each signature (minisign signs it with the file); SHA256SUMS has the
+# checksums of all files, so its signature binds all of them.
+publish_rule() {
+  local d=$1 pub=$2 tag=$3 commit=$4 comment
+  comment=$(minisign -V -Q -p "$pub" -m "$d/SHA256SUMS") || die "$d/SHA256SUMS has no valid signature"
+  case " $comment " in
+  *" tag:$tag commit:$commit "*) ;;
+  *) die "$d is not the signed release of $tag at the commit $commit (the trusted comment: $comment); run release sign again" ;;
+  esac
+}
+
 cmd_apk_key() {
   [ $# -eq 1 ] || usage
   ks=$1
@@ -230,7 +243,8 @@ cmd_sign() {
   (cd "$out" && sha256sum "magrathea-edge-image-$v.tar.gz" >>SHA256SUMS)
 
   echo "release: sign all files with minisign (the password of the minisign key)"
-  minisign -S -s "$key" -m "$out"/*.tar.gz "$out"/*.cdx.json "$out"/*.deb "$out"/*.rpm "$out"/*.apk "$out/SHA256SUMS"
+  minisign -S -s "$key" -t "timestamp:$(date +%s) tag:$tag commit:$(git rev-parse "$tag^{commit}")" \
+    -m "$out"/*.tar.gz "$out"/*.cdx.json "$out"/*.deb "$out"/*.rpm "$out"/*.apk "$out/SHA256SUMS"
   # (*.tar.gz includes the image of the edge; *.apk includes the Android app and the packages of Alpine)
 
   echo "release: verify"
@@ -238,6 +252,7 @@ cmd_sign() {
     minisign -V -q -p "$pub" -m "$f"
   done
   (cd "$out" && sha256sum -c --quiet SHA256SUMS)
+  publish_rule "$out" "$pub" "$tag" "$(git rev-parse "$tag^{commit}")"
   echo "release: signed and verified: $out"
   ls -1 "$out"
   # The formula of the tap: beside dist/<tag>/, not in it (release publish uploads only signed files).
@@ -273,6 +288,7 @@ cmd_publish() {
     minisign -V -q -p "$pubdir/minisign.pub" -m "$f" || die "$f has no valid signature (only signed files go up)"
   done
   (cd "$out" && sha256sum -c --quiet SHA256SUMS)
+  publish_rule "$out" "$pubdir/minisign.pub" "$tag" "$(git rev-parse "$tag^{commit}")"
   git show "$tag:CHANGELOG.md" | notes_rule "$tag" "CHANGELOG.md in $tag" >"$pubdir/notes.md"
   echo "release: the GitHub release $tag of $(github_repo)"
   gh release create "$tag" "$out"/* "$pubdir/minisign.pub" --repo "$(github_repo)" --verify-tag \
@@ -358,6 +374,11 @@ check-dist)
 check-notes)
   [ $# -eq 2 ] || usage
   notes_rule "$2" "the file $1" <"$1"
+  ;;
+# The rule of S-260 (the check release-tool-rules): check-publish <dir> <public key> <tag> <commit>.
+check-publish)
+  [ $# -eq 4 ] || usage
+  publish_rule "$@"
   ;;
 check-long-tests)
   [ $# -eq 2 ] || usage

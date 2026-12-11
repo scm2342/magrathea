@@ -1880,9 +1880,13 @@ built.
 - [x] S-259 (low, P-OPS): when `nft -j list ruleset` fails, the keeper logs the warning "no diagnosis" at each step
   (10 s). Fix: log it once for each new error. Tests: two failed steps, one warning.
   Done: `Keeper.lastDiagErr`. Tests: `TestKeeperDiagnosisWarnsOnce`.
-- [ ] S-260 (low, P-SC): `release publish` uploads `dist/<tag>/` without a check that it is the signed release of
+- [x] S-260 (low, P-SC): `release publish` uploads `dist/<tag>/` without a check that it is the signed release of
   the commit of the tag. Fix: compare the commit of the tag with the commit in the files of `dist/<tag>/` and
   verify the signatures before the upload. Tests: the check `release-tool`.
   Backlog (§6, low; the decision of the agent, SR-2026-12-10): a change of the release flow that only the owner
   runs; the files have valid signatures, so a wrong upload is visible.
+  Done (release 0.42, the owner on 2026-12-11): `release sign` puts the tag and its commit into the trusted comment
+  of each signature; `release sign` and `release publish` refuse a `dist/<tag>/` whose signature of `SHA256SUMS` does
+  not name the tag and the commit of the tag (`publish_rule`). Tests: the check `release-tool-rules`
+  (`release check-publish`: the commit, another commit, another tag, no comment).
 

@@ -5,6 +5,11 @@ of the security reviews and their fixes are in [plan 30](plans/30-security-fixes
 [plan 05](plans/05-roadmap.md). There is no promise of compatibility before release 1.0. Each release migrates the
 state of the server nodes automatically; an older binary refuses a newer state.
 
+## Unreleased
+
+- The signatures of the release files have the tag and the git commit of the release in their trusted comment
+  (`minisign -Vm` shows it); `release publish` uploads only the signed release of the commit of the tag (S-260).
+
 ## 0.41.0
 
 - **Incompatible (CLI):** an admin change without a terminal and without `-yes` is refused; before, it applied with a

@@ -62,7 +62,8 @@ cd magrathea-<version>-linux-amd64
 ```
 
 - `minisign -Vm …` checks that the release key signed the list of checksums. The public key is also in
-  [`release/minisign.pub`](../release/minisign.pub).
+  [`release/minisign.pub`](../release/minisign.pub). The trusted comment in its output names the tag and the git
+  commit of the release (`tag:v<version> commit:<hash>`).
 - `sha256sum -c …` checks the tarball (or the package) against the list. The `sha256sum` of busybox (Alpine) has no
   `--ignore-missing`: there, check the one file (below).
 - The tarball has the binary `magrathea`, the README, this documentation (`doc/`), the licenses and `contrib/`

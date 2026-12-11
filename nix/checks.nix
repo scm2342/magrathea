@@ -414,6 +414,7 @@
                 pkgs.gnugrep
                 pkgs.gnused
                 pkgs.gawk
+                pkgs.minisign
               ];
               text = builtins.readFile ./release-tool.sh;
             };
@@ -485,6 +486,19 @@
             rm -r d && cp -r ${config.packages.release} d && chmod -R u+w d
             sed -i '/[.]rpm$/d' d/SHA256SUMS
             if ${tool}/bin/release check-dist d ${pkgs.lib.fileContents ../VERSION} 2>/dev/null; then echo "accepted no checksum"; exit 1; fi
+            # S-260: release publish uploads only the signed release of the commit of the tag: the trusted comment of
+            # the signature of SHA256SUMS names the tag and the commit.
+            ${pkgs.minisign}/bin/minisign -G -W -p k.pub -s k.key >/dev/null
+            mkdir p && echo x > p/SHA256SUMS
+            good=0123456789abcdef0123456789abcdef01234567 other=89abcdef0123456789abcdef0123456789abcdef
+            pubrule() { ${tool}/bin/release check-publish p k.pub v1.2.3 "$1"; }
+            ${pkgs.minisign}/bin/minisign -S -W -s k.key -t "timestamp:1 tag:v1.2.3 commit:$good" -m p/SHA256SUMS >/dev/null
+            pubrule $good || { echo "refused the release of the commit"; exit 1; }
+            if pubrule $other 2>/dev/null; then echo "accepted the release of another commit"; exit 1; fi
+            ${pkgs.minisign}/bin/minisign -S -W -s k.key -t "timestamp:1 tag:v1.2.4 commit:$good" -m p/SHA256SUMS >/dev/null
+            if pubrule $good 2>/dev/null; then echo "accepted the release of another tag"; exit 1; fi
+            ${pkgs.minisign}/bin/minisign -S -W -s k.key -m p/SHA256SUMS >/dev/null
+            if pubrule $good 2>/dev/null; then echo "accepted a signature without the commit"; exit 1; fi
             touch $out
           '';
         # Plan 42 step e: the desktop files and the AppStream metadata of the package magrathea (the files of the
