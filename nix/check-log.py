@@ -19,6 +19,8 @@ finished = []  # (name, seconds)
 failed = []
 builds_id = None  # the activity of all builds (type 104): its progress has the total
 progress = None  # [done, expected, running, failed] of nix
+# Nix sends the stop of a build late: when the builds that need its output are done. A build without a stop is not
+# always running: the count of the running builds is the one of nix, and the list has only that many, the last ones.
 last_write = 0.0
 
 
@@ -35,9 +37,14 @@ def fmt(seconds):
 
 def write_status(final=None):
     now = time.time()
+    active = sorted(running.items(), key=lambda kv: kv[1])
+    if progress and len(progress) > 2 and final is None:
+        active = active[len(active) - min(len(active), progress[2]):]
+    elif final is not None:
+        active = []
     lines = [
         f"check: {final or 'running'}, {fmt(now - start)} since the start ({time.strftime('%H:%M:%S')})",
-        f"builds: {len(running)} running, {len(finished)} finished, {len(failed)} failed"
+        f"builds: {len(active)} running, {len(finished)} finished, {len(failed)} failed"
         + (f" (nix: {progress[0]} done of about {progress[1]})" if progress else ""),
         f"log: {log_path}",
     ]
@@ -45,10 +52,10 @@ def write_status(final=None):
         lines.append("")
         lines.append("failed:")
         lines += [f"  {n}" for n in failed]
-    if running:
+    if active:
         lines.append("")
         lines.append("running:")
-        for i, t in sorted(running.items(), key=lambda kv: kv[1]):
+        for i, t in active:
             lines.append(f"  {fmt(now - t):>8}  {names.get(i, '?')}")
     if finished:
         lines.append("")
@@ -82,7 +89,8 @@ with open(log_path, "w") as out:
         if action == "start" and ev.get("type") == 104:
             builds_id = ev.get("id")
         elif action == "result" and ev.get("type") == 105 and ev.get("id") == builds_id:
-            progress = (ev.get("fields") or [0, 0])[:2]
+            new = (ev.get("fields") or [0, 0])[:4]
+            changed, progress = new != progress, new
         if action == "start" and ev.get("type") == 105:  # a build
             fields = ev.get("fields") or [""]
             names[ev["id"]] = short(fields[0]) if fields[0] else ev.get("text", "?")

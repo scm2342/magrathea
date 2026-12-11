@@ -403,6 +403,28 @@
           helm template test -f values.yaml --set certManager.issuer=le --set certManager.kind=Issuer chart | grep -q 'cert-manager.io/issuer: "le"'
           touch $out
         '';
+        # check-status (nix/check-log.py): nix sends the stop of a build late (when the builds that need it are done), so
+        # the count of the running builds comes from the progress of nix, and the list has only that many: the last ones.
+        check-log-rules = pkgs.runCommand "check-log-rules" { } ''
+          ev() { printf '@nix %s\n' "$1"; }
+          {
+            ev '{"action":"start","id":1,"type":104}'
+            for i in 10 11 12 13 14 15 16 17; do
+              ev "{\"action\":\"start\",\"id\":$i,\"type\":105,\"fields\":[\"/nix/store/00000000000000000000000000000000-b$i.drv\"]}"
+            done
+            ev '{"action":"result","id":1,"type":105,"fields":[2,20,6,0]}'
+            sleep 2 # the status while the check runs; at the end no build runs
+          } | ${pkgs.python3}/bin/python3 ${./check-log.py} log status >/dev/null &
+          sleep 1
+          cat status
+          grep -q '^builds: 6 running' status || { echo "not the running builds of nix"; exit 1; }
+          n=$(grep -c '  b1[0-9]$' status)
+          [ "$n" -eq 6 ] || { echo "$n builds in the list, not 6"; exit 1; }
+          if grep -qE '  b1[01]$' status; then echo "the oldest builds in the list"; exit 1; fi
+          wait
+          grep -q '^builds: 0 running' status || { echo "builds run after the end"; exit 1; }
+          touch $out
+        '';
         # S-65 (SR-2026-12-02b): the rule of the long tests of `release sign` (both tests, only "passed", the last two
         # minor releases); E-03: the date of the vulnerability database.
         release-tool-rules =
