@@ -272,3 +272,43 @@ func TestKeeperForwardOther(t *testing.T) {
 		}
 	}
 }
+
+// TestS256MarkersAfterFlush: the markers of the forwarding that Magrathea turned on survive a flush of the ruleset
+// while magrathea nebula does not run (SR-2026-12-10): a new keeper finds them in MarkerPath, sets the drop of S-243
+// again, and turns the forwarding off when the routes go.
+func TestS256MarkersAfterFlush(t *testing.T) {
+	dir := t.TempDir()
+	path, markers := filepath.Join(dir, FileName), filepath.Join(dir, MarkerFile)
+	if err := os.WriteFile(path, office(false).Marshal(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	sys := &fakeSystem{sysctls: map[string]string{Forward4: "0", Forward6: "0"}}
+	log := slog.New(slog.NewTextHandler(io.Discard, nil))
+	k := &Keeper{Path: path, Sys: sys, Log: log, MarkerPath: markers}
+	if err := k.Step(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if sys.sysctls[Forward4] != "1" || !strings.Contains(sys.table, "other forwarding") {
+		t.Fatalf("the first keeper: forwarding %q, table:\n%s", sys.sysctls[Forward4], sys.table)
+	}
+	sys.table = "" // nft flush ruleset while no keeper runs; the forwarding stays on
+	k2 := &Keeper{Path: path, Sys: sys, Log: log, MarkerPath: markers}
+	if err := k2.Step(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(sys.table, "other forwarding") {
+		t.Errorf("the new keeper: no drop of S-243 after the flush:\n%s", sys.table)
+	}
+	if err := os.WriteFile(path, (&File{Dev: "mg0", Overlay: []string{"10.87.0.0/16"}}).Marshal(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := k2.Step(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if sys.sysctls[Forward4] != "0" || sys.sysctls[Forward6] != "0" {
+		t.Errorf("no routes: the forwarding stays on: v4 %q v6 %q", sys.sysctls[Forward4], sys.sysctls[Forward6])
+	}
+	if _, err := os.Stat(markers); !os.IsNotExist(err) {
+		t.Errorf("no routes: the marker file stays: %v", err)
+	}
+}

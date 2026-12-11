@@ -356,7 +356,10 @@ type Keeper struct {
 	// nebula (plan 54 §3).
 	Mode string
 	// StatusPath is the status file for the agent (StatusFile in the runtime directory); empty: none.
-	StatusPath   string
+	StatusPath string
+	// MarkerPath keeps the markers of the forwarding that Magrathea turned on (MarkerFile in the runtime directory,
+	// S-256): they survive a flush of the ruleset while magrathea nebula does not run. Empty: only in the table.
+	MarkerPath   string
 	now          func() time.Time // tests
 	lastDrops    string           // the drops of other tables in the last log
 	otherPackets int64            // the last counter of the drop of S-243
@@ -423,7 +426,7 @@ func (f *File) killSwitch() bool { return f.FullTunnel != nil && f.FullTunnel.Ki
 func (k *Keeper) table(ctx context.Context, f *File) error {
 	f.forwardOther, f.mode = k.ForwardOther, k.mode()
 	exists, markers := k.markers(ctx)
-	for _, m := range k.owned {
+	for _, m := range append(slices.Clone(k.owned), k.loadMarkers()...) {
 		if !slices.Contains(markers, m) {
 			markers = append(markers, m)
 		}
@@ -450,6 +453,7 @@ func (k *Keeper) table(ctx context.Context, f *File) error {
 			k.Log.Info("gateway: no routes and no kill switch; nftables table removed", "forwarding_off", strings.Join(markers, " "))
 		}
 		k.last, k.owned = "", nil
+		k.saveMarkers()
 		return nil
 	}
 	if f.Exit {
@@ -515,7 +519,47 @@ func (k *Keeper) table(ctx context.Context, f *File) error {
 			"kill_switch", f.killSwitch())
 	}
 	k.last, k.owned = script, markers
+	k.saveMarkers()
 	return nil
+}
+
+// loadMarkers returns the markers of MarkerPath (S-256): only the known names.
+func (k *Keeper) loadMarkers() []string {
+	if k.MarkerPath == "" {
+		return nil
+	}
+	b, err := os.ReadFile(k.MarkerPath)
+	if err != nil {
+		if !errors.Is(err, os.ErrNotExist) {
+			k.Log.Warn("gateway: the markers of the forwarding not read", "error", err)
+		}
+		return nil
+	}
+	var out []string
+	for _, m := range strings.Fields(string(b)) {
+		if (m == "forwarding_v4" || m == "forwarding_v6") && !slices.Contains(out, m) {
+			out = append(out, m)
+		}
+	}
+	return out
+}
+
+// saveMarkers writes k.owned to MarkerPath, or removes the file when there are none (S-256).
+func (k *Keeper) saveMarkers() {
+	if k.MarkerPath == "" {
+		return
+	}
+	var err error
+	if len(k.owned) == 0 {
+		if err = os.Remove(k.MarkerPath); errors.Is(err, os.ErrNotExist) {
+			err = nil
+		}
+	} else {
+		err = writeAtomic(k.MarkerPath, []byte(strings.Join(k.owned, " ")+"\n"), 0o600)
+	}
+	if err != nil {
+		k.Log.Warn("gateway: the markers of the forwarding not written", "error", err)
+	}
 }
 
 // Run calls Step until ctx ends. It logs each new error once.

@@ -1861,11 +1861,16 @@ built.
   preference for the address of a recent old voter. Tests: two nodes, the old voter answered last: the other node
   comes first.
   Done: `targets` skips the preference for the address of a recent old voter. Tests: `TestTargetsOldVoterNotFirst`.
-- [ ] S-256 (low, P-I, A1): the marker "Magrathea turned the forwarding on" is only in the table and in the memory
+- [x] S-256 (low, P-I, A1): the marker "Magrathea turned the forwarding on" is only in the table and in the memory
   of the keeper; a flush of the ruleset while `magrathea nebula` does not run loses it, and the drop of S-243 does
   not come back. Fix: keep the markers also in a file of the runtime directory. Tests: a flush and a new keeper.
   Backlog (§6, low; the decision of the agent, SR-2026-12-10): a new state file of the keeper; not small enough for
   0.41 after the round.
+  Done (release 0.42, the owner on 2026-12-11): `Keeper.MarkerPath`, the file `forwarding-markers` in the runtime
+  directory (the keeper reads it at each step and writes it at each change; no markers: no file). The runtime
+  directory of the nebula units stays when the unit stops (`RuntimeDirectoryPreserve=yes`, also in the NixOS module);
+  a reboot removes it, as it resets the forwarding. Tests: `TestS256MarkersAfterFlush` (a flush, a new keeper: the
+  drop again, and the forwarding off when the routes go).
 - [x] S-257 (low, P-A): the DNS forwarder of the mode full takes the first answer of any server, also SERVFAIL or
   REFUSED of a fast second server, over a good answer of the first server 300 ms later. Fix: keep an error answer as
   the fallback and wait for a good answer until the budget ends. Tests: server 1 answers late, server 2 SERVFAIL at

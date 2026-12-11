@@ -142,7 +142,10 @@ that the host does not route between its other interfaces. When the forwarding w
 change the other traffic. On a host with Docker, libvirt or LXD that start after Magrathea, start `magrathea nebula`
 with `-forward-other` (NixOS: `services.magrathea.firewall.forwardOther = true;`), else their containers have no
 network. The counter of the rule with the comment `other forwarding` shows the dropped packets (`nft list table inet
-magrathea`).
+magrathea`). `magrathea nebula` keeps the IP versions whose forwarding it turned on in the table and in the file
+`forwarding-markers` of its runtime directory (`/run/magrathea`; the unit keeps the directory when it stops, and a
+reboot removes it). Thus, after a flush of the ruleset while `magrathea nebula` does not run, it sets the drop again
+and later turns the forwarding off again.
 
 **The diagnosis.** Each 10 seconds, `magrathea nebula` reads the ruleset of the host (`nft -j list ruleset`). The
 device reports warnings, and the device lists of the CLI, the TUI, the web GUI, MCP and the Android app show them

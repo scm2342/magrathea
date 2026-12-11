@@ -143,7 +143,8 @@ func run(fs *flag.FlagSet, build, configPath string, configTest, setResolved, fo
 	local := localapi.Wire(ctrl.Context(), l, c, ctrl.Commands(), ctrl.InfoHandler())
 	// A subnet gateway (plans/24): forwarding, NAT and the site block from routing.json next to the configuration.
 	g := &gateway.Keeper{Path: filepath.Join(filepath.Dir(configPath), gateway.FileName), Log: l,
-		Tunnels: tunnels{ctrl}, ForwardOther: forwardOther, Mode: mode, StatusPath: statusPath()}
+		Tunnels: tunnels{ctrl}, ForwardOther: forwardOther, Mode: mode, StatusPath: runtimePath(gateway.StatusFile),
+		MarkerPath: runtimePath(gateway.MarkerFile)}
 	if setResolved {
 		// The overlay DNS (plans/21, question 86): after the interface is up, and again after each change. The DNS of
 		// an exit node falls back with its full tunnel (g.FallBack).
@@ -163,14 +164,14 @@ func run(fs *flag.FlagSet, build, configPath string, configTest, setResolved, fo
 	return 0
 }
 
-// statusPath is the status file of the gateway keeper for the agent (plan 54): in the runtime directory of the unit
-// (RUNTIME_DIRECTORY of systemd, group magrathea); empty without one.
-func statusPath() string {
+// runtimePath is a file of the gateway keeper in the runtime directory of the unit (RUNTIME_DIRECTORY of systemd,
+// group magrathea): the status for the agent (plan 54) and the markers of the forwarding (S-256); empty without one.
+func runtimePath(name string) string {
 	dir, _, _ := strings.Cut(os.Getenv("RUNTIME_DIRECTORY"), ":")
 	if dir == "" {
 		return ""
 	}
-	return filepath.Join(dir, gateway.StatusFile)
+	return filepath.Join(dir, name)
 }
 
 // restartKeys are the keys of the Nebula configuration of Magrathea that apply only at the start of Nebula.

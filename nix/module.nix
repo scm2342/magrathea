@@ -111,6 +111,8 @@ let
       NotifyAccess = "main";
       RuntimeDirectory = socketDir;
       RuntimeDirectoryMode = "0750";
+      # S-256: the markers of the forwarding (forwarding-markers) stay when the service stops; /run goes at a reboot.
+      RuntimeDirectoryPreserve = "yes";
       # The tun device only; /proc/sys stays writable: the forwarding of a gateway or an exit node (plans/24).
       PrivateDevices = false;
       DevicePolicy = "closed";

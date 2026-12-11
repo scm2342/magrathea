@@ -41,5 +41,7 @@ ProtectKernelTunables=no
 # The control socket; systemd makes the directory.
 RuntimeDirectory=magrathea-server
 RuntimeDirectoryMode=0750
+# S-256: the markers of the forwarding (forwarding-markers) stay when the service stops; /run goes at a reboot.
+RuntimeDirectoryPreserve=yes
 Restart=always
 RestartSec=2

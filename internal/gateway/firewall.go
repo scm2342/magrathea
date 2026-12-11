@@ -35,6 +35,9 @@ func ParseMode(s string) (string, error) {
 // StatusFile is the status of the keeper, in the runtime directory of magrathea nebula; the agent reads it.
 const StatusFile = "firewall.json"
 
+// MarkerFile keeps the markers of the forwarding that Magrathea turned on (Keeper.MarkerPath, S-256).
+const MarkerFile = "forwarding-markers"
+
 // The warnings of the status: codes only. The status goes to the network (the posture of the device), and the
 // ruleset of a host can be sensitive (question 440): no names of tables, chains, rules or addresses. The log of
 // magrathea nebula has the details.
@@ -269,7 +272,13 @@ func (k *Keeper) status(ctx context.Context, f *File) error {
 	if err != nil {
 		return err
 	}
-	tmp, err := os.CreateTemp(filepath.Dir(k.StatusPath), ".firewall-*.json")
+	return writeAtomic(k.StatusPath, b, 0o640)
+}
+
+// writeAtomic writes a file of the runtime directory through a new file and a rename: a reader sees the old or the
+// new content, never a part.
+func writeAtomic(path string, b []byte, mode os.FileMode) error {
+	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+"-*")
 	if err != nil {
 		return err
 	}
@@ -278,14 +287,14 @@ func (k *Keeper) status(ctx context.Context, f *File) error {
 		_ = tmp.Close()
 		return err
 	}
-	if err := tmp.Chmod(0o640); err != nil {
+	if err := tmp.Chmod(mode); err != nil {
 		_ = tmp.Close()
 		return err
 	}
 	if err := tmp.Close(); err != nil {
 		return err
 	}
-	return os.Rename(tmp.Name(), k.StatusPath)
+	return os.Rename(tmp.Name(), path)
 }
 
 // Rules returns the nftables script of Magrathea for the file in the mode managed or protect (magrathea gateway

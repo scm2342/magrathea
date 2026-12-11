@@ -9,6 +9,10 @@ state of the server nodes automatically; an older binary refuses a newer state.
 
 - The signatures of the release files have the tag and the git commit of the release in their trusted comment
   (`minisign -Vm` shows it); `release publish` uploads only the signed release of the commit of the tag (S-260).
+- A gateway or an exit node keeps the IP versions whose forwarding Magrathea turned on also in
+  `/run/magrathea/forwarding-markers`; after a flush of the ruleset while `magrathea nebula` did not run, it sets the
+  drop of the other forwarded traffic again and turns the forwarding off when the routes go (S-256). The nebula units
+  keep their runtime directory when they stop.
 
 ## 0.41.0
 
