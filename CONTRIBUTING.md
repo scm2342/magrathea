@@ -32,7 +32,7 @@ Do not open a public issue for a vulnerability. Use the steps of [SECURITY.md](S
    logical change for each commit, and the tests that you ran in the body (`Tested: …`).
 8. Sign off each commit (`git commit -s`): the line `Signed-off-by: <name> <email>` says that you agree to the
    [Developer Certificate of Origin 1.1](https://developercertificate.org/) (you have the right to give the change
-   under the licenses of the project). Use your real name. Changes without the line can not merge.
+   under the licenses of the project). Use your real name. The maintainer does not merge a change without the line.
 
 ## Dependency updates
 

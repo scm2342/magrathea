@@ -10,6 +10,15 @@ Android app.
 - The project does not operate a network, a server or an account for you. Thus it can not see your devices, your
   users or your traffic.
 
+## The downloads come from GitHub
+
+The releases, the apt and dnf repositories and the Homebrew tap are on GitHub (GitHub Releases, GitHub Pages and a
+GitHub repository). A host that downloads a release, or that has the repositories or the tap in its package manager,
+connects to GitHub: at each `apt update`, dnf refresh or `brew update`, often each day through a timer of the host.
+GitHub, not the project, then gets the address of the host, the time and the user agent of the package manager. The
+project gets no logs of it (GitHub shows it only the number of downloads of each release file). To avoid it,
+install the files of a release and update them by hand, or use your own mirror.
+
 ## The network gets the data that it needs
 
 Magrathea is self-hosted: the server nodes of a network belong to the organization (or the person) that operates
