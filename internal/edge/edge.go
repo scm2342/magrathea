@@ -39,6 +39,12 @@ const (
 	requestLease = 10 * time.Second
 	maxBundle    = 1 << 20
 	protoType    = "application/x-protobuf"
+	// S-267 (SR-2026-12-12): a node reads at most 4 MiB of a poll answer. The path and the query of a relayed
+	// request have a limit (HTTP 414), and one poll answer has at most maxPollAnswer (always one request; the rest
+	// keeps its open lease for the next poll). MaxBody is the largest limits.body.
+	maxRelayURL   = 8 << 10
+	maxPollAnswer = 1 << 20
+	MaxBody       = 1 << 20
 )
 
 // RelayNode is the node name of the signed requests of the nodes for an attachment (plans/16: the field d): a
@@ -285,6 +291,7 @@ func (e *Edge) poll(w http.ResponseWriter, r *http.Request) {
 		e.mu.Lock()
 		now := e.now()
 		resp := &edgev1.PollResponse{}
+		size := 0
 		for _, id := range n.order {
 			p := n.waiting[id]
 			if p != nil && p.origin != "" && now.After(p.until) {
@@ -292,6 +299,11 @@ func (e *Edge) poll(w http.ResponseWriter, r *http.Request) {
 				continue
 			}
 			if p != nil && now.After(p.leased) {
+				sz := proto.Size(p.req)
+				if len(resp.Requests) > 0 && size+sz > maxPollAnswer {
+					continue // S-267: the next poll takes it
+				}
+				size += sz
 				p.leased, p.holder, p.peer = now.Add(requestLease), node, ""
 				resp.Requests = append(resp.Requests, p.req)
 			}
@@ -386,6 +398,10 @@ func (e *Edge) relay(w http.ResponseWriter, r *http.Request, n *network, kind st
 // relayWith is relay with the SHA-256 of the bearer token of a SCIM request (S-06: the token does not cross the
 // relay).
 func (e *Edge) relayWith(w http.ResponseWriter, r *http.Request, n *network, kind string, bearerHash []byte) {
+	if len(r.URL.Path)+len(r.URL.RawQuery) > maxRelayURL { // S-267: before the request gets a place
+		http.Error(w, "the path and the query are too long", http.StatusRequestURITooLong)
+		return
+	}
 	body, err := readBody(r, e.cfg.Limits.Body)
 	if err != nil {
 		http.Error(w, err.Error(), http.StatusRequestEntityTooLarge)
@@ -909,7 +925,7 @@ func (e *Edge) Run(ctx context.Context) error {
 	getCert, protos := e.certificate, []string(nil)
 	start := func(addr string, h http.Handler, tlsOn bool) error {
 		srv := &http.Server{Addr: addr, Handler: h, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute,
-			WriteTimeout: maxPoll + 10*time.Second}
+			WriteTimeout: maxPoll + 10*time.Second, MaxHeaderBytes: 64 << 10}
 		l, err := net.Listen("tcp", addr)
 		if err != nil {
 			return err

@@ -19,6 +19,10 @@ state of the server nodes automatically; an older binary refuses a newer state.
 - The stub resolver answers only queries from the host and from the overlay networks; before, a host of the local
   network could query it on the overlay address (S-265).
 - The TUI says "kill switch not enforced by Magrathea" in the firewall mode `off`, as the CLI and the web GUI (S-266).
+- The edge: the path and the query of a relayed request have at most 8 KiB (HTTP 414), `limits.body` at most 1 MiB, and
+  one poll answer of a server node at most 1 MiB; before, long queries of a client made the answer larger than a node
+  reads, and all relayed requests of the network stopped (S-267). **Incompatible (edge):** an `edge.yaml` with
+  `limits.body` above 1 MiB is refused.
 - The signatures of the release files have the tag and the git commit of the release in their trusted comment
   (`minisign -Vm` shows it); `release publish` uploads only the signed release of the commit of the tag (S-260).
 - A gateway or an exit node keeps the IP versions whose forwarding Magrathea turned on also in

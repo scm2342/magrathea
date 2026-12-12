@@ -47,7 +47,7 @@ paths:                   # optional, with {network}
 limits:                  # for each network
   waiting: 100           # waiting requests; the OIDC callbacks and the back-channel logouts together get at
                          # most 3/4 of them, the rest is for SCIM
-  body: 65536            # bytes
+  body: 65536            # bytes, at most 1048576; the path and the query of a request: at most 8 KiB (else HTTP 414)
   rate: 20               # requests each second for each client address (burst 40); also before the relay API
                          # when relay_listen is empty: there only the calls without a valid signature
   answer_wait: 30s       # the longest wait for a server node

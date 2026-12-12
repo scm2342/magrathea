@@ -208,6 +208,9 @@ func (c *Config) check() error {
 	if c.Limits.Body <= 0 {
 		c.Limits.Body = 64 << 10
 	}
+	if c.Limits.Body > MaxBody { // S-267: one relayed request must fit into a poll answer that a node reads
+		return fmt.Errorf("edge: limits.body %d: at most %d bytes", c.Limits.Body, MaxBody)
+	}
 	if c.Limits.Rate <= 0 {
 		c.Limits.Rate = 20
 	}

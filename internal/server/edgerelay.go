@@ -178,7 +178,10 @@ func (s *Server) edgeCall(ctx context.Context, c *http.Client, a edgeAttachment,
 		return nil, 0, err
 	}
 	defer resp.Body.Close()
-	out, err := io.ReadAll(io.LimitReader(resp.Body, 4<<20))
+	out, err := io.ReadAll(io.LimitReader(resp.Body, maxEdgeAnswer+1))
+	if err == nil && len(out) > maxEdgeAnswer {
+		err = fmt.Errorf("the answer is larger than %d bytes", maxEdgeAnswer)
+	}
 	return out, resp.StatusCode, err
 }
 
@@ -274,6 +277,10 @@ func (s *Server) publishEdge(ctx context.Context, a edgeAttachment) {
 	}
 }
 
+// maxEdgeAnswer is the largest answer of the edge that a node reads (the edge sends at most 1 MiB of requests in
+// one poll answer, S-267).
+const maxEdgeAnswer = 4 << 20
+
 // pollEdge takes the requests that the edge holds and answers them.
 func (s *Server) pollEdge(ctx context.Context, a edgeAttachment) {
 	c := edgeClient(a.spki)
@@ -281,7 +288,8 @@ func (s *Server) pollEdge(ctx context.Context, a edgeAttachment) {
 		out, code, err := s.edgeCall(ctx, c, a, http.MethodPost, "poll", nil)
 		resp := &edgev1.PollResponse{}
 		if err == nil && (code != http.StatusOK || proto.Unmarshal(out, resp) != nil) {
-			err = fmt.Errorf("HTTP %d: %s", code, strings.TrimSpace(string(out)))
+			// S-267: the size and a short safe prefix, not the bytes of a client of the Internet.
+			err = fmt.Errorf("HTTP %d, %d bytes: %s", code, len(out), textsafe.Clean(strings.TrimSpace(string(out[:min(len(out), 200)]))))
 		}
 		if err != nil {
 			if ctx.Err() == nil {
