@@ -487,8 +487,10 @@ Not public yet, for friends and other early users, but set up as a public projec
     author for a license file, or replace it.
   - The example domain `acme.org` (a real domain) is `example.org` in the docs, the tests and the plans. Done.
   - A privacy statement for the app stores (Google Play requires it for an app with `VpnService`): the project
-    collects no data; each network is self-hosted.
-  - The DCO (`Signed-off-by`) for contributions in `CONTRIBUTING.md`.
+    collects no data; each network is self-hosted. Done: `doc/privacy.md` (Google Play is delayed, plan 09; the page
+    is also for the users of F-Droid and of the APK).
+  - The DCO (`Signed-off-by`) for contributions in `CONTRIBUTING.md`. Done (the PR template too); the owner selects
+    the enforcement on GitHub (for example the app DCO).
   - A read of the public files (the plans, the ADRs, `AGENTS.md`, the skills) for content that must not be public.
   - The owner: the settings of the GitHub repository (the private vulnerability reports, the secret scanning, the
     protection of the branches and the tags, a read-only token for the actions).

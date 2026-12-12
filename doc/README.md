@@ -18,6 +18,7 @@ the network), and the guide for users (the people who use a device in the networ
 | [Concepts](concepts.md) | How Magrathea works, and the terms of this documentation. |
 | [Installation](installation.md) | The requirements, the three ways to run Magrathea, update, removal, shell completion. |
 | [Frontends](frontends.md) | The command line, the TUI, the web GUI and the tray. |
+| [Privacy](privacy.md) | Which data Magrathea sends, and to whom: no data to the project; the data of a network stays with it. |
 
 ## Guide for admins
 

@@ -17,6 +17,8 @@ state of the server nodes automatically; an older binary refuses a newer state.
   `THIRD_PARTY_NOTICES` in the packages and the tarballs, and "Licenses" in the settings of the Android app (also the
   Android libraries). The check `notices-up-to-date` compares the file with the Go modules; `update-vendor-hash` runs
   `update-notices`.
+- The page [Privacy](doc/privacy.md): no data goes to the project; the data of a network stays with its server
+  nodes and the services that its admins set. Contributions need the sign-off of the Developer Certificate of Origin.
 
 ## 0.41.0
 
