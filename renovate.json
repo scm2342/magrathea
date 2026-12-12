@@ -98,5 +98,6 @@
       "pinDigests": true,
       "groupName": "GitHub Actions"
     }
-  ]
+  ],
+  "commitBody": "Signed-off-by: {{{gitAuthor}}}"
 }

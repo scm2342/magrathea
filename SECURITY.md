@@ -4,7 +4,8 @@ Magrathea is early software from one maintainer, without guarantees (refer to th
 
 ## Report a vulnerability
 
-Send the report by email to **magrathea@sven.cc**. Do not open a public issue for a vulnerability.
+Use the private vulnerability report of GitHub (the tab **Security**, then **Report a vulnerability**), or send the
+report by email to **magrathea@sven.cc**. Do not open a public issue for a vulnerability.
 
 Give the version (`magrathea version`), the component (agent, server node, edge, Android app, web GUI), the steps
 to reproduce the problem, and its effect. A proof of concept helps.
