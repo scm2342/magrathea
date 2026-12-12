@@ -13,7 +13,7 @@ from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.oxml.ns import qn
 from pptx.util import Emu, Inches, Pt
 
-DATE = "2026-12-10"
+DATE = "2026-12-12"
 FONT = "Liberation Sans"
 MONO = "Liberation Mono"
 
@@ -236,7 +236,7 @@ add_text(s, MARGIN, Inches(2.0), W - 2 * MARGIN, Inches(1.4), ["Magrathea"], siz
 add_text(s, MARGIN, Inches(3.3), W - 2 * MARGIN, Inches(1.0),
          ["A distributed management system for Nebula networks"], size=26, color=SAND, bullets=False)
 add_text(s, MARGIN, Inches(4.9), W - 2 * MARGIN, Inches(1.2),
-         ["Concept, plan and setup", f"Status: Phases 1 to 7, 8a and macOS (releases 0.2 to 0.41) – {DATE}"], size=18, color=WHITE, bullets=False)
+         ["Concept, plan and setup", f"Status: Phases 1 to 7, 8a and macOS (releases 0.2 to 0.42) – {DATE}"], size=18, color=WHITE, bullets=False)
 _slide_no += 1
 
 # 2 Problem
@@ -1811,6 +1811,24 @@ add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
     'The packet loss to the exit node (IDEA-0045); hosts that are not Linux (question 442)',
 ], size=13)
 
+s = new_slide('Release 0.42: ready for the public repository', 'plan 48 §6; questions 444 to 446')
+table(s, MARGIN, BODY_TOP, Inches(6.3), ["Part", 'Release 0.42'], [
+    ['Repositories', 'signed apt and dnf repositories on GitHub Pages; a Homebrew tap'],
+    ['Licenses', 'magrathea licenses, THIRD_PARTY_NOTICES, Licenses in the app'],
+    ['Privacy', 'doc/privacy.md: no data to the project; downloads from GitHub'],
+    ['Contributions', 'DCO sign-off; neutral host names; example.org'],
+    ['S-261 (high)', 'the risk class of a document change from the state before it'],
+    ['S-264', 'forget and the removal release the kill switch and the full tunnel'],
+], [1.5, 4.8], size=12, row_h=0.6, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: TEAL_LIGHT, 3: TEAL_LIGHT, 4: TEAL_LIGHT, 5: TEAL_LIGHT, 6: TEAL_LIGHT})
+add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
+    '!Security round SR-2026-12-12',
+    '1 high, 11 medium, 7 low (S-261 to S-279); all fixed in 0.42 except S-273 (backlog); a security release with the gate check/fixes-0.42',
+    '!Accepted risk (question 446)',
+    'The repository metadata has no end of validity: who can write gh-pages can serve an older signed state',
+    '!Next',
+    'The owner: the GPG key, the release, the public repository; then the installation test from the public channels',
+], size=13)
+
 # 15 Roadmap
 s = new_slide("Roadmap", "plans/05")
 phases = [
@@ -1837,7 +1855,7 @@ for i, (n, name, desc) in enumerate(phases):
     box(s, x, yy, bw, bh, [f"Phase {n}" + (" ✓" if done else (" – next" if n == "8" else "")), name, desc],
         fill=fill, line=line, size=15)
 add_text(s, MARGIN, BODY_TOP + Inches(4.4), W - 2 * MARGIN, Inches(0.9), [
-    "Security (plan 30): 0.13, 0.14, 0.17.1, 0.18, 0.20, 0.23.1, 0.24, 0.25.1, 0.26, 0.30–0.38 ✓. 0.33 ✓ webhooks; 0.35 ✓ consent documents; 0.37 ✓ backups; 0.38 ✓ GitHub, approvals; 0.39 ✓ macOS; 0.39.2 ✓ SR-2026-12-08; 0.40 ✓ config as a file, consent, SR-2026-12-09 and 09b; 0.40.1 ✓ usability; 0.41 ✓ host integration, SR-2026-12-10. Next: the soft release, then Windows (plan 52).",
+    "Security (plan 30): 0.13, 0.14, 0.17.1, 0.18, 0.20, 0.23.1, 0.24, 0.25.1, 0.26, 0.30–0.38 ✓. 0.33 ✓ webhooks; 0.35 ✓ consent documents; 0.37 ✓ backups; 0.38 ✓ GitHub, approvals; 0.39 ✓ macOS; 0.39.2 ✓ SR-2026-12-08; 0.40 ✓ config as a file, consent, SR-2026-12-09 and 09b; 0.40.1 ✓ usability; 0.41 ✓ host integration, SR-2026-12-10; 0.42 ✓ apt and dnf repositories, SR-2026-12-12. Next: the soft release, then Windows (plan 52).",
     "Later: MDM investigation (ADR-0018). Delayed until purchase: notarized macOS .pkg, signed MSI + winget, Google Play, iOS (ADR-0011)."],
     size=14, color=GREY, bullets=False)
 
@@ -1952,17 +1970,17 @@ add_text(s, MARGIN, BODY_TOP, Inches(5.9), Inches(5.3), [
 ], size=15)
 add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.3), [
     "!All other questions are decided",
-    "441 of 443 questions on main: the decisions are in the plans and in ADR-0001 to ADR-0084.",
+    "444 of 446 questions on main: the decisions are in the plans and in ADR-0001 to ADR-0084.",
     "!Ideas",
     "45 ideas in ideas/ for a later time (ADR-0031); they do not change a decision.",
     "!Next",
-    "The soft release (plan 48): the install from the public channels (the security rounds of 0.40 are done).",
+    "The soft release (plan 48): the install from the public channels (the security round of 0.42 is done).",
     "Then Windows as a device (plan 52, ADR-0082, ADR-0083).",
 ], size=15)
 
 # 18 Current state
 s = new_slide("Current state", DATE)
-box(s, MARGIN, BODY_TOP, Inches(3.9), Inches(1.0), ["Phases 1 to 7, 8a, macOS", "releases 0.2 to 0.41"],
+box(s, MARGIN, BODY_TOP, Inches(3.9), Inches(1.0), ["Phases 1 to 7, 8a, macOS", "releases 0.2 to 0.42"],
     fill=TEAL_LIGHT, line=TEAL, size=18)
 add_text(s, MARGIN, BODY_TOP + Inches(1.1), Inches(5.9), Inches(4.3), [
     "!Done",
@@ -1973,11 +1991,10 @@ add_text(s, MARGIN, BODY_TOP + Inches(1.1), Inches(5.9), Inches(4.3), [
     "0.19: presence; 0.21–0.23: OIDC, the edge, SCIM; 0.23.1, 0.24: the fixes of two assessments",
     "0.25: the topology view; 0.25.1: security fixes; 0.26: the backlog of plan 30, new designs; 0.27: the graph of the live paths",
     "0.28: idle limits, direct paths; 0.29: the desktop app; 0.30–0.32: hardening, guided onboarding",
-    "0.33: the user switch, Forget network, webhooks, the minimal agent, polkit",
     "0.34–0.37: Linux packages, consent documents, NM plugin, backups; 0.38: GitHub, approvals; 0.39: macOS",
-    "0.39.1: Raft without the pipeline; 0.39.2: the fixes of SR-2026-12-08 and of the field test",
-    "0.40: the network as a file, proposers, consent grants; 0.40.1: usability",
-    "0.41: the firewall mode of a host, local hooks; the fixes of SR-2026-12-10",
+    "0.33: the user switch, Forget network, webhooks, the minimal agent; 0.39.1, 0.39.2: Raft, SR-2026-12-08",
+    "0.40: the network as a file, consent grants; 0.40.1: usability; 0.41: host firewall, hooks",
+    "0.42: signed apt and dnf repositories, license notices, privacy; the fixes of SR-2026-12-12",
     "VM tests, an Android emulator, a browser; signed tarballs, APK and edge image",
 ], size=10)
 add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.4), [
@@ -1987,7 +2004,7 @@ add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.4), [
     "Exit tests of the phases on real networks and phones; records in plan 14.",
     "!Limits now",
     "Linux, Android, macOS (a device, not signed); no independent security audit",
-    "No public upload of releases before the soft release (GitHub is private until then)",
+    "The repository goes public with 0.42; the installation test from the public channels follows",
 ], size=14)
 
 out = sys.argv[1] if len(sys.argv) > 1 else "magrathea.pptx"

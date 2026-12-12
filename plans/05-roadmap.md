@@ -503,6 +503,9 @@ Not public yet, for friends and other early users, but set up as a public projec
     `neuwerk`) are neutral names (`n1`, `laptop`, `desktop`, `exit1`, `home`). Done; older commit messages keep them.
 - The gate of the soft release: a security round and a test of the installation from the public channels (the
   long tests from 1.0 on, question 408). FreeBSD (phase 8b) and Windows after the soft release.
+  Done: SR-2026-12-12 (S-261 to S-279, questions 445 and 446): all fixed in 0.42 except S-273 (the backlog of plan
+  30); 0.42 is a security release (S-261, high; the gate `check/fixes-0.42`). Open: the actions of the owner (plan 48
+  §6), the release, then the installation test from the public channels.
 
 ## Designed, without a release (2026-12-04)
 The owner promoted IDEA-0034 to IDEA-0038 to designs (questions 317 to 328). A release decision places them later.

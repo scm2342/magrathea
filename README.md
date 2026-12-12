@@ -64,8 +64,9 @@ Magrathea is not a good fit when:
 
 ## Status
 
-- **Release 0.41.0.** Linux (CLI, TUI, web GUI, tray, MCP), Android, and macOS as a device (not signed by Apple;
-  no exit node). Packages for Debian, Ubuntu, Fedora and Alpine; server nodes and the edge as packages; automatic
+- **Release 0.42.0.** Linux (CLI, TUI, web GUI, tray, MCP), Android, and macOS as a device (not signed by Apple;
+  no exit node). Packages for Debian, Ubuntu, Fedora and Alpine, signed apt and dnf repositories and a Homebrew tap;
+  server nodes and the edge as packages; automatic
   encrypted backups; approval requirements for each risk class; the network configuration as a file (with a CI job
   as a proposer); consent documents, device grants and attestations; on Linux the firewall mode of a gateway or an
   exit node and local hooks. The changes of each release are in the [changelog](CHANGELOG.md), the roadmap in
@@ -89,7 +90,8 @@ Magrathea is not a good fit when:
 - **Nebula.** Magrathea embeds Nebula 1.12 with one patch (a firewall reload that removes a rule must also stop the
   running flows of that rule; refer to [`third_party/`](third_party/README.md)). The patch is not reported to the
   Nebula project yet.
-- **Hosting.** GitHub, private until the soft release; the release files are signed with minisign.
+- **Hosting.** GitHub (`github.com/scm2342/magrathea`). The release files are signed with minisign, the metadata of
+  the apt and dnf repositories with GPG ([release/README.md](release/README.md)).
 
 ## Development
 

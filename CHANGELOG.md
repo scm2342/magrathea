@@ -5,7 +5,10 @@ of the security reviews and their fixes are in [plan 30](plans/30-security-fixes
 [plan 05](plans/05-roadmap.md). There is no promise of compatibility before release 1.0. Each release migrates the
 state of the server nodes automatically; an older binary refuses a newer state.
 
-## Unreleased
+## 0.42.0
+
+A security release: update all server nodes (S-261, high). The fixes of the security round SR-2026-12-12 and the
+preparation of the public repository.
 
 - **Security (S-261, high):** the risk class of a change of a document also comes from the state before the
   change. Before, a `document put` without `-required` of a required attestation or user document, and the
@@ -31,6 +34,10 @@ state of the server nodes automatically; an older binary refuses a newer state.
   repository, S-269); the page has the fingerprint, compared before the first `apt update`, and `release sign` stops
   without it in `release/README.md` and `doc/installation.md` (S-270); the limits of the freshness (S-271) and the
   update of a server node with the repositories, with held packages (S-272).
+- `release publish` can run again after a failed push of `gh-pages` (it does not change the GitHub release), and it
+  does not replace the repositories of a newer version without `-force-pages` (S-277); two builds of the repositories
+  of a tag are equal (S-278). `release/README.md` and `SECURITY.md` tell what happens when a release key is lost or
+  compromised.
 - The signatures of the release files have the tag and the git commit of the release in their trusted comment
   (`minisign -Vm` shows it); `release publish` uploads only the signed release of the commit of the tag (S-260).
 - A gateway or an exit node keeps the IP versions whose forwarding Magrathea turned on also in
@@ -42,7 +49,8 @@ state of the server nodes automatically; an older binary refuses a newer state.
   Android libraries). The check `notices-up-to-date` compares the file with the Go modules; `update-vendor-hash` runs
   `update-notices`.
 - The page [Privacy](doc/privacy.md): no data goes to the project; the data of a network stays with its server
-  nodes and the services that its admins set. Contributions need the sign-off of the Developer Certificate of Origin.
+  nodes and the services that its admins set; the downloads come from GitHub, which sees the address of the host
+  (S-276). Contributions need the sign-off of the Developer Certificate of Origin.
 - Signed apt and dnf repositories with the packages of the newest release (`https://scm2342.github.io/magrathea/apt`
   and `…/rpm`; [The package repositories](doc/installation.md#the-package-repositories-apt-and-dnf)), and the
   Homebrew tap `scm2342/magrathea`. `release sign` makes the repositories and signs their metadata with the GPG key
