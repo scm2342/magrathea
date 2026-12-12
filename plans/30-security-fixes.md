@@ -1895,3 +1895,90 @@ built.
   not name the tag and the commit of the tag (`publish_rule`). Tests: the check `release-tool-rules`
   (`release check-publish`: the commit, another commit, another tag, no comment).
 
+
+## The security round of 2026-12-12 (SR-2026-12-12; questions 445 and 446)
+
+The thirteenth round with the skill `security-round`, the round of release 0.42 and the gate of the soft release
+(plan 48 §6): the license notices, the privacy page, the signed apt and dnf repositories, S-256, S-260 (auto mode).
+Baseline: `02d23d2c` (the HEAD of SR-2026-12-10); HEAD `a63eda24`. Five reviewers (areas A to E). Verdict: **home
+lab** (no change); the maturity table has no change. Found: no critical, 1 high, 11 medium, 7 low with an ID, info;
+none rejected (merged: the fingerprint D-02, E-01; the publish step D-04, E-03; the privacy page C-04, D-06; the
+stale status file B-03, C-05). The high finding goes into 0.42, marked as a security release, not into a patch
+release 0.41.1 (§6, high: the fix changes a result of the state machine and needs the gate `check/fixes-0.42`; 0.42
+is ready at the end of this round). Decision by the agent (auto mode, SR-2026-12-12), questions 445 and 446. The
+report stays in `.cache/security-round/SR-2026-12-12/`. Info: the tests of S-215 and S-244 call the risk helper on
+the state before the change, not the entry point (A-05; the tests of S-261 go through `Preview` and a proposal); the
+configuration of the join is never compared with a second node (B-05, a recorded risk of plan 18 and ADR-0043;
+`doc/admin/server-nodes.md` names the exception); the union of the blocklists (B-06, a recorded risk); `release
+publish` takes each file of the directory of the repositories (D-08); no procedure for a lost or compromised release
+key (D-09: now in `release/README.md`); plan 39 has no row for the repositories (E-04: now added); the actions of the
+owner for the gate (E-05: plan 48 §6; S-175 after the repository is public); the VM tests of the repositories do not
+assert the quoted refusal texts (E-06).
+
+- [ ] S-261 (high, P-AUTHZ, A5): `runOperations` calculates the risk class after the operations ran, so the rules
+  that compare an operation with the stored document (`documentRequired`, `attestationOff` of S-215,
+  `documentWeaker` of S-244) read the changed row and never match. A `PutDocument` with `required` off on a required
+  attestation or user document, and a `RetireDocument` of a required user document, are medium: one admin applies
+  them alone in a network with one owner. A weaker attestation is high, not critical. Since 0.35 (user documents)
+  and 0.40 (attestations). Fix: the classes of the documents from the state before each operation, with the gate
+  `check/fixes-0.42`. Tests: through `Preview` and a proposal of one admin (fails today).
+- [ ] S-262 (medium, P-AUTHZ, A5): a `PutDocument` can change the target of a required role attestation
+  (`role:admin` to `role:viewer`); two admins without an owner remove the attestation of their role, and the states
+  `pending` and `lapsed` of the old role stay without a document. Fix: refuse a change of the target of an existing
+  attestation (retire it and make a new one), with the gate. Tests: the change is refused.
+- [ ] S-263 (medium, P-AUTHZ, A5): a new version (another title or text) of a required role attestation starts the
+  grace period again for each holder; two admins hold off their own lapse (the effect that S-244 closed for the
+  access review). Fix: a new version of a required attestation is critical and needs an owner (as S-244), with the
+  gate. Tests: `Preview` critical, and the owner rule.
+- [ ] S-264 (medium, P-OPS, A4): the table `inet magrathea` (the kill switch), the `ip rule` entries of the full
+  tunnel and the forwarding stay when `magrathea nebula` stops, after "Forget network" and after an uninstall: a
+  device with the kill switch has no internet until a reboot. Fix: the keeper releases the host state when the
+  routing file goes (forget) and at an uninstall; a disconnect keeps the kill switch (fail closed) and the docs say
+  so. Tests: a keeper without the routing file removes the table and the rules.
+- [ ] S-265 (medium, P-C, A2; plausible): the stub resolver binds to the overlay address and answers each source;
+  with the weak host model of Linux a host of the same LAN reaches it, and in the mode `full` it forwards to the DNS
+  servers of the admin through the tunnel. Plan 21 and plan 39 say that only Nebula reaches it. Fix: the stub
+  answers only a source that is a local address of the host or in the overlay networks of the certificate (an
+  answer to another overlay source goes through Nebula). Tests: a query from a LAN address is refused.
+- [ ] S-266 (medium, P-DOC): the TUI shows "kill switch on: no traffic outside the tunnel" in the firewall mode
+  `off` (the fix of S-248 missed the TUI). Fix: one text function for all frontends. Tests: the TUI view.
+- [ ] S-267 (medium, P-A, A1): an Internet client makes the poll answer of the edge larger than the 4 MiB that a node
+  reads (long query strings of relayed requests); the node can not parse it and waits 10 s, and all relayed requests
+  of the network stop, also SCIM. Fix: a limit of the path and the query of a relayed request (HTTP 414), a limit of
+  the size of one poll answer (the rest waits for the next poll), and a short log line on the node. Tests: the poll
+  answer stays below the limit; a long query gets 414.
+- [ ] S-268 (medium, P-C, A7a; plausible): `/oidc/callback` of the web GUI answers a request without the cookie with
+  a redirect that contains the secret base path (F40). Fix: without a pending login or with a wrong state, a fixed
+  page without the base. Tests: the answer does not contain the base.
+- [ ] S-269 (medium, P-SUPPLY, A10; plausible): the dnf steps of `doc/installation.md` take the GPG key from the URL
+  of the repository (`gpgkey=https://…`), so who can write `gh-pages` can give a new key with the packages. Fix: a
+  local key file (`gpgkey=file://…`), as for apt. Tests: `pkg-repo-fedora` with the local key.
+- [ ] S-270 (medium, P-DOC, A10): the documentation tells the user to compare the fingerprint of the repository key
+  with `release/README.md`, but nothing ties the text to the key, and the comparison comes after the installation.
+  Fix: `release sign` stops when `release/README.md` and `doc/installation.md` of the tag do not contain the
+  fingerprint of `release/repo-key.asc`; the comparison before `apt update`. Tests: `release-tool-rules`.
+- [ ] S-271 (medium, P-SUPPLY, A10): the signed metadata of the repositories has no end of validity, so who can write
+  `gh-pages` can serve an older signed state (a freeze); the `Date` of apt is the day of the commit, so two releases
+  of one day have the same date. Fix: the `Date` is the time of the commit; the limit is an accepted risk (question
+  446) in plan 39 and in `doc/installation.md`. Tests: `repo-sign-rules`.
+- [ ] S-272 (medium, P-DOC): "Update Magrathea" has no row for the repositories; a routine `apt upgrade` updates and
+  migrates a server node, also all nodes at once. Fix: the row, and hold the server packages (`apt-mark hold`,
+  `exclude=`) and update them one after the other. Tests: none (docs).
+- [ ] S-273 (low, P-I, A5): one confirmation of the access review counts for two or more periods (the windows overlap
+  by the grace period). Fix: a confirmation counts for one period. Tests: a confirmation in the overlap.
+  Backlog (§6, low; the decision of the agent, SR-2026-12-12): a change of the lapse rule of the state machine with
+  a gate; an owner confirms, no attacker gets more.
+- [ ] S-274 (low, P-DOC): `firewall.json` stays after a stop (`RuntimeDirectoryPreserve`); `magrathea gateway check`
+  and the status from the files show it as current. Fix: one reader with the age limit of the agent. Tests: a stale
+  file.
+- [ ] S-275 (low, P-RES): `TestStub` expects that a bind of a foreign address fails; with `ip_nonlocal_bind` it
+  passes. Fix: test the retry without a foreign address. Tests: the test itself.
+- [ ] S-276 (low, P-DOC): `doc/privacy.md` does not name the download channels on GitHub (the repositories, the tap,
+  the releases). Fix: a section. Tests: none.
+- [ ] S-277 (low, P-OPS): `release publish` can not run again after a failed push of `gh-pages`, and it replaces the
+  repositories with an older version. Fix: skip an existing GitHub release; refuse an older version without
+  `-force`. Tests: `release-tool-rules`.
+- [ ] S-278 (low, P-SUPPLY): the dnf metadata has the time of the build: two builds of a tag differ. Fix: the time of
+  the commit for the packages and `createrepo_c`. Tests: two builds are equal.
+- [ ] S-279 (low, P-DOC): `CONTRIBUTING.md` says that a change without the sign-off can not merge; nothing enforces
+  it. Fix: the text. Tests: none.

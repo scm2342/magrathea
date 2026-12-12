@@ -1615,3 +1615,16 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      release files stay the source). The own F-Droid repository later. The Homebrew tap: the repository
      `scm2342/homebrew-magrathea` with the formula of `release homebrew`.
      **Decision (2026-12-12, the owner):** the recommendation (release 0.42).
+445. ~~The releases of the findings of SR-2026-12-12~~ (30): S-261 to S-279; one high (S-261, the risk class of the
+     documents after the operations; since 0.35 and 0.40). **Recommendation (classification §6):** S-261 needs the
+     gate `check/fixes-0.42` (a change of a result of the state machine), so not a patch release 0.41.1: release
+     0.42, marked as a security release, at the end of this round; the medium and the small low findings also into
+     0.42; S-273 into the backlog. **Decision by the agent (auto mode, SR-2026-12-12):** the recommendation.
+446. ~~The freshness of the package repositories~~ (30 S-271; 09; 39): the signed metadata has no end of validity,
+     so who can write `gh-pages` can serve an older signed state. A `Valid-Until` closes it, but the offline key must
+     then sign the metadata again before the end (for example each 60 days); if the owner does not, apt refuses the
+     repository on each host. **Recommendation:** no `Valid-Until` now: an accepted risk (the attacker needs the
+     GitHub account and gets only an older signed release, no own package); the `Date` of apt is the time of the
+     commit (two releases of a day differ, apt refuses an older one after a newer one); `doc/installation.md` says
+     that the repositories do not prove the newest release; plan 39 has the row. Again when a second person can sign.
+     **Decision by the agent (auto mode, SR-2026-12-12):** the recommendation.
