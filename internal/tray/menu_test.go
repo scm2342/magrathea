@@ -140,7 +140,7 @@ func TestMenuSwitch(t *testing.T) {
 // one level (GetLayout with the depth 1), then open the submenu after AboutToShow: the layout of each depth above 0
 // has the whole subtree, and AboutToShow of an item with a submenu says that the host must read it again.
 func TestSubmenuLayout(t *testing.T) {
-	m := Menu(View{Title: "Connected", ExitNodes: []string{"grumbrecht"}, ExitChoice: "off"}, false)
+	m := Menu(View{Title: "Connected", ExitNodes: []string{"exit1"}, ExitChoice: "off"}, false)
 	d := &dbusMenu{menu: m}
 	_, l, err := d.GetLayout(0, 1, nil)
 	if err != nil {
@@ -182,7 +182,7 @@ func TestFirstMenuBeforeRegister(t *testing.T) {
 	if b.menu.Children != nil {
 		t.Fatal("a menu before the first Show")
 	}
-	rev, _, first := b.setMenu(View{Title: "Connected", ExitNodes: []string{"grumbrecht"}}, false)
+	rev, _, first := b.setMenu(View{Title: "Connected", ExitNodes: []string{"exit1"}}, false)
 	if !first || rev == 0 {
 		t.Errorf("the first menu: first %v, revision %d", first, rev)
 	}
@@ -207,7 +207,7 @@ func TestExitItemStable(t *testing.T) {
 		exit.Children[0].Label != "No exit node is offered" {
 		t.Fatalf("the exit node without an offer: %+v", exit)
 	}
-	full := Menu(View{Title: "Connected", ExitNodes: []string{"grumbrecht"}}, false)
+	full := Menu(View{Title: "Connected", ExitNodes: []string{"exit1"}}, false)
 	ids := func(m MenuItem) (out []int32) {
 		for _, c := range m.Children {
 			out = append(out, c.ID)

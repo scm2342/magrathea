@@ -1484,7 +1484,7 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
 
 #### The conference field test of 2026-12-08 (24, 49)
 
-421. ~~Two bugs of the field test~~ (24, 36): on `osborne1`, (1) the DNS of an exit node did not fall back with the
+421. ~~Two bugs of the field test~~ (24, 36): on `laptop`, (1) the DNS of an exit node did not fall back with the
      routes: without the kill switch, the traffic went directly after 30 seconds without the exit node, but all names
      still went to `dns.servers`, which a captive portal blocks; (2) each device reports all its underlay addresses
      (also of virtual interfaces, ULAs and NAT64 addresses of private IPv4 addresses), and Nebula logs an `ERROR` at

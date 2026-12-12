@@ -67,7 +67,7 @@ in
 
     try:
         with subtest("a /24 network; the lease of the node is at most 1/8 of the free addresses"):
-            n1.succeed("magrathea-server-init -network neuwerk -owner alice -node-name n1 "
+            n1.succeed("magrathea-server-init -network home -owner alice -node-name n1 "
                        f"-endpoint {n1_ip} -cidr4 10.23.42.0/24 -no-offline-root")
             n1.wait_for_unit("magrathea-server.service")
             n1.wait_for_open_port(4242)

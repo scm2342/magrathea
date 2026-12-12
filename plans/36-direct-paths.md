@@ -6,9 +6,9 @@ analysis.
 
 ## 1. The problem
 
-On the network "neuwerk" (2026-12-01), osborne1, eddie and grumbrecht are in the same home LAN (192.168.178.0/24),
-and the LAN operates (a ping between them: 2 ms). But each tunnel between them goes through the relay svencc (the
-live paths, plan 34). The tunnels to svencc are direct.
+On the network "home" (2026-12-01), laptop, desktop and exit1 are in the same home LAN (192.168.178.0/24),
+and the LAN operates (a ping between them: 2 ms). But each tunnel between them goes through the relay n1 (the
+live paths, plan 34). The tunnels to n1 are direct.
 
 ## 2. The cause
 

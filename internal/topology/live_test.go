@@ -81,13 +81,13 @@ func TestLiveRelayCurve(t *testing.T) {
 	now := time.UnixMilli(1_800_000_000_000)
 	ms := now.UnixMilli()
 	paths := []*apiv1.LivePath{
-		{From: "svencc", To: "eddie", Kind: "direct", Source: "node", Reporter: "svencc", SeenMs: ms},
-		{From: "svencc", To: "grumbrecht", Kind: "direct", Source: "node", Reporter: "svencc", SeenMs: ms},
-		{From: "svencc", To: "osborne1", Kind: "direct", Source: "node", Reporter: "svencc", SeenMs: ms},
-		{From: "eddie", To: "osborne1", Kind: "relay", Relay: "svencc", Source: "node", Reporter: "svencc", SeenMs: ms},
-		{From: "grumbrecht", To: "osborne1", Kind: "relay", Relay: "svencc", Source: "node", Reporter: "svencc", SeenMs: ms},
+		{From: "n1", To: "desktop", Kind: "direct", Source: "node", Reporter: "n1", SeenMs: ms},
+		{From: "n1", To: "exit1", Kind: "direct", Source: "node", Reporter: "n1", SeenMs: ms},
+		{From: "n1", To: "laptop", Kind: "direct", Source: "node", Reporter: "n1", SeenMs: ms},
+		{From: "desktop", To: "laptop", Kind: "relay", Relay: "n1", Source: "node", Reporter: "n1", SeenMs: ms},
+		{From: "exit1", To: "laptop", Kind: "relay", Relay: "n1", Source: "node", Reporter: "n1", SeenMs: ms},
 	}
-	m := &Map{Nodes: []Node{{Name: "svencc", Voter: true, Relay: true}}}
+	m := &Map{Nodes: []Node{{Name: "n1", Voter: true, Relay: true}}}
 	svg := Live(paths, m, now).SVG(nil)
 	re := regexp.MustCompile(`<g class="path relay"><title>[^<]*</title><path d="M([0-9.]+) ([0-9.]+) Q([0-9.]+) ([0-9.]+) ([0-9.]+) ([0-9.]+)"/>`)
 	found := re.FindAllStringSubmatch(svg, -1)

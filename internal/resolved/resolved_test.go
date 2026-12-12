@@ -141,7 +141,7 @@ func TestDomainsFull(t *testing.T) {
 	}
 }
 
-// TestNotRunning: the errors of resolvectl when systemd-resolved does not run (osborne1: NixOS without resolved).
+// TestNotRunning: the errors of resolvectl when systemd-resolved does not run (laptop: NixOS without resolved).
 func TestNotRunning(t *testing.T) {
 	for _, msg := range []string{
 		`resolvectl dns mg0 10.87.0.16: exit status 1: Failed to set DNS configuration: Could not activate remote peer 'org.freedesktop.resolve1': activation request failed: unknown unit`,

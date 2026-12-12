@@ -493,7 +493,9 @@ Not public yet, for friends and other early users, but set up as a public projec
     the enforcement on GitHub (for example the app DCO).
   - A read of the public files (the plans, the ADRs, `AGENTS.md`, the skills) for content that must not be public.
   - The owner: the settings of the GitHub repository (the private vulnerability reports, the secret scanning, the
-    protection of the branches and the tags, a read-only token for the actions).
+    protection of the branches and the tags, a read-only token for the actions, the enforcement of the sign-off).
+  - The real host names of the owner in tests and plans (`svencc`, `osborne1`, `eddie`, `grumbrecht`, the network
+    `neuwerk`) are neutral names (`n1`, `laptop`, `desktop`, `exit1`, `home`). Done; older commit messages keep them.
 - The gate of the soft release: a security round and a test of the installation from the public channels (the
   long tests from 1.0 on, question 408). FreeBSD (phase 8b) and Windows after the soft release.
 

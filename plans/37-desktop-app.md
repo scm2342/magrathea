@@ -49,8 +49,8 @@ ADR-0061 has the decision. It promotes IDEA-0017 (a desktop client app with a tr
 | Connected | the app icon, in color | Nebula runs, the operational certificate is in use, a tunnel to at least one server node |
 | Needs attention | the icon of the state, with a warning sign | one of the items of §3.3 that has the level "attention" |
 
-- The tooltip and the first line of the menu say the state in words (for example "Connected to neuwerk, exit node
-  grumbrecht" or "Needs attention: log in to renew this device"). Not only the color: also for color blindness.
+- The tooltip and the first line of the menu say the state in words (for example "Connected to home, exit node
+  exit1" or "Needs attention: log in to renew this device"). Not only the color: also for color blindness.
 - The icons come from `docs/logo/build.py` (the source of the app icon): the color variant, a grey variant, and the
   two with a warning badge, as SVG and as PNG in the sizes of the trays (16 to 64 pixels). StatusNotifierItem gets
   the icon as pixmaps (ARGB32), so it does not depend on the icon theme of the desktop.

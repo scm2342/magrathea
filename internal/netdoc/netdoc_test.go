@@ -39,9 +39,9 @@ routes:
     gateways: [{device: gw2, weight: 1}, {node: n1, weight: 2}]
 exits:
   nodes:
-    grumbrecht: {device: grumbrecht}
+    exit1: {device: exit1}
   offers:
-    - {group: home, mode: optional, exitNodes: [grumbrecht]}
+    - {group: home, mode: optional, exitNodes: [exit1]}
 settings:
   network:
     dns.mode: {value: '"split"'}
