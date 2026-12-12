@@ -5,6 +5,7 @@ package main
 import (
 	"bufio"
 	"bytes"
+	"context"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
@@ -19,8 +20,10 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/scm2342/magrathea/contrib"
+	"github.com/scm2342/magrathea/internal/gateway"
 )
 
 // installMain installs Magrathea with systemd (question 77): the binary, the commands magrathea-join and
@@ -524,6 +527,14 @@ func uninstallMain(fs *flag.FlagSet, x cmdIO) func() int {
 			}
 		}
 		_ = exec.Command("systemctl", "daemon-reload").Run()
+		// S-264: the kill switch, the rules of the full tunnel and the forwarding that magrathea nebula set.
+		runDir := map[bool]string{false: "/run/magrathea", true: "/run/magrathea-server"}[*server]
+		rctx, rcancel := context.WithTimeout(context.Background(), 30*time.Second)
+		if err := gateway.Release(rctx, gateway.Host{}, filepath.Join(runDir, gateway.MarkerFile),
+			filepath.Join(runDir, gateway.StatusFile)); err != nil {
+			fmt.Fprintf(stderr, "magrathea uninstall: the rules of the host stay (a reboot removes them): %v\n", err)
+		}
+		rcancel()
 		if !*server {
 			for _, d := range joinConfDirs {
 				removeFile(stdout, filepath.Join(d, "join.mgjoin"))

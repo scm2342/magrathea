@@ -51,11 +51,13 @@ of the network, no review.
 ## Connect and disconnect
 
 ```sh
-magrathea disconnect     # Nebula stops; no tunnels, no names of the zone, no exit node
+magrathea disconnect     # Nebula stops; no tunnels, no names of the zone, no exit node (a kill switch stays)
 magrathea connect        # the agent renews the certificates, gets the configuration, then starts Nebula
 ```
 
-A disconnect stays after a restart and a reboot, until you connect again. While the device is disconnected, the
+A disconnect stays after a restart and a reboot, until you connect again. When the exit node of the device has
+a kill switch, the kill switch stays on while the device is disconnected: no traffic goes outside the tunnel (on
+Linux until you connect again or forget the network). While the device is disconnected, the
 agent does not contact the network at all (it sends one last report "disconnected by the user" first), so your admin
 sees the device as "disconnected by the user". After a long disconnect the certificates can be expired: the connect
 renews them first; after the idle limit of your network you must log in on the device (refer to
@@ -102,7 +104,8 @@ magrathea forget -network home      # for a script: the name as the confirmation
 ```
 
 The device signs a self-revocation, and a server node revokes the device (your admin sees it in the audit log). Then the
-agent stops Nebula and deletes its state on the device: the keys, the certificates and the configuration; the frontend
+agent removes the rules of the host of Magrathea (the kill switch and the full tunnel of an exit node; it waits up to
+15 seconds), stops Nebula and deletes its state on the device: the keys, the certificates and the configuration; the frontend
 deletes your session file. The session files of other users of the computer stay, but they are bound to the deleted key
 of the device and can not be used. The agent starts again in the mode "not joined": `magrathea join` or the guided
 onboarding joins a network again. If this device is a subnet gateway or an exit node, the routes of the other devices

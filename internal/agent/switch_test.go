@@ -8,9 +8,11 @@ import (
 	"path/filepath"
 	"strconv"
 	"testing"
+	"time"
 
 	"connectrpc.com/connect"
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
+	"github.com/scm2342/magrathea/internal/gateway"
 	"github.com/scm2342/magrathea/internal/settings"
 )
 
@@ -284,5 +286,62 @@ func TestSwitchForUser(t *testing.T) {
 	}
 	if st, ok := a.disconnected(); !ok || st.By != me.Username {
 		t.Errorf("the disconnect by %q (%v), want %q", st.By, ok, me.Username)
+	}
+}
+
+// stopCheck is a Switcher that records whether the routing file and the status file of the keeper were gone when
+// Nebula stopped (S-264).
+type stopCheck struct {
+	routing, status string
+	routingGone     bool
+	statusGone      bool
+}
+
+func (s *stopCheck) StopNebula(context.Context) error {
+	_, err := os.Stat(s.routing)
+	s.routingGone = errors.Is(err, os.ErrNotExist)
+	_, err = os.Stat(s.status)
+	s.statusGone = errors.Is(err, os.ErrNotExist)
+	return nil
+}
+
+func (s *stopCheck) StartNebula(context.Context) error { return nil }
+
+// TestS264ForgetReleasesHost (SR-2026-12-12): "Forget network" removes the routing file before Nebula stops, and
+// waits until the keeper of magrathea nebula removed its status file (then it removed the kill switch and the rules
+// of the full tunnel). Before the fix Nebula stopped with the rules in place, and they stayed until a reboot.
+func TestS264ForgetReleasesHost(t *testing.T) {
+	sw := &stopCheck{}
+	a := switchAgent(t, sw)
+	gen := a.path("gen-1")
+	if err := os.MkdirAll(gen, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("gen-1", a.path("current")); err != nil {
+		t.Fatal(err)
+	}
+	sw.routing = filepath.Join(gen, gateway.FileName)
+	sw.status = filepath.Join(filepath.Dir(a.opt.NebulaSocket), gateway.StatusFile)
+	for _, f := range []string{sw.routing, sw.status} {
+		if err := os.WriteFile(f, []byte("{}"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// The keeper: it removes the status file at its next step after the routing file is gone.
+	go func() {
+		for {
+			if _, err := os.Stat(sw.routing); errors.Is(err, os.ErrNotExist) {
+				time.Sleep(50 * time.Millisecond)
+				_ = os.Remove(sw.status)
+				return
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+	}()
+	if err := a.deleteNetwork(context.Background(), false); err != nil {
+		t.Fatal(err)
+	}
+	if !sw.routingGone || !sw.statusGone {
+		t.Errorf("at the stop of Nebula: routing file gone %v, status file gone %v", sw.routingGone, sw.statusGone)
 	}
 }

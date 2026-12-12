@@ -501,12 +501,12 @@ its state database at the start. Upgrade the server nodes first, one after the o
 
 | Way | Command | Result |
 |-----|---------|--------|
-| Linux package | `sudo apt remove magrathea`, `sudo dnf remove magrathea` (or `magrathea-agent`), `apk del magrathea-agent` | the units (or the service) stop; the state and the users stay; a message says that the device stays valid in its network |
+| Linux package | `sudo apt remove magrathea`, `sudo dnf remove magrathea` (or `magrathea-agent`), `apk del magrathea-agent` | the units (or the service) stop; the rules of the host of Magrathea go (the kill switch, the full tunnel, the IP forwarding: `magrathea gateway release`); the state and the users stay; a message says that the device stays valid in its network |
 | | `sudo apt purge magrathea` (Debian, Ubuntu) | also the state (`/var/lib/magrathea`) and `/etc/magrathea`; the users and groups stay. rpm has no purge: remove the state by hand after `magrathea forget` |
 | | `sudo apt remove magrathea-server`, `sudo dnf remove magrathea-server` | the node stops; its state stays; it stays a member of its cluster (`magrathea admin node remove <name>`) |
 | | `sudo apt purge magrathea-server` | also the state of the node and of its signer: on the last server node, the network |
 | NixOS module | remove the options, `sudo nixos-rebuild switch` | the units stop; the state in `/var/lib/magrathea…` stays |
-| systemd installation | `sudo magrathea uninstall [-server]` | the units, the commands, the users file and the binary go; the state and the users stay |
+| systemd installation | `sudo magrathea uninstall [-server]` | the units, the rules of the host of Magrathea, the commands, the users file and the binary go; the state and the users stay |
 | | `sudo magrathea uninstall -purge [-server]` | also the state and the users; on a server node, it asks for the name of the network, because the state is the network |
 | `magrathea up` | `magrathea down -purge` | `up` stops, and the state in `~/.local/state/magrathea` goes (after a question; `-yes`: none) |
 | macOS | `sudo magrathea uninstall` | the daemon stops; the plist, the binary in `/Library/Magrathea/bin`, the link `/usr/local/bin/magrathea`, `/etc/paths.d/magrathea`, `/etc/newsyslog.d/magrathea.conf` (of an older release) and the files of the overlay DNS go; the state, the log and the user `_magrathea` stay |

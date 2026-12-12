@@ -23,5 +23,7 @@ fi
 systemctl disable --now magrathea-agent.path magrathea-nebula.path magrathea-agent.service \
   magrathea-agent-join.service magrathea-hooks.service >/dev/null 2>&1 || true
 systemctl stop magrathea-nebula.service magrathea-agent-key.service >/dev/null 2>&1 || true
+# S-264: the kill switch, the rules of the full tunnel and the forwarding that magrathea nebula set.
+magrathea gateway release >/dev/null 2>&1 || true
 echo "magrathea: the device stays valid in its network unless you ran 'magrathea forget' before the removal;" >&2
 echo "magrathea: else an admin revokes it (magrathea admin device revoke)." >&2

@@ -16,5 +16,7 @@ fi
 systemctl disable --now magrathea-server.path magrathea-signer.path magrathea-server-nebula.path >/dev/null 2>&1 || true
 systemctl stop magrathea-server.service magrathea-signer.service magrathea-server-nebula.service \
   magrathea-signer-key.service >/dev/null 2>&1 || true
+# S-264: the kill switch, the rules of the full tunnel and the forwarding that magrathea nebula set.
+magrathea gateway release -runtime-dir /run/magrathea-server >/dev/null 2>&1 || true
 echo "magrathea-server: the node stays in its cluster: remove it with 'magrathea admin node remove <name>' from an" >&2
 echo "magrathea-server: admin device, else the cluster counts a voter that does not answer." >&2

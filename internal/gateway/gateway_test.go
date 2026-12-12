@@ -312,3 +312,64 @@ func TestS256MarkersAfterFlush(t *testing.T) {
 		t.Errorf("no routes: the marker file stays: %v", err)
 	}
 }
+
+// TestS264ReleaseWhenRoutingGone: "Forget network" removes routing.json while magrathea nebula runs; the keeper then
+// removes the table (the kill switch), the rules of the full tunnel and its status file. Before the fix the kill
+// switch stayed until a reboot.
+func TestS264ReleaseWhenRoutingGone(t *testing.T) {
+	dir := t.TempDir()
+	path, status := filepath.Join(dir, FileName), filepath.Join(dir, StatusFile)
+	if err := os.WriteFile(path, fullTunnel(true, false).Marshal(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	sys := &fakeSystem{sysctls: map[string]string{Forward4: "0", Forward6: "0"}}
+	k := &Keeper{Path: path, Sys: sys, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), StatusPath: status,
+		MarkerPath: filepath.Join(dir, MarkerFile)}
+	if err := k.Step(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if sys.table == "" || len(sys.rules["-4"]) == 0 {
+		t.Fatalf("the kill switch was not set: table %q, rules %q", sys.table, sys.rules)
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	if err := k.Step(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if sys.table != "" || len(sys.rules["-4"]) != 0 || len(sys.rules["-6"]) != 0 {
+		t.Errorf("after the forget: table %q, rules %q", sys.table, sys.rules)
+	}
+	if _, err := os.Stat(status); !os.IsNotExist(err) {
+		t.Errorf("after the forget: the status file stays: %v", err)
+	}
+}
+
+// TestS264Release: magrathea gateway release (the uninstall, after magrathea nebula stopped) removes the table, the
+// rules of the full tunnel, the forwarding of the marker file, the marker file and the status file.
+func TestS264Release(t *testing.T) {
+	dir := t.TempDir()
+	markers, status := filepath.Join(dir, MarkerFile), filepath.Join(dir, StatusFile)
+	for _, f := range []string{markers, status} {
+		if err := os.WriteFile(f, []byte("forwarding_v4\n"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	sys := &fakeSystem{table: "table inet magrathea { }", sysctls: map[string]string{Forward4: "1", Forward6: "0"},
+		rules: map[string][]string{"-4": {"5209:\tnot fwmark 0x4d47 table 4647 "}}, routes: map[string]bool{}}
+	if err := Release(context.Background(), sys, markers, status); err != nil {
+		t.Fatal(err)
+	}
+	if sys.table != "" || len(sys.rules["-4"]) != 0 || sys.sysctls[Forward4] != "0" {
+		t.Errorf("table %q, rules %q, forwarding %q", sys.table, sys.rules, sys.sysctls[Forward4])
+	}
+	for _, f := range []string{markers, status} {
+		if _, err := os.Stat(f); !os.IsNotExist(err) {
+			t.Errorf("%s stays: %v", f, err)
+		}
+	}
+	// Again: nothing to do, no error (the uninstall of a host without a table).
+	if err := Release(context.Background(), sys, markers, status); err != nil {
+		t.Errorf("second release: %v", err)
+	}
+}

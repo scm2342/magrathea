@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -22,6 +23,7 @@ import (
 	"github.com/scm2342/magrathea/gen/magrathea/api/v1/apiv1connect"
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"github.com/scm2342/magrathea/internal/gateway"
 	"github.com/scm2342/magrathea/internal/generation"
 	"github.com/scm2342/magrathea/internal/sign"
 	"google.golang.org/protobuf/proto"
@@ -167,11 +169,13 @@ func (a *Agent) deleteNetwork(ctx context.Context, revoked bool) error {
 		return err
 	}
 	if sw := a.opt.Switcher; sw != nil {
+		restore := a.releaseHost(ctx)
 		sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
 		err := sw.StopNebula(sctx)
 		cancel()
 		switch {
 		case err != nil && !revoked:
+			restore()
 			_ = os.Remove(a.path(forgottenFile))
 			a.forgetting.Store(false)
 			a.wake()
@@ -190,6 +194,43 @@ func (a *Agent) deleteNetwork(ctx context.Context, revoked bool) error {
 		}
 	}
 	return nil
+}
+
+// releaseWait is the longest wait for the keeper of magrathea nebula after the routing file goes (it steps each 10 s).
+var releaseWait = 15 * time.Second
+
+// releaseHost removes the routing file of the current generation and waits until the keeper of magrathea nebula
+// removed its status file: then it removed the kill switch, the rules of the full tunnel and the forwarding of
+// Magrathea (S-264, SR-2026-12-12; else they stay after Nebula stops, until a reboot). It returns the function that
+// writes the routing file back (the forget did not complete).
+func (a *Agent) releaseHost(ctx context.Context) (restore func()) {
+	path := a.path("current", gateway.FileName)
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		return func() {}
+	}
+	if err := os.Remove(path); err != nil {
+		a.log.Warn("forget: the routing file not removed; the rules of the host can stay", "error", err)
+		return func() {}
+	}
+	restore = func() {
+		if err := generation.WriteFileAtomic(path, raw, 0o644); err != nil {
+			a.log.Warn("forget: the routing file not written back", "error", err)
+		}
+	}
+	status := filepath.Join(filepath.Dir(a.opt.NebulaSocket), gateway.StatusFile)
+	deadline := time.Now().Add(releaseWait)
+	for {
+		if _, err := os.Stat(status); errors.Is(err, os.ErrNotExist) {
+			return restore
+		}
+		if time.Now().After(deadline) || ctx.Err() != nil {
+			a.log.Warn("forget: magrathea nebula did not confirm the removal of the rules of the host (the kill switch, " +
+				"the full tunnel); a reboot removes them")
+			return restore
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
 }
 
 // removeNetworkFiles deletes the files of the data directory but the wrapping credentials and the marker.

@@ -397,7 +397,20 @@ func (k *Keeper) markers(ctx context.Context) (exists bool, markers []string) {
 func (k *Keeper) Step(ctx context.Context) error {
 	b, err := os.ReadFile(k.Path)
 	if errors.Is(err, os.ErrNotExist) {
-		return nil // no routing.json (a server node, or an older agent): Magrathea does not touch the host
+		// No routing.json (a server node, an older agent, or the network was forgotten): Magrathea does not touch the
+		// host, but gives back what this keeper set (S-264: else the kill switch stays after "Forget network").
+		if k.last == "" && k.exitOn == "" && len(k.owned) == 0 && len(k.loadMarkers()) == 0 {
+			k.removeStatus()
+			return nil
+		}
+		if err := Release(ctx, k.Sys, k.MarkerPath, k.StatusPath); err != nil {
+			return err
+		}
+		k.Log.Info("gateway: no routing file (the network was removed): the table, the rules of the full tunnel and " +
+			"the forwarding of Magrathea removed")
+		k.last, k.owned, k.exitOn, k.exitKey, k.cleaned = "", nil, "", "", true
+		k.fallBack.Store(false)
+		return nil
 	}
 	if err != nil {
 		return err
@@ -560,6 +573,49 @@ func (k *Keeper) saveMarkers() {
 	if err != nil {
 		k.Log.Warn("gateway: the markers of the forwarding not written", "error", err)
 	}
+}
+
+// removeStatus removes the status file (no routing file: no status of the routes).
+func (k *Keeper) removeStatus() {
+	if k.StatusPath != "" {
+		_ = os.Remove(k.StatusPath)
+	}
+}
+
+// Release removes the state of the host that a keeper set (S-264): the table of Magrathea (the kill switch, the
+// forwarding rules and the NAT), the rules and the routes of the full tunnel, the forwarding that Magrathea turned on
+// (the markers of the table and of markerPath), and the files markerPath and statusPath (empty: none). The keeper
+// calls it when the routing file goes; `magrathea gateway release` calls it at the uninstall.
+func Release(ctx context.Context, sys System, markerPath, statusPath string) error {
+	k := &Keeper{Sys: sys, MarkerPath: markerPath}
+	exists, markers := k.markers(ctx)
+	for _, m := range k.loadMarkers() {
+		if !slices.Contains(markers, m) {
+			markers = append(markers, m)
+		}
+	}
+	if exists {
+		if _, err := sys.Nft(ctx, "", "delete", "table", "inet", Table); err != nil {
+			return err
+		}
+	}
+	for _, m := range markers {
+		if err := sys.WriteSysctl(map[string]string{"forwarding_v4": Forward4, "forwarding_v6": Forward6}[m], "0"); err != nil {
+			return err
+		}
+	}
+	if err := k.tunnelOff(ctx); err != nil {
+		return err
+	}
+	for _, f := range []string{markerPath, statusPath} {
+		if f == "" {
+			continue
+		}
+		if err := os.Remove(f); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return err
+		}
+	}
+	return nil
 }
 
 // Run calls Step until ctx ends. It logs each new error once.

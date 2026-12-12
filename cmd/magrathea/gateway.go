@@ -17,11 +17,36 @@ import (
 // gatewayCommand is magrathea gateway rules|check (release 0.41, plan 54 §3 and §4): the firewall of this host as a
 // gateway or an exit node, on the host only.
 func gatewayCommand() *command {
-	c := group("gateway", leaf("rules", gatewayRulesMain), leaf("check", gatewayCheckMain))
-	c.usage = "usage: magrathea gateway rules [-mode managed|protect] | gateway check\n" +
-		"  rules  the nftables rules of Magrathea for the routes of this host (for the ruleset of the host admin)\n" +
-		"  check  the firewall mode, the warnings, and the chains of other tables that drop forwarded traffic (root)\n"
+	c := group("gateway", leaf("rules", gatewayRulesMain), leaf("check", gatewayCheckMain),
+		leaf("release", gatewayReleaseMain))
+	c.usage = "usage: magrathea gateway rules [-mode managed|protect] | gateway check | gateway release [-runtime-dir <dir>]\n" +
+		"  rules    the nftables rules of Magrathea for the routes of this host (for the ruleset of the host admin)\n" +
+		"  check    the firewall mode, the warnings, and the chains of other tables that drop forwarded traffic (root)\n" +
+		"  release  remove the kill switch, the rules of the full tunnel and the forwarding of Magrathea after\n" +
+		"           magrathea nebula stopped (root; the removal of the packages and magrathea uninstall run it)\n"
 	return c
+}
+
+// gatewayReleaseMain is magrathea gateway release (S-264, SR-2026-12-12): the state of the host that the keeper of a
+// stopped magrathea nebula left.
+func gatewayReleaseMain(fs *flag.FlagSet, x cmdIO) func() int {
+	dir := fs.String("runtime-dir", filepath.Dir(defaultNebulaSocket), "the runtime `directory` of magrathea nebula "+
+		"(its marker and status files; a server node: /run/magrathea-server)")
+	return func() int {
+		if fs.NArg() != 0 {
+			fmt.Fprintln(x.stderr, "usage: magrathea gateway release [-runtime-dir <dir>]")
+			return 2
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		if err := gateway.Release(ctx, gateway.Host{}, filepath.Join(*dir, gateway.MarkerFile),
+			filepath.Join(*dir, gateway.StatusFile)); err != nil {
+			fmt.Fprintln(x.stderr, "magrathea gateway release:", err, "(root is necessary)")
+			return 1
+		}
+		fmt.Fprintln(x.stdout, "Released: no table, no rules of a full tunnel and no forwarding of Magrathea on this host.")
+		return 0
+	}
 }
 
 func gatewayRulesMain(fs *flag.FlagSet, x cmdIO) func() int {
