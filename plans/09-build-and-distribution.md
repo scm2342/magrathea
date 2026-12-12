@@ -126,7 +126,7 @@ below start with the move.
 | Android | our own F-Droid repository (static files, for example on GitHub Pages) | start | `fdroidserver` from Nix makes the repository |
 | Android | APK from GitHub Releases (also for Obtainium) | start | |
 | Android | F-Droid main repository | start | F-Droid builds from source. Reproducible builds let F-Droid publish our signature. |
-| Debian, Ubuntu, Fedora, RHEL, Alpine | APT, YUM/DNF and APK repositories on a hosted service | later | refer to *Package repository hosting* |
+| Debian, Ubuntu, Fedora, RHEL | APT and DNF repositories on GitHub Pages (question 444) | release 0.42 | refer to *Package repository hosting* |
 | Arch | AUR (`magrathea-bin`, `magrathea`) | later | |
 | Nix | nixpkgs | later | after the first stable release |
 | macOS | homebrew-core | later | after the first stable release |
@@ -151,17 +151,17 @@ prevent them. For example, the Go core must stay usable from gomobile for iOS.
 
 ## Package repository hosting
 
-We do not host APT, YUM/DNF and APK repositories at the start. At a later time, we use a hosted service. We do
-not host the repositories ourselves.
+Question 444 (release 0.42) replaces the hosted service of the first design: static apt and dnf repositories on
+GitHub Pages of the public repository (`https://scm2342.github.io/magrathea/apt` and `…/rpm`).
 
-- Candidate services: Cloudsmith, packagecloud, Gemfury. Select one before the start of this stage.
-- Requirements for the service:
-  - It supports deb, rpm and Alpine apk.
-  - It signs the repository metadata with GPG.
-  - It has a free tier for open-source projects.
-  - It has an upload API for CI.
-- CI uploads the packages that Nix builds. The service does not build packages.
-- The packages are also on GitHub Releases. Thus, a failure of the service has no effect on the other channels.
+- Nix makes the repositories from the packages of the release (the same files as on GitHub Releases): the apt
+  metadata (`Packages`, `Release`) and the dnf metadata (`repodata/`). The service does not build packages.
+- `release sign` signs the metadata with the offline GPG key of question 375 (`InRelease`, `Release.gpg`,
+  `repomd.xml.asc`); the public key is `release/repo-key.asc`. dnf checks the signature of the metadata
+  (`repo_gpgcheck`), and the metadata has the checksums of the packages.
+- `release publish` replaces the content of the branch `gh-pages` with the repositories of the release (one commit,
+  no history: only the newest release). Alpine keeps the files of the release (question 302).
+- The packages are also on GitHub Releases. Thus, a failure of GitHub Pages has no effect on the other channels.
 
 Do not use `curl | sh` as the primary install method. A small install script is permitted. It must verify the
 signature before it installs.
