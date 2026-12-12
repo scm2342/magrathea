@@ -92,6 +92,15 @@ on 2026-12-05).
   The owner can run them before the soft release.
 - A test of the installation from the public channels: on clean images, the steps of a new user with the package
   repositories (they start with the soft release), the release files and the Homebrew tap, as a friend does it.
+- The actions of the owner before the repository is public (E-05 of SR-2026-12-12):
+  - The GPG key of the package repositories (`release/README.md`): commit `release/repo-key.asc`, and its fingerprint
+    in `release/README.md` and in `doc/installation.md` (`release sign` stops without them; S-270).
+  - The tap repository `scm2342/homebrew-magrathea`; GitHub Pages from the branch `gh-pages` (after the first
+    `release publish`).
+  - In the settings of the repository: the private vulnerability report (`SECURITY.md` names it), the rulesets of
+    `main` and of the tags, and the DCO app (`CONTRIBUTING.md`).
+  - After the repository is public: the input of the upgrade test becomes a `github:` URL (S-175), then `nix flake
+    lock`.
 - Not in the gate (question 359): a website of the documentation, the external security review (Phase 9), exit tests
   on real hosts for some weeks.
 

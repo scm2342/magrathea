@@ -85,8 +85,9 @@ configurations. Each server node has its own CA and its own lighthouse, and has 
 devices use all server nodes: when one node is not reachable, they use the next one.
 
 With two or more server nodes, a device applies a new configuration only when a second node
-gives the same configuration: one compromised node can not change the firewall of its devices alone. When only
-one node is reachable, the devices keep their current configuration (the tunnels continue) until a second node
+gives the same configuration: one compromised node can not change the firewall of its devices alone. The exception
+is the join: a new device applies the first configuration from the node that it joins, without a second node. When
+only one node is reachable, the devices keep their current configuration (the tunnels continue) until a second node
 answers. Upgrade the nodes one after the other in a short time: a node of another release can compile another
 configuration, and the devices then wait. To turn the agreement off (not recommended; for example when your
 nodes are often not reachable at the same time): `magrathea admin node config-agreement off` (critical; with an
