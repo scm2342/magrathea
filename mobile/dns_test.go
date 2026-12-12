@@ -249,3 +249,21 @@ func TestDNSThroughTunnel(t *testing.T) {
 		t.Fatalf("underlay %v", underlay)
 	}
 }
+
+// TestS265DNSInTUNWithNetworks (SR-2026-12-12): the zone file of the agent has the overlay networks, and the stub
+// answers only loopback and them. The core answers a query of the TUN in-process: its writer is the device itself
+// (loopback). Before the fix the writer had no address, the stub gave no answer, and no zone name resolved on Android
+// (the check android-emulator).
+func TestS265DNSInTUNWithNetworks(t *testing.T) {
+	r := newResolver()
+	r.set(&zone.File{Mode: zone.ModeSplit, Zone: "home.internal", Addresses: []string{"10.87.0.16"},
+		Networks: []string{"10.87.0.0/16", "fd12::/64"},
+		Records:  []zone.Record{{Name: "nas.home.internal", Type: "A", Value: "10.87.0.20", TTL: 60}}},
+		[]netip.Addr{netip.MustParseAddr("10.87.0.1")}, nil)
+	q := new(dns.Msg)
+	q.SetQuestion("nas.home.internal.", dns.TypeA)
+	m := r.resolve(q, nil, true)
+	if m == nil || len(m.Answer) != 1 || m.Answer[0].(*dns.A).A.String() != "10.87.0.20" {
+		t.Fatalf("answer %v", m)
+	}
+}

@@ -119,11 +119,12 @@ func questionName(req *dns.Msg) string {
 	return strings.ToLower(strings.TrimSuffix(req.Question[0].Name, "."))
 }
 
-// msgWriter is the dns.ResponseWriter of one query from the TUN.
+// msgWriter is the dns.ResponseWriter of one query from the TUN. The query comes from an app of this device, so the
+// source is loopback: the stub answers only loopback and the overlay networks (S-265).
 type msgWriter struct{ m *dns.Msg }
 
-func (w *msgWriter) LocalAddr() net.Addr         { return &net.UDPAddr{} }
-func (w *msgWriter) RemoteAddr() net.Addr        { return &net.UDPAddr{} }
+func (w *msgWriter) LocalAddr() net.Addr         { return &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1), Port: 53} }
+func (w *msgWriter) RemoteAddr() net.Addr        { return &net.UDPAddr{IP: net.IPv4(127, 0, 0, 1)} }
 func (w *msgWriter) WriteMsg(m *dns.Msg) error   { w.m = m; return nil }
 func (w *msgWriter) Write(b []byte) (int, error) { return len(b), nil }
 func (w *msgWriter) Close() error                { return nil }
