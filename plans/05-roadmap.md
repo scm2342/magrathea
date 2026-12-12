@@ -474,6 +474,22 @@ Not public yet, for friends and other early users, but set up as a public projec
   Done: SR-2026-12-10 (S-244 to S-260; all fixed in 0.41 except S-256 and S-260, the backlog of plan 30).
 - Release 0.42 (the owner, 2026-12-11; more can come): the preparation of the soft release. S-260 and S-256 (the
   backlog of plan 30), `check-status` shows only the builds that run, then the gate of the soft release below.
+  Added by the owner (2026-12-12), the preparation of the public repository:
+  - The notices of the other licenses: each binary that we distribute (the release archives, the deb, rpm and apk
+    packages, the Android app) contains code under MIT, BSD, Apache-2.0 and MPL-2.0, and these licenses require their
+    notices with the binary. A generated file with the notices of all modules in the build goes into the release and
+    the packages; `magrathea licenses` shows it; the Android app shows its notices (also of the Android libraries). A
+    check fails when the file does not agree with the modules.
+  - `github.com/mattn/go-localereader` has no license file (its README says MIT). Only the TUI library uses it, and
+    only on Windows: the binaries of Linux, macOS and Android do not contain it. For Windows (plan 52): ask the
+    author for a license file, or replace it.
+  - The example domain `acme.org` (a real domain) is `example.org` in the docs, the tests and the plans. Done.
+  - A privacy statement for the app stores (Google Play requires it for an app with `VpnService`): the project
+    collects no data; each network is self-hosted.
+  - The DCO (`Signed-off-by`) for contributions in `CONTRIBUTING.md`.
+  - A read of the public files (the plans, the ADRs, `AGENTS.md`, the skills) for content that must not be public.
+  - The owner: the settings of the GitHub repository (the private vulnerability reports, the secret scanning, the
+    protection of the branches and the tags, a read-only token for the actions).
 - The gate of the soft release: a security round and a test of the installation from the public channels (the
   long tests from 1.0 on, question 408). FreeBSD (phase 8b) and Windows after the soft release.
 
