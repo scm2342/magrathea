@@ -7,6 +7,10 @@ state of the server nodes automatically; an older binary refuses a newer state.
 
 ## Unreleased
 
+- **Security (S-261, high):** the risk class of a change of a document also comes from the state before the
+  change. Before, a `document put` without `-required` of a required attestation or user document, and the
+  retirement of a required user document, were medium (one admin applied them alone), and a weaker attestation was
+  high. The gate `check/fixes-0.42` (all server nodes with 0.42).
 - The signatures of the release files have the tag and the git commit of the release in their trusted comment
   (`minisign -Vm` shows it); `release publish` uploads only the signed release of the commit of the tag (S-260).
 - A gateway or an exit node keeps the IP versions whose forwarding Magrathea turned on also in

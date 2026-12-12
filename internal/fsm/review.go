@@ -192,6 +192,13 @@ func (c *changeSet) runOperations(ctx context.Context, ops []*raftv1.Operation) 
 	// The undo operations (rollback, plans/11): the inverse of each operation from the state before it.
 	var undo []*raftv1.Operation
 	reversible := true
+	// S-261 (SR-2026-12-12): the rules of the documents compare an operation with the stored row, so the class of each
+	// operation also comes from the state before it (after it, the row has the new values).
+	before042, err := gateOpen(ctx, c.apply, featureFixes042)
+	if err != nil {
+		return nil, nil, false, err
+	}
+	riskBefore := RiskLow
 	for i, op := range ops {
 		inv, ok, err := c.inverse(ctx, op)
 		if err != nil {
@@ -200,6 +207,9 @@ func (c *changeSet) runOperations(ctx context.Context, ops []*raftv1.Operation) 
 		reversible = reversible && ok
 		if ok {
 			undo = append([]*raftv1.Operation{inv}, undo...)
+		}
+		if before042 {
+			riskBefore = max(riskBefore, c.operationsRisk([]*raftv1.Operation{op}))
 		}
 		if err := c.operation(ctx, op); err != nil {
 			if r := asRejection(err); r != nil {
@@ -249,7 +259,7 @@ func (c *changeSet) runOperations(ctx context.Context, ops []*raftv1.Operation) 
 			warnings = append(warnings, "policy "+w)
 		}
 	}
-	risk := max(c.operationsRisk(ops), effectsRisk(eff, len(after.model.Hosts)), c.idleRisk, c.extraRisk)
+	risk := max(c.operationsRisk(ops), riskBefore, effectsRisk(eff, len(after.model.Hosts)), c.idleRisk, c.extraRisk)
 	warnings = append(warnings, c.idleWarnings...)
 	warnings = append(warnings, c.extraWarnings...)
 	lw, err := c.localOwnerWarnings(ctx, ops) // S-133

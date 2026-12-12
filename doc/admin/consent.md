@@ -101,8 +101,10 @@ magrathea admin document put -type role -target role:admin -title "The duties of
 - A pending or lapsed role still counts for four-eyes ("two or more owners or admins"), but it can not approve: a
   lapse never makes four-eyes weaker; it can block an approval, and then break-glass stays.
 - The last owner whose role acts never lapses.
-- The attestation off (`require <doc> off`) or retired: critical, and only owners approve it. The states end. A
-  longer grace period of a required attestation: critical, only owners too.
+- The attestation off (`require <doc> off`, or `document put` without `-required`) or retired: critical, and only
+  owners approve it. The states end. A longer grace period of a required attestation: critical, only owners too.
+  For `document put` without `-required`, this needs release 0.42 or later on all server nodes (the gate
+  `check/fixes-0.42`); an older node calculates medium.
 
 ## The access review
 

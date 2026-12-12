@@ -76,7 +76,7 @@ var otherFeatures = []string{featurePolicyNode, featureHostNames, featureDeviceP
 	featureLeaseRelease, featureLeaseSize, featureAutoRestricted, featureDebugMode, featureEntitlements,
 	featureIssueLog, featureFixes0231, featureFixes024, featureFixes0251, featureFixes030, featureUserDisconnect, featureFixes033,
 	featureFixes0332, featureFixes034, FeatureFixes035, featureOwnerApproval, featureBackupEvents, featureApprovals,
-	FeatureCredentialKey, featureFixes0392, featureRejectProposal, featureConfigDocument, featureDebugGrant, featureFixes040, featureFixes041,
+	FeatureCredentialKey, featureFixes0392, featureRejectProposal, featureConfigDocument, featureDebugGrant, featureFixes040, featureFixes041, featureFixes042,
 	FeatureConsentTypes, featurePrivacy1, featureExitNotice1, featureCarrierGrant, featureLockedGrant,
 	featureRoleAttestation, featureAccessReview, featureBreakGlassReason, featureApprovalAttestation,
 	featureBackupKey}
@@ -233,6 +233,12 @@ const featureFixes040 = "check/fixes-0.40"
 // 0.41): a weaker required attestation (a longer grace period, another period of an access review) is critical and
 // only for owners (S-244). A node of an older release would apply such a change set with two admins.
 const featureFixes041 = "check/fixes-0.41"
+
+// featureFixes042: the fixes of the security round SR-2026-12-12 that change a result of the state machine (release
+// 0.42): the risk class of each operation also from the state before it (S-261: else off by PutDocument was medium);
+// no new target of an attestation (S-262); a new version of a required attestation is critical and only for owners
+// (S-263). A node of an older release would apply such a change set with fewer approvals.
+const featureFixes042 = "check/fixes-0.42"
 
 // featureRejectProposal (release 0.40): the author can withdraw the own proposal (a rejection that replaces the own
 // approval), and a proposal in conflict (its base revision is old) can be rejected. A node of an older release refuses
