@@ -509,7 +509,7 @@
               text = builtins.readFile ./release-tool.sh;
             };
           in
-          pkgs.runCommand "release-tool-rules" { nativeBuildInputs = [ pkgs.gnupg pkgs.gawk ]; } ''
+          pkgs.runCommand "release-tool-rules" { nativeBuildInputs = [ pkgs.gnupg pkgs.gawk pkgs.git ]; } ''
             table() {
               printf '## Runs of the long tests\n\n| Date | Version | Commit | Test | Duration | Result |\n|---|---|---|---|---|---|\n'
               printf '%s\n' "$@"
@@ -616,6 +616,18 @@
             ${tool}/bin/release check-pages-order v0.42.0 v0.42.0 || { echo "refused the same version again"; exit 1; }
             ${tool}/bin/release check-pages-order v0.10.0 v0.9.5 || { echo "refused 0.10 after 0.9 (not numeric)"; exit 1; }
             if ${tool}/bin/release check-pages-order v0.42.1 v0.43.0 2>/dev/null; then echo "accepted an older version"; exit 1; fi
+            # The version on GitHub Pages: the fetch of gh-pages does not make the repository of the maintainer
+            # shallow (Nix refuses the flake of a shallow repository).
+            export HOME=$PWD GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.org GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.org
+            git init -q --bare remote.git
+            git init -q pages && touch pages/.nojekyll && git -C pages add .nojekyll
+            git -C pages commit -q -m "The package repositories of v0.42.1"
+            git -C pages push -q "file://$PWD/remote.git" HEAD:refs/heads/gh-pages
+            git init -q work && touch work/a && git -C work add a && git -C work commit -q -m a
+            v=$(cd work && ${tool}/bin/release pages-version "file://$PWD/../remote.git")
+            [ "$v" = v0.42.1 ] || { echo "the version on Pages: '$v'"; exit 1; }
+            [ "$(git -C work rev-parse --is-shallow-repository)" = false ] || { echo "the fetch made the repository shallow"; exit 1; }
+            [ -z "$(cd work && ${tool}/bin/release pages-version "file://$PWD/../pages")" ] || { echo "a version without gh-pages"; exit 1; }
             touch $out
           '';
         # Plan 42 step e: the desktop files and the AppStream metadata of the package magrathea (the files of the

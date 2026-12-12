@@ -224,6 +224,19 @@ repo_key_rule() {
   grep -qF "$fpr" "$doc" || die "doc/installation.md does not have the fingerprint $fpr of release/repo-key.asc"
 }
 
+# pages_version <remote>: the tag of the repositories on the branch gh-pages of the remote (the subject of its commit),
+# empty without the branch. The fetch goes into a temporary repository: a fetch with --depth into the repository of
+# the maintainer makes it shallow, and Nix then refuses its flake.
+pages_version() {
+  local tmp
+  tmp=$(mktemp -d)
+  git init -q --bare "$tmp"
+  if git -C "$tmp" fetch -q --depth 1 "$1" gh-pages 2>/dev/null; then
+    git -C "$tmp" log -1 --format=%s FETCH_HEAD | sed -n 's/^The package repositories of //p'
+  fi
+  rm -rf "$tmp"
+}
+
 # pages_order_rule (S-277): the repositories on GitHub Pages do not go back to an older version (a patch release of
 # an older branch after a newer release). pages_order_rule <new tag> <published tag, empty: none>.
 pages_order_rule() {
@@ -366,10 +379,8 @@ cmd_publish() {
   repo_verify "$rdir" "$pubdir/repo-key.asc"
   repo_rule "$rdir" "$out"
   # S-277: the repositories on GitHub Pages do not go back to an older version (the subject of the commit of gh-pages).
-  local published=""
-  if git fetch -q --depth 1 "git@github.com:$(github_repo).git" gh-pages 2>/dev/null; then
-    published=$(git log -1 --format=%s FETCH_HEAD | sed -n 's/^The package repositories of //p')
-  fi
+  local published
+  published=$(pages_version "git@github.com:$(github_repo).git")
   [ -n "$force" ] || pages_order_rule "$tag" "$published"
   echo "release: the GitHub release $tag of $(github_repo)"
   # S-277: a second run after a failed push of gh-pages: the release exists; only the repositories follow.
@@ -501,6 +512,11 @@ check-repo-key)
 check-pages-order)
   [ $# -eq 2 ] || usage
   pages_order_rule "$@"
+  ;;
+# The version on GitHub Pages (the check release-tool-rules): pages-version <remote>.
+pages-version)
+  [ $# -eq 1 ] || usage
+  pages_version "$@"
   ;;
 # The rule of the package repositories (the check release-tool-rules): check-repo <repositories> <release dir>.
 check-repo)
