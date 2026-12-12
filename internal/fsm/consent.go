@@ -220,11 +220,11 @@ func (c *changeSet) putDocument(ctx context.Context, o *raftv1.PutDocument) erro
 	}
 	v := &raftv1.DocumentVersion{NetworkId: c.net.id, DocumentId: o.GetDocumentId(), Kind: kind, Type: o.GetType(),
 		Title: o.GetTitle(), Text: text, Generator: generator, DebugGrant: limits}
-	var typ string
+	var typ, target string
 	var version uint32
 	var retired sql.NullInt64
-	err = c.tx.QueryRowContext(ctx, `SELECT type, version, retired_ms FROM documents WHERE id = ? AND network_id = ?`,
-		o.GetDocumentId(), c.net.id).Scan(&typ, &version, &retired)
+	err = c.tx.QueryRowContext(ctx, `SELECT type, target, version, retired_ms FROM documents WHERE id = ? AND network_id = ?`,
+		o.GetDocumentId(), c.net.id).Scan(&typ, &target, &version, &retired)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
 		var n int
@@ -249,6 +249,14 @@ func (c *changeSet) putDocument(ctx context.Context, o *raftv1.PutDocument) erro
 		return reject("PutDocument: document %s is retired", o.GetDocumentId())
 	case typ != o.GetType():
 		return reject("PutDocument: the type of document %s is %s", o.GetDocumentId(), typ)
+	case target != o.GetTarget() && kind == consent.KindAttestation:
+		// S-262 (SR-2026-12-12): another target removes the attestation of the old role without the owners; retire it
+		// (critical, only owners) and make a new one.
+		if open, err := gateOpen(ctx, c.apply, featureFixes042); err != nil {
+			return err
+		} else if open {
+			return reject("PutDocument: the target of attestation %s is %s; retire it and make a new one", o.GetDocumentId(), target)
+		}
 	}
 	// S-218: a requirement that starts now, or a new period of an access review: the grace period and the periods
 	// count from now.
@@ -903,11 +911,34 @@ func (c *changeSet) attestationWeaker(docID string, required bool, graceMs int64
 	return err == nil && g > grace.Int64
 }
 
-// documentWeaker is attestationWeaker for an operation (nil: not a PutDocument or SetDocumentRequired).
+// roleNewVersion reports whether a PutDocument makes a new version (another title or text) of a required role
+// attestation (S-263, SR-2026-12-12): the grace period of each holder starts again, so the persons that the
+// attestation reviews could hold off their own lapse. It is a decision of the owners, as S-244. With the gate of
+// release 0.42.
+func (c *changeSet) roleNewVersion(p *raftv1.PutDocument) bool {
+	if !p.GetRequired() || p.GetType() != consent.TypeRole || c.apply == nil || c.tx == nil {
+		return false
+	}
+	ctx := context.Background()
+	if open, err := gateOpen(ctx, c.apply, featureFixes042); err != nil || !open {
+		return false
+	}
+	var required bool
+	var title, text string
+	if err := c.tx.QueryRowContext(ctx, `SELECT d.required, v.title, v.text FROM documents d JOIN document_versions v
+		ON v.document_id = d.id AND v.version = d.version WHERE d.id = ? AND d.type = 'role'`, p.GetDocumentId()).
+		Scan(&required, &title, &text); err != nil {
+		return false
+	}
+	return required && (title != p.GetTitle() || text != p.GetText())
+}
+
+// documentWeaker is attestationWeaker for an operation (nil: not a PutDocument or SetDocumentRequired); for a
+// PutDocument also a new version of a required role attestation (roleNewVersion).
 func (c *changeSet) documentWeaker(op *raftv1.Operation) bool {
 	if p := op.GetPutDocument(); p != nil {
 		period := p.GetAcceptValidMs()
-		return c.attestationWeaker(p.GetDocumentId(), p.GetRequired(), p.GetGraceMs(), &period)
+		return c.attestationWeaker(p.GetDocumentId(), p.GetRequired(), p.GetGraceMs(), &period) || c.roleNewVersion(p)
 	}
 	if r := op.GetSetDocumentRequired(); r != nil {
 		return c.attestationWeaker(r.GetDocumentId(), r.GetRequired(), r.GetGraceMs(), nil)

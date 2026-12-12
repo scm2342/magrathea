@@ -11,6 +11,8 @@ state of the server nodes automatically; an older binary refuses a newer state.
   change. Before, a `document put` without `-required` of a required attestation or user document, and the
   retirement of a required user document, were medium (one admin applied them alone), and a weaker attestation was
   high. The gate `check/fixes-0.42` (all server nodes with 0.42).
+- The target of an attestation does not change any more (S-262); a new version of a required attestation of a role is
+  critical and only for owners (S-263). Both with the gate `check/fixes-0.42`.
 - The signatures of the release files have the tag and the git commit of the release in their trusted comment
   (`minisign -Vm` shows it); `release publish` uploads only the signed release of the commit of the tag (S-260).
 - A gateway or an exit node keeps the IP versions whose forwarding Magrathea turned on also in

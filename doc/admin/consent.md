@@ -105,6 +105,9 @@ magrathea admin document put -type role -target role:admin -title "The duties of
   owners approve it. The states end. A longer grace period of a required attestation: critical, only owners too.
   For `document put` without `-required`, this needs release 0.42 or later on all server nodes (the gate
   `check/fixes-0.42`); an older node calculates medium.
+- The target of an attestation does not change: to attest another role, retire the document and make a new one.
+- A new version (another title or text) of a required attestation of a role gives each holder the grace period
+  again: critical, and only owners approve it.
 
 ## The access review
 
