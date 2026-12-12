@@ -103,10 +103,10 @@ magrathea forget                    # shows the network, then asks for its name
 magrathea forget -network home      # for a script: the name as the confirmation
 ```
 
-The device signs a self-revocation, and a server node revokes the device (your admin sees it in the audit log). Then the
-agent removes the rules of the host of Magrathea (the kill switch and the full tunnel of an exit node; it waits up to
-15 seconds), stops Nebula and deletes its state on the device: the keys, the certificates and the configuration; the frontend
-deletes your session file. The session files of other users of the computer stay, but they are bound to the deleted key
+The device signs a self-revocation, and a server node revokes the device (your admin sees it in the audit log). Then
+the agent removes the rules of the host of Magrathea (the kill switch and the full tunnel of an exit node; it waits up
+to 15 seconds), stops Nebula and deletes its state on the device: the keys, the certificates and the configuration;
+the frontend deletes your session file. The session files of other users of the computer stay, but they are bound to the deleted key
 of the device and can not be used. The agent starts again in the mode "not joined": `magrathea join` or the guided
 onboarding joins a network again. If this device is a subnet gateway or an exit node, the routes of the other devices
 through it stop.
