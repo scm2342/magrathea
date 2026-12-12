@@ -334,9 +334,9 @@ in
         example = lib.literalExpression ''
           {
             tls.mode = "acme";
-            tls.acme = { accept_terms = true; email = "admin@acme.org"; state_dir = "/var/lib/magrathea-edge/acme"; };
-            hosts = [ { name = "join.acme.org"; } ];
-            networks = [ { host = "join.acme.org"; network = "prod"; fingerprint = "5f3a…"; listed = true; } ];
+            tls.acme = { accept_terms = true; email = "admin@example.org"; state_dir = "/var/lib/magrathea-edge/acme"; };
+            hosts = [ { name = "join.example.org"; } ];
+            networks = [ { host = "join.example.org"; network = "prod"; fingerprint = "5f3a…"; listed = true; } ];
           }
         '';
         description = "The configuration of the edge (doc/admin/edge.md) as Nix; it becomes the YAML file. For the TLS mode acme, the state directory /var/lib/magrathea-edge/acme.";

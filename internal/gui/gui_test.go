@@ -1241,7 +1241,7 @@ func (f *fake) Edges(context.Context) ([]*apiv1.EdgeAttachment, error) {
 	if err := f.older("/magrathea.api.v1.AdminService/ListEdges"); err != nil {
 		return nil, err
 	}
-	return []*apiv1.EdgeAttachment{{PublicUrl: "https://join.acme.org/n/home"}}, nil
+	return []*apiv1.EdgeAttachment{{PublicUrl: "https://join.example.org/n/home"}}, nil
 }
 
 func (f *fake) PutIdpOp(_ context.Context, spec admin.IdpSpec) (*raftv1.PutIdp, error) {

@@ -18,7 +18,7 @@ sudo magrathea-join                # the systemd or NixOS installation
 ```
 
 The command asks for what you got: the `MGJ1:` text, the join link, the name of the join file, or the domain of your
-organization (`acme.org`, or `acme.org/prod` for one network). It finds the way to join:
+organization (`example.org`, or `example.org/prod` for one network). It finds the way to join:
 
 - an invitation with a token: the join with the token;
 - an invitation without a token or a domain: the login at the identity provider (IdP) of your organization, or an
@@ -124,9 +124,9 @@ sudo magrathea up -name server -device corp.mgjoin      # a code to type in a br
 
 `magrathea join` (the systemd installation) has the same flags (`-idp`, `-device`, `-web`, `-no-browser`).
 With an edge of your organization, the domain is enough: `sudo magrathea up -name laptop
-acme.org` (or `acme.org/prod` for one network). The command reads `https://acme.org/.well-known/magrathea` (else
-`https://magrathea.acme.org/…`). Without a fingerprint from your admin, the web PKI is the only proof: compare the
-fingerprint on the confirmation screen with your admin. The first login
+example.org` (or `example.org/prod` for one network). The command reads `https://example.org/.well-known/magrathea`
+(else `https://magrathea.example.org/…`). Without a fingerprint from your admin, the web PKI is the only proof:
+compare the fingerprint on the confirmation screen with your admin. The first login
 at the IdP makes your user in the network (the login comes from your account, for example `dave-smith`); a later
 device of the same account belongs to the same user. With `-device`, type the code only at the address that the
 command shows, and only for a join that you started yourself. The first join of your account needs a cluster with
@@ -138,8 +138,8 @@ A network can accept **access requests** (the admin turns them on: `magrathea ad
 Then a device can ask for access without a token and without an account at an IdP. An admin decides:
 
 ```sh
-sudo magrathea up -name phone -request -claim-name "Dana Smith" -claim-email dana@example.com acme.org
-sudo magrathea join -name phone -request -claim-name "Dana Smith" acme.org/prod   # the systemd installation
+sudo magrathea up -name phone -request -claim-name "Dana Smith" -claim-email dana@example.com example.org
+sudo magrathea join -name phone -request -claim-name "Dana Smith" example.org/prod   # the systemd installation
 ```
 
 The argument is a domain of an edge (see above) or a join file without a token. The command shows a **verification

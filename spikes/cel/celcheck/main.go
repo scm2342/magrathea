@@ -30,7 +30,7 @@ func main() {
 	for _, x := range []string{
 		`"eng" in claims.groups`,
 		`"ops" in claims.groups && "mfa" in claims.amr`,
-		`claims.email.endsWith("@contractors.acme.org")`,
+		`claims.email.endsWith("@contractors.example.org")`,
 		`claims.groups.filter(g, g.startsWith("vpn-"))`,
 		`claims.department == 1`,          // a type error
 		`claims.unknown == "x"`,           // an undeclared claim

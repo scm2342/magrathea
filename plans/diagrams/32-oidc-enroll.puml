@@ -9,7 +9,7 @@ participant "edge\n(optional)" as e
 participant "node" as n
 participant "IdP" as i
 
-u -> c : join acme.org
+u -> c : join example.org
 c -> c : discovery, confirmation,\nmake keys
 c -> n : BeginOidcEnroll(public keys,\nproof of possession, device data, flow)
 n -> n : state (bound to the device keys),\nnonce, PKCE verifier

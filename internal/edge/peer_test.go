@@ -61,9 +61,9 @@ func replicasWith(t *testing.T, keyB string, changeA, changeB func(*edge.Config)
 tls:
   mode: proxy
 hosts:
-  - name: join.acme.org
+  - name: join.example.org
 networks:
-  - host: join.acme.org
+  - host: join.example.org
     network: prod
     fingerprint: ` + hex.EncodeToString(a.net.Fingerprint) + `
     listed: true
@@ -92,7 +92,7 @@ networks:
 // while the node polls only B, goes to the node through B, and the answer back to the client at A.
 func TestReplicas(t *testing.T) {
 	a, b := replicas(t, "")
-	put := edge.RelayPrefix + "join.acme.org/prod/bundle"
+	put := edge.RelayPrefix + "join.example.org/prod/bundle"
 	if w := a.call(http.MethodPut, put, a.bundle(1, nil), a.node, "prod"); w.Code != http.StatusNoContent {
 		t.Fatalf("publish at A: %d %s", w.Code, w.Body)
 	}
@@ -109,7 +109,7 @@ func TestReplicas(t *testing.T) {
 	polled := make(chan *edgev1.RelayRequest, 1)
 	go func() {
 		for i := 0; i < 20; i++ {
-			w := b.call(http.MethodPost, edge.RelayPrefix+"join.acme.org/prod/poll", nil, b.node, "prod")
+			w := b.call(http.MethodPost, edge.RelayPrefix+"join.example.org/prod/poll", nil, b.node, "prod")
 			resp := &edgev1.PollResponse{}
 			if w.Code != http.StatusOK || proto.Unmarshal(w.Body.Bytes(), resp) != nil {
 				return
@@ -137,7 +137,7 @@ func TestReplicas(t *testing.T) {
 		t.Fatalf("the request: %v", req)
 	}
 	ans, _ := proto.Marshal(&edgev1.RelayAnswer{Status: 200, ContentType: "text/html", Body: []byte("<p>ok</p>")})
-	if w := b.call(http.MethodPost, edge.RelayPrefix+"join.acme.org/prod/answer/"+req.GetId(), ans, b.node, "prod"); w.Code != http.StatusNoContent {
+	if w := b.call(http.MethodPost, edge.RelayPrefix+"join.example.org/prod/answer/"+req.GetId(), ans, b.node, "prod"); w.Code != http.StatusNoContent {
 		t.Fatalf("the answer at B: %d %s", w.Code, w.Body)
 	}
 	select {
@@ -157,7 +157,7 @@ func TestReplicasScimPlaces(t *testing.T) {
 		func(c *edge.Config) { c.Limits.Rate, c.Limits.Burst, c.Limits.Waiting = 1000, 1000, 8 },
 		func(c *edge.Config) { c.Limits.Rate, c.Limits.Burst, c.Limits.Waiting = 1000, 1000, 4 })
 	sum := sha256.Sum256([]byte("mgscim_good"))
-	if w := a.call(http.MethodPut, edge.RelayPrefix+"join.acme.org/prod/bundle", a.bundle(1, func(bd *edgev1.Bundle) {
+	if w := a.call(http.MethodPut, edge.RelayPrefix+"join.example.org/prod/bundle", a.bundle(1, func(bd *edgev1.Bundle) {
 		bd.ScimTokenHashes = [][]byte{sum[:]}
 	}), a.node, "prod"); w.Code != http.StatusNoContent {
 		t.Fatal(w.Code)
@@ -176,7 +176,7 @@ func TestReplicasScimPlaces(t *testing.T) {
 	// The node polls B all the time.
 	go func() {
 		for ctx.Err() == nil {
-			b.call(http.MethodPost, edge.RelayPrefix+"join.acme.org/prod/poll", nil, b.node, "prod")
+			b.call(http.MethodPost, edge.RelayPrefix+"join.example.org/prod/poll", nil, b.node, "prod")
 		}
 	}()
 	time.Sleep(200 * time.Millisecond)
@@ -184,7 +184,7 @@ func TestReplicasScimPlaces(t *testing.T) {
 		out := make(chan int, 1)
 		go func() {
 			r := httptest.NewRequestWithContext(ctx, http.MethodGet, path, nil)
-			r.Host = "join.acme.org"
+			r.Host = "join.example.org"
 			if token != "" {
 				r.Header.Set("Authorization", "Bearer "+token)
 			}
@@ -210,7 +210,7 @@ func TestReplicasScimPlaces(t *testing.T) {
 // peer key do not match), and a call without the key is refused.
 func TestPeerKey(t *testing.T) {
 	a, b := replicas(t, strings.Repeat("x", 32))
-	put := edge.RelayPrefix + "join.acme.org/prod/bundle"
+	put := edge.RelayPrefix + "join.example.org/prod/bundle"
 	if w := a.call(http.MethodPut, put, a.bundle(1, nil), a.node, "prod"); w.Code != http.StatusNoContent {
 		t.Fatalf("publish at A: %d", w.Code)
 	}
@@ -244,7 +244,7 @@ func TestReadyz(t *testing.T) {
 	if w := b.get("/readyz"); w.Code != http.StatusServiceUnavailable {
 		t.Fatalf("B before a bundle: %d", w.Code)
 	}
-	put := edge.RelayPrefix + "join.acme.org/prod/bundle"
+	put := edge.RelayPrefix + "join.example.org/prod/bundle"
 	if w := a.call(http.MethodPut, put, a.bundle(1, nil), a.node, "prod"); w.Code != http.StatusNoContent {
 		t.Fatalf("publish at A: %d %s", w.Code, w.Body)
 	}
@@ -273,10 +273,10 @@ func TestReadyz(t *testing.T) {
 // bundle, not after the first one.
 func TestReadyzAllNetworks(t *testing.T) {
 	a, b := replicasWith(t, "", nil, func(c *edge.Config) {
-		c.Networks = append(c.Networks, edge.Attachment{Host: "join.acme.org", Network: "other",
+		c.Networks = append(c.Networks, edge.Attachment{Host: "join.example.org", Network: "other",
 			Fingerprint: strings.Repeat("ab", 32)})
 	})
-	put := edge.RelayPrefix + "join.acme.org/prod/bundle"
+	put := edge.RelayPrefix + "join.example.org/prod/bundle"
 	if w := a.call(http.MethodPut, put, a.bundle(1, nil), a.node, "prod"); w.Code != http.StatusNoContent {
 		t.Fatalf("publish at A: %d %s", w.Code, w.Body)
 	}

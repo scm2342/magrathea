@@ -221,7 +221,7 @@ func TestOidcEnroll(t *testing.T) {
 		return a.JoinWith(ctx, desc, name, "linux", func(c agent.Confirmation) bool { return c.Idp == "corp" },
 			&agent.OidcJoin{Flow: flow})
 	}
-	idp.Subject, idp.Claims = "sub-dave", map[string]any{"preferred_username": "Dave.Smith@acme.org", "groups": []string{"eng"}}
+	idp.Subject, idp.Claims = "sub-dave", map[string]any{"preferred_username": "Dave.Smith@example.org", "groups": []string{"eng"}}
 	if _, err := join("dave-laptop", oidcflow.Options{Open: browser(t)}); err == nil || !strings.Contains(err.Error(), "no identity rules") {
 		t.Fatalf("without identity rules: %v", err)
 	}

@@ -166,7 +166,7 @@ func joinMain(fs *flag.FlagSet, x cmdIO) func() int {
 			text = fdText
 		}
 		if _, ferr := os.Stat(text); (*joinFD > 2 || ferr != nil) && agent.IsDomain(text) {
-			// The discovery by domain (release 0.22, plan 32 §5.1): acme.org or acme.org/<network>.
+			// The discovery by domain (release 0.22, plan 32 §5.1): example.org or example.org/<network>.
 			en, err := agent.Discover(context.Background(), nil, text)
 			if err != nil {
 				fmt.Fprintf(stderr, "magrathea join: %v\n", err)

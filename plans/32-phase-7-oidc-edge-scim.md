@@ -476,17 +476,17 @@ fault in one instance does not go to another organization. A Kubernetes operator
 organization is IDEA-0005.
 
 - Three objects: the hosts of the edge, the networks, and the attachments (host, network name). A host can have more
-  than one network. A network can be on more than one host (for example `join.acme.org` and `magrathea.acme.org`,
+  than one network. A network can be on more than one host (for example `join.example.org` and `magrathea.example.org`,
   §5.1). Each host has its own TLS certificate (§8.1).
-- The network is always in the path: `https://join.acme.org/n/prod/oidc/callback`,
-  `https://join.acme.org/n/prod/scim/v2/…`. A host with one network uses the same paths. Thus a second network changes
-  no URL (the redirect URIs and the SCIM URLs are registered at the IdP, and a change there is expensive).
-- The edge operator adds an attachment: `magrathea edge network add -host join.acme.org -name prod -fingerprint <fp>`
+- The network is always in the path: `https://join.example.org/n/prod/oidc/callback`,
+  `https://join.example.org/n/prod/scim/v2/…`. A host with one network uses the same paths. Thus a second network
+  changes no URL (the redirect URIs and the SCIM URLs are registered at the IdP, and a change there is expensive).
+- The edge operator adds an attachment: `magrathea edge network add -host join.example.org -name prod -fingerprint <fp>`
   (or the Helm values). The network admin attaches the network: `magrathea admin edge attach
-  https://join.acme.org/n/prod` (a change set with the risk class high). Both must agree; the nodes then publish and
+  https://join.example.org/n/prod` (a change set with the risk class high). Both must agree; the nodes then publish and
   poll.
 - The discovery document of a host lists only the networks that opt in (question 200): the attachment has the flag
-  `listed` (default off). A network that is not listed is reachable by its name (`magrathea join acme.org/ops`) or
+  `listed` (default off). A network that is not listed is reachable by its name (`magrathea join example.org/ops`) or
   by a descriptor. Thus the names of the networks of an organization are not public by default. A name is not a
   secret: the access control is the enrollment.
 - One origin for all networks of a host: the edge serves only its own pages (from the binary). A network supplies
@@ -505,33 +505,33 @@ organization is IDEA-0005.
 
 ### 5.1 Discovery
 
-The user enters `acme.org` in the client (the app, `magrathea join acme.org`, the GUI). The client (question 186):
+The user enters `example.org` in the client (the app, `magrathea join example.org`, the GUI). The client (question 186):
 
-1. downloads `https://acme.org/.well-known/magrathea`. The web server of the organization can serve the file, or
+1. downloads `https://example.org/.well-known/magrathea`. The web server of the organization can serve the file, or
    redirect to the edge (only to HTTPS; at most 3 redirects). If not found:
-   `https://magrathea.acme.org/.well-known/magrathea` (a convention: a CNAME to the edge). No discovery through DNS
+   `https://magrathea.example.org/.well-known/magrathea` (a convention: a CNAME to the edge). No discovery through DNS
    alone (no DNSSEC in most networks: weaker than the web PKI).
 2. checks the descriptor: the signed manifest chain (question 63). With a known fingerprint (from a QR code, a file,
    MDM), the chain must start at it. Without one: trust on first use through the web PKI; the confirmation screen
    says "not verified – compare the fingerprint `XXXX-XXXX` with your IT".
 3. shows the confirmation screen (plan 03: the organization, the endpoints, the effects such as DNS or an exit node)
    and the methods that the network offers: `oidc`, `request`, or both. With more than one listed network, the user
-   selects the network first. `magrathea join acme.org/prod` selects the network directly (also a network that is
+   selects the network first. `magrathea join example.org/prod` selects the network directly (also a network that is
    not listed).
 
 The descriptor (no token):
 
 ```json
 {
-  "v": 2, "kind": "discovery", "domain": "acme.org",
+  "v": 2, "kind": "discovery", "domain": "example.org",
   "networks": [{
     "network": "acme-prod", "display": "ACME Corp",
     "fingerprint": "sha256/…", "manifest_chain": ["…"],
-    "endpoints": ["https://lh1.acme.org:4242", "https://lh2.acme.org:4242"],
+    "endpoints": ["https://lh1.example.org:4242", "https://lh2.example.org:4242"],
     "pins": ["sha256/…"],
     "methods": ["oidc", "request"],
     "oidc": { "display": "ACME SSO" },
-    "edge": "https://join.acme.org/n/acme-prod",
+    "edge": "https://join.example.org/n/acme-prod",
     "sig": "…"
   }]
 }
@@ -564,7 +564,7 @@ who knows the domain can send a request (ADR-0027).
 1. The client makes its keys and calls `BeginOidcEnroll(public keys, proof of possession, device data, flow)` on a
    node (pinned connection). The node makes `state` (bound to the device keys), `nonce` and the PKCE verifier.
 2. The node answers with one of: the authorization URL with the redirect URI of the loopback of the agent (desktop,
-   Android Custom Tab) or of the edge (by default `https://join.acme.org/n/prod/oidc/callback`; Android App Links,
+   Android Custom Tab) or of the edge (by default `https://join.example.org/n/prod/oidc/callback`; Android App Links,
    browsers on other hosts); or a device grant: the user code, the verification URL and a QR code (TUI, CLI,
    headless).
 3. The user logs in at the IdP. The code comes back through the agent (loopback) or through the relay of the edge.
@@ -616,13 +616,13 @@ The onboarding flow is the same as §5.3.
 Question 203:
 
 - The invitation link without a token: for a network with OIDC, an invitation needs no secret:
-  `https://join.acme.org/n/prod/j`. The organization puts it into a mail, the intranet or a QR code. The landing
+  `https://join.example.org/n/prod/j`. The organization puts it into a mail, the intranet or a QR code. The landing
   page is the page of the join link (ADR-0019), with a descriptor without a token. It also works for a network that
   is not listed.
 - A phone with the app: the link opens the app (App Links), the app shows the confirmation screen (§5.1) and starts
   the OIDC login (§5.3). Without the app: the page shows the installation; then the user opens the same link again.
 - A desktop: no link can open the client (no custom URL scheme, ADR-0024). The page shows the command
-  `magrathea join acme.org/prod` and gives a join file without a token.
+  `magrathea join example.org/prod` and gives a join file without a token.
 - The link has no secret, so nobody can steal an access with it. It can be a pattern for phishing (a link to a
   network of an attacker with a similar name). The protection is the same as for each join: the client never enrolls
   automatically, and the confirmation screen shows the domain, the fingerprint and the effects.
@@ -708,7 +708,7 @@ Three kinds of rules. `grant` and `deny` are continuous: the server evaluates th
 
 ```
 # identity.mgrules
-idp corp issuer "https://login.acme.org" key sub login claims.preferred_username
+idp corp issuer "https://login.example.org" key sub login claims.preferred_username
 keep corp email: string, groups: list(string), department: string, amr: list(string)
 
 # deny: wins over all other rules
@@ -717,7 +717,7 @@ deny corp if '"blocked" in claims.groups'
 # grant: which groups a user has (the union of all rules that match)
 grant corp if '"eng" in claims.groups'                          give group:developers
 grant corp if '"ops" in claims.groups && "mfa" in claims.amr'   give group:ops approve
-grant corp if 'claims.email.endsWith("@contractors.acme.org")'  give group:contractors
+grant corp if 'claims.email.endsWith("@contractors.example.org")'  give group:contractors
 
 # grant: the groups directly from a claim (only groups that are IdP-managed, §7.5)
 grant corp give groups from 'claims.groups.filter(g, g.startsWith("vpn-"))'
@@ -855,7 +855,7 @@ one instance for each organization). A hosted edge by the Magrathea project is n
 ## 9. The other items of Phase 7
 
 - The signed manifest chain in `.well-known`: §5.1 (question 63).
-- Android passkeys: the RP ID is the host of the edge (`join.acme.org`); `assetlinks.json` from the edge; the server
+- Android passkeys: the RP ID is the host of the edge (`join.example.org`); `assetlinks.json` from the edge; the server
   makes the challenge and checks the assertion. The edge is then a trusted party for the passkeys: §4.2 (question
   198).
 - "Continue in app": the landing page `/j` on the edge; the spike for the intent URL first (plan 05).
@@ -1070,7 +1070,7 @@ each one commit (or a few), each new operation and command behind the feature ga
   poll of the credential nodes, the request IDs in the state (each one applied one time).
 - (c) OIDC through the edge: the HTTPS redirect URI (the client `web`), back-channel logout (the `jti` against a
   replay, `oidc.logout_effect`).
-- (d) The discovery by domain (`magrathea join acme.org[/network]`, the descriptor of §5.1) and the access request
+- (d) The discovery by domain (`magrathea join example.org[/network]`, the descriptor of §5.1) and the access request
   (§5.2).
 - (e) The hosting: the NixOS module, the unit in `contrib/` and `magrathea install`, the Helm chart, the TLS mode
   `acme`; the VM tests, the documentation, the status.
@@ -1133,9 +1133,9 @@ each one commit (or a few), each new operation and command behind the feature ga
 
 ### 12.4 Step (d): technical defaults (decided by the agent, 2026-11-30)
 
-- **The discovery** (§5.1): `magrathea join acme.org` (and `up`) reads `https://acme.org/.well-known/magrathea`
-  (HTTPS only, at most 3 redirects, at most 1 MiB), else `https://magrathea.acme.org/.well-known/magrathea`;
-  `acme.org/prod` reads `https://acme.org/n/prod/.well-known/magrathea`, else the same on `magrathea.acme.org`.
+- **The discovery** (§5.1): `magrathea join example.org` (and `up`) reads `https://example.org/.well-known/magrathea`
+  (HTTPS only, at most 3 redirects, at most 1 MiB), else `https://magrathea.example.org/.well-known/magrathea`;
+  `example.org/prod` reads `https://example.org/n/prod/.well-known/magrathea`, else the same on `magrathea.example.org`.
   With more than one listed network and no name, the command lists them and stops. The descriptor of the entry (without
   a token) then goes the normal way: the client verifies it against the manifest chain of the server nodes (the
   network fingerprint on the confirmation screen; `-fingerprint` for a check without a question).

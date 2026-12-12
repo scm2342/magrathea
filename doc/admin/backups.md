@@ -52,7 +52,7 @@ backup recipients age1…`) and at least one active target.
 magrathea admin backup target set spool -kind spool
 magrathea admin backup target set offsite -kind s3 -endpoint https://s3.eu-central-1.amazonaws.com \
     -region eu-central-1 -bucket acme-magrathea -prefix home/ -access-key AKIA… -secret-file s3-secret.txt -object-lock
-magrathea admin backup target set nas -kind webdav -endpoint https://nas.acme.org/backups/ -user magrathea \
+magrathea admin backup target set nas -kind webdav -endpoint https://nas.example.org/backups/ -user magrathea \
     -secret-file dav-password.txt -ca-file nas-ca.pem
 magrathea admin backup target remove nas
 ```
@@ -75,7 +75,7 @@ the file there and keeps the newest 7 files of the network. An external tool tak
 
 ```sh
 sudo usermod -aG magrathea-backup restic
-sudo -u restic restic -r sftp:backup@store.acme.org:/magrathea backup /var/lib/magrathea-backup
+sudo -u restic restic -r sftp:backup@store.example.org:/magrathea backup /var/lib/magrathea-backup
 ```
 
 `apt purge magrathea-server` keeps the folder.

@@ -51,13 +51,13 @@ func newFixtureWith(t *testing.T, edit func(*edge.Config)) *fixture {
 tls:
   mode: proxy
 hosts:
-  - name: join.acme.org
+  - name: join.example.org
 networks:
-  - host: join.acme.org
+  - host: join.example.org
     network: prod
     fingerprint: ` + hex.EncodeToString(n.Fingerprint) + `
     listed: true
-  - host: join.acme.org
+  - host: join.example.org
     network: dev
     fingerprint: ` + hex.EncodeToString(make([]byte, 32)) + `
 `))
@@ -80,7 +80,7 @@ networks:
 func (f *fixture) call(method, path string, body []byte, signer sign.Signer, network string) *httptest.ResponseRecorder {
 	f.t.Helper()
 	r := httptest.NewRequest(method, path, bytes.NewReader(body))
-	h, err := sign.SignRequest(signer, method, path, edge.RelayNode("join.acme.org", network), "", body, time.Now(), nil)
+	h, err := sign.SignRequest(signer, method, path, edge.RelayNode("join.example.org", network), "", body, time.Now(), nil)
 	if err != nil {
 		f.t.Fatal(err)
 	}
@@ -141,7 +141,7 @@ func (f *fixture) secondNode() sign.Signer {
 
 func (f *fixture) get(path string) *httptest.ResponseRecorder {
 	r := httptest.NewRequest(http.MethodGet, path, nil)
-	r.Host = "join.acme.org"
+	r.Host = "join.example.org"
 	w := httptest.NewRecorder()
 	f.public.ServeHTTP(w, r)
 	return w
@@ -151,12 +151,12 @@ func (f *fixture) get(path string) *httptest.ResponseRecorder {
 // lists only the listed networks; an older bundle is refused.
 func TestBundleAndDiscovery(t *testing.T) {
 	f := newFixture(t)
-	const put = edge.RelayPrefix + "join.acme.org/prod/bundle"
+	const put = edge.RelayPrefix + "join.example.org/prod/bundle"
 	other, _, _ := sign.GenerateEd25519()
 	if w := f.call(http.MethodPut, put, f.bundle(2, nil), other, "prod"); w.Code != http.StatusForbidden {
 		t.Errorf("a key that is not a node: %d", w.Code)
 	}
-	if w := f.call(http.MethodPut, edge.RelayPrefix+"join.acme.org/dev/bundle", f.bundle(2, nil), f.node, "dev"); w.Code != http.StatusBadRequest &&
+	if w := f.call(http.MethodPut, edge.RelayPrefix+"join.example.org/dev/bundle", f.bundle(2, nil), f.node, "dev"); w.Code != http.StatusBadRequest &&
 		w.Code != http.StatusForbidden {
 		t.Errorf("the bundle of prod for dev: %d", w.Code)
 	}
@@ -169,7 +169,7 @@ func TestBundleAndDiscovery(t *testing.T) {
 	w := f.get("/.well-known/magrathea")
 	var doc edge.Discovery
 	if err := json.Unmarshal(w.Body.Bytes(), &doc); err != nil || len(doc.Networks) != 1 || doc.Networks[0].Network != "prod" ||
-		doc.Networks[0].Edge != "https://join.acme.org/n/prod" || len(doc.Networks[0].ManifestChain) != 1 {
+		doc.Networks[0].Edge != "https://join.example.org/n/prod" || len(doc.Networks[0].ManifestChain) != 1 {
 		t.Fatalf("discovery: %s %v", w.Body, err)
 	}
 	if w := f.get("/n/dev/.well-known/magrathea"); w.Code != http.StatusNotFound {
@@ -182,7 +182,7 @@ func TestBundleAndDiscovery(t *testing.T) {
 	// Plan 40 §3.5: the landing page of the network shows the QR code of its own URL (an inline SVG, no script); the
 	// page /j of a join link (the token in the fragment) shows none.
 	if b := f.get("/n/prod/j").Body.String(); !strings.Contains(b, "<svg class=\"qr\"") ||
-		!strings.Contains(b, "https://join.acme.org/n/prod/j") {
+		!strings.Contains(b, "https://join.example.org/n/prod/j") {
 		t.Errorf("landing without the QR code of its URL:\n%s", b)
 	}
 	if b := f.get("/j").Body.String(); strings.Contains(b, "<svg") {
@@ -202,14 +202,14 @@ func TestBundleAndDiscovery(t *testing.T) {
 func TestRelay(t *testing.T) {
 	f := newFixture(t)
 	other := f.secondNode()
-	if w := f.call(http.MethodPut, edge.RelayPrefix+"join.acme.org/prod/bundle", f.bundle(1, nil), f.node, "prod"); w.Code != http.StatusNoContent {
+	if w := f.call(http.MethodPut, edge.RelayPrefix+"join.example.org/prod/bundle", f.bundle(1, nil), f.node, "prod"); w.Code != http.StatusNoContent {
 		t.Fatal(w.Code)
 	}
 	done := make(chan *httptest.ResponseRecorder, 1)
 	go func() { done <- f.get("/n/prod/oidc/callback?state=s&code=c") }()
 	var req *edgev1.RelayRequest
 	for i := 0; i < 50 && req == nil; i++ {
-		w := f.call(http.MethodPost, edge.RelayPrefix+"join.acme.org/prod/poll", nil, f.node, "prod")
+		w := f.call(http.MethodPost, edge.RelayPrefix+"join.example.org/prod/poll", nil, f.node, "prod")
 		resp := &edgev1.PollResponse{}
 		if w.Code != http.StatusOK || proto.Unmarshal(w.Body.Bytes(), resp) != nil {
 			t.Fatalf("poll: %d", w.Code)
@@ -223,10 +223,10 @@ func TestRelay(t *testing.T) {
 	}
 	ans, _ := proto.Marshal(&edgev1.RelayAnswer{Status: 200, ContentType: "text/html", Body: []byte("<p>ok</p>")})
 	// S-06: only the node that holds the lease of the request answers; the key of another node is refused.
-	if w := f.call(http.MethodPost, edge.RelayPrefix+"join.acme.org/prod/answer/"+req.GetId(), ans, other, "prod"); w.Code != http.StatusForbidden {
+	if w := f.call(http.MethodPost, edge.RelayPrefix+"join.example.org/prod/answer/"+req.GetId(), ans, other, "prod"); w.Code != http.StatusForbidden {
 		t.Errorf("an answer with another key: %d", w.Code)
 	}
-	if w := f.call(http.MethodPost, edge.RelayPrefix+"join.acme.org/prod/answer/"+req.GetId(), ans, f.node, "prod"); w.Code != http.StatusNoContent {
+	if w := f.call(http.MethodPost, edge.RelayPrefix+"join.example.org/prod/answer/"+req.GetId(), ans, f.node, "prod"); w.Code != http.StatusNoContent {
 		t.Fatalf("answer: %d", w.Code)
 	}
 	w := <-done
@@ -234,14 +234,14 @@ func TestRelay(t *testing.T) {
 	if w.Code != 200 || string(body) != "<p>ok</p>" || !strings.Contains(w.Header().Get("Content-Security-Policy"), "default-src 'none'") {
 		t.Errorf("the client got %d %q", w.Code, body)
 	}
-	if w := f.call(http.MethodPost, edge.RelayPrefix+"join.acme.org/prod/answer/"+req.GetId(), ans, f.node, "prod"); w.Code != http.StatusNotFound {
+	if w := f.call(http.MethodPost, edge.RelayPrefix+"join.example.org/prod/answer/"+req.GetId(), ans, f.node, "prod"); w.Code != http.StatusNotFound {
 		t.Errorf("a second answer: %d", w.Code)
 	}
 	// A redirect that is not HTTPS.
 	go func() { done <- f.get("/n/prod/oidc/callback?state=t") }()
 	req = nil
 	for i := 0; i < 50 && req == nil; i++ {
-		w := f.call(http.MethodPost, edge.RelayPrefix+"join.acme.org/prod/poll", nil, f.node, "prod")
+		w := f.call(http.MethodPost, edge.RelayPrefix+"join.example.org/prod/poll", nil, f.node, "prod")
 		resp := &edgev1.PollResponse{}
 		_ = proto.Unmarshal(w.Body.Bytes(), resp)
 		if len(resp.GetRequests()) > 0 {
@@ -249,7 +249,7 @@ func TestRelay(t *testing.T) {
 		}
 	}
 	ans, _ = proto.Marshal(&edgev1.RelayAnswer{Location: "http://evil.example.com/"})
-	f.call(http.MethodPost, edge.RelayPrefix+"join.acme.org/prod/answer/"+req.GetId(), ans, f.node, "prod")
+	f.call(http.MethodPost, edge.RelayPrefix+"join.example.org/prod/answer/"+req.GetId(), ans, f.node, "prod")
 	if w := <-done; w.Code != http.StatusBadGateway {
 		t.Errorf("a redirect to HTTP: %d", w.Code)
 	}
@@ -257,7 +257,7 @@ func TestRelay(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	r := httptest.NewRequestWithContext(ctx, http.MethodGet, "/n/prod/oidc/callback?state=late&code=c", nil)
-	r.Host = "join.acme.org"
+	r.Host = "join.example.org"
 	rec := httptest.NewRecorder()
 	f.public.ServeHTTP(rec, r)
 	if rec.Code != http.StatusServiceUnavailable {
@@ -267,7 +267,7 @@ func TestRelay(t *testing.T) {
 
 // TestACMEConfig (plan 32 §8.1, §12.5): the mode acme needs the terms and the state directory; the defaults.
 func TestACMEConfig(t *testing.T) {
-	base := "hosts:\n  - name: join.acme.org\ntls:\n  mode: acme\n"
+	base := "hosts:\n  - name: join.example.org\ntls:\n  mode: acme\n"
 	if _, err := edge.ParseConfig([]byte(base + "  acme:\n    state_dir: /var/lib/x\n")); err == nil ||
 		!strings.Contains(err.Error(), "accept_terms") {
 		t.Errorf("without the terms: %v", err)
@@ -289,14 +289,14 @@ func TestACMEConfig(t *testing.T) {
 func TestScimRelay(t *testing.T) {
 	f := newFixture(t)
 	sum := sha256.Sum256([]byte("mgscim_good"))
-	if w := f.call(http.MethodPut, edge.RelayPrefix+"join.acme.org/prod/bundle", f.bundle(1, func(b *edgev1.Bundle) {
+	if w := f.call(http.MethodPut, edge.RelayPrefix+"join.example.org/prod/bundle", f.bundle(1, func(b *edgev1.Bundle) {
 		b.ScimTokenHashes = [][]byte{sum[:]}
 	}), f.node, "prod"); w.Code != http.StatusNoContent {
 		t.Fatal(w.Code)
 	}
 	scim := func(method, path, token string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(method, path, strings.NewReader(`{"active":false}`))
-		r.Host = "join.acme.org"
+		r.Host = "join.example.org"
 		if token != "" {
 			r.Header.Set("Authorization", "Bearer "+token)
 		}
@@ -316,7 +316,7 @@ func TestScimRelay(t *testing.T) {
 	go func() { done <- scim(http.MethodPatch, "/n/prod/scim/v2/Users/usr_1", "mgscim_good") }()
 	var req *edgev1.RelayRequest
 	for i := 0; i < 50 && req == nil; i++ {
-		w := f.call(http.MethodPost, edge.RelayPrefix+"join.acme.org/prod/poll", nil, f.node, "prod")
+		w := f.call(http.MethodPost, edge.RelayPrefix+"join.example.org/prod/poll", nil, f.node, "prod")
 		resp := &edgev1.PollResponse{}
 		_ = proto.Unmarshal(w.Body.Bytes(), resp)
 		if len(resp.GetRequests()) > 0 {
@@ -329,7 +329,7 @@ func TestScimRelay(t *testing.T) {
 		t.Fatalf("the polled request: %v", req)
 	}
 	ans, _ := proto.Marshal(&edgev1.RelayAnswer{Status: 200, ContentType: "application/scim+json", Body: []byte(`{}`)})
-	f.call(http.MethodPost, edge.RelayPrefix+"join.acme.org/prod/answer/"+req.GetId(), ans, f.node, "prod")
+	f.call(http.MethodPost, edge.RelayPrefix+"join.example.org/prod/answer/"+req.GetId(), ans, f.node, "prod")
 	if w := <-done; w.Code != 200 || !strings.HasPrefix(w.Header().Get("Content-Type"), "application/scim+json") {
 		t.Errorf("the answer: %d %s", w.Code, w.Header().Get("Content-Type"))
 	}
@@ -341,7 +341,7 @@ func TestScimRelay(t *testing.T) {
 func TestQueueQuota(t *testing.T) {
 	f := newFixtureWith(t, func(c *edge.Config) { c.Limits.Waiting, c.Limits.Rate, c.Limits.Burst = 4, 1000, 1000 })
 	sum := sha256.Sum256([]byte("mgscim_good"))
-	if w := f.call(http.MethodPut, edge.RelayPrefix+"join.acme.org/prod/bundle", f.bundle(1, func(b *edgev1.Bundle) {
+	if w := f.call(http.MethodPut, edge.RelayPrefix+"join.example.org/prod/bundle", f.bundle(1, func(b *edgev1.Bundle) {
 		b.ScimTokenHashes = [][]byte{sum[:]}
 	}), f.node, "prod"); w.Code != http.StatusNoContent {
 		t.Fatal(w.Code)
@@ -352,7 +352,7 @@ func TestQueueQuota(t *testing.T) {
 		out := make(chan int, 1)
 		go func() {
 			r := httptest.NewRequestWithContext(ctx, method, path, strings.NewReader("{}"))
-			r.Host = "join.acme.org"
+			r.Host = "join.example.org"
 			if token != "" {
 				r.Header.Set("Authorization", "Bearer "+token)
 			}
@@ -373,7 +373,7 @@ func TestQueueQuota(t *testing.T) {
 	scim := get(ctx, http.MethodGet, "/n/prod/scim/v2/Users", "mgscim_good")
 	var req *edgev1.RelayRequest
 	for i := 0; i < 50 && req == nil; i++ {
-		w := f.call(http.MethodPost, edge.RelayPrefix+"join.acme.org/prod/poll", nil, f.node, "prod")
+		w := f.call(http.MethodPost, edge.RelayPrefix+"join.example.org/prod/poll", nil, f.node, "prod")
 		resp := &edgev1.PollResponse{}
 		_ = proto.Unmarshal(w.Body.Bytes(), resp)
 		for _, r := range resp.GetRequests() {
@@ -386,7 +386,7 @@ func TestQueueQuota(t *testing.T) {
 		t.Fatal("the SCIM request did not get a place")
 	}
 	ans, _ := proto.Marshal(&edgev1.RelayAnswer{Status: 200, ContentType: "application/scim+json", Body: []byte(`{}`)})
-	f.call(http.MethodPost, edge.RelayPrefix+"join.acme.org/prod/answer/"+req.GetId(), ans, f.node, "prod")
+	f.call(http.MethodPost, edge.RelayPrefix+"join.example.org/prod/answer/"+req.GetId(), ans, f.node, "prod")
 	if code := <-scim; code != http.StatusOK {
 		t.Errorf("the SCIM request: %d", code)
 	}
@@ -402,8 +402,8 @@ func TestQueueQuota(t *testing.T) {
 	h := g.e.Handler()
 	limited := false
 	for range 10 {
-		r := httptest.NewRequest(http.MethodPost, edge.RelayPrefix+"join.acme.org/prod/poll", nil)
-		r.Host = "join.acme.org"
+		r := httptest.NewRequest(http.MethodPost, edge.RelayPrefix+"join.example.org/prod/poll", nil)
+		r.Host = "join.example.org"
 		w := httptest.NewRecorder()
 		h.ServeHTTP(w, r)
 		limited = limited || w.Code == http.StatusTooManyRequests
@@ -419,9 +419,9 @@ func TestHSTS(t *testing.T) {
 	f := newFixture(t)
 	for _, tlsOn := range []bool{true, false} {
 		r := httptest.NewRequest(http.MethodGet, "/j", nil)
-		r.Host = "join.acme.org"
+		r.Host = "join.example.org"
 		if tlsOn {
-			r.TLS = &tls.ConnectionState{ServerName: "join.acme.org"}
+			r.TLS = &tls.ConnectionState{ServerName: "join.example.org"}
 		} else {
 			r.TLS = nil
 		}
@@ -460,21 +460,21 @@ func TestCredentialNodesOnly(t *testing.T) {
 			t.Fatal(err)
 		}
 		f.manifests = append(f.manifests, s)
-		if w := f.call(http.MethodPut, edge.RelayPrefix+"join.acme.org/prod/bundle", f.bundle(1, nil), f.node, "prod"); w.Code != http.StatusNoContent {
+		if w := f.call(http.MethodPut, edge.RelayPrefix+"join.example.org/prod/bundle", f.bundle(1, nil), f.node, "prod"); w.Code != http.StatusNoContent {
 			t.Fatalf("roles %v: the bundle of the credential node: %d %s", roles, w.Code, w.Body)
 		}
 		// The second node: an answer to an unknown request (404 when accepted; 403 when the node is refused).
 		want := map[bool]int{false: http.StatusNotFound, true: http.StatusForbidden}[roles]
 		ans, _ := proto.Marshal(&edgev1.RelayAnswer{Status: 200})
-		if w := f.call(http.MethodPost, edge.RelayPrefix+"join.acme.org/prod/answer/nope", ans, other, "prod"); w.Code != want {
+		if w := f.call(http.MethodPost, edge.RelayPrefix+"join.example.org/prod/answer/nope", ans, other, "prod"); w.Code != want {
 			t.Errorf("roles %v: an answer of a node that is not a credential node: %d, want %d", roles, w.Code, want)
 		}
 		if roles {
-			if w := f.call(http.MethodPost, edge.RelayPrefix+"join.acme.org/prod/poll", nil, other, "prod"); w.Code != http.StatusForbidden {
+			if w := f.call(http.MethodPost, edge.RelayPrefix+"join.example.org/prod/poll", nil, other, "prod"); w.Code != http.StatusForbidden {
 				t.Errorf("a poll of a node that is not a credential node: %d", w.Code)
 			}
 			b := f.bundle(2, func(b *edgev1.Bundle) { b.IssuerNodeId = "nod_other" })
-			if w := f.call(http.MethodPut, edge.RelayPrefix+"join.acme.org/prod/bundle", b, other, "prod"); w.Code != http.StatusForbidden {
+			if w := f.call(http.MethodPut, edge.RelayPrefix+"join.example.org/prod/bundle", b, other, "prod"); w.Code != http.StatusForbidden {
 				t.Errorf("a bundle of a node that is not a credential node: %d", w.Code)
 			}
 		}
@@ -486,16 +486,16 @@ func TestCredentialNodesOnly(t *testing.T) {
 // SCIM sync of 45 requests got HTTP 429 for the answers of the node, and the answers were lost).
 func TestRelayLimitOnlyFailures(t *testing.T) {
 	g := newFixtureWith(t, func(c *edge.Config) { c.Limits.Rate, c.Limits.Burst = 1, 3 })
-	if w := g.call(http.MethodPut, edge.RelayPrefix+"join.acme.org/prod/bundle", g.bundle(1, nil), g.node, "prod"); w.Code != http.StatusNoContent {
+	if w := g.call(http.MethodPut, edge.RelayPrefix+"join.example.org/prod/bundle", g.bundle(1, nil), g.node, "prod"); w.Code != http.StatusNoContent {
 		t.Fatal(w.Code)
 	}
 	h := g.e.Handler()
 	ans, _ := proto.Marshal(&edgev1.RelayAnswer{Status: 200})
 	for i := range 20 {
-		path := edge.RelayPrefix + fmt.Sprintf("join.acme.org/prod/answer/unknown%d", i)
+		path := edge.RelayPrefix + fmt.Sprintf("join.example.org/prod/answer/unknown%d", i)
 		r := httptest.NewRequest(http.MethodPost, path, bytes.NewReader(ans))
-		r.Host = "join.acme.org"
-		sig, err := sign.SignRequest(g.node, http.MethodPost, path, edge.RelayNode("join.acme.org", "prod"), "", ans, time.Now(), nil)
+		r.Host = "join.example.org"
+		sig, err := sign.SignRequest(g.node, http.MethodPost, path, edge.RelayNode("join.example.org", "prod"), "", ans, time.Now(), nil)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -513,7 +513,7 @@ func TestRelayLimitOnlyFailures(t *testing.T) {
 func TestQueueLogoutQuota(t *testing.T) {
 	f := newFixtureWith(t, func(c *edge.Config) { c.Limits.Waiting, c.Limits.Rate, c.Limits.Burst = 4, 1000, 1000 })
 	sum := sha256.Sum256([]byte("mgscim_good"))
-	if w := f.call(http.MethodPut, edge.RelayPrefix+"join.acme.org/prod/bundle", f.bundle(1, func(b *edgev1.Bundle) {
+	if w := f.call(http.MethodPut, edge.RelayPrefix+"join.example.org/prod/bundle", f.bundle(1, func(b *edgev1.Bundle) {
 		b.ScimTokenHashes = [][]byte{sum[:]}
 	}), f.node, "prod"); w.Code != http.StatusNoContent {
 		t.Fatal(w.Code)
@@ -524,7 +524,7 @@ func TestQueueLogoutQuota(t *testing.T) {
 		out := make(chan int, 1)
 		go func() {
 			r := httptest.NewRequestWithContext(ctx, method, path, strings.NewReader("logout_token=junk"))
-			r.Host = "join.acme.org"
+			r.Host = "join.example.org"
 			r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 			if token != "" {
 				r.Header.Set("Authorization", "Bearer "+token)

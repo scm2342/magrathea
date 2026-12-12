@@ -256,7 +256,7 @@ func TestInvitationsPage(t *testing.T) {
 	e.f.session = true
 	e.f.idps = []*apiv1.Idp{{Name: "corp"}}
 	body := e.req("GET", "/invitations", nil, nil).Body.String()
-	for _, want := range []string{"Invitations", "https://join.acme.org/n/home/j", "Log in with corp", `<svg class="qr"`, "Not a secret",
+	for _, want := range []string{"Invitations", "https://join.example.org/n/home/j", "Log in with corp", `<svg class="qr"`, "Not a secret",
 		"Make the invitation"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the page has no %q", want)

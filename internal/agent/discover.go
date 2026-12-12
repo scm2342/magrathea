@@ -1,6 +1,6 @@
 package agent
 
-// The discovery by domain (release 0.22, plan 32 §5.1): `magrathea join acme.org[/network]` reads the discovery
+// The discovery by domain (release 0.22, plan 32 §5.1): `magrathea join example.org[/network]` reads the discovery
 // document of the organization and takes the descriptor (without a token) of the network. The descriptor is verified
 // afterwards as each descriptor: against the manifest chain of the server nodes, with the fingerprint on the
 // confirmation screen.
@@ -28,7 +28,7 @@ type DiscoveryEntry struct {
 
 var domainArg = regexp.MustCompile(`^([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}(/[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)?$`)
 
-// IsDomain reports whether a join argument is a domain with an optional network (acme.org, acme.org/prod).
+// IsDomain reports whether a join argument is a domain with an optional network (example.org, example.org/prod).
 func IsDomain(arg string) bool { return domainArg.MatchString(strings.ToLower(arg)) }
 
 // ErrManyNetworks: the domain lists more than one network; the caller names one.

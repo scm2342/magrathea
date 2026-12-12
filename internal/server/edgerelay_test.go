@@ -51,18 +51,18 @@ func TestEdgeRelay(t *testing.T) {
 	ts := httptest.NewTLSServer(relay)
 	defer ts.Close()
 	spki := sha256.Sum256(ts.Certificate().RawSubjectPublicKeyInfo)
-	if res := e.changeSet(owner, op(&raftv1.SetEdgeAttachment{PublicUrl: "https://join.acme.org/n/home",
+	if res := e.changeSet(owner, op(&raftv1.SetEdgeAttachment{PublicUrl: "https://join.example.org/n/home",
 		RelayUrl: ts.URL, Spki: spki[:]})); res.Rejected() {
 		t.Fatal(res.Reason)
 	}
-	if res := e.changeSet(owner, op(&raftv1.SetEdgeAttachment{PublicUrl: "http://join.acme.org/n/home"})); !res.Rejected() {
+	if res := e.changeSet(owner, op(&raftv1.SetEdgeAttachment{PublicUrl: "http://join.example.org/n/home"})); !res.Rejected() {
 		t.Error("an attachment over HTTP")
 	}
 	e.srv.reconcileEdges(ctx)
 	public := ed.PublicHandler()
 	get := func(path string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(http.MethodGet, path, nil)
-		r.Host = "join.acme.org"
+		r.Host = "join.example.org"
 		w := httptest.NewRecorder()
 		public.ServeHTTP(w, r)
 		return w
@@ -83,7 +83,7 @@ func TestEdgeRelay(t *testing.T) {
 		t.Errorf("the relay: %d %s", w.Code, w.Body)
 	}
 	// The detach stops the relay.
-	if res := e.changeSet(owner, op(&raftv1.SetEdgeAttachment{PublicUrl: "https://join.acme.org/n/home", Remove: true})); res.Rejected() {
+	if res := e.changeSet(owner, op(&raftv1.SetEdgeAttachment{PublicUrl: "https://join.example.org/n/home", Remove: true})); res.Rejected() {
 		t.Fatal(res.Reason)
 	}
 	e.srv.reconcileEdges(ctx)
@@ -100,9 +100,9 @@ func edgeConfig(fp string) (*edge.Config, error) {
 tls:
   mode: proxy
 hosts:
-  - name: join.acme.org
+  - name: join.example.org
 networks:
-  - host: join.acme.org
+  - host: join.example.org
     network: home
     fingerprint: ` + fp + `
 limits:
@@ -145,14 +145,14 @@ func TestEdgeOidc(t *testing.T) {
 	if res := e.changeSet(owner, op(&raftv1.PutIdp{Id: idp, Name: "corp", Issuer: ip.Issuer, InsecureHttp: true, KeyClaim: "sub",
 		LoginClaim: "preferred_username", Coupling: "account", Clients: []*raftv1.IdpClient{{Kind: "web", ClientId: "mg",
 			Auth: "none"}}}), op(&raftv1.SetIdentityRules{Text: "enroll corp mode auto\n"}),
-		op(&raftv1.SetEdgeAttachment{PublicUrl: "https://join.acme.org/n/home", RelayUrl: ts.URL, Spki: spki[:]})); res.Rejected() {
+		op(&raftv1.SetEdgeAttachment{PublicUrl: "https://join.example.org/n/home", RelayUrl: ts.URL, Spki: spki[:]})); res.Rejected() {
 		t.Fatal(res.Reason)
 	}
 	e.srv.reconcileEdges(ctx)
 	public := ed.PublicHandler()
 	browse := func(method, target string, body string) *httptest.ResponseRecorder {
 		r := httptest.NewRequest(method, target, strings.NewReader(body))
-		r.Host = "join.acme.org"
+		r.Host = "join.example.org"
 		if body != "" {
 			r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
 		}
@@ -191,7 +191,7 @@ func TestEdgeOidc(t *testing.T) {
 	}
 	resp.Body.Close()
 	loc, err := url.Parse(resp.Header.Get("Location"))
-	if err != nil || loc.Host != "join.acme.org" || loc.Path != "/n/home/oidc/callback" {
+	if err != nil || loc.Host != "join.example.org" || loc.Path != "/n/home/oidc/callback" {
 		t.Fatalf("the redirect: %v %v", resp.Header.Get("Location"), err)
 	}
 	if w := browse(http.MethodGet, loc.RequestURI(), ""); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "continues on your device") {

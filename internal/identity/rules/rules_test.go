@@ -15,7 +15,7 @@ keep corp email: string, groups: list(string), department: string, amr: list(str
 deny corp if '"blocked" in claims.groups'
 grant corp if '"eng" in claims.groups'                          give group:developers
 grant corp if '"ops" in claims.groups && "mfa" in claims.amr'   give group:ops approve
-grant corp if 'claims.email.endsWith("@contractors.acme.org")'  give group:contractors
+grant corp if 'claims.email.endsWith("@contractors.example.org")'  give group:contractors
 grant corp give groups from 'claims.groups.filter(g, g.startsWith("vpn-"))'
 enroll corp if 'claims.department == "finance"'  mode auto-restricted
 enroll corp if '"eng" in claims.groups'          mode auto
@@ -47,7 +47,7 @@ func TestRules(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	claims, warn := Keep(r, "corp", map[string]any{"email": "a@acme.org", "department": "finance",
+	claims, warn := Keep(r, "corp", map[string]any{"email": "a@example.org", "department": "finance",
 		"groups": []any{"vpn-b", "eng", "ops", "vpn-a", "vpn-b"}, "amr": []any{"mfa"}, "other": "dropped", "age": 3})
 	if len(warn) != 0 || len(claims) != 4 {
 		t.Fatalf("kept %v, warnings %v", claims, warn)
@@ -59,7 +59,7 @@ func TestRules(t *testing.T) {
 		t.Errorf("result %+v", res)
 	}
 	// Without the claim groups: the deny rule has an error and denies; the grants on groups do not match.
-	claims, _ = Keep(r, "corp", map[string]any{"email": "x@contractors.acme.org", "department": "it"})
+	claims, _ = Keep(r, "corp", map[string]any{"email": "x@contractors.example.org", "department": "it"})
 	res = c.Evaluate("corp", claims, User{}, 0)
 	if !res.Denied || len(res.Errors) < 2 || strings.Join(res.Groups, ",") != "contractors" {
 		t.Errorf("a missing claim: %+v", res)

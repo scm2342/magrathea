@@ -420,7 +420,7 @@ The fixes of two external AI-made security assessments of 2026-12-01 (not an ind
 
 - OIDC: identity providers, identity rules in CEL, the liveness.
 - The edge, the optional public component ([the edge](doc/admin/edge.md)): the discovery by domain
-  (`magrathea join acme.org`), access requests without a token, the OIDC redirect through the edge, back-channel
+  (`magrathea join example.org`), access requests without a token, the OIDC redirect through the edge, back-channel
   logout and ACME.
 - Tested in VM tests with Keycloak, with Pebble as the ACME CA and with a SCIM client; not tested: a real Entra ID or
   Okta tenant, and the OIDC redirect through the edge.

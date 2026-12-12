@@ -20,15 +20,15 @@ func TestEdgeAttachment(t *testing.T) {
 		op   *raftv1.SetEdgeAttachment
 		want string
 	}{
-		{&raftv1.SetEdgeAttachment{PublicUrl: "http://join.acme.org/n/prod"}, "public URL"},
-		{&raftv1.SetEdgeAttachment{PublicUrl: "https://join.acme.org/prod"}, "public URL"},
-		{&raftv1.SetEdgeAttachment{PublicUrl: "https://join.acme.org/n/prod", RelayUrl: "https://relay/x"}, "relay URL"},
-		{&raftv1.SetEdgeAttachment{PublicUrl: "https://join.acme.org/n/prod", Spki: []byte{1}}, "32 bytes"},
-		{&raftv1.SetEdgeAttachment{PublicUrl: "https://join.acme.org/n/prod", Remove: true}, "does not exist"},
+		{&raftv1.SetEdgeAttachment{PublicUrl: "http://join.example.org/n/prod"}, "public URL"},
+		{&raftv1.SetEdgeAttachment{PublicUrl: "https://join.example.org/prod"}, "public URL"},
+		{&raftv1.SetEdgeAttachment{PublicUrl: "https://join.example.org/n/prod", RelayUrl: "https://relay/x"}, "relay URL"},
+		{&raftv1.SetEdgeAttachment{PublicUrl: "https://join.example.org/n/prod", Spki: []byte{1}}, "32 bytes"},
+		{&raftv1.SetEdgeAttachment{PublicUrl: "https://join.example.org/n/prod", Remove: true}, "does not exist"},
 	} {
 		wantReject(t, n.apply(refused(c.op)), c.want)
 	}
-	op := &raftv1.SetEdgeAttachment{PublicUrl: "https://join.acme.org/apps/n/prod", RelayUrl: "https://10.0.0.5:8443"}
+	op := &raftv1.SetEdgeAttachment{PublicUrl: "https://join.example.org/apps/n/prod", RelayUrl: "https://10.0.0.5:8443"}
 	if r := (&changeSet{}).operationsRisk(ops(op)); r != RiskHigh {
 		t.Errorf("risk %v", r)
 	}

@@ -23,18 +23,18 @@ tls:
   acme:                  # only the mode acme
     directory: https://acme-v02.api.letsencrypt.org/directory   # the default
     accept_terms: true   # necessary: you accept the terms of the CA
-    email: admin@acme.org                # optional: the contact of the ACME account
+    email: admin@example.org             # optional: the contact of the ACME account
     state_dir: /var/lib/magrathea-edge/acme   # necessary: the account key and the certificates (0700)
     http_listen: ":80"   # HTTP-01 and the redirect to HTTPS; "off": none (then only TLS-ALPN-01 on :443)
 listen: ":443"           # default :443 (files, acme), :80 (proxy)
 relay_listen: ""         # optional: a separate listener of the relay API /edge/v1/… (recommended: only the nodes reach it)
 hosts:
-  - name: join.acme.org
-    cert_file: /var/lib/acme/join.acme.org/fullchain.pem
-    key_file: /var/lib/acme/join.acme.org/key.pem
+  - name: join.example.org
+    cert_file: /var/lib/acme/join.example.org/fullchain.pem
+    key_file: /var/lib/acme/join.example.org/key.pem
     prefix: ""           # optional: a path prefix of all endpoints except /.well-known/…
 networks:
-  - host: join.acme.org
+  - host: join.example.org
     network: prod        # the name in the paths: /n/prod/…
     fingerprint: 033bc0c0…   # the network fingerprint (magrathea admin node list): the trust anchor of the bundles
     listed: true         # in /.well-known/magrathea of the host (default false: only /n/prod/.well-known/magrathea)
@@ -86,9 +86,9 @@ services.magrathea.edge = {
   openFirewall = true;          # the TCP ports 443 and 80
   settings = {
     tls.mode = "acme";
-    tls.acme = { accept_terms = true; email = "admin@acme.org"; state_dir = "/var/lib/magrathea-edge/acme"; };
-    hosts = [ { name = "join.acme.org"; } ];
-    networks = [ { host = "join.acme.org"; network = "prod"; fingerprint = "033bc0c0…"; listed = true; } ];
+    tls.acme = { accept_terms = true; email = "admin@example.org"; state_dir = "/var/lib/magrathea-edge/acme"; };
+    hosts = [ { name = "join.example.org"; } ];
+    networks = [ { host = "join.example.org"; network = "prod"; fingerprint = "033bc0c0…"; listed = true; } ];
   };
 };
 ```
@@ -138,7 +138,7 @@ replica by default (`replicaCount`; more replicas: see below), in the mode `prox
 
 ```sh
 helm install edge contrib/helm/magrathea-edge \
-  --set image.repository=registry.acme.org/magrathea-edge \
+  --set image.repository=registry.example.org/magrathea-edge \
   -f values.yaml     # config.hosts, config.networks, config.proxy.trusted, ingress (see values.yaml of the chart)
 ```
 
@@ -212,10 +212,10 @@ Both sides must agree: the operator of the edge adds the network to its configur
 fingerprint), and an owner or admin of the network attaches it (high):
 
 ```sh
-magrathea admin edge attach https://join.acme.org/n/prod                       # the web PKI checks the TLS key
-magrathea admin edge attach -relay https://10.0.0.5:8443 -spki 5f3a… https://join.acme.org/n/prod
+magrathea admin edge attach https://join.example.org/n/prod                       # the web PKI checks the TLS key
+magrathea admin edge attach -relay https://10.0.0.5:8443 -spki 5f3a… https://join.example.org/n/prod
 magrathea admin edge list
-magrathea admin edge detach https://join.acme.org/n/prod
+magrathea admin edge detach https://join.example.org/n/prod
 ```
 
 - The public URL is `https://<host>[<prefix>]/n/<network>`; the relay URL (`-relay`) is `https://<host>[:<port>]`

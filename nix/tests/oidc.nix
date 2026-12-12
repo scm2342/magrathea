@@ -14,7 +14,7 @@ let
     users = [
       {
         username = "dave";
-        email = "dave@acme.org";
+        email = "dave@example.org";
         firstName = "Dave";
         lastName = "D";
         enabled = true;

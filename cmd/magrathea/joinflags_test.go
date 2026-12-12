@@ -43,7 +43,7 @@ func TestJoinFingerprint(t *testing.T) {
 // TestJoinStdin (S-19, release 0.26): without an argument, magrathea join reads the join text from stdin (one
 // line, at most 64 KiB); -yes without -fingerprint gives a warning.
 func TestJoinStdin(t *testing.T) {
-	for in, want := range map[string]string{"MGJ1:abc\ny\n": "MGJ1:abc", "  acme.org  ": "acme.org"} {
+	for in, want := range map[string]string{"MGJ1:abc\ny\n": "MGJ1:abc", "  example.org  ": "example.org"} {
 		got, err := readJoinLine(bytes.NewBufferString(in))
 		if err != nil || got != want {
 			t.Errorf("%q: %q %v", in, got, err)

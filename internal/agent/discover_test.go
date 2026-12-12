@@ -40,8 +40,8 @@ func TestDiscover(t *testing.T) {
 	if _, err := Discover(context.Background(), c, host+"/none"); err == nil {
 		t.Error("an unknown network")
 	}
-	for arg, want := range map[string]bool{"acme.org": true, "acme.org/prod": true, "join.acme.org": true, "acme": false,
-		"MGJ1:x": false, "./file.mgjoin": false, "acme.org/Prod/x": false} {
+	for arg, want := range map[string]bool{"example.org": true, "example.org/prod": true, "join.example.org": true,
+		"example": false, "MGJ1:x": false, "./file.mgjoin": false, "example.org/Prod/x": false} {
 		if IsDomain(arg) != want {
 			t.Errorf("IsDomain(%q) = %v", arg, !want)
 		}

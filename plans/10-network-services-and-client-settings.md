@@ -24,7 +24,7 @@ of the user less convenient or less protected. It cannot give access that the ad
 
 ### Overlay DNS zone
 
-- Each network has an overlay DNS zone. Examples: `acme.internal` or `n.acme.org`. `server init` proposes
+- Each network has an overlay DNS zone. Examples: `acme.internal` or `n.example.org`. `server init` proposes
   `<network>.internal`. The admin can change it.
   - `.internal` is reserved for private use. Thus, it does not conflict with public names.
   - A subdomain of a domain that the organization owns is also correct.
@@ -32,7 +32,7 @@ of the user less convenient or less protected. It cannot give access that the ad
   - `<device>.<zone>` and `<device>.<user>.<zone>` → the Nebula IPs of the device (A and AAAA).
   - `<user>.<zone>` → the primary device of the user, if the user selects one.
   - Records that the admin adds (A, AAAA, CNAME, SRV, TXT). Examples: hosts in an unsafe network, services.
-- The admin can add more zones. Example: `office.acme.org`, with the hosts of the office LAN.
+- The admin can add more zones. Example: `office.example.org`, with the hosts of the office LAN.
 - **Names and squatting** (ADR-0027): Users select the names of their devices. A short name `<device>.<zone>`
   could thus take a name that a service needs (for example, `gitlab.<zone>`). Thus:
   - Devices of users get only `<device>.<user>.<zone>`. Only service devices and names that an admin assigns

@@ -358,8 +358,8 @@
           cat > values.yaml <<'EOF'
           image: { repository: registry.example.org/magrathea-edge }
           config:
-            hosts: [ { name: join.acme.org } ]
-            networks: [ { host: join.acme.org, network: prod, fingerprint: "00", listed: true } ]
+            hosts: [ { name: join.example.org } ]
+            networks: [ { host: join.example.org, network: prod, fingerprint: "00", listed: true } ]
             proxy: { trusted: [ 10.0.0.0/8 ] }
           ingress: { enabled: true, className: nginx }
           EOF

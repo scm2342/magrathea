@@ -26,10 +26,10 @@ All channels use the same data structure. QR, file and link are only different e
 {
   "v": 1,
   "network": "acme-prod",
-  "endpoints": ["https://lh1.acme.org:4242", "https://lh2.acme.org:4242"],
+  "endpoints": ["https://lh1.example.org:4242", "https://lh2.example.org:4242"],
   "pins": ["sha256/…"],            // optional TLS or cluster-root pin
   "token": "mgj_…",                // optional; if it is not there, OIDC is necessary
-  "oidc": { "issuer": "https://sso.acme.org", "client_id": "magrathea" }   // optional
+  "oidc": { "issuer": "https://sso.example.org", "client_id": "magrathea" }   // optional
 }
 ```
 
@@ -51,16 +51,16 @@ get the token. Magrathea signs each file and each `MGJ1:` QR code.
 |---------|----------|-------------|
 | **QR code** | the join link (refer to *Join link*), or `MGJ1:<base45 descriptor>` without a join host | phones, or a laptop that shows a QR code for a headless machine |
 | **File** | `acme.mgjoin` (JSON, signed like all descriptors) | MDM, provisioning scripts, USB stick |
-| **Join link** | `https://join.acme.org/j#<descriptor>` (refer to *Join link*) | invitation to a user by email or chat |
-| **Domain** | The user types `acme.org`. The client downloads `https://acme.org/.well-known/magrathea`. This descriptor has no token (OIDC or "request access") | self-service for an organization |
+| **Join link** | `https://join.example.org/j#<descriptor>` (refer to *Join link*) | invitation to a user by email or chat |
+| **Domain** | The user types `example.org`. The client downloads `https://example.org/.well-known/magrathea`. This descriptor has no token (OIDC or "request access") | self-service for an organization |
 | **OIDC** | The descriptor names an issuer. The server is the OIDC client (ADR-0026). GUI clients use the browser with a loopback redirect to the agent. TUI and headless clients use the **device authorization grant** (they show a code and a URL, or a QR code). The new device does not need access to the IdP | organizations with SSO |
 
 CLI examples:
 ```
 magrathea join ./acme.mgjoin
 magrathea join 'MGJ1:6BFOXN*TS0BI$ZD…'   # text from an MGJ1 QR code
-magrathea join 'https://join.acme.org/j#v1.eyJu…'
-magrathea join acme.org            # .well-known + OIDC device flow
+magrathea join 'https://join.example.org/j#v1.eyJu…'
+magrathea join example.org            # .well-known + OIDC device flow
 magrathea join --qr                # desktop: shows a QR code; the phone app scans it and approves this device
 ```
 
@@ -75,7 +75,7 @@ The QR code contains the same URL. Thus, the camera app of a phone can open it.
 ### Format
 
 ```
-https://join.acme.org/j#v1.<base64url(compact join descriptor, with token)>
+https://join.example.org/j#v1.<base64url(compact join descriptor, with token)>
 ```
 
 - **The token and the descriptor are in the URL fragment (`#…`).** A browser does not send the fragment to the
@@ -195,7 +195,7 @@ OIDC rules map claims to results. From the design of Phase 7 (refer to 32, §7; 
 **identity rules** in CEL: `deny` (wins), `grant` (the groups, a union), and `enroll` (the mode and the profile of
 a new device, the first match). Examples:
 - `enroll corp if '"eng" in claims.groups' mode auto profile developer`.
-- `enroll corp if 'claims.email.endsWith("@acme.org")' mode approval`.
+- `enroll corp if 'claims.email.endsWith("@example.org")' mode approval`.
 - No matching `enroll` rule → the user can not enroll.
 
 A device in the mode `holding` can also log in through OIDC after the enrollment ("enroll first, log in

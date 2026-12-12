@@ -817,7 +817,7 @@ add_text(s, Inches(7.0), BODY_TOP + Inches(3.2), Inches(5.73), Inches(2), [
 # 8b Join link
 s = new_slide("Join link: with or without Magrathea installed", "ADR-0019")
 box(s, MARGIN, BODY_TOP, W - 2 * MARGIN, Inches(0.65),
-    ["https://join.acme.org/j#v1.<descriptor + token>   –   the same URL is in the QR code"],
+    ["https://join.example.org/j#v1.<descriptor + token>   –   the same URL is in the QR code"],
     fill=WHITE, line=NAVY, size=16)
 top = BODY_TOP + Inches(1.05)
 box(s, MARGIN, top + Inches(0.9), Inches(2.4), Inches(0.9), ["User opens link", "click or QR scan"],
@@ -1464,7 +1464,7 @@ s = new_slide('The edge: release 0.22', 'Phase 7, plan 32, ADR-0054')
 table(s, MARGIN, BODY_TOP, Inches(6.3), ["Part", 'Release 0.22'], [
     ['Edge', 'an optional public component, least access'],
     ['Relay', 'the nodes poll it (pull); signed by node keys'],
-    ['Discovery', 'magrathea join acme.org; .well-known'],
+    ['Discovery', 'magrathea join example.org; .well-known'],
     ['OIDC', 'the web flow and back-channel logout through it'],
     ['TLS', 'files, proxy or ACME; a Helm chart'],
 ], [1.5, 4.8], size=12, row_h=0.6, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: TEAL_LIGHT, 3: TEAL_LIGHT, 4: TEAL_LIGHT, 5: TEAL_LIGHT})

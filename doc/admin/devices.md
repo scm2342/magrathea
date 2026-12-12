@@ -39,7 +39,7 @@ magrathea admin token create -user alice -out phone.mgjoin                   # a
 ## Invitations without a token
 
 ```sh
-magrathea admin invite -qr                 # the invitation link of the edge: https://join.acme.org/n/prod/j
+magrathea admin invite -qr                 # the invitation link of the edge: https://join.example.org/n/prod/j
 magrathea admin invite -qr -idp corp       # the join descriptor of the IdP corp (the link with an edge, else MGJ1)
 ```
 

@@ -20,7 +20,7 @@ later.
 2. In the app: "Scan QR code" (the QR code of an invitation: the `MGJ1:` text, a join link, or the invitation of the web
    site of your organization, `https://<edge>/n/<network>/j`; the app says when a code is not an invitation), "Open
    join file" (for example from a share of the file), or enter the `MGJ1:` text, a join link, or the domain of your
-   organization (`acme.org`, or `acme.org/prod`), then "Continue". The app asks the questions of the guided way
+   organization (`example.org`, or `example.org/prod`), then "Continue". The app asks the questions of the guided way
    ([Join a device](join.md#the-guided-way)): the
    network of a domain, the way to join (the login at the identity provider of your organization, or an access request),
    the name of the device, and the confirmation with the network fingerprint and whether it is verified (compare it with

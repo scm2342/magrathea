@@ -101,7 +101,7 @@ func (f *fake) SetLocalDebug(_ context.Context, req *localv1.SetDebugRequest) (*
 var joinText = "MGJ1:" + strings.Repeat("6BFOXN*TS0BI$ZD.", 38)[:600]
 
 func (f *fake) Invitation(context.Context) (string, error) {
-	return "https://join.acme.org/n/home/j", nil
+	return "https://join.example.org/n/home/j", nil
 }
 
 func (f *fake) PrepareAddDevice(_ context.Context, valid time.Duration) (*apiv1.Effects, string, func(context.Context) (string, error), error) {

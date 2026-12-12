@@ -19,7 +19,7 @@ import (
 func TestEdgeCallbackNeedsBegin(t *testing.T) {
 	e := newOidcEnv(t)
 	ctx := context.Background()
-	if res := e.changeSet(e.owner, op(&raftv1.SetEdgeAttachment{PublicUrl: "https://join.acme.org/n/home",
+	if res := e.changeSet(e.owner, op(&raftv1.SetEdgeAttachment{PublicUrl: "https://join.example.org/n/home",
 		RelayUrl: "https://edge.internal:8443", Spki: make([]byte, 32)})); res.Rejected() {
 		t.Fatal(res.Reason)
 	}

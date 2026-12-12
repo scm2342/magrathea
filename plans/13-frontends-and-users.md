@@ -18,8 +18,8 @@ The two types use the same code. The admin enables each public part separately. 
 
 ```
 magrathea server init --network home                          # no public web presence
-magrathea admin public set --join-host join.acme.org \
-                           --well-known acme.org --acme       # add the public parts at a later time
+magrathea admin public set --join-host join.example.org \
+                           --well-known example.org --acme       # add the public parts at a later time
 ```
 
 New devices must always reach at least one server node through the underlay network. This can be the

@@ -12,7 +12,7 @@
 
 ## Idea
 
-An invitation link without a token names a network (the Phase 7 design: `https://join.acme.org/n/prod/j`). A user
+An invitation link without a token names a network (the Phase 7 design: `https://join.example.org/n/prod/j`). A user
 without the app goes from the landing page to the app store. Give the name of the network to the store link (on
 Android: the install referrer of Google Play). After the installation, the app reads it at its first start and
 shows the confirmation screen of this network. The user does not open the link a second time and does not type

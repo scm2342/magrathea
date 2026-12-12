@@ -204,7 +204,7 @@ magrathea admin idp remove corp          # only without users
   token (valid 365 days, `-valid` at most 3 years; the web GUI: Advanced, "Join descriptor"). It is not a secret: each
   user of the IdP can enroll a device with it (refer to [Join a device](../user/join.md)). The identity rules decide
   (below): without an `enroll` rule that matches, nobody enrolls. The first enrollment of an account makes the user
-  (just-in-time: the kind `oidc`, the login from the login claim, for example `Dave.Smith@acme.org` gives
+  (just-in-time: the kind `oidc`, the login from the login claim, for example `Dave.Smith@example.org` gives
   `dave-smith`, with `-2` and so on when the login is in use; the groups of the `grant` rules). A device of an OIDC
   user belongs to the user. Without quorum, a new device of a known user that is not lapsed is
   enrolled from the IP pool lease of the node into its local queue: pending, only the bootstrap certificate, until
@@ -236,7 +236,7 @@ deny corp if '"blocked" in claims.groups'
 
 # grant: the union of the groups of all matching rules; approve: the first membership is a proposal
 grant corp if '"eng" in claims.groups'                          give group:developers
-grant corp if 'claims.email.endsWith("@contractors.acme.org")'  give group:contractors approve
+grant corp if 'claims.email.endsWith("@contractors.example.org")'  give group:contractors approve
 
 # grant: the groups directly from a claim (IdP-managed groups; use a filter)
 grant corp give groups from 'claims.groups.filter(g, g.startsWith("vpn-"))'

@@ -2,7 +2,7 @@
 
 # The image: build it with `nix build .#edge-image` and push it to your registry (there is no public image).
 image:
-  repository: ""  # necessary, for example registry.acme.org/magrathea-edge
+  repository: ""  # necessary, for example registry.example.org/magrathea-edge
   tag: ""         # default: the appVersion of the chart
   pullPolicy: IfNotPresent
 
@@ -11,9 +11,9 @@ image:
 # see only the proxy.
 config:
   hosts: []
-  #  - name: join.acme.org
+  #  - name: join.example.org
   networks: []
-  #  - host: join.acme.org
+  #  - host: join.example.org
   #    network: prod
   #    fingerprint: 5f3a…
   #    listed: true
@@ -57,7 +57,7 @@ ingress:
     nginx.ingress.kubernetes.io/proxy-send-timeout: "90"
   tls: []
   #  - secretName: join-acme-org-tls
-  #    hosts: [join.acme.org]
+  #    hosts: [join.example.org]
 
 # cert-manager (release 0.31): the annotation of the issuer on the Ingress (cert-manager makes the TLS secret of
 # ingress.tls). With the Gateway API, TLS is on the Gateway of the cluster: set it there.
