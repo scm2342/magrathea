@@ -33,7 +33,7 @@ Commit `release/repo-key.asc` and the fingerprint. GPG also writes a revocation 
 `$GNUPGHOME/openpgp-revocs.d/`: keep it with the backup. `release sign` signs with the secret key of
 `release/repo-key.asc` of the tag: set the same `GNUPGHOME` before it.
 
-The fingerprint: not made yet.
+The fingerprint: `1CAB32E559C2EB5D6BD52AC7D17F31CCB6450A44`.
 
 Write the fingerprint (the 40 hex characters of `gpg --show-keys`) also into `doc/installation.md` (the section of
 the repositories), where the users compare it. `release sign` stops when the key of the tag is not exactly one key,

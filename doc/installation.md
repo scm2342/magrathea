@@ -90,7 +90,7 @@ curl -fsSL -o magrathea-repo.asc https://scm2342.github.io/magrathea/magrathea-r
 gpg --show-keys magrathea-repo.asc
 ```
 
-The fingerprint must be `not made yet` (the same as in
+The fingerprint must be `1CAB32E559C2EB5D6BD52AC7D17F31CCB6450A44` (the same as in
 [`release/README.md`](../release/README.md#the-key-of-the-package-repositories) and of `release/repo-key.asc` of the
 git repository). The package manager uses this local file, not the URL: who can change the files of the website can
 not give it another key.
