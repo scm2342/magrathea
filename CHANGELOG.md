@@ -16,6 +16,8 @@ state of the server nodes automatically; an older binary refuses a newer state.
 - "Forget network", the removal of the packages and `magrathea uninstall` remove the kill switch, the rules of the full
   tunnel and the IP forwarding of Magrathea; before, they stayed until a reboot (S-264). New: `magrathea gateway
   release`. A disconnect keeps the kill switch (fail closed).
+- The stub resolver answers only queries from the host and from the overlay networks; before, a host of the local
+  network could query it on the overlay address (S-265).
 - The signatures of the release files have the tag and the git commit of the release in their trusted comment
   (`minisign -Vm` shows it); `release publish` uploads only the signed release of the commit of the tag (S-260).
 - A gateway or an exit node keeps the IP versions whose forwarding Magrathea turned on also in

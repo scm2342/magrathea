@@ -73,7 +73,8 @@ Thus, a device can not list the devices of the network that it can not reach.
 - The agent binds the stub to its overlay addresses after Nebula made the interface; it tries again after each new
   generation and every 10 s until the bind works.
 - A query from another host to the stub goes through Nebula, and the firewall of this host decides (default deny);
-  the compiler adds no rule for port 53 in 0.4.
+  the compiler adds no rule for port 53 in 0.4. The stub answers only a source on loopback or in the overlay networks
+  of the certificate (S-265: Linux also delivers a packet for the overlay address that arrives on the local network).
 
 ## Steps of 0.4
 

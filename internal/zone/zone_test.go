@@ -137,3 +137,48 @@ func TestStub(t *testing.T) {
 		t.Error("bind of a foreign address")
 	}
 }
+
+// srcWriter is a dns.ResponseWriter with a source address; it keeps the answer.
+type srcWriter struct {
+	remote net.Addr
+	msg    *dns.Msg
+}
+
+func (w *srcWriter) LocalAddr() net.Addr         { return &net.UDPAddr{IP: net.ParseIP("10.87.0.17"), Port: 53} }
+func (w *srcWriter) RemoteAddr() net.Addr        { return w.remote }
+func (w *srcWriter) WriteMsg(m *dns.Msg) error   { w.msg = m; return nil }
+func (w *srcWriter) Write(b []byte) (int, error) { return len(b), nil }
+func (w *srcWriter) Close() error                { return nil }
+func (w *srcWriter) TsigStatus() error           { return nil }
+func (w *srcWriter) TsigTimersOnly(bool)         {}
+func (w *srcWriter) Hijack()                     {}
+
+// TestS265StubOnlyOverlay (SR-2026-12-12): the stub resolver answers a query from the host itself (loopback) and from
+// the overlay networks of the certificate; a host of the local network that sends a packet to the overlay address
+// (the weak host model of Linux) gets no answer. Before the fix it got the zone view and, in the mode full, the
+// answers of the DNS servers of the admin.
+func TestS265StubOnlyOverlay(t *testing.T) {
+	s := NewStub()
+	s.Set(&File{Mode: ModeSplit, Zone: "home.internal", Addresses: []string{"10.87.0.17"},
+		Networks: []string{"10.87.0.0/16", "fd87::/64"},
+		Records: []Record{{Name: "nas.home.internal", Type: "A", Value: "10.87.0.5", TTL: 60}}})
+	q := new(dns.Msg)
+	q.SetQuestion("nas.home.internal.", dns.TypeA)
+	for _, c := range []struct {
+		src  string
+		want bool
+	}{
+		{"10.87.0.17", true}, // the host itself through its overlay address (systemd-resolved)
+		{"10.87.3.9", true},  // a peer through Nebula
+		{"127.0.0.1", true},
+		{"[fd87::9]", true},
+		{"192.168.1.50", false}, // the same Wi-Fi
+		{"[2001:db8::1]", false},
+	} {
+		w := &srcWriter{remote: &net.UDPAddr{IP: net.ParseIP(strings.Trim(c.src, "[]")), Port: 4000}}
+		s.ServeDNS(w, q)
+		if got := w.msg != nil && len(w.msg.Answer) > 0; got != c.want {
+			t.Errorf("a query from %s: answered %v, want %v", c.src, got, c.want)
+		}
+	}
+}

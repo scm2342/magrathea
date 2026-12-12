@@ -28,6 +28,9 @@ type File struct {
 	Zone      string   `json:"zone,omitempty"`
 	Dev       string   `json:"dev,omitempty"`       // the Nebula interface
 	Addresses []string `json:"addresses,omitempty"` // the stub resolver: the overlay addresses of this host, port 53
+	// Networks are the overlay networks of the certificate (S-265): the stub answers only a query from them or from
+	// loopback. Empty: no check (a file of an older release).
+	Networks []string `json:"networks,omitempty"`
 	Records   []Record `json:"records,omitempty"`
 	Servers   []string `json:"servers,omitempty"` // the mode full: the DNS servers of the admin
 	Search    []string `json:"search,omitempty"`  // search domains of the link (the setting dns.search)
@@ -108,6 +111,14 @@ func Parse(b []byte) (*File, error) {
 	for _, a := range f.Addresses {
 		if ip, err := netip.ParseAddr(a); err != nil || ip.Zone() != "" || !ip.IsGlobalUnicast() {
 			return nil, fmt.Errorf("zone: address %q", a)
+		}
+	}
+	if len(f.Networks) > 8 {
+		return nil, fmt.Errorf("zone: more than 8 overlay networks")
+	}
+	for _, n := range f.Networks {
+		if p, err := netip.ParsePrefix(n); err != nil || p != p.Masked() || p.Bits() == 0 {
+			return nil, fmt.Errorf("zone: overlay network %q", n)
 		}
 	}
 	for _, r := range f.Records {

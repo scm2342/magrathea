@@ -551,6 +551,7 @@ func (a *Agent) dnsFile(b *apiv1.ConfigBundle, host []byte) *zone.File {
 	if c, _, err := cert.UnmarshalCertificateFromPEM(host); err == nil {
 		for _, n := range c.Networks() {
 			f.Addresses = append(f.Addresses, n.Addr().String())
+			f.Networks = append(f.Networks, n.Masked().String()) // S-265: the stub answers only these
 		}
 	}
 	if len(f.Addresses) == 0 {

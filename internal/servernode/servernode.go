@@ -544,6 +544,7 @@ func nodeDNSFile(b *apiv1.ConfigBundle, certPEM []byte, tunDev string, off bool)
 	if c, _, err := cert.UnmarshalCertificateFromPEM(certPEM); err == nil {
 		for _, n := range c.Networks() {
 			f.Addresses = append(f.Addresses, n.Addr().String())
+			f.Networks = append(f.Networks, n.Masked().String()) // S-265: the stub answers only these
 		}
 	}
 	if len(f.Addresses) == 0 {

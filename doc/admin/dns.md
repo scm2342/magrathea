@@ -29,6 +29,8 @@ the same name.
 - The agent answers the zone on its overlay address, port 53. `magrathea nebula` tells systemd-resolved to send only
   the zone there (a polkit rule permits this to the user `magrathea-nebula`; `magrathea install` and the NixOS
   module install it). In `magrathea up`, root does it. All other names use the normal resolver of the device.
+  The agent answers only queries from this host and from the overlay networks; a host of the local network gets no
+  answer.
 - With the client setting `dns.mode full` (refer to [Client settings](client-settings.md)), all names go to the stub
   resolver, and it sends the other names to the DNS servers of the admin.
 - On macOS, the agent answers on port 15353 (macOS gives a port below 1024 on one address only to root), and `magrathea

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net"
+	"net/netip"
 	"slices"
 	"strconv"
 	"strings"
@@ -19,6 +20,7 @@ type Stub struct {
 	mu      sync.RWMutex
 	zone    string
 	forward []string            // the mode full: the DNS servers for the names outside the zone (plans/24)
+	allow   []netip.Prefix      // the overlay networks (S-265); empty: each source
 	names   map[string][]Record // by lower-case name
 	servers map[string][]*dns.Server
 	listen  []string // the addresses that serve
@@ -33,8 +35,14 @@ func (s *Stub) Set(f *File) {
 	names := map[string][]Record{}
 	zone := ""
 	var forward []string
+	var allow []netip.Prefix
 	if f.Active() {
 		zone = f.Zone
+		for _, n := range f.Networks {
+			if p, err := netip.ParsePrefix(n); err == nil {
+				allow = append(allow, p.Masked())
+			}
+		}
 		for _, r := range f.Records {
 			names[r.Name] = append(names[r.Name], r)
 		}
@@ -43,7 +51,7 @@ func (s *Stub) Set(f *File) {
 		}
 	}
 	s.mu.Lock()
-	s.zone, s.names, s.forward = zone, names, forward
+	s.zone, s.names, s.forward, s.allow = zone, names, forward, allow
 	s.mu.Unlock()
 }
 
@@ -234,8 +242,44 @@ func exchange(ctx context.Context, req *dns.Msg, addr string, udp bool, timeout 
 // maxCNAME is the length limit of a CNAME chain in the zone.
 const maxCNAME = 8
 
+// allowed reports whether the stub answers a query from addr (S-265, SR-2026-12-12): loopback, or the overlay
+// networks of the certificate. The stub binds to the overlay address, but Linux also delivers a packet for it that
+// arrives on another interface (the weak host model): a host of the local network must not get the zone view or the
+// DNS servers of the mode full. An answer to an overlay address goes through Nebula, so a spoofed source gets nothing.
+func (s *Stub) allowed(addr net.Addr) bool {
+	s.mu.RLock()
+	allow := s.allow
+	s.mu.RUnlock()
+	if len(allow) == 0 {
+		return true
+	}
+	var ip netip.Addr
+	switch a := addr.(type) {
+	case *net.UDPAddr:
+		ip, _ = netip.AddrFromSlice(a.IP)
+	case *net.TCPAddr:
+		ip, _ = netip.AddrFromSlice(a.IP)
+	}
+	ip = ip.Unmap()
+	if !ip.IsValid() {
+		return false
+	}
+	if ip.IsLoopback() {
+		return true
+	}
+	for _, p := range allow {
+		if p.Contains(ip) {
+			return true
+		}
+	}
+	return false
+}
+
 // ServeDNS answers one query.
 func (s *Stub) ServeDNS(w dns.ResponseWriter, req *dns.Msg) {
+	if !s.allowed(w.RemoteAddr()) {
+		return // no answer: the source is not in the overlay (S-265)
+	}
 	m := new(dns.Msg)
 	m.SetReply(req)
 	m.Authoritative = true
