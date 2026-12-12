@@ -508,12 +508,8 @@ func socketDNSLine(d *localv1.LocalDNS) string {
 
 // hostFirewallMode is the firewall mode in the status file of magrathea nebula ("" without one; S-248).
 func hostFirewallMode() string {
-	b, err := os.ReadFile(filepath.Join(filepath.Dir(defaultNebulaSocket), gateway.StatusFile))
-	if err != nil {
-		return ""
-	}
-	var s gateway.Status
-	if json.Unmarshal(b, &s) != nil {
+	s, current, err := gateway.ReadStatus(filepath.Join(filepath.Dir(defaultNebulaSocket), gateway.StatusFile), time.Now())
+	if err != nil || !current { // S-274: an old status is not the current mode
 		return ""
 	}
 	return s.Mode

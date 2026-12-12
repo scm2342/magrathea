@@ -80,6 +80,24 @@ type Status struct {
 	Time     time.Time `json:"time"`
 }
 
+// StatusMaxAge: an older status is not current (magrathea nebula writes it each 10 s; it stopped, and its runtime
+// directory stays).
+const StatusMaxAge = 2 * time.Minute
+
+// ReadStatus reads the status file of magrathea nebula; current reports whether it is younger than StatusMaxAge at
+// now (S-274: the agent, `magrathea gateway check` and `magrathea status` use the same rule).
+func ReadStatus(path string, now time.Time) (s *Status, current bool, err error) {
+	b, err := os.ReadFile(path)
+	if err != nil {
+		return nil, false, err
+	}
+	s = &Status{}
+	if err := json.Unmarshal(b, s); err != nil {
+		return nil, false, fmt.Errorf("gateway: %s: %w", path, err)
+	}
+	return s, now.Sub(s.Time) <= StatusMaxAge, nil
+}
+
 // ruleset is the part of the answer of nft -j list ruleset that the keeper reads.
 type ruleset struct {
 	chains []nftChain

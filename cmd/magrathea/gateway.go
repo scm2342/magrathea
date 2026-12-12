@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -85,16 +84,17 @@ func gatewayCheckMain(fs *flag.FlagSet, x cmdIO) func() int {
 	status := fs.String("status", filepath.Join(filepath.Dir(defaultNebulaSocket), gateway.StatusFile),
 		"the status `file` of magrathea nebula")
 	return func() int {
-		if b, err := os.ReadFile(*status); err == nil {
-			var s gateway.Status
-			if json.Unmarshal(b, &s) == nil {
-				fmt.Fprintf(x.stdout, "Mode:     %s (%s)\n", s.Mode, s.Time.Local().Format(time.DateTime))
-				w := strings.Join(s.Warnings, ", ")
-				if w == "" {
-					w = "none"
-				}
-				fmt.Fprintf(x.stdout, "Warnings: %s\n", w)
+		if s, current, err := gateway.ReadStatus(*status, time.Now()); err == nil && !current {
+			// S-274: the file stays after a stop; an old one is not the current state.
+			fmt.Fprintf(x.stdout, "Mode:     no current status (magrathea nebula does not run since %s; the last mode "+
+				"was %s)\n", s.Time.Local().Format(time.DateTime), s.Mode)
+		} else if err == nil {
+			fmt.Fprintf(x.stdout, "Mode:     %s (%s)\n", s.Mode, s.Time.Local().Format(time.DateTime))
+			w := strings.Join(s.Warnings, ", ")
+			if w == "" {
+				w = "none"
 			}
+			fmt.Fprintf(x.stdout, "Warnings: %s\n", w)
 		} else if !errors.Is(err, os.ErrNotExist) {
 			fmt.Fprintln(x.stderr, "magrathea gateway check:", err)
 		} else {

@@ -162,7 +162,8 @@ device reports warnings, and the device lists of the CLI, the TUI, the web GUI, 
 - the IP forwarding is off (the modes `protect` and `off`, when the routes or the exit node need it).
 
 The warnings do not contain names of tables, chains or rules, or addresses: the ruleset of a host can be sensitive.
-On the host, `sudo magrathea gateway check` shows the mode, the warnings and the names of the chains, and the log
+On the host, `sudo magrathea gateway check` shows the mode, the warnings and the names of the chains (a status older
+than 2 minutes: "no current status", because `magrathea nebula` does not run), and the log
 of `magrathea nebula` names them too (`journalctl -u magrathea-nebula`). The device reports the warnings itself:
 they are information, not a control.
 

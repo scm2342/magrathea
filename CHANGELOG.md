@@ -25,6 +25,8 @@ state of the server nodes automatically; an older binary refuses a newer state.
   `limits.body` above 1 MiB is refused.
 - The local web GUI: the OIDC callback without a login that waits, or with a wrong state, shows a short page without
   the secret base path of the GUI (S-268).
+- `magrathea gateway check` and `magrathea status` show a status file of the firewall older than 2 minutes as "no
+  current status", as the agent; it stays after a stop of `magrathea nebula` (S-274).
 - The signatures of the release files have the tag and the git commit of the release in their trusted comment
   (`minisign -Vm` shows it); `release publish` uploads only the signed release of the commit of the tag (S-260).
 - A gateway or an exit node keeps the IP versions whose forwarding Magrathea turned on also in

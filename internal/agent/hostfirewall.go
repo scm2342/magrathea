@@ -4,29 +4,19 @@ package agent
 // status (gateway.StatusFile) next to its control socket; the agent reports it.
 
 import (
-	"encoding/json"
-	"os"
 	"path/filepath"
 	"slices"
 	"strings"
-	"time"
 
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	"github.com/scm2342/magrathea/internal/gateway"
 )
 
-// hostFirewallMaxAge: an older status is not reported (magrathea nebula writes it each 10 s; it stopped).
-const hostFirewallMaxAge = 2 * time.Minute
-
 // hostFirewall returns the status of the gateway keeper; nil without a recent file, or for the mode managed without
 // warnings (the normal case: nothing to show).
 func (a *Agent) hostFirewall() *apiv1.HostFirewall {
-	b, err := os.ReadFile(filepath.Join(filepath.Dir(a.opt.NebulaSocket), gateway.StatusFile))
-	if err != nil {
-		return nil
-	}
-	var s gateway.Status
-	if json.Unmarshal(b, &s) != nil || a.opt.Now().Sub(s.Time) > hostFirewallMaxAge {
+	s, current, err := gateway.ReadStatus(filepath.Join(filepath.Dir(a.opt.NebulaSocket), gateway.StatusFile), a.opt.Now())
+	if err != nil || !current {
 		return nil
 	}
 	if s.Mode == gateway.ModeManaged && len(s.Warnings) == 0 {

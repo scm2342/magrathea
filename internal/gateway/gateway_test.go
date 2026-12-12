@@ -2,12 +2,15 @@ package gateway
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"io"
 	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 )
 
 // fakeSystem keeps a table (the last script) and the sysctls.
@@ -371,5 +374,27 @@ func TestS264Release(t *testing.T) {
 	// Again: nothing to do, no error (the uninstall of a host without a table).
 	if err := Release(context.Background(), sys, markers, status); err != nil {
 		t.Errorf("second release: %v", err)
+	}
+}
+
+// TestS274ReadStatus: a status older than StatusMaxAge is not current (magrathea nebula writes it each 10 s).
+func TestS274ReadStatus(t *testing.T) {
+	path := filepath.Join(t.TempDir(), StatusFile)
+	now := time.Date(2026, 12, 12, 12, 0, 0, 0, time.UTC)
+	for _, c := range []struct {
+		age  time.Duration
+		want bool
+	}{{10 * time.Second, true}, {10 * time.Minute, false}} {
+		b, _ := json.Marshal(Status{Mode: ModeOff, Time: now.Add(-c.age)})
+		if err := os.WriteFile(path, b, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		s, current, err := ReadStatus(path, now)
+		if err != nil || s.Mode != ModeOff || current != c.want {
+			t.Errorf("age %s: %+v current %v (want %v) %v", c.age, s, current, c.want, err)
+		}
+	}
+	if s, _, err := ReadStatus(filepath.Join(t.TempDir(), "none"), now); s != nil || !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("no file: %+v %v", s, err)
 	}
 }
