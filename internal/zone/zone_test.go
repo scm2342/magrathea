@@ -132,10 +132,21 @@ func TestStub(t *testing.T) {
 	if _, _, listen, _ := s.Status(); len(listen) != 0 {
 		t.Errorf("listeners after Sync(nil): %v", listen)
 	}
-	// An address that does not exist on this host: an error, and a later Sync tries again.
-	if err := s.Sync([]string{"192.0.2.99"}, port); err == nil {
-		t.Error("bind of a foreign address")
+	// An address that does not bind (here: the port is in use; on a host, the interface of Nebula is not there yet):
+	// an error, and a later Sync tries again. S-275: not with a foreign address, which binds with ip_nonlocal_bind.
+	busy, err := net.ListenPacket("udp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
 	}
+	busyPort := busy.LocalAddr().(*net.UDPAddr).Port
+	if err := s.Sync([]string{"127.0.0.1"}, busyPort); err == nil {
+		t.Error("bind of a port in use")
+	}
+	busy.Close()
+	if err := s.Sync([]string{"127.0.0.1"}, busyPort); err != nil {
+		t.Errorf("the next Sync after the port is free: %v", err)
+	}
+	s.Close()
 }
 
 // srcWriter is a dns.ResponseWriter with a source address; it keeps the answer.
