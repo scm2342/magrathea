@@ -99,6 +99,13 @@ func (s *Server) pageURL(path, notice string) string {
 	return u
 }
 
+// callbackPage is the answer of the callback without the base (S-268): a short text, HTTP 400.
+func callbackPage(w http.ResponseWriter, why string) {
+	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+	w.WriteHeader(http.StatusBadRequest)
+	fmt.Fprintf(w, "Magrathea: %s\nGo back to the page of Magrathea in your browser and start the login again.\n", why)
+}
+
 // oidcCallback completes the pending login with the redirect of the IdP.
 func (s *Server) oidcCallback(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
@@ -111,13 +118,14 @@ func (s *Server) oidcCallback(w http.ResponseWriter, r *http.Request) {
 		s.oidc = nil
 	}
 	s.mu.Unlock()
+	// S-268 (SR-2026-12-12): the callback is outside the base and needs no cookie. Only a redirect with the state of
+	// the pending login gets the base (in the redirect to the page); else a fixed page without it (F40).
 	if p == nil || s.o.Now().After(p.expires) {
-		http.Redirect(w, r, s.pageURL("/login", "No OIDC login waits: start again."), http.StatusSeeOther)
+		callbackPage(w, "No OIDC login waits.")
 		return
 	}
 	if wrong {
-		http.Redirect(w, r, s.pageURL("/login?next="+url.QueryEscape(p.next),
-			"Login: the state of the redirect does not match the login that waits (an old tab?)."), http.StatusSeeOther)
+		callbackPage(w, "The state of the redirect does not match the login that waits (an old tab?).")
 		return
 	}
 	err := s.do(r, func(ctx context.Context) error {

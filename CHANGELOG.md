@@ -23,6 +23,8 @@ state of the server nodes automatically; an older binary refuses a newer state.
   one poll answer of a server node at most 1 MiB; before, long queries of a client made the answer larger than a node
   reads, and all relayed requests of the network stopped (S-267). **Incompatible (edge):** an `edge.yaml` with
   `limits.body` above 1 MiB is refused.
+- The local web GUI: the OIDC callback without a login that waits, or with a wrong state, shows a short page without
+  the secret base path of the GUI (S-268).
 - The signatures of the release files have the tag and the git commit of the release in their trusted comment
   (`minisign -Vm` shows it); `release publish` uploads only the signed release of the commit of the tag (S-260).
 - A gateway or an exit node keeps the IP versions whose forwarding Magrathea turned on also in

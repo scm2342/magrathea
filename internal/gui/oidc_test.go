@@ -1,6 +1,7 @@
 package gui
 
 import (
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -42,16 +43,19 @@ func TestOidcLoginGUI(t *testing.T) {
 		loc.Query().Get("notice") != "Logged in." || !e.f.called("complete oidc challenge s1 c1") {
 		t.Fatalf("callback: %d %s %v", resp.StatusCode, loc, e.f.calls)
 	}
-	resp = callback("s1")
-	if loc, _ := url.Parse(resp.Header.Get("Location")); !strings.Contains(loc.Query().Get("notice"), "No OIDC login waits") {
-		t.Errorf("a second redirect: %s", loc)
+	page := func(resp *http.Response) string {
+		b, _ := io.ReadAll(resp.Body)
+		return string(b)
 	}
-	// A wrong state goes back to the login page with the error.
+	resp = callback("s1")
+	if body := page(resp); resp.StatusCode != http.StatusBadRequest || !strings.Contains(body, "No OIDC login waits") {
+		t.Errorf("a second redirect: %d %s", resp.StatusCode, body)
+	}
+	// A wrong state: a fixed page (S-268: without the base, which only a request with the cookie may learn).
 	e.req("GET", "/login/oidc?idp=corp&next=/policy", nil, nil)
 	resp = callback("evil")
-	if loc, _ := url.Parse(resp.Header.Get("Location")); loc.Path != e.s.prefix+"login" ||
-		!strings.Contains(loc.Query().Get("notice"), "the state") {
-		t.Errorf("a wrong state: %s", loc)
+	if body := page(resp); resp.StatusCode != http.StatusBadRequest || !strings.Contains(body, "The state of the redirect") {
+		t.Errorf("a wrong state: %d %s", resp.StatusCode, body)
 	}
 	// S-103 (SR-2026-12-04): a redirect with a wrong state (another local process, or an old tab) does not use up the
 	// pending login: the redirect of the IdP still completes it, and the node never sees the wrong state.
@@ -209,4 +213,33 @@ func TestOlderServerGUI(t *testing.T) {
 		strings.Contains(body, "Access requests") {
 		t.Error("the devices page shows the access requests or an error with an older server node")
 	}
+}
+
+// TestS268CallbackWithoutBase (SR-2026-12-12): /oidc/callback is outside the base and needs no cookie, so its answer
+// to a request without a pending login or with a wrong state must not contain the base (F40). Before the fix each
+// local process learned the base with one request.
+func TestS268CallbackWithoutBase(t *testing.T) {
+	e := newEnv(t)
+	e.login()
+	e.f.idps = []*apiv1.Idp{{Id: "idp_1", Name: "corp", Issuer: "https://idp.example.com", Coupling: "account"}}
+	get := func(path string) *httptest.ResponseRecorder {
+		req, _ := http.NewRequest("GET", path, nil)
+		req.Host = strings.Replace(e.host, "localhost", "127.0.0.1", 1) // no cookie
+		rec := httptest.NewRecorder()
+		e.h.ServeHTTP(rec, req)
+		return rec
+	}
+	check := func(name string, rec *httptest.ResponseRecorder) {
+		t.Helper()
+		all := rec.Body.String()
+		for k, v := range rec.Header() {
+			all += k + ": " + strings.Join(v, " ")
+		}
+		if strings.Contains(all, e.s.prefix) {
+			t.Errorf("%s: the answer has the base %s: %d %s", name, e.s.prefix, rec.Code, all)
+		}
+	}
+	check("no pending login", get("/oidc/callback"))
+	e.req("GET", "/login/oidc?idp=corp&next=/policy", nil, nil)
+	check("a wrong state", get("/oidc/callback?state=evil&code=x"))
 }
