@@ -64,7 +64,7 @@ Magrathea is not a good fit when:
 
 ## Status
 
-- **Release 0.42.0.** Linux (CLI, TUI, web GUI, tray, MCP), Android, and macOS as a device (not signed by Apple;
+- **Release 0.42.1.** Linux (CLI, TUI, web GUI, tray, MCP), Android, and macOS as a device (not signed by Apple;
   no exit node). Packages for Debian, Ubuntu, Fedora and Alpine, signed apt and dnf repositories and a Homebrew tap;
   server nodes and the edge as packages; automatic
   encrypted backups; approval requirements for each risk class; the network configuration as a file (with a CI job
