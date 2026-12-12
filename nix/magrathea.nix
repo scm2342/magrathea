@@ -34,7 +34,7 @@ buildGoModule {
   postPatch = ''
     mkdir -p third_party && ln -s ${nebula.src} third_party/nebula
   '';
-  vendorHash = "sha256-GnLrseUO4wcNnKVVMm9hJA0uJnrOZoNUXXczZ8hvQmc=";
+  vendorHash = "sha256-wQHdVjfBm2/qrMFej2TSWYsPGcevScnOHddUKNHPNjs=";
   # One name for the vendor directory of all variants (the version, the minimal build, the cross builds of the
   # release): its store path then depends only on vendorHash, and Nix downloads the Go modules once, not once for
   # each of the about 30 builds of the release (the runner of GitHub had no free disk space for them).

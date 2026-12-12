@@ -25,6 +25,10 @@ linters:
     rules:
       - path: _test\.go
         linters: [gosec]
+      # errcheck of golangci-lint 2.15 also reports the receive of an error from a channel (`<-done`, `case
+      # <-done:`), where the code waits for the end of a goroutine. The older versions did not; this rule keeps that.
+      - linters: [errcheck]
+        source: "<-"
     presets:
       - std-error-handling
       - common-false-positives

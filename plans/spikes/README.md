@@ -9,7 +9,7 @@ Nebula upgrade (ADR-0032).
 | Component | Version | Where |
 |-----------|---------|-------|
 | Nebula | 1.12.0 (2026-10-29), with the patches in `third_party/patches/nebula` (ADR-0040) | `nix/nebula.nix`, `go.mod`, `go.sum`, `android/build-core.sh` |
-| Go | 1.27.4 (`go_1_27`; Nebula 1.12 needs 1.27.3 or later) | `nix/packages.nix`, `nix/devshells.nix`, `go.mod` |
+| Go | 1.27.5 (`go_1_27`; Nebula 1.12 needs 1.27.3 or later) | `nix/packages.nix`, `nix/devshells.nix`, `go.mod` |
 | nixpkgs | `nixos-26.05` | `flake.nix`, `flake.lock` |
 
 nixpkgs 26.05 has only Nebula 1.10.3. Thus, the flake builds Nebula itself, from the upstream release with the
