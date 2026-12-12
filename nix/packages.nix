@@ -32,7 +32,7 @@
       # (magrathea-repo-sign) and `release publish` puts them on GitHub Pages.
       packages.release-repo = pkgs.callPackage ./repo.nix { } {
         sources = [ config.packages.release ];
-        inherit (config.packages.release) date;
+        time = self.lastModified or 0; # the time of the commit of the tag
         name = "magrathea-release-repo";
       };
       packages.repo-sign = pkgs.writeShellApplication {

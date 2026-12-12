@@ -243,7 +243,7 @@ Before the move to GitHub, the release is a local build (questions 71–73):
 | SBOM | from the Nix closure and `go.mod` (for example, `bombon` or `syft`) |
 | macOS (delayed: purchase) | Developer ID signature + notarization with `rcodesign` |
 | Windows (delayed: purchase) | Authenticode with `osslsigncode` (certificate from a CA, or Azure Trusted Signing) |
-| APT / RPM / APK repositories (later) | GPG (through the hosted service) |
+| APT and RPM repositories (release 0.42, question 444) | GPG of the metadata with the offline key `release/repo-key.asc` (`release sign`); APK: the files of the release with minisign |
 | Android | APK signature scheme v2/v3; the key is in CI secrets with an offline backup |
 
 Nix builds are reproducible. A user can do `nix build` and compare the hash with the release.

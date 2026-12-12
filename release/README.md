@@ -35,6 +35,25 @@ Commit `release/repo-key.asc` and the fingerprint. GPG also writes a revocation 
 
 The fingerprint: not made yet.
 
+Write the fingerprint (the 40 hex characters of `gpg --show-keys`) also into `doc/installation.md` (the section of
+the repositories), where the users compare it. `release sign` stops when the key of the tag is not exactly one key,
+or when its fingerprint is not in both files.
+
+## A lost or compromised key
+
+When a secret key is lost, or another person can have it (a lost medium, a stolen backup, a leaked passphrase):
+
+1. Stop the releases with the old key. Make a new key as above (`minisign -G`, `release apk-key`, or `gpg
+   --quick-gen-key`). A compromised GPG key: import the revocation certificate of `openpgp-revocs.d/` and export
+   the revoked key; publish it with the notice, so that a user who has the old key sees the revocation.
+2. Commit the new public key (`release/minisign.pub` or `release/repo-key.asc`) and its fingerprint in this file
+   and in `doc/installation.md` (for the APK key: the SHA-256 fingerprint of the certificate in the release notes).
+3. Write a notice into `CHANGELOG.md` (the section of the next release) and into `SECURITY.md`: which key, from
+   when it is not trusted, the new fingerprint, and what a user must do (download the new key from the repository
+   and compare it; for the APK key: remove the app and install the new one, because Android refuses an update with
+   another key).
+4. Make a new release with the new key at once, so that the newest release has a valid signature.
+
 1. `update-vulndb` (a new pinned copy of the Go vulnerability database and its date; commit `nix/vulndb.nix`: the
    condition of the accepted pin, plan 30, S-43; `release sign` refuses a database that is more than 30 days older than
    the tagged commit, E-03), then a full `check` passes on the release commit (`AGENTS.md`). From release 1.0.0 on,
@@ -110,6 +129,11 @@ The fingerprint: not made yet.
    branch `gh-pages` of the repository with them (one commit without history: the repositories have only the newest
    release; `git push --force` over SSH). GitHub Pages serves the branch at `https://scm2342.github.io/magrathea/`
    (Settings → Pages: "Deploy from a branch", `gh-pages`, `/ (root)`).
+   The subject of the commit of `gh-pages` names the tag. `release publish` stops when `gh-pages` has the
+   repositories of a newer version: a patch release of an older branch does not replace them, and its users get the
+   files of the GitHub release. `release publish -force-pages [tag]` replaces them all the same. When the push of
+   `gh-pages` fails, run `release publish` again: it does not change a GitHub release that exists, and only pushes
+   the repositories.
 6. The Homebrew formula (plan 51): `release sign` wrote it to `dist/homebrew-<tag>/magrathea.rb`, with the URLs of
    the GitHub release of the tag. Commit it to the tap, the repository `scm2342/homebrew-magrathea` (question 444),
    as `Formula/magrathea.rb`, and push it. `release homebrew dist/<tag> [base URL]` writes it again to stdout, for

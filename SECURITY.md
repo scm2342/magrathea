@@ -41,4 +41,8 @@ For an incident on your own network (a lost device, a compromised node), refer t
 ## Verify a release
 
 Each release file has a minisign signature with the key in `release/minisign.pub` (refer to
-[release/README.md](release/README.md)).
+[release/README.md](release/README.md)). The apt and dnf repositories have a GPG signature with the key in
+`release/repo-key.asc`; its fingerprint is in [the installation](doc/installation.md).
+
+When a release key is lost or compromised, a notice in this file and in `CHANGELOG.md` names the key, the date from
+which it is not trusted, and the new key with its fingerprint.

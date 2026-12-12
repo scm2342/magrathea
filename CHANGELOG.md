@@ -27,6 +27,10 @@ state of the server nodes automatically; an older binary refuses a newer state.
   the secret base path of the GUI (S-268).
 - `magrathea gateway check` and `magrathea status` show a status file of the firewall older than 2 minutes as "no
   current status", as the agent; it stays after a stop of `magrathea nebula` (S-274).
+- The package repositories: the key is a local file also for dnf (`gpgkey=file://…`; before, the URL of the
+  repository, S-269); the page has the fingerprint, compared before the first `apt update`, and `release sign` stops
+  without it in `release/README.md` and `doc/installation.md` (S-270); the limits of the freshness (S-271) and the
+  update of a server node with the repositories, with held packages (S-272).
 - The signatures of the release files have the tag and the git commit of the release in their trusted comment
   (`minisign -Vm` shows it); `release publish` uploads only the signed release of the commit of the tag (S-260).
 - A gateway or an exit node keeps the IP versions whose forwarding Magrathea turned on also in

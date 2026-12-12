@@ -155,8 +155,6 @@ let
 in
 runCommand "magrathea-release-${version}" {
   nativeBuildInputs = [ go jq ];
-  # The package repositories (nix/repo.nix) take the same date.
-  passthru = { inherit date; };
 } ''
   mkdir -p $out work
   ${lib.concatMapStrings (t: tarball (name t) (build t) + tarball (nameAgent t) (buildAgent t)) targets}

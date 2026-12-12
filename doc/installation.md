@@ -83,11 +83,22 @@ signs their metadata; the package manager then checks the packages with the chec
 installs the updates with the other packages of the host. Alpine has no repository: use the file of the release
 (below).
 
-Debian 13 and Ubuntu 24.04:
+First get the key once, and compare its fingerprint before the package manager trusts it:
 
 ```sh
-sudo install -d -m 0755 /etc/apt/keyrings
-sudo curl -fsSL -o /etc/apt/keyrings/magrathea.asc https://scm2342.github.io/magrathea/magrathea-repo.asc
+curl -fsSL -o magrathea-repo.asc https://scm2342.github.io/magrathea/magrathea-repo.asc
+gpg --show-keys magrathea-repo.asc
+```
+
+The fingerprint must be `not made yet` (the same as in
+[`release/README.md`](../release/README.md#the-key-of-the-package-repositories) and of `release/repo-key.asc` of the
+git repository). The package manager uses this local file, not the URL: who can change the files of the website can
+not give it another key.
+
+Debian 13 (Ubuntu 24.04: the same steps, not tested):
+
+```sh
+sudo install -D -m 0644 magrathea-repo.asc /etc/apt/keyrings/magrathea.asc
 sudo tee /etc/apt/sources.list.d/magrathea.sources >/dev/null <<'EOF'
 Types: deb
 URIs: https://scm2342.github.io/magrathea/apt
@@ -102,6 +113,7 @@ sudo apt install magrathea          # or magrathea-agent; a server node also mag
 Fedora 43:
 
 ```sh
+sudo install -D -m 0644 magrathea-repo.asc /etc/pki/rpm-gpg/magrathea.asc
 sudo tee /etc/yum.repos.d/magrathea.repo >/dev/null <<'EOF'
 [magrathea]
 name=Magrathea
@@ -109,20 +121,25 @@ baseurl=https://scm2342.github.io/magrathea/rpm
 enabled=1
 gpgcheck=0
 repo_gpgcheck=1
-gpgkey=https://scm2342.github.io/magrathea/magrathea-repo.asc
+gpgkey=file:///etc/pki/rpm-gpg/magrathea.asc
 EOF
 sudo dnf install magrathea          # or magrathea-agent; a server node also magrathea-server
 ```
 
-- Compare the fingerprint of the key with the fingerprint in
-  [`release/README.md`](../release/README.md#the-key-of-the-package-repositories) (the same key is
-  `release/repo-key.asc` of the repository): dnf shows it when it imports the key; for apt,
-  `gpg --show-keys /etc/apt/keyrings/magrathea.asc`.
 - dnf checks the signature of the metadata (`repo_gpgcheck=1`), not of each package (`gpgcheck=0`: the packages
   have no signature of their own); the signed metadata has the checksums of the packages. apt does the same.
 - A wrong key: apt says "The repository … is not signed", dnf says "repomd.xml GPG signature verification error",
-  and neither installs a package (the VM tests `pkg-repo-debian` and `pkg-repo-fedora`, with a local copy of the
-  repositories). The addresses on GitHub Pages are not tested in a VM test.
+  and neither installs a package. The same for repositories that another key signed, also when they come with that
+  key (the VM tests `pkg-repo-debian` and `pkg-repo-fedora`, with a local copy of the repositories). The addresses
+  on GitHub Pages are not tested in a VM test.
+- The repositories do not prove that their release is the newest: the signed metadata has no end of validity, so
+  who can change the files of the website can serve an older signed state, and the hosts then see no update.
+  Compare the version with the [releases](https://github.com/scm2342/magrathea/releases) and `CHANGELOG.md`,
+  mainly after a security release.
+- A server node: an update of the package migrates its state, and it can not go back (refer to
+  [Update Magrathea](#update-magrathea)). Hold the packages there, so that an automatic or routine upgrade of the host
+  does not update all server nodes at once: `sudo apt-mark hold magrathea magrathea-server`, or the line
+  `exclude=magrathea*` in `/etc/yum.repos.d/magrathea.repo`. Update them by hand, one node after the other.
 
 ### The packages of the release
 
@@ -482,6 +499,7 @@ magrathea completion fish | source             # fish: or save it as ~/.config/f
 | Way | Commands |
 |-----|----------|
 | Linux package | `sudo apt install ./magrathea_<new version>_amd64.deb`, `sudo dnf install ./magrathea-<new version>-1.x86_64.rpm` or `apk add --allow-untrusted ./magrathea-agent_<new version>_x86_64.apk`: it restarts the agent and Nebula (VM tests `pkg-debian`, `pkg-ubuntu`, `pkg-fedora`, `pkg-alpine`); a server node with both files (`magrathea` and `magrathea-server`): it restarts the signer, the server and the Nebula of the server (VM tests `pkg-server-*`) |
+| Linux package from the repositories | `sudo apt update && sudo apt install --only-upgrade magrathea magrathea-server` or `sudo dnf upgrade 'magrathea*'` (a server node with held packages: first `sudo apt-mark unhold magrathea magrathea-server`, or `--disableexcludes=magrathea` for dnf); a routine upgrade of the host updates them too, unless they are held. The repositories have only the newest release: the older ones are on the releases page. Not tested in a VM test. |
 | NixOS module | update the flake input of Magrathea, then `sudo nixos-rebuild switch` (the VM test `upgrade-v0.41.0` tests this from v0.41.0) |
 | systemd installation | verify and unpack the new release, `sudo ./magrathea install [-server]`, then `sudo systemctl restart magrathea-agent magrathea-nebula` (and `magrathea-hooks` when you enabled it; a server node: `magrathea-signer magrathea-server magrathea-server-nebula`; the host of the edge: `magrathea-edge`). The signer must restart too: else the old signer keeps running. Not tested. |
 | `magrathea up` | `magrathea down`, then `sudo ./magrathea up` with the new binary. Not tested. |

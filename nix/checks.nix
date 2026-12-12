@@ -73,8 +73,14 @@
             ]) [ "deb" "rpm" ];
             unsigned = pkgs.callPackage ./repo.nix { } {
               inherit sources;
-              date = "2026-12-12";
+              time = 1797078245;
               name = "magrathea-test-repo-unsigned";
+            };
+            # S-278: a second build (another name) must have the same metadata.
+            again = pkgs.callPackage ./repo.nix { } {
+              inherit sources;
+              time = 1797078245;
+              name = "magrathea-test-repo-again";
             };
             signed =
               pkgs.runCommand "magrathea-test-repo"
@@ -96,6 +102,11 @@
                   cp -r ${unsigned} $out && chmod -R u+w $out
                   magrathea-repo-sign $out key.asc
                   cp wrong-key.asc $out/wrong-key.asc
+                  # S-269: the repositories as an attacker who can write gh-pages serves them: signed with another
+                  # key, and that key as magrathea-repo.asc.
+                  export GNUPGHOME=$TMPDIR/other
+                  cp -r ${unsigned} $out/forged && chmod -R u+w $out/forged
+                  magrathea-repo-sign $out/forged wrong-key.asc
                 '';
           };
           pkgTest =
@@ -498,7 +509,7 @@
               text = builtins.readFile ./release-tool.sh;
             };
           in
-          pkgs.runCommand "release-tool-rules" { } ''
+          pkgs.runCommand "release-tool-rules" { nativeBuildInputs = [ pkgs.gnupg pkgs.gawk ]; } ''
             table() {
               printf '## Runs of the long tests\n\n| Date | Version | Commit | Test | Duration | Result |\n|---|---|---|---|---|---|\n'
               printf '%s\n' "$@"
@@ -587,6 +598,24 @@
             if ${tool}/bin/release check-repo r rel 2>/dev/null; then echo "accepted another package"; exit 1; fi
             cp rel/a-1.x86_64.rpm r/rpm/ && echo deb2 > rel/b_1_amd64.deb
             if ${tool}/bin/release check-repo r rel 2>/dev/null; then echo "accepted a missing package"; exit 1; fi
+            # S-270: release sign stops unless release/README.md and doc/installation.md have the fingerprint of the key.
+            export GNUPGHOME=$TMPDIR/g && mkdir -m 0700 $GNUPGHOME
+            gpg --batch --passphrase "" --quick-gen-key "Test repository" ed25519 sign never 2>/dev/null
+            gpg --armor --export "Test repository" > key.asc
+            fpr=$(gpg --with-colons --import-options show-only --import < key.asc | awk -F: '$1 == "fpr" { print $10; exit }')
+            printf 'The fingerprint: %s
+' "$fpr" > readme.md && printf 'Compare: %s
+' "$fpr" > doc.md
+            echo "The fingerprint: not made yet." > old.md
+            ${tool}/bin/release check-repo-key key.asc readme.md doc.md || { echo "refused the fingerprint"; exit 1; }
+            if ${tool}/bin/release check-repo-key key.asc old.md doc.md 2>/dev/null; then echo "accepted a README without it"; exit 1; fi
+            if ${tool}/bin/release check-repo-key key.asc readme.md old.md 2>/dev/null; then echo "accepted a doc without it"; exit 1; fi
+            # S-277: the repositories on GitHub Pages do not go back to an older version.
+            ${tool}/bin/release check-pages-order v0.43.0 v0.42.1 || { echo "refused a newer version"; exit 1; }
+            ${tool}/bin/release check-pages-order v0.42.1 "" || { echo "refused the first publication"; exit 1; }
+            ${tool}/bin/release check-pages-order v0.42.0 v0.42.0 || { echo "refused the same version again"; exit 1; }
+            ${tool}/bin/release check-pages-order v0.10.0 v0.9.5 || { echo "refused 0.10 after 0.9 (not numeric)"; exit 1; }
+            if ${tool}/bin/release check-pages-order v0.42.1 v0.43.0 2>/dev/null; then echo "accepted an older version"; exit 1; fi
             touch $out
           '';
         # Plan 42 step e: the desktop files and the AppStream metadata of the package magrathea (the files of the
@@ -830,6 +859,11 @@
               gpg --import $r/wrong-key.asc 2>/dev/null
               if magrathea-repo-sign repo two.asc 2>err.txt; then echo "accepted two keys"; exit 1; fi
               grep -q "not one" err.txt
+              # S-271: the Date of the Release is the time of the commit, not the day.
+              grep -qx 'Date: Sat, 12 Dec 2026 12:24:05 +0000' ${repoTest.unsigned}/apt/dists/stable/Release ||
+                { grep '^Date' ${repoTest.unsigned}/apt/dists/stable/Release; echo "not the time of the commit"; exit 1; }
+              # S-278: a second build of the same packages has the same metadata (also of dnf).
+              diff -r ${repoTest.unsigned} ${repoTest.again} || { echo "two builds differ"; exit 1; }
               touch $out
             '';
         # Release 0.37 (plan 42 step h): the package magrathea-server on the images (the server node in the guest).

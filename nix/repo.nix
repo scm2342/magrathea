@@ -14,8 +14,10 @@
 {
   # The directories with the packages (*.deb, *.rpm); other files are ignored.
   sources,
-  # The date of the release (YYYY-MM-DD): the field Date of the apt Release file.
-  date,
+  # The time of the release commit (seconds since 1970): the field Date of the apt Release file (S-271: two releases
+  # of one day differ, and apt refuses an older Release after a newer one) and the times of the dnf metadata (S-278:
+  # the same metadata in each build of the tag).
+  time,
   name ? "magrathea-repo",
 }:
 runCommand name
@@ -33,6 +35,7 @@ runCommand name
       for f in "$d"/*.rpm; do [ -e "$f" ] && cp "$f" $out/rpm/; done
     done
     chmod 0644 $out/apt/pool/main/* $out/rpm/*
+    touch -d @${toString time} $out/apt/pool/main/* $out/rpm/*
     ls $out/apt/pool/main/*.deb >/dev/null && ls $out/rpm/*.rpm >/dev/null
 
     # apt: one component main, the suite stable; a Packages file for each architecture (with the packages "all").
@@ -52,7 +55,7 @@ runCommand name
       echo "Label: Magrathea"
       echo "Suite: stable"
       echo "Codename: stable"
-      echo "Date: $(date -u -R -d '${date} 00:00:00 UTC')"
+      echo "Date: $(date -u -R -d @${toString time})"
       echo "Architectures: $archs" | sed 's/ $//'
       echo "Components: main"
       echo "Description: The packages of Magrathea (https://github.com/scm2342/magrathea)"
@@ -63,6 +66,6 @@ runCommand name
     } > dists/stable/Release
 
     # dnf: the metadata in rpm/repodata (repomd.xml has the checksums of the other files, and they of the packages).
-    createrepo_c --quiet $out/rpm
+    createrepo_c --quiet --no-database --revision ${toString time} --set-timestamp-to-revision $out/rpm
     test -f $out/rpm/repodata/repomd.xml
   ''

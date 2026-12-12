@@ -26,12 +26,13 @@ usage:
       https://github.com/scm2342/magrathea/releases/download/v0.39.0)
   release notes [tag, default v<VERSION>]
       write the section of the tag in CHANGELOG.md (of the tag) to stdout, without its heading
-  release publish [tag, default v<VERSION>]
+  release publish [-force-pages] [tag, default v<VERSION>]
       verify the signed files of dist/<tag>/ again and that they are the release of the commit of the tag (the
       trusted comment of the signatures of release sign), then make the GitHub release of the tag with gh: the files,
-      release/minisign.pub of the tag, and the notes of CHANGELOG.md; then the package repositories of
-      dist/repo-<tag>/ replace the branch gh-pages (GitHub Pages; one commit, no history). It needs the network, and
-      the tag on GitHub (push it first). RELEASE_GITHUB_REPO selects another repository (default scm2342/magrathea).
+      release/minisign.pub of the tag, and the notes of CHANGELOG.md (an existing release stays as it is); then the
+      package repositories of dist/repo-<tag>/ replace the branch gh-pages (GitHub Pages; one commit, no history),
+      but not when gh-pages has a newer version (-force-pages: also then). It needs the network, and the tag on
+      GitHub (push it first). RELEASE_GITHUB_REPO selects another repository (default scm2342/magrathea).
 EOF
   exit 2
 }
@@ -210,6 +211,29 @@ repo_rule() {
   done
 }
 
+# repo_key_rule (S-270, SR-2026-12-12): the fingerprint of the GPG key of the repositories (one key) is in
+# release/README.md and in doc/installation.md of the tag, so that a user can compare it before apt or dnf trusts
+# the key. repo_key_rule <key> <README> <doc>.
+repo_key_rule() {
+  local key=$1 readme=$2 doc=$3 fpr n
+  n=$(gpg --with-colons --import-options show-only --import <"$key" 2>/dev/null | grep -c '^pub:' || true)
+  [ "$n" -eq 1 ] || die "$key has $n keys, not one"
+  fpr=$(gpg --with-colons --import-options show-only --import <"$key" 2>/dev/null | awk -F: '$1 == "fpr" { print $10; exit }')
+  [ -n "$fpr" ] || die "$key is not a GPG public key"
+  grep -qF "$fpr" "$readme" || die "release/README.md does not have the fingerprint $fpr of release/repo-key.asc"
+  grep -qF "$fpr" "$doc" || die "doc/installation.md does not have the fingerprint $fpr of release/repo-key.asc"
+}
+
+# pages_order_rule (S-277): the repositories on GitHub Pages do not go back to an older version (a patch release of
+# an older branch after a newer release). pages_order_rule <new tag> <published tag, empty: none>.
+pages_order_rule() {
+  local new=${1#v} old=${2#v}
+  [ -z "$old" ] && return 0
+  [ "$new" = "$old" ] && return 0
+  [ "$(printf '%s\n%s\n' "$old" "$new" | sort -V | tail -n 1)" = "$new" ] ||
+    die "GitHub Pages has the repositories of v$old, newer than v$new (release publish -force-pages $1 replaces them)"
+}
+
 cmd_apk_key() {
   [ $# -eq 1 ] || usage
   ks=$1
@@ -247,6 +271,11 @@ cmd_sign() {
   trap 'rm -f "$pub" "$repokey"' EXIT
   git show "$tag:release/repo-key.asc" >"$repokey" 2>/dev/null ||
     die "$tag has no release/repo-key.asc (the GPG key of the package repositories, release/README.md)"
+  if ! git show "$tag:release/README.md" >"$repokey.readme" || ! git show "$tag:doc/installation.md" >"$repokey.doc"; then
+    die "$tag has no release/README.md or doc/installation.md"
+  fi
+  repo_key_rule "$repokey" "$repokey.readme" "$repokey.doc"
+  rm -f "$repokey.readme" "$repokey.doc"
 
   echo "release: build $tag from the tree of the tag (not the working tree)"
   rel=$(nix build --no-link --print-out-paths "git+file://$PRJ_ROOT?ref=refs/tags/$tag#release")
@@ -307,6 +336,11 @@ cmd_notes() {
 # cmd_publish: the GitHub release (release/README.md step 5). The only step that needs the network: release sign
 # stays offline. It verifies the files again, so that only the signed files of the tag go up.
 cmd_publish() {
+  local force=""
+  if [ "${1:-}" = -force-pages ]; then
+    force=1
+    shift
+  fi
   [ $# -le 1 ] || usage
   cd "$PRJ_ROOT"
   tag=${1:-v$(cat VERSION)}
@@ -325,16 +359,26 @@ cmd_publish() {
   (cd "$out" && sha256sum -c --quiet SHA256SUMS)
   publish_rule "$out" "$pubdir/minisign.pub" "$tag" "$(git rev-parse "$tag^{commit}")"
   git show "$tag:CHANGELOG.md" | notes_rule "$tag" "CHANGELOG.md in $tag" >"$pubdir/notes.md"
-  echo "release: the GitHub release $tag of $(github_repo)"
   rdir="dist/repo-$tag"
   [ -f "$rdir/apt/dists/stable/InRelease" ] || die "$rdir has no signed repositories (release sign … $tag)"
   git show "$tag:release/repo-key.asc" >"$pubdir/repo-key.asc" || die "$tag has no release/repo-key.asc"
   echo "release: verify the package repositories with release/repo-key.asc of $tag"
   repo_verify "$rdir" "$pubdir/repo-key.asc"
   repo_rule "$rdir" "$out"
+  # S-277: the repositories on GitHub Pages do not go back to an older version (the subject of the commit of gh-pages).
+  local published=""
+  if git fetch -q --depth 1 "git@github.com:$(github_repo).git" gh-pages 2>/dev/null; then
+    published=$(git log -1 --format=%s FETCH_HEAD | sed -n 's/^The package repositories of //p')
+  fi
+  [ -n "$force" ] || pages_order_rule "$tag" "$published"
   echo "release: the GitHub release $tag of $(github_repo)"
-  gh release create "$tag" "$out"/* "$pubdir/minisign.pub" --repo "$(github_repo)" --verify-tag \
-    --title "Magrathea $v" --notes-file "$pubdir/notes.md"
+  # S-277: a second run after a failed push of gh-pages: the release exists; only the repositories follow.
+  if gh release view "$tag" --repo "$(github_repo)" >/dev/null 2>&1; then
+    echo "release: the GitHub release $tag exists; not changed (only the package repositories follow)"
+  else
+    gh release create "$tag" "$out"/* "$pubdir/minisign.pub" --repo "$(github_repo)" --verify-tag \
+      --title "Magrathea $v" --notes-file "$pubdir/notes.md"
+  fi
   # The repositories replace the branch gh-pages: one commit without a parent, so that the old packages do not stay
   # in its history. The files are in the index of a temporary file, not in the working tree.
   echo "release: the package repositories of $tag on the branch gh-pages of $(github_repo)"
@@ -447,6 +491,16 @@ check-notes)
 check-publish)
   [ $# -eq 4 ] || usage
   publish_rule "$@"
+  ;;
+# The rule of S-270 (the check release-tool-rules): check-repo-key <key> <README> <doc>.
+check-repo-key)
+  [ $# -eq 3 ] || usage
+  repo_key_rule "$@"
+  ;;
+# The rule of S-277 (the check release-tool-rules): check-pages-order <new tag> <published tag>.
+check-pages-order)
+  [ $# -eq 2 ] || usage
+  pages_order_rule "$@"
   ;;
 # The rule of the package repositories (the check release-tool-rules): check-repo <repositories> <release dir>.
 check-repo)

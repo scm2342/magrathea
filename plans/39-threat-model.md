@@ -1,4 +1,4 @@
-# 39 – The threat model (release 0.31; updated for 0.35 and 0.41)
+# 39 – The threat model (release 0.31; updated for 0.35, 0.41 and 0.42)
 
 This document is the threat model of Magrathea (E-05 of the security round SR-2026-12-02; plan 38 §2.5). It uses the
 attackers A1 to A10 and the properties of the classification of the security rounds
@@ -106,7 +106,8 @@ of plan 30, or the limits of the documentation).
 
 - **Entry points:** its keys, its replica, its process, its answers to the agents and to the edge.
 - **Controls:** ADR-0042 (attested checkpoints), ADR-0043 (an agent applies a configuration only with the agreement
-  of a second node), ADR-0052 (the signer issues only with the entitlements of the voters), ADR-0057; the debug mode
+  of a second node; not at the join: the first configuration comes from the node of the join, B-05 of
+  SR-2026-12-12, a recorded risk), ADR-0052 (the signer issues only with the entitlements of the voters), ADR-0057; the debug mode
   answers only with a local consent on the device (S-01; S-37: scopes and an end for the consent of a service device);
   the guard against old voters after a recovery and the agent rule (ADR-0063); the frontends encrypt secrets only to
   the credential key in a statement of the voters (ADR-0078, S-157).
@@ -218,6 +219,7 @@ of plan 30, or the limits of the documentation).
 | Plain device keys on Alpine and macOS (release 0.34, ADR-0071, IDEA-0032; macOS: ADR-0081) | A thief of the disk or of a copy of it, root on the device | The key files have the modes 0600 and 0640 (the users of the processes); the device reports `key_protection: none`, and the device lists show `keys: plain files` (S-66) | A copy of the disk can use the keys until an admin revokes the device; a seal to the TPM without systemd is an idea (IDEA-0032) |
 | The root parts of a macOS device (release 0.39, plan 51, ADR-0080, ADR-0081; SR-2026-12-08) | A7a (another user of the Mac), A7b, the user `_magrathea` of the agent | Nebula runs as root (macOS has no capability as `CAP_NET_ADMIN`); the agent socket is for root and the group `admin`, without polkit; root writes `/etc/resolver/<zone>` only while the agent holds the stub port 15353 (S-181); the service writes its log with the mode 0640 (S-182); `install` checks each folder above the binary of root (S-185) | The agent user can give the root Nebula a changed configuration (B-05 of SR-2026-12-08: no path to code as root found); an administrator of the Mac is root in practice; a join through an IdP is not supported on macOS |
 | The download channels (the releases on GitHub, the Homebrew tap; from the soft release) | A10 (GitHub, the tap, a changed file) | minisign signatures of each file and of `SHA256SUMS`; the formula names the SHA-256 of each tarball; the key comes from the repository or the documentation, not only from the release | A user who does not check the signature trusts GitHub; the tap is a git repository of the owner; `brew upgrade` does not restart the daemon (`sudo magrathea install`) |
+| The package repositories (release 0.42, question 444; SR-2026-12-12) | A10 (GitHub, a person with a write right on `gh-pages`), A7a | The metadata of apt and dnf has a GPG signature of the offline key (`release/repo-key.asc`); apt and dnf check it, and the metadata has the checksums of the packages; the user takes the key from a file and compares its fingerprint with `release/README.md` and `doc/installation.md` (`release sign` stops when the fingerprint is not in both, S-270); `release publish` verifies the signatures before the push and does not replace newer repositories with older ones (S-277); the `Date` of apt is the time of the commit (S-271); a host removes the rules of Magrathea before the removal of a package (S-264) | No end of validity: who can write `gh-pages` can serve an older signed state (question 446, an accepted risk; no own package); GitHub sees each host that has the repositories configured (the privacy page, S-276); `apt upgrade` can hold a server package back (S-272) |
 
 ## 5. The accepted risks (plan 30)
 
