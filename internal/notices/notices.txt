@@ -2524,7 +2524,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ====================================================================================================
-github.com/go-jose/go-jose/v4 v4.1.4
+github.com/go-jose/go-jose/v4 v4.1.6
 
 --- LICENSE
 
@@ -10570,7 +10570,7 @@ See the License for the specific language governing permissions and
 limitations under the License.
 
 ====================================================================================================
-golang.org/x/crypto v0.59.0
+golang.org/x/crypto v0.60.0
 
 --- LICENSE
 
@@ -10686,7 +10686,7 @@ rights granted to you under this License for this implementation of Go
 shall terminate as of the date such litigation is filed.
 
 ====================================================================================================
-golang.org/x/net v0.63.0
+golang.org/x/net v0.64.0
 
 --- LICENSE
 

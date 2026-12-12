@@ -5,6 +5,16 @@ of the security reviews and their fixes are in [plan 30](plans/30-security-fixes
 [plan 05](plans/05-roadmap.md). There is no promise of compatibility before release 1.0. Each release migrates the
 state of the server nodes automatically; an older binary refuses a newer state.
 
+## 0.42.1
+
+A patch release: the fixes of Go and of three Go modules. Update the server nodes and the edge first.
+
+- Go 1.27.5, `golang.org/x/net` 0.64.0, `golang.org/x/crypto` 0.60.0 and `go-jose` 4.1.6: the fixes of
+  GO-2026-7037, GO-2026-7038, GO-2026-7039, GO-2026-7049, GO-2026-7051, GO-2026-7052 (CPU and memory use in
+  `net/http`, `mime/multipart`, `encoding/json` and HTTP/2, the connection pool of an HTTPS proxy) and GO-2026-6810,
+  GO-2026-6812, GO-2026-6813 (`go-jose`: a panic and a denial of service when the server node parses a token or the
+  keys of an IdP). The pinned vulnerability database of the check is from 2026-12-11.
+
 ## 0.42.0
 
 A security release: update all server nodes (S-261, high). The fixes of the security round SR-2026-12-12 and the

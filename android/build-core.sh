@@ -1,5 +1,5 @@
 #!/bin/sh
-# Builds the Go core (mobile/) as an .aar without Nix (F-Droid, plan 09): Go 1.27.4 or later, the Android SDK
+# Builds the Go core (mobile/) as an .aar without Nix (F-Droid, plan 09): Go 1.27.5 or later, the Android SDK
 # (ANDROID_HOME) with the NDK (ANDROID_NDK_HOME), patch(1), and the network for the Go modules. The output is
 # android/app/libs/magrathea-core.aar; the Gradle build of the app uses it when the property magrathea.aar is not
 # set. Nix builds the same: nix build .#android-aar.

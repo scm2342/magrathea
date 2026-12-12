@@ -198,7 +198,7 @@ cannot send code to the fleet. The agent refuses a version that is older than it
   it with `apksigner` and the APK key of the owner, adds it to `SHA256SUMS` and signs it with minisign too. The
   owner makes the keystore once with `release apk-key <file>` (EC P-256, alias `magrathea`, PKCS12) and keeps it
   offline; a lost key means a new app for the users.
-- Without Nix (F-Droid): `android/build-core.sh` (Go 1.27.4 or later, `patch`, the SDK and the NDK; it applies the
+- Without Nix (F-Droid): `android/build-core.sh` (Go 1.27.5 or later, `patch`, the SDK and the NDK; it applies the
   Nebula patches, ADR-0040) writes `android/app/libs/magrathea-core.aar`, then Gradle 9.4.1
   (`android/gradle/wrapper/gradle-wrapper.properties`) builds the app. The metadata: `fastlane/metadata/android/` and
   the draft `android/fdroid/`. Not tested: the Gradle build without Nix and the F-Droid build (after the move to a
