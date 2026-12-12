@@ -1,6 +1,9 @@
 package io.github.scm2342.magrathea
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -12,6 +15,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -27,6 +33,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
@@ -110,13 +117,37 @@ private fun SettingCard(st: JSONObject, advanced: Boolean, set: (String, String)
                     color = MaterialTheme.colorScheme.error)
             }
             if (editable) {
-                OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth(), singleLine = true)
+                val choices = st.optJSONArray("choices")?.let { a -> List(a.length()) { a.getString(it) } }.orEmpty()
+                if (choices.isEmpty()) {
+                    OutlinedTextField(text, { text = it }, Modifier.fillMaxWidth(), singleLine = true)
+                } else {
+                    // A setting with a fixed set of values: a choice, not a text field (no typing errors).
+                    ChoiceField(key, text, choices) { text = it }
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = { set(key, encode(text, value)) }) { Text("Save") }
                     if (st.optString("override").isNotEmpty()) {
                         OutlinedButton(onClick = { set(key, "") }) { Text("Reset") }
                     }
                 }
+            }
+        }
+    }
+}
+
+/** The value of a setting with a fixed set of values: a button that opens the list of the values. */
+@Composable
+private fun ChoiceField(key: String, selected: String, choices: List<String>, select: (String) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    Box {
+        OutlinedButton(onClick = { open = true }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+            Text(selected, Modifier.weight(1f))
+            Spacer(Modifier.width(8.dp))
+            Icon(Icons.Chevron, contentDescription = "Choose the value of $key", Modifier.rotate(90f))
+        }
+        DropdownMenu(expanded = open, onDismissRequest = { open = false }) {
+            for (c in choices) {
+                DropdownMenuItem(text = { Text(c) }, onClick = { select(c); open = false })
             }
         }
     }

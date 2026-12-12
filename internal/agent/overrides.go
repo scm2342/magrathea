@@ -114,7 +114,7 @@ func (a *Agent) localSettings() *localv1.GetSettingsResponse {
 	for _, d := range settings.Catalogue {
 		e := eff[d.Key]
 		ls := &localv1.LocalSetting{Key: d.Key, Value: e.Value, Rule: e.Rule, Source: e.Source, Doc: d.Doc,
-			Override: o.Values[d.Key]}
+			Override: o.Values[d.Key], Choices: d.Choices}
 		ls.Applies = ls.Override != "" && e.Source == "user"
 		out.Settings = append(out.Settings, ls)
 	}

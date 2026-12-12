@@ -169,6 +169,8 @@ message LocalSetting {
   string override = 5; // the override of the user (JSON), also when it does not apply; empty: none
   bool applies = 6; // the override is in use (the rule permits it)
   string doc = 7;
+  // The values of a setting with a fixed set (a frontend shows a choice); empty: a list or a free value.
+  repeated string choices = 8;
 }
 
 message GetSettingsResponse {

@@ -90,3 +90,15 @@ func TestResolve(t *testing.T) {
 		t.Error("Applies")
 	}
 }
+
+// TestCatalogueChoicesOrCheck: each key has a check or a fixed set of values, not both; the default is a choice.
+func TestCatalogueChoicesOrCheck(t *testing.T) {
+	for _, d := range Catalogue {
+		if (d.check == nil) == (len(d.Choices) == 0) {
+			t.Errorf("%s: a check or choices, exactly one", d.Key)
+		}
+		if _, err := d.Check(d.Default); err != nil {
+			t.Errorf("%s: the default: %v", d.Key, err)
+		}
+	}
+}

@@ -948,14 +948,16 @@ func (*GetSettingsRequest) Descriptor() ([]byte, []int) {
 }
 
 type LocalSetting struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Key           string                 `protobuf:"bytes,1,opt,name=key,proto3" json:"key,omitempty"`
-	Value         string                 `protobuf:"bytes,2,opt,name=value,proto3" json:"value,omitempty"` // the effective value (JSON)
-	Rule          string                 `protobuf:"bytes,3,opt,name=rule,proto3" json:"rule,omitempty"`
-	Source        string                 `protobuf:"bytes,4,opt,name=source,proto3" json:"source,omitempty"`     // the layer of the value; "user": an override
-	Override      string                 `protobuf:"bytes,5,opt,name=override,proto3" json:"override,omitempty"` // the override of the user (JSON), also when it does not apply; empty: none
-	Applies       bool                   `protobuf:"varint,6,opt,name=applies,proto3" json:"applies,omitempty"`  // the override is in use (the rule permits it)
-	Doc           string                 `protobuf:"bytes,7,opt,name=doc,proto3" json:"doc,omitempty"`
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	Key      string                 `protobuf:"bytes,1,opt,name=key,proto3" json:"key,omitempty"`
+	Value    string                 `protobuf:"bytes,2,opt,name=value,proto3" json:"value,omitempty"` // the effective value (JSON)
+	Rule     string                 `protobuf:"bytes,3,opt,name=rule,proto3" json:"rule,omitempty"`
+	Source   string                 `protobuf:"bytes,4,opt,name=source,proto3" json:"source,omitempty"`     // the layer of the value; "user": an override
+	Override string                 `protobuf:"bytes,5,opt,name=override,proto3" json:"override,omitempty"` // the override of the user (JSON), also when it does not apply; empty: none
+	Applies  bool                   `protobuf:"varint,6,opt,name=applies,proto3" json:"applies,omitempty"`  // the override is in use (the rule permits it)
+	Doc      string                 `protobuf:"bytes,7,opt,name=doc,proto3" json:"doc,omitempty"`
+	// The values of a setting with a fixed set (a frontend shows a choice); empty: a list or a free value.
+	Choices       []string `protobuf:"bytes,8,rep,name=choices,proto3" json:"choices,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1037,6 +1039,13 @@ func (x *LocalSetting) GetDoc() string {
 		return x.Doc
 	}
 	return ""
+}
+
+func (x *LocalSetting) GetChoices() []string {
+	if x != nil {
+		return x.Choices
+	}
+	return nil
 }
 
 type GetSettingsResponse struct {
@@ -3706,7 +3715,7 @@ const file_magrathea_local_v1_local_proto_rawDesc = "" +
 	"\vanswered_ms\x18\a \x01(\x03R\n" +
 	"answeredMs\x12\x14\n" +
 	"\x05error\x18\b \x01(\tR\x05error\"\x14\n" +
-	"\x12GetSettingsRequest\"\xaa\x01\n" +
+	"\x12GetSettingsRequest\"\xc4\x01\n" +
 	"\fLocalSetting\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value\x12\x12\n" +
@@ -3714,7 +3723,8 @@ const file_magrathea_local_v1_local_proto_rawDesc = "" +
 	"\x06source\x18\x04 \x01(\tR\x06source\x12\x1a\n" +
 	"\boverride\x18\x05 \x01(\tR\boverride\x12\x18\n" +
 	"\aapplies\x18\x06 \x01(\bR\aapplies\x12\x10\n" +
-	"\x03doc\x18\a \x01(\tR\x03doc\"o\n" +
+	"\x03doc\x18\a \x01(\tR\x03doc\x12\x18\n" +
+	"\achoices\x18\b \x03(\tR\achoices\"o\n" +
 	"\x13GetSettingsResponse\x12\x1a\n" +
 	"\badvanced\x18\x01 \x01(\bR\badvanced\x12<\n" +
 	"\bsettings\x18\x02 \x03(\v2 .magrathea.local.v1.LocalSettingR\bsettings\"Y\n" +

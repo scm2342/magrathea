@@ -82,7 +82,9 @@ and the fingerprint character by character.
 - **Exit node**: the tab "Home" lists the exit nodes of the offer; the choice is the same as `magrathea exit`.
   With the full tunnel, the local network stays local unless the setting `exit.local_network` is `block`.
 - **Client settings** (the tab "Settings"): the same settings as `magrathea settings` (simple, and advanced
-  after a warning).
+  after a warning). A setting with a fixed set of values (for example `dns.mode` or `log.level`) has a list to
+  choose from; a list of values (for example `routes.excluded`) is text, separated by commas. "Save" applies the
+  value.
 - **Debug mode**: the tab "Settings", "Debug mode": turn it on for 1, 4 or 24 hours with the scopes
   (and the queries of MCP sessions, if you want), or off. It needs the connection. The screen shows the newest
   queries. "Grants of this phone", "Show the grants of this phone": read the grants of your network for this phone

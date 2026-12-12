@@ -36,8 +36,11 @@ type Def struct {
 	Rule    string // the default override rule
 	// AdminOnly: only the admin sets it (exit.mode, exit.nodes); its rule is always locked.
 	AdminOnly bool
-	check     func(string) (string, error) // canonical JSON
-	Doc       string
+	// Choices: the values of a setting with a fixed set (a JSON string, one of them); the check comes from it, and a
+	// frontend shows a choice. Empty: check decides.
+	Choices []string
+	check   func(string) (string, error) // canonical JSON
+	Doc     string
 	// Since: the feature of the node gate (plan 23) that this key needs; the state machine refuses the key until all
 	// server nodes know it (release 0.28: the first key after the gate). Empty: a base key.
 	Since string
@@ -165,19 +168,19 @@ func mtu(raw string) (string, error) {
 var Catalogue = []Def{
 	// Release 0.33 (ADR-0066, ADR-0070): the user may disconnect the device (Nebula off, the agent silent); deny keeps
 	// it always on. With exit.mode required or the kill switch on, the default is deny (the agent decides it, P-09).
-	{Key: "connection.user_disconnect", Default: `"allow"`, Rule: Simple, check: oneOf("allow", "deny"),
+	{Key: "connection.user_disconnect", Default: `"allow"`, Rule: Simple, Choices: []string{"allow", "deny"},
 		Since: "setting/user-disconnect", Doc: "the user may disconnect the device (allow, deny: always on)"},
-	{Key: "dns.mode", Default: `"split"`, Rule: Advanced, check: oneOf("split", "full", "off"),
+	{Key: "dns.mode", Default: `"split"`, Rule: Advanced, Choices: []string{"split", "full", "off"},
 		Doc: "split: only the overlay zone; full: all names to dns.servers; off: Magrathea does not change the DNS"},
 	{Key: "dns.search", Default: `[]`, Rule: Advanced, check: list(8, false, nameItem), Doc: "search domains of the overlay link"},
 	{Key: "dns.servers", Default: `[]`, Rule: Advanced, check: list(4, false, addrItem), Doc: "the DNS servers of the mode full"},
-	{Key: "exit.dns", Default: `"default"`, Rule: Advanced, check: oneOf("default", "servers", "keep"),
+	{Key: "exit.dns", Default: `"default"`, Rule: Advanced, Choices: []string{"default", "servers", "keep"},
 		Doc: "while an exit node is in use: servers (all names to dns.servers; the default when there are servers) or keep"},
-	{Key: "exit.kill_switch", Default: `"default"`, Rule: Advanced, check: oneOf("default", "on", "off"),
+	{Key: "exit.kill_switch", Default: `"default"`, Rule: Advanced, Choices: []string{"default", "on", "off"},
 		Doc: "default: on for the mode required, else off"},
-	{Key: "exit.local_network", Default: `"allow"`, Rule: Simple, check: oneOf("allow", "block"),
+	{Key: "exit.local_network", Default: `"allow"`, Rule: Simple, Choices: []string{"allow", "block"},
 		Doc: "block: the local network goes through the exit node too"},
-	{Key: "exit.mode", Default: `"off"`, Rule: Locked, AdminOnly: true, check: oneOf("off", "optional", "default-on", "required"),
+	{Key: "exit.mode", Default: `"off"`, Rule: Locked, AdminOnly: true, Choices: []string{"off", "optional", "default-on", "required"},
 		Doc: "the exit node mode (the admin)"},
 	{Key: "exit.nodes", Default: `[]`, Rule: Locked, AdminOnly: true, check: list(16, false, labelItem),
 		Doc: "the offered exit nodes (the admin)"},
@@ -187,10 +190,10 @@ var Catalogue = []Def{
 		Doc: "the public addresses of this device (a port forward to listen.port), for the lighthouses (the admin)"},
 	{Key: "listen.port", Default: `0`, Rule: Locked, AdminOnly: true, check: port,
 		Doc: "the UDP port of Nebula on this device; 0: random (the admin; a port forward needs a fixed one)"},
-	{Key: "log.level", Default: `"info"`, Rule: Simple, check: oneOf("error", "warning", "info", "debug"), Doc: "the log level of Nebula"},
-	{Key: "punchy", Default: `"on"`, Rule: Advanced, check: oneOf("on", "off"), Since: "op/74",
+	{Key: "log.level", Default: `"info"`, Rule: Simple, Choices: []string{"error", "warning", "info", "debug"}, Doc: "the log level of Nebula"},
+	{Key: "punchy", Default: `"on"`, Rule: Advanced, Choices: []string{"on", "off"}, Since: "op/74",
 		Doc: "off: Nebula does not punch holes for direct paths (release 0.28, ADR-0060; on: punch and respond)"},
-	{Key: "relay.use", Default: `"on"`, Rule: Advanced, check: oneOf("on", "off"),
+	{Key: "relay.use", Default: `"on"`, Rule: Advanced, Choices: []string{"on", "off"},
 		Doc: "off: this device does not use the relays of the network, and others do not reach it through them"},
 	{Key: "routes.additional", Default: `[]`, Rule: Advanced, check: list(16, true, cidrItem),
 		Doc: "networks through the exit node in use, also without the full tunnel"},
@@ -213,7 +216,11 @@ func Lookup(key string) *Def {
 
 // Check returns the canonical JSON of a value of the setting.
 func (d *Def) Check(raw string) (string, error) {
-	c, err := d.check(raw)
+	check := d.check
+	if len(d.Choices) > 0 {
+		check = oneOf(d.Choices...)
+	}
+	c, err := check(raw)
 	if err != nil {
 		return "", fmt.Errorf("setting %s: %v", d.Key, err)
 	}

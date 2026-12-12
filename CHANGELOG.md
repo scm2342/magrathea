@@ -44,6 +44,8 @@ preparation of the public repository.
   `/run/magrathea/forwarding-markers`; after a flush of the ruleset while `magrathea nebula` did not run, it sets the
   drop of the other forwarded traffic again and turns the forwarding off when the routes go (S-256). The nebula units
   keep their runtime directory when they stop.
+- The Android app: a client setting with a fixed set of values (for example `dns.mode`, `log.level`, `punchy`) has a
+  list to choose from, not a text field. The local API of the agent gives the values (`choices`).
 - The licenses of the other software in the binaries: `magrathea licenses` (both builds), the file
   `THIRD_PARTY_NOTICES` in the packages and the tarballs, and "Licenses" in the settings of the Android app (also the
   Android libraries). The check `notices-up-to-date` compares the file with the Go modules; `update-vendor-hash` runs
