@@ -38,6 +38,7 @@ fun SettingsTab(app: MagratheaApp, model: AppModel) {
         "add" -> return AdminScreen(app, addOnly = true, onBack = back)
         "forget" -> return ForgetScreen(app, model, back) // release 0.33 (plan 41 §2.2)
         "documents" -> return DocumentsScreen(app, back) // release 0.35 (plan 47)
+        "licenses" -> return LicensesScreen(back)
     }
     val context = LocalContext.current
     val who = model.who
@@ -76,6 +77,7 @@ fun SettingsTab(app: MagratheaApp, model: AppModel) {
         Group("About")
         val version = runCatching { context.packageManager.getPackageInfo(context.packageName, 0).versionName }.getOrNull() ?: "?"
         StatusLine(Icons.Info, "Magrathea app $version, core ${Mobile.getVersion()}")
+        NavRow(Icons.Info, "Licenses", "The licenses of the other software in this app") { sub = "licenses" }
     }
 }
 

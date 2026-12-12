@@ -47,6 +47,7 @@ jobs:
             .#checks.x86_64-linux.golangci-lint \
             .#checks.x86_64-linux.go-mod-tidy \
             .#checks.x86_64-linux.gen-up-to-date \
+            .#checks.x86_64-linux.notices-up-to-date \
             .#checks.x86_64-linux.buf-lint \
             .#checks.x86_64-linux.helm-lint \
             .#checks.x86_64-linux.helm-version \

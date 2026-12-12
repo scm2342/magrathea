@@ -113,3 +113,8 @@ nix build .#release  # the release tarballs and SHA256SUMS
 
 Magrathea is available under the terms of the [MIT License](LICENSE-MIT) or the
 [Apache License 2.0](LICENSE-APACHE), at your option.
+
+The binaries also contain other software (the Go standard library, the Go modules and, in the Android app, the
+Android libraries) under its own licenses (MIT, BSD, Apache-2.0, MPL-2.0). `magrathea licenses` shows their texts;
+the packages and the tarballs have them in the file `THIRD_PARTY_NOTICES`, and the Android app in Settings, About,
+Licenses.

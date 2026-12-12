@@ -106,6 +106,7 @@ let
           (file "files/README.md" "/usr/share/doc/${name}/README.md" 420)
           (file "files/LICENSE-MIT" "/usr/share/doc/${name}/LICENSE-MIT" 420)
           (file "files/LICENSE-APACHE" "/usr/share/doc/${name}/LICENSE-APACHE" 420)
+          (file "files/THIRD_PARTY_NOTICES" "/usr/share/doc/${name}/THIRD_PARTY_NOTICES" 420)
         ]
       else if role then
         [
@@ -130,6 +131,8 @@ let
           (file "files/README.md" "/usr/share/doc/${name}/README.md" 420)
           (file "files/LICENSE-MIT" "/usr/share/doc/${name}/LICENSE-MIT" 420)
           (file "files/LICENSE-APACHE" "/usr/share/doc/${name}/LICENSE-APACHE" 420)
+          # The licenses of the other software in the binary (magrathea licenses shows the same text).
+          (file "files/THIRD_PARTY_NOTICES" "/usr/share/doc/${name}/THIRD_PARTY_NOTICES" 420)
         ]
         ++ map (u: file "files/${u}" "/usr/lib/systemd/system/${u}" 420) units
         ++ lib.optionals desktop [
@@ -189,6 +192,7 @@ runCommand "${name}-${version}-${format}" { nativeBuildInputs = [ nfpm ]; } ''
   ''}
   cp ${../LICENSE-MIT} files/LICENSE-MIT
   cp ${../LICENSE-APACHE} files/LICENSE-APACHE
+  cp ${../internal/notices/notices.txt} files/THIRD_PARTY_NOTICES
   ${
     if apk then
       ''

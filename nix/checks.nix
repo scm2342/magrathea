@@ -144,6 +144,25 @@
               touch $out
             ''
           );
+        # The notices of the other licenses (internal/notices, `magrathea licenses`): the file agrees with the modules of
+        # the vendor directory of the build. After a change of go.mod: update-notices (update-vendor-hash runs it).
+        notices-up-to-date =
+          let
+            m = config.packages.magrathea;
+          in
+          pkgs.runCommand "magrathea-notices-up-to-date" { nativeBuildInputs = [ m.go ]; } ''
+            mkdir src && cp -r ${m.src}/. src && chmod -R u+w src && cd src
+            ${m.postPatch}
+            ln -s ${m.goModules} vendor
+            export HOME=$TMPDIR GOTOOLCHAIN=local GOFLAGS=-mod=vendor GOCACHE=$TMPDIR/go-cache
+            go run ./internal/notices/gen -o $TMPDIR/notices.txt
+            if ! diff -u internal/notices/notices.txt $TMPDIR/notices.txt > $TMPDIR/diff; then
+              head -n 60 $TMPDIR/diff
+              echo "internal/notices/notices.txt does not agree with the modules: run update-notices"
+              exit 1
+            fi
+            touch $out
+          '';
         # S-32 (SR-2026-12-02): the Helm chart of the edge selects the image of this release (its appVersion is VERSION).
         helm-version =
           let

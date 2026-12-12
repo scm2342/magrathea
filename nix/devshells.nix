@@ -170,7 +170,7 @@
           }
           {
             name = "update-vendor-hash";
-            help = "recompute vendorHash (nix/magrathea.nix), the hash of the Android Go modules and of the check go-mod-tidy after a change of go.mod or go.sum";
+            help = "recompute vendorHash (nix/magrathea.nix), the hash of the Android Go modules and of the check go-mod-tidy, and the notices, after a change of go.mod or go.sum";
             command = ''
               f="$PRJ_ROOT/nix/magrathea.nix"
               sed -i 's|  vendorHash = "sha256-[^"]*";|  vendorHash = lib.fakeHash;|' "$f"
@@ -198,6 +198,15 @@
               if [ -z "$h" ]; then echo "no new hash of the Go modules of go-mod-tidy found"; exit 1; fi
               sed -i "s|outputHash = lib.fakeHash; # tidy-gomodcache|outputHash = \"$h\"; # tidy-gomodcache|" "$c"
               echo "tidy-gomodcache = $h"
+              # The notices of the other licenses follow the modules (the check notices-up-to-date).
+              update-notices
+            '';
+          }
+          {
+            name = "update-notices";
+            help = "write internal/notices/notices.txt: the licenses of the Go modules in the binaries (also part of update-vendor-hash)";
+            command = ''
+              cd "$PRJ_ROOT" && go run ./internal/notices/gen && echo "internal/notices/notices.txt written"
             '';
           }
           {

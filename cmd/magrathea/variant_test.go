@@ -21,7 +21,7 @@ func TestVariant(t *testing.T) {
 		names[c.name] = true
 	}
 	for _, n := range []string{"agent", "nebula", "join", "up", "down", "status", "connect", "disconnect", "forget",
-		"exit", "tunnel", "settings", "install", "uninstall", "version", "help"} {
+		"exit", "tunnel", "settings", "install", "uninstall", "version", "licenses", "help"} {
 		if !names[n] {
 			t.Errorf("the build %s has no command %s", Variant, n)
 		}
@@ -35,6 +35,11 @@ func TestVariant(t *testing.T) {
 	if code := run([]string{"version"}, &out, &out); code != 0 ||
 		strings.Contains(out.String(), "magrathea-agent") != (Variant == "agent") {
 		t.Errorf("version (%s): %d %q", Variant, code, out.String())
+	}
+	// The licenses of the other software: in both builds (both are distributed).
+	out.Reset()
+	if code := run([]string{"licenses"}, &out, &out); code != 0 || !strings.Contains(out.String(), "github.com/slackhq/nebula") {
+		t.Errorf("licenses (%s): %d %.200q", Variant, code, out.String())
 	}
 	// The device features of the gate (plan 23): one list in internal/devfeature for both builds.
 	if !slices.Equal(devfeature.Report(), devfeature.Features) {

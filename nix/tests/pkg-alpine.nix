@@ -55,6 +55,7 @@
             print(guest_succeed(host, "apk add --allow-untrusted /tmp/magrathea-agent.apk"))
             print(guest_succeed(host, "magrathea version; rc-update show default | grep magrathea"))
             guest_succeed(host, "rc-service magrathea status")
+            guest_succeed(host, "magrathea licenses | cmp - /usr/share/doc/magrathea-agent/THIRD_PARTY_NOTICES")
             host.wait_until_succeeds(GUEST_SSH + " test -S /run/magrathea-agent/agent.sock", timeout=30)
             assert user_of("magrathea [a]gent") == "magrathea"
 

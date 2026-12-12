@@ -150,6 +150,8 @@ Next: the soft release (plan 48); then the other platforms of Phase 8 (8b FreeBS
   `update-vendor-hash` (`vendorHash`, the hash of the Go modules of the Android core and of the check `go-mod-tidy`;
   after each change of `go.mod`/`go.sum`, and after the first import of a package from a module that is already a
   dependency, because the vendor directory has only the imported packages; else Nix uses old dependencies),
+  `update-notices` (`internal/notices/notices.txt`, the licenses of the Go modules in the binaries; `update-vendor-hash`
+  runs it; the check `notices-up-to-date`),
   `update-vulndb` (a new pinned copy of the Go vulnerability database for the check `govulncheck`; before a release),
   `install-hooks` (pre-push hook that runs `check`),
   `release sign <minisign key> <APK keystore>

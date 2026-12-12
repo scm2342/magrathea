@@ -66,7 +66,8 @@ cd magrathea-<version>-linux-amd64
   commit of the release (`tag:v<version> commit:<hash>`).
 - `sha256sum -c …` checks the tarball (or the package) against the list. The `sha256sum` of busybox (Alpine) has no
   `--ignore-missing`: there, check the one file (below).
-- The tarball has the binary `magrathea`, the README, this documentation (`doc/`), the licenses and `contrib/`
+- The tarball has the binary `magrathea`, the README, this documentation (`doc/`), the licenses, the licenses of
+  the other software in the binary (`THIRD_PARTY_NOTICES`, the same text as `magrathea licenses`) and `contrib/`
   (the installation files for package builders; `magrathea install` contains the same files).
 
 ## The Linux packages

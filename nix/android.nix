@@ -120,6 +120,7 @@
           gradleFlags = [
             "-Pmagrathea.aar=${mkAar version}/magrathea-core.aar"
             "-Pmagrathea.version=${version}"
+            "-Pmagrathea.apacheLicense=${../LICENSE-APACHE}"
             "-Pandroid.aapt2FromMavenOverride=${sdk}/build-tools/${appBuildTools}/aapt2"
           ];
           gradleBuildTask = "assembleDebug assembleRelease";

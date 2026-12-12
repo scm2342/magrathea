@@ -54,7 +54,8 @@ The app has a bar with tabs at the bottom:
 - **Admin**: only for a user with the role `owner`, `admin` or `approver` (the server nodes check the roles of each
   change; the tab is not a control). Refer to "Admin" below.
 - **Settings**: the account, the debug mode, "Add a device" (for a user without the Admin tab), the client
-  settings, "Forget network", and the versions of the app and the core. "Forget network" asks for the name of the
+  settings, "Forget network", the versions of the app and the core, and "Licenses" (the licenses of the other
+  software in the app). "Forget network" asks for the name of the
   network and for the lock of the phone (PIN, pattern or biometric; a phone without a screen lock: only the name),
   then works as `magrathea forget` ([Daily use](daily-use.md#forget-network)): the phone
   revokes itself, and the app deletes its state and its Keystore keys and shows the join. Without a server node, the

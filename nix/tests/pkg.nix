@@ -89,6 +89,8 @@
             guest_succeed(host, "systemctl is-enabled magrathea-agent.path magrathea-nebula.path")
             guest_succeed(host, "systemctl is-active magrathea-agent.service")
             guest_succeed(host, "getent group magrathea-users && test -d /var/lib/magrathea")
+            # The licenses of the other software: the file of the package is the text of magrathea licenses.
+            guest_succeed(host, "magrathea licenses | cmp - /usr/share/doc/magrathea/THIRD_PARTY_NOTICES")
             # S-143 (SR-2026-12-05): the NetworkManager plugin: its files, the link (the name of the program selects
             # nm-plugin), and the D-Bus policy (only root owns the name: another user ends at once with an error).
             guest_succeed(host, "test -f /usr/lib/NetworkManager/VPN/nm-magrathea-service.name && "

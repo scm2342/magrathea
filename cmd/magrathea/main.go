@@ -12,6 +12,7 @@ import (
 	"strings"
 
 	"github.com/scm2342/magrathea/internal/nebularun"
+	"github.com/scm2342/magrathea/internal/notices"
 )
 
 // stdin is the input of interactive commands (tests replace it).
@@ -93,6 +94,9 @@ func commands() *command {
 		leaf("version", func(_ *flag.FlagSet, x cmdIO) func() int {
 			return func() int { printVersion(x.stdout); return 0 }
 		}),
+		leaf("licenses", func(_ *flag.FlagSet, x cmdIO) func() int {
+			return func() int { fmt.Fprint(x.stdout, notices.Text()); return 0 }
+		}),
 		{name: "help", raw: true, setup: func(fs *flag.FlagSet, x cmdIO) func() int {
 			return func() int {
 				if fs.NArg() == 0 {
@@ -148,7 +152,7 @@ func usage(w io.Writer) {
 func agentUsage(text string) string {
 	keep := map[string]bool{}
 	for _, n := range []string{"nebula", "join", "agent", "up", "down", "service", "status", "connect", "disconnect", "forget", "exit",
-		"tunnel", "settings", "hooks", "gateway", "install", "uninstall", "version", "help"} {
+		"tunnel", "settings", "hooks", "gateway", "install", "uninstall", "version", "licenses", "help"} {
 		keep[n] = true
 	}
 	var out []string
@@ -244,6 +248,7 @@ Other:
   docs      the user documentation: the pages, docs <page>, docs -out <dir> (Markdown files)
   completion bash|zsh|fish: print the shell completion script (for example: source <(magrathea completion bash))
   version   print the version (also magrathea -version)
+  licenses  print the licenses of the other software in this binary (the Go standard library and the Go modules)
   help      help <command>: the help of a command
 `)
 }

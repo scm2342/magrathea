@@ -108,8 +108,8 @@ let
   name = t: "magrathea-${version}-linux-${t.name}";
   nameAgent = t: "magrathea-agent-${version}-linux-${t.name}";
   # The tarball of a build: the binary (always named magrathea: the units and magrathea install call it so), the
-  # README, the documentation, the installation files of systemd (not for macOS: magrathea install writes the plist)
-  # and the licenses.
+  # README, the documentation, the installation files of systemd (not for macOS: magrathea install writes the plist),
+  # the licenses and the notices of the other software (THIRD_PARTY_NOTICES).
   tarballWith = contrib: n: drv: ''
     d=work/${n}
     mkdir -p $d
@@ -121,7 +121,8 @@ let
     ${lib.optionalString contrib "cp -r ${../contrib} $d/contrib && chmod -R u+w $d/contrib"}
     cp ${../LICENSE-MIT} $d/LICENSE-MIT
     cp ${../LICENSE-APACHE} $d/LICENSE-APACHE
-    chmod 0644 $d/LICENSE-* $d/README.md
+    cp ${../internal/notices/notices.txt} $d/THIRD_PARTY_NOTICES # the licenses of the other software in the binary
+    chmod 0644 $d/LICENSE-* $d/THIRD_PARTY_NOTICES $d/README.md
     find $d/doc -type d -exec chmod 0755 {} + -o -type f -exec chmod 0644 {} +
     # Reproducible: sorted names, fixed times and owners, gzip without a name and time.
     tar -C work --sort=name --mtime=@1 --owner=0 --group=0 --numeric-owner -cf - ${n} | gzip -9n > $out/${n}.tar.gz
