@@ -910,6 +910,16 @@ func TestExitNode(t *testing.T) {
 	}
 }
 
+// TestS266KillSwitchFirewallOff (SR-2026-12-12): with the firewall mode off, Magrathea does not enforce the kill
+// switch; the TUI says so, as the CLI and the web GUI (S-248). Before the fix it said "kill switch on".
+func TestS266KillSwitchFirewallOff(t *testing.T) {
+	f := &fake{who: &apiv1.WhoAmIResponse{DeviceId: "dev_1"}, exit: &localv1.LocalExit{Mode: "required",
+		ExitNodes: []string{"eu-1"}, Active: "eu-1", KillSwitch: true, FirewallMode: "off"}}
+	m := start(t, f)
+	wantScreen(t, m, "EXIT NODE", "kill switch not enforced by Magrathea")
+	dontWantScreen(t, m, "kill switch on")
+}
+
 // TestDebugMode (release 0.17): D turns the debug session of this device on (4 hours) and off; the view shows it
 // and the queries.
 func TestDebugMode(t *testing.T) {

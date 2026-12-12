@@ -333,3 +333,15 @@ func Check(ctx context.Context) ([]string, error) {
 	}
 	return rs.otherDrops("forward"), nil
 }
+
+// KillSwitchText is the kill switch of a device in the status of the frontends (the CLI, the TUI); with the firewall
+// mode off Magrathea does not enforce it (S-248, S-266). Empty: no kill switch.
+func KillSwitchText(on bool, firewallMode string) string {
+	switch {
+	case !on:
+		return ""
+	case firewallMode == ModeOff:
+		return "kill switch not enforced by Magrathea (firewall mode off: the host admin enforces it)"
+	}
+	return "kill switch on"
+}

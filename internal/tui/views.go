@@ -12,6 +12,7 @@ import (
 	"github.com/scm2342/magrathea/internal/admin"
 	"github.com/scm2342/magrathea/internal/devclient"
 	"github.com/scm2342/magrathea/internal/devfeature"
+	"github.com/scm2342/magrathea/internal/gateway"
 	"github.com/scm2342/magrathea/internal/textsafe"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
@@ -188,8 +189,12 @@ func (m *model) deviceView() []string {
 		}
 		out = append(out, "  in use:   "+active,
 			fmt.Sprintf("  offered:  %s (mode %s, selection %s)", strings.Join(e.GetExitNodes(), ", "), e.GetMode(), sel))
-		if e.GetKillSwitch() {
-			out = append(out, "  kill switch on: no traffic outside the tunnel")
+		switch k := gateway.KillSwitchText(e.GetKillSwitch(), e.GetFirewallMode()); {
+		case k == "":
+		case e.GetFirewallMode() == gateway.ModeOff: // S-266: Magrathea does not enforce it
+			out = append(out, stWarn.Render("  "+k))
+		default:
+			out = append(out, "  "+k+": no traffic outside the tunnel")
 		}
 	}
 	if dbg := m.data.debug; dbg != nil {

@@ -63,16 +63,8 @@ func exitMain(fs *flag.FlagSet, x cmdIO) func() int {
 	}
 }
 
-// killSwitchText is the kill switch in the status; with the firewall mode off Magrathea does not enforce it (S-248).
-func killSwitchText(on bool, firewallMode string) string {
-	switch {
-	case !on:
-		return ""
-	case firewallMode == gateway.ModeOff:
-		return "kill switch not enforced by Magrathea (firewall mode off: the host admin enforces it)"
-	}
-	return "kill switch on"
-}
+// killSwitchText is gateway.KillSwitchText (the same text in the CLI and the TUI, S-266).
+func killSwitchText(on bool, firewallMode string) string { return gateway.KillSwitchText(on, firewallMode) }
 
 // exitLines describes the exit node of the device (also `magrathea status`).
 func exitLines(e *localv1.LocalExit) []string {
