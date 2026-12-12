@@ -1607,3 +1607,10 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
 443. ~~The releases of the findings of SR-2026-12-10~~ (30): S-244 to S-260; no critical, no high; all in code of
      release 0.40.1 or of `main` (0.41). **Recommendation (classification §6):** all into release 0.41 on `main`; no
      patch release of 0.40. **Decision by the agent (auto mode, SR-2026-12-10):** the recommendation.
+444. The package repositories of the soft release (48 §4, §6; 09; questions 302, 374, 375): plan 09 names a hosted
+     service (Cloudsmith, packagecloud, Gemfury); question 375 decided an own offline GPG key that `release sign`
+     uses for the metadata. Neither is implemented. **Recommendation:** static apt and dnf repositories (Nix makes the
+     metadata; `release sign` signs it with the key of question 375) on GitHub Pages of the public repository; Alpine
+     keeps the files of the release (question 302); no hosted service (no new account, the key stays offline, the
+     release files stay the source). The own F-Droid repository later. The Homebrew tap: the repository
+     `scm2342/homebrew-magrathea` with the formula of `release homebrew`.
