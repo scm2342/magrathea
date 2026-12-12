@@ -5,7 +5,8 @@
 #                                                       files, verify them: dist/<tag>/
 #   release homebrew <dist/<tag>> [base URL]            the Homebrew formula of the macOS tarballs (plan 51)
 #   release notes [tag]                                 the section of the tag in CHANGELOG.md
-#   release publish [tag]                               the GitHub release of dist/<tag>/ (needs the network and gh)
+#   release publish [tag]                               the GitHub release of dist/<tag>/ and the package repositories
+#                                                       of dist/repo-<tag>/ on GitHub Pages (needs the network and gh)
 # The devshell gives PRJ_ROOT; writeShellApplication gives minisign, keytool and the other tools.
 
 usage() {
@@ -16,7 +17,9 @@ usage:
   release sign <minisign secret key> <APK keystore> [tag, default v<VERSION>]
       build the release of the tag (Linux tarballs, the image of the edge and the Android APK), sign the APK with
       the APK key, sign all files with minisign (one password prompt), and verify all: dist/<tag>/
-      (it also writes the Homebrew formula to dist/homebrew-<tag>/magrathea.rb)
+      (it also writes the Homebrew formula to dist/homebrew-<tag>/magrathea.rb), then the apt and dnf repositories
+      of the packages, signed with the GPG key of release/repo-key.asc (the GPG agent asks for its password):
+      dist/repo-<tag>/
   release homebrew <dist/<tag>> [base URL]
       write the Homebrew formula magrathea.rb for the macOS tarballs of the release to stdout; the base URL is the
       folder of the files (default: the GitHub release of the tag, the name of the directory, for example
@@ -26,8 +29,9 @@ usage:
   release publish [tag, default v<VERSION>]
       verify the signed files of dist/<tag>/ again and that they are the release of the commit of the tag (the
       trusted comment of the signatures of release sign), then make the GitHub release of the tag with gh: the files,
-      release/minisign.pub of the tag, and the notes of CHANGELOG.md. It needs the network, and the tag on GitHub
-      (push it first). RELEASE_GITHUB_REPO selects another repository (default scm2342/magrathea).
+      release/minisign.pub of the tag, and the notes of CHANGELOG.md; then the package repositories of
+      dist/repo-<tag>/ replace the branch gh-pages (GitHub Pages; one commit, no history). It needs the network, and
+      the tag on GitHub (push it first). RELEASE_GITHUB_REPO selects another repository (default scm2342/magrathea).
 EOF
   exit 2
 }
@@ -187,6 +191,25 @@ publish_rule() {
   esac
 }
 
+# Question 444: the package repositories have the packages of the signed release, and only them: each deb and rpm
+# of dist/repo-<tag>/ is equal to the file of dist/<tag>/ (minisign signed it), and each deb and rpm of the release
+# is in the repositories.
+repo_rule() {
+  local r=$1 d=$2 f n m ext
+  if [ ! -d "$r/apt/pool/main" ] || [ ! -d "$r/rpm" ]; then
+    die "$r is not a package repository (nix/repo.nix)"
+  fi
+  for f in "$r"/apt/pool/main/* "$r"/rpm/*.rpm; do
+    [ -f "$f" ] || continue
+    cmp -s "$f" "$d/${f##*/}" || die "${f##*/} of the repositories is not the file of the release in $d"
+  done
+  for ext in deb rpm; do
+    n=$(find "$d" -maxdepth 1 -name "*.$ext" | wc -l)
+    m=$(find "$r/apt/pool/main" "$r/rpm" -maxdepth 1 -name "*.$ext" | wc -l)
+    [ "$n" -eq "$m" ] || die "the repositories have $m packages *.$ext, the release has $n"
+  done
+}
+
 cmd_apk_key() {
   [ $# -eq 1 ] || usage
   ks=$1
@@ -220,12 +243,17 @@ cmd_sign() {
   pub=$(mktemp)
   trap 'rm -f "$pub"' EXIT
   git show "$tag:release/minisign.pub" >"$pub" || die "$tag has no release/minisign.pub (question 72)"
+  repokey=$(mktemp)
+  trap 'rm -f "$pub" "$repokey"' EXIT
+  git show "$tag:release/repo-key.asc" >"$repokey" 2>/dev/null ||
+    die "$tag has no release/repo-key.asc (the GPG key of the package repositories, release/README.md)"
 
   echo "release: build $tag from the tree of the tag (not the working tree)"
   rel=$(nix build --no-link --print-out-paths "git+file://$PRJ_ROOT?ref=refs/tags/$tag#release")
   apk=$(nix build --no-link --print-out-paths "git+file://$PRJ_ROOT?ref=refs/tags/$tag#android-release")
   # The image of the edge (question 232, from release 0.23.1): signed as the other files.
   img=$(nix build --no-link --print-out-paths "git+file://$PRJ_ROOT?ref=refs/tags/$tag#edge-image")
+  repo=$(nix build --no-link --print-out-paths "git+file://$PRJ_ROOT?ref=refs/tags/$tag#release-repo")
   bt="$(nix build --no-link --print-out-paths "$PRJ_ROOT#android-sdk")/libexec/android-sdk/build-tools/37.0.0"
 
   out="dist/$tag"
@@ -259,6 +287,13 @@ cmd_sign() {
   mkdir -p "dist/homebrew-$tag"
   cmd_homebrew "$out" >"dist/homebrew-$tag/magrathea.rb"
   echo "release: the Homebrew formula: dist/homebrew-$tag/magrathea.rb (commit it to the tap as Formula/magrathea.rb)"
+
+  # Question 444: the apt and dnf repositories of the packages, signed with the GPG key (beside dist/<tag>/).
+  echo "release: sign the package repositories (the password of the GPG key)"
+  rdir="dist/repo-$tag"
+  rm -rf "$rdir" && cp -r "$repo" "$rdir" && chmod -R u+w "$rdir"
+  repo_rule "$rdir" "$out"
+  magrathea-repo-sign "$rdir" "$repokey"
 }
 
 cmd_notes() {
@@ -291,8 +326,41 @@ cmd_publish() {
   publish_rule "$out" "$pubdir/minisign.pub" "$tag" "$(git rev-parse "$tag^{commit}")"
   git show "$tag:CHANGELOG.md" | notes_rule "$tag" "CHANGELOG.md in $tag" >"$pubdir/notes.md"
   echo "release: the GitHub release $tag of $(github_repo)"
+  rdir="dist/repo-$tag"
+  [ -f "$rdir/apt/dists/stable/InRelease" ] || die "$rdir has no signed repositories (release sign … $tag)"
+  git show "$tag:release/repo-key.asc" >"$pubdir/repo-key.asc" || die "$tag has no release/repo-key.asc"
+  echo "release: verify the package repositories with release/repo-key.asc of $tag"
+  repo_verify "$rdir" "$pubdir/repo-key.asc"
+  repo_rule "$rdir" "$out"
+  echo "release: the GitHub release $tag of $(github_repo)"
   gh release create "$tag" "$out"/* "$pubdir/minisign.pub" --repo "$(github_repo)" --verify-tag \
     --title "Magrathea $v" --notes-file "$pubdir/notes.md"
+  # The repositories replace the branch gh-pages: one commit without a parent, so that the old packages do not stay
+  # in its history. The files are in the index of a temporary file, not in the working tree.
+  echo "release: the package repositories of $tag on the branch gh-pages of $(github_repo)"
+  touch "$rdir/.nojekyll"
+  local idx tree commit
+  idx=$(mktemp -u)
+  (cd "$rdir" && GIT_DIR="$(git -C "$PRJ_ROOT" rev-parse --absolute-git-dir)" GIT_WORK_TREE=. GIT_INDEX_FILE="$idx" \
+    git add -A -f .)
+  tree=$(GIT_INDEX_FILE="$idx" git write-tree)
+  rm -f "$idx"
+  commit=$(git commit-tree "$tree" -m "The package repositories of $tag")
+  git push --force "git@github.com:$(github_repo).git" "$commit:refs/heads/gh-pages"
+}
+
+# repo_verify: the signatures of the repositories verify with the public key alone.
+repo_verify() {
+  local r=$1 key=$2 kr
+  kr=$(mktemp)
+  gpg --dearmor <"$key" >"$kr"
+  gpgv --keyring "$kr" "$r/apt/dists/stable/InRelease" 2>/dev/null || die "$r: InRelease does not verify"
+  gpgv --keyring "$kr" "$r/apt/dists/stable/Release.gpg" "$r/apt/dists/stable/Release" 2>/dev/null ||
+    die "$r: Release.gpg does not verify"
+  gpgv --keyring "$kr" "$r/rpm/repodata/repomd.xml.asc" "$r/rpm/repodata/repomd.xml" 2>/dev/null ||
+    die "$r: repomd.xml.asc does not verify"
+  cmp -s "$key" "$r/magrathea-repo.asc" || die "$r/magrathea-repo.asc is not release/repo-key.asc of the tag"
+  rm -f "$kr"
 }
 
 # cmd_homebrew: the formula of the tap (plan 51 §2): the tarball of each architecture with its SHA-256 of
@@ -379,6 +447,11 @@ check-notes)
 check-publish)
   [ $# -eq 4 ] || usage
   publish_rule "$@"
+  ;;
+# The rule of the package repositories (the check release-tool-rules): check-repo <repositories> <release dir>.
+check-repo)
+  [ $# -eq 2 ] || usage
+  repo_rule "$1" "$2"
   ;;
 check-long-tests)
   [ $# -eq 2 ] || usage

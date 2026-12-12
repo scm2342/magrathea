@@ -5,16 +5,35 @@ with `minisign -G` and a passphrase, keeps the secret key offline, and commits o
 of the agent with this key (question 18) is not built: the binaries do not contain the key, and an update is a
 manual step of the admin (verify the signature first).
 
-Release procedure (Phase 1, questions 71 and 73; no public upload before the soft release):
+Release procedure (Phase 1, questions 71 and 73):
 
-The devshell command `release` does steps 2 and 3. There are two offline keys, in two files:
+The devshell command `release` does steps 2 and 3. There are three offline keys:
 
-| Key | File | Made with |
-|-----|------|-----------|
+| Key | Where | Made with |
+|-----|-------|-----------|
 | The release key (minisign) | the secret key of `minisign -G` (its first line: `untrusted comment: … secret key`) | `minisign -G` |
 | The APK signing key (Android, plan 28) | a Java keystore (PKCS12) with the key `magrathea` | `release apk-key <file>` (once) |
+| The key of the package repositories (GPG, question 375) | a GPG home directory (`GNUPGHOME`) on the offline medium; the public key is `release/repo-key.asc` | `gpg --quick-gen-key` (below, once) |
 
-A lost APK key means a new app for the users (plan 09). Keep both keys offline, with a backup.
+A lost APK key means a new app for the users (plan 09). Keep the keys offline, with a backup.
+
+## The key of the package repositories
+
+apt and dnf check a GPG signature of the metadata of the repositories (question 444); minisign can not make it. Make
+the key once, in a GPG home directory on the offline medium:
+
+```sh
+export GNUPGHOME=/path/to/offline/gnupg      # a new directory, mode 0700
+gpg --quick-gen-key "Magrathea package repositories" ed25519 sign never
+gpg --armor --export "Magrathea package repositories" > release/repo-key.asc
+gpg --show-keys release/repo-key.asc         # the fingerprint: write it below
+```
+
+Commit `release/repo-key.asc` and the fingerprint. GPG also writes a revocation certificate into
+`$GNUPGHOME/openpgp-revocs.d/`: keep it with the backup. `release sign` signs with the secret key of
+`release/repo-key.asc` of the tag: set the same `GNUPGHOME` before it.
+
+The fingerprint: not made yet.
 
 1. `update-vulndb` (a new pinned copy of the Go vulnerability database and its date; commit `nix/vulndb.nix`: the
    condition of the accepted pin, plan 30, S-43; `release sign` refuses a database that is more than 30 days older than
@@ -62,6 +81,12 @@ A lost APK key means a new app for the users (plan 09). Keep both keys offline, 
      `SHA256SUMS`, and a `.minisig` for each file.
    - It also writes the Homebrew formula of step 6 to `dist/homebrew-<tag>/magrathea.rb` (beside `dist/<tag>/`, not
      in it: step 5 uploads only signed files). `release sign` does not use the network for this.
+   - It makes the package repositories (question 444; `nix build .#release-repo` of the tag: apt and dnf, with the
+     deb and rpm packages of the release) in `dist/repo-<tag>/`, checks that each package is the file of
+     `dist/<tag>/` (and that all are there), and signs their metadata with the GPG key of `release/repo-key.asc` of
+     the tag (`magrathea-repo-sign`; the GPG agent asks for the password): `InRelease` and `Release.gpg` of apt,
+     `repomd.xml.asc` of dnf. It verifies the signatures with the public key alone. A tag without
+     `release/repo-key.asc` stops it before the build.
 4. Push `main` and the tag. Set `VERSION` (and the Helm chart) to the next version on `main` (the next minor version:
    `main` gets new functions).
    Rotate the upgrade test to the new tag (plans/14): the flake input `magrathea-v<x>_<y>_<z>` with the URL of the
@@ -81,9 +106,13 @@ A lost APK key means a new app for the users (plan 09). Keep both keys offline, 
    `RELEASE_GITHUB_REPO` selects another repository (default `scm2342/magrathea`). Each file has its `.minisig`
    beside it. The copy of `minisign.pub` is only for convenience: a user gets the key from a different source (the
    repository or the documentation) and compares it.
+   Then it verifies the signatures of `dist/repo-<tag>/` with `release/repo-key.asc` of the tag, and replaces the
+   branch `gh-pages` of the repository with them (one commit without history: the repositories have only the newest
+   release; `git push --force` over SSH). GitHub Pages serves the branch at `https://scm2342.github.io/magrathea/`
+   (Settings → Pages: "Deploy from a branch", `gh-pages`, `/ (root)`).
 6. The Homebrew formula (plan 51): `release sign` wrote it to `dist/homebrew-<tag>/magrathea.rb`, with the URLs of
-   the GitHub release of the tag. Commit it to the tap as `Formula/magrathea.rb` (the public tap starts with the soft
-   release; until then, keep the file). `release homebrew dist/<tag> [base URL]` writes it again to stdout, for
+   the GitHub release of the tag. Commit it to the tap, the repository `scm2342/homebrew-magrathea` (question 444),
+   as `Formula/magrathea.rb`, and push it. `release homebrew dist/<tag> [base URL]` writes it again to stdout, for
    example for another folder of the release files.
 7. The image of the edge for the Helm chart (`doc/admin/edge.md`): from release 0.23.1 it is in `dist/<tag>/`,
    signed. Verify it (`minisign -Vm magrathea-edge-image-<VERSION>.tar.gz -p minisign.pub`), then

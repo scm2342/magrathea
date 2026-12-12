@@ -493,7 +493,10 @@ Not public yet, for friends and other early users, but set up as a public projec
     the enforcement on GitHub (for example the app DCO).
   - A read of the public files (the plans, the ADRs, `AGENTS.md`, the skills) for content that must not be public.
     Done: no secrets in the history (gitleaks, all commits); the private details were the host names (below).
-  - The package repositories and the Homebrew tap for the installation test of the gate (question 444).
+  - The package repositories and the Homebrew tap for the installation test of the gate (question 444). Done:
+    `nix/repo.nix`, `magrathea-repo-sign`, `release sign` and `release publish` (the branch `gh-pages`), the VM
+    tests `pkg-repo-debian` and `pkg-repo-fedora`. The owner: the GPG key (`release/repo-key.asc`), the tap
+    repository, GitHub Pages.
   - The owner: the settings of the GitHub repository (the private vulnerability reports, the secret scanning, the
     protection of the branches and the tags, a read-only token for the actions, the enforcement of the sign-off).
   - The real host names of the owner in tests and plans (`svencc`, `osborne1`, `eddie`, `grumbrecht`, the network

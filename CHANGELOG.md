@@ -19,6 +19,10 @@ state of the server nodes automatically; an older binary refuses a newer state.
   `update-notices`.
 - The page [Privacy](doc/privacy.md): no data goes to the project; the data of a network stays with its server
   nodes and the services that its admins set. Contributions need the sign-off of the Developer Certificate of Origin.
+- Signed apt and dnf repositories with the packages of the newest release (`https://scm2342.github.io/magrathea/apt`
+  and `…/rpm`; [The package repositories](doc/installation.md#the-package-repositories-apt-and-dnf)), and the
+  Homebrew tap `scm2342/magrathea`. `release sign` makes the repositories and signs their metadata with the GPG key
+  `release/repo-key.asc`; `release publish` puts them on GitHub Pages.
 
 ## 0.41.0
 

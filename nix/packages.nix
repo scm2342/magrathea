@@ -28,6 +28,23 @@
           in
           "${builtins.substring 0 4 d}-${builtins.substring 4 2 d}-${builtins.substring 6 2 d}";
       };
+      # The package repositories of the release (question 444): unsigned; `release sign` signs them
+      # (magrathea-repo-sign) and `release publish` puts them on GitHub Pages.
+      packages.release-repo = pkgs.callPackage ./repo.nix { } {
+        sources = [ config.packages.release ];
+        inherit (config.packages.release) date;
+        name = "magrathea-release-repo";
+      };
+      packages.repo-sign = pkgs.writeShellApplication {
+        name = "magrathea-repo-sign";
+        runtimeInputs = [
+          pkgs.gnupg
+          pkgs.coreutils
+          pkgs.gawk
+          pkgs.gnugrep
+        ];
+        text = builtins.readFile ./repo-sign.sh;
+      };
       # The Linux packages of a device (plan 42, ADR-0071): deb and rpm with nfpm; the version of a development build has
       # "~dev" (it sorts before the release).
       packages.linux-packages =

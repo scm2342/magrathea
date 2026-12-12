@@ -63,6 +63,41 @@
                 };
               }
             );
+          # Question 444 (release 0.42): a package repository of this build (amd64 and the packages of the roles), signed
+          # with a test key as release sign does it; wrong-key.asc is another key for the tests of the refusal.
+          repoTest = rec {
+            sources = pkgs.lib.concatMap (f: [
+              (pkgFiles.pkgOf f "magrathea" config.packages.magrathea "dev")
+              (pkgFiles.pkgOf f "magrathea-agent" config.packages.magrathea-agent "dev")
+              (pkgFiles.pkgOf f "magrathea-server" config.packages.magrathea "dev")
+            ]) [ "deb" "rpm" ];
+            unsigned = pkgs.callPackage ./repo.nix { } {
+              inherit sources;
+              date = "2026-12-12";
+              name = "magrathea-test-repo-unsigned";
+            };
+            signed =
+              pkgs.runCommand "magrathea-test-repo"
+                {
+                  nativeBuildInputs = [
+                    pkgs.gnupg
+                    config.packages.repo-sign
+                  ];
+                }
+                ''
+                  export GNUPGHOME=$TMPDIR/gnupg
+                  mkdir -m 0700 $GNUPGHOME
+                  gpg --batch --passphrase "" --quick-gen-key "Magrathea test repository" ed25519 sign never
+                  gpg --armor --export > key.asc
+                  GNUPGHOME=$TMPDIR/other && mkdir -m 0700 $GNUPGHOME
+                  gpg --batch --passphrase "" --quick-gen-key "Another key" ed25519 sign never
+                  gpg --armor --export > wrong-key.asc
+                  export GNUPGHOME=$TMPDIR/gnupg
+                  cp -r ${unsigned} $out && chmod -R u+w $out
+                  magrathea-repo-sign $out key.asc
+                  cp wrong-key.asc $out/wrong-key.asc
+                '';
+          };
           pkgTest =
             name: image: format: selinux: deps:
             pkgs.testers.runNixOSTest (
@@ -456,6 +491,9 @@
                 pkgs.gnused
                 pkgs.gawk
                 pkgs.minisign
+                pkgs.gnupg
+                pkgs.diffutils
+                pkgs.findutils
               ];
               text = builtins.readFile ./release-tool.sh;
             };
@@ -540,6 +578,15 @@
             if pubrule $good 2>/dev/null; then echo "accepted the release of another tag"; exit 1; fi
             ${pkgs.minisign}/bin/minisign -S -W -s k.key -m p/SHA256SUMS >/dev/null
             if pubrule $good 2>/dev/null; then echo "accepted a signature without the commit"; exit 1; fi
+            # Question 444: the repositories have exactly the packages of the release.
+            mkdir -p rel r/apt/pool/main r/rpm
+            echo deb > rel/a_1_amd64.deb && echo rpm > rel/a-1.x86_64.rpm
+            cp rel/a_1_amd64.deb r/apt/pool/main/ && cp rel/a-1.x86_64.rpm r/rpm/
+            ${tool}/bin/release check-repo r rel || { echo "refused the packages of the release"; exit 1; }
+            echo other > r/rpm/a-1.x86_64.rpm
+            if ${tool}/bin/release check-repo r rel 2>/dev/null; then echo "accepted another package"; exit 1; fi
+            cp rel/a-1.x86_64.rpm r/rpm/ && echo deb2 > rel/b_1_amd64.deb
+            if ${tool}/bin/release check-repo r rel 2>/dev/null; then echo "accepted a missing package"; exit 1; fi
             touch $out
           '';
         # Plan 42 step e: the desktop files and the AppStream metadata of the package magrathea (the files of the
@@ -724,6 +771,67 @@
         pkg-fedora =
           pkgTest "pkg-fedora" pkgFiles.foreign.images.fedora43 "rpm" true
             pkgFiles.foreign.extraPackages.fedora43;
+        # Question 444 (release 0.42): the signed package repositories; apt on Debian 13, dnf on Fedora 43.
+        pkg-repo-debian = pkgs.testers.runNixOSTest (
+          import ./tests/pkg-repo.nix {
+            inherit (pkgFiles) foreign;
+            name = "pkg-repo-debian";
+            image = pkgFiles.foreign.images.debian13;
+            format = "deb";
+            repo = repoTest.signed;
+          }
+        );
+        pkg-repo-fedora = pkgs.testers.runNixOSTest (
+          import ./tests/pkg-repo.nix {
+            inherit (pkgFiles) foreign;
+            name = "pkg-repo-fedora";
+            image = pkgFiles.foreign.images.fedora43;
+            format = "rpm";
+            repo = repoTest.signed;
+            deps = pkgFiles.foreign.extraPackages.fedora43;
+          }
+        );
+        # The rules of magrathea-repo-sign: the signatures verify with the public key alone; a changed Release does not
+        # verify; a keyring without the secret key of the public key, and a file with two keys, are refused.
+        repo-sign-rules =
+          pkgs.runCommand "repo-sign-rules"
+            {
+              nativeBuildInputs = [
+                pkgs.gnupg
+                config.packages.repo-sign
+              ];
+            }
+            ''
+              r=${repoTest.signed}
+              gpg --dearmor < $r/magrathea-repo.asc > key.gpg
+              gpgv --keyring ./key.gpg $r/apt/dists/stable/InRelease
+              gpgv --keyring ./key.gpg $r/apt/dists/stable/Release.gpg $r/apt/dists/stable/Release
+              gpgv --keyring ./key.gpg $r/rpm/repodata/repomd.xml.asc $r/rpm/repodata/repomd.xml
+              # Each Packages file of the Release has its checksum, and each package of Packages is in the pool.
+              (cd $r/apt/dists/stable && awk '/^SHA256:/ { s = 1; next } s && NF == 3 { print $1 "  " $3 }' Release |
+                sha256sum -c --quiet)
+              grep -h '^Filename: ' $r/apt/dists/stable/main/binary-*/Packages | while read -r _ f; do
+                test -f "$r/apt/$f" || { echo "no $f"; exit 1; }
+              done
+              grep -q '^Package: magrathea-server$' $r/apt/dists/stable/main/binary-amd64/Packages
+              # A changed Release does not verify.
+              cp $r/apt/dists/stable/Release Release && chmod u+w Release && echo "X-Changed: yes" >> Release
+              if gpgv --keyring ./key.gpg $r/apt/dists/stable/Release.gpg Release 2>/dev/null; then
+                echo "a changed Release verified"; exit 1
+              fi
+              # The secret key of the public key is not in the keyring: refused.
+              export GNUPGHOME=$TMPDIR/g && mkdir -m 0700 $GNUPGHOME
+              gpg --batch --passphrase "" --quick-gen-key "Other" ed25519 sign never
+              cp -r ${repoTest.unsigned} repo && chmod -R u+w repo
+              if magrathea-repo-sign repo $r/magrathea-repo.asc 2>err.txt; then echo "signed without the key"; exit 1; fi
+              cat err.txt
+              # A file with two keys: refused.
+              gpg --armor --export > two.asc && cat $r/wrong-key.asc >> two.asc
+              gpg --import $r/wrong-key.asc 2>/dev/null
+              if magrathea-repo-sign repo two.asc 2>err.txt; then echo "accepted two keys"; exit 1; fi
+              grep -q "not one" err.txt
+              touch $out
+            '';
         # Release 0.37 (plan 42 step h): the package magrathea-server on the images (the server node in the guest).
         pkg-server-debian = pkgServerTest "pkg-server-debian" pkgFiles.foreign.images.debian13 "deb" false [ ];
         pkg-server-ubuntu = pkgServerTest "pkg-server-ubuntu" pkgFiles.foreign.images.ubuntu2404 "deb" false [ ];

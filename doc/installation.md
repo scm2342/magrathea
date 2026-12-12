@@ -32,7 +32,7 @@ the installation, refer to [Getting started](getting-started.md) or [Server node
 
 | Way | For | Start at boot | Command |
 |-----|-----|---------------|---------|
-| **Linux package** | devices on Debian 13, Ubuntu 24.04, Fedora 43 and Alpine 3.23; server nodes on Debian 13, Ubuntu 24.04 and Fedora 43 | yes | from the release, then `sudo apt install ./magrathea_<version>_amd64.deb`, `sudo dnf install ./magrathea-<version>-1.x86_64.rpm`, `apk add --allow-untrusted ./magrathea-agent_<version>_x86_64.apk`; a server node also `./magrathea-server_<version>_all.deb` (`.noarch.rpm`) |
+| **Linux package** | devices on Debian 13, Ubuntu 24.04, Fedora 43 and Alpine 3.23; server nodes on Debian 13, Ubuntu 24.04 and Fedora 43 | yes | from the [package repositories](#the-package-repositories-apt-and-dnf): `sudo apt install magrathea`, `sudo dnf install magrathea`; or from the release: `sudo apt install ./magrathea_<version>_amd64.deb`, `apk add --allow-untrusted ./magrathea-agent_<version>_x86_64.apk`; a server node also `magrathea-server` |
 | **NixOS module** | NixOS hosts | yes | `services.magrathea.server.enable` or `services.magrathea.agent.enable` |
 | **systemd installation** | other Linux hosts that must always be connected; server nodes without a package | yes | `sudo magrathea install [-server]` |
 | **`magrathea up`** | one user on a laptop, a test; no installation, no systemd | no | `sudo magrathea up` |
@@ -76,9 +76,59 @@ There are deb and rpm packages for the devices: `magrathea` (the full build: the
 tray, the web GUI, the TUI and the admin commands) and `magrathea-agent` (the minimal build, below). Only one of
 them can be on a host. A server node has the package `magrathea-server` too (below).
 
-The packages are in the signed release, for amd64, arm64, armv7 and riscv64. They have no signature of their own:
-`SHA256SUMS` and its minisign signature cover them. Verify them
-as in [Get the release](#get-the-release), then install the file of your architecture:
+### The package repositories (apt and dnf)
+
+The apt and dnf repositories have the packages of the newest release, for amd64, arm64, armv7 and riscv64. A GPG key
+signs their metadata; the package manager then checks the packages with the checksums of the metadata, and
+installs the updates with the other packages of the host. Alpine has no repository: use the file of the release
+(below).
+
+Debian 13 and Ubuntu 24.04:
+
+```sh
+sudo install -d -m 0755 /etc/apt/keyrings
+sudo curl -fsSL -o /etc/apt/keyrings/magrathea.asc https://scm2342.github.io/magrathea/magrathea-repo.asc
+sudo tee /etc/apt/sources.list.d/magrathea.sources >/dev/null <<'EOF'
+Types: deb
+URIs: https://scm2342.github.io/magrathea/apt
+Suites: stable
+Components: main
+Signed-By: /etc/apt/keyrings/magrathea.asc
+EOF
+sudo apt update
+sudo apt install magrathea          # or magrathea-agent; a server node also magrathea-server
+```
+
+Fedora 43:
+
+```sh
+sudo tee /etc/yum.repos.d/magrathea.repo >/dev/null <<'EOF'
+[magrathea]
+name=Magrathea
+baseurl=https://scm2342.github.io/magrathea/rpm
+enabled=1
+gpgcheck=0
+repo_gpgcheck=1
+gpgkey=https://scm2342.github.io/magrathea/magrathea-repo.asc
+EOF
+sudo dnf install magrathea          # or magrathea-agent; a server node also magrathea-server
+```
+
+- Compare the fingerprint of the key with the fingerprint in
+  [`release/README.md`](../release/README.md#the-key-of-the-package-repositories) (the same key is
+  `release/repo-key.asc` of the repository): dnf shows it when it imports the key; for apt,
+  `gpg --show-keys /etc/apt/keyrings/magrathea.asc`.
+- dnf checks the signature of the metadata (`repo_gpgcheck=1`), not of each package (`gpgcheck=0`: the packages
+  have no signature of their own); the signed metadata has the checksums of the packages. apt does the same.
+- A wrong key: apt says "The repository … is not signed", dnf says "repomd.xml GPG signature verification error",
+  and neither installs a package (the VM tests `pkg-repo-debian` and `pkg-repo-fedora`, with a local copy of the
+  repositories). The addresses on GitHub Pages are not tested in a VM test.
+
+### The packages of the release
+
+The packages are also in the signed release. They have no signature of their own: `SHA256SUMS` and its minisign
+signature cover them. Verify them as in [Get the release](#get-the-release), then install the file of your
+architecture:
 
 ```sh
 minisign -Vm SHA256SUMS -P RWTKfJh+BtQAflNta1hU8IbuOMJnuGvONiFbWCAJ+yUZm9lJAkMUpGHu
@@ -264,7 +314,15 @@ magrathea join <join file | MGJ1 text | join link>   # as an administrator of th
   `magrathea tray -install-autostart` starts it at each login (a LaunchAgent in `~/Library/LaunchAgents`). Its
   notifications come from "Script Editor" (`osascript`); a click on a notification does not open a page. `magrathea
   gui` opens the web GUI in the browser; the CLI and the TUI operate as on Linux. No NetworkManager plugin.
-- A Homebrew tap is not available yet.
+- Homebrew: the tap `scm2342/magrathea` has the formula of the newest release (the tarball of your architecture with
+  its checksum of `SHA256SUMS`):
+
+  ```sh
+  brew install scm2342/magrathea/magrathea
+  sudo magrathea install                            # again after each brew upgrade
+  ```
+
+  The formula and the command `brew install` are not tested on a Mac.
 
 ## The minimal build for devices
 

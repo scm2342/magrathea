@@ -237,6 +237,10 @@
               name = "release";
               runtimeInputs = [
                 pkgs.minisign
+                config.packages.repo-sign # the package repositories (question 444)
+                pkgs.gnupg
+                pkgs.diffutils
+                pkgs.findutils
                 pkgs.gh # release publish
                 pkgs.jdk17_headless # keytool, and apksigner is a Java program
                 pkgs.git
