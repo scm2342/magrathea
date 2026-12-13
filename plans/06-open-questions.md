@@ -1670,3 +1670,7 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      **Recommendation:** `ghcr.io/scm2342/magrathea-edge` in 0.46: `release publish` pushes the signed tarball with
      skopeo (only version tags), the release records the digest, the docs and the Helm chart pin the digest; keyless
      cosign later. **Decision (2026-12-13, the owner):** the recommendation, for 0.46.
+456. ~~The warnings of the OpenSSF Scorecard~~ (05): six Go vulnerabilities at the level of the modules; one in the
+     main module (etcd v3.6.4, not called), five only in the old `go.mod` files of `spikes/`. **Recommendation:** the
+     etcd update in 0.46, the spikes current or deleted, Renovate for each Go module. **Decision (2026-12-13, the
+     owner):** in 0.46; delete the spikes (those that a check still uses: refer to 05).

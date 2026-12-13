@@ -552,6 +552,13 @@ Not public yet, for friends and other early users, but set up as a public projec
   - The edge documentation: "pull it" next to "load the tarball"; a test of the publish step without the network.
   - Later, not in 0.46: a keyless cosign signature with the sigstore identity of the tag signatures (gitsign), for
     admission controllers.
+  - The warnings of the OpenSSF Scorecard (question 456): osv-scanner reads each `go.mod` of the repository at the
+    level of the modules. `go.etcd.io/etcd/client/pkg/v3` to v3.6.14 (GO-2026-6107; only `fileutil` is used, through
+    `hashicorp/raft-wal`: `govulncheck` finds no call), then `update-vendor-hash`. The Go modules of `spikes/` go
+    (GO-2026-7051, -7052, -6860, -6866, -5932: old Go and `x/` versions): `cel`, `macos-purego`, `raftcluster`,
+    `xbuild`, `android` (with `spike-android-emulator` in `nix/android.nix`) and `nmplugin` (with `spike-nm-plugin`);
+    their results stay in `plans/spikes/`. `readopt` stays while the VM test `spike-readopt` of `check` uses it: it
+    moves into the main module or gets current versions. Renovate then covers each Go module that stays.
 
 ## Designed, without a release (2026-12-04)
 The owner promoted IDEA-0034 to IDEA-0038 to designs (questions 317 to 328). A release decision places them later.
