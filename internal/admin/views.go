@@ -192,9 +192,9 @@ func (c *Client) ProposeOps(ctx context.Context, origin string, ops ...*raftv1.O
 
 // Rebase proposes the operations of a change set in conflict (its base revision is old) again, at the current
 // revision, with the same origin (plans/11: the author signs it again; plans/22). Only the author can do it. The
-// new change set waits for the approval, and the author withdraws the old one (a rejection; a cluster with a server
-// node older than 0.40 refuses it, and the old one stays in conflict until it expires). It returns the new ID and the
-// review.
+// author withdraws the old one first (a rejection; a cluster with a server node older than 0.40 refuses it, and the old
+// one stays in conflict until it expires), then the new change set waits for the approval. It returns the new ID and
+// the review.
 func (c *Client) Rebase(ctx context.Context, id string) (string, *apiv1.Effects, error) {
 	g, err := c.ChangeSet(ctx, id)
 	if err != nil {
@@ -218,12 +218,10 @@ func (c *Client) Rebase(ctx context.Context, id string) (string, *apiv1.Effects,
 		return "", nil, errors.New("admin: a change set of a document is not rebased: plan and propose the document again " +
 			"(magrathea config propose -replace)")
 	}
-	newID, e, err := c.ProposeOps(ctx, d.CS.GetOrigin(), d.CS.GetOperations()...)
-	if err != nil {
-		return newID, e, err
-	}
-	_, _ = c.Decide(ctx, id, false) // the old one: withdrawn (best effort, see above)
-	return newID, e, nil
+	// The old one first: withdrawn (best effort, see above). It counts in the limit of open proposals of the user
+	// (S-302): at the limit, the new one fits only after it. It stays readable (rejected).
+	_, _ = c.Decide(ctx, id, false)
+	return c.ProposeOps(ctx, d.CS.GetOrigin(), d.CS.GetOperations()...)
 }
 
 // RiskName is the name of the risk class of the effects: low, medium, high or critical.

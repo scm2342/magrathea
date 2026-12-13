@@ -110,7 +110,7 @@ func proposeChangeSet(ctx context.Context, a *apply, v2 bool) error {
 		if err != nil {
 			return err
 		}
-		if fixes045 { // S-302: the dead proposals go, and the limit counts each open proposal of the user
+		if fixes045 { // S-302: the expired proposals go, and the limit counts each open proposal of the user
 			if err := pruneUserProposals(ctx, a, in, now); err != nil {
 				return err
 			}
@@ -145,17 +145,18 @@ func checkUserProposals(ctx context.Context, a *apply, in *csInput, all bool) er
 	return nil
 }
 
-// pruneUserProposals deletes the dead proposals of the author (S-302): proposals on an older revision (a conflict) or
-// expired ones can not be approved any more; only their approvals refer to them. Without this, a user who makes a new
-// revision alone (a change of the own device) leaves maxUserProposals rows on each revision, for all time.
+// pruneUserProposals deletes the expired proposals of the author (S-302): nobody can approve or rebase them; only
+// their approvals refer to them. A proposal in conflict (an older revision) stays: the author can rebase it, and it
+// counts in checkUserProposals until the author withdraws it or it expires (at most maxChangeSetLife). Without this, a
+// user who makes a new revision alone (a change of the own device) left maxUserProposals rows on each revision.
 func pruneUserProposals(ctx context.Context, a *apply, in *csInput, now int64) error {
 	const dead = `SELECT id FROM change_sets WHERE network_id = ?1 AND author_user_id = ?2 AND state = 'proposed'
-		AND (proposer_id IS NULL OR proposer_id = '') AND (base_revision < ?3 OR expires_ms <= ?4)`
+		AND (proposer_id IS NULL OR proposer_id = '') AND expires_ms <= ?3`
 	if _, err := a.tx.ExecContext(ctx, `DELETE FROM change_set_approvals WHERE change_set_id IN (`+dead+`)`,
-		in.net.id, in.author, in.current, now); err != nil {
+		in.net.id, in.author, now); err != nil {
 		return err
 	}
-	_, err := a.tx.ExecContext(ctx, `DELETE FROM change_sets WHERE id IN (`+dead+`)`, in.net.id, in.author, in.current, now)
+	_, err := a.tx.ExecContext(ctx, `DELETE FROM change_sets WHERE id IN (`+dead+`)`, in.net.id, in.author, now)
 	return err
 }
 

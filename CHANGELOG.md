@@ -31,7 +31,8 @@ the fixes of the security round SR-2026-12-13c (one high, S-302). Update all ser
   change set needs the stronger step-up of the class.
 - S-302 (high, SR-2026-12-13c): the limit of 10 open proposals of a user counted only the current revision; a user
   without a role made a new revision alone and left 10 proposals on each one, for all time. With the gate
-  `check/fixes-0.45`, a new proposal deletes the dead proposals of the user, and the limit counts all open ones.
+  `check/fixes-0.45`, the limit counts all open proposals of the user, also the ones in conflict (rebase or withdraw
+  them), and a new proposal deletes the expired ones. `change rebase` withdraws the old proposal first.
 - The web GUI: a user of an IdP whose network refuses the password and TOTP of Magrathea (`oidc.local_credentials
   refused`, the default) sees only the login with the IdP of the account, as in the TUI; the password form, the
   passkey login and the link to set up credentials always failed for this user. A link gives the full form for

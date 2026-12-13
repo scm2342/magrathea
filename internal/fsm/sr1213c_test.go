@@ -14,8 +14,8 @@ import (
 
 // TestS302ProposalLimitAcrossRevisions (SR-2026-12-13c, A-01): the limit of S-280 counted only the proposals on the
 // current revision; a member made a new revision alone (a rename of the own device) and got 10 more each time. The
-// rows of the older revisions stayed for all time. Now a new proposal first deletes the dead proposals of the user
-// (an older revision: nobody can approve them), and the limit counts all open ones.
+// rows of the older revisions stayed for all time. Now the limit counts each open proposal of the user, also one in
+// conflict (the user withdraws or rebases it; it stays readable), and a new proposal deletes the expired ones.
 func TestS302ProposalLimitAcrossRevisions(t *testing.T) {
 	n := newAdminNet(t)
 	n.enableAll()
@@ -23,19 +23,41 @@ func TestS302ProposalLimitAcrossRevisions(t *testing.T) {
 	rename := func(s string) []*raftv1.Operation {
 		return ops(&raftv1.RenameDevice{DeviceId: m.device, Name: s})
 	}
-	for round := range 5 {
-		for i := range maxUserProposals {
-			mustApply(t, n.apply(n.proposeEdit(m, rename(fmt.Sprintf("m%d-%d", round, i)), func(c *raftv1.ChangeSet) { c.Origin = "mcp: x" })))
+	count := func() int {
+		t.Helper()
+		var rows int
+		if err := n.db.QueryRow(`SELECT count(*) FROM change_sets WHERE author_user_id = ? AND state = 'proposed'`, m.user).Scan(&rows); err != nil {
+			t.Fatal(err)
 		}
-		wantReject(t, n.apply(n.proposeEdit(m, rename("x99"), nil)), "open proposals")
-		mustApply(t, n.apply(n.changeSetV2(m, rename(fmt.Sprintf("bump%d", round)), v2{})))
+		return rows
 	}
-	var rows int
-	if err := n.db.QueryRow(`SELECT count(*) FROM change_sets WHERE author_user_id = ? AND state = 'proposed'`, m.user).Scan(&rows); err != nil {
+	for i := range maxUserProposals {
+		mustApply(t, n.apply(n.proposeEdit(m, rename(fmt.Sprintf("m%d", i)), func(c *raftv1.ChangeSet) { c.Origin = "mcp: x" })))
+	}
+	wantReject(t, n.apply(n.proposeEdit(m, rename("x99"), nil)), "open proposals")
+	for round := range 3 {
+		// A new revision of mallory alone: the 10 proposals are in conflict, and they still count.
+		mustApply(t, n.apply(n.changeSetV2(m, rename(fmt.Sprintf("bump%d", round)), v2{})))
+		wantReject(t, n.apply(n.proposeEdit(m, rename(fmt.Sprintf("y%d", round)), nil)), "open proposals")
+	}
+	if got := count(); got != maxUserProposals {
+		t.Errorf("the proposals in conflict: %d rows, want %d (they stay until a withdrawal or the expiry)", got, maxUserProposals)
+	}
+	// The author withdraws one in conflict: one new proposal is possible; the withdrawn one stays readable.
+	var old string
+	if err := n.db.QueryRow(`SELECT id FROM change_sets WHERE author_user_id = ? AND state = 'proposed' LIMIT 1`, m.user).Scan(&old); err != nil {
 		t.Fatal(err)
 	}
-	if rows > maxUserProposals {
-		t.Errorf("mallory has %d rows in the state proposed, the limit is %d", rows, maxUserProposals)
+	mustApply(t, n.apply(n.decide(m, old, raftv1.Approval_DECISION_REJECT, false, n.now)))
+	mustApply(t, n.apply(n.proposeEdit(m, rename("z"), nil)))
+	if got := n.state(old); got != "rejected" {
+		t.Errorf("the withdrawn proposal: %q", got)
+	}
+	// After the expiry, a new proposal deletes the expired ones.
+	n.now += maxChangeSetLife + 1
+	mustApply(t, n.apply(n.proposeEdit(m, rename("late"), nil)))
+	if got := count(); got != 1 {
+		t.Errorf("after the expiry: %d rows in the state proposed, want 1", got)
 	}
 }
 

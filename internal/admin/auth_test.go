@@ -716,6 +716,34 @@ func TestRebase(t *testing.T) {
 	if _, err := alice.GroupID(ctx, "two"); err != nil {
 		t.Error(err)
 	}
+	// S-302 (SR-2026-12-13c): a proposal in conflict counts in the limit of open proposals until it is withdrawn or
+	// rebased; a rebase at the limit withdraws the old one first, so that the new one fits.
+	var full []string
+	for i := range 10 {
+		full = append(full, propose(fmt.Sprintf("full%d", i)))
+	}
+	if _, err := alice.Decide(ctx, full[9], false); err != nil { // a place for a change of the revision
+		t.Fatal(err)
+	}
+	if _, err := approveHuman(t, alice, "alice", propose("bump")); err != nil {
+		t.Fatal(err)
+	}
+	propose("fill") // 9 in conflict and 1 on the current revision: the limit
+	gid, _ := alice.NewID(ids.Group)
+	if _, _, err := alice.ProposeOps(ctx, "mcp: test client", Op(&raftv1.CreateGroup{Id: gid, Name: "over"})); err == nil ||
+		!strings.Contains(err.Error(), "open proposals") {
+		t.Fatalf("a proposal over the limit: %v", err)
+	}
+	rebased, _, err := alice.Rebase(ctx, full[0])
+	if err != nil {
+		t.Fatalf("a rebase at the limit: %v", err)
+	}
+	if old, err := alice.ChangeSet(ctx, full[0]); err != nil || old.GetState() != apiv1.ChangeSetState_CHANGE_SET_STATE_REJECTED {
+		t.Errorf("the old change set after a rebase at the limit: %v %v", old.GetState(), err)
+	}
+	if g, err := alice.ChangeSet(ctx, rebased); err != nil || g.GetState() != apiv1.ChangeSetState_CHANGE_SET_STATE_PROPOSED {
+		t.Errorf("the rebased change set at the limit: %v %v", g.GetState(), err)
+	}
 }
 
 // TestDecideReviewed (S-92, SR-2026-12-04): the approval signs only the change set of the review. A node that answers

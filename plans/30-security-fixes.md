@@ -2207,6 +2207,12 @@ status commit); the backlog has no change (E-05).
   Tests: fsm (the reviewer's test of 5 rounds).
   Done: `pruneUserProposals` and `checkUserProposals` (all revisions) with the gate; `doc/admin/changes.md`. Tests:
   fsm TestS302ProposalLimitAcrossRevisions (failed before: 50 rows).
+  Correction (the full check of 0.45, admin TestRebase): the first fix also deleted the proposals in conflict at each
+  new proposal: a rebase lost the old change set, and the other proposals of the user in conflict went without a
+  trace. Now only the expired ones go; a proposal in conflict counts in the limit until its author withdraws or
+  rebases it, and `Rebase` withdraws the old one first (else a rebase at the limit is refused). Tests: fsm
+  TestS302ProposalLimitAcrossRevisions (failed with the first fix: 1 row, want 10), admin TestRebase (a rebase at
+  the limit; failed before the change of `Rebase`).
 - [x] S-303 (medium, P-AUTHZ, A5): a change set of a proposer is approved with the step-up of the approvers only; the
   approval that takes the place of the author does not need the step-up of the author of the approval table (for
   example `-step-up passkey`). Fix: with the gate, each approval of a proposer change set needs the stronger one of

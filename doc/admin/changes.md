@@ -56,8 +56,8 @@ The class of a policy comes from its effects; the review shows the class before 
   A proposal expires after 7 days. Each user has at most 10 open proposals on the current revision, and a proposal
   expires at most 30 days after it was made: the network refuses more when all server nodes have the feature
   `check/fixes-0.43`. When all server nodes have `check/fixes-0.45`, the limit counts the open proposals on each
-  revision, and a new proposal of a user deletes the older proposals of this user that can not be approved any more
-  (on an older revision, or expired).
+  revision, also a proposal in conflict (rebase or withdraw it, below), and a new proposal of a user deletes the
+  expired proposals of this user.
 - **A proposer** (a CI job; refer to
   [The network configuration as a document](config.md#a-proposer-documents-from-a-ci-job)): its change set needs the
   approval of an active owner or admin with a step-up for this change set, at each risk class; four-eyes counts
@@ -74,7 +74,8 @@ The class of a policy comes from its effects; the review shows the class before 
   [Server nodes](server-nodes.md#upgrade)).
 - **Conflict**: a proposal is for one revision. When another change came first, propose it again at the current
   revision, and approve the new one: `magrathea change rebase <ID>`, then `magrathea change approve <new ID>`. The
-  rebase also withdraws the old proposal. A proposal in conflict that you do not want any more: `magrathea change
+  rebase first withdraws the old proposal (it stays readable), so that the new one also fits at the limit of open
+  proposals. A proposal in conflict that you do not want any more: `magrathea change
   reject <ID>` (the author, or an owner or admin). When a server node is older than release 0.40, the network refuses
   these rejections, and the old proposal stays until it expires.
 - **Break-glass**: an owner approves a high or critical change alone with the offline root key, when no second
