@@ -150,6 +150,23 @@ type socketJoinOptions struct {
 	Yes         bool   // confirm without a question
 	Interactive bool   // a terminal: the other questions go to the user
 	Browser     bool   // open the links of the IdP in a browser of this computer
+	// The method of the flags (release 0.44): "oidc", "request" or empty (the engine asks).
+	Method                string
+	Idp                   string
+	Web, Device           bool
+	ClaimName, ClaimEmail *string // -request: the claims of the flags (no question)
+	AcceptDocuments       bool
+}
+
+// startRequest is the start of the guided onboarding of the agent for the options.
+func (o socketJoinOptions) startRequest() *localv1.StartOnboardRequest {
+	var fp []byte
+	if o.Fingerprint != "" {
+		fp, _ = hex.DecodeString(normalHex(o.Fingerprint))
+	}
+	return &localv1.StartOnboardRequest{Input: o.Input, Name: o.Name, Fingerprint: fp, Browser: o.Browser,
+		Method: o.Method, Idp: o.Idp, Web: o.Web, Device: o.Device, ClaimName: o.ClaimName, ClaimEmail: o.ClaimEmail,
+		AcceptDocuments: o.AcceptDocuments}
 }
 
 // socketJoin runs the join as a session of the agent in the mode "not joined" (S-64 of SR-2026-12-02b, ADR-0065):
@@ -161,14 +178,9 @@ func socketJoin(ctx context.Context, path string, in *bufio.Reader, stdout, stde
 	if nj, err := s.NotJoined(ctx); err != nil || !nj {
 		return 0, false
 	}
-	var fp []byte
-	if o.Fingerprint != "" {
-		fp, _ = hex.DecodeString(normalHex(o.Fingerprint))
-	}
 	ctx, cancel := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
 	defer cancel()
-	session, err := s.Start(ctx, &localv1.StartOnboardRequest{Input: o.Input, Name: o.Name, Fingerprint: fp,
-		Browser: o.Browser})
+	session, err := s.Start(ctx, o.startRequest())
 	if err != nil {
 		fmt.Fprintf(stderr, "magrathea join: %v\n", err)
 		return 1, true

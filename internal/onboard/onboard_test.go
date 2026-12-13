@@ -84,6 +84,9 @@ func fakeEnv(nets map[string][]Network, files map[string]string) (Env, *[]Enroll
 			}
 			switch {
 			case e.Method == MethodRequest:
+				if cb.Documents != nil {
+					cb.Documents([]string{"Terms (version 2)"}, e.AcceptDocuments)
+				}
 				cb.RequestCode("4711", "req_1", time.Now().Add(time.Hour))
 				return Result{DeviceID: "dev_1", State: "requested", VerificationCode: "4711"}, nil
 			case e.Device:
@@ -430,5 +433,57 @@ func TestResume(t *testing.T) {
 	}
 	if !slices.ContainsFunc(ui.notices, func(n Notice) bool { return strings.Contains(n.Text, "ended (denied)") }) {
 		t.Errorf("no notice of the ended request: %+v", ui.notices)
+	}
+}
+
+// TestCommandLineMethod (release 0.44): the method of the command line (magrathea join -idp|-device|-web|-request
+// through the agent of macOS): no question of the method and of the claims; the flags of the login win; an invitation
+// with a token refuses a method; the required documents are accepted only with -accept-documents.
+func TestCommandLineMethod(t *testing.T) {
+	alice, mail := "Alice", ""
+	for _, accept := range []bool{true, false} {
+		env, got := fakeEnv(nil, nil)
+		ui := &script{answers: map[Step][]string{StepName: {""}, StepConfirm: {"yes"}}}
+		_, err := Run(context.Background(), ui, env, Options{Input: descText(t, "", "Corp"), Name: "laptop",
+			Method: MethodRequest, ClaimName: &alice, ClaimEmail: &mail, AcceptDocuments: accept})
+		if err != nil {
+			t.Fatal(err)
+		}
+		e := (*got)[0]
+		if e.Method != MethodRequest || e.ClaimName != "Alice" || e.AcceptDocuments != accept {
+			t.Errorf("the request: %+v", e)
+		}
+		for _, s := range []Step{StepMethod, StepClaimName, StepClaimEmail} {
+			if ui.asked(s) != nil {
+				t.Errorf("a question %s with the flags", s)
+			}
+		}
+		want := map[bool]string{true: "Accepted (-accept-documents)", false: "Not accepted"}[accept]
+		if !slices.ContainsFunc(ui.notices, func(n Notice) bool {
+			return strings.Contains(n.Text, "Terms (version 2)") && strings.Contains(n.Text, want)
+		}) {
+			t.Errorf("accept %v: no notice of the documents: %+v", accept, ui.notices)
+		}
+	}
+	nets := []Network{{Network: "prod", Descriptor: descText(t, "", "Corp"), Methods: []string{"oidc", "request"},
+		Edge: "https://edge.example.org"}}
+	env, got := fakeEnv(map[string][]Network{"example.org/prod": nets}, nil)
+	ui := &script{answers: map[Step][]string{StepName: {"pc"}, StepConfirm: {"yes"}}}
+	if _, err := Run(context.Background(), ui, env, Options{Input: "example.org/prod", Browser: true,
+		Method: MethodOidc, Idp: "corp2", Device: true}); err != nil {
+		t.Fatal(err)
+	}
+	if e := (*got)[0]; e.Method != MethodOidc || !e.Device || e.Web || e.Idp != "corp2" || ui.asked(StepMethod) != nil {
+		t.Errorf("-idp corp2 -device: %+v", e)
+	}
+	env, got = fakeEnv(nil, nil)
+	ui = &script{answers: map[Step][]string{StepName: {""}, StepConfirm: {"yes"}}}
+	if _, err := Run(context.Background(), ui, env, Options{Input: descText(t, "tok", ""), Name: "laptop",
+		Method: MethodOidc}); err == nil || !strings.Contains(err.Error(), "has a token") || len(*got) != 0 {
+		t.Errorf("a token with -idp: %v %+v", err, *got)
+	}
+	if _, err := Run(context.Background(), ui, env, Options{Input: descText(t, "", "Corp"), Name: "laptop",
+		Method: "magic"}); err == nil || len(*got) != 0 {
+		t.Errorf("an unknown method: %v", err)
 	}
 }

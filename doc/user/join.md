@@ -122,7 +122,8 @@ sudo magrathea up -name laptop -no-browser corp.mgjoin  # only prints the link o
 sudo magrathea up -name server -device corp.mgjoin      # a code to type in a browser on another device
 ```
 
-`magrathea join` (the systemd installation) has the same flags (`-idp`, `-device`, `-web`, `-no-browser`).
+`magrathea join` (the systemd installation) has the same flags (`-idp`, `-device`, `-web`, `-no-browser`). On a Mac,
+`magrathea join -name laptop corp.mgjoin` (without `sudo`) does the same through the agent of the Mac.
 With an edge of your organization, the domain is enough: `sudo magrathea up -name laptop
 example.org` (or `example.org/prod` for one network). The command reads `https://example.org/.well-known/magrathea`
 (else `https://magrathea.example.org/…`). Without a fingerprint from your admin, the web PKI is the only proof:

@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -109,5 +110,52 @@ func TestNotJoined(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(dir, "agent.json")); err != nil {
 		t.Errorf("no state after the join: %v", err)
+	}
+}
+
+// TestNotJoinedMethod (release 0.44): the method of the command line goes through the socket to the engine: an
+// unknown method is refused at the start; -idp with an invitation that has a token ends the join with the reason.
+func TestNotJoinedMethod(t *testing.T) {
+	n := startNode(t)
+	sock := filepath.Join(t.TempDir(), "agent.sock")
+	a := New(Options{Dir: t.TempDir(), Log: quiet, DeadMan: -1, SocketPath: sock})
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+	defer cancel()
+	go func() { _ = a.Run(ctx) }()
+	c := socketClient(sock)
+	for i := 0; ; i++ {
+		if _, err := c.GetStatus(ctx, connect.NewRequest(&localv1.GetStatusRequest{})); err == nil {
+			break
+		} else if i > 50 {
+			t.Fatal(err)
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	if _, err := c.StartOnboard(ctx, connect.NewRequest(&localv1.StartOnboardRequest{Input: n.joinText,
+		Method: "magic"})); connect.CodeOf(err) != connect.CodeInvalidArgument {
+		t.Errorf("an unknown method: %v", err)
+	}
+	start, err := c.StartOnboard(ctx, connect.NewRequest(&localv1.StartOnboardRequest{Input: n.joinText, Name: "laptop",
+		Method: "oidc", Idp: "corp"}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var after uint64
+	for {
+		w, err := c.WatchOnboard(ctx, connect.NewRequest(&localv1.WatchOnboardRequest{Session: start.Msg.GetSession(),
+			After: after}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		after = w.Msg.GetSeq()
+		if q := w.Msg.GetQuestion(); q != nil {
+			t.Fatalf("a question with the method of the command line: %v", q)
+		}
+		if w.Msg.GetDone() {
+			if !strings.Contains(w.Msg.GetError(), "has a token") {
+				t.Errorf("the result: %v", w.Msg)
+			}
+			break
+		}
 	}
 }

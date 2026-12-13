@@ -99,6 +99,16 @@ The test network of level B (question 388: the server node on the Mac itself; th
   (TOTP), a policy that permits ICMP to the node, the ping, disconnect and connect, `/etc/resolver`, then
   `uninstall -purge` and the removal of the test network.
 
-## 5. Related
+## 5. Release 0.44 (plan 05)
+
+- The join through an IdP or an access request (`-idp`, `-device`, `-web`, `-request`) goes through the guided
+  onboarding of the agent (decided by the agent, 2026-12-13): `StartOnboardRequest` has the method and its flags
+  (the IdP, the login through the edge, the device grant, the claims, `accept_documents`), and the engine asks no
+  question for them. Before, these flags skipped the agent, and the join could not write `/var/db/magrathea`. An
+  invitation with a token refuses a method. The required documents of an access request through the agent: accepted
+  only with `-accept-documents` (the agent shows their titles); else the user accepts them after the approval. The
+  `magrathea-join` of Alpine (`-agent-only`) also takes these flags now.
+
+## 6. Related
 
 - Questions 357, 379 to 381, 387 to 390, 405; plan 48 §5; ADR-0004, ADR-0011, ADR-0030, ADR-0069, ADR-0071.

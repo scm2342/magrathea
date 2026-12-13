@@ -20,6 +20,7 @@ import (
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	"github.com/scm2342/magrathea/internal/agent"
 	"github.com/scm2342/magrathea/internal/oidcflow"
+	"github.com/scm2342/magrathea/internal/onboard"
 	"github.com/scm2342/magrathea/internal/syscmd"
 	"github.com/scm2342/magrathea/internal/telemetry"
 	"github.com/scm2342/magrathea/internal/textsafe"
@@ -77,12 +78,10 @@ func joinMain(fs *flag.FlagSet, x cmdIO) func() int {
 		if joinAgentDefault {
 			dirSet := false
 			fs.Visit(func(f *flag.Flag) { dirSet = dirSet || f.Name == "dir" })
-			*agentSocket, *agentOnly = joinThroughAgent(defaultSocket, *agentSocket, *agentOnly,
-				*idp != "" || *device || *web || *request, dirSet)
+			*agentSocket, *agentOnly = joinThroughAgent(defaultSocket, *agentSocket, *agentOnly, dirSet)
 		}
-		if *agentOnly && (*agentSocket == "" || *idp != "" || *device || *web || *request) {
-			fmt.Fprintln(stderr, "magrathea join: -agent-only needs -agent-socket and the join text (not -idp, -device, "+
-				"-web or -request)")
+		if *agentOnly && *agentSocket == "" {
+			fmt.Fprintln(stderr, "magrathea join: -agent-only needs -agent-socket")
 			return 2
 		}
 		if fs.NArg() > 1 || (*joinFD > 2 && fs.NArg() == 1) || (*request && (*idp != "" || *device || *web)) {
@@ -114,7 +113,7 @@ func joinMain(fs *flag.FlagSet, x cmdIO) func() int {
 			}
 			fdText = strings.TrimSpace(string(b))
 		}
-		if *agentSocket != "" && *idp == "" && !*device && !*web && !*request {
+		if *agentSocket != "" {
 			input := strings.TrimSpace(fs.Arg(0))
 			if *joinFD > 2 {
 				input = fdText
@@ -129,9 +128,19 @@ func joinMain(fs *flag.FlagSet, x cmdIO) func() int {
 			}
 			f, isFile := stdin.(*os.File)
 			interactive := isFile && term.IsTerminal(int(f.Fd()))
-			if code, ok := socketJoin(context.Background(), *agentSocket, in, stdout, stderr, socketJoinOptions{
-				Input: input, Name: *name, Fingerprint: *fingerprint, Yes: *yes, Interactive: interactive,
-				Browser: !*noBrowser && (hasDesktop || os.Getenv("DISPLAY") != "" || os.Getenv("WAYLAND_DISPLAY") != "")}); ok {
+			o := socketJoinOptions{Input: input, Name: *name, Fingerprint: *fingerprint, Yes: *yes, Interactive: interactive,
+				Browser: !*noBrowser && (hasDesktop || os.Getenv("DISPLAY") != "" || os.Getenv("WAYLAND_DISPLAY") != ""),
+				Idp: *idp, Web: *web, Device: *device, AcceptDocuments: *acceptDocs}
+			// Release 0.44: the method of the flags goes to the guided onboarding of the agent (macOS: the join
+			// through an IdP or an access request; the agent makes the keys).
+			switch {
+			case *request:
+				o.Method = string(onboard.MethodRequest)
+				o.ClaimName, o.ClaimEmail = claimName, claimEmail
+			case *idp != "" || *device || *web:
+				o.Method = string(onboard.MethodOidc)
+			}
+			if code, ok := socketJoin(context.Background(), *agentSocket, in, stdout, stderr, o); ok {
 				return code
 			}
 			if *agentOnly {

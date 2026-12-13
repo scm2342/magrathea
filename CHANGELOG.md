@@ -5,6 +5,12 @@ of the security reviews and their fixes are in [plan 30](plans/30-security-fixes
 [plan 05](plans/05-roadmap.md). There is no promise of compatibility before release 1.0. Each release migrates the
 state of the server nodes automatically; an older binary refuses a newer state.
 
+## Unreleased
+
+- macOS: `magrathea join` with `-idp`, `-device`, `-web` or `-request` goes through the agent, as the join with an
+  invitation (the agent makes the keys). The same for the `magrathea-join` of Alpine. With `-request` through the
+  agent, `-accept-documents` accepts the required documents; else the user accepts them after the approval.
+
 ## 0.43.0
 
 A security release: update all server nodes (S-280, high). The parity of the frontends (plan 55) and the fixes of the

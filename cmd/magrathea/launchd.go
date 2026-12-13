@@ -98,11 +98,12 @@ func dsclCreate(id int) [][]string {
 	}
 }
 
-// joinThroughAgent are the socket and -agent-only of a join on macOS (plan 51): an invitation goes through the
-// running agent of `magrathea service` (it makes the keys as _magrathea); a direct join would write the state as the
-// caller. A join through an IdP (-idp, -device, -web, -request), and a join into a folder of -dir, keep their own way.
-func joinThroughAgent(socket, flagSocket string, flagOnly, viaIdP, dirSet bool) (string, bool) {
-	if viaIdP || dirSet {
+// joinThroughAgent are the socket and -agent-only of a join on macOS (plan 51): an invitation, and from release 0.44
+// also a join through an IdP or an access request (-idp, -device, -web, -request), goes through the running agent of
+// `magrathea service` (it makes the keys as _magrathea); a direct join would write the state as the caller. A join
+// into a folder of -dir keeps its own way.
+func joinThroughAgent(socket, flagSocket string, flagOnly, dirSet bool) (string, bool) {
+	if dirSet {
 		return flagSocket, flagOnly
 	}
 	if flagSocket == "" {

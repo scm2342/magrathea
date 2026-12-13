@@ -2983,12 +2983,21 @@ type StartOnboardRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The invitation (MGJ1 text, join link, the content of a join file) or the domain; empty: the engine asks for it.
 	// The agent never reads a file of the user: the frontend reads a join file and gives its content.
-	Input         string `protobuf:"bytes,1,opt,name=input,proto3" json:"input,omitempty"`
-	Name          string `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`               // the default name of the device; empty: the host name
-	Fingerprint   []byte `protobuf:"bytes,3,opt,name=fingerprint,proto3" json:"fingerprint,omitempty"` // the expected fingerprint; empty: none
-	Browser       bool   `protobuf:"varint,4,opt,name=browser,proto3" json:"browser,omitempty"`        // the frontend opens the links of the IdP in a browser of the user (OIDC loopback)
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Input       string `protobuf:"bytes,1,opt,name=input,proto3" json:"input,omitempty"`
+	Name        string `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`               // the default name of the device; empty: the host name
+	Fingerprint []byte `protobuf:"bytes,3,opt,name=fingerprint,proto3" json:"fingerprint,omitempty"` // the expected fingerprint; empty: none
+	Browser     bool   `protobuf:"varint,4,opt,name=browser,proto3" json:"browser,omitempty"`        // the frontend opens the links of the IdP in a browser of the user (OIDC loopback)
+	// Release 0.44: the method of the command line (magrathea join -idp|-device|-web|-request through the agent of
+	// macOS); empty: the engine asks for it, or takes the only method of the invitation.
+	Method          string  `protobuf:"bytes,5,opt,name=method,proto3" json:"method,omitempty"`                                            // "oidc" or "request"
+	Idp             string  `protobuf:"bytes,6,opt,name=idp,proto3" json:"idp,omitempty"`                                                  // oidc: the IdP (empty: the IdP of the invitation)
+	Web             bool    `protobuf:"varint,7,opt,name=web,proto3" json:"web,omitempty"`                                                 // oidc: the login through the edge
+	Device          bool    `protobuf:"varint,8,opt,name=device,proto3" json:"device,omitempty"`                                           // oidc: the device grant
+	ClaimName       *string `protobuf:"bytes,9,opt,name=claim_name,json=claimName,proto3,oneof" json:"claim_name,omitempty"`               // request: the claimed name (set: no question)
+	ClaimEmail      *string `protobuf:"bytes,10,opt,name=claim_email,json=claimEmail,proto3,oneof" json:"claim_email,omitempty"`           // request: the claimed e-mail address (set: no question)
+	AcceptDocuments bool    `protobuf:"varint,11,opt,name=accept_documents,json=acceptDocuments,proto3" json:"accept_documents,omitempty"` // request: accept the required documents of the network (else they wait for the user)
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *StartOnboardRequest) Reset() {
@@ -3045,6 +3054,55 @@ func (x *StartOnboardRequest) GetFingerprint() []byte {
 func (x *StartOnboardRequest) GetBrowser() bool {
 	if x != nil {
 		return x.Browser
+	}
+	return false
+}
+
+func (x *StartOnboardRequest) GetMethod() string {
+	if x != nil {
+		return x.Method
+	}
+	return ""
+}
+
+func (x *StartOnboardRequest) GetIdp() string {
+	if x != nil {
+		return x.Idp
+	}
+	return ""
+}
+
+func (x *StartOnboardRequest) GetWeb() bool {
+	if x != nil {
+		return x.Web
+	}
+	return false
+}
+
+func (x *StartOnboardRequest) GetDevice() bool {
+	if x != nil {
+		return x.Device
+	}
+	return false
+}
+
+func (x *StartOnboardRequest) GetClaimName() string {
+	if x != nil && x.ClaimName != nil {
+		return *x.ClaimName
+	}
+	return ""
+}
+
+func (x *StartOnboardRequest) GetClaimEmail() string {
+	if x != nil && x.ClaimEmail != nil {
+		return *x.ClaimEmail
+	}
+	return ""
+}
+
+func (x *StartOnboardRequest) GetAcceptDocuments() bool {
+	if x != nil {
+		return x.AcceptDocuments
 	}
 	return false
 }
@@ -3883,12 +3941,24 @@ const file_magrathea_local_v1_local_proto_rawDesc = "" +
 	"\x04body\x18\x02 \x01(\fR\x04body\x123\n" +
 	"\asession\x18\x03 \x01(\v2\x19.magrathea.sign.v1.SignedR\asession\"A\n" +
 	"\fSignResponse\x121\n" +
-	"\x06signed\x18\x01 \x01(\v2\x19.magrathea.sign.v1.SignedR\x06signed\"{\n" +
+	"\x06signed\x18\x01 \x01(\v2\x19.magrathea.sign.v1.SignedR\x06signed\"\xe3\x02\n" +
 	"\x13StartOnboardRequest\x12\x14\n" +
 	"\x05input\x18\x01 \x01(\tR\x05input\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12 \n" +
 	"\vfingerprint\x18\x03 \x01(\fR\vfingerprint\x12\x18\n" +
-	"\abrowser\x18\x04 \x01(\bR\abrowser\"0\n" +
+	"\abrowser\x18\x04 \x01(\bR\abrowser\x12\x16\n" +
+	"\x06method\x18\x05 \x01(\tR\x06method\x12\x10\n" +
+	"\x03idp\x18\x06 \x01(\tR\x03idp\x12\x10\n" +
+	"\x03web\x18\a \x01(\bR\x03web\x12\x16\n" +
+	"\x06device\x18\b \x01(\bR\x06device\x12\"\n" +
+	"\n" +
+	"claim_name\x18\t \x01(\tH\x00R\tclaimName\x88\x01\x01\x12$\n" +
+	"\vclaim_email\x18\n" +
+	" \x01(\tH\x01R\n" +
+	"claimEmail\x88\x01\x01\x12)\n" +
+	"\x10accept_documents\x18\v \x01(\bR\x0facceptDocumentsB\r\n" +
+	"\v_claim_nameB\x0e\n" +
+	"\f_claim_email\"0\n" +
 	"\x14StartOnboardResponse\x12\x18\n" +
 	"\asession\x18\x01 \x01(\tR\asession\";\n" +
 	"\rOnboardChoice\x12\x14\n" +
@@ -4111,6 +4181,7 @@ func file_magrathea_local_v1_local_proto_init() {
 	if File_magrathea_local_v1_local_proto != nil {
 		return
 	}
+	file_magrathea_local_v1_local_proto_msgTypes[45].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{

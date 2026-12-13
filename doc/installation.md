@@ -309,10 +309,12 @@ magrathea join <join file | MGJ1 text | join link>   # as an administrator of th
   `_magrathea` and Nebula **as root**: macOS gives the `utun` device and its routes only to root, and it has no
   capability as `CAP_NET_ADMIN`. The log is `/var/log/magrathea.log` (mode 0640, the group `admin`): the service
   writes it and keeps 5 old files of 1000 KB (`magrathea.log.0` is the newest).
-- `magrathea join` joins through the running agent: the agent makes the keys as `_magrathea`. Join a Mac with an
-  invitation (a join file, an `MGJ1` text or a join link). **Not supported on macOS:** a join through an IdP or an
-  access request (`-idp`, `-device`, `-web`, `-request`). It does not go through the agent: without `sudo` it can not
-  write `/var/db/magrathea`, and with `sudo` the files belong to root, and the agent can not read them.
+- `magrathea join` joins through the running agent: the agent makes the keys as `_magrathea`. This is also true for
+  a join through an IdP or an access request (`-idp`, `-device`, `-web`, `-request`; refer to
+  [Join](user/join.md)). With `-request`, the required documents of the network are accepted only with
+  `-accept-documents`; else you read and accept them after the approval (`magrathea consent list`). Run it without
+  `sudo`, as an administrator of the Mac. Only `-dir` joins without the agent, into that folder. The join through an
+  IdP or an access request is not tested on a Mac.
 - The agent socket: root and the members of the group `admin` (the administrators of the Mac). The user who joined
   the Mac can also switch the user and forget the network. There is no password dialog.
 - The state is in `/var/db/magrathea`. **The device keys are plain files** (the signing key with the mode 0600, the

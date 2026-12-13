@@ -11,6 +11,7 @@ import (
 	"crypto/rand"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"net/http"
 	"os"
 	"runtime"
@@ -195,7 +196,17 @@ func (s *notJoinedService) StartOnboard(ctx context.Context, req *connect.Reques
 		name = strings.ToLower(strings.Split(h, ".")[0])
 	}
 	o := onboard.Options{Input: req.Msg.GetInput(), Name: name, Browser: req.Msg.GetBrowser(),
-		Fingerprint: req.Msg.GetFingerprint()}
+		Fingerprint: req.Msg.GetFingerprint(), Method: onboard.Method(req.Msg.GetMethod()), Idp: req.Msg.GetIdp(),
+		Web: req.Msg.GetWeb(), Device: req.Msg.GetDevice(), AcceptDocuments: req.Msg.GetAcceptDocuments()}
+	if o.Method != "" && o.Method != onboard.MethodOidc && o.Method != onboard.MethodRequest {
+		return nil, connect.NewError(connect.CodeInvalidArgument, fmt.Errorf("no method %q", o.Method))
+	}
+	if req.Msg.ClaimName != nil {
+		o.ClaimName = req.Msg.ClaimName
+	}
+	if req.Msg.ClaimEmail != nil {
+		o.ClaimEmail = req.Msg.ClaimEmail
+	}
 	if len(o.Fingerprint) == 0 {
 		o.Fingerprint = nil
 	}

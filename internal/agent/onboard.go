@@ -5,15 +5,18 @@ package agent
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
 	"strings"
 	"time"
 
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	"github.com/scm2342/magrathea/internal/joindesc"
 	"github.com/scm2342/magrathea/internal/oidcflow"
 	"github.com/scm2342/magrathea/internal/onboard"
+	"github.com/scm2342/magrathea/internal/textsafe"
 )
 
 // OnboardEnv returns the I/O of the guided onboarding for this agent. readFile nil: the onboarding reads no files
@@ -45,7 +48,18 @@ func (a *Agent) OnboardEnv(platform string, readFile func(string) ([]byte, error
 					Show: cb.DeviceCode}}
 			case onboard.MethodRequest:
 				oj = &OidcJoin{Request: &AccessJoin{ClaimedName: e.ClaimName, ClaimedEmail: e.ClaimEmail,
-					Show: cb.RequestCode}}
+					Show: cb.RequestCode,
+					Documents: func(docs []*apiv1.Document) bool {
+						if cb.Documents != nil {
+							var titles []string
+							for _, d := range docs {
+								titles = append(titles, fmt.Sprintf("%s (version %d)", textsafe.Clean(d.GetTitle()),
+									d.GetVersion()))
+							}
+							cb.Documents(titles, e.AcceptDocuments)
+						}
+						return e.AcceptDocuments
+					}}}
 			}
 			resp, err := a.JoinWith(ctx, e.Text, e.Name, platform, func(c Confirmation) bool {
 				return cb.Confirm(onboard.Confirm{NetworkName: c.NetworkName, Fingerprint: c.Fingerprint, RootKey: c.RootKey,

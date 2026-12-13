@@ -150,6 +150,8 @@ type Enrollment struct {
 	Device     bool   // MethodOidc: the device grant (a code for another device)
 	ClaimName  string // MethodRequest
 	ClaimEmail string // MethodRequest
+	// AcceptDocuments: MethodRequest: accept the required documents of the network (Callbacks.Documents tells it).
+	AcceptDocuments bool
 }
 
 // PendingRequest is an access request of an earlier run that waits for an approver.
@@ -169,6 +171,9 @@ type Callbacks struct {
 	DeviceCode func(code, uri, complete string)
 	// RequestCode: the verification code of an access request.
 	RequestCode func(code, requestID string, expires time.Time)
+	// Documents: the titles of the required documents of the network before an access request, and whether the
+	// request accepts them (Enrollment.AcceptDocuments).
+	Documents func(titles []string, accepted bool)
 }
 
 // Result is the result of the enrollment.
@@ -200,6 +205,18 @@ type Options struct {
 	// question 272: the redirect URI of the edge; no local listener).
 	PreferWeb   bool
 	Fingerprint []byte // the expected fingerprint (from the admin); then the confirmation says "verified"
+	// The method of the command line (magrathea join -idp|-device|-web|-request through the agent; release 0.44):
+	// empty: the engine asks, or takes the only method of the invitation. The node refuses a method that the network
+	// does not offer.
+	Method     Method
+	Idp        string  // MethodOidc: the IdP (empty: the IdP of the invitation)
+	Web        bool    // MethodOidc: the login through the edge
+	Device     bool    // MethodOidc: the device grant
+	ClaimName  *string // MethodRequest: set: no question
+	ClaimEmail *string // MethodRequest: set: no question
+	// AcceptDocuments: MethodRequest: accept the required documents of the network; else they wait for the user
+	// (magrathea consent list after the approval).
+	AcceptDocuments bool
 }
 
 // ErrCancelled: the user did not confirm, or cancelled a question.
@@ -322,11 +339,19 @@ func runNew(ctx context.Context, ui UI, env Env, o Options) (Result, error) {
 			input = ""
 		}
 	}
-	e := Enrollment{Text: of.text}
-	switch m, err := chooseMethod(ctx, ui, of); {
-	case err != nil:
-		return Result{}, err
+	e := Enrollment{Text: of.text, AcceptDocuments: o.AcceptDocuments}
+	switch {
+	case o.Method != "" && o.Method != MethodOidc && o.Method != MethodRequest:
+		return Result{}, fmt.Errorf("no method %q", o.Method)
+	case o.Method != "" && of.token:
+		return Result{}, errors.New("this invitation has a token: join without -idp, -device, -web and -request")
+	case o.Method != "":
+		e.Method = o.Method
 	default:
+		m, err := chooseMethod(ctx, ui, of)
+		if err != nil {
+			return Result{}, err
+		}
 		e.Method = m
 	}
 	name, err := askName(ctx, ui, o.Name)
@@ -336,16 +361,25 @@ func runNew(ctx context.Context, ui UI, env Env, o Options) (Result, error) {
 	e.Name = name
 	switch e.Method {
 	case MethodRequest:
-		if e.ClaimName, err = ui.Ask(ctx, Question{Step: StepClaimName, Text: TextClaimName, Optional: true}); err != nil {
+		if o.ClaimName != nil {
+			e.ClaimName = *o.ClaimName
+		} else if e.ClaimName, err = ui.Ask(ctx, Question{Step: StepClaimName, Text: TextClaimName, Optional: true}); err != nil {
 			return Result{}, err
 		}
-		if e.ClaimEmail, err = ui.Ask(ctx, Question{Step: StepClaimEmail, Text: TextClaimEmail, Optional: true}); err != nil {
+		if o.ClaimEmail != nil {
+			e.ClaimEmail = *o.ClaimEmail
+		} else if e.ClaimEmail, err = ui.Ask(ctx, Question{Step: StepClaimEmail, Text: TextClaimEmail, Optional: true}); err != nil {
 			return Result{}, err
 		}
 	case MethodOidc:
+		e.Idp = o.Idp
 		// The login (plan 40 §3.3): the browser of this device; else through the edge, a link for any browser; else
-		// the device grant.
+		// the device grant. The flags of the command line come first.
 		switch {
+		case o.Web:
+			e.Web = true
+		case o.Device:
+			e.Device = true
 		case o.PreferWeb && of.edge != "":
 			e.Web = true
 		case o.Browser:
@@ -375,6 +409,13 @@ func runNew(ctx context.Context, ui UI, env Env, o Options) (Result, error) {
 		RequestCode: func(code, id string, expires time.Time) {
 			ui.Tell(Notice{Step: StepWait, Text: fmt.Sprintf(TextRequestCode, expires.Local().Format("2006-01-02 15:04")),
 				Code: code})
+		},
+		Documents: func(titles []string, accepted bool) {
+			text := TextDocumentsLater
+			if accepted {
+				text = TextDocumentsAccepted
+			}
+			ui.Tell(Notice{Step: StepWait, Text: fmt.Sprintf(text, strings.Join(titles, ", "))})
 		},
 	}
 	ui.Tell(Notice{Step: StepResolve, Text: TextChain})
@@ -639,6 +680,10 @@ const (
 	TextResume      = "Your access request of an earlier join still waits. Continue it?"
 	TextResumeEnded = "The access request of an earlier join ended (%v). Start again."
 	TextLogin       = "Log in at the IdP in the browser."
+	// TextDocumentsAccepted and TextDocumentsLater: the required documents of the network before an access request.
+	TextDocumentsAccepted = "The network asks you to accept these documents: %s. Accepted (-accept-documents)."
+	TextDocumentsLater    = "The network asks you to accept these documents: %s. Not accepted: read and accept " +
+		"them after the approval (magrathea consent list)."
 	TextDeviceCode  = "On a device with a browser, open %s and type the code. Compare the code with the code at the IdP."
 	TextRequestCode = "Your access request is sent. Tell an administrator this verification code through another channel " +
 		"(for example, by phone). The request ends at %s."

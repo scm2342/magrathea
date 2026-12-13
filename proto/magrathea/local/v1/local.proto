@@ -402,6 +402,15 @@ message StartOnboardRequest {
   string name = 2; // the default name of the device; empty: the host name
   bytes fingerprint = 3; // the expected fingerprint; empty: none
   bool browser = 4; // the frontend opens the links of the IdP in a browser of the user (OIDC loopback)
+  // Release 0.44: the method of the command line (magrathea join -idp|-device|-web|-request through the agent of
+  // macOS); empty: the engine asks for it, or takes the only method of the invitation.
+  string method = 5; // "oidc" or "request"
+  string idp = 6; // oidc: the IdP (empty: the IdP of the invitation)
+  bool web = 7; // oidc: the login through the edge
+  bool device = 8; // oidc: the device grant
+  optional string claim_name = 9; // request: the claimed name (set: no question)
+  optional string claim_email = 10; // request: the claimed e-mail address (set: no question)
+  bool accept_documents = 11; // request: accept the required documents of the network (else they wait for the user)
 }
 
 message StartOnboardResponse {
