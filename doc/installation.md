@@ -322,7 +322,9 @@ magrathea join <join file | MGJ1 text | join link>   # as an administrator of th
   state folder can use them (refer to [Devices](admin/devices.md#the-keys-of-a-device)). FileVault protects the disk
   when the Mac is off. `sudo magrathea install` excludes `/var/db/magrathea` from Time Machine (`tmutil isexcluded
   /var/db/magrathea` shows it), so that a backup has no copy of the keys; `uninstall -purge` removes the exclusion.
-  Other backup programs do not know it: exclude the folder there yourself.
+  The backups from before the exclusion keep their copy: delete them in Time Machine. When `tmutil` refuses (for
+  example without Full Disk Access for the terminal), `install` shows a warning; then run `sudo tmutil addexclusion
+  -p /var/db/magrathea` yourself. Other backup programs do not know it: exclude the folder there yourself.
 - The overlay DNS: `magrathea nebula` writes `/etc/resolver/<zone>` (the stub resolver of the agent for the names of the
   zone) and removes it when Nebula stops. It writes the file only while the agent listens on the port 15353 of the
   overlay addresses: when another user of the Mac holds this port, the file goes, and the log says it. A file of another

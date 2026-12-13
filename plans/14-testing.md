@@ -284,6 +284,7 @@ their tests in that phase.
 | 12 MCP OAuth | Phase 2 and later. |
 | 13 Local frontends | admin: `TestAgentSocket` (operating-system user, known bodies only), `TestCredentialsAndSessions` (session of another operating-system user). |
 | 14 Secrets | credential: `TestSeal`; fsm: `TestSetOwnCredentialNeedsStepUp`. |
+| 16 The parity of the frontends (plan 55) | cmd/magrathea: `TestFrontendParity` (each command in the table of the frontends), `TestOnlyInTheCLI`; gui: `TestFrontendsTablePages`; tui: `TestFrontendsTableViews`; mcp: `TestFrontendsTableTools` (the named places exist), `TestGuardRails` (each operation type is classified, the guard rail of MCP). |
 | 15 Recovery | fsm and admin: `TestRecoverCluster` (only with the offline root key); VM: `cluster` (2 of 3 voters lost, `server recover`). |
 
 ## Tests outside check (release 0.23.1, S-07)

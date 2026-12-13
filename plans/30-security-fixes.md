@@ -2134,7 +2134,7 @@ SR-2026-12-13b), question 453. The report stays in `.cache/security-round/SR-202
 exclusion starts at the next `install` (older backups keep the keys), and `tmutil` can need Full Disk Access (C-04,
 D-04: the documentation says both); plan 39 has no text for the hooks as a child of the service, the Time Machine
 exclusion and `StartOnboard` with the method of the caller (E-02: now added); plan 14 does not name the parity tests
-(E-03); the new macOS parts did not run on a Mac (E-04: `darwin-level-b` has the steps); the capability claim of the
+(E-03: now added); the new macOS parts did not run on a Mac (E-04: `darwin-level-b` has the steps); the capability claim of the
 Alpine hooks has no test (D-05).
 
 - [x] S-294 (medium, P-A, A5): the fix of S-273 moves the window of each period after the first by the grace period.
