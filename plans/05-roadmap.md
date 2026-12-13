@@ -511,6 +511,8 @@ Not public yet, for friends and other early users, but set up as a public projec
 - Release 0.43 (the owner, 2026-12-13, questions 447 to 449): the parity of the frontends, plan 55: each function
   in the CLI, the web GUI, the TUI and MCP; the bug of the device approval in the TUI and MCP first. At the end a
   security round (the owner, 2026-12-13).
+  Done: plan 55 steps a to h; SR-2026-12-13 (S-280 to S-293, question 450): all fixed in 0.43 except S-291 (the
+  backlog of plan 30); 0.43 is a security release (S-280, high; the gate `check/fixes-0.43`).
 
 ## Designed, without a release (2026-12-04)
 The owner promoted IDEA-0034 to IDEA-0038 to designs (questions 317 to 328). A release decision places them later.

@@ -5,6 +5,36 @@ of the security reviews and their fixes are in [plan 30](plans/30-security-fixes
 [plan 05](plans/05-roadmap.md). There is no promise of compatibility before release 1.0. Each release migrates the
 state of the server nodes automatically; an older binary refuses a newer state.
 
+## 0.43.0
+
+A security release: update all server nodes (S-280, high). The parity of the frontends (plan 55) and the fixes of the
+security round SR-2026-12-13.
+
+- **Each function in each frontend.** The web GUI has all admin and device functions of the CLI (the documents of
+  each type, the network configuration as a file with export, plan and propose, the page Monitor with the logs, the
+  traces and the live view of `monitor top`, the settings and the debug service of this device, and more). MCP
+  proposes each change of the CLI, except its guard rails (the roles, the authentication, the approval requirements,
+  the identity rules, the trust of the nodes and the root, the secrets, the debug mode on, the backups);
+  `doc/admin/mcp.md` lists them. The TUI has the command palette (the key `:`: each command of the CLI as a form) and
+  the views Monitor, Debug, Documents, Configuration and Settings. `doc/frontends.md` lists what stays only in the
+  CLI, and a test keeps the table of the frontends complete.
+- The TUI asks for the verification code of a required device approval; MCP does not propose such an approval.
+- **Security (S-280, high):** a user has at most 10 open proposals on the current revision, and a proposal expires at
+  most 30 days after it was made; before, a user without a role could fill the state with proposals and hide the
+  real ones in the lists. The enable of a user with a role is high (four-eyes), as the disable (S-282). Both with the
+  gate `check/fixes-0.43` (all server nodes with 0.43).
+- The kill switch: the documentation says that it lives until the next start of the computer (S-281); "Forget
+  network" says when the rules of the host stay because Nebula did not run (S-283); the removal of the NixOS module
+  releases them first (S-284); only the DHCP clients pass it, not UDP to the DHCP ports of each destination (S-290).
+- MCP: a next version of a debug grant turns the MCP sessions off; a rebase or a rollback does not copy a client
+  secret of an IdP; a test classifies each operation type for the guard rails (S-285, S-287).
+- The role `monitor` lists the server nodes (only their IDs and names); the frontends read at most 20000 records of
+  one node in a read of the logs or traces (S-288).
+- A new user without a display name gets the login as the name (before, the network refused it).
+- Smaller fixes: `magrathea gateway release` reports an unreadable marker file (S-289); the update of held server
+  packages with dnf 5 (S-292); `release publish` stops when it can not read the branch `gh-pages` (S-293); the TUI tab
+  bar at 120 columns.
+
 ## 0.42.1
 
 A patch release: the fixes of Go and of three Go modules. Update the server nodes and the edge first.

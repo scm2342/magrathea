@@ -64,15 +64,14 @@ Magrathea is not a good fit when:
 
 ## Status
 
-- **Release 0.42.1.** Linux (CLI, TUI, web GUI, tray, MCP), Android, and macOS as a device (not signed by Apple;
-  no exit node). Packages for Debian, Ubuntu, Fedora and Alpine, signed apt and dnf repositories and a Homebrew tap;
-  server nodes and the edge as packages; automatic
-  encrypted backups; approval requirements for each risk class; the network configuration as a file (with a CI job
-  as a proposer); consent documents, device grants and attestations; on Linux the firewall mode of a gateway or an
-  exit node and local hooks. The changes of each release are in the [changelog](CHANGELOG.md), the roadmap in
-  [plan 05](plans/05-roadmap.md). There is no promise of compatibility
-  before release 1.0. Each release migrates the state of the server nodes automatically; an older binary refuses a
-  newer state.
+- **Release 0.43.0.** Linux (CLI, TUI, web GUI, tray, MCP: each function in each of them), Android, and macOS as a
+  device (not signed by Apple; no exit node). Packages for Debian, Ubuntu, Fedora and Alpine, signed apt and dnf
+  repositories and a Homebrew tap; server nodes and the edge as packages; automatic encrypted backups; approval
+  requirements for each risk class; the network configuration as a file (with a CI job as a proposer); consent
+  documents, device grants and attestations; on Linux the firewall mode of a gateway or an exit node and local
+  hooks. The changes of each release are in the [changelog](CHANGELOG.md), the roadmap in
+  [plan 05](plans/05-roadmap.md). There is no promise of compatibility before release 1.0. Each release migrates
+  the state of the server nodes automatically; an older binary refuses a newer state.
 - **Who makes it.** One maintainer, with an AI coding agent: the agent writes most of the code, the tests and the
   documentation, under the direction and the decisions of the maintainer (`Co-Authored-By` in the git history).
   There is no team, no company, and no service level.

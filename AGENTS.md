@@ -60,7 +60,8 @@ search in the documentation, question 434); release 0.41 (plan 54, the host inte
 of a host, the diagnosis of another firewall, local hooks in the service `magrathea-hooks`; the fix of S-243; question
 436; the follow-up of question 431; the fixes of SR-2026-12-10); release 0.42 (the preparation of the public repository:
 the license notices, the privacy page, the signed apt and dnf repositories, question 444; a security release with the
-fixes of SR-2026-12-12)**
+fixes of SR-2026-12-12; the patch release 0.42.1); release 0.43 (plan 55, the parity of the frontends: each function in
+the CLI, the web GUI, the TUI and MCP; the fixes of SR-2026-12-13)**
 (Linux: CLI, TUI, web GUI and MCP; Android: the app in `android/` with the Go core in `mobile/`; macOS: a device).
 The exit tests of Phases 1 to 6 run on a real network and on phones.
 Next: the soft release (plan 48); then the other platforms of Phase 8 (8b FreeBSD; 8c Windows); the self-update
@@ -201,7 +202,7 @@ Next: the soft release (plan 48); then the other platforms of Phase 8 (8b FreeBS
 
 ### Git
 
-- The git hosting is GitHub (`github.com/scm2342/magrathea`, private until the soft release; the remote `github`).
+- The git hosting is GitHub (`github.com/scm2342/magrathea`, public; the remote `github`).
   GitHub Actions runs only the fast checks; the full `check` runs locally before each push (ADR-0034). Commit on
   `main`. Agents do not push: the sandbox has no SSH keys, and the user pushes. Tell the user when `check` passed for
   the commits.

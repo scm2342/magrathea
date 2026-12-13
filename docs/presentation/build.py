@@ -236,7 +236,7 @@ add_text(s, MARGIN, Inches(2.0), W - 2 * MARGIN, Inches(1.4), ["Magrathea"], siz
 add_text(s, MARGIN, Inches(3.3), W - 2 * MARGIN, Inches(1.0),
          ["A distributed management system for Nebula networks"], size=26, color=SAND, bullets=False)
 add_text(s, MARGIN, Inches(4.9), W - 2 * MARGIN, Inches(1.2),
-         ["Concept, plan and setup", f"Status: Phases 1 to 7, 8a and macOS (releases 0.2 to 0.42) – {DATE}"], size=18, color=WHITE, bullets=False)
+         ["Concept, plan and setup", f"Status: Phases 1 to 7, 8a and macOS (releases 0.2 to 0.43) – {DATE}"], size=18, color=WHITE, bullets=False)
 _slide_no += 1
 
 # 2 Problem
@@ -1829,6 +1829,24 @@ add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
     'The owner: the GPG key, the release, the public repository; then the installation test from the public channels',
 ], size=13)
 
+s = new_slide('Release 0.43: each function in each frontend', 'plan 55; questions 447 to 450')
+table(s, MARGIN, BODY_TOP, Inches(6.3), ["Frontend", 'Release 0.43'], [
+    ['Web GUI', 'all admin and device functions: documents, config as a file, Monitor, settings'],
+    ['MCP', 'proposes each change, except its guard rails (roles, auth, trust, secrets, backups)'],
+    ['TUI', 'the command palette (:) from the CLI; views Monitor, Debug, Documents, Config, Settings'],
+    ['Test', 'TestFrontendParity: each CLI command has its place or an exception with a reason'],
+    ['S-280 (high)', 'at most 10 open proposals of a user; an expiry of at most 30 days'],
+    ['S-282', 'the enable of a user with a role is high (four-eyes)'],
+], [1.5, 4.8], size=12, row_h=0.6, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: TEAL_LIGHT, 3: TEAL_LIGHT, 4: TEAL_LIGHT, 5: TEAL_LIGHT, 6: TEAL_LIGHT})
+add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
+    '!Security round SR-2026-12-13',
+    '2 high, 5 medium, 7 low (S-280 to S-293); all fixed in 0.43 except S-291 (backlog); a security release with the gate check/fixes-0.43',
+    '!Only in the CLI',
+    'The host commands, the offline root key, the keys of unmanaged devices, passkeys in the TUI (doc/frontends.md)',
+    '!Next',
+    'The soft release: the installation test from the public channels',
+], size=13)
+
 # 15 Roadmap
 s = new_slide("Roadmap", "plans/05")
 phases = [
@@ -1855,7 +1873,7 @@ for i, (n, name, desc) in enumerate(phases):
     box(s, x, yy, bw, bh, [f"Phase {n}" + (" ✓" if done else (" – next" if n == "8" else "")), name, desc],
         fill=fill, line=line, size=15)
 add_text(s, MARGIN, BODY_TOP + Inches(4.4), W - 2 * MARGIN, Inches(0.9), [
-    "Security (plan 30): 0.13, 0.14, 0.17.1, 0.18, 0.20, 0.23.1, 0.24, 0.25.1, 0.26, 0.30–0.38 ✓. 0.33 ✓ webhooks; 0.35 ✓ consent documents; 0.37 ✓ backups; 0.38 ✓ GitHub, approvals; 0.39 ✓ macOS; 0.39.2 ✓ SR-2026-12-08; 0.40 ✓ config as a file, consent, SR-2026-12-09 and 09b; 0.40.1 ✓ usability; 0.41 ✓ host integration, SR-2026-12-10; 0.42 ✓ apt and dnf repositories, SR-2026-12-12. Next: the soft release, then Windows (plan 52).",
+    "Security (plan 30): 0.13, 0.14, 0.17.1, 0.18, 0.20, 0.23.1, 0.24, 0.25.1, 0.26, 0.30–0.38 ✓. 0.33 ✓ webhooks; 0.35 ✓ consent documents; 0.37 ✓ backups; 0.38 ✓ GitHub, approvals; 0.39 ✓ macOS; 0.39.2 ✓ SR-2026-12-08; 0.40 ✓ config as a file, consent, SR-2026-12-09 and 09b; 0.40.1 ✓ usability; 0.41 ✓ host integration, SR-2026-12-10; 0.42 ✓ apt and dnf repositories, SR-2026-12-12; 0.43 ✓ the parity of the frontends, SR-2026-12-13. Next: the soft release, then Windows (plan 52).",
     "Later: MDM investigation (ADR-0018). Delayed until purchase: notarized macOS .pkg, signed MSI + winget, Google Play, iOS (ADR-0011)."],
     size=14, color=GREY, bullets=False)
 
@@ -1970,17 +1988,17 @@ add_text(s, MARGIN, BODY_TOP, Inches(5.9), Inches(5.3), [
 ], size=15)
 add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.3), [
     "!All other questions are decided",
-    "444 of 446 questions on main: the decisions are in the plans and in ADR-0001 to ADR-0084.",
+    "450 of 450 questions on main: the decisions are in the plans and in ADR-0001 to ADR-0084.",
     "!Ideas",
     "45 ideas in ideas/ for a later time (ADR-0031); they do not change a decision.",
     "!Next",
-    "The soft release (plan 48): the install from the public channels (the security round of 0.42 is done).",
+    "The soft release (plan 48): the install from the public channels (the security round of 0.43 is done).",
     "Then Windows as a device (plan 52, ADR-0082, ADR-0083).",
 ], size=15)
 
 # 18 Current state
 s = new_slide("Current state", DATE)
-box(s, MARGIN, BODY_TOP, Inches(3.9), Inches(1.0), ["Phases 1 to 7, 8a, macOS", "releases 0.2 to 0.42"],
+box(s, MARGIN, BODY_TOP, Inches(3.9), Inches(1.0), ["Phases 1 to 7, 8a, macOS", "releases 0.2 to 0.43"],
     fill=TEAL_LIGHT, line=TEAL, size=18)
 add_text(s, MARGIN, BODY_TOP + Inches(1.1), Inches(5.9), Inches(4.3), [
     "!Done",
@@ -1995,6 +2013,7 @@ add_text(s, MARGIN, BODY_TOP + Inches(1.1), Inches(5.9), Inches(4.3), [
     "0.33: the user switch, Forget network, webhooks, the minimal agent; 0.39.1, 0.39.2: Raft, SR-2026-12-08",
     "0.40: the network as a file, consent grants; 0.40.1: usability; 0.41: host firewall, hooks",
     "0.42: signed apt and dnf repositories, license notices, privacy; the fixes of SR-2026-12-12",
+    "0.43: each function in the CLI, the web GUI, the TUI and MCP; the fixes of SR-2026-12-13",
     "VM tests, an Android emulator, a browser; signed tarballs, APK and edge image",
 ], size=10)
 add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.4), [
@@ -2004,7 +2023,7 @@ add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.4), [
     "Exit tests of the phases on real networks and phones; records in plan 14.",
     "!Limits now",
     "Linux, Android, macOS (a device, not signed); no independent security audit",
-    "The repository goes public with 0.42; the installation test from the public channels follows",
+    "The repository is public since 0.42; the installation test from the public channels follows",
 ], size=14)
 
 out = sys.argv[1] if len(sys.argv) > 1 else "magrathea.pptx"
