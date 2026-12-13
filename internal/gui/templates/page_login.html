@@ -2,6 +2,11 @@
 {{template "flash" .}}
 {{with .Page}}
 <h1>Log in as {{.Login}}</h1>
+{{if and .IdpOnly (not inapp)}}
+{{$next := .Next}}{{range .Idps}}<p>Your network accepts the login of your account only with {{.}}.</p>
+<p><a class="button" href="{{base}}/login/oidc?idp={{.}}&amp;next={{$next}}">Log in with {{.}}</a></p>{{end}}
+<p class="dim"><a href="{{base}}/login?other=1&amp;next={{.Next}}">Log in as another user of this device</a></p>
+{{else}}
 {{if inapp}}<p class="dim">Log in with the password and a TOTP code. Passkeys and the login with an IdP are not available in the app.</p>
 {{else}}<p><button type="button" data-passkey="login" data-next="{{.Next}}">Log in with a passkey</button></p>
 <p id="passkey-status" role="status"></p>
@@ -20,6 +25,7 @@
   <button type="submit">Log in</button>
 </form>
 <p class="dim">No credentials yet? <a href="{{base}}/credentials">Set them up</a>.</p>
-<p class="dim">{{if .Recovery}}<a href="{{base}}/login?next={{.Next}}">Use a TOTP code</a>{{else}}<a href="{{base}}/login?recovery=1&amp;next={{.Next}}">Use a recovery code</a>{{end}}</p>
+<p class="dim">{{if .Recovery}}<a href="{{base}}/login?{{if .Other}}other=1&amp;{{end}}next={{.Next}}">Use a TOTP code</a>{{else}}<a href="{{base}}/login?{{if .Other}}other=1&amp;{{end}}recovery=1&amp;next={{.Next}}">Use a recovery code</a>{{end}}</p>
+{{end}}
 {{end}}
 {{end}}

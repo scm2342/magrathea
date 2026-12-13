@@ -7,6 +7,10 @@ state of the server nodes automatically; an older binary refuses a newer state.
 
 ## Unreleased
 
+- The web GUI: a user of an IdP whose network refuses the password and TOTP of Magrathea (`oidc.local_credentials
+  refused`, the default) sees only the login with the IdP of the account, as in the TUI; the password form, the
+  passkey login and the link to set up credentials always failed for this user. A link gives the full form for
+  another user of the device.
 - `magrathea tray -remove-autostart` says how a user stops the tray of all users (the Linux package, `sudo magrathea
   install` on macOS) for the own session: it removes only the entry of the user.
 - The tray: after a join, "Log in" and the other items could open the GUI of the time before the join, which has only

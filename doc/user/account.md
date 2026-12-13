@@ -51,7 +51,9 @@ magrathea login -idp corp -web         # a link for a browser on any device (wit
   for a long time), your devices get the state `lapsed`: they are off the network, and nothing is lost. Log in again
   (`magrathea login -idp corp`, also with `-device` on a device without a browser): all your devices are back.
 - The web GUI: the login page has "Log in with <IdP>", the page Account "Step-up with <IdP>". The IdP sends the
-  browser back to `http://127.0.0.1:<port of the GUI>/oidc/callback`, and the GUI then shows the page again.
+  browser back to `http://127.0.0.1:<port of the GUI>/oidc/callback`, and the GUI then shows the page again. When
+  you can log in only with the IdP (as in the TUI, below), the login page shows only the IdP of your account, and a
+  link to the full form for another user of this device.
 - The TUI: `ctrl+o` on the login form (and on the step-up form) starts the device grant with the IdP (`ctrl+n`: the
   next IdP); the TUI shows the address and the code. When you can not log in with a password and a TOTP code
   (refer to the next item, or you have none), the form shows only the IdP of your account, and `enter` starts the

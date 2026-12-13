@@ -15,6 +15,7 @@ import (
 	"github.com/scm2342/magrathea/internal/admin"
 	"github.com/scm2342/magrathea/internal/devclient"
 	"github.com/scm2342/magrathea/internal/gateway"
+	"github.com/scm2342/magrathea/internal/localcred"
 
 	"connectrpc.com/connect"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
@@ -540,13 +541,28 @@ type loginPage struct {
 	Recovery bool
 	Next     string
 	Idps     []string // the identity providers (release 0.21)
+	// IdpOnly: the user of this device can log in only with the IdP of the account (localcred.IdpOnly, as the TUI);
+	// the page shows only that login and a link to the full form for another user.
+	IdpOnly bool
+	Other   bool // the full form for another user: the links of the form keep it
 }
 
 func (s *Server) loginPage(w http.ResponseWriter, r *http.Request) {
 	d := s.base(r, "login", "Log in")
-	d.Page = &loginPage{Login: d.Who.GetLogin(), Recovery: r.URL.Query().Get("recovery") == "1", Next: safeNext(r.URL.Query().Get("next")),
-		Idps: d.Who.GetIdps()}
+	d.Page = newLoginPage(d.Who, r.URL.Query().Get("recovery") == "1", safeNext(r.URL.Query().Get("next")),
+		r.URL.Query().Get("other") == "1")
 	s.pages.renderStatus(w, r, "login", d, http.StatusOK)
+}
+
+// newLoginPage is the login page for the user of who; other: the full form (another user of this device).
+func newLoginPage(who *apiv1.WhoAmIResponse, recovery bool, next string, other bool) *loginPage {
+	p := &loginPage{Login: who.GetLogin(), Recovery: recovery, Next: next, Idps: who.GetIdps(), Other: other}
+	account := who.GetIdpAccount()
+	if !other && slices.Contains(p.Idps, account) &&
+		localcred.IdpOnly(account, who.GetLocalCredentials(), who.GetHasLocalCredentials()) {
+		p.IdpOnly, p.Idps = true, []string{account}
+	}
+	return p
 }
 
 func (s *Server) loginPost(w http.ResponseWriter, r *http.Request) {
@@ -579,7 +595,7 @@ func (s *Server) loginPost(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		d := s.base(r, "login", "Log in")
 		d.Error = "Login: " + err.Error()
-		d.Page = &loginPage{Login: d.Who.GetLogin(), Recovery: recovery, Next: next, Idps: d.Who.GetIdps()}
+		d.Page = newLoginPage(d.Who, recovery, next, true)
 		s.pages.renderStatus(w, r, "login", d, http.StatusUnauthorized)
 		return
 	}

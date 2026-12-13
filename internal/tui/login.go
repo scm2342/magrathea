@@ -81,7 +81,7 @@ func (m *model) newLogin(stepUp bool) *loginForm {
 // idpOnly: the user has an account of an IdP and no password and TOTP code that Magrathea accepts (the setting
 // refuses the local credentials, or the user has none).
 func idpOnly(w *apiv1.WhoAmIResponse) bool {
-	return w.GetIdpAccount() != "" && (w.GetLocalCredentials() == localcred.Refused || !w.GetHasLocalCredentials())
+	return localcred.IdpOnly(w.GetIdpAccount(), w.GetLocalCredentials(), w.GetHasLocalCredentials())
 }
 
 // fieldLines are the IdP, the fields and the state of the form (also in the step-up box of the review).

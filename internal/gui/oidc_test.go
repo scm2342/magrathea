@@ -351,3 +351,35 @@ func TestIdentityRulesTest(t *testing.T) {
 		t.Fatalf("without RulesTest: %s", loc)
 	}
 }
+
+// TestLoginIdpOnly (the field test on a Mac, as the TUI since 0.36): a user of an IdP whose network refuses the
+// local credentials sees only the login with the IdP of the account; the password form, the passkey login and the
+// link to set up credentials would fail. Another user of this device: the full form.
+func TestLoginIdpOnly(t *testing.T) {
+	e := newEnv(t)
+	e.login()
+	e.f.idps = []*apiv1.Idp{{Id: "idp_1", Name: "other"}, {Id: "idp_2", Name: "corp"}}
+	e.f.refusedIdp = "corp"
+	body := e.req("GET", "/login?next=/policy", nil, nil).Body.String()
+	for _, want := range []string{"Log in with corp", "only with corp", "login?other=1&amp;next=%2fpolicy"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("no %q on the login page of an IdP user:\n%s", want, body)
+		}
+	}
+	for _, bad := range []string{`name="password"`, `data-passkey="login"`, "Set them up", "Log in with other"} {
+		if strings.Contains(body, bad) {
+			t.Errorf("%q on the login page of an IdP user", bad)
+		}
+	}
+	body = e.req("GET", "/login?other=1&next=/policy", nil, nil).Body.String()
+	for _, want := range []string{`name="password"`, `name="user"`, "Log in with other"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("no %q on the form for another user", want)
+		}
+	}
+	e.f.refusedIdp = ""
+	if body := e.req("GET", "/login", nil, nil).Body.String(); !strings.Contains(body, `name="password"`) ||
+		!strings.Contains(body, `data-passkey="login"`) {
+		t.Errorf("a local user: no full form")
+	}
+}
