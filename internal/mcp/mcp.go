@@ -20,6 +20,7 @@ import (
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/admin"
+	"github.com/scm2342/magrathea/internal/consent"
 	"github.com/scm2342/magrathea/internal/ids"
 )
 
@@ -193,7 +194,8 @@ func NewServer(b Backend, o Options) *mcp.Server {
 	addPropose(s, t, "propose_node_strict_outbound", "Propose strict outbound rules for a server node (on: it opens"+
 		" connections only to the hosts that accept it; plan 26)."+proposeNote, false, t.proposeNodeStrict)
 	addPropose(s, t, "propose_device_approve", "Propose the approval of a pending or quarantined device. The human must"+
-		" compare the verification code."+proposeNote, false, t.proposeApprove)
+		" compare the verification code. Refused when the network requires the attestation device-approval: then"+
+		" a person approves the device and types the code."+proposeNote, false, t.proposeApprove)
 	addPropose(s, t, "propose_device_revoke", "Propose the revocation of a device (it can not be rolled back)."+proposeNote,
 		true, t.proposeRevoke)
 	addPropose(s, t, "propose_device_rename", "Propose a new name for a device."+proposeNote, false, t.proposeRename)
@@ -1280,6 +1282,19 @@ func (t *tools) proposeApprove(ctx context.Context, in DeviceName) ([]*raftv1.Op
 	d, err := t.b.Device(ctx, in.Device)
 	if err != nil {
 		return nil, err
+	}
+	// Plan 55 §5 (plan 47 §7.5): with a required attestation device-approval, the approver types the verification code
+	// that they compared with the person. An AI tool can not attest that, as it can not accept a document for a person.
+	ds, err := t.b.Documents(ctx, false)
+	if err != nil {
+		return nil, err
+	}
+	for _, s := range ds {
+		if doc := s.GetDocument(); doc.GetType() == consent.TypeDeviceApproval && doc.GetRequired() {
+			return nil, fmt.Errorf("the network requires the attestation %q: the approver compares the verification "+
+				"code with the person and types it; approve %s in the CLI (magrathea admin device approve -code), the "+
+				"web GUI or the TUI", doc.GetTitle(), in.Device)
+		}
 	}
 	return []*raftv1.Operation{admin.Op(&raftv1.ApproveDevice{DeviceId: d.GetId()})}, nil
 }

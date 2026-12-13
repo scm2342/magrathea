@@ -54,11 +54,14 @@ type fake struct {
 	decided   []string           // "approve chg_A", "reject chg_A"
 	reviewed  [][]byte           // the hashes of the reviewed bodies (S-92)
 	debug     *localv1.GetDebugResponse
-	polls     int    // CompleteOidc calls (release 0.21)
-	onPoll    func() // runs at each CompleteOidc
-	permitted bool   // DisconnectPermitted of LocalStatus (release 0.33)
-	offSince  int64  // DisconnectedMs of LocalStatus; SetConnected changes it
+	polls     int             // CompleteOidc calls (release 0.21)
+	onPoll    func()          // runs at each CompleteOidc
+	permitted bool            // DisconnectPermitted of LocalStatus (release 0.33)
+	offSince  int64           // DisconnectedMs of LocalStatus; SetConnected changes it
+	approval  *apiv1.Document // the required attestation device-approval (plan 47 §7.5); nil: none
 }
+
+func (f *fake) ApprovalAttestation(context.Context) (*apiv1.Document, error) { return f.approval, nil }
 
 func (f *fake) BeginOidc(_ context.Context, req *apiv1.BeginOidcLoginRequest) (*apiv1.BeginOidcLoginResponse, error) {
 	f.calls = append(f.calls, fmt.Sprintf("begin oidc %s %s %v", req.GetIdp(), req.GetFlow(), req.GetStepUp()))
@@ -565,6 +568,22 @@ func TestShort(t *testing.T) {
 			t.Errorf("short(%v) = %q, want %q", d, got, want)
 		}
 	}
+}
+
+// TestApproveWithAttestation (plan 55 §5): with a required attestation device-approval, the TUI asks for the
+// verification code and sends it with the hash of the attestation; else the state machine refuses the approval.
+func TestApproveWithAttestation(t *testing.T) {
+	f := adminFake(t)
+	f.approval = &apiv1.Document{Title: "I compared the verification code with the person", Hash: []byte("hash-v1")}
+	m := loggedIn(t, f)
+	keys(t, m, "2", "a")
+	wantScreen(t, m, "Verification code of new-phone", "4711")
+	keys(t, m, "4", "7", "1", "1", "enter")
+	op := f.prepared[0].GetApproveDevice()
+	if op == nil || string(op.GetAttestationHash()) != "hash-v1" || op.GetVerificationCode() != "4711" {
+		t.Fatalf("operations %v", f.prepared)
+	}
+	wantScreen(t, m, "Approve device new-phone", "Apply this change? y yes · n no")
 }
 
 func loggedIn(t *testing.T, f *fake) *model {

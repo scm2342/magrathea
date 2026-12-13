@@ -154,9 +154,10 @@ magrathea admin device approve -code 7K3M-Q2XA tablet
   `alert.break_glass` and the audit log have the reason; `magrathea root sign` (the offline signer) shows it.
 - **The approval of a device:** when the attestation `device-approval` is required, the approver compares the
   verification code with the person and types it: `-code` in the CLI, the field at "Approve" on the page Devices of
-  the web GUI (upper or lower case, with or without the dash). The state machine compares it with the code of the
-  device. The TUI, the Android app and MCP have no field for it: they show the refusal; approve in the CLI or the
-  web GUI.
+  the web GUI, the question after `a` in the tab Devices of the TUI (upper or lower case, with or without the dash).
+  The state machine compares it with the code of the device. The Android app has no field for it: it shows the
+  refusal. MCP refuses to propose the approval (an AI tool can not compare the code with the person); approve in the
+  CLI, the web GUI or the TUI.
   The attestation covers each device that waits for an approval (pending or quarantined). An approved access request
   then makes a pending device, also with the mode `auto` or `auto-restricted`: approve it with the code after the
   request. It does not cover the promotion of an auto-restricted device and the confirmation of an OIDC device

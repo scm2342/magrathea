@@ -33,7 +33,9 @@ Example configuration of an MCP client:
   (an idle service device), `propose_device_revoke`, `propose_device_rename`, `propose_dns_record_add`,
   `propose_dns_record_remove`, `propose_route`, `propose_route_remove`, `propose_exit_node`, `propose_exit_offer`,
   `propose_setting`, `propose_group_users`, `propose_node_groups`, `propose_node_strict_outbound`, and
-  `propose_join_token`.
+  `propose_join_token`. `propose_device_approve` is refused when the network requires the attestation
+  `device-approval` (refer to [Documents](consent.md#break-glass-and-device-approvals)): a person compares the
+  verification code and approves the device.
 - Debug tools (refer to [The debug mode](debug.md)): `debug_list_clients`, `debug_get_state`,
   `debug_get_network`, `debug_get_logs`, `debug_get_metrics` and `debug_compare_with_expected` (the configuration
   that the device reports against the configuration that the server node compiled for it). They need the role

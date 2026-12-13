@@ -509,7 +509,8 @@ Not public yet, for friends and other early users, but set up as a public projec
   Released: v0.42.0 and the patch release v0.42.1 (Go 1.27.5 and three Go modules, 2026-12-13; the branch
   `release-0.42`). The repository is public.
 - Release 0.43 (the owner, 2026-12-13, questions 447 to 449): the parity of the frontends, plan 55: each function
-  in the CLI, the web GUI, the TUI and MCP; the bug of the device approval in the TUI and MCP first.
+  in the CLI, the web GUI, the TUI and MCP; the bug of the device approval in the TUI and MCP first. At the end a
+  security round (the owner, 2026-12-13).
 
 ## Designed, without a release (2026-12-04)
 The owner promoted IDEA-0034 to IDEA-0038 to designs (questions 317 to 328). A release decision places them later.

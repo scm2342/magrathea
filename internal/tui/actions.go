@@ -15,6 +15,7 @@ import (
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/admin"
+	"github.com/scm2342/magrathea/internal/statemodel"
 )
 
 // Pending is a change set after the review of the node and before the signature (admin.Prepared).
@@ -348,6 +349,17 @@ func (m *model) action(key string) tea.Cmd {
 			note := ""
 			if c := d.GetVerificationCode(); c != "" {
 				note = "Compare the verification code with the code on the device: " + c
+			}
+			// Plan 47 §7.5, plan 55 §5: with a required attestation device-approval, the approver types the code that
+			// they compared with the person; the operation has the code and the hash of the attestation.
+			if att := m.data.approval; att != nil {
+				label := "Verification code of " + name + " (" + att.GetTitle() + "; the device shows " +
+					d.GetVerificationCode() + "): compare it with the person and type it"
+				return m.openPrompt(label, "", func(string) string { return "Approve device " + name },
+					func(v string) []*raftv1.Operation {
+						return []*raftv1.Operation{admin.Op(&raftv1.ApproveDevice{DeviceId: id,
+							AttestationHash: att.GetHash(), VerificationCode: statemodel.NormalCode(v)})}
+					})
 			}
 			return m.change("Approve device "+name, note, admin.Op(&raftv1.ApproveDevice{DeviceId: id}))
 		case "x":

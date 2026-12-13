@@ -72,7 +72,9 @@ All other changes get a proposal tool: §7.
 The TUI approves a device without the hash of the attestation `device-approval` and the verification code
 (`internal/tui/actions.go`); with a required attestation, the state machine refuses the approval
 (`internal/fsm/attestation.go`). MCP has the same gap. The fix: the TUI asks for the code (as the web GUI and the
-CLI), and sends the code and the hash; MCP gets the parameter `code`. A test first.
+CLI), and sends the code and the hash. MCP refuses the proposal of the approval when the attestation is required: the
+code proves that a person compared it, and an AI tool can not attest that (as it can not accept a document). A test
+first.
 
 ## 6. The web GUI: the gaps
 
@@ -104,7 +106,7 @@ CLI), and sends the code and the hash; MCP gets the parameter `code`. A test fir
 - **Proposals:**
   - Tokens: `token create -ip4`; the limits of uses and validity as in the CLI.
   - Devices: `suspend`, `activate`, `confirm-oidc`, `presence`, `idle`, `idle-defaults`, `device settings`, `left`,
-    `approve -code` (§5).
+    (`approve` stays refused with a required attestation, §5).
   - Users and groups: `user create` (without roles), `disable`, `enable`, `remove`, `user idp`,
     `remove-credentials`, `user idle`; `group create`; `group idp` (plan 32 promised it).
   - Profiles: `profile put`, `profile idle` (plan 11 promised them).
@@ -142,6 +144,7 @@ d. MCP: the reads and the proposals of §7; the list of §3 in `doc/admin/mcp.md
 e. The shared description of the operations, then the generic screens of the TUI and the key screens (§4).
 f. `doc/frontends.md`: the list "Only in the CLI" from the table; the tutorial and the pages of each area.
 g. The VM tests: `gui` and `mcp` for the new forms and tools; a TUI test of the generic screens.
+h. A security round at the end of 0.43, after all other steps (the owner, 2026-12-13), then the full check.
 
 ## Related ideas
 

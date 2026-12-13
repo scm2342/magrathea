@@ -45,6 +45,8 @@ type Backend interface {
 	Approvals(ctx context.Context) (*apiv1.GetApprovalsResponse, error)       // release 0.38 (plan 50)
 	// Paths returns the live paths between the hosts (release 0.27, plan 34, level 4).
 	Paths(ctx context.Context) (*apiv1.ListPathsResponse, error)
+	// ApprovalAttestation is the required attestation device-approval (nil: none; plan 47 §7.5, plan 55 §5).
+	ApprovalAttestation(ctx context.Context) (*apiv1.Document, error)
 	// Prepare asks the node for the review of the operations (PreviewChangeSet).
 	Prepare(ctx context.Context, ops ...*raftv1.Operation) (*apiv1.Effects, Pending, error)
 	StepUp(ctx context.Context, password, totpCode string) error
@@ -116,6 +118,7 @@ type snapshot struct {
 	backups   *apiv1.GetBackupStatusResponse // the tab Features (plan 44 §3.10)
 	approvals *apiv1.GetApprovalsResponse    // the tab Features (plan 50)
 	paths     *apiv1.ListPathsResponse
+	approval  *apiv1.Document // the required attestation device-approval (the tab Devices; plan 55 §5)
 	audit     []*apiv1.AuditEvent
 	fetched   map[string]bool // the names of the fetched lists (an empty list is also fetched)
 	err       error           // the first error
@@ -177,6 +180,11 @@ func fetch(ctx context.Context, b Backend, t tab, now time.Time) *snapshot {
 	case tabDevices: // the groups: for the key g of a server node (plan 26)
 		s.groups, err = b.Groups(ctx)
 		note("groups", err)
+		// The key a asks for the verification code (plan 55 §5). Quiet, as the backups: a role that can not read the
+		// documents, or an older server node, gets no error line; then the state machine refuses a required approval.
+		if a, err := b.ApprovalAttestation(ctx); err == nil {
+			s.approval, s.fetched["approval attestation"] = a, true
+		}
 	case tabPolicy:
 		s.policy, err = b.Policy(ctx)
 		note("policy", err)

@@ -91,9 +91,9 @@ login. The header then says `not logged in (L: log in with <IdP>)`, not `magrath
 
 ### Actions
 
-- In Devices, `a` approves a pending or quarantined device (compare the verification code), and `x` rejects it. `R`
-  revokes a device, and `n` renames it. On a server node, `m` sets its groups, and `o` sets its strict outbound
-  rules.
+- In Devices, `a` approves a pending or quarantined device (compare the verification code; when the network requires
+  the attestation `device-approval`, type the code), and `x` rejects it. `R` revokes a device, and `n` renames it. On
+  a server node, `m` sets its groups, and `o` sets its strict outbound rules.
 - In Groups, `u` sets the users of a group. In Users, `d` disables, `e` enables and `R` removes a user.
 - Each action shows the review first: the risk class (`· LOW`, `● MEDIUM`, `▲ HIGH`, `◆ CRITICAL`) and what the
   approval needs. Then come the sections EFFECTS, NEW CONFIGURATION, NEW CERTIFICATES and WARNINGS. A proposal also

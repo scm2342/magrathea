@@ -148,6 +148,8 @@ func (m *model) merge(s *snapshot) {
 			d.feats, d.backups = s.feats, s.backups
 		case "paths":
 			d.paths = s.paths
+		case "approval attestation":
+			d.approval = s.approval
 		case "audit":
 			d.audit = s.audit
 		}

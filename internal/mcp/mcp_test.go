@@ -21,13 +21,14 @@ import (
 var now = time.Date(2026, 11, 24, 12, 0, 0, 0, time.UTC)
 
 type fake struct {
-	noSession bool
-	debugQ    []string // scope and origin of each debug query
-	origin    string
-	proposed  []*raftv1.Operation
-	token     *raftv1.CreateToken
-	valid     time.Duration
-	changes   []*apiv1.GetChangeSetResponse
+	noSession           bool
+	debugQ              []string // scope and origin of each debug query
+	origin              string
+	proposed            []*raftv1.Operation
+	token               *raftv1.CreateToken
+	valid               time.Duration
+	changes             []*apiv1.GetChangeSetResponse
+	approvalAttestation bool // a required attestation device-approval (plan 55 §5)
 }
 
 func (f *fake) ProposeOps(_ context.Context, origin string, ops ...*raftv1.Operation) (string, *apiv1.Effects, error) {
@@ -194,8 +195,13 @@ func (f *fake) DNSRecords(context.Context) (string, []*apiv1.DNSRecord, error) {
 }
 
 func (f *fake) Documents(context.Context, bool) ([]*apiv1.DocumentSummary, error) {
-	return []*apiv1.DocumentSummary{{Document: &apiv1.Document{Id: "doc_1", Type: "terms", Title: "Terms", Version: 2,
-		Required: true}, Accepted: 3, Waiting: 1, RestrictedDevices: 1}}, f.auth()
+	ds := []*apiv1.DocumentSummary{{Document: &apiv1.Document{Id: "doc_1", Type: "terms", Title: "Terms", Version: 2,
+		Required: true}, Accepted: 3, Waiting: 1, RestrictedDevices: 1}}
+	if f.approvalAttestation {
+		ds = append(ds, &apiv1.DocumentSummary{Document: &apiv1.Document{Id: "doc_2", Type: "device-approval",
+			Title: "I compared the verification code", Version: 1, Required: true}})
+	}
+	return ds, f.auth()
 }
 
 func (f *fake) DocumentStatus(context.Context, string, uint32) (*apiv1.GetDocumentStatusResponse, error) {
@@ -482,6 +488,17 @@ func TestProposeTools(t *testing.T) {
 }
 
 // TestProposeJoinToken (plans/22, question 90): the tool gives only the IDs, never the value of the token.
+// TestProposeApproveAttestation (plan 55 §5): with a required attestation device-approval, the approver types the
+// code that they compared with the person; an AI tool can not attest it, so MCP refuses the proposal.
+func TestProposeApproveAttestation(t *testing.T) {
+	f := &fake{approvalAttestation: true}
+	cs := connect2(t, f, Options{})
+	out, isErr := call(t, cs, "propose_device_approve", map[string]any{"device": "db"})
+	if !isErr || !strings.Contains(out, "verification code") || len(f.proposed) != 0 {
+		t.Fatalf("propose_device_approve: error %v, %s, proposed %v", isErr, out, f.proposed)
+	}
+}
+
 func TestProposeJoinToken(t *testing.T) {
 	f := &fake{}
 	cs := connect2(t, f, Options{})
