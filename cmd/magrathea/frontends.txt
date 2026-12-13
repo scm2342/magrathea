@@ -262,7 +262,7 @@ admin paths reports on	Topology: Reports	gap	gap
 admin topology	Topology	gap	get_topology
 
 # Admin: policy and rollout
-admin policy set	partial: -now	partial: -now (key e)	partial: -now (propose_policy)
+admin policy set	Policy: Edit, Without the canary phase	partial: -now (key e)	partial: -now (propose_policy)
 admin policy show	Policy	Policy tab	get_policy
 admin rollout continue	Changes: Continue the rollout	gap	gap
 admin rollout status	Changes: Rollout	gap	get_rollout

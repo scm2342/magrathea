@@ -297,6 +297,7 @@ type policyView struct {
 	Text     string
 	CanEdit  bool
 	Edit     bool
+	Now      bool // without the canary phase (admin policy set -now; plan 55 §6)
 }
 
 func (s *Server) policy(w http.ResponseWriter, r *http.Request, edit bool) {
@@ -319,6 +320,11 @@ func (s *Server) policyEditPage(w http.ResponseWriter, r *http.Request) { s.poli
 // again, with the text of the user and the error.
 func (s *Server) policyEditPost(w http.ResponseWriter, r *http.Request) {
 	text := strings.ReplaceAll(r.PostFormValue("text"), "\r\n", "\n") // browsers send CRLF in a text area
+	now := r.PostFormValue("now") != ""                                 // without the canary phase (policy set -now)
+	ops := []*raftv1.Operation{admin.Op(&raftv1.SetPolicy{Text: text})}
+	if now {
+		ops = append(ops, admin.Op(&raftv1.RolloutNow{}))
+	}
 	var cur *apiv1.GetPolicyResponse
 	var effects *apiv1.Effects
 	var p Pending
@@ -332,7 +338,7 @@ func (s *Server) policyEditPost(w http.ResponseWriter, r *http.Request) {
 			return err
 		}
 		if text != cur.GetText() {
-			effects, p, prepErr = s.b.Prepare(ctx, admin.Op(&raftv1.SetPolicy{Text: text}))
+			effects, p, prepErr = s.b.Prepare(ctx, ops...)
 		}
 		return nil
 	})
@@ -350,7 +356,7 @@ func (s *Server) policyEditPost(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		d.Error = joinErr(d.Error, "The node does not accept the policy: "+prepErr.Error())
-		d.Page = &policyView{Revision: cur.GetRevision(), Text: text, Edit: true}
+		d.Page = &policyView{Revision: cur.GetRevision(), Text: text, Edit: true, Now: now}
 		s.pages.renderStatus(w, r, "policy", d, http.StatusUnprocessableEntity)
 		return
 	}

@@ -5,6 +5,7 @@
 {{if .Edit}}
 <form method="post" action="{{base}}/policy/edit" class="editor">
   <textarea name="text" rows="24" spellcheck="false" autocapitalize="off">{{.Text}}</textarea>
+  <label><input type="checkbox" name="now"{{if .Now}} checked{{end}}> Without the canary phase of the staged rollout (all hosts at once)</label>
   <div class="buttons">
     <button type="submit">Review the change …</button>
     <a class="button secondary" href="{{base}}/policy">Cancel</a>

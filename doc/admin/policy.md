@@ -60,7 +60,7 @@ A change of the configuration of more than 20 hosts goes first to some canaries 
 first). The other hosts get it when the canaries are healthy (at least 2 minutes, at most 10). When a canary goes
 back to its last configuration, the rollout stops: `magrathea admin rollout status` shows it, and `magrathea admin
 rollout continue` sends it to all hosts (or roll the change back). A revocation is never held. To skip the
-canaries: `magrathea admin policy set -now home.mgpolicy`.
+canaries: `magrathea admin policy set -now home.mgpolicy` (the web GUI: Policy, "Edit", "Without the canary phase").
 
 ## Rollback of a broken configuration
 

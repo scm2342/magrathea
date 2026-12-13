@@ -254,7 +254,8 @@ filter, and the actions of a row are under "Actions".
   the removed users with the date of the removal, as `magrathea admin user list -removed`.
 - **Groups**: the users of a group, and "Add a group".
 - **Policy**: "Edit" opens the policy in a text area, and "Review the change" shows the review. When the node does
-  not accept the text, the page shows the error with your text, so that you can correct it.
+  not accept the text, the page shows the error with your text, so that you can correct it. "Without the canary
+  phase" sends the change to all hosts at once (as `magrathea admin policy set -now`).
 - **Certificates**: the earliest end first.
 - Devices and Certificates also have a state filter. By default, they do not show the revoked devices ("Show all"
   shows them). The filter can also show only one state, or the devices that wait.

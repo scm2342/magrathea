@@ -933,6 +933,24 @@ func TestPolicyEdit(t *testing.T) {
 	}
 }
 
+// TestPolicyNow (plan 55 §6): "Without the canary phase" adds RolloutNow, as admin policy set -now.
+func TestPolicyNow(t *testing.T) {
+	e := newEnv(t)
+	e.login()
+	e.f.session = true
+	if b := e.req("GET", "/policy/edit", nil, nil).Body.String(); !strings.Contains(b, `name="now"`) {
+		t.Fatal("no choice now")
+	}
+	e.apply(e.req("POST", "/policy/edit", url.Values{"text": {"allow from user:bob to any\n"}, "now": {"on"}}, nil))
+	if e.f.lastOp().GetRolloutNow() == nil || e.f.ops[len(e.f.ops)-2].GetSetPolicy() == nil {
+		t.Fatalf("policy now: %v", e.f.ops)
+	}
+	e.apply(e.req("POST", "/policy/edit", url.Values{"text": {"allow from user:carol to any\n"}}, nil))
+	if e.f.lastOp().GetSetPolicy() == nil {
+		t.Fatalf("policy without now: %v", e.f.lastOp())
+	}
+}
+
 func (f *fake) BeginWebAuthn(_ context.Context, kind, login, origin string) ([]byte, *signv1.Signed, error) {
 	f.record(fmt.Sprintf("begin %s %s %s", kind, login, origin))
 	if f.pkErr != nil {
