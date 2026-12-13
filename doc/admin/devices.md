@@ -225,7 +225,8 @@ magrathea admin access deny phone
   channel before the approval.
 - `access approve` needs one owner: an existing user (`-user`), a new local user (`-new-user`, with
   `-display-name` and `-roles`; the user sets the credentials on the device, as after an invitation), or a profile
-  (`-profile`). `-mode` is the approval mode of the device (default `auto`). The state machine gives the device the
+  (`-profile`). The web GUI (page Devices, the access requests) has the same fields, also the roles of a new user.
+  `-mode` is the approval mode of the device (default `auto`). The state machine gives the device the
   lowest free address. The device gets its certificates at its next poll (each 10 seconds). When the network requires
   the attestation `device-approval` ([Documents and consent](consent.md)), the device is `pending` with each mode:
   approve it after the request with `magrathea admin device approve -code <code> <name>`.

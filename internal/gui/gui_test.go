@@ -1277,7 +1277,8 @@ func (f *fake) AccessDecisionOp(_ context.Context, ref string, owner *admin.Acce
 	if owner != nil {
 		op.Approve, op.Mode, op.DeviceId, op.UserId = true, owner.Mode, "dev_new", owner.User
 		if owner.NewUser != nil {
-			op.NewUser = &raftv1.CreateUser{Id: "usr_new", Login: owner.NewUser.GetLogin(), DisplayName: owner.NewUser.GetDisplayName()}
+			op.NewUser = &raftv1.CreateUser{Id: "usr_new", Login: owner.NewUser.GetLogin(), DisplayName: owner.NewUser.GetDisplayName(),
+				Roles: owner.NewUser.GetRoles()}
 		}
 	}
 	return op, nil

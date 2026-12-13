@@ -232,6 +232,7 @@ claims {{.ClaimedName}}{{if .ClaimedEmail}} &lt;{{.ClaimedEmail}}&gt;{{end}}</p>
   <label>Owner <select name="kind"><option value="new">a new user</option><option value="user">an existing user</option><option value="profile">a profile</option></select></label>
   <label>Login, user or profile <input name="owner" required list="owners"></label>
   <label>Display name (a new user) <input name="display" value="{{.ClaimedName}}"></label>
+  <fieldset><legend>Roles of a new user (none: only the own devices; a role is critical)</legend>{{range $r := roles}}<label><input type="checkbox" name="role-{{$r}}"> {{$r}}</label>{{end}}</fieldset>
   <label>Mode <select name="mode">{{range $o := approvals}}<option>{{$o}}</option>{{end}}</select></label>
   <button type="submit">Approve …</button>
 </form>

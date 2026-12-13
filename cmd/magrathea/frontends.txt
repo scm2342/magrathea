@@ -100,7 +100,7 @@ monitor top	partial: the live view (the Dashboard has the nodes and the warnings
 monitor traces	gap	gap	get_traces
 
 # Admin: access requests
-admin access approve	partial: -roles (of a new user)	gap	gap
+admin access approve	Devices: Access requests, Approve	gap	gap
 admin access deny	Devices: access requests, Deny	gap	gap
 admin access list	Devices: access requests	gap	list_access_requests
 admin access off	Devices: access requests	gap	gap

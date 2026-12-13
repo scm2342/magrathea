@@ -164,8 +164,15 @@ func TestIdpAdminGUI(t *testing.T) {
 	}
 	e.apply(e.req("POST", "/access-requests/acr_1/approve", url.Values{"kind": {"new"}, "owner": {"dana"}, "display": {"Dana"},
 		"mode": {"auto"}}, nil))
-	if o := e.f.lastOp().GetDecideAccessRequest(); !o.GetApprove() || o.GetNewUser().GetLogin() != "dana" || o.GetRequestId() != "acr_1" {
+	if o := e.f.lastOp().GetDecideAccessRequest(); !o.GetApprove() || o.GetNewUser().GetLogin() != "dana" || o.GetRequestId() != "acr_1" ||
+		len(o.GetNewUser().GetRoles()) != 0 {
 		t.Errorf("approve: %v", e.f.lastOp())
+	}
+	// Plan 55 §6: the roles of the new user (access approve -new-user -roles).
+	e.apply(e.req("POST", "/access-requests/acr_1/approve", url.Values{"kind": {"new"}, "owner": {"dana"},
+		"mode": {"auto"}, "role-viewer": {"on"}, "role-approver": {"on"}}, nil))
+	if o := e.f.lastOp().GetDecideAccessRequest(); strings.Join(o.GetNewUser().GetRoles(), ",") != "approver,viewer" {
+		t.Errorf("approve with roles: %v", e.f.lastOp())
 	}
 	e.apply(e.req("POST", "/access-requests/acr_1/deny", url.Values{}, nil))
 	if o := e.f.lastOp().GetDecideAccessRequest(); o.GetApprove() || o.GetRequestId() != "acr_1" {

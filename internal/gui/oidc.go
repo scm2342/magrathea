@@ -391,7 +391,9 @@ func (s *Server) accessDecide(w http.ResponseWriter, r *http.Request) {
 		case "profile":
 			owner.Profile = name
 		default:
-			owner.NewUser = &raftv1.CreateUser{Login: name, DisplayName: strings.TrimSpace(r.PostFormValue("display"))}
+			// The roles of the new user (access approve -roles; critical with a role, as user create).
+			owner.NewUser = &raftv1.CreateUser{Login: name, DisplayName: strings.TrimSpace(r.PostFormValue("display")),
+				Roles: formRoles(r)}
 		}
 	default:
 		http.NotFound(w, r)
