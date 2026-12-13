@@ -106,7 +106,16 @@ func proposeChangeSet(ctx context.Context, a *apply, v2 bool) error {
 		return insertChangeSet(ctx, a, in, "approved", rv.Effects.Hash(), approvals)
 	}
 	if fixes && !in.proposer { // S-280: the proposer has its own limit (plan 43 §6.5)
-		if err := checkUserProposals(ctx, a, in); err != nil {
+		fixes045, err := gateOpen(ctx, a, featureFixes045)
+		if err != nil {
+			return err
+		}
+		if fixes045 { // S-302: the dead proposals go, and the limit counts each open proposal of the user
+			if err := pruneUserProposals(ctx, a, in, now); err != nil {
+				return err
+			}
+		}
+		if err := checkUserProposals(ctx, a, in, fixes045); err != nil {
 			return err
 		}
 	}
@@ -122,17 +131,32 @@ const (
 	maxChangeSetLife = int64(30 * 86400_000)
 )
 
-// checkUserProposals refuses a new proposal of a user that has maxUserProposals open proposals on this revision.
-func checkUserProposals(ctx context.Context, a *apply, in *csInput) error {
+// checkUserProposals refuses a new proposal of a user that has maxUserProposals open proposals on this revision (all:
+// on each revision; S-302, after pruneUserProposals).
+func checkUserProposals(ctx context.Context, a *apply, in *csInput, all bool) error {
 	var n int
 	if err := a.tx.QueryRowContext(ctx, `SELECT count(*) FROM change_sets WHERE author_user_id = ? AND state = 'proposed'
-		AND base_revision = ? AND (proposer_id IS NULL OR proposer_id = '')`, in.author, in.current).Scan(&n); err != nil {
+		AND (base_revision = ? OR ?) AND (proposer_id IS NULL OR proposer_id = '')`, in.author, in.current, all).Scan(&n); err != nil {
 		return err
 	}
 	if n >= maxUserProposals {
 		return reject("%d open proposals of the user on this revision: approve, reject or withdraw one first", n)
 	}
 	return nil
+}
+
+// pruneUserProposals deletes the dead proposals of the author (S-302): proposals on an older revision (a conflict) or
+// expired ones can not be approved any more; only their approvals refer to them. Without this, a user who makes a new
+// revision alone (a change of the own device) leaves maxUserProposals rows on each revision, for all time.
+func pruneUserProposals(ctx context.Context, a *apply, in *csInput, now int64) error {
+	const dead = `SELECT id FROM change_sets WHERE network_id = ?1 AND author_user_id = ?2 AND state = 'proposed'
+		AND (proposer_id IS NULL OR proposer_id = '') AND (base_revision < ?3 OR expires_ms <= ?4)`
+	if _, err := a.tx.ExecContext(ctx, `DELETE FROM change_set_approvals WHERE change_set_id IN (`+dead+`)`,
+		in.net.id, in.author, in.current, now); err != nil {
+		return err
+	}
+	_, err := a.tx.ExecContext(ctx, `DELETE FROM change_sets WHERE id IN (`+dead+`)`, in.net.id, in.author, in.current, now)
+	return err
 }
 
 // applyApproveChangeSet adds an approval or a rejection to a proposed change set (plans/19). A rejection ends the

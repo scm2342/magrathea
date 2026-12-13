@@ -2199,12 +2199,14 @@ no ruleset for `release-*` and `gh-pages` (D-06); the labels of Renovate (D-07);
 page and the tray of all users on macOS, and the status texts do not name 0.45 as the soft release (E-03, E-04: the
 status commit); the backlog has no change (E-05).
 
-- [ ] S-302 (high, P-A, A4): the limit of S-280 (10 open proposals of a user) counts only the proposals on the
+- [x] S-302 (high, P-A, A4): the limit of S-280 (10 open proposals of a user) counts only the proposals on the
   current revision, and a user without a role makes a new revision alone (a rename of the own device). The rows of
   the older revisions stay in the state for all time: the state of all nodes grows without a bound. Fix: with the gate
   `check/fixes-0.45`, a new proposal of a user first deletes the dead proposals of this user (an older revision or
   expired: nobody can approve them; only their approvals refer to them), then counts all open proposals of the user.
   Tests: fsm (the reviewer's test of 5 rounds).
+  Done: `pruneUserProposals` and `checkUserProposals` (all revisions) with the gate; `doc/admin/changes.md`. Tests:
+  fsm TestS302ProposalLimitAcrossRevisions (failed before: 50 rows).
 - [ ] S-303 (medium, P-AUTHZ, A5): a change set of a proposer is approved with the step-up of the approvers only; the
   approval that takes the place of the author does not need the step-up of the author of the approval table (for
   example `-step-up passkey`). Fix: with the gate, each approval of a proposer change set needs the stronger one of
