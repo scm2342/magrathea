@@ -393,8 +393,8 @@ func (c *changeSet) operationsRisk(ops []*raftv1.Operation) Risk {
 		case *raftv1.Operation_AddUnmanagedDevice, *raftv1.Operation_AuthorizeUnmanagedCertificate:
 			r = RiskHigh
 		case *raftv1.Operation_SetUserState:
-			if v.SetUserState.GetState() == "disabled" {
-				r = RiskHigh
+			if v.SetUserState.GetState() == "disabled" || c.enableWithRole(v.SetUserState) {
+				r = RiskHigh // S-282: the enable of a user with a role gives the role back, as the disable takes it
 			}
 		case *raftv1.Operation_RemoveUser:
 			r = RiskHigh // as a disable; the removal also revokes the devices (question 176)
@@ -717,4 +717,21 @@ func membershipRisk(ops []*raftv1.Operation, sources map[string]bool, author str
 		}
 	}
 	return risk
+}
+
+// enableWithRole reports whether the operation enables a user that has a role (S-282, SR-2026-12-13): the disable
+// needed four-eyes, so the enable needs it too. With the gate of release 0.43.
+func (c *changeSet) enableWithRole(u *raftv1.SetUserState) bool {
+	if u.GetState() != "active" || c.apply == nil || c.tx == nil {
+		return false
+	}
+	ctx := context.Background()
+	if open, err := gateOpen(ctx, c.apply, featureFixes043); err != nil || !open {
+		return false
+	}
+	var n int
+	if err := c.tx.QueryRowContext(ctx, `SELECT count(*) FROM user_roles WHERE user_id = ?`, u.GetUserId()).Scan(&n); err != nil {
+		return false
+	}
+	return n > 0
 }

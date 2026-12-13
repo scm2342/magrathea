@@ -48,3 +48,27 @@ func TestS280ProposalLimits(t *testing.T) {
 		c.ExpiresMs = c.GetCreatedMs() + year
 	})), "expires")
 }
+
+// TestS282EnableUserWithRole: the enable of a user with a role is high (four-eyes), as the disable; before the fix it
+// was medium, and one admin gave a disabled admin the access back alone. A user without a role stays medium.
+func TestS282EnableUserWithRole(t *testing.T) {
+	n := newAdminNet(t)
+	n.enableAll()
+	bob, carol := n.addUser("bob", "admin"), n.addUser("carol")
+	for _, c := range []struct {
+		name string
+		user string
+		want Risk
+	}{
+		{"an admin", bob.user, RiskHigh},
+		{"a user without a role", carol.user, RiskMedium},
+	} {
+		rv, err := Preview(ctx, n.db, n.owner.user, ops(&raftv1.SetUserState{UserId: c.user, State: "active"}), n.now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if rv.Risk != c.want {
+			t.Errorf("enable %s: risk %v, want %v", c.name, rv.Risk, c.want)
+		}
+	}
+}

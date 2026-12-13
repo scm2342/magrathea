@@ -2051,10 +2051,12 @@ S-205, S-273 (E-07).
   Done: `doc/user/daily-use.md` and `doc/admin/routing.md` say that the kill switch lives until the next start of
   the computer and begins when Nebula starts. Backlog: the kill switch at boot (a root unit before the network that
   applies the kill switch of the last `routing.json`, also while the device is disconnected; ADR-0002).
-- [ ] S-282 (medium, P-AUTHZ, A5): `SetUserState active` is medium, also for a disabled user with roles: one admin
+- [x] S-282 (medium, P-AUTHZ, A5): `SetUserState active` is medium, also for a disabled user with roles: one admin
   enables a disabled admin alone (the disable needed four-eyes), and the two admins then have the approvals for each
   high change. Fix: the enable of a user with a role is high (the gate). Tests: through `Preview` and a change set of
   one admin (applied today).
+  Done: `enableWithRole` makes the enable of a user with a role high, with the gate `check/fixes-0.43`; the risk
+  table of `doc/admin/changes.md`; `TestS282EnableUserWithRole`.
 - [ ] S-283 (medium, P-A, A4): "Forget network" while Nebula does not run (after a disconnect, a stopped unit) leaves
   the kill switch, the rules of the full tunnel and the forwarding: no keeper runs, the agent waits 15 s and logs a
   warning. Fix: the agent releases the host state itself when no keeper confirms. Tests: a forget with a status file

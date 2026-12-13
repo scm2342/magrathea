@@ -241,8 +241,9 @@ const featureFixes041 = "check/fixes-0.41"
 const featureFixes042 = "check/fixes-0.42"
 
 // featureFixes043: the fixes of the security round SR-2026-12-13 that change a result of the state machine (release
-// 0.43): a limit of the open proposals of a user and of the expiry of a proposal (S-280). A node of an older release
-// would record the proposals that the others refuse.
+// 0.43): a limit of the open proposals of a user and of the expiry of a proposal (S-280); the enable of a user with a
+// role is high (S-282). A node of an older release would record the proposals that the others refuse, or apply an
+// enable with one approval.
 const featureFixes043 = "check/fixes-0.43"
 
 // featureRejectProposal (release 0.40): the author can withdraw the own proposal (a rejection that replaces the own

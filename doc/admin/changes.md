@@ -34,7 +34,7 @@ proposal.
 |-------|----------|----------|
 | low | rename a device, make a group, a token for one own device, a policy that only removes grants | the author |
 | medium | approve, suspend or revoke a device, set the groups of a device, a profile, a policy that adds grants on fewer than 10 hosts | the author, with a step-up |
-| high | disable a user, revoke 5 or more devices, routes, exit nodes, a token for another user, a policy that adds grants on 10 or more hosts | the author with a step-up; with two or more owners or admins, also a second of them with a step-up |
+| high | disable a user, enable a user with a role (when all server nodes have `check/fixes-0.43`), revoke 5 or more devices, routes, exit nodes, a token for another user, a policy that adds grants on 10 or more hosts | the author with a step-up; with two or more owners or admins, also a second of them with a step-up |
 | critical | server nodes, the authentication settings, roles | as high; with only one owner or admin, the author with a step-up |
 
 The class of a policy comes from its effects; the review shows the class before you confirm.
