@@ -2250,10 +2250,14 @@ status commit); the backlog has no change (E-05).
 - [x] S-311 (low, P-DOC): the hint of `tray -remove-autostart` and `doc/installation.md` give `Hidden=true` without
   the group `[Desktop Entry]`. Fix: both lines. Tests: cmd/magrathea.
   Done: the hint and the docs. Tests: cmd/magrathea TestAutostartHint (failed before: no `[Desktop Entry]`).
-- [ ] S-312 (low, P-DOC): `README.md` says that the Nebula patch is not reported upstream; it was (question 130).
+- [x] S-312 (low, P-DOC): `README.md` says that the Nebula patch is not reported upstream; it was (question 130).
   Fix: the text. Tests: none (docs).
-- [ ] S-313 (low, P-DOC): `doc/user/android.md` says "Not tested on a phone yet". Fix: the text. Tests: none (docs).
-- [ ] S-314 (low, P-DOC): the table "Remove Magrathea" says that `apt purge magrathea` deletes `/etc/magrathea`;
+  Done: the text of `README.md`.
+- [x] S-313 (low, P-DOC): `doc/user/android.md` says "Not tested on a phone yet". Fix: the text. Tests: none (docs).
+  Done: the text (one phone, `adb install`).
+- [x] S-314 (low, P-DOC): the table "Remove Magrathea" says that `apt purge magrathea` deletes `/etc/magrathea`;
   only the files of a declarative join go (`hooks.d` stays). Fix: the text. Tests: none (docs).
-- [ ] S-315 (low, P-DOC): `doc/README.md` says "three ways" (the table has five); "Get the release" has no URL of the
+  Done: the row of the table.
+- [x] S-315 (low, P-DOC): `doc/README.md` says "three ways" (the table has five); "Get the release" has no URL of the
   releases. Fix: the texts. Tests: none (docs).
+  Done: "the ways"; the URL of the releases page.

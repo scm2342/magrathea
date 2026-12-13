@@ -87,8 +87,8 @@ Magrathea is not a good fit when:
   has the key of its CA; with one voter, that node is the majority. Report a vulnerability by email, not in a public
   issue: refer to [SECURITY.md](SECURITY.md).
 - **Nebula.** Magrathea embeds Nebula 1.12 with one patch (a firewall reload that removes a rule must also stop the
-  running flows of that rule; refer to [`third_party/`](third_party/README.md)). The patch is not reported to the
-  Nebula project yet.
+  running flows of that rule; refer to [`third_party/`](third_party/README.md)). The flaw is reported to the Nebula
+  project; the patch stays until a release of Nebula has a fix.
 - **Hosting.** GitHub (`github.com/scm2342/magrathea`). The release files are signed with minisign, the metadata of
   the apt and dnf repositories with GPG ([release/README.md](release/README.md)).
 

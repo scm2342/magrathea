@@ -16,7 +16,7 @@ the network), and the guide for users (the people who use a device in the networ
 |----------|---------|
 | [Getting started](getting-started.md) | A tutorial: one server node, two devices, a policy for a service. |
 | [Concepts](concepts.md) | How Magrathea works, and the terms of this documentation. |
-| [Installation](installation.md) | The requirements, the three ways to run Magrathea, update, removal, shell completion. |
+| [Installation](installation.md) | The requirements, the ways to run Magrathea, update, removal, shell completion. |
 | [Frontends](frontends.md) | The command line, the TUI, the web GUI and the tray. |
 | [Privacy](privacy.md) | Which data Magrathea sends, and to whom: no data to the project; the data of a network stays with it. |
 

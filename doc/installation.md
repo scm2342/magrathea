@@ -51,8 +51,9 @@ firewall and the services of the host.
 
 ## Get the release
 
-Each release has a static binary for each architecture (Linux and macOS), the Linux packages, `SHA256SUMS` and
-minisign signatures. Verify them before you use a file:
+Each release on the releases page (<https://github.com/scm2342/magrathea/releases>) has a static binary for each
+architecture (Linux and macOS), the Linux packages, the Android APK, `SHA256SUMS` and minisign signatures. Verify them
+before you use a file:
 
 ```sh
 minisign -Vm SHA256SUMS -P RWTKfJh+BtQAflNta1hU8IbuOMJnuGvONiFbWCAJ+yUZm9lJAkMUpGHu
@@ -556,7 +557,7 @@ its state database at the start. Upgrade the server nodes first, one after the o
 | Way | Command | Result |
 |-----|---------|--------|
 | Linux package | `sudo apt remove magrathea`, `sudo dnf remove magrathea` (or `magrathea-agent`), `apk del magrathea-agent` | the units (or the service) stop; the rules of the host of Magrathea go (the kill switch, the full tunnel, the IP forwarding: `magrathea gateway release`); the state and the users stay; a message says that the device stays valid in its network |
-| | `sudo apt purge magrathea` (Debian, Ubuntu) | also the state (`/var/lib/magrathea`) and `/etc/magrathea`; the users and groups stay. rpm has no purge: remove the state by hand after `magrathea forget` |
+| | `sudo apt purge magrathea` (Debian, Ubuntu) | also the state (`/var/lib/magrathea`) and the files of a declarative join in `/etc/magrathea` (`join.mgjoin`, `join.env`); other files there stay (for example `hooks.d` and `edge.yaml`), and the users and groups stay. rpm has no purge: remove the state by hand after `magrathea forget` |
 | | `sudo apt remove magrathea-server`, `sudo dnf remove magrathea-server` | the node stops; its state stays; it stays a member of its cluster (`magrathea admin node remove <name>`) |
 | | `sudo apt purge magrathea-server` | also the state of the node and of its signer: on the last server node, the network |
 | NixOS module | first `sudo systemctl stop magrathea-nebula.path magrathea-nebula` and `sudo magrathea gateway release` (after the switch the command is gone), then remove the options, `sudo nixos-rebuild switch` | the units stop; the state in `/var/lib/magrathea…` stays. Without the first step, the kill switch and the rules of the full tunnel stay until a restart |

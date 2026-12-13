@@ -16,8 +16,9 @@ later.
   grep ' magrathea-<version>.apk$' SHA256SUMS | sha256sum -c        # "OK"
   ```
 
-  Android then refuses each update that another key signed. Not tested on a phone yet: the test of the app
-  runs in the Android emulator (the check `android-emulator`).
+  Android then refuses each update that another key signed. The APK of the release is tested by hand on one phone
+  (`adb install`); the installation through a file manager is not tested. The automatic test of the app runs in the
+  Android emulator (the check `android-emulator`).
 - Or build it: `nix build .#android-release` (the release APK, unsigned: sign it with `apksigner`, or use
   `release sign` of the devshell, `release/README.md`) or `nix build .#android-apk` (the debug APK). Without Nix:
   `android/build-core.sh` (Go, `patch`, the Android SDK and NDK), then Gradle 9.4.1 in `android/` (not tested).
