@@ -185,6 +185,7 @@ func serviceMain(fs *flag.FlagSet, x cmdIO) func() int {
 				if agentCmd == nil && !time.Now().Before(restartAt) {
 					if agentCmd, agentDone, err = startAgent(); err != nil {
 						n.stop()
+						hk.stop() // S-297
 						return fail(err)
 					}
 					started = time.Now()
@@ -231,9 +232,7 @@ func (h *serviceHooks) ensure() {
 	if time.Now().Before(h.restartAt) {
 		return
 	}
-	c := exec.Command(h.self, h.args...)
-	c.Env, c.Dir = h.env, "/"
-	c.Stdout, c.Stderr = childOutputs(h.out)
+	c := h.command()
 	if err := c.Start(); err != nil {
 		h.backoff = serviceBackoff(h.backoff, 0)
 		h.restartAt = time.Now().Add(h.backoff)
@@ -243,6 +242,15 @@ func (h *serviceHooks) ensure() {
 	h.cmd, h.done, h.started = c, make(chan error, 1), time.Now()
 	go func(c *exec.Cmd, done chan error) { done <- c.Wait() }(c, h.done)
 	h.log.Info("the local hooks started", "pid", c.Process.Pid)
+}
+
+// command is the child: root, and it ends with the service (S-297).
+func (h *serviceHooks) command() *exec.Cmd {
+	c := exec.Command(h.self, h.args...)
+	c.Env, c.Dir = h.env, "/"
+	c.Stdout, c.Stderr = childOutputs(h.out)
+	c.SysProcAttr = serviceRootAttr()
+	return c
 }
 
 // stop stops the hooks (SIGTERM, then SIGKILL after 10 seconds).

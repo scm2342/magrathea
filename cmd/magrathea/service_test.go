@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -141,5 +142,15 @@ func TestServiceHooksArgs(t *testing.T) {
 	got := strings.Join(serviceHooksArgs("/var/run/magrathea-agent/agent.sock", "/var/db/magrathea"), " ")
 	if got != "hooks -socket /var/run/magrathea-agent/agent.sock -agent-dir /var/db/magrathea" {
 		t.Errorf("args %q", got)
+	}
+}
+
+// TestServiceHooksEnd (S-297, SR-2026-12-13b): the child `magrathea hooks` ends with the service (the parent-death
+// signal, as the agent and Nebula), so that a new service does not run a second hook runner.
+func TestServiceHooksEnd(t *testing.T) {
+	h := &serviceHooks{self: "/bin/true", args: []string{"hooks"}}
+	c := h.command()
+	if c.SysProcAttr == nil || c.SysProcAttr.Pdeathsig != syscall.SIGTERM || c.SysProcAttr.Credential != nil {
+		t.Errorf("the hooks child: %+v", c.SysProcAttr)
 	}
 }

@@ -72,6 +72,9 @@ func serviceAttr(cred *syscall.Credential, _ uintptr) *syscall.SysProcAttr {
 	return &syscall.SysProcAttr{Credential: cred}
 }
 
+// serviceRootAttr starts a child that stays root (the hooks); launchd stops the process group of the service.
+func serviceRootAttr() *syscall.SysProcAttr { return nil }
+
 // The rotation of darwinLog by the service (S-182): a new file at 1000 KB, 5 old files (darwinLog.0 is the newest).
 const (
 	darwinLogMax  = 1000 * 1024

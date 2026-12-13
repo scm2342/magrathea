@@ -57,6 +57,9 @@ func serviceAttr(cred *syscall.Credential, capability uintptr) *syscall.SysProcA
 	return &syscall.SysProcAttr{Credential: cred, AmbientCaps: []uintptr{capability}, Pdeathsig: syscall.SIGTERM}
 }
 
+// serviceRootAttr starts a child that stays root (the hooks); it ends with the supervisor (S-297).
+func serviceRootAttr() *syscall.SysProcAttr { return &syscall.SysProcAttr{Pdeathsig: syscall.SIGTERM} }
+
 // serviceTun makes /dev/net/tun when it does not exist: the module tun, else the device node (character device 10:200,
 // mode 0666, as the kernel makes it). Nebula runs without root and can not make it.
 func serviceTun() error {

@@ -2159,10 +2159,12 @@ Alpine hooks has no test (D-05).
   `interface`. A `pfctl` hook on that field loads wrong rules. Fix: the documentation (the hook finds the device by
   the overlay address). Tests: none (docs).
   Done: `doc/admin/hooks.md` (no `interface` on a Mac, and how a hook finds the `utun` device).
-- [ ] S-297 (low, P-OPS): the root child `magrathea hooks` of `magrathea service -hooks` has no parent-death signal,
+- [x] S-297 (low, P-OPS): the root child `magrathea hooks` of `magrathea service -hooks` has no parent-death signal,
   and the return after a failed restart of the agent stops Nebula but not the hooks: on Alpine a restart of the
   service gives a second runner, and each hook runs two times. Fix: the stop of the hooks on each return, and
   `Pdeathsig` as for the agent. Tests: cmd/magrathea.
+  Done: `serviceHooks.command` with `serviceRootAttr` (Linux: `Pdeathsig`; macOS: launchd stops the process group),
+  and `hk.stop()` before the error return. Tests: cmd/magrathea TestServiceHooksEnd.
 - [ ] S-298 (low, P-AUTHN, A2): `magrathea join -fingerprint ":"` passes the hex check (empty after the
   normalization); through the agent the engine compares nothing, and the CLI answers the confirmation "yes". Fix: an
   empty fingerprint is refused. Tests: cmd/magrathea.
