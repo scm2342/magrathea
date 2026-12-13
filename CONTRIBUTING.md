@@ -33,6 +33,8 @@ Do not open a public issue for a vulnerability. Use the steps of [SECURITY.md](S
 8. Sign off each commit (`git commit -s`): the line `Signed-off-by: <name> <email>` says that you agree to the
    [Developer Certificate of Origin 1.1](https://developercertificate.org/) (you have the right to give the change
    under the licenses of the project). Use your real name. The maintainer does not merge a change without the line.
+   The check `DCO` of each pull request looks for it. `cog commit -s` (cocogitto) signs the commit and does not add
+   the line: add it with `git commit --amend -s --no-edit`.
 
 ## Dependency updates
 

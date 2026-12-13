@@ -108,8 +108,9 @@ on 2026-12-05).
     `main` and of the tags, and the DCO app (`CONTRIBUTING.md`). The owner signs the release tags with gitsign; there
     is no rule for the signatures of the commits (question 451).
     Status (2026-12-13, the owner): done. The private vulnerability report is on; the rulesets of `main` and of the
-    tags were there already (checked); the DCO app is installed for the repository. Not tested yet: the DCO check
-    on a pull request.
+    tags were there already (checked); the DCO app is installed for the repository. The DCO check on a pull request
+    is tested: it refuses a commit without `Signed-off-by` and passes one with it. `cog commit -s` signs the commit
+    (gitsign) and does not sign off: `CONTRIBUTING.md` says it.
   - After the repository is public: the input of the upgrade test becomes a `github:` URL (S-175), then `nix flake
     lock`. Done in 0.44.
 - Not in the gate (question 359): a website of the documentation, the external security review (Phase 9), exit tests
