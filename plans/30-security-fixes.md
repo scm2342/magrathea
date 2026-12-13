@@ -2180,5 +2180,6 @@ Alpine hooks has no test (D-05).
   rejection of an approver gets the record. Tests: none that shows the race; the code path in admin.
   Done: `replacedProposals` (rejected, and no rejection in `change_set_approvals`). Tests: server
   TestReplacedProposals (failed before: no such check), admin TestProposerAPI.
-- [ ] S-301 (low, P-DOC): through the agent, `-no-browser` (or no display) starts the device grant or the edge, not
+- [x] S-301 (low, P-DOC): through the agent, `-no-browser` (or no display) starts the device grant or the edge, not
   the printed link of the help. Fix: the help and the documentation say it. Tests: none (docs).
+  Done: `doc/user/join.md` and the help of `-no-browser`.

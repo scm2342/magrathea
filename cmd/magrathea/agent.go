@@ -63,7 +63,8 @@ func joinMain(fs *flag.FlagSet, x cmdIO) func() int {
 	joinFD := fs.Int("join-fd", 0, "read the join text from this open file `descriptor` (the wrapper magrathea-join opens the file as the caller)")
 	idp := fs.String("idp", "", "a descriptor without a token: log in at this IdP (default: the IdP of the descriptor)")
 	device := fs.Bool("device", false, "without a token: the device grant (type a code in a browser on another device)")
-	noBrowser := fs.Bool("no-browser", false, "without a token: only print the link of the IdP; do not open the browser")
+	noBrowser := fs.Bool("no-browser", false, "without a token: only print the link of the IdP; do not open the browser (through the agent: the login through the "+
+		"edge, else the device grant)")
 	web := fs.Bool("web", false, "without a token: a link for a browser on any device, through the edge")
 	request := fs.Bool("request", false, "without a token: an access request; an approver decides")
 	claimName := fs.String("claim-name", "", "-request: your name for the approver (not verified)")

@@ -123,7 +123,10 @@ sudo magrathea up -name server -device corp.mgjoin      # a code to type in a br
 ```
 
 `magrathea join` (the systemd installation) has the same flags (`-idp`, `-device`, `-web`, `-no-browser`). On a Mac,
-`magrathea join -name laptop corp.mgjoin` (without `sudo`) does the same through the agent of the Mac.
+`magrathea join -name laptop corp.mgjoin` (without `sudo`) does the same through the agent of the Mac. Through the
+agent (a Mac, Alpine, and `magrathea-join`), `-no-browser`, or a session without a display, does not print the link of
+the IdP: the login goes through the edge of the network (a link for a browser on any device) when the invitation has
+one, else it is the device grant (`-device`). Give `-web` or `-device` to select the login.
 With an edge of your organization, the domain is enough: `sudo magrathea up -name laptop
 example.org` (or `example.org/prod` for one network). The command reads `https://example.org/.well-known/magrathea`
 (else `https://magrathea.example.org/…`). Without a fingerprint from your admin, the web PKI is the only proof:
