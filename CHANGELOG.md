@@ -25,7 +25,8 @@ security round SR-2026-12-13.
   gate `check/fixes-0.43` (all server nodes with 0.43).
 - The kill switch: the documentation says that it lives until the next start of the computer (S-281); "Forget
   network" says when the rules of the host stay because Nebula did not run (S-283); the removal of the NixOS module
-  releases them first (S-284); only the DHCP clients pass it, not UDP to the DHCP ports of each destination (S-290).
+  in the documentation releases them first with `magrathea gateway release` (S-284); only the DHCP clients pass it,
+  not UDP to the DHCP ports of each destination (S-290).
 - MCP: a next version of a debug grant turns the MCP sessions off; a rebase or a rollback does not copy a client
   secret of an IdP; a test classifies each operation type for the guard rails (S-285, S-287).
 - The role `monitor` lists the server nodes (only their IDs and names); the frontends read at most 20000 records of
