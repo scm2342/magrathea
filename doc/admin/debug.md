@@ -94,6 +94,8 @@ only the scope `state`; without `-for`, the consent has no end. The device has n
 (only the state machine checks its scope and its time), so this local consent is the limit against a server node that is
 not honest. Give the smallest scopes and an end, or turn it off after the case. The queries of an MCP session also need
 `magrathea debug mcp-always on`. The agent refuses `service on` on a device of a user (its user turns on a session).
+The web GUI of the device has the same consent on the page "This device" ("A service device: the sessions of an
+admin").
 
 A consent from a release older than 0.31 stays as it was: all scopes, no end. `magrathea debug status` shows it with the
 hint to set it again with `-scope` and `-for`.

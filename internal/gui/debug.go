@@ -33,6 +33,9 @@ type debugLocal struct {
 	AdminUntil, Admin string
 	Grant, Pause      string
 	GrantID           string // S-190: withdraw the grant of this device without the list of a node
+	// The local consent for the sessions of an admin on a service device (debug service on|off; plan 55 §6):
+	// "" off, else the scopes and the end.
+	ServiceConsent string
 }
 
 type debugQueryRow struct {
@@ -57,6 +60,16 @@ func (s *Server) localDebug(r *http.Request) (*debugLocal, error) {
 	}
 	if g := st.GetGrant(); g != nil {
 		v.Grant, v.GrantID = grantWords(g), g.GetDocumentId()
+	}
+	if st.GetService() {
+		scopes := strings.Join(st.GetServiceScopes(), ", ")
+		if scopes == "" {
+			scopes = "all scopes"
+		}
+		v.ServiceConsent = "on (" + scopes + ", no end)"
+		if u := st.GetServiceUntilMs(); u > 0 {
+			v.ServiceConsent = "on (" + scopes + ", until " + time.UnixMilli(u).Local().Format(time.DateTime) + ")"
+		}
 	}
 	if p := st.GetPauseUntilMs(); p > now.UnixMilli() {
 		v.Pause = time.UnixMilli(p).Local().Format(time.DateTime)
@@ -197,6 +210,23 @@ func (s *Server) localDebugPost(w http.ResponseWriter, r *http.Request) {
 	case "off":
 	case "mcp-always":
 		req.McpAlways = onOff(r.PostFormValue("on") == "on")
+	case "service-on": // debug service on [-scope] [-for] (plan 55 §6): default state, no end
+		d, err := parseDuration(r.PostFormValue("service-for"), 0)
+		if err != nil {
+			fail(w, r, "/device", "Debug mode: the end of the consent "+r.PostFormValue("service-for"))
+			return
+		}
+		req.Service, req.ForMs = "on", d.Milliseconds()
+		for _, sc := range debugScopes {
+			if r.PostFormValue("service-scope-"+sc) == "on" {
+				req.Scopes = append(req.Scopes, sc)
+			}
+		}
+		if len(req.Scopes) == 0 {
+			req.Scopes = []string{"state"}
+		}
+	case "service-off":
+		req.Service = "off"
 	default:
 		http.Error(w, "unknown action", http.StatusBadRequest)
 		return

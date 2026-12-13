@@ -53,8 +53,8 @@ debug mcp-always off	Device page: Debug mode	gap	no: local function of a device 
 debug mcp-always on	Device page: Debug mode	gap	no: the debug mode on (plan 11)
 debug off	Device page: Debug mode	This device: D	no: local function of a device (plan 11)
 debug on	Device page: Debug mode	partial: fixed 4 h, all scopes, no MCP	no: the debug mode on (plan 11)
-debug service off	gap	gap	no: local function of a device (plan 11)
-debug service on	gap	gap	no: the debug mode on (plan 11)
+debug service off	This device: Debug mode, A service device, End the consent	gap	no: local function of a device (plan 11)
+debug service on	This device: Debug mode, A service device, Give the consent	gap	no: the debug mode on (plan 11)
 debug status	Device page: Debug mode	This device: DEBUG MODE	device_status
 disconnect	Device page: Disconnect	This device: C	no: local function of a device (plan 11)
 exit use default	Device page: Exit node	This device: e	no: local function of a device (plan 11)

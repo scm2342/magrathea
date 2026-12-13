@@ -26,7 +26,7 @@ func (f *fake) LocalDebug(context.Context) (*localv1.GetDebugResponse, error) {
 
 func (f *fake) SetLocalDebug(_ context.Context, req *localv1.SetDebugRequest) (*localv1.GetDebugResponse, error) {
 	f.record("debug " + map[bool]string{true: "on", false: "off"}[req.GetOn()] + " " + strings.Join(req.GetScopes(), ",") + " " +
-		time.Duration(req.GetForMs()*int64(time.Millisecond)).String() + " " + req.GetMcpAlways())
+		time.Duration(req.GetForMs()*int64(time.Millisecond)).String() + " " + req.GetMcpAlways() + " service=" + req.GetService())
 	return &localv1.GetDebugResponse{}, nil
 }
 
@@ -196,5 +196,34 @@ func TestDebugQueryWait(t *testing.T) {
 	}
 	if body := e.req("POST", "/debug", url.Values{"device": {"laptop"}, "scope": {"state"}, "wait": {"10m"}}, nil).Body.String(); !strings.Contains(body, "at most 2m") {
 		t.Errorf("wait 10m: %s", body)
+	}
+}
+
+// TestDebugServiceConsent (plan 55 §6): the local consent for the debug sessions that an admin turns on (debug
+// service on [-scope] [-for] | off).
+func TestDebugServiceConsent(t *testing.T) {
+	e := newEnv(t)
+	e.login()
+	e.f.debug = &localv1.GetDebugResponse{Service: true, ServiceScopes: []string{"state"}}
+	if body := e.req("GET", "/device", nil, nil).Body.String(); !strings.Contains(body, `value="service-off"`) ||
+		!strings.Contains(body, "admin sessions: on (state") {
+		t.Fatalf("no service consent on the page:\n%s", body)
+	}
+	e.f.debug = &localv1.GetDebugResponse{}
+	if body := e.req("GET", "/device", nil, nil).Body.String(); !strings.Contains(body, `value="service-on"`) {
+		t.Fatal("no form service on")
+	}
+	e.req("POST", "/device/debug", url.Values{"action": {"service-on"}, "service-scope-state": {"on"},
+		"service-scope-logs": {"on"}, "service-for": {"3d"}}, nil)
+	if !e.f.called("debug off state,logs 72h0m0s  service=on") {
+		t.Errorf("service on: %q", e.f.calls)
+	}
+	e.req("POST", "/device/debug", url.Values{"action": {"service-on"}}, nil)
+	if !e.f.called("debug off state 0s  service=on") {
+		t.Errorf("service on with the defaults: %q", e.f.calls)
+	}
+	e.req("POST", "/device/debug", url.Values{"action": {"service-off"}}, nil)
+	if !e.f.called("debug off  0s  service=off") {
+		t.Errorf("service off: %q", e.f.calls)
 	}
 }
