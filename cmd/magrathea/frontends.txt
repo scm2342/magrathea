@@ -45,7 +45,7 @@ tui	no: a command of the host (starts the TUI)	no: the TUI itself	no: a command 
 
 # This device
 connect	Device page: Connect	This device: C	no: local function of a device (plan 11)
-consent	Documents: read, accept, withdraw; the backup-key document: the challenges and Attest	Commands (:)	no: the acceptance of a document (plan 47); reads: list_own_documents, consent_status
+consent	Documents: read, accept, withdraw; the backup-key document: the challenges and Attest	Documents: enter, w, A accept; Commands (:)	no: the acceptance of a document (plan 47); reads: list_own_documents, consent_status
 debug grant accept	Device grant page: Accept	Commands (:)	no: the acceptance of a document (plan 47)
 debug grant show	Device grant page	Commands (:)	list_own_documents, consent_status (debug_grant)
 debug grant withdraw	Device grant page: Withdraw	Commands (:)	no: local function of a device (plan 11)
@@ -60,10 +60,10 @@ disconnect	Device page: Disconnect	This device: C	no: local function of a device
 exit use default	Device page: Exit node	This device: e	no: local function of a device (plan 11)
 exit use off	Device page: Exit node	This device: e	no: local function of a device (plan 11)
 forget	Device page: Forget	This device: F	no: local function of a device (plan 11)
-settings advanced off	This device: Settings, Turn off the advanced mode	Commands (:)	no: local function of a device (plan 11)
-settings advanced on	This device: Settings, Turn on the advanced mode	Commands (:)	no: local function of a device (plan 11)
-settings reset	This device: Settings, Remove; Reset all my values	Commands (:)	no: local function of a device (plan 11)
-settings set	This device: Settings, Set	Commands (:)	no: local function of a device (plan 11)
+settings advanced off	This device: Settings, Turn off the advanced mode	Settings: v	no: local function of a device (plan 11)
+settings advanced on	This device: Settings, Turn on the advanced mode	Settings: v	no: local function of a device (plan 11)
+settings reset	This device: Settings, Remove; Reset all my values	Settings: x	no: local function of a device (plan 11)
+settings set	This device: Settings, Set	Settings: e	no: local function of a device (plan 11)
 status	Device page	This device	device_status
 tunnel close	Device page: Reconnect	This device: t / T	no: local function of a device (plan 11)
 
@@ -87,17 +87,17 @@ change show	Changes: the detail page	Commands (:)	get_change_set
 # The network configuration
 config export	Configuration: Download	Commands (:)	export_config
 config manage	Configuration: Review	Commands (:)	propose_config_manage
-config plan	Configuration: Plan	Commands (:)	plan_config
+config plan	Configuration: Plan	Configuration: p	plan_config
 config propose	Configuration: Plan, Propose	Commands (:)	no: config propose (plan 43 §9)
-config status	Configuration	Commands (:)	config_status
+config status	Configuration	Configuration	config_status
 config unmanage	Configuration: Review	Commands (:)	propose_config_unmanage
 config withdraw	Changes: Reject (an own change set)	Commands (:)	no: only a proposer (a CI job) withdraws; a user rejects the own proposal, and MCP does not reject (plan 22)
 
 # The monitor
-monitor logs	Monitor: Show the logs (the live view for -follow)	Commands (:)	tail_logs
+monitor logs	Monitor: Show the logs (the live view for -follow)	Monitor: l (recent, warn); Commands (:)	tail_logs
 monitor serve	no: a command of the host (the Prometheus endpoint)	no: a command of the host (the Prometheus endpoint)	no: a command of the host (the Prometheus endpoint)
-monitor top	Monitor: Server nodes, Live view	Commands (:)	list_server_nodes, get_metrics
-monitor traces	Monitor: Show the traces (the live view for -follow)	Commands (:)	get_traces
+monitor top	Monitor: Server nodes, Live view	Monitor	list_server_nodes, get_metrics
+monitor traces	Monitor: Show the traces (the live view for -follow)	Monitor: t (recent); Commands (:)	get_traces
 
 # Admin: access requests
 admin access approve	Devices: Access requests, Approve	Commands (:)	propose_access_approve (a role of a new user is a guard rail, plan 55 §3)
@@ -154,12 +154,12 @@ admin review show	Documents: the access review	Commands (:)	consent_status, list
 # Admin: debug
 admin debug allowed off	Debug: settings	Commands (:)	propose_debug_allowed_off
 admin debug allowed on	Debug: settings	Commands (:)	no: the debug mode on (plan 11)
-admin debug list	Debug	Commands (:)	debug_list_clients
-admin debug logs	Debug: Query, Wait	Commands (:)	debug_get_logs
-admin debug metrics	Debug: Query, Wait	Commands (:)	debug_get_metrics
-admin debug network	Debug: Query, Wait	Commands (:)	debug_get_network
+admin debug list	Debug	Debug	debug_list_clients
+admin debug logs	Debug: Query, Wait	Debug: Q	debug_get_logs
+admin debug metrics	Debug: Query, Wait	Debug: Q	debug_get_metrics
+admin debug network	Debug: Query, Wait	Debug: Q	debug_get_network
 admin debug session	Debug: settings	Commands (:)	no: a debug session on stays refused (plan 11); off: propose_debug_session_off
-admin debug state	Debug: Query, Wait	Commands (:)	debug_get_state, debug_compare_with_expected
+admin debug state	Debug: Query, Wait	Debug: Q	debug_get_state, debug_compare_with_expected
 
 # Admin: devices
 admin device activate	Devices: Activate	Commands (:)	propose_device_activate
