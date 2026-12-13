@@ -110,7 +110,8 @@ on 2026-12-05).
     Status (2026-12-13, the owner): done. The private vulnerability report is on; the rulesets of `main` and of the
     tags were there already (checked); the DCO app is installed for the repository. The DCO check on a pull request
     is tested: it refuses a commit without `Signed-off-by` and passes one with it. `cog commit -s` signs the commit
-    (gitsign) and does not sign off: `CONTRIBUTING.md` says it.
+    (gitsign) and does not sign off: `CONTRIBUTING.md` says it. The ruleset of `main` requires the checks
+    `fast-checks` and `DCO`.
   - After the repository is public: the input of the upgrade test becomes a `github:` URL (S-175), then `nix flake
     lock`. Done in 0.44.
 - Not in the gate (question 359): a website of the documentation, the external security review (Phase 9), exit tests
