@@ -2082,9 +2082,11 @@ S-205, S-273 (E-07).
   does not change the backups and the approvals (`doc/frontends.md`). Fix: the statements. Tests: none (docs).
   Done: `doc/frontends.md`, `doc/admin/consent.md` and `doc/admin/monitoring.md` (an older server node refuses the
   list of the nodes for the role `monitor`).
-- [ ] S-287 (low, P-AUTHZ, A7b): the guard rail of MCP is a list of refused operations: a new operation type is
+- [x] S-287 (low, P-AUTHZ, A7b): the guard rail of MCP is a list of refused operations: a new operation type is
   proposable through a rebase or a rollback, and no test ties the list to the operation types. Fix: a test that
   each operation type of the oneof is classified (refused, or permitted with a reason). Tests: the test itself.
+  Done: `TestS287EachOperationClassified` (a new operation type fails until it has a case in `guardRail` or is in
+  `mcpProposable`).
 - [ ] S-288 (low, P-A, A6; plausible): the page Monitor, the TUI screen Monitor and `tail_logs` keep each record
   that a node streams and cut to the newest rows only at the end: a compromised node fills the memory of the
   frontend. Fix: a limit of records for each node while the stream runs. Tests: a fake node with 1 000 000 records.

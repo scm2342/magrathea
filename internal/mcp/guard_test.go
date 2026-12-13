@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 
+	"google.golang.org/protobuf/reflect/protoreflect"
+
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/admin"
@@ -81,5 +83,52 @@ func TestS285DebugGrantAndSecret(t *testing.T) {
 	if out, isErr := cs.call(t, "propose_change_rebase", map[string]any{"change_set": "chg_I"}); !isErr ||
 		!strings.Contains(out, "guard rail") || f.proposed != nil {
 		t.Errorf("a rebase with a sealed client secret: %s", out)
+	}
+}
+
+// mcpProposable are the operation types that MCP may propose (plan 55 §3 and §7), with the zero values of their fields;
+// guardRail refuses some of them for some values (a role, a debug session on, a grant with MCP).
+var mcpProposable = []string{
+	"create_user", "set_user_state", "create_group", "delete_group", "set_group_members", "put_profile",
+	"set_policy", "create_token", "revoke_token", "approve_device", "set_device_groups", "set_device_state",
+	"rename_device", "put_dns_record", "delete_dns_record", "set_voter_settings", "set_replica_staleness",
+	"rollout_now", "continue_rollout", "set_telemetry_export", "put_route", "delete_route", "put_exit_node",
+	"delete_exit_node", "set_exit_offer", "set_setting", "set_unmanaged_clients", "add_unmanaged_device",
+	"authorize_unmanaged_certificate", "set_node_groups", "set_node_strict_outbound", "set_node_routing",
+	"set_audit_retention", "set_node_relay", "set_device_feature_settings", "hold_device_feature",
+	"enable_device_feature", "set_device_lifecycle", "set_debug_session", "set_debug_allowed", "remove_user",
+	"set_presence", "put_idp", "remove_idp", "set_user_idp", "decide_rule_membership", "set_group_idp",
+	"set_edge_attachment", "set_request_access", "decide_access_request", "decide_scim_hold",
+	"confirm_oidc_device", "set_path_reports", "set_network_idle", "set_idle_limit", "confirm_device",
+	"put_document", "set_document_required", "retire_document", "enforce_document", "set_oidc_local_credentials",
+	"remove_local_credentials", "revoke_proposer", "set_managed_scopes", "set_group_description",
+}
+
+// TestS287EachOperationClassified (SR-2026-12-13): each operation type of the state machine is either refused by the
+// guard rail of MCP or in mcpProposable. A new operation type fails here until a person decides whether MCP may propose
+// it (before the fix a new type was proposable by default, also through a rebase or a rollback).
+func TestS287EachOperationClassified(t *testing.T) {
+	op := &raftv1.Operation{}
+	od := op.ProtoReflect().Descriptor().Oneofs().ByName("op")
+	known := map[string]bool{}
+	for _, n := range mcpProposable {
+		known[n] = true
+	}
+	for i := range od.Fields().Len() {
+		f := od.Fields().Get(i)
+		m := op.ProtoReflect().New()
+		m.Set(f, protoreflect.ValueOfMessage(m.NewField(f).Message()))
+		refused := guardRail(m.Interface().(*raftv1.Operation)) != ""
+		switch name := string(f.Name()); {
+		case refused && known[name]:
+			t.Errorf("%s is refused by the guard rail and in mcpProposable", name)
+		case !refused && !known[name]:
+			t.Errorf("the operation %s is not classified: add a case to guardRail (internal/mcp/guard.go) or add it to "+
+				"mcpProposable (plan 55 §3)", name)
+		}
+		delete(known, string(f.Name()))
+	}
+	for n := range known {
+		t.Errorf("mcpProposable has %s, which is not an operation", n)
 	}
 }
