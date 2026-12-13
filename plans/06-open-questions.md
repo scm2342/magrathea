@@ -1658,3 +1658,7 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      other rules of signatures go (no signatures of the commits).
 452. ~~The status of ADR-0073, ADR-0076 and ADR-0077~~: implemented and released (0.35, 0.40), but "Proposed".
      **Decision (2026-12-13, the owner):** Accepted.
+453. ~~The releases of the findings of SR-2026-12-13b~~ (30): S-294 to S-301; no critical or high. **Recommendation:**
+     all in 0.44 (not tagged yet; S-294 is a regression of the fix of S-273 in 0.44, and S-294 and S-299 change a
+     result of the state machine: the gate `check/fixes-0.44`). **Decision by the agent (auto mode, SR-2026-12-13b):**
+     the recommendation.

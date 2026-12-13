@@ -2121,3 +2121,51 @@ S-205, S-273 (E-07).
   answer". Tests: `release-tool-rules` with a remote that does not exist.
   Done: `pages_version` stops when the remote does not answer, when the fetch fails or when the subject names no
   tag; `release-tool-rules` with a remote that does not exist.
+
+## The security round of 2026-12-13, second part (SR-2026-12-13b; question 453)
+
+The fifteenth round with the skill `security-round`, the round of release 0.44 (auto mode). Baseline: `ceaa6ac0` (the
+HEAD of SR-2026-12-13); HEAD `e1c41baa`. Five reviewers (areas A to E). Verdict: **home lab** (no change); the
+maturity table has no change. Found: no critical, no high, 3 medium, 5 low with an ID, info; none rejected (merged:
+the documents of `-request` through the agent B-01, C-01, D-02; the `interface` of a hook on macOS B-02, D-01; the
+orphan of the hooks B-04, C-03, D-03, E-01; `-no-browser` through the agent B-05, C-02). All findings go into 0.44:
+the release is not tagged, and S-294 is a regression of the fix of S-273 in it. Decision by the agent (auto mode,
+SR-2026-12-13b), question 453. The report stays in `.cache/security-round/SR-2026-12-13b/`. Info: the Time Machine
+exclusion starts at the next `install` (older backups keep the keys), and `tmutil` can need Full Disk Access (C-04,
+D-04: the documentation says both); plan 39 has no text for the hooks as a child of the service, the Time Machine
+exclusion and `StartOnboard` with the method of the caller (E-02: now added); plan 14 does not name the parity tests
+(E-03); the new macOS parts did not run on a Mac (E-04: `darwin-level-b` has the steps); the capability claim of the
+Alpine hooks has no test (D-05).
+
+- [ ] S-294 (medium, P-A, A5): the fix of S-273 moves the window of each period after the first by the grace period.
+  `access_confirmations` has one row for each entry, so a confirmation in the first days of a period (in the grace
+  period of the period before) replaces the confirmation of the period before and counts only for it: an owner who
+  confirms once in each period, as the documentation says, sees the roles lapse. Fix: the windows of before (the
+  period and its grace period); a confirmation in the grace period of the period before that has no confirmation is
+  late for that period: it is recorded at the last millisecond of that period, so it does not count for the next
+  one. The gate `check/fixes-0.44`. Tests: confirmations at day 10 and day 30.5 (period 30 days, grace 2 days) keep
+  the roles at day 63; S-273 still holds.
+- [ ] S-295 (medium, P-DOC, A4): `magrathea join -request` through the agent (macOS, Alpine, and each `magrathea-join`
+  of systemd, the packages and NixOS) shows only the titles of the required documents and never asks; with
+  `-accept-documents` the device signs the acceptance of texts that the user did not see. `doc/user/join.md` and the
+  help of the flag say "shows them and asks". Fix: with `-accept-documents`, the engine shows the text of each
+  document before the request; the documentation and the help say the behavior through the agent. Tests: onboard.
+- [ ] S-296 (medium, P-DOC): `doc/admin/hooks.md` says that the `interface` of the input of a hook on macOS is the
+  `utun` device of Nebula; on macOS the agent does not know the device (`TunDev` is empty), and the input has no
+  `interface`. A `pfctl` hook on that field loads wrong rules. Fix: the documentation (the hook finds the device by
+  the overlay address). Tests: none (docs).
+- [ ] S-297 (low, P-OPS): the root child `magrathea hooks` of `magrathea service -hooks` has no parent-death signal,
+  and the return after a failed restart of the agent stops Nebula but not the hooks: on Alpine a restart of the
+  service gives a second runner, and each hook runs two times. Fix: the stop of the hooks on each return, and
+  `Pdeathsig` as for the agent. Tests: cmd/magrathea.
+- [ ] S-298 (low, P-AUTHN, A2): `magrathea join -fingerprint ":"` passes the hex check (empty after the
+  normalization); through the agent the engine compares nothing, and the CLI answers the confirmation "yes". Fix: an
+  empty fingerprint is refused. Tests: cmd/magrathea.
+- [ ] S-299 (low, P-I, A4): the limit of the expiry of S-280 (`expires_ms - created_ms`) overflows for a
+  `created_ms` near the minimum of int64: the proposal never expires. Fix: a negative `created_ms` or an expiry
+  before the creation is refused (the gate `check/fixes-0.44`). Tests: fsm.
+- [ ] S-300 (low, P-ACC): the audit record of S-205 names the author as the actor of each proposal that is rejected
+  after the replace, also of a proposal that an approver rejected at the same time. Fix: only a proposal without a
+  rejection of an approver gets the record. Tests: none that shows the race; the code path in admin.
+- [ ] S-301 (low, P-DOC): through the agent, `-no-browser` (or no display) starts the device grant or the edge, not
+  the printed link of the help. Fix: the help and the documentation say it. Tests: none (docs).
