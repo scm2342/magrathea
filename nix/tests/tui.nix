@@ -152,7 +152,7 @@ in
             credentials(laptop, "alice")
             tui_start(laptop, "alice", 120, 40, "EDITOR=/etc/edit-policy")
             tui_login(laptop, "alice", "Log in as alice")
-            wait_screen(laptop, "alice", "alice (owner)", "session", "nothing waits", "8 Changes")
+            wait_screen(laptop, "alice", "alice (owner)", "session", "nothing waits", "8 Chan")  # 120 columns: short names
 
         with subtest("Bob (no role) joins in the TUI (plan 40: the guided onboarding); his TUI shows only This device"):
             # Bob is a user without a role: a medium change (the login of Alice is new: step-up valid).

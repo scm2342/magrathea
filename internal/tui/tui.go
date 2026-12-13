@@ -613,24 +613,28 @@ func (m *model) header() string {
 }
 
 // tabBar is the line of the tabs: the number and the name of each tab, and a counter (●1) on Devices (the pending
-// devices) and Changes (the proposals that wait for you). When the line is too long, the inactive tabs show only
-// their number.
+// devices) and Changes (the proposals that wait for you). When the line is too long, the inactive tabs get shorter:
+// first the key screens (3 letters), then the numbered tabs (4 letters), then only their number.
 func (m *model) tabBar() string {
 	pending, waiting := m.counts()
-	// compact 0: all names; 1: the key screens short; 2: also the numbered tabs only with the key.
+	// compact 0: all names; 1: the key screens short; 2: also the numbered tabs short; 3: the numbered tabs only with
+	// the key.
 	render := func(compact int) string {
 		var b strings.Builder
 		b.WriteString(" ")
 		for _, t := range m.tabs() {
 			key := (int(t) + 1) % 10 // the key of the tab: 1 … 9, then 0
 			name := fmt.Sprintf("%d %s", key, tabNames[t])
-			if compact > 1 && t != m.active {
+			switch {
+			case compact > 2 && t != m.active:
 				name = fmt.Sprint(key)
+			case compact > 1 && t != m.active:
+				name = fmt.Sprintf("%d %s", key, prefix(tabNames[t], 4))
 			}
 			if isScreen(t) { // the key screens have no number key (plan 55 §4)
 				name = tabNames[t]
 				if compact > 0 && t != m.active {
-					name = tabNames[t][:3]
+					name = prefix(tabNames[t], 3)
 				}
 			}
 			st := stTab
@@ -646,10 +650,15 @@ func (m *model) tabBar() string {
 		return b.String()
 	}
 	line := render(0)
-	for c := 1; c <= 2 && lipgloss.Width(line) > m.w; c++ {
+	for c := 1; c <= 3 && lipgloss.Width(line) > m.w; c++ {
 		line = render(c)
 	}
 	return truncate(line, m.w)
+}
+
+// prefix is the start of a name: at most n bytes (the names of the tabs are ASCII).
+func prefix(s string, n int) string {
+	return s[:min(n, len(s))]
 }
 
 // counts are the number of pending devices and of the proposals that wait for this user (question 80).

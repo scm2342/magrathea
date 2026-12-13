@@ -469,6 +469,9 @@ func TestLoginAndBadge(t *testing.T) {
 	m.w = 160 // the names of the numbered tabs; the key screens short (plan 55 §4)
 	wantScreen(t, m, "bob (admin)", "session 12h0m · step-up 10m", "● 1 pending device · 1 proposal", "8 Changes", "9 Features",
 		" Mon ", " Set ")
+	m.w = 120 // a common terminal: the inactive numbered tabs keep the start of their names
+	wantScreen(t, m, "2 Devi", "8 Chan", "9 Feat", " Mon ", " Set ")
+	m.w = 160
 	// Release 0.19 (plan 33): the versions and the feature gate.
 	keys(t, m, "9")
 	wantScreen(t, m, "server nodes: 0.19.0 ×1, 0.18.0 ×1", "agents: 0.19.0 ×2", "enabled  cmd/39/1",
