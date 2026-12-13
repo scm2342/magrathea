@@ -1,5 +1,12 @@
 <p align="center"><img src="docs/logo/magrathea.svg" alt="The Magrathea logo: a planet under construction, half built from plates, half a wireframe of network nodes" width="180"></p>
 
+<p align="center">
+<a href="https://github.com/scm2342/magrathea/releases"><img src="https://img.shields.io/github/v/release/scm2342/magrathea" alt="The latest release"></a>
+<a href="#license"><img src="https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue" alt="License: MIT OR Apache-2.0"></a>
+<a href="https://github.com/scm2342/magrathea/actions/workflows/fast-checks.yml"><img src="https://github.com/scm2342/magrathea/actions/workflows/fast-checks.yml/badge.svg?branch=main" alt="The fast checks on main"></a>
+<a href="https://scorecard.dev/viewer/?uri=github.com/scm2342/magrathea"><img src="https://api.scorecard.dev/projects/github.com/scm2342/magrathea/badge" alt="OpenSSF Scorecard"></a>
+</p>
+
 # Magrathea
 
 Magrathea manages [Nebula](https://github.com/slackhq/nebula) overlay networks. It operates the certificate
@@ -107,6 +114,8 @@ nix build .#release  # the release tarballs and SHA256SUMS
 
 - [`AGENTS.md`](AGENTS.md) has the rules of the project: how we decide, write, test and commit.
 - New files must be in git (`git add`) before `check`, because Nix sees only the tracked files.
+- GitHub Actions runs only the fast checks (the badge "fast-checks"). The full `check`, with the VM tests and the
+  Android emulator, runs locally before each push.
 - The release procedure is in [`release/README.md`](release/README.md).
 - The design is in [`plans/`](plans/README.md), the decisions in [`adr/`](adr/README.md), the open questions in
   [plan 06](plans/06-open-questions.md), and the presentation in [`docs/`](docs/README.md).
