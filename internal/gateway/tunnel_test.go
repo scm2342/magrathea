@@ -104,6 +104,16 @@ func TestFullTunnel(t *testing.T) {
 			t.Errorf("kill switch without %q:\n%s", want, sys.table)
 		}
 	}
+	// S-290 (SR-2026-12-13): only the DHCP clients (their source ports need a privilege), not UDP to these ports of
+	// each destination.
+	for _, want := range []string{"udp sport 68 udp dport 67 accept", "udp sport 546 udp dport 547 accept"} {
+		if !strings.Contains(sys.table, want) {
+			t.Errorf("kill switch without %q:\n%s", want, sys.table)
+		}
+	}
+	if strings.Contains(sys.table, "udp dport { 67, 68, 546, 547 }") {
+		t.Errorf("the kill switch accepts UDP to the DHCP ports of each destination:\n%s", sys.table)
+	}
 	if strings.Contains(sys.table, "chain forward") || slices.ContainsFunc(sys.rules["-4"], func(l string) bool { return strings.HasPrefix(l, "5207:") }) {
 		t.Errorf("forward chain or block rules: %s %q", sys.table, sys.rules["-4"])
 	}

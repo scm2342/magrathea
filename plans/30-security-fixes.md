@@ -2097,9 +2097,10 @@ S-205, S-273 (E-07).
   gives a nil pointer panic. Fix: a logger. Tests: a marker path that is a directory.
   Done: `Release` returns an error for a marker file that it can not read, and its keeper has a logger;
   `TestS289ReleaseUnreadableMarkers`.
-- [ ] S-290 (low, P-C, A7b): the kill switch accepts UDP to the ports 67, 68, 546 and 547 of each destination, a
+- [x] S-290 (low, P-C, A7b): the kill switch accepts UDP to the ports 67, 68, 546 and 547 of each destination, a
   channel outside the tunnel for each process. Fix: only the source ports of the DHCP clients (68, 546: a process
   without a privilege can not bind them). Tests: the script of the table.
+  Done: `udp sport 68 udp dport 67` and `udp sport 546 udp dport 547`; `TestFullTunnel`; the VM test `routing`.
 - [ ] S-291 (low, P-A, A2; plausible): with a loose `rp_filter`, a host of the local network still makes the stub
   forward a query in the mode `full` with a spoofed overlay source (the answer goes to the other device). Fix: bind
   the stub to the Nebula interface; truncate a forwarded answer for a UDP client.

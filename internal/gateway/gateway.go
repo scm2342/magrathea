@@ -278,7 +278,9 @@ func (f *File) Script(markers []string) (script string, v4, v6 bool) {
 		// Nebula (marked), DHCP, the neighbor discovery and, unless it is blocked, the local network.
 		b.WriteString("\tchain output {\n\t\ttype filter hook output priority filter; policy accept;\n")
 		fmt.Fprintf(&b, "\t\toifname \"lo\" accept\n\t\tmeta mark 0x%x accept\n\t\toifname %s accept\n", Mark, dev)
-		b.WriteString("\t\tudp dport { 67, 68, 546, 547 } accept\n")
+		// S-290: only the DHCP clients: their source ports (68, 546) need a privilege, so a process of a user can not
+		// send to these ports of each destination.
+		b.WriteString("\t\tudp sport 68 udp dport 67 accept\n\t\tudp sport 546 udp dport 547 accept\n")
 		b.WriteString("\t\ticmpv6 type { nd-router-solicit, nd-router-advert, nd-neighbor-solicit, nd-neighbor-advert } accept\n")
 		if !f.FullTunnel.BlockLocalNetwork {
 			v4, _ := families(prefixStrings(policy.NotPublic()))
