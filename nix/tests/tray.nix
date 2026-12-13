@@ -66,6 +66,15 @@ in
         return laptop.succeed("runuser -u alice -- env DBUS_SESSION_BUS_ADDRESS=unix:path=/tmp/bus python3 /etc/tray-query.py "
                               + " ".join(args))
 
+    def tray_pid():
+        uid = laptop.succeed("id -u alice").strip()
+        return laptop.succeed(f"runuser -u alice -- env XDG_RUNTIME_DIR=/run/user/{uid} systemctl --user show "
+                              "-p MainPID --value magrathea-tray.service").strip()
+
+    def tray_ports():
+        out = laptop.succeed(f"ss -ltnpH | grep 127.0.0.1 | grep 'pid={tray_pid()},' || true")
+        return sorted(set(re.findall(r"127\.0\.0\.1:(\d+)", out)))
+
     def notes():
         return json.loads(laptop.succeed("cat /tmp/tray.json"))["notes"]
 
@@ -108,6 +117,13 @@ in
             laptop.wait_until_succeeds("runuser -u alice -- env DBUS_SESSION_BUS_ADDRESS=unix:path=/tmp/bus "
                                        "python3 /etc/tray-query.py menu | grep -q 'Join a network'", timeout=120)
             show("menu before the join", query("menu"))
+            # The field test on a Mac: the tray starts its GUI with only the page "Join a network"; the join then
+            # happens elsewhere (here: magrathea gui), and the GUI of the tray must not stay that one.
+            item = next(i for i in json.loads(query("menu")) if i["label"].startswith("Join a network"))
+            query("click", str(item["id"]))
+            laptop.wait_until_succeeds(f"ss -ltnpH | grep 127.0.0.1 | grep -q 'pid={tray_pid()},'", timeout=30)
+            before_port = tray_ports()
+            show("the GUI of the tray before the join", str(before_port))
             laptop.succeed("runuser -u alice -- setsid magrathea gui -no-browser > /tmp/gui.out 2>&1 < /dev/null &")
             laptop.wait_until_succeeds("grep -q 'http://localhost' /tmp/gui.out", timeout=60)
             link = re.search(r"(http://localhost:(\d+)(/s/[^#\s]+)#(\S+))", laptop.succeed("cat /tmp/gui.out"))
@@ -152,6 +168,15 @@ in
             show("menu", json.dumps(menu, indent=2))
             labels = [i["label"] for i in menu]
             assert "Open Magrathea" in labels and "Reconnect all tunnels" in labels and "Quit the tray" in labels, labels
+
+        with subtest("after a join elsewhere, the tray opens the GUI of the joined device, not the join page"):
+            item = next(i for i in json.loads(query("menu")) if i["label"] == "Open Magrathea")
+            query("click", str(item["id"]))
+            laptop.wait_until_succeeds(f"ss -ltnpH | grep 127.0.0.1 | grep 'pid={tray_pid()},' | grep -qv ':{before_port[0]} '",
+                                       timeout=30)
+            after_port = tray_ports()
+            show("the GUI of the tray after the join", str(after_port))
+            assert before_port[0] not in after_port, (before_port, after_port)
 
         with subtest("a menu item: reconnect all tunnels gives a notification"):
             item = next(i for i in json.loads(query("menu")) if i["label"] == "Reconnect all tunnels")

@@ -3,9 +3,13 @@
 package main
 
 import (
+	"context"
 	"os"
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/scm2342/magrathea/internal/gui"
 )
 
 // TestAutostartEntry (S-40, SR-2026-12-02): the program and the arguments of Exec= have the quotes of the Desktop
@@ -50,5 +54,36 @@ func TestRemoveAutostart(t *testing.T) {
 func TestTrayUsageText(t *testing.T) {
 	if strings.Contains(trayUsage, "release") || !strings.Contains(trayUsage, `"Desktop settings…"`) {
 		t.Errorf("the help of magrathea tray:\n%s", trayUsage)
+	}
+}
+
+// TestTrayGUIAfterJoin (the field test on a Mac, 2026-12-13): the tray keeps its web GUI between two clicks, but not
+// across a join. The GUI of a device that did not join serves only the page "Join a network"; after the join, the
+// item "Log in" opened /login there: "404 page not found". Each open checks the state of the device and replaces a GUI
+// of the other state (also after "Forget network").
+func TestTrayGUIAfterJoin(t *testing.T) {
+	app := &trayApp{}
+	var made []bool
+	stopped := 0
+	mk := func(joined bool) (*gui.Server, context.CancelFunc, error) {
+		made = append(made, joined)
+		return new(gui.Server), func() { stopped++ }, nil
+	}
+	first, err := app.guiFor(false, mk)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if again, _ := app.guiFor(false, mk); again != first || len(made) != 1 {
+		t.Fatalf("the second open before the join: a new GUI (%v)", made)
+	}
+	joined, _ := app.guiFor(true, mk)
+	if joined == first || stopped != 1 || !slices.Equal(made, []bool{false, true}) {
+		t.Fatalf("after the join: the same GUI %v, %d stopped, made %v", joined == first, stopped, made)
+	}
+	if again, _ := app.guiFor(true, mk); again != joined || len(made) != 2 {
+		t.Fatalf("the second open after the join: a new GUI (%v)", made)
+	}
+	if forgot, _ := app.guiFor(false, mk); forgot == joined || stopped != 2 {
+		t.Fatalf("after Forget network: the same GUI %v, %d stopped", forgot == joined, stopped)
 	}
 }

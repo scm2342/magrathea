@@ -115,6 +115,7 @@ type trayApp struct {
 	prefsPath string
 	gui       *gui.Server
 	guiStop   context.CancelFunc
+	guiJoined bool // the state of the device when gui started
 }
 
 func (t *trayApp) run() error {
@@ -273,19 +274,47 @@ func (t *trayApp) open(page string) error {
 }
 
 func (t *trayApp) guiServer() (*gui.Server, error) {
+	ob := admin.DialOnboard(t.socket)
+	return t.guiFor(!notJoined(ob), func(joined bool) (*gui.Server, context.CancelFunc, error) {
+		return t.newGUI(joined, ob)
+	})
+}
+
+// guiFor gives the web GUI for the state joined of the device: the running one when it has this state, else a new
+// one from mk (the old one stops). The GUI of a device that did not join has only the page "Join a network"; it
+// stops itself after a join on its page, but not after a join elsewhere or before its page saw the end (the field
+// test on a Mac: "Log in" opened /login there, "404 page not found").
+func (t *trayApp) guiFor(joined bool, mk func(joined bool) (*gui.Server, context.CancelFunc, error)) (*gui.Server, error) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	if t.gui != nil {
+	if t.gui != nil && t.guiJoined == joined {
 		return t.gui, nil
 	}
+	if t.guiStop != nil {
+		t.guiStop()
+	}
+	t.gui, t.guiStop = nil, nil
+	s, stop, err := mk(joined)
+	if err != nil {
+		return nil, err
+	}
+	t.gui, t.guiStop, t.guiJoined = s, stop, joined
+	return s, nil
+}
+
+// newGUI starts a web GUI: the page "Join a network" (joined false), or the GUI of the joined device. t.mu is held.
+func (t *trayApp) newGUI(joined bool, ob *admin.OnboardSocket) (*gui.Server, context.CancelFunc, error) {
 	var s *gui.Server
 	var err error
-	if ob := admin.DialOnboard(t.socket); notJoined(ob) {
+	if !joined {
 		// Plan 40 step e: the page "Join a network"; after the join this GUI stops, and the next "Open" is the GUI of
 		// the joined device.
 		s, err = gui.New(nil, gui.Options{Onboard: ob, IdleStop: 30 * time.Minute, Log: t.log, Joined: func() {
 			t.mu.Lock()
 			stop := t.guiStop
+			if t.gui == s {
+				t.gui, t.guiStop = nil, nil
+			}
 			t.mu.Unlock()
 			if stop != nil {
 				stop()
@@ -294,20 +323,19 @@ func (t *trayApp) guiServer() (*gui.Server, error) {
 	} else {
 		c, cerr := openClient(t.dir, t.socket)
 		if cerr != nil {
-			return nil, cerr
+			return nil, nil, cerr
 		}
 		s, err = gui.New(gui.AdminBackend(c), gui.Options{OnLogin: func() error { return saveSession(c) }, IdleStop: 30 * time.Minute,
 			Log: t.log, Desktop: t.desktop(), RulesTest: identityRulesTest})
 	}
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	ls, err := s.Listen()
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	t.gui, t.guiStop = s, cancel
 	go func() {
 		if err := s.Serve(ctx, ls); err != nil {
 			t.log.Warn("the web GUI stopped", "error", err)
@@ -319,7 +347,7 @@ func (t *trayApp) guiServer() (*gui.Server, error) {
 		t.mu.Unlock()
 		cancel()
 	}()
-	return s, nil
+	return s, cancel, nil
 }
 
 func (t *trayApp) desktopEvents() []gui.DesktopEvent {
