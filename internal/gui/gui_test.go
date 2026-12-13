@@ -671,6 +671,13 @@ func (f *fake) DecideReviewed(_ context.Context, id string, reviewed []byte, app
 
 func (f *fake) JoinTexts(context.Context, *admin.Decoded) map[string]string { return nil }
 
+func (f *fake) JoinTextFor(_ context.Context, id string) (string, error) {
+	if id != "tok_mcp" {
+		return "", errors.New("the value of token " + id + " is not on this device")
+	}
+	return "MGT1:secret-of-" + id, nil
+}
+
 type fakePending struct{ f *fake }
 
 // Begin makes the change set before its approval (the passkey or the step-up for it).

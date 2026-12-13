@@ -182,6 +182,13 @@
   <button type="submit">Review</button>
 </form>
 </details>
+<details class="create"><summary>Show a join token</summary>
+<form method="post" action="{{base}}/tokens/show" class="panel">
+  <p class="dim">The join text of a token whose value is on this device, for example of an MCP proposal after its approval.</p>
+  <label>Token ID <input name="token" required placeholder="tok_…" autocomplete="off"></label>
+  <button type="submit">Show</button>
+</form>
+</details>
 <details class="create"><summary>Add a profile</summary>
 <form method="post" action="{{base}}/profiles" class="panel">
   <label>Name <input name="name" required></label>

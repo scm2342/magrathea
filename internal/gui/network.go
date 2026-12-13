@@ -32,6 +32,7 @@ func (s *Server) networkRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /profiles", s.listPage("profiles", "Profiles and tokens"))
 	mux.HandleFunc("POST /profiles", s.profilePut)
 	mux.HandleFunc("POST /tokens", s.tokenCreate)
+	mux.HandleFunc("POST /tokens/show", s.tokenShow)
 	mux.HandleFunc("GET /settings", s.listPage("settings", "Client settings"))
 	mux.HandleFunc("POST /settings", s.settingSet)
 }
@@ -862,4 +863,23 @@ func (s *Server) settingSet(w http.ResponseWriter, r *http.Request) {
 func atoi32(s string) (int, error) {
 	n, err := strconv.ParseInt(s, 10, 32)
 	return int(n), err
+}
+
+// tokenShow shows the join text of a token whose value is on this device (as admin token show): for example the
+// token of an MCP proposal that another admin approved. The value is a secret: the page is the result page.
+func (s *Server) tokenShow(w http.ResponseWriter, r *http.Request) {
+	const back = "/profiles"
+	id := strings.TrimSpace(r.PostFormValue("token"))
+	if id == "" {
+		fail(w, r, back, "Show a token: the ID of the token; nothing shown.")
+		return
+	}
+	var text string
+	if err := s.do(r, func(ctx context.Context) (err error) { text, err = s.b.JoinTextFor(ctx, id); return err }); err != nil {
+		fail(w, r, back, "Show the token "+id+": "+errText(err))
+		return
+	}
+	res := result{notice: "The join token " + id + " (its value is on this device).", joinText: text}
+	rid := s.addReview(&review{title: "The join token " + id, back: back, done: &res})
+	http.Redirect(w, r, "/review/"+rid, http.StatusSeeOther)
 }

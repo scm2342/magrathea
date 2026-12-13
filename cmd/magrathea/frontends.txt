@@ -229,7 +229,7 @@ admin idp show	partial: the limits of liveness and SCIM are not shown	gap	list_i
 # Admin: invitations and tokens
 admin invite	Invitations: Make the invitation, Valid for	partial: -idp -valid (key i)	gap
 admin token create	Profiles and tokens: Add a device	partial: -profile -user -mode -uses -valid -ip4 -replace (key a: the own user, one use, 24 h)	partial: -ip4 (propose_join_token; -replace is a guard rail of plan 55 §3; the token value is a secret)
-admin token show	partial: only after the approval of the proposal in the web GUI	partial: only after the approval of the proposal in the TUI	no: a secret (plan 22)
+admin token show	Profiles and tokens: Show a join token	partial: only after the approval of the proposal in the TUI	no: a secret (plan 22)
 
 # Admin: server nodes and the root
 admin node add	Advanced: Server nodes (with an offline root: the command)	gap	no: guard rail of MCP (plan 55 §3)

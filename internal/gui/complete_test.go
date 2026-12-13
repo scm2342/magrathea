@@ -294,3 +294,24 @@ func TestRevokeLocal(t *testing.T) {
 		t.Fatalf("revoke-local: %s %q", w.Header().Get("Location"), e.f.calls)
 	}
 }
+
+// TestTokenShow (plan 55 §6): the join text of a token whose value is on this device (token show), for example of
+// an MCP proposal that another admin approved.
+func TestTokenShow(t *testing.T) {
+	e := newEnv(t)
+	e.login()
+	e.f.session = true
+	if body := e.req("GET", "/profiles", nil, nil).Body.String(); !strings.Contains(body, `action="/tokens/show"`) {
+		t.Fatal("no form token show")
+	}
+	if w := e.req("POST", "/tokens/show", url.Values{"token": {"tok_other"}}, nil); !strings.Contains(w.Header().Get("Location"), "error") {
+		t.Fatalf("an unknown token: %s", w.Header().Get("Location"))
+	}
+	loc := e.req("POST", "/tokens/show", url.Values{"token": {" tok_mcp "}}, nil).Header().Get("Location")
+	if !strings.HasPrefix(loc, "/review/") {
+		t.Fatalf("token show: %s", loc)
+	}
+	if body := e.req("GET", loc, nil, nil).Body.String(); !strings.Contains(body, "MGT1:secret-of-tok_mcp") {
+		t.Fatalf("no join text:\n%s", body)
+	}
+}

@@ -113,6 +113,8 @@ type Backend interface {
 	// JoinTexts returns the join texts of the tokens of the change set whose values are on this device (an MCP
 	// proposal of this user, plans/22).
 	JoinTexts(ctx context.Context, d *admin.Decoded) map[string]string
+	// JoinTextFor is the join text of a token whose value is on this device (token show; plan 55 §6).
+	JoinTextFor(ctx context.Context, tokenID string) (string, error)
 
 	// The daily admin pages (0.16, plans/29, question 157).
 	NewID(prefix string) (string, error)
