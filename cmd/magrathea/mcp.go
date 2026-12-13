@@ -42,7 +42,8 @@ func mcpMain(fs *flag.FlagSet, x cmdIO) func() int {
 		}
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
-		s := magmcp.NewServer(c, magmcp.Options{Version: Version, Local: *local, Show: shown})
+		s := magmcp.NewServer(c, magmcp.Options{Version: Version, Local: *local, Show: shown,
+			RulesTest: identityRulesTest}) // plan 55 §7: the CEL of this binary
 		if err := s.Run(ctx, &mcp.StdioTransport{}); err != nil && ctx.Err() == nil {
 			fmt.Fprintf(stderr, "magrathea mcp: %v\n", err)
 			return 1

@@ -82,6 +82,7 @@ type Backend interface {
 	Names(ctx context.Context) admin.Names
 	OwnDocuments(ctx context.Context) ([]*apiv1.WaitingDocument, error)
 	OwnCredentials(ctx context.Context) ([]*apiv1.OwnCredential, error)
+	backendB // plan 55 step d: the IdPs, the edge and the access requests, the nodes, the features
 }
 
 // Options configure the server.
@@ -90,6 +91,8 @@ type Options struct {
 	Local   bool            // `magrathea mcp --local`: only the state of the own device (question 92)
 	Show    map[string]bool // fields that the session shows (plans/22): "names" (display names of users)
 	Now     func() time.Time
+	// RulesTest is idp rules test of the binary (CEL; plan 55 §7). nil: no tool test_identity_rules.
+	RulesTest func(rules, idp string, claims map[string]any, login string) (string, error)
 }
 
 // untrusted is the note of each tool with values that users or devices set (ADR-0014, plans/11).
@@ -227,6 +230,7 @@ func NewServer(b Backend, o Options) *mcp.Server {
 		" default-on or required; the offered exit nodes). Risk high."+proposeNote, false, t.proposeExitOffer)
 	addDebug(s, t)
 	addAreaA(s, t)
+	addAreaB(s, t)
 	return s
 }
 
