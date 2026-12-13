@@ -363,3 +363,8 @@ func KillSwitchText(on bool, firewallMode string) string {
 	}
 	return "kill switch on"
 }
+
+// HostRulesStayText is the notice of all frontends when "Forget network" could not remove the rules of the host
+// (S-283): magrathea nebula did not run.
+const HostRulesStayText = "The kill switch and the rules of the full tunnel stay (Nebula did not run): run " +
+	"\"sudo magrathea gateway release\", or restart the computer."

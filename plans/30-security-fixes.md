@@ -2057,10 +2057,14 @@ S-205, S-273 (E-07).
   one admin (applied today).
   Done: `enableWithRole` makes the enable of a user with a role high, with the gate `check/fixes-0.43`; the risk
   table of `doc/admin/changes.md`; `TestS282EnableUserWithRole`.
-- [ ] S-283 (medium, P-A, A4): "Forget network" while Nebula does not run (after a disconnect, a stopped unit) leaves
+- [x] S-283 (medium, P-A, A4): "Forget network" while Nebula does not run (after a disconnect, a stopped unit) leaves
   the kill switch, the rules of the full tunnel and the forwarding: no keeper runs, the agent waits 15 s and logs a
-  warning. Fix: the agent releases the host state itself when no keeper confirms. Tests: a forget with a status file
+  warning. Fix: the agent releases the host state itself when no keeper confirms, or reports it. Tests: a forget with a status file
   that no keeper removes (no release today).
+  Done: the agent can not release the rules itself (no `CAP_NET_ADMIN`; a root unit for it is a larger change), so
+  the forget reports them: `ForgetResponse.host_rules_stay`, and the CLI, the web GUI and the TUI show
+  `gateway.HostRulesStayText` ("run sudo magrathea gateway release, or restart"); `doc/user/daily-use.md`,
+  `doc/admin/routing.md`; `TestS283ForgetWithoutKeeper`. Backlog: the release by a root unit that the agent starts.
 - [ ] S-284 (medium, P-OPS, A4): the removal of the NixOS module leaves the kill switch and the rules of the full
   tunnel, and the binary is gone after the switch. Fix: the documented order (`sudo magrathea gateway release` after
   the stop of Nebula, before the removal) in `doc/installation.md` and `doc/admin/routing.md`. Tests: none (docs).

@@ -2197,12 +2197,15 @@ func (x *ForgetRequest) GetLocalOnly() bool {
 }
 
 type ForgetResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Revoked       bool                   `protobuf:"varint,1,opt,name=revoked,proto3" json:"revoked,omitempty"`                  // a node revoked the device (or it was revoked before)
-	Deleted       bool                   `protobuf:"varint,2,opt,name=deleted,proto3" json:"deleted,omitempty"`                  // the agent deleted its state (the mode "not joined")
-	Error         string                 `protobuf:"bytes,3,opt,name=error,proto3" json:"error,omitempty"`                       // why the revocation was not sent (when revoked is false)
-	Statement     string                 `protobuf:"bytes,4,opt,name=statement,proto3" json:"statement,omitempty"`               // the signed self-revocation as text (MGL1:...): an admin can send it later
-	JoinFile      string                 `protobuf:"bytes,5,opt,name=join_file,json=joinFile,proto3" json:"join_file,omitempty"` // a join file of the declarative join that root must delete (P-07)
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	Revoked   bool                   `protobuf:"varint,1,opt,name=revoked,proto3" json:"revoked,omitempty"`                  // a node revoked the device (or it was revoked before)
+	Deleted   bool                   `protobuf:"varint,2,opt,name=deleted,proto3" json:"deleted,omitempty"`                  // the agent deleted its state (the mode "not joined")
+	Error     string                 `protobuf:"bytes,3,opt,name=error,proto3" json:"error,omitempty"`                       // why the revocation was not sent (when revoked is false)
+	Statement string                 `protobuf:"bytes,4,opt,name=statement,proto3" json:"statement,omitempty"`               // the signed self-revocation as text (MGL1:...): an admin can send it later
+	JoinFile  string                 `protobuf:"bytes,5,opt,name=join_file,json=joinFile,proto3" json:"join_file,omitempty"` // a join file of the declarative join that root must delete (P-07)
+	// S-283: magrathea nebula did not run and did not remove the rules of the host (the kill switch, the full tunnel,
+	// the forwarding): root runs `magrathea gateway release`, or a restart removes them.
+	HostRulesStay bool `protobuf:"varint,6,opt,name=host_rules_stay,json=hostRulesStay,proto3" json:"host_rules_stay,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2270,6 +2273,13 @@ func (x *ForgetResponse) GetJoinFile() string {
 		return x.JoinFile
 	}
 	return ""
+}
+
+func (x *ForgetResponse) GetHostRulesStay() bool {
+	if x != nil {
+		return x.HostRulesStay
+	}
+	return false
 }
 
 type WatchStatusRequest struct {
@@ -3814,13 +3824,14 @@ const file_magrathea_local_v1_local_proto_rawDesc = "" +
 	"\rForgetRequest\x12!\n" +
 	"\fnetwork_name\x18\x01 \x01(\tR\vnetworkName\x12\x1d\n" +
 	"\n" +
-	"local_only\x18\x02 \x01(\bR\tlocalOnly\"\x95\x01\n" +
+	"local_only\x18\x02 \x01(\bR\tlocalOnly\"\xbd\x01\n" +
 	"\x0eForgetResponse\x12\x18\n" +
 	"\arevoked\x18\x01 \x01(\bR\arevoked\x12\x18\n" +
 	"\adeleted\x18\x02 \x01(\bR\adeleted\x12\x14\n" +
 	"\x05error\x18\x03 \x01(\tR\x05error\x12\x1c\n" +
 	"\tstatement\x18\x04 \x01(\tR\tstatement\x12\x1b\n" +
-	"\tjoin_file\x18\x05 \x01(\tR\bjoinFile\"L\n" +
+	"\tjoin_file\x18\x05 \x01(\tR\bjoinFile\x12&\n" +
+	"\x0fhost_rules_stay\x18\x06 \x01(\bR\rhostRulesStay\"L\n" +
 	"\x12WatchStatusRequest\x12\x1d\n" +
 	"\n" +
 	"known_hash\x18\x01 \x01(\tR\tknownHash\x12\x17\n" +

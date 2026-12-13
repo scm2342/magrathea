@@ -182,13 +182,13 @@ func TestForgetStopFails(t *testing.T) {
 	if err := os.WriteFile(a.path("agent.json"), []byte("{}"), 0o640); err != nil {
 		t.Fatal(err)
 	}
-	if err := a.deleteNetwork(context.Background(), false); err == nil {
+	if _, err := a.deleteNetwork(context.Background(), false); err == nil {
 		t.Error("a local forget with a failed stop deleted the state")
 	}
 	if _, err := os.Stat(a.path("agent.json")); err != nil {
 		t.Fatalf("the state after a failed local forget: %v", err)
 	}
-	if err := a.deleteNetwork(context.Background(), true); err != nil {
+	if _, err := a.deleteNetwork(context.Background(), true); err != nil {
 		t.Fatalf("a revoked device with a failed stop: %v", err)
 	}
 	if _, err := os.Stat(a.path("agent.json")); !errors.Is(err, os.ErrNotExist) {
@@ -338,10 +338,41 @@ func TestS264ForgetReleasesHost(t *testing.T) {
 			time.Sleep(10 * time.Millisecond)
 		}
 	}()
-	if err := a.deleteNetwork(context.Background(), false); err != nil {
+	if _, err := a.deleteNetwork(context.Background(), false); err != nil {
 		t.Fatal(err)
 	}
 	if !sw.routingGone || !sw.statusGone {
 		t.Errorf("at the stop of Nebula: routing file gone %v, status file gone %v", sw.routingGone, sw.statusGone)
+	}
+}
+
+// TestS283ForgetWithoutKeeper (SR-2026-12-13): "Forget network" while magrathea nebula does not run (a disconnect, a
+// stopped unit): no keeper removes the kill switch and the rules of the full tunnel. The forget completes and reports
+// that the rules of the host stay (before the fix only a line in the log of the agent said it).
+func TestS283ForgetWithoutKeeper(t *testing.T) {
+	defer func(w time.Duration) { releaseWait = w }(releaseWait)
+	releaseWait = 100 * time.Millisecond
+	sw := &stopCheck{}
+	a := switchAgent(t, sw)
+	gen := a.path("gen-1")
+	if err := os.MkdirAll(gen, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("gen-1", a.path("current")); err != nil {
+		t.Fatal(err)
+	}
+	sw.routing = filepath.Join(gen, gateway.FileName)
+	sw.status = filepath.Join(filepath.Dir(a.opt.NebulaSocket), gateway.StatusFile)
+	for _, f := range []string{sw.routing, sw.status} {
+		if err := os.WriteFile(f, []byte("{}"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	stay, err := a.deleteNetwork(context.Background(), false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !stay {
+		t.Error("the forget does not report that the rules of the host stay")
 	}
 }

@@ -494,6 +494,9 @@ func (s *Server) forgetPost(w http.ResponseWriter, r *http.Request) {
 		if j := res.GetJoinFile(); j != "" {
 			msg += " Root must delete the join file " + j + "."
 		}
+		if res.GetHostRulesStay() {
+			msg += " " + gateway.HostRulesStayText
+		}
 		redirect(w, r, "/device", msg)
 	}
 }

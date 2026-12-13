@@ -316,6 +316,9 @@ message ForgetResponse {
   string error = 3; // why the revocation was not sent (when revoked is false)
   string statement = 4; // the signed self-revocation as text (MGL1:...): an admin can send it later
   string join_file = 5; // a join file of the declarative join that root must delete (P-07)
+  // S-283: magrathea nebula did not run and did not remove the rules of the host (the kill switch, the full tunnel,
+  // the forwarding): root runs `magrathea gateway release`, or a restart removes them.
+  bool host_rules_stay = 6;
 }
 
 message WatchStatusRequest {

@@ -11,10 +11,12 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"github.com/scm2342/magrathea/internal/devclient"
 	"os"
 	"strings"
 	"time"
+
+	"github.com/scm2342/magrathea/internal/devclient"
+	"github.com/scm2342/magrathea/internal/gateway"
 
 	"golang.org/x/term"
 )
@@ -97,6 +99,9 @@ func forgetMain(fs *flag.FlagSet, x cmdIO) func() int {
 		if j := res.GetJoinFile(); j != "" {
 			fmt.Fprintf(x.stdout, "The join file %s stays; root must delete it (the marker \"forgotten\" stops its join "+
 				"until a new join).\n", j)
+		}
+		if res.GetHostRulesStay() {
+			fmt.Fprintln(x.stdout, gateway.HostRulesStayText)
 		}
 		return 0
 	}

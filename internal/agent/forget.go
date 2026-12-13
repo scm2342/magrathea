@@ -142,10 +142,11 @@ func (a *Agent) Forget(ctx context.Context, network string, localOnly bool, osUs
 		res.Revoked = true
 		a.log.Info("forget: the device left its network", "device", a.state.DeviceID, "by", osUser)
 	}
-	if err := a.deleteNetwork(ctx, res.GetRevoked()); err != nil {
+	stay, err := a.deleteNetwork(ctx, res.GetRevoked())
+	if err != nil {
 		return nil, err
 	}
-	res.Deleted = true
+	res.Deleted, res.HostRulesStay = true, stay
 	if a.opt.JoinFile != "" {
 		if _, err := os.Stat(a.opt.JoinFile); err == nil {
 			res.JoinFile = a.opt.JoinFile
@@ -158,18 +159,20 @@ func (a *Agent) Forget(ctx context.Context, network string, localOnly bool, osUs
 
 // deleteNetwork stops the loop and Nebula, writes the marker and deletes the files of the network. revoked: a node
 // took the self-revocation; then a failed stop of Nebula does not keep the state (S-77: the device is revoked, and
-// its certificates are on the blocklist); else the state stays when Nebula does not stop.
-func (a *Agent) deleteNetwork(ctx context.Context, revoked bool) error {
+// its certificates are on the blocklist); else the state stays when Nebula does not stop. stay: the rules of the host
+// stay, because no keeper removed them (S-283).
+func (a *Agent) deleteNetwork(ctx context.Context, revoked bool) (stay bool, err error) {
 	a.forgetting.Store(true)
 	a.silence()
 	// S-79: the marker first: an interrupted forget completes at the next start of the agent (completeForget).
 	if err := generation.WriteFileAtomic(a.path(forgottenFile),
 		[]byte(strconv.FormatInt(a.opt.Now().UnixMilli(), 10)+"\n"), 0o640); err != nil {
 		a.forgetting.Store(false)
-		return err
+		return false, err
 	}
 	if sw := a.opt.Switcher; sw != nil {
-		restore := a.releaseHost(ctx)
+		var restore func()
+		restore, stay = a.releaseHost(ctx)
 		sctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 30*time.Second)
 		err := sw.StopNebula(sctx)
 		cancel()
@@ -179,13 +182,13 @@ func (a *Agent) deleteNetwork(ctx context.Context, revoked bool) error {
 			_ = os.Remove(a.path(forgottenFile))
 			a.forgetting.Store(false)
 			a.wake()
-			return connect.NewError(connect.CodeUnavailable, fmt.Errorf("agent: Nebula did not stop: %w", err))
+			return false, connect.NewError(connect.CodeUnavailable, fmt.Errorf("agent: Nebula did not stop: %w", err))
 		case err != nil:
 			a.log.Warn("forget: Nebula did not stop; the state is deleted anyway (the device is revoked)", "error", err)
 		}
 	}
 	if err := a.removeNetworkFiles(); err != nil {
-		return err
+		return stay, err
 	}
 	// The systemd installation: the path unit of Nebula waits again for the configuration of a new join.
 	if w, ok := a.opt.Switcher.(interface{ StartWatch(context.Context) error }); ok {
@@ -193,7 +196,7 @@ func (a *Agent) deleteNetwork(ctx context.Context, revoked bool) error {
 			a.log.Warn("forget: the path unit of Nebula did not start", "error", err)
 		}
 	}
-	return nil
+	return stay, nil
 }
 
 // releaseWait is the longest wait for the keeper of magrathea nebula after the routing file goes (it steps each 10 s).
@@ -202,16 +205,17 @@ var releaseWait = 15 * time.Second
 // releaseHost removes the routing file of the current generation and waits until the keeper of magrathea nebula
 // removed its status file: then it removed the kill switch, the rules of the full tunnel and the forwarding of
 // Magrathea (S-264, SR-2026-12-12; else they stay after Nebula stops, until a reboot). It returns the function that
-// writes the routing file back (the forget did not complete).
-func (a *Agent) releaseHost(ctx context.Context) (restore func()) {
+// writes the routing file back (the forget did not complete), and stay: no keeper confirmed the removal (S-283, the
+// frontends tell the user).
+func (a *Agent) releaseHost(ctx context.Context) (restore func(), stay bool) {
 	path := a.path("current", gateway.FileName)
 	raw, err := os.ReadFile(path)
 	if err != nil {
-		return func() {}
+		return func() {}, false
 	}
 	if err := os.Remove(path); err != nil {
 		a.log.Warn("forget: the routing file not removed; the rules of the host can stay", "error", err)
-		return func() {}
+		return func() {}, true
 	}
 	restore = func() {
 		if err := generation.WriteFileAtomic(path, raw, 0o644); err != nil {
@@ -222,12 +226,12 @@ func (a *Agent) releaseHost(ctx context.Context) (restore func()) {
 	deadline := time.Now().Add(releaseWait)
 	for {
 		if _, err := os.Stat(status); errors.Is(err, os.ErrNotExist) {
-			return restore
+			return restore, false
 		}
 		if time.Now().After(deadline) || ctx.Err() != nil {
 			a.log.Warn("forget: magrathea nebula did not confirm the removal of the rules of the host (the kill switch, " +
-				"the full tunnel); a reboot removes them")
-			return restore
+				"the full tunnel); root runs magrathea gateway release, or a reboot removes them")
+			return restore, true
 		}
 		time.Sleep(100 * time.Millisecond)
 	}

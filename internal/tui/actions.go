@@ -15,6 +15,7 @@ import (
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/admin"
+	"github.com/scm2342/magrathea/internal/gateway"
 	"github.com/scm2342/magrathea/internal/statemodel"
 )
 
@@ -659,6 +660,9 @@ func (m *model) forgot(msg forgotMsg) (tea.Model, tea.Cmd) {
 	}
 	if j := res.GetJoinFile(); j != "" {
 		m.notice += " Root must delete the join file " + j + "."
+	}
+	if res.GetHostRulesStay() {
+		m.notice += " " + gateway.HostRulesStayText
 	}
 	return m, m.refresh()
 }
