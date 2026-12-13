@@ -49,7 +49,13 @@ offline root. Plan 22 (approve, reject, secrets, debug on) and plan 11 stay. The
   `node add`, `node promote|demote|remove`, `node rotate-ca`, `node rotate-keys`, `node credentials`,
   `node credential-roles`, `node recommendation apply`.
 - `token create -replace` (it moves the identity of a device to a new key).
-- `device revoke -local` (not a change set: the node applies it without a quorum).
+- `device revoke -local` (not a change set: the node applies it without a quorum). The same for `device left` (the
+  signed statement of a device; decided by the agent in step d, 2026-12-13).
+- Decided by the agent in step d (2026-12-13): `unmanaged issue` (a person gives the certificate and the
+  configuration to the device) and `config withdraw` (only a proposer withdraws; a user rejects the own proposal,
+  and MCP does not reject) have no tool; a debug grant of `propose_document_put` never permits MCP sessions (plan 11).
+- MCP checks each operation of each proposal against this list, also the operations that a rollback or a rebase
+  copies (a fix of step d).
 - Unchanged from earlier plans: approve and reject a change set (plan 22, plan 11); a debug session on and the debug
   mode on (plan 11); the secrets (token values, the secret files of `idp put`, a new SCIM token, `webhook set`,
   `proposer create`, `unmanaged add -make-key`; plan 22); the acceptance of a document and the confirmation of an

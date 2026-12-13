@@ -25,17 +25,45 @@ Example configuration of an MCP client:
   read tools: `list_profiles`, `get_rollout`, `list_idps`, `list_idp_groups`, `get_scim_state`, `list_edges`,
   `list_access_requests`, `get_webhook`, `backup_status` (the targets of the automatic backups, never a secret),
   `approvals_status` (the approval requirements of each risk class, and a lowering that waits), `get_revision`,
-  `list_own_documents` and `list_own_credentials`.
+  `get_change_set` (a change set with its origin, its operations and its approvals), `list_proposers`,
+  `consent_export` (as JSON or CSV), `get_invitation` (the invitation link of the edge or the join descriptor of an
+  IdP: no token), `get_idp_descriptor`, `list_own_documents` and `list_own_credentials`. `tail_logs` has the filter
+  `component`; `consent_list_documents` shows the retired documents with `retired`; `consent_status` shows an older
+  version with `version`.
 - Analyze tools: `explain_reachability` ("can laptop reach db on tcp/22?": the Nebula rules and the policy lines
   that permit it, or the reason why not), `preview_policy` (the effects and the risk class of a policy draft;
-  nothing changes) and `plan_config` (what a network document changes, with the review; nothing changes).
-- Propose tools: `propose_policy`, `propose_device_groups`, `propose_device_approve`, `propose_device_confirm`
-  (an idle service device), `propose_device_revoke`, `propose_device_rename`, `propose_dns_record_add`,
-  `propose_dns_record_remove`, `propose_route`, `propose_route_remove`, `propose_exit_node`, `propose_exit_offer`,
-  `propose_setting`, `propose_group_users`, `propose_node_groups`, `propose_node_strict_outbound`, and
-  `propose_join_token`. `propose_device_approve` is refused when the network requires the attestation
-  `device-approval` (refer to [Documents](consent.md#break-glass-and-device-approvals)): a person compares the
-  verification code and approves the device.
+  nothing changes), `plan_config` (what a network document changes, with the review; nothing changes) and
+  `test_identity_rules` (the result of the identity rules, or of a draft, for the claims of a login).
+- Propose tools: one tool for each change of the CLI, except the changes of the next section. By area:
+  - devices: `propose_device_approve`, `propose_device_confirm` (an idle service device), `propose_device_revoke`,
+    `propose_device_rename`, `propose_device_groups`, `propose_device_suspend`, `propose_device_activate`,
+    `propose_device_confirm_oidc`, `propose_device_idle`, `propose_idle_defaults`, `propose_device_presence`,
+    `propose_device_settings`, and `propose_join_token` (also with `ip4`, more uses, and the validity of the CLI);
+  - users, groups and profiles: `propose_user_create` (without a role), `propose_user_disable`,
+    `propose_user_enable`, `propose_user_remove`, `propose_user_idp`, `propose_user_remove_credentials`,
+    `propose_user_idle`, `propose_group_create`, `propose_group_users`, `propose_group_idp`, `propose_profile_put`,
+    `propose_profile_idle`;
+  - identity providers, the edge and access requests: `propose_idp_put` (without client secrets),
+    `propose_idp_remove`, `propose_idp_scim_token_remove`, `propose_idp_scim_hold`, `propose_idp_local_credentials`,
+    `propose_idp_membership`, `propose_edge_attach`, `propose_edge_detach`, `propose_access_requests`,
+    `propose_access_approve` (a new user without a role), `propose_access_deny`;
+  - server nodes and features: `propose_node_groups`, `propose_node_strict_outbound`, `propose_node_relay`,
+    `propose_node_routing`, `propose_node_settings`, `propose_feature_settings`, `propose_feature_hold`,
+    `propose_feature_enable`;
+  - policy and routing: `propose_policy` (with `now`: without the canary phase), `propose_rollout_continue`,
+    `propose_dns_record_add`, `propose_dns_record_remove`, `propose_route`, `propose_route_remove`,
+    `propose_exit_node`, `propose_exit_node_remove`, `propose_exit_offer` (with `priority`), `propose_setting`,
+    `propose_path_reports`, `propose_unmanaged_gate`, `propose_unmanaged_add` (with the public key),
+    `propose_unmanaged_renew`;
+  - changes and configuration: `propose_change_rebase`, `propose_change_rollback`, `propose_config_manage`,
+    `propose_config_unmanage`, `propose_proposer_revoke`, `propose_audit_retention`, `propose_webhook_remove`;
+  - the debug mode (only off): `propose_debug_session_off`, `propose_debug_allowed_off`;
+  - documents: `propose_document_put` (a debug grant never permits MCP sessions), `propose_document_require`,
+    `propose_document_retire`, `propose_document_enforce`.
+
+  `propose_device_approve` is refused when the network requires the attestation `device-approval` (refer to
+  [Documents](consent.md#break-glass-and-device-approvals)): a person compares the verification code and approves
+  the device.
 - Debug tools (refer to [The debug mode](debug.md)): `debug_list_clients`, `debug_get_state`,
   `debug_get_network`, `debug_get_logs`, `debug_get_metrics` and `debug_compare_with_expected` (the configuration
   that the device reports against the configuration that the server node compiled for it). They need the role
@@ -57,12 +85,15 @@ GUI:
   rotate-ca`, `admin node rotate-keys`, `admin node credentials`, `admin node credential-roles`, `admin node
   recommendation apply`;
 - `admin token create -replace` (it moves the identity of a device to a new key);
-- `admin device revoke -local` (the server node applies it at once, without a quorum);
+- `admin device revoke -local` and `admin device left` (the server node applies them at once, without a change set);
 - the approval and the rejection of a change set;
+- a rollback or a rebase whose operations have one of these changes: MCP checks each operation of each proposal.
 - a debug session on and the debug mode on (`admin debug session on`, `admin debug allowed on`; MCP can turn them
   off);
 - the secrets: the value of a join token, a client secret of `admin idp put`, a new SCIM token, `admin webhook set`,
-  `admin proposer create`, `admin unmanaged add -make-key`;
+  `admin proposer create`, `admin unmanaged add -make-key`, the key of `admin unmanaged renew -key`;
+- `admin unmanaged issue` (it gives the certificate and the configuration to the device: a person does it) and
+  `config withdraw` (only a proposer withdraws; you reject your own proposal);
 - the acceptance of a document and the confirmation of an access review: a person does them;
 - the writes of backups, and `config propose` (a proposal of a network document);
 - the local functions of a device: connect, disconnect, the exit node, the settings, the tunnels, "Forget network"
@@ -106,5 +137,5 @@ where it comes from (`mcp: <client name>`, a name that the client sets). The rul
 - Secrets never go through MCP: keys, the values of join tokens, the client secrets of IdPs, the SCIM tokens, and the
   URL and the secret of the webhook (`get_webhook` only tells whether one is set: a URL can contain a token).
 
-The VM test `mcp` covers the read, analyze and propose tools, the join token and `-local`; the work with a real AI
-tool is not tested.
+The VM test `mcp` covers some read, analyze and propose tools, the join token and `-local`; the other tools have
+unit tests. The work with a real AI tool is not tested.

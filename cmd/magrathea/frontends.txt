@@ -79,32 +79,32 @@ whoami	Header: the session chip	Header bar	whoami
 # Change sets
 change approve	Changes: Approve (with -root-key: the CLI, plan 55 §1)	Changes: a	no: MCP approves no change set (plan 22)
 change list	Changes: Revisions, Number of revisions	Commands (:)	list_revisions, list_proposals
-change rebase	Changes: Rebase	Commands (:)	gap
+change rebase	Changes: Rebase	Commands (:)	propose_change_rebase
 change reject	Changes: Reject	Changes: x	no: MCP rejects no change set (plan 22)
-change rollback	Changes: Rollback	Commands (:)	gap
-change show	Changes: the detail page	Commands (:)	partial: the operations and the origin of a change set (get_revision, list_proposals)
+change rollback	Changes: Rollback	Commands (:)	propose_change_rollback
+change show	Changes: the detail page	Commands (:)	get_change_set
 
 # The network configuration
 config export	Configuration: Download	Commands (:)	export_config
-config manage	Configuration: Review	Commands (:)	gap
+config manage	Configuration: Review	Commands (:)	propose_config_manage
 config plan	Configuration: Plan	Commands (:)	plan_config
 config propose	Configuration: Plan, Propose	Commands (:)	no: config propose (plan 43 §9)
 config status	Configuration	Commands (:)	config_status
-config unmanage	Configuration: Review	Commands (:)	gap
-config withdraw	Changes: Reject (an own change set)	Commands (:)	gap
+config unmanage	Configuration: Review	Commands (:)	propose_config_unmanage
+config withdraw	Changes: Reject (an own change set)	Commands (:)	no: only a proposer (a CI job) withdraws; a user rejects the own proposal, and MCP does not reject (plan 22)
 
 # The monitor
-monitor logs	Monitor: Show the logs (the live view for -follow)	Commands (:)	partial: -component (tail_logs)
+monitor logs	Monitor: Show the logs (the live view for -follow)	Commands (:)	tail_logs
 monitor serve	no: a command of the host (the Prometheus endpoint)	no: a command of the host (the Prometheus endpoint)	no: a command of the host (the Prometheus endpoint)
 monitor top	Monitor: Server nodes, Live view	Commands (:)	list_server_nodes, get_metrics
 monitor traces	Monitor: Show the traces (the live view for -follow)	Commands (:)	get_traces
 
 # Admin: access requests
-admin access approve	Devices: Access requests, Approve	Commands (:)	gap
-admin access deny	Devices: access requests, Deny	Commands (:)	gap
+admin access approve	Devices: Access requests, Approve	Commands (:)	propose_access_approve (a role of a new user is a guard rail, plan 55 §3)
+admin access deny	Devices: access requests, Deny	Commands (:)	propose_access_deny
 admin access list	Devices: access requests	Commands (:)	list_access_requests
-admin access off	Devices: access requests	Commands (:)	gap
-admin access on	Devices: access requests	Commands (:)	gap
+admin access off	Devices: access requests	Commands (:)	propose_access_requests
+admin access on	Devices: access requests	Commands (:)	propose_access_requests
 
 # Admin: approval requirements
 admin approvals cancel	Advanced: Approvals	Commands (:)	no: guard rail of MCP (plan 55 §3)
@@ -116,7 +116,7 @@ admin approvals show	Advanced: Approvals	Features: APPROVALS	approvals_status
 
 # Admin: audit
 admin audit list	Audit: Span	Commands (:)	list_audit_events
-admin audit retention	Audit: Retention	Commands (:)	gap
+admin audit retention	Audit: Retention	Commands (:)	propose_audit_retention
 
 # Admin: authentication
 admin auth methods password	Advanced: Authentication	Commands (:)	no: guard rail of MCP (plan 55 §3)
@@ -141,42 +141,42 @@ admin backup target remove	Advanced: Backup	Commands (:)	no: the writes of backu
 admin backup target set	Advanced: Backup	Commands (:)	no: a secret (plan 22) and the writes of backups (plan 44)
 
 # Admin: documents and consent
-admin consent export	Documents: a document, Export the signed records (JSON), Export as CSV	Commands (:)	gap
-admin consent list	Documents	Commands (:)	partial: -retired (consent_list_documents)
-admin consent show	Documents: a document, Version	Commands (:)	partial: -version (consent_status)
-admin document enforce	Documents: Enforce	Commands (:)	gap
-admin document put	Documents: Publish a document (all types, the limits of a debug grant)	Commands (:)	gap
-admin document require	Documents: Required (with the grace period)	Commands (:)	gap
-admin document retire	Documents: Retire	Commands (:)	gap
+admin consent export	Documents: a document, Export the signed records (JSON), Export as CSV	Commands (:)	consent_export
+admin consent list	Documents	Commands (:)	consent_list_documents
+admin consent show	Documents: a document, Version	Commands (:)	consent_status
+admin document enforce	Documents: Enforce	Commands (:)	propose_document_enforce
+admin document put	Documents: Publish a document (all types, the limits of a debug grant)	Commands (:)	propose_document_put (a debug grant without -mcp: the guard rails of MCP, plan 11)
+admin document require	Documents: Required (with the grace period)	Commands (:)	propose_document_require
+admin document retire	Documents: Retire	Commands (:)	propose_document_retire
 admin review confirm	Documents: the access review, Confirm	Commands (:)	no: the confirmation of an access review (plan 47)
 admin review show	Documents: the access review	Commands (:)	consent_status, list_users (the role states)
 
 # Admin: debug
-admin debug allowed off	Debug: settings	Commands (:)	gap
+admin debug allowed off	Debug: settings	Commands (:)	propose_debug_allowed_off
 admin debug allowed on	Debug: settings	Commands (:)	no: the debug mode on (plan 11)
 admin debug list	Debug	Commands (:)	debug_list_clients
 admin debug logs	Debug: Query, Wait	Commands (:)	debug_get_logs
 admin debug metrics	Debug: Query, Wait	Commands (:)	debug_get_metrics
 admin debug network	Debug: Query, Wait	Commands (:)	debug_get_network
-admin debug session	Debug: settings	Commands (:)	partial: off is missing (plan 55 §7); on is the debug mode on (plan 11)
+admin debug session	Debug: settings	Commands (:)	no: a debug session on stays refused (plan 11); off: propose_debug_session_off
 admin debug state	Debug: Query, Wait	Commands (:)	debug_get_state, debug_compare_with_expected
 
 # Admin: devices
-admin device activate	Devices: Activate	Commands (:)	gap
+admin device activate	Devices: Activate	Commands (:)	propose_device_activate
 admin device approve	Devices: Approve (with the code)	Devices: a (asks for the code)	propose_device_approve (refused when the device-approval attestation is required, plan 55 §5)
 admin device confirm-idle	Devices: Confirm	Devices: c	propose_device_confirm
-admin device confirm-oidc	Devices: Confirm OIDC	Commands (:)	gap
+admin device confirm-oidc	Devices: Confirm OIDC	Commands (:)	propose_device_confirm_oidc
 admin device groups	Devices: Groups	Commands (:)	propose_device_groups
-admin device idle	Devices: the limits form	Commands (:)	gap
-admin device idle-defaults	Advanced: Idle devices	Commands (:)	gap
-admin device left	Devices: the left form	Commands (:)	gap
+admin device idle	Devices: the limits form	Commands (:)	propose_device_idle
+admin device idle-defaults	Advanced: Idle devices	Commands (:)	propose_idle_defaults
+admin device left	Devices: the left form	Commands (:)	no: the signed statement of a device applies without a change set (as device revoke -local, plan 55 §3)
 admin device list	Devices (the state filter)	Devices tab (s: the state filter)	list_devices
-admin device presence off	Advanced: Cluster	Commands (:)	gap
-admin device presence on	Advanced: Cluster	Commands (:)	gap
+admin device presence off	Advanced: Cluster	Commands (:)	propose_device_presence
+admin device presence on	Advanced: Cluster	Commands (:)	propose_device_presence
 admin device rename	Devices: Rename	Devices: n	propose_device_rename
 admin device revoke	Devices: Actions, Revoke; Revoke on this node (without quorum)	Commands (:)	propose_device_revoke (-local: guard rail of MCP, plan 55 §3)
-admin device settings	Advanced: New devices	Commands (:)	gap
-admin device suspend	Devices: Suspend	Commands (:)	gap
+admin device settings	Advanced: New devices	Commands (:)	propose_device_settings
+admin device suspend	Devices: Suspend	Commands (:)	propose_device_suspend
 
 # Admin: DNS
 admin dns record add	DNS: Add	Commands (:)	propose_dns_record_add
@@ -184,51 +184,51 @@ admin dns record list	DNS	Commands (:)	list_dns_records
 admin dns record remove	DNS: Remove	Commands (:)	propose_dns_record_remove
 
 # Admin: the edge
-admin edge attach	Advanced: The edge	Commands (:)	gap
-admin edge detach	Advanced: The edge	Commands (:)	gap
+admin edge attach	Advanced: The edge	Commands (:)	propose_edge_attach
+admin edge detach	Advanced: The edge	Commands (:)	propose_edge_detach
 admin edge list	Advanced: The edge	Commands (:)	list_edges
 
 # Admin: exit nodes
 admin exit list	Exit nodes	Commands (:)	list_exit_nodes
-admin exit offer	Exit nodes: Offer	Commands (:)	partial: -priority (propose_exit_offer)
+admin exit offer	Exit nodes: Offer	Commands (:)	propose_exit_offer
 admin exit put	Exit nodes: Add	Commands (:)	propose_exit_node
-admin exit remove	Exit nodes: Remove	Commands (:)	gap
+admin exit remove	Exit nodes: Remove	Commands (:)	propose_exit_node_remove
 
 # Admin: device features
-admin features enable	Advanced: Device features	Commands (:)	gap
-admin features hold	Advanced: Device features	Commands (:)	gap
+admin features enable	Advanced: Device features	Commands (:)	propose_feature_enable
+admin features hold	Advanced: Device features	Commands (:)	propose_feature_hold
 admin features list	Advanced: Device features	Features tab	get_features
-admin features settings	Advanced: Device features	Commands (:)	gap
+admin features settings	Advanced: Device features	Commands (:)	propose_feature_settings
 
 # Admin: groups
-admin group create	Groups: Add	Commands (:)	gap
-admin group idp	Groups: IdP	Commands (:)	gap
+admin group create	Groups: Add	Commands (:)	propose_group_create
+admin group idp	Groups: IdP	Commands (:)	propose_group_idp
 admin group list	Groups	Groups tab	list_groups
 admin group members	Groups: Members	Groups: u	propose_group_users
 
 # Admin: identity providers
 admin idp candidates	Advanced: IdP groups	Commands (:)	list_idp_groups
-admin idp descriptor	Advanced: Identity providers, Join descriptor	Commands (:)	gap
+admin idp descriptor	Advanced: Identity providers, Join descriptor	Commands (:)	get_idp_descriptor
 admin idp list	Advanced: IdPs	Commands (:)	list_idps
-admin idp local-credentials	Advanced: IdPs	Commands (:)	gap
-admin idp membership approve	Advanced: IdP groups	Commands (:)	gap
-admin idp membership reject	Advanced: IdP groups	Commands (:)	gap
+admin idp local-credentials	Advanced: IdPs	Commands (:)	propose_idp_local_credentials
+admin idp membership approve	Advanced: IdP groups	Commands (:)	propose_idp_membership
+admin idp membership reject	Advanced: IdP groups	Commands (:)	propose_idp_membership
 admin idp memberships	Advanced: IdP groups	Commands (:)	list_idp_groups
-admin idp put	Advanced: Identity providers, Add or change an identity provider (also the limits)	Commands (:)	gap
-admin idp remove	Advanced: IdPs	Commands (:)	gap
+admin idp put	Advanced: Identity providers, Add or change an identity provider (also the limits)	Commands (:)	propose_idp_put (no client secrets, plan 22)
+admin idp remove	Advanced: IdPs	Commands (:)	propose_idp_remove
 admin idp role-device	Advanced: IdPs	Commands (:)	no: guard rail of MCP (plan 55 §3)
 admin idp rules set	Advanced: Identity rules	Commands (:)	no: guard rail of MCP (plan 55 §3)
 admin idp rules show	Advanced: Identity rules	Commands (:)	list_idps
-admin idp rules test	Advanced: Identity rules, Test	Commands (:)	gap
+admin idp rules test	Advanced: Identity rules, Test	Commands (:)	test_identity_rules
 admin idp scim-held	Advanced: SCIM	Commands (:)	get_scim_state
-admin idp scim-hold approve	Advanced: SCIM	Commands (:)	gap
-admin idp scim-hold reject	Advanced: SCIM	Commands (:)	gap
-admin idp scim-token	Advanced: SCIM	Commands (:)	partial: -remove (a new token is a secret, plan 22)
+admin idp scim-hold approve	Advanced: SCIM	Commands (:)	propose_idp_scim_hold
+admin idp scim-hold reject	Advanced: SCIM	Commands (:)	propose_idp_scim_hold
+admin idp scim-token	Advanced: SCIM	Commands (:)	no: a new SCIM token is a secret (plan 22); -remove: propose_idp_scim_token_remove
 admin idp show	Advanced: Identity providers, Actions	Commands (:)	list_idps
 
 # Admin: invitations and tokens
-admin invite	Invitations: Make the invitation, Valid for	Commands (:)	gap
-admin token create	Profiles and tokens: Add a device	Commands (:)	partial: -ip4 (propose_join_token; -replace is a guard rail of plan 55 §3; the token value is a secret)
+admin invite	Invitations: Make the invitation, Valid for	Commands (:)	get_invitation (-qr: a QR code is for a screen)
+admin token create	Profiles and tokens: Add a device	Commands (:)	propose_join_token (-replace: plan 55 §3; -out, -qr: the token value is a secret, plan 22)
 admin token show	Profiles and tokens: Show a join token	Commands (:)	no: a secret (plan 22)
 
 # Admin: server nodes and the root
@@ -245,36 +245,36 @@ admin node groups	Devices: Groups (a server node)	Devices: m (a server node)	pro
 admin node list	Advanced: Server nodes	Commands (:)	list_server_nodes
 admin node promote	Advanced: Server nodes (with an offline root: the command)	Commands (:)	no: guard rail of MCP (plan 55 §3)
 admin node recommendation apply	Advanced: Cluster (with an offline root: the command)	Commands (:)	no: guard rail of MCP (plan 55 §3)
-admin node relay	Advanced: Server nodes	Commands (:)	gap
+admin node relay	Advanced: Server nodes	Commands (:)	propose_node_relay
 admin node remove	Advanced: Server nodes (with an offline root: the command)	Commands (:)	no: guard rail of MCP (plan 55 §3)
 admin node rotate-ca	Advanced: Server nodes (the command for the offline root)	Commands (:)	no: guard rail of MCP (plan 55 §3)
 admin node rotate-keys	Advanced: Server nodes, Keys (with an offline root: the command)	Commands (:)	no: guard rail of MCP (plan 55 §3)
-admin node routing off	Advanced: Cluster (with an offline root: the command)	Commands (:)	gap
-admin node routing on	Advanced: Cluster (with an offline root: the command)	Commands (:)	gap
-admin node settings	Advanced: Cluster	Commands (:)	gap
+admin node routing off	Advanced: Cluster (with an offline root: the command)	Commands (:)	propose_node_routing
+admin node routing on	Advanced: Cluster (with an offline root: the command)	Commands (:)	propose_node_routing
+admin node settings	Advanced: Cluster	Commands (:)	propose_node_settings
 admin node strict-outbound	Devices: Strict outbound (a server node)	Devices: o (a server node)	propose_node_strict_outbound
 admin root set	no: the offline root key (plan 55 §1)	no: the offline root key (plan 55 §1)	no: guard rail of MCP (plan 55 §3)
 
 # Admin: topology and paths
 admin path	Topology: Path	Commands (:)	explain_reachability
-admin paths reports off	Topology: Reports	Commands (:)	gap
-admin paths reports on	Topology: Reports	Commands (:)	gap
+admin paths reports off	Topology: Reports	Commands (:)	propose_path_reports
+admin paths reports on	Topology: Reports	Commands (:)	propose_path_reports
 admin topology	Topology	Commands (:)	get_topology
 
 # Admin: policy and rollout
-admin policy set	Policy: Edit, Without the canary phase	Commands (:)	partial: -now (propose_policy)
+admin policy set	Policy: Edit, Without the canary phase	Commands (:)	propose_policy
 admin policy show	Policy	Policy tab	get_policy
-admin rollout continue	Changes: Continue the rollout	Commands (:)	gap
+admin rollout continue	Changes: Continue the rollout	Commands (:)	propose_rollout_continue
 admin rollout status	Changes: Rollout	Commands (:)	get_rollout
 
 # Admin: profiles
-admin profile idle	Profiles: the limits form	Commands (:)	gap
-admin profile put	Profiles	Commands (:)	gap
+admin profile idle	Profiles: the limits form	Commands (:)	propose_profile_idle
+admin profile put	Profiles	Commands (:)	propose_profile_put
 
 # Admin: proposers
 admin proposer create	Configuration: Proposers	Commands (:)	no: a secret (plan 22)
-admin proposer list	Configuration: Proposers	Commands (:)	gap
-admin proposer revoke	Configuration: Proposers	Commands (:)	gap
+admin proposer list	Configuration: Proposers	Commands (:)	list_proposers
+admin proposer revoke	Configuration: Proposers	Commands (:)	propose_proposer_revoke
 
 # Admin: routes
 admin route list	Routes	Commands (:)	list_routes
@@ -287,23 +287,23 @@ admin setting list	Client settings	Commands (:)	list_settings
 admin setting set	Client settings: Set	Commands (:)	propose_setting
 
 # Admin: unmanaged hosts
-admin unmanaged add	Advanced: Unmanaged devices, Add with the public key (-make-key only in the CLI, ADR-0036)	Commands (:)	gap
-admin unmanaged gate	Advanced: Unmanaged	Commands (:)	gap
-admin unmanaged issue	Advanced: Unmanaged devices, Issue (-key only in the CLI, ADR-0036)	Commands (:)	gap
-admin unmanaged renew	Advanced: Unmanaged devices, Renew (-key only in the CLI, ADR-0036)	Commands (:)	gap
+admin unmanaged add	Advanced: Unmanaged devices, Add with the public key (-make-key only in the CLI, ADR-0036)	Commands (:)	propose_unmanaged_add (no -make-key: ADR-0036, a secret)
+admin unmanaged gate	Advanced: Unmanaged	Commands (:)	propose_unmanaged_gate
+admin unmanaged issue	Advanced: Unmanaged devices, Issue (-key only in the CLI, ADR-0036)	Commands (:)	no: it gives the certificate and the configuration to the device; a person does it (CLI or web GUI)
+admin unmanaged renew	Advanced: Unmanaged devices, Renew (-key only in the CLI, ADR-0036)	Commands (:)	propose_unmanaged_renew (no -key: ADR-0036)
 
 # Admin: users
-admin user create	Users: Add a user	Commands (:)	gap
-admin user disable	Users: Disable	Users: d	gap
-admin user enable	Users: Enable	Users: e	gap
-admin user idle	Users: the limits form	Commands (:)	gap
-admin user idp	Users: IdP	Commands (:)	gap
+admin user create	Users: Add a user	Commands (:)	propose_user_create (without -roles: plan 55 §3)
+admin user disable	Users: Disable	Users: d	propose_user_disable
+admin user enable	Users: Enable	Users: e	propose_user_enable
+admin user idle	Users: the limits form	Commands (:)	propose_user_idle
+admin user idp	Users: IdP	Commands (:)	propose_user_idp
 admin user list	Users: Also the removed users	Commands (:)	list_users
-admin user remove	Users: Remove	Users: R	gap
-admin user remove-credentials	Users: Remove the credentials	Commands (:)	gap
+admin user remove	Users: Remove	Users: R	propose_user_remove
+admin user remove-credentials	Users: Remove the credentials	Commands (:)	propose_user_remove_credentials
 admin user roles	Users: Roles	Commands (:)	no: guard rail of MCP (plan 55 §3)
 
 # Admin: webhooks
-admin webhook remove	Advanced: Webhook	Commands (:)	gap
+admin webhook remove	Advanced: Webhook	Commands (:)	propose_webhook_remove
 admin webhook set	Advanced: Webhook	Commands (:)	no: a secret (plan 22)
 admin webhook show	Advanced: Webhook	Commands (:)	get_webhook (without the URL and the secret)
