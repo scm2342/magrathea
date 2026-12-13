@@ -53,6 +53,9 @@ The class of a policy comes from its effects; the review shows the class before 
 
   A rejection of the proposal of another user of risk medium or higher also needs a step-up. The author can withdraw
   the own proposal (`reject`, without a step-up) when all server nodes have release 0.40 or later.
+  A proposal expires after 7 days. Each user has at most 10 open proposals on the current revision, and a proposal
+  expires at most 30 days after it was made: the network refuses more when all server nodes have the feature
+  `check/fixes-0.43`.
 - **A proposer** (a CI job; refer to
   [The network configuration as a document](config.md#a-proposer-documents-from-a-ci-job)): its change set needs the
   approval of an active owner or admin with a step-up for this change set, at each risk class; four-eyes counts

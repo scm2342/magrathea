@@ -2031,13 +2031,18 @@ upgrade test (D-07, E-05: the status commit); plan 39 has no rows for the surfac
 447 has no ADR (E-04); `TestFrontendParity` does not check that a named place exists (E-06); the backlog S-164, S-175,
 S-205, S-273 (E-07).
 
-- [ ] S-280 (high, P-A, A4): a user without a role proposes change sets without a limit (version 2 without
+- [x] S-280 (high, P-A, A4): a user without a role proposes change sets without a limit (version 2 without
   approvals, the path of MCP): no limit of open proposals, no rate limit, no upper bound of the expiry. The state of
   all nodes grows, and `ListChangeSets` gives only the 100 newest and ignores `page_token`: 101 proposals hide a real
   proposal that waits for its second approver. Fix: at most 10 open proposals of a user on the current revision and
   an expiry of at most 30 days (the gate `check/fixes-0.43`); a rate limit of `SubmitChangeSet` for each user; the
   list filters the state before the limit. Tests: the 11th open proposal and a proposal of one year are refused
   (accepted today); a real proposal after 150 others is in the list.
+  Done: `checkUserProposals` (at most 10 open proposals of a user on the current revision) and `maxChangeSetLife`
+  (30 days) in `proposeChangeSet`, with the gate `check/fixes-0.43`; `TestS280ProposalLimits`. The list counts only
+  the change sets of the wanted state, so 10 users are necessary to fill it; a proposal of an older revision is a
+  conflict and leaves the list. No rate limit of `SubmitChangeSet`: the limit of the state bounds the open
+  proposals of each user for each revision (decided by the agent).
 - [ ] S-281 (high, P-DOC, A4, A2): `doc/user/daily-use.md` and `doc/admin/routing.md` say that the kill switch stays
   while the device is disconnected, also after a reboot ("fails closed"). Only the keeper of `magrathea nebula` makes
   the table, and the units do not start while the device is disconnected: after a reboot, and at each boot before

@@ -66,6 +66,13 @@ func proposeChangeSet(ctx context.Context, a *apply, v2 bool) error {
 			return err
 		}
 	}
+	fixes, err := gateOpen(ctx, a, featureFixes043)
+	if err != nil {
+		return err
+	}
+	if fixes && in.cs.GetExpiresMs()-in.cs.GetCreatedMs() > maxChangeSetLife { // S-280
+		return reject("the change set expires more than %d days after its creation", maxChangeSetLife/86400_000)
+	}
 	if p.GetReplace() && in.doc != nil {
 		if err := withdrawOlder(ctx, a, in); err != nil {
 			return err
@@ -92,7 +99,34 @@ func proposeChangeSet(ctx context.Context, a *apply, v2 bool) error {
 	case res == settleSigning:
 		return insertChangeSet(ctx, a, in, "approved", rv.Effects.Hash(), approvals)
 	}
+	if fixes && !in.proposer { // S-280: the proposer has its own limit (plan 43 §6.5)
+		if err := checkUserProposals(ctx, a, in); err != nil {
+			return err
+		}
+	}
 	return insertChangeSet(ctx, a, in, "proposed", rv.Effects.Hash(), approvals)
+}
+
+const (
+	// maxUserProposals is the number of open proposals of a user on the current revision (S-280): a user without a
+	// limit fills the state of all nodes and hides the real proposals in the lists.
+	maxUserProposals = 10
+	// maxChangeSetLife is the longest time from the creation of a proposal to its expiry (S-280; the clients use 7
+	// days, admin.ProposalLifetime).
+	maxChangeSetLife = int64(30 * 86400_000)
+)
+
+// checkUserProposals refuses a new proposal of a user that has maxUserProposals open proposals on this revision.
+func checkUserProposals(ctx context.Context, a *apply, in *csInput) error {
+	var n int
+	if err := a.tx.QueryRowContext(ctx, `SELECT count(*) FROM change_sets WHERE author_user_id = ? AND state = 'proposed'
+		AND base_revision = ? AND (proposer_id IS NULL OR proposer_id = '')`, in.author, in.current).Scan(&n); err != nil {
+		return err
+	}
+	if n >= maxUserProposals {
+		return reject("%d open proposals of the user on this revision: approve, reject or withdraw one first", n)
+	}
+	return nil
 }
 
 // applyApproveChangeSet adds an approval or a rejection to a proposed change set (plans/19). A rejection ends the
