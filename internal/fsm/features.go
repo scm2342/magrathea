@@ -248,8 +248,9 @@ const featureFixes043 = "check/fixes-0.43"
 
 // featureFixes044: the fixes that change a result of the state machine (release 0.44): a confirmation of an access
 // review counts for one period only (S-273, S-294): a late confirmation (in the grace period of a period without a
-// confirmation) gets the last millisecond of that period. A node of an older release would count a late confirmation
-// also for the next period.
+// confirmation) gets the last millisecond of that period; a change set with a negative creation time is refused
+// (S-299: the limit of the expiry overflowed). A node of an older release would count a late confirmation also for
+// the next period, and accept a change set that never expires.
 const featureFixes044 = "check/fixes-0.44"
 
 // featureRejectProposal (release 0.40): the author can withdraw the own proposal (a rejection that replaces the own

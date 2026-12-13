@@ -73,6 +73,12 @@ func proposeChangeSet(ctx context.Context, a *apply, v2 bool) error {
 	if fixes && in.cs.GetExpiresMs()-in.cs.GetCreatedMs() > maxChangeSetLife { // S-280
 		return reject("the change set expires more than %d days after its creation", maxChangeSetLife/86400_000)
 	}
+	if fixes044, err := gateOpen(ctx, a, featureFixes044); err != nil {
+		return err
+	} else if fixes044 && (in.cs.GetCreatedMs() < 0 || in.cs.GetExpiresMs() < in.cs.GetCreatedMs()) {
+		// S-299: the difference above overflows for a creation time near the minimum of int64.
+		return reject("the change set has a negative creation time, or expires before its creation")
+	}
 	if p.GetReplace() && in.doc != nil {
 		if err := withdrawOlder(ctx, a, in); err != nil {
 			return err

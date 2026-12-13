@@ -2170,9 +2170,11 @@ Alpine hooks has no test (D-05).
   empty fingerprint is refused. Tests: cmd/magrathea.
   Done: the check of `-fingerprint` in `magrathea join` refuses an empty value after the normalization. Tests:
   cmd/magrathea TestJoinFingerprint.
-- [ ] S-299 (low, P-I, A4): the limit of the expiry of S-280 (`expires_ms - created_ms`) overflows for a
+- [x] S-299 (low, P-I, A4): the limit of the expiry of S-280 (`expires_ms - created_ms`) overflows for a
   `created_ms` near the minimum of int64: the proposal never expires. Fix: a negative `created_ms` or an expiry
   before the creation is refused (the gate `check/fixes-0.44`). Tests: fsm.
+  Done: `proposeChangeSet` refuses a negative `created_ms` or an expiry before it with the gate. Tests: fsm
+  TestS299ExpiryOverflow (failed before the fix).
 - [ ] S-300 (low, P-ACC): the audit record of S-205 names the author as the actor of each proposal that is rejected
   after the replace, also of a proposal that an approver rejected at the same time. Fix: only a proposal without a
   rejection of an approver gets the record. Tests: none that shows the race; the code path in admin.
