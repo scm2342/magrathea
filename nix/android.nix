@@ -521,6 +521,11 @@
               has 'Devices' || { tr '>' '\n' < ui.xml | grep -o 'text="[^"]*"' | sed -n 1,40p || true; fail "the web GUI: no page"; }
               tr '>' '\n' < ui.xml | grep -o 'text="[^"]*"' | sed -n 1,30p || true
               echo "the web GUI shows its pages"
+              # The test on a phone (2026-12-13): the page went behind the status bar and the camera cutout (the
+              # windows are edge-to-edge from targetSdk 35). The WebView must start below the status bar.
+              top=$(tr '>' '\n' < ui.xml | grep 'class="android.webkit.WebView"' | sed -n 's/.*bounds="\[[0-9]*,\([0-9]*\)\].*/\1/p' | sed -n 1p || true)
+              echo "the top of the WebView: $top"
+              { [ -n "$top" ] && [ "$top" -gt 0 ]; } || fail "the web GUI is behind the status bar (the top of the WebView: $top)"
               shot webgui
               adb shell dumpsys window windows > win.txt
               awk '/WebGuiActivity/ { f = 1 } f && /fl=/ { print; exit }' win.txt | tee flags.txt

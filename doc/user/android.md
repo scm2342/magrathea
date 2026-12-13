@@ -174,4 +174,5 @@ on a phone are not tested yet. The web GUI in the app: the emulator test opens i
 warning, the pages in the dump of the screen), checks `FLAG_SECURE`, sends the request of another app to its port (HTTP
 404 without text), and closes it with the back key (the port closes); the Go tests of the core cover the link, the
 session, the downloads, the stops and the requests of another app. Not tested on a phone yet: the login and the changes
-in the web GUI, the layout, the file picker, the stop in the background.
+in the web GUI, the file picker, the stop in the background. The emulator test checks that the page starts below
+the status bar.

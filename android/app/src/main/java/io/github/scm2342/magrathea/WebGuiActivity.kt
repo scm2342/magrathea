@@ -11,6 +11,7 @@ import android.os.Handler
 import android.os.Looper
 import android.view.Gravity
 import android.view.ViewGroup
+import android.view.WindowInsets
 import android.view.WindowManager
 import android.webkit.CookieManager
 import android.webkit.ValueCallback
@@ -27,6 +28,7 @@ import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import io.github.scm2342.magrathea.mobile.WebGUIListener
 import java.io.ByteArrayInputStream
@@ -71,10 +73,21 @@ class WebGuiActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        // Edge-to-edge on each version (as MainActivity; enforced from targetSdk 35): the insets below are the same
+        // on all phones, and the emulator test (Android 13) checks them.
+        enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         window.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
         app = application as MagratheaApp
         frame = FrameLayout(this)
+        // The windows are edge-to-edge from targetSdk 35: without the insets, the page goes behind the status bar and
+        // the camera cutout (the test on a phone). The frame keeps the WebView inside the system bars, the cutout and
+        // the keyboard.
+        frame.setOnApplyWindowInsetsListener { v, insets ->
+            val i = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.displayCutout() or WindowInsets.Type.ime())
+            v.setPadding(i.left, i.top, i.right, i.bottom)
+            WindowInsets.CONSUMED
+        }
         setContentView(frame)
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {

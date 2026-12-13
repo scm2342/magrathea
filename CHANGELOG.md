@@ -7,6 +7,8 @@ state of the server nodes automatically; an older binary refuses a newer state.
 
 ## Unreleased
 
+- Android: the web GUI in the app went behind the status bar and the camera cutout (the navigation on top of the page
+  was out of reach). The page now stays inside the system bars, the cutout and the keyboard.
 - S-311 (low): the hint of `magrathea tray -remove-autostart` and the installation page gave only `Hidden=true` for
   the file of a user in `~/.config/autostart`; the file also needs the line `[Desktop Entry]`.
 - S-310 (low): the web GUI said "only with <IdP>" also to a user of an IdP without a password when the network
