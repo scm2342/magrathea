@@ -123,30 +123,13 @@ func writeBackupKeys(w io.Writer, keys []*apiv1.BackupKeyState) {
 		}
 		fmt.Fprintf(w, "%s  holder %s, %s\n", textsafe.Clean(k.GetRecipient()), cleanLines(k.GetHolder()), state)
 		if ch := k.GetChallenge(); len(ch) > 0 {
-			if !ageArmor(ch) {
+			if !admin.AgeArmor(ch) {
 				fmt.Fprintln(w, "The challenge is not an age armor: ignored.")
 				continue
 			}
 			fmt.Fprintf(w, "The challenge (save it, then: age -d -i <key file> <file>):\n%s\n", strings.TrimSpace(string(ch)))
 		}
 	}
-}
-
-// ageArmor reports whether b is one age armor: the header, base64 lines and the footer.
-func ageArmor(b []byte) bool {
-	lines := strings.Split(strings.TrimSpace(string(b)), "\n")
-	if len(lines) < 3 || lines[0] != "-----BEGIN AGE ENCRYPTED FILE-----" ||
-		lines[len(lines)-1] != "-----END AGE ENCRYPTED FILE-----" {
-		return false
-	}
-	for _, l := range lines[1 : len(lines)-1] {
-		for _, r := range strings.TrimSuffix(l, "\r") {
-			if !(r >= 'A' && r <= 'Z' || r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '+' || r == '/' || r == '=') {
-				return false
-			}
-		}
-	}
-	return true
 }
 
 // consentBackupKey is magrathea consent backup-key show | attest -recipient <r> -code <c> (plan 47 §7.4): the holder

@@ -43,8 +43,15 @@ type documentView struct {
 	Hash     string
 	Accepted bool
 	Status   *apiv1.GetDocumentStatusResponse
-	Older    bool   // the page shows an older version (only the readers of the network)
-	Current  uint32 // then the current version
+	Older    bool           // the page shows an older version (only the readers of the network)
+	Current  uint32         // then the current version
+	Keys     []backupKeyRow // a backup-key document: the recipients with a holder (consent backup-key show)
+}
+
+// backupKeyRow is a recipient of the backups with its holder and the challenge (only an age armor).
+type backupKeyRow struct {
+	Recipient, Holder, State, Challenge string
+	NoArmor                             bool // the challenge is not an age armor: not shown
 }
 
 func (s *Server) documentRoutes(mux *http.ServeMux) {
@@ -61,7 +68,8 @@ func (s *Server) documentRoutes(mux *http.ServeMux) {
 		return admin.Op(&raftv1.EnforceDocument{DocumentId: id})
 	}))
 	mux.HandleFunc("GET /documents/{id}/export", s.documentExport)
-	mux.HandleFunc("POST /documents/{id}/confirm", s.reviewConfirm) // release 0.40 (plan 47 §7.2)
+	mux.HandleFunc("POST /documents/{id}/confirm", s.reviewConfirm)  // release 0.40 (plan 47 §7.2)
+	mux.HandleFunc("POST /documents/{id}/attest", s.backupKeyAttest) // plan 55 §6 (consent backup-key attest)
 }
 
 // ownState is the state of a document of the user in words.
@@ -134,6 +142,13 @@ func (s *Server) documentOne(w http.ResponseWriter, r *http.Request) {
 			v, _ := strconv.ParseUint(r.URL.Query().Get("version"), 10, 32)
 			if v == uint64(doc.GetVersion()) {
 				v = 0
+			}
+			if doc.GetType() == consent.TypeBackupKey {
+				st, err := s.b.BackupStatus(ctx)
+				if err != nil {
+					return err
+				}
+				p.One.Keys = backupKeyRows(st.GetKeys())
 			}
 			if p.One.Status, err = s.b.DocumentStatus(ctx, id, uint32(v)); err == nil && v != 0 {
 				p.One.Older, p.One.Current = true, doc.GetVersion()
@@ -391,4 +406,40 @@ func (s *Server) reviewConfirm(w http.ResponseWriter, r *http.Request) {
 	s.change(w, r, back, "Confirm the access of "+login+" ("+strings.Join(roles, ", ")+")",
 		"For the current period of the access review; without it, the roles lapse after the period.",
 		admin.Op(&raftv1.ConfirmAccessEntry{DocumentId: id, Hash: hash, UserId: users[i].GetId(), Roles: roles}))
+}
+
+func backupKeyRows(keys []*apiv1.BackupKeyState) []backupKeyRow {
+	var out []backupKeyRow
+	for _, k := range keys {
+		row := backupKeyRow{Recipient: k.GetRecipient(), Holder: k.GetHolder(), State: "not attested"}
+		if ms := k.GetAttestedMs(); ms > 0 {
+			row.State = "attested " + time.UnixMilli(ms).Local().Format(time.DateOnly)
+		}
+		if k.GetDue() {
+			row.State += ", due"
+		}
+		if ch := k.GetChallenge(); len(ch) > 0 {
+			if admin.AgeArmor(ch) {
+				row.Challenge = strings.TrimSpace(string(ch))
+			} else {
+				row.NoArmor = true
+			}
+		}
+		out = append(out, row)
+	}
+	return out
+}
+
+// backupKeyAttest attests the code that age -d printed for a recipient (consent backup-key attest; medium: the
+// step-up and the review).
+func (s *Server) backupKeyAttest(w http.ResponseWriter, r *http.Request) {
+	back := "/documents/" + r.PathValue("id")
+	recipient := strings.TrimSpace(r.PostFormValue("recipient"))
+	code := strings.ToUpper(strings.TrimSpace(r.PostFormValue("code")))
+	if recipient == "" || code == "" {
+		fail(w, r, back, "Attest: the recipient and the code that age -d printed; nothing changed.")
+		return
+	}
+	s.change(w, r, back, "Attest the backup key "+recipient, "The code proves that the holder has the key.",
+		admin.Op(&raftv1.AttestBackupKey{Recipient: recipient, Code: code}))
 }

@@ -210,3 +210,32 @@ func TestDocumentVersionAndCSV(t *testing.T) {
 		t.Fatalf("CSV: %s %q", w.Header(), got)
 	}
 }
+
+// TestBackupKeyAttest (plan 55 §6): the page of a backup-key document shows the challenge of each recipient (only an
+// age armor) and attests the code (consent backup-key show|attest).
+func TestBackupKeyAttest(t *testing.T) {
+	e := newEnv(t)
+	e.login()
+	e.f.session = true
+	saved := fakeDoc
+	defer func() { fakeDoc = saved }()
+	fakeDoc = &apiv1.Document{Id: "doc_1", Type: consent.TypeBackupKey, Title: "Backup keys", Text: "Prove the keys.",
+		Target: "network", Required: true, Version: 1, Hash: []byte{1}}
+	page := e.req("GET", "/documents/doc_1", nil, nil).Body.String()
+	for _, want := range []string{"age1example", "holder alice", "BEGIN AGE ENCRYPTED FILE", "/documents/doc_1/attest",
+		"age1other", "not an age armor"} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the page has no %q", want)
+		}
+	}
+	if strings.Contains(page, "<b>not an armor") || strings.Contains(page, "&lt;b&gt;not an armor") {
+		t.Error("a challenge that is not an armor shows")
+	}
+	e.apply(e.req("POST", "/documents/doc_1/attest", url.Values{"recipient": {"age1example"}, "code": {" abcd2345 "}}, nil))
+	if op := e.f.lastOp().GetAttestBackupKey(); op.GetRecipient() != "age1example" || op.GetCode() != "ABCD2345" {
+		t.Fatalf("attest: %v", e.f.lastOp())
+	}
+	if w := e.req("POST", "/documents/doc_1/attest", url.Values{"recipient": {"age1example"}}, nil); strings.HasPrefix(w.Header().Get("Location"), "/review/") {
+		t.Error("an attestation without a code")
+	}
+}

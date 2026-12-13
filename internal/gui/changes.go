@@ -320,7 +320,7 @@ func (s *Server) policyEditPage(w http.ResponseWriter, r *http.Request) { s.poli
 // again, with the text of the user and the error.
 func (s *Server) policyEditPost(w http.ResponseWriter, r *http.Request) {
 	text := strings.ReplaceAll(r.PostFormValue("text"), "\r\n", "\n") // browsers send CRLF in a text area
-	now := r.PostFormValue("now") != ""                                 // without the canary phase (policy set -now)
+	now := r.PostFormValue("now") != ""                               // without the canary phase (policy set -now)
 	ops := []*raftv1.Operation{admin.Op(&raftv1.SetPolicy{Text: text})}
 	if now {
 		ops = append(ops, admin.Op(&raftv1.RolloutNow{}))

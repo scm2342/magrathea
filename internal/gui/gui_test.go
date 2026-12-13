@@ -1347,7 +1347,10 @@ func (f *fake) BackupStatus(context.Context) (*apiv1.GetBackupStatusResponse, er
 	return &apiv1.GetBackupStatusResponse{Enabled: true, IntervalMs: 86400_000, MaxAgeMs: 172800_000, WaitingMs: 259200_000,
 		Recipients: []string{"age1example"}, Targets: []*apiv1.BackupTargetStatus{{State: "pending", PendingUntilMs: 1,
 			Pending: &raftv1.BackupTarget{Id: "bkt_1", Name: "offsite", Kind: "webdav", Endpoint: "https://dav.example.org/b/",
-				AccessKey: "mg"}, Warnings: []string{"the credentials of the nodes can delete and change the backups on this WebDAV target"}}}}, nil
+				AccessKey: "mg"}, Warnings: []string{"the credentials of the nodes can delete and change the backups on this WebDAV target"}}},
+		Keys: []*apiv1.BackupKeyState{{Recipient: "age1example", Holder: "alice", Due: true,
+			Challenge: []byte("-----BEGIN AGE ENCRYPTED FILE-----\nYWdlLWVuY3J5cHRpb24=\n-----END AGE ENCRYPTED FILE-----\n")},
+			{Recipient: "age1other", Holder: "bob", Challenge: []byte("<b>not an armor</b>")}}}, nil
 }
 
 func (f *fake) BackupTargetOp(_ context.Context, t *raftv1.BackupTarget, secret []byte) (*raftv1.Operation, error) {

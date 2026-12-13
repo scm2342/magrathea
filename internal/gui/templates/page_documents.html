@@ -14,6 +14,16 @@ Hash <code>{{.Hash}}</code></p>
 <input type="hidden" name="hash" value="{{.Hash}}">
 <button type="submit">I accept this version</button>
 <p class="small dim">Your device signs the acceptance with its key. The server nodes record the version (its hash) and the time.</p></form>{{end}}
+{{if .Keys}}<section class="panel" aria-labelledby="h-keys"><h2 id="h-keys">The backup keys</h2>
+<p class="dim">The holder saves the challenge in a file and decrypts it outside Magrathea: <code>age -d -i &lt;key file&gt; &lt;file&gt;</code>. Then the holder enters the code that age printed.</p>
+{{range .Keys}}<h3>{{.Recipient}}</h3><p>holder {{or .Holder "–"}}, {{.State}}</p>
+{{if .Challenge}}<pre class="wrap">{{.Challenge}}</pre>{{else if .NoArmor}}<p class="warn">The challenge is not an age armor: not shown.</p>{{end}}
+{{end}}
+<form method="post" action="{{base}}/documents/{{.Doc.Id}}/attest" class="form">
+<label>Recipient <select name="recipient">{{range .Keys}}<option>{{.Recipient}}</option>{{end}}</select></label>
+<label>Code <input name="code" required autocomplete="off" size="10"></label>
+<div class="buttons"><button type="submit">Review</button></div></form>
+</section>{{end}}
 {{if .Status}}<section class="panel" aria-labelledby="h-records"><h2 id="h-records">Who accepted</h2>
 <div class="tablewrap"><table>
 <thead><tr><th scope="col">Time</th><th scope="col">User</th><th scope="col">Action</th><th scope="col">Version</th><th scope="col">Device</th></tr></thead>

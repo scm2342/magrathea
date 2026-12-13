@@ -175,6 +175,8 @@ magrathea consent backup-key attest -recipient age1… -code ABCD2345    # mediu
 ```
 
 - An owner names a holder for each recipient of the backups (also on the page Advanced of the web GUI, "Backup").
+- In the web GUI, the page of the backup-key document shows each recipient with its holder, its state and the
+  challenge, and has the form to attest the code (as `consent backup-key show` and `attest`).
 - When the attestation is required and the proof of a holder is older than the period, the leader encrypts a random
   code of 8 characters to the recipient with age, about each hour; the challenge is valid for 7 days. The key never
   comes to Magrathea. The holder needs a role that reads the network (the backup status).

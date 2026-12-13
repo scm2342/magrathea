@@ -45,7 +45,7 @@ tui	no: a command of the host (starts the TUI)	no: the TUI itself	no: a command 
 
 # This device
 connect	Device page: Connect	This device: C	no: local function of a device (plan 11)
-consent	partial: backup-key show and attest are missing	gap	no: the acceptance of a document (plan 47); reads: list_own_documents, consent_status
+consent	Documents: read, accept, withdraw; the backup-key document: the challenges and Attest	gap	no: the acceptance of a document (plan 47); reads: list_own_documents, consent_status
 debug grant accept	Device grant page: Accept	gap	no: the acceptance of a document (plan 47)
 debug grant show	Device grant page	gap	list_own_documents, consent_status (debug_grant)
 debug grant withdraw	Device grant page: Withdraw	gap	no: local function of a device (plan 11)

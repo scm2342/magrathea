@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"strings"
 	"time"
 
 	"connectrpc.com/connect"
@@ -143,4 +144,22 @@ func ConsentCSV(out io.Writer, r *apiv1.GetDocumentStatusResponse) error {
 	}
 	w.Flush()
 	return w.Error()
+}
+
+// AgeArmor reports whether b is one age armor: the header, base64 lines and the footer (the
+// challenge of a backup key: the CLI and the web GUI show only an armor).
+func AgeArmor(b []byte) bool {
+	lines := strings.Split(strings.TrimSpace(string(b)), "\n")
+	if len(lines) < 3 || lines[0] != "-----BEGIN AGE ENCRYPTED FILE-----" ||
+		lines[len(lines)-1] != "-----END AGE ENCRYPTED FILE-----" {
+		return false
+	}
+	for _, l := range lines[1 : len(lines)-1] {
+		for _, r := range strings.TrimSuffix(l, "\r") {
+			if !(r >= 'A' && r <= 'Z' || r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '+' || r == '/' || r == '=') {
+				return false
+			}
+		}
+	}
+	return true
 }
