@@ -11,6 +11,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"html/template"
 	"net/http"
 	"net/url"
 	"strings"
@@ -139,14 +140,39 @@ func (s *Server) oidcCallback(w http.ResponseWriter, r *http.Request) {
 		return err
 	})
 	if err != nil {
-		http.Redirect(w, r, s.pageURL("/login?next="+url.QueryEscape(p.next), "Login: "+err.Error()), http.StatusSeeOther)
+		http.Redirect(w, r, s.landingURL("/login?next="+url.QueryEscape(p.next), "Login: "+err.Error()), http.StatusSeeOther)
 		return
 	}
 	next := p.next
 	if s.o.LoginOnly {
 		next = "/done"
 	}
-	http.Redirect(w, r, s.pageURL(next, "Logged in."), http.StatusSeeOther)
+	http.Redirect(w, r, s.landingURL(next, "Logged in."), http.StatusSeeOther)
+}
+
+// landingPath is the landing page after the redirect of the IdP, below the base.
+const landingPath = "/oidc/landing"
+
+// landingURL is the URL of the landing page that goes on to the page path with the notice. The browser comes to the
+// callback from the IdP, another site; a redirect from there to the page carries no cookie of the GUI (SameSite=Strict:
+// the chain of redirects started on another site). The landing page needs no cookie and has no data; its refresh is a
+// new navigation from localhost, with the cookie.
+func (s *Server) landingURL(path, notice string) string {
+	return s.pageURL(landingPath+"?to="+url.QueryEscape(path), notice)
+}
+
+var landingPage = template.Must(template.New("landing").Parse(`<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta http-equiv="refresh" content="0; url={{.}}">
+<title>Magrathea</title></head><body><p><a href="{{.}}">Continue</a></p></body></html>
+`))
+
+// landing serves the landing page (no cookie necessary): a refresh to a page below the base on localhost.
+func (s *Server) landing(w http.ResponseWriter, r *http.Request) {
+	q := r.URL.Query()
+	target := s.pageURL(safeNext(q.Get("to")), q.Get("notice"))
+	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Referrer-Policy", "no-referrer")
+	_ = landingPage.Execute(w, template.URL(target))
 }
 
 // idpPut adds or changes an IdP (as admin idp put; critical). The secrets are sealed on this device.

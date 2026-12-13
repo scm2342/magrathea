@@ -620,6 +620,11 @@ func (s *Server) auth(w http.ResponseWriter, r *http.Request) {
 // the secret of the fragment into the cookie), and all other requests are refused.
 func (s *Server) withCookie(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// The landing page after the IdP: with or without the cookie (a browser may send it).
+		if r.Method == http.MethodGet && r.URL.Path == landingPath && !s.o.InApp {
+			s.landing(w, r)
+			return
+		}
 		if c, err := r.Cookie(cookieName); err == nil {
 			s.mu.Lock()
 			ok := s.cookies[c.Value]

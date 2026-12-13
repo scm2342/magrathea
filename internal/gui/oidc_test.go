@@ -41,13 +41,41 @@ func TestOidcLoginGUI(t *testing.T) {
 	}
 	resp := callback("s1")
 	loc, _ := url.Parse(resp.Header.Get("Location"))
-	if resp.StatusCode != http.StatusSeeOther || loc.Host != e.host || loc.Path != e.s.prefix+"policy" ||
-		loc.Query().Get("notice") != "Logged in." || !e.f.called("complete oidc challenge s1 c1") {
+	if resp.StatusCode != http.StatusSeeOther || loc.Host != e.host || loc.Path != e.s.prefix+"oidc/landing" ||
+		loc.Query().Get("to") != "/policy" || loc.Query().Get("notice") != "Logged in." ||
+		!e.f.called("complete oidc challenge s1 c1") {
 		t.Fatalf("callback: %d %s %v", resp.StatusCode, loc, e.f.calls)
 	}
 	page := func(resp *http.Response) string {
 		b, _ := io.ReadAll(resp.Body)
 		return string(b)
+	}
+	// The landing page (the field test with Safari): the browser comes from the redirect of the IdP, another site,
+	// and does not send the cookie (SameSite=Strict). The landing page needs no cookie and has no data: its refresh
+	// is a new navigation from localhost, which sends the cookie. Only a page below the base; the notice is escaped.
+	land := func(target string) *http.Response {
+		req, _ := http.NewRequest("GET", target, nil)
+		req.Host = e.host // no cookie
+		rec := httptest.NewRecorder()
+		e.h.ServeHTTP(rec, req)
+		return rec.Result()
+	}
+	resp = land(loc.RequestURI())
+	want := `content="0; url=http://` + e.host + e.s.prefix + `policy?notice=Logged&#43;in."`
+	if body := page(resp); resp.StatusCode != http.StatusOK || !strings.Contains(body, want) {
+		t.Fatalf("the landing page: %d, no %s in %s", resp.StatusCode, want, body)
+	}
+	// e.req takes the base out of the body.
+	if body := e.req("GET", "/oidc/landing?"+loc.RawQuery, nil, nil).Body.String(); !strings.Contains(body,
+		`content="0; url=http://`+e.host+`/policy?notice=Logged&#43;in."`) {
+		t.Errorf("the landing page with the cookie: %s", body)
+	}
+	for _, evil := range []string{"//evil.example/x", "https://evil.example/", "/x\\y"} {
+		q := url.Values{"to": {evil}, "notice": {`"><script>`}}
+		body := page(land(e.s.prefix + "oidc/landing?" + q.Encode()))
+		if !strings.Contains(body, `url=http://`+e.host+e.s.prefix+`device?`) || strings.Contains(body, "<script>") {
+			t.Errorf("the landing page with %q: %s", evil, body)
+		}
 	}
 	resp = callback("s1")
 	if body := page(resp); resp.StatusCode != http.StatusBadRequest || !strings.Contains(body, "No OIDC login waits") {

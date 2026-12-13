@@ -112,10 +112,15 @@ in
       {
         networking.firewall.trustedInterfaces = [ "mg0" ];
         users.users.dave.isNormalUser = true;
+        virtualisation.memorySize = 2048;
         environment.systemPackages = [
           magrathea
           pkgs.curl
           pkgs.htmlq
+          (pkgs.writeShellScriptBin "oidc-gui-driver" ''
+            export CHROMIUM=${pkgs.chromium}/bin/chromium CHROMEDRIVER=${pkgs.chromedriver}/bin/chromedriver
+            exec ${pkgs.python3.withPackages (p: [ p.selenium ])}/bin/python3 ${./oidc-gui-driver.py} "$@"
+          '')
         ];
       };
   };
@@ -246,6 +251,18 @@ in
             assert laptop.succeed("cat /tmp/login.rc").strip() == "0", laptop.succeed("cat /tmp/login.log")
             owner.wait_until_succeeds(as_user("alice", "magrathea admin -yes device list | grep dave-pc | grep -q active"), timeout=60)
             show("whoami of dave", laptop.succeed(as_user("dave", "magrathea whoami")))
+
+        with subtest("the login with the IdP in the web GUI: a real browser comes back with the cookie"):
+            # The redirect of the IdP comes from another site; the cookie of the GUI is SameSite=Strict, and the
+            # page after the login must still get it (Safari showed "not authorized").
+            laptop.succeed(as_user("dave", "magrathea logout || true"))
+            laptop.succeed(as_user("dave", "setsid magrathea gui -no-browser -idle-stop 0 > /tmp/gui.out 2>&1 < /dev/null &"))
+            laptop.wait_until_succeeds("grep -q 'Magrathea GUI: http://localhost:' /tmp/gui.out", timeout=60)
+            m = re.search(r"(http://localhost:\d+/s/[A-Za-z0-9_-]+/#\S+)", laptop.succeed("cat /tmp/gui.out"))
+            assert m is not None, laptop.succeed("cat /tmp/gui.out")
+            out = laptop.succeed(as_user("dave", f"oidc-gui-driver '{m.group(1)}' corp dave dave-password-1 2>&1"))
+            show("oidc-gui-driver", out)
+            show("whoami of dave after the GUI login", laptop.succeed(as_user("dave", "magrathea whoami")))
     except Exception:
         diagnose()
         raise

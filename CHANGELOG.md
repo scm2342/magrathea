@@ -7,6 +7,10 @@ state of the server nodes automatically; an older binary refuses a newer state.
 
 ## Unreleased
 
+- The web GUI: the login with an IdP ended with "not authorized" in a real browser (found with Safari; Chromium is
+  the same). After the redirect of the IdP, the browser did not send the cookie of the GUI (SameSite=Strict). Now
+  the callback goes through a landing page on `localhost` without data, and its refresh sends the cookie. The VM test
+  `oidc` does this login with Chromium.
 - macOS: `sudo magrathea install` writes the LaunchAgent of the tray for all users
   (`/Library/LaunchAgents/org.magrathea.tray.plist`) and starts the tray at once for the user at the screen; before,
   the tray came only with `magrathea tray -install-autostart` and the next login. `sudo magrathea uninstall` stops it
