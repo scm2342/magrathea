@@ -2104,9 +2104,13 @@ S-205, S-273 (E-07).
 - [ ] S-291 (low, P-A, A2; plausible): with a loose `rp_filter`, a host of the local network still makes the stub
   forward a query in the mode `full` with a spoofed overlay source (the answer goes to the other device). Fix: bind
   the stub to the Nebula interface; truncate a forwarded answer for a UDP client.
-- [ ] S-292 (low, P-DOC; plausible): `doc/installation.md` updates the held server packages with
+  Backlog (§6, low; the decision of the agent, SR-2026-12-13): the binding to the interface is not a small change;
+  the attacker reads nothing (a load and a reflection inside the overlay).
+- [x] S-292 (low, P-DOC; plausible): `doc/installation.md` updates the held server packages with
   `--disableexcludes=magrathea`; dnf 5 (Fedora 43) has only the option `disable_excludes`. Fix: `--setopt`.
   Tests: none (docs; the row says not tested in a VM test).
+  Done: `sudo dnf upgrade --setopt=disable_excludes=magrathea 'magrathea*'` in `doc/installation.md`; the VM test
+  `pkg-repo-fedora` holds the server packages with `exclude=` and lists them with the option.
 - [ ] S-293 (low, P-OPS, A2): `pages_version` of `release publish` gives the empty string also when the fetch of
   `gh-pages` fails, and the order check of S-277 passes. Fix: `git ls-remote --exit-code` tells "no branch" from "no
   answer". Tests: `release-tool-rules` with a remote that does not exist.

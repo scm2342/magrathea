@@ -105,6 +105,12 @@
                 guest_succeed(host, "systemctl is-active magrathea-agent.service")
                 guest_succeed(host, "dnf -q list --available magrathea-agent magrathea-server")
 
+            with subtest("S-292: held server packages; the documented update takes them"):
+                guest_succeed(host, "echo 'exclude=magrathea*' >> /etc/yum.repos.d/magrathea.repo")
+                guest_succeed(host, "! dnf -q list --available magrathea-server")
+                print(guest_succeed(host, "dnf -q --setopt=disable_excludes=magrathea list --available magrathea-server 2>&1"))
+                guest_succeed(host, "sed -i '/^exclude=/d' /etc/yum.repos.d/magrathea.repo")
+
             with subtest("S-269: a forged repository with its own key is refused, also with -y"):
                 guest_succeed(host, f"printf '%s' '{conf.replace('/rpm', '/forged/rpm')}' > /etc/yum.repos.d/magrathea.repo")
                 guest_succeed(host, "dnf clean all")
