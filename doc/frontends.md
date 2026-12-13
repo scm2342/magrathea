@@ -294,7 +294,8 @@ filter, and the actions of a row are under "Actions".
   - The value of the token stays on this device. When the token needs a second approval, "Changes" shows the join
     text after the approval (refer to [Devices](admin/devices.md#join-tokens)).
 - **Invitations**: the invitation without a token of the network, as a link, a QR code and text to copy. For an
-  IdP, "Make the invitation" makes it, with the validity ("Valid for", by default 365d; refer to [Devices](admin/devices.md#invitations-without-a-token)).
+  IdP, "Make the invitation" makes it, with the validity ("Valid for", by default 365d; refer to
+  [Devices](admin/devices.md#invitations-without-a-token)).
 - **Client settings**: the client settings of all layers.
   - "Set a setting" has the layer, the profile, group or device, the priority of a group, the setting from the
     catalogue, the value and the override rule. Under "Actions", you can change or remove an entry. This is the same
