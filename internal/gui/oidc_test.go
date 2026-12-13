@@ -379,4 +379,19 @@ func TestLoginIdpOnly(t *testing.T) {
 		!strings.Contains(body, `data-passkey="login"`) {
 		t.Errorf("a local user: no full form")
 	}
+	// S-310 (SR-2026-12-13c): with oidc.local_credentials permitted, a user of an IdP without a password logs in with
+	// the IdP or a passkey; the page does not say "only with".
+	e.f.permittedIdp = "corp"
+	body = e.req("GET", "/login", nil, nil).Body.String()
+	for _, want := range []string{"Your account has no password and TOTP code: log in with corp", "Log in with corp",
+		`data-passkey="login"`} {
+		if !strings.Contains(body, want) {
+			t.Errorf("no %q on the login page of an IdP user without a password:\n%s", want, body)
+		}
+	}
+	for _, bad := range []string{"only with corp", `name="password"`} {
+		if strings.Contains(body, bad) {
+			t.Errorf("%q on the login page of an IdP user without a password", bad)
+		}
+	}
 }

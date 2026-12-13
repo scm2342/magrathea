@@ -3,8 +3,11 @@
 {{with .Page}}
 <h1>Log in as {{.Login}}</h1>
 {{if and .IdpOnly (not inapp)}}
-{{$next := .Next}}{{range .Idps}}<p>Your network accepts the login of your account only with {{.}}.</p>
+{{$next := .Next}}{{$refused := .Refused}}{{range .Idps}}{{if $refused}}<p>Your network accepts the login of your account only with {{.}}.</p>
+{{else}}<p>Your account has no password and TOTP code: log in with {{.}}.</p>{{end}}
 <p><a class="button" href="{{base}}/login/oidc?idp={{.}}&amp;next={{$next}}">Log in with {{.}}</a></p>{{end}}
+{{if not .Refused}}<p><button type="button" data-passkey="login" data-next="{{.Next}}">Log in with a passkey</button></p>
+<p id="passkey-status" role="status"></p>{{end}}
 <p class="dim"><a href="{{base}}/login?other=1&amp;next={{.Next}}">Log in as another user of this device</a></p>
 {{else}}
 {{if inapp}}<p class="dim">Log in with the password and a TOTP code. Passkeys and the login with an IdP are not available in the app.</p>

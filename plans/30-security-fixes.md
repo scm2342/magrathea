@@ -2243,9 +2243,10 @@ status commit); the backlog has no change (E-05).
   user gets its own label, and the documentation says what `launchctl disable` does. Tests: cmd/magrathea.
   Done: `org.magrathea.tray.user`, `overrideSystemTray`, the hint and the docs. Tests: cmd/magrathea
   TestOverrideSystemTray, TestTrayAgentPlist (failed before: no such label).
-- [ ] S-310 (low, P-DOC): the IdP-only login page says "only with <IdP>" also with `oidc.local_credentials permitted`
+- [x] S-310 (low, P-DOC): the IdP-only login page says "only with <IdP>" also with `oidc.local_credentials permitted`
   for a user without a password, and hides a passkey that the node accepts. Fix: the text and the passkey follow the
   setting. Tests: gui.
+  Done: `loginPage.Refused`. Tests: gui TestLoginIdpOnly (failed before: "only with" for a permitted setting).
 - [ ] S-311 (low, P-DOC): the hint of `tray -remove-autostart` and `doc/installation.md` give `Hidden=true` without
   the group `[Desktop Entry]`. Fix: both lines. Tests: cmd/magrathea.
 - [ ] S-312 (low, P-DOC): `README.md` says that the Nebula patch is not reported upstream; it was (question 130).

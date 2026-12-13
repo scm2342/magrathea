@@ -544,6 +544,9 @@ type loginPage struct {
 	// IdpOnly: the user of this device can log in only with the IdP of the account (localcred.IdpOnly, as the TUI);
 	// the page shows only that login and a link to the full form for another user.
 	IdpOnly bool
+	// Refused: the setting oidc.local_credentials refuses the local credentials of a user of an IdP (also passkeys);
+	// else the user has none, and a passkey of the user still works (S-310).
+	Refused bool
 	Other   bool // the full form for another user: the links of the form keep it
 }
 
@@ -560,7 +563,7 @@ func newLoginPage(who *apiv1.WhoAmIResponse, recovery bool, next string, other b
 	account := who.GetIdpAccount()
 	if !other && slices.Contains(p.Idps, account) &&
 		localcred.IdpOnly(account, who.GetLocalCredentials(), who.GetHasLocalCredentials()) {
-		p.IdpOnly, p.Idps = true, []string{account}
+		p.IdpOnly, p.Idps, p.Refused = true, []string{account}, who.GetLocalCredentials() == localcred.Refused
 	}
 	return p
 }

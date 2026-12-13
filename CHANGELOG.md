@@ -7,6 +7,9 @@ state of the server nodes automatically; an older binary refuses a newer state.
 
 ## Unreleased
 
+- S-310 (low): the web GUI said "only with <IdP>" also to a user of an IdP without a password when the network
+  permits the local credentials, and hid the passkey login. Now the text follows the setting, and the passkey login
+  stays.
 - S-309 (low): on macOS, `magrathea tray -install-autostart` writes the LaunchAgent `org.magrathea.tray.user`, not
   the label of the tray of all users: `sudo magrathea install` no longer replaces it. It disables the tray of all users
   for the user, and `-remove-autostart` enables it again; an entry of an older release with the old label goes.

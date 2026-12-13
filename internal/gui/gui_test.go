@@ -74,6 +74,7 @@ type fake struct {
 	halted        bool                // a staged rollout is halted
 	noCredentials bool                // WhoAmI: the user has no credentials yet
 	refusedIdp    string              // WhoAmI: an IdP account, and oidc.local_credentials refused
+	permittedIdp  string              // WhoAmI: an IdP account without a password, and oidc.local_credentials permitted
 	creds         []admin.Credentials
 	idps          []*apiv1.Idp           // release 0.21
 	olderServer   bool                   // the server node is release 0.20: no OIDC, edge and access calls
@@ -124,6 +125,9 @@ func (f *fake) WhoAmI(context.Context) (*apiv1.WhoAmIResponse, error) {
 		StepUpEachChange: f.eachChange, RecommendEachChange: f.eachHint, ReadOnlyReason: f.readOnly}
 	if f.refusedIdp != "" {
 		w.LocalCredentials, w.IdpAccount = "refused", f.refusedIdp
+	}
+	if f.permittedIdp != "" {
+		w.LocalCredentials, w.IdpAccount = "permitted", f.permittedIdp
 	}
 	for _, i := range f.idps {
 		w.Idps = append(w.Idps, i.GetName())
