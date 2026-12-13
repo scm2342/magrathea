@@ -41,6 +41,33 @@ Example configuration of an MCP client:
   that the device reports against the configuration that the server node compiled for it). They need the role
   `debugger` and a debug session that permits MCP sessions (`magrathea debug on -mcp` on the device).
 
+## What MCP does not propose
+
+MCP proposes each change of the CLI, except the changes that control the guard rails of MCP itself, the changes that
+need the offline root key, and the changes with a secret. Do these changes yourself, in the CLI, the TUI or the web
+GUI:
+
+- the authentication: `admin auth methods`, `admin auth step-up-critical`, `admin auth step-up-each-change`;
+- the approval requirements: `admin approvals set`, `admin approvals cancel`;
+- the roles: `admin user roles`, a new user with a role (`admin user create -roles`; a new user without a role is a
+  proposal), and the roles of a new user of an access request;
+- the identity rules and the roles of IdP devices: `admin idp rules set`, `admin idp role-device`;
+- the trust of the server nodes and of the root: `admin root set`, `admin node endpoints`, `admin node
+  config-agreement`, `admin node entitlements`, `admin node add`, `admin node promote|demote|remove`, `admin node
+  rotate-ca`, `admin node rotate-keys`, `admin node credentials`, `admin node credential-roles`, `admin node
+  recommendation apply`;
+- `admin token create -replace` (it moves the identity of a device to a new key);
+- `admin device revoke -local` (the server node applies it at once, without a quorum);
+- the approval and the rejection of a change set;
+- a debug session on and the debug mode on (`admin debug session on`, `admin debug allowed on`; MCP can turn them
+  off);
+- the secrets: the value of a join token, a client secret of `admin idp put`, a new SCIM token, `admin webhook set`,
+  `admin proposer create`, `admin unmanaged add -make-key`;
+- the acceptance of a document and the confirmation of an access review: a person does them;
+- the writes of backups, and `config propose` (a proposal of a network document);
+- the local functions of a device: connect, disconnect, the exit node, the settings, the tunnels, "Forget network"
+  and the own credentials. MCP only reads the state of the device.
+
 ## The documentation for the AI tool
 
 `magrathea mcp` gives the AI tool this documentation from the binary: the tool
