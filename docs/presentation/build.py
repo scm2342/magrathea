@@ -13,7 +13,7 @@ from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.oxml.ns import qn
 from pptx.util import Emu, Inches, Pt
 
-DATE = "2026-12-12"
+DATE = "2026-12-13"
 FONT = "Liberation Sans"
 MONO = "Liberation Mono"
 
@@ -236,7 +236,7 @@ add_text(s, MARGIN, Inches(2.0), W - 2 * MARGIN, Inches(1.4), ["Magrathea"], siz
 add_text(s, MARGIN, Inches(3.3), W - 2 * MARGIN, Inches(1.0),
          ["A distributed management system for Nebula networks"], size=26, color=SAND, bullets=False)
 add_text(s, MARGIN, Inches(4.9), W - 2 * MARGIN, Inches(1.2),
-         ["Concept, plan and setup", f"Status: Phases 1 to 7, 8a and macOS (releases 0.2 to 0.44) – {DATE}"], size=18, color=WHITE, bullets=False)
+         ["Concept, plan and setup", f"Status: Phases 1 to 7, 8a and macOS (releases 0.2 to 0.45) – {DATE}"], size=18, color=WHITE, bullets=False)
 _slide_no += 1
 
 # 2 Problem
@@ -1865,6 +1865,24 @@ add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
     'The soft release: the installation test from the public channels',
 ], size=13)
 
+s = new_slide('Release 0.45: the soft release', 'plan 48 §6, plan 51 step m; question 454')
+table(s, MARGIN, BODY_TOP, Inches(6.3), ["Topic", 'Release 0.45'], [
+    ['Install test', 'apt, dnf on clean Debian, Ubuntu, Fedora; release files on Alpine; APK; Homebrew'],
+    ['Repository', 'DCO check required; private vulnerability reports; rulesets'],
+    ['Mac', 'the tray after install; the OIDC login with Safari; the GUI after a join'],
+    ['Login page', 'a user of an IdP sees only the login that works'],
+    ['Android', 'the web GUI inside the status bar and the camera cutout'],
+    ['Gate', 'check/fixes-0.45 (S-302, S-303)'],
+], [1.5, 4.8], size=12, row_h=0.6, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: TEAL_LIGHT, 3: TEAL_LIGHT, 4: TEAL_LIGHT, 5: TEAL_LIGHT, 6: TEAL_LIGHT})
+add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
+    '!Security round SR-2026-12-13c',
+    'No critical; 1 high, 3 medium, 10 low (S-302 to S-315); all fixed in 0.45',
+    '!High and medium',
+    'S-302 the limit of open proposals; S-303 the step-up of a proposer change set; S-304 GetChangeSet; S-305 the check of the channels',
+    '!Next',
+    'Windows as a device (plan 52); FreeBSD after it',
+], size=13)
+
 # 15 Roadmap
 s = new_slide("Roadmap", "plans/05")
 phases = [
@@ -1891,7 +1909,7 @@ for i, (n, name, desc) in enumerate(phases):
     box(s, x, yy, bw, bh, [f"Phase {n}" + (" ✓" if done else (" – next" if n == "8" else "")), name, desc],
         fill=fill, line=line, size=15)
 add_text(s, MARGIN, BODY_TOP + Inches(4.4), W - 2 * MARGIN, Inches(0.9), [
-    "Security (plan 30): 0.13, 0.14, 0.17.1, 0.18, 0.20, 0.23.1, 0.24, 0.25.1, 0.26, 0.30–0.38 ✓. 0.33 ✓ webhooks; 0.35 ✓ consent documents; 0.37 ✓ backups; 0.38 ✓ GitHub, approvals; 0.39 ✓ macOS; 0.40 ✓ config as a file, consent; 0.41 ✓ host integration; 0.42 ✓ apt and dnf repositories; 0.43 ✓ frontend parity; 0.44 ✓ macOS join and hooks. Next: the soft release, then Windows (plan 52).",
+    "Security (plan 30): 0.13, 0.14, 0.17.1, 0.18, 0.20, 0.23.1, 0.24, 0.25.1, 0.26, 0.30–0.38 ✓. 0.33 ✓ webhooks; 0.35 ✓ consent documents; 0.37 ✓ backups; 0.38 ✓ GitHub, approvals; 0.39 ✓ macOS; 0.40 ✓ config as a file, consent; 0.41 ✓ host integration; 0.42 ✓ apt and dnf repositories; 0.43 ✓ frontend parity; 0.44 ✓ macOS join and hooks; 0.45 ✓ the soft release. Next: Windows (plan 52).",
     "Later: MDM investigation (ADR-0018). Delayed until purchase: notarized macOS .pkg, signed MSI + winget, Google Play, iOS (ADR-0011)."],
     size=14, color=GREY, bullets=False)
 
@@ -2001,22 +2019,21 @@ add_text(s, MARGIN, BODY_TOP, Inches(5.9), Inches(5.3), [
     "!The conntrack flaw of Nebula (130)",
     "A firewall reload does not stop a running flow when the next packet goes in the other direction "
     "(ADR-0040, patch 0001).",
-    "Recommendation: after the review by the owner, a private security report to Nebula, with the unit tests "
-    "and the patch.",
+    "Reported to Nebula by the owner (2026-12-13); the patch stays until a release of Nebula has a fix.",
 ], size=15)
 add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.3), [
     "!All other questions are decided",
-    "453 of 453 questions on main: the decisions are in the plans and in ADR-0001 to ADR-0084.",
+    "454 of 454 questions on main: the decisions are in the plans and in ADR-0001 to ADR-0084.",
     "!Ideas",
-    "47 ideas in ideas/ for a later time (ADR-0031); they do not change a decision.",
+    "48 ideas in ideas/ for a later time (ADR-0031); they do not change a decision.",
     "!Next",
-    "The soft release (plan 48): the install from the public channels (the security round of 0.44 is done).",
-    "Then Windows as a device (plan 52, ADR-0082, ADR-0083).",
+    "The soft release is 0.45 (plan 48).",
+    "Next: Windows as a device (plan 52, ADR-0082, ADR-0083).",
 ], size=15)
 
 # 18 Current state
 s = new_slide("Current state", DATE)
-box(s, MARGIN, BODY_TOP, Inches(3.9), Inches(1.0), ["Phases 1 to 7, 8a, macOS", "releases 0.2 to 0.44"],
+box(s, MARGIN, BODY_TOP, Inches(3.9), Inches(1.0), ["Phases 1 to 7, 8a, macOS", "releases 0.2 to 0.45"],
     fill=TEAL_LIGHT, line=TEAL, size=18)
 add_text(s, MARGIN, BODY_TOP + Inches(1.1), Inches(5.9), Inches(4.3), [
     "!Done",
@@ -2030,17 +2047,17 @@ add_text(s, MARGIN, BODY_TOP + Inches(1.1), Inches(5.9), Inches(4.3), [
     "0.34–0.37: Linux packages, consent documents, NM plugin, backups; 0.38: GitHub, approvals; 0.39: macOS",
     "0.33: the user switch, Forget network, webhooks, the minimal agent; 0.39.1, 0.39.2: Raft, SR-2026-12-08",
     "0.40: the network as a file, consent grants; 0.40.1: usability; 0.41: host firewall, hooks",
-    "0.42: apt and dnf repositories; 0.43: frontend parity; 0.44: macOS IdP join, hooks",
+    "0.42: apt, dnf repos; 0.43: frontend parity; 0.44: macOS IdP join; 0.45: soft release",
     "VM tests, an Android emulator, a browser; signed tarballs, APK and edge image",
 ], size=10)
 add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.4), [
     "!Next steps",
-    "The soft release: the install from the public channels (the security round is done).",
-    "Then Windows as a device (plan 52); FreeBSD after it.",
+    "0.45 is the soft release: the install from the public channels is tested.",
+    "Next: Windows as a device (plan 52); FreeBSD after it.",
     "Exit tests of the phases on real networks and phones; records in plan 14.",
     "!Limits now",
     "Linux, Android, macOS (a device, not signed); no independent security audit",
-    "The repository is public since 0.42; the installation test from the public channels follows",
+    "The repository is public since 0.42; the soft release is for friends and early users",
 ], size=14)
 
 out = sys.argv[1] if len(sys.argv) > 1 else "magrathea.pptx"

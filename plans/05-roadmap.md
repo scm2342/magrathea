@@ -532,6 +532,15 @@ Not public yet, for friends and other early users, but set up as a public projec
   - A security round after all other changes of 0.44, then the full check.
   Done: all items; SR-2026-12-13b (S-294 to S-301, question 453): all fixed in 0.44 (S-294 and S-299 with the gate
   `check/fixes-0.44`).
+  Released: v0.44.0 (2026-12-13).
+- Release 0.45, the soft release (plan 48 §6; the owner, 2026-12-13): the test of the installation from the public
+  channels, the findings of the tests on a Mac (plan 51 step m) and of the web GUI on a phone, a security round.
+  Done: the installation test (the apt and dnf repositories on clean images of Debian 13, Ubuntu 24.04 and Fedora
+  43, the release files on Alpine 3.23, the APK on a phone, the Homebrew tap on a Mac); the settings of the
+  repository (the DCO check); the six findings of the Mac (the tray after `install`, the OIDC login with Safari, the
+  GUI after a join, the hint of `-remove-autostart`, the IdP-only login page); the web GUI in the Android app inside
+  the system bars; SR-2026-12-13c (S-302 to S-315, question 454): all fixed in 0.45 (S-302 and S-303 with the gate
+  `check/fixes-0.45`).
 
 ## Designed, without a release (2026-12-04)
 The owner promoted IDEA-0034 to IDEA-0038 to designs (questions 317 to 328). A release decision places them later.

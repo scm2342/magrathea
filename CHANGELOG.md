@@ -5,7 +5,12 @@ of the security reviews and their fixes are in [plan 30](plans/30-security-fixes
 [plan 05](plans/05-roadmap.md). There is no promise of compatibility before release 1.0. Each release migrates the
 state of the server nodes automatically; an older binary refuses a newer state.
 
-## Unreleased
+## 0.45.0
+
+The soft release (plan 48): the installation from the public channels is tested (the apt and dnf repositories, the
+release files, the APK on a phone, the Homebrew tap on a Mac). The findings of the tests on a Mac and on a phone, and
+the fixes of the security round SR-2026-12-13c (one high, S-302). Update all server nodes: the gate
+`check/fixes-0.45` (S-302, S-303) acts when all of them have 0.45.
 
 - Android: the web GUI in the app went behind the status bar and the camera cutout (the navigation on top of the page
   was out of reach). The page now stays inside the system bars, the cutout and the keyboard.

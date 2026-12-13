@@ -88,6 +88,8 @@ on 2026-12-05).
 ## 6. The gate of the soft release (question 359)
 
 - A security round (the skill `security-round`) on the release of the soft release.
+  Status (2026-12-13): done. SR-2026-12-13c (S-302 to S-315, question 454) on the release 0.45: all fixed in 0.45.
+  Release 0.45 is the soft release.
 - Not a condition (question 408): `fuzz-long` and `vm-test chaos`; they are conditions of the releases from 1.0 on.
   The owner can run them before the soft release.
 - A test of the installation from the public channels: on clean images, the steps of a new user with the package
