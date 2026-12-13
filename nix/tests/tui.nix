@@ -1,6 +1,7 @@
 # Release 0.3 (plans/20): the TUI in tmux. Alice (owner) and Bob (no role) each run `magrathea tui`. Bob logs in
 # in the TUI and makes an "add device" token (question 85: mode approval); a third machine joins with it and waits.
-# Alice sees the badge, approves the device in the TUI, and edits the policy in $EDITOR (a script).
+# Alice sees the badge, approves the device in the TUI, and edits the policy in $EDITOR (a script). Plan 55 §4:
+# Alice runs a change (in the terminal) and a read (in the TUI) through the command palette.
 { magratheaModule, magrathea }:
 let
   device = user: {
@@ -132,6 +133,9 @@ in
     server_ip = found.group(1)
 
     def diagnose():
+        for m, u in ((laptop, "alice"), (desktop, "bob")):
+            _, out = m.execute(as_user(u, "tmux capture-pane -p -t tui"))
+            show(f"{m.name} the screen of the TUI", out)
         for m in (server, laptop, desktop, phone):
             for unit in ("magrathea-agent", "magrathea-server"):
                 _, out = m.execute(f"journalctl -u {unit} --no-pager | tail -n 25")
@@ -235,6 +239,42 @@ in
             wait_screen(laptop, "alice", "Set the policy: applied, revision")
             assert "allow from user:alice to device:phone icmp" in alice("admin -yes policy show")
             assert laptop.succeed("ls /home/alice/.cache/magrathea/ | grep -c mgpolicy || true").strip() == "0"
+
+        with subtest("Alice uses the command palette: a change in the terminal, a read in the TUI (plan 55 §4)"):
+            keys(laptop, "alice", "1")
+            wait_screen(laptop, "alice", "THIS DEVICE")
+            type_text(laptop, "alice", ":")
+            wait_screen(laptop, "alice", "Commands", "admin access")
+            type_text(laptop, "alice", "group create")
+            keys(laptop, "alice", "Enter")
+            wait_screen(laptop, "alice", "magrathea admin group create", "Arguments:")
+            type_text(laptop, "alice", "ops")
+            keys(laptop, "alice", "Enter")
+            # The CLI in the terminal: its review and confirmation (and a step-up when the old one ended).
+            wait_screen(laptop, "alice", "Apply this change? [y/N]")
+            type_text(laptop, "alice", "y")
+            keys(laptop, "alice", "Enter")
+            out = laptop.wait_until_succeeds(as_user("alice", "tmux capture-pane -p -t tui | grep -E 'Press Enter to go back|Password'"), timeout=60)
+            if "Press Enter" not in out:  # the step-up of the CLI: the password, then the TOTP code
+                type_text(laptop, "alice", "a long password of alice")
+                keys(laptop, "alice", "Enter")
+                wait_screen(laptop, "alice", "TOTP code")
+                type_text(laptop, "alice", totp(laptop, "alice"))
+                keys(laptop, "alice", "Enter")
+            out = wait_screen(laptop, "alice", "(exit code 0) Press Enter to go back to the TUI.")
+            show("palette: group create", out)
+            keys(laptop, "alice", "Enter")
+            wait_screen(laptop, "alice", "Done: magrathea admin", "group create ops")
+            assert re.search(r"^ops\b", alice("admin -yes group list"), re.M), alice("admin -yes group list")
+            keys(laptop, "alice", ":")
+            type_text(laptop, "alice", "group list")
+            wait_screen(laptop, "alice", "a read: the TUI shows its output")
+            keys(laptop, "alice", "Enter")
+            wait_screen(laptop, "alice", "magrathea admin group list", "Arguments:")
+            keys(laptop, "alice", "Enter")
+            out = wait_screen(laptop, "alice", "magrathea admin", "group list", "ops")
+            show("palette: group list", out)
+            keys(laptop, "alice", "Escape")
 
         with subtest("q stops the TUI"):
             keys(laptop, "alice", "q")

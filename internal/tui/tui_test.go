@@ -768,6 +768,11 @@ func TestPolicyEdit(t *testing.T) {
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
 		t.Fatalf("the temporary file stays: %v", err)
 	}
+	// After the edit, the keys work again (the VM test tui: 1 and : were ignored).
+	m.o.Commands = testCommands
+	keys(t, m, "1", ":")
+	wantScreen(t, m, "Commands", "3 of 3")
+	keys(t, m, "esc", "5")
 
 	// No change in the editor: nothing to do.
 	keys(t, m, "e")
