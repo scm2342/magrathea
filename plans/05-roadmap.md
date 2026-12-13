@@ -513,6 +513,14 @@ Not public yet, for friends and other early users, but set up as a public projec
   security round (the owner, 2026-12-13).
   Done: plan 55 steps a to h; SR-2026-12-13 (S-280 to S-293, question 450): all fixed in 0.43 except S-291 (the
   backlog of plan 30); 0.43 is a security release (S-280, high; the gate `check/fixes-0.43`).
+  Released: v0.43.0 (2026-12-13).
+- Release 0.44 (the owner, 2026-12-13): two gaps of macOS as a device (plan 51), then a security round at the end.
+  - The join through an IdP or an access request on macOS: `magrathea join` with `-idp`, `-device`, `-web` or
+    `-request` goes through the agent of `magrathea service` (the guided onboarding of the agent has these methods),
+    and not into the state folder as the caller. The documentation of macOS says what is supported.
+  - The local hooks on macOS: `magrathea hooks` (plan 54 §6) as a service of root on macOS (off by default, as on
+    Linux), with `install` and `uninstall`.
+  - A security round after all other changes of 0.44, then the full check.
 
 ## Designed, without a release (2026-12-04)
 The owner promoted IDEA-0034 to IDEA-0038 to designs (questions 317 to 328). A release decision places them later.
