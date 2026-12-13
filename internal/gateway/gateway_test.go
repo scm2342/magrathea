@@ -398,3 +398,18 @@ func TestS274ReadStatus(t *testing.T) {
 		t.Errorf("no file: %+v %v", s, err)
 	}
 }
+
+// TestS289ReleaseUnreadableMarkers (SR-2026-12-13): a marker file that can not be read (here a directory) is an error
+// of the release (it could not turn the forwarding off), not a nil pointer panic of the logger.
+func TestS289ReleaseUnreadableMarkers(t *testing.T) {
+	dir := t.TempDir()
+	markers := filepath.Join(dir, MarkerFile)
+	if err := os.Mkdir(markers, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	sys := &fakeSystem{sysctls: map[string]string{Forward4: "0", Forward6: "0"}, rules: map[string][]string{},
+		routes: map[string]bool{}}
+	if err := Release(context.Background(), sys, markers, ""); err == nil {
+		t.Error("no error for an unreadable marker file")
+	}
+}

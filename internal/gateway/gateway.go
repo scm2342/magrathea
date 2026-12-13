@@ -587,7 +587,13 @@ func (k *Keeper) removeStatus() {
 // (the markers of the table and of markerPath), and the files markerPath and statusPath (empty: none). The keeper
 // calls it when the routing file goes; `magrathea gateway release` calls it at the uninstall.
 func Release(ctx context.Context, sys System, markerPath, statusPath string) error {
-	k := &Keeper{Sys: sys, MarkerPath: markerPath}
+	// S-289: a marker file that can not be read is an error (the forwarding can stay on); the keeper gets a logger.
+	if markerPath != "" {
+		if _, err := os.ReadFile(markerPath); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("gateway: the markers of the forwarding: %w", err)
+		}
+	}
+	k := &Keeper{Sys: sys, MarkerPath: markerPath, Log: slog.New(slog.DiscardHandler)}
 	exists, markers := k.markers(ctx)
 	for _, m := range k.loadMarkers() {
 		if !slices.Contains(markers, m) {

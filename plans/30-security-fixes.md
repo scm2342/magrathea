@@ -2093,8 +2093,10 @@ S-205, S-273 (E-07).
   Done: the client (`admin.NodeLogs`, `NodeSpans`) stops a read without follow after `MaxStreamRecords` (20000)
   records of a node with `ErrTooManyRecords`, and reads messages of at most 1 MiB; all frontends use it;
   `doc/admin/monitoring.md`; `TestS288StreamLimit` (through a real server node, with a low limit).
-- [ ] S-289 (low, P-RES; plausible): `gateway.Release` makes a keeper without a logger; an unreadable marker file
+- [x] S-289 (low, P-RES; plausible): `gateway.Release` makes a keeper without a logger; an unreadable marker file
   gives a nil pointer panic. Fix: a logger. Tests: a marker path that is a directory.
+  Done: `Release` returns an error for a marker file that it can not read, and its keeper has a logger;
+  `TestS289ReleaseUnreadableMarkers`.
 - [ ] S-290 (low, P-C, A7b): the kill switch accepts UDP to the ports 67, 68, 546 and 547 of each destination, a
   channel outside the tunnel for each process. Fix: only the source ports of the DHCP clients (68, 546: a process
   without a privilege can not bind them). Tests: the script of the table.
