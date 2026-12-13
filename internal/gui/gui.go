@@ -141,6 +141,10 @@ type Backend interface {
 	// "Advanced" (0.16 step 2): the server nodes, and the operations that the client makes with the next manifest
 	// (without the offline root: root nil).
 	Nodes(ctx context.Context) (*apiv1.ListNodesResponse, error)
+	// NodeMetrics, NodeLogs and NodeSpans are the MonitorService of one server node (monitor top, logs, traces).
+	NodeMetrics(ctx context.Context, id string) (*apiv1.GetMetricsResponse, error)
+	NodeLogs(ctx context.Context, id string, req *apiv1.StreamLogsRequest, fn func(*apiv1.LogEntry)) error
+	NodeSpans(ctx context.Context, id string, req *apiv1.StreamSpansRequest, fn func(*apiv1.SpanEntry)) error
 	AddNodeOp(ctx context.Context, requestText, role string, root sign.Signer) (proto.Message, error)
 	SetNodeRoleOp(ctx context.Context, name, role string, root sign.Signer) (proto.Message, error)
 	RemoveNodeOp(ctx context.Context, name string, root sign.Signer) (proto.Message, error)

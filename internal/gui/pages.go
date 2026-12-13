@@ -220,6 +220,7 @@ func (s *Server) routes() http.Handler {
 	mux.HandleFunc("GET /review/{id}/file/{name}", s.resultFileDownload)
 	s.adminRoutes(mux)
 	s.debugRoutes(mux)
+	s.monitorRoutes(mux) // plan 55 §6
 	s.topologyRoutes(mux)
 	s.idleRoutes(mux)     // release 0.28 (plan 35)
 	s.documentRoutes(mux) // release 0.35 (plan 47)
@@ -284,6 +285,9 @@ func (s *Server) base(r *http.Request, tab, title string) *pageData {
 	}
 	if d.LoggedIn && (canRead(who.GetRoles()) || slices.Contains(who.GetRoles(), "debugger")) {
 		d.Tabs = append(d.Tabs, tabLink{Name: "Debug", Path: "/debug", Group: "Advanced"})
+	}
+	if d.LoggedIn && hasAny(who.GetRoles(), monitorRoles...) {
+		d.Tabs = append(d.Tabs, tabLink{Name: "Monitor", Path: "/monitor", Group: "Advanced"})
 	}
 	if s.o.LoginOnly {
 		d.Tabs = nil

@@ -94,10 +94,10 @@ config unmanage	Configuration: Review	gap	gap
 config withdraw	Changes: Reject (an own change set)	gap	gap
 
 # The monitor
-monitor logs	gap	gap	partial: -component (tail_logs)
+monitor logs	Monitor: Show the logs (the live view for -follow)	gap	partial: -component (tail_logs)
 monitor serve	no: a command of the host (the Prometheus endpoint)	no: a command of the host (the Prometheus endpoint)	no: a command of the host (the Prometheus endpoint)
-monitor top	partial: the live view (the Dashboard has the nodes and the warnings)	gap	list_server_nodes, get_metrics
-monitor traces	gap	gap	get_traces
+monitor top	Monitor: Server nodes, Live view	gap	list_server_nodes, get_metrics
+monitor traces	Monitor: Show the traces (the live view for -follow)	gap	get_traces
 
 # Admin: access requests
 admin access approve	Devices: Access requests, Approve	gap	gap

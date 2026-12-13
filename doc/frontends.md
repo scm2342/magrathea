@@ -311,6 +311,8 @@ filter, and the actions of a row are under "Actions".
   each scope and read its answer. For the scope state, the answer also has the configuration that the server node
   compiled for the device. An owner or admin also has the switch of the network and the debug session of a service
   device (refer to [The debug mode](admin/debug.md)).
+- **Monitor** (for the roles `owner`, `admin`, `viewer` and `monitor`): the server nodes, their logs and their
+  traces, as `magrathea monitor top|logs|traces` (refer to [Monitoring](admin/monitoring.md)).
 - **Advanced** (behind a warning). At the top, the page shows the warnings of the cluster and the list "Needs
   attention". Each item of the list links to its section. Examples of items:
   - a recommendation of a voter, or the mass brake of SCIM;

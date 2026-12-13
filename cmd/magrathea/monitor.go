@@ -12,7 +12,6 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"github.com/scm2342/magrathea/internal/textsafe"
 	"net"
 	"net/http"
 	"os"
@@ -25,9 +24,10 @@ import (
 	"text/tabwriter"
 	"time"
 
+	"github.com/scm2342/magrathea/internal/textsafe"
+
 	dto "github.com/prometheus/client_model/go"
 	"github.com/prometheus/common/expfmt"
-	"github.com/prometheus/common/model"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	"github.com/scm2342/magrathea/internal/admin"
 	"github.com/scm2342/magrathea/internal/generation"
@@ -164,39 +164,8 @@ func monitorLogs(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 	}
 }
 
-// metricValue returns the value of the metric family name (the sum of its series; the label filter if set).
-func metricValue(fams map[string]*dto.MetricFamily, name string, label, value string) (float64, bool) {
-	f, ok := fams[name]
-	if !ok {
-		return 0, false
-	}
-	sum := 0.0
-	for _, m := range f.GetMetric() {
-		if label != "" {
-			match := false
-			for _, l := range m.GetLabel() {
-				match = match || (l.GetName() == label && l.GetValue() == value)
-			}
-			if !match {
-				continue
-			}
-		}
-		switch {
-		case m.GetGauge() != nil:
-			sum += m.GetGauge().GetValue()
-		case m.GetCounter() != nil:
-			sum += m.GetCounter().GetValue()
-		case m.GetUntyped() != nil:
-			sum += m.GetUntyped().GetValue()
-		}
-	}
-	return sum, true
-}
-
-func parseMetrics(text []byte) (map[string]*dto.MetricFamily, error) {
-	p := expfmt.NewTextParser(model.UTF8Validation)
-	return p.TextToMetricFamilies(bytes.NewReader(text))
-}
+// parseMetrics is in internal/admin (the web GUI shows the summary too).
+var parseMetrics = admin.ParseMetrics
 
 func monitorTop(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 	once := fs.Bool("once", false, "one summary, then end")
@@ -224,31 +193,13 @@ func monitorTop(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 					fmt.Fprintf(tw, "%s\tunreachable\t\t\t\t\t\t\t\n", n.name)
 					continue
 				}
-				fams, err := parseMetrics(r.GetText())
+				t, err := admin.TopOf(r.GetText())
 				if err != nil {
 					fmt.Fprintf(tw, "%s\tbad metrics\t\t\t\t\t\t\t\n", n.name)
 					continue
 				}
-				val := func(name string) string {
-					v, ok := metricValue(fams, name, "", "")
-					if !ok {
-						return "-"
-					}
-					return fmt.Sprintf("%.0f", v)
-				}
-				yes := func(name string) string {
-					v, ok := metricValue(fams, name, "", "")
-					if !ok {
-						return "-"
-					}
-					return map[bool]string{true: "yes", false: "no"}[v == 1]
-				}
-				okRenew, _ := metricValue(fams, "magrathea_renewals_total", "result", "ok")
-				allRenew, _ := metricValue(fams, "magrathea_renewals_total", "", "")
-				stale, _ := metricValue(fams, "magrathea_replica_staleness_seconds", "", "")
-				fmt.Fprintf(tw, "%s\tup\t%s\t%s\t%s\t%s\t%.0f/%.0f\t%s\t%s\n", n.name, yes("magrathea_raft_leader"),
-					yes("magrathea_raft_quorum"), val("magrathea_raft_applied_index"), (time.Duration(stale) * time.Second).String(),
-					okRenew, allRenew-okRenew, val("magrathea_issue_anomalies"), val("magrathea_local_revocations_open"))
+				fmt.Fprintf(tw, "%s\tup\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", n.name, t.Leader, t.Quorum, t.Applied, t.Staleness,
+					t.Renewals, t.Anomalies, t.LocalRevoked)
 			}
 			tw.Flush()
 			if *once {
