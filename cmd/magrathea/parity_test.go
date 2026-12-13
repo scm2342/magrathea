@@ -13,7 +13,7 @@ import (
 
 // parityGapsAllowed: the known gaps of plan 55 (the value "gap") pass until the end of release 0.43; then each
 // function is in all frontends or has an exception with its reason ("no: …").
-const parityGapsAllowed = true
+const parityGapsAllowed = false
 
 // leafCommands returns the commands of the tree without subcommands (not the hidden ones) and their flags.
 func leafCommands() map[string]map[string]bool {
