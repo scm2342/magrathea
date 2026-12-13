@@ -7,6 +7,8 @@ state of the server nodes automatically; an older binary refuses a newer state.
 
 ## Unreleased
 
+- S-304 (medium): a member without a reading role could read a change set of a proposer (`GetChangeSet`; the check
+  failed open for a change set without a user as its author). Now it is refused.
 - S-303 (medium): a change set of a proposer was approved with the step-up of the approvers only, also when the
   approval requirements ask for a passkey of the author. With the gate `check/fixes-0.45`, each approval of such a
   change set needs the stronger step-up of the class.

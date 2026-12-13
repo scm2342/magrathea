@@ -739,10 +739,16 @@ func (c *changeService) GetChangeSet(ctx context.Context, req *connect.Request[a
 		return nil, err
 	}
 	if !all {
+		// S-304: fail closed. A change set of a proposer has no user as its author (NULL).
 		var author string
-		err := c.s.cfg.State.QueryRowContext(ctx, `SELECT author_user_id FROM change_sets WHERE id = ?`,
+		err := c.s.cfg.State.QueryRowContext(ctx, `SELECT coalesce(author_user_id, '') FROM change_sets WHERE id = ?`,
 			req.Msg.GetChangeSetId()).Scan(&author)
-		if err == nil && author != user {
+		switch {
+		case errors.Is(err, sql.ErrNoRows):
+			return nil, connect.NewError(connect.CodeNotFound, errors.New("no such change set"))
+		case err != nil:
+			return nil, err
+		case author != user:
 			return nil, connect.NewError(connect.CodePermissionDenied,
 				errors.New("the user has no role to read the change sets of other users"))
 		}

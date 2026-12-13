@@ -25,6 +25,7 @@ func TestProposerAPI(t *testing.T) {
 	alice := n.c
 	ctx := context.Background()
 	setupLogin(t, alice, "alice")
+	bob, _ := invite(t, alice, "bob") // a member without a role (S-304)
 	seed, pub, err := NewProposerSeed()
 	if err != nil {
 		t.Fatal(err)
@@ -95,6 +96,12 @@ func TestProposerAPI(t *testing.T) {
 	}
 	if st, err := ci.ProposalState(ctx, r.GetChangeSetId()); err != nil || st.GetState() != apiv1.ChangeSetState_CHANGE_SET_STATE_PROPOSED {
 		t.Errorf("the state of the proposal: %v %v", st, err)
+	}
+
+	// S-304 (SR-2026-12-13c): a member without a reading role does not read the change set of a proposer (its author
+	// is NULL in the state; the check failed open).
+	if g, err := bob.ChangeSet(ctx, r.GetChangeSetId()); connect.CodeOf(err) != connect.CodePermissionDenied {
+		t.Errorf("a member reads the change set of the proposer: %v %v", g != nil, err)
 	}
 
 	// Only the five procedures.

@@ -2213,9 +2213,11 @@ status commit); the backlog has no change (E-05).
   the two levels. Tests: fsm.
   Done: `settle` with the gate; plan 43 §6.4, `doc/admin/changes.md`. Tests: fsm TestS303ProposerAuthorStepUp
   (failed before: applied without a passkey).
-- [ ] S-304 (medium, P-C, A4): `GetChangeSet` reads `author_user_id` into a string; for a change set of a proposer
+- [x] S-304 (medium, P-C, A4): `GetChangeSet` reads `author_user_id` into a string; for a change set of a proposer
   it is NULL, the scan fails, and the refusal is skipped: a member without a reading role reads the change set and
   its review. Fix: fail closed (`coalesce`, each error refuses). Tests: admin (through the API).
+  Done: `GetChangeSet` reads `coalesce(author_user_id, '')` and refuses on each result other than the own change
+  set (no row: NotFound). Tests: admin TestProposerAPI (a member reads the proposal of the proposer: failed before).
 - [ ] S-305 (medium, P-DOC, A10): three public channels have no documented check against the offline release key:
   the APK (`doc/user/android.md`), the Homebrew tap (brew checks only the checksum of the formula) and the NixOS flake
   (`<repository URL>`, no comparison with the commit of the signature). Fix: the documentation. Tests: none (docs).
