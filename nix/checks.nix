@@ -611,21 +611,21 @@
             if ${tool}/bin/release check-repo-key key.asc old.md doc.md 2>/dev/null; then echo "accepted a README without it"; exit 1; fi
             if ${tool}/bin/release check-repo-key key.asc readme.md old.md 2>/dev/null; then echo "accepted a doc without it"; exit 1; fi
             # S-277: the repositories on GitHub Pages do not go back to an older version.
-            ${tool}/bin/release check-pages-order v0.43.0 v0.42.1 || { echo "refused a newer version"; exit 1; }
-            ${tool}/bin/release check-pages-order v0.42.1 "" || { echo "refused the first publication"; exit 1; }
+            ${tool}/bin/release check-pages-order v0.43.0 v0.43.0 || { echo "refused a newer version"; exit 1; }
+            ${tool}/bin/release check-pages-order v0.43.0 "" || { echo "refused the first publication"; exit 1; }
             ${tool}/bin/release check-pages-order v0.42.0 v0.42.0 || { echo "refused the same version again"; exit 1; }
             ${tool}/bin/release check-pages-order v0.10.0 v0.9.5 || { echo "refused 0.10 after 0.9 (not numeric)"; exit 1; }
-            if ${tool}/bin/release check-pages-order v0.42.1 v0.43.0 2>/dev/null; then echo "accepted an older version"; exit 1; fi
+            if ${tool}/bin/release check-pages-order v0.43.0 v0.43.0 2>/dev/null; then echo "accepted an older version"; exit 1; fi
             # The version on GitHub Pages: the fetch of gh-pages does not make the repository of the maintainer
             # shallow (Nix refuses the flake of a shallow repository).
             export HOME=$PWD GIT_AUTHOR_NAME=t GIT_AUTHOR_EMAIL=t@example.org GIT_COMMITTER_NAME=t GIT_COMMITTER_EMAIL=t@example.org
             git init -q --bare remote.git
             git init -q pages && touch pages/.nojekyll && git -C pages add .nojekyll
-            git -C pages commit -q -m "The package repositories of v0.42.1"
+            git -C pages commit -q -m "The package repositories of v0.43.0"
             git -C pages push -q "file://$PWD/remote.git" HEAD:refs/heads/gh-pages
             git init -q work && touch work/a && git -C work add a && git -C work commit -q -m a
             v=$(cd work && ${tool}/bin/release pages-version "file://$PWD/../remote.git")
-            [ "$v" = v0.42.1 ] || { echo "the version on Pages: '$v'"; exit 1; }
+            [ "$v" = v0.43.0 ] || { echo "the version on Pages: '$v'"; exit 1; }
             [ "$(git -C work rev-parse --is-shallow-repository)" = false ] || { echo "the fetch made the repository shallow"; exit 1; }
             [ -z "$(cd work && ${tool}/bin/release pages-version "file://$PWD/../pages")" ] || { echo "a version without gh-pages"; exit 1; }
             # S-293: a remote that does not answer is not "no gh-pages" (else the order check passes).
@@ -975,13 +975,13 @@
         getting-started = pkgs.testers.runNixOSTest (
           import ./tests/getting-started.nix { magrathea = config.packages.magrathea; }
         );
-        # The upgrade of a v0.42.1 network (the binary and the module of the tag) to the current release (plans/14).
-        upgrade-v0_42_1 = pkgs.testers.runNixOSTest (
-          import ./tests/upgrade-v0.42.1.nix {
+        # The upgrade of a v0.43.0 network (the binary and the module of the tag) to the current release (plans/14).
+        upgrade-v0_43_0 = pkgs.testers.runNixOSTest (
+          import ./tests/upgrade-v0.43.0.nix {
             magratheaModule = ./module.nix;
             magrathea = config.packages.magrathea;
-            oldModule = "${inputs.magrathea-v0_42_1}/nix/module.nix";
-            oldMagrathea = inputs'.magrathea-v0_42_1.packages.magrathea;
+            oldModule = "${inputs.magrathea-v0_43_0}/nix/module.nix";
+            oldMagrathea = inputs'.magrathea-v0_43_0.packages.magrathea;
           }
         );
         # Release 0.17 (plans/29): the debug mode: a session of the device, the queries of a debugger.
