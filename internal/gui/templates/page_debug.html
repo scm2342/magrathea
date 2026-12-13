@@ -13,6 +13,7 @@ it for diagnosis only. Each query is in the audit log.</p>
 <td class="actions">{{if $dbg}}<form method="post" action="{{base}}/debug" class="inline local"><input type="hidden" name="device" value="{{.Device}}">
   <select name="scope">{{range .ScopeList}}<option>{{.}}</option>{{end}}</select>
   <select name="level" aria-label="the level of the logs"><option>debug</option><option selected>info</option><option>warn</option><option>error</option></select>
+  <label>Wait (at most 2m) <input name="wait" value="60s" size="4"></label>
   <button type="submit">Query</button></form>{{end}}</td></tr>{{end}}
 </tbody></table></div>
 {{if not .Debugger}}<p class="dim">The queries need the role debugger (only an owner gives it).</p>{{end}}

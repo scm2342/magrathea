@@ -155,11 +155,11 @@ admin review show	Documents: the access review	gap	consent_status, list_users (t
 admin debug allowed off	Debug: settings	gap	gap
 admin debug allowed on	Debug: settings	gap	no: the debug mode on (plan 11)
 admin debug list	Debug	gap	debug_list_clients
-admin debug logs	partial: -wait	gap	debug_get_logs
-admin debug metrics	partial: -wait	gap	debug_get_metrics
-admin debug network	partial: -wait	gap	debug_get_network
+admin debug logs	Debug: Query, Wait	gap	debug_get_logs
+admin debug metrics	Debug: Query, Wait	gap	debug_get_metrics
+admin debug network	Debug: Query, Wait	gap	debug_get_network
 admin debug session	Debug: settings	gap	partial: off is missing (plan 55 §7); on is the debug mode on (plan 11)
-admin debug state	partial: -wait	gap	debug_get_state, debug_compare_with_expected
+admin debug state	Debug: Query, Wait	gap	debug_get_state, debug_compare_with_expected
 
 # Admin: devices
 admin device activate	Devices: Activate	gap	gap

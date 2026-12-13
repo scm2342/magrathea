@@ -57,6 +57,8 @@ magrathea admin debug state laptop                  # the CLI waits up to 60 s f
 magrathea admin debug logs -level debug laptop
 ```
 
+- The web GUI has the queries on the page Debug: the field "Wait" is the time to wait for the answer (default 60s,
+  at most 2m; the GUI does one call at a time).
 - The server nodes refuse a query without the role, without an open session of the device, or for a scope that
   the session does not give. A query of an MCP session needs the consent of the user (`-mcp`).
 - The queries and the answers go through the replicated state: the debugger and the device can use different

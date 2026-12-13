@@ -261,18 +261,29 @@ func (s *Server) debugPage(w http.ResponseWriter, r *http.Request) {
 	s.pages.renderStatus(w, r, "debug", d, http.StatusOK)
 }
 
-// debugQuery runs the query of the form and waits for the answer (less than the timeout of a call).
+// debugWait and debugWaitMax are the default and the longest time to wait for the answer of the device (admin
+// debug -wait). The GUI does one call at a time: a longer wait would block the other pages.
+const (
+	debugWait    = 60 * time.Second
+	debugWaitMax = 2 * time.Minute
+)
+
+// debugQuery runs the query of the form and waits for the answer.
 func (s *Server) debugQuery(r *http.Request) (*debugAnswer, string) {
 	device, scope, level := r.PostFormValue("device"), r.PostFormValue("scope"), r.PostFormValue("level")
 	if !slices.Contains(debugScopes, scope) {
 		return nil, "scope " + scope
 	}
+	wait, err := parseDuration(r.PostFormValue("wait"), debugWait)
+	if err != nil || wait <= 0 || wait > debugWaitMax {
+		return nil, "the time to wait: a duration such as 30s, at most 2m"
+	}
 	if scope != "logs" {
 		level = ""
 	}
 	var ans *apiv1.GetDebugAnswerResponse
-	err := s.do(r, func(ctx context.Context) (err error) {
-		ans, err = s.b.DebugQuery(ctx, device, scope, level, "", s.o.Timeout-2*time.Second)
+	err = s.doFor(r, wait+s.o.Timeout, func(ctx context.Context) (err error) {
+		ans, err = s.b.DebugQuery(ctx, device, scope, level, "", wait)
 		return err
 	})
 	if err != nil {

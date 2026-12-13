@@ -35,8 +35,9 @@ func (f *fake) DebugSessions(context.Context) ([]*apiv1.DebugSessionInfo, error)
 		Scopes: []string{"logs", "state"}}}, nil
 }
 
-func (f *fake) DebugQuery(_ context.Context, device, scope, level, origin string, _ time.Duration) (*apiv1.GetDebugAnswerResponse, error) {
+func (f *fake) DebugQuery(_ context.Context, device, scope, level, origin string, wait time.Duration) (*apiv1.GetDebugAnswerResponse, error) {
 	f.record("query " + device + " " + scope + " " + level + " " + origin)
+	f.record("wait " + wait.String())
 	return &apiv1.GetDebugAnswerResponse{Done: true, TimeMs: f.now().UnixMilli(), Data: []byte("<script>x</script> level=INFO"),
 		ExpectedConfigVersion: 7, ExpectedConfigHash: []byte{0xab}}, nil
 }
@@ -173,5 +174,27 @@ func TestGrantPageWithoutNode(t *testing.T) {
 	e.req("POST", "/device/grant", url.Values{"id": {"carrier"}, "hash": {""}, "action": {"withdraw"}}, nil)
 	if !e.f.called("grant carrier  false") {
 		t.Errorf("calls: %v", e.f.calls)
+	}
+}
+
+// TestDebugQueryWait (plan 55 §6): the time to wait for the answer of the device (admin debug -wait): by default
+// 60 s, at most 2 minutes.
+func TestDebugQueryWait(t *testing.T) {
+	e := newEnv(t)
+	e.login()
+	e.f.session, e.f.roles = true, []string{"debugger"}
+	if body := e.req("GET", "/debug", nil, nil).Body.String(); !strings.Contains(body, `name="wait" value="60s"`) {
+		t.Fatalf("no field wait: %s", body)
+	}
+	e.req("POST", "/debug", url.Values{"device": {"laptop"}, "scope": {"state"}}, nil)
+	if !e.f.called("wait 1m0s") {
+		t.Errorf("default wait: %q", e.f.calls)
+	}
+	e.req("POST", "/debug", url.Values{"device": {"laptop"}, "scope": {"state"}, "wait": {"90s"}}, nil)
+	if !e.f.called("wait 1m30s") {
+		t.Errorf("wait 90s: %q", e.f.calls)
+	}
+	if body := e.req("POST", "/debug", url.Values{"device": {"laptop"}, "scope": {"state"}, "wait": {"10m"}}, nil).Body.String(); !strings.Contains(body, "at most 2m") {
+		t.Errorf("wait 10m: %s", body)
 	}
 }
