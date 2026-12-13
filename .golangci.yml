@@ -35,3 +35,11 @@ linters:
     paths:
       - gen/
       - spikes/
+# gofmt (release 0.44): the check also finds a file that is not formatted (before, gofmt -l listed some).
+formatters:
+  enable:
+    - gofmt
+  exclusions:
+    paths:
+      - gen/
+      - spikes/

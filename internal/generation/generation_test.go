@@ -17,7 +17,7 @@ func TestWriteRollbackPrune(t *testing.T) {
 		t.Fatalf("Current of an empty store: %v", err)
 	}
 	for i := 1; i <= 5; i++ {
-		n, err := s.Write(map[string][]byte{"nebula.yml": []byte{byte('0' + i)}})
+		n, err := s.Write(map[string][]byte{"nebula.yml": {byte('0' + i)}})
 		if err != nil || n != i {
 			t.Fatalf("Write %d: %d, %v", i, n, err)
 		}

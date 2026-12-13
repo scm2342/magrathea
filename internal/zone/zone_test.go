@@ -155,7 +155,9 @@ type srcWriter struct {
 	msg    *dns.Msg
 }
 
-func (w *srcWriter) LocalAddr() net.Addr         { return &net.UDPAddr{IP: net.ParseIP("10.87.0.17"), Port: 53} }
+func (w *srcWriter) LocalAddr() net.Addr {
+	return &net.UDPAddr{IP: net.ParseIP("10.87.0.17"), Port: 53}
+}
 func (w *srcWriter) RemoteAddr() net.Addr        { return w.remote }
 func (w *srcWriter) WriteMsg(m *dns.Msg) error   { w.msg = m; return nil }
 func (w *srcWriter) Write(b []byte) (int, error) { return len(b), nil }
@@ -172,7 +174,7 @@ func TestS265StubOnlyOverlay(t *testing.T) {
 	s := NewStub()
 	s.Set(&File{Mode: ModeSplit, Zone: "home.internal", Addresses: []string{"10.87.0.17"},
 		Networks: []string{"10.87.0.0/16", "fd87::/64"},
-		Records: []Record{{Name: "nas.home.internal", Type: "A", Value: "10.87.0.5", TTL: 60}}})
+		Records:  []Record{{Name: "nas.home.internal", Type: "A", Value: "10.87.0.5", TTL: 60}}})
 	q := new(dns.Msg)
 	q.SetQuestion("nas.home.internal.", dns.TypeA)
 	for _, c := range []struct {

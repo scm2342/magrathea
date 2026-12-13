@@ -129,8 +129,8 @@ func joinMain(fs *flag.FlagSet, x cmdIO) func() int {
 			f, isFile := stdin.(*os.File)
 			interactive := isFile && term.IsTerminal(int(f.Fd()))
 			o := socketJoinOptions{Input: input, Name: *name, Fingerprint: *fingerprint, Yes: *yes, Interactive: interactive,
-				Browser: !*noBrowser && (hasDesktop || os.Getenv("DISPLAY") != "" || os.Getenv("WAYLAND_DISPLAY") != ""),
-				Idp: *idp, Web: *web, Device: *device, AcceptDocuments: *acceptDocs}
+				Browser: !*noBrowser && (hasDesktop || os.Getenv("DISPLAY") != "" || os.Getenv("WAYLAND_DISPLAY") != "")}
+			o.Idp, o.Web, o.Device, o.AcceptDocuments = *idp, *web, *device, *acceptDocs
 			// Release 0.44: the method of the flags goes to the guided onboarding of the agent (macOS: the join
 			// through an IdP or an access request; the agent makes the keys).
 			switch {
