@@ -23,7 +23,7 @@
     "devshell_2": {
       "inputs": {
         "nixpkgs": [
-          "magrathea-v0_42_0",
+          "magrathea-v0_42_1",
           "nixpkgs"
         ]
       },
@@ -77,7 +77,7 @@
         "type": "github"
       }
     },
-    "magrathea-v0_42_0": {
+    "magrathea-v0_42_1": {
       "inputs": {
         "devshell": "devshell_2",
         "flake-parts": "flake-parts_2",
@@ -85,27 +85,27 @@
         "nixpkgs": "nixpkgs"
       },
       "locked": {
-        "lastModified": 1797096168,
-        "narHash": "sha256-Cvj06XgKOtBYE5lP4/+u3VA8sF1HQe3CRXfAM0scNuI=",
-        "ref": "refs/tags/v0.42.0",
-        "rev": "e5d32a9abc289031d18ee2ea779904ad35eeec46",
-        "revCount": 1329,
+        "lastModified": 1797109521,
+        "narHash": "sha256-8LhHnEl43SMPKyq4pTHIthoM2U9Jh6MS1BNzziRzFrw=",
+        "ref": "refs/tags/v0.42.1",
+        "rev": "01c7e0191581200f6eb33c7e60a76af3c6f254d8",
+        "revCount": 1331,
         "type": "git",
         "url": "ssh://git@github.com/scm2342/magrathea.git"
       },
       "original": {
-        "ref": "refs/tags/v0.42.0",
+        "ref": "refs/tags/v0.42.1",
         "type": "git",
         "url": "ssh://git@github.com/scm2342/magrathea.git"
       }
     },
     "nixpkgs": {
       "locked": {
-        "lastModified": 1795258312,
-        "narHash": "sha256-IEuDsf80ubivfpidbRsIm30HVo7PZIdZt1stRsbaY4Y=",
+        "lastModified": 1796961681,
+        "narHash": "sha256-qKfKNbrQdLlr6oLhAnLBy0DauTxLahtUDAolnDLX+2s=",
         "owner": "NixOS",
         "repo": "nixpkgs",
-        "rev": "94c3211b0ee8ba969a3f12eb4aff8ba0f72971dd",
+        "rev": "d80303f81960ce9fb2a936d5346dc2d84b847b6f",
         "type": "github"
       },
       "original": {
@@ -165,7 +165,7 @@
       "inputs": {
         "devshell": "devshell",
         "flake-parts": "flake-parts",
-        "magrathea-v0_42_0": "magrathea-v0_42_0",
+        "magrathea-v0_42_1": "magrathea-v0_42_1",
         "nixpkgs": "nixpkgs_2"
       }
     }

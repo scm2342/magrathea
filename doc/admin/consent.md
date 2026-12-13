@@ -6,7 +6,9 @@ in the replicated state, with the hash of the version that the user saw. A **req
 accept restricts the devices of the user after a grace period: they reach only the server nodes, until the user
 accepts.
 
-There are five types of acknowledgements, all for users, three grants for devices, and the attestation of a role:
+There are five types of acknowledgements, all for users, three grants for devices, the attestation of a role, and
+four types for the governance of the network (the access review, break-glass, the approval of a device, the backup
+keys):
 
 | Type | Use |
 |------|-----|
