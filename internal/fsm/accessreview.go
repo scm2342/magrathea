@@ -133,13 +133,45 @@ func (c *changeSet) confirmAccessEntry(ctx context.Context, o *raftv1.ConfirmAcc
 			return reject("ConfirmAccessEntry: another owner confirms your own entry")
 		}
 	}
+	at, err := c.confirmationTime(ctx, d, o.GetUserId())
+	if err != nil {
+		return err
+	}
 	if err := c.exec(ctx, `INSERT INTO access_confirmations (document_id, version, user_id, roles, confirmed_by, time_ms)
 		VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (document_id, version, user_id) DO UPDATE SET roles = excluded.roles,
 		confirmed_by = excluded.confirmed_by, time_ms = excluded.time_ms`, d.id, d.version, o.GetUserId(),
-		strings.Join(o.GetRoles(), ","), c.author, c.now); err != nil {
+		strings.Join(o.GetRoles(), ","), c.author, at); err != nil {
 		return err
 	}
 	return c.endReviewLapse(ctx, o.GetUserId())
+}
+
+// confirmationTime is the time of a confirmation for the lapse rule. A confirmation counts for the period and its grace
+// period, so a confirmation in the grace period of the period before also counts for that period. When that period
+// has no confirmation of the user, the confirmation is late for it: from release 0.44 (the gate check/fixes-0.44;
+// S-273, S-294) it gets the last millisecond of that period, so that it does not count for the next period too.
+// When that period has a confirmation, the new one is for the current period and keeps its time.
+func (c *changeSet) confirmationTime(ctx context.Context, d *reviewDoc, userID string) (int64, error) {
+	if open, err := gateOpen(ctx, c.apply, featureFixes044); err != nil || !open || !d.required || d.period <= 0 {
+		return c.now, err
+	}
+	k := (c.now - d.created) / d.period // the current period
+	if k < 1 || k-1 < d.closed {
+		return c.now, nil // the first period, or the period before is closed (its lapse ran)
+	}
+	start, end := d.created+(k-1)*d.period, d.created+k*d.period
+	if c.now >= end+d.grace {
+		return c.now, nil
+	}
+	var n int
+	if err := c.tx.QueryRowContext(ctx, `SELECT count(*) FROM access_confirmations WHERE document_id = ? AND user_id = ?
+		AND time_ms >= ? AND time_ms < ?`, d.id, userID, start, end).Scan(&n); err != nil {
+		return 0, err
+	}
+	if n > 0 {
+		return c.now, nil
+	}
+	return end - 1, nil
 }
 
 // endReviewLapse ends the lapse of the review of the roles of the user (S-221, SR-2026-12-09b): a role with a
@@ -184,19 +216,11 @@ func lapseReviews(ctx context.Context, a *apply, networkID string, now int64) ([
 	if err != nil || d == nil || !d.required || d.period <= 0 {
 		return nil, err
 	}
-	onePeriod, err := gateOpen(ctx, a, featureFixes044)
-	if err != nil {
-		return nil, err
-	}
 	var lapsed []WebhookObject
 	for k := d.closed; ; k++ {
 		start, end := d.created+k*d.period, d.created+(k+1)*d.period
 		if now < end+d.grace {
 			break
-		}
-		if onePeriod && k > 0 {
-			// S-273: a confirmation in the grace period of the period before counted for that period only.
-			start += d.grace
 		}
 		entries, ids, err := accessEntries(ctx, a.tx, networkID)
 		if err != nil {

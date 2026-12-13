@@ -358,3 +358,35 @@ func TestAccessReviewOnePeriod(t *testing.T) {
 		t.Fatalf("one confirmation counted for two periods: %v", r)
 	}
 }
+
+// TestAccessReviewEachPeriod (S-294, SR-2026-12-13b): an owner who confirms once in each period keeps the roles, also
+// when a confirmation is in the first days of a period (in the grace period of the period before).
+func TestAccessReviewEachPeriod(t *testing.T) {
+	n := newAdminNet(t)
+	n.enableAll()
+	carol := n.addUser("carol", "admin")
+	id := newID(t, ids.Document, n.f.now)
+	day, hour := int64(86400_000), int64(3600_000)
+	created := n.now
+	if st := n.approveAll(ops(&raftv1.PutDocument{DocumentId: id, Type: consent.TypeAccessReview, Title: "Access review",
+		Target: "network", Required: true, AcceptValidMs: 30 * day, GraceMs: 2 * day}), carol); st != "applied" {
+		t.Fatalf("the review: %s", st)
+	}
+	confirm := func(at int64) {
+		n.now = at
+		if st := n.approveAll(ops(&raftv1.ConfirmAccessEntry{DocumentId: id, Hash: n.docHash(id), UserId: carol.user,
+			Roles: []string{"admin"}}), carol); st != "applied" {
+			t.Fatalf("confirm carol: %s", st)
+		}
+	}
+	confirm(created + 10*day)           // period 0
+	confirm(created + 30*day + 12*hour) // period 1, in the grace period of period 0
+	for _, d := range []int64{33, 63} {
+		step := created - created%hour + d*day
+		n.now = step
+		mustApply(t, n.apply(n.consentStep(step)))
+		if r := n.actingRoles(carol); !slices.Equal(r, []string{"admin"}) {
+			t.Fatalf("carol lapsed at day %d with a confirmation in each period: %v", d, r)
+		}
+	}
+}

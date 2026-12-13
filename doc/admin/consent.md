@@ -131,9 +131,10 @@ magrathea admin review confirm bob             # high, only owners: bob keeps hi
 - After the period and the grace period, the roles of each entry that nobody confirmed in the period lapse (the
   state `review`), at the next step of the gate; not the role owner. Only a confirmation brings them back (not the
   attestation of the holder): the review is the control of the owners. The webhook event `role.lapsed`.
-  A confirmation counts for one period: a confirmation in the grace period of a period counts for that period, not
-  also for the next one. This needs release 0.44 or later on all server nodes (the gate `check/fixes-0.44`); before,
-  a late confirmation also counted for the next period.
+  A confirmation counts for one period. A confirmation in the grace period of a period that has no confirmation is
+  late for that period, and counts only for it; when that period has a confirmation, the new one counts for the
+  current period. This needs release 0.44 or later on all server nodes (the gate `check/fixes-0.44`); before, a late
+  confirmation also counted for the next period.
   A confirmation does not replace the attestation of a role: a role whose required attestation the holder did not
   attest stays `lapsed` until the holder attests it. When the review is retired or no longer required, the state
   `review` ends.

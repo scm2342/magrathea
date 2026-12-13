@@ -1992,8 +1992,8 @@ assert the quoted refusal texts (E-06).
   by the grace period). Fix: a confirmation counts for one period. Tests: a confirmation in the overlap.
   Backlog (§6, low; the decision of the agent, SR-2026-12-12): a change of the lapse rule of the state machine with
   a gate; an owner confirms, no attacker gets more.
-  Done (0.44): the window of each period after the first starts at the end of the grace period of the period before;
-  the gate `check/fixes-0.44`. Tests: fsm TestAccessReviewOnePeriod.
+  Done (0.44): a late confirmation gets the last millisecond of the period that it is late for (S-294 corrected the
+  first fix); the gate `check/fixes-0.44`. Tests: fsm TestAccessReviewOnePeriod.
 - [x] S-274 (low, P-DOC): `firewall.json` stays after a stop (`RuntimeDirectoryPreserve`); `magrathea gateway check`
   and the status from the files show it as current. Fix: one reader with the age limit of the agent. Tests: a stale
   file.
@@ -2137,7 +2137,7 @@ exclusion and `StartOnboard` with the method of the caller (E-02: now added); pl
 (E-03); the new macOS parts did not run on a Mac (E-04: `darwin-level-b` has the steps); the capability claim of the
 Alpine hooks has no test (D-05).
 
-- [ ] S-294 (medium, P-A, A5): the fix of S-273 moves the window of each period after the first by the grace period.
+- [x] S-294 (medium, P-A, A5): the fix of S-273 moves the window of each period after the first by the grace period.
   `access_confirmations` has one row for each entry, so a confirmation in the first days of a period (in the grace
   period of the period before) replaces the confirmation of the period before and counts only for it: an owner who
   confirms once in each period, as the documentation says, sees the roles lapse. Fix: the windows of before (the
@@ -2145,6 +2145,8 @@ Alpine hooks has no test (D-05).
   late for that period: it is recorded at the last millisecond of that period, so it does not count for the next
   one. The gate `check/fixes-0.44`. Tests: confirmations at day 10 and day 30.5 (period 30 days, grace 2 days) keep
   the roles at day 63; S-273 still holds.
+  Done: `confirmationTime` in `confirmAccessEntry`, and the windows of before in `lapseReviews`. Tests: fsm
+  TestAccessReviewEachPeriod (failed before), TestAccessReviewOnePeriod.
 - [ ] S-295 (medium, P-DOC, A4): `magrathea join -request` through the agent (macOS, Alpine, and each `magrathea-join`
   of systemd, the packages and NixOS) shows only the titles of the required documents and never asks; with
   `-accept-documents` the device signs the acceptance of texts that the user did not see. `doc/user/join.md` and the
