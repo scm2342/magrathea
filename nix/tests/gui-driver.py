@@ -312,6 +312,24 @@ try:
     d.find_element(By.XPATH, "//h2[normalize-space()='Revisions']/following::table[1]//summary").click()
     text_present("Roll back")
 
+    step("plan 55: the page Monitor (the server nodes, the logs) and the network document (export, plan)")
+    d.find_element(By.LINK_TEXT, "Monitor").click()
+    text_present("Server nodes")
+    text_present("Live view")
+    d.find_element(By.CSS_SELECTOR, "button[name='show'][value='logs']").click()
+    wait.until(ec.url_contains("show=logs"))
+    text_present("Logs and traces")
+    d.find_element(By.LINK_TEXT, "Configuration").click()
+    text_present("Plan and propose")
+    doc = d.execute_async_script(
+        "const done = arguments[arguments.length - 1];"
+        "fetch(arguments[0] + 'config/export?types=dns').then(r => r.text()).then(done);", base)
+    assert "dns" in doc, doc
+    area = d.find_element(By.NAME, "document")
+    d.execute_script("arguments[0].value = arguments[1]", area, doc)
+    d.find_element(By.CSS_SELECTOR, "form[action$='/config/plan'] button[type='submit']").click()
+    text_present("No change: the network is the document")
+
     step("passkeys: a virtual authenticator (CTAP2, user verification), register on the page Account")
     o = VirtualAuthenticatorOptions()
     o.protocol = VirtualAuthenticatorOptions.Protocol.CTAP2
