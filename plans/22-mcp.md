@@ -181,7 +181,8 @@ behavior of the network. Thus `magrathea mcp` gives it the user documentation (`
   never has it; the directory is `<cache directory>/magrathea/tokens` (mode 0700, files 0600;
   `$MAGRATHEA_TOKEN_DIR` replaces it); a failed proposal removes the file. The tool `propose_join_token`: the own
   user by default, or another user or a profile; mode auto for owners and admins, else approval (question 85);
-  at most 1000 uses and 168 hours.
+  the limits of the uses and of the validity as in the CLI (plan 55 §7; until 0.42: at most 1000 uses and 168
+  hours).
 - Rebase (found by the VM test `mcp`): when the user approves one of two proposals, the other has an old base
   revision and is a conflict (19). `magrathea change rebase <ID>` (only the author) proposes the same operations
   again at the current revision, with the same origin, without an approval; the user reviews and approves the new

@@ -2011,3 +2011,74 @@ assert the quoted refusal texts (E-06).
 - [x] S-279 (low, P-DOC): `CONTRIBUTING.md` says that a change without the sign-off can not merge; nothing enforces
   it. Fix: the text. Tests: none.
   Done: "The maintainer does not merge a change without the line."
+
+## The security round of 2026-12-13 (SR-2026-12-13; question 450)
+
+The fourteenth round with the skill `security-round`, the round of release 0.43 (plan 55, the parity of the
+frontends; auto mode). Baseline: `a63eda24` (the HEAD of SR-2026-12-12); HEAD `ceaa6ac0`. Five reviewers (areas A to
+E). Verdict: **home lab** (no change); the maturity table has no change. Found: no critical, 2 high, 5 medium, 7 low
+with an ID, info; none rejected (merged: the kill switch at a reboot B-02, D-01; the debug grant of MCP E-01, D-03,
+C-01; the stale statements A-03, C-03, E-02, D-04; the deny list E-03, C-04). Both high findings go into 0.43, marked
+as a security release: S-280 changes a result of the state machine (the gate `check/fixes-0.43`, §6 high); S-281 is
+a statement of the documentation, and no host changes with a patch release (no 0.42.2). Decision by the agent (auto
+mode, SR-2026-12-13), question 450. The report stays in `.cache/security-round/SR-2026-12-13/`. Info: a server test
+of the monitor branch of `ListNodes`, the undo of `SetWebhook` after a rotation of the credential key, the host check
+of S-154 only in the clients (A-04); `CheckDevice` does not require `disconnect_invalid` (B-06, inside the recorded
+risk of the join); MCP proposes `user idp` and `idp put` (C-05, decided by question 447); plan 22 has the old limits
+of the join token of MCP (C-06: now corrected); the page Monitor calls the backend outside the call lock, and the
+origin of `configPlan` is cut at a byte border (C-07); the changelog, `AGENTS.md` and the `git+ssh` input of the
+upgrade test (D-07, E-05: the status commit); plan 39 has no rows for the surface of 0.43 (E-04: now added); question
+447 has no ADR (E-04); `TestFrontendParity` does not check that a named place exists (E-06); the backlog S-164, S-175,
+S-205, S-273 (E-07).
+
+- [ ] S-280 (high, P-A, A4): a user without a role proposes change sets without a limit (version 2 without
+  approvals, the path of MCP): no limit of open proposals, no rate limit, no upper bound of the expiry. The state of
+  all nodes grows, and `ListChangeSets` gives only the 100 newest and ignores `page_token`: 101 proposals hide a real
+  proposal that waits for its second approver. Fix: at most 10 open proposals of a user on the current revision and
+  an expiry of at most 30 days (the gate `check/fixes-0.43`); a rate limit of `SubmitChangeSet` for each user; the
+  list filters the state before the limit. Tests: the 11th open proposal and a proposal of one year are refused
+  (accepted today); a real proposal after 150 others is in the list.
+- [ ] S-281 (high, P-DOC, A4, A2): `doc/user/daily-use.md` and `doc/admin/routing.md` say that the kill switch stays
+  while the device is disconnected, also after a reboot ("fails closed"). Only the keeper of `magrathea nebula` makes
+  the table, and the units do not start while the device is disconnected: after a reboot, and at each boot before
+  Nebula runs, the traffic goes directly. Fix: the documentation says the boundary (until the next reboot; not at
+  boot before Nebula runs). Tests: none (docs). The kill switch at boot (a unit before the network) is in the backlog.
+- [ ] S-282 (medium, P-AUTHZ, A5): `SetUserState active` is medium, also for a disabled user with roles: one admin
+  enables a disabled admin alone (the disable needed four-eyes), and the two admins then have the approvals for each
+  high change. Fix: the enable of a user with a role is high (the gate). Tests: through `Preview` and a change set of
+  one admin (applied today).
+- [ ] S-283 (medium, P-A, A4): "Forget network" while Nebula does not run (after a disconnect, a stopped unit) leaves
+  the kill switch, the rules of the full tunnel and the forwarding: no keeper runs, the agent waits 15 s and logs a
+  warning. Fix: the agent releases the host state itself when no keeper confirms. Tests: a forget with a status file
+  that no keeper removes (no release today).
+- [ ] S-284 (medium, P-OPS, A4): the removal of the NixOS module leaves the kill switch and the rules of the full
+  tunnel, and the binary is gone after the switch. Fix: the documented order (`sudo magrathea gateway release` after
+  the stop of Nebula, before the removal) in `doc/installation.md` and `doc/admin/routing.md`. Tests: none (docs).
+- [ ] S-285 (medium, P-AUTHZ, A7b): `propose_document_put` with the ID of a debug grant that permits MCP sessions keeps
+  the permission (and can widen the scopes and the session); the guard rail has no case for `PutDocument` with
+  `mcp` and for `PutIdp` with a sealed secret, so a rebase or a rollback copies them. Plan 55 §3 and
+  `doc/admin/mcp.md` say "never". Fix: the tool sets `mcp` off; the guard rail refuses both. Tests: the guard rail
+  and the tool (passed today).
+- [ ] S-286 (medium, P-DOC): statements that plan 55 made wrong: the role `monitor` can not list the server nodes
+  (`doc/frontends.md`), the TUI has no view of the documents and MCP only reads them (`doc/admin/consent.md`), the TUI
+  does not change the backups and the approvals (`doc/frontends.md`). Fix: the statements. Tests: none (docs).
+- [ ] S-287 (low, P-AUTHZ, A7b): the guard rail of MCP is a list of refused operations: a new operation type is
+  proposable through a rebase or a rollback, and no test ties the list to the operation types. Fix: a test that
+  each operation type of the oneof is classified (refused, or permitted with a reason). Tests: the test itself.
+- [ ] S-288 (low, P-A, A6; plausible): the page Monitor, the TUI screen Monitor and `tail_logs` keep each record
+  that a node streams and cut to the newest rows only at the end: a compromised node fills the memory of the
+  frontend. Fix: a limit of records for each node while the stream runs. Tests: a fake node with 1 000 000 records.
+- [ ] S-289 (low, P-RES; plausible): `gateway.Release` makes a keeper without a logger; an unreadable marker file
+  gives a nil pointer panic. Fix: a logger. Tests: a marker path that is a directory.
+- [ ] S-290 (low, P-C, A7b): the kill switch accepts UDP to the ports 67, 68, 546 and 547 of each destination, a
+  channel outside the tunnel for each process. Fix: only the source ports of the DHCP clients (68, 546: a process
+  without a privilege can not bind them). Tests: the script of the table.
+- [ ] S-291 (low, P-A, A2; plausible): with a loose `rp_filter`, a host of the local network still makes the stub
+  forward a query in the mode `full` with a spoofed overlay source (the answer goes to the other device). Fix: bind
+  the stub to the Nebula interface; truncate a forwarded answer for a UDP client.
+- [ ] S-292 (low, P-DOC; plausible): `doc/installation.md` updates the held server packages with
+  `--disableexcludes=magrathea`; dnf 5 (Fedora 43) has only the option `disable_excludes`. Fix: `--setopt`.
+  Tests: none (docs; the row says not tested in a VM test).
+- [ ] S-293 (low, P-OPS, A2): `pages_version` of `release publish` gives the empty string also when the fetch of
+  `gh-pages` fails, and the order check of S-277 passes. Fix: `git ls-remote --exit-code` tells "no branch" from "no
+  answer". Tests: `release-tool-rules` with a remote that does not exist.

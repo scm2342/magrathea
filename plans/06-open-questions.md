@@ -1640,3 +1640,9 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      recommendation of the agent.
 449. ~~The release of the parity~~ (55 §9, 05): the recommendation was 0.43 for the bug and the web GUI, 0.44 for MCP
      and 0.45 for the TUI. **Decision (2026-12-13, the owner):** all of plan 55 in release 0.43.
+450. ~~The releases of the findings of SR-2026-12-13~~ (30): S-280 to S-293; two high (S-280, the proposals of a user
+     without a limit; S-281, the kill switch after a reboot in the documentation). **Recommendation:** all fixes in
+     0.43, marked as a security release: S-280 changes a result of the state machine (the gate `check/fixes-0.43`), a
+     patch release can not make it (§6 high); S-281 is only documentation, and a patch release 0.42.2 would change no
+     host. S-291 (low, the binding of the stub to the interface) to the backlog; the kill switch at boot (the rest of
+     S-281) to the backlog. **Decision by the agent (auto mode, SR-2026-12-13):** the recommendation.
