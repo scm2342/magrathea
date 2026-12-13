@@ -343,7 +343,8 @@ func (f *fake) conflicts() []*apiv1.GetChangeSetResponse {
 	return out
 }
 
-func (f *fake) Revisions(context.Context, uint32) ([]*apiv1.Revision, error) {
+func (f *fake) Revisions(_ context.Context, limit uint32) ([]*apiv1.Revision, error) {
+	f.revLimit = limit
 	undo := admin.Op(&raftv1.SetPolicy{Text: "allow from any to any icmp\n"})
 	return []*apiv1.Revision{
 		{Number: 7, Hash: []byte{7}, PrevHash: []byte{6}, AuthorLogin: "alice", ChangeSetId: "chg_7", Reversible: true,

@@ -6,6 +6,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	"github.com/scm2342/magrathea/internal/admin"
@@ -238,5 +239,39 @@ func TestBackupGUI(t *testing.T) {
 	if d := e.req("GET", "/dashboard", nil, nil).Body.String(); !strings.Contains(d, "Backup target") || !strings.Contains(d, "offsite") ||
 		strings.Contains(d, "the secret key") {
 		t.Fatalf("the dashboard: %s", d)
+	}
+}
+
+// TestListSpans (plan 55 §6): the span of the audit list (audit list -since), the removed users (user list
+// -removed) and the number of revisions (change list -n).
+func TestListSpans(t *testing.T) {
+	e := newEnv(t)
+	e.login()
+	e.f.session = true
+	body := e.req("GET", "/audit", nil, nil).Body.String()
+	if !e.now.Add(-24*time.Hour).Equal(e.f.auditSince) || !strings.Contains(body, `name="since" value="24h"`) {
+		t.Fatalf("default span: %v\n%s", e.f.auditSince, body)
+	}
+	body = e.req("GET", "/audit?since=7d", nil, nil).Body.String()
+	if !e.now.Add(-7*24*time.Hour).Equal(e.f.auditSince) || !strings.Contains(body, `name="since" value="7d"`) {
+		t.Fatalf("span 7d: %v", e.f.auditSince)
+	}
+	if body = e.req("GET", "/audit?since=soon", nil, nil).Body.String(); !strings.Contains(body, "a duration such as") {
+		t.Fatalf("a wrong span gives no error:\n%s", body)
+	}
+	if body = e.req("GET", "/users", nil, nil).Body.String(); strings.Contains(body, "carol") ||
+		!strings.Contains(body, `name="removed"`) {
+		t.Fatalf("the removed users without -removed:\n%s", body)
+	}
+	if body = e.req("GET", "/users?removed=on", nil, nil).Body.String(); !strings.Contains(body, "carol") ||
+		!strings.Contains(body, "removed 2026-11-25") {
+		t.Fatalf("the removed users are missing:\n%s", body)
+	}
+	if e.req("GET", "/changes", nil, nil); e.f.revLimit != 20 {
+		t.Fatalf("default revisions: %d", e.f.revLimit)
+	}
+	if body = e.req("GET", "/changes?revisions=50", nil, nil).Body.String(); e.f.revLimit != 50 ||
+		!strings.Contains(body, `name="revisions" value="50"`) {
+		t.Fatalf("revisions 50: %d", e.f.revLimit)
 	}
 }

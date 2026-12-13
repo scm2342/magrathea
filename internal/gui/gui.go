@@ -92,6 +92,7 @@ type Backend interface {
 	// The admin pages (0.11b): the lists that the roles of the user can read.
 	Hosts(ctx context.Context) ([]*apiv1.Device, error) // the devices and the server nodes (plan 26)
 	Users(ctx context.Context) ([]*apiv1.User, error)
+	AllUsers(ctx context.Context) ([]*apiv1.User, error) // also the removed users (user list -removed)
 	Groups(ctx context.Context) ([]*apiv1.Group, error)
 	AuditEvents(ctx context.Context, since time.Time) ([]*apiv1.AuditEvent, error)
 	ChangeSets(ctx context.Context, state apiv1.ChangeSetState) ([]*apiv1.GetChangeSetResponse, error)

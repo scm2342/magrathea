@@ -18,7 +18,7 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-// auditSpan is the time span of the audit page (as the TUI).
+// auditSpan is the default time span of the audit page (as the TUI and audit list -since).
 const auditSpan = 24 * time.Hour
 
 // adminTabs are the pages for the roles that can read the network (plans/20).
@@ -78,11 +78,17 @@ type lists struct {
 	access    *apiv1.ListAccessRequestsResponse // the page Devices (release 0.22)
 	backups   *apiv1.GetBackupStatusResponse    // the dashboard: a change of a backup target waits (plan 44 §3.3)
 	approvals *apiv1.GetApprovalsResponse       // the dashboard: a lowering of the approval requirements waits (plan 50)
+	since     string                            // the span of the audit page (audit list -since; plan 55 §6)
+	removed   bool                              // the page Users also shows the removed users (user list -removed)
 }
 
 // fetch gets the data of a page. It asks only for what the page needs.
 func (s *Server) fetch(r *http.Request, page string) (*lists, error) {
-	l := &lists{}
+	q := r.URL.Query()
+	l := &lists{since: strings.TrimSpace(q.Get("since")), removed: q.Get("removed") != ""}
+	if l.since == "" {
+		l.since = "24h"
+	}
 	err := s.do(r, func(ctx context.Context) error {
 		var errs []error
 		note := func(what string, err error) {
@@ -99,7 +105,14 @@ func (s *Server) fetch(r *http.Request, page string) (*lists, error) {
 			l.changes = append(l.changes, admin.Decode(g))
 		}
 		switch page {
-		case "users", "changes", "advanced": // the changes show the logins of the authors
+		case "users":
+			if l.removed {
+				l.users, err = s.b.AllUsers(ctx)
+			} else {
+				l.users, err = s.b.Users(ctx)
+			}
+			note("users", err)
+		case "changes", "advanced": // the changes show the logins of the authors
 			l.users, err = s.b.Users(ctx)
 			note("users", err)
 		case "groups":
@@ -132,7 +145,12 @@ func (s *Server) fetch(r *http.Request, page string) (*lists, error) {
 				l.approvals = a
 			}
 		case "audit":
-			l.audit, err = s.b.AuditEvents(ctx, s.o.Now().Add(-auditSpan))
+			span, err := parseDuration(l.since, auditSpan)
+			if err != nil || span == 0 {
+				note("span", errors.New("a duration such as 90m, 24h or 30d"))
+				span = auditSpan
+			}
+			l.audit, err = s.b.AuditEvents(ctx, s.o.Now().Add(-span))
 			note("audit", err)
 			l.nodes, err = s.b.Nodes(ctx)
 			note("retention", err)
@@ -192,6 +210,8 @@ type listView struct {
 	Profiles  []string
 	Users     []string     // the logins (for the form of the join tokens)
 	Retention string       // the retention of the audit log in days (the page Audit)
+	Since     string       // the span of the page Audit (audit list -since)
+	Removed   bool         // the page Users shows the removed users (user list -removed)
 	Keys      []settingKey // the catalogue of the client settings
 	Device    string       // the device of the effective settings
 	Effective []string     // its effective settings and conflicts
@@ -256,7 +276,7 @@ func (v *listView) deviceFilter(all []*apiv1.Device, state string) []*apiv1.Devi
 }
 
 func (s *Server) rows(page string, l *lists, query, state string) *listView {
-	v := &listView{Page: page, Query: query}
+	v := &listView{Page: page, Query: query, Since: l.since, Removed: l.removed}
 	now := s.o.Now()
 	switch page {
 	case "devices":
@@ -337,7 +357,11 @@ func (s *Server) rows(page string, l *lists, query, state string) *listView {
 			for _, r := range u.GetRoles() {
 				checks[r] = true
 			}
-			v.Rows = append(v.Rows, listRow{ID: u.GetId(), Cells: []string{u.GetLogin(), u.GetState(),
+			state := u.GetState()
+			if ms := u.GetRemovedMs(); ms > 0 {
+				state = "removed " + time.UnixMilli(ms).Local().Format(time.DateOnly)
+			}
+			v.Rows = append(v.Rows, listRow{ID: u.GetId(), Cells: []string{u.GetLogin(), state,
 				dash(admin.RolesText(u, ", ")), u.GetDisplayName()}, Details: details(u), Kind: "user", State: u.GetState(),
 				Checks: checks, Fields: map[string]string{"idp": u.GetIdp(), "idpkey": u.GetIdpKey(), "name": u.GetLogin(),
 					"ownidle": limitField(u.GetIdleMs()), "ownconfirm": limitField(u.GetConfirmMs())}})
@@ -369,7 +393,7 @@ func (s *Server) rows(page string, l *lists, query, state string) *listView {
 				Class: class, Details: details(d)})
 		}
 	case "audit":
-		v.Columns, v.Empty = []string{"Time", "Action", "Actor", "Target"}, "No events in the last 24 hours."
+		v.Columns, v.Empty = []string{"Time", "Action", "Actor", "Target"}, "No events in the last "+l.since+"."
 		if ms := l.nodes.GetAuditRetentionMs(); ms > 0 {
 			v.Retention = fmt.Sprint(ms / (24 * time.Hour.Milliseconds()))
 		}

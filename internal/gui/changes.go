@@ -35,6 +35,7 @@ type changesView struct {
 	ChainOK   bool
 	Rollout   *apiv1.GetRolloutResponse // the staged rollout (plans/08 G7); nil or start 0: none
 	RolloutAt string
+	Count     uint32 // the number of revisions (change list -n; 1 to 1000, default 20)
 }
 
 type revisionRow struct {
@@ -62,7 +63,10 @@ func (s *Server) changesPage(w http.ResponseWriter, r *http.Request) {
 	login := loginOf(l.users)
 	names := s.names(r) // release 0.28: "name (ID)" in the operations
 	proposers := s.proposersOf(r, l.changes)
-	v := &changesView{}
+	v := &changesView{Count: 20}
+	if n, err := strconv.ParseUint(r.URL.Query().Get("revisions"), 10, 32); err == nil && n > 0 && n <= 1000 {
+		v.Count = uint32(n)
+	}
 	now := s.o.Now()
 	for _, c := range l.changes {
 		row := changeRow{ID: c.CS.GetId(), Risk: admin.RiskName(c.GetEffects()),
@@ -86,7 +90,7 @@ func (s *Server) changesPage(w http.ResponseWriter, r *http.Request) {
 		if conflicts, err = s.b.ChangeSets(ctx, apiv1.ChangeSetState_CHANGE_SET_STATE_CONFLICT); err != nil {
 			return err
 		}
-		if revs, err = s.b.Revisions(ctx, 20); err != nil {
+		if revs, err = s.b.Revisions(ctx, v.Count); err != nil {
 			return err
 		}
 		v.Rollout, err = s.b.Rollout(ctx)

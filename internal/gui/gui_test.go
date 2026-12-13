@@ -27,6 +27,8 @@ import (
 )
 
 type fake struct {
+	auditSince  time.Time                        // the argument of AuditEvents (plan 55 §6)
+	revLimit    uint32                           // the argument of Revisions (plan 55 §6)
 	debug       *localv1.GetDebugResponse        // LocalDebug (release 0.40: the debug grant)
 	backupRuns  int                              // RunBackup (plan 44)
 	connected   []bool                           // the calls of SetConnected (release 0.33)
@@ -579,7 +581,14 @@ func (f *fake) Groups(context.Context) ([]*apiv1.Group, error) {
 		{Id: "grp_db", Name: "db"}}, nil
 }
 
-func (f *fake) AuditEvents(context.Context, time.Time) ([]*apiv1.AuditEvent, error) {
+func (f *fake) AllUsers(ctx context.Context) ([]*apiv1.User, error) {
+	us, _ := f.Users(ctx)
+	return append(us, &apiv1.User{Id: "usr_carol", Login: "carol", State: "removed",
+		RemovedMs: f.now().Add(-48 * time.Hour).UnixMilli()}), nil
+}
+
+func (f *fake) AuditEvents(_ context.Context, since time.Time) ([]*apiv1.AuditEvent, error) {
+	f.auditSince = since
 	return []*apiv1.AuditEvent{{TimeMs: f.now().Add(-time.Hour).UnixMilli(), Action: "device.enroll", Actor: "alice", Target: "laptop"},
 		{TimeMs: f.now().Add(-time.Minute).UnixMilli(), Action: "alert.login_failed", Actor: "bob"}}, nil
 }

@@ -6,6 +6,8 @@
 {{template "create" .}}
 <form method="get" action="{{base}}/{{.Page}}" class="inline filter">
   <label>Filter <input type="search" name="q" value="{{.Query}}"></label>
+  {{if eq .Page "audit"}}<label>Span (for example 24h or 30d) <input name="since" value="{{.Since}}" size="6"></label>{{end}}
+  {{if eq .Page "users"}}<label><input type="checkbox" name="removed"{{if .Removed}} checked{{end}}> Also the removed users</label>{{end}}
   {{if .States}}{{$st := .State}}<label>State <select name="state">{{range .States}}<option{{if eq . $st}} selected{{end}}>{{.}}</option>{{end}}</select></label>{{end}}
   <button type="submit" class="secondary">Filter</button>
 </form>

@@ -47,8 +47,9 @@
 {{if eq .State "halted"}}<form method="post" action="{{base}}/rollout/continue"><button type="submit" class="secondary">Continue to all hosts …</button></form>{{end}}
 {{end}}{{end}}
 <h2>Revisions</h2>
+<form method="get" action="{{base}}/changes" class="inline filter"><label>Number of revisions (at most 1000) <input name="revisions" value="{{.Count}}" size="5" inputmode="numeric"></label><button type="submit" class="secondary">Show</button></form>
 {{if .Revisions}}
-<p class="dim">The newest 20. {{if .ChainOK}}The hash chain is complete.{{else}}<strong class="warn">The hash chain does not link: tell the owners.</strong>{{end}}</p>
+<p class="dim">The newest {{.Count}}. {{if .ChainOK}}The hash chain is complete.{{else}}<strong class="warn">The hash chain does not link: tell the owners.</strong>{{end}}</p>
 <div class="tablewrap"><table class="list"><thead><tr><th scope="col">Revision</th><th scope="col">Author</th><th scope="col">Applied</th><th scope="col">Change set</th><th scope="col"><span class="sr">Details</span></th></tr></thead><tbody>
 {{range .Revisions}}<tr><td>{{.Number}}</td><td>{{.Author}}</td><td>{{.Applied}}</td><td><code>{{.Change}}</code></td>
 <td class="actions"><details><summary>Details<span class="sr"> of revision {{.Number}}</span></summary><div class="panel">

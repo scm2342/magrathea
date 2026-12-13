@@ -148,8 +148,9 @@ magrathea admin audit list -since 24h
 ```
 
 The audit events (logins, enrollments, applied change sets, key rotations, rollbacks of configurations, and more)
-are replicated to all server nodes. The newest events show some seconds later. The TUI and the GUI have the view
-Audit (24 hours).
+are replicated to all server nodes. The newest events show some seconds later. The TUI has the view Audit (24
+hours). The page Audit of the GUI shows 24 hours by default; its field "Span" sets another span (for example 30d), as
+`magrathea admin audit list -since`.
 
 The events are in a hash chain: each event has a number and a hash over the hash of the event
 before it and its own content. `audit list` checks the chain of the events that it shows (`Hash chain: … links

@@ -250,21 +250,24 @@ filter, and the actions of a row are under "Actions".
   value). "Promote" an auto-restricted device. The page also has the access requests and "Confirm the OIDC device".
 - **Users**: "Add a user" (login, display name, roles), disable, enable and remove. Under "Actions": "Set the roles"
   and "Set the IdP account". These are the same as `magrathea admin user create`, `user roles` and `user idp` (refer
-  to [Users](admin/users.md)). Then invite the user with a join token for the user.
+  to [Users](admin/users.md)). Then invite the user with a join token for the user. "Also the removed users" shows
+  the removed users with the date of the removal, as `magrathea admin user list -removed`.
 - **Groups**: the users of a group, and "Add a group".
 - **Policy**: "Edit" opens the policy in a text area, and "Review the change" shows the review. When the node does
   not accept the text, the page shows the error with your text, so that you can correct it.
 - **Certificates**: the earliest end first.
 - Devices and Certificates also have a state filter. By default, they do not show the revoked devices ("Show all"
   shows them). The filter can also show only one state, or the devices that wait.
-- **Audit**: the last 24 hours, and the retention.
+- **Audit**: the events of a span (by default the last 24 hours; the field "Span", for example 30d), and the
+  retention.
 - **Changes**: the proposals.
   - "Review" shows the effects, the operations and the approvals of a proposal. "Approve" and "Reject" show the review
     page first. With the step-up policy `webauthn`, the review page shows "Approve with a passkey".
   - A halted staged rollout has "Continue to all hosts".
   - Your change sets in conflict have "Rebase": it proposes them again at the current revision, as
     `magrathea change rebase`.
-  - The newest 20 revisions show with the check of the hash chain, their operations and their undo operations.
+  - The newest 20 revisions show with the check of the hash chain, their operations and their undo operations. The
+    field "Number of revisions" shows more (at most 1000), as `magrathea change list -n`.
     "Roll back" shows the review of the undo operations, as `magrathea change rollback`.
 - **DNS**: the admin records of the overlay zone. "Add a record" (A, AAAA or CNAME) and "Remove" are the same as
   `magrathea admin dns record` (refer to [Overlay DNS](admin/dns.md)).

@@ -78,7 +78,7 @@ whoami	Header: the session chip	Header bar	whoami
 
 # Change sets
 change approve	Changes: Approve (with -root-key: the CLI, plan 55 §1)	Changes: a	no: MCP approves no change set (plan 22)
-change list	partial: -n (fixed at 20 revisions)	partial: -n (only the proposed change sets)	list_revisions, list_proposals
+change list	Changes: Revisions, Number of revisions	partial: -n (only the proposed change sets)	list_revisions, list_proposals
 change rebase	Changes: Rebase	gap	gap
 change reject	Changes: Reject	Changes: x	no: MCP rejects no change set (plan 22)
 change rollback	Changes: Rollback	gap	gap
@@ -115,7 +115,7 @@ admin approvals set medium	Advanced: Approvals	gap	no: guard rail of MCP (plan 5
 admin approvals show	Advanced: Approvals	Features: APPROVALS	approvals_status
 
 # Admin: audit
-admin audit list	partial: -since (fixed at 24 h)	partial: -since (fixed at 24 h)	list_audit_events
+admin audit list	Audit: Span	partial: -since (fixed at 24 h)	list_audit_events
 admin audit retention	Audit: Retention	gap	gap
 
 # Admin: authentication
@@ -298,7 +298,7 @@ admin user disable	Users: Disable	Users: d	gap
 admin user enable	Users: Enable	Users: e	gap
 admin user idle	Users: the limits form	gap	gap
 admin user idp	Users: IdP	gap	gap
-admin user list	partial: -removed	partial: -removed	list_users
+admin user list	Users: Also the removed users	partial: -removed	list_users
 admin user remove	Users: Remove	Users: R	gap
 admin user remove-credentials	Users: Remove the credentials	gap	gap
 admin user roles	Users: Roles	gap	no: guard rail of MCP (plan 55 §3)
