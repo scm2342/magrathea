@@ -2069,11 +2069,14 @@ S-205, S-273 (E-07).
   tunnel, and the binary is gone after the switch. Fix: the documented order (`sudo magrathea gateway release` after
   the stop of Nebula, before the removal) in `doc/installation.md` and `doc/admin/routing.md`. Tests: none (docs).
   Done: the row "NixOS module" of "Remove Magrathea" and a sentence in `doc/admin/routing.md`.
-- [ ] S-285 (medium, P-AUTHZ, A7b): `propose_document_put` with the ID of a debug grant that permits MCP sessions keeps
+- [x] S-285 (medium, P-AUTHZ, A7b): `propose_document_put` with the ID of a debug grant that permits MCP sessions keeps
   the permission (and can widen the scopes and the session); the guard rail has no case for `PutDocument` with
   `mcp` and for `PutIdp` with a sealed secret, so a rebase or a rollback copies them. Plan 55 §3 and
   `doc/admin/mcp.md` say "never". Fix: the tool sets `mcp` off; the guard rail refuses both. Tests: the guard rail
   and the tool (passed today).
+  Done: `propose_document_put` sets `mcp` off in each grant; `guardRail` refuses a `PutDocument` with `mcp`;
+  `copiedGuardRail` also refuses a sealed client secret of an IdP in a rebase or a rollback (`propose_idp_put` copies
+  only the current secret); `doc/admin/mcp.md`; `TestGuardRails`, `TestS285DebugGrantAndSecret`.
 - [ ] S-286 (medium, P-DOC): statements that plan 55 made wrong: the role `monitor` can not list the server nodes
   (`doc/frontends.md`), the TUI has no view of the documents and MCP only reads them (`doc/admin/consent.md`), the TUI
   does not change the backups and the approvals (`doc/frontends.md`). Fix: the statements. Tests: none (docs).

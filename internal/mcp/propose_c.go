@@ -371,6 +371,9 @@ func (t *tools) proposeChangeRebase(ctx context.Context, in ChangeSetInput) ([]*
 		return nil, errors.New("a change set of a network document is not rebased: the user plans and proposes the " +
 			"document again (magrathea config propose -replace)")
 	}
+	if err := checkCopied(d.CS.GetOperations()); err != nil {
+		return nil, err
+	}
 	return d.CS.GetOperations(), nil
 }
 
@@ -386,6 +389,9 @@ func (t *tools) proposeChangeRollback(ctx context.Context, in RollbackInput) ([]
 	if in.Revision == 0 || !r.GetReversible() {
 		return nil, fmt.Errorf("revision %d can not be reverted (an operation has no inverse: a deletion, a revocation,"+
 			" an approval, a new user or profile)", in.Revision)
+	}
+	if err := checkCopied(r.GetUndo()); err != nil {
+		return nil, err
 	}
 	return r.GetUndo(), nil
 }
@@ -521,7 +527,8 @@ func (t *tools) proposeDocumentPut(ctx context.Context, in DocumentPutInput) ([]
 	set := map[string]bool{"type": in.Type != "", "title": in.Title != "", "target": in.Target != "",
 		"required": in.Required != nil, "grace": in.GraceDays != nil, "valid": in.ValidDays != nil,
 		"display-for": in.DisplayForHours != nil, "text-file": in.Text != "", "max-session": in.MaxSessionHours != nil,
-		"scope": in.Scopes != nil, "pause": in.PauseHours != nil}
+		"scope": in.Scopes != nil, "pause": in.PauseHours != nil,
+		"mcp": true} // S-285: a grant of MCP never permits MCP sessions (plan 11), also not a next version
 	var cur *apiv1.Document
 	if in.ID != "" {
 		st, err := t.b.DocumentStatus(ctx, in.ID, 0)

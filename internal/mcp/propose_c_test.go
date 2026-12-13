@@ -43,6 +43,14 @@ func (f *fake) ChangeSet(_ context.Context, id string) (*apiv1.GetChangeSetRespo
 		return &apiv1.GetChangeSetResponse{ChangeSet: &signv1.Signed{Body: b},
 			State: apiv1.ChangeSetState_CHANGE_SET_STATE_CONFLICT}, f.auth()
 	}
+	if id == "chg_I" { // S-285: an IdP with a new sealed client secret (a secret of the CLI)
+		cs := &raftv1.ChangeSet{Id: id, BaseRevision: 9, AuthorUserId: "usr_alice", CreatedMs: 1, ExpiresMs: now.UnixMilli(),
+			Operations: []*raftv1.Operation{admin.Op(&raftv1.PutIdp{Id: "idp_1", Name: "corp",
+				Clients: []*raftv1.IdpClient{{Kind: "web", ClientId: "m", Auth: "secret", SealedSecret: []byte{1, 2}}}})}}
+		b, _ := proto.Marshal(cs)
+		return &apiv1.GetChangeSetResponse{ChangeSet: &signv1.Signed{Body: b},
+			State: apiv1.ChangeSetState_CHANGE_SET_STATE_CONFLICT}, f.auth()
+	}
 	if id != "chg_C" && id != "chg_D" {
 		return nil, errors.New("no change set " + id)
 	}

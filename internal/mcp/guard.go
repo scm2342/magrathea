@@ -61,8 +61,38 @@ func guardRail(op *raftv1.Operation) string {
 		return "the backups"
 	case *raftv1.Operation_ConfirmAccessEntry:
 		return "the confirmation of an access review (a person does it)"
+	case *raftv1.Operation_PutDocument:
+		if o.PutDocument.GetDebugGrant().GetMcp() { // S-285: plan 11, a grant of MCP never permits MCP sessions
+			return "a debug grant that permits MCP sessions"
+		}
 	}
 	return ""
+}
+
+// copiedGuardRail is guardRail for an operation that a tool copies from a change set or a revision (a rebase, a
+// rollback): also a sealed client secret of an IdP, which only the CLI and the web GUI take (S-285). The tool
+// propose_idp_put copies only the current secret of the state.
+func copiedGuardRail(op *raftv1.Operation) string {
+	if r := guardRail(op); r != "" {
+		return r
+	}
+	for _, cl := range op.GetPutIdp().GetClients() {
+		if len(cl.GetSealedSecret()) > 0 {
+			return "a client secret of an IdP"
+		}
+	}
+	return ""
+}
+
+// checkCopied refuses copied operations (a rebase, a rollback) with a guard rail.
+func checkCopied(ops []*raftv1.Operation) error {
+	for _, op := range ops {
+		if r := copiedGuardRail(op); r != "" {
+			return fmt.Errorf("MCP does not propose this change (a guard rail, plan 55 §3): %s; the user does it in the "+
+				"CLI, the TUI or the web GUI", r)
+		}
+	}
+	return nil
 }
 
 // checkGuardRails refuses a proposal with an operation of a guard rail.

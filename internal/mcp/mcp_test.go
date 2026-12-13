@@ -204,7 +204,11 @@ func (f *fake) Documents(context.Context, bool) ([]*apiv1.DocumentSummary, error
 	return ds, f.auth()
 }
 
-func (f *fake) DocumentStatus(context.Context, string, uint32) (*apiv1.GetDocumentStatusResponse, error) {
+func (f *fake) DocumentStatus(_ context.Context, id string, _ uint32) (*apiv1.GetDocumentStatusResponse, error) {
+	if id == "doc_G" { // S-285: a debug grant that permits MCP sessions
+		return &apiv1.GetDocumentStatusResponse{Document: &apiv1.Document{Id: id, Type: "debug-grant", Title: "Debug",
+			DebugGrant: &signv1.DebugGrant{MaxSessionMs: 3600_000, Scopes: []string{"state"}, Mcp: true}}}, f.auth()
+	}
 	return &apiv1.GetDocumentStatusResponse{Document: &apiv1.Document{Id: "doc_1", Title: "Terms", Text: "Rules."},
 		Records: []*apiv1.ConsentRecord{{Login: "bob", Action: "accept", Version: 2, DeviceName: "bob-pc"}},
 		Waiting: []*apiv1.DocumentAccepter{{Login: "carol", Restricted: true}}}, f.auth()

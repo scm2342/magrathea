@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/admin"
 )
 
@@ -31,6 +32,7 @@ func TestGuardRails(t *testing.T) {
 		admin.Op(&raftv1.SetBackupTarget{}), admin.Op(&raftv1.RemoveBackupTarget{}), admin.Op(&raftv1.CancelBackupTarget{}),
 		admin.Op(&raftv1.SetBackupPolicy{}), admin.Op(&raftv1.SetBackupRecipients{}), admin.Op(&raftv1.SetBackupKeyHolder{}),
 		admin.Op(&raftv1.AttestBackupKey{}), admin.Op(&raftv1.ConfirmAccessEntry{}),
+		admin.Op(&raftv1.PutDocument{Type: "debug-grant", DebugGrant: &signv1.DebugGrant{Mcp: true}}), // S-285
 	}
 	for _, op := range refused {
 		if guardRail(op) == "" {
@@ -60,5 +62,24 @@ func TestGuardRails(t *testing.T) {
 		if !isErr || !strings.Contains(out, "guard rail") || len(f.proposed) != 0 {
 			t.Errorf("%s: %s (proposed %v)", c.tool, out, f.proposed)
 		}
+	}
+}
+
+// TestS285DebugGrantAndSecret (SR-2026-12-13): a next version of a debug grant through MCP turns the MCP sessions off
+// (before the fix it kept them, and could widen the scopes); a rebase does not copy a sealed client secret of an IdP.
+func TestS285DebugGrantAndSecret(t *testing.T) {
+	f := &fake{}
+	cs := session{connect2(t, f, Options{})}
+	out, isErr := cs.call(t, "propose_document_put", map[string]any{"id": "doc_G", "scopes": []string{"state", "network"}})
+	if isErr || len(f.proposed) != 1 {
+		t.Fatalf("the next version of the grant: %s", out)
+	}
+	if g := f.proposed[0].GetPutDocument().GetDebugGrant(); g.GetMcp() || len(g.GetScopes()) != 2 {
+		t.Errorf("the next version through MCP: %v", g)
+	}
+	f.proposed = nil
+	if out, isErr := cs.call(t, "propose_change_rebase", map[string]any{"change_set": "chg_I"}); !isErr ||
+		!strings.Contains(out, "guard rail") || f.proposed != nil {
+		t.Errorf("a rebase with a sealed client secret: %s", out)
 	}
 }

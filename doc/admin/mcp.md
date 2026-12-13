@@ -58,7 +58,8 @@ Example configuration of an MCP client:
   - changes and configuration: `propose_change_rebase`, `propose_change_rollback`, `propose_config_manage`,
     `propose_config_unmanage`, `propose_proposer_revoke`, `propose_audit_retention`, `propose_webhook_remove`;
   - the debug mode (only off): `propose_debug_session_off`, `propose_debug_allowed_off`;
-  - documents: `propose_document_put` (a debug grant never permits MCP sessions), `propose_document_require`,
+  - documents: `propose_document_put` (a debug grant never permits MCP sessions: a next version of a grant through
+    MCP turns them off), `propose_document_require`,
     `propose_document_retire`, `propose_document_enforce`.
 
   `propose_device_approve` is refused when the network requires the attestation `device-approval` (refer to
@@ -87,7 +88,8 @@ GUI:
 - `admin token create -replace` (it moves the identity of a device to a new key);
 - `admin device revoke -local` and `admin device left` (the server node applies them at once, without a change set);
 - the approval and the rejection of a change set;
-- a rollback or a rebase whose operations have one of these changes: MCP checks each operation of each proposal.
+- a rollback or a rebase whose operations have one of these changes, or a new client secret of an IdP: MCP checks
+  each operation of each proposal.
 - a debug session on and the debug mode on (`admin debug session on`, `admin debug allowed on`; MCP can turn them
   off);
 - the secrets: the value of a join token, a client secret of `admin idp put`, a new SCIM token, `admin webhook set`,
