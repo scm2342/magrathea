@@ -38,8 +38,9 @@ The service `magrathea-hooks.service` is off by default.
 - macOS: `sudo magrathea install -hooks`. The launchd daemon then runs `magrathea service -hooks`, and the service
   runs the hooks as root. `sudo magrathea install -hooks=false` turns them off; `sudo magrathea install` without the
   flag (for example after `brew upgrade`) keeps the choice. The log of the hooks is in `/var/log/magrathea.log`. A
-  hook on a Mac uses the programs of macOS (`pfctl` for firewall rules); the `interface` of the input is the `utun`
-  device of Nebula.
+  hook on a Mac uses the programs of macOS (`pfctl` for firewall rules). On a Mac, the input has no `interface`:
+  Nebula takes the next free `utun` device. A hook finds it by an address of `addresses`, for example
+  `ifconfig | awk -v a="$addr" '/^utun/{i=$1} $1=="inet" && $2==a {sub(":","",i); print i}'`.
 
 ## The hooks
 

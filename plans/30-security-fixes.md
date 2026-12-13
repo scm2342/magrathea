@@ -2154,10 +2154,11 @@ Alpine hooks has no test (D-05).
   document before the request; the documentation and the help say the behavior through the agent. Tests: onboard.
   Done: `Callbacks.Documents` gets the texts (`onboard.DocumentText`); with the acceptance, the engine tells each line
   (through `cleanUI`); `doc/user/join.md`, the help and the changelog. Tests: onboard TestCommandLineMethod.
-- [ ] S-296 (medium, P-DOC): `doc/admin/hooks.md` says that the `interface` of the input of a hook on macOS is the
+- [x] S-296 (medium, P-DOC): `doc/admin/hooks.md` says that the `interface` of the input of a hook on macOS is the
   `utun` device of Nebula; on macOS the agent does not know the device (`TunDev` is empty), and the input has no
   `interface`. A `pfctl` hook on that field loads wrong rules. Fix: the documentation (the hook finds the device by
   the overlay address). Tests: none (docs).
+  Done: `doc/admin/hooks.md` (no `interface` on a Mac, and how a hook finds the `utun` device).
 - [ ] S-297 (low, P-OPS): the root child `magrathea hooks` of `magrathea service -hooks` has no parent-death signal,
   and the return after a failed restart of the agent stops Nebula but not the hooks: on Alpine a restart of the
   service gives a second runner, and each hook runs two times. Fix: the stop of the hooks on each return, and
