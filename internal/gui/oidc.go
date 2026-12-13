@@ -153,12 +153,24 @@ func (s *Server) oidcCallback(w http.ResponseWriter, r *http.Request) {
 // landingPath is the landing page after the redirect of the IdP, below the base.
 const landingPath = "/oidc/landing"
 
+// landingTicket is the target of the landing page, with a single-use ticket (S-307: the landing page needs no cookie,
+// so it does not take the target and the text from the URL; another page could give them).
+type landingTicket struct {
+	id      string
+	target  string
+	expires time.Time
+}
+
 // landingURL is the URL of the landing page that goes on to the page path with the notice. The browser comes to the
 // callback from the IdP, another site; a redirect from there to the page carries no cookie of the GUI (SameSite=Strict:
-// the chain of redirects started on another site). The landing page needs no cookie and has no data; its refresh is a
-// new navigation from localhost, with the cookie.
+// the chain of redirects started on another site). The landing page needs no cookie; its refresh is a new navigation
+// from localhost, with the cookie. The URL has only a single-use ticket; the target stays on the server.
 func (s *Server) landingURL(path, notice string) string {
-	return s.pageURL(landingPath+"?to="+url.QueryEscape(path), notice)
+	t := &landingTicket{id: randomToken(), target: s.pageURL(safeNext(path), notice), expires: s.o.Now().Add(5 * time.Minute)}
+	s.mu.Lock()
+	s.landingT = t
+	s.mu.Unlock()
+	return s.pageURL(landingPath+"?t="+url.QueryEscape(t.id), "")
 }
 
 var landingPage = template.Must(template.New("landing").Parse(`<!DOCTYPE html>
@@ -166,10 +178,19 @@ var landingPage = template.Must(template.New("landing").Parse(`<!DOCTYPE html>
 <title>Magrathea</title></head><body><p><a href="{{.}}">Continue</a></p></body></html>
 `))
 
-// landing serves the landing page (no cookie necessary): a refresh to a page below the base on localhost.
+// landing serves the landing page (no cookie necessary): a refresh to the target of the ticket, or to the start page
+// for an unknown, used or old ticket.
 func (s *Server) landing(w http.ResponseWriter, r *http.Request) {
-	q := r.URL.Query()
-	target := s.pageURL(safeNext(q.Get("to")), q.Get("notice"))
+	target := s.pageURL("/device", "")
+	got := r.URL.Query().Get("t")
+	s.mu.Lock()
+	if t := s.landingT; t != nil && got != "" && subtle.ConstantTimeCompare([]byte(got), []byte(t.id)) == 1 {
+		s.landingT = nil
+		if s.o.Now().Before(t.expires) {
+			target = t.target
+		}
+	}
+	s.mu.Unlock()
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	_ = landingPage.Execute(w, template.URL(target))

@@ -2228,9 +2228,11 @@ status commit); the backlog has no change (E-05).
   GUI: a click in the 2 s after a join stops the new GUI. Fix: the stop only when the GUI is still this one. Tests:
   cmd/magrathea.
   Done: `stopGUIOf`. Tests: cmd/magrathea TestTrayJoinedStopsOnlyItsGUI (failed before: no such check).
-- [ ] S-307 (low, P-AUTHZ, A1 with the base): the landing page `<base>/oidc/landing` needs no cookie and takes the
+- [x] S-307 (low, P-AUTHZ, A1 with the base): the landing page `<base>/oidc/landing` needs no cookie and takes the
   target and the texts from the caller: who knows the base opens each GET page with the cookie and caller texts.
   Fix: a single-use ticket of the callback. Tests: gui.
+  Done: a single-use ticket (`landingTicket`); the URL has only `t`. Tests: gui TestOidcLoginGUI (failed before:
+  the URL had `to` and `notice`).
 - [ ] S-308 (low, P-OPS, A7b): `sudo magrathea install -bin-dir` checks the folders after `EvalSymlinks`, but the
   plists, the copy and the link get the path with the links (an incomplete fix of S-185). Fix: the resolved path, and
   an absolute `-bin-dir`. Tests: cmd/magrathea.

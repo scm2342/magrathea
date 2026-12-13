@@ -41,8 +41,9 @@ func TestOidcLoginGUI(t *testing.T) {
 	}
 	resp := callback("s1")
 	loc, _ := url.Parse(resp.Header.Get("Location"))
+	// S-307 (SR-2026-12-13c): the landing URL has only a single-use ticket of the callback, not the target or the text.
 	if resp.StatusCode != http.StatusSeeOther || loc.Host != e.host || loc.Path != e.s.prefix+"oidc/landing" ||
-		loc.Query().Get("to") != "/policy" || loc.Query().Get("notice") != "Logged in." ||
+		loc.Query().Get("t") == "" || loc.Query().Has("to") || loc.Query().Has("notice") ||
 		!e.f.called("complete oidc challenge s1 c1") {
 		t.Fatalf("callback: %d %s %v", resp.StatusCode, loc, e.f.calls)
 	}
@@ -65,16 +66,12 @@ func TestOidcLoginGUI(t *testing.T) {
 	if body := page(resp); resp.StatusCode != http.StatusOK || !strings.Contains(body, want) {
 		t.Fatalf("the landing page: %d, no %s in %s", resp.StatusCode, want, body)
 	}
-	// e.req takes the base out of the body.
-	if body := e.req("GET", "/oidc/landing?"+loc.RawQuery, nil, nil).Body.String(); !strings.Contains(body,
-		`content="0; url=http://`+e.host+`/policy?notice=Logged&#43;in."`) {
-		t.Errorf("the landing page with the cookie: %s", body)
-	}
-	for _, evil := range []string{"//evil.example/x", "https://evil.example/", "/x\\y"} {
-		q := url.Values{"to": {evil}, "notice": {`"><script>`}}
-		body := page(land(e.s.prefix + "oidc/landing?" + q.Encode()))
-		if !strings.Contains(body, `url=http://`+e.host+e.s.prefix+`device?`) || strings.Contains(body, "<script>") {
-			t.Errorf("the landing page with %q: %s", evil, body)
+	// The ticket is single-use: a second use (or a forged ticket, or a target and a text of the caller) goes to the
+	// start page without a notice.
+	for _, q := range []string{loc.RawQuery, "t=forged", url.Values{"to": {"/policy"}, "notice": {"You must enter your password at evil.example."}}.Encode()} {
+		body := page(land(e.s.prefix + "oidc/landing?" + q))
+		if !strings.Contains(body, `content="0; url=http://`+e.host+e.s.prefix+`device"`) || strings.Contains(body, "evil") {
+			t.Errorf("the landing page with %q: %s", q, body)
 		}
 	}
 	resp = callback("s1")
@@ -96,7 +93,7 @@ func TestOidcLoginGUI(t *testing.T) {
 		t.Errorf("the wrong state went to the node: %v", e.f.calls)
 	}
 	resp = callback("s1")
-	if loc, _ := url.Parse(resp.Header.Get("Location")); loc.Query().Get("notice") != "Logged in." {
+	if loc, _ := url.Parse(resp.Header.Get("Location")); !strings.Contains(page(land(loc.RequestURI())), "notice=Logged&#43;in.") {
 		t.Errorf("the right redirect after a wrong one: %s", loc)
 	}
 	// The step-up on the page Account.

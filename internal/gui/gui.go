@@ -311,6 +311,7 @@ type Server struct {
 	pendingCreds map[string]*pendingCredentials // new TOTP secrets that wait for the code (release 0.16.1)
 	ceremonies   map[string]*ceremony           // the passkey ceremonies between begin and finish
 	oidc         *oidcPending                   // the OIDC login between the begin and the redirect (release 0.21)
+	landingT     *landingTicket                 // the target of the landing page after the IdP (S-307)
 	lastAccess   atomic.Int64                   // unix ms of the last request with the cookie or the secret (S-39)
 
 	pages *pageSet
