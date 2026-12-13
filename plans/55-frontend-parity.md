@@ -68,6 +68,15 @@ All other changes get a proposal tool: §7.
 - **Key screens by hand** where the work needs more than a form: the documents (the text, the review of the records,
   the access review), the debug mode (the session of an admin, the queries), the network configuration (the plan
   and its diff), the monitor (logs, traces, top), the settings of this device.
+- **The shared description (decided by the agent in step e, 2026-12-13):** the description is the command tree of
+  the CLI itself. `cmd/magrathea` gives the TUI a catalogue of its commands: the path, the synopsis of the usage
+  text, and the flags of each command with their type, default and help (the `flag.FlagSet` of the command). The TUI
+  shows the catalogue as the command palette (the key `:`), grouped by the area; a new command or flag of the CLI is
+  at once an entry or a field of the form. A read (`list`, `show`, `status` and similar) runs in the TUI, and the TUI
+  shows its output (the list and the detail view). A change runs as the CLI command in the terminal (the TUI gives
+  the terminal to it, as to the editor of the policy): the review, the confirmation and the step-up are those of the
+  CLI. Thus the TUI has no second implementation of an operation and of its checks. The limits of a field stay in
+  the CLI: it checks the values and shows the error.
 - The roles `monitor` and `debugger` get the admin view of their functions (today the admin tabs need owner, admin,
   approver or viewer: `internal/tui/data.go`).
 

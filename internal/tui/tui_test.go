@@ -334,7 +334,7 @@ func runCmd(cmd tea.Cmd) []tea.Msg {
 			}
 			return out
 		case refreshMsg, loginDoneMsg, preparedMsg, submittedMsg, stepUpDoneMsg, editorDoneMsg, debugSetMsg, oidcBegunMsg,
-			tunnelClosedMsg, invitedMsg, connectedMsg, forgotMsg:
+			tunnelClosedMsg, invitedMsg, connectedMsg, forgotMsg, readDoneMsg, execDoneMsg:
 			return []tea.Msg{msg}
 		}
 	case <-time.After(200 * time.Millisecond): // a timer (cursor blink)

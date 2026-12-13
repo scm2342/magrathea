@@ -77,6 +77,7 @@ login. The header then says `not logged in (L: log in with <IdP>)`, not `magrath
 - `r` refreshes. Else the TUI refreshes at the interval of `-interval` (default 5 seconds). With `-interval 0`, only
   `r` and the actions refresh.
 - `?` shows the help, with the keys of the current view first. In the help, `j`/`k` scroll and `esc` closes it.
+- `:` opens the command palette (refer to [The command palette](#the-command-palette)).
 - In Devices and Certificates, `s` changes the state filter: `current` (the default: without the revoked devices),
   `waiting`, `revoked` and `all`. The footer shows the number of the hidden devices.
 - In This device:
@@ -118,6 +119,22 @@ login. The header then says `not logged in (L: log in with <IdP>)`, not `magrath
   debug mode on for 4 hours, with all scopes and without MCP. The TUI asks first, and `y` confirms. `D` turns it off
   at once. During a session of an admin under the debug grant, `D` ends the session. `magrathea debug on` has the
   other options (refer to [The debug mode](admin/debug.md)). `D` needs the same right as `e`.
+
+### The command palette
+
+`:` opens the command palette: the commands of the CLI, grouped by the area (for example `admin user`, `admin idp`,
+`change`, `config`). Type words to filter the list, for example `user create`; `↑`/`↓` select a command, and `enter`
+opens its form. The commands of the host (for example `install`, `server`, `root`) are not in the palette.
+
+- The form has the field "Arguments" (the positional arguments; quotes keep spaces in one argument) and a field for
+  each flag of the command, with its help. `tab` goes to the next field, and `space` turns a switch on or off. The
+  form shows the command line that it runs. `enter` runs it, and `esc` goes back to the list.
+- When you open the palette in Devices, Users or Groups, the selected device, user or group is the argument.
+- A read (`list`, `show`, `status`, `plan`, `test`, `descriptor`, `export`) runs in the TUI, and the TUI shows its
+  output. `j`/`k` scroll, and `esc` closes it.
+- A change runs as the CLI command in the terminal: the review, the confirmation and the step-up are those of the CLI
+  (refer to [Command line](#command-line)). At the end, `enter` goes back to the TUI, and the status line shows the
+  exit code (for example 3: the change waits for an approval).
 
 The VM test `tui` covers the login, "add device", the approval and the policy edit. The scan of the QR code with
 a phone is not tested.

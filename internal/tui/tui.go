@@ -24,6 +24,12 @@ type Options struct {
 	Timeout  time.Duration    // of each refresh and action; default 20 s
 	// RunEditor starts the editor for the file (default: $VISUAL, $EDITOR or vi in the terminal; tests replace it).
 	RunEditor func(path string) tea.Cmd
+	// Commands are the commands of the CLI in the command palette (the key :, plan 55 §4). RunRead runs a read in
+	// the process and returns its output and exit code; Exec gives the terminal to the CLI for a change (default:
+	// this binary through /bin/sh, which waits for Enter at the end; tests replace it).
+	Commands []Command
+	RunRead  func(ctx context.Context, argv []string) (string, int)
+	Exec     func(argv []string, done func(error) tea.Msg) tea.Cmd
 }
 
 // Run runs the TUI in the terminal until the user stops it.
@@ -61,6 +67,9 @@ type model struct {
 	notice    string  // the result of the last action
 	pol       *policyEdit
 	add       *added // the join text of a new token
+	pal       *palette   // the command palette (plan 55 §4)
+	form      *cmdForm   // the form of a command of the palette
+	out       *cmdOutput // the output of a read of the palette
 }
 
 type refreshMsg struct{ s *snapshot }
@@ -244,6 +253,10 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.stepUpDone(msg)
 	case editorDoneMsg:
 		return m.editorDone(msg)
+	case readDoneMsg:
+		return m.readDone(msg)
+	case execDoneMsg:
+		return m.execDone(msg)
 	case invitedMsg:
 		if msg.err != nil {
 			m.errLine = "invitation: " + msg.err.Error()
@@ -259,6 +272,9 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.add != nil {
 			return m.updateAdded(msg)
 		}
+		if m.login == nil && m.rev == nil && m.out != nil && m.form == nil && m.pal == nil {
+			return m.updateOutput(msg)
+		}
 		if m.login == nil && m.rev == nil && m.pol != nil && m.pol.err != "" {
 			return m.updatePolicyError(msg)
 		}
@@ -268,13 +284,17 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.login == nil && m.rev == nil && m.prm == nil && m.filterOn {
 			return m.updateFilter(msg)
 		}
-		if m.login == nil && m.rev == nil && m.prm == nil {
+		if m.login == nil && m.rev == nil && m.prm == nil && m.pal == nil && m.form == nil {
 			return m.updateKey(msg)
 		}
 	}
 	switch {
 	case m.login != nil:
 		return m.updateLogin(msg)
+	case m.form != nil:
+		return m.updateForm(msg)
+	case m.pal != nil:
+		return m.updatePalette(msg)
 	case m.rev != nil:
 		return m.updateReview(msg)
 	case m.prm != nil:
@@ -294,6 +314,11 @@ func (m *model) updateKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 		return m, tea.Quit
 	case "?":
 		m.help, m.helpTop = true, 0
+	case ":": // plan 55 §4: the command palette
+		if m.filterOn {
+			break
+		}
+		return m, m.openPalette()
 	case "r":
 		m.notice = ""
 		return m, m.refresh()
@@ -473,6 +498,12 @@ func (m *model) View() string {
 		body = m.promptView()
 	case m.ask != nil:
 		body = m.askView()
+	case m.form != nil:
+		body = m.formView()
+	case m.pal != nil:
+		body = m.paletteView()
+	case m.out != nil:
+		body = m.outputView()
 	case m.pol != nil && m.pol.err != "":
 		body = m.policyErrorView()
 	case m.help:
@@ -694,12 +725,13 @@ func (m *model) footer() string {
 
 // common are the keys of each view: the footer always shows them, at the end. The tab bar shows the keys of the
 // views.
-var common = []chip{{"?", "help"}, {"q", "quit"}}
+var common = []chip{{":", "commands"}, {"?", "help"}, {"q", "quit"}}
 
 // keepChips are the chips at the end of the footer that do not drop: the common keys of a view; none on a screen
 // that has its own keys (a form, the review, the help).
 func (m *model) keepChips() []chip {
-	if m.login != nil || m.rev != nil || m.prm != nil || m.ask != nil || (m.pol != nil && m.pol.err != "") || m.help || m.details {
+	if m.login != nil || m.rev != nil || m.prm != nil || m.ask != nil || (m.pol != nil && m.pol.err != "") || m.help || m.details ||
+		m.pal != nil || m.form != nil || m.out != nil {
 		return nil
 	}
 	return common
@@ -727,6 +759,12 @@ func (m *model) keyChips() []chip {
 		return []chip{{"e", "edit again"}, {"esc", "cancel"}}
 	case m.help:
 		return []chip{{"j/k", "scroll"}, {"esc", "close the help"}}
+	case m.form != nil:
+		return []chip{{"enter", "run"}, {"tab", "next field"}, {"space", "on/off"}, {"esc", "back to the commands"}}
+	case m.pal != nil:
+		return []chip{{"enter", "open the form"}, {"↑/↓", "move"}, {"esc", "close"}}
+	case m.out != nil:
+		return []chip{{"esc", "close"}, {"j/k", "scroll"}, {":", "commands"}}
 	case m.details:
 		return []chip{{"esc", "back"}, {"j/k", "scroll"}}
 	}
@@ -820,6 +858,8 @@ func (m *model) helpSections() []helpSection {
 			{"r", refresh},
 			{"L", "log in"},
 			{"i", "the invitation without a token (the link of the edge or of the IdP, as a QR code)"},
+			{":", "the commands of the CLI as forms: a read shows its output here; a change runs in the terminal" +
+				" with the review and the step-up of the CLI (the selected device, user or group is the argument)"},
 			{"?", "this help (esc closes it)"},
 			{"q, ctrl+c", "quit"},
 		}},

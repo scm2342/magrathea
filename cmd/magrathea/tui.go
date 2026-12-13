@@ -104,7 +104,8 @@ func tuiMain(fs *flag.FlagSet, x cmdIO) func() int {
 			fmt.Fprintf(stderr, "magrathea tui: %v\n", err)
 			return 1
 		}
-		err = tui.Run(ctx, tuiBackend{c}, tui.Options{Interval: *interval, OnLogin: func() error { return saveSession(c) }})
+		err = tui.Run(ctx, tuiBackend{c}, tui.Options{Interval: *interval, OnLogin: func() error { return saveSession(c) },
+			Commands: tuiCatalog(*dir, *socket), RunRead: tuiRunRead}) // plan 55 §4: the command palette
 		if err != nil {
 			fmt.Fprintf(stderr, "magrathea tui: %v\n", err)
 			return 1
