@@ -2,6 +2,7 @@ package admin
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 
@@ -79,5 +80,27 @@ func TestMonitor(t *testing.T) {
 	plain, _ := invite(t, alice, "pat")
 	if _, err := plain.NodeMetrics(ctx, id); connect.CodeOf(err) != connect.CodePermissionDenied {
 		t.Errorf("a user without a role reads the metrics: %v", err)
+	}
+}
+
+// TestS288StreamLimit (SR-2026-12-13): a read of the recent logs or spans (without follow) stops after
+// MaxStreamRecords records of one node and says so; a compromised node can not fill the memory of the frontend. Before
+// the fix the client took each record until the node closed the stream.
+func TestS288StreamLimit(t *testing.T) {
+	defer func(n int) { MaxStreamRecords = n }(MaxStreamRecords)
+	MaxStreamRecords = 3
+	first := ownerNode(t, nil)
+	alice := first.c
+	ctx := context.Background()
+	setupLogin(t, alice, "alice")
+	nodes, err := alice.Nodes(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	n := 0
+	err = alice.NodeLogs(ctx, nodes.GetNodes()[0].GetId(), &apiv1.StreamLogsRequest{MinLevel: "debug"},
+		func(*apiv1.LogEntry) { n++ })
+	if n > 3 || !errors.Is(err, ErrTooManyRecords) {
+		t.Fatalf("%d records, error %v", n, err)
 	}
 }

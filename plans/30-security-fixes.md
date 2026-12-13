@@ -2087,9 +2087,12 @@ S-205, S-273 (E-07).
   each operation type of the oneof is classified (refused, or permitted with a reason). Tests: the test itself.
   Done: `TestS287EachOperationClassified` (a new operation type fails until it has a case in `guardRail` or is in
   `mcpProposable`).
-- [ ] S-288 (low, P-A, A6; plausible): the page Monitor, the TUI screen Monitor and `tail_logs` keep each record
+- [x] S-288 (low, P-A, A6; plausible): the page Monitor, the TUI screen Monitor and `tail_logs` keep each record
   that a node streams and cut to the newest rows only at the end: a compromised node fills the memory of the
   frontend. Fix: a limit of records for each node while the stream runs. Tests: a fake node with 1 000 000 records.
+  Done: the client (`admin.NodeLogs`, `NodeSpans`) stops a read without follow after `MaxStreamRecords` (20000)
+  records of a node with `ErrTooManyRecords`, and reads messages of at most 1 MiB; all frontends use it;
+  `doc/admin/monitoring.md`; `TestS288StreamLimit` (through a real server node, with a low limit).
 - [ ] S-289 (low, P-RES; plausible): `gateway.Release` makes a keeper without a logger; an unreadable marker file
   gives a nil pointer panic. Fix: a logger. Tests: a marker path that is a directory.
 - [ ] S-290 (low, P-C, A7b): the kill switch accepts UDP to the ports 67, 68, 546 and 547 of each destination, a

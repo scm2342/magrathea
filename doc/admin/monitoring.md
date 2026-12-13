@@ -44,7 +44,9 @@ magrathea monitor serve                        # Prometheus: http://127.0.0.1:94
 In the web GUI, the page **Monitor** (group Advanced, for the same roles) shows the same data: the table of the
 server nodes as `monitor top` ("Live view" updates the page every 5 seconds), and the newest 1000 logs or traces of
 one node or all nodes, with the lowest level and the component of the logs, or the start of the operation of the
-traces. In the live view, the logs and the traces update too (as `-follow`).
+traces. In the live view, the logs and the traces update too (as `-follow`). A read without `-follow` takes at most
+20000 records of each node; when a node sends more, the frontend stops its stream and shows "the node sent too many
+records".
 
 `serve` listens only on a loopback address and needs the bearer token in `~/.config/magrathea/monitor.token`
 (it makes the file with mode 0600). With Nix, a local Prometheus and Grafana with the alert rules and the dashboard
