@@ -323,7 +323,7 @@ magrathea join <join file | MGJ1 text | join link>   # as an administrator of th
   [Join](user/join.md)). With `-request`, the required documents of the network are accepted only with
   `-accept-documents`; else you read and accept them after the approval (`magrathea consent list`). Run it without
   `sudo`, as an administrator of the Mac. Only `-dir` joins without the agent, into that folder. The join through an
-  IdP or an access request is not tested on a Mac.
+  IdP (by domain, in the tray) is tested by hand on a Mac; the access request is not tested on a Mac.
 - The agent socket: root and the members of the group `admin` (the administrators of the Mac). The user who joined
   the Mac can also switch the user and forget the network. There is no password dialog.
 - The state is in `/var/db/magrathea`. **The device keys are plain files** (the signing key with the mode 0600, the
@@ -358,7 +358,7 @@ magrathea join <join file | MGJ1 text | join link>   # as an administrator of th
   sudo magrathea install                            # again after each brew upgrade
   ```
 
-  The formula and the command `brew install` are not tested on a Mac.
+  The formula and the command `brew install` are tested by hand on a Mac with Apple silicon, not on an Intel Mac.
 
 ## The minimal build for devices
 
