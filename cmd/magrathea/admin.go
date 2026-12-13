@@ -917,7 +917,7 @@ func adminGroupMembers(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, 
 func adminUserCreate(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 		login := fs.String("login", "", "login of the new user (DNS label)")
-		name := fs.String("name", "", "display name")
+		name := fs.String("name", "", "display name (default: the login)")
 		roles := fs.String("roles", "", "roles, separated by commas (owner, admin, approver, viewer, monitor)")
 		return func() error {
 			ctx := st.ctx
@@ -930,7 +930,7 @@ func adminUserCreate(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x 
 			if err != nil {
 				return err
 			}
-			rev, err := c.Submit(ctx, admin.Op(&raftv1.CreateUser{Id: id, Login: *login, DisplayName: *name, Roles: splitList(*roles)}))
+			rev, err := c.Submit(ctx, admin.Op(admin.NewUser(id, *login, *name, splitList(*roles))))
 			if err == nil {
 				fmt.Fprintf(stdout, "Applied: revision %d. Invite the user with: magrathea admin token create -user %s\n", rev, *login)
 			}

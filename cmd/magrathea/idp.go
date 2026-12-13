@@ -447,7 +447,7 @@ func accessAdmin(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdI
 		if verb == "approve" {
 			user = fs.String("user", "", "the device belongs to this existing user (`login`)")
 			newUser = fs.String("new-user", "", "the device belongs to a new local user with this `login` (the user sets the credentials on the device)")
-			display = fs.String("display-name", "", "the display name of the new user")
+			display = fs.String("display-name", "", "the display name of the new user (default: the login)")
 			roles = fs.String("roles", "", "the roles of the new user, separated by commas (critical)")
 			profile = fs.String("profile", "", "the device belongs to this `profile`")
 			mode = fs.String("mode", "auto", "approval mode: auto, auto-restricted, holding or approval")

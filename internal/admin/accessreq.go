@@ -69,7 +69,7 @@ func (c *Client) AccessDecisionOp(ctx context.Context, ref string, owner *Access
 	switch {
 	case owner.NewUser != nil:
 		u := owner.NewUser
-		op.NewUser = &raftv1.CreateUser{Login: u.GetLogin(), DisplayName: u.GetDisplayName(), Roles: u.GetRoles()}
+		op.NewUser = NewUser("", u.GetLogin(), u.GetDisplayName(), u.GetRoles())
 		if op.NewUser.Id, err = c.NewID(ids.User); err != nil {
 			return nil, err
 		}

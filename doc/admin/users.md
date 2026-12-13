@@ -16,6 +16,7 @@ magrathea admin user remove bob                       # the login is free again
 magrathea admin user list -removed                    # also the removed users
 ```
 
+- Without `-name`, the display name is the login.
 - The roles: `owner` (all, also the roles of users), `admin` (all except the roles), `approver` (approve a new
   device of a user that has no groups; also confirm a new OIDC device), `viewer` (read), `monitor` (only the
   telemetry of the server nodes), `debugger` (the queries of the open debug sessions of devices; only an owner gives

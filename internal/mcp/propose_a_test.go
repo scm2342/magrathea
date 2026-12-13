@@ -89,6 +89,7 @@ func TestProposeAreaA(t *testing.T) {
 			[]string{`"restricted_ms":"1209600000"`, `"restricted_for_users":true`}},
 		{"propose_user_create", map[string]any{"login": "bob", "name": "Bob"},
 			[]string{`"create_user"`, `"login":"bob"`, `"display_name":"Bob"`, `"id":"usr_1"`}},
+		{"propose_user_create", map[string]any{"login": "carol"}, []string{`"login":"carol"`, `"display_name":"carol"`}},
 		{"propose_user_disable", map[string]any{"user": "alice"}, []string{`"user_id":"usr_alice"`, `"state":"disabled"`}},
 		{"propose_user_enable", map[string]any{"user": "alice"}, []string{`"user_id":"usr_alice"`, `"state":"active"`}},
 		{"propose_user_remove", map[string]any{"user": "alice"}, []string{`"remove_user"`, `"user_id":"usr_alice"`}},

@@ -289,7 +289,7 @@ func (t *tools) proposeDeviceSettings(ctx context.Context, in DeviceSettingsIn) 
 
 type UserCreateIn struct {
 	Login string `json:"login" jsonschema:"the login of the new user (a DNS label)"`
-	Name  string `json:"name,omitempty" jsonschema:"the display name"`
+	Name  string `json:"name,omitempty" jsonschema:"the display name (default: the login)"`
 }
 
 // proposeUserCreate is admin user create without -roles (plan 55 §3: the roles are a guard rail of MCP). The input
@@ -302,7 +302,7 @@ func (t *tools) proposeUserCreate(_ context.Context, in UserCreateIn) ([]*raftv1
 	if err != nil {
 		return nil, err
 	}
-	return []*raftv1.Operation{admin.Op(&raftv1.CreateUser{Id: id, Login: in.Login, DisplayName: in.Name})}, nil
+	return []*raftv1.Operation{admin.Op(admin.NewUser(id, in.Login, in.Name, nil))}, nil
 }
 
 type UserIn struct {

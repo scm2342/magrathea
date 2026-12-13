@@ -340,7 +340,7 @@ type AccessApproveInput struct {
 	Request     string `json:"request" jsonschema:"the ID of the access request, or the device name of one open request"`
 	User        string `json:"user,omitempty" jsonschema:"the device belongs to this existing user (login)"`
 	NewUser     string `json:"new_user,omitempty" jsonschema:"the device belongs to a new local user with this login, without a role"`
-	DisplayName string `json:"display_name,omitempty" jsonschema:"the display name of the new user"`
+	DisplayName string `json:"display_name,omitempty" jsonschema:"the display name of the new user (default: the login)"`
 	Profile     string `json:"profile,omitempty" jsonschema:"the device belongs to this profile"`
 	Mode        string `json:"mode,omitempty" jsonschema:"the approval mode: auto (default), auto-restricted, holding or approval"`
 }

@@ -840,8 +840,7 @@ func (s *Server) userCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.change(w, r, back, "Add the user "+login, "Then invite the user: Profiles and tokens, a join token for the user.",
-		admin.Op(&raftv1.CreateUser{Id: id, Login: login, DisplayName: strings.TrimSpace(r.PostFormValue("name")),
-			Roles: formRoles(r)}))
+		admin.Op(admin.NewUser(id, login, r.PostFormValue("name"), formRoles(r))))
 }
 
 // groupCreate makes a group (as magrathea admin group create).
