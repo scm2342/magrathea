@@ -56,8 +56,10 @@ magrathea connect        # the agent renews the certificates, gets the configura
 ```
 
 A disconnect stays after a restart and a reboot, until you connect again. When the exit node of the device has
-a kill switch, the kill switch stays on while the device is disconnected: no traffic goes outside the tunnel (on
-Linux until you connect again or forget the network). While the device is disconnected, the
+a kill switch, the kill switch stays on after a disconnect: no traffic goes outside the tunnel (on Linux until you
+connect again, forget the network or restart the computer). After a restart of a disconnected computer, there is no
+kill switch: the traffic goes directly to the local network and the Internet. At each start of the computer, the
+kill switch begins when Nebula starts, not before. While the device is disconnected, the
 agent does not contact the network at all (it sends one last report "disconnected by the user" first), so your admin
 sees the device as "disconnected by the user". After a long disconnect the certificates can be expired: the connect
 renews them first; after the idle limit of your network you must log in on the device (refer to

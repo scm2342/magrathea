@@ -2043,11 +2043,14 @@ S-205, S-273 (E-07).
   the change sets of the wanted state, so 10 users are necessary to fill it; a proposal of an older revision is a
   conflict and leaves the list. No rate limit of `SubmitChangeSet`: the limit of the state bounds the open
   proposals of each user for each revision (decided by the agent).
-- [ ] S-281 (high, P-DOC, A4, A2): `doc/user/daily-use.md` and `doc/admin/routing.md` say that the kill switch stays
+- [x] S-281 (high, P-DOC, A4, A2): `doc/user/daily-use.md` and `doc/admin/routing.md` say that the kill switch stays
   while the device is disconnected, also after a reboot ("fails closed"). Only the keeper of `magrathea nebula` makes
   the table, and the units do not start while the device is disconnected: after a reboot, and at each boot before
   Nebula runs, the traffic goes directly. Fix: the documentation says the boundary (until the next reboot; not at
   boot before Nebula runs). Tests: none (docs). The kill switch at boot (a unit before the network) is in the backlog.
+  Done: `doc/user/daily-use.md` and `doc/admin/routing.md` say that the kill switch lives until the next start of
+  the computer and begins when Nebula starts. Backlog: the kill switch at boot (a root unit before the network that
+  applies the kill switch of the last `routing.json`, also while the device is disconnected; ADR-0002).
 - [ ] S-282 (medium, P-AUTHZ, A5): `SetUserState active` is medium, also for a disabled user with roles: one admin
   enables a disabled admin alone (the disable needed four-eyes), and the two admins then have the approvals for each
   high change. Fix: the enable of a user with a role is high (the gate). Tests: through `Preview` and a change set of

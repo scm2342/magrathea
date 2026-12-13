@@ -85,9 +85,11 @@ can not be an exit node.
   at the same time: the names outside the zone go to the resolver of the local network (a network that blocks other
   resolvers, for example a captive portal, still answers), and `magrathea status` says it. With the kill switch, the
   traffic and the DNS stay on the exit node. The Android app has no such fall back.
-  The kill switch stays when Nebula stops (a disconnect, a stop of the unit): the device fails closed. "Forget
-  network" removes it before Nebula stops; the removal of the packages and `magrathea uninstall` remove it too
-  (`sudo magrathea gateway release`: the table, the rules of the full tunnel and the IP forwarding of Magrathea).
+  The kill switch stays when Nebula stops (a disconnect, a stop of the unit): the device fails closed until the next
+  start of the computer. Nothing makes it at boot: after a restart of a disconnected device, and at each boot until
+  Nebula runs, the traffic goes directly. "Forget network" removes it before Nebula stops; the removal of the
+  packages and `magrathea uninstall` remove it too (`sudo magrathea gateway release`: the table, the rules of the
+  full tunnel and the IP forwarding of Magrathea).
 - The DNS while an exit node is in use: with `dns.servers`, all names go to these servers
   (through the stub resolver of the agent, as the mode `full`), so that the resolver of the local network does
   not see them. The client setting `exit.dns` (`default`, `servers` or `keep`; rule `advanced`) changes it:
