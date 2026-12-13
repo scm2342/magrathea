@@ -7,6 +7,9 @@ state of the server nodes automatically; an older binary refuses a newer state.
 
 ## Unreleased
 
+- S-309 (low): on macOS, `magrathea tray -install-autostart` writes the LaunchAgent `org.magrathea.tray.user`, not
+  the label of the tray of all users: `sudo magrathea install` no longer replaces it. It disables the tray of all users
+  for the user, and `-remove-autostart` enables it again; an entry of an older release with the old label goes.
 - S-308 (low): `sudo magrathea install -bin-dir` on macOS refuses a relative folder, and the plists, the copy and the
   link use the folder without links (the folder that the check of the owners saw).
 - S-304 (medium): a member without a reading role could read a change set of a proposer (`GetChangeSet`; the check

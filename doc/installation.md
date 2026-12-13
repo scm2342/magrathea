@@ -345,7 +345,8 @@ magrathea join <join file | MGJ1 text | join link>   # as an administrator of th
 - The [local hooks](admin/hooks.md) of the host admin (off by default): `sudo magrathea install -hooks`; the service
   then runs the files of `/etc/magrathea/hooks.d` as root at the events of the agent. Not tested on a Mac.
 - The tray is an icon in the menu bar. After `sudo magrathea install`, it starts at the login of each user (and at
-  once for the user at the screen); a user stops this with `launchctl disable gui/$(id -u)/org.magrathea.tray`.
+  once for the user at the screen); a user stops this from the next login with
+  `launchctl disable gui/$(id -u)/org.magrathea.tray` (`launchctl enable` reverses it).
   Without the installation: `magrathea tray` in the session of your user, and `magrathea tray -install-autostart`
   starts it at each login (a LaunchAgent in `~/Library/LaunchAgents`). Its
   notifications come from "Script Editor" (`osascript`); a click on a notification does not open a page. `magrathea

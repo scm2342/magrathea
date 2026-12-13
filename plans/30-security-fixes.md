@@ -2238,9 +2238,11 @@ status commit); the backlog has no change (E-05).
   an absolute `-bin-dir`. Tests: cmd/magrathea.
   Done: `installBinDir`; uninstall resolves the folder too. Tests: cmd/magrathea TestInstallBinDir (failed before:
   no such function).
-- [ ] S-309 (low, P-DOC): the LaunchAgent of all users and the entry of `-install-autostart` have the same label:
+- [x] S-309 (low, P-DOC): the LaunchAgent of all users and the entry of `-install-autostart` have the same label:
   `install` replaces the tray of the user (its flags go), and `launchctl disable` stops both. Fix: the entry of the
   user gets its own label, and the documentation says what `launchctl disable` does. Tests: cmd/magrathea.
+  Done: `org.magrathea.tray.user`, `overrideSystemTray`, the hint and the docs. Tests: cmd/magrathea
+  TestOverrideSystemTray, TestTrayAgentPlist (failed before: no such label).
 - [ ] S-310 (low, P-DOC): the IdP-only login page says "only with <IdP>" also with `oidc.local_credentials permitted`
   for a user without a password, and hides a passkey that the node accepts. Fix: the text and the passkey follow the
   setting. Tests: gui.

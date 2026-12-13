@@ -36,7 +36,7 @@ The desktop app: a tray icon (grey: not connected; in color: connected; a warnin
 attention), its menu, notifications, and the web GUI as its window (in the browser). The menu item
 "Desktop settings…" selects the notifications and what a disconnect in the network menu does. GNOME shows the icon only with the AppIndicator extension.
   -install-autostart  start the tray with the desktop session (Linux: ~/.config/autostart/magrathea-tray.desktop;
-                      macOS: ~/Library/LaunchAgents/org.magrathea.tray.plist), and stop
+                      macOS: ~/Library/LaunchAgents/org.magrathea.tray.user.plist), and stop
   -remove-autostart   remove that entry, and stop
 `
 
@@ -419,7 +419,7 @@ func autostartPath() (string, error) {
 		if err != nil {
 			return "", err
 		}
-		return filepath.Join(home, "Library", "LaunchAgents", trayAgentLabel+".plist"), nil
+		return filepath.Join(home, "Library", "LaunchAgents", trayUserAgentLabel+".plist"), nil
 	}
 	dir, err := os.UserConfigDir()
 	if err != nil {
@@ -435,8 +435,9 @@ func autostartHint(goos string, uid int, exists func(string) bool) string {
 		if !exists(trayAgentSystemPlist) {
 			return ""
 		}
-		return fmt.Sprintf("The installation starts the tray for all users (%s); to stop it for your user: "+
-			"launchctl disable gui/%d/%s", trayAgentSystemPlist, uid, trayAgentLabel)
+		return fmt.Sprintf("The installation starts the tray for all users (%s); to stop it for your user from the "+
+			"next login: launchctl disable gui/%d/%s (launchctl enable reverses it)", trayAgentSystemPlist, uid,
+			trayAgentLabel)
 	}
 	const all = "/etc/xdg/autostart/magrathea-tray.desktop"
 	if !exists(all) {
@@ -446,12 +447,36 @@ func autostartHint(goos string, uid int, exists func(string) bool) string {
 		"~/.config/autostart/magrathea-tray.desktop with the line Hidden=true"
 }
 
-// removeAutostart removes the autostart entry; removed is false when there was none.
+// launchctlRun runs launchctl in the session of the user (macOS).
+func launchctlRun(name string, args ...string) ([]byte, error) {
+	return exec.Command(name, args...).CombinedOutput()
+}
+
+// darwinOldUserAgent removes the LaunchAgent of the user with the label of all users (an older -install-autostart;
+// S-309); removed is true when there was one.
+func darwinOldUserAgent(path string) bool {
+	return os.Remove(filepath.Join(filepath.Dir(path), trayAgentLabel+".plist")) == nil
+}
+
+// removeAutostart removes the autostart entry; removed is false when there was none. On macOS the tray of all users
+// starts again for the user.
 func removeAutostart() (path string, removed bool, err error) {
 	if path, err = autostartPath(); err != nil {
 		return "", false, err
 	}
+	if goruntime.GOOS == "darwin" {
+		old := darwinOldUserAgent(path)
+		exists := func(p string) bool { _, err := os.Stat(p); return err == nil }
+		if err := overrideSystemTray(launchctlRun, os.Getuid(), exists, false); err != nil {
+			return path, false, fmt.Errorf("launchctl enable: %w", err)
+		}
+		if old {
+			removed = true
+		}
+	}
 	switch err := os.Remove(path); {
+	case errors.Is(err, os.ErrNotExist) && removed:
+		return path, true, nil
 	case errors.Is(err, os.ErrNotExist):
 		return path, false, nil
 	case err != nil:
@@ -478,7 +503,16 @@ func installAutostart(args []string) (string, error) {
 		if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 			return "", err
 		}
-		return path, os.WriteFile(path, trayAgentPlist(program, args), 0o644)
+		if err := os.WriteFile(path, trayAgentPlist(trayUserAgentLabel, program, args), 0o644); err != nil {
+			return path, err
+		}
+		darwinOldUserAgent(path)
+		// The entry of the user replaces the tray of all users in the session of the user.
+		exists := func(p string) bool { _, err := os.Stat(p); return err == nil }
+		if err := overrideSystemTray(launchctlRun, os.Getuid(), exists, true); err != nil {
+			return path, fmt.Errorf("launchctl disable: %w", err)
+		}
+		return path, nil
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return "", err

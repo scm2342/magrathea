@@ -147,12 +147,15 @@ func joinThroughAgent(socket, flagSocket string, flagOnly, dirSet bool) (string,
 	return flagSocket, true
 }
 
-// trayAgentLabel is the LaunchAgent of the tray (the login of each user, plan 51).
+// trayAgentLabel is the LaunchAgent of the tray for all users (`sudo magrathea install`, plan 51).
 const trayAgentLabel = "org.magrathea.tray"
 
-// trayAgentPlist is the LaunchAgent of `magrathea tray -install-autostart` on macOS: the tray with the flags args at
-// the login of the user, in the desktop session (Aqua) only; not again after Quit.
-func trayAgentPlist(program string, args []string) []byte {
+// trayUserAgentLabel is the LaunchAgent of `magrathea tray -install-autostart` (S-309: not the label of all users).
+const trayUserAgentLabel = trayAgentLabel + ".user"
+
+// trayAgentPlist is a LaunchAgent of the tray on macOS: the tray with the flags args at the login of the user, in the
+// desktop session (Aqua) only; not again after Quit.
+func trayAgentPlist(label, program string, args []string) []byte {
 	esc := func(s string) string {
 		var b bytes.Buffer
 		_ = xml.EscapeText(&b, []byte(s))
@@ -167,7 +170,7 @@ func trayAgentPlist(program string, args []string) []byte {
 <plist version="1.0">
 <dict>
 	<key>Label</key>
-	<string>` + trayAgentLabel + `</string>
+	<string>` + label + `</string>
 	<key>ProgramArguments</key>
 	<array>
 ` + argv.String() + `	</array>
@@ -250,6 +253,22 @@ func unlinkCommand(link, target string) bool {
 		return false
 	}
 	return os.Remove(link) == nil
+}
+
+// overrideSystemTray: as a file in ~/.config/autostart on Linux, the entry of -install-autostart replaces the tray of
+// all users in the session of the user (S-309). -install-autostart disables the LaunchAgent of all users for the user
+// (install true), -remove-autostart enables it again. Nothing without the LaunchAgent of all users.
+func overrideSystemTray(run func(name string, args ...string) ([]byte, error), uid int, exists func(string) bool,
+	install bool) error {
+	if !exists(trayAgentSystemPlist) {
+		return nil
+	}
+	verb := "enable"
+	if install {
+		verb = "disable"
+	}
+	_, err := run("launchctl", verb, fmt.Sprintf("gui/%d/%s", uid, trayAgentLabel))
+	return err
 }
 
 // installBinDir makes the folder of the copy of the binary and gives its resolved path (S-308): the check of

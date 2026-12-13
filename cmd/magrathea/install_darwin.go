@@ -144,7 +144,7 @@ func installMain(fs *flag.FlagSet, x cmdIO) func() int {
 		}
 		fmt.Fprintf(stdout, "installed: %s runs %s service (the log: %s)\n", launchdLabel, target, darwinLog)
 		// The tray of each user at the login, and at once for the user at the screen.
-		if err := generation.WriteFileAtomic(trayAgentSystemPlist, trayAgentPlist(target, nil), 0o644); err != nil {
+		if err := generation.WriteFileAtomic(trayAgentSystemPlist, trayAgentPlist(trayAgentLabel, target, nil), 0o644); err != nil {
 			fmt.Fprintf(stderr, "warning: no tray at the login: %v\n", err)
 		} else if err := startTrayAgent(darwinRun, consoleUID(), time.Sleep); err != nil {
 			fmt.Fprintf(stderr, "warning: the tray starts at the next login: %v\n", err)

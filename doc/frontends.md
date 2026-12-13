@@ -534,7 +534,9 @@ and "Quit the tray".
 
 On macOS, the icon is in the menu bar. `sudo magrathea install` starts the tray for all users
 (`/Library/LaunchAgents/org.magrathea.tray.plist`). `-install-autostart` writes a LaunchAgent for one user
-(`~/Library/LaunchAgents/org.magrathea.tray.plist`) instead of the autostart entry. The item "Exit node" is not in
+(`~/Library/LaunchAgents/org.magrathea.tray.user.plist`) instead of the autostart entry, with the flags of the
+command; it replaces the tray of all users for this user (`launchctl disable`), and `-remove-autostart` enables the
+tray of all users again (not tested on a Mac). The item "Exit node" is not in
 the menu when the network offers no exit node to the Mac. The notifications of macOS come from "Script Editor", and
 a click on one does not open a page. There is no profile of NetworkManager on macOS.
 

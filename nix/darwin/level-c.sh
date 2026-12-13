@@ -185,9 +185,9 @@ step "9. The autostart"
 kill "$tray_pid" 2>/dev/null
 tray_pid=
 if magrathea tray -install-autostart; then pass "magrathea tray -install-autostart"; else fail "-install-autostart"; fi
-launchctl bootout "gui/$(id -u)/org.magrathea.tray" 2>/dev/null
-if [ -f "$HOME/Library/LaunchAgents/org.magrathea.tray.plist" ] &&
-  launchctl bootstrap "gui/$(id -u)" "$HOME/Library/LaunchAgents/org.magrathea.tray.plist" 2>"$T/boot.err"; then
+launchctl bootout "gui/$(id -u)/org.magrathea.tray.user" 2>/dev/null
+if [ -f "$HOME/Library/LaunchAgents/org.magrathea.tray.user.plist" ] &&
+  launchctl bootstrap "gui/$(id -u)" "$HOME/Library/LaunchAgents/org.magrathea.tray.user.plist" 2>"$T/boot.err"; then
   pass "the LaunchAgent of the tray is loaded"
 else
   fail "the LaunchAgent of the tray"; cat "$T/boot.err"

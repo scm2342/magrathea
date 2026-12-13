@@ -45,8 +45,8 @@ func TestLaunchdPlist(t *testing.T) {
 // TestTrayAgentPlist (plan 51): the LaunchAgent of the tray starts `magrathea tray` with the flags at the login, only
 // in the desktop session; each argument is escaped.
 func TestTrayAgentPlist(t *testing.T) {
-	b := string(trayAgentPlist("/Library/Magrathea/bin/magrathea", []string{"-gui-mode", "a&b"}))
-	for _, want := range []string{"<string>org.magrathea.tray</string>",
+	b := string(trayAgentPlist(trayUserAgentLabel, "/Library/Magrathea/bin/magrathea", []string{"-gui-mode", "a&b"}))
+	for _, want := range []string{"<string>org.magrathea.tray.user</string>",
 		"<string>/Library/Magrathea/bin/magrathea</string>\n\t\t<string>tray</string>\n\t\t<string>-gui-mode</string>\n\t\t<string>a&amp;b</string>",
 		"<key>LimitLoadToSessionType</key>\n\t<string>Aqua</string>"} {
 		if !strings.Contains(b, want) {
@@ -337,5 +337,33 @@ func TestInstallBinDir(t *testing.T) {
 	created := filepath.Join(d, "new", "bin")
 	if got, err := installBinDir(created); err != nil || !strings.HasSuffix(got, filepath.Join("new", "bin")) {
 		t.Errorf("a new folder: %q %v", got, err)
+	}
+}
+
+// TestOverrideSystemTray (S-309, SR-2026-12-13c): the entry of -install-autostart has its own label, so that
+// `sudo magrathea install` does not replace it and `launchctl disable` of one does not stop the other. As a file in
+// ~/.config/autostart on Linux, the entry of the user replaces the tray of all users in the session of the user:
+// -install-autostart disables the LaunchAgent of all users for the user, -remove-autostart enables it again.
+func TestOverrideSystemTray(t *testing.T) {
+	if trayUserAgentLabel == trayAgentLabel {
+		t.Fatal("the same label")
+	}
+	for _, c := range []struct {
+		install, system bool
+		want            string
+	}{
+		{true, true, "launchctl disable gui/501/org.magrathea.tray"},
+		{false, true, "launchctl enable gui/501/org.magrathea.tray"},
+		{true, false, ""},
+	} {
+		var calls []string
+		run := func(name string, args ...string) ([]byte, error) {
+			calls = append(calls, strings.Join(append([]string{name}, args...), " "))
+			return nil, nil
+		}
+		exists := func(p string) bool { return c.system && p == trayAgentSystemPlist }
+		if err := overrideSystemTray(run, 501, exists, c.install); err != nil || strings.Join(calls, ";") != c.want {
+			t.Errorf("install %v, system %v: %v %v", c.install, c.system, calls, err)
+		}
 	}
 }
