@@ -54,4 +54,6 @@ sender is the attacker.
 
 ## Related ideas
 
-None.
+- IDEA-0046 (hosted server nodes for other organizations): easier; a provider with a minority of the nodes is
+  contained.
+- IDEA-0047 (one cluster for many tenants): easier; no single operator of a shared cluster controls the state.

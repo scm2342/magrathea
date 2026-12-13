@@ -48,3 +48,5 @@ decided its form.
 - IDEA-0019 (the invitation through the installation from an app store).
 - IDEA-0020 (Kafka and Redis as the queue of more replicas; NATS was planned): rejected by ADR-0064.
 - IDEA-0022 (Android App Links, "Continue in app" and passkeys through the edge; out of Phase 7, question 218).
+- IDEA-0046 (a hosted edge for other organizations): easier, the edge has no data of a network; the accepted risks
+  assume that the operator is the organization, and a provider needs a new statement.

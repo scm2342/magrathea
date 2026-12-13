@@ -46,3 +46,6 @@ signed by the offline root, or by a majority of the voters (ADR-0035, ADR-0048).
 IDEA-0004 (constrained node CAs) is related: Nebula CA constraints would add a second, weaker limit.
 
 IDEA-0021 (voter-signed entitlements of OIDC users) adds a kind of entitlement: a new OIDC device without quorum.
+
+IDEA-0046 (hosted server nodes for other organizations) and IDEA-0047 (one cluster for many tenants) are easier:
+a provider or an operator with a minority of the voters can not issue certificates.
