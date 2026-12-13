@@ -2065,9 +2065,10 @@ S-205, S-273 (E-07).
   the forget reports them: `ForgetResponse.host_rules_stay`, and the CLI, the web GUI and the TUI show
   `gateway.HostRulesStayText` ("run sudo magrathea gateway release, or restart"); `doc/user/daily-use.md`,
   `doc/admin/routing.md`; `TestS283ForgetWithoutKeeper`. Backlog: the release by a root unit that the agent starts.
-- [ ] S-284 (medium, P-OPS, A4): the removal of the NixOS module leaves the kill switch and the rules of the full
+- [x] S-284 (medium, P-OPS, A4): the removal of the NixOS module leaves the kill switch and the rules of the full
   tunnel, and the binary is gone after the switch. Fix: the documented order (`sudo magrathea gateway release` after
   the stop of Nebula, before the removal) in `doc/installation.md` and `doc/admin/routing.md`. Tests: none (docs).
+  Done: the row "NixOS module" of "Remove Magrathea" and a sentence in `doc/admin/routing.md`.
 - [ ] S-285 (medium, P-AUTHZ, A7b): `propose_document_put` with the ID of a debug grant that permits MCP sessions keeps
   the permission (and can widen the scopes and the session); the guard rail has no case for `PutDocument` with
   `mcp` and for `PutIdp` with a sealed secret, so a rebase or a rollback copies them. Plan 55 §3 and

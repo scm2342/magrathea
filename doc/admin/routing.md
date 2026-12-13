@@ -89,7 +89,9 @@ can not be an exit node.
   start of the computer. Nothing makes it at boot: after a restart of a disconnected device, and at each boot until
   Nebula runs, the traffic goes directly. "Forget network" removes it before Nebula stops (when Nebula does not run,
   the forget says that it stays); the removal of the packages and `magrathea uninstall` remove it too (`sudo
-  magrathea gateway release`: the table, the rules of the full tunnel and the IP forwarding of Magrathea).
+  magrathea gateway release`: the table, the rules of the full tunnel and the IP forwarding of Magrathea). Before
+  you remove the NixOS module, run `sudo magrathea gateway release` after the stop of Nebula
+  ([Remove Magrathea](../installation.md#remove-magrathea)).
 - The DNS while an exit node is in use: with `dns.servers`, all names go to these servers
   (through the stub resolver of the agent, as the mode `full`), so that the resolver of the local network does
   not see them. The client setting `exit.dns` (`default`, `servers` or `keep`; rule `advanced`) changes it:

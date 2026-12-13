@@ -523,7 +523,7 @@ its state database at the start. Upgrade the server nodes first, one after the o
 | | `sudo apt purge magrathea` (Debian, Ubuntu) | also the state (`/var/lib/magrathea`) and `/etc/magrathea`; the users and groups stay. rpm has no purge: remove the state by hand after `magrathea forget` |
 | | `sudo apt remove magrathea-server`, `sudo dnf remove magrathea-server` | the node stops; its state stays; it stays a member of its cluster (`magrathea admin node remove <name>`) |
 | | `sudo apt purge magrathea-server` | also the state of the node and of its signer: on the last server node, the network |
-| NixOS module | remove the options, `sudo nixos-rebuild switch` | the units stop; the state in `/var/lib/magrathea…` stays |
+| NixOS module | first `sudo systemctl stop magrathea-nebula.path magrathea-nebula` and `sudo magrathea gateway release` (after the switch the command is gone), then remove the options, `sudo nixos-rebuild switch` | the units stop; the state in `/var/lib/magrathea…` stays. Without the first step, the kill switch and the rules of the full tunnel stay until a restart |
 | systemd installation | `sudo magrathea uninstall [-server]` | the units, the rules of the host of Magrathea, the commands, the users file and the binary go; the state and the users stay |
 | | `sudo magrathea uninstall -purge [-server]` | also the state and the users; on a server node, it asks for the name of the network, because the state is the network |
 | `magrathea up` | `magrathea down -purge` | `up` stops, and the state in `~/.local/state/magrathea` goes (after a question; `-yes`: none) |
