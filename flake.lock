@@ -87,16 +87,16 @@
       "locked": {
         "lastModified": 1797131062,
         "narHash": "sha256-qStKSKQLocZL6auBWoY7KpgCjHOBaX6t7D76ghqCjhc=",
-        "ref": "refs/tags/v0.43.0",
+        "owner": "scm2342",
+        "repo": "magrathea",
         "rev": "beac5eca82d1b107751ab3d5a28f2956b9291a8e",
-        "revCount": 1392,
-        "type": "git",
-        "url": "ssh://git@github.com/scm2342/magrathea.git"
+        "type": "github"
       },
       "original": {
-        "ref": "refs/tags/v0.43.0",
-        "type": "git",
-        "url": "ssh://git@github.com/scm2342/magrathea.git"
+        "owner": "scm2342",
+        "ref": "v0.43.0",
+        "repo": "magrathea",
+        "type": "github"
       }
     },
     "nixpkgs": {

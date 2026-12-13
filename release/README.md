@@ -110,7 +110,8 @@ When a secret key is lost, or another person can have it (a lost medium, a stole
    `main` gets new functions).
    Rotate the upgrade test to the new tag (plans/14): the flake input `magrathea-v<x>_<y>_<z>` with the URL of the
    remote, the file `nix/tests/upgrade-v<x>.<y>.<z>.nix` and the check in `nix/checks.nix`; the old input, file and
-   check go. Then `nix flake lock` (the user; the sandbox has no SSH key: refer to plans/14).
+   check go. Then `nix flake lock` after the push of the tag (the input is `github:scm2342/magrathea/<tag>`; refer to
+   plans/14).
 5. The GitHub release (after the push of the tag; this step needs the network and `gh` with a login):
 
    ```sh

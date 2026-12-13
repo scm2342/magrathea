@@ -1399,8 +1399,9 @@ Recommended to the owner before v0.38.0: `fuzz-long` and `vm-test chaos` (the re
   fetch fails after a change upstream, and it never sees a newer entry. Fix: the fast checks run `govulncheck` with
   the current database; the pin stays for `check` and the release. Done: a step of the workflow, `govulncheck` in the
   devshell.
-- [ ] S-175 (low, P-SUPPLY, A10): Renovate can not fetch the input `git+ssh://` of the upgrade test. Backlog: from
-  the soft release, `github:scm2342/magrathea/<tag>`.
+- [x] S-175 (low, P-SUPPLY, A10): Renovate can not fetch the input `git+ssh://` of the upgrade test. Backlog: from
+  the soft release, `github:scm2342/magrathea/<tag>`. Done (0.44): `github:scm2342/magrathea/v0.43.0`, the same
+  `narHash`; plans/14 and release/README.md step 4.
 - [x] S-176 (low, P-DOC): `doc/frontends.md` has no approval requirements; "72 hours" as a fixed value in
   `doc/admin/users.md` and `doc/admin/README.md`; messages name `auth.step_up.*` when the table is the cause; the MCP
   text names a tool that does not exist. Done (`doc/frontends.md`, `doc/admin/users.md`, `doc/admin/README.md`, the

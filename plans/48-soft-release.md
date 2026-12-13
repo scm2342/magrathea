@@ -101,7 +101,7 @@ on 2026-12-05).
     `main` and of the tags, and the DCO app (`CONTRIBUTING.md`). The owner signs the release tags with gitsign; there
     is no rule for the signatures of the commits (question 451).
   - After the repository is public: the input of the upgrade test becomes a `github:` URL (S-175), then `nix flake
-    lock`.
+    lock`. Done in 0.44.
 - Not in the gate (question 359): a website of the documentation, the external security review (Phase 9), exit tests
   on real hosts for some weeks.
 
