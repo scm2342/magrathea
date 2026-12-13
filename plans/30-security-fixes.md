@@ -2224,9 +2224,10 @@ status commit); the backlog has no change (E-05).
   Done: `doc/user/android.md` (minisign and the line of the APK), `doc/installation.md` (Homebrew: the checksum of
   the formula against the checked `SHA256SUMS`; NixOS: `github:scm2342/magrathea/v<version>` and the locked commit
   against the commit of the signature).
-- [ ] S-306 (low, P-A): the `Joined` function of a replaced join GUI of the tray takes the stop function of the new
+- [x] S-306 (low, P-A): the `Joined` function of a replaced join GUI of the tray takes the stop function of the new
   GUI: a click in the 2 s after a join stops the new GUI. Fix: the stop only when the GUI is still this one. Tests:
   cmd/magrathea.
+  Done: `stopGUIOf`. Tests: cmd/magrathea TestTrayJoinedStopsOnlyItsGUI (failed before: no such check).
 - [ ] S-307 (low, P-AUTHZ, A1 with the base): the landing page `<base>/oidc/landing` needs no cookie and takes the
   target and the texts from the caller: who knows the base opens each GET page with the cookie and caller texts.
   Fix: a single-use ticket of the callback. Tests: gui.

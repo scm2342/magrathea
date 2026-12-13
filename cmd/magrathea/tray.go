@@ -306,6 +306,21 @@ func (t *trayApp) guiFor(joined bool, mk func(joined bool) (*gui.Server, context
 	return s, nil
 }
 
+// stopGUIOf stops the web GUI s when it is still the GUI of the tray (S-306: the join GUI calls this 2 s after the
+// join; a click in between already replaced it, and the new GUI must stay).
+func (t *trayApp) stopGUIOf(s *gui.Server) {
+	t.mu.Lock()
+	var stop context.CancelFunc
+	if t.gui == s {
+		stop = t.guiStop
+		t.gui, t.guiStop = nil, nil
+	}
+	t.mu.Unlock()
+	if stop != nil {
+		stop()
+	}
+}
+
 // newGUI starts a web GUI: the page "Join a network" (joined false), or the GUI of the joined device. t.mu is held.
 func (t *trayApp) newGUI(joined bool, ob *admin.OnboardSocket) (*gui.Server, context.CancelFunc, error) {
 	var s *gui.Server
@@ -314,15 +329,7 @@ func (t *trayApp) newGUI(joined bool, ob *admin.OnboardSocket) (*gui.Server, con
 		// Plan 40 step e: the page "Join a network"; after the join this GUI stops, and the next "Open" is the GUI of
 		// the joined device.
 		s, err = gui.New(nil, gui.Options{Onboard: ob, IdleStop: 30 * time.Minute, Log: t.log, Joined: func() {
-			t.mu.Lock()
-			stop := t.guiStop
-			if t.gui == s {
-				t.gui, t.guiStop = nil, nil
-			}
-			t.mu.Unlock()
-			if stop != nil {
-				stop()
-			}
+			t.stopGUIOf(s)
 		}})
 	} else {
 		c, cerr := openClient(t.dir, t.socket)

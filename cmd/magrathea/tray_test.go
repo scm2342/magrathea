@@ -105,3 +105,20 @@ func TestAutostartHint(t *testing.T) {
 		t.Errorf("no entry for all users: %q", h)
 	}
 }
+
+// TestTrayJoinedStopsOnlyItsGUI (S-306, SR-2026-12-13c): the join GUI calls its Joined function 2 s after the join.
+// When a click of the tray replaced the GUI in between, the function must not stop the new GUI.
+func TestTrayJoinedStopsOnlyItsGUI(t *testing.T) {
+	app := &trayApp{}
+	stopped := map[string]int{}
+	old, newer := new(gui.Server), new(gui.Server)
+	app.gui, app.guiStop = newer, func() { stopped["new"]++ }
+	app.stopGUIOf(old)
+	if stopped["new"] != 0 || app.gui != newer {
+		t.Fatalf("the Joined function of the old GUI stopped the new one")
+	}
+	app.stopGUIOf(newer)
+	if stopped["new"] != 1 || app.gui != nil {
+		t.Fatalf("the own GUI did not stop: %v", stopped)
+	}
+}
