@@ -7,6 +7,8 @@ state of the server nodes automatically; an older binary refuses a newer state.
 
 ## Unreleased
 
+- S-311 (low): the hint of `magrathea tray -remove-autostart` and the installation page gave only `Hidden=true` for
+  the file of a user in `~/.config/autostart`; the file also needs the line `[Desktop Entry]`.
 - S-310 (low): the web GUI said "only with <IdP>" also to a user of an IdP without a password when the network
   permits the local credentials, and hid the passkey login. Now the text follows the setting, and the passkey login
   stays.

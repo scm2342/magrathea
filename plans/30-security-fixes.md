@@ -2247,8 +2247,9 @@ status commit); the backlog has no change (E-05).
   for a user without a password, and hides a passkey that the node accepts. Fix: the text and the passkey follow the
   setting. Tests: gui.
   Done: `loginPage.Refused`. Tests: gui TestLoginIdpOnly (failed before: "only with" for a permitted setting).
-- [ ] S-311 (low, P-DOC): the hint of `tray -remove-autostart` and `doc/installation.md` give `Hidden=true` without
+- [x] S-311 (low, P-DOC): the hint of `tray -remove-autostart` and `doc/installation.md` give `Hidden=true` without
   the group `[Desktop Entry]`. Fix: both lines. Tests: cmd/magrathea.
+  Done: the hint and the docs. Tests: cmd/magrathea TestAutostartHint (failed before: no `[Desktop Entry]`).
 - [ ] S-312 (low, P-DOC): `README.md` says that the Nebula patch is not reported upstream; it was (question 130).
   Fix: the text. Tests: none (docs).
 - [ ] S-313 (low, P-DOC): `doc/user/android.md` says "Not tested on a phone yet". Fix: the text. Tests: none (docs).

@@ -444,7 +444,7 @@ func autostartHint(goos string, uid int, exists func(string) bool) string {
 		return ""
 	}
 	return "The package starts the tray for all users (" + all + "); to stop it for your user: a file " +
-		"~/.config/autostart/magrathea-tray.desktop with the line Hidden=true"
+		"~/.config/autostart/magrathea-tray.desktop with the two lines [Desktop Entry] and Hidden=true"
 }
 
 // launchctlRun runs launchctl in the session of the user (macOS).

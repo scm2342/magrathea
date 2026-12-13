@@ -98,7 +98,7 @@ func TestAutostartHint(t *testing.T) {
 		t.Errorf("macOS: %q", h)
 	}
 	if h := autostartHint("linux", 1000, yes); !strings.Contains(h, "/etc/xdg/autostart/magrathea-tray.desktop") ||
-		!strings.Contains(h, "Hidden=true") {
+		!strings.Contains(h, "[Desktop Entry]") || !strings.Contains(h, "Hidden=true") { // S-311
 		t.Errorf("Linux: %q", h)
 	}
 	if h := autostartHint("linux", 1000, no); h != "" {

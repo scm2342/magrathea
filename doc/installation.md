@@ -169,7 +169,8 @@ of its build (`magrathea-<version>.cdx.json` or `magrathea-agent-<version>.cdx.j
   metadata (`/usr/share/metainfo/io.github.scm2342.magrathea.metainfo.xml`).
 - The tray starts with the desktop session of each user (`/etc/xdg/autostart/magrathea-tray.desktop`; GNOME needs
   the AppIndicator extension for the icon). A user can stop it: a file with the same name in `~/.config/autostart`
-  with the line `Hidden=true`. The admin can stop it for all users: the same line in the file in `/etc/xdg/autostart`
+  with the two lines `[Desktop Entry]` and `Hidden=true`. The admin can stop it for all users: the line `Hidden=true`
+  in the group `[Desktop Entry]` of the file in `/etc/xdg/autostart`
   (the package keeps the change at an update).
 - A user that the agent refuses (polkit: for example a user of a remote session) sees a grey icon and the text "This
   user may not use Magrathea on this computer": no warning sign and no notification.
