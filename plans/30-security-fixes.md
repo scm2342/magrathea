@@ -2183,3 +2183,59 @@ Alpine hooks has no test (D-05).
 - [x] S-301 (low, P-DOC): through the agent, `-no-browser` (or no display) starts the device grant or the edge, not
   the printed link of the help. Fix: the help and the documentation say it. Tests: none (docs).
   Done: `doc/user/join.md` and the help of `-no-browser`.
+
+## The security round of 2026-12-13, third part (SR-2026-12-13c; question 454)
+
+The sixteenth round with the skill `security-round`, the round of release 0.45, the soft release (plan 48; auto
+mode). Baseline: `286d3e43` (v0.44.0); HEAD `5956ebd1`. Five reviewers (areas A to E). Verdict: **home lab** (no
+change); the maturity table has no change. Found: no critical, 1 high, 3 medium, 10 low with an ID, info; none
+rejected (merged: the window of the tray after a join B-02, C-01, E-02; the landing page C-02, E-01). All findings go
+into 0.45: the release is not tagged; S-302 and S-303 change a result of the state machine (the gate
+`check/fixes-0.45`). Decision by the agent (auto mode, SR-2026-12-13c), question 454. The report stays in
+`.cache/security-round/SR-2026-12-13c/`. Info: the signer does not compare the kind of an entitlement (A-04, no effect
+today); one approval that is no longer valid blocks later approvals (A-05); `install` handles only the tray of the
+user at the screen (B-04, documented); the real launchd behavior has only `darwin-level-b` and tests by hand (B-05);
+no ruleset for `release-*` and `gh-pages` (D-06); the labels of Renovate (D-07); plan 39 has no text for the landing
+page and the tray of all users on macOS, and the status texts do not name 0.45 as the soft release (E-03, E-04: the
+status commit); the backlog has no change (E-05).
+
+- [ ] S-302 (high, P-A, A4): the limit of S-280 (10 open proposals of a user) counts only the proposals on the
+  current revision, and a user without a role makes a new revision alone (a rename of the own device). The rows of
+  the older revisions stay in the state for all time: the state of all nodes grows without a bound. Fix: with the gate
+  `check/fixes-0.45`, a new proposal of a user first deletes the dead proposals of this user (an older revision or
+  expired: nobody can approve them; only their approvals refer to them), then counts all open proposals of the user.
+  Tests: fsm (the reviewer's test of 5 rounds).
+- [ ] S-303 (medium, P-AUTHZ, A5): a change set of a proposer is approved with the step-up of the approvers only; the
+  approval that takes the place of the author does not need the step-up of the author of the approval table (for
+  example `-step-up passkey`). Fix: with the gate, each approval of a proposer change set needs the stronger one of
+  the two levels. Tests: fsm.
+- [ ] S-304 (medium, P-C, A4): `GetChangeSet` reads `author_user_id` into a string; for a change set of a proposer
+  it is NULL, the scan fails, and the refusal is skipped: a member without a reading role reads the change set and
+  its review. Fix: fail closed (`coalesce`, each error refuses). Tests: admin (through the API).
+- [ ] S-305 (medium, P-DOC, A10): three public channels have no documented check against the offline release key:
+  the APK (`doc/user/android.md`), the Homebrew tap (brew checks only the checksum of the formula) and the NixOS flake
+  (`<repository URL>`, no comparison with the commit of the signature). Fix: the documentation. Tests: none (docs).
+- [ ] S-306 (low, P-A): the `Joined` function of a replaced join GUI of the tray takes the stop function of the new
+  GUI: a click in the 2 s after a join stops the new GUI. Fix: the stop only when the GUI is still this one. Tests:
+  cmd/magrathea.
+- [ ] S-307 (low, P-AUTHZ, A1 with the base): the landing page `<base>/oidc/landing` needs no cookie and takes the
+  target and the texts from the caller: who knows the base opens each GET page with the cookie and caller texts.
+  Fix: a single-use ticket of the callback. Tests: gui.
+- [ ] S-308 (low, P-OPS, A7b): `sudo magrathea install -bin-dir` checks the folders after `EvalSymlinks`, but the
+  plists, the copy and the link get the path with the links (an incomplete fix of S-185). Fix: the resolved path, and
+  an absolute `-bin-dir`. Tests: cmd/magrathea.
+- [ ] S-309 (low, P-DOC): the LaunchAgent of all users and the entry of `-install-autostart` have the same label:
+  `install` replaces the tray of the user (its flags go), and `launchctl disable` stops both. Fix: the entry of the
+  user gets its own label, and the documentation says what `launchctl disable` does. Tests: cmd/magrathea.
+- [ ] S-310 (low, P-DOC): the IdP-only login page says "only with <IdP>" also with `oidc.local_credentials permitted`
+  for a user without a password, and hides a passkey that the node accepts. Fix: the text and the passkey follow the
+  setting. Tests: gui.
+- [ ] S-311 (low, P-DOC): the hint of `tray -remove-autostart` and `doc/installation.md` give `Hidden=true` without
+  the group `[Desktop Entry]`. Fix: both lines. Tests: cmd/magrathea.
+- [ ] S-312 (low, P-DOC): `README.md` says that the Nebula patch is not reported upstream; it was (question 130).
+  Fix: the text. Tests: none (docs).
+- [ ] S-313 (low, P-DOC): `doc/user/android.md` says "Not tested on a phone yet". Fix: the text. Tests: none (docs).
+- [ ] S-314 (low, P-DOC): the table "Remove Magrathea" says that `apt purge magrathea` deletes `/etc/magrathea`;
+  only the files of a declarative join go (`hooks.d` stays). Fix: the text. Tests: none (docs).
+- [ ] S-315 (low, P-DOC): `doc/README.md` says "three ways" (the table has five); "Get the release" has no URL of the
+  releases. Fix: the texts. Tests: none (docs).
