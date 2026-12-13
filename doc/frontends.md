@@ -508,3 +508,23 @@ On macOS, the icon is in the menu bar. `-install-autostart` writes a LaunchAgent
 (`~/Library/LaunchAgents/org.magrathea.tray.plist`) instead of the autostart entry. The item "Exit node" is not in
 the menu when the network offers no exit node to the Mac. The notifications of macOS come from "Script Editor", and
 a click on one does not open a page. There is no profile of NetworkManager on macOS.
+
+## Only in the CLI
+
+The CLI, the web GUI, the TUI and MCP have the same functions. The TUI runs each command of the CLI through the
+command palette (refer to [The command palette](#the-command-palette)). These exceptions stay:
+
+- **The commands of the host** are only in the CLI: `install`, `uninstall`, `up`, `down`, `service`, `agent`,
+  `nebula`, `hooks`, `server`, `signer`, `edge`, `gateway`, `backup verify`, `monitor serve`, `completion`,
+  `licenses`, `docs`, `help`, `version`, and the commands that start a frontend (`gui`, `tui`, `tray`, `mcp`). They
+  change the host or start a service, or they print local information.
+- **The offline root key** stays on the machine of the admin: `root init`, `root pub`, `root sign`, `admin root set`
+  and each command with `-root-key`. The web GUI shows the command for the CLI, and it does the part without the
+  root key (`-root-detached`, or a network without an offline root).
+- **The private key of an unmanaged device:** the web GUI does not make it and does not read it. `admin unmanaged
+  add -make-key` and the flag `-key` of `admin unmanaged renew|issue` are only in the CLI (and in the TUI, which runs
+  the CLI). The web GUI adds an unmanaged device with its public key.
+- **A passkey** needs a browser: the TUI and the CLI use the password and the TOTP code; the web GUI also uses a
+  passkey.
+- **MCP** proposes changes and does not apply them; the changes that it does not propose are in
+  [AI tools](admin/mcp.md#what-mcp-does-not-propose).

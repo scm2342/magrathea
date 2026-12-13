@@ -115,3 +115,34 @@ func TestFrontendParity(t *testing.T) {
 		}
 	}
 }
+
+// TestOnlyInTheCLI (plan 55 §2): each command that the web GUI does not have ("no: …" in frontends.txt) is in the
+// section "Only in the CLI" of doc/frontends.md (its first word, or its path).
+func TestOnlyInTheCLI(t *testing.T) {
+	doc, err := os.ReadFile("../../doc/frontends.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, section, ok := strings.Cut(string(doc), "\n## Only in the CLI\n")
+	if !ok {
+		t.Fatal("doc/frontends.md has no section \"Only in the CLI\"")
+	}
+	section, _, _ = strings.Cut(section, "\n## ")
+	f, err := os.Open("frontends.txt")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer f.Close()
+	sc := bufio.NewScanner(f)
+	for sc.Scan() {
+		cols := strings.Split(sc.Text(), "\t")
+		if len(cols) != 4 || !strings.HasPrefix(cols[1], "no: ") {
+			continue
+		}
+		path := cols[0]
+		word, _, _ := strings.Cut(path, " ")
+		if !strings.Contains(section, "`"+path+"`") && !strings.Contains(section, "`"+word+"`") {
+			t.Errorf("%q is not in the web GUI, but not in the section \"Only in the CLI\" of doc/frontends.md", path)
+		}
+	}
+}
