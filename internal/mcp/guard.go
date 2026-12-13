@@ -1,0 +1,77 @@
+package mcp
+
+import (
+	"fmt"
+
+	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+)
+
+// guardRail is the reason why MCP does not propose the operation ("" if it may): the guard rails of MCP itself, the
+// trust of the nodes and the root, the secrets, the debug mode on, the backups and the confirmations of a person
+// (plan 55 §3, plan 22, plan 11, plan 44, plan 47). addPropose checks each operation of each proposal, also the
+// operations that a tool copies (a rollback, a rebase).
+func guardRail(op *raftv1.Operation) string {
+	switch o := op.GetOp().(type) {
+	case *raftv1.Operation_SetUserRoles:
+		return "the roles of a user"
+	case *raftv1.Operation_CreateUser:
+		if len(o.CreateUser.GetRoles()) > 0 {
+			return "a new user with a role"
+		}
+	case *raftv1.Operation_DecideAccessRequest:
+		if len(o.DecideAccessRequest.GetNewUser().GetRoles()) > 0 {
+			return "a new user with a role"
+		}
+	case *raftv1.Operation_SetAuthMethods, *raftv1.Operation_SetStepUpCritical, *raftv1.Operation_SetStepUpEachChange:
+		return "the authentication"
+	case *raftv1.Operation_SetApprovalRequirements, *raftv1.Operation_CancelApprovalLowering:
+		return "the approval requirements"
+	case *raftv1.Operation_SetIdentityRules, *raftv1.Operation_SetOidcRoleDevice:
+		return "the identity rules and the roles of IdP devices"
+	case *raftv1.Operation_SetRoot, *raftv1.Operation_AddNode, *raftv1.Operation_SetNodeRole,
+		*raftv1.Operation_RemoveNode, *raftv1.Operation_SetNodeCredentials, *raftv1.Operation_SetCredentialNodes,
+		*raftv1.Operation_SetConfigAgreement, *raftv1.Operation_SetEntitlements, *raftv1.Operation_SetNodeEndpoints,
+		*raftv1.Operation_ApproveCaRotation, *raftv1.Operation_RequestNodeKeys, *raftv1.Operation_ApproveNodeKeys:
+		return "the trust of the server nodes and of the root"
+	case *raftv1.Operation_CreateToken:
+		if o.CreateToken.GetReplacesDeviceId() != "" {
+			return "a token that moves the identity of a device to a new key"
+		}
+	case *raftv1.Operation_SetWebhook:
+		if !o.SetWebhook.GetRemove() {
+			return "a webhook (its URL and secret are secrets)"
+		}
+	case *raftv1.Operation_CreateProposer:
+		return "a proposer (its token is a secret)"
+	case *raftv1.Operation_SetScimToken:
+		if !o.SetScimToken.GetRemove() {
+			return "a SCIM token (a secret)"
+		}
+	case *raftv1.Operation_SetDebugSession:
+		if o.SetDebugSession.GetUntilMs() > 0 {
+			return "a debug session on"
+		}
+	case *raftv1.Operation_SetDebugAllowed:
+		if o.SetDebugAllowed.GetAllowed() {
+			return "the debug mode on"
+		}
+	case *raftv1.Operation_SetBackupTarget, *raftv1.Operation_RemoveBackupTarget, *raftv1.Operation_CancelBackupTarget,
+		*raftv1.Operation_SetBackupPolicy, *raftv1.Operation_SetBackupRecipients, *raftv1.Operation_SetBackupKeyHolder,
+		*raftv1.Operation_AttestBackupKey:
+		return "the backups"
+	case *raftv1.Operation_ConfirmAccessEntry:
+		return "the confirmation of an access review (a person does it)"
+	}
+	return ""
+}
+
+// checkGuardRails refuses a proposal with an operation of a guard rail.
+func checkGuardRails(ops []*raftv1.Operation) error {
+	for _, op := range ops {
+		if r := guardRail(op); r != "" {
+			return fmt.Errorf("MCP does not propose this change (a guard rail, plan 55 §3): %s; the user does it in the "+
+				"CLI, the TUI or the web GUI", r)
+		}
+	}
+	return nil
+}

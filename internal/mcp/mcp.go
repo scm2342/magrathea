@@ -1161,6 +1161,9 @@ func addPropose[In any](s *mcp.Server, t *tools, name, desc string, destructive 
 		OpenWorldHint: &f}}
 	mcp.AddTool(s, tool, func(ctx context.Context, req *mcp.CallToolRequest, in In) (*mcp.CallToolResult, Proposed, error) {
 		ops, err := h(ctx, in)
+		if err == nil {
+			err = checkGuardRails(ops)
+		}
 		if err != nil {
 			return nil, Proposed{}, friendly(err)
 		}

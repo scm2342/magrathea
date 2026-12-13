@@ -203,6 +203,10 @@ func (f *fake) Webhook(context.Context) (*apiv1.GetWebhookResponse, error) {
 func (f *fake) Revision(_ context.Context, n uint64) (*apiv1.Revision, error) {
 	// S-131 (SR-2026-12-05): the operations have personal data, sealed values and hashes.
 	secret := []byte("SECRET")
+	if n == 5 { // a revision whose undo is not a guard rail (plan 55 §3): propose_change_rollback
+		return &apiv1.Revision{Number: n, Hash: []byte{1}, Reversible: true, Undo: []*raftv1.Operation{
+			admin.Op(&raftv1.RenameDevice{DeviceId: "dev_2", Name: "db"})}}, f.auth()
+	}
 	return &apiv1.Revision{Number: n, Hash: []byte{1}, Reversible: true,
 		Operations: []*raftv1.Operation{{Op: &raftv1.Operation_RenameDevice{RenameDevice: &raftv1.RenameDevice{
 			DeviceId: "dev_01ARZ3NDEKTSV4RRFFQ69G5FAV", Name: "db2"}}},

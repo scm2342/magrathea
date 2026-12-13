@@ -36,6 +36,13 @@ func changeSetBody(origin string, doc bool) []byte {
 }
 
 func (f *fake) ChangeSet(_ context.Context, id string) (*apiv1.GetChangeSetResponse, error) {
+	if id == "chg_R" { // a change set with a guard rail of MCP (plan 55 §3): the roles of a user
+		cs := &raftv1.ChangeSet{Id: id, BaseRevision: 9, AuthorUserId: "usr_alice", CreatedMs: 1, ExpiresMs: now.UnixMilli(),
+			Operations: []*raftv1.Operation{admin.Op(&raftv1.SetUserRoles{UserId: "usr_alice", Roles: []string{"owner"}})}}
+		b, _ := proto.Marshal(cs)
+		return &apiv1.GetChangeSetResponse{ChangeSet: &signv1.Signed{Body: b},
+			State: apiv1.ChangeSetState_CHANGE_SET_STATE_CONFLICT}, f.auth()
+	}
 	if id != "chg_C" && id != "chg_D" {
 		return nil, errors.New("no change set " + id)
 	}
@@ -101,7 +108,7 @@ func TestAreaCTools(t *testing.T) {
 			return f.proposed[0].GetRenameDevice().GetName() == "db2" && f.origin == "mcp: test client"
 		}},
 		"propose_change_rollback": {map[string]any{"revision": 5}, func() bool {
-			return len(f.proposed) == 1 && f.proposed[0].GetSetWebhook().GetUrl() == "https://hook.example" // the undo
+			return len(f.proposed) == 1 && f.proposed[0].GetRenameDevice().GetName() == "db" // the undo
 		}},
 		"propose_config_manage": {map[string]any{"types": []string{"policy"}, "only": []string{"ci"}}, func() bool {
 			sc := f.proposed[0].GetSetManagedScopes().GetScopes()
