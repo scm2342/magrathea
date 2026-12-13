@@ -208,7 +208,7 @@ admin group members	Groups: Members	Groups: u	propose_group_users
 
 # Admin: identity providers
 admin idp candidates	Advanced: IdP groups	gap	list_idp_groups
-admin idp descriptor	partial: -valid	partial: -valid (key i: only the first IdP, without an edge)	gap
+admin idp descriptor	Advanced: Identity providers, Join descriptor	partial: -valid (key i: only the first IdP, without an edge)	gap
 admin idp list	Advanced: IdPs	gap	list_idps
 admin idp local-credentials	Advanced: IdPs	gap	gap
 admin idp membership approve	Advanced: IdP groups	gap	gap
@@ -227,7 +227,7 @@ admin idp scim-token	Advanced: SCIM	gap	partial: -remove (a new token is a secre
 admin idp show	partial: the limits of liveness and SCIM are not shown	gap	list_idps
 
 # Admin: invitations and tokens
-admin invite	partial: -valid (fixed at 365 days)	partial: -idp -valid (key i)	gap
+admin invite	Invitations: Make the invitation, Valid for	partial: -idp -valid (key i)	gap
 admin token create	Profiles and tokens: Add a device	partial: -profile -user -mode -uses -valid -ip4 -replace (key a: the own user, one use, 24 h)	partial: -ip4 (propose_join_token; -replace is a guard rail of plan 55 §3; the token value is a secret)
 admin token show	partial: only after the approval of the proposal in the web GUI	partial: only after the approval of the proposal in the TUI	no: a secret (plan 22)
 

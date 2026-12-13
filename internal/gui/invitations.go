@@ -5,6 +5,7 @@ package gui
 
 import (
 	"context"
+	"errors"
 	"html/template"
 	"net/http"
 	"strings"
@@ -18,6 +19,19 @@ type invitation struct {
 	Title, Text, Note string
 	QR                template.HTML
 	Idp               string // an IdP whose descriptor is made only on a button (S-61)
+	Valid             string // the validity of the descriptor (invite -valid; plan 55 §6)
+}
+
+// descriptorValid is the default validity of the join descriptor of an IdP (as admin invite and idp descriptor).
+const descriptorValid = 365 * 24 * time.Hour
+
+// parseValid reads the validity of a join descriptor (empty: 365 days).
+func parseValid(r *http.Request) (time.Duration, error) {
+	v, err := parseDuration(r.PostFormValue("valid"), descriptorValid)
+	if err != nil || v <= 0 {
+		return 0, errors.New("the validity: a duration such as 30d or 365d")
+	}
+	return v, nil
 }
 
 func (s *Server) invitationsPage(w http.ResponseWriter, r *http.Request) { s.invitations(w, r, "") }
@@ -65,11 +79,15 @@ func (s *Server) invitations(w http.ResponseWriter, r *http.Request, made string
 			Note: "For the login at an IdP or an access request, as the network offers them. Not a secret."})
 	}
 	for _, idp := range idps {
-		inv := invitation{Title: "Log in with " + idp.GetName(), Idp: idp.GetName(),
-			Note: "The enrollment with an account of the IdP (valid for one year). Not a secret."}
+		inv := invitation{Title: "Log in with " + idp.GetName(), Idp: idp.GetName(), Valid: "365d",
+			Note: "The enrollment with an account of the IdP. Not a secret."}
 		if idp.GetName() == made {
-			err := s.do(r, func(ctx context.Context) (err error) {
-				inv.Text, err = s.b.IdpDescriptor(ctx, idp.GetName(), 365*24*time.Hour)
+			err := s.do(r, func(ctx context.Context) error {
+				valid, err := parseValid(r)
+				if err != nil {
+					return err
+				}
+				inv.Text, err = s.b.IdpDescriptor(ctx, idp.GetName(), valid)
 				return err
 			})
 			if err != nil {

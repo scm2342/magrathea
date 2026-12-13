@@ -47,8 +47,8 @@ An invitation without a token is not a secret: the device joins through the logi
 as the network offers them, and the identity rules or an approver decide. The landing page of the edge
 (`https://<edge>/n/<network>/j`) shows the QR code of its own address, so a user who opens it on a computer can scan
 it with the phone. The web GUI has the page "Invitations" (People) with the link, the QR code and the text to copy
-(the invitation of an IdP is a signed descriptor for one year: the button "Make the invitation" makes it, with an
-audit record); in the TUI, the key `i` shows it.
+(the invitation of an IdP is a signed descriptor, by default for one year: the button "Make the invitation" makes
+it with the validity of the field "Valid for", and an audit record); in the TUI, the key `i` shows it.
 - A token for a device of another user, and a profile token with the mode `auto` and more than one use, have the
   risk class high.
 - `-ip4 <address>`: a fixed overlay address for the device, for example the address that a host had in a plain Nebula

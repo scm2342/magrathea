@@ -254,12 +254,16 @@ func (s *Server) idpDescriptor(w http.ResponseWriter, r *http.Request) {
 	var list []*apiv1.Idp
 	var text string
 	err := s.do(r, func(ctx context.Context) (err error) {
+		valid, err := parseValid(r)
+		if err != nil {
+			return err
+		}
 		if list, err = s.b.ListIdps(ctx); err != nil {
 			return err
 		}
 		for _, i := range list {
 			if i.GetId() == r.PathValue("id") {
-				text, err = s.b.IdpDescriptor(ctx, i.GetName(), 0)
+				text, err = s.b.IdpDescriptor(ctx, i.GetName(), valid)
 				return err
 			}
 		}

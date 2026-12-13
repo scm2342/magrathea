@@ -272,6 +272,39 @@ func TestInvitationsPage(t *testing.T) {
 	}
 }
 
+// TestDescriptorValidity (plan 55 §6): the validity of the join descriptor of an IdP (invite -valid, idp descriptor
+// -valid) on the page Invitations and on the page Advanced; by default 365 days.
+func TestDescriptorValidity(t *testing.T) {
+	e := newEnv(t)
+	e.login()
+	e.f.session = true
+	e.f.idps = []*apiv1.Idp{{Id: "idp_1", Name: "corp"}}
+	if body := e.req("GET", "/invitations", nil, nil).Body.String(); !strings.Contains(body, `name="valid" value="365d"`) {
+		t.Fatalf("the page Invitations has no validity:\n%s", body)
+	}
+	e.req("POST", "/invitations", url.Values{"idp": {"corp"}}, nil)
+	if e.f.descValid != 365*24*time.Hour {
+		t.Errorf("default: %v", e.f.descValid)
+	}
+	e.req("POST", "/invitations", url.Values{"idp": {"corp"}, "valid": {"30d"}}, nil)
+	if e.f.descValid != 30*24*time.Hour {
+		t.Errorf("30d: %v", e.f.descValid)
+	}
+	n := e.f.descriptors
+	if body := e.req("POST", "/invitations", url.Values{"idp": {"corp"}, "valid": {"soon"}}, nil).Body.String(); e.f.descriptors != n ||
+		!strings.Contains(body, "a duration such as") {
+		t.Errorf("a wrong validity made a descriptor:\n%s", body)
+	}
+	if body := e.req("GET", "/advanced", nil, nil).Body.String(); !strings.Contains(body, `/advanced/idps/idp_1/descriptor`) ||
+		!strings.Contains(body, `name="valid" value="365d"`) {
+		t.Fatalf("the page Advanced has no validity of the descriptor")
+	}
+	e.req("POST", "/advanced/idps/idp_1/descriptor", url.Values{"valid": {"90d"}}, nil)
+	if e.f.descValid != 90*24*time.Hour {
+		t.Errorf("advanced 90d: %v", e.f.descValid)
+	}
+}
+
 // TestApprovalsFormValues (S-170, SR-2026-12-06): the form of each risk class has the values of the active table, so
 // that a change of one part (or of the waiting time) does not lower the other parts.
 func TestApprovalsFormValues(t *testing.T) {

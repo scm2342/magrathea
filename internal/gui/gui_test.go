@@ -34,6 +34,7 @@ type fake struct {
 	connected   []bool                           // the calls of SetConnected (release 0.33)
 	forgetOK    bool                             // Forget: a node takes the self-revocation (release 0.33)
 	descriptors int                              // the calls of IdpDescriptor (S-61)
+	descValid   time.Duration                    // the validity of the last IdpDescriptor (plan 55 §6)
 	dns         *localv1.LocalDNS                // the DNS of LocalStatus
 	status      func(*localv1.GetStatusResponse) // changes the result of LocalStatus (release 0.33)
 	mu          sync.Mutex
@@ -1230,8 +1231,9 @@ func (f *fake) IdentityRules(context.Context) (string, error) {
 	return "enroll corp mode approval\n", nil
 }
 
-func (f *fake) IdpDescriptor(_ context.Context, idp string, _ time.Duration) (string, error) {
+func (f *fake) IdpDescriptor(_ context.Context, idp string, valid time.Duration) (string, error) {
 	f.descriptors++
+	f.descValid = valid
 	return "MGJ1:" + idp, nil
 }
 

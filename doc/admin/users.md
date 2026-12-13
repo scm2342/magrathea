@@ -201,7 +201,7 @@ magrathea admin idp remove corp          # only without users
 - The web GUI: Advanced, "Identity providers (OIDC)" (the list, add or change, remove), and Users, "Set the IdP
   account". `magrathea admin user list` shows the account of each user.
 - **The enrollment with OIDC**: `magrathea admin idp descriptor corp -out corp.mgjoin` makes a join file without a
-  token (valid 365 days, `-valid` at most 3 years; the web GUI: Advanced, "Join descriptor"). It is not a secret: each
+  token (valid 365 days, `-valid` at most 3 years; the web GUI: Advanced, "Valid for" and "Join descriptor"). It is not a secret: each
   user of the IdP can enroll a device with it (refer to [Join a device](../user/join.md)). The identity rules decide
   (below): without an `enroll` rule that matches, nobody enrolls. The first enrollment of an account makes the user
   (just-in-time: the kind `oidc`, the login from the login claim, for example `Dave.Smith@example.org` gives

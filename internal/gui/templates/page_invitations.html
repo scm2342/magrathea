@@ -8,8 +8,8 @@ or its user gives the text to <code>magrathea join</code>. A join token for one 
 <h2>{{.Title}}</h2>
 {{if .Text}}<div class="qrbox">{{.QR}}</div>
 <p><input type="text" readonly value="{{.Text}}" class="wide" aria-label="{{.Title}}"></p>
-{{else}}<form method="post" action="{{base}}/invitations"><input type="hidden" name="idp" value="{{.Idp}}"><button
-type="submit">Make the invitation</button></form>{{end}}
+{{else}}<form method="post" action="{{base}}/invitations" class="inline"><input type="hidden" name="idp" value="{{.Idp}}"><label>Valid
+for (at most 3 years) <input name="valid" value="{{.Valid}}" size="6"></label><button type="submit">Make the invitation</button></form>{{end}}
 <p class="dim">{{.Note}}</p>
 </section>
 {{else}}<p>The network has no edge and no IdP: invite a device with a join token ("Profiles and
