@@ -1,8 +1,13 @@
 # hashicorp/raft v1.8.0: the pipeline of the replication can block forever
 
-A bug report for `github.com/hashicorp/raft` (not reported upstream yet). Magrathea does not patch Raft: it turns
-the pipeline off (`noPipeline` in `internal/raftnode/node.go`). Remove that workaround only when an upstream release
-fixes the bug, and then run `TestNoPipelineReplication` with the change of its expectation.
+A bug report for `github.com/hashicorp/raft`. Magrathea does not patch Raft: it turns the pipeline off (`noPipeline`
+in `internal/raftnode/node.go`). Remove that workaround only when an upstream release fixes the bug, and then run
+`TestNoPipelineReplication` with the change of its expectation.
+
+Upstream (checked 2026-12-13): the issue hashicorp/raft#612 has the same symptom, and its comments of 2026-10-27 and
+2026-10-28 give the same cause. The pull request hashicorp/raft#739 ("Close the pipeline when pipelineDecode returns
+early", the second fix below) is open and not merged. The newest release is v1.8.0: it has the bug. Other projects
+also turned the pipeline off (Grafana Pyroscope). Thus Magrathea does not report the bug again.
 
 ## Symptom
 
