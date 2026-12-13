@@ -12,6 +12,10 @@ exceptions are only:
 - **Not possible in a frontend:** a passkey (WebAuthn) needs a browser: not in the TUI. The offline root key is on
   the machine of the admin: the commands with `-root-key` stay in the CLI; the web GUI and the TUI show the command
   (as today), and they do the part without the root key (`-root-detached`, or a network without an offline root).
+- **The private key of an unmanaged device** (ADR-0036, plan 29): the web GUI and the TUI do not make it and do not
+  read it: `unmanaged add -make-key` and the `-key` of `unmanaged renew|issue` stay in the CLI. The frontends add a
+  device with its public key, and the configuration expects the key on the device (decided by the agent in step c,
+  2026-12-13: the Accepted ADR comes first).
 - **The host:** the commands of the host (`install`, `uninstall`, `up`, `down`, `service`, `agent`, `nebula`,
   `hooks`, `server`, `signer`, `edge -config`, `root init|pub|sign`, `gateway rules|check`, `completion`,
   `licenses`, `docs`, `tray`, `gui`, `tui`, `mcp`) stay in the CLI.
@@ -82,7 +86,7 @@ first.
   `carrier`, `locked-settings`, `role` (`role:<role>`), `access-review`, `break-glass`, `device-approval`,
   `backup-key`; the grace period of `require`; an older version of a document; the export as CSV; the holder of a
   backup key proves the key (`consent backup-key show|attest`).
-- **Devices and access:** `device revoke -local` (with the step-up); `unmanaged renew -key`; `token show` of a token
+- **Devices and access:** `device revoke -local` (with the step-up); `token show` of a token
   of an MCP proposal; the validity of `invite` and of `idp descriptor`; the roles of a new user in
   `access approve -new-user`; `user list -removed`.
 - **Nodes:** `node endpoints` without an offline root.

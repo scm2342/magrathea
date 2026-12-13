@@ -287,10 +287,10 @@ admin setting list	Client settings	gap	list_settings
 admin setting set	Client settings: Set	gap	propose_setting
 
 # Admin: unmanaged hosts
-admin unmanaged add	partial: -make-key (the key stays on the device)	gap	gap
+admin unmanaged add	Advanced: Unmanaged devices, Add with the public key (-make-key only in the CLI, ADR-0036)	gap	gap
 admin unmanaged gate	Advanced: Unmanaged	gap	gap
-admin unmanaged issue	Advanced: Unmanaged	gap	gap
-admin unmanaged renew	partial: -key (only the old key)	gap	gap
+admin unmanaged issue	Advanced: Unmanaged devices, Issue (-key only in the CLI, ADR-0036)	gap	gap
+admin unmanaged renew	Advanced: Unmanaged devices, Renew (-key only in the CLI, ADR-0036)	gap	gap
 
 # Admin: users
 admin user create	Users: Add a user	gap	gap
