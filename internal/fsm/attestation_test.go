@@ -324,3 +324,37 @@ func TestAccessReviewKeepsAttestation(t *testing.T) {
 		t.Errorf("carol after the retirement of the review: %v", r)
 	}
 }
+
+// TestAccessReviewOnePeriod (S-273, SR-2026-12-12): a confirmation counts for one period only. A confirmation in the
+// grace period of a period counts for that period, not also for the next one.
+func TestAccessReviewOnePeriod(t *testing.T) {
+	n := newAdminNet(t)
+	n.enableAll()
+	carol := n.addUser("carol", "admin")
+	id := newID(t, ids.Document, n.f.now)
+	day, hour := int64(86400_000), int64(3600_000)
+	created := n.now
+	if st := n.approveAll(ops(&raftv1.PutDocument{DocumentId: id, Type: consent.TypeAccessReview, Title: "Access review",
+		Target: "network", Required: true, AcceptValidMs: 30 * day, GraceMs: 2 * day}), carol); st != "applied" {
+		t.Fatalf("the review: %s", st)
+	}
+	// The confirmation is late: after the end of period 0, in its grace period.
+	n.now = created + 30*day + 12*hour
+	if st := n.approveAll(ops(&raftv1.ConfirmAccessEntry{DocumentId: id, Hash: n.docHash(id), UserId: carol.user,
+		Roles: []string{"admin"}}), carol); st != "applied" {
+		t.Fatalf("confirm carol: %s", st)
+	}
+	step := created - created%hour + 33*day
+	n.now = step
+	mustApply(t, n.apply(n.consentStep(step)))
+	if r := n.actingRoles(carol); !slices.Equal(r, []string{"admin"}) {
+		t.Fatalf("carol lapsed after period 0: %v", r)
+	}
+	// Period 1 ends with no new confirmation: carol lapses.
+	step = created - created%hour + 63*day
+	n.now = step
+	mustApply(t, n.apply(n.consentStep(step)))
+	if r := n.actingRoles(carol); len(r) != 0 {
+		t.Fatalf("one confirmation counted for two periods: %v", r)
+	}
+}

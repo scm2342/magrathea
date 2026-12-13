@@ -1986,10 +1986,12 @@ assert the quoted refusal texts (E-06).
   migrates a server node, also all nodes at once. Fix: the row, and hold the server packages (`apt-mark hold`,
   `exclude=`) and update them one after the other. Tests: none (docs).
   Done: the row "Linux package from the repositories" and the hold of the server packages in `doc/installation.md`.
-- [ ] S-273 (low, P-I, A5): one confirmation of the access review counts for two or more periods (the windows overlap
+- [x] S-273 (low, P-I, A5): one confirmation of the access review counts for two or more periods (the windows overlap
   by the grace period). Fix: a confirmation counts for one period. Tests: a confirmation in the overlap.
   Backlog (§6, low; the decision of the agent, SR-2026-12-12): a change of the lapse rule of the state machine with
   a gate; an owner confirms, no attacker gets more.
+  Done (0.44): the window of each period after the first starts at the end of the grace period of the period before;
+  the gate `check/fixes-0.44`. Tests: fsm TestAccessReviewOnePeriod.
 - [x] S-274 (low, P-DOC): `firewall.json` stays after a stop (`RuntimeDirectoryPreserve`); `magrathea gateway check`
   and the status from the files show it as current. Fix: one reader with the age limit of the agent. Tests: a stale
   file.

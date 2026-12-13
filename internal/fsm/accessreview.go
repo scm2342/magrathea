@@ -184,11 +184,19 @@ func lapseReviews(ctx context.Context, a *apply, networkID string, now int64) ([
 	if err != nil || d == nil || !d.required || d.period <= 0 {
 		return nil, err
 	}
+	onePeriod, err := gateOpen(ctx, a, featureFixes044)
+	if err != nil {
+		return nil, err
+	}
 	var lapsed []WebhookObject
 	for k := d.closed; ; k++ {
 		start, end := d.created+k*d.period, d.created+(k+1)*d.period
 		if now < end+d.grace {
 			break
+		}
+		if onePeriod && k > 0 {
+			// S-273: a confirmation in the grace period of the period before counted for that period only.
+			start += d.grace
 		}
 		entries, ids, err := accessEntries(ctx, a.tx, networkID)
 		if err != nil {

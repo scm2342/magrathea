@@ -76,7 +76,7 @@ var otherFeatures = []string{featurePolicyNode, featureHostNames, featureDeviceP
 	featureLeaseRelease, featureLeaseSize, featureAutoRestricted, featureDebugMode, featureEntitlements,
 	featureIssueLog, featureFixes0231, featureFixes024, featureFixes0251, featureFixes030, featureUserDisconnect, featureFixes033,
 	featureFixes0332, featureFixes034, FeatureFixes035, featureOwnerApproval, featureBackupEvents, featureApprovals,
-	FeatureCredentialKey, featureFixes0392, featureRejectProposal, featureConfigDocument, featureDebugGrant, featureFixes040, featureFixes041, featureFixes042, featureFixes043,
+	FeatureCredentialKey, featureFixes0392, featureRejectProposal, featureConfigDocument, featureDebugGrant, featureFixes040, featureFixes041, featureFixes042, featureFixes043, featureFixes044,
 	FeatureConsentTypes, featurePrivacy1, featureExitNotice1, featureCarrierGrant, featureLockedGrant,
 	featureRoleAttestation, featureAccessReview, featureBreakGlassReason, featureApprovalAttestation,
 	featureBackupKey}
@@ -245,6 +245,11 @@ const featureFixes042 = "check/fixes-0.42"
 // role is high (S-282). A node of an older release would record the proposals that the others refuse, or apply an
 // enable with one approval.
 const featureFixes043 = "check/fixes-0.43"
+
+// featureFixes044: the fixes that change a result of the state machine (release 0.44): a confirmation of an access
+// review counts for one period only (S-273): the window of each period after the first starts at the end of the grace
+// period of the period before. A node of an older release would count a late confirmation also for the next period.
+const featureFixes044 = "check/fixes-0.44"
 
 // featureRejectProposal (release 0.40): the author can withdraw the own proposal (a rejection that replaces the own
 // approval), and a proposal in conflict (its base revision is old) can be rejected. A node of an older release refuses

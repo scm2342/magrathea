@@ -14,6 +14,8 @@ state of the server nodes automatically; an older binary refuses a newer state.
   magrathea install -hooks` (off by default; `-hooks=false` turns them off). Alpine: `MAGRATHEA_SERVICE_ARGS="-hooks"`.
 - macOS: `sudo magrathea install` excludes the state folder `/var/db/magrathea` from Time Machine (the device keys are
   plain files there).
+- S-273: a confirmation of an access review counts for one period; before, a confirmation in the grace period counted
+  also for the next period. The gate `check/fixes-0.44` (all server nodes with 0.44).
 
 ## 0.43.0
 
