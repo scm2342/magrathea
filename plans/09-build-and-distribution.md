@@ -120,7 +120,7 @@ below start with the move.
 |----------|---------|-------|-------|
 | all | GitHub Releases (all artifacts + checksums + signatures) | start | source for all other channels |
 | Nix | our flake + binary cache | start | |
-| Servers | OCI image on `ghcr.io` | start | |
+| Servers | OCI image on `ghcr.io` | start | The image of the edge, release 0.46 (question 455): the signed tarball pushed with skopeo, pinned by its digest; cosign later |
 | macOS | Homebrew tap (`brew install <org>/tap/magrathea`) | start | Homebrew does not need a signed CLI binary |
 | Windows | Scoop | start | uses the zip; no signature necessary |
 | Android | our own F-Droid repository (static files, for example on GitHub Pages) | start | `fdroidserver` from Nix makes the repository |

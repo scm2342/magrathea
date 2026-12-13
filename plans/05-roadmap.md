@@ -541,6 +541,17 @@ Not public yet, for friends and other early users, but set up as a public projec
   GUI after a join, the hint of `-remove-autostart`, the IdP-only login page); the web GUI in the Android app inside
   the system bars; SR-2026-12-13c (S-302 to S-315, question 454): all fixed in 0.45 (S-302 and S-303 with the gate
   `check/fixes-0.45`).
+- Release 0.46 (the owner, 2026-12-13, question 455): the image of the edge on `ghcr.io` (plan 09 §the channels).
+  - `release publish` pushes the signed tarball of `dist/<tag>/` (never a new build) with `skopeo copy
+    docker-archive:… docker://ghcr.io/scm2342/magrathea-edge:<version>`; the owner runs it with a token with
+    `write:packages`. Only version tags, no `latest` (no update by accident).
+  - The image has the label `org.opencontainers.image.source`; the owner sets the package to public once.
+  - The release records the digest of the pushed image (the release notes, a file next to `SHA256SUMS`); the docs
+    and the default of the Helm chart use `ghcr.io/scm2342/magrathea-edge@sha256:…`, because a tag in a registry
+    can change (the release key does not cover it).
+  - The edge documentation: "pull it" next to "load the tarball"; a test of the publish step without the network.
+  - Later, not in 0.46: a keyless cosign signature with the sigstore identity of the tag signatures (gitsign), for
+    admission controllers.
 
 ## Designed, without a release (2026-12-04)
 The owner promoted IDEA-0034 to IDEA-0038 to designs (questions 317 to 328). A release decision places them later.

@@ -1666,3 +1666,7 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      **Recommendation:** all in 0.45 (not tagged yet; the soft release; S-302 and S-303 change a result of the state
      machine: the gate `check/fixes-0.45`). **Decision by the agent (auto mode, SR-2026-12-13c):** the
      recommendation.
+455. ~~The image of the edge in a public registry~~ (05, 09; ADR-0033 deferred it while the repository was private):
+     **Recommendation:** `ghcr.io/scm2342/magrathea-edge` in 0.46: `release publish` pushes the signed tarball with
+     skopeo (only version tags), the release records the digest, the docs and the Helm chart pin the digest; keyless
+     cosign later. **Decision (2026-12-13, the owner):** the recommendation, for 0.46.
