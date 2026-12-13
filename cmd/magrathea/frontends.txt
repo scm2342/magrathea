@@ -85,10 +85,10 @@ change rollback	Changes: Rollback	gap	gap
 change show	Changes: the detail page	partial: a revision is not shown (only change sets)	partial: the operations and the origin of a change set (get_revision, list_proposals)
 
 # The network configuration
-config export	gap	gap	export_config
+config export	Configuration: Download	gap	export_config
 config manage	Configuration: Review	gap	gap
-config plan	gap	gap	plan_config
-config propose	gap	gap	no: config propose (plan 43 §9)
+config plan	Configuration: Plan	gap	plan_config
+config propose	Configuration: Plan, Propose	gap	no: config propose (plan 43 §9)
 config status	Configuration	gap	config_status
 config unmanage	Configuration: Review	gap	gap
 config withdraw	Changes: Reject (an own change set)	gap	gap

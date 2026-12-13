@@ -28,12 +28,14 @@ type review struct {
 	id, title, note string
 	back            string // the page after the review
 	effects         *apiv1.Effects
-	ops             []op   // the operations of a change set (an approval or a rejection): the approver reads them
-	noStepUp        bool   // the author rejects the own proposal: no step-up (plans/19)
-	reject          bool   // a rejection: a step-up with each method, also without a passkey (F17)
-	author          bool   // the user is the author of the change set (the requirement of the author, S-171)
-	passkeyDone     bool   // a passkey of this review did the step-up for stepUpFor
-	stepUpFor       []byte // the approval of an MCP proposal: a step-up for this change set, at each risk (F31)
+	ops             []op     // the operations of a change set (an approval or a rejection): the approver reads them
+	plan            []string // the changes of a network document (config plan, plan 55 §6)
+	warnings        []string // more warnings than the warnings of the effects (of the plan of a document)
+	noStepUp        bool     // the author rejects the own proposal: no step-up (plans/19)
+	reject          bool     // a rejection: a step-up with each method, also without a passkey (F17)
+	author          bool     // the user is the author of the change set (the requirement of the author, S-171)
+	passkeyDone     bool     // a passkey of this review did the step-up for stepUpFor
+	stepUpFor       []byte   // the approval of an MCP proposal: a step-up for this change set, at each risk (F31)
 	// passkeyApprove: the approval needs a passkey assertion over it (F21: the policy webauthn); pending is the
 	// approval of the ceremony, assertion its result.
 	passkeyApprove bool
@@ -129,8 +131,9 @@ type reviewPage struct {
 	Lines           []string
 	Warnings        []string // the warnings of the effects, apart from the effects (finding 9)
 	Ops             []op
-	Verb            string // the text of the button: "Revoke", "Reject", else "Apply" (finding 7)
-	Danger          bool   // a removal, a revocation, a rejection: the button is red
+	Plan            []string // the changes of a network document (config plan)
+	Verb            string   // the text of the button: "Revoke", "Reject", else "Apply" (finding 7)
+	Danger          bool     // a removal, a revocation, a rejection: the button is red
 	StepUp          bool
 	PasskeyOnly     bool // the step-up only with a passkey (question 133)
 	ForChange       bool // the step-up is for this change set (an MCP proposal, F31)
@@ -200,7 +203,8 @@ func (s *Server) renderReview(w http.ResponseWriter, r *http.Request, d *pageDat
 		ForChange: rv.stepUpFor != nil || rv.eachChange, PasskeyApprove: rv.passkeyApprove,
 		PasskeyOnly: !rv.reject && passkeyOnly(rv.effects, d.Who, rv.author)}
 	p.Lines, p.Warnings = reviewLines(rv.effects)
-	p.Ops = rv.ops
+	p.Warnings = append(p.Warnings, rv.warnings...)
+	p.Ops, p.Plan = rv.ops, rv.plan
 	p.Verb, p.Danger = verbOf(rv.title)
 	if done := s.doneOf(rv); done != nil {
 		dv := &doneView{Notice: done.notice, JoinText: done.joinText, Mode: done.mode, JoinNote: done.joinNote, Back: rv.back,
@@ -361,7 +365,7 @@ func reviewLines(e *apiv1.Effects) (lines, warnings []string) {
 var verbs = map[string]bool{"Approve": false, "Reject": true, "Revoke": true, "Remove": true, "Deny": true,
 	"Delete": true, "Disable": true, "Suspend": true, "Enable": false, "Activate": false, "Rename": false,
 	"Add": false, "Create": false, "Issue": false, "Renew": false, "Promote": false, "Confirm": false,
-	"Rebase": false, "Continue": false, "Grant": false, "Roll": false}
+	"Rebase": false, "Continue": false, "Grant": false, "Roll": false, "Propose": false}
 
 func verbOf(title string) (string, bool) {
 	w, _, _ := strings.Cut(title, " ")

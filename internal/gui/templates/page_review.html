@@ -23,6 +23,7 @@
 <p class="risk">Review: risk {{.Risk}}</p>
 {{template "effects" .}}
 </article>
+{{if .Plan}}<section class="card" aria-labelledby="h-plan"><h2 id="h-plan">The plan of the document</h2><ul>{{range .Plan}}<li>{{.}}</li>{{end}}</ul></section>{{end}}
 {{if .Ops}}<section class="card" aria-labelledby="h-ops"><h2 id="h-ops">Operations</h2>{{template "ops" .Ops}}</section>{{end}}
 </div>
 <aside class="decision" aria-labelledby="h-decision">

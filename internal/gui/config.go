@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/hex"
 	"fmt"
+	"maps"
 	"net/http"
 	"slices"
 	"strconv"
@@ -48,6 +49,8 @@ type proposerRow struct {
 func (s *Server) configRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /config", s.configPage)
 	mux.HandleFunc("POST /config/managed", s.configManaged)
+	mux.HandleFunc("GET /config/export", s.configExport)
+	mux.HandleFunc("POST /config/plan", s.configPlan)
 	mux.HandleFunc("POST /config/proposers", s.proposerCreate)
 	mux.HandleFunc("POST /config/proposers/{id}/revoke", s.proposerRevoke)
 }
@@ -270,6 +273,116 @@ func (s *Server) proposerRevoke(w http.ResponseWriter, r *http.Request) {
 	}
 	s.change(w, r, "/config", "Revoke the proposer "+id, "Its open proposals end; the CI job can not propose again.",
 		admin.Op(&raftv1.RevokeProposer{ProposerId: id}))
+}
+
+// configExport is config export -types (plan 55 §6): the network document of the chosen types (all without a choice)
+// as a download.
+func (s *Server) configExport(w http.ResponseWriter, r *http.Request) {
+	const back = "/config"
+	types := r.URL.Query()["types"]
+	for _, t := range types {
+		if !slices.Contains(netdoc.Types, t) {
+			fail(w, r, back, "Export: unknown object type "+t)
+			return
+		}
+	}
+	var out *apiv1.ExportResponse
+	if err := s.do(r, func(ctx context.Context) (err error) { out, err = s.b.ExportDocument(ctx, types); return err }); err != nil {
+		fail(w, r, back, "Export: "+errText(err))
+		return
+	}
+	s.attachment(w, r, back, "magrathea-network.yaml", out.GetDocument())
+}
+
+// maxDocument is the largest network document of the form (the CLI reads a file without a limit; the node has its
+// own limit).
+const maxDocument = 4 << 20
+
+// configPlan is config plan and config propose (plan 55 §6): the review shows the plan of the document (its changes,
+// the deletions, the warnings, the drift); its confirmation seals the new client secrets and proposes the change set
+// with the origin "config: <origin>". A proposal needs no step-up: its approval on the page Changes has it.
+func (s *Server) configPlan(w http.ResponseWriter, r *http.Request) {
+	const back = "/config"
+	r.Body = http.MaxBytesReader(w, r.Body, maxDocument+64<<10)
+	doc := r.PostFormValue("document")
+	if strings.TrimSpace(doc) == "" {
+		fail(w, r, back, "Plan: the document is empty; nothing changed.")
+		return
+	}
+	secrets := map[string]string{}
+	for _, line := range strings.Split(r.PostFormValue("secrets"), "\n") {
+		if line = strings.TrimRight(line, "\r"); strings.TrimSpace(line) == "" {
+			continue
+		}
+		ref, v, ok := strings.Cut(line, "=")
+		if ref = strings.TrimSpace(ref); !ok || ref == "" || v == "" {
+			fail(w, r, back, "Plan: a secret is <reference>=<value>, for example idp/corp/web=…; nothing changed.")
+			return
+		}
+		secrets[ref] = v
+	}
+	refs := slices.Sorted(maps.Keys(secrets))
+	var plan *apiv1.PlanResponse
+	if err := s.do(r, func(ctx context.Context) (err error) {
+		plan, err = s.b.PlanDocument(ctx, []byte(doc), refs...)
+		return err
+	}); err != nil {
+		fail(w, r, back, "Plan: "+errText(err))
+		return
+	}
+	head := fmt.Sprintf("base revision %d, document hash %x (%s)", plan.GetBaseRevision(), plan.GetDocumentHash(),
+		strings.Join(plan.GetTypes(), ", "))
+	if len(plan.GetOperations()) == 0 {
+		msg := "No change: the network is the document (" + head + ")."
+		for _, warn := range plan.GetWarnings() {
+			msg += " Warning: " + warn + "."
+		}
+		redirect(w, r, back, msg)
+		return
+	}
+	lines := append([]string{"The document: " + head}, plan.GetLines()...)
+	if n := plan.GetDeletions(); n > 0 {
+		lines = append(lines, fmt.Sprintf("Deletions: %d", n))
+	}
+	for _, t := range plan.GetDrift() {
+		if t.GetDrifted() {
+			lines = append(lines, fmt.Sprintf("%s: drift since the document of revision %d", t.GetType(), t.GetRevision()))
+		}
+	}
+	origin := "config: " + strings.TrimSpace(r.PostFormValue("origin"))
+	if strings.TrimSpace(r.PostFormValue("origin")) == "" {
+		origin = "config: web GUI"
+	}
+	if len(origin) > 120 {
+		origin = origin[:120]
+	}
+	replace := r.PostFormValue("replace") == "on"
+	note := "Propose makes a change set of the document (origin \"" + origin + "\"). It waits for an approval on the " +
+		"page Changes, also by you (with the step-up)."
+	if replace {
+		note += " Your older open proposals of documents end."
+	}
+	title := "Propose the network document (" + strings.Join(plan.GetTypes(), ", ") + ")"
+	rv := &review{title: title, back: "/changes", effects: plan.GetEffects(), plan: lines, warnings: plan.GetWarnings(),
+		note: note, noStepUp: true}
+	rv.run = func(ctx context.Context) (result, error) {
+		if err := s.b.SealIdpSecrets(ctx, plan, secrets); err != nil {
+			return result{}, err
+		}
+		out, err := s.b.ProposeDocument(ctx, plan, origin, replace)
+		if err != nil {
+			return result{}, err
+		}
+		switch {
+		case out.GetState() == apiv1.ChangeSetState_CHANGE_SET_STATE_APPLIED:
+			return result{notice: fmt.Sprintf("Applied: %s (revision %d).", out.GetChangeSetId(), out.GetRevision())}, nil
+		case out.GetExisting():
+			return result{notice: "The same document on the same revision is proposed already: " + out.GetChangeSetId() +
+				"."}, nil
+		}
+		return result{notice: "Proposed: " + out.GetChangeSetId() + ". It waits for the approval of an owner or admin."}, nil
+	}
+	http.Redirect(w, r, "/review/"+s.addReview(rv), http.StatusSeeOther)
 }
 
 // managedTypes are the object types of a document that the GUI page changes (the note "managed by a file").

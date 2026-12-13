@@ -191,6 +191,11 @@ type Backend interface {
 
 	// The network document (release 0.40, plan 43 §9): the page Configuration.
 	ConfigStatus(ctx context.Context) (*apiv1.StatusResponse, error)
+	// ExportDocument, PlanDocument, SealIdpSecrets and ProposeDocument are config export, plan and propose (plan 55 §6).
+	ExportDocument(ctx context.Context, types []string) (*apiv1.ExportResponse, error)
+	PlanDocument(ctx context.Context, document []byte, secrets ...string) (*apiv1.PlanResponse, error)
+	SealIdpSecrets(ctx context.Context, plan *apiv1.PlanResponse, secrets map[string]string) error
+	ProposeDocument(ctx context.Context, plan *apiv1.PlanResponse, origin string, replace bool) (*apiv1.ProposeResponse, error)
 	// ApprovalAttestation is the required attestation device-approval (nil: none; plan 47 §7.5).
 	ApprovalAttestation(ctx context.Context) (*apiv1.Document, error)
 	Proposers(ctx context.Context) ([]*apiv1.Proposer, error)

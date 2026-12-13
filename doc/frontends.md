@@ -303,9 +303,10 @@ filter, and the actions of a row are under "Actions".
   - "The effective settings of a device" shows the values of one device with their source and the conflicts, as
     `setting list -device` (refer to [Client settings](admin/client-settings.md)).
 - **Configuration**: the object types of the network document with their managed scope, and the last document with
-  its drift (as `magrathea config status`). "Review" sets the managed types (as `config manage`). The page also has
-  the proposers, with "Create a proposer" and "Revoke" (as `magrathea admin proposer`). Refer to
-  [The network configuration as a document](admin/config.md).
+  its drift (as `magrathea config status`). "Review" sets the managed types (as `config manage`). "Download" exports
+  the document (as `config export`); "Plan" shows the plan of a document, and its review proposes it (as `config
+  plan` and `config propose`). The page also has the proposers, with "Create a proposer" and "Revoke" (as
+  `magrathea admin proposer`). Refer to [The network configuration as a document](admin/config.md).
 - **Debug** (for the read roles and the role `debugger`): the open debug sessions. A debugger can send a query of
   each scope and read its answer. For the scope state, the answer also has the configuration that the server node
   compiled for the device. An owner or admin also has the switch of the network and the debug session of a service

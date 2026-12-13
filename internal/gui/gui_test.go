@@ -80,6 +80,8 @@ type fake struct {
 	managed       []*raftv1.ManagedScope // ConfigStatus (release 0.40, plan 43)
 	byProposer    bool                   // chg_1 is a document of the proposer ci-dns (plan 43 §9)
 	guarded       bool                   // chg_1 waits for break-glass (a managed scope); an approval keeps it proposed
+	planNone      bool                   // PlanDocument: the network is the document (plan 55 §6)
+	sealed        map[string]string      // the secrets of SealIdpSecrets (plan 55 §6)
 	carrier       bool                   // LocalGrants has a carrier grant of this device (plan 47 §6.2)
 	approvalCode  bool                   // the network requires the attestation device-approval (plan 47 §7.5)
 	grantsDown    bool                   // LocalGrants fails: no node answers (S-225)

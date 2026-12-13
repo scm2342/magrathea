@@ -4,7 +4,8 @@
 <h1>Configuration</h1>
 <p class="dim">The network document: a file in git that describes the policy, the groups, DNS and more
 (<code>magrathea config export</code>, <code>plan</code>, <code>propose</code>). Here: which object types the file manages,
-the last document of each type and its drift, and the proposers (CI jobs that propose documents).</p>
+the last document of each type and its drift, the export, the plan and the proposal of a document, and the proposers
+(CI jobs that propose documents).</p>
 <section class="panel" aria-labelledby="h-types"><h2 id="h-types">Object types</h2>
 <form method="post" action="{{base}}/config/managed" class="form">
 <div class="tablewrap"><table>
@@ -19,6 +20,28 @@ the last document of each type and its drift, and the proposers (CI jobs that pr
 and only break-glass applies it. With proposers: only their documents. Events (a revocation, an enrollment) stay possible
 and show as drift. A change of the managed scopes is critical.</p>
 <div class="buttons"><button type="submit">Review</button></div>
+</form>
+</section>
+<section class="panel" aria-labelledby="h-document"><h2 id="h-document">The network document</h2>
+<h3>Export</h3>
+<form method="get" action="{{base}}/config/export" class="form">
+<fieldset><legend>Object types (none: all)</legend>
+{{range .AllTypes}}<label class="inline"><input type="checkbox" name="types" value="{{.}}"> {{.}}</label> {{end}}
+</fieldset>
+<p class="small dim">The download is the document of the network now, in its canonical form. Put it into git.</p>
+<div class="buttons"><button type="submit">Download</button></div>
+</form>
+<h3>Plan and propose</h3>
+<form method="post" action="{{base}}/config/plan" class="form">
+<label>The document (YAML) <textarea name="document" rows="12" required spellcheck="false"></textarea></label>
+<label>Origin (for example the git commit) <input name="origin" maxlength="100" placeholder="web GUI"></label>
+<label class="inline"><input type="checkbox" name="replace"> Withdraw my older open proposals of documents first</label>
+<label>New client secrets of IdPs, one on each line: <code>&lt;reference&gt;=&lt;secret&gt;</code>
+<textarea name="secrets" rows="2" spellcheck="false" autocomplete="off" placeholder="idp/corp/web=…"></textarea></label>
+<p class="small dim">The plan shows the changes of the document, the deletions, the warnings and the drift. Nothing
+changes until you propose it. A proposal waits for an approval on the page Changes. The secrets are sealed on this
+device to the credential key of the network.</p>
+<div class="buttons"><button type="submit">Plan</button></div>
 </form>
 </section>
 <section class="panel" aria-labelledby="h-proposers"><h2 id="h-proposers">Proposers</h2>

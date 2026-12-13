@@ -81,6 +81,11 @@ magrathea config propose -secret idp/corp/web=web.secret home.yaml   # a new cli
   reference to a secret that the network does not have needs `-secret`.
 - In a group, the devices stay members: a document changes only the users of a group.
 - Withdraw a proposal: `magrathea change reject <ID>`.
+- In the web GUI, the page **Configuration** (group Advanced) has "Export" (a download of the chosen object types,
+  `magrathea-network.yaml`) and "Plan and propose": paste the document, and optionally the origin, the check box of
+  `-replace`, and new client secrets as `<reference>=<secret>` lines. "Plan" shows the plan as a review and changes
+  nothing; "Propose" in the review makes the proposal with the origin `config: <origin>` (default `config: web GUI`).
+  The proposal waits for the approval on the page **Changes**, also your own approval (with the step-up).
 - A document that deletes is at least the risk class medium. Five or more deletions (also users that leave a group),
   or the deletion of all objects of a type, make it high: with two or more owners or admins, a second person
   approves.

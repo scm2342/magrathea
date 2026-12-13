@@ -3,6 +3,7 @@ package gui
 import (
 	"bytes"
 	"context"
+	"fmt"
 	"net/url"
 	"strings"
 	"testing"
@@ -183,5 +184,91 @@ func TestApproveWithCode(t *testing.T) {
 	op := e.f.lastOp().GetApproveDevice()
 	if op.GetDeviceId() != "dev_phone" || op.GetVerificationCode() != "7K3M-Q2XA" || string(op.GetAttestationHash()) != "\xaa" {
 		t.Fatalf("the operation: %v", e.f.lastOp())
+	}
+}
+
+func (f *fake) ExportDocument(_ context.Context, types []string) (*apiv1.ExportResponse, error) {
+	f.record("export " + strings.Join(types, ","))
+	return &apiv1.ExportResponse{Document: []byte("version: 1\ndns: {}\n"), Revision: 21,
+		DocumentHash: bytes.Repeat([]byte{0xef}, 32)}, nil
+}
+
+func (f *fake) PlanDocument(_ context.Context, doc []byte, secrets ...string) (*apiv1.PlanResponse, error) {
+	f.record("plan " + string(doc) + " secrets " + strings.Join(secrets, ","))
+	r := &apiv1.PlanResponse{BaseRevision: 21, Document: doc, DocumentHash: bytes.Repeat([]byte{0xef}, 32),
+		Types: []string{"dns"}, Warnings: []string{"the record old is not in the document"}}
+	if !f.planNone {
+		r.Operations = []*raftv1.Operation{admin.Op(&raftv1.SetManagedScopes{})}
+		r.Lines = []string{"DNS: add the record wiki"}
+		r.Deletions = 1
+		r.Effects = &apiv1.Effects{RiskClass: apiv1.RiskClass_RISK_CLASS_HIGH}
+	}
+	return r, nil
+}
+
+func (f *fake) SealIdpSecrets(_ context.Context, _ *apiv1.PlanResponse, secrets map[string]string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.sealed = secrets
+	return nil
+}
+
+func (f *fake) ProposeDocument(_ context.Context, plan *apiv1.PlanResponse, origin string, replace bool) (*apiv1.ProposeResponse, error) {
+	f.record(fmt.Sprintf("propose %s origin=%q replace=%v", plan.GetTypes(), origin, replace))
+	return &apiv1.ProposeResponse{ChangeSetId: "chg_doc", State: apiv1.ChangeSetState_CHANGE_SET_STATE_PROPOSED}, nil
+}
+
+// TestConfigExportPlanPropose (plan 55 §6): config export as a download of the chosen types; config plan as the review
+// of the document (its changes, the deletions, the warnings); config propose with the origin, -replace and -secret,
+// without the step-up (the approval on the page Changes has it); no change: a notice and no proposal.
+func TestConfigExportPlanPropose(t *testing.T) {
+	e := newEnv(t)
+	e.login()
+	e.f.session = true
+	if b := e.req("GET", "/config", nil, nil).Body.String(); !strings.Contains(b, `action="/config/plan"`) ||
+		!strings.Contains(b, `action="/config/export"`) {
+		t.Fatalf("the page has no forms of export and plan:\n%s", b)
+	}
+	w := e.req("GET", "/config/export?types=dns&types=routes", nil, nil)
+	if !strings.Contains(w.Header().Get("Content-Disposition"), "magrathea-network.yaml") ||
+		w.Body.String() != "version: 1\ndns: {}\n" || !e.f.called("export dns,routes") {
+		t.Fatalf("export: %v %q", w.Header(), w.Body.String())
+	}
+	if w := e.req("GET", "/config/export?types=bogus", nil, nil); !strings.Contains(w.Header().Get("Location"), "error=") {
+		t.Fatalf("export of an unknown type: %v", w.Header())
+	}
+	doc := "version: 1\ndns:\n  records: []\n"
+	w = e.req("POST", "/config/plan", url.Values{"document": {doc}, "origin": {"abc123"}, "replace": {"on"},
+		"secrets": {"idp/corp/web=s3cret\n\n"}}, nil)
+	loc := w.Header().Get("Location")
+	if !strings.HasPrefix(loc, "/review/") {
+		t.Fatalf("plan: %v", w.Header())
+	}
+	b := e.req("GET", loc, nil, nil).Body.String()
+	for _, want := range []string{"DNS: add the record wiki", "Deletions: 1", "the record old is not in the document",
+		"base revision 21", "efefefefefefefef", ">Propose<"} {
+		if !strings.Contains(b, want) {
+			t.Errorf("the review of the plan has no %q", want)
+		}
+	}
+	if strings.Contains(b, `name="password"`) {
+		t.Error("a proposal asks for the step-up")
+	}
+	if !e.f.called("plan "+doc+" secrets idp/corp/web") || e.f.called("propose") {
+		t.Fatal("the plan did not send the secret references, or it proposed before the confirmation")
+	}
+	e.apply(w)
+	if !e.f.called(`propose [dns] origin="config: abc123" replace=true`) || e.f.sealed["idp/corp/web"] != "s3cret" {
+		t.Fatalf("propose: %v %v", e.f.calls, e.f.sealed)
+	}
+	e.f.planNone = true
+	w = e.req("POST", "/config/plan", url.Values{"document": {doc}}, nil)
+	if l := w.Header().Get("Location"); !strings.Contains(l, "No+change") {
+		t.Fatalf("plan without a change: %s", l)
+	}
+	for _, bad := range []url.Values{{"document": {""}}, {"document": {doc}, "secrets": {"no-equals"}}} {
+		if w := e.req("POST", "/config/plan", bad, nil); !strings.Contains(w.Header().Get("Location"), "error=") {
+			t.Errorf("bad %v: %v", bad, w.Header())
+		}
 	}
 }
