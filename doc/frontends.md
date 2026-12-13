@@ -353,7 +353,7 @@ of the offline root, for example a new node in a network with an offline root. F
 command of the CLI with `-root-key`. The key file stays offline.
 
 These are not in the GUI: the commands on a server node itself (`server init`, `prepare-join`, `join`, `recover`),
-the offline root key, `node endpoints`, `root set` and `monitor serve`.
+the offline root key, `root set` and `monitor serve`.
 
 ### Protections
 

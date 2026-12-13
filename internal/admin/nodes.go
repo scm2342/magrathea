@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"slices"
 	"strconv"
@@ -180,6 +181,17 @@ func (c *Client) SetEntitlements(ctx context.Context, required bool, root sign.S
 // Critical.
 func (c *Client) SetNodeEndpoints(ctx context.Context, nodeID string, endpoints, apiEndpoints []string,
 	overlap time.Duration, root sign.Signer) (uint64, error) {
+	op, err := c.SetNodeEndpointsOp(ctx, nodeID, endpoints, apiEndpoints, overlap, root)
+	if err != nil {
+		return 0, err
+	}
+	return c.submitNodeOp(ctx, op)
+}
+
+// SetNodeEndpointsOp is the operation of SetNodeEndpoints with the next manifest, not submitted (the web GUI; root
+// nil: the voters sign the manifest).
+func (c *Client) SetNodeEndpointsOp(ctx context.Context, nodeID string, endpoints, apiEndpoints []string,
+	overlap time.Duration, root sign.Signer) (proto.Message, error) {
 	m, err := c.nextManifest(ctx, root, func(next *signv1.Manifest) error {
 		for _, n := range next.GetNodes() {
 			if n.GetId() == nodeID {
@@ -190,10 +202,28 @@ func (c *Client) SetNodeEndpoints(ctx context.Context, nodeID string, endpoints,
 		return fmt.Errorf("admin: no server node %s in the manifest", nodeID)
 	})
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
-	return c.submitNodeOp(ctx, &raftv1.SetNodeEndpoints{NodeId: nodeID, Endpoints: endpoints, ApiEndpoints: apiEndpoints,
-		OverlapMs: overlap.Milliseconds(), Manifest: m})
+	return &raftv1.SetNodeEndpoints{NodeId: nodeID, Endpoints: endpoints, ApiEndpoints: apiEndpoints,
+		OverlapMs: overlap.Milliseconds(), Manifest: m}, nil
+}
+
+// CheckEndpointHosts refuses a host of a server node that is not a host name or an address (S-154; found by the VM
+// test pkg-server, 2026-12-05): with a port or a URL, the descriptor of the network had an endpoint that no device
+// could reach. An IPv6 address is given without brackets.
+func CheckEndpointHosts(endpoints []string) error {
+	for _, e := range endpoints {
+		bad := e == "" || strings.ContainsAny(e, "/[]@ ")
+		if !bad && strings.Contains(e, ":") {
+			_, err := netip.ParseAddr(e)
+			bad = err != nil
+		}
+		if bad {
+			return fmt.Errorf("-endpoint %q: give a host name or an address, without a port or a scheme (the ports are "+
+				"-nebula-port and -api-port)", e)
+		}
+	}
+	return nil
 }
 
 // EndpointsOfHosts returns the Nebula and API endpoints of the server node for new hosts (names or addresses), with

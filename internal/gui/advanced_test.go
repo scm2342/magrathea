@@ -2,6 +2,7 @@ package gui
 
 import (
 	"context"
+	"fmt"
 	"net/url"
 	"strings"
 	"testing"
@@ -32,6 +33,24 @@ func (f *fake) AddNodeOp(_ context.Context, text, role string, root sign.Signer)
 
 func (f *fake) SetNodeRoleOp(_ context.Context, name, role string, root sign.Signer) (proto.Message, error) {
 	return &raftv1.SetNodeRole{NodeId: "nod_" + name, Role: role}, nil
+}
+
+func (f *fake) EndpointsOfHosts(_ context.Context, id string, hosts []string, nebulaPort, apiPort int) ([]string, []string, error) {
+	if nebulaPort == 0 {
+		nebulaPort = 4242
+	}
+	if apiPort == 0 {
+		apiPort = 8443
+	}
+	var eps, api []string
+	for _, h := range hosts {
+		eps, api = append(eps, fmt.Sprintf("%s:%d", h, nebulaPort)), append(api, fmt.Sprintf("https://%s:%d", h, apiPort))
+	}
+	return eps, api, nil
+}
+
+func (f *fake) SetNodeEndpointsOp(_ context.Context, id string, eps, api []string, overlap time.Duration, root sign.Signer) (proto.Message, error) {
+	return &raftv1.SetNodeEndpoints{NodeId: id, Endpoints: eps, ApiEndpoints: api, OverlapMs: overlap.Milliseconds()}, nil
 }
 
 func (f *fake) RemoveNodeOp(_ context.Context, name string, root sign.Signer) (proto.Message, error) {
@@ -323,5 +342,30 @@ func TestApprovalsFormValues(t *testing.T) {
 		if !strings.Contains(form, want) {
 			t.Errorf("the form of the class high has no %q: %s", want, form)
 		}
+	}
+}
+
+// TestNodeEndpoints (plan 55 §6): new public endpoints of a server node without an offline root (node endpoints);
+// with an offline root, the CLI command.
+func TestNodeEndpoints(t *testing.T) {
+	e := newEnv(t)
+	e.login()
+	e.f.session = true
+	if body := e.req("GET", "/advanced", nil, nil).Body.String(); !strings.Contains(body, "/advanced/nodes/nod_n1/endpoints") {
+		t.Fatal("no form for the endpoints")
+	}
+	if loc := e.req("POST", "/advanced/nodes/nod_n1/endpoints", url.Values{"hosts": {"https://x/"}}, nil).Header().Get("Location"); !strings.Contains(loc, "error") {
+		t.Fatalf("a URL as a host: %s", loc)
+	}
+	e.apply(e.req("POST", "/advanced/nodes/nod_n1/endpoints", url.Values{"hosts": {"n1.example.org, 192.0.2.7"},
+		"api_port": {"9443"}, "overlap": {"3d"}}, nil))
+	op := e.f.lastOp().GetSetNodeEndpoints()
+	if op.GetNodeId() != "nod_n1" || strings.Join(op.GetEndpoints(), " ") != "n1.example.org:4242 192.0.2.7:4242" ||
+		op.GetApiEndpoints()[0] != "https://n1.example.org:9443" || op.GetOverlapMs() != 3*86400_000 {
+		t.Fatalf("endpoints: %v", e.f.lastOp())
+	}
+	e.f.offlineRoot = true
+	if loc := e.req("POST", "/advanced/nodes/nod_n1/endpoints", url.Values{"hosts": {"n1.example.org"}}, nil).Header().Get("Location"); !strings.Contains(loc, "root-key") {
+		t.Fatalf("offline root: %s", loc)
 	}
 }

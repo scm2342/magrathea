@@ -140,6 +140,10 @@ type Backend interface {
 	AddNodeOp(ctx context.Context, requestText, role string, root sign.Signer) (proto.Message, error)
 	SetNodeRoleOp(ctx context.Context, name, role string, root sign.Signer) (proto.Message, error)
 	RemoveNodeOp(ctx context.Context, name string, root sign.Signer) (proto.Message, error)
+	// The new public endpoints of a server node (node endpoints; plan 55 §6).
+	EndpointsOfHosts(ctx context.Context, nodeID string, hosts []string, nebulaPort, apiPort int) ([]string, []string, error)
+	SetNodeEndpointsOp(ctx context.Context, nodeID string, endpoints, apiEndpoints []string, overlap time.Duration,
+		root sign.Signer) (proto.Message, error)
 	SetConfigAgreementOp(ctx context.Context, enabled bool, root sign.Signer) (proto.Message, error)
 	SetEntitlementsOp(ctx context.Context, required bool, root sign.Signer) (proto.Message, error)
 	// ManifestSwitches: the agreement of a second node and the requirement of the entitlements in the manifest.

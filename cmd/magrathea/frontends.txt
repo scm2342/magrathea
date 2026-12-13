@@ -238,7 +238,7 @@ admin node config-agreement on	Advanced: Cluster (with an offline root: the comm
 admin node credential-roles	Advanced: Cluster (with an offline root: the command)	gap	no: guard rail of MCP (plan 55 §3)
 admin node credentials	Advanced: Server nodes (with an offline root: the command)	gap	no: guard rail of MCP (plan 55 §3)
 admin node demote	Advanced: Server nodes (with an offline root: the command)	gap	no: guard rail of MCP (plan 55 §3)
-admin node endpoints	gap	gap	no: guard rail of MCP (plan 55 §3)
+admin node endpoints	Advanced: Server nodes, Actions, New public endpoints (with an offline root: the CLI command)	gap	no: guard rail of MCP (plan 55 §3)
 admin node entitlements off	Advanced: Cluster (with an offline root: the command)	gap	no: guard rail of MCP (plan 55 §3)
 admin node entitlements on	Advanced: Cluster (with an offline root: the command)	gap	no: guard rail of MCP (plan 55 §3)
 admin node groups	Devices: Groups (a server node)	Devices: m (a server node)	propose_node_groups

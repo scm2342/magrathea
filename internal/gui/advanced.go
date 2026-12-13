@@ -363,6 +363,38 @@ func (s *Server) nodeAction(w http.ResponseWriter, r *http.Request) {
 				}
 				return op, err
 			})
+	case "endpoints": // plan 55 §6: node endpoints, without an offline root
+		var hosts []string
+		for _, h := range strings.Split(r.PostFormValue("hosts"), ",") {
+			if h = strings.TrimSpace(h); h != "" {
+				hosts = append(hosts, h)
+			}
+		}
+		nebulaPort, err1 := portField(r.PostFormValue("nebula_port"))
+		apiPort, err2 := portField(r.PostFormValue("api_port"))
+		overlap, err3 := parseDuration(r.PostFormValue("overlap"), 7*24*time.Hour)
+		if len(hosts) == 0 || err1 != nil || err2 != nil || err3 != nil {
+			fail(w, r, back, "New endpoints: the hosts (separated by commas), the ports (empty: the current ones) and the "+
+				"overlap (for example 7d); nothing changed.")
+			return
+		}
+		if err := admin.CheckEndpointHosts(hosts); err != nil {
+			fail(w, r, back, errText(err)+"; nothing changed.")
+			return
+		}
+		if nodes.GetOfflineRoot() {
+			needRoot(w, r, back, "node endpoints -endpoint "+strings.Join(hosts, ",")+" "+n.GetName())
+			return
+		}
+		s.manifestChange(w, r, "New endpoints of the server node "+n.GetName()+": "+strings.Join(hosts, ", "),
+			"The hosts keep the old endpoints too for "+duration(overlap.Milliseconds())+"; the voters sign the manifest.",
+			func(ctx context.Context) (proto.Message, error) {
+				eps, api, err := s.b.EndpointsOfHosts(ctx, n.GetId(), hosts, nebulaPort, apiPort)
+				if err != nil {
+					return nil, err
+				}
+				return s.b.SetNodeEndpointsOp(ctx, n.GetId(), eps, api, overlap, nil)
+			})
 	case "keys":
 		note := "The node makes new keys; the voters sign them."
 		if nodes.GetOfflineRoot() {
@@ -1031,4 +1063,17 @@ func (s *Server) approvalsSet(w http.ResponseWriter, r *http.Request) {
 func (s *Server) approvalsCancel(w http.ResponseWriter, r *http.Request) {
 	s.change(w, r, "/advanced#approvals", "Cancel the lowering of the approval requirements",
 		"Medium: each owner or admin alone. The requirements that apply now stay.", admin.Op(&raftv1.CancelApprovalLowering{}))
+}
+
+// portField reads an optional port of a form (empty: 0, the current port).
+func portField(v string) (int, error) {
+	v = strings.TrimSpace(v)
+	if v == "" {
+		return 0, nil
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil || n < 1 || n > 65535 {
+		return 0, fmt.Errorf("port %q", v)
+	}
+	return n, nil
 }

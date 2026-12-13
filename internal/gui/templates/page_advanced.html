@@ -28,6 +28,12 @@ with <code>-root-key</code>; the key file stays offline.</p>{{end}}
     <form method="post" action="{{base}}/advanced/nodes/{{.ID}}/credentials"><input type="hidden" name="on" value="{{if .Credentials}}off{{else}}on{{end}}"><button type="submit" class="secondary">Credential node {{if .Credentials}}off{{else}}on{{end}} …</button></form>
     {{if .RotateCA}}<p class="warn">A new CA of this node waits for the offline root: <code>{{.RotateCA}}</code></p>{{end}}
     <form method="post" action="{{base}}/advanced/nodes/{{.ID}}/keys"><button type="submit" class="secondary">New keys …</button></form>
+    <details><summary>New public endpoints</summary><form method="post" action="{{base}}/advanced/nodes/{{.ID}}/endpoints" class="panel">
+    <label>Hosts (names or addresses, separated by commas; without a port) <input name="hosts" required></label>
+    <label>Nebula port (empty: the current one) <input name="nebula_port" size="6" inputmode="numeric"></label>
+    <label>API port (empty: the current one) <input name="api_port" size="6" inputmode="numeric"></label>
+    <label>The hosts keep the old endpoints too for <input name="overlap" value="7d" size="6"></label>
+    <button type="submit">Review</button></form></details>
     <form method="post" action="{{base}}/advanced/nodes/{{.ID}}/remove"><button type="submit" class="danger">Remove …</button></form>
   </div></details></td>
 </tr>

@@ -574,6 +574,9 @@ that was offline for some days still finds the node: keep the node reachable at 
 end of the overlap uses the time of the state (the newest command of the cluster), so all nodes give the same
 configuration. The change is not reversible with `change rollback`; give the old endpoints again.
 
+In the web GUI: Advanced, "Actions" of the node, "New public endpoints" (the hosts, the ports, the overlap). With an
+offline root, the page shows the command with `-root-key`.
+
 ## Relays
 
 A server node can be a Nebula relay. Two devices behind NAT that can not make a
