@@ -2218,9 +2218,12 @@ status commit); the backlog has no change (E-05).
   its review. Fix: fail closed (`coalesce`, each error refuses). Tests: admin (through the API).
   Done: `GetChangeSet` reads `coalesce(author_user_id, '')` and refuses on each result other than the own change
   set (no row: NotFound). Tests: admin TestProposerAPI (a member reads the proposal of the proposer: failed before).
-- [ ] S-305 (medium, P-DOC, A10): three public channels have no documented check against the offline release key:
+- [x] S-305 (medium, P-DOC, A10): three public channels have no documented check against the offline release key:
   the APK (`doc/user/android.md`), the Homebrew tap (brew checks only the checksum of the formula) and the NixOS flake
   (`<repository URL>`, no comparison with the commit of the signature). Fix: the documentation. Tests: none (docs).
+  Done: `doc/user/android.md` (minisign and the line of the APK), `doc/installation.md` (Homebrew: the checksum of
+  the formula against the checked `SHA256SUMS`; NixOS: `github:scm2342/magrathea/v<version>` and the locked commit
+  against the commit of the signature).
 - [ ] S-306 (low, P-A): the `Joined` function of a replaced join GUI of the tray takes the stop function of the new
   GUI: a click in the 2 s after a join stops the new GUI. Fix: the stop only when the GUI is still this one. Tests:
   cmd/magrathea.

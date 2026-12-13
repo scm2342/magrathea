@@ -359,6 +359,14 @@ magrathea join <join file | MGJ1 text | join link>   # as an administrator of th
   ```
 
   The formula and the command `brew install` are tested by hand on a Mac with Apple silicon, not on an Intel Mac.
+  `brew` checks the tarball only against the checksum in the formula, and the tap is a git repository on GitHub: who
+  can change the tap can give another tarball with its checksum. To check it against the release key, compare the
+  checksum of the formula with the line of the tarball in a `SHA256SUMS` that you checked with minisign (above):
+
+  ```sh
+  brew cat scm2342/magrathea/magrathea | grep sha256     # the checksum of your architecture
+  grep ' magrathea-<version>-darwin-arm64.tar.gz$' SHA256SUMS
+  ```
 
 ## The minimal build for devices
 
@@ -442,7 +450,7 @@ sudo usermod -a -G magrathea-users alice
 
 ```nix
 {
-  inputs.magrathea.url = "git+https://<repository URL>?ref=refs/tags/v<version>";
+  inputs.magrathea.url = "github:scm2342/magrathea/v<version>";
 
   outputs = { nixpkgs, magrathea, ... }: {
     nixosConfigurations.myhost = nixpkgs.lib.nixosSystem {
@@ -453,6 +461,13 @@ sudo usermod -a -G magrathea-users alice
     };
   };
 }
+```
+
+The flake uses the git tag on GitHub; `flake.lock` keeps its commit. Compare that commit with the commit of the
+release signature (the trusted comment of `minisign -Vm SHA256SUMS`, [Get the release](#get-the-release)):
+
+```sh
+nix flake metadata --json | jq -r '.locks.nodes.magrathea.locked.rev'   # must be the commit of the signature
 ```
 
 A server node: `services.magrathea.server.enable = true;`, then `sudo nixos-rebuild switch`. This makes the users

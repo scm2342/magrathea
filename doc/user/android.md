@@ -7,7 +7,16 @@ later.
 ## Get the app
 
 - Get the APK of the release (`magrathea-<version>.apk`, signed by the owner of the project), and install it
-  ("install unknown apps" for the file manager or the browser). Not tested on a phone yet: the test of the app
+  ("install unknown apps" for the file manager or the browser). Check it first on a computer, as the other files of
+  the release ([Get the release](../installation.md#get-the-release)): the signature of `SHA256SUMS`, then the line
+  of the APK:
+
+  ```sh
+  minisign -Vm SHA256SUMS -P RWTKfJh+BtQAflNta1hU8IbuOMJnuGvONiFbWCAJ+yUZm9lJAkMUpGHu
+  grep ' magrathea-<version>.apk$' SHA256SUMS | sha256sum -c        # "OK"
+  ```
+
+  Android then refuses each update that another key signed. Not tested on a phone yet: the test of the app
   runs in the Android emulator (the check `android-emulator`).
 - Or build it: `nix build .#android-release` (the release APK, unsigned: sign it with `apksigner`, or use
   `release sign` of the devshell, `release/README.md`) or `nix build .#android-apk` (the debug APK). Without Nix:
