@@ -459,6 +459,16 @@ func (c *Client) ApplyRecommendation(ctx context.Context, root sign.Signer) (uin
 // SetReplicaStaleness sets max_replica_staleness (plans/08 G3): "budget" (the outage budget of the profile),
 // "off", or a duration of at least one hour.
 func (c *Client) SetReplicaStaleness(ctx context.Context, value string) (uint64, error) {
+	op, err := ReplicaStalenessOp(value)
+	if err != nil {
+		return 0, err
+	}
+	return c.Submit(ctx, Op(op))
+}
+
+// ReplicaStalenessOp is the operation of max_replica_staleness: budget (the outage budget of the profile), off, or a
+// duration of at least 1h (admin node settings -max-staleness; also MCP, plan 55 §7).
+func ReplicaStalenessOp(value string) (*raftv1.SetReplicaStaleness, error) {
 	var ms int64
 	switch value {
 	case "budget":
@@ -467,11 +477,11 @@ func (c *Client) SetReplicaStaleness(ctx context.Context, value string) (uint64,
 	default:
 		d, err := time.ParseDuration(value)
 		if err != nil || d < time.Hour {
-			return 0, fmt.Errorf("admin: max staleness %q: budget, off, or a duration of at least 1h", value)
+			return nil, fmt.Errorf("admin: max staleness %q: budget, off, or a duration of at least 1h", value)
 		}
 		ms = d.Milliseconds()
 	}
-	return c.Submit(ctx, Op(&raftv1.SetReplicaStaleness{MaxStalenessMs: ms}))
+	return &raftv1.SetReplicaStaleness{MaxStalenessMs: ms}, nil
 }
 
 func manifestRole(role string) (signv1.ManifestNode_Role, error) {
