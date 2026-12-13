@@ -215,11 +215,14 @@ type Pending interface {
 
 // Options configure the GUI.
 type Options struct {
-	OnLogin  func() error     // stores the new session (the session file of the CLI and the TUI)
-	Now      func() time.Time // default time.Now
-	Timeout  time.Duration    // of each call of the backend; default 20 s
-	IdleStop time.Duration    // the GUI stops after this time without a request; default 12 h; negative: never
-	Log      *slog.Logger
+	// RulesTest tests identity rules with the claims of an ID token, local (idp rules test; plan 55 §6). It needs
+	// CEL: the magrathea binary gives it; nil (the Android app): the page shows the CLI command.
+	RulesTest func(rules, idp string, claims map[string]any, login string) (string, error)
+	OnLogin   func() error     // stores the new session (the session file of the CLI and the TUI)
+	Now       func() time.Time // default time.Now
+	Timeout   time.Duration    // of each call of the backend; default 20 s
+	IdleStop  time.Duration    // the GUI stops after this time without a request; default 12 h; negative: never
+	Log       *slog.Logger
 	// LoginOnly: `magrathea login -webauthn`: the start goes to the login, and Done is called after the login.
 	LoginOnly bool
 	Done      func()

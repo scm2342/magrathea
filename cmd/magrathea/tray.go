@@ -297,7 +297,7 @@ func (t *trayApp) guiServer() (*gui.Server, error) {
 			return nil, cerr
 		}
 		s, err = gui.New(gui.AdminBackend(c), gui.Options{OnLogin: func() error { return saveSession(c) }, IdleStop: 30 * time.Minute,
-			Log: t.log, Desktop: t.desktop()})
+			Log: t.log, Desktop: t.desktop(), RulesTest: identityRulesTest})
 	}
 	if err != nil {
 		return nil, err

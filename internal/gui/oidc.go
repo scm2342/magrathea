@@ -9,6 +9,7 @@ import (
 	"crypto/sha256"
 	"crypto/subtle"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -36,6 +37,7 @@ func (s *Server) oidcRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /advanced/idps", s.idpPut)
 	mux.HandleFunc("POST /advanced/idps/{id}/remove", s.idpRemove)
 	mux.HandleFunc("POST /advanced/identity-rules", s.identityRulesSet)
+	mux.HandleFunc("POST /advanced/identity-rules/test", s.identityRulesTest)
 	mux.HandleFunc("POST /advanced/oidc-role-device", s.oidcRoleDeviceSet)
 	mux.HandleFunc("POST /advanced/oidc-local-credentials", s.oidcLocalCredentialsSet)
 	mux.HandleFunc("POST /advanced/idps/{id}/descriptor", s.idpDescriptor)
@@ -466,4 +468,31 @@ func (s *Server) scimHold(w http.ResponseWriter, r *http.Request) {
 	title := map[bool]string{true: "Apply the held SCIM deactivations", false: "Drop the held SCIM deactivations"}[approve]
 	s.change(w, r, "/advanced", title, "The mass brake held these deactivations of SCIM: apply them, or keep the users "+
 		"active when the IdP was wrong (high).", admin.Op(&raftv1.DecideScimHold{IdpId: r.PathValue("id"), Approve: approve}))
+}
+
+// identityRulesTest tests the rules of the form with the claims of an ID token, on this device and without a change
+// (as admin idp rules test).
+func (s *Server) identityRulesTest(w http.ResponseWriter, r *http.Request) {
+	const back = "/advanced"
+	if s.o.RulesTest == nil {
+		fail(w, r, back, "The test of the rules needs CEL, which this app does not have: magrathea admin idp rules test "+
+			"-idp <name> -claims <file> <rules file>.")
+		return
+	}
+	text := strings.ReplaceAll(r.PostFormValue("rules"), "\r\n", "\n")
+	idp := strings.TrimSpace(r.PostFormValue("idp"))
+	var claims map[string]any
+	if err := json.Unmarshal([]byte(r.PostFormValue("claims")), &claims); err != nil || idp == "" {
+		fail(w, r, back, "The test: the IdP and the claims of an ID token as a JSON object.")
+		return
+	}
+	out, err := s.o.RulesTest(text, idp, claims, strings.TrimSpace(r.PostFormValue("login")))
+	if err != nil {
+		fail(w, r, back, "The rules: "+errText(err))
+		return
+	}
+	res := result{notice: "The test of the identity rules for the IdP " + idp + " (nothing changed).",
+		files: []resultFile{{"rules-test.txt", out}}}
+	id := s.addReview(&review{title: "The test of the identity rules", back: back, done: &res})
+	http.Redirect(w, r, "/review/"+id, http.StatusSeeOther)
 }

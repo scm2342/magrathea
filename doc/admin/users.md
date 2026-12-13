@@ -229,6 +229,9 @@ magrathea admin idp rules test -idp corp -claims token.json rules.txt   # on thi
 magrathea admin idp rules set rules.txt                                  # critical
 ```
 
+The web GUI (Advanced, "Identity rules") sets the rules and tests them with the claims of an ID token ("Test", on
+this device; not in the Android app, which has no CEL).
+
 An example:
 
 ```

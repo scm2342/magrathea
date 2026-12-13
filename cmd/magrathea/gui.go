@@ -45,7 +45,7 @@ func guiMain(fs *flag.FlagSet, x cmdIO) func() int {
 			stop = -1
 		}
 		s, err := gui.New(gui.AdminBackend(c), gui.Options{
-			OnLogin: func() error { return saveSession(c) }, IdleStop: stop,
+			OnLogin: func() error { return saveSession(c) }, IdleStop: stop, RulesTest: identityRulesTest,
 			Log: slog.New(slog.NewTextHandler(stderr, &slog.HandlerOptions{Level: slog.LevelInfo})),
 		})
 		if err != nil {

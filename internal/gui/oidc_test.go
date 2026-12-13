@@ -1,6 +1,7 @@
 package gui
 
 import (
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -283,5 +284,42 @@ func TestIdpLimits(t *testing.T) {
 	if w := e.req("POST", "/advanced/idps", url.Values{"name": {"corp"}, "mass-refusal-min": {"many"}}, nil); strings.HasPrefix(w.Header().Get("Location"), "/review/") ||
 		!strings.Contains(w.Header().Get("Location"), "a+number") {
 		t.Fatalf("a wrong number: %s", w.Header().Get("Location"))
+	}
+}
+
+// TestIdentityRulesTest (plan 55 §6): the test of identity rules with the claims of an ID token (idp rules test),
+// local: the binary with CEL gives Options.RulesTest; without it (the app), the page says so.
+func TestIdentityRulesTest(t *testing.T) {
+	var got string
+	e := newEnvWith(t, func(o *Options) {
+		o.RulesTest = func(text, idp string, claims map[string]any, login string) (string, error) {
+			got = fmt.Sprintf("%q %s %v %s", text, idp, claims["email"], login)
+			return "groups: dev\nenroll: mode auto, profile - (line 1)\n", nil
+		}
+	})
+	e.login()
+	e.f.session = true
+	e.f.idps = []*apiv1.Idp{{Id: "idp_1", Name: "corp", Issuer: "https://idp.example.com"}}
+	if body := e.req("GET", "/advanced", nil, nil).Body.String(); !strings.Contains(body, "/advanced/identity-rules/test") {
+		t.Fatal("no form for the test")
+	}
+	loc := e.req("POST", "/advanced/identity-rules/test", url.Values{"rules": {"enroll corp mode auto\r\n"}, "idp": {"corp"},
+		"claims": {`{"email":"a@example.org"}`}, "login": {"alice"}}, nil).Header().Get("Location")
+	if got != `"enroll corp mode auto\n" corp a@example.org alice` || !strings.HasPrefix(loc, "/review/") {
+		t.Fatalf("the test: %s %s", got, loc)
+	}
+	if body := e.req("GET", loc, nil, nil).Body.String(); !strings.Contains(body, "enroll: mode auto") {
+		t.Fatalf("no result:\n%s", body)
+	}
+	if loc := e.req("POST", "/advanced/identity-rules/test", url.Values{"rules": {"x"}, "idp": {"corp"},
+		"claims": {"not json"}}, nil).Header().Get("Location"); !strings.Contains(loc, "error") {
+		t.Fatalf("claims that are not JSON: %s", loc)
+	}
+	e2 := newEnv(t)
+	e2.login()
+	e2.f.session = true
+	if loc := e2.req("POST", "/advanced/identity-rules/test", url.Values{"rules": {"x"}, "idp": {"corp"},
+		"claims": {"{}"}}, nil).Header().Get("Location"); !strings.Contains(loc, "magrathea+admin+idp+rules+test") {
+		t.Fatalf("without RulesTest: %s", loc)
 	}
 }

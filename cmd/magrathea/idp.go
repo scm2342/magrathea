@@ -220,10 +220,6 @@ func idpRules(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) 
 			if err != nil {
 				return err
 			}
-			c, err := compileRules(string(b))
-			if err != nil {
-				return err
-			}
 			raw, err := os.ReadFile(*claimsFile)
 			if err != nil {
 				return err
@@ -232,33 +228,48 @@ func idpRules(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) 
 			if err := json.Unmarshal(raw, &claims); err != nil {
 				return fmt.Errorf("%s: %w", *claimsFile, err)
 			}
-			r, _ := identity.Parse(string(b))
-			kept, warn := rules.Keep(r, *idp, claims)
-			res := c.Evaluate(*idp, kept, rules.User{Login: *login, Kind: "oidc"}, 0)
-			out := x.stdout
-			for _, w := range warn {
-				fmt.Fprintln(out, "warning:", w)
+			out, err := identityRulesTest(string(b), *idp, claims, *login)
+			if err != nil {
+				return err
 			}
-			for _, e := range res.Errors {
-				fmt.Fprintln(out, "error:", e)
-			}
-			if res.Denied {
-				fmt.Fprintln(out, "denied")
-				return nil
-			}
-			fmt.Fprintf(out, "groups: %s\n", dashJoin(res.Groups))
-			if len(res.Approve) > 0 {
-				fmt.Fprintf(out, "  (the first membership is a proposal: %s)\n", strings.Join(res.Approve, ", "))
-			}
-			fmt.Fprintf(out, "groups from the IdP: %s\n", dashJoin(res.IdpGroups))
-			if e := res.Enroll; e != nil {
-				fmt.Fprintf(out, "enroll: mode %s, profile %s (line %d)\n", e.Mode, dashText(e.Profile), e.Line)
-			} else {
-				fmt.Fprintln(out, "enroll: no rule matches (the user can not enroll)")
-			}
+			fmt.Fprint(x.stdout, out)
 			return nil
 		}
 	}
+}
+
+// identityRulesTest is the result of idp rules test: the rules with the claims of an ID token, local (also the
+// web GUI: gui.Options.RulesTest; plan 55 §6).
+func identityRulesTest(text, idp string, claims map[string]any, login string) (string, error) {
+	c, err := compileRules(text)
+	if err != nil {
+		return "", err
+	}
+	r, _ := identity.Parse(text)
+	kept, warn := rules.Keep(r, idp, claims)
+	res := c.Evaluate(idp, kept, rules.User{Login: login, Kind: "oidc"}, 0)
+	var out strings.Builder
+	for _, w := range warn {
+		fmt.Fprintln(&out, "warning:", w)
+	}
+	for _, e := range res.Errors {
+		fmt.Fprintln(&out, "error:", e)
+	}
+	if res.Denied {
+		fmt.Fprintln(&out, "denied")
+		return out.String(), nil
+	}
+	fmt.Fprintf(&out, "groups: %s\n", dashJoin(res.Groups))
+	if len(res.Approve) > 0 {
+		fmt.Fprintf(&out, "  (the first membership is a proposal: %s)\n", strings.Join(res.Approve, ", "))
+	}
+	fmt.Fprintf(&out, "groups from the IdP: %s\n", dashJoin(res.IdpGroups))
+	if e := res.Enroll; e != nil {
+		fmt.Fprintf(&out, "enroll: mode %s, profile %s (line %d)\n", e.Mode, dashText(e.Profile), e.Line)
+	} else {
+		fmt.Fprintln(&out, "enroll: no rule matches (the user can not enroll)")
+	}
+	return out.String(), nil
 }
 
 func compileRules(text string) (*rules.Compiled, error) {

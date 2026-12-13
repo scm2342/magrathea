@@ -219,7 +219,7 @@ admin idp remove	Advanced: IdPs	gap	gap
 admin idp role-device	Advanced: IdPs	gap	no: guard rail of MCP (plan 55 §3)
 admin idp rules set	Advanced: Identity rules	gap	no: guard rail of MCP (plan 55 §3)
 admin idp rules show	Advanced: Identity rules	gap	list_idps
-admin idp rules test	gap	gap	gap
+admin idp rules test	Advanced: Identity rules, Test	gap	gap
 admin idp scim-held	Advanced: SCIM	gap	get_scim_state
 admin idp scim-hold approve	Advanced: SCIM	gap	gap
 admin idp scim-hold reject	Advanced: SCIM	gap	gap

@@ -163,6 +163,14 @@ and the profile of a new device (<code>enroll</code>), with CEL (the guide for a
   <label>The rules <textarea name="rules" rows="10" spellcheck="false">{{.IdentityRules}}</textarea></label>
   <button type="submit">Review</button>
 </form>
+<form method="post" action="{{base}}/advanced/identity-rules/test" class="panel">
+  <p class="dim">Test rules with the claims of an ID token, on this device; nothing changes.</p>
+  <label>The rules <textarea name="rules" rows="6" spellcheck="false">{{.IdentityRules}}</textarea></label>
+  <label>IdP <select name="idp">{{range .Idps}}<option>{{.Name}}</option>{{end}}</select></label>
+  <label>The claims (a JSON object) <textarea name="claims" rows="4" spellcheck="false">{}</textarea></label>
+  <label>user.login (optional) <input name="login"></label>
+  <button type="submit">Test</button>
+</form>
 </details>
 {{end}}
 </details>
