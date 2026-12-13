@@ -609,6 +609,25 @@ func (s *Server) deviceAction(w http.ResponseWriter, r *http.Request) {
 		}
 		s.change(w, r, back, "Revoke device "+name, "A revocation can not be rolled back; the device must join again.",
 			admin.Op(&raftv1.SetDeviceState{DeviceId: id, State: "revoked"}))
+	case "revoke-local": // plan 55 §6: device revoke -local, not a change set; the name typed again
+		if state == apiv1.DeviceState_DEVICE_STATE_REVOKED {
+			fail(w, r, back, name+" is revoked already.")
+			return
+		}
+		if strings.TrimSpace(r.PostFormValue("confirm")) != name {
+			fail(w, r, back, "Revoke on this node: type the name of the device ("+name+"); nothing changed.")
+			return
+		}
+		var committed bool
+		if err := s.do(r, func(ctx context.Context) (err error) { committed, err = s.b.RevokeDeviceLocal(ctx, name); return err }); err != nil {
+			fail(w, r, back, withHint("Revoke on this node: "+errText(err), " (it needs a step-up: the page Account)"))
+			return
+		}
+		if committed {
+			redirect(w, r, back, name+": revoked in the cluster.")
+		} else {
+			redirect(w, r, back, name+": revoked on this node. The cluster gets the revocation when it has quorum again.")
+		}
 	case "rename":
 		v := strings.TrimSpace(r.PostFormValue("name"))
 		if v == "" || v == name {

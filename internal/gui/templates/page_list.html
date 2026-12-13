@@ -32,7 +32,11 @@
     {{with index .Fields "idle"}}<p class="warn">{{.}}</p>{{end}}
     {{if index .Checks "confirmidle"}}<form method="post" action="{{base}}/devices/{{.ID}}/confirm-idle"><button type="submit">Confirm the idle device …</button></form>{{end}}
     {{if .Unconfirmed}}<p>An OIDC device: the roles of its user wait for a confirmation.</p><form method="post" action="{{base}}/devices/{{.ID}}/confirm-oidc"><button type="submit">Confirm the OIDC device …</button></form>{{end}}
-    {{if ne .State "revoked"}}<form method="post" action="{{base}}/devices/{{.ID}}/revoke"><button type="submit" class="danger">Revoke …</button></form>{{end}}
+    {{if ne .State "revoked"}}<form method="post" action="{{base}}/devices/{{.ID}}/revoke"><button type="submit" class="danger">Revoke …</button></form>
+    <details><summary>Revoke on this node (without quorum)</summary>
+    <form method="post" action="{{base}}/devices/{{.ID}}/revoke-local" class="inline"><p class="small dim">For an emergency: the node that answers revokes the device at once, also when the cluster has no quorum. It needs a step-up; there is no review.</p>
+    <label>Type the name of the device <input name="confirm" required autocomplete="off"></label><button type="submit" class="danger">Revoke on this node</button></form>
+    </details>{{end}}
     {{if eq .State "active"}}<form method="post" action="{{base}}/devices/{{.ID}}/suspend"><button type="submit" class="secondary">Suspend …</button></form>{{end}}
     {{if eq .State "suspended"}}<form method="post" action="{{base}}/devices/{{.ID}}/activate"><button type="submit">Activate …</button></form>{{end}}
     <form method="post" action="{{base}}/devices/{{.ID}}/groups" class="inline"><label>Groups of the device (separated by spaces; the groups of its owner or profile come too) <input name="groups" value="{{index .Fields "groups"}}" list="groups"></label><button type="submit">Set the groups …</button></form>

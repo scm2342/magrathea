@@ -91,6 +91,9 @@ type Backend interface {
 
 	// The admin pages (0.11b): the lists that the roles of the user can read.
 	Hosts(ctx context.Context) ([]*apiv1.Device, error) // the devices and the server nodes (plan 26)
+	// RevokeDeviceLocal revokes a device on the node that answers, also without quorum (device revoke -local; the
+	// step-up); committed: the cluster has it already.
+	RevokeDeviceLocal(ctx context.Context, name string) (committed bool, err error)
 	Users(ctx context.Context) ([]*apiv1.User, error)
 	AllUsers(ctx context.Context) ([]*apiv1.User, error) // also the removed users (user list -removed)
 	Groups(ctx context.Context) ([]*apiv1.Group, error)

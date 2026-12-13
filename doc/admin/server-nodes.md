@@ -229,6 +229,9 @@ magrathea admin device revoke -local laptop
 sudo -u magrathea magrathea server revoke-local laptop   # as the user of the node: the database stays writable
 ```
 
+The web GUI has it on the page Devices, "Actions" of the device: "Revoke on this node (without quorum)". Type the name
+of the device; there is no review.
+
 ## The rotation of the CA of a node
 
 The CA of a server node lives 2 years. The node rotates it itself:

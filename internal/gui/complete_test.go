@@ -275,3 +275,22 @@ func TestListSpans(t *testing.T) {
 		t.Fatalf("revisions 50: %d", e.f.revLimit)
 	}
 }
+
+// TestRevokeLocal (plan 55 §6): revoke on the node that answers, also without quorum (device revoke -local): only
+// with the name of the device typed again; not a change set.
+func TestRevokeLocal(t *testing.T) {
+	e := newEnv(t)
+	e.login()
+	e.f.session = true
+	if body := e.req("GET", "/devices", nil, nil).Body.String(); !strings.Contains(body, "/devices/dev_laptop/revoke-local") {
+		t.Fatal("no form revoke-local")
+	}
+	if w := e.req("POST", "/devices/dev_laptop/revoke-local", url.Values{"confirm": {"phone"}}, nil); e.f.called("revoke-local laptop") ||
+		!strings.Contains(w.Header().Get("Location"), "error") {
+		t.Fatalf("revoke-local without the name: %s", w.Header().Get("Location"))
+	}
+	w := e.req("POST", "/devices/dev_laptop/revoke-local", url.Values{"confirm": {"laptop"}}, nil)
+	if !e.f.called("revoke-local laptop") || !strings.Contains(w.Header().Get("Location"), urlQuery("revoked on this node")) {
+		t.Fatalf("revoke-local: %s %q", w.Header().Get("Location"), e.f.calls)
+	}
+}

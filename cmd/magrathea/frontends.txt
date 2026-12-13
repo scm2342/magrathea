@@ -174,7 +174,7 @@ admin device list	Devices (the state filter)	Devices tab (s: the state filter)	l
 admin device presence off	Advanced: Cluster	gap	gap
 admin device presence on	Advanced: Cluster	gap	gap
 admin device rename	Devices: Rename	Devices: n	propose_device_rename
-admin device revoke	partial: -local	partial: -local	propose_device_revoke (-local: guard rail of MCP, plan 55 §3)
+admin device revoke	Devices: Actions, Revoke; Revoke on this node (without quorum)	partial: -local	propose_device_revoke (-local: guard rail of MCP, plan 55 §3)
 admin device settings	Advanced: New devices	gap	gap
 admin device suspend	Devices: Suspend	gap	gap
 
