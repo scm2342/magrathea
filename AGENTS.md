@@ -61,7 +61,9 @@ of a host, the diagnosis of another firewall, local hooks in the service `magrat
 436; the follow-up of question 431; the fixes of SR-2026-12-10); release 0.42 (the preparation of the public repository:
 the license notices, the privacy page, the signed apt and dnf repositories, question 444; a security release with the
 fixes of SR-2026-12-12; the patch release 0.42.1); release 0.43 (plan 55, the parity of the frontends: each function in
-the CLI, the web GUI, the TUI and MCP; the fixes of SR-2026-12-13)**
+the CLI, the web GUI, the TUI and MCP; the fixes of SR-2026-12-13); release 0.44 (macOS: the join through an IdP or an
+access request through the agent, the local hooks, the Time Machine exclusion; the backlog S-175, S-205, S-273; the
+fixes of SR-2026-12-13b)**
 (Linux: CLI, TUI, web GUI and MCP; Android: the app in `android/` with the Go core in `mobile/`; macOS: a device).
 The exit tests of Phases 1 to 6 run on a real network and on phones.
 Next: the soft release (plan 48); then the other platforms of Phase 8 (8b FreeBSD; 8c Windows); the self-update

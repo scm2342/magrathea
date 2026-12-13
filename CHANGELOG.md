@@ -5,7 +5,11 @@ of the security reviews and their fixes are in [plan 30](plans/30-security-fixes
 [plan 05](plans/05-roadmap.md). There is no promise of compatibility before release 1.0. Each release migrates the
 state of the server nodes automatically; an older binary refuses a newer state.
 
-## Unreleased
+## 0.44.0
+
+Two gaps of macOS as a device (the join through an IdP or an access request, the local hooks), the backlog of plan 30
+and the fixes of the security round SR-2026-12-13b. Update all server nodes: the gate `check/fixes-0.44` (S-294,
+S-299) acts when all of them have 0.44.
 
 - macOS: `magrathea join` with `-idp`, `-device`, `-web` or `-request` goes through the agent, as the join with an
   invitation (the agent makes the keys). The same for each `magrathea-join`. With `-request` through the
@@ -16,9 +20,18 @@ state of the server nodes automatically; an older binary refuses a newer state.
 - macOS: `sudo magrathea install` excludes the state folder `/var/db/magrathea` from Time Machine (the device keys are
   plain files there).
 - S-273: a confirmation of an access review counts for one period; before, a late confirmation (in the grace period
-  of a period without a confirmation) counted also for the next period. The gate `check/fixes-0.44` (all server nodes with 0.44).
+  of a period without a confirmation) counted also for the next period. The gate `check/fixes-0.44` (all server
+  nodes with 0.44).
 - S-205: `config propose -replace` writes an audit record (`change_set.rejected`, with `replaced_by`) for each older
   proposal that it withdraws.
+- The upgrade test takes the tag of the public repository (`github:`), no SSH key for the lock (S-175). gofmt is a
+  check of the linter. Tests: the reads of the role `monitor` (A-04); the places of the table of the frontends exist
+  (E-06).
+- The security round SR-2026-12-13b (S-294 to S-301; no critical, no high): S-294 corrects S-273 (a confirmation in
+  each period keeps the roles); S-295 (`-accept-documents` through the agent shows the texts); S-296 (the input of a
+  hook on a Mac has no `interface`); S-297 (the hooks end with the service); S-298 (an empty `-fingerprint` is
+  refused); S-299 (the limit of the expiry of a proposal does not overflow; the gate); S-300 (the audit record of a
+  replace); S-301 (`-no-browser` through the agent).
 
 ## 0.43.0
 

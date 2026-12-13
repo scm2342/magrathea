@@ -236,7 +236,7 @@ add_text(s, MARGIN, Inches(2.0), W - 2 * MARGIN, Inches(1.4), ["Magrathea"], siz
 add_text(s, MARGIN, Inches(3.3), W - 2 * MARGIN, Inches(1.0),
          ["A distributed management system for Nebula networks"], size=26, color=SAND, bullets=False)
 add_text(s, MARGIN, Inches(4.9), W - 2 * MARGIN, Inches(1.2),
-         ["Concept, plan and setup", f"Status: Phases 1 to 7, 8a and macOS (releases 0.2 to 0.43) – {DATE}"], size=18, color=WHITE, bullets=False)
+         ["Concept, plan and setup", f"Status: Phases 1 to 7, 8a and macOS (releases 0.2 to 0.44) – {DATE}"], size=18, color=WHITE, bullets=False)
 _slide_no += 1
 
 # 2 Problem
@@ -1847,6 +1847,24 @@ add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
     'The soft release: the installation test from the public channels',
 ], size=13)
 
+s = new_slide('Release 0.44: macOS gaps and the backlog', 'plan 51 §5; questions 451 to 453')
+table(s, MARGIN, BODY_TOP, Inches(6.3), ["Topic", 'Release 0.44'], [
+    ['macOS join', '-idp, -device, -web, -request go through the agent (also each magrathea-join)'],
+    ['Local hooks', 'magrathea service -hooks: macOS (install -hooks) and Alpine'],
+    ['Time Machine', 'install excludes /var/db/magrathea (the plain device keys)'],
+    ['Backlog', 'S-175 github: input; S-273 one period for a confirmation; S-205 audit of a replace'],
+    ['Tests', 'A-04 the reads of the role monitor; E-06 the places of the frontends table; gofmt'],
+    ['Gate', 'check/fixes-0.44 (S-294, S-299)'],
+], [1.5, 4.8], size=12, row_h=0.6, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: TEAL_LIGHT, 3: TEAL_LIGHT, 4: TEAL_LIGHT, 5: TEAL_LIGHT, 6: TEAL_LIGHT})
+add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
+    '!Security round SR-2026-12-13b',
+    'No critical, no high; 3 medium, 5 low (S-294 to S-301); all fixed in 0.44',
+    '!Medium',
+    'S-294 corrects the first fix of S-273; S-295 -accept-documents shows the texts; S-296 the hook input on a Mac',
+    '!Next',
+    'The soft release: the installation test from the public channels',
+], size=13)
+
 # 15 Roadmap
 s = new_slide("Roadmap", "plans/05")
 phases = [
@@ -1873,7 +1891,7 @@ for i, (n, name, desc) in enumerate(phases):
     box(s, x, yy, bw, bh, [f"Phase {n}" + (" ✓" if done else (" – next" if n == "8" else "")), name, desc],
         fill=fill, line=line, size=15)
 add_text(s, MARGIN, BODY_TOP + Inches(4.4), W - 2 * MARGIN, Inches(0.9), [
-    "Security (plan 30): 0.13, 0.14, 0.17.1, 0.18, 0.20, 0.23.1, 0.24, 0.25.1, 0.26, 0.30–0.38 ✓. 0.33 ✓ webhooks; 0.35 ✓ consent documents; 0.37 ✓ backups; 0.38 ✓ GitHub, approvals; 0.39 ✓ macOS; 0.39.2 ✓ SR-2026-12-08; 0.40 ✓ config as a file, consent, SR-2026-12-09 and 09b; 0.40.1 ✓ usability; 0.41 ✓ host integration, SR-2026-12-10; 0.42 ✓ apt and dnf repositories, SR-2026-12-12; 0.43 ✓ the parity of the frontends, SR-2026-12-13. Next: the soft release, then Windows (plan 52).",
+    "Security (plan 30): 0.13, 0.14, 0.17.1, 0.18, 0.20, 0.23.1, 0.24, 0.25.1, 0.26, 0.30–0.38 ✓. 0.33 ✓ webhooks; 0.35 ✓ consent documents; 0.37 ✓ backups; 0.38 ✓ GitHub, approvals; 0.39 ✓ macOS; 0.40 ✓ config as a file, consent; 0.41 ✓ host integration; 0.42 ✓ apt and dnf repositories; 0.43 ✓ frontend parity; 0.44 ✓ macOS join and hooks. Next: the soft release, then Windows (plan 52).",
     "Later: MDM investigation (ADR-0018). Delayed until purchase: notarized macOS .pkg, signed MSI + winget, Google Play, iOS (ADR-0011)."],
     size=14, color=GREY, bullets=False)
 
@@ -1988,17 +2006,17 @@ add_text(s, MARGIN, BODY_TOP, Inches(5.9), Inches(5.3), [
 ], size=15)
 add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.3), [
     "!All other questions are decided",
-    "450 of 450 questions on main: the decisions are in the plans and in ADR-0001 to ADR-0084.",
+    "453 of 453 questions on main: the decisions are in the plans and in ADR-0001 to ADR-0084.",
     "!Ideas",
-    "45 ideas in ideas/ for a later time (ADR-0031); they do not change a decision.",
+    "47 ideas in ideas/ for a later time (ADR-0031); they do not change a decision.",
     "!Next",
-    "The soft release (plan 48): the install from the public channels (the security round of 0.43 is done).",
+    "The soft release (plan 48): the install from the public channels (the security round of 0.44 is done).",
     "Then Windows as a device (plan 52, ADR-0082, ADR-0083).",
 ], size=15)
 
 # 18 Current state
 s = new_slide("Current state", DATE)
-box(s, MARGIN, BODY_TOP, Inches(3.9), Inches(1.0), ["Phases 1 to 7, 8a, macOS", "releases 0.2 to 0.43"],
+box(s, MARGIN, BODY_TOP, Inches(3.9), Inches(1.0), ["Phases 1 to 7, 8a, macOS", "releases 0.2 to 0.44"],
     fill=TEAL_LIGHT, line=TEAL, size=18)
 add_text(s, MARGIN, BODY_TOP + Inches(1.1), Inches(5.9), Inches(4.3), [
     "!Done",
@@ -2012,8 +2030,7 @@ add_text(s, MARGIN, BODY_TOP + Inches(1.1), Inches(5.9), Inches(4.3), [
     "0.34–0.37: Linux packages, consent documents, NM plugin, backups; 0.38: GitHub, approvals; 0.39: macOS",
     "0.33: the user switch, Forget network, webhooks, the minimal agent; 0.39.1, 0.39.2: Raft, SR-2026-12-08",
     "0.40: the network as a file, consent grants; 0.40.1: usability; 0.41: host firewall, hooks",
-    "0.42: signed apt and dnf repositories, license notices, privacy; the fixes of SR-2026-12-12",
-    "0.43: each function in the CLI, the web GUI, the TUI and MCP; the fixes of SR-2026-12-13",
+    "0.42: apt and dnf repositories; 0.43: frontend parity; 0.44: macOS IdP join, hooks",
     "VM tests, an Android emulator, a browser; signed tarballs, APK and edge image",
 ], size=10)
 add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.4), [

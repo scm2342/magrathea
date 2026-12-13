@@ -530,6 +530,8 @@ Not public yet, for friends and other early users, but set up as a public projec
   - The backlog of plan 30: S-273 (a confirmation of the access review counts for one period; with a gate) and the
     audit record of a withdrawn proposal (the second part of S-205; the signed replace stays in the backlog).
   - A security round after all other changes of 0.44, then the full check.
+  Done: all items; SR-2026-12-13b (S-294 to S-301, question 453): all fixed in 0.44 (S-294 and S-299 with the gate
+  `check/fixes-0.44`).
 
 ## Designed, without a release (2026-12-04)
 The owner promoted IDEA-0034 to IDEA-0038 to designs (questions 317 to 328). A release decision places them later.
