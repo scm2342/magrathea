@@ -96,8 +96,8 @@ on 2026-12-05).
   repository on Debian 13 and Ubuntu 24.04, the dnf repository on Fedora 43 (the key fingerprint, the signed
   metadata, the installation, the agent "not joined"), the release files on Alpine 3.23 (minisign, the checksum,
   `apk add`, the OpenRC service). Two corrections of `doc/installation.md`: `gnupg` on a minimal Debian, the warning
-  of dnf about the skipped OpenPGP check. Open, for the owner: the Homebrew tap on a Mac (level C of plan 51) and the
-  APK of the release page on a phone.
+  of dnf about the skipped OpenPGP check. The APK of the release page: installed by the owner on a phone
+  (`adb install`), done. Open, for the owner: the Homebrew tap on a Mac (level C of plan 51).
 - The actions of the owner before the repository is public (E-05 of SR-2026-12-12):
   - The GPG key of the package repositories (`release/README.md`): commit `release/repo-key.asc`, and its fingerprint
     in `release/README.md` and in `doc/installation.md` (`release sign` stops without them; S-270).
