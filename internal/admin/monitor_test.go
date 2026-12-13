@@ -55,6 +55,16 @@ func TestMonitor(t *testing.T) {
 	if _, err := mon.NodeMetrics(ctx, id); err != nil {
 		t.Errorf("monitor role: %v", err)
 	}
+	// Plan 55: monitor logs, top and traces list the server nodes first; the role monitor gets only their IDs and
+	// names, not the state of the nodes.
+	mn, err := mon.Nodes(ctx)
+	if err != nil || len(mn.GetNodes()) != 1 || mn.GetNodes()[0].GetName() != "n1" || mn.GetNodes()[0].GetId() != id {
+		t.Fatalf("the monitor role lists the nodes: %v %v", mn, err)
+	}
+	if n := mn.GetNodes()[0]; n.GetIp4() != "" || n.GetVersion() != "" || n.GetRole() != "" || len(n.GetApiEndpoints()) > 0 ||
+		mn.GetFingerprint() != "" || mn.GetManifestVersion() != 0 {
+		t.Errorf("the monitor role reads the state of the nodes: %v", mn)
+	}
 	// Release 0.19 (question 206): each user gets the own devices, also with only the role monitor; not the devices
 	// of others.
 	ds, err := mon.Devices(ctx)

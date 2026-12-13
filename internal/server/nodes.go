@@ -70,11 +70,15 @@ func (s *Server) currentChain(ctx context.Context) (*manifest.Chain, error) {
 	return chain, nil
 }
 
-// ListNodes returns the server nodes of the state with their Raft membership (plans/23).
+// ListNodes returns the server nodes of the state with their Raft membership (plans/23). The role monitor gets only
+// the ID and the name of each node: the monitor commands ask each node for its telemetry (plan 55).
 func (a *adminService) ListNodes(ctx context.Context, _ *connect.Request[apiv1.ListNodesRequest]) (*connect.Response[apiv1.ListNodesResponse], error) {
 	s := a.s
 	if _, err := s.caller(ctx, readRoles); err != nil {
-		return nil, err
+		if _, err := s.caller(ctx, monitorRoles); err != nil {
+			return nil, err
+		}
+		return s.monitorNodes(ctx)
 	}
 	chain, err := s.currentChain(ctx)
 	if err != nil {
@@ -1105,4 +1109,25 @@ func (s *Server) resealOthers(ctx context.Context, p *raftv1.RotateCredentialKey
 	}
 	p.WebhookUrl, err = credential.SealBytes(newPub, u)
 	return err
+}
+
+// monitorNodes is ListNodes for the role monitor: the IDs and the names of the active nodes, nothing else.
+func (s *Server) monitorNodes(ctx context.Context) (*connect.Response[apiv1.ListNodesResponse], error) {
+	rows, err := s.cfg.State.QueryContext(ctx, `SELECT id, name FROM nodes WHERE state = 'active' ORDER BY name`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	resp := &apiv1.ListNodesResponse{}
+	for rows.Next() {
+		n := &apiv1.ServerNode{}
+		if err := rows.Scan(&n.Id, &n.Name); err != nil {
+			return nil, err
+		}
+		resp.Nodes = append(resp.Nodes, n)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(resp), nil
 }
