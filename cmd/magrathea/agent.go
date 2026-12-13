@@ -69,7 +69,7 @@ func joinMain(fs *flag.FlagSet, x cmdIO) func() int {
 	claimName := fs.String("claim-name", "", "-request: your name for the approver (not verified)")
 	claimEmail := fs.String("claim-email", "", "-request: your e-mail address for the approver (not verified)")
 	acceptDocs := fs.Bool("accept-documents", false, "-request: accept the required documents of the network that the "+
-		"command shows (else it asks on a terminal)")
+		"command shows (else it asks on a terminal; through the agent, accept them after the join)")
 	agentSocket := fs.String("agent-socket", "", "join through this agent `socket` when the agent runs in the mode "+
 		"\"not joined\" (the agent makes the keys, encrypted with its credentials; magrathea-join uses it)")
 	agentOnly := fs.Bool("agent-only", false, "with -agent-socket: join only through the agent; fail when no agent "+

@@ -85,7 +85,7 @@ func fakeEnv(nets map[string][]Network, files map[string]string) (Env, *[]Enroll
 			switch {
 			case e.Method == MethodRequest:
 				if cb.Documents != nil {
-					cb.Documents([]string{"Terms (version 2)"}, e.AcceptDocuments)
+					cb.Documents([]DocumentText{{Title: "Terms (version 2)", Text: "Be nice.\nNo spam."}}, e.AcceptDocuments)
 				}
 				cb.RequestCode("4711", "req_1", time.Now().Add(time.Hour))
 				return Result{DeviceID: "dev_1", State: "requested", VerificationCode: "4711"}, nil
@@ -463,6 +463,12 @@ func TestCommandLineMethod(t *testing.T) {
 			return strings.Contains(n.Text, "Terms (version 2)") && strings.Contains(n.Text, want)
 		}) {
 			t.Errorf("accept %v: no notice of the documents: %+v", accept, ui.notices)
+		}
+		// S-295 (SR-2026-12-13b): the device accepts only texts that the command showed.
+		shown := slices.ContainsFunc(ui.notices, func(n Notice) bool { return n.Text == "Be nice." }) &&
+			slices.ContainsFunc(ui.notices, func(n Notice) bool { return n.Text == "No spam." })
+		if accept && !shown {
+			t.Errorf("-accept-documents without the texts: %+v", ui.notices)
 		}
 	}
 	nets := []Network{{Network: "prod", Descriptor: descText(t, "", "Corp"), Methods: []string{"oidc", "request"},

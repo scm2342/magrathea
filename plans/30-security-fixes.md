@@ -2147,11 +2147,13 @@ Alpine hooks has no test (D-05).
   the roles at day 63; S-273 still holds.
   Done: `confirmationTime` in `confirmAccessEntry`, and the windows of before in `lapseReviews`. Tests: fsm
   TestAccessReviewEachPeriod (failed before), TestAccessReviewOnePeriod.
-- [ ] S-295 (medium, P-DOC, A4): `magrathea join -request` through the agent (macOS, Alpine, and each `magrathea-join`
+- [x] S-295 (medium, P-DOC, A4): `magrathea join -request` through the agent (macOS, Alpine, and each `magrathea-join`
   of systemd, the packages and NixOS) shows only the titles of the required documents and never asks; with
   `-accept-documents` the device signs the acceptance of texts that the user did not see. `doc/user/join.md` and the
   help of the flag say "shows them and asks". Fix: with `-accept-documents`, the engine shows the text of each
   document before the request; the documentation and the help say the behavior through the agent. Tests: onboard.
+  Done: `Callbacks.Documents` gets the texts (`onboard.DocumentText`); with the acceptance, the engine tells each line
+  (through `cleanUI`); `doc/user/join.md`, the help and the changelog. Tests: onboard TestCommandLineMethod.
 - [ ] S-296 (medium, P-DOC): `doc/admin/hooks.md` says that the `interface` of the input of a hook on macOS is the
   `utun` device of Nebula; on macOS the agent does not know the device (`TunDev` is empty), and the input has no
   `interface`. A `pfctl` hook on that field loads wrong rules. Fix: the documentation (the hook finds the device by

@@ -56,6 +56,11 @@ type Question struct {
 	Optional bool
 }
 
+// DocumentText is a required document of the network: the title (with the version) and the text.
+type DocumentText struct {
+	Title, Text string
+}
+
 // Notice is a message of the engine without an answer.
 type Notice struct {
 	Step Step
@@ -171,9 +176,9 @@ type Callbacks struct {
 	DeviceCode func(code, uri, complete string)
 	// RequestCode: the verification code of an access request.
 	RequestCode func(code, requestID string, expires time.Time)
-	// Documents: the titles of the required documents of the network before an access request, and whether the
-	// request accepts them (Enrollment.AcceptDocuments).
-	Documents func(titles []string, accepted bool)
+	// Documents: the required documents of the network before an access request, and whether the request accepts
+	// them (Enrollment.AcceptDocuments).
+	Documents func(docs []DocumentText, accepted bool)
 }
 
 // Result is the result of the enrollment.
@@ -410,8 +415,18 @@ func runNew(ctx context.Context, ui UI, env Env, o Options) (Result, error) {
 			ui.Tell(Notice{Step: StepWait, Text: fmt.Sprintf(TextRequestCode, expires.Local().Format("2006-01-02 15:04")),
 				Code: code})
 		},
-		Documents: func(titles []string, accepted bool) {
+		Documents: func(docs []DocumentText, accepted bool) {
 			text := TextDocumentsLater
+			var titles []string
+			for _, d := range docs {
+				titles = append(titles, d.Title)
+				if accepted { // S-295: the device accepts only texts that the command shows, line by line (cleanUI)
+					ui.Tell(Notice{Step: StepWait, Text: d.Title + ":"})
+					for _, l := range strings.Split(d.Text, "\n") {
+						ui.Tell(Notice{Step: StepWait, Text: l})
+					}
+				}
+			}
 			if accepted {
 				text = TextDocumentsAccepted
 			}

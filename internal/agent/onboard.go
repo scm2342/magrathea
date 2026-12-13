@@ -51,12 +51,12 @@ func (a *Agent) OnboardEnv(platform string, readFile func(string) ([]byte, error
 					Show: cb.RequestCode,
 					Documents: func(docs []*apiv1.Document) bool {
 						if cb.Documents != nil {
-							var titles []string
+							var texts []onboard.DocumentText
 							for _, d := range docs {
-								titles = append(titles, fmt.Sprintf("%s (version %d)", textsafe.Clean(d.GetTitle()),
-									d.GetVersion()))
+								texts = append(texts, onboard.DocumentText{Title: fmt.Sprintf("%s (version %d)",
+									textsafe.Clean(d.GetTitle()), d.GetVersion()), Text: d.GetText()})
 							}
-							cb.Documents(titles, e.AcceptDocuments)
+							cb.Documents(texts, e.AcceptDocuments)
 						}
 						return e.AcceptDocuments
 					}}}
