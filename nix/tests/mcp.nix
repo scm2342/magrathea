@@ -1,7 +1,8 @@
 # Release 0.5 (plans/22): the MCP server through stdio. A small MCP client (Python, JSON-RPC lines on stdio) runs
 # `magrathea mcp` as Alice: it reads the devices, explains the reachability, and proposes a policy and a join
 # token. The proposals wait until Alice approves them in the CLI; the value of the token never comes in an MCP
-# answer. `magrathea mcp -local` works without a login.
+# answer. `magrathea mcp -local` works without a login. Plan 55: a new user and a group through MCP; a role and the
+# rollback of a role (a guard rail of MCP) are refused.
 { magratheaModule, magrathea }:
 let
   common = {
@@ -226,6 +227,30 @@ in
             assert rc == 0, out
             assert "Join text of token" in out and "MGJ1:" in out, out
             assert alice(f"admin -yes token show {token_id}").startswith("MGJ1:")
+
+        with subtest("plan 55: more proposals; a role and a rollback of a guard rail are refused"):
+            # One proposal at a time: a proposal is on the revision of its base, and an approval makes the others old.
+            answers = mcp([["propose_user_create", {"login": "dave"}],
+                           ["propose_user_create", {"login": "eve", "roles": ["owner"]}]])
+            text, err = result(answers[0])
+            assert not err, text
+            rc, out = approve_human(json.loads(text)["change_set_id"])
+            assert rc == 0 and "Applied: revision" in out, out
+            text, err = result(answers[1]) if "result" in answers[1] else (json.dumps(answers[1]), True)
+            show("a user with a role", text)
+            assert err, text  # the input has no roles: the schema refuses it
+            text, err = result(mcp([["propose_group_create", {"name": "ops"}]])[0])
+            assert not err, text
+            rc, out = approve_human(json.loads(text)["change_set_id"])
+            assert rc == 0, out
+            assert re.search(r"^ops\b", alice("admin -yes group list"), re.M), alice("admin -yes group list")
+            # Alice gives dave a role in the CLI; MCP does not propose its rollback (plan 55 §3).
+            out = alice("admin -yes user roles dave viewer")
+            found = re.search(r"revision (\d+)", out)
+            assert found is not None, out
+            text, err = result(mcp([["propose_change_rollback", {"revision": int(found.group(1))}]])[0])
+            show("rollback of a role", text)
+            assert err and "guard rail" in text, text
 
         with subtest("mcp -local without a login"):
             alice("logout")
