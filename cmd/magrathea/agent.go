@@ -91,7 +91,7 @@ func joinMain(fs *flag.FlagSet, x cmdIO) func() int {
 			return 2
 		}
 		if *fingerprint != "" {
-			if _, err := hex.DecodeString(normalHex(*fingerprint)); err != nil {
+			if b, err := hex.DecodeString(normalHex(*fingerprint)); err != nil || len(b) == 0 { // S-298: not empty
 				fmt.Fprintf(stderr, "magrathea join: -fingerprint %q is not hex\n", *fingerprint)
 				return 2
 			}

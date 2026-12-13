@@ -38,6 +38,15 @@ func TestJoinFingerprint(t *testing.T) {
 		!strings.Contains(errOut.String(), "-fingerprint") {
 		t.Errorf("a fingerprint that is not hex: %d %s", code, errOut.String())
 	}
+	// S-298 (SR-2026-12-13b): a fingerprint of only separators is empty: refused, not "compare nothing, answer yes".
+	for _, fp := range []string{":", " : ", "::"} {
+		out.Reset()
+		errOut.Reset()
+		if code := run([]string{"join", "-dir", t.TempDir(), "-fingerprint", fp, "MGJ1:x"}, &out, &errOut); code != 2 ||
+			!strings.Contains(errOut.String(), "-fingerprint") {
+			t.Errorf("the fingerprint %q: %d %s", fp, code, errOut.String())
+		}
+	}
 }
 
 // TestJoinStdin (S-19, release 0.26): without an argument, magrathea join reads the join text from stdin (one

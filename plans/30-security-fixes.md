@@ -2165,9 +2165,11 @@ Alpine hooks has no test (D-05).
   `Pdeathsig` as for the agent. Tests: cmd/magrathea.
   Done: `serviceHooks.command` with `serviceRootAttr` (Linux: `Pdeathsig`; macOS: launchd stops the process group),
   and `hk.stop()` before the error return. Tests: cmd/magrathea TestServiceHooksEnd.
-- [ ] S-298 (low, P-AUTHN, A2): `magrathea join -fingerprint ":"` passes the hex check (empty after the
+- [x] S-298 (low, P-AUTHN, A2): `magrathea join -fingerprint ":"` passes the hex check (empty after the
   normalization); through the agent the engine compares nothing, and the CLI answers the confirmation "yes". Fix: an
   empty fingerprint is refused. Tests: cmd/magrathea.
+  Done: the check of `-fingerprint` in `magrathea join` refuses an empty value after the normalization. Tests:
+  cmd/magrathea TestJoinFingerprint.
 - [ ] S-299 (low, P-I, A4): the limit of the expiry of S-280 (`expires_ms - created_ms`) overflows for a
   `created_ms` near the minimum of int64: the proposal never expires. Fix: a negative `created_ms` or an expiry
   before the creation is refused (the gate `check/fixes-0.44`). Tests: fsm.
