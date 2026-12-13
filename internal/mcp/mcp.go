@@ -1455,7 +1455,7 @@ func (t *tools) proposeJoinToken(ctx context.Context, req *mcp.CallToolRequest, 
 	case in.Unlimited:
 		tok.MaxUses = 0
 	case in.Uses > 0:
-		tok.MaxUses = uint32(min(in.Uses, math.MaxUint32))
+		tok.MaxUses = uint32(min(uint64(in.Uses), math.MaxUint32))
 	}
 	if in.IP4 != "" {
 		a, err := netip.ParseAddr(in.IP4)
