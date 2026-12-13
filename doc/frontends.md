@@ -60,14 +60,14 @@ state also has a text and a sign. The active tab is then in brackets (for exampl
   - **Changes**: the proposals.
   - **Features**: the versions of the server nodes and of the agents, and the feature gate. The view also shows the
     status of the automatic backups, with the notice of a change that waits. It also shows the approval requirements
-    of each risk class, with a lowering that waits. To change the backups and the approvals, use the CLI or the web
-    GUI.
+    of each risk class, with a lowering that waits. To change the backups and the approvals, use the command
+    palette (`:`), the CLI or the web GUI.
   - **Paths** (the key `0`): the live paths as a table, as `magrathea admin paths`. A stale path is dim. The web GUI
     shows the live paths on the page Topology.
 - These views have no number key. `tab` and `shift+tab` select them:
   - **Monitor** (the roles `owner`, `admin`, `viewer` and `monitor`): the server nodes, as `magrathea monitor top`.
-    A node that does not answer shows the error. The role `monitor` alone can not list the server nodes; then the
-    view shows the error.
+    A node that does not answer shows the error. The role `monitor` reads only the names of the server nodes from the
+    state; a server node older than release 0.43 refuses it, and the view shows the error.
   - **Debug** (the roles `owner`, `admin`, `approver`, `viewer` and `debugger`): the open debug sessions, as
     `magrathea admin debug list`.
   - **Documents** (each user with a session): your documents, with the deadline. With a read role, also the

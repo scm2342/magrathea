@@ -2077,9 +2077,11 @@ S-205, S-273 (E-07).
   Done: `propose_document_put` sets `mcp` off in each grant; `guardRail` refuses a `PutDocument` with `mcp`;
   `copiedGuardRail` also refuses a sealed client secret of an IdP in a rebase or a rollback (`propose_idp_put` copies
   only the current secret); `doc/admin/mcp.md`; `TestGuardRails`, `TestS285DebugGrantAndSecret`.
-- [ ] S-286 (medium, P-DOC): statements that plan 55 made wrong: the role `monitor` can not list the server nodes
+- [x] S-286 (medium, P-DOC): statements that plan 55 made wrong: the role `monitor` can not list the server nodes
   (`doc/frontends.md`), the TUI has no view of the documents and MCP only reads them (`doc/admin/consent.md`), the TUI
   does not change the backups and the approvals (`doc/frontends.md`). Fix: the statements. Tests: none (docs).
+  Done: `doc/frontends.md`, `doc/admin/consent.md` and `doc/admin/monitoring.md` (an older server node refuses the
+  list of the nodes for the role `monitor`).
 - [ ] S-287 (low, P-AUTHZ, A7b): the guard rail of MCP is a list of refused operations: a new operation type is
   proposable through a rebase or a rollback, and no test ties the list to the operation types. Fix: a test that
   each operation type of the oneof is classified (refused, or permitted with a reason). Tests: the test itself.

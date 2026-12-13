@@ -31,7 +31,8 @@ counts the refused requests by the limit (for example `login`, `enroll`, `renew`
 
 `magrathea monitor` shows the telemetry of all server nodes on your device, through your session (the roles
 `owner`, `admin`, `viewer`, or `monitor` for telemetry only). Each node writes the first call of a session to the
-audit log. From the state, the role `monitor` reads only the IDs and the names of the server nodes.
+audit log. From the state, the role `monitor` reads only the IDs and the names of the server nodes (a server node
+older than release 0.43 refuses it).
 
 ```sh
 magrathea monitor logs -level warn -follow     # the recent logs of all nodes (their memory, 5000 lines each)

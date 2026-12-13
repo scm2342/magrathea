@@ -262,9 +262,12 @@ magrathea admin consent export -format csv <doc>   # or json
   records" as JSON, "Export as CSV").
 - The tray: the event "A document waits for your acceptance" (a warning sign before a deadline, a notification once
   a day; on the page "Desktop"); a click opens the page "Documents".
-- The TUI and the page "This device" of the web GUI: the line about the documents that wait.
+- The TUI: the line about the documents that wait, and the view Documents (your documents; with a read role, also
+  the documents of the network).
+- The page "This device" of the web GUI: the line about the documents that wait.
 - The Android app: the tab Settings, "Documents" (read, accept, withdraw), and a card on the tab Home.
-- MCP: `consent_list_documents` and `consent_status` (read only: an AI tool can not accept for a person).
+- MCP: `consent_list_documents`, `consent_status` and `consent_export` read; `propose_document_put`,
+  `propose_document_require`, `propose_document_retire` and `propose_document_enforce` propose changes that a person
+  approves. An AI tool can not accept for a person.
 
-The TUI has no view of the documents of the network, and the guided onboarding has no step for the documents (the
-grace period starts at the join).
+The guided onboarding has no step for the documents (the grace period starts at the join).
