@@ -114,6 +114,60 @@ func TestDocumentsPage(t *testing.T) {
 
 // TestReviewConfirm (plan 47 §7.2): the form of the access review confirms the entry of a user with the hash of the
 // page and the roles of the user now.
+// TestPublishAllTypes (plan 55 §6): the form "Publish a document" has each type of the CLI, the limits of a debug
+// grant, and the grace period of "Required".
+func TestPublishAllTypes(t *testing.T) {
+	e := newEnv(t)
+	e.login()
+	e.f.session = true
+	page := e.req("GET", "/documents", nil, nil).Body.String()
+	for _, typ := range []string{"terms", "announcement", "guest", "privacy", "exit-notice", "debug-grant", "carrier",
+		"locked-settings", "role", "access-review", "break-glass", "device-approval", "backup-key"} {
+		if !strings.Contains(page, `<option value="`+typ+`">`) {
+			t.Errorf("the type %s is not in the form", typ)
+		}
+	}
+	for _, field := range []string{`name="max_session"`, `name="scope" value="logs"`, `name="mcp"`, `name="pause"`,
+		"role:&lt;role&gt;"} {
+		if !strings.Contains(page, field) {
+			t.Errorf("the form has no %s", field)
+		}
+	}
+	// A new debug grant with its limits.
+	e.apply(e.req("POST", "/documents", url.Values{"title": {"Help desk"}, "type": {"debug-grant"}, "grace": {"7"},
+		"max_session": {"4h"}, "scope": {"state", "logs"}, "mcp": {"yes"}, "pause": {"48h"}, "valid": {"90"}}, nil))
+	g := e.f.lastOp().GetPutDocument().GetDebugGrant()
+	if g.GetMaxSessionMs() != 4*3600_000 || strings.Join(g.GetScopes(), ",") != "state,logs" || !g.GetMcp() ||
+		g.GetPauseMs() != 48*3600_000 {
+		t.Fatalf("the limits of a new grant: %v", e.f.lastOp())
+	}
+	// The next version: a new scope; the other limits stay.
+	saved := fakeDoc
+	defer func() { fakeDoc = saved }()
+	l := &signv1.DebugGrant{MaxSessionMs: 3600_000, Scopes: []string{"state"}, Mcp: true, PauseMs: 86400_000}
+	fakeDoc = &apiv1.Document{Id: "doc_1", Type: consent.TypeDebugGrant, Kind: consent.KindGrant, Title: "Grant",
+		Text: consent.GrantText("Own.", l), DebugGrant: l, Generator: consent.DebugGrantGenerator, Target: "network"}
+	e.apply(e.req("POST", "/documents", url.Values{"id": {"doc_1"}, "title": {"Grant 2"}, "grace": {"7"},
+		"scope": {"state", "network"}}, nil))
+	g = e.f.lastOp().GetPutDocument().GetDebugGrant()
+	if g.GetMaxSessionMs() != 3600_000 || strings.Join(g.GetScopes(), ",") != "state,network" || !g.GetMcp() ||
+		g.GetPauseMs() != 86400_000 {
+		t.Fatalf("the next version of a grant: %v", e.f.lastOp())
+	}
+	// Required with a grace period.
+	opt := fakeDoc // a document that is not required: the form Required has the grace period
+	fakeDoc = &apiv1.Document{Id: "doc_9", Type: "terms", Title: "Optional", Target: "network"}
+	page = e.req("GET", "/documents", nil, nil).Body.String()
+	fakeDoc = opt
+	if strings.Count(page, `name="grace"`) < 2 { // the form Publish, and the form Required of the document
+		t.Errorf("the form Required has no grace period")
+	}
+	e.apply(e.req("POST", "/documents/doc_1/required", url.Values{"required": {"on"}, "grace": {"14"}}, nil))
+	if op := e.f.lastOp().GetSetDocumentRequired(); op.GetGraceMs() != 14*86400_000 || !op.GetRequired() {
+		t.Fatalf("required with a grace period: %v", e.f.lastOp())
+	}
+}
+
 func TestReviewConfirm(t *testing.T) {
 	e := newEnv(t)
 	e.login()

@@ -7,6 +7,7 @@ package gui
 import (
 	"context"
 	"encoding/hex"
+	"fmt"
 	"net/http"
 	"slices"
 	"strconv"
@@ -17,6 +18,7 @@ import (
 
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/admin"
 	"github.com/scm2342/magrathea/internal/consent"
 	"github.com/scm2342/magrathea/internal/ids"
@@ -216,6 +218,14 @@ func (s *Server) documentPut(w http.ResponseWriter, r *http.Request) {
 	if display > 0 {
 		op.DisplayUntilMs = s.o.Now().UnixMilli() + display
 	}
+	limits, err := grantLimits(r)
+	if err != nil {
+		fail(w, r, back, "The limits of the debug grant: "+errText(err))
+		return
+	}
+	if op.GetType() == consent.TypeDebugGrant {
+		op.DebugGrant = limits.grant(nil)
+	}
 	if strings.TrimSpace(r.PostFormValue("id")) != "" { // S-115: the next version keeps the settings of the document
 		var cur *apiv1.Document
 		if err := s.do(r, func(ctx context.Context) (err error) { cur, err = s.b.Document(ctx, id, nil); return err }); err != nil {
@@ -226,7 +236,9 @@ func (s *Server) documentPut(w http.ResponseWriter, r *http.Request) {
 			cur.GetGraceMs(), cur.GetAcceptValidMs()
 		// Release 0.40: the limits of a debug grant and the end of display stay; an empty text of a generated document
 		// or a grant keeps the own text of the admin.
-		op.DebugGrant = cur.GetDebugGrant()
+		if cur.GetDebugGrant() != nil { // plan 55 §6: the limits of the form change only the fields that are set
+			op.DebugGrant = limits.grant(cur.GetDebugGrant())
+		}
 		if display == 0 {
 			op.DisplayUntilMs = cur.GetDisplayUntilMs()
 		}
@@ -241,6 +253,60 @@ func (s *Server) documentPut(w http.ResponseWriter, r *http.Request) {
 	}
 	s.change(w, r, back, "Publish a document", "A new title or text is a new version: each user accepts it again.",
 		admin.Op(op))
+}
+
+// debugLimits are the limits of a debug grant in the form "Publish a document" (plan 55 §6); a zero value or an
+// empty list: not set.
+type debugLimits struct {
+	maxSession, pause int64
+	scopes            []string
+	mcp               string // "", "no" or "yes"
+}
+
+func grantLimits(r *http.Request) (debugLimits, error) {
+	var l debugLimits
+	for _, f := range []struct {
+		name string
+		to   *int64
+	}{{"max_session", &l.maxSession}, {"pause", &l.pause}} {
+		if v := strings.TrimSpace(r.PostFormValue(f.name)); v != "" {
+			d, err := time.ParseDuration(v)
+			if err != nil || d <= 0 {
+				return l, fmt.Errorf("%s: a duration such as 2h or 90m", strings.ReplaceAll(f.name, "_", " "))
+			}
+			*f.to = d.Milliseconds()
+		}
+	}
+	_ = r.ParseForm()
+	l.scopes = r.PostForm["scope"]
+	l.mcp = r.PostFormValue("mcp")
+	return l, nil
+}
+
+// grant returns the limits of the form over cur (nil: a new grant; the server nodes set the defaults of 0 and of an
+// empty list).
+func (l debugLimits) grant(cur *signv1.DebugGrant) *signv1.DebugGrant {
+	g := &signv1.DebugGrant{}
+	if cur != nil {
+		g = &signv1.DebugGrant{MaxSessionMs: cur.GetMaxSessionMs(), Scopes: cur.GetScopes(), Mcp: cur.GetMcp(),
+			PauseMs: cur.GetPauseMs()}
+	}
+	if l.maxSession > 0 {
+		g.MaxSessionMs = l.maxSession
+	}
+	if l.pause > 0 {
+		g.PauseMs = l.pause
+	}
+	if len(l.scopes) > 0 {
+		g.Scopes = l.scopes
+	}
+	switch l.mcp {
+	case "yes":
+		g.Mcp = true
+	case "no":
+		g.Mcp = false
+	}
+	return g
 }
 
 func (s *Server) documentRequired(w http.ResponseWriter, r *http.Request) {

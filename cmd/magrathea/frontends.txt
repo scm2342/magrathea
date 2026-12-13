@@ -145,8 +145,8 @@ admin consent export	partial: -format csv (JSON only)	gap	gap
 admin consent list	Documents	gap	partial: -retired (consent_list_documents)
 admin consent show	partial: -version (only the current version)	gap	partial: -version (consent_status)
 admin document enforce	Documents: Enforce	gap	gap
-admin document put	partial: -max-session -scope -mcp -pause (the types debug-grant, carrier, locked-settings, role, access-review, break-glass, device-approval, backup-key)	gap	gap
-admin document require	partial: -grace (fixed at 7 days)	gap	gap
+admin document put	Documents: Publish a document (all types, the limits of a debug grant)	gap	gap
+admin document require	Documents: Required (with the grace period)	gap	gap
 admin document retire	Documents: Retire	gap	gap
 admin review confirm	Documents: the access review, Confirm	gap	no: the confirmation of an access review (plan 47)
 admin review show	Documents: the access review	gap	consent_status, list_users (the role states)

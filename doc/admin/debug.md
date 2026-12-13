@@ -117,6 +117,8 @@ magrathea admin consent list                       # the grant: the number of de
 magrathea admin document retire <doc>              # only owners; ends the sessions of the admins at once
 ```
 
+In the web GUI: the page "Documents", "Publish a document" with the type "debug grant of a device" and its limits.
+
 | Limit | Flag | Default | Range |
 |-------|------|---------|-------|
 | The longest session of an admin | `-max-session` | 2 hours | 1 minute to 24 hours |

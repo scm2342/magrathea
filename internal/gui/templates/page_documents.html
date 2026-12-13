@@ -41,23 +41,33 @@ restricts your devices after its deadline: they reach only the server nodes.</p>
 <td>{{if .RetiredMs}}retired{{else if .Required}}required{{else}}optional{{end}}</td>{{end}}
 <td>{{.Accepted}}</td><td>{{.Waiting}}{{if .RestrictedDevices}} ({{.RestrictedDevices}} restricted){{end}}</td>
 <td>{{with .Document}}{{if not .RetiredMs}}<form method="post" action="{{base}}/documents/{{.Id}}/required" class="inline">
-<input type="hidden" name="required" value="{{if .Required}}off{{else}}on{{end}}"><button type="submit" class="secondary">{{if .Required}}Not required{{else}}Required{{end}} …</button></form>
+<input type="hidden" name="required" value="{{if .Required}}off{{else}}on{{end}}">{{if not .Required}}<label class="inline">Grace period in days <input name="grace" inputmode="numeric" value="7" size="3"></label> {{end}}<button type="submit" class="secondary">{{if .Required}}Not required{{else}}Required{{end}} …</button></form>
 {{if .Required}}<form method="post" action="{{base}}/documents/{{.Id}}/enforce" class="inline"><button type="submit" class="danger">Enforce now …</button></form>{{end}}
 <form method="post" action="{{base}}/documents/{{.Id}}/retire" class="inline"><button type="submit" class="secondary">Retire …</button></form>{{end}}{{end}}</td></tr>{{end}}</tbody>
 </table></div>{{else}}<p>No documents yet.</p>{{end}}
 <h3>Publish a document</h3>
 <form method="post" action="{{base}}/documents" class="form">
 <label>Document (empty: a new one; the ID of a document: its next version, with the settings of the document) <input name="id" placeholder="doc_…"></label>
-<label>Type <select name="type" aria-describedby="type-help"><option value="terms">terms of use</option><option value="announcement">announcement</option><option value="guest">guest (required, with an end)</option><option value="privacy">privacy notice (Magrathea writes it)</option><option value="exit-notice">notice before the full tunnel (Magrathea writes it)</option></select></label>
-<p id="type-help" class="small dim">For the privacy notice and the notice before the full tunnel, Magrathea writes the text from the settings; your text (optional, at most 8 KiB) comes before it.</p>
+<label>Type <select name="type" aria-describedby="type-help"><option value="terms">terms of use</option><option value="announcement">announcement</option><option value="guest">guest (required, with an end)</option><option value="privacy">privacy notice (Magrathea writes it)</option><option value="exit-notice">notice before the full tunnel (Magrathea writes it)</option><option value="debug-grant">debug grant of a device (only owners; never required)</option><option value="carrier">carrier grant of a device (gateway or exit node)</option><option value="locked-settings">locked settings of a device</option><option value="role">attestation of a role (target role:&lt;role&gt;)</option><option value="access-review">access review (Magrathea writes the list)</option><option value="break-glass">reason of a break-glass approval</option><option value="device-approval">approval of a device (the approver types the code)</option><option value="backup-key">holders of the backup keys</option></select></label>
+<p id="type-help" class="small dim">For the privacy notice, the notice before the full tunnel, the grants and the access review, Magrathea writes the text from the settings; your text (optional, at most 8 KiB) comes before it. Refer to the documentation of the documents for each type.</p>
 <label>Title <input name="title" maxlength="120" required></label>
 <label>Text (plain text, at most 32 KiB) <textarea name="text" rows="10"></textarea></label>
 <label>Target <input name="target" value="network" aria-describedby="target-help"></label>
-<p id="target-help" class="small dim">network, or group:&lt;name&gt;</p>
+<p id="target-help" class="small dim">network, group:&lt;name&gt;, or role:&lt;role&gt; (the attestation of a role)</p>
 <label><input type="checkbox" name="required"> Required (a document can be required only when the device feature device/consent is enabled: Advanced)</label>
 <label>Grace period in days <input name="grace" inputmode="numeric" value="7"></label>
 <label>An acceptance ends after days (0: no end) <input name="valid" inputmode="numeric" value="0"></label>
 <label>An announcement is shown for days (0: no end) <input name="display" inputmode="numeric" value="0"></label>
+<fieldset><legend>The limits of a debug grant (empty: the default for a new grant, the current value for its next version)</legend>
+<label>The longest session of an admin (for example 2h; at most 24h) <input name="max_session" placeholder="2h"></label>
+<p>The scopes (none: state and network for a new grant):
+<label class="inline"><input type="checkbox" name="scope" value="state"> state</label>
+<label class="inline"><input type="checkbox" name="scope" value="network"> network</label>
+<label class="inline"><input type="checkbox" name="scope" value="logs"> logs</label>
+<label class="inline"><input type="checkbox" name="scope" value="metrics"> metrics</label></p>
+<label>The queries of MCP sessions <select name="mcp"><option value="">no (the next version: as now)</option><option value="no">no</option><option value="yes">yes</option></select></label>
+<label>The pause after the user ended a session (for example 24h; 1h to 30 days) <input name="pause" placeholder="24h"></label>
+</fieldset>
 <div class="buttons"><button type="submit">Review</button></div>
 </form>
 </section>{{end}}
