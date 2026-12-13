@@ -51,6 +51,7 @@ This directory keeps ideas that we possibly examine at a later time. An idea is 
 | [IDEA-0045](0045-the-packet-loss-to-the-exit-node.md) | The packet loss to the exit node in the status and the tray (question 435) | New | ADR-0040, ADR-0002 |
 | [IDEA-0046](0046-hosted-server-nodes-for-other-organizations.md) | Hosted server nodes and a hosted edge for other organizations | Parked | ADR-0002, ADR-0024, ADR-0042, ADR-0052, ADR-0054 |
 | [IDEA-0047](0047-one-cluster-for-many-tenants.md) | One cluster for many tenants, with shared lighthouses | Parked (plan 01 blocks it: a non-goal) | ADR-0006, ADR-0014, ADR-0024, ADR-0027, ADR-0042, ADR-0052 |
+| [IDEA-0048](0048-a-macos-app-bundle.md) | A macOS app bundle with a signature of Apple | Parked (needs an account of Apple) | ADR-0011, ADR-0080, ADR-0081 |
 
 ## Rules (ADR-0031)
 

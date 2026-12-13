@@ -38,4 +38,5 @@ Questions 379 and 381 (the owner, 2026-12-05; the spike passed 2026-12-06):
 
 ## Related ideas
 
-None.
+- IDEA-0048 (a macOS app bundle with a signature of Apple): a bundle with a signature can use
+  `UNUserNotificationCenter` instead of `osascript`.

@@ -46,4 +46,5 @@ Question 407 (the owner, 2026-12-07):
 
 ## Related ideas
 
-None.
+- IDEA-0048 (a macOS app bundle with a signature of Apple): with a Developer ID, the device keys can go back
+  to the system keychain.
