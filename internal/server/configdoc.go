@@ -240,17 +240,34 @@ func (c *configService) Propose(ctx context.Context, req *connect.Request[apiv1.
 	if err != nil {
 		return nil, err
 	}
-	for _, id := range older {
-		if st, _, err := s.changeSetState(ctx, id); err == nil && st == apiv1.ChangeSetState_CHANGE_SET_STATE_REJECTED {
-			w := maps.Clone(actor)
-			w["reason"], w["replaced_by"] = "withdrawn: replaced by a newer proposal", cs.GetId()
-			s.audit(ctx, user, auditChangeRejected, id, w)
-		}
+	replaced, _ := s.replacedProposals(ctx, older)
+	for _, id := range replaced {
+		w := maps.Clone(actor)
+		w["reason"], w["replaced_by"] = "withdrawn: replaced by a newer proposal", cs.GetId()
+		s.audit(ctx, user, auditChangeRejected, id, w)
 	}
 	actor["operations"], actor["origin"], actor["document"] = len(cs.GetOperations()), cs.GetOrigin(),
 		hex.EncodeToString(cs.GetDocumentHash())
 	s.audit(ctx, user, auditChangeProposed, cs.GetId(), actor)
 	return connect.NewResponse(&apiv1.ProposeResponse{ChangeSetId: cs.GetId(), State: state, Revision: rev}), nil
+}
+
+// replacedProposals are the proposals of ids that a replace rejected: rejected, and without the rejection of an
+// approver (S-300: an approver who rejects one at the same time has the own audit record).
+func (s *Server) replacedProposals(ctx context.Context, ids []string) ([]string, error) {
+	var out []string
+	for _, id := range ids {
+		var n int
+		if err := s.cfg.State.QueryRowContext(ctx, `SELECT count(*) FROM change_sets c WHERE c.id = ? AND c.state = 'rejected'
+			AND NOT EXISTS (SELECT 1 FROM change_set_approvals a WHERE a.change_set_id = c.id AND a.decision = 'reject')`,
+			id).Scan(&n); err != nil {
+			return out, err
+		}
+		if n > 0 {
+			out = append(out, id)
+		}
+	}
+	return out, nil
 }
 
 // openDocumentProposals are the IDs of the open document proposals of the author (the proposals that

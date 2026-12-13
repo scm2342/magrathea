@@ -2175,8 +2175,10 @@ Alpine hooks has no test (D-05).
   before the creation is refused (the gate `check/fixes-0.44`). Tests: fsm.
   Done: `proposeChangeSet` refuses a negative `created_ms` or an expiry before it with the gate. Tests: fsm
   TestS299ExpiryOverflow (failed before the fix).
-- [ ] S-300 (low, P-ACC): the audit record of S-205 names the author as the actor of each proposal that is rejected
+- [x] S-300 (low, P-ACC): the audit record of S-205 names the author as the actor of each proposal that is rejected
   after the replace, also of a proposal that an approver rejected at the same time. Fix: only a proposal without a
   rejection of an approver gets the record. Tests: none that shows the race; the code path in admin.
+  Done: `replacedProposals` (rejected, and no rejection in `change_set_approvals`). Tests: server
+  TestReplacedProposals (failed before: no such check), admin TestProposerAPI.
 - [ ] S-301 (low, P-DOC): through the agent, `-no-browser` (or no display) starts the device grant or the edge, not
   the printed link of the help. Fix: the help and the documentation say it. Tests: none (docs).
