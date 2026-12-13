@@ -56,7 +56,8 @@ cleanup() {
   if grep -ls '^# Magrathea' /etc/resolver/* 2>/dev/null; then
     fail "a file of Magrathea stays in /etc/resolver"
   fi
-  if [ -e /Library/LaunchDaemons/org.magrathea.service.plist ] || [ -e /var/db/magrathea ] || [ -L /usr/local/bin/magrathea ]; then
+  if [ -e /Library/LaunchDaemons/org.magrathea.service.plist ] || [ -e /Library/LaunchAgents/org.magrathea.tray.plist ] ||
+    [ -e /var/db/magrathea ] || [ -L /usr/local/bin/magrathea ]; then
     fail "the installation stays after uninstall -purge"
   fi
   if has "[Excluded]" tmutil isexcluded /var/db/magrathea; then fail "the exclusion of Time Machine stays"; fi
@@ -94,6 +95,19 @@ fi
 
 # 2. The device: the launchd daemon, the join through the agent.
 if magrathea install >"$T/install.out" 2>&1; then pass "install"; else fail "install"; cat "$T/install.out"; exit 1; fi
+# The tray of all users: the LaunchAgent; with a user at the screen, the tray runs in the session of that user.
+if plutil -lint /Library/LaunchAgents/org.magrathea.tray.plist >/dev/null &&
+  grep -q '<string>/Library/Magrathea/bin/magrathea</string>' /Library/LaunchAgents/org.magrathea.tray.plist; then
+  pass "the LaunchAgent of the tray"
+else
+  fail "the LaunchAgent of the tray"; cat "$T/install.out"
+fi
+console=$(stat -f %u /dev/console)
+if [ "$console" != 0 ]; then
+  if wait_for 30 launchctl print "gui/$console/org.magrathea.tray"; then pass "the tray runs for the user at the screen"; else
+    fail "the tray does not run for the user at the screen"; cat "$T/install.out"
+  fi
+fi
 # Release 0.44: the state folder (plain key files, ADR-0081) is not in Time Machine.
 if has "[Excluded]" tmutil isexcluded /var/db/magrathea; then pass "the state folder is excluded from Time Machine"; else
   fail "the state folder is in Time Machine"; tmutil isexcluded /var/db/magrathea

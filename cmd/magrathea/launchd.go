@@ -184,18 +184,38 @@ func trayAgentPlist(program string, args []string) []byte {
 // removes a job some time after bootout (the supervisor stops the agent and Nebula first), and a bootstrap of a job that
 // is still loaded fails ("Bootstrap failed: 5"): wait until `launchctl print` does not find it, up to one minute.
 func restartDaemon(run func(name string, args ...string) ([]byte, error), sleep func(time.Duration)) error {
-	_, _ = run("launchctl", "bootout", "system/"+launchdLabel) // an error: it did not run
+	return restartJob(run, "system", launchdLabel, launchdPlist, sleep)
+}
+
+// restartJob stops the job label of the launchd domain, waits until launchd removed it, and loads plist.
+func restartJob(run func(name string, args ...string) ([]byte, error), domain, label, plist string,
+	sleep func(time.Duration)) error {
+	_, _ = run("launchctl", "bootout", domain+"/"+label) // an error: it did not run
 	for i := 0; ; i++ {
-		if _, err := run("launchctl", "print", "system/"+launchdLabel); err != nil {
+		if _, err := run("launchctl", "print", domain+"/"+label); err != nil {
 			break // not loaded
 		}
 		if i == 120 {
-			return fmt.Errorf("launchd did not remove the old job %s in one minute", launchdLabel)
+			return fmt.Errorf("launchd did not remove the old job %s in one minute", label)
 		}
 		sleep(500 * time.Millisecond)
 	}
-	_, err := run("launchctl", "bootstrap", "system", launchdPlist)
+	_, err := run("launchctl", "bootstrap", domain, plist)
 	return err
+}
+
+// trayAgentSystemPlist is the LaunchAgent of the tray for all users: `sudo magrathea install` writes it (as the
+// autostart file of the Linux packages); each user starts the tray at the login.
+const trayAgentSystemPlist = "/Library/LaunchAgents/" + trayAgentLabel + ".plist"
+
+// startTrayAgent starts the tray at once in the desktop session of the user uid at the screen (the console), from
+// trayAgentSystemPlist: without it, the tray comes only at the next login. A tray of an older agent with the same label
+// stops first. uid 0 (the login window) or less: no user at the screen, nothing starts.
+func startTrayAgent(run func(name string, args ...string) ([]byte, error), uid int, sleep func(time.Duration)) error {
+	if uid <= 0 {
+		return nil
+	}
+	return restartJob(run, "gui/"+strconv.Itoa(uid), trayAgentLabel, trayAgentSystemPlist, sleep)
 }
 
 // keychainState refuses a state whose device keys a build with the system keychain encrypted (ADR-0081: no keychain

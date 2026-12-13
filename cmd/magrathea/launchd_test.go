@@ -141,6 +141,31 @@ func TestRestartDaemon(t *testing.T) {
 	}
 }
 
+// TestStartTrayAgent (the field test of the Homebrew tap): `sudo magrathea install` starts the tray of the user at the
+// screen at once, from the LaunchAgent of all users; a tray that runs from an older agent stops first. Without a
+// user at the screen (the login window: root), nothing starts.
+func TestStartTrayAgent(t *testing.T) {
+	for _, f := range []*fakeLaunchd{{loaded: true, lingers: 2}, {loaded: false}} {
+		if err := startTrayAgent(f.run, 501, func(time.Duration) {}); err != nil {
+			t.Fatalf("startTrayAgent: %v (the calls: %q)", err, f.calls)
+		}
+		if !f.loaded {
+			t.Errorf("the tray is not loaded (the calls: %q)", f.calls)
+		}
+		want := "launchctl bootstrap gui/501 /Library/LaunchAgents/org.magrathea.tray.plist"
+		if last := f.calls[len(f.calls)-1]; last != want {
+			t.Errorf("the last call %q, want %q", last, want)
+		}
+		if f.calls[0] != "launchctl bootout gui/501/org.magrathea.tray" {
+			t.Errorf("the first call %q: not the bootout of the old tray", f.calls[0])
+		}
+	}
+	none := &fakeLaunchd{}
+	if err := startTrayAgent(none.run, 0, func(time.Duration) {}); err != nil || len(none.calls) != 0 {
+		t.Errorf("the login window: %v, the calls %q", err, none.calls)
+	}
+}
+
 // TestKeychainState (ADR-0081): a state whose keys a build with the keychain encrypted gets a clear error; a state
 // without the file or with the protection none starts.
 func TestKeychainState(t *testing.T) {

@@ -146,6 +146,14 @@ func installMain(fs *flag.FlagSet, x cmdIO) func() int {
 			return fail(err)
 		}
 		fmt.Fprintf(stdout, "installed: %s runs %s service (the log: %s)\n", launchdLabel, target, darwinLog)
+		// The tray of each user at the login, and at once for the user at the screen.
+		if err := generation.WriteFileAtomic(trayAgentSystemPlist, trayAgentPlist(target, nil), 0o644); err != nil {
+			fmt.Fprintf(stderr, "warning: no tray at the login: %v\n", err)
+		} else if err := startTrayAgent(darwinRun, consoleUID(), time.Sleep); err != nil {
+			fmt.Fprintf(stderr, "warning: the tray starts at the next login: %v\n", err)
+		} else {
+			fmt.Fprintln(stdout, "the tray starts at the login of each user (the icon in the menu bar)")
+		}
 		if withHooks {
 			fmt.Fprintf(stdout, "the local hooks are on: the files of %s (sudo magrathea install -hooks=false turns "+
 				"them off)\n", hooks.DefaultDir)
@@ -174,10 +182,14 @@ func uninstallMain(fs *flag.FlagSet, x cmdIO) func() int {
 			return fail(errors.New("root is necessary: sudo magrathea uninstall"))
 		}
 		_, _ = darwinRun("launchctl", "bootout", "system/"+launchdLabel)
+		if uid := consoleUID(); uid > 0 {
+			_, _ = darwinRun("launchctl", "bootout", fmt.Sprintf("gui/%d/%s", uid, trayAgentLabel))
+		}
 		if unlinkCommand(darwinCommandLink, filepath.Join(*binDir, "magrathea")) {
 			fmt.Fprintln(stdout, "removed "+darwinCommandLink)
 		}
-		for _, f := range []string{launchdPlist, darwinRotation, darwinPaths, filepath.Join(*binDir, "magrathea")} {
+		for _, f := range []string{launchdPlist, trayAgentSystemPlist, darwinRotation, darwinPaths,
+			filepath.Join(*binDir, "magrathea")} {
 			removeFile(stdout, f)
 		}
 		// Nebula removes its resolver files when it stops; this is for a stop without its cleanup (a crash).
@@ -207,6 +219,19 @@ func uninstallMain(fs *flag.FlagSet, x cmdIO) func() int {
 		}
 		return 0
 	}
+}
+
+// consoleUID is the user at the screen: the owner of /dev/console (root at the login window); -1 when it is unknown.
+func consoleUID() int {
+	fi, err := os.Stat("/dev/console")
+	if err != nil {
+		return -1
+	}
+	st, ok := fi.Sys().(*syscall.Stat_t)
+	if !ok {
+		return -1
+	}
+	return int(st.Uid)
 }
 
 // ownedByRoot reports whether the file belongs to root.

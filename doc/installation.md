@@ -311,7 +311,9 @@ magrathea join <join file | MGJ1 text | join link>   # as an administrator of th
 - `sudo magrathea install` copies the binary to `/Library/Magrathea/bin` (a folder that only root can change; the
   link `/usr/local/bin/magrathea` and the file `/etc/paths.d/magrathea` put it into the `PATH` of new shells; a
   `magrathea` of another program in `/usr/local/bin`, for example of Homebrew on an Intel Mac, stays), makes the
-  system user `_magrathea`, and starts the launchd daemon `org.magrathea.service` (`/Library/LaunchDaemons`). The
+  system user `_magrathea`, writes the LaunchAgent of the tray for all users
+  (`/Library/LaunchAgents/org.magrathea.tray.plist`; it starts the tray at once for the user at the screen), and
+  starts the launchd daemon `org.magrathea.service` (`/Library/LaunchDaemons`). The
   daemon runs `magrathea service`: a supervisor that runs as root for the whole time. It starts the agent as the user
   `_magrathea` and Nebula **as root**: macOS gives the `utun` device and its routes only to root, and it has no
   capability as `CAP_NET_ADMIN`. The log is `/var/log/magrathea.log` (mode 0640, the group `admin`): the service
@@ -342,8 +344,10 @@ magrathea join <join file | MGJ1 text | join link>   # as an administrator of th
   [Routing](admin/routing.md#exit-nodes)). A Mac can not be a subnet gateway or an exit node.
 - The [local hooks](admin/hooks.md) of the host admin (off by default): `sudo magrathea install -hooks`; the service
   then runs the files of `/etc/magrathea/hooks.d` as root at the events of the agent. Not tested on a Mac.
-- The tray is an icon in the menu bar: `magrathea tray` in the session of your user, and
-  `magrathea tray -install-autostart` starts it at each login (a LaunchAgent in `~/Library/LaunchAgents`). Its
+- The tray is an icon in the menu bar. After `sudo magrathea install`, it starts at the login of each user (and at
+  once for the user at the screen); a user stops this with `launchctl disable gui/$(id -u)/org.magrathea.tray`.
+  Without the installation: `magrathea tray` in the session of your user, and `magrathea tray -install-autostart`
+  starts it at each login (a LaunchAgent in `~/Library/LaunchAgents`). Its
   notifications come from "Script Editor" (`osascript`); a click on a notification does not open a page. `magrathea
   gui` opens the web GUI in the browser; the CLI and the TUI operate as on Linux. No NetworkManager plugin.
 - Homebrew: the tap `scm2342/magrathea` has the formula of the newest release (the tarball of your architecture with
@@ -542,7 +546,7 @@ its state database at the start. Upgrade the server nodes first, one after the o
 | systemd installation | `sudo magrathea uninstall [-server]` | the units, the rules of the host of Magrathea, the commands, the users file and the binary go; the state and the users stay |
 | | `sudo magrathea uninstall -purge [-server]` | also the state and the users; on a server node, it asks for the name of the network, because the state is the network |
 | `magrathea up` | `magrathea down -purge` | `up` stops, and the state in `~/.local/state/magrathea` goes (after a question; `-yes`: none) |
-| macOS | `sudo magrathea uninstall` | the daemon stops; the plist, the binary in `/Library/Magrathea/bin`, the link `/usr/local/bin/magrathea`, `/etc/paths.d/magrathea`, `/etc/newsyslog.d/magrathea.conf` (of an older release) and the files of the overlay DNS go; the state, the log and the user `_magrathea` stay |
+| macOS | `sudo magrathea uninstall` | the daemon and the tray of the user at the screen stop; the plists of the daemon and of the tray, the binary in `/Library/Magrathea/bin`, the link `/usr/local/bin/magrathea`, `/etc/paths.d/magrathea`, `/etc/newsyslog.d/magrathea.conf` (of an older release) and the files of the overlay DNS go; the state, the log and the user `_magrathea` stay |
 | | `sudo magrathea uninstall -purge` | also the state (`/var/db/magrathea`), the log (`/var/log/magrathea.log` and its old files) and the user `_magrathea` |
 
 Before you remove the state of a device, the device leaves its network (`magrathea forget`), or an admin revokes it:

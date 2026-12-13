@@ -530,7 +530,8 @@ and "Quit the tray".
   again. It also covers "Reconnect all tunnels", and a click on a notification that opens the web GUI. Not tested:
   the real trays of the desktops.
 
-On macOS, the icon is in the menu bar. `-install-autostart` writes a LaunchAgent
+On macOS, the icon is in the menu bar. `sudo magrathea install` starts the tray for all users
+(`/Library/LaunchAgents/org.magrathea.tray.plist`). `-install-autostart` writes a LaunchAgent for one user
 (`~/Library/LaunchAgents/org.magrathea.tray.plist`) instead of the autostart entry. The item "Exit node" is not in
 the menu when the network offers no exit node to the Mac. The notifications of macOS come from "Script Editor", and
 a click on one does not open a page. There is no profile of NetworkManager on macOS.

@@ -5,6 +5,13 @@ of the security reviews and their fixes are in [plan 30](plans/30-security-fixes
 [plan 05](plans/05-roadmap.md). There is no promise of compatibility before release 1.0. Each release migrates the
 state of the server nodes automatically; an older binary refuses a newer state.
 
+## Unreleased
+
+- macOS: `sudo magrathea install` writes the LaunchAgent of the tray for all users
+  (`/Library/LaunchAgents/org.magrathea.tray.plist`) and starts the tray at once for the user at the screen; before,
+  the tray came only with `magrathea tray -install-autostart` and the next login. `sudo magrathea uninstall` stops it
+  and removes the file.
+
 ## 0.44.0
 
 Two gaps of macOS as a device (the join through an IdP or an access request, the local hooks), the backlog of plan 30
