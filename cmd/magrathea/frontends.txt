@@ -268,8 +268,8 @@ admin rollout continue	Changes: Continue the rollout	Commands (:)	propose_rollou
 admin rollout status	Changes: Rollout	Commands (:)	get_rollout
 
 # Admin: profiles
-admin profile idle	Profiles: the limits form	Commands (:)	propose_profile_idle
-admin profile put	Profiles	Commands (:)	propose_profile_put
+admin profile idle	Profiles and tokens: the limits form	Commands (:)	propose_profile_idle
+admin profile put	Profiles and tokens	Commands (:)	propose_profile_put
 
 # Admin: proposers
 admin proposer create	Configuration: Proposers	Commands (:)	no: a secret (plan 22)
