@@ -74,6 +74,10 @@ func trayMain(fs *flag.FlagSet, x cmdIO) func() int {
 			default:
 				fmt.Fprintf(stdout, "No autostart entry of the tray (%s).\n", path)
 			}
+			exists := func(p string) bool { _, err := os.Stat(p); return err == nil }
+			if h := autostartHint(goruntime.GOOS, os.Getuid(), exists); h != "" {
+				fmt.Fprintln(stdout, h)
+			}
 			return 0
 		}
 		if *autostart {
@@ -415,6 +419,24 @@ func autostartPath() (string, error) {
 		return "", err
 	}
 	return filepath.Join(dir, "autostart", "magrathea-tray.desktop"), nil
+}
+
+// autostartHint tells how a user stops the tray of all users (the entry of the installation or of the package) for the
+// own session; -remove-autostart removes only the entry of the user. Empty: no entry for all users.
+func autostartHint(goos string, uid int, exists func(string) bool) string {
+	if goos == "darwin" {
+		if !exists(trayAgentSystemPlist) {
+			return ""
+		}
+		return fmt.Sprintf("The installation starts the tray for all users (%s); to stop it for your user: "+
+			"launchctl disable gui/%d/%s", trayAgentSystemPlist, uid, trayAgentLabel)
+	}
+	const all = "/etc/xdg/autostart/magrathea-tray.desktop"
+	if !exists(all) {
+		return ""
+	}
+	return "The package starts the tray for all users (" + all + "); to stop it for your user: a file " +
+		"~/.config/autostart/magrathea-tray.desktop with the line Hidden=true"
 }
 
 // removeAutostart removes the autostart entry; removed is false when there was none.

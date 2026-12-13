@@ -451,7 +451,9 @@ On a host that did not join yet, the menu has only "Join a network…" (the page
 when that is the same program. Thus the entry of a Nix profile stays valid after an update. The Linux package
 `magrathea` starts the tray for each desktop user
 ([the installation](installation.md#the-desktop-the-package-magrathea)). The entry of `-install-autostart` has the
-same name, and it replaces the entry of the package for your user.
+same name, and it replaces the entry of the package for your user. `-remove-autostart` removes only your own entry;
+when the package (or `sudo magrathea install` on macOS) starts the tray for all users, it says how you stop that
+entry for your user.
 
 Sometimes the agent refuses your user (polkit: for example, a remote session). Then the icon is grey and there are no
 notifications. The menu has only "This user may not use Magrathea on this computer: ask the admin of this computer"

@@ -7,6 +7,8 @@ state of the server nodes automatically; an older binary refuses a newer state.
 
 ## Unreleased
 
+- `magrathea tray -remove-autostart` says how a user stops the tray of all users (the Linux package, `sudo magrathea
+  install` on macOS) for the own session: it removes only the entry of the user.
 - The tray: after a join, "Log in" and the other items could open the GUI of the time before the join, which has only
   the page "Join a network" ("404 page not found"). Each item of the tray now checks the state of the device and
   starts the right GUI (also after "Forget network").

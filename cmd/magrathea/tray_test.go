@@ -87,3 +87,21 @@ func TestTrayGUIAfterJoin(t *testing.T) {
 		t.Fatalf("after Forget network: the same GUI %v, %d stopped", forgot == joined, stopped)
 	}
 }
+
+// TestAutostartHint (the field test on a Mac): -remove-autostart removes only the entry of the user. When the
+// installation starts the tray for all users, it says how the user stops it for the own session.
+func TestAutostartHint(t *testing.T) {
+	yes := func(string) bool { return true }
+	no := func(string) bool { return false }
+	if h := autostartHint("darwin", 501, yes); !strings.Contains(h, "/Library/LaunchAgents/org.magrathea.tray.plist") ||
+		!strings.Contains(h, "launchctl disable gui/501/org.magrathea.tray") {
+		t.Errorf("macOS: %q", h)
+	}
+	if h := autostartHint("linux", 1000, yes); !strings.Contains(h, "/etc/xdg/autostart/magrathea-tray.desktop") ||
+		!strings.Contains(h, "Hidden=true") {
+		t.Errorf("Linux: %q", h)
+	}
+	if h := autostartHint("linux", 1000, no); h != "" {
+		t.Errorf("no entry for all users: %q", h)
+	}
+}
