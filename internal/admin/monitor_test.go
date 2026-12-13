@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"connectrpc.com/connect"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
@@ -76,6 +77,43 @@ func TestMonitor(t *testing.T) {
 		if d.GetOwner() != "mona" {
 			t.Errorf("the monitor role reads the device %s of %s", d.GetName(), d.GetOwner())
 		}
+	}
+	// A-04 (SR-2026-12-13): the role monitor reads no other state of the network through the API.
+	for name, read := range map[string]func() error{
+		"users":           func() error { _, err := mon.Users(ctx); return err },
+		"groups":          func() error { _, err := mon.Groups(ctx); return err },
+		"policy":          func() error { _, err := mon.Policy(ctx); return err },
+		"routes":          func() error { _, err := mon.Routes(ctx); return err },
+		"exit nodes":      func() error { _, err := mon.ExitNodes(ctx); return err },
+		"dns":             func() error { _, _, err := mon.DNSRecords(ctx); return err },
+		"profiles":        func() error { _, err := mon.Profiles(ctx); return err },
+		"revisions":       func() error { _, err := mon.Revisions(ctx, 10); return err },
+		"audit":           func() error { _, err := mon.AuditEvents(ctx, time.Now().Add(-time.Hour)); return err },
+		"webhook":         func() error { _, err := mon.Webhook(ctx); return err },
+		"idps":            func() error { _, err := mon.ListIdps(ctx); return err },
+		"edges":           func() error { _, err := mon.Edges(ctx); return err },
+		"proposers":       func() error { _, err := mon.Proposers(ctx); return err },
+		"access requests": func() error { _, err := mon.AccessRequests(ctx); return err },
+		"rollout":         func() error { _, err := mon.Rollout(ctx); return err },
+		"backups":         func() error { _, err := mon.BackupStatus(ctx); return err },
+		"debug sessions":  func() error { _, err := mon.DebugSessions(ctx); return err },
+	} {
+		if err := read(); connect.CodeOf(err) != connect.CodePermissionDenied {
+			t.Errorf("the monitor role reads the %s: %v", name, err)
+		}
+	}
+	// The hosts (with the server nodes) and the live paths: as Devices, only those of the own devices.
+	hs, err := mon.Hosts(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, h := range hs {
+		if h.GetOwner() != "mona" {
+			t.Errorf("the monitor role reads the host %s of %q", h.GetName(), h.GetOwner())
+		}
+	}
+	if ps, err := mon.Paths(ctx); err != nil || len(ps.GetPaths()) != 0 {
+		t.Errorf("the monitor role reads the paths of other devices: %v %v", ps, err)
 	}
 	plain, _ := invite(t, alice, "pat")
 	if _, err := plain.NodeMetrics(ctx, id); connect.CodeOf(err) != connect.CodePermissionDenied {
