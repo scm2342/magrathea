@@ -1628,3 +1628,15 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      commit (two releases of a day differ, apt refuses an older one after a newer one); `doc/installation.md` says
      that the repositories do not prove the newest release; plan 39 has the row. Again when a second person can sign.
      **Decision by the agent (auto mode, SR-2026-12-12):** the recommendation.
+447. ~~The changes that MCP does not propose~~ (55 §3, 22, 11): MCP missed about 56 proposals of the CLI.
+     **Decision (2026-12-13, the owner):** MCP proposes each change of the CLI, except the guard rails of MCP itself
+     and the commands of the offline root (the list of plan 55 §3: the authentication, the approval requirements, the
+     roles, the identity rules and role-device, the trust of the nodes and the root, `token create -replace`,
+     `device revoke -local`); the rules of plans 22, 11, 43, 44 and 47 stay. The recommendation of the agent.
+448. ~~The TUI for all functions~~ (55 §4, 20): **Decision (2026-12-13, the owner):** all functions of the CLI in the
+     TUI too, except a passkey and the offline root (not possible in a terminal): generic screens for each admin area,
+     with forms from one description of the operations that the CLI and the TUI share, and key screens by hand for the
+     documents, the debug mode, the network configuration, the monitor and the settings of this device. The
+     recommendation of the agent.
+449. ~~The release of the parity~~ (55 §9, 05): the recommendation was 0.43 for the bug and the web GUI, 0.44 for MCP
+     and 0.45 for the TUI. **Decision (2026-12-13, the owner):** all of plan 55 in release 0.43.

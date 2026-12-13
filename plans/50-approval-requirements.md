@@ -73,7 +73,8 @@ A requirement has these parts. Each part has an order from weak to strong.
 
 - The review of each change set shows the requirement of its class (as today "needs: a second owner").
 - `magrathea admin approvals show|set`, the web GUI (Settings → Approvals), the TUI (view Settings) and MCP
-  (`approvals_status`, read-only; MCP proposes changes as for other settings).
+  (`approvals_status`, read-only; MCP does not propose a change of the approval requirements: plan 55 §3,
+  question 447).
 - The documentation: `doc/admin/changes.md` (the table) and a runbook "A lowering of the approvals waits".
 
 ## 7. The state and the gate

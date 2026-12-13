@@ -506,6 +506,10 @@ Not public yet, for friends and other early users, but set up as a public projec
   Done: SR-2026-12-12 (S-261 to S-279, questions 445 and 446): all fixed in 0.42 except S-273 (the backlog of plan
   30); 0.42 is a security release (S-261, high; the gate `check/fixes-0.42`). Open: the actions of the owner (plan 48
   §6), the release, then the installation test from the public channels.
+  Released: v0.42.0 and the patch release v0.42.1 (Go 1.27.5 and three Go modules, 2026-12-13; the branch
+  `release-0.42`). The repository is public.
+- Release 0.43 (the owner, 2026-12-13, questions 447 to 449): the parity of the frontends, plan 55: each function
+  in the CLI, the web GUI, the TUI and MCP; the bug of the device approval in the TUI and MCP first.
 
 ## Designed, without a release (2026-12-04)
 The owner promoted IDEA-0034 to IDEA-0038 to designs (questions 317 to 328). A release decision places them later.
