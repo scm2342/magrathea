@@ -1584,6 +1584,8 @@ minor release (§6). Decision by the agent (auto mode, SR-2026-12-09), question 
   audit record. Fix: backlog (the replace in the signed change set needs a new field); an audit event for the
   withdrawal. Decision (auto mode): the backlog; the field in the signed change set changes a wire format of the
   author, and an audit record of a node does not prove more than the state (the proposal is `rejected`).
+  Done in part (0.44): the server writes the audit record `change_set.rejected` (with `replaced_by`) for each proposal
+  that a replace withdraws; the signature of `replace` stays in the backlog. Tests: admin TestProposerAPI.
 - [x] S-206 (low, P-AUTHZ, A6): the rejection of a document proposal that is medium or high only by the deletion rule
   needs no step-up. Fix: the risk of the rejection uses the stored review. Tests: fsm. Done (in the fix): no effect;
   each operation that the deletion rule counts is medium by itself, so a rejection of medium needs the step-up

@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"encoding/hex"
 	"errors"
+	"maps"
 
 	"connectrpc.com/connect"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
@@ -219,6 +220,14 @@ func (c *configService) Propose(ctx context.Context, req *connect.Request[apiv1.
 	if err != nil {
 		return nil, err
 	}
+	var older []string // S-205: the open document proposals that replace withdraws, for their audit records
+	if req.Msg.GetReplace() {
+		ids, err := s.openDocumentProposals(ctx, user)
+		if err != nil {
+			return nil, err
+		}
+		older = ids
+	}
 	if err := s.apply(ctx, entry); err != nil {
 		if connect.CodeOf(err) == connect.CodeFailedPrecondition {
 			actor["reason"] = errText(err)
@@ -231,10 +240,37 @@ func (c *configService) Propose(ctx context.Context, req *connect.Request[apiv1.
 	if err != nil {
 		return nil, err
 	}
+	for _, id := range older {
+		if st, _, err := s.changeSetState(ctx, id); err == nil && st == apiv1.ChangeSetState_CHANGE_SET_STATE_REJECTED {
+			w := maps.Clone(actor)
+			w["reason"], w["replaced_by"] = "withdrawn: replaced by a newer proposal", cs.GetId()
+			s.audit(ctx, user, auditChangeRejected, id, w)
+		}
+	}
 	actor["operations"], actor["origin"], actor["document"] = len(cs.GetOperations()), cs.GetOrigin(),
 		hex.EncodeToString(cs.GetDocumentHash())
 	s.audit(ctx, user, auditChangeProposed, cs.GetId(), actor)
 	return connect.NewResponse(&apiv1.ProposeResponse{ChangeSetId: cs.GetId(), State: state, Revision: rev}), nil
+}
+
+// openDocumentProposals are the IDs of the open document proposals of the author (the proposals that
+// ProposeChangeSet.replace withdraws).
+func (s *Server) openDocumentProposals(ctx context.Context, user string) ([]string, error) {
+	rows, err := s.cfg.State.QueryContext(ctx, `SELECT id FROM change_sets WHERE (author_user_id = ?1 OR proposer_id = ?1)
+		AND state = 'proposed' AND document IS NOT NULL`, user)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		out = append(out, id)
+	}
+	return out, rows.Err()
 }
 
 // openDocumentProposal is an open proposal of the author with the document hash of cs on its base revision.

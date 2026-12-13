@@ -131,6 +131,41 @@ func TestProposerAPI(t *testing.T) {
 		t.Errorf("after the withdrawal: %v", st)
 	}
 
+	// S-205: a proposal with replace withdraws the older open proposal of the proposer, with an audit record.
+	r3, err := ci.ProposeDocument(ctx, plan2, "config: ci-3", false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc4 := strings.Replace(doc, "the databases", "the database hosts", 1)
+	plan4, err := ci.PlanDocument(ctx, []byte(doc4))
+	if err != nil {
+		t.Fatal(err)
+	}
+	r4, err := ci.ProposeDocument(ctx, plan4, "config: ci-4", true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if st, _ := ci.ProposalState(ctx, r3.GetChangeSetId()); st.GetState() != apiv1.ChangeSetState_CHANGE_SET_STATE_REJECTED {
+		t.Errorf("the replaced proposal: %v", st)
+	}
+	withdrawn := false
+	for i := 0; i < 100 && !withdrawn; i++ {
+		events, err := alice.AuditEvents(ctx, time.Now().Add(-time.Hour))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, e := range events {
+			withdrawn = withdrawn || e.GetAction() == "change_set.rejected" && e.GetTarget() == r3.GetChangeSetId() &&
+				strings.Contains(e.GetDetailsJson(), r4.GetChangeSetId())
+		}
+		if !withdrawn {
+			time.Sleep(50 * time.Millisecond)
+		}
+	}
+	if !withdrawn {
+		t.Error("no audit record of the replaced proposal")
+	}
+
 	// The revocation: refused from then on.
 	if _, err := alice.Submit(ctx, Op(&raftv1.RevokeProposer{ProposerId: id})); err != nil {
 		t.Fatal(err)

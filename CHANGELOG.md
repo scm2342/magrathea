@@ -16,6 +16,8 @@ state of the server nodes automatically; an older binary refuses a newer state.
   plain files there).
 - S-273: a confirmation of an access review counts for one period; before, a confirmation in the grace period counted
   also for the next period. The gate `check/fixes-0.44` (all server nodes with 0.44).
+- S-205: `config propose -replace` writes an audit record (`change_set.rejected`, with `replaced_by`) for each older
+  proposal that it withdraws.
 
 ## 0.43.0
 
