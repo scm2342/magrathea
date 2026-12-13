@@ -162,8 +162,29 @@ func (s *Server) idpPut(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	// The limits (idp put -refresh-interval …; plan 55 §6): merged with the current settings of the IdP.
+	limits := map[string]string{}
+	for _, l := range admin.IdpSettingFields {
+		limits[l.Name] = f(l.Name)
+	}
 	var op *raftv1.PutIdp
-	err := s.do(r, func(ctx context.Context) (err error) { op, err = s.b.PutIdpOp(ctx, spec); return err })
+	err := s.do(r, func(ctx context.Context) (err error) {
+		var old *raftv1.IdpSettings
+		list, err := s.b.ListIdps(ctx)
+		if err != nil {
+			return err
+		}
+		for _, i := range list {
+			if i.GetName() == spec.Name {
+				old = i.GetSettings()
+			}
+		}
+		if spec.Settings, err = admin.IdpSettingsWith(old, limits, ""); err != nil {
+			return err
+		}
+		op, err = s.b.PutIdpOp(ctx, spec)
+		return err
+	})
 	if err == nil && op.GetIssuer() == "" {
 		err = fmt.Errorf("a new IdP needs the issuer")
 	}

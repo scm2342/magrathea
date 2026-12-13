@@ -88,6 +88,7 @@ client browser. This device seals the secrets to the credential key. Users: "Set
 {{range .Idps}}<tr><td>{{.Name}}</td><td>{{.Issuer}}{{if .InsecureHttp}} <span class="warn">(plain HTTP: only for tests)</span>{{end}}</td>
 <td>{{range .Clients}}{{.Kind}}: {{.ClientId}} ({{.Auth}}) {{end}}</td><td>{{.Coupling}}</td><td>{{.Users}}</td>
 <td class="actions"><details><summary>Actions<span class="sr"> for {{.Name}}</span></summary><div class="panel">
+<pre class="wrap small">{{idpText .}}</pre>
 <form method="post" action="{{base}}/advanced/idps/{{.Id}}/descriptor" class="inline"><label>Valid for (at most 3 years) <input name="valid" value="365d" size="6"></label><button type="submit">Join descriptor (a file without a token)</button></form>
 <form method="post" action="{{base}}/advanced/idps/{{.Id}}/remove"><button type="submit" class="danger">Remove (only without users) …</button></form>
 </div></details></td></tr>{{end}}
@@ -108,6 +109,9 @@ client browser. This device seals the secrets to the credential key. Users: "Set
   <label>Client ID web (the edge) <input name="web"></label>
   <label>Secret web <input type="password" name="websecret" autocomplete="off"></label>
   <label><input type="checkbox" name="insecure" value="on"> Plain HTTP to the issuer (only for tests)</label>
+  <fieldset><legend>The limits (empty: the same, or the default for a new IdP)</legend>
+  {{range idpLimits}}<label>{{.Name}}: {{.Usage}} <input name="{{.Name}}" size="8"></label>{{end}}
+  </fieldset>
   <button type="submit">Review</button>
 </form></details>
 <details class="sub"{{if .OpenGroups}} open{{end}}><summary>Groups of the IdP</summary>

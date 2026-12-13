@@ -214,7 +214,7 @@ admin idp local-credentials	Advanced: IdPs	gap	gap
 admin idp membership approve	Advanced: IdP groups	gap	gap
 admin idp membership reject	Advanced: IdP groups	gap	gap
 admin idp memberships	Advanced: IdP groups	gap	list_idp_groups
-admin idp put	partial: -refresh-interval -browser-max-age -auth-max-age -unreachable-grace -unreachable-resume -mass-refusal-percent -mass-refusal-min -logout-effect -max-idp-groups -scim-mass-percent -scim-mass-min -scim-mass-window	gap	gap
+admin idp put	Advanced: Identity providers, Add or change an identity provider (also the limits)	gap	gap
 admin idp remove	Advanced: IdPs	gap	gap
 admin idp role-device	Advanced: IdPs	gap	no: guard rail of MCP (plan 55 §3)
 admin idp rules set	Advanced: Identity rules	gap	no: guard rail of MCP (plan 55 §3)
@@ -224,7 +224,7 @@ admin idp scim-held	Advanced: SCIM	gap	get_scim_state
 admin idp scim-hold approve	Advanced: SCIM	gap	gap
 admin idp scim-hold reject	Advanced: SCIM	gap	gap
 admin idp scim-token	Advanced: SCIM	gap	partial: -remove (a new token is a secret, plan 22)
-admin idp show	partial: the limits of liveness and SCIM are not shown	gap	list_idps
+admin idp show	Advanced: Identity providers, Actions	gap	list_idps
 
 # Admin: invitations and tokens
 admin invite	Invitations: Make the invitation, Valid for	partial: -idp -valid (key i)	gap

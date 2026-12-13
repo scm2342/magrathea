@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 )
 
 // TestOidcLoginGUI (release 0.21, plan 32 §11.1): the login page links each IdP; the begin sends the browser to the
@@ -249,4 +250,38 @@ func TestS268CallbackWithoutBase(t *testing.T) {
 	check("no pending login", get("/oidc/callback"))
 	e.req("GET", "/login/oidc?idp=corp&next=/policy", nil, nil)
 	check("a wrong state", get("/oidc/callback?state=evil&code=x"))
+}
+
+// TestIdpLimits (plan 55 §6): the limits of an IdP (idp put -refresh-interval … -scim-mass-window) in the form,
+// merged with the current settings; the page shows them (idp show).
+func TestIdpLimits(t *testing.T) {
+	e := newEnv(t)
+	e.login()
+	e.f.session = true
+	e.f.idps = []*apiv1.Idp{{Id: "idp_1", Name: "corp", Issuer: "https://idp.example.com", Settings: &raftv1.IdpSettings{
+		RefreshIntervalMs: 3600_000, BrowserMaxAgeMs: 30 * 86400_000, UnreachableGraceMs: 86400_000, UnreachableResume: "auto",
+		MassRefusalPercent: 20, MassRefusalMin: 5, LogoutEffect: "sessions", MaxIdpGroups: 16, ScimMassPercent: 10,
+		ScimMassMin: 20, ScimMassWindowMs: 3600_000}}}
+	body := e.req("GET", "/advanced", nil, nil).Body.String()
+	for _, want := range []string{`name="refresh-interval"`, `name="scim-mass-window"`, `name="logout-effect"`,
+		"refresh every 1h0m0s", "SCIM brake"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the page has no %q", want)
+		}
+	}
+	e.apply(e.req("POST", "/advanced/idps", url.Values{"name": {"corp"}, "issuer": {"https://idp.example.com"}, "refresh-interval": {"30m"},
+		"browser-max-age": {"off"}, "scim-mass-min": {"50"}, "logout-effect": {"devices"}}, nil))
+	st := e.f.lastOp().GetPutIdp().GetSettings()
+	if st.GetRefreshIntervalMs() != 1800_000 || st.GetBrowserMaxAgeMs() != -1 || st.GetScimMassMin() != 50 ||
+		st.GetLogoutEffect() != "devices" || st.GetMassRefusalPercent() != 20 || st.GetScimMassWindowMs() != 3600_000 {
+		t.Fatalf("the settings: %v", st)
+	}
+	e.apply(e.req("POST", "/advanced/idps", url.Values{"name": {"corp"}, "issuer": {"https://idp.example.com"}}, nil))
+	if st := e.f.lastOp().GetPutIdp().GetSettings(); st != nil {
+		t.Fatalf("no limit given, the settings stay: %v", st)
+	}
+	if w := e.req("POST", "/advanced/idps", url.Values{"name": {"corp"}, "mass-refusal-min": {"many"}}, nil); strings.HasPrefix(w.Header().Get("Location"), "/review/") ||
+		!strings.Contains(w.Header().Get("Location"), "a+number") {
+		t.Fatalf("a wrong number: %s", w.Header().Get("Location"))
+	}
 }

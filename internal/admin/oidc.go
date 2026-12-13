@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -17,6 +18,7 @@ import (
 	"github.com/scm2342/magrathea/internal/credential"
 	"github.com/scm2342/magrathea/internal/ids"
 	"github.com/scm2342/magrathea/internal/oidcflow"
+	"google.golang.org/protobuf/proto"
 )
 
 // OidcCallbackPath is the path of the loopback redirect (plan 32 §3).
@@ -297,6 +299,8 @@ func IdpText(i *apiv1.Idp) string {
 			ms(st.GetRefreshIntervalMs(), ""), ms(st.GetBrowserMaxAgeMs(), "off"), ms(st.GetAuthMaxAgeMs(), "off"),
 			ms(st.GetUnreachableGraceMs(), "unlimited"), st.GetUnreachableResume(), st.GetMassRefusalPercent(),
 			st.GetMassRefusalMin(), st.GetLogoutEffect(), st.GetMaxIdpGroups())
+		fmt.Fprintf(&b, "SCIM brake:  more deactivations than %d%% of the users (at least %d) in %s are held for a human\n",
+			st.GetScimMassPercent(), st.GetScimMassMin(), ms(st.GetScimMassWindowMs(), ""))
 	}
 	fmt.Fprintf(&b, "redirect URI of the client browser (any port, RFC 8252): %s\n", LoopbackRedirect)
 	b.WriteString("  (Keycloak: http://127.0.0.1/*; the device grant needs no redirect URI)\n")
@@ -408,4 +412,91 @@ func (c *Client) RemoveLocalCredentialsOp(ctx context.Context, login string) (*r
 		return nil, err
 	}
 	return &raftv1.RemoveLocalCredentials{UserId: user}, nil
+}
+
+// IdpSettingField is a limit of an IdP (admin idp put, the web GUI; plan 32 §2.9, §13.1).
+type IdpSettingField struct{ Name, Usage string }
+
+// IdpSettingFields are the limits of an IdP: the flags of admin idp put and the fields of the form of the web GUI.
+var IdpSettingFields = []IdpSettingField{
+	{"refresh-interval", "the refresh of the refresh token of each user (default 1h, at least 5m)"},
+	{"browser-max-age", "a browser login of each user at least this often (default 720h; off: none)"},
+	{"auth-max-age", "the maximum age of auth_time (default off)"},
+	{"unreachable-grace", "the users lapse after the IdP did not answer for this time (default 24h; or unlimited)"},
+	{"unreachable-resume", "auto (default: the next refresh resumes) or login"},
+	{"mass-refusal-percent", "more refusals in an hour stop the lapses (default 20)"},
+	{"mass-refusal-min", "the minimum number of refused users for the brake (default 5)"},
+	{"logout-effect", "sessions (default) or devices (the coupling session sets devices)"},
+	{"max-idp-groups", "the groups that a user gets from the IdP (default 16)"},
+	{"scim-mass-percent", "SCIM: more deactivations in the window are held for a human (default 10)"},
+	{"scim-mass-min", "SCIM: the minimum number of deactivations for the brake (default 20)"},
+	{"scim-mass-window", "SCIM: the window of the mass brake (default 1h)"},
+}
+
+// IdpSettingsWith returns the settings old with the given values (by the names of IdpSettingFields; an empty value
+// keeps the setting). nil: no value given, the settings stay. prefix is put before the name in an error ("-" for a
+// flag).
+func IdpSettingsWith(old *raftv1.IdpSettings, set map[string]string, prefix string) (*raftv1.IdpSettings, error) {
+	given := false
+	for _, v := range set {
+		given = given || strings.TrimSpace(v) != ""
+	}
+	if !given {
+		return nil, nil
+	}
+	s := &raftv1.IdpSettings{}
+	if old != nil {
+		s = proto.Clone(old).(*raftv1.IdpSettings)
+	}
+	dur := func(name string, special map[string]int64, to *int64) error {
+		v := strings.TrimSpace(set[name])
+		if v == "" {
+			return nil
+		}
+		if n, ok := special[v]; ok {
+			*to = n
+			return nil
+		}
+		d, err := time.ParseDuration(v)
+		if err != nil || d <= 0 {
+			return fmt.Errorf("%s%s %q: a duration", prefix, name, v)
+		}
+		*to = d.Milliseconds()
+		return nil
+	}
+	num := func(name string, to *uint32) error {
+		v := strings.TrimSpace(set[name])
+		if v == "" {
+			return nil
+		}
+		n, err := strconv.ParseUint(v, 10, 32)
+		if err != nil {
+			return fmt.Errorf("%s%s %q: a number", prefix, name, v)
+		}
+		*to = uint32(n)
+		return nil
+	}
+	for _, err := range []error{
+		dur("refresh-interval", nil, &s.RefreshIntervalMs),
+		dur("browser-max-age", map[string]int64{"off": -1}, &s.BrowserMaxAgeMs),
+		dur("auth-max-age", map[string]int64{"off": 0}, &s.AuthMaxAgeMs),
+		dur("unreachable-grace", map[string]int64{"unlimited": -1}, &s.UnreachableGraceMs),
+		num("mass-refusal-percent", &s.MassRefusalPercent),
+		num("mass-refusal-min", &s.MassRefusalMin),
+		num("max-idp-groups", &s.MaxIdpGroups),
+		num("scim-mass-percent", &s.ScimMassPercent),
+		num("scim-mass-min", &s.ScimMassMin),
+		dur("scim-mass-window", nil, &s.ScimMassWindowMs),
+	} {
+		if err != nil {
+			return nil, err
+		}
+	}
+	if v := strings.TrimSpace(set["unreachable-resume"]); v != "" {
+		s.UnreachableResume = v
+	}
+	if v := strings.TrimSpace(set["logout-effect"]); v != "" {
+		s.LogoutEffect = v
+	}
+	return s, nil
 }

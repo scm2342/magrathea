@@ -78,6 +78,8 @@ func parsePages(base, instance string, inApp bool) (*pageSet, error) {
 		"kills":        func() []string { return []string{"default", "on", "off"} },
 		"approvals":    func() []string { return []string{"auto", "auto-restricted", "holding", "approval"} },
 		"roles":        func() []string { return userRoles },
+		"idpLimits":    func() []admin.IdpSettingField { return admin.IdpSettingFields }, // plan 55 §6
+		"idpText":      admin.IdpText,
 		"rules":        func() []string { return []string{"simple", "advanced", "locked"} },
 		"managements":  func() []string { return []string{"manual", "automatic"} },
 		"methods":      func() []string { return []string{"password", "totp", "recovery", "webauthn"} },

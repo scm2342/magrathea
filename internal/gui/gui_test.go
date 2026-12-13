@@ -1319,7 +1319,8 @@ func (f *fake) Edges(context.Context) ([]*apiv1.EdgeAttachment, error) {
 }
 
 func (f *fake) PutIdpOp(_ context.Context, spec admin.IdpSpec) (*raftv1.PutIdp, error) {
-	op := &raftv1.PutIdp{Id: "idp_1", Name: spec.Name, Issuer: spec.Issuer, Coupling: spec.Coupling, InsecureHttp: spec.InsecureHTTP}
+	op := &raftv1.PutIdp{Id: "idp_1", Name: spec.Name, Issuer: spec.Issuer, Coupling: spec.Coupling, InsecureHttp: spec.InsecureHTTP,
+		Settings: spec.Settings}
 	for _, c := range spec.Clients {
 		op.Clients = append(op.Clients, &raftv1.IdpClient{Kind: c.Kind, ClientId: c.ClientID, Auth: "none"})
 		if c.Secret != "" {

@@ -164,8 +164,10 @@ magrathea admin idp remove corp          # only without users
 - **The liveness settings**: `-refresh-interval` (default `1h`), `-browser-max-age` (`720h`, or
   `off`), `-auth-max-age` (`off`), `-unreachable-grace` (`24h`, or `unlimited`), `-unreachable-resume` (`auto` or
   `login`), `-mass-refusal-percent` (`20`) and `-mass-refusal-min` (`5`), `-logout-effect` (`sessions`; the coupling
-  `session` sets `devices`), `-max-idp-groups` (`16`). `idp show` prints them. The node records the IdP proof of
-  each login (`magrathea admin user list` shows "last login at the IdP").
+  `session` sets `devices`), `-max-idp-groups` (`16`). `idp show` prints them, also the limits of the SCIM brake
+  (below). In the web GUI, the form "Add or change an identity provider" (Advanced) has the same limits (empty: the
+  same), and "Actions" of an IdP shows them. The node records the IdP proof of each login (`magrathea admin user
+  list` shows "last login at the IdP").
 - **The refresher**: one credential node at a time (a lease in the state, 5 minutes; the leader
   first) refreshes the token of each user after the refresh interval, at most 100 users each minute, and reads the
   claims of the new ID token again (a `deny` of the identity rules is a lapse `rules`). The IdP refuses the token
@@ -202,8 +204,9 @@ magrathea admin idp remove corp          # only without users
   account". `magrathea admin user list` shows the account of each user.
 - **The enrollment with OIDC**: `magrathea admin idp descriptor corp -out corp.mgjoin` makes a join file without a
   token (valid 365 days, `-valid` at most 3 years; the web GUI: Advanced, "Valid for" and "Join descriptor"). It is
-  not a secret: each user of the IdP can enroll a device with it (refer to [Join a device](../user/join.md)). The identity rules decide
-  (below): without an `enroll` rule that matches, nobody enrolls. The first enrollment of an account makes the user
+  not a secret: each user of the IdP can enroll a device with it (refer to [Join a device](../user/join.md)). The
+  identity rules decide (below): without an `enroll` rule that matches, nobody enrolls. The first enrollment of an
+  account makes the user
   (just-in-time: the kind `oidc`, the login from the login claim, for example `Dave.Smith@example.org` gives
   `dave-smith`, with `-2` and so on when the login is in use; the groups of the `grant` rules). A device of an OIDC
   user belongs to the user. Without quorum, a new device of a known user that is not lapsed is
