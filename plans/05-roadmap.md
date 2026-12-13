@@ -520,6 +520,15 @@ Not public yet, for friends and other early users, but set up as a public projec
     and not into the state folder as the caller. The documentation of macOS says what is supported.
   - The local hooks on macOS: `magrathea hooks` (plan 54 §6) as a service of root on macOS (off by default, as on
     Linux), with `install` and `uninstall`.
+  - S-175: the flake input of the upgrade test is `github:scm2342/magrathea/<tag>` (the repository is public): no
+    SSH key for the lock, and Renovate can fetch it.
+  - macOS: `install` excludes the state folder `/var/db/magrathea` from Time Machine (the device keys are plain
+    files, ADR-0081).
+  - Two test gaps of SR-2026-12-13: a server test of the reads of the role `monitor` (A-04); `TestFrontendParity`
+    checks that the named page of the web GUI, the screen of the TUI and the tool of MCP exist (E-06).
+  - gofmt: the files that are not formatted, and a check for it.
+  - The backlog of plan 30: S-273 (a confirmation of the access review counts for one period; with a gate) and the
+    audit record of a withdrawn proposal (the second part of S-205; the signed replace stays in the backlog).
   - A security round after all other changes of 0.44, then the full check.
 
 ## Designed, without a release (2026-12-04)

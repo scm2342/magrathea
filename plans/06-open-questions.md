@@ -356,12 +356,13 @@ with the context.
 
 ### Questions about the patches of Nebula (ADR-0040)
 
-130. Report the conntrack flaw to upstream (ADR-0040, `third_party/README.md`): a firewall reload that removes the
+130. ~~Report the conntrack flaw to upstream~~ (ADR-0040, `third_party/README.md`): a firewall reload that removes the
      rule of a running flow does not stop the flow when the next packet goes in the other direction. The user first
      reviews the flaw and the patch. **Recommendation:** yes, after the review, as a private security report
      (`SECURITY.md` of Nebula), with the unit tests and patch 0001; remove the patch when a release has a fix.
      **Status (2026-12-04, the owner):** not yet; the question stays open until the owner reviewed the flaw and the
-     patch.
+     patch. **Decision (2026-12-13, the owner):** the owner reported the flaw to upstream. Patch 0001 stays until a
+     release of Nebula has a fix.
 
 ### Questions of Phase 6, frontends on more devices (29)
 
@@ -1595,7 +1596,7 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      30 s; the events `connected`, `disconnected`, `exit-changed`, `addresses-changed`. The agent stays without
      privileges.
      **Decision (2026-12-10, the owner):** the recommendation.
-442. Gateways and exit nodes on hosts that are not Linux (54 §10; the owner, 2026-12-10): FreeBSD (phase 8b),
+442. ~~Gateways and exit nodes on hosts that are not Linux~~ (54 §10; the owner, 2026-12-10): FreeBSD (phase 8b),
      OpenBSD (the request of a beta tester), macOS. **Recommendation (the proposal of the owner):** in their first
      release, Magrathea does not change the firewall, the forwarding or the NAT there: the mode is always `off` (the
      other modes refused), and the host admin sets all with the local hooks (pf). The Nebula firewall still
@@ -1604,6 +1605,8 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      the data for the rules (the overlay interface and networks, the networks of the routes, NAT or routed, the exit
      node) and an event when the routes change; the hook service runs also with rc.d.
      **Scope (2026-12-10, the owner):** not in 0.41; the question stays open.
+     **Decision (2026-12-13, the owner):** the recommendation is the rule for all hosts that are not Linux. No release
+     yet: a later release decision gives the first platform (not 0.44).
 443. ~~The releases of the findings of SR-2026-12-10~~ (30): S-244 to S-260; no critical, no high; all in code of
      release 0.40.1 or of `main` (0.41). **Recommendation (classification §6):** all into release 0.41 on `main`; no
      patch release of 0.40. **Decision by the agent (auto mode, SR-2026-12-10):** the recommendation.
@@ -1646,3 +1649,12 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      patch release can not make it (§6 high); S-281 is only documentation, and a patch release 0.42.2 would change no
      host. S-291 (low, the binding of the stub to the interface) to the backlog; the kill switch at boot (the rest of
      S-281) to the backlog. **Decision by the agent (auto mode, SR-2026-12-13):** the recommendation.
+
+#### After release 0.43 (05)
+
+451. ~~The signatures of the commits and the tags~~ (48 §6; release/README.md): the ruleset of `main` requires
+     verified signatures of the commits; the commits of the agent have none (the sandbox has no keys), and each push
+     bypasses the rule. **Decision (2026-12-13, the owner):** the owner signs the release tags with gitsign; the
+     other rules of signatures go (no signatures of the commits).
+452. ~~The status of ADR-0073, ADR-0076 and ADR-0077~~: implemented and released (0.35, 0.40), but "Proposed".
+     **Decision (2026-12-13, the owner):** Accepted.

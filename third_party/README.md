@@ -7,7 +7,7 @@ the code of the other projects.
 |------|---------|
 | `patches/nebula/` | The Magrathea patches of Nebula 1.12.0 (`github.com/slackhq/nebula`), in the sequence of their numbers (`patch -p1`). |
 | `nebula` | Not in git: a link to the patched source (or, without Nix, a patched copy). `go.mod` replaces Nebula with it. |
-| `raft-pipeline-deadlock.md` | A bug of `github.com/hashicorp/raft` v1.8.0 without a patch: Magrathea turns the pipeline of the replication off. Not reported upstream yet. |
+| `raft-pipeline-deadlock.md` | A bug of `github.com/hashicorp/raft` v1.8.0 without a patch: Magrathea turns the pipeline of the replication off. Upstream: hashicorp/raft#612; the fix hashicorp/raft#739 is open. |
 
 ## How the patched Nebula gets built
 
@@ -27,7 +27,7 @@ the code of the other projects.
 
 | Patch | Problem | Upstream |
 |-------|---------|----------|
-| `0001-conntrack-denied.patch` | A firewall reload that removes the rule of a running flow does not stop the flow, when the first packet of the flow after the reload goes in the other direction (for example the reply, or data of a TCP server). Upstream deletes the conntrack entry that fails the new rules; the packet of the other direction then makes a new entry from the rules of its own direction (often the outbound rule `any`). The patch keeps the entry and marks it denied: the packets of the flow in both directions are dropped until the entry expires or a later rule set allows the flow again. Tests: `conntrack_denied_test.go` (in the patch), the VM tests `spike-pki-reload` and `embedded-pki-reload` (H2, H2b). | Not reported yet (question 130). |
+| `0001-conntrack-denied.patch` | A firewall reload that removes the rule of a running flow does not stop the flow, when the first packet of the flow after the reload goes in the other direction (for example the reply, or data of a TCP server). Upstream deletes the conntrack entry that fails the new rules; the packet of the other direction then makes a new entry from the rules of its own direction (often the outbound rule `any`). The patch keeps the entry and marks it denied: the packets of the flow in both directions are dropped until the entry expires or a later rule set allows the flow again. Tests: `conntrack_denied_test.go` (in the patch), the VM tests `spike-pki-reload` and `embedded-pki-reload` (H2, H2b). | Reported (the owner, 2026-12-13; question 130). |
 
 ## Check
 

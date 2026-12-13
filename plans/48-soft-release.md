@@ -98,7 +98,8 @@ on 2026-12-05).
   - The tap repository `scm2342/homebrew-magrathea`; GitHub Pages from the branch `gh-pages` (after the first
     `release publish`).
   - In the settings of the repository: the private vulnerability report (`SECURITY.md` names it), the rulesets of
-    `main` and of the tags, and the DCO app (`CONTRIBUTING.md`).
+    `main` and of the tags, and the DCO app (`CONTRIBUTING.md`). The owner signs the release tags with gitsign; there
+    is no rule for the signatures of the commits (question 451).
   - After the repository is public: the input of the upgrade test becomes a `github:` URL (S-175), then `nix flake
     lock`.
 - Not in the gate (question 359): a website of the documentation, the external security review (Phase 9), exit tests

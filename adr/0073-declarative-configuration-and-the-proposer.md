@@ -1,6 +1,6 @@
 # ADR-0073: Declarative configuration: the network document, the proposer and managed scopes
 
-- Status: Proposed
+- Status: Accepted (2026-12-13, the owner; question 452)
 - Date: 2026-12-04
 
 ## Context

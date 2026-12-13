@@ -1,6 +1,6 @@
 # ADR-0076: The web GUI in the Android app: a loopback server only for the WebView of the app
 
-- Status: Proposed
+- Status: Accepted (2026-12-13, the owner; question 452)
 - Date: 2026-12-04
 
 ## Context

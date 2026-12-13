@@ -1,6 +1,6 @@
 # ADR-0077: Consent documents, the gate, and debug sessions under a grant
 
-- Status: Proposed
+- Status: Accepted (2026-12-13, the owner; question 452)
 - Date: 2026-12-04
 
 ## Context

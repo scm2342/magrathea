@@ -65,7 +65,7 @@ When a secret key is lost, or another person can have it (a lost medium, a stole
    2026-12-06).
 2. Set `VERSION` to the release version (if it is not; also `version` and `appVersion` of
    `contrib/helm/magrathea-edge/Chart.yaml`, the check `helm-version`), commit, and tag the commit `v<VERSION>`
-   (`git tag -s`).
+   (`git tag -s`; the owner signs with gitsign, question 451).
 3. `release sign <minisign secret key> <APK keystore> [tag]` (default `v<VERSION>`):
    - It checks first: the two key files (a swapped or wrong file stops with a message, before a build or a
      password prompt), the tag, `VERSION` of the tag, and `release/minisign.pub` of the tag.
