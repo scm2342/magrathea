@@ -2111,6 +2111,8 @@ S-205, S-273 (E-07).
   Tests: none (docs; the row says not tested in a VM test).
   Done: `sudo dnf upgrade --setopt=disable_excludes=magrathea 'magrathea*'` in `doc/installation.md`; the VM test
   `pkg-repo-fedora` holds the server packages with `exclude=` and lists them with the option.
-- [ ] S-293 (low, P-OPS, A2): `pages_version` of `release publish` gives the empty string also when the fetch of
+- [x] S-293 (low, P-OPS, A2): `pages_version` of `release publish` gives the empty string also when the fetch of
   `gh-pages` fails, and the order check of S-277 passes. Fix: `git ls-remote --exit-code` tells "no branch" from "no
   answer". Tests: `release-tool-rules` with a remote that does not exist.
+  Done: `pages_version` stops when the remote does not answer, when the fetch fails or when the subject names no
+  tag; `release-tool-rules` with a remote that does not exist.

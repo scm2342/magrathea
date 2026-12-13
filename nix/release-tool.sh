@@ -226,15 +226,23 @@ repo_key_rule() {
 
 # pages_version <remote>: the tag of the repositories on the branch gh-pages of the remote (the subject of its commit),
 # empty without the branch. The fetch goes into a temporary repository: a fetch with --depth into the repository of
-# the maintainer makes it shallow, and Nix then refuses its flake.
+# the maintainer makes it shallow, and Nix then refuses its flake. S-293: a remote that does not answer, or a branch
+# without a tag in its subject, stops the tool (else the order check of S-277 passes).
 pages_version() {
-  local tmp
+  local tmp rc=0 v
+  git ls-remote --exit-code --heads "$1" gh-pages >/dev/null || rc=$?
+  case $rc in
+    0) ;;
+    2) return 0 ;; # the remote answered: no branch gh-pages
+    *) die "can not read the branch gh-pages of $1 (git ls-remote: exit code $rc)" ;;
+  esac
   tmp=$(mktemp -d)
   git init -q --bare "$tmp"
-  if git -C "$tmp" fetch -q --depth 1 "$1" gh-pages 2>/dev/null; then
-    git -C "$tmp" log -1 --format=%s FETCH_HEAD | sed -n 's/^The package repositories of //p'
-  fi
+  git -C "$tmp" fetch -q --depth 1 "$1" gh-pages || { rm -rf "$tmp"; die "can not fetch the branch gh-pages of $1"; }
+  v=$(git -C "$tmp" log -1 --format=%s FETCH_HEAD | sed -n 's/^The package repositories of //p')
   rm -rf "$tmp"
+  [ -n "$v" ] || die "the branch gh-pages of $1 names no tag (the subject of its last commit)"
+  printf '%s\n' "$v"
 }
 
 # pages_order_rule (S-277): the repositories on GitHub Pages do not go back to an older version (a patch release of

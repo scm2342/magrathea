@@ -628,6 +628,10 @@
             [ "$v" = v0.42.1 ] || { echo "the version on Pages: '$v'"; exit 1; }
             [ "$(git -C work rev-parse --is-shallow-repository)" = false ] || { echo "the fetch made the repository shallow"; exit 1; }
             [ -z "$(cd work && ${tool}/bin/release pages-version "file://$PWD/../pages")" ] || { echo "a version without gh-pages"; exit 1; }
+            # S-293: a remote that does not answer is not "no gh-pages" (else the order check passes).
+            if (cd work && ${tool}/bin/release pages-version "file://$PWD/../does-not-exist" 2>/dev/null); then
+              echo "a failed fetch gave a version"; exit 1
+            fi
             touch $out
           '';
         # Plan 42 step e: the desktop files and the AppStream metadata of the package magrathea (the files of the
