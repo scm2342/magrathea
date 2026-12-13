@@ -97,17 +97,14 @@ func installMain(fs *flag.FlagSet, x cmdIO) func() int {
 			return fail(err)
 		}
 		// The folder of the binary belongs to root: else a program of the user could change the binary of root.
-		if err := os.MkdirAll(*binDir, 0o755); err != nil {
-			return fail(err)
-		}
-		real, err := filepath.EvalSymlinks(*binDir)
+		dir, err := installBinDir(*binDir)
 		if err != nil {
 			return fail(err)
 		}
-		if err := rootOnlyFolders(real, os.Lstat, ownedByRoot); err != nil {
+		if err := rootOnlyFolders(dir, os.Lstat, ownedByRoot); err != nil {
 			return fail(err)
 		}
-		target := filepath.Join(*binDir, "magrathea")
+		target := filepath.Join(dir, "magrathea")
 		if self != target {
 			b, err := os.ReadFile(self)
 			if err != nil {
@@ -124,7 +121,7 @@ func installMain(fs *flag.FlagSet, x cmdIO) func() int {
 		if err := excludeFromBackup(darwinRun, defaultAgentDir); err != nil {
 			fmt.Fprintf(stderr, "warning: the state folder stays in the backups of Time Machine: %v\n", err)
 		}
-		if err := generation.WriteFileAtomic(darwinPaths, []byte(*binDir+"\n"), 0o644); err != nil {
+		if err := generation.WriteFileAtomic(darwinPaths, []byte(dir+"\n"), 0o644); err != nil {
 			return fail(err)
 		}
 		if err := linkCommand(darwinCommandLink, target); err != nil {
@@ -138,7 +135,7 @@ func installMain(fs *flag.FlagSet, x cmdIO) func() int {
 		fs.Visit(func(f *flag.Flag) { hooksSet = hooksSet || f.Name == "hooks" })
 		old, _ := os.ReadFile(launchdPlist)
 		withHooks := installHooks(hooksSet, *hooksFlag, old)
-		if err := generation.WriteFileAtomic(launchdPlist, launchdPlistFile(*binDir, withHooks), 0o644); err != nil {
+		if err := generation.WriteFileAtomic(launchdPlist, launchdPlistFile(dir, withHooks), 0o644); err != nil {
 			return fail(err)
 		}
 		// A new binary or plist: stop the old daemon first.
@@ -185,11 +182,16 @@ func uninstallMain(fs *flag.FlagSet, x cmdIO) func() int {
 		if uid := consoleUID(); uid > 0 {
 			_, _ = darwinRun("launchctl", "bootout", fmt.Sprintf("gui/%d/%s", uid, trayAgentLabel))
 		}
-		if unlinkCommand(darwinCommandLink, filepath.Join(*binDir, "magrathea")) {
+		// S-308: install uses the folder without links.
+		dir := *binDir
+		if r, err := filepath.EvalSymlinks(dir); err == nil {
+			dir = r
+		}
+		if unlinkCommand(darwinCommandLink, filepath.Join(dir, "magrathea")) {
 			fmt.Fprintln(stdout, "removed "+darwinCommandLink)
 		}
 		for _, f := range []string{launchdPlist, trayAgentSystemPlist, darwinRotation, darwinPaths,
-			filepath.Join(*binDir, "magrathea")} {
+			filepath.Join(dir, "magrathea")} {
 			removeFile(stdout, f)
 		}
 		// Nebula removes its resolver files when it stops; this is for a stop without its cleanup (a crash).

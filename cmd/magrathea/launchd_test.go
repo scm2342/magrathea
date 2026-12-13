@@ -313,3 +313,29 @@ func TestBackupExclusion(t *testing.T) {
 		t.Error("no error of tmutil")
 	}
 }
+
+// TestInstallBinDir (S-308, SR-2026-12-13c): the folder of the binary is absolute, and the plists, the copy and the
+// link get the resolved folder (the one that rootOnlyFolders checks), not the path with the links.
+func TestInstallBinDir(t *testing.T) {
+	d := t.TempDir()
+	realDir := filepath.Join(d, "real")
+	if err := os.Mkdir(realDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	link := filepath.Join(d, "link")
+	if err := os.Symlink(realDir, link); err != nil {
+		t.Fatal(err)
+	}
+	got, err := installBinDir(link)
+	want, _ := filepath.EvalSymlinks(realDir)
+	if err != nil || got != want {
+		t.Errorf("installBinDir(%s) = %q, %v; want %q", link, got, err, want)
+	}
+	if _, err := installBinDir("bin"); err == nil || !strings.Contains(err.Error(), "absolute") {
+		t.Errorf("a relative folder: %v", err)
+	}
+	created := filepath.Join(d, "new", "bin")
+	if got, err := installBinDir(created); err != nil || !strings.HasSuffix(got, filepath.Join("new", "bin")) {
+		t.Errorf("a new folder: %q %v", got, err)
+	}
+}

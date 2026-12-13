@@ -252,6 +252,19 @@ func unlinkCommand(link, target string) bool {
 	return os.Remove(link) == nil
 }
 
+// installBinDir makes the folder of the copy of the binary and gives its resolved path (S-308): the check of
+// rootOnlyFolders, the copy, the plists, the link and /etc/paths.d all use the same folder without links. The folder
+// must be absolute: a relative one depends on the folder of sudo.
+func installBinDir(dir string) (string, error) {
+	if !filepath.IsAbs(dir) {
+		return "", fmt.Errorf("-bin-dir %s: an absolute folder is necessary", dir)
+	}
+	if err := os.MkdirAll(dir, 0o755); err != nil {
+		return "", err
+	}
+	return filepath.EvalSymlinks(dir)
+}
+
 // rootOnlyFolders checks dir and each folder above it up to / (S-185): a folder, of root, and only root can write it.
 // Else a user who can write a folder above could rename the folder of the binary and put another binary that launchd
 // runs as root. dir has no links (filepath.EvalSymlinks).

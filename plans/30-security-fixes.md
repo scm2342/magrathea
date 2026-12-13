@@ -2233,9 +2233,11 @@ status commit); the backlog has no change (E-05).
   Fix: a single-use ticket of the callback. Tests: gui.
   Done: a single-use ticket (`landingTicket`); the URL has only `t`. Tests: gui TestOidcLoginGUI (failed before:
   the URL had `to` and `notice`).
-- [ ] S-308 (low, P-OPS, A7b): `sudo magrathea install -bin-dir` checks the folders after `EvalSymlinks`, but the
+- [x] S-308 (low, P-OPS, A7b): `sudo magrathea install -bin-dir` checks the folders after `EvalSymlinks`, but the
   plists, the copy and the link get the path with the links (an incomplete fix of S-185). Fix: the resolved path, and
   an absolute `-bin-dir`. Tests: cmd/magrathea.
+  Done: `installBinDir`; uninstall resolves the folder too. Tests: cmd/magrathea TestInstallBinDir (failed before:
+  no such function).
 - [ ] S-309 (low, P-DOC): the LaunchAgent of all users and the entry of `-install-autostart` have the same label:
   `install` replaces the tray of the user (its flags go), and `launchctl disable` stops both. Fix: the entry of the
   user gets its own label, and the documentation says what `launchctl disable` does. Tests: cmd/magrathea.

@@ -7,6 +7,8 @@ state of the server nodes automatically; an older binary refuses a newer state.
 
 ## Unreleased
 
+- S-308 (low): `sudo magrathea install -bin-dir` on macOS refuses a relative folder, and the plists, the copy and the
+  link use the folder without links (the folder that the check of the owners saw).
 - S-304 (medium): a member without a reading role could read a change set of a proposer (`GetChangeSet`; the check
   failed open for a change set without a user as its author). Now it is refused.
 - S-303 (medium): a change set of a proposer was approved with the step-up of the approvers only, also when the
