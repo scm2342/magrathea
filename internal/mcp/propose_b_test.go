@@ -1,7 +1,9 @@
 package mcp
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
@@ -73,13 +75,6 @@ func (f *fake) AccessDecisionOp(_ context.Context, ref string, owner *admin.Acce
 	return op, f.auth()
 }
 
-func (f *fake) IdpDescriptor(_ context.Context, idp string, valid time.Duration) (string, error) {
-	if idp != "corp" {
-		return "", errors.New("no IdP " + idp)
-	}
-	return "MGJ1:descriptor-" + valid.String(), f.auth()
-}
-
 // lastOp is the JSON of the only operation of the last proposal.
 func (f *fake) lastOp(t *testing.T) string {
 	t.Helper()
@@ -87,7 +82,11 @@ func (f *fake) lastOp(t *testing.T) string {
 		t.Fatalf("%d operations: %v", len(f.proposed), f.proposed)
 	}
 	b, _ := protojson.Marshal(f.proposed[0])
-	return string(b)
+	var c bytes.Buffer // protojson adds random spaces: compact it for the comparison
+	if err := json.Compact(&c, b); err != nil {
+		t.Fatal(err)
+	}
+	return c.String()
 }
 
 type toolCase struct {
@@ -155,7 +154,7 @@ func TestAreaBIdp(t *testing.T) {
 		{"propose_idp_membership", map[string]any{"login": "bob", "group": "admins", "decision": "yes"}, ""},
 	})
 	out, isErr = cs.call(t, "get_idp_descriptor", map[string]any{"idp": "corp", "valid": "30d"})
-	if isErr || !strings.Contains(out, "MGJ1:descriptor-720h0m0s") {
+	if isErr || !strings.Contains(out, "MGJ1:") || f.valid != 30*24*time.Hour {
 		t.Errorf("descriptor: %s", out)
 	}
 	if out, isErr := cs.call(t, "get_idp_descriptor", map[string]any{"idp": "corp", "valid": "4000d"}); !isErr {

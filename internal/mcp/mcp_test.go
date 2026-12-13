@@ -313,6 +313,7 @@ func TestReadTools(t *testing.T) {
 		"list_idp_groups", "list_idps", "list_own_credentials", "list_own_documents", "list_profiles")
 	want = append(want, areaATools...) // plan 55 step d
 	want = append(want, areaBTools...) // plan 55 step d, area B
+	want = append(want, areaCTools...) // plan 55 step d, area C
 	slices.Sort(want)
 	if got := toolNames(t, cs); !slices.Equal(got, want) {
 		t.Fatalf("tools %v, want %v", got, want)

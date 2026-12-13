@@ -208,10 +208,12 @@ type ExitOfferInput struct {
 	ExitNodes         []string `json:"exit_nodes,omitempty" jsonschema:"the offered exit nodes"`
 	KillSwitch        string   `json:"kill_switch,omitempty" jsonschema:"default (on for required), on or off"`
 	BlockLocalNetwork bool     `json:"block_local_network,omitempty" jsonschema:"the local network goes through the exit node too"`
+	Priority          int      `json:"priority,omitempty" jsonschema:"the order of the offers of a device: the highest wins"`
 }
 
 func (t *tools) proposeExitOffer(ctx context.Context, in ExitOfferInput) ([]*raftv1.Operation, error) {
-	op := &raftv1.SetExitOffer{Mode: in.Mode, KillSwitch: in.KillSwitch, BlockLocalNetwork: in.BlockLocalNetwork}
+	op := &raftv1.SetExitOffer{Mode: in.Mode, KillSwitch: in.KillSwitch, BlockLocalNetwork: in.BlockLocalNetwork,
+		Priority: int32(in.Priority)}
 	if op.KillSwitch == "" {
 		op.KillSwitch = "default"
 	}

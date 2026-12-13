@@ -29,6 +29,7 @@ import (
 // Backend is the part of the client library that the MCP server uses (*admin.Client; tests use a fake).
 type Backend interface {
 	backendA // plan 55 step d, area A
+	backendC // plan 55 step d, area C
 	WhoAmI(ctx context.Context) (*apiv1.WhoAmIResponse, error)
 	LocalStatus(ctx context.Context) (*localv1.GetStatusResponse, error)
 	Devices(ctx context.Context) ([]*apiv1.Device, error)
@@ -231,6 +232,7 @@ func NewServer(b Backend, o Options) *mcp.Server {
 	addDebug(s, t)
 	addAreaA(s, t)
 	addAreaB(s, t)
+	addAreaC(s, t)
 	return s
 }
 
@@ -1193,10 +1195,15 @@ func clientName(req *mcp.CallToolRequest) string {
 
 type PolicyText struct {
 	Text string `json:"text" jsonschema:"the complete new policy text"`
+	Now  bool   `json:"now,omitempty" jsonschema:"without the canary phase of the staged rollout (all hosts at once)"`
 }
 
 func (t *tools) proposePolicy(_ context.Context, in PolicyText) ([]*raftv1.Operation, error) {
-	return []*raftv1.Operation{admin.Op(&raftv1.SetPolicy{Text: in.Text})}, nil
+	ops := []*raftv1.Operation{admin.Op(&raftv1.SetPolicy{Text: in.Text})}
+	if in.Now { // policy set -now (plan 55 §7)
+		ops = append(ops, admin.Op(&raftv1.RolloutNow{}))
+	}
+	return ops, nil
 }
 
 type DeviceGroups struct {
@@ -1476,6 +1483,8 @@ type NodeIn struct {
 	Prefix string `json:"prefix,omitempty" jsonschema:"only metrics or spans whose name starts with it"`
 	Level  string `json:"level,omitempty" jsonschema:"the lowest log level: debug, info, warn, error (default warn)"`
 	Limit  int    `json:"limit,omitempty" jsonschema:"at most this many records (default 50, at most 500)"`
+	// Component: monitor logs -component (plan 55 §7).
+	Component string `json:"component,omitempty" jsonschema:"logs: only this component (for example raft)"`
 }
 
 func (t *tools) nodeID(ctx context.Context, name string) (string, string, error) {
@@ -1552,7 +1561,7 @@ func (t *tools) tailLogs(ctx context.Context, in NodeIn) (Logs, error) {
 		level = "warn"
 	}
 	out := Logs{Node: name, Records: []LogLine{}}
-	err = t.b.NodeLogs(ctx, id, &apiv1.StreamLogsRequest{MinLevel: level}, func(e *apiv1.LogEntry) {
+	err = t.b.NodeLogs(ctx, id, &apiv1.StreamLogsRequest{MinLevel: level, Component: in.Component}, func(e *apiv1.LogEntry) {
 		attrs := map[string]string{}
 		for k, v := range e.GetAttrs() {
 			attrs[textsafe.Clean(k)] = textsafe.Clean(v)
@@ -1771,8 +1780,13 @@ type Documents struct {
 	Documents []Document `json:"documents"`
 }
 
-func (t *tools) consentList(ctx context.Context, _ none) (Documents, error) {
-	ds, err := t.b.Documents(ctx, false)
+// ConsentListInput: consent list -retired (plan 55 §7).
+type ConsentListInput struct {
+	Retired bool `json:"retired,omitempty" jsonschema:"also the retired documents"`
+}
+
+func (t *tools) consentList(ctx context.Context, in ConsentListInput) (Documents, error) {
+	ds, err := t.b.Documents(ctx, in.Retired)
 	if err != nil {
 		return Documents{}, err
 	}
@@ -1787,6 +1801,7 @@ func (t *tools) consentList(ctx context.Context, _ none) (Documents, error) {
 
 type ConsentInput struct {
 	Document string `json:"document" jsonschema:"the ID of the document (doc_...)"`
+	Version  uint32 `json:"version,omitempty" jsonschema:"an older version of the document (default: the current one)"`
 }
 
 type ConsentRecord struct {
@@ -1819,7 +1834,7 @@ type ConsentStatus struct {
 }
 
 func (t *tools) consentStatus(ctx context.Context, in ConsentInput) (ConsentStatus, error) {
-	st, err := t.b.DocumentStatus(ctx, in.Document, 0)
+	st, err := t.b.DocumentStatus(ctx, in.Document, in.Version)
 	if err != nil {
 		return ConsentStatus{}, err
 	}
