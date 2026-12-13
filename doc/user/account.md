@@ -74,6 +74,7 @@ magrathea logout
 ```
 
 `logout` revokes the session and removes the local session file, also when the server does not accept it.
+In the web GUI, the page **Account** has the button "Log out on this device": it does the same.
 
 The session file is `~/.cache/magrathea/session.pb`, one for your operating-system user, and a session is for one
 device. After a change of the device (for example from `magrathea up` to the systemd or NixOS agent, a new join, or

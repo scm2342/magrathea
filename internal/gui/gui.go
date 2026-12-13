@@ -44,6 +44,8 @@ import (
 type Backend interface {
 	WhoAmI(ctx context.Context) (*apiv1.WhoAmIResponse, error)
 	Login(ctx context.Context, login, password, totpCode, recoveryCode string) error
+	// Logout ends the session of the user on this device (magrathea logout; plan 55 §6).
+	Logout(ctx context.Context) error
 	StepUp(ctx context.Context, password, totpCode string) error
 	// StepUpFor is a step-up for one change set (F31: the approval of an MCP proposal).
 	StepUpFor(ctx context.Context, changeSetHash []byte, password, totpCode string) error

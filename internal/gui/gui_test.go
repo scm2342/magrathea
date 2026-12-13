@@ -136,6 +136,12 @@ func (f *fake) WhoAmI(context.Context) (*apiv1.WhoAmIResponse, error) {
 	return w, nil
 }
 
+func (f *fake) Logout(context.Context) error {
+	f.record("logout")
+	f.session = false
+	return nil
+}
+
 func (f *fake) Login(_ context.Context, login, password, code, recovery string) error {
 	f.record("login " + login + " " + password + " " + code + " " + recovery)
 	if f.loginErr != nil {
@@ -1079,6 +1085,24 @@ func TestAccountStepUpForm(t *testing.T) {
 	e.f.session = false
 	if w := e.req("GET", "/account", nil, nil); !strings.HasPrefix(w.Header().Get("Location"), "/login") {
 		t.Error("the account without a session")
+	}
+}
+
+// TestLogout (plan 55 §6): the page Account ends the session of the user on this device (magrathea logout); the
+// session file is stored without it.
+func TestLogout(t *testing.T) {
+	saved := 0
+	e := newEnvWith(t, func(o *Options) { o.OnLogin = func() error { saved++; return nil } })
+	e.login()
+	e.f.session = true
+	if b := e.req("GET", "/account", nil, nil).Body.String(); !strings.Contains(b, `action="/logout"`) {
+		t.Fatal("the page Account has no logout")
+	}
+	saved = 0
+	w := e.req("POST", "/logout", url.Values{}, nil)
+	if w.Code != http.StatusSeeOther || !e.f.called("logout") || e.f.session || saved != 1 ||
+		!strings.HasPrefix(w.Header().Get("Location"), "/login") {
+		t.Fatalf("logout: %d %q, session %v, saved %d", w.Code, w.Header().Get("Location"), e.f.session, saved)
 	}
 }
 

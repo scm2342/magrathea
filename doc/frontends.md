@@ -232,7 +232,8 @@ devices and users. It updates every 5 seconds. It has no actions: the actions ar
 
   On a narrow screen, the panel is below the effects. The operations show each field. A time shows as a date, and a
   duration shows complete ("30m", "1h30m", "2d"). Keys and pins show in base64.
-- **Account**: register and remove passkeys (refer to [Your account](user/account.md#passkeys)).
+- **Account**: register and remove passkeys (refer to [Your account](user/account.md#passkeys)), and log out on this
+  device.
 - **Documents** (after a login): read and accept the documents of the network, or withdraw an acceptance (refer to
   [Documents](user/documents.md)). An admin also sees the documents of the network and who accepted them (refer to
   [Documents](admin/consent.md)).

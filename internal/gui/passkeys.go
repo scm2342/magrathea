@@ -35,6 +35,7 @@ func (s *Server) passkeyRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("GET /account", s.accountPage)
 	s.credentialRoutes(mux)
 	mux.HandleFunc("POST /account/step-up", s.accountStepUp)
+	mux.HandleFunc("POST /logout", s.logout)
 	mux.HandleFunc("POST /account/passkeys/{id}/remove", s.removePasskey)
 	if !s.o.InApp { // plan 46 §3.8: no passkeys in the WebView
 		mux.HandleFunc("POST /webauthn/begin", s.webauthnBegin)
@@ -268,6 +269,25 @@ func (s *Server) accountStepUp(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	redirect(w, r, "/account", "Step-up done.")
+}
+
+// logout ends the session of the user on this device (magrathea logout; plan 55 §6) and stores the session file
+// without it.
+func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
+	err := s.do(r, func(ctx context.Context) error {
+		if err := s.b.Logout(ctx); err != nil {
+			return err
+		}
+		if s.o.OnLogin != nil {
+			return s.o.OnLogin()
+		}
+		return nil
+	})
+	if err != nil {
+		fail(w, r, "/account", "Log out: "+errText(err))
+		return
+	}
+	redirect(w, r, "/login", "Logged out.")
 }
 
 // removePasskey removes a passkey of the own user (question 140; the node needs the step-up).

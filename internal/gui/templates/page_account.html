@@ -4,6 +4,7 @@
 <h1>Account</h1>
 {{if .IdpNotice}}<p class="warn">{{.IdpNotice}}{{if not inapp}} <a href="{{base}}/login/oidc?idp={{.Idp}}&amp;next=/account">Log in with the IdP</a>{{end}}</p>{{end}}
 <p><a href="{{base}}/credentials">The password, the TOTP and the recovery codes</a></p>
+<form method="post" action="{{base}}/logout" class="inline local"><button type="submit" class="secondary">Log out on this device</button></form>
 <h2>Passkeys</h2>
 {{if .Off}}<p class="warn">Passkeys are off in this network. An owner or admin can turn them on:
 <code>magrathea admin auth methods password totp recovery webauthn</code></p>{{end}}
