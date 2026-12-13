@@ -5,8 +5,9 @@
 <h1>{{.Doc.Title}}</h1>
 <p class="dim">{{.Doc.Type}}, version {{.Doc.Version}}{{if .Doc.Required}}, required{{end}}{{if .Doc.RetiredMs}}, retired{{end}}.
 Hash <code>{{.Hash}}</code></p>
+{{if .Older}}<p class="warn">This is an older version: the current version is {{.Current}}. <a href="{{base}}/documents/{{.Doc.Id}}">Show it</a></p>{{end}}
 <section class="panel"><pre class="wrap document-text">{{.Doc.Text}}</pre></section>
-{{if .Accepted}}<p>You accepted this version.</p>
+{{if .Older}}{{else if .Accepted}}<p>You accepted this version.</p>
 <form method="post" action="{{base}}/documents/{{.Doc.Id}}/withdraw" class="form"><button type="submit" class="secondary">Withdraw my acceptance</button>
 <p class="small dim">A required document then restricts your devices at the next step (about one hour).</p></form>
 {{else if not .Doc.RetiredMs}}<form method="post" action="{{base}}/documents/{{.Doc.Id}}/accept" class="form">
@@ -19,7 +20,10 @@ Hash <code>{{.Hash}}</code></p>
 <tbody>{{range .Status.Records}}<tr><td>{{time .TimeMs}}</td><td>{{.Login}}</td><td>{{.Action}}</td><td>{{.Version}}</td><td>{{.DeviceName}}</td></tr>{{end}}
 {{range .Status.Waiting}}<tr><td>–</td><td>{{.Login}}</td><td>{{if .Restricted}}restricted{{else}}waiting{{end}}</td><td>–</td><td>{{if .DeadlineMs}}until {{time .DeadlineMs}}{{end}}</td></tr>{{end}}</tbody>
 </table></div>
-<p><a class="button secondary" href="{{base}}/documents/{{.Doc.Id}}/export" download>Export the signed records (JSON)</a></p>
+<form method="get" action="{{base}}/documents/{{.Doc.Id}}" class="inline filter"><label>Version (empty: the current one) <input name="version" size="4" inputmode="numeric"{{if .Older}} value="{{.Doc.Version}}"{{end}}></label><button type="submit" class="secondary">Show</button></form>
+<p><a class="button secondary" href="{{base}}/documents/{{.Doc.Id}}/export" download>Export the signed records (JSON)</a>
+<a class="button secondary" href="{{base}}/documents/{{.Doc.Id}}/export?format=csv" download>Export as CSV</a></p>
+<p class="small dim">The export has the records of all versions.</p>
 {{if eq .Doc.Type "access-review"}}<form method="post" action="{{base}}/documents/{{.Doc.Id}}/confirm" class="form">
 <input type="hidden" name="hash" value="{{.Hash}}">
 <label>Confirm the entry of the user (only owners; for the current period) <input name="login" required></label>

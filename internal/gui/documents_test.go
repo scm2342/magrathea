@@ -46,8 +46,13 @@ func (f *fake) Documents(context.Context, bool) ([]*apiv1.DocumentSummary, error
 	return []*apiv1.DocumentSummary{{Document: fakeDoc, Accepted: 1, Waiting: 2, RestrictedDevices: 1}}, nil
 }
 
-func (f *fake) DocumentStatus(context.Context, string, uint32) (*apiv1.GetDocumentStatusResponse, error) {
-	return &apiv1.GetDocumentStatusResponse{Document: fakeDoc, Records: []*apiv1.ConsentRecord{{Login: "bob", Action: "accept",
+func (f *fake) DocumentStatus(_ context.Context, _ string, version uint32) (*apiv1.GetDocumentStatusResponse, error) {
+	doc := fakeDoc
+	if version != 0 && version != fakeDoc.GetVersion() {
+		doc = &apiv1.Document{Id: fakeDoc.GetId(), Type: fakeDoc.GetType(), Title: "Terms (old)", Text: "Old rules.",
+			Target: "network", Version: version, Hash: []byte{0x01, 0x02}}
+	}
+	return &apiv1.GetDocumentStatusResponse{Document: doc, Records: []*apiv1.ConsentRecord{{Login: "bob", Action: "accept",
 		Version: 2, DeviceName: "bob-pc"}}, Waiting: []*apiv1.DocumentAccepter{{Login: "carol", Restricted: true}}}, nil
 }
 
@@ -181,5 +186,27 @@ func TestReviewConfirm(t *testing.T) {
 	if w := e.req("POST", "/documents/doc_r/confirm", url.Values{"login": {"nobody"}, "hash": {"abcd"}}, nil); !strings.Contains(
 		w.Header().Get("Location"), "nothing+changed") {
 		t.Errorf("an unknown user: %s", w.Header().Get("Location"))
+	}
+}
+
+// TestDocumentVersionAndCSV (plan 55 §6): an admin reads an older version with its records (consent show -version),
+// and exports the records as CSV (consent export -format csv).
+func TestDocumentVersionAndCSV(t *testing.T) {
+	e := newEnv(t)
+	e.login()
+	e.f.session = true
+	page := e.req("GET", "/documents/doc_1", nil, nil).Body.String()
+	if !strings.Contains(page, `name="version"`) || !strings.Contains(page, "export?format=csv") {
+		t.Fatalf("no choice of the version or no CSV export:\n%s", page)
+	}
+	page = e.req("GET", "/documents/doc_1?version=1", nil, nil).Body.String()
+	if !strings.Contains(page, "Old rules.") || !strings.Contains(page, "version 1") || strings.Contains(page, "I accept") ||
+		!strings.Contains(page, "an older version") {
+		t.Fatalf("the older version:\n%s", page)
+	}
+	w := e.req("GET", "/documents/doc_1/export?format=csv", nil, nil)
+	if got := w.Body.String(); !strings.HasPrefix(got, "time,action,user_id,login,") || !strings.Contains(got, ",accept,,bob,") ||
+		!strings.Contains(w.Header().Get("Content-Disposition"), ".csv") {
+		t.Fatalf("CSV: %s %q", w.Header(), got)
 	}
 }

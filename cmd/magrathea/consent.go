@@ -8,7 +8,6 @@ package main
 import (
 	"bytes"
 	"context"
-	"encoding/csv"
 	"encoding/hex"
 	"errors"
 	"flag"
@@ -459,20 +458,7 @@ func adminConsentExport(noun, verb string) func(fs *flag.FlagSet, st *clientCtx,
 				_, err = fmt.Fprintln(x.stdout, string(b))
 				return err
 			}
-			w := csv.NewWriter(x.stdout)
-			_ = w.Write([]string{"time", "action", "user_id", "login", "device_id", "device", "version", "hash",
-				"acceptance_body", "acceptance_signature", "device_key"})
-			for _, rec := range r.GetRecords() {
-				var sig []byte
-				if s := rec.GetAcceptance().GetSignatures(); len(s) > 0 {
-					sig = s[0].GetSignature()
-				}
-				_ = w.Write([]string{time.UnixMilli(rec.GetTimeMs()).UTC().Format(time.RFC3339), rec.GetAction(), rec.GetUserId(),
-					rec.GetLogin(), rec.GetDeviceId(), rec.GetDeviceName(), fmt.Sprint(rec.GetVersion()), hex.EncodeToString(rec.GetHash()),
-					hex.EncodeToString(rec.GetAcceptance().GetBody()), hex.EncodeToString(sig), hex.EncodeToString(rec.GetDevicePubkey())})
-			}
-			w.Flush()
-			return w.Error()
+			return admin.ConsentCSV(x.stdout, r)
 		}
 	}
 }

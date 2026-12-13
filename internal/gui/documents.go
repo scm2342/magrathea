@@ -5,6 +5,7 @@ package gui
 // "enforce now", who accepted, the export for an auditor). The text is a text node: never HTML, no link.
 
 import (
+	"bytes"
 	"context"
 	"encoding/hex"
 	"fmt"
@@ -42,6 +43,8 @@ type documentView struct {
 	Hash     string
 	Accepted bool
 	Status   *apiv1.GetDocumentStatusResponse
+	Older    bool   // the page shows an older version (only the readers of the network)
+	Current  uint32 // then the current version
 }
 
 func (s *Server) documentRoutes(mux *http.ServeMux) {
@@ -127,7 +130,15 @@ func (s *Server) documentOne(w http.ResponseWriter, r *http.Request) {
 			return o.GetDocumentId() == id && o.GetAcceptedMs() > 0
 		})
 		if p.Admin {
-			p.One.Status, err = s.b.DocumentStatus(ctx, id, 0)
+			// An older version with its records (admin consent show -version; plan 55 §6).
+			v, _ := strconv.ParseUint(r.URL.Query().Get("version"), 10, 32)
+			if v == uint64(doc.GetVersion()) {
+				v = 0
+			}
+			if p.One.Status, err = s.b.DocumentStatus(ctx, id, uint32(v)); err == nil && v != 0 {
+				p.One.Older, p.One.Current = true, doc.GetVersion()
+				p.One.Doc, p.One.Hash = p.One.Status.GetDocument(), hex.EncodeToString(p.One.Status.GetDocument().GetHash())
+			}
 		}
 		return err
 	})
@@ -336,6 +347,15 @@ func (s *Server) documentExport(w http.ResponseWriter, r *http.Request) {
 	var st *apiv1.GetDocumentStatusResponse
 	if err := s.do(r, func(ctx context.Context) (err error) { st, err = s.b.DocumentStatus(ctx, id, 0); return err }); err != nil {
 		fail(w, r, "/documents/"+id, "Export: "+errText(err))
+		return
+	}
+	if r.URL.Query().Get("format") == "csv" { // as admin consent export -format csv
+		var buf bytes.Buffer
+		if err := admin.ConsentCSV(&buf, st); err != nil {
+			fail(w, r, "/documents/"+id, "Export: "+errText(err))
+			return
+		}
+		s.attachment(w, r, "/documents/"+id, "magrathea-consent-"+id+".csv", buf.Bytes())
 		return
 	}
 	b, err := protojson.MarshalOptions{Multiline: true}.Marshal(st)

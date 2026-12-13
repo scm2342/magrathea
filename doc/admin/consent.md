@@ -255,8 +255,9 @@ magrathea admin consent export -format csv <doc>   # or json
 
 - The web GUI: the page "Documents" (group "My device"): the own documents (read, accept, withdraw) and, for the
   reading roles, the documents of the network with their counts, "Publish a document" (each type, also the limits of a
-  debug grant), "Required" (with the grace period), "Retire", "Enforce now", who accepted, and "Export the signed
-  records".
+  debug grant), "Required" (with the grace period), "Retire", "Enforce now", who accepted, an older version with
+  its text ("Version", as `consent show -version`), and the export of the records of all versions ("Export the signed
+  records" as JSON, "Export as CSV").
 - The tray: the event "A document waits for your acceptance" (a warning sign before a deadline, a notification once
   a day; on the page "Desktop"); a click opens the page "Documents".
 - The TUI and the page "This device" of the web GUI: the line about the documents that wait.

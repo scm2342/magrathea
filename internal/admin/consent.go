@@ -6,8 +6,12 @@ package admin
 import (
 	"bytes"
 	"context"
+	"encoding/csv"
+	"encoding/hex"
 	"errors"
 	"fmt"
+	"io"
+	"time"
 
 	"connectrpc.com/connect"
 
@@ -120,4 +124,23 @@ func (c *Client) ApprovalAttestation(ctx context.Context) (*apiv1.Document, erro
 		}
 	}
 	return nil, nil
+}
+
+// ConsentCSV writes the records of a document as CSV (admin consent export -format csv, the web GUI): with the
+// hashes, the signed acceptances and the device keys, so that a third party can check them (plan 47 §4.6).
+func ConsentCSV(out io.Writer, r *apiv1.GetDocumentStatusResponse) error {
+	w := csv.NewWriter(out)
+	_ = w.Write([]string{"time", "action", "user_id", "login", "device_id", "device", "version", "hash",
+		"acceptance_body", "acceptance_signature", "device_key"})
+	for _, rec := range r.GetRecords() {
+		var sig []byte
+		if s := rec.GetAcceptance().GetSignatures(); len(s) > 0 {
+			sig = s[0].GetSignature()
+		}
+		_ = w.Write([]string{time.UnixMilli(rec.GetTimeMs()).UTC().Format(time.RFC3339), rec.GetAction(), rec.GetUserId(),
+			rec.GetLogin(), rec.GetDeviceId(), rec.GetDeviceName(), fmt.Sprint(rec.GetVersion()), hex.EncodeToString(rec.GetHash()),
+			hex.EncodeToString(rec.GetAcceptance().GetBody()), hex.EncodeToString(sig), hex.EncodeToString(rec.GetDevicePubkey())})
+	}
+	w.Flush()
+	return w.Error()
 }

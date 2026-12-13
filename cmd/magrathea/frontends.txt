@@ -141,9 +141,9 @@ admin backup target remove	Advanced: Backup	gap	no: the writes of backups (plan 
 admin backup target set	Advanced: Backup	gap	no: a secret (plan 22) and the writes of backups (plan 44)
 
 # Admin: documents and consent
-admin consent export	partial: -format csv (JSON only)	gap	gap
+admin consent export	Documents: a document, Export the signed records (JSON), Export as CSV	gap	gap
 admin consent list	Documents	gap	partial: -retired (consent_list_documents)
-admin consent show	partial: -version (only the current version)	gap	partial: -version (consent_status)
+admin consent show	Documents: a document, Version	gap	partial: -version (consent_status)
 admin document enforce	Documents: Enforce	gap	gap
 admin document put	Documents: Publish a document (all types, the limits of a debug grant)	gap	gap
 admin document require	Documents: Required (with the grace period)	gap	gap
