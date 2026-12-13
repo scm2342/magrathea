@@ -462,6 +462,12 @@ var actionKeys = map[tab][]chip{
 	tabUsers:   {{"d", "disable"}, {"e", "enable"}, {"R", "remove"}},
 	tabGroups:  {{"u", "users"}},
 	tabChanges: {{"a", "approve"}, {"x", "reject"}},
+	// The key screens (plan 55 §4).
+	tabMonitor:  {{"l", "logs"}, {"t", "traces"}},
+	tabDebug:    {{"Q", "query (debugger)"}},
+	tabDocs:     {{"w", "who accepted"}, {"A", "accept"}},
+	tabConfig:   {{"p", "plan a file"}},
+	tabSettings: {{"e", "set"}, {"x", "reset"}, {"v", "advanced mode"}},
 }
 
 // deviceKeys are the keys of the selected device in the tab Devices, for the footer: only the keys that do

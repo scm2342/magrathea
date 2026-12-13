@@ -33,7 +33,7 @@ func (m *model) body() []string {
 	if m.active == tabDevice {
 		return scrolled(m.deviceView(), m.scroll[tabDevice])
 	}
-	if !m.loggedIn() {
+	if !m.loggedIn() && m.active != tabSettings { // the settings of this device need no login
 		if idp := m.data.who.GetIdpAccount(); idp != "" && (idpOnly(m.data.who) || !m.data.who.GetHasCredentials()) {
 			return []string{"Not logged in. Press L to log in with " + idp + "."}
 		}
@@ -71,6 +71,8 @@ func (m *model) body() []string {
 var emptyText = map[tab]string{
 	tabDevices: "No devices.", tabUsers: "No users.", tabGroups: "No groups.", tabCerts: "No devices.",
 	tabAudit: "No events in the last 24 hours.", tabChanges: "No proposals.", tabPaths: "No live paths yet.",
+	tabMonitor: "No server nodes.", tabDebug: "No device has an open debug session.", tabDocs: "No documents.",
+	tabConfig: "No object type has an applied document or a managed scope.", tabSettings: "No settings.",
 }
 
 // notLoaded is the body of a view without data: "loading …" while the TUI loads it; after an error, the error and
@@ -92,7 +94,8 @@ func (m *model) notLoaded(hints ...string) []string {
 func (m *model) fetchedFor(t tab) bool {
 	name := map[tab]string{tabDevices: "devices", tabCerts: "devices", tabUsers: "users", tabGroups: "groups",
 		tabPolicy: "policy", tabAudit: "audit", tabChanges: "change sets", tabFeatures: "features",
-		tabPaths: "paths"}[t]
+		tabPaths: "paths", tabMonitor: "monitor", tabDebug: "debug sessions", tabDocs: "documents",
+		tabConfig: "configuration", tabSettings: "local settings"}[t]
 	return m.data.fetched[name]
 }
 
@@ -400,7 +403,7 @@ func (m *model) columns() []string {
 	case tabPaths:
 		return []string{"FROM", "TO", "PATH", "SOURCE", "AGE"}
 	}
-	return nil
+	return screenColumns[m.active]
 }
 
 // stateCycle are the values of the state filter of Devices and Certificates (the key s; release 0.27). The first is
@@ -541,6 +544,9 @@ func (m *model) rows() []row {
 			}
 			rows = append(rows, r)
 		}
+	}
+	if isScreen(m.active) {
+		rows = m.screenRows()
 	}
 	// The cells have text of other parties (an audit event, a name): no control characters (F32 of the review).
 	for i := range rows {

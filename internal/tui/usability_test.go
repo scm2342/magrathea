@@ -76,7 +76,7 @@ func TestHelpScrolls(t *testing.T) {
 		t.Fatal("j closed the help")
 	}
 	var all strings.Builder
-	for range 60 {
+	for range 100 {
 		all.WriteString(screen(m))
 		keys(t, m, "j")
 	}

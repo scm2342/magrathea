@@ -25,9 +25,10 @@ On a host that did not join yet, the TUI starts with the guided onboarding. It a
 with the joined device. The key `i` shows the invitation without a token of the network
 ([Invitations](admin/devices.md#invitations-without-a-token)).
 
-The TUI operates in a terminal with 80 columns. Then the inactive tabs show only their numbers, and the tables cut
-the last columns. Without colors (for example with `NO_COLOR`), each risk class and each state also has a text and a
-sign. The active tab is then in brackets (for example `[2 Devices]`).
+The TUI operates in a terminal with 80 columns. When the tabs do not fit, the inactive tabs without a number show
+only their first three letters (for example `Mon`), and then the inactive tabs with a number show only their
+numbers. The tables cut the last columns. Without colors (for example with `NO_COLOR`), each risk class and each
+state also has a text and a sign. The active tab is then in brackets (for example `[2 Devices]`).
 
 ### The screen
 
@@ -63,6 +64,18 @@ sign. The active tab is then in brackets (for example `[2 Devices]`).
     GUI.
   - **Paths** (the key `0`): the live paths as a table, as `magrathea admin paths`. A stale path is dim. The web GUI
     shows the live paths on the page Topology.
+- These views have no number key. `tab` and `shift+tab` select them:
+  - **Monitor** (the roles `owner`, `admin`, `viewer` and `monitor`): the server nodes, as `magrathea monitor top`.
+    A node that does not answer shows the error. The role `monitor` alone can not list the server nodes; then the
+    view shows the error.
+  - **Debug** (the roles `owner`, `admin`, `approver`, `viewer` and `debugger`): the open debug sessions, as
+    `magrathea admin debug list`.
+  - **Documents** (each user with a session): your documents, with the deadline. With a read role, also the
+    documents of the network, with the number of the users who accepted and who wait.
+  - **Configuration** (a read role): the status of each type of the configuration as a file, as
+    `magrathea config status`. A type that changed outside the file shows `drift`.
+  - **Settings** (each user who can use the agent socket, also without a login): the settings of this device, as
+    `magrathea settings`.
 
 ### Log in
 
@@ -73,7 +86,8 @@ login. The header then says `not logged in (L: log in with <IdP>)`, not `magrath
 
 ### Keys
 
-- `1` … `9`, `0` or `tab` select a view. `j`/`k` move, and `/` filters. `q` quits.
+- `1` … `9`, `0` or `tab` select a view. `tab` and `shift+tab` also select the views without a number key. `j`/`k`
+  move, and `/` filters. `q` quits.
 - `r` refreshes. Else the TUI refreshes at the interval of `-interval` (default 5 seconds). With `-interval 0`, only
   `r` and the actions refresh.
 - `?` shows the help, with the keys of the current view first. In the help, `j`/`k` scroll and `esc` closes it.
@@ -89,6 +103,18 @@ login. The header then says `not logged in (L: log in with <IdP>)`, not `magrath
     ([Daily use](user/daily-use.md#forget-network)).
 - In Devices, `c` confirms an idle service device (refer to
   [Devices](admin/devices.md#the-idle-limit-and-the-confirmation-limit)).
+- In Monitor, `l` shows the recent logs of all server nodes (level `warn` and higher), and `t` shows the recent
+  traces. The newest come first, at most 500 lines. `esc` closes them.
+- In Debug, `Q` asks the device of the selected session (the role `debugger`). Type the scope (`state`, `network`,
+  `logs` or `metrics`); for `logs` also the level, for example `logs warn` (default `info`). The TUI waits up to
+  60 seconds for the answer. The device sends the answer, so the TUI marks it as not trusted (refer to
+  [The debug mode](admin/debug.md)).
+- In Documents, `enter` shows the text of a document. `w` shows who accepted the document and who waits. `A` accepts
+  the document: it runs `magrathea consent accept` in the terminal.
+- In Configuration, `p` asks for a file and shows its plan, as `magrathea config plan`. To propose the file, use
+  `: config propose` in the command palette.
+- In Settings, `e` and `x` open the form of `settings set` and `settings reset` with the selected setting. `v` opens
+  the form of `settings advanced`.
 
 ### Actions
 

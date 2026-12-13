@@ -17,6 +17,7 @@ import (
 // Backend is the part of the client library (internal/admin) that the TUI uses. *admin.Client implements it; the
 // tests use a fake.
 type Backend interface {
+	screensBackend // the key screens (plan 55 §4)
 	WhoAmI(ctx context.Context) (*apiv1.WhoAmIResponse, error)
 	Login(ctx context.Context, login, password, totpCode, recoveryCode string) error
 	LocalStatus(ctx context.Context) (*localv1.GetStatusResponse, error)
@@ -84,11 +85,17 @@ const (
 	tabChanges
 	tabFeatures // release 0.19 (plan 33): the versions and the feature gate
 	tabPaths    // release 0.27 (plan 34, level 4): the live paths (the key 0)
+	// The key screens of plan 55 §4 (screens.go): no number key; tab and shift+tab select them.
+	tabMonitor
+	tabDebug
+	tabDocs
+	tabConfig
+	tabSettings
 	numTabs
 )
 
 var tabNames = [numTabs]string{"This device", "Devices", "Users", "Groups", "Policy", "Certificates", "Audit",
-	"Changes", "Features", "Paths"}
+	"Changes", "Features", "Paths", "Monitor", "Debug", "Documents", "Configuration", "Settings"}
 
 // readRoles are the roles that can read the network (the server checks the same list).
 var readRoles = []string{"owner", "admin", "approver", "viewer"}
@@ -120,9 +127,15 @@ type snapshot struct {
 	paths     *apiv1.ListPathsResponse
 	approval  *apiv1.Document // the required attestation device-approval (the tab Devices; plan 55 §5)
 	audit     []*apiv1.AuditEvent
-	fetched   map[string]bool // the names of the fetched lists (an empty list is also fetched)
-	err       error           // the first error
-	noAuth    bool            // the server wants a (new) login
+	top       []topRow                     // the screen Monitor (plan 55 §4)
+	sessions  []*apiv1.DebugSessionInfo    // the screen Debug
+	docs      []*apiv1.DocumentSummary     // the screen Documents: the documents of the network (a read role)
+	ownDocs   []*apiv1.WaitingDocument     // the screen Documents: the documents of the user
+	config    *apiv1.StatusResponse        // the screen Configuration
+	settings  *localv1.GetSettingsResponse // the screen Settings
+	fetched   map[string]bool              // the names of the fetched lists (an empty list is also fetched)
+	err       error                        // the first error
+	noAuth    bool                         // the server wants a (new) login
 }
 
 // auditSpan is the time span of the audit view.
@@ -151,7 +164,15 @@ func fetch(ctx context.Context, b Backend, t tab, now time.Time) *snapshot {
 	note("debug mode", err)
 	s.who, err = b.WhoAmI(ctx)
 	note("identity", err)
-	if s.who == nil || !canRead(s.who.GetRoles()) || s.who.GetSession() == nil {
+	if t == tabSettings { // the settings of this device: no session necessary
+		s.settings, err = b.LocalSettings(ctx)
+		note("local settings", err)
+	}
+	if s.who == nil || s.who.GetSession() == nil {
+		return s
+	}
+	fetchScreen(ctx, b, t, s, note) // the key screens: also for the roles monitor and debugger (plan 55 §4)
+	if !canRead(s.who.GetRoles()) {
 		return s
 	}
 	s.devices, err = b.Hosts(ctx)

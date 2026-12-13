@@ -66,7 +66,7 @@ type model struct {
 	ask       *yesNo  // a question with y or n (the debug mode on)
 	notice    string  // the result of the last action
 	pol       *policyEdit
-	add       *added // the join text of a new token
+	add       *added     // the join text of a new token
 	pal       *palette   // the command palette (plan 55 §4)
 	form      *cmdForm   // the form of a command of the palette
 	out       *cmdOutput // the output of a read of the palette
@@ -113,14 +113,27 @@ func (m *model) refresh() tea.Cmd {
 // tabs are the tabs that the roles of the user can read (plans/20). A user without a role sees only the client
 // view.
 func (m *model) tabs() []tab {
-	if !canRead(m.data.who.GetRoles()) {
-		return []tab{tabDevice}
+	roles := m.data.who.GetRoles()
+	out := []tab{tabDevice}
+	if canRead(roles) {
+		for t := tabDevices; t <= tabPaths; t++ {
+			out = append(out, t)
+		}
 	}
-	out := make([]tab, 0, numTabs)
-	for t := tabDevice; t < numTabs; t++ {
-		out = append(out, t)
+	// The key screens (plan 55 §4): the roles monitor and debugger get their screens without a read role.
+	if hasAny(roles, monitorRoles...) {
+		out = append(out, tabMonitor)
 	}
-	return out
+	if hasAny(roles, debugRoles...) {
+		out = append(out, tabDebug)
+	}
+	if canRead(roles) || m.data.who.GetSession() != nil {
+		out = append(out, tabDocs)
+	}
+	if canRead(roles) {
+		out = append(out, tabConfig)
+	}
+	return append(out, tabSettings)
 }
 
 func (m *model) merge(s *snapshot) {
@@ -161,6 +174,16 @@ func (m *model) merge(s *snapshot) {
 			d.approval = s.approval
 		case "audit":
 			d.audit = s.audit
+		case "monitor":
+			d.top = s.top
+		case "debug sessions":
+			d.sessions = s.sessions
+		case "documents":
+			d.docs, d.ownDocs = s.docs, s.ownDocs
+		case "configuration":
+			d.config = s.config
+		case "local settings":
+			d.settings = s.settings
 		}
 	}
 	m.errLine = ""
@@ -174,7 +197,8 @@ func (m *model) merge(s *snapshot) {
 // session.
 func (m *model) needLogin() bool {
 	w := m.data.who
-	return w != nil && canLogin(w) && canRead(w.GetRoles()) && !m.loggedIn()
+	return w != nil && canLogin(w) && (canRead(w.GetRoles()) || hasAny(w.GetRoles(), "monitor", "debugger")) &&
+		!m.loggedIn()
 }
 
 // canLogin: the user has credentials, or an IdP account (release 0.36, plan 32 §2.11: with oidc.local_credentials
@@ -253,6 +277,8 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.stepUpDone(msg)
 	case editorDoneMsg:
 		return m.editorDone(msg)
+	case screenOutMsg:
+		return m.screenOut(msg)
 	case readDoneMsg:
 		return m.readDone(msg)
 	case execDoneMsg:
@@ -308,6 +334,9 @@ func (m *model) updateKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
 	key := k.String()
 	if m.help {
 		return m.updateHelp(key)
+	}
+	if c, ok := m.screenKey(key); ok { // the keys of the key screens (plan 55 §4)
+		return m, c
 	}
 	switch key {
 	case "q":
@@ -588,14 +617,21 @@ func (m *model) header() string {
 // their number.
 func (m *model) tabBar() string {
 	pending, waiting := m.counts()
-	render := func(compact bool) string {
+	// compact 0: all names; 1: the key screens short; 2: also the numbered tabs only with the key.
+	render := func(compact int) string {
 		var b strings.Builder
 		b.WriteString(" ")
 		for _, t := range m.tabs() {
 			key := (int(t) + 1) % 10 // the key of the tab: 1 … 9, then 0
 			name := fmt.Sprintf("%d %s", key, tabNames[t])
-			if compact && t != m.active {
+			if compact > 1 && t != m.active {
 				name = fmt.Sprint(key)
+			}
+			if isScreen(t) { // the key screens have no number key (plan 55 §4)
+				name = tabNames[t]
+				if compact > 0 && t != m.active {
+					name = tabNames[t][:3]
+				}
 			}
 			st := stTab
 			if t == m.active { // brackets instead of the padding: the active tab is clear also without colors (NO_COLOR)
@@ -609,9 +645,9 @@ func (m *model) tabBar() string {
 		}
 		return b.String()
 	}
-	line := render(false)
-	if lipgloss.Width(line) > m.w {
-		line = render(true)
+	line := render(0)
+	for c := 1; c <= 2 && lipgloss.Width(line) > m.w; c++ {
+		line = render(c)
 	}
 	return truncate(line, m.w)
 }
@@ -850,7 +886,8 @@ func (m *model) helpSections() []helpSection {
 	return []helpSection{
 		{"All views", nil, []helpKey{
 			{"1 … 9, 0", "select a view (0: Paths)"},
-			{"tab, shift+tab", "the next or the previous view"},
+			{"tab, shift+tab", "the next or the previous view (also Monitor, Debug, Documents, Configuration and Settings," +
+				" which have no number key)"},
 			{"j/k, up/down", "move the cursor or scroll"},
 			{"g/G, pgup/pgdown", "the first or the last row, one page"},
 			{"enter / esc", "the details / back"},
@@ -888,6 +925,25 @@ func (m *model) helpSections() []helpSection {
 		{"Policy", []tab{tabPolicy}, []helpKey{{"e", "edit in $VISUAL or $EDITOR (default vi), then the review"}}},
 		{"Changes", []tab{tabChanges}, []helpKey{{"a / x", "approve / reject a proposal of another user"}}},
 		{"Paths", []tab{tabPaths}, []helpKey{{"0", "the live paths (the web GUI shows them on the page Topology)"}}},
+		{"Monitor", []tab{tabMonitor}, []helpKey{
+			{"l / t", "the recent logs (warn and higher) / the recent traces of all server nodes"},
+		}},
+		{"Debug", []tab{tabDebug}, []helpKey{
+			{"Q", "query the device of a debug session (role debugger): a scope and a level; the device sends the" +
+				" answer, so do not trust it"},
+		}},
+		{"Documents", []tab{tabDocs}, []helpKey{
+			{"enter", "the text of the document"},
+			{"w", "who accepted the document and who waits"},
+			{"A", "accept the document (consent accept, in the terminal)"},
+		}},
+		{"Configuration", []tab{tabConfig}, []helpKey{
+			{"p", "the plan of a configuration file: the changes against the network (: config propose proposes it)"},
+		}},
+		{"Settings", []tab{tabSettings}, []helpKey{
+			{"e / x", "set / reset the selected setting of this device (the form of settings set or reset)"},
+			{"v", "the advanced mode of the settings (the form of settings advanced)"},
+		}},
 		{"Reviews and the login", nil, []helpKey{
 			{"y / n", "each change shows the review first (j/k scroll it); y applies it, n cancels"},
 			{"ctrl+o", "log in with the IdP (a code to type in a browser); ctrl+n: the next IdP"},

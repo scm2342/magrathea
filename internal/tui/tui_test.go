@@ -334,7 +334,7 @@ func runCmd(cmd tea.Cmd) []tea.Msg {
 			}
 			return out
 		case refreshMsg, loginDoneMsg, preparedMsg, submittedMsg, stepUpDoneMsg, editorDoneMsg, debugSetMsg, oidcBegunMsg,
-			tunnelClosedMsg, invitedMsg, connectedMsg, forgotMsg, readDoneMsg, execDoneMsg:
+			tunnelClosedMsg, invitedMsg, connectedMsg, forgotMsg, readDoneMsg, execDoneMsg, screenOutMsg:
 			return []tea.Msg{msg}
 		}
 	case <-time.After(200 * time.Millisecond): // a timer (cursor blink)
@@ -441,8 +441,10 @@ func TestUserWithoutRole(t *testing.T) {
 		"in use", "lighthouse", "192.0.2.1:4242", "running, 1 tunnel", "split, zone home.internal, 3 names",
 		"stub resolver on 10.87.0.2:53", "systemd-resolved sends home.internal to the stub resolver")
 	dontWantScreen(t, m, "2 Devices", "Log in as", "pending")
-	keys(t, m, "2", "tab")
+	keys(t, m, "2")
 	wantScreen(t, m, "laptop (dev_1)")
+	keys(t, m, "tab") // the settings of this device (plan 55 §4): no API call
+	wantScreen(t, m, "[Settings]", "dns.mode")
 	if len(f.calls) != 0 {
 		t.Errorf("API calls without a read role: %v", f.calls)
 	}
@@ -464,7 +466,9 @@ func TestLoginAndBadge(t *testing.T) {
 	if f.logins != 1 {
 		t.Fatalf("%d logins", f.logins)
 	}
-	wantScreen(t, m, "bob (admin)", "session 12h0m · step-up 10m", "● 1 pending device · 1 proposal", "8 Changes", "9 Features")
+	m.w = 160 // the names of the numbered tabs; the key screens short (plan 55 §4)
+	wantScreen(t, m, "bob (admin)", "session 12h0m · step-up 10m", "● 1 pending device · 1 proposal", "8 Changes", "9 Features",
+		" Mon ", " Set ")
 	// Release 0.19 (plan 33): the versions and the feature gate.
 	keys(t, m, "9")
 	wantScreen(t, m, "server nodes: 0.19.0 ×1, 0.18.0 ×1", "agents: 0.19.0 ×2", "enabled  cmd/39/1",
