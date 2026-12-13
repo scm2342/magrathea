@@ -440,6 +440,14 @@ func TestLogin(t *testing.T) {
 	if w.Code != http.StatusSeeOther || !e.f.called("login alice pw  rec-code") {
 		t.Fatalf("recovery login: %d %v", w.Code, e.f.calls)
 	}
+	// Plan 55 §6: another user on this device (login -user).
+	if b := e.req("GET", "/login", nil, nil).Body.String(); !strings.Contains(b, `name="user"`) {
+		t.Fatal("the login page has no field for another user")
+	}
+	w = e.req("POST", "/login", url.Values{"user": {" bob "}, "password": {"pw2"}, "code": {"654321"}}, nil)
+	if w.Code != http.StatusSeeOther || !e.f.called("login bob pw2 654321 ") {
+		t.Fatalf("login of another user: %d %v", w.Code, e.f.calls)
+	}
 }
 
 func TestAddDevice(t *testing.T) {

@@ -19,7 +19,9 @@ magrathea whoami
   lines and 50 columns, and a dark background. Then it shows 10 **recovery codes**: keep them offline; each one
   works once (`magrathea login -recovery`).
 - `login`: asks for the password and a TOTP code, and starts a session for 12 hours on this device and for this
-  operating-system user. The CLI, the TUI and the GUI use this session.
+  operating-system user. The CLI, the TUI and the GUI use this session. By default, the login is the owner of this
+  device; `magrathea login -user <login>` (in the web GUI: the field "User" of the login page) logs in another user
+  on this device.
 - `whoami`: shows the user, the roles, the device and the session.
 
 In the web GUI: the login page links **Credentials**; there you set up the password, the TOTP

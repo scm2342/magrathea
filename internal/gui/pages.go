@@ -544,15 +544,20 @@ func (s *Server) loginPost(w http.ResponseWriter, r *http.Request) {
 	next := safeNext(r.PostFormValue("next"))
 	password, code := r.PostFormValue("password"), r.PostFormValue("code")
 	recovery := r.PostFormValue("recovery") == "1"
+	user := strings.TrimSpace(r.PostFormValue("user")) // another user on this device (login -user; plan 55 §6)
 	err := s.do(r, func(ctx context.Context) error {
 		who, err := s.b.WhoAmI(ctx)
 		if err != nil && connect.CodeOf(err) != connect.CodeUnauthenticated {
 			return err
 		}
+		login := who.GetLogin()
+		if user != "" {
+			login = user
+		}
 		if recovery {
-			err = s.b.Login(ctx, who.GetLogin(), password, "", code)
+			err = s.b.Login(ctx, login, password, "", code)
 		} else {
-			err = s.b.Login(ctx, who.GetLogin(), password, code, "")
+			err = s.b.Login(ctx, login, password, code, "")
 		}
 		if err == nil && s.o.OnLogin != nil {
 			err = s.o.OnLogin()

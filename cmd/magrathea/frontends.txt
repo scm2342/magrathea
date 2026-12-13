@@ -72,7 +72,7 @@ credential password	Credentials page	gap	no: a secret (plan 22)
 credential recovery	Credentials page	gap	no: a secret (plan 22)
 credential setup	Credentials page	gap	no: a secret (plan 22)
 credential totp	Credentials page	gap	no: a secret (plan 22)
-login	partial: -user (another user on this device)	partial: -user -web (-webauthn: passkeys need a browser)	no: a secret (plan 22): the credentials and the session
+login	Log in (User, Password, TOTP or recovery code; passkey; IdP)	partial: -user -web (-webauthn: passkeys need a browser)	no: a secret (plan 22): the credentials and the session
 logout	Account: Log out on this device	gap	no: local function of a device (plan 11): the session
 whoami	Header: the session chip	Header bar	whoami
 
