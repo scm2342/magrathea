@@ -311,6 +311,7 @@ func TestReadTools(t *testing.T) {
 	// Release 0.36 (question 348): the read tools of the parity with the other frontends.
 	want = append(want, "get_revision", "get_rollout", "get_scim_state", "get_webhook", "list_access_requests", "list_edges",
 		"list_idp_groups", "list_idps", "list_own_credentials", "list_own_documents", "list_profiles")
+	want = append(want, areaATools...) // plan 55 step d
 	slices.Sort(want)
 	if got := toolNames(t, cs); !slices.Equal(got, want) {
 		t.Fatalf("tools %v, want %v", got, want)
@@ -512,7 +513,7 @@ func TestProposeJoinToken(t *testing.T) {
 		t.Errorf("token %+v, valid %v, origin %q", f.token, f.valid, f.origin)
 	}
 	if _, isErr := call(t, cs, "propose_join_token", map[string]any{"profile": "servers", "uses": 5, "valid_hours": 1000}); isErr ||
-		f.token.GetKind() != "profile" || f.token.GetProfileId() != "prf_servers" || f.token.GetMaxUses() != 5 || f.valid != 168*time.Hour {
+		f.token.GetKind() != "profile" || f.token.GetProfileId() != "prf_servers" || f.token.GetMaxUses() != 5 || f.valid != 1000*time.Hour {
 		t.Errorf("profile token %+v, valid %v", f.token, f.valid)
 	}
 	if out, isErr := call(t, cs, "propose_join_token", map[string]any{"user": "bob", "profile": "servers"}); !isErr ||

@@ -10,6 +10,8 @@ import (
 	"fmt"
 	"github.com/scm2342/magrathea/internal/textsafe"
 	"github.com/scm2342/magrathea/internal/topology"
+	"math"
+	"net/netip"
 	"slices"
 	"strings"
 	"time"
@@ -26,6 +28,7 @@ import (
 
 // Backend is the part of the client library that the MCP server uses (*admin.Client; tests use a fake).
 type Backend interface {
+	backendA // plan 55 step d, area A
 	WhoAmI(ctx context.Context) (*apiv1.WhoAmIResponse, error)
 	LocalStatus(ctx context.Context) (*localv1.GetStatusResponse, error)
 	Devices(ctx context.Context) ([]*apiv1.Device, error)
@@ -223,6 +226,7 @@ func NewServer(b Backend, o Options) *mcp.Server {
 	addPropose(s, t, "propose_exit_offer", "Propose the exit node offer of a profile or a group (mode off, optional,"+
 		" default-on or required; the offered exit nodes). Risk high."+proposeNote, false, t.proposeExitOffer)
 	addDebug(s, t)
+	addAreaA(s, t)
 	return s
 }
 
@@ -1387,9 +1391,11 @@ func (t *tools) proposeDNSRemove(ctx context.Context, in DNSRemove) ([]*raftv1.O
 type JoinTokenInput struct {
 	User       string `json:"user,omitempty" jsonschema:"the login of the owner of the new device; default: the own user"`
 	Profile    string `json:"profile,omitempty" jsonschema:"a profile instead of a user (for servers)"`
-	Mode       string `json:"mode,omitempty" jsonschema:"auto, holding or approval; default auto for owners and admins, else approval"`
+	Mode       string `json:"mode,omitempty" jsonschema:"auto, auto-restricted, holding or approval; default auto for owners and admins, else approval"`
 	Uses       int    `json:"uses,omitempty" jsonschema:"the number of devices, default 1"`
-	ValidHours int    `json:"valid_hours,omitempty" jsonschema:"the validity in hours, default 24, at most 168"`
+	Unlimited  bool   `json:"unlimited_uses,omitempty" jsonschema:"no limit of the number of devices (the CLI -uses 0)"`
+	ValidHours int    `json:"valid_hours,omitempty" jsonschema:"the validity in hours, default 24"`
+	IP4        string `json:"ip4,omitempty" jsonschema:"a fixed overlay IPv4 address for the device (only a single-use token)"`
 }
 
 type JoinTokenProposed struct {
@@ -1430,14 +1436,28 @@ func (t *tools) proposeJoinToken(ctx context.Context, req *mcp.CallToolRequest, 
 			tok.ApprovalMode = "auto"
 		}
 	}
-	if in.Uses > 0 {
-		tok.MaxUses = uint32(min(in.Uses, 1000))
+	// Plan 55 §7: the limits of the CLI (-uses 0: no limit; -valid; -ip4 only for a single-use token).
+	switch {
+	case in.Unlimited:
+		tok.MaxUses = 0
+	case in.Uses > 0:
+		tok.MaxUses = uint32(min(in.Uses, math.MaxUint32))
+	}
+	if in.IP4 != "" {
+		a, err := netip.ParseAddr(in.IP4)
+		if err != nil || !a.Is4() {
+			return nil, JoinTokenProposed{}, fmt.Errorf("ip4 %q: an IPv4 address", in.IP4)
+		}
+		if tok.MaxUses != 1 {
+			return nil, JoinTokenProposed{}, errors.New("ip4 needs a single-use token")
+		}
+		tok.Ip4 = a.String()
 	}
 	hours := in.ValidHours
 	if hours <= 0 {
 		hours = 24
 	}
-	tokID, chg, e, err := t.b.ProposeJoinToken(ctx, "mcp: "+clientName(req), tok, time.Duration(min(hours, 168))*time.Hour)
+	tokID, chg, e, err := t.b.ProposeJoinToken(ctx, "mcp: "+clientName(req), tok, time.Duration(min(hours, 10*365*24))*time.Hour)
 	if err != nil {
 		return nil, JoinTokenProposed{}, friendly(err)
 	}
