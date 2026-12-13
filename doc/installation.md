@@ -90,12 +90,14 @@ curl -fsSL -o magrathea-repo.asc https://scm2342.github.io/magrathea/magrathea-r
 gpg --show-keys magrathea-repo.asc
 ```
 
+A minimal Debian or Ubuntu (for example a cloud image) has no `gpg`: `sudo apt update && sudo apt install gnupg`.
+
 The fingerprint must be `1CAB32E559C2EB5D6BD52AC7D17F31CCB6450A44` (the same as in
 [`release/README.md`](../release/README.md#the-key-of-the-package-repositories) and of `release/repo-key.asc` of the
 git repository). The package manager uses this local file, not the URL: who can change the files of the website can
 not give it another key.
 
-Debian 13 (Ubuntu 24.04: the same steps, not tested):
+Debian 13 and Ubuntu 24.04:
 
 ```sh
 sudo install -D -m 0644 magrathea-repo.asc /etc/apt/keyrings/magrathea.asc
@@ -127,11 +129,13 @@ sudo dnf install magrathea          # or magrathea-agent; a server node also mag
 ```
 
 - dnf checks the signature of the metadata (`repo_gpgcheck=1`), not of each package (`gpgcheck=0`: the packages
-  have no signature of their own); the signed metadata has the checksums of the packages. apt does the same.
+  have no signature of their own); the signed metadata has the checksums of the packages. apt does the same. Thus
+  dnf shows "Warning: skipped OpenPGP checks for 1 package from repository: magrathea": this is correct.
 - A wrong key: apt says "The repository … is not signed", dnf says "repomd.xml GPG signature verification error",
   and neither installs a package. The same for repositories that another key signed, also when they come with that
   key (the VM tests `pkg-repo-debian` and `pkg-repo-fedora`, with a local copy of the repositories). The addresses
-  on GitHub Pages are not tested in a VM test.
+  on GitHub Pages are not tested in a VM test: they are tested by hand with the cloud images of Debian 13,
+  Ubuntu 24.04 and Fedora 43 (the steps above, up to the installation).
 - The repositories do not prove that their release is the newest: the signed metadata has no end of validity, so
   who can change the files of the website can serve an older signed state, and the hosts then see no update.
   Compare the version with the [releases](https://github.com/scm2342/magrathea/releases) and `CHANGELOG.md`,
@@ -222,6 +226,9 @@ grep ' magrathea-agent_<version>_x86_64.apk$' SHA256SUMS | sha256sum -c       # 
 apk add --allow-untrusted ./magrathea-agent_<version>_x86_64.apk
 magrathea-join <join file>                  # through the running agent; or -yes -name <device>
 ```
+
+These steps (without the join) are tested by hand with the cloud image of Alpine 3.23, with the files of the release
+page.
 
 `magrathea-join` joins only through the running agent (the agent makes the keys as the user `magrathea`); when the
 service does not run, the join fails and writes nothing.

@@ -92,6 +92,12 @@ on 2026-12-05).
   The owner can run them before the soft release.
 - A test of the installation from the public channels: on clean images, the steps of a new user with the package
   repositories (they start with the soft release), the release files and the Homebrew tap, as a friend does it.
+  Status (2026-12-13, release 0.44.0): done for Linux. Clean cloud images in QEMU, the documented steps: the apt
+  repository on Debian 13 and Ubuntu 24.04, the dnf repository on Fedora 43 (the key fingerprint, the signed
+  metadata, the installation, the agent "not joined"), the release files on Alpine 3.23 (minisign, the checksum,
+  `apk add`, the OpenRC service). Two corrections of `doc/installation.md`: `gnupg` on a minimal Debian, the warning
+  of dnf about the skipped OpenPGP check. Open, for the owner: the Homebrew tap on a Mac (level C of plan 51) and the
+  APK of the release page on a phone.
 - The actions of the owner before the repository is public (E-05 of SR-2026-12-12):
   - The GPG key of the package repositories (`release/README.md`): commit `release/repo-key.asc`, and its fingerprint
     in `release/README.md` and in `doc/installation.md` (`release sign` stops without them; S-270).
