@@ -354,5 +354,6 @@ func (s *Server) debugRoutes(mux *http.ServeMux) {
 	if !s.o.InApp { // plan 46: the debug mode of this device is in the tab Settings of the app
 		mux.HandleFunc("POST /device/debug", s.localDebugPost)
 		s.grantRoutes(mux)
+		s.localSettingsRoutes(mux) // plan 55 §6
 	}
 }

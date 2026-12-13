@@ -80,6 +80,10 @@ type Backend interface {
 	// The debug mode (release 0.17): the session of this device, and the queries of a debugger.
 	LocalDebug(ctx context.Context) (*localv1.GetDebugResponse, error)
 	SetLocalDebug(ctx context.Context, req *localv1.SetDebugRequest) (*localv1.GetDebugResponse, error)
+	// The client settings of this device (magrathea settings; plan 55 §6).
+	LocalSettings(ctx context.Context) (*localv1.GetSettingsResponse, error)
+	SetLocalOverride(ctx context.Context, key, value string, all bool) (*localv1.GetSettingsResponse, error)
+	SetLocalAdvanced(ctx context.Context, on bool) (*localv1.GetSettingsResponse, error)
 	// The debug grant of this device (release 0.40, plan 47 §6.1).
 	LocalGrants(ctx context.Context) ([]*localv1.LocalGrant, error)
 	SetLocalGrant(ctx context.Context, id string, hash []byte, accept bool) (*localv1.GetDebugResponse, error)

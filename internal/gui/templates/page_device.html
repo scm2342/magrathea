@@ -8,7 +8,7 @@
   <dt>Network</dt><dd>{{.NetworkName}}</dd>
   <dt>State</dt><dd><span class="badge {{stateClass .DeviceState}}">{{.DeviceState}}</span></dd>
   <dt>Connection</dt><dd>{{if .DisconnectedMs}}<span class="badge b-err">disconnected</span> by {{.DisconnectedBy}} at {{time .DisconnectedMs}}{{else}}<span class="badge b-ok">connected</span>{{end}}</dd>
-  <dt>Settings</dt><dd>{{if .CustomSettings}}custom (the advanced mode or your values; <code>magrathea settings</code>){{else}}as the admin set them{{end}}</dd>
+  <dt>Settings</dt><dd>{{if .CustomSettings}}custom (the advanced mode or your values){{else}}as the admin set them{{end}} (<a href="{{base}}/device/settings">show and change</a>)</dd>
 </dl>
 </section>
 {{if or .DisconnectedMs .DisconnectPermitted}}

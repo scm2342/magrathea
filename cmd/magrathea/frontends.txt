@@ -60,10 +60,10 @@ disconnect	Device page: Disconnect	This device: C	no: local function of a device
 exit use default	Device page: Exit node	This device: e	no: local function of a device (plan 11)
 exit use off	Device page: Exit node	This device: e	no: local function of a device (plan 11)
 forget	Device page: Forget	This device: F	no: local function of a device (plan 11)
-settings advanced off	gap	gap	no: local function of a device (plan 11)
-settings advanced on	gap	gap	no: local function of a device (plan 11)
-settings reset	gap	gap	no: local function of a device (plan 11)
-settings set	gap	gap	no: local function of a device (plan 11)
+settings advanced off	This device: Settings, Turn off the advanced mode	gap	no: local function of a device (plan 11)
+settings advanced on	This device: Settings, Turn on the advanced mode	gap	no: local function of a device (plan 11)
+settings reset	This device: Settings, Remove; Reset all my values	gap	no: local function of a device (plan 11)
+settings set	This device: Settings, Set	gap	no: local function of a device (plan 11)
 status	Device page	This device	device_status
 tunnel close	Device page: Reconnect	This device: t / T	no: local function of a device (plan 11)
 

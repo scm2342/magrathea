@@ -27,6 +27,7 @@ import (
 )
 
 type fake struct {
+	advanced    bool                             // the advanced mode of the local settings (plan 55 §6)
 	auditSince  time.Time                        // the argument of AuditEvents (plan 55 §6)
 	revLimit    uint32                           // the argument of Revisions (plan 55 §6)
 	debug       *localv1.GetDebugResponse        // LocalDebug (release 0.40: the debug grant)

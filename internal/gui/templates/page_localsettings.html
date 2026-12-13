@@ -1,0 +1,28 @@
+{{define "main"}}
+{{template "flash" .}}
+{{with .Page}}
+<section class="card" aria-labelledby="h-settings">
+<h2 id="h-settings">Settings of this device</h2>
+<p class="dim">The client settings with the rule of the admin: simple (you can change it), advanced (only in the
+advanced mode) or locked (no change). The source is where the value comes from; "user" is your value.</p>
+<p>Advanced mode: {{if .Advanced}}on{{else}}off{{end}}</p>
+{{if .Advanced}}<form method="post" action="{{base}}/device/settings" class="inline local"><input type="hidden" name="action" value="advanced"><input type="hidden" name="on" value="off"><button type="submit" class="secondary">Turn off the advanced mode</button></form>
+{{else}}<form method="post" action="{{base}}/device/settings" class="form local"><input type="hidden" name="action" value="advanced"><input type="hidden" name="on" value="on">
+<p class="warn">{{.Warning}}</p>
+<label><input type="checkbox" name="confirm" value="on"> I read the warning</label>
+<div class="buttons"><button type="submit">Turn on the advanced mode</button></div></form>{{end}}
+<div class="tablewrap"><table class="list">
+<thead><tr><th scope="col">Setting</th><th scope="col">Value</th><th scope="col">Rule</th><th scope="col">Source</th><th scope="col">Your value</th></tr></thead>
+<tbody>
+{{range .Rows}}<tr><td><strong>{{.Key}}</strong>{{if .Doc}}<br><span class="small dim">{{.Doc}}</span>{{end}}</td><td>{{.Value}}</td><td>{{.Rule}}</td><td>{{.Source}}</td>
+<td>{{if .Own}}{{.Own}}{{if .NotUsed}} <span class="warn">(not in use: {{.Rule}})</span>{{end}}
+<form method="post" action="{{base}}/device/settings" class="inline local"><input type="hidden" name="action" value="reset"><input type="hidden" name="key" value="{{.Key}}"><button type="submit" class="secondary">Remove</button></form>{{end}}
+{{if .Editable}}<form method="post" action="{{base}}/device/settings" class="inline local"><input type="hidden" name="action" value="set"><input type="hidden" name="key" value="{{.Key}}">
+{{if .Choices}}<select name="value" aria-label="{{.Key}}">{{$v := .Value}}{{range .Choices}}<option{{if eq . $v}} selected{{end}}>{{.}}</option>{{end}}</select>
+{{else}}<input name="value" value="{{.Value}}" aria-label="{{.Key}}">{{end}}<button type="submit">Set</button></form>{{end}}</td></tr>
+{{end}}
+</tbody></table></div>
+<form method="post" action="{{base}}/device/settings" class="inline local"><input type="hidden" name="action" value="reset-all"><button type="submit" class="secondary">Reset all my values</button></form>
+<p><a href="{{base}}/device">Back to This device</a></p>
+</section>
+{{end}}{{end}}

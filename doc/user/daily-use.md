@@ -171,6 +171,9 @@ The admin decides which settings you can change: `simple` (you can change it), `
 mode), `locked` (no change). In the advanced mode, a wrong value can stop the network of this device;
 `magrathea settings reset` removes your values. The admin sees that the device has custom settings.
 
+In the web GUI, the page "This device" links the settings ("show and change"): the same table, your values, "Reset
+all my values" and the advanced mode (after the warning).
+
 A change of the settings (`settings set`, `settings advanced`, `settings reset`, `exit use`) changes the whole host:
 it needs root (`sudo`), the group `magrathea-settings` (NixOS: `services.magrathea.agent.settingsUsers`), or
 `magrathea up` (the user of `up`). Reading them needs the group `magrathea-users`, or (with polkit) an active local

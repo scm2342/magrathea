@@ -156,6 +156,43 @@ type grantDevice interface {
 	EndDebug(ctx context.Context) (*localv1.GetDebugResponse, error)
 }
 
+// settingsDevice is the part of the agent socket for the client settings of this device (plan 55 §6).
+type settingsDevice interface {
+	Settings(ctx context.Context) (*localv1.GetSettingsResponse, error)
+	SetOverride(ctx context.Context, key, value string, all bool) (*localv1.GetSettingsResponse, error)
+	SetAdvanced(ctx context.Context, on, confirmed bool) (*localv1.GetSettingsResponse, error)
+}
+
+// errNoSettings: the settings of this device need the agent socket.
+var errNoSettings = errors.New("admin: the settings of this device need the agent socket (magrathea settings)")
+
+// LocalSettings returns the client settings of this device with the rules and the own values (magrathea settings).
+func (c *Client) LocalSettings(ctx context.Context) (*localv1.GetSettingsResponse, error) {
+	d, ok := c.dev.(settingsDevice)
+	if !ok {
+		return nil, errNoSettings
+	}
+	return d.Settings(ctx)
+}
+
+// SetLocalOverride sets the own value of a setting (value JSON), removes it (empty value), or removes all own values.
+func (c *Client) SetLocalOverride(ctx context.Context, key, value string, all bool) (*localv1.GetSettingsResponse, error) {
+	d, ok := c.dev.(settingsDevice)
+	if !ok {
+		return nil, errNoSettings
+	}
+	return d.SetOverride(ctx, key, value, all)
+}
+
+// SetLocalAdvanced turns the advanced mode of this device on (after the warning) or off.
+func (c *Client) SetLocalAdvanced(ctx context.Context, on bool) (*localv1.GetSettingsResponse, error) {
+	d, ok := c.dev.(settingsDevice)
+	if !ok {
+		return nil, errNoSettings
+	}
+	return d.SetAdvanced(ctx, on, on)
+}
+
 // errNoGrant: the debug grant needs the agent socket.
 var errNoGrant = errors.New("admin: the debug grant needs the agent socket (magrathea debug grant)")
 
