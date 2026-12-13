@@ -41,12 +41,16 @@ type node struct {
 	dir string
 }
 
+// fast are short timeouts for the tests. 200 ms, not 50 ms: under the load of check (the packages at once, next to the
+// VM tests) a starved node missed heartbeats of 50 ms, and the elections did not settle for a minute.
 func fast(c *raft.Config) {
-	c.HeartbeatTimeout = 50 * time.Millisecond
-	c.ElectionTimeout = 50 * time.Millisecond
-	c.LeaderLeaseTimeout = 50 * time.Millisecond
+	c.HeartbeatTimeout = testRaftTimeout
+	c.ElectionTimeout = testRaftTimeout
+	c.LeaderLeaseTimeout = testRaftTimeout
 	c.CommitTimeout = 5 * time.Millisecond
 }
+
+const testRaftTimeout = 200 * time.Millisecond
 
 // testCheckpointEvery and testOnCheckpoint are the checkpoint settings of start (0, nil: the defaults).
 var (

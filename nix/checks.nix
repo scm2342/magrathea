@@ -259,8 +259,9 @@
             GOOS=darwin GOARCH=arm64 go vet ./...
             GOOS=darwin GOARCH=arm64 go vet -tags magrathea_agent ./cmd/magrathea
             go test -tags magrathea_agent ./cmd/magrathea
-            # internal/admin runs about 6 minutes alone; the VM tests of check run at the same time.
-            go test -timeout 30m ./...
+            # internal/admin runs about 6 minutes alone; the VM tests of check run at the same time. At most 4 packages at
+            # once (-p 4): with one package for each core next to the VM tests, the Raft tests starved and failed on time.
+            go test -p 4 -timeout 30m ./...
             runHook postCheck
           '';
           installPhase = "touch $out";

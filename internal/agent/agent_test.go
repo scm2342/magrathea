@@ -49,6 +49,22 @@ type node struct {
 
 func startNode(t *testing.T) *node {
 	t.Helper()
+	// The port is free when it is selected, but the node binds it only after Init: another test can take it in between
+	// (seen on the runners of GitHub, "address already in use"). Then the node starts again with another port.
+	for try := 1; ; try++ {
+		n, err := startNodeOnce(t)
+		if err == nil {
+			return n
+		}
+		if !strings.Contains(err.Error(), "address already in use") || try == 5 {
+			t.Fatalf("server: %v", err)
+		}
+		t.Logf("server: %v; again with another port", err)
+	}
+}
+
+func startNodeOnce(t *testing.T) (*node, error) {
+	t.Helper()
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -74,7 +90,8 @@ func startNode(t *testing.T) *node {
 	select {
 	case <-leader:
 	case err := <-done:
-		t.Fatalf("server: %v", err)
+		cancel()
+		return nil, err
 	case <-time.After(3 * time.Minute): // E-05: an election under the load of check
 		t.Fatal("the server node did not become the leader")
 	}
@@ -90,7 +107,7 @@ func startNode(t *testing.T) *node {
 		}
 	}
 	t.Cleanup(n.stop)
-	return n
+	return n, nil
 }
 
 func newAgent(dir string, now func() time.Time) *Agent {

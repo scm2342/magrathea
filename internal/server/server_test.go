@@ -89,7 +89,9 @@ func newEnv(t *testing.T, maxWait time.Duration) *env {
 	}
 	node, err := raftnode.Open(ctx, raftnode.Config{NodeID: n.NodeID, DataDir: dir, FSM: f, DB: state, Bootstrap: true,
 		LogOutput: io.Discard, Tune: func(c *raft.Config) {
-			c.HeartbeatTimeout, c.ElectionTimeout, c.LeaderLeaseTimeout = 50*time.Millisecond, 50*time.Millisecond, 50*time.Millisecond
+			// 200 ms, not 50 ms: a node starved under the load of check missed its own lease (raftnode: fast).
+			c.HeartbeatTimeout, c.ElectionTimeout, c.LeaderLeaseTimeout = 200*time.Millisecond, 200*time.Millisecond,
+				200*time.Millisecond
 		}})
 	if err != nil {
 		t.Fatal(err)

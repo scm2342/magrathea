@@ -16,7 +16,9 @@ import (
 // status reads it); another error keeps it; a renewal clears it.
 func TestNoteUpdate(t *testing.T) {
 	dir := t.TempDir()
-	a := &Agent{opt: Options{Dir: dir}, state: &State{DeviceID: "dev_1"}, log: slog.New(slog.DiscardHandler)}
+	// The log goes into the output of the test: a failed save of agent.json shows its error.
+	log := slog.New(slog.NewTextHandler(t.Output(), nil))
+	a := &Agent{opt: Options{Dir: dir}, state: &State{DeviceID: "dev_1"}, log: log}
 	saved := func() string {
 		t.Helper()
 		var st State
@@ -48,7 +50,8 @@ func TestNoteUpdate(t *testing.T) {
 // status shows it); another error keeps it; a renewal clears it.
 func TestNoteIdle(t *testing.T) {
 	dir := t.TempDir()
-	a := &Agent{opt: Options{Dir: dir}, state: &State{DeviceID: "dev_1", UserDevice: true}, log: slog.New(slog.DiscardHandler)}
+	log := slog.New(slog.NewTextHandler(t.Output(), nil)) // a failed save of agent.json shows its error
+	a := &Agent{opt: Options{Dir: dir}, state: &State{DeviceID: "dev_1", UserDevice: true}, log: log}
 	saved := func() State {
 		t.Helper()
 		var st State
