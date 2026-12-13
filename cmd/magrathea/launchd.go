@@ -26,8 +26,8 @@ const (
 
 // launchdPlistFile is the plist of the daemon: the binary in binDir, `service`, started at the boot and again after a
 // stop. No output paths (S-182): the service writes darwinLog itself and rotates it (launchd would hold the file open,
-// and newsyslog can not make it open the new file).
-func launchdPlistFile(binDir string) []byte {
+// and newsyslog can not make it open the new file). hooks: `service -hooks`, the local hooks (release 0.44).
+func launchdPlistFile(binDir string, hooks bool) []byte {
 	esc := func(s string) string {
 		var b bytes.Buffer
 		_ = xml.EscapeText(&b, []byte(s))
@@ -42,7 +42,7 @@ func launchdPlistFile(binDir string) []byte {
 	<key>ProgramArguments</key>
 	<array>
 		<string>` + esc(binDir+"/magrathea") + `</string>
-		<string>service</string>
+		<string>service</string>` + map[bool]string{true: "\n\t\t<string>-hooks</string>"}[hooks] + `
 	</array>
 	<key>RunAtLoad</key>
 	<true/>
@@ -51,6 +51,41 @@ func launchdPlistFile(binDir string) []byte {
 </dict>
 </plist>
 `)
+}
+
+// plistHooks reports whether the plist of the daemon runs the local hooks (`service -hooks`).
+func plistHooks(plist []byte) bool {
+	return bytes.Contains(plist, []byte("<string>service</string>\n\t\t<string>-hooks</string>"))
+}
+
+// installHooks is the choice of the local hooks of `magrathea install`: the flag -hooks when it is set, else the
+// choice of the installed plist (off at the first installation).
+func installHooks(set, value bool, existing []byte) bool {
+	if set {
+		return value
+	}
+	return plistHooks(existing)
+}
+
+// excludeFromBackup makes the state folder dir (mode 0750; the service sets its owner) and excludes it from Time
+// Machine (release 0.44): the device keys of macOS are plain files (ADR-0081), and a backup must not copy them. A
+// fixed path (-p): the exclusion stays when the folder goes and comes again.
+func excludeFromBackup(run func(name string, args ...string) ([]byte, error), dir string) error {
+	if err := os.MkdirAll(dir, 0o750); err != nil {
+		return err
+	}
+	if out, err := run("tmutil", "addexclusion", "-p", dir); err != nil {
+		return fmt.Errorf("tmutil addexclusion -p %s: %v %s", dir, err, strings.TrimSpace(string(out)))
+	}
+	return nil
+}
+
+// includeInBackup removes the exclusion of excludeFromBackup (uninstall -purge).
+func includeInBackup(run func(name string, args ...string) ([]byte, error), dir string) error {
+	if out, err := run("tmutil", "removeexclusion", "-p", dir); err != nil {
+		return fmt.Errorf("tmutil removeexclusion -p %s: %v %s", dir, err, strings.TrimSpace(string(out)))
+	}
+	return nil
 }
 
 // freeSystemID is the first ID from 300 to 499 that no user and no group of the Mac has (the system users of macOS

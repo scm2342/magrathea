@@ -39,6 +39,8 @@ func serviceMain(fs *flag.FlagSet, x cmdIO) func() int {
 	firewall := fs.String("firewall", "", "the firewall `mode` of this host for Nebula (Linux): managed (default), "+
 		"protect or off (magrathea nebula -firewall)")
 	forwardOther := fs.Bool("forward-other", false, "magrathea nebula -forward-other (a gateway or an exit node)")
+	withHooks := fs.Bool("hooks", false, "also run the local hooks of the host admin (magrathea hooks, as root; "+
+		"off by default)")
 	return func() int {
 		log := slog.New(slog.NewTextHandler(stderr, nil)).With("component", "service")
 		fail := func(err error) int {
@@ -142,6 +144,10 @@ func serviceMain(fs *flag.FlagSet, x cmdIO) func() int {
 		sigs := make(chan os.Signal, 2)
 		signal.Notify(sigs, os.Interrupt, syscall.SIGTERM)
 		defer signal.Stop(sigs)
+		var hk *serviceHooks
+		if *withHooks {
+			hk = &serviceHooks{self: self, args: serviceHooksArgs(*agentSock, *dir), env: env, out: childOut, log: log}
+		}
 		agentCmd, agentDone, err := startAgent()
 		if err != nil {
 			return fail(err)
@@ -163,6 +169,7 @@ func serviceMain(fs *flag.FlagSet, x cmdIO) func() int {
 						<-agentDone
 					}
 				}
+				hk.stop()
 				n.stop()
 				log.Info("magrathea service stopped")
 				return 0
@@ -174,6 +181,7 @@ func serviceMain(fs *flag.FlagSet, x cmdIO) func() int {
 				log.Warn("the agent stopped; it starts again", "error", err, "in", backoff)
 			case <-tick.C:
 				n.ensure()
+				hk.ensure()
 				if agentCmd == nil && !time.Now().Before(restartAt) {
 					if agentCmd, agentDone, err = startAgent(); err != nil {
 						n.stop()
@@ -184,6 +192,72 @@ func serviceMain(fs *flag.FlagSet, x cmdIO) func() int {
 			}
 		}
 	}
+}
+
+// serviceHooksArgs are the arguments of the local hooks under the service (release 0.44): the socket and the state
+// directory of its agent.
+func serviceHooksArgs(socket, dir string) []string {
+	return []string{"hooks", "-socket", socket, "-agent-dir", dir}
+}
+
+// serviceHooks is the child `magrathea hooks` of the service (-hooks, release 0.44): root, as the unit
+// magrathea-hooks.service; started again with the backoff of the agent when it stops. A nil *serviceHooks does nothing.
+type serviceHooks struct {
+	self               string
+	args, env          []string
+	out                *os.File
+	log                *slog.Logger
+	cmd                *exec.Cmd
+	done               chan error
+	backoff            time.Duration
+	started, restartAt time.Time
+}
+
+// ensure starts the hooks when they do not run and the backoff is over, and notes a stop.
+func (h *serviceHooks) ensure() {
+	if h == nil {
+		return
+	}
+	if h.cmd != nil {
+		select {
+		case err := <-h.done:
+			h.backoff = serviceBackoff(h.backoff, time.Since(h.started))
+			h.cmd, h.restartAt = nil, time.Now().Add(h.backoff)
+			h.log.Warn("the local hooks stopped; they start again", "error", err, "in", h.backoff)
+		default:
+			return
+		}
+	}
+	if time.Now().Before(h.restartAt) {
+		return
+	}
+	c := exec.Command(h.self, h.args...)
+	c.Env, c.Dir = h.env, "/"
+	c.Stdout, c.Stderr = childOutputs(h.out)
+	if err := c.Start(); err != nil {
+		h.backoff = serviceBackoff(h.backoff, 0)
+		h.restartAt = time.Now().Add(h.backoff)
+		h.log.Warn("the local hooks do not start", "error", err, "again in", h.backoff)
+		return
+	}
+	h.cmd, h.done, h.started = c, make(chan error, 1), time.Now()
+	go func(c *exec.Cmd, done chan error) { done <- c.Wait() }(c, h.done)
+	h.log.Info("the local hooks started", "pid", c.Process.Pid)
+}
+
+// stop stops the hooks (SIGTERM, then SIGKILL after 10 seconds).
+func (h *serviceHooks) stop() {
+	if h == nil || h.cmd == nil {
+		return
+	}
+	_ = h.cmd.Process.Signal(syscall.SIGTERM)
+	select {
+	case <-h.done:
+	case <-time.After(10 * time.Second):
+		_ = h.cmd.Process.Kill()
+		<-h.done
+	}
+	h.cmd = nil
 }
 
 // serviceBackoff is the pause before the next start of the agent (S-104): it doubles up to 30 seconds, and starts

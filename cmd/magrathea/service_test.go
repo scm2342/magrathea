@@ -134,3 +134,12 @@ func slicesContains(s []string, v string) bool {
 	}
 	return false
 }
+
+// TestServiceHooksArgs (release 0.44): magrathea service -hooks runs `magrathea hooks` with the socket and the state
+// directory of its agent (the routing.json of the events).
+func TestServiceHooksArgs(t *testing.T) {
+	got := strings.Join(serviceHooksArgs("/var/run/magrathea-agent/agent.sock", "/var/db/magrathea"), " ")
+	if got != "hooks -socket /var/run/magrathea-agent/agent.sock -agent-dir /var/db/magrathea" {
+		t.Errorf("args %q", got)
+	}
+}

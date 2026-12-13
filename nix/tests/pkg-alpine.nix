@@ -42,6 +42,15 @@
     def user_of(pattern):
         return guest_succeed(host, f"stat -c %U /proc/$(pgrep -f '{pattern}' | head -n 1)").strip()
 
+    # hook_seen: the hook of the test wrote the event with the user ID 0 (the log belongs to root: through doas).
+    def hook_seen(event, timeout=120):
+        for _ in range(timeout):
+            if guest_execute(host, f"grep -q '^{event} 0$' /tmp/hooks.log")[0] == 0:
+                return
+            host.sleep(1)
+        print(guest_execute(host, "cat /tmp/hooks.log")[1])
+        raise AssertionError(f"no event {event} of the hooks")
+
     try:
         with subtest("the image of Alpine boots, SSH answers, doas operates"):
             boot_guest(host, "${foreign.images.alpine323}", doas=True)
@@ -117,6 +126,28 @@
             host.wait_until_succeeds(GUEST_SSH + " " + shlex.quote("pgrep -f 'magrathea [a]gent'"), timeout=30)
             assert guest_succeed(host, "pgrep -f 'magrathea [n]ebula'").strip() == nebula
             guest_succeed(host, overlay)
+
+        with subtest("magrathea service -hooks runs the local hooks as root (release 0.44)"):
+            guest_succeed(host, "mkdir -p /etc/magrathea/hooks.d && chmod 0755 /etc/magrathea /etc/magrathea/hooks.d")
+            guest_succeed(host, "printf '%s\\n' '#!/bin/sh' 'echo \"$1 $(id -u)\" >> /tmp/hooks.log'"
+                                " > /etc/magrathea/hooks.d/50-test && chmod 0755 /etc/magrathea/hooks.d/50-test")
+            print(guest_succeed(host, "cat /etc/magrathea/hooks.d/50-test"))
+            guest_succeed(host, "echo 'MAGRATHEA_SERVICE_ARGS=\"-hooks\"' >> /etc/conf.d/magrathea && rc-service magrathea restart")
+            host.wait_until_succeeds(GUEST_SSH + " " + shlex.quote("pgrep -f 'magrathea [h]ooks'"), timeout=30)
+            assert user_of("magrathea [h]ooks") == "root"
+            hook_seen("start")
+            host.wait_until_succeeds(GUEST_SSH + " " + overlay, timeout=120)
+            guest_succeed(host, "magrathea disconnect")
+            hook_seen("disconnected")
+            guest_succeed(host, "magrathea connect")
+            hook_seen("connected")
+            print(guest_succeed(host, "cat /tmp/hooks.log"))
+            # A crash of the hooks: the service starts them again.
+            guest_succeed(host, "kill -9 $(pgrep -f 'magrathea [h]ooks')")
+            host.wait_until_succeeds(GUEST_SSH + " " + shlex.quote("pgrep -f 'magrathea [h]ooks'"), timeout=30)
+            guest_succeed(host, "sed -i '/MAGRATHEA_SERVICE_ARGS=\"-hooks\"/d' /etc/conf.d/magrathea && rc-service magrathea restart")
+            host.wait_until_succeeds(GUEST_SSH + " " + overlay, timeout=120)
+            guest_succeed(host, "! pgrep -f 'magrathea [h]ooks'")
 
         with subtest("an update restarts the service with the new build"):
             before = guest_succeed(host, "pgrep -f 'magrathea [s]ervice'").strip()

@@ -10,6 +10,10 @@ state of the server nodes automatically; an older binary refuses a newer state.
 - macOS: `magrathea join` with `-idp`, `-device`, `-web` or `-request` goes through the agent, as the join with an
   invitation (the agent makes the keys). The same for the `magrathea-join` of Alpine. With `-request` through the
   agent, `-accept-documents` accepts the required documents; else the user accepts them after the approval.
+- The local hooks on macOS and Alpine: `magrathea service -hooks` runs `magrathea hooks` as root. macOS: `sudo
+  magrathea install -hooks` (off by default; `-hooks=false` turns them off). Alpine: `MAGRATHEA_SERVICE_ARGS="-hooks"`.
+- macOS: `sudo magrathea install` excludes the state folder `/var/db/magrathea` from Time Machine (the device keys are
+  plain files there).
 
 ## 0.43.0
 

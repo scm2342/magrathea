@@ -108,6 +108,18 @@ The test network of level B (question 388: the server node on the Mac itself; th
   invitation with a token refuses a method. The required documents of an access request through the agent: accepted
   only with `-accept-documents` (the agent shows their titles); else the user accepts them after the approval. The
   `magrathea-join` of Alpine (`-agent-only`) also takes these flags now.
+- The local hooks (plan 54 §6; decided by the agent, 2026-12-13): `magrathea service -hooks` runs `magrathea hooks`
+  as its child, as root, and starts it again with the backoff of the agent. No second launchd daemon: the service
+  writes and rotates the log (S-182), and the children of the service share it. `sudo magrathea install -hooks` writes
+  the plist with `service -hooks` (off by default); `-hooks=false` turns them off; without the flag, `install` keeps
+  the choice of the installed plist (an update with `brew upgrade` does not turn them off). Alpine gets the same flag
+  (`MAGRATHEA_SERVICE_ARGS`); there the hooks have the restrictions of the service (S-100). Tests: the unit tests of
+  the plist and the arguments; the VM test `pkg-alpine` (a hook at start, disconnect and connect; a crash of the
+  hooks).
+- The backups (decided by the agent, 2026-12-13): `install` makes `/var/db/magrathea` and excludes it from Time
+  Machine with a fixed path (`tmutil addexclusion -p`); `uninstall -purge` removes the exclusion. A failure is a
+  warning (the installation continues). It makes the risk of ADR-0081 smaller (a copy of the keys in a backup); other
+  backup programs are the job of the admin (the documentation says it).
 
 ## 6. Related
 

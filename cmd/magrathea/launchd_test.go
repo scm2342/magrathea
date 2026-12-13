@@ -14,7 +14,7 @@ import (
 // TestLaunchdPlist (plan 51 §2): the daemon runs the copy of the binary in the folder of root with `service`, at the
 // boot and again after a stop; the plist is valid XML also with a special character in the path.
 func TestLaunchdPlist(t *testing.T) {
-	b := launchdPlistFile("/Library/Magrathea/bin")
+	b := launchdPlistFile("/Library/Magrathea/bin", false)
 	for _, want := range []string{"<string>org.magrathea.service</string>",
 		"<string>/Library/Magrathea/bin/magrathea</string>\n\t\t<string>service</string>",
 		"<key>RunAtLoad</key>\n\t<true/>", "<key>KeepAlive</key>\n\t<true/>"} {
@@ -22,7 +22,7 @@ func TestLaunchdPlist(t *testing.T) {
 			t.Errorf("no %q in\n%s", want, b)
 		}
 	}
-	odd := launchdPlistFile("/opt/a&b<c")
+	odd := launchdPlistFile("/opt/a&b<c", false)
 	d := xml.NewDecoder(strings.NewReader(string(odd)))
 	d.Strict, d.Entity = true, xml.HTMLEntity
 	for {
@@ -231,5 +231,60 @@ func TestRootOnlyFolders(t *testing.T) {
 		if err := rootOnlyFolders(d, lstat, owned); err == nil {
 			t.Errorf("%s: accepted", d)
 		}
+	}
+}
+
+// TestLaunchdHooks (release 0.44): `sudo magrathea install -hooks` gives the daemon `service -hooks` (the local hooks,
+// off by default); `-hooks=false` turns them off; without the flag, install keeps the choice of the plist.
+func TestLaunchdHooks(t *testing.T) {
+	on, off := launchdPlistFile("/b", true), launchdPlistFile("/b", false)
+	if !strings.Contains(string(on), "<string>service</string>\n\t\t<string>-hooks</string>") || !plistHooks(on) {
+		t.Errorf("-hooks:\n%s", on)
+	}
+	if strings.Contains(string(off), "-hooks") || plistHooks(off) || plistHooks(nil) {
+		t.Errorf("without -hooks:\n%s", off)
+	}
+	for _, c := range []struct {
+		set, value bool
+		existing   []byte
+		want       bool
+	}{
+		{false, false, nil, false}, // the first installation: off
+		{false, false, on, true},   // install again: the choice stays
+		{false, false, off, false},
+		{true, true, off, true},
+		{true, false, on, false},
+	} {
+		if got := installHooks(c.set, c.value, c.existing); got != c.want {
+			t.Errorf("set %v value %v existing %v: %v", c.set, c.value, plistHooks(c.existing), got)
+		}
+	}
+}
+
+// TestBackupExclusion (release 0.44, ADR-0081): install makes the state folder and excludes it from Time Machine
+// (the device keys are plain files in it); uninstall -purge removes the exclusion.
+func TestBackupExclusion(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "db", "magrathea")
+	var calls []string
+	run := func(name string, args ...string) ([]byte, error) {
+		calls = append(calls, name+" "+strings.Join(args, " "))
+		return nil, nil
+	}
+	if err := excludeFromBackup(run, dir); err != nil {
+		t.Fatal(err)
+	}
+	if fi, err := os.Stat(dir); err != nil || !fi.IsDir() || fi.Mode().Perm() != 0o750 {
+		t.Errorf("the state folder: %v %v", fi, err)
+	}
+	if err := includeInBackup(run, dir); err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"tmutil addexclusion -p " + dir, "tmutil removeexclusion -p " + dir}
+	if strings.Join(calls, "\n") != strings.Join(want, "\n") {
+		t.Errorf("the calls: %q", calls)
+	}
+	failing := func(string, ...string) ([]byte, error) { return []byte("no"), errors.New("exit 1") }
+	if err := excludeFromBackup(failing, dir); err == nil {
+		t.Error("no error of tmutil")
 	}
 }

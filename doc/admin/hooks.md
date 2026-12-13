@@ -5,7 +5,8 @@ load firewall rules for the Nebula interface when the device connects, or start 
 The hooks are local files of root. The network can not start, name, change or send a hook: Magrathea does not run
 code of the network on a host.
 
-Linux with systemd. The VM test `gateway-exit` covers the hooks on NixOS.
+Linux with systemd, Alpine (OpenRC) and macOS. The VM test `gateway-exit` covers the hooks on NixOS, and the VM test
+`pkg-alpine` covers them on Alpine. The hooks on macOS are not tested on a Mac.
 
 ## Turn it on
 
@@ -29,6 +30,16 @@ The service `magrathea-hooks.service` is off by default.
   ```
 
 - `magrathea install` and the packages: `sudo systemctl enable --now magrathea-hooks.service`.
+- Alpine: `magrathea service` runs the hooks as its child. Add `-hooks` to `MAGRATHEA_SERVICE_ARGS` in
+  `/etc/conf.d/magrathea` (for example `MAGRATHEA_SERVICE_ARGS="-hooks"`), then `rc-service magrathea restart`. The
+  hooks get the restrictions of the service: no new privileges, and of the capabilities of root only the
+  capabilities that the service keeps (`CAP_NET_ADMIN` is one of them; `CAP_SYS_ADMIN`, for example a mount, is not).
+  The log of the hooks is in syslog, with the service.
+- macOS: `sudo magrathea install -hooks`. The launchd daemon then runs `magrathea service -hooks`, and the service
+  runs the hooks as root. `sudo magrathea install -hooks=false` turns them off; `sudo magrathea install` without the
+  flag (for example after `brew upgrade`) keeps the choice. The log of the hooks is in `/var/log/magrathea.log`. A
+  hook on a Mac uses the programs of macOS (`pfctl` for firewall rules); the `interface` of the input is the `utun`
+  device of Nebula.
 
 ## The hooks
 
@@ -37,7 +48,7 @@ names. One script can do all; a package, the NixOS module and you can each add a
 `90-notify`). A hook ignores the events that it does not know: a later release can add events.
 
 The service runs a file only when all of these are true. Else it logs the reason (`journalctl -u
-magrathea-hooks`) and does not run it:
+magrathea-hooks`; on Alpine and macOS the log of the service) and does not run it:
 
 - The name has only letters, digits, `-` and `_` (no `.bak`, no `.dpkg-old`, no `~`).
 - It is a regular file (not a link), root owns it, root can run it, and the group and the others can not write it.

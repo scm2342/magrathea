@@ -59,6 +59,7 @@ cleanup() {
   if [ -e /Library/LaunchDaemons/org.magrathea.service.plist ] || [ -e /var/db/magrathea ] || [ -L /usr/local/bin/magrathea ]; then
     fail "the installation stays after uninstall -purge"
   fi
+  if has "[Excluded]" tmutil isexcluded /var/db/magrathea; then fail "the exclusion of Time Machine stays"; fi
   rm -rf "$T" /var/run/magrathea-server
   if [ "$failed" -eq 0 ]; then say "RESULT: PASS"; else say "RESULT: FAIL"; fi
 }
@@ -93,6 +94,10 @@ fi
 
 # 2. The device: the launchd daemon, the join through the agent.
 if magrathea install >"$T/install.out" 2>&1; then pass "install"; else fail "install"; cat "$T/install.out"; exit 1; fi
+# Release 0.44: the state folder (plain key files, ADR-0081) is not in Time Machine.
+if has "[Excluded]" tmutil isexcluded /var/db/magrathea; then pass "the state folder is excluded from Time Machine"; else
+  fail "the state folder is in Time Machine"; tmutil isexcluded /var/db/magrathea
+fi
 if wait_for 60 test -S /var/run/magrathea-agent/agent.sock; then pass "the agent socket"; else
   fail "the agent socket"; tail -n 30 /var/log/magrathea.log; exit 1
 fi
@@ -177,6 +182,40 @@ fi
 if [ "$(readlink /usr/local/bin/magrathea)" = /Library/Magrathea/bin/magrathea ]; then pass "/usr/local/bin/magrathea"; else
   fail "no link /usr/local/bin/magrathea"; ls -l /usr/local/bin/magrathea
 fi
+
+# 8. Release 0.44: the local hooks (install -hooks): the service runs them as root at the events; install without the
+# flag keeps them; -hooks=false turns them off.
+HOOK=/etc/magrathea/hooks.d/50-levelb
+[ -d /etc/magrathea ] || made_etc=1
+mkdir -p /etc/magrathea/hooks.d && chmod 0755 /etc/magrathea /etc/magrathea/hooks.d
+printf '%s\n' '#!/bin/sh' "echo \"\$1 \$(id -u)\" >> $T/hooks.log" >"$HOOK" && chmod 0755 "$HOOK"
+hook_seen() { grep -q "^$1 0\$" "$T/hooks.log" 2>/dev/null; }
+if magrathea install -hooks >"$T/hooks-install.out" 2>&1 && wait_for 60 pgrep -f 'magrathea [h]ooks' &&
+  wait_for 60 hook_seen start; then
+  pass "install -hooks: the hooks run as root"
+else
+  fail "install -hooks"; cat "$T/hooks-install.out" "$T/hooks.log" 2>&1; tail -n 30 /var/log/magrathea.log
+fi
+if magrathea disconnect >/dev/null 2>&1 && wait_for 60 hook_seen disconnected && magrathea connect >/dev/null 2>&1 &&
+  wait_for 120 hook_seen connected; then
+  pass "the hooks get disconnected and connected"
+else
+  fail "the events of the hooks"; cat "$T/hooks.log" 2>&1; tail -n 30 /var/log/magrathea.log
+fi
+if magrathea install >/dev/null 2>&1 && grep -q '<string>-hooks</string>' /Library/LaunchDaemons/org.magrathea.service.plist &&
+  wait_for 60 pgrep -f 'magrathea [h]ooks'; then
+  pass "install without -hooks keeps the hooks"
+else
+  fail "install without -hooks"
+fi
+if magrathea install -hooks=false >/dev/null 2>&1 && wait_for 60 running && wait_for 30 sh -c "! pgrep -f 'magrathea [h]ooks'"; then
+  pass "install -hooks=false turns the hooks off"
+else
+  fail "install -hooks=false"
+fi
+rm -f "$HOOK"
+rmdir /etc/magrathea/hooks.d 2>/dev/null
+[ -n "${made_etc:-}" ] && rmdir /etc/magrathea 2>/dev/null
 
 say "the log of the service (the last lines):"
 tail -n 20 /var/log/magrathea.log

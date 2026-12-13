@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/scm2342/magrathea/internal/generation"
+	"github.com/scm2342/magrathea/internal/hooks"
 	"github.com/scm2342/magrathea/internal/hostdns"
 	"github.com/scm2342/magrathea/internal/syscmd"
 )
@@ -74,9 +75,11 @@ func installMain(fs *flag.FlagSet, x cmdIO) func() int {
 	stdout, stderr := x.stdout, x.stderr
 	binDir := fs.String("bin-dir", darwinBinDir,
 		"`dir`ectory of the copy of the binary that runs as root (it and each folder above it: of root, only root can write)")
+	hooksFlag := fs.Bool("hooks", false, "run the local hooks of "+hooks.DefaultDir+" (magrathea hooks, as root); "+
+		"-hooks=false turns them off; without the flag, the choice of the installation stays")
 	return func() int {
 		if fs.NArg() != 0 {
-			fmt.Fprintln(stderr, "usage: sudo magrathea install [-bin-dir "+darwinBinDir+"] (a device; macOS)")
+			fmt.Fprintln(stderr, "usage: sudo magrathea install [-bin-dir "+darwinBinDir+"] [-hooks[=false]] (a device; macOS)")
 			return 2
 		}
 		fail := func(err error) int {
@@ -117,6 +120,10 @@ func installMain(fs *flag.FlagSet, x cmdIO) func() int {
 		if err := darwinEnsureUser(stdout); err != nil {
 			return fail(err)
 		}
+		// Release 0.44: the device keys are plain files in the state folder (ADR-0081): not in Time Machine.
+		if err := excludeFromBackup(darwinRun, defaultAgentDir); err != nil {
+			fmt.Fprintf(stderr, "warning: the state folder stays in the backups of Time Machine: %v\n", err)
+		}
 		if err := generation.WriteFileAtomic(darwinPaths, []byte(*binDir+"\n"), 0o644); err != nil {
 			return fail(err)
 		}
@@ -127,7 +134,11 @@ func installMain(fs *flag.FlagSet, x cmdIO) func() int {
 		if err := os.Remove(darwinRotation); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return fail(err)
 		}
-		if err := generation.WriteFileAtomic(launchdPlist, launchdPlistFile(*binDir), 0o644); err != nil {
+		hooksSet := false
+		fs.Visit(func(f *flag.Flag) { hooksSet = hooksSet || f.Name == "hooks" })
+		old, _ := os.ReadFile(launchdPlist)
+		withHooks := installHooks(hooksSet, *hooksFlag, old)
+		if err := generation.WriteFileAtomic(launchdPlist, launchdPlistFile(*binDir, withHooks), 0o644); err != nil {
 			return fail(err)
 		}
 		// A new binary or plist: stop the old daemon first.
@@ -135,6 +146,10 @@ func installMain(fs *flag.FlagSet, x cmdIO) func() int {
 			return fail(err)
 		}
 		fmt.Fprintf(stdout, "installed: %s runs %s service (the log: %s)\n", launchdLabel, target, darwinLog)
+		if withHooks {
+			fmt.Fprintf(stdout, "the local hooks are on: the files of %s (sudo magrathea install -hooks=false turns "+
+				"them off)\n", hooks.DefaultDir)
+		}
 		fmt.Fprintln(stdout, "next: magrathea join <invitation> (as an administrator of the Mac), or magrathea gui")
 		return 0
 	}
@@ -175,6 +190,9 @@ func uninstallMain(fs *flag.FlagSet, x cmdIO) func() int {
 		}
 		if err := os.RemoveAll(defaultAgentDir); err != nil {
 			return fail(err)
+		}
+		if err := includeInBackup(darwinRun, defaultAgentDir); err != nil {
+			fmt.Fprintf(stderr, "warning: %v\n", err)
 		}
 		fmt.Fprintln(stdout, "removed "+defaultAgentDir)
 		// The log and its old files (S-182).

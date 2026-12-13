@@ -147,7 +147,8 @@ at its start, but the free blocks of the disk can keep the plain files.
 
 On macOS, the keys of the device are plain files in `/var/db/magrathea/keys` (only root and the user `_magrathea`
 can read them): a copy of the disk or of the state folder can use them. FileVault protects the disk of a Mac that is
-off. The system keychain does not protect them: macOS gives its items only to the program that made them, and a new
+off. `magrathea install` excludes the state folder from Time Machine; exclude it in other backup programs yourself.
+The system keychain does not protect them: macOS gives its items only to the program that made them, and a new
 version of Magrathea is another program for macOS (the binary has no signature of Apple).
 
 - `magrathea admin device list` shows `keys: host key` (no TPM), `keys: plain files` (also a Mac), or
