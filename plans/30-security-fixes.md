@@ -2207,10 +2207,12 @@ status commit); the backlog has no change (E-05).
   Tests: fsm (the reviewer's test of 5 rounds).
   Done: `pruneUserProposals` and `checkUserProposals` (all revisions) with the gate; `doc/admin/changes.md`. Tests:
   fsm TestS302ProposalLimitAcrossRevisions (failed before: 50 rows).
-- [ ] S-303 (medium, P-AUTHZ, A5): a change set of a proposer is approved with the step-up of the approvers only; the
+- [x] S-303 (medium, P-AUTHZ, A5): a change set of a proposer is approved with the step-up of the approvers only; the
   approval that takes the place of the author does not need the step-up of the author of the approval table (for
   example `-step-up passkey`). Fix: with the gate, each approval of a proposer change set needs the stronger one of
   the two levels. Tests: fsm.
+  Done: `settle` with the gate; plan 43 §6.4, `doc/admin/changes.md`. Tests: fsm TestS303ProposerAuthorStepUp
+  (failed before: applied without a passkey).
 - [ ] S-304 (medium, P-C, A4): `GetChangeSet` reads `author_user_id` into a string; for a change set of a proposer
   it is NULL, the scan fails, and the refusal is skipped: a member without a reading role reads the change set and
   its review. Fix: fail closed (`coalesce`, each error refuses). Tests: admin (through the API).

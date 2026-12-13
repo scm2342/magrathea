@@ -7,6 +7,9 @@ state of the server nodes automatically; an older binary refuses a newer state.
 
 ## Unreleased
 
+- S-303 (medium): a change set of a proposer was approved with the step-up of the approvers only, also when the
+  approval requirements ask for a passkey of the author. With the gate `check/fixes-0.45`, each approval of such a
+  change set needs the stronger step-up of the class.
 - S-302 (high, SR-2026-12-13c): the limit of 10 open proposals of a user counted only the current revision; a user
   without a role made a new revision alone and left 10 proposals on each one, for all time. With the gate
   `check/fixes-0.45`, a new proposal deletes the dead proposals of the user, and the limit counts all open ones.

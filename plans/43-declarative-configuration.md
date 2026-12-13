@@ -345,7 +345,9 @@ A change set in conflict does not count in the limit of open proposals (§6.5).
   with the role `owner` or `admin`**, and then with the approvals of its risk class (plan 19).
 - **Each approval needs a step-up for this change set** (the rule of F31, `check/human-approval`), also for the risk
   class low: a change set of a proposer has an origin. A process of a user with the session file can thus not approve
-  it.
+  it. With `check/fixes-0.45` (S-303), each approval needs the stronger one of the step-up of the author and of the
+  approvers of the approval table (plan 50): a human takes the place of the author, and the state machine can not
+  say which approval it is.
 - **Four-eyes counts humans only.** The proposer is not an approver. A high or critical change set of a proposer needs
   two different owners or admins when the network has two or more (or one owner with break-glass, ADR-0035).
 - No automatic approval (plan 11): this stays for all risk classes.

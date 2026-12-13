@@ -61,7 +61,8 @@ The class of a policy comes from its effects; the review shows the class before 
 - **A proposer** (a CI job; refer to
   [The network configuration as a document](config.md#a-proposer-documents-from-a-ci-job)): its change set needs the
   approval of an active owner or admin with a step-up for this change set, at each risk class; four-eyes counts
-  humans only.
+  humans only. When all server nodes have `check/fixes-0.45`, each approval needs the stronger step-up of the class
+  in the approval requirements (of the author or of the approvers, for example a passkey).
 - **A managed object type** (refer to [Managed scopes](config.md#managed-scopes)): a change set without a document of
   the type waits as a proposal, and only break-glass applies it.
 - **Owner rule**: some changes need a second **owner** when the network has two or more active owners: the approval

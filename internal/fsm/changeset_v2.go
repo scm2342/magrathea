@@ -329,6 +329,19 @@ func settle(ctx context.Context, a *apply, in *csInput, recorded, fresh []approv
 		}
 		return req.GetApproverStepUp()
 	}
+	if in.proposer { // S-303: a human takes the place of the author; the state machine can not say which approval
+		fixes045, err := gateOpen(ctx, a, featureFixes045)
+		if err != nil {
+			return settleWaiting, nil, err
+		}
+		if fixes045 {
+			strong := req.GetStepUp()
+			if stepUpOrder[req.GetApproverStepUp()] > stepUpOrder[strong] {
+				strong = req.GetApproverStepUp()
+			}
+			level = func(approval) string { return strong }
+		}
+	}
 	each := func(ap approval) bool { return level(ap) == StepUpEachChange }
 	if !gate {
 		level = func(approval) string {
