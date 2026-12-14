@@ -71,7 +71,7 @@ Baseline <commit>, HEAD <commit>, reviewers <models and areas>, verified by <mod
 # release-0.29 (patch 0.29.1): S-31, S-32
 cd .cache/wt-0.29 && nix develop -c check          # passed: <date>
 git tag -s v0.29.1 -m "Magrathea 0.29.1"
-release sign <minisign secret key> <APK keystore> v0.29.1
+release sign <minisign secret key> <APK keystore> <GPG home> v0.29.1
 git push origin release-0.29 v0.29.1
 # main (minor 0.30): S-33 … ; then VERSION 0.31.0 on main, and the rotation of the upgrade test (release/README.md, step 4)
 ```

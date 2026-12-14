@@ -226,7 +226,7 @@ Before the move to GitHub, the release is a local build (questions 71–73):
 - On the mips family and NetBSD arm64, the binary has no `magrathea server` (build tags; no SQLite, spike
   cross-sqlite). `magrathea server` there prints a message and exits with 1. The client packages do not import
   the server packages.
-- `release sign <minisign secret key> <APK keystore> [tag]` (devshell, since 0.11; before: `release-sign` and
+- `release sign <minisign secret key> <APK keystore> <GPG home> [tag]` (devshell, since 0.11; before: `release-sign` and
   `release-sign-android`): checks the key files and the tag, builds the release and the APK from the tree of the
   tag (default `v<VERSION>`; `VERSION` in the tag must match) into `dist/<tag>/`, signs the APK, signs all files in
   one minisign call (one password prompt; the default trusted comment has the time and the file name), and

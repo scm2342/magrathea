@@ -650,6 +650,13 @@
             ${tool}/bin/release check-repo-key key.asc readme.md doc.md || { echo "refused the fingerprint"; exit 1; }
             if ${tool}/bin/release check-repo-key key.asc old.md doc.md 2>/dev/null; then echo "accepted a README without it"; exit 1; fi
             if ${tool}/bin/release check-repo-key key.asc readme.md old.md 2>/dev/null; then echo "accepted a doc without it"; exit 1; fi
+            # release sign takes the GPG home directory as an argument, as the other keys: it must hold the secret key
+            # of release/repo-key.asc; a tag, a file or a directory without the key stops it before the build.
+            ${tool}/bin/release check-gpg-home $GNUPGHOME key.asc || { echo "refused the GPG home"; exit 1; }
+            mkdir -m 0700 $TMPDIR/empty
+            for h in $TMPDIR/empty key.asc v0.46.0 $TMPDIR/none; do
+              if ${tool}/bin/release check-gpg-home $h key.asc 2>/dev/null; then echo "accepted the GPG home $h"; exit 1; fi
+            done
             # S-277: the repositories on GitHub Pages do not go back to an older version.
             ${tool}/bin/release check-pages-order v0.43.0 v0.42.1 || { echo "refused a newer version"; exit 1; }
             ${tool}/bin/release check-pages-order v0.42.1 "" || { echo "refused the first publication"; exit 1; }

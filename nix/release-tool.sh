@@ -1,6 +1,6 @@
 # `release` in the devshell (release/README.md; questions 71 to 73, plan 28): one tool for the release of a tag.
 #   release apk-key <keystore>                          make the APK signing key (once; keep it offline)
-#   release sign <minisign secret key> <APK keystore> [tag]
+#   release sign <minisign secret key> <APK keystore> <GPG home> [tag]
 #                                                       build the Linux release and the APK from the tag, sign all
 #                                                       files, verify them: dist/<tag>/
 #   release homebrew <dist/<tag>> [base URL]            the Homebrew formula of the macOS tarballs (plan 51)
@@ -15,12 +15,12 @@ usage() {
 usage:
   release apk-key <keystore>
       make the APK signing key (EC P-256, alias magrathea) in a new keystore; keep it offline, as the minisign key
-  release sign <minisign secret key> <APK keystore> [tag, default v<VERSION>]
+  release sign <minisign secret key> <APK keystore> <GPG home> [tag, default v<VERSION>]
       build the release of the tag (Linux tarballs, the image of the edge and its digest, the Android APK), sign the
       APK with the APK key, sign all files with minisign (one password prompt), and verify all: dist/<tag>/
       (it also writes the Homebrew formula to dist/homebrew-<tag>/magrathea.rb), then the apt and dnf repositories
-      of the packages, signed with the GPG key of release/repo-key.asc (the GPG agent asks for its password):
-      dist/repo-<tag>/
+      of the packages, signed with the secret key of release/repo-key.asc in the GPG home directory (gpg asks for
+      its password in the terminal): dist/repo-<tag>/. All checks of the three keys run before the build.
   release homebrew <dist/<tag>> [base URL]
       write the Homebrew formula magrathea.rb for the macOS tarballs of the release to stdout; the base URL is the
       folder of the files (default: the GitHub release of the tag, the name of the directory, for example
@@ -54,10 +54,28 @@ minisign_key() {
 
 # apk_keystore: the file must be a Java keystore: PKCS12 (DER, first byte 0x30) or JKS (magic FEEDFEED). A
 # minisign key here gives "toDerInputStream rejects tag type 117" in apksigner: 117 is the "u" of "untrusted".
+# gpg_home: the GPG home directory (GNUPGHOME) of the key of the package repositories: a directory with the secret key
+# of the public key (release/repo-key.asc of the tag). A tag in its place is the old order of the arguments.
+gpg_home() {
+  local dir=$1 pub=$2 fpr
+  case "$dir" in
+  v[0-9]*)
+    die "$dir is a tag, not the GPG home directory" \
+      "(the order is: release sign <minisign key> <APK keystore> <GPG home> [tag])"
+    ;;
+  esac
+  [ -d "$dir" ] || die "$dir is not a directory: give the GPG home directory with the key of the package repositories"
+  fpr=$(GNUPGHOME=$dir gpg --with-colons --import-options show-only --import <"$pub" 2>/dev/null |
+    awk -F: '$1 == "fpr" { print $10; exit }')
+  [ -n "$fpr" ] || die "$pub is not a GPG public key"
+  GNUPGHOME=$dir gpg --batch --with-colons --list-secret-keys "$fpr" >/dev/null 2>&1 ||
+    die "$dir has no secret key $fpr (the key of the package repositories, release/repo-key.asc)"
+}
+
 apk_keystore() {
   test -f "$1" || die "no file $1 (make the APK key with: release apk-key $1)"
   if head -n 1 "$1" | grep -q '^untrusted comment:'; then
-    die "$1 is a minisign key, not the APK keystore (the order is: release sign <minisign key> <APK keystore>)"
+    die "$1 is a minisign key, not the APK keystore (the order is: release sign <minisign key> <APK keystore> <GPG home>)"
   fi
   local magic
   magic=$(head -c 4 "$1" | od -An -tx1 | tr -d ' \n')
@@ -271,10 +289,12 @@ cmd_apk_key() {
 }
 
 cmd_sign() {
-  [ $# -ge 2 ] && [ $# -le 3 ] || usage
-  key=$1 ks=$2
+  [ $# -ge 3 ] && [ $# -le 4 ] || usage
+  key=$1 ks=$2 gh=$3
   cd "$PRJ_ROOT"
-  tag=${3:-v$(cat VERSION)}
+  case "$gh" in v[0-9]*) gpg_home "$gh" /dev/null ;; esac
+  gh=$(realpath -m "$gh")
+  tag=${4:-v$(cat VERSION)}
   v=${tag#v}
   # All checks first: a wrong file or tag stops before the build and before a password prompt.
   minisign_key "$key"
@@ -300,6 +320,7 @@ cmd_sign() {
   fi
   repo_key_rule "$repokey" "$repokey.readme" "$repokey.doc"
   rm -f "$repokey.readme" "$repokey.doc"
+  gpg_home "$gh" "$repokey"
 
   echo "release: build $tag from the tree of the tag (not the working tree)"
   rel=$(nix build --no-link --print-out-paths "git+file://$PRJ_ROOT?ref=refs/tags/$tag#release")
@@ -352,7 +373,7 @@ cmd_sign() {
   rdir="dist/repo-$tag"
   rm -rf "$rdir" && cp -r "$repo" "$rdir" && chmod -R u+w "$rdir"
   repo_rule "$rdir" "$out"
-  magrathea-repo-sign "$rdir" "$repokey"
+  GNUPGHOME=$gh GPG_TTY=$(tty 2>/dev/null || true) magrathea-repo-sign "$rdir" "$repokey"
 }
 
 cmd_notes() {
@@ -377,7 +398,7 @@ cmd_publish() {
   local v=${tag#v} out="dist/$tag" f
   command -v gh >/dev/null || die "no gh in the PATH (run release from the devshell)"
   git rev-parse -q --verify "refs/tags/$tag" >/dev/null || die "no tag $tag"
-  [ -f "$out/SHA256SUMS.minisig" ] || die "$out has no signed release (release sign <minisign key> <APK keystore> $tag)"
+  [ -f "$out/SHA256SUMS.minisig" ] || die "$out has no signed release (release sign <minisign key> <APK keystore> <GPG home> $tag)"
   pubdir=$(mktemp -d)
   trap 'rm -rf "$pubdir"' EXIT
   git show "$tag:release/minisign.pub" >"$pubdir/minisign.pub" || die "$tag has no release/minisign.pub"
@@ -577,6 +598,10 @@ check-publish)
   publish_rule "$@"
   ;;
 # The rule of the image (question 455; the check release-tool-rules): check-image <edge-image-oci> <digest> <version>.
+check-gpg-home)
+  [ $# -eq 2 ] || usage
+  gpg_home "$@"
+  ;;
 check-image)
   [ $# -eq 3 ] || usage
   image_rule "$@"

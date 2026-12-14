@@ -31,7 +31,7 @@ gpg --show-keys release/repo-key.asc         # the fingerprint: write it below
 
 Commit `release/repo-key.asc` and the fingerprint. GPG also writes a revocation certificate into
 `$GNUPGHOME/openpgp-revocs.d/`: keep it with the backup. `release sign` signs with the secret key of
-`release/repo-key.asc` of the tag: set the same `GNUPGHOME` before it.
+`release/repo-key.asc` of the tag in the GPG home directory that you give it as the third argument.
 
 The fingerprint: `1CAB32E559C2EB5D6BD52AC7D17F31CCB6450A44`.
 
@@ -66,9 +66,10 @@ When a secret key is lost, or another person can have it (a lost medium, a stole
 2. Set `VERSION` to the release version (if it is not; also `version` and `appVersion` of
    `contrib/helm/magrathea-edge/Chart.yaml`, the check `helm-version`), commit, and tag the commit `v<VERSION>`
    (`git tag -s`; the owner signs with gitsign, question 451).
-3. `release sign <minisign secret key> <APK keystore> [tag]` (default `v<VERSION>`):
-   - It checks first: the two key files (a swapped or wrong file stops with a message, before a build or a
-     password prompt), the tag, `VERSION` of the tag, and `release/minisign.pub` of the tag.
+3. `release sign <minisign secret key> <APK keystore> <GPG home> [tag]` (default `v<VERSION>`):
+   - It checks first: the two key files and the GPG home directory with the secret key of `release/repo-key.asc` of
+     the tag (a swapped or wrong file or directory stops with a message, before a build or a password prompt), the
+     tag, `VERSION` of the tag, and `release/minisign.pub` of the tag.
    - It checks the record of the long tests in `plans/14-testing.md` of the tag (step 1; before 1.0 only a warning).
    - It verifies the signature of the tag with `git verify-tag` (release 0.31, D-08 of plan 30): an unsigned or
      lightweight tag, or a signature that is not valid, stops it. With gitsign (sigstore), `git verify-tag` checks
@@ -104,9 +105,9 @@ When a secret key is lost, or another person can have it (a lost medium, a stole
    - It makes the package repositories (question 444; `nix build .#release-repo` of the tag: apt and dnf, with the
      deb and rpm packages of the release) in `dist/repo-<tag>/`, checks that each package is the file of
      `dist/<tag>/` (and that all are there), and signs their metadata with the GPG key of `release/repo-key.asc` of
-     the tag (`magrathea-repo-sign`; the GPG agent asks for the password): `InRelease` and `Release.gpg` of apt,
-     `repomd.xml.asc` of dnf. It verifies the signatures with the public key alone. A tag without
-     `release/repo-key.asc` stops it before the build.
+     the tag (`magrathea-repo-sign` with the GPG home directory; gpg asks for the password in the terminal, without a
+     pinentry program): `InRelease` and `Release.gpg` of apt, `repomd.xml.asc` of dnf. It verifies the signatures
+     with the public key alone. A tag without `release/repo-key.asc` stops it before the build.
 4. Push `main` and the tag. Set `VERSION` (and the Helm chart) to the next version on `main` (the next minor version:
    `main` gets new functions).
    Rotate the upgrade test to the new tag (plans/14): the flake input `magrathea-v<x>_<y>_<z>` with the URL of the

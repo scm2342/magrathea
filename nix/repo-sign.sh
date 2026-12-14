@@ -1,7 +1,8 @@
 # magrathea-repo-sign <repository directory> <public key (ASCII armor)>: sign the metadata of the package repositories
-# of nix/repo.nix with the secret key of the public key (question 375; gpg finds it in its keyring, the agent asks for
-# the password), verify the signatures with the public key alone (gpgv), and put the public key into the repositories
-# as magrathea-repo.asc. `release sign` runs it; the tests run it with a test key.
+# of nix/repo.nix with the secret key of the public key (question 375; gpg finds it in the keyring of GNUPGHOME and
+# asks for the password in the terminal: the pinentry mode loopback, so that no pinentry program is necessary), verify
+# the signatures with the public key alone (gpgv), and put the public key into the repositories as magrathea-repo.asc.
+# `release sign` runs it; the tests run it with a test key.
 
 [ $# -eq 2 ] || {
   echo "usage: magrathea-repo-sign <repository directory> <public key>" >&2
@@ -26,9 +27,9 @@ gpg --dearmor <"$pub" >"$tmp/key.gpg"
 rel="$dir/apt/dists/stable/Release"
 rm -f "$rel.gpg" "$dir/apt/dists/stable/InRelease" "$dir/rpm/repodata/repomd.xml.asc"
 echo "magrathea-repo-sign: sign with the key $fpr"
-gpg --local-user "$fpr!" --armor --detach-sign --output "$rel.gpg" "$rel"
-gpg --local-user "$fpr!" --clearsign --output "$dir/apt/dists/stable/InRelease" "$rel"
-gpg --local-user "$fpr!" --armor --detach-sign --output "$dir/rpm/repodata/repomd.xml.asc" "$dir/rpm/repodata/repomd.xml"
+gpg --pinentry-mode loopback --local-user "$fpr!" --armor --detach-sign --output "$rel.gpg" "$rel"
+gpg --pinentry-mode loopback --local-user "$fpr!" --clearsign --output "$dir/apt/dists/stable/InRelease" "$rel"
+gpg --pinentry-mode loopback --local-user "$fpr!" --armor --detach-sign --output "$dir/rpm/repodata/repomd.xml.asc" "$dir/rpm/repodata/repomd.xml"
 
 # The verification with the public key alone: a wrong secret key (another key of the keyring) stops here.
 gpgv --keyring "$tmp/key.gpg" "$rel.gpg" "$rel" 2>/dev/null || die "Release.gpg does not verify with $pub"
