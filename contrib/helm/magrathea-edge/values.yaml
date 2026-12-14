@@ -2,11 +2,13 @@
 
 # The image: the image of the release on ghcr.io, or your own registry (the tarball of the release, or
 # `nix build .#edge-image`). Set digest to the content of magrathea-edge-image-<version>.digest of the release (signed
-# with the release key): then the cluster pulls only that image, and the tag is not used.
+# with the release key): then the cluster pulls only that image, and the tag is not used. The chart refuses an empty
+# digest: unpinned: true accepts the image of the tag (then the cluster trusts the registry, not the release key).
 image:
   repository: ghcr.io/scm2342/magrathea-edge
   tag: ""         # default: the appVersion of the chart
-  digest: ""      # for example sha256:4f2a… (recommended)
+  digest: ""      # for example sha256:4f2a… (necessary, unless unpinned is true)
+  unpinned: false
   pullPolicy: IfNotPresent
 
 # The configuration of the edge (doc/admin/edge.md). The chart sets `listen: ":8080"` and `tls.mode: proxy`: the

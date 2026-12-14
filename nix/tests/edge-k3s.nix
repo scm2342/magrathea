@@ -148,7 +148,8 @@ in
         with subtest("the chart with two replicas behind the Ingress"):
             kubectl("create secret tls corp-tls --cert=/etc/corp-tls/cert.pem --key=/etc/corp-tls/key.pem")
             values = {
-                "image": {"repository": "${edgeImage.imageName}", "tag": "${edgeImage.imageTag}", "pullPolicy": "Never"},
+                "image": {"repository": "${edgeImage.imageName}", "tag": "${edgeImage.imageTag}", "pullPolicy": "Never",
+                          "unpinned": True},
                 "replicaCount": 2,
                 "config": {
                     "hosts": [{"name": "corp.test"}],

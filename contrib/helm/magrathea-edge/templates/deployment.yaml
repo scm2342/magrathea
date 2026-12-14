@@ -1,6 +1,9 @@
 {{- if not .Values.image.repository }}
 {{- fail "image.repository is necessary (default ghcr.io/scm2342/magrathea-edge)" }}
 {{- end }}
+{{- if not (or .Values.image.digest .Values.image.unpinned) }}
+{{- fail "image.digest is necessary: the content of the file magrathea-edge-image-<version>.digest of the release (verify it with minisign). Without a digest the cluster trusts the registry, not the release key: set image.unpinned=true to accept that" }}
+{{- end }}
 {{- if and .Values.image.digest (not (regexMatch "^sha256:[0-9a-f]{64}$" .Values.image.digest)) }}
 {{- fail "image.digest is not a digest sha256:<64 hex> (the file magrathea-edge-image-<version>.digest of the release)" }}
 {{- end }}

@@ -418,7 +418,7 @@
           cp -r ${../contrib/helm/magrathea-edge} chart
           chmod -R u+w chart
           cat > values.yaml <<'EOF'
-          image: { repository: registry.example.org/magrathea-edge }
+          image: { repository: registry.example.org/magrathea-edge, unpinned: true }
           config:
             hosts: [ { name: join.example.org } ]
             networks: [ { host: join.example.org, network: prod, fingerprint: "00", listed: true } ]
@@ -444,9 +444,13 @@
             --set 'httpRoute.parentRefs[0].name=public' chart
           # Question 455: the default image is the image of the release on ghcr.io; a digest pins it; a wrong digest
           # and an empty repository are errors.
+          # S-319: without a digest the chart renders only with image.unpinned=true.
           grep -v '^image:' values.yaml > noimage.yaml
-          helm template test -f noimage.yaml chart | grep -q 'image: "ghcr.io/scm2342/magrathea-edge:[0-9]' ||
-            { echo "the default image is not on ghcr.io"; exit 1; }
+          if helm template test -f noimage.yaml chart > /dev/null 2>&1; then
+            echo "the chart renders an image without a digest"; exit 1
+          fi
+          helm template test -f noimage.yaml --set image.unpinned=true chart |
+            grep -q 'image: "ghcr.io/scm2342/magrathea-edge:[0-9]' || { echo "the default image is not on ghcr.io"; exit 1; }
           d=sha256:$(printf '%064d' 7)
           helm lint --strict -f noimage.yaml --set image.digest=$d chart
           helm template test -f noimage.yaml --set image.digest=$d chart | grep -q "image: \"ghcr.io/scm2342/magrathea-edge@$d\"" ||

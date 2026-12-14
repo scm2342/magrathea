@@ -127,8 +127,10 @@ configuration file stays. The VM test `plain-systemd` tests `install -edge` and 
 
 Kubernetes: the Helm chart `contrib/helm/magrathea-edge` (in the source and in the release tarballs). The image is
 on the GitHub Container Registry: `ghcr.io/scm2342/magrathea-edge:<version>` (the default of the chart; only version
-tags, no `latest`). Pin it to the digest of the release: the release has the file
-`magrathea-edge-image-<version>.digest`, signed with the release key. Then the cluster pulls only the signed image:
+tags, no `latest`). The chart pins it to the digest of the release: the release has the file
+`magrathea-edge-image-<version>.digest`, signed with the release key. Then the cluster pulls only the signed image.
+The chart refuses to install without `image.digest`; `image.unpinned=true` accepts the image of the tag (then the
+cluster trusts the registry, not the release key):
 
 ```sh
 minisign -Vm magrathea-edge-image-<version>.digest -p minisign.pub   # the key: release/minisign.pub
@@ -151,8 +153,9 @@ minisign -Vm magrathea-edge-image-<version>.tar.gz -p minisign.pub
 docker load < magrathea-edge-image-<version>.tar.gz                  # then push it to your registry
 ```
 
-Then set `image.repository` (for example `registry.example.org/magrathea-edge`). The digest file is the digest of the
-image on ghcr.io; a push to another registry can change it. The VM tests do not use the registry (the check
+Then set `image.repository` (for example `registry.example.org/magrathea-edge`) and `image.digest` to the digest in
+your registry, or `image.unpinned=true`. The digest file is the digest of the image on ghcr.io; a push to another
+registry can change it. The VM tests do not use the registry (the check
 `release-tool-rules` tests the digest of the image and its copy without the network).
 
 - `ingress.enabled` or `httpRoute.enabled` with `httpRoute.parentRefs`: an `HTTPRoute` of the
