@@ -51,6 +51,11 @@ allow from group:ops to group:db tcp/5432, udp/53, icmp
   from an older release matches nothing, with a warning.
 - The groups of a device (in its operational certificate) are: the groups of its profile, its own groups, the
   groups of its owner, `u:<owner>`, and `mg:member`. The bootstrap certificate has only `mg:bootstrap`.
+- **The device of a Kubernetes Service** (release 0.47, plan 56 §11.1) has `mg:service` in place of `mg:member`, the
+  groups of the profile of its cluster and the groups of its publication. Thus `any` as a source does not select it,
+  and `any` as a destination does (the compiler adds the inbound rules to it). The server nodes accept `mg:service`
+  at the API port (an invariant) when the network has a cluster. A host with `mg:service` and `mg:member`, or a
+  server node with `mg:service`, is an error of the model.
 - References to groups, users or devices that do not exist are errors. This finds typing errors. A rule for a
   group without members is valid. The FSM checks the references when a change set sets the policy, after all
   operations of the change set (so a change set can make a group and use it). A later deletion of a group or a

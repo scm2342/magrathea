@@ -180,6 +180,11 @@ A new object type, `k8s_cluster`. One object for each Kubernetes cluster.
   enrollment only gives it keys (the node-signed command `EnrollK8sProxy`). A second enrollment of the same device is
   a change of the keys, as `RotateDeviceKeys`: the same device, name and address; the old certificates go to the
   blocklist. Thus the address and the name of a Service stay the same after each restart of its proxy.
+- **The state machine checks the token again** (technical default, decided by the agent): `EnrollK8sProxy` has the
+  token, and the state machine checks it at the time of the command against the pinned keys and the publication. Thus
+  a compromised server process can not put its own key into the state without a token of the proxy (the voters would
+  sign a device entitlement for it). The state keeps the hash of the token of the last enrollment and refuses it again;
+  the same keys again change nothing (a proxy with its keys in a Secret, or a command of the queue).
 - Thus the operator decides **which** Service gets a device, and the cluster proves **which pod** holds it. The
   operator does not make a token for a proxy: Kubernetes puts the token into the pod.
 - Change of decision 461 (technical, decided by the agent): question 461 said "a CEL identity rule maps the

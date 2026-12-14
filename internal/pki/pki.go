@@ -23,6 +23,7 @@ import (
 const (
 	GroupMember     = "mg:member"    // each operational certificate; the policy selector "any"
 	GroupBootstrap  = "mg:bootstrap" // the only group of a bootstrap certificate
+	GroupService    = "mg:service"   // the device of a Kubernetes Service, in place of mg:member (plan 56 §11.1)
 	UserGroupPrefix = "u:"           // per-user groups u:<login>
 	SystemPrefix    = "mg:"
 )
@@ -181,6 +182,19 @@ func CheckGroupName(name string) error {
 		return fmt.Errorf("%w: group %q is not a DNS label", ErrInvalidRequest, name)
 	}
 	return nil
+}
+
+// ServiceGroups returns the groups of the operational certificate of the device of a Kubernetes Service (plan 56
+// §11.1): the groups of its profile and of the device, and mg:service in place of mg:member. Sorted, each once.
+func ServiceGroups(profile, device []string) ([]string, error) {
+	out, err := OperationalGroups(profile, device, nil, "")
+	if err != nil {
+		return nil, err
+	}
+	out = slices.DeleteFunc(out, func(g string) bool { return g == GroupMember })
+	out = append(out, GroupService)
+	slices.Sort(out)
+	return out, nil
 }
 
 // OperationalGroups returns the groups of an operational certificate (plans/17): the groups of the profile, of

@@ -84,3 +84,43 @@ func TestRestrictedDeviceByName(t *testing.T) {
 		t.Errorf("before the gate: %v", in)
 	}
 }
+
+// TestServiceDeviceGroup (plan 56 §11.1): the device of a Kubernetes Service has mg:service in place of mg:member. any as a
+// destination selects it, any as a source does not; the server nodes accept it at the API port; a host with
+// mg:service and mg:member, or a server node with mg:service, is an error.
+func TestServiceDeviceGroup(t *testing.T) {
+	a := netip.MustParseAddr
+	m := &Model{APIPort: apiPort, Services: true, Fixes035: true, Hosts: []Host{
+		{ID: "nod_1", CertName: "n1", Groups: []string{GroupMember}, Operational: true, Server: true, IP4: a("10.87.0.1")},
+		{ID: "dev_web", Device: "web", CertName: "web.home.internal", Operational: true, Groups: []string{GroupMember},
+			IP4: a("10.87.0.20")},
+		{ID: "dev_svc", Device: "gitlab.dev.prod", CertName: "gitlab.dev.prod.home.internal", Operational: true,
+			Groups: []string{"k8s-prod", GroupService}, IP4: a("10.87.0.30")},
+	}}
+	out := compileText(t, "allow from any to any tcp/443\nallow from device:web to device:gitlab.dev.prod tcp/22\n", m)
+	svc := out.Hosts["dev_svc"].Firewall.Inbound
+	for _, want := range []FirewallRule{{Port: "443", Proto: ProtoTCP, Group: GroupMember}, {Port: "22", Proto: ProtoTCP, Host: "web.home.internal"}} {
+		if !slices.Contains(svc, want) {
+			t.Errorf("the Service device: no %v in %v", want, svc)
+		}
+	}
+	for _, r := range out.Hosts["dev_web"].Firewall.Inbound {
+		if r.Group == GroupService || r.Host == "gitlab.dev.prod.home.internal" {
+			t.Errorf("any as a source selects the Service device: %v", r)
+		}
+	}
+	if n := out.Hosts["nod_1"].Firewall.Inbound; !slices.Contains(n, FirewallRule{Port: "4242", Proto: ProtoTCP, Group: GroupService}) {
+		t.Errorf("the API invariant for mg:service: %v", n)
+	}
+	m.Services = false
+	out = compileText(t, "allow from any to any tcp/443\n", m)
+	for _, r := range out.Hosts["nod_1"].Firewall.Inbound {
+		if r.Group == GroupService {
+			t.Errorf("a node rule for mg:service without a cluster: %v", r)
+		}
+	}
+	m.Hosts[2].Groups = []string{GroupMember, GroupService}
+	if _, err := Compile(mustParse(t, "allow from any to any icmp\n"), m); err == nil || !strings.Contains(err.Error(), GroupService) {
+		t.Errorf("mg:service with mg:member: %v", err)
+	}
+}

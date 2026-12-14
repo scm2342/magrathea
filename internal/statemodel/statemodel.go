@@ -58,6 +58,16 @@ func Groups(ctx context.Context, q Querier, deviceID, profileID, ownerUserID, ow
 			ownerLogin = ""
 		}
 	}
+	// The device of a Kubernetes Service (plan 56 §11.1): the groups of its profile and of the device, and mg:service
+	// in place of mg:member. It has no owner, and no restriction.
+	var service bool
+	if err := q.QueryRowContext(ctx, `SELECT count(*) > 0 FROM k8s_proxies WHERE device_id = ?`, deviceID).
+		Scan(&service); err != nil {
+		return nil, err
+	}
+	if service {
+		return serviceGroups(ctx, q, deviceID, profileID)
+	}
 	// An auto-restricted device (release 0.17, plans/29): only mg:new-device until its promotion.
 	var restricted bool
 	if err := q.QueryRowContext(ctx, `SELECT restricted_until_ms IS NOT NULL FROM devices WHERE id = ?`, deviceID).
@@ -99,6 +109,21 @@ func baseGroups(ctx context.Context, q Querier, deviceID, profileID, ownerUserID
 	return pki.OperationalGroups(profileGroups, deviceGroups, ownerGroups, ownerLogin)
 }
 
+// serviceGroups are the groups of the device of a Kubernetes Service.
+func serviceGroups(ctx context.Context, q Querier, deviceID, profileID string) ([]string, error) {
+	profileGroups, err := list(ctx, q, `SELECT g.name FROM profile_groups pg JOIN groups g ON g.id = pg.group_id
+		WHERE pg.profile_id = ? AND g.deleted_ms IS NULL`, profileID)
+	if err != nil {
+		return nil, err
+	}
+	deviceGroups, err := list(ctx, q, `SELECT g.name FROM device_groups dg JOIN groups g ON g.id = dg.group_id
+		WHERE dg.device_id = ? AND g.deleted_ms IS NULL`, deviceID)
+	if err != nil {
+		return nil, err
+	}
+	return pki.ServiceGroups(profileGroups, deviceGroups)
+}
+
 // NodeGroups returns the groups of the operational certificate of a server node (plan 26, ADR-0037): its groups and
 // mg:member, sorted.
 func NodeGroups(ctx context.Context, q Querier, nodeID string) ([]string, error) {
@@ -134,6 +159,12 @@ func Model(ctx context.Context, q Querier, networkID, zone string, apiPort uint1
 	// network has a document (PutDocument needs the gate op/78; the rows stay after a retirement), so that a
 	// restricted device can accept. Before, all nodes compile the same configuration as before.
 	if err := q.QueryRowContext(ctx, `SELECT count(*) > 0 FROM documents`).Scan(&model.Consent); err != nil {
+		return nil, err
+	}
+	// Kubernetes Services (release 0.47, plan 56 §11.1): the server nodes accept mg:service at the API port when the
+	// network has a cluster (PutK8sCluster needs the gate op/97). Before, all nodes compile the same configuration.
+	if err := q.QueryRowContext(ctx, `SELECT count(*) > 0 FROM k8s_clusters WHERE network_id = ?`, networkID).
+		Scan(&model.Services); err != nil {
 		return nil, err
 	}
 	// S-114 (SR-2026-12-04b): a device selector does not reach an auto-restricted device, after the gate.

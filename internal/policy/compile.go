@@ -26,7 +26,11 @@ const (
 	// GroupRestricted is the only group of a device that the gate of the documents restricted (release 0.35, plan 47
 	// §4.4): it reaches only the server nodes. The policy can not select it.
 	GroupRestricted = "mg:restricted"
-	userPrefix      = "u:"
+	// GroupService is the system group of the device of a Kubernetes Service (release 0.47, plan 56 §11.1) in place of
+	// mg:member: any as a source does not select it; any as a destination does. It reaches only the API port of the
+	// server nodes.
+	GroupService = "mg:service"
+	userPrefix   = "u:"
 )
 
 // LargeEffect is the number of destination hosts above which a rule gets a warning (plans/17).
@@ -123,6 +127,9 @@ type Model struct {
 	Consent bool
 	// Fixes035: the gate check/fixes-0.35 is open: a device selector does not reach an auto-restricted device (S-114).
 	Fixes035 bool
+	// Services: the network has a Kubernetes cluster (release 0.47, plan 56): the server nodes accept mg:service at
+	// the API port.
+	Services bool
 }
 
 // FirewallRule is one Nebula firewall rule. Exactly one of Host and Group is set. LocalCIDR is set on a gateway:
@@ -275,7 +282,7 @@ func Compile(p *Policy, m *Model) (*Output, error) {
 	for _, r := range p.Rules {
 		var dsts []*Host
 		for i := range m.Hosts {
-			if h := &m.Hosts[i]; h.Operational && matchesAny(r.To, h) &&
+			if h := &m.Hosts[i]; h.Operational && matchesDestination(r.To, h) &&
 				(!c.restrictedHost(h) || matchesAny(withoutDevices(r.To), h)) { // S-114: not by its name
 				dsts = append(dsts, h)
 			}
@@ -384,6 +391,9 @@ func Compile(p *Policy, m *Model) (*Output, error) {
 			}
 			if m.Consent {
 				inbound[h.ID][FirewallRule{Port: api, Proto: ProtoTCP, Group: GroupRestricted}] = true
+			}
+			if m.Services {
+				inbound[h.ID][FirewallRule{Port: api, Proto: ProtoTCP, Group: GroupService}] = true
 			}
 		}
 	}
@@ -596,6 +606,15 @@ func withoutDevices(sels []Selector) []Selector {
 	return out
 }
 
+// matchesDestination is matchesAny for the destinations of a rule: any also selects the device of a Kubernetes
+// Service (mg:service, plan 56 §11.1).
+func matchesDestination(sels []Selector, h *Host) bool {
+	if slices.Contains(h.Groups, GroupService) && slices.ContainsFunc(sels, func(s Selector) bool { return s.Kind == KindAny }) {
+		return true
+	}
+	return matchesAny(sels, h)
+}
+
 func matchesAny(sels []Selector, h *Host) bool {
 	for _, s := range sels {
 		switch s.Kind {
@@ -650,8 +669,10 @@ func validateModel(m *Model) error {
 		case h.Operational && (h.CertName == "" || names[h.CertName]):
 			return fmt.Errorf("policy: certificate name %q missing or twice", h.CertName)
 		case h.Operational && !slices.Contains(h.Groups, GroupMember) && !slices.Equal(h.Groups, []string{GroupNewDevice}) &&
-			!slices.Equal(h.Groups, []string{GroupRestricted}):
+			!slices.Equal(h.Groups, []string{GroupRestricted}) && !slices.Contains(h.Groups, GroupService):
 			return fmt.Errorf("policy: host %s: operational certificate without %s", h.ID, GroupMember)
+		case slices.Contains(h.Groups, GroupService) && (slices.Contains(h.Groups, GroupMember) || h.Server):
+			return fmt.Errorf("policy: host %s: %s with %s or on a server node", h.ID, GroupService, GroupMember)
 		case h.Server && (slices.Contains(h.Groups, GroupNewDevice) || slices.Contains(h.Groups, GroupRestricted)):
 			return fmt.Errorf("policy: server node %s with a group of a restricted device", h.ID)
 		case h.Server && !h.Operational:

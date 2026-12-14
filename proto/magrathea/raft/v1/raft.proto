@@ -85,6 +85,7 @@ enum CommandType {
   COMMAND_TYPE_RECORD_GRANT = 59; // release 0.40 (plan 47 §6.1): the acceptance of a device grant, signed by the device
   COMMAND_TYPE_BACKUP_KEY_CHALLENGE = 60; // release 0.40 (plan 47 §7.4): a code encrypted to a backup recipient
   COMMAND_TYPE_K8S_REQUEST = 61; // release 0.47 (plan 56 §6): a publication of the operator of a Kubernetes cluster
+  COMMAND_TYPE_ENROLL_K8S_PROXY = 62; // release 0.47 (plan 56 §5.4): the keys of the device of a Kubernetes Service
 }
 
 // A change set (plans/11, plans/16). Signed by the author (purpose "change-set").
@@ -983,6 +984,19 @@ message K8sRequestCommand {
   magrathea.sign.v1.Signed session = 1; // a K8sSession of a node
   magrathea.sign.v1.Signed request = 2; // a K8sRequest, signed by the key of the session
   int64 time_ms = 3; // set by the leader
+}
+
+// EnrollK8sProxy is the payload of ENROLL_K8S_PROXY (plan 56 §5.4). The envelope is signed by the node that received
+// the call. The first enrollment of a publication makes its device with the reserved name and address; a later one
+// gives the device new keys (key_epoch + 1), as RotateDeviceKeys. The state machine checks the token again against the
+// pinned keys of the cluster at time_ms.
+message EnrollK8sProxy {
+  int64 time_ms = 1; // the time of the node that received the call
+  string publication_id = 2;
+  string device_id = 3; // the ID of the new device at the first enrollment (made by the node); else not used
+  bytes nebula_pubkey = 4; // X25519
+  bytes signing_pubkey = 5; // the device key (plans/16)
+  string token = 6; // the ServiceAccount token of the proxy
 }
 
 // BackupKeyChallenge (the payload of BACKUP_KEY_CHALLENGE, plan 47 §7.4): the leader made a random code and encrypted

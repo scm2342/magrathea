@@ -35,7 +35,7 @@ editor and show the same review.
 | `device:d` | the device `d` | the device `d` |
 | `device:<svc>.<ns>.<cluster>` | | the device of a published Kubernetes Service (only a destination) |
 | `node:n` | the server node `n` | the server node `n` |
-| `any` | each device with an operational certificate | each device |
+| `any` | each device with an operational certificate, but not the device of a Kubernetes Service | each device, also the device of a Kubernetes Service |
 | `route:r` | | the networks of the route `r` (refer to [Routing](routing.md)) |
 | `exit:e` | | the internet through the exit node `e` (refer to [Routing](routing.md)) |
 
@@ -45,6 +45,8 @@ editor and show the same review.
 - A reference to a group, a user or a device that does not exist is an error (this finds typing errors). A rule
   for a group without members is valid.
 - A quarantined or pending device matches no rule: it can reach only the API of the server nodes.
+- The device of a Kubernetes Service is only a destination: no rule admits it as a source, so it can reach only the
+  API of the server nodes.
 - The name `any` is reserved: no group or user can have it.
 
 ## Server nodes in the policy
