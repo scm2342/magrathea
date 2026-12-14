@@ -147,9 +147,9 @@ A new object type, `k8s_cluster`. One object for each Kubernetes cluster.
 - **A warning before the fault:** some hosted clusters rotate the keys without the admin. Each hour, the operator
   compares the key IDs of its cluster with the pinned ones (`K8sService.GetCluster`) and reports each key that is not
   pinned. `admin k8s cluster show` and the health page show "the cluster has a signing key that is not pinned". The
-  report is only a hint: the operator can not change the pinned keys. The node keeps the last report of each cluster in
-  its memory (technical default, decided by the agent): the report is not in the state, and the operator calls each
-  node in turn.
+  report is only a hint: the operator can not change the pinned keys. The node keeps the last report of each cluster
+  in its memory (technical default, decided by the agent): the report is not in the state, and the operator calls
+  each node in turn. A query without key IDs keeps the last report.
 
 ### 5.2 The tokens
 

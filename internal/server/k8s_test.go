@@ -148,6 +148,16 @@ func TestK8sService(t *testing.T) {
 	if rep, ok := e.srv.K8sKeyReport(cluster.Id); !ok || strings.Join(rep.Unpinned, ",") != "k2" {
 		t.Errorf("the key report %v", rep)
 	}
+	// A query without key IDs (the operator sends them once an hour) keeps the report.
+	q2, _ := sign.SignMessage(sign.PurposeK8sQuery, &apiv1.K8SClusterQuery{Version: 1, NetworkId: e.net.NetworkID,
+		ClusterId: cluster.Id, TimeMs: time.Now().UnixMilli()}, opKey)
+	if got, err := client.GetCluster(ctx, connect.NewRequest(&apiv1.K8SServiceGetClusterRequest{Session: session, Query: q2})); err != nil ||
+		len(got.Msg.GetUnusedPinnedKeyIds()) != 0 || len(got.Msg.GetUnpinnedKeyIds()) != 0 {
+		t.Errorf("GetCluster without key IDs: %v %v", got, err)
+	}
+	if rep, ok := e.srv.K8sKeyReport(cluster.Id); !ok || strings.Join(rep.Unpinned, ",") != "k2" {
+		t.Errorf("the key report after a query without key IDs: %v", rep)
+	}
 
 	// The proxy.
 	nk, _ := ecdh.X25519().GenerateKey(rand.Reader)

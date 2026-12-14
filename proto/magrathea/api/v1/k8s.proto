@@ -42,7 +42,7 @@ message K8sClusterQuery {
   string network_id = 2;
   string cluster_id = 3;
   int64 time_ms = 4; // at most 5 minutes from the time of the node
-  repeated string key_ids = 5; // the key IDs of the JWKS of the cluster now (the report, plan 56 §5.1)
+  repeated string key_ids = 5; // the key IDs of the JWKS of the cluster now (the report, plan 56 §5.1); none: no report
 }
 
 message K8sServiceGetClusterRequest {

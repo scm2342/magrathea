@@ -192,28 +192,9 @@ func (k *k8sService) GetCluster(ctx context.Context, req *connect.Request[apiv1.
 		return nil, cmpErr(err, connect.NewError(connect.CodeNotFound, errors.New("the cluster was removed")))
 	}
 	resp := &apiv1.K8SServiceGetClusterResponse{Cluster: c}
-	pinned := k8stoken.KeyIDs(c.GetJwks())
-	for _, id := range q.GetKeyIds() {
-		if !slices.Contains(pinned, id) && !slices.Contains(resp.UnpinnedKeyIds, id) {
-			resp.UnpinnedKeyIds = append(resp.UnpinnedKeyIds, id)
-		}
+	if len(q.GetKeyIds()) > 0 { // a query without key IDs keeps the last report
+		s.k8sKeyReport(c, q.GetKeyIds(), resp)
 	}
-	for _, id := range pinned {
-		if !slices.Contains(q.GetKeyIds(), id) {
-			resp.UnusedPinnedKeyIds = append(resp.UnusedPinnedKeyIds, id)
-		}
-	}
-	if len(resp.UnpinnedKeyIds) > 0 {
-		s.log.Warn("the Kubernetes cluster has a signing key that is not pinned", "cluster", c.GetName(),
-			"keys", strings.Join(resp.UnpinnedKeyIds, ","))
-		s.metrics.alerts.WithLabelValues("k8s_unpinned_key").Inc()
-	}
-	s.k8s.mu.Lock()
-	if s.k8s.reports == nil {
-		s.k8s.reports = map[string]K8sKeyReport{}
-	}
-	s.k8s.reports[c.GetId()] = K8sKeyReport{At: now, Unpinned: resp.UnpinnedKeyIds, Unused: resp.UnusedPinnedKeyIds}
-	s.k8s.mu.Unlock()
 	if resp.Publications, err = s.k8sPublications(ctx, c.GetId()); err != nil {
 		return nil, err
 	}
@@ -234,6 +215,34 @@ func (k *k8sService) GetCluster(ctx context.Context, req *connect.Request[apiv1.
 		return nil, err
 	}
 	return connect.NewResponse(resp), nil
+}
+
+// k8sKeyReport compares the key IDs that the operator reported with the pinned keys and keeps the report in memory
+// (plan 56 §5.1).
+func (s *Server) k8sKeyReport(c *raftv1.PutK8SCluster, ids []string, resp *apiv1.K8SServiceGetClusterResponse) {
+	now := s.cfg.Now()
+	pinned := k8stoken.KeyIDs(c.GetJwks())
+	for _, id := range ids {
+		if !slices.Contains(pinned, id) && !slices.Contains(resp.UnpinnedKeyIds, id) {
+			resp.UnpinnedKeyIds = append(resp.UnpinnedKeyIds, id)
+		}
+	}
+	for _, id := range pinned {
+		if !slices.Contains(ids, id) {
+			resp.UnusedPinnedKeyIds = append(resp.UnusedPinnedKeyIds, id)
+		}
+	}
+	if len(resp.UnpinnedKeyIds) > 0 {
+		s.log.Warn("the Kubernetes cluster has a signing key that is not pinned", "cluster", c.GetName(),
+			"keys", strings.Join(resp.UnpinnedKeyIds, ","))
+		s.metrics.alerts.WithLabelValues("k8s_unpinned_key").Inc()
+	}
+	s.k8s.mu.Lock()
+	if s.k8s.reports == nil {
+		s.k8s.reports = map[string]K8sKeyReport{}
+	}
+	s.k8s.reports[c.GetId()] = K8sKeyReport{At: now, Unpinned: resp.UnpinnedKeyIds, Unused: resp.UnusedPinnedKeyIds}
+	s.k8s.mu.Unlock()
 }
 
 // k8sActor is the actor of an audit event of a cluster: k8s:<cluster name>/<who> (the ID when the name is not there).
