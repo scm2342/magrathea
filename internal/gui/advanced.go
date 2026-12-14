@@ -824,7 +824,7 @@ func (s *Server) backupRecipients(w http.ResponseWriter, r *http.Request) {
 	const back = "/advanced"
 	rs := strings.Fields(r.PostFormValue("recipients"))
 	if len(rs) == 0 || len(rs) > 8 {
-		fail(w, r, back, "1 to 8 age recipients (age1…); nothing changed.")
+		fail(w, r, back, "1 to 8 post-quantum age recipients (age1pq1…: age-keygen -pq); nothing changed.")
 		return
 	}
 	s.change(w, r, back, "The recipients of the backups: "+strings.Join(rs, " "),
@@ -837,7 +837,7 @@ func (s *Server) backupHolder(w http.ResponseWriter, r *http.Request) {
 	const back = "/advanced"
 	recipient, login := strings.TrimSpace(r.PostFormValue("recipient")), strings.TrimSpace(r.PostFormValue("login"))
 	if recipient == "" {
-		fail(w, r, back, "The recipient (age1…); nothing changed.")
+		fail(w, r, back, "The recipient (age1pq1…); nothing changed.")
 		return
 	}
 	op := &raftv1.SetBackupKeyHolder{Recipient: recipient}

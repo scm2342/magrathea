@@ -12,6 +12,7 @@ import (
 	"connectrpc.com/connect"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	"github.com/scm2342/magrathea/internal/agekey"
 	"github.com/scm2342/magrathea/internal/fsm"
 	"google.golang.org/protobuf/proto"
 )
@@ -54,6 +55,9 @@ func BackupStatus(ctx context.Context, q fsm.Querier, networkID string) (*apiv1.
 		WaitingMs: pol.WaitMs}
 	if resp.Recipients, err = fsm.BackupRecipients(ctx, q); err != nil {
 		return nil, err
+	}
+	if w := agekey.ClassicWarning(resp.Recipients); w != "" { // question 457
+		resp.Warnings = append(resp.Warnings, w)
 	}
 	// Plan 47 §7.4: the holders of the recipients; a due attestation is a warning (no recipient is removed).
 	if resp.Keys, err = fsm.BackupKeys(ctx, q, networkID, time.Now().UnixMilli()); err != nil {

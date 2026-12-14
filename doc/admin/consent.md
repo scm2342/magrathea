@@ -172,10 +172,10 @@ magrathea admin device approve -code 7K3M-Q2XA tablet
 
 ```sh
 magrathea admin document put -type backup-key -title "Backup keys" -text-file keys.txt -required -valid 180d
-magrathea admin backup key-holder age1… bob          # high, only owners ("-": no holder)
+magrathea admin backup key-holder age1pq1… bob          # high, only owners ("-": no holder)
 magrathea consent backup-key show                    # bob: the challenge of his recipient
 age -d -i bob-backup.key challenge.age               # outside Magrathea: prints the code
-magrathea consent backup-key attest -recipient age1… -code ABCD2345    # medium (the step-up)
+magrathea consent backup-key attest -recipient age1pq1… -code ABCD2345    # medium (the step-up)
 ```
 
 - An owner names a holder for each recipient of the backups (also on the page Advanced of the web GUI, "Backup").

@@ -19,6 +19,7 @@ import (
 	"filippo.io/age/armor"
 	backupv1 "github.com/scm2342/magrathea/gen/magrathea/backup/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"github.com/scm2342/magrathea/internal/agekey"
 	"github.com/scm2342/magrathea/internal/attest"
 	"github.com/scm2342/magrathea/internal/fsm"
 	"github.com/scm2342/magrathea/internal/manifest"
@@ -28,14 +29,15 @@ import (
 	_ "modernc.org/sqlite" // the driver of the checkpoint
 )
 
-// Encrypt returns the backup encrypted to the age X25519 recipients.
+// Encrypt returns the backup encrypted to the age recipients (post-quantum, or X25519 of a network that has not
+// replaced them yet; question 457).
 func Encrypt(b *backupv1.Backup, recipients []string) ([]byte, error) {
 	if len(recipients) == 0 {
 		return nil, errors.New("backup: the network has no backup recipients (magrathea admin backup recipients)")
 	}
 	var rs []age.Recipient
 	for _, r := range recipients {
-		x, err := age.ParseX25519Recipient(r) //nolint:staticcheck // X25519 until the post-quantum keys (question 457)
+		x, err := agekey.Parse(r)
 		if err != nil {
 			return nil, err
 		}
@@ -204,10 +206,10 @@ func Verify(ctx context.Context, b *backupv1.Backup, tmpDir string) (*manifest.C
 	return chain, nil
 }
 
-// EncryptText encrypts a short text to one age X25519 recipient, armored (plan 47 §7.4: the challenge of a backup key;
+// EncryptText encrypts a short text to one age recipient (either kind, agekey.Parse), armored (plan 47 §7.4: the challenge of a backup key;
 // the holder decrypts it with age -d).
 func EncryptText(text []byte, recipient string) ([]byte, error) {
-	r, err := age.ParseX25519Recipient(recipient) //nolint:staticcheck // X25519 until the post-quantum keys (question 457)
+	r, err := agekey.Parse(recipient)
 	if err != nil {
 		return nil, err
 	}

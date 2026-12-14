@@ -247,10 +247,10 @@ applies at once or waits for approvals: magrathea admin approvals show):
   audit list [-since 24h]  the replicated audit events (the newest some seconds later)
   audit retention <days>   keep the audit events for this time (at least 30, default 365; less than 365: high)
   backup -out <file>       an encrypted backup of the state (an owner with a step-up)
-  backup key-holder <age1...> <login|->
+  backup key-holder <age1pq1...> <login|->
                                       the holder of a backup recipient: proves the key with a code that a node
                                       encrypts to it (with a required attestation backup-key; high, only owners)
-  backup recipients <age1...> [...]
+  backup recipients <age1pq1...> [...]
                            the age recipients of the backups (1 to 8; critical; two owners: a second owner)
   backup show              the automatic backups: the policy, the targets, the newest backups, the notices
   backup policy [-enabled on|off] [-interval 24h] [-max-age 48h] [-waiting 72h]

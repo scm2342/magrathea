@@ -18,6 +18,7 @@ import (
 	backupv1 "github.com/scm2342/magrathea/gen/magrathea/backup/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"github.com/scm2342/magrathea/internal/agekey"
 	"github.com/scm2342/magrathea/internal/attest"
 	"github.com/scm2342/magrathea/internal/credential"
 	"github.com/scm2342/magrathea/internal/egress"
@@ -106,7 +107,7 @@ func TestBackupScheduler(t *testing.T) {
 	e.srv.credMu.Lock()
 	e.srv.cfg.CredentialPub, e.srv.cfg.CredentialPriv = pub, priv
 	e.srv.credMu.Unlock()
-	id, _ := age.GenerateX25519Identity() //nolint:staticcheck // X25519 until the post-quantum keys (question 457)
+	id, _ := age.GenerateHybridIdentity()
 	for _, o := range []*raftv1.Operation{op(&raftv1.SetBackupRecipients{Recipients: []string{id.Recipient().String()}}),
 		op(&raftv1.SetBackupPolicy{Enabled: true, IntervalMs: 3600_000, MaxAgeMs: 7200_000, WaitingMs: 86400_000})} {
 		if res := e.changeSet(owner, o); res.Rejected() {
@@ -311,6 +312,21 @@ func TestBackupScheduler(t *testing.T) {
 	if err != nil || len(status.GetTargets()) != 3 || status.GetRecipientsPendingUntilMs() == 0 ||
 		!slices.Contains(status.GetWarnings(), warnOneOwner) {
 		t.Fatalf("the status: %+v %v", status, err)
+	}
+	// Question 457: post-quantum recipients have no warning; the X25519 recipients of a network from before have one.
+	pqWarning := agekey.ClassicWarning([]string{"age1x"})
+	if slices.Contains(status.GetWarnings(), pqWarning) {
+		t.Errorf("a warning for post-quantum recipients: %v", status.GetWarnings())
+	}
+	classic, _ := age.GenerateX25519Identity() //nolint:staticcheck // the recipients of a network from before
+	if _, err := e.state.Exec(`UPDATE networks SET backup_recipients = ?`, classic.Recipient().String()); err != nil {
+		t.Fatal(err)
+	}
+	if st, err := BackupStatus(ctx, e.state, e.net.NetworkID); err != nil || !slices.Contains(st.GetWarnings(), pqWarning) {
+		t.Errorf("no warning for X25519 recipients: %v %v", st.GetWarnings(), err)
+	}
+	if _, err := e.state.Exec(`UPDATE networks SET backup_recipients = ?`, strings.Join(status.GetRecipients(), "\n")); err != nil {
+		t.Fatal(err)
 	}
 	for _, ts := range status.GetTargets() {
 		if len(ts.GetTarget().GetSealedSecret()) > 0 || (ts.GetTarget().GetKind() == fsm.TargetWebDAV &&

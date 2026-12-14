@@ -143,7 +143,7 @@ func consentBackupKey(c *admin.Client, x cmdIO, args []string) int {
 	defer cancel()
 	fs := flag.NewFlagSet("consent backup-key", flag.ContinueOnError)
 	fs.SetOutput(x.stderr)
-	recipient := fs.String("recipient", "", "attest: the age recipient (age1…)")
+	recipient := fs.String("recipient", "", "attest: the age recipient (age1pq1…)")
 	code := fs.String("code", "", "attest: the code that age -d printed")
 	yes := fs.Bool("yes", false, "attest without a question (the review is still shown)")
 	if len(args) == 0 || fs.Parse(args[1:]) != nil || fs.NArg() != 0 {

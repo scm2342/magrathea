@@ -22,7 +22,7 @@ func TestBackup(t *testing.T) {
 	if _, err := alice.Backup(ctx); err == nil {
 		t.Fatal("a backup without recipients")
 	}
-	id, _ := age.GenerateX25519Identity() //nolint:staticcheck // X25519 until the post-quantum keys (question 457)
+	id, _ := age.GenerateHybridIdentity()
 	if _, err := alice.SetBackupRecipients(ctx, []string{id.Recipient().String()}); err != nil {
 		t.Fatal(err)
 	}
@@ -36,7 +36,7 @@ func TestBackup(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	other, _ := age.GenerateX25519Identity() //nolint:staticcheck // X25519 until the post-quantum keys (question 457)
+	other, _ := age.GenerateHybridIdentity()
 	if _, err := backup.Decrypt(r.GetBackup(), other); err == nil {
 		t.Error("decrypted with another identity")
 	}

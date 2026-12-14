@@ -35,7 +35,7 @@ func (a *adminService) Backup(ctx context.Context, _ *connect.Request[apiv1.Back
 	}
 	if len(recipients) == 0 {
 		return nil, connect.NewError(connect.CodeFailedPrecondition,
-			errors.New("the network has no backup recipients: magrathea admin backup recipients <age1...>"))
+			errors.New("the network has no backup recipients: magrathea admin backup recipients <age1pq1...>"))
 	}
 	f := s.backup.Load()
 	if f == nil {

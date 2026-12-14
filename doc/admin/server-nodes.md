@@ -387,10 +387,16 @@ recipients (risk critical: a holder of a recipient key can read the whole state,
 more owners, a second owner must approve the change (the [owner rule](changes.md#risk-classes-and-approvals)):
 
 ```sh
-age-keygen -o backup-key.txt                       # on an offline machine; keep the key offline
-magrathea admin backup recipients age1...          # 1 to 8 recipients
+age-keygen -pq -o backup-key.txt                   # on an offline machine; keep the key offline
+magrathea admin backup recipients "$(age-keygen -y backup-key.txt)"   # 1 to 8 recipients (age1pq1…)
 magrathea admin backup -out state-2026-11-28.mgbackup   # an owner, with a step-up
 ```
+
+The recipients are post-quantum age keys (`age1pq1…`; `age-keygen -pq` of age 1.3 or later): an encrypted backup
+can be kept for a long time, and a quantum computer could later decrypt a backup to an X25519 key (`age1…`). When all
+server nodes have the feature `check/pq-backup`, the network refuses X25519 recipients for a new setting. X25519
+recipients that the network has from before still work, and `magrathea admin backup status` shows a warning until
+you replace them. A file that is encrypted to post-quantum keys needs age 1.3 or later to decrypt it.
 
 The backup has the newest checkpoint of the state with the attestations of the voters, and the entries after
 it; it has no keys of the nodes. When the network has no checkpoint yet (a new network), the node makes one first.

@@ -71,7 +71,7 @@ func (n *fileNet) file(t testing.TB, i int, recipient string, attesters ...int) 
 // the fingerprint, the signature of a node of the chain, the hash of the age data, and a majority of attestations.
 // Open checks the header against the content. Format 1 (only the age data) still opens.
 func TestFileHeader(t *testing.T) {
-	id, _ := age.GenerateX25519Identity() //nolint:staticcheck // X25519 until the post-quantum keys (question 457)
+	id, _ := age.GenerateHybridIdentity()
 	rcpt := id.Recipient().String()
 	n := newFileNet(t, 3)
 	good := n.file(t, 0, rcpt, 0, 1)
@@ -144,7 +144,7 @@ func join(t *testing.T, h *backupv1.FileHeader, data []byte, by sign.Signer) []b
 // FuzzBackupFileHeader (plan 44 §3.7): the parser of a backup file (Split, VerifyFile) never panics; only the file of
 // the seed passes.
 func FuzzBackupFileHeader(f *testing.F) {
-	id, _ := age.GenerateX25519Identity() //nolint:staticcheck // X25519 until the post-quantum keys (question 457)
+	id, _ := age.GenerateHybridIdentity()
 	n := newFileNet(f, 1)
 	good := n.file(f, 0, id.Recipient().String(), 0)
 	f.Add(good)

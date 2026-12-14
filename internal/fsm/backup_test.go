@@ -14,7 +14,7 @@ import (
 func TestBackupRecipients(t *testing.T) {
 	n := newAdminNet(t)
 	n.enableAll()
-	id, _ := age.GenerateX25519Identity() //nolint:staticcheck // X25519 until the post-quantum keys (question 457)
+	id, _ := age.GenerateHybridIdentity()
 	ok := &raftv1.SetBackupRecipients{Recipients: []string{id.Recipient().String()}}
 	if r := (&changeSet{}).operationsRisk([]*raftv1.Operation{{Op: &raftv1.Operation_SetBackupRecipients{
 		SetBackupRecipients: ok}}}); r != RiskCritical {
@@ -37,7 +37,7 @@ func TestBackupRecipients(t *testing.T) {
 // four-eyes stays the floor (an admin approves). Break-glass replaces the second owner. Without the gate
 // check/owner-approval, the rule of plans/19 stays (an old voter applies it so).
 func TestOwnerApproval(t *testing.T) {
-	id, _ := age.GenerateX25519Identity() //nolint:staticcheck // X25519 until the post-quantum keys (question 457)
+	id, _ := age.GenerateHybridIdentity()
 	recipients := ops(&raftv1.SetBackupRecipients{Recipients: []string{id.Recipient().String()}})
 	approve := raftv1.Approval_DECISION_APPROVE
 	setup := func(gate bool, edit func(*fixture), roles ...string) (*adminNet, []party) {
@@ -133,12 +133,34 @@ func TestOwnerApproval(t *testing.T) {
 		t.Fatalf("break-glass: %s", n.state(cid))
 	}
 
-	// Without the gate: the rule of plans/19 (an old voter applies the approval of the admin).
+	// Without the gate: the rule of plans/19 (an old voter applies the approval of the admin; an old voter accepts only
+	// X25519 recipients).
 	n, u = setup(false, nil, "owner", "admin")
-	data, cid = n.propose(n.owner, recipients, v2{stepUp: true})
+	classic, _ := age.GenerateX25519Identity() //nolint:staticcheck // an older voter
+	data, cid = n.propose(n.owner, ops(&raftv1.SetBackupRecipients{Recipients: []string{classic.Recipient().String()}}),
+		v2{stepUp: true})
 	mustApply(t, n.apply(data))
 	mustApply(t, n.apply(n.decide(u[1], cid, approve, true, n.now)))
 	if n.state(cid) != "applied" {
 		t.Fatalf("without the gate: %s", n.state(cid))
 	}
+}
+
+// TestBackupRecipientsPostQuantum (question 457): age 1.4 deprecates X25519 recipients (not post-quantum). With the
+// gate check/pq-backup, a new setting has only post-quantum recipients (age1pq1…); without it (an older server node),
+// only X25519 recipients, as before.
+func TestBackupRecipientsPostQuantum(t *testing.T) {
+	classic, _ := age.GenerateX25519Identity() //nolint:staticcheck // the refused kind
+	pq, _ := age.GenerateHybridIdentity()
+	set := func(rs ...string) []*raftv1.Operation { return ops(&raftv1.SetBackupRecipients{Recipients: rs}) }
+
+	n := newAdminNet(t)
+	n.enableAll()
+	wantReject(t, n.apply(n.changeSet(n.owner, set(classic.Recipient().String()), nil)), "post-quantum")
+	wantReject(t, n.apply(n.changeSet(n.owner, set(pq.Recipient().String(), classic.Recipient().String()), nil)), "post-quantum")
+	mustApply(t, n.apply(n.changeSet(n.owner, set(pq.Recipient().String()), nil)))
+
+	old := newAdminNet(t) // without the gate: as a node of an older release
+	wantReject(t, old.apply(old.changeSet(old.owner, set(pq.Recipient().String()), nil)), "X25519")
+	mustApply(t, old.apply(old.changeSet(old.owner, set(classic.Recipient().String()), nil)))
 }

@@ -76,7 +76,7 @@ var otherFeatures = []string{featurePolicyNode, featureHostNames, featureDeviceP
 	featureLeaseRelease, featureLeaseSize, featureAutoRestricted, featureDebugMode, featureEntitlements,
 	featureIssueLog, featureFixes0231, featureFixes024, featureFixes0251, featureFixes030, featureUserDisconnect, featureFixes033,
 	featureFixes0332, featureFixes034, FeatureFixes035, featureOwnerApproval, featureBackupEvents, featureApprovals,
-	FeatureCredentialKey, featureFixes0392, featureRejectProposal, featureConfigDocument, featureDebugGrant, featureFixes040, featureFixes041, featureFixes042, featureFixes043, featureFixes044, featureFixes045,
+	FeatureCredentialKey, featureFixes0392, featureRejectProposal, featureConfigDocument, featureDebugGrant, featureFixes040, featureFixes041, featureFixes042, featureFixes043, featureFixes044, featureFixes045, featurePQBackup,
 	FeatureConsentTypes, featurePrivacy1, featureExitNotice1, featureCarrierGrant, featureLockedGrant,
 	featureRoleAttestation, featureAccessReview, featureBreakGlassReason, featureApprovalAttestation,
 	featureBackupKey}
@@ -254,10 +254,15 @@ const featureFixes043 = "check/fixes-0.43"
 const featureFixes044 = "check/fixes-0.44"
 
 // featureFixes045: the fixes that change a result of the state machine (release 0.45): a new proposal of a user
-// deletes the dead proposals of the user, and the limit counts the open proposals on each revision (S-302); each
+// deletes the expired proposals of the user, and the limit counts the open proposals on each revision (S-302); each
 // approval of a change set of a proposer needs the stronger step-up of the approval table (S-303). A node of an older
 // release would keep the rows, and apply such a change set with the step-up of the approvers.
 const featureFixes045 = "check/fixes-0.45"
+
+// featurePQBackup (release 0.46, question 457): a new setting of the backup recipients has only post-quantum age
+// recipients (age1pq1…). A node of an older release accepts only X25519 recipients; existing X25519 recipients still
+// work.
+const featurePQBackup = "check/pq-backup"
 
 // featureRejectProposal (release 0.40): the author can withdraw the own proposal (a rejection that replaces the own
 // approval), and a proposal in conflict (its base revision is old) can be rejected. A node of an older release refuses

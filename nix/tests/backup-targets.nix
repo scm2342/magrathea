@@ -199,7 +199,7 @@ in
             desktop.wait_for_open_port(8443)
 
         with subtest("the recipients and the policy wait for the second owner (the owner rule)"):
-            laptop.succeed("age-keygen -o /tmp/backup-key.txt 2>/dev/null && chmod 0644 /tmp/backup-key.txt")
+            laptop.succeed("age-keygen -pq -o /tmp/backup-key.txt 2>/dev/null && chmod 0644 /tmp/backup-key.txt")
             recipient = laptop.succeed("age-keygen -y /tmp/backup-key.txt").strip()
             step_up(laptop, "alice")
             out = alice_proposes(f"admin -yes backup recipients {recipient}")

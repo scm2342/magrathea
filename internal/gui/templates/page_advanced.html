@@ -232,12 +232,12 @@ ratchet), also when an older node joins later.</p>
 {{template "section" index .Sections "backup"}}
 <p class="dim">An encrypted backup of the replicated state: only the holders of the recipient keys can read it.</p>
 <form method="post" action="{{base}}/advanced/backup/recipients" class="panel">
-  <label>The age recipients (age1…, one per line; 1 to 8) <textarea name="recipients" rows="3">{{.Recipients}}</textarea></label>
+  <label>The post-quantum age recipients (age1pq1…: age-keygen -pq; one per line; 1 to 8) <textarea name="recipients" rows="6">{{.Recipients}}</textarea></label>
   <button type="submit">Review</button>
 </form>
 {{if .Recipients}}<form method="post" action="{{base}}/advanced/backup"><p>A backup needs the role owner and a step-up.</p><button type="submit">Download a backup</button></form>
 <form method="post" action="{{base}}/advanced/backup/holder" class="panel">
-  <label>The holder of a recipient key (it proves the key with a code; empty login: none) <input name="recipient" placeholder="age1…"></label>
+  <label>The holder of a recipient key (it proves the key with a code; empty login: none) <input name="recipient" placeholder="age1pq1…"></label>
   <label>Login <input name="login"></label>
   <button type="submit">Review</button>
 </form>{{end}}

@@ -44,7 +44,7 @@ The grants of this device (accepted by the device; your own password, polkit): <
 carries the traffic of others as a gateway or an exit node) or locked-settings (the settings that the admin locks on
 this device), or the ID of such a document. The text names the roles or the locks of this device.
   backup-key show                the backup recipients with a holder, and the challenge to decrypt (age -d)
-  backup-key attest [-yes] -recipient <age1...> -code <code>
+  backup-key attest [-yes] -recipient <age1pq1...> -code <code>
                                  the holder proves the key of a backup recipient (the step-up)
 `
 

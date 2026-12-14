@@ -131,7 +131,7 @@ in
             laptop.succeed(as_alice("magrathea admin -yes group create before-backup"))
 
         with subtest("backup: the age recipient (critical) and the backup of an owner with a step-up"):
-            laptop.succeed("age-keygen -o /tmp/backup-key.txt 2>/dev/null && chmod 0644 /tmp/backup-key.txt")
+            laptop.succeed("age-keygen -pq -o /tmp/backup-key.txt 2>/dev/null && chmod 0644 /tmp/backup-key.txt")
             recipient = laptop.succeed("age-keygen -y /tmp/backup-key.txt").strip()
             login(step_up=True)
             show("recipients", laptop.succeed(as_alice(f"magrathea admin -yes backup recipients {recipient}")))

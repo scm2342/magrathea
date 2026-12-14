@@ -44,7 +44,8 @@ magrathea admin backup policy -enabled on -interval 24h -max-age 48h -waiting 72
 | `-waiting` | 72h | 24h to 720h: the waiting time of a new remote target |
 
 The flags that you do not give keep their values. The automatic backups also need the recipients (`magrathea admin
-backup recipients age1…`) and at least one active target.
+backup recipients age1pq1…`, post-quantum keys: refer to [Backup](server-nodes.md#backup)) and at least one active
+target.
 
 ## The targets
 
