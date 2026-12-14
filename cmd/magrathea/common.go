@@ -5,7 +5,9 @@ import (
 	"context"
 	"crypto/rand"
 	"fmt"
+	"github.com/scm2342/magrathea/internal/onboard"
 	"github.com/scm2342/magrathea/internal/syscmd"
+	"github.com/scm2342/magrathea/internal/textsafe"
 	"html"
 	"io"
 	"os"
@@ -96,6 +98,9 @@ func frontendSocket(flagValue string) string {
 // in a new directory of mode 0700, and the file sends the browser to the link. The file goes after 60 seconds (the
 // validity of the secret).
 func openBrowser(u string) error {
+	if !onboard.SafeLink(u) { // S-324: a link of the IdP or of a server node; only https (or http to this host)
+		return fmt.Errorf("not a safe link (only https): %s", textsafe.Clean(u))
+	}
 	file, err := linkFile(u)
 	if err != nil {
 		return err
@@ -240,4 +245,18 @@ func upHomeOfCaller() string {
 		return ""
 	}
 	return u.HomeDir
+}
+
+// showLoginLink prints the link of the IdP (S-324: the text comes from the IdP).
+func showLoginLink(w io.Writer, title, u string) {
+	fmt.Fprintf(w, "%s\n  %s\n", title, textsafe.Clean(u))
+}
+
+// showDeviceCode prints the user code and the verification links of the device grant (S-324: from the IdP).
+func showDeviceCode(w io.Writer, code, uri, complete string) {
+	fmt.Fprintf(w, "On a device with a browser, open %s and type the code %s\n", textsafe.Clean(uri), textsafe.Clean(code))
+	if complete != "" {
+		fmt.Fprintf(w, "  (or open %s)\n", textsafe.Clean(complete))
+	}
+	fmt.Fprintln(w, "Compare the code with the code at the IdP. Waiting...")
 }

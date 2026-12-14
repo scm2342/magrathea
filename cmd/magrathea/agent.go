@@ -239,7 +239,7 @@ func joinMain(fs *flag.FlagSet, x cmdIO) func() int {
 		defer cancel()
 		oj := &agent.OidcJoin{Idp: *idp, Flow: oidcflow.Options{Device: *device, Web: *web,
 			Open: func(u string) error {
-				fmt.Fprintf(stdout, "Log in at the IdP in the browser:\n  %s\n", u)
+				showLoginLink(stdout, "Log in at the IdP in the browser:", u)
 				if !*noBrowser && !*web {
 					if err := openBrowser(u); err != nil {
 						fmt.Fprintf(stderr, "magrathea join: open the link in a browser on this computer (%v)\n", err)
@@ -247,13 +247,7 @@ func joinMain(fs *flag.FlagSet, x cmdIO) func() int {
 				}
 				return nil
 			},
-			Show: func(code, uri, complete string) {
-				fmt.Fprintf(stdout, "On a device with a browser, open %s and type the code %s\n", uri, code)
-				if complete != "" {
-					fmt.Fprintf(stdout, "  (or open %s)\n", complete)
-				}
-				fmt.Fprintln(stdout, "Compare the code with the code at the IdP. Waiting...")
-			}}}
+			Show: func(code, uri, complete string) { showDeviceCode(stdout, code, uri, complete) }}}
 		if *request {
 			oj.Request = &agent.AccessJoin{ClaimedName: *claimName, ClaimedEmail: *claimEmail,
 				Show: func(code, id string, expires time.Time) {

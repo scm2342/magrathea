@@ -27,6 +27,7 @@ import (
 	"github.com/scm2342/magrathea/internal/generation"
 	"github.com/scm2342/magrathea/internal/localcred"
 	"github.com/scm2342/magrathea/internal/qrtext"
+	"github.com/scm2342/magrathea/internal/textsafe"
 	"golang.org/x/term"
 	"google.golang.org/protobuf/proto"
 )
@@ -105,7 +106,7 @@ func oidcLogin(c *admin.Client, idp string, stepUp, device, web, noBrowser bool,
 	}
 	o := admin.OidcOptions{Idp: idp, StepUp: stepUp, Device: device, Web: web,
 		Open: func(u string) error {
-			fmt.Fprintf(stdout, "Log in at the IdP %s in the browser:\n  %s\n", idp, u)
+			showLoginLink(stdout, "Log in at the IdP "+textsafe.Clean(idp)+" in the browser:", u)
 			if !noBrowser && !web {
 				if err := openBrowser(u); err != nil {
 					fmt.Fprintf(stderr, "magrathea login: open the link in your browser (%v)\n", err)
@@ -116,13 +117,7 @@ func oidcLogin(c *admin.Client, idp string, stepUp, device, web, noBrowser bool,
 			}
 			return nil
 		},
-		Show: func(code, uri, complete string) {
-			fmt.Fprintf(stdout, "On a device with a browser, open %s and type the code %s", uri, code)
-			if complete != "" {
-				fmt.Fprintf(stdout, "\n  (or open %s)", complete)
-			}
-			fmt.Fprintln(stdout, "\nCompare the code with the code at the IdP. Waiting...")
-		}}
+		Show: func(code, uri, complete string) { showDeviceCode(stdout, code, uri, complete) }}
 	if err := c.LoginOidc(ctx, o); err != nil {
 		fmt.Fprintf(stderr, "magrathea login: %v\n", err)
 		return 1
