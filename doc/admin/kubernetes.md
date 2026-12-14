@@ -4,9 +4,10 @@ A Kubernetes cluster can put its Services into the overlay. Each Service with th
 device of its own: a name in the overlay zone, an overlay address, and groups. The policy of Magrathea controls
 which devices and users reach it. The pods of the cluster do not join the overlay.
 
-> **Not tested in a cluster yet.** The parts have unit tests (the operator against a simulated API server, the
-> proxy with two Nebulas in one process, the server nodes). No test runs them together in a real Kubernetes
-> cluster yet. Use this function only for tests.
+> **Tested only with k3s.** A VM test runs the chart in a k3s cluster with one node (Flannel, the Pod Security
+> Standard `restricted`): a Service gets its device and its address, a device reaches it through a relay, a new proxy
+> pod keeps the address, and the deletion of the Service unpublishes it. Other distributions and hosted clusters are
+> not tested.
 
 ## The parts
 
@@ -223,8 +224,10 @@ sets the condition `NodePorts` on a Service with node ports).
 
 - A cluster that limits the egress must permit the API port of the server nodes and UDP to the lighthouses and the
   peers.
-- A pod is behind the address translation of its node or of a NAT gateway. Nebula tries a direct path first; with a
-  symmetric NAT the traffic goes through a relay. The live paths of the topology view show it.
+- A pod is behind the address translation of its node or of a NAT gateway. Nebula tries a direct path first. Many
+  clusters (for example k3s) give each destination another port (a symmetric NAT); then the traffic must go through a
+  relay. Select a server node as a relay: `magrathea admin node relay <node> on`. The live paths of the topology view
+  show the path.
 
 ## The Services in Magrathea
 

@@ -871,6 +871,15 @@
             chart = ../contrib/helm/magrathea-edge;
           }
         );
+        # Release 0.47 (plan 56 §12): Kubernetes Services in the overlay (k3s, the operator, a proxy).
+        k8s-services = pkgs.testers.runNixOSTest (
+          import ./tests/k8s-services.nix {
+            magratheaModule = ./module.nix;
+            magrathea = config.packages.magrathea;
+            k8sImage = config.packages.k8s-image;
+            chart = ../contrib/helm/magrathea-k8s;
+          }
+        );
         # Release 0.31 (ADR-0062): the device keys encrypted with wrapping keys in systemd credentials (TPM and host).
         # Release 0.33 (ADR-0066): the switch "connected / disconnected" of the user.
         switch = pkgs.testers.runNixOSTest (
