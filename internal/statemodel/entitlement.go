@@ -65,6 +65,8 @@ func Entitlement(ctx context.Context, q Querier, deviceID string) (*raftv1.Entit
 		return tokenEntitlement(ctx, q, deviceID)
 	case strings.HasPrefix(deviceID, LeasePrefix):
 		return leaseEntitlement(ctx, q, strings.TrimPrefix(deviceID, LeasePrefix))
+	case strings.HasPrefix(deviceID, PublicationPrefix):
+		return publicationEntitlement(ctx, q, deviceID)
 	}
 	var netID, cidr4, cidr6, zone, name, state, ip4, ip6 string
 	var user, profile, login sql.NullString
@@ -285,6 +287,76 @@ func nodeEntitlement(ctx context.Context, q Querier, nodeID string) (*raftv1.Ent
 	return e, nil
 }
 
+// PublicationPrefix is the prefix of the ID of a publication of a Kubernetes Service (ids.Publication).
+const PublicationPrefix = "k8p_"
+
+// KindK8sProxy is the kind of the entitlement of a publication and of the certificate of its proxy (plan 56 §5.5).
+const KindK8sProxy = "k8s-proxy"
+
+// publicationEntitlement is the entitlement of the device of a publication for a new key of its proxy (plan 56
+// §5.5): the cluster (the issuer, the audience, the pinned keys, the namespace of the proxies), the ServiceAccount of
+// the publication, and the certificate of its device (the reserved name and address, the groups, the lifetime of the
+// profile of the cluster). A device of the publication that is not active (suspended, revoked): nil.
+func publicationEntitlement(ctx context.Context, q Querier, pub string) (*raftv1.Entitlement, error) {
+	var netID, cidr4, cidr6, zone, profile, name string
+	var host uint32
+	var device sql.NullString
+	e := &raftv1.Entitlement{Version: 1, Kind: KindK8sProxy, SubjectId: pub, Operational: true}
+	err := q.QueryRowContext(ctx, `SELECT n.id, n.cidr4, n.cidr6, n.dns_zone, c.profile_id, c.issuer, c.audience, c.jwks,
+			c.proxy_namespace, p.service_account, p.service_account_uid, x.name, x.host_number, x.device_id
+		FROM k8s_publications p JOIN k8s_clusters c ON c.id = p.cluster_id JOIN networks n ON n.id = c.network_id
+		JOIN k8s_proxies x ON x.publication_id = p.id AND x.replica = 0
+		WHERE p.id = ?`, pub).Scan(&netID, &cidr4, &cidr6, &zone, &profile, &e.K8SIssuer, &e.K8SAudience, &e.K8SJwks,
+		&e.K8SNamespace, &e.K8SServiceAccount, &e.K8SServiceAccountUid, &name, &host, &device)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	e.NetworkId = netID
+	if device.Valid {
+		var state string
+		if err := q.QueryRowContext(ctx, `SELECT state FROM devices WHERE id = ?`, device.String).Scan(&state); err != nil {
+			return nil, err
+		}
+		if state != "active" {
+			return nil, nil
+		}
+	}
+	a4, a6, err := LeaseAddrs(cidr4, cidr6, host)
+	if err != nil {
+		return nil, err
+	}
+	for _, p := range [][2]any{{a4, cidr4}, {a6, cidr6}} {
+		c, err := netip.ParsePrefix(p[1].(string))
+		if err != nil {
+			return nil, err
+		}
+		e.Networks = append(e.Networks, netip.PrefixFrom(p[0].(netip.Addr), c.Bits()).String())
+	}
+	e.Name = CertName(name, "", zone)
+	profileGroups, err := list(ctx, q, `SELECT g.name FROM profile_groups pg JOIN groups g ON g.id = pg.group_id
+		WHERE pg.profile_id = ? AND g.deleted_ms IS NULL`, profile)
+	if err != nil {
+		return nil, err
+	}
+	pubGroups, err := list(ctx, q, `SELECT g.name FROM k8s_publication_groups pg JOIN groups g ON g.id = pg.group_id
+		WHERE pg.publication_id = ? AND g.deleted_ms IS NULL`, pub)
+	if err != nil {
+		return nil, err
+	}
+	if e.Groups, err = pki.ServiceGroups(profileGroups, pubGroups); err != nil {
+		return nil, err
+	}
+	op, _, err := deviceLifetimes(ctx, q, profile)
+	if err != nil {
+		return nil, err
+	}
+	e.MaxLifetimeMs = op.Milliseconds()
+	return e, nil
+}
+
 // SameEntitlement reports whether a and b have the same content (without the voter, the time and the end).
 func SameEntitlement(a, b *raftv1.Entitlement) bool {
 	strip := func(e *raftv1.Entitlement) *raftv1.Entitlement {
@@ -311,8 +383,11 @@ func EntitlementValidity(ctx context.Context, q Querier, subjectID string) (time
 	var setting int64
 	var budget sql.NullInt64
 	// A server node has no profile: the setting of the network, or the default outage budget.
+	// A publication of a Kubernetes Service: the profile of its cluster.
 	err := q.QueryRowContext(ctx, `SELECT n.max_replica_staleness_ms, p.outage_budget_ms FROM networks n
-		LEFT JOIN devices d ON d.network_id = n.id AND d.id = ? LEFT JOIN profiles p ON p.id = d.owner_profile_id
+		LEFT JOIN devices d ON d.network_id = n.id AND d.id = ?1
+		LEFT JOIN profiles p ON p.id = coalesce(d.owner_profile_id, (SELECT c.profile_id FROM k8s_publications x
+			JOIN k8s_clusters c ON c.id = x.cluster_id WHERE x.id = ?1))
 		LIMIT 1`, subjectID).Scan(&setting, &budget)
 	if err != nil {
 		return 0, err

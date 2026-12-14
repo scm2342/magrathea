@@ -986,15 +986,18 @@ type IssueRequest struct {
 	// entitlements_required.
 	Manifests    []*v1.Signed `protobuf:"bytes,9,rep,name=manifests,proto3" json:"manifests,omitempty"`
 	Entitlements []*v1.Signed `protobuf:"bytes,10,rep,name=entitlements,proto3" json:"entitlements,omitempty"`
-	Kind         string       `protobuf:"bytes,11,opt,name=kind,proto3" json:"kind,omitempty"`                            // bootstrap, operational, node or unmanaged
+	Kind         string       `protobuf:"bytes,11,opt,name=kind,proto3" json:"kind,omitempty"`                            // bootstrap, operational, node, unmanaged or k8s-proxy
 	SubjectId    string       `protobuf:"bytes,12,opt,name=subject_id,json=subjectId,proto3" json:"subject_id,omitempty"` // the device or the node
 	// A device of the local queue (the enrollment without quorum, plan 30 step 3): its EnrollDevice (the EnrollBody and
 	// the token proof), and the signatures of the voters on the entitlements of its token and of the lease of the node.
 	Queued            *v11.EnrollDevice `protobuf:"bytes,13,opt,name=queued,proto3" json:"queued,omitempty"`
 	TokenEntitlements []*v1.Signed      `protobuf:"bytes,14,rep,name=token_entitlements,json=tokenEntitlements,proto3" json:"token_entitlements,omitempty"`
 	LeaseEntitlements []*v1.Signed      `protobuf:"bytes,15,rep,name=lease_entitlements,json=leaseEntitlements,proto3" json:"lease_entitlements,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	// kind "k8s-proxy" (release 0.47, plan 56 §5.5; subject: the publication): the ServiceAccount token of the proxy.
+	// The signer checks it against the entitlement of the publication (entitlements) and uses each token one time.
+	K8SToken      string `protobuf:"bytes,16,opt,name=k8s_token,json=k8sToken,proto3" json:"k8s_token,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *IssueRequest) Reset() {
@@ -1130,6 +1133,13 @@ func (x *IssueRequest) GetLeaseEntitlements() []*v1.Signed {
 		return x.LeaseEntitlements
 	}
 	return nil
+}
+
+func (x *IssueRequest) GetK8SToken() string {
+	if x != nil {
+		return x.K8SToken
+	}
+	return ""
 }
 
 type IssueResponse struct {
@@ -1441,7 +1451,7 @@ const file_magrathea_signer_v1_signer_proto_rawDesc = "" +
 	"lifetimeMs\x12\x15\n" +
 	"\x06now_ms\x18\x03 \x01(\x03R\x05nowMs\"6\n" +
 	"\x12ProposedCAResponse\x12 \n" +
-	"\vcertificate\x18\x01 \x01(\fR\vcertificate\"\xf5\x04\n" +
+	"\vcertificate\x18\x01 \x01(\fR\vcertificate\"\x92\x05\n" +
 	"\fIssueRequest\x12%\n" +
 	"\x0eca_fingerprint\x18\x01 \x01(\fR\rcaFingerprint\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1a\n" +
@@ -1461,7 +1471,8 @@ const file_magrathea_signer_v1_signer_proto_rawDesc = "" +
 	"subject_id\x18\f \x01(\tR\tsubjectId\x127\n" +
 	"\x06queued\x18\r \x01(\v2\x1f.magrathea.raft.v1.EnrollDeviceR\x06queued\x12H\n" +
 	"\x12token_entitlements\x18\x0e \x03(\v2\x19.magrathea.sign.v1.SignedR\x11tokenEntitlements\x12H\n" +
-	"\x12lease_entitlements\x18\x0f \x03(\v2\x19.magrathea.sign.v1.SignedR\x11leaseEntitlements\"`\n" +
+	"\x12lease_entitlements\x18\x0f \x03(\v2\x19.magrathea.sign.v1.SignedR\x11leaseEntitlements\x12\x1b\n" +
+	"\tk8s_token\x18\x10 \x01(\tR\bk8sToken\"`\n" +
 	"\rIssueResponse\x12 \n" +
 	"\vcertificate\x18\x01 \x01(\fR\vcertificate\x12-\n" +
 	"\x04line\x18\x02 \x01(\v2\x19.magrathea.sign.v1.SignedR\x04line\")\n" +

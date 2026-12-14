@@ -137,13 +137,16 @@ message IssueRequest {
   // entitlements_required.
   repeated magrathea.sign.v1.Signed manifests = 9;
   repeated magrathea.sign.v1.Signed entitlements = 10;
-  string kind = 11; // bootstrap, operational, node or unmanaged
+  string kind = 11; // bootstrap, operational, node, unmanaged or k8s-proxy
   string subject_id = 12; // the device or the node
   // A device of the local queue (the enrollment without quorum, plan 30 step 3): its EnrollDevice (the EnrollBody and
   // the token proof), and the signatures of the voters on the entitlements of its token and of the lease of the node.
   magrathea.raft.v1.EnrollDevice queued = 13;
   repeated magrathea.sign.v1.Signed token_entitlements = 14;
   repeated magrathea.sign.v1.Signed lease_entitlements = 15;
+  // kind "k8s-proxy" (release 0.47, plan 56 §5.5; subject: the publication): the ServiceAccount token of the proxy.
+  // The signer checks it against the entitlement of the publication (entitlements) and uses each token one time.
+  string k8s_token = 16;
 }
 
 message IssueResponse {

@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"google.golang.org/protobuf/proto"
 
@@ -589,6 +590,20 @@ func TestK8sEnrollProxy(t *testing.T) {
 	if err := n.db.QueryRow(`SELECT host_number FROM k8s_proxies`).Scan(&host); err != nil {
 		t.Fatal(err)
 	}
+	// The entitlement of the publication (plan 56 §5.5): the certificate of its device for each key, and the cluster.
+	e, err := statemodel.Entitlement(ctx, n.db, s.Id)
+	if err != nil || e.GetKind() != "k8s-proxy" || e.GetName() != "gitlab.tools.prod.home.internal" ||
+		strings.Join(e.GetGroups(), ",") != "db,k8s-prod,mg:service" || len(e.GetNetworks()) != 2 ||
+		e.GetK8SServiceAccountUid() != "sa-gitlab" || e.GetK8SNamespace() != "magrathea-system" || len(e.GetNebulaPubkey()) != 0 ||
+		e.GetMaxLifetimeMs() == 0 {
+		t.Fatalf("the entitlement %v, %v", e, err)
+	}
+	signed := proto.Clone(e).(*raftv1.Entitlement)
+	signed.VoterId, signed.TimeMs, signed.ValidUntilMs = n.nodeID(), n.now, n.now+3600_000
+	mustApply(t, n.apply(n.entitlements(n.f.node, signed)))
+	if _, sigs, err := EntitlementSignatures(ctx, n.db, s.Id, time.UnixMilli(n.now)); err != nil || len(sigs) != 1 {
+		t.Errorf("the signature of a voter on the publication: %d, %v", len(sigs), err)
+	}
 	dev := newID(t, ids.Device, n.f.now)
 	neb, sig := proxyKeys(t)
 	wantReject(t, n.apply(n.enrollProxy(s.Id, dev, n.proxyToken("wiki", "p-0", n.now), neb, sig)), "ServiceAccount of the publication")
@@ -602,6 +617,10 @@ func TestK8sEnrollProxy(t *testing.T) {
 		AND owner_user_id IS NULL`, dev).Scan(&name, &profile, &state, &dhost, &epoch); err != nil || name != "gitlab.tools.prod" ||
 		profile != n.prof || state != "active" || dhost != host || epoch != 0 {
 		t.Fatalf("device %s %s %s %d %d, %v", name, profile, state, dhost, epoch, err)
+	}
+	if d, err := statemodel.Entitlement(ctx, n.db, dev); err != nil || d.GetName() != e.GetName() ||
+		strings.Join(d.GetGroups(), ",") != strings.Join(e.GetGroups(), ",") || strings.Join(d.GetNetworks(), ",") != strings.Join(e.GetNetworks(), ",") {
+		t.Errorf("the device entitlement %v differs from the publication %v, %v", d, e, err)
 	}
 	groups, err := statemodel.Groups(ctx, n.db, dev, profile, "", "", true)
 	if err != nil || strings.Join(groups, ",") != "db,k8s-prod,mg:service" {

@@ -9190,8 +9190,18 @@ type Entitlement struct {
 	// certificate. 0: no limit (before the gate).
 	MaxLifetimeMs       int64 `protobuf:"varint,22,opt,name=max_lifetime_ms,json=maxLifetimeMs,proto3" json:"max_lifetime_ms,omitempty"`
 	BootstrapLifetimeMs int64 `protobuf:"varint,23,opt,name=bootstrap_lifetime_ms,json=bootstrapLifetimeMs,proto3" json:"bootstrap_lifetime_ms,omitempty"`
-	unknownFields       protoimpl.UnknownFields
-	sizeCache           protoimpl.SizeCache
+	// kind "k8s-proxy" (release 0.47, plan 56 §5.5; subject: the publication ID): the device of a Kubernetes Service
+	// for each Nebula key (no nebula_pubkey) with a valid ServiceAccount token of the proxy: the issuer, the audience and
+	// the pinned keys (JWKS) of the cluster, the namespace of the proxies and the ServiceAccount of the publication. The
+	// name, the networks, the groups and max_lifetime_ms are the ones of the device of the publication.
+	K8SIssuer            string `protobuf:"bytes,24,opt,name=k8s_issuer,json=k8sIssuer,proto3" json:"k8s_issuer,omitempty"`
+	K8SAudience          string `protobuf:"bytes,25,opt,name=k8s_audience,json=k8sAudience,proto3" json:"k8s_audience,omitempty"`
+	K8SJwks              []byte `protobuf:"bytes,26,opt,name=k8s_jwks,json=k8sJwks,proto3" json:"k8s_jwks,omitempty"`
+	K8SNamespace         string `protobuf:"bytes,27,opt,name=k8s_namespace,json=k8sNamespace,proto3" json:"k8s_namespace,omitempty"`
+	K8SServiceAccount    string `protobuf:"bytes,28,opt,name=k8s_service_account,json=k8sServiceAccount,proto3" json:"k8s_service_account,omitempty"`
+	K8SServiceAccountUid string `protobuf:"bytes,29,opt,name=k8s_service_account_uid,json=k8sServiceAccountUid,proto3" json:"k8s_service_account_uid,omitempty"`
+	unknownFields        protoimpl.UnknownFields
+	sizeCache            protoimpl.SizeCache
 }
 
 func (x *Entitlement) Reset() {
@@ -9383,6 +9393,48 @@ func (x *Entitlement) GetBootstrapLifetimeMs() int64 {
 		return x.BootstrapLifetimeMs
 	}
 	return 0
+}
+
+func (x *Entitlement) GetK8SIssuer() string {
+	if x != nil {
+		return x.K8SIssuer
+	}
+	return ""
+}
+
+func (x *Entitlement) GetK8SAudience() string {
+	if x != nil {
+		return x.K8SAudience
+	}
+	return ""
+}
+
+func (x *Entitlement) GetK8SJwks() []byte {
+	if x != nil {
+		return x.K8SJwks
+	}
+	return nil
+}
+
+func (x *Entitlement) GetK8SNamespace() string {
+	if x != nil {
+		return x.K8SNamespace
+	}
+	return ""
+}
+
+func (x *Entitlement) GetK8SServiceAccount() string {
+	if x != nil {
+		return x.K8SServiceAccount
+	}
+	return ""
+}
+
+func (x *Entitlement) GetK8SServiceAccountUid() string {
+	if x != nil {
+		return x.K8SServiceAccountUid
+	}
+	return ""
 }
 
 // SignEntitlements (node-signed, ADR-0052): the signatures of one voter on current entitlements.
@@ -16409,7 +16461,7 @@ const file_magrathea_raft_v1_raft_proto_rawDesc = "" +
 	"\tdevice_id\x18\x02 \x01(\tR\bdeviceId\x12\x12\n" +
 	"\x04data\x18\x03 \x01(\fR\x04data\x12\x14\n" +
 	"\x05error\x18\x04 \x01(\tR\x05error\x12\x17\n" +
-	"\atime_ms\x18\x05 \x01(\x03R\x06timeMs\"\xc3\x05\n" +
+	"\atime_ms\x18\x05 \x01(\x03R\x06timeMs\"\xac\a\n" +
 	"\vEntitlement\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\rR\aversion\x12\x1d\n" +
 	"\n" +
@@ -16438,7 +16490,14 @@ const file_magrathea_raft_v1_raft_proto_rawDesc = "" +
 	"\x05cidr4\x18\x14 \x01(\tR\x05cidr4\x12\x14\n" +
 	"\x05cidr6\x18\x15 \x01(\tR\x05cidr6\x12&\n" +
 	"\x0fmax_lifetime_ms\x18\x16 \x01(\x03R\rmaxLifetimeMs\x122\n" +
-	"\x15bootstrap_lifetime_ms\x18\x17 \x01(\x03R\x13bootstrapLifetimeMs\"Q\n" +
+	"\x15bootstrap_lifetime_ms\x18\x17 \x01(\x03R\x13bootstrapLifetimeMs\x12\x1d\n" +
+	"\n" +
+	"k8s_issuer\x18\x18 \x01(\tR\tk8sIssuer\x12!\n" +
+	"\fk8s_audience\x18\x19 \x01(\tR\vk8sAudience\x12\x19\n" +
+	"\bk8s_jwks\x18\x1a \x01(\fR\ak8sJwks\x12#\n" +
+	"\rk8s_namespace\x18\x1b \x01(\tR\fk8sNamespace\x12.\n" +
+	"\x13k8s_service_account\x18\x1c \x01(\tR\x11k8sServiceAccount\x125\n" +
+	"\x17k8s_service_account_uid\x18\x1d \x01(\tR\x14k8sServiceAccountUid\"Q\n" +
 	"\x10SignEntitlements\x12=\n" +
 	"\fentitlements\x18\x01 \x03(\v2\x19.magrathea.sign.v1.SignedR\fentitlements\"A\n" +
 	"\x0eReportPresence\x12/\n" +

@@ -123,14 +123,16 @@ type HostCertRequest struct {
 // Proof is the input of the check of the signer (ADR-0052, release 0.18): the manifest chain from version 1 and the
 // signatures of the voters on the entitlement of the subject.
 type Proof struct {
-	Kind         string // bootstrap, operational, node or unmanaged
-	SubjectID    string // the device or the node
+	Kind         string // bootstrap, operational, node, unmanaged or k8s-proxy
+	SubjectID    string // the device or the node (k8s-proxy: the publication)
 	Manifests    []*signv1.Signed
 	Entitlements []*signv1.Signed
 	// A device of the local queue (plan 30 step 3): its EnrollDevice, and the signatures on its token and the lease.
 	Queued            *raftv1.EnrollDevice
 	TokenEntitlements []*signv1.Signed
 	LeaseEntitlements []*signv1.Signed
+	// K8sToken: the ServiceAccount token of the proxy of a Kubernetes Service (kind k8s-proxy, plan 56 §5.5).
+	K8sToken string
 	// Line is an output: the numbered line of the issue log of the signer (S-01a), set by the client of the signer.
 	Line *signv1.Signed
 }

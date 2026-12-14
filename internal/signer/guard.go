@@ -24,6 +24,7 @@ import (
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	signerv1 "github.com/scm2342/magrathea/gen/magrathea/signer/v1"
 	"github.com/scm2342/magrathea/internal/generation"
+	"github.com/scm2342/magrathea/internal/k8stoken"
 	"github.com/scm2342/magrathea/internal/manifest"
 	"github.com/scm2342/magrathea/internal/pki"
 	"github.com/scm2342/magrathea/internal/sign"
@@ -51,6 +52,7 @@ type guard struct {
 	now     func() time.Time
 	nodePub func() []byte // the node key of this signer: its node in the manifest (the lease of a queued device)
 	mu      sync.Mutex
+	replay  k8stoken.Replay // the used ServiceAccount tokens of proxies (plan 56 §5.2)
 }
 
 // clock is the clock of the signer (S-09); a test can fix it.
@@ -201,6 +203,9 @@ func (g *guard) check(r *signerv1.IssueRequest) error {
 	now := g.now().UnixMilli()
 	if q := r.GetQueued(); q != nil {
 		return g.checkQueued(r, q, m, fp, keys, now)
+	}
+	if r.GetKind() == statemodel.KindK8sProxy {
+		return g.checkK8sProxy(r, m, keys, now)
 	}
 	seen := map[string]bool{}
 	for _, s := range r.GetEntitlements() {
@@ -387,6 +392,41 @@ func (g *guard) checkQueued(r *signerv1.IssueRequest, q *raftv1.EnrollDevice, m 
 		}
 	}
 	return refuse("the certificate is not the one of the token")
+}
+
+// checkK8sProxy checks the certificate of the proxy of a Kubernetes Service (plan 56 §5.5): a majority of the voters
+// on the entitlement of its publication, the certificate of that entitlement for each key, and a valid ServiceAccount
+// token of the publication (checked against the signed issuer, audience and keys at the clock of the signer). The
+// signer uses each token one time. It needs no new signature for a new key: a restart of a proxy without quorum.
+func (g *guard) checkK8sProxy(r *signerv1.IssueRequest, m *signv1.Manifest, keys map[string][]byte, now int64) error {
+	refuse := func(why string) error { return fmt.Errorf("%w: a Kubernetes proxy: %s", errNoEntitlement, why) }
+	e := agreed(r.GetEntitlements(), keys, m.GetNetworkId(), r.GetSubjectId(), now)
+	switch {
+	case e == nil || e.GetKind() != statemodel.KindK8sProxy || !e.GetOperational():
+		return refuse("no entitlement of the publication of a majority of the voters")
+	case r.GetName() != e.GetName() || !slices.Equal(sorted(r.GetGroups()), sorted(e.GetGroups())) ||
+		!samePrefixes(r.GetNetworks(), e.GetNetworks()) || len(r.GetUnsafeNetworks()) != 0 || len(r.GetPublicKey()) != 32:
+		return refuse("the certificate is not the one of the publication")
+	case !withinLifetime(r, e):
+		return refuse("a lifetime longer than the voters authorize")
+	}
+	jwks, err := k8stoken.ParseJWKS(e.GetK8SJwks())
+	if err != nil {
+		return refuse("the signed keys of the cluster: " + err.Error())
+	}
+	c, err := k8stoken.Verify(r.GetK8SToken(), k8stoken.Expect{Issuer: e.GetK8SIssuer(), Audience: e.GetK8SAudience(),
+		Keys: jwks}, time.UnixMilli(now))
+	if err != nil {
+		return refuse("the token: " + err.Error())
+	}
+	if c.Namespace != e.GetK8SNamespace() || c.ServiceAccount != e.GetK8SServiceAccount() ||
+		c.ServiceAccountUID != e.GetK8SServiceAccountUid() {
+		return refuse("the token is not of the ServiceAccount of the publication")
+	}
+	if !g.replay.Use(c, time.UnixMilli(now)) {
+		return refuse("the token was used before")
+	}
+	return nil
 }
 
 // mustBits returns the prefix length of a network (0 for a bad one: no address matches).
