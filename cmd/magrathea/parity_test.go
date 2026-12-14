@@ -19,8 +19,11 @@ const parityGapsAllowed = false
 // the release of the feature (the next VERSION makes them errors again). Plan 56 step e: the CLI of the Kubernetes
 // clusters first; the web GUI, the TUI and MCP follow in release 0.47.
 func wipGap(path string) bool {
+	if !strings.HasPrefix(path, "admin k8s ") {
+		return false
+	}
 	v, err := os.ReadFile("../../VERSION")
-	return err == nil && strings.TrimSpace(string(v)) == "0.47.0" && strings.HasPrefix(path, "admin k8s ")
+	return err == nil && strings.TrimSpace(string(v)) == "0.47.0"
 }
 
 // leafCommands returns the commands of the tree without subcommands (not the hidden ones) and their flags.
