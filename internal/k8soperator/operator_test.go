@@ -408,6 +408,12 @@ func TestReconcile(t *testing.T) {
 	if strings.Join(mg.lastKeyIDs, ",") != "k1,k2" {
 		t.Errorf("the key report %v", mg.lastKeyIDs)
 	}
+	// The operator runs in another namespace than the proxy namespace of the cluster object: an error.
+	o.api.Namespace = "other"
+	if err := o.Reconcile(ctx); err == nil || !strings.Contains(err.Error(), "proxy namespace") {
+		t.Errorf("another namespace: %v", err)
+	}
+	o.api.Namespace = "magrathea-system"
 
 	// A short name outside the scope: the publication without it, and the condition NameNotPermitted; once.
 	kube.addService("web", "shop", "svc-2", map[string]string{annHostname: "forbidden"}, tcp(80))

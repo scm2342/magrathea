@@ -210,9 +210,12 @@
           let
             version = lib.fileContents ../VERSION;
             chart = builtins.readFile ../contrib/helm/magrathea-edge/Chart.yaml;
+            k8s = builtins.readFile ../contrib/helm/magrathea-k8s/Chart.yaml;
           in
           assert lib.assertMsg (lib.hasInfix "\nversion: ${version}\n" chart && lib.hasInfix "\nappVersion: \"${version}\"" chart)
             "contrib/helm/magrathea-edge/Chart.yaml: version and appVersion must be ${version} (VERSION)";
+          assert lib.assertMsg (lib.hasInfix "\nversion: ${version}\n" k8s && lib.hasInfix "\nappVersion: \"${version}\"" k8s)
+            "contrib/helm/magrathea-k8s/Chart.yaml: version and appVersion must be ${version} (VERSION)";
           pkgs.writeText "magrathea-helm-version" version;
         # S-44 (SR-2026-12-02): a statement "tested on a phone" of the documentation has its row in the table "Tests
         # outside check" of plans/14 (the release of the statement as the tag, and a phone).
@@ -483,6 +486,43 @@
           # cert-manager (release 0.31): the annotation of the issuer on the Ingress.
           helm template test -f values.yaml --set certManager.issuer=letsencrypt chart | grep -q 'cert-manager.io/cluster-issuer: "letsencrypt"'
           helm template test -f values.yaml --set certManager.issuer=le --set certManager.kind=Issuer chart | grep -q 'cert-manager.io/issuer: "le"'
+          # Release 0.47 (plan 56 §10): the chart of the Kubernetes operator.
+          cp -r ${../contrib/helm/magrathea-k8s} k8s
+          chmod -R u+w k8s
+          cat > k8s.yaml <<'EOF'
+          magrathea:
+            network:
+              id: net_01J
+              fingerprint: "abababababababababababababababababababababababababababababababab"
+              endpoints: [ "https://192.0.2.1:4433" ]
+              pins: [ "abababababababababababababababababababababababababababababababab" ]
+            cluster: k8c_01J
+            audience: "magrathea:net_01J"
+          EOF
+          d=sha256:$(printf '%064d' 7)
+          helm lint --strict -f k8s.yaml --set image.digest=$d k8s
+          helm template t -n magrathea-system -f k8s.yaml --set image.digest=$d k8s > k8s-out.yaml
+          for k in 'image: "ghcr.io/scm2342/magrathea-k8s@'$d'"' 'args: \["k8s", "operator"' 'audience: "magrathea:net_01J"' \
+            'expirationSeconds: 600' 'readOnlyRootFilesystem: true' 'runAsNonRoot: true' 'kind: ClusterRole$' \
+            'name: system:service-account-issuer-discovery' 'cluster: "k8c_01J"' 'resources: \[services/status\]\|- services/status' \
+            'policyTypes: \[Ingress\]' 'name: magrathea-operator'; do
+            grep -q "$k" k8s-out.yaml || { echo "the k8s chart without $k"; exit 1; }
+          done
+          # The proxies use the image of the operator; memory: no rights of Secrets.
+          grep -q 'image: "ghcr.io/scm2342/magrathea-k8s@'$d'"' k8s-out.yaml
+          if grep -q 'resources: \[secrets\]' k8s-out.yaml; then echo "keys memory with rights of Secrets"; exit 1; fi
+          helm template t -n magrathea-system -f k8s.yaml --set image.digest=$d --set proxyKeys=secret \
+            --set 'namespaces={tools,web}' k8s > k8s-secret.yaml
+          for k in 'resources: \[secrets\]' 'rolebindings' 'namespace: tools' 'namespace: web' 'namespace: default'; do
+            grep -q "$k" k8s-secret.yaml || { echo "the k8s chart (secret, namespaces) without $k"; exit 1; }
+          done
+          if grep -q '^kind: ClusterRole$' k8s-secret.yaml; then echo "namespaces with a ClusterRole"; exit 1; fi
+          # The errors: no digest, a wrong digest, no values of the network, another audience, another key mode.
+          for bad in "" "--set image.digest=sha256:abc" "--set image.digest=$d --set magrathea.cluster=" \
+            "--set image.digest=$d --set magrathea.audience=other" "--set image.digest=$d --set proxyKeys=disk"; do
+            if helm template t -f k8s.yaml $bad k8s > /dev/null 2>&1; then echo "the k8s chart renders with: $bad"; exit 1; fi
+          done
+          helm template t -f k8s.yaml --set image.unpinned=true k8s | grep -q 'image: "ghcr.io/scm2342/magrathea-k8s:[0-9]'
           touch $out
         '';
         # check-status (nix/check-log.py): nix sends the stop of a build late (when the builds that need it are done), so

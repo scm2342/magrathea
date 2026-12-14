@@ -311,6 +311,10 @@ func (o *Operator) Reconcile(ctx context.Context) error {
 	}
 	c := st.GetCluster()
 	ns := c.GetProxyNamespace()
+	if o.api.Namespace != "" && ns != o.api.Namespace {
+		return fmt.Errorf("the proxy namespace %s of the cluster object is not the namespace %s of the operator", ns,
+			o.api.Namespace)
+	}
 	svcs, err := o.services(ctx)
 	if err != nil {
 		return fmt.Errorf("the Services: %w", err)

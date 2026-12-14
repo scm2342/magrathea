@@ -2,6 +2,49 @@
 {
   perSystem =
     { pkgs, config, ... }:
+    let
+      version = pkgs.lib.fileContents ../VERSION;
+      # An image of the release: the binary of the version, the command, the user 65532, the labels for ghcr.io.
+      image =
+        {
+          name,
+          cmd,
+          ports,
+          description,
+        }:
+        let
+          bin = config.packages.magrathea.override { inherit version; };
+        in
+        pkgs.dockerTools.buildLayeredImage {
+          inherit name;
+          tag = version;
+          contents = [ bin ];
+          config = {
+            Entrypoint = [ "${bin}/bin/magrathea" ];
+            Cmd = cmd;
+            User = "65532:65532";
+            ExposedPorts = pkgs.lib.genAttrs ports (_: { });
+            # Question 455: ghcr.io links the package to the repository through the label source.
+            Labels = {
+              "org.opencontainers.image.source" = "https://github.com/scm2342/magrathea";
+              "org.opencontainers.image.version" = version;
+              "org.opencontainers.image.licenses" = "MIT OR Apache-2.0";
+              "org.opencontainers.image.description" = description;
+            };
+          };
+        };
+      imageOCI =
+        short: img:
+        pkgs.runCommand "magrathea-${short}-oci-${version}" { nativeBuildInputs = [ pkgs.skopeo ]; } ''
+          export HOME=$TMPDIR
+          mkdir -p $out
+          skopeo --insecure-policy --tmpdir "$TMPDIR" copy --dest-compress --dest-compress-format gzip \
+            docker-archive:${img} oci:$out/oci:${version}
+          echo "sha256:$(skopeo --insecure-policy inspect --raw oci:$out/oci:${version} | sha256sum | cut -d' ' -f1)" \
+            > $out/digest
+          cat $out/digest
+        '';
+    in
     {
       # Pinned Nebula (refer to plans/spikes/README.md). The Go module uses the same version.
       # Nebula 1.12 needs Go >= 1.27.3. The devshell uses the same Go.
@@ -107,52 +150,37 @@
         ];
         text = builtins.readFile ./darwin/level-c.sh;
       };
-      # The image of the edge for the Helm chart (release 0.22, plan 32 §12.5; contrib/helm/magrathea-edge): only the
-      # binary; a user without a name (65532). The release has it as a tarball and on ghcr.io (question 455).
-      # The binary has the version of VERSION (as the release tarballs), not <VERSION>-dev.
-      packages.edge-image =
-        let
-          version = pkgs.lib.fileContents ../VERSION;
-          bin = config.packages.magrathea.override { inherit version; };
-        in
-        pkgs.dockerTools.buildLayeredImage {
+      # The images for the Helm charts: only the binary; a user without a name (65532). The release has them as
+      # tarballs and on ghcr.io (question 455). The binary has the version of VERSION (as the release tarballs), not
+      # <VERSION>-dev.
+      # - edge (release 0.22, plan 32 §12.5; contrib/helm/magrathea-edge);
+      # - k8s (release 0.47, plan 56 §9.1; contrib/helm/magrathea-k8s): the operator and the proxies.
+      packages.edge-image = image {
         name = "magrathea-edge";
-        tag = version;
-        contents = [ bin ];
-        config = {
-          Entrypoint = [ "${bin}/bin/magrathea" ];
-          Cmd = [
-            "edge"
-            "-config"
-            "/etc/magrathea/edge.yaml"
-          ];
-          User = "65532:65532";
-          ExposedPorts."8080/tcp" = { };
-          # Question 455: ghcr.io links the package to the repository through the label source.
-          Labels = {
-            "org.opencontainers.image.source" = "https://github.com/scm2342/magrathea";
-            "org.opencontainers.image.version" = version;
-            "org.opencontainers.image.licenses" = "MIT OR Apache-2.0";
-            "org.opencontainers.image.description" = "The edge of Magrathea (doc/admin/edge.md)";
-          };
-        };
+        cmd = [
+          "edge"
+          "-config"
+          "/etc/magrathea/edge.yaml"
+        ];
+        ports = [ "8080/tcp" ];
+        description = "The edge of Magrathea (doc/admin/edge.md)";
+      };
+      packages.k8s-image = image {
+        name = "magrathea-k8s";
+        cmd = [
+          "k8s"
+          "operator"
+          "-config"
+          "/etc/magrathea/operator.yaml"
+        ];
+        ports = [ "8081/tcp" ];
+        description = "The Kubernetes operator and proxy of Magrathea (doc/admin/kubernetes.md)";
       };
       # Question 455: the image as an OCI layout with gzip layers, for ghcr.io. The build is deterministic, thus the
-      # digest of its manifest is known before the push: release sign signs it (magrathea-edge-image-<version>.digest),
+      # digest of its manifest is known before the push: release sign signs it (magrathea-<name>-image-<version>.digest),
       # and release publish pushes the layout with --preserve-digests and compares the digest of the registry.
-      packages.edge-image-oci =
-        let
-          version = pkgs.lib.fileContents ../VERSION;
-        in
-        pkgs.runCommand "magrathea-edge-oci-${version}" { nativeBuildInputs = [ pkgs.skopeo ]; } ''
-          export HOME=$TMPDIR
-          mkdir -p $out
-          skopeo --insecure-policy --tmpdir "$TMPDIR" copy --dest-compress --dest-compress-format gzip \
-            docker-archive:${config.packages.edge-image} oci:$out/oci:${version}
-          echo "sha256:$(skopeo --insecure-policy inspect --raw oci:$out/oci:${version} | sha256sum | cut -d' ' -f1)" \
-            > $out/digest
-          cat $out/digest
-        '';
+      packages.edge-image-oci = imageOCI "edge" config.packages.edge-image;
+      packages.k8s-image-oci = imageOCI "k8s" config.packages.k8s-image;
       packages.spike-readopt =
         (pkgs.callPackage ./spikes.nix {
           buildGoModule = pkgs.buildGoModule.override { go = pkgs.go_1_27; };

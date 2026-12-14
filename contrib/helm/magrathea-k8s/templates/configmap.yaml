@@ -1,0 +1,9 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "magrathea-k8s.name" . }}
+  labels:
+    {{- include "magrathea-k8s.labels" . | nindent 4 }}
+data:
+  operator.yaml: |
+    {{- include "magrathea-k8s.config" . | nindent 4 }}

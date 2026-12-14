@@ -1,0 +1,35 @@
+{{- if .Values.networkPolicy.enabled }}
+# The operator: ingress only to its health port (the probes of the kubelet). The NetworkPolicy of each proxy comes
+# from the operator (plan 56 §10).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ include "magrathea-k8s.name" . }}
+  labels:
+    {{- include "magrathea-k8s.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/name: magrathea-k8s
+      app.kubernetes.io/instance: {{ .Release.Name }}
+  {{- if .Values.networkPolicy.egressTo }}
+  policyTypes: [Ingress, Egress]
+  {{- else }}
+  policyTypes: [Ingress]
+  {{- end }}
+  ingress:
+    - ports:
+        - port: 8081
+          protocol: TCP
+  {{- with .Values.networkPolicy.egressTo }}
+  egress:
+    - to:
+        {{- toYaml . | nindent 8 }}
+    # DNS for the host names of the server nodes.
+    - ports:
+        - port: 53
+          protocol: UDP
+        - port: 53
+          protocol: TCP
+  {{- end }}
+{{- end }}

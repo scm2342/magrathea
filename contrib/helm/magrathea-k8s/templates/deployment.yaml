@@ -1,0 +1,107 @@
+{{- if not .Values.image.repository }}
+{{- fail "image.repository is necessary (default ghcr.io/scm2342/magrathea-k8s)" }}
+{{- end }}
+{{- if not (or .Values.image.digest .Values.image.unpinned) }}
+{{- fail "image.digest is necessary: the content of the file magrathea-k8s-image-<version>.digest of the release (verify it with minisign). Without a digest the cluster trusts the registry, not the release key: set image.unpinned=true to accept that" }}
+{{- end }}
+{{- if and .Values.image.digest (not (regexMatch "^sha256:[0-9a-f]{64}$" .Values.image.digest)) }}
+{{- fail "image.digest is not a digest sha256:<64 hex> (the file magrathea-k8s-image-<version>.digest of the release)" }}
+{{- end }}
+{{- $m := .Values.magrathea }}
+{{- if not (and $m.network.id $m.network.fingerprint $m.network.endpoints $m.network.pins $m.cluster $m.audience) }}
+{{- fail "magrathea.network (id, fingerprint, endpoints, pins), magrathea.cluster and magrathea.audience are necessary: the values of magrathea admin k8s cluster show <name>" }}
+{{- end }}
+{{- if not (hasPrefix "magrathea:" $m.audience) }}
+{{- fail "magrathea.audience must start with magrathea:" }}
+{{- end }}
+{{- if not (has .Values.proxyKeys (list "memory" "secret")) }}
+{{- fail "proxyKeys is memory or secret (the value proxy_keys of the cluster object)" }}
+{{- end }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "magrathea-k8s.name" . }}
+  labels:
+    {{- include "magrathea-k8s.labels" . | nindent 4 }}
+spec:
+  # One operator: two would send the same requests.
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: magrathea-k8s
+      app.kubernetes.io/instance: {{ .Release.Name }}
+  template:
+    metadata:
+      labels:
+        {{- include "magrathea-k8s.labels" . | nindent 8 }}
+      annotations:
+        checksum/config: {{ include "magrathea-k8s.config" . | sha256sum }}
+    spec:
+      serviceAccountName: {{ .Values.serviceAccount.name }}
+      # The token of the API server (the Services, the proxies); the token of Magrathea is the projected volume.
+      automountServiceAccountToken: true
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: operator
+          image: {{ include "magrathea-k8s.image" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          args: ["k8s", "operator", "-config", "/etc/magrathea/operator.yaml"]
+          ports:
+            - name: health
+              containerPort: 8081
+          readinessProbe:
+            httpGet:
+              path: /readyz
+              port: health
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: health
+            periodSeconds: 30
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: config
+              mountPath: /etc/magrathea
+              readOnly: true
+            - name: token
+              mountPath: /var/run/secrets/magrathea
+              readOnly: true
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+      volumes:
+        - name: config
+          configMap:
+            name: {{ include "magrathea-k8s.name" . }}
+        # The token for the login at the server nodes: the audience of the cluster object, 10 minutes (plan 56 §5.2).
+        - name: token
+          projected:
+            sources:
+              - serviceAccountToken:
+                  audience: {{ $m.audience | quote }}
+                  expirationSeconds: 600
+                  path: token
+      {{- with .Values.nodeSelector }}
+      nodeSelector:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.tolerations }}
+      tolerations:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.affinity }}
+      affinity:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}

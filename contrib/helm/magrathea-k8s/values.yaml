@@ -1,0 +1,62 @@
+# The values of the chart of the Kubernetes operator (doc/admin/kubernetes.md). Install the chart into the proxy
+# namespace of the cluster object (default magrathea-system): the operator and the proxies run there.
+
+# The image: the image of the release on ghcr.io, or your own registry (the tarball of the release, or
+# `nix build .#k8s-image`). Set digest to the content of magrathea-k8s-image-<version>.digest of the release (signed
+# with the release key): then the cluster pulls only that image, and the tag is not used. The chart refuses an empty
+# digest: unpinned: true accepts the image of the tag (then the cluster trusts the registry, not the release key).
+# The proxies use the same image.
+image:
+  repository: ghcr.io/scm2342/magrathea-k8s
+  tag: ""         # default: the appVersion of the chart
+  digest: ""      # for example sha256:4f2a… (necessary, unless unpinned is true)
+  unpinned: false
+  pullPolicy: IfNotPresent
+
+# The values that `magrathea admin k8s cluster show <name>` prints (all are necessary).
+magrathea:
+  network:
+    id: ""            # net_…
+    fingerprint: ""   # the network fingerprint (64 hex digits)
+    endpoints: []     # the API endpoints of the server nodes, for example https://node1.example.org:4433
+    pins: []          # the TLS pins of the server nodes (64 hex digits each)
+  cluster: ""         # the ID of the cluster object (k8c_…)
+  audience: ""        # the audience of the tokens (magrathea:<network ID>)
+
+# The ServiceAccount of the operator: the cluster object names it as <namespace>/<name> (operator, default
+# magrathea-system/magrathea-operator).
+serviceAccount:
+  name: magrathea-operator
+
+# The namespaces of the Services. Empty: all namespaces (a ClusterRole); else a Role in each namespace.
+namespaces: []
+
+# The device keys of the proxies: the value proxy_keys of the cluster object (memory or secret). With secret, the
+# operator can make the Secrets and the Roles of the proxies.
+proxyKeys: memory
+
+# The resources of the operator and of each proxy.
+resources:
+  requests:
+    cpu: 20m
+    memory: 64Mi
+  limits:
+    memory: 256Mi
+proxyResources:
+  requests:
+    cpu: 10m
+    memory: 32Mi
+  limits:
+    memory: 128Mi
+
+# The NetworkPolicy of the operator: ingress only to its health port. The operator connects to the API server of the
+# cluster and to the server nodes; egressTo limits the egress to these peers (empty: no limit of the egress).
+networkPolicy:
+  enabled: true
+  egressTo: []
+  #  - ipBlock: { cidr: 192.0.2.10/32 }   # a server node
+  #  - ipBlock: { cidr: 10.0.0.1/32 }     # the API server
+
+nodeSelector: {}
+tolerations: []
+affinity: {}
