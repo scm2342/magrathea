@@ -112,5 +112,5 @@ needs a VPN to the cluster network or a bastion host, without the policies and t
 
 The owner wants Services with `type: LoadBalancer` in the overlay. Plan 56 does this with one device for each Service
 (a proxy pod) and an operator, not with a gateway and routes: the ClusterIP ranges of clusters are often the same
-(question 459). The names come from the overlay zone below a cluster label (question 461). Level 2 (Cilium) and the
+(question 460). The names come from the overlay zone below a cluster label (question 462). Level 2 (Cilium) and the
 API proxy stay in this idea.

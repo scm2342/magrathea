@@ -1688,45 +1688,65 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
 
 #### Kubernetes Services in the overlay (56)
 
-459. ~~The identity of a Kubernetes Service in the overlay~~ (56 §3; ADR-0085): a gateway with routes to the
+460. ~~The identity of a Kubernetes Service in the overlay~~ (56 §3; ADR-0085): a gateway with routes to the
      ClusterIPs (IDEA-0006 level 1; the ranges of clusters are often the same), a gateway with virtual overlay
      addresses, or a device for each Service. **Recommendation:** a device for each Service: a proxy pod with its own
      certificate, address, name and groups. **Decision (2026-12-14, the owner):** the recommendation.
-460. ~~The enrollment of the proxies~~ (56 §5): the ServiceAccount tokens of the cluster, or a profile token of the
+461. ~~The enrollment of the proxies~~ (56 §5): the ServiceAccount tokens of the cluster, or a profile token of the
      operator. **Recommendation:** the ServiceAccount tokens, with the keys of the cluster pinned in the state; no
      secret of Magrathea in the cluster. **Decision (2026-12-14, the owner):** the recommendation. The binding to the
      profile and the groups comes from the cluster object and the publication, not from a CEL rule (56 §5.4; the
      agent).
-461. ~~The names of the Services~~ (56 §7): **Recommendation:** in the overlay zone below a cluster label,
+462. ~~The names of the Services~~ (56 §7): **Recommendation:** in the overlay zone below a cluster label,
      `<svc>.<ns>.<cluster>.<zone>` (never `svc.cluster.local`); a short name below the label by annotation; a name
      directly in the zone only from a list of the cluster object or with an approval; no forward to the cluster DNS.
      **Decision (2026-12-14, the owner):** the recommendation.
-462. ~~The replicas of a proxy~~ (56 §9.4): **Recommendation:** one replica, Kubernetes starts it again. **Decision
+463. ~~The replicas of a proxy~~ (56 §9.4): **Recommendation:** one replica, Kubernetes starts it again. **Decision
      (2026-12-14, the owner):** one replica, if a later change to "the admin selects the number for each Service" is
      not difficult. It is not: a publication has a list of devices, and a service name has the addresses of all of
      them.
-463. ~~The publications inside the scope of a cluster~~ (56 §6; ADR-0085): the operator must publish a new Service
+464. ~~The publications inside the scope of a cluster~~ (56 §6; ADR-0085): the operator must publish a new Service
      without a person, but a proposer (43) can only propose. **Recommendation:** a cluster is a new principal; inside
      the scope of its cluster object (namespaces, groups, names, limit) a publication applies without an approval;
      `PutK8sCluster` is critical; a name directly in the zone outside `zone_names` is a proposal. **Decision
      (2026-12-14, the owner):** the recommendation, and a setting `publish` of the cluster object: `auto` (the
      default) or `approval` (each publication inside the scope is a proposal).
-464. ~~The data path of the proxy~~ (56 §9.2): the user-space stack of Nebula (the package `service` of upstream Nebula
+465. ~~The data path of the proxy~~ (56 §9.2): the user-space stack of Nebula (the package `service` of upstream Nebula
      1.12, gvisor, IDEA-0031), or a TUN device with `NET_ADMIN`. **Recommendation:** the user-space stack: no
      capabilities, the Pod Security Standard `restricted`, one process. A spike first checks the throughput. TCP
      needs no patch; `Listen` of the package accepts only TCP, so UDP needs a patch or a TUN device. **Decision
      (2026-12-14, the owner):** the user-space stack; TCP first, without a patch; a UDP port gets the condition
      `ProtocolNotSupported`; a UDP listener for the package goes upstream, and UDP comes when upstream has it (a patch
      of ADR-0040 only if necessary). No TUN mode.
-465. ~~The device keys of a proxy~~ (56 §9.3): **Recommendation:** a Secret for each proxy, readable only by its
+466. ~~The device keys of a proxy~~ (56 §9.3): **Recommendation:** a Secret for each proxy, readable only by its
      ServiceAccount; a restart needs no server node. The other option (keys only in memory, a new enrollment at each
      start) needs the quorum for each restart. **Decision (2026-12-14, the owner):** both, a setting `proxy_keys` of
      the cluster object; the Secrets of a cluster are often not well protected, so the default is `memory` (the agent
      selected it, ADR-0002: the secure option first, the admin can select `secret`).
-466. ~~The namespace of the proxies~~ (56 §3, §10): **Recommendation:** the namespace of the operator
+467. ~~The namespace of the proxies~~ (56 §3, §10): **Recommendation:** the namespace of the operator
      (`magrathea-system`): the admins of the namespace of a Service can then not read the keys of its proxy or make
      tokens of its ServiceAccount. The other option, the namespace of the Service, gives the namespace admins the
      control of the proxy. **Decision (2026-12-14, the owner):** the recommendation.
-467. ~~The groups of a Service~~ (56 §8): **Recommendation:** the annotation `magrathea.io/groups`, only with groups from
-     the list of the cluster object; each device also has the groups of the profile of the cluster. **Decision
+468. ~~The groups of a Service~~ (56 §8): **Recommendation:** the annotation `magrathea.io/groups`, only with groups
+     from the list of the cluster object; each device also has the groups of the profile of the cluster. **Decision
      (2026-12-14, the owner):** the recommendation.
+469. A restart of a proxy without quorum (56 §5.5, §9.3): with `proxy_keys: memory`, each restart of a proxy pod is
+     an enrollment, and restarts are normal in Kubernetes. **Recommendation:** a node issues for the new key of an
+     existing publication without quorum (the signer checks the token, question 471); the blocklist entry of the old
+     certificates follows with the quorum; the certificates of a cluster profile have a short lifetime (1 day). The
+     other option: a restart waits for the quorum, and the admin selects `proxy_keys: secret` for more resilience.
+470. The scope of a cluster for each namespace (56 §4, §7.2, §8): all namespaces of a cluster share the names below
+     the cluster label and, in the first draft, the list of groups. One namespace can then take the short name or
+     the group of another one. **Recommendation:** `namespaces` is a list of entries (a name or `*`), each with its
+     groups and its short names (names or patterns; none by default). The default name `<svc>.<ns>.<cluster>.<zone>`
+     needs no entry. For a cluster of one team: one entry `*` with `*`.
+471. The signer checks the ServiceAccount token (56 §5.5; ADR-0052): in the first draft only the server process
+     checks it, so a compromised server process (A6) can enroll a proxy for each publication. **Recommendation:** the
+     voters sign the cluster object and each publication; the signer checks the token against the signed keys and
+     issues only then. A6 can then only take the device of a proxy that enrolls at its node at that time. Not
+     possible with `jwks_url` (the signer does not fetch keys).
+472. A proxy and `any` (56 §11.1): `any` is each device with an operational certificate, so each rule with `from any`
+     admits a proxy whose keys an attacker has. **Recommendation:** the certificate of a proxy has the group
+     `mg:service` and not `mg:member`; `from any` then does not admit it; the invariants give `mg:service` only the
+     API port of the server nodes. The destination `any` (`to any`) still includes the proxies. The other option:
+     only the warning in the review.

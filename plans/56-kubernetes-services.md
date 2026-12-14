@@ -1,6 +1,7 @@
 # 56 – Kubernetes Services in the overlay: the operator
 
-Status: draft, no release. Questions 459 to 467 decided. ADR-0085 (Proposed).
+Status: draft, no release. Questions 460 to 468 decided; 469 to 472 open (the review of 2026-12-14, §15). ADR-0085
+(Proposed).
 Related: IDEA-0006 (this plan is a new way for its levels 1 and 3), IDEA-0005, IDEA-0031, IDEA-0032.
 
 ## 1. Goal and scope
@@ -20,15 +21,21 @@ zone and groups, and the policy of Magrathea controls who can reach it.
 ## 2. Facts of the current code
 
 - A device belongs to a user or to a profile (plan 15). The policy selects devices by `group:`, `user:`, `device:` and
-  `node:` (plan 17). Strict outbound is a flag of a profile (plan 02, plan 26).
+  `node:` (plan 17). `any` is each device with an operational certificate (the group `mg:member`, plan 02).
+- Strict outbound is a flag of a profile. The compiler makes the outbound rules of the host from the inbound rules of
+  its peers. It protects only the device itself (plan 02, ADR-0014): the Nebula of the device enforces it.
 - An IdP (plan 32 §11.1) has an issuer; a credential node fetches its discovery document and its JWKS through HTTPS.
   The `enroll` rules give the mode and the profile of a new device of a **user**; the enrollment with OIDC makes or
   finds a user (command 40 `EnrollOidcDevice`). A device of a profile can not enroll with OIDC.
 - A proposer (plan 43 §6) can only propose: each change set of a proposer needs the approval of a human. This does
   not fit an operator that must publish a new Service without a person.
 - Admin records (plan 21) are in the zone view of **all** hosts. The names of devices are only in the view of the
-  hosts that can reach them.
-- The enrollment with a profile token operates without quorum (plan 03): the node uses its IP pool lease.
+  hosts that can reach them. The names are `<device>.<login>.<zone>` (a device of a user), `<device>.<zone>` (a device
+  of a profile) and `<node>.<zone>`.
+- An address becomes free only when all certificates with this address have expired (plan 15, "no early reuse").
+  `RotateDeviceKeys` gives a device new keys with the same address; the old certificates go to the blocklist.
+- The signer issues a certificate only with an entitlement that a majority of the voters signed (ADR-0052). Without
+  quorum, it issues for a new device only with the proof of a profile token that the voters signed.
 - Nebula 1.12 (upstream, not a patch of ADR-0040) has the package `service`: Nebula with the user-space TCP/IP stack
   of gvisor, without a TUN device (IDEA-0031). `Listen` accepts only TCP (`"only tcp is supported"`); `Dial` has TCP
   and UDP. Magrathea does not use the package today.
@@ -36,13 +43,13 @@ zone and groups, and the policy of Magrathea controls who can reach it.
   `edge-k3s` (k3s in a NixOS VM).
 - The agent keeps the device keys in systemd credentials (ADR-0062). A container has no systemd.
 
-## 3. The model: one device for each Service (question 459)
+## 3. The model: one device for each Service (question 460)
 
 ```
  device in the overlay                 Kubernetes cluster "prod"
  ┌──────────────┐  Nebula   ┌────────────────────────────────────────────────────┐
  │ alice-laptop │──────────▶│ proxy pod (namespace magrathea-system)             │
- │ group:dev    │           │  device k8s-prod-tools-gitlab, 10.87.4.12          │──▶ ClusterIP of tools/gitlab
+ │ group:dev    │           │  device gitlab.tools.prod, 10.87.4.12              │──▶ ClusterIP of tools/gitlab
  └──────────────┘           │  Nebula (user space) + forwarder, one process      │
                             └────────────────────────────────────────────────────┘
                             ┌────────────────────────────────────────────────────┐
@@ -58,12 +65,13 @@ zone and groups, and the policy of Magrathea controls who can reach it.
   each port of the Service from its overlay address to the ClusterIP of the Service. The Nebula firewall of the proxy
   enforces the inbound rules of the policy (ADR-0014: the proxy is not a host of the client).
 - **The status of the Service** gets the overlay address and the name: `status.loadBalancer.ingress` has
-  `ip: 10.87.4.12` and `hostname: gitlab.tools.prod.acme.internal`. `kubectl get svc` shows the address as
+  `ip: 10.87.4.12`, `hostname: gitlab.tools.prod.acme.internal` and `ipMode: Proxy` (Kubernetes 1.30 or newer; then
+  kube-proxy does not answer for the overlay address in the cluster). `kubectl get svc` shows the address as
   `EXTERNAL-IP`.
 - **The policy** is the normal policy: `allow from group:dev to group:k8s-prod-db tcp/5432`, or
-  `allow from group:ops to device:k8s-prod-tools-gitlab tcp/443`.
-- **The proxy only answers.** The profile of a cluster must have strict outbound and no outbound rules (§5.2). Thus a
-  proxy can not open connections into the overlay, also when its pod is compromised.
+  `allow from group:ops to device:gitlab.tools.prod tcp/443`.
+- **A proxy must only answer** (§11.1). The control is not on the proxy: the groups of a cluster are destination-only,
+  so no inbound rule of another host admits a proxy by its groups.
 
 Why not a gateway with routes (IDEA-0006 level 1): the ClusterIP ranges of clusters are often the same (the default
 `10.96.0.0/12`), so two clusters give the same routes. A gateway with virtual overlay addresses avoids this, but a
@@ -79,12 +87,11 @@ A new object type, `k8s_cluster`. One object for each Kubernetes cluster.
 | `issuer` | the `iss` of the ServiceAccount tokens of the cluster | – |
 | `jwks` | the public keys of the cluster (JSON Web Key Set), pinned in the state (§5.1) | – |
 | `jwks_url` | optional: fetch the keys from this HTTPS URL (web PKI) in addition to the pinned keys | none |
-| `audience` | the `aud` that the tokens must have | `magrathea:<network ID>` |
+| `audience` | the `aud` that the tokens must have; it must start with `magrathea:` | `magrathea:<network ID>` |
 | `operator` | the ServiceAccount of the operator | `magrathea-system/magrathea-operator` |
 | `proxy_namespace` | the namespace of the proxies | `magrathea-system` |
 | `profile` | the profile of the proxy devices | – |
-| `namespaces` | the namespaces whose Services the cluster can publish (names or `*`) | none |
-| `groups` | the groups that a Service can ask for (§8) | none |
+| `namespaces` | the scope: for each namespace (a name, or `*`) its groups and its short names (§7.2, §8; question 470) | none |
 | `name_template` | the form of the names below the cluster label (§7.1) | `{svc}.{ns}` |
 | `zone_names` | the names directly in the zone that the cluster can use without an approval (§7.3) | none |
 | `max_services` | the maximum number of publications | 100 |
@@ -94,14 +101,28 @@ A new object type, `k8s_cluster`. One object for each Kubernetes cluster.
 - The operations `PutK8sCluster` (**critical**: a new principal that makes devices without a person) and
   `RemoveK8sCluster` (**high**: it revokes all devices of the cluster and removes its names). Roles: `owner` or
   `admin`. Behind the feature gate (plan 23).
-- `PutK8sCluster` refuses a profile without strict outbound, a profile with outbound rules, and a profile that has
-  devices of users or of another cluster.
-- The frontends (plan 55): `magrathea admin k8s cluster put|list|show|remove`, the web GUI (Advanced, "Kubernetes"),
-  the TUI and MCP. `admin k8s cluster show <name>` prints the values for the Helm chart of the operator (the network
-  ID, the endpoints, the pins, the audience).
+- **The groups of a cluster** are the groups of its profile and all groups of `namespaces`. They are
+  **destination-only**: `PutK8sCluster` refuses a group that a policy rule uses as a source or that a user, a device
+  of another profile or a node has; a policy change that uses a group of a cluster as a source is refused; a
+  membership of a user in such a group is refused (§11.1).
+- `PutK8sCluster` also refuses a profile that has devices of users or of another cluster, and a profile without strict
+  outbound (it protects an honest proxy against its own errors; it is not the control, §11.1).
+- **The cluster label** is refused when it is the login of a user, the name of a device of a profile, the name of a
+  node or the first label of an admin record. After that, the label is reserved: the state machine refuses these
+  names, and the automatic login of a new OIDC user (plan 32 §11.3) takes the next free one.
+- **A smaller scope** (a namespace, a group or a short name removed; another `name_template`): the state machine
+  removes in the same change the publications, the groups and the names that are outside the new scope. The review
+  shows them as effects (plan 11).
+- **The review** of `PutK8sCluster` and of each policy change shows: the rules that admit clients to the groups of the
+  cluster ("who reaches a new Service"), and the rules with `from any` that admit a proxy (§11.1).
+- The frontends (plan 55): `magrathea admin k8s cluster put|list|show|remove` and
+  `magrathea admin k8s service list|show|remove`, the web GUI (Advanced, "Kubernetes"), the TUI and MCP.
+  `admin k8s cluster show <name>` prints the values for the Helm chart of the operator (the network ID, the
+  endpoints, the pins, the audience) and the warnings of §5.1. The device lists and the topology view show a proxy
+  with the kind `service` and have a filter for it.
 - The network document of plan 43 gets the object type `k8s_clusters`.
 
-## 5. The authentication with ServiceAccount tokens (question 460)
+## 5. The authentication with ServiceAccount tokens (question 461)
 
 ### 5.1 The keys of the cluster
 
@@ -110,21 +131,32 @@ A new object type, `k8s_cluster`. One object for each Kubernetes cluster.
 - **Pinned keys** (technical default, decided by the agent): the admin puts the JWKS into the cluster object. The
   server nodes do not need access to the API server of the cluster, and a fault of the web PKI has no effect. The
   pinned keys are in the state, so each node checks the tokens with the keys of its replica.
+- Only RS256 (RSA from 2048 bits) and ES256 keys. Each other algorithm is refused, also `none` and each HMAC.
 - **Optional `jwks_url`** for a cluster with a public issuer (for example EKS and GKE): a node fetches the keys as the
-  keys of an IdP (at most 1 hour in memory; again at an unknown `kid`). The pinned keys stay valid.
+  keys of an IdP (at most 1 hour in memory; again at an unknown `kid`). The pinned keys stay valid. The rules: HTTPS,
+  the host of the URL is the host of the issuer, no redirects, at most 1 MiB. With `jwks_url`, the web PKI and the
+  operator of that host can make tokens of the cluster; the review of `PutK8sCluster` says it. Not possible together
+  with the check by the signer (§5.5).
 - **The rotation of the keys:** the admin puts the new JWKS with the old and the new key, and removes the old key
-  after the rotation in the cluster. A token with an unknown `kid` is refused; the operator reports it in its
-  status and in the logs, and the server node makes a metric and an audit event.
+  after the rotation in the cluster. A token with an unknown `kid` is refused; the server node makes a metric and an
+  audit event.
+- **A warning before the fault:** some hosted clusters rotate the keys without the admin. Each hour, the operator
+  compares the key IDs of its cluster with the pinned ones (`K8sService.GetCluster`) and reports each key that is not
+  pinned. `admin k8s cluster show` and the health page show "the cluster has a signing key that is not pinned". The
+  report is only a hint: the operator can not change the pinned keys.
 
 ### 5.2 The tokens
 
 - Only bound tokens with an expiry: the projected volume `serviceAccountToken` with the audience of the cluster object
   and an expiry of 10 minutes (the minimum of Kubernetes). A node refuses a token with a lifetime above 1 hour, a
-  token without `exp`, and a token of another audience or issuer.
+  token without `exp`, and a token of another audience or issuer. The audience starts with `magrathea:`, so that the
+  API server of the cluster never accepts such a token and Magrathea never accepts a token for the API server.
 - The node checks the signature, `iss`, `aud`, `exp`, `nbf` and the claim `kubernetes.io` (the namespace, the
   ServiceAccount with its UID, the pod with its UID). The audit event has the pod and the node of Kubernetes.
-- A token is good for one call: the node keeps the hash of each used token until its expiry (in memory; a token
-  that two nodes accept gives two attempts at most, because the state machine accepts one enrollment for each slot).
+- A token is good for one call: the node keeps the hash of each used token until its expiry (in memory).
+- The rate limits (technical defaults): before the check of the signature, 30 calls in a minute for each source
+  address; after it, for each cluster on each node 120 calls of the operator in an hour, and for each publication 6
+  enrollments in an hour (a proxy in a crash loop waits; the operator shows the condition `EnrollLimited`).
 
 ### 5.3 The operator
 
@@ -133,21 +165,43 @@ A new object type, `k8s_cluster`. One object for each Kubernetes cluster.
   object. The answer is a session of 1 hour for this key. After that, the operator signs each request (plan 16)
   with this key; a new token gives a new session.
 - The operator has no long-lived secret: no token of Magrathea, no key on a disk.
-- The operator can call only the procedures of §6 and read the publications of its cluster.
+- The operator can call only the procedures of §6 and read the cluster object and the publications of its cluster.
 
 ### 5.4 The proxy
 
 - The proxy sends its token, its new device keys and the name of its publication to `K8sService.EnrollProxy`. The
   node accepts the token only when the ServiceAccount (name and UID) is the ServiceAccount of the publication (§6)
   and the namespace is `proxy_namespace`.
-- The node makes the node-signed command `EnrollK8sProxy`: a device of the profile of the cluster, with the groups of
-  the publication and an address from the IP pool lease of the node. The state machine accepts the command only for a
-  publication of the cluster that has a free place (§9.4).
+- The device of a publication exists from `PublishService` (§6): its name, its address and its groups. The
+  enrollment only gives it keys (the node-signed command `EnrollK8sProxy`). A second enrollment of the same device is
+  a change of the keys, as `RotateDeviceKeys`: the same device, name and address; the old certificates go to the
+  blocklist. Thus the address and the name of a Service stay the same after each restart of its proxy.
 - Thus the operator decides **which** Service gets a device, and the cluster proves **which pod** holds it. The
   operator does not make a token for a proxy: Kubernetes puts the token into the pod.
-- Change of decision 460 (technical, decided by the agent): question 460 said "a CEL identity rule maps the
+- Change of decision 461 (technical, decided by the agent): question 461 said "a CEL identity rule maps the
   ServiceAccount to a profile and groups". The cluster object and the publication bind the ServiceAccount to the
   profile and the groups in the same way, without CEL. The IdPs and their rules (plan 32) stay for users.
+
+### 5.5 The signer checks the token (questions 469 and 471, open)
+
+The recommendation; without it, only the server process checks the token, and a restart of a proxy needs the quorum.
+
+- The voters sign the cluster object (the issuer, the pinned keys, the audience, `proxy_namespace`) and each
+  publication (the ServiceAccount with its UID, the name, the address and the groups of its device), as they sign a
+  profile token and an IP pool lease (ADR-0052).
+- For `EnrollProxy`, the server process gives the token and the new public key to the signer. The signer checks the
+  token itself, against the signed keys and the signed publication, and then issues the certificate with the content
+  of the signed publication. It keeps the hashes of the used tokens.
+- **Question 471 (a compromised server process, A6):** it can not get a certificate for a publication without a valid
+  token of the ServiceAccount of that publication. The limit: a server process that receives the token of a proxy can
+  use it with its own key in place of the key of the proxy (a ServiceAccount token can not carry the key). Thus A6
+  can take the device of a proxy that enrolls at this node, at that time; it can not take other publications.
+- **Question 469 (a restart without quorum):** the signer needs no new signature of the voters for the new key of an
+  existing publication. Thus a node can issue for a restarted proxy without quorum. The blocklist entry of the old
+  certificates and the new key in the state follow when the quorum is back (the node keeps the command, as an
+  enrollment without quorum, plan 07). Until then, a copy of the old key stays valid; the certificates of a cluster
+  profile thus have a short lifetime (§9.3).
+- A new publication always needs the quorum (the voters sign it).
 
 ## 6. Publications
 
@@ -161,43 +215,54 @@ A publication is the place of one Service in Magrathea.
 | `ports` | the ports of the Service (protocol and number) |
 | `names` | the names in the zone (§7) |
 | `groups` | the groups of its devices (§8) |
-| `replicas` | the number of devices; 1 in this plan (question 462) |
-| `devices` | the devices of the publication |
+| `replicas` | the number of devices; 1 in this plan (question 463) |
+| `devices` | the devices of the publication: made with the publication, each with its name and its address (§5.4) |
 
 - `PublishService` and `UnpublishService`, called by the operator. Outside the scope of the cluster object (the
-  namespace in `namespaces`, the names below the cluster label or in `zone_names`, the groups in `groups`, at most
-  `max_services`), the state machine refuses the publication; only a name directly in the zone becomes a proposal
-  (§7.3). Inside the scope (question 463):
+  namespace, its groups and its short names in `namespaces`, the names below the cluster label or in `zone_names`,
+  at most `max_services`), the state machine refuses the publication; only a name directly in the zone becomes a
+  proposal (§7.3). Inside the scope (question 464):
   - with `publish: auto` (the default), the state machine applies the publication without an approval;
   - with `publish: approval`, each new publication and each change of its names, groups or ports is a proposal of the
     cluster (risk class medium; the review shows the cluster, the namespace and the Service). Until the approval, the
     Service has the condition `Pending` with the reason `approval`. `UnpublishService` never needs an approval
     (less access).
-- `UnpublishService` revokes the devices of the publication, removes its names and frees the addresses.
+- `UnpublishService` revokes the devices of the publication and removes its names. The addresses become free by the
+  rule of plan 15 (after the expiry of the certificates).
 - The operator compares its publications with the Services at its start and each 5 minutes. It removes a publication
   without a Service, and it makes a publication again when the UID of the Service changed.
+- **A publication without an operator** (the chart removed, the cluster deleted): the publication and its names stay.
+  `admin k8s service list` marks a publication as stale when none of its devices was connected for 24 hours (plan
+  33). An `owner` or `admin` removes it with `admin k8s service remove` (the risk class of a device revocation).
 - Without quorum, a new publication waits: the operator tries again, and the Service has the condition `Pending` with
-  the reason. The proxies that exist continue: their keys and certificates are local, and the renewal is the renewal
-  of a profile device (plan 08).
+  the reason. The proxies that run continue: their keys and certificates are local, and the renewal is the renewal
+  of a profile device (plan 08). A restart without quorum: §5.5.
 - The audit events: `k8s.published`, `k8s.unpublished`, `k8s.proxy_enrolled`, with the cluster, the namespace, the
   Service and the pod.
 
-## 7. Names (question 461)
+## 7. Names (question 462)
 
 ### 7.1 The default names
 
-- The cluster label is a subdomain of the zone: `prod.acme.internal`. The label is reserved: no device, node or admin
-  record can have this name.
+- The cluster label is a subdomain of the zone: `prod.acme.internal`. The label is reserved (§4).
 - The default name of a Service is `<svc>.<ns>.<cluster>.<zone>`, for example `gitlab.tools.prod.acme.internal`. The
   part `svc.cluster.local` of the cluster DNS is never in the name: it has no information.
-- The admin can set the form for each cluster with `name_template`: `{svc}.{ns}` (the default), `{ns}-{svc}`, or
-  `{svc}`. Only the cluster object sets it, not the cluster. With `{svc}`, two Services of the same name in two
-  namespaces have a conflict (§7.4).
+- **The device name** of a proxy is always `<svc>.<ns>.<cluster>` (relative to the zone; in the policy
+  `device:gitlab.tools.prod`), also with another `name_template`. It is below the cluster label, it is unique (the
+  namespace and the name of a Service are one label each), and each label has at most 63 characters. A name such as
+  `k8s-prod-tools-gitlab.<zone>` is not used: it is directly in the zone, it is ambiguous (`a-b` and `c`, or `a` and
+  `b-c`), and it can be too long. Plan 15 gets the rule: only a device of a cluster has a name with three labels.
+- The admin can set the form of the service name for each cluster with `name_template`: `{svc}.{ns}` (the default),
+  `{ns}-{svc}`, or `{svc}`. Only the cluster object sets it, not the cluster. With `{svc}`, two Services of the same
+  name in two namespaces have a conflict (§7.4). A name with a label above 63 characters is refused (`NameTooLong`).
 
 ### 7.2 A short name below the cluster label
 
 - The annotation `magrathea.io/hostname: gitlab` gives `gitlab.prod.acme.internal` in addition to the default name.
-  It is inside the scope of the cluster: no approval.
+- All namespaces of a cluster share the names below the cluster label. Thus a short name is in the scope only when
+  the entry of the namespace in `namespaces` lists it (a name, or a pattern such as `gitlab*` or `*`; question 470).
+  Else the publication applies without the short name, and the Service has the condition `NameNotPermitted`. This
+  prevents that the users of one namespace take the name of a Service of another namespace.
 
 ### 7.3 A name directly in the zone
 
@@ -228,11 +293,12 @@ a DNS server behind a route.
 ## 8. Groups
 
 - Each device of a cluster has the groups of the profile of the cluster (for example `k8s-prod`).
-- The annotation `magrathea.io/groups: db,internal-web` adds groups (question 467). Each group must be in `groups` of
-  the cluster object; else the state machine refuses the publication, and the Service has the condition
-  `GroupNotPermitted`.
-- A group gives inbound access to the proxy (the rules that name the group as the destination). Because the proxy has
-  strict outbound without rules, a group gives the proxy no access to other hosts.
+- The annotation `magrathea.io/groups: db,internal-web` adds groups (question 468). Each group must be in the entry
+  of the namespace of the Service in `namespaces` (question 470: the list is for each namespace, so that one
+  namespace can not put its Service into the group of another one); else the state machine refuses the publication,
+  and the Service has the condition `GroupNotPermitted`.
+- A group of a cluster is destination-only (§4): it gives clients the access to the proxy (the rules that name the
+  group as the destination). It never gives the proxy access to another host.
 
 ## 9. The proxy
 
@@ -244,9 +310,9 @@ a DNS server behind a route.
   two processes of ADR-0009 separate the network capabilities from the agent. With the user-space stack (§9.2), the
   proxy has no network capabilities, so the separation gives nothing. ADR-0085 writes this down.
 
-### 9.2 The data path (question 464)
+### 9.2 The data path (question 465)
 
-- Nebula with the user-space stack (the package `service` of upstream Nebula; question 464). The proxy accepts the
+- Nebula with the user-space stack (the package `service` of upstream Nebula; question 465). The proxy accepts the
   connections to the ports of the Service on its overlay address and opens a connection to the ClusterIP and the
   port. A spike first measures the throughput of the stack.
 - TCP only, without a patch of Nebula. A UDP port of the Service gets the condition `ProtocolNotSupported`; the TCP
@@ -258,98 +324,167 @@ a DNS server behind a route.
 - The backend sees the address of the proxy pod as the source. The identity of the client is not passed in this plan.
   Later: the PROXY protocol, or HTTP headers (`Magrathea-User`, `Magrathea-Device`) for an HTTP port.
 
-### 9.3 The device keys (question 465)
+### 9.3 The device keys (question 466)
 
 The setting `proxy_keys` of the cluster object:
 
 - `memory` (the default): the keys only in the memory of the proxy, never on a disk or in the API of Kubernetes. At
-  each start, the proxy enrolls again with its ServiceAccount token, and the state machine revokes the old device of
-  the same pod ordinal in the same command. The posture report says `key_protection: memory`. A person who can read
-  the Secrets of the cluster or its etcd backups does not get the keys. The cost: a restarted proxy needs a server
-  node; without quorum, it waits (the rules of plan 03 for an enrollment without quorum apply), and the Service is
-  not available until then. A device enrollment for each restart also uses the rate limits of the enrollment.
+  each start, the proxy enrolls again with its ServiceAccount token and gets new keys for the same device (§5.4).
+  The posture report says `key_protection: memory`. The cost: a restarted proxy needs a server node (without quorum:
+  §5.5, question 469). Restarts are normal in Kubernetes (a node drain, an update), so the server nodes are then a
+  part of the availability of each Service.
 - `secret`: a Secret for each proxy in `proxy_namespace` (the keys and the certificate), readable only by the
   ServiceAccount of this proxy (a Role with `resourceNames`). A restart needs no server node. The posture report says
   `key_protection: k8s-secret`. The protection is the protection of the Secrets of the cluster (RBAC, the encryption
   of etcd, the backups of etcd).
+- **What `memory` protects, and what not.** It protects against a person who can only read: the Secrets of the
+  cluster (many tools have this right for all namespaces), etcd or its backups. It does not protect against a person
+  who can make a pod or a token of a ServiceAccount in `proxy_namespace`: that person enrolls as the proxy and gets
+  its device. The documentation says it.
 - This is a conflict of security and resilience (ADR-0002): the default is the secure option (`memory`); the admin
   can select `secret`.
+- The certificates of the devices of a cluster have a short lifetime (technical default: the outage budget of the
+  cluster profile is 1 day, as a laptop; the admin can change it): a key that is not in use any more expires soon.
 
-### 9.4 Replicas (question 462)
+### 9.4 Replicas (question 463)
 
 - One replica: a StatefulSet with `replicas: 1`. Kubernetes starts the pod again on another node after a fault.
 - The publication has a list of devices and the number `replicas`, and a service name has the addresses of all
   devices. More replicas later only add devices (each replica its own ServiceAccount token, device and address) and
   an annotation `magrathea.io/replicas`; the data model stays the same.
-- A new enrollment for a publication with no free place (a restart with `proxy_keys: memory`, or a lost Secret)
-  replaces the device of the same pod ordinal: the state machine revokes the old device in the same command.
 
 ### 9.5 Health
 
 - The proxy is ready when it has a certificate and a lighthouse answers. The operator copies the state into the
-  conditions of the Service (`Ready`, `Pending`, `NamePending`, `NameConflict`, `GroupNotPermitted`,
-  `ProtocolNotSupported`).
+  conditions of the Service (`Ready`, `Pending`, `NamePending`, `NameNotPermitted`, `NameConflict`, `NameTooLong`,
+  `GroupNotPermitted`, `ProtocolNotSupported`, `EnrollLimited`, `NodePorts`).
+
+### 9.6 The underlay
+
+- A proxy pod sends to the server nodes (the API port, for the enrollment and the renewal) and Nebula packets (UDP)
+  to the lighthouses and to the peers. A cluster that limits the egress must permit them.
+- A pod is behind the address translation of its node or of a NAT gateway of the cloud. Nebula tries the direct path
+  first (plan 36); with a symmetric NAT, the tunnel of a client goes through a relay. Thus the traffic of the Services
+  can be a new load on the relays. The live paths (plan 34) show it. A fixed UDP port of the node for a proxy
+  (`hostPort`) is a possible later option; it does not fit the Pod Security Standard `restricted` of all clusters.
 
 ## 10. The operator in the cluster
 
 - The Helm chart `contrib/helm/magrathea-k8s` (as the chart of the edge): the namespace, the operator, its
   ServiceAccount, the RBAC, the values of `admin k8s cluster show`.
 - RBAC of the operator: `get`, `list`, `watch` of Services in all namespaces (or only in the namespaces of the
-  values); `update` of `services/status`; in `proxy_namespace` only: ServiceAccounts, StatefulSets, Secrets, Roles,
+  values), and of the EndpointSlices for the NetworkPolicy below; `update` of `services/status`; in `proxy_namespace`
+  only: ServiceAccounts, StatefulSets, NetworkPolicies, and with `proxy_keys: secret` also Secrets, Roles and
   RoleBindings. No rights in the namespaces of the Services.
 - The operator ignores each Service of another class. It never changes the `spec` of a Service.
+- **A NetworkPolicy for each proxy** (in `proxy_namespace`, where the cluster enforces NetworkPolicies): TCP egress
+  only to the backends of its Service and to the server nodes, UDP egress for Nebula, no ingress. Thus a compromised
+  proxy does not reach the other pods of the cluster.
+- The backends must accept the proxy: a NetworkPolicy in the namespace of a Service that permits only its own
+  namespace stops the traffic. The documentation has the rule for `magrathea-system`.
+- **Node ports.** Kubernetes gives each Service of the type LoadBalancer a node port by default. The Service is then
+  also reachable on each node of the cluster, without the policy of Magrathea. The documentation tells the admin to
+  set `allocateLoadBalancerNodePorts: false`; the operator sets the condition `NodePorts` (a warning) on a Service
+  that has node ports.
 
 ## 11. Security
 
 New attacker for plan 39: **A11 – a compromised cluster** (its API server, its signing keys, or the namespace
 `magrathea-system`).
 
+### 11.1 What a proxy can reach
+
+- A compromised proxy has its keys. It can run a Nebula without the outbound rules of its configuration. Thus strict
+  outbound on the proxy is not a control (ADR-0014; plan 02: "protects only the device itself").
+- The control is the inbound firewall of the other hosts. They admit a proxy only by a rule whose source matches its
+  certificate:
+  - its groups: not possible, the groups of a cluster are destination-only (§4);
+  - its device name: a rule `from device:<svc>.<ns>.<cluster>` is refused in the same way;
+  - `any`: each rule with `from any` admits a proxy, as each device (question 472). The review shows these rules.
+- As each device, a proxy reaches the API port of the server nodes and can ask the lighthouses for underlay
+  addresses.
+
+### 11.2 A11
+
 | A11 can | A11 can not |
 |---------|-------------|
 | publish Services of the listed namespaces, and answer for their names | get a name outside its cluster label, except `zone_names`, without an approval |
-| give its Services the listed groups | give other groups, or roles |
-| read the device keys of its proxies | open connections into the overlay from a proxy (strict outbound without rules) |
+| give its Services the groups of their namespaces | give other groups, or roles |
+| get the keys of its proxies (enroll as a proxy; read a Secret or the memory of a pod) | reach a host of the overlay, except through a rule with `from any` (question 472) |
 | receive the traffic that the policy permits to its proxies | change the policy, other devices, users or other clusters |
+| make changes of the state up to the rate limits (§5.2) | publish more than `max_services` |
 
-- A namespace admin can publish each Service of the own namespace, when the namespace is in `namespaces`. The default
-  is no namespace (ADR-0002: secure first); the admin lists the namespaces or sets `*`.
-- A stolen token of a proxy: bound to the audience, 10 minutes, one use, and only for the publication of its
+- **The right to make a Service is a right in Magrathea.** A person who can make a Service in a listed namespace puts
+  a host into the groups of that namespace: each client that a rule admits to these groups reaches it. The default is
+  no namespace (ADR-0002: secure first). Between namespaces, the scope of each namespace limits the groups and the
+  short names (§7.2, §8).
+- A stolen token of a proxy: bound to the audience, 10 minutes, one use, and only for the device of its
   ServiceAccount (§5.2, §5.4).
-- With `proxy_keys: memory` (the default), A11 gets the keys of a proxy only from the memory of a running proxy pod
-  (the node of Kubernetes). With `secret`, the protection is the protection of the Secrets of the cluster.
+- The keys of the proxies: §9.3.
+- A compromised server process (A6): §5.5.
 - `RemoveK8sCluster` stops all of it at once.
 
 ## 12. Tests
 
-- Unit tests: the check of the tokens (signature, `iss`, `aud`, lifetime, the claim `kubernetes.io`, replay); the
-  scope checks of the state machine (namespaces, groups, names, the limit); the name templates and the conflicts;
-  the zone view with service names.
+- Unit tests: the check of the tokens (signature, the algorithms, `iss`, `aud`, lifetime, the claim `kubernetes.io`,
+  replay, the rate limits); the scope checks of the state machine (namespaces, groups for each namespace, short
+  names, the limit, a smaller scope); the destination-only groups (a rule with such a source, a membership of a
+  user); the reserved cluster label (a login, a device, a record); the name templates, the lengths and the conflicts;
+  the zone view with service names; a second enrollment keeps the address.
 - The VM test `k8s-services` (k3s in a NixOS VM, as `edge-k3s`): a network, the cluster object, the operator, a
   Service with the class; a device with a rule resolves the name and connects; a device without a rule does not see
-  the name and can not connect; a name directly in the zone waits for the approval; the deletion of the Service
-  revokes the device; the proxy runs with the Pod Security Standard `restricted`.
+  the name and can not connect; a short name of a namespace without the right is refused; a name directly in the zone
+  waits for the approval; after the deletion of the proxy pod, the Service has the same address and name; a process
+  with the keys of a proxy can not connect to a device; the deletion of the Service revokes the device; the proxy
+  runs with the Pod Security Standard `restricted`.
 
 ## 13. Documentation
 
 - A new page `doc/admin/kubernetes.md`: the cluster object, the chart, the class, the annotations, the names, the
-  groups and the policy, the rotation of the keys, the limits.
+  groups and the policy, the rotation of the keys, the node ports, the NetworkPolicies, the egress and the relays,
+  what the two key modes protect, the limits.
 - `doc/concepts.md`: a short section with a link.
 
 ## 14. Steps
 
-- (a) The state: the cluster object, the publications, the service names in the zone view; the operations; the gate.
-- (b) The token check and the RPCs `Login`, `PublishService`, `UnpublishService`, `EnrollProxy`.
+- (a) The state: the cluster object, the publications with their devices, the destination-only groups, the reserved
+  label, the service names in the zone view; the operations; the gate.
+- (b) The token check and the RPCs `Login`, `GetCluster`, `PublishService`, `UnpublishService`, `EnrollProxy`; the
+  check by the signer (§5.5), if questions 469 and 471 decide it.
 - (c) The proxy: the spike of the throughput, the user-space data path (TCP), the keys, the health; the UDP listener
   as a pull request to upstream Nebula.
-- (d) The operator, the chart and the image.
+- (d) The operator, the chart (with the NetworkPolicies) and the image.
 - (e) The frontends (CLI, web GUI, TUI, MCP), the VM test `k8s-services`, the documentation, plan 39 (A11).
 
-## 15. Open questions
+## 15. The review of 2026-12-14 and the open questions
 
-None. A new question goes into 06.
+The review found two wrong statements and some gaps. The corrections are in the text above.
+
+| Finding | Correction |
+|---------|------------|
+| "The proxy only answers" by strict outbound: not a control | destination-only groups, the review of `from any` (§4, §11.1); question 472 |
+| A new device and address at each restart with `proxy_keys: memory` | the device belongs to the publication; an enrollment changes only the keys (§5.4) |
+| A restart without quorum was not specified | §5.5; question 469 |
+| One namespace can take the short name or the group of another one | the scope for each namespace (§7.2, §8); question 470 |
+| The device name was a name directly in the zone | `<svc>.<ns>.<cluster>` (§7.1) |
+| The cluster label and a login can be the same | the reserved label (§4) |
+| Node ports open the Service without the policy | the condition `NodePorts`, the documentation (§10) |
+| The token check had no rules for algorithms, the audience, limits, `jwks_url` | §4, §5.1, §5.2 |
+| A compromised server process can enroll a proxy | §5.5; question 471 |
+| The protection of `memory` was not exact | §9.3 |
+| No limit of a compromised proxy in the cluster | a NetworkPolicy for each proxy (§10) |
+| Publications without an operator stay | `admin k8s service list|remove`, stale (§6) |
+| A smaller scope, rate limits, the key rotation of hosted clusters, `ipMode`, the relays, the frontends | §4, §5.2, §5.1, §3, §9.6 |
+
+Open:
+
+- 469: a restart of a proxy without quorum (§5.5).
+- 470: the scope for each namespace: its groups and its short names (§4, §7.2, §8).
+- 471: the signer checks the ServiceAccount token against keys that the voters signed (§5.5).
+- 472: a proxy is not a member of `any` (§11.1).
 
 ## 16. Related
 
-- ADR-0085 (this design), ADR-0002, ADR-0009, ADR-0014, ADR-0040, ADR-0054, ADR-0062.
+- ADR-0085 (this design), ADR-0002, ADR-0009, ADR-0014, ADR-0040, ADR-0052, ADR-0054, ADR-0062.
 - IDEA-0006: this plan replaces its levels 1 and 3 for Services. Level 2 and the API proxy stay in the idea.
 - IDEA-0031: the same user-space stack. IDEA-0032: §9.3 gives two ways for keys without systemd in a container.
