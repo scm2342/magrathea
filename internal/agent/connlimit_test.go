@@ -107,3 +107,53 @@ func TestConnLimitTotal(t *testing.T) {
 	case <-time.After(300 * time.Millisecond):
 	}
 }
+
+// TestSubUIDOwners (S-164, SR-2026-12-05b): a subordinate UID of /etc/subuid belongs to the user of its range (a name or
+// a UID); other UIDs belong to themselves.
+func TestSubUIDOwners(t *testing.T) {
+	text := "# comment\nalice:100000:65536\n1001:200000:65536\nbad line\nbob:x:1\nnobody-here:300000:10\n\n"
+	lookup := func(name string) (uint32, bool) {
+		if name == "alice" {
+			return 1000, true
+		}
+		return 0, false
+	}
+	o := parseSubUID(text, lookup)
+	for uid, want := range map[uint32]uint32{
+		100000: 1000, 165535: 1000, 165536: 165536, 200000: 1001, 265535: 1001, 1000: 1000, 300001: 300001,
+	} {
+		if got := o.owner(uid); got != want {
+			t.Errorf("owner(%d) = %d, want %d", uid, got, want)
+		}
+	}
+}
+
+// TestConnLimitByOwner (S-164): the limit of one user counts the connections of its subordinate UIDs together.
+func TestConnLimitByOwner(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "a.sock")
+	raw, err := net.Listen("unix", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	l := newUIDLimitListener(raw, 2)
+	l.owner = func(uint32) uint32 { return 4242 } // each UID is a subordinate UID of the user 4242
+	l.open[4242] = 2                              // the user has its two connections from other subordinate UIDs
+	l.all = 2
+	defer l.Close()
+	accepted := make(chan net.Conn, 1)
+	go func() {
+		if c, err := l.Accept(); err == nil {
+			accepted <- c
+		}
+	}()
+	c, err := net.Dial("unix", path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.Close()
+	select {
+	case <-accepted:
+		t.Fatal("a third connection of the same owner")
+	case <-time.After(300 * time.Millisecond):
+	}
+}

@@ -1340,8 +1340,10 @@ chaos` (the release changes the state machine).
   (0700) that the command removes. Done (also the detached root of the restore).
 - [x] S-163 (low, P-DOC): `backup verify` without the age key does not check the content against the header. Fix:
   the documentation says it. Done (`doc/admin/backups.md`, `doc/admin/server-nodes.md`).
-- [ ] S-164 (low, P-A, A7): 16 subordinate UIDs with 16 connections each fill the total limit of the agent socket
-  (S-138). Backlog.
+- [x] S-164 (low, P-A, A7): 16 subordinate UIDs with 16 connections each fill the total limit of the agent socket
+  (S-138). Backlog. Done (0.46, the owner): a subordinate UID of `/etc/subuid` counts as its user (the limit of one
+  user covers all its subordinate UIDs; the file is read again when it changes). Tests: agent TestSubUIDOwners,
+  TestConnLimitByOwner.
 - [x] S-165 (low, P-DOC): the documentation: the owner rule names only the recipients; the hint of the package with
   `-endpoint <host:port>`; the download of the web GUI named `.age`; `doc/frontends.md` without the backups; the
   tables of `adr/README.md`, `plans/README.md`, `release/README.md` (24 files) and plan 14; the runbook table.

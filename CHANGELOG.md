@@ -17,6 +17,8 @@ state of the server nodes automatically; an older binary refuses a newer state.
 - The image of the edge is on the GitHub Container Registry: `ghcr.io/scm2342/magrathea-edge:<version>` (only version
   tags), the default of the Helm chart. The release has its digest, signed with the release key
   (`magrathea-edge-image-<version>.digest`); the new chart value `image.digest` pins the image to it.
+- S-164 (low): the agent socket counts a subordinate UID of `/etc/subuid` (a user namespace) as its user. Before, 16
+  subordinate UIDs of one user could fill the total limit of the socket, and the other users could not connect.
 - The TUI uses Bubble Tea, Bubbles and Lip Gloss v2 (`charm.land/…`; v1 has no more updates). The TUI asks the
   terminal for its background color at the start and selects the colors for a light or a dark background.
 
