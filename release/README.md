@@ -76,10 +76,11 @@ When a secret key is lost, or another person can have it (a lost medium, a stole
      the signature and the entry in the transparency log, but not who signed: check the identity in its output, or
      set `RELEASE_TAG_IDENTITY` (the identity of the certificate, for example your e-mail address) and
      `RELEASE_TAG_ISSUER` (the OIDC issuer) and the tool also runs `gitsign verify-tag` with them.
-   - It builds the Linux tarballs, the image of the edge (from release 0.23.1, question 232) and the release APK
-     from the tree of the tag (not the working tree).
+   - It builds the Linux tarballs, the images of the edge (from release 0.23.1, question 232) and of Kubernetes
+     (from release 0.47) and the release APK from the tree of the tag (not the working tree).
    - It signs the APK with the APK key (the password of the keystore), and adds it to `SHA256SUMS`.
-   - It adds the image of the edge as `magrathea-edge-image-<VERSION>.tar.gz` to `SHA256SUMS`.
+   - It adds the images as `magrathea-edge-image-<VERSION>.tar.gz` and `magrathea-k8s-image-<VERSION>.tar.gz` to
+     `SHA256SUMS`.
    - It signs all files with minisign in one call (one password prompt). The trusted comment of each signature has
      the time, the tag and the commit of the tag (`timestamp:<seconds> tag:<tag> commit:<hash>`; S-260). It verifies
      each signature with `minisign.pub` of the tag, all checksums, and the tag and the commit in the comment.
@@ -97,9 +98,9 @@ When a secret key is lost, or another person can have it (a lost medium, a stole
      (`magrathea-<VERSION>-darwin.cdx.json`, `magrathea-agent-<VERSION>-darwin.cdx.json`; S-183); the tool stops when
      one is missing.
    - The result is in `dist/<tag>/`: the tarballs, the packages, the SBOMs (`magrathea-<VERSION>.cdx.json`,
-     `magrathea-agent-<VERSION>.cdx.json`, and the two of macOS), the image of the edge and the digest of its OCI
-     layout for ghcr.io (`magrathea-edge-image-<VERSION>.digest`, question 455), `magrathea-<VERSION>.apk`,
-     `SHA256SUMS`, and a `.minisig` for each file.
+     `magrathea-agent-<VERSION>.cdx.json`, and the two of macOS), the images and the digests of their OCI layouts
+     for ghcr.io (`magrathea-edge-image-<VERSION>.digest`, question 455; `magrathea-k8s-image-<VERSION>.digest`),
+     `magrathea-<VERSION>.apk`, `SHA256SUMS`, and a `.minisig` for each file.
    - It also writes the Homebrew formula of step 6 to `dist/homebrew-<tag>/magrathea.rb` (beside `dist/<tag>/`, not
      in it: step 5 uploads only signed files). `release sign` does not use the network for this.
    - It makes the package repositories (question 444; `nix build .#release-repo` of the tag: apt and dnf, with the
@@ -128,9 +129,10 @@ When a secret key is lost, or another person can have it (a lost medium, a stole
    `RELEASE_GITHUB_REPO` selects another repository (default `scm2342/magrathea`). Each file has its `.minisig`
    beside it. The copy of `minisign.pub` is only for convenience: a user gets the key from a different source (the
    repository or the documentation) and compares it.
-   Then it pushes the image of the edge to `ghcr.io/scm2342/magrathea-edge:<version>` (question 455). Before the
-   GitHub release it builds the OCI layout of the tag (`nix build .#edge-image-oci`, deterministic), checks that its
-   digest is the signed `magrathea-edge-image-<version>.digest`, and logs in to ghcr.io with `gh auth token`: a
+   Then it pushes the images to `ghcr.io/scm2342/magrathea-edge:<version>` (question 455) and
+   `ghcr.io/scm2342/magrathea-k8s:<version>` (release 0.47, plan 56). Before the GitHub release it builds the OCI
+   layout of each image of the tag (`nix build .#edge-image-oci`, `.#k8s-image-oci`, deterministic), checks that its
+   digest is the signed `magrathea-<name>-image-<version>.digest`, and logs in to ghcr.io with `gh auth token`: a
    token without the scope `write:packages` stops the tool before the release (S-327; one time: `gh auth refresh -s
    write:packages`). After the release it copies the image with `skopeo copy --preserve-digests` and compares the
    digest of the registry with the signed one. A version tag that exists with the same digest stays (a second run);
@@ -152,10 +154,12 @@ When a secret key is lost, or another person can have it (a lost medium, a stole
    the GitHub release of the tag. Commit it to the tap, the repository `scm2342/homebrew-magrathea` (question 444),
    as `Formula/magrathea.rb`, and push it. `release homebrew dist/<tag> [base URL]` writes it again to stdout, for
    example for another folder of the release files.
-7. The image of the edge for the Helm chart (`doc/admin/edge.md`): step 5 pushed it to ghcr.io. It is also in
-   `dist/<tag>/` as a signed tarball (from release 0.23.1), with its signed digest (from release 0.46). An
-   organization with its own registry verifies it (`minisign -Vm magrathea-edge-image-<VERSION>.tar.gz -p
-   minisign.pub`), then runs `docker load < magrathea-edge-image-<VERSION>.tar.gz` and pushes it.
+7. The images for the Helm charts (`doc/admin/edge.md`, `doc/admin/kubernetes.md`): step 5 pushed them to ghcr.io.
+   They are also in `dist/<tag>/` as signed tarballs (the edge from release 0.23.1, the k8s image from release 0.47),
+   with their signed digests. An organization with its own registry verifies one (`minisign -Vm
+   magrathea-edge-image-<VERSION>.tar.gz -p minisign.pub`), then runs `docker load <
+   magrathea-edge-image-<VERSION>.tar.gz` and pushes it. The first push of `magrathea-k8s` makes a private package:
+   set it to public as the package of the edge.
 
 A reported vulnerability: the steps of `SECURITY.md` ("How a report is handled"); its fix follows the rules of the
 classification of the security rounds (a patch release for a critical or high finding).

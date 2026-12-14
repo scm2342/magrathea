@@ -586,7 +586,7 @@ Not public yet, for friends and other early users, but set up as a public projec
     check by the signer, also without quorum; the group `mg:service`.
   - [x] (c) The proxy (`magrathea k8s proxy`): the user-space data path of Nebula, TCP only (question 475: no UDP, no
     pull request now; question 476: no spike before it), the keys (`memory`, `secret`), the health.
-  - [ ] (d) The operator (`magrathea k8s operator`), the Helm chart `contrib/helm/magrathea-k8s` with the
+  - [x] (d) The operator (`magrathea k8s operator`), the Helm chart `contrib/helm/magrathea-k8s` with the
     NetworkPolicies, the image `ghcr.io/scm2342/magrathea-k8s` (signed digest and push as the image of the edge).
   - [ ] (e) The frontends (CLI, web GUI, TUI, MCP), the VM test `k8s-services`, `doc/admin/kubernetes.md`, plan 39
     (the attacker A11).
