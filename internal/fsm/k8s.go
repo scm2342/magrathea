@@ -143,7 +143,9 @@ func checkK8s(ctx context.Context, a *apply, networkID string) error {
 		WHERE k.network_id = ? AND (p.deleted_ms IS NOT NULL OR p.strict_outbound = 0 OR p.lighthouse = 1 OR p.relay = 1
 			OR p.gateway = 1
 			OR EXISTS (SELECT 1 FROM tokens t WHERE t.profile_id = p.id AND t.revoked_ms IS NULL)
-			OR EXISTS (SELECT 1 FROM devices d WHERE d.owner_profile_id = p.id AND d.state <> 'revoked'))
+			OR EXISTS (SELECT 1 FROM devices d WHERE d.owner_profile_id = p.id AND d.state <> 'revoked'
+				AND d.id NOT IN (SELECT x.device_id FROM k8s_proxies x JOIN k8s_publications b ON b.id = x.publication_id
+					WHERE b.cluster_id = k.id AND x.device_id IS NOT NULL)))
 		ORDER BY k.name LIMIT 1`, networkID).Scan(&name)
 	switch {
 	case err == nil:
