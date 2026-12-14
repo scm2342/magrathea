@@ -134,3 +134,20 @@ func FuzzParse(f *testing.F) {
 		}
 	})
 }
+
+// TestServiceDevice: the device of a Kubernetes Service (three labels) is only a destination (plan 56 §11.1).
+func TestServiceDevice(t *testing.T) {
+	p, err := Parse("allow from any to device:gitlab.tools.prod tcp/443\n")
+	if err != nil || !p.UsesServiceDevice() {
+		t.Fatalf("parse: %v", err)
+	}
+	for _, bad := range []string{"allow from device:gitlab.tools.prod to any tcp/22\n",
+		"allow from any to device:a.b tcp/1\n", "allow from any to device:a.b.c.d tcp/1\n", "allow from any to group:a.b.c tcp/1\n"} {
+		if _, err := Parse(bad); err == nil {
+			t.Errorf("%q accepted", bad)
+		}
+	}
+	if p, _ := Parse("allow from any to device:laptop tcp/22\n"); p.UsesServiceDevice() {
+		t.Error("a device name without dots is a Service device")
+	}
+}

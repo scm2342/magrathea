@@ -59,6 +59,10 @@ allow from group:ops to group:db tcp/5432, udp/53, icmp
 - `device:d` as a source matches only an operational certificate of `d`. If `d` has none (pending, quarantined,
   suspended), the rule does not apply to it, and the compiler warns. The bootstrap certificate has the device ID
   as its name (02); thus `host: <FQDN>` never matches a bootstrap certificate.
+- `device:<svc>.<ns>.<cluster>` (release 0.47, plan 56 §7.1) selects the device of a Kubernetes Service: the only
+  device name with dots (three DNS labels). It is only permitted after `to` (§11.1 of plan 56: a proxy never gets
+  access by a rule). The FSM accepts it only when all server nodes report the feature `policy/k8s-device`; the
+  reference is valid from the publication of the Service, before the first enrollment of its proxy.
 - `node:n` (release 0.9.1, question 116) selects a server node by its name (`<node>.<zone>` in the DNS); a node
   is never a device, so `device:` never selects it. The FSM accepts it only when all server nodes report the
   feature `policy/node`, and only for an active node. A grant on a server node (also from `to any`; not the

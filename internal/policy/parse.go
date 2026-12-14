@@ -211,6 +211,33 @@ func parseSelectors(s string, destination bool) ([]Selector, error) {
 	return out, nil
 }
 
+// ServiceDevice reports whether the name is the name of the device of a Kubernetes Service: <svc>.<ns>.<cluster>,
+// three DNS labels (plan 56 §7.1). Only such a device has a name with dots.
+func ServiceDevice(name string) bool {
+	parts := strings.Split(name, ".")
+	if len(parts) != 3 {
+		return false
+	}
+	for _, p := range parts {
+		if !label.MatchString(p) {
+			return false
+		}
+	}
+	return true
+}
+
+// UsesServiceDevice reports whether a rule has the device of a Kubernetes Service (the feature gate of plan 56).
+func (p *Policy) UsesServiceDevice() bool {
+	for _, r := range p.Rules {
+		for _, s := range r.To {
+			if s.Kind == KindDevice && ServiceDevice(s.Name) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func parseSelector(s string, destination bool) (Selector, error) {
 	if s == KindAny {
 		return Selector{Kind: KindAny}, nil
@@ -229,6 +256,13 @@ func parseSelector(s string, destination bool) (Selector, error) {
 		return Selector{}, fmt.Errorf("selector %q: tag is not available in this version", s)
 	default:
 		return Selector{}, fmt.Errorf("selector %q: unknown kind %q", s, kind)
+	}
+	if kind == KindDevice && ServiceDevice(name) {
+		// The device of a Kubernetes Service (plan 56 §7.1, §11.1): only a destination.
+		if !destination {
+			return Selector{}, fmt.Errorf("selector %q: the device of a Kubernetes Service is only permitted after to", s)
+		}
+		return Selector{Kind: kind, Name: name}, nil
 	}
 	if !label.MatchString(name) && !(kind == KindGroup && name == GroupNewDevice) {
 		return Selector{}, fmt.Errorf("selector %q: %q is not a DNS label", s, name)

@@ -33,6 +33,7 @@ editor and show the same review.
 | `group:g` | devices and server nodes whose certificate has group `g` | devices and server nodes with group `g` |
 | `user:u` | all devices of user `u` | all devices of user `u` |
 | `device:d` | the device `d` | the device `d` |
+| `device:<svc>.<ns>.<cluster>` | | the device of a published Kubernetes Service (only a destination) |
 | `node:n` | the server node `n` | the server node `n` |
 | `any` | each device with an operational certificate | each device |
 | `route:r` | | the networks of the route `r` (refer to [Routing](routing.md)) |

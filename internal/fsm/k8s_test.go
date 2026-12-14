@@ -451,3 +451,16 @@ func TestK8sSession(t *testing.T) {
 	wantReject(t, n.apply(n.request(stranger, n.service(k.Id, "tools", "a"))), "no cluster")
 	mustApply(t, n.apply(n.request(op, n.service(k.Id, "tools", "a"))))
 }
+
+// TestK8sPolicyDevice: the device of a Service is a destination of the policy, never a source (plan 56 §7.1, §11.1).
+func TestK8sPolicyDevice(t *testing.T) {
+	n := newK8sNet(t)
+	k := n.cluster()
+	mustApply(t, n.putCluster(k))
+	mustApply(t, n.apply(n.request(n.newOperator(k.Id), n.service(k.Id, "tools", "gitlab"))))
+	mustApply(t, n.applyV2(ops(&raftv1.SetPolicy{Text: "allow from any to device:gitlab.tools.prod tcp/443\n"})))
+	wantReject(t, n.applyV2(ops(&raftv1.SetPolicy{Text: "allow from device:gitlab.tools.prod to any tcp/22\n"})),
+		"only permitted after to")
+	wantReject(t, n.applyV2(ops(&raftv1.SetPolicy{Text: "allow from any to device:wiki.tools.prod tcp/443\n"})),
+		"wiki.tools.prod")
+}

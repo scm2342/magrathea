@@ -366,7 +366,8 @@ func (c *changeSet) checkPolicy(ctx context.Context) error {
 	}{
 		{names.Groups, `SELECT name FROM groups WHERE network_id = ? AND deleted_ms IS NULL`},
 		{names.Users, `SELECT login FROM users WHERE network_id = ?`},
-		{names.Devices, `SELECT name FROM devices WHERE network_id = ? AND state <> 'revoked'`},
+		{names.Devices, `SELECT name FROM devices WHERE network_id = ?1 AND state <> 'revoked'
+			UNION SELECT name FROM k8s_proxies WHERE network_id = ?1`},
 		{names.Routes, `SELECT name FROM routes WHERE network_id = ?`},
 		{names.Exits, `SELECT name FROM exit_nodes WHERE network_id = ?`},
 		{names.Nodes, `SELECT name FROM nodes WHERE network_id = ? AND state = 'active'`},
@@ -393,6 +394,13 @@ func (c *changeSet) checkPolicy(ctx context.Context) error {
 		return err
 	} else if on {
 		names.Groups[policy.GroupNewDevice] = true
+	}
+	if p.UsesServiceDevice() { // release 0.47 (plan 56 §7.1): an older node does not parse the name
+		if on, err := gateOpen(ctx, c.apply, featureK8sDevice); err != nil {
+			return err
+		} else if !on {
+			return reject("policy: the device of a Kubernetes Service needs release 0.47 on all server nodes")
+		}
 	}
 	if err := p.Check(names); err != nil {
 		return reject("policy: %v", err)

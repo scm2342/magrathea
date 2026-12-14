@@ -18,6 +18,9 @@ import (
 	"github.com/scm2342/magrathea/internal/policy"
 )
 
+// featureK8sDevice: the selector device:<svc>.<ns>.<cluster> of the policy (plan 56 §7.1), only as a destination.
+const featureK8sDevice = "policy/k8s-device"
+
 // The limits of a cluster object.
 const (
 	maxK8sNamespaces = 256
