@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"strconv"
+	"syscall"
 	"testing"
 )
 
@@ -20,8 +21,7 @@ func TestKeysThroughPipe(t *testing.T) {
 		t.Fatalf("the command: %v %v", c.ExtraFiles, c.Env)
 	}
 	// The child side: the same process reads the pipe as descriptor N.
-	fd := int(c.ExtraFiles[0].Fd())
-	t.Setenv(KeysFDEnv, strconv.Itoa(fd))
+	t.Setenv(KeysFDEnv, strconv.Itoa(ownFD(t, c.ExtraFiles[0])))
 	got, err := ReadPassedKeys(64)
 	if err != nil || !bytes.Equal(got, keys) {
 		t.Fatalf("read: %v %v", got, err)
@@ -37,7 +37,7 @@ func TestKeysThroughPipe(t *testing.T) {
 	if err := PassKeys(c2, keys[:10]); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv(KeysFDEnv, strconv.Itoa(int(c2.ExtraFiles[0].Fd())))
+	t.Setenv(KeysFDEnv, strconv.Itoa(ownFD(t, c2.ExtraFiles[0])))
 	if _, err := ReadPassedKeys(64); err == nil {
 		t.Error("10 bytes accepted for 64")
 	}
@@ -50,4 +50,19 @@ func containsEnv(env []string, kv string) bool {
 		}
 	}
 	return false
+}
+
+// ownFD returns a copy of the descriptor of f for the reader of the environment variable, and closes f: the reader
+// closes its descriptor, and two files must not own one number (else the garbage collector closes it a second time,
+// when another file of the test has the number).
+func ownFD(t *testing.T, f *os.File) int {
+	t.Helper()
+	fd, err := syscall.Dup(int(f.Fd()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return fd
 }

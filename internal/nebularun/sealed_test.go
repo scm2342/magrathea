@@ -8,6 +8,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strconv"
+	"syscall"
 	"testing"
 
 	"github.com/scm2342/magrathea/internal/keystore"
@@ -61,7 +62,7 @@ func TestNebulaWrapOfSupervisor(t *testing.T) {
 	if err := keystore.PassKeys(c, wrap); err != nil {
 		t.Fatal(err)
 	}
-	t.Setenv(keystore.KeysFDEnv, strconv.Itoa(int(c.ExtraFiles[0].Fd())))
+	t.Setenv(keystore.KeysFDEnv, strconv.Itoa(ownFD(t, c.ExtraFiles[0])))
 	got, err := nebulaWrap()
 	if err != nil || !bytes.Equal(got, wrap) {
 		t.Fatalf("the key of the pipe: %v %v", got, err)
@@ -69,4 +70,19 @@ func TestNebulaWrapOfSupervisor(t *testing.T) {
 	if got, err := nebulaWrap(); err != nil || got != nil {
 		t.Errorf("a second read: %v %v", got, err)
 	}
+}
+
+// ownFD returns a copy of the descriptor of f for the reader of the environment variable, and closes f: the reader
+// closes its descriptor, and two files must not own one number (else the garbage collector closes it a second time,
+// when another file of the test has the number).
+func ownFD(t *testing.T, f *os.File) int {
+	t.Helper()
+	fd, err := syscall.Dup(int(f.Fd()))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+	return fd
 }
