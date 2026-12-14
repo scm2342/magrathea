@@ -7,6 +7,33 @@ state of the server nodes automatically; an older binary refuses a newer state.
 
 ## Unreleased
 
+A security release: the fixes of the security round SR-2026-12-14 (one high, S-316). Update all server nodes: the gate
+`check/fixes-0.46` (S-316) acts when all of them have 0.46. The Helm chart of the edge now needs `image.digest` (or
+`image.unpinned: true`).
+
+- S-316 (high): a member who proposed a change and withdrew it in a loop grew the state of all server nodes without
+  a bound. A new proposal now keeps only the 10 newest proposals that the user withdrew, and the server nodes limit
+  the change sets and approvals of each user (120 at once, then one each second; the limit `change`).
+- S-317 (medium): `magrathea join <domain>` printed the texts of the discovery document raw: the host of the document
+  could write lines that look like the fingerprint. The texts are cleaned now.
+- S-318 (medium): `magrathea admin debug` wrote the data of the device raw to the terminal, and the CLI and the TUI
+  showed the refusal of the device raw. On a terminal each line is cleaned now; a file or a pipe gets the data
+  unchanged.
+- S-319 (medium): the Helm chart pulled the image of the edge by its tag when `image.digest` was empty. The chart now
+  refuses to install without `image.digest`; `image.unpinned: true` accepts the tag.
+- S-320 (low): before all server nodes have the gate `check/pq-backup`, the network accepts only X25519 recipients;
+  `admin backup show` warned about them anyway. The warning comes only with the gate, and the refusal names it.
+- S-322 (low): the agent socket counts a range of `/etc/subuid` whose user is not in `/etc/passwd` (sssd, LDAP) as
+  one user.
+- S-323 (low): the DNS forwarder of the agent sends at most 256 queries at the same time (SERVFAIL over it); the
+  Android app limits its NAT entries and answers.
+- S-324 (low): `login -idp` and `join -idp` print the texts of the IdP cleaned, and open only an https link in the
+  browser.
+- S-325, S-326, S-330 (low): the TUI shows text of many lines as lines, writes a join file only as a new file (not
+  through a link), and pages down with the space key again.
+- S-327, S-328 (low): `release publish` checks the image and logs in to ghcr.io before the GitHub release, and pushes
+  the image only when the registry says that the tag does not exist.
+- S-329 (low): the text of a backup recipient that is not valid is cut by characters and cleaned in a refusal.
 - Post-quantum backup keys: the backup recipients are post-quantum age keys (`age1pq1…`, `age-keygen -pq` of age 1.3
   or later). When all server nodes have the gate `check/pq-backup`, the network refuses X25519 recipients (`age1…`)
   for a new setting: a quantum computer could later decrypt a backup to such a key. X25519 recipients from before

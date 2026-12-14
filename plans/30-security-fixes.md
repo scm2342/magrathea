@@ -2286,50 +2286,67 @@ pseudo-versions, the edge image only for x86_64, no test of the real push (D-06,
 one commit without a recorded review, no Renovate cycle yet (E-02); plan 39 has no row for ghcr.io and no text for
 "store now, decrypt later" (E-03: fixed with the docs).
 
-- [ ] S-316 (high, P-A, A4): the fix of S-302 counts and prunes only open proposals. The author can reject the own
-  proposal; the row (`rejected`) stays, and the server has no rate limit for `SubmitChangeSet` and
-  `ApproveChangeSet`: a member who proposes and withdraws in a loop grows the state of all nodes without a bound
-  (about 42 kB for each round). Fix: with the gate `check/fixes-0.46`, a new proposal of a user deletes the own
-  proposals that only the author decided (withdrawn) and the limit counts them; a rate limit for each user on the
-  two calls in the server. Tests: fsm (the reviewer's test: 50 rows after 50 rounds), server (the rate limit).
-- [ ] S-317 (medium, P-AUTHN, A8): `magrathea join <domain>` prints the network, the display name and the methods of
-  the unsigned discovery document raw before the confirmation: the host of the document forges the fingerprint lines.
-  Fix: `textsafe.Clean` on each field. Tests: cmd/magrathea.
-- [ ] S-318 (medium, P-I, A3): `magrathea admin debug` writes the data of the device raw to a terminal and the
-  refusal text of the device raw to stderr; the TUI puts the refusal text raw into the status line. Fix: clean each
-  line when stdout is a terminal (raw into a file or a pipe), clean the refusal text. Tests: cmd/magrathea, tui.
-- [ ] S-319 (medium, P-OPS, A10): the Helm chart pulls `ghcr.io/scm2342/magrathea-edge:<version>` by its tag when
+- [x] S-316 (high, P-A, A4): the fix of S-302 counts and prunes only open proposals. The author can reject the own
+  proposal; the row (`rejected`) stays, and the server has no rate limit for `SubmitChangeSet` and `ApproveChangeSet`: a
+  member who proposes and withdraws in a loop grows the state of all nodes without a bound (about 42 kB for each round).
+  Fix: with the gate `check/fixes-0.46`, a new proposal of a user deletes the own proposals that only the author decided
+  (withdrawn) and the limit counts them; a rate limit for each user on the two calls in the server. Tests: fsm (the
+  reviewer's test: 50 rows after 50 rounds), server (the rate limit). Done: with the gate, a new proposal keeps the
+  newest 10 withdrawn proposals of the user (a proposal that another user decided stays); the server limits the two
+  calls to 120 for each user at once, then one each second (`TestS316WithdrawLoop`, `TestS316ChangeRateLimit`).
+- [x] S-317 (medium, P-AUTHN, A8): `magrathea join <domain>` prints the network, the display name and the methods of the
+  unsigned discovery document raw before the confirmation: the host of the document forges the fingerprint lines. Fix:
+  `textsafe.Clean` on each field. Tests: cmd/magrathea. Done: `discoveryLine` and `ErrManyNetworks` clean each field
+  (`TestS317DiscoveryLine`, `TestS317ManyNetworks`).
+- [x] S-318 (medium, P-I, A3): `magrathea admin debug` writes the data of the device raw to a terminal and the refusal
+  text of the device raw to stderr; the TUI puts the refusal text raw into the status line. Fix: clean each line when
+  stdout is a terminal (raw into a file or a pipe), clean the refusal text. Tests: cmd/magrathea, tui. Done: the CLI
+  cleans each line of the data on a terminal (a file or a pipe gets it unchanged); the CLI, the TUI and MCP clean the
+  refusal (`TestS318DebugData`, `TestS318Refusal`, `TestCleanLines`).
+- [x] S-319 (medium, P-OPS, A10): the Helm chart pulls `ghcr.io/scm2342/magrathea-edge:<version>` by its tag when
   `image.digest` is empty: a plain `helm install` trusts the registry account, not the release key (question 455 said
-  that the chart pins the digest). Fix: the chart refuses an empty digest, unless the admin sets `image.unpinned:
-  true` (for example an own registry). Tests: helm-lint.
-- [ ] S-320 (low, P-DOC, A4): without the gate `check/pq-backup` (an older node) the network accepts only X25519
+  that the chart pins the digest). Fix: the chart refuses an empty digest, unless the admin sets `image.unpinned: true`
+  (for example an own registry). Tests: helm-lint. Done: the chart fails without `image.digest` unless `image.unpinned:
+  true`; the VM test `edge-k3s` sets it (helm-lint).
+- [x] S-320 (low, P-DOC, A4): without the gate `check/pq-backup` (an older node) the network accepts only X25519
   recipients, but the docs, the usage texts and the warning of `backup show` ask only for `age1pq1…`, and the refusal
-  does not name the gate. Fix: the warning only with the gate; the refusal names the gate; the docs tell it. Tests:
-  fsm, server.
-- [ ] S-321 (low, P-DOC): `doc/admin/server-nodes.md` and `CHANGELOG.md` name `magrathea admin backup status`; the
-  command is `admin backup show`. Fix: the docs. Tests: none (docs).
-- [ ] S-322 (low, P-A, A7a): the fix of S-164 skips a range of `/etc/subuid` whose user name is not in `/etc/passwd`
-  (sssd, LDAP, systemd-homed: no cgo): its subordinate UIDs still count one by one. Fix: a range with an unknown user
-  is one bucket. Tests: agent. Not fixed: ranges that are not in the file (`subid: sss`, systemd-nsresourced).
-- [ ] S-323 (low, P-A, A7a, A7c; plausible): the DNS forwarder has no bound: each query in the mode `full` starts
-  goroutines and sockets for up to 3 s (`zone.Forward`), and the Android core starts a goroutine for each query and
-  has no limit of NAT entries. Fix: a limit of the forwards at the same time (SERVFAIL over it) and of the NAT
-  entries and answers of the Android core. Tests: zone, mobile.
-- [ ] S-324 (low, P-I, A6, A9): the CLI prints the user code, the verification link and the link of the IdP raw
-  (`login -idp`, `join -idp`), and opens the link without `onboard.SafeLink` (S-59 and S-136 fixed the engine and
-  Android). Fix: clean the texts; `openBrowser` opens only a safe link. Tests: cmd/magrathea.
-- [ ] S-325 (low, P-DOC): the TUI shows a debug answer and the text of a document as one cut line (`textsafe.Clean`
-  runs before the split at new lines). Fix: split, then clean each line. Tests: tui.
-- [ ] S-326 (low, P-C, A7a; plausible): "add device" in the TUI writes the join file with `os.WriteFile` to a
-  predictable name in the current directory: in a shared directory another user can make the file first and read
-  the token. Fix: `O_CREATE|O_EXCL`, mode 0600. Tests: tui.
-- [ ] S-327 (low, P-OPS): `release publish` pushes the image after the GitHub release: a token without
-  `write:packages` stops the tool with a public release and no image. Fix: the checks of the image and the login
-  before the release. Tests: release-tool-rules (the order).
-- [ ] S-328 (low, P-SUPPLY, A10): `image_push` takes each error of `skopeo inspect` as "the tag does not exist" and
+  does not name the gate. Fix: the warning only with the gate; the refusal names the gate; the docs tell it. Tests: fsm,
+  server. Done: the warning only when the gate is recorded; the refusal names the gate; `server-nodes.md` tells the
+  order (`TestBackupRecipientsPostQuantum`, `TestBackupScheduler`).
+- [x] S-321 (low, P-DOC): `doc/admin/server-nodes.md` and `CHANGELOG.md` name `magrathea admin backup status`; the
+  command is `admin backup show`. Fix: the docs. Tests: none (docs). Done: `server-nodes.md` and `CHANGELOG.md` name
+  `admin backup show`.
+- [x] S-322 (low, P-A, A7a): the fix of S-164 skips a range of `/etc/subuid` whose user name is not in `/etc/passwd`
+  (sssd, LDAP, systemd-homed: no cgo): its subordinate UIDs still count one by one. Fix: a range with an unknown user is
+  one bucket. Tests: agent. Not fixed: ranges that are not in the file (`subid: sss`, systemd-nsresourced). Done: the
+  range of an unknown name is one bucket, its start (`TestSubUIDOwners`).
+- [x] S-323 (low, P-A, A7a, A7c; plausible): the DNS forwarder has no bound: each query in the mode `full` starts
+  goroutines and sockets for up to 3 s (`zone.Forward`), and the Android core starts a goroutine for each query and has
+  no limit of NAT entries. Fix: a limit of the forwards at the same time (SERVFAIL over it) and of the NAT entries and
+  answers of the Android core. Tests: zone, mobile. Done: `zone.Forward` runs at most 256 queries at the same time; the
+  Android core keeps at most 1024 NAT entries and 64 answers in progress (`TestS323ForwardLimit`, `TestS323Bounds`).
+- [x] S-324 (low, P-I, A6, A9): the CLI prints the user code, the verification link and the link of the IdP raw (`login
+  -idp`, `join -idp`), and opens the link without `onboard.SafeLink` (S-59 and S-136 fixed the engine and Android). Fix:
+  clean the texts; `openBrowser` opens only a safe link. Tests: cmd/magrathea. Done: `showLoginLink` and
+  `showDeviceCode` clean the texts; `openBrowser` refuses a link that is not `onboard.SafeLink` (`TestS324IdPTexts`).
+- [x] S-325 (low, P-DOC): the TUI shows a debug answer and the text of a document as one cut line (`textsafe.Clean` runs
+  before the split at new lines). Fix: split, then clean each line. Tests: tui. Done: `textsafe.CleanLines`
+  (`TestS325Lines`).
+- [x] S-326 (low, P-C, A7a; plausible): "add device" in the TUI writes the join file with `os.WriteFile` to a
+  predictable name in the current directory: in a shared directory another user can make the file first and read the
+  token. Fix: `O_CREATE|O_EXCL`, mode 0600. Tests: tui. Done: `O_CREATE|O_EXCL`, mode 0600 (`TestAddDevice` with a
+  link).
+- [x] S-327 (low, P-OPS): `release publish` pushes the image after the GitHub release: a token without `write:packages`
+  stops the tool with a public release and no image. Fix: the checks of the image and the login before the release.
+  Tests: release-tool-rules (the order). Done: `image_prepare` (the image, its rule, the login) runs before `gh release
+  create` (release-tool-rules: the order).
+- [x] S-328 (low, P-SUPPLY, A10): `image_push` takes each error of `skopeo inspect` as "the tag does not exist" and
   pushes: the control "a version tag does not change" fails open (the pattern of S-293). Fix: push only when the
-  registry answers "manifest unknown"; else stop. Tests: release-tool-rules.
-- [ ] S-329 (low, P-I): `agekey.Short` cuts by bytes: a refusal reason with a recipient that is not valid UTF-8 goes
-  into the state and the error. Fix: cut by runes, clean. Tests: agekey.
-- [ ] S-330 (info; a regression of the TUI on v2, question 458): the space key has the name `space` in Bubble Tea
-  v2: three cases `" "` (page down in the review, the help and the output) no longer act. Fix: `space`. Tests: tui.
+  registry answers "manifest unknown"; else stop. Tests: release-tool-rules. Done: `absent_rule` accepts only `manifest
+  unknown` or `name unknown` (release-tool-rules: `check-absent`).
+- [x] S-329 (low, P-I): `agekey.Short` cuts by bytes: a refusal reason with a recipient that is not valid UTF-8 goes
+  into the state and the error. Fix: cut by runes, clean. Tests: agekey. Done: `Short` cuts by runes and cleans
+  (`TestS329Short`).
+- [x] S-330 (info; a regression of the TUI on v2, question 458): the space key has the name `space` in Bubble Tea v2:
+  three cases `" "` (page down in the review, the help and the output) no longer act. Fix: `space`. Tests: tui. Done:
+  the key `space` in the help, the palette and the output screens (`TestS330Space`).
