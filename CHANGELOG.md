@@ -5,7 +5,7 @@ of the security reviews and their fixes are in [plan 30](plans/30-security-fixes
 [plan 05](plans/05-roadmap.md). There is no promise of compatibility before release 1.0. Each release migrates the
 state of the server nodes automatically; an older binary refuses a newer state.
 
-## Unreleased
+## 0.46.0
 
 A security release: the fixes of the security round SR-2026-12-14 (one high, S-316). Update all server nodes: the gate
 `check/fixes-0.46` (S-316) acts when all of them have 0.46. The Helm chart of the edge now needs `image.digest` (or

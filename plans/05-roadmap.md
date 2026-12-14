@@ -568,11 +568,15 @@ Not public yet, for friends and other early users, but set up as a public projec
     no call), the flake inputs, the Android libraries (the Compose BOM, `browser`, AGP, the Kotlin Compose plugin).
   - [x] Post-quantum backup keys (question 457): age 1.4 deprecates X25519. With the gate `check/pq-backup`, the
     network accepts only hybrid recipients (`age1pq1…`, `age-keygen -pq`) for a new setting; existing X25519
-    recipients still work, and `backup status` warns in each frontend and asks to replace them. The challenge of a
+    recipients still work, and `backup show` warns in each frontend and asks to replace them. The challenge of a
     backup key (plan 47 §7.4) follows the kind of the key (`internal/agekey`).
   - [x] The TUI on bubbletea, bubbles and lipgloss v2 (`charm.land/…`; v1 is deprecated; question 458). The colors
     follow the background that the terminal reports (`tea.BackgroundColorMsg`; not `lipgloss/v2/compat`, which asks
     the terminal at the start of each command of the binary).
+  - [x] SR-2026-12-14 (S-316 to S-330, question 459): all fixed in 0.46 (S-316 with the gate `check/fixes-0.46`;
+    the chart of the edge needs `image.digest` or `image.unpinned`). 0.46 is a security release.
+  - Also in 0.46: S-164 (a subordinate UID counts as its user at the agent socket), plan 53 (the record of the
+    usability round of 0.40.1), the Android test of the drop-down of `connection.user_disconnect`.
 
 ## Designed, without a release (2026-12-04)
 The owner promoted IDEA-0034 to IDEA-0038 to designs (questions 317 to 328). A release decision places them later.

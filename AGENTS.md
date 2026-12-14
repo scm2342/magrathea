@@ -64,7 +64,9 @@ fixes of SR-2026-12-12; the patch release 0.42.1); release 0.43 (plan 55, the pa
 the CLI, the web GUI, the TUI and MCP; the fixes of SR-2026-12-13); release 0.44 (macOS: the join through an IdP or an
 access request through the agent, the local hooks, the Time Machine exclusion; the backlog S-175, S-205, S-273; the
 fixes of SR-2026-12-13b); release 0.45, the soft release (plan 48: the installation from the public channels; the
-findings of the tests on a Mac and on a phone; the fixes of SR-2026-12-13c)**
+findings of the tests on a Mac and on a phone; the fixes of SR-2026-12-13c); release 0.46 (the edge image on ghcr.io,
+question 455; post-quantum backup keys, question 457; the TUI on charm v2, question 458; the fixes of
+SR-2026-12-14)**
 (Linux: CLI, TUI, web GUI and MCP; Android: the app in `android/` with the Go core in `mobile/`; macOS: a device).
 The exit tests of Phases 1 to 6 run on a real network and on phones.
 Next: the other platforms of Phase 8 (8b FreeBSD; 8c Windows); the self-update
