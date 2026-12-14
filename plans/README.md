@@ -59,6 +59,7 @@ Magrathea runs on the lighthouses. Thus, it has the same resilience as Nebula.
 | [53-usability-round.md](53-usability-round.md) | The usability round (0.40.1): the checklist with sources, the 83 findings of the frontends and the docs, the decisions of questions 426 to 433 |
 | [54-host-integration.md](54-host-integration.md) | Host integration (draft for 0.41): the firewall mode of a host, the diagnosis of a drop of another firewall, the forwarding of the other interfaces (S-243), local hooks |
 | [55-frontend-parity.md](55-frontend-parity.md) | The parity of the frontends (0.43): each function in the CLI, the web GUI, the TUI and MCP; the exceptions of MCP (question 447), the generic screens of the TUI (question 448), the gaps of the audit of 2026-12-13 |
+| [56-kubernetes-services.md](56-kubernetes-services.md) | Kubernetes Services in the overlay (draft, no release): the operator, one device for each Service with `loadBalancerClass: magrathea.io/lb`, the cluster object with its scope, the enrollment with ServiceAccount tokens, the names below a cluster label |
 | [29-frontends-on-more-devices.md](29-frontends-on-more-devices.md) | Frontends on more devices (Phase 6, releases 0.11 and later): the local web GUI, passkeys, Android admin functions, debug mode |
 
 Decisions are in [`../adr/`](../adr/README.md). Ideas for a later time are in [`../ideas/`](../ideas/README.md).

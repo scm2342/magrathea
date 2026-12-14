@@ -1685,3 +1685,39 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      **Recommendation:** all in 0.46 (not tagged yet; S-316 changes a result of the state machine: the gate
      `check/fixes-0.46`; thus 0.46 is a security release and 0.45 gets no patch release). **Decision by the agent
      (auto mode, SR-2026-12-14):** the recommendation.
+
+#### Kubernetes Services in the overlay (56)
+
+459. ~~The identity of a Kubernetes Service in the overlay~~ (56 §3; ADR-0085): a gateway with routes to the
+     ClusterIPs (IDEA-0006 level 1; the ranges of clusters are often the same), a gateway with virtual overlay
+     addresses, or a device for each Service. **Recommendation:** a device for each Service: a proxy pod with its own
+     certificate, address, name and groups. **Decision (2026-12-14, the owner):** the recommendation.
+460. ~~The enrollment of the proxies~~ (56 §5): the ServiceAccount tokens of the cluster, or a profile token of the
+     operator. **Recommendation:** the ServiceAccount tokens, with the keys of the cluster pinned in the state; no
+     secret of Magrathea in the cluster. **Decision (2026-12-14, the owner):** the recommendation. The binding to the
+     profile and the groups comes from the cluster object and the publication, not from a CEL rule (56 §5.4; the
+     agent).
+461. ~~The names of the Services~~ (56 §7): **Recommendation:** in the overlay zone below a cluster label,
+     `<svc>.<ns>.<cluster>.<zone>` (never `svc.cluster.local`); a short name below the label by annotation; a name
+     directly in the zone only from a list of the cluster object or with an approval; no forward to the cluster DNS.
+     **Decision (2026-12-14, the owner):** the recommendation.
+462. ~~The replicas of a proxy~~ (56 §9.4): **Recommendation:** one replica, Kubernetes starts it again. **Decision
+     (2026-12-14, the owner):** one replica, if a later change to "the admin selects the number for each Service" is
+     not difficult. It is not: a publication has a list of devices, and a service name has the addresses of all of
+     them.
+463. The publications inside the scope of a cluster (56 §6; ADR-0085): the operator must publish a new Service
+     without a person, but a proposer (43) can only propose. **Recommendation:** a cluster is a new principal; inside
+     the scope of its cluster object (namespaces, groups, names, limit) a publication applies without an approval;
+     `PutK8sCluster` is critical; a name directly in the zone outside `zone_names` is a proposal.
+464. The data path of the proxy (56 §9.2): the user-space stack of the patched Nebula (gvisor, IDEA-0031), or a TUN
+     device with `NET_ADMIN`. **Recommendation:** the user-space stack: no capabilities, the Pod Security Standard
+     `restricted`, one process. A spike first checks the throughput and UDP.
+465. The device keys of a proxy (56 §9.3): **Recommendation:** a Secret for each proxy, readable only by its
+     ServiceAccount; a restart needs no server node. The other option (keys only in memory, a new enrollment at each
+     start) needs the quorum for each restart.
+466. The namespace of the proxies (56 §3, §10): **Recommendation:** the namespace of the operator
+     (`magrathea-system`): the admins of the namespace of a Service can then not read the keys of its proxy or make
+     tokens of its ServiceAccount. The other option, the namespace of the Service, gives the namespace admins the
+     control of the proxy.
+467. The groups of a Service (56 §8): **Recommendation:** the annotation `magrathea.io/groups`, only with groups from
+     the list of the cluster object; each device also has the groups of the profile of the cluster.

@@ -1,13 +1,15 @@
 # IDEA-0006: Kubernetes network integration (CNI, Cilium, Multus)
 
-- Status: New (examined on 2026-12-06: level 1 operates with the current design; the packaging is missing)
+- Status: Partly planned (plan 56, ADR-0085 Proposed: Services as devices, in place of levels 1 and 3 for Services;
+  level 2 and the API proxy stay here)
 - Date: 2026-11-22
 - Related ADRs: ADR-0016 (makes it easier: routes and gateways are the base), ADR-0027 (makes it more difficult:
   traffic from a site network into the overlay is off by default, gateways have minimal groups, and an exit node
   blocks its local networks), ADR-0014 (sets the rule: the controls must be on hosts that the client does not
   control), ADR-0009 (the two-process model applies also in a pod), ADR-0032 (makes tests easier: k3s in a VM test),
   ADR-0038 (makes it easier: the same gateway function also on server nodes), ADR-0062 (makes it more difficult:
-  the device keys are in systemd credentials, and a container has no systemd)
+  the device keys are in systemd credentials, and a container has no systemd), ADR-0085 (realizes levels 1 and 3 for
+  Services in a different way)
 
 ## Idea
 
@@ -105,3 +107,10 @@ needs a VPN to the cluster network or a bastion host, without the policies and t
 2. Level 3 as a sidecar, with the same image.
 3. Level 2 and the API proxy stay in this idea. Before a decision, a spike in a k3s VM with Cilium examines the
    protection against false source IPs, gateways with `hostNetwork` and the sync of the CIDR groups.
+
+## Plan 56 (2026-12-14)
+
+The owner wants Services with `type: LoadBalancer` in the overlay. Plan 56 does this with one device for each Service
+(a proxy pod) and an operator, not with a gateway and routes: the ClusterIP ranges of clusters are often the same
+(question 459). The names come from the overlay zone below a cluster label (question 461). Level 2 (Cilium) and the
+API proxy stay in this idea.

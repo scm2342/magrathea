@@ -88,3 +88,4 @@ Each important decision has an ADR. Refer to ADR-0001 for the rules. Use `templa
 | [ADR-0082](0082-windows-tests-in-vms-from-a-nix-image.md) | Windows tests in VMs from an image that Nix makes from a local ISO | Proposed |
 | [ADR-0083](0083-the-security-model-of-windows.md) | The security model of Windows: the socket, the services and the keys | Accepted |
 | [ADR-0084](0084-a-deactivation-by-networkmanager-does-not-switch-the-agent.md) | A deactivation by NetworkManager itself does not switch the agent | Accepted |
+| [ADR-0085](0085-kubernetes-services-as-devices-of-a-cluster.md) | Kubernetes Services as devices of a cluster | Proposed |
