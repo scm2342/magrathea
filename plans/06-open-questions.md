@@ -1674,3 +1674,10 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      main module (etcd v3.6.4, not called), five only in the old `go.mod` files of `spikes/`. **Recommendation:** the
      etcd update in 0.46, the spikes current or deleted, Renovate for each Go module. **Decision (2026-12-13, the
      owner):** in 0.46; delete the spikes (those that a check still uses: refer to 05).
+457. ~~Post-quantum backup recipients~~ (05; ADR-0046, ADR-0074): age 1.4 deprecates X25519 recipients (not
+     post-quantum); an encrypted backup at a remote target is the case "store now, decrypt later". age does not mix
+     hybrid and X25519 recipients in one file. **Recommendation:** accept hybrid recipients, keep X25519 with a
+     warning. **Decision (2026-12-14, the owner):** there are no relevant backups in the field: post-quantum only for
+     a new setting (with a gate); existing X25519 recipients still work with a warning until the admin replaces them.
+458. ~~The TUI on charm v2~~ (05, 20): bubbletea, bubbles and lipgloss v1 are deprecated (v2 at `charm.land`).
+     **Recommendation:** an idea for later. **Decision (2026-12-14, the owner):** in 0.46.

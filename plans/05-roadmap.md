@@ -559,6 +559,13 @@ Not public yet, for friends and other early users, but set up as a public projec
     `xbuild`, `android` (with `spike-android-emulator` in `nix/android.nix`) and `nmplugin` (with `spike-nm-plugin`);
     their results stay in `plans/spikes/`. `readopt` stays while the VM test `spike-readopt` of `check` uses it: it
     moves into the main module or gets current versions. Renovate then covers each Go module that stays.
+  - All dependencies (the owner, 2026-12-14): the Go modules (OSV: `klauspost/compress` GO-2026-6865 in the build,
+    no call), the flake inputs, the Android libraries (the Compose BOM, `browser`, AGP, the Kotlin Compose plugin).
+  - Post-quantum backup keys (question 457): age 1.4 deprecates X25519. With the gate, the network accepts only
+    hybrid recipients (`age1pq1…`, `age-keygen -pq`) for a new setting; existing X25519 recipients still work, and
+    `backup status` and the review warn and ask to replace them. The challenge of a backup key (plan 47 §7.4)
+    follows the kind of the key.
+  - The TUI on bubbletea, bubbles and lipgloss v2 (`charm.land/…`; v1 is deprecated; question 458).
 
 ## Designed, without a release (2026-12-04)
 The owner promoted IDEA-0034 to IDEA-0038 to designs (questions 317 to 328). A release decision places them later.
