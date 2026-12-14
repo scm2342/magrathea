@@ -22,7 +22,7 @@ func (c *changeSet) setBackupRecipients(ctx context.Context, o *raftv1.SetBackup
 		return reject("SetBackupRecipients: 1 to %d recipients", maxBackupRecipients)
 	}
 	for _, r := range rs {
-		if _, err := age.ParseX25519Recipient(r); err != nil {
+		if _, err := age.ParseX25519Recipient(r); err != nil { //nolint:staticcheck // X25519 until the post-quantum keys (question 457)
 			return reject("SetBackupRecipients: %q is not an age X25519 recipient (age1...)", r)
 		}
 	}

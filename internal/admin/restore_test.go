@@ -28,7 +28,7 @@ func TestRestore(t *testing.T) {
 	alice := first.c
 	ctx := context.Background()
 	setupLogin(t, alice, "alice")
-	id, _ := age.GenerateX25519Identity()
+	id, _ := age.GenerateX25519Identity() //nolint:staticcheck // X25519 until the post-quantum keys (question 457)
 	if _, err := alice.SetBackupRecipients(ctx, []string{id.Recipient().String()}); err != nil {
 		t.Fatal(err)
 	}
@@ -106,7 +106,7 @@ func TestBackupOfNewNetwork(t *testing.T) {
 	alice := first.c
 	ctx := context.Background()
 	setupLogin(t, alice, "alice")
-	id, _ := age.GenerateX25519Identity()
+	id, _ := age.GenerateX25519Identity() //nolint:staticcheck // X25519 until the post-quantum keys (question 457)
 	if _, err := alice.SetBackupRecipients(ctx, []string{id.Recipient().String()}); err != nil {
 		t.Fatal(err)
 	}

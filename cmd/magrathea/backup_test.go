@@ -32,7 +32,7 @@ func TestBackupVerifyCommand(t *testing.T) {
 	fp := manifest.Fingerprint(v1)
 	hash := [32]byte{7}
 	at, _ := attest.Sign(key, fp, "nod_a", 90, hash)
-	id, _ := age.GenerateX25519Identity()
+	id, _ := age.GenerateX25519Identity() //nolint:staticcheck // X25519 until the post-quantum keys (question 457)
 	b := &backupv1.Backup{Version: 1, NetworkFingerprint: fp, NodeId: "nod_a", CreatedMs: 1_800_000_000_000,
 		CheckpointIndex: 90, StateHash: hash[:], LastIndex: 95, Snapshot: []byte("x"), Attestations: []*signv1.Signed{at}}
 	file, err := backup.Seal(b, []string{id.Recipient().String()}, &backupv1.FileHeader{Revision: 812,

@@ -2227,7 +2227,7 @@ func TestBackupKeyChallenge(t *testing.T) {
 	if err := e.state.QueryRow(`SELECT owner_user_id FROM devices WHERE id = ?`, laptop.id).Scan(&user); err != nil {
 		t.Fatal(err)
 	}
-	key, _ := age.GenerateX25519Identity()
+	key, _ := age.GenerateX25519Identity() //nolint:staticcheck // X25519 until the post-quantum keys (question 457)
 	r := key.Recipient().String()
 	if res := e.changeSet(laptop, op(&raftv1.SetBackupRecipients{Recipients: []string{r}}),
 		op(&raftv1.SetBackupKeyHolder{Recipient: r, UserId: user}),

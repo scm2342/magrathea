@@ -13,7 +13,7 @@ import (
 // TestEncryptText (plan 47 §7.4): the challenge of a backup key is armored and decrypts with the key of the recipient
 // (as age -d).
 func TestEncryptText(t *testing.T) {
-	key, _ := age.GenerateX25519Identity()
+	key, _ := age.GenerateX25519Identity() //nolint:staticcheck // X25519 until the post-quantum keys (question 457)
 	ct, err := EncryptText([]byte("ABCD2345\n"), key.Recipient().String())
 	if err != nil {
 		t.Fatal(err)

@@ -11,8 +11,8 @@ import (
 // TestEncrypt (ADR-0046): only a holder of a recipient key reads the backup; a backup without a valid checkpoint
 // is refused.
 func TestEncrypt(t *testing.T) {
-	id, _ := age.GenerateX25519Identity()
-	other, _ := age.GenerateX25519Identity()
+	id, _ := age.GenerateX25519Identity()    //nolint:staticcheck // X25519 until the post-quantum keys (question 457)
+	other, _ := age.GenerateX25519Identity() //nolint:staticcheck // X25519 until the post-quantum keys (question 457)
 	b := &backupv1.Backup{Version: 1, NodeId: "nod_1", Snapshot: []byte("not a snapshot")}
 	if _, err := Encrypt(b, nil); err == nil {
 		t.Error("a backup without recipients")

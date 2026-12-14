@@ -35,7 +35,7 @@ func Encrypt(b *backupv1.Backup, recipients []string) ([]byte, error) {
 	}
 	var rs []age.Recipient
 	for _, r := range recipients {
-		x, err := age.ParseX25519Recipient(r)
+		x, err := age.ParseX25519Recipient(r) //nolint:staticcheck // X25519 until the post-quantum keys (question 457)
 		if err != nil {
 			return nil, err
 		}
@@ -207,7 +207,7 @@ func Verify(ctx context.Context, b *backupv1.Backup, tmpDir string) (*manifest.C
 // EncryptText encrypts a short text to one age X25519 recipient, armored (plan 47 §7.4: the challenge of a backup key;
 // the holder decrypts it with age -d).
 func EncryptText(text []byte, recipient string) ([]byte, error) {
-	r, err := age.ParseX25519Recipient(recipient)
+	r, err := age.ParseX25519Recipient(recipient) //nolint:staticcheck // X25519 until the post-quantum keys (question 457)
 	if err != nil {
 		return nil, err
 	}

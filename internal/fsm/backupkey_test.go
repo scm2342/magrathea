@@ -17,7 +17,7 @@ import (
 func TestBackupKey(t *testing.T) {
 	n := newAdminNet(t)
 	n.enableAll()
-	key, _ := age.GenerateX25519Identity()
+	key, _ := age.GenerateX25519Identity() //nolint:staticcheck // X25519 until the post-quantum keys (question 457)
 	r := key.Recipient().String()
 	bob := n.addUser("bob")
 	carol := n.addUser("carol")

@@ -106,7 +106,7 @@ func TestBackupScheduler(t *testing.T) {
 	e.srv.credMu.Lock()
 	e.srv.cfg.CredentialPub, e.srv.cfg.CredentialPriv = pub, priv
 	e.srv.credMu.Unlock()
-	id, _ := age.GenerateX25519Identity()
+	id, _ := age.GenerateX25519Identity() //nolint:staticcheck // X25519 until the post-quantum keys (question 457)
 	for _, o := range []*raftv1.Operation{op(&raftv1.SetBackupRecipients{Recipients: []string{id.Recipient().String()}}),
 		op(&raftv1.SetBackupPolicy{Enabled: true, IntervalMs: 3600_000, MaxAgeMs: 7200_000, WaitingMs: 86400_000})} {
 		if res := e.changeSet(owner, o); res.Rejected() {

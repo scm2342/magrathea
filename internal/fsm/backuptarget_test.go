@@ -215,8 +215,8 @@ func TestBackupWaiting(t *testing.T) {
 
 	// New recipients (44-A): they apply at once, the uploads to the remote targets wait; a cancel restores the
 	// recipients of before.
-	r1, _ := age.GenerateX25519Identity()
-	r2, _ := age.GenerateX25519Identity()
+	r1, _ := age.GenerateX25519Identity() //nolint:staticcheck // X25519 until the post-quantum keys (question 457)
+	r2, _ := age.GenerateX25519Identity() //nolint:staticcheck // X25519 until the post-quantum keys (question 457)
 	data, id = n.propose(n.owner, ops(&raftv1.SetBackupRecipients{Recipients: []string{r1.Recipient().String()}}), v2{stepUp: true})
 	mustApply(t, n.apply(data))
 	mustApply(t, n.apply(n.decideRoot(n.owner, id, n.f.root, nil)))

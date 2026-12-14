@@ -14,7 +14,7 @@ import (
 func TestBackupRecipients(t *testing.T) {
 	n := newAdminNet(t)
 	n.enableAll()
-	id, _ := age.GenerateX25519Identity()
+	id, _ := age.GenerateX25519Identity() //nolint:staticcheck // X25519 until the post-quantum keys (question 457)
 	ok := &raftv1.SetBackupRecipients{Recipients: []string{id.Recipient().String()}}
 	if r := (&changeSet{}).operationsRisk([]*raftv1.Operation{{Op: &raftv1.Operation_SetBackupRecipients{
 		SetBackupRecipients: ok}}}); r != RiskCritical {
@@ -37,7 +37,7 @@ func TestBackupRecipients(t *testing.T) {
 // four-eyes stays the floor (an admin approves). Break-glass replaces the second owner. Without the gate
 // check/owner-approval, the rule of plans/19 stays (an old voter applies it so).
 func TestOwnerApproval(t *testing.T) {
-	id, _ := age.GenerateX25519Identity()
+	id, _ := age.GenerateX25519Identity() //nolint:staticcheck // X25519 until the post-quantum keys (question 457)
 	recipients := ops(&raftv1.SetBackupRecipients{Recipients: []string{id.Recipient().String()}})
 	approve := raftv1.Approval_DECISION_APPROVE
 	setup := func(gate bool, edit func(*fixture), roles ...string) (*adminNet, []party) {
