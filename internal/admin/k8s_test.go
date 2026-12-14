@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/ids"
 )
@@ -90,5 +91,29 @@ func TestK8sOps(t *testing.T) {
 	if Op(&raftv1.PublishService{Id: "k8p_1"}).GetPublishService().GetId() != "k8p_1" ||
 		Op(&raftv1.UnpublishService{PublicationId: "k8p_1"}).GetUnpublishService() == nil {
 		t.Error("the operations of the publications")
+	}
+}
+
+// TestK8sPublicationStale: a publication is stale only when its device was seen, and more than 24 hours ago. A new
+// proxy has no presence before the next report of a server node; it is not stale.
+func TestK8sPublicationStale(t *testing.T) {
+	now := time.UnixMilli(1_800_000_000_000)
+	for _, c := range []struct {
+		device string
+		seen   time.Time
+		want   bool
+	}{
+		{"", time.Time{}, false},
+		{"dev_1", time.Time{}, false},
+		{"dev_1", now.Add(-time.Hour), false},
+		{"dev_1", now.Add(-25 * time.Hour), true},
+	} {
+		p := &apiv1.K8SPublication{DeviceId: c.device}
+		if !c.seen.IsZero() {
+			p.LastSeenMs = c.seen.UnixMilli()
+		}
+		if got := K8sPublicationStale(p, now); got != c.want {
+			t.Errorf("device %q seen %v: stale %v, want %v", c.device, c.seen, got, c.want)
+		}
 	}
 }

@@ -335,6 +335,8 @@ func k8sPublicationLine(k *apiv1.K8SClusterInfo, p *apiv1.K8SPublication) string
 	state := "not enrolled"
 	switch {
 	case p.GetDeviceId() == "":
+	case p.GetLastSeenMs() == 0:
+		state = "enrolled, not seen yet"
 	case admin.K8sPublicationStale(p, time.Now()):
 		state = "stale (not connected for 24 hours)"
 	default:
@@ -373,7 +375,7 @@ func k8sPublicationText(out io.Writer, k *apiv1.K8SClusterInfo, p *apiv1.K8SPubl
 	if p.GetLastSeenMs() != 0 {
 		seen = time.UnixMilli(p.GetLastSeenMs()).Format(time.RFC3339)
 	}
-	if p.GetDeviceId() != "" && admin.K8sPublicationStale(p, time.Now()) {
+	if admin.K8sPublicationStale(p, time.Now()) {
 		seen += " (stale: remove it with magrathea admin k8s service remove when the Service is gone)"
 	}
 	fmt.Fprintf(out, "Last connected:   %s\n", seen)

@@ -46,7 +46,8 @@ const K8sStale = 24 * time.Hour
 
 // K8sPublicationStale reports whether a publication is stale at now.
 func K8sPublicationStale(p *apiv1.K8SPublication, now time.Time) bool {
-	return p.GetDeviceId() == "" || p.GetLastSeenMs() == 0 || now.Sub(time.UnixMilli(p.GetLastSeenMs())) > K8sStale
+	// A new proxy has no presence before the next report of a server node: never seen is not stale.
+	return p.GetDeviceId() != "" && p.GetLastSeenMs() != 0 && now.Sub(time.UnixMilli(p.GetLastSeenMs())) > K8sStale
 }
 
 // K8sNamespaceSpec is the entry of a namespace in the scope of a cluster, with the names of its groups.
