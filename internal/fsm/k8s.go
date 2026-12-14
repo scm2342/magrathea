@@ -9,6 +9,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 
@@ -262,7 +263,73 @@ func (c *changeSet) putK8sCluster(ctx context.Context, o *raftv1.PutK8SCluster) 
 			}
 		}
 	}
+	c.k8sChanged = true
 	return c.shrinkK8sScope(ctx, o.GetId())
+}
+
+// k8sReachWarnings are the warnings of a review (plan 56 §4): the rules of the policy that admit clients to the groups
+// or the devices of a cluster, or to any (which includes the proxies).
+func k8sReachWarnings(ctx context.Context, q querier, networkID string) ([]string, error) {
+	type target struct{ cluster, sel string }
+	var targets []target
+	for _, x := range []string{
+		`SELECT k.name, 'group:' || g.name FROM k8s_clusters k JOIN profile_groups pg ON pg.profile_id = k.profile_id
+			JOIN groups g ON g.id = pg.group_id WHERE k.network_id = ?1`,
+		`SELECT k.name, 'group:' || g.name FROM k8s_clusters k JOIN k8s_namespace_groups ng ON ng.cluster_id = k.id
+			JOIN groups g ON g.id = ng.group_id WHERE k.network_id = ?1`,
+		`SELECT k.name, 'device:' || x.name FROM k8s_clusters k JOIN k8s_publications p ON p.cluster_id = k.id
+			JOIN k8s_proxies x ON x.publication_id = p.id WHERE k.network_id = ?1`,
+		`SELECT name, 'any' FROM k8s_clusters WHERE network_id = ?1`,
+	} {
+		rows, err := q.QueryContext(ctx, x, networkID)
+		if err != nil {
+			return nil, err
+		}
+		for rows.Next() {
+			var t target
+			if err := rows.Scan(&t.cluster, &t.sel); err != nil {
+				rows.Close()
+				return nil, err
+			}
+			targets = append(targets, t)
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return nil, err
+		}
+	}
+	if len(targets) == 0 {
+		return nil, nil
+	}
+	var text string
+	if err := q.QueryRowContext(ctx, `SELECT text FROM policies WHERE network_id = ?`, networkID).Scan(&text); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	p, err := policy.Parse(text)
+	if err != nil {
+		return nil, nil
+	}
+	var out []string
+	for _, r := range p.Rules {
+		for _, to := range r.To {
+			for _, t := range targets {
+				if to.String() != t.sel {
+					continue
+				}
+				var from []string
+				for _, f := range r.From {
+					from = append(from, f.String())
+				}
+				out = append(out, fmt.Sprintf("the Kubernetes cluster %s: line %d admits %s to %s", t.cluster, r.Line,
+					strings.Join(from, ", "), t.sel))
+			}
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out), nil
 }
 
 // checkK8sCluster checks the fields of a PutK8sCluster (plan 56 §4, §5.1).

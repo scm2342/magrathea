@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 
@@ -500,4 +501,28 @@ func TestK8sPolicyDevice(t *testing.T) {
 		"only permitted after to")
 	wantReject(t, n.applyV2(ops(&raftv1.SetPolicy{Text: "allow from any to device:wiki.tools.prod tcp/443\n"})),
 		"wiki.tools.prod")
+}
+
+// TestK8sReachWarnings: the review of PutK8sCluster and of a policy change shows the rules that reach the Services of
+// a cluster (plan 56 §4).
+func TestK8sReachWarnings(t *testing.T) {
+	n := newK8sNet(t)
+	mustApply(t, n.applyV2(ops(&raftv1.SetPolicy{Text: "allow from any to group:db tcp/5432\nallow from any to any icmp\n"})))
+	k := n.cluster()
+	rv, err := Preview(ctx, n.db, n.owner.user, ops(k), n.now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"the Kubernetes cluster prod: line 1 admits any to group:db",
+		"the Kubernetes cluster prod: line 2 admits any to any"}
+	for _, w := range want {
+		if !slices.Contains(rv.Warnings, w) {
+			t.Errorf("warnings %q, want %q", rv.Warnings, w)
+		}
+	}
+	mustApply(t, n.putCluster(k))
+	rv, err = Preview(ctx, n.db, n.owner.user, ops(&raftv1.SetPolicy{Text: "allow from any to group:k8s-prod tcp/443\n"}), n.now)
+	if err != nil || !slices.Contains(rv.Warnings, "the Kubernetes cluster prod: line 1 admits any to group:k8s-prod") {
+		t.Errorf("warnings of a policy change %q, %v", rv.Warnings, err)
+	}
 }

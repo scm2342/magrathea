@@ -226,6 +226,13 @@ func (c *changeSet) runOperations(ctx context.Context, ops []*raftv1.Operation) 
 			return nil, nil, false, err
 		}
 	}
+	if c.policyChanged || c.k8sChanged { // release 0.47 (plan 56 §4): who reaches the Services of a cluster
+		reach, err := k8sReachWarnings(ctx, c.tx, c.net.id)
+		if err != nil {
+			return nil, nil, false, err
+		}
+		c.extraWarnings = append(c.extraWarnings, reach...)
+	}
 	// Release 0.40 (plan 47 §5.2, §5.3): the generated documents for the state after the operations.
 	generated, err := refreshGenerated(ctx, c.tx, c.net.id, c.now)
 	if err != nil {

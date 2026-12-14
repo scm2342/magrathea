@@ -52,6 +52,8 @@ type changeSet struct {
 	proposer bool
 	// k8s: the author is the operator of this Kubernetes cluster (plan 56 §6), not a user.
 	k8s string
+	// k8sChanged: a PutK8sCluster; the review shows who reaches the Services of the clusters (plan 56 §4).
+	k8sChanged bool
 }
 
 // applyChangeSet applies an approved change set as one revision (plans/11, plans/16). Version 1 checks:
