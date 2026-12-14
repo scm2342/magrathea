@@ -5,6 +5,7 @@ import (
 	"io"
 	"strings"
 	"testing"
+	"unicode/utf8"
 
 	"filippo.io/age"
 )
@@ -46,5 +47,16 @@ func TestParse(t *testing.T) {
 	}
 	if s := Short(pq.Recipient().String()); len(s) > 40 || !strings.HasPrefix(s, "age1pq1") {
 		t.Errorf("short: %q", s)
+	}
+}
+
+// TestS329Short (S-329, SR-2026-12-14): the short form of a recipient that is not valid (the text of a refusal) is
+// valid UTF-8 without control characters.
+func TestS329Short(t *testing.T) {
+	for _, r := range []string{"age" + strings.Repeat("é", 30) + "\x1b[2J" + strings.Repeat("ü", 30), "x\x1b]0;t\x07"} {
+		got := Short(r)
+		if !utf8.ValidString(got) || strings.ContainsAny(got, "\x1b\x07") {
+			t.Errorf("Short(%q) = %q", r, got)
+		}
 	}
 }

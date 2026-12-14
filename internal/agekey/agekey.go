@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"filippo.io/age"
+	"github.com/scm2342/magrathea/internal/textsafe"
 )
 
 // PostQuantum reports whether r is a post-quantum age recipient (age1pq1…, `age-keygen -pq`).
@@ -35,12 +36,14 @@ func ClassicWarning(rs []string) string {
 		"by a quantum computer. Make new keys with age-keygen -pq and set them (magrathea admin backup recipients)."
 }
 
-// Short is a recipient for a message: a post-quantum recipient has about 2000 characters.
+// Short is a recipient for a message: a post-quantum recipient has about 2000 characters. The text can be a recipient
+// that is not valid: Short cuts by runes and cleans it (S-329).
 func Short(r string) string {
-	if len(r) <= 40 {
-		return r
+	rs := []rune(r)
+	if len(rs) > 40 {
+		rs = append(append(rs[:20:20], '…'), rs[len(rs)-12:]...)
 	}
-	return r[:20] + "…" + r[len(r)-12:]
+	return textsafe.Clean(string(rs))
 }
 
 // Parse parses a recipient of either kind (a post-quantum one, or an X25519 one of a network that has not replaced
