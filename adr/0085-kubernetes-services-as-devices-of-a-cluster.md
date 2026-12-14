@@ -1,6 +1,6 @@
 # ADR-0085: Kubernetes Services as devices of a cluster
 
-- Status: Proposed
+- Status: Accepted (question 474)
 - Date: 2026-12-14
 
 ## Context

@@ -1,7 +1,7 @@
 # 56 – Kubernetes Services in the overlay: the operator
 
-Status: draft, no release. Questions 460 to 472 decided (469 to 472 after the review of 2026-12-14, §15). ADR-0085
-(Proposed).
+Status: release 0.47 (question 473: all steps of §14). Questions 460 to 476 decided (469 to 472 after the review of
+2026-12-14, §15; 473 to 476 for the release). ADR-0085 (Accepted, question 474).
 Related: IDEA-0006 (this plan is a new way for its levels 1 and 3), IDEA-0005, IDEA-0031, IDEA-0032.
 
 ## 1. Goal and scope
@@ -314,11 +314,12 @@ a DNS server behind a route.
 
 - Nebula with the user-space stack (the package `service` of upstream Nebula; question 465). The proxy accepts the
   connections to the ports of the Service on its overlay address and opens a connection to the ClusterIP and the
-  port. A spike first measures the throughput of the stack.
+  port. No spike before it (question 476): a measurement of the throughput can follow later.
 - TCP only, without a patch of Nebula. A UDP port of the Service gets the condition `ProtocolNotSupported`; the TCP
-  ports of the same Service operate. A UDP listener for the package goes upstream. When upstream has it, the proxy
-  also sends UDP (one flow for each source address and port, closed after 60 s without packets). A patch of
-  ADR-0040 only if upstream does not take it. No TUN mode: a proxy is never a privileged pod.
+  ports of the same Service operate. No pull request for a UDP listener in 0.47 (question 475); UDP is a later step.
+  When upstream has a UDP listener, the proxy also sends UDP (one flow for each source address and port, closed
+  after 60 s without packets). A patch of ADR-0040 only if upstream does not take it. No TUN mode: a proxy is never a
+  privileged pod.
 - The pod needs no `NET_ADMIN` and no `/dev/net/tun`: it can run with the Pod Security Standard `restricted`
   (`runAsNonRoot`, `readOnlyRootFilesystem`, no capabilities).
 - The backend sees the address of the proxy pod as the source. The identity of the client is not passed in this plan.
@@ -454,8 +455,8 @@ New attacker for plan 39: **A11 – a compromised cluster** (its API server, its
   label, the service names in the zone view; the operations; the gate.
 - (b) The token check and the RPCs `Login`, `GetCluster`, `PublishService`, `UnpublishService`, `EnrollProxy`; the
   signatures of the voters and the check by the signer, also without quorum (§5.5); the group `mg:service`.
-- (c) The proxy: the spike of the throughput, the user-space data path (TCP), the keys, the health; the UDP listener
-  as a pull request to upstream Nebula.
+- (c) The proxy: the user-space data path (TCP), the keys, the health (no spike before it, no UDP; questions 475 and
+  476).
 - (d) The operator, the chart (with the NetworkPolicies) and the image.
 - (e) The frontends (CLI, web GUI, TUI, MCP), the VM test `k8s-services`, the documentation, plan 39 (A11).
 
@@ -480,7 +481,9 @@ The review found two wrong statements and some gaps. The corrections are in the 
 | A smaller scope, rate limits, the key rotation of hosted clusters, `ipMode`, the relays, the frontends | §4, §5.2, §5.1, §3, §9.6 |
 
 Decided after the review (the owner, 2026-12-14): 469 (a restart without quorum: a node issues), 470 (the scope for
-each namespace), 471 (the signer checks the token), 472 (a proxy is not a member of `any`). No open question.
+each namespace), 471 (the signer checks the token), 472 (a proxy is not a member of `any`). For the release (the
+owner, 2026-12-14): 473 (all of the plan in 0.47), 474 (ADR-0085 Accepted), 475 (TCP only, no pull request now), 476
+(no spike gate). No open question.
 
 ## 16. Related
 

@@ -1753,3 +1753,20 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      `mg:service` and not `mg:member`; `from any` then does not admit it; the invariants give `mg:service` only the
      API port of the server nodes. The destination `any` (`to any`) still includes the proxies. The other option: only
      the warning in the review. **Decision (2026-12-14, the owner):** the recommendation.
+
+#### Release 0.47: plan 56 (05, 56)
+
+473. ~~The release of plan 56~~ (05, 56 §14): all five steps (a to e) in one release, or the state, the token check
+     and the proxy first. **Recommendation:** all of plan 56 in 0.47, then a security round at the end: one release
+     with a usable feature. **Decision (2026-12-14, the owner):** the recommendation.
+474. ~~The status of ADR-0085~~ (56): **Recommendation:** Accepted now: questions 460 to 472 are decided, and the plan
+     has a release; a later change of the design needs a new ADR. **Decision (2026-12-14, the owner):** the
+     recommendation.
+475. ~~UDP ports of a Service~~ (56 §9.2): the package `service` of Nebula has only a TCP listener. **Recommendation:**
+     TCP only in 0.47; the agent writes the UDP listener and a pull request text, and the owner sends it upstream.
+     **Decision (2026-12-14, the owner):** TCP only in 0.47, and no pull request now. A UDP port gets the condition
+     `ProtocolNotSupported`; UDP is a later step.
+476. ~~The spike of the user-space stack~~ (56 §9.2, §14): question 464 said "a spike first". **Recommendation:** the
+     spike measures the throughput against the TUN mode, and the agent stops when it has less than half of it.
+     **Decision (2026-12-14, the owner):** no gate for now: step c starts without the spike; a measurement can follow
+     later.
