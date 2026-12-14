@@ -67,22 +67,22 @@ func TestFeatureGate(t *testing.T) {
 		t.Fatalf("version %q %v", version, err)
 	}
 
-	// The operation 99: not reported, thus rejected (by all nodes).
-	wantReject(t, n.apply(n.changeSet(n.owner, ops(unknownOp(99)), nil)),
-		"operation 99 needs a newer Magrathea on the nodes n1 (0.6.0)")
+	// The operation 199: not reported, thus rejected (by all nodes).
+	wantReject(t, n.apply(n.changeSet(n.owner, ops(unknownOp(199)), nil)),
+		"operation 199 needs a newer Magrathea on the nodes n1 (0.6.0)")
 	// A known operation with an unknown field: rejected (an old and a new binary could read it differently).
 	op := &raftv1.Operation{Op: &raftv1.Operation_CreateGroup{CreateGroup: &raftv1.CreateGroup{Name: "x"}}}
 	op.ProtoReflect().SetUnknown(protowire.AppendVarint(protowire.AppendTag(nil, 99, protowire.VarintType), 1))
 	wantReject(t, n.apply(n.changeSet(n.owner, ops(op), nil)), "with unknown fields")
 
-	// Each node reports op/99 (a newer binary): now this binary does not know an enabled operation and stops.
+	// Each node reports op/199 (a newer binary): now this binary does not know an enabled operation and stops.
 	newer := &raftv1.ReportNodeVersion{NodeId: node, BinaryVersion: "0.7.0",
-		Features: append(Features(), "op/99")}
+		Features: append(Features(), "op/199")}
 	slices.Sort(newer.Features)
 	mustApply(t, n.apply(n.report(n.f.node, node, newer)))
 	before := dump(t, n.db)
 	n.index++
-	if _, err := n.m.Apply(ctx, n.index, 1, n.seal(n.changeSet(n.owner, ops(unknownOp(99)), nil))); !errors.Is(err, ErrUnknownCommand) {
+	if _, err := n.m.Apply(ctx, n.index, 1, n.seal(n.changeSet(n.owner, ops(unknownOp(199)), nil))); !errors.Is(err, ErrUnknownCommand) {
 		t.Fatalf("err = %v, want ErrUnknownCommand", err)
 	}
 	if dump(t, n.db) != before {

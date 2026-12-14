@@ -232,6 +232,16 @@ A publication is the place of one Service in Magrathea.
     cluster (risk class medium; the review shows the cluster, the namespace and the Service). Until the approval, the
     Service has the condition `Pending` with the reason `approval`. `UnpublishService` never needs an approval
     (less access).
+- The operator sends the two in the command `K8S_REQUEST` (61): the node that checked its token signs a session for the
+  key of the operator (at most 1 hour); the operator signs each request with the key; the time of a request must be
+  later than the last request of the cluster (no replay). As operations (99, 100), `PublishService` is a proposal of a
+  cluster that a person approves, and `UnpublishService` is also an operation of an owner or admin (technical defaults,
+  decided by the agent).
+- **The reservation** (technical default, decided by the agent): `PublishService` reserves the name and the lowest free
+  address of the device of the publication, as the fixed address of a token (plan 07). The first enrollment of the proxy
+  makes the device with them (§5.4); before it, the publication has no device and its names have no address. A reserved
+  address without a device is free at once after `UnpublishService`. A refusal names the condition of §9.5
+  (`NameConflict`, `NamePending`, …), so that the operator can copy it into the Service.
 - `UnpublishService` revokes the devices of the publication and removes its names. The addresses become free by the
   rule of plan 15 (after the expiry of the certificates).
 - The operator compares its publications with the Services at its start and each 5 minutes. It removes a publication

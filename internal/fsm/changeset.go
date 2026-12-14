@@ -50,6 +50,8 @@ type changeSet struct {
 	breakGlass bool
 	// proposer: the author is a proposer (plan 43 §6), not a user.
 	proposer bool
+	// k8s: the author is the operator of this Kubernetes cluster (plan 56 §6), not a user.
+	k8s string
 }
 
 // applyChangeSet applies an approved change set as one revision (plans/11, plans/16). Version 1 checks:

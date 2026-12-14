@@ -1343,6 +1343,7 @@ var stateMigrations = []Migration{
 			proxy_keys      TEXT NOT NULL CHECK (proxy_keys IN ('memory', 'secret')),
 			created_ms      INTEGER NOT NULL,
 			updated_ms      INTEGER NOT NULL,
+			last_request_ms INTEGER NOT NULL DEFAULT 0,
 			UNIQUE (network_id, name)
 		) STRICT`,
 		`CREATE TABLE k8s_namespaces (
@@ -1359,6 +1360,49 @@ var stateMigrations = []Migration{
 			FOREIGN KEY (cluster_id, namespace) REFERENCES k8s_namespaces (cluster_id, namespace) ON DELETE CASCADE
 		) STRICT, WITHOUT ROWID`,
 		`CREATE INDEX k8s_namespace_groups_group ON k8s_namespace_groups (group_id)`,
+		// The publications (plan 56 §6): a Service, its groups and its names. The proxies are the devices of a
+		// publication: the name and the address are reserved from the publication; the first enrollment of the proxy
+		// makes the device (device_id).
+		`CREATE TABLE k8s_publications (
+			id                  TEXT PRIMARY KEY,
+			cluster_id          TEXT NOT NULL REFERENCES k8s_clusters (id),
+			namespace           TEXT NOT NULL,
+			service             TEXT NOT NULL,
+			service_uid         TEXT NOT NULL,
+			service_account     TEXT NOT NULL,
+			service_account_uid TEXT NOT NULL,
+			ports               TEXT NOT NULL,
+			replicas            INTEGER NOT NULL CHECK (replicas = 1),
+			created_ms          INTEGER NOT NULL,
+			updated_ms          INTEGER NOT NULL,
+			UNIQUE (cluster_id, namespace, service)
+		) STRICT`,
+		`CREATE TABLE k8s_publication_groups (
+			publication_id TEXT NOT NULL REFERENCES k8s_publications (id) ON DELETE CASCADE,
+			group_id       TEXT NOT NULL REFERENCES groups (id),
+			PRIMARY KEY (publication_id, group_id)
+		) STRICT, WITHOUT ROWID`,
+		`CREATE INDEX k8s_publication_groups_group ON k8s_publication_groups (group_id)`,
+		`CREATE TABLE k8s_proxies (
+			publication_id TEXT NOT NULL REFERENCES k8s_publications (id) ON DELETE CASCADE,
+			replica        INTEGER NOT NULL CHECK (replica >= 0),
+			network_id     TEXT NOT NULL REFERENCES networks (id),
+			name           TEXT NOT NULL,
+			host_number    INTEGER NOT NULL CHECK (host_number >= 16),
+			device_id      TEXT UNIQUE REFERENCES devices (id),
+			PRIMARY KEY (publication_id, replica),
+			UNIQUE (network_id, name),
+			UNIQUE (network_id, host_number)
+		) STRICT`,
+		`CREATE TABLE k8s_names (
+			network_id     TEXT NOT NULL REFERENCES networks (id),
+			name           TEXT NOT NULL,
+			publication_id TEXT NOT NULL REFERENCES k8s_publications (id) ON DELETE CASCADE,
+			kind           TEXT NOT NULL CHECK (kind IN ('template', 'short', 'zone')),
+			approved       INTEGER NOT NULL CHECK (approved IN (0, 1)),
+			PRIMARY KEY (network_id, name)
+		) STRICT, WITHOUT ROWID`,
+		`CREATE INDEX k8s_names_publication ON k8s_names (publication_id)`,
 	)},
 }
 

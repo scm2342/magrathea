@@ -84,6 +84,7 @@ enum CommandType {
   COMMAND_TYPE_RECORD_CREDENTIAL_KEY = 58; // release 0.38 (ADR-0078, S-157): the public credential key in the state
   COMMAND_TYPE_RECORD_GRANT = 59; // release 0.40 (plan 47 §6.1): the acceptance of a device grant, signed by the device
   COMMAND_TYPE_BACKUP_KEY_CHALLENGE = 60; // release 0.40 (plan 47 §7.4): a code encrypted to a backup recipient
+  COMMAND_TYPE_K8S_REQUEST = 61; // release 0.47 (plan 56 §6): a publication of the operator of a Kubernetes cluster
 }
 
 // A change set (plans/11, plans/16). Signed by the author (purpose "change-set").
@@ -274,6 +275,10 @@ message Operation {
     // Release 0.47 (plan 56, ADR-0085): Kubernetes Services in the overlay.
     PutK8sCluster put_k8s_cluster = 97; // critical: a new principal that makes devices without a person (plan 56 §4)
     RemoveK8sCluster remove_k8s_cluster = 98; // high: it revokes all devices of the cluster and removes its names
+    // A change set with PublishService is a proposal of a cluster (medium); the operator applies a publication inside
+    // the scope of its cluster with K8S_REQUEST (plan 56 §6).
+    PublishService publish_service = 99;
+    UnpublishService unpublish_service = 100; // high, as the revocation of a device; also an owner or admin
   }
 }
 
@@ -930,6 +935,54 @@ message PutK8sCluster {
 
 message RemoveK8sCluster {
   string cluster_id = 1;
+}
+
+// K8sPort is a port of a Service.
+message K8sPort {
+  string protocol = 1; // tcp or udp
+  uint32 port = 2; // 1 to 65535
+}
+
+// PublishService makes or changes the publication of a Service (plan 56 §6). The state machine makes its names
+// (§7) and reserves the name and the address of its device (§5.4); the first enrollment of the proxy makes the device.
+message PublishService {
+  string id = 1; // k8p_<ULID>; a change of a publication has its ID
+  string cluster_id = 2;
+  string namespace = 3; // the namespace of the Service
+  string service = 4; // the name of the Service
+  string service_uid = 5; // a change of the publication has the same UID
+  string service_account = 6; // the ServiceAccount of the proxy, in the proxy namespace of the cluster
+  string service_account_uid = 7;
+  repeated K8sPort ports = 8; // sorted by protocol and port, without a duplicate
+  repeated string groups = 9; // the names of the groups of the annotation magrathea.io/groups, sorted
+  string short_name = 10; // the annotation magrathea.io/hostname: a DNS label below the cluster label
+  string zone_name = 11; // the annotation magrathea.io/zone-name: a DNS label directly in the zone
+}
+
+message UnpublishService {
+  string publication_id = 1;
+}
+
+// K8sRequest is a change of the operator of a Kubernetes cluster (plan 56 §5.3, §6), signed by the key of its
+// session (purpose "k8s-request").
+message K8sRequest {
+  uint32 version = 1; // 1
+  string network_id = 2;
+  string cluster_id = 3;
+  // The clock of the operator: later than the last request of the cluster (no replay), at most 5 minutes after the
+  // time of the leader.
+  int64 time_ms = 4;
+  oneof change {
+    PublishService publish = 5;
+    UnpublishService unpublish = 6;
+  }
+}
+
+// K8sRequestCommand is the payload of K8S_REQUEST. The envelope is signed by the node that received the request.
+message K8sRequestCommand {
+  magrathea.sign.v1.Signed session = 1; // a K8sSession of a node
+  magrathea.sign.v1.Signed request = 2; // a K8sRequest, signed by the key of the session
+  int64 time_ms = 3; // set by the leader
 }
 
 // BackupKeyChallenge (the payload of BACKUP_KEY_CHALLENGE, plan 47 §7.4): the leader made a random code and encrypted

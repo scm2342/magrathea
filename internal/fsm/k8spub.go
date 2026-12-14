@@ -1,0 +1,629 @@
+package fsm
+
+// The publications of Kubernetes Services (release 0.47, plan 56 §6, §7): the operator of a cluster publishes a
+// Service inside the scope of its cluster (K8S_REQUEST, signed with the key of its node-signed session); the state
+// machine makes the names of the Service and reserves the name and the address of its proxy device. The first
+// enrollment of the proxy makes the device (plan 56 §5.4).
+
+import (
+	"cmp"
+	"context"
+	"database/sql"
+	"errors"
+	"slices"
+	"strconv"
+	"strings"
+
+	"google.golang.org/protobuf/proto"
+
+	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"github.com/scm2342/magrathea/internal/ids"
+	"github.com/scm2342/magrathea/internal/sign"
+)
+
+// The limits of a publication and of a session of an operator.
+const (
+	maxK8sPorts      = 64
+	maxK8sUID        = 128
+	maxK8sSessionMs  = 3600_000 // plan 56 §5.3: a session of 1 hour
+	k8sRequestFuture = 5 * 60 * 1000
+)
+
+// The conditions of a Service that a refusal names (plan 56 §9.5): the operator copies them into the Service.
+const (
+	condNameTooLong      = "NameTooLong"
+	condNameConflict     = "NameConflict"
+	condNameNotPermitted = "NameNotPermitted"
+	condNamePending      = "NamePending"
+	condGroupNotPerm     = "GroupNotPermitted"
+	condPending          = "Pending"
+)
+
+// k8sScope is a cluster object with its scope.
+type k8sScope struct {
+	id, name, profile, template, publish, proxyNamespace string
+	zoneNames                                            []string
+	maxServices                                          int
+	namespaces                                           map[string]k8sNSScope
+}
+
+type k8sNSScope struct {
+	groups     map[string]string // name: ID
+	shortNames []string
+}
+
+// entry returns the scope of the namespace: its own entry, else the entry "*".
+func (k *k8sScope) entry(ns string) (k8sNSScope, bool) {
+	if e, ok := k.namespaces[ns]; ok {
+		return e, true
+	}
+	e, ok := k.namespaces[k8sAnyNSEntry]
+	return e, ok
+}
+
+func loadK8sScope(ctx context.Context, q querier, networkID, id string) (*k8sScope, error) {
+	k := &k8sScope{id: id, namespaces: map[string]k8sNSScope{}}
+	var zone string
+	err := q.QueryRowContext(ctx, `SELECT name, profile_id, name_template, publish, proxy_namespace, zone_names,
+		max_services FROM k8s_clusters WHERE id = ? AND network_id = ?`, id, networkID).Scan(&k.name, &k.profile,
+		&k.template, &k.publish, &k.proxyNamespace, &zone, &k.maxServices)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	k.zoneNames = splitList(zone)
+	rows, err := q.QueryContext(ctx, `SELECT n.namespace, n.short_names, coalesce(g.name, ''), coalesce(g.id, '')
+		FROM k8s_namespaces n LEFT JOIN k8s_namespace_groups ng ON ng.cluster_id = n.cluster_id AND ng.namespace = n.namespace
+		LEFT JOIN groups g ON g.id = ng.group_id WHERE n.cluster_id = ?`, id)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var ns, short, gname, gid string
+		if err := rows.Scan(&ns, &short, &gname, &gid); err != nil {
+			return nil, err
+		}
+		e, ok := k.namespaces[ns]
+		if !ok {
+			e = k8sNSScope{groups: map[string]string{}, shortNames: splitList(short)}
+			k.namespaces[ns] = e
+		}
+		if gid != "" {
+			e.groups[gname] = gid
+		}
+	}
+	return k, rows.Err()
+}
+
+// templateName is the service name of the template below the cluster label (plan 56 §7.1), relative to the zone.
+func (k *k8sScope) templateName(ns, svc string) string {
+	return strings.NewReplacer("{svc}", svc, "{ns}", ns).Replace(k.template) + "." + k.name
+}
+
+// proxyName is the name of the device of a publication: <svc>.<ns>.<cluster> (plan 56 §7.1).
+func (k *k8sScope) proxyName(ns, svc string) string { return svc + "." + ns + "." + k.name }
+
+// k8sName is a name of a publication.
+type k8sName struct {
+	name, kind string
+	approved   bool
+}
+
+// checkPorts checks the ports of a Service: tcp or udp, 1 to 65535, sorted, without a duplicate.
+func checkPorts(list []*raftv1.K8SPort) error {
+	if len(list) == 0 || len(list) > maxK8sPorts {
+		return reject("PublishService: 1 to %d ports", maxK8sPorts)
+	}
+	for i, p := range list {
+		if p.GetProtocol() != "tcp" && p.GetProtocol() != "udp" || p.GetPort() < 1 || p.GetPort() > 65535 {
+			return reject("PublishService: the port %s/%d (tcp or udp, 1 to 65535)", p.GetProtocol(), p.GetPort())
+		}
+		if i > 0 && cmp.Or(cmp.Compare(list[i-1].GetProtocol(), p.GetProtocol()), cmp.Compare(list[i-1].GetPort(), p.GetPort())) >= 0 {
+			return reject("PublishService: the ports must be sorted, without a duplicate")
+		}
+	}
+	return nil
+}
+
+func portsText(list []*raftv1.K8SPort) string {
+	var out []string
+	for _, p := range list {
+		out = append(out, p.GetProtocol()+"/"+strconv.Itoa(int(p.GetPort())))
+	}
+	return strings.Join(out, ",")
+}
+
+func validUID(s string) bool {
+	return s != "" && len(s) <= maxK8sUID && !strings.ContainsFunc(s, isControl)
+}
+
+// publishService applies a publication of the cluster of the author (c.k8s), or of a proposal of the cluster that a
+// person approved (c.k8s empty, approved). Outside the scope of the cluster it refuses, with the condition of plan 56
+// §9.5 in the reason. Only a person approves a name directly in the zone that is not in zone_names, and each
+// publication of a cluster with publish approval (plan 56 §6, §7.3).
+func (c *changeSet) publishService(ctx context.Context, o *raftv1.PublishService, approved bool) error {
+	if c.k8s == "" && !approved {
+		return reject("PublishService: only the operator of the cluster or its approved proposal publishes a Service")
+	}
+	if c.k8s != "" && c.k8s != o.GetClusterId() {
+		return reject("PublishService: the publication is for another cluster")
+	}
+	k, err := loadK8sScope(ctx, c.tx, c.net.id, o.GetClusterId())
+	if err != nil {
+		return err
+	}
+	if k == nil {
+		return reject("PublishService: no cluster %q", o.GetClusterId())
+	}
+	ns, svc := o.GetNamespace(), o.GetService()
+	switch {
+	case !ids.Valid(ids.Publication, o.GetId()):
+		return reject("PublishService: publication ID %q", o.GetId())
+	case !validName(ns) || !validName(svc) || !validName(o.GetServiceAccount()):
+		return reject("PublishService: the namespace, the Service and the ServiceAccount must be DNS labels")
+	case !validUID(o.GetServiceUid()) || !validUID(o.GetServiceAccountUid()):
+		return reject("PublishService: the UIDs must not be empty, longer than %d bytes or have control characters", maxK8sUID)
+	case k.publish == "approval" && !approved:
+		return reject("PublishService: %s: each publication of the cluster %s needs an approval", condPending, k.name)
+	}
+	if err := checkPorts(o.GetPorts()); err != nil {
+		return err
+	}
+	scope, ok := k.entry(ns)
+	if !ok {
+		return reject("PublishService: the namespace %s is not in the scope of the cluster %s", ns, k.name)
+	}
+	if len(o.GetGroups()) > maxK8sPatterns || !sortedUnique(o.GetGroups()) {
+		return reject("PublishService: the groups must be sorted, without a duplicate, at most %d", maxK8sPatterns)
+	}
+	var groups []string
+	for _, g := range o.GetGroups() {
+		id, ok := scope.groups[g]
+		if !ok {
+			return reject("PublishService: %s: the group %s is not in the scope of the namespace %s", condGroupNotPerm, g, ns)
+		}
+		groups = append(groups, id)
+	}
+	// The existing publication of the Service, and the limit of the cluster.
+	var oldID, oldUID string
+	err = c.tx.QueryRowContext(ctx, `SELECT id, service_uid FROM k8s_publications WHERE cluster_id = ? AND namespace = ?
+		AND service = ?`, k.id, ns, svc).Scan(&oldID, &oldUID)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		if taken, err := c.exists(ctx, `SELECT 1 FROM k8s_publications WHERE id = ?`, o.GetId()); err != nil {
+			return err
+		} else if taken {
+			return reject("PublishService: the publication %s is for another Service", o.GetId())
+		}
+		var n int
+		if err := c.tx.QueryRowContext(ctx, `SELECT count(*) FROM k8s_publications WHERE cluster_id = ?`, k.id).Scan(&n); err != nil {
+			return err
+		}
+		if n >= k.maxServices {
+			return reject("PublishService: the cluster %s has its maximum of %d Services", k.name, k.maxServices)
+		}
+	case err != nil:
+		return err
+	case oldID != o.GetId():
+		return reject("PublishService: the Service %s/%s has the publication %s", ns, svc, oldID)
+	case oldUID != o.GetServiceUid():
+		return reject("PublishService: the Service %s/%s has another UID: unpublish it first", ns, svc)
+	}
+	names, err := c.k8sNames(ctx, k, scope, o, approved)
+	if err != nil {
+		return err
+	}
+	if oldID == "" {
+		if err := c.exec(ctx, `INSERT INTO k8s_publications (id, cluster_id, namespace, service, service_uid,
+			service_account, service_account_uid, ports, replicas, created_ms, updated_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?,
+			1, ?, ?)`, o.GetId(), k.id, ns, svc, o.GetServiceUid(), o.GetServiceAccount(), o.GetServiceAccountUid(),
+			portsText(o.GetPorts()), c.now, c.now); err != nil {
+			return err
+		}
+		if err := c.reserveProxy(ctx, k, o.GetId(), k.proxyName(ns, svc)); err != nil {
+			return err
+		}
+	} else if err := c.exec(ctx, `UPDATE k8s_publications SET service_account = ?, service_account_uid = ?, ports = ?,
+		updated_ms = ? WHERE id = ?`, o.GetServiceAccount(), o.GetServiceAccountUid(), portsText(o.GetPorts()), c.now,
+		o.GetId()); err != nil {
+		return err
+	}
+	if err := c.setPublicationGroups(ctx, o.GetId(), groups); err != nil {
+		return err
+	}
+	if err := c.exec(ctx, `DELETE FROM k8s_names WHERE publication_id = ?`, o.GetId()); err != nil {
+		return err
+	}
+	for _, n := range names {
+		if err := c.exec(ctx, `INSERT INTO k8s_names VALUES (?, ?, ?, ?, ?)`, c.net.id, n.name, o.GetId(), n.kind,
+			n.approved); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// k8sNames returns the names of a publication (plan 56 §7): the name of the template, the short name and the name
+// directly in the zone. A name that is not free is refused (no name hides another).
+func (c *changeSet) k8sNames(ctx context.Context, k *k8sScope, scope k8sNSScope, o *raftv1.PublishService,
+	approved bool) ([]k8sName, error) {
+	ns, svc := o.GetNamespace(), o.GetService()
+	tmpl := k.templateName(ns, svc)
+	if !validZone(tmpl) {
+		return nil, reject("PublishService: %s: the name %s has a label of more than 63 characters", condNameTooLong, tmpl)
+	}
+	names := []k8sName{{name: tmpl, kind: "template"}}
+	if s := o.GetShortName(); s != "" {
+		switch {
+		case !validName(s):
+			return nil, reject("PublishService: the short name %q is not a DNS label", s)
+		case !matchAny(scope.shortNames, s):
+			return nil, reject("PublishService: %s: the short name %s is not in the scope of the namespace %s",
+				condNameNotPermitted, s, ns)
+		}
+		if full := s + "." + k.name; full != tmpl {
+			names = append(names, k8sName{name: full, kind: "short"})
+		}
+	}
+	if z := o.GetZoneName(); z != "" {
+		switch {
+		case !validName(z):
+			return nil, reject("PublishService: the zone name %q is not a DNS label", z)
+		case !matchAny(k.zoneNames, z) && !approved:
+			return nil, reject("PublishService: %s: the name %s directly in the zone needs an approval", condNamePending, z)
+		}
+		if err := k8sZoneNameFree(ctx, c.tx, c.net.id, z); err != nil {
+			return nil, err
+		}
+		names = append(names, k8sName{name: z, kind: "zone", approved: approved})
+	}
+	for _, n := range names {
+		var other string
+		err := c.tx.QueryRowContext(ctx, `SELECT p.namespace || '/' || p.service FROM k8s_names n
+			JOIN k8s_publications p ON p.id = n.publication_id WHERE n.network_id = ? AND n.name = ?
+			AND n.publication_id <> ?`, c.net.id, n.name, o.GetId()).Scan(&other)
+		switch {
+		case err == nil:
+			return nil, reject("PublishService: %s: the name %s is the name of the Service %s", condNameConflict, n.name, other)
+		case !errors.Is(err, sql.ErrNoRows):
+			return nil, err
+		}
+	}
+	return names, nil
+}
+
+// k8sZoneNameFree refuses a name directly in the zone that a device, a node, a record, a login or a cluster label has.
+func k8sZoneNameFree(ctx context.Context, q querier, networkID, name string) error {
+	for _, x := range []struct{ what, query string }{
+		{"a device", `SELECT 1 FROM devices WHERE network_id = ?1 AND name = ?2 AND state <> 'revoked'`},
+		{"a server node", `SELECT 1 FROM nodes WHERE network_id = ?1 AND name = ?2 AND state = 'active'`},
+		{"a DNS record", `SELECT 1 FROM dns_records WHERE network_id = ?1 AND name = ?2`},
+		{"a user", `SELECT 1 FROM users WHERE network_id = ?1 AND (login = ?2 OR removed_login = ?2)`},
+		{"a Kubernetes cluster", qK8sLabel},
+	} {
+		var one int
+		err := q.QueryRowContext(ctx, x.query, networkID, name).Scan(&one)
+		switch {
+		case err == nil:
+			return reject("PublishService: %s: the name %s is the name of %s", condNameConflict, name, x.what)
+		case !errors.Is(err, sql.ErrNoRows):
+			return err
+		}
+	}
+	return nil
+}
+
+// qK8sZoneName: a publication has the name directly in the zone.
+const qK8sZoneName = `SELECT 1 FROM k8s_names WHERE network_id = ? AND name = ? AND kind = 'zone'`
+
+// reserveProxy reserves the name and the lowest free address of the device of a new publication (replica 0).
+func (c *changeSet) reserveProxy(ctx context.Context, k *k8sScope, pub, name string) error {
+	if !validZone(name) {
+		return reject("PublishService: %s: the device name %s has a label of more than 63 characters", condNameTooLong, name)
+	}
+	hosts, err := freeHosts(ctx, c.tx, c.net.id, c.now, 1, "")
+	if err != nil {
+		return err
+	}
+	if len(hosts) == 0 {
+		return ErrPoolFull
+	}
+	return c.exec(ctx, `INSERT INTO k8s_proxies (publication_id, replica, network_id, name, host_number) VALUES (?, 0, ?,
+		?, ?)`, pub, c.net.id, name, hosts[0])
+}
+
+// setPublicationGroups replaces the groups of a publication and of its devices.
+func (c *changeSet) setPublicationGroups(ctx context.Context, pub string, groups []string) error {
+	if err := c.exec(ctx, `DELETE FROM k8s_publication_groups WHERE publication_id = ?`, pub); err != nil {
+		return err
+	}
+	for _, g := range groups {
+		if err := c.exec(ctx, `INSERT INTO k8s_publication_groups VALUES (?, ?)`, pub, g); err != nil {
+			return err
+		}
+	}
+	return syncProxyGroups(ctx, c.tx, pub)
+}
+
+// syncProxyGroups gives the devices of a publication the groups of the publication.
+func syncProxyGroups(ctx context.Context, tx *sql.Tx, pub string) error {
+	if _, err := tx.ExecContext(ctx, `DELETE FROM device_groups WHERE device_id IN (SELECT device_id FROM k8s_proxies
+		WHERE publication_id = ? AND device_id IS NOT NULL)`, pub); err != nil {
+		return err
+	}
+	_, err := tx.ExecContext(ctx, `INSERT INTO device_groups (device_id, group_id) SELECT x.device_id, g.group_id
+		FROM k8s_proxies x JOIN k8s_publication_groups g ON g.publication_id = x.publication_id
+		WHERE x.publication_id = ? AND x.device_id IS NOT NULL`, pub)
+	return err
+}
+
+// unpublish revokes the devices of a publication and removes it with its names (plan 56 §6). The addresses of the
+// devices become free after their last certificate (plan 15); a reserved address without a device is free at once.
+func (c *changeSet) unpublish(ctx context.Context, pub string) error {
+	devices, err := column(ctx, c.tx, `SELECT device_id FROM k8s_proxies WHERE publication_id = ? AND device_id IS NOT NULL
+		ORDER BY device_id`, pub)
+	if err != nil {
+		return err
+	}
+	for _, d := range devices {
+		if err := revokeDeviceRows(ctx, c.tx, d, c.now); err != nil {
+			return err
+		}
+	}
+	return c.exec(ctx, `DELETE FROM k8s_publications WHERE id = ?`, pub)
+}
+
+// unpublishService is operation 100 (high) of an owner or admin, or a request of the operator of the cluster.
+func (c *changeSet) unpublishService(ctx context.Context, o *raftv1.UnpublishService) error {
+	var cluster string
+	err := c.tx.QueryRowContext(ctx, `SELECT p.cluster_id FROM k8s_publications p JOIN k8s_clusters k ON k.id = p.cluster_id
+		WHERE p.id = ? AND k.network_id = ?`, o.GetPublicationId(), c.net.id).Scan(&cluster)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return reject("UnpublishService: no publication %q", o.GetPublicationId())
+	case err != nil:
+		return err
+	}
+	if c.k8s != "" {
+		if c.k8s != cluster {
+			return reject("UnpublishService: the publication is of another cluster")
+		}
+	} else if err := c.require(rolesAdmin, "UnpublishService"); err != nil {
+		return err
+	}
+	return c.unpublish(ctx, o.GetPublicationId())
+}
+
+// applyK8sRequest applies a request of the operator of a cluster (K8S_REQUEST, plan 56 §5.3, §6): the node that
+// received it signs the envelope; the session of a node binds the key of the operator to the cluster.
+func applyK8sRequest(ctx context.Context, a *apply) error {
+	net, err := loadNetwork(ctx, a)
+	if err != nil {
+		return err
+	}
+	if err := verifyNodeSigner(ctx, a, net.id); err != nil {
+		return err
+	}
+	p := &raftv1.K8SRequestCommand{}
+	if err := proto.Unmarshal(a.env.GetPayload(), p); err != nil {
+		return reject("malformed K8sRequestCommand")
+	}
+	now := p.GetTimeMs()
+	if now <= 0 {
+		return reject("K8S_REQUEST: time_ms not set")
+	}
+	if err := a.fresh(now); err != nil {
+		return err
+	}
+	if err := a.notAhead(now); err != nil {
+		return err
+	}
+	sess, err := verifyK8sSession(ctx, a, net.id, p.GetSession(), now)
+	if err != nil {
+		return err
+	}
+	if err := sign.VerifyAll(sign.PurposeK8sRequest, p.GetRequest(), sign.PublicKey{Algorithm: signv1.Algorithm_ALGORITHM_ED25519,
+		Key: sess.GetPublicKey()}); err != nil {
+		return reject("K8S_REQUEST: the signature of the request: %v", err)
+	}
+	r := &raftv1.K8SRequest{}
+	if err := proto.Unmarshal(p.GetRequest().GetBody(), r); err != nil {
+		return reject("K8S_REQUEST: malformed request")
+	}
+	var last int64
+	if err := a.tx.QueryRowContext(ctx, `SELECT last_request_ms FROM k8s_clusters WHERE id = ?`, sess.GetClusterId()).
+		Scan(&last); err != nil {
+		return err
+	}
+	switch {
+	case r.GetVersion() != 1:
+		return reject("K8S_REQUEST: request version %d", r.GetVersion())
+	case r.GetNetworkId() != net.id || r.GetClusterId() != sess.GetClusterId():
+		return reject("K8S_REQUEST: the request is for another network or cluster than its session")
+	case r.GetTimeMs() <= last:
+		return reject("K8S_REQUEST: the request is not later than the last request of the cluster (a replay)")
+	case r.GetTimeMs() > now+k8sRequestFuture:
+		return reject("K8S_REQUEST: the time of the request is more than 5 minutes after the time of the leader")
+	}
+	if _, err := a.tx.ExecContext(ctx, `UPDATE k8s_clusters SET last_request_ms = ? WHERE id = ?`, r.GetTimeMs(),
+		sess.GetClusterId()); err != nil {
+		return err
+	}
+	c := &changeSet{apply: a, net: net, now: now, k8s: sess.GetClusterId()}
+	switch ch := r.GetChange().(type) {
+	case *raftv1.K8SRequest_Publish:
+		if ch.Publish.GetClusterId() != sess.GetClusterId() {
+			return reject("PublishService: the publication is for another cluster")
+		}
+		err = c.publishService(ctx, ch.Publish, false)
+	case *raftv1.K8SRequest_Unpublish:
+		err = c.unpublishService(ctx, ch.Unpublish)
+	default:
+		return reject("K8S_REQUEST: no change")
+	}
+	if err != nil {
+		return err
+	}
+	return checkK8s(ctx, a, net.id)
+}
+
+// verifyK8sSession checks a session of an operator: signed by an active node (purpose k8s-session), for the network
+// and a cluster of it, at most 1 hour, not expired at now.
+func verifyK8sSession(ctx context.Context, a *apply, networkID string, s *signv1.Signed, now int64) (*signv1.K8SSession, error) {
+	sess := &signv1.K8SSession{}
+	if err := proto.Unmarshal(s.GetBody(), sess); err != nil {
+		return nil, reject("malformed K8sSession")
+	}
+	var key []byte
+	err := a.tx.QueryRowContext(ctx, `SELECT api_pubkey FROM nodes WHERE id = ? AND network_id = ? AND state = 'active'`,
+		sess.GetIssuerNodeId(), networkID).Scan(&key)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return nil, reject("K8S_REQUEST: a session of an unknown node")
+	case err != nil:
+		return nil, err
+	}
+	if err := sign.VerifyAll(sign.PurposeK8sSession, s, sign.PublicKey{Algorithm: signv1.Algorithm_ALGORITHM_ED25519,
+		Key: key}); err != nil {
+		return nil, reject("K8S_REQUEST: the signature of the session: %v", err)
+	}
+	switch {
+	case sess.GetVersion() != 1:
+		return nil, reject("K8S_REQUEST: session version %d", sess.GetVersion())
+	case sess.GetNetworkId() != networkID:
+		return nil, reject("K8S_REQUEST: the session is for another network")
+	case len(sess.GetPublicKey()) != 32:
+		return nil, reject("K8S_REQUEST: the key of the session is not an Ed25519 key")
+	case sess.GetExpiresMs() <= now || sess.GetExpiresMs()-sess.GetIssuedMs() > maxK8sSessionMs:
+		return nil, reject("K8S_REQUEST: the session is expired or longer than 1 hour")
+	}
+	if k, err := loadK8sCluster(ctx, a.tx, networkID, sess.GetClusterId()); err != nil {
+		return nil, err
+	} else if k == nil {
+		return nil, reject("K8S_REQUEST: the session is for no cluster of the network")
+	}
+	return sess, nil
+}
+
+// shrinkK8sScope removes what is outside the scope of the cluster after a PutK8sCluster (plan 56 §4): the
+// publications of a namespace without an entry, the groups, the short names and the zone names (without an
+// approval) that the scope does not permit. Another template renames the names of the template.
+func (c *changeSet) shrinkK8sScope(ctx context.Context, id string) error {
+	k, err := loadK8sScope(ctx, c.tx, c.net.id, id)
+	if err != nil {
+		return err
+	}
+	type pub struct{ id, ns, svc string }
+	var pubs []pub
+	rows, err := c.tx.QueryContext(ctx, `SELECT id, namespace, service FROM k8s_publications WHERE cluster_id = ? ORDER BY id`, id)
+	if err != nil {
+		return err
+	}
+	for rows.Next() {
+		var p pub
+		if err := rows.Scan(&p.id, &p.ns, &p.svc); err != nil {
+			rows.Close()
+			return err
+		}
+		pubs = append(pubs, p)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	if len(pubs) > k.maxServices {
+		return reject("PutK8sCluster: the cluster has %d publications, more than max_services %d", len(pubs), k.maxServices)
+	}
+	for _, p := range pubs {
+		scope, ok := k.entry(p.ns)
+		if !ok {
+			if err := c.unpublish(ctx, p.id); err != nil {
+				return err
+			}
+			continue
+		}
+		var keep []string
+		for _, g := range scope.groups {
+			keep = append(keep, g)
+		}
+		have, err := column(ctx, c.tx, `SELECT group_id FROM k8s_publication_groups WHERE publication_id = ? ORDER BY group_id`, p.id)
+		if err != nil {
+			return err
+		}
+		var groups []string
+		for _, g := range have {
+			if slices.Contains(keep, g) {
+				groups = append(groups, g)
+			}
+		}
+		if len(groups) != len(have) {
+			if err := c.setPublicationGroups(ctx, p.id, groups); err != nil {
+				return err
+			}
+		}
+		if err := c.shrinkNames(ctx, k, scope, p.id, p.ns, p.svc); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// shrinkNames removes the names of a publication outside the scope, and renames the name of the template.
+func (c *changeSet) shrinkNames(ctx context.Context, k *k8sScope, scope k8sNSScope, pub, ns, svc string) error {
+	rows, err := c.tx.QueryContext(ctx, `SELECT name, kind, approved FROM k8s_names WHERE publication_id = ? ORDER BY name`, pub)
+	if err != nil {
+		return err
+	}
+	var names []k8sName
+	for rows.Next() {
+		var n k8sName
+		if err := rows.Scan(&n.name, &n.kind, &n.approved); err != nil {
+			rows.Close()
+			return err
+		}
+		names = append(names, n)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for _, n := range names {
+		drop := false
+		switch n.kind {
+		case "template":
+			tmpl := k.templateName(ns, svc)
+			if tmpl == n.name {
+				continue
+			}
+			if !validZone(tmpl) {
+				return reject("PutK8sCluster: %s: the name %s of the template has a label of more than 63 characters",
+					condNameTooLong, tmpl)
+			}
+			if taken, err := c.exists(ctx, `SELECT 1 FROM k8s_names WHERE network_id = ? AND name = ?`, c.net.id, tmpl); err != nil {
+				return err
+			} else if taken {
+				return reject("PutK8sCluster: %s: the new name %s of the template is the name of another Service",
+					condNameConflict, tmpl)
+			}
+			if err := c.exec(ctx, `UPDATE k8s_names SET name = ? WHERE network_id = ? AND name = ?`, tmpl, c.net.id,
+				n.name); err != nil {
+				return err
+			}
+			continue
+		case "short":
+			drop = !matchAny(scope.shortNames, strings.TrimSuffix(n.name, "."+k.name))
+		case "zone":
+			drop = !n.approved && !matchAny(k.zoneNames, n.name)
+		}
+		if drop {
+			if err := c.exec(ctx, `DELETE FROM k8s_names WHERE network_id = ? AND name = ?`, c.net.id, n.name); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
+}

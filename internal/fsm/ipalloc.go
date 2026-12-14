@@ -127,8 +127,9 @@ func findFreeHosts(ctx context.Context, q Querier, networkID string, nowMs int64
 	rows, err := q.QueryContext(ctx, `SELECT host_number FROM ip_allocations WHERE network_id = ? AND host_number >= ?
 		AND (device_id IS NOT NULL OR node_id IS NOT NULL OR reuse_after_ms > ?)
 		UNION SELECT host_number FROM ip_leases WHERE network_id = ? AND node_id != ?
-		UNION SELECT host_number FROM tokens WHERE network_id = ? AND host_number IS NOT NULL`+validToken,
-		networkID, FirstDeviceHost, nowMs, networkID, owner, networkID, nowMs)
+		UNION SELECT host_number FROM tokens WHERE network_id = ? AND host_number IS NOT NULL`+validToken+`
+		UNION SELECT host_number FROM k8s_proxies WHERE network_id = ?`,
+		networkID, FirstDeviceHost, nowMs, networkID, owner, networkID, nowMs, networkID)
 	if err != nil {
 		return nil, err
 	}
@@ -322,6 +323,14 @@ func hostFree(ctx context.Context, q Querier, networkID string, h uint32, nowMs 
 	case !errors.Is(err, sql.ErrNoRows):
 		return "", err
 	}
+	var proxy string // plan 56 §5.4: the address of the device of a publication (the table is empty before its gate)
+	switch err := q.QueryRowContext(ctx, `SELECT name FROM k8s_proxies WHERE network_id = ? AND host_number = ?`,
+		networkID, h).Scan(&proxy); {
+	case err == nil:
+		return "reserved by the Kubernetes Service " + proxy, nil
+	case !errors.Is(err, sql.ErrNoRows):
+		return "", err
+	}
 	return "", nil
 }
 
@@ -431,8 +440,9 @@ func LeaseLimit(ctx context.Context, q Querier, networkID, nodeID string, want i
 		SELECT host_number FROM ip_allocations WHERE network_id = ? AND host_number >= ?
 			AND (device_id IS NOT NULL OR node_id IS NOT NULL OR reuse_after_ms > ?)
 		UNION SELECT host_number FROM ip_leases WHERE network_id = ? AND node_id != ?
-		UNION SELECT host_number FROM tokens WHERE network_id = ? AND host_number IS NOT NULL`+validToken+`)`,
-		networkID, FirstDeviceHost, nowMs, networkID, nodeID, networkID, nowMs).Scan(&taken); err != nil {
+		UNION SELECT host_number FROM tokens WHERE network_id = ? AND host_number IS NOT NULL`+validToken+`
+		UNION SELECT host_number FROM k8s_proxies WHERE network_id = ?)`,
+		networkID, FirstDeviceHost, nowMs, networkID, nodeID, networkID, nowMs, networkID).Scan(&taken); err != nil {
 		return 0, err
 	}
 	limit := max((hosts-taken)/8, 1)

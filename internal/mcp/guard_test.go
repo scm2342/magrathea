@@ -102,7 +102,7 @@ var mcpProposable = []string{
 	"confirm_oidc_device", "set_path_reports", "set_network_idle", "set_idle_limit", "confirm_device",
 	"put_document", "set_document_required", "retire_document", "enforce_document", "set_oidc_local_credentials",
 	"remove_local_credentials", "revoke_proposer", "set_managed_scopes", "set_group_description",
-	"put_k8s_cluster", "remove_k8s_cluster", // release 0.47 (plan 56 §4): as an IdP, a proposal that a person approves
+	"put_k8s_cluster", "remove_k8s_cluster", "unpublish_service", // release 0.47 (plan 56 §4): as an IdP, a proposal that a person approves
 }
 
 // TestS287EachOperationClassified (SR-2026-12-13): each operation type of the state machine is either refused by the

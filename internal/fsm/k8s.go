@@ -50,6 +50,29 @@ func validPattern(p string) bool {
 	return true
 }
 
+// matchPattern reports whether the name matches the pattern ('*': each number of characters).
+func matchPattern(p, name string) bool {
+	head, rest, star := strings.Cut(p, "*")
+	if !star {
+		return p == name
+	}
+	if !strings.HasPrefix(name, head) {
+		return false
+	}
+	name = name[len(head):]
+	for i := 0; i <= len(name); i++ {
+		if matchPattern(rest, name[i:]) {
+			return true
+		}
+	}
+	return false
+}
+
+// matchAny reports whether a pattern of the list matches the name.
+func matchAny(list []string, name string) bool {
+	return slices.ContainsFunc(list, func(p string) bool { return matchPattern(p, name) })
+}
+
 // sortedUnique reports whether the list is sorted and has no duplicate.
 func sortedUnique(list []string) bool {
 	return slices.IsSorted(list) && len(slices.Compact(slices.Clone(list))) == len(list)
@@ -66,19 +89,27 @@ func splitList(s string) []string {
 // qK8sLabel: a Kubernetes cluster of the network has the name (the cluster label).
 const qK8sLabel = `SELECT 1 FROM k8s_clusters WHERE network_id = ? AND name = ?`
 
-// k8sLabelFree refuses a name that is the label of a Kubernetes cluster (plan 56 §4): the logins of users, the
+// k8sLabelFree refuses a name that is the label of a Kubernetes cluster (plan 56 §4) or the name of a Service directly
+// in the zone (§7.3): the logins of users, the
 // names of devices and of nodes, and the label directly below the zone of an admin record. The table is empty before the
 // gate of PutK8sCluster opens, so an older node has the same result.
 func k8sLabelFree(ctx context.Context, q querier, networkID, what, name string) error {
 	var one int
 	err := q.QueryRowContext(ctx, qK8sLabel, networkID, name).Scan(&one)
 	switch {
-	case errors.Is(err, sql.ErrNoRows):
-		return nil
-	case err != nil:
+	case err == nil:
+		return reject("%s %q is the label of a Kubernetes cluster", what, name)
+	case !errors.Is(err, sql.ErrNoRows):
 		return err
 	}
-	return reject("%s %q is the label of a Kubernetes cluster", what, name)
+	err = q.QueryRowContext(ctx, qK8sZoneName, networkID, name).Scan(&one)
+	switch {
+	case err == nil:
+		return reject("%s %q is the name of a Kubernetes Service", what, name)
+	case !errors.Is(err, sql.ErrNoRows):
+		return err
+	}
+	return nil
 }
 
 // qK8sGroups are the groups of the clusters of a network: the groups of their profiles and of their namespaces.
@@ -228,7 +259,7 @@ func (c *changeSet) putK8sCluster(ctx context.Context, o *raftv1.PutK8SCluster) 
 			}
 		}
 	}
-	return nil
+	return c.shrinkK8sScope(ctx, o.GetId())
 }
 
 // checkK8sCluster checks the fields of a PutK8sCluster (plan 56 §4, §5.1).
@@ -365,6 +396,15 @@ func (c *changeSet) removeK8sCluster(ctx context.Context, o *raftv1.RemoveK8SClu
 	}
 	if k == nil {
 		return reject("RemoveK8sCluster: no cluster %q", o.GetClusterId())
+	}
+	pubs, err := column(ctx, c.tx, `SELECT id FROM k8s_publications WHERE cluster_id = ? ORDER BY id`, k.id)
+	if err != nil {
+		return err
+	}
+	for _, p := range pubs {
+		if err := c.unpublish(ctx, p); err != nil {
+			return err
+		}
 	}
 	return c.exec(ctx, `DELETE FROM k8s_clusters WHERE id = ?`, k.id)
 }

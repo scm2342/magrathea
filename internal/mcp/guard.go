@@ -43,6 +43,8 @@ func guardRail(op *raftv1.Operation) string {
 		}
 	case *raftv1.Operation_CreateProposer:
 		return "a proposer (its token is a secret)"
+	case *raftv1.Operation_PublishService:
+		return "a publication of a Kubernetes Service (only the operator of its cluster proposes it)"
 	case *raftv1.Operation_SetScimToken:
 		if !o.SetScimToken.GetRemove() {
 			return "a SCIM token (a secret)"

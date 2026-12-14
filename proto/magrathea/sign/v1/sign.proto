@@ -236,6 +236,23 @@ message Session {
   bytes step_up_change_set = 12;
 }
 
+// K8sSession is the session of the operator of a Kubernetes cluster (plan 56 §5.3): the node that checked the
+// ServiceAccount token of the operator signs it (purpose "k8s-session"), for the public key of the operator, for at
+// most 1 hour. The operator signs each request with the key.
+message K8sSession {
+  uint32 version = 1; // 1
+  string session_id = 2;
+  string network_id = 3;
+  string cluster_id = 4;
+  bytes public_key = 5; // Ed25519, 32 bytes
+  string issuer_node_id = 6;
+  int64 issued_ms = 7;
+  int64 expires_ms = 8;
+  string pod = 9; // <namespace>/<name> of the pod of the operator (the claim kubernetes.io; for the audit log)
+  string pod_uid = 10;
+  string kubernetes_node = 11;
+}
+
 // "Forget network" (release 0.33, plan 41 §2.2, ADR-0070 P-01): the device leaves its network. Signed by the signing
 // key of the device (purpose "device-leave"); the agent signs it only in the socket call Forget. A node accepts it
 // from any sender, also later (P-12); the state machine checks the signature against the key of the device.

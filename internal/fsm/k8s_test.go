@@ -13,7 +13,9 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/ids"
+	"github.com/scm2342/magrathea/internal/sign"
 )
 
 // testJWKS is a key set of one ES256 key.
@@ -256,4 +258,196 @@ func TestK8sRuleGroups(t *testing.T) {
 	if err != nil || len(groups) != 1 || groups[0] != "developers" {
 		t.Errorf("the groups of the rules %v, %v; want developers", groups, err)
 	}
+}
+
+// operator is the operator of a cluster in a test: its key and the session of the fixture node.
+type operator struct {
+	cluster string
+	key     sign.Signer
+	session *signv1.Signed
+	last    int64
+}
+
+func (n *k8sNet) newOperator(cluster string) *operator {
+	n.t.Helper()
+	key, pub, err := sign.GenerateEd25519()
+	if err != nil {
+		n.t.Fatal(err)
+	}
+	_ = pub
+	s := &signv1.K8SSession{Version: 1, SessionId: newID(n.t, ids.Session, n.f.now), NetworkId: n.f.payload.GetNetworkId(),
+		ClusterId: cluster, PublicKey: key.Public().Key, IssuerNodeId: n.nodeID(), IssuedMs: n.now, ExpiresMs: n.now + 3600_000,
+		Pod: "magrathea-system/operator-0"}
+	signed, err := sign.SignMessage(sign.PurposeK8sSession, s, n.f.node)
+	if err != nil {
+		n.t.Fatal(err)
+	}
+	return &operator{cluster: cluster, key: key, session: signed, last: n.now - 1000}
+}
+
+// request is a K8S_REQUEST of the operator with the change (a PublishService or an UnpublishService).
+func (n *k8sNet) request(op *operator, change proto.Message) []byte {
+	n.t.Helper()
+	op.last++
+	r := &raftv1.K8SRequest{Version: 1, NetworkId: n.f.payload.GetNetworkId(), ClusterId: op.cluster, TimeMs: op.last}
+	switch v := change.(type) {
+	case *raftv1.PublishService:
+		r.Change = &raftv1.K8SRequest_Publish{Publish: v}
+	case *raftv1.UnpublishService:
+		r.Change = &raftv1.K8SRequest_Unpublish{Unpublish: v}
+	}
+	signed, err := sign.SignMessage(sign.PurposeK8sRequest, r, op.key)
+	if err != nil {
+		n.t.Fatal(err)
+	}
+	return n.nodeCommand(n.f.node, n.nodeID(), raftv1.CommandType_COMMAND_TYPE_K8S_REQUEST,
+		&raftv1.K8SRequestCommand{Session: op.session, Request: signed, TimeMs: n.now})
+}
+
+// service is a publication of the Service ns/svc with the port tcp/443.
+func (n *k8sNet) service(cluster, ns, svc string) *raftv1.PublishService {
+	return &raftv1.PublishService{Id: newID(n.t, ids.Publication, n.f.now), ClusterId: cluster, Namespace: ns, Service: svc,
+		ServiceUid: "uid-" + svc, ServiceAccount: "proxy-" + svc, ServiceAccountUid: "sa-" + svc,
+		Ports: []*raftv1.K8SPort{{Protocol: "tcp", Port: 443}}}
+}
+
+// names returns the names of the publications: "name kind" sorted.
+func (n *k8sNet) names() string {
+	n.t.Helper()
+	list, err := column(ctx, n.db, `SELECT name || ' ' || kind FROM k8s_names ORDER BY name`)
+	if err != nil {
+		n.t.Fatal(err)
+	}
+	return strings.Join(list, ", ")
+}
+
+// TestK8sPublish: the operator publishes a Service inside the scope; the names, the groups and the reserved address
+// of its proxy (plan 56 §6, §7).
+func TestK8sPublish(t *testing.T) {
+	n := newK8sNet(t)
+	k := n.cluster()
+	k.ZoneNames = []string{"*-prod", "owner-laptop"}
+	mustApply(t, n.putCluster(k))
+	op := n.newOperator(k.Id)
+	s := n.service(k.Id, "tools", "gitlab")
+	s.Groups, s.ShortName, s.ZoneName = []string{"db"}, "gitlab", "gitlab-prod"
+	mustApply(t, n.apply(n.request(op, s)))
+	if got := n.names(); got != "gitlab-prod zone, gitlab.prod short, gitlab.tools.prod template" {
+		t.Errorf("names %q", got)
+	}
+	var proxy string
+	var host int
+	if err := n.db.QueryRow(`SELECT name, host_number FROM k8s_proxies`).Scan(&proxy, &host); err != nil ||
+		proxy != "gitlab.tools.prod" || host != 17 {
+		t.Errorf("proxy %s %d, %v", proxy, host, err)
+	}
+	// The address is reserved: the next device gets the next one.
+	if h, _, _, err := NextDeviceAddrs(ctx, n.db, n.f.payload.GetNetworkId(), n.now); err != nil || h != 18 {
+		t.Errorf("next address %d, %v", h, err)
+	}
+	// A replay of the request is refused.
+	data := n.request(op, s)
+	mustApply(t, n.apply(data))
+	wantReject(t, n.apply(data), "replay")
+
+	// The scope: a namespace, a group, a short name and a zone name outside it; the limit; the conflicts.
+	for want, edit := range map[string]func(*raftv1.PublishService){
+		"not in the scope of the cluster":    func(p *raftv1.PublishService) { p.Namespace = "other" },
+		"GroupNotPermitted":                  func(p *raftv1.PublishService) { p.Groups = []string{"k8s-prod"} },
+		"NameNotPermitted":                   func(p *raftv1.PublishService) { p.ShortName = "wiki" },
+		"NamePending":                        func(p *raftv1.PublishService) { p.ZoneName = "wiki" },
+		"NameConflict: the name gitlab.prod": func(p *raftv1.PublishService) { p.ShortName = "gitlab" },
+		"NameConflict: the name gitlab-prod": func(p *raftv1.PublishService) { p.ZoneName = "gitlab-prod" },
+		"is the name of a device":            func(p *raftv1.PublishService) { p.ZoneName = "owner-laptop" },
+		"has the publication":                func(p *raftv1.PublishService) { p.Service = "gitlab" },
+		"ports must be sorted": func(p *raftv1.PublishService) {
+			p.Ports = append(p.Ports, &raftv1.K8SPort{Protocol: "tcp", Port: 80})
+		},
+		"publication ID": func(p *raftv1.PublishService) { p.Id = "x" },
+	} {
+		p := n.service(k.Id, "tools", "wiki")
+		p.ShortName = "gitlab-wiki"
+		edit(p)
+		wantReject(t, n.apply(n.request(op, p)), want)
+	}
+	// A name of a Service directly in the zone is reserved.
+	wantReject(t, n.applyV2(ops(n.dnsRecord("gitlab-prod", "A", "10.0.0.3"))), "name of a Kubernetes Service")
+	// Another operator session for another cluster can not change this cluster; a user can not publish.
+	wantReject(t, n.applyV2(ops(n.service(k.Id, "tools", "wiki"))), "only the operator")
+
+	// The cluster with publish approval refuses a publication of the operator.
+	k.Publish = "approval"
+	mustApply(t, n.putCluster(k))
+	wantReject(t, n.apply(n.request(op, n.service(k.Id, "tools", "wiki"))), "Pending")
+	k.Publish = "auto"
+	k.MaxServices = 1
+	mustApply(t, n.putCluster(k))
+	wantReject(t, n.apply(n.request(op, n.service(k.Id, "tools", "wiki"))), "maximum of 1")
+
+	// The unpublish removes the names and frees the reserved address at once (no device yet).
+	mustApply(t, n.apply(n.request(op, &raftv1.UnpublishService{PublicationId: s.Id})))
+	if n.names() != "" || n.count(`SELECT count(*) FROM k8s_proxies`) != 0 {
+		t.Error("the publication stays")
+	}
+	if h, _, _, err := NextDeviceAddrs(ctx, n.db, n.f.payload.GetNetworkId(), n.now); err != nil || h != 17 {
+		t.Errorf("next address %d, %v", h, err)
+	}
+}
+
+// TestK8sSmallerScope: a smaller scope removes the publications, the groups and the names outside it (plan 56 §4).
+func TestK8sSmallerScope(t *testing.T) {
+	n := newK8sNet(t)
+	k := n.cluster()
+	k.Namespaces = append(k.Namespaces, &raftv1.K8SNamespace{Namespace: "web", ShortNames: []string{"*"}})
+	k.ZoneNames = []string{"*"}
+	mustApply(t, n.putCluster(k))
+	op := n.newOperator(k.Id)
+	s := n.service(k.Id, "tools", "gitlab")
+	s.Groups, s.ShortName, s.ZoneName = []string{"db"}, "gitlab", "gitlab"
+	mustApply(t, n.apply(n.request(op, s)))
+	mustApply(t, n.apply(n.request(op, n.service(k.Id, "web", "www"))))
+	k.MaxServices = 1
+	wantReject(t, n.putCluster(k), "more than max_services")
+	k.MaxServices = 100
+	k.Namespaces = []*raftv1.K8SNamespace{{Namespace: "tools"}}
+	k.ZoneNames = nil
+	k.NameTemplate = "{ns}-{svc}"
+	mustApply(t, n.putCluster(k))
+	if got := n.names(); got != "tools-gitlab.prod template" {
+		t.Errorf("names %q", got)
+	}
+	if n.count(`SELECT count(*) FROM k8s_publications`) != 1 || n.count(`SELECT count(*) FROM k8s_publication_groups`) != 0 {
+		t.Error("the publication of web or the group db stays")
+	}
+	// The removal of the cluster removes its publications.
+	mustApply(t, n.applyV2(ops(&raftv1.RemoveK8SCluster{ClusterId: k.Id})))
+	if n.count(`SELECT count(*) FROM k8s_publications`) != 0 {
+		t.Error("the publications stay")
+	}
+}
+
+// TestK8sSession: the session of an operator is signed by an active node, for the cluster, at most 1 hour; the
+// request is signed by its key.
+func TestK8sSession(t *testing.T) {
+	n := newK8sNet(t)
+	k := n.cluster()
+	mustApply(t, n.putCluster(k))
+	op := n.newOperator(k.Id)
+	other, _, _ := sign.GenerateEd25519()
+	forged := *op
+	forged.key = other
+	wantReject(t, n.apply(n.request(&forged, n.service(k.Id, "tools", "a"))), "signature of the request")
+	selfSigned := n.newOperator(k.Id)
+	body := &signv1.K8SSession{}
+	_ = proto.Unmarshal(selfSigned.session.GetBody(), body)
+	selfSigned.session, _ = sign.SignMessage(sign.PurposeK8sSession, body, other)
+	wantReject(t, n.apply(n.request(selfSigned, n.service(k.Id, "tools", "a"))), "signature of the session")
+	long := n.newOperator(k.Id)
+	_ = proto.Unmarshal(long.session.GetBody(), body)
+	body.ExpiresMs = body.IssuedMs + 2*3600_000
+	long.session, _ = sign.SignMessage(sign.PurposeK8sSession, body, n.f.node)
+	wantReject(t, n.apply(n.request(long, n.service(k.Id, "tools", "a"))), "longer than 1 hour")
+	stranger := n.newOperator("k8c_00000000000000000000000000")
+	wantReject(t, n.apply(n.request(stranger, n.service(k.Id, "tools", "a"))), "no cluster")
+	mustApply(t, n.apply(n.request(op, n.service(k.Id, "tools", "a"))))
 }
