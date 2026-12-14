@@ -546,9 +546,9 @@ The CLI, the web GUI, the TUI and MCP have the same functions. The TUI runs each
 command palette (refer to [The command palette](#the-command-palette)). These exceptions stay:
 
 - **The commands of the host** are only in the CLI: `install`, `uninstall`, `up`, `down`, `service`, `agent`,
-  `nebula`, `hooks`, `server`, `signer`, `edge`, `gateway`, `backup verify`, `monitor serve`, `completion`,
-  `licenses`, `docs`, `help`, `version`, and the commands that start a frontend (`gui`, `tui`, `tray`, `mcp`). They
-  change the host or start a service, or they print local information.
+  `nebula`, `hooks`, `server`, `signer`, `edge`, `k8s proxy`, `gateway`, `backup verify`, `monitor serve`,
+  `completion`, `licenses`, `docs`, `help`, `version`, and the commands that start a frontend (`gui`, `tui`, `tray`,
+  `mcp`). They change the host or start a service, or they print local information.
 - **The offline root key** stays on the machine of the admin: `root init`, `root pub`, `root sign`, `admin root set`
   and each command with `-root-key`. The web GUI shows the command for the CLI, and it does the part without the
   root key (`-root-detached`, or a network without an offline root).

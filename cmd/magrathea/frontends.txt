@@ -12,6 +12,7 @@ completion zsh	no: a command of the host	no: a command of the host	no: a command
 docs	no: a command of the host	no: a command of the host	no: a command of the host
 down	no: a command of the host	no: a command of the host	no: a command of the host
 edge	no: a command of the host (the edge service)	no: a command of the host (the edge service)	no: a command of the host (the edge service)
+k8s proxy	no: a process in a Kubernetes cluster	no: a process in a Kubernetes cluster	no: a process in a Kubernetes cluster
 gateway check	no: a command of the host (root)	no: a command of the host (root)	no: a command of the host (root)
 gateway release	no: a command of the host (root)	no: a command of the host (root)	no: a command of the host (root)
 gateway rules	no: a command of the host (root)	no: a command of the host (root)	no: a command of the host (root)

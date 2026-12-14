@@ -345,6 +345,17 @@ a DNS server behind a route.
 - One process: the agent part (the enrollment, the renewal, the configuration) and Nebula in the same process. The
   two processes of ADR-0009 separate the network capabilities from the agent. With the user-space stack (§9.2), the
   proxy has no network capabilities, so the separation gives nothing. ADR-0085 writes this down.
+- The configuration is a YAML file (`-config`, default `/etc/magrathea/proxy.yaml`; the operator writes it into a
+  ConfigMap): the network fingerprint, the endpoints and the TLS pins of the server nodes, the publication ID, the
+  path of the projected token (default `/var/run/secrets/magrathea/token`), the backend (the ClusterIP or the DNS
+  name of the Service), the ports with their target ports, `keys` (`memory` or `secret`) with the name of the Secret,
+  and the address of the health endpoints (default `:8081`). An unknown key is an error.
+- The proxy verifies the manifest chain of the answer from the network fingerprint, and the certificate against its
+  own key. The Nebula configuration is the configuration of the node for a device (ADR-0043), with the CA bundle of
+  the verified manifest, without the control socket and the interface.
+- The renewal: `AgentService.Renew` with the device key (no token, no limit of the enrollments) after 25 % of the
+  lifetime, as the agent; when no server node answers it, a new `EnrollProxy` with a fresh token. The proxy
+  long-polls `WatchConfig` and reloads Nebula at a change.
 
 ### 9.2 The data path (question 465)
 
@@ -371,7 +382,10 @@ The setting `proxy_keys` of the cluster object:
   need the quorum (§5.5, question 469). Restarts are normal in Kubernetes (a node drain, an update), so the server
   nodes are then a part of the availability of each Service.
 - `secret`: a Secret for each proxy in `proxy_namespace` (the keys and the certificate), readable only by the
-  ServiceAccount of this proxy (a Role with `resourceNames`). A restart needs no server node. The posture report says
+  ServiceAccount of this proxy (a Role with `resourceNames`). The operator makes the Secret empty; the proxy writes
+  `nebula.key` (X25519), `signing.key` (the Ed25519 seed) and `state.pb` (the last answer of the enrollment with the
+  current certificate). At a restart with a valid certificate, the proxy starts Nebula from `state.pb` and verifies
+  the manifest chain and the certificate again. A restart needs no server node. The posture report says
   `key_protection: k8s-secret`. The protection is the protection of the Secrets of the cluster (RBAC, the encryption
   of etcd, the backups of etcd).
 - **What `memory` protects, and what not.** It protects against a person who can only read: the Secrets of the
@@ -392,7 +406,8 @@ The setting `proxy_keys` of the cluster object:
 
 ### 9.5 Health
 
-- The proxy is ready when it has a certificate and a lighthouse answers. The operator copies the state into the
+- The proxy is ready when it has a certificate and a lighthouse answers (`/readyz`; `/healthz` answers while the
+  process runs; the port of the configuration, default 8081). The operator copies the state into the
   conditions of the Service (`Ready`, `Pending`, `NamePending`, `NameNotPermitted`, `NameConflict`, `NameTooLong`,
   `GroupNotPermitted`, `ProtocolNotSupported`, `EnrollLimited`, `NodePorts`).
 
@@ -489,8 +504,9 @@ New attacker for plan 39: **A11 – a compromised cluster** (its API server, its
 
 - (a) The state: the cluster object, the publications with their devices, the destination-only groups, the reserved
   label, the service names in the zone view; the operations; the gate.
-- (b) The token check and the RPCs `Login`, `GetCluster`, `PublishService`, `UnpublishService`, `EnrollProxy`; the
-  signatures of the voters and the check by the signer, also without quorum (§5.5); the group `mg:service`.
+- (b) The token check and the RPCs `Login`, `GetCluster`, `Submit` (`PublishService`, `UnpublishService`),
+  `EnrollProxy`; the signatures of the voters and the check by the signer, also without quorum (§5.5); the group
+  `mg:service`.
 - (c) The proxy: the user-space data path (TCP), the keys, the health (no spike before it, no UDP; questions 475 and
   476).
 - (d) The operator, the chart (with the NetworkPolicies) and the image.

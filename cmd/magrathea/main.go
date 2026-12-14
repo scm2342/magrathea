@@ -242,6 +242,7 @@ Server nodes:
   server    init|prepare-join|join|revoke-local|recover|rejoin|run: make a network, add a node, run the node
   signer    the process with the keys of a server node: its socket for magrathea server run -signer-socket
   edge      the public component of an organization (-config <file>): discovery, the relay to the nodes
+  k8s       proxy -config <file>: the proxy of a Kubernetes Service (in its pod)
   backup    backup verify -fingerprint <fingerprint> <file>: check a backup file of the network
 
 Other:
