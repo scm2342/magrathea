@@ -13,7 +13,8 @@ state of the server nodes automatically; an older binary refuses a newer state.
   still work; `admin backup status` (and the web GUI, the TUI and MCP) warns until they are replaced.
 - The dependencies: all Go modules with a newer version (among them age 1.4.0, go-oidc 3.22.0, go-jose 4.1.9,
   grpc 1.85.0); `go.etcd.io/etcd/client/pkg/v3` 3.6.14 (GO-2026-6107) and `github.com/klauspost/compress` 1.20.5
-  (GO-2026-6865), both without a call from Magrathea; flake-parts.
+  (GO-2026-6865), both without a call from Magrathea; flake-parts; Android: androidx.browser 1.10.0 and the Kotlin
+  Compose plugin 2.5.0.
 - The image of the edge is on the GitHub Container Registry: `ghcr.io/scm2342/magrathea-edge:<version>` (only version
   tags), the default of the Helm chart. The release has its digest, signed with the release key
   (`magrathea-edge-image-<version>.digest`); the new chart value `image.digest` pins the image to it.

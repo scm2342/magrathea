@@ -53,7 +53,8 @@ android {
 
 dependencies {
     implementation(files(coreAar))
-    // Compose 1.12 (BOM 2026.09.00): Compose 1.13 needs the platform 37.1, androidenv of nixpkgs 26.05 has 37.0.
+    // Compose 1.12 (BOM 2026.09.00): Compose 1.13 needs the platform 37.1, androidenv of nixpkgs 26.05 has 37.0; AGP
+    // stays 9.2.1: AGP 9.5 needs Gradle 9.6, nixpkgs has 9.4.1 (2026-12-14).
     implementation(platform("androidx.compose:compose-bom:2026.09.00"))
     implementation("androidx.compose.material3:material3")
     implementation("androidx.compose.ui:ui")
@@ -65,7 +66,7 @@ dependencies {
     implementation("androidx.camera:camera-view:1.7.0")
     implementation("com.google.zxing:core:3.5.4")
     // The login with an IdP in a Custom Tab (question 352): not in the WebView, which many IdPs refuse.
-    implementation("androidx.browser:browser:1.8.0")
+    implementation("androidx.browser:browser:1.10.0")
 }
 
 // The notices of the Android libraries in the APK: their licenses (Apache-2.0, MIT) require the license text with

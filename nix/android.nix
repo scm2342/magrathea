@@ -286,6 +286,22 @@
               shot admin
               tap Settings
               shot settings
+              # Release 0.42: a setting with a fixed set of values is a drop-down (connection.user_disconnect: allow,
+              # deny), not a text field.
+              tap "Client settings"
+              for i in $(seq 8); do
+                has 'content-desc="Choose the value of connection.user_disconnect"' && break
+                adb shell input swipe 540 1600 540 700
+                sleep 1
+              done
+              tap "Choose the value of connection.user_disconnect"
+              has 'text="deny"' || { tr '>' '\n' < ui.xml | grep -o 'text="[^"]*"' | sed -n 1,40p || true; fail "the drop-down of connection.user_disconnect has no value deny"; }
+              shot settings-choice
+              adb shell input keyevent KEYCODE_BACK
+              sleep 1
+              adb shell input keyevent KEYCODE_BACK
+              sleep 2
+              echo "the client settings: the drop-down of connection.user_disconnect"
               adb shell cmd uimode night yes
               tap Home
               sleep 2
