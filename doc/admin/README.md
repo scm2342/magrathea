@@ -32,6 +32,8 @@ In the commands, a flag with a duration (for example `-valid`, `-grace` or `-sin
 - [Documents](consent.md): terms of use and announcements that the users accept; the gate of a required document.
 - [The debug mode](debug.md): a debugger reads the state and the logs of a device, with the consent of its user.
 - [From a plain Nebula network](migration.md): move a network that you made by hand with Nebula to Magrathea.
+- [Kubernetes Services](kubernetes.md): the Services of a Kubernetes cluster in the overlay: the cluster object, the
+  operator, names, groups.
 
 ## Frequent tasks
 

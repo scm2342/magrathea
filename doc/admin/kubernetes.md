@@ -1,0 +1,250 @@
+# Kubernetes Services
+
+A Kubernetes cluster can put its Services into the overlay. Each Service with the class `magrathea.io/lb` gets a
+device of its own: a name in the overlay zone, an overlay address, and groups. The policy of Magrathea controls
+which devices and users reach it. The pods of the cluster do not join the overlay.
+
+> **Not tested in a cluster yet.** The parts have unit tests (the operator against a simulated API server, the
+> proxy with two Nebulas in one process, the server nodes). No test runs them together in a real Kubernetes
+> cluster yet. Use this function only for tests.
+
+## The parts
+
+- **The cluster object** in Magrathea: the name of the cluster, its public signing keys, its scope (the namespaces,
+  their groups and their names), and the profile of its devices. An owner or admin makes it with `magrathea admin k8s
+  cluster put`.
+- **The operator** in the cluster (the Helm chart `magrathea-k8s`): it watches the Services of the class, publishes
+  them in Magrathea, makes a proxy for each one, and writes the state into the status of the Service.
+- **One proxy for each Service** (a StatefulSet with one pod): the device of the Service. It runs Nebula without a
+  network interface (a user-space network stack). It accepts the TCP connections to the ports of the Service on its
+  overlay address and connects them to the Service in the cluster. It needs no capability and runs with the Pod
+  Security Standard `restricted`.
+
+The operator and the proxies authenticate with ServiceAccount tokens of the cluster. They have no long-lived secret of
+Magrathea. The server nodes check each token against the keys of the cluster object, so the server nodes need no
+access to the cluster.
+
+## Make the cluster object
+
+1. Get the issuer and the public keys of the cluster:
+
+   ```sh
+   kubectl get --raw /.well-known/openid-configuration   # the value "issuer"
+   kubectl get --raw /openid/v1/jwks > prod-jwks.json
+   ```
+
+   Magrathea accepts RS256 keys (RSA, 2048 bits or more) and ES256 keys.
+
+2. Make a group and a profile for the devices of the cluster. The profile must have strict outbound, and it must have
+   no other devices:
+
+   ```sh
+   magrathea admin group create k8s-prod
+   magrathea admin profile put -name k8s-prod -groups k8s-prod -strict-outbound -outage-budget 24h
+   ```
+
+3. Make the cluster object:
+
+   ```sh
+   magrathea admin k8s cluster put -name prod -issuer https://kubernetes.default.svc \
+     -jwks-file prod-jwks.json -profile k8s-prod -namespace 'tools:db:gitlab*'
+   ```
+
+| Flag | Content | Default |
+|------|---------|---------|
+| `-name` | the cluster label: a DNS label, unique in the network; the subdomain of the names of its Services. It does not change. | – |
+| `-issuer` | the `iss` of the ServiceAccount tokens | – |
+| `-jwks-file` | the public signing keys of the cluster | – |
+| `-profile` | the profile of the devices of the Services. It does not change. | – |
+| `-namespace` | the scope: `<namespace>[:<group>,…[:<short name>,…]]`; `*` for each other namespace. Repeat it. | none: no Service |
+| `-zone-name` | a name or pattern directly in the zone that the cluster can use without an approval. Repeat it. | none |
+| `-audience` | the audience of the tokens; it starts with `magrathea:` | `magrathea:<network ID>` |
+| `-operator` | the ServiceAccount of the operator | `magrathea-system/magrathea-operator` |
+| `-proxy-namespace` | the namespace of the operator and the proxies | `magrathea-system` |
+| `-name-template` | the names below the cluster label: `{svc}.{ns}`, `{ns}-{svc}` or `{svc}` | `{svc}.{ns}` |
+| `-publish` | `auto`: a Service in the scope is published at once; `approval`: each one waits for an admin | `auto` |
+| `-proxy-keys` | `memory` or `secret` (refer to [The keys of the proxies](#the-keys-of-the-proxies)) | `memory` |
+| `-max-services` | the maximum number of Services (1 to 1000) | 100 |
+
+`-namespace` and `-zone-name` replace the list (`-no-namespaces`, `-no-zone-names`: an empty list). The other flags
+change only their value. The change set is critical: a cluster makes devices without a person. A smaller scope
+removes the Services, the groups and the names outside it.
+
+The cluster label is reserved: no user, device, node or admin record can have it.
+
+## Install the operator
+
+`magrathea admin k8s cluster show prod` prints the cluster, the key report and the values of the Helm chart: the
+network ID, the fingerprint, the endpoints and the TLS pins of the server nodes, the ID of the cluster, and the
+audience. Put them into a values file, and install the chart into the proxy namespace:
+
+```sh
+magrathea admin k8s cluster show prod     # copy the values at the end into values.yaml
+helm install magrathea-k8s contrib/helm/magrathea-k8s -n magrathea-system --create-namespace \
+  -f values.yaml --set image.digest=sha256:…
+```
+
+The digest is the content of the file `magrathea-k8s-image-<version>.digest` of the release (signed with the release
+key). Without a digest, the chart renders only with `image.unpinned=true`: then the cluster trusts the registry, not
+the release key. The proxies use the same image as the operator.
+
+Other values of the chart:
+
+| Value | Content | Default |
+|-------|---------|---------|
+| `namespaces` | the namespaces of the Services: empty is all (a ClusterRole), else a Role in each namespace | `[]` |
+| `proxyKeys` | the value `-proxy-keys` of the cluster object | `memory` |
+| `resources`, `proxyResources` | the resources of the operator and of each proxy | small |
+| `networkPolicy.enabled` | the NetworkPolicy of the operator (ingress only to its health port 8081) | `true` |
+| `networkPolicy.egressTo` | limit the egress of the operator to these peers (the API server, the server nodes) | no limit |
+
+The operator stops with an error when its namespace is not the proxy namespace of the cluster object.
+
+## Publish a Service
+
+```yaml
+apiVersion: v1
+kind: Service
+metadata:
+  name: gitlab
+  namespace: tools
+  annotations:
+    magrathea.io/hostname: gitlab          # optional: gitlab.prod.<zone>
+    magrathea.io/groups: db                # optional: more groups
+    magrathea.io/zone-name: git            # optional: git.<zone>
+spec:
+  type: LoadBalancer
+  loadBalancerClass: magrathea.io/lb
+  allocateLoadBalancerNodePorts: false
+  selector:
+    app: gitlab
+  ports:
+    - port: 443
+      targetPort: https
+```
+
+- The operator ignores each Service of another class, and it never changes the `spec` of a Service.
+- Only TCP ports. A UDP or SCTP port gets the condition `ProtocolNotSupported`; the TCP ports of the same Service
+  operate.
+- The proxy connects to the ClusterIP and the port of the Service. The backend sees the address of the proxy pod as
+  the source.
+- When the proxy is ready, the status of the Service has the overlay address (`status.loadBalancer.ingress`) and the
+  condition `Ready`.
+
+### The conditions of a Service
+
+| Condition | Meaning |
+|-----------|---------|
+| `Ready` `True` | the Service is in the overlay: published, the proxy enrolled, its pod is ready |
+| `Ready` `False`, reason `Pending` | a request waits: an approval, the quorum of the server nodes, or the next comparison |
+| `Ready` `False`, reason `NameConflict`, `NameTooLong`, `GroupNotPermitted` or `Refused` | Magrathea refused the publication; the message has the reason |
+| `Ready` `False`, reason `ProxyNotReady` | the proxy has not enrolled yet, or its pod is not ready (refer to its log) |
+| `NamePending` | the name directly in the zone waits for the approval of an admin |
+| `NameNotPermitted` | the short name is not in the scope of the namespace: the Service is published without it |
+| `NodePorts` | the Service has node ports (refer to [Node ports](#node-ports)) |
+| `ProtocolNotSupported` | a port that is not TCP |
+
+## Names
+
+- The device name of a Service is `<service>.<namespace>.<cluster>`, for example `gitlab.tools.prod`. In the policy:
+  `device:gitlab.tools.prod`.
+- The default name in the zone comes from the name template: `gitlab.tools.prod.<zone>`.
+- `magrathea.io/hostname: gitlab` gives `gitlab.prod.<zone>`. The entry of the namespace must permit the short name
+  (`-namespace 'tools::gitlab*'`); else the Service is published without it.
+- `magrathea.io/zone-name: git` asks for `git.<zone>`. A name in `-zone-name` of the cluster applies at once; each other
+  name waits for an admin: `magrathea admin k8s service approve prod tools/gitlab`.
+- A name that another device, node, admin record or Service has is refused (`NameConflict`).
+- A device sees the name of a Service only when the policy lets it reach the Service. The names come from the
+  replicated state: they resolve also when the cluster is not available.
+
+## Groups and the policy
+
+- Each device of a cluster has the groups of its profile, and the groups of the annotation `magrathea.io/groups`. The
+  entry of the namespace must permit each group (`GroupNotPermitted`).
+- The groups of a cluster are **only destinations**. A rule with such a group as a source is refused, and a user can
+  not be a member of one. Thus a group gives clients the access to a Service, never the access of a Service to other
+  hosts.
+- The certificate of a proxy has the system group `mg:service`, not `mg:member`. `from any` does not admit a proxy,
+  `to any` includes it. A proxy reaches only the API port of the server nodes.
+- Example: `allow from group:developers to device:gitlab.tools.prod tcp/443`, or `allow from group:ops to group:db
+  tcp/5432`.
+
+## The keys of the proxies
+
+- `memory` (the default): the keys of a proxy are only in its memory. At each start, the proxy enrolls again with its
+  token and gets new keys for the same device, name and address. A restart needs one server node that answers.
+- `secret`: the keys and the last certificate are in a Secret of the proxy in the proxy namespace. Only the proxy can
+  read it (a Role with the name of the Secret), and the operator, which makes it. A restart with a valid certificate
+  needs no server node.
+- `memory` protects against a person who can only read the Secrets of the cluster, etcd, or its backups. It does not
+  protect against a person who can make a pod or a token of a ServiceAccount in the proxy namespace: that person can
+  enroll as the proxy. Protect the proxy namespace.
+- The certificates of a cluster have a short lifetime (the outage budget of its profile).
+
+## The signing keys of the cluster
+
+Some hosted clusters change their signing keys without the admin. Each hour, the operator reports the key IDs of the
+cluster. `magrathea admin k8s cluster show prod` shows a warning when the cluster has a key that is not pinned. Then
+put the new keys before the old key goes away:
+
+```sh
+kubectl get --raw /openid/v1/jwks > prod-jwks.json
+magrathea admin k8s cluster put -name prod -jwks-file prod-jwks.json
+```
+
+A token with an unknown key is refused: the operator and the proxies can not log in and enroll until the keys are
+pinned.
+
+## Node ports
+
+Kubernetes gives each Service of the type `LoadBalancer` a node port by default. The Service is then also reachable on
+each node of the cluster, without the policy of Magrathea. Set `allocateLoadBalancerNodePorts: false` (the operator
+sets the condition `NodePorts` on a Service with node ports).
+
+## NetworkPolicies and the network
+
+- The operator gives each proxy a NetworkPolicy: TCP only to the backends of its Service (by the selector of the
+  Service, else the addresses of its EndpointSlices) and to the API port of the server nodes, UDP to each address
+  (Nebula and DNS), and ingress only to the health port 8081. The policy has effect only in a cluster that enforces
+  NetworkPolicies.
+- The backends must accept the proxy: a NetworkPolicy in the namespace of a Service that permits only its own
+  namespace stops the traffic. Permit the pods of the proxy namespace:
+
+  ```yaml
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: magrathea-system
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: magrathea-proxy
+  ```
+
+- A cluster that limits the egress must permit the API port of the server nodes and UDP to the lighthouses and the
+  peers.
+- A pod is behind the address translation of its node or of a NAT gateway. Nebula tries a direct path first; with a
+  symmetric NAT the traffic goes through a relay. The live paths of the topology view show it.
+
+## The Services in Magrathea
+
+```sh
+magrathea admin k8s cluster list
+magrathea admin k8s service list [prod]
+magrathea admin k8s service show prod tools/gitlab
+magrathea admin k8s service remove prod tools/gitlab     # unpublish: revokes the device (high)
+magrathea admin k8s service approve prod tools/gitlab    # approve a waiting request (medium)
+magrathea admin k8s cluster remove prod                  # revokes all devices of the cluster (high)
+```
+
+A publication stays when the operator goes away (the chart removed, the cluster deleted). `service list` marks a
+publication as stale when its device was not connected for 24 hours. Remove it with `service remove`.
+
+These functions are only in the CLI in this version.
+
+## Limits
+
+- One replica for each Service.
+- Only TCP.
+- The backend does not see the device or the user of a client.
+- The cluster DNS (`*.svc.cluster.local`) is not in the overlay; only the published Services are.

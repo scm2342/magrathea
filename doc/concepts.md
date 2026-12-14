@@ -107,6 +107,9 @@ Refer to [Changes and audit](admin/changes.md) for the details.
   Refer to [Users](admin/users.md#identity-providers-oidc).
 - **Edge**: the optional public web server of an organization. It has the discovery, the join links, the redirect of
   the IdP and SCIM. It keeps no secret of a network. Refer to [The edge](admin/edge.md).
+- **Kubernetes Service**: a Service of a Kubernetes cluster with the class `magrathea.io/lb` becomes a device of the
+  overlay: a name, an address and groups, through a proxy in the cluster. Its groups are only destinations. Refer to
+  [Kubernetes Services](admin/kubernetes.md).
 - **Invitation without a token**: a link or QR code that is not a secret. The device joins through the IdP or an
   access request. Refer to [Devices](admin/devices.md#invitations-without-a-token).
 - **Debug mode**: the user of a device lets a user with the role `debugger` read diagnostic data of the device, for a

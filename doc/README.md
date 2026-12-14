@@ -47,6 +47,7 @@ tasks). Refer to [the admin guide](admin/README.md).
 | [The debug mode](admin/debug.md) | A debugger reads the state and the logs of a device, with the consent of its user. |
 | [From a plain Nebula network](admin/migration.md) | Move a network that you made by hand with Nebula to Magrathea. |
 | [The edge](admin/edge.md) | The public component of an organization: discovery, access requests, OIDC through the edge, SCIM. |
+| [Kubernetes Services](admin/kubernetes.md) | The Services of a Kubernetes cluster in the overlay: the cluster object, the operator, names, groups. |
 
 ## Guide for users
 

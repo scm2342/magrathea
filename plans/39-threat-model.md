@@ -1,7 +1,7 @@
-# 39 – The threat model (release 0.31; updated for 0.35, 0.41, 0.42 and 0.46)
+# 39 – The threat model (release 0.31; updated for 0.35, 0.41, 0.42, 0.46 and 0.47)
 
 This document is the threat model of Magrathea (E-05 of the security round SR-2026-12-02; plan 38 §2.5). It uses the
-attackers A1 to A10 and the properties of the classification of the security rounds
+attackers A1 to A11 and the properties of the classification of the security rounds
 (`.claude/skills/security-round/classification.md`). Each security round uses it as its base, and changes it when a
 release changes a control. It describes release 0.32, and §4 adds functions that it did not cover (releases 0.33 to
 0.35, and plan 54 of release 0.41).
@@ -187,6 +187,33 @@ of plan 30, or the limits of the documentation).
   question 297); an SBOM for each build (the full build and `magrathea-agent`, P-14).
 - **Stays:** one maintainer; no independent rebuild; the review of a new dependency is a manual step.
 
+### A11 – A compromised Kubernetes cluster (release 0.47, plan 56 §11)
+
+- **Who:** a person with the API server of a cluster that has a cluster object, its signing keys of the ServiceAccount
+  tokens, or the rights to make pods or tokens in the proxy namespace (`magrathea-system`).
+- **Entry points:** `K8sService` (Login, GetCluster, Submit, EnrollProxy) at the API port of the server nodes; the
+  traffic to the proxies that the policy permits.
+- **Can:** publish Services of the listed namespaces and answer for their names; give them the groups of their
+  namespaces; get the keys of its proxies (enroll as a proxy, read a Secret with `proxy_keys: secret`, the memory of a
+  pod); receive the traffic that the policy permits to its proxies; make changes up to the rate limits (30 calls in a
+  minute for each source before the token check; 120 calls of the operator in an hour on each node; 6 enrollments in
+  an hour for each publication); publish up to `max_services`.
+- **Controls:** the pinned JWKS in the state (no fetch of keys), RS256 or ES256 only, the audience starts with
+  `magrathea:`, bound tokens with at most 1 hour of lifetime, each token once; the operator only by its ServiceAccount,
+  a proxy only by the ServiceAccount (name and UID) of its publication in the proxy namespace; the state machine checks
+  the scope (namespaces, groups, short names, zone names, the limit) and checks the token of an enrollment again; the
+  signer issues for a proxy only with the publication entitlement that the voters signed and a valid token at its own
+  clock (ADR-0057); the groups of a cluster are only destinations, and the certificate of a proxy has `mg:service`,
+  not `mg:member` (`from any` does not admit it); a proxy reaches only the API port of the server nodes; a name
+  outside the cluster label waits for an admin unless `zone_names` lists it; `PutK8sCluster` is critical;
+  `RemoveK8sCluster` and `UnpublishService` revoke the devices.
+- **Can not:** get a name outside its cluster label (except `zone_names`) without an approval; give other groups or
+  roles; reach a host of the overlay other than the API port of the server nodes; change the policy, other devices,
+  users or other clusters.
+- **Stays:** the backends of the Services trust the cluster; a person who can make pods in the proxy namespace holds
+  the devices of the Services; the traffic of clients to a Service goes through the cluster; a hosted cluster can
+  change its signing keys (the key report warns, plan 56 §5.1).
+
 ## 4. Functions with their own risks (E-04 of SR-2026-12-02b)
 
 | Function | Attackers | Controls | Stays |
@@ -226,6 +253,7 @@ of plan 30, or the limits of the documentation).
 | The tray of all users on macOS (release 0.45, plan 51 step m) | A7a (another user of the Mac), the user at the screen | `sudo magrathea install` writes `/Library/LaunchAgents/org.magrathea.tray.plist` (root, 0644) with the binary of root (the folder checks of S-185, the resolved folder, S-308) and starts it with `launchctl bootstrap gui/<uid>` for the user at the screen; the tray runs as each user and uses the agent socket with the rights of that user; the entry of a user has its own label (`org.magrathea.tray.user`, S-309) | Each user of the Mac gets the tray; a user stops it with `launchctl disable` for the own session; `install` starts it at once only for the user at the screen |
 | The download channels (the releases on GitHub, the Homebrew tap; from the soft release) | A10 (GitHub, the tap, a changed file) | minisign signatures of each file and of `SHA256SUMS`; the formula names the SHA-256 of each tarball; the key comes from the repository or the documentation, not only from the release | A user who does not check the signature trusts GitHub; the tap is a git repository of the owner; `brew upgrade` does not restart the daemon (`sudo magrathea install`) |
 | The package repositories (release 0.42, question 444; SR-2026-12-12) | A10 (GitHub, a person with a write right on `gh-pages`), A7a | The metadata of apt and dnf has a GPG signature of the offline key (`release/repo-key.asc`); apt and dnf check it, and the metadata has the checksums of the packages; the user takes the key from a file and compares its fingerprint with `release/README.md` and `doc/installation.md` (`release sign` stops when the fingerprint is not in both, S-270); `release publish` verifies the signatures before the push and does not replace newer repositories with older ones (S-277); the `Date` of apt is the time of the commit (S-271); a host removes the rules of Magrathea before the removal of a package (S-264) | No end of validity: who can write `gh-pages` can serve an older signed state (question 446, an accepted risk; no own package); GitHub sees each host that has the repositories configured (the privacy page, S-276); `apt upgrade` can hold a server package back (S-272) |
+| Kubernetes Services (release 0.47, plan 56, ADR-0085) | A11, A1 (the API port of `K8sService` without a session), A6 | Refer to A11; the open procedures check the rate limit of the source before the token; the operator has no long-lived secret (a session key in memory, 1 hour); the chart requires an image digest and runs the operator and the proxies with the Pod Security Standard `restricted`; the NetworkPolicy of each proxy limits its egress | Not tested in a real cluster before the VM test `k8s-services`; the NetworkPolicies need a cluster that enforces them |
 | The image of the edge on ghcr.io (release 0.46, question 455; SR-2026-12-14) | A10 (GitHub, the account of the owner, a token with `write:packages`), A8 | The image is reproducible (Nix, a fixed digest); `release sign` signs the file `magrathea-edge-image-<version>.digest` with the offline key; `release publish` checks the image against it, logs in before the GitHub release (S-327), and pushes only when the registry says that the tag does not exist (S-328); a version tag never changes; the chart refuses an image without `image.digest`, unless the admin sets `image.unpinned` (S-319) | An admin with `image.unpinned` or without the check of the digest file trusts the registry account; the image is only for x86_64 |
 | Post-quantum backup keys (release 0.46, question 457; SR-2026-12-14) | A "store now, decrypt later" attacker: a copy of an encrypted backup now (A8, a thief of a file), a quantum computer later | With the gate `check/pq-backup` the network refuses X25519 recipients for a new setting; `backup show` warns about X25519 recipients from before; the backups use only the hybrid age recipients (ML-KEM-768 with X25519) | The backups from before the change of the recipients stay encrypted to X25519: the admin deletes the old copies; until all server nodes have the gate, the network accepts only X25519 recipients |
 
