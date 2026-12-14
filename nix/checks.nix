@@ -442,7 +442,21 @@
             chart > /dev/null 2>&1; then echo "the chart renders an Ingress and an HTTPRoute"; exit 1; fi
           helm lint --strict -f values.yaml --set ingress.enabled=false --set httpRoute.enabled=true \
             --set 'httpRoute.parentRefs[0].name=public' chart
-          if helm template test chart > /dev/null 2>&1; then echo "the chart renders without an image"; exit 1; fi
+          # Question 455: the default image is the image of the release on ghcr.io; a digest pins it; a wrong digest
+          # and an empty repository are errors.
+          grep -v '^image:' values.yaml > noimage.yaml
+          helm template test -f noimage.yaml chart | grep -q 'image: "ghcr.io/scm2342/magrathea-edge:[0-9]' ||
+            { echo "the default image is not on ghcr.io"; exit 1; }
+          d=sha256:$(printf '%064d' 7)
+          helm lint --strict -f noimage.yaml --set image.digest=$d chart
+          helm template test -f noimage.yaml --set image.digest=$d chart | grep -q "image: \"ghcr.io/scm2342/magrathea-edge@$d\"" ||
+            { echo "the digest does not pin the image"; exit 1; }
+          if helm template test -f noimage.yaml --set image.digest=sha256:abc chart > /dev/null 2>&1; then
+            echo "the chart renders a wrong digest"; exit 1
+          fi
+          if helm template test -f values.yaml --set image.repository= chart > /dev/null 2>&1; then
+            echo "the chart renders without an image"; exit 1
+          fi
           # ADR-0064 (release 0.31): one replica has no peers; two replicas have the headless Service, the Secret,
           # the peer rules of the NetworkPolicy, the PDB, the peers of the configuration.
           for k in 'kind: Secret' 'clusterIP: None' 'kind: PodDisruptionBudget' 'peers:' 'podAntiAffinity'; do
@@ -502,6 +516,7 @@
                 pkgs.gnupg
                 pkgs.diffutils
                 pkgs.findutils
+                pkgs.skopeo
               ];
               text = builtins.readFile ./release-tool.sh;
             };
@@ -539,6 +554,19 @@
             cp -r ${config.packages.release} d && chmod -R u+w d
             rm d/$(cd d && ls *.apk | head -n 1)
             if ${tool}/bin/release check-dist d ${pkgs.lib.fileContents ../VERSION} 2>/dev/null; then echo "accepted a missing apk"; exit 1; fi
+            # Question 455: the OCI layout of the edge image has the digest of its manifest and the label source; the
+            # rule refuses another digest; a copy with --preserve-digests (as the push to ghcr.io) keeps the digest.
+            v=${pkgs.lib.fileContents ../VERSION}
+            oci=${config.packages.edge-image-oci}
+            ${tool}/bin/release check-image $oci $oci/digest $v
+            printf 'sha256:%064d\n' 0 > bad.digest
+            if ${tool}/bin/release check-image $oci bad.digest $v 2>/dev/null; then echo "accepted another digest"; exit 1; fi
+            printf 'sha256:abc\n' > short.digest
+            if ${tool}/bin/release check-image $oci short.digest $v 2>/dev/null; then echo "accepted a short digest"; exit 1; fi
+            HOME=$TMPDIR ${pkgs.skopeo}/bin/skopeo --insecure-policy --tmpdir $TMPDIR copy --preserve-digests \
+              oci:$oci/oci:$v oci:copy:$v
+            got="sha256:$(${pkgs.skopeo}/bin/skopeo --insecure-policy inspect --raw oci:copy:$v | sha256sum | cut -d' ' -f1)"
+            [ "$got" = "$(cat $oci/digest)" ] || { echo "the copy has the digest $got"; exit 1; }
             # Plan 51: the Homebrew formula names both tarballs of macOS with their SHA-256, and is valid Ruby.
             ${tool}/bin/release homebrew ${config.packages.release} https://example.org/v1 > magrathea.rb
             ${pkgs.ruby}/bin/ruby -c magrathea.rb

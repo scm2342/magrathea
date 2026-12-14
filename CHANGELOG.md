@@ -14,6 +14,9 @@ state of the server nodes automatically; an older binary refuses a newer state.
 - The dependencies: all Go modules with a newer version (among them age 1.4.0, go-oidc 3.22.0, go-jose 4.1.9,
   grpc 1.85.0); `go.etcd.io/etcd/client/pkg/v3` 3.6.14 (GO-2026-6107) and `github.com/klauspost/compress` 1.20.5
   (GO-2026-6865), both without a call from Magrathea; flake-parts.
+- The image of the edge is on the GitHub Container Registry: `ghcr.io/scm2342/magrathea-edge:<version>` (only version
+  tags), the default of the Helm chart. The release has its digest, signed with the release key
+  (`magrathea-edge-image-<version>.digest`); the new chart value `image.digest` pins the image to it.
 - The TUI uses Bubble Tea, Bubbles and Lip Gloss v2 (`charm.land/…`; v1 has no more updates). The TUI asks the
   terminal for its background color at the start and selects the colors for a light or a dark background.
 

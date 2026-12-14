@@ -120,7 +120,7 @@ below start with the move.
 |----------|---------|-------|-------|
 | all | GitHub Releases (all artifacts + checksums + signatures) | start | source for all other channels |
 | Nix | our flake + binary cache | start | |
-| Servers | OCI image on `ghcr.io` | start | The image of the edge, release 0.46 (question 455): the signed tarball pushed with skopeo, pinned by its digest; cosign later |
+| Servers | OCI image on `ghcr.io` | done (0.46) | The image of the edge (question 455): `edge-image-oci`, a deterministic OCI layout of the image; `release sign` signs its digest (`magrathea-edge-image-<version>.digest`), `release publish` pushes it with `skopeo --preserve-digests` and compares the digest of the registry; only version tags; the chart has `image.digest` (a chart can not hold the digest of its own image: the image has the store paths of the source); cosign later |
 | macOS | Homebrew tap (`brew install <org>/tap/magrathea`) | start | Homebrew does not need a signed CLI binary |
 | Windows | Scoop | start | uses the zip; no signature necessary |
 | Android | our own F-Droid repository (static files, for example on GitHub Pages) | start | `fdroidserver` from Nix makes the repository |

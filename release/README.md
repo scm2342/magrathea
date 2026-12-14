@@ -96,7 +96,8 @@ When a secret key is lost, or another person can have it (a lost medium, a stole
      (`magrathea-<VERSION>-darwin.cdx.json`, `magrathea-agent-<VERSION>-darwin.cdx.json`; S-183); the tool stops when
      one is missing.
    - The result is in `dist/<tag>/`: the tarballs, the packages, the SBOMs (`magrathea-<VERSION>.cdx.json`,
-     `magrathea-agent-<VERSION>.cdx.json`, and the two of macOS), the image of the edge, `magrathea-<VERSION>.apk`,
+     `magrathea-agent-<VERSION>.cdx.json`, and the two of macOS), the image of the edge and the digest of its OCI
+     layout for ghcr.io (`magrathea-edge-image-<VERSION>.digest`, question 455), `magrathea-<VERSION>.apk`,
      `SHA256SUMS`, and a `.minisig` for each file.
    - It also writes the Homebrew formula of step 6 to `dist/homebrew-<tag>/magrathea.rb` (beside `dist/<tag>/`, not
      in it: step 5 uploads only signed files). `release sign` does not use the network for this.
@@ -126,6 +127,14 @@ When a secret key is lost, or another person can have it (a lost medium, a stole
    `RELEASE_GITHUB_REPO` selects another repository (default `scm2342/magrathea`). Each file has its `.minisig`
    beside it. The copy of `minisign.pub` is only for convenience: a user gets the key from a different source (the
    repository or the documentation) and compares it.
+   Then it pushes the image of the edge to `ghcr.io/scm2342/magrathea-edge:<version>` (question 455): it builds the
+   OCI layout of the tag (`nix build .#edge-image-oci`, deterministic), checks that its digest is the signed
+   `magrathea-edge-image-<version>.digest`, logs in to ghcr.io with `gh auth token`, copies it with `skopeo copy
+   --preserve-digests`, and compares the digest of the registry with the signed one. The token needs the scope
+   `write:packages` (one time: `gh auth refresh -s write:packages`). A version tag that exists with the same digest
+   stays (a second run); with another digest, the tool stops: it never changes a version tag, and it pushes no
+   `latest`. The first push makes a private package: one time, in the settings of the package on GitHub, set the
+   visibility to public (the label `org.opencontainers.image.source` links it to the repository).
    Then it verifies the signatures of `dist/repo-<tag>/` with `release/repo-key.asc` of the tag, and replaces the
    branch `gh-pages` of the repository with them (one commit without history: the repositories have only the newest
    release; `git push --force` over SSH). GitHub Pages serves the branch at `https://scm2342.github.io/magrathea/`
@@ -139,9 +148,10 @@ When a secret key is lost, or another person can have it (a lost medium, a stole
    the GitHub release of the tag. Commit it to the tap, the repository `scm2342/homebrew-magrathea` (question 444),
    as `Formula/magrathea.rb`, and push it. `release homebrew dist/<tag> [base URL]` writes it again to stdout, for
    example for another folder of the release files.
-7. The image of the edge for the Helm chart (`doc/admin/edge.md`): from release 0.23.1 it is in `dist/<tag>/`,
-   signed. Verify it (`minisign -Vm magrathea-edge-image-<VERSION>.tar.gz -p minisign.pub`), then
-   `docker load < magrathea-edge-image-<VERSION>.tar.gz` and push it to the registry of the organization.
+7. The image of the edge for the Helm chart (`doc/admin/edge.md`): step 5 pushed it to ghcr.io. It is also in
+   `dist/<tag>/` as a signed tarball (from release 0.23.1), with its signed digest (from release 0.46). An
+   organization with its own registry verifies it (`minisign -Vm magrathea-edge-image-<VERSION>.tar.gz -p
+   minisign.pub`), then runs `docker load < magrathea-edge-image-<VERSION>.tar.gz` and pushes it.
 
 A reported vulnerability: the steps of `SECURITY.md` ("How a report is handled"); its fix follows the rules of the
 classification of the security rounds (a patch release for a critical or high finding).

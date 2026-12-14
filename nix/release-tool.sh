@@ -5,8 +5,9 @@
 #                                                       files, verify them: dist/<tag>/
 #   release homebrew <dist/<tag>> [base URL]            the Homebrew formula of the macOS tarballs (plan 51)
 #   release notes [tag]                                 the section of the tag in CHANGELOG.md
-#   release publish [tag]                               the GitHub release of dist/<tag>/ and the package repositories
-#                                                       of dist/repo-<tag>/ on GitHub Pages (needs the network and gh)
+#   release publish [tag]                               the GitHub release of dist/<tag>/, the image of the edge on
+#                                                       ghcr.io, and the package repositories of dist/repo-<tag>/ on
+#                                                       GitHub Pages (needs the network and gh)
 # The devshell gives PRJ_ROOT; writeShellApplication gives minisign, keytool and the other tools.
 
 usage() {
@@ -15,8 +16,8 @@ usage:
   release apk-key <keystore>
       make the APK signing key (EC P-256, alias magrathea) in a new keystore; keep it offline, as the minisign key
   release sign <minisign secret key> <APK keystore> [tag, default v<VERSION>]
-      build the release of the tag (Linux tarballs, the image of the edge and the Android APK), sign the APK with
-      the APK key, sign all files with minisign (one password prompt), and verify all: dist/<tag>/
+      build the release of the tag (Linux tarballs, the image of the edge and its digest, the Android APK), sign the
+      APK with the APK key, sign all files with minisign (one password prompt), and verify all: dist/<tag>/
       (it also writes the Homebrew formula to dist/homebrew-<tag>/magrathea.rb), then the apt and dnf repositories
       of the packages, signed with the GPG key of release/repo-key.asc (the GPG agent asks for its password):
       dist/repo-<tag>/
@@ -30,8 +31,10 @@ usage:
       verify the signed files of dist/<tag>/ again and that they are the release of the commit of the tag (the
       trusted comment of the signatures of release sign), then make the GitHub release of the tag with gh: the files,
       release/minisign.pub of the tag, and the notes of CHANGELOG.md (an existing release stays as it is); then the
-      package repositories of dist/repo-<tag>/ replace the branch gh-pages (GitHub Pages; one commit, no history),
-      but not when gh-pages has a newer version (-force-pages: also then). It needs the network, and the tag on
+      image of the edge goes to ghcr.io/<owner>/magrathea-edge:<version> with the signed digest (gh auth token needs
+      the scope write:packages; an existing version tag must have the same digest); then the package repositories
+      of dist/repo-<tag>/ replace the branch gh-pages (GitHub Pages; one commit, no history), but not when gh-pages
+      has a newer version (-force-pages: also then). It needs the network, and the tag on
       GitHub (push it first). RELEASE_GITHUB_REPO selects another repository (default scm2342/magrathea).
 EOF
   exit 2
@@ -303,6 +306,7 @@ cmd_sign() {
   apk=$(nix build --no-link --print-out-paths "git+file://$PRJ_ROOT?ref=refs/tags/$tag#android-release")
   # The image of the edge (question 232, from release 0.23.1): signed as the other files.
   img=$(nix build --no-link --print-out-paths "git+file://$PRJ_ROOT?ref=refs/tags/$tag#edge-image")
+  oci=$(nix build --no-link --print-out-paths "git+file://$PRJ_ROOT?ref=refs/tags/$tag#edge-image-oci")
   repo=$(nix build --no-link --print-out-paths "git+file://$PRJ_ROOT?ref=refs/tags/$tag#release-repo")
   bt="$(nix build --no-link --print-out-paths "$PRJ_ROOT#android-sdk")/libexec/android-sdk/build-tools/37.0.0"
 
@@ -319,14 +323,19 @@ cmd_sign() {
   (cd "$out" && sha256sum "magrathea-$v.apk" >>SHA256SUMS)
   cp "$img" "$out/magrathea-edge-image-$v.tar.gz" && chmod u+w "$out/magrathea-edge-image-$v.tar.gz"
   (cd "$out" && sha256sum "magrathea-edge-image-$v.tar.gz" >>SHA256SUMS)
+  # Question 455: the digest of the image on ghcr.io (the OCI layout of the tag; release publish pushes it).
+  image_rule "$oci" "$oci/digest" "$v"
+  cp "$oci/digest" "$out/magrathea-edge-image-$v.digest" && chmod u+w "$out/magrathea-edge-image-$v.digest"
+  (cd "$out" && sha256sum "magrathea-edge-image-$v.digest" >>SHA256SUMS)
 
   echo "release: sign all files with minisign (the password of the minisign key)"
   minisign -S -s "$key" -t "timestamp:$(date +%s) tag:$tag commit:$(git rev-parse "$tag^{commit}")" \
-    -m "$out"/*.tar.gz "$out"/*.cdx.json "$out"/*.deb "$out"/*.rpm "$out"/*.apk "$out/SHA256SUMS"
+    -m "$out"/*.tar.gz "$out"/*.cdx.json "$out"/*.deb "$out"/*.rpm "$out"/*.apk "$out"/*.digest "$out/SHA256SUMS"
   # (*.tar.gz includes the image of the edge; *.apk includes the Android app and the packages of Alpine)
 
   echo "release: verify"
-  for f in "$out"/*.tar.gz "$out"/*.cdx.json "$out"/*.deb "$out"/*.rpm "$out"/*.apk "$out/SHA256SUMS"; do
+  for f in "$out"/*.tar.gz "$out"/*.cdx.json "$out"/*.deb "$out"/*.rpm "$out"/*.apk "$out"/*.digest \
+    "$out/SHA256SUMS"; do
     minisign -V -q -p "$pub" -m "$f"
   done
   (cd "$out" && sha256sum -c --quiet SHA256SUMS)
@@ -398,6 +407,7 @@ cmd_publish() {
     gh release create "$tag" "$out"/* "$pubdir/minisign.pub" --repo "$(github_repo)" --verify-tag \
       --title "Magrathea $v" --notes-file "$pubdir/notes.md"
   fi
+  image_push "$tag" "$out"
   # The repositories replace the branch gh-pages: one commit without a parent, so that the old packages do not stay
   # in its history. The files are in the index of a temporary file, not in the working tree.
   echo "release: the package repositories of $tag on the branch gh-pages of $(github_repo)"
@@ -410,6 +420,42 @@ cmd_publish() {
   rm -f "$idx"
   commit=$(git commit-tree "$tree" -m "The package repositories of $tag")
   git push --force "git@github.com:$(github_repo).git" "$commit:refs/heads/gh-pages"
+}
+
+# image_rule (question 455): the OCI layout of the edge image has the digest of the file (one line sha256:<hex>), the
+# digest is the SHA-256 of its manifest, and the image has the label that links it to the repository on ghcr.io.
+# image_rule <edge-image-oci> <digest file> <version>.
+image_rule() {
+  local oci=$1 file=$2 v=$3 want got
+  want=$(cat "$file")
+  printf '%s\n' "$want" | grep -qxE 'sha256:[0-9a-f]{64}' || die "$file is not one digest sha256:<hex>"
+  [ "$(cat "$oci/digest")" = "$want" ] || die "the image $oci has the digest $(cat "$oci/digest"), not $want of $file"
+  got="sha256:$(skopeo --insecure-policy inspect --raw "oci:$oci/oci:$v" | sha256sum | cut -d' ' -f1)"
+  [ "$got" = "$want" ] || die "the manifest of $oci has the digest $got, not $want"
+  skopeo --insecure-policy inspect --config "oci:$oci/oci:$v" |
+    grep -q '"org.opencontainers.image.source": "https://github.com/' ||
+    die "the image $oci has no label org.opencontainers.image.source"
+}
+
+# image_push (question 455): the edge image of the tag to ghcr.io with the digest that release sign signed. A version
+# tag that exists must have the same digest (a second run after a failure); the tool never changes it.
+image_push() {
+  local tag=$1 out=$2 v=${1#v} oci ref want got auth
+  ref="ghcr.io/$(github_repo | cut -d/ -f1)/magrathea-edge:$v"
+  oci=$(nix build --no-link --print-out-paths "git+file://$PRJ_ROOT?ref=refs/tags/$tag#edge-image-oci")
+  image_rule "$oci" "$out/magrathea-edge-image-$v.digest" "$v"
+  want=$(cat "$out/magrathea-edge-image-$v.digest")
+  auth="$pubdir/auth.json"
+  gh auth token | skopeo login --authfile "$auth" -u "$(gh api user -q .login)" --password-stdin ghcr.io >/dev/null
+  if got=$(skopeo inspect --authfile "$auth" --format '{{.Digest}}' "docker://$ref" 2>/dev/null); then
+    [ "$got" = "$want" ] || die "$ref exists with the digest $got, not the signed $want (a version tag does not change)"
+    echo "release: $ref exists with the signed digest; not changed"
+    return 0
+  fi
+  echo "release: the image of the edge to $ref ($want)"
+  skopeo copy --authfile "$auth" --preserve-digests "oci:$oci/oci:$v" "docker://$ref"
+  got=$(skopeo inspect --authfile "$auth" --format '{{.Digest}}' "docker://$ref")
+  [ "$got" = "$want" ] || die "$ref has the digest $got after the push, not the signed $want"
 }
 
 # repo_verify: the signatures of the repositories verify with the public key alone.
@@ -510,6 +556,11 @@ check-notes)
 check-publish)
   [ $# -eq 4 ] || usage
   publish_rule "$@"
+  ;;
+# The rule of the image (question 455; the check release-tool-rules): check-image <edge-image-oci> <digest> <version>.
+check-image)
+  [ $# -eq 3 ] || usage
+  image_rule "$@"
   ;;
 # The rule of S-270 (the check release-tool-rules): check-repo-key <key> <README> <doc>.
 check-repo-key)

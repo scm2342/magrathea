@@ -242,6 +242,7 @@
                 pkgs.diffutils
                 pkgs.findutils
                 pkgs.gh # release publish
+                pkgs.skopeo # release sign and publish: the image of the edge on ghcr.io (question 455)
                 pkgs.jdk17_headless # keytool, and apksigner is a Java program
                 pkgs.git
                 pkgs.coreutils

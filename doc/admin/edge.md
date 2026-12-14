@@ -125,22 +125,35 @@ The unit starts only when `/etc/magrathea/edge.yaml` exists. Its state directory
 binary when no device or server node is on the host); `-purge` also removes the state directory and the user. The
 configuration file stays. The VM test `plain-systemd` tests `install -edge` and `uninstall -edge -purge`.
 
-Kubernetes: the Helm chart `contrib/helm/magrathea-edge` (in the source and in the release tarballs). There is no
-public registry. The release has the image, signed with the release key:
+Kubernetes: the Helm chart `contrib/helm/magrathea-edge` (in the source and in the release tarballs). The image is
+on the GitHub Container Registry: `ghcr.io/scm2342/magrathea-edge:<version>` (the default of the chart; only version
+tags, no `latest`). Pin it to the digest of the release: the release has the file
+`magrathea-edge-image-<version>.digest`, signed with the release key. Then the cluster pulls only the signed image:
 
 ```sh
-minisign -Vm magrathea-edge-image-<version>.tar.gz -p minisign.pub   # the key: release/minisign.pub
-docker load < magrathea-edge-image-<version>.tar.gz                  # then push it to your registry
+minisign -Vm magrathea-edge-image-<version>.digest -p minisign.pub   # the key: release/minisign.pub
 ```
 
-Or build it from the source with `nix build .#edge-image` and load it (`docker load < result`). The chart runs one
-replica by default (`replicaCount`; more replicas: see below), in the mode `proxy` on port 8080, behind your Ingress:
+The chart runs one replica by default (`replicaCount`; more replicas: see below), in the mode `proxy` on port 8080,
+behind your Ingress:
 
 ```sh
 helm install edge contrib/helm/magrathea-edge \
-  --set image.repository=registry.example.org/magrathea-edge \
+  --set image.digest="$(cat magrathea-edge-image-<version>.digest)" \
   -f values.yaml     # config.hosts, config.networks, config.proxy.trusted, ingress (see values.yaml of the chart)
 ```
+
+With your own registry: the release also has the image as a tarball, signed with the release key. Or build it from
+the source with `nix build .#edge-image`.
+
+```sh
+minisign -Vm magrathea-edge-image-<version>.tar.gz -p minisign.pub
+docker load < magrathea-edge-image-<version>.tar.gz                  # then push it to your registry
+```
+
+Then set `image.repository` (for example `registry.example.org/magrathea-edge`). The digest file is the digest of the
+image on ghcr.io; a push to another registry can change it. The VM tests do not use the registry (the check
+`release-tool-rules` tests the digest of the image and its copy without the network).
 
 - `ingress.enabled` or `httpRoute.enabled` with `httpRoute.parentRefs`: an `HTTPRoute` of the
   Gateway API that attaches to your Gateway (the chart never owns the Gateway; `httpRoute.timeout` default 90s, more

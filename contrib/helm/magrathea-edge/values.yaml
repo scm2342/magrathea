@@ -1,9 +1,12 @@
 # The values of the chart of the edge (doc/admin/edge.md, "Kubernetes").
 
-# The image: build it with `nix build .#edge-image` and push it to your registry (there is no public image).
+# The image: the image of the release on ghcr.io, or your own registry (the tarball of the release, or
+# `nix build .#edge-image`). Set digest to the content of magrathea-edge-image-<version>.digest of the release (signed
+# with the release key): then the cluster pulls only that image, and the tag is not used.
 image:
-  repository: ""  # necessary, for example registry.example.org/magrathea-edge
+  repository: ghcr.io/scm2342/magrathea-edge
   tag: ""         # default: the appVersion of the chart
+  digest: ""      # for example sha256:4f2a… (recommended)
   pullPolicy: IfNotPresent
 
 # The configuration of the edge (doc/admin/edge.md). The chart sets `listen: ":8080"` and `tls.mode: proxy`: the
