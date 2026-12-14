@@ -1,6 +1,6 @@
 # 56 – Kubernetes Services in the overlay: the operator
 
-Status: draft, no release. Questions 459 to 463, 465 and 466 decided; 464 and 467 open. ADR-0085 (Proposed).
+Status: draft, no release. Questions 459 to 467 decided. ADR-0085 (Proposed).
 Related: IDEA-0006 (this plan is a new way for its levels 1 and 3), IDEA-0005, IDEA-0031, IDEA-0032.
 
 ## 1. Goal and scope
@@ -11,7 +11,7 @@ zone and groups, and the policy of Magrathea controls who can reach it.
 
 | In this plan | Not in this plan |
 |--------------|------------------|
-| Services with `type: LoadBalancer` and the class `magrathea.io/lb` (TCP and UDP ports) | pods that connect into the overlay (egress) |
+| Services with `type: LoadBalancer` and the class `magrathea.io/lb` (TCP ports; UDP when upstream Nebula has it, §9.2) | pods that connect into the overlay (egress) |
 | one operator for each cluster, one proxy for each Service | the names of all Services of a cluster (a forward to CoreDNS, §7.5) |
 | a cluster as a new object of Magrathea, with a scope | the Kubernetes API through the overlay (IDEA-0006) |
 | the enrollment with ServiceAccount tokens | Cilium identities from groups (IDEA-0006 level 2) |
@@ -228,8 +228,8 @@ a DNS server behind a route.
 ## 8. Groups
 
 - Each device of a cluster has the groups of the profile of the cluster (for example `k8s-prod`).
-- The annotation `magrathea.io/groups: db,internal-web` adds groups. Each group must be in `groups` of the cluster
-  object (question 467); else the state machine refuses the publication, and the Service has the condition
+- The annotation `magrathea.io/groups: db,internal-web` adds groups (question 467). Each group must be in `groups` of
+  the cluster object; else the state machine refuses the publication, and the Service has the condition
   `GroupNotPermitted`.
 - A group gives inbound access to the proxy (the rules that name the group as the destination). Because the proxy has
   strict outbound without rules, a group gives the proxy no access to other hosts.
@@ -246,9 +246,13 @@ a DNS server behind a route.
 
 ### 9.2 The data path (question 464)
 
-- Recommendation: Nebula with the user-space stack (the package `service`). The proxy accepts the connections to the
-  ports of the Service on its overlay address and opens a connection to the ClusterIP and the port. UDP: one flow for
-  each source address and port, closed after 60 s without packets.
+- Nebula with the user-space stack (the package `service` of upstream Nebula; question 464). The proxy accepts the
+  connections to the ports of the Service on its overlay address and opens a connection to the ClusterIP and the
+  port. A spike first measures the throughput of the stack.
+- TCP only, without a patch of Nebula. A UDP port of the Service gets the condition `ProtocolNotSupported`; the TCP
+  ports of the same Service operate. A UDP listener for the package goes upstream. When upstream has it, the proxy
+  also sends UDP (one flow for each source address and port, closed after 60 s without packets). A patch of
+  ADR-0040 only if upstream does not take it. No TUN mode: a proxy is never a privileged pod.
 - The pod needs no `NET_ADMIN` and no `/dev/net/tun`: it can run with the Pod Security Standard `restricted`
   (`runAsNonRoot`, `readOnlyRootFilesystem`, no capabilities).
 - The backend sees the address of the proxy pod as the source. The identity of the client is not passed in this plan.
@@ -283,7 +287,8 @@ The setting `proxy_keys` of the cluster object:
 ### 9.5 Health
 
 - The proxy is ready when it has a certificate and a lighthouse answers. The operator copies the state into the
-  conditions of the Service (`Ready`, `Pending`, `NamePending`, `NameConflict`, `GroupNotPermitted`).
+  conditions of the Service (`Ready`, `Pending`, `NamePending`, `NameConflict`, `GroupNotPermitted`,
+  `ProtocolNotSupported`).
 
 ## 10. The operator in the cluster
 
@@ -334,15 +339,14 @@ New attacker for plan 39: **A11 – a compromised cluster** (its API server, its
 
 - (a) The state: the cluster object, the publications, the service names in the zone view; the operations; the gate.
 - (b) The token check and the RPCs `Login`, `PublishService`, `UnpublishService`, `EnrollProxy`.
-- (c) The proxy: the user-space data path, the keys, the health.
+- (c) The proxy: the spike of the throughput, the user-space data path (TCP), the keys, the health; the UDP listener
+  as a pull request to upstream Nebula.
 - (d) The operator, the chart and the image.
 - (e) The frontends (CLI, web GUI, TUI, MCP), the VM test `k8s-services`, the documentation, plan 39 (A11).
 
 ## 15. Open questions
 
-- 464: the data path of the proxy: the user-space stack of Nebula (TCP without a patch; UDP needs a patch or a
-  TUN device), or a TUN device?
-- 467: the groups of a Service: an annotation, limited by the list of the cluster object?
+None. A new question goes into 06.
 
 ## 16. Related
 

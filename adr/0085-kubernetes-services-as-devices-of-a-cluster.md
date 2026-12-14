@@ -35,8 +35,9 @@ change set of a proposer needs a human approval. A token of Magrathea in the clu
 6. The keys of a proxy are only in its memory by default, and the proxy enrolls again at each start
    (`proxy_keys: memory`); the admin can select a Secret of the cluster (`proxy_keys: secret`; question 465). The
    proxies run in the namespace of the operator (question 466).
-7. The proxy is one process. The two processes of ADR-0009 do not apply to it when it uses the user-space stack of
-   Nebula (question 464): it has no network capabilities to separate.
+7. The proxy uses the user-space stack of upstream Nebula: TCP first, without a patch; UDP when upstream has a UDP
+   listener (question 464). No TUN mode. The proxy is one process: the two processes of ADR-0009 do not apply,
+   because it has no network capabilities to separate.
 
 ## Consequences
 

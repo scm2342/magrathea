@@ -1711,11 +1711,13 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      `PutK8sCluster` is critical; a name directly in the zone outside `zone_names` is a proposal. **Decision
      (2026-12-14, the owner):** the recommendation, and a setting `publish` of the cluster object: `auto` (the
      default) or `approval` (each publication inside the scope is a proposal).
-464. The data path of the proxy (56 §9.2): the user-space stack of Nebula (the package `service` of upstream Nebula
+464. ~~The data path of the proxy~~ (56 §9.2): the user-space stack of Nebula (the package `service` of upstream Nebula
      1.12, gvisor, IDEA-0031), or a TUN device with `NET_ADMIN`. **Recommendation:** the user-space stack: no
      capabilities, the Pod Security Standard `restricted`, one process. A spike first checks the throughput. TCP
-     needs no patch; `Listen` of the package accepts only TCP, so UDP needs a patch or a TUN device (the owner,
-     2026-12-14: to discuss).
+     needs no patch; `Listen` of the package accepts only TCP, so UDP needs a patch or a TUN device. **Decision
+     (2026-12-14, the owner):** the user-space stack; TCP first, without a patch; a UDP port gets the condition
+     `ProtocolNotSupported`; a UDP listener for the package goes upstream, and UDP comes when upstream has it (a patch
+     of ADR-0040 only if necessary). No TUN mode.
 465. ~~The device keys of a proxy~~ (56 §9.3): **Recommendation:** a Secret for each proxy, readable only by its
      ServiceAccount; a restart needs no server node. The other option (keys only in memory, a new enrollment at each
      start) needs the quorum for each restart. **Decision (2026-12-14, the owner):** both, a setting `proxy_keys` of
@@ -1725,5 +1727,6 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      (`magrathea-system`): the admins of the namespace of a Service can then not read the keys of its proxy or make
      tokens of its ServiceAccount. The other option, the namespace of the Service, gives the namespace admins the
      control of the proxy. **Decision (2026-12-14, the owner):** the recommendation.
-467. The groups of a Service (56 §8): **Recommendation:** the annotation `magrathea.io/groups`, only with groups from
-     the list of the cluster object; each device also has the groups of the profile of the cluster.
+467. ~~The groups of a Service~~ (56 §8): **Recommendation:** the annotation `magrathea.io/groups`, only with groups from
+     the list of the cluster object; each device also has the groups of the profile of the cluster. **Decision
+     (2026-12-14, the owner):** the recommendation.
