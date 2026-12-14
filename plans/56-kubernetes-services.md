@@ -1,6 +1,6 @@
 # 56 – Kubernetes Services in the overlay: the operator
 
-Status: draft, no release. Questions 459 to 462 decided, 463 to 467 open. ADR-0085 (Proposed).
+Status: draft, no release. Questions 459 to 463, 465 and 466 decided; 464 and 467 open. ADR-0085 (Proposed).
 Related: IDEA-0006 (this plan is a new way for its levels 1 and 3), IDEA-0005, IDEA-0031, IDEA-0032.
 
 ## 1. Goal and scope
@@ -29,8 +29,9 @@ zone and groups, and the policy of Magrathea controls who can reach it.
 - Admin records (plan 21) are in the zone view of **all** hosts. The names of devices are only in the view of the
   hosts that can reach them.
 - The enrollment with a profile token operates without quorum (plan 03): the node uses its IP pool lease.
-- The patched Nebula has the package `service`: Nebula with the user-space TCP/IP stack of gvisor, without a TUN
-  device (ADR-0040, IDEA-0031).
+- Nebula 1.12 (upstream, not a patch of ADR-0040) has the package `service`: Nebula with the user-space TCP/IP stack
+  of gvisor, without a TUN device (IDEA-0031). `Listen` accepts only TCP (`"only tcp is supported"`); `Dial` has TCP
+  and UDP. Magrathea does not use the package today.
 - The edge has a Helm chart (`contrib/helm/magrathea-edge`), an image on ghcr.io (question 455) and the VM test
   `edge-k3s` (k3s in a NixOS VM).
 - The agent keeps the device keys in systemd credentials (ADR-0062). A container has no systemd.
@@ -87,6 +88,8 @@ A new object type, `k8s_cluster`. One object for each Kubernetes cluster.
 | `name_template` | the form of the names below the cluster label (§7.1) | `{svc}.{ns}` |
 | `zone_names` | the names directly in the zone that the cluster can use without an approval (§7.3) | none |
 | `max_services` | the maximum number of publications | 100 |
+| `publish` | `auto`: a publication inside the scope applies at once; `approval`: each publication is a proposal (§6) | `auto` |
+| `proxy_keys` | `memory`: the keys of a proxy only in memory; `secret`: in a Secret of the cluster (§9.3) | `memory` |
 
 - The operations `PutK8sCluster` (**critical**: a new principal that makes devices without a person) and
   `RemoveK8sCluster` (**high**: it revokes all devices of the cluster and removes its names). Roles: `owner` or
@@ -161,10 +164,15 @@ A publication is the place of one Service in Magrathea.
 | `replicas` | the number of devices; 1 in this plan (question 462) |
 | `devices` | the devices of the publication |
 
-- `PublishService` and `UnpublishService`, called by the operator. Inside the scope of the cluster object (the
+- `PublishService` and `UnpublishService`, called by the operator. Outside the scope of the cluster object (the
   namespace in `namespaces`, the names below the cluster label or in `zone_names`, the groups in `groups`, at most
-  `max_services`), the state machine applies the operation without an approval (question 463). Outside the scope, the
-  state machine refuses it; only a name directly in the zone becomes a proposal (§7.3).
+  `max_services`), the state machine refuses the publication; only a name directly in the zone becomes a proposal
+  (§7.3). Inside the scope (question 463):
+  - with `publish: auto` (the default), the state machine applies the publication without an approval;
+  - with `publish: approval`, each new publication and each change of its names, groups or ports is a proposal of the
+    cluster (risk class medium; the review shows the cluster, the namespace and the Service). Until the approval, the
+    Service has the condition `Pending` with the reason `approval`. `UnpublishService` never needs an approval
+    (less access).
 - `UnpublishService` revokes the devices of the publication, removes its names and frees the addresses.
 - The operator compares its publications with the Services at its start and each 5 minutes. It removes a publication
   without a Service, and it makes a publication again when the UID of the Service changed.
@@ -248,12 +256,20 @@ a DNS server behind a route.
 
 ### 9.3 The device keys (question 465)
 
-- Recommendation: a Secret for each proxy in `proxy_namespace` (the device keys and the certificate), readable only by
-  the ServiceAccount of this proxy (a Role with `resourceNames`). A restart of the pod then needs no server node.
-  The posture report says `key_protection: k8s-secret`.
-- The other option: the keys only in memory, and a new enrollment at each start. No key on a disk, but a restarted
-  proxy needs a server node and the quorum (the old device must be revoked), so a restart during an outage of the
-  cluster of Magrathea stops the Service.
+The setting `proxy_keys` of the cluster object:
+
+- `memory` (the default): the keys only in the memory of the proxy, never on a disk or in the API of Kubernetes. At
+  each start, the proxy enrolls again with its ServiceAccount token, and the state machine revokes the old device of
+  the same pod ordinal in the same command. The posture report says `key_protection: memory`. A person who can read
+  the Secrets of the cluster or its etcd backups does not get the keys. The cost: a restarted proxy needs a server
+  node; without quorum, it waits (the rules of plan 03 for an enrollment without quorum apply), and the Service is
+  not available until then. A device enrollment for each restart also uses the rate limits of the enrollment.
+- `secret`: a Secret for each proxy in `proxy_namespace` (the keys and the certificate), readable only by the
+  ServiceAccount of this proxy (a Role with `resourceNames`). A restart needs no server node. The posture report says
+  `key_protection: k8s-secret`. The protection is the protection of the Secrets of the cluster (RBAC, the encryption
+  of etcd, the backups of etcd).
+- This is a conflict of security and resilience (ADR-0002): the default is the secure option (`memory`); the admin
+  can select `secret`.
 
 ### 9.4 Replicas (question 462)
 
@@ -261,8 +277,8 @@ a DNS server behind a route.
 - The publication has a list of devices and the number `replicas`, and a service name has the addresses of all
   devices. More replicas later only add devices (each replica its own ServiceAccount token, device and address) and
   an annotation `magrathea.io/replicas`; the data model stays the same.
-- A new enrollment for a publication with no free place (a new pod after a lost Secret) replaces the device of the
-  same pod ordinal: the state machine revokes the old device in the same command.
+- A new enrollment for a publication with no free place (a restart with `proxy_keys: memory`, or a lost Secret)
+  replaces the device of the same pod ordinal: the state machine revokes the old device in the same command.
 
 ### 9.5 Health
 
@@ -294,8 +310,8 @@ New attacker for plan 39: **A11 – a compromised cluster** (its API server, its
   is no namespace (ADR-0002: secure first); the admin lists the namespaces or sets `*`.
 - A stolen token of a proxy: bound to the audience, 10 minutes, one use, and only for the publication of its
   ServiceAccount (§5.2, §5.4).
-- The keys of the proxies are in the cluster (§9.3). Their protection is the protection of the Secrets of the cluster
-  (RBAC, the encryption of etcd).
+- With `proxy_keys: memory` (the default), A11 gets the keys of a proxy only from the memory of a running proxy pod
+  (the node of Kubernetes). With `secret`, the protection is the protection of the Secrets of the cluster.
 - `RemoveK8sCluster` stops all of it at once.
 
 ## 12. Tests
@@ -324,14 +340,12 @@ New attacker for plan 39: **A11 – a compromised cluster** (its API server, its
 
 ## 15. Open questions
 
-- 463: the publications inside the scope of a cluster apply without an approval?
-- 464: the data path of the proxy: the user-space stack of Nebula or a TUN device?
-- 465: the device keys of a proxy: a Secret, or only in memory?
-- 466: the namespace of the proxies: `magrathea-system`, or the namespace of the Service?
+- 464: the data path of the proxy: the user-space stack of Nebula (TCP without a patch; UDP needs a patch or a
+  TUN device), or a TUN device?
 - 467: the groups of a Service: an annotation, limited by the list of the cluster object?
 
 ## 16. Related
 
 - ADR-0085 (this design), ADR-0002, ADR-0009, ADR-0014, ADR-0040, ADR-0054, ADR-0062.
 - IDEA-0006: this plan replaces its levels 1 and 3 for Services. Level 2 and the API proxy stay in the idea.
-- IDEA-0031: the same user-space stack. IDEA-0032: §9.3 is a way for keys without systemd in a container.
+- IDEA-0031: the same user-space stack. IDEA-0032: §9.3 gives two ways for keys without systemd in a container.

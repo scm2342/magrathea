@@ -1705,19 +1705,25 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      (2026-12-14, the owner):** one replica, if a later change to "the admin selects the number for each Service" is
      not difficult. It is not: a publication has a list of devices, and a service name has the addresses of all of
      them.
-463. The publications inside the scope of a cluster (56 §6; ADR-0085): the operator must publish a new Service
+463. ~~The publications inside the scope of a cluster~~ (56 §6; ADR-0085): the operator must publish a new Service
      without a person, but a proposer (43) can only propose. **Recommendation:** a cluster is a new principal; inside
      the scope of its cluster object (namespaces, groups, names, limit) a publication applies without an approval;
-     `PutK8sCluster` is critical; a name directly in the zone outside `zone_names` is a proposal.
-464. The data path of the proxy (56 §9.2): the user-space stack of the patched Nebula (gvisor, IDEA-0031), or a TUN
-     device with `NET_ADMIN`. **Recommendation:** the user-space stack: no capabilities, the Pod Security Standard
-     `restricted`, one process. A spike first checks the throughput and UDP.
-465. The device keys of a proxy (56 §9.3): **Recommendation:** a Secret for each proxy, readable only by its
+     `PutK8sCluster` is critical; a name directly in the zone outside `zone_names` is a proposal. **Decision
+     (2026-12-14, the owner):** the recommendation, and a setting `publish` of the cluster object: `auto` (the
+     default) or `approval` (each publication inside the scope is a proposal).
+464. The data path of the proxy (56 §9.2): the user-space stack of Nebula (the package `service` of upstream Nebula
+     1.12, gvisor, IDEA-0031), or a TUN device with `NET_ADMIN`. **Recommendation:** the user-space stack: no
+     capabilities, the Pod Security Standard `restricted`, one process. A spike first checks the throughput. TCP
+     needs no patch; `Listen` of the package accepts only TCP, so UDP needs a patch or a TUN device (the owner,
+     2026-12-14: to discuss).
+465. ~~The device keys of a proxy~~ (56 §9.3): **Recommendation:** a Secret for each proxy, readable only by its
      ServiceAccount; a restart needs no server node. The other option (keys only in memory, a new enrollment at each
-     start) needs the quorum for each restart.
-466. The namespace of the proxies (56 §3, §10): **Recommendation:** the namespace of the operator
+     start) needs the quorum for each restart. **Decision (2026-12-14, the owner):** both, a setting `proxy_keys` of
+     the cluster object; the Secrets of a cluster are often not well protected, so the default is `memory` (the agent
+     selected it, ADR-0002: the secure option first, the admin can select `secret`).
+466. ~~The namespace of the proxies~~ (56 §3, §10): **Recommendation:** the namespace of the operator
      (`magrathea-system`): the admins of the namespace of a Service can then not read the keys of its proxy or make
      tokens of its ServiceAccount. The other option, the namespace of the Service, gives the namespace admins the
-     control of the proxy.
+     control of the proxy. **Decision (2026-12-14, the owner):** the recommendation.
 467. The groups of a Service (56 §8): **Recommendation:** the annotation `magrathea.io/groups`, only with groups from
      the list of the cluster object; each device also has the groups of the profile of the cluster.

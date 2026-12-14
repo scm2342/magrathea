@@ -20,7 +20,8 @@ change set of a proposer needs a human approval. A token of Magrathea in the clu
 2. A cluster is a new principal of Magrathea, with a scope that an `owner` or `admin` sets (`PutK8sCluster`,
    critical): the namespaces, the groups, the names below the cluster label, the names in the zone without an
    approval, the maximum number of Services. Inside the scope, the operator publishes and removes Services without an
-   approval. Outside, the state machine refuses; a name directly in the zone becomes a proposal.
+   approval (`publish: auto`, the default), or each publication is a proposal (`publish: approval`; question 463).
+   Outside, the state machine refuses; a name directly in the zone becomes a proposal.
 3. The cluster authenticates with its ServiceAccount tokens (question 460): bound tokens with the audience of the
    network, checked against the keys of the cluster that are pinned in the state. The operator gets a session for a
    key that it makes; a proxy enrolls only into the publication of its ServiceAccount. No secret of Magrathea is in
@@ -31,7 +32,10 @@ change set of a proposer needs a human approval. A token of Magrathea in the clu
    state, filtered by the policy as the names of devices. Magrathea does not forward queries to the cluster DNS.
 5. One replica for each Service (question 462). The data model has a list of devices for each publication, so more
    replicas are an addition later.
-6. The proxy is one process. The two processes of ADR-0009 do not apply to it when it uses the user-space stack of
+6. The keys of a proxy are only in its memory by default, and the proxy enrolls again at each start
+   (`proxy_keys: memory`); the admin can select a Secret of the cluster (`proxy_keys: secret`; question 465). The
+   proxies run in the namespace of the operator (question 466).
+7. The proxy is one process. The two processes of ADR-0009 do not apply to it when it uses the user-space stack of
    Nebula (question 464): it has no network capabilities to separate.
 
 ## Consequences
@@ -44,11 +48,13 @@ change set of a proposer needs a human approval. A token of Magrathea in the clu
 - Security (plan 39): a new attacker A11, a compromised cluster. It can publish Services of its listed namespaces
   with its listed groups, and receive the permitted traffic to them. It can not open connections into the overlay
   (strict outbound), get names outside its scope without an approval, or change other objects. The device keys of
-  the proxies are only as safe as the Secrets of the cluster (question 465).
+  the proxies are only in the memory of the proxies by default; with `proxy_keys: secret`, they are as safe as the
+  Secrets of the cluster.
 - Conflict of security and ease of use (ADR-0002): an automatic publication without an approval. The scope limits
-  it, `PutK8sCluster` is critical, and the default list of namespaces is empty.
-- Resilience: a new publication needs the quorum; the proxies that exist continue without the server nodes and
-  without the cluster DNS.
+  it, `PutK8sCluster` is critical, the default list of namespaces is empty, and the admin can select `approval`.
+- Conflict of security and resilience (ADR-0002): with the default `proxy_keys: memory`, a restarted proxy needs a
+  server node, and without quorum it waits. The admin can select `secret`. A new publication needs the quorum; the
+  proxies that run continue without the server nodes and without the cluster DNS.
 - Follow-up: plan 39 (A11), plan 15 (the tables), plan 21 (service names in the zone view), plan 23 (the gate).
 
 ## Related ideas
