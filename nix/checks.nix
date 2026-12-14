@@ -571,6 +571,17 @@
               oci:$oci/oci:$v oci:copy:$v
             got="sha256:$(${pkgs.skopeo}/bin/skopeo --insecure-policy inspect --raw oci:copy:$v | sha256sum | cut -d' ' -f1)"
             [ "$got" = "$(cat $oci/digest)" ] || { echo "the copy has the digest $got"; exit 1; }
+            # S-328 (SR-2026-12-14): only "manifest unknown" or "name unknown" of the registry is a tag that does not
+            # exist; each other error of skopeo inspect stops the push.
+            ${tool}/bin/release check-absent 'reading manifest 0.46.0 in ghcr.io/a/b: manifest unknown'
+            ${tool}/bin/release check-absent 'initializing source docker://ghcr.io/a/b:1: name unknown: repository'
+            for e in 'unauthorized: authentication required' 'dial tcp: connection refused' 'toomanyrequests' ""; do
+              if ${tool}/bin/release check-absent "$e" 2>/dev/null; then echo "a push after the error '$e'"; exit 1; fi
+            done
+            # S-327: release publish checks the image and logs in to the registry before the GitHub release.
+            awk '/^cmd_publish\(\)/ { p = 1 } p && /image_prepare / && !i { i = NR } p && /gh release create/ { c = NR }
+              p && /^}/ { exit } END { if (!i || !c || i > c) { print "image_prepare is not before gh release create"; exit 1 } }' \
+              ${./release-tool.sh}
             # Plan 51: the Homebrew formula names both tarballs of macOS with their SHA-256, and is valid Ruby.
             ${tool}/bin/release homebrew ${config.packages.release} https://example.org/v1 > magrathea.rb
             ${pkgs.ruby}/bin/ruby -c magrathea.rb

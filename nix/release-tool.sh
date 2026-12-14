@@ -399,6 +399,9 @@ cmd_publish() {
   local published
   published=$(pages_version "git@github.com:$(github_repo).git")
   [ -n "$force" ] || pages_order_rule "$tag" "$published"
+  # S-327: the image, its rule and the login to the registry before the GitHub release: a token without
+  # write:packages stops here, not after a public release without an image.
+  image_prepare "$tag" "$out"
   echo "release: the GitHub release $tag of $(github_repo)"
   # S-277: a second run after a failed push of gh-pages: the release exists; only the repositories follow.
   if gh release view "$tag" --repo "$(github_repo)" >/dev/null 2>&1; then
@@ -407,7 +410,7 @@ cmd_publish() {
     gh release create "$tag" "$out"/* "$pubdir/minisign.pub" --repo "$(github_repo)" --verify-tag \
       --title "Magrathea $v" --notes-file "$pubdir/notes.md"
   fi
-  image_push "$tag" "$out"
+  image_push
   # The repositories replace the branch gh-pages: one commit without a parent, so that the old packages do not stay
   # in its history. The files are in the index of a temporary file, not in the working tree.
   echo "release: the package repositories of $tag on the branch gh-pages of $(github_repo)"
@@ -437,23 +440,39 @@ image_rule() {
     die "the image $oci has no label org.opencontainers.image.source"
 }
 
-# image_push (question 455): the edge image of the tag to ghcr.io with the digest that release sign signed. A version
-# tag that exists must have the same digest (a second run after a failure); the tool never changes it.
-image_push() {
-  local tag=$1 out=$2 v=${1#v} oci ref want got auth
+# image_prepare (question 455, S-327): the edge image of the tag, its rule against the signed digest, and the login to
+# ghcr.io. It sets oci, ref, want and auth for image_push.
+image_prepare() {
+  local tag=$1 out=$2 v=${1#v}
   ref="ghcr.io/$(github_repo | cut -d/ -f1)/magrathea-edge:$v"
   oci=$(nix build --no-link --print-out-paths "git+file://$PRJ_ROOT?ref=refs/tags/$tag#edge-image-oci")
   image_rule "$oci" "$out/magrathea-edge-image-$v.digest" "$v"
   want=$(cat "$out/magrathea-edge-image-$v.digest")
   auth="$pubdir/auth.json"
   gh auth token | skopeo login --authfile "$auth" -u "$(gh api user -q .login)" --password-stdin ghcr.io >/dev/null
-  if got=$(skopeo inspect --authfile "$auth" --format '{{.Digest}}' "docker://$ref" 2>/dev/null); then
+}
+
+# absent_rule (S-328): the error of skopeo inspect says that the tag does not exist (manifest unknown, or name unknown
+# for a new package). Each other error (the login, the network, a rate limit) stops the push: the control "a version
+# tag does not change" must not fail open.
+absent_rule() {
+  printf '%s\n' "$1" | grep -qiE 'manifest unknown|name unknown' ||
+    die "skopeo inspect failed, and not because the tag does not exist: ${1:-no error text}"
+}
+
+# image_push (question 455): the edge image of the tag to ghcr.io with the digest that release sign signed (after
+# image_prepare). A version tag that exists must have the same digest (a second run after a failure); the tool never
+# changes it.
+image_push() {
+  local got
+  if got=$(skopeo inspect --authfile "$auth" --format '{{.Digest}}' "docker://$ref" 2>"$pubdir/inspect.err"); then
     [ "$got" = "$want" ] || die "$ref exists with the digest $got, not the signed $want (a version tag does not change)"
     echo "release: $ref exists with the signed digest; not changed"
     return 0
   fi
+  absent_rule "$(cat "$pubdir/inspect.err")"
   echo "release: the image of the edge to $ref ($want)"
-  skopeo copy --authfile "$auth" --preserve-digests "oci:$oci/oci:$v" "docker://$ref"
+  skopeo copy --authfile "$auth" --preserve-digests "oci:$oci/oci:${ref##*:}" "docker://$ref"
   got=$(skopeo inspect --authfile "$auth" --format '{{.Digest}}' "docker://$ref")
   [ "$got" = "$want" ] || die "$ref has the digest $got after the push, not the signed $want"
 }
@@ -561,6 +580,11 @@ check-publish)
 check-image)
   [ $# -eq 3 ] || usage
   image_rule "$@"
+  ;;
+# The rule of S-328 (the check release-tool-rules): check-absent <error text of skopeo inspect>.
+check-absent)
+  [ $# -eq 1 ] || usage
+  absent_rule "$1"
   ;;
 # The rule of S-270 (the check release-tool-rules): check-repo-key <key> <README> <doc>.
 check-repo-key)
