@@ -5,8 +5,8 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 )
 
 // TestReviewScroll (design option A): a long review scrolls with j/k; the question stays visible at the bottom, and a
@@ -46,7 +46,7 @@ func TestNarrowTerminal(t *testing.T) {
 	run(t, m, tea.WindowSizeMsg{Width: 80, Height: 24})
 	check := func(what string) {
 		t.Helper()
-		for i, l := range strings.Split(m.View(), "\n") {
+		for i, l := range strings.Split(m.view(), "\n") {
 			if w := lipgloss.Width(l); w > 80 {
 				t.Fatalf("%s: line %d has %d columns:\n%s", what, i, w, screen(m))
 			}

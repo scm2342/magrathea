@@ -9,9 +9,9 @@ import (
 	"strings"
 	"time"
 
-	"github.com/charmbracelet/bubbles/textinput"
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/bubbles/v2/textinput"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	"github.com/scm2342/magrathea/internal/admin"
 )
@@ -34,7 +34,7 @@ type Options struct {
 
 // Run runs the TUI in the terminal until the user stops it.
 func Run(ctx context.Context, b Backend, o Options) error {
-	_, err := tea.NewProgram(newModel(ctx, b, o), tea.WithAltScreen(), tea.WithContext(ctx)).Run()
+	_, err := tea.NewProgram(newModel(ctx, b, o), tea.WithContext(ctx)).Run()
 	return err
 }
 
@@ -82,12 +82,12 @@ func newModel(ctx context.Context, b Backend, o Options) *model {
 	if o.Timeout == 0 {
 		o.Timeout = 20 * time.Second
 	}
-	f := textinput.New()
+	f := newInput()
 	f.Prompt = "/"
 	return &model{ctx: ctx, b: b, o: o, w: 100, h: 30, filter: f, data: snapshot{fetched: map[string]bool{}}}
 }
 
-func (m *model) Init() tea.Cmd { return tea.Batch(m.refresh(), m.tick()) }
+func (m *model) Init() tea.Cmd { return tea.Batch(m.refresh(), m.tick(), tea.RequestBackgroundColor) }
 
 func (m *model) tick() tea.Cmd {
 	if m.o.Interval <= 0 {
@@ -212,6 +212,15 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		m.w, m.h = msg.Width, msg.Height
 		return m, nil
+	case tea.BackgroundColorMsg:
+		darkBackground = msg.IsDark()
+		return m, nil
+	case tea.PasteMsg: // a paste is not a key: the filter gets it here, the forms below
+		if m.filterOn && m.login == nil && m.rev == nil && m.prm == nil && m.ask == nil && m.add == nil {
+			var cmd tea.Cmd
+			m.filter, cmd = m.filter.Update(msg)
+			return m, cmd
+		}
 	case tickMsg:
 		if m.loading || m.login != nil {
 			return m, m.tick()
@@ -291,7 +300,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.showAdded(result{joinText: msg.text})
 		m.add.invite = true
 		return m, nil
-	case tea.KeyMsg:
+	case tea.KeyPressMsg:
 		if msg.String() == "ctrl+c" {
 			return m, tea.Quit
 		}
@@ -329,7 +338,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	return m, nil
 }
 
-func (m *model) updateKey(k tea.KeyMsg) (tea.Model, tea.Cmd) {
+func (m *model) updateKey(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	tabs := m.tabs()
 	key := k.String()
 	if m.help {
@@ -474,7 +483,7 @@ func (m *model) switchTab(t tab) (tea.Model, tea.Cmd) {
 	return m, m.refresh()
 }
 
-func (m *model) updateFilter(k tea.KeyMsg) (tea.Model, tea.Cmd) {
+func (m *model) updateFilter(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	switch k.String() {
 	case "enter":
 		m.filterOn = false
@@ -510,7 +519,15 @@ func (m *model) isList() bool {
 // bodyHeight is the number of lines between the header (3 lines) and the footer (2 lines).
 func (m *model) bodyHeight() int { return max(m.h-5, 3) }
 
-func (m *model) View() string {
+// View is the screen in the alternate screen buffer.
+func (m *model) View() tea.View {
+	v := tea.NewView(m.view())
+	v.AltScreen = true
+	return v
+}
+
+// view is the text of the screen.
+func (m *model) view() string {
 	if m.add != nil {
 		return m.addedView()
 	}

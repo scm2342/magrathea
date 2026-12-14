@@ -275,6 +275,9 @@ in
             out = wait_screen(laptop, "alice", "magrathea admin", "group list", "ops")
             show("palette: group list", out)
             keys(laptop, "alice", "Escape")
+            # Bubble Tea v2 waits a short time after a lone ESC: a key in that time makes alt+<key>. Thus the test
+            # waits until the Escape acted before the next key.
+            laptop.wait_until_fails(as_user("alice", "tmux capture-pane -p -t tui | grep -q 'magrathea admin group list'"), timeout=30)
 
         with subtest("q stops the TUI"):
             keys(laptop, "alice", "q")

@@ -14,10 +14,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/charmbracelet/bubbles/textinput"
-
+	"charm.land/bubbles/v2/textinput"
+	tea "charm.land/bubbletea/v2"
 	"connectrpc.com/connect"
-	tea "github.com/charmbracelet/bubbletea"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
@@ -345,26 +344,33 @@ func runCmd(cmd tea.Cmd) []tea.Msg {
 func keys(t *testing.T, m *model, ks ...string) {
 	t.Helper()
 	for _, k := range ks {
-		var msg tea.KeyMsg
-		switch k {
-		case "enter":
-			msg = tea.KeyMsg{Type: tea.KeyEnter}
-		case "esc":
-			msg = tea.KeyMsg{Type: tea.KeyEsc}
-		case "tab":
-			msg = tea.KeyMsg{Type: tea.KeyTab}
-		case "ctrl+u":
-			msg = tea.KeyMsg{Type: tea.KeyCtrlU}
-		default:
-			msg = tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune(k)}
-		}
-		run(t, m, msg)
+		run(t, m, keyMsg(k))
 	}
+}
+
+// keyMsg is the key event of a key name (enter, esc, tab, up, down, ctrl+<letter>) or of a typed text.
+func keyMsg(k string) tea.KeyPressMsg {
+	switch k {
+	case "enter":
+		return tea.KeyPressMsg{Code: tea.KeyEnter}
+	case "esc":
+		return tea.KeyPressMsg{Code: tea.KeyEscape}
+	case "tab":
+		return tea.KeyPressMsg{Code: tea.KeyTab}
+	case "up":
+		return tea.KeyPressMsg{Code: tea.KeyUp}
+	case "down":
+		return tea.KeyPressMsg{Code: tea.KeyDown}
+	}
+	if c, ok := strings.CutPrefix(k, "ctrl+"); ok && len(c) == 1 {
+		return tea.KeyPressMsg{Code: rune(c[0]), Mod: tea.ModCtrl}
+	}
+	return tea.KeyPressMsg{Code: []rune(k)[0], Text: k}
 }
 
 var ansi = regexp.MustCompile("\x1b\\[[0-9;?]*[a-zA-Z]")
 
-func screen(m *model) string { return ansi.ReplaceAllString(m.View(), "") }
+func screen(m *model) string { return ansi.ReplaceAllString(m.view(), "") }
 
 func start(t *testing.T, f *fake) *model {
 	t.Helper()
@@ -490,7 +496,9 @@ func TestLoginAndBadge(t *testing.T) {
 
 	keys(t, m, "2")
 	wantScreen(t, m, "NAME", "new-phone", "pending", "4711", "laptop", "10.87.0.2", "SEEN", "online via n1")
-	keys(t, m, "/", "lap", "enter")
+	keys(t, m, "/")
+	run(t, m, tea.PasteMsg{Content: "lap"}) // a paste is not a key event
+	keys(t, m, "enter")
 	wantScreen(t, m, "laptop")
 	dontWantScreen(t, m, "new-phone")
 	keys(t, m, "esc")
@@ -984,7 +992,7 @@ func TestLoginEcho(t *testing.T) {
 		t.Errorf("echo: password %v, code %v", f.fields[0].EchoMode, f.fields[1].EchoMode)
 	}
 	m := newModel(context.Background(), &fake{who: &apiv1.WhoAmIResponse{}}, Options{Now: func() time.Time { return now }})
-	m.formKey(f, tea.KeyMsg{Type: tea.KeyCtrlR})
+	m.formKey(f, keyMsg("ctrl+r"))
 	if !f.recovery || f.fields[1].EchoMode != textinput.EchoPassword {
 		t.Errorf("recovery code visible: %v %v", f.recovery, f.fields[1].EchoMode)
 	}
@@ -1067,7 +1075,7 @@ func TestOidcDeviceLogin(t *testing.T) {
 	f.who.Idps = []string{"corp", "lab"}
 	m := start(t, f)
 	wantScreen(t, m, "Log in as bob", "ctrl+o: log in with corp", "ctrl+n: the next IdP")
-	run(t, m, tea.KeyMsg{Type: tea.KeyCtrlN})
+	run(t, m, keyMsg("ctrl+n"))
 	wantScreen(t, m, "ctrl+o: log in with lab")
 	var shown string
 	f.onPoll = func() {
@@ -1075,7 +1083,7 @@ func TestOidcDeviceLogin(t *testing.T) {
 			shown = screen(m)
 		}
 	}
-	run(t, m, tea.KeyMsg{Type: tea.KeyCtrlO})
+	run(t, m, keyMsg("ctrl+o"))
 	if !strings.Contains(shown, "Open https://idp.example.com/device in a browser and type the code WDJB-MJHT") {
 		t.Errorf("the screen during the device grant:\n%s", shown)
 	}

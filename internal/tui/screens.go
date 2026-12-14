@@ -17,8 +17,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/charmbracelet/bubbles/textinput"
-	tea "github.com/charmbracelet/bubbletea"
+	"charm.land/bubbles/v2/textinput"
+	tea "charm.land/bubbletea/v2"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 	"github.com/scm2342/magrathea/internal/admin"
@@ -407,7 +407,7 @@ func (m *model) promptDebugQuery() tea.Cmd {
 	if sess == nil {
 		return nil
 	}
-	t := textinput.New()
+	t := newInput()
 	t.Prompt = ""
 	t.Placeholder = "state"
 	device := sess.GetDevice()
@@ -536,7 +536,7 @@ func (m *model) acceptDocument() tea.Cmd {
 
 // promptPlan asks for the file of a network document and shows its plan (magrathea config plan).
 func (m *model) promptPlan() tea.Cmd {
-	t := textinput.New()
+	t := newInput()
 	t.Prompt = ""
 	t.Placeholder = "network.yaml"
 	m.prm = &prompt{label: "The plan of a network document", ask: "The file of the document:", input: t,

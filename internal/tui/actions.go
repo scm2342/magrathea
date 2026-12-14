@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/charmbracelet/bubbles/textinput"
-	tea "github.com/charmbracelet/bubbletea"
+	"charm.land/bubbles/v2/textinput"
+	tea "charm.land/bubbletea/v2"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
@@ -148,7 +148,7 @@ func (m *model) updateReview(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if r.stepUp != nil {
 		return m.updateStepUp(msg)
 	}
-	k, ok := msg.(tea.KeyMsg)
+	k, ok := msg.(tea.KeyPressMsg)
 	if !ok || r.busy {
 		return m, nil
 	}
@@ -220,7 +220,7 @@ func (m *model) submitted(msg submittedMsg) (tea.Model, tea.Cmd) {
 func (m *model) updateStepUp(msg tea.Msg) (tea.Model, tea.Cmd) {
 	r := m.rev
 	f := r.stepUp
-	k, ok := msg.(tea.KeyMsg)
+	k, ok := msg.(tea.KeyPressMsg)
 	if !ok {
 		var cmd tea.Cmd
 		f.fields[f.focus], cmd = f.fields[f.focus].Update(msg)
@@ -268,7 +268,7 @@ func (m *model) stepUpDone(msg stepUpDoneMsg) (tea.Model, tea.Cmd) {
 
 // openPrompt asks for one line, then prepares the operations of done.
 func (m *model) openPrompt(label, value string, title func(string) string, done func(string) []*raftv1.Operation) tea.Cmd {
-	t := textinput.New()
+	t := newInput()
 	t.Prompt = ""
 	t.SetValue(value)
 	t.CursorEnd()
@@ -278,7 +278,7 @@ func (m *model) openPrompt(label, value string, title func(string) string, done 
 
 func (m *model) updatePrompt(msg tea.Msg) (tea.Model, tea.Cmd) {
 	p := m.prm
-	if k, ok := msg.(tea.KeyMsg); ok {
+	if k, ok := msg.(tea.KeyPressMsg); ok {
 		switch k.String() {
 		case "esc":
 			m.prm = nil
@@ -611,7 +611,7 @@ type forgotMsg struct {
 
 // promptForget asks for the name of the network (the key F in This device).
 func (m *model) promptForget() tea.Cmd {
-	t := textinput.New()
+	t := newInput()
 	t.Prompt = ""
 	network := m.data.status.GetNetworkName()
 	m.prm = &prompt{label: "Forget the network " + network + ": the device is revoked, and the agent deletes its " +
@@ -640,7 +640,7 @@ func (m *model) forgot(msg forgotMsg) (tea.Model, tea.Cmd) {
 	res := msg.res
 	if !res.GetDeleted() {
 		m.errLine, m.leaveText = "The revocation was not sent: "+res.GetError(), res.GetStatement()
-		t := textinput.New()
+		t := newInput()
 		t.Prompt = ""
 		m.prm = &prompt{label: "Delete the network on this device only? The device stays in the network until an admin " +
 			"revokes it (give the text below to an admin).", ask: "Type yes to delete:", input: t,
@@ -710,7 +710,7 @@ func (m *model) closeTunnel(peer string, all bool) tea.Cmd {
 
 // promptTunnel asks for the peer of the tunnel to close (the key t in This device).
 func (m *model) promptTunnel() tea.Cmd {
-	t := textinput.New()
+	t := newInput()
 	t.Prompt = ""
 	m.prm = &prompt{label: "Reconnect the tunnel to (a device name or an overlay address)", input: t,
 		local: func(v string) tea.Cmd { return m.closeTunnel(strings.TrimSpace(v), false) }}
@@ -724,7 +724,7 @@ type yesNo struct {
 	no    string // the notice after n
 }
 
-func (m *model) updateAsk(k tea.KeyMsg) (tea.Model, tea.Cmd) {
+func (m *model) updateAsk(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	a := m.ask
 	switch k.String() {
 	case "y":

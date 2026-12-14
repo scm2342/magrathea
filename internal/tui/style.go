@@ -1,22 +1,24 @@
 package tui
 
 import (
+	"image/color"
 	"strings"
 
-	"github.com/charmbracelet/lipgloss"
+	"charm.land/bubbles/v2/textinput"
+	"charm.land/lipgloss/v2"
 )
 
 // The styles of the design option A (refined tabs): a header bar, a tab bar with counters, one table style, risk
 // badges, preview boxes and key chips. Each color also has a text or a sign, so that the screen is clear without
-// colors (NO_COLOR, or a terminal without colors: Lip Gloss then writes no colors).
+// colors (NO_COLOR, or a terminal without colors: Bubble Tea then writes no colors).
 var (
-	colTeal  = lipgloss.AdaptiveColor{Light: "#0F766E", Dark: "#5EEAD4"}
-	colSand  = lipgloss.AdaptiveColor{Light: "#A16207", Dark: "#FDE68A"}
-	colCoral = lipgloss.AdaptiveColor{Light: "#B91C1C", Dark: "#FCA5A5"}
-	colDim   = lipgloss.AdaptiveColor{Light: "#6B7280", Dark: "#9CA3AF"}
-	colBar   = lipgloss.AdaptiveColor{Light: "#E5E7EB", Dark: "#1F2937"} // the header bar and the key chips
-	colCur   = lipgloss.AdaptiveColor{Light: "#CCFBF1", Dark: "#134E4A"} // the cursor row
-	colOnBg  = lipgloss.AdaptiveColor{Light: "#FFFFFF", Dark: "#111827"} // the text on a badge
+	colTeal  = adaptive{lipgloss.Color("#0F766E"), lipgloss.Color("#5EEAD4")}
+	colSand  = adaptive{lipgloss.Color("#A16207"), lipgloss.Color("#FDE68A")}
+	colCoral = adaptive{lipgloss.Color("#B91C1C"), lipgloss.Color("#FCA5A5")}
+	colDim   = adaptive{lipgloss.Color("#6B7280"), lipgloss.Color("#9CA3AF")}
+	colBar   = adaptive{lipgloss.Color("#E5E7EB"), lipgloss.Color("#1F2937")} // the header bar and the key chips
+	colCur   = adaptive{lipgloss.Color("#CCFBF1"), lipgloss.Color("#134E4A")} // the cursor row
+	colOnBg  = adaptive{lipgloss.Color("#FFFFFF"), lipgloss.Color("#111827")} // the text on a badge
 
 	stTitle   = lipgloss.NewStyle().Bold(true)
 	stTab     = lipgloss.NewStyle().Padding(0, 1)
@@ -40,6 +42,29 @@ var (
 	}
 	riskSign = map[string]string{"low": "·", "medium": "●", "high": "▲", "critical": "◆"}
 )
+
+// darkBackground tells if the terminal has a dark background. The program asks the terminal at the start
+// (tea.RequestBackgroundColor) and sets it; until the answer, and without an answer, the colors are for a dark
+// background.
+var darkBackground = true
+
+// adaptive is a color for a light and for a dark background. The choice is made when a style writes the color, so
+// that the styles above can stay variables of the package.
+type adaptive struct{ light, dark color.Color }
+
+func (c adaptive) RGBA() (r, g, b, a uint32) {
+	if darkBackground {
+		return c.dark.RGBA()
+	}
+	return c.light.RGBA()
+}
+
+// newInput is a text input with the styles of the background of the terminal.
+func newInput() textinput.Model {
+	t := textinput.New()
+	t.SetStyles(textinput.DefaultStyles(darkBackground))
+	return t
+}
 
 // riskText is the text of a risk badge: a sign and the name, for example "▲ HIGH".
 func riskText(name string) string {

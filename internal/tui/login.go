@@ -6,8 +6,8 @@ import (
 	"slices"
 	"time"
 
-	"github.com/charmbracelet/bubbles/textinput"
-	tea "github.com/charmbracelet/bubbletea"
+	"charm.land/bubbles/v2/textinput"
+	tea "charm.land/bubbletea/v2"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	"github.com/scm2342/magrathea/internal/localcred"
 )
@@ -33,7 +33,7 @@ type loginForm struct {
 func newLoginForm(login string, idps []string) *loginForm {
 	f := &loginForm{login: login, idps: slices.Clone(idps)}
 	for i := range f.fields {
-		t := textinput.New()
+		t := newInput()
 		t.EchoMode = textinput.EchoPassword
 		t.EchoCharacter = '•'
 		t.Prompt = ""
@@ -134,7 +134,7 @@ type loginDoneMsg struct{ err error }
 
 func (m *model) updateLogin(msg tea.Msg) (tea.Model, tea.Cmd) {
 	f := m.login
-	if k, ok := msg.(tea.KeyMsg); ok {
+	if k, ok := msg.(tea.KeyPressMsg); ok {
 		if f.busy {
 			return m, f.stopOidc(k)
 		}
@@ -185,7 +185,7 @@ func (m *model) loginDone(msg loginDoneMsg) (tea.Model, tea.Cmd) {
 }
 
 // stopOidc stops a device grant that runs (esc).
-func (f *loginForm) stopOidc(k tea.KeyMsg) tea.Cmd {
+func (f *loginForm) stopOidc(k tea.KeyPressMsg) tea.Cmd {
 	if k.String() == "esc" && f.cancel != nil {
 		f.cancel()
 	}
@@ -259,7 +259,7 @@ func (m *model) oidcBegun(msg oidcBegunMsg) (tea.Model, tea.Cmd) {
 }
 
 // formKey handles the keys of a login or step-up form, except esc and the submit.
-func (m *model) formKey(f *loginForm, k tea.KeyMsg) (tea.Model, tea.Cmd) {
+func (m *model) formKey(f *loginForm, k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	key := k.String()
 	if f.idpOnly && key == "enter" {
 		key = "ctrl+o"

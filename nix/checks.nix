@@ -176,7 +176,7 @@
               outputHashMode = "recursive";
               outputHashAlgo = "sha256";
               # The devshell command update-vendor-hash updates this hash too (after a change of go.mod or go.sum).
-              outputHash = "sha256-0R89Vh3mcRxbgYOoSx/fRd5P3LyRPMuPVGE0CpdaK7c="; # tidy-gomodcache
+              outputHash = "sha256-lED43UYRvsr8B4yBtSEEMagXc+Yi8gCjchoErk5SRFc="; # tidy-gomodcache
             };
           in
           pkgs.runCommand "magrathea-go-mod-tidy" { nativeBuildInputs = [ m.go ]; } (

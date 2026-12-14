@@ -7,7 +7,7 @@ import (
 	"path/filepath"
 	"strings"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/admin"
 )
@@ -119,7 +119,7 @@ func (m *model) endPolicyEdit() {
 	}
 }
 
-func (m *model) updatePolicyError(k tea.KeyMsg) (tea.Model, tea.Cmd) {
+func (m *model) updatePolicyError(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	switch k.String() {
 	case "e", "enter":
 		return m, m.edit()

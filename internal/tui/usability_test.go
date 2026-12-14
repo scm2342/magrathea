@@ -7,8 +7,8 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 )
@@ -66,7 +66,7 @@ func TestHelpScrolls(t *testing.T) {
 	run(t, m, tea.WindowSizeMsg{Width: 80, Height: 24})
 	keys(t, m, "2", "?")
 	wantScreen(t, m, "Devices", "approve", "j/k scroll")
-	for i, l := range strings.Split(m.View(), "\n") {
+	for i, l := range strings.Split(m.view(), "\n") {
 		if w := lipgloss.Width(l); w > 80 {
 			t.Fatalf("help line %d has %d columns:\n%s", i, w, screen(m))
 		}

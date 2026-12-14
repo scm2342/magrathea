@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 )
 
 var testCommands = []Command{
@@ -49,7 +49,7 @@ func TestCommandPalette(t *testing.T) {
 		t.Fatalf("reads: %q", reads)
 	}
 	wantScreen(t, m, "alice  active", "bob  disabled")
-	if strings.Contains(m.View(), "\x1b[31m") {
+	if strings.Contains(m.view(), "\x1b[31m") {
 		t.Fatal("the output has a control sequence of the node")
 	}
 	keys(t, m, "esc")

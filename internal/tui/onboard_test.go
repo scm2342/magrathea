@@ -6,7 +6,7 @@ import (
 	"strings"
 	"testing"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 )
@@ -42,14 +42,14 @@ func obRun(t *testing.T, m *onboardModel, cmd tea.Cmd) {
 func obKeys(t *testing.T, m *onboardModel, s string) {
 	t.Helper()
 	for _, r := range s {
-		_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{r}})
+		_, cmd := m.Update(keyMsg(string(r)))
 		obRun(t, m, cmd)
 	}
 }
 
 func obEnter(t *testing.T, m *onboardModel) {
 	t.Helper()
-	_, cmd := m.Update(tea.KeyMsg{Type: tea.KeyEnter})
+	_, cmd := m.Update(keyMsg("enter"))
 	obRun(t, m, cmd)
 }
 
@@ -70,29 +70,29 @@ func TestOnboardWizard(t *testing.T) {
 	ask(&localv1.OnboardQuestion{Id: 1, Step: "input", Text: "What did you get?"}, 1)
 	obKeys(t, m, "/home/u/nofile.mgjoin")
 	obEnter(t, m)
-	if len(f.answers) != 0 || !strings.Contains(m.View(), "the join file") {
-		t.Fatalf("an unreadable file: %v\n%s", f.answers, m.View())
+	if len(f.answers) != 0 || !strings.Contains(m.view(), "the join file") {
+		t.Fatalf("an unreadable file: %v\n%s", f.answers, m.view())
 	}
 	m.input.SetValue("")
-	obKeys(t, m, "/home/u/x.mgjoin")
+	m.Update(tea.PasteMsg{Content: "/home/u/x.mgjoin"}) // a pasted path
 	obEnter(t, m)
 	ask(&localv1.OnboardQuestion{Id: 2, Step: "method", Text: "How?", Default: "oidc",
 		Choices: []*localv1.OnboardChoice{{Value: "oidc", Label: "Log in"}, {Value: "request", Label: "Ask"}}}, 2)
-	m.Update(tea.KeyMsg{Type: tea.KeyDown})
+	m.Update(keyMsg("down"))
 	obEnter(t, m)
 	ask(&localv1.OnboardQuestion{Id: 3, Step: "confirm", Text: "Join this network?", Detail: []string{"Fingerprint:  abcd"},
 		Default: "no", Choices: []*localv1.OnboardChoice{{Value: "yes", Label: "Join"}, {Value: "no", Label: "Cancel"}}}, 3)
-	if v := m.View(); !strings.Contains(v, "Fingerprint:  abcd") || !strings.Contains(v, "▸ Cancel") {
+	if v := m.view(); !strings.Contains(v, "Fingerprint:  abcd") || !strings.Contains(v, "▸ Cancel") {
 		t.Errorf("the confirmation (the default is Cancel):\n%s", v)
 	}
-	m.Update(tea.KeyMsg{Type: tea.KeyUp})
+	m.Update(keyMsg("up"))
 	obEnter(t, m)
 	if want := []string{"MGJ1:FILE", "request", "yes"}; strings.Join(f.answers, "|") != strings.Join(want, "|") {
 		t.Errorf("the answers: %v, want %v", f.answers, want)
 	}
 	m.Update(onboardWatched{r: &localv1.WatchOnboardResponse{Seq: 5, Notices: []*localv1.OnboardNotice{{Seq: 4,
 		Text: "Tell the code.", Code: "1234"}}, Done: true, State: "requested"}})
-	if v := m.View(); !strings.Contains(v, "Code: ") || !strings.Contains(v, "1234") || !strings.Contains(v, "Done.") {
+	if v := m.view(); !strings.Contains(v, "Code: ") || !strings.Contains(v, "1234") || !strings.Contains(v, "Done.") {
 		t.Errorf("the result:\n%s", v)
 	}
 }
@@ -124,7 +124,7 @@ func (failStart) Start(context.Context, *localv1.StartOnboardRequest) (string, e
 // The end shows the name and the state of the device.
 func TestOnboardStartError(t *testing.T) {
 	m := newOnboardModel(context.Background(), &failStart{}, OnboardOptions{})
-	m.Update(m.Init()())
+	m.Update(m.start()())
 	if _, err := m.outcome(); err == nil || !strings.Contains(err.Error(), "polkit: not authorized") {
 		t.Fatalf("the error of Start: %v", err)
 	}
@@ -132,7 +132,7 @@ func TestOnboardStartError(t *testing.T) {
 	m = newOnboardModel(context.Background(), &fakeOnboard{}, OnboardOptions{})
 	m.Update(onboardStarted{session: "s1"})
 	m.Update(onboardWatched{err: errors.New("watch: timeout")})
-	m.Update(tea.KeyMsg{Type: tea.KeyEsc})
+	m.Update(keyMsg("esc"))
 	if _, err := m.outcome(); err == nil || err.Error() != "the join was stopped" {
 		t.Fatalf("esc: %v", err)
 	}
@@ -140,7 +140,7 @@ func TestOnboardStartError(t *testing.T) {
 	m = newOnboardModel(context.Background(), &fakeOnboard{}, OnboardOptions{})
 	m.Update(onboardStarted{session: "s1"})
 	m.Update(onboardWatched{r: &localv1.WatchOnboardResponse{Seq: 2, Done: true, Name: "laptop", State: "pending"}})
-	if v := m.View(); !strings.Contains(v, "Joined as laptop (state pending).") ||
+	if v := m.view(); !strings.Contains(v, "Joined as laptop (state pending).") ||
 		!strings.Contains(v, "An admin must approve the device.") {
 		t.Errorf("the result:\n%s", v)
 	}

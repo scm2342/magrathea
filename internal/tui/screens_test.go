@@ -10,7 +10,7 @@ import (
 	"testing"
 	"time"
 
-	tea "github.com/charmbracelet/bubbletea"
+	tea "charm.land/bubbletea/v2"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
@@ -134,7 +134,7 @@ func TestMonitorScreen(t *testing.T) {
 	wantScreen(t, m, "NODE", "4711", "unreachable", "l logs", "t traces")
 	keys(t, m, "l")
 	wantScreen(t, m, "recent logs", "voters=2")
-	if strings.Contains(m.View(), "\x1b[31msmall") {
+	if strings.Contains(m.view(), "\x1b[31msmall") {
 		t.Fatal("a control sequence of a node on the screen")
 	}
 	keys(t, m, "esc", "t")

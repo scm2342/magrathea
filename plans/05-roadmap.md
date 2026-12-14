@@ -565,7 +565,9 @@ Not public yet, for friends and other early users, but set up as a public projec
     network accepts only hybrid recipients (`age1pq1…`, `age-keygen -pq`) for a new setting; existing X25519
     recipients still work, and `backup status` warns in each frontend and asks to replace them. The challenge of a
     backup key (plan 47 §7.4) follows the kind of the key (`internal/agekey`).
-  - The TUI on bubbletea, bubbles and lipgloss v2 (`charm.land/…`; v1 is deprecated; question 458).
+  - [x] The TUI on bubbletea, bubbles and lipgloss v2 (`charm.land/…`; v1 is deprecated; question 458). The colors
+    follow the background that the terminal reports (`tea.BackgroundColorMsg`; not `lipgloss/v2/compat`, which asks
+    the terminal at the start of each command of the binary).
 
 ## Designed, without a release (2026-12-04)
 The owner promoted IDEA-0034 to IDEA-0038 to designs (questions 317 to 328). A release decision places them later.

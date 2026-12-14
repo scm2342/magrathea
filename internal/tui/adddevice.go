@@ -10,8 +10,8 @@ import (
 
 	"github.com/scm2342/magrathea/internal/qrtext"
 
-	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
+	tea "charm.land/bubbletea/v2"
+	"charm.land/lipgloss/v2"
 )
 
 // addDeviceValid is the validity of an "add device" token (plans/20).
@@ -107,7 +107,7 @@ func (m *model) writeJoinFile() {
 	a.file, a.err = name, ""
 }
 
-func (m *model) updateAdded(k tea.KeyMsg) (tea.Model, tea.Cmd) {
+func (m *model) updateAdded(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	switch k.String() {
 	case "w":
 		m.writeJoinFile()

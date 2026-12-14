@@ -12,8 +12,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/charmbracelet/bubbles/textinput"
-	tea "github.com/charmbracelet/bubbletea"
+	"charm.land/bubbles/v2/textinput"
+	tea "charm.land/bubbletea/v2"
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 )
 
@@ -37,7 +37,7 @@ type OnboardOptions struct {
 // RunOnboard runs the wizard until the device joined (the result) or the user stops it.
 func RunOnboard(ctx context.Context, b OnboardBackend, o OnboardOptions) (*localv1.WatchOnboardResponse, error) {
 	m := newOnboardModel(ctx, b, o)
-	if _, err := tea.NewProgram(m, tea.WithAltScreen(), tea.WithContext(ctx)).Run(); err != nil {
+	if _, err := tea.NewProgram(m, tea.WithContext(ctx)).Run(); err != nil {
 		return nil, err
 	}
 	return m.outcome()
@@ -86,7 +86,7 @@ type onboardWatched struct {
 type onboardAnswered struct{ err error }
 
 func newOnboardModel(ctx context.Context, b OnboardBackend, o OnboardOptions) *onboardModel {
-	in := textinput.New()
+	in := newInput()
 	in.Prompt = "> "
 	in.CharLimit = 64 << 10
 	in.Focus()
@@ -96,7 +96,10 @@ func newOnboardModel(ctx context.Context, b OnboardBackend, o OnboardOptions) *o
 	return &onboardModel{ctx: ctx, b: b, o: o, input: in, w: 100}
 }
 
-func (m *onboardModel) Init() tea.Cmd {
+func (m *onboardModel) Init() tea.Cmd { return tea.Batch(m.start(), tea.RequestBackgroundColor) }
+
+// start starts the onboarding in the agent.
+func (m *onboardModel) start() tea.Cmd {
 	b, ctx, o := m.b, m.ctx, m.o
 	return func() tea.Msg {
 		s, err := b.Start(ctx, &localv1.StartOnboardRequest{Name: o.Name, Browser: o.Browser})
@@ -164,13 +167,19 @@ func (m *onboardModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.sent = 0
 		}
 		return m, nil
-	case tea.KeyMsg:
+	case tea.KeyPressMsg:
 		return m.key(msg)
+	case tea.BackgroundColorMsg:
+		darkBackground = msg.IsDark()
+	case tea.PasteMsg: // for example a code or the path of the join file
+		var cmd tea.Cmd
+		m.input, cmd = m.input.Update(msg)
+		return m, cmd
 	}
 	return m, nil
 }
 
-func (m *onboardModel) key(k tea.KeyMsg) (tea.Model, tea.Cmd) {
+func (m *onboardModel) key(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	switch k.String() {
 	case "ctrl+c", "esc":
 		m.cancelled = true
@@ -226,7 +235,15 @@ func (m *onboardModel) answer(a string) tea.Cmd {
 	return func() tea.Msg { return onboardAnswered{b.Answer(ctx, s, id, a)} }
 }
 
-func (m *onboardModel) View() string {
+// View is the screen in the alternate screen buffer.
+func (m *onboardModel) View() tea.View {
+	v := tea.NewView(m.view())
+	v.AltScreen = true
+	return v
+}
+
+// view is the text of the screen.
+func (m *onboardModel) view() string {
 	var out []string
 	out = append(out, stTitle.Render(" Join a network ")+"  "+stDim.Render("Esc cancels"), "")
 	for _, n := range m.notices {

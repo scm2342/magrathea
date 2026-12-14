@@ -13,8 +13,8 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/charmbracelet/bubbles/textinput"
-	tea "github.com/charmbracelet/bubbletea"
+	"charm.land/bubbles/v2/textinput"
+	tea "charm.land/bubbletea/v2"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	"github.com/scm2342/magrathea/internal/textsafe"
 )
@@ -93,7 +93,7 @@ func (m *model) openPalette() tea.Cmd {
 		m.notice = "The command palette is not available here."
 		return nil
 	}
-	f := textinput.New()
+	f := newInput()
 	f.Prompt = ": "
 	f.Placeholder = "the words of a command, for example user create"
 	f.Focus()
@@ -123,7 +123,7 @@ func (m *model) selectedName() string {
 }
 
 func (m *model) updatePalette(msg tea.Msg) (tea.Model, tea.Cmd) {
-	k, ok := msg.(tea.KeyMsg)
+	k, ok := msg.(tea.KeyPressMsg)
 	if !ok {
 		var c tea.Cmd
 		m.pal.filter, c = m.pal.filter.Update(msg)
@@ -188,13 +188,13 @@ func (m *model) paletteView() []string {
 
 func newForm(c Command, name string) *cmdForm {
 	f := &cmdForm{cmd: c, bools: make([]bool, len(c.Flags))}
-	args := textinput.New()
+	args := newInput()
 	args.Prompt = ""
 	args.Placeholder = "the arguments (see the synopsis)"
 	args.SetValue(name)
 	f.fields = append(f.fields, args)
 	for i, fl := range c.Flags {
-		t := textinput.New()
+		t := newInput()
 		t.Prompt = ""
 		if fl.Bool {
 			f.bools[i] = fl.Default == "true"
@@ -266,7 +266,7 @@ func splitArgs(s string) ([]string, error) {
 
 func (m *model) updateForm(msg tea.Msg) (tea.Model, tea.Cmd) {
 	f := m.form
-	k, ok := msg.(tea.KeyMsg)
+	k, ok := msg.(tea.KeyPressMsg)
 	if ok {
 		switch k.String() {
 		case "esc":
@@ -278,7 +278,7 @@ func (m *model) updateForm(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case "shift+tab", "up":
 			f.move(-1)
 			return m, nil
-		case " ":
+		case "space":
 			if i := f.focus - 1; i >= 0 && f.cmd.Flags[i].Bool {
 				f.bools[i] = !f.bools[i]
 				return m, nil
@@ -398,7 +398,7 @@ func (m *model) execDone(msg execDoneMsg) (tea.Model, tea.Cmd) {
 	return m, m.refresh()
 }
 
-func (m *model) updateOutput(k tea.KeyMsg) (tea.Model, tea.Cmd) {
+func (m *model) updateOutput(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 	o := m.out
 	last := max(len(o.lines)-m.bodyHeight()+2, 0)
 	switch k.String() {
