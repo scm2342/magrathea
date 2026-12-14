@@ -881,7 +881,7 @@ func (m *model) updateHelp(key string) (tea.Model, tea.Cmd) {
 		m.helpTop = min(m.helpTop+1, last)
 	case "up", "k":
 		m.helpTop = max(m.helpTop-1, 0)
-	case "pgdown", "ctrl+d", " ":
+	case "pgdown", "ctrl+d", "space":
 		m.helpTop = min(m.helpTop+m.bodyHeight()/2, last)
 	case "pgup", "ctrl+u":
 		m.helpTop = max(m.helpTop-m.bodyHeight()/2, 0)

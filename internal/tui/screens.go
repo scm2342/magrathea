@@ -186,7 +186,7 @@ func (m *model) screenRows() []row {
 				out := []string{field("Document", d.GetTitle()), field("ID", d.GetId()), field("Type", d.GetType()+req),
 					field("Version", fmt.Sprintf("%d (%x)", d.GetVersion(), d.GetHash()[:min(8, len(d.GetHash()))])),
 					field("State", state), "", stSection.Render("TEXT")}
-				out = append(out, strings.Split(textsafe.Clean(d.GetText()), "\n")...)
+				out = append(out, strings.Split(textsafe.CleanLines(d.GetText()), "\n")...)
 				return append(out, "", stDim.Render("w: who accepted and who waits"))
 			}
 			rows = append(rows, r)
@@ -446,7 +446,7 @@ func (m *model) debugQuery(device, v string) tea.Cmd {
 			lines = append(lines, fmt.Sprintf("The server node compiled configuration version %d (hash %x) for the device.",
 				ans.GetExpectedConfigVersion(), ans.GetExpectedConfigHash()), "")
 		}
-		lines = append(lines, strings.Split(textsafe.Clean(string(ans.GetData())), "\n")...)
+		lines = append(lines, strings.Split(textsafe.CleanLines(string(ans.GetData())), "\n")...)
 		return screenOutMsg{title: fmt.Sprintf("%s of %s at %s", scope, device,
 			time.UnixMilli(ans.GetTimeMs()).Local().Format(time.DateTime)), lines: lines}
 	}

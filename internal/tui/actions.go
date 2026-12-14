@@ -157,7 +157,7 @@ func (m *model) updateReview(msg tea.Msg) (tea.Model, tea.Cmd) {
 		r.scroll = min(r.scroll+1, m.reviewMaxScroll())
 	case "k", "up":
 		r.scroll = max(r.scroll-1, 0)
-	case "pgdown", "ctrl+d", " ":
+	case "pgdown", "ctrl+d", "space":
 		r.scroll = min(r.scroll+m.bodyHeight()/2, m.reviewMaxScroll())
 	case "pgup", "ctrl+u":
 		r.scroll = max(r.scroll-m.bodyHeight()/2, 0)

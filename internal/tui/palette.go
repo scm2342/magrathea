@@ -408,7 +408,7 @@ func (m *model) updateOutput(k tea.KeyPressMsg) (tea.Model, tea.Cmd) {
 		o.top = min(o.top+1, last)
 	case "up", "k":
 		o.top = max(o.top-1, 0)
-	case "pgdown", "ctrl+d", " ":
+	case "pgdown", "ctrl+d", "space":
 		o.top = min(o.top+m.bodyHeight()/2, last)
 	case "pgup", "ctrl+u":
 		o.top = max(o.top-m.bodyHeight()/2, 0)

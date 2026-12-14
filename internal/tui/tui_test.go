@@ -361,6 +361,8 @@ func keyMsg(k string) tea.KeyPressMsg {
 		return tea.KeyPressMsg{Code: tea.KeyUp}
 	case "down":
 		return tea.KeyPressMsg{Code: tea.KeyDown}
+	case "space":
+		return tea.KeyPressMsg{Code: tea.KeySpace, Text: " "}
 	}
 	if c, ok := strings.CutPrefix(k, "ctrl+"); ok && len(c) == 1 {
 		return tea.KeyPressMsg{Code: rune(c[0]), Mod: tea.ModCtrl}
@@ -831,6 +833,17 @@ func TestAddDevice(t *testing.T) {
 		t.Fatalf("join file %q %v %v", b, st.Mode(), err)
 	}
 	wantScreen(t, m, "Join file: ")
+	// S-326 (SR-2026-12-14): the file is new; a link with the name does not send the token to another file.
+	if err := os.Remove(files[0]); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("victim", files[0]); err != nil {
+		t.Fatal(err)
+	}
+	keys(t, m, "w")
+	if _, err := os.Lstat("victim"); err == nil {
+		t.Fatal("the join file followed a link")
+	}
 	keys(t, m, "esc")
 	wantScreen(t, m, "Token created.", "1 This device")
 }
@@ -1252,5 +1265,20 @@ func TestReviewOfProposer(t *testing.T) {
 	}
 	if strings.Contains(text, "login-of-") {
 		t.Errorf("a user as the author of a proposer document:\n%s", text)
+	}
+}
+
+// TestS330Space (S-330, SR-2026-12-14): the space key pages down in the help (Bubble Tea v2 names it "space", not
+// " ").
+func TestS330Space(t *testing.T) {
+	m := loggedIn(t, adminFake(t))
+	run(t, m, tea.WindowSizeMsg{Width: 100, Height: 16})
+	keys(t, m, "?")
+	if !m.help || m.helpTop != 0 {
+		t.Fatalf("help %v, top %d", m.help, m.helpTop)
+	}
+	keys(t, m, "space")
+	if m.helpTop == 0 {
+		t.Error("space did not page down")
 	}
 }

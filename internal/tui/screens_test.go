@@ -223,3 +223,15 @@ func TestS318Refusal(t *testing.T) {
 		t.Errorf("the refusal has a control character: %q", msg.err.Error())
 	}
 }
+
+// TestS325Lines (S-325, SR-2026-12-14): text of many lines (the debug data) shows as lines, each cleaned; before, the
+// new lines became the escape \x0a.
+func TestS325Lines(t *testing.T) {
+	f := adminFake(t)
+	f.who.Roles = []string{"admin", "debugger"}
+	m := loggedIn(t, f)
+	goTab(t, m, tabDebug)
+	keys(t, m, "Q", "state", "enter")
+	wantScreen(t, m, "state of laptop", "line one", "line two")
+	dontWantScreen(t, m, `\x0a`)
+}

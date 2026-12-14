@@ -97,7 +97,15 @@ func (m *model) showAdded(r result) {
 func (m *model) writeJoinFile() {
 	a := m.add
 	name := "add-device-" + m.o.Now().Format("20060102-150405") + ".mgjoin"
-	if err := os.WriteFile(name, []byte(a.text+"\n"), 0o600); err != nil {
+	// S-326: a new file (O_EXCL): a link with this name does not send the token to another file.
+	f, err := os.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+	if err == nil {
+		_, err = f.WriteString(a.text + "\n")
+		if cerr := f.Close(); err == nil {
+			err = cerr
+		}
+	}
+	if err != nil {
 		a.err = err.Error()
 		return
 	}
