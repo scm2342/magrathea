@@ -64,12 +64,26 @@ message K8sPublication {
   string address4 = 3;
   string address6 = 4;
   repeated string names = 5; // the full names in the zone
+  int64 last_seen_ms = 6; // ListK8sClusters: the last presence of the device (0: never; stale after 24 hours)
 }
 
 message K8sPendingRequest {
   string namespace = 1;
   string service = 2;
   string reason = 3; // Pending or NamePending
+  magrathea.raft.v1.PublishService request = 4; // ListK8sClusters: the request (an approval is the same operation)
+}
+
+// K8sClusterInfo is a cluster for the frontends of an admin (ListK8sClusters).
+message K8sClusterInfo {
+  magrathea.raft.v1.PutK8sCluster cluster = 1;
+  string profile = 2; // the name of the profile
+  repeated K8sPublication publications = 3;
+  repeated K8sPendingRequest pending = 4;
+  // The last key report of the operator to this node (plan 56 §5.1); report_ms 0: no report.
+  int64 report_ms = 5;
+  repeated string unpinned_key_ids = 6;
+  repeated string unused_pinned_key_ids = 7;
 }
 
 message K8sServiceSubmitRequest {

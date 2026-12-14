@@ -101,6 +101,9 @@ const (
 	AdminServiceListIdpGroupsProcedure = "/magrathea.api.v1.AdminService/ListIdpGroups"
 	// AdminServiceListEdgesProcedure is the fully-qualified name of the AdminService's ListEdges RPC.
 	AdminServiceListEdgesProcedure = "/magrathea.api.v1.AdminService/ListEdges"
+	// AdminServiceListK8SClustersProcedure is the fully-qualified name of the AdminService's
+	// ListK8sClusters RPC.
+	AdminServiceListK8SClustersProcedure = "/magrathea.api.v1.AdminService/ListK8sClusters"
 	// AdminServiceListAccessRequestsProcedure is the fully-qualified name of the AdminService's
 	// ListAccessRequests RPC.
 	AdminServiceListAccessRequestsProcedure = "/magrathea.api.v1.AdminService/ListAccessRequests"
@@ -183,6 +186,8 @@ type AdminServiceClient interface {
 	ListIdpGroups(context.Context, *connect.Request[v1.ListIdpGroupsRequest]) (*connect.Response[v1.ListIdpGroupsResponse], error)
 	// The attachments of the network to edges (release 0.22, plan 32 §4.4).
 	ListEdges(context.Context, *connect.Request[v1.ListEdgesRequest]) (*connect.Response[v1.ListEdgesResponse], error)
+	// The Kubernetes clusters, their publications and the values of the Helm chart (release 0.47, plan 56 §4).
+	ListK8SClusters(context.Context, *connect.Request[v1.ListK8SClustersRequest]) (*connect.Response[v1.ListK8SClustersResponse], error)
 	// The open and the decided access requests (release 0.22, plan 32 §5.2), and the setting request_access.
 	ListAccessRequests(context.Context, *connect.Request[v1.ListAccessRequestsRequest]) (*connect.Response[v1.ListAccessRequestsResponse], error)
 	// The SCIM state of an IdP (release 0.23, plan 32 §13.1): the token, the deactivations that the mass brake holds.
@@ -370,6 +375,12 @@ func NewAdminServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(adminServiceMethods.ByName("ListEdges")),
 			connect.WithClientOptions(opts...),
 		),
+		listK8SClusters: connect.NewClient[v1.ListK8SClustersRequest, v1.ListK8SClustersResponse](
+			httpClient,
+			baseURL+AdminServiceListK8SClustersProcedure,
+			connect.WithSchema(adminServiceMethods.ByName("ListK8sClusters")),
+			connect.WithClientOptions(opts...),
+		),
 		listAccessRequests: connect.NewClient[v1.ListAccessRequestsRequest, v1.ListAccessRequestsResponse](
 			httpClient,
 			baseURL+AdminServiceListAccessRequestsProcedure,
@@ -472,6 +483,7 @@ type adminServiceClient struct {
 	listIdps                  *connect.Client[v1.ListIdpsRequest, v1.ListIdpsResponse]
 	listIdpGroups             *connect.Client[v1.ListIdpGroupsRequest, v1.ListIdpGroupsResponse]
 	listEdges                 *connect.Client[v1.ListEdgesRequest, v1.ListEdgesResponse]
+	listK8SClusters           *connect.Client[v1.ListK8SClustersRequest, v1.ListK8SClustersResponse]
 	listAccessRequests        *connect.Client[v1.ListAccessRequestsRequest, v1.ListAccessRequestsResponse]
 	getScimState              *connect.Client[v1.GetScimStateRequest, v1.GetScimStateResponse]
 	listPaths                 *connect.Client[v1.ListPathsRequest, v1.ListPathsResponse]
@@ -611,6 +623,11 @@ func (c *adminServiceClient) ListEdges(ctx context.Context, req *connect.Request
 	return c.listEdges.CallUnary(ctx, req)
 }
 
+// ListK8SClusters calls magrathea.api.v1.AdminService.ListK8sClusters.
+func (c *adminServiceClient) ListK8SClusters(ctx context.Context, req *connect.Request[v1.ListK8SClustersRequest]) (*connect.Response[v1.ListK8SClustersResponse], error) {
+	return c.listK8SClusters.CallUnary(ctx, req)
+}
+
 // ListAccessRequests calls magrathea.api.v1.AdminService.ListAccessRequests.
 func (c *adminServiceClient) ListAccessRequests(ctx context.Context, req *connect.Request[v1.ListAccessRequestsRequest]) (*connect.Response[v1.ListAccessRequestsResponse], error) {
 	return c.listAccessRequests.CallUnary(ctx, req)
@@ -718,6 +735,8 @@ type AdminServiceHandler interface {
 	ListIdpGroups(context.Context, *connect.Request[v1.ListIdpGroupsRequest]) (*connect.Response[v1.ListIdpGroupsResponse], error)
 	// The attachments of the network to edges (release 0.22, plan 32 §4.4).
 	ListEdges(context.Context, *connect.Request[v1.ListEdgesRequest]) (*connect.Response[v1.ListEdgesResponse], error)
+	// The Kubernetes clusters, their publications and the values of the Helm chart (release 0.47, plan 56 §4).
+	ListK8SClusters(context.Context, *connect.Request[v1.ListK8SClustersRequest]) (*connect.Response[v1.ListK8SClustersResponse], error)
 	// The open and the decided access requests (release 0.22, plan 32 §5.2), and the setting request_access.
 	ListAccessRequests(context.Context, *connect.Request[v1.ListAccessRequestsRequest]) (*connect.Response[v1.ListAccessRequestsResponse], error)
 	// The SCIM state of an IdP (release 0.23, plan 32 §13.1): the token, the deactivations that the mass brake holds.
@@ -901,6 +920,12 @@ func NewAdminServiceHandler(svc AdminServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(adminServiceMethods.ByName("ListEdges")),
 		connect.WithHandlerOptions(opts...),
 	)
+	adminServiceListK8SClustersHandler := connect.NewUnaryHandler(
+		AdminServiceListK8SClustersProcedure,
+		svc.ListK8SClusters,
+		connect.WithSchema(adminServiceMethods.ByName("ListK8sClusters")),
+		connect.WithHandlerOptions(opts...),
+	)
 	adminServiceListAccessRequestsHandler := connect.NewUnaryHandler(
 		AdminServiceListAccessRequestsProcedure,
 		svc.ListAccessRequests,
@@ -1025,6 +1050,8 @@ func NewAdminServiceHandler(svc AdminServiceHandler, opts ...connect.HandlerOpti
 			adminServiceListIdpGroupsHandler.ServeHTTP(w, r)
 		case AdminServiceListEdgesProcedure:
 			adminServiceListEdgesHandler.ServeHTTP(w, r)
+		case AdminServiceListK8SClustersProcedure:
+			adminServiceListK8SClustersHandler.ServeHTTP(w, r)
 		case AdminServiceListAccessRequestsProcedure:
 			adminServiceListAccessRequestsHandler.ServeHTTP(w, r)
 		case AdminServiceGetScimStateProcedure:
@@ -1156,6 +1183,10 @@ func (UnimplementedAdminServiceHandler) ListIdpGroups(context.Context, *connect.
 
 func (UnimplementedAdminServiceHandler) ListEdges(context.Context, *connect.Request[v1.ListEdgesRequest]) (*connect.Response[v1.ListEdgesResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.api.v1.AdminService.ListEdges is not implemented"))
+}
+
+func (UnimplementedAdminServiceHandler) ListK8SClusters(context.Context, *connect.Request[v1.ListK8SClustersRequest]) (*connect.Response[v1.ListK8SClustersResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.api.v1.AdminService.ListK8sClusters is not implemented"))
 }
 
 func (UnimplementedAdminServiceHandler) ListAccessRequests(context.Context, *connect.Request[v1.ListAccessRequestsRequest]) (*connect.Response[v1.ListAccessRequestsResponse], error) {

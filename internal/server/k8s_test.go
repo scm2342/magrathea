@@ -158,6 +158,11 @@ func TestK8sService(t *testing.T) {
 	if rep, ok := e.srv.K8sKeyReport(cluster.Id); !ok || strings.Join(rep.Unpinned, ",") != "k2" {
 		t.Errorf("the key report after a query without key IDs: %v", rep)
 	}
+	// The admin view needs the session of a user with a role (internal/admin TestK8sClusters).
+	adm := apiv1connect.NewAdminServiceClient(apiclient.New([][]byte{e.net.TLSPin}, owner.signer, e.net.NodeID), e.url)
+	if _, err := adm.ListK8SClusters(ctx, connect.NewRequest(&apiv1.ListK8SClustersRequest{})); connect.CodeOf(err) != connect.CodeUnauthenticated {
+		t.Errorf("ListK8sClusters without a session: %v", err)
+	}
 
 	// The proxy.
 	nk, _ := ecdh.X25519().GenerateKey(rand.Reader)

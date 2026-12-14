@@ -4,6 +4,7 @@ syntax = "proto3";
 package magrathea.api.v1;
 
 import "magrathea/api/v1/enroll.proto";
+import "magrathea/api/v1/k8s.proto";
 import "magrathea/raft/v1/raft.proto";
 import "magrathea/sign/v1/sign.proto";
 
@@ -55,6 +56,8 @@ service AdminService {
   rpc ListIdpGroups(ListIdpGroupsRequest) returns (ListIdpGroupsResponse);
   // The attachments of the network to edges (release 0.22, plan 32 §4.4).
   rpc ListEdges(ListEdgesRequest) returns (ListEdgesResponse);
+  // The Kubernetes clusters, their publications and the values of the Helm chart (release 0.47, plan 56 §4).
+  rpc ListK8sClusters(ListK8sClustersRequest) returns (ListK8sClustersResponse);
   // The open and the decided access requests (release 0.22, plan 32 §5.2), and the setting request_access.
   rpc ListAccessRequests(ListAccessRequestsRequest) returns (ListAccessRequestsResponse);
   // The SCIM state of an IdP (release 0.23, plan 32 §13.1): the token, the deactivations that the mass brake holds.
@@ -271,6 +274,17 @@ message ListIdpGroupsResponse {
 }
 
 message ListEdgesRequest {}
+
+message ListK8sClustersRequest {}
+
+message ListK8sClustersResponse {
+  repeated K8sClusterInfo clusters = 1; // sorted by name
+  // The values of the Helm chart magrathea-k8s: the network, the API endpoints and the TLS pins of the server nodes.
+  string network_id = 2;
+  bytes fingerprint = 3;
+  repeated string endpoints = 4;
+  repeated bytes pins = 5;
+}
 
 message EdgeAttachment {
   string public_url = 1;

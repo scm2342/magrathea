@@ -153,6 +153,18 @@ applies at once or waits for approvals: magrathea admin approvals show):
   idp memberships                     the proposals of the grant rules with approve, and the rejected ones
   idp membership approve|reject <login> <group>
                                       decide a proposal of approve (high)
+  k8s cluster list|show <name>        the Kubernetes clusters; show: the key report and the values of the Helm
+                                      chart magrathea-k8s
+  k8s cluster put -name <label> [-issuer <URL>] [-jwks-file <file>] [-profile <profile>] [-namespace
+      <ns>[:<group>,…[:<short name>,…]]]… [-zone-name <name>]… [-audience …] [-operator <ns>/<sa>]
+      [-proxy-namespace <ns>] [-name-template …] [-publish auto|approval] [-proxy-keys memory|secret]
+      [-max-services <n>]             make or change a cluster (critical)
+  k8s cluster remove <name>           revoke its devices and remove its names (high)
+  k8s service list [<cluster>]        the published Services, stale ones, and the requests that wait
+  k8s service show|remove <cluster> <namespace>/<service>
+                                      remove: unpublish (high, as the revocation of a device)
+  k8s service approve <cluster> <namespace>/<service>
+                                      approve a waiting request (medium)
   edge list                           the edges of the network
   edge attach [-relay <URL>] [-spki <hex>] https://<host>/n/<network>
                                       attach the network to an edge: the credential nodes publish and poll (high)
@@ -425,6 +437,15 @@ func adminLeaves() []adminLeaf {
 		{path: "idp membership approve", setup: idpGroups},
 		{path: "idp membership reject", setup: idpGroups},
 		{path: "group idp", setup: idpGroups},
+		{path: "k8s cluster list", setup: k8sClusterAdmin},
+		{path: "k8s cluster show", setup: k8sClusterAdmin},
+		{path: "k8s cluster put", setup: k8sClusterAdmin, values: map[string][]string{"name-template": {"{svc}.{ns}", "{ns}-{svc}", "{svc}"},
+			"publish": {"auto", "approval"}, "proxy-keys": {"memory", "secret"}}},
+		{path: "k8s cluster remove", setup: k8sClusterAdmin},
+		{path: "k8s service list", setup: k8sServiceAdmin},
+		{path: "k8s service show", setup: k8sServiceAdmin},
+		{path: "k8s service remove", setup: k8sServiceAdmin},
+		{path: "k8s service approve", setup: k8sServiceAdmin},
 		{path: "edge list", setup: edgeAdmin},
 		{path: "edge attach", setup: edgeAdmin},
 		{path: "edge detach", setup: edgeAdmin},

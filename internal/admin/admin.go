@@ -1053,6 +1053,8 @@ func Op(m any) *raftv1.Operation {
 		return &raftv1.Operation{Op: &raftv1.Operation_PutK8SCluster{PutK8SCluster: v}}
 	case *raftv1.RemoveK8SCluster:
 		return &raftv1.Operation{Op: &raftv1.Operation_RemoveK8SCluster{RemoveK8SCluster: v}}
+	case *raftv1.PublishService: // the approval of a waiting request (plan 56 §6)
+		return &raftv1.Operation{Op: &raftv1.Operation_PublishService{PublishService: v}}
 	case *raftv1.UnpublishService:
 		return &raftv1.Operation{Op: &raftv1.Operation_UnpublishService{UnpublishService: v}}
 	case *raftv1.CreateProposer: // release 0.40 (plan 43 §6)

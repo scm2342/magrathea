@@ -97,6 +97,8 @@ func TestGUICoversAdmin(t *testing.T) {
 		_, gui := guiFunctions[l.path]
 		_, cli := cliOnly[l.path]
 		switch {
+		case !gui && !cli && wipGap("admin "+l.path):
+			// The web GUI follows before the release (wipGap).
 		case !gui && !cli:
 			t.Errorf("admin %s: not in the GUI and not in the list of the CLI-only commands", l.path)
 		case gui && cli:

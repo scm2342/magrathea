@@ -186,6 +186,14 @@ admin dns record list	DNS	Commands (:)	list_dns_records
 admin dns record remove	DNS: Remove	Commands (:)	propose_dns_record_remove
 
 # Admin: the edge
+admin k8s cluster list	gap	gap	gap
+admin k8s cluster put	gap	gap	gap
+admin k8s cluster remove	gap	gap	gap
+admin k8s cluster show	gap	gap	gap
+admin k8s service approve	gap	gap	gap
+admin k8s service list	gap	gap	gap
+admin k8s service remove	gap	gap	gap
+admin k8s service show	gap	gap	gap
 admin edge attach	Advanced: The edge	Commands (:)	propose_edge_attach
 admin edge detach	Advanced: The edge	Commands (:)	propose_edge_detach
 admin edge list	Advanced: The edge	Commands (:)	list_edges

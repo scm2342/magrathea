@@ -1,0 +1,94 @@
+package admin
+
+import (
+	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"encoding/base64"
+	"encoding/json"
+	"testing"
+	"time"
+
+	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	"github.com/scm2342/magrathea/internal/ids"
+)
+
+// TestK8sClusters (plan 56 §4): an admin puts a cluster object with the names of its groups and reads it with the
+// values of the Helm chart; a cluster without a publication has no stale publication; the admin removes it.
+func TestK8sClusters(t *testing.T) {
+	first := ownerNode(t, nil)
+	alice := first.c
+	ctx := context.Background()
+	setupLogin(t, alice, "alice")
+	id := func(p string) string {
+		v, err := ids.New(p, time.Now())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return v
+	}
+	g, db := &raftv1.CreateGroup{Id: id(ids.Group), Name: "k8s-prod"}, &raftv1.CreateGroup{Id: id(ids.Group), Name: "db"}
+	prof := &raftv1.PutProfile{Id: id(ids.Profile), Name: "k8s-prod", OutageBudgetMs: 86400_000, BootstrapLifetimeMs: 600_000,
+		ApprovalMode: "auto", GroupIds: []string{g.Id}, StrictOutbound: true}
+	if _, err := alice.Submit(ctx, Op(g), Op(db), Op(prof)); err != nil {
+		t.Fatal(err)
+	}
+	k, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	raw, _ := k.PublicKey.Bytes()
+	enc := base64.RawURLEncoding.EncodeToString
+	jwks, _ := json.Marshal(map[string]any{"keys": []any{map[string]any{"kty": "EC", "kid": "k1", "crv": "P-256",
+		"x": enc(raw[1:33]), "y": enc(raw[33:])}}})
+	spec, err := ParseK8sNamespace("tools:db:gitlab*")
+	if err != nil || spec.Namespace != "tools" || spec.Groups[0] != "db" || spec.ShortNames[0] != "gitlab*" {
+		t.Fatalf("ParseK8sNamespace: %+v %v", spec, err)
+	}
+	if _, err := ParseK8sNamespace("a:b:c:d"); err == nil {
+		t.Error("ParseK8sNamespace accepted four parts")
+	}
+	ns, err := alice.K8sNamespaces(ctx, []K8sNamespaceSpec{spec})
+	if err != nil || len(ns) != 1 || ns[0].GetGroupIds()[0] != db.Id {
+		t.Fatalf("K8sNamespaces: %v %v", ns, err)
+	}
+	if _, err := alice.K8sNamespaces(ctx, []K8sNamespaceSpec{{Namespace: "x", Groups: []string{"nope"}}}); err == nil {
+		t.Error("an unknown group")
+	}
+	cid, err := NewK8sClusterID()
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, l, err := alice.K8sCluster(ctx, "prod")
+	if err != nil {
+		t.Fatal(err)
+	}
+	o := &raftv1.PutK8SCluster{Id: cid, Name: "prod", Issuer: "https://kubernetes.default.svc", Jwks: jwks,
+		Audience: "magrathea:" + l.GetNetworkId(), Operator: "magrathea-system/magrathea-operator",
+		ProxyNamespace: "magrathea-system", ProfileId: prof.Id, NameTemplate: "{svc}.{ns}", MaxServices: 100, Publish: "auto",
+		ProxyKeys: "memory", Namespaces: ns}
+	if _, err := alice.Submit(ctx, Op(o)); err != nil {
+		t.Fatal(err)
+	}
+	c, l, err := alice.K8sCluster(ctx, "prod")
+	if err != nil || c == nil {
+		t.Fatalf("K8sCluster: %v %v", c, err)
+	}
+	if c.GetProfile() != "k8s-prod" || c.GetCluster().GetId() != cid || len(c.GetPublications()) != 0 || c.GetReportMs() != 0 ||
+		len(l.GetFingerprint()) != 32 || len(l.GetPins()) == 0 || len(l.GetEndpoints()) == 0 {
+		t.Errorf("the cluster %v, the list %v", c, l)
+	}
+	if _, err := alice.Submit(ctx, Op(&raftv1.RemoveK8SCluster{ClusterId: cid})); err != nil {
+		t.Fatal(err)
+	}
+	if c, _, err := alice.K8sCluster(ctx, "prod"); err != nil || c != nil {
+		t.Errorf("after the removal: %v %v", c, err)
+	}
+}
+
+// TestK8sOps: the approval of a waiting request (admin k8s service approve) and the removal of a publication are
+// operations of an admin.
+func TestK8sOps(t *testing.T) {
+	if Op(&raftv1.PublishService{Id: "k8p_1"}).GetPublishService().GetId() != "k8p_1" ||
+		Op(&raftv1.UnpublishService{PublicationId: "k8p_1"}).GetUnpublishService() == nil {
+		t.Error("the operations of the publications")
+	}
+}

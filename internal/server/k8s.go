@@ -495,3 +495,83 @@ func (s *Server) issueK8sProxy(ctx context.Context, pub, device string, key []by
 	}
 	return pem, nil
 }
+
+// ListK8SClusters returns the Kubernetes clusters, their publications, the waiting requests, the key report of this
+// node, and the values of the Helm chart (release 0.47, plan 56 §4).
+func (a *adminService) ListK8SClusters(ctx context.Context, _ *connect.Request[apiv1.ListK8SClustersRequest]) (*connect.Response[apiv1.ListK8SClustersResponse], error) {
+	s := a.s
+	if _, err := s.caller(ctx, readRoles); err != nil {
+		return nil, err
+	}
+	n, err := s.network(ctx)
+	if err != nil {
+		return nil, err
+	}
+	resp := &apiv1.ListK8SClustersResponse{NetworkId: n.id}
+	if err := s.cfg.State.QueryRowContext(ctx, `SELECT body_hash FROM manifests WHERE version = 1`).Scan(&resp.Fingerprint); err != nil {
+		return nil, err
+	}
+	if m, err := s.CurrentManifest(ctx); err == nil {
+		for _, node := range m.GetNodes() {
+			resp.Endpoints = append(resp.Endpoints, node.GetApiEndpoints()...)
+			if h := node.GetTlsSpkiHash(); len(h) > 0 {
+				resp.Pins = append(resp.Pins, h)
+			}
+		}
+	}
+	if len(resp.Endpoints) == 0 {
+		resp.Endpoints = s.apiEndpoints(ctx)
+	}
+	ids, err := column(ctx, s.cfg.State, `SELECT id FROM k8s_clusters ORDER BY name`)
+	if err != nil {
+		return nil, err
+	}
+	for _, id := range ids {
+		c, err := fsm.K8sClusterOf(ctx, s.cfg.State, id)
+		if err != nil || c == nil {
+			return nil, cmpErr(err, connect.NewError(connect.CodeAborted, errors.New("the cluster changed")))
+		}
+		info := &apiv1.K8SClusterInfo{Cluster: c}
+		if err := s.cfg.State.QueryRowContext(ctx, `SELECT coalesce((SELECT name FROM profiles WHERE id = ?), '')`,
+			c.GetProfileId()).Scan(&info.Profile); err != nil {
+			return nil, err
+		}
+		if info.Publications, err = s.k8sPublications(ctx, id); err != nil {
+			return nil, err
+		}
+		for _, p := range info.Publications {
+			if p.GetDeviceId() != "" {
+				if p.LastSeenMs, _, err = s.presenceOf(ctx, p.GetDeviceId()); err != nil {
+					return nil, err
+				}
+			}
+		}
+		rows, err := s.cfg.State.QueryContext(ctx, `SELECT namespace, service, reason, request FROM k8s_pending
+			WHERE cluster_id = ? ORDER BY namespace, service`, id)
+		if err != nil {
+			return nil, err
+		}
+		for rows.Next() {
+			p := &apiv1.K8SPendingRequest{Request: &raftv1.PublishService{}}
+			var req []byte
+			if err := rows.Scan(&p.Namespace, &p.Service, &p.Reason, &req); err != nil {
+				rows.Close()
+				return nil, err
+			}
+			if err := proto.Unmarshal(req, p.Request); err != nil {
+				rows.Close()
+				return nil, err
+			}
+			info.Pending = append(info.Pending, p)
+		}
+		rows.Close()
+		if err := rows.Err(); err != nil {
+			return nil, err
+		}
+		if r, ok := s.K8sKeyReport(id); ok {
+			info.ReportMs, info.UnpinnedKeyIds, info.UnusedPinnedKeyIds = r.At.UnixMilli(), r.Unpinned, r.Unused
+		}
+		resp.Clusters = append(resp.Clusters, info)
+	}
+	return connect.NewResponse(resp), nil
+}
