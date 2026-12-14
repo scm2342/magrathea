@@ -1,0 +1,488 @@
+package server
+
+// Kubernetes Services (release 0.47, plan 56, ADR-0085): the K8sService of the operator of a cluster and of the
+// proxies of its Services. The callers authenticate with their ServiceAccount tokens (plan 56 §5); the state machine
+// and the signer check again what they need.
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/netip"
+	"slices"
+	"strings"
+	"sync"
+	"time"
+
+	"connectrpc.com/connect"
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"github.com/scm2342/magrathea/internal/fsm"
+	"github.com/scm2342/magrathea/internal/ids"
+	"github.com/scm2342/magrathea/internal/k8stoken"
+	"github.com/scm2342/magrathea/internal/pki"
+	"github.com/scm2342/magrathea/internal/sign"
+	"github.com/scm2342/magrathea/internal/statemodel"
+	"google.golang.org/protobuf/proto"
+)
+
+type k8sService struct{ s *Server }
+
+// k8sState is the memory of the node for the clusters: the used tokens, and the last key report of each cluster.
+type k8sState struct {
+	replay  k8stoken.Replay
+	mu      sync.Mutex
+	reports map[string]K8sKeyReport // by cluster ID
+}
+
+// K8sKeyReport is the last report of the key IDs of a cluster by its operator (plan 56 §5.1).
+type K8sKeyReport struct {
+	At       time.Time
+	Unpinned []string // the key IDs of the cluster that the cluster object does not pin
+	Unused   []string // the pinned key IDs that the cluster does not have
+}
+
+// K8sKeyReport returns the last key report of the cluster to this node (false: none).
+func (s *Server) K8sKeyReport(cluster string) (K8sKeyReport, bool) {
+	s.k8s.mu.Lock()
+	defer s.k8s.mu.Unlock()
+	r, ok := s.k8s.reports[cluster]
+	return r, ok
+}
+
+// k8sSessionLife is the longest session of an operator (plan 56 §5.3).
+const k8sSessionLife = time.Hour
+
+// k8sQuerySkew is the largest difference of the time of a query of the operator from the time of the node.
+const k8sQuerySkew = 5 * time.Minute
+
+// k8sSourceLimit is the rate limit before the check of a token (plan 56 §5.2).
+func (s *Server) k8sSourceLimit(peer string) error {
+	if wait := s.limits.k8sSource.Allow(sourceKey(peer), s.cfg.Now()); wait > 0 {
+		s.metrics.limited.WithLabelValues("k8s_source").Inc()
+		return tooMany(wait)
+	}
+	return nil
+}
+
+// k8sClusterLimit is the rate limit of the calls of the operator of a cluster on this node.
+func (s *Server) k8sClusterLimit(cluster string) error {
+	if wait := s.limits.k8sCluster.Allow(cluster, s.cfg.Now()); wait > 0 {
+		s.metrics.limited.WithLabelValues("k8s_cluster").Inc()
+		return tooMany(wait)
+	}
+	return nil
+}
+
+// k8sTokenError is the answer to a refused token. A token of a key that the cluster object does not pin is an alert
+// (plan 56 §5.1: the cluster rotated its keys without the admin).
+func (s *Server) k8sTokenError(ctx context.Context, cluster, peer string, err error) error {
+	if errors.Is(err, k8stoken.ErrUnknownKey) {
+		s.log.Warn("alert: a Kubernetes token with a key that is not pinned", "cluster", cluster, "source", peer)
+		s.metrics.alerts.WithLabelValues("k8s_unknown_key").Inc()
+		s.audit(ctx, "source:"+sourceKey(peer), auditK8sUnknownKey, cluster, nil)
+	}
+	return connect.NewError(connect.CodeUnauthenticated, fmt.Errorf("the ServiceAccount token: %w", err))
+}
+
+// Login gives the operator a session for its key (plan 56 §5.3): only the ServiceAccount of the operator of the
+// cluster object.
+func (k *k8sService) Login(ctx context.Context, req *connect.Request[apiv1.K8SServiceLoginRequest]) (*connect.Response[apiv1.K8SServiceLoginResponse], error) {
+	s := k.s
+	if err := s.k8sSourceLimit(req.Peer().Addr); err != nil {
+		return nil, err
+	}
+	if len(req.Msg.GetPublicKey()) != 32 {
+		return nil, invalid("public_key: an Ed25519 key of 32 bytes")
+	}
+	n, err := s.network(ctx)
+	if err != nil {
+		return nil, err
+	}
+	c, err := fsm.K8sClusterOf(ctx, s.cfg.State, req.Msg.GetClusterId())
+	if err != nil {
+		return nil, err
+	}
+	if c == nil {
+		return nil, connect.NewError(connect.CodeNotFound, errors.New("no cluster with this ID"))
+	}
+	keys, err := k8stoken.ParseJWKS(c.GetJwks())
+	if err != nil {
+		return nil, err
+	}
+	now := s.cfg.Now()
+	claims, err := k8stoken.Verify(req.Msg.GetToken(), k8stoken.Expect{Issuer: c.GetIssuer(), Audience: c.GetAudience(),
+		Keys: keys}, now)
+	if err != nil {
+		return nil, s.k8sTokenError(ctx, c.GetId(), req.Peer().Addr, err)
+	}
+	if claims.Namespace+"/"+claims.ServiceAccount != c.GetOperator() {
+		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("the token is not of the ServiceAccount of the operator"))
+	}
+	if !s.k8s.replay.Use(claims, now) {
+		return nil, connect.NewError(connect.CodeUnauthenticated, errors.New("the token was used before"))
+	}
+	if err := s.k8sClusterLimit(c.GetId()); err != nil {
+		return nil, err
+	}
+	id, err := ids.New(ids.Session, now)
+	if err != nil {
+		return nil, err
+	}
+	sess := &signv1.K8SSession{Version: 1, SessionId: id, NetworkId: n.id, ClusterId: c.GetId(),
+		PublicKey: req.Msg.GetPublicKey(), IssuerNodeId: s.cfg.NodeID, IssuedMs: now.UnixMilli(),
+		ExpiresMs: now.Add(k8sSessionLife).UnixMilli(), Pod: claims.Namespace + "/" + claims.Pod, PodUid: claims.PodUID,
+		KubernetesNode: claims.Node}
+	signed, err := sign.SignMessage(sign.PurposeK8sSession, sess, s.signer)
+	if err != nil {
+		return nil, err
+	}
+	s.audit(ctx, "k8s:"+c.GetName()+"/"+c.GetOperator(), auditK8sLogin, c.GetId(), map[string]any{"pod": sess.GetPod(),
+		"kubernetes_node": claims.Node, "source": req.Peer().Addr})
+	return connect.NewResponse(&apiv1.K8SServiceLoginResponse{Session: signed}), nil
+}
+
+// k8sSession checks the session of an operator and the signature of its key on the body (purpose).
+func (s *Server) k8sSession(ctx context.Context, peer string, session, body *signv1.Signed, purpose sign.Purpose) (*signv1.K8SSession, error) {
+	if err := s.k8sSourceLimit(peer); err != nil {
+		return nil, err
+	}
+	n, err := s.network(ctx)
+	if err != nil {
+		return nil, err
+	}
+	sess, err := fsm.VerifyK8sSession(ctx, s.cfg.State, n.id, session, s.cfg.Now().UnixMilli())
+	if err != nil {
+		return nil, connect.NewError(connect.CodeUnauthenticated, err)
+	}
+	if err := sign.VerifyAll(purpose, body, sign.PublicKey{Algorithm: signv1.Algorithm_ALGORITHM_ED25519,
+		Key: sess.GetPublicKey()}); err != nil {
+		return nil, connect.NewError(connect.CodeUnauthenticated, fmt.Errorf("the signature of the session key: %w", err))
+	}
+	if err := s.k8sClusterLimit(sess.GetClusterId()); err != nil {
+		return nil, err
+	}
+	return sess, nil
+}
+
+// GetCluster returns the cluster object and the publications of the cluster of the session, and records the report of
+// the key IDs of the cluster (plan 56 §5.1).
+func (k *k8sService) GetCluster(ctx context.Context, req *connect.Request[apiv1.K8SServiceGetClusterRequest]) (*connect.Response[apiv1.K8SServiceGetClusterResponse], error) {
+	s := k.s
+	sess, err := s.k8sSession(ctx, req.Peer().Addr, req.Msg.GetSession(), req.Msg.GetQuery(), sign.PurposeK8sQuery)
+	if err != nil {
+		return nil, err
+	}
+	q := &apiv1.K8SClusterQuery{}
+	if err := proto.Unmarshal(req.Msg.GetQuery().GetBody(), q); err != nil {
+		return nil, invalid("malformed query")
+	}
+	now := s.cfg.Now()
+	switch {
+	case q.GetVersion() != 1:
+		return nil, invalid(fmt.Sprintf("query version %d", q.GetVersion()))
+	case q.GetNetworkId() != sess.GetNetworkId() || q.GetClusterId() != sess.GetClusterId():
+		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("the query is for another network or cluster"))
+	case now.Sub(time.UnixMilli(q.GetTimeMs())).Abs() > k8sQuerySkew:
+		return nil, invalid("the time of the query is more than 5 minutes from the time of the node")
+	}
+	c, err := fsm.K8sClusterOf(ctx, s.cfg.State, sess.GetClusterId())
+	if err != nil || c == nil {
+		return nil, cmpErr(err, connect.NewError(connect.CodeNotFound, errors.New("the cluster was removed")))
+	}
+	resp := &apiv1.K8SServiceGetClusterResponse{Cluster: c}
+	pinned := k8stoken.KeyIDs(c.GetJwks())
+	for _, id := range q.GetKeyIds() {
+		if !slices.Contains(pinned, id) && !slices.Contains(resp.UnpinnedKeyIds, id) {
+			resp.UnpinnedKeyIds = append(resp.UnpinnedKeyIds, id)
+		}
+	}
+	for _, id := range pinned {
+		if !slices.Contains(q.GetKeyIds(), id) {
+			resp.UnusedPinnedKeyIds = append(resp.UnusedPinnedKeyIds, id)
+		}
+	}
+	if len(resp.UnpinnedKeyIds) > 0 {
+		s.log.Warn("the Kubernetes cluster has a signing key that is not pinned", "cluster", c.GetName(),
+			"keys", strings.Join(resp.UnpinnedKeyIds, ","))
+		s.metrics.alerts.WithLabelValues("k8s_unpinned_key").Inc()
+	}
+	s.k8s.mu.Lock()
+	if s.k8s.reports == nil {
+		s.k8s.reports = map[string]K8sKeyReport{}
+	}
+	s.k8s.reports[c.GetId()] = K8sKeyReport{At: now, Unpinned: resp.UnpinnedKeyIds, Unused: resp.UnusedPinnedKeyIds}
+	s.k8s.mu.Unlock()
+	if resp.Publications, err = s.k8sPublications(ctx, c.GetId()); err != nil {
+		return nil, err
+	}
+	rows, err := s.cfg.State.QueryContext(ctx, `SELECT namespace, service, reason FROM k8s_pending WHERE cluster_id = ?
+		ORDER BY namespace, service`, c.GetId())
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		p := &apiv1.K8SPendingRequest{}
+		if err := rows.Scan(&p.Namespace, &p.Service, &p.Reason); err != nil {
+			return nil, err
+		}
+		resp.Pending = append(resp.Pending, p)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(resp), nil
+}
+
+// k8sActor is the actor of an audit event of a cluster: k8s:<cluster name>/<who> (the ID when the name is not there).
+func (s *Server) k8sActor(ctx context.Context, cluster, who string) string {
+	name := cluster
+	_ = s.cfg.State.QueryRowContext(ctx, `SELECT name FROM k8s_clusters WHERE id = ?`, cluster).Scan(&name)
+	return "k8s:" + name + "/" + who
+}
+
+// cmpErr returns err, or other when err is nil.
+func cmpErr(err, other error) error {
+	if err != nil {
+		return err
+	}
+	return other
+}
+
+// k8sPublications returns the publications of a cluster, sorted by namespace and Service.
+func (s *Server) k8sPublications(ctx context.Context, cluster string) ([]*apiv1.K8SPublication, error) {
+	n, err := s.network(ctx)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := s.cfg.State.QueryContext(ctx, `SELECT p.id, p.request, coalesce(x.device_id, ''), x.host_number
+		FROM k8s_publications p JOIN k8s_proxies x ON x.publication_id = p.id AND x.replica = 0
+		WHERE p.cluster_id = ? ORDER BY p.namespace, p.service`, cluster)
+	if err != nil {
+		return nil, err
+	}
+	type row struct {
+		id      string
+		request []byte
+		device  string
+		host    uint32
+	}
+	var list []row
+	for rows.Next() {
+		var r row
+		if err := rows.Scan(&r.id, &r.request, &r.device, &r.host); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		list = append(list, r)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	var out []*apiv1.K8SPublication
+	for _, r := range list {
+		p := &apiv1.K8SPublication{Publication: &raftv1.PublishService{}, DeviceId: r.device}
+		if err := proto.Unmarshal(r.request, p.Publication); err != nil {
+			return nil, err
+		}
+		a4, a6, err := statemodel.HostAddrs(n.cidr4, n.cidr6, r.host)
+		if err != nil {
+			return nil, err
+		}
+		p.Address4, p.Address6 = a4.String(), a6.String()
+		names, err := column(ctx, s.cfg.State, `SELECT name || '.' || ? FROM k8s_names WHERE publication_id = ? ORDER BY name`,
+			n.zone, r.id)
+		if err != nil {
+			return nil, err
+		}
+		p.Names = names
+		out = append(out, p)
+	}
+	return out, nil
+}
+
+// Submit gives a request of the operator to the cluster (K8S_REQUEST, plan 56 §6). The state machine checks the
+// session, the signature, the order of the requests and the scope of the cluster again.
+func (k *k8sService) Submit(ctx context.Context, req *connect.Request[apiv1.K8SServiceSubmitRequest]) (*connect.Response[apiv1.K8SServiceSubmitResponse], error) {
+	s := k.s
+	sess, err := s.k8sSession(ctx, req.Peer().Addr, req.Msg.GetSession(), req.Msg.GetRequest(), sign.PurposeK8sRequest)
+	if err != nil {
+		return nil, err
+	}
+	r := &raftv1.K8SRequest{}
+	if err := proto.Unmarshal(req.Msg.GetRequest().GetBody(), r); err != nil {
+		return nil, invalid("malformed request")
+	}
+	entry, err := nodeCommand(s.signer, s.cfg.NodeID, raftv1.CommandType_COMMAND_TYPE_K8S_REQUEST,
+		&raftv1.K8SRequestCommand{Session: req.Msg.GetSession(), Request: req.Msg.GetRequest(), TimeMs: s.cfg.Now().UnixMilli()})
+	if err != nil {
+		return nil, err
+	}
+	if err := s.apply(ctx, entry); err != nil {
+		return nil, err
+	}
+	actor := s.k8sActor(ctx, sess.GetClusterId(), sess.GetPod())
+	switch ch := r.GetChange().(type) {
+	case *raftv1.K8SRequest_Publish:
+		s.audit(ctx, actor, auditK8sPublished, ch.Publish.GetId(), map[string]any{"namespace": ch.Publish.GetNamespace(),
+			"service": ch.Publish.GetService()})
+	case *raftv1.K8SRequest_Unpublish:
+		s.audit(ctx, actor, auditK8sUnpublished, ch.Unpublish.GetPublicationId(), nil)
+	}
+	return connect.NewResponse(&apiv1.K8SServiceSubmitResponse{}), nil
+}
+
+// EnrollProxy gives the device of a publication the keys of its proxy and issues its certificate (plan 56 §5.4,
+// §5.5). The first enrollment makes the device and needs the quorum; a later one, without quorum, goes into the local
+// queue: the signer issues with the signed entitlement of the publication and the token.
+func (k *k8sService) EnrollProxy(ctx context.Context, req *connect.Request[apiv1.K8SServiceEnrollProxyRequest]) (*connect.Response[apiv1.K8SServiceEnrollProxyResponse], error) {
+	s := k.s
+	if err := s.k8sSourceLimit(req.Peer().Addr); err != nil {
+		return nil, err
+	}
+	m := req.Msg
+	if len(m.GetNebulaPubkey()) != 32 || sign.CheckDeviceKey(m.GetSigningPubkey()) != nil {
+		return nil, invalid("public keys: need an X25519 Nebula key and an Ed25519 or P-256 signing key")
+	}
+	n, err := s.network(ctx)
+	if err != nil {
+		return nil, err
+	}
+	x, err := fsm.K8sProxyExpect(ctx, s.cfg.State, n.id, m.GetPublicationId())
+	if err != nil {
+		return nil, err
+	}
+	if x == nil {
+		return nil, connect.NewError(connect.CodeNotFound, errors.New("no publication with this ID"))
+	}
+	now := s.cfg.Now()
+	claims, err := x.Check(m.GetToken(), now)
+	if err != nil {
+		return nil, s.k8sTokenError(ctx, x.Cluster, req.Peer().Addr, err)
+	}
+	if !s.k8s.replay.Use(claims, now) {
+		return nil, connect.NewError(connect.CodeUnauthenticated, errors.New("the token was used before"))
+	}
+	if wait := s.limits.k8sEnroll.Allow(m.GetPublicationId(), now); wait > 0 {
+		s.metrics.limited.WithLabelValues("k8s_enroll").Inc()
+		return nil, tooMany(wait) // the operator shows the condition EnrollLimited
+	}
+	var device string
+	if err := s.cfg.State.QueryRowContext(ctx, `SELECT coalesce(device_id, '') FROM k8s_proxies WHERE publication_id = ?
+		AND replica = 0`, m.GetPublicationId()).Scan(&device); err != nil {
+		return nil, err
+	}
+	first := device == ""
+	if first {
+		if device, err = ids.New(ids.Device, now); err != nil {
+			return nil, err
+		}
+	}
+	p := &raftv1.EnrollK8SProxy{TimeMs: now.UnixMilli(), PublicationId: m.GetPublicationId(), DeviceId: device,
+		NebulaPubkey: m.GetNebulaPubkey(), SigningPubkey: m.GetSigningPubkey(), Token: m.GetToken()}
+	entry, err := nodeCommand(s.signer, s.cfg.NodeID, raftv1.CommandType_COMMAND_TYPE_ENROLL_K8S_PROXY, p)
+	if err != nil {
+		return nil, err
+	}
+	queued := false
+	if err := s.apply(ctx, entry); connect.CodeOf(err) == connect.CodeUnavailable && !first {
+		// Question 469: a restart without quorum. The cluster gets the new keys when the quorum is back.
+		if _, err := s.cfg.Local.ExecContext(ctx, `INSERT INTO local_queue (command_type, payload, created_ms) VALUES (?, ?, ?)`,
+			int64(raftv1.CommandType_COMMAND_TYPE_ENROLL_K8S_PROXY), entry, now.UnixMilli()); err != nil {
+			return nil, err
+		}
+		s.metrics.queued.Inc()
+		queued = true
+	} else if err != nil {
+		return nil, err
+	}
+	pem, err := s.issueK8sProxy(ctx, m.GetPublicationId(), device, m.GetNebulaPubkey(), m.GetToken())
+	if err != nil {
+		return nil, err
+	}
+	manifests, err := s.manifests(ctx, 0)
+	if err != nil {
+		return nil, err
+	}
+	snap, err := s.config(ctx)
+	if err != nil {
+		return nil, err
+	}
+	s.audit(ctx, s.k8sActor(ctx, x.Cluster, claims.Namespace+"/"+claims.ServiceAccount), auditK8sEnrolled, device,
+		map[string]any{"publication": m.GetPublicationId(), "pod": claims.Namespace + "/" + claims.Pod,
+			"kubernetes_node": claims.Node, "source": req.Peer().Addr, "queued": queued,
+			"verification_code": s.verificationCode(ctx, m.GetNebulaPubkey(), m.GetSigningPubkey())})
+	return connect.NewResponse(&apiv1.K8SServiceEnrollProxyResponse{DeviceId: device, OperationalCert: pem, Manifests: manifests,
+		Config: snap.bundles[device], Queued: queued}), nil
+}
+
+// issueK8sProxy issues the certificate of the proxy of a publication for the key: the certificate of the signed
+// entitlement of the publication, with the token for the signer (kind k8s-proxy).
+func (s *Server) issueK8sProxy(ctx context.Context, pub, device string, key []byte, token string) ([]byte, error) {
+	var state string
+	if err := s.cfg.State.QueryRowContext(ctx, `SELECT state FROM nodes WHERE id = ?`, s.cfg.NodeID).Scan(&state); err != nil {
+		return nil, err
+	}
+	if state != "active" {
+		return nil, connect.NewError(connect.CodeUnavailable, errors.New("this server node was removed from the network"))
+	}
+	if local, err := s.locallyRevoked(ctx); err != nil {
+		return nil, err
+	} else if local[device] {
+		return nil, errLocallyRevoked(device)
+	}
+	e, err := statemodel.Entitlement(ctx, s.cfg.State, pub)
+	if err != nil {
+		return nil, err
+	}
+	if e == nil {
+		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("the device of the publication is not active"))
+	}
+	var networks []netip.Prefix
+	for _, p := range e.GetNetworks() {
+		pr, err := netip.ParsePrefix(p)
+		if err != nil {
+			return nil, err
+		}
+		networks = append(networks, pr)
+	}
+	ca, err := s.signingCA(ctx)
+	if err != nil {
+		return nil, err
+	}
+	now := s.cfg.Now()
+	proof, err := s.proof(ctx, statemodel.KindK8sProxy, pub)
+	if err != nil {
+		return nil, err
+	}
+	proof.K8sToken = token
+	lifetime := min(time.Duration(e.GetMaxLifetimeMs())*time.Millisecond, ca.Certificate().NotAfter().Sub(now)-time.Minute)
+	c, err := ca.Issue(pki.HostCertRequest{Name: e.GetName(), Networks: networks, Groups: e.GetGroups(), PublicKey: key,
+		Lifetime: lifetime, Proof: proof}, now)
+	if err != nil {
+		s.metrics.certs.WithLabelValues("operational", "error").Inc()
+		return nil, fmt.Errorf("issue the certificate of the proxy of %s: %w", pub, err)
+	}
+	s.metrics.certs.WithLabelValues("operational", "ok").Inc()
+	pem, err := c.MarshalPEM()
+	if err != nil {
+		return nil, err
+	}
+	// The key epoch of the device in the view (also with the queued keys).
+	view, err := s.view(ctx)
+	if err != nil {
+		return nil, err
+	}
+	var epoch uint64
+	if err := view.QueryRowContext(ctx, `SELECT key_epoch FROM devices WHERE id = ?`, device).Scan(&epoch); err != nil {
+		return nil, err
+	}
+	if err := s.recordIssued(ctx, device, epoch, "operational", e.GetGroups(), proof.Line, c.Fingerprint, c.NotBefore(),
+		c.NotAfter(), now); err != nil {
+		return nil, err
+	}
+	return pem, nil
+}

@@ -48,6 +48,12 @@ const (
 	auditAlertLogins       = "alert.login_failures"
 	auditAlertEnrollments  = "alert.enroll_failures"
 	auditIdpFaulty         = "alert.idp_faulty"
+	// Kubernetes Services (plan 56): the operator and the proxies, with the pod and the Kubernetes node.
+	auditK8sLogin       = "k8s.login"
+	auditK8sPublished   = "k8s.published"
+	auditK8sUnpublished = "k8s.unpublished"
+	auditK8sEnrolled    = "k8s.proxy_enrolled"
+	auditK8sUnknownKey  = "alert.k8s_unknown_key" // a token with a key ID that the cluster object does not pin
 )
 
 // audit writes an event into the local audit log (plans/07, plans/11). ReplicateLogs sends it to the cluster. The

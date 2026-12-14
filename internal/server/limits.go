@@ -63,7 +63,10 @@ type limiters struct {
 	debugSession, debugQuery             *ratelimit.Bucket // release 0.17: for each device, for each debugger
 	manifests                            *ratelimit.Bucket // the open GetNetworkManifests, for each source (S-04)
 	changes                              *ratelimit.Bucket // change sets and approvals, for each user (S-316)
-	argon2                               ratelimit.Sem
+	// Kubernetes (plan 56 §5.2): before the check of a token, for each source address; after it, the calls of the
+	// operator of each cluster and the enrollments of each publication.
+	k8sSource, k8sCluster, k8sEnroll *ratelimit.Bucket
+	argon2                           ratelimit.Sem
 }
 
 func newLimiters(l Limits) *limiters {
@@ -83,7 +86,12 @@ func newLimiters(l Limits) *limiters {
 		// behind one NAT ask for it after a restore (the rediscovery of the agents).
 		manifests: &ratelimit.Bucket{Burst: 60, Every: time.Second},
 		changes:   &ratelimit.Bucket{Burst: l.ChangeBurst, Every: l.ChangeEvery},
-		argon2:    ratelimit.NewSem(l.Argon2Parallel),
+		// Plan 56 §5.2: 30 calls in a minute for each source; 120 calls in an hour for each cluster; 6 enrollments in
+		// an hour for each publication.
+		k8sSource:  &ratelimit.Bucket{Burst: 30, Every: 2 * time.Second},
+		k8sCluster: &ratelimit.Bucket{Burst: 120, Every: 30 * time.Second},
+		k8sEnroll:  &ratelimit.Bucket{Burst: 6, Every: 10 * time.Minute},
+		argon2:     ratelimit.NewSem(l.Argon2Parallel),
 	}
 }
 

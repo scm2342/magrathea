@@ -580,9 +580,9 @@ Not public yet, for friends and other early users, but set up as a public projec
 - [ ] Release 0.47 (the owner, 2026-12-14, questions 473 to 476): Kubernetes Services in the overlay (plan 56,
   ADR-0085 Accepted). A Service with `type: LoadBalancer` and `loadBalancerClass: magrathea.io/lb` gets a device of
   its cluster: an overlay address, a name in the zone and groups. All steps of plan 56 §14:
-  - [ ] (a) The state: the object `k8s_cluster`, the publications with their devices, the destination-only groups,
+  - [x] (a) The state: the object `k8s_cluster`, the publications with their devices, the destination-only groups,
     the reserved cluster label, the service names in the zone view; the operations; the feature gate.
-  - [ ] (b) The check of the ServiceAccount tokens and the RPCs of `K8sService`; the signatures of the voters and the
+  - [x] (b) The check of the ServiceAccount tokens and the RPCs of `K8sService`; the signatures of the voters and the
     check by the signer, also without quorum; the group `mg:service`.
   - [ ] (c) The proxy (`magrathea k8s proxy`): the user-space data path of Nebula, TCP only (question 475: no UDP, no
     pull request now; question 476: no spike before it), the keys (`memory`, `secret`), the health.

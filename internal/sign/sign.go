@@ -60,6 +60,7 @@ const (
 	// and a request of the operator, signed by the key of the session (plan 56 §5.3).
 	PurposeK8sSession Purpose = "k8s-session"
 	PurposeK8sRequest Purpose = "k8s-request"
+	PurposeK8sQuery   Purpose = "k8s-query" // the query of GetCluster of the operator (plan 56 §5.1)
 )
 
 // Limits against resource exhaustion by large or malformed objects.

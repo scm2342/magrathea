@@ -1,0 +1,95 @@
+// Kubernetes Services (release 0.47, plan 56, ADR-0085): the operator of a cluster and the proxies of its Services
+// call a server node with their ServiceAccount tokens. No call needs a signed request of a device: the token, and for
+// the operator the key of its session, authenticate the caller.
+syntax = "proto3";
+
+package magrathea.api.v1;
+
+option go_package = "github.com/scm2342/magrathea/gen/magrathea/api/v1;apiv1";
+
+import "magrathea/api/v1/enroll.proto";
+import "magrathea/raft/v1/raft.proto";
+import "magrathea/sign/v1/sign.proto";
+
+service K8sService {
+  // The operator gives its ServiceAccount token and a new Ed25519 public key; the answer is a session of the node for
+  // the key, for at most 1 hour (plan 56 §5.3).
+  rpc Login(K8sServiceLoginRequest) returns (K8sServiceLoginResponse);
+  // The cluster object and the publications of the cluster of the session, and the report of the key IDs of the
+  // cluster (plan 56 §5.1). The query is signed by the key of the session.
+  rpc GetCluster(K8sServiceGetClusterRequest) returns (K8sServiceGetClusterResponse);
+  // A PublishService or an UnpublishService of the operator (plan 56 §6): a K8sRequest, signed by the key of the
+  // session.
+  rpc Submit(K8sServiceSubmitRequest) returns (K8sServiceSubmitResponse);
+  // The proxy of a publication gives its ServiceAccount token and its new device keys; the answer is the certificate
+  // and the configuration of the device of the publication (plan 56 §5.4).
+  rpc EnrollProxy(K8sServiceEnrollProxyRequest) returns (K8sServiceEnrollProxyResponse);
+}
+
+message K8sServiceLoginRequest {
+  string cluster_id = 1;
+  string token = 2; // the ServiceAccount token of the operator
+  bytes public_key = 3; // Ed25519, 32 bytes
+}
+
+message K8sServiceLoginResponse {
+  magrathea.sign.v1.Signed session = 1; // a K8sSession, signed by the node (purpose "k8s-session")
+}
+
+// K8sClusterQuery is the query of GetCluster, signed by the key of the session (purpose "k8s-query").
+message K8sClusterQuery {
+  uint32 version = 1; // 1
+  string network_id = 2;
+  string cluster_id = 3;
+  int64 time_ms = 4; // at most 5 minutes from the time of the node
+  repeated string key_ids = 5; // the key IDs of the JWKS of the cluster now (the report, plan 56 §5.1)
+}
+
+message K8sServiceGetClusterRequest {
+  magrathea.sign.v1.Signed session = 1;
+  magrathea.sign.v1.Signed query = 2; // a K8sClusterQuery
+}
+
+message K8sServiceGetClusterResponse {
+  magrathea.raft.v1.PutK8sCluster cluster = 1;
+  repeated K8sPublication publications = 2;
+  repeated K8sPendingRequest pending = 3;
+  repeated string unpinned_key_ids = 4; // the reported key IDs that are not pinned
+  repeated string unused_pinned_key_ids = 5; // the pinned key IDs that the cluster does not have
+}
+
+message K8sPublication {
+  magrathea.raft.v1.PublishService publication = 1; // the applied request
+  string device_id = 2; // empty before the first enrollment of the proxy
+  string address4 = 3;
+  string address6 = 4;
+  repeated string names = 5; // the full names in the zone
+}
+
+message K8sPendingRequest {
+  string namespace = 1;
+  string service = 2;
+  string reason = 3; // Pending or NamePending
+}
+
+message K8sServiceSubmitRequest {
+  magrathea.sign.v1.Signed session = 1;
+  magrathea.sign.v1.Signed request = 2; // a K8sRequest, signed by the key of the session (purpose "k8s-request")
+}
+
+message K8sServiceSubmitResponse {}
+
+message K8sServiceEnrollProxyRequest {
+  string publication_id = 1;
+  string token = 2; // the ServiceAccount token of the proxy
+  bytes nebula_pubkey = 3; // X25519
+  bytes signing_pubkey = 4; // the device key (plans/16)
+}
+
+message K8sServiceEnrollProxyResponse {
+  string device_id = 1;
+  bytes operational_cert = 2; // Nebula certificate (PEM)
+  repeated magrathea.sign.v1.Signed manifests = 3; // chain from version 1
+  ConfigBundle config = 4;
+  bool queued = 5; // the cluster has no quorum: the node keeps the new keys for the cluster
+}

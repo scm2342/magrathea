@@ -147,7 +147,9 @@ A new object type, `k8s_cluster`. One object for each Kubernetes cluster.
 - **A warning before the fault:** some hosted clusters rotate the keys without the admin. Each hour, the operator
   compares the key IDs of its cluster with the pinned ones (`K8sService.GetCluster`) and reports each key that is not
   pinned. `admin k8s cluster show` and the health page show "the cluster has a signing key that is not pinned". The
-  report is only a hint: the operator can not change the pinned keys.
+  report is only a hint: the operator can not change the pinned keys. The node keeps the last report of each cluster in
+  its memory (technical default, decided by the agent): the report is not in the state, and the operator calls each
+  node in turn.
 
 ### 5.2 The tokens
 
@@ -170,6 +172,11 @@ A new object type, `k8s_cluster`. One object for each Kubernetes cluster.
   with this key; a new token gives a new session.
 - The operator has no long-lived secret: no token of Magrathea, no key on a disk.
 - The operator can call only the procedures of §6 and read the cluster object and the publications of its cluster.
+- The procedures (technical default, decided by the agent): `Login`; `GetCluster` (a query signed by the key of the
+  session, purpose `k8s-query`; the answer has the cluster object, the publications with their devices, addresses and
+  names, the requests that wait, and the key report); `Submit` (a `K8sRequest` with a `PublishService` or an
+  `UnpublishService`, signed by the key of the session); `EnrollProxy` (§5.4). The node checks the session, the
+  signatures and the rate limits before the log; the state machine checks them again.
 
 ### 5.4 The proxy
 
@@ -211,7 +218,10 @@ process gets the device of each publication, and a restart of a proxy needs the 
   certificates and the new key in the state follow when the quorum is back (the node keeps the command, as an
   enrollment without quorum, plan 07). Until then, a copy of the old key stays valid; the certificates of a cluster
   profile thus have a short lifetime (§9.3).
-- A new publication always needs the quorum (the voters sign it).
+- A new publication always needs the quorum (the voters sign it). The first enrollment of its proxy also needs the
+  quorum (technical default, decided by the agent): it makes the device in the state. A later enrollment without quorum
+  goes into the local queue of the node (as an enrollment without quorum); until the replay, the node knows the new
+  keys from its overlay (the agent API of the device, the configuration).
 
 ## 6. Publications
 

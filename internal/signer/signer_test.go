@@ -25,6 +25,7 @@ func TestPurposes(t *testing.T) {
 		{node, sign.PurposeChangeSet, false}, {node, sign.PurposeApproval, false}, {node, sign.PurposeBreakGlass, false},
 		{node, sign.PurposeEnroll, false}, {vote, sign.PurposeManifest, true}, {vote, sign.PurposeRaftCommand, false},
 		{vote, sign.PurposeEntitlement, true}, {node, sign.PurposeEntitlement, true}, // ADR-0052
+		{node, sign.PurposeK8sSession, true}, {node, sign.PurposeK8sRequest, false}, // plan 56
 	} {
 		sig, err := c.s.Sign(sign.Message(c.p, []byte("body")))
 		if (err == nil) != c.ok {

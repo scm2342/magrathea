@@ -543,7 +543,7 @@ func applyK8sRequest(ctx context.Context, a *apply) error {
 	if err := a.notAhead(now); err != nil {
 		return err
 	}
-	sess, err := verifyK8sSession(ctx, a, net.id, p.GetSession(), now)
+	sess, err := VerifyK8sSession(ctx, a.tx, net.id, p.GetSession(), now)
 	if err != nil {
 		return err
 	}
@@ -592,15 +592,15 @@ func applyK8sRequest(ctx context.Context, a *apply) error {
 	return checkK8s(ctx, a, net.id)
 }
 
-// verifyK8sSession checks a session of an operator: signed by an active node (purpose k8s-session), for the network
-// and a cluster of it, at most 1 hour, not expired at now.
-func verifyK8sSession(ctx context.Context, a *apply, networkID string, s *signv1.Signed, now int64) (*signv1.K8SSession, error) {
+// VerifyK8sSession checks a session of an operator: signed by an active node (purpose k8s-session), for the network
+// and a cluster of it, at most 1 hour, not expired at now. The server node checks it in the same way before the log.
+func VerifyK8sSession(ctx context.Context, q querier, networkID string, s *signv1.Signed, now int64) (*signv1.K8SSession, error) {
 	sess := &signv1.K8SSession{}
 	if err := proto.Unmarshal(s.GetBody(), sess); err != nil {
 		return nil, reject("malformed K8sSession")
 	}
 	var key []byte
-	err := a.tx.QueryRowContext(ctx, `SELECT api_pubkey FROM nodes WHERE id = ? AND network_id = ? AND state = 'active'`,
+	err := q.QueryRowContext(ctx, `SELECT api_pubkey FROM nodes WHERE id = ? AND network_id = ? AND state = 'active'`,
 		sess.GetIssuerNodeId(), networkID).Scan(&key)
 	switch {
 	case errors.Is(err, sql.ErrNoRows):
@@ -622,7 +622,7 @@ func verifyK8sSession(ctx context.Context, a *apply, networkID string, s *signv1
 	case sess.GetExpiresMs() <= now || sess.GetExpiresMs()-sess.GetIssuedMs() > maxK8sSessionMs:
 		return nil, reject("K8S_REQUEST: the session is expired or longer than 1 hour")
 	}
-	if k, err := loadK8sCluster(ctx, a.tx, networkID, sess.GetClusterId()); err != nil {
+	if k, err := loadK8sCluster(ctx, q, networkID, sess.GetClusterId()); err != nil {
 		return nil, err
 	} else if k == nil {
 		return nil, reject("K8S_REQUEST: the session is for no cluster of the network")

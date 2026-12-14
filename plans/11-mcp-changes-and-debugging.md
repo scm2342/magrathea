@@ -184,6 +184,10 @@ who gets which groups.
   device can not fill the audit log. If the local write fails, the request does not fail (the change is already
   committed): the event goes into the operational log, and the metric `magrathea_audit_events_total{result="error"}`
   counts it.
+- Release 0.47 (plan 56): `k8s.login` (actor `k8s:<cluster>/<namespace>/<ServiceAccount>`, with the pod and the
+  Kubernetes node), `k8s.published` and `k8s.unpublished` (actor `k8s:<cluster>/<namespace>/<pod>` of the session),
+  `k8s.proxy_enrolled` (target: the device), and
+  `alert.k8s_unknown_key` (a token with a key ID that the cluster object does not pin; actor `source:<address>`).
 - `magrathea admin audit list [-since 24h]` (the read roles) shows the replicated events from
   the local replica, the oldest first, in pages of up to 1000. The events of a node are in the list after the
   replication (some seconds).

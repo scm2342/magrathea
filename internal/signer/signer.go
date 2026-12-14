@@ -19,11 +19,11 @@ import (
 // sessions, the freshness statements, the attestations, the passkey and OIDC challenges, the revocations without
 // quorum, the manifests and the entitlements (for a voter without a vote key, ADR-0048, ADR-0052), and the signed
 // requests and the bundles of the relay to the edge (plan 32 §4.3), the headers of the backup files (plan 44 §3.7),
-// and the statements of the credential key (ADR-0078).
+// the statements of the credential key (ADR-0078), and the sessions of the operators of Kubernetes clusters (plan 56).
 var NodePurposes = []sign.Purpose{sign.PurposeRaftCommand, sign.PurposeRaftEnvelope, sign.PurposeDescriptor,
 	sign.PurposeSession, sign.PurposeFreshness, sign.PurposeAttestation, sign.PurposeWebAuthn, sign.PurposeNodeJoin,
 	sign.PurposeRevokeLocal, sign.PurposeManifest, sign.PurposeNodeKeys, sign.PurposeEntitlement, sign.PurposeOidc,
-	sign.PurposeRequest, sign.PurposeEdgeBundle, sign.PurposeBackupFile, sign.PurposeCredentialKey}
+	sign.PurposeRequest, sign.PurposeEdgeBundle, sign.PurposeBackupFile, sign.PurposeCredentialKey, sign.PurposeK8sSession}
 
 // VotePurposes are the purposes of the vote key (ADR-0048): the manifests, the proof of a new vote key, and the
 // entitlements (ADR-0052).

@@ -157,6 +157,7 @@ type Server struct {
 
 	credMu sync.RWMutex // the credential key: from the configuration, or later from a share (plans/23)
 
+	k8s        k8sState             // the used tokens and the key reports of the Kubernetes clusters (plan 56)
 	over       overlay              // the state with the queued enrollments (question 100)
 	tracer     trace.Tracer         // spans of the node (plans/12); nil: none
 	tp         trace.TracerProvider // for the interceptor of the API
@@ -248,6 +249,10 @@ func (s *Server) Handler() http.Handler {
 	mux.Handle(path, s.authenticate(h))
 	path, h = apiv1connect.NewConfigServiceHandler(&configService{s}, opts...) // plan 43
 	mux.Handle(path, s.authenticate(h))
+	// Plan 56: the operator and the proxies of a Kubernetes cluster authenticate with their ServiceAccount tokens.
+	path, h = apiv1connect.NewK8SServiceHandler(&k8sService{s}, opts...)
+	mux.Handle(path, s.authenticate(h, apiv1connect.K8SServiceLoginProcedure, apiv1connect.K8SServiceGetClusterProcedure,
+		apiv1connect.K8SServiceSubmitProcedure, apiv1connect.K8SServiceEnrollProxyProcedure))
 	health := telemetry.HealthHandler(s.Ready)
 	mux.Handle("GET /healthz", health)
 	mux.Handle("GET /readyz", health)

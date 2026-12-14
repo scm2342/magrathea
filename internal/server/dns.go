@@ -66,9 +66,40 @@ func (s *Server) loadZoneNames(ctx context.Context, n *networkInfo, model *polic
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
+	// The names of the publications of Kubernetes Services (plan 56 §7): for their devices, as automatic names.
+	k8sNames := map[string][]string{}
+	krows, err := s.cfg.State.QueryContext(ctx, `SELECT x.device_id, n.name || '.' || ? FROM k8s_names n
+		JOIN k8s_proxies x ON x.publication_id = n.publication_id AND x.replica = 0
+		WHERE n.network_id = ? AND x.device_id IS NOT NULL ORDER BY n.name`, n.zone, n.id)
+	if err != nil {
+		return nil, err
+	}
+	for krows.Next() {
+		var id, name string
+		if err := krows.Scan(&id, &name); err != nil {
+			krows.Close()
+			return nil, err
+		}
+		k8sNames[id] = append(k8sNames[id], name)
+	}
+	krows.Close()
+	if err := krows.Err(); err != nil {
+		return nil, err
+	}
 	for _, h := range model.Hosts {
 		if !h.Operational {
 			continue
+		}
+		for _, name := range k8sNames[h.ID] {
+			a, ok := addrs[h.ID]
+			if !ok || z.adminNames[name] || name == h.CertName {
+				continue
+			}
+			for i, typ := range []string{"A", "AAAA"} {
+				if a[i] != "" {
+					z.auto[h.ID] = append(z.auto[h.ID], &apiv1.ZoneRecord{Name: name, Type: typ, Value: a[i], TtlS: autoTTL})
+				}
+			}
 		}
 		name := h.CertName
 		if h.Server {

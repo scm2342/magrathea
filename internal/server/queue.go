@@ -29,6 +29,8 @@ type queuedEnroll struct {
 	entry []byte
 	p     *raftv1.EnrollDevice
 	oidc  bool // an EnrollOidcDevice (question 210): only the bootstrap certificate until the cluster has it
+	// k8s: an EnrollK8sProxy (plan 56 §5.5): the new keys of the device of a publication; p is then empty.
+	k8s *raftv1.EnrollK8SProxy
 }
 
 // overlay is the copy of the state with the queued commands.
@@ -41,9 +43,9 @@ type overlay struct {
 
 // queued returns the EnrollDevice commands of the local queue that are not committed and not failed.
 func (s *Server) queued(ctx context.Context) ([]queuedEnroll, error) {
-	rows, err := s.cfg.Local.QueryContext(ctx, `SELECT seq, payload FROM local_queue WHERE command_type IN (?, ?)
+	rows, err := s.cfg.Local.QueryContext(ctx, `SELECT seq, payload FROM local_queue WHERE command_type IN (?, ?, ?)
 		AND committed_ms IS NULL ORDER BY seq`, int64(raftv1.CommandType_COMMAND_TYPE_ENROLL_DEVICE),
-		int64(raftv1.CommandType_COMMAND_TYPE_ENROLL_OIDC_DEVICE))
+		int64(raftv1.CommandType_COMMAND_TYPE_ENROLL_OIDC_DEVICE), int64(raftv1.CommandType_COMMAND_TYPE_ENROLL_K8S_PROXY))
 	if err != nil {
 		return nil, err
 	}
@@ -59,7 +61,12 @@ func (s *Server) queued(ctx context.Context) ([]queuedEnroll, error) {
 		if proto.Unmarshal(q.entry, env) != nil {
 			return nil, fmt.Errorf("server: local queue entry %d is malformed", q.seq)
 		}
-		if env.GetType() == raftv1.CommandType_COMMAND_TYPE_ENROLL_OIDC_DEVICE {
+		if env.GetType() == raftv1.CommandType_COMMAND_TYPE_ENROLL_K8S_PROXY {
+			q.k8s = &raftv1.EnrollK8SProxy{}
+			if proto.Unmarshal(env.GetPayload(), q.k8s) != nil {
+				return nil, fmt.Errorf("server: local queue entry %d is malformed", q.seq)
+			}
+		} else if env.GetType() == raftv1.CommandType_COMMAND_TYPE_ENROLL_OIDC_DEVICE {
 			o := &raftv1.EnrollOidcDevice{}
 			if proto.Unmarshal(env.GetPayload(), o) != nil || o.GetDevice() == nil {
 				return nil, fmt.Errorf("server: local queue entry %d is malformed", q.seq)
@@ -278,7 +285,12 @@ func (s *Server) replayQueue(ctx context.Context) (bool, error) {
 			return false, nil // still no quorum
 		}
 		reason := sql.NullString{}
-		if res.Rejected() {
+		if res.Rejected() && q.k8s != nil {
+			reason = sql.NullString{String: res.Reason, Valid: true}
+			s.log.Error("queued keys of a Kubernetes proxy rejected by the cluster: the proxy enrolls again",
+				"publication", q.k8s.GetPublicationId(), "reason", res.Reason)
+			s.metrics.alerts.WithLabelValues("queued_enrollment_rejected").Inc()
+		} else if res.Rejected() {
 			reason = sql.NullString{String: res.Reason, Valid: true}
 			s.log.Error("queued enrollment rejected by the cluster: the device has certificates, but the cluster does not know it",
 				"device", q.p.GetDeviceId(), "name", q.p.GetName(), "reason", res.Reason)
