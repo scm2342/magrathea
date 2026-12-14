@@ -255,8 +255,10 @@ A publication is the place of one Service in Magrathea.
   newer request replaces it); the state machine checks it before it waits. An owner or admin approves it with a change
   set with the same `PublishService` (operation 99, risk class medium); the frontends make this change set from the
   request. With a name directly in the zone, the publication applies at once without the name. A name that a person
-  approved stays approved for its publication. A request that is equal to the applied publication changes nothing (the
-  operator sends each Service each 5 minutes).
+  approved stays approved for its publication. A request that is equal to the applied publication changes nothing. The
+  operator sends a request only for a difference from the applied publication, and a refused request again after 5
+  minutes (technical default, decided by the agent in step d: one request for each Service each 5 minutes is above
+  the rate limit of §5.2 with 100 Services).
 - **The reservation** (technical default, decided by the agent): `PublishService` reserves the name and the lowest free
   address of the device of the publication, as the fixed address of a token (plan 07). The first enrollment of the proxy
   makes the device with them (§5.4); before it, the publication has no device and its names have no address. A reserved
@@ -408,8 +410,16 @@ The setting `proxy_keys` of the cluster object:
 
 - The proxy is ready when it has a certificate and a lighthouse answers (`/readyz`; `/healthz` answers while the
   process runs; the port of the configuration, default 8081). The operator copies the state into the
-  conditions of the Service (`Ready`, `Pending`, `NamePending`, `NameNotPermitted`, `NameConflict`, `NameTooLong`,
-  `GroupNotPermitted`, `ProtocolNotSupported`, `EnrollLimited`, `NodePorts`).
+  conditions of the Service (technical default, decided by the agent in step d):
+  - `Ready`: `True` when the publication applies, the proxy enrolled and its pod is ready. Else `False` with the
+    reason `Pending` (a request waits: the approval, the quorum, the next reconcile), `NameConflict`, `NameTooLong`,
+    `GroupNotPermitted`, `Refused` (another refusal of the state machine) or `ProxyNotReady`.
+  - The warnings, each a condition with the status `True`: `NamePending`, `NameNotPermitted`, `NodePorts`,
+    `ProtocolNotSupported`. A warning that goes away gets the status `False`.
+  - `EnrollLimited` is not a condition: the operator does not see the answers to the proxy. The Service has `Ready`
+    `False` with `ProxyNotReady`, and the log of the proxy has the limit.
+  - The address in `status.loadBalancer.ingress`: the IPv4 address of the device with `ipMode: Proxy` (kube-proxy
+    does not take the address for the cluster) and the first name as `hostname`.
 
 ### 9.6 The underlay
 
@@ -438,6 +448,35 @@ The setting `proxy_keys` of the cluster object:
   also reachable on each node of the cluster, without the policy of Magrathea. The documentation tells the admin to
   set `allocateLoadBalancerNodePorts: false`; the operator sets the condition `NodePorts` (a warning) on a Service
   that has node ports.
+
+### 10.1 The operator process (technical defaults, decided by the agent in step d)
+
+- `magrathea k8s operator -config <file>` (default `/etc/magrathea/operator.yaml`, from the chart): the network ID,
+  the fingerprint, the endpoints and the TLS pins of the server nodes, the ID of the cluster object, the path of its
+  projected token (default `/var/run/secrets/magrathea/token`), the namespaces of the Services (empty: all), the image
+  and the resources of the proxies, the health address (default `:8081`), and the resync (default 5 minutes).
+- The session key is new at each login and only in memory. The operator logs in again 5 minutes before the end of the
+  session, and when a node refuses the session. It tries the next server node when a node does not answer.
+- The loop: a watch of the Services starts a reconcile (the events of 2 seconds together); a reconcile also runs each
+  resync, and each minute while a Service is not ready. One reconcile compares all Services. `GetCluster` runs at most
+  once in a minute (and only after a request or when a Service is not ready), else at the resync; the key report
+  (`/openid/v1/jwks` of the API server) once in an hour. Thus the operator stays below the limit of §5.2.
+- The objects of a proxy in `proxy_namespace` have the name `mg-<publication ID in lower case>` (for example
+  `mg-k8p-01j…`). The ServiceAccount has the labels of the publication, the namespace and the Service, and the UID of
+  the Service as an annotation; it owns the other objects (the garbage collector of Kubernetes removes them with it).
+  The operator writes the objects with a server-side apply (field manager `magrathea-operator`), only after a change
+  and at the resync. A restarted operator finds the ID of a waiting request in the labels of the ServiceAccount.
+- The StatefulSet: one replica, the Pod Security Standard `restricted` (user 65532, no capabilities, a read-only root
+  file system, `RuntimeDefault`), the projected token with the audience of the cluster and 600 seconds, no token of
+  the API server with `proxy_keys: memory`, the probes on port 8081, an annotation with the hash of the configuration
+  (a new configuration restarts the pod).
+- The NetworkPolicy of a proxy: the egress to the backends by the selector of the Service (else the addresses of its
+  EndpointSlices) on the target ports; to the addresses of the server nodes (the operator resolves the host names) on
+  their API ports; with `proxy_keys: secret`, to the API server (the EndpointSlice `default/kubernetes`); UDP to each
+  address (Nebula, and DNS). The ingress only to the health port 8081 (the probes of the kubelet).
+- The RBAC of §10 changes: `patch` of `services/status` (the server-side apply), `get` and `list` of the pods in
+  `proxy_namespace` (the readiness of the proxies), and the ClusterRole `system:service-account-issuer-discovery`
+  (the key report).
 
 ## 11. Security
 

@@ -60,6 +60,19 @@ func InCluster() (*Client, error) {
 		TokenFile: saTokenFile, Namespace: strings.TrimSpace(string(ns))}, nil
 }
 
+// auth sets the token of the ServiceAccount (read for each call: the kubelet renews the file).
+func (c *Client) auth(req *http.Request) error {
+	if c.TokenFile == "" {
+		return nil
+	}
+	tok, err := os.ReadFile(c.TokenFile)
+	if err != nil {
+		return fmt.Errorf("k8sapi: the token: %w", err)
+	}
+	req.Header.Set("Authorization", "Bearer "+strings.TrimSpace(string(tok)))
+	return nil
+}
+
 // StatusError is an answer of the API server that is not 2xx.
 type StatusError struct {
 	Code    int
@@ -101,12 +114,8 @@ func (c *Client) Do(ctx context.Context, method, path, contentType string, body,
 		req.Header.Set("Content-Type", contentType)
 	}
 	req.Header.Set("Accept", "application/json")
-	if c.TokenFile != "" {
-		tok, err := os.ReadFile(c.TokenFile)
-		if err != nil {
-			return fmt.Errorf("k8sapi: the token: %w", err)
-		}
-		req.Header.Set("Authorization", "Bearer "+strings.TrimSpace(string(tok)))
+	if err := c.auth(req); err != nil {
+		return err
 	}
 	res, err := c.HTTP.Do(req)
 	if err != nil {
@@ -172,3 +181,93 @@ type Secret struct {
 
 // SecretPath is the path of a Secret.
 func SecretPath(ns, name string) string { return "/api/v1/namespaces/" + ns + "/secrets/" + name }
+
+// FieldManager is the field manager of the server-side apply of the operator.
+const FieldManager = "magrathea-operator"
+
+// Apply writes an object with a server-side apply (the object has apiVersion, kind and metadata.name); out gets the
+// object of the API server (nil: ignored).
+func (c *Client) Apply(ctx context.Context, path string, obj, out any) error {
+	return c.Do(ctx, http.MethodPatch, path+"?fieldManager="+FieldManager+"&force=true", "application/apply-patch+yaml",
+		obj, out)
+}
+
+// Create makes an object (POST to the path of its collection).
+func (c *Client) Create(ctx context.Context, collection string, obj, out any) error {
+	return c.Do(ctx, http.MethodPost, collection, "", obj, out)
+}
+
+// Delete removes an object; the garbage collector removes the objects that it owns (propagation Background). An object
+// that is not there is no error.
+func (c *Client) Delete(ctx context.Context, path string) error {
+	err := c.Do(ctx, http.MethodDelete, path, "", map[string]any{"apiVersion": "v1", "kind": "DeleteOptions",
+		"propagationPolicy": "Background"}, nil)
+	if IsNotFound(err) {
+		return nil
+	}
+	return err
+}
+
+// WatchEvent is an event of a watch.
+type WatchEvent struct {
+	Type   string          `json:"type"` // ADDED, MODIFIED, DELETED, BOOKMARK, ERROR
+	Object json.RawMessage `json:"object"`
+}
+
+// Watch calls fn for each event of a watch of the collection from the resource version, until the API server ends the
+// watch (after timeout), an error, or ctx ends. The query of the path must not have a watch parameter.
+func (c *Client) Watch(ctx context.Context, collection, resourceVersion string, timeout time.Duration,
+	fn func(WatchEvent)) error {
+	sep := "?"
+	if strings.Contains(collection, "?") {
+		sep = "&"
+	}
+	path := fmt.Sprintf("%s%swatch=1&resourceVersion=%s&timeoutSeconds=%d&allowWatchBookmarks=true", collection, sep,
+		resourceVersion, int(timeout.Seconds()))
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.Base+path, nil)
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Accept", "application/json")
+	if err := c.auth(req); err != nil {
+		return err
+	}
+	// The client of the watch has no timeout: the API server ends the watch after timeoutSeconds.
+	res, err := (&http.Client{Transport: c.HTTP.Transport}).Do(req)
+	if err != nil {
+		return err
+	}
+	defer res.Body.Close()
+	if res.StatusCode/100 != 2 {
+		b, _ := io.ReadAll(io.LimitReader(res.Body, 1<<16))
+		var st struct {
+			Message string `json:"message"`
+		}
+		_ = json.Unmarshal(b, &st)
+		return &StatusError{Code: res.StatusCode, Message: st.Message}
+	}
+	dec := json.NewDecoder(res.Body)
+	for {
+		var ev WatchEvent
+		if err := dec.Decode(&ev); err != nil {
+			if errors.Is(err, io.EOF) || ctx.Err() != nil {
+				return nil
+			}
+			return err
+		}
+		if ev.Type == "ERROR" {
+			var st struct {
+				Code    int    `json:"code"`
+				Message string `json:"message"`
+			}
+			_ = json.Unmarshal(ev.Object, &st)
+			return &StatusError{Code: st.Code, Message: st.Message}
+		}
+		fn(ev)
+	}
+}
+
+// ListMeta is the metadata of a list.
+type ListMeta struct {
+	ResourceVersion string `json:"resourceVersion,omitempty"`
+}
