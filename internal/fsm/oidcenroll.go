@@ -35,6 +35,12 @@ func FreeLogin(ctx context.Context, q querier, networkID, base string) (string, 
 		if !validName(login) || login == "any" {
 			continue
 		}
+		if err := k8sLabelFree(ctx, q, networkID, "login", login); err != nil {
+			if asRejection(err) != nil {
+				continue // the label of a Kubernetes cluster (plan 56 §4)
+			}
+			return "", err
+		}
 		var one int
 		err := q.QueryRowContext(ctx, `SELECT 1 FROM users WHERE network_id = ? AND (login = ? OR removed_login = ?)`,
 			networkID, login, login).Scan(&one)

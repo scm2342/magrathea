@@ -24,6 +24,16 @@ func (c *changeSet) inverse(ctx context.Context, op *raftv1.Operation) (inv *raf
 		}
 		return wrap(&raftv1.Operation{Op: &raftv1.Operation_SetManagedScopes{SetManagedScopes: &raftv1.SetManagedScopes{
 			Scopes: scopes}}})
+	case *raftv1.Operation_PutK8SCluster: // plan 56 §4: the cluster before, or its removal
+		before, err := K8sClusterOf(ctx, q, o.PutK8SCluster.GetId())
+		if err != nil {
+			return nil, false, err
+		}
+		if before == nil {
+			return wrap(&raftv1.Operation{Op: &raftv1.Operation_RemoveK8SCluster{RemoveK8SCluster: &raftv1.RemoveK8SCluster{
+				ClusterId: o.PutK8SCluster.GetId()}}})
+		}
+		return wrap(&raftv1.Operation{Op: &raftv1.Operation_PutK8SCluster{PutK8SCluster: before}})
 	case *raftv1.Operation_CreateUser:
 		// There is no delete operation: the rollback disables the user.
 		return wrap(&raftv1.Operation{Op: &raftv1.Operation_SetUserState{SetUserState: &raftv1.SetUserState{

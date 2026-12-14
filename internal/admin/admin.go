@@ -1049,6 +1049,10 @@ func Op(m any) *raftv1.Operation {
 		return &raftv1.Operation{Op: &raftv1.Operation_SetBackupKeyHolder{SetBackupKeyHolder: v}}
 	case *raftv1.AttestBackupKey:
 		return &raftv1.Operation{Op: &raftv1.Operation_AttestBackupKey{AttestBackupKey: v}}
+	case *raftv1.PutK8SCluster: // release 0.47 (plan 56 §4)
+		return &raftv1.Operation{Op: &raftv1.Operation_PutK8SCluster{PutK8SCluster: v}}
+	case *raftv1.RemoveK8SCluster:
+		return &raftv1.Operation{Op: &raftv1.Operation_RemoveK8SCluster{RemoveK8SCluster: v}}
 	case *raftv1.CreateProposer: // release 0.40 (plan 43 §6)
 		return &raftv1.Operation{Op: &raftv1.Operation_CreateProposer{CreateProposer: v}}
 	case *raftv1.RevokeProposer:

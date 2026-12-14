@@ -44,9 +44,9 @@ func applyRuleGroups(ctx context.Context, a *apply, networkID, userID, idpID str
 	for _, name := range r.GetGroups() {
 		var id string
 		err := a.tx.QueryRowContext(ctx, `SELECT id FROM groups WHERE network_id = ? AND name = ? AND deleted_ms IS NULL
-			AND idp_id IS NULL`, networkID, name).Scan(&id)
+			AND idp_id IS NULL AND id NOT IN (`+qK8sGroupIDs+`)`, networkID, name).Scan(&id)
 		if errors.Is(err, sql.ErrNoRows) {
-			continue // the group was deleted, or it is IdP-managed: nothing to give
+			continue // the group was deleted, it is IdP-managed, or it is a group of a Kubernetes cluster (plan 56 §4)
 		}
 		if err != nil {
 			return err

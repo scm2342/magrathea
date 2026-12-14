@@ -429,6 +429,10 @@ func (c *changeSet) operationsRisk(ops []*raftv1.Operation) Risk {
 			r = RiskCritical // plan 43 §6.6: a new principal that puts change sets into the queue of the admins
 		case *raftv1.Operation_RevokeProposer:
 			r = RiskLow // less access
+		case *raftv1.Operation_PutK8SCluster:
+			r = RiskCritical // plan 56 §4: a new principal that makes devices without a person
+		case *raftv1.Operation_RemoveK8SCluster:
+			r = RiskHigh // plan 56 §4: it revokes all devices of the cluster
 		case *raftv1.Operation_PutDocument, *raftv1.Operation_RetireDocument: // plan 47 §3.5
 			// Medium for a document that is not required; high when it is required, or was (a new version: all
 			// accepters accept again; off or retired: the gate ends).

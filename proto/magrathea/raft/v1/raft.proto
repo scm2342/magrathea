@@ -271,6 +271,9 @@ message Operation {
     // Release 0.40 (plan 47 §7.4): the holder of a backup recipient (high, only owners), and the proof of the holder.
     SetBackupKeyHolder set_backup_key_holder = 95;
     AttestBackupKey attest_backup_key = 96;
+    // Release 0.47 (plan 56, ADR-0085): Kubernetes Services in the overlay.
+    PutK8sCluster put_k8s_cluster = 97; // critical: a new principal that makes devices without a person (plan 56 §4)
+    RemoveK8sCluster remove_k8s_cluster = 98; // high: it revokes all devices of the cluster and removes its names
   }
 }
 
@@ -896,6 +899,37 @@ message SetBackupKeyHolder {
 message AttestBackupKey {
   string recipient = 1;
   string code = 2;
+}
+
+// K8sNamespace is an entry of the scope of a Kubernetes cluster (plan 56 §4, question 470): a namespace whose Services
+// the operator can publish, the groups that they can have, and the short names below the cluster label.
+message K8sNamespace {
+  string namespace = 1; // a Kubernetes namespace (a DNS label), or "*" for each namespace without an own entry
+  repeated string group_ids = 2; // sorted, without a duplicate
+  repeated string short_names = 3; // names or patterns with "*" (gitlab*, *), sorted, without a duplicate
+}
+
+// PutK8sCluster makes or changes a Kubernetes cluster (plan 56 §4). The name and the profile do not change after the
+// first PutK8sCluster. A smaller scope removes the publications, the groups and the names outside it.
+message PutK8sCluster {
+  string id = 1; // k8c_<ULID>
+  string name = 2; // the cluster label: a DNS label, unique in the network, reserved
+  string issuer = 3; // the iss of the ServiceAccount tokens
+  bytes jwks = 4; // the pinned public keys of the cluster (a JSON Web Key Set: RS256 from 2048 bits, ES256)
+  string audience = 5; // the aud of the tokens; it starts with "magrathea:"
+  string operator = 6; // the ServiceAccount of the operator: <namespace>/<name>
+  string proxy_namespace = 7; // the namespace of the proxies
+  string profile_id = 8; // the profile of the proxy devices: strict outbound, no other devices
+  repeated K8sNamespace namespaces = 9; // sorted by namespace, without a duplicate
+  string name_template = 10; // {svc}.{ns}, {ns}-{svc} or {svc}
+  repeated string zone_names = 11; // names or patterns directly in the zone without an approval, sorted
+  uint32 max_services = 12; // 1 to 1000
+  string publish = 13; // auto or approval
+  string proxy_keys = 14; // memory or secret
+}
+
+message RemoveK8sCluster {
+  string cluster_id = 1;
 }
 
 // BackupKeyChallenge (the payload of BACKUP_KEY_CHALLENGE, plan 47 §7.4): the leader made a random code and encrypted

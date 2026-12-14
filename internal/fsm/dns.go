@@ -28,6 +28,10 @@ func (c *changeSet) putDNSRecord(ctx context.Context, o *raftv1.PutDNSRecord) er
 	case o.GetTtlS() < 1 || o.GetTtlS() > 86400:
 		return reject("TTL %d s: 1 to 86400", o.GetTtlS())
 	}
+	top := name[strings.LastIndexByte(name, '.')+1:] // the label below the zone (plan 56 §4)
+	if err := k8sLabelFree(ctx, c.tx, c.net.id, "the DNS name below the zone", top); err != nil {
+		return err
+	}
 	switch o.GetType() {
 	case "A", "AAAA":
 		a, err := netip.ParseAddr(value)

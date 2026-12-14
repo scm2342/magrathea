@@ -167,6 +167,10 @@ func (c *changeSet) operation(ctx context.Context, op *raftv1.Operation) error {
 		return c.attestBackupKey(ctx, o.AttestBackupKey)
 	case *raftv1.Operation_CreateProposer: // release 0.40 (plan 43 §6.6)
 		return c.createProposer(ctx, o.CreateProposer)
+	case *raftv1.Operation_PutK8SCluster: // release 0.47 (plan 56 §4)
+		return c.putK8sCluster(ctx, o.PutK8SCluster)
+	case *raftv1.Operation_RemoveK8SCluster:
+		return c.removeK8sCluster(ctx, o.RemoveK8SCluster)
 	case *raftv1.Operation_RevokeProposer:
 		return c.revokeProposer(ctx, o.RevokeProposer)
 	case *raftv1.Operation_SetManagedScopes:
@@ -312,6 +316,9 @@ func (c *changeSet) createUser(ctx context.Context, o *raftv1.CreateUser) error 
 		return err
 	}
 	if err := c.reservedAny(ctx, "login", o.GetLogin()); err != nil {
+		return err
+	}
+	if err := k8sLabelFree(ctx, c.tx, c.net.id, "login", o.GetLogin()); err != nil {
 		return err
 	}
 	if taken, err := c.exists(ctx, qLoginOfUser, c.net.id, o.GetLogin()); err != nil || taken {
@@ -498,7 +505,8 @@ func (c *changeSet) deleteGroup(ctx context.Context, o *raftv1.DeleteGroup) erro
 		return err
 	}
 	for _, q := range []string{`DELETE FROM user_groups WHERE group_id = ?`, `DELETE FROM device_groups WHERE group_id = ?`,
-		`DELETE FROM profile_groups WHERE group_id = ?`, `DELETE FROM node_groups WHERE group_id = ?`} {
+		`DELETE FROM profile_groups WHERE group_id = ?`, `DELETE FROM node_groups WHERE group_id = ?`,
+		`DELETE FROM k8s_namespace_groups WHERE group_id = ?`} { // plan 56: empty before its gate
 		if err := c.exec(ctx, q, o.GetGroupId()); err != nil {
 			return err
 		}
@@ -1055,6 +1063,9 @@ func (c *changeSet) deviceNameFree(ctx context.Context, name, deviceID string) e
 }
 
 func deviceNameFree(ctx context.Context, a *apply, networkID, name, deviceID string) error {
+	if err := k8sLabelFree(ctx, a.tx, networkID, "device name", name); err != nil {
+		return err
+	}
 	var one int
 	err := a.tx.QueryRowContext(ctx, qNameOfDevice, networkID, name, deviceID).Scan(&one)
 	if err == nil {

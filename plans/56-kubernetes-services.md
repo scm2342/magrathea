@@ -99,16 +99,22 @@ A new object type, `k8s_cluster`. One object for each Kubernetes cluster.
 
 - The operations `PutK8sCluster` (**critical**: a new principal that makes devices without a person) and
   `RemoveK8sCluster` (**high**: it revokes all devices of the cluster and removes its names). Roles: `owner` or
-  `admin`. Behind the feature gate (plan 23).
+  `admin`. Behind the feature gate (plan 23): the operations 97 and 98. Technical defaults (decided by the agent):
+  the name and the profile of a cluster do not change after the first `PutK8sCluster`; MCP can propose both
+  operations, as an IdP (a person approves them, plan 55 §3); the undo of `PutK8sCluster` is the cluster before.
 - **The groups of a cluster** are the groups of its profile and all groups of `namespaces`. They are
   **destination-only**: `PutK8sCluster` refuses a group that a policy rule uses as a source or that a user, a device
   of another profile or a node has; a policy change that uses a group of a cluster as a source is refused; a
   membership of a user in such a group is refused (§11.1).
 - `PutK8sCluster` also refuses a profile that has devices of users or of another cluster, and a profile without strict
-  outbound (it protects an honest proxy against its own errors; it is not the control, §11.1).
-- **The cluster label** is refused when it is the login of a user, the name of a device of a profile, the name of a
-  node or the first label of an admin record. After that, the label is reserved: the state machine refuses these
-  names, and the automatic login of a new OIDC user (plan 32 §11.3) takes the next free one.
+  outbound (it protects an honest proxy against its own errors; it is not the control, §11.1). The rule stays after
+  each change set (technical default, decided by the agent): the profile of a cluster is not deleted, has strict
+  outbound, is no lighthouse, relay or gateway, has no token that is not revoked, and has only the proxies of the
+  cluster. The identity rules (plan 32) do not give a group of a cluster.
+- **The cluster label** is refused when it is the login of a user (also a removed login), the name of a device, the
+  name of a node or the label directly below the zone of an admin record (`prod` and `www.prod`). After that, the
+  label is reserved: the state machine refuses these names, and the automatic login of a new OIDC user (plan 32
+  §11.3) takes the next free one.
 - **A smaller scope** (a namespace, a group or a short name removed; another `name_template`): the state machine
   removes in the same change the publications, the groups and the names that are outside the new scope. The review
   shows them as effects (plan 11).

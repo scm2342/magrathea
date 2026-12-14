@@ -585,6 +585,47 @@ CREATE INDEX issued_certs_device ON issued_certs (device_id) WHERE device_id IS 
 -- index issued_certs_expiry
 CREATE INDEX issued_certs_expiry ON issued_certs (network_id, not_after_ms);
 
+-- table k8s_clusters
+CREATE TABLE k8s_clusters (
+			id              TEXT PRIMARY KEY,
+			network_id      TEXT NOT NULL REFERENCES networks (id),
+			name            TEXT NOT NULL,
+			issuer          TEXT NOT NULL,
+			jwks            BLOB NOT NULL,
+			audience        TEXT NOT NULL CHECK (audience LIKE 'magrathea:%'),
+			operator        TEXT NOT NULL,
+			proxy_namespace TEXT NOT NULL,
+			profile_id      TEXT NOT NULL UNIQUE REFERENCES profiles (id),
+			name_template   TEXT NOT NULL CHECK (name_template IN ('{svc}.{ns}', '{ns}-{svc}', '{svc}')),
+			zone_names      TEXT NOT NULL,
+			max_services    INTEGER NOT NULL CHECK (max_services BETWEEN 1 AND 1000),
+			publish         TEXT NOT NULL CHECK (publish IN ('auto', 'approval')),
+			proxy_keys      TEXT NOT NULL CHECK (proxy_keys IN ('memory', 'secret')),
+			created_ms      INTEGER NOT NULL,
+			updated_ms      INTEGER NOT NULL,
+			UNIQUE (network_id, name)
+		) STRICT;
+
+-- table k8s_namespace_groups
+CREATE TABLE k8s_namespace_groups (
+			cluster_id TEXT NOT NULL,
+			namespace  TEXT NOT NULL,
+			group_id   TEXT NOT NULL REFERENCES groups (id),
+			PRIMARY KEY (cluster_id, namespace, group_id),
+			FOREIGN KEY (cluster_id, namespace) REFERENCES k8s_namespaces (cluster_id, namespace) ON DELETE CASCADE
+		) STRICT, WITHOUT ROWID;
+
+-- index k8s_namespace_groups_group
+CREATE INDEX k8s_namespace_groups_group ON k8s_namespace_groups (group_id);
+
+-- table k8s_namespaces
+CREATE TABLE k8s_namespaces (
+			cluster_id  TEXT NOT NULL REFERENCES k8s_clusters (id) ON DELETE CASCADE,
+			namespace   TEXT NOT NULL,
+			short_names TEXT NOT NULL,
+			PRIMARY KEY (cluster_id, namespace)
+		) STRICT, WITHOUT ROWID;
+
 -- table key_rotation_signatures
 CREATE TABLE key_rotation_signatures (
 			node_id        TEXT NOT NULL REFERENCES key_rotations (node_id) ON DELETE CASCADE,

@@ -72,6 +72,9 @@ func (c *changeSet) addNode(ctx context.Context, o *raftv1.AddNode) error {
 	} else if taken {
 		return reject("node %s or name %q exists", req.GetNodeId(), req.GetName())
 	}
+	if err := k8sLabelFree(ctx, c.tx, c.net.id, "node name", req.GetName()); err != nil {
+		return err
+	}
 	if taken, err := c.exists(ctx, `SELECT 1 FROM devices WHERE network_id = ? AND name = ? AND state <> 'revoked'`,
 		c.net.id, req.GetName()); err != nil {
 		return err

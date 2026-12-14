@@ -35,6 +35,8 @@ const (
 	Document     = "doc" // release 0.35 (plan 47)
 	BackupTarget = "bkt" // release 0.37 (plan 44)
 	Proposer     = "prp" // release 0.40 (plan 43 §6)
+	K8sCluster   = "k8c" // release 0.47 (plan 56 §4)
+	Publication  = "k8p" // release 0.47 (plan 56 §6)
 	encodedLen   = 26
 	crockford    = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 	maxTimestamp = 1<<48 - 1
