@@ -1681,3 +1681,7 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      a new setting (with a gate); existing X25519 recipients still work with a warning until the admin replaces them.
 458. ~~The TUI on charm v2~~ (05, 20): bubbletea, bubbles and lipgloss v1 are deprecated (v2 at `charm.land`).
      **Recommendation:** an idea for later. **Decision (2026-12-14, the owner):** in 0.46.
+459. ~~The releases of the findings of SR-2026-12-14~~ (30): S-316 to S-330; 1 high (S-316), 3 medium.
+     **Recommendation:** all in 0.46 (not tagged yet; S-316 changes a result of the state machine: the gate
+     `check/fixes-0.46`; thus 0.46 is a security release and 0.45 gets no patch release). **Decision by the agent
+     (auto mode, SR-2026-12-14):** the recommendation.
