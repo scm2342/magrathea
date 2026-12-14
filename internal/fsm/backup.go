@@ -35,8 +35,9 @@ func (c *changeSet) setBackupRecipients(ctx context.Context, o *raftv1.SetBackup
 					"age-keygen -pq)", i+1, agekey.Short(r))
 			}
 		} else if _, err := age.ParseX25519Recipient(r); err != nil { //nolint:staticcheck // a node of an older release
-			return reject("SetBackupRecipients: recipient %d (%s) is not an age X25519 recipient (age1...)", i+1,
-				agekey.Short(r))
+			return reject("SetBackupRecipients: recipient %d (%s) is not an age X25519 recipient (age1...); the "+
+				"post-quantum recipients (age1pq1…) need the feature %s on all server nodes", i+1, agekey.Short(r),
+				featurePQBackup)
 		}
 	}
 	before, err := BackupRecipients(ctx, c.tx)

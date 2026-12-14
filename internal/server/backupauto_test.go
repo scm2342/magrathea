@@ -325,6 +325,17 @@ func TestBackupScheduler(t *testing.T) {
 	if st, err := BackupStatus(ctx, e.state, e.net.NetworkID); err != nil || !slices.Contains(st.GetWarnings(), pqWarning) {
 		t.Errorf("no warning for X25519 recipients: %v %v", st.GetWarnings(), err)
 	}
+	// S-320 (SR-2026-12-14): without the gate check/pq-backup (an older server node) the network accepts only X25519
+	// recipients: no warning.
+	if _, err := e.state.Exec(`DELETE FROM enabled_features WHERE feature = 'check/pq-backup'`); err != nil {
+		t.Fatal(err)
+	}
+	if st, err := BackupStatus(ctx, e.state, e.net.NetworkID); err != nil || slices.Contains(st.GetWarnings(), pqWarning) {
+		t.Errorf("a warning without the gate: %v %v", st.GetWarnings(), err)
+	}
+	if _, err := e.state.Exec(`INSERT INTO enabled_features VALUES ('check/pq-backup')`); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := e.state.Exec(`UPDATE networks SET backup_recipients = ?`, strings.Join(status.GetRecipients(), "\n")); err != nil {
 		t.Fatal(err)
 	}

@@ -10,7 +10,7 @@ state of the server nodes automatically; an older binary refuses a newer state.
 - Post-quantum backup keys: the backup recipients are post-quantum age keys (`age1pq1…`, `age-keygen -pq` of age 1.3
   or later). When all server nodes have the gate `check/pq-backup`, the network refuses X25519 recipients (`age1…`)
   for a new setting: a quantum computer could later decrypt a backup to such a key. X25519 recipients from before
-  still work; `admin backup status` (and the web GUI, the TUI and MCP) warns until they are replaced.
+  still work; `admin backup show` (and the web GUI, the TUI and MCP) warns until they are replaced.
 - The dependencies: all Go modules with a newer version (among them age 1.4.0, go-oidc 3.22.0, go-jose 4.1.9,
   grpc 1.85.0); `go.etcd.io/etcd/client/pkg/v3` 3.6.14 (GO-2026-6107) and `github.com/klauspost/compress` 1.20.5
   (GO-2026-6865), both without a call from Magrathea; flake-parts; Android: androidx.browser 1.10.0 and the Kotlin

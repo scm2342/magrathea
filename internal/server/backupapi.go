@@ -56,7 +56,13 @@ func BackupStatus(ctx context.Context, q fsm.Querier, networkID string) (*apiv1.
 	if resp.Recipients, err = fsm.BackupRecipients(ctx, q); err != nil {
 		return nil, err
 	}
-	if w := agekey.ClassicWarning(resp.Recipients); w != "" { // question 457
+	// Question 457: the warning only with the gate; before it the network accepts only X25519 recipients (S-320).
+	var pq int
+	if err := q.QueryRowContext(ctx, `SELECT count(*) FROM enabled_features WHERE feature = ?`, fsm.FeaturePQBackup).
+		Scan(&pq); err != nil {
+		return nil, err
+	}
+	if w := agekey.ClassicWarning(resp.Recipients); w != "" && pq > 0 {
 		resp.Warnings = append(resp.Warnings, w)
 	}
 	// Plan 47 §7.4: the holders of the recipients; a due attestation is a warning (no recipient is removed).

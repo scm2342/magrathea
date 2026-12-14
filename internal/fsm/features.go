@@ -267,7 +267,10 @@ const featureFixes046 = "check/fixes-0.46"
 // featurePQBackup (release 0.46, question 457): a new setting of the backup recipients has only post-quantum age
 // recipients (age1pq1…). A node of an older release accepts only X25519 recipients; existing X25519 recipients still
 // work.
-const featurePQBackup = "check/pq-backup"
+const featurePQBackup = FeaturePQBackup
+
+// FeaturePQBackup is the gate of the post-quantum backup recipients (the server uses it too).
+const FeaturePQBackup = "check/pq-backup"
 
 // featureRejectProposal (release 0.40): the author can withdraw the own proposal (a rejection that replaces the own
 // approval), and a proposal in conflict (its base revision is old) can be rejected. A node of an older release refuses

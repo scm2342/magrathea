@@ -395,8 +395,10 @@ magrathea admin backup -out state-2026-11-28.mgbackup   # an owner, with a step-
 The recipients are post-quantum age keys (`age1pq1…`; `age-keygen -pq` of age 1.3 or later): an encrypted backup
 can be kept for a long time, and a quantum computer could later decrypt a backup to an X25519 key (`age1…`). When all
 server nodes have the feature `check/pq-backup`, the network refuses X25519 recipients for a new setting. X25519
-recipients that the network has from before still work, and `magrathea admin backup status` shows a warning until
-you replace them. A file that is encrypted to post-quantum keys needs age 1.3 or later to decrypt it.
+recipients that the network has from before still work, and `magrathea admin backup show` shows a warning until
+you replace them. Until all server nodes have the feature (an update from an older release), the network accepts
+only X25519 recipients: set the post-quantum keys after the update of the last server node. A file that is encrypted
+to post-quantum keys needs age 1.3 or later to decrypt it.
 
 The backup has the newest checkpoint of the state with the attestations of the voters, and the entries after
 it; it has no keys of the nodes. When the network has no checkpoint yet (a new network), the node makes one first.

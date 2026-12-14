@@ -162,5 +162,7 @@ func TestBackupRecipientsPostQuantum(t *testing.T) {
 
 	old := newAdminNet(t) // without the gate: as a node of an older release
 	wantReject(t, old.apply(old.changeSet(old.owner, set(pq.Recipient().String()), nil)), "X25519")
+	// S-320 (SR-2026-12-14): the refusal names the gate that the post-quantum recipients need.
+	wantReject(t, old.apply(old.changeSet(old.owner, set(pq.Recipient().String()), nil)), "check/pq-backup")
 	mustApply(t, old.apply(old.changeSet(old.owner, set(classic.Recipient().String()), nil)))
 }
