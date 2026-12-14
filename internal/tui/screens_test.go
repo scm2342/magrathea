@@ -51,6 +51,9 @@ func (f *fake) DebugQuery(_ context.Context, device, scope, level, _ string, _ t
 	screenMu.Lock()
 	f.calls = append(f.calls, "query "+device+" "+scope+" "+level)
 	screenMu.Unlock()
+	if device == "evil" {
+		return &apiv1.GetDebugAnswerResponse{Error: "no\x1b]0;owned\x07\nscope", TimeMs: now.UnixMilli()}, nil
+	}
 	return &apiv1.GetDebugAnswerResponse{Data: []byte("line one\nline two"), TimeMs: now.UnixMilli()}, nil
 }
 
@@ -206,4 +209,17 @@ func TestSettingsScreen(t *testing.T) {
 	wantScreen(t, m, "dns.mode", "split", "network")
 	keys(t, m, "e")
 	wantScreen(t, m, "magrathea settings set", "Arguments: dns.mode")
+}
+
+// TestS318Refusal (S-318, SR-2026-12-14): the refusal text of a device reaches the status line without control
+// characters.
+func TestS318Refusal(t *testing.T) {
+	m := loggedIn(t, adminFake(t))
+	msg, ok := m.debugQuery("evil", "state")().(screenOutMsg)
+	if !ok || msg.err == nil {
+		t.Fatalf("no error: %#v", msg)
+	}
+	if strings.ContainsAny(msg.err.Error(), "\x1b\x07\n") {
+		t.Errorf("the refusal has a control character: %q", msg.err.Error())
+	}
 }

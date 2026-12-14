@@ -44,7 +44,9 @@ before; to turn a session on or off, install the full build for that time ([Inst
 | `logs` | The newest lines of the agent (the last 2000 lines in memory, at most 256 KiB); `-level` selects the lowest level. |
 | `metrics` | The Prometheus text of the agent. |
 
-The data comes from the device: it is not trusted. Use it for diagnosis only.
+The data comes from the device: it is not trusted. Use it for diagnosis only. On a terminal, the CLI and the TUI
+show each control character of the data as an escape (for example `\x1b`), so that a device can not control the
+terminal. Write the data to a file or a pipe to get it unchanged (`magrathea admin debug logs laptop > laptop.log`).
 
 ## The debugger
 

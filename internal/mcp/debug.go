@@ -96,7 +96,7 @@ func addDebug(s *mcp.Server, t *tools) {
 					return nil, DebugData{}, friendly(err)
 				}
 				if ans.GetError() != "" {
-					return nil, DebugData{}, fmt.Errorf("the device refused the query: %s", ans.GetError())
+					return nil, DebugData{}, fmt.Errorf("the device refused the query: %s", textsafe.Clean(ans.GetError()))
 				}
 				return nil, DebugData{Device: in.Device, Scope: q.scope, Data: string(ans.GetData()),
 					Time: time.UnixMilli(ans.GetTimeMs()).UTC().Format(time.RFC3339)}, nil
@@ -112,7 +112,7 @@ func addDebug(s *mcp.Server, t *tools) {
 				return nil, DebugCompare{}, friendly(err)
 			}
 			if ans.GetError() != "" {
-				return nil, DebugCompare{}, fmt.Errorf("the device refused the query: %s", ans.GetError())
+				return nil, DebugCompare{}, fmt.Errorf("the device refused the query: %s", textsafe.Clean(ans.GetError()))
 			}
 			return nil, compareState(in.Device, ans), nil
 		})

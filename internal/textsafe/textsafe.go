@@ -54,3 +54,13 @@ func needs(s string) bool {
 func bidi(r rune) bool {
 	return (r >= 0x202a && r <= 0x202e) || (r >= 0x2066 && r <= 0x2069) || r == 0x200e || r == 0x200f || r == 0x061c
 }
+
+// CleanLines returns s with each line cleaned (Clean): the new lines stay, all other control characters become
+// visible escapes. For text of many lines from another party, for example the debug data of a device.
+func CleanLines(s string) string {
+	lines := strings.Split(s, "\n")
+	for i, l := range lines {
+		lines[i] = Clean(l)
+	}
+	return strings.Join(lines, "\n")
+}

@@ -439,7 +439,7 @@ func (m *model) debugQuery(device, v string) tea.Cmd {
 			return screenOutMsg{err: fmt.Errorf("debug query: %w", err)}
 		}
 		if ans.GetError() != "" {
-			return screenOutMsg{err: fmt.Errorf("the device refused the query: %s", ans.GetError())}
+			return screenOutMsg{err: fmt.Errorf("the device refused the query: %s", textsafe.Clean(ans.GetError()))}
 		}
 		lines := []string{stWarn.Render("The data comes from the device: untrusted. Use it for diagnosis only."), ""}
 		if scope == "state" && ans.GetExpectedConfigVersion() > 0 {

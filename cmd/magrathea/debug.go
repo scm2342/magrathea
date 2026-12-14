@@ -12,6 +12,7 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"os"
 	"strings"
 	"time"
 
@@ -379,12 +380,12 @@ func debugQuery(_, scope string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) 
 				return err
 			}
 			if ans.GetError() != "" {
-				return fmt.Errorf("the device refused the query: %s", ans.GetError())
+				return debugRefusal(ans.GetError())
 			}
 			fmt.Fprintf(x.stderr, "The data of %s (%s, %s): from the device, untrusted.\n", fs.Arg(0), scope,
 				localTime(time.UnixMilli(ans.GetTimeMs())))
-			_, err = x.stdout.Write(ans.GetData())
-			return err
+			f, ok := x.stdout.(*os.File)
+			return writeDebugData(x.stdout, ans.GetData(), ok && isTerminal(f))
 		}
 	}
 }
@@ -429,4 +430,19 @@ func debugAllowed(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 		}
 		return appliedTo(x.stdout)(st.c.SetDebugAllowed(st.ctx, fs.Arg(0) == "on"))
 	}
+}
+
+// debugRefusal is the error of a query that the device refused. The text comes from the device (S-318).
+func debugRefusal(text string) error {
+	return fmt.Errorf("the device refused the query: %s", textsafe.Clean(text))
+}
+
+// writeDebugData writes the data of a device. To a terminal each line is cleaned, so that the device can not send
+// escape sequences to the terminal of the debugger (S-318); a file or a pipe gets the data unchanged.
+func writeDebugData(w io.Writer, data []byte, tty bool) error {
+	if tty {
+		data = []byte(textsafe.CleanLines(string(data)))
+	}
+	_, err := w.Write(data)
+	return err
 }
