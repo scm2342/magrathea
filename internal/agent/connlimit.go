@@ -104,8 +104,8 @@ func (s subUIDs) owner(uid uint32) uint32 {
 	return uid
 }
 
-// parseSubUID reads the lines name-or-UID:start:count of /etc/subuid. Lines that are not valid, and names that lookup
-// does not know, are skipped.
+// parseSubUID reads the lines name-or-UID:start:count of /etc/subuid. Lines that are not valid are skipped; the range
+// of a name that lookup does not know is one bucket (its start).
 func parseSubUID(text string, lookup func(string) (uint32, bool)) subUIDs {
 	var out subUIDs
 	for line := range strings.Lines(text) {
@@ -123,7 +123,9 @@ func parseSubUID(text string, lookup func(string) (uint32, bool)) subUIDs {
 		if err != nil {
 			var ok bool
 			if user, ok = lookup(f[0]); !ok {
-				continue
+				// A user that is not in /etc/passwd (sssd, LDAP, systemd-homed; no cgo): the range is one bucket,
+				// so that its UIDs do not count one by one (S-322).
+				user = uint32(start)
 			}
 		}
 		out = append(out, subUIDRange{start: start, count: count, user: user})

@@ -120,7 +120,8 @@ func TestSubUIDOwners(t *testing.T) {
 	}
 	o := parseSubUID(text, lookup)
 	for uid, want := range map[uint32]uint32{
-		100000: 1000, 165535: 1000, 165536: 165536, 200000: 1001, 265535: 1001, 1000: 1000, 300001: 300001,
+		100000: 1000, 165535: 1000, 165536: 165536, 200000: 1001, 265535: 1001, 1000: 1000,
+		300001: 300000, 300009: 300000, 300010: 300010, // S-322: a user that the lookup does not know: one bucket
 	} {
 		if got := o.owner(uid); got != want {
 			t.Errorf("owner(%d) = %d, want %d", uid, got, want)
