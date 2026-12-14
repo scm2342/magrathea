@@ -15,6 +15,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/scm2342/magrathea/internal/textsafe"
 )
 
 // DiscoveryEntry is one network of a discovery document (as edge.DiscoveryEntry).
@@ -37,7 +39,7 @@ type ErrManyNetworks struct{ Networks []DiscoveryEntry }
 func (e *ErrManyNetworks) Error() string {
 	var names []string
 	for _, n := range e.Networks {
-		names = append(names, n.Network)
+		names = append(names, textsafe.Clean(n.Network))
 	}
 	return "the domain has more than one network: " + strings.Join(names, ", ") + " (join <domain>/<network>)"
 }

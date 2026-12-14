@@ -182,8 +182,7 @@ func joinMain(fs *flag.FlagSet, x cmdIO) func() int {
 				fmt.Fprintf(stderr, "magrathea join: %v\n", err)
 				return 1
 			}
-			fmt.Fprintf(stdout, "Network %s (%s) of %s: methods %s\n", en.Network, en.Display, text,
-				strings.Join(en.Methods, ", "))
+			fmt.Fprint(stdout, discoveryLine(en, text))
 			text = en.Descriptor
 		} else if *joinFD <= 2 && !strings.HasPrefix(text, "MGJ1:") && !strings.HasPrefix(text, "https://") {
 			b, err := os.ReadFile(text)
@@ -437,4 +436,15 @@ func makeAgentKeys(dir string) error {
 		}
 	}
 	return writeNoFollow(dir, agent.ProtectionFile, []byte(seal+"\n"), 0o644)
+}
+
+// discoveryLine is the line about a discovered network. The discovery document is not signed: its fields are cleaned
+// so that a host of the document can not write control characters or new lines to the terminal (S-317).
+func discoveryLine(en *agent.DiscoveryEntry, domain string) string {
+	methods := make([]string, 0, len(en.Methods))
+	for _, m := range en.Methods {
+		methods = append(methods, textsafe.Clean(m))
+	}
+	return fmt.Sprintf("Network %s (%s) of %s: methods %s\n", textsafe.Clean(en.Network), textsafe.Clean(en.Display),
+		textsafe.Clean(domain), strings.Join(methods, ", "))
 }
