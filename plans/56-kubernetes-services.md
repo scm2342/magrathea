@@ -234,9 +234,14 @@ A publication is the place of one Service in Magrathea.
     (less access).
 - The operator sends the two in the command `K8S_REQUEST` (61): the node that checked its token signs a session for the
   key of the operator (at most 1 hour); the operator signs each request with the key; the time of a request must be
-  later than the last request of the cluster (no replay). As operations (99, 100), `PublishService` is a proposal of a
-  cluster that a person approves, and `UnpublishService` is also an operation of an owner or admin (technical defaults,
-  decided by the agent).
+  later than the last request of the cluster (no replay). `UnpublishService` (100) is also an operation of an owner or
+  admin. **A proposal of the cluster** (technical default, decided by the agent): a request that needs an approval
+  (`publish: approval`, or a name directly in the zone outside `zone_names`) waits in the state, one for each Service (a
+  newer request replaces it); the state machine checks it before it waits. An owner or admin approves it with a change
+  set with the same `PublishService` (operation 99, risk class medium); the frontends make this change set from the
+  request. With a name directly in the zone, the publication applies at once without the name. A name that a person
+  approved stays approved for its publication. A request that is equal to the applied publication changes nothing (the
+  operator sends each Service each 5 minutes).
 - **The reservation** (technical default, decided by the agent): `PublishService` reserves the name and the lowest free
   address of the device of the publication, as the fixed address of a token (plan 07). The first enrollment of the proxy
   makes the device with them (§5.4); before it, the publication has no device and its names have no address. A reserved

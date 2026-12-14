@@ -172,7 +172,7 @@ func (c *changeSet) operation(ctx context.Context, op *raftv1.Operation) error {
 	case *raftv1.Operation_RemoveK8SCluster:
 		return c.removeK8sCluster(ctx, o.RemoveK8SCluster)
 	case *raftv1.Operation_PublishService:
-		return c.publishService(ctx, o.PublishService, false)
+		return c.approvePublication(ctx, o.PublishService)
 	case *raftv1.Operation_UnpublishService:
 		return c.unpublishService(ctx, o.UnpublishService)
 	case *raftv1.Operation_RevokeProposer:

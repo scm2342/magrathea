@@ -640,6 +640,17 @@ CREATE TABLE k8s_namespaces (
 			PRIMARY KEY (cluster_id, namespace)
 		) STRICT, WITHOUT ROWID;
 
+-- table k8s_pending
+CREATE TABLE k8s_pending (
+			cluster_id TEXT NOT NULL REFERENCES k8s_clusters (id) ON DELETE CASCADE,
+			namespace  TEXT NOT NULL,
+			service    TEXT NOT NULL,
+			request    BLOB NOT NULL,
+			reason     TEXT NOT NULL CHECK (reason IN ('Pending', 'NamePending')),
+			created_ms INTEGER NOT NULL,
+			PRIMARY KEY (cluster_id, namespace, service)
+		) STRICT, WITHOUT ROWID;
+
 -- table k8s_proxies
 CREATE TABLE k8s_proxies (
 			publication_id TEXT NOT NULL REFERENCES k8s_publications (id) ON DELETE CASCADE,
@@ -674,6 +685,7 @@ CREATE TABLE k8s_publications (
 			service_account_uid TEXT NOT NULL,
 			ports               TEXT NOT NULL,
 			replicas            INTEGER NOT NULL CHECK (replicas = 1),
+			request             BLOB NOT NULL,
 			created_ms          INTEGER NOT NULL,
 			updated_ms          INTEGER NOT NULL,
 			UNIQUE (cluster_id, namespace, service)

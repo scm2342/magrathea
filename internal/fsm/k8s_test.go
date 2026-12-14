@@ -355,7 +355,6 @@ func TestK8sPublish(t *testing.T) {
 		"not in the scope of the cluster":    func(p *raftv1.PublishService) { p.Namespace = "other" },
 		"GroupNotPermitted":                  func(p *raftv1.PublishService) { p.Groups = []string{"k8s-prod"} },
 		"NameNotPermitted":                   func(p *raftv1.PublishService) { p.ShortName = "wiki" },
-		"NamePending":                        func(p *raftv1.PublishService) { p.ZoneName = "wiki" },
 		"NameConflict: the name gitlab.prod": func(p *raftv1.PublishService) { p.ShortName = "gitlab" },
 		"NameConflict: the name gitlab-prod": func(p *raftv1.PublishService) { p.ZoneName = "gitlab-prod" },
 		"is the name of a device":            func(p *raftv1.PublishService) { p.ZoneName = "owner-laptop" },
@@ -372,13 +371,51 @@ func TestK8sPublish(t *testing.T) {
 	}
 	// A name of a Service directly in the zone is reserved.
 	wantReject(t, n.applyV2(ops(n.dnsRecord("gitlab-prod", "A", "10.0.0.3"))), "name of a Kubernetes Service")
-	// Another operator session for another cluster can not change this cluster; a user can not publish.
-	wantReject(t, n.applyV2(ops(n.service(k.Id, "tools", "wiki"))), "only the operator")
+	// A user can not publish without a request of the operator.
+	wantReject(t, n.applyV2(ops(n.service(k.Id, "tools", "wiki"))), "has no request")
 
-	// The cluster with publish approval refuses a publication of the operator.
+	// A name directly in the zone outside zone_names: the publication applies without it; the request waits for a
+	// person (plan 56 §7.3). The approval is a change set with the same operation.
+	wiki := n.service(k.Id, "tools", "wiki")
+	wiki.ZoneName = "wiki"
+	mustApply(t, n.apply(n.request(op, wiki)))
+	if got := n.names(); got != "gitlab-prod zone, gitlab.prod short, gitlab.tools.prod template, wiki.tools.prod template" {
+		t.Errorf("names %q", got)
+	}
+	if n.count(`SELECT count(*) FROM k8s_pending WHERE reason = 'NamePending'`) != 1 {
+		t.Error("no pending request")
+	}
+	other := proto.Clone(wiki).(*raftv1.PublishService)
+	other.ZoneName = "wiki2"
+	wantReject(t, n.applyV2(ops(other)), "not equal to the request")
+	mustApply(t, n.applyV2(ops(wiki)))
+	if !strings.Contains(n.names(), "wiki zone") || n.count(`SELECT count(*) FROM k8s_pending`) != 0 {
+		t.Errorf("after the approval: names %q", n.names())
+	}
+	// The approved name stays with a later change of the operator (another port).
+	wiki.Ports = append(wiki.Ports, &raftv1.K8SPort{Protocol: "tcp", Port: 8443})
+	mustApply(t, n.apply(n.request(op, wiki)))
+	if !strings.Contains(n.names(), "wiki zone") || n.count(`SELECT count(*) FROM k8s_pending`) != 0 {
+		t.Errorf("after a change: names %q", n.names())
+	}
+	mustApply(t, n.apply(n.request(op, &raftv1.UnpublishService{PublicationId: wiki.Id})))
+
+	// The cluster with publish approval: each request waits; an equal request of the applied publication does not.
 	k.Publish = "approval"
 	mustApply(t, n.putCluster(k))
-	wantReject(t, n.apply(n.request(op, n.service(k.Id, "tools", "wiki"))), "Pending")
+	wiki = n.service(k.Id, "tools", "wiki")
+	mustApply(t, n.apply(n.request(op, wiki)))
+	if n.count(`SELECT count(*) FROM k8s_pending WHERE reason = 'Pending'`) != 1 ||
+		n.count(`SELECT count(*) FROM k8s_publications WHERE service = 'wiki'`) != 0 {
+		t.Error("the request does not wait")
+	}
+	wantReject(t, n.apply(n.request(op, n.service(k.Id, "other", "x"))), "not in the scope") // checked before it waits
+	mustApply(t, n.applyV2(ops(wiki)))
+	mustApply(t, n.apply(n.request(op, wiki)))
+	if n.count(`SELECT count(*) FROM k8s_pending`) != 0 {
+		t.Error("an equal request waits")
+	}
+	mustApply(t, n.apply(n.request(op, &raftv1.UnpublishService{PublicationId: wiki.Id})))
 	k.Publish = "auto"
 	k.MaxServices = 1
 	mustApply(t, n.putCluster(k))

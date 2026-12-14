@@ -1373,6 +1373,7 @@ var stateMigrations = []Migration{
 			service_account_uid TEXT NOT NULL,
 			ports               TEXT NOT NULL,
 			replicas            INTEGER NOT NULL CHECK (replicas = 1),
+			request             BLOB NOT NULL,
 			created_ms          INTEGER NOT NULL,
 			updated_ms          INTEGER NOT NULL,
 			UNIQUE (cluster_id, namespace, service)
@@ -1403,6 +1404,17 @@ var stateMigrations = []Migration{
 			PRIMARY KEY (network_id, name)
 		) STRICT, WITHOUT ROWID`,
 		`CREATE INDEX k8s_names_publication ON k8s_names (publication_id)`,
+		// A request of the operator that needs the approval of a person (publish approval, a name directly in the zone):
+		// an owner or admin approves it with a change set with the same PublishService.
+		`CREATE TABLE k8s_pending (
+			cluster_id TEXT NOT NULL REFERENCES k8s_clusters (id) ON DELETE CASCADE,
+			namespace  TEXT NOT NULL,
+			service    TEXT NOT NULL,
+			request    BLOB NOT NULL,
+			reason     TEXT NOT NULL CHECK (reason IN ('Pending', 'NamePending')),
+			created_ms INTEGER NOT NULL,
+			PRIMARY KEY (cluster_id, namespace, service)
+		) STRICT, WITHOUT ROWID`,
 	)},
 }
 

@@ -217,19 +217,23 @@ func (c *changeSet) publishService(ctx context.Context, o *raftv1.PublishService
 	if err != nil {
 		return err
 	}
+	request, err := proto.MarshalOptions{Deterministic: true}.Marshal(o)
+	if err != nil {
+		return err
+	}
 	if oldID == "" {
 		if err := c.exec(ctx, `INSERT INTO k8s_publications (id, cluster_id, namespace, service, service_uid,
-			service_account, service_account_uid, ports, replicas, created_ms, updated_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?,
-			1, ?, ?)`, o.GetId(), k.id, ns, svc, o.GetServiceUid(), o.GetServiceAccount(), o.GetServiceAccountUid(),
-			portsText(o.GetPorts()), c.now, c.now); err != nil {
+			service_account, service_account_uid, ports, replicas, request, created_ms, updated_ms) VALUES (?, ?, ?, ?, ?,
+			?, ?, ?, 1, ?, ?, ?)`, o.GetId(), k.id, ns, svc, o.GetServiceUid(), o.GetServiceAccount(),
+			o.GetServiceAccountUid(), portsText(o.GetPorts()), request, c.now, c.now); err != nil {
 			return err
 		}
 		if err := c.reserveProxy(ctx, k, o.GetId(), k.proxyName(ns, svc)); err != nil {
 			return err
 		}
 	} else if err := c.exec(ctx, `UPDATE k8s_publications SET service_account = ?, service_account_uid = ?, ports = ?,
-		updated_ms = ? WHERE id = ?`, o.GetServiceAccount(), o.GetServiceAccountUid(), portsText(o.GetPorts()), c.now,
-		o.GetId()); err != nil {
+		request = ?, updated_ms = ? WHERE id = ?`, o.GetServiceAccount(), o.GetServiceAccountUid(),
+		portsText(o.GetPorts()), request, c.now, o.GetId()); err != nil {
 		return err
 	}
 	if err := c.setPublicationGroups(ctx, o.GetId(), groups); err != nil {
@@ -273,13 +277,20 @@ func (c *changeSet) k8sNames(ctx context.Context, k *k8sScope, scope k8sNSScope,
 		switch {
 		case !validName(z):
 			return nil, reject("PublishService: the zone name %q is not a DNS label", z)
-		case !matchAny(k.zoneNames, z) && !approved:
+		}
+		// A person approved the name for this publication before: it stays approved.
+		before, err := c.exists(ctx, `SELECT 1 FROM k8s_names WHERE network_id = ? AND name = ? AND publication_id = ?
+			AND kind = 'zone' AND approved = 1`, c.net.id, z, o.GetId())
+		if err != nil {
+			return nil, err
+		}
+		if !matchAny(k.zoneNames, z) && !approved && !before {
 			return nil, reject("PublishService: %s: the name %s directly in the zone needs an approval", condNamePending, z)
 		}
 		if err := k8sZoneNameFree(ctx, c.tx, c.net.id, z); err != nil {
 			return nil, err
 		}
-		names = append(names, k8sName{name: z, kind: "zone", approved: approved})
+		names = append(names, k8sName{name: z, kind: "zone", approved: approved || before})
 	}
 	for _, n := range names {
 		var other string
@@ -374,7 +385,117 @@ func (c *changeSet) unpublish(ctx context.Context, pub string) error {
 			return err
 		}
 	}
+	if err := c.exec(ctx, `DELETE FROM k8s_pending WHERE (cluster_id, namespace, service) IN (SELECT cluster_id,
+		namespace, service FROM k8s_publications WHERE id = ?)`, pub); err != nil {
+		return err
+	}
 	return c.exec(ctx, `DELETE FROM k8s_publications WHERE id = ?`, pub)
+}
+
+// operatorPublish applies a PublishService of the operator (plan 56 §6, §7.3). A request that is equal to the
+// applied publication changes nothing. A request that needs the approval of a person waits in k8s_pending (one for
+// each Service; a newer request replaces it): with publish approval, the whole request; for a name directly in the
+// zone outside zone_names, the publication applies without the name, and the request with the name waits. An owner
+// or admin approves it with a change set with the same PublishService (operation 99).
+func (c *changeSet) operatorPublish(ctx context.Context, o *raftv1.PublishService) error {
+	k, err := loadK8sScope(ctx, c.tx, c.net.id, o.GetClusterId())
+	if err != nil {
+		return err
+	}
+	if k == nil {
+		return reject("PublishService: no cluster %q", o.GetClusterId())
+	}
+	var applied []byte
+	err = c.tx.QueryRowContext(ctx, `SELECT request FROM k8s_publications WHERE cluster_id = ? AND namespace = ?
+		AND service = ?`, k.id, o.GetNamespace(), o.GetService()).Scan(&applied)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	if err == nil {
+		old := &raftv1.PublishService{}
+		if proto.Unmarshal(applied, old) == nil && proto.Equal(old, o) {
+			return c.exec(ctx, `DELETE FROM k8s_pending WHERE cluster_id = ? AND namespace = ? AND service = ?`, k.id,
+				o.GetNamespace(), o.GetService())
+		}
+	}
+	reason := ""
+	switch {
+	case k.publish == "approval":
+		reason = condPending
+	case o.GetZoneName() != "" && !matchAny(k.zoneNames, o.GetZoneName()):
+		if ok, err := c.exists(ctx, `SELECT 1 FROM k8s_names WHERE network_id = ? AND name = ? AND publication_id = ?
+			AND kind = 'zone' AND approved = 1`, c.net.id, o.GetZoneName(), o.GetId()); err != nil {
+			return err
+		} else if !ok {
+			reason = condNamePending
+		}
+	}
+	if reason == "" {
+		if err := c.exec(ctx, `DELETE FROM k8s_pending WHERE cluster_id = ? AND namespace = ? AND service = ?`, k.id,
+			o.GetNamespace(), o.GetService()); err != nil {
+			return err
+		}
+		return c.publishService(ctx, o, false)
+	}
+	// The request must be valid with the approval: it is checked in a savepoint that is then undone.
+	if err := c.exec(ctx, `SAVEPOINT k8s_pending_check`); err != nil {
+		return err
+	}
+	checkErr := c.publishService(ctx, o, true)
+	if err := c.exec(ctx, `ROLLBACK TO k8s_pending_check`); err != nil {
+		return err
+	}
+	if err := c.exec(ctx, `RELEASE k8s_pending_check`); err != nil {
+		return err
+	}
+	if checkErr != nil {
+		return checkErr
+	}
+	request, err := proto.MarshalOptions{Deterministic: true}.Marshal(o)
+	if err != nil {
+		return err
+	}
+	if err := c.exec(ctx, `INSERT OR REPLACE INTO k8s_pending VALUES (?, ?, ?, ?, ?, ?)`, k.id, o.GetNamespace(),
+		o.GetService(), request, reason, c.now); err != nil {
+		return err
+	}
+	if reason == condNamePending { // the publication without the name
+		without := proto.Clone(o).(*raftv1.PublishService)
+		without.ZoneName = ""
+		return c.publishService(ctx, without, false)
+	}
+	return nil
+}
+
+// approvePublication is operation 99 of an owner or admin: the approval of a pending request of an operator. The
+// operation must be equal to the request.
+func (c *changeSet) approvePublication(ctx context.Context, o *raftv1.PublishService) error {
+	if err := c.require(rolesAdmin, "PublishService"); err != nil {
+		return err
+	}
+	var raw []byte
+	err := c.tx.QueryRowContext(ctx, `SELECT p.request FROM k8s_pending p JOIN k8s_clusters k ON k.id = p.cluster_id
+		WHERE p.cluster_id = ? AND p.namespace = ? AND p.service = ? AND k.network_id = ?`, o.GetClusterId(),
+		o.GetNamespace(), o.GetService(), c.net.id).Scan(&raw)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		return reject("PublishService: the operator of the cluster has no request for the Service %s/%s",
+			o.GetNamespace(), o.GetService())
+	case err != nil:
+		return err
+	}
+	pending := &raftv1.PublishService{}
+	if err := proto.Unmarshal(raw, pending); err != nil {
+		return err
+	}
+	if !proto.Equal(pending, o) {
+		return reject("PublishService: the operation is not equal to the request of the operator (a newer request?)")
+	}
+	if err := c.publishService(ctx, o, true); err != nil {
+		return err
+	}
+	return c.exec(ctx, `DELETE FROM k8s_pending WHERE cluster_id = ? AND namespace = ? AND service = ?`,
+		o.GetClusterId(), o.GetNamespace(), o.GetService())
 }
 
 // unpublishService is operation 100 (high) of an owner or admin, or a request of the operator of the cluster.
@@ -459,7 +580,7 @@ func applyK8sRequest(ctx context.Context, a *apply) error {
 		if ch.Publish.GetClusterId() != sess.GetClusterId() {
 			return reject("PublishService: the publication is for another cluster")
 		}
-		err = c.publishService(ctx, ch.Publish, false)
+		err = c.operatorPublish(ctx, ch.Publish)
 	case *raftv1.K8SRequest_Unpublish:
 		err = c.unpublishService(ctx, ch.Unpublish)
 	default:
