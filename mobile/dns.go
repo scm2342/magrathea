@@ -151,9 +151,10 @@ func (d *dnsDevice) Queues(n int) ([]tio.Queue, error) {
 // back (nat).
 type dnsQueue struct {
 	tio.Queue
-	r   *resolver
-	mu  sync.Mutex
-	nat map[natKey]natEntry
+	r       *resolver
+	mu      sync.Mutex
+	nat     map[natKey]natEntry
+	answers chan struct{} // the answers of the core in progress (maxAnswers)
 }
 
 // natKey is a query through the tunnel: the server, the port and the address of the client, the DNS ID.
@@ -170,8 +171,15 @@ type natEntry struct {
 // natTimeout: an entry without an answer goes away after this time.
 const natTimeout = 30 * time.Second
 
+// The limits of the core (S-323): the NAT entries and the answers in progress. Over a limit the core drops the query;
+// the client asks again.
+const (
+	maxNAT     = 1024
+	maxAnswers = 64
+)
+
 func newDNSQueue(q tio.Queue, r *resolver) *dnsQueue {
-	return &dnsQueue{Queue: q, r: r, nat: map[natKey]natEntry{}}
+	return &dnsQueue{Queue: q, r: r, nat: map[natKey]natEntry{}, answers: make(chan struct{}, maxAnswers)}
 }
 
 func (q *dnsQueue) Read() ([]tio.Packet, error) {
@@ -222,11 +230,24 @@ func (q *dnsQueue) take(qr query) ([]byte, bool) {
 				delete(q.nat, k)
 			}
 		}
-		q.nat[natKey{server: to, client: qr.src, port: qr.srcPort, id: req.Id}] = natEntry{orig: qr.dst, at: now}
+		k := natKey{server: to, client: qr.src, port: qr.srcPort, id: req.Id}
+		if _, ok := q.nat[k]; !ok && len(q.nat) >= maxNAT {
+			q.mu.Unlock()
+			return nil, false
+		}
+		q.nat[k] = natEntry{orig: qr.dst, at: now}
 		q.mu.Unlock()
 		return udpPacket(qr.src, to, qr.srcPort, 53, qr.payload), true
 	}
-	go q.answer(qr, req, underlay, local)
+	select {
+	case q.answers <- struct{}{}:
+	default:
+		return nil, false
+	}
+	go func() {
+		defer func() { <-q.answers }()
+		q.answer(qr, req, underlay, local)
+	}()
 	return nil, false
 }
 

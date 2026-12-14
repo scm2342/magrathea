@@ -267,3 +267,55 @@ func TestS265DNSInTUNWithNetworks(t *testing.T) {
 		t.Fatalf("answer %v", m)
 	}
 }
+
+// TestS323Bounds (S-323, SR-2026-12-14): an app that sends many queries does not grow the NAT table without a limit
+// and does not start a goroutine for each query: over the limits the core drops the query (the client asks again).
+func TestS323Bounds(t *testing.T) {
+	v := &vpnSettings{Routes: []string{"10.87.0.0/16", "0.0.0.0/0"}, Excluded: []string{"192.168.0.0/16"}}
+	r := newResolver()
+	lh := netip.MustParseAddr("10.87.0.1")
+	r.set(&zone.File{Mode: zone.ModeSplit, Zone: "home.internal", Addresses: []string{"10.87.0.16"}}, []netip.Addr{lh}, v.inTunnel)
+	release := make(chan struct{})
+	var mu sync.Mutex
+	running, most := 0, 0
+	r.forward = func(req *dns.Msg, _ []string) *dns.Msg {
+		mu.Lock()
+		running++
+		most = max(most, running)
+		mu.Unlock()
+		<-release
+		mu.Lock()
+		running--
+		mu.Unlock()
+		return nil
+	}
+	q := newDNSQueue(newFakeQueue(), r)
+	phone := netip.MustParseAddr("10.87.0.16")
+	qr, ok := parseQuery(queryPacket(t, phone, lh, "example.org."))
+	if !ok {
+		t.Fatal("query")
+	}
+	r.setUpstream([]string{"8.8.8.8"}) // through the tunnel: NAT entries
+	for i := range 3 * maxNAT {
+		qr.srcPort, qr.payload[0], qr.payload[1] = uint16(1024+i), byte(i>>8), byte(i)
+		q.take(qr)
+	}
+	q.mu.Lock()
+	n := len(q.nat)
+	q.mu.Unlock()
+	if n > maxNAT {
+		t.Errorf("%d NAT entries, limit %d", n, maxNAT)
+	}
+	r.setUpstream([]string{"192.168.1.1"}) // the underlay: answers of the core
+	for range 2 * maxAnswers {
+		q.take(qr)
+	}
+	time.Sleep(200 * time.Millisecond)
+	mu.Lock()
+	got := most
+	mu.Unlock()
+	close(release)
+	if got > maxAnswers {
+		t.Errorf("%d answers at the same time, limit %d", got, maxAnswers)
+	}
+}

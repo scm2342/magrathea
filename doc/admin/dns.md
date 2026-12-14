@@ -32,7 +32,9 @@ the same name.
   The agent answers only queries from this host and from the overlay networks; a host of the local network gets no
   answer.
 - With the client setting `dns.mode full` (refer to [Client settings](client-settings.md)), all names go to the stub
-  resolver, and it sends the other names to the DNS servers of the admin.
+  resolver, and it sends the other names to the DNS servers of the admin. It sends at most 256 queries at the same
+  time; over this limit a query gets SERVFAIL. The Android app has similar limits and drops the query: the client
+  asks again.
 - On macOS, the agent answers on port 15353 (macOS gives a port below 1024 on one address only to root), and `magrathea
   nebula` (root) writes the file `/etc/resolver/<zone>` with this port instead, and removes it when Nebula stops. Each
   local user can open a port above 1023: root writes the file only while the user of the agent holds the port on each

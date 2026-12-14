@@ -163,11 +163,25 @@ const (
 	forwardBudget  = 3 * time.Second
 )
 
+// maxForwards is the number of forwarded queries at the same time (S-323): each one has goroutines and sockets for up
+// to forwardBudget. Over it, a query gets SERVFAIL at once.
+const maxForwards = 256
+
+var forwardSlots = make(chan struct{}, maxForwards)
+
 // Forward sends the query to the servers (UDP; TCP when the answer is truncated, or when the client used TCP), and
 // returns the first answer, or SERVFAIL. The first server starts at once and the others a little later, so the first
 // server answers when it can; a server that did not answer gets the query again. SERVFAIL or REFUSED of a server
-// comes only when no other server gives a better answer.
+// comes only when no other server gives a better answer. At most maxForwards queries at the same time.
 func Forward(req *dns.Msg, servers []string, udp bool) *dns.Msg {
+	select {
+	case forwardSlots <- struct{}{}:
+		defer func() { <-forwardSlots }()
+	default:
+		m := new(dns.Msg)
+		m.SetRcode(req, dns.RcodeServerFailure)
+		return m
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), forwardBudget)
 	defer cancel()
 	answers := make(chan *dns.Msg, len(servers))

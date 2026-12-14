@@ -155,3 +155,25 @@ func TestForwardPrefersAnswer(t *testing.T) {
 		t.Errorf("only an error: %v", r)
 	}
 }
+
+// TestS323ForwardLimit (S-323, SR-2026-12-14): when maxForwards queries are in progress, a new query gets SERVFAIL at
+// once and does not start goroutines and sockets.
+func TestS323ForwardLimit(t *testing.T) {
+	up := upstream(t)
+	q := new(dns.Msg)
+	q.SetQuestion("example.org.", dns.TypeA)
+	for range maxForwards {
+		forwardSlots <- struct{}{}
+	}
+	start := time.Now()
+	r := Forward(q, []string{up}, true)
+	for range maxForwards {
+		<-forwardSlots
+	}
+	if r.Rcode != dns.RcodeServerFailure || time.Since(start) > forwardRetry {
+		t.Errorf("full: %v after %v", r.Rcode, time.Since(start))
+	}
+	if r := Forward(q, []string{up}, true); r.Rcode != dns.RcodeSuccess {
+		t.Errorf("after the limit: %v", r)
+	}
+}
