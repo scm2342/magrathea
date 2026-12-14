@@ -57,7 +57,10 @@ The class of a policy comes from its effects; the review shows the class before 
   expires at most 30 days after it was made: the network refuses more when all server nodes have the feature
   `check/fixes-0.43`. When all server nodes have `check/fixes-0.45`, the limit counts the open proposals on each
   revision, also a proposal in conflict (rebase or withdraw it, below), and a new proposal of a user deletes the
-  expired proposals of this user.
+  expired proposals of this user. When all server nodes have `check/fixes-0.46`, a new proposal also keeps only the
+  10 newest proposals that this user withdrew, and deletes the older ones. A proposal that another user rejected
+  stays. Each user can submit 120 change sets and approvals at once, then one each second
+  ([the limits of the API](monitoring.md#limits-of-the-api)).
 - **A proposer** (a CI job; refer to
   [The network configuration as a document](config.md#a-proposer-documents-from-a-ci-job)): its change set needs the
   approval of an active owner or admin with a step-up for this change set, at each risk class; four-eyes counts

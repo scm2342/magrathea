@@ -26,6 +26,8 @@ counts the refused requests by the limit (for example `login`, `enroll`, `renew`
 - At most 2 parallel long-polls of one device; a third one ends the oldest.
 - The manifest chain (open, without a signature): 60 requests of one address at once, then one each second.
 - Logins: increasing delays for each user and each source address after 3 failures; no lockout.
+- Change sets and approvals: 120 of one user at once, then one each second (the limit `change`). A script that
+  makes many changes waits for the time of the answer (`Retry-After`).
 
 ## The telemetry of all server nodes
 

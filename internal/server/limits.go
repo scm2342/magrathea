@@ -35,6 +35,11 @@ type Limits struct {
 	// events that a device reports (configuration rollbacks) have a separate bucket with the same values.
 	RenewBurst int
 	RenewEvery time.Duration
+
+	// Change sets and approvals (S-316, SR-2026-12-14): a token bucket for each user, so that one user can not grow
+	// the state of all nodes in a loop.
+	ChangeBurst int
+	ChangeEvery time.Duration
 }
 
 // DefaultLimits are the defaults of the rate limits (plans/02).
@@ -44,6 +49,7 @@ func DefaultLimits() Limits {
 		EnrollBurst: 20, EnrollEvery: 30 * time.Second, EnrollFree: 5, EnrollBase: time.Second, EnrollMax: 5 * time.Minute,
 		TokenBurst: 50, TokenEvery: 10 * time.Second,
 		RenewBurst: 10, RenewEvery: 6 * time.Minute,
+		ChangeBurst: 120, ChangeEvery: time.Second,
 	}
 }
 
@@ -56,6 +62,7 @@ type limiters struct {
 	enroll, token, renew, report         *ratelimit.Bucket
 	debugSession, debugQuery             *ratelimit.Bucket // release 0.17: for each device, for each debugger
 	manifests                            *ratelimit.Bucket // the open GetNetworkManifests, for each source (S-04)
+	changes                              *ratelimit.Bucket // change sets and approvals, for each user (S-316)
 	argon2                               ratelimit.Sem
 }
 
@@ -75,8 +82,18 @@ func newLimiters(l Limits) *limiters {
 		// The open manifest chain (S-04 of the review of 2026-11-29): more than the enrollment, because the devices
 		// behind one NAT ask for it after a restore (the rediscovery of the agents).
 		manifests: &ratelimit.Bucket{Burst: 60, Every: time.Second},
+		changes:   &ratelimit.Bucket{Burst: l.ChangeBurst, Every: l.ChangeEvery},
 		argon2:    ratelimit.NewSem(l.Argon2Parallel),
 	}
+}
+
+// changeLimit is the rate limit of the change sets and the approvals of a user (S-316, SR-2026-12-14).
+func (s *Server) changeLimit(user string) error {
+	if wait := s.limits.changes.Allow(user, s.cfg.Now()); wait > 0 {
+		s.metrics.limited.WithLabelValues("change").Inc()
+		return tooMany(wait)
+	}
+	return nil
 }
 
 // tooMany is the error of a rate limit, with the time to wait (also in the Retry-After header).

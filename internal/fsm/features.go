@@ -76,7 +76,7 @@ var otherFeatures = []string{featurePolicyNode, featureHostNames, featureDeviceP
 	featureLeaseRelease, featureLeaseSize, featureAutoRestricted, featureDebugMode, featureEntitlements,
 	featureIssueLog, featureFixes0231, featureFixes024, featureFixes0251, featureFixes030, featureUserDisconnect, featureFixes033,
 	featureFixes0332, featureFixes034, FeatureFixes035, featureOwnerApproval, featureBackupEvents, featureApprovals,
-	FeatureCredentialKey, featureFixes0392, featureRejectProposal, featureConfigDocument, featureDebugGrant, featureFixes040, featureFixes041, featureFixes042, featureFixes043, featureFixes044, featureFixes045, featurePQBackup,
+	FeatureCredentialKey, featureFixes0392, featureRejectProposal, featureConfigDocument, featureDebugGrant, featureFixes040, featureFixes041, featureFixes042, featureFixes043, featureFixes044, featureFixes045, featurePQBackup, featureFixes046,
 	FeatureConsentTypes, featurePrivacy1, featureExitNotice1, featureCarrierGrant, featureLockedGrant,
 	featureRoleAttestation, featureAccessReview, featureBreakGlassReason, featureApprovalAttestation,
 	featureBackupKey}
@@ -258,6 +258,11 @@ const featureFixes044 = "check/fixes-0.44"
 // approval of a change set of a proposer needs the stronger step-up of the approval table (S-303). A node of an older
 // release would keep the rows, and apply such a change set with the step-up of the approvers.
 const featureFixes045 = "check/fixes-0.45"
+
+// featureFixes046: the fixes that change a result of the state machine (release 0.46): a new proposal of a user keeps
+// only the newest 10 proposals that the user withdrew and deletes the older ones (S-316). A node of an older release
+// would keep the rows.
+const featureFixes046 = "check/fixes-0.46"
 
 // featurePQBackup (release 0.46, question 457): a new setting of the backup recipients has only post-quantum age
 // recipients (age1pq1…). A node of an older release accepts only X25519 recipients; existing X25519 recipients still

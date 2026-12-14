@@ -115,6 +115,15 @@ func proposeChangeSet(ctx context.Context, a *apply, v2 bool) error {
 				return err
 			}
 		}
+		fixes046, err := gateOpen(ctx, a, featureFixes046)
+		if err != nil {
+			return err
+		}
+		if fixes046 { // S-316: the withdrawn proposals go too
+			if err := pruneWithdrawnProposals(ctx, a, in); err != nil {
+				return err
+			}
+		}
 		if err := checkUserProposals(ctx, a, in, fixes045); err != nil {
 			return err
 		}
@@ -157,6 +166,25 @@ func pruneUserProposals(ctx context.Context, a *apply, in *csInput, now int64) e
 		return err
 	}
 	_, err := a.tx.ExecContext(ctx, `DELETE FROM change_sets WHERE id IN (`+dead+`)`, in.net.id, in.author, now)
+	return err
+}
+
+// pruneWithdrawnProposals keeps the newest maxUserProposals proposals of the author that the author rejected and that
+// no other user decided (withdrawn), and deletes the older ones (S-316, SR-2026-12-14): nobody can approve them, and
+// only the rejection of the author refers to them. Without this, a user who proposes and withdraws in a loop grows the
+// state of all nodes without a bound. The newest ones stay readable for the author. A proposal that another user
+// rejected stays (a decision of that user).
+func pruneWithdrawnProposals(ctx context.Context, a *apply, in *csInput) error {
+	const old = `SELECT id FROM change_sets cs WHERE network_id = ?1 AND author_user_id = ?2 AND state = 'rejected'
+		AND (proposer_id IS NULL OR proposer_id = '')
+		AND NOT EXISTS (SELECT 1 FROM change_set_approvals ap WHERE ap.change_set_id = cs.id AND ap.user_id <> ?2)
+		ORDER BY created_ms DESC, id DESC LIMIT -1 OFFSET ?3`
+	if _, err := a.tx.ExecContext(ctx, `DELETE FROM change_set_approvals WHERE change_set_id IN (`+old+`)`,
+		in.net.id, in.author, maxUserProposals); err != nil {
+		return err
+	}
+	_, err := a.tx.ExecContext(ctx, `DELETE FROM change_sets WHERE id IN (`+old+`)`, in.net.id, in.author,
+		maxUserProposals)
 	return err
 }
 

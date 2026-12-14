@@ -499,6 +499,9 @@ func (c *changeService) SubmitChangeSet(ctx context.Context, req *connect.Reques
 	if err != nil {
 		return nil, err
 	}
+	if err := s.changeLimit(user); err != nil {
+		return nil, err
+	}
 	cs := &raftv1.ChangeSet{}
 	if err := proto.Unmarshal(req.Msg.GetChangeSet().GetBody(), cs); err != nil {
 		return nil, connect.NewError(connect.CodeInvalidArgument, errors.New("malformed change set"))
@@ -609,6 +612,9 @@ func (c *changeService) ApproveChangeSet(ctx context.Context, req *connect.Reque
 	s := c.s
 	user, err := s.ownerOfCaller(ctx)
 	if err != nil {
+		return nil, err
+	}
+	if err := s.changeLimit(user); err != nil {
 		return nil, err
 	}
 	ap := &raftv1.Approval{}
