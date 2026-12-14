@@ -113,7 +113,8 @@ func (c *Client) Do(ctx context.Context, method, path, contentType string, body,
 		}
 		req.Header.Set("Content-Type", contentType)
 	}
-	req.Header.Set("Accept", "application/json")
+	// The key set /openid/v1/jwks has only the media type application/jwk-set+json (else 406).
+	req.Header.Set("Accept", "application/json, application/jwk-set+json")
 	if err := c.auth(req); err != nil {
 		return err
 	}

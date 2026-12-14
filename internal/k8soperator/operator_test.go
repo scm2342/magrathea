@@ -52,6 +52,11 @@ func (k *fakeKube) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}
 		write(map[string]any{"metadata": map[string]any{"resourceVersion": "1"}, "items": items})
 	case r.Method == http.MethodGet && path == "/openid/v1/jwks":
+		// As the API server: the key set only for the media type application/jwk-set+json (k3s answers 406 else).
+		if !strings.Contains(r.Header.Get("Accept"), "application/jwk-set+json") {
+			w.WriteHeader(http.StatusNotAcceptable)
+			return
+		}
 		write(map[string]any{"keys": []any{map[string]any{"kid": "k1"}, map[string]any{"kid": "k2"}}})
 	case r.Method == http.MethodGet && strings.HasSuffix(path, "/serviceaccounts"):
 		var items []any
