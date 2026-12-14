@@ -1,6 +1,6 @@
 # 56 – Kubernetes Services in the overlay: the operator
 
-Status: draft, no release. Questions 460 to 468 decided; 469 to 472 open (the review of 2026-12-14, §15). ADR-0085
+Status: draft, no release. Questions 460 to 472 decided (469 to 472 after the review of 2026-12-14, §15). ADR-0085
 (Proposed).
 Related: IDEA-0006 (this plan is a new way for its levels 1 and 3), IDEA-0005, IDEA-0031, IDEA-0032.
 
@@ -86,7 +86,6 @@ A new object type, `k8s_cluster`. One object for each Kubernetes cluster.
 | `name` | the cluster label: a DNS label, unique in the network; the subdomain of its names (§7) | – |
 | `issuer` | the `iss` of the ServiceAccount tokens of the cluster | – |
 | `jwks` | the public keys of the cluster (JSON Web Key Set), pinned in the state (§5.1) | – |
-| `jwks_url` | optional: fetch the keys from this HTTPS URL (web PKI) in addition to the pinned keys | none |
 | `audience` | the `aud` that the tokens must have; it must start with `magrathea:` | `magrathea:<network ID>` |
 | `operator` | the ServiceAccount of the operator | `magrathea-system/magrathea-operator` |
 | `proxy_namespace` | the namespace of the proxies | `magrathea-system` |
@@ -113,8 +112,8 @@ A new object type, `k8s_cluster`. One object for each Kubernetes cluster.
 - **A smaller scope** (a namespace, a group or a short name removed; another `name_template`): the state machine
   removes in the same change the publications, the groups and the names that are outside the new scope. The review
   shows them as effects (plan 11).
-- **The review** of `PutK8sCluster` and of each policy change shows: the rules that admit clients to the groups of the
-  cluster ("who reaches a new Service"), and the rules with `from any` that admit a proxy (§11.1).
+- **The review** of `PutK8sCluster` and of each policy change shows the rules that admit clients to the groups of the
+  cluster ("who reaches a new Service").
 - The frontends (plan 55): `magrathea admin k8s cluster put|list|show|remove` and
   `magrathea admin k8s service list|show|remove`, the web GUI (Advanced, "Kubernetes"), the TUI and MCP.
   `admin k8s cluster show <name>` prints the values for the Helm chart of the operator (the network ID, the
@@ -132,11 +131,10 @@ A new object type, `k8s_cluster`. One object for each Kubernetes cluster.
   server nodes do not need access to the API server of the cluster, and a fault of the web PKI has no effect. The
   pinned keys are in the state, so each node checks the tokens with the keys of its replica.
 - Only RS256 (RSA from 2048 bits) and ES256 keys. Each other algorithm is refused, also `none` and each HMAC.
-- **Optional `jwks_url`** for a cluster with a public issuer (for example EKS and GKE): a node fetches the keys as the
-  keys of an IdP (at most 1 hour in memory; again at an unknown `kid`). The pinned keys stay valid. The rules: HTTPS,
-  the host of the URL is the host of the issuer, no redirects, at most 1 MiB. With `jwks_url`, the web PKI and the
-  operator of that host can make tokens of the cluster; the review of `PutK8sCluster` says it. Not possible together
-  with the check by the signer (§5.5).
+- **No fetch of the keys from a URL** (technical default, decided by the agent, a result of question 471): the
+  signer checks the tokens against keys that the voters signed (§5.5), and it does not fetch keys. A first draft had
+  an optional `jwks_url` for clusters with a public issuer (EKS, GKE); it is not in this plan. The web PKI and the
+  operator of such a host thus can not make tokens of the cluster.
 - **The rotation of the keys:** the admin puts the new JWKS with the old and the new key, and removes the old key
   after the rotation in the cluster. A token with an unknown `kid` is refused; the server node makes a metric and an
   audit event.
@@ -182,9 +180,10 @@ A new object type, `k8s_cluster`. One object for each Kubernetes cluster.
   ServiceAccount to a profile and groups". The cluster object and the publication bind the ServiceAccount to the
   profile and the groups in the same way, without CEL. The IdPs and their rules (plan 32) stay for users.
 
-### 5.5 The signer checks the token (questions 469 and 471, open)
+### 5.5 The signer checks the token (questions 469 and 471)
 
-The recommendation; without it, only the server process checks the token, and a restart of a proxy needs the quorum.
+The server process and the signer check the token. With a check only by the server process, one compromised server
+process gets the device of each publication, and a restart of a proxy needs the quorum.
 
 - The voters sign the cluster object (the issuer, the pinned keys, the audience, `proxy_namespace`) and each
   publication (the ServiceAccount with its UID, the name, the address and the groups of its device), as they sign a
@@ -192,11 +191,11 @@ The recommendation; without it, only the server process checks the token, and a 
 - For `EnrollProxy`, the server process gives the token and the new public key to the signer. The signer checks the
   token itself, against the signed keys and the signed publication, and then issues the certificate with the content
   of the signed publication. It keeps the hashes of the used tokens.
-- **Question 471 (a compromised server process, A6):** it can not get a certificate for a publication without a valid
+- **A compromised server process (A6; question 471):** it can not get a certificate for a publication without a valid
   token of the ServiceAccount of that publication. The limit: a server process that receives the token of a proxy can
   use it with its own key in place of the key of the proxy (a ServiceAccount token can not carry the key). Thus A6
   can take the device of a proxy that enrolls at this node, at that time; it can not take other publications.
-- **Question 469 (a restart without quorum):** the signer needs no new signature of the voters for the new key of an
+- **A restart without quorum (question 469):** the signer needs no new signature of the voters for the new key of an
   existing publication. Thus a node can issue for a restarted proxy without quorum. The blocklist entry of the old
   certificates and the new key in the state follow when the quorum is back (the node keeps the command, as an
   enrollment without quorum, plan 07). Until then, a copy of the old key stays valid; the certificates of a cluster
@@ -261,6 +260,7 @@ A publication is the place of one Service in Magrathea.
 - The annotation `magrathea.io/hostname: gitlab` gives `gitlab.prod.acme.internal` in addition to the default name.
 - All namespaces of a cluster share the names below the cluster label. Thus a short name is in the scope only when
   the entry of the namespace in `namespaces` lists it (a name, or a pattern such as `gitlab*` or `*`; question 470).
+  The default is no short name. A cluster of one team has one entry `*` with the short names `*`.
   Else the publication applies without the short name, and the Service has the condition `NameNotPermitted`. This
   prevents that the users of one namespace take the name of a Service of another namespace.
 
@@ -330,9 +330,9 @@ The setting `proxy_keys` of the cluster object:
 
 - `memory` (the default): the keys only in the memory of the proxy, never on a disk or in the API of Kubernetes. At
   each start, the proxy enrolls again with its ServiceAccount token and gets new keys for the same device (§5.4).
-  The posture report says `key_protection: memory`. The cost: a restarted proxy needs a server node (without quorum:
-  §5.5, question 469). Restarts are normal in Kubernetes (a node drain, an update), so the server nodes are then a
-  part of the availability of each Service.
+  The posture report says `key_protection: memory`. The cost: a restarted proxy needs one server node; it does not
+  need the quorum (§5.5, question 469). Restarts are normal in Kubernetes (a node drain, an update), so the server
+  nodes are then a part of the availability of each Service.
 - `secret`: a Secret for each proxy in `proxy_namespace` (the keys and the certificate), readable only by the
   ServiceAccount of this proxy (a Role with `resourceNames`). A restart needs no server node. The posture report says
   `key_protection: k8s-secret`. The protection is the protection of the Secrets of the cluster (RBAC, the encryption
@@ -400,9 +400,12 @@ New attacker for plan 39: **A11 – a compromised cluster** (its API server, its
   certificate:
   - its groups: not possible, the groups of a cluster are destination-only (§4);
   - its device name: a rule `from device:<svc>.<ns>.<cluster>` is refused in the same way;
-  - `any`: each rule with `from any` admits a proxy, as each device (question 472). The review shows these rules.
-- As each device, a proxy reaches the API port of the server nodes and can ask the lighthouses for underlay
-  addresses.
+  - `any`: not possible (question 472). The certificate of a proxy has the system group `mg:service` and not
+    `mg:member`. As a source, `any` is `mg:member`, so a rule with `from any` does not admit a proxy. As a
+    destination, `any` includes the proxies: `allow from group:ops to any` reaches them. Plan 17 gets this rule.
+- The invariants (plan 08, G7) give `mg:service` only the API port of the server nodes (the renewal, the
+  configuration, the presence). A proxy can also ask the lighthouses for underlay addresses, as each device.
+- Thus a person with the keys of a proxy can answer for its Service and reach the server nodes, and no other host.
 
 ### 11.2 A11
 
@@ -410,7 +413,7 @@ New attacker for plan 39: **A11 – a compromised cluster** (its API server, its
 |---------|-------------|
 | publish Services of the listed namespaces, and answer for their names | get a name outside its cluster label, except `zone_names`, without an approval |
 | give its Services the groups of their namespaces | give other groups, or roles |
-| get the keys of its proxies (enroll as a proxy; read a Secret or the memory of a pod) | reach a host of the overlay, except through a rule with `from any` (question 472) |
+| get the keys of its proxies (enroll as a proxy; read a Secret or the memory of a pod) | reach a host of the overlay, except the API port of the server nodes (§11.1) |
 | receive the traffic that the policy permits to its proxies | change the policy, other devices, users or other clusters |
 | make changes of the state up to the rate limits (§5.2) | publish more than `max_services` |
 
@@ -450,7 +453,7 @@ New attacker for plan 39: **A11 – a compromised cluster** (its API server, its
 - (a) The state: the cluster object, the publications with their devices, the destination-only groups, the reserved
   label, the service names in the zone view; the operations; the gate.
 - (b) The token check and the RPCs `Login`, `GetCluster`, `PublishService`, `UnpublishService`, `EnrollProxy`; the
-  check by the signer (§5.5), if questions 469 and 471 decide it.
+  signatures of the voters and the check by the signer, also without quorum (§5.5); the group `mg:service`.
 - (c) The proxy: the spike of the throughput, the user-space data path (TCP), the keys, the health; the UDP listener
   as a pull request to upstream Nebula.
 - (d) The operator, the chart (with the NetworkPolicies) and the image.
@@ -462,7 +465,7 @@ The review found two wrong statements and some gaps. The corrections are in the 
 
 | Finding | Correction |
 |---------|------------|
-| "The proxy only answers" by strict outbound: not a control | destination-only groups, the review of `from any` (§4, §11.1); question 472 |
+| "The proxy only answers" by strict outbound: not a control | destination-only groups, a proxy is not in `any` (§4, §11.1); question 472 |
 | A new device and address at each restart with `proxy_keys: memory` | the device belongs to the publication; an enrollment changes only the keys (§5.4) |
 | A restart without quorum was not specified | §5.5; question 469 |
 | One namespace can take the short name or the group of another one | the scope for each namespace (§7.2, §8); question 470 |
@@ -476,12 +479,8 @@ The review found two wrong statements and some gaps. The corrections are in the 
 | Publications without an operator stay | `admin k8s service list|remove`, stale (§6) |
 | A smaller scope, rate limits, the key rotation of hosted clusters, `ipMode`, the relays, the frontends | §4, §5.2, §5.1, §3, §9.6 |
 
-Open:
-
-- 469: a restart of a proxy without quorum (§5.5).
-- 470: the scope for each namespace: its groups and its short names (§4, §7.2, §8).
-- 471: the signer checks the ServiceAccount token against keys that the voters signed (§5.5).
-- 472: a proxy is not a member of `any` (§11.1).
+Decided after the review (the owner, 2026-12-14): 469 (a restart without quorum: a node issues), 470 (the scope for
+each namespace), 471 (the signer checks the token), 472 (a proxy is not a member of `any`). No open question.
 
 ## 16. Related
 

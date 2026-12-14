@@ -1730,23 +1730,26 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
 468. ~~The groups of a Service~~ (56 §8): **Recommendation:** the annotation `magrathea.io/groups`, only with groups
      from the list of the cluster object; each device also has the groups of the profile of the cluster. **Decision
      (2026-12-14, the owner):** the recommendation.
-469. A restart of a proxy without quorum (56 §5.5, §9.3): with `proxy_keys: memory`, each restart of a proxy pod is
+469. ~~A restart of a proxy without quorum~~ (56 §5.5, §9.3): with `proxy_keys: memory`, each restart of a proxy pod is
      an enrollment, and restarts are normal in Kubernetes. **Recommendation:** a node issues for the new key of an
      existing publication without quorum (the signer checks the token, question 471); the blocklist entry of the old
      certificates follows with the quorum; the certificates of a cluster profile have a short lifetime (1 day). The
      other option: a restart waits for the quorum, and the admin selects `proxy_keys: secret` for more resilience.
-470. The scope of a cluster for each namespace (56 §4, §7.2, §8): all namespaces of a cluster share the names below
+     **Decision (2026-12-14, the owner):** the recommendation.
+470. ~~The scope of a cluster for each namespace~~ (56 §4, §7.2, §8): all namespaces of a cluster share the names below
      the cluster label and, in the first draft, the list of groups. One namespace can then take the short name or
      the group of another one. **Recommendation:** `namespaces` is a list of entries (a name or `*`), each with its
      groups and its short names (names or patterns; none by default). The default name `<svc>.<ns>.<cluster>.<zone>`
-     needs no entry. For a cluster of one team: one entry `*` with `*`.
-471. The signer checks the ServiceAccount token (56 §5.5; ADR-0052): in the first draft only the server process
+     needs no entry. For a cluster of one team: one entry `*` with `*`. **Decision (2026-12-14, the owner):** the
+     recommendation.
+471. ~~The signer checks the ServiceAccount token~~ (56 §5.5; ADR-0052): in the first draft only the server process
      checks it, so a compromised server process (A6) can enroll a proxy for each publication. **Recommendation:** the
      voters sign the cluster object and each publication; the signer checks the token against the signed keys and
      issues only then. A6 can then only take the device of a proxy that enrolls at its node at that time. Not
-     possible with `jwks_url` (the signer does not fetch keys).
-472. A proxy and `any` (56 §11.1): `any` is each device with an operational certificate, so each rule with `from any`
-     admits a proxy whose keys an attacker has. **Recommendation:** the certificate of a proxy has the group
+     possible with `jwks_url` (the signer does not fetch keys). **Decision (2026-12-14, the owner):** the
+     recommendation. Thus no `jwks_url` in plan 56 (the agent).
+472. ~~A proxy and `any`~~ (56 §11.1): `any` is each device with an operational certificate, so each rule with `from
+     any` admits a proxy whose keys an attacker has. **Recommendation:** the certificate of a proxy has the group
      `mg:service` and not `mg:member`; `from any` then does not admit it; the invariants give `mg:service` only the
-     API port of the server nodes. The destination `any` (`to any`) still includes the proxies. The other option:
-     only the warning in the review.
+     API port of the server nodes. The destination `any` (`to any`) still includes the proxies. The other option: only
+     the warning in the review. **Decision (2026-12-14, the owner):** the recommendation.
