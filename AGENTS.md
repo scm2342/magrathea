@@ -90,7 +90,7 @@ Next: the other platforms of Phase 8 (8b FreeBSD; 8c Windows); the self-update
 | `README.md` | The entry point: what Magrathea is, the disclaimer, an honest status for the decision to use it, links to `doc/`. |
 | `release/` | Release public key (`minisign.pub`) and the release procedure. `VERSION` is the next release. |
 | `third_party/` | Patches of other projects: Nebula (`third_party/README.md`, ADR-0040). `third_party/nebula` is a link to the patched source (not in git; the devshell makes it). |
-| `spikes/` | Throwaway code of the Phase 0 spikes, in separate Go modules. Not part of Magrathea. |
+| `spikes/` | Throwaway code of the spike re-adopt (the VM test `spike-readopt`), a separate Go module. Not part of Magrathea. The code of the other spikes is in the git history (`plans/spikes/README.md`). |
 
 ## Writing rules
 

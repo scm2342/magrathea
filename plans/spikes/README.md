@@ -4,6 +4,12 @@ Each spike answers one question about Nebula or about the platforms before we bu
 Use `template.md`. Where possible, a spike is a NixOS VM test in `nix/tests/`, so that it can run again after a
 Nebula upgrade (ADR-0032).
 
+Release 0.46 removed the code of the spikes from `spikes/` (question 456: old Go modules that the OSV scan of the
+repository reported). Only `spikes/readopt` stays, because the VM test `spike-readopt` of `check` uses it. The VM
+tests of the spikes in `nix/tests/` stay. The reports below keep the paths and the commands of the code: that code is
+in the git history (the tag `v0.45.0`), with `spike-android-emulator` in `nix/android.nix` and the VM test
+`spike-nm-plugin`.
+
 ## Pinned versions
 
 | Component | Version | Where |
