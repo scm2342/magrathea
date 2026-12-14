@@ -329,6 +329,8 @@
             go test -run XXX -parallel 2 -fuzz "^FuzzDocumentText$" -fuzztime 5s ./internal/fsm
             # Plan 43 §11: the network document (the server nodes parse the documents of proposers).
             go test -run XXX -parallel 2 -fuzz "^FuzzNetworkDocument$" -fuzztime 5s ./internal/netdoc
+            # Plan 56 §5.2: the ServiceAccount tokens of a Kubernetes cluster (an unauthenticated input of a node).
+            go test -run XXX -parallel 2 -fuzz "^FuzzVerify$" -fuzztime 5s ./internal/k8stoken
             for p in identity zone gateway nebulacfg; do
               go test -run XXX -parallel 2 -fuzz "^FuzzParse$" -fuzztime 5s ./internal/$p
             done
