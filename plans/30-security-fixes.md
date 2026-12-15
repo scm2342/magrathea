@@ -2609,8 +2609,10 @@ SR-2026-12-15b), question 484, and the owner (S-366 completely in 0.48). The rep
 - [ ] S-374 (low, P-OPS, A5): `uninstall -server -purge` on the BSDs does not ask for the network name; `uninstall`
   without `-server` on a node removes the binary of the node. Fix: the question of Linux (with `-yes`); `uninstall`
   refuses the role that is not installed. Tests: cmd.
-- [ ] S-375 (low, P-RES): `magrathea-server-init -root-key ""` (Linux and the BSDs) deletes the offline root key and
-  exits 0. Fix: the script stops before `server init` when `-root-key` has an empty value. Tests: cmd (the script runs).
+- [x] S-375 (low, P-RES): `magrathea-server-init -root-key ""` (Linux and the BSDs) deletes the offline root key and
+  exits 0. Fix: the script stops before `server init` when `-root-key` has an empty value. Tests: cmd (the script runs). Done:
+  `contrib/bin/magrathea-server-init`, the script of the BSDs and the script of `nix/module.nix`. Tests:
+  `TestServerInitEmptyRootKey` (Linux, OpenBSD, FreeBSD).
 - [x] S-376 (low, P-DOC): the error of a full ID range names `_magrathea` for each user. Fix: the name of the user.
   Tests: cmd. Done: `freeSystemID(used, name)`. Tests: `TestDarwinUser`.
 - [ ] S-377 (low, P-DOC): `doc/admin/hooks.md` and the usage of `hooks` do not name OpenBSD and FreeBSD. Fix: the text.

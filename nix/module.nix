@@ -762,7 +762,7 @@ in
             PATH=${lib.makeBinPath [ pkgs.coreutils ]}:$PATH
             tmp=$(mktemp -d)
             chown magrathea "$tmp"
-            key="" next=""
+            key="" next="" haskey=""
             for a do
               shift
               if [ -n "$next" ]; then
@@ -771,11 +771,17 @@ in
                 continue
               fi
               case $a in
-              -root-key | --root-key) next=1 ;;
-              -root-key=* | --root-key=*) key=''${a#*=} a="-root-key=$tmp/root.key" ;;
+              -root-key | --root-key) next=1 haskey=1 ;;
+              -root-key=* | --root-key=*) key=''${a#*=} haskey=1 a="-root-key=$tmp/root.key" ;;
               esac
               set -- "$@" "$a"
             done
+            # An empty -root-key (S-375): server init would write the key, and the script removed it.
+            if [ -n "$haskey" ] && [ -z "$key" ]; then
+              echo "magrathea-server-init: -root-key needs a path" >&2
+              rm -rf "$tmp"
+              exit 2
+            fi
             if [ -n "$key" ] && { [ -e "$key" ] || [ ! -d "$(dirname -- "$key")" ]; }; then
               echo "magrathea-server-init: $key exists, or its directory does not exist" >&2
               rm -rf "$tmp"

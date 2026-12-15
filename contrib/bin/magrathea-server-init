@@ -7,7 +7,7 @@ set -e
 install -d -o magrathea -g magrathea -m 0750 /var/lib/magrathea-server
 tmp=$(mktemp -d)
 chown magrathea "$tmp"
-key='' next=''
+key='' next='' haskey=''
 for a do
   shift
   if [ -n "$next" ]; then
@@ -16,11 +16,17 @@ for a do
     continue
   fi
   case $a in
-  -root-key | --root-key) next=1 ;;
-  -root-key=* | --root-key=*) key=${a#*=} a="-root-key=$tmp/root.key" ;;
+  -root-key | --root-key) next=1 haskey=1 ;;
+  -root-key=* | --root-key=*) key=${a#*=} haskey=1 a="-root-key=$tmp/root.key" ;;
   esac
   set -- "$@" "$a"
 done
+# An empty -root-key (for example an unset variable): server init would write the key, and the script removed it.
+if [ -n "$haskey" ] && [ -z "$key" ]; then
+  echo "magrathea-server-init: -root-key needs a path" >&2
+  rm -rf "$tmp"
+  exit 2
+fi
 if [ -n "$key" ] && { [ -e "$key" ] || [ ! -d "$(dirname -- "$key")" ]; }; then
   echo "magrathea-server-init: $key exists, or its directory does not exist" >&2
   rm -rf "$tmp"
