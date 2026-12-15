@@ -293,6 +293,29 @@ func (k *Keeper) status(ctx context.Context, f *File) error {
 	return writeAtomic(k.StatusPath, b, 0o640)
 }
 
+// statusWithoutDevice writes the status of a host where the keeper changes nothing (Keeper.Forwarding): the mode
+// off (question 442), and the warning of the forwarding when the routes or the exit node need it and it is off.
+func (k *Keeper) statusWithoutDevice(f *File) error {
+	if k.Forwarding == nil || k.StatusPath == "" {
+		return nil
+	}
+	s := Status{Mode: ModeOff, Time: k.clock().UTC()}
+	if len(f.Routes) > 0 || f.Exit {
+		_, need4, need6 := f.Script(nil)
+		v4, v6, err := k.Forwarding()
+		if err != nil {
+			k.Log.Warn("gateway: the forwarding of the host not read", "error", err)
+		} else if need4 && !v4 || need6 && !v6 {
+			s.Warnings = append(s.Warnings, WarnForwardingOff)
+		}
+	}
+	b, err := json.Marshal(s)
+	if err != nil {
+		return err
+	}
+	return writeAtomic(k.StatusPath, b, 0o640)
+}
+
 // writeAtomic writes a file of the runtime directory through a new file and a rename: a reader sees the old or the
 // new content, never a part.
 func writeAtomic(path string, b []byte, mode os.FileMode) error {

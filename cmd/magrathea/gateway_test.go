@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -28,11 +29,11 @@ func TestGatewayRules(t *testing.T) {
 		code := commands().exec("magrathea", args, cmdIO{stdout: &out, stderr: &errb})
 		return code, out.String(), errb.String()
 	}
-	code, out, errs := run("gateway", "rules", "-agent-dir", dir)
+	code, out, errs := run("gateway", "rules", "-agent-dir", dir, "-format", "nft")
 	if code != 0 || !strings.Contains(out, "table inet magrathea_host {") || !strings.Contains(out, "masquerade") {
 		t.Fatalf("managed: %d %q %q", code, out, errs)
 	}
-	code, out, _ = run("gateway", "rules", "-agent-dir", dir, "-mode", "protect")
+	code, out, _ = run("gateway", "rules", "-agent-dir", dir, "-mode", "protect", "-format", "nft")
 	if code != 0 || strings.Contains(out, "masquerade") {
 		t.Fatalf("protect: %d %q", code, out)
 	}
@@ -47,7 +48,44 @@ func TestGatewayRules(t *testing.T) {
 	if err := os.WriteFile(path, ks.Marshal(), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if code, out, errs := run("gateway", "rules", "-agent-dir", dir); code != 0 || !strings.Contains(out, "chain output") {
+	if code, out, errs := run("gateway", "rules", "-agent-dir", dir, "-format", "nft"); code != 0 ||
+		!strings.Contains(out, "chain output") {
 		t.Errorf("the kill switch: %d %q %q", code, out, errs)
+	}
+}
+
+// TestGatewayRulesPF (plan 57 step e): magrathea gateway rules -format pf writes the pf rules for OpenBSD and FreeBSD
+// with the interface of the NAT (-nat-interface); the default format is pf on these systems, else nft.
+func TestGatewayRulesPF(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(dir, "current"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	f := &gateway.File{Overlay: []string{"10.87.0.0/16"},
+		Routes: []gateway.Route{{Name: "office", CIDRs: []string{"192.168.10.0/24"}}}}
+	if err := os.WriteFile(filepath.Join(dir, "current", gateway.FileName), f.Marshal(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	run := func(args ...string) (int, string, string) {
+		var out, errb bytes.Buffer
+		code := commands().exec("magrathea", args, cmdIO{stdout: &out, stderr: &errb})
+		return code, out.String(), errb.String()
+	}
+	code, out, errs := run("gateway", "rules", "-agent-dir", dir, "-format", "pf", "-nat-interface", "em1")
+	if code != 0 || !strings.Contains(out, `magrathea_nat_if = "em1"`) || !strings.Contains(out, "nat-to ($magrathea_nat_if)") ||
+		!strings.Contains(out, "pass in quick on $magrathea_if to <magrathea_routes>") {
+		t.Fatalf("pf: %d %q %q", code, out, errs)
+	}
+	if code, _, errs := run("gateway", "rules", "-agent-dir", dir, "-format", "iptables"); code != 2 ||
+		!strings.Contains(errs, "nft or pf") {
+		t.Errorf("an unknown format: %d %q", code, errs)
+	}
+	if code, _, errs := run("gateway", "rules", "-agent-dir", dir, "-format", "pf", "-nat-interface", "em1;"); code != 1 ||
+		!strings.Contains(errs, "interface") {
+		t.Errorf("a bad interface: %d %q", code, errs)
+	}
+	want := map[bool]string{true: "pf", false: "nft"}[runtime.GOOS == "openbsd" || runtime.GOOS == "freebsd"]
+	if got := rulesFormat(); got != want {
+		t.Errorf("the default format %q, want %q", got, want)
 	}
 }

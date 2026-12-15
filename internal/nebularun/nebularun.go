@@ -50,12 +50,15 @@ func Setup(fs *flag.FlagSet, build string) func() int {
 	forwardOther := fs.Bool("forward-other", false, "a gateway or an exit node: when Magrathea turns on the IP "+
 		"forwarding, also forward the traffic between the other interfaces of the host (for example for Docker, "+
 		"libvirt or LXD); default: only the traffic of the overlay")
-	firewall := fs.String("firewall", gateway.ModeManaged, "the firewall `mode` of this host (Linux; a gateway, an exit node, the kill switch): managed "+
+	firewall := fs.String("firewall", firewallDefault, "the firewall `mode` of this host (Linux; a gateway, an exit node, the kill switch): managed "+
 		"(the table magrathea, the NAT and the forwarding), protect (only the rules that protect; the host admin sets "+
 		"the NAT and the forwarding) or off (no rules of Magrathea; the host admin sets all, also the protections and "+
 		"the kill switch)")
 	return func() int {
 		mode, err := gateway.ParseMode(*firewall)
+		if err == nil {
+			err = hostMode(mode) // OpenBSD and FreeBSD: only off (plan 57 step e)
+		}
 		if err != nil {
 			fmt.Fprintln(os.Stderr, "magrathea nebula:", err)
 			return 2
@@ -144,7 +147,8 @@ func run(fs *flag.FlagSet, build, configPath string, configTest, setResolved, fo
 	// A subnet gateway (plans/24): forwarding, NAT and the site block from routing.json next to the configuration.
 	g := &gateway.Keeper{Path: filepath.Join(filepath.Dir(configPath), gateway.FileName), Log: l,
 		Tunnels: tunnels{ctrl}, ForwardOther: forwardOther, Mode: mode, StatusPath: runtimePath(gateway.StatusFile),
-		MarkerPath: runtimePath(gateway.MarkerFile)}
+		MarkerPath: runtimePath(gateway.MarkerFile), Forwarding: hostForwarding()}
+	hostDevice(l, ctrl.Device().Name())
 	if setResolved {
 		// The overlay DNS (plans/21, question 86): after the interface is up, and again after each change. The DNS of
 		// an exit node falls back with its full tunnel (g.FallBack).

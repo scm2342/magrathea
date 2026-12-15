@@ -361,7 +361,11 @@ type Keeper struct {
 	StatusPath string
 	// MarkerPath keeps the markers of the forwarding that Magrathea turned on (MarkerFile in the runtime directory,
 	// S-256): they survive a flush of the ruleset while magrathea nebula does not run. Empty: only in the table.
-	MarkerPath   string
+	MarkerPath string
+	// Forwarding reads the forwarding of IPv4 and IPv6 of a host where the keeper changes nothing (OpenBSD and
+	// FreeBSD: no device name in routing.json, plan 57 step e): the keeper writes only the status, the mode off and
+	// the warning of the forwarding. Nil (macOS): no status.
+	Forwarding   func() (v4, v6 bool, err error)
 	now          func() time.Time // tests
 	lastDrops    string           // the drops of other tables in the last log
 	otherPackets int64            // the last counter of the drop of S-243
@@ -422,7 +426,8 @@ func (k *Keeper) Step(ctx context.Context) error {
 		return err
 	}
 	if f.Dev == "" {
-		return nil // no device name (macOS, plan 51): no nftables, no routing table of Linux
+		// No device name (macOS, plan 51; OpenBSD and FreeBSD, plan 57): no nftables, no routing table of Linux.
+		return k.statusWithoutDevice(f)
 	}
 	// The kill switch first (it blocks), then the routes of the full tunnel.
 	if err := k.table(ctx, f); err != nil {

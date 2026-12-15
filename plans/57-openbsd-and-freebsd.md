@@ -99,6 +99,14 @@ A desktop of OpenBSD or FreeBSD is not a target of this plan. The tray of D-Bus 
   message. `magrathea gateway rules -format pf` shows the pf rules of the current routes (the accept, the NAT, the site
   block, the input limit) for the hook or for `pf.conf`. The forwarding (`net.inet.ip.forwarding`,
   `net.inet6.ip6.forwarding`) is a task of the host admin; the status warns when the routes need it and it is off.
+  The details (step e): `magrathea nebula` puts its device into the interface group `magrathea` (the device is the
+  next free `tunN`), and the rules use the group. One format for both systems: FreeBSD 15 also reads `match … nat-to`.
+  pf has no hook for the forwarded traffic: the rules on the group match also the traffic of the host, and `self`
+  separates it. The rules have no negation: pf expands `! self` into one rule for each address, and each rule passes
+  the other addresses. pf expands `self` and the interfaces at the load: the host admin loads the rules again after a
+  change of the addresses or of the routes. The interface of the NAT (`-nat-interface`): `egress` on OpenBSD, the
+  interface of the default route on FreeBSD (it has no group `egress`). `gateway check` and `gateway release` read
+  and change no pf rules on these systems.
 - **pfSense and OPNsense**: they own `pf.conf` through their web interface. The mode `off` is right for them; the
   documentation says to enter the rules in their interface, not with a hook. A plugin of OPNsense is an idea, not a
   part of this plan.
