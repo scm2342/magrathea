@@ -1,4 +1,4 @@
-//go:build linux || darwin
+//go:build linux || darwin || openbsd || freebsd
 
 package agent
 
@@ -10,7 +10,8 @@ import (
 )
 
 // TestPeerCred: the agent learns the process and the user of a caller from the kernel (SO_PEERCRED on Linux,
-// LOCAL_PEERCRED and LOCAL_PEERPID on macOS; plan 51 §2). Here the caller is the test itself.
+// LOCAL_PEERCRED and LOCAL_PEERPID on macOS, plan 51 §2; SO_PEERCRED of OpenBSD and LOCAL_PEERCRED of FreeBSD, plan 57
+// §4.1). Here the caller is the test itself.
 func TestPeerCred(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "s.sock")
 	l, err := net.Listen("unix", path)
