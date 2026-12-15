@@ -1770,3 +1770,10 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      spike measures the throughput against the TUN mode, and the agent stops when it has less than half of it.
      **Decision (2026-12-14, the owner):** no gate for now: step c starts without the spike; a measurement can follow
      later.
+477. ~~The releases of the findings of SR-2026-12-15~~ (30, 56): S-331 to S-360; 4 high (S-331 to S-334), 12 medium,
+     14 low. **Recommendation:** all in 0.47 (the code of plan 56 is only in 0.47, which is not tagged; no patch
+     release of 0.46). **Decision by the agent (auto mode, SR-2026-12-15):** the recommendation.
+478. Add the attacker A11 (a compromised Kubernetes cluster, plan 39) to the standard of the security round
+     (`.claude/skills/security-round/classification.md` §1 and the rows of §3) (30, 39, 56): the list of §1 is closed
+     at A10, so the reviewers rated the findings of a cluster against A3, A4 or A9. **Recommendation:** add A11 with the
+     rows of A9 (high: a capability beyond the scope of the cluster object).

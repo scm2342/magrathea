@@ -2350,3 +2350,106 @@ one commit without a recorded review, no Renovate cycle yet (E-02); plan 39 has 
 - [x] S-330 (info; a regression of the TUI on v2, question 458): the space key has the name `space` in Bubble Tea v2:
   three cases `" "` (page down in the review, the help and the output) no longer act. Fix: `space`. Tests: tui. Done:
   the key `space` in the help, the palette and the output screens (`TestS330Space`).
+
+## The security round of 2026-12-15 (SR-2026-12-15; questions 477 and 478)
+
+The eighteenth round with the skill `security-round`, the round of release 0.47 (auto mode; the owner asked for it
+before the tag). Baseline: `92e401df` (v0.46.0); HEAD `80111627`. Five reviewers (areas A to E). Verdict: **home
+lab** (no change); the maturity table has no change (tests lower inside level 3: the new principal has fewer negative
+tests; the threat model better inside level 3: A11 in plan 39 with the code). Found: no critical, 4 high, 12 medium,
+14 low with an ID, info; none rejected (merged: the session of the operator A-03, B-02; the device of a proxy A-04,
+B-04; the unknown key ID A-08, E-05; the operator on a wrong namespace B-12, D-04; the key report C-05, E-04; the
+stale text D-06, E-06). All findings are in the code of plan 56, which only 0.47 has (not tagged): all go into 0.47
+(§6). Decision by the agent (auto mode, SR-2026-12-15), question 477. The report stays in
+`.cache/security-round/SR-2026-12-15/`. Info: the proxy ignores `key_rotation_ms` (B-13); the standard has no A11
+(C-06, E-07: question 478); the VM test `k8s-services` has only the positive path (D-07, E-03); gVisor is in the full
+binary (D-08); the full check of `bf717f97` was not green (E-01: the status commit says too much; the check runs again
+after the fixes); no runbook for a cluster (E-08); the backlog (E-09).
+
+- [ ] S-331 (high, P-AUTHZ, A6): `EnrollProxy` puts the ServiceAccount token of a proxy into the node command
+  `ENROLL_K8S_PROXY`. Each node reads it in the Raft log while it is valid, and the signer of each node issues a
+  certificate for each key with a valid token (its replay memory is local). One compromised server process takes each
+  proxy that enrolls at any node. Fix: the signer of the node that gets the call checks the token and signs a statement
+  of the enrollment (publication, keys, the canonical token hash, `iat`) with a purpose that only this check gives; the
+  command has the statement, not the token; the state machine checks the statement. Tests: signer, server, fsm.
+- [ ] S-332 (high, P-AUTHN, A6): the replay checks of the node, the signer and the state machine hash the token text,
+  and one signed token has many texts (base64url that is not strict, ECDSA with a high s); the state keeps only the last
+  hash. With S-331 a node puts its own key into the state. Fix: the replay key is the hash of the signed part; strict
+  base64url; ES256 only with a low s; the state refuses a token whose `iat` is not later than the `iat` of the last
+  enrollment. Tests: k8stoken, fsm.
+- [ ] S-333 (high, P-AUTHZ, A6): a `K8sSession` is only the signature of one active node (a free purpose of the signer):
+  one compromised server process acts as the operator of each cluster, unpublishes all Services, and changes the
+  ServiceAccount of a publication to a ServiceAccount whose token it has (also the operator's); the login token of the
+  operator passes the token check of a proxy. Fix: the login of the operator is a node command with the token; the state
+  machine checks the token and keeps the session key; `K8S_REQUEST` needs a session in the state; `k8s-session` is no
+  free purpose. The ServiceAccount of a publication is `mg-<publication>` and not the operator's, and it does not change
+  while the publication has a device. Tests: fsm, signer, server.
+- [ ] S-334 (high, P-AUTHZ, A6): the proxy applies the configuration of the first node that answers: no agreement of a
+  second node (ADR-0043), no version check, and `CheckDevice` accepts `host: any`. Fix: the proxy uses the agreement of
+  the agent (a second node with the same agreement hash, unless one node or the agreement is off) and refuses a lower
+  version; `CheckDevice` refuses `host: any` and `group: any` inbound. Tests: k8sproxy, nebulacfg.
+- [ ] S-335 (medium, P-AUTHZ, A5): `SetDeviceGroups`, `SetGroupMembers` with devices and `RenameDevice` accept the
+  device of a proxy: a group that is a source of the policy goes into its certificate. Fix: the state machine refuses
+  these operations for the device of a proxy (the publication gives its groups and its name). Tests: fsm.
+- [ ] S-336 (medium, P-A, A4): `matchPattern` is exponential in the number of `*`: a pattern of the scope and one
+  request of the operator stop the apply loop of all nodes. Fix: a linear matcher. Tests: fsm (a pattern with 30 stars
+  in less than a millisecond).
+- [ ] S-337 (medium, P-A): a queued `ENROLL_K8S_PROXY` that applies after 10 minutes is rejected by the freshness rule.
+  Fix: with S-331 and S-332 the order of `iat` protects the replay; the command is accepted while its statement is not
+  older than the publication's last enrollment. Tests: fsm.
+- [ ] S-338 (medium, P-I, A6): the proxy and the operator take the manifest chain only at the enrollment: a removed node
+  stays trusted, a new CA is not known. Fix: the proxy and the operator follow the manifest chain of the network as the
+  agent does. Tests: k8sproxy, k8soperator.
+- [ ] S-339 (medium, P-A, A3): the forwarder of the proxy has no limit of connections and no idle timeout. Fix: a limit
+  of open connections for each proxy and an idle timeout. Tests: k8sproxy.
+- [ ] S-340 (medium, P-A, A3): the limit for each source address counts before the token check: a pod behind the same
+  address stops the operator and the enrollments. Fix: the source limit counts only refused calls; valid tokens have the
+  limits of the cluster and the publication. Tests: server.
+- [ ] S-341 (medium, P-ACC, A9): a refused token of a cluster makes no audit event and no metric (only an unknown key
+  ID). Fix: an audit event (with a rate limit for each cluster) and a counter for each refused token. Tests: server.
+- [ ] S-342 (medium, P-A, A9): publish and unpublish cycles keep one address of the pool for each cycle (until the
+  expiry of the certificates): `max_services` does not limit the pool. Fix: the publications of a cluster count with the
+  addresses that wait for their release; the limit refuses a new publication over two times `max_services`. Tests: fsm.
+- [ ] S-343 (medium, P-AUTHZ, A9): the approval of a waiting publication is blind: no review line shows the request, the
+  CLI does not show it, and the client submits the newest request without a comparison with the asked Service. Fix: a
+  review line for `PublishService` (the cluster, the Service, the names, the groups, the ports); `K8sServiceOp` compares
+  the request with the asked Service; the CLI shows the waiting request; the web GUI sends the hash of the shown
+  request. Tests: fsm, admin, gui, cmd/magrathea.
+- [ ] S-344 (medium, P-I, A6): the values of the Helm chart take the network ID, the fingerprint, the endpoints and the
+  pins from the node that answers; `proxyKeys` is not quoted. Fix: the values come from the identity of the agent (as
+  the proposer token); the node values must be the same; all values quoted. Tests: admin.
+- [ ] S-345 (medium, P-I, A6): `admin k8s cluster put` of a change sends back the whole cluster that one node returned
+  (also the pinned keys). Fix: `PutK8sCluster` gets the field `keep` (the fields that the state keeps); the client sends
+  only the given fields. Tests: fsm, admin.
+- [ ] S-346 (medium, P-AUTHZ, A4): for a Service without a selector, the operator puts each address of its
+  EndpointSlices into the egress of the proxy; the documented backend rule admits all proxies. Fix: the operator does
+  not publish a Service without a selector (the condition `SelectorRequired`); the documented rule names the namespace
+  of the Service. Tests: k8soperator.
+- [ ] S-347 (low, P-AUTHZ): an `enroll` identity rule can name the profile of a cluster: then each change set fails.
+  Fix: the state machine refuses the profile of a cluster in an OIDC enrollment. Tests: fsm.
+- [ ] S-348 (low, P-A): a token with an unknown key ID writes an audit event and an alert before a signature check. Fix:
+  the event and the alert have a rate limit for each cluster. Tests: server.
+- [ ] S-349 (low, P-A): the key report of the operator and `k8s_pending` have no limits. Fix: at most 16 key IDs (the
+  rule of `ParseJWKS`); at most `max_services` waiting requests for each cluster. Tests: server, fsm.
+- [ ] S-350 (low, P-A): a failed enrollment after the token check uses the token: the proxy waits for a new token. Fix:
+  the token is used only when the enrollment applies. Tests: server.
+- [ ] S-351 (low, P-C, A9): the reason of a waiting zone name tells a user of a namespace which names exist. Fix: one
+  reason for each refused name. Tests: fsm.
+- [ ] S-352 (low, P-C): the configuration of the proxy and of the operator accepts `http://` endpoints. Fix: only
+  `https://`. Tests: k8sproxy, k8soperator.
+- [ ] S-353 (low, P-I, A9): the key IDs of the key report reach the terminal and MCP raw. Fix: the CLI and MCP clean
+  each text of the node. Tests: cmd/magrathea, mcp.
+- [ ] S-354 (low, P-OPS): the chart makes the full Services Role in `default`. Fix: a Role in `default` only for the
+  EndpointSlices and only with `proxyKeys: secret`. Tests: the check of the chart.
+- [ ] S-355 (low, P-OPS): the UDP egress of a proxy goes to each address; plan 56 §10 and plan 39 say that a proxy does
+  not reach other pods. Fix: correct the plans (TCP only); a value for the CIDRs of the cluster goes into the backlog.
+- [ ] S-356 (low, P-A): the three rate limits of `K8sService` and the alert of an unknown key have no test. Fix: tests.
+  Tests: server.
+- [ ] S-357 (low, P-DOC): `doc/admin/kubernetes.md` says that the operator stops on a wrong namespace; it stays not
+  ready. Fix: correct the page.
+- [ ] S-358 (low, P-DOC): the documentation does not say that the key report is the memory of one node. Fix: correct the
+  page; name the alerts.
+- [ ] S-359 (low, P-DOC): "Install the operator" has no `minisign` check of the digest, no source of the chart, and no
+  note that the image is only for linux/amd64. Fix: correct the page.
+- [ ] S-360 (low, P-DOC): `release/README.md` step 2 does not name the chart `magrathea-k8s`; the egress of a proxy with
+  `secret`; the text of "stale". Fix: correct the texts.

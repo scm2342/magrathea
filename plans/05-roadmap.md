@@ -577,7 +577,7 @@ Not public yet, for friends and other early users, but set up as a public projec
     the chart of the edge needs `image.digest` or `image.unpinned`). 0.46 is a security release.
   - Also in 0.46: S-164 (a subordinate UID counts as its user at the agent socket), plan 53 (the record of the
     usability round of 0.40.1), the Android test of the drop-down of `connection.user_disconnect`.
-- [x] Release 0.47 (the owner, 2026-12-14, questions 473 to 476): Kubernetes Services in the overlay (plan 56,
+- [ ] Release 0.47 (the owner, 2026-12-14, questions 473 to 476): Kubernetes Services in the overlay (plan 56,
   ADR-0085 Accepted). A Service with `type: LoadBalancer` and `loadBalancerClass: magrathea.io/lb` gets a device of
   its cluster: an overlay address, a name in the zone and groups. All steps of plan 56 §14:
   - [x] (a) The state: the object `k8s_cluster`, the publications with their devices, the destination-only groups,
@@ -591,8 +591,8 @@ Not public yet, for friends and other early users, but set up as a public projec
   - [x] (e) The frontends (CLI, web GUI, TUI, MCP), the VM test `k8s-services`, `doc/admin/kubernetes.md`, plan 39
     (the attacker A11); the kind `service` in the device lists and the topology view; the object type `k8sClusters`
     of the network document (plan 43).
-  - [x] Then the full check and the status commit. No security round for 0.47 (the owner, 2026-12-14): the owner
-    starts one later.
+  - [ ] The security round SR-2026-12-15 (auto; the owner wanted it before the tag, the earlier "no round" was only
+    the budget of tokens): S-331 to S-360 in 0.47 (question 477). Then the full check and the status of the round.
 
 ## Designed, without a release (2026-12-04)
 The owner promoted IDEA-0034 to IDEA-0038 to designs (questions 317 to 328). A release decision places them later.
