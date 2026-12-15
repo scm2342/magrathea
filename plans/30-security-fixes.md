@@ -2472,8 +2472,11 @@ after the fixes); no runbook for a cluster (E-08); the backlog (E-09).
 - [x] S-348 (low, P-A): a token with an unknown key ID writes an audit event and an alert before a signature check. Fix:
   the event and the alert have a rate limit for each cluster. Tests: server. Done with S-341: the alert of an unknown
   key ID has the same limit. Tests: `TestK8sLimits`.
-- [ ] S-349 (low, P-A): the key report of the operator and `k8s_pending` have no limits. Fix: at most 16 key IDs (the
-  rule of `ParseJWKS`); at most `max_services` waiting requests for each cluster. Tests: server, fsm.
+- [x] S-349 (low, P-A): the key report of the operator and `k8s_pending` have no limits. Fix: at most 16 key IDs (the
+  rule of `ParseJWKS`); at most `max_services` waiting requests for each cluster. Tests: server, fsm. Done: `GetCluster`
+  refuses more than 16 key IDs or a key ID of more than 128 bytes; the operator sends no report for a cluster with more
+  than 16 keys; `operatorPublish` refuses a new waiting request over `max_services`. `TestK8sService`,
+  `TestS349PendingLimit`.
 - [x] S-350 (low, P-A): a failed enrollment after the token check uses the token: the proxy waits for a new token. Fix:
   the token is used only when the enrollment applies. Tests: server. Done: the node and the signer bind a used token to
   the key of the call (`UseFor`): a retry with the same token and keys passes. Tests: `TestK8sLimits`, `TestK8sService`.

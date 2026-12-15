@@ -201,6 +201,10 @@ func (k *k8sService) GetCluster(ctx context.Context, req *connect.Request[apiv1.
 		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("the query is for another network or cluster"))
 	case now.Sub(time.UnixMilli(q.GetTimeMs())).Abs() > k8sQuerySkew:
 		return nil, invalid("the time of the query is more than 5 minutes from the time of the node")
+	case len(q.GetKeyIds()) > k8stoken.MaxKeys ||
+		slices.ContainsFunc(q.GetKeyIds(), func(id string) bool { return len(id) > maxK8sKeyID }):
+		// S-349: the report stays in memory; a cluster has at most 16 keys (ParseJWKS).
+		return nil, invalid(fmt.Sprintf("at most %d key IDs of at most %d bytes", k8stoken.MaxKeys, maxK8sKeyID))
 	}
 	c, err := fsm.K8sClusterOf(ctx, s.cfg.State, sess.GetClusterId())
 	if err != nil || c == nil {
@@ -234,6 +238,9 @@ func (k *k8sService) GetCluster(ctx context.Context, req *connect.Request[apiv1.
 	}
 	return connect.NewResponse(resp), nil
 }
+
+// maxK8sKeyID is the maximum length of a key ID in the key report of an operator (S-349).
+const maxK8sKeyID = 128
 
 // k8sKeyReport compares the key IDs that the operator reported with the pinned keys and keeps the report in memory
 // (plan 56 §5.1).

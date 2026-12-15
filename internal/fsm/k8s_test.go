@@ -987,3 +987,23 @@ func TestS347OidcProfile(t *testing.T) {
 	}))), "profile of a Kubernetes cluster")
 	mustApply(t, n.applyV2(ops(n.group("later"))))
 }
+
+// TestS349PendingLimit (SR-2026-12-15): a cluster has at most max_services waiting requests; a newer request of a
+// Service that waits replaces its request.
+func TestS349PendingLimit(t *testing.T) {
+	n := newK8sNet(t)
+	k := n.cluster()
+	k.Publish, k.MaxServices = "approval", 2
+	k.Namespaces = []*raftv1.K8SNamespace{{Namespace: "tools", ShortNames: []string{"*"}}}
+	mustApply(t, n.putCluster(k))
+	op := n.newOperator(k.Id)
+	mustApply(t, n.apply(n.request(op, n.service(k.Id, "tools", "a"))))
+	mustApply(t, n.apply(n.request(op, n.service(k.Id, "tools", "b"))))
+	wantReject(t, n.apply(n.request(op, n.service(k.Id, "tools", "c"))), "waiting requests")
+	b := n.service(k.Id, "tools", "b")
+	b.Ports = append(b.Ports, &raftv1.K8SPort{Protocol: "tcp", Port: 8443})
+	mustApply(t, n.apply(n.request(op, b)))
+	if n.count(`SELECT count(*) FROM k8s_pending`) != 2 {
+		t.Error("the waiting requests")
+	}
+}

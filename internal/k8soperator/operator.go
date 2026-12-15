@@ -21,6 +21,7 @@ import (
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/ids"
 	"github.com/scm2342/magrathea/internal/k8sapi"
+	"github.com/scm2342/magrathea/internal/k8stoken"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -219,12 +220,15 @@ func (o *Operator) clusterKeyIDs(ctx context.Context) ([]string, error) {
 	}
 	var out []string
 	for _, k := range jwks.Keys {
-		if k.Kid != "" {
+		if k.Kid != "" && len(k.Kid) <= 128 && !slices.Contains(out, k.Kid) {
 			out = append(out, k.Kid)
 		}
 	}
-	if len(out) == 0 {
+	switch {
+	case len(out) == 0:
 		return nil, errors.New("no key ID")
+	case len(out) > k8stoken.MaxKeys: // S-349: the server nodes take at most 16 (Magrathea pins at most 16)
+		return nil, fmt.Errorf("the cluster has more than %d signing keys", k8stoken.MaxKeys)
 	}
 	return out, nil
 }

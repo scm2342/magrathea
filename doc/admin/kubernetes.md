@@ -308,6 +308,8 @@ The web GUI has the same functions on the page Kubernetes, the TUI in its comman
   event `k8s.token_refused`. A token with a key ID that the cluster object does not pin writes the alert
   `alert.k8s_unknown_key` (refer to [The signing keys of the cluster](#the-signing-keys-of-the-cluster)). Each server
   node writes at most 10 events of each kind in an hour for each cluster.
+- A cluster has at most `-max-services` requests that wait for an approval. The key report of the operator has at
+  most 16 key IDs; a cluster with more signing keys gets no key report.
 
 ## Limits
 

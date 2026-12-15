@@ -182,6 +182,16 @@ func TestK8sService(t *testing.T) {
 	if rep, ok := e.srv.K8sKeyReport(cluster.Id); !ok || strings.Join(rep.Unpinned, ",") != "k2" {
 		t.Errorf("the key report after a query without key IDs: %v", rep)
 	}
+	// S-349 (SR-2026-12-15): at most 16 key IDs of at most 128 bytes in a report.
+	for name, ids := range map[string][]string{"17 IDs": strings.Split(strings.Repeat("k,", 16)+"k", ","),
+		"a long ID": {strings.Repeat("k", 129)}} {
+		q3, _ := sign.SignMessage(sign.PurposeK8sQuery, &apiv1.K8SClusterQuery{Version: 1, NetworkId: e.net.NetworkID,
+			ClusterId: cluster.Id, TimeMs: time.Now().UnixMilli(), KeyIds: ids}, opKey)
+		if _, err := client.GetCluster(ctx, connect.NewRequest(&apiv1.K8SServiceGetClusterRequest{Session: session,
+			Query: q3})); connect.CodeOf(err) != connect.CodeInvalidArgument {
+			t.Errorf("a key report with %s: %v", name, err)
+		}
+	}
 	// The admin view needs the session of a user with a role (internal/admin TestK8sClusters).
 	adm := apiv1connect.NewAdminServiceClient(apiclient.New([][]byte{e.net.TLSPin}, owner.signer, e.net.NodeID), e.url)
 	if _, err := adm.ListK8SClusters(ctx, connect.NewRequest(&apiv1.ListK8SClustersRequest{})); connect.CodeOf(err) != connect.CodeUnauthenticated {

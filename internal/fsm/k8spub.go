@@ -477,6 +477,15 @@ func (c *changeSet) operatorPublish(ctx context.Context, o *raftv1.PublishServic
 	if err != nil {
 		return err
 	}
+	// S-349: at most max_services waiting requests for each cluster (a newer request of a Service replaces its own).
+	var waiting int
+	if err := c.tx.QueryRowContext(ctx, `SELECT count(*) FROM k8s_pending WHERE cluster_id = ? AND NOT (namespace = ?
+		AND service = ?)`, k.id, o.GetNamespace(), o.GetService()).Scan(&waiting); err != nil {
+		return err
+	}
+	if waiting >= k.maxServices {
+		return reject("PublishService: the cluster %s has its maximum of %d waiting requests", k.name, k.maxServices)
+	}
 	if err := c.exec(ctx, `INSERT OR REPLACE INTO k8s_pending VALUES (?, ?, ?, ?, ?, ?)`, k.id, o.GetNamespace(),
 		o.GetService(), request, reason, c.now); err != nil {
 		return err
