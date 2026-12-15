@@ -126,6 +126,15 @@
         openbsd = pkgs.callPackage ./bsd/openbsd-image.nix { };
         freebsd = pkgs.callPackage ./bsd/freebsd-image.nix { };
       };
+      # Level A (plan 57 §7): the Go tests of all packages in a VM of each system (check-bsd).
+      legacyPackages.bsdTests = pkgs.lib.genAttrs [ "openbsd" "freebsd" ] (
+        os:
+        pkgs.callPackage ./bsd/level-a.nix {
+          inherit os;
+          magrathea = config.packages.magrathea;
+          image = config.legacyPackages.bsdImages.${os};
+        }
+      );
       # Plan 51, level B (question 390): the integration test on the Mac, built through its remote builder; the
       # forced command of the test account runs it as root (nix/darwin/forced-command.sh). It builds on Linux too
       # (the check of shellcheck); it runs only on macOS.
