@@ -1,16 +1,15 @@
 # Security and privacy for users
 
-This page tells you what Magrathea protects on your device, what the admins of a network can see, and what they can
-not see.
+This page tells what Magrathea protects on your device, and what the admins of a network can see and can not see.
 
 ## The join: compare the fingerprint
 
 Before your device joins, it shows the network name, the **network fingerprint**, the server nodes (their addresses),
-and when the network has an offline root, that the root confirmed the node. Your device makes its keys only after you
-confirm, and the keys never leave the device.
+and, when the network has an offline root, that the root confirmed the node. Your device makes its keys only after you
+confirm. The keys never leave the device.
 
-- The fingerprint is the protection. Compare it with the fingerprint that your admin told you through another way (a
-  chat, a phone call, a printed page). Do not trust a fingerprint that comes in the same message as the invitation.
+- The fingerprint is the protection. Compare it with the fingerprint that your admin told you through another channel
+  (a chat, a phone call, a printed page). Do not trust a fingerprint in the same message as the invitation.
 - A false invitation can put your device into the network of an attacker. That network can then send the DNS names
   of your device to its DNS servers (`dns.mode full`), send your internet traffic through its exit node, and reach
   the services on your device that its policy permits. Thus: no fingerprint, no join.
@@ -30,16 +29,16 @@ confirm, and the keys never leave the device.
 | Internet traffic through an exit node | when you use an exit node, that host carries your internet traffic (as a VPN provider). Without an exit node, your internet traffic does not go through the network. |
 | Your paths | the server nodes see the tunnels that they carry as a relay (as in each Nebula network). Only when the admins turn the reports on, your device also reports the paths of its tunnels: which devices it talks to, directly or through a relay (no traffic, no addresses). |
 | Traffic to a site through a gateway | the gateway host carries the traffic to the networks of its route |
-| The state of your device in a debug session | only when you turn on the debug mode, or when you accepted the debug grant on the device and an admin starts a session in its limits, a user with the role `debugger` reads the state, the network data, the logs or the metrics of that device until the end (`magrathea debug status` shows who read what) |
+| The state of your device in a debug session | only when you turn on the debug mode, or when you accepted the debug grant on the device and an admin starts a session in its limits: a user with the role `debugger` reads the state, the network data, the logs or the metrics of that device until the end (`magrathea debug status` shows who read what) |
 
 ## What they can not see
 
-- The data in the tunnels between two devices. Nebula encrypts it from device to device; a server node that relays a
-  tunnel forwards encrypted packets only.
+- The data in the tunnels between two devices. Nebula encrypts it from device to device. A server node that relays a
+  tunnel forwards only encrypted packets.
 - Your passkeys: a passkey stays on your device or your security key.
 - Your password, in the state: the server nodes keep only a hash of it (Argon2id). But at each login, your device
-  sends the password through TLS to one server node (a credential node), and that node checks it. A compromised
-  credential node can thus see the password of a login. Use a passkey when you can.
+  sends the password through TLS to one server node (a credential node), which checks it. Thus a compromised
+  credential node can see the password of a login. Use a passkey when you can.
 - The keys of your device. A server node never gets them.
 - What you do on your device outside the network.
 
@@ -48,35 +47,34 @@ organization.
 
 ## What the admins of the network can change on your device
 
-The admins set the client settings of the network (refer to [Daily use](daily-use.md#settings)). With the rule
-`locked`, the agent does not take your value of a setting. Settings that
-change where your traffic goes:
+The admins set the client settings of the network ([Daily use](daily-use.md#settings)). With the rule `locked`, the
+agent does not use your value of a setting. These settings change where your traffic goes:
 
-- the exit node (`exit.selection`, `exit.mode`): the admins can select an exit node, so that your internet traffic
-  goes through that host;
-- the DNS mode (`dns.mode full`): the DNS servers of the network get all names that your device looks up;
-- the routes (`routes.additional`, `routes.forced`): more networks go into the tunnel, also a network with the
-  prefix of your local network.
+- the exit node (`exit.selection`, `exit.mode`): your internet traffic can go through an exit node that the admins
+  select;
+- the DNS mode (`dns.mode full`): refer to "DNS names" in the table above;
+- the routes (`routes.additional`, `routes.forced`): more networks go into the tunnel, also a network with the prefix
+  of your local network.
 
 A lock is not a control against you: with root rights on your device, you control the agent.
 
-`magrathea status` shows the exit node and the DNS settings in use. When you do not trust the admins of a network
-with your internet traffic, do not join it on a device that you use for other things.
+`magrathea status` shows the state of your device, its certificates, and the exit node and the DNS settings in use.
+When you do not trust the admins of a network with your internet traffic, do not join it on a device that you use for
+other things.
 
 ## What you can do
 
-- Use a passkey for your account when the admins permit it: a passkey protects you against phishing (refer to
-  [Your account](account.md)).
+- Use a passkey for your account when the admins permit it: a passkey protects you against phishing
+  ([Your account](account.md)).
 - Keep the clock of your device correct (NTP). A wrong clock can stop the renewal of the certificates.
-- On a computer with more persons: the members of the group `magrathea-users` can use the device for Magrathea (for
-  example log in as themselves). With polkit (the default of the installation), also each person who is logged in at the
-  screen of the computer (the active local session) can: read the status, log in as themselves, use the admin commands
-  with their own login, and join the computer to a network while it has none. A person who is not in the group can not
-  sign the calls of the device, set the first password of your user, connect, disconnect or forget the network without
-  the password of an admin. Ask the admin of the computer who is in the group and whether polkit is on
-  ([Devices](../admin/devices.md#who-can-join-a-host)).
-- On a Mac the rule is different: root and each administrator of the Mac (the group `admin`) can use the device for
-  Magrathea, also change its settings, connect, disconnect and forget the network, without a password dialog. The
-  user who joined the Mac can also switch and forget. Other users of the Mac can not use the device
+- On a computer with more persons, the members of the group `magrathea-users` can use the device for Magrathea (for
+  example, log in as themselves). With polkit (the default of the installation), each person who is logged in at the
+  screen of the computer (the active local session) can do this too: read the status, log in as themselves, use the
+  admin commands with their own login, and join the computer to a network while it has none. Without the password of
+  an admin, a person outside the group can not sign the calls of the device, set the first password of your user,
+  connect, disconnect or forget the network. Ask the admin of the computer who is in the group and whether polkit is
+  on ([Devices](../admin/devices.md#who-can-join-a-host)).
+- On a Mac, root and each administrator of the Mac (the group `admin`) can use the device for Magrathea, also change
+  its settings, connect, disconnect and forget the network, without a password dialog. The user who joined the Mac can
+  also connect, disconnect and forget. Other users of the Mac can not use the device
   ([macOS](../installation.md#macos)).
-- `magrathea status` shows the state of your device, its certificates, and the exit node and DNS settings in use.
