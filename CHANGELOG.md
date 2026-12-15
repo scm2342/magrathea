@@ -5,6 +5,52 @@ of the security reviews and their fixes are in [plan 30](plans/30-security-fixes
 [plan 05](plans/05-roadmap.md). There is no promise of compatibility before release 1.0. Each release migrates the
 state of the server nodes automatically; an older binary refuses a newer state.
 
+## 0.48.0
+
+OpenBSD and FreeBSD (plan 57, ADR-0086, ADR-0087, questions 479 to 483): a device, a subnet gateway or an exit node,
+and a server node, on amd64 (arm64 not tested). Update all server nodes: the gate `check/key-protection` (the key
+protection of each node in the node list) acts when all of them have 0.48.
+
+- The release has the tarballs `magrathea-<version>-openbsd-<arch>.tar.gz` and `-freebsd-` (amd64 and arm64, both
+  builds) and their SBOMs. There is no package (`pkg`, ports).
+- `magrathea install` writes an rc.d service (`magrathea service`: the agent as `_magrathea`, Nebula as root, the log
+  `/var/log/magrathea.log`); `install -hooks` turns on the local hooks; `install -server` makes a server node
+  (`magrathea service -server`: the signer as `_magrathea_signer`, the server as `_magrathea_server`, Nebula as root)
+  with the scripts `magrathea-server-init` and `magrathea-server-join`.
+- The agent socket uses the peer credentials of the systems (root and the group `wheel`). On OpenBSD the agent runs
+  with `pledge` and `unveil` (no `exec`).
+- The overlay DNS: `magrathea nebula` gives the zone to the running unbound (`unbound-control forward_add`) while the
+  agent holds the stub port (port 15353); it changes no file. No DNS mode `full`.
+- The firewall: Magrathea does not change pf (the mode `off`). `magrathea gateway rules -format pf` writes the rules for
+  an anchor; the documentation has base rules that fail closed and a hook that loads the rules.
+- No exit node in use and no kill switch on these systems (as on macOS); the review warns. The device keys and the
+  wrapping key of the signer are files (the key protection `none` and `file`; the node list warns).
+- The node list shows the key protection of each node (`credential`, `host`, `file`, `none`) with a warning for
+  `host`, `file` and `none`, also in the web GUI and MCP (`key_protection`).
+- Tests: level A (the Go tests in an OpenBSD 8.0 and a FreeBSD 15.2 VM) and level B (a device as a gateway, and a
+  server node in a cluster) with `check-bsd`, not in `check`.
+- The documentation was written again in ASD-STE100 (the README, `doc/`).
+
+Security (the round SR-2026-12-15b, findings S-361 to S-381 of plan 30, all fixed in this release):
+
+- The pf rules of an exit node block the networks of all interfaces of the host (`<magrathea_local>`); on FreeBSD
+  without a default route, `gateway rules` asks for `-nat-interface`.
+- The documented pf hook loads the rules only after a success; base rules before the anchor fail closed;
+  `magrathea nebula` stops when its device is not in the interface group `magrathea`.
+- `gateway rules` finds the routing file of a server node; the documentation of a BSD node as a gateway (not tested).
+- No backup of the folder of the signer; the procedures of a BSD server node; `signer -dir` and `-socket` have the
+  paths of each system.
+- A Linux node without a TPM reports the key protection `host` (the unit `magrathea-signer-key` writes the seal into
+  `key-protection`), with a warning.
+- The owner change of the signer folder skips hard links; the import of the keys reads only regular files and has a
+  time limit; the server scripts of FreeBSD drop the groups of root; `magrathea-server-init` stops on an empty
+  `-root-key` (also on Linux).
+- The agent of the BSDs shows the DNS status of `magrathea nebula` (a status file); the unbound keeper also removes a
+  stale forward zone; on OpenBSD the children of the service end with it.
+- `uninstall -server -purge` of the BSDs asks for the name of the network (`-yes`), and `uninstall` refuses the role
+  that the host does not have.
+- The documentation: the agent socket of the BSDs, the hooks, `resolvd` of OpenBSD.
+
 ## 0.47.0
 
 Kubernetes Services in the overlay (plan 56, ADR-0085, questions 460 to 476). A Service with `type: LoadBalancer` and

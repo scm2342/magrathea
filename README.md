@@ -45,14 +45,17 @@ to the lighthouses. Magrathea is not in the data path: the tunnels continue when
 
 ## Status
 
-- **Release 0.47.0**, for early users. There is no promise of compatibility before release 1.0. Each release migrates
+- **Release 0.48.0**, for early users. There is no promise of compatibility before release 1.0. Each release migrates
   the state of the server nodes; an older binary refuses a newer state. The changes are in the
   [changelog](CHANGELOG.md), the roadmap in [plan 05](plans/05-roadmap.md).
-- **Platforms.** Linux (all functions), Android, and macOS (a device without an exit node; the binary has no signature
-  of Apple). There is no client for Windows or iOS: a device with a plain Nebula can join as an *unmanaged* device.
+- **Platforms.** Linux (all functions), Android, macOS (a device without an exit node; the binary has no signature
+  of Apple), and OpenBSD and FreeBSD on amd64 (a device, a gateway or a server node; no exit node in use; pf by the
+  host admin; the keys are files). There is no client for Windows or iOS: a device with a plain Nebula can join as an
+  *unmanaged* device.
   The web GUI runs only on the local device; there is no management service on the internet.
 - **Tests.** Unit tests, and more than 50 NixOS VM tests with real hosts. The Kubernetes Services are tested only with
-  k3s. Real phones, real IdPs and real security keys are mostly not tested: the documentation marks these parts, and
+  k3s. OpenBSD and FreeBSD are tested in VMs, outside the automatic check. Real phones, real IdPs and real security
+  keys are mostly not tested: the documentation marks these parts, and
   [plan 14](plans/14-testing.md#tests-outside-check-release-0231-s-07) records the tests on real hardware.
 - **Security.** There is no independent audit. Security rounds by AI reviewers with a fixed standard found points, and
   the releases fixed them ([plan 30](plans/30-security-fixes.md)). An attacker with root on a server node has the key

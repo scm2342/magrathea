@@ -2625,9 +2625,10 @@ SR-2026-12-15b), question 484, and the owner (S-366 completely in 0.48). The rep
 - [x] S-378 (low, P-DOC, A2): on OpenBSD `resolvd` puts the name servers of DHCP before `nameserver 127.0.0.1`; the
   names of the zone go to the DNS of the local network. Fix: `dns.md` names `resolvd` (the DHCP option to ignore the
   DNS), not tested. Done: `dns.md` (stop `resolvd`, only `127.0.0.1`), marked as not tested.
-- [ ] S-379 (low, P-DOC): `CHANGELOG.md` and the status of `README.md` have no 0.48. Fix: the status commit of 0.48.
-- [ ] S-380 (info, P-SUPPLY): `check-bsd` is not in the release procedure. Fix: step 1 of `release/README.md`, and the
-  record of the result in plan 14.
+- [x] S-379 (low, P-DOC): `CHANGELOG.md` and the status of `README.md` have no 0.48. Fix: the status commit of 0.48.
+  Done: the section 0.48.0 of `CHANGELOG.md`, the status of `README.md` and `AGENTS.md`, the slides.
+- [x] S-380 (info, P-SUPPLY): `check-bsd` is not in the release procedure. Fix: step 1 of `release/README.md`, and the
+  record of the result in plan 14. Done: step 1 of `release/README.md` (`check-bsd` must pass, with a row in plan 14).
 - [x] S-381 (info, P-AUTHZ, A6): plan 39 does not say that the server user writes the configuration of the root Nebula
   of a BSD node, and that the signer and the server have no sandbox there; texts of ADR-0087 and plan 05. Fix: the
   texts. Done: the row of plan 39 (the controls of this round and the residual risks); ADR-0087 (the command
