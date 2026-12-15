@@ -2581,9 +2581,10 @@ SR-2026-12-15b), question 484, and the owner (S-366 completely in 0.48). The rep
   accepts `host` behind `check/key-protection` (new in 0.48); the warning of the node list; `server-nodes.md`. Tests:
   `TestSignerFilesProtection`, `TestMakeWrappingKeySeal`, `TestNodeKeyProtection` (fsm, server); the VM test
   `e2e-basic` (the seal `host`).
-- [ ] S-367 (low, P-AUTHZ, A6): `chownTree` (root, before each start of the signer) changes the owner of each entry; a
+- [x] S-367 (low, P-AUTHZ, A6): `chownTree` (root, before each start of the signer) changes the owner of each entry; a
   hard link of the signer user to a system file (no `protected_hardlinks` on the BSDs) gives it the file. Fix: skip a
-  regular file with more than one link, and each entry that is not a regular file or a folder. Tests: cmd.
+  regular file with more than one link, and each entry that is not a regular file or a folder. Tests: cmd. Done:
+  `chownTreeWith` with `linkCount`. Tests: `TestChownTreeHardLink`.
 - [x] S-368 (low, P-AUTHZ, A1): FreeBSD `chroot -u -g` without `-G` keeps the groups of root (`wheel`, `operator`) in
   `magrathea-server-init` and `-join`. Fix: `-G _magrathea_server`. Tests: cmd. Done: `asServerUser`. Tests: `TestRCServer`.
 - [x] S-369 (low, P-A, A6): the import before each start of the signer has no timeout, and `Import` reads a FIFO of the

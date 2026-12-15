@@ -162,8 +162,15 @@ func chownTree(dir, name string) error {
 	if err != nil {
 		return err
 	}
-	// Inside an os.Root (S-21, release 0.26): root changes the owner, and the owner of the tree before can swap a
-	// directory for a symbolic link during the walk; the root keeps each path inside dir.
+	return chownTreeWith(dir, func(r *os.Root, p string) error { return r.Lchown(p, uid, gid) })
+}
+
+// chownTreeWith changes the owner of each folder and each regular file with one link in dir (lchown). Inside an
+// os.Root (S-21, release 0.26): root changes the owner, and the owner of the tree before can swap a directory for a
+// symbolic link during the walk; the root keeps each path inside dir. S-367: not a hard link (a file with more than one
+// link: the owner of the tree can link a file of the system into it; OpenBSD and FreeBSD have no protected_hardlinks),
+// and no other type (FIFO, device, symbolic link).
+func chownTreeWith(dir string, lchown func(r *os.Root, p string) error) error {
 	r, err := os.OpenRoot(dir)
 	if err != nil {
 		return err
@@ -173,7 +180,14 @@ func chownTree(dir, name string) error {
 		if err != nil {
 			return err
 		}
-		return r.Lchown(p, uid, gid)
+		fi, err := r.Lstat(p)
+		if err != nil {
+			return err
+		}
+		if !fi.IsDir() && (!fi.Mode().IsRegular() || linkCount(fi) > 1) {
+			return nil
+		}
+		return lchown(r, p)
 	})
 }
 
