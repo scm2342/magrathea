@@ -190,7 +190,8 @@ spec:
 - `magrathea.io/zone-name: git` asks for `git.<zone>`. A name in `-zone-name` of the cluster applies at once; each other
   name waits for an admin. `magrathea admin k8s service show prod tools/gitlab` shows the waiting request and its
   hash; `magrathea admin k8s service approve -request <hash> prod tools/gitlab` approves exactly this request.
-- A name that another device, node, admin record or Service has is refused (`NameConflict`).
+- A name that another device, node, admin record or Service has is refused (`NameConflict`). The message does not
+  tell what has the name. A name directly in the zone that waits for an approval is checked at the approval.
 - A device sees the name of a Service only when the policy lets it reach the Service. The names come from the
   replicated state: they resolve also when the cluster is not available.
 

@@ -2480,8 +2480,10 @@ after the fixes); no runbook for a cluster (E-08); the backlog (E-09).
 - [x] S-350 (low, P-A): a failed enrollment after the token check uses the token: the proxy waits for a new token. Fix:
   the token is used only when the enrollment applies. Tests: server. Done: the node and the signer bind a used token to
   the key of the call (`UseFor`): a retry with the same token and keys passes. Tests: `TestK8sLimits`, `TestK8sService`.
-- [ ] S-351 (low, P-C, A9): the reason of a waiting zone name tells a user of a namespace which names exist. Fix: one
-  reason for each refused name. Tests: fsm.
+- [x] S-351 (low, P-C, A9): the reason of a waiting zone name tells a user of a namespace which names exist. Fix: one
+  reason for each refused name. Tests: fsm. Done: a refused name has the reason "NameConflict: the name … is not free"
+  (not what has it); a name directly in the zone that waits for an approval is checked only at the approval.
+  `TestK8sPublish`.
 - [ ] S-352 (low, P-C): the configuration of the proxy and of the operator accepts `http://` endpoints. Fix: only
   `https://`. Tests: k8sproxy, k8soperator.
 - [ ] S-353 (low, P-I, A9): the key IDs of the key report reach the terminal and MCP raw. Fix: the CLI and MCP clean

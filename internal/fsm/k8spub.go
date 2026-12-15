@@ -307,13 +307,13 @@ func (c *changeSet) k8sNames(ctx context.Context, k *k8sScope, scope k8sNSScope,
 		names = append(names, k8sName{name: z, kind: "zone", approved: approved || before})
 	}
 	for _, n := range names {
-		var other string
-		err := c.tx.QueryRowContext(ctx, `SELECT p.namespace || '/' || p.service FROM k8s_names n
-			JOIN k8s_publications p ON p.id = n.publication_id WHERE n.network_id = ? AND n.name = ?
-			AND n.publication_id <> ?`, c.net.id, n.name, o.GetId()).Scan(&other)
+		var one int
+		err := c.tx.QueryRowContext(ctx, `SELECT 1 FROM k8s_names WHERE network_id = ? AND name = ? AND
+			publication_id <> ?`, c.net.id, n.name, o.GetId()).Scan(&one)
 		switch {
 		case err == nil:
-			return nil, reject("PublishService: %s: the name %s is the name of the Service %s", condNameConflict, n.name, other)
+			// S-351: one reason for each refused name; it does not tell what has the name.
+			return nil, reject("PublishService: %s: the name %s is not free", condNameConflict, n.name)
 		case !errors.Is(err, sql.ErrNoRows):
 			return nil, err
 		}
@@ -334,7 +334,8 @@ func k8sZoneNameFree(ctx context.Context, q querier, networkID, name string) err
 		err := q.QueryRowContext(ctx, x.query, networkID, name).Scan(&one)
 		switch {
 		case err == nil:
-			return reject("PublishService: %s: the name %s is the name of %s", condNameConflict, name, x.what)
+			// S-351: the reason does not tell what has the name (x.what is for the reader of the code).
+			return reject("PublishService: %s: the name %s is not free", condNameConflict, name)
 		case !errors.Is(err, sql.ErrNoRows):
 			return err
 		}
@@ -463,7 +464,14 @@ func (c *changeSet) operatorPublish(ctx context.Context, o *raftv1.PublishServic
 	if err := c.exec(ctx, `SAVEPOINT k8s_pending_check`); err != nil {
 		return err
 	}
-	checkErr := c.publishService(ctx, o, true)
+	check := o
+	if reason == condNamePending {
+		// S-351: a waiting name outside zone_names is checked at the approval; a refusal now would tell the operator
+		// which names exist.
+		check = proto.Clone(o).(*raftv1.PublishService)
+		check.ZoneName = ""
+	}
+	checkErr := c.publishService(ctx, check, true)
 	if err := c.exec(ctx, `ROLLBACK TO k8s_pending_check`); err != nil {
 		return err
 	}

@@ -225,7 +225,7 @@ func (m *fakeMagrathea) Publish(_ context.Context, p *raftv1.PublishService) err
 	}
 	if p.GetService() == "clash" {
 		return connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf(
-			"PublishService: NameConflict: the name clash.%s.prod is the name of a device", p.GetNamespace()))
+			"PublishService: NameConflict: the name clash.%s.prod is not free", p.GetNamespace()))
 	}
 	key := p.GetNamespace() + "/" + p.GetService()
 	applied := proto.CloneOf(p)

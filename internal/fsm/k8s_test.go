@@ -371,8 +371,9 @@ func TestK8sPublish(t *testing.T) {
 		"NameNotPermitted":                   func(p *raftv1.PublishService) { p.ShortName = "wiki" },
 		"NameConflict: the name gitlab.prod": func(p *raftv1.PublishService) { p.ShortName = "gitlab" },
 		"NameConflict: the name gitlab-prod": func(p *raftv1.PublishService) { p.ZoneName = "gitlab-prod" },
-		"is the name of a device":            func(p *raftv1.PublishService) { p.ZoneName = "owner-laptop" },
-		"has the publication":                func(p *raftv1.PublishService) { p.Service = "gitlab" },
+		// S-351 (SR-2026-12-15): one reason for each refused name; it does not tell what has the name.
+		"NameConflict: the name owner-laptop is not free": func(p *raftv1.PublishService) { p.ZoneName = "owner-laptop" },
+		"has the publication":                             func(p *raftv1.PublishService) { p.Service = "gitlab" },
 		"ports must be sorted": func(p *raftv1.PublishService) {
 			p.Ports = append(p.Ports, &raftv1.K8SPort{Protocol: "tcp", Port: 80})
 		},
@@ -383,6 +384,16 @@ func TestK8sPublish(t *testing.T) {
 		edit(p)
 		wantReject(t, n.apply(n.request(op, p)), want)
 	}
+	// S-351: a waiting name outside zone_names waits also when it is not free (the approval checks it): the
+	// operator does not learn which names exist.
+	taken := n.service(k.Id, "tools", "wiki")
+	taken.ZoneName = "alice"
+	mustApply(t, n.apply(n.request(op, taken)))
+	if n.count(`SELECT count(*) FROM k8s_pending WHERE service = 'wiki' AND reason = 'NamePending'`) != 1 {
+		t.Error("a taken name outside zone_names does not wait")
+	}
+	wantReject(t, n.applyV2(ops(taken)), "NameConflict: the name alice is not free")
+	mustApply(t, n.apply(n.request(op, &raftv1.UnpublishService{PublicationId: taken.Id})))
 	// A name of a Service directly in the zone is reserved.
 	wantReject(t, n.applyV2(ops(n.dnsRecord("gitlab-prod", "A", "10.0.0.3"))), "name of a Kubernetes Service")
 	// A user can not publish without a request of the operator.
