@@ -235,16 +235,3 @@ func consoleUID() int {
 	}
 	return int(st.Uid)
 }
-
-// ownedByRoot reports whether the file belongs to root.
-func ownedByRoot(fi os.FileInfo) bool {
-	st, ok := fi.Sys().(*syscall.Stat_t)
-	return ok && st.Uid == 0
-}
-
-// removeFile removes a file of the installation and says it.
-func removeFile(stdout io.Writer, name string) {
-	if err := os.Remove(name); err == nil {
-		fmt.Fprintln(stdout, "removed "+name)
-	}
-}

@@ -74,11 +74,15 @@ A desktop of OpenBSD or FreeBSD is not a target of this plan. The tray of D-Bus 
   device is connected, and the hook service as root when the installation turned it on. Nebula runs as root: a TUN
   device and the routes need it, and the systems have no capability as `CAP_NET_ADMIN` (the same conflict of
   ADR-0002 as on macOS, decided by the platform). OpenBSD: `/etc/rc.d/magrathea` with `rc.subr`, `rcctl enable`;
-  FreeBSD: `/usr/local/etc/rc.d/magrathea` with `daemon(8)`, `sysrc magrathea_enable=YES`.
+  FreeBSD: `/usr/local/etc/rc.d/magrathea` with `daemon(8)`, `sysrc magrathea_enable=YES`. On FreeBSD, `daemon -r`
+  starts the service again after a crash, and `-f` closes the output of the caller (without it, `service magrathea
+  restart` waits). OpenBSD has no restart of a crashed rc.d service; the service restarts the agent and Nebula.
 - **The installation**: `magrathea install [-hooks[=false]]` as root copies the binary to `/usr/local/sbin`, makes
-  the user and the group `_magrathea` (OpenBSD `useradd`, FreeBSD `pw`), writes the rc.d script and starts it. An
-  update is `magrathea install` again. `magrathea uninstall [-purge]` removes it. The log goes to
-  `/var/log/magrathea.log`, with its rotation in `newsyslog.conf` (both systems have `newsyslog`).
+  the user and the group `_magrathea` (OpenBSD `groupadd`/`useradd`, FreeBSD `pw`, with the first free ID from 300 to
+  499), writes the rc.d script, enables it and starts it. An update is `magrathea install` again; without `-hooks`, the
+  choice of the installed script stays. `magrathea uninstall [-purge]` removes it. The service writes
+  `/var/log/magrathea.log` and rotates it itself (1000 KB, 5 old files), as on macOS (S-182): no `newsyslog` entry.
+  The early output (before the log is open) goes to syslog.
 - **The agent socket**: root, the members of the group `wheel`, and the user who joined. The peer credentials:
   OpenBSD `getsockopt(SO_PEERCRED)` with `struct sockpeercred` (uid and pid); FreeBSD `LOCAL_PEERCRED` with
   `struct xucred` (uid; the pid from FreeBSD 13). No polkit.

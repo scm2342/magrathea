@@ -1,4 +1,4 @@
-//go:build !darwin
+//go:build !darwin && !openbsd && !freebsd
 
 package main
 
@@ -591,12 +591,6 @@ func uninstallMain(fs *flag.FlagSet, x cmdIO) func() int {
 			}
 		}
 		return 0
-	}
-}
-
-func removeFile(stdout io.Writer, name string) {
-	if err := os.Remove(name); err == nil {
-		fmt.Fprintf(stdout, "removed %s\n", name)
 	}
 }
 
