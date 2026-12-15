@@ -106,7 +106,9 @@ them.
 
 `magrathea admin k8s cluster show prod` prints the cluster, the key report and the values of the Helm chart: the
 network ID, the fingerprint, the endpoints and the TLS pins of the server nodes, the ID of the cluster, and the
-audience. Put them into a values file, and install the chart into the proxy namespace:
+audience. The network values come from the agent of your device (it checked the manifest chain), not from the server
+node that answers; a server node of another network is refused. The web GUI in the Android app does not show them.
+Put the values into a values file, and install the chart into the proxy namespace:
 
 ```sh
 magrathea admin k8s cluster show prod     # copy the values at the end into values.yaml

@@ -2448,9 +2448,12 @@ after the fixes); no runbook for a cluster (E-08); the backlog (E-09).
   request; `admin k8s service show` prints the waiting request with its hash, and `approve` needs `-request <hash>`; the
   web GUI shows the hash and sends it. MCP does not approve. Tests: `TestK8sPublish`, `TestS343Approval`,
   `TestKubernetesPage`, `TestS343ApproveShowsRequest`.
-- [ ] S-344 (medium, P-I, A6): the values of the Helm chart take the network ID, the fingerprint, the endpoints and the
+- [x] S-344 (medium, P-I, A6): the values of the Helm chart take the network ID, the fingerprint, the endpoints and the
   pins from the node that answers; `proxyKeys` is not quoted. Fix: the values come from the identity of the agent (as
-  the proposer token); the node values must be the same; all values quoted. Tests: admin.
+  the proposer token); the node values must be the same; all values quoted. Tests: admin. Done: `admin.K8sClusters`
+  replaces the fingerprint, the underlay endpoints and the pins with the identity of the agent (`GetIdentity`); a node
+  with another network ID or fingerprint is refused; without the agent socket (the web GUI of the Android app) the
+  values have no network part and a comment; `proxyKeys` is quoted. `TestS344ChartNetwork`.
 - [ ] S-345 (medium, P-I, A6): `admin k8s cluster put` of a change sends back the whole cluster that one node returned
   (also the pinned keys). Fix: `PutK8sCluster` gets the field `keep` (the fields that the state keeps); the client sends
   only the given fields. Tests: fsm, admin.

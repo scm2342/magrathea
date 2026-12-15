@@ -1,6 +1,7 @@
 package admin
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -12,6 +13,8 @@ import (
 	"connectrpc.com/connect"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	"github.com/scm2342/magrathea/gen/magrathea/api/v1/apiv1connect"
+	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
+	"github.com/scm2342/magrathea/gen/magrathea/local/v1/localv1connect"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/ids"
 	"github.com/scm2342/magrathea/internal/netdoc"
@@ -29,7 +32,45 @@ func (c *Client) K8sClusters(ctx context.Context) (*apiv1.ListK8SClustersRespons
 	}); err != nil {
 		return nil, err
 	}
+	if err := c.k8sNetwork(ctx, resp.Msg); err != nil {
+		return nil, err
+	}
 	return resp.Msg, nil
+}
+
+// k8sNetwork replaces the network part of the values of the chart with the identity of the agent of this device
+// (S-344): the agent checked the manifest chain of the fingerprint, the answering node did not prove it. The node must
+// name the same network and fingerprint. Without the agent socket (the web GUI in the Android app): no network values.
+func (c *Client) k8sNetwork(ctx context.Context, l *apiv1.ListK8SClustersResponse) error {
+	lc, ok := c.dev.(interface {
+		Local() localv1connect.LocalAgentServiceClient
+	})
+	if !ok {
+		l.Fingerprint, l.Endpoints, l.Pins = nil, nil, nil
+		return nil
+	}
+	r, err := lc.Local().GetIdentity(ctx, connect.NewRequest(&localv1.GetIdentityRequest{}))
+	if err != nil {
+		return err
+	}
+	id := r.Msg
+	if len(id.GetNetworkFingerprint()) != 32 || !bytes.Equal(id.GetNetworkFingerprint(), l.GetFingerprint()) ||
+		id.GetNetworkId() != l.GetNetworkId() {
+		return fmt.Errorf("admin: the server node answers for another network (%s) than the agent of this device (%s)",
+			l.GetNetworkId(), id.GetNetworkId())
+	}
+	l.Endpoints, l.Pins = nil, nil
+	for _, t := range id.GetTargets() {
+		if !t.GetOverlay() && !slices.Contains(l.Endpoints, t.GetBase()) {
+			l.Endpoints = append(l.Endpoints, t.GetBase())
+		}
+		for _, p := range t.GetPins() {
+			if !slices.ContainsFunc(l.Pins, func(x []byte) bool { return bytes.Equal(x, p) }) {
+				l.Pins = append(l.Pins, p)
+			}
+		}
+	}
+	return nil
 }
 
 // K8sCluster finds a cluster by its name (nil: none).
@@ -265,6 +306,10 @@ func (c *Client) K8sServiceOp(ctx context.Context, cluster, service string, appr
 func K8sChartValues(k *apiv1.K8SClusterInfo, l *apiv1.ListK8SClustersResponse) string {
 	var b strings.Builder
 	q := func(s string) string { return fmt.Sprintf("%q", s) }
+	if len(l.GetFingerprint()) == 0 {
+		b.WriteString("# The network values need the agent of this device: magrathea admin k8s cluster show on a Linux or\n" +
+			"# macOS device of the network.\n")
+	}
 	fmt.Fprintf(&b, "magrathea:\n  network:\n    id: %s\n    fingerprint: %s\n    endpoints:\n", q(l.GetNetworkId()),
 		q(hex.EncodeToString(l.GetFingerprint())))
 	for _, e := range l.GetEndpoints() {
@@ -279,6 +324,6 @@ func K8sChartValues(k *apiv1.K8SClusterInfo, l *apiv1.ListK8SClustersResponse) s
 	if ns, sa, _ := strings.Cut(c.GetOperator(), "/"); ns == c.GetProxyNamespace() {
 		fmt.Fprintf(&b, "serviceAccount:\n  name: %s\n", q(sa))
 	}
-	fmt.Fprintf(&b, "proxyKeys: %s\n", c.GetProxyKeys())
+	fmt.Fprintf(&b, "proxyKeys: %s\n", q(c.GetProxyKeys()))
 	return b.String()
 }

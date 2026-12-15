@@ -1,6 +1,7 @@
 package admin
 
 import (
+	"bytes"
 	"context"
 	"crypto/ecdsa"
 	"crypto/elliptic"
@@ -11,7 +12,10 @@ import (
 	"testing"
 	"time"
 
+	"connectrpc.com/connect"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
+	"github.com/scm2342/magrathea/gen/magrathea/local/v1/localv1connect"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/ids"
 	"google.golang.org/protobuf/proto"
@@ -91,10 +95,10 @@ func TestK8sClusters(t *testing.T) {
 		t.Fatalf("K8sCluster: %v %v", c, err)
 	}
 	if c.GetProfile() != "k8s-prod" || c.GetCluster().GetId() != cid || len(c.GetPublications()) != 0 || c.GetReportMs() != 0 ||
-		len(l.GetFingerprint()) != 32 || len(l.GetPins()) == 0 || len(l.GetEndpoints()) == 0 {
+		len(l.GetFingerprint()) != 0 || len(l.GetPins()) != 0 || len(l.GetEndpoints()) != 0 { // S-344: no agent socket
 		t.Errorf("the cluster %v, the list %v", c, l)
 	}
-	if v := K8sChartValues(c, l); !strings.Contains(v, "cluster: \""+cid+"\"") || !strings.Contains(v, "serviceAccount:\n  name: \"magrathea-operator\"") {
+	if v := K8sChartValues(c, l); !strings.Contains(v, "cluster: \""+cid+"\"") || !strings.Contains(v, "need the agent") || !strings.Contains(v, "serviceAccount:\n  name: \"magrathea-operator\"") {
 		t.Errorf("K8sChartValues:\n%s", v)
 	}
 	rm, err := alice.K8sClusterRemoveOp(ctx, "prod")
@@ -167,5 +171,55 @@ func TestS343Approval(t *testing.T) {
 	}
 	if _, err := k8sApproval(k, "tools", "other", ""); err == nil {
 		t.Error("a Service without a request")
+	}
+}
+
+// identityDev is a device whose agent has the identity id.
+type identityDev struct {
+	Device
+	id *localv1.GetIdentityResponse
+}
+
+func (d identityDev) Local() localv1connect.LocalAgentServiceClient { return identityLocal{id: d.id} }
+
+type identityLocal struct {
+	localv1connect.LocalAgentServiceClient
+	id *localv1.GetIdentityResponse
+}
+
+func (l identityLocal) GetIdentity(context.Context, *connect.Request[localv1.GetIdentityRequest]) (*connect.Response[localv1.GetIdentityResponse], error) {
+	return connect.NewResponse(l.id), nil
+}
+
+// TestS344ChartNetwork (SR-2026-12-15): the network values of the chart come from the agent of this device (it checked
+// the manifest chain), not from the answering node; a node of another network is refused; all values are quoted.
+func TestS344ChartNetwork(t *testing.T) {
+	fp := bytes.Repeat([]byte{1}, 32)
+	c := &Client{dev: identityDev{id: &localv1.GetIdentityResponse{NetworkId: "net_1", NetworkFingerprint: fp,
+		Targets: []*localv1.Target{{Base: "https://n1.example:4243", NodeId: "n1", Pins: [][]byte{{0xaa}}},
+			{Base: "https://10.87.0.1:4243", NodeId: "n1", Pins: [][]byte{{0xaa}}, Overlay: true},
+			{Base: "https://n2.example:4243", NodeId: "n2", Pins: [][]byte{{0xbb}}}}}}}
+	l := &apiv1.ListK8SClustersResponse{NetworkId: "net_1", Fingerprint: fp, Endpoints: []string{"https://evil:4243"},
+		Pins: [][]byte{{0xee}}}
+	if err := c.k8sNetwork(context.Background(), l); err != nil {
+		t.Fatal(err)
+	}
+	k := &apiv1.K8SClusterInfo{Cluster: &raftv1.PutK8SCluster{Id: "k8c_1", Audience: "magrathea:net_1",
+		ProxyKeys: "memory\ninjected: true"}}
+	v := K8sChartValues(k, l)
+	for _, want := range []string{`- "https://n1.example:4243"`, `- "https://n2.example:4243"`, `- "aa"`, `- "bb"`,
+		`proxyKeys: "memory\ninjected: true"`} {
+		if !strings.Contains(v, want) {
+			t.Errorf("the values have no %s:\n%s", want, v)
+		}
+	}
+	if strings.Contains(v, "evil") || strings.Contains(v, `"ee"`) || strings.Contains(v, "10.87.0.1") {
+		t.Errorf("the values of the node or an overlay address:\n%s", v)
+	}
+	for _, bad := range []*apiv1.ListK8SClustersResponse{{NetworkId: "net_1", Fingerprint: bytes.Repeat([]byte{2}, 32)},
+		{NetworkId: "net_2", Fingerprint: fp}} {
+		if err := c.k8sNetwork(context.Background(), bad); err == nil || !strings.Contains(err.Error(), "another network") {
+			t.Errorf("a node of another network %v: %v", bad, err)
+		}
 	}
 }
