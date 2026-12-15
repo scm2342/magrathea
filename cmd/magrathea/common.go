@@ -90,8 +90,15 @@ func frontendSocket(flagValue string) string {
 	if s := upSocket(clientDefaultDir()); s != "" {
 		return s
 	}
-	return defaultSocket
+	return clientSocket
 }
+
+// clientSocket and clientAgentDir are the agent of the host for the frontends (defaultSocket, defaultAgentDir).
+// TestMain sets them to paths that do not exist: a test never uses the agent of the host that runs it.
+var (
+	clientSocket   = defaultSocket
+	clientAgentDir = defaultAgentDir
+)
 
 // openBrowser opens the link in the browser of the user. The link (with the secret) is not in the arguments of a
 // process, where other local users can read it (F41 of the security review): the browser opens a file of mode 0600

@@ -29,7 +29,17 @@ import (
 func TestMain(m *testing.M) {
 	// The overlay addresses do not exist in these tests: fail fast to the underlay endpoint.
 	apiclient.DialTimeout = 200 * time.Millisecond
-	os.Exit(m.Run())
+	// No test uses the agent of the host that runs it (the systemd agent, or magrathea up of the user): the
+	// result must not depend on the host, and a test must not change a real agent.
+	tmp, err := os.MkdirTemp("", "magrathea-cmd-test")
+	if err != nil {
+		panic(err)
+	}
+	clientSocket, clientAgentDir = filepath.Join(tmp, "no-agent.sock"), filepath.Join(tmp, "no-agent")
+	os.Setenv("HOME", filepath.Join(tmp, "home"))
+	code := m.Run()
+	os.RemoveAll(tmp)
+	os.Exit(code)
 }
 
 // cli runs the binary in this process and returns stdout; it fails the test on a non-zero exit code.

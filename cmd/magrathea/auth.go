@@ -49,7 +49,7 @@ func openClient(dir, socket string) (*admin.Client, error) {
 		dev = &admin.Direct{Agent: a, OSUser: osUserName()}
 	} else {
 		if socket == "" {
-			socket = defaultSocket
+			socket = clientSocket
 		}
 		s, err := admin.DialSocket(ctx, socket)
 		if err != nil {

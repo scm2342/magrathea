@@ -49,7 +49,7 @@ func clientDefaultDir() string {
 	if home != "" {
 		up = filepath.Join(home, upStateDir)
 	}
-	return clientDirFor(defaultAgentDir, defaultSocket, up)
+	return clientDirFor(clientAgentDir, clientSocket, up)
 }
 
 // clientDirFor decides the state directory of the client commands: a running `magrathea up` of this user first (as
