@@ -226,10 +226,10 @@ func k8sServiceAdmin(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x 
 			if len(args) != 2 {
 				return errUsage
 			}
-			if verb == "approve" && *request == "" {
-				// S-343: no approval without a look at the request.
-				return fmt.Errorf("approve needs -request <hash>: check the waiting request with magrathea admin k8s "+
-					"service show %s %s", args[0], args[1])
+			if verb == "approve" {
+				if err := k8sApproveRequest(*request, args); err != nil {
+					return err
+				}
 			}
 			k, _, err := c.K8sCluster(ctx, args[0])
 			if err != nil {
@@ -285,6 +285,15 @@ func k8sReasonText(r string) string {
 		return "the name directly in the zone needs an approval"
 	}
 	return "the publication needs an approval"
+}
+
+// k8sApproveRequest refuses an approval without the hash of the checked request (S-343).
+func k8sApproveRequest(request string, args []string) error {
+	if request == "" {
+		return fmt.Errorf("approve needs -request <hash>: check the waiting request with magrathea admin k8s service "+
+			"show %s", strings.Join(args, " "))
+	}
+	return nil
 }
 
 // k8sPendingText is the waiting request of a Service in admin k8s service show, with its hash and the command of the

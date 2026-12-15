@@ -26,8 +26,13 @@ func TestS343ApproveShowsRequest(t *testing.T) {
 			t.Errorf("show has no %q:\n%s", want, b.String())
 		}
 	}
-	if e := cliFails(t, "admin", "k8s", "service", "approve", "prod", "tools/wiki"); !strings.Contains(e, "needs -request") {
-		t.Errorf("approve without -request: %s", e)
+	// Not through the CLI: admin opens the agent socket before the flags of the command (the test must not need an
+	// agent on the host).
+	if err := k8sApproveRequest("", []string{"prod", "tools/wiki"}); err == nil || !strings.Contains(err.Error(), "needs -request") {
+		t.Errorf("approve without -request: %v", err)
+	}
+	if err := k8sApproveRequest(h, []string{"prod", "tools/wiki"}); err != nil {
+		t.Errorf("approve with -request: %v", err)
 	}
 }
 
