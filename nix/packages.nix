@@ -124,6 +124,7 @@
       # Plan 57 §7, ADR-0087: the test images of OpenBSD and FreeBSD (KVM; not in check until the levels are stable).
       legacyPackages.bsdImages = {
         openbsd = pkgs.callPackage ./bsd/openbsd-image.nix { };
+        freebsd = pkgs.callPackage ./bsd/freebsd-image.nix { };
       };
       # Plan 51, level B (question 390): the integration test on the Mac, built through its remote builder; the
       # forced command of the test account runs it as root (nix/darwin/forced-command.sh). It builds on Linux too
