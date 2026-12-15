@@ -1,5 +1,6 @@
 # The release build of Phase 1 step 9i (plans/09, questions 71 and 73): static Linux tarballs for all targets of
-# stage 1, the macOS tarballs for amd64 and arm64 (plan 51; the Homebrew tap installs them), the Linux packages
+# stage 1, the macOS tarballs for amd64 and arm64 (plan 51; the Homebrew tap installs them), the tarballs of OpenBSD
+# and FreeBSD for amd64 and arm64 (plan 57), the Linux packages
 # (plan 42 step e: deb and rpm of both builds, apk of the minimal build) and SHA256SUMS.
 # `release sign` (devshell, release/README.md) signs them with minisign; there is no upload yet.
 {
@@ -63,6 +64,27 @@ let
   buildDarwinAgent = buildFor "darwin" baseAgent "magrathea-agent";
   nameDarwin = t: "magrathea-${version}-darwin-${t.name}";
   nameDarwinAgent = t: "magrathea-agent-${version}-darwin-${t.name}";
+  # Plan 57 (release 0.48): OpenBSD and FreeBSD, both builds, amd64 and arm64 (the targets of the SQLite of the server
+  # node); no files of systemd (magrathea install writes the rc.d scripts).
+  bsdSystems = [ "openbsd" "freebsd" ];
+  bsdTargets = darwinTargets;
+  nameOS = os: t: "magrathea-${version}-${os}-${t.name}";
+  nameOSAgent = os: t: "magrathea-agent-${version}-${os}-${t.name}";
+  bsdTarballs = lib.concatMapStrings (
+    os:
+    lib.concatMapStrings (
+      t:
+      tarballWith false (nameOS os t) (buildFor os base "magrathea" t)
+      + tarballWith false (nameOSAgent os t) (buildFor os baseAgent "magrathea-agent" t)
+    ) bsdTargets
+  ) bsdSystems;
+  # The SBOMs of the BSDs: their binaries have other files and modules than Linux (as S-183 for macOS).
+  bsdSBOMs = lib.concatMapStrings (
+    os:
+    sbomTo "magrathea" "magrathea-${version}-${os}.cdx.json" "work/${nameOS os (builtins.head bsdTargets)}/magrathea"
+    + sbomTo "magrathea-agent" "magrathea-agent-${version}-${os}.cdx.json"
+      "work/${nameOSAgent os (builtins.head bsdTargets)}/magrathea"
+  ) bsdSystems;
   # Plan 42 §2.1: the packages for these targets; nfpm names the architecture of each format.
   packageArch = {
     amd64 = "amd64";
@@ -161,6 +183,7 @@ runCommand "magrathea-release-${version}" {
   ${lib.concatMapStrings (
     t: tarballWith false (nameDarwin t) (buildDarwin t) + tarballWith false (nameDarwinAgent t) (buildDarwinAgent t)
   ) darwinTargets}
+  ${bsdTarballs}
   # The amd64 binaries report the release version; the minimal build names itself.
   v=$(work/${name (builtins.head targets)}/magrathea version)
   echo "$v"
@@ -175,6 +198,7 @@ runCommand "magrathea-release-${version}" {
   ${sbomTo "magrathea" "magrathea-${version}-darwin.cdx.json" "work/${nameDarwin (builtins.head darwinTargets)}/magrathea"}
   ${sbomTo "magrathea-agent" "magrathea-agent-${version}-darwin.cdx.json"
     "work/${nameDarwinAgent (builtins.head darwinTargets)}/magrathea"}
+  ${bsdSBOMs}
   ${lib.concatMapStrings (p: "cp ${p}/* $out/
 ") linuxPackages}
   chmod 0644 $out/*.deb $out/*.rpm $out/*.apk

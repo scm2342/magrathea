@@ -674,6 +674,13 @@
             grep -q '"github.com/ebitengine/purego"' d/magrathea-*-darwin.cdx.json || { echo "no purego in the macOS SBOM"; exit 1; }
             rm d/magrathea-agent-*-darwin.cdx.json
             if ${tool}/bin/release check-dist d ${pkgs.lib.fileContents ../VERSION} 2>/dev/null; then echo "accepted no macOS SBOM"; exit 1; fi
+            # Plan 57: the tarballs and the SBOMs of OpenBSD and FreeBSD.
+            rm -r d && cp -r ${config.packages.release} d && chmod -R u+w d
+            rm d/magrathea-[0-9]*-openbsd-arm64.tar.gz
+            if ${tool}/bin/release check-dist d ${pkgs.lib.fileContents ../VERSION} 2>/dev/null; then echo "accepted no OpenBSD tarball"; exit 1; fi
+            rm -r d && cp -r ${config.packages.release} d && chmod -R u+w d
+            rm d/magrathea-agent-*-freebsd.cdx.json
+            if ${tool}/bin/release check-dist d ${pkgs.lib.fileContents ../VERSION} 2>/dev/null; then echo "accepted no FreeBSD SBOM"; exit 1; fi
             rm -r d && cp -r ${config.packages.release} d && chmod -R u+w d
             sed -i '/[.]rpm$/d' d/SHA256SUMS
             if ${tool}/bin/release check-dist d ${pkgs.lib.fileContents ../VERSION} 2>/dev/null; then echo "accepted no checksum"; exit 1; fi

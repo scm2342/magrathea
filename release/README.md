@@ -95,10 +95,10 @@ When a secret key is lost, or another person can have it (a lost medium, a stole
      The tool stops when a package is missing or has no line in `SHA256SUMS` (the check `release-tool-rules`).
    - The release also has the tarballs of macOS (`magrathea-<VERSION>-darwin-<arch>.tar.gz` and
      `magrathea-agent-<VERSION>-darwin-<arch>.tar.gz`, arm64 and amd64; plan 51) and their SBOMs
-     (`magrathea-<VERSION>-darwin.cdx.json`, `magrathea-agent-<VERSION>-darwin.cdx.json`; S-183); the tool stops when
-     one is missing.
+     (`magrathea-<VERSION>-darwin.cdx.json`, `magrathea-agent-<VERSION>-darwin.cdx.json`; S-183), and the same for
+     OpenBSD and FreeBSD (`openbsd` and `freebsd` instead of `darwin`; plan 57); the tool stops when one is missing.
    - The result is in `dist/<tag>/`: the tarballs, the packages, the SBOMs (`magrathea-<VERSION>.cdx.json`,
-     `magrathea-agent-<VERSION>.cdx.json`, and the two of macOS), the images and the digests of their OCI layouts
+     `magrathea-agent-<VERSION>.cdx.json`, and the two of macOS, OpenBSD and FreeBSD each), the images and the digests of their OCI layouts
      for ghcr.io (`magrathea-edge-image-<VERSION>.digest`, question 455; `magrathea-k8s-image-<VERSION>.digest`),
      `magrathea-<VERSION>.apk`, `SHA256SUMS`, and a `.minisig` for each file.
    - It also writes the Homebrew formula of step 6 to `dist/homebrew-<tag>/magrathea.rb` (beside `dist/<tag>/`, not

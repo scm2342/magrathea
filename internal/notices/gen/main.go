@@ -28,6 +28,7 @@ var goLicense string
 // targets are the builds that we distribute: GOOS and the packages.
 var targets = []struct{ goos, goarch string }{
 	{"linux", "amd64"}, {"linux", "arm64"}, {"darwin", "arm64"}, {"darwin", "amd64"}, {"android", "arm64"},
+	{"openbsd", "amd64"}, {"freebsd", "amd64"},
 }
 
 // licenseFile reports whether a file in the root of a module is a license or a notice: the names that go mod vendor

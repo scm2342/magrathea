@@ -172,7 +172,8 @@ notes_rule() {
 
 # dist_rule: the files of the release build in the directory $1 for the version $2 are complete. P-14 (plan 41 §2.5):
 # each tarball of the full build has its tarball of the minimal build magrathea-agent, and both builds have their
-# SBOM, and both have the tarballs of macOS for amd64 and arm64 (plan 51). Plan 42 step e: the packages (§2.1: deb and rpm of both builds, apk of the minimal build, for amd64, arm64,
+# SBOM, and both have the tarballs and SBOMs of macOS (plan 51), OpenBSD and FreeBSD (plan 57) for amd64 and arm64.
+# Plan 42 step e: the packages (§2.1: deb and rpm of both builds, apk of the minimal build, for amd64, arm64,
 # armv7 and riscv64; release 0.37: deb and rpm of magrathea-server and magrathea-edge, for all architectures), and
 # SHA256SUMS lists each file.
 dist_rule() {
@@ -184,11 +185,13 @@ dist_rule() {
   done
   for b in magrathea magrathea-agent; do
     [ -f "$d/$b-$v.cdx.json" ] || die "the release has no SBOM $b-$v.cdx.json"
-    # S-183: the SBOM of the binaries of macOS (other modules).
-    [ -f "$d/$b-$v-darwin.cdx.json" ] || die "the release has no SBOM $b-$v-darwin.cdx.json (macOS)"
-    # Plan 51: macOS for amd64 and arm64 (the Homebrew tap installs both).
-    for a in amd64 arm64; do
-      [ -f "$d/$b-$v-darwin-$a.tar.gz" ] || die "the release has no tarball $b-$v-darwin-$a.tar.gz (macOS)"
+    # S-183: the SBOMs of the binaries of macOS, OpenBSD and FreeBSD (other modules). Plan 51 and plan 57: the
+    # tarballs for amd64 and arm64 (the Homebrew tap installs both of macOS).
+    for os in darwin openbsd freebsd; do
+      [ -f "$d/$b-$v-$os.cdx.json" ] || die "the release has no SBOM $b-$v-$os.cdx.json"
+      for a in amd64 arm64; do
+        [ -f "$d/$b-$v-$os-$a.tar.gz" ] || die "the release has no tarball $b-$v-$os-$a.tar.gz"
+      done
     done
   done
   for want in deb:10 rpm:10 apk:4; do
