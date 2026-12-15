@@ -7,6 +7,7 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
@@ -54,20 +55,35 @@ func TestK8sClusters(t *testing.T) {
 	if _, err := alice.K8sNamespaces(ctx, []K8sNamespaceSpec{{Namespace: "x", Groups: []string{"nope"}}}); err == nil {
 		t.Error("an unknown group")
 	}
-	cid, err := NewK8sClusterID()
+	if _, err := alice.PutK8sClusterOp(ctx, K8sClusterSpec{Name: "prod", Issuer: "https://kubernetes.default.svc"}); err == nil {
+		t.Error("PutK8sClusterOp: a new cluster without the keys and the profile")
+	}
+	o, err := alice.PutK8sClusterOp(ctx, K8sClusterSpec{Name: "prod", Issuer: "https://kubernetes.default.svc", JWKS: jwks,
+		Profile: "k8s-prod", Namespaces: []string{"tools:db:gitlab*"}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, l, err := alice.K8sCluster(ctx, "prod")
-	if err != nil {
-		t.Fatal(err)
+	cid := o.GetId()
+	if o.GetProfileId() != prof.Id || o.GetPublish() != "auto" || o.GetProxyKeys() != "memory" || o.GetMaxServices() != 100 ||
+		len(o.GetNamespaces()) != 1 || o.GetNamespaces()[0].GetGroupIds()[0] != db.Id {
+		t.Fatalf("PutK8sClusterOp: %v", o)
 	}
-	o := &raftv1.PutK8SCluster{Id: cid, Name: "prod", Issuer: "https://kubernetes.default.svc", Jwks: jwks,
-		Audience: "magrathea:" + l.GetNetworkId(), Operator: "magrathea-system/magrathea-operator",
-		ProxyNamespace: "magrathea-system", ProfileId: prof.Id, NameTemplate: "{svc}.{ns}", MaxServices: 100, Publish: "auto",
-		ProxyKeys: "memory", Namespaces: ns}
 	if _, err := alice.Submit(ctx, Op(o)); err != nil {
 		t.Fatal(err)
+	}
+	// A change keeps the other values; SetNamespaces with no namespace empties the scope.
+	o, err = alice.PutK8sClusterOp(ctx, K8sClusterSpec{Name: "prod", Publish: "approval", SetNamespaces: true})
+	if err != nil || o.GetId() != cid || o.GetPublish() != "approval" || len(o.GetJwks()) == 0 || len(o.GetNamespaces()) != 0 {
+		t.Fatalf("PutK8sClusterOp of a change: %v %v", o, err)
+	}
+	if _, err := alice.K8sServiceOp(ctx, "prod", "tools/gitlab", false); err == nil {
+		t.Error("K8sServiceOp: a Service without a publication")
+	}
+	if _, err := alice.K8sServiceOp(ctx, "prod", "gitlab", true); err == nil {
+		t.Error("K8sServiceOp: a Service without a namespace")
+	}
+	if _, err := alice.K8sServiceOp(ctx, "nope", "tools/gitlab", true); err == nil {
+		t.Error("K8sServiceOp: an unknown cluster")
 	}
 	c, l, err := alice.K8sCluster(ctx, "prod")
 	if err != nil || c == nil {
@@ -77,7 +93,14 @@ func TestK8sClusters(t *testing.T) {
 		len(l.GetFingerprint()) != 32 || len(l.GetPins()) == 0 || len(l.GetEndpoints()) == 0 {
 		t.Errorf("the cluster %v, the list %v", c, l)
 	}
-	if _, err := alice.Submit(ctx, Op(&raftv1.RemoveK8SCluster{ClusterId: cid})); err != nil {
+	if v := K8sChartValues(c, l); !strings.Contains(v, "cluster: \""+cid+"\"") || !strings.Contains(v, "serviceAccount:\n  name: \"magrathea-operator\"") {
+		t.Errorf("K8sChartValues:\n%s", v)
+	}
+	rm, err := alice.K8sClusterRemoveOp(ctx, "prod")
+	if err != nil || rm.GetRemoveK8SCluster().GetClusterId() != cid {
+		t.Fatalf("K8sClusterRemoveOp: %v %v", rm, err)
+	}
+	if _, err := alice.Submit(ctx, rm); err != nil {
 		t.Fatal(err)
 	}
 	if c, _, err := alice.K8sCluster(ctx, "prod"); err != nil || c != nil {

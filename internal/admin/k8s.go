@@ -2,7 +2,9 @@ package admin
 
 import (
 	"context"
+	"encoding/hex"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -11,6 +13,7 @@ import (
 	"github.com/scm2342/magrathea/gen/magrathea/api/v1/apiv1connect"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/ids"
+	"google.golang.org/protobuf/proto"
 )
 
 // K8sClusters returns the Kubernetes clusters with their publications and the values of the Helm chart (release
@@ -101,3 +104,150 @@ func (c *Client) K8sNamespaces(ctx context.Context, specs []K8sNamespaceSpec) ([
 
 // NewK8sClusterID returns the ID of a new cluster object.
 func NewK8sClusterID() (string, error) { return ids.New(ids.K8sCluster, time.Now()) }
+
+// K8sClusterSpec is the input of admin k8s cluster put (the CLI, the web GUI and MCP). An empty value keeps the value of
+// an existing cluster; a new cluster needs Issuer, JWKS and Profile.
+type K8sClusterSpec struct {
+	Name, Issuer, Audience, Operator, ProxyNamespace, Profile, NameTemplate, Publish, ProxyKeys string
+	JWKS                                                                                        []byte
+	MaxServices                                                                                 uint32
+	// Namespaces (<namespace>[:<group>,…[:<short name>,…]]) and ZoneNames replace the lists when their Set is true.
+	Namespaces, ZoneNames       []string
+	SetNamespaces, SetZoneNames bool
+}
+
+// PutK8sClusterOp returns the operation of a new or changed cluster object.
+func (c *Client) PutK8sClusterOp(ctx context.Context, s K8sClusterSpec) (*raftv1.PutK8SCluster, error) {
+	if s.Name == "" {
+		return nil, fmt.Errorf("a cluster needs a name")
+	}
+	k, l, err := c.K8sCluster(ctx, s.Name)
+	if err != nil {
+		return nil, err
+	}
+	var o *raftv1.PutK8SCluster
+	if k != nil {
+		o = proto.CloneOf(k.GetCluster())
+	} else {
+		if s.Issuer == "" || len(s.JWKS) == 0 || s.Profile == "" {
+			return nil, fmt.Errorf("a new cluster needs the issuer, the keys (JWKS) and the profile")
+		}
+		id, err := NewK8sClusterID()
+		if err != nil {
+			return nil, err
+		}
+		o = &raftv1.PutK8SCluster{Id: id, Name: s.Name, Audience: "magrathea:" + l.GetNetworkId(),
+			Operator: "magrathea-system/magrathea-operator", ProxyNamespace: "magrathea-system",
+			NameTemplate: "{svc}.{ns}", MaxServices: 100, Publish: "auto", ProxyKeys: "memory"}
+	}
+	set := func(dst *string, v string) {
+		if v != "" {
+			*dst = v
+		}
+	}
+	set(&o.Issuer, s.Issuer)
+	set(&o.Audience, s.Audience)
+	set(&o.Operator, s.Operator)
+	set(&o.ProxyNamespace, s.ProxyNamespace)
+	set(&o.NameTemplate, s.NameTemplate)
+	set(&o.Publish, s.Publish)
+	set(&o.ProxyKeys, s.ProxyKeys)
+	if s.MaxServices != 0 {
+		o.MaxServices = s.MaxServices
+	}
+	if len(s.JWKS) > 0 {
+		o.Jwks = s.JWKS
+	}
+	if s.Profile != "" {
+		p, err := c.Profile(ctx, s.Profile)
+		if err != nil {
+			return nil, err
+		}
+		if p == nil {
+			return nil, fmt.Errorf("no profile %s", s.Profile)
+		}
+		o.ProfileId = p.GetId()
+	}
+	if s.SetNamespaces || len(s.Namespaces) > 0 {
+		var specs []K8sNamespaceSpec
+		for _, n := range s.Namespaces {
+			ns, err := ParseK8sNamespace(n)
+			if err != nil {
+				return nil, fmt.Errorf("the namespace %w", err)
+			}
+			specs = append(specs, ns)
+		}
+		if o.Namespaces, err = c.K8sNamespaces(ctx, specs); err != nil {
+			return nil, err
+		}
+	}
+	if s.SetZoneNames || len(s.ZoneNames) > 0 {
+		o.ZoneNames = slices.Compact(slices.Sorted(slices.Values(s.ZoneNames)))
+	}
+	return o, nil
+}
+
+// K8sClusterRemoveOp returns the removal of a cluster object (it revokes the devices of its Services).
+func (c *Client) K8sClusterRemoveOp(ctx context.Context, name string) (*raftv1.Operation, error) {
+	k, _, err := c.K8sCluster(ctx, name)
+	if err != nil {
+		return nil, err
+	}
+	if k == nil {
+		return nil, fmt.Errorf("no Kubernetes cluster %s", name)
+	}
+	return Op(&raftv1.RemoveK8SCluster{ClusterId: k.GetCluster().GetId()}), nil
+}
+
+// K8sServiceOp returns the operation of admin k8s service approve|remove for the Service <namespace>/<service>:
+// approve applies the request that waits; remove unpublishes the Service (it revokes its device).
+func (c *Client) K8sServiceOp(ctx context.Context, cluster, service string, approve bool) (*raftv1.Operation, error) {
+	k, _, err := c.K8sCluster(ctx, cluster)
+	if err != nil {
+		return nil, err
+	}
+	if k == nil {
+		return nil, fmt.Errorf("no Kubernetes cluster %s", cluster)
+	}
+	ns, svc, ok := strings.Cut(service, "/")
+	if !ok || ns == "" || svc == "" {
+		return nil, fmt.Errorf("the Service %q: use <namespace>/<service>", service)
+	}
+	if approve {
+		for _, p := range k.GetPending() {
+			if p.GetNamespace() == ns && p.GetService() == svc {
+				return Op(p.GetRequest()), nil
+			}
+		}
+		return nil, fmt.Errorf("no waiting request of the Service %s in the cluster %s", service, cluster)
+	}
+	for _, p := range k.GetPublications() {
+		if pub := p.GetPublication(); pub.GetNamespace() == ns && pub.GetService() == svc {
+			return Op(&raftv1.UnpublishService{PublicationId: pub.GetId()}), nil
+		}
+	}
+	return nil, fmt.Errorf("no publication of the Service %s in the cluster %s", service, cluster)
+}
+
+// K8sChartValues returns the values of the Helm chart magrathea-k8s for a cluster (YAML): the network, the server
+// nodes and the cluster.
+func K8sChartValues(k *apiv1.K8SClusterInfo, l *apiv1.ListK8SClustersResponse) string {
+	var b strings.Builder
+	q := func(s string) string { return fmt.Sprintf("%q", s) }
+	fmt.Fprintf(&b, "magrathea:\n  network:\n    id: %s\n    fingerprint: %s\n    endpoints:\n", q(l.GetNetworkId()),
+		q(hex.EncodeToString(l.GetFingerprint())))
+	for _, e := range l.GetEndpoints() {
+		fmt.Fprintf(&b, "      - %s\n", q(e))
+	}
+	b.WriteString("    pins:\n")
+	for _, p := range l.GetPins() {
+		fmt.Fprintf(&b, "      - %s\n", q(hex.EncodeToString(p)))
+	}
+	c := k.GetCluster()
+	fmt.Fprintf(&b, "  cluster: %s\n  audience: %s\n", q(c.GetId()), q(c.GetAudience()))
+	if ns, sa, _ := strings.Cut(c.GetOperator(), "/"); ns == c.GetProxyNamespace() {
+		fmt.Fprintf(&b, "serviceAccount:\n  name: %s\n", q(sa))
+	}
+	fmt.Fprintf(&b, "proxyKeys: %s\n", c.GetProxyKeys())
+	return b.String()
+}

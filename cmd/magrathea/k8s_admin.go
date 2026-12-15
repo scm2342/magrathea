@@ -3,20 +3,15 @@
 package main
 
 import (
-	"encoding/hex"
-	"errors"
 	"flag"
 	"fmt"
 	"io"
 	"os"
-	"slices"
 	"strings"
 	"time"
 
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
-	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/admin"
-	"google.golang.org/protobuf/proto"
 )
 
 // k8sClusterAdmin is admin k8s cluster list|show|put|remove (release 0.47, plan 56 §4).
@@ -85,7 +80,11 @@ func k8sClusterAdmin(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x 
 					return fmt.Errorf("no Kubernetes cluster %s", args[0])
 				}
 				if verb == "remove" {
-					return appliedTo(out)(c.Submit(ctx, admin.Op(&raftv1.RemoveK8SCluster{ClusterId: k.GetCluster().GetId()})))
+					op, err := c.K8sClusterRemoveOp(ctx, args[0])
+					if err != nil {
+						return err
+					}
+					return appliedTo(out)(c.Submit(ctx, op))
 				}
 				groups, err := groupNames(st)
 				if err != nil {
@@ -97,70 +96,19 @@ func k8sClusterAdmin(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x 
 			if len(args) != 0 || *name == "" {
 				return errUsage
 			}
-			k, l, err := c.K8sCluster(ctx, *name)
+			spec := admin.K8sClusterSpec{Name: *name, Issuer: *issuer, Audience: *audience, Operator: *operator,
+				ProxyNamespace: *proxyNS, Profile: *profile, NameTemplate: *template, Publish: *publish, ProxyKeys: *keys,
+				MaxServices: uint32(*maxServices), Namespaces: namespaces, ZoneNames: zoneNames,
+				SetNamespaces: *noNamespaces, SetZoneNames: *noZoneNames}
+			if *jwksFile != "" {
+				var err error
+				if spec.JWKS, err = os.ReadFile(*jwksFile); err != nil {
+					return err
+				}
+			}
+			o, err := c.PutK8sClusterOp(ctx, spec)
 			if err != nil {
 				return err
-			}
-			var o *raftv1.PutK8SCluster
-			if k != nil {
-				o = proto.CloneOf(k.GetCluster())
-			} else {
-				id, err := admin.NewK8sClusterID()
-				if err != nil {
-					return err
-				}
-				o = &raftv1.PutK8SCluster{Id: id, Name: *name, Audience: "magrathea:" + l.GetNetworkId(),
-					Operator: "magrathea-system/magrathea-operator", ProxyNamespace: "magrathea-system",
-					NameTemplate: "{svc}.{ns}", MaxServices: 100, Publish: "auto", ProxyKeys: "memory"}
-				if *issuer == "" || *jwksFile == "" || *profile == "" {
-					return errors.New("a new cluster needs -issuer, -jwks-file and -profile")
-				}
-			}
-			set := func(dst *string, v string) {
-				if v != "" {
-					*dst = v
-				}
-			}
-			set(&o.Issuer, *issuer)
-			set(&o.Audience, *audience)
-			set(&o.Operator, *operator)
-			set(&o.ProxyNamespace, *proxyNS)
-			set(&o.NameTemplate, *template)
-			set(&o.Publish, *publish)
-			set(&o.ProxyKeys, *keys)
-			if *maxServices != 0 {
-				o.MaxServices = uint32(*maxServices)
-			}
-			if *jwksFile != "" {
-				if o.Jwks, err = os.ReadFile(*jwksFile); err != nil {
-					return err
-				}
-			}
-			if *profile != "" {
-				p, err := c.Profile(ctx, *profile)
-				if err != nil {
-					return err
-				}
-				if p == nil {
-					return fmt.Errorf("no profile %s", *profile)
-				}
-				o.ProfileId = p.GetId()
-			}
-			if *noNamespaces || len(namespaces) > 0 {
-				var specs []admin.K8sNamespaceSpec
-				for _, n := range namespaces {
-					s, err := admin.ParseK8sNamespace(n)
-					if err != nil {
-						return fmt.Errorf("-namespace %w", err)
-					}
-					specs = append(specs, s)
-				}
-				if o.Namespaces, err = c.K8sNamespaces(ctx, specs); err != nil {
-					return err
-				}
-			}
-			if *noZoneNames || len(zoneNames) > 0 {
-				o.ZoneNames = slices.Compact(slices.Sorted(slices.Values(zoneNames)))
 			}
 			if err := appliedTo(out)(c.Submit(ctx, admin.Op(o))); err != nil {
 				return err
@@ -224,29 +172,7 @@ func k8sClusterText(out io.Writer, k *apiv1.K8SClusterInfo, l *apiv1.ListK8SClus
 			strings.Join(k.GetUnusedPinnedKeyIds(), ", "))
 	}
 	fmt.Fprintln(out, "\nThe values of the Helm chart magrathea-k8s (install it into the namespace "+c.GetProxyNamespace()+"):")
-	fmt.Fprint(out, k8sChartValues(k, l))
-}
-
-// k8sChartValues returns the values of the chart for a cluster (YAML).
-func k8sChartValues(k *apiv1.K8SClusterInfo, l *apiv1.ListK8SClustersResponse) string {
-	var b strings.Builder
-	q := func(s string) string { return fmt.Sprintf("%q", s) }
-	fmt.Fprintf(&b, "magrathea:\n  network:\n    id: %s\n    fingerprint: %s\n    endpoints:\n", q(l.GetNetworkId()),
-		q(hex.EncodeToString(l.GetFingerprint())))
-	for _, e := range l.GetEndpoints() {
-		fmt.Fprintf(&b, "      - %s\n", q(e))
-	}
-	b.WriteString("    pins:\n")
-	for _, p := range l.GetPins() {
-		fmt.Fprintf(&b, "      - %s\n", q(hex.EncodeToString(p)))
-	}
-	c := k.GetCluster()
-	fmt.Fprintf(&b, "  cluster: %s\n  audience: %s\n", q(c.GetId()), q(c.GetAudience()))
-	if ns, sa, _ := strings.Cut(c.GetOperator(), "/"); ns == c.GetProxyNamespace() {
-		fmt.Fprintf(&b, "serviceAccount:\n  name: %s\n", q(sa))
-	}
-	fmt.Fprintf(&b, "proxyKeys: %s\n", c.GetProxyKeys())
-	return b.String()
+	fmt.Fprint(out, admin.K8sChartValues(k, l))
 }
 
 // k8sServiceAdmin is admin k8s service list|show|remove|approve (release 0.47, plan 56 §6).
@@ -298,21 +224,17 @@ func k8sServiceAdmin(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x 
 			if !ok {
 				return errUsage
 			}
-			if verb == "approve" {
-				for _, p := range k.GetPending() {
-					if p.GetNamespace() == ns && p.GetService() == svc {
-						return appliedTo(out)(c.Submit(ctx, admin.Op(p.GetRequest())))
-					}
+			if verb == "approve" || verb == "remove" {
+				op, err := c.K8sServiceOp(ctx, args[0], args[1], verb == "approve")
+				if err != nil {
+					return err
 				}
-				return fmt.Errorf("no waiting request of the Service %s in the cluster %s", args[1], args[0])
+				return appliedTo(out)(c.Submit(ctx, op))
 			}
 			for _, p := range k.GetPublications() {
 				pub := p.GetPublication()
 				if pub.GetNamespace() != ns || pub.GetService() != svc {
 					continue
-				}
-				if verb == "remove" {
-					return appliedTo(out)(c.Submit(ctx, admin.Op(&raftv1.UnpublishService{PublicationId: pub.GetId()})))
 				}
 				k8sPublicationText(out, k, p)
 				return nil
