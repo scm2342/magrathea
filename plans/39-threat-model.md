@@ -205,10 +205,10 @@ of plan 30, or the limits of the documentation).
   enrollment (the token is not in the log; a token not older than the last one); the signer signs a session of the
   operator and the statement of an enrollment only with a valid token and the cluster or publication entitlement that
   the voters signed, and issues for a proxy only for the key of that statement (ADR-0057; S-331, S-333); the
-  ServiceAccount of a proxy is `mg-<publication>`; the groups of a cluster are only destinations, and the
-  certificate of a proxy has `mg:service`, not `mg:member` (`from any` does not admit it); a proxy reaches only the
-  API port of the server nodes; a name outside the cluster label waits for an admin unless `zone_names` lists it;
-  `PutK8sCluster` is critical; `RemoveK8sCluster` and `UnpublishService` revoke the devices.
+  ServiceAccount of a proxy is `mg-<publication>`; the groups of a cluster are only destinations, and the certificate of
+  a proxy has `mg:service`, not `mg:member` (`from any` does not admit it); a proxy reaches only the API port of the
+  server nodes over TCP (UDP: each address, S-355); a name outside the cluster label waits for an admin unless
+  `zone_names` lists it; `PutK8sCluster` is critical; `RemoveK8sCluster` and `UnpublishService` revoke the devices.
 - **Can not:** get a name outside its cluster label (except `zone_names`) without an approval; give other groups or
   roles; reach a host of the overlay other than the API port of the server nodes; change the policy, other devices,
   users or other clusters.

@@ -469,8 +469,9 @@ The setting `proxy_keys` of the cluster object:
   RoleBindings. No rights in the namespaces of the Services.
 - The operator ignores each Service of another class. It never changes the `spec` of a Service.
 - **A NetworkPolicy for each proxy** (in `proxy_namespace`, where the cluster enforces NetworkPolicies): TCP egress
-  only to the backends of its Service and to the server nodes, UDP egress for Nebula, no ingress. Thus a compromised
-  proxy does not reach the other pods of the cluster.
+  only to the backends of its Service and to the server nodes, UDP egress to each address (Nebula and DNS), no
+  ingress. Thus a compromised proxy reaches no TCP port of the other pods of the cluster; it can send UDP to each
+  address (S-355; a value for the CIDRs of the cluster, to limit the UDP egress, is in the backlog of plan 30).
 - The backends must accept the proxy: a NetworkPolicy in the namespace of a Service that permits only its own
   namespace stops the traffic. The documentation has the rule for `magrathea-system`.
 - **Node ports.** Kubernetes gives each Service of the type LoadBalancer a node port by default. The Service is then

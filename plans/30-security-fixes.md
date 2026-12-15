@@ -2495,16 +2495,29 @@ after the fixes); no runbook for a cluster (E-08); the backlog (E-09).
   EndpointSlices and only with `proxyKeys: secret`. Tests: the check of the chart. Done: the Role of the Services is
   only in the namespaces of the values; the Role `-endpoints` in `default` has only `get` and `list` of the
   EndpointSlices, only with `proxyKeys: secret`; no EndpointSlices otherwise (S-346). The check `helm-lint`.
-- [ ] S-355 (low, P-OPS): the UDP egress of a proxy goes to each address; plan 56 §10 and plan 39 say that a proxy does
+- [x] S-355 (low, P-OPS): the UDP egress of a proxy goes to each address; plan 56 §10 and plan 39 say that a proxy does
   not reach other pods. Fix: correct the plans (TCP only); a value for the CIDRs of the cluster goes into the backlog.
+  Done: plan 56 §10 and plan 39 say that the NetworkPolicy limits the TCP egress, and that a proxy can send UDP to each
+  address; the documentation says it too. Backlog: a value of the chart for the CIDRs of the cluster, to limit the UDP
+  egress (a later release).
 - [x] S-356 (low, P-A): the three rate limits of `K8sService` and the alert of an unknown key have no test. Fix: tests.
   Tests: server. Done: `TestK8sLimits` tests the limits of the source, the cluster and the publication, and the limit of
   the alert.
-- [ ] S-357 (low, P-DOC): `doc/admin/kubernetes.md` says that the operator stops on a wrong namespace; it stays not
-  ready. Fix: correct the page.
-- [ ] S-358 (low, P-DOC): the documentation does not say that the key report is the memory of one node. Fix: correct the
-  page; name the alerts.
-- [ ] S-359 (low, P-DOC): "Install the operator" has no `minisign` check of the digest, no source of the chart, and no
-  note that the image is only for linux/amd64. Fix: correct the page.
-- [ ] S-360 (low, P-DOC): `release/README.md` step 2 does not name the chart `magrathea-k8s`; the egress of a proxy with
-  `secret`; the text of "stale". Fix: correct the texts.
+- [x] S-357 (low, P-DOC): `doc/admin/kubernetes.md` says that the operator stops on a wrong namespace; it stays not
+  ready. Fix: correct the page. Done: the page says that the operator does nothing, logs the error at each comparison,
+  and is not ready after 15 minutes.
+- [x] S-358 (low, P-DOC): the documentation does not say that the key report is the memory of one node. Fix: correct the
+  page; name the alerts. Done: the page says that the report is in the memory of the node that got it, and names the
+  metric `magrathea_security_alerts_total` with `k8s_unpinned_key` and `k8s_unknown_key`.
+- [x] S-359 (low, P-DOC): "Install the operator" has no `minisign` check of the digest, no source of the chart, and no
+  note that the image is only for linux/amd64. Fix: correct the page. Done: the page has the git tag as the source of
+  the chart, `minisign -Vm` of the digest, and the note on `linux/amd64`.
+- [x] S-360 (low, P-DOC): `release/README.md` step 2 does not name the chart `magrathea-k8s`; the egress of a proxy with
+  `secret`; the text of "stale". Fix: correct the texts. Done: step 2 names both charts; the page names the egress to
+  the API server with `proxyKeys: secret`, and a device that was never connected is not stale.
+
+### Later (a backlog)
+
+- [ ] From S-355: a value of the chart `magrathea-k8s` for the CIDRs of the pods and Services of the cluster, so that
+  the NetworkPolicy of a proxy limits the UDP egress to the addresses outside the cluster (Nebula and DNS). No release
+  yet.

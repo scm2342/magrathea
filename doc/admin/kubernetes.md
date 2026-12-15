@@ -113,13 +113,17 @@ Put the values into a values file, and install the chart into the proxy namespac
 
 ```sh
 magrathea admin k8s cluster show prod     # copy the values at the end into values.yaml
-helm install magrathea-k8s contrib/helm/magrathea-k8s -n magrathea-system --create-namespace \
-  -f values.yaml --set image.digest=sha256:…
+git clone --branch v<version> https://github.com/scm2342/magrathea   # the chart: contrib/helm/magrathea-k8s
+minisign -Vm magrathea-k8s-image-<version>.digest -P RWTKfJh+BtQAflNta1hU8IbuOMJnuGvONiFbWCAJ+yUZm9lJAkMUpGHu
+helm install magrathea-k8s magrathea/contrib/helm/magrathea-k8s -n magrathea-system --create-namespace \
+  -f values.yaml --set image.digest=$(cat magrathea-k8s-image-<version>.digest)
 ```
 
-The digest is the content of the file `magrathea-k8s-image-<version>.digest` of the release (signed with the release
-key). Without a digest, the chart renders only with `image.unpinned=true`: then the cluster trusts the registry, not
-the release key. The proxies use the same image as the operator.
+The chart is in the git tag of the release (`contrib/helm/magrathea-k8s`). The digest is the content of the file
+`magrathea-k8s-image-<version>.digest` of the release; `minisign -Vm` checks that the release key signed it (the file
+`.minisig` is next to it; the key is in [Installation](../installation.md)). Without a digest, the chart renders only
+with `image.unpinned=true`: then the cluster trusts the registry, not the release key. The proxies use the same image
+as the operator. The image is only for `linux/amd64`: the operator and the proxies need nodes of that platform.
 
 Other values of the chart:
 
@@ -131,7 +135,8 @@ Other values of the chart:
 | `networkPolicy.enabled` | the NetworkPolicy of the operator (ingress only to its health port 8081) | `true` |
 | `networkPolicy.egressTo` | limit the egress of the operator to these peers (the API server, the server nodes) | no limit |
 
-The operator stops with an error when its namespace is not the proxy namespace of the cluster object.
+When the namespace of the operator is not the proxy namespace of the cluster object, the operator does nothing: it
+logs the error at each comparison, and after 15 minutes without a good comparison its pod is not ready.
 
 ## Publish a Service
 
@@ -222,8 +227,11 @@ spec:
 ## The signing keys of the cluster
 
 Some hosted clusters change their signing keys without the admin. Each hour, the operator reports the key IDs of the
-cluster. `magrathea admin k8s cluster show prod` shows a warning when the cluster has a key that is not pinned. Then
-put the new keys before the old key goes away:
+cluster to one server node. The report is in the memory of that node only: `magrathea admin k8s cluster show prod` shows
+the report of the node that answers ("none on this node" on another node, and after a restart). It shows a warning when
+the cluster has a key that is not pinned; the node also increases the metric `magrathea_security_alerts_total` with the
+label `k8s_unpinned_key` (a token with an unknown key: `k8s_unknown_key`). Then put the new keys before the old key goes
+away:
 
 ```sh
 kubectl get --raw /openid/v1/jwks > prod-jwks.json
@@ -242,8 +250,9 @@ sets the condition `NodePorts` on a Service with node ports).
 ## NetworkPolicies and the network
 
 - The operator gives each proxy a NetworkPolicy: TCP only to the backends of its Service (the pods of the selector of
-  the Service in its namespace) and to the API port of the server nodes, UDP to each address
-  (Nebula and DNS), and ingress only to the health port 8081. The policy has effect only in a cluster that enforces
+  the Service in its namespace) and to the API port of the server nodes, with `proxyKeys: secret` also to the API
+  server of the cluster, UDP to each address (Nebula and DNS; a proxy can send UDP to other pods), and ingress only to
+  the health port 8081. The policy has effect only in a cluster that enforces
   NetworkPolicies.
 - The backends must accept the proxy: a NetworkPolicy in the namespace of a Service that permits only its own
   namespace stops the traffic. Permit only the proxies of the Services of this namespace (the label
@@ -291,7 +300,8 @@ groups of its device: a rename of the device, a change of its groups, and a chan
 that adds or removes it are refused.
 
 A publication stays when the operator goes away (the chart removed, the cluster deleted). `service list` marks a
-publication as stale when its device was not connected for 24 hours. Remove it with `service remove`.
+publication as stale when its device was last connected more than 24 hours ago (a device that was never connected is
+not stale). Remove it with `service remove`.
 
 The web GUI has the same functions on the page Kubernetes, the TUI in its command palette, and MCP as
 `list_k8s_clusters` and the proposals `propose_k8s_cluster_put`, `propose_k8s_cluster_remove` and

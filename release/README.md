@@ -64,8 +64,8 @@ When a secret key is lost, or another person can have it (a lost medium, a stole
    it. Before 1.0 the runs are not part of a release, and `release sign` only warns (question 297, the owner on
    2026-12-06).
 2. Set `VERSION` to the release version (if it is not; also `version` and `appVersion` of
-   `contrib/helm/magrathea-edge/Chart.yaml`, the check `helm-version`), commit, and tag the commit `v<VERSION>`
-   (`git tag -s`; the owner signs with gitsign, question 451).
+   `contrib/helm/magrathea-edge/Chart.yaml` and `contrib/helm/magrathea-k8s/Chart.yaml`, the check `helm-version`),
+   commit, and tag the commit `v<VERSION>` (`git tag -s`; the owner signs with gitsign, question 451).
 3. `release sign <minisign secret key> <APK keystore> <GPG home> [tag]` (default `v<VERSION>`):
    - It checks first: the two key files and the GPG home directory with the secret key of `release/repo-key.asc` of
      the tag (a swapped or wrong file or directory stops with a message, before a build or a password prompt), the
