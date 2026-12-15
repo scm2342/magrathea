@@ -2408,9 +2408,9 @@ after the fixes); no runbook for a cluster (E-08); the backlog (E-09).
   these operations for the device of a proxy (the publication gives its groups and its name). Tests: fsm. Done:
   `notK8sProxy` in `SetDeviceGroups`, `RenameDevice` and `SetGroupMembers`; `SetGroupMembers` keeps the proxies of a
   group (a proxy in the list must be a member already). Tests: `TestK8sEnrollProxy`.
-- [ ] S-336 (medium, P-A, A4): `matchPattern` is exponential in the number of `*`: a pattern of the scope and one
+- [x] S-336 (medium, P-A, A4): `matchPattern` is exponential in the number of `*`: a pattern of the scope and one
   request of the operator stop the apply loop of all nodes. Fix: a linear matcher. Tests: fsm (a pattern with 30 stars
-  in less than a millisecond).
+  in less than a millisecond). Done: the greedy match with the last star. Tests: `TestS336MatchPattern`.
 - [x] S-337 (medium, P-A): a queued `ENROLL_K8S_PROXY` that applies after 10 minutes is rejected by the freshness rule.
   Fix: with S-331 and S-332 the order of `iat` protects the replay; the command is accepted while its statement is not
   older than the publication's last enrollment. Tests: fsm. Done with S-331: `ENROLL_K8S_PROXY` has no freshness rule.

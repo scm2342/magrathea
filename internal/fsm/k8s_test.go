@@ -876,3 +876,29 @@ func TestK8sDocumentGate(t *testing.T) {
 	wantReject(t, n.apply(n.changeSetV2(n.owner, ops(&raftv1.SetManagedScopes{Scopes: []*raftv1.ManagedScope{
 		{Type: netdoc.TypeK8sClusters}}}), v2{stepUp: true, effects: noPreview})), "release 0.47")
 }
+
+// TestS336MatchPattern (SR-2026-12-15): the matcher of the patterns of the scope is linear: a pattern with 30 stars
+// and a name that does not match take less than a millisecond (before: exponential, the apply loop stopped).
+func TestS336MatchPattern(t *testing.T) {
+	for _, c := range []struct {
+		p, name string
+		want    bool
+	}{
+		{"gitlab", "gitlab", true}, {"gitlab", "gitlab2", false}, {"git*", "gitlab", true}, {"*lab", "gitlab", true},
+		{"g*l*b", "gitlab", true}, {"g*l*b", "gitlabs", false}, {"*", "", true}, {"a*b*c", "abc", true},
+		{"a*b*c", "acb", false}, {"*-*", "a-b", true}, {"**", "x", true}, {"a*a", "a", false},
+	} {
+		if got := matchPattern(c.p, c.name); got != c.want {
+			t.Errorf("matchPattern(%q, %q) = %v", c.p, c.name, got)
+		}
+	}
+	p := strings.Repeat("a*", 30) + "b"
+	name := strings.Repeat("a", 63)
+	start := time.Now()
+	if matchPattern(p, name) {
+		t.Error("a match without b")
+	}
+	if d := time.Since(start); d > time.Millisecond {
+		t.Errorf("the match took %v", d)
+	}
+}

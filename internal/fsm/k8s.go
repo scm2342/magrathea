@@ -58,22 +58,31 @@ func validPattern(p string) bool {
 	return true
 }
 
-// matchPattern reports whether the name matches the pattern ('*': each number of characters).
+// matchPattern reports whether the name matches the pattern ('*': each number of characters). S-336 of
+// SR-2026-12-15: the greedy match with the last star (at most len(p) × len(name) steps), not a recursion for each
+// star.
 func matchPattern(p, name string) bool {
-	head, rest, star := strings.Cut(p, "*")
-	if !star {
-		return p == name
-	}
-	if !strings.HasPrefix(name, head) {
-		return false
-	}
-	name = name[len(head):]
-	for i := 0; i <= len(name); i++ {
-		if matchPattern(rest, name[i:]) {
-			return true
+	pi, ni := 0, 0
+	star, mark := -1, 0 // the position of the last star in p, and of its match in name
+	for ni < len(name) {
+		switch {
+		case pi < len(p) && p[pi] == '*':
+			star, mark = pi, ni
+			pi++
+		case pi < len(p) && p[pi] == name[ni]:
+			pi++
+			ni++
+		case star >= 0:
+			pi, mark = star+1, mark+1
+			ni = mark
+		default:
+			return false
 		}
 	}
-	return false
+	for pi < len(p) && p[pi] == '*' {
+		pi++
+	}
+	return pi == len(p)
 }
 
 // matchAny reports whether a pattern of the list matches the name.
