@@ -1,6 +1,6 @@
 # Concepts
 
-This page tells how Magrathea works and gives the terms that the other pages use.
+This page explains how Magrathea works and defines the terms of the other pages.
 
 ## The parts
 
@@ -18,77 +18,85 @@ This page tells how Magrathea works and gives the terms that the other pages use
 
 - **Network**: one Nebula overlay network with a name (for example `home`) and a DNS zone (`home.internal`).
 - **Server node**: a host that runs `magrathea server`: the API, a CA, and a copy of the state. Its Nebula is a
-  lighthouse: the devices find each other through it. A network has one or more server nodes (a Raft cluster).
-- **Device**: a host in the network that runs the agent (`magrathea agent`) and Nebula (`magrathea nebula`): a
-  laptop, a server, a phone. A device of a user belongs to that user; a service device belongs to a profile.
-- Nebula and the Magrathea process are two separate processes. Nebula starts from the last configuration on the
-  disk. It does not need Magrathea to start or to operate.
+  lighthouse, through which the devices find each other. A network has one or more server nodes (a Raft cluster).
+- **Device**: a host in the network that runs the agent (`magrathea agent`) and Nebula (`magrathea nebula`), for
+  example a laptop, a server or a phone. A device of a user belongs to that user; a service device belongs to a
+  profile.
+- Nebula and the Magrathea process are separate processes. Nebula starts from the last configuration on the disk.
+  It does not need Magrathea to start or to operate.
 
 ## Trust
 
-- **Network fingerprint**: the hash that identifies the network. A device compares it when it joins. Compare it
-  with the fingerprint that `magrathea-server-init` showed (or that `magrathea admin node list` shows).
-- **Offline root key** (optional, recommended): a key that confirms the server nodes of the network. Keep it
-  offline (for example on a USB drive in a safe). You need it to add or remove server nodes, and for a
-  break-glass approval. Without it, the fingerprint in the first invitation is the only trust anchor.
+- **Network fingerprint**: the hash that identifies the network. A device compares it at the join. Compare it with
+  the fingerprint that `magrathea-server-init` showed (or that `magrathea admin node list` shows).
+- **Offline root key** (optional, recommended): a key that confirms the server nodes of the network. Keep it offline
+  (for example on a USB drive in a safe). You need it to add or remove server nodes, and for a break-glass approval.
+  Without it, the fingerprint in the first invitation is the only trust anchor.
 - **Signed changes**: each change of the network is a change set that the device of the admin signs. Each server
   node checks the signatures. Security does not depend on the client.
 
 ## Certificates
 
 - Each device has two certificates with the same key: an **operational** certificate with its groups, and a
-  **bootstrap** certificate that can only reach the Magrathea API. The agent uses the bootstrap certificate when
-  the operational certificate expired (for example, after a long time offline).
-- **Outage budget B**: the time that the devices operate when no server node is reachable. The certificate
-  lifetime is 4/3 × (B + 2 min); the agent renews after approximately 1/4 of the lifetime. The default B is 24
-  hours.
-- **Revocation**: all certificates of a revoked device go on the blocklist of all hosts. A revocation can not be
-  rolled back.
+  **bootstrap** certificate that can only reach the Magrathea API. The agent uses the bootstrap certificate when the
+  operational certificate expired (for example, after a long time offline).
+- **Outage budget B**: the time that the devices operate when no server node is reachable (default 24 hours). The
+  certificate lifetime is 4/3 × (B + 2 min). The agent renews after approximately 1/4 of the lifetime.
+- **Revocation**: all certificates of a revoked device go on the blocklist of all hosts. You can not roll back a
+  revocation.
 
 ## Devices and enrollment
 
 - **Profile**: the settings of a group of service devices (the outage budget, the groups, the approval mode).
 - **Join token**: an invitation for one or more devices, for a user or a profile. It comes as a join file
   (`.mgjoin`), as `MGJ1:` text, or as a QR code.
-- **Approval mode** of a token: `auto` (the device is `active` at once), `auto-restricted` (the
-  device is `active` at once, but restricted until an approver promotes it), `holding` (the device is
-  `quarantined` until an admin approves it), `approval` (the device is `pending` until an admin approves it). A
-  quarantined or pending device can reach only the API of the server nodes.
-- **Verification code**: a code that the new device shows and the admin sees in the device list. Compare them
+- **Approval mode** of a token:
+  - `auto`: the device is `active` at once.
+  - `auto-restricted`: the device is `active` at once, but restricted until an approver promotes it.
+  - `holding`: the device is `quarantined` until an admin approves it.
+  - `approval`: the device is `pending` until an admin approves it.
+
+  A quarantined or pending device can reach only the API of the server nodes.
+- **Verification code**: a code that the new device shows and the admin sees in the device list. Compare the two
   before you approve.
 
 ## Policy
 
-- One **policy** for the network: rules such as `allow from group:web to group:db tcp/5432`. All other traffic is
-  denied. Magrathea compiles the Nebula firewall of each host from it. Refer to [Policy](admin/policy.md).
+- **Policy**: one for the network, with rules such as `allow from group:web to group:db tcp/5432`. It denies all
+  other traffic. Magrathea compiles the Nebula firewall of each host from it. Refer to [Policy](admin/policy.md).
 - **Groups**: names that the policy uses. A device gets the groups of its profile, its own groups, and the groups of
   its owner.
 
 ## Users and governance
 
-- **Roles**: `owner` (all, also the roles of users), `admin` (all except the roles), `approver` (approve a new
-  device of a user that has no groups; also confirm a new OIDC device), `viewer` (read),
-  `monitor` (only the telemetry of the server nodes), `debugger` (the queries of the debug sessions that the users
-  of devices turn on; only an owner gives it). A user without a role manages only the own devices.
+Refer to [Changes and audit](admin/changes.md) for the details.
+
+- **Roles**:
+  - `owner`: all, also the roles of users.
+  - `admin`: all except the roles.
+  - `approver`: approve a new device of a user that has no groups; confirm a new OIDC device.
+  - `viewer`: read.
+  - `monitor`: only the telemetry of the server nodes.
+  - `debugger`: the queries of the debug sessions that the users of devices turn on. Only an owner gives this role.
+
+  A user without a role manages only the own devices.
 - **Session**: `magrathea login` (password and TOTP code, a recovery code, or a passkey) starts a session for 12
   hours, for one device and one operating-system user.
 - **Review**: before a change applies, Magrathea shows its effects and its **risk class**: low, medium, high or
   critical.
 - **Step-up**: a change of the class medium or higher needs a login in the last 10 minutes.
 - **Four-eyes**: when the network has two or more owners or admins, a change of the class high or critical also
-  needs a second of them. The change is then a **proposal** until the second one approves it. The backups and the
-  owners themselves need a second **owner** when the network has two or more owners (the **owner rule**, refer to
+  needs a second of them. Until the second one approves it, the change is a **proposal**. When the network has two
+  or more owners, the backups and the owners themselves need a second **owner** (the **owner rule**; refer to
   [Changes and audit](admin/changes.md#risk-classes-and-approvals)).
-- **Break-glass**: an owner approves a high or critical change alone with the offline root key, when no second
-  admin is available. All admins see an alert.
-- **Revision**: an applied change set. The revisions form a hash chain; you can roll a revision back with a new
-  change set.
-- **Network document**: the policy, the groups, DNS, the routes, the settings and more as one YAML file, for example
-  in git (`magrathea config export`, `plan`, `propose`). A **proposer** is a service identity for a CI job: it only
-  proposes documents of its object types, and an owner or admin approves each one. A **managed** object type changes
-  only through a document. Refer to [The network configuration as a document](admin/config.md).
-
-Refer to [Changes and audit](admin/changes.md) for the details.
+- **Break-glass**: an owner approves a high or critical change alone with the offline root key, when no second admin
+  is available. All admins see an alert.
+- **Revision**: an applied change set. The revisions form a hash chain. To roll back a revision, apply a new change
+  set.
+- **Network document**: one YAML file with the policy, the groups, DNS, the routes, the settings and more, for
+  example in git (`magrathea config export`, `plan`, `propose`). A **proposer** is a service identity for a CI job:
+  it only proposes documents of its object types, and an owner or admin approves each one. A **managed** object type
+  changes only through a document. Refer to [The network configuration as a document](admin/config.md).
 
 ## Network services and access
 
@@ -100,17 +108,17 @@ Refer to [Changes and audit](admin/changes.md) for the details.
   through the overlay. Refer to [Routing](admin/routing.md#subnet-gateways).
 - **Exit node**: a device or a server node that sends the internet traffic of other devices. Refer to
   [Routing](admin/routing.md#exit-nodes).
-- **Kill switch**: it blocks the traffic outside the tunnel. On Linux it comes with an exit node
-  ([Routing](admin/routing.md#exit-nodes)); on Android it is a setting of the system
+- **Kill switch**: it blocks the traffic outside the tunnel. On Linux, it comes with an exit node
+  ([Routing](admin/routing.md#exit-nodes)). On Android, it is a setting of the system
   ([Devices](admin/devices.md#the-kill-switch-of-android)).
 - **IdP**: an OIDC identity provider of your organization. A user can log in and join with an account of the IdP.
   Refer to [Users](admin/users.md#identity-providers-oidc).
-- **Edge**: the optional public web server of an organization. It has the discovery, the join links, the redirect of
+- **Edge**: the optional public web server of an organization, with the discovery, the join links, the redirect of
   the IdP and SCIM. It keeps no secret of a network. Refer to [The edge](admin/edge.md).
 - **Kubernetes Service**: a Service of a Kubernetes cluster with the class `magrathea.io/lb` becomes a device of the
-  overlay: a name, an address and groups, through a proxy in the cluster. Its groups are only destinations. Refer to
-  [Kubernetes Services](admin/kubernetes.md).
+  overlay, through a proxy in the cluster. It gets a name, an address and groups; its groups are only destinations.
+  Refer to [Kubernetes Services](admin/kubernetes.md).
 - **Invitation without a token**: a link or QR code that is not a secret. The device joins through the IdP or an
   access request. Refer to [Devices](admin/devices.md#invitations-without-a-token).
-- **Debug mode**: the user of a device lets a user with the role `debugger` read diagnostic data of the device, for a
-  limited time. Refer to [The debug mode](admin/debug.md).
+- **Debug mode**: the user of a device lets a user with the role `debugger` read diagnostic data of the device, for
+  a limited time. Refer to [The debug mode](admin/debug.md).

@@ -2,13 +2,15 @@
 
 > Magrathea is early software without guarantees. Read the [status](../README.md#status) before you use it.
 
-The binary has this documentation too: `magrathea docs` lists the pages, `magrathea docs <page>` shows
-one (for example `magrathea docs admin/policy`), and `magrathea docs -out <dir>` writes all of them as
-Markdown files. `magrathea docs search <words>` finds the sections that have all the words (`-prefix admin/`, `-regex`,
-`-limit`; put `--` before a word that starts with `-`, for example `magrathea docs search -- -detailed-exitcode`).
+The binary has this documentation too:
 
-The documentation has three parts: the general part for everyone, the guide for admins (the people who operate
-the network), and the guide for users (the people who use a device in the network).
+- `magrathea docs` lists the pages, and `magrathea docs <page>` shows one (for example `magrathea docs admin/policy`).
+- `magrathea docs -out <dir>` writes all pages as Markdown files.
+- `magrathea docs search <words>` finds the sections that have all the words (`-prefix admin/`, `-regex`, `-limit`).
+  Put `--` before a word that starts with `-`, for example `magrathea docs search -- -detailed-exitcode`.
+
+The documentation has three parts: the general part for everyone, the guide for admins (the people who operate the
+network), and the guide for users (the people who use a device in the network).
 
 ## Start here
 
@@ -18,12 +20,12 @@ the network), and the guide for users (the people who use a device in the networ
 | [Concepts](concepts.md) | How Magrathea works, and the terms of this documentation. |
 | [Installation](installation.md) | The requirements, the ways to run Magrathea, update, removal, shell completion. |
 | [Frontends](frontends.md) | The command line, the TUI, the web GUI and the tray. |
-| [Privacy](privacy.md) | Which data Magrathea sends, and to whom: no data to the project; the data of a network stays with it. |
+| [Privacy](privacy.md) | Which data Magrathea sends, and to whom. |
 
 ## Guide for admins
 
-You are an admin when you have the role `owner` or `admin` (or `approver`, `viewer`, `monitor` for a part of the
-tasks). Refer to [the admin guide](admin/README.md).
+You are an admin when you have the role `owner` or `admin` (or `approver`, `viewer` or `monitor` for some tasks).
+Refer to [the admin guide](admin/README.md).
 
 | Document | Content |
 |----------|---------|
@@ -66,5 +68,5 @@ You are a user when you have a login in a network, or when you use a device that
 ## Versions and design documents
 
 This documentation describes the code of the same git commit. For an older release, read `doc/` of its git tag (for
-example `git show v0.34.0:doc/README.md`); the binary has the documentation of its own version too. The design and
-the decisions are in the directories `plans/` and `adr/` of the repository.
+example `git show v0.34.0:doc/README.md`), or `magrathea docs` of its binary. The design and the decisions are in
+the directories `plans/` and `adr/` of the repository.

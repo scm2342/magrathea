@@ -1,23 +1,23 @@
 # Privacy
 
-This page tells you which data Magrathea sends, and to whom. It is the privacy statement of the project and of the
+This page tells which data Magrathea sends, and to whom. It is the privacy statement of the project and of the
 Android app.
 
 ## The project gets no data
 
-- Magrathea has no telemetry, no analytics, no crash reports and no update check. No part of Magrathea (the
-  binary, the packages, the Android app, the tray) connects to a service of the project or of its maintainer.
+- Magrathea has no telemetry, no analytics, no crash reports and no update check. No part of Magrathea (the binary,
+  the packages, the Android app, the tray) connects to a service of the project or of its maintainer.
 - The project does not operate a network, a server or an account for you. Thus it can not see your devices, your
   users or your traffic.
 
 ## The downloads come from GitHub
 
 The releases, the apt and dnf repositories and the Homebrew tap are on GitHub (GitHub Releases, GitHub Pages and a
-GitHub repository). A host that downloads a release, or that has the repositories or the tap in its package manager,
-connects to GitHub: at each `apt update`, dnf refresh or `brew update`, often each day through a timer of the host.
-GitHub, not the project, then gets the address of the host, the time and the user agent of the package manager. The
-project gets no logs of it (GitHub shows it only the number of downloads of each release file). To avoid it,
-install the files of a release and update them by hand, or use your own mirror.
+GitHub repository). A host connects to GitHub when it downloads a release, and at each `apt update`, dnf refresh or
+`brew update` when its package manager has the repositories or the tap. A timer of the host often does this each
+day. GitHub, not the project, then gets the address of the host, the time and the user agent of the package manager.
+The project gets no logs of it: GitHub shows it only the number of downloads of each release file. To prevent this,
+install the files of a release and update them manually, or use your own mirror.
 
 ## The network gets the data that it needs
 
@@ -30,12 +30,11 @@ the network. A device sends data only to its network:
   permits;
 - to the DNS servers of the network (`dns.servers`) and to an exit node, when the admins set them and you use them.
 
-What the admins of a network can see, and what they can not see: refer to
-[Security and privacy for users](user/security.md).
+What the admins of a network can see and can not see: refer to [Security and privacy for users](user/security.md).
 
 ## Other services, only when an admin sets them
 
-The admins of a network can connect it to other services. These services then get the data of their function:
+The admins of a network can connect it to other services. Each service then gets the data of its function:
 
 - an identity provider (OIDC, SCIM): the logins and the accounts of the users;
 - a certificate authority (ACME, for example Let's Encrypt, in the TLS mode `acme` of the edge): the names of the
@@ -46,11 +45,11 @@ The admins of a network can connect it to other services. These services then ge
 
 - The app uses `VpnService` of Android only for the tunnels of your network. It does not use the services of Google
   Play.
-- The camera is only for the QR code of an invitation; the app reads the code on the phone and does not keep the
+- The camera is only for the QR code of an invitation. The app reads the code on the phone and does not keep the
   pictures.
-- The login with an identity provider opens your browser (a Custom Tab); the browser and the identity provider then
+- The login with an identity provider opens your browser (a Custom Tab). The browser and the identity provider then
   get the data of the login.
 
 ## Contact
 
-Questions about privacy go to the address in [`SECURITY.md`](../SECURITY.md).
+Send questions about privacy to the address in [`SECURITY.md`](../SECURITY.md).
