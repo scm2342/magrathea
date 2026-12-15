@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 	"log/slog"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"slices"
@@ -18,7 +19,7 @@ import (
 // site_connections; the NAT only for the routes without -routed, and not in the mode protect. pf expands a negated
 // list into one rule for each address (each one passes the others): the rules have no "!".
 func TestPF(t *testing.T) {
-	s, err := office(true).PF(ModeManaged, "vio0")
+	s, err := office(true).PF(ModeManaged, "vio0", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -49,20 +50,20 @@ func TestPF(t *testing.T) {
 		t.Errorf("the order:\n%s", s)
 	}
 	// Without site_connections: no table of the site.
-	if s, _ := office(false).PF(ModeManaged, "vio0"); strings.Contains(s, "magrathea_site") {
+	if s, _ := office(false).PF(ModeManaged, "vio0", nil); strings.Contains(s, "magrathea_site") {
 		t.Errorf("a site table without site_connections:\n%s", s)
 	}
 	// protect: no NAT; off gives all rules (as Rules).
-	if s, _ := office(true).PF(ModeProtect, "vio0"); strings.Contains(s, "nat-to") {
+	if s, _ := office(true).PF(ModeProtect, "vio0", nil); strings.Contains(s, "nat-to") {
 		t.Errorf("protect has the NAT:\n%s", s)
 	}
-	if s, _ := office(true).PF(ModeOff, "vio0"); !strings.Contains(s, "nat-to") {
+	if s, _ := office(true).PF(ModeOff, "vio0", nil); !strings.Contains(s, "nat-to") {
 		t.Errorf("off has no NAT:\n%s", s)
 	}
 	// An exit node: to its own addresses, to the private networks and to the networks of its interface of the NAT
 	// only through the routes; the rest passes, with the NAT of the overlay.
 	exit := &File{Overlay: []string{"10.87.0.0/16"}, Exit: true}
-	s, err = exit.PF(ModeManaged, "egress")
+	s, err = exit.PF(ModeManaged, "egress", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -83,15 +84,53 @@ func TestPF(t *testing.T) {
 	}
 	// The interface goes into a macro: only an interface name or a group.
 	for _, bad := range []string{"", "vio0 }", "a\"b", "em0;", "x y"} {
-		if _, err := office(false).PF(ModeManaged, bad); err == nil {
+		if _, err := office(false).PF(ModeManaged, bad, nil); err == nil {
 			t.Errorf("accepted the interface %q", bad)
 		}
 	}
 	// A kill switch is not in pf (no exit node in use on these systems, question 405).
 	ks := office(false)
 	ks.FullTunnel = &FullTunnel{Exit: "e", KillSwitch: true}
-	if _, err := ks.PF(ModeManaged, "vio0"); err == nil {
+	if _, err := ks.PF(ModeManaged, "vio0", nil); err == nil {
 		t.Error("accepted a kill switch")
+	}
+}
+
+// TestPFExitLocalNetworks (S-361, SR-2026-12-15b): the pf rules of an exit node block each network of the interfaces of
+// the host (F27, as localNetworks of the nft rules), also a public one on an interface that is not the NAT interface
+// (a global IPv6 LAN, a DMZ); the routes and the overlay pass before the block. A gateway without an exit node has no
+// table of them (it blocks all other input).
+func TestPFExitLocalNetworks(t *testing.T) {
+	exit := &File{Overlay: []string{"10.87.0.0/16"}, Exit: true}
+	local := HostNetworks([]netip.Prefix{
+		netip.MustParsePrefix("2001:db8:1::1/64"),
+		netip.MustParsePrefix("198.51.100.7/24"),
+		netip.MustParsePrefix("10.87.0.5/16"), // the overlay (the Nebula device)
+		netip.MustParsePrefix("127.0.0.1/8"),
+		netip.MustParsePrefix("fe80::1/64"),
+		netip.MustParsePrefix("198.51.100.9/24"),
+	}, exit.Overlay)
+	if !slices.Equal(local, []string{"198.51.100.0/24", "2001:db8:1::/64"}) {
+		t.Fatalf("HostNetworks: %v", local)
+	}
+	s, err := exit.PF(ModeManaged, "egress", local)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{
+		"table <magrathea_local> const { 198.51.100.0/24, 2001:db8:1::/64 }",
+		"block in quick on $magrathea_if to <magrathea_local>",
+	} {
+		if !strings.Contains(s, want) {
+			t.Errorf("no %q in\n%s", want, s)
+		}
+	}
+	if strings.Index(s, "block in quick on $magrathea_if to <magrathea_local>") > strings.Index(s, "pass in quick on $magrathea_if\n") ||
+		strings.Index(s, "pass in quick on $magrathea_if to <magrathea_overlay>") > strings.Index(s, "<magrathea_local>\n") {
+		t.Errorf("the order:\n%s", s)
+	}
+	if s, _ := office(true).PF(ModeManaged, "vio0", local); strings.Contains(s, "magrathea_local") {
+		t.Errorf("a gateway without an exit node has the table:\n%s", s)
 	}
 }
 

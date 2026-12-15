@@ -3,7 +3,9 @@ package gateway
 import (
 	"errors"
 	"fmt"
+	"net/netip"
 	"regexp"
+	"slices"
 	"strings"
 
 	"github.com/scm2342/magrathea/internal/policy"
@@ -18,12 +20,13 @@ var pfIfRE = regexp.MustCompile(`^[a-zA-Z][a-zA-Z0-9_.]{0,14}$`)
 
 // PF returns the pf rules of Magrathea for the file in the mode managed or protect (off: all rules, as Rules), for the
 // ruleset of the host admin of OpenBSD and FreeBSD (an anchor or pf.conf; question 442: Magrathea does not change pf).
-// natIf is the interface of the NAT (the site and, for an exit node, the internet). The rules are the rules of the
+// natIf is the interface of the NAT (the site and, for an exit node, the internet); local are the networks of the
+// interfaces of the host (HostNetworks), which an exit node blocks (F27, S-361). The rules are the rules of the
 // nftables script: from the overlay only to the routes and to the overlay (the Nebula firewall checks the policy);
 // new connections from the site only with site_connections; the NAT of the overlay for the routes without -routed.
 // pf has no hook for the forwarded traffic: the rules on the interface group match also the traffic of this host,
 // and "self" (the addresses of this host when pf loads the rules) separates it.
-func (f *File) PF(mode, natIf string) (string, error) {
+func (f *File) PF(mode, natIf string, local []string) (string, error) {
 	mode, err := ParseMode(mode)
 	if err != nil {
 		return "", err
@@ -60,6 +63,9 @@ func (f *File) PF(mode, natIf string) (string, error) {
 	}
 	if f.Exit {
 		fmt.Fprintf(&b, "table <magrathea_private> const %s\n", list(prefixStrings(policy.NotPublic())))
+		if len(local) > 0 {
+			fmt.Fprintf(&b, "table <magrathea_local> const %s\n", list(local))
+		}
 	}
 	// The NAT: the hosts of the site (and the internet of an exit node) see the address of this host. Not in the
 	// mode protect: the host admin sets it (plan 54 §3).
@@ -92,10 +98,14 @@ func (f *File) PF(mode, natIf string) (string, error) {
 	}
 	if f.Exit {
 		// An exit node (ADR-0027): not to the other addresses of this host, not to the private networks and the
-		// networks of its interface (F27; a route above can permit them), else all.
+		// networks of its interfaces (F27, S-361: also a public network of another interface; a route above can
+		// permit them), else all.
 		b.WriteString("block in quick on $magrathea_if to self\n")
 		b.WriteString("block in quick on $magrathea_if to <magrathea_private>\n")
 		b.WriteString("block in quick on $magrathea_if to ($magrathea_nat_if:network)\n")
+		if len(local) > 0 {
+			b.WriteString("block in quick on $magrathea_if to <magrathea_local>\n")
+		}
 		b.WriteString("pass in quick on $magrathea_if\n")
 	} else {
 		b.WriteString("block in quick on $magrathea_if\n")
@@ -108,4 +118,36 @@ func (f *File) PF(mode, natIf string) (string, error) {
 	}
 	b.WriteString("block out quick on $magrathea_if\n")
 	return b.String(), nil
+}
+
+// HostNetworks returns the networks of the addresses of the interfaces of the host (net.Interface.Addrs) for the pf
+// rules of an exit node (S-361): canonical and sorted, without the overlay (the Nebula device), the loopback and the
+// link-local networks (in <magrathea_private>).
+func HostNetworks(addrs []netip.Prefix, overlay []string) []string {
+	var ov []netip.Prefix
+	for _, o := range overlay {
+		if p, err := netip.ParsePrefix(o); err == nil {
+			ov = append(ov, p.Masked())
+		}
+	}
+	var out []string
+	for _, a := range addrs {
+		ip := a.Addr().Unmap()
+		if !a.IsValid() || ip.IsLoopback() || ip.IsLinkLocalUnicast() {
+			continue
+		}
+		p := netip.PrefixFrom(ip, a.Bits()).Masked()
+		if slices.ContainsFunc(ov, func(o netip.Prefix) bool { return o.Overlaps(p) }) {
+			continue
+		}
+		out = append(out, p.String())
+	}
+	slices.SortFunc(out, func(a, b string) int {
+		pa, pb := netip.MustParsePrefix(a), netip.MustParsePrefix(b)
+		if c := pa.Addr().Compare(pb.Addr()); c != 0 {
+			return c
+		}
+		return pa.Bits() - pb.Bits()
+	})
+	return slices.Compact(out)
 }

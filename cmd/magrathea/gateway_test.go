@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"errors"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -87,5 +88,25 @@ func TestGatewayRulesPF(t *testing.T) {
 	want := map[bool]string{true: "pf", false: "nft"}[runtime.GOOS == "openbsd" || runtime.GOOS == "freebsd"]
 	if got := rulesFormat(); got != want {
 		t.Errorf("the default format %q, want %q", got, want)
+	}
+}
+
+// TestNatInterfaceOf (S-361, SR-2026-12-15b): the default interface of the NAT. OpenBSD: the group egress. FreeBSD has
+// no group egress: the interface of the default route, and an error without one (no rules that match nothing).
+func TestNatInterfaceOf(t *testing.T) {
+	route := func(out string, err error) func() ([]byte, error) {
+		return func() ([]byte, error) { return []byte(out), err }
+	}
+	if got, err := natInterfaceOf("openbsd", route("", errors.New("no"))); err != nil || got != "egress" {
+		t.Errorf("openbsd: %q %v", got, err)
+	}
+	if got, err := natInterfaceOf("freebsd", route("   route to: default\n  interface: vtnet0\n", nil)); err != nil ||
+		got != "vtnet0" {
+		t.Errorf("freebsd: %q %v", got, err)
+	}
+	for _, r := range []func() ([]byte, error){route("", errors.New("route: not in table")), route("route to: default\n", nil)} {
+		if got, err := natInterfaceOf("freebsd", r); err == nil || !strings.Contains(err.Error(), "-nat-interface") {
+			t.Errorf("freebsd without a default route: %q %v", got, err)
+		}
 	}
 }

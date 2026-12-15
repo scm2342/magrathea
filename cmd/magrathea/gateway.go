@@ -5,6 +5,8 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"net"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -26,28 +28,58 @@ func rulesFormat() string {
 	return "nft"
 }
 
-// natInterface is the default interface of the NAT of the pf rules: the interface of the default route (FreeBSD has
-// no group egress), else the group egress of OpenBSD.
-func natInterface() string {
-	if runtime.GOOS != "freebsd" {
-		return "egress"
+// natInterface is the default interface of the NAT of the pf rules (natInterfaceOf).
+func natInterface() (string, error) {
+	return natInterfaceOf(runtime.GOOS, func() ([]byte, error) {
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		cmd, err := syscmd.Command(ctx, "route", "-n", "get", "default")
+		if err != nil {
+			return nil, err
+		}
+		return cmd.Output()
+	})
+}
+
+// natInterfaceOf: the group egress of OpenBSD; on FreeBSD (no group egress) the interface of the default route, and an
+// error without one (S-361: no rules that match no interface).
+func natInterfaceOf(goos string, route func() ([]byte, error)) (string, error) {
+	if goos != "freebsd" {
+		return "egress", nil
 	}
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	cmd, err := syscmd.Command(ctx, "route", "-n", "get", "default")
+	out, err := route()
+	if err == nil {
+		for _, line := range strings.Split(string(out), "\n") {
+			if k, v, ok := strings.Cut(strings.TrimSpace(line), ":"); ok && k == "interface" && strings.TrimSpace(v) != "" {
+				return strings.TrimSpace(v), nil
+			}
+		}
+		err = errors.New("no interface in the output of route")
+	}
+	return "", fmt.Errorf("no default route (%v): give the interface of the NAT with -nat-interface", err)
+}
+
+// interfaceNetworks returns the networks of the interfaces of this host for the pf rules of an exit node (S-361).
+func interfaceNetworks(overlay []string) ([]string, error) {
+	ifs, err := net.Interfaces()
 	if err != nil {
-		return "egress"
+		return nil, err
 	}
-	out, err := cmd.Output()
-	if err != nil {
-		return "egress"
-	}
-	for _, line := range strings.Split(string(out), "\n") {
-		if k, v, ok := strings.Cut(strings.TrimSpace(line), ":"); ok && k == "interface" {
-			return strings.TrimSpace(v)
+	var addrs []netip.Prefix
+	for _, i := range ifs {
+		as, err := i.Addrs()
+		if err != nil {
+			return nil, err
+		}
+		for _, a := range as {
+			if n, ok := a.(*net.IPNet); ok {
+				ip, _ := netip.AddrFromSlice(n.IP)
+				ones, _ := n.Mask.Size()
+				addrs = append(addrs, netip.PrefixFrom(ip.Unmap(), ones))
+			}
 		}
 	}
-	return "egress"
+	return gateway.HostNetworks(addrs, overlay), nil
 }
 
 // gatewayCommand is magrathea gateway rules|check (release 0.41, plan 54 §3 and §4): the firewall of this host as a
@@ -119,9 +151,19 @@ func gatewayRulesMain(fs *flag.FlagSet, x cmdIO) func() int {
 		}
 		if *format == "pf" {
 			if *natIf == "" {
-				*natIf = natInterface()
+				if *natIf, err = natInterface(); err != nil {
+					fmt.Fprintln(x.stderr, "magrathea gateway rules:", err)
+					return 1
+				}
 			}
-			s, err := f.PF(*mode, *natIf)
+			var local []string
+			if f.Exit {
+				if local, err = interfaceNetworks(f.Overlay); err != nil {
+					fmt.Fprintln(x.stderr, "magrathea gateway rules: the networks of the interfaces:", err)
+					return 1
+				}
+			}
+			s, err := f.PF(*mode, *natIf, local)
 			if err != nil {
 				fmt.Fprintln(x.stderr, "magrathea gateway rules:", err)
 				return 1

@@ -69,7 +69,8 @@ policy names each Mac (by its last report) that gets an exit mode. A Mac can not
 - `exit:<name>` gives access to the public address ranges only, never to the private networks of the exit node (its
   LAN, link-local, the metadata service of a cloud). The exit node blocks them, each network of its routing table
   (also a global IPv6 LAN, and the hosts on its uplink), and the services on its own addresses (not on its overlay
-  address).
+  address). On OpenBSD and FreeBSD the host admin loads the rules, and they block only the networks of the interfaces
+  ([pf](#pf-on-openbsd-and-freebsd)).
 - On the device, `magrathea nebula` makes route table 4647 with the default route through the Nebula interface, and
   the rules of WireGuard. Nebula marks its own packets (`0x4d47`) to keep them out of the tunnel.
 - The local network does not go through the exit node, unless the offer has `-block-local-network`.
@@ -178,7 +179,12 @@ forwarding on.
   routes of this host: the NAT of the overlay to the sites, the accept from the overlay to the routes and to the
   overlay addresses of this host, the block of the other input from the overlay, and the block of new connections from
   the sites (except with `-site-connections`). `-mode protect`: without the NAT. `-nat-interface` sets the interface
-  of the NAT (default: the group `egress` on OpenBSD, the interface of the default route on FreeBSD).
+  of the NAT (default: the group `egress` on OpenBSD, the interface of the default route on FreeBSD; without a default
+  route the command stops and asks for `-nat-interface`).
+- An exit node: the rules block the addresses of the host, the private networks, and the networks of all interfaces
+  of the host (the table `<magrathea_local>`, also a public network of another interface). The other networks of the
+  routing table (static routes through a router of the LAN) are not in the table, but the nftables rules of Linux
+  block them: block them in the ruleset of the host.
 - `magrathea nebula` puts its device (the next free `tunN`) into the interface group `magrathea`; the rules use the
   group.
 - pf expands `self` and the interfaces when it loads the rules. Load the rules again after a change of the addresses

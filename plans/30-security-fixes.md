@@ -2534,13 +2534,15 @@ of plan 57, which only 0.48 has (not tagged): all go into 0.48 (§6), except the
 Decision by the agent (auto mode, SR-2026-12-15b), question 484. The report stays in
 `.cache/security-round/SR-2026-12-15b/`. Info without an ID: level B has only the positive path (E-05).
 
-- [ ] S-361 (medium, P-AUTHZ, A3): the pf rules of an exit node block only `self`, the private networks and the network
+- [x] S-361 (medium, P-AUTHZ, A3): the pf rules of an exit node block only `self`, the private networks and the network
   of the NAT interface; the nft rules block each network of the routing table (F27), and `doc/admin/routing.md` says
   it for all systems. A public network on another interface of the host (a global IPv6 LAN, a DMZ) is open to the users
   of the exit node. On FreeBSD, `natInterface()` takes the group `egress` (which FreeBSD does not have) when `route`
   fails. Fix: `gateway rules -format pf` writes the networks of the interfaces of the host (not the Nebula device)
   into a table `<magrathea_local>` and blocks it; on FreeBSD without a default route it stops with an error. Tests:
-  gateway, cmd.
+  gateway, cmd Done: `gateway.HostNetworks` (without the overlay, the loopback and the
+  link-local networks), the table and its block rule; `natInterfaceOf` stops without a default route on FreeBSD;
+  `routing.md` names the limit (the static routes). Tests: `TestPFExitLocalNetworks`, `TestNatInterfaceOf`.
 - [ ] S-362 (medium, P-DOC, A1, A3): the documented pf hook fails open: an error of `gateway rules` gives `pfctl` an
   empty input (an empty anchor; the status of the pipe is the status of `pfctl`); the anchor is empty after each boot
   until the first hook event; the pf section has no base rules that fail closed; a failed `ifconfig … group magrathea`
