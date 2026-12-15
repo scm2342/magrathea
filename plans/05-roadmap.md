@@ -596,7 +596,8 @@ Not public yet, for friends and other early users, but set up as a public projec
     the budget of tokens): S-331 to S-360 in 0.47 (question 477). Then the full check and the status of the round.
 - [ ] Release 0.48 (the owner, 2026-12-15, question 483): OpenBSD and FreeBSD (plan 57, Phase 8b, ADR-0086): the
   device and the server node, without a desktop. The steps of plan 57 §6:
-  - [ ] (a) `go vet` for `openbsd/amd64` and `freebsd/amd64` in the check `go-test` (both builds).
+  - [x] (a) `go vet` for `openbsd/amd64` and `freebsd/amd64` in the check `go-test` (both builds), and
+    `govulncheck` of both systems.
   - [ ] (b) The spike of the test VMs (ADR-0087), then level A (`check-bsd`).
   - [ ] (c) to (i) The defaults and the peer credentials, `magrathea service`, `install`, the firewall mode `off`
     and the pf rules, DNS through `unbound`, `pledge` and `unveil`, no exit node in use, the server node.

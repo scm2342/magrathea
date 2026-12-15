@@ -257,6 +257,11 @@
             # Plan 51: the code and the tests of macOS compile (the tests run on the Mac: check-darwin).
             GOOS=darwin GOARCH=arm64 go vet ./...
             GOOS=darwin GOARCH=arm64 go vet -tags magrathea_agent ./cmd/magrathea
+            # Plan 57 step a: the code and the tests of OpenBSD and FreeBSD compile (the tests run in their VMs: check-bsd).
+            for os in openbsd freebsd; do
+              GOOS=$os GOARCH=amd64 go vet ./...
+              GOOS=$os GOARCH=amd64 go vet -tags magrathea_agent ./cmd/magrathea
+            done
             go test -tags magrathea_agent ./cmd/magrathea
             # internal/admin runs about 6 minutes alone; the VM tests of check run at the same time. At most 4 packages at
             # once (-p 4): with one package for each core next to the VM tests, the Raft tests starved and failed on time.
@@ -300,6 +305,11 @@
             # S-183: the code of macOS (other files and modules than Linux).
             GOOS=darwin govulncheck -db file://$TMPDIR/vulndb ./cmd/magrathea
             GOOS=darwin govulncheck -db file://$TMPDIR/vulndb -tags magrathea_agent ./cmd/magrathea
+            # Plan 57: the code of OpenBSD and FreeBSD (the files of their build tags and of Nebula).
+            for os in openbsd freebsd; do
+              GOOS=$os govulncheck -db file://$TMPDIR/vulndb ./cmd/magrathea
+              GOOS=$os govulncheck -db file://$TMPDIR/vulndb -tags magrathea_agent ./cmd/magrathea
+            done
             runHook postCheck
           '';
           installPhase = "touch $out";
