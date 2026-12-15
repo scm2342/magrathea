@@ -202,7 +202,7 @@ func fstatPIDs(out []byte, addr string, port int) []int {
 	return pids
 }
 
-// sockstatPIDs returns the processes of the sockets on addr:port in the output of sockstat -q -l -P udp,tcp
+// sockstatPIDs returns the processes of the sockets on addr:port in the output of sockstat -q -w -l -P udp,tcp
 // (FreeBSD).
 func sockstatPIDs(out []byte, addr string, port int) []int {
 	hp := net.JoinHostPort(addr, strconv.Itoa(port))
@@ -219,7 +219,7 @@ func sockstatPIDs(out []byte, addr string, port int) []int {
 	return pids
 }
 
-// pidUIDs are the UIDs of the processes pids in the output of ps -axo pid=,uid=.
+// pidUIDs are the UIDs of the processes pids in the output of ps -ax -o pid= -o uid=.
 func pidUIDs(ps []byte, pids []int) ([]uint32, error) {
 	uids := map[int]uint32{}
 	sc := bufio.NewScanner(bytes.NewReader(ps))

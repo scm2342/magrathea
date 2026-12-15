@@ -73,7 +73,8 @@ func run(name string, args ...string) (string, error) {
 func bsdHolders(addr string, port int) ([]uint32, error) {
 	var pids []int
 	if runtime.GOOS == "freebsd" {
-		out, err := run("sockstat", "-q", "-l", "-P", "udp,tcp", "-p", strconv.Itoa(port))
+		// -w: else sockstat cuts the column of a long IPv6 address.
+		out, err := run("sockstat", "-q", "-w", "-l", "-P", "udp,tcp", "-p", strconv.Itoa(port))
 		if err != nil {
 			return nil, fmt.Errorf("sockstat: %w: %s", err, strings.TrimSpace(out))
 		}
@@ -88,7 +89,8 @@ func bsdHolders(addr string, port int) ([]uint32, error) {
 	if len(pids) == 0 {
 		return nil, nil
 	}
-	out, err := run("ps", "-axo", "pid=,uid=")
+	// Two -o: ps of FreeBSD reads all after "pid=" as the header.
+	out, err := run("ps", "-ax", "-o", "pid=", "-o", "uid=")
 	if err != nil {
 		return nil, fmt.Errorf("ps: %w: %s", err, strings.TrimSpace(out))
 	}
