@@ -1481,7 +1481,8 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      first release (the largest single part of the work). **Decision (2026-12-08, the owner):** the recommendation.
 420. ~~The order after the soft release~~ (52; plan 48, ADR-0030): ADR-0030 has Windows before FreeBSD; plan 48 has
      FreeBSD and Windows both "later". **Recommendation:** Windows first (the workstations of the admins, ADR-0030);
-     FreeBSD after it. **Decision (2026-12-08, the owner):** the recommendation.
+     FreeBSD after it. **Decision (2026-12-08, the owner):** the recommendation. Replaced by question 479 (2026-12-15):
+     OpenBSD, FreeBSD, then Windows.
 
 #### The conference field test of 2026-12-08 (24, 49)
 
@@ -1777,3 +1778,21 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      (`.claude/skills/security-round/classification.md` §1 and the rows of §3) (30, 39, 56): the list of §1 is closed
      at A10, so the reviewers rated the findings of a cluster against A3, A4 or A9. **Recommendation:** add A11 with the
      rows of A9 (high: a capability beyond the scope of the cluster object).
+
+#### OpenBSD and FreeBSD (57)
+
+479. ~~The order of the remaining stage 3 platforms~~ (57, 52; ADR-0030, question 420): **Decision (2026-12-15, the
+     owner):** OpenBSD first (the request of a beta tester), then FreeBSD (both in one plan when it makes sense), then
+     Windows. NetBSD only after a request. ADR-0086 supersedes ADR-0030. The agent: one plan (57) and one release for
+     both BSDs; OpenBSD goes first in each step, and FreeBSD follows in the next release only when it blocks.
+480. A server node on OpenBSD and FreeBSD (57 §5): `magrathea server` with the signer and its rc.d services.
+     **Recommendation:** not in the first release; only the device, with the gateway through the hooks. A server node
+     follows after a request.
+481. `pledge(2)` and `unveil(2)` on OpenBSD (57 §5): **Recommendation:** yes, in the first release, for the agent only
+     (no root; its state folder, its socket and the network). Not for Nebula (the TUN and the routes) and not for the
+     hook service (it runs the programs of the host admin).
+482. DNS of the zone on OpenBSD and FreeBSD (57 §5): the systems have no resolver for each domain as `/etc/resolver`
+     of macOS. **Recommendation:** when `unbound` runs with its control socket, `magrathea nebula` adds a forward zone
+     at runtime (`unbound-control forward_add`; removed when Nebula stops; no file changes). Else it changes nothing,
+     and the status says that the names of the zone do not resolve on the host; the documentation has the lines for
+     `unbound.conf` and `unwind.conf`.

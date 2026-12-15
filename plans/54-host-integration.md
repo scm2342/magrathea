@@ -107,11 +107,13 @@ A security round (`.claude/skills/security-round`) after all changes of 0.41, be
 2026-12-10). It reviews also the new attack surface of this plan: the hook service as root, the checks of the
 owners and the modes of the hook files, the parser of the ruleset, and the mode `off`.
 
-## 10. Hosts that are not Linux (question 442, open)
+## 10. Hosts that are not Linux (question 442; plan 57)
 
 The proposal of the owner: on FreeBSD, OpenBSD and macOS the mode is always `off`, and the host admin uses the
 hooks. Then the events of the hooks need more data: the overlay interface and networks, the networks of the routes,
 NAT or routed, the exit node, and an event `routes-changed`. The hook service needs an rc.d script.
+Decided (question 442, 2026-12-13): the proposal is the rule for all hosts that are not Linux. Plan 57 applies it to
+OpenBSD and FreeBSD.
 
 ## 11. The implementation (0.41, Linux)
 

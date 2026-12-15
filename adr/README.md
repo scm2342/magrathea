@@ -33,7 +33,7 @@ Each important decision has an ADR. Refer to ADR-0001 for the rules. Use `templa
 | [ADR-0027](0027-security-hardening-of-the-concept.md) | Security hardening of the concept | Accepted |
 | [ADR-0028](0028-smaller-phases.md) | Smaller phases | Accepted |
 | [ADR-0029](0029-license-mit-or-apache-2.0.md) | License: MIT or Apache-2.0 | Accepted |
-| [ADR-0030](0030-order-of-the-stage-3-platforms.md) | Order of the stage 3 platforms | Accepted |
+| [ADR-0030](0030-order-of-the-stage-3-platforms.md) | Order of the stage 3 platforms | Superseded by ADR-0086 |
 | [ADR-0031](0031-ideas-register.md) | Ideas register | Accepted |
 | [ADR-0032](0032-network-tests-in-nixos-vms.md) | Network tests in NixOS VMs | Accepted |
 | [ADR-0033](0033-private-development-then-github.md) | Private development first, then GitHub | Superseded by ADR-0034 |
@@ -89,3 +89,5 @@ Each important decision has an ADR. Refer to ADR-0001 for the rules. Use `templa
 | [ADR-0083](0083-the-security-model-of-windows.md) | The security model of Windows: the socket, the services and the keys | Accepted |
 | [ADR-0084](0084-a-deactivation-by-networkmanager-does-not-switch-the-agent.md) | A deactivation by NetworkManager itself does not switch the agent | Accepted |
 | [ADR-0085](0085-kubernetes-services-as-devices-of-a-cluster.md) | Kubernetes Services as devices of a cluster | Accepted |
+| [ADR-0086](0086-order-of-the-stage-3-platforms-after-macos.md) | Order of the stage 3 platforms after macOS: OpenBSD, FreeBSD, then Windows | Accepted |
+| [ADR-0087](0087-bsd-tests-in-vms-from-nix-images.md) | OpenBSD and FreeBSD tests in VMs from images that Nix makes | Proposed |

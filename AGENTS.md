@@ -70,7 +70,7 @@ SR-2026-12-14); release 0.47 (plan 56, ADR-0085: Kubernetes Services as devices 
 476; the fixes of SR-2026-12-15)**
 (Linux: CLI, TUI, web GUI and MCP; Android: the app in `android/` with the Go core in `mobile/`; macOS: a device).
 The exit tests of Phases 1 to 6 run on a real network and on phones.
-Next: the other platforms of Phase 8 (8b FreeBSD; 8c Windows); the self-update
+Next: the other platforms of Phase 8 (8b OpenBSD and FreeBSD, plan 57; 8c Windows, plan 52); the self-update
 (plan 42 step g) has no release yet. The parts of Phase 7 that moved out are IDEA-0022 to IDEA-0024.
 
 ## Layout

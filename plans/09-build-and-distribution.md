@@ -59,7 +59,7 @@ release artifacts.
 |-------|-----------|-------|
 | 1 | **Linux**: amd64, arm64, 386, armv6, armv7, riscv64, ppc64le, mips, mipsle, mips64, mips64le | first platform; NixOS and all distributions |
 | 2 | **Android**: arm64, armv7, amd64 | second platform |
-| 3 | **all other platforms**: macOS, Windows, FreeBSD, OpenBSD, NetBSD, iOS | order: macOS, Windows, FreeBSD, OpenBSD/NetBSD; iOS after the purchase (ADR-0030) |
+| 3 | **all other platforms**: macOS, Windows, FreeBSD, OpenBSD, NetBSD, iOS | order: macOS, OpenBSD, FreeBSD, Windows, NetBSD after a request; iOS after the purchase (ADR-0086) |
 
 The order is for the support (tests, packages, documentation). It is not for the architecture. The code must not
 prevent a platform of a later stage. Thus, CI builds the binaries of stage 3 from the start. But CI does not test

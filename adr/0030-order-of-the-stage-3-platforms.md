@@ -1,6 +1,6 @@
 # ADR-0030: Order of the stage 3 platforms
 
-- Status: Accepted
+- Status: Superseded by ADR-0086
 - Date: 2026-11-22
 
 ## Context

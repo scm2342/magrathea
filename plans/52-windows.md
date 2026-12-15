@@ -1,8 +1,8 @@
 # 52 – Windows: the agent, the tray and the test VMs
 
-This plan is the design of Windows as a device (Phase 8c, ADR-0030). It has no release yet: Windows comes after the
-soft release (plan 48), before FreeBSD (question 420). The decisions of questions 412 to 420 apply (ADR-0082,
-ADR-0083). Magrathea has no cgo (ADR-0004): all code for Windows is Go, and the calls into Windows use
+This plan is the design of Windows as a device (Phase 8c, ADR-0086). It has no release yet: Windows comes after
+OpenBSD and FreeBSD (plan 57, question 479; question 420 had Windows first). The decisions of questions 412 to 420
+apply (ADR-0082, ADR-0083). Magrathea has no cgo (ADR-0004): all code for Windows is Go, and the calls into Windows use
 `golang.org/x/sys/windows`.
 
 The test environment (§5) comes first: the owner has no Windows machine. A Nix derivation installs Windows 11 into a
@@ -40,7 +40,8 @@ disk image once, and the tests start VMs from that image (ADR-0082).
   the Nix store (§5). No WSL2 (it runs Linux code and tests nothing of Windows), no Windows machine.
 - 415 to 419 (2026-12-08): the security model of §4 (ADR-0083): AF_UNIX with the SID of the peer; SYSTEM, the
   elevated administrators and the user who joined; two services; DPAPI; no exit node and no kill switch at first.
-- 420 (2026-12-08): Windows comes before FreeBSD after the soft release.
+- 420 (2026-12-08): Windows comes before FreeBSD after the soft release. Replaced by 479 (2026-12-15, ADR-0086):
+  OpenBSD and FreeBSD (plan 57) come before Windows.
 
 ## 3. Decisions (the agent, small technical defaults)
 
@@ -162,5 +163,6 @@ network, as an administrator), C (the desktop session, guided, by the owner).
 
 ## 7. Related
 
-- Questions 405, 407, 412 to 420; plan 48 (the soft release); plan 51 (macOS, the model of this plan); plans 09 and 14.
-- ADR-0002, ADR-0004, ADR-0011, ADR-0030, ADR-0032, ADR-0061, ADR-0066, ADR-0082, ADR-0083.
+- Questions 405, 407, 412 to 420, 479; plan 48 (the soft release); plan 51 (macOS, the model of this plan); plans 09
+  and 14.
+- ADR-0002, ADR-0004, ADR-0011, ADR-0030, ADR-0032, ADR-0086, ADR-0061, ADR-0066, ADR-0082, ADR-0083.

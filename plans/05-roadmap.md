@@ -429,10 +429,11 @@ simple and advanced mode, the posture report and the DNS mode `full` (done).
   (with the findings of the review of the GUI); release 0.35 has the desktop files and the packages in the signed
   release; release 0.36 has the NetworkManager plugin, the parity of MCP with the other frontends (question
   348) and no local credentials for the users of an IdP (questions 349 to 352; plan 32 §2.11); the self-update has
-  no release yet (questions 306, 344). Then 8b FreeBSD; then 8c macOS and Windows (macOS: release 0.39, plan 51;
-  Windows: plan 52, the tests in VMs from the ISO of the owner, question 414).
-- Agent in this order (ADR-0030): macOS (plan 51), Windows (wintun, plan 52), FreeBSD, then OpenBSD and NetBSD.
-  iOS stays delayed until the purchase.
+  no release yet (questions 306, 344). macOS: release 0.39, plan 51.
+- The order after macOS (question 479, ADR-0086, it supersedes ADR-0030): 8b OpenBSD and FreeBSD (plan 57: the agent
+  on servers, firewalls and gateways; OpenBSD first, FreeBSD in the same release when its difference is small; the
+  questions 480 to 482 are open); then 8c Windows (plan 52, the tests in VMs from the ISO of the owner, question
+  414). NetBSD only after a request. iOS stays delayed until the purchase.
 - Optional self-update from the cluster for tarball installations (refer to 09).
 - Not in Phase 8: the external mode for Nebula from distribution packages (IDEA-0033, question 305).
 - Channels from [09-build-and-distribution.md](09-build-and-distribution.md): Homebrew tap, Scoop, FreeBSD

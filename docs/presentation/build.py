@@ -1917,7 +1917,7 @@ add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
     '!Tested',
     'The VM test k8s-services with k3s; a symmetric NAT needs a relay',
     '!Next',
-    'Windows as a device (plan 52)',
+    'OpenBSD and FreeBSD (plan 57, ADR-0086); then Windows (plan 52)',
 ], size=13)
 
 # 15 Roadmap
@@ -1931,7 +1931,7 @@ phases = [
     ("5", "Android", "0.10 the Android client"),
     ("6", "Frontends", "0.11 web GUI, 0.12 passkeys, 0.16 GUI admin, 0.17 app, debug"),
     ("7", "Public + OIDC", "0.21 OIDC, 0.22 the edge, 0.23 SCIM"),
-    ("8", "Other platforms", "8a Linux: 0.34–0.37 packages, 0.36 NM; 0.39 macOS ✓; then Windows, FreeBSD"),
+    ("8", "Other platforms", "8a Linux: 0.34–0.37 packages, 0.36 NM; 0.39 macOS ✓; then OpenBSD, FreeBSD, Windows"),
     ("9", "Hardening", "TPM/HSM, external review"),
 ]
 cols = 5
@@ -1946,7 +1946,7 @@ for i, (n, name, desc) in enumerate(phases):
     box(s, x, yy, bw, bh, [f"Phase {n}" + (" ✓" if done else (" – next" if n == "8" else "")), name, desc],
         fill=fill, line=line, size=15)
 add_text(s, MARGIN, BODY_TOP + Inches(4.4), W - 2 * MARGIN, Inches(0.9), [
-    "Security (plan 30): 0.13, 0.14, 0.17.1, 0.18, 0.20, 0.23.1, 0.24, 0.25.1, 0.26, 0.30–0.38 ✓. 0.33 ✓ webhooks; 0.35 ✓ consent documents; 0.37 ✓ backups; 0.38 ✓ GitHub, approvals; 0.39 ✓ macOS; 0.40 ✓ config as a file, consent; 0.41 ✓ host integration; 0.42 ✓ apt and dnf repositories; 0.43 ✓ frontend parity; 0.44 ✓ macOS join and hooks; 0.45 ✓ the soft release; 0.46 ✓ ghcr.io, PQ backups; 0.47 ✓ Kubernetes, SR-2026-12-15. Next: Windows (plan 52).",
+    "Security (plan 30): 0.13, 0.14, 0.17.1, 0.18, 0.20, 0.23.1, 0.24, 0.25.1, 0.26, 0.30–0.38 ✓. 0.33 ✓ webhooks; 0.35 ✓ consent documents; 0.37 ✓ backups; 0.38 ✓ GitHub, approvals; 0.39 ✓ macOS; 0.40 ✓ config as a file, consent; 0.41 ✓ host integration; 0.42 ✓ apt and dnf repositories; 0.43 ✓ frontend parity; 0.44 ✓ macOS join and hooks; 0.45 ✓ the soft release; 0.46 ✓ ghcr.io, PQ backups; 0.47 ✓ Kubernetes, SR-2026-12-15. Next: OpenBSD and FreeBSD (plan 57), then Windows (plan 52).",
     "Later: MDM investigation (ADR-0018). Delayed until purchase: notarized macOS .pkg, signed MSI + winget, Google Play, iOS (ADR-0011)."],
     size=13, color=GREY, bullets=False)
 
@@ -1982,7 +1982,7 @@ rows = [
     ["0027", "Security hardening of the concept", "Accepted"],
     ["0028", "Smaller phases", "Accepted"],
     ["0029", "License: MIT or Apache-2.0", "Accepted"],
-    ["0030", "Order of the stage 3 platforms", "Accepted"],
+    ["0030", "Order of the stage 3 platforms", "Superseded"],
     ["0031", "Ideas register", "Accepted"],
     ["0032", "Network tests in NixOS VMs", "Accepted"],
     ["0033", "Private development first, then GitHub", "Superseded"],
@@ -2038,6 +2038,8 @@ rows = [
     ["0083", "The security model of Windows", "Accepted"],
     ["0084", "NM deactivation does not switch the agent", "Accepted"],
     ["0085", "Kubernetes Services as devices of a cluster", "Accepted"],
+    ["0086", "Order after macOS: OpenBSD, FreeBSD, Windows", "Accepted"],
+    ["0087", "BSD tests in VMs from Nix images", "Proposed"],
 ]
 ncol = 3
 per = (len(rows) + ncol - 1) // ncol
@@ -2061,13 +2063,14 @@ add_text(s, MARGIN, BODY_TOP, Inches(5.9), Inches(5.3), [
 ], size=15)
 add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.3), [
     "!All other questions are decided",
-    "477 of 478 questions on main: the decisions are in the plans and in ADR-0001 to ADR-0085.",
-    "Open: 478, the attacker A11 (a Kubernetes cluster) in the standard of the security round.",
+    "478 of 482 questions on main: the decisions are in the plans and in ADR-0001 to ADR-0087.",
+    "Open: 478, the attacker A11 (a Kubernetes cluster) in the standard of the security round; "
+    "480 to 482, OpenBSD and FreeBSD (plan 57): a server node, pledge and unveil, DNS with unbound.",
     "!Ideas",
     "48 ideas in ideas/ for a later time (ADR-0031); they do not change a decision.",
     "!Next",
     "The soft release is 0.45 (plan 48).",
-    "Next: Windows as a device (plan 52, ADR-0082, ADR-0083).",
+    "Next: OpenBSD and FreeBSD (plan 57, ADR-0086, ADR-0087); then Windows (plan 52).",
 ], size=15)
 
 # 18 Current state
@@ -2092,7 +2095,7 @@ add_text(s, MARGIN, BODY_TOP + Inches(1.1), Inches(5.9), Inches(4.3), [
 add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.4), [
     "!Next steps",
     "0.45 was the soft release; 0.47: Kubernetes Services as devices of the overlay.",
-    "Next: Windows as a device (plan 52); FreeBSD after it.",
+    "Next: OpenBSD and FreeBSD (plan 57); then Windows (plan 52).",
     "Exit tests of the phases on real networks and phones; records in plan 14.",
     "!Limits now",
     "Linux, Android, macOS (a device, not signed); no independent security audit",
