@@ -2585,9 +2585,11 @@ SR-2026-12-15b), question 484, and the owner (S-366 completely in 0.48). The rep
   server user for ever: the supervisor stops. Fix: `Import` opens only regular files (non-blocking); a timeout for the
   step before the start. Tests: signer, cmd. Done: `readRegular` (non-blocking, only a regular file); the import of the
   supervisor of the BSDs has a limit of 2 minutes. Tests: `TestImportFifo`.
-- [ ] S-370 (low, P-DOC): the status through the agent socket (web GUI, TUI, MCP) on OpenBSD always says that the
+- [x] S-370 (low, P-DOC): the status through the agent socket (web GUI, TUI, MCP) on OpenBSD always says that the
   names of the zone do not resolve: the agent can not run `unbound-control` (pledge, unveil). Fix: the keeper of
-  `magrathea nebula` writes its result into a status file, and the agent of the BSDs reads it. Tests: hostdns, agent.
+  `magrathea nebula` writes its result into a status file, and the agent of the BSDs reads it. Tests: hostdns, agent. Done:
+  `hostdns.StatusFile` (`dns-status.json` in the runtime folder, at most 2 minutes old), `CheckStatus` in the status
+  of the agent. The owner chose it (question 484). Tests: `TestUnboundStatus`.
 - [ ] S-371 (low, P-OPS): OpenBSD has no parent-death signal: after a `kill -9` of the supervisor its children (the
   agent, Nebula as root, the hooks) continue, and a restart starts them twice. Fix: a child of the service ends when its
   parent changes. Tests: cmd.

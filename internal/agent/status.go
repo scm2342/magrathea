@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/netip"
 	"os"
+	"path/filepath"
 	"strings"
 	"time"
 
@@ -54,7 +55,8 @@ func (a *Agent) Status() *localv1.GetStatusResponse {
 				out.Dns.Error = err.Error()
 			}
 			ctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
-			out.Dns.Resolved, out.Dns.ResolvedDetail = hostdns.Check(ctx, f)
+			// S-370: on OpenBSD and FreeBSD the status of the keeper of magrathea nebula (the agent runs no program).
+			out.Dns.Resolved, out.Dns.ResolvedDetail = hostdns.CheckStatus(ctx, f, filepath.Dir(a.opt.NebulaSocket))
 			cancel()
 		}
 	}

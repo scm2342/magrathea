@@ -4,10 +4,12 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"log/slog"
 	"net"
 	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
@@ -29,7 +31,10 @@ type UnboundKeeper struct {
 	Control func(args ...string) (string, error)
 	// Holders returns the users of the sockets on the port of an address (UDP, and TCP that listens); nil: no check.
 	Holders func(addr string, port int) ([]uint32, error)
-	zone    string // the zone that this keeper added
+	// StatusPath is the status file for the agent (StatusFile in the runtime directory, S-370); empty: none.
+	StatusPath string
+	zone       string // the zone that this keeper added
+	now        func() time.Time
 }
 
 // unboundTargets are the forward targets of f: each overlay address with the stub port.
@@ -102,6 +107,54 @@ func (k *UnboundKeeper) Step() error {
 	return nil
 }
 
+// step is Step, then the status file (S-370).
+func (k *UnboundKeeper) step() error {
+	err := k.Step()
+	if k.StatusPath == "" {
+		return err
+	}
+	now := time.Now
+	if k.now != nil {
+		now = k.now
+	}
+	s := Status{Zone: k.zone, Resolved: err == nil && k.zone != "", Time: now().UTC()}
+	switch {
+	case err != nil:
+		s.Detail = "the names of the zone do not resolve on this host: " + err.Error()
+	case k.zone == "":
+		s.Detail = "the overlay DNS is off"
+	default:
+		s.Detail = "unbound sends the names of " + k.zone + " to the stub resolver"
+	}
+	if b, merr := json.Marshal(s); merr == nil {
+		if werr := writeAtomic(k.StatusPath, b, 0o640); werr != nil {
+			k.Log.Warn("the overlay DNS: the status file", "error", werr)
+		}
+	}
+	return err
+}
+
+// writeAtomic writes path as a new file and renames it into place.
+func writeAtomic(path string, b []byte, mode os.FileMode) error {
+	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+"-*")
+	if err != nil {
+		return err
+	}
+	defer func() { _ = os.Remove(tmp.Name()) }()
+	if _, err := tmp.Write(b); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Chmod(mode); err != nil {
+		_ = tmp.Close()
+		return err
+	}
+	if err := tmp.Close(); err != nil {
+		return err
+	}
+	return os.Rename(tmp.Name(), path)
+}
+
 // remove removes the forward zone that this keeper added.
 func (k *UnboundKeeper) remove() error {
 	if k.zone == "" {
@@ -127,7 +180,7 @@ func (k *UnboundKeeper) Run(ctx context.Context) {
 	var lastErr string
 	for {
 		msg := ""
-		if err := k.Step(); err != nil {
+		if err := k.step(); err != nil {
 			msg = err.Error()
 		}
 		if msg != "" && msg != lastErr {

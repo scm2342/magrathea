@@ -19,8 +19,8 @@ import (
 // NewKeeper is the keeper of the host DNS of OpenBSD and FreeBSD (question 482): the zone as a forward zone of the
 // running unbound, only while the agent holds the stub port (S-181). These systems have no exit node in use (question
 // 405): exitFallback is not used.
-func NewKeeper(path string, log *slog.Logger, _ func() bool) interface{ Run(context.Context) } {
-	k := &UnboundKeeper{Path: path, Log: log, Holders: bsdHolders}
+func NewKeeper(path string, log *slog.Logger, _ func() bool, statusPath string) interface{ Run(context.Context) } {
+	k := &UnboundKeeper{Path: path, Log: log, Holders: bsdHolders, StatusPath: statusPath}
 	k.Control = func(args ...string) (string, error) {
 		name, err := unboundControl()
 		if err != nil {
@@ -96,3 +96,6 @@ func bsdHolders(addr string, port int) ([]uint32, error) {
 	}
 	return pidUIDs([]byte(out), pids)
 }
+
+// statusFromFile: the status of the agent reads the file of the keeper (CheckStatus).
+const statusFromFile = true

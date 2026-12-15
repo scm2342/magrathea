@@ -59,6 +59,9 @@ address.
   `/etc/resolv.conf`; the program is `unbound-control`.
 - Without unbound, the names of the zone do not resolve on the host. `magrathea status` tells it (`DNS:`), and a
   resolver of your own can forward the zone to `<overlay address>@15353`.
+- The agent runs no program on these systems: `magrathea nebula` writes the result of each step into
+  `/var/run/magrathea/dns-status.json`, and the web GUI, the TUI and MCP show it (no result when it is older than 2
+  minutes).
 - The client setting `dns.mode full` covers only the names of the zone; the other names use the DNS of the host. The
   review warns about it.
 - After a restart of unbound, `magrathea nebula` adds the zone again within some seconds.

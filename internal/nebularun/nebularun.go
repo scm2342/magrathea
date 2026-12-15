@@ -157,7 +157,8 @@ func run(fs *flag.FlagSet, build, configPath string, configTest, setResolved, fo
 	if setResolved {
 		// The overlay DNS (plans/21, question 86): after the interface is up, and again after each change. The DNS of
 		// an exit node falls back with its full tunnel (g.FallBack).
-		go hostdns.NewKeeper(filepath.Join(filepath.Dir(configPath), zone.FileName), l, g.FallBack).Run(ctrl.Context())
+		go hostdns.NewKeeper(filepath.Join(filepath.Dir(configPath), zone.FileName), l, g.FallBack,
+			runtimePath(hostdns.StatusFile)).Run(ctrl.Context())
 	}
 	go g.Run(ctrl.Context())
 	go ctrl.ShutdownBlock()
