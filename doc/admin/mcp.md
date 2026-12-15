@@ -26,6 +26,7 @@ Example configuration of an MCP client:
   `list_access_requests`, `get_webhook`, `backup_status` (the targets of the automatic backups, never a secret),
   `approvals_status` (the approval requirements of each risk class, and a lowering that waits), `get_revision`,
   `get_change_set` (a change set with its origin, its operations and its approvals), `list_proposers`,
+  `list_k8s_clusters` (the Kubernetes clusters, their Services and the values of the Helm chart),
   `consent_export` (as JSON or CSV), `get_invitation` (the invitation link of the edge or the join descriptor of an
   IdP: no token), `get_idp_descriptor`, `list_own_documents` and `list_own_credentials`. `tail_logs` has the filter
   `component`; `consent_list_documents` shows the retired documents with `retired`; `consent_status` shows an older
@@ -57,6 +58,7 @@ Example configuration of an MCP client:
     `propose_unmanaged_renew`;
   - changes and configuration: `propose_change_rebase`, `propose_change_rollback`, `propose_config_manage`,
     `propose_config_unmanage`, `propose_proposer_revoke`, `propose_audit_retention`, `propose_webhook_remove`;
+  - Kubernetes clusters: `propose_k8s_cluster_put`, `propose_k8s_cluster_remove`, `propose_k8s_service_remove`;
   - the debug mode (only off): `propose_debug_session_off`, `propose_debug_allowed_off`;
   - documents: `propose_document_put` (a debug grant never permits MCP sessions: a next version of a grant through
     MCP turns them off), `propose_document_require`,
@@ -96,6 +98,8 @@ GUI:
   `admin proposer create`, `admin unmanaged add -make-key`, the key of `admin unmanaged renew -key`;
 - `admin unmanaged issue` (it gives the certificate and the configuration to the device: a person does it) and
   `config withdraw` (only a proposer withdraws; you reject your own proposal);
+- the publication of a Kubernetes Service (`admin k8s service approve`): only the operator of the cluster proposes
+  it, and a person approves a request that waits;
 - the acceptance of a document and the confirmation of an access review: a person does them;
 - the writes of backups, and `config propose` (a proposal of a network document);
 - the local functions of a device: connect, disconnect, the exit node, the settings, the tunnels, "Forget network"

@@ -318,6 +318,8 @@ func TestReadTools(t *testing.T) {
 	want = append(want, areaATools...) // plan 55 step d
 	want = append(want, areaBTools...) // plan 55 step d, area B
 	want = append(want, areaCTools...) // plan 55 step d, area C
+	// Release 0.47 (plan 56): the Kubernetes clusters; no approval of a publication (the guard rail).
+	want = append(want, "list_k8s_clusters", "propose_k8s_cluster_put", "propose_k8s_cluster_remove", "propose_k8s_service_remove")
 	slices.Sort(want)
 	if got := toolNames(t, cs); !slices.Equal(got, want) {
 		t.Fatalf("tools %v, want %v", got, want)
