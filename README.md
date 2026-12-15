@@ -71,14 +71,15 @@ Magrathea is not a good fit when:
 
 ## Status
 
-- **Release 0.46.0:** for friends and other early users (0.45 was the soft release); the installation from the
+- **Release 0.47.0:** for friends and other early users (0.45 was the soft release); the installation from the
   public channels is tested. Linux (CLI, TUI, web GUI, tray, MCP: each function in each of them), Android, and macOS
   as a device (not signed by Apple; no exit node; the join through an IdP and local hooks). Packages for Debian, Ubuntu,
   Fedora and Alpine, signed apt and dnf repositories and a Homebrew tap; server nodes and the edge as packages;
   automatic encrypted backups; approval requirements for each risk class; the network configuration as a file (with a
   CI job as a proposer); consent documents, device grants and attestations; on Linux the firewall mode of a gateway or
   an exit node; local hooks; the image of the edge on ghcr.io with a signed digest; post-quantum keys for the
-  backups. The changes of each release are in the [changelog](CHANGELOG.md), the roadmap in
+  backups; Kubernetes Services as devices of the overlay (an operator and a proxy for each Service; tested with k3s
+  only). The changes of each release are in the [changelog](CHANGELOG.md), the roadmap in
   [plan 05](plans/05-roadmap.md). There is no promise of compatibility before release 1.0. Each release migrates the
   state of the server nodes automatically; an older binary refuses a newer state.
 - **Who makes it.** One maintainer, with an AI coding agent: the agent writes most of the code, the tests and the

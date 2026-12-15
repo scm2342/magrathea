@@ -5,6 +5,37 @@ of the security reviews and their fixes are in [plan 30](plans/30-security-fixes
 [plan 05](plans/05-roadmap.md). There is no promise of compatibility before release 1.0. Each release migrates the
 state of the server nodes automatically; an older binary refuses a newer state.
 
+## 0.47.0
+
+Kubernetes Services in the overlay (plan 56, ADR-0085, questions 460 to 476). A Service with `type: LoadBalancer` and
+`loadBalancerClass: magrathea.io/lb` gets a device of its cluster: an overlay address, a name in the zone and groups.
+Update all server nodes: the new operations (97 to 100) and the gates `policy/k8s-device` and `config/document-k8s`
+act when all of them have 0.47.
+
+- The cluster object (`magrathea admin k8s cluster put|list|show|remove`): the issuer and the pinned public keys of the
+  cluster, a profile for its devices, the scope of namespaces with their groups and short names, the publish mode
+  (`auto` or `approval`), the keys of the proxies (`memory` or `secret`) and a maximum number of Services. The change
+  set is critical. The cluster label is reserved; the groups of a cluster are destination-only.
+- The operator (`magrathea k8s operator`) watches the Services of the cluster and publishes them with the
+  ServiceAccount token of the cluster; the server nodes check the token with the pinned keys. One proxy pod for each
+  Service (`magrathea k8s proxy`): the user-space data path of Nebula, TCP only. The signer checks the token of a
+  proxy too, also without quorum.
+- The Helm chart `contrib/helm/magrathea-k8s` with the NetworkPolicies, and the image
+  `ghcr.io/scm2342/magrathea-k8s` (the release signs its digest, as the image of the edge). Tested with k3s only; a
+  cluster with a symmetric NAT needs a relay (`magrathea admin node relay <node> on`).
+- `magrathea admin k8s service list|show|approve|remove`: the published Services, the requests that wait for an
+  approval, a stale Service, the unpublish. The policy names the device of a Service as a destination
+  (`device:<service>.<namespace>.<cluster>`); the review shows who reaches a new Service.
+- The web GUI (the page Kubernetes in the group Network), the TUI (the command palette) and MCP (`list_k8s_clusters`,
+  `propose_k8s_cluster_put`, `propose_k8s_cluster_remove`, `propose_k8s_service_remove`; no tool for the approval) have
+  the same functions. The device lists have the filter `service` and show the Service of a proxy; the topology view
+  lists the Services.
+- The network document has the object type `k8sClusters`.
+- The VM test `k8s-services`: a k3s cluster with the operator and a proxy, a client that reaches the Service through
+  the overlay.
+- `release sign` takes the GPG home directory as its third argument (`release sign <minisign key> <APK keystore> <GPG
+  home> [tag]`); gpg asks for the password in the terminal.
+
 ## 0.46.0
 
 A security release: the fixes of the security round SR-2026-12-14 (one high, S-316). Update all server nodes: the gate
