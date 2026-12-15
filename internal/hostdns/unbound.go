@@ -8,7 +8,6 @@ import (
 	"log/slog"
 	"net"
 	"os"
-	"os/user"
 	"slices"
 	"strconv"
 	"strings"
@@ -182,11 +181,11 @@ func CheckUnbound(control func(args ...string) (string, error), f *zone.File) (b
 	return true, "unbound sends the names of " + f.Zone + " to the stub resolver"
 }
 
-// fstatUsers returns the users of the sockets on addr:port in the output of fstat -n (OpenBSD): UDP, and TCP that
-// listens (a connected socket has an arrow).
-func fstatUsers(out []byte, addr string, port int) []string {
+// fstatPIDs returns the processes of the sockets on addr:port in the output of fstat -n (OpenBSD): UDP, and TCP that
+// listens. The PID, not the user: fstat cuts the user names to 8 characters.
+func fstatPIDs(out []byte, addr string, port int) []int {
 	hp := net.JoinHostPort(addr, strconv.Itoa(port))
-	var users []string
+	var pids []int
 	sc := bufio.NewScanner(bytes.NewReader(out))
 	for sc.Scan() {
 		f := strings.Fields(sc.Text())
@@ -195,39 +194,53 @@ func fstatUsers(out []byte, addr string, port int) []string {
 			continue
 		}
 		if f[len(f)-1] == hp && (f[6] == "udp" || f[6] == "tcp") {
-			users = append(users, f[0])
+			if pid, err := strconv.Atoi(f[2]); err == nil {
+				pids = append(pids, pid)
+			}
 		}
 	}
-	return users
+	return pids
 }
 
-// sockstatUsers returns the users of the sockets on addr:port in the output of sockstat -q -l -P udp,tcp (FreeBSD).
-func sockstatUsers(out []byte, addr string, port int) []string {
+// sockstatPIDs returns the processes of the sockets on addr:port in the output of sockstat -q -l -P udp,tcp
+// (FreeBSD).
+func sockstatPIDs(out []byte, addr string, port int) []int {
 	hp := net.JoinHostPort(addr, strconv.Itoa(port))
-	var users []string
+	var pids []int
 	sc := bufio.NewScanner(bytes.NewReader(out))
 	for sc.Scan() {
 		f := strings.Fields(sc.Text())
 		if len(f) >= 6 && f[5] == hp && (strings.HasPrefix(f[4], "udp") || strings.HasPrefix(f[4], "tcp")) {
-			users = append(users, f[0])
+			if pid, err := strconv.Atoi(f[2]); err == nil {
+				pids = append(pids, pid)
+			}
 		}
 	}
-	return users
+	return pids
 }
 
-// userIDs are the UIDs of the users names.
-func userIDs(names []string) ([]uint32, error) {
-	out := make([]uint32, 0, len(names))
-	for _, n := range names {
-		u, err := user.Lookup(n)
-		if err != nil {
-			return nil, err
+// pidUIDs are the UIDs of the processes pids in the output of ps -axo pid=,uid=.
+func pidUIDs(ps []byte, pids []int) ([]uint32, error) {
+	uids := map[int]uint32{}
+	sc := bufio.NewScanner(bytes.NewReader(ps))
+	for sc.Scan() {
+		f := strings.Fields(sc.Text())
+		if len(f) != 2 {
+			continue
 		}
-		id, err := strconv.ParseUint(u.Uid, 10, 32)
-		if err != nil {
-			return nil, err
+		pid, err1 := strconv.Atoi(f[0])
+		uid, err2 := strconv.ParseUint(f[1], 10, 32)
+		if err1 == nil && err2 == nil {
+			uids[pid] = uint32(uid)
 		}
-		out = append(out, uint32(id))
+	}
+	out := make([]uint32, 0, len(pids))
+	for _, p := range pids {
+		uid, ok := uids[p]
+		if !ok {
+			return nil, fmt.Errorf("the process %d of the socket: not in ps", p)
+		}
+		out = append(out, uid)
 	}
 	return out, nil
 }

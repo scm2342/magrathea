@@ -6,7 +6,6 @@ import (
 	"io"
 	"log/slog"
 	"os"
-	"os/user"
 	"path/filepath"
 	"slices"
 	"strconv"
@@ -178,38 +177,35 @@ func (u *fakeUnbound) zonesCopy() map[string]string {
 	return out
 }
 
-// TestSocketUsers (plan 57 step f, S-181): the users of the stub port from fstat -n (OpenBSD) and sockstat (FreeBSD):
-// UDP, and TCP that listens; not a connected socket.
+// TestSocketUsers (plan 57 step f, S-181): the processes of the sockets on the stub port from fstat -n (OpenBSD) and
+// sockstat (FreeBSD): UDP, and TCP that listens; not a connected socket. fstat cuts the user names to 8 characters
+// (_magrathea_server is _magrath): the check uses the PID, and ps gives its UID.
 func TestSocketUsers(t *testing.T) {
-	me, err := user.Current()
-	if err != nil {
-		t.Skip(err)
-	}
-	fstat := me.Username + "   nc  93804    3* internet dgram udp 100.64.0.5:15353\n" +
+	fstat := "_magrath magrathea  93583   17* internet dgram udp 100.64.0.5:15353\n" +
 		"root     nc  67583    3* internet stream tcp 0xffff800000b1f9e0 100.64.0.5:15353\n" +
 		"other    nc  1    3* internet stream tcp 0xffff800000b1f9e0 100.64.0.5:15353 <-- 100.64.0.9:5000\n" +
 		"tester   nc  2    3* internet6 dgram udp [fd00::5]:15353\n" +
 		"tester   nc  3    3* internet dgram udp 100.64.0.5:1535\n"
-	if got := fstatUsers([]byte(fstat), "100.64.0.5", 15353); !slices.Equal(got, []string{me.Username, "root"}) {
+	if got := fstatPIDs([]byte(fstat), "100.64.0.5", 15353); !slices.Equal(got, []int{93583, 67583}) {
 		t.Errorf("fstat: %v", got)
 	}
-	if got := fstatUsers([]byte(fstat), "fd00::5", 15353); !slices.Equal(got, []string{"tester"}) {
+	if got := fstatPIDs([]byte(fstat), "fd00::5", 15353); !slices.Equal(got, []int{2}) {
 		t.Errorf("fstat IPv6: %v", got)
 	}
 	sockstat := "tester nc         1659  3 tcp4  100.64.0.5:15353       *:*\n" +
 		"_magrathea magrathea 1011 5 udp6 [fd00::5]:15353 *:*\n" +
 		"root   nc         1653  3 udp4  100.64.0.50:15353       *:*\n"
-	if got := sockstatUsers([]byte(sockstat), "100.64.0.5", 15353); !slices.Equal(got, []string{"tester"}) {
+	if got := sockstatPIDs([]byte(sockstat), "100.64.0.5", 15353); !slices.Equal(got, []int{1659}) {
 		t.Errorf("sockstat: %v", got)
 	}
-	if got := sockstatUsers([]byte(sockstat), "fd00::5", 15353); !slices.Equal(got, []string{"_magrathea"}) {
+	if got := sockstatPIDs([]byte(sockstat), "fd00::5", 15353); !slices.Equal(got, []int{1011}) {
 		t.Errorf("sockstat IPv6: %v", got)
 	}
-	uids, err := userIDs([]string{me.Username})
-	if err != nil || len(uids) != 1 || itoa(int(uids[0])) != me.Uid {
+	ps := "    1     0\n93583   301\n67583     0\n"
+	if uids, err := pidUIDs([]byte(ps), []int{93583, 67583}); err != nil || !slices.Equal(uids, []uint32{301, 0}) {
 		t.Errorf("the UIDs: %v %v", uids, err)
 	}
-	if _, err := userIDs([]string{"no-such-user-magrathea"}); err == nil {
-		t.Error("an unknown user")
+	if _, err := pidUIDs([]byte(ps), []int{4242}); err == nil {
+		t.Error("a process that ps does not show")
 	}
 }

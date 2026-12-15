@@ -68,22 +68,29 @@ func run(name string, args ...string) (string, error) {
 	return string(out), err
 }
 
-// bsdHolders returns the users of the sockets on the port of addr (UDP, and TCP that listens): fstat -n on OpenBSD,
-// sockstat on FreeBSD.
+// bsdHolders returns the UIDs of the processes of the sockets on the port of addr (UDP, and TCP that listens): fstat -n
+// on OpenBSD, sockstat on FreeBSD, then ps for the UIDs (fstat cuts the user names).
 func bsdHolders(addr string, port int) ([]uint32, error) {
-	var users []string
+	var pids []int
 	if runtime.GOOS == "freebsd" {
 		out, err := run("sockstat", "-q", "-l", "-P", "udp,tcp", "-p", strconv.Itoa(port))
 		if err != nil {
 			return nil, fmt.Errorf("sockstat: %w: %s", err, strings.TrimSpace(out))
 		}
-		users = sockstatUsers([]byte(out), addr, port)
+		pids = sockstatPIDs([]byte(out), addr, port)
 	} else {
 		out, err := run("fstat", "-n")
 		if err != nil {
 			return nil, fmt.Errorf("fstat: %w: %s", err, strings.TrimSpace(out))
 		}
-		users = fstatUsers([]byte(out), addr, port)
+		pids = fstatPIDs([]byte(out), addr, port)
 	}
-	return userIDs(users)
+	if len(pids) == 0 {
+		return nil, nil
+	}
+	out, err := run("ps", "-axo", "pid=,uid=")
+	if err != nil {
+		return nil, fmt.Errorf("ps: %w: %s", err, strings.TrimSpace(out))
+	}
+	return pidUIDs([]byte(out), pids)
 }
