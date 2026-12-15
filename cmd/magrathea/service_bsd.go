@@ -18,7 +18,7 @@ const (
 )
 
 // serviceUsers on OpenBSD and FreeBSD (plan 57 §4.1): the agent as the system user _magrathea; the socket and the
-// settings for the group wheel; the user who joined may switch and forget (ADR-0070).
+// settings for the group wheel (no polkit: only root and wheel use the socket, also for the user who joined; S-373).
 var serviceUsers = struct{ agent, group, socketGroup, settingsGroup string }{
 	agent: "_magrathea", group: "_magrathea", socketGroup: "wheel", settingsGroup: "wheel"}
 

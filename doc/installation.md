@@ -391,7 +391,7 @@ magrathea join <join file | MGJ1 text | join link>   # as root or as a member of
 - On OpenBSD, the agent runs with `pledge` and `unveil`: it can read and write only its folders and the files of the
   system that it needs, and it runs no program.
 - `magrathea join` joins through the running agent; the agent makes the keys as `_magrathea`. The agent socket:
-  root, the members of the group `wheel`, and the user who joined.
+  root and the members of the group `wheel` (a user who joined and leaves `wheel` has no access).
 - The state is in `/var/db/magrathea`. **The device keys are plain files** (mode 0600, the user `_magrathea`); the
   device reports `keys: plain files`. Encrypt the disk.
 - **No exit node and no kill switch.** The device uses no exit node; `magrathea exit` and `magrathea status` tell why.

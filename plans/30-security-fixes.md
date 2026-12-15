@@ -2605,8 +2605,9 @@ SR-2026-12-15b), question 484, and the owner (S-366 completely in 0.48). The rep
   that a killed `magrathea nebula` left stays and goes to the socket of another user. Fix: also remove a forward zone of
   the name of the zone to the stub addresses. Tests: hostdns. Done: the keeper takes such a zone (`unboundHas`) before the removal. Tests:
   `TestUnboundKeeperRemovesStaleZone`.
-- [ ] S-373 (low, P-DOC): `doc/installation.md` says that the agent socket of the BSDs is also for "the user who
-  joined"; only root and `wheel` have access. Fix: the text and the comment.
+- [x] S-373 (low, P-DOC): `doc/installation.md` says that the agent socket of the BSDs is also for "the user who
+  joined"; only root and `wheel` have access. Fix: the text and the comment. Done: `doc/installation.md`, plan 57,
+  `service_bsd.go`.
 - [x] S-374 (low, P-OPS, A5): `uninstall -server -purge` on the BSDs does not ask for the network name; `uninstall`
   without `-server` on a node removes the binary of the node. Fix: the question of Linux (with `-yes`); `uninstall`
   refuses the role that is not installed. Tests: cmd. Done: `confirmNetworkRemoval` (shared with Linux) and `-yes` on the BSDs;

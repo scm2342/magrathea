@@ -83,7 +83,7 @@ A desktop of OpenBSD or FreeBSD is not a target of this plan. The tray of D-Bus 
   choice of the installed script stays. `magrathea uninstall [-purge]` removes it. The service writes
   `/var/log/magrathea.log` and rotates it itself (1000 KB, 5 old files), as on macOS (S-182): no `newsyslog` entry.
   The early output (before the log is open) goes to syslog.
-- **The agent socket**: root, the members of the group `wheel`, and the user who joined. The peer credentials:
+- **The agent socket**: root and the members of the group `wheel` (no polkit; S-373). The peer credentials:
   OpenBSD `getsockopt(SO_PEERCRED)` with `struct sockpeercred` (uid and pid); FreeBSD `LOCAL_PEERCRED` with
   `struct xucred` (uid; the pid from FreeBSD 13). No polkit.
 - **The stub resolver** (as macOS): the agent runs without root, and the systems permit a port below 1024 only to
