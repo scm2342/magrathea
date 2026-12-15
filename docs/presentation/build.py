@@ -1912,11 +1912,12 @@ table(s, MARGIN, BODY_TOP, Inches(6.3), ["Topic", 'Release 0.47'], [
 ], [1.5, 4.8], size=12, row_h=0.6, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: TEAL_LIGHT, 3: TEAL_LIGHT, 4: TEAL_LIGHT, 5: TEAL_LIGHT, 6: TEAL_LIGHT})
 add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
     '!Security',
-    'The groups of a cluster are destination-only; the signer checks the token of a proxy; no fetch of keys from a URL',
+    'The groups of a cluster are destination-only; the signer attests each token (session, enrollment); no fetch of keys from a URL',
+    'The round SR-2026-12-15: S-331 to S-360 fixed in 0.47 (plan 30)',
     '!Tested',
     'The VM test k8s-services with k3s; a symmetric NAT needs a relay',
     '!Next',
-    'A security round on request of the owner; Windows as a device (plan 52)',
+    'Windows as a device (plan 52)',
 ], size=13)
 
 # 15 Roadmap
@@ -1945,7 +1946,7 @@ for i, (n, name, desc) in enumerate(phases):
     box(s, x, yy, bw, bh, [f"Phase {n}" + (" ✓" if done else (" – next" if n == "8" else "")), name, desc],
         fill=fill, line=line, size=15)
 add_text(s, MARGIN, BODY_TOP + Inches(4.4), W - 2 * MARGIN, Inches(0.9), [
-    "Security (plan 30): 0.13, 0.14, 0.17.1, 0.18, 0.20, 0.23.1, 0.24, 0.25.1, 0.26, 0.30–0.38 ✓. 0.33 ✓ webhooks; 0.35 ✓ consent documents; 0.37 ✓ backups; 0.38 ✓ GitHub, approvals; 0.39 ✓ macOS; 0.40 ✓ config as a file, consent; 0.41 ✓ host integration; 0.42 ✓ apt and dnf repositories; 0.43 ✓ frontend parity; 0.44 ✓ macOS join and hooks; 0.45 ✓ the soft release; 0.46 ✓ ghcr.io, PQ backups; 0.47 ✓ Kubernetes. Next: Windows (plan 52).",
+    "Security (plan 30): 0.13, 0.14, 0.17.1, 0.18, 0.20, 0.23.1, 0.24, 0.25.1, 0.26, 0.30–0.38 ✓. 0.33 ✓ webhooks; 0.35 ✓ consent documents; 0.37 ✓ backups; 0.38 ✓ GitHub, approvals; 0.39 ✓ macOS; 0.40 ✓ config as a file, consent; 0.41 ✓ host integration; 0.42 ✓ apt and dnf repositories; 0.43 ✓ frontend parity; 0.44 ✓ macOS join and hooks; 0.45 ✓ the soft release; 0.46 ✓ ghcr.io, PQ backups; 0.47 ✓ Kubernetes, SR-2026-12-15. Next: Windows (plan 52).",
     "Later: MDM investigation (ADR-0018). Delayed until purchase: notarized macOS .pkg, signed MSI + winget, Google Play, iOS (ADR-0011)."],
     size=13, color=GREY, bullets=False)
 
@@ -2060,7 +2061,8 @@ add_text(s, MARGIN, BODY_TOP, Inches(5.9), Inches(5.3), [
 ], size=15)
 add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.3), [
     "!All other questions are decided",
-    "476 of 476 questions on main: the decisions are in the plans and in ADR-0001 to ADR-0085.",
+    "477 of 478 questions on main: the decisions are in the plans and in ADR-0001 to ADR-0085.",
+    "Open: 478, the attacker A11 (a Kubernetes cluster) in the standard of the security round.",
     "!Ideas",
     "48 ideas in ideas/ for a later time (ADR-0031); they do not change a decision.",
     "!Next",

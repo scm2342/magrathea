@@ -24,7 +24,8 @@ act when all of them have 0.47.
   `ghcr.io/scm2342/magrathea-k8s` (the release signs its digest, as the image of the edge). Tested with k3s only; a
   cluster with a symmetric NAT needs a relay (`magrathea admin node relay <node> on`).
 - `magrathea admin k8s service list|show|approve|remove`: the published Services, the requests that wait for an
-  approval, a stale Service, the unpublish. The policy names the device of a Service as a destination
+  approval (`show` prints a waiting request with its hash; `approve -request <hash>` approves only that request), a
+  stale Service, the unpublish. The policy names the device of a Service as a destination
   (`device:<service>.<namespace>.<cluster>`); the review shows who reaches a new Service.
 - The web GUI (the page Kubernetes in the group Network), the TUI (the command palette) and MCP (`list_k8s_clusters`,
   `propose_k8s_cluster_put`, `propose_k8s_cluster_remove`, `propose_k8s_service_remove`; no tool for the approval) have
@@ -35,6 +36,28 @@ act when all of them have 0.47.
   the overlay.
 - `release sign` takes the GPG home directory as its third argument (`release sign <minisign key> <APK keystore> <GPG
   home> [tag]`); gpg asks for the password in the terminal.
+
+Security (the round SR-2026-12-15, findings S-331 to S-360 of plan 30, all fixed in this release):
+
+- The signer checks the ServiceAccount tokens: it signs the session of an operator and the statement of an enrollment
+  only with a valid token of the entitlement that the voters signed (the purpose is not a purpose of the node key).
+  The state machine takes an enrollment only with that statement; a token gives one key. **Incompatible** with the
+  earlier builds of 0.47 on `main`: `EnrollK8sProxy` has the statement, not the token.
+- The ServiceAccount of a proxy must be `mg-<publication>`. The proxy applies a new configuration only with the
+  agreement of a second node and never an older version; it follows the manifest chain and its TLS pins. The forwarder
+  of a proxy has at most 1024 connections and closes a connection after 30 idle minutes.
+- The device of a proxy keeps the name and the groups of its publication (no rename, no change of groups). The
+  matcher of the name patterns is linear.
+- The rate limit of a source counts only the refused calls; each refused token increases
+  `magrathea_k8s_tokens_refused_total` and writes the audit event `k8s.token_refused` (an unknown key: the alert
+  `alert.k8s_unknown_key`), at most 10 of each kind in an hour for each cluster.
+- The addresses of removed proxies count against two times `max_services`; at most `max_services` waiting requests;
+  the key report has at most 16 key IDs without control characters.
+- The review of an approval shows what it publishes. A change of a cluster (`cluster put`) sends only the given fields
+  (the new field `keep`). The values of the chart come from the agent of the device, not from the answering node.
+- The operator publishes only a Service with a selector (`SelectorRequired`). A refused name does not tell what has
+  it. An enrollment through an IdP can not take the profile of a cluster. The proxy and the operator take only
+  `https://` endpoints. The chart has no Role of the Services in `default`. The CLI and MCP clean the key IDs.
 
 ## 0.46.0
 

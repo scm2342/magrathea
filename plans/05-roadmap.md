@@ -591,7 +591,7 @@ Not public yet, for friends and other early users, but set up as a public projec
   - [x] (e) The frontends (CLI, web GUI, TUI, MCP), the VM test `k8s-services`, `doc/admin/kubernetes.md`, plan 39
     (the attacker A11); the kind `service` in the device lists and the topology view; the object type `k8sClusters`
     of the network document (plan 43).
-  - [ ] The security round SR-2026-12-15 (auto; the owner wanted it before the tag, the earlier "no round" was only
+  - [x] The security round SR-2026-12-15 (auto; the owner wanted it before the tag, the earlier "no round" was only
     the budget of tokens): S-331 to S-360 in 0.47 (question 477). Then the full check and the status of the round.
 
 ## Designed, without a release (2026-12-04)

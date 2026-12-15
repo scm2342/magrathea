@@ -67,7 +67,7 @@ fixes of SR-2026-12-13b); release 0.45, the soft release (plan 48: the installat
 findings of the tests on a Mac and on a phone; the fixes of SR-2026-12-13c); release 0.46 (the edge image on ghcr.io,
 question 455; post-quantum backup keys, question 457; the TUI on charm v2, question 458; the fixes of
 SR-2026-12-14); release 0.47 (plan 56, ADR-0085: Kubernetes Services as devices of the overlay, questions 460 to
-476)**
+476; the fixes of SR-2026-12-15)**
 (Linux: CLI, TUI, web GUI and MCP; Android: the app in `android/` with the Go core in `mobile/`; macOS: a device).
 The exit tests of Phases 1 to 6 run on a real network and on phones.
 Next: the other platforms of Phase 8 (8b FreeBSD; 8c Windows); the self-update
