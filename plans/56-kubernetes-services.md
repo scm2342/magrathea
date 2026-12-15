@@ -463,7 +463,8 @@ The setting `proxy_keys` of the cluster object:
 - The Helm chart `contrib/helm/magrathea-k8s` (as the chart of the edge): the namespace, the operator, its
   ServiceAccount, the RBAC, the values of `admin k8s cluster show`.
 - RBAC of the operator: `get`, `list`, `watch` of Services in all namespaces (or only in the namespaces of the
-  values), and of the EndpointSlices for the NetworkPolicy below; `update` of `services/status`; in `proxy_namespace`
+  values); with `proxy_keys: secret`, `get` and `list` of the EndpointSlices in `default` only (the API server for the
+  NetworkPolicy below; S-354); `update` of `services/status`; in `proxy_namespace`
   only: ServiceAccounts, StatefulSets, NetworkPolicies, and with `proxy_keys: secret` also Secrets, Roles and
   RoleBindings. No rights in the namespaces of the Services.
 - The operator ignores each Service of another class. It never changes the `spec` of a Service.

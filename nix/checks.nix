@@ -511,12 +511,21 @@
           # The proxies use the image of the operator; memory: no rights of Secrets.
           grep -q 'image: "ghcr.io/scm2342/magrathea-k8s@'$d'"' k8s-out.yaml
           if grep -q 'resources: \[secrets\]' k8s-out.yaml; then echo "keys memory with rights of Secrets"; exit 1; fi
+          # S-346, S-354 (SR-2026-12-15): no EndpointSlices with keys memory (only Services with a selector).
+          if grep -q 'endpointslices' k8s-out.yaml; then echo "keys memory with rights of EndpointSlices"; exit 1; fi
+          helm template t -n magrathea-system -f k8s.yaml --set image.digest=$d --set 'namespaces={tools}' k8s > k8s-ns.yaml
+          if grep -q 'namespace: default' k8s-ns.yaml; then echo "keys memory with a Role in default"; exit 1; fi
           helm template t -n magrathea-system -f k8s.yaml --set image.digest=$d --set proxyKeys=secret \
             --set 'namespaces={tools,web}' k8s > k8s-secret.yaml
           for k in 'resources: \[secrets\]' 'rolebindings' 'namespace: tools' 'namespace: web' 'namespace: default'; do
             grep -q "$k" k8s-secret.yaml || { echo "the k8s chart (secret, namespaces) without $k"; exit 1; }
           done
           if grep -q '^kind: ClusterRole$' k8s-secret.yaml; then echo "namespaces with a ClusterRole"; exit 1; fi
+          # S-354: in default only the Role of the EndpointSlices (the API server), not the Role of the Services.
+          if grep -B1 'namespace: default' k8s-secret.yaml | grep -q -- '-services$'; then
+            echo "keys secret with the Role of the Services in default"; exit 1
+          fi
+          grep -B1 'namespace: default' k8s-secret.yaml | grep -q -- '-endpoints$' || { echo "no Role of the EndpointSlices"; exit 1; }
           # The errors: no digest, a wrong digest, no values of the network, another audience, another key mode.
           for bad in "" "--set image.digest=sha256:abc" "--set image.digest=$d --set magrathea.cluster=" \
             "--set image.digest=$d --set magrathea.audience=other" "--set image.digest=$d --set proxyKeys=disk"; do

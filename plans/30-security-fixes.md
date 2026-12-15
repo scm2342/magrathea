@@ -2491,8 +2491,10 @@ after the fixes); no runbook for a cluster (E-08); the backlog (E-09).
   each text of the node. Tests: cmd/magrathea, mcp. Done: `admin k8s cluster show` and `list_k8s_clusters` give the key
   IDs through `textsafe.Clean`; the node also refuses a key ID with a control character. `TestS353CleanKeyIDs`, the MCP
   `TestK8s`, `TestK8sService`.
-- [ ] S-354 (low, P-OPS): the chart makes the full Services Role in `default`. Fix: a Role in `default` only for the
-  EndpointSlices and only with `proxyKeys: secret`. Tests: the check of the chart.
+- [x] S-354 (low, P-OPS): the chart makes the full Services Role in `default`. Fix: a Role in `default` only for the
+  EndpointSlices and only with `proxyKeys: secret`. Tests: the check of the chart. Done: the Role of the Services is
+  only in the namespaces of the values; the Role `-endpoints` in `default` has only `get` and `list` of the
+  EndpointSlices, only with `proxyKeys: secret`; no EndpointSlices otherwise (S-346). The check `helm-lint`.
 - [ ] S-355 (low, P-OPS): the UDP egress of a proxy goes to each address; plan 56 §10 and plan 39 say that a proxy does
   not reach other pods. Fix: correct the plans (TCP only); a value for the CIDRs of the cluster goes into the backlog.
 - [x] S-356 (low, P-A): the three rate limits of `K8sService` and the alert of an unknown key have no test. Fix: tests.

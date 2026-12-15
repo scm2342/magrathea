@@ -125,7 +125,7 @@ Other values of the chart:
 
 | Value | Content | Default |
 |-------|---------|---------|
-| `namespaces` | the namespaces of the Services: empty is all (a ClusterRole), else a Role in each namespace | `[]` |
+| `namespaces` | the namespaces of the Services: empty is all (a ClusterRole), else a Role in each namespace. With `proxyKeys: secret` the operator also reads the EndpointSlices in `default` (the API server), nothing else there. | `[]` |
 | `proxyKeys` | the value `-proxy-keys` of the cluster object | `memory` |
 | `resources`, `proxyResources` | the resources of the operator and of each proxy | small |
 | `networkPolicy.enabled` | the NetworkPolicy of the operator (ingress only to its health port 8081) | `true` |

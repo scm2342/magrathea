@@ -5,14 +5,12 @@ metadata:
   labels:
     {{- include "magrathea-k8s.labels" . | nindent 4 }}
 ---
-# The Services and their status, and the EndpointSlices (the backends of a Service without a selector; the API server
-# for the NetworkPolicy of a proxy with keys in a Secret). The operator never changes the spec of a Service.
+# The Services and their status. The operator never changes the spec of a Service.
 {{- $rules := list
   (dict "apiGroups" (list "") "resources" (list "services") "verbs" (list "get" "list" "watch"))
-  (dict "apiGroups" (list "") "resources" (list "services/status") "verbs" (list "patch" "update"))
-  (dict "apiGroups" (list "discovery.k8s.io") "resources" (list "endpointslices") "verbs" (list "get" "list")) }}
+  (dict "apiGroups" (list "") "resources" (list "services/status") "verbs" (list "patch" "update")) }}
 {{- if .Values.namespaces }}
-{{- range (concat .Values.namespaces (list "default") | uniq) }}
+{{- range (.Values.namespaces | uniq) }}
 apiVersion: rbac.authorization.k8s.io/v1
 kind: Role
 metadata:
@@ -60,6 +58,37 @@ roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: ClusterRole
   name: {{ include "magrathea-k8s.name" . }}-{{ .Release.Namespace }}-services
+subjects:
+  - kind: ServiceAccount
+    name: {{ .Values.serviceAccount.name }}
+    namespace: {{ .Release.Namespace }}
+---
+{{- end }}
+{{- if eq .Values.proxyKeys "secret" }}
+# keys secret: the EndpointSlice default/kubernetes (the API server) for the NetworkPolicy of a proxy; only this.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: {{ include "magrathea-k8s.name" . }}-endpoints
+  namespace: default
+  labels:
+    {{- include "magrathea-k8s.labels" . | nindent 4 }}
+rules:
+  - apiGroups: [discovery.k8s.io]
+    resources: [endpointslices]
+    verbs: [get, list]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: {{ include "magrathea-k8s.name" . }}-endpoints
+  namespace: default
+  labels:
+    {{- include "magrathea-k8s.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: {{ include "magrathea-k8s.name" . }}-endpoints
 subjects:
   - kind: ServiceAccount
     name: {{ .Values.serviceAccount.name }}
