@@ -5,14 +5,16 @@ This page tells how to install, update and remove Magrathea. To make a network a
 
 ## Requirements
 
-- Linux, or macOS for a device (refer to [macOS](#macos)). A permanent installation on Linux needs systemd;
-  `magrathea up` operates without it. The encrypted device keys need systemd 250 or later (`systemd-creds`); with an
-  older systemd, `magrathea install` installs the device units without them.
+- Linux, OpenBSD or FreeBSD (refer to [OpenBSD and FreeBSD](#openbsd-and-freebsd)), or macOS for a device (refer to
+  [macOS](#macos)). A permanent installation on Linux needs systemd; `magrathea up` operates without it. The
+  encrypted device keys need systemd 250 or later (`systemd-creds`); with an older systemd, `magrathea install`
+  installs the device units without them.
 - Tested (VM tests): NixOS with the NixOS module, `magrathea install` and `magrathea up`; the packages on the images
-  of Debian 13, Ubuntu 24.04, Fedora 43 (SELinux enforcing) and Alpine 3.23 (OpenRC, without systemd). Other
-  distributions are not tested.
-- Binaries: Linux on amd64, arm64, 386, armv6, armv7, riscv64, ppc64le, mips, mipsle, mips64 and mips64le; macOS on
-  arm64 and amd64. The mips family has no `magrathea server` (no SQLite): these hosts can only be devices.
+  of Debian 13, Ubuntu 24.04, Fedora 43 (SELinux enforcing) and Alpine 3.23 (OpenRC, without systemd); OpenBSD 8.0
+  and FreeBSD 15.2 on amd64 (a device and a server node). Other distributions are not tested.
+- Binaries: Linux on amd64, arm64, 386, armv6, armv7, riscv64, ppc64le, mips, mipsle, mips64 and mips64le; macOS,
+  OpenBSD and FreeBSD on arm64 and amd64. The mips family has no `magrathea server` (no SQLite): these hosts can
+  only be devices.
 - A server host: a public address or host name; TCP 4242 (API) and UDP 4242 (Nebula) open.
 - Nebula: the TUN device (`/dev/net/tun`) and `CAP_NET_ADMIN`.
 - A device of the systemd installation or of the packages: polkit (`polkitd` on Debian and Ubuntu, `polkit` on
@@ -35,6 +37,7 @@ This page tells how to install, update and remove Magrathea. To make a network a
 | **systemd installation** | other Linux hosts that must always be connected; server nodes without a package | yes | `sudo magrathea install [-server]` |
 | **`magrathea up`** | one user on a laptop, a test; no installation, no systemd | no | `sudo magrathea up` |
 | **macOS** | a Mac as a device | yes | from the release, then `sudo ./magrathea install` |
+| **OpenBSD, FreeBSD** | devices and server nodes | yes | from the release, then `./magrathea install [-server]` as root |
 
 Each way runs the same two processes: Nebula and the Magrathea process ([Concepts](concepts.md)). Use one way for each
 host; `magrathea up` refuses to start when the systemd units run.
@@ -45,7 +48,8 @@ overlay DNS on port 53); the signer of a node has no privileges. Only the one-ti
 and have a sandbox. The exceptions:
 
 - Without systemd, a root process starts the two processes and stays: `magrathea up`, and the supervisor
-  `magrathea service` on Alpine and macOS (below). On macOS, Nebula runs as root.
+  `magrathea service` on Alpine, macOS, OpenBSD and FreeBSD (below). On macOS, OpenBSD and FreeBSD, Nebula runs as
+  root.
 - On a device, the service `magrathea-hooks` (off by default) runs the [local hooks](admin/hooks.md) of the host admin
   as root, without a sandbox: the hooks change the firewall and the services of the host.
 
@@ -357,7 +361,77 @@ magrathea join <join file | MGJ1 text | join link>   # as an administrator of th
   grep ' magrathea-<version>-darwin-arm64.tar.gz$' SHA256SUMS
   ```
 
-## The minimal build for devices
+## OpenBSD and FreeBSD
+
+A host with OpenBSD or FreeBSD can be a device (for example a server, a firewall or a subnet gateway) or a server
+node. Tested in VMs on amd64 (OpenBSD 8.0, FreeBSD 15.2): the installation, the join, the overlay network, DNS
+through unbound, a subnet gateway with pf, and a server node. The arm64 binaries are built, but not tested. pfSense
+and OPNsense are not tested.
+
+```sh
+# after the check of the signature of SHA256SUMS with minisign (above)
+sha256 -C SHA256SUMS magrathea-<version>-openbsd-amd64.tar.gz                   # OpenBSD
+grep ' magrathea-<version>-freebsd-amd64.tar.gz$' SHA256SUMS | sha256sum -c -    # FreeBSD
+tar xzf magrathea-<version>-openbsd-amd64.tar.gz
+cd magrathea-<version>-openbsd-amd64
+./magrathea install                                  # as root
+magrathea join <join file | MGJ1 text | join link>   # as root or as a member of the group wheel
+```
+
+- The release has the tarballs `magrathea-<version>-<os>-<arch>.tar.gz` and the minimal build
+  `magrathea-agent-<version>-<os>-<arch>.tar.gz` (`<os>`: `openbsd` or `freebsd`; `<arch>`: `amd64` or `arm64`), and
+  their SBOMs `magrathea-<version>-<os>.cdx.json` and `magrathea-agent-<version>-<os>.cdx.json`.
+- `magrathea install` (as root) copies the binary to `/usr/local/sbin`, makes the user and the group `_magrathea`
+  (the first free ID from 300 to 499), writes the rc.d script `magrathea` (OpenBSD: `/etc/rc.d/magrathea`, enabled
+  with `rcctl`; FreeBSD: `/usr/local/etc/rc.d/magrathea`, enabled with `sysrc magrathea_enable=YES`) and starts it.
+- The service runs `magrathea service`, a supervisor that runs as root all the time. It starts the agent as
+  `_magrathea` and Nebula **as root**: the TUN device and the routes need root, and the systems have no capability
+  like `CAP_NET_ADMIN`. The service writes the log `/var/log/magrathea.log` and keeps 5 old files of 1000 KB
+  (`magrathea.log.0` is the newest). On FreeBSD, `daemon(8)` starts the service again after a crash.
+- On OpenBSD, the agent runs with `pledge` and `unveil`: it can read and write only its folders and the files of the
+  system that it needs, and it runs no program.
+- `magrathea join` joins through the running agent; the agent makes the keys as `_magrathea`. The agent socket:
+  root, the members of the group `wheel`, and the user who joined.
+- The state is in `/var/db/magrathea`. **The device keys are plain files** (mode 0600, the user `_magrathea`); the
+  device reports `keys: plain files`. Encrypt the disk.
+- **No exit node and no kill switch.** The device uses no exit node; `magrathea exit` and `magrathea status` tell why.
+  The review of a change that gives such a device an exit mode shows a warning
+  ([Routing](admin/routing.md#exit-nodes)).
+- The overlay DNS: refer to [OpenBSD and FreeBSD](admin/dns.md#openbsd-and-freebsd) in the DNS page.
+- A subnet gateway: Magrathea does not change pf. Refer to [pf on OpenBSD and
+  FreeBSD](admin/routing.md#pf-on-openbsd-and-freebsd).
+- The [local hooks](admin/hooks.md) of the host admin (off by default): `magrathea install -hooks` as root. Then the
+  service runs the files of `/etc/magrathea/hooks.d` as root at the events of the agent. `install` again without
+  `-hooks` keeps the choice; `-hooks=false` turns them off.
+- There is no tray, no NetworkManager plugin and no package (`pkg`, ports). The CLI operates as on Linux; the TUI
+  and the web GUI (`magrathea gui`) are not tested on these systems.
+
+### A server node on OpenBSD or FreeBSD
+
+```sh
+./magrathea install -server                                                      # as root
+magrathea-server-init -network home -owner alice -endpoint vpn.example.com -root-pub MGK1:…   # a new network
+magrathea-server-join prepare -name n2 -endpoint n2.example.org                  # or: another node
+```
+
+- The scripts run the commands of [Server nodes](admin/server-nodes.md) as `_magrathea_server`, with the folders of
+  the BSDs; run them as root. The other steps (the admin commands, the backups) are the same as on Linux.
+- `install -server` makes the users `_magrathea_signer` and `_magrathea_server` (the server user is a member of the
+  group `_magrathea_signer`), writes the rc.d service `magrathea_server` and the scripts `magrathea-server-init` and
+  `magrathea-server-join` in `/usr/local/sbin`, and starts the service. A host is a device or a server node: `install`
+  refuses the second service.
+- The service runs `magrathea service -server`, a supervisor as root. It starts the signer as `_magrathea_signer`,
+  the server as `_magrathea_server` (when the node has its state, after `magrathea-server-init` or
+  `magrathea-server-join`) and the Nebula of the node as root. It writes the log `/var/log/magrathea-server.log`.
+- The folders: `/var/db/magrathea-signer` (the keys of the node), `/var/db/magrathea-server` (the state),
+  `/var/db/magrathea-backup` (the [spool folder](admin/backups.md#the-spool-folder)).
+- **The wrapping key of the signer is a file** (`/var/db/magrathea-signer/wrapping-key`, mode 0600, the signer user):
+  there are no systemd credentials. Root and a copy of the disk have the key. The node reports the protection `file`,
+  and the list of the nodes shows a warning ([Server nodes](admin/server-nodes.md)). Encrypt the disk, and keep the
+  file in the backup of the host: without it, the signer cannot read its keys.
+- The stub resolver of the node uses the port 15353, and the zone goes to unbound as on a device.
+- `pledge` and `unveil` are only for the agent of a device, not for the server and the signer.
+
 
 The release also has the tarballs `magrathea-agent-<version>-linux-<arch>.tar.gz` (with their SBOM
 `magrathea-agent-<version>.cdx.json` and the minisign signatures). Their binary is also `magrathea`, with only the
@@ -521,6 +595,7 @@ magrathea completion fish | source             # fish: or save it as ~/.config/f
 | systemd installation | verify and unpack the new release, `sudo ./magrathea install [-server]`, then `sudo systemctl restart magrathea-agent magrathea-nebula` (and `magrathea-hooks` when you enabled it; a server node: `magrathea-signer magrathea-server magrathea-server-nebula`; the host of the edge: `magrathea-edge`). Restart the signer too, else the old signer keeps running. Not tested. |
 | `magrathea up` | `magrathea down`, then `sudo ./magrathea up` with the new binary. Not tested. |
 | macOS | verify and unpack the new release, then `sudo ./magrathea install`: it copies the new binary and restarts the daemon. Not tested. |
+| OpenBSD, FreeBSD | verify and unpack the new release, then `./magrathea install [-server]` as root: it copies the new binary and restarts the service. Not tested. |
 
 `install` writes the new binary, units and files (for example the polkit rule of the overlay DNS), but does not
 restart the running services. The restart of Nebula stops the tunnels for some seconds. A server node migrates its
@@ -548,6 +623,9 @@ nodes](admin/server-nodes.md#upgrade)).
 | `magrathea up` | `magrathea down -purge` | `up` stops, and the state in `~/.local/state/magrathea` goes (after a question; `-yes`: none) |
 | macOS | `sudo magrathea uninstall` | the daemon and the tray of the user at the screen stop; the plists of the daemon and of the tray, the binary in `/Library/Magrathea/bin`, the link `/usr/local/bin/magrathea`, `/etc/paths.d/magrathea`, `/etc/newsyslog.d/magrathea.conf` (of an older release) and the files of the overlay DNS go; the state, the log and the user `_magrathea` stay |
 | | `sudo magrathea uninstall -purge` | also the state (`/var/db/magrathea`), the log (`/var/log/magrathea.log` and its old files) and the user `_magrathea` |
+| OpenBSD, FreeBSD | `magrathea uninstall` as root | the service stops; the rc.d script and the binary go; the state, the log and the user stay |
+| | `magrathea uninstall -purge` as root | also the state (`/var/db/magrathea`), the folders of the sockets, the log and the user `_magrathea` |
+| | `magrathea uninstall -server [-purge]` as root | a server node: the service `magrathea_server`, the binary and the scripts go; with `-purge` also the folders of the node (with its keys: on the last server node, the network), the log and the two users |
 
 Before you remove the state of a device, remove the device from its network: `magrathea forget` on the device, or
 `magrathea admin device revoke <name>` by an admin.

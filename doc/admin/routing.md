@@ -168,6 +168,46 @@ host, `sudo magrathea gateway check` shows the mode, the warnings and the names 
 when the status is older than 2 minutes: `magrathea nebula` does not run). The log names them too (`journalctl -u
 magrathea-nebula`). The device reports the warnings itself: they are information, not a control.
 
+## pf on OpenBSD and FreeBSD
+
+On OpenBSD and FreeBSD, Magrathea does not change pf: the firewall mode is `off`, and `magrathea nebula -firewall
+managed` or `protect` stops with a message. The host admin loads the rules of Magrathea into pf, and turns the IP
+forwarding on.
+
+- `magrathea gateway rules -format pf` (the default format on these systems) writes the pf rules for the current
+  routes of this host: the NAT of the overlay to the sites, the accept from the overlay to the routes and to the
+  overlay addresses of this host, the block of the other input from the overlay, and the block of new connections from
+  the sites (except with `-site-connections`). `-mode protect`: without the NAT. `-nat-interface` sets the interface
+  of the NAT (default: the group `egress` on OpenBSD, the interface of the default route on FreeBSD).
+- `magrathea nebula` puts its device (the next free `tunN`) into the interface group `magrathea`; the rules use the
+  group.
+- pf expands `self` and the interfaces when it loads the rules. Load the rules again after a change of the addresses
+  or of the routes: a [local hook](hooks.md) does it at the events of the agent.
+- The forwarding: `sysctl net.inet.ip.forwarding=1` (and `net.inet6.ip6.forwarding=1`), and the same lines in
+  `/etc/sysctl.conf`. `magrathea status` warns when the routes need it and it is off.
+- `magrathea gateway check` and `gateway release` do not read or change pf on these systems.
+- pfSense and OPNsense own `pf.conf`: enter the rules in their web interface, not with a hook. Not tested.
+
+An example for OpenBSD (tested in a VM: a site behind the gateway). The anchor in `/etc/pf.conf`, after the rules of
+the system:
+
+```
+anchor "magrathea"
+```
+
+On FreeBSD, also `nat-anchor "magrathea"` before the filter rules, and `pf_enable=YES` (`sysrc`). The hook
+`/etc/magrathea/hooks.d/10-pf` (mode 0755; `magrathea install -hooks` turns the hooks on):
+
+```sh
+#!/bin/sh
+case "$1" in
+start|connected|routes-changed|addresses-changed)
+  /usr/local/sbin/magrathea gateway rules -format pf | pfctl -a magrathea -f - ;;
+esac
+```
+
+`magrathea hooks -run routes-changed` runs the hooks once, for a test. `pfctl -a magrathea -sr` shows the rules.
+
 ## A server node as a gateway or an exit node
 
 When the gate of the network is on, a server node (for example a lighthouse with a public address) can be a gateway

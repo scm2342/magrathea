@@ -44,3 +44,21 @@ same name.
 - The host of a server node also resolves the zone: its own names and the hosts that the node can reach under the
   policy. The node answers on its overlay address, port 53. To turn it off: `magrathea server run -dns=false`, or the
   NixOS option `services.magrathea.server.dns = false`.
+
+## OpenBSD and FreeBSD
+
+The agent and the server node answer on port 15353 of the overlay addresses: the systems give a port below 1024 only
+to root. When unbound runs with its control socket, `magrathea nebula` adds the zone to it at runtime
+(`unbound-control forward_add`, and a transparent local zone with the same name) and removes it when Nebula stops. It
+changes no file. As on macOS, the zone goes to unbound only while the user of the agent holds the port on each overlay
+address.
+
+- FreeBSD: `local_unbound` (`sysrc local_unbound_enable=YES`, `service local_unbound start`); the program is
+  `local-unbound-control`.
+- OpenBSD: `unbound` of the base system (`rcctl enable unbound`, `rcctl start unbound`), and `nameserver 127.0.0.1` in
+  `/etc/resolv.conf`; the program is `unbound-control`.
+- Without unbound, the names of the zone do not resolve on the host. `magrathea status` tells it (`DNS:`), and a
+  resolver of your own can forward the zone to `<overlay address>@15353`.
+- The client setting `dns.mode full` covers only the names of the zone; the other names use the DNS of the host. The
+  review warns about it.
+- After a restart of unbound, `magrathea nebula` adds the zone again within some seconds.
