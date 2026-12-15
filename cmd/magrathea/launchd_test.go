@@ -62,15 +62,16 @@ func TestDarwinUser(t *testing.T) {
 	if len(used) != 5 {
 		t.Fatalf("ids %v", used)
 	}
-	if id, err := freeSystemID(used); err != nil || id != 302 {
+	if id, err := freeSystemID(used, darwinUser); err != nil || id != 302 {
 		t.Errorf("free id %d %v", id, err)
 	}
 	all := make([]int, 0, 200)
 	for i := 300; i < 500; i++ {
 		all = append(all, i)
 	}
-	if _, err := freeSystemID(all); err == nil {
-		t.Error("no free id: no error")
+	// S-376 (SR-2026-12-15b): the error names the user that install makes.
+	if _, err := freeSystemID(all, "_magrathea_signer"); err == nil || !strings.Contains(err.Error(), "_magrathea_signer") {
+		t.Errorf("no free id: %v", err)
 	}
 	cmds := dsclCreate(302)
 	text := ""

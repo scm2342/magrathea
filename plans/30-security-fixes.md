@@ -2606,8 +2606,8 @@ SR-2026-12-15b), question 484, and the owner (S-366 completely in 0.48). The rep
   refuses the role that is not installed. Tests: cmd.
 - [ ] S-375 (low, P-RES): `magrathea-server-init -root-key ""` (Linux and the BSDs) deletes the offline root key and
   exits 0. Fix: the script stops before `server init` when `-root-key` has an empty value. Tests: cmd (the script runs).
-- [ ] S-376 (low, P-DOC): the error of a full ID range names `_magrathea` for each user. Fix: the name of the user.
-  Tests: cmd.
+- [x] S-376 (low, P-DOC): the error of a full ID range names `_magrathea` for each user. Fix: the name of the user.
+  Tests: cmd. Done: `freeSystemID(used, name)`. Tests: `TestDarwinUser`.
 - [ ] S-377 (low, P-DOC): `doc/admin/hooks.md` and the usage of `hooks` do not name OpenBSD and FreeBSD. Fix: the text.
 - [ ] S-378 (low, P-DOC, A2): on OpenBSD `resolvd` puts the name servers of DHCP before `nameserver 127.0.0.1`; the
   names of the zone go to the DNS of the local network. Fix: `dns.md` names `resolvd` (the DHCP option to ignore the

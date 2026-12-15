@@ -89,7 +89,7 @@ func TestRCCommands(t *testing.T) {
 	passwd := "root:*:0:0::0:0:Charlie &:/root:/bin/ksh\n_x:*:300:300::0:0:X:/var/empty:/sbin/nologin\n# a comment\n"
 	group := "wheel:*:0:root\n_y:*:301:\nbad\n"
 	ids := etcIDs([]byte(passwd), []byte(group))
-	if id, err := freeSystemID(ids); err != nil || id != 302 {
+	if id, err := freeSystemID(ids, bsdServerUser); err != nil || id != 302 {
 		t.Errorf("the free ID: %d %v (IDs %v)", id, err, ids)
 	}
 }

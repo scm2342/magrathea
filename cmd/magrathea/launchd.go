@@ -89,14 +89,14 @@ func includeInBackup(run func(name string, args ...string) ([]byte, error), dir 
 }
 
 // freeSystemID is the first ID from 300 to 499 that no user and no group of the Mac has (the system users of macOS
-// have IDs below 500, and the IDs of Apple are below 300).
-func freeSystemID(used []int) (int, error) {
+// have IDs below 500, and the IDs of Apple are below 300); name is the user for the error (S-376).
+func freeSystemID(used []int, name string) (int, error) {
 	for id := 300; id < 500; id++ {
 		if !slices.Contains(used, id) {
 			return id, nil
 		}
 	}
-	return 0, fmt.Errorf("no free ID from 300 to 499 for the user %s", darwinUser)
+	return 0, fmt.Errorf("no free ID from 300 to 499 for the user %s", name)
 }
 
 // dsclIDs reads the IDs of `dscl . -list /Users UniqueID` or `dscl . -list /Groups PrimaryGroupID`.

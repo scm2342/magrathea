@@ -49,7 +49,7 @@ func bsdEnsureUserOf(x cmdIO, name string) error {
 	if err != nil {
 		return err
 	}
-	id, err := freeSystemID(etcIDs(passwd, group))
+	id, err := freeSystemID(etcIDs(passwd, group), name)
 	if err != nil {
 		return err
 	}

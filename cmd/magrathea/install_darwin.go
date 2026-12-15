@@ -55,7 +55,7 @@ func darwinEnsureUser(stdout io.Writer) error {
 	if err != nil {
 		return err
 	}
-	id, err := freeSystemID(append(dsclIDs(users), dsclIDs(groups)...))
+	id, err := freeSystemID(append(dsclIDs(users), dsclIDs(groups)...), darwinUser)
 	if err != nil {
 		return err
 	}
