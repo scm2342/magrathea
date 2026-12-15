@@ -158,3 +158,43 @@ func FuzzVerify(f *testing.F) {
 		}
 	})
 }
+
+// TestS332OneTokenOneHash (SR-2026-12-15): another text of the same signed token (the unused bits of the last
+// base64url character, an ECDSA signature with n-s) is refused or has the same replay hash; the hash is of the signed
+// part, and the claims have iat.
+func TestS332OneTokenOneHash(t *testing.T) {
+	is := newIssuer(t)
+	want := is.expect(t)
+	now := time.Unix(1_800_000_000, 0)
+	for _, alg := range []struct{ alg, kid string }{{"ES256", "ec"}, {"RS256", "rsa"}} {
+		tok := is.sign(t, alg.alg, alg.kid, claims(now))
+		c, err := Verify(tok, want, now)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if !c.IssuedAt.Equal(now) {
+			t.Errorf("%s: iat %v", alg.alg, c.IssuedAt)
+		}
+		// The last character with other unused bits: the same signature bytes, another text.
+		last := tok[len(tok)-1]
+		const abc = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_"
+		i := strings.IndexByte(abc, last)
+		for _, j := range []int{i ^ 1, i ^ 2, i ^ 3} {
+			other := tok[:len(tok)-1] + string(abc[j])
+			if c2, err := Verify(other, want, now); err == nil && c2.Hash != c.Hash {
+				t.Errorf("%s: another text %q has another hash", alg.alg, other[len(other)-4:])
+			}
+		}
+	}
+	// ECDSA: (r, n-s) is a valid signature of the same text.
+	tok := is.sign(t, "ES256", "ec", claims(now))
+	parts := strings.Split(tok, ".")
+	sig, _ := base64.RawURLEncoding.DecodeString(parts[2])
+	s := new(big.Int).SetBytes(sig[32:])
+	s.Sub(elliptic.P256().Params().N, s)
+	other := parts[0] + "." + parts[1] + "." + base64.RawURLEncoding.EncodeToString(append(sig[:32:32], s.FillBytes(make([]byte, 32))...))
+	c, _ := Verify(tok, want, now)
+	if c2, err := Verify(other, want, now); err == nil && c2.Hash != c.Hash {
+		t.Error("ES256: the signature with n-s has another hash")
+	}
+}

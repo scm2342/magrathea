@@ -33,8 +33,11 @@ type Claims struct {
 	PodUID            string
 	Node              string // the Kubernetes node of the pod
 	Expiry            time.Time
+	IssuedAt          time.Time // iat: the state machine refuses a token that is not newer than the last one
 	KeyID             string
-	Hash              [32]byte // SHA-256 of the token: the key of the replay check
+	// Hash is the key of the replay check: SHA-256 of the signed part (header.claims). Another text of the same
+	// token (an ECDSA signature with n-s, S-332) has the same hash.
+	Hash [32]byte
 }
 
 // Expect is what the cluster object requires of a token.
@@ -101,7 +104,7 @@ func Verify(token string, want Expect, now time.Time) (*Claims, error) {
 	if key.Alg != h.Alg {
 		return nil, fmt.Errorf("the key %s is for %s, not %s", key.ID, key.Alg, h.Alg)
 	}
-	sig, err := base64.RawURLEncoding.DecodeString(parts[2])
+	sig, err := strictB64.DecodeString(parts[2])
 	if err != nil {
 		return nil, errors.New("the signature is not base64url")
 	}
@@ -142,15 +145,19 @@ func Verify(token string, want Expect, now time.Time) (*Claims, error) {
 	}
 	c := &Claims{Namespace: p.K8s.Namespace, ServiceAccount: p.K8s.ServiceAccount.Name,
 		ServiceAccountUID: p.K8s.ServiceAccount.UID, Pod: p.K8s.Pod.Name, PodUID: p.K8s.Pod.UID, Expiry: exp,
-		KeyID: key.ID, Hash: sha256.Sum256([]byte(token))}
+		IssuedAt: iat, KeyID: key.ID, Hash: sha256.Sum256([]byte(parts[0] + "." + parts[1]))}
 	if p.K8s.Node != nil {
 		c.Node = p.K8s.Node.Name
 	}
 	return c, nil
 }
 
+// strictB64 is the strict base64url of a JWS (S-332): the unused bits of the last character must be zero, so a text
+// has one form.
+var strictB64 = base64.RawURLEncoding.Strict()
+
 func decodePart(s string, v any) error {
-	b, err := base64.RawURLEncoding.DecodeString(s)
+	b, err := strictB64.DecodeString(s)
 	if err != nil {
 		return errors.New("not base64url")
 	}
