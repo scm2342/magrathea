@@ -237,7 +237,12 @@ magrathea admin node routing off       # the routes and exit nodes stay, but the
 ```
 
 - `-gateway` and `-device` take the name of a device or of a server node. The lists show "server node".
-- The node renews its certificate at once; its `magrathea nebula` sets forwarding and the table `magrathea`, as on a
-  device. Tested in the VM test `node-routing`.
+- The node renews its certificate at once; on Linux its `magrathea nebula` sets forwarding and the table
+  `magrathea`, as on a device. Tested in the VM test `node-routing`.
 - The firewall mode and `-forward-other` also apply to the `magrathea nebula` of a server node. A server node does
   not report the warnings of the diagnosis to the frontends: read its log (`journalctl -u magrathea-server-nebula`).
+- OpenBSD and FreeBSD: as on a device, Magrathea does not change pf and the forwarding
+  ([pf](#pf-on-openbsd-and-freebsd)). Use the base rules of pf; `magrathea gateway rules -format pf` reads the file of
+  the node (`/var/db/magrathea-server/nebula/current/routing.json`). A server node has no local hooks: load the rules
+  again after each change of the routes, the exit nodes or the addresses, for example each minute with cron. The log
+  is `/var/log/magrathea-server.log`. Not tested.

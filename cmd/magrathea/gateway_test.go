@@ -110,3 +110,32 @@ func TestNatInterfaceOf(t *testing.T) {
 		}
 	}
 }
+
+// TestRoutingFile (S-363, SR-2026-12-15b): gateway rules reads routing.json of the agent, and on a server node (no
+// agent) the file of the Nebula of the node (<server dir>/nebula/current); an explicit -agent-dir has no fallback.
+func TestRoutingFile(t *testing.T) {
+	agent, server := t.TempDir(), t.TempDir()
+	node := filepath.Join(server, "nebula", "current", gateway.FileName)
+	if err := os.MkdirAll(filepath.Dir(node), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(node, []byte("{}"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := routingFile(agent, false, server); got != node {
+		t.Errorf("a server node: %q", got)
+	}
+	if got := routingFile(agent, true, server); got != filepath.Join(agent, "current", gateway.FileName) {
+		t.Errorf("-agent-dir: %q", got)
+	}
+	dev := filepath.Join(agent, "current", gateway.FileName)
+	if err := os.MkdirAll(filepath.Dir(dev), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(dev, []byte("{}"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if got := routingFile(agent, false, server); got != dev {
+		t.Errorf("a device: %q", got)
+	}
+}

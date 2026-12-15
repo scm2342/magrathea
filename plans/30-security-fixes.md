@@ -2543,17 +2543,23 @@ SR-2026-12-15b), question 484, and the owner (S-366 completely in 0.48). The rep
   gateway, cmd Done: `gateway.HostNetworks` (without the overlay, the loopback and the
   link-local networks), the table and its block rule; `natInterfaceOf` stops without a default route on FreeBSD;
   `routing.md` names the limit (the static routes). Tests: `TestPFExitLocalNetworks`, `TestNatInterfaceOf`.
-- [ ] S-362 (medium, P-DOC, A1, A3): the documented pf hook fails open: an error of `gateway rules` gives `pfctl` an
+- [x] S-362 (medium, P-DOC, A1, A3): the documented pf hook fails open: an error of `gateway rules` gives `pfctl` an
   empty input (an empty anchor; the status of the pipe is the status of `pfctl`); the anchor is empty after each boot
   until the first hook event; the pf section has no base rules that fail closed; a failed `ifconfig … group magrathea`
   is only a log line. Fix: the example loads the rules only after `gateway rules` succeeded; base rules in `pf.conf`
   before the anchor (`block on magrathea`); `magrathea nebula` stops when it can not put its device into the group.
-  Tests: a run of the example hook with a failing `magrathea`; level B (the block before the first hook).
-- [ ] S-363 (medium, P-DOC, A3): a BSD server node as a gateway or an exit node: `routing.md` says that its
+  Tests: a run of the example hook with a failing `magrathea`; level B (the block before the first hook). Done: the
+  hook loads only after a success; the base rules `block on magrathea`, `pass in on magrathea to (magrathea)`, `pass out
+  on magrathea from (magrathea)` (the own overlay traffic passes while the anchor is empty); `pfGroup` stops
+  `magrathea nebula`. Tests: `TestPFHookFailsClosed`, `TestPFGroup`; level B of OpenBSD and FreeBSD with the base
+  rules (the site is blocked while the anchor is empty, the overlay of the host operates).
+- [x] S-363 (medium, P-DOC, A3): a BSD server node as a gateway or an exit node: `routing.md` says that its
   `magrathea nebula` sets the forwarding and the table "as on a device" (on the BSDs the mode is `off`); `install
   -server` has no hooks; `gateway rules` reads the file of a device and says "this host is not a gateway". Fix:
   `gateway rules` also finds the file of a server node; `routing.md` names the way of a BSD node (the rules by the host
-  admin, loaded again after a change; not tested) and the log file. Tests: cmd.
+  admin, loaded again after a change; not tested) and the log file. Tests: cmd. Done: `routingFile` falls back to
+  `<server dir>/nebula/current/routing.json`; `routing.md` (Linux only for the table; the BSD way with cron, not
+  tested). The owner chose this way (question 484). Tests: `TestRoutingFile`.
 - [x] S-364 (medium, P-DOC, A6): `doc/installation.md` says to keep the wrapping key of a BSD node in the host backup;
   with `keys/` in the same folder a backup has all keys of the node. `server-nodes.md` says "do not back up the
   signer". Fix: one rule (no backup of the signer folder; a lost wrapping key is a lost node: remove it and join it

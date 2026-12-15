@@ -122,8 +122,24 @@ func gatewayReleaseMain(fs *flag.FlagSet, x cmdIO) func() int {
 	}
 }
 
+// routingFile is the routing.json of gateway rules: the file of the agent; on a server node (S-363) the file of its
+// magrathea nebula, unless -agent-dir is set (set).
+func routingFile(agentDir string, set bool, serverDir string) string {
+	p := filepath.Join(agentDir, "current", gateway.FileName)
+	if set {
+		return p
+	}
+	if _, err := os.Stat(p); err != nil {
+		if node := filepath.Join(serverDir, "nebula", "current", gateway.FileName); exists(node) {
+			return node
+		}
+	}
+	return p
+}
+
 func gatewayRulesMain(fs *flag.FlagSet, x cmdIO) func() int {
-	agentDir := fs.String("agent-dir", defaultAgentDir, "the state `directory` of the agent (its routing.json)")
+	agentDir := fs.String("agent-dir", defaultAgentDir, "the state `directory` of the agent (its routing.json; "+
+		"without it on a server node: the directory of its Nebula)")
 	mode := fs.String("mode", gateway.ModeManaged, "the `mode` of the rules: managed (all, with the NAT) or protect "+
 		"(only the rules that protect)")
 	format := fs.String("format", rulesFormat(), "the `format` of the rules: nft (Linux) or pf (OpenBSD, FreeBSD)")
@@ -134,7 +150,9 @@ func gatewayRulesMain(fs *flag.FlagSet, x cmdIO) func() int {
 			fmt.Fprintf(x.stderr, "magrathea gateway rules: the format %q is not nft or pf\n", *format)
 			return 2
 		}
-		b, err := os.ReadFile(filepath.Join(*agentDir, "current", gateway.FileName))
+		set := false
+		fs.Visit(func(f *flag.Flag) { set = set || f.Name == "agent-dir" })
+		b, err := os.ReadFile(routingFile(*agentDir, set, defaultServerDir))
 		if err != nil {
 			fmt.Fprintf(x.stderr, "magrathea gateway rules: %v (this host is not a gateway or an exit node, or try sudo)\n", err)
 			return 1
