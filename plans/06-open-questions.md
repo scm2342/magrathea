@@ -1798,3 +1798,5 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      adds a forward zone at runtime (`unbound-control forward_add`; removed when Nebula stops; no file changes). Else
      it changes nothing, and the status says that the names of the zone do not resolve on the host; the documentation
      has the lines for `unbound.conf` and `unwind.conf`. **Decision (2026-12-15, the owner):** the recommendation.
+483. ~~The release of plan 57~~ (05, 57): **Decision (2026-12-15, the owner):** OpenBSD and FreeBSD in the next
+     release, 0.48 (all steps of plan 57 §6, then a security round before the tag).

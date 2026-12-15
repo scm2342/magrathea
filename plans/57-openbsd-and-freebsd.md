@@ -1,7 +1,8 @@
-# 57 – OpenBSD and FreeBSD: the agent and the server node on servers, firewalls and gateways
+# 57 – OpenBSD and FreeBSD: the agent and the server node on servers, firewalls and gateways (release 0.48)
 
-Status: design, no release yet. The owner set the order on 2026-12-15 (question 479, ADR-0086): OpenBSD first (the
-request of a beta tester), then FreeBSD, then Windows (plan 52). Questions 480 to 482 are decided (2026-12-15).
+Status: release 0.48 (question 483), in work. The owner set the order on 2026-12-15 (question 479, ADR-0086):
+OpenBSD first (the request of a beta tester), then FreeBSD, then Windows (plan 52). Questions 480 to 482 are decided
+(2026-12-15).
 Related: plan 09 (the formats), plan 51 (macOS: the model for a Unix that is not Linux), plan 54 (the firewall mode
 and the local hooks; question 442), ADR-0087 (the test VMs).
 

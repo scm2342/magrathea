@@ -432,8 +432,8 @@ simple and advanced mode, the posture report and the DNS mode `full` (done).
   no release yet (questions 306, 344). macOS: release 0.39, plan 51.
 - The order after macOS (question 479, ADR-0086, it supersedes ADR-0030): 8b OpenBSD and FreeBSD (plan 57: the agent
   on servers, firewalls and gateways, and a server node; OpenBSD first, FreeBSD in the same release when its
-  difference is small; questions 480 to 482); then 8c Windows (plan 52, the tests in VMs from the ISO of the owner,
-  question 414). NetBSD only after a request. iOS stays delayed until the purchase.
+  difference is small; questions 480 to 482; release 0.48, question 483); then 8c Windows (plan 52, the tests in
+  VMs from the ISO of the owner, question 414). NetBSD only after a request. iOS stays delayed until the purchase.
 - Optional self-update from the cluster for tarball installations (refer to 09).
 - Not in Phase 8: the external mode for Nebula from distribution packages (IDEA-0033, question 305).
 - Channels from [09-build-and-distribution.md](09-build-and-distribution.md): Homebrew tap, Scoop, FreeBSD
@@ -594,6 +594,14 @@ Not public yet, for friends and other early users, but set up as a public projec
     of the network document (plan 43).
   - [x] The security round SR-2026-12-15 (auto; the owner wanted it before the tag, the earlier "no round" was only
     the budget of tokens): S-331 to S-360 in 0.47 (question 477). Then the full check and the status of the round.
+- [ ] Release 0.48 (the owner, 2026-12-15, question 483): OpenBSD and FreeBSD (plan 57, Phase 8b, ADR-0086): the
+  device and the server node, without a desktop. The steps of plan 57 §6:
+  - [ ] (a) `go vet` for `openbsd/amd64` and `freebsd/amd64` in the check `go-test` (both builds).
+  - [ ] (b) The spike of the test VMs (ADR-0087), then level A (`check-bsd`).
+  - [ ] (c) to (i) The defaults and the peer credentials, `magrathea service`, `install`, the firewall mode `off`
+    and the pf rules, DNS through `unbound`, `pledge` and `unveil`, no exit node in use, the server node.
+  - [ ] (j) The release files; (k), (l) level B (the device, the server node) and the documentation.
+  - [ ] A security round before the tag, then the full check and the status.
 
 ## Designed, without a release (2026-12-04)
 The owner promoted IDEA-0034 to IDEA-0038 to designs (questions 317 to 328). A release decision places them later.
