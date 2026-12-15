@@ -63,9 +63,10 @@ type limiters struct {
 	debugSession, debugQuery             *ratelimit.Bucket // release 0.17: for each device, for each debugger
 	manifests                            *ratelimit.Bucket // the open GetNetworkManifests, for each source (S-04)
 	changes                              *ratelimit.Bucket // change sets and approvals, for each user (S-316)
-	// Kubernetes (plan 56 §5.2): before the check of a token, for each source address; after it, the calls of the
-	// operator of each cluster and the enrollments of each publication.
+	// Kubernetes (plan 56 §5.2): the refused calls of each source address (S-340: only the refused ones); the calls of
+	// the operator of each cluster and the enrollments of each publication.
 	k8sSource, k8sCluster, k8sEnroll *ratelimit.Bucket
+	k8sAudit                         *ratelimit.Bucket // the audit events of refused tokens, for each cluster (S-341)
 	argon2                           ratelimit.Sem
 }
 
@@ -91,7 +92,9 @@ func newLimiters(l Limits) *limiters {
 		k8sSource:  &ratelimit.Bucket{Burst: 30, Every: 2 * time.Second},
 		k8sCluster: &ratelimit.Bucket{Burst: 120, Every: 30 * time.Second},
 		k8sEnroll:  &ratelimit.Bucket{Burst: 6, Every: 10 * time.Minute},
-		argon2:     ratelimit.NewSem(l.Argon2Parallel),
+		// S-341, S-348 (SR-2026-12-15): 10 audit events of refused tokens in an hour for each cluster and kind.
+		k8sAudit: &ratelimit.Bucket{Burst: 10, Every: 6 * time.Minute},
+		argon2:   ratelimit.NewSem(l.Argon2Parallel),
 	}
 }
 

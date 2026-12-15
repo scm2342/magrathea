@@ -282,6 +282,19 @@ The web GUI has the same functions on the page Kubernetes, the TUI in its comman
 `list_k8s_clusters` and the proposals `propose_k8s_cluster_put`, `propose_k8s_cluster_remove` and
 `propose_k8s_service_remove`. MCP does not approve a request that waits: a person does it.
 
+## Rate limits and alerts
+
+- Each server node counts the refused calls of each source address: 30 in a minute, then it answers
+  `ResourceExhausted`. Calls with a valid token or session do not count, so a pod with bad tokens does not stop the
+  operator behind the same address.
+- The operator of a cluster has 120 calls in an hour on each server node; each publication has 6 enrollments in an
+  hour.
+- A token is good for one key: the same token with the same keys again is a retry; with other keys it is refused.
+- Each refused token increases the metric `magrathea_k8s_tokens_refused_total` (label `cluster`) and writes the audit
+  event `k8s.token_refused`. A token with a key ID that the cluster object does not pin writes the alert
+  `alert.k8s_unknown_key` (refer to [The signing keys of the cluster](#the-signing-keys-of-the-cluster)). Each server
+  node writes at most 10 events of each kind in an hour for each cluster.
+
 ## Limits
 
 - One replica for each Service.

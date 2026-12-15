@@ -1,6 +1,7 @@
 package server
 
 import (
+	"cmp"
 	"context"
 	"crypto/ecdh"
 	"crypto/ecdsa"
@@ -15,12 +16,14 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	dto "github.com/prometheus/client_model/go"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	"github.com/scm2342/magrathea/gen/magrathea/api/v1/apiv1connect"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/apiclient"
 	"github.com/scm2342/magrathea/internal/ids"
+	"github.com/scm2342/magrathea/internal/ratelimit"
 	"github.com/scm2342/magrathea/internal/sign"
 )
 
@@ -30,6 +33,7 @@ type k8sCluster struct {
 	key *ecdsa.PrivateKey
 	aud string
 	pod int
+	kid string // the key ID of the tokens (empty: k1)
 }
 
 func newK8sCluster(t *testing.T, networkID string) *k8sCluster {
@@ -54,7 +58,7 @@ func (c *k8sCluster) token(ns, sa, uid string) string {
 	c.pod++
 	enc := base64.RawURLEncoding.EncodeToString
 	now := time.Now()
-	h, _ := json.Marshal(map[string]string{"alg": "ES256", "kid": "k1", "typ": "JWT"})
+	h, _ := json.Marshal(map[string]string{"alg": "ES256", "kid": cmp.Or(c.kid, "k1"), "typ": "JWT"})
 	p, _ := json.Marshal(map[string]any{"iss": "https://kubernetes.default.svc", "aud": []string{c.aud}, "iat": now.Unix(),
 		"exp": now.Add(10 * time.Minute).Unix(), "kubernetes.io": map[string]any{"namespace": ns,
 			"serviceaccount": map[string]any{"name": sa, "uid": uid},
@@ -73,10 +77,19 @@ func (c *k8sCluster) token(ns, sa, uid string) string {
 // with the key report; the proxy enrolls with its token and gets the certificate of the device of the publication
 // (mg:service) and a configuration; a token is good for one call; another ServiceAccount is refused; the names of the
 // Service are in the zone view of a device that reaches it.
-func TestK8sService(t *testing.T) {
+// k8sTestEnv is a network with an owner, a cluster profile, a group db and the cluster prod (namespace tools).
+type k8sTestEnv struct {
+	e       *env
+	owner   *agent
+	kc      *k8sCluster
+	cluster *raftv1.PutK8SCluster
+	client  apiv1connect.K8SServiceClient
+}
+
+func newK8sTestEnv(t *testing.T) *k8sTestEnv {
+	t.Helper()
 	e := newEnv(t, time.Second)
-	ctx := context.Background()
-	if err := e.srv.ReportVersion(ctx, nil); err != nil {
+	if err := e.srv.ReportVersion(context.Background(), nil); err != nil {
 		t.Fatal(err)
 	}
 	owner := e.enroll(e.net.OwnerToken, "laptop")
@@ -96,6 +109,13 @@ func TestK8sService(t *testing.T) {
 	}
 	client := apiv1connect.NewK8SServiceClient(apiclient.New([][]byte{e.net.TLSPin}, nil, ""), e.url)
 
+	return &k8sTestEnv{e: e, owner: owner, kc: kc, cluster: cluster, client: client}
+}
+
+func TestK8sService(t *testing.T) {
+	x := newK8sTestEnv(t)
+	e, owner, kc, cluster, client := x.e, x.owner, x.kc, x.cluster, x.client
+	ctx := context.Background()
 	// The operator. The ServiceAccount of the proxy of a publication is mg-<publication> (S-333).
 	pubID := mustID(ids.Publication)
 	proxySA := ids.K8sProxyName(pubID)
@@ -113,9 +133,10 @@ func TestK8sService(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	otherKey, _, _ := sign.GenerateEd25519()
 	if _, err := client.Login(ctx, connect.NewRequest(&apiv1.K8SServiceLoginRequest{ClusterId: cluster.Id, Token: opToken,
-		PublicKey: opKey.Public().Key})); connect.CodeOf(err) != connect.CodeUnauthenticated {
-		t.Errorf("the same token again: %v", err)
+		PublicKey: otherKey.Public().Key})); connect.CodeOf(err) != connect.CodeUnauthenticated {
+		t.Errorf("the same token for another key: %v", err)
 	}
 	session := login.Msg.GetSession()
 	pub := &raftv1.PublishService{Id: pubID, ClusterId: cluster.Id, Namespace: "tools", Service: "gitlab",
@@ -190,9 +211,17 @@ func TestK8sService(t *testing.T) {
 		res.Msg.GetConfig() == nil || len(res.Msg.GetManifests()) == 0 || res.Msg.GetQueued() {
 		t.Errorf("the certificate %s %v, config %v", c.Name(), c.Groups(), res.Msg.GetConfig() != nil)
 	}
-	if _, err := enroll(tok); connect.CodeOf(err) != connect.CodeUnauthenticated {
-		t.Errorf("the token of the proxy again: %v", err)
+	// The same token again: a retry with the same keys passes (S-350), with other keys it is refused.
+	if again, err := enroll(tok); err != nil || again.Msg.GetDeviceId() != res.Msg.GetDeviceId() {
+		t.Errorf("a retry with the same token and keys: %v", err)
 	}
+	nk0, dk0 := nk, dk
+	nk, _ = ecdh.X25519().GenerateKey(rand.Reader)
+	dk, _, _ = sign.GenerateEd25519()
+	if _, err := enroll(tok); connect.CodeOf(err) != connect.CodeUnauthenticated {
+		t.Errorf("the token of the proxy for other keys: %v", err)
+	}
+	nk, dk = nk0, dk0
 	var device string
 	if err := e.state.QueryRow(`SELECT device_id FROM k8s_proxies WHERE publication_id = ?`, pub.Id).Scan(&device); err != nil ||
 		device != res.Msg.GetDeviceId() {
@@ -270,5 +299,113 @@ func TestK8sService(t *testing.T) {
 	if acts := e.auditActions(); !slices.Contains(acts, auditK8sLogin) || !slices.Contains(acts, auditK8sPublished) ||
 		!slices.Contains(acts, auditK8sEnrolled) {
 		t.Errorf("audit %v", acts)
+	}
+}
+
+// TestK8sLimits (S-340, S-341, S-348, S-350, S-356 of SR-2026-12-15): only refused calls count for the limit of a
+// source, so a valid token passes from a source with many refused tokens; each refused token is a metric, and an
+// audit event with a limit for each cluster (also the alert of an unknown key ID); the same token with the same key
+// again is a retry; the limits of the operator of a cluster and of the enrollments of a publication.
+func TestK8sLimits(t *testing.T) {
+	x := newK8sTestEnv(t)
+	e, kc, client, cluster := x.e, x.kc, x.client, x.cluster
+	ctx := context.Background()
+	e.srv.limits.k8sSource = &ratelimit.Bucket{Burst: 2, Every: time.Hour}
+	e.srv.limits.k8sCluster = &ratelimit.Bucket{Burst: 3, Every: time.Hour}
+	e.srv.limits.k8sEnroll = &ratelimit.Bucket{Burst: 1, Every: time.Hour}
+	e.srv.limits.k8sAudit = &ratelimit.Bucket{Burst: 2, Every: time.Hour}
+	opKey, _, _ := sign.GenerateEd25519()
+	login := func(tok string, key sign.Signer) (*signv1.Signed, error) {
+		r, err := client.Login(ctx, connect.NewRequest(&apiv1.K8SServiceLoginRequest{ClusterId: cluster.Id, Token: tok,
+			PublicKey: key.Public().Key}))
+		if err != nil {
+			return nil, err
+		}
+		return r.Msg.GetSession(), nil
+	}
+	// S-340: two refused tokens, then the limit of the source; a valid token still passes.
+	for i, want := range []connect.Code{connect.CodePermissionDenied, connect.CodePermissionDenied,
+		connect.CodeResourceExhausted} {
+		if _, err := login(kc.token("magrathea-system", "other", "x"), opKey); connect.CodeOf(err) != want {
+			t.Errorf("refused token %d: %v, want %v", i, err, want)
+		}
+	}
+	opToken := kc.token("magrathea-system", "magrathea-operator", "sa-op")
+	session, err := login(opToken, opKey)
+	if err != nil {
+		t.Fatalf("a valid token from a source with refused tokens: %v", err)
+	}
+	// S-350: the same token with the same key again is a retry; with another key it is refused.
+	if _, err := login(opToken, opKey); err != nil {
+		t.Errorf("a retry with the same token and key: %v", err)
+	}
+	other, _, _ := sign.GenerateEd25519()
+	if _, err := login(opToken, other); err == nil {
+		t.Error("the token with another key was accepted")
+	}
+	// S-356: the limit of the operator of the cluster (3: two logins and one query).
+	query := func() error {
+		q, _ := sign.SignMessage(sign.PurposeK8sQuery, &apiv1.K8SClusterQuery{Version: 1, NetworkId: e.net.NetworkID,
+			ClusterId: cluster.Id, TimeMs: time.Now().UnixMilli()}, opKey)
+		_, err := client.GetCluster(ctx, connect.NewRequest(&apiv1.K8SServiceGetClusterRequest{Session: session, Query: q}))
+		return err
+	}
+	if err := query(); err != nil {
+		t.Fatal(err)
+	}
+	if err := query(); connect.CodeOf(err) != connect.CodeResourceExhausted {
+		t.Errorf("over the limit of the cluster: %v", err)
+	}
+	// S-341, S-348: the refused tokens are metrics; the audit events and the alerts of an unknown key ID have a limit.
+	kc.kid = "k9"
+	e.srv.limits.k8sSource = &ratelimit.Bucket{Burst: 100, Every: time.Second}
+	for range 5 {
+		if _, err := login(kc.token("magrathea-system", "magrathea-operator", "sa-op"), opKey); connect.CodeOf(err) !=
+			connect.CodeUnauthenticated {
+			t.Errorf("a token of an unknown key: %v", err)
+		}
+	}
+	kc.kid = ""
+	acts := e.auditActions()
+	refused, alerts := 0, 0
+	for _, a := range acts {
+		switch a {
+		case auditK8sRefused:
+			refused++
+		case auditK8sUnknownKey:
+			alerts++
+		}
+	}
+	if refused != 2 || alerts != 2 {
+		t.Errorf("the audit events of refused tokens: %d refused, %d alerts (limit 2 each): %v", refused, alerts, acts)
+	}
+	var m dto.Metric
+	if err := e.srv.metrics.k8sRefused.WithLabelValues(cluster.Id).Write(&m); err != nil || m.GetCounter().GetValue() != 9 {
+		t.Errorf("the metric of the refused tokens: %v, %v", m.GetCounter().GetValue(), err)
+	}
+	// S-356: the limit of the enrollments of a publication (1).
+	pubID := mustID(ids.Publication)
+	pub := &raftv1.PublishService{Id: pubID, ClusterId: cluster.Id, Namespace: "tools", Service: "gitlab",
+		ServiceUid: "svc-1", ServiceAccount: ids.K8sProxyName(pubID), ServiceAccountUid: "sa-gitlab",
+		Ports: []*raftv1.K8SPort{{Protocol: "tcp", Port: 443}}}
+	e.srv.limits.k8sCluster = &ratelimit.Bucket{Burst: 100, Every: time.Second}
+	r, _ := sign.SignMessage(sign.PurposeK8sRequest, &raftv1.K8SRequest{Version: 1, NetworkId: e.net.NetworkID,
+		ClusterId: cluster.Id, TimeMs: time.Now().UnixMilli(), Change: &raftv1.K8SRequest_Publish{Publish: pub}}, opKey)
+	if _, err := client.Submit(ctx, connect.NewRequest(&apiv1.K8SServiceSubmitRequest{Session: session, Request: r})); err != nil {
+		t.Fatal(err)
+	}
+	enroll := func() error {
+		nk, _ := ecdh.X25519().GenerateKey(rand.Reader)
+		dk, _, _ := sign.GenerateEd25519()
+		_, err := client.EnrollProxy(ctx, connect.NewRequest(&apiv1.K8SServiceEnrollProxyRequest{PublicationId: pubID,
+			Token: kc.token("magrathea-system", ids.K8sProxyName(pubID), "sa-gitlab"), NebulaPubkey: nk.PublicKey().Bytes(),
+			SigningPubkey: dk.Public().Key}))
+		return err
+	}
+	if err := enroll(); err != nil {
+		t.Fatal(err)
+	}
+	if err := enroll(); connect.CodeOf(err) != connect.CodeResourceExhausted {
+		t.Errorf("over the limit of the enrollments: %v", err)
 	}
 }

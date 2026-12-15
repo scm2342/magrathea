@@ -59,13 +59,15 @@ const k8sSessionLife = time.Hour
 // k8sQuerySkew is the largest difference of the time of a query of the operator from the time of the node.
 const k8sQuerySkew = 5 * time.Minute
 
-// k8sSourceLimit is the rate limit before the check of a token (plan 56 §5.2).
-func (s *Server) k8sSourceLimit(peer string) error {
+// k8sSourceLimit counts a refused call of a source (S-340 of SR-2026-12-15): only refused calls count, so that a pod
+// with bad tokens does not stop a valid caller behind the same address. Over the limit, the answer is
+// ResourceExhausted.
+func (s *Server) k8sSourceLimit(peer string, err error) error {
 	if wait := s.limits.k8sSource.Allow(sourceKey(peer), s.cfg.Now()); wait > 0 {
 		s.metrics.limited.WithLabelValues("k8s_source").Inc()
 		return tooMany(wait)
 	}
-	return nil
+	return err
 }
 
 // k8sClusterLimit is the rate limit of the calls of the operator of a cluster on this node.
@@ -77,26 +79,36 @@ func (s *Server) k8sClusterLimit(cluster string) error {
 	return nil
 }
 
-// k8sTokenError is the answer to a refused token. A token of a key that the cluster object does not pin is an alert
-// (plan 56 §5.1: the cluster rotated its keys without the admin).
-func (s *Server) k8sTokenError(ctx context.Context, cluster, peer string, err error) error {
-	if errors.Is(err, k8stoken.ErrUnknownKey) {
-		s.log.Warn("alert: a Kubernetes token with a key that is not pinned", "cluster", cluster, "source", peer)
-		s.metrics.alerts.WithLabelValues("k8s_unknown_key").Inc()
-		s.audit(ctx, "source:"+sourceKey(peer), auditK8sUnknownKey, cluster, nil)
+// k8sTokenError is the answer to a refused token of a cluster (S-341, S-348): a metric for each one; an audit event
+// with a limit for each cluster (10 in an hour); a token of a key that the cluster object does not pin is an alert
+// (plan 56 §5.1: the cluster rotated its keys without the admin), with the same limit. The refusal counts for the
+// source.
+func (s *Server) k8sTokenError(ctx context.Context, cluster, peer string, code connect.Code, err error) error {
+	s.metrics.k8sRefused.WithLabelValues(cluster).Inc()
+	unknown := errors.Is(err, k8stoken.ErrUnknownKey)
+	kind := auditK8sRefused
+	if unknown {
+		kind = auditK8sUnknownKey
 	}
-	return connect.NewError(connect.CodeUnauthenticated, fmt.Errorf("the ServiceAccount token: %w", err))
+	if s.limits.k8sAudit.Allow(cluster+"/"+kind, s.cfg.Now()) == 0 {
+		if unknown {
+			s.log.Warn("alert: a Kubernetes token with a key that is not pinned", "cluster", cluster, "source", peer)
+			s.metrics.alerts.WithLabelValues("k8s_unknown_key").Inc()
+		}
+		s.audit(ctx, "source:"+sourceKey(peer), kind, cluster, map[string]any{"reason": err.Error()})
+	}
+	return s.k8sSourceLimit(peer, connect.NewError(code, fmt.Errorf("the ServiceAccount token: %w", err)))
 }
+
+// k8sBind is the binding of a used token on the node (S-350): the same token with the same key again is a retry.
+func k8sBind(kind string, key []byte) []byte { return append([]byte(kind+"\x00"), key...) }
 
 // Login gives the operator a session for its key (plan 56 §5.3): only the ServiceAccount of the operator of the
 // cluster object.
 func (k *k8sService) Login(ctx context.Context, req *connect.Request[apiv1.K8SServiceLoginRequest]) (*connect.Response[apiv1.K8SServiceLoginResponse], error) {
 	s := k.s
-	if err := s.k8sSourceLimit(req.Peer().Addr); err != nil {
-		return nil, err
-	}
 	if len(req.Msg.GetPublicKey()) != 32 {
-		return nil, invalid("public_key: an Ed25519 key of 32 bytes")
+		return nil, s.k8sSourceLimit(req.Peer().Addr, invalid("public_key: an Ed25519 key of 32 bytes"))
 	}
 	n, err := s.network(ctx)
 	if err != nil {
@@ -107,7 +119,7 @@ func (k *k8sService) Login(ctx context.Context, req *connect.Request[apiv1.K8SSe
 		return nil, err
 	}
 	if c == nil {
-		return nil, connect.NewError(connect.CodeNotFound, errors.New("no cluster with this ID"))
+		return nil, s.k8sSourceLimit(req.Peer().Addr, connect.NewError(connect.CodeNotFound, errors.New("no cluster with this ID")))
 	}
 	keys, err := k8stoken.ParseJWKS(c.GetJwks())
 	if err != nil {
@@ -117,13 +129,15 @@ func (k *k8sService) Login(ctx context.Context, req *connect.Request[apiv1.K8SSe
 	claims, err := k8stoken.Verify(req.Msg.GetToken(), k8stoken.Expect{Issuer: c.GetIssuer(), Audience: c.GetAudience(),
 		Keys: keys}, now)
 	if err != nil {
-		return nil, s.k8sTokenError(ctx, c.GetId(), req.Peer().Addr, err)
+		return nil, s.k8sTokenError(ctx, c.GetId(), req.Peer().Addr, connect.CodeUnauthenticated, err)
 	}
 	if claims.Namespace+"/"+claims.ServiceAccount != c.GetOperator() {
-		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("the token is not of the ServiceAccount of the operator"))
+		return nil, s.k8sTokenError(ctx, c.GetId(), req.Peer().Addr, connect.CodePermissionDenied,
+			errors.New("not of the ServiceAccount of the operator"))
 	}
-	if !s.k8s.replay.Use(claims, now) {
-		return nil, connect.NewError(connect.CodeUnauthenticated, errors.New("the token was used before"))
+	if !s.k8s.replay.UseFor(claims, k8sBind("session", req.Msg.GetPublicKey()), now) {
+		return nil, s.k8sTokenError(ctx, c.GetId(), req.Peer().Addr, connect.CodeUnauthenticated,
+			errors.New("used before for another key"))
 	}
 	if err := s.k8sClusterLimit(c.GetId()); err != nil {
 		return nil, err
@@ -148,20 +162,18 @@ func (k *k8sService) Login(ctx context.Context, req *connect.Request[apiv1.K8SSe
 
 // k8sSession checks the session of an operator and the signature of its key on the body (purpose).
 func (s *Server) k8sSession(ctx context.Context, peer string, session, body *signv1.Signed, purpose sign.Purpose) (*signv1.K8SSession, error) {
-	if err := s.k8sSourceLimit(peer); err != nil {
-		return nil, err
-	}
 	n, err := s.network(ctx)
 	if err != nil {
 		return nil, err
 	}
 	sess, err := fsm.VerifyK8sSession(ctx, s.cfg.State, n.id, session, s.cfg.Now().UnixMilli())
 	if err != nil {
-		return nil, connect.NewError(connect.CodeUnauthenticated, err)
+		return nil, s.k8sSourceLimit(peer, connect.NewError(connect.CodeUnauthenticated, err))
 	}
 	if err := sign.VerifyAll(purpose, body, sign.PublicKey{Algorithm: signv1.Algorithm_ALGORITHM_ED25519,
 		Key: sess.GetPublicKey()}); err != nil {
-		return nil, connect.NewError(connect.CodeUnauthenticated, fmt.Errorf("the signature of the session key: %w", err))
+		return nil, s.k8sSourceLimit(peer, connect.NewError(connect.CodeUnauthenticated,
+			fmt.Errorf("the signature of the session key: %w", err)))
 	}
 	if err := s.k8sClusterLimit(sess.GetClusterId()); err != nil {
 		return nil, err
@@ -355,12 +367,10 @@ func (k *k8sService) Submit(ctx context.Context, req *connect.Request[apiv1.K8SS
 // queue: the signer issues with the signed entitlement of the publication and the token.
 func (k *k8sService) EnrollProxy(ctx context.Context, req *connect.Request[apiv1.K8SServiceEnrollProxyRequest]) (*connect.Response[apiv1.K8SServiceEnrollProxyResponse], error) {
 	s := k.s
-	if err := s.k8sSourceLimit(req.Peer().Addr); err != nil {
-		return nil, err
-	}
 	m := req.Msg
 	if len(m.GetNebulaPubkey()) != 32 || sign.CheckDeviceKey(m.GetSigningPubkey()) != nil {
-		return nil, invalid("public keys: need an X25519 Nebula key and an Ed25519 or P-256 signing key")
+		return nil, s.k8sSourceLimit(req.Peer().Addr,
+			invalid("public keys: need an X25519 Nebula key and an Ed25519 or P-256 signing key"))
 	}
 	n, err := s.network(ctx)
 	if err != nil {
@@ -371,15 +381,18 @@ func (k *k8sService) EnrollProxy(ctx context.Context, req *connect.Request[apiv1
 		return nil, err
 	}
 	if x == nil {
-		return nil, connect.NewError(connect.CodeNotFound, errors.New("no publication with this ID"))
+		return nil, s.k8sSourceLimit(req.Peer().Addr, connect.NewError(connect.CodeNotFound,
+			errors.New("no publication with this ID")))
 	}
 	now := s.cfg.Now()
 	claims, err := x.Check(m.GetToken(), now)
 	if err != nil {
-		return nil, s.k8sTokenError(ctx, x.Cluster, req.Peer().Addr, err)
+		return nil, s.k8sTokenError(ctx, x.Cluster, req.Peer().Addr, connect.CodeUnauthenticated, err)
 	}
-	if !s.k8s.replay.Use(claims, now) {
-		return nil, connect.NewError(connect.CodeUnauthenticated, errors.New("the token was used before"))
+	// S-350: the same token with the same keys again is a retry (a failed enrollment does not use the token).
+	if !s.k8s.replay.UseFor(claims, k8sBind("proxy", m.GetNebulaPubkey()), now) {
+		return nil, s.k8sTokenError(ctx, x.Cluster, req.Peer().Addr, connect.CodeUnauthenticated,
+			errors.New("used before for another key"))
 	}
 	if wait := s.limits.k8sEnroll.Allow(m.GetPublicationId(), now); wait > 0 {
 		s.metrics.limited.WithLabelValues("k8s_enroll").Inc()

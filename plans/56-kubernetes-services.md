@@ -169,9 +169,10 @@ A new object type, `k8s_cluster`. One object for each Kubernetes cluster.
 - The node checks the signature, `iss`, `aud`, `exp`, `nbf` and the claim `kubernetes.io` (the namespace, the
   ServiceAccount with its UID, the pod with its UID). The audit event has the pod and the node of Kubernetes.
 - A token is good for one call: the node keeps the hash of each used token until its expiry (in memory).
-- The rate limits (technical defaults): before the check of the signature, 30 calls in a minute for each source
-  address; after it, for each cluster on each node 120 calls of the operator in an hour, and for each publication 6
-  enrollments in an hour (a proxy in a crash loop waits; the operator shows the condition `EnrollLimited`).
+- The rate limits (technical defaults): 30 refused calls in a minute for each source address (a valid call does not
+  count, S-340); after the check, for each cluster on each node 120 calls of the operator in an hour, and for each
+  publication 6 enrollments in an hour (a proxy in a crash loop waits; the operator shows the condition
+  `EnrollLimited`).
 
 ### 5.3 The operator
 

@@ -27,6 +27,7 @@ type metrics struct {
 	logins     *prometheus.CounterVec   // result
 	limited    *prometheus.CounterVec   // limit
 	alerts     *prometheus.CounterVec   // kind
+	k8sRefused *prometheus.CounterVec   // cluster: the refused ServiceAccount tokens (S-341)
 	webhooks   *prometheus.CounterVec   // result: ok, error (a post), failed (events), secret
 	issueLog   *prometheus.CounterVec   // result
 	auditLog   *prometheus.CounterVec   // result
@@ -53,6 +54,9 @@ func newMetrics(reg prometheus.Registerer, s *Server) *metrics {
 			Help: "Renewal requests by result."}, []string{"result"}),
 		queued: prometheus.NewCounter(prometheus.CounterOpts{Name: "magrathea_enrollments_queued_total",
 			Help: "Enrollments without quorum, queued for the cluster (plans/07)."}),
+		k8sRefused: prometheus.NewCounterVec(prometheus.CounterOpts{Name: "magrathea_k8s_tokens_refused_total",
+			Help: "Refused ServiceAccount tokens of a Kubernetes cluster (a bad signature, claim, ServiceAccount or a replay)."},
+			[]string{"cluster"}),
 		logins: prometheus.NewCounterVec(prometheus.CounterOpts{Name: "magrathea_logins_total",
 			Help: "Login and step-up attempts by result."}, []string{"result"}),
 		limited: prometheus.NewCounterVec(prometheus.CounterOpts{Name: "magrathea_rate_limited_total",
@@ -81,7 +85,7 @@ func newMetrics(reg prometheus.Registerer, s *Server) *metrics {
 			Help: "The size of the last good backup file of this node, by target."}, []string{"target"}),
 	}
 	reg.MustRegister(m.backupUploads, m.backupSize)
-	reg.MustRegister(m.requests, m.duration, m.certs, m.enrolls, m.renewals, m.queued, m.logins, m.limited, m.alerts, m.webhooks, m.issueLog,
+	reg.MustRegister(m.requests, m.duration, m.certs, m.enrolls, m.renewals, m.queued, m.logins, m.limited, m.alerts, m.k8sRefused, m.webhooks, m.issueLog,
 		m.auditLog, m.postureLog, m.audit, m.exported, &stateCollector{s})
 	return m
 }

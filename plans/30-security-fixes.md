@@ -2424,11 +2424,14 @@ after the fixes); no runbook for a cluster (E-08); the backlog (E-09).
   of open connections for each proxy and an idle timeout. Tests: k8sproxy. Done: at most 1024 open connections for each
   proxy (a connection over it ends at once), and an idle time of 30 minutes over both directions (technical defaults,
   decided by the agent). Tests: `TestForwardLimits`.
-- [ ] S-340 (medium, P-A, A3): the limit for each source address counts before the token check: a pod behind the same
+- [x] S-340 (medium, P-A, A3): the limit for each source address counts before the token check: a pod behind the same
   address stops the operator and the enrollments. Fix: the source limit counts only refused calls; valid tokens have the
-  limits of the cluster and the publication. Tests: server.
-- [ ] S-341 (medium, P-ACC, A9): a refused token of a cluster makes no audit event and no metric (only an unknown key
+  limits of the cluster and the publication. Tests: server. Done: no limit before the token check; `k8sSourceLimit`
+  counts only refused calls (also a bad session or a missing cluster or publication). Tests: `TestK8sLimits`.
+- [x] S-341 (medium, P-ACC, A9): a refused token of a cluster makes no audit event and no metric (only an unknown key
   ID). Fix: an audit event (with a rate limit for each cluster) and a counter for each refused token. Tests: server.
+  Done: the metric `magrathea_k8s_tokens_refused_total` (label `cluster`) for each refused token; the audit event
+  `k8s.token_refused` with the limit `k8sAudit` (10 in an hour for each cluster and kind). Tests: `TestK8sLimits`.
 - [ ] S-342 (medium, P-A, A9): publish and unpublish cycles keep one address of the pool for each cycle (until the
   expiry of the certificates): `max_services` does not limit the pool. Fix: the publications of a cluster count with the
   addresses that wait for their release; the limit refuses a new publication over two times `max_services`. Tests: fsm.
@@ -2449,12 +2452,14 @@ after the fixes); no runbook for a cluster (E-08); the backlog (E-09).
   of the Service. Tests: k8soperator.
 - [ ] S-347 (low, P-AUTHZ): an `enroll` identity rule can name the profile of a cluster: then each change set fails.
   Fix: the state machine refuses the profile of a cluster in an OIDC enrollment. Tests: fsm.
-- [ ] S-348 (low, P-A): a token with an unknown key ID writes an audit event and an alert before a signature check. Fix:
-  the event and the alert have a rate limit for each cluster. Tests: server.
+- [x] S-348 (low, P-A): a token with an unknown key ID writes an audit event and an alert before a signature check. Fix:
+  the event and the alert have a rate limit for each cluster. Tests: server. Done with S-341: the alert of an unknown
+  key ID has the same limit. Tests: `TestK8sLimits`.
 - [ ] S-349 (low, P-A): the key report of the operator and `k8s_pending` have no limits. Fix: at most 16 key IDs (the
   rule of `ParseJWKS`); at most `max_services` waiting requests for each cluster. Tests: server, fsm.
-- [ ] S-350 (low, P-A): a failed enrollment after the token check uses the token: the proxy waits for a new token. Fix:
-  the token is used only when the enrollment applies. Tests: server.
+- [x] S-350 (low, P-A): a failed enrollment after the token check uses the token: the proxy waits for a new token. Fix:
+  the token is used only when the enrollment applies. Tests: server. Done: the node and the signer bind a used token to
+  the key of the call (`UseFor`): a retry with the same token and keys passes. Tests: `TestK8sLimits`, `TestK8sService`.
 - [ ] S-351 (low, P-C, A9): the reason of a waiting zone name tells a user of a namespace which names exist. Fix: one
   reason for each refused name. Tests: fsm.
 - [ ] S-352 (low, P-C): the configuration of the proxy and of the operator accepts `http://` endpoints. Fix: only
@@ -2465,8 +2470,9 @@ after the fixes); no runbook for a cluster (E-08); the backlog (E-09).
   EndpointSlices and only with `proxyKeys: secret`. Tests: the check of the chart.
 - [ ] S-355 (low, P-OPS): the UDP egress of a proxy goes to each address; plan 56 §10 and plan 39 say that a proxy does
   not reach other pods. Fix: correct the plans (TCP only); a value for the CIDRs of the cluster goes into the backlog.
-- [ ] S-356 (low, P-A): the three rate limits of `K8sService` and the alert of an unknown key have no test. Fix: tests.
-  Tests: server.
+- [x] S-356 (low, P-A): the three rate limits of `K8sService` and the alert of an unknown key have no test. Fix: tests.
+  Tests: server. Done: `TestK8sLimits` tests the limits of the source, the cluster and the publication, and the limit of
+  the alert.
 - [ ] S-357 (low, P-DOC): `doc/admin/kubernetes.md` says that the operator stops on a wrong namespace; it stays not
   ready. Fix: correct the page.
 - [ ] S-358 (low, P-DOC): the documentation does not say that the key report is the memory of one node. Fix: correct the
