@@ -24,6 +24,7 @@ import (
 	"github.com/scm2342/magrathea/internal/server"
 	"github.com/scm2342/magrathea/internal/servernode"
 	"github.com/scm2342/magrathea/internal/sign"
+	"github.com/scm2342/magrathea/internal/zone"
 )
 
 // serverCommand is `magrathea server` and its commands.
@@ -187,7 +188,8 @@ func serverRun(fs *flag.FlagSet, x cmdIO) func() int {
 		"tls://host:port[?ca=<file>], or tcp://, udp:// to the loopback, or unix:///dev/log")
 	tokenFile := fs.String("metrics-token-file", "", "`file` with a bearer token that /metrics needs")
 	dns := fs.Bool("dns", true, "the overlay DNS on this host: the stub resolver and dns.json for systemd-resolved")
-	dnsPort := fs.Int("dns-port", 53, "port of the stub resolver on the overlay addresses")
+	dnsPort := fs.Int("dns-port", zone.StubPort, "port of the stub resolver on the overlay addresses (the BSDs: the "+
+		"port that unbound forwards the zone to)")
 	oidcPublic := fs.Bool("oidc-public-only", false, "connect to an IdP only at a public address: not to the loopback, "+
 		"private, link-local or shared addresses, and not through a proxy")
 	spool := fs.String("backup-spool", "", "the spool `dir`ectory of the automatic backups (a spool target; empty: none)")

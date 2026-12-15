@@ -73,14 +73,17 @@ const (
 
 // serviceOutput: the service writes serviceLog and rotates it by its size; the children write into a pipe that the
 // service copies into the log. The group wheel can read the log (mode 0640).
-func serviceOutput() (*os.File, io.Writer, error) {
+func serviceOutput() (*os.File, io.Writer, error) { return serviceOutputAt(serviceLog) }
+
+// serviceOutputAt is serviceOutput with the log file path.
+func serviceOutputAt(path string) (*os.File, io.Writer, error) {
 	gid := -1
 	if g, err := user.LookupGroup(serviceUsers.socketGroup); err == nil {
 		if n, err := strconv.Atoi(g.Gid); err == nil {
 			gid = n
 		}
 	}
-	l := &rotatingLog{path: serviceLog, max: serviceLogMax, keep: serviceLogKeep, gid: gid}
+	l := &rotatingLog{path: path, max: serviceLogMax, keep: serviceLogKeep, gid: gid}
 	if err := l.open(); err != nil {
 		return nil, nil, err
 	}

@@ -149,7 +149,7 @@ A desktop of OpenBSD or FreeBSD is not a target of this plan. The tray of D-Bus 
 - **The processes** (the three processes of Linux, ADR-0049): `magrathea service -server`, the root supervisor of a
   server node in its own rc.d service `magrathea_server`, starts the signer as the user `_magrathea_signer`, the
   server as `_magrathea_server`, and the Nebula of the node as root (as on a device). Each user has its own state
-  folder with mode 0700 (`/var/db/magrathea-signer`, `/var/db/magrathea-server`, `/var/db/magrathea-backup`), and
+  folder (`/var/db/magrathea-signer`, `/var/db/magrathea-server`, `/var/db/magrathea-backup`), and
   the signer socket admits only the server user. The device service and the server service do not run on one host
   (as on Linux, plan 26: the node is the participant).
 - **The keys** (ADR-0049): without systemd, the wrapping key of the signer is a file of the signer user (mode 0600).
@@ -165,6 +165,20 @@ A desktop of OpenBSD or FreeBSD is not a target of this plan. The tray of D-Bus 
   port 15353 (as on a device, the flag `DNSPort` of the node), and the DNS keeper of §4.1 forwards the zone to it.
 - **The installation**: `magrathea install -server` makes the users, the folders and the rc.d service;
   `magrathea-server-init` and `magrathea-server-join` operate as on Linux.
+  The details (step i): `magrathea service -server` (rc.d `magrathea_server`, the log `/var/log/magrathea-server.log`
+  with its rotation) has the conditions of the path units of Linux: the signer and the server run when `node.json`
+  exists (the server also needs the signer socket and no `stale-voter`; the exit status 78 stops its restarts), the
+  Nebula of the node when its configuration exists. The modes of the units: the signer folder 0700, the server and
+  backup folders 0750, the socket folders 0750 (the server user is a member of the group `_magrathea_signer`). The
+  supervisor makes the wrapping key (`/var/db/magrathea-signer/wrapping-key`, 32 bytes, 0600) when it does not exist,
+  and refuses when the signer has key files without it; before each start of the signer, root imports the key files
+  of the server (as `ExecStartPre`). `server run -dns-port` has the default `zone.StubPort` (15353 on the BSDs). The
+  scripts `magrathea-server-init` and `magrathea-server-join` (in the folder of the binary) run the commands as
+  `_magrathea_server` with `chroot -u … /` (both systems; `su -c` differs). A host has the device service or the
+  server service: `install` refuses the other one. `uninstall -server -purge` removes the folders (the keys), the log
+  and the users; `uninstall -purge` of a device also removes the folders of its sockets (else they keep the ID of the
+  removed user). Tested by hand in the VMs of OpenBSD 8.0 and FreeBSD 15.2: init, the three processes, the zone in
+  unbound, a restart, the purge.
 - **The routing** (plan 27): a server node as a gateway or an exit node uses the mode `off` and the pf rules of the
   hooks, as a device (question 442).
 - **`pledge` and `unveil`**: not for the server and the signer in this plan; a later step after the spike of the

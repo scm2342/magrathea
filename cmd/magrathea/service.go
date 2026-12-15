@@ -41,6 +41,10 @@ func serviceMain(fs *flag.FlagSet, x cmdIO) func() int {
 	forwardOther := fs.Bool("forward-other", false, "magrathea nebula -forward-other (a gateway or an exit node)")
 	withHooks := fs.Bool("hooks", false, "also run the local hooks of the host admin (magrathea hooks, as root; "+
 		"off by default)")
+	server := fs.Bool("server", false, "a server node (OpenBSD and FreeBSD): the signer, the server and the Nebula of "+
+		"the node (-dir, -socket, -tun-dev, -join-file and -hooks are for a device)")
+	serverMetrics := fs.String("server-metrics-listen", "127.0.0.1:9464", "address of /metrics of the server node "+
+		"(with -server)")
 	return func() int {
 		log := slog.New(slog.NewTextHandler(stderr, nil)).With("component", "service")
 		fail := func(err error) int {
@@ -59,6 +63,9 @@ func serviceMain(fs *flag.FlagSet, x cmdIO) func() int {
 		}
 		if os.Geteuid() != 0 {
 			return fail(errors.New("root is necessary (the service of OpenRC, launchd or rc.d starts it)"))
+		}
+		if *server {
+			return serverService(x, *serverMetrics, *firewall, *forwardOther)
 		}
 		if err := serviceHostCheck(); err != nil {
 			return fail(err)

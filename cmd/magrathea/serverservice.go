@@ -1,0 +1,121 @@
+package main
+
+import (
+	"crypto/rand"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strconv"
+
+	"github.com/scm2342/magrathea/internal/generation"
+)
+
+// The server node on OpenBSD and FreeBSD (plan 57 §4.2): `magrathea service -server` in the rc.d service
+// magrathea_server is the root supervisor of the three processes of the systemd units of Linux (ADR-0049): the signer
+// as _magrathea_signer, the server as _magrathea_server, and the Nebula of the node as root. The functions of this
+// file are pure (the tests run on each system); service_server_bsd.go uses them.
+const (
+	bsdSignerUser = "_magrathea_signer"
+	bsdServerUser = "_magrathea_server"
+	bsdServerLog  = "/var/log/magrathea-server.log"
+	rcServerName  = "magrathea_server"
+)
+
+// serverPaths are the folders of a server node: the state folders of the users and the folders of the sockets.
+type serverPaths struct{ signerDir, serverDir, backupDir, signerRun, serverRun string }
+
+// bsdServerPaths are the folders of a server node on OpenBSD and FreeBSD (the places of the BSDs for /var/lib and
+// /run of Linux).
+var bsdServerPaths = serverPaths{signerDir: "/var/db/magrathea-signer", serverDir: "/var/db/magrathea-server",
+	backupDir: "/var/db/magrathea-backup", signerRun: "/var/run/magrathea-signer", serverRun: "/var/run/magrathea-server"}
+
+// wrappingKey is the file of the wrapping key of the signer (32 bytes, mode 0600, the signer user): no systemd
+// credential on the BSDs (the protection "file").
+func (p serverPaths) wrappingKey() string { return filepath.Join(p.signerDir, "wrapping-key") }
+
+func (p serverPaths) signerSocket() string { return filepath.Join(p.signerRun, "signer.sock") }
+
+// nebulaSocket is the control socket of the Nebula of the node (server init and server join write it into the
+// configuration of the node).
+func (p serverPaths) nebulaSocket() string { return filepath.Join(p.serverRun, "nebula.sock") }
+
+// importArgs: root moves the key files of server init or server join into the signer before each start of the
+// signer, and gives its folder to the signer user (ExecStartPre of the unit magrathea-signer).
+func (p serverPaths) importArgs() []string {
+	return []string{"signer", "-dir", p.signerDir, "-import", filepath.Join(p.serverDir, "keys"), "-import-only",
+		"-owner", bsdSignerUser, "-wrapping-key", p.wrappingKey()}
+}
+
+func (p serverPaths) signerArgs() []string {
+	return []string{"signer", "-dir", p.signerDir, "-socket", p.signerSocket(), "-wrapping-key", p.wrappingKey()}
+}
+
+// serverArgs are the arguments of server run (the unit magrathea-server). The stub resolver uses the default port of
+// the system (zone.StubPort: 15353 on the BSDs; the unbound keeper of the Nebula of the node forwards the zone to it).
+func (p serverPaths) serverArgs(metrics string) []string {
+	return []string{"server", "run", "-dir", p.serverDir, "-metrics-listen", metrics, "-signer-socket",
+		p.signerSocket(), "-backup-spool", p.backupDir}
+}
+
+// nebulaArgs are the arguments of the Nebula of the node and its environment (the unit magrathea-server-nebula):
+// the configuration of the current generation, the firewall mode and -forward-other of the host admin, and the
+// folder of the status files.
+func (p serverPaths) nebulaArgs(firewall string, forwardOther bool) ([]string, []string) {
+	args := []string{"nebula", "-config", filepath.Join(p.serverDir, "nebula", "current", "nebula.yml")}
+	if firewall != "" {
+		args = append(args, "-firewall", firewall)
+	}
+	if forwardOther {
+		args = append(args, "-forward-other")
+	}
+	return args, []string{"RUNTIME_DIRECTORY=" + p.serverRun}
+}
+
+func exists(path string) bool { _, err := os.Lstat(path); return err == nil }
+
+// signerWanted: the signer runs when the node has its node.json (the path unit magrathea-signer.path): before
+// server init or server join it has no keys.
+func (p serverPaths) signerWanted() bool { return exists(filepath.Join(p.serverDir, "node.json")) }
+
+// serverWanted: the server runs when the node has its node.json (after server init or server join; the path unit
+// magrathea-server.path), it is not a stale voter (ConditionPathExists=!stale-voter), and the signer has its socket.
+func (p serverPaths) serverWanted() bool {
+	return exists(filepath.Join(p.serverDir, "node.json")) && !exists(filepath.Join(p.serverDir, "stale-voter")) &&
+		exists(p.signerSocket())
+}
+
+// nebulaWanted: the Nebula of the node runs when the node has a configuration.
+func (p serverPaths) nebulaWanted() bool {
+	return exists(filepath.Join(p.serverDir, "nebula", "current", "nebula.yml"))
+}
+
+// ensureWrappingKey makes the wrapping key of the signer when it does not exist (the unit magrathea-signer-key): 32
+// random bytes, mode 0600, the user uid. It refuses when the signer has key files: a new key can not decrypt them.
+func ensureWrappingKey(p serverPaths, uid, gid int) error {
+	path := p.wrappingKey()
+	if fi, err := os.Lstat(path); err == nil {
+		if !fi.Mode().IsRegular() || fi.Size() != 32 {
+			return fmt.Errorf("%s: not a file of 32 bytes", path)
+		}
+		return nil
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	if es, _ := os.ReadDir(filepath.Join(p.signerDir, "keys")); len(es) > 0 {
+		return fmt.Errorf("%s does not exist, but the signer has key files in %s: restore the wrapping key (a new "+
+			"one can not decrypt them)", path, filepath.Join(p.signerDir, "keys"))
+	}
+	key := make([]byte, 32)
+	if _, err := rand.Read(key); err != nil {
+		return err
+	}
+	if err := generation.WriteFileAtomic(path, key, 0o600); err != nil {
+		return err
+	}
+	if err := os.Lchown(path, uid, gid); err != nil {
+		_ = os.Remove(path)
+		return fmt.Errorf("the owner of %s (%s): %w", path, strconv.Itoa(uid), err)
+	}
+	return nil
+}

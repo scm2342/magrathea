@@ -1,6 +1,7 @@
 package main
 
 import (
+	"os/exec"
 	"strings"
 	"testing"
 )
@@ -90,5 +91,67 @@ func TestRCCommands(t *testing.T) {
 	ids := etcIDs([]byte(passwd), []byte(group))
 	if id, err := freeSystemID(ids); err != nil || id != 302 {
 		t.Errorf("the free ID: %d %v (IDs %v)", id, err, ids)
+	}
+}
+
+// TestRCServer (plan 57 step i): the rc.d service magrathea_server runs `magrathea service -server`; the users of the
+// signer and of the server (the server in the group of the signer: its socket); the scripts magrathea-server-init
+// and magrathea-server-join run the commands as _magrathea_server (chroot -u to /) with the paths of the BSDs.
+func TestRCServer(t *testing.T) {
+	for _, goos := range []string{"openbsd", "freebsd"} {
+		b, err := rcScriptOf(goos, "/usr/local/sbin", rcServerName, "service -server")
+		if err != nil {
+			t.Fatal(err)
+		}
+		want := []string{`daemon_flags="service -server"`}
+		path := "/etc/rc.d/magrathea_server"
+		if goos == "freebsd" {
+			want = []string{"# PROVIDE: magrathea_server", `rcvar="magrathea_server_enable"`,
+				`: ${magrathea_server_enable:="NO"}`, `pidfile="/var/run/magrathea_server.pid"`,
+				`command_args="-f -r -S -T magrathea_server -P ${pidfile} /usr/local/sbin/magrathea service -server"`}
+			path = "/usr/local/etc/rc.d/magrathea_server"
+		}
+		for _, w := range want {
+			if !strings.Contains(string(b), w) {
+				t.Errorf("%s: no %q in\n%s", goos, w, b)
+			}
+		}
+		if rcScriptPathOf(goos, rcServerName) != path {
+			t.Errorf("%s: the path %s", goos, rcScriptPathOf(goos, rcServerName))
+		}
+		member := strings.Join(bsdGroupMember(goos, bsdSignerUser, bsdServerUser), " ")
+		if (goos == "openbsd" && member != "usermod -G _magrathea_signer _magrathea_server") ||
+			(goos == "freebsd" && member != "pw groupmod _magrathea_signer -m _magrathea_server") {
+			t.Errorf("%s: the group member %q", goos, member)
+		}
+		as := "chroot -u _magrathea_server / /usr/local/sbin/magrathea"
+		if goos == "freebsd" {
+			as = "chroot -u _magrathea_server -g _magrathea_server / /usr/local/sbin/magrathea"
+		}
+		initScript := string(serverInitScript(goos, "/usr/local/sbin"))
+		for _, w := range []string{"HOME=/var/db/magrathea-server " + as + " server init -dir /var/db/magrathea-server",
+			"-nebula-socket /var/run/magrathea-server/nebula.sock -nebula-socket-group _magrathea_server",
+			"install -d -o _magrathea_server -g _magrathea_server -m 0750 /var/db/magrathea-server",
+			`install -m 0600 -o root -g wheel "$tmp/root.key" "$key"`} {
+			if !strings.Contains(initScript, w) {
+				t.Errorf("%s: no %q in\n%s", goos, w, initScript)
+			}
+		}
+		joinScript := string(serverJoinScript(goos, "/usr/local/sbin"))
+		for _, w := range []string{"exec env HOME=/var/db/magrathea-server " + as + " server prepare-join -dir \"$dir\"",
+			"exec env HOME=/var/db/magrathea-server " + as + " server join -dir \"$dir\" \"$@\""} {
+			if !strings.Contains(joinScript, w) {
+				t.Errorf("%s: no %q in\n%s", goos, w, joinScript)
+			}
+		}
+		for name, s := range map[string]string{"init": initScript, "join": joinScript} {
+			if out, err := exec.Command("sh", "-n", "-c", s).CombinedOutput(); err != nil {
+				t.Errorf("%s: the %s script: %v %s", goos, name, err, out)
+			}
+		}
+	}
+	if got := strings.Join(bsdUserAddOf("openbsd", bsdSignerUser, 302)[1], " "); got !=
+		"useradd -u 302 -g _magrathea_signer -c Magrathea -d /var/empty -s /sbin/nologin _magrathea_signer" {
+		t.Errorf("the signer user %q", got)
 	}
 }
