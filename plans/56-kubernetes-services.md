@@ -211,6 +211,10 @@ A new object type, `k8s_cluster`. One object for each Kubernetes cluster.
   token of the proxy. The state keeps the hash and the `iat` of the token of the last enrollment, and refuses the
   same token and an older token (S-332); the same keys again change nothing (a proxy with its keys in a Secret, or a
   command of the queue). The command has no freshness rule (S-337): a queued command applies also after hours.
+- **The configuration of a proxy** (S-334 of SR-2026-12-15): as the agent (ADR-0043), the proxy applies a new
+  configuration only with the agreement of a second node (unless the manifest has one node or the agreement is off),
+  never an older version, and `CheckDevice` refuses an inbound wildcard. The configuration of the enrollment is the
+  first one, as at the join of an agent.
 - **The ServiceAccount of a proxy** (S-333): the state machine accepts only `mg-<publication>` (the name of the
   objects of the proxy, made by the operator), never another ServiceAccount, for example the operator's.
 - Thus the operator decides **which** Service gets a device, and the cluster proves **which pod** holds it. The

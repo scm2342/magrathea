@@ -72,6 +72,8 @@ type Proxy struct {
 	store   KeyStore // nil: keys: memory
 	now     func() time.Time
 	dial    dialer // the backend (net.Dialer; a test replaces it)
+	// fetch asks another node for the configuration (the agreement, S-334); nil: fetchBundle.
+	fetch func(ctx context.Context, t target) (*apiv1.ConfigBundle, error)
 
 	fp   []byte
 	pins [][]byte
@@ -410,7 +412,7 @@ func (p *Proxy) watch(ctx context.Context) {
 		p.mu.Lock()
 		signer, known := p.signer, p.bundle
 		p.mu.Unlock()
-		changed := false
+		changed, pause := false, 5*time.Second
 		for _, t := range p.targets(true) {
 			c := apiv1connect.NewAgentServiceClient(apiclient.New(p.allPins(), signer, t.node), t.url)
 			res, err := c.WatchConfig(ctx, connect.NewRequest(&apiv1.WatchConfigRequest{KnownVersion: known.GetConfigVersion(),
@@ -419,11 +421,30 @@ func (p *Proxy) watch(ctx context.Context) {
 				p.log.Info("configuration", "endpoint", t.url, "error", err)
 				continue
 			}
+			wait := 5 * time.Second
 			if b := res.Msg.GetConfig(); b != nil && string(b.GetConfigHash()) != string(known.GetConfigHash()) {
-				p.mu.Lock()
-				p.bundle = b
-				p.mu.Unlock()
-				changed = true
+				// S-334: not an older version, and the agreement of a second node (ADR-0043).
+				merged, err := b, p.newer(b)
+				if err == nil {
+					merged, err = p.agreed(ctx, b, t.node)
+				}
+				switch {
+				case err != nil:
+					p.log.Warn("new configuration refused", "node", t.node, "error", err)
+					wait = agreeRetry
+				case merged == nil:
+					p.log.Warn("new configuration not applied: no second node confirms it yet", "node", t.node,
+						"config_version", b.GetConfigVersion())
+					wait = agreeRetry
+				default:
+					p.mu.Lock()
+					p.bundle = merged
+					p.mu.Unlock()
+					changed = true
+				}
+			}
+			if !changed {
+				pause = wait
 			}
 			break
 		}
@@ -435,7 +456,7 @@ func (p *Proxy) watch(ctx context.Context) {
 		}
 		select {
 		case <-ctx.Done():
-		case <-time.After(5 * time.Second):
+		case <-time.After(pause):
 		}
 	}
 }

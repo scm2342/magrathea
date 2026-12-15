@@ -112,6 +112,13 @@ func (c *Config) CheckDevice() error {
 			return fmt.Errorf("blocklist: %q is not a fingerprint", fp)
 		}
 	}
+	// S-334 (SR-2026-12-15): the compiler never makes an inbound wildcard (F19: Nebula reads the group any and the
+	// host any as each host, also a bootstrap certificate); a node that sends one opens the device.
+	for _, r := range c.Firewall.Inbound {
+		if r.Host == "any" || r.Group == "any" {
+			return fmt.Errorf("firewall rule %s: an inbound wildcard", r)
+		}
+	}
 	for _, rules := range [][]policy.FirewallRule{c.Firewall.Inbound, c.Firewall.Outbound} {
 		for _, r := range rules {
 			if err := checkRule(r); err != nil {

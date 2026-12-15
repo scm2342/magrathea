@@ -45,7 +45,9 @@ func TestAgreement(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	cfg.Firewall.Inbound = append(cfg.Firewall.Inbound, cfg.Firewall.Outbound...)
+	r := cfg.Firewall.Outbound[0]
+	r.Host, r.Group = "", "web" // no inbound wildcard (S-334)
+	cfg.Firewall.Inbound = append(cfg.Firewall.Inbound, r)
 	if b.NebulaConfig, err = cfg.Marshal(); err != nil {
 		t.Fatal(err)
 	}

@@ -48,7 +48,7 @@ firewall:
       local_cidr: 192.168.2.0/24
     - port: any
       proto: any
-      host: any
+      group: web
       local_cidr: any
 `
 
@@ -91,6 +91,8 @@ func TestRefused(t *testing.T) {
 		{"a protocol", "proto: icmp", "proto: gre"},
 		{"a port", `port: "22"`, `port: "22,23"`},
 		{"host and group", "group: u:alice", "group: u:alice\n      host: x"},
+		{"an inbound host any (S-334)", "group: u:alice", "host: any"},
+		{"an inbound group any (S-334)", "group: u:alice", "group: any"},
 		{"a local cidr", "local_cidr: 192.168.2.0/24", "local_cidr: office"},
 		{"a route", "route: 192.168.2.0/24", "route: office"},
 		{"a gateway", "gateway: 10.87.0.20", "gateway: gw1"},

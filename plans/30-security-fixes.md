@@ -2396,10 +2396,13 @@ after the fixes); no runbook for a cluster (E-08); the backlog (E-09).
   `NodePurposes`. The state machine accepts only the ServiceAccount `mg-<publication>` for a proxy (thus never the
   operator's); its UID can change (the operator makes a lost ServiceAccount again). Tests: `TestGuardAttestK8s`,
   `TestPurposes`, `TestK8sEnrollProxy`.
-- [ ] S-334 (high, P-AUTHZ, A6): the proxy applies the configuration of the first node that answers: no agreement of a
+- [x] S-334 (high, P-AUTHZ, A6): the proxy applies the configuration of the first node that answers: no agreement of a
   second node (ADR-0043), no version check, and `CheckDevice` accepts `host: any`. Fix: the proxy uses the agreement of
   the agent (a second node with the same agreement hash, unless one node or the agreement is off) and refuses a lower
-  version; `CheckDevice` refuses `host: any` and `group: any` inbound. Tests: k8sproxy, nebulacfg.
+  version; `CheckDevice` refuses `host: any` and `group: any` inbound. Tests: k8sproxy, nebulacfg. Done: the proxy asks
+  the other nodes of the manifest (`agreed`, the union of the blocklists) and refuses a lower version; `CheckDevice`
+  refuses `host: any` and `group: any` inbound (the compiler makes them only outbound). Tests: `TestAgreement`
+  (k8sproxy), `TestRefused`.
 - [ ] S-335 (medium, P-AUTHZ, A5): `SetDeviceGroups`, `SetGroupMembers` with devices and `RenameDevice` accept the
   device of a proxy: a group that is a source of the policy goes into its certificate. Fix: the state machine refuses
   these operations for the device of a proxy (the publication gives its groups and its name). Tests: fsm.
