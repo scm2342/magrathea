@@ -216,7 +216,11 @@ in
             show("the processes after the restart", bsd("ps -axo uid,args | grep '[m]agrathea'"))
 
         with subtest("a new network with the BSD as its only node, and a NixOS device"):
-            show("uninstall -purge", bsd(f"{SBIN}/magrathea uninstall -server -purge"))
+            # S-374: without -yes it asks for the name of the network; a wrong answer removes nothing.
+            out = bsd(f"echo wrong | {SBIN}/magrathea uninstall -server -purge", check=False)
+            assert "not confirmed" in out, out
+            bsd("test -e /var/db/magrathea-signer && test -e /var/db/magrathea-server/node.json")
+            show("uninstall -purge", bsd(f"{SBIN}/magrathea uninstall -server -purge -yes"))
             bsd("test ! -e /var/db/magrathea-signer && test ! -e /var/db/magrathea-server")
             bsd_copy("${bsdMagrathea}/bin/*/magrathea", "/root/magrathea")
             bsd("/root/magrathea install -server")

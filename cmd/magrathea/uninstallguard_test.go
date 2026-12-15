@@ -29,6 +29,18 @@ func TestUninstallGuards(t *testing.T) {
 	if err := confirmNetworkRemoval(t.TempDir(), strings.NewReader(""), &stderr); err != nil {
 		t.Errorf("no node: %v", err)
 	}
+	// A node of server join has no network name in node.json: the question names the node (found by level B).
+	joined := t.TempDir()
+	if err := os.WriteFile(filepath.Join(joined, "node.json"), []byte(`{"node_id":"nod_1","network_id":"net_1"}`),
+		0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := confirmNetworkRemoval(joined, strings.NewReader("wrong\n"), &stderr); err == nil {
+		t.Error("a joined node removed without the question")
+	}
+	if err := confirmNetworkRemoval(joined, strings.NewReader("nod_1\n"), &stderr); err != nil {
+		t.Errorf("a joined node with its ID: %v", err)
+	}
 	for _, c := range []struct {
 		server, device, node, ok bool
 	}{
