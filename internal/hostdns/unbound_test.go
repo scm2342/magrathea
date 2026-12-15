@@ -222,3 +222,28 @@ func TestSocketUsers(t *testing.T) {
 		t.Error("a process that ps does not show")
 	}
 }
+
+// TestUnboundKeeperRemovesStaleZone (S-372, SR-2026-12-15b): a magrathea nebula that was killed left the forward zone
+// to the stub addresses in unbound. When another user holds the stub port (S-181), a new keeper (it did not add the
+// zone) removes that zone too: else unbound sends the names of the zone to the socket of that user.
+func TestUnboundKeeperRemovesStaleZone(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "dns.json")
+	if err := os.WriteFile(path, split("home.internal", "100.64.0.5").Marshal(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	fi, _ := os.Stat(path)
+	agent, _ := fileOwner(fi)
+	u := &fakeUnbound{zones: map[string]string{"home.internal": "+i 100.64.0.5@" + itoa(zone.StubPort),
+		"other.example": "+i 192.0.2.1@53"}, local: map[string]string{"home.internal": "transparent"}}
+	k := &UnboundKeeper{Path: path, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Control: u.run,
+		Holders: func(string, int) ([]uint32, error) { return []uint32{agent + 1}, nil }}
+	if err := k.Step(); err == nil {
+		t.Error("no error with another holder")
+	}
+	if _, ok := u.zones["home.internal"]; ok {
+		t.Errorf("the stale zone stays: %v (%v)", u.zones, u.calls)
+	}
+	if _, ok := u.zones["other.example"]; !ok {
+		t.Errorf("removed a zone of the host admin: %v", u.zones)
+	}
+}

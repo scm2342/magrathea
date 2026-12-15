@@ -2591,9 +2591,10 @@ SR-2026-12-15b), question 484, and the owner (S-366 completely in 0.48). The rep
 - [ ] S-371 (low, P-OPS): OpenBSD has no parent-death signal: after a `kill -9` of the supervisor its children (the
   agent, Nebula as root, the hooks) continue, and a restart starts them twice. Fix: a child of the service ends when its
   parent changes. Tests: cmd.
-- [ ] S-372 (low, P-I, A7a): when the S-181 check fails, the keeper removes only a zone that it added itself; a zone
+- [x] S-372 (low, P-I, A7a): when the S-181 check fails, the keeper removes only a zone that it added itself; a zone
   that a killed `magrathea nebula` left stays and goes to the socket of another user. Fix: also remove a forward zone of
-  the name of the zone to the stub addresses. Tests: hostdns.
+  the name of the zone to the stub addresses. Tests: hostdns. Done: the keeper takes such a zone (`unboundHas`) before the removal. Tests:
+  `TestUnboundKeeperRemovesStaleZone`.
 - [ ] S-373 (low, P-DOC): `doc/installation.md` says that the agent socket of the BSDs is also for "the user who
   joined"; only root and `wheel` have access. Fix: the text and the comment.
 - [ ] S-374 (low, P-OPS, A5): `uninstall -server -purge` on the BSDs does not ask for the network name; `uninstall`

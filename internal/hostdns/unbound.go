@@ -57,6 +57,13 @@ func (k *UnboundKeeper) Step() error {
 	}
 	if k.Holders != nil {
 		if err := agentHolds(k.Path, f, k.Holders); err != nil {
+			// S-372: also a forward zone of this zone to the stub addresses that this keeper did not add (a
+			// magrathea nebula that was killed left it).
+			if k.zone == "" {
+				if out, lerr := k.Control("list_forwards"); lerr == nil && unboundHas(out, f) {
+					k.zone = f.Zone
+				}
+			}
 			if rerr := k.remove(); rerr != nil {
 				return rerr
 			}
