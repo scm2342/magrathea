@@ -3,6 +3,7 @@
 package main
 
 import (
+	"cmp"
 	"flag"
 	"fmt"
 	"io"
@@ -184,6 +185,10 @@ func k8sClusterText(out io.Writer, k *apiv1.K8SClusterInfo, l *apiv1.ListK8SClus
 // k8sServiceAdmin is admin k8s service list|show|remove|approve (release 0.47, plan 56 §6).
 func k8sServiceAdmin(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
+		var request *string
+		if verb == "approve" {
+			request = fs.String("request", "", "the `hash` of the waiting request that you checked (admin k8s service show)")
+		}
 		return func() error {
 			ctx, c, out := st.ctx, st.c, x.stdout
 			args := fs.Args()
@@ -206,7 +211,7 @@ func k8sServiceAdmin(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x 
 					}
 					for _, p := range k.GetPending() {
 						n++
-						fmt.Fprintf(out, "%-10s %-30s waits: %s (approve: magrathea admin k8s service approve %s %s/%s)\n",
+						fmt.Fprintf(out, "%-10s %-30s waits: %s (check it: magrathea admin k8s service show %s %s/%s)\n",
 							k.GetCluster().GetName(), p.GetNamespace()+"/"+p.GetService(), k8sReasonText(p.GetReason()),
 							k.GetCluster().GetName(), p.GetNamespace(), p.GetService())
 					}
@@ -218,6 +223,11 @@ func k8sServiceAdmin(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x 
 			}
 			if len(args) != 2 {
 				return errUsage
+			}
+			if verb == "approve" && *request == "" {
+				// S-343: no approval without a look at the request.
+				return fmt.Errorf("approve needs -request <hash>: check the waiting request with magrathea admin k8s "+
+					"service show %s %s", args[0], args[1])
 			}
 			k, _, err := c.K8sCluster(ctx, args[0])
 			if err != nil {
@@ -231,21 +241,39 @@ func k8sServiceAdmin(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x 
 				return errUsage
 			}
 			if verb == "approve" || verb == "remove" {
-				op, err := c.K8sServiceOp(ctx, args[0], args[1], verb == "approve")
+				var hash string
+				if request != nil {
+					hash = *request
+				}
+				op, err := c.K8sServiceOp(ctx, args[0], args[1], verb == "approve", hash)
 				if err != nil {
 					return err
 				}
 				return appliedTo(out)(c.Submit(ctx, op))
 			}
+			found := false
 			for _, p := range k.GetPublications() {
 				pub := p.GetPublication()
 				if pub.GetNamespace() != ns || pub.GetService() != svc {
 					continue
 				}
 				k8sPublicationText(out, k, p)
-				return nil
+				found = true
 			}
-			return fmt.Errorf("no publication of the Service %s in the cluster %s", args[1], args[0])
+			for _, p := range k.GetPending() {
+				if p.GetNamespace() != ns || p.GetService() != svc {
+					continue
+				}
+				if found {
+					fmt.Fprintln(out)
+				}
+				k8sPendingText(out, k, p)
+				found = true
+			}
+			if !found {
+				return fmt.Errorf("no publication or waiting request of the Service %s in the cluster %s", args[1], args[0])
+			}
+			return nil
 		}
 	}
 }
@@ -255,6 +283,29 @@ func k8sReasonText(r string) string {
 		return "the name directly in the zone needs an approval"
 	}
 	return "the publication needs an approval"
+}
+
+// k8sPendingText is the waiting request of a Service in admin k8s service show, with its hash and the command of the
+// approval (S-343).
+func k8sPendingText(out io.Writer, k *apiv1.K8SClusterInfo, p *apiv1.K8SPendingRequest) {
+	r := p.GetRequest()
+	hash := admin.K8sRequestHash(r)
+	fmt.Fprintf(out, "Waiting request:  %s (request %s)\n", k8sReasonText(p.GetReason()), hash)
+	fmt.Fprintf(out, "  Service:        %s/%s (UID %s) in the cluster %s\n", r.GetNamespace(), r.GetService(),
+		r.GetServiceUid(), k.GetCluster().GetName())
+	fmt.Fprintf(out, "  Publication:    %s\n", r.GetId())
+	fmt.Fprintf(out, "  Proxy:          %s/%s (UID %s)\n", k.GetCluster().GetProxyNamespace(), r.GetServiceAccount(),
+		r.GetServiceAccountUid())
+	var ports []string
+	for _, x := range r.GetPorts() {
+		ports = append(ports, fmt.Sprintf("%s/%d", x.GetProtocol(), x.GetPort()))
+	}
+	fmt.Fprintf(out, "  Ports:          %s\n", dashJoin(ports))
+	fmt.Fprintf(out, "  Groups:         %s\n", dashJoin(r.GetGroups()))
+	fmt.Fprintf(out, "  Short name:     %s\n", cmp.Or(r.GetShortName(), "-"))
+	fmt.Fprintf(out, "  Name in zone:   %s\n", cmp.Or(r.GetZoneName(), "-"))
+	fmt.Fprintf(out, "Approve it:       magrathea admin k8s service approve -request %s %s %s/%s\n", hash,
+		k.GetCluster().GetName(), r.GetNamespace(), r.GetService())
 }
 
 // k8sPublicationLine is one line of admin k8s service list.

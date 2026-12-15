@@ -163,8 +163,8 @@ applies at once or waits for approvals: magrathea admin approvals show):
   k8s service list [<cluster>]        the published Services, stale ones, and the requests that wait
   k8s service show|remove <cluster> <namespace>/<service>
                                       remove: unpublish (high, as the revocation of a device)
-  k8s service approve <cluster> <namespace>/<service>
-                                      approve a waiting request (medium)
+  k8s service approve -request <hash> <cluster> <namespace>/<service>
+                                      approve the waiting request that show printed (medium)
   edge list                           the edges of the network
   edge attach [-relay <URL>] [-spki <hex>] https://<host>/n/<network>
                                       attach the network to an edge: the credential nodes publish and poll (high)

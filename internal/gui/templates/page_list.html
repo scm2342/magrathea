@@ -115,7 +115,7 @@
   {{else if eq .Kind "k8sservice"}}
     <form method="post" action="{{base}}/kubernetes/{{.ID}}/service/remove"><input type="hidden" name="service" value="{{.Value}}"><button type="submit" class="danger">Unpublish (revokes its device) …</button></form>
   {{else if eq .Kind "k8swaiting"}}
-    <form method="post" action="{{base}}/kubernetes/{{.ID}}/service/approve"><input type="hidden" name="service" value="{{.Value}}"><button type="submit">Approve …</button></form>
+    <form method="post" action="{{base}}/kubernetes/{{.ID}}/service/approve"><input type="hidden" name="service" value="{{.Value}}"><input type="hidden" name="request" value="{{index .Fields "request"}}"><button type="submit">Approve …</button></form>
   {{else if eq .Kind "dns"}}
     <form method="post" action="{{base}}/dns/{{.ID}}/remove"><button type="submit" class="danger">Remove …</button></form>
   {{else if eq .Kind "group"}}

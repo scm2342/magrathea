@@ -51,7 +51,7 @@ func (f *fake) K8sClusterRemoveOp(_ context.Context, name string) (*raftv1.Opera
 	return admin.Op(&raftv1.RemoveK8SCluster{ClusterId: "k8c_1"}), f.auth()
 }
 
-func (f *fake) K8sServiceOp(_ context.Context, cluster, service string, approve bool) (*raftv1.Operation, error) {
+func (f *fake) K8sServiceOp(_ context.Context, cluster, service string, approve bool, _ string) (*raftv1.Operation, error) {
 	if cluster != "prod" || service != "tools/gitlab" {
 		return nil, fmt.Errorf("no publication of the Service %s in the cluster %s", service, cluster)
 	}

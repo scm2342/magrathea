@@ -14,6 +14,7 @@ import (
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/ids"
+	"google.golang.org/protobuf/proto"
 )
 
 // TestK8sClusters (plan 56 §4): an admin puts a cluster object with the names of its groups and reads it with the
@@ -76,13 +77,13 @@ func TestK8sClusters(t *testing.T) {
 	if err != nil || o.GetId() != cid || o.GetPublish() != "approval" || len(o.GetJwks()) == 0 || len(o.GetNamespaces()) != 0 {
 		t.Fatalf("PutK8sClusterOp of a change: %v %v", o, err)
 	}
-	if _, err := alice.K8sServiceOp(ctx, "prod", "tools/gitlab", false); err == nil {
+	if _, err := alice.K8sServiceOp(ctx, "prod", "tools/gitlab", false, ""); err == nil {
 		t.Error("K8sServiceOp: a Service without a publication")
 	}
-	if _, err := alice.K8sServiceOp(ctx, "prod", "gitlab", true); err == nil {
+	if _, err := alice.K8sServiceOp(ctx, "prod", "gitlab", true, ""); err == nil {
 		t.Error("K8sServiceOp: a Service without a namespace")
 	}
-	if _, err := alice.K8sServiceOp(ctx, "nope", "tools/gitlab", true); err == nil {
+	if _, err := alice.K8sServiceOp(ctx, "nope", "tools/gitlab", true, ""); err == nil {
 		t.Error("K8sServiceOp: an unknown cluster")
 	}
 	c, l, err := alice.K8sCluster(ctx, "prod")
@@ -138,5 +139,33 @@ func TestK8sPublicationStale(t *testing.T) {
 		if got := K8sPublicationStale(p, now); got != c.want {
 			t.Errorf("device %q seen %v: stale %v, want %v", c.device, c.seen, got, c.want)
 		}
+	}
+}
+
+// TestS343Approval (SR-2026-12-15): the approval takes the waiting request of the asked Service, and with the hash of
+// the shown request only that request (a newer request of the operator is not approved blind).
+func TestS343Approval(t *testing.T) {
+	req := &raftv1.PublishService{Id: "k8p_1", ClusterId: "k8c_1", Namespace: "tools", Service: "wiki", ZoneName: "wiki"}
+	k := &apiv1.K8SClusterInfo{Cluster: &raftv1.PutK8SCluster{Id: "k8c_1", Name: "prod"},
+		Pending: []*apiv1.K8SPendingRequest{{Namespace: "tools", Service: "wiki", Request: req}}}
+	h := K8sRequestHash(req)
+	if r, err := k8sApproval(k, "tools", "wiki", h); err != nil || r != req {
+		t.Errorf("the shown request: %v %v", r, err)
+	}
+	if r, err := k8sApproval(k, "tools", "wiki", ""); err != nil || r != req {
+		t.Errorf("without a hash: %v %v", r, err)
+	}
+	newer := proto.Clone(req).(*raftv1.PublishService)
+	newer.ZoneName = "www"
+	k.Pending[0].Request = newer
+	if _, err := k8sApproval(k, "tools", "wiki", h); err == nil || !strings.Contains(err.Error(), "changed") {
+		t.Errorf("a newer request: %v", err)
+	}
+	k.Pending[0].Request = &raftv1.PublishService{ClusterId: "k8c_1", Namespace: "tools", Service: "gitlab"}
+	if _, err := k8sApproval(k, "tools", "wiki", ""); err == nil || !strings.Contains(err.Error(), "another Service") {
+		t.Errorf("a request of another Service: %v", err)
+	}
+	if _, err := k8sApproval(k, "tools", "other", ""); err == nil {
+		t.Error("a Service without a request")
 	}
 }

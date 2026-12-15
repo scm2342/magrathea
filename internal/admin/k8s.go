@@ -2,6 +2,7 @@ package admin
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
 	"slices"
@@ -201,9 +202,38 @@ func (c *Client) K8sClusterRemoveOp(ctx context.Context, name string) (*raftv1.O
 	return Op(&raftv1.RemoveK8SCluster{ClusterId: k.GetCluster().GetId()}), nil
 }
 
+// K8sRequestHash is the short hash of a waiting request of an operator (S-343): the frontends show it with the
+// request, and the approval compares it, so that a newer request of the operator is not approved blind.
+func K8sRequestHash(p *raftv1.PublishService) string {
+	raw, _ := proto.MarshalOptions{Deterministic: true}.Marshal(p)
+	sum := sha256.Sum256(raw)
+	return hex.EncodeToString(sum[:8])
+}
+
+// k8sApproval returns the waiting request of the Service ns/svc of the cluster k. request (K8sRequestHash; empty: no
+// comparison) is the hash of the request that the person saw.
+func k8sApproval(k *apiv1.K8SClusterInfo, ns, svc, request string) (*raftv1.PublishService, error) {
+	for _, p := range k.GetPending() {
+		if p.GetNamespace() != ns || p.GetService() != svc {
+			continue
+		}
+		r := p.GetRequest()
+		switch {
+		case r.GetNamespace() != ns || r.GetService() != svc || r.GetClusterId() != k.GetCluster().GetId():
+			return nil, fmt.Errorf("the waiting request of the Service %s/%s is for another Service", ns, svc)
+		case request != "" && K8sRequestHash(r) != request:
+			return nil, fmt.Errorf("the waiting request of the Service %s/%s changed (now %s, not %s): look at it again",
+				ns, svc, K8sRequestHash(r), request)
+		}
+		return r, nil
+	}
+	return nil, fmt.Errorf("no waiting request of the Service %s/%s in the cluster %s", ns, svc, k.GetCluster().GetName())
+}
+
 // K8sServiceOp returns the operation of admin k8s service approve|remove for the Service <namespace>/<service>:
-// approve applies the request that waits; remove unpublishes the Service (it revokes its device).
-func (c *Client) K8sServiceOp(ctx context.Context, cluster, service string, approve bool) (*raftv1.Operation, error) {
+// approve applies the request that waits (with request, the K8sRequestHash that the person saw: only that request);
+// remove unpublishes the Service (it revokes its device).
+func (c *Client) K8sServiceOp(ctx context.Context, cluster, service string, approve bool, request string) (*raftv1.Operation, error) {
 	k, _, err := c.K8sCluster(ctx, cluster)
 	if err != nil {
 		return nil, err
@@ -216,12 +246,11 @@ func (c *Client) K8sServiceOp(ctx context.Context, cluster, service string, appr
 		return nil, fmt.Errorf("the Service %q: use <namespace>/<service>", service)
 	}
 	if approve {
-		for _, p := range k.GetPending() {
-			if p.GetNamespace() == ns && p.GetService() == svc {
-				return Op(p.GetRequest()), nil
-			}
+		r, err := k8sApproval(k, ns, svc, request)
+		if err != nil {
+			return nil, err
 		}
-		return nil, fmt.Errorf("no waiting request of the Service %s in the cluster %s", service, cluster)
+		return Op(r), nil
 	}
 	for _, p := range k.GetPublications() {
 		if pub := p.GetPublication(); pub.GetNamespace() == ns && pub.GetService() == svc {

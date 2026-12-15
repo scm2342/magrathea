@@ -10,6 +10,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"slices"
 	"strconv"
 	"strings"
@@ -515,8 +516,52 @@ func (c *changeSet) approvePublication(ctx context.Context, o *raftv1.PublishSer
 	if err := c.publishService(ctx, o, true); err != nil {
 		return err
 	}
+	if err := c.approvalLine(ctx, o); err != nil {
+		return err
+	}
 	return c.exec(ctx, `DELETE FROM k8s_pending WHERE cluster_id = ? AND namespace = ? AND service = ?`,
 		o.GetClusterId(), o.GetNamespace(), o.GetService())
+}
+
+// approvalLine adds the line of the review of an approval (S-343): the Service, the names, the ports, the groups and
+// the ServiceAccount that the approval publishes, after the apply.
+func (c *changeSet) approvalLine(ctx context.Context, o *raftv1.PublishService) error {
+	var cluster string
+	if err := c.tx.QueryRowContext(ctx, `SELECT name FROM k8s_clusters WHERE id = ?`, o.GetClusterId()).Scan(&cluster); err != nil {
+		return err
+	}
+	rows, err := column(ctx, c.tx, `SELECT name || char(9) || kind FROM k8s_names WHERE publication_id = ? ORDER BY
+		CASE kind WHEN 'template' THEN 0 WHEN 'short' THEN 1 ELSE 2 END, name`, o.GetId())
+	if err != nil {
+		return err
+	}
+	var names []string
+	for _, r := range rows {
+		name, kind, _ := strings.Cut(r, "\t")
+		switch kind {
+		case "short":
+			name += " (short name)"
+		case "zone":
+			name += " (directly in the zone)"
+		}
+		names = append(names, name)
+	}
+	groups, err := column(ctx, c.tx, `SELECT g.name FROM k8s_publication_groups p JOIN groups g ON g.id = p.group_id
+		WHERE p.publication_id = ? ORDER BY g.name`, o.GetId())
+	if err != nil {
+		return err
+	}
+	none := func(l []string) string {
+		if len(l) == 0 {
+			return "none"
+		}
+		return strings.Join(l, ", ")
+	}
+	c.extraWarnings = append(c.extraWarnings, fmt.Sprintf("the approval publishes the Service %s/%s (UID %s) of the "+
+		"Kubernetes cluster %s: the names %s; the ports %s; the groups %s; the ServiceAccount %s (UID %s)",
+		o.GetNamespace(), o.GetService(), o.GetServiceUid(), cluster, none(names), none(strings.Split(portsText(o.GetPorts()), ",")),
+		none(groups), o.GetServiceAccount(), o.GetServiceAccountUid()))
+	return nil
 }
 
 // unpublishService is operation 100 (high) of an owner or admin, or a request of the operator of the cluster.

@@ -2438,11 +2438,16 @@ after the fixes); no runbook for a cluster (E-08); the backlog (E-09).
   Done: `publishService` counts the addresses of the revoked devices of the cluster (no owner user, the profile of the
   cluster) that wait for their release; the publications and these addresses together stay below two times
   `max_services`; `TestS342ReleasingAddresses`.
-- [ ] S-343 (medium, P-AUTHZ, A9): the approval of a waiting publication is blind: no review line shows the request, the
+- [x] S-343 (medium, P-AUTHZ, A9): the approval of a waiting publication is blind: no review line shows the request, the
   CLI does not show it, and the client submits the newest request without a comparison with the asked Service. Fix: a
   review line for `PublishService` (the cluster, the Service, the names, the groups, the ports); `K8sServiceOp` compares
   the request with the asked Service; the CLI shows the waiting request; the web GUI sends the hash of the shown
-  request. Tests: fsm, admin, gui, cmd/magrathea.
+  request. Tests: fsm, admin, gui, cmd/magrathea. Done: the review of an approval has the line "the approval publishes
+  the Service …" (the names, the ports, the groups, the ServiceAccount); `admin.K8sRequestHash` is the short hash of a
+  waiting request; `K8sServiceOp` takes the waiting request of the asked Service only, and with a hash only that
+  request; `admin k8s service show` prints the waiting request with its hash, and `approve` needs `-request <hash>`; the
+  web GUI shows the hash and sends it. MCP does not approve. Tests: `TestK8sPublish`, `TestS343Approval`,
+  `TestKubernetesPage`, `TestS343ApproveShowsRequest`.
 - [ ] S-344 (medium, P-I, A6): the values of the Helm chart take the network ID, the fingerprint, the endpoints and the
   pins from the node that answers; `proxyKeys` is not quoted. Fix: the values come from the identity of the agent (as
   the proposer token); the node values must be the same; all values quoted. Tests: admin.

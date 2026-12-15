@@ -22,7 +22,7 @@ type backendK8s interface {
 	K8sClusters(ctx context.Context) (*apiv1.ListK8SClustersResponse, error)
 	PutK8sClusterOp(ctx context.Context, s admin.K8sClusterSpec) (*raftv1.PutK8SCluster, error)
 	K8sClusterRemoveOp(ctx context.Context, name string) (*raftv1.Operation, error)
-	K8sServiceOp(ctx context.Context, cluster, service string, approve bool) (*raftv1.Operation, error)
+	K8sServiceOp(ctx context.Context, cluster, service string, approve bool, request string) (*raftv1.Operation, error)
 }
 
 // addK8s adds the tools of the Kubernetes clusters.
@@ -234,7 +234,7 @@ type K8sServiceRef struct {
 }
 
 func (t *tools) proposeK8sServiceRemove(ctx context.Context, in K8sServiceRef) ([]*raftv1.Operation, error) {
-	op, err := t.b.K8sServiceOp(ctx, in.Cluster, in.Service, false)
+	op, err := t.b.K8sServiceOp(ctx, in.Cluster, in.Service, false, "")
 	if err != nil {
 		return nil, err
 	}

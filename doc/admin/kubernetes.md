@@ -182,7 +182,8 @@ spec:
 - `magrathea.io/hostname: gitlab` gives `gitlab.prod.<zone>`. The entry of the namespace must permit the short name
   (`-namespace 'tools::gitlab*'`); else the Service is published without it.
 - `magrathea.io/zone-name: git` asks for `git.<zone>`. A name in `-zone-name` of the cluster applies at once; each other
-  name waits for an admin: `magrathea admin k8s service approve prod tools/gitlab`.
+  name waits for an admin. `magrathea admin k8s service show prod tools/gitlab` shows the waiting request and its
+  hash; `magrathea admin k8s service approve -request <hash> prod tools/gitlab` approves exactly this request.
 - A name that another device, node, admin record or Service has is refused (`NameConflict`).
 - A device sees the name of a Service only when the policy lets it reach the Service. The names come from the
   replicated state: they resolve also when the cluster is not available.
@@ -265,9 +266,14 @@ magrathea admin k8s cluster list
 magrathea admin k8s service list [prod]
 magrathea admin k8s service show prod tools/gitlab
 magrathea admin k8s service remove prod tools/gitlab     # unpublish: revokes the device (high)
-magrathea admin k8s service approve prod tools/gitlab    # approve a waiting request (medium)
+magrathea admin k8s service approve -request <hash> prod tools/gitlab
+                                                         # approve the waiting request that show printed (medium)
 magrathea admin k8s cluster remove prod                  # revokes all devices of the cluster (high)
 ```
+
+The review of an approval shows what it publishes: the Service, the names, the ports, the groups and the
+ServiceAccount. When the operator sends a newer request after `show`, the approval with the old hash is refused; the
+web GUI does the same with the request on its page.
 
 The device of a Service has the kind `service`: the device lists show its cluster and its Service, and the
 filter `service` (`magrathea admin device list -state service`, the state filter of the web GUI and the TUI) shows

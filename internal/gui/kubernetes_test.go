@@ -25,7 +25,7 @@ func (f *fake) K8sClusters(context.Context) (*apiv1.ListK8SClustersResponse, err
 			Publications: []*apiv1.K8SPublication{{Publication: pub, DeviceId: "dev_gitlab", Address4: "10.87.0.17",
 				Names: []string{"gitlab.prod.home.internal"}, LastSeenMs: time.Now().Add(-48 * time.Hour).UnixMilli()}},
 			Pending: []*apiv1.K8SPendingRequest{{Namespace: "tools", Service: "wiki", Reason: "NamePending",
-				Request: &raftv1.PublishService{Id: "k8p_2", ZoneName: "wiki"}}},
+				Request: wikiRequest}},
 		}}}, nil
 }
 
@@ -48,8 +48,13 @@ func (f *fake) K8sClusterRemoveOp(_ context.Context, name string) (*raftv1.Opera
 	return admin.Op(&raftv1.RemoveK8SCluster{ClusterId: "k8c_1"}), nil
 }
 
-func (f *fake) K8sServiceOp(_ context.Context, cluster, service string, approve bool) (*raftv1.Operation, error) {
+// wikiRequest is the waiting request of the fake.
+var wikiRequest = &raftv1.PublishService{Id: "k8p_2", ZoneName: "wiki"}
+
+func (f *fake) K8sServiceOp(_ context.Context, cluster, service string, approve bool, request string) (*raftv1.Operation, error) {
 	switch {
+	case approve && request != admin.K8sRequestHash(wikiRequest):
+		return nil, fmt.Errorf("the waiting request of the Service %s changed", service)
 	case cluster == "prod" && service == "tools/wiki" && approve:
 		return admin.Op(&raftv1.PublishService{Id: "k8p_2", ZoneName: "wiki"}), nil
 	case cluster == "prod" && service == "tools/gitlab" && !approve:
@@ -70,7 +75,9 @@ func TestKubernetesPage(t *testing.T) {
 		"a signing key of the cluster is not pinned", "cluster: &#34;k8c_1&#34;", "tools:db:gitlab*", "tools/gitlab",
 		"10.87.0.17, gitlab.prod.home.internal", "stale: not connected for 24 hours", "the name wiki directly in the zone",
 		"/kubernetes/prod/service/approve", "/kubernetes/prod/service/remove", "/kubernetes/prod/remove",
-		`<datalist id="profiles">`, "Add a cluster"} {
+		`<datalist id="profiles">`, "Add a cluster",
+		// S-343 (SR-2026-12-15): the form sends the hash of the shown request; the page shows it.
+		`name="request" value="` + admin.K8sRequestHash(wikiRequest) + `"`, "request " + admin.K8sRequestHash(wikiRequest)} {
 		if !strings.Contains(body, want) {
 			t.Errorf("the page Kubernetes has no %q", want)
 		}
@@ -92,7 +99,12 @@ func TestKubernetesPage(t *testing.T) {
 			t.Errorf("a bad cluster %v: %s", bad, w.Header().Get("Location"))
 		}
 	}
-	e.apply(e.req("POST", "/kubernetes/prod/service/approve", url.Values{"service": {"tools/wiki"}}, nil))
+	if w := e.req("POST", "/kubernetes/prod/service/approve", url.Values{"service": {"tools/wiki"}}, nil); !strings.Contains(
+		w.Header().Get("Location"), "changed") {
+		t.Errorf("an approval without the shown request: %s", w.Header().Get("Location"))
+	}
+	e.apply(e.req("POST", "/kubernetes/prod/service/approve", url.Values{"service": {"tools/wiki"},
+		"request": {admin.K8sRequestHash(wikiRequest)}}, nil))
 	if op := e.f.lastOp().GetPublishService(); op.GetId() != "k8p_2" {
 		t.Fatalf("approve: %v", e.f.lastOp())
 	}

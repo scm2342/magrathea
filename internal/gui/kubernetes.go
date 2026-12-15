@@ -98,9 +98,13 @@ func k8sRows(l *lists, v *listView) {
 			if w.GetReason() == "NamePending" {
 				what = "the name " + w.GetRequest().GetZoneName() + " directly in the zone needs an approval"
 			}
+			// S-343: the approval sends the hash of the shown request; a newer request of the operator is refused.
+			hash := admin.K8sRequestHash(w.GetRequest())
 			v.Rows = append(v.Rows, listRow{ID: c.GetName(), Kind: "k8swaiting", Class: "warn",
-				Cells:   []string{w.GetNamespace() + "/" + w.GetService(), "Service of " + c.GetName(), what, "waiting"},
-				Details: details(w), Value: w.GetNamespace() + "/" + w.GetService(), Waiting: true})
+				Cells: []string{w.GetNamespace() + "/" + w.GetService(), "Service of " + c.GetName(),
+					what + " (request " + hash + ")", "waiting"},
+				Details: details(w), Value: w.GetNamespace() + "/" + w.GetService(), Waiting: true,
+				Fields: map[string]string{"request": hash}})
 		}
 	}
 }
@@ -165,13 +169,14 @@ func (s *Server) k8sClusterRemove(w http.ResponseWriter, r *http.Request) {
 func (s *Server) k8sService(w http.ResponseWriter, r *http.Request) {
 	const back = "/kubernetes"
 	name, action, svc := r.PathValue("name"), r.PathValue("action"), strings.TrimSpace(r.PostFormValue("service"))
+	request := strings.TrimSpace(r.PostFormValue("request"))
 	if action != "approve" && action != "remove" {
 		http.NotFound(w, r)
 		return
 	}
 	var op *raftv1.Operation
 	if err := s.do(r, func(ctx context.Context) (err error) {
-		op, err = s.b.K8sServiceOp(ctx, name, svc, action == "approve")
+		op, err = s.b.K8sServiceOp(ctx, name, svc, action == "approve", request)
 		return err
 	}); err != nil {
 		fail(w, r, back, errText(err))

@@ -131,7 +131,7 @@ type Backend interface {
 	K8sClusters(ctx context.Context) (*apiv1.ListK8SClustersResponse, error)
 	PutK8sClusterOp(ctx context.Context, s admin.K8sClusterSpec) (*raftv1.PutK8SCluster, error)
 	K8sClusterRemoveOp(ctx context.Context, name string) (*raftv1.Operation, error)
-	K8sServiceOp(ctx context.Context, cluster, service string, approve bool) (*raftv1.Operation, error)
+	K8sServiceOp(ctx context.Context, cluster, service string, approve bool, request string) (*raftv1.Operation, error)
 	Profiles(ctx context.Context) ([]*apiv1.Profile, error)
 	// NewJoinToken fills the ID, the hash, the proof key and the expiry of a token, keeps its value on this device,
 	// and returns the value; JoinDescriptorWait gives its join text after the submit, and the server node whose

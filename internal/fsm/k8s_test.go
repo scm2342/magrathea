@@ -402,6 +402,13 @@ func TestK8sPublish(t *testing.T) {
 	other := proto.Clone(wiki).(*raftv1.PublishService)
 	other.ZoneName = "wiki2"
 	wantReject(t, n.applyV2(ops(other)), "not equal to the request")
+	// S-343 (SR-2026-12-15): the review shows what the approval publishes.
+	rv, err := Preview(ctx, n.db, n.owner.user, ops(wiki), n.now)
+	if want := "the approval publishes the Service tools/wiki (UID uid-wiki) of the Kubernetes cluster prod: " +
+		"the names wiki.tools.prod, wiki (directly in the zone); the ports tcp/443; the groups none; the ServiceAccount " +
+		ids.K8sProxyName(wiki.Id) + " (UID sa-wiki)"; err != nil || !slices.Contains(rv.Warnings, want) {
+		t.Errorf("the review of the approval %q, %v; want %q", rv.Warnings, err, want)
+	}
 	mustApply(t, n.applyV2(ops(wiki)))
 	if !strings.Contains(n.names(), "wiki zone") || n.count(`SELECT count(*) FROM k8s_pending`) != 0 {
 		t.Errorf("after the approval: names %q", n.names())
