@@ -267,6 +267,9 @@ network, and a socket that only the server node can use. It signs only the fixed
 certificates itself, and writes each certificate into its issue log (`/var/lib/magrathea-signer/issued.log`). A
 wrapping key in a systemd credential (`wrapping-key.cred`, sealed with the TPM when the host has one) encrypts its
 key files (`/var/lib/magrathea-signer/keys/`): a copy of the directory is of no use on a different host.
+This page gives the commands and the protections of Linux. On OpenBSD and FreeBSD the signer has its own user, but no
+sandbox and access to the network, and the wrapping key is a file: refer to
+[A server node on OpenBSD or FreeBSD](../installation.md#a-server-node-on-openbsd-or-freebsd) and its procedures.
 
 Each node reports how its signer keeps the wrapping key: `credential` (a systemd credential), `file` (a file of the
 signer user, on OpenBSD and FreeBSD) or `none` (plain key files: a node without the signer process). When all server

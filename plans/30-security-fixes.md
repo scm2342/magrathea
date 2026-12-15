@@ -2560,11 +2560,13 @@ SR-2026-12-15b), question 484, and the owner (S-366 completely in 0.48). The rep
   again); the error text of `ensureWrappingKey`. Tests: cmd (the error text), userdocs. Done: `doc/installation.md`
   says not to back up the folder of the signer; the error says that the keys are lost and that the node joins again.
   Tests: `TestServerServicePlan`, `TestNoBackupOfSignerKeys`.
-- [ ] S-365 (medium, P-DOC, A6): the procedures and claims of `server-nodes.md` and the runbooks are only true on Linux
+- [x] S-365 (medium, P-DOC, A6): the procedures and claims of `server-nodes.md` and the runbooks are only true on Linux
   (systemctl, the users `magrathea`, `/var/lib`, "the signer has no network", the group `magrathea-backup`); `signer
   -dir` has the Linux default on each system; after the status 78 the BSD service needs a restart. Fix: the default of
   `signer -dir` for each system; a section of the procedures of a BSD node in `doc/installation.md` (the users, the
   folders, the commands, the restart, the signer without a sandbox, the spool folder, FreeBSD 14 not tested). Tests: cmd.
+  Done: `defaultSignerDir` and `defaultSignerSocket` for each system; the section "The procedures on a BSD node" with
+  a table of the replacements; `server-nodes.md` refers to it. Tests: `TestSignerDefaults`, `TestBSDPaths` (level A).
 - [ ] S-366 (low, P-OPS): the signer reports `credential` also when systemd seals the wrapping key only with the host
   key (no TPM); the list warns only for `file` and `none`. Fix (0.48, the owner, question 484): a value `host` as on a
   device (ADR-0062) for a credential without a TPM, with a warning; the state machine accepts it behind a gate.

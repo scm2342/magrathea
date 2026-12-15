@@ -24,8 +24,8 @@ import (
 // signerMain is magrathea signer (F12 of the security review, ADR-0049): the keys of a server node in their own
 // process; magrathea server run -signer-socket uses its socket.
 func signerMain(fs *flag.FlagSet, x cmdIO) func() int {
-	dir := fs.String("dir", "/var/lib/magrathea-signer", "data `dir`ectory of the signer: keys/ (encrypted) and issued.log")
-	socket := fs.String("socket", "/run/magrathea-signer/signer.sock", "the Unix socket (0660; the unit gives the group)")
+	dir := fs.String("dir", defaultSignerDir, "data `dir`ectory of the signer: keys/ (encrypted) and issued.log")
+	socket := fs.String("socket", defaultSignerSocket, "the Unix socket (0660; the unit gives the group)")
 	wrap := fs.String("wrapping-key", "", "`file` with the wrapping key (32 bytes); default: $CREDENTIALS_DIRECTORY/wrapping-key "+
 		"(systemd); without one: plain key files (a lab)")
 	importFrom := fs.String("import", "", "first move the key files of this key `dir`ectory of the server node (keys/ of "+

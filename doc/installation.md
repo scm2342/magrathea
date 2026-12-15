@@ -415,7 +415,8 @@ magrathea-server-join prepare -name n2 -endpoint n2.example.org                 
 ```
 
 - The scripts run the commands of [Server nodes](admin/server-nodes.md) as `_magrathea_server`, with the folders of
-  the BSDs; run them as root. The other steps (the admin commands, the backups) are the same as on Linux.
+  the BSDs; run them as root. The admin commands are the same as on Linux; for the procedures on the node, refer to
+  [The procedures on a BSD node](#the-procedures-on-a-bsd-node).
 - `install -server` makes the users `_magrathea_signer` and `_magrathea_server` (the server user is a member of the
   group `_magrathea_signer`), writes the rc.d service `magrathea_server` and the scripts `magrathea-server-init` and
   `magrathea-server-join` in `/usr/local/sbin`, and starts the service. A host is a device or a server node: `install`
@@ -431,7 +432,34 @@ magrathea-server-join prepare -name n2 -endpoint n2.example.org                 
   up the folder of the signer: the wrapping key and the key files in it are all keys of the node. When the wrapping
   key is lost, the node is lost: remove it and join it again ([Recovery](admin/server-nodes.md#recovery)).
 - The stub resolver of the node uses the port 15353, and the zone goes to unbound as on a device.
-- `pledge` and `unveil` are only for the agent of a device, not for the server and the signer.
+- `pledge` and `unveil` are only for the agent of a device, not for the server and the signer. On these systems the
+  signer and the server have no sandbox: only their users separate them. The signer has access to the network
+  (on Linux it has none). FreeBSD 14 and older are not tested.
+
+#### The procedures on a BSD node
+
+The pages [Server nodes](admin/server-nodes.md), [Runbooks](admin/runbooks.md) and [Backups](admin/backups.md) give
+the commands of Linux. On OpenBSD and FreeBSD, use these replacements. Not tested, except the start, the restart and
+the uninstall.
+
+| Linux | OpenBSD and FreeBSD |
+|-------|---------------------|
+| the users `magrathea`, `magrathea-signer` | `_magrathea_server`, `_magrathea_signer` |
+| `/var/lib/magrathea-server`, `/var/lib/magrathea-signer`, `/var/lib/magrathea-backup` | `/var/db/magrathea-server`, `/var/db/magrathea-signer`, `/var/db/magrathea-backup` |
+| `sudo -u magrathea magrathea server …` | OpenBSD: `chroot -u _magrathea_server / /usr/local/sbin/magrathea server …`; FreeBSD: `chroot -u _magrathea_server -g _magrathea_server -G _magrathea_server / /usr/local/sbin/magrathea server …` (as root) |
+| `systemctl stop magrathea-signer`, `systemctl stop magrathea-server` | `rcctl stop magrathea_server` (OpenBSD), `service magrathea_server stop` (FreeBSD): the service stops the signer, the server and Nebula together |
+| `systemctl reset-failed …`, `systemctl restart …` | `rcctl restart magrathea_server`, `service magrathea_server restart` |
+| `chown -R magrathea:magrathea /var/lib/magrathea-server` | `chown -R _magrathea_server:_magrathea_server /var/db/magrathea-server` |
+| `journalctl -u magrathea-server` | `/var/log/magrathea-server.log` |
+
+- The repair of the signer: stop the service, run `magrathea signer -repair-fingerprint <hex>` as root (the default
+  folder is `/var/db/magrathea-signer`), and start the service. The service gives the folder to the signer user again
+  before the start of the signer.
+- After the exit status 78 (an old voter) the service does not start the server again: run `server rejoin` as
+  `_magrathea_server`, then restart the service.
+- The spool folder `/var/db/magrathea-backup` has the mode 0750 and the group `_magrathea_server`, and there is no group
+  `magrathea-backup`. Read it with a backup tool as root. Do not put the user of the tool into the group
+  `_magrathea_server`: that group can also read the state of the node.
 
 
 The release also has the tarballs `magrathea-agent-<version>-linux-<arch>.tar.gz` (with their SBOM

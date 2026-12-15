@@ -15,6 +15,8 @@ func TestBSDPaths(t *testing.T) {
 		"nebula socket":        "/var/run/magrathea/nebula.sock",
 		"server dir":           "/var/db/magrathea-server",
 		"server nebula socket": "/var/run/magrathea-server/nebula.sock",
+		"signer dir":           "/var/db/magrathea-signer",
+		"signer socket":        "/var/run/magrathea-signer/signer.sock",
 	}
 	got := map[string]string{
 		"socket":               defaultSocket,
@@ -22,6 +24,8 @@ func TestBSDPaths(t *testing.T) {
 		"nebula socket":        defaultNebulaSocket,
 		"server dir":           defaultServerDir,
 		"server nebula socket": defaultServerNebulaSocket,
+		"signer dir":           defaultSignerDir,
+		"signer socket":        defaultSignerSocket,
 	}
 	for k, w := range want {
 		if got[k] != w {

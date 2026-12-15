@@ -11,6 +11,8 @@ const (
 	defaultTunDev             = ""
 	defaultServerDir          = "/var/db/magrathea-server"
 	defaultServerNebulaSocket = "/var/run/magrathea-server/nebula.sock"
+	defaultSignerDir          = "/var/db/magrathea-signer"
+	defaultSignerSocket       = "/var/run/magrathea-signer/signer.sock"
 	// joinAgentDefault: `magrathea join` goes through the running agent (joinThroughAgent).
 	joinAgentDefault = true
 	// startService starts the service of the device; hasDesktop: `open` shows a link in the browser.

@@ -11,6 +11,8 @@ const (
 	defaultTunDev             = ""
 	defaultServerDir          = "/var/db/magrathea-server"
 	defaultServerNebulaSocket = "/var/run/magrathea-server/nebula.sock"
+	defaultSignerDir          = "/var/db/magrathea-signer"
+	defaultSignerSocket       = "/var/run/magrathea-signer/signer.sock"
 	// joinAgentDefault: `magrathea join` goes through the running agent (joinThroughAgent), as on macOS.
 	joinAgentDefault = true
 	// startService starts the service of the device; hasDesktop: a host without a desktop (plan 57 §1).
