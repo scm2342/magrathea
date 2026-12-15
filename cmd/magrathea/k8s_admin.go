@@ -14,6 +14,12 @@ import (
 	"github.com/scm2342/magrathea/internal/admin"
 )
 
+// listFlag is a flag that can be given more than once.
+type listFlag []string
+
+func (l *listFlag) String() string     { return strings.Join(*l, ",") }
+func (l *listFlag) Set(v string) error { *l = append(*l, v); return nil }
+
 // k8sClusterAdmin is admin k8s cluster list|show|put|remove (release 0.47, plan 56 §4).
 func k8sClusterAdmin(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {

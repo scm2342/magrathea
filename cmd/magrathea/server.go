@@ -26,12 +26,6 @@ import (
 	"github.com/scm2342/magrathea/internal/sign"
 )
 
-// listFlag is a flag that can be given more than once.
-type listFlag []string
-
-func (l *listFlag) String() string     { return strings.Join(*l, ",") }
-func (l *listFlag) Set(v string) error { *l = append(*l, v); return nil }
-
 // serverCommand is `magrathea server` and its commands.
 func serverCommand() *command {
 	return &command{name: "server",
