@@ -27,7 +27,7 @@ func TestUnboundStatus(t *testing.T) {
 	u := &fakeUnbound{zones: map[string]string{}, local: map[string]string{}}
 	k := &UnboundKeeper{Path: path, Log: slog.New(slog.NewTextHandler(io.Discard, nil)), Control: u.run,
 		StatusPath: status, now: func() time.Time { return now }}
-	k.step()
+	_ = k.step()
 	if ok, msg := statusCheck(status, f, now.Add(time.Minute)); !ok || !strings.Contains(msg, "home.internal") {
 		t.Errorf("after the add: %v %q", ok, msg)
 	}
@@ -47,13 +47,13 @@ func TestUnboundStatus(t *testing.T) {
 	u.down = true
 	u.zones = map[string]string{}
 	k.zone = ""
-	k.step()
+	_ = k.step()
 	if ok, msg := statusCheck(status, f, now); ok || !strings.Contains(msg, "unbound") {
 		t.Errorf("unbound down: %v %q", ok, msg)
 	}
 	// The mode full: the other names use the DNS of the system.
 	u.down = false
-	k.step()
+	_ = k.step()
 	full := *f
 	full.Mode = zone.ModeFull
 	if ok, msg := statusCheck(status, &full, now); !ok || !strings.Contains(msg, "no mode full") {
