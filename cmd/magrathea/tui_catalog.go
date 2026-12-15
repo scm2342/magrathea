@@ -19,7 +19,7 @@ import (
 // tuiHostCommands are the first words of the commands of the host (plan 55 §1): not in the palette.
 var tuiHostCommands = []string{"install", "uninstall", "up", "down", "service", "agent", "nebula", "hooks", "server",
 	"signer", "edge", "root", "gateway", "completion", "licenses", "docs", "tray", "gui", "tui", "mcp", "nm-plugin",
-	"help", "join", "backup"}
+	"help", "join", "backup", "k8s"}
 
 // tuiReadWords are the last words of the commands that only read: they run in the TUI.
 var tuiReadWords = []string{"list", "show", "status", "plan", "test", "descriptor", "export"}

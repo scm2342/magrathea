@@ -41,7 +41,7 @@ func TestTUICatalog(t *testing.T) {
 	if s := cat[by["admin device suspend"]].Synopsis; !strings.HasPrefix(s, "device suspend|activate|revoke <name>") {
 		t.Fatalf("the synopsis of suspend: %q", s)
 	}
-	for _, host := range []string{"install", "up", "tui", "mcp", "monitor serve", "server init"} {
+	for _, host := range []string{"install", "up", "tui", "mcp", "monitor serve", "server init", "k8s operator", "k8s proxy"} {
 		if _, ok := by[host]; ok {
 			t.Errorf("the host command %q is in the palette", host)
 		}
