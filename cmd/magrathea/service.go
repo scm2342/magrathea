@@ -1,4 +1,4 @@
-//go:build linux || darwin
+//go:build linux || darwin || openbsd || freebsd
 
 package main
 
@@ -58,7 +58,7 @@ func serviceMain(fs *flag.FlagSet, x cmdIO) func() int {
 			}
 		}
 		if os.Geteuid() != 0 {
-			return fail(errors.New("root is necessary (the service of OpenRC or launchd starts it)"))
+			return fail(errors.New("root is necessary (the service of OpenRC, launchd or rc.d starts it)"))
 		}
 		if err := serviceHostCheck(); err != nil {
 			return fail(err)

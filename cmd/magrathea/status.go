@@ -94,7 +94,7 @@ func statusMain(fs *flag.FlagSet, x cmdIO) func() int {
 			if code, ok := statusFromSocket(frontendSocket(""), stdout, *peers); ok {
 				return code
 			}
-			fmt.Fprintf(stderr, "magrathea status: %v: status reads the state of the agent of the systemd installation; "+
+			fmt.Fprintf(stderr, "magrathea status: %v: status reads the state of the agent of the service; "+
 				"use sudo magrathea status (login, admin and exit use the agent socket without sudo; for magrathea up: "+
 				"-dir ~/%s)\n", err, upStateDir)
 			return 1
