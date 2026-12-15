@@ -111,3 +111,44 @@ func TestMacOSWarnings(t *testing.T) {
 		t.Error("no warning for the DNS mode full of a device of macOS")
 	}
 }
+
+// TestBSDWarnings (plan 57 step h): OpenBSD and FreeBSD have no exit node and no kill switch (as macOS), and the DNS
+// mode full covers only the zone (a forward zone of unbound): the review names the device and its system.
+func TestBSDWarnings(t *testing.T) {
+	n := newAdminNet(t)
+	ctx := context.Background()
+	n.enableAll()
+	set := func(key, value string) *raftv1.SetSetting {
+		return &raftv1.SetSetting{Layer: "network", Key: key, Value: value, Rule: "locked"}
+	}
+	exitOn := ops(set("exit.mode", `"required"`))
+	dnsFull := ops(set("dns.mode", `"full"`), set("dns.servers", `["9.9.9.9"]`))
+	warnings := func(list []*raftv1.Operation) string {
+		t.Helper()
+		rv, err := Preview(ctx, n.db, n.owner.user, list, n.f.now.UnixMilli())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.Join(rv.Warnings, "\n")
+	}
+	for i, c := range []struct{ platform, label string }{{"openbsd/amd64", "OpenBSD"}, {"freebsd/arm64", "FreeBSD"}} {
+		b, _ := proto.Marshal(&apiv1.Posture{Platform: c.platform})
+		mustApply(t, n.apply(n.postures(n.f.node, &raftv1.DevicePosture{DeviceId: n.owner.device,
+			ReportedMs: int64(100 + i), Posture: b})))
+		if w := warnings(exitOn); !strings.Contains(w, "("+c.label+"): exit.mode required does not apply: "+c.label+
+			" has no exit node") || strings.Contains(w, "macOS") {
+			t.Errorf("%s: the exit mode: %s", c.label, w)
+		}
+		if w := warnings(dnsFull); !strings.Contains(w, "("+c.label+"): DNS mode full: only the names of the zone") ||
+			!strings.Contains(w, "the DNS of the host") {
+			t.Errorf("%s: the DNS mode full: %s", c.label, w)
+		}
+	}
+	// Another system (Linux): no warning.
+	b, _ := proto.Marshal(&apiv1.Posture{Platform: "linux/amd64"})
+	mustApply(t, n.apply(n.postures(n.f.node, &raftv1.DevicePosture{DeviceId: n.owner.device, ReportedMs: 200,
+		Posture: b})))
+	if w := warnings(exitOn); strings.Contains(w, "does not apply") {
+		t.Errorf("linux: %s", w)
+	}
+}

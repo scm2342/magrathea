@@ -119,6 +119,10 @@ A desktop of OpenBSD or FreeBSD is not a target of this plan. The tray of D-Bus 
   part of this plan.
 - **Exit node in use, kill switch** (question 405): none. `magrathea exit` and `status` say why; the review names the
   device (its platform from the posture) for an exit mode or the DNS mode `full`.
+  The details (step h): the agent refuses an exit node as on macOS (`exitUnsupported`); the review gives the warnings
+  of macOS with the name of the system ("device d (OpenBSD): exit.mode required does not apply …", "… DNS mode full:
+  only the names of the zone go to the overlay DNS; the other names use the DNS of the host"). No feature gate: the
+  warnings of the review are not in the state.
 - **Keys**: files with mode 0600, owner `_magrathea` (the protection "none", as on Alpine). No TPM: neither system
   has an interface for it that the agent can use without cgo.
 - **The release**: the tarballs `magrathea-<VERSION>-openbsd-<arch>.tar.gz`,

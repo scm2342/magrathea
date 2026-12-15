@@ -129,7 +129,7 @@ func (c *changeSet) settingWarnings(ctx context.Context, ops []*raftv1.Operation
 			byIP[h.IP4], byIP[h.IP6] = h, h
 		}
 	}
-	macs, err := macDevices(ctx, c.tx, c.net.id)
+	noExit, err := noExitDevices(ctx, c.tx, c.net.id)
 	if err != nil {
 		return nil, err
 	}
@@ -146,15 +146,21 @@ func (c *changeSet) settingWarnings(ctx context.Context, ops []*raftv1.Operation
 				conflicts = append(conflicts, x+" (device "+h.Device+")")
 			}
 		}
-		// Plan 51, question 405: macOS has no exit node and no kill switch, and the DNS mode full covers only the zone.
-		if macs[h.ID] {
+		// Plan 51, question 405, and plan 57 step h: macOS, OpenBSD and FreeBSD have no exit node and no kill switch, and
+		// the DNS mode full covers only the zone.
+		if sys := noExit[h.ID]; sys != "" {
 			if m := settings.String(eff["exit.mode"].Value); m != "" && m != "off" {
-				mac = append(mac, fmt.Sprintf("device %s (macOS): exit.mode %s does not apply: macOS has no exit node and "+
-					"no kill switch in this release; its internet traffic does not go through an exit node", h.Device, m))
+				mac = append(mac, fmt.Sprintf("device %s (%s): exit.mode %s does not apply: %s has no exit node and "+
+					"no kill switch in this release; its internet traffic does not go through an exit node", h.Device,
+					sys, m, sys))
 			}
 			if settings.String(eff["dns.mode"].Value) == "full" {
-				mac = append(mac, fmt.Sprintf("device %s (macOS): DNS mode full: only the names of the zone go to the "+
-					"overlay DNS; the other names use the DNS of the Mac", h.Device))
+				other := "the DNS of the host"
+				if sys == "macOS" {
+					other = "the DNS of the Mac"
+				}
+				mac = append(mac, fmt.Sprintf("device %s (%s): DNS mode full: only the names of the zone go to the "+
+					"overlay DNS; the other names use %s", h.Device, sys, other))
 			}
 		}
 		if settings.String(eff["dns.mode"].Value) != "full" {
@@ -192,15 +198,19 @@ func (c *changeSet) settingWarnings(ctx context.Context, ops []*raftv1.Operation
 	return out, nil
 }
 
-// macDevices returns the devices whose last posture report names macOS (Posture.platform "darwin/<arch>"). The
-// report comes from the device: only for the warnings of the review (ADR-0014).
-func macDevices(ctx context.Context, q querier, networkID string) (map[string]bool, error) {
+// noExitSystems are the systems of the devices without an exit node and a kill switch (the prefix of
+// Posture.platform, "<GOOS>/<arch>"), with their names in the warnings.
+var noExitSystems = map[string]string{"darwin": "macOS", "openbsd": "OpenBSD", "freebsd": "FreeBSD"}
+
+// noExitDevices returns the devices whose last posture report names a system of noExitSystems, with the name of the
+// system. The report comes from the device: only for the warnings of the review (ADR-0014).
+func noExitDevices(ctx context.Context, q querier, networkID string) (map[string]string, error) {
 	rows, err := q.QueryContext(ctx, `SELECT device_id, posture FROM device_postures WHERE network_id = ?`, networkID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
-	out := map[string]bool{}
+	out := map[string]string{}
 	for rows.Next() {
 		var id string
 		var b []byte
@@ -208,8 +218,11 @@ func macDevices(ctx context.Context, q querier, networkID string) (map[string]bo
 			return nil, err
 		}
 		ps := &apiv1.Posture{}
-		if proto.Unmarshal(b, ps) == nil && strings.HasPrefix(ps.GetPlatform(), "darwin/") {
-			out[id] = true
+		if proto.Unmarshal(b, ps) != nil {
+			continue
+		}
+		if goos, _, ok := strings.Cut(ps.GetPlatform(), "/"); ok && noExitSystems[goos] != "" {
+			out[id] = noExitSystems[goos]
 		}
 	}
 	return out, rows.Err()
