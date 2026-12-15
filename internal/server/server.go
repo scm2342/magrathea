@@ -76,7 +76,7 @@ type Config struct {
 	// nil without a signer process.
 	SignerState func(context.Context) (string, error)
 	// KeyProtection returns how the signer keeps the wrapping key of the keys of this node (plan 57 step i):
-	// credential, file or none; the version report sends it. nil: not known.
+	// credential, host, file or none; the version report sends it. nil: not known.
 	KeyProtection func(context.Context) (string, error)
 	// CAOverlap, when set, is L of the CA rotation (ADR-0047) instead of the largest lifetime: for tests only.
 	CAOverlap time.Duration

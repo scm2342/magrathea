@@ -267,6 +267,10 @@ func signerWarnings(nodes []*apiv1.ServerNode, voters int) []string {
 		case "file":
 			out = append(out, fmt.Sprintf("the signer of %s keeps the wrapping key of its keys in a file (no TPM): root "+
 				"and a copy of the disk have the keys; encrypt the disk", n.GetName()))
+		case "host":
+			// S-366: a systemd credential without a TPM: the host key is a file on the same disk.
+			out = append(out, fmt.Sprintf("the signer of %s seals the wrapping key of its keys only with the host key "+
+				"(no TPM): root and a copy of the disk have the keys; encrypt the disk", n.GetName()))
 		case "none":
 			out = append(out, fmt.Sprintf("the signer of %s keeps its keys in plain files (no wrapping key): root and "+
 				"a copy of the disk have the keys", n.GetName()))

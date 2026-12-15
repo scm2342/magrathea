@@ -996,7 +996,7 @@ type ServerNode struct {
 	APIEndpoints []string `json:"api_endpoints,omitempty"`
 	Relay        bool     `json:"relay,omitempty"`
 	SignerState  string   `json:"signer_state,omitempty"`
-	// How the signer keeps the wrapping key of the keys (plan 57 step i): credential, file or none.
+	// How the signer keeps the wrapping key of the keys (plan 57 step i): credential (a TPM), host (only the host key), file or none.
 	KeyProtection string `json:"key_protection,omitempty"`
 	// The CA of the node: the end of the current one and of the next one, and whether a rotation waits for the
 	// approval of the root (`magrathea admin node ca approve`).

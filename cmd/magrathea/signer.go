@@ -117,10 +117,35 @@ func signerMain(fs *flag.FlagSet, x cmdIO) func() int {
 	}
 }
 
-// makeWrappingKey makes dir/wrapping-key.cred when it does not exist: 32 random bytes, encrypted by systemd-creds
-// (TPM2 and the host key when the host has a TPM, else the host key).
+// signerSealFile is the file of the seal of the credential of the wrapping key (tpm or host; S-366), next to it.
+const signerSealFile = "key-protection"
+
+// makeWrappingKey makes dir/wrapping-key.cred when it does not exist (32 random bytes, encrypted by systemd-creds: the
+// TPM2 and the host key when the host has a TPM, else the host key), and the file of its seal.
 func makeWrappingKey(dir string) error {
-	return makeCredential(dir, "wrapping-key", "wrapping-key.cred", "")
+	return makeWrappingKeyWith(dir, hostTPM(), func(withKey string) error {
+		return makeCredential(dir, "wrapping-key", "wrapping-key.cred", withKey)
+	})
+}
+
+// makeWrappingKeyWith: tpm is the TPM of the host; mk makes the credential with the seal withKey. A credential of an
+// older release (made with the default of systemd-creds) gets the seal of the host.
+func makeWrappingKeyWith(dir string, tpm bool, mk func(withKey string) error) error {
+	seal, withKey := "host", "host"
+	if tpm {
+		seal, withKey = "tpm", "host+tpm2"
+	}
+	if fi, err := os.Lstat(filepath.Join(dir, "wrapping-key.cred")); err != nil || !fi.Mode().IsRegular() {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			return err
+		}
+		if err := mk(withKey); err != nil {
+			return err
+		}
+	} else if _, err := os.Lstat(filepath.Join(dir, signerSealFile)); err == nil {
+		return nil
+	}
+	return writeNoFollow(dir, signerSealFile, []byte(seal+"\n"), 0o644)
 }
 
 // chownTree gives the directory dir and its content to the user name and its primary group.
@@ -161,7 +186,12 @@ func signerFiles(keysDir, wrapFile string) (signer.Files, string, error) {
 	protection := signer.ProtectionFile
 	if wrapFile == "" {
 		if d := os.Getenv("CREDENTIALS_DIRECTORY"); d != "" {
-			wrapFile, protection = filepath.Join(d, "wrapping-key"), signer.ProtectionCredential
+			// S-366: the seal of the credential (makeWrappingKey); without the file, the host key only.
+			wrapFile, protection = filepath.Join(d, "wrapping-key"), signer.ProtectionHost
+			if b, err := os.ReadFile(filepath.Join(filepath.Dir(keysDir), signerSealFile)); err == nil &&
+				strings.TrimSpace(string(b)) == "tpm" {
+				protection = signer.ProtectionCredential
+			}
 		}
 	}
 	if wrapFile == "" {

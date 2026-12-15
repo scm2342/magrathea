@@ -2573,9 +2573,14 @@ SR-2026-12-15b), question 484, and the owner (S-366 completely in 0.48). The rep
   folders, the commands, the restart, the signer without a sandbox, the spool folder, FreeBSD 14 not tested). Tests: cmd.
   Done: `defaultSignerDir` and `defaultSignerSocket` for each system; the section "The procedures on a BSD node" with
   a table of the replacements; `server-nodes.md` refers to it. Tests: `TestSignerDefaults`, `TestBSDPaths` (level A).
-- [ ] S-366 (low, P-OPS): the signer reports `credential` also when systemd seals the wrapping key only with the host
+- [x] S-366 (low, P-OPS): the signer reports `credential` also when systemd seals the wrapping key only with the host
   key (no TPM); the list warns only for `file` and `none`. Fix (0.48, the owner, question 484): a value `host` as on a
-  device (ADR-0062) for a credential without a TPM, with a warning; the state machine accepts it behind a gate.
+  device (ADR-0062) for a credential without a TPM, with a warning; the state machine accepts it behind a gate. Done:
+  `signer -make-wrapping-key` seals explicitly and writes `key-protection` (`tpm` or `host`; for an older credential the
+  seal of the host), the unit runs also without the file; the signer reports `host` without `tpm`; the state machine
+  accepts `host` behind `check/key-protection` (new in 0.48); the warning of the node list; `server-nodes.md`. Tests:
+  `TestSignerFilesProtection`, `TestMakeWrappingKeySeal`, `TestNodeKeyProtection` (fsm, server); the VM test
+  `e2e-basic` (the seal `host`).
 - [ ] S-367 (low, P-AUTHZ, A6): `chownTree` (root, before each start of the signer) changes the owner of each entry; a
   hard link of the signer user to a system file (no `protected_hardlinks` on the BSDs) gives it the file. Fix: skip a
   regular file with more than one link, and each entry that is not a regular file or a folder. Tests: cmd.

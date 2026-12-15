@@ -32,7 +32,8 @@ const KeyOverlap = 30 * 24 * time.Hour
 
 // The protections of the wrapping key (plan 57 step i).
 const (
-	ProtectionCredential = "credential" // a systemd credential (Linux; the TPM when the host has one)
+	ProtectionCredential = "credential" // a systemd credential sealed with the TPM and the host key (Linux)
+	ProtectionHost       = "host"       // a systemd credential sealed only with the host key (no TPM; S-366)
 	ProtectionFile       = "file"       // a file of the signer user (OpenBSD and FreeBSD): root and the disk have it
 	ProtectionNone       = "none"       // no wrapping key: plain key files (a lab, a node without the signer process)
 )

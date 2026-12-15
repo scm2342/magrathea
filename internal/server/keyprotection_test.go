@@ -36,6 +36,7 @@ func TestNodeKeyProtection(t *testing.T) {
 		{"file", "keeps the wrapping key of its keys in a file"},
 		{"none", "keeps its keys in plain files"},
 		{"credential", ""},
+		{"host", "seals the wrapping key of its keys only with the host key"}, // S-366
 	} {
 		e.srv.cfg.KeyProtection = func(context.Context) (string, error) { return c.protection, nil }
 		if err := e.srv.ReportVersion(ctx, nil); err != nil {

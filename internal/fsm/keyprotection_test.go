@@ -32,7 +32,7 @@ func TestNodeKeyProtection(t *testing.T) {
 	if p := stored(); p != "" {
 		t.Errorf("before the gate: %q", p)
 	}
-	for _, p := range []string{"file", "credential", "none", ""} {
+	for _, p := range []string{"file", "credential", "host", "none", ""} { // host: S-366
 		mustApply(t, n.apply(n.report(n.f.node, node, &raftv1.ReportNodeVersion{NodeId: node, BinaryVersion: "0.48.0",
 			Features: Features(), KeyProtection: p})))
 		if got := stored(); got != p {

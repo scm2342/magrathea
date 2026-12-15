@@ -423,11 +423,8 @@ func makeAgentKeys(dir string) error {
 	// The seal is explicit, so that the file key-protection says what systemd-creds used: the TPM2 when its driver and
 	// the subsystem of the kernel are there (a VM without the firmware part is "partial", and can still seal).
 	seal, withKey := "host", "host"
-	if cmd, err := syscmd.Command(context.Background(), "systemd-creds", "has-tpm2"); err == nil {
-		out, _ := cmd.Output()
-		if s := string(out); strings.Contains(s, "+driver") && strings.Contains(s, "+subsystem") {
-			seal, withKey = "tpm", "host+tpm2"
-		}
+	if hostTPM() {
+		seal, withKey = "tpm", "host+tpm2"
 	}
 	for _, n := range []string{agent.CredAgentKey, agent.CredNebulaKey} {
 		if err := makeCredential(dir, n, n+".cred", withKey); err != nil {
@@ -435,6 +432,17 @@ func makeAgentKeys(dir string) error {
 		}
 	}
 	return writeNoFollow(dir, agent.ProtectionFile, []byte(seal+"\n"), 0o644)
+}
+
+// hostTPM reports whether systemd-creds can seal with the TPM2 of the host: its driver and the subsystem of the kernel
+// are there (a VM without the firmware part is "partial", and can still seal).
+func hostTPM() bool {
+	cmd, err := syscmd.Command(context.Background(), "systemd-creds", "has-tpm2")
+	if err != nil {
+		return false
+	}
+	out, _ := cmd.Output()
+	return strings.Contains(string(out), "+driver") && strings.Contains(string(out), "+subsystem")
 }
 
 // discoveryLine is the line about a discovered network. The discovery document is not signed: its fields are cleaned

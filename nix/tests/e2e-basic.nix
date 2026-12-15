@@ -268,6 +268,8 @@ in
             server.fail("test -e /var/lib/magrathea-server/keys/node.key")
             server.fail("test -e /var/lib/magrathea-server/keys/ca.key")
             server.succeed("test -s /var/lib/magrathea-signer/wrapping-key.cred")
+            # S-366: the seal of the credential (the VM has no TPM): host.
+            assert server.succeed("cat /var/lib/magrathea-signer/key-protection").strip() == "host"
             server.succeed("head -c 7 /var/lib/magrathea-signer/keys/node.key | grep -q MGKEY1")
             server.fail("grep -q 'PRIVATE KEY' /var/lib/magrathea-signer/keys/node.key")
             server.succeed("test $(stat -c %U /var/lib/magrathea-signer/keys/node.key) = magrathea-signer")

@@ -273,7 +273,7 @@ const featurePQBackup = FeaturePQBackup
 const FeaturePQBackup = "check/pq-backup"
 
 // featureKeyProtection (plan 57 step i): the version report of a node carries how its signer keeps the wrapping key
-// (credential, file or none), and the state keeps it for the list of the nodes. A node of an older release does not
+// (credential, host, file or none), and the state keeps it for the list of the nodes. A node of an older release does not
 // keep it.
 const featureKeyProtection = FeatureKeyProtection
 
@@ -610,9 +610,9 @@ func applyReportNodeVersion(ctx context.Context, a *apply) error {
 		return err
 	} else if on {
 		switch p.GetKeyProtection() {
-		case "", "credential", "file", "none":
+		case "", "credential", "host", "file", "none":
 		default:
-			return reject("the key protection %q (credential, file or none)", p.GetKeyProtection())
+			return reject("the key protection %q (credential, host, file or none)", p.GetKeyProtection())
 		}
 		if _, err := a.tx.ExecContext(ctx, `UPDATE node_versions SET key_protection = ? WHERE node_id = ?`,
 			p.GetKeyProtection(), p.GetNodeId()); err != nil {

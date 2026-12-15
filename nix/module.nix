@@ -662,7 +662,11 @@ in
           stopIfChanged = false; # question 436 (refer to nebulaUnit)
           description = "Make the wrapping key of the Magrathea signer (once; ADR-0049)";
           environment = helpers;
-          unitConfig.ConditionPathExists = "!${signerDir}/wrapping-key.cred";
+          # Also for the file of the seal (S-366): a credential of an older release gets it.
+          unitConfig.ConditionPathExists = [
+            "|!${signerDir}/wrapping-key.cred"
+            "|!${signerDir}/key-protection"
+          ];
           serviceConfig = {
             Type = "oneshot";
             RemainAfterExit = true;

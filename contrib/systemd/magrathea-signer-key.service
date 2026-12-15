@@ -1,9 +1,12 @@
 [Unit]
 Description=Make the wrapping key of the Magrathea signer (once; ADR-0049)
-ConditionPathExists=!/var/lib/magrathea-signer/wrapping-key.cred
+# Also for the file of the seal (S-366): a credential of an older release gets it.
+ConditionPathExists=|!/var/lib/magrathea-signer/wrapping-key.cred
+ConditionPathExists=|!/var/lib/magrathea-signer/key-protection
 
 [Service]
 Type=oneshot
 RemainAfterExit=yes
-# The credential is sealed with the TPM when the host has one, else with the host key of systemd.
+# The credential is sealed with the TPM when the host has one, else with the host key of systemd; the seal goes into
+# key-protection (tpm or host), and the signer reports it.
 ExecStart=/usr/local/bin/magrathea signer -dir /var/lib/magrathea-signer -make-wrapping-key
