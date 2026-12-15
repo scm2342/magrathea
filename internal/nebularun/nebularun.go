@@ -148,7 +148,12 @@ func run(fs *flag.FlagSet, build, configPath string, configTest, setResolved, fo
 	g := &gateway.Keeper{Path: filepath.Join(filepath.Dir(configPath), gateway.FileName), Log: l,
 		Tunnels: tunnels{ctrl}, ForwardOther: forwardOther, Mode: mode, StatusPath: runtimePath(gateway.StatusFile),
 		MarkerPath: runtimePath(gateway.MarkerFile), Forwarding: hostForwarding()}
-	hostDevice(l, ctrl.Device().Name())
+	if err := hostDevice(l, ctrl.Device().Name()); err != nil {
+		// Fail closed (S-362): the pf rules use the group; the supervisor starts Nebula again.
+		l.Error("Nebula stops", "error", err)
+		ctrl.Stop()
+		return 1
+	}
 	if setResolved {
 		// The overlay DNS (plans/21, question 86): after the interface is up, and again after each change. The DNS of
 		// an exit node falls back with its full tunnel (g.FallBack).

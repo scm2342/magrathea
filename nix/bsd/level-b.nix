@@ -20,12 +20,14 @@ let
     services.magrathea.package = magrathea;
   };
   openbsd = os == "openbsd";
-  # pf of the test: the rules of the system, and the anchor of the hook. FreeBSD has no pf.conf and no pf at the boot.
+  # pf of the test: the rules of the system, the base rules of doc/admin/routing.md that fail closed (S-362), and the
+  # anchor of the hook. FreeBSD has no pf.conf and no pf at the boot.
+  pfBase = "block on magrathea\\npass in on magrathea to (magrathea)\\npass out on magrathea from (magrathea)\\n";
   pfConf =
     if openbsd then
-      "set skip on lo\\nblock return\\npass\\nanchor \\\"magrathea\\\"\\n"
+      "set skip on lo\\nblock return\\npass\\n${pfBase}anchor \\\"magrathea\\\"\\n"
     else
-      "set skip on lo0\\nnat-anchor \\\"magrathea\\\"\\nanchor \\\"magrathea\\\"\\npass all\\n";
+      "set skip on lo0\\nnat-anchor \\\"magrathea\\\"\\npass all\\n${pfBase}anchor \\\"magrathea\\\"\\n";
   pfLoad = if openbsd then "pfctl -f /etc/pf.conf" else "kldload -n pf && pfctl -e -f /etc/pf.conf || pfctl -f /etc/pf.conf";
 in
 {
@@ -136,7 +138,8 @@ in
             show("install", bsd("chmod 0755 /root/magrathea && /root/magrathea install -hooks"))
             bsd("mkdir -p /etc/magrathea/hooks.d && printf '%s\\n' '#!/bin/sh' "
                 "'case \"$1\" in start|connected|routes-changed|addresses-changed)' "
-                "'  /usr/local/sbin/magrathea gateway rules -format pf | pfctl -a magrathea -f - ;;' 'esac' "
+                "'  rules=$(/usr/local/sbin/magrathea gateway rules -format pf) || exit 1' "
+                "'  printf \"%s\\n\" \"$rules\" | pfctl -a magrathea -f - ;;' 'esac' "
                 "> /etc/magrathea/hooks.d/10-pf && chmod 0755 /etc/magrathea/hooks.d/10-pf")
             bsd("printf '${pfConf}' > /etc/pf.conf && ${pfLoad}")
             show("unbound", bsd(f"{BSD_UNBOUND_START}; {BSD_UNBOUND_CONTROL} status"))
@@ -179,6 +182,10 @@ in
             # The hook loads the rules again (for example after a flush of the anchor).
             bsd("pfctl -a magrathea -F rules")
             assert "nat-to" not in bsd("pfctl -a magrathea -sr")
+            # The base rules fail closed while the anchor is empty (S-362): no route through the BSD; the own traffic
+            # of the BSD in the overlay passes.
+            laptop.fail(site)
+            bsd("nc -z -w 3 10.87.0.1 4242")
             bsd("/usr/local/sbin/magrathea hooks -run routes-changed")
             bsd_wait("pfctl -a magrathea -sr | grep -q nat-to", timeout=60)
             laptop.succeed(site)

@@ -194,21 +194,31 @@ forwarding on.
 - `magrathea gateway check` and `gateway release` do not read or change pf on these systems.
 - pfSense and OPNsense own `pf.conf`: enter the rules in their web interface, not with a hook. Not tested.
 
-An example for OpenBSD (tested in a VM: a site behind the gateway). The anchor in `/etc/pf.conf`, after the rules of
-the system:
+An example for OpenBSD (tested in a VM: a site behind the gateway). The base rules and the anchor in `/etc/pf.conf`,
+after the rules of the system:
 
 ```
+block on magrathea
+pass in on magrathea to (magrathea)
+pass out on magrathea from (magrathea)
 anchor "magrathea"
 ```
 
+The base rules fail closed: while the anchor is empty (after the boot until the first event of the hook, or after an
+error), only the traffic of this host on its overlay addresses passes, not the traffic of the routes, of an exit node
+or of the site. The rules of the anchor are `quick`: when they are loaded, they decide. `magrathea nebula` stops when
+it can not put its device into the group `magrathea` (the supervisor starts it again).
+
 On FreeBSD, also `nat-anchor "magrathea"` before the filter rules, and `pf_enable=YES` (`sysrc`). The hook
-`/etc/magrathea/hooks.d/10-pf` (mode 0755; `magrathea install -hooks` turns the hooks on):
+`/etc/magrathea/hooks.d/10-pf` (mode 0755; `magrathea install -hooks` turns the hooks on) loads the rules only when
+`gateway rules` succeeded:
 
 ```sh
 #!/bin/sh
 case "$1" in
 start|connected|routes-changed|addresses-changed)
-  /usr/local/sbin/magrathea gateway rules -format pf | pfctl -a magrathea -f - ;;
+  rules=$(/usr/local/sbin/magrathea gateway rules -format pf) || exit 1
+  printf '%s\n' "$rules" | pfctl -a magrathea -f - ;;
 esac
 ```
 

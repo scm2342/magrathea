@@ -18,4 +18,4 @@ func hostMode(string) error { return nil }
 func hostForwarding() func() (bool, bool, error) { return nil }
 
 // hostDevice: nothing (the interface groups are for the pf rules of OpenBSD and FreeBSD).
-func hostDevice(*slog.Logger, string) {}
+func hostDevice(*slog.Logger, string) error { return nil }

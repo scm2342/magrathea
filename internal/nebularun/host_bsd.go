@@ -6,7 +6,6 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
-	"strings"
 	"time"
 
 	"golang.org/x/sys/unix"
@@ -42,24 +41,19 @@ func hostForwarding() func() (bool, bool, error) {
 	}
 }
 
-// hostDevice puts the Nebula device into the interface group of the pf rules (gateway.PFGroup): the device is the
-// next free tunN, and the rules use the group.
-func hostDevice(l *slog.Logger, dev string) {
-	if dev == "" {
-		return
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	cmd, err := syscmd.Command(ctx, "ifconfig", dev, "group", gateway.PFGroup)
-	if err == nil {
-		var out []byte
-		if out, err = cmd.CombinedOutput(); err != nil {
-			err = fmt.Errorf("%w: %s", err, strings.TrimSpace(string(out)))
+// hostDevice puts the Nebula device into the interface group of the pf rules (pfGroup).
+func hostDevice(l *slog.Logger, dev string) error {
+	err := pfGroup(dev, func(args ...string) ([]byte, error) {
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		cmd, err := syscmd.Command(ctx, args[0], args[1:]...)
+		if err != nil {
+			return nil, err
 		}
+		return cmd.CombinedOutput()
+	})
+	if err == nil && dev != "" {
+		l.Info("the device is in the interface group of the pf rules", "device", dev, "group", gateway.PFGroup)
 	}
-	if err != nil {
-		l.Warn("the interface group of the pf rules not set", "device", dev, "group", gateway.PFGroup, "error", err)
-		return
-	}
-	l.Info("the device is in the interface group of the pf rules", "device", dev, "group", gateway.PFGroup)
+	return err
 }
