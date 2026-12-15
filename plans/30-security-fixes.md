@@ -2466,8 +2466,9 @@ after the fixes); no runbook for a cluster (E-08); the backlog (E-09).
   of the Service. Tests: k8soperator. Done: the operator sets `Ready` `False` with the reason `SelectorRequired` and
   does not publish a Service without a selector (an existing publication is removed); the egress of a proxy has only the
   pods of the selector; the documented rule selects `magrathea.io/namespace`. `TestReconcile`.
-- [ ] S-347 (low, P-AUTHZ): an `enroll` identity rule can name the profile of a cluster: then each change set fails.
-  Fix: the state machine refuses the profile of a cluster in an OIDC enrollment. Tests: fsm.
+- [x] S-347 (low, P-AUTHZ): an `enroll` identity rule can name the profile of a cluster: then each change set fails.
+  Fix: the state machine refuses the profile of a cluster in an OIDC enrollment. Tests: fsm. Done: `EnrollOidcDevice`
+  refuses the profile of a cluster. `TestS347OidcProfile`.
 - [x] S-348 (low, P-A): a token with an unknown key ID writes an audit event and an alert before a signature check. Fix:
   the event and the alert have a rate limit for each cluster. Tests: server. Done with S-341: the alert of an unknown
   key ID has the same limit. Tests: `TestK8sLimits`.

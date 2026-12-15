@@ -46,7 +46,7 @@ removed server node loses their trust, and the proxies know a new CA.
    Magrathea accepts RS256 keys (RSA, 2048 bits or more) and ES256 keys.
 
 2. Make a group and a profile for the devices of the cluster. The profile must have strict outbound, and it must have
-   no other devices:
+   no other devices: no token and no enrollment through an IdP can use it:
 
    ```sh
    magrathea admin group create k8s-prod

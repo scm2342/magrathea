@@ -971,3 +971,19 @@ func TestS345Keep(t *testing.T) {
 		}
 	}
 }
+
+// TestS347OidcProfile (SR-2026-12-15): an OIDC enrollment with the profile of a cluster is refused (else each later
+// change set fails the check of the cluster profile).
+func TestS347OidcProfile(t *testing.T) {
+	n := newK8sNet(t)
+	mustApply(t, n.putCluster(n.cluster()))
+	idp := newID(t, ids.Idp, n.f.now)
+	mustApply(t, n.applyV2(ops(&raftv1.PutIdp{Id: idp, Name: "corp", Issuer: "https://idp.example.com", KeyClaim: "sub",
+		LoginClaim: "preferred_username", Coupling: "account",
+		Clients: []*raftv1.IdpClient{{Kind: "browser", ClientId: "mg", Auth: "none"}}})))
+	user := newID(t, ids.User, n.f.now)
+	wantReject(t, n.apply(n.enrollOidc(n.oidcDevice("corp", "laptop", func(o *raftv1.EnrollOidcDevice) {
+		o.IdpId, o.IdpKey, o.UserId, o.NewUser, o.Login, o.ProfileId = idp, "sub-erin", user, true, "erin", n.prof
+	}))), "profile of a Kubernetes cluster")
+	mustApply(t, n.applyV2(ops(n.group("later"))))
+}

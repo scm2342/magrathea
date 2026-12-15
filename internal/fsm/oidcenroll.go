@@ -150,6 +150,16 @@ func applyEnrollOidcDevice(ctx context.Context, a *apply) error {
 			o.GetProfileId(), net.id).Scan(&one); err != nil {
 			return reject("EnrollOidcDevice: no profile %q", o.GetProfileId())
 		}
+		// S-347: the profile of a cluster has only the proxies of the cluster (checkK8s).
+		var cluster string
+		err := a.tx.QueryRowContext(ctx, `SELECT name FROM k8s_clusters WHERE profile_id = ?`, o.GetProfileId()).Scan(&cluster)
+		switch {
+		case err == nil:
+			return reject("EnrollOidcDevice: the profile is the profile of a Kubernetes cluster (%s): only its proxies have it",
+				cluster)
+		case !errors.Is(err, sql.ErrNoRows):
+			return err
+		}
 	}
 	if err := enrollRows(ctx, a, net, p, "", user, profile, sql.NullString{}, state, restrictedUntil); err != nil {
 		return err
