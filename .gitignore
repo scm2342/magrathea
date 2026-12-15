@@ -14,3 +14,6 @@
 
 # Python bytecode (docs/logo/build.py, docs/presentation/build.py)
 __pycache__/
+
+# Disk images (for example the Windows ISO of plan 52 in .cache/windows/): never in git.
+*.iso
