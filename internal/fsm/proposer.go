@@ -91,6 +91,9 @@ func (c *changeSet) createProposer(ctx context.Context, o *raftv1.CreateProposer
 		if !slices.Contains(netdoc.Types, t) {
 			return reject("CreateProposer: object type %q (%s)", t, strings.Join(netdoc.Types, ", "))
 		}
+		if err := docTypeGate(ctx, c.apply, t); err != nil {
+			return prefixed("CreateProposer", err)
+		}
 	}
 	if e := o.GetExpiresMs(); e <= c.now || e > c.now+MaxProposerLife.Milliseconds() {
 		return reject("CreateProposer: the expiry must be after now and at most %s later", MaxProposerLife)

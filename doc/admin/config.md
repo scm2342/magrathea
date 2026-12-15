@@ -3,7 +3,8 @@
 `magrathea config export` writes the network configuration as one YAML document: the policy, the groups and their
 users, the profiles, the DNS records, the routes, the exit nodes and their offers, the client settings of the network,
 the profiles and the groups, the settings of the server nodes as participants, the identity providers, the identity
-rules and the network options. You can keep the document in git, to see what changed and when.
+rules, the network options and the Kubernetes clusters. You can keep the document in git, to see what changed and
+when.
 
 ```sh
 magrathea config export -out home.yaml               # all object types
@@ -21,6 +22,9 @@ magrathea config export -types policy,groups         # only some object types
   SHA-256 of the document (the document hash) on the standard error.
 - A value that is the default of its setting is not in the document (for example the claims of an identity provider,
   or its refresh interval of 1 hour). Each network option is in the document.
+- The export of all object types has `k8sClusters` only when the network has a Kubernetes cluster
+  ([Kubernetes Services](kubernetes.md)). A document with `k8sClusters` needs release 0.47 or later on all server
+  nodes.
 - Durations have one unit: `d`, `h`, `m`, `s` or `ms`, for example `30d`. `-1ms` means "off" or "unlimited", as the
   setting says.
 
@@ -43,6 +47,8 @@ magrathea config plan -detailed-exitcode home.yaml   # the exit code 0: no chang
   An object type with an empty value (for example `routes: {}`) deletes all its objects.
 - A profile, a server node and a network option that are not in the document stay as they are (they have no
   deletion). A warning names the profiles and the server nodes.
+- A Kubernetes cluster that is not in `k8sClusters` is removed: its Services lose their devices. The profile of a
+  cluster does not change.
 - The users and the devices are not made or deleted by a document. A login, a device or a server node that the network
   does not have is an error. The devices in a group stay members: the document has only the users of a group.
 - The members of a group that an identity provider manages come from the identity provider: such a group has no

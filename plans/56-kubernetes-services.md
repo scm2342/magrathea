@@ -121,11 +121,20 @@ A new object type, `k8s_cluster`. One object for each Kubernetes cluster.
 - **The review** of `PutK8sCluster` and of each policy change shows the rules that admit clients to the groups of the
   cluster ("who reaches a new Service").
 - The frontends (plan 55): `magrathea admin k8s cluster put|list|show|remove` and
-  `magrathea admin k8s service list|show|remove`, the web GUI (Advanced, "Kubernetes"), the TUI and MCP.
+  `magrathea admin k8s service list|show|remove`, the web GUI (the page "Kubernetes" in the group
+  Network, next to the routes and the exit nodes; technical default, decided by the agent), the TUI and MCP. MCP has
+  no tool for the approval of a waiting Service: it applies the `PublishService` of the operator, and the guard rail of
+  MCP refuses it (plan 55 §3; technical default, decided by the agent).
   `admin k8s cluster show <name>` prints the values for the Helm chart of the operator (the network ID, the
   endpoints, the pins, the audience) and the warnings of §5.1. The device lists and the topology view show a proxy
   with the kind `service` and have a filter for it.
-- The network document of plan 43 gets the object type `k8s_clusters`.
+- The network document of plan 43 gets the object type `k8s_clusters`, as the key `k8sClusters` (the keys of the
+  document are in camelCase). Technical defaults (decided by the agent): the fields of `PutK8sCluster`, the profile
+  and the groups by name; a default value is not in the canonical form, but the audience is always in it (its default
+  has the network ID); the published Services are not in the document. The export of all types has `k8sClusters`
+  only when the network has a cluster. A document, a proposer and a managed scope with the type need the gate
+  `config/document-k8s` (a node of release 0.46 refuses the unknown key, a newer node would apply it). The removal
+  from the document is a deletion of plan 43 §5.1; another profile is an error of the plan.
 
 ## 5. The authentication with ServiceAccount tokens (question 461)
 

@@ -64,6 +64,18 @@ options:
   presence: true
   pathReports: {enabled: true, history: 168h}
   idle: {user: 30d, service: 0s, confirmUser: 180d, confirmService: 0s}
+k8sClusters:
+  prod:
+    issuer: https://kubernetes.default.svc
+    jwks: '{"keys":[]}'
+    audience: magrathea:net_1
+    profile: server
+    operator: magrathea-system/magrathea-operator
+    maxServices: 20
+    zoneNames: [wiki, git]
+    namespaces:
+      tools: {groups: [servers], shortNames: [gitlab*]}
+      "*": {}
 `
 
 func TestParseWriteRoundTrip(t *testing.T) {
@@ -80,10 +92,15 @@ func TestParseWriteRoundTrip(t *testing.T) {
 	}
 	for _, want := range []string{"memberships:\n  admins:\n    - alice\n  developers:\n    - alice\n    - bob\n",
 		"outageBudget: 1h\n", "idle: 30d\n", "auditRetention: 365d\n", "browserMaxAge: -1ms\n",
-		"policy: |\n  allow group:admins", "  - name: ci\n"} {
+		"policy: |\n  allow group:admins", "  - name: ci\n",
+		// A cluster: the defaults left out, the lists sorted, the namespace * quoted.
+		"    maxServices: 20\n    zoneNames:\n      - git\n      - wiki\n    namespaces:\n      '*': {}\n      tools:\n"} {
 		if !strings.Contains(string(out), want) {
 			t.Errorf("the canonical form has no %q:\n%s", want, out)
 		}
+	}
+	if strings.Contains(string(out), "operator:") {
+		t.Errorf("the default operator in the canonical form:\n%s", out)
 	}
 	if strings.Contains(string(out), "#") {
 		t.Errorf("a comment in the canonical form:\n%s", out)
@@ -150,6 +167,9 @@ func TestParseRefuses(t *testing.T) {
 		"duplicate login":   {"version: 1\nnetwork: h\nmemberships:\n  a: [x, x]\n", "two times"},
 		"not a mapping":     {"- a\n", "not a mapping"},
 		"policy not a text": {"version: 1\nnetwork: h\npolicy: [a]\n", "text"},
+		"cluster no keys":   {"version: 1\nnetwork: h\nk8sClusters:\n  p: {issuer: x, audience: magrathea:n, profile: k}\n", "needs"},
+		"cluster dup name":  {"version: 1\nnetwork: h\nk8sClusters:\n  p: {issuer: x, jwks: y, audience: a, profile: k, zoneNames: [a, a]}\n", "two times"},
+		"cluster field":     {"version: 1\nnetwork: h\nk8sClusters:\n  p: {issuer: x, jwks: y, audience: a, profile: k, token: z}\n", "token"},
 	} {
 		_, err := Parse([]byte(c.doc))
 		if err == nil || !strings.Contains(err.Error(), c.want) {

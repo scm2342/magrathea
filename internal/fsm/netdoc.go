@@ -20,7 +20,8 @@ import (
 // only the state, so each node gives the same document at the same index; the state machine uses it for the check of
 // §8.3. Objects are named, never by ID; a value that is the default of its operation is left out.
 func ExportDocument(ctx context.Context, q querier, types []string) (*netdoc.Document, error) {
-	if len(types) == 0 {
+	all := len(types) == 0
+	if all {
 		types = netdoc.Types
 	}
 	for _, t := range types {
@@ -70,6 +71,13 @@ func ExportDocument(ctx context.Context, q querier, types []string) (*netdoc.Doc
 			d.Idps, err = e.idps(ctx)
 		case netdoc.TypeOptions:
 			d.Options, err = e.options(ctx)
+		case netdoc.TypeK8sClusters:
+			d.K8sClusters, err = e.k8sClusters(ctx)
+			// The export of all types has the clusters only when there is one: a network without a cluster gives
+			// the document of a release without them (a node of an older release can apply it).
+			if all && len(d.K8sClusters) == 0 {
+				d.K8sClusters = nil
+			}
 		}
 		if err != nil {
 			return nil, fmt.Errorf("export %s: %w", t, err)
@@ -135,6 +143,43 @@ func (e *exporter) each(ctx context.Context, query string, f func(*sql.Rows) err
 		}
 	}
 	return rows.Err()
+}
+
+// k8sClusters are the Kubernetes clusters (as PutK8sCluster; the groups and the profile by name).
+func (e *exporter) k8sClusters(ctx context.Context) (map[string]netdoc.K8sCluster, error) {
+	clusters, err := column(ctx, e.q, `SELECT id FROM k8s_clusters WHERE network_id = ? ORDER BY id`, e.net)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string]netdoc.K8sCluster{}
+	for _, id := range clusters {
+		k, err := K8sClusterOf(ctx, e.q, id)
+		if err != nil {
+			return nil, err
+		}
+		x := netdoc.K8sCluster{Issuer: k.GetIssuer(), JWKS: string(k.GetJwks()), Audience: k.GetAudience(),
+			Operator: k.GetOperator(), ProxyNamespace: k.GetProxyNamespace(), NameTemplate: k.GetNameTemplate(),
+			MaxServices: k.GetMaxServices(), Publish: k.GetPublish(), ProxyKeys: k.GetProxyKeys(), ZoneNames: k.GetZoneNames()}
+		if x.Profile, err = name(e.profileN, k.GetProfileId(), "profile"); err != nil {
+			return nil, err
+		}
+		for _, ns := range k.GetNamespaces() {
+			if x.Namespaces == nil {
+				x.Namespaces = map[string]netdoc.K8sNamespace{}
+			}
+			v := netdoc.K8sNamespace{ShortNames: ns.GetShortNames()}
+			for _, g := range ns.GetGroupIds() {
+				gn, err := name(e.groupN, g, "group")
+				if err != nil {
+					return nil, err
+				}
+				v.Groups = append(v.Groups, gn)
+			}
+			x.Namespaces[ns.GetNamespace()] = v
+		}
+		out[k.GetName()] = x
+	}
+	return out, nil
 }
 
 // name is the name of an ID; a missing name is an error (the state refers to a removed object).
@@ -587,6 +632,7 @@ func NewDocResolver(ctx context.Context, q querier, now func() time.Time) (*DocR
 		netdoc.KindExit:    `SELECT name, id FROM exit_nodes WHERE network_id = ?`,
 		netdoc.KindRoute:   `SELECT name, id FROM routes WHERE network_id = ?`,
 		netdoc.KindDNS:     `SELECT name || ' ' || type || ' ' || value, id FROM dns_records WHERE network_id = ?`,
+		netdoc.KindK8s:     `SELECT name, id FROM k8s_clusters WHERE network_id = ?`,
 	} {
 		m, err := e.pairs(ctx, query)
 		if err != nil {
@@ -616,7 +662,7 @@ func (r *DocResolver) ID(kind, name string) (string, bool) {
 func (r *DocResolver) NewID(kind string) (string, error) {
 	prefix, ok := map[string]string{netdoc.KindGroup: ids.Group, netdoc.KindProfile: ids.Profile,
 		netdoc.KindIdp: ids.Idp, netdoc.KindExit: ids.ExitNode, netdoc.KindRoute: ids.Route,
-		netdoc.KindDNS: ids.DNSRecord}[kind]
+		netdoc.KindDNS: ids.DNSRecord, netdoc.KindK8s: ids.K8sCluster}[kind]
 	if !ok {
 		return "", fmt.Errorf("the document does not make a %s", kind)
 	}

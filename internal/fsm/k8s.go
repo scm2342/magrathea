@@ -22,6 +22,10 @@ import (
 // featureK8sDevice: the selector device:<svc>.<ns>.<cluster> of the policy (plan 56 §7.1), only as a destination.
 const featureK8sDevice = "policy/k8s-device"
 
+// featureDocK8s: the object type k8sClusters of the network document (plan 56 §4): a node of an older release refuses
+// a document, a proposer and a managed scope with it.
+const featureDocK8s = "config/document-k8s"
+
 // The limits of a cluster object.
 const (
 	maxK8sNamespaces = 256

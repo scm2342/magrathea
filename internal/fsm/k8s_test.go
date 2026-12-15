@@ -1,8 +1,10 @@
 package fsm
 
 import (
+	"bytes"
 	"context"
 	"crypto/ecdsa"
+	"crypto/ed25519"
 	"crypto/elliptic"
 	"crypto/rand"
 	"crypto/sha256"
@@ -18,6 +20,7 @@ import (
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/ids"
+	"github.com/scm2342/magrathea/internal/netdoc"
 	"github.com/scm2342/magrathea/internal/sign"
 	"github.com/scm2342/magrathea/internal/statemodel"
 )
@@ -665,4 +668,136 @@ func (n *k8sNet) newK8sTokenKey() string {
 	}
 	n.tokenKey = k
 	return n.proxyToken("gitlab", "p-0", n.now)
+}
+
+// TestK8sDocument (plan 56 §4, plan 43): the network document has the clusters (the profile and the groups by name,
+// the defaults left out); the plan of a changed document changes a cluster and removes it (a deletion); the export of
+// all types has no clusters when the network has none.
+func TestK8sDocument(t *testing.T) {
+	n := newK8sNet(t)
+	all, err := ExportDocument(ctx, n.db, nil)
+	if err != nil || all.K8sClusters != nil {
+		t.Fatalf("the export without a cluster: %v %v", all.K8sClusters, err)
+	}
+	mustApply(t, n.putCluster(n.cluster()))
+	export := func() *netdoc.Document {
+		t.Helper()
+		d, err := ExportDocument(ctx, n.db, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return d
+	}
+	plan := func(doc *netdoc.Document) *netdoc.Plan {
+		t.Helper()
+		r, err := NewDocResolver(ctx, n.db, func() time.Time { return n.f.now })
+		if err != nil {
+			t.Fatal(err)
+		}
+		p, err := netdoc.Diff(export(), doc, r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return p
+	}
+	b, err := netdoc.Write(export())
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"k8sClusters:\n  prod:\n    issuer: https://kubernetes.default.svc\n",
+		"    profile: k8s-prod\n", "    namespaces:\n      tools:\n        groups:\n          - db\n        shortNames:\n          - gitlab*\n"} {
+		if !strings.Contains(string(b), want) {
+			t.Errorf("the export has no %q:\n%s", want, b)
+		}
+	}
+	for _, bad := range []string{"operator:", "maxServices:", "k8c_", "grp_", "prf_"} {
+		if strings.Contains(string(b), bad) {
+			t.Errorf("the export has %q:\n%s", bad, b)
+		}
+	}
+	if p := plan(export()); len(p.Operations) != 0 {
+		t.Fatalf("the plan of the export: %v", p.Lines)
+	}
+	// A change: another limit, a namespace without a group, the publication needs an approval.
+	doc, _ := netdoc.Parse(b)
+	k := doc.K8sClusters["prod"]
+	k.MaxServices, k.Publish = 20, "approval"
+	k.Namespaces["apps"] = netdoc.K8sNamespace{ShortNames: []string{"web"}}
+	doc.K8sClusters["prod"] = k
+	p := plan(doc)
+	if strings.Join(p.Lines, "\n") != "~ k8s cluster prod" || p.Deletions != 0 {
+		t.Fatalf("the plan of a change: %v", p.Lines)
+	}
+	mustApply(t, n.applyV2(p.Operations))
+	want, _ := netdoc.Write(doc)
+	if got, _ := netdoc.Write(export()); !bytes.Equal(want, got) {
+		t.Errorf("the state after the plan is not the document:\n%s\n---\n%s", want, got)
+	}
+	if p := plan(doc); len(p.Operations) != 0 {
+		t.Errorf("a second plan: %v", p.Lines)
+	}
+	// Another profile is an error of the plan; an unknown group too.
+	bad, _ := netdoc.Parse(want)
+	k = bad.K8sClusters["prod"]
+	k.Profile = "other"
+	bad.K8sClusters["prod"] = k
+	r, _ := NewDocResolver(ctx, n.db, func() time.Time { return n.f.now })
+	if _, err := netdoc.Diff(export(), bad, r); err == nil || !strings.Contains(err.Error(), "does not change") {
+		t.Errorf("another profile: %v", err)
+	}
+	bad, _ = netdoc.Parse(want)
+	bad.K8sClusters["prod"].Namespaces["apps"] = netdoc.K8sNamespace{Groups: []string{"nope"}}
+	if _, err := netdoc.Diff(export(), bad, r); err == nil || !strings.Contains(err.Error(), "no group") {
+		t.Errorf("an unknown group: %v", err)
+	}
+	// The removal: a deletion; the type is empty, the export of all types has no clusters again.
+	doc.K8sClusters = map[string]netdoc.K8sCluster{}
+	p = plan(doc)
+	if len(p.Lines) != 1 || !strings.HasPrefix(p.Lines[0], "- k8s cluster prod") || p.Deletions != 1 {
+		t.Fatalf("the plan of the removal: %v", p.Lines)
+	}
+	mustApply(t, n.applyV2(p.Operations))
+	if d, _ := ExportDocument(ctx, n.db, []string{netdoc.TypeK8sClusters}); d.K8sClusters == nil || len(d.K8sClusters) != 0 {
+		t.Errorf("the export of the type: %v", d.K8sClusters)
+	}
+	if docType(p.Operations[0]) != netdoc.TypeK8sClusters || docType(ops(n.cluster())[0]) != netdoc.TypeK8sClusters {
+		t.Error("the object type of the operations")
+	}
+}
+
+// TestK8sDocumentGate: while a node lacks config/document-k8s, a document, a proposer and a managed scope with the
+// type k8sClusters are refused (the older node does not know the type).
+func TestK8sDocumentGate(t *testing.T) {
+	n := newAdminNet(t) // the gates are a ratchet: the old node comes before enableAll
+	var old []string
+	for _, f := range Features() {
+		if f != featureDocK8s {
+			old = append(old, f)
+		}
+	}
+	key, _, _ := sign.GenerateEd25519()
+	n.exec(`INSERT INTO nodes (id, network_id, name, role, ip4, ip6, api_pubkey, tls_spki_hash, credentials, state,
+		created_ms) SELECT 'nod_old01', network_id, 'old', 'nonvoter', '10.87.0.243', 'fd00::243', ?, randomblob(32), 0,
+		'active', created_ms FROM nodes LIMIT 1`, key.Public().Key)
+	mustApply(t, n.apply(n.nodeCommand(key, "nod_old01", raftv1.CommandType_COMMAND_TYPE_REPORT_NODE_VERSION,
+		&raftv1.ReportNodeVersion{NodeId: "nod_old01", BinaryVersion: "0.46.0", Features: old})))
+	n.enableAll()
+	cur, err := ExportDocument(ctx, n.db, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	policy := "# no rule\n"
+	doc, err := netdoc.Write(&netdoc.Document{Version: 1, Network: cur.Network, Policy: &policy,
+		K8sClusters: map[string]netdoc.K8sCluster{}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, _ := n.docProposal(n.owner, ops(&raftv1.SetPolicy{Text: policy}), doc, true, 3, nil)
+	wantReject(t, n.apply(data), "release 0.47")
+	pub, _, _ := ed25519.GenerateKey(rand.Reader)
+	wantReject(t, n.apply(n.changeSetV2(n.owner, ops(&raftv1.CreateProposer{Id: newID(t, ids.Proposer, n.f.now),
+		Name: "ci", PublicKey: pub, Types: []string{netdoc.TypeK8sClusters}, ExpiresMs: n.now + 3600_000}),
+		v2{stepUp: true, effects: noPreview})), "release 0.47")
+	wantReject(t, n.apply(n.changeSetV2(n.owner, ops(&raftv1.SetManagedScopes{Scopes: []*raftv1.ManagedScope{
+		{Type: netdoc.TypeK8sClusters}}}), v2{stepUp: true, effects: noPreview})), "release 0.47")
 }

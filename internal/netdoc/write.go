@@ -84,6 +84,10 @@ func Write(d *Document) ([]byte, error) {
 			if c.Options != nil {
 				err = add(t, c.Options)
 			}
+		case TypeK8sClusters:
+			if c.K8sClusters != nil {
+				err = add(t, c.K8sClusters)
+			}
 		}
 		if err != nil {
 			return nil, err
@@ -183,6 +187,41 @@ func canonical(d *Document) *Document {
 				x.Settings = nil
 			}
 			c.Idps[n] = x
+		}
+	}
+	if d.K8sClusters != nil {
+		set := func(l []string) []string { // an empty list is no list (omitempty)
+			if len(l) == 0 {
+				return nil
+			}
+			return sorted(l)
+		}
+		c.K8sClusters = map[string]K8sCluster{}
+		for n, k := range d.K8sClusters {
+			k.ZoneNames = set(k.ZoneNames)
+			// The defaults are left out (the differ compares the canonical forms).
+			for _, f := range []struct {
+				v   *string
+				def string
+			}{{&k.Operator, DefaultK8sOperator},
+				{&k.ProxyNamespace, DefaultK8sProxyNamespace}, {&k.NameTemplate, DefaultK8sNameTemplate},
+				{&k.Publish, DefaultK8sPublish}, {&k.ProxyKeys, DefaultK8sProxyKeys}} {
+				if *f.v == f.def {
+					*f.v = ""
+				}
+			}
+			if k.MaxServices == DefaultK8sMaxServices {
+				k.MaxServices = 0
+			}
+			var ns map[string]K8sNamespace
+			for name, x := range k.Namespaces {
+				if ns == nil {
+					ns = map[string]K8sNamespace{}
+				}
+				ns[name] = K8sNamespace{Groups: set(x.Groups), ShortNames: set(x.ShortNames)}
+			}
+			k.Namespaces = ns
+			c.K8sClusters[n] = k
 		}
 	}
 	return &c

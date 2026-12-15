@@ -25,11 +25,12 @@ const (
 	TypeIdps          = "idps"
 	TypeIdentityRules = "identityRules"
 	TypeOptions       = "options"
+	TypeK8sClusters   = "k8sClusters"
 )
 
 // Types are the object types in the order of the canonical form.
 var Types = []string{TypePolicy, TypeGroups, TypeMemberships, TypeProfiles, TypeDNS, TypeRoutes, TypeExits,
-	TypeSettings, TypeNodes, TypeIdps, TypeIdentityRules, TypeOptions}
+	TypeSettings, TypeNodes, TypeIdps, TypeIdentityRules, TypeOptions, TypeK8sClusters}
 
 // Document is a network document. A nil field is a type that the document does not control; Present lists the types
 // of the document (also an empty one: `groups: {}` deletes all groups, plan 43 §5).
@@ -48,6 +49,7 @@ type Document struct {
 	Idps          map[string]Idp
 	IdentityRules *string
 	Options       *Options
+	K8sClusters   map[string]K8sCluster
 }
 
 // Group is a group: its description, and the IdP mapping of an IdP-managed group (plan 32 §7.5).
@@ -225,6 +227,39 @@ const (
 	DefaultCoupling   = "account"
 )
 
+// K8sCluster is a Kubernetes cluster (PutK8sCluster): its keys, its profile and the scope of its Services. Each
+// field with omitempty has a default (the constants DefaultK8s…). The audience has no default: it has the network ID.
+type K8sCluster struct {
+	Issuer         string                  `yaml:"issuer"`
+	JWKS           string                  `yaml:"jwks"`     // the public keys of the cluster (JSON)
+	Audience       string                  `yaml:"audience"` // magrathea:<network ID>
+	Profile        string                  `yaml:"profile"`  // the name of the profile; it does not change
+	Operator       string                  `yaml:"operator,omitempty"`
+	ProxyNamespace string                  `yaml:"proxyNamespace,omitempty"`
+	NameTemplate   string                  `yaml:"nameTemplate,omitempty"`
+	MaxServices    uint32                  `yaml:"maxServices,omitempty"`
+	Publish        string                  `yaml:"publish,omitempty"`
+	ProxyKeys      string                  `yaml:"proxyKeys,omitempty"`
+	ZoneNames      []string                `yaml:"zoneNames,omitempty"`
+	Namespaces     map[string]K8sNamespace `yaml:"namespaces,omitempty"` // the namespace (or *) → its scope
+}
+
+// K8sNamespace is the scope of a namespace of a cluster: the groups (by name) and the short names of its Services.
+type K8sNamespace struct {
+	Groups     []string `yaml:"groups,omitempty"`
+	ShortNames []string `yaml:"shortNames,omitempty"`
+}
+
+// The defaults of a cluster (as magrathea admin k8s cluster put): the canonical form leaves them out.
+const (
+	DefaultK8sOperator       = "magrathea-system/magrathea-operator"
+	DefaultK8sProxyNamespace = "magrathea-system"
+	DefaultK8sNameTemplate   = "{svc}.{ns}"
+	DefaultK8sMaxServices    = 100
+	DefaultK8sPublish        = "auto"
+	DefaultK8sProxyKeys      = "memory"
+)
+
 // Has reports whether the document has the object type t.
 func (d *Document) Has(t string) bool {
 	switch t {
@@ -252,6 +287,8 @@ func (d *Document) Has(t string) bool {
 		return d.IdentityRules != nil
 	case TypeOptions:
 		return d.Options != nil
+	case TypeK8sClusters:
+		return d.K8sClusters != nil
 	}
 	return false
 }
@@ -284,6 +321,8 @@ func Section(d *Document, t string) *Document {
 		s.IdentityRules = d.IdentityRules
 	case TypeOptions:
 		s.Options = d.Options
+	case TypeK8sClusters:
+		s.K8sClusters = d.K8sClusters
 	}
 	return s
 }

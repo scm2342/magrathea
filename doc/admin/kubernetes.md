@@ -73,6 +73,26 @@ removes the Services, the groups and the names outside it.
 
 The cluster label is reserved: no user, device, node or admin record can have it.
 
+The network document ([The network configuration as a document](config.md)) has the clusters in `k8sClusters`, with
+the same fields; the profile and the groups by name. The fields with a default are not in the export:
+
+```yaml
+k8sClusters:
+  prod:
+    issuer: https://kubernetes.default.svc
+    jwks: '{"keys":[…]}'
+    audience: magrathea:net_…
+    profile: k8s-prod
+    namespaces:
+      tools:
+        groups: [db]
+        shortNames: [gitlab*]
+```
+
+The other fields are `operator`, `proxyNamespace`, `nameTemplate`, `maxServices`, `publish`, `proxyKeys` and
+`zoneNames` (the flags of the table above). The published Services are not in the document: the operator publishes
+them.
+
 ## Install the operator
 
 `magrathea admin k8s cluster show prod` prints the cluster, the key report and the values of the Helm chart: the

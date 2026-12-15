@@ -588,12 +588,11 @@ Not public yet, for friends and other early users, but set up as a public projec
     pull request now; question 476: no spike before it), the keys (`memory`, `secret`), the health.
   - [x] (d) The operator (`magrathea k8s operator`), the Helm chart `contrib/helm/magrathea-k8s` with the
     NetworkPolicies, the image `ghcr.io/scm2342/magrathea-k8s` (signed digest and push as the image of the edge).
-  - [ ] (e) The frontends (CLI, web GUI, TUI, MCP), the VM test `k8s-services`, `doc/admin/kubernetes.md`, plan 39
-    (the attacker A11). Done: the CLI (`admin k8s cluster`, `admin k8s service`), the VM test, the documentation,
-    plan 39. Open: the web GUI, the TUI and MCP (until then the parity tests permit the gaps of `admin k8s` only
-    while `VERSION` is 0.47.0), the kind `service` in the device lists, the object `k8s_clusters` of the network
-    document (plan 43).
-  - [ ] Then a security round (auto), the full check and the status commit.
+  - [x] (e) The frontends (CLI, web GUI, TUI, MCP), the VM test `k8s-services`, `doc/admin/kubernetes.md`, plan 39
+    (the attacker A11); the kind `service` in the device lists and the topology view; the object type `k8sClusters`
+    of the network document (plan 43).
+  - [ ] Then the full check and the status commit. No security round for 0.47 (the owner, 2026-12-14): the owner
+    starts one later.
 
 ## Designed, without a release (2026-12-04)
 The owner promoted IDEA-0034 to IDEA-0038 to designs (questions 317 to 328). A release decision places them later.

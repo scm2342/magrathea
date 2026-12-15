@@ -48,6 +48,8 @@ func docType(op *raftv1.Operation) string {
 		*raftv1.Operation_SetUnmanagedClients, *raftv1.Operation_SetNetworkIdle, *raftv1.Operation_SetDeviceLifecycle,
 		*raftv1.Operation_SetNodeRouting:
 		return netdoc.TypeOptions
+	case *raftv1.Operation_PutK8SCluster, *raftv1.Operation_RemoveK8SCluster:
+		return netdoc.TypeK8sClusters
 	}
 	return ""
 }
@@ -77,6 +79,22 @@ func attachDocument(ctx context.Context, a *apply, in *csInput, p *raftv1.Propos
 	return useDocument(ctx, a, in, p.GetDocument())
 }
 
+// docTypeGate refuses an object type of a document that a node of an older release does not know (it refuses the
+// document, a newer node would apply it): the type k8sClusters needs release 0.47 on all server nodes.
+func docTypeGate(ctx context.Context, a *apply, t string) error {
+	if t != netdoc.TypeK8sClusters {
+		return nil
+	}
+	open, err := gateOpen(ctx, a, featureDocK8s)
+	if err != nil {
+		return err
+	}
+	if !open {
+		return reject("the object type %s needs release 0.47 on all server nodes", t)
+	}
+	return nil
+}
+
 // withoutDocument refuses a change set of a document on a path without its document (APPLY_CHANGE_SET, S-197): the
 // check of §8.3, the deletion rule and the record need the document (PROPOSE version 3).
 func withoutDocument(ctx context.Context, a *apply, in *csInput) error {
@@ -100,6 +118,11 @@ func useDocument(ctx context.Context, a *apply, in *csInput, raw []byte) error {
 	doc, err := netdoc.Parse(raw)
 	if err != nil {
 		return reject("the document: %v", err)
+	}
+	if doc.Has(netdoc.TypeK8sClusters) {
+		if err := docTypeGate(ctx, a, netdoc.TypeK8sClusters); err != nil {
+			return err
+		}
 	}
 	if canon, err := netdoc.Write(doc); err != nil || !bytes.Equal(canon, raw) {
 		return reject("the document is not in the canonical form")
@@ -221,6 +244,8 @@ func (c *changeSet) deletionRisk(ctx context.Context, ops []*raftv1.Operation) (
 			}
 		case *raftv1.Operation_RemoveIdp:
 			t = netdoc.TypeIdps
+		case *raftv1.Operation_RemoveK8SCluster:
+			t = netdoc.TypeK8sClusters
 		case *raftv1.Operation_SetSetting:
 			if v.SetSetting.GetValue() == "" && v.SetSetting.GetRule() == "" {
 				t = netdoc.TypeSettings
@@ -240,12 +265,13 @@ func (c *changeSet) deletionRisk(ctx context.Context, ops []*raftv1.Operation) (
 		risk = RiskHigh
 	}
 	left := map[string]string{
-		netdoc.TypeGroups:   `SELECT count(*) FROM groups WHERE network_id = ? AND deleted_ms IS NULL`,
-		netdoc.TypeDNS:      `SELECT count(*) FROM dns_records WHERE network_id = ?`,
-		netdoc.TypeRoutes:   `SELECT count(*) FROM routes WHERE network_id = ?`,
-		netdoc.TypeExits:    `SELECT (SELECT count(*) FROM exit_nodes WHERE network_id = ?1) + (SELECT count(*) FROM exit_offers WHERE network_id = ?1)`,
-		netdoc.TypeIdps:     `SELECT count(*) FROM idps WHERE network_id = ?`,
-		netdoc.TypeSettings: `SELECT count(*) FROM settings WHERE network_id = ? AND layer <> 'device'`,
+		netdoc.TypeGroups:      `SELECT count(*) FROM groups WHERE network_id = ? AND deleted_ms IS NULL`,
+		netdoc.TypeDNS:         `SELECT count(*) FROM dns_records WHERE network_id = ?`,
+		netdoc.TypeRoutes:      `SELECT count(*) FROM routes WHERE network_id = ?`,
+		netdoc.TypeExits:       `SELECT (SELECT count(*) FROM exit_nodes WHERE network_id = ?1) + (SELECT count(*) FROM exit_offers WHERE network_id = ?1)`,
+		netdoc.TypeIdps:        `SELECT count(*) FROM idps WHERE network_id = ?`,
+		netdoc.TypeSettings:    `SELECT count(*) FROM settings WHERE network_id = ? AND layer <> 'device'`,
+		netdoc.TypeK8sClusters: `SELECT count(*) FROM k8s_clusters WHERE network_id = ?`,
 	}
 	for _, t := range netdoc.Types {
 		if !deleted[t] {

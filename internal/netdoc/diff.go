@@ -21,6 +21,7 @@ const (
 	KindExit    = "exit"
 	KindRoute   = "route"
 	KindDNS     = "dns" // by DNSKey
+	KindK8s     = "k8s cluster"
 )
 
 // Resolver gives the IDs of the existing objects of the state, new IDs, and the devices that are members of a group
@@ -57,7 +58,7 @@ func Diff(cur, doc *Document, r Resolver, opts ...Option) (*Plan, error) {
 	}
 	var del []func() error
 	for _, step := range []func() (func() error, error){d.groups, d.profiles, d.idps, d.memberships, d.routes, d.exits,
-		d.dns, d.settings, d.nodes, d.options, d.texts} {
+		d.dns, d.settings, d.nodes, d.k8sClusters, d.options, d.texts} {
 		later, err := step()
 		if err != nil {
 			return nil, err
@@ -208,6 +209,10 @@ func op(o any) *raftv1.Operation {
 		return &raftv1.Operation{Op: &raftv1.Operation_SetPolicy{SetPolicy: v}}
 	case *raftv1.SetIdentityRules:
 		return &raftv1.Operation{Op: &raftv1.Operation_SetIdentityRules{SetIdentityRules: v}}
+	case *raftv1.PutK8SCluster:
+		return &raftv1.Operation{Op: &raftv1.Operation_PutK8SCluster{PutK8SCluster: v}}
+	case *raftv1.RemoveK8SCluster:
+		return &raftv1.Operation{Op: &raftv1.Operation_RemoveK8SCluster{RemoveK8SCluster: v}}
 	}
 	panic(fmt.Sprintf("netdoc: no operation for %T", o))
 }
@@ -724,6 +729,67 @@ func (d *differ) nodes() (func() error, error) {
 		}
 	}
 	return nil, nil
+}
+
+// k8sClusters are the Kubernetes clusters (after the profiles and the groups that they name). The removal of a
+// cluster revokes the devices of its Services.
+func (d *differ) k8sClusters() (func() error, error) {
+	if d.doc.K8sClusters == nil {
+		return nil, nil
+	}
+	for _, n := range names(d.doc.K8sClusters) {
+		x := d.doc.K8sClusters[n]
+		old, exists := d.cur.K8sClusters[n]
+		if exists && reflect.DeepEqual(x, old) {
+			continue
+		}
+		if exists && x.Profile != old.Profile {
+			return nil, fmt.Errorf("k8sClusters.%s: the profile of a cluster does not change (%s)", n, old.Profile)
+		}
+		id, _, err := d.idOrNew(KindK8s, n)
+		if err != nil {
+			return nil, err
+		}
+		prof, err := d.id(KindProfile, x.Profile)
+		if err != nil {
+			return nil, fmt.Errorf("k8sClusters.%s: %w", n, err)
+		}
+		max := x.MaxServices
+		if max == 0 {
+			max = DefaultK8sMaxServices
+		}
+		o := &raftv1.PutK8SCluster{Id: id, Name: n, Issuer: x.Issuer, Jwks: []byte(x.JWKS), Audience: x.Audience,
+			Operator: or(x.Operator, DefaultK8sOperator), ProxyNamespace: or(x.ProxyNamespace, DefaultK8sProxyNamespace),
+			ProfileId: prof, NameTemplate: or(x.NameTemplate, DefaultK8sNameTemplate), ZoneNames: x.ZoneNames,
+			MaxServices: max, Publish: or(x.Publish, DefaultK8sPublish), ProxyKeys: or(x.ProxyKeys, DefaultK8sProxyKeys)}
+		for _, ns := range names(x.Namespaces) {
+			groups, err := d.ids(KindGroup, x.Namespaces[ns].Groups)
+			if err != nil {
+				return nil, fmt.Errorf("k8sClusters.%s.namespaces.%s: %w", n, ns, err)
+			}
+			slices.Sort(groups) // the state wants the IDs sorted
+			o.Namespaces = append(o.Namespaces, &raftv1.K8SNamespace{Namespace: ns, GroupIds: groups,
+				ShortNames: x.Namespaces[ns].ShortNames})
+		}
+		line := "~ k8s cluster " + n
+		if !exists {
+			line = "+ k8s cluster " + n
+		}
+		d.add(op(o), line)
+	}
+	return func() error {
+		for _, n := range names(d.cur.K8sClusters) {
+			if _, ok := d.doc.K8sClusters[n]; ok {
+				continue
+			}
+			id, err := d.id(KindK8s, n)
+			if err != nil {
+				return err
+			}
+			d.remove(op(&raftv1.RemoveK8SCluster{ClusterId: id}), "- k8s cluster "+n+" (it revokes the devices of its Services)")
+		}
+		return nil
+	}, nil
 }
 
 func (d *differ) options() (func() error, error) {

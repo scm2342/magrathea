@@ -13,6 +13,7 @@ import (
 	"github.com/scm2342/magrathea/gen/magrathea/api/v1/apiv1connect"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/ids"
+	"github.com/scm2342/magrathea/internal/netdoc"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -137,8 +138,9 @@ func (c *Client) PutK8sClusterOp(ctx context.Context, s K8sClusterSpec) (*raftv1
 			return nil, err
 		}
 		o = &raftv1.PutK8SCluster{Id: id, Name: s.Name, Audience: "magrathea:" + l.GetNetworkId(),
-			Operator: "magrathea-system/magrathea-operator", ProxyNamespace: "magrathea-system",
-			NameTemplate: "{svc}.{ns}", MaxServices: 100, Publish: "auto", ProxyKeys: "memory"}
+			Operator: netdoc.DefaultK8sOperator, ProxyNamespace: netdoc.DefaultK8sProxyNamespace,
+			NameTemplate: netdoc.DefaultK8sNameTemplate, MaxServices: netdoc.DefaultK8sMaxServices,
+			Publish: netdoc.DefaultK8sPublish, ProxyKeys: netdoc.DefaultK8sProxyKeys}
 	}
 	set := func(dst *string, v string) {
 		if v != "" {

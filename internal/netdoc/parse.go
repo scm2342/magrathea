@@ -2,6 +2,7 @@ package netdoc
 
 import (
 	"bytes"
+	"cmp"
 	"errors"
 	"fmt"
 	"slices"
@@ -90,6 +91,9 @@ func Parse(b []byte) (*Document, error) {
 		case TypeOptions:
 			d.Options = &Options{}
 			err = strict(v, d.Options)
+		case TypeK8sClusters:
+			d.K8sClusters = map[string]K8sCluster{}
+			err = strict(v, &d.K8sClusters)
 		default:
 			return nil, fmt.Errorf("netdoc: line %d: unknown key %q (the object types: %s)", k.Line, k.Value,
 				strings.Join(Types, ", "))
@@ -203,6 +207,19 @@ func (d *Document) check() error {
 			if c.Secret != nil && c.Secret.Ref != SecretPath(name, kind) {
 				return fmt.Errorf("idps.%s.clients.%s: the secret reference is %s (it has a fixed name: %s)", name, kind,
 					c.Secret.Ref, SecretPath(name, kind))
+			}
+		}
+	}
+	for name, k := range d.K8sClusters {
+		if k.Issuer == "" || k.JWKS == "" || k.Audience == "" || k.Profile == "" {
+			return fmt.Errorf("k8sClusters.%s: a cluster needs issuer, jwks, audience and profile", name)
+		}
+		if dup := firstDuplicate(k.ZoneNames); dup != "" {
+			return fmt.Errorf("k8sClusters.%s.zoneNames: %s two times", name, dup)
+		}
+		for ns, x := range k.Namespaces {
+			if dup := cmp.Or(firstDuplicate(x.Groups), firstDuplicate(x.ShortNames)); dup != "" {
+				return fmt.Errorf("k8sClusters.%s.namespaces.%s: %s two times", name, ns, dup)
 			}
 		}
 	}

@@ -63,6 +63,9 @@ func (c *changeSet) setManagedScopes(ctx context.Context, o *raftv1.SetManagedSc
 		if !slices.Contains(netdoc.Types, s.GetType()) {
 			return reject("SetManagedScopes: object type %q (%s)", s.GetType(), strings.Join(netdoc.Types, ", "))
 		}
+		if err := docTypeGate(ctx, c.apply, s.GetType()); err != nil {
+			return prefixed("SetManagedScopes", err)
+		}
 		if s.GetType() <= last {
 			return reject("SetManagedScopes: the scopes must be sorted by the type, each type once")
 		}

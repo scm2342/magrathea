@@ -389,7 +389,7 @@ func (s *Server) configPlan(w http.ResponseWriter, r *http.Request) {
 var managedTypes = map[string][]string{
 	"policy": {netdoc.TypePolicy}, "dns": {netdoc.TypeDNS}, "routes": {netdoc.TypeRoutes}, "exits": {netdoc.TypeExits},
 	"groups": {netdoc.TypeGroups, netdoc.TypeMemberships}, "profiles": {netdoc.TypeProfiles},
-	"settings": {netdoc.TypeSettings},
+	"settings": {netdoc.TypeSettings}, "kubernetes": {netdoc.TypeK8sClusters},
 	"advanced": {netdoc.TypeNodes, netdoc.TypeIdps, netdoc.TypeIdentityRules, netdoc.TypeOptions},
 }
 
