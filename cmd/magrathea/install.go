@@ -3,11 +3,9 @@
 package main
 
 import (
-	"bufio"
 	"bytes"
 	"context"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -491,17 +489,8 @@ func uninstallMain(fs *flag.FlagSet, x cmdIO) func() int {
 		}
 		// A server node: the state is the network. Ask before the units stop.
 		if *purge && *server && !*yes {
-			var cfg struct {
-				NetworkName string `json:"network_name"`
-			}
-			if b, err := os.ReadFile(filepath.Join(stateDir, "node.json")); err == nil && json.Unmarshal(b, &cfg) == nil &&
-				cfg.NetworkName != "" {
-				fmt.Fprintf(stderr, "This removes the network %q: its CA, its devices and its history. Without another node,\n"+
-					"no device can renew its certificates after that. Type the name of the network to continue: ", cfg.NetworkName)
-				line, _ := bufio.NewReader(stdin).ReadString('\n')
-				if strings.TrimSpace(line) != cfg.NetworkName {
-					return fail(errors.New("not confirmed; nothing changed (-yes removes it without a question)"))
-				}
+			if err := confirmNetworkRemoval(stateDir, stdin, stderr); err != nil {
+				return fail(err)
 			}
 		}
 		units := roleUnits[*server]

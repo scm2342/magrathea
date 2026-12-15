@@ -242,9 +242,10 @@ func uninstallMain(fs *flag.FlagSet, x cmdIO) func() int {
 	purge := fs.Bool("purge", false, "also remove the state directory, the log and the user "+bsdUser+" (-server: "+
 		"the folders of the signer, the server and the backups with the keys of the node, the log and the users)")
 	server := fs.Bool("server", false, "remove the service of a server node ("+rcServerName+")")
+	yes := fs.Bool("yes", false, "with -purge -server: do not ask for the name of the network (automation)")
 	return func() int {
 		if fs.NArg() != 0 {
-			fmt.Fprintln(stderr, "usage: magrathea uninstall [-server] [-purge] [-bin-dir "+bsdBinDir+"] (root)")
+			fmt.Fprintln(stderr, "usage: magrathea uninstall [-server] [-purge] [-yes] [-bin-dir "+bsdBinDir+"] (root)")
 			return 2
 		}
 		fail := func(err error) int {
@@ -253,6 +254,17 @@ func uninstallMain(fs *flag.FlagSet, x cmdIO) func() int {
 		}
 		if os.Geteuid() != 0 {
 			return fail(errors.New("root is necessary (doas or su)"))
+		}
+		// S-374: only the role of this host, and the question of Linux before the removal of a network.
+		_, derr := os.Stat(rcScriptPath(runtime.GOOS))
+		_, nerr := os.Stat(rcScriptPathOf(runtime.GOOS, rcServerName))
+		if err := uninstallRole(*server, derr == nil, nerr == nil); err != nil {
+			return fail(err)
+		}
+		if *server && *purge && !*yes {
+			if err := confirmNetworkRemoval(bsdServerPaths.serverDir, x.stdin, stderr); err != nil {
+				return fail(err)
+			}
 		}
 		if *server {
 			if err := uninstallServer(x, *binDir, *purge); err != nil {

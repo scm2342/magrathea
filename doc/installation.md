@@ -654,7 +654,7 @@ nodes](admin/server-nodes.md#upgrade)).
 | | `sudo magrathea uninstall -purge` | also the state (`/var/db/magrathea`), the log (`/var/log/magrathea.log` and its old files) and the user `_magrathea` |
 | OpenBSD, FreeBSD | `magrathea uninstall` as root | the service stops; the rc.d script and the binary go; the state, the log and the user stay |
 | | `magrathea uninstall -purge` as root | also the state (`/var/db/magrathea`), the folders of the sockets, the log and the user `_magrathea` |
-| | `magrathea uninstall -server [-purge]` as root | a server node: the service `magrathea_server`, the binary and the scripts go; with `-purge` also the folders of the node (with its keys: on the last server node, the network), the log and the two users |
+| | `magrathea uninstall -server [-purge]` as root | a server node: the service `magrathea_server`, the binary and the scripts go; with `-purge` also the folders of the node (with its keys: on the last server node, the network), the log and the two users; `-purge` asks for the name of the network (`-yes`: no question). `uninstall` without `-server` refuses a server node, and `-server` refuses a device |
 
 Before you remove the state of a device, remove the device from its network: `magrathea forget` on the device, or
 `magrathea admin device revoke <name>` by an admin.
