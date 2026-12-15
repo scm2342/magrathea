@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"net"
 	"net/netip"
 	"strconv"
@@ -193,18 +192,48 @@ func (n *nebulaRun) lighthouseUp() bool {
 	return false
 }
 
-// serve accepts the connections of a port and connects each one to the backend.
+// The defaults of the limits of the forwarder (S-339 of SR-2026-12-15).
+const (
+	defaultMaxConns = 1024             // the open connections of a proxy (all ports)
+	defaultIdle     = 30 * time.Minute // a connection without data in both directions ends
+)
+
+// serve accepts the connections of a port and connects each one to the backend. Over the limit of open connections,
+// a connection ends at once.
 func (p *Proxy) serve(l net.Listener, backend string) {
+	most := p.maxConns
+	if most <= 0 {
+		most = defaultMaxConns
+	}
 	for {
 		c, err := l.Accept()
 		if err != nil {
 			return
 		}
-		go p.forward(c, backend)
+		p.connsMu.Lock()
+		full := p.conns >= most
+		if !full {
+			p.conns++
+		}
+		p.connsMu.Unlock()
+		if full {
+			p.log.Warn("connection refused: the proxy has its maximum of open connections", "max", most)
+			_ = c.Close()
+			continue
+		}
+		go func() {
+			defer func() {
+				p.connsMu.Lock()
+				p.conns--
+				p.connsMu.Unlock()
+			}()
+			p.forward(c, backend)
+		}()
 	}
 }
 
-// forward copies the data of a connection in both directions until both sides close.
+// forward copies the data of a connection in both directions until both sides close, or until no data came in
+// either direction for the idle time.
 func (p *Proxy) forward(c net.Conn, backend string) {
 	defer c.Close()
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
@@ -215,9 +244,32 @@ func (p *Proxy) forward(c net.Conn, backend string) {
 		return
 	}
 	defer b.Close()
+	idle := p.idle
+	if idle <= 0 {
+		idle = defaultIdle
+	}
+	// Each read in either direction moves the deadline of both reads.
+	touch := func() {
+		t := time.Now().Add(idle)
+		_ = c.SetReadDeadline(t)
+		_ = b.SetReadDeadline(t)
+	}
+	touch()
 	done := make(chan struct{}, 2)
 	half := func(dst, src net.Conn) {
-		_, _ = io.Copy(dst, src)
+		buf := make([]byte, 32<<10)
+		for {
+			n, err := src.Read(buf)
+			if n > 0 {
+				touch()
+				if _, werr := dst.Write(buf[:n]); werr != nil {
+					break
+				}
+			}
+			if err != nil {
+				break
+			}
+		}
 		if cw, ok := dst.(interface{ CloseWrite() error }); ok {
 			_ = cw.CloseWrite()
 		} else {
@@ -227,6 +279,6 @@ func (p *Proxy) forward(c net.Conn, backend string) {
 	}
 	go half(b, c)
 	go half(c, b)
-	<-done
+	<-done // a half close keeps the other direction until its end or the idle time (the same deadline)
 	<-done
 }

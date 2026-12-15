@@ -20,7 +20,8 @@ which devices and users reach it. The pods of the cluster do not join the overla
   network interface (a user-space network stack). It accepts the TCP connections to the ports of the Service on its
   overlay address and connects them to the Service in the cluster. It needs no capability and runs with the Pod
   Security Standard `restricted`. As each agent, it applies a new configuration only when a second server node gives
-  the same configuration (refer to [Server nodes](server-nodes.md)), and never an older version.
+  the same configuration (refer to [Server nodes](server-nodes.md)), and never an older version. A proxy has at most
+  1024 open connections (all ports together); a connection without data in both directions for 30 minutes ends.
 
 The operator and the proxies authenticate with ServiceAccount tokens of the cluster. They have no long-lived secret of
 Magrathea. The server nodes check each token against the keys of the cluster object, so the server nodes need no

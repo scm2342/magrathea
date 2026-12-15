@@ -2420,8 +2420,10 @@ after the fixes); no runbook for a cluster (E-08); the backlog (E-09).
   agent does. Tests: k8sproxy, k8soperator. Done: the proxy asks for newer manifests each 10 minutes (`followManifests`,
   a new CA bundle reloads Nebula); `GetCluster` has the manifest chain, the operator verifies it from the fingerprint;
   both use only the TLS pins of the chain once they have it. Tests: `TestFollowManifests` (k8sproxy, k8soperator).
-- [ ] S-339 (medium, P-A, A3): the forwarder of the proxy has no limit of connections and no idle timeout. Fix: a limit
-  of open connections for each proxy and an idle timeout. Tests: k8sproxy.
+- [x] S-339 (medium, P-A, A3): the forwarder of the proxy has no limit of connections and no idle timeout. Fix: a limit
+  of open connections for each proxy and an idle timeout. Tests: k8sproxy. Done: at most 1024 open connections for each
+  proxy (a connection over it ends at once), and an idle time of 30 minutes over both directions (technical defaults,
+  decided by the agent). Tests: `TestForwardLimits`.
 - [ ] S-340 (medium, P-A, A3): the limit for each source address counts before the token check: a pod behind the same
   address stops the operator and the enrollments. Fix: the source limit counts only refused calls; valid tokens have the
   limits of the cluster and the publication. Tests: server.

@@ -72,6 +72,12 @@ type Proxy struct {
 	store   KeyStore // nil: keys: memory
 	now     func() time.Time
 	dial    dialer // the backend (net.Dialer; a test replaces it)
+	// The limits of the forwarder (S-339): the open connections of all ports, and the idle time of a connection
+	// (0: the defaults).
+	maxConns int
+	idle     time.Duration
+	connsMu  sync.Mutex
+	conns    int
 	// fetch asks another node for the configuration (the agreement, S-334); nil: fetchBundle.
 	fetch func(ctx context.Context, t target) (*apiv1.ConfigBundle, error)
 
