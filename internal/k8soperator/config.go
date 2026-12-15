@@ -8,7 +8,9 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
+	"slices"
 	"strings"
 	"time"
 
@@ -93,6 +95,8 @@ func (c *Config) check() error {
 		return fmt.Errorf("network.id %q: the ID of the network (net_…)", c.Network.ID)
 	case len(c.Network.Endpoints) == 0:
 		return errors.New("network.endpoints: at least one server node")
+	case slices.ContainsFunc(c.Network.Endpoints, notHTTPS):
+		return errors.New("network.endpoints: only https://<host>:<port>")
 	case !strings.HasPrefix(c.Cluster, "k8c_"):
 		return fmt.Errorf("cluster %q: the ID of the cluster object (k8c_…)", c.Cluster)
 	case c.Proxy.Image == "":
@@ -116,4 +120,10 @@ func (c *Config) pins() ([][]byte, error) {
 		return nil, errors.New("network.pins: at least one pin")
 	}
 	return out, nil
+}
+
+// notHTTPS reports whether an endpoint is not an https URL with a host (S-352).
+func notHTTPS(e string) bool {
+	u, err := url.Parse(e)
+	return err != nil || u.Scheme != "https" || u.Host == ""
 }

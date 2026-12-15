@@ -8,7 +8,9 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"net/url"
 	"os"
+	"slices"
 	"strings"
 
 	"go.yaml.in/yaml/v3"
@@ -84,6 +86,8 @@ func (c *Config) check() error {
 	switch {
 	case len(c.Network.Endpoints) == 0:
 		return errors.New("network.endpoints: at least one server node")
+	case slices.ContainsFunc(c.Network.Endpoints, notHTTPS):
+		return errors.New("network.endpoints: only https://<host>:<port>")
 	case !strings.HasPrefix(c.Publication, "k8p_"):
 		return fmt.Errorf("publication %q: the ID of a publication (k8p_…)", c.Publication)
 	case c.Backend == "":
@@ -131,4 +135,10 @@ func (c *Config) pins() ([][]byte, error) {
 		return nil, errors.New("network.pins: at least one pin")
 	}
 	return out, nil
+}
+
+// notHTTPS reports whether an endpoint is not an https URL with a host (S-352).
+func notHTTPS(e string) bool {
+	u, err := url.Parse(e)
+	return err != nil || u.Scheme != "https" || u.Host == ""
 }

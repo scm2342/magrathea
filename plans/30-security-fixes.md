@@ -2484,8 +2484,9 @@ after the fixes); no runbook for a cluster (E-08); the backlog (E-09).
   reason for each refused name. Tests: fsm. Done: a refused name has the reason "NameConflict: the name … is not free"
   (not what has it); a name directly in the zone that waits for an approval is checked only at the approval.
   `TestK8sPublish`.
-- [ ] S-352 (low, P-C): the configuration of the proxy and of the operator accepts `http://` endpoints. Fix: only
-  `https://`. Tests: k8sproxy, k8soperator.
+- [x] S-352 (low, P-C): the configuration of the proxy and of the operator accepts `http://` endpoints. Fix: only
+  `https://`. Tests: k8sproxy, k8soperator. Done: `ParseConfig` of both refuses an endpoint that is not
+  `https://<host>…`. `TestParseConfig` (both).
 - [ ] S-353 (low, P-I, A9): the key IDs of the key report reach the terminal and MCP raw. Fix: the CLI and MCP clean
   each text of the node. Tests: cmd/magrathea, mcp.
 - [ ] S-354 (low, P-OPS): the chart makes the full Services Role in `default`. Fix: a Role in `default` only for the

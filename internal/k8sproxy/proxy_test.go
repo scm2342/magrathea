@@ -43,6 +43,9 @@ func TestParseConfig(t *testing.T) {
 		"no pins":         func(s string) string { return strings.Replace(s, "pins: ["+fp+"]", "pins: []", 1) },
 		"not a hex pin":   func(s string) string { return strings.Replace(s, "pins: ["+fp+"]", "pins: [xyz]", 1) },
 		"secret no store": nil,
+		// S-352 (SR-2026-12-15): only https endpoints.
+		"http": func(s string) string { return strings.Replace(s, "https://192.0.2.1:4433", "http://192.0.2.1:4433", 1) },
+		"host": func(s string) string { return strings.Replace(s, "https://192.0.2.1:4433", "https://", 1) },
 	} {
 		if edit == nil {
 			continue

@@ -550,6 +550,9 @@ func TestParseConfig(t *testing.T) {
 		"network":     strings.Replace(good, "net_1", "x", 1),
 		"resync":      good + "resync: 10s\n",
 		"pins":        strings.Replace(good, "pins: ["+fp+"]", "pins: []", 1),
+		// S-352 (SR-2026-12-15): only https endpoints.
+		"http": strings.Replace(good, "https://192.0.2.1:4433", "http://192.0.2.1:4433", 1),
+		"host": strings.Replace(good, "https://192.0.2.1:4433", "https://", 1),
 	} {
 		if _, err := ParseConfig([]byte(bad)); err == nil {
 			t.Errorf("%s: accepted", name)
