@@ -1800,3 +1800,7 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      has the lines for `unbound.conf` and `unwind.conf`. **Decision (2026-12-15, the owner):** the recommendation.
 483. ~~The release of plan 57~~ (05, 57): **Decision (2026-12-15, the owner):** OpenBSD and FreeBSD in the next
      release, 0.48 (all steps of plan 57 §6, then a security round before the tag).
+484. ~~The releases of the findings of SR-2026-12-15b~~ (30, 57): S-361 to S-381; no critical, no high, 5 medium
+     (S-361 to S-365), 14 low, 2 info. **Recommendation:** all in 0.48 (the code of plan 57 is only in 0.48, which is
+     not tagged); the code part of S-366 (a value `host` for a node without a TPM) into the backlog. **Decision by the
+     agent (auto mode, SR-2026-12-15b):** the recommendation.

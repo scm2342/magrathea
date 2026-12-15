@@ -2521,3 +2521,82 @@ after the fixes); no runbook for a cluster (E-08); the backlog (E-09).
 - [ ] From S-355: a value of the chart `magrathea-k8s` for the CIDRs of the pods and Services of the cluster, so that
   the NetworkPolicy of a proxy limits the UDP egress to the addresses outside the cluster (Nebula and DNS). No release
   yet.
+
+## The security round of 2026-12-15, second part (SR-2026-12-15b; question 484)
+
+The nineteenth round with the skill `security-round`, the round of release 0.48 before the tag (question 483; auto
+mode). Baseline: `53dc582d` (v0.47.0); HEAD `2faa26bf`. Five reviewers (areas A to E). Verdict: **home lab** (no
+change); the maturity table has no change. Found: no critical, no high, 5 medium, 14 low, 2 info with an ID; none
+rejected (merged: the pf rules of an exit node B-01, C-01; the hook that fails open B-02, C-02, D-02; the backup of the
+wrapping key A-01, D-01; the procedures of a node A-02, E-03; `credential` without a TPM A-03, C-06, D-06; `chroot -G`
+A-05, C-03; `uninstall` C-04, D-03; the hooks page D-04, E-04; the BSD tests D-08, E-01). All findings are in the code
+of plan 57, which only 0.48 has (not tagged): all go into 0.48 (§6), except the code part of S-366 (the backlog).
+Decision by the agent (auto mode, SR-2026-12-15b), question 484. The report stays in
+`.cache/security-round/SR-2026-12-15b/`. Info without an ID: level B has only the positive path (E-05).
+
+- [ ] S-361 (medium, P-AUTHZ, A3): the pf rules of an exit node block only `self`, the private networks and the network
+  of the NAT interface; the nft rules block each network of the routing table (F27), and `doc/admin/routing.md` says
+  it for all systems. A public network on another interface of the host (a global IPv6 LAN, a DMZ) is open to the users
+  of the exit node. On FreeBSD, `natInterface()` takes the group `egress` (which FreeBSD does not have) when `route`
+  fails. Fix: `gateway rules -format pf` writes the networks of the interfaces of the host (not the Nebula device)
+  into a table `<magrathea_local>` and blocks it; on FreeBSD without a default route it stops with an error. Tests:
+  gateway, cmd.
+- [ ] S-362 (medium, P-DOC, A1, A3): the documented pf hook fails open: an error of `gateway rules` gives `pfctl` an
+  empty input (an empty anchor; the status of the pipe is the status of `pfctl`); the anchor is empty after each boot
+  until the first hook event; the pf section has no base rules that fail closed; a failed `ifconfig … group magrathea`
+  is only a log line. Fix: the example loads the rules only after `gateway rules` succeeded; base rules in `pf.conf`
+  before the anchor (`block on magrathea`); `magrathea nebula` stops when it can not put its device into the group.
+  Tests: a run of the example hook with a failing `magrathea`; level B (the block before the first hook).
+- [ ] S-363 (medium, P-DOC, A3): a BSD server node as a gateway or an exit node: `routing.md` says that its
+  `magrathea nebula` sets the forwarding and the table "as on a device" (on the BSDs the mode is `off`); `install
+  -server` has no hooks; `gateway rules` reads the file of a device and says "this host is not a gateway". Fix:
+  `gateway rules` also finds the file of a server node; `routing.md` names the way of a BSD node (the rules by the host
+  admin, loaded again after a change; not tested) and the log file. Tests: cmd.
+- [ ] S-364 (medium, P-DOC, A6): `doc/installation.md` says to keep the wrapping key of a BSD node in the host backup;
+  with `keys/` in the same folder a backup has all keys of the node. `server-nodes.md` says "do not back up the
+  signer". Fix: one rule (no backup of the signer folder; a lost wrapping key is a lost node: remove it and join it
+  again); the error text of `ensureWrappingKey`. Tests: cmd (the error text), userdocs.
+- [ ] S-365 (medium, P-DOC, A6): the procedures and claims of `server-nodes.md` and the runbooks are only true on Linux
+  (systemctl, the users `magrathea`, `/var/lib`, "the signer has no network", the group `magrathea-backup`); `signer
+  -dir` has the Linux default on each system; after the status 78 the BSD service needs a restart. Fix: the default of
+  `signer -dir` for each system; a section of the procedures of a BSD node in `doc/installation.md` (the users, the
+  folders, the commands, the restart, the signer without a sandbox, the spool folder, FreeBSD 14 not tested). Tests: cmd.
+- [ ] S-366 (low, P-OPS): the signer reports `credential` also when systemd seals the wrapping key only with the host
+  key (no TPM); the list warns only for `file` and `none`. Fix (0.48): `server-nodes.md` says that `credential` does not
+  say that a TPM seals it. Later (backlog): a value `host` as on a device (ADR-0062), with a warning.
+- [ ] S-367 (low, P-AUTHZ, A6): `chownTree` (root, before each start of the signer) changes the owner of each entry; a
+  hard link of the signer user to a system file (no `protected_hardlinks` on the BSDs) gives it the file. Fix: skip a
+  regular file with more than one link, and each entry that is not a regular file or a folder. Tests: cmd.
+- [ ] S-368 (low, P-AUTHZ, A1): FreeBSD `chroot -u -g` without `-G` keeps the groups of root (`wheel`, `operator`) in
+  `magrathea-server-init` and `-join`. Fix: `-G _magrathea_server`. Tests: cmd.
+- [ ] S-369 (low, P-A, A6): the import before each start of the signer has no timeout, and `Import` reads a FIFO of the
+  server user for ever: the supervisor stops. Fix: `Import` opens only regular files (non-blocking); a timeout for the
+  step before the start. Tests: signer, cmd.
+- [ ] S-370 (low, P-DOC): the status through the agent socket (web GUI, TUI, MCP) on OpenBSD always says that the
+  names of the zone do not resolve: the agent can not run `unbound-control` (pledge, unveil). Fix: the keeper of
+  `magrathea nebula` writes its result into a status file, and the agent of the BSDs reads it. Tests: hostdns, agent.
+- [ ] S-371 (low, P-OPS): OpenBSD has no parent-death signal: after a `kill -9` of the supervisor its children (the
+  agent, Nebula as root, the hooks) continue, and a restart starts them twice. Fix: a child of the service ends when its
+  parent changes. Tests: cmd.
+- [ ] S-372 (low, P-I, A7a): when the S-181 check fails, the keeper removes only a zone that it added itself; a zone
+  that a killed `magrathea nebula` left stays and goes to the socket of another user. Fix: also remove a forward zone of
+  the name of the zone to the stub addresses. Tests: hostdns.
+- [ ] S-373 (low, P-DOC): `doc/installation.md` says that the agent socket of the BSDs is also for "the user who
+  joined"; only root and `wheel` have access. Fix: the text and the comment.
+- [ ] S-374 (low, P-OPS, A5): `uninstall -server -purge` on the BSDs does not ask for the network name; `uninstall`
+  without `-server` on a node removes the binary of the node. Fix: the question of Linux (with `-yes`); `uninstall`
+  refuses the role that is not installed. Tests: cmd.
+- [ ] S-375 (low, P-RES): `magrathea-server-init -root-key ""` (Linux and the BSDs) deletes the offline root key and
+  exits 0. Fix: the script stops before `server init` when `-root-key` has an empty value. Tests: cmd (the script runs).
+- [ ] S-376 (low, P-DOC): the error of a full ID range names `_magrathea` for each user. Fix: the name of the user.
+  Tests: cmd.
+- [ ] S-377 (low, P-DOC): `doc/admin/hooks.md` and the usage of `hooks` do not name OpenBSD and FreeBSD. Fix: the text.
+- [ ] S-378 (low, P-DOC, A2): on OpenBSD `resolvd` puts the name servers of DHCP before `nameserver 127.0.0.1`; the
+  names of the zone go to the DNS of the local network. Fix: `dns.md` names `resolvd` (the DHCP option to ignore the
+  DNS), not tested.
+- [ ] S-379 (low, P-DOC): `CHANGELOG.md` and the status of `README.md` have no 0.48. Fix: the status commit of 0.48.
+- [ ] S-380 (info, P-SUPPLY): `check-bsd` is not in the release procedure. Fix: step 1 of `release/README.md`, and the
+  record of the result in plan 14.
+- [ ] S-381 (info, P-AUTHZ, A6): plan 39 does not say that the server user writes the configuration of the root Nebula
+  of a BSD node, and that the signer and the server have no sandbox there; texts of ADR-0087 and plan 05. Fix: the
+  texts.
