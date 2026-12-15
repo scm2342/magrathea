@@ -57,6 +57,10 @@ address.
   `local-unbound-control`.
 - OpenBSD: `unbound` of the base system (`rcctl enable unbound`, `rcctl start unbound`), and `nameserver 127.0.0.1` in
   `/etc/resolv.conf`; the program is `unbound-control`.
+  On a host with DHCP or SLAAC, `resolvd` writes the name servers of the local network into `/etc/resolv.conf`,
+  before `127.0.0.1`: then the names of the zone go to the DNS of the local network. Stop it (`rcctl disable
+  resolvd`, `rcctl stop resolvd`) and keep only `nameserver 127.0.0.1`; unbound resolves the other names itself. Not
+  tested (the tests ask unbound directly).
 - Without unbound, the names of the zone do not resolve on the host. `magrathea status` tells it (`DNS:`), and a
   resolver of your own can forward the zone to `<overlay address>@15353`.
 - The agent runs no program on these systems: `magrathea nebula` writes the result of each step into

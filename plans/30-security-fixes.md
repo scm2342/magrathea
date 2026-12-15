@@ -2620,9 +2620,9 @@ SR-2026-12-15b), question 484, and the owner (S-366 completely in 0.48). The rep
   Tests: cmd. Done: `freeSystemID(used, name)`. Tests: `TestDarwinUser`.
 - [x] S-377 (low, P-DOC): `doc/admin/hooks.md` and the usage of `hooks` do not name OpenBSD and FreeBSD. Fix: the text.
   Done: the platforms, the item "OpenBSD and FreeBSD" of "Turn it on", the log; the usage of `service`.
-- [ ] S-378 (low, P-DOC, A2): on OpenBSD `resolvd` puts the name servers of DHCP before `nameserver 127.0.0.1`; the
+- [x] S-378 (low, P-DOC, A2): on OpenBSD `resolvd` puts the name servers of DHCP before `nameserver 127.0.0.1`; the
   names of the zone go to the DNS of the local network. Fix: `dns.md` names `resolvd` (the DHCP option to ignore the
-  DNS), not tested.
+  DNS), not tested. Done: `dns.md` (stop `resolvd`, only `127.0.0.1`), marked as not tested.
 - [ ] S-379 (low, P-DOC): `CHANGELOG.md` and the status of `README.md` have no 0.48. Fix: the status commit of 0.48.
 - [ ] S-380 (info, P-SUPPLY): `check-bsd` is not in the release procedure. Fix: step 1 of `release/README.md`, and the
   record of the result in plan 14.
