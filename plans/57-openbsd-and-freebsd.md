@@ -1,7 +1,7 @@
-# 57 – OpenBSD and FreeBSD: the agent on servers, firewalls and gateways
+# 57 – OpenBSD and FreeBSD: the agent and the server node on servers, firewalls and gateways
 
 Status: design, no release yet. The owner set the order on 2026-12-15 (question 479, ADR-0086): OpenBSD first (the
-request of a beta tester), then FreeBSD, then Windows (plan 52). Questions 480 to 482 are open.
+request of a beta tester), then FreeBSD, then Windows (plan 52). Questions 480 to 482 are decided (2026-12-15).
 Related: plan 09 (the formats), plan 51 (macOS: the model for a Unix that is not Linux), plan 54 (the firewall mode
 and the local hooks; question 442), ADR-0087 (the test VMs).
 
@@ -13,15 +13,16 @@ OPNsense are FreeBSD). They have no person at a screen. Thus the first release i
 - the agent as a service that starts at boot;
 - the join with an invitation or a token from the CLI (no guided onboarding on a desktop, no tray);
 - the host as a device of the overlay, and as a subnet gateway or an exit node for the other devices;
+- the host as a server node (question 480): a lighthouse, a member of Raft, the signer;
 - DNS of the zone on the host.
 
 A desktop of OpenBSD or FreeBSD is not a target of this plan. The tray of D-Bus can come later (§8).
 
 ## 2. Today
 
-- `magrathea` and the minimal build `magrathea-agent` compile for `openbsd`, `freebsd` and `netbsd` (amd64 and
-  arm64), and `go vet` finds no errors (2026-12-15). Go on OpenBSD calls the libc of the system without cgo
-  (ADR-0004 stays true).
+- `magrathea` and the minimal build `magrathea-agent` compile for `openbsd` and `freebsd` (amd64 and arm64), and
+  `go vet` for amd64 finds no errors (2026-12-15; `netbsd/amd64` too). Go on OpenBSD calls the libc of the system
+  without cgo (ADR-0004 stays true).
 - Nebula (the patched copy in `third_party/nebula`) has a TUN device for OpenBSD (`tunN`) and FreeBSD. The spike of
   step b checks the routes, IPv6 and the MTU on each one.
 - At runtime, the client path assumes Linux or macOS:
@@ -49,8 +50,14 @@ A desktop of OpenBSD or FreeBSD is not a target of this plan. The tray of D-Bus 
   hooks have the data for the rules, with an event when the routes change; the hook service runs with rc.d.
 - 479 (2026-12-15): OpenBSD first, then FreeBSD, then Windows (ADR-0086 supersedes ADR-0030). NetBSD only after a
   request.
+- 480 (2026-12-15): the first release has the device and the server node (§4.2).
+- 481 (2026-12-15): `pledge(2)` and `unveil(2)` for the agent on OpenBSD, in the first release. Not for Nebula (the
+  TUN and the routes) and not for the hook service (it runs the programs of the host admin).
+- 482 (2026-12-15): DNS of the zone through `unbound` at runtime (§4.1).
 
 ## 4. Decisions (the agent, small technical defaults)
+
+### 4.1 The device
 
 - **One plan and one release for both systems.** The paths, rc.d, pf, the hooks, the release files and most tests
   are the same code (the build tag `openbsd || freebsd`). Each step is done and tested on OpenBSD first; FreeBSD
@@ -74,6 +81,13 @@ A desktop of OpenBSD or FreeBSD is not a target of this plan. The tray of D-Bus 
 - **The agent socket**: root, the members of the group `wheel`, and the user who joined. The peer credentials:
   OpenBSD `getsockopt(SO_PEERCRED)` with `struct sockpeercred` (uid and pid); FreeBSD `LOCAL_PEERCRED` with
   `struct xucred` (uid; the pid from FreeBSD 13). No polkit.
+- **The stub resolver** (as macOS): the agent runs without root, and the systems permit a port below 1024 only to
+  root. The stub resolver of the device uses the port 15353 on the overlay addresses (`zone.StubPort`).
+- **DNS** (question 482): when `unbound` runs with its control socket (FreeBSD `local_unbound`, or `unbound` on
+  OpenBSD), `magrathea nebula` adds a forward zone for the zone at runtime (`unbound-control forward_add <zone>
+  <address>@15353`) and removes it when Nebula stops. It changes no file. Else it changes nothing, and the status says
+  that the names of the zone do not resolve on the host; the documentation has the lines for `unbound.conf` and for
+  `unwind.conf` (OpenBSD). The mode `full` is not available (the other names use the DNS of the system).
 - **The device of Nebula**: no fixed device name (Nebula takes the next free `tunN`), as on macOS: the keepers ask
   Nebula (`Control.Device`).
 - **The firewall** (question 442): the mode `off`; `magrathea nebula -firewall managed` or `protect` stops with a
@@ -93,20 +107,39 @@ A desktop of OpenBSD or FreeBSD is not a target of this plan. The tray of D-Bus 
   (as the systemd units, `contrib/`). A FreeBSD port, a `pkg` repository and an OpenBSD port come later.
 - **The feature gate** (plan 23): the device reports `openbsd/<arch>` or `freebsd/<arch>` as its platform in the
   posture.
+- **`pledge` and `unveil`** (question 481): the agent on OpenBSD calls `unveil` for its state folder, its socket
+  folder, the Nebula socket and the files of the system that it reads (the certificates of the TLS roots, the time
+  zones, `resolv.conf`), then `pledge` with the promises that it needs (`stdio rpath wpath cpath flock inet unix
+  dns`). A test in level A shows that the agent runs its loop and that a read outside the folders fails.
+
+### 4.2 The server node (question 480)
+
+- **`magrathea server` operates**: SQLite in pure Go (`modernc.org/sqlite`) supports `openbsd` and `freebsd` on amd64
+  and arm64 (plan 09).
+- **The processes** (the three processes of Linux, ADR-0049): `magrathea service -server`, the root supervisor of a
+  server node in its own rc.d service `magrathea_server`, starts the signer as the user `_magrathea_signer`, the
+  server as `_magrathea_server`, and the Nebula of the node as root (as on a device). Each user has its own state
+  folder with mode 0700 (`/var/db/magrathea-signer`, `/var/db/magrathea-server`, `/var/db/magrathea-backup`), and
+  the signer socket admits only the server user. The device service and the server service do not run on one host
+  (as on Linux, plan 26: the node is the participant).
+- **The keys** (ADR-0049): without systemd, the wrapping key of the signer is a file of the signer user (mode 0600).
+  This is weaker than a systemd credential sealed with a TPM: root and a copy of the disk have the key. The node
+  reports the protection `file` of its wrapping key, and the review of the network warns for each server node with
+  it (as the protection "none" of a device). The documentation says to encrypt the disk.
+- **The ports**: the API port and the Nebula port of a node are above 1024. The stub resolver of the node uses the
+  port 15353 (as on a device, the flag `DNSPort` of the node), and the DNS keeper of §4.1 forwards the zone to it.
+- **The installation**: `magrathea install -server` makes the users, the folders and the rc.d service;
+  `magrathea-server-init` and `magrathea-server-join` operate as on Linux.
+- **The routing** (plan 27): a server node as a gateway or an exit node uses the mode `off` and the pf rules of the
+  hooks, as a device (question 442).
+- **`pledge` and `unveil`**: not for the server and the signer in this plan; a later step after the spike of the
+  agent (question 481 is for the agent).
+- **The other parts of a node**: the automatic backups (the spool folder `/var/db/magrathea-backup`, S3, WebDAV) are
+  Go code without a part of the operating system, and operate. The edge stays on Linux (an OCI image, a Helm chart).
 
 ## 5. The open questions
 
-- 480: `magrathea server` (a server node) on OpenBSD and FreeBSD. **Recommendation:** not in the first release; only
-  the device (with the gateway). A server node needs the signer, its key protection and more rc.d services; a later
-  step after a request.
-- 481: `pledge(2)` and `unveil(2)` for the agent on OpenBSD. **Recommendation:** yes, in the first release, for the
-  agent only (it runs without root, and its access is small: its state folder, its socket, the network). Not for
-  Nebula (the TUN `ioctl`s and the routes) and not for the hook service (it runs the programs of the host admin).
-- 482: DNS of the zone. Neither system has a resolver for each domain as `/etc/resolver` of macOS.
-  **Recommendation:** when `unbound` runs with its control socket (FreeBSD `local_unbound`, or `unbound` on OpenBSD),
-  `magrathea nebula` adds a forward zone for the zone at runtime (`unbound-control forward_add`, removed when Nebula
-  stops; no change of a file). Else it changes nothing, and the status says that the names of the zone do not
-  resolve on the host, with the line for `unbound.conf` (and `unwind.conf` on OpenBSD) in the documentation.
+None.
 
 ## 6. Steps
 
@@ -117,11 +150,13 @@ A desktop of OpenBSD or FreeBSD is not a target of this plan. The tray of D-Bus 
 | c | The table of the defaults (§4 the paths) and the peer credentials of OpenBSD and FreeBSD; `magrathea service` on both (the agent as `_magrathea`, Nebula as root, the socket group `wheel`) |
 | d | `magrathea install` and `uninstall [-purge]`: the rc.d scripts, the user, the log and its rotation |
 | e | The firewall mode `off` (question 442); `magrathea gateway rules -format pf`; the warning of the forwarding; the hook service under `magrathea service` |
-| f | DNS (question 482): the keeper and its check in `internal/hostdns` |
+| f | DNS (question 482): the stub resolver on the port 15353; the `unbound` keeper and its check in `internal/hostdns` |
 | g | `pledge` and `unveil` for the agent on OpenBSD (question 481) |
 | h | No exit node in use and no kill switch (question 405): the device says it, and the review warns |
-| i | The release: the tarballs, the SBOMs; `release sign` refuses a release without them |
-| j | Level B: a server node in a NixOS VM, an OpenBSD VM as a gateway of a site with the pf rules of a hook, and a device that reaches the site; then the same with FreeBSD. The documentation (`doc/installation.md`, `doc/admin/`), with the pf example of level B |
+| i | The server node (question 480): `magrathea service -server`, the users and folders, `magrathea install -server`; the protection `file` of the wrapping key and its warning in the review |
+| j | The release: the tarballs, the SBOMs; `release sign` refuses a release without them |
+| k | Level B, the device: a server node in a NixOS VM, an OpenBSD VM as a gateway of a site with the pf rules of a hook, and a device that reaches the site |
+| l | Level B, the server node: a cluster of two NixOS nodes and one OpenBSD node (Raft, the signer, a change set, the loss of a NixOS node); a network with one OpenBSD node and a NixOS device. Then both parts of level B with FreeBSD. The documentation (`doc/installation.md`, `doc/admin/`), with the pf example of level B |
 
 ## 7. The tests (ADR-0087)
 
@@ -147,11 +182,14 @@ network). There is no level C: the target has no desktop.
 - A desktop: the tray (D-Bus also operates on the BSDs), the guided onboarding in the web GUI for a person.
 - A firewall mode `managed` with pf: a later decision (question 442 is the rule for the first release).
 - A plugin for OPNsense or pfSense.
-- A server node (question 480).
+- `pledge` and `unveil` for the server, the signer and Nebula.
 - The ports and the package repositories.
 
 ## 9. Related
 
-- Plan 51 (macOS), plan 52 (Windows), plan 54 (the firewall mode, the hooks), plan 09 (the formats), plan 39 (no
-  attacker changes; §4 runs Nebula as root, as on macOS).
+- Plan 51 (macOS), plan 52 (Windows), plan 54 (the firewall mode, the hooks), plan 09 (the formats), plans 26 and 27
+  (server nodes), plan 39 (§4 runs Nebula as root, as on macOS; a server node with the wrapping key in a file is
+  weaker against A6, a thief of the disk of a node: the review shows it, and step i adds a row of residual risk to
+  plan 39 as for the plain device keys of Alpine).
+- ADR-0049 (the signer and the wrapping key).
 - ADR-0030 (superseded by ADR-0086), ADR-0080 (macOS), ADR-0082 (the Windows VMs), ADR-0087 (the BSD VMs).

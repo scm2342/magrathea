@@ -2063,9 +2063,8 @@ add_text(s, MARGIN, BODY_TOP, Inches(5.9), Inches(5.3), [
 ], size=15)
 add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.3), [
     "!All other questions are decided",
-    "478 of 482 questions on main: the decisions are in the plans and in ADR-0001 to ADR-0087.",
-    "Open: 478, the attacker A11 (a Kubernetes cluster) in the standard of the security round; "
-    "480 to 482, OpenBSD and FreeBSD (plan 57): a server node, pledge and unveil, DNS with unbound.",
+    "481 of 482 questions on main: the decisions are in the plans and in ADR-0001 to ADR-0087.",
+    "Open: 478, the attacker A11 (a Kubernetes cluster) in the standard of the security round.",
     "!Ideas",
     "48 ideas in ideas/ for a later time (ADR-0031); they do not change a decision.",
     "!Next",
