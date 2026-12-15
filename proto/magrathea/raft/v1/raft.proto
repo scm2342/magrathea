@@ -1764,6 +1764,10 @@ message ReportNodeVersion {
   // The state of the guard of the signer of the node (S-08, release 0.24; the gate check/fixes-0.24): empty when it
   // can issue, else the reason of its refusals.
   string signer_state = 6;
+  // How the signer of the node keeps the wrapping key of its keys (plan 57 step i; the gate check/key-protection):
+  // credential (a systemd credential), file (a file of the signer user: OpenBSD and FreeBSD), none (plain key files)
+  // or empty (not known).
+  string key_protection = 7;
 }
 
 // A new credential key (plans/07): after a credential node was removed or lost the setting. A credential node

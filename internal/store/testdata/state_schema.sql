@@ -828,7 +828,7 @@ CREATE TABLE node_versions (
 			binary_version TEXT NOT NULL,
 			features       TEXT NOT NULL, -- sorted, one feature on each line
 			reported_index INTEGER NOT NULL
-		, signer_state TEXT NOT NULL DEFAULT '') STRICT;
+		, signer_state TEXT NOT NULL DEFAULT '', key_protection TEXT NOT NULL DEFAULT '') STRICT;
 
 -- table nodes
 CREATE TABLE nodes (

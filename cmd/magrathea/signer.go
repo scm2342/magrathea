@@ -58,7 +58,7 @@ func signerMain(fs *flag.FlagSet, x cmdIO) func() int {
 			}
 			return 0
 		}
-		files, err := signerFiles(filepath.Join(*dir, "keys"), *wrap)
+		files, protection, err := signerFiles(filepath.Join(*dir, "keys"), *wrap)
 		if err != nil {
 			fmt.Fprintf(x.stderr, "magrathea signer: %v\n", err)
 			return 1
@@ -106,6 +106,7 @@ func signerMain(fs *flag.FlagSet, x cmdIO) func() int {
 			fmt.Fprintf(x.stderr, "magrathea signer: %v\n", err)
 			return 1
 		}
+		keys.Protection = protection
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
 		if err := signer.Serve(ctx, *socket, keys, filepath.Join(*dir, "issued.log"), nil); err != nil {
@@ -152,26 +153,28 @@ func chownTree(dir, name string) error {
 }
 
 // signerFiles returns the key files: encrypted with the wrapping key (the file, or the systemd credential), else
-// plain.
-func signerFiles(keysDir, wrapFile string) (signer.Files, error) {
+// plain; and the protection of the wrapping key (plan 57 step i).
+func signerFiles(keysDir, wrapFile string) (signer.Files, string, error) {
 	if err := os.MkdirAll(keysDir, 0o700); err != nil {
-		return nil, err
+		return nil, "", err
 	}
+	protection := signer.ProtectionFile
 	if wrapFile == "" {
 		if d := os.Getenv("CREDENTIALS_DIRECTORY"); d != "" {
-			wrapFile = filepath.Join(d, "wrapping-key")
+			wrapFile, protection = filepath.Join(d, "wrapping-key"), signer.ProtectionCredential
 		}
 	}
 	if wrapFile == "" {
 		// Under systemd (a unit), the credential must be there: never plain key files by mistake.
 		if os.Getenv("INVOCATION_ID") != "" {
-			return nil, errors.New("no wrapping key: the unit has no credential wrapping-key (LoadCredentialEncrypted)")
+			return nil, "", errors.New("no wrapping key: the unit has no credential wrapping-key (LoadCredentialEncrypted)")
 		}
-		return signer.Plain(keysDir), nil
+		return signer.Plain(keysDir), signer.ProtectionNone, nil
 	}
 	key, err := os.ReadFile(wrapFile)
 	if err != nil {
-		return nil, fmt.Errorf("the wrapping key: %w", err)
+		return nil, "", fmt.Errorf("the wrapping key: %w", err)
 	}
-	return keystore.New(keysDir, key)
+	files, err := keystore.New(keysDir, key)
+	return files, protection, err
 }

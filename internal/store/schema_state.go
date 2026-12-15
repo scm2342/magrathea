@@ -1426,6 +1426,10 @@ var stateMigrations = []Migration{
 	{Version: 75, Name: "kubernetes token iat", Up: execAll(
 		`ALTER TABLE k8s_proxies ADD COLUMN token_iat_ms INTEGER NOT NULL DEFAULT 0`,
 	)},
+	// Plan 57 step i: how the signer of each node keeps the wrapping key of its keys (the gate check/key-protection).
+	{Version: 76, Name: "node key protection", Up: execAll(
+		`ALTER TABLE node_versions ADD COLUMN key_protection TEXT NOT NULL DEFAULT ''`,
+	)},
 }
 
 // looserCheck replaces the text of a CHECK in the schema of a table with a less strict CHECK (writable_schema).

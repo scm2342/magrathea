@@ -5341,7 +5341,10 @@ type ServerNode struct {
 	Relay         bool        `protobuf:"varint,18,opt,name=relay,proto3" json:"relay,omitempty"` // a Nebula relay (ADR-0051)
 	// The state of the guard of the signer (S-08, release 0.24): empty when it can issue, else the reason of its
 	// refusals.
-	SignerState   string `protobuf:"bytes,19,opt,name=signer_state,json=signerState,proto3" json:"signer_state,omitempty"`
+	SignerState string `protobuf:"bytes,19,opt,name=signer_state,json=signerState,proto3" json:"signer_state,omitempty"`
+	// How the signer of the node keeps the wrapping key of its keys (plan 57 step i): credential, file, none, or empty
+	// (not reported).
+	KeyProtection string `protobuf:"bytes,20,opt,name=key_protection,json=keyProtection,proto3" json:"key_protection,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -5505,6 +5508,13 @@ func (x *ServerNode) GetRelay() bool {
 func (x *ServerNode) GetSignerState() string {
 	if x != nil {
 		return x.SignerState
+	}
+	return ""
+}
+
+func (x *ServerNode) GetKeyProtection() string {
+	if x != nil {
+		return x.KeyProtection
 	}
 	return ""
 }
@@ -8139,7 +8149,7 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"\rinbound_rules\x18\x03 \x03(\tR\finboundRules\x12%\n" +
 	"\x0eoutbound_rules\x18\x04 \x03(\tR\routboundRules\x12?\n" +
 	"\fpolicy_lines\x18\x05 \x03(\v2\x1c.magrathea.api.v1.PolicyLineR\vpolicyLines\x12\x1a\n" +
-	"\brevision\x18\x06 \x01(\x04R\brevision\"\xe0\x04\n" +
+	"\brevision\x18\x06 \x01(\x04R\brevision\"\x87\x05\n" +
 	"\n" +
 	"ServerNode\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
@@ -8162,7 +8172,8 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"\x0ekeys_requested\x18\x10 \x01(\bR\rkeysRequested\x12>\n" +
 	"\rproposed_keys\x18\x11 \x01(\v2\x19.magrathea.sign.v1.SignedR\fproposedKeys\x12\x14\n" +
 	"\x05relay\x18\x12 \x01(\bR\x05relay\x12!\n" +
-	"\fsigner_state\x18\x13 \x01(\tR\vsignerState\"\x0f\n" +
+	"\fsigner_state\x18\x13 \x01(\tR\vsignerState\x12%\n" +
+	"\x0ekey_protection\x18\x14 \x01(\tR\rkeyProtection\"\x0f\n" +
 	"\rBackupRequest\"\x8b\x01\n" +
 	"\x0eBackupResponse\x12\x16\n" +
 	"\x06backup\x18\x01 \x01(\fR\x06backup\x12)\n" +

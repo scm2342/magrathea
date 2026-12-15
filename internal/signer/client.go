@@ -273,3 +273,13 @@ func (c *Client) GuardStatus(ctx context.Context) (string, error) {
 	}
 	return r.Msg.GetGuard(), nil
 }
+
+// KeyProtection returns how the signer keeps the wrapping key of its keys (plan 57 step i): ProtectionCredential,
+// ProtectionFile or ProtectionNone; empty: a signer of an older release.
+func (c *Client) KeyProtection(ctx context.Context) (string, error) {
+	r, err := c.c.Info(ctx, connect.NewRequest(&signerv1.InfoRequest{}))
+	if err != nil {
+		return "", err
+	}
+	return r.Msg.GetKeyProtection(), nil
+}

@@ -99,7 +99,7 @@ func (a *adminService) ListNodes(ctx context.Context, _ *connect.Request[apiv1.L
 		api[n.GetId()], cas[n.GetId()] = n.GetApiEndpoints(), n
 	}
 	rows, err := s.cfg.State.QueryContext(ctx, `SELECT n.id, n.name, n.role, n.ip4, coalesce(v.binary_version, ''), n.credentials = 1,
-			n.strict_outbound = 1, n.relay = 1, coalesce(v.signer_state, '')
+			n.strict_outbound = 1, n.relay = 1, coalesce(v.signer_state, ''), coalesce(v.key_protection, '')
 		FROM nodes n LEFT JOIN node_versions v ON v.node_id = n.id WHERE n.state = 'active' ORDER BY n.name`)
 	if err != nil {
 		return nil, err
@@ -108,7 +108,7 @@ func (a *adminService) ListNodes(ctx context.Context, _ *connect.Request[apiv1.L
 	for rows.Next() {
 		n := &apiv1.ServerNode{}
 		if err := rows.Scan(&n.Id, &n.Name, &n.Role, &n.Ip4, &n.Version, &n.Credentials, &n.StrictOutbound,
-			&n.Relay, &n.SignerState); err != nil {
+			&n.Relay, &n.SignerState, &n.KeyProtection); err != nil {
 			return nil, err
 		}
 		switch voter, ok := servers[n.GetId()]; {
@@ -262,6 +262,15 @@ func signerWarnings(nodes []*apiv1.ServerNode, voters int) []string {
 			out = append(out, fmt.Sprintf("the signer of %s refuses certificates: %s (refer to the repair of the "+
 				"signer in the documentation of the server nodes)", n.GetName(), n.GetSignerState()))
 		}
+		// Plan 57 step i: a wrapping key in a file (OpenBSD and FreeBSD), or plain key files.
+		switch n.GetKeyProtection() {
+		case "file":
+			out = append(out, fmt.Sprintf("the signer of %s keeps the wrapping key of its keys in a file (no TPM): root "+
+				"and a copy of the disk have the keys; encrypt the disk", n.GetName()))
+		case "none":
+			out = append(out, fmt.Sprintf("the signer of %s keeps its keys in plain files (no wrapping key): root and "+
+				"a copy of the disk have the keys", n.GetName()))
+		}
 	}
 	return out
 }
@@ -320,12 +329,12 @@ func (s *Server) ReportVersion(ctx context.Context, sharePub []byte) error {
 // reportVersion is one step of ReportVersion. done: the state has the report (nothing was sent).
 func (s *Server) reportVersion(ctx context.Context, sharePub []byte) (bool, error) {
 	features := fsm.Features()
-	var version, stored, storedSigner string
+	var version, stored, storedSigner, storedProtection string
 	var storedShare, storedNebula []byte
 	err := s.cfg.State.QueryRowContext(ctx, `SELECT coalesce(v.binary_version, ''), coalesce(v.features, ''),
-		n.credential_share_pubkey, n.nebula_pubkey, coalesce(v.signer_state, '') FROM nodes n
-		LEFT JOIN node_versions v ON v.node_id = n.id WHERE n.id = ?`,
-		s.cfg.NodeID).Scan(&version, &stored, &storedShare, &storedNebula, &storedSigner)
+		n.credential_share_pubkey, n.nebula_pubkey, coalesce(v.signer_state, ''), coalesce(v.key_protection, '')
+		FROM nodes n LEFT JOIN node_versions v ON v.node_id = n.id WHERE n.id = ?`,
+		s.cfg.NodeID).Scan(&version, &stored, &storedShare, &storedNebula, &storedSigner, &storedProtection)
 	// S-08: the state of the guard of the signer (after the gate of release 0.24).
 	signerState := ""
 	if s.cfg.SignerState != nil {
@@ -339,13 +348,25 @@ func (s *Server) reportVersion(ctx context.Context, sharePub []byte) (bool, erro
 	if on, ferr := fsm.FeatureOn(ctx, s.cfg.State, fsm.FeatureFixes024); ferr != nil || !on {
 		storedSigner, signerState = "", ""
 	}
+	// Plan 57 step i: the protection of the wrapping key of the signer (after the gate check/key-protection). An
+	// error of the signer leaves it as it is.
+	protection := storedProtection
+	if s.cfg.KeyProtection != nil {
+		if p, perr := s.cfg.KeyProtection(ctx); perr == nil {
+			protection = p
+		}
+	}
+	if on, ferr := fsm.FeatureOn(ctx, s.cfg.State, fsm.FeatureKeyProtection); ferr != nil || !on {
+		storedProtection, protection = "", ""
+	}
 	// The Nebula key goes into the state after the gate (ADR-0052): until the state has it, the report comes again.
 	nebulaDone := len(s.cfg.NebulaPub) == 0 || bytes.Equal(storedNebula, s.cfg.NebulaPub)
 	if on, ferr := fsm.FeatureOn(ctx, s.cfg.State, "check/entitlements"); ferr != nil || !on {
 		nebulaDone = true
 	}
 	if err == nil && version == Version && stored == strings.Join(features, "\n") &&
-		(sharePub == nil || bytes.Equal(storedShare, sharePub)) && nebulaDone && storedSigner == signerState {
+		(sharePub == nil || bytes.Equal(storedShare, sharePub)) && nebulaDone && storedSigner == signerState &&
+		storedProtection == protection {
 		return true, nil
 	}
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
@@ -353,7 +374,8 @@ func (s *Server) reportVersion(ctx context.Context, sharePub []byte) (bool, erro
 	}
 	entry, err := nodeCommand(s.signer, s.cfg.NodeID, raftv1.CommandType_COMMAND_TYPE_REPORT_NODE_VERSION,
 		&raftv1.ReportNodeVersion{NodeId: s.cfg.NodeID, BinaryVersion: Version, Features: features,
-			CredentialSharePubkey: sharePub, NebulaPubkey: s.cfg.NebulaPub, SignerState: signerState})
+			CredentialSharePubkey: sharePub, NebulaPubkey: s.cfg.NebulaPub, SignerState: signerState,
+			KeyProtection: protection})
 	if err != nil {
 		return false, err
 	}

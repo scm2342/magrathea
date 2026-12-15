@@ -52,6 +52,8 @@ message InfoResponse {
   bytes vote_pubkey = 2; // empty: none
   // The state of the guard (S-08, ADR-0057): empty when the signer can issue, else the reason of its refusals.
   string guard = 3;
+  // How the signer keeps the wrapping key of its keys (plan 57 step i): credential, file or none.
+  string key_protection = 4;
 }
 
 message SignRequest {

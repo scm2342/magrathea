@@ -156,6 +156,11 @@ A desktop of OpenBSD or FreeBSD is not a target of this plan. The tray of D-Bus 
   This is weaker than a systemd credential sealed with a TPM: root and a copy of the disk have the key. The node
   reports the protection `file` of its wrapping key, and the review of the network warns for each server node with
   it (as the protection "none" of a device). The documentation says to encrypt the disk.
+  The details (step i): the signer gives its protection in `Info` (`credential` from `$CREDENTIALS_DIRECTORY`,
+  `file` from `-wrapping-key`, `none` for plain key files); the server node sends it in `ReportNodeVersion` (field
+  `key_protection`), and the state keeps it in `node_versions` after the gate `check/key-protection`. `ListNodes`
+  gives it for each node (also MCP) and warns for `file` and for `none` (a node without the signer process has plain
+  key files: also on Linux). The TUI has no list of the nodes and no warnings of the nodes (as before).
 - **The ports**: the API port and the Nebula port of a node are above 1024. The stub resolver of the node uses the
   port 15353 (as on a device, the flag `DNSPort` of the node), and the DNS keeper of §4.1 forwards the zone to it.
 - **The installation**: `magrathea install -server` makes the users, the folders and the rc.d service;

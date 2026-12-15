@@ -14124,7 +14124,11 @@ type ReportNodeVersion struct {
 	NebulaPubkey []byte `protobuf:"bytes,5,opt,name=nebula_pubkey,json=nebulaPubkey,proto3" json:"nebula_pubkey,omitempty"`
 	// The state of the guard of the signer of the node (S-08, release 0.24; the gate check/fixes-0.24): empty when it
 	// can issue, else the reason of its refusals.
-	SignerState   string `protobuf:"bytes,6,opt,name=signer_state,json=signerState,proto3" json:"signer_state,omitempty"`
+	SignerState string `protobuf:"bytes,6,opt,name=signer_state,json=signerState,proto3" json:"signer_state,omitempty"`
+	// How the signer of the node keeps the wrapping key of its keys (plan 57 step i; the gate check/key-protection):
+	// credential (a systemd credential), file (a file of the signer user: OpenBSD and FreeBSD), none (plain key files)
+	// or empty (not known).
+	KeyProtection string `protobuf:"bytes,7,opt,name=key_protection,json=keyProtection,proto3" json:"key_protection,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -14197,6 +14201,13 @@ func (x *ReportNodeVersion) GetNebulaPubkey() []byte {
 func (x *ReportNodeVersion) GetSignerState() string {
 	if x != nil {
 		return x.SignerState
+	}
+	return ""
+}
+
+func (x *ReportNodeVersion) GetKeyProtection() string {
+	if x != nil {
+		return x.KeyProtection
 	}
 	return ""
 }
@@ -16885,14 +16896,15 @@ const file_magrathea_raft_v1_raft_proto_rawDesc = "" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12+\n" +
 	"\x11credential_pubkey\x18\x02 \x01(\fR\x10credentialPubkey\x12\x1d\n" +
 	"\n" +
-	"sealed_key\x18\x03 \x01(\fR\tsealedKey\"\xef\x01\n" +
+	"sealed_key\x18\x03 \x01(\fR\tsealedKey\"\x96\x02\n" +
 	"\x11ReportNodeVersion\x12\x17\n" +
 	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12%\n" +
 	"\x0ebinary_version\x18\x02 \x01(\tR\rbinaryVersion\x12\x1a\n" +
 	"\bfeatures\x18\x03 \x03(\tR\bfeatures\x126\n" +
 	"\x17credential_share_pubkey\x18\x04 \x01(\fR\x15credentialSharePubkey\x12#\n" +
 	"\rnebula_pubkey\x18\x05 \x01(\fR\fnebulaPubkey\x12!\n" +
-	"\fsigner_state\x18\x06 \x01(\tR\vsignerState\"\xfa\x03\n" +
+	"\fsigner_state\x18\x06 \x01(\tR\vsignerState\x12%\n" +
+	"\x0ekey_protection\x18\a \x01(\tR\rkeyProtection\"\xfa\x03\n" +
 	"\x13RotateCredentialKey\x12\x1d\n" +
 	"\n" +
 	"old_pubkey\x18\x01 \x01(\fR\toldPubkey\x12\x1d\n" +

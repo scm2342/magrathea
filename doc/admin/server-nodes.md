@@ -268,6 +268,12 @@ certificates itself, and writes each certificate into its issue log (`/var/lib/m
 wrapping key in a systemd credential (`wrapping-key.cred`, sealed with the TPM when the host has one) encrypts its
 key files (`/var/lib/magrathea-signer/keys/`): a copy of the directory is of no use on a different host.
 
+Each node reports how its signer keeps the wrapping key: `credential` (a systemd credential), `file` (a file of the
+signer user, on OpenBSD and FreeBSD) or `none` (plain key files: a node without the signer process). When all server
+nodes have the feature `check/key-protection`, `admin node list` (and the web GUI and MCP, the field
+`key_protection`) shows a warning for each node with `file` or `none`: root and a copy of the disk have the keys.
+Encrypt the disk of such a node.
+
 At its start, when it has no keys yet, the signer moves the key files of the node into itself
 (`/var/lib/magrathea-server/keys/`: from `server init`, `server join` or an older installation). Key files that
 appear there later stay, and the signer logs a warning: the server process does not write them, so check the node.

@@ -443,6 +443,7 @@ func open(ctx context.Context, dir string, cfg NodeConfig, bootstrap bool, log *
 		OidcPublicOnly: nw != nil && nw.oidcPublicOnly,
 		BackupSpool:    nw.spool(),
 		SignerState:    signerState(rt.keys),
+		KeyProtection:  keyProtection(rt.keys),
 		Fresh:          func() time.Time { return time.UnixMilli(rt.freshAt.Load()) },
 		Recheck: func() bool {
 			if !rt.raft.CheckFresh() {
@@ -1515,6 +1516,15 @@ func signerState(k signer.Keys) func(context.Context) (string, error) {
 		return c.GuardStatus
 	}
 	return nil
+}
+
+// keyProtection is how the signer keeps the wrapping key (plan 57 step i): the answer of the signer process; the keys
+// in this process are plain files.
+func keyProtection(k signer.Keys) func(context.Context) (string, error) {
+	if c, ok := k.(*signer.Client); ok {
+		return c.KeyProtection
+	}
+	return func(context.Context) (string, error) { return signer.ProtectionNone, nil }
 }
 
 // spool is the spool folder of the backups (nil: none).

@@ -79,7 +79,7 @@ var otherFeatures = []string{featurePolicyNode, featureHostNames, featureDeviceP
 	FeatureCredentialKey, featureFixes0392, featureRejectProposal, featureConfigDocument, featureDebugGrant, featureFixes040, featureFixes041, featureFixes042, featureFixes043, featureFixes044, featureFixes045, featurePQBackup, featureFixes046,
 	FeatureConsentTypes, featurePrivacy1, featureExitNotice1, featureCarrierGrant, featureLockedGrant,
 	featureRoleAttestation, featureAccessReview, featureBreakGlassReason, featureApprovalAttestation,
-	featureBackupKey, featureK8sDevice, featureDocK8s}
+	featureBackupKey, featureK8sDevice, featureDocK8s, featureKeyProtection}
 
 const (
 	// featureUserDisconnect: the key connection.user_disconnect of the settings (release 0.33, ADR-0066, P-11).
@@ -271,6 +271,15 @@ const featurePQBackup = FeaturePQBackup
 
 // FeaturePQBackup is the gate of the post-quantum backup recipients (the server uses it too).
 const FeaturePQBackup = "check/pq-backup"
+
+// featureKeyProtection (plan 57 step i): the version report of a node carries how its signer keeps the wrapping key
+// (credential, file or none), and the state keeps it for the list of the nodes. A node of an older release does not
+// keep it.
+const featureKeyProtection = FeatureKeyProtection
+
+// FeatureKeyProtection is the gate of the protection of the wrapping key in the version report (the server uses it
+// too).
+const FeatureKeyProtection = "check/key-protection"
 
 // featureRejectProposal (release 0.40): the author can withdraw the own proposal (a rejection that replaces the own
 // approval), and a proposal in conflict (its base revision is old) can be rejected. A node of an older release refuses
@@ -594,6 +603,20 @@ func applyReportNodeVersion(ctx context.Context, a *apply) error {
 				WebhookObject{Type: "node", ID: p.GetNodeId(), Verified: true}); err != nil {
 				return err
 			}
+		}
+	}
+	// Plan 57 step i: the protection of the wrapping key of the signer of the node.
+	if on, err := gateOpen(ctx, a, featureKeyProtection); err != nil {
+		return err
+	} else if on {
+		switch p.GetKeyProtection() {
+		case "", "credential", "file", "none":
+		default:
+			return reject("the key protection %q (credential, file or none)", p.GetKeyProtection())
+		}
+		if _, err := a.tx.ExecContext(ctx, `UPDATE node_versions SET key_protection = ? WHERE node_id = ?`,
+			p.GetKeyProtection(), p.GetNodeId()); err != nil {
+			return err
 		}
 	}
 	return recordEnabled(ctx, a)

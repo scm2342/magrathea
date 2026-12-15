@@ -30,6 +30,13 @@ import (
 // TLS identity.
 const KeyOverlap = 30 * 24 * time.Hour
 
+// The protections of the wrapping key (plan 57 step i).
+const (
+	ProtectionCredential = "credential" // a systemd credential (Linux; the TPM when the host has one)
+	ProtectionFile       = "file"       // a file of the signer user (OpenBSD and FreeBSD): root and the disk have it
+	ProtectionNone       = "none"       // no wrapping key: plain key files (a lab, a node without the signer process)
+)
+
 // Files are the key files of a node: plain files (Plain) or encrypted files (keystore.Store, ADR-0049).
 type Files interface {
 	Read(name string) ([]byte, error)
@@ -84,6 +91,9 @@ const (
 // Local has the keys of a node in its Files: the signer process, or the server node without one.
 type Local struct {
 	f Files
+	// Protection is how the wrapping key of the key files is kept (ProtectionCredential, ProtectionFile or
+	// ProtectionNone; plan 57 step i): the signer reports it to the server node. Set it before Serve.
+	Protection string
 
 	mu        sync.Mutex
 	node      ed25519.PrivateKey

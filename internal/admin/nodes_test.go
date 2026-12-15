@@ -327,8 +327,9 @@ func TestVoterRecommendation(t *testing.T) {
 	setupLogin(t, alice, "alice")
 	_, _ = startNode(t, first, "n2", "nonvoter", nil)
 	nodes, err := alice.Nodes(ctx)
-	if err != nil || nodes.GetVoterManagement() != "manual" || nodes.GetVoterTarget() != 3 || len(nodes.GetWarnings()) != 2 ||
-		nodes.GetWarnings()[1] != server.OneVoterWarning { // S-18: one voter
+	// S-18: one voter; plan 57 step i: the node of the test keeps its keys in plain files (no signer process).
+	if err != nil || nodes.GetVoterManagement() != "manual" || nodes.GetVoterTarget() != 3 || len(nodes.GetWarnings()) != 3 ||
+		nodes.GetWarnings()[1] != server.OneVoterWarning || !strings.Contains(nodes.GetWarnings()[2], "plain files") {
 		t.Fatalf("manual: %v %v", nodes, err)
 	}
 	// The certificates of the real issue (owner device, node) are not anomalies (question 99).

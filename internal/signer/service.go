@@ -71,7 +71,7 @@ func Serve(ctx context.Context, path string, l *Local, logFile string, ready fun
 func invalid(err error) error { return connect.NewError(connect.CodeInvalidArgument, err) }
 
 func (s *service) Info(context.Context, *connect.Request[signerv1.InfoRequest]) (*connect.Response[signerv1.InfoResponse], error) {
-	r := &signerv1.InfoResponse{NodePubkey: s.l.NodePublic(), VotePubkey: s.l.VotePublic()}
+	r := &signerv1.InfoResponse{NodePubkey: s.l.NodePublic(), VotePubkey: s.l.VotePublic(), KeyProtection: s.l.Protection}
 	if s.guard != nil {
 		r.Guard = s.guard.status()
 	}

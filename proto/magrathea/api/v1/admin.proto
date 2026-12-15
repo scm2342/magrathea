@@ -669,6 +669,9 @@ message ServerNode {
   // The state of the guard of the signer (S-08, release 0.24): empty when it can issue, else the reason of its
   // refusals.
   string signer_state = 19;
+  // How the signer of the node keeps the wrapping key of its keys (plan 57 step i): credential, file, none, or empty
+  // (not reported).
+  string key_protection = 20;
 }
 
 message BackupRequest {}

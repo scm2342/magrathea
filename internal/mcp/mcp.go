@@ -996,6 +996,8 @@ type ServerNode struct {
 	APIEndpoints []string `json:"api_endpoints,omitempty"`
 	Relay        bool     `json:"relay,omitempty"`
 	SignerState  string   `json:"signer_state,omitempty"`
+	// How the signer keeps the wrapping key of the keys (plan 57 step i): credential, file or none.
+	KeyProtection string `json:"key_protection,omitempty"`
 	// The CA of the node: the end of the current one and of the next one, and whether a rotation waits for the
 	// approval of the root (`magrathea admin node ca approve`).
 	CAValidUntil     string `json:"ca_valid_until,omitempty"`
@@ -1067,7 +1069,7 @@ func (t *tools) serverNodes(ctx context.Context, _ none) (ServerNodes, error) {
 		out.Nodes = append(out.Nodes, ServerNode{Name: n.GetName(), Role: n.GetRole(), Raft: n.GetRaft(),
 			Leader: n.GetLeader(), Version: n.GetVersion(), Credentials: n.GetCredentials(), Groups: nonNil(n.GetGroups()),
 			StrictOutbound: n.GetStrictOutbound(), ID: n.GetId(), IPv4: n.GetIp4(), APIEndpoints: n.GetApiEndpoints(),
-			Relay: n.GetRelay(), SignerState: n.GetSignerState(), CAValidUntil: timeText(n.GetCaNotAfterMs()),
+			Relay: n.GetRelay(), SignerState: n.GetSignerState(), KeyProtection: n.GetKeyProtection(), CAValidUntil: timeText(n.GetCaNotAfterMs()),
 			NextCAValidUntil: timeText(n.GetNextCaNotAfterMs()), CAProposed: len(n.GetProposedCa()) > 0,
 			KeysSince: timeText(n.GetKeysSinceMs()), KeysRequested: n.GetKeysRequested(),
 			KeysProposed: n.GetProposedKeys() != nil})
