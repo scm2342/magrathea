@@ -1,7 +1,7 @@
 # Monitoring
 
-This page is for admins and the role `monitor`. It tells about the metrics, the health, the logs and the telemetry
-of the server nodes and the agents.
+This page is for admins and the role `monitor`: the metrics, the health, the logs and the telemetry of the server
+nodes and the agents.
 
 ## Endpoints on each host
 
@@ -11,30 +11,30 @@ of the server nodes and the agents.
 | agent `/metrics` | `127.0.0.1:9465` | certificate expiry, renewals, rollbacks, configuration version |
 | `/healthz`, `/readyz` | on both, and on the API port of the node | liveness and readiness |
 
-The metrics of the node can require a bearer token (`magrathea server run -metrics-token-file <file>`). The logs
-are JSON on stderr (journald); use `-log-format text` and `-log-level debug` for more detail.
+To require a bearer token for the metrics of the node: `magrathea server run -metrics-token-file <file>`. The logs
+are JSON on stderr (journald). For more detail, use `-log-format text` and `-log-level debug`.
 
 ## Limits of the API
 
-The API port of a server node has limits against an overload. `magrathea_rate_limited_total`
-counts the refused requests by the limit (for example `login`, `enroll`, `renew`, `manifests`):
+The API port of a server node has limits against an overload. `magrathea_rate_limited_total` counts the refused
+requests by the limit (for example `login`, `enroll`, `renew`, `manifests`):
 
-- At most 256 open connections of one source address: a connection over the limit closes at once. At most 16 TLS
-  handshakes in progress of one source address and 1024 of all sources: a further connection waits up to 10 seconds
-  for a free slot, then it closes. Many devices behind one NAT share one address: the Android app, for example,
-  reaches the nodes on their public endpoints.
+- At most 256 open connections of one source address; a connection over the limit closes immediately. At most 16 TLS
+  handshakes in progress of one source address and 1024 of all sources; a further connection waits up to 10 seconds
+  for a free slot, then closes. Many devices behind one NAT share one address (for example, the Android app reaches
+  the nodes on their public endpoints).
 - At most 2 parallel long-polls of one device; a third one ends the oldest.
 - The manifest chain (open, without a signature): 60 requests of one address at once, then one each second.
 - Logins: increasing delays for each user and each source address after 3 failures; no lockout.
-- Change sets and approvals: 120 of one user at once, then one each second (the limit `change`). A script that
-  makes many changes waits for the time of the answer (`Retry-After`).
+- Change sets and approvals: 120 of one user at once, then one each second (the limit `change`). A script that makes
+  many changes waits for the time in the answer (`Retry-After`).
 
 ## The telemetry of all server nodes
 
 `magrathea monitor` shows the telemetry of all server nodes on your device, through your session (the roles
 `owner`, `admin`, `viewer`, or `monitor` for telemetry only). Each node writes the first call of a session to the
 audit log. From the state, the role `monitor` reads only the IDs and the names of the server nodes (a server node
-older than release 0.43 refuses it).
+older than release 0.43 refuses this).
 
 ```sh
 magrathea monitor logs -level warn -follow     # the recent logs of all nodes (their memory, 5000 lines each)
@@ -43,16 +43,18 @@ magrathea monitor traces -operation raft       # the recent sampled spans (10 % 
 magrathea monitor serve                        # Prometheus: http://127.0.0.1:9466/metrics (label node), /sd
 ```
 
-In the web GUI, the page **Monitor** (group Advanced, for the same roles) shows the same data: the table of the
-server nodes as `monitor top` ("Live view" updates the page every 5 seconds), and the newest 1000 logs or traces of
-one node or all nodes, with the lowest level and the component of the logs, or the start of the operation of the
-traces. In the live view, the logs and the traces update too (as `-follow`). A read without `-follow` takes at most
-20000 records of each node; when a node sends more, the frontend stops its stream and shows "the node sent too many
-records".
+The web GUI page **Monitor** (group Advanced, for the same roles) shows the same data:
 
-`serve` listens only on a loopback address and needs the bearer token in `~/.config/magrathea/monitor.token`
-(it makes the file with mode 0600). With Nix, a local Prometheus and Grafana with the alert rules and the dashboard
-of Magrathea (`contrib/monitoring/`) use it. Each alert has the annotation `runbook_url` with its section in
+- the table of the server nodes, as `monitor top`. "Live view" updates the page every 5 seconds;
+- the newest 1000 logs or traces of one node or all nodes, filtered by the lowest level and the component (logs) or
+  the start of the operation (traces). In the live view, the logs and the traces also update (as `-follow`).
+
+A read without `-follow` takes at most 20000 records of each node. When a node sends more, the frontend stops its
+stream and shows "the node sent too many records".
+
+`serve` listens only on a loopback address and needs the bearer token in `~/.config/magrathea/monitor.token` (it makes
+the file with mode 0600). With Nix, a local Prometheus and Grafana use it, with the alert rules and the dashboard of
+Magrathea (`contrib/monitoring/`). Each alert has the annotation `runbook_url` with its section in
 [Runbooks](runbooks.md):
 
 ```sh
@@ -62,28 +64,32 @@ nix run "git+https://<repository URL>#monitoring-stack"   # Prometheus :9090, Gr
 
 ## OpenTelemetry
 
-To send the logs and traces of all server nodes to an OpenTelemetry collector (OTLP/HTTP; a change set with
-the risk high, because the data goes out of the cluster): `magrathea admin node settings -otlp
-https://otel.example.org:4318` (`-otlp off` stops it). The MCP server has the read tools `get_metrics`,
-`tail_logs` and `get_traces`.
+To send the logs and traces of all server nodes to an OpenTelemetry collector (OTLP/HTTP):
+`magrathea admin node settings -otlp https://otel.example.org:4318`. This is a change set with the risk high, because
+the data goes out of the cluster. `-otlp off` stops it. The MCP server has the read tools `get_metrics`, `tail_logs`
+and `get_traces`.
 
 ## Export of the audit log
 
-Each server node exports its own audit events (refer to [changes](changes.md#audit-log)) after they are in the hash
-chain, with their number and hash, so that the receiver can check the chain too. Audit events from a network older than
-release 0.14 have no number: they do not go out. Each target has a cursor on the node: an event that the target did not
-take goes again (at least once; syslog over TCP has no acknowledgment, so a lost connection can lose the last events).
+Each server node exports its own audit events ([changes](changes.md#audit-log)) after they are in the hash chain,
+with their number and hash, so that the receiver can also check the chain. Audit events from a network older than
+release 0.14 have no number and are not exported. Each target has a cursor on the node: the node sends an event again
+until the target takes it (at least once). Syslog over TCP has no acknowledgment, so a lost connection can lose the
+last events.
 
 - **OTLP**: when the network has an OTLP endpoint (`-otlp` above), the audit events also go there, as log records
   of the scope `magrathea.audit` with the attributes `audit.id`, `audit.seq`, `audit.node`, `audit.actor`,
   `audit.action`, `audit.target`, `audit.prev_hash` and `audit.hash`. The body is the details (JSON).
 - **Syslog** (RFC 5424): a flag of each node, `magrathea server run -audit-syslog <target>` (NixOS:
-  `services.magrathea.server.auditSyslog`). The targets: `tls://host:port` (RFC 5425; the system CAs, or
-  `?ca=/path/ca.pem`), and only to the loopback `tcp://127.0.0.1:514` (octet counting) or `udp://127.0.0.1:514`;
-  or `unix:///dev/log`. A plain target to another host is refused: the audit log does not go unencrypted over a
-  network. The facility is 13 (log audit); the severity is alert for `alert.*`, warning for `*.failed`, else
-  notice. The structured data `audit@32473` has `id`, `seq`, `node`, `actor`, `target`, `prev` and `hash` (32473
-  is the example enterprise number of RFC 5612: Magrathea has no number of its own).
+  `services.magrathea.server.auditSyslog`). The targets:
+  - `tls://host:port` (RFC 5425; the system CAs, or `?ca=/path/ca.pem`);
+  - only to the loopback: `tcp://127.0.0.1:514` (octet counting) or `udp://127.0.0.1:514`;
+  - `unix:///dev/log`.
+
+  The node refuses a plain target on a different host: the audit log does not go unencrypted over a network. The
+  facility is 13 (log audit). The severity is alert for `alert.*`, warning for `*.failed`, else notice. The
+  structured data `audit@32473` has `id`, `seq`, `node`, `actor`, `target`, `prev` and `hash`. (32473 is the example
+  enterprise number of RFC 5612: Magrathea has no number of its own.)
 
 The metric `magrathea_audit_exported_total{sink, result}` counts the exported events (`ok`) and the failed sends
 (`error`).

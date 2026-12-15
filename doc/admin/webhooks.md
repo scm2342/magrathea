@@ -1,13 +1,13 @@
 # Webhooks
 
-The server nodes can send events of the network to a receiver of yours, for example a chat or a small script: a
-device that waits for an approval, a change set that waits for a second admin, an access request, the SCIM brake, and
-security alerts. This is an addition to the metrics ([Monitoring](monitoring.md)); it needs no Prometheus.
+The server nodes can send events of the network to your receiver, for example a chat or a small script: a device
+that waits for an approval, a change set that waits for a second admin, an access request, the SCIM brake, and
+security alerts. Webhooks add to the metrics ([Monitoring](monitoring.md)) and need no Prometheus.
 
 ## Set the webhook
 
-An owner sets one webhook for the network. It is a change set of the risk class high: the receiver gets the IDs and
-the names of the objects of the events.
+An owner sets one webhook for the network. This is a change set of the risk class high, because the receiver gets
+the IDs and the names of the objects of the events.
 
 ```sh
 (umask 077; head -c 32 /dev/urandom | base64 > webhook.secret)   # the secret of the HMAC (at least 16 bytes)
@@ -24,27 +24,29 @@ magrathea admin webhook show
 magrathea admin webhook remove
 ```
 
-The key of the HMAC is the content of the secret file without its line ends at the end, as it is (the example: the
-base64 text, not the decoded bytes); `-secret-file -` reads it from stdin. Give the receiver the same text.
+The HMAC key is the content of the secret file as it is, without the line ends at its end (in the example: the
+base64 text, not the decoded bytes). `-secret-file -` reads it from stdin. Give the receiver the same text.
 
-The frontend encrypts the secret and the full URL to the credential key of the network: only the credential nodes can
-read them ([Server nodes](server-nodes.md)). The state, the change sets, the backups and `webhook show` have only the
-origin of the URL (`https://host[:port]`), because the path of a chat webhook is its credential. The web GUI has the
-same functions (Advanced: Webhook). `magrathea admin webhook show` never shows the secret. A new credential key (a
-credential node was removed) seals the secret and the URL to the new key too, as the client secrets of the IdPs and the
-refresh tokens. Only when a value does not open at that time, the webhook is removed: the log of the node says it, and
-you set the webhook again. A secret that does not open in the sender is logged and counted
-(`magrathea_webhook_deliveries_total{result="secret"}`).
+The frontend encrypts the secret and the full URL to the credential key of the network, so only the credential nodes
+can read them ([Credential nodes](server-nodes.md#credential-nodes)). The state, the change sets, the backups and
+`webhook show` have only the origin of the URL (`https://host[:port]`), because the path of a chat webhook is its
+credential. `magrathea admin webhook show` never shows the secret. The web GUI has the same functions (Advanced:
+Webhook).
+
+After a new credential key (a credential node was removed), the secret and the URL are sealed to the new key too, as
+the client secrets of the IdPs and the refresh tokens. When a value does not open at that time, the webhook is
+removed: the log of the node tells it, and you set the webhook again. When a secret does not open in the sender, the
+sender logs it and counts it (`magrathea_webhook_deliveries_total{result="secret"}`).
 
 ## The receiver
 
-- The URL is `https://`: the nodes check the certificate of the receiver with the certificates of the web PKI of the
-  host (no own pin). They do not follow a redirect and do not use a proxy.
+- The URL is `https://`. The nodes check the certificate of the receiver with the web PKI certificates of the host
+  (no own pin). They do not follow a redirect and do not use a proxy.
 - The nodes refuse a receiver address that is loopback, link-local (for example the metadata service of a cloud,
   169.254.169.254), unspecified or multicast, or an address of the node itself. They check it at each connection,
-  after DNS. Private addresses (10.0.0.0/8, 192.168.0.0/16, fd00::/8, …) are permitted.
-- The receiver must answer with a status 2xx in 10 seconds. The nodes read at most 4 KiB of the answer and do not show
-  it.
+  after DNS resolution. Private addresses (10.0.0.0/8, 192.168.0.0/16, fd00::/8, …) are permitted.
+- The receiver must answer with a status 2xx within 10 seconds. The nodes read at most 4 KiB of the answer and do
+  not show it.
 
 ## The events
 
@@ -73,12 +75,12 @@ you set the webhook again. A secret that does not open in the sender is logged a
 | `alert.config_rollback` | a device reports a rollback of its configuration | the node that got the report, and the device |
 
 The alerts of one node (`alert.log_diverged`, `alert.old_voter`, `alert.config_rollback`) go into the state through
-the cluster; a node without quorum can not send them. Each node sends an alert of one kind and object at most once an
-hour. The [Runbooks](runbooks.md) have the steps for each alert (the table "The alerts").
+the cluster, so a node without quorum can not send them. Each node sends an alert of one kind and object at most once
+an hour. The [Runbooks](runbooks.md) have the steps for each alert (the table "The alerts").
 
 ## The body
 
-Each post is a JSON object. The events of one kind that wait at the same time are one post with their count:
+Each post is a JSON object. The events of one kind that wait at the same time go in one post with their count:
 
 ```json
 {
@@ -99,11 +101,11 @@ Each post is a JSON object. The events of one kind that wait at the same time ar
 ```
 
 - `events` has the IDs of all events of the post. The nodes send each event at least once: after a change of the
-  sender, a post can come again. Use the IDs to remove the duplicates.
+  sender, a post can come again. Use the IDs to remove duplicates.
 - `text` is one line for a chat: fixed words, the count and the network name (only letters, digits and `._-`). It has
   no name of a requester and no link. The names are only in `objects`; `verified: false` marks a name that a person
   chose without a check. Do not show such a name as a link or with markup.
-- The header `Magrathea-Signature` has `sha256=` and the HMAC-SHA-256 of the body with the secret (hex); the header
+- The header `Magrathea-Signature` has `sha256=` and the HMAC-SHA-256 of the body with the secret (hex). The header
   `Magrathea-Event` has the kind. Check the HMAC before you use the body, for example in Python:
 
 ```python
@@ -115,14 +117,14 @@ def valid(secret: bytes, body: bytes, header: str) -> bool:
 
 ## The sender and the retries
 
-One credential node at a time sends (a lease of 5 minutes in the state; the next credential node takes it when the
-lease ends). A post that fails is sent again with a backoff (10 seconds, then longer, at most 10 minutes). After 1
-hour without a delivery, its events are `failed`: a log entry, and the metric
-`magrathea_webhook_deliveries_total{result="failed"}`. The state keeps the delivered and the failed events one day,
-and waiting events (no credential node sends) one week.
+One credential node at a time sends: it holds a lease of 5 minutes in the state, and the next credential node takes
+the lease when it ends. The sender sends a failed post again with a backoff (10 seconds, then longer, at most 10
+minutes). After 1 hour without a delivery, its events are `failed`: a log entry, and the metric
+`magrathea_webhook_deliveries_total{result="failed"}`. The state keeps the delivered and the failed events for one
+day, and waiting events (no credential node sends) for one week.
 
 ## What it does not protect
 
 The receiver and the network between it and the nodes see the metadata of the events. A compromised credential node
-can send false events or read the secret: the secret only lets the receiver check the sender; it is not a control of
-Magrathea. Tested in the VM test `webhook`, and in the unit tests of the state machine and of the sender.
+can send false events or read the secret. The secret only lets the receiver check the sender; it is not a control of
+Magrathea. The VM test `webhook` and the unit tests of the state machine and of the sender test the webhooks.

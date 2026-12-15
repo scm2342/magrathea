@@ -1,15 +1,14 @@
 # Guide for admins
 
-This guide is for the people who operate a Magrathea network: the users with the role `owner` or `admin`, and for
-some tasks `approver`, `viewer` or `monitor` (refer to [Concepts](../concepts.md#users-and-governance)). Each admin
-command needs a session: `magrathea login` (refer to [Your account](../user/account.md)).
+This guide is for the operators of a Magrathea network: the users with the role `owner` or `admin`, and for some
+tasks `approver`, `viewer` or `monitor` (refer to [Concepts](../concepts.md#users-and-governance)). Each admin command
+needs a session: `magrathea login` (refer to [Your account](../user/account.md)).
 
-You can do most tasks in three frontends: the command line (`magrathea admin …`, `magrathea change …`), the TUI
-(`magrathea tui`) and the web GUI (`magrathea gui`). Refer to [Frontends](../frontends.md). Each change shows a
-review first, in each frontend.
+Most tasks are possible in three frontends: the command line (`magrathea admin …`, `magrathea change …`), the TUI
+(`magrathea tui`) and the web GUI (`magrathea gui`); refer to [Frontends](../frontends.md). Each frontend shows a
+review before each change.
 
-In the commands, a flag with a duration (for example `-valid`, `-grace` or `-since`) accepts hours and minutes
-(`24h`, `90m`) or days (`30d`).
+A duration flag (for example `-valid`, `-grace` or `-since`) accepts hours and minutes (`24h`, `90m`) or days (`30d`).
 
 ## Pages
 
@@ -26,8 +25,8 @@ In the commands, a flag with a duration (for example `-valid`, `-grace` or `-sin
 - [Client settings](client-settings.md): settings in layers, override rules, the posture report.
 - [Unmanaged devices](unmanaged-clients.md): devices with a plain Nebula, for example Mobile Nebula.
 - [Monitoring](monitoring.md): metrics, health, logs, `magrathea monitor`, OpenTelemetry.
-- [Webhooks](webhooks.md): the events of the network (approvals that wait, alerts) to a receiver of yours, for
-  example a chat.
+- [Webhooks](webhooks.md): the events of the network (approvals that wait, alerts) to your receiver, for example a
+  chat.
 - [AI tools (MCP)](mcp.md): an AI tool reads the network and proposes changes; you approve them.
 - [Documents](consent.md): terms of use and announcements that the users accept; the gate of a required document.
 - [The debug mode](debug.md): a debugger reads the state and the logs of a device, with the consent of its user.
@@ -40,10 +39,10 @@ In the commands, a flag with a duration (for example `-valid`, `-grace` or `-sin
 | Task | Command |
 |------|---------|
 | Make a group, set the groups of a device | `magrathea admin group create web`, `magrathea admin device groups web1 web` |
-| Put users into a group: each device of the user gets the group (the complete list of users) | `magrathea admin group members admins alice bob`, `magrathea admin group list` |
-| Give a server node groups: they go into its certificate (the complete list) | `magrathea admin node groups n1 services`, `magrathea admin node list` |
-| Add a user and invite the user | `magrathea admin user create -login bob [-roles admin]`, then `magrathea admin token create -user bob -out bob.mgjoin`: Bob joins with it and runs `magrathea credential setup` |
-| Show the users, change roles, disable a user (this suspends the devices of the user; the enable makes them active again) | `magrathea admin user list`, `magrathea admin user roles bob approver viewer`, `magrathea admin user disable bob` |
+| Put users into a group (the complete list); each device of a member gets the group | `magrathea admin group members admins alice bob`, `magrathea admin group list` |
+| Set the groups of a server node (the complete list); they go into its certificate | `magrathea admin node groups n1 services`, `magrathea admin node list` |
+| Add and invite a user | `magrathea admin user create -login bob [-roles admin]`, then `magrathea admin token create -user bob -out bob.mgjoin`; Bob joins with it and runs `magrathea credential setup` |
+| Show the users, change roles, disable a user (this suspends the devices of the user; `enable` makes them active again) | `magrathea admin user list`, `magrathea admin user roles bob approver viewer`, `magrathea admin user disable bob` |
 | Token for another device of a user | `magrathea admin token create -user alice` |
 | Show the devices (pending and quarantined first, with the verification code; the server nodes last) | `magrathea admin device list` |
 | Suspend, activate or revoke a device | `magrathea admin device suspend\|activate\|revoke <name>` |
@@ -55,8 +54,8 @@ In the commands, a flag with a duration (for example `-valid`, `-grace` or `-sin
 | Client settings: set them for the network, a profile, a group or a device | `magrathea admin setting set -group remote dns.mode full`, `magrathea admin setting list -device laptop` |
 | A device with a plain Nebula, for example Mobile Nebula | `magrathea admin unmanaged gate 90d`, `magrathea admin unmanaged add -name simon -user alice -pubkey device.pub -out simon`, `magrathea admin unmanaged renew -out simon simon` |
 | Change sets that wait for a second admin (four-eyes) | `magrathea change list -proposed`, `magrathea change show <ID>`, `magrathea change approve <ID>` or `magrathea change reject <ID>` |
-| A proposal in conflict (another change came first): propose it again at the current revision, review and approve it | `magrathea change rebase <ID>`, then `magrathea change approve <new ID>` (the old one is withdrawn); or remove it: `magrathea change reject <ID>` |
-| Break-glass: approve a high or critical change alone, as an owner, when no second admin is available (all admins see an alert) | `magrathea change approve -root-key /media/usb/magrathea-root.key <ID>` (or `-root-detached`) |
+| A proposal in conflict (another change came first): propose it again at the current revision, then review and approve it | `magrathea change rebase <ID>`, then `magrathea change approve <new ID>` (the old one is withdrawn); or remove it: `magrathea change reject <ID>` |
+| Break-glass: an owner approves a high or critical change alone when no second admin is available (all admins see an alert) | `magrathea change approve -root-key /media/usb/magrathea-root.key <ID>` (or `-root-detached`) |
 | Make the approvals of a risk class stronger (more approvers, a passkey; [Changes](changes.md#approval-requirements)); a weaker setting waits (default 72 hours) | `magrathea admin approvals set high -approvers 2`, `magrathea admin approvals show`, `magrathea admin approvals cancel` |
 | Show the revisions, roll one back | `magrathea change list`, `magrathea change show <n>`, `magrathea change rollback <n>` |
 | Show the audit log, set its retention | `magrathea admin audit list -since 24h`, `magrathea admin audit retention 730` |

@@ -2,41 +2,40 @@
 
 Each section is for one incident: the signs, the steps, and the check at the end. The commands need a login with
 the role owner or admin (`magrathea login`), unless the section says otherwise. A change of the risk class high or
-critical needs a step-up, and with two owners also the approval of the second one (refer to
+critical needs a step-up, and with two owners also the approval of the second owner (refer to
 [Change sets](changes.md)). Each alert of `contrib/monitoring/prometheus/alerts.yml` has the annotation
 `runbook_url` with its section (refer to [the alerts](#the-alerts)).
 
-Write down what you do and when (the audit log has the changes: `magrathea admin audit list -since 24h`).
+Write down what you do and when. The audit log has the changes: `magrathea admin audit list -since 24h`.
 
 ## A lost or stolen device
 
 Signs: a user reports it.
 
 1. Revoke the device: `magrathea admin device revoke <name>`. Its certificates go onto the blocklist, the other
-   hosts close its tunnels, and the nodes refuse its signed requests. Without quorum:
-   `magrathea admin device revoke -local <name>` (refer to [Server nodes](server-nodes.md#without-quorum)), and
-   the same revocation in the cluster when quorum is back.
+   hosts close its tunnels, and the nodes refuse its signed requests. Without quorum, run
+   `magrathea admin device revoke -local <name>` (refer to [Server nodes](server-nodes.md#without-quorum)). When
+   quorum is back, do the same revocation in the cluster.
 2. When the user had a passkey on the device, the user removes it on another device: `magrathea gui`, page
    **Account** (refer to [Your account](../user/account.md#passkeys)).
 3. When the device had a session of a user with a role, the user changes the password and the TOTP secret on
    another device (`magrathea credential password`, `magrathea credential totp`, `magrathea credential recovery`).
-4. A new device for the user: `magrathea admin token create -replace <name>` keeps the name, the owner, the
-   groups and the address of the old device (refer to [Devices](devices.md#join-tokens)).
+4. Give the user a new device: `magrathea admin token create -replace <name>` keeps the name, the owner, the groups
+   and the address of the old device (refer to [Devices](devices.md#join-tokens)).
 
-Check: `magrathea admin device list -state revoked` shows the device. A device that nobody revoked loses its access
-by the idle limit (refer to [Devices](devices.md#the-idle-limit-and-the-confirmation-limit)), but do not
-wait for it.
+Check: `magrathea admin device list -state revoked` shows the device. A device without a revocation loses its access
+at the idle limit (refer to [Devices](devices.md#the-idle-limit-and-the-confirmation-limit)), but do not wait for it.
 
 ## A compromised device
 
 Signs: malware on a device, a report of a scanner, changes that its user did not make.
 
 1. Revoke the device as in [A lost or stolen device](#a-lost-or-stolen-device).
-2. When its user has a role: `magrathea admin user disable <login>` until the user has a clean device, then
+2. When its user has a role, run `magrathea admin user disable <login>`. When the user has a clean device, run
    `magrathea admin user enable <login>`. The user changes the password, the TOTP secret and the recovery codes on
    the clean device.
 3. Examine the changes of the user: `magrathea admin audit list -since 72h` and `magrathea change list`. Roll back
-   a change that the user did not make (refer to [Change sets](changes.md)).
+   each change that the user did not make (refer to [Change sets](changes.md)).
 
 Check: the audit log has no new change of the user after the disable.
 
@@ -45,20 +44,22 @@ Check: the audit log has no new change of the user after the disable.
 Signs: an alert `MagratheaIssueAnomaly` or `MagratheaSecurityAlert`, a "Certificate anomaly" in
 `magrathea admin node list`, a report of the host.
 
-One node can not issue certificates alone (the entitlements), and the devices apply a configuration only with the
-agreement of a second node. Still remove it fast:
+One node can not issue certificates alone (the entitlements), and the devices apply a configuration only when a
+second node agrees. Still, remove the node fast:
 
 1. Stop the services of the node on its host, or isolate the host.
-2. When it is the only credential node (`magrathea admin node list`), give the role to a clean node first:
-   `magrathea admin node credentials <clean node> on` (the removal of the last credential node is refused).
+2. When it is the only credential node (`magrathea admin node list`), first give the role to a clean node:
+   `magrathea admin node credentials <clean node> on`. The removal of the last credential node is refused.
 3. Remove the node: `magrathea admin node remove [-root-key <file> | -root-detached] <name>` (critical; with an
-   offline root, the root signs). The removal of a credential node makes a new credential key: a credential node
-   seals the credentials, the client secrets of the IdPs, the refresh tokens and the webhook to it.
-4. When it was a credential node, it could read each secret that is sealed to the credential key. Change them: ask the
-   users to change their passwords and TOTP secrets (`magrathea credential password`, `magrathea credential totp`);
-   make new client secrets at the IdP and set them (`magrathea admin idp put …`); make a new SCIM token
-   (`magrathea admin idp scim-token <idp>`); set the webhook with a new secret (`magrathea admin webhook set …`); the
-   OIDC users log in again when the IdP ends their refresh tokens (end them at the IdP).
+   offline root, the root signs). The removal of a credential node makes a new credential key. A credential node
+   seals the credentials, the client secrets of the IdPs, the refresh tokens and the webhook to this key.
+4. A removed credential node could read each secret that is sealed to the credential key. Change them:
+   - Ask the users to change their passwords and TOTP secrets (`magrathea credential password`,
+     `magrathea credential totp`).
+   - Make new client secrets at the IdP and set them (`magrathea admin idp put …`).
+   - Make a new SCIM token (`magrathea admin idp scim-token <idp>`).
+   - Set the webhook with a new secret (`magrathea admin webhook set …`).
+   - End the refresh tokens at the IdP; the OIDC users then log in again.
 5. Examine the issue logs: `magrathea admin node list` (the anomalies) and the certificates of the node (refer to
    [Certificate checks](server-nodes.md#certificate-checks)).
 6. Install the host again from a clean image and add it as a new node (refer to
@@ -70,23 +71,23 @@ Check: `magrathea admin node list` has no anomaly and no line of the removed nod
 
 Signs: the alert `MagratheaNoQuorum`; changes fail ("no leader").
 
-The devices keep their tunnels, and the nodes renew from their copy of the state for `max_replica_staleness`
-(refer to [Without quorum](server-nodes.md#without-quorum)).
+The devices keep their tunnels. The nodes renew from their copy of the state for `max_replica_staleness` (refer to
+[Without quorum](server-nodes.md#without-quorum)).
 
 1. Start the voters that are down. Most outages end here.
-2. When voters are destroyed and can not come back: follow [Recovery](server-nodes.md#recovery) (`magrathea server
+2. When voters are destroyed and can not come back, follow [Recovery](server-nodes.md#recovery) (`magrathea server
    recover` on the node with the newest data; with an offline root, the root signs).
 3. Run `magrathea server rejoin` on each old voter that comes back (refer to [An old voter](#an-old-voter)).
 
-Check: `magrathea admin node list` shows a leader, and a change (for example `magrathea admin group create test`,
-then remove it) passes.
+Check: `magrathea admin node list` shows a leader, and a change passes (for example `magrathea admin group create
+test`, then remove the group).
 
 ## An old voter
 
 Signs: a node does not start; its log has "an old voter"; the file `stale-voter` is in its data directory.
 
-The node saw a newer manifest that makes it a non-voter or removes it, after a recovery. Do not delete
-the file to start it: it can make a second cluster.
+After a recovery, the node saw a newer manifest that makes it a non-voter or removes it. Do not delete the file to
+start the node: this can make a second cluster.
 
 1. On the node: `sudo -u magrathea magrathea server rejoin https://<a node of the recovered cluster>:4242`.
 2. Start it again: `sudo systemctl reset-failed magrathea-server`, then
@@ -100,11 +101,11 @@ Check: the node is a non-voter in `magrathea admin node list` and has the newest
 - **The key file or its passphrase is lost, and a copy exists:** use the copy, and check it with
   `magrathea root pub -root-key <copy>` (the same `MGK1:…`). Make a second copy again.
 - **The key can be stolen, and you still have it:** make a new key with `magrathea root init` on an offline
-  machine, and set it while the old one still exists: `magrathea admin root set -new-root-pub MGK1:… -root-detached`
+  machine. Set it while the old key still exists: `magrathea admin root set -new-root-pub MGK1:… -root-detached`
   (critical; both roots sign).
-- **The key is lost, and no copy exists:** the network can not get a new root, can not add server nodes after a
-  recovery, and a backup can not be restored. The network continues while it has its quorum; after a loss of the
-  quorum, `magrathea server recover` also needs the root, and only a new network is left (refer to
+- **The key is lost, and no copy exists:** the network can not get a new root and can not add server nodes after a
+  recovery. A backup can not be restored. The network continues while it has its quorum. After a loss of the quorum,
+  `magrathea server recover` also needs the root, and only a new network is possible (refer to
   [Server nodes](server-nodes.md#recovery)).
 
 Check: `magrathea admin node list` says `offline root: true`, and `magrathea root pub -root-key <your key>` gives the
@@ -115,11 +116,12 @@ Check: `magrathea admin node list` says `offline root: true`, and `magrathea roo
 Signs: a user can not log in.
 
 1. With a recovery code: `magrathea login -recovery`, then a new TOTP secret (`magrathea credential totp`) and new
-   recovery codes (`magrathea credential recovery`). A lost passkey: remove it on the page **Account** of the web GUI.
+   recovery codes (`magrathea credential recovery`). For a lost passkey: remove it on the page **Account** of the
+   web GUI.
 2. With an account of the IdP (OIDC): log in with the IdP, then set new credentials.
-3. Without any of them, the user can not log in again. Magrathea has no reset of the credentials of a user by an
-   admin. An owner can remove the user (`magrathea admin user remove <login>`: its devices and open tokens are
-   revoked) and make it again with a new token.
+3. Without a recovery code or an IdP account, the user can not log in again. An admin can not reset the credentials
+   of a user. An owner can remove the user (`magrathea admin user remove <login>`: this revokes the devices and open
+   tokens of the user) and make the user again with a new token.
 
 Check: the user logs in, and `magrathea login` asks for the new TOTP code.
 
@@ -127,7 +129,7 @@ Check: the user logs in, and `magrathea login` asks for the new TOTP code.
 
 Signs: the alerts `MagratheaCAExpiresSoon`, `MagratheaCARotationWaiting`, `MagratheaCAExpiresVerySoon`.
 
-A node rotates its CA six months before the end; with an offline root, the root must sign the new CA.
+A node rotates its CA six months before the end. With an offline root, the root must sign the new CA.
 
 1. Sign the waiting CA: `magrathea admin node rotate-ca [-root-key <file> | -root-detached] <name>` (high).
 2. When the rotation did not start, read
@@ -139,13 +141,12 @@ Check: the alert ends; `magrathea admin node list` shows the new CA and its end.
 
 Signs: the alerts `MagratheaRenewalFailures`, `MagratheaFleetValidityLow`, `MagratheaReplicaStale`.
 
-1. Look at the quorum (`magrathea admin node list`): without it, follow
+1. Look at the quorum (`magrathea admin node list`). Without it, follow
    [The loss of the quorum](#the-loss-of-the-quorum).
-2. A node with a stale state stops its renewals at `max_replica_staleness`: make its connection to the other nodes
-   work again. Change the limit only for a planned outage: `magrathea admin node settings -max-staleness 48h`
-   (high).
-3. Look at the time of the nodes (a wrong clock refuses certificates) and at the free space of the disk
-   (refer to [A full disk](#a-full-disk)).
+2. A node with a stale state stops its renewals at `max_replica_staleness`. Repair its connection to the other nodes.
+   Change the limit only for a planned outage: `magrathea admin node settings -max-staleness 48h` (high).
+3. Look at the time of the nodes (a wrong clock refuses certificates) and at the free disk space (refer to
+   [A full disk](#a-full-disk)).
 
 Check: the alert ends, and `magrathea admin device list` shows the devices as connected.
 
@@ -154,12 +155,12 @@ Check: the alert ends, and `magrathea admin device list` shows the devices as co
 Signs: the discovery by domain, the OIDC login through the edge, access requests and SCIM fail; the node logs
 "edge: …".
 
-The devices and the server nodes do not need the edge: the tunnels, the renewals and the logins on a device with
+The devices and the server nodes do not need the edge. The tunnels, the renewals and the logins on a device with
 password and TOTP continue.
 
-1. Look at the edge: the pods or the unit `magrathea-edge`, its TLS certificate, its configuration
-   (refer to [The edge](edge.md)).
-2. `magrathea admin edge list` shows the attachment (the public URL, the relay URL, the pin); the log of a credential
+1. Look at the edge: the pods or the unit `magrathea-edge`, its TLS certificate, its configuration (refer to
+   [The edge](edge.md)).
+2. `magrathea admin edge list` shows the attachment (the public URL, the relay URL, the pin). The log of a credential
    node shows its polls ("edge: …").
 
 Check: `curl -s https://<edge>/.well-known/magrathea` lists the network.
@@ -169,14 +170,14 @@ Check: `curl -s https://<edge>/.well-known/magrathea` lists the network.
 Signs: OIDC logins and enrollments fail; users of the IdP report it.
 
 Devices that joined continue. A user of the IdP stays in the network for the soft lapse (refer to
-[Users](users.md#identity-providers-oidc)); local users log in with password and TOTP. With
+[Users](users.md#identity-providers-oidc)). Local users log in with password and TOTP. With
 `oidc.local_credentials refused` (the default of a new network), a user of the IdP has no other login: only a local
 user (without an IdP account) can do admin work during the outage. Keep a local owner; the review warns when a change
 leaves none.
 
-1. Look at the IdP and its keys (the issuer URL in `magrathea admin idp show <name>`).
+1. Look at the IdP and its keys (the issuer URL is in `magrathea admin idp show <name>`).
 2. When the outage is long, a local admin can make join tokens for urgent devices (`magrathea admin token create`).
-   Without a local admin, the way in is the offline root key (refer to
+   Without a local admin, use the offline root key (refer to
    [The offline root key](server-nodes.md#the-offline-root-key-on-your-own-machine)).
 
 Check: an OIDC login passes.
@@ -185,9 +186,9 @@ Check: an OIDC login passes.
 
 Signs: a node or a device logs write errors; a node stops; the alert `MagratheaNodeDown`.
 
-1. Free space on the host (old logs, other programs). Do not delete files in the data directory of Magrathea
+1. Free space on the host (old logs, other programs). Do not delete files in the data directories of Magrathea
    (`/var/lib/magrathea-server`, `/var/lib/magrathea-signer`, `/var/lib/magrathea`).
-2. Restart the services of the node, or of the device (`systemctl restart magrathea-server` or
+2. Restart the services of the node or of the device (`systemctl restart magrathea-server` or
    `magrathea-agent`).
 
 Check: `magrathea admin node list` shows the node, and its revision is the same as on the other nodes.
@@ -199,12 +200,12 @@ event `consent.restricted` of the leader; the metric `magrathea_consent_restrict
 
 1. `magrathea admin consent list`: which required document waits, and how many users are restricted.
 2. `magrathea admin consent show <doc> -missing`: the users and their state.
-3. The users accept (`magrathea consent accept <doc>`, the page "Documents", the app); the restriction ends at once.
-4. If the document was required by mistake: `magrathea admin document require <doc> off` (high); the restriction of
-   all devices that wait for no other document ends in the same change set.
+3. The users accept (`magrathea consent accept <doc>`, the page "Documents", the app). The restriction ends at once.
+4. When the document was required by mistake: `magrathea admin document require <doc> off` (high). The same change
+   set ends the restriction of all devices that wait for no other document.
 
-Without a quorum, a restricted device stays restricted, and no acceptance can be recorded: first the quorum (refer
-to "The loss of the quorum").
+Without a quorum, a restricted device stays restricted, and no acceptance can be recorded. First repair the quorum
+(refer to [The loss of the quorum](#the-loss-of-the-quorum)).
 
 ## A backup is too old
 
@@ -212,16 +213,16 @@ Signs: the alert `MagratheaBackupTooOld`; the webhook events `backup.failed` and
 backup show` shows "the last upload failed" with a reason.
 
 1. `magrathea admin backup show`: the reason of the last upload of the target.
-2. The reason:
+2. Do the step for the reason:
    - `connect`, `tls`, `server`: the target does not answer, or its certificate is not valid. Repair the target, or
-     its CA certificate (`magrathea admin backup target set … -ca-file`).
+     set its CA certificate (`magrathea admin backup target set … -ca-file`).
    - `auth`: the credentials are wrong or expired. Set a new secret (`magrathea admin backup target set <name> …
-     -secret-file <file>`): a new secret at the same location does not wait.
+     -secret-file <file>`). A new secret at the same location does not wait.
    - `credentials`: the leader has no credential key, or the secret was cleared (after a restore or a rotation). Set
      the secret again, or make the credential nodes the voters (refer to [Server nodes](server-nodes.md)).
    - `refused`: the target refused the file, or the leader has no spool folder (`-backup-spool`).
    - `size`: the target refused the size (the largest file is 1 GiB).
-   - `attestations`: the voters did not attest the newest checkpoint (examine the nodes: `magrathea admin node list`).
+   - `attestations`: the voters did not attest the newest checkpoint. Examine the nodes (`magrathea admin node list`).
 3. `magrathea admin backup run` (an owner with a step-up) makes a backup at once.
 
 Check: `magrathea admin backup show` shows a new good backup of the target.
@@ -234,8 +235,8 @@ admin backup show`, the TUI (tab Features) and the dashboard of the web GUI.
 1. `magrathea admin backup show`: the location of the change, the end of the waiting time and the change set.
 2. `magrathea change show <change set>`: the authors and the approvers.
 3. When you do not know the change: `magrathea admin backup target cancel <name>` (or `recipients`). Each owner can do
-   it alone. Then examine the accounts of the authors: two owners approved the change (refer to "A compromised
-   device").
+   it alone. Two owners approved the change, so examine the accounts of the authors (refer to
+   [A compromised device](#a-compromised-device)).
 
 ## A lowering of the approval requirements waits
 
@@ -246,32 +247,32 @@ admin approvals show` and the review of the change set.
    waiting time and the change set.
 2. `magrathea change show <change set>`: the authors and the approvers.
 3. When you do not know the change, or do not agree: `magrathea admin approvals cancel`. Each owner and each admin can
-   do it alone. Then examine the accounts of the authors (refer to "A compromised device").
+   do it alone. Then examine the accounts of the authors (refer to [A compromised device](#a-compromised-device)).
 
 ## A fast change in a managed scope
 
-Signs: an incident needs a change of an object type that is managed by a file (for example the policy), and the CI
-is slow or down.
+Signs: an incident needs a change of an object type that a file manages (for example the policy), and the CI is
+slow or down.
 
-1. Revoke the devices or users first: a revocation is an event and stays possible at each time.
-2. Without `-only`: change the file on your machine and run `magrathea config propose -approve <file>` (a second
-   owner or admin approves a high change).
-3. Else: the change in a frontend waits as a proposal; approve it with break-glass (`magrathea change approve
-   -root-key <file> <ID>`), or remove the scope with `magrathea config unmanage <type>` (critical). Put the change
-   into the repository afterwards, so that the next document does not undo it.
+1. Revoke the devices or users first. A revocation is an event and is always possible.
+2. Without `-only`: change the file on your machine and run `magrathea config propose -approve <file>`. A second
+   owner or admin approves a high change.
+3. With `-only`: the change in a frontend waits as a proposal. Approve it with break-glass (`magrathea change approve
+   -root-key <file> <ID>`), or remove the scope with `magrathea config unmanage <type>` (critical). Then put the
+   change into the repository, so that the next document does not undo it.
 
 ## A stolen proposer token
 
-Signs: proposals with an origin that nobody knows (`config: …`), from a proposer; a leak of the CI or of its secrets.
+Signs: proposals from a proposer with an unknown origin (`config: …`); a leak of the CI or of its secrets.
 
 1. `magrathea admin proposer revoke <name>`: the proposer is refused at once, and its open proposals end.
-2. Reject each proposal of the proposer that is still open (`magrathea change list -proposed`, `magrathea change
+2. Reject each open proposal of the proposer (`magrathea change list -proposed`, `magrathea change
    reject <ID>`).
-3. `magrathea config status`: check the drift of the types of the proposer; the token could read their export
-   (the policy, the groups, the logins of the members, the DNS names).
+3. `magrathea config status`: check the drift of the types of the proposer. The token could read their export (the
+   policy, the groups, the logins of the members, the DNS names).
 4. Make a new proposer (`admin proposer create`) and give its token to the CI.
 5. When a managed scope has the old proposer (`-only`; `magrathea config status` warns), only break-glass changes
-   the type: replace the proposer in the scope with `magrathea config manage -only <new proposer> <type>`
+   the type. Replace the proposer in the scope with `magrathea config manage -only <new proposer> <type>`
    (critical), or remove the scope with `magrathea config unmanage <type>`.
 
 ## A backup is missing on the target
@@ -282,19 +283,19 @@ webhook event `alert.backup_missing`; `magrathea admin backup show` shows "the c
 
 1. On the target, look for the object of the newest good backup. A deletion on S3 with versioning leaves an older
    version.
-2. When the object is missing: a node or a person deleted it, or the leader recorded an upload that it did not make.
-   Examine the leader of that time (the record names the node) and the access log of the target (refer to "A
-   compromised server node").
+2. When the object is missing, a node or a person deleted it, or the leader recorded an upload that it did not make.
+   Examine the leader of that time (the record names the node) and the access log of the target (refer to
+   [A compromised server node](#a-compromised-server-node)).
 3. `magrathea admin backup run` makes a new backup.
 
 ## A device revoked by mistake
 
 A revocation is final: the device can not be activated again (`device activate` is for a suspended device).
 
-1. Make a token that replaces it: `magrathea admin token create -replace <name>` (it keeps the name, the owner, the
-   groups and the address).
-2. On the device, delete the old state: `magrathea forget -network <network>` (the node answers that
-   the device was revoked before, and the agent deletes its state).
+1. Make a token that replaces the device: `magrathea admin token create -replace <name>` (it keeps the name, the
+   owner, the groups and the address).
+2. On the device, delete the old state: `magrathea forget -network <network>`. The node answers that the device was
+   revoked, and the agent deletes its state.
 3. The user joins the device again with the token (refer to [Join a device](../user/join.md)).
 
 Check: `magrathea admin device list` shows the device as active.
@@ -314,16 +315,15 @@ Check: the alert ends, and the revision of the node is the same as on the other 
 Signs: the webhook events `alert.log_diverged`, `alert.signer_refused` or `alert.config_rollback` (refer to
 [Webhooks](webhooks.md)); the log of the node.
 
-- `alert.log_diverged`: a node refused a log that replaces entries that it applied. The node asks the other
-  nodes for a newer manifest; when the manifest makes it an old voter, follow [An old voter](#an-old-voter). Else a
-  node sends a log of another cluster: find the node that is the leader for the others (`magrathea admin node list`
-  on each node) and follow [A compromised server node](#a-compromised-server-node).
-- `alert.signer_refused`: the signer of a node refuses to sign; `magrathea admin node list` shows the reason.
-  Restart the signer with the new release, or examine the node as in
-  [A compromised server node](#a-compromised-server-node).
+- `alert.log_diverged`: a node refused a log that replaces entries that it applied. The node asks the other nodes for
+  a newer manifest. When the manifest makes it an old voter, follow [An old voter](#an-old-voter). Else a node sends a
+  log of another cluster: find the node that is the leader for the others (`magrathea admin node list` on each node)
+  and follow [A compromised server node](#a-compromised-server-node).
+- `alert.signer_refused`: the signer of a node refuses to sign; `magrathea admin node list` shows the reason. Restart
+  the signer with the new release, or examine the node as in [A compromised server node](#a-compromised-server-node).
 - `alert.config_rollback`: a device did not reach the server nodes with a new configuration and went back to the old
-  one. Many devices at once: the configuration is wrong (`magrathea admin rollout status`, the policy); one device:
-  its network or a compromised device ([A compromised device](#a-compromised-device)).
+  one. Many devices at once: the configuration is wrong (`magrathea admin rollout status`, the policy). One device:
+  its network, or a compromised device ([A compromised device](#a-compromised-device)).
 
 ## The alerts
 

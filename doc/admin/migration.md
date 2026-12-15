@@ -1,43 +1,43 @@
 # From a plain Nebula network to Magrathea
 
 This page is for a network that you made by hand with Nebula (`nebula-cert`, a `config.yml` on each host, for
-example with NixOS) and that you want to operate with Magrathea. The steps below use the functions of Magrathea for
-it; the parts that no test covers are marked "not tested".
+example with NixOS) and that you want to operate with Magrathea. The parts that no test covers are marked "not
+tested".
 
 ## Plan the change
 
-Magrathea makes its own CA and its own certificates: the hosts join again, and they get new certificates. Select
-one of two ways:
+Magrathea makes its own CA and its own certificates: the hosts join again and get new certificates. Select one of
+two ways:
 
-- **A new address range, in parallel** (recommended): make the Magrathea network with another range (for example
-  `-cidr4 10.88.0.0/16` when the old one is `10.87.0.0/16`) and another port. Each host runs both networks for some
-  time; you move the services one after the other, and stop the old network last. Two Nebula processes on one host
-  need different interface names and ports (Magrathea uses `mg0`, and its own port).
+- **A new address range, in parallel** (recommended): make the Magrathea network with a different range (for example
+  `-cidr4 10.88.0.0/16` when the old one is `10.87.0.0/16`) and a different port. Each host runs both networks for
+  some time. Move the services one after the other, and stop the old network last. Two Nebula processes on one host
+  need different interface names and ports (Magrathea uses `mg0` and its own port).
 - **The same addresses, host by host**: make the Magrathea network with the old range, and give each host its old
-  address (`token create -ip4`, refer to [Devices](devices.md#join-tokens)). On one host, stop the old Nebula
-  before it joins. The services keep their addresses, but the old and the new network are not connected: move the
-  hosts of a service together. Not tested as a whole (the VM test `token-address` tests a `/24` and a host at
-  `.254`). An address in the IP pool lease of a server node (the highest addresses) waits some seconds for the
-  release by that node (refer to [Devices](devices.md#join-tokens)).
+  address (`token create -ip4`, [Devices](devices.md#join-tokens)). On each host, stop the old Nebula before the host
+  joins. The services keep their addresses, but the old and the new network are not connected: move the hosts of a
+  service together. Not tested as a whole (the VM test `token-address` tests a `/24` and a host at `.254`). An
+  address in the IP pool lease of a server node (the highest addresses) waits some seconds until that node releases
+  it ([Devices](devices.md#join-tokens)).
 
-Write down for each host: its overlay address, its groups (`nebula-cert print`), its firewall rules, its unsafe
-routes, whether it is a lighthouse, a relay, a gateway or an exit node, and whether it listens on a fixed port
-behind a port forward.
+For each host, write down: its overlay address, its groups (`nebula-cert print`), its firewall rules, its unsafe
+routes, whether it is a lighthouse, a relay, a gateway or an exit node, and whether it listens on a fixed port behind
+a port forward.
 
 ## The server nodes
 
-Your lighthouses become server nodes: they are lighthouses, the CA and the API of the network. Start with one
-(refer to [Server nodes](server-nodes.md)) and add more later. Give a server node the public name or address of
-the old lighthouse (`-endpoint`). If you change it later: `magrathea admin node endpoints`; the old endpoints stay in
-the configuration of the hosts for some days (refer to [Server nodes](server-nodes.md#new-endpoints-of-a-node)).
+Your lighthouses become server nodes: the lighthouses, the CA and the API of the network. Start with one
+([Server nodes](server-nodes.md)) and add more later. Give a server node the public name or address of the old
+lighthouse (`-endpoint`). To change it later, use `magrathea admin node endpoints`
+([New endpoints of a node](server-nodes.md#new-endpoints-of-a-node)).
 
-Relays: in a plain network, a host with `relay.am_relay` forwards for others. In Magrathea, only server nodes that
-you select are relays: `magrathea admin node relay n1 on` (refer to
-[Server nodes](server-nodes.md#relays)). Devices behind a strict NAT (a phone behind a carrier NAT) need it.
+Relays: in a plain network, each host with `relay.am_relay` forwards for others. In Magrathea, only the server nodes
+that you select are relays: `magrathea admin node relay n1 on` ([Relays](server-nodes.md#relays)). Devices behind a
+strict NAT (a phone behind a carrier NAT) need a relay.
 
 ## The hosts
 
-For each host, make a join token and join it:
+For each host, make a join token and join the host:
 
 ```sh
 magrathea admin token create -profile servers -out db.mgjoin            # a server of a profile
@@ -46,24 +46,24 @@ magrathea admin token create -user alice -out laptop.mgjoin             # a devi
 ```
 
 - On NixOS, the join can be in the configuration: `services.magrathea.agent.joinFile` (for example a sops secret),
-  `joinName` and `networkFingerprint` (refer to [Installation](../installation.md#the-nixos-module)). On other
+  `joinName` and `networkFingerprint` ([Installation](../installation.md#the-nixos-module)). On other
   distributions: `sudo magrathea install -join-file db.mgjoin -fingerprint <hex>`.
-- A host behind a port forward of its router (it had `listen.port` and maybe `lighthouse.advertise_addrs`): the
-  client settings `listen.port` and `listen.advertise` (refer to [Client settings](client-settings.md)).
+- A host behind a port forward of its router (it had `listen.port` and maybe `lighthouse.advertise_addrs`): use the
+  client settings `listen.port` and `listen.advertise` ([Client settings](client-settings.md)).
 - A host that you install again later keeps its name, groups and address: `magrathea admin token create -replace
-  <host>` (refer to [Devices](devices.md#join-tokens)).
-- A device that can not run the agent (for example Mobile Nebula): an unmanaged device (refer to
-  [Unmanaged devices](unmanaged-clients.md)).
+  <host>` ([Devices](devices.md#join-tokens)).
+- A device that can not run the agent (for example Mobile Nebula): an unmanaged device
+  ([Unmanaged devices](unmanaged-clients.md)).
 
-Services that bind to the overlay address of the host: start them after `magrathea-nebula.service` (it tells
-systemd that it is ready after the interface is up), or set `net.ipv4.ip_nonlocal_bind = 1` (and
-`net.ipv6.ip_nonlocal_bind = 1`). Without it, a service that starts first can not bind the address.
+A service that binds to the overlay address of the host can not bind it when it starts first. Start it after
+`magrathea-nebula.service` (this unit tells systemd that it is ready after the interface is up), or set
+`net.ipv4.ip_nonlocal_bind = 1` (and `net.ipv6.ip_nonlocal_bind = 1`).
 
 ## The firewall becomes the policy
 
 In a plain network, each host has its own `firewall.inbound` and `firewall.outbound`. Magrathea has one policy for
-the network, and it compiles the firewall of each host (refer to [Policy](policy.md)). Translate each inbound rule
-into a policy line:
+the network and compiles the firewall of each host from it ([Policy](policy.md)). Translate each inbound rule into a
+policy line:
 
 | Nebula inbound rule on host `db` | Policy line |
 |----------------------------------|-------------|
@@ -72,38 +72,36 @@ into a policy line:
 | `port: any, proto: icmp, host: any` | `allow from any to device:db icmp` |
 
 - The groups of the hosts: make them (`magrathea admin group create web`) and give them to the devices or the
-  profiles; the groups of a user go to all devices of the user.
+  profiles. The groups of a user go to all devices of the user.
 - Outbound rules: by default, a host can open connections to each host, and the inbound rules of the destination
-  decide. A rule that only restricts the outbound traffic of a host has no line; the profile flag
-  `-strict-outbound` (refer to [Devices](devices.md#profiles)) and `magrathea admin node strict-outbound` limit the
-  outbound rules to the hosts that accept them.
+  decide. A rule that only restricts the outbound traffic of a host has no policy line. The profile flag
+  `-strict-outbound` ([Devices](devices.md#profiles)) and `magrathea admin node strict-outbound` limit the outbound
+  rules to the hosts that accept them.
 - `local_cidr` and `cidr` rules for routed networks: refer to the next section.
-- Check the result before you move a service: `magrathea admin policy set` shows the reachability change; an AI
-  tool can ask `explain_reachability` (refer to [AI tools](mcp.md)).
+- Check the result before you move a service: `magrathea admin policy set` shows the reachability change. An AI tool
+  can ask `explain_reachability` ([AI tools](mcp.md)).
 
 ## Routes, exit nodes and DNS
 
-- `tun.unsafe_routes` to a site network through a host: a route with that host as the gateway (refer to
-  [Routing](routing.md#subnet-gateways)): `magrathea admin route put -name office -cidr 192.168.2.0/24 -gateway gw1`
+- `tun.unsafe_routes` to a site network through a host: a route with that host as the gateway
+  ([Routing](routing.md#subnet-gateways)): `magrathea admin route put -name office -cidr 192.168.2.0/24 -gateway gw1`
   and a policy line `allow from group:office-users to route:office tcp/443`. A laptop that is sometimes in that
   network keeps its local route.
-- A full tunnel (`0.0.0.0/0` through a host): an exit node (refer to [Routing](routing.md#exit-nodes)): `magrathea
-  admin exit put`, `magrathea admin exit offer` and a policy line `allow from group:remote to exit:home any`. One
-  host can be a gateway and an exit node at the same time (VM test `gateway-exit`). With an exit node in use and
-  the setting `dns.servers`, the devices send all names to these servers (refer to
-  [Routing](routing.md#exit-nodes)).
-- The lighthouse DNS (`lighthouse.serve_dns`): the overlay DNS of Magrathea has a name for each host in the zone
-  of the network (refer to [Overlay DNS](dns.md)); add your own names with `magrathea admin dns record add`.
+- A full tunnel (`0.0.0.0/0` through a host): an exit node ([Routing](routing.md#exit-nodes)): `magrathea admin exit
+  put`, `magrathea admin exit offer` and a policy line `allow from group:remote to exit:home any`. One host can be a
+  gateway and an exit node at the same time (VM test `gateway-exit`). With an exit node in use and the setting
+  `dns.servers`, the devices send all names to these servers.
+- The lighthouse DNS (`lighthouse.serve_dns`): the overlay DNS of Magrathea has a name for each host in the zone of
+  the network ([Overlay DNS](dns.md)). Add your own names with `magrathea admin dns record add`.
 
 ## Monitoring
 
-To scrape a host over the overlay (for example Prometheus on a server of the network), allow the port in the
-policy (`allow from device:prometheus to group:servers tcp/9100`) and scrape the overlay address or the name in
-the zone. The metrics of the agent and the server node listen on `127.0.0.1` by default (refer to
-[Monitoring](monitoring.md)).
+To scrape a host over the overlay (for example with Prometheus on a server of the network), allow the port in the
+policy (`allow from device:prometheus to group:servers tcp/9100`), and scrape the overlay address or the name in the
+zone. The metrics of the agent and the server node listen on `127.0.0.1` by default ([Monitoring](monitoring.md)).
 
 ## Remove the old network
 
-When all services use the new network: stop the old Nebula on each host (`systemctl stop nebula` or remove the
-NixOS option), delete its `config.yml`, its certificates and its key, and keep the old CA key offline until you
-are sure, then destroy it. The old CA has no part in Magrathea. Not tested.
+When all services use the new network, stop the old Nebula on each host (`systemctl stop nebula`, or remove the NixOS
+option). Delete its `config.yml`, its certificates and its key. Keep the old CA key offline until you are sure, then
+destroy it. The old CA has no part in Magrathea. Not tested.
