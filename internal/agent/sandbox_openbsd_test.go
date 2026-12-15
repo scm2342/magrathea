@@ -5,14 +5,21 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
+
+	"github.com/miekg/dns"
+
+	"github.com/scm2342/magrathea/internal/zone"
 )
 
 // TestSandbox (plan 57 step g, question 481): after Sandbox, the agent of OpenBSD writes its state folder, serves its
 // socket, reaches the Nebula socket and the network, and reads the files of the system that it needs; a file outside
 // is not visible. The sandbox can not be undone: a child process of the test has it. A violation of pledge ends the
-// child (SIGABRT): the test fails then (a fork without the promise proc too, so the test does not try one).
+// child (SIGABRT): the test fails then (a fork without the promise proc too, so the test does not try one). The
+// stub resolver serves on IPv6 and IPv4 in the sandbox.
 func TestSandbox(t *testing.T) {
 	if os.Getenv("MAGRATHEA_SANDBOX_CHILD") == "1" {
 		sandboxChild()
@@ -106,6 +113,25 @@ func sandboxChild() {
 	if _, err := os.ReadDir(filepath.Join(base, "..")); err == nil {
 		fail("read the folder above", nil)
 	}
+	// The stub resolver on an IPv6 address (level B, plan 57 step k): the DNS library set IPV6_RECVPKTINFO on the
+	// socket, which pledge does not permit (the agent ended with SIGABRT on each device with IPv6 overlay addresses).
+	stub := zone.NewStub()
+	stub.Set(&zone.File{Mode: zone.ModeSplit, Zone: "home.internal", Addresses: []string{"::1"},
+		Records: []zone.Record{{Name: "n1.home.internal", Type: "AAAA", Value: "fd00::1"}}})
+	port := 25353
+	if err := stub.Sync([]string{"::1", "127.0.0.1"}, port); err != nil {
+		fail("the stub resolver", err)
+	}
+	for _, a := range []string{"[::1]", "127.0.0.1"} {
+		m := new(dns.Msg)
+		m.SetQuestion("n1.home.internal.", dns.TypeAAAA)
+		c := &dns.Client{Net: "udp", Timeout: 3 * time.Second}
+		r, _, err := c.Exchange(m, a+":"+strconv.Itoa(port))
+		if err != nil || len(r.Answer) != 1 {
+			fail("a query to the stub resolver on "+a, err)
+		}
+	}
+	stub.Close()
 	os.Stdout.WriteString("sandbox: all checks passed\n")
 	os.Exit(0)
 }

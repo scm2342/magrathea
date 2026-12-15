@@ -110,7 +110,10 @@ func (s *Stub) listenOn(addr string) ([]*dns.Server, error) {
 		pc.Close()
 		return nil, err
 	}
-	udp := &dns.Server{PacketConn: pc, Handler: s}
+	// boundConn hides the *net.UDPConn from the DNS library: else it sets IPV6_RECVPKTINFO and IP_PKTINFO for the
+	// destination of each packet. The socket has one address, so the replies have the right source without them, and
+	// pledge of the agent on OpenBSD does not permit IPV6_RECVPKTINFO (the agent ends with SIGABRT; plan 57 step k).
+	udp := &dns.Server{PacketConn: boundConn{pc}, Handler: s}
 	tcp := &dns.Server{Listener: l, Handler: s, ReadTimeout: 5 * time.Second, WriteTimeout: 5 * time.Second}
 	go func() { _ = udp.ActivateAndServe() }()
 	go func() { _ = tcp.ActivateAndServe() }()
@@ -379,3 +382,6 @@ func rr(r Record) dns.RR {
 	}
 	return &dns.CNAME{Hdr: h, Target: dns.Fqdn(r.Value)}
 }
+
+// boundConn is a UDP socket on one address, without the *net.UDPConn type for the DNS library (listenOn).
+type boundConn struct{ net.PacketConn }
