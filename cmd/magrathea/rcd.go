@@ -151,11 +151,12 @@ func bsdGroupMember(goos, group, user string) []string {
 	return []string{"usermod", "-G", group, user}
 }
 
-// asServerUser runs the rest of the line as _magrathea_server (with its group): chroot -u to / of OpenBSD and
-// FreeBSD (no shell: the user has none, and su of the two systems differs).
+// asServerUser runs the rest of the line as _magrathea_server (with its group): chroot -u to / of OpenBSD and FreeBSD
+// (no shell: the user has none, and su of the two systems differs). FreeBSD: -G, else chroot keeps the groups of root
+// (wheel, operator; S-368).
 func asServerUser(goos string) string {
 	if goos == "freebsd" {
-		return "chroot -u " + bsdServerUser + " -g " + bsdServerUser + " /"
+		return "chroot -u " + bsdServerUser + " -g " + bsdServerUser + " -G " + bsdServerUser + " /"
 	}
 	return "chroot -u " + bsdServerUser + " /"
 }

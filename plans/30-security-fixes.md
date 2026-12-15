@@ -2579,8 +2579,8 @@ SR-2026-12-15b), question 484, and the owner (S-366 completely in 0.48). The rep
 - [ ] S-367 (low, P-AUTHZ, A6): `chownTree` (root, before each start of the signer) changes the owner of each entry; a
   hard link of the signer user to a system file (no `protected_hardlinks` on the BSDs) gives it the file. Fix: skip a
   regular file with more than one link, and each entry that is not a regular file or a folder. Tests: cmd.
-- [ ] S-368 (low, P-AUTHZ, A1): FreeBSD `chroot -u -g` without `-G` keeps the groups of root (`wheel`, `operator`) in
-  `magrathea-server-init` and `-join`. Fix: `-G _magrathea_server`. Tests: cmd.
+- [x] S-368 (low, P-AUTHZ, A1): FreeBSD `chroot -u -g` without `-G` keeps the groups of root (`wheel`, `operator`) in
+  `magrathea-server-init` and `-join`. Fix: `-G _magrathea_server`. Tests: cmd. Done: `asServerUser`. Tests: `TestRCServer`.
 - [ ] S-369 (low, P-A, A6): the import before each start of the signer has no timeout, and `Import` reads a FIFO of the
   server user for ever: the supervisor stops. Fix: `Import` opens only regular files (non-blocking); a timeout for the
   step before the start. Tests: signer, cmd.

@@ -126,7 +126,7 @@ func TestRCServer(t *testing.T) {
 		}
 		as := "chroot -u _magrathea_server / /usr/local/sbin/magrathea"
 		if goos == "freebsd" {
-			as = "chroot -u _magrathea_server -g _magrathea_server / /usr/local/sbin/magrathea"
+			as = "chroot -u _magrathea_server -g _magrathea_server -G _magrathea_server / /usr/local/sbin/magrathea" // S-368: the groups of the user, not of root
 		}
 		initScript := string(serverInitScript(goos, "/usr/local/sbin"))
 		for _, w := range []string{"HOME=/var/db/magrathea-server " + as + " server init -dir /var/db/magrathea-server",
