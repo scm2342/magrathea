@@ -1804,3 +1804,6 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      (S-361 to S-365), 14 low, 2 info. **Recommendation:** all in 0.48 (the code of plan 57 is only in 0.48, which is
      not tagged); the code part of S-366 (a value `host` for a node without a TPM) into the backlog. **Decision by the
      agent (auto mode, SR-2026-12-15b):** the recommendation.
+     **Decision (2026-12-15, the owner, a change):** S-366 completely in 0.48 (the value `host` for a seal without a
+     TPM, with a warning); S-363 as the recommendation (the documentation, `gateway rules` reads the file of the node,
+     not tested); S-371 the watchdog in 0.48; S-370 the status file in 0.48.

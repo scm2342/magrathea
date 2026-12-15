@@ -2530,8 +2530,8 @@ change); the maturity table has no change. Found: no critical, no high, 5 medium
 rejected (merged: the pf rules of an exit node B-01, C-01; the hook that fails open B-02, C-02, D-02; the backup of the
 wrapping key A-01, D-01; the procedures of a node A-02, E-03; `credential` without a TPM A-03, C-06, D-06; `chroot -G`
 A-05, C-03; `uninstall` C-04, D-03; the hooks page D-04, E-04; the BSD tests D-08, E-01). All findings are in the code
-of plan 57, which only 0.48 has (not tagged): all go into 0.48 (§6), except the code part of S-366 (the backlog).
-Decision by the agent (auto mode, SR-2026-12-15b), question 484. The report stays in
+of plan 57, which only 0.48 has (not tagged): all go into 0.48 (§6). Decision by the agent (auto mode,
+SR-2026-12-15b), question 484, and the owner (S-366 completely in 0.48). The report stays in
 `.cache/security-round/SR-2026-12-15b/`. Info without an ID: level B has only the positive path (E-05).
 
 - [x] S-361 (medium, P-AUTHZ, A3): the pf rules of an exit node block only `self`, the private networks and the network
@@ -2566,8 +2566,8 @@ Decision by the agent (auto mode, SR-2026-12-15b), question 484. The report stay
   `signer -dir` for each system; a section of the procedures of a BSD node in `doc/installation.md` (the users, the
   folders, the commands, the restart, the signer without a sandbox, the spool folder, FreeBSD 14 not tested). Tests: cmd.
 - [ ] S-366 (low, P-OPS): the signer reports `credential` also when systemd seals the wrapping key only with the host
-  key (no TPM); the list warns only for `file` and `none`. Fix (0.48): `server-nodes.md` says that `credential` does not
-  say that a TPM seals it. Later (backlog): a value `host` as on a device (ADR-0062), with a warning.
+  key (no TPM); the list warns only for `file` and `none`. Fix (0.48, the owner, question 484): a value `host` as on a
+  device (ADR-0062) for a credential without a TPM, with a warning; the state machine accepts it behind a gate.
 - [ ] S-367 (low, P-AUTHZ, A6): `chownTree` (root, before each start of the signer) changes the owner of each entry; a
   hard link of the signer user to a system file (no `protected_hardlinks` on the BSDs) gives it the file. Fix: skip a
   regular file with more than one link, and each entry that is not a regular file or a folder. Tests: cmd.
