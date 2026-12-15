@@ -164,13 +164,15 @@ None.
 The levels are the levels of macOS and Windows: A (the unit tests on the system), B (the agent as a service in a test
 network). There is no level C: the target has no desktop.
 
-- **The images**: the installation image of OpenBSD with `install.conf` (the installation without a person), and the
-  official VM image of FreeBSD (qcow2) with a first-boot script. Both are free software, fetched with a fixed hash.
+- **The images** (the spike `bsd-vm`, part 1): OpenBSD from `cd80.iso` and the sets, served over HTTP to the QEMU
+  user network (a guest forward of the type `cmd:`), with `install.conf` (approximately 4 minutes); FreeBSD from the
+  official image `BASIC-CLOUDINIT-ufs.qcow2` with a `cidata` disk (no installation). Both are free software, fetched
+  with the hashes of the mirrors. SSH to the VMs never uses an agent of the host (`IdentityAgent=none`).
 - A derivation with `requiredSystemFeatures = [ "kvm" ]` prepares each image without a network (the users, SSH with
   a test key, the sets that the tests need) and keeps it in the Nix store as the cache.
 - Each run starts from a new copy-on-write layer on the image, as for Windows.
 - **Level A** (`check-bsd`): the test binaries of all packages, built on Linux with `GOOS=openbsd go test -c` (and
-  `freebsd`), copied with `scp` and run in the VM.
+  `freebsd`), copied with `scp` and run in the VM as an unprivileged user (as the build user on Linux).
 - **Level B** (`bsd-level-b`): the NixOS test driver with the BSD VM on its network, or a small driver of its own; the
   spike decides.
 - The levels are not in `check` at first. A BSD VM needs less memory than a Windows VM (approximately 1 GB), and

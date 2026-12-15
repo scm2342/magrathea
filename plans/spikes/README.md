@@ -54,6 +54,7 @@ nix build .#spike-readopt        # throwaway spike programs (spikes/, nix/spikes
 | keys | X25519 Nebula key and a separate signing key in the keystores (Android Keystore, TPM) | **Android done** (2026-11-27): compatible with `internal/sign` ([report](keys.md)); TPM open | `spike-android-emulator` |
 | cel (S7-4) | CEL for the identity rules: type check, a missing claim, determinism, cost limit, size; the groups in a Nebula certificate (plan 32) | **done** (2026-11-30): usable; maps are not deterministic, +6.7 MB, a limit by the size of the certificate ([report](cel.md)) | manual, `spikes/cel` |
 | keycloak (S7-3) | Keycloak as the IdP: loopback, device grant, refresh, rotation, logout, disable, back-channel logout (plan 32) | **done** (2026-11-30): all flows; PKCE also in the device request; an offline token is valid again after an enable ([report](keycloak.md)) | `spike-keycloak` (not in `check`) |
+| bsd-vm (plan 57 b) | OpenBSD and FreeBSD VMs without a person, level A, Nebula with TUN and routes (ADR-0087) | **part 1 done** (2026-12-15): OpenBSD autoinstall over HTTP, the FreeBSD cloud-init image, level A operates (5 failures: the peer credentials of step c), Nebula on OpenBSD; part 2 (Nix sandbox, level B) open ([report](bsd-vm.md)) | manual |
 
 ## Findings so far
 
