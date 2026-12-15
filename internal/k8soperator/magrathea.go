@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/ed25519"
 	"crypto/rand"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"os"
@@ -17,6 +18,7 @@ import (
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/apiclient"
+	"github.com/scm2342/magrathea/internal/manifest"
 	"github.com/scm2342/magrathea/internal/sign"
 	"google.golang.org/protobuf/proto"
 )
@@ -42,6 +44,7 @@ type client struct {
 	now  func() time.Time
 
 	mu      sync.Mutex
+	chain   *manifest.Chain // the verified manifest chain of GetCluster (S-338); nil: the pins of the configuration
 	key     ed25519.PrivateKey
 	session *signv1.Signed
 	expires time.Time
@@ -77,7 +80,7 @@ func (c *client) each(ctx context.Context, fn func(apiv1connect.K8SServiceClient
 	for i := range n {
 		j := (start + i) % n
 		url := c.cfg.Network.Endpoints[j]
-		err := fn(apiv1connect.NewK8SServiceClient(apiclient.New(c.pins, nil, ""), url))
+		err := fn(apiv1connect.NewK8SServiceClient(apiclient.New(c.currentPins(), nil, ""), url))
 		if err == nil {
 			c.mu.Lock()
 			c.next = j
@@ -149,6 +152,52 @@ func (c *client) withSession(ctx context.Context, fn func(*signv1.Signed, sign.S
 	return fn(s, k)
 }
 
+// currentPins returns the TLS pins of the nodes of the verified manifest chain, or the pins of the configuration
+// before the first answer (S-338: the pin of a removed node goes).
+func (c *client) currentPins() [][]byte {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	var out [][]byte
+	if c.chain != nil {
+		for _, n := range c.chain.Current().GetNodes() {
+			if h := n.GetTlsSpkiHash(); len(h) > 0 {
+				out = append(out, h)
+			}
+		}
+	}
+	if len(out) == 0 {
+		return c.pins
+	}
+	return out
+}
+
+// follow verifies the manifest chain of a node (from version 1) from the network fingerprint and keeps it when it is
+// newer than the kept one.
+func (c *client) follow(ms []*signv1.Signed) error {
+	if len(ms) == 0 {
+		return nil
+	}
+	fp, err := hex.DecodeString(c.cfg.Network.Fingerprint)
+	if err != nil {
+		return err
+	}
+	chain, err := manifest.New(ms[0], fp)
+	if err != nil {
+		return fmt.Errorf("the manifest chain: %w", err)
+	}
+	for _, m := range ms[1:] {
+		if err := chain.Append(m); err != nil {
+			return fmt.Errorf("the manifest chain: %w", err)
+		}
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.chain == nil || chain.Current().GetVersion() > c.chain.Current().GetVersion() {
+		c.chain = chain
+	}
+	return nil
+}
+
 func (c *client) GetCluster(ctx context.Context, keyIDs []string) (*apiv1.K8SServiceGetClusterResponse, error) {
 	var out *apiv1.K8SServiceGetClusterResponse
 	err := c.withSession(ctx, func(s *signv1.Signed, k sign.Signer) error {
@@ -161,6 +210,9 @@ func (c *client) GetCluster(ctx context.Context, keyIDs []string) (*apiv1.K8SSer
 			res, err := kc.GetCluster(ctx, connect.NewRequest(&apiv1.K8SServiceGetClusterRequest{Session: s, Query: q}))
 			if err != nil {
 				return err
+			}
+			if err := c.follow(res.Msg.GetManifests()); err != nil {
+				return connect.NewError(connect.CodeUnavailable, err) // the next node
 			}
 			out = res.Msg
 			return nil

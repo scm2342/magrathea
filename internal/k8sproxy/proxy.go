@@ -149,17 +149,21 @@ func (p *Proxy) targets(signed bool) []target {
 	return out
 }
 
-// allPins returns the TLS pins: those of the configuration and of the verified manifest.
+// allPins returns the TLS pins: those of the verified manifest, or those of the configuration before the first
+// enrollment (S-338: the pin of a removed node goes with the manifest).
 func (p *Proxy) allPins() [][]byte {
-	out := slices.Clone(p.pins)
 	p.mu.Lock()
 	defer p.mu.Unlock()
+	var out [][]byte
 	if p.chain != nil {
 		for _, n := range p.chain.Current().GetNodes() {
 			if h := n.GetTlsSpkiHash(); len(h) > 0 {
 				out = append(out, h)
 			}
 		}
+	}
+	if len(out) == 0 {
+		out = slices.Clone(p.pins)
 	}
 	return out
 }
@@ -386,11 +390,16 @@ func (p *Proxy) Run(ctx context.Context) error {
 	go p.watch(ctx)
 	tick := time.NewTicker(time.Minute)
 	defer tick.Stop()
+	var manifestsAt time.Time
 	for {
 		select {
 		case <-ctx.Done():
 			return nil
 		case <-tick.C:
+		}
+		if now := p.now(); now.Sub(manifestsAt) >= manifestCheck {
+			manifestsAt = now
+			p.followManifests(ctx)
 		}
 		if !p.renewalDue(p.now()) {
 			continue

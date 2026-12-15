@@ -7,14 +7,17 @@ package k8sproxy
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
 	"connectrpc.com/connect"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	"github.com/scm2342/magrathea/gen/magrathea/api/v1/apiv1connect"
+	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/apiclient"
 	"github.com/scm2342/magrathea/internal/nebulacfg"
+	"google.golang.org/protobuf/proto"
 )
 
 // agreeRetry is the time between two questions for the agreement of a waiting configuration.
@@ -92,7 +95,75 @@ func (p *Proxy) fetchBundle(ctx context.Context, t target) (*apiv1.ConfigBundle,
 		return nil, err
 	}
 	if r.Msg.GetConfig() == nil {
-		return nil, fmt.Errorf("no configuration")
+		return nil, errors.New("no configuration")
 	}
 	return r.Msg.GetConfig(), nil
+}
+
+// manifestCheck is the time between two questions for newer manifests (S-338, as the agent: F06 of plan 30).
+const manifestCheck = 10 * time.Minute
+
+// addManifests appends the manifests after the current version to the chain (each verified by the current one). It
+// reports whether the chain changed. A manifest that does not verify is an error; the chain keeps the verified part.
+func (p *Proxy) addManifests(ms []*signv1.Signed) (bool, error) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.chain == nil {
+		return false, errors.New("no manifest chain")
+	}
+	changed := false
+	for _, s := range ms {
+		m := &signv1.Manifest{}
+		if proto.Unmarshal(s.GetBody(), m) != nil {
+			return changed, errors.New("a manifest can not be read")
+		}
+		if m.GetVersion() <= p.chain.Current().GetVersion() {
+			continue
+		}
+		if err := p.chain.Append(s); err != nil {
+			return changed, err
+		}
+		changed = true
+	}
+	return changed, nil
+}
+
+// followManifests asks the server nodes in turn for manifests newer than the current one (S-338: a removed node is
+// no longer a target or a pin, a new CA is known). A new CA bundle reloads Nebula.
+func (p *Proxy) followManifests(ctx context.Context) {
+	p.mu.Lock()
+	signer, chain := p.signer, p.chain
+	p.mu.Unlock()
+	if chain == nil {
+		return
+	}
+	before := string(chain.CABundlePEM())
+	for _, t := range p.targets(true) {
+		cctx, cancel := context.WithTimeout(ctx, peerTimeout)
+		c := apiv1connect.NewAgentServiceClient(apiclient.New(p.allPins(), signer, t.node), t.url)
+		r, err := c.GetManifests(cctx, connect.NewRequest(&apiv1.GetManifestsRequest{
+			SinceVersion: chain.Current().GetVersion()}))
+		cancel()
+		if err != nil {
+			p.log.Info("manifests", "endpoint", t.url, "error", err)
+			continue
+		}
+		changed, err := p.addManifests(r.Msg.GetManifests())
+		if err != nil {
+			p.log.Warn("manifests of a node refused", "node", t.node, "error", err)
+			continue
+		}
+		if changed {
+			p.mu.Lock()
+			ca := string(p.chain.CABundlePEM())
+			p.mu.Unlock()
+			p.log.Info("new manifest", "version", chain.Current().GetVersion())
+			if ca != before {
+				if err := p.reload(); err != nil {
+					p.log.Error("reload after a new manifest", "error", err)
+				}
+			}
+		}
+		return
+	}
 }

@@ -2415,9 +2415,11 @@ after the fixes); no runbook for a cluster (E-08); the backlog (E-09).
   Fix: with S-331 and S-332 the order of `iat` protects the replay; the command is accepted while its statement is not
   older than the publication's last enrollment. Tests: fsm. Done with S-331: `ENROLL_K8S_PROXY` has no freshness rule.
   Tests: `TestK8sEnrollProxy` (a queued command 15 minutes later).
-- [ ] S-338 (medium, P-I, A6): the proxy and the operator take the manifest chain only at the enrollment: a removed node
+- [x] S-338 (medium, P-I, A6): the proxy and the operator take the manifest chain only at the enrollment: a removed node
   stays trusted, a new CA is not known. Fix: the proxy and the operator follow the manifest chain of the network as the
-  agent does. Tests: k8sproxy, k8soperator.
+  agent does. Tests: k8sproxy, k8soperator. Done: the proxy asks for newer manifests each 10 minutes (`followManifests`,
+  a new CA bundle reloads Nebula); `GetCluster` has the manifest chain, the operator verifies it from the fingerprint;
+  both use only the TLS pins of the chain once they have it. Tests: `TestFollowManifests` (k8sproxy, k8soperator).
 - [ ] S-339 (medium, P-A, A3): the forwarder of the proxy has no limit of connections and no idle timeout. Fix: a limit
   of open connections for each proxy and an idle timeout. Tests: k8sproxy.
 - [ ] S-340 (medium, P-A, A3): the limit for each source address counts before the token check: a pod behind the same

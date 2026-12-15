@@ -267,8 +267,11 @@ type K8SServiceGetClusterResponse struct {
 	Pending            []*K8SPendingRequest   `protobuf:"bytes,3,rep,name=pending,proto3" json:"pending,omitempty"`
 	UnpinnedKeyIds     []string               `protobuf:"bytes,4,rep,name=unpinned_key_ids,json=unpinnedKeyIds,proto3" json:"unpinned_key_ids,omitempty"`               // the reported key IDs that are not pinned
 	UnusedPinnedKeyIds []string               `protobuf:"bytes,5,rep,name=unused_pinned_key_ids,json=unusedPinnedKeyIds,proto3" json:"unused_pinned_key_ids,omitempty"` // the pinned key IDs that the cluster does not have
-	unknownFields      protoimpl.UnknownFields
-	sizeCache          protoimpl.SizeCache
+	// The manifest chain from version 1 (S-338 of SR-2026-12-15): the operator verifies it from the network fingerprint
+	// and uses the TLS pins of its nodes (the pin of a removed node goes).
+	Manifests     []*v1.Signed `protobuf:"bytes,6,rep,name=manifests,proto3" json:"manifests,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *K8SServiceGetClusterResponse) Reset() {
@@ -332,6 +335,13 @@ func (x *K8SServiceGetClusterResponse) GetUnpinnedKeyIds() []string {
 func (x *K8SServiceGetClusterResponse) GetUnusedPinnedKeyIds() []string {
 	if x != nil {
 		return x.UnusedPinnedKeyIds
+	}
+	return nil
+}
+
+func (x *K8SServiceGetClusterResponse) GetManifests() []*v1.Signed {
+	if x != nil {
+		return x.Manifests
 	}
 	return nil
 }
@@ -837,13 +847,14 @@ const file_magrathea_api_v1_k8s_proto_rawDesc = "" +
 	"\akey_ids\x18\x05 \x03(\tR\x06keyIds\"\x83\x01\n" +
 	"\x1bK8sServiceGetClusterRequest\x123\n" +
 	"\asession\x18\x01 \x01(\v2\x19.magrathea.sign.v1.SignedR\asession\x12/\n" +
-	"\x05query\x18\x02 \x01(\v2\x19.magrathea.sign.v1.SignedR\x05query\"\xbc\x02\n" +
+	"\x05query\x18\x02 \x01(\v2\x19.magrathea.sign.v1.SignedR\x05query\"\xf5\x02\n" +
 	"\x1cK8sServiceGetClusterResponse\x12:\n" +
 	"\acluster\x18\x01 \x01(\v2 .magrathea.raft.v1.PutK8sClusterR\acluster\x12D\n" +
 	"\fpublications\x18\x02 \x03(\v2 .magrathea.api.v1.K8sPublicationR\fpublications\x12=\n" +
 	"\apending\x18\x03 \x03(\v2#.magrathea.api.v1.K8sPendingRequestR\apending\x12(\n" +
 	"\x10unpinned_key_ids\x18\x04 \x03(\tR\x0eunpinnedKeyIds\x121\n" +
-	"\x15unused_pinned_key_ids\x18\x05 \x03(\tR\x12unusedPinnedKeyIds\"\xe2\x01\n" +
+	"\x15unused_pinned_key_ids\x18\x05 \x03(\tR\x12unusedPinnedKeyIds\x127\n" +
+	"\tmanifests\x18\x06 \x03(\v2\x19.magrathea.sign.v1.SignedR\tmanifests\"\xe2\x01\n" +
 	"\x0eK8sPublication\x12C\n" +
 	"\vpublication\x18\x01 \x01(\v2!.magrathea.raft.v1.PublishServiceR\vpublication\x12\x1b\n" +
 	"\tdevice_id\x18\x02 \x01(\tR\bdeviceId\x12\x1a\n" +
@@ -926,28 +937,29 @@ var file_magrathea_api_v1_k8s_proto_depIdxs = []int32{
 	13, // 3: magrathea.api.v1.K8sServiceGetClusterResponse.cluster:type_name -> magrathea.raft.v1.PutK8sCluster
 	5,  // 4: magrathea.api.v1.K8sServiceGetClusterResponse.publications:type_name -> magrathea.api.v1.K8sPublication
 	6,  // 5: magrathea.api.v1.K8sServiceGetClusterResponse.pending:type_name -> magrathea.api.v1.K8sPendingRequest
-	14, // 6: magrathea.api.v1.K8sPublication.publication:type_name -> magrathea.raft.v1.PublishService
-	14, // 7: magrathea.api.v1.K8sPendingRequest.request:type_name -> magrathea.raft.v1.PublishService
-	13, // 8: magrathea.api.v1.K8sClusterInfo.cluster:type_name -> magrathea.raft.v1.PutK8sCluster
-	5,  // 9: magrathea.api.v1.K8sClusterInfo.publications:type_name -> magrathea.api.v1.K8sPublication
-	6,  // 10: magrathea.api.v1.K8sClusterInfo.pending:type_name -> magrathea.api.v1.K8sPendingRequest
-	12, // 11: magrathea.api.v1.K8sServiceSubmitRequest.session:type_name -> magrathea.sign.v1.Signed
-	12, // 12: magrathea.api.v1.K8sServiceSubmitRequest.request:type_name -> magrathea.sign.v1.Signed
-	12, // 13: magrathea.api.v1.K8sServiceEnrollProxyResponse.manifests:type_name -> magrathea.sign.v1.Signed
-	15, // 14: magrathea.api.v1.K8sServiceEnrollProxyResponse.config:type_name -> magrathea.api.v1.ConfigBundle
-	0,  // 15: magrathea.api.v1.K8sService.Login:input_type -> magrathea.api.v1.K8sServiceLoginRequest
-	3,  // 16: magrathea.api.v1.K8sService.GetCluster:input_type -> magrathea.api.v1.K8sServiceGetClusterRequest
-	8,  // 17: magrathea.api.v1.K8sService.Submit:input_type -> magrathea.api.v1.K8sServiceSubmitRequest
-	10, // 18: magrathea.api.v1.K8sService.EnrollProxy:input_type -> magrathea.api.v1.K8sServiceEnrollProxyRequest
-	1,  // 19: magrathea.api.v1.K8sService.Login:output_type -> magrathea.api.v1.K8sServiceLoginResponse
-	4,  // 20: magrathea.api.v1.K8sService.GetCluster:output_type -> magrathea.api.v1.K8sServiceGetClusterResponse
-	9,  // 21: magrathea.api.v1.K8sService.Submit:output_type -> magrathea.api.v1.K8sServiceSubmitResponse
-	11, // 22: magrathea.api.v1.K8sService.EnrollProxy:output_type -> magrathea.api.v1.K8sServiceEnrollProxyResponse
-	19, // [19:23] is the sub-list for method output_type
-	15, // [15:19] is the sub-list for method input_type
-	15, // [15:15] is the sub-list for extension type_name
-	15, // [15:15] is the sub-list for extension extendee
-	0,  // [0:15] is the sub-list for field type_name
+	12, // 6: magrathea.api.v1.K8sServiceGetClusterResponse.manifests:type_name -> magrathea.sign.v1.Signed
+	14, // 7: magrathea.api.v1.K8sPublication.publication:type_name -> magrathea.raft.v1.PublishService
+	14, // 8: magrathea.api.v1.K8sPendingRequest.request:type_name -> magrathea.raft.v1.PublishService
+	13, // 9: magrathea.api.v1.K8sClusterInfo.cluster:type_name -> magrathea.raft.v1.PutK8sCluster
+	5,  // 10: magrathea.api.v1.K8sClusterInfo.publications:type_name -> magrathea.api.v1.K8sPublication
+	6,  // 11: magrathea.api.v1.K8sClusterInfo.pending:type_name -> magrathea.api.v1.K8sPendingRequest
+	12, // 12: magrathea.api.v1.K8sServiceSubmitRequest.session:type_name -> magrathea.sign.v1.Signed
+	12, // 13: magrathea.api.v1.K8sServiceSubmitRequest.request:type_name -> magrathea.sign.v1.Signed
+	12, // 14: magrathea.api.v1.K8sServiceEnrollProxyResponse.manifests:type_name -> magrathea.sign.v1.Signed
+	15, // 15: magrathea.api.v1.K8sServiceEnrollProxyResponse.config:type_name -> magrathea.api.v1.ConfigBundle
+	0,  // 16: magrathea.api.v1.K8sService.Login:input_type -> magrathea.api.v1.K8sServiceLoginRequest
+	3,  // 17: magrathea.api.v1.K8sService.GetCluster:input_type -> magrathea.api.v1.K8sServiceGetClusterRequest
+	8,  // 18: magrathea.api.v1.K8sService.Submit:input_type -> magrathea.api.v1.K8sServiceSubmitRequest
+	10, // 19: magrathea.api.v1.K8sService.EnrollProxy:input_type -> magrathea.api.v1.K8sServiceEnrollProxyRequest
+	1,  // 20: magrathea.api.v1.K8sService.Login:output_type -> magrathea.api.v1.K8sServiceLoginResponse
+	4,  // 21: magrathea.api.v1.K8sService.GetCluster:output_type -> magrathea.api.v1.K8sServiceGetClusterResponse
+	9,  // 22: magrathea.api.v1.K8sService.Submit:output_type -> magrathea.api.v1.K8sServiceSubmitResponse
+	11, // 23: magrathea.api.v1.K8sService.EnrollProxy:output_type -> magrathea.api.v1.K8sServiceEnrollProxyResponse
+	20, // [20:24] is the sub-list for method output_type
+	16, // [16:20] is the sub-list for method input_type
+	16, // [16:16] is the sub-list for extension type_name
+	16, // [16:16] is the sub-list for extension extendee
+	0,  // [0:16] is the sub-list for field type_name
 }
 
 func init() { file_magrathea_api_v1_k8s_proto_init() }

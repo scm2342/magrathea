@@ -56,6 +56,9 @@ message K8sServiceGetClusterResponse {
   repeated K8sPendingRequest pending = 3;
   repeated string unpinned_key_ids = 4; // the reported key IDs that are not pinned
   repeated string unused_pinned_key_ids = 5; // the pinned key IDs that the cluster does not have
+  // The manifest chain from version 1 (S-338 of SR-2026-12-15): the operator verifies it from the network fingerprint
+  // and uses the TLS pins of its nodes (the pin of a removed node goes).
+  repeated magrathea.sign.v1.Signed manifests = 6;
 }
 
 message K8sPublication {

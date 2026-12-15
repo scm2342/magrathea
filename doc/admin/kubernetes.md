@@ -29,7 +29,9 @@ publications that a majority of the voters signed, before it signs the session o
 proxy. The token stays on the server node that gets it: the other server nodes get only the statement of its signer.
 The operator can log in after the voters signed a new cluster object (normally a few seconds). Each proxy has its own
 ServiceAccount `mg-<publication>`, which the operator makes; the server nodes accept no other ServiceAccount for a
-proxy.
+proxy. The value `pins` of the chart is only for the first connection: then the operator and the proxies
+verify the manifest of the network from its fingerprint, follow it, and use the TLS pins of its server nodes. Thus a
+removed server node loses their trust, and the proxies know a new CA.
 
 ## Make the cluster object
 

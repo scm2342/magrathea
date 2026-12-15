@@ -5,6 +5,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -14,10 +15,17 @@ import (
 	"github.com/scm2342/magrathea/internal/manifest"
 	"github.com/scm2342/magrathea/internal/nebulacfg"
 	"github.com/scm2342/magrathea/internal/sign"
+	"google.golang.org/protobuf/proto"
 )
 
-// testChain is a verified manifest chain with the nodes n1, n2 and n3 (each with an API endpoint).
+// testChain is a verified manifest chain with the nodes n1, n2 and n3 (each with an API endpoint and a TLS pin).
 func testChain(t *testing.T, off bool) *manifest.Chain {
+	c, _ := testChainSigners(t, off)
+	return c
+}
+
+// testChainSigners is testChain with the signers of the nodes.
+func testChainSigners(t *testing.T, off bool) (*manifest.Chain, []sign.Signer) {
 	t.Helper()
 	m := &signv1.Manifest{NetworkId: "net_1", ConfigAgreementOff: off}
 	var ss []sign.Signer
@@ -27,7 +35,8 @@ func testChain(t *testing.T, off bool) *manifest.Chain {
 			t.Fatal(err)
 		}
 		m.Nodes = append(m.Nodes, &signv1.ManifestNode{Id: id, Role: signv1.ManifestNode_ROLE_VOTER, ApiPubkey: s.Public().Key,
-			CaCertificate: []byte(id + "\n"), ApiEndpoints: []string{"https://" + id + ":4243"}})
+			CaCertificate: []byte(id + "\n"), ApiEndpoints: []string{"https://" + id + ":4243"},
+			TlsSpkiHash: []byte("pin-" + id)})
 		ss = append(ss, s)
 	}
 	body, err := manifest.First(m)
@@ -42,7 +51,7 @@ func testChain(t *testing.T, off bool) *manifest.Chain {
 	if err != nil {
 		t.Fatal(err)
 	}
-	return c
+	return c, ss
 }
 
 // bundleWith is the test configuration with another inbound port, a version and a blocklist entry.
@@ -135,5 +144,48 @@ func TestAgreement(t *testing.T) {
 	}
 	if got, err := (&Proxy{log: p.log}).agreed(ctx, next, "n1"); err != nil || got == nil {
 		t.Errorf("without a chain (one node): %v %v", got, err)
+	}
+}
+
+// TestFollowManifests (S-338 of SR-2026-12-15): the proxy follows the manifest chain after the enrollment: a removed
+// node is not a target and its TLS pin goes; the pins of the configuration count only before the chain.
+func TestFollowManifests(t *testing.T) {
+	c, ss := testChainSigners(t, false)
+	p := &Proxy{log: slog.New(slog.NewTextHandler(io.Discard, nil)), now: time.Now, pins: [][]byte{[]byte("pin-config")}}
+	if pins := p.allPins(); len(pins) != 1 {
+		t.Errorf("the pins before the chain: %q", pins)
+	}
+	p.chain = c
+	if pins := p.allPins(); len(pins) != 3 || strings.Contains(string(slices.Concat(pins...)), "pin-config") {
+		t.Errorf("the pins of the chain: %q", pins)
+	}
+	// Version 2 without n3, signed by the voters of version 1.
+	m2 := proto.Clone(c.Current()).(*signv1.Manifest)
+	m2.Nodes = m2.Nodes[:2]
+	body, err := c.Next(m2)
+	if err != nil {
+		t.Fatal(err)
+	}
+	v2, err := sign.Sign(sign.PurposeManifest, body, ss...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	changed, err := p.addManifests(c.Signed(0)[:1])
+	if err != nil || changed {
+		t.Errorf("an old manifest again: %v %v", changed, err)
+	}
+	if _, err := p.addManifests([]*signv1.Signed{{Body: body}}); err == nil {
+		t.Error("an unsigned manifest was accepted")
+	}
+	if changed, err := p.addManifests([]*signv1.Signed{v2}); err != nil || !changed {
+		t.Fatalf("version 2: %v %v", changed, err)
+	}
+	for _, tg := range p.targets(true) {
+		if tg.node == "n3" {
+			t.Error("the removed node is a target")
+		}
+	}
+	if pins := p.allPins(); len(pins) != 2 || strings.Contains(string(slices.Concat(pins...)), "pin-n3") {
+		t.Errorf("the pins after the removal: %q", pins)
 	}
 }

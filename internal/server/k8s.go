@@ -217,6 +217,9 @@ func (k *k8sService) GetCluster(ctx context.Context, req *connect.Request[apiv1.
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
+	if resp.Manifests, err = s.manifests(ctx, 0); err != nil { // S-338
+		return nil, err
+	}
 	return connect.NewResponse(resp), nil
 }
 
