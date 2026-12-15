@@ -67,7 +67,7 @@ func serverService(x cmdIO, metrics, firewall string, forwardOther bool) int {
 	if err := ensureWrappingKey(p, int(signerUser.Uid), int(signerUser.Gid)); err != nil {
 		return fail(err)
 	}
-	env := []string{"PATH=/usr/sbin:/usr/bin:/sbin:/bin"}
+	env := []string{"PATH=/usr/sbin:/usr/bin:/sbin:/bin", serviceParentEnv()}
 	nebulaArgs, nebulaEnv := p.nebulaArgs(firewall, forwardOther)
 	nebulaCred := &syscall.Credential{Uid: 0, Gid: serverUser.Gid}
 	signer := &serviceChild{name: "signer", self: self, args: p.signerArgs(), cred: signerUser, dir: p.signerDir,

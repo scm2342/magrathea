@@ -2590,9 +2590,11 @@ SR-2026-12-15b), question 484, and the owner (S-366 completely in 0.48). The rep
   `magrathea nebula` writes its result into a status file, and the agent of the BSDs reads it. Tests: hostdns, agent. Done:
   `hostdns.StatusFile` (`dns-status.json` in the runtime folder, at most 2 minutes old), `CheckStatus` in the status
   of the agent. The owner chose it (question 484). Tests: `TestUnboundStatus`.
-- [ ] S-371 (low, P-OPS): OpenBSD has no parent-death signal: after a `kill -9` of the supervisor its children (the
+- [x] S-371 (low, P-OPS): OpenBSD has no parent-death signal: after a `kill -9` of the supervisor its children (the
   agent, Nebula as root, the hooks) continue, and a restart starts them twice. Fix: a child of the service ends when its
-  parent changes. Tests: cmd.
+  parent changes. Tests: cmd. Done: `MAGRATHEA_SERVICE_PID` for the children (the child removes it); on OpenBSD a child
+  sends SIGTERM to itself when its parent changes (each 2 s). The owner chose it (question 484). Tests:
+  `TestParentWatch`; level B of OpenBSD (the agent with pledge).
 - [x] S-372 (low, P-I, A7a): when the S-181 check fails, the keeper removes only a zone that it added itself; a zone
   that a killed `magrathea nebula` left stays and goes to the socket of another user. Fix: also remove a forward zone of
   the name of the zone to the stub addresses. Tests: hostdns. Done: the keeper takes such a zone (`unboundHas`) before the removal. Tests:

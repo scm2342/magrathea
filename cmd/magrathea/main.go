@@ -34,6 +34,7 @@ var nebulaVersion = func() string {
 }()
 
 func main() {
+	startParentWatch() // S-371
 	os.Exit(run(programArgs(os.Args[0], os.Args[1:]), os.Stdout, os.Stderr))
 }
 

@@ -119,7 +119,7 @@ func serviceMain(fs *flag.FlagSet, x cmdIO) func() int {
 		if err != nil {
 			return fail(err)
 		}
-		env := []string{"PATH=/usr/sbin:/usr/bin:/sbin:/bin", "HOME=" + *dir}
+		env := []string{"PATH=/usr/sbin:/usr/bin:/sbin:/bin", "HOME=" + *dir, serviceParentEnv()}
 		startAgent := func() (*exec.Cmd, chan error, error) {
 			c := exec.Command(self, "agent", "-dir", *dir, "-nebula-socket", *nebulaSock, "-nebula-socket-group",
 				serviceUsers.group, "-tun-dev", *tun, "-socket", *agentSock, "-socket-group", serviceUsers.socketGroup,
