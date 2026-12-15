@@ -103,8 +103,10 @@ func ensureWrappingKey(p serverPaths, uid, gid int) error {
 		return err
 	}
 	if es, _ := os.ReadDir(filepath.Join(p.signerDir, "keys")); len(es) > 0 {
-		return fmt.Errorf("%s does not exist, but the signer has key files in %s: restore the wrapping key (a new "+
-			"one can not decrypt them)", path, filepath.Join(p.signerDir, "keys"))
+		// S-364: no backup of the folder of the signer (the key and the key files are all keys of the node).
+		return fmt.Errorf("%s does not exist, but the signer has key files in %s: the keys of this node are lost (a "+
+			"new wrapping key can not decrypt them); remove the node and join it again (the recovery of the server "+
+			"nodes)", path, filepath.Join(p.signerDir, "keys"))
 	}
 	key := make([]byte, 32)
 	if _, err := rand.Read(key); err != nil {

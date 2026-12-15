@@ -95,7 +95,7 @@ func TestServerServicePlan(t *testing.T) {
 		t.Fatal(err)
 	}
 	touch(filepath.Join(q.signerDir, "keys", "node.key"))
-	if err := ensureWrappingKey(q, uid, gid); err == nil || !strings.Contains(err.Error(), "restore the wrapping key") {
+	if err := ensureWrappingKey(q, uid, gid); err == nil || !strings.Contains(err.Error(), "remove the node and join it again") {
 		t.Errorf("a new key for existing key files: %v", err)
 	}
 	if exists(q.wrappingKey()) {

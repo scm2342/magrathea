@@ -2554,10 +2554,12 @@ Decision by the agent (auto mode, SR-2026-12-15b), question 484. The report stay
   -server` has no hooks; `gateway rules` reads the file of a device and says "this host is not a gateway". Fix:
   `gateway rules` also finds the file of a server node; `routing.md` names the way of a BSD node (the rules by the host
   admin, loaded again after a change; not tested) and the log file. Tests: cmd.
-- [ ] S-364 (medium, P-DOC, A6): `doc/installation.md` says to keep the wrapping key of a BSD node in the host backup;
+- [x] S-364 (medium, P-DOC, A6): `doc/installation.md` says to keep the wrapping key of a BSD node in the host backup;
   with `keys/` in the same folder a backup has all keys of the node. `server-nodes.md` says "do not back up the
   signer". Fix: one rule (no backup of the signer folder; a lost wrapping key is a lost node: remove it and join it
-  again); the error text of `ensureWrappingKey`. Tests: cmd (the error text), userdocs.
+  again); the error text of `ensureWrappingKey`. Tests: cmd (the error text), userdocs. Done: `doc/installation.md`
+  says not to back up the folder of the signer; the error says that the keys are lost and that the node joins again.
+  Tests: `TestServerServicePlan`, `TestNoBackupOfSignerKeys`.
 - [ ] S-365 (medium, P-DOC, A6): the procedures and claims of `server-nodes.md` and the runbooks are only true on Linux
   (systemctl, the users `magrathea`, `/var/lib`, "the signer has no network", the group `magrathea-backup`); `signer
   -dir` has the Linux default on each system; after the status 78 the BSD service needs a restart. Fix: the default of

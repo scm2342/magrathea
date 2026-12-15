@@ -427,8 +427,9 @@ magrathea-server-join prepare -name n2 -endpoint n2.example.org                 
   `/var/db/magrathea-backup` (the [spool folder](admin/backups.md#the-spool-folder)).
 - **The wrapping key of the signer is a file** (`/var/db/magrathea-signer/wrapping-key`, mode 0600, the signer user):
   there are no systemd credentials. Root and a copy of the disk have the key. The node reports the protection `file`,
-  and the list of the nodes shows a warning ([Server nodes](admin/server-nodes.md)). Encrypt the disk, and keep the
-  file in the backup of the host: without it, the signer cannot read its keys.
+  and the list of the nodes shows a warning ([Server nodes](admin/server-nodes.md)). Encrypt the disk. Do not back
+  up the folder of the signer: the wrapping key and the key files in it are all keys of the node. When the wrapping
+  key is lost, the node is lost: remove it and join it again ([Recovery](admin/server-nodes.md#recovery)).
 - The stub resolver of the node uses the port 15353, and the zone goes to unbound as on a device.
 - `pledge` and `unveil` are only for the agent of a device, not for the server and the signer.
 
