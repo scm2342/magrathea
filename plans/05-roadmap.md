@@ -592,8 +592,7 @@ Not public yet, for friends and other early users, but set up as a public projec
     (the attacker A11). Done: the CLI (`admin k8s cluster`, `admin k8s service`), the VM test, the documentation,
     plan 39. Open: the web GUI, the TUI and MCP (until then the parity tests permit the gaps of `admin k8s` only
     while `VERSION` is 0.47.0), the kind `service` in the device lists, the object `k8s_clusters` of the network
-    document (plan 43), and one bug of the operator: after a Service is deleted, it unpublishes it a second time
-    (the server refuses the second request; only a warning in the log).
+    document (plan 43).
   - [ ] Then a security round (auto), the full check and the status commit.
 
 ## Designed, without a release (2026-12-04)

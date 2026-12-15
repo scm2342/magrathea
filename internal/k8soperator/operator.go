@@ -42,16 +42,18 @@ type Operator struct {
 	now    func() time.Time
 	lookup func(string) ([]netip.Addr, error)
 
-	mu        sync.Mutex
-	state     *apiv1.K8SServiceGetClusterResponse // the last answer of GetCluster
-	stateAt   time.Time
-	dirty     bool      // a request was sent: GetCluster again
-	keysAt    time.Time // the last key report
-	sent      map[string]*sent
-	applied   map[string]string // the hash of each applied object (path): apply again only after a change or a resync
-	appliedAt time.Time
-	lastOK    time.Time // the last reconcile without an error of Magrathea
-	trigger   chan struct{}
+	mu      sync.Mutex
+	state   *apiv1.K8SServiceGetClusterResponse // the last answer of GetCluster
+	stateAt time.Time
+	dirty   bool // a request was sent: GetCluster again
+	// unpublished has the publications that were removed after the last GetCluster: the cached state still has them.
+	unpublished map[string]bool
+	keysAt      time.Time // the last key report
+	sent        map[string]*sent
+	applied     map[string]string // the hash of each applied object (path): apply again only after a change or a resync
+	appliedAt   time.Time
+	lastOK      time.Time // the last reconcile without an error of Magrathea
+	trigger     chan struct{}
 }
 
 // sent is the last request for a Service, and its result.
@@ -196,6 +198,7 @@ func (o *Operator) cluster(ctx context.Context) (*apiv1.K8SServiceGetClusterResp
 	}
 	o.mu.Lock()
 	o.state, o.stateAt, o.dirty = st, now, false
+	clear(o.unpublished)
 	if report {
 		o.keysAt = now
 	}
@@ -328,9 +331,13 @@ func (o *Operator) Reconcile(ctx context.Context) error {
 		return fmt.Errorf("the proxy pods: %w", err)
 	}
 	pubs := map[string]*apiv1.K8SPublication{}
+	o.mu.Lock()
 	for _, p := range st.GetPublications() {
-		pubs[p.GetPublication().GetNamespace()+"/"+p.GetPublication().GetService()] = p
+		if !o.unpublished[p.GetPublication().GetId()] {
+			pubs[p.GetPublication().GetNamespace()+"/"+p.GetPublication().GetService()] = p
+		}
 	}
+	o.mu.Unlock()
 	pending := map[string]string{}
 	for _, p := range st.GetPending() {
 		pending[p.GetNamespace()+"/"+p.GetService()] = p.GetReason()
@@ -430,6 +437,10 @@ func (o *Operator) unpublish(ctx context.Context, id string) error {
 	}
 	o.mu.Lock()
 	o.dirty = true
+	if o.unpublished == nil {
+		o.unpublished = map[string]bool{}
+	}
+	o.unpublished[id] = true
 	o.mu.Unlock()
 	return nil
 }

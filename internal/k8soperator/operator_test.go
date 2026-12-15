@@ -461,6 +461,9 @@ func TestReconcile(t *testing.T) {
 	kube.mu.Lock()
 	delete(kube.services, "tools/gitlab")
 	kube.mu.Unlock()
+	// Two reconciles within the minute of the cached state: one unpublish (the second one failed in the VM test).
+	step(time.Second)
+	step(time.Second)
 	step(time.Minute)
 	step(time.Minute)
 	s = mg.takeSubmits()
