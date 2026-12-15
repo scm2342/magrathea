@@ -139,8 +139,8 @@ func (t *tools) listK8sClusters(ctx context.Context, _ none) (K8sClusterList, er
 			Audience: c.GetAudience(), Operator: c.GetOperator(), ProxyNamespace: c.GetProxyNamespace(),
 			Profile: k.GetProfile(), Namespaces: []K8sNamespace{}, NameTemplate: c.GetNameTemplate(),
 			ZoneNames: c.GetZoneNames(), MaxServices: c.GetMaxServices(), Publish: c.GetPublish(),
-			ProxyKeys: c.GetProxyKeys(), UnpinnedKeyIDs: k.GetUnpinnedKeyIds(),
-			UnusedPinnedKeyIDs: k.GetUnusedPinnedKeyIds(), Services: []K8sService{}, Waiting: []K8sWaitingRequest{},
+			ProxyKeys: c.GetProxyKeys(), UnpinnedKeyIDs: cleanAll(k.GetUnpinnedKeyIds()),
+			UnusedPinnedKeyIDs: cleanAll(k.GetUnusedPinnedKeyIds()), Services: []K8sService{}, Waiting: []K8sWaitingRequest{},
 			ChartValues: admin.K8sChartValues(k, l)}
 		if k.GetReportMs() != 0 {
 			kc.KeyReport = time.UnixMilli(k.GetReportMs()).UTC().Format(time.RFC3339)

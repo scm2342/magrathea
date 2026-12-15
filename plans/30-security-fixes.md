@@ -2487,8 +2487,10 @@ after the fixes); no runbook for a cluster (E-08); the backlog (E-09).
 - [x] S-352 (low, P-C): the configuration of the proxy and of the operator accepts `http://` endpoints. Fix: only
   `https://`. Tests: k8sproxy, k8soperator. Done: `ParseConfig` of both refuses an endpoint that is not
   `https://<host>…`. `TestParseConfig` (both).
-- [ ] S-353 (low, P-I, A9): the key IDs of the key report reach the terminal and MCP raw. Fix: the CLI and MCP clean
-  each text of the node. Tests: cmd/magrathea, mcp.
+- [x] S-353 (low, P-I, A9): the key IDs of the key report reach the terminal and MCP raw. Fix: the CLI and MCP clean
+  each text of the node. Tests: cmd/magrathea, mcp. Done: `admin k8s cluster show` and `list_k8s_clusters` give the key
+  IDs through `textsafe.Clean`; the node also refuses a key ID with a control character. `TestS353CleanKeyIDs`, the MCP
+  `TestK8s`, `TestK8sService`.
 - [ ] S-354 (low, P-OPS): the chart makes the full Services Role in `default`. Fix: a Role in `default` only for the
   EndpointSlices and only with `proxyKeys: secret`. Tests: the check of the chart.
 - [ ] S-355 (low, P-OPS): the UDP egress of a proxy goes to each address; plan 56 §10 and plan 39 say that a proxy does

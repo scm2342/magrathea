@@ -26,6 +26,7 @@ import (
 	"github.com/scm2342/magrathea/internal/sign"
 	"github.com/scm2342/magrathea/internal/signer"
 	"github.com/scm2342/magrathea/internal/statemodel"
+	"github.com/scm2342/magrathea/internal/textsafe"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -202,9 +203,10 @@ func (k *k8sService) GetCluster(ctx context.Context, req *connect.Request[apiv1.
 	case now.Sub(time.UnixMilli(q.GetTimeMs())).Abs() > k8sQuerySkew:
 		return nil, invalid("the time of the query is more than 5 minutes from the time of the node")
 	case len(q.GetKeyIds()) > k8stoken.MaxKeys ||
-		slices.ContainsFunc(q.GetKeyIds(), func(id string) bool { return len(id) > maxK8sKeyID }):
+		slices.ContainsFunc(q.GetKeyIds(), func(id string) bool { return len(id) > maxK8sKeyID || textsafe.Has(id) }):
 		// S-349: the report stays in memory; a cluster has at most 16 keys (ParseJWKS).
-		return nil, invalid(fmt.Sprintf("at most %d key IDs of at most %d bytes", k8stoken.MaxKeys, maxK8sKeyID))
+		return nil, invalid(fmt.Sprintf("at most %d key IDs of at most %d bytes, without control characters",
+			k8stoken.MaxKeys, maxK8sKeyID)) // S-353: also not for the terminal of an admin
 	}
 	c, err := fsm.K8sClusterOf(ctx, s.cfg.State, sess.GetClusterId())
 	if err != nil || c == nil {

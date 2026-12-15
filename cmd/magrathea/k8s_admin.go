@@ -13,6 +13,7 @@ import (
 
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	"github.com/scm2342/magrathea/internal/admin"
+	"github.com/scm2342/magrathea/internal/textsafe"
 )
 
 // listFlag is a flag that can be given more than once.
@@ -170,13 +171,14 @@ func k8sClusterText(out io.Writer, k *apiv1.K8SClusterInfo, l *apiv1.ListK8SClus
 		fmt.Fprintln(out, "Key report:       none on this node (the operator reports each hour)")
 	case len(k.GetUnpinnedKeyIds()) > 0:
 		fmt.Fprintf(out, "Key report:       WARNING: the cluster has a signing key that is not pinned (%s, %s): put the new "+
-			"JWKS with -jwks-file\n", strings.Join(k.GetUnpinnedKeyIds(), ", "), time.UnixMilli(k.GetReportMs()).Format(time.RFC3339))
+			"JWKS with -jwks-file\n", textsafe.Clean(strings.Join(k.GetUnpinnedKeyIds(), ", ")), // S-353
+			time.UnixMilli(k.GetReportMs()).Format(time.RFC3339))
 	default:
 		fmt.Fprintf(out, "Key report:       all keys are pinned (%s)\n", time.UnixMilli(k.GetReportMs()).Format(time.RFC3339))
 	}
 	if len(k.GetUnusedPinnedKeyIds()) > 0 && k.GetReportMs() != 0 {
 		fmt.Fprintf(out, "                  pinned keys that the cluster does not use: %s\n",
-			strings.Join(k.GetUnusedPinnedKeyIds(), ", "))
+			textsafe.Clean(strings.Join(k.GetUnusedPinnedKeyIds(), ", ")))
 	}
 	fmt.Fprintln(out, "\nThe values of the Helm chart magrathea-k8s (install it into the namespace "+c.GetProxyNamespace()+"):")
 	fmt.Fprint(out, admin.K8sChartValues(k, l))

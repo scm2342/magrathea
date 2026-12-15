@@ -24,7 +24,7 @@ func (f *fake) K8sClusters(context.Context) (*apiv1.ListK8SClustersResponse, err
 				ProxyNamespace: "magrathea-system", ProfileId: "prf_1", NameTemplate: "{svc}.{ns}", MaxServices: 100,
 				Publish: "auto", ProxyKeys: "memory", ZoneNames: []string{"git"},
 				Namespaces: []*raftv1.K8SNamespace{{Namespace: "tools", GroupIds: []string{"grp_db"}, ShortNames: []string{"gitlab*"}}}},
-			Profile: "k8s-prod", ReportMs: time.Now().UnixMilli(), UnpinnedKeyIds: []string{"k9"},
+			Profile: "k8s-prod", ReportMs: time.Now().UnixMilli(), UnpinnedKeyIds: []string{"k9\u202e"},
 			UnusedPinnedKeyIds: []string{"k0"},
 			Publications: []*apiv1.K8SPublication{{Publication: pub, DeviceId: "dev_gitlab", Address4: "10.87.0.17",
 				Address6: "fd00::17", Names: []string{"gitlab.prod.home.internal"},
@@ -71,7 +71,7 @@ func TestK8s(t *testing.T) {
 		t.Fatal(out)
 	}
 	for _, w := range []string{`"name":"prod"`, `"profile":"k8s-prod"`, `"service":"tools/gitlab"`, `"ports":["tcp/443"]`,
-		`"address4":"10.87.0.17"`, `"stale":true`, `"reason":"NamePending"`, `"zone_name":"wiki"`, `"unpinned_key_ids":["k9"]`,
+		`"address4":"10.87.0.17"`, `"stale":true`, `"reason":"NamePending"`, `"zone_name":"wiki"`, `"unpinned_key_ids":["k9\\u202e"]`,
 		`cluster: \"k8c_1\"`, `"tls_pins":["cd"]`, `"short_names":["gitlab*"]`} {
 		if !strings.Contains(out, w) {
 			t.Errorf("list_k8s_clusters: no %s in %s", w, out)

@@ -30,3 +30,16 @@ func TestS343ApproveShowsRequest(t *testing.T) {
 		t.Errorf("approve without -request: %s", e)
 	}
 }
+
+// TestS353CleanKeyIDs (SR-2026-12-15): the key IDs of the key report (texts of the operator) reach the terminal only
+// clean.
+func TestS353CleanKeyIDs(t *testing.T) {
+	k := &apiv1.K8SClusterInfo{Cluster: &raftv1.PutK8SCluster{Id: "k8c_1", Name: "prod", ProxyNamespace: "magrathea-system"},
+		ReportMs: 1, UnpinnedKeyIds: []string{"k9\x1b[2J"}, UnusedPinnedKeyIds: []string{"k1\u202e"}}
+	var b bytes.Buffer
+	k8sClusterText(&b, k, &apiv1.ListK8SClustersResponse{}, nil)
+	if strings.ContainsAny(b.String(), "\x1b\u202e") || !strings.Contains(b.String(), `k9\x1b[2J`) ||
+		!strings.Contains(b.String(), `k1\u202e`) {
+		t.Errorf("the key IDs are not clean:\n%q", b.String())
+	}
+}
