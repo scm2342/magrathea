@@ -82,8 +82,10 @@ func (k *UnboundKeeper) Step() error {
 	}
 	// A transparent local zone first: else a built-in local zone of unbound above the zone (for example test. or
 	// home.arpa.) answers NXDOMAIN, and the forward zone is not asked.
+	// Then the cache of the zone goes: it can have answers of before the zone (an NXDOMAIN of the upstream, up to
+	// cache-max-negative-ttl).
 	for _, args := range [][]string{{"local_zone", f.Zone, "transparent"},
-		append([]string{"forward_add", "+i", f.Zone}, unboundTargets(f)...)} {
+		append([]string{"forward_add", "+i", f.Zone}, unboundTargets(f)...), {"flush_zone", f.Zone}} {
 		if out, err := k.Control(args...); err != nil {
 			return fmt.Errorf("unbound-control %s: %v: %s", strings.Join(args, " "), err, strings.TrimSpace(out))
 		}
@@ -98,7 +100,8 @@ func (k *UnboundKeeper) remove() error {
 	if k.zone == "" {
 		return nil
 	}
-	for _, args := range [][]string{{"forward_remove", "+i", k.zone}, {"local_zone_remove", k.zone}} {
+	for _, args := range [][]string{{"forward_remove", "+i", k.zone}, {"local_zone_remove", k.zone},
+		{"flush_zone", k.zone}} {
 		if out, err := k.Control(args...); err != nil {
 			return fmt.Errorf("unbound-control %s: %v: %s", strings.Join(args, " "), err, strings.TrimSpace(out))
 		}

@@ -18,10 +18,11 @@ import (
 
 // fakeUnbound is unbound-control with its forward zones.
 type fakeUnbound struct {
-	zones map[string]string // zone -> "+i addr@port ..."
-	local map[string]string // local zones: zone -> type
-	calls []string
-	down  bool
+	zones   map[string]string // zone -> "+i addr@port ..."
+	local   map[string]string // local zones: zone -> type
+	calls   []string
+	flushed []string // the zones of flush_zone
+	down    bool
 }
 
 func (u *fakeUnbound) run(args ...string) (string, error) {
@@ -42,6 +43,9 @@ func (u *fakeUnbound) run(args ...string) (string, error) {
 	case "local_zone_remove":
 		delete(u.local, args[1])
 		return "ok\n", nil
+	case "flush_zone":
+		u.flushed = append(u.flushed, args[1])
+		return "ok removed 0 rrsets, 0 messages and 0 key entries\n", nil
 	case "list_local_zones":
 		var b strings.Builder
 		b.WriteString("test. static\n")
@@ -92,6 +96,11 @@ func TestUnboundKeeper(t *testing.T) {
 	if u.local["home.internal"] != "transparent" {
 		t.Errorf("the local zone: %v", u.local)
 	}
+	// The cache of unbound can have answers of before the zone (NXDOMAIN of the upstream, up to an hour): the keeper
+	// empties the cache of the zone after the change.
+	if !slices.Equal(u.flushed, []string{"home.internal"}) {
+		t.Errorf("no flush_zone after the add: %v", u.flushed)
+	}
 	n := len(u.calls)
 	if err := k.Step(); err != nil || slices.ContainsFunc(u.calls[n:], func(c string) bool {
 		return strings.HasPrefix(c, "forward_add")
@@ -129,8 +138,12 @@ func TestUnboundKeeper(t *testing.T) {
 	if err := os.WriteFile(path, (&zone.File{Mode: zone.ModeOff}).Marshal(), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	u.flushed = nil
 	if err := k.Step(); err != nil || len(u.zones) != 0 || len(u.local) != 0 {
 		t.Errorf("off: %v %v %v", err, u.zones, u.local)
+	}
+	if !slices.Equal(u.flushed, []string{"home.internal"}) {
+		t.Errorf("no flush_zone after the removal: %v", u.flushed)
 	}
 	// unbound does not run: an error that names it; nothing else.
 	if err := os.WriteFile(path, split("home.internal", "100.64.0.5").Marshal(), 0o644); err != nil {
