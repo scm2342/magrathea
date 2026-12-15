@@ -90,4 +90,4 @@ Each important decision has an ADR. Refer to ADR-0001 for the rules. Use `templa
 | [ADR-0084](0084-a-deactivation-by-networkmanager-does-not-switch-the-agent.md) | A deactivation by NetworkManager itself does not switch the agent | Accepted |
 | [ADR-0085](0085-kubernetes-services-as-devices-of-a-cluster.md) | Kubernetes Services as devices of a cluster | Accepted |
 | [ADR-0086](0086-order-of-the-stage-3-platforms-after-macos.md) | Order of the stage 3 platforms after macOS: OpenBSD, FreeBSD, then Windows | Accepted |
-| [ADR-0087](0087-bsd-tests-in-vms-from-nix-images.md) | OpenBSD and FreeBSD tests in VMs from images that Nix makes | Proposed |
+| [ADR-0087](0087-bsd-tests-in-vms-from-nix-images.md) | OpenBSD and FreeBSD tests in VMs from images that Nix makes | Accepted |

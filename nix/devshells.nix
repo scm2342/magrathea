@@ -283,6 +283,23 @@
             '';
           }
           {
+            name = "check-bsd";
+            help = "the tests of OpenBSD and FreeBSD in their VMs (plan 57 §7, KVM): level A and level B (device, server node); check-bsd [openbsd|freebsd] (not in check)";
+            command = ''
+              systems=''${1:-openbsd freebsd}
+              targets=()
+              for os in $systems; do
+                case $os in
+                openbsd | freebsd) ;;
+                *) echo "check-bsd: no system $os (openbsd or freebsd)" >&2; exit 2 ;;
+                esac
+                targets+=(".#legacyPackages.x86_64-linux.bsdTests.$os" ".#legacyPackages.x86_64-linux.bsdLevelB.$os"
+                  ".#legacyPackages.x86_64-linux.bsdLevelBServer.$os")
+              done
+              nix build -L --no-link "''${targets[@]}"
+            '';
+          }
+          {
             name = "darwin-level-b";
             help = "the integration test on the Mac as root (plan 51, level B): build darwin-level-b there, run it through the test account (MAGRATHEA_DARWIN_HOST)";
             command = ''

@@ -4,6 +4,26 @@
     { pkgs, config, ... }:
     let
       version = pkgs.lib.fileContents ../VERSION;
+      # Level B of the BSDs (plan 57 §7): a NixOS test with the BSD VM in the node "host" and its binary (amd64).
+      bsdLevelB =
+        os: file:
+        pkgs.testers.runNixOSTest (
+          import file {
+            inherit os;
+            magratheaModule = ./module.nix;
+            magrathea = config.packages.magrathea;
+            bsdMagrathea = config.packages.magrathea.overrideAttrs (old: {
+              pname = "magrathea-${os}-amd64";
+              env = old.env // {
+                GOOS = os;
+                GOARCH = "amd64";
+              };
+              doCheck = false;
+              postInstall = "";
+            });
+            image = config.legacyPackages.bsdImages.${os};
+          }
+        );
       # An image of the release: the binary of the version, the command, the user 65532, the labels for ghcr.io.
       image =
         {
@@ -134,6 +154,12 @@
           magrathea = config.packages.magrathea;
           image = config.legacyPackages.bsdImages.${os};
         }
+      );
+      # Level B (plan 57 §7, steps k and l): the BSD as a device and a gateway (bsdLevelB), and as a server node
+      # (bsdLevelBServer), in a network of NixOS VMs (check-bsd).
+      legacyPackages.bsdLevelB = pkgs.lib.genAttrs [ "openbsd" "freebsd" ] (os: bsdLevelB os ./bsd/level-b.nix);
+      legacyPackages.bsdLevelBServer = pkgs.lib.genAttrs [ "openbsd" "freebsd" ] (
+        os: bsdLevelB os ./bsd/level-b-server.nix
       );
       # Plan 51, level B (question 390): the integration test on the Mac, built through its remote builder; the
       # forced command of the test account runs it as root (nix/darwin/forced-command.sh). It builds on Linux too

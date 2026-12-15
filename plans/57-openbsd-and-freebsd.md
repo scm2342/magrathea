@@ -1,8 +1,8 @@
 # 57 – OpenBSD and FreeBSD: the agent and the server node on servers, firewalls and gateways (release 0.48)
 
-Status: release 0.48 (question 483), in work. The owner set the order on 2026-12-15 (question 479, ADR-0086):
-OpenBSD first (the request of a beta tester), then FreeBSD, then Windows (plan 52). Questions 480 to 482 are decided
-(2026-12-15).
+Status: release 0.48 (question 483); steps a to l done (2026-12-15), the security round of the release is next.
+The owner set the order on 2026-12-15 (question 479, ADR-0086): OpenBSD first (the request of a beta tester), then
+FreeBSD, then Windows (plan 52). Questions 480 to 482 are decided (2026-12-15).
 Related: plan 09 (the formats), plan 51 (macOS: the model for a Unix that is not Linux), plan 54 (the firewall mode
 and the local hooks; question 442), ADR-0087 (the test VMs).
 
@@ -221,8 +221,21 @@ network). There is no level C: the target has no desktop.
 - Each run starts from a new copy-on-write layer on the image, as for Windows.
 - **Level A** (`check-bsd`): the test binaries of all packages, built on Linux with `GOOS=openbsd go test -c` (and
   `freebsd`), copied with `scp` and run in the VM as an unprivileged user (as the build user on Linux).
-- **Level B** (`bsd-level-b`): the NixOS test driver with the BSD VM on its network, or a small driver of its own; the
-  spike decides.
+- **Level B** (`check-bsd`, `legacyPackages.bsdLevelB` and `bsdLevelBServer`): the NixOS test driver. A node
+  "host" boots the BSD VM in QEMU (nested KVM, as the tests of other distributions, plan 42 §2.5) with the user
+  network 10.77.0.0/24; the host forwards the ports of Nebula (and of the API of a node) into it, and the endpoint of
+  the BSD is the address of the host. The device test (`nix/bsd/level-b.nix`): `install -hooks`, the join, the
+  overlay, the zone in unbound, the BSD as the gateway of the user network of QEMU (the host answers on 10.77.0.2)
+  with the pf rules of a hook (`gateway rules -format pf` in an anchor), the counter of the NAT rule. The server test
+  (`nix/bsd/level-b-server.nix`): two NixOS nodes and the BSD as the third voter (`install -server`,
+  `magrathea-server-join`), the warning of the key protection `file`, the processes and their users, a change set,
+  the zone in unbound, the loss of n1 (the BSD and n2 keep the quorum), a restart of the service; then a new network
+  with the BSD as its only node (`uninstall -server -purge`, `magrathea-server-init`) and a NixOS device.
+- **A finding of level B** (step k): the agent of OpenBSD ended with SIGABRT some seconds after each start on a
+  device with IPv6 overlay addresses. The DNS library set `IPV6_RECVPKTINFO` on the UDP sockets of the stub resolver,
+  and `pledge "inet"` does not permit it (ktrace: `setsockopt(…, 41, 36)`; a violation of pledge goes only to the
+  terminal, not to a log). The stub hides the socket type from the library (each socket has one address); the test
+  `TestSandbox` serves the stub on `::1` in the sandbox.
 - The levels are not in `check` at first. A BSD VM needs less memory than a Windows VM (approximately 1 GB), and
   the images have no license problem. When the levels are stable, a later decision can move them into `check`
   (tier 1 of plan 09).

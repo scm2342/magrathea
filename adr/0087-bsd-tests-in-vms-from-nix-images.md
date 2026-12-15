@@ -1,6 +1,6 @@
 # ADR-0087: OpenBSD and FreeBSD tests in VMs from images that Nix makes
 
-- Status: Proposed
+- Status: Accepted (2026-12-15, after part 2 of the spike bsd-vm: level B on both systems)
 - Date: 2026-12-15
 
 ## Context

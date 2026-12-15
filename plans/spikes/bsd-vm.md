@@ -50,13 +50,28 @@ Magrathea in them (level A), and run Nebula with its TUN device and the routes o
 ## Decision
 
 - ADR-0087 stays Proposed until part 2. Part 1 shows that both images and level A operate with KVM, without a person.
+  Part 2 shows level B on both systems: ADR-0087 is Accepted.
 - The installation method: OpenBSD with `cd80.iso`, the sets over HTTP and `install.conf`; FreeBSD with the
   cloud-init image. Both are fixed by the hashes of the mirrors.
 - Level A runs as an unprivileged user `tester`.
 
-Part 2 (open): the derivations in the Nix sandbox (`requiredSystemFeatures = [ "kvm" ]`, the HTTP server and `socat`
-in the build, the time and the size of the cached images), Nebula on FreeBSD, IPv6, and the network of a BSD VM with
-the VMs of the NixOS test driver (its VDE switch) for level B.
+Part 2 (2026-12-15, plan 57 steps b to l):
+
+- **The images in the Nix sandbox**: both derivations (`legacyPackages.bsdImages`) build without a network and
+  without a person, with `requiredSystemFeatures = [ "kvm" ]`; the store keeps them as the cache. Level A
+  (`legacyPackages.bsdTests`) runs all test binaries in both systems.
+- **Nebula on FreeBSD**: the TUN device, the routes, IPv4 and IPv6 operate (by hand in the VM of step e, and in
+  level B).
+- **Level B with the NixOS test driver**: no VDE switch for the BSD. A node "host" of the test boots the BSD VM in
+  QEMU (nested KVM) with the user network 10.77.0.0/24 and forwards the ports of Nebula and of the API; the endpoint
+  of the BSD is the address of the host (`listen.advertise` for a device). This is the method of the tests of other
+  distributions (plan 42 §2.5) and needs no change of the driver. A boot takes approximately 55 s (OpenBSD) and
+  25 s (FreeBSD); each test takes 3 to 5 minutes.
+- **The SSH of the FreeBSD image**: cloud-init restarts sshd at the end of `runcmd`; a command during the restart
+  fails with the exit code 255. The test waits for a marker that `runcmd` writes last.
+- **A finding**: the agent of OpenBSD ended with SIGABRT on a device with IPv6 overlay addresses (pledge and
+  `IPV6_RECVPKTINFO` of the DNS library; plan 57 §7). A violation of pledge goes only to the terminal of the
+  process: ktrace of the service (`ktrace -i`) showed the syscall.
 
 ## Effect on ADRs and ideas
 
