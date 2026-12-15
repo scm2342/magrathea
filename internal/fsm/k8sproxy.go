@@ -8,6 +8,7 @@ import (
 	"time"
 
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/ids"
 	"github.com/scm2342/magrathea/internal/k8stoken"
 	"github.com/scm2342/magrathea/internal/sign"
@@ -60,7 +61,8 @@ func (x *K8sProxyCheck) Check(token string, now time.Time) (*k8stoken.Claims, er
 // applyEnrollK8sProxy gives the device of a publication its keys (ENROLL_K8S_PROXY, plan 56 §5.4). The first
 // enrollment makes the device with the reserved name and address, the profile of the cluster and the groups of the
 // publication; a later one changes its keys as RotateDeviceKeys (the certificates of the older epochs go to the
-// blocklist). The same keys again change nothing (a proxy with its keys in a Secret, or a command of the queue).
+// blocklist). The same keys again change nothing (a proxy with its keys in a Secret, or a command of the queue). The
+// command has the statement of the signer of the node, not the token (S-331).
 func applyEnrollK8sProxy(ctx context.Context, a *apply) error {
 	net, err := loadNetwork(ctx, a)
 	if err != nil {
@@ -80,9 +82,7 @@ func applyEnrollK8sProxy(ctx context.Context, a *apply) error {
 	case len(p.GetNebulaPubkey()) != 32:
 		return reject("ENROLL_K8S_PROXY: need an X25519 Nebula key")
 	}
-	if err := a.fresh(now); err != nil {
-		return err
-	}
+	// S-337: no freshness rule; the order of the tokens (iat) protects a queued command against a replay.
 	if err := a.notAhead(now); err != nil {
 		return err
 	}
@@ -96,16 +96,18 @@ func applyEnrollK8sProxy(ctx context.Context, a *apply) error {
 	if x == nil {
 		return reject("ENROLL_K8S_PROXY: no publication %s", p.GetPublicationId())
 	}
-	claims, err := x.Check(p.GetToken(), time.UnixMilli(now))
+	st, err := verifyK8sEnrollment(ctx, a, net.id, p, x)
 	if err != nil {
-		return reject("ENROLL_K8S_PROXY: the token: %v", err)
+		return err
 	}
 	var name string
 	var host uint32
 	var device sql.NullString
 	var lastHash []byte
-	if err := a.tx.QueryRowContext(ctx, `SELECT name, host_number, device_id, token_hash FROM k8s_proxies
-		WHERE publication_id = ? AND replica = 0`, p.GetPublicationId()).Scan(&name, &host, &device, &lastHash); err != nil {
+	var lastIat int64
+	if err := a.tx.QueryRowContext(ctx, `SELECT name, host_number, device_id, token_hash, token_iat_ms FROM k8s_proxies
+		WHERE publication_id = ? AND replica = 0`, p.GetPublicationId()).Scan(&name, &host, &device, &lastHash,
+		&lastIat); err != nil {
 		return err
 	}
 	if device.Valid {
@@ -118,8 +120,9 @@ func applyEnrollK8sProxy(ctx context.Context, a *apply) error {
 			return nil
 		}
 	}
-	if bytes.Equal(lastHash, claims.Hash[:]) {
-		return reject("ENROLL_K8S_PROXY: the token was used for the last enrollment (a replay)")
+	// S-332: one token gives one enrollment, and a token older than the token of the last enrollment gives none.
+	if bytes.Equal(lastHash, st.GetTokenHash()) || st.GetTokenIatMs() < lastIat {
+		return reject("ENROLL_K8S_PROXY: the token was used for the last enrollment or is older (a replay)")
 	}
 	var n int
 	if err := a.tx.QueryRowContext(ctx, `SELECT count(*) FROM devices WHERE nebula_pubkey = ? OR signing_pubkey = ?`,
@@ -148,13 +151,50 @@ func applyEnrollK8sProxy(ctx context.Context, a *apply) error {
 		}
 		device = sql.NullString{String: p.GetDeviceId(), Valid: true}
 	}
-	_, err = a.tx.ExecContext(ctx, `UPDATE k8s_proxies SET device_id = ?, token_hash = ?, pod = ?, pod_uid = ?, k8s_node = ?,
-		enrolled_ms = ? WHERE publication_id = ? AND replica = 0`, device.String, claims.Hash[:], claims.Pod, claims.PodUID,
-		claims.Node, now, p.GetPublicationId())
+	_, err = a.tx.ExecContext(ctx, `UPDATE k8s_proxies SET device_id = ?, token_hash = ?, token_iat_ms = ?, pod = ?,
+		pod_uid = ?, k8s_node = ?, enrolled_ms = ? WHERE publication_id = ? AND replica = 0`, device.String,
+		st.GetTokenHash(), st.GetTokenIatMs(), st.GetPod(), st.GetPodUid(), st.GetKubernetesNode(), now,
+		p.GetPublicationId())
 	if err != nil {
 		return err
 	}
 	return syncProxyGroups(ctx, a.tx, p.GetPublicationId())
+}
+
+// verifyK8sEnrollment checks the statement of the signer of a node in an ENROLL_K8S_PROXY (S-331): signed by an
+// active node of the network (purpose k8s-enrollment, which only the signer makes after its check of the token), for
+// the publication, its ServiceAccount and the keys of the command.
+func verifyK8sEnrollment(ctx context.Context, a *apply, networkID string, p *raftv1.EnrollK8SProxy,
+	x *K8sProxyCheck) (*signv1.K8SEnrollment, error) {
+	st := &signv1.K8SEnrollment{}
+	if err := proto.Unmarshal(p.GetEnrollment().GetBody(), st); err != nil || p.GetEnrollment() == nil {
+		return nil, reject("ENROLL_K8S_PROXY: no statement of the signer")
+	}
+	var key []byte
+	err := a.tx.QueryRowContext(ctx, `SELECT api_pubkey FROM nodes WHERE id = ? AND network_id = ? AND state = 'active'`,
+		st.GetNodeId(), networkID).Scan(&key)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, reject("ENROLL_K8S_PROXY: a statement of an unknown node")
+	}
+	if err != nil {
+		return nil, err
+	}
+	if err := sign.VerifyAll(sign.PurposeK8sEnrollment, p.GetEnrollment(), sign.PublicKey{
+		Algorithm: signv1.Algorithm_ALGORITHM_ED25519, Key: key}); err != nil {
+		return nil, reject("ENROLL_K8S_PROXY: the signature of the statement: %v", err)
+	}
+	switch {
+	case st.GetVersion() != 1 || st.GetNetworkId() != networkID || st.GetPublicationId() != p.GetPublicationId():
+		return nil, reject("ENROLL_K8S_PROXY: the statement is for another network or publication")
+	case !bytes.Equal(st.GetNebulaPubkey(), p.GetNebulaPubkey()) || !bytes.Equal(st.GetSigningPubkey(), p.GetSigningPubkey()):
+		return nil, reject("ENROLL_K8S_PROXY: the statement is for other keys")
+	case st.GetNamespace() != x.Namespace || st.GetServiceAccount() != x.ServiceAccount ||
+		st.GetServiceAccountUid() != x.ServiceAccountUID:
+		return nil, reject("ENROLL_K8S_PROXY: the token is not of the ServiceAccount of the publication")
+	case len(st.GetTokenHash()) != 32 || st.GetTokenIatMs() <= 0:
+		return nil, reject("ENROLL_K8S_PROXY: the statement has no token hash or iat")
+	}
+	return st, nil
 }
 
 // newK8sProxyDevice makes the device of a publication at its first enrollment: active, without an owner user, with

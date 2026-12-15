@@ -67,6 +67,8 @@ func Entitlement(ctx context.Context, q Querier, deviceID string) (*raftv1.Entit
 		return leaseEntitlement(ctx, q, strings.TrimPrefix(deviceID, LeasePrefix))
 	case strings.HasPrefix(deviceID, PublicationPrefix):
 		return publicationEntitlement(ctx, q, deviceID)
+	case strings.HasPrefix(deviceID, ClusterPrefix):
+		return clusterEntitlement(ctx, q, deviceID)
 	}
 	var netID, cidr4, cidr6, zone, name, state, ip4, ip6 string
 	var user, profile, login sql.NullString
@@ -357,6 +359,30 @@ func publicationEntitlement(ctx context.Context, q Querier, pub string) (*raftv1
 	return e, nil
 }
 
+// ClusterPrefix is the prefix of the ID of a Kubernetes cluster (ids.K8sCluster).
+const ClusterPrefix = "k8c_"
+
+// KindK8sCluster is the kind of the entitlement of a cluster: the session of its operator (S-333).
+const KindK8sCluster = "k8s-cluster"
+
+// clusterEntitlement is the entitlement of the operator of a Kubernetes cluster (S-333 of SR-2026-12-15): the issuer,
+// the audience and the pinned keys of the cluster, and the ServiceAccount of its operator. The signer of a node signs
+// a session of the operator only with a valid token of that ServiceAccount.
+func clusterEntitlement(ctx context.Context, q Querier, id string) (*raftv1.Entitlement, error) {
+	e := &raftv1.Entitlement{Version: 1, Kind: KindK8sCluster, SubjectId: id}
+	var operator string
+	err := q.QueryRowContext(ctx, `SELECT network_id, issuer, audience, jwks, operator FROM k8s_clusters WHERE id = ?`, id).
+		Scan(&e.NetworkId, &e.K8SIssuer, &e.K8SAudience, &e.K8SJwks, &operator)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	e.K8SNamespace, e.K8SServiceAccount, _ = strings.Cut(operator, "/")
+	return e, nil
+}
+
 // SameEntitlement reports whether a and b have the same content (without the voter, the time and the end).
 func SameEntitlement(a, b *raftv1.Entitlement) bool {
 	strip := func(e *raftv1.Entitlement) *raftv1.Entitlement {
@@ -383,11 +409,11 @@ func EntitlementValidity(ctx context.Context, q Querier, subjectID string) (time
 	var setting int64
 	var budget sql.NullInt64
 	// A server node has no profile: the setting of the network, or the default outage budget.
-	// A publication of a Kubernetes Service: the profile of its cluster.
+	// A publication of a Kubernetes Service and a cluster: the profile of the cluster.
 	err := q.QueryRowContext(ctx, `SELECT n.max_replica_staleness_ms, p.outage_budget_ms FROM networks n
 		LEFT JOIN devices d ON d.network_id = n.id AND d.id = ?1
 		LEFT JOIN profiles p ON p.id = coalesce(d.owner_profile_id, (SELECT c.profile_id FROM k8s_publications x
-			JOIN k8s_clusters c ON c.id = x.cluster_id WHERE x.id = ?1))
+			JOIN k8s_clusters c ON c.id = x.cluster_id WHERE x.id = ?1), (SELECT profile_id FROM k8s_clusters WHERE id = ?1))
 		LIMIT 1`, subjectID).Scan(&setting, &budget)
 	if err != nil {
 		return 0, err

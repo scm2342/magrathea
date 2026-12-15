@@ -201,12 +201,14 @@ of plan 30, or the limits of the documentation).
 - **Controls:** the pinned JWKS in the state (no fetch of keys), RS256 or ES256 only, the audience starts with
   `magrathea:`, bound tokens with at most 1 hour of lifetime, each token once; the operator only by its ServiceAccount,
   a proxy only by the ServiceAccount (name and UID) of its publication in the proxy namespace; the state machine checks
-  the scope (namespaces, groups, short names, zone names, the limit) and checks the token of an enrollment again; the
-  signer issues for a proxy only with the publication entitlement that the voters signed and a valid token at its own
-  clock (ADR-0057); the groups of a cluster are only destinations, and the certificate of a proxy has `mg:service`,
-  not `mg:member` (`from any` does not admit it); a proxy reaches only the API port of the server nodes; a name
-  outside the cluster label waits for an admin unless `zone_names` lists it; `PutK8sCluster` is critical;
-  `RemoveK8sCluster` and `UnpublishService` revoke the devices.
+  the scope (namespaces, groups, short names, zone names, the limit) and the statement of the signer on the token of an
+  enrollment (the token is not in the log; a token not older than the last one); the signer signs a session of the
+  operator and the statement of an enrollment only with a valid token and the cluster or publication entitlement that
+  the voters signed, and issues for a proxy only for the key of that statement (ADR-0057; S-331, S-333); the
+  ServiceAccount of a proxy is `mg-<publication>`; the groups of a cluster are only destinations, and the
+  certificate of a proxy has `mg:service`, not `mg:member` (`from any` does not admit it); a proxy reaches only the
+  API port of the server nodes; a name outside the cluster label waits for an admin unless `zone_names` lists it;
+  `PutK8sCluster` is critical; `RemoveK8sCluster` and `UnpublishService` revoke the devices.
 - **Can not:** get a name outside its cluster label (except `zone_names`) without an approval; give other groups or
   roles; reach a host of the overlay other than the API port of the server nodes; change the policy, other devices,
   users or other clusters.

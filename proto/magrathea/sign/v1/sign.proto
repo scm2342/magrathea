@@ -236,9 +236,10 @@ message Session {
   bytes step_up_change_set = 12;
 }
 
-// K8sSession is the session of the operator of a Kubernetes cluster (plan 56 §5.3): the node that checked the
-// ServiceAccount token of the operator signs it (purpose "k8s-session"), for the public key of the operator, for at
-// most 1 hour. The operator signs each request with the key.
+// K8sSession is the session of the operator of a Kubernetes cluster (plan 56 §5.3): the signer of the node that got
+// the ServiceAccount token of the operator checks it against the entitlement of the cluster and signs the session
+// (purpose "k8s-session", only through AttestK8s: S-333), for the public key of the operator, for at most 1 hour. The
+// operator signs each request with the key.
 message K8sSession {
   uint32 version = 1; // 1
   string session_id = 2;
@@ -251,6 +252,29 @@ message K8sSession {
   string pod = 9; // <namespace>/<name> of the pod of the operator (the claim kubernetes.io; for the audit log)
   string pod_uid = 10;
   string kubernetes_node = 11;
+}
+
+// The statement of the enrollment of the proxy of a Kubernetes Service (release 0.47, S-331 of SR-2026-12-15): the
+// signer of the node that got the call checked the ServiceAccount token of the proxy against the entitlement of the
+// publication and signed this statement (purpose "k8s-enrollment"). The command ENROLL_K8S_PROXY has the statement,
+// not the token: the other nodes do not get the token.
+message K8sEnrollment {
+  uint32 version = 1; // 1
+  string network_id = 2;
+  string node_id = 3; // the node of the signer
+  string publication_id = 4;
+  bytes nebula_pubkey = 5;
+  bytes signing_pubkey = 6;
+  bytes token_hash = 7; // SHA-256 of the signed part of the token
+  int64 token_iat_ms = 8;
+  int64 token_exp_ms = 9;
+  string namespace = 10;
+  string service_account = 11;
+  string service_account_uid = 12;
+  string pod = 13; // the name of the pod of the proxy
+  string pod_uid = 14;
+  string kubernetes_node = 15;
+  int64 time_ms = 16; // the clock of the signer
 }
 
 // "Forget network" (release 0.33, plan 41 §2.2, ADR-0070 P-01): the device leaves its network. Signed by the signing

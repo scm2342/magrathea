@@ -3,6 +3,8 @@ package signer
 import (
 	"time"
 
+	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	signerv1 "github.com/scm2342/magrathea/gen/magrathea/signer/v1"
 	"github.com/scm2342/magrathea/internal/pki"
 	"github.com/scm2342/magrathea/internal/sign"
 	"github.com/scm2342/magrathea/internal/tlspin"
@@ -25,4 +27,7 @@ type Keys interface {
 	NextKeys(create bool) (node, vote sign.Signer, err error)
 	// SyncKeys switches to the next keys when the manifest has them; it reports a switch.
 	SyncKeys(api, vote []byte, now time.Time) (bool, error)
+	// AttestK8s signs a statement of a Kubernetes ServiceAccount token with the node key (S-331, S-333): the signer
+	// process checks it first; Local (the keys in the process, without a guard) signs it.
+	AttestK8s(r *signerv1.AttestK8SRequest) (*signv1.Signed, error)
 }

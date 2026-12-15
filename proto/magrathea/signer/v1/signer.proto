@@ -30,6 +30,11 @@ service SignerService {
   // The next keys of a rotation (F11c) and the switch to them.
   rpc NextKeys(NextKeysRequest) returns (NextKeysResponse);
   rpc SyncKeys(SyncKeysRequest) returns (SyncKeysResponse);
+  // A statement of a Kubernetes ServiceAccount token (release 0.47, S-331, S-333 of SR-2026-12-15): the guard checks
+  // the token against the entitlement of the cluster or of the publication that a majority of the voters signed, and
+  // the statement against the claims of the token; then the node key signs the statement. Only this call makes the
+  // purposes k8s-session and k8s-enrollment.
+  rpc AttestK8s(AttestK8sRequest) returns (AttestK8sResponse);
 }
 
 enum Key {
@@ -171,4 +176,18 @@ message SyncKeysRequest {
 
 message SyncKeysResponse {
   bool switched = 1;
+}
+
+message AttestK8sRequest {
+  // Exactly one: a magrathea.sign.v1.K8sSession of the operator (subject: the cluster), or a
+  // magrathea.sign.v1.K8sEnrollment of a proxy (subject: the publication).
+  bytes session = 1;
+  bytes enrollment = 2;
+  string token = 3; // the ServiceAccount token
+  repeated magrathea.sign.v1.Signed manifests = 4; // the manifest chain from version 1
+  repeated magrathea.sign.v1.Signed entitlements = 5; // the signatures of the voters on the entitlement of the subject
+}
+
+message AttestK8sResponse {
+  magrathea.sign.v1.Signed statement = 1; // the body of the request, signed by the node key
 }

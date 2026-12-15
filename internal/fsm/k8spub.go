@@ -167,6 +167,10 @@ func (c *changeSet) publishService(ctx context.Context, o *raftv1.PublishService
 		return reject("PublishService: the namespace, the Service and the ServiceAccount must be DNS labels")
 	case !validUID(o.GetServiceUid()) || !validUID(o.GetServiceAccountUid()):
 		return reject("PublishService: the UIDs must not be empty, longer than %d bytes or have control characters", maxK8sUID)
+	case o.GetServiceAccount() != ids.K8sProxyName(o.GetId()):
+		// S-333: the ServiceAccount of the proxy is the one of the operator for the publication, never another one
+		// (for example the operator's).
+		return reject("PublishService: the ServiceAccount of the proxy must be %s", ids.K8sProxyName(o.GetId()))
 	case k.publish == "approval" && !approved:
 		return reject("PublishService: %s: each publication of the cluster %s needs an approval", condPending, k.name)
 	}

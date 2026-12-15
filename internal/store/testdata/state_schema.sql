@@ -663,7 +663,7 @@ CREATE TABLE k8s_proxies (
 			pod            TEXT NOT NULL DEFAULT '',
 			pod_uid        TEXT NOT NULL DEFAULT '',
 			k8s_node       TEXT NOT NULL DEFAULT '',
-			enrolled_ms    INTEGER NOT NULL DEFAULT 0,
+			enrolled_ms    INTEGER NOT NULL DEFAULT 0, token_iat_ms INTEGER NOT NULL DEFAULT 0,
 			PRIMARY KEY (publication_id, replica),
 			UNIQUE (network_id, name),
 			UNIQUE (network_id, host_number)

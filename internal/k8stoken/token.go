@@ -198,7 +198,13 @@ func hasAudience(aud json.RawMessage, want string) bool {
 // It is safe for concurrent use.
 type Replay struct {
 	mu   sync.Mutex
-	used map[[32]byte]time.Time
+	used map[[32]byte]use
+}
+
+type use struct {
+	expiry time.Time
+	bind   [32]byte // the hash of the binding of UseFor (zero: none)
+	bound  bool
 }
 
 // MaxReplay limits the remembered tokens; a full cache refuses new tokens until the old ones expire.
@@ -206,18 +212,33 @@ const MaxReplay = 100_000
 
 // Use records the token of c at now and reports whether it was new; false for a token that was used before (or a
 // full cache).
-func (r *Replay) Use(c *Claims, now time.Time) bool {
+func (r *Replay) Use(c *Claims, now time.Time) bool { return r.use(c, nil, now) }
+
+// UseFor is Use for one binding (for example the key of a proxy, S-331): the same token with the same binding again is
+// permitted (the statement of the signer and then the certificate of the key); another binding is refused.
+func (r *Replay) UseFor(c *Claims, bind []byte, now time.Time) bool {
+	if len(bind) == 0 {
+		return false
+	}
+	return r.use(c, bind, now)
+}
+
+func (r *Replay) use(c *Claims, bind []byte, now time.Time) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	if r.used == nil {
-		r.used = map[[32]byte]time.Time{}
+		r.used = map[[32]byte]use{}
 	}
-	if _, ok := r.used[c.Hash]; ok {
-		return false
+	u := use{expiry: c.Expiry, bound: bind != nil}
+	if bind != nil {
+		u.bind = sha256.Sum256(bind)
+	}
+	if old, ok := r.used[c.Hash]; ok {
+		return old.bound && u.bound && old.bind == u.bind
 	}
 	if len(r.used) >= MaxReplay {
-		for h, exp := range r.used {
-			if !now.Before(exp.Add(Skew)) {
+		for h, old := range r.used {
+			if !now.Before(old.expiry.Add(Skew)) {
 				delete(r.used, h)
 			}
 		}
@@ -225,6 +246,6 @@ func (r *Replay) Use(c *Claims, now time.Time) bool {
 			return false
 		}
 	}
-	r.used[c.Hash] = c.Expiry
+	r.used[c.Hash] = u
 	return true
 }

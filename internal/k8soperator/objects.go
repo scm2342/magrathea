@@ -13,6 +13,7 @@ import (
 
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	"github.com/scm2342/magrathea/internal/ids"
 	"github.com/scm2342/magrathea/internal/k8sapi"
 	"github.com/scm2342/magrathea/internal/k8sproxy"
 	"go.yaml.in/yaml/v3"
@@ -157,7 +158,7 @@ func (s *Service) publication(cluster, id string, sa *k8sapi.ObjectMeta) *raftv1
 }
 
 // proxyName is the name of the objects of the proxy of a publication: mg-k8p-<ULID in lower case>.
-func proxyName(id string) string { return "mg-" + strings.ToLower(strings.ReplaceAll(id, "_", "-")) }
+func proxyName(id string) string { return ids.K8sProxyName(id) }
 
 // proxy is the input of the objects of one proxy.
 type proxy struct {

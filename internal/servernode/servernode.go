@@ -437,7 +437,7 @@ func open(ctx context.Context, dir string, cfg NodeConfig, bootstrap bool, log *
 		return nil, err
 	}
 	rt.closers = append(rt.closers, rt.raft.Close)
-	rt.srv, err = server.New(server.Config{NodeID: cfg.NodeID, NodeSigner: rt.keys.Node(), VoteSigner: rt.keys.Vote(), NebulaPub: rt.nebPub, CA: ca, State: state, Local: local,
+	rt.srv, err = server.New(server.Config{NodeID: cfg.NodeID, NodeSigner: rt.keys.Node(), VoteSigner: rt.keys.Vote(), AttestK8s: rt.keys.AttestK8s, NebulaPub: rt.nebPub, CA: ca, State: state, Local: local,
 		Raft: rt.raft, APIPort: cfg.APIPort, Logger: log, APIEndpoints: cfg.APIEndpoints, NodeCert: nodeCert, CAOverlap: nw.overlap(),
 		CredentialPub: credPub, CredentialPriv: credPriv, Registry: reg, Limits: nw.testLimits(), Guarded: nw != nil && nw.guarded,
 		OidcPublicOnly: nw != nil && nw.oidcPublicOnly,

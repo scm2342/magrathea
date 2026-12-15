@@ -96,13 +96,15 @@ func TestK8sService(t *testing.T) {
 	}
 	client := apiv1connect.NewK8SServiceClient(apiclient.New([][]byte{e.net.TLSPin}, nil, ""), e.url)
 
-	// The operator.
+	// The operator. The ServiceAccount of the proxy of a publication is mg-<publication> (S-333).
+	pubID := mustID(ids.Publication)
+	proxySA := ids.K8sProxyName(pubID)
 	opKey, _, err := sign.GenerateEd25519()
 	if err != nil {
 		t.Fatal(err)
 	}
 	if _, err := client.Login(ctx, connect.NewRequest(&apiv1.K8SServiceLoginRequest{ClusterId: cluster.Id,
-		Token: kc.token("magrathea-system", "proxy-gitlab", "sa-1"), PublicKey: opKey.Public().Key})); connect.CodeOf(err) != connect.CodePermissionDenied {
+		Token: kc.token("magrathea-system", proxySA, "sa-1"), PublicKey: opKey.Public().Key})); connect.CodeOf(err) != connect.CodePermissionDenied {
 		t.Errorf("a login with another ServiceAccount: %v", err)
 	}
 	opToken := kc.token("magrathea-system", "magrathea-operator", "sa-op")
@@ -116,8 +118,8 @@ func TestK8sService(t *testing.T) {
 		t.Errorf("the same token again: %v", err)
 	}
 	session := login.Msg.GetSession()
-	pub := &raftv1.PublishService{Id: mustID(ids.Publication), ClusterId: cluster.Id, Namespace: "tools", Service: "gitlab",
-		ServiceUid: "svc-1", ServiceAccount: "proxy-gitlab", ServiceAccountUid: "sa-gitlab",
+	pub := &raftv1.PublishService{Id: pubID, ClusterId: cluster.Id, Namespace: "tools", Service: "gitlab",
+		ServiceUid: "svc-1", ServiceAccount: proxySA, ServiceAccountUid: "sa-gitlab",
 		Ports: []*raftv1.K8SPort{{Protocol: "tcp", Port: 443}}, Groups: []string{"db"}, ShortName: "gitlab"}
 	r, err := sign.SignMessage(sign.PurposeK8sRequest, &raftv1.K8SRequest{Version: 1, NetworkId: e.net.NetworkID,
 		ClusterId: cluster.Id, TimeMs: time.Now().UnixMilli(), Change: &raftv1.K8SRequest_Publish{Publish: pub}}, opKey)
@@ -172,13 +174,13 @@ func TestK8sService(t *testing.T) {
 		return client.EnrollProxy(ctx, connect.NewRequest(&apiv1.K8SServiceEnrollProxyRequest{PublicationId: pub.Id, Token: token,
 			NebulaPubkey: nk.PublicKey().Bytes(), SigningPubkey: dk.Public().Key}))
 	}
-	if _, err := enroll(kc.token("magrathea-system", "proxy-gitlab", "sa-other")); connect.CodeOf(err) != connect.CodeUnauthenticated {
+	if _, err := enroll(kc.token("magrathea-system", proxySA, "sa-other")); connect.CodeOf(err) != connect.CodeUnauthenticated {
 		t.Errorf("another ServiceAccount UID: %v", err)
 	}
-	if _, err := enroll(kc.token("tools", "proxy-gitlab", "sa-gitlab")); connect.CodeOf(err) != connect.CodeUnauthenticated {
+	if _, err := enroll(kc.token("tools", proxySA, "sa-gitlab")); connect.CodeOf(err) != connect.CodeUnauthenticated {
 		t.Errorf("another namespace: %v", err)
 	}
-	tok := kc.token("magrathea-system", "proxy-gitlab", "sa-gitlab")
+	tok := kc.token("magrathea-system", proxySA, "sa-gitlab")
 	res, err := enroll(tok)
 	if err != nil {
 		t.Fatal(err)
@@ -215,7 +217,7 @@ func TestK8sService(t *testing.T) {
 		}
 	}
 	// A restart with the same keys: the same device.
-	if res2, err := enroll(kc.token("magrathea-system", "proxy-gitlab", "sa-gitlab")); err != nil || res2.Msg.GetDeviceId() != device {
+	if res2, err := enroll(kc.token("magrathea-system", proxySA, "sa-gitlab")); err != nil || res2.Msg.GetDeviceId() != device {
 		t.Errorf("the second enrollment: %v", err)
 	}
 
@@ -244,7 +246,7 @@ func TestK8sService(t *testing.T) {
 	e.srv.cfg.Raft = noQuorum{real}
 	nk, _ = ecdh.X25519().GenerateKey(rand.Reader)
 	dk, _, _ = sign.GenerateEd25519()
-	res, err = enroll(kc.token("magrathea-system", "proxy-gitlab", "sa-gitlab"))
+	res, err = enroll(kc.token("magrathea-system", proxySA, "sa-gitlab"))
 	if err != nil || !res.Msg.GetQueued() || res.Msg.GetDeviceId() != device {
 		t.Fatalf("a restart without quorum: %v", err)
 	}

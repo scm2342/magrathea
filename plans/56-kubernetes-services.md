@@ -179,6 +179,12 @@ A new object type, `k8s_cluster`. One object for each Kubernetes cluster.
   TLS pins of the manifest chain, as a proposer). The node accepts only the ServiceAccount `operator` of the cluster
   object. The answer is a session of 1 hour for this key. After that, the operator signs each request (plan 16)
   with this key; a new token gives a new session.
+- **The signer signs the session** (S-333 of SR-2026-12-15): the server process gives the token and the session to
+  the signer (`AttestK8s`). The signer checks the token against the entitlement of the cluster that a majority of the
+  voters signed (kind `k8s-cluster`: the issuer, the audience, the pinned keys and the ServiceAccount of the
+  operator) and the session against the token (this node, its clock, at most 1 hour, the pod), and then signs it
+  (purpose `k8s-session`). The node key does not sign this purpose through `Sign`: a compromised server process can
+  not make a session without a token of the operator.
 - The operator has no long-lived secret: no token of Magrathea, no key on a disk.
 - The operator can call only the procedures of §6 and read the cluster object and the publications of its cluster.
 - The procedures (technical default, decided by the agent): `Login`; `GetCluster` (a query signed by the key of the
@@ -196,11 +202,17 @@ A new object type, `k8s_cluster`. One object for each Kubernetes cluster.
   enrollment only gives it keys (the node-signed command `EnrollK8sProxy`). A second enrollment of the same device is
   a change of the keys, as `RotateDeviceKeys`: the same device, name and address; the old certificates go to the
   blocklist. Thus the address and the name of a Service stay the same after each restart of its proxy.
-- **The state machine checks the token again** (technical default, decided by the agent): `EnrollK8sProxy` has the
-  token, and the state machine checks it at the time of the command against the pinned keys and the publication. Thus
-  a compromised server process can not put its own key into the state without a token of the proxy (the voters would
-  sign a device entitlement for it). The state keeps the hash of the token of the last enrollment and refuses it again;
-  the same keys again change nothing (a proxy with its keys in a Secret, or a command of the queue).
+- **The state machine checks the statement of the signer** (S-331 of SR-2026-12-15; before: the command had the
+  token, and each node could read it in the log while it was valid): the signer of the node that gets the call
+  checks the token (§5.5) and signs a statement `K8sEnrollment` (purpose `k8s-enrollment`: the publication, the keys,
+  the hash of the signed part of the token, its `iat`, the ServiceAccount and the pod). `EnrollK8sProxy` has the
+  statement, not the token. The state machine checks the signature of an active node, the publication, its
+  ServiceAccount and the keys. Thus a compromised server process can not put its own key into the state without a
+  token of the proxy. The state keeps the hash and the `iat` of the token of the last enrollment, and refuses the
+  same token and an older token (S-332); the same keys again change nothing (a proxy with its keys in a Secret, or a
+  command of the queue). The command has no freshness rule (S-337): a queued command applies also after hours.
+- **The ServiceAccount of a proxy** (S-333): the state machine accepts only `mg-<publication>` (the name of the
+  objects of the proxy, made by the operator), never another ServiceAccount, for example the operator's.
 - Thus the operator decides **which** Service gets a device, and the cluster proves **which pod** holds it. The
   operator does not make a token for a proxy: Kubernetes puts the token into the pod.
 - Change of decision 461 (technical, decided by the agent): question 461 said "a CEL identity rule maps the
@@ -215,9 +227,10 @@ process gets the device of each publication, and a restart of a proxy needs the 
 - The voters sign the cluster object (the issuer, the pinned keys, the audience, `proxy_namespace`) and each
   publication (the ServiceAccount with its UID, the name, the address and the groups of its device), as they sign a
   profile token and an IP pool lease (ADR-0052).
-- For `EnrollProxy`, the server process gives the token and the new public key to the signer. The signer checks the
-  token itself, against the signed keys and the signed publication, and then issues the certificate with the content
-  of the signed publication. It keeps the hashes of the used tokens.
+- For `EnrollProxy`, the server process gives the token and the new public keys to the signer (`AttestK8s`). The
+  signer checks the token itself, against the signed keys and the signed publication, and signs the statement of the
+  enrollment for these keys (§5.4). Then it issues the certificate with the content of the signed publication, only
+  for the Nebula key of the statement. It keeps the hashes of the used tokens, each bound to one key.
 - **A compromised server process (A6; question 471):** it can not get a certificate for a publication without a valid
   token of the ServiceAccount of that publication. The limit: a server process that receives the token of a proxy can
   use it with its own key in place of the key of the proxy (a ServiceAccount token can not carry the key). Thus A6
@@ -256,8 +269,9 @@ A publication is the place of one Service in Magrathea.
     cluster (risk class medium; the review shows the cluster, the namespace and the Service). Until the approval, the
     Service has the condition `Pending` with the reason `approval`. `UnpublishService` never needs an approval
     (less access).
-- The operator sends the two in the command `K8S_REQUEST` (61): the node that checked its token signs a session for the
-  key of the operator (at most 1 hour); the operator signs each request with the key; the time of a request must be
+- The operator sends the two in the command `K8S_REQUEST` (61): the signer of the node that checked its token signs a
+  session for the key of the operator (at most 1 hour; §5.3); the operator signs each request with the key; the time
+  of a request must be
   later than the last request of the cluster (no replay). `UnpublishService` (100) is also an operation of an owner or
   admin. **A proposal of the cluster** (technical default, decided by the agent): a request that needs an approval
   (`publish: approval`, or a name directly in the zone outside `zone_names`) waits in the state, one for each Service (a

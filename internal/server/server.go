@@ -25,6 +25,7 @@ import (
 	backupv1 "github.com/scm2342/magrathea/gen/magrathea/backup/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	signerv1 "github.com/scm2342/magrathea/gen/magrathea/signer/v1"
 	"github.com/scm2342/magrathea/internal/fsm"
 	"github.com/scm2342/magrathea/internal/identity"
 	"github.com/scm2342/magrathea/internal/identity/rules"
@@ -63,6 +64,9 @@ type Config struct {
 	// NodeSigner and VoteSigner, when set, sign instead of NodeKey and VoteKey (the keys of internal/signer,
 	// ADR-0049); NodeKey then only gives the public key.
 	NodeSigner, VoteSigner sign.Signer
+	// AttestK8s signs a statement of a Kubernetes ServiceAccount token (signer.Keys.AttestK8s, S-331, S-333); nil:
+	// NodeKey signs it (the tests).
+	AttestK8s func(*signerv1.AttestK8SRequest) (*signv1.Signed, error)
 	// NebulaPub is the Nebula key of this node (X25519): the version report sends it (ADR-0052).
 	NebulaPub []byte
 	// Guarded: the CA is in the signer process, whose guard checks the entitlements (ADR-0052); a certificate waits

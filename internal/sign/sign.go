@@ -56,11 +56,15 @@ const (
 	PurposeBackupFile   Purpose = "backup-file"        // the header of a backup file of a node (plan 44 §3.7)
 	// PurposeCredentialKey: "the credential key of network N at manifest version V is K" of the voters (ADR-0078).
 	PurposeCredentialKey Purpose = "credential-key"
-	// PurposeK8sSession and PurposeK8sRequest: the session of the operator of a Kubernetes cluster, signed by a node,
-	// and a request of the operator, signed by the key of the session (plan 56 §5.3).
+	// PurposeK8sSession and PurposeK8sRequest: the session of the operator of a Kubernetes cluster, signed by the
+	// signer of a node only after its check of the token (S-333), and a request of the operator, signed by the key of
+	// the session (plan 56 §5.3).
 	PurposeK8sSession Purpose = "k8s-session"
 	PurposeK8sRequest Purpose = "k8s-request"
-	PurposeK8sQuery   Purpose = "k8s-query" // the query of GetCluster of the operator (plan 56 §5.1)
+	// PurposeK8sEnrollment: the statement of the signer of a node on the enrollment of the proxy of a Kubernetes
+	// Service (S-331): its ServiceAccount token was valid for the publication and the keys.
+	PurposeK8sEnrollment Purpose = "k8s-enrollment"
+	PurposeK8sQuery      Purpose = "k8s-query" // the query of GetCluster of the operator (plan 56 §5.1)
 )
 
 // Limits against resource exhaustion by large or malformed objects.

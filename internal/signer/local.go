@@ -18,6 +18,7 @@ import (
 	"time"
 
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	signerv1 "github.com/scm2342/magrathea/gen/magrathea/signer/v1"
 	"github.com/scm2342/magrathea/internal/generation"
 	"github.com/scm2342/magrathea/internal/pki"
 	"github.com/scm2342/magrathea/internal/sign"
@@ -448,4 +449,48 @@ func (l *Local) SignIssueLine(line proto.Message) (*signv1.Signed, error) {
 	key := l.node
 	l.mu.Unlock()
 	return sign.SignMessage(sign.PurposeIssueLog, line, NewLimited(key, []sign.Purpose{sign.PurposeIssueLog}))
+}
+
+// k8sPurposes are the purposes of the statements of Kubernetes tokens (S-331, S-333): not in NodePurposes, so that
+// the Sign of the socket can not make them.
+var k8sPurposes = []sign.Purpose{sign.PurposeK8sSession, sign.PurposeK8sEnrollment}
+
+// signK8s signs a statement of a Kubernetes token with the node key.
+func (l *Local) signK8s(p sign.Purpose, body proto.Message) (*signv1.Signed, error) {
+	l.mu.Lock()
+	key := l.node
+	l.mu.Unlock()
+	return sign.SignMessage(p, body, NewLimited(key, k8sPurposes))
+}
+
+// AttestK8s is Keys.AttestK8s without a guard: the keys of a lab or a test are in the server process.
+func (l *Local) AttestK8s(r *signerv1.AttestK8SRequest) (*signv1.Signed, error) {
+	return attestUnguarded(r, l.signK8s)
+}
+
+// NewLocalAttest returns AttestK8s without a guard for a node key in the server process (the tests).
+func NewLocalAttest(key ed25519.PrivateKey) func(*signerv1.AttestK8SRequest) (*signv1.Signed, error) {
+	return func(r *signerv1.AttestK8SRequest) (*signv1.Signed, error) {
+		return attestUnguarded(r, func(p sign.Purpose, m proto.Message) (*signv1.Signed, error) {
+			return sign.SignMessage(p, m, NewLimited(key, k8sPurposes))
+		})
+	}
+}
+
+func attestUnguarded(r *signerv1.AttestK8SRequest, signK8s func(sign.Purpose, proto.Message) (*signv1.Signed, error)) (*signv1.Signed, error) {
+	switch {
+	case len(r.GetSession()) > 0 && len(r.GetEnrollment()) == 0:
+		m := &signv1.K8SSession{}
+		if err := proto.Unmarshal(r.GetSession(), m); err != nil {
+			return nil, err
+		}
+		return signK8s(sign.PurposeK8sSession, m)
+	case len(r.GetEnrollment()) > 0 && len(r.GetSession()) == 0:
+		m := &signv1.K8SEnrollment{}
+		if err := proto.Unmarshal(r.GetEnrollment(), m); err != nil {
+			return nil, err
+		}
+		return signK8s(sign.PurposeK8sEnrollment, m)
+	}
+	return nil, errors.New("signer: not exactly one of a session and an enrollment")
 }

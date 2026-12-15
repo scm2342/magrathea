@@ -61,6 +61,8 @@ const (
 	SignerServiceNextKeysProcedure = "/magrathea.signer.v1.SignerService/NextKeys"
 	// SignerServiceSyncKeysProcedure is the fully-qualified name of the SignerService's SyncKeys RPC.
 	SignerServiceSyncKeysProcedure = "/magrathea.signer.v1.SignerService/SyncKeys"
+	// SignerServiceAttestK8SProcedure is the fully-qualified name of the SignerService's AttestK8s RPC.
+	SignerServiceAttestK8SProcedure = "/magrathea.signer.v1.SignerService/AttestK8s"
 )
 
 // SignerServiceClient is a client for the magrathea.signer.v1.SignerService service.
@@ -84,6 +86,11 @@ type SignerServiceClient interface {
 	// The next keys of a rotation (F11c) and the switch to them.
 	NextKeys(context.Context, *connect.Request[v1.NextKeysRequest]) (*connect.Response[v1.NextKeysResponse], error)
 	SyncKeys(context.Context, *connect.Request[v1.SyncKeysRequest]) (*connect.Response[v1.SyncKeysResponse], error)
+	// A statement of a Kubernetes ServiceAccount token (release 0.47, S-331, S-333 of SR-2026-12-15): the guard checks
+	// the token against the entitlement of the cluster or of the publication that a majority of the voters signed, and
+	// the statement against the claims of the token; then the node key signs the statement. Only this call makes the
+	// purposes k8s-session and k8s-enrollment.
+	AttestK8S(context.Context, *connect.Request[v1.AttestK8SRequest]) (*connect.Response[v1.AttestK8SResponse], error)
 }
 
 // NewSignerServiceClient constructs a client for the magrathea.signer.v1.SignerService service. By
@@ -169,6 +176,12 @@ func NewSignerServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithSchema(signerServiceMethods.ByName("SyncKeys")),
 			connect.WithClientOptions(opts...),
 		),
+		attestK8S: connect.NewClient[v1.AttestK8SRequest, v1.AttestK8SResponse](
+			httpClient,
+			baseURL+SignerServiceAttestK8SProcedure,
+			connect.WithSchema(signerServiceMethods.ByName("AttestK8s")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -186,6 +199,7 @@ type signerServiceClient struct {
 	issue      *connect.Client[v1.IssueRequest, v1.IssueResponse]
 	nextKeys   *connect.Client[v1.NextKeysRequest, v1.NextKeysResponse]
 	syncKeys   *connect.Client[v1.SyncKeysRequest, v1.SyncKeysResponse]
+	attestK8S  *connect.Client[v1.AttestK8SRequest, v1.AttestK8SResponse]
 }
 
 // Info calls magrathea.signer.v1.SignerService.Info.
@@ -248,6 +262,11 @@ func (c *signerServiceClient) SyncKeys(ctx context.Context, req *connect.Request
 	return c.syncKeys.CallUnary(ctx, req)
 }
 
+// AttestK8S calls magrathea.signer.v1.SignerService.AttestK8s.
+func (c *signerServiceClient) AttestK8S(ctx context.Context, req *connect.Request[v1.AttestK8SRequest]) (*connect.Response[v1.AttestK8SResponse], error) {
+	return c.attestK8S.CallUnary(ctx, req)
+}
+
 // SignerServiceHandler is an implementation of the magrathea.signer.v1.SignerService service.
 type SignerServiceHandler interface {
 	// The public keys of the node.
@@ -269,6 +288,11 @@ type SignerServiceHandler interface {
 	// The next keys of a rotation (F11c) and the switch to them.
 	NextKeys(context.Context, *connect.Request[v1.NextKeysRequest]) (*connect.Response[v1.NextKeysResponse], error)
 	SyncKeys(context.Context, *connect.Request[v1.SyncKeysRequest]) (*connect.Response[v1.SyncKeysResponse], error)
+	// A statement of a Kubernetes ServiceAccount token (release 0.47, S-331, S-333 of SR-2026-12-15): the guard checks
+	// the token against the entitlement of the cluster or of the publication that a majority of the voters signed, and
+	// the statement against the claims of the token; then the node key signs the statement. Only this call makes the
+	// purposes k8s-session and k8s-enrollment.
+	AttestK8S(context.Context, *connect.Request[v1.AttestK8SRequest]) (*connect.Response[v1.AttestK8SResponse], error)
 }
 
 // NewSignerServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -350,6 +374,12 @@ func NewSignerServiceHandler(svc SignerServiceHandler, opts ...connect.HandlerOp
 		connect.WithSchema(signerServiceMethods.ByName("SyncKeys")),
 		connect.WithHandlerOptions(opts...),
 	)
+	signerServiceAttestK8SHandler := connect.NewUnaryHandler(
+		SignerServiceAttestK8SProcedure,
+		svc.AttestK8S,
+		connect.WithSchema(signerServiceMethods.ByName("AttestK8s")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/magrathea.signer.v1.SignerService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case SignerServiceInfoProcedure:
@@ -376,6 +406,8 @@ func NewSignerServiceHandler(svc SignerServiceHandler, opts ...connect.HandlerOp
 			signerServiceNextKeysHandler.ServeHTTP(w, r)
 		case SignerServiceSyncKeysProcedure:
 			signerServiceSyncKeysHandler.ServeHTTP(w, r)
+		case SignerServiceAttestK8SProcedure:
+			signerServiceAttestK8SHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -431,4 +463,8 @@ func (UnimplementedSignerServiceHandler) NextKeys(context.Context, *connect.Requ
 
 func (UnimplementedSignerServiceHandler) SyncKeys(context.Context, *connect.Request[v1.SyncKeysRequest]) (*connect.Response[v1.SyncKeysResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.signer.v1.SignerService.SyncKeys is not implemented"))
+}
+
+func (UnimplementedSignerServiceHandler) AttestK8S(context.Context, *connect.Request[v1.AttestK8SRequest]) (*connect.Response[v1.AttestK8SResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.signer.v1.SignerService.AttestK8s is not implemented"))
 }

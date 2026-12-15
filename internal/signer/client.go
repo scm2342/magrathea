@@ -253,6 +253,17 @@ func (c *Client) SyncKeys(api, vote []byte, now time.Time) (bool, error) {
 	return res.Msg.GetSwitched(), nil
 }
 
+// AttestK8s is Keys.AttestK8s: the guard of the signer process checks the token.
+func (c *Client) AttestK8s(r *signerv1.AttestK8SRequest) (*signv1.Signed, error) {
+	cx, cancel := ctx()
+	defer cancel()
+	res, err := c.c.AttestK8S(cx, connect.NewRequest(r))
+	if err != nil {
+		return nil, err
+	}
+	return res.Msg.GetStatement(), nil
+}
+
 // GuardStatus returns the state of the guard of the signer (S-08, ADR-0057): empty when it can issue, else the reason
 // of its refusals.
 func (c *Client) GuardStatus(ctx context.Context) (string, error) {

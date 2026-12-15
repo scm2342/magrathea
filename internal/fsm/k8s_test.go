@@ -20,6 +20,7 @@ import (
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/ids"
+	"github.com/scm2342/magrathea/internal/k8stoken"
 	"github.com/scm2342/magrathea/internal/netdoc"
 	"github.com/scm2342/magrathea/internal/sign"
 	"github.com/scm2342/magrathea/internal/statemodel"
@@ -43,11 +44,12 @@ type k8sNet struct {
 	*adminNet
 	prof, profGroup, dbGroup string
 	tokenKey                 *ecdsa.PrivateKey // the key of the cluster that signs the ServiceAccount tokens
+	pubs                     map[string]string // the publication of each Service of n.service (the ServiceAccount)
 }
 
 func newK8sNet(t *testing.T) *k8sNet {
 	t.Helper()
-	n := &k8sNet{adminNet: newAdminNet(t)}
+	n := &k8sNet{adminNet: newAdminNet(t), pubs: map[string]string{}}
 	n.enableAll()
 	g, db := n.group("k8s-prod"), n.group("db")
 	p := n.profile("k8s-prod", g.Id)
@@ -315,8 +317,10 @@ func (n *k8sNet) request(op *operator, change proto.Message) []byte {
 
 // service is a publication of the Service ns/svc with the port tcp/443.
 func (n *k8sNet) service(cluster, ns, svc string) *raftv1.PublishService {
-	return &raftv1.PublishService{Id: newID(n.t, ids.Publication, n.f.now), ClusterId: cluster, Namespace: ns, Service: svc,
-		ServiceUid: "uid-" + svc, ServiceAccount: "proxy-" + svc, ServiceAccountUid: "sa-" + svc,
+	id := newID(n.t, ids.Publication, n.f.now)
+	n.pubs[svc] = id
+	return &raftv1.PublishService{Id: id, ClusterId: cluster, Namespace: ns, Service: svc,
+		ServiceUid: "uid-" + svc, ServiceAccount: ids.K8sProxyName(id), ServiceAccountUid: "sa-" + svc,
 		Ports: []*raftv1.K8SPort{{Protocol: "tcp", Port: 443}}}
 }
 
@@ -544,7 +548,7 @@ func (n *k8sNet) proxyToken(svc, pod string, iat int64) string {
 	c, _ := json.Marshal(map[string]any{"iss": "https://kubernetes.default.svc", "aud": []string{"magrathea:" +
 		n.f.payload.GetNetworkId()}, "iat": iat / 1000, "exp": iat/1000 + 600,
 		"kubernetes.io": map[string]any{"namespace": "magrathea-system",
-			"serviceaccount": map[string]any{"name": "proxy-" + svc, "uid": "sa-" + svc},
+			"serviceaccount": map[string]any{"name": ids.K8sProxyName(n.pubs[svc]), "uid": "sa-" + svc},
 			"pod":            map[string]any{"name": pod, "uid": "uid-" + pod}, "node": map[string]any{"name": "k1"}}})
 	in := enc(h) + "." + enc(c)
 	d := sha256.Sum256([]byte(in))
@@ -569,12 +573,52 @@ func proxyKeys(t *testing.T) (nebula, signing []byte) {
 	return nebula, k.Public().Key
 }
 
-// enrollProxy is an ENROLL_K8S_PROXY of the node.
+// enrollProxy is an ENROLL_K8S_PROXY of the node with the statement of its signer on the token (S-331).
 func (n *k8sNet) enrollProxy(pub, device, token string, nebula, signing []byte) []byte {
 	n.t.Helper()
 	return n.nodeCommand(n.f.node, n.nodeID(), raftv1.CommandType_COMMAND_TYPE_ENROLL_K8S_PROXY,
-		&raftv1.EnrollK8SProxy{TimeMs: n.now, PublicationId: pub, DeviceId: device, NebulaPubkey: nebula,
-			SigningPubkey: signing, Token: token})
+		n.enrollPayload(pub, device, token, nebula, signing))
+}
+
+// enrollPayload is the payload of enrollProxy at the time of the test.
+func (n *k8sNet) enrollPayload(pub, device, token string, nebula, signing []byte) *raftv1.EnrollK8SProxy {
+	n.t.Helper()
+	c, err := k8stoken.Verify(token, k8stoken.Expect{Issuer: "https://kubernetes.default.svc",
+		Audience: "magrathea:" + n.f.payload.GetNetworkId(), Keys: mustJWKS(n.t, jwksOf(n.t, n.tokenKey))}, time.UnixMilli(n.now))
+	if err != nil {
+		n.t.Fatal(err)
+	}
+	st := &signv1.K8SEnrollment{Version: 1, NetworkId: n.f.payload.GetNetworkId(), NodeId: n.nodeID(), PublicationId: pub,
+		NebulaPubkey: nebula, SigningPubkey: signing, TokenHash: c.Hash[:], TokenIatMs: c.IssuedAt.UnixMilli(),
+		TokenExpMs: c.Expiry.UnixMilli(), Namespace: c.Namespace, ServiceAccount: c.ServiceAccount,
+		ServiceAccountUid: c.ServiceAccountUID, Pod: c.Pod, PodUid: c.PodUID, KubernetesNode: c.Node, TimeMs: n.now}
+	signed, err := sign.SignMessage(sign.PurposeK8sEnrollment, st, n.f.node)
+	if err != nil {
+		n.t.Fatal(err)
+	}
+	return &raftv1.EnrollK8SProxy{TimeMs: n.now, PublicationId: pub, DeviceId: device, NebulaPubkey: nebula,
+		SigningPubkey: signing, Enrollment: signed}
+}
+
+// enrollStatement is an ENROLL_K8S_PROXY of the node with the statement st, signed by signer for the purpose.
+func (n *k8sNet) enrollStatement(device string, st *signv1.K8SEnrollment, p sign.Purpose, signer sign.Signer) []byte {
+	n.t.Helper()
+	signed, err := sign.SignMessage(p, st, signer)
+	if err != nil {
+		n.t.Fatal(err)
+	}
+	return n.nodeCommand(n.f.node, n.nodeID(), raftv1.CommandType_COMMAND_TYPE_ENROLL_K8S_PROXY,
+		&raftv1.EnrollK8SProxy{TimeMs: n.now, PublicationId: st.GetPublicationId(), DeviceId: device,
+			NebulaPubkey: st.GetNebulaPubkey(), SigningPubkey: st.GetSigningPubkey(), Enrollment: signed})
+}
+
+func mustJWKS(t testing.TB, b []byte) []k8stoken.Key {
+	t.Helper()
+	k, err := k8stoken.ParseJWKS(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return k
 }
 
 // TestK8sEnrollProxy: the first enrollment makes the device of a publication with the reserved name and address, the
@@ -586,6 +630,10 @@ func TestK8sEnrollProxy(t *testing.T) {
 	k := n.cluster()
 	mustApply(t, n.putCluster(k))
 	op := n.newOperator(k.Id)
+	// S-333: the proxy of a publication has its own ServiceAccount, never another one (for example the operator's).
+	bad := n.service(k.Id, "tools", "gitlab")
+	bad.ServiceAccount = "magrathea-operator"
+	wantReject(t, n.apply(n.request(op, bad)), "the ServiceAccount of the proxy must be")
 	s := n.service(k.Id, "tools", "gitlab")
 	s.Groups = []string{"db"}
 	mustApply(t, n.apply(n.request(op, s)))
@@ -610,9 +658,30 @@ func TestK8sEnrollProxy(t *testing.T) {
 	dev := newID(t, ids.Device, n.f.now)
 	neb, sig := proxyKeys(t)
 	wantReject(t, n.apply(n.enrollProxy(s.Id, dev, n.proxyToken("wiki", "p-0", n.now), neb, sig)), "ServiceAccount of the publication")
-	other := n.newK8sTokenKey()
-	wantReject(t, n.apply(n.enrollProxy(s.Id, dev, other, neb, sig)), "signature is not valid")
 	tok := n.proxyToken("gitlab", "p-0", n.now)
+	// S-331: the command has the statement of the signer, not the token. A statement that the node key signs for
+	// another purpose (the server process without its signer), or that another key signs, or for other keys: refused.
+	good, err := k8stoken.Verify(tok, k8stoken.Expect{Issuer: "https://kubernetes.default.svc",
+		Audience: "magrathea:" + n.f.payload.GetNetworkId(), Keys: mustJWKS(t, jwksOf(t, n.tokenKey))}, time.UnixMilli(n.now))
+	if err != nil {
+		t.Fatal(err)
+	}
+	st := &signv1.K8SEnrollment{Version: 1, NetworkId: n.f.payload.GetNetworkId(), NodeId: n.nodeID(), PublicationId: s.Id,
+		NebulaPubkey: neb, SigningPubkey: sig, TokenHash: good.Hash[:], TokenIatMs: good.IssuedAt.UnixMilli(),
+		Namespace: "magrathea-system", ServiceAccount: ids.K8sProxyName(s.Id), ServiceAccountUid: "sa-gitlab", TimeMs: n.now}
+	wantReject(t, n.apply(n.enrollStatement(dev, st, sign.PurposeRaftCommand, n.f.node)), "signature of the statement")
+	other, _, err := sign.GenerateEd25519()
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantReject(t, n.apply(n.enrollStatement(dev, st, sign.PurposeK8sEnrollment, other)), "signature of the statement")
+	neb3, _ := proxyKeys(t)
+	moved := proto.Clone(st).(*signv1.K8SEnrollment)
+	moved.NebulaPubkey = neb3
+	signedMoved, _ := sign.SignMessage(sign.PurposeK8sEnrollment, moved, n.f.node)
+	wantReject(t, n.apply(n.nodeCommand(n.f.node, n.nodeID(), raftv1.CommandType_COMMAND_TYPE_ENROLL_K8S_PROXY,
+		&raftv1.EnrollK8SProxy{TimeMs: n.now, PublicationId: s.Id, DeviceId: dev, NebulaPubkey: neb, SigningPubkey: sig,
+			Enrollment: signedMoved})), "other keys")
 	mustApply(t, n.apply(n.enrollProxy(s.Id, dev, tok, neb, sig)))
 	var name, profile, state string
 	var dhost, epoch int
@@ -638,9 +707,17 @@ func TestK8sEnrollProxy(t *testing.T) {
 	mustApply(t, n.apply(n.enrollProxy(s.Id, "", n.proxyToken("gitlab", "p-0", n.now+1000), neb, sig)))
 	neb2, sig2 := proxyKeys(t)
 	wantReject(t, n.apply(n.enrollProxy(s.Id, "", tok, neb2, sig2)), "replay")
-	// A restart: new keys, the same device, name and address, the next epoch.
+	// S-332: a token older than the token of the last enrollment is a replay (also a queued command of a node).
+	older := n.proxyToken("gitlab", "p-old", n.now-120_000)
 	n.now += 60_000
-	mustApply(t, n.apply(n.enrollProxy(s.Id, "", n.proxyToken("gitlab", "p-1", n.now), neb2, sig2)))
+	wantReject(t, n.apply(n.enrollProxy(s.Id, "", older, neb2, sig2)), "older")
+	// S-337: a queued command applies 15 minutes after its time (the node had no quorum), after other commands.
+	queued := n.enrollPayload(s.Id, "", n.proxyToken("gitlab", "p-1", n.now), neb2, sig2)
+	n.now += 15 * 60_000
+	signed.TimeMs, signed.ValidUntilMs = n.now, n.now+3600_000
+	mustApply(t, n.apply(n.entitlements(n.f.node, signed)))
+	// A restart: new keys, the same device, name and address, the next epoch.
+	mustApply(t, n.apply(n.nodeCommand(n.f.node, n.nodeID(), raftv1.CommandType_COMMAND_TYPE_ENROLL_K8S_PROXY, queued)))
 	if n.count(`SELECT count(*) FROM devices WHERE id = ? AND key_epoch = 1 AND nebula_pubkey = ? AND host_number = ?`,
 		dev, neb2, host) != 1 || n.count(`SELECT count(*) FROM devices`) != n.count(`SELECT count(*) FROM devices WHERE id <> ?`, dev)+1 {
 		t.Error("the rotation")
@@ -655,19 +732,6 @@ func TestK8sEnrollProxy(t *testing.T) {
 	if n.count(`SELECT count(*) FROM devices WHERE id = ? AND state = 'revoked'`, dev) != 1 {
 		t.Error("the device of an unpublished Service is not revoked")
 	}
-}
-
-// newK8sTokenKey is a token of the proxy gitlab signed by another key with the pinned key ID.
-func (n *k8sNet) newK8sTokenKey() string {
-	n.t.Helper()
-	pinned := n.tokenKey
-	defer func() { n.tokenKey = pinned }()
-	k, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
-	if err != nil {
-		n.t.Fatal(err)
-	}
-	n.tokenKey = k
-	return n.proxyToken("gitlab", "p-0", n.now)
 }
 
 // TestK8sDocument (plan 56 §4, plan 43): the network document has the clusters (the profile and the groups by name,

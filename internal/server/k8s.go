@@ -18,11 +18,13 @@ import (
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	signerv1 "github.com/scm2342/magrathea/gen/magrathea/signer/v1"
 	"github.com/scm2342/magrathea/internal/fsm"
 	"github.com/scm2342/magrathea/internal/ids"
 	"github.com/scm2342/magrathea/internal/k8stoken"
 	"github.com/scm2342/magrathea/internal/pki"
 	"github.com/scm2342/magrathea/internal/sign"
+	"github.com/scm2342/magrathea/internal/signer"
 	"github.com/scm2342/magrathea/internal/statemodel"
 	"google.golang.org/protobuf/proto"
 )
@@ -134,7 +136,8 @@ func (k *k8sService) Login(ctx context.Context, req *connect.Request[apiv1.K8SSe
 		PublicKey: req.Msg.GetPublicKey(), IssuerNodeId: s.cfg.NodeID, IssuedMs: now.UnixMilli(),
 		ExpiresMs: now.Add(k8sSessionLife).UnixMilli(), Pod: claims.Namespace + "/" + claims.Pod, PodUid: claims.PodUID,
 		KubernetesNode: claims.Node}
-	signed, err := sign.SignMessage(sign.PurposeK8sSession, sess, s.signer)
+	// S-333: the signer checks the token against the entitlement of the cluster before it signs the session.
+	signed, err := s.attestK8s(ctx, statemodel.KindK8sCluster, c.GetId(), req.Msg.GetToken(), sess)
 	if err != nil {
 		return nil, err
 	}
@@ -390,8 +393,18 @@ func (k *k8sService) EnrollProxy(ctx context.Context, req *connect.Request[apiv1
 			return nil, err
 		}
 	}
+	// S-331: the command has the statement of the signer, not the token.
+	statement, err := s.attestK8s(ctx, statemodel.KindK8sProxy, m.GetPublicationId(), m.GetToken(), &signv1.K8SEnrollment{
+		Version: 1, NetworkId: n.id, NodeId: s.cfg.NodeID, PublicationId: m.GetPublicationId(),
+		NebulaPubkey: m.GetNebulaPubkey(), SigningPubkey: m.GetSigningPubkey(), TokenHash: claims.Hash[:],
+		TokenIatMs: claims.IssuedAt.UnixMilli(), TokenExpMs: claims.Expiry.UnixMilli(), Namespace: claims.Namespace,
+		ServiceAccount: claims.ServiceAccount, ServiceAccountUid: claims.ServiceAccountUID, Pod: claims.Pod,
+		PodUid: claims.PodUID, KubernetesNode: claims.Node, TimeMs: now.UnixMilli()})
+	if err != nil {
+		return nil, err
+	}
 	p := &raftv1.EnrollK8SProxy{TimeMs: now.UnixMilli(), PublicationId: m.GetPublicationId(), DeviceId: device,
-		NebulaPubkey: m.GetNebulaPubkey(), SigningPubkey: m.GetSigningPubkey(), Token: m.GetToken()}
+		NebulaPubkey: m.GetNebulaPubkey(), SigningPubkey: m.GetSigningPubkey(), Enrollment: statement}
 	entry, err := nodeCommand(s.signer, s.cfg.NodeID, raftv1.CommandType_COMMAND_TYPE_ENROLL_K8S_PROXY, p)
 	if err != nil {
 		return nil, err
@@ -426,6 +439,39 @@ func (k *k8sService) EnrollProxy(ctx context.Context, req *connect.Request[apiv1
 			"verification_code": s.verificationCode(ctx, m.GetNebulaPubkey(), m.GetSigningPubkey())})
 	return connect.NewResponse(&apiv1.K8SServiceEnrollProxyResponse{DeviceId: device, OperationalCert: pem, Manifests: manifests,
 		Config: snap.bundles[device], Queued: queued}), nil
+}
+
+// attestK8s gets the statement of a token from the signer (S-331, S-333): the session of an operator (kind
+// k8s-cluster, subject: the cluster) or the enrollment of a proxy (kind k8s-proxy, subject: the publication), with
+// the manifest chain and the signatures of the voters on the entitlement of the subject.
+func (s *Server) attestK8s(ctx context.Context, kind, subject, token string, body proto.Message) (*signv1.Signed, error) {
+	proof, err := s.proof(ctx, kind, subject)
+	if err != nil {
+		return nil, err
+	}
+	raw, err := proto.MarshalOptions{Deterministic: true}.Marshal(body)
+	if err != nil {
+		return nil, err
+	}
+	r := &signerv1.AttestK8SRequest{Token: token, Manifests: proof.Manifests, Entitlements: proof.Entitlements}
+	switch body.(type) {
+	case *signv1.K8SSession:
+		r.Session = raw
+	default:
+		r.Enrollment = raw
+	}
+	attest := s.cfg.AttestK8s
+	if attest == nil {
+		if s.cfg.NodeKey == nil {
+			return nil, errors.New("this server node has no signer for the statements of Kubernetes tokens")
+		}
+		attest = signer.NewLocalAttest(s.cfg.NodeKey)
+	}
+	signed, err := attest(r)
+	if err != nil {
+		return nil, connect.NewError(connect.CodePermissionDenied, fmt.Errorf("the signer: %w", err))
+	}
+	return signed, nil
 }
 
 // issueK8sProxy issues the certificate of the proxy of a publication for the key: the certificate of the signed

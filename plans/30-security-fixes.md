@@ -2366,24 +2366,36 @@ stale text D-06, E-06). All findings are in the code of plan 56, which only 0.47
 binary (D-08); the full check of `bf717f97` was not green (E-01: the status commit says too much; the check runs again
 after the fixes); no runbook for a cluster (E-08); the backlog (E-09).
 
-- [ ] S-331 (high, P-AUTHZ, A6): `EnrollProxy` puts the ServiceAccount token of a proxy into the node command
+- [x] S-331 (high, P-AUTHZ, A6): `EnrollProxy` puts the ServiceAccount token of a proxy into the node command
   `ENROLL_K8S_PROXY`. Each node reads it in the Raft log while it is valid, and the signer of each node issues a
   certificate for each key with a valid token (its replay memory is local). One compromised server process takes each
   proxy that enrolls at any node. Fix: the signer of the node that gets the call checks the token and signs a statement
   of the enrollment (publication, keys, the canonical token hash, `iat`) with a purpose that only this check gives; the
-  command has the statement, not the token; the state machine checks the statement. Tests: signer, server, fsm.
-- [ ] S-332 (high, P-AUTHN, A6): the replay checks of the node, the signer and the state machine hash the token text,
+  command has the statement, not the token; the state machine checks the statement. Tests: signer, server, fsm. Done:
+  the signer call `AttestK8s` checks the token and signs the statement `K8sEnrollment` (purpose `k8s-enrollment`);
+  `EnrollK8sProxy` has it in place of the token (field 6 reserved); the state machine checks the signature of an active
+  node, the publication, its ServiceAccount and the keys; the signer binds each used token to one Nebula key, and issues
+  only for it. Tests: `TestGuardAttestK8s`, `TestK8sEnrollProxy`, `TestK8sService`.
+- [x] S-332 (high, P-AUTHN, A6): the replay checks of the node, the signer and the state machine hash the token text,
   and one signed token has many texts (base64url that is not strict, ECDSA with a high s); the state keeps only the last
   hash. With S-331 a node puts its own key into the state. Fix: the replay key is the hash of the signed part; strict
   base64url; ES256 only with a low s; the state refuses a token whose `iat` is not later than the `iat` of the last
-  enrollment. Tests: k8stoken, fsm.
-- [ ] S-333 (high, P-AUTHZ, A6): a `K8sSession` is only the signature of one active node (a free purpose of the signer):
+  enrollment. Tests: k8stoken, fsm. Done: the token part in 77200ba3 (one hash of the signed part, strict base64url; a
+  high s stays permitted: Go and Kubernetes do not make a low s, and the hash does not cover the signature); the state
+  keeps `token_iat_ms` (migration 75) and refuses the same token and an older one. Tests: `TestS332OneTokenOneHash`,
+  `TestK8sEnrollProxy`.
+- [x] S-333 (high, P-AUTHZ, A6): a `K8sSession` is only the signature of one active node (a free purpose of the signer):
   one compromised server process acts as the operator of each cluster, unpublishes all Services, and changes the
   ServiceAccount of a publication to a ServiceAccount whose token it has (also the operator's); the login token of the
   operator passes the token check of a proxy. Fix: the login of the operator is a node command with the token; the state
   machine checks the token and keeps the session key; `K8S_REQUEST` needs a session in the state; `k8s-session` is no
   free purpose. The ServiceAccount of a publication is `mg-<publication>` and not the operator's, and it does not change
-  while the publication has a device. Tests: fsm, signer, server.
+  while the publication has a device. Tests: fsm, signer, server. Done, with another design than the fix above: the
+  session is not a node command; the signer signs it (`AttestK8s`) only with a valid token of the operator and the
+  entitlement of the cluster (the new kind `k8s-cluster`, signed by the voters), and `k8s-session` is not in
+  `NodePurposes`. The state machine accepts only the ServiceAccount `mg-<publication>` for a proxy (thus never the
+  operator's); its UID can change (the operator makes a lost ServiceAccount again). Tests: `TestGuardAttestK8s`,
+  `TestPurposes`, `TestK8sEnrollProxy`.
 - [ ] S-334 (high, P-AUTHZ, A6): the proxy applies the configuration of the first node that answers: no agreement of a
   second node (ADR-0043), no version check, and `CheckDevice` accepts `host: any`. Fix: the proxy uses the agreement of
   the agent (a second node with the same agreement hash, unless one node or the agreement is off) and refuses a lower
@@ -2394,9 +2406,10 @@ after the fixes); no runbook for a cluster (E-08); the backlog (E-09).
 - [ ] S-336 (medium, P-A, A4): `matchPattern` is exponential in the number of `*`: a pattern of the scope and one
   request of the operator stop the apply loop of all nodes. Fix: a linear matcher. Tests: fsm (a pattern with 30 stars
   in less than a millisecond).
-- [ ] S-337 (medium, P-A): a queued `ENROLL_K8S_PROXY` that applies after 10 minutes is rejected by the freshness rule.
+- [x] S-337 (medium, P-A): a queued `ENROLL_K8S_PROXY` that applies after 10 minutes is rejected by the freshness rule.
   Fix: with S-331 and S-332 the order of `iat` protects the replay; the command is accepted while its statement is not
-  older than the publication's last enrollment. Tests: fsm.
+  older than the publication's last enrollment. Tests: fsm. Done with S-331: `ENROLL_K8S_PROXY` has no freshness rule.
+  Tests: `TestK8sEnrollProxy` (a queued command 15 minutes later).
 - [ ] S-338 (medium, P-I, A6): the proxy and the operator take the manifest chain only at the enrollment: a removed node
   stays trusted, a new CA is not known. Fix: the proxy and the operator follow the manifest chain of the network as the
   agent does. Tests: k8sproxy, k8soperator.

@@ -165,40 +165,51 @@ func (g *guard) status() string {
 	return ""
 }
 
-// check refuses the request when the signer has no pin or no verified manifest (S-08), or when the newest verified
-// manifest (or the mark) requires the entitlements and the request has no majority of the voters on the same
-// content.
-func (g *guard) check(r *signerv1.IssueRequest) error {
+// voters verifies the manifest chain from the pin and returns the pin, the newest verified manifest and the vote keys
+// of its voters. No keys (nil, no error): the entitlements are not required (no check). No pin or no verified
+// manifest: a refusal (S-08).
+func (g *guard) voters(chain []*signv1.Signed) ([]byte, *signv1.Manifest, map[string][]byte, error) {
 	fp, err := g.pin()
 	if err != nil {
-		return err
+		return nil, nil, nil, err
 	}
-	m, err := g.newest(fp, r.GetManifests())
+	m, err := g.newest(fp, chain)
 	if err != nil {
-		return err
+		return nil, nil, nil, err
 	}
 	if m == nil {
-		return fmt.Errorf("%w: no verified manifest (the request has no manifest chain from the network fingerprint)",
-			errGuard)
+		return nil, nil, nil, fmt.Errorf("%w: no verified manifest (the request has no manifest chain from the network "+
+			"fingerprint)", errGuard)
 	}
 	marked, err := g.required()
 	if err != nil {
-		return fmt.Errorf("%w: the mark of the requirement: %v", errGuard, err)
+		return nil, nil, nil, fmt.Errorf("%w: the mark of the requirement: %v", errGuard, err)
 	}
 	if m.GetEntitlementsRequired() && !marked {
 		if err := generation.WriteFileAtomic(filepath.Join(g.dir, requiredFile), []byte("1\n"), 0o600); err != nil {
-			return err
+			return nil, nil, nil, err
 		}
 		marked = true
 	}
 	if !marked {
-		return nil
+		return fp, m, nil, nil
 	}
 	keys := map[string][]byte{}
 	for _, n := range m.GetNodes() {
 		if n.GetRole() == signv1.ManifestNode_ROLE_VOTER {
 			keys[n.GetId()] = manifest.VoteKey(n)
 		}
+	}
+	return fp, m, keys, nil
+}
+
+// check refuses the request when the signer has no pin or no verified manifest (S-08), or when the newest verified
+// manifest (or the mark) requires the entitlements and the request has no majority of the voters on the same
+// content.
+func (g *guard) check(r *signerv1.IssueRequest) error {
+	fp, m, keys, err := g.voters(r.GetManifests())
+	if err != nil || keys == nil {
+		return err
 	}
 	now := g.now().UnixMilli()
 	if q := r.GetQueued(); q != nil {
@@ -335,12 +346,7 @@ func (g *guard) checkQueued(r *signerv1.IssueRequest, q *raftv1.EnrollDevice, m 
 	if tok == nil || tok.GetKind() != "token" {
 		return refuse("no token entitlement of a majority of the voters")
 	}
-	var self string
-	for _, n := range m.GetNodes() {
-		if g.nodePub != nil && bytes.Equal(n.GetApiPubkey(), g.nodePub()) {
-			self = n.GetId()
-		}
-	}
+	self := g.self(m)
 	lease := agreed(r.GetLeaseEntitlements(), keys, m.GetNetworkId(), "lease:"+self, now)
 	if self == "" || lease == nil || lease.GetKind() != "lease" {
 		return refuse("no lease entitlement of this node of a majority of the voters")
@@ -394,6 +400,16 @@ func (g *guard) checkQueued(r *signerv1.IssueRequest, q *raftv1.EnrollDevice, m 
 	return refuse("the certificate is not the one of the token")
 }
 
+// self returns the ID of the node of this signer in the manifest (empty: none).
+func (g *guard) self(m *signv1.Manifest) string {
+	for _, n := range m.GetNodes() {
+		if g.nodePub != nil && bytes.Equal(n.GetApiPubkey(), g.nodePub()) {
+			return n.GetId()
+		}
+	}
+	return ""
+}
+
 // checkK8sProxy checks the certificate of the proxy of a Kubernetes Service (plan 56 §5.5): a majority of the voters
 // on the entitlement of its publication, the certificate of that entitlement for each key, and a valid ServiceAccount
 // token of the publication (checked against the signed issuer, audience and keys at the clock of the signer). The
@@ -423,10 +439,109 @@ func (g *guard) checkK8sProxy(r *signerv1.IssueRequest, m *signv1.Manifest, keys
 		c.ServiceAccountUID != e.GetK8SServiceAccountUid() {
 		return refuse("the token is not of the ServiceAccount of the publication")
 	}
-	if !g.replay.Use(c, time.UnixMilli(now)) {
+	// The statement of the enrollment (AttestK8s) used the token for this key (S-331).
+	if !g.replay.UseFor(c, k8sBind("proxy", r.GetPublicKey()), time.UnixMilli(now)) {
 		return refuse("the token was used before")
 	}
 	return nil
+}
+
+// k8sBind is the binding of a used token: the kind and the key.
+func k8sBind(kind string, key []byte) []byte { return append([]byte(kind+"\x00"), key...) }
+
+// k8sSkew is the largest difference of the time of a statement from the clock of the signer.
+const k8sSkew = 5 * time.Minute
+
+// k8sSessionLife is the longest session of an operator (plan 56 §5.3).
+const k8sSessionLife = time.Hour
+
+// attestK8s checks a statement of a ServiceAccount token (S-331, S-333 of SR-2026-12-15) and returns its purpose and
+// its body. A session: the token of the ServiceAccount of the operator in the entitlement of the cluster; an
+// enrollment: the token of the ServiceAccount of the publication in its entitlement. Both need a majority of the
+// voters, and a statement whose fields are the ones of the token, of this node and of the clock of the signer. Each
+// token gives one statement (the same enrollment again is permitted: the certificate of the key follows). Without
+// the requirement of the entitlements the signer signs without a check (as Issue).
+func (g *guard) attestK8s(r *signerv1.AttestK8SRequest) (sign.Purpose, proto.Message, error) {
+	refuse := func(why string) error { return fmt.Errorf("%w: a Kubernetes statement: %s", errNoEntitlement, why) }
+	var purpose sign.Purpose
+	var body proto.Message
+	sess, enr := &signv1.K8SSession{}, &signv1.K8SEnrollment{}
+	switch {
+	case len(r.GetSession()) > 0 && len(r.GetEnrollment()) == 0:
+		if proto.Unmarshal(r.GetSession(), sess) != nil {
+			return "", nil, refuse("a malformed session")
+		}
+		purpose, body = sign.PurposeK8sSession, sess
+	case len(r.GetEnrollment()) > 0 && len(r.GetSession()) == 0:
+		if proto.Unmarshal(r.GetEnrollment(), enr) != nil {
+			return "", nil, refuse("a malformed enrollment")
+		}
+		purpose, body = sign.PurposeK8sEnrollment, enr
+	default:
+		return "", nil, refuse("not exactly one of a session and an enrollment")
+	}
+	_, m, keys, err := g.voters(r.GetManifests())
+	if err != nil {
+		return "", nil, err
+	}
+	if keys == nil {
+		return purpose, body, nil
+	}
+	now := g.now()
+	near := func(ms int64) bool { d := now.Sub(time.UnixMilli(ms)); return d < k8sSkew && d > -k8sSkew }
+	self := g.self(m)
+	subject, kind := sess.GetClusterId(), statemodel.KindK8sCluster
+	if purpose == sign.PurposeK8sEnrollment {
+		subject, kind = enr.GetPublicationId(), statemodel.KindK8sProxy
+	}
+	e := agreed(r.GetEntitlements(), keys, m.GetNetworkId(), subject, now.UnixMilli())
+	if e == nil || e.GetKind() != kind {
+		return "", nil, refuse("no entitlement of a majority of the voters for " + subject)
+	}
+	jwks, err := k8stoken.ParseJWKS(e.GetK8SJwks())
+	if err != nil {
+		return "", nil, refuse("the signed keys of the cluster: " + err.Error())
+	}
+	c, err := k8stoken.Verify(r.GetToken(), k8stoken.Expect{Issuer: e.GetK8SIssuer(), Audience: e.GetK8SAudience(),
+		Keys: jwks}, now)
+	if err != nil {
+		return "", nil, refuse("the token: " + err.Error())
+	}
+	if c.Namespace != e.GetK8SNamespace() || c.ServiceAccount != e.GetK8SServiceAccount() {
+		return "", nil, refuse("the token is not of the ServiceAccount of the entitlement")
+	}
+	var bind []byte
+	if purpose == sign.PurposeK8sSession {
+		switch {
+		case sess.GetVersion() != 1 || sess.GetNetworkId() != m.GetNetworkId() || self == "" ||
+			sess.GetIssuerNodeId() != self || len(sess.GetPublicKey()) != 32:
+			return "", nil, refuse("the session is not for this network, this node and an Ed25519 key")
+		case !near(sess.GetIssuedMs()) || sess.GetExpiresMs() <= sess.GetIssuedMs() ||
+			sess.GetExpiresMs()-sess.GetIssuedMs() > k8sSessionLife.Milliseconds():
+			return "", nil, refuse("the times of the session")
+		case sess.GetPod() != c.Namespace+"/"+c.Pod || sess.GetPodUid() != c.PodUID || sess.GetKubernetesNode() != c.Node:
+			return "", nil, refuse("the pod of the session is not the one of the token")
+		}
+		bind = k8sBind("session", sess.GetPublicKey())
+	} else {
+		switch {
+		case !e.GetOperational() || c.ServiceAccountUID != e.GetK8SServiceAccountUid():
+			return "", nil, refuse("the token is not of the ServiceAccount of the publication")
+		case enr.GetVersion() != 1 || enr.GetNetworkId() != m.GetNetworkId() || self == "" || enr.GetNodeId() != self ||
+			len(enr.GetNebulaPubkey()) != 32 || len(enr.GetSigningPubkey()) == 0 || !near(enr.GetTimeMs()):
+			return "", nil, refuse("the enrollment is not for this network, this node, a Nebula key and the time of the signer")
+		case !bytes.Equal(enr.GetTokenHash(), c.Hash[:]) || enr.GetTokenIatMs() != c.IssuedAt.UnixMilli() ||
+			enr.GetTokenExpMs() != c.Expiry.UnixMilli() || enr.GetNamespace() != c.Namespace ||
+			enr.GetServiceAccount() != c.ServiceAccount || enr.GetServiceAccountUid() != c.ServiceAccountUID ||
+			enr.GetPod() != c.Pod || enr.GetPodUid() != c.PodUID || enr.GetKubernetesNode() != c.Node:
+			return "", nil, refuse("the enrollment is not the one of the token")
+		}
+		bind = k8sBind("proxy", enr.GetNebulaPubkey())
+	}
+	if !g.replay.UseFor(c, bind, now) {
+		return "", nil, refuse("the token was used before")
+	}
+	return purpose, body, nil
 }
 
 // mustBits returns the prefix length of a network (0 for a bad one: no address matches).

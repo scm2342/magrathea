@@ -98,3 +98,9 @@ func Time(s string) (time.Time, bool) {
 	}
 	return time.UnixMilli(ms), true
 }
+
+// K8sProxyName is the name of the objects of the proxy of a publication of a Kubernetes Service (plan 56 §5.4), also
+// of its ServiceAccount: mg-k8p-<ULID in lower case>. The state machine accepts only this ServiceAccount (S-333).
+func K8sProxyName(publication string) string {
+	return "mg-" + strings.ToLower(strings.ReplaceAll(publication, "_", "-"))
+}

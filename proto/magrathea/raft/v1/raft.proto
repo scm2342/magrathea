@@ -988,15 +988,19 @@ message K8sRequestCommand {
 
 // EnrollK8sProxy is the payload of ENROLL_K8S_PROXY (plan 56 §5.4). The envelope is signed by the node that received
 // the call. The first enrollment of a publication makes its device with the reserved name and address; a later one
-// gives the device new keys (key_epoch + 1), as RotateDeviceKeys. The state machine checks the token again against the
-// pinned keys of the cluster at time_ms.
+// gives the device new keys (key_epoch + 1), as RotateDeviceKeys. The state machine checks the statement of the
+// signer: an active node, the publication, the keys, and a token that is not older than the token of the last
+// enrollment (S-331, S-332).
 message EnrollK8sProxy {
   int64 time_ms = 1; // the time of the node that received the call
   string publication_id = 2;
   string device_id = 3; // the ID of the new device at the first enrollment (made by the node); else not used
   bytes nebula_pubkey = 4; // X25519
   bytes signing_pubkey = 5; // the device key (plans/16)
-  string token = 6; // the ServiceAccount token of the proxy
+  reserved 6; // the token (S-331: not in the log)
+  // The statement of the signer of the node (magrathea.sign.v1.K8sEnrollment, purpose k8s-enrollment): the token
+  // was valid for the publication and these keys.
+  magrathea.sign.v1.Signed enrollment = 7;
 }
 
 // BackupKeyChallenge (the payload of BACKUP_KEY_CHALLENGE, plan 47 §7.4): the leader made a random code and encrypted
@@ -1154,6 +1158,9 @@ message Entitlement {
   string k8s_namespace = 27;
   string k8s_service_account = 28;
   string k8s_service_account_uid = 29;
+  // kind "k8s-cluster" (release 0.47, S-333; subject: the cluster ID): the session of the operator. k8s_issuer,
+  // k8s_audience and k8s_jwks are the ones of the cluster; k8s_namespace and k8s_service_account name the
+  // ServiceAccount of the operator.
 }
 
 // SignEntitlements (node-signed, ADR-0052): the signatures of one voter on current entitlements.

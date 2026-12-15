@@ -1421,6 +1421,11 @@ var stateMigrations = []Migration{
 			PRIMARY KEY (cluster_id, namespace, service)
 		) STRICT, WITHOUT ROWID`,
 	)},
+	// S-332 of SR-2026-12-15: the iat of the token of the last enrollment of a proxy. A later enrollment needs a token
+	// that is not older (the replay protection of the statement of the signer).
+	{Version: 75, Name: "kubernetes token iat", Up: execAll(
+		`ALTER TABLE k8s_proxies ADD COLUMN token_iat_ms INTEGER NOT NULL DEFAULT 0`,
+	)},
 }
 
 // looserCheck replaces the text of a CHECK in the schema of a table with a less strict CHECK (writable_schema).

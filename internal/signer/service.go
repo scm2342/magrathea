@@ -328,6 +328,19 @@ func (s *service) Issue(_ context.Context, r *connect.Request[signerv1.IssueRequ
 	return connect.NewResponse(&signerv1.IssueResponse{Certificate: pemBytes, Line: signedLine}), nil
 }
 
+// AttestK8s checks a statement of a Kubernetes token (the guard) and signs it with the node key (S-331, S-333).
+func (s *service) AttestK8S(_ context.Context, r *connect.Request[signerv1.AttestK8SRequest]) (*connect.Response[signerv1.AttestK8SResponse], error) {
+	p, body, err := s.guard.attestK8s(r.Msg)
+	if err != nil {
+		return nil, connect.NewError(connect.CodePermissionDenied, err)
+	}
+	signed, err := s.l.signK8s(p, body)
+	if err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(&signerv1.AttestK8SResponse{Statement: signed}), nil
+}
+
 func (s *service) NextKeys(_ context.Context, r *connect.Request[signerv1.NextKeysRequest]) (*connect.Response[signerv1.NextKeysResponse], error) {
 	n, v, err := s.l.NextKeys(r.Msg.GetCreate())
 	if err != nil {

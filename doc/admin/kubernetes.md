@@ -23,7 +23,12 @@ which devices and users reach it. The pods of the cluster do not join the overla
 
 The operator and the proxies authenticate with ServiceAccount tokens of the cluster. They have no long-lived secret of
 Magrathea. The server nodes check each token against the keys of the cluster object, so the server nodes need no
-access to the cluster.
+access to the cluster. The signer of the server node checks each token again, against the cluster object and the
+publications that a majority of the voters signed, before it signs the session of the operator or the enrollment of a
+proxy. The token stays on the server node that gets it: the other server nodes get only the statement of its signer.
+The operator can log in after the voters signed a new cluster object (normally a few seconds). Each proxy has its own
+ServiceAccount `mg-<publication>`, which the operator makes; the server nodes accept no other ServiceAccount for a
+proxy.
 
 ## Make the cluster object
 
