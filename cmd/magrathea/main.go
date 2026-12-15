@@ -217,7 +217,8 @@ Join and run this device:
   join      enroll this device with a join file, MGJ1 text or join link
   up        sudo magrathea up [<join file | MGJ1 text>]: join if necessary, run Nebula and the agent until Ctrl-C
   down      stop magrathea up
-  service   magrathea service: the agent and Nebula of a device without systemd (OpenRC on Alpine; root)
+  service   magrathea service: the agent and Nebula of a device without systemd (OpenRC on Alpine, launchd on macOS,
+            rc.d on OpenBSD and FreeBSD; root)
   install   sudo magrathea install [-server | -edge] [-without-polkit]: users, units and the commands magrathea-join,
             magrathea-server-init, magrathea-server-join (systemd)
   uninstall sudo magrathea uninstall [-server | -edge] [-purge]: remove the installation (-purge: also the state, the users)

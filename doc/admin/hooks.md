@@ -5,8 +5,9 @@ firewall rules for the Nebula interface when the device connects, or start a ser
 are local files of root. The network can not start, name, change or send a hook: Magrathea does not run code of the
 network on a host.
 
-Platforms: Linux with systemd, Alpine (OpenRC) and macOS. The VM test `gateway-exit` covers the hooks on NixOS, and
-the VM test `pkg-alpine` covers them on Alpine. The hooks on macOS are not tested on a Mac.
+Platforms: Linux with systemd, Alpine (OpenRC), macOS, OpenBSD and FreeBSD. The VM test `gateway-exit` covers the
+hooks on NixOS, the VM test `pkg-alpine` covers them on Alpine, and the level B tests of the BSDs cover them on OpenBSD
+and FreeBSD (a pf hook). The hooks on macOS are not tested on a Mac. A server node on OpenBSD or FreeBSD has no hooks.
 
 ## Turn it on
 
@@ -41,6 +42,10 @@ The service `magrathea-hooks.service` is off by default.
   hook on a Mac uses the programs of macOS (`pfctl` for firewall rules). On a Mac, the input has no `interface`,
   because Nebula takes the next free `utun` device. A hook finds the device by an address of `addresses`, for example
   `ifconfig | awk -v a="$addr" '/^utun/{i=$1} $1=="inet" && $2==a {sub(":","",i); print i}'`.
+- OpenBSD and FreeBSD: run `magrathea install -hooks` as root. The rc.d service then runs `magrathea service -hooks`,
+  and the service runs the hooks as root. `magrathea install -hooks=false` turns them off; `magrathea install` without
+  the flag keeps the choice. The log of the hooks is in `/var/log/magrathea.log`. The Nebula device is in the interface
+  group `magrathea`: a pf hook uses the group (refer to [pf](routing.md#pf-on-openbsd-and-freebsd)).
 
 ## The hooks
 
@@ -49,7 +54,7 @@ names. One script can do all. A package, the NixOS module and you can each add a
 `90-notify`). A hook must ignore the events that it does not know: a later release can add events.
 
 The service runs a file only when all of these conditions are true. Else it logs the reason and does not run the file
-(`journalctl -u magrathea-hooks`; on Alpine and macOS, the log of the service):
+(`journalctl -u magrathea-hooks`; on Alpine, macOS, OpenBSD and FreeBSD, the log of the service):
 
 - The name has only letters, digits, `-` and `_` (no `.bak`, no `.dpkg-old`, no `~`).
 - It is a regular file (not a link), root owns it, root can run it, and the group and the others can not write it.

@@ -2618,7 +2618,8 @@ SR-2026-12-15b), question 484, and the owner (S-366 completely in 0.48). The rep
   `TestServerInitEmptyRootKey` (Linux, OpenBSD, FreeBSD).
 - [x] S-376 (low, P-DOC): the error of a full ID range names `_magrathea` for each user. Fix: the name of the user.
   Tests: cmd. Done: `freeSystemID(used, name)`. Tests: `TestDarwinUser`.
-- [ ] S-377 (low, P-DOC): `doc/admin/hooks.md` and the usage of `hooks` do not name OpenBSD and FreeBSD. Fix: the text.
+- [x] S-377 (low, P-DOC): `doc/admin/hooks.md` and the usage of `hooks` do not name OpenBSD and FreeBSD. Fix: the text.
+  Done: the platforms, the item "OpenBSD and FreeBSD" of "Turn it on", the log; the usage of `service`.
 - [ ] S-378 (low, P-DOC, A2): on OpenBSD `resolvd` puts the name servers of DHCP before `nameserver 127.0.0.1`; the
   names of the zone go to the DNS of the local network. Fix: `dns.md` names `resolvd` (the DHCP option to ignore the
   DNS), not tested.
