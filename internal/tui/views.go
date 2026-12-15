@@ -408,7 +408,7 @@ func (m *model) columns() []string {
 
 // stateCycle are the values of the state filter of Devices and Certificates (the key s; release 0.27). The first is
 // the default: all but the revoked devices.
-var stateCycle = []string{"current", "waiting", "revoked", "all"}
+var stateCycle = []string{"current", "waiting", "revoked", "service", "all"}
 
 // devices are the devices of the state filter.
 func (m *model) devices() []*apiv1.Device {
@@ -440,6 +440,9 @@ func (m *model) rows() []row {
 			}
 			if d.GetServerNode() {
 				state += ", server node" // plan 26
+			}
+			if t := admin.K8sServiceText(d); t != "" {
+				state += ", " + t // release 0.47 (plan 56): the kind service
 			}
 			if t := admin.IdleText(d, now); t != "" { // release 0.28 (plan 35): "idle" or "confirmation due"; the details
 				state += ", " + strings.TrimSpace(strings.SplitN(strings.SplitN(t, ":", 2)[0], " on ", 2)[0])

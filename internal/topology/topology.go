@@ -20,7 +20,8 @@ type Map struct {
 	Groups    []Group   `json:"groups"`
 	Ungrouped []string  `json:"ungrouped_devices,omitempty"` // devices without a group (only mg:member)
 	Gateways  []Gateway `json:"gateways,omitempty"`
-	Exits     []string  `json:"exit_nodes,omitempty"` // the hosts that offer an exit node
+	Exits     []string  `json:"exit_nodes,omitempty"`   // the hosts that offer an exit node
+	Services  []Service `json:"k8s_services,omitempty"` // the proxies of the Kubernetes Services (the kind service)
 	Warnings  []string  `json:"warnings,omitempty"`
 }
 
@@ -38,6 +39,13 @@ type Group struct {
 	Name    string   `json:"name"`
 	Devices []string `json:"devices,omitempty"`
 	Nodes   []string `json:"server_nodes,omitempty"`
+}
+
+// Service is the proxy of a Kubernetes Service (release 0.47, plan 56): a device of the kind service.
+type Service struct {
+	Host    string `json:"host"`
+	Cluster string `json:"cluster"`
+	Service string `json:"service"` // <namespace>/<service>
 }
 
 // Gateway is a host that routes the networks of a route (plans/24).
@@ -62,6 +70,9 @@ func Build(nodes *apiv1.ListNodesResponse, hosts []*apiv1.Device, groups []*apiv
 			continue
 		}
 		devices[h.GetName()] = true
+		if h.GetK8SService() != "" {
+			m.Services = append(m.Services, Service{Host: h.GetName(), Cluster: h.GetK8SCluster(), Service: h.GetK8SService()})
+		}
 		if h.GetOwner() != "" {
 			byOwner[h.GetOwner()] = append(byOwner[h.GetOwner()], h.GetName())
 		}
@@ -98,6 +109,7 @@ func Build(nodes *apiv1.ListNodesResponse, hosts []*apiv1.Device, groups []*apiv
 	for _, e := range exits.GetExitNodes() {
 		m.Exits = append(m.Exits, e.GetDeviceName())
 	}
+	slices.SortFunc(m.Services, func(a, b Service) int { return cmp.Compare(a.Host, b.Host) })
 	slices.Sort(m.Exits)
 	m.Exits = slices.Compact(m.Exits)
 	slices.SortFunc(m.Gateways, func(a, b Gateway) int { return cmp.Or(cmp.Compare(a.Route, b.Route), cmp.Compare(a.Host, b.Host)) })

@@ -193,7 +193,8 @@ magrathea admin device approve db
   and quarantined devices first, the server nodes last. It also marks the devices with custom settings and the
   unmanaged devices. It does not show the revoked devices (a note on stderr gives their number);
   `-state all` shows all devices, `-state revoked` only the revoked ones, `-state waiting` the devices that wait for
-  a person (pending, quarantined, an access request, auto-restricted, an OIDC device without a confirmation), and
+  a person (pending, quarantined, an access request, auto-restricted, an OIDC device without a confirmation),
+  `-state service` the proxies of the Kubernetes Services (refer to [Kubernetes Services](kubernetes.md)), and
   `-state active` (or another state) the devices in that state. The web GUI (the pages Devices and Certificates)
   and the TUI (the key `s`) have the same filter.
 - Compare the verification code with the code that the device showed. Then `device approve db`: `db` becomes

@@ -487,6 +487,8 @@ type Device struct {
 	CustomSettings   bool     `json:"custom_settings,omitempty"` // the posture report (informational, plans/24)
 	Unmanaged        bool     `json:"unmanaged,omitempty"`       // a plain Nebula without the agent (plans/25)
 	ServerNode       bool     `json:"server_node,omitempty"`     // a server node, not a device (plan 26)
+	K8sCluster       string   `json:"k8s_cluster,omitempty"`     // a proxy of a Kubernetes Service: its cluster (plan 56)
+	K8sService       string   `json:"k8s_service,omitempty"`     // and its Service (<namespace>/<service>)
 	// Which devices are connected (release 0.19, plan 33): the newest observation of a server node, and the nodes
 	// that saw the device in the last 10 minutes (online). Empty: never seen, the view is off, or no right.
 	LastSeen  string   `json:"last_seen,omitempty"`
@@ -561,6 +563,7 @@ func (t *tools) listDevices(ctx context.Context, _ none) (DeviceList, error) {
 			Owner: d.GetOwner(), IPv4: d.GetIp4(), IPv6: d.GetIp6(), Groups: nonNil(d.GetGroups()),
 			CertValidUntil: timeText(d.GetOperationalNotAfterMs()), VerificationCode: d.GetVerificationCode(),
 			CustomSettings: d.GetCustomSettings(), Unmanaged: d.GetUnmanagedLifetimeMs() > 0, ServerNode: d.GetServerNode(),
+			K8sCluster: d.GetK8SCluster(), K8sService: d.GetK8SService(),
 			LastSeen: timeText(d.GetLastSeenMs()), OnlineVia: d.GetSeenVia(), OidcUnconfirmed: d.GetOidcUnconfirmed(),
 			IdleLimit: limitText(d.GetIdleLimitMs()), ConfirmLimit: limitText(d.GetConfirmLimitMs()),
 			IdleReason: d.GetIdleReason(), ConfirmDue: timeText(d.GetConfirmDueMs()), IdleLayer: d.GetIdleLayer(),

@@ -390,6 +390,10 @@ message Device {
   int64 disconnected_ms = 30; // ADR-0066: the user disconnected the device at this time (the last posture report; 0: no)
   AndroidVpn android_vpn = 31; // release 0.35 (plan 28): the kill switch of Android (the last posture report; absent: none)
   HostFirewall host_firewall = 32; // release 0.41 (plan 54): the firewall of a gateway or an exit node (the last posture report)
+  // Release 0.47 (plan 56): a proxy of a Kubernetes Service (the kind service): the name of its cluster and
+  // <namespace>/<service>; empty: not a proxy.
+  string k8s_cluster = 33;
+  string k8s_service = 34;
 }
 
 message ListDevicesRequest {

@@ -18,6 +18,7 @@ func TestBuild(t *testing.T) {
 		{Name: "laptop", Owner: "alice"}, {Name: "nas", Owner: "profile:servers"}, {Name: "old", Owner: "alice",
 			State: apiv1.DeviceState_DEVICE_STATE_REVOKED}, {Name: "kiosk<1>", Owner: "profile:kiosk"},
 		{Name: "n1", ServerNode: true},
+		{Name: "gitlab.tools.prod", Owner: "profile:k8s", K8SCluster: "prod", K8SService: "tools/gitlab"},
 	}
 	groups := []*apiv1.Group{{Name: "admins", Users: []string{"alice"}}, {Name: "servers", Devices: []string{"nas", "old"},
 		Nodes: []string{"n2"}}}
@@ -34,11 +35,14 @@ func TestBuild(t *testing.T) {
 	if g := m.Groups[1]; strings.Join(g.Devices, ",") != "nas" || strings.Join(g.Nodes, ",") != "n2" {
 		t.Errorf("servers (without the revoked device): %+v", g)
 	}
-	if strings.Join(m.Ungrouped, ",") != "kiosk<1>" {
+	if strings.Join(m.Ungrouped, ",") != "gitlab.tools.prod,kiosk<1>" {
 		t.Errorf("without a group: %v", m.Ungrouped)
 	}
 	if len(m.Gateways) != 1 || m.Gateways[0].Host != "nas" || strings.Join(m.Exits, ",") != "n1" {
 		t.Errorf("the gateways %+v, the exits %v", m.Gateways, m.Exits)
+	}
+	if len(m.Services) != 1 || m.Services[0] != (Service{Host: "gitlab.tools.prod", Cluster: "prod", Service: "tools/gitlab"}) {
+		t.Errorf("the Kubernetes Services: %+v", m.Services)
 	}
 	svg := m.SVG()
 	if err := xml.Unmarshal([]byte(svg), new(struct{})); err != nil {

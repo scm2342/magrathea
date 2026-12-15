@@ -126,6 +126,12 @@ func (a *adminService) ListDevices(ctx context.Context, req *connect.Request[api
 		if d.state == "active" {
 			dev.Groups = d.groups
 		}
+		// A proxy of a Kubernetes Service (release 0.47, plan 56): the kind service.
+		if err := s.cfg.State.QueryRowContext(ctx, `SELECT c.name, p.namespace || '/' || p.service FROM k8s_proxies x
+			JOIN k8s_publications p ON p.id = x.publication_id JOIN k8s_clusters c ON c.id = p.cluster_id
+			WHERE x.device_id = ?`, id).Scan(&dev.K8SCluster, &dev.K8SService); err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return nil, err
+		}
 		// The end of the newest operational certificate, from the replicated issue log (a new certificate is there
 		// after the next batch of its node, some seconds later).
 		var notAfter sql.NullInt64

@@ -2645,8 +2645,12 @@ type Device struct {
 	DisconnectedMs int64         `protobuf:"varint,30,opt,name=disconnected_ms,json=disconnectedMs,proto3" json:"disconnected_ms,omitempty"` // ADR-0066: the user disconnected the device at this time (the last posture report; 0: no)
 	AndroidVpn     *AndroidVpn   `protobuf:"bytes,31,opt,name=android_vpn,json=androidVpn,proto3" json:"android_vpn,omitempty"`              // release 0.35 (plan 28): the kill switch of Android (the last posture report; absent: none)
 	HostFirewall   *HostFirewall `protobuf:"bytes,32,opt,name=host_firewall,json=hostFirewall,proto3" json:"host_firewall,omitempty"`        // release 0.41 (plan 54): the firewall of a gateway or an exit node (the last posture report)
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// Release 0.47 (plan 56): a proxy of a Kubernetes Service (the kind service): the name of its cluster and
+	// <namespace>/<service>; empty: not a proxy.
+	K8SCluster    string `protobuf:"bytes,33,opt,name=k8s_cluster,json=k8sCluster,proto3" json:"k8s_cluster,omitempty"`
+	K8SService    string `protobuf:"bytes,34,opt,name=k8s_service,json=k8sService,proto3" json:"k8s_service,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *Device) Reset() {
@@ -2901,6 +2905,20 @@ func (x *Device) GetHostFirewall() *HostFirewall {
 		return x.HostFirewall
 	}
 	return nil
+}
+
+func (x *Device) GetK8SCluster() string {
+	if x != nil {
+		return x.K8SCluster
+	}
+	return ""
+}
+
+func (x *Device) GetK8SService() string {
+	if x != nil {
+		return x.K8SService
+	}
+	return ""
 }
 
 type ListDevicesRequest struct {
@@ -7873,7 +7891,7 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"\x1aMakeJoinDescriptorResponse\x12\x12\n" +
 	"\x04text\x18\x01 \x01(\tR\x04text\x12\x12\n" +
 	"\x04link\x18\x02 \x01(\tR\x04link\x12$\n" +
-	"\x0ewaits_for_node\x18\x03 \x01(\tR\fwaitsForNode\"\xba\t\n" +
+	"\x0ewaits_for_node\x18\x03 \x01(\tR\fwaitsForNode\"\xfc\t\n" +
 	"\x06Device\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x14\n" +
@@ -7913,7 +7931,11 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"\x0fdisconnected_ms\x18\x1e \x01(\x03R\x0edisconnectedMs\x12=\n" +
 	"\vandroid_vpn\x18\x1f \x01(\v2\x1c.magrathea.api.v1.AndroidVpnR\n" +
 	"androidVpn\x12C\n" +
-	"\rhost_firewall\x18  \x01(\v2\x1e.magrathea.api.v1.HostFirewallR\fhostFirewall\"\xc0\x01\n" +
+	"\rhost_firewall\x18  \x01(\v2\x1e.magrathea.api.v1.HostFirewallR\fhostFirewall\x12\x1f\n" +
+	"\vk8s_cluster\x18! \x01(\tR\n" +
+	"k8sCluster\x12\x1f\n" +
+	"\vk8s_service\x18\" \x01(\tR\n" +
+	"k8sService\"\xc0\x01\n" +
 	"\x12ListDevicesRequest\x123\n" +
 	"\x05state\x18\x01 \x01(\x0e2\x1d.magrathea.api.v1.DeviceStateR\x05state\x12\x14\n" +
 	"\x05owner\x18\x02 \x01(\tR\x05owner\x12\x1d\n" +

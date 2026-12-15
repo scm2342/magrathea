@@ -61,6 +61,9 @@ func adminTopology(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cm
 			if len(m.Exits) > 0 {
 				fmt.Fprintf(out, "Exit nodes:   %s\n", strings.Join(m.Exits, ", "))
 			}
+			for _, k := range m.Services {
+				fmt.Fprintf(out, "Service:      %s (Kubernetes cluster %s: %s)\n", k.Host, k.Cluster, k.Service)
+			}
 			for _, w := range m.Warnings {
 				fmt.Fprintf(out, "Warning:      %s\n", w)
 			}

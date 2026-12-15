@@ -18,6 +18,7 @@ import (
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	"github.com/scm2342/magrathea/gen/magrathea/api/v1/apiv1connect"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/apiclient"
 	"github.com/scm2342/magrathea/internal/ids"
 	"github.com/scm2342/magrathea/internal/sign"
@@ -194,6 +195,24 @@ func TestK8sService(t *testing.T) {
 	if err := e.state.QueryRow(`SELECT device_id FROM k8s_proxies WHERE publication_id = ?`, pub.Id).Scan(&device); err != nil ||
 		device != res.Msg.GetDeviceId() {
 		t.Fatalf("the device %s, %v", device, err)
+	}
+	// The device list shows the proxy with the kind service: its cluster and its Service.
+	var user string
+	if err := e.state.QueryRow(`SELECT owner_user_id FROM devices WHERE id = ?`, owner.id).Scan(&user); err != nil {
+		t.Fatal(err)
+	}
+	sctx := context.WithValue(ctx, sessionKey{}, &signv1.Session{UserId: user, ExpiresMs: time.Now().Add(time.Hour).UnixMilli()})
+	list, err := (&adminService{e.srv}).ListDevices(sctx, connect.NewRequest(&apiv1.ListDevicesRequest{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range list.Msg.GetDevices() {
+		switch {
+		case d.GetId() == device && (d.GetK8SCluster() != "prod" || d.GetK8SService() != "tools/gitlab"):
+			t.Errorf("the proxy in the device list: %v", d)
+		case d.GetId() != device && (d.GetK8SCluster() != "" || d.GetK8SService() != ""):
+			t.Errorf("a device that is not a proxy: %v", d)
+		}
 	}
 	// A restart with the same keys: the same device.
 	if res2, err := enroll(kc.token("magrathea-system", "proxy-gitlab", "sa-gitlab")); err != nil || res2.Msg.GetDeviceId() != device {

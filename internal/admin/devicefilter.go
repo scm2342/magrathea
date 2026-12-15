@@ -12,9 +12,10 @@ import (
 )
 
 // DeviceStateFilters are the values of the state filter: "current" (all but the revoked devices; the default),
-// "waiting" (the devices that wait for a person), each state, and "all".
+// "waiting" (the devices that wait for a person), each state, "service" (the proxies of the Kubernetes Services that
+// are not revoked, release 0.47), and "all".
 var DeviceStateFilters = []string{"current", "waiting", "active", "pending", "quarantined", "suspended", "requested",
-	"lapsed", "revoked", "all"}
+	"lapsed", "revoked", "service", "all"}
 
 // DeviceStateName is the state of a device in lower case ("active", "revoked", ...).
 func DeviceStateName(s apiv1.DeviceState) string {
@@ -41,6 +42,8 @@ func MatchDeviceState(d *apiv1.Device, filter string) bool {
 		return st != apiv1.DeviceState_DEVICE_STATE_REVOKED
 	case "all":
 		return true
+	case "service":
+		return d.GetK8SService() != "" && st != apiv1.DeviceState_DEVICE_STATE_REVOKED
 	case "waiting": // an approval, a promotion, the confirmation of an OIDC device (S-16), or of an idle device (0.28)
 		return st == apiv1.DeviceState_DEVICE_STATE_PENDING || st == apiv1.DeviceState_DEVICE_STATE_QUARANTINED ||
 			st == apiv1.DeviceState_DEVICE_STATE_REQUESTED || d.GetRestrictedUntilMs() > 0 || d.GetOidcUnconfirmed() ||
@@ -50,4 +53,13 @@ func MatchDeviceState(d *apiv1.Device, filter string) bool {
 		return true
 	}
 	return DeviceStateName(st) == filter
+}
+
+// K8sServiceText names the Service of a proxy of a Kubernetes Service (the kind service, plan 56); "" for another
+// device.
+func K8sServiceText(d *apiv1.Device) string {
+	if d.GetK8SService() == "" {
+		return ""
+	}
+	return "service " + d.GetK8SService() + " of the Kubernetes cluster " + d.GetK8SCluster()
 }

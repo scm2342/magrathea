@@ -56,6 +56,8 @@ Click a host to see only its paths.</p>
 {{if .Ungrouped}}<h3 id="group-">Without a group</h3><p>{{join .Ungrouped ", "}}</p>{{end}}
 {{if .Gateways}}<h2>Gateways</h2><div class="tablewrap"><table class="list"><thead><tr><th scope="col">Route</th><th scope="col">Gateway</th><th scope="col">Networks</th></tr></thead><tbody>
 {{range .Gateways}}<tr><td>{{.Route}}</td><td>{{.Host}}</td><td>{{join .Networks " "}}</td></tr>{{end}}</tbody></table></div>{{end}}
+{{if .Services}}<h2>Kubernetes Services</h2><div class="tablewrap"><table class="list"><thead><tr><th scope="col">Device</th><th scope="col">Cluster</th><th scope="col">Service</th></tr></thead><tbody>
+{{range .Services}}<tr><td>{{.Host}}</td><td>{{.Cluster}}</td><td>{{.Service}}</td></tr>{{end}}</tbody></table></div>{{end}}
 {{end}}
 {{end}}
 {{end}}
