@@ -1,8 +1,11 @@
 package signer
 
 import (
+	"fmt"
+	"io"
 	"os"
 	"path/filepath"
+	"syscall"
 )
 
 // keyFiles are the files of the keys of a node that the signer has (ADR-0049); the other files of the key
@@ -21,16 +24,17 @@ var keyFiles = []string{"node.key", "vote.key", "node-old.key", "node-old.since"
 func Import(from string, to Files) (moved int, ignored []string, err error) {
 	has := to.Exists("node.key")
 	for _, name := range keyFiles {
-		b, err := os.ReadFile(filepath.Join(from, name))
-		if os.IsNotExist(err) {
+		p := filepath.Join(from, name)
+		if _, err := os.Lstat(p); os.IsNotExist(err) {
 			continue
-		}
-		if err != nil {
-			return moved, ignored, err
 		}
 		if has {
 			ignored = append(ignored, name)
 			continue
+		}
+		b, err := readRegular(p)
+		if err != nil {
+			return moved, ignored, err
 		}
 		if err := to.Write(name, b); err != nil {
 			return moved, ignored, err
@@ -41,4 +45,22 @@ func Import(from string, to Files) (moved int, ignored []string, err error) {
 		moved++
 	}
 	return moved, ignored, nil
+}
+
+// readRegular reads a regular file and never blocks on another type (S-369): the server user owns the directory, and a
+// FIFO with the name of a key file blocked the import of root.
+func readRegular(p string) ([]byte, error) {
+	f, err := os.OpenFile(p, os.O_RDONLY|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	fi, err := f.Stat()
+	if err != nil {
+		return nil, err
+	}
+	if !fi.Mode().IsRegular() {
+		return nil, fmt.Errorf("%s is not a regular file", p)
+	}
+	return io.ReadAll(f)
 }

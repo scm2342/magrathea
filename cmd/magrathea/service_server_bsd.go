@@ -3,6 +3,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"io"
 	"log/slog"
@@ -74,7 +75,10 @@ func serverService(x cmdIO, metrics, firewall string, forwardOther bool) int {
 		want: p.signerWanted,
 		// ExecStartPre of the unit: root moves the key files of the server node into the signer.
 		before: func() error {
-			c := exec.Command(self, p.importArgs()...)
+			// A time limit (S-369): the loop of the supervisor waits for the import.
+			ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+			defer cancel()
+			c := exec.CommandContext(ctx, self, p.importArgs()...)
 			c.Env, c.Dir, c.Stdout, c.Stderr = env, p.signerDir, out, out
 			return c.Run()
 		}}

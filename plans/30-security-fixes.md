@@ -2581,9 +2581,10 @@ SR-2026-12-15b), question 484, and the owner (S-366 completely in 0.48). The rep
   regular file with more than one link, and each entry that is not a regular file or a folder. Tests: cmd.
 - [x] S-368 (low, P-AUTHZ, A1): FreeBSD `chroot -u -g` without `-G` keeps the groups of root (`wheel`, `operator`) in
   `magrathea-server-init` and `-join`. Fix: `-G _magrathea_server`. Tests: cmd. Done: `asServerUser`. Tests: `TestRCServer`.
-- [ ] S-369 (low, P-A, A6): the import before each start of the signer has no timeout, and `Import` reads a FIFO of the
+- [x] S-369 (low, P-A, A6): the import before each start of the signer has no timeout, and `Import` reads a FIFO of the
   server user for ever: the supervisor stops. Fix: `Import` opens only regular files (non-blocking); a timeout for the
-  step before the start. Tests: signer, cmd.
+  step before the start. Tests: signer, cmd. Done: `readRegular` (non-blocking, only a regular file); the import of the
+  supervisor of the BSDs has a limit of 2 minutes. Tests: `TestImportFifo`.
 - [ ] S-370 (low, P-DOC): the status through the agent socket (web GUI, TUI, MCP) on OpenBSD always says that the
   names of the zone do not resolve: the agent can not run `unbound-control` (pledge, unveil). Fix: the keeper of
   `magrathea nebula` writes its result into a status file, and the agent of the BSDs reads it. Tests: hostdns, agent.
