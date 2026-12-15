@@ -46,7 +46,7 @@ func Setup(fs *flag.FlagSet, build string) func() int {
 	configPath := fs.String("config", "", "path of the Nebula configuration `file` or directory")
 	configTest := fs.Bool("test", false, "test the configuration; a non-zero exit code means a faulty configuration")
 	setResolved := fs.Bool("resolved", true, "set the DNS of the host from dns.json next to the configuration: the link DNS of "+
-		"systemd-resolved, on macOS a file in /etc/resolver")
+		"systemd-resolved, on macOS a file in /etc/resolver, on OpenBSD and FreeBSD a forward zone of unbound")
 	forwardOther := fs.Bool("forward-other", false, "a gateway or an exit node: when Magrathea turns on the IP "+
 		"forwarding, also forward the traffic between the other interfaces of the host (for example for Docker, "+
 		"libvirt or LXD); default: only the traffic of the overlay")

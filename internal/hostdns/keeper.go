@@ -35,7 +35,7 @@ func (k *DirKeeper) Step() (bool, error) {
 		return false, err
 	}
 	if f.Active() && k.Holders != nil {
-		if err := k.agentHolds(f); err != nil {
+		if err := agentHolds(k.Path, f, k.Holders); err != nil {
 			changed, serr := Sync(k.Dir, &zone.File{Mode: zone.ModeOff})
 			if serr != nil {
 				return changed, serr
@@ -47,18 +47,18 @@ func (k *DirKeeper) Step() (bool, error) {
 }
 
 // agentHolds reports an error when the stub port of an overlay address of f has no socket, or a socket of a user
-// that is not the owner of dns.json (the agent).
-func (k *DirKeeper) agentHolds(f *zone.File) error {
-	fi, err := os.Stat(k.Path)
+// that is not the owner of dns.json at path (the agent).
+func agentHolds(path string, f *zone.File, holders func(addr string, port int) ([]uint32, error)) error {
+	fi, err := os.Stat(path)
 	if err != nil {
 		return err
 	}
 	agent, ok := fileOwner(fi)
 	if !ok {
-		return fmt.Errorf("the owner of %s is not known", k.Path)
+		return fmt.Errorf("the owner of %s is not known", path)
 	}
 	for _, a := range f.Addresses {
-		uids, err := k.Holders(a, zone.StubPort)
+		uids, err := holders(a, zone.StubPort)
 		if err != nil {
 			return fmt.Errorf("the users of the port %d on %s: %w", zone.StubPort, a, err)
 		}

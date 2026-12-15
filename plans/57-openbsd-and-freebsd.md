@@ -93,6 +93,13 @@ A desktop of OpenBSD or FreeBSD is not a target of this plan. The tray of D-Bus 
   <address>@15353`) and removes it when Nebula stops. It changes no file. Else it changes nothing, and the status says
   that the names of the zone do not resolve on the host; the documentation has the lines for `unbound.conf` and for
   `unwind.conf` (OpenBSD). The mode `full` is not available (the other names use the DNS of the system).
+  The details (step f): `forward_add +i` (the zone has no DNSSEC) and a transparent local zone of the same name
+  (`local_zone <zone> transparent`): unbound has built-in local zones for the special names (`test.`, `home.arpa.` and
+  others), and without it such a zone answers NXDOMAIN before the forward zone. The keeper checks both zones at each
+  step (after a restart of unbound, or a forward zone that a crash left), and removes both at the stop. The program:
+  `local-unbound-control` (FreeBSD), else `unbound-control`. As on macOS (S-181), the zone goes to unbound only while
+  the agent (the owner of `dns.json`) holds the stub port on each overlay address: `fstat -n` (OpenBSD) and `sockstat`
+  (FreeBSD) give the users of the port.
 - **The device of Nebula**: no fixed device name (Nebula takes the next free `tunN`), as on macOS: the keepers ask
   Nebula (`Control.Device`).
 - **The firewall** (question 442): the mode `off`; `magrathea nebula -firewall managed` or `protect` stops with a
