@@ -74,7 +74,7 @@ removed server node loses their trust, and the proxies know a new CA.
 | `-name-template` | the names below the cluster label: `{svc}.{ns}`, `{ns}-{svc}` or `{svc}` | `{svc}.{ns}` |
 | `-publish` | `auto`: a Service in the scope is published at once; `approval`: each one waits for an admin | `auto` |
 | `-proxy-keys` | `memory` or `secret` (refer to [The keys of the proxies](#the-keys-of-the-proxies)) | `memory` |
-| `-max-services` | the maximum number of Services (1 to 1000) | 100 |
+| `-max-services` | the maximum number of Services (1 to 1000); with the addresses of removed proxies that wait for their release, at most two times this number | 100 |
 
 `-namespace` and `-zone-name` replace the list (`-no-namespaces`, `-no-zone-names`: an empty list). The other flags
 change only their value. The change set is critical: a cluster makes devices without a person. A smaller scope

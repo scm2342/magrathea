@@ -210,6 +210,15 @@ func (c *changeSet) publishService(ctx context.Context, o *raftv1.PublishService
 		if n >= k.maxServices {
 			return reject("PublishService: the cluster %s has its maximum of %d Services", k.name, k.maxServices)
 		}
+		// S-342: the addresses of the revoked proxies of the cluster wait for their release; they count too.
+		var waiting int
+		if err := c.tx.QueryRowContext(ctx, qK8sReleasing, c.net.id, k.profile, c.now).Scan(&waiting); err != nil {
+			return err
+		}
+		if n+waiting >= 2*k.maxServices {
+			return reject("PublishService: the cluster %s has %d publications and %d addresses that wait for their "+
+				"release, the maximum is two times max_services %d", k.name, n, waiting, k.maxServices)
+		}
 	case err != nil:
 		return err
 	case oldID != o.GetId():
@@ -331,6 +340,14 @@ func k8sZoneNameFree(ctx context.Context, q querier, networkID, name string) err
 	}
 	return nil
 }
+
+// qK8sReleasing counts the addresses of the revoked proxies of a cluster (the devices without an owner user in the
+// profile of the cluster) that wait for their release (S-342). A later device with the same address is a new owner.
+const qK8sReleasing = `SELECT count(DISTINCT a.host_number) FROM ip_allocations a JOIN devices d ON d.network_id =
+	a.network_id AND d.host_number = a.host_number WHERE a.network_id = ? AND d.owner_profile_id = ? AND
+	d.owner_user_id IS NULL AND d.state = 'revoked' AND a.device_id IS NULL AND a.node_id IS NULL AND a.reuse_after_ms > ?
+	AND NOT EXISTS (SELECT 1 FROM devices e WHERE e.network_id = d.network_id AND e.host_number = d.host_number AND
+	e.created_ms > d.created_ms)`
 
 // qK8sZoneName: a publication has the name directly in the zone.
 const qK8sZoneName = `SELECT 1 FROM k8s_names WHERE network_id = ? AND name = ? AND kind = 'zone'`

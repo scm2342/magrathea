@@ -2432,9 +2432,12 @@ after the fixes); no runbook for a cluster (E-08); the backlog (E-09).
   ID). Fix: an audit event (with a rate limit for each cluster) and a counter for each refused token. Tests: server.
   Done: the metric `magrathea_k8s_tokens_refused_total` (label `cluster`) for each refused token; the audit event
   `k8s.token_refused` with the limit `k8sAudit` (10 in an hour for each cluster and kind). Tests: `TestK8sLimits`.
-- [ ] S-342 (medium, P-A, A9): publish and unpublish cycles keep one address of the pool for each cycle (until the
+- [x] S-342 (medium, P-A, A9): publish and unpublish cycles keep one address of the pool for each cycle (until the
   expiry of the certificates): `max_services` does not limit the pool. Fix: the publications of a cluster count with the
   addresses that wait for their release; the limit refuses a new publication over two times `max_services`. Tests: fsm.
+  Done: `publishService` counts the addresses of the revoked devices of the cluster (no owner user, the profile of the
+  cluster) that wait for their release; the publications and these addresses together stay below two times
+  `max_services`; `TestS342ReleasingAddresses`.
 - [ ] S-343 (medium, P-AUTHZ, A9): the approval of a waiting publication is blind: no review line shows the request, the
   CLI does not show it, and the client submits the newest request without a comparison with the asked Service. Fix: a
   review line for `PublishService` (the cluster, the Service, the names, the groups, the ports); `K8sServiceOp` compares

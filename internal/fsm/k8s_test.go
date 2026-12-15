@@ -11,6 +11,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -901,4 +902,28 @@ func TestS336MatchPattern(t *testing.T) {
 	if d := time.Since(start); d > time.Millisecond {
 		t.Errorf("the match took %v", d)
 	}
+}
+
+// TestS342ReleasingAddresses (SR-2026-12-15): the addresses of the revoked devices of a cluster wait for their release
+// (after the last certificate); they count with the publications, and a new publication over two times max_services
+// is refused, so that publish and unpublish cycles of the operator do not empty the pool.
+func TestS342ReleasingAddresses(t *testing.T) {
+	n := newK8sNet(t)
+	k := n.cluster()
+	k.MaxServices = 2
+	mustApply(t, n.putCluster(k))
+	op := n.newOperator(k.Id)
+	for i := range 4 {
+		svc := "s" + strconv.Itoa(i)
+		s := n.service(k.Id, "tools", svc)
+		mustApply(t, n.apply(n.request(op, s)))
+		neb, sig := proxyKeys(t)
+		mustApply(t, n.apply(n.enrollProxy(s.Id, newID(t, ids.Device, n.f.now), n.proxyToken(svc, "p-"+svc, n.now), neb, sig)))
+		mustApply(t, n.apply(n.request(op, &raftv1.UnpublishService{PublicationId: s.Id})))
+	}
+	wantReject(t, n.apply(n.request(op, n.service(k.Id, "tools", "s4"))), "addresses that wait")
+	// After the release of the addresses: free again.
+	n.now += 2 * 3600_000
+	op = n.newOperator(k.Id)
+	mustApply(t, n.apply(n.request(op, n.service(k.Id, "tools", "s4"))))
 }

@@ -93,7 +93,7 @@ A new object type, `k8s_cluster`. One object for each Kubernetes cluster.
 | `namespaces` | the scope: for each namespace (a name, or `*`) its groups and its short names (§7.2, §8; question 470) | none |
 | `name_template` | the form of the names below the cluster label (§7.1) | `{svc}.{ns}` |
 | `zone_names` | the names directly in the zone that the cluster can use without an approval (§7.3) | none |
-| `max_services` | the maximum number of publications | 100 |
+| `max_services` | the maximum number of publications; the publications and the addresses of revoked proxies that wait for their release: at most two times `max_services` (S-342) | 100 |
 | `publish` | `auto`: a publication inside the scope applies at once; `approval`: each publication is a proposal (§6) | `auto` |
 | `proxy_keys` | `memory`: the keys of a proxy only in memory; `secret`: in a Secret of the cluster (§9.3) | `memory` |
 
