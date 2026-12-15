@@ -268,7 +268,9 @@ magrathea admin k8s cluster remove prod                  # revokes all devices o
 
 The device of a Service has the kind `service`: the device lists show its cluster and its Service, and the
 filter `service` (`magrathea admin device list -state service`, the state filter of the web GUI and the TUI) shows
-only these devices. The topology view lists them under "Kubernetes Services".
+only these devices. The topology view lists them under "Kubernetes Services". The Service gives the name and the
+groups of its device: a rename of the device, a change of its groups, and a change of the device members of a group
+that adds or removes it are refused.
 
 A publication stays when the operator goes away (the chart removed, the cluster deleted). `service list` marks a
 publication as stale when its device was not connected for 24 hours. Remove it with `service remove`.

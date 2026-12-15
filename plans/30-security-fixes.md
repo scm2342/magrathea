@@ -2403,9 +2403,11 @@ after the fixes); no runbook for a cluster (E-08); the backlog (E-09).
   the other nodes of the manifest (`agreed`, the union of the blocklists) and refuses a lower version; `CheckDevice`
   refuses `host: any` and `group: any` inbound (the compiler makes them only outbound). Tests: `TestAgreement`
   (k8sproxy), `TestRefused`.
-- [ ] S-335 (medium, P-AUTHZ, A5): `SetDeviceGroups`, `SetGroupMembers` with devices and `RenameDevice` accept the
+- [x] S-335 (medium, P-AUTHZ, A5): `SetDeviceGroups`, `SetGroupMembers` with devices and `RenameDevice` accept the
   device of a proxy: a group that is a source of the policy goes into its certificate. Fix: the state machine refuses
-  these operations for the device of a proxy (the publication gives its groups and its name). Tests: fsm.
+  these operations for the device of a proxy (the publication gives its groups and its name). Tests: fsm. Done:
+  `notK8sProxy` in `SetDeviceGroups`, `RenameDevice` and `SetGroupMembers`; `SetGroupMembers` keeps the proxies of a
+  group (a proxy in the list must be a member already). Tests: `TestK8sEnrollProxy`.
 - [ ] S-336 (medium, P-A, A4): `matchPattern` is exponential in the number of `*`: a pattern of the scope and one
   request of the operator stop the apply loop of all nodes. Fix: a linear matcher. Tests: fsm (a pattern with 30 stars
   in less than a millisecond).

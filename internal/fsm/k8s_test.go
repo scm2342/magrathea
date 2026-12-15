@@ -701,6 +701,17 @@ func TestK8sEnrollProxy(t *testing.T) {
 	if n.count(`SELECT count(*) FROM k8s_proxies WHERE device_id = ? AND pod = 'p-0' AND k8s_node = 'k1'`, dev) != 1 {
 		t.Error("the proxy row")
 	}
+	// S-335: the publication gives the name and the groups of the device of a proxy, not an admin.
+	web := n.group("web")
+	mustApply(t, n.applyV2(ops(web)))
+	wantReject(t, n.applyV2(ops(&raftv1.SetDeviceGroups{DeviceId: dev, GroupIds: []string{web.Id}})), "Kubernetes")
+	wantReject(t, n.applyV2(ops(&raftv1.RenameDevice{DeviceId: dev, Name: "other"})), "Kubernetes")
+	wantReject(t, n.applyV2(ops(&raftv1.SetGroupMembers{GroupId: web.Id, DeviceIds: []string{dev}})), "Kubernetes")
+	mustApply(t, n.applyV2(ops(&raftv1.SetGroupMembers{GroupId: n.dbGroup})))
+	mustApply(t, n.applyV2(ops(&raftv1.SetGroupMembers{GroupId: n.dbGroup, DeviceIds: []string{dev}})))
+	if n.count(`SELECT count(*) FROM device_groups WHERE device_id = ? AND group_id = ?`, dev, n.dbGroup) != 1 {
+		t.Error("SetGroupMembers removed the proxy from a group of its publication")
+	}
 	// The device of the proxy is a device of the profile of the cluster: the invariants of the cluster still pass.
 	mustApply(t, n.applyV2(ops(&raftv1.SetPolicy{Text: "allow from any to device:gitlab.tools.prod tcp/443\n"})))
 	// The same keys again: no change. The token of the last enrollment with new keys: a replay.

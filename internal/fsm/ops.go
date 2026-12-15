@@ -595,10 +595,24 @@ func (c *changeSet) setGroupMembers(ctx context.Context, o *raftv1.SetGroupMembe
 	if c.document {
 		return nil
 	}
-	if err := c.exec(ctx, `DELETE FROM device_groups WHERE group_id = ?`, g); err != nil {
+	// S-335: the proxies of Kubernetes Services stay as their publications give them; a proxy in the list must be a
+	// member already.
+	proxies, err := column(ctx, c.tx, `SELECT device_id FROM device_groups WHERE group_id = ? AND device_id IN
+		(SELECT device_id FROM k8s_proxies WHERE device_id IS NOT NULL)`, g)
+	if err != nil {
+		return err
+	}
+	if err := c.exec(ctx, `DELETE FROM device_groups WHERE group_id = ? AND device_id NOT IN (SELECT device_id FROM
+		k8s_proxies WHERE device_id IS NOT NULL)`, g); err != nil {
 		return err
 	}
 	for _, d := range o.GetDeviceIds() {
+		if slices.Contains(proxies, d) {
+			continue
+		}
+		if err := c.notK8sProxy(ctx, "SetGroupMembers", d); err != nil {
+			return err
+		}
 		if err := c.exec(ctx, `INSERT INTO device_groups VALUES (?, ?)`, d, g); err != nil {
 			return err
 		}
@@ -889,7 +903,22 @@ func (c *changeSet) setDeviceGroups(ctx context.Context, o *raftv1.SetDeviceGrou
 	if err := c.mustExist(ctx, "device", o.GetDeviceId(), qLiveDevice); err != nil {
 		return err
 	}
+	if err := c.notK8sProxy(ctx, "SetDeviceGroups", o.GetDeviceId()); err != nil {
+		return err
+	}
 	return c.setDeviceGroupRows(ctx, o.GetDeviceId(), o.GetGroupIds())
+}
+
+// notK8sProxy refuses the device of the proxy of a Kubernetes Service (S-335 of SR-2026-12-15): its publication gives
+// its name and its groups.
+func (c *changeSet) notK8sProxy(ctx context.Context, op, device string) error {
+	if ok, err := c.exists(ctx, `SELECT 1 FROM k8s_proxies WHERE device_id = ?`, device); err != nil {
+		return err
+	} else if ok {
+		return reject("%s: the device %s is the proxy of a Kubernetes Service (its publication gives its name and its "+
+			"groups)", op, device)
+	}
+	return nil
 }
 
 // setNodeGroups sets the groups of a server node (plan 26, ADR-0037); the node renews its certificate. The risk
@@ -1009,6 +1038,9 @@ func (c *changeSet) renameDevice(ctx context.Context, o *raftv1.RenameDevice) er
 		}
 	}
 	if err := c.mustExist(ctx, "device", o.GetDeviceId(), qLiveDevice); err != nil {
+		return err
+	}
+	if err := c.notK8sProxy(ctx, "RenameDevice", o.GetDeviceId()); err != nil {
 		return err
 	}
 	if !validName(o.GetName()) {
