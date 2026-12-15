@@ -2454,9 +2454,12 @@ after the fixes); no runbook for a cluster (E-08); the backlog (E-09).
   replaces the fingerprint, the underlay endpoints and the pins with the identity of the agent (`GetIdentity`); a node
   with another network ID or fingerprint is refused; without the agent socket (the web GUI of the Android app) the
   values have no network part and a comment; `proxyKeys` is quoted. `TestS344ChartNetwork`.
-- [ ] S-345 (medium, P-I, A6): `admin k8s cluster put` of a change sends back the whole cluster that one node returned
+- [x] S-345 (medium, P-I, A6): `admin k8s cluster put` of a change sends back the whole cluster that one node returned
   (also the pinned keys). Fix: `PutK8sCluster` gets the field `keep` (the fields that the state keeps); the client sends
-  only the given fields. Tests: fsm, admin.
+  only the given fields. Tests: fsm, admin. Done: `PutK8sCluster.keep` (field 15) names the fields 3 to 14 that the
+  state keeps; the state machine takes them from the state (only for an existing cluster, each once, each empty in the
+  operation); `PutK8sClusterOp` of a change sends the ID, the name, the given fields and `keep`. `TestS345Keep`,
+  `TestK8sClusters`.
 - [ ] S-346 (medium, P-AUTHZ, A4): for a Service without a selector, the operator puts each address of its
   EndpointSlices into the egress of the proxy; the documented backend rule admits all proxies. Fix: the operator does
   not publish a Service without a selector (the condition `SelectorRequired`); the documented rule names the namespace

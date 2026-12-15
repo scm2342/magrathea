@@ -932,6 +932,9 @@ message PutK8sCluster {
   uint32 max_services = 12; // 1 to 1000
   string publish = 13; // auto or approval
   string proxy_keys = 14; // memory or secret
+  // S-345 (SR-2026-12-15): a change of a cluster keeps these fields of the state (the names of the fields 3 to 14):
+  // the client sends only the fields that the person gave, not the values that one node returned.
+  repeated string keep = 15;
 }
 
 message RemoveK8sCluster {

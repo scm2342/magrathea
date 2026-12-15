@@ -78,8 +78,18 @@ func TestK8sClusters(t *testing.T) {
 	}
 	// A change keeps the other values; SetNamespaces with no namespace empties the scope.
 	o, err = alice.PutK8sClusterOp(ctx, K8sClusterSpec{Name: "prod", Publish: "approval", SetNamespaces: true})
-	if err != nil || o.GetId() != cid || o.GetPublish() != "approval" || len(o.GetJwks()) == 0 || len(o.GetNamespaces()) != 0 {
+	// S-345 (SR-2026-12-15): only the given fields; the state keeps the others (not the pinned keys of one node).
+	if err != nil || o.GetId() != cid || o.GetPublish() != "approval" || len(o.GetJwks()) != 0 || len(o.GetNamespaces()) != 0 ||
+		strings.Join(o.GetKeep(), ",") != "issuer,jwks,audience,operator,proxy_namespace,profile_id,name_template,zone_names,"+
+			"max_services,proxy_keys" {
 		t.Fatalf("PutK8sClusterOp of a change: %v %v", o, err)
+	}
+	if _, err := alice.Submit(ctx, Op(o)); err != nil {
+		t.Fatal(err)
+	}
+	if k, _, err := alice.K8sCluster(ctx, "prod"); err != nil || k.GetCluster().GetIssuer() != "https://kubernetes.default.svc" ||
+		len(k.GetCluster().GetJwks()) == 0 || k.GetCluster().GetPublish() != "approval" || len(k.GetCluster().GetNamespaces()) != 0 {
+		t.Fatalf("the cluster after the change: %v %v", k, err)
 	}
 	if _, err := alice.K8sServiceOp(ctx, "prod", "tools/gitlab", false, ""); err == nil {
 		t.Error("K8sServiceOp: a Service without a publication")

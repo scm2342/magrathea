@@ -7634,8 +7634,11 @@ type PutK8SCluster struct {
 	MaxServices    uint32                 `protobuf:"varint,12,opt,name=max_services,json=maxServices,proto3" json:"max_services,omitempty"`        // 1 to 1000
 	Publish        string                 `protobuf:"bytes,13,opt,name=publish,proto3" json:"publish,omitempty"`                                    // auto or approval
 	ProxyKeys      string                 `protobuf:"bytes,14,opt,name=proxy_keys,json=proxyKeys,proto3" json:"proxy_keys,omitempty"`               // memory or secret
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// S-345 (SR-2026-12-15): a change of a cluster keeps these fields of the state (the names of the fields 3 to 14):
+	// the client sends only the fields that the person gave, not the values that one node returned.
+	Keep          []string `protobuf:"bytes,15,rep,name=keep,proto3" json:"keep,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *PutK8SCluster) Reset() {
@@ -7764,6 +7767,13 @@ func (x *PutK8SCluster) GetProxyKeys() string {
 		return x.ProxyKeys
 	}
 	return ""
+}
+
+func (x *PutK8SCluster) GetKeep() []string {
+	if x != nil {
+		return x.Keep
+	}
+	return nil
 }
 
 type RemoveK8SCluster struct {
@@ -16330,7 +16340,7 @@ const file_magrathea_raft_v1_raft_proto_rawDesc = "" +
 	"\tnamespace\x18\x01 \x01(\tR\tnamespace\x12\x1b\n" +
 	"\tgroup_ids\x18\x02 \x03(\tR\bgroupIds\x12\x1f\n" +
 	"\vshort_names\x18\x03 \x03(\tR\n" +
-	"shortNames\"\xc0\x03\n" +
+	"shortNames\"\xd4\x03\n" +
 	"\rPutK8sCluster\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x16\n" +
@@ -16351,7 +16361,8 @@ const file_magrathea_raft_v1_raft_proto_rawDesc = "" +
 	"\fmax_services\x18\f \x01(\rR\vmaxServices\x12\x18\n" +
 	"\apublish\x18\r \x01(\tR\apublish\x12\x1d\n" +
 	"\n" +
-	"proxy_keys\x18\x0e \x01(\tR\tproxyKeys\"1\n" +
+	"proxy_keys\x18\x0e \x01(\tR\tproxyKeys\x12\x12\n" +
+	"\x04keep\x18\x0f \x03(\tR\x04keep\"1\n" +
 	"\x10RemoveK8sCluster\x12\x1d\n" +
 	"\n" +
 	"cluster_id\x18\x01 \x01(\tR\tclusterId\"9\n" +

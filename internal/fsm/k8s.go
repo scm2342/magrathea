@@ -17,6 +17,8 @@ import (
 	"github.com/scm2342/magrathea/internal/ids"
 	"github.com/scm2342/magrathea/internal/k8stoken"
 	"github.com/scm2342/magrathea/internal/policy"
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/reflect/protoreflect"
 )
 
 // featureK8sDevice: the selector device:<svc>.<ns>.<cluster> of the policy (plan 56 §7.1), only as a destination.
@@ -244,6 +246,18 @@ func (c *changeSet) putK8sCluster(ctx context.Context, o *raftv1.PutK8SCluster) 
 	old, err := loadK8sCluster(ctx, c.tx, c.net.id, o.GetId())
 	if err != nil {
 		return err
+	}
+	if len(o.GetKeep()) > 0 {
+		if old == nil {
+			return reject("PutK8sCluster: keep needs an existing cluster")
+		}
+		state, err := K8sClusterOf(ctx, c.tx, o.GetId())
+		if err != nil {
+			return err
+		}
+		if o, err = k8sKeep(o, state); err != nil {
+			return err
+		}
 	}
 	if err := c.checkK8sCluster(ctx, o, old); err != nil {
 		return err
@@ -492,6 +506,32 @@ func (c *changeSet) removeK8sCluster(ctx context.Context, o *raftv1.RemoveK8SClu
 		}
 	}
 	return c.exec(ctx, `DELETE FROM k8s_clusters WHERE id = ?`, k.id)
+}
+
+// k8sKeep returns the change o with the fields of o.keep from the cluster in the state (S-345): only the fields 3 to
+// 14, each once, and each empty in o.
+func k8sKeep(o, state *raftv1.PutK8SCluster) (*raftv1.PutK8SCluster, error) {
+	out := proto.Clone(o).(*raftv1.PutK8SCluster)
+	out.Keep = nil
+	src, dst := state.ProtoReflect(), out.ProtoReflect()
+	fields := dst.Descriptor().Fields()
+	seen := map[string]bool{}
+	for _, name := range o.GetKeep() {
+		fd := fields.ByName(protoreflect.Name(name))
+		switch {
+		case fd == nil || fd.Number() < 3 || fd.Number() > 14:
+			return nil, reject("PutK8sCluster: keep %q is not a field of the cluster (issuer to proxy_keys)", name)
+		case seen[name]:
+			return nil, reject("PutK8sCluster: keep %q twice", name)
+		case dst.Has(fd):
+			return nil, reject("PutK8sCluster: keep %q and a value of it", name)
+		}
+		seen[name] = true
+		if src.Has(fd) {
+			dst.Set(fd, src.Get(fd))
+		}
+	}
+	return out, nil
 }
 
 // K8sClusterOf returns the cluster object as the PutK8sCluster that makes it (the undo, the show and the export), or

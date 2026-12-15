@@ -77,7 +77,8 @@ removed server node loses their trust, and the proxies know a new CA.
 | `-max-services` | the maximum number of Services (1 to 1000); with the addresses of removed proxies that wait for their release, at most two times this number | 100 |
 
 `-namespace` and `-zone-name` replace the list (`-no-namespaces`, `-no-zone-names`: an empty list). The other flags
-change only their value. The change set is critical: a cluster makes devices without a person. A smaller scope
+change only their value. The change set of a change has only the given values; the field `keep` names the fields
+that stay as they are in the replicated state. The change set is critical: a cluster makes devices without a person. A smaller scope
 removes the Services, the groups and the names outside it.
 
 The cluster label is reserved: no user, device, node or admin record can have it.

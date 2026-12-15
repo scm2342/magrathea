@@ -934,3 +934,40 @@ func TestS342ReleasingAddresses(t *testing.T) {
 	op = n.newOperator(k.Id)
 	mustApply(t, n.apply(n.request(op, n.service(k.Id, "tools", "s4"))))
 }
+
+// TestS345Keep (SR-2026-12-15): a change of a cluster keeps the fields of keep from the state: the change set has only
+// the given fields, not the pinned keys that one node returned. keep needs an existing cluster, the fields 3 to 14, and
+// an empty value of each kept field.
+func TestS345Keep(t *testing.T) {
+	n := newK8sNet(t)
+	k := n.cluster()
+	mustApply(t, n.putCluster(k))
+	change := &raftv1.PutK8SCluster{Id: k.Id, Name: "prod", Publish: "approval", Keep: []string{"issuer", "jwks",
+		"audience", "operator", "proxy_namespace", "profile_id", "namespaces", "name_template", "zone_names",
+		"max_services", "proxy_keys"}}
+	mustApply(t, n.putCluster(change))
+	got, err := K8sClusterOf(ctx, n.db, k.Id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := proto.Clone(k).(*raftv1.PutK8SCluster)
+	want.Publish = "approval"
+	if !proto.Equal(got, want) {
+		t.Errorf("after the change:\n%v\nwant\n%v", got, want)
+	}
+	for name, c := range map[string]struct {
+		mod  func(*raftv1.PutK8SCluster)
+		want string
+	}{
+		"a new cluster":    {func(o *raftv1.PutK8SCluster) { o.Id = newID(t, ids.K8sCluster, n.f.now) }, "existing cluster"},
+		"an unknown field": {func(o *raftv1.PutK8SCluster) { o.Keep = []string{"name"} }, "keep"},
+		"a duplicate":      {func(o *raftv1.PutK8SCluster) { o.Keep = []string{"jwks", "jwks"} }, "keep"},
+		"a given value":    {func(o *raftv1.PutK8SCluster) { o.Issuer = "https://other" }, "keep"},
+	} {
+		o := proto.Clone(change).(*raftv1.PutK8SCluster)
+		c.mod(o)
+		if r := n.putCluster(o); !strings.Contains(r.Reason, c.want) {
+			t.Errorf("%s: %q, want %q", name, r.Reason, c.want)
+		}
+	}
+}

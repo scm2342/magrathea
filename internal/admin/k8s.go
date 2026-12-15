@@ -170,7 +170,8 @@ func (c *Client) PutK8sClusterOp(ctx context.Context, s K8sClusterSpec) (*raftv1
 	}
 	var o *raftv1.PutK8SCluster
 	if k != nil {
-		o = proto.CloneOf(k.GetCluster())
+		// S-345: a change sends only the given fields; the state keeps the others (not the values of one node).
+		o = &raftv1.PutK8SCluster{Id: k.GetCluster().GetId(), Name: s.Name}
 	} else {
 		if s.Issuer == "" || len(s.JWKS) == 0 || s.Profile == "" {
 			return nil, fmt.Errorf("a new cluster needs the issuer, the keys (JWKS) and the profile")
@@ -227,6 +228,18 @@ func (c *Client) PutK8sClusterOp(ctx context.Context, s K8sClusterSpec) (*raftv1
 	}
 	if s.SetZoneNames || len(s.ZoneNames) > 0 {
 		o.ZoneNames = slices.Compact(slices.Sorted(slices.Values(s.ZoneNames)))
+	}
+	if k != nil {
+		given := map[string]bool{"namespaces": s.SetNamespaces || len(s.Namespaces) > 0,
+			"zone_names": s.SetZoneNames || len(s.ZoneNames) > 0}
+		m := o.ProtoReflect()
+		fields := m.Descriptor().Fields()
+		for i := range fields.Len() {
+			fd := fields.Get(i)
+			if n := fd.Number(); n >= 3 && n <= 14 && !m.Has(fd) && !given[string(fd.Name())] {
+				o.Keep = append(o.Keep, string(fd.Name()))
+			}
+		}
 	}
 	return o, nil
 }
