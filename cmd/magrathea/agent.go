@@ -380,6 +380,11 @@ func agentMain(fs *flag.FlagSet, x cmdIO) func() int {
 			opts.Switcher = agent.ProcessSwitcher{PidFile: *nebulaPid, NebulaSocket: *socket}
 		}
 		a := agent.New(opts)
+		// OpenBSD: unveil and pledge before the agent runs (plan 57 step g); proc for the switch of magrathea up.
+		if err := agent.Sandbox(opts, *nebulaPid != ""); err != nil {
+			fmt.Fprintf(stderr, "magrathea agent: %v\n", err)
+			return 1
+		}
 		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 		defer stop()
 		if *metrics != "" {

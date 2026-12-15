@@ -131,6 +131,12 @@ A desktop of OpenBSD or FreeBSD is not a target of this plan. The tray of D-Bus 
   folder, the Nebula socket and the files of the system that it reads (the certificates of the TLS roots, the time
   zones, `resolv.conf`), then `pledge` with the promises that it needs (`stdio rpath wpath cpath flock inet unix
   dns`). A test in level A shows that the agent runs its loop and that a read outside the folders fails.
+  The details (step g): `unveil` "rwc" for the state folder and the socket folder, "rw" for the folder of the Nebula
+  socket (also the status of the firewall), "r" for the join file, `/etc/ssl`, `/etc/resolv.conf`, `/etc/hosts`,
+  `/etc/passwd`, `/etc/group`, `/etc/localtime` and `/usr/share/zoneinfo`. The promises also have `fattr` (the mode
+  of the socket and of the state files) and `chown` (the group of the socket, when it is not the group of its
+  folder); `proc` only for `magrathea up` (the agent stops its Nebula with a signal). No `exec`: the agent runs no
+  program. The test `TestSandbox` runs the sandbox in a child process (pledge can not be undone).
 
 ### 4.2 The server node (question 480)
 
