@@ -19,7 +19,6 @@ buildGoModule {
     fileset = lib.fileset.unions [
       ../go.mod
       ../go.sum
-      ../VERSION # the parity tests of the frontends (cmd/magrathea/parity_test.go)
       ../docs.go # the user documentation in the binary (plans/22)
       ../README.md
       ../doc

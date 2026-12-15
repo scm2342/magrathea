@@ -127,6 +127,11 @@ type Backend interface {
 	Explain(ctx context.Context, from, to, proto string, port uint32) (*apiv1.ExplainReachabilityResponse, error)
 	Paths(ctx context.Context) (*apiv1.ListPathsResponse, error) // the live paths (release 0.25)
 	ExitNodes(ctx context.Context) (*apiv1.ListExitNodesResponse, error)
+	// The Kubernetes clusters (release 0.47, plan 56).
+	K8sClusters(ctx context.Context) (*apiv1.ListK8SClustersResponse, error)
+	PutK8sClusterOp(ctx context.Context, s admin.K8sClusterSpec) (*raftv1.PutK8SCluster, error)
+	K8sClusterRemoveOp(ctx context.Context, name string) (*raftv1.Operation, error)
+	K8sServiceOp(ctx context.Context, cluster, service string, approve bool) (*raftv1.Operation, error)
 	Profiles(ctx context.Context) ([]*apiv1.Profile, error)
 	// NewJoinToken fills the ID, the hash, the proof key and the expiry of a token, keeps its value on this device,
 	// and returns the value; JoinDescriptorWait gives its join text after the submit, and the server node whose

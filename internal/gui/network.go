@@ -61,6 +61,14 @@ func (s *Server) fetchNetwork(ctx context.Context, page string, l *lists) error 
 			return err
 		}
 		l.users, err = s.b.Users(ctx)
+	case "kubernetes":
+		if l.k8s, err = s.b.K8sClusters(ctx); err != nil {
+			return err
+		}
+		if l.profiles, err = s.b.Profiles(ctx); err != nil {
+			return err
+		}
+		l.groups, err = s.b.Groups(ctx)
 	case "exits":
 		if l.exits, err = s.b.ExitNodes(ctx); err != nil {
 			return err
@@ -90,6 +98,8 @@ func (s *Server) networkRows(page string, l *lists, v *listView) {
 			}
 			v.Rows = append(v.Rows, row)
 		}
+	case "kubernetes":
+		k8sRows(l, v)
 	case "exits":
 		exitRows(l, v)
 	case "profiles":

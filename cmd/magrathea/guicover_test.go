@@ -80,6 +80,11 @@ var (
 		"backup target cancel": "Advanced: Backup, Cancel the change that waits", "backup run": "Advanced: Backup, Backup now",
 		"profile idle":          "Profiles and tokens: Set the limits",
 		"idp scim-hold approve": "Advanced: Groups of the IdP, Apply them", "idp scim-hold reject": "Advanced: Groups of the IdP, Keep the users active",
+		// Release 0.47 (plan 56): the Kubernetes clusters.
+		"k8s cluster list": "Kubernetes", "k8s cluster show": "Kubernetes: a cluster, the values of the Helm chart",
+		"k8s cluster put": "Kubernetes: Add a cluster, Change", "k8s cluster remove": "Kubernetes: Remove the cluster",
+		"k8s service list": "Kubernetes", "k8s service show": "Kubernetes: a Service, All fields",
+		"k8s service remove": "Kubernetes: Unpublish", "k8s service approve": "Kubernetes: Approve",
 	}
 	cliOnly = map[string]string{
 		"node endpoints": "rare, and the overlap needs care (plan 29)",
@@ -97,8 +102,6 @@ func TestGUICoversAdmin(t *testing.T) {
 		_, gui := guiFunctions[l.path]
 		_, cli := cliOnly[l.path]
 		switch {
-		case !gui && !cli && wipGap("admin "+l.path):
-			// The web GUI follows before the release (wipGap).
 		case !gui && !cli:
 			t.Errorf("admin %s: not in the GUI and not in the list of the CLI-only commands", l.path)
 		case gui && cli:

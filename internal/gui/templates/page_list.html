@@ -101,6 +101,21 @@
       <input type="hidden" name="key" value="{{index .Fields "key"}}"><input type="hidden" name="priority" value="{{index .Fields "priority"}}">
       <input type="hidden" name="clear" value="on"><button type="submit" class="danger">Remove …</button>
     </form>
+  {{else if eq .Kind "k8scluster"}}
+    <details><summary>The values of the Helm chart magrathea-k8s</summary>
+    <p class="small dim">Put them into values.yaml, and install the chart into the namespace {{index .Fields "namespace"}}: <code>helm install magrathea-k8s contrib/helm/magrathea-k8s -n {{index .Fields "namespace"}} -f values.yaml --set image.digest=sha256:…</code></p>
+    <pre>{{index .Fields "values"}}</pre>
+    </details>
+    <form method="post" action="{{base}}/kubernetes" class="panel">
+      <input type="hidden" name="name" value="{{index .Fields "name"}}">
+      {{template "k8s-fields" .}}
+      <button type="submit">Change …</button>
+    </form>
+    <form method="post" action="{{base}}/kubernetes/{{.ID}}/remove"><button type="submit" class="danger">Remove the cluster (revokes the devices of all its Services) …</button></form>
+  {{else if eq .Kind "k8sservice"}}
+    <form method="post" action="{{base}}/kubernetes/{{.ID}}/service/remove"><input type="hidden" name="service" value="{{.Value}}"><button type="submit" class="danger">Unpublish (revokes its device) …</button></form>
+  {{else if eq .Kind "k8swaiting"}}
+    <form method="post" action="{{base}}/kubernetes/{{.ID}}/service/approve"><input type="hidden" name="service" value="{{.Value}}"><button type="submit">Approve …</button></form>
   {{else if eq .Kind "dns"}}
     <form method="post" action="{{base}}/dns/{{.ID}}/remove"><button type="submit" class="danger">Remove …</button></form>
   {{else if eq .Kind "group"}}
@@ -150,6 +165,21 @@
   <label>Gateways (name or name:weight, separated by commas) <input name="gateways" list="hosts"></label>
   <label><input type="checkbox" name="routed"> Routed (the site has routes to the overlay; else NAT)</label>
   <label><input type="checkbox" name="site"> New connections from the site into the overlay (the hosts of the site act with the groups of the gateway)</label>
+  <button type="submit">Add …</button>
+</form>
+</details>
+{{else if eq .Page "kubernetes"}}
+<details class="create"><summary>Add a cluster</summary>
+<form method="post" action="{{base}}/kubernetes" class="panel">
+  <label>Name (the cluster label: a DNS label; it does not change) <input name="name" required></label>
+  <label>Profile of the devices (strict outbound, no other devices; it does not change) <input name="profile" list="profiles" required></label>
+  {{template "k8s-fields" .}}
+  <details><summary>More</summary>
+  <label>Audience of the tokens (empty: magrathea:&lt;network ID&gt;) <input name="audience"></label>
+  <label>ServiceAccount of the operator (empty: magrathea-system/magrathea-operator) <input name="operator"></label>
+  <label>Namespace of the operator and the proxies (empty: magrathea-system) <input name="namespace"></label>
+  <label>Name template <select name="template"><option value="">{svc}.{ns}</option><option>{ns}-{svc}</option><option>{svc}</option></select></label>
+  </details>
   <button type="submit">Add …</button>
 </form>
 </details>
@@ -296,4 +326,14 @@ claims {{.ClaimedName}}{{if .ClaimedEmail}} &lt;{{.ClaimedEmail}}&gt;{{end}}</p>
 
 {{define "rule-field"}}
   <label>Override rule <select name="rule">{{$r := index .Fields "rule"}}<option value=""{{if eq $r ""}} selected{{end}}>(none)</option>{{range $o := rules}}<option{{if eq $o $r}} selected{{end}}>{{$o}}</option>{{end}}</select></label>
+{{end}}
+
+{{define "k8s-fields"}}
+  <label>Issuer (the value "issuer" of <code>kubectl get --raw /.well-known/openid-configuration</code>) <input name="issuer" value="{{index .Fields "issuer"}}"{{if not .Fields}} required{{end}}></label>
+  <label>Public signing keys (the output of <code>kubectl get --raw /openid/v1/jwks</code>{{if .Fields}}; empty: keep the pinned keys{{end}}) <textarea name="jwks" rows="3"{{if not .Fields}} required{{end}}></textarea></label>
+  <label>Namespaces (one entry for each line: &lt;namespace&gt;[:&lt;group&gt;,…[:&lt;short name&gt;,…]]; * for each other namespace; empty: no Service) <textarea name="namespaces" rows="3">{{index .Fields "namespaces"}}</textarea></label>
+  <label>Names directly in the zone without an approval (separated by spaces) <input name="zone" value="{{index .Fields "zone"}}"></label>
+  {{$p := index .Fields "publish"}}<label>Publish <select name="publish"><option value="auto"{{if eq $p "auto"}} selected{{end}}>auto: a Service in the scope at once</option><option value="approval"{{if eq $p "approval"}} selected{{end}}>approval: each Service waits for an admin</option></select></label>
+  {{$k := index .Fields "keys"}}<label>Keys of the proxies <select name="keys"><option value="memory"{{if eq $k "memory"}} selected{{end}}>memory</option><option value="secret"{{if eq $k "secret"}} selected{{end}}>secret</option></select></label>
+  <label>Maximum number of Services (1 to 1000) <input name="max" value="{{with index .Fields "max"}}{{.}}{{else}}100{{end}}" inputmode="numeric"></label>
 {{end}}

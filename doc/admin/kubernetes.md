@@ -243,7 +243,9 @@ magrathea admin k8s cluster remove prod                  # revokes all devices o
 A publication stays when the operator goes away (the chart removed, the cluster deleted). `service list` marks a
 publication as stale when its device was not connected for 24 hours. Remove it with `service remove`.
 
-These functions are only in the CLI in this version.
+The web GUI has the same functions on the page Kubernetes, the TUI in its command palette, and MCP as
+`list_k8s_clusters` and the proposals `propose_k8s_cluster_put`, `propose_k8s_cluster_remove` and
+`propose_k8s_service_remove`. MCP does not approve a request that waits: a person does it.
 
 ## Limits
 

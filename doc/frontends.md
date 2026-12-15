@@ -203,7 +203,7 @@ Another app on the phone can send any `Host` and `Origin`. These are the protect
 A navigation on the left has these groups:
 
 - "My device": This device, Desktop (only in the GUI of the tray), Account and Documents (both after a login).
-- "Network": Dashboard, Devices, Topology, Policy, DNS, Routes and Exit nodes.
+- "Network": Dashboard, Devices, Topology, Policy, DNS, Routes, Exit nodes and Kubernetes.
 - "People": Users, Groups, Profiles and tokens, and Invitations.
 - "Security": Changes, Certificates and Audit.
 - "Advanced": Client settings, Configuration, Advanced and Debug.
@@ -323,6 +323,10 @@ filter, and the actions of a row are under "Actions".
   offer" sets the mode, the exit nodes, the kill switch, the local network and the priority. Under "Actions", you can
   change or remove an entry. This is the same as `magrathea admin exit` (refer to
   [Routing](admin/routing.md#exit-nodes)).
+- **Kubernetes**: the Kubernetes clusters, their published Services and the requests that wait. "Add a cluster"
+  adds one. Under "Actions" of a cluster are the values of the Helm chart, the form to change it, and "Remove the
+  cluster"; of a Service "Unpublish"; of a request "Approve". This is the same as `magrathea admin k8s` (refer to
+  [Kubernetes Services](admin/kubernetes.md)).
 - **Topology**: a drawing of the server nodes, the groups, the gateways and the exit nodes, and the hosts of each
   group. It shows the path between two hosts, as `magrathea admin topology` and `admin path`. It also shows the live
   paths as a graph, with filters by host and group, and the switch of the reports of the devices. These are the same

@@ -28,6 +28,7 @@ var adminTabs = []tabLink{
 	{Name: "Devices", Path: "/devices", Group: "Network"}, {Name: "Topology", Path: "/topology", Group: "Network"},
 	{Name: "Policy", Path: "/policy", Group: "Network"}, {Name: "DNS", Path: "/dns", Group: "Network"},
 	{Name: "Routes", Path: "/routes", Group: "Network"}, {Name: "Exit nodes", Path: "/exits", Group: "Network"},
+	{Name: "Kubernetes", Path: "/kubernetes", Group: "Network"}, // release 0.47 (plan 56)
 	{Name: "Users", Path: "/users", Group: "People"}, {Name: "Groups", Path: "/groups", Group: "People"},
 	{Name: "Profiles and tokens", Path: "/profiles", Group: "People"},
 	{Name: "Invitations", Path: "/invitations", Group: "People"}, // release 0.31 (plan 40 §3.5)
@@ -54,6 +55,7 @@ func (s *Server) adminRoutes(mux *http.ServeMux) {
 	mux.HandleFunc("POST /audit/retention", s.auditRetention)
 	s.changeRoutes(mux)
 	s.networkRoutes(mux)
+	s.k8sRoutes(mux)
 	s.advancedRoutes(mux)
 	s.oidcRoutes(mux)
 	s.configRoutes(mux)
@@ -71,6 +73,7 @@ type lists struct {
 	dns       []*apiv1.DNSRecord
 	routes    []*apiv1.Route
 	exits     *apiv1.ListExitNodesResponse
+	k8s       *apiv1.ListK8SClustersResponse // the page Kubernetes (release 0.47)
 	settings  *apiv1.ListSettingsResponse
 	nodes     *apiv1.ListNodesResponse // the network settings (the retention of the audit log)
 	device    string                   // the device of the effective settings (the page Client settings)

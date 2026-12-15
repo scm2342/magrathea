@@ -186,14 +186,14 @@ admin dns record list	DNS	Commands (:)	list_dns_records
 admin dns record remove	DNS: Remove	Commands (:)	propose_dns_record_remove
 
 # Admin: the edge
-admin k8s cluster list	gap	Commands (:)	list_k8s_clusters
-admin k8s cluster put	gap	Commands (:)	propose_k8s_cluster_put
-admin k8s cluster remove	gap	Commands (:)	propose_k8s_cluster_remove
-admin k8s cluster show	gap	Commands (:)	list_k8s_clusters
-admin k8s service approve	gap	Commands (:)	no: guard rail of MCP (a publication: only the operator of the cluster proposes it, plan 56)
-admin k8s service list	gap	Commands (:)	list_k8s_clusters
-admin k8s service remove	gap	Commands (:)	propose_k8s_service_remove
-admin k8s service show	gap	Commands (:)	list_k8s_clusters
+admin k8s cluster list	Kubernetes	Commands (:)	list_k8s_clusters
+admin k8s cluster put	Kubernetes: Add a cluster, Change	Commands (:)	propose_k8s_cluster_put
+admin k8s cluster remove	Kubernetes: Remove the cluster	Commands (:)	propose_k8s_cluster_remove
+admin k8s cluster show	Kubernetes: a cluster, the values of the Helm chart	Commands (:)	list_k8s_clusters
+admin k8s service approve	Kubernetes: Approve	Commands (:)	no: guard rail of MCP (a publication: only the operator of the cluster proposes it, plan 56)
+admin k8s service list	Kubernetes	Commands (:)	list_k8s_clusters
+admin k8s service remove	Kubernetes: Unpublish	Commands (:)	propose_k8s_service_remove
+admin k8s service show	Kubernetes: a Service, All fields	Commands (:)	list_k8s_clusters
 admin edge attach	Advanced: The edge	Commands (:)	propose_edge_attach
 admin edge detach	Advanced: The edge	Commands (:)	propose_edge_detach
 admin edge list	Advanced: The edge	Commands (:)	list_edges
