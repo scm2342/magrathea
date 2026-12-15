@@ -2460,10 +2460,12 @@ after the fixes); no runbook for a cluster (E-08); the backlog (E-09).
   state keeps; the state machine takes them from the state (only for an existing cluster, each once, each empty in the
   operation); `PutK8sClusterOp` of a change sends the ID, the name, the given fields and `keep`. `TestS345Keep`,
   `TestK8sClusters`.
-- [ ] S-346 (medium, P-AUTHZ, A4): for a Service without a selector, the operator puts each address of its
+- [x] S-346 (medium, P-AUTHZ, A4): for a Service without a selector, the operator puts each address of its
   EndpointSlices into the egress of the proxy; the documented backend rule admits all proxies. Fix: the operator does
   not publish a Service without a selector (the condition `SelectorRequired`); the documented rule names the namespace
-  of the Service. Tests: k8soperator.
+  of the Service. Tests: k8soperator. Done: the operator sets `Ready` `False` with the reason `SelectorRequired` and
+  does not publish a Service without a selector (an existing publication is removed); the egress of a proxy has only the
+  pods of the selector; the documented rule selects `magrathea.io/namespace`. `TestReconcile`.
 - [ ] S-347 (low, P-AUTHZ): an `enroll` identity rule can name the profile of a cluster: then each change set fails.
   Fix: the state machine refuses the profile of a cluster in an OIDC enrollment. Tests: fsm.
 - [x] S-348 (low, P-A): a token with an unknown key ID writes an audit event and an alert before a signature check. Fix:

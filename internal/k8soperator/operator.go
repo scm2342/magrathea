@@ -450,6 +450,18 @@ func (o *Operator) service(ctx context.Context, c *raftv1.PutK8SCluster, svc *Se
 	sa *k8sapi.ObjectMeta, pub *apiv1.K8SPublication, pendingReason string, podReady bool) *status {
 	s := &status{warnings: map[string]string{}}
 	key := svc.key()
+	// S-346: only a Service with a selector. The EndpointSlices of a Service without one can name any address (also
+	// outside the namespace of the Service), and the egress of the proxy would permit it.
+	if len(svc.Spec.Selector) == 0 {
+		s.reason, s.message = "SelectorRequired", "the Service has no selector: Magrathea publishes only a Service "+
+			"with a selector"
+		if pub != nil {
+			if err := o.unpublish(ctx, id); err != nil {
+				s.message += "; " + err.Error()
+			}
+		}
+		return s
+	}
 	if _, other := svc.ports(); len(other) > 0 {
 		s.warnings["ProtocolNotSupported"] = "only TCP: the ports " + strings.Join(other, ", ") + " are not published"
 	}
@@ -636,16 +648,13 @@ func (o *Operator) applyProxy(ctx context.Context, p *proxy) error {
 	return nil
 }
 
-// backends returns the egress peers of the backends of a Service.
-func (o *Operator) backends(ctx context.Context, svc *Service) ([]any, error) {
-	if len(svc.Spec.Selector) > 0 {
-		return backendPeers(svc, nil), nil
+// backends returns the egress peers of the backends of a Service: the pods of its selector (S-346: a Service
+// without a selector is not published).
+func (o *Operator) backends(_ context.Context, svc *Service) ([]any, error) {
+	if len(svc.Spec.Selector) == 0 {
+		return nil, errors.New("the Service has no selector")
 	}
-	s, err := o.endpointSlices(ctx, svc.Metadata.Namespace, svc.Metadata.Name)
-	if err != nil {
-		return nil, err
-	}
-	return backendPeers(svc, s), nil
+	return backendPeers(svc), nil
 }
 
 func (o *Operator) endpointSlices(ctx context.Context, ns, svc string) ([]EndpointSlice, error) {

@@ -446,6 +446,19 @@ func TestReconcile(t *testing.T) {
 		t.Errorf("Ready of a refused Service %+v", c)
 	}
 
+	// S-346 (SR-2026-12-15): a Service without a selector (its EndpointSlices can name any address): not published.
+	kube.addService("web", "manual", "svc-4", nil, tcp(80))
+	kube.mu.Lock()
+	kube.services["web/manual"].Spec.Selector = nil
+	kube.mu.Unlock()
+	step(time.Second)
+	if s := mg.takeSubmits(); len(s) != 0 {
+		t.Errorf("submits of a Service without a selector: %v", s)
+	}
+	if c := condition(kube.service("web", "manual"), "Ready"); c == nil || c.Status != "False" || c.Reason != "SelectorRequired" {
+		t.Errorf("Ready of a Service without a selector: %+v", c)
+	}
+
 	// A new Service with the same name: a new publication.
 	kube.addService("tools", "gitlab", "svc-1b", nil, tcp(443))
 	step(time.Minute)

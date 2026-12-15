@@ -498,8 +498,8 @@ The setting `proxy_keys` of the cluster object:
   file system, `RuntimeDefault`), the projected token with the audience of the cluster and 600 seconds, no token of
   the API server with `proxy_keys: memory`, the probes on port 8081, an annotation with the hash of the configuration
   (a new configuration restarts the pod).
-- The NetworkPolicy of a proxy: the egress to the backends by the selector of the Service (else the addresses of its
-  EndpointSlices) on the target ports; to the addresses of the server nodes (the operator resolves the host names) on
+- The NetworkPolicy of a proxy: the egress to the backends by the selector of the Service (S-346: a Service without
+  a selector is not published, the condition `SelectorRequired`) on the target ports; to the addresses of the server nodes (the operator resolves the host names) on
   their API ports; with `proxy_keys: secret`, to the API server (the EndpointSlice `default/kubernetes`); UDP to each
   address (Nebula, and DNS). The ingress only to the health port 8081 (the probes of the kubelet).
 - The RBAC of §10 changes: `patch` of `services/status` (the server-side apply), `get` and `list` of the pods in

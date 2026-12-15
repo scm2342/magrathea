@@ -159,6 +159,8 @@ spec:
 - The operator ignores each Service of another class, and it never changes the `spec` of a Service.
 - Only TCP ports. A UDP or SCTP port gets the condition `ProtocolNotSupported`; the TCP ports of the same Service
   operate.
+- Only a Service with a selector. A Service without a selector gets `Ready` `False` with the reason
+  `SelectorRequired` and is not published: its EndpointSlices can name each address, also outside its namespace.
 - The proxy connects to the ClusterIP and the port of the Service. The backend sees the address of the proxy pod as
   the source.
 - When the proxy is ready, the status of the Service has the overlay address (`status.loadBalancer.ingress`) and the
@@ -172,6 +174,7 @@ spec:
 | `Ready` `False`, reason `Pending` | a request waits: an approval, the quorum of the server nodes, or the next comparison |
 | `Ready` `False`, reason `NameConflict`, `NameTooLong`, `GroupNotPermitted` or `Refused` | Magrathea refused the publication; the message has the reason |
 | `Ready` `False`, reason `ProxyNotReady` | the proxy has not enrolled yet, or its pod is not ready (refer to its log) |
+| `Ready` `False`, reason `SelectorRequired` | the Service has no selector: it is not published |
 | `NamePending` | the name directly in the zone waits for the approval of an admin |
 | `NameNotPermitted` | the short name is not in the scope of the namespace: the Service is published without it |
 | `NodePorts` | the Service has node ports (refer to [Node ports](#node-ports)) |
@@ -237,12 +240,13 @@ sets the condition `NodePorts` on a Service with node ports).
 
 ## NetworkPolicies and the network
 
-- The operator gives each proxy a NetworkPolicy: TCP only to the backends of its Service (by the selector of the
-  Service, else the addresses of its EndpointSlices) and to the API port of the server nodes, UDP to each address
+- The operator gives each proxy a NetworkPolicy: TCP only to the backends of its Service (the pods of the selector of
+  the Service in its namespace) and to the API port of the server nodes, UDP to each address
   (Nebula and DNS), and ingress only to the health port 8081. The policy has effect only in a cluster that enforces
   NetworkPolicies.
 - The backends must accept the proxy: a NetworkPolicy in the namespace of a Service that permits only its own
-  namespace stops the traffic. Permit the pods of the proxy namespace:
+  namespace stops the traffic. Permit only the proxies of the Services of this namespace (the label
+  `magrathea.io/namespace`), not the proxies of all Services:
 
   ```yaml
   ingress:
@@ -253,6 +257,7 @@ sets the condition `NodePorts` on a Service with node ports).
           podSelector:
             matchLabels:
               app.kubernetes.io/name: magrathea-proxy
+              magrathea.io/namespace: tools   # the namespace of the Service
   ```
 
 - A cluster that limits the egress must permit the API port of the server nodes and UDP to the lighthouses and the

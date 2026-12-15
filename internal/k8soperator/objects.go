@@ -314,20 +314,16 @@ func (p *proxy) networkPolicy() map[string]any {
 		}}
 }
 
-// backendPeers returns the egress peers of the backends of a Service: its pods (by the selector), else the addresses
-// of its EndpointSlices.
-func backendPeers(svc *Service, slices []EndpointSlice) []any {
-	if len(svc.Spec.Selector) > 0 {
-		sel := map[string]any{}
-		for k, v := range svc.Spec.Selector {
-			sel[k] = v
-		}
-		return []any{map[string]any{
-			"namespaceSelector": map[string]any{"matchLabels": map[string]any{
-				"kubernetes.io/metadata.name": svc.Metadata.Namespace}},
-			"podSelector": map[string]any{"matchLabels": sel}}}
+// backendPeers returns the egress peers of the backends of a Service: its pods (by the selector) in its namespace.
+func backendPeers(svc *Service) []any {
+	sel := map[string]any{}
+	for k, v := range svc.Spec.Selector {
+		sel[k] = v
 	}
-	return ipPeers(endpointAddrs(slices))
+	return []any{map[string]any{
+		"namespaceSelector": map[string]any{"matchLabels": map[string]any{
+			"kubernetes.io/metadata.name": svc.Metadata.Namespace}},
+		"podSelector": map[string]any{"matchLabels": sel}}}
 }
 
 // EndpointSlice is an EndpointSlice (the addresses and the ports).
