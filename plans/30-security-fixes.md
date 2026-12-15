@@ -2626,6 +2626,7 @@ SR-2026-12-15b), question 484, and the owner (S-366 completely in 0.48). The rep
 - [ ] S-379 (low, P-DOC): `CHANGELOG.md` and the status of `README.md` have no 0.48. Fix: the status commit of 0.48.
 - [ ] S-380 (info, P-SUPPLY): `check-bsd` is not in the release procedure. Fix: step 1 of `release/README.md`, and the
   record of the result in plan 14.
-- [ ] S-381 (info, P-AUTHZ, A6): plan 39 does not say that the server user writes the configuration of the root Nebula
+- [x] S-381 (info, P-AUTHZ, A6): plan 39 does not say that the server user writes the configuration of the root Nebula
   of a BSD node, and that the signer and the server have no sandbox there; texts of ADR-0087 and plan 05. Fix: the
-  texts.
+  texts. Done: the row of plan 39 (the controls of this round and the residual risks); ADR-0087 (the command
+  `check-bsd`); plan 05 (the steps of 0.48); the comment of `openbsd-image.nix`.

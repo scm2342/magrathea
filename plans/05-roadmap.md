@@ -598,11 +598,11 @@ Not public yet, for friends and other early users, but set up as a public projec
   device and the server node, without a desktop. The steps of plan 57 §6:
   - [x] (a) `go vet` for `openbsd/amd64` and `freebsd/amd64` in the check `go-test` (both builds), and
     `govulncheck` of both systems.
-  - [ ] (b) The spike of the test VMs (ADR-0087), then level A (`check-bsd`).
-  - [ ] (c) to (i) The defaults and the peer credentials, `magrathea service`, `install`, the firewall mode `off`
+  - [x] (b) The spike of the test VMs (ADR-0087), then level A (`check-bsd`).
+  - [x] (c) to (i) The defaults and the peer credentials, `magrathea service`, `install`, the firewall mode `off`
     and the pf rules, DNS through `unbound`, `pledge` and `unveil`, no exit node in use, the server node.
-  - [ ] (j) The release files; (k), (l) level B (the device, the server node) and the documentation.
-  - [ ] A security round before the tag, then the full check and the status.
+  - [x] (j) The release files; (k), (l) level B (the device, the server node) and the documentation.
+  - [x] A security round before the tag (SR-2026-12-15b, S-361 to S-381), then the full check and the status.
 
 ## Designed, without a release (2026-12-04)
 The owner promoted IDEA-0034 to IDEA-0038 to designs (questions 317 to 328). A release decision places them later.

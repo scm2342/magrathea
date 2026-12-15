@@ -20,7 +20,8 @@ let
   version = "8.0";
   short = lib.replaceStrings [ "." ] [ "" ] version;
   mirror = "https://cdn.openbsd.org/pub/OpenBSD/${version}/amd64";
-  # The hashes of the file SHA256 of the mirror (signed with signify in SHA256.sig, which the installer checks).
+  # The hashes of the file SHA256 of the mirror (signed with signify in SHA256.sig). The installer does not check them
+  # (install.conf: "Continue without verification"); these Nix hashes pin each file, and they are the control.
   get =
     name: sha256:
     fetchurl {

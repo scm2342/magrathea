@@ -25,8 +25,8 @@ Unlike Windows (ADR-0082), both systems are free software: the images have no li
   have a fixed hash. Nix keeps the image as the cache.
 - Each test run starts the VM from a new copy-on-write layer on the image. Level A runs the test binaries in the VM;
   level B runs a test network with a NixOS server node (plan 57 §7).
-- The levels are not in `check` at first; `check-bsd` and `bsd-level-b` run them. A later decision can move them into
-  `check`.
+- The levels are not in `check` at first; `check-bsd` runs them (level A and level B). A later decision can move them
+  into `check`.
 - The spike of plan 57 step b confirms the decision (the installation in the Nix sandbox, the time, the size). Until
   then this ADR is Proposed.
 
