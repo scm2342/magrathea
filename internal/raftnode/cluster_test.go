@@ -77,6 +77,16 @@ type refusing struct {
 
 func (r refusing) IsVoter(id string) bool { return !r.no[id] }
 
+// clusterTune are the Raft timeouts of the nodes of a test cluster: longer than fast(). Under the I/O of the full
+// check the fsync of a vote can take longer than 200 ms; with three nodes each election then fails, and on
+// 2026-12-16 TestOldClusterAfterRecovery had no leader for 60 s.
+func clusterTune(c *raft.Config) {
+	c.HeartbeatTimeout = time.Second
+	c.ElectionTimeout = time.Second
+	c.LeaderLeaseTimeout = time.Second
+	c.CommitTimeout = 5 * time.Millisecond
+}
+
 // startClusterNodeIn starts a node with the data in dir (a restart when dir has a state); refuse (may be nil) are
 // the nodes whose Raft connections it refuses.
 func startClusterNodeIn(t *testing.T, p *peers, refuse map[string]bool, id, dir string, bootstrap, join bool) *clusterNode {
@@ -112,7 +122,7 @@ func startClusterNodeIn(t *testing.T, p *peers, refuse map[string]bool, id, dir 
 	trans := raft.NewNetworkTransportWithConfig(&raft.NetworkTransportConfig{Stream: mux.StreamLayer(d), MaxPool: 3,
 		Timeout: 5 * time.Second, ServerAddressProvider: cluster.IDProvider{}})
 	n, err := Open(ctx, Config{NodeID: id, DataDir: dir, FSM: f, DB: db, Bootstrap: bootstrap, Join: join,
-		LogOutput: raftLog, Transport: trans, Tune: fast,
+		LogOutput: raftLog, Transport: trans, Tune: clusterTune,
 		Forward: func(ctx context.Context, leader string, entry []byte) (fsm.Result, error) {
 			r, err := d.Forward(ctx, leader, entry)
 			if err == nil && r.Error != "" {
