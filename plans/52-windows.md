@@ -1,7 +1,7 @@
 # 52 – Windows: the agent, the tray and the test VMs
 
-This plan is the design of Windows as a device (Phase 8c, ADR-0086). It has no release yet: Windows comes after
-OpenBSD and FreeBSD (plan 57, question 479; question 420 had Windows first). The decisions of questions 412 to 420
+This plan is the design of Windows as a device (Phase 8c, ADR-0086). Release 0.49 (the owner, 2026-12-16): Windows comes
+after OpenBSD and FreeBSD (plan 57, question 479; question 420 had Windows first). The decisions of questions 412 to 420
 apply (ADR-0082, ADR-0083). Magrathea has no cgo (ADR-0004): all code for Windows is Go, and the calls into Windows use
 `golang.org/x/sys/windows`.
 

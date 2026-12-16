@@ -594,8 +594,8 @@ Not public yet, for friends and other early users, but set up as a public projec
     of the network document (plan 43).
   - [x] The security round SR-2026-12-15 (auto; the owner wanted it before the tag, the earlier "no round" was only
     the budget of tokens): S-331 to S-360 in 0.47 (question 477). Then the full check and the status of the round.
-- [ ] Release 0.48 (the owner, 2026-12-15, question 483): OpenBSD and FreeBSD (plan 57, Phase 8b, ADR-0086): the
-  device and the server node, without a desktop. The steps of plan 57 §6:
+- [x] Release 0.48 (the owner, 2026-12-15, question 483; released 2026-12-16): OpenBSD and FreeBSD (plan 57,
+  Phase 8b, ADR-0086): the device and the server node, without a desktop. The steps of plan 57 §6:
   - [x] (a) `go vet` for `openbsd/amd64` and `freebsd/amd64` in the check `go-test` (both builds), and
     `govulncheck` of both systems.
   - [x] (b) The spike of the test VMs (ADR-0087), then level A (`check-bsd`).
@@ -603,6 +603,14 @@ Not public yet, for friends and other early users, but set up as a public projec
     and the pf rules, DNS through `unbound`, `pledge` and `unveil`, no exit node in use, the server node.
   - [x] (j) The release files; (k), (l) level B (the device, the server node) and the documentation.
   - [x] A security round before the tag (SR-2026-12-15b, S-361 to S-381), then the full check and the status.
+- [ ] Release 0.49 (the owner, 2026-12-16): Windows as a device (plan 52, Phase 8c, ADR-0082, ADR-0083). The steps of
+  plan 52 §6:
+  - [ ] (a) The binary compiles for Windows; `go vet` for `windows/amd64` in the check `go-test`.
+  - [ ] (b) The spike of the test VM (ADR-0082; the ISO of the owner), then `windows-golden` and level A.
+  - [ ] (c) to (h) The identity of a local user, the agent socket, the paths and ACLs, the services, `install`,
+    Nebula with wintun, DNS through the NRPT, the keys with DPAPI, no exit node and no kill switch.
+  - [ ] (i) The tray; (j) the release files; (k) the documentation, levels B and C.
+  - [ ] A security round before the tag, then the full check and the status.
 
 ## Designed, without a release (2026-12-04)
 The owner promoted IDEA-0034 to IDEA-0038 to designs (questions 317 to 328). A release decision places them later.
