@@ -262,6 +262,9 @@
               GOOS=$os GOARCH=amd64 go vet ./...
               GOOS=$os GOARCH=amd64 go vet -tags magrathea_agent ./cmd/magrathea
             done
+            # Plan 52 step a: the code and the tests of Windows compile (mobile/ is the core of Android only).
+            GOOS=windows GOARCH=amd64 go vet $(go list ./... | grep -v '/mobile$')
+            GOOS=windows GOARCH=amd64 go vet -tags magrathea_agent ./cmd/magrathea
             go test -tags magrathea_agent ./cmd/magrathea
             # internal/admin runs about 6 minutes alone; the VM tests of check run at the same time. At most 4 packages at
             # once (-p 4): with one package for each core next to the VM tests, the Raft tests starved and failed on time.
@@ -310,6 +313,9 @@
               GOOS=$os govulncheck -db file://$TMPDIR/vulndb ./cmd/magrathea
               GOOS=$os govulncheck -db file://$TMPDIR/vulndb -tags magrathea_agent ./cmd/magrathea
             done
+            # Plan 52: the code of Windows (wintun, the files of its build tags and of Nebula).
+            GOOS=windows govulncheck -db file://$TMPDIR/vulndb ./cmd/magrathea
+            GOOS=windows govulncheck -db file://$TMPDIR/vulndb -tags magrathea_agent ./cmd/magrathea
             runHook postCheck
           '';
           installPhase = "touch $out";

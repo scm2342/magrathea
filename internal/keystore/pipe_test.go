@@ -1,3 +1,7 @@
+//go:build unix
+
+// The key pipe (ExtraFiles) exists only on Unix (plan 52 step a).
+
 package keystore
 
 import (

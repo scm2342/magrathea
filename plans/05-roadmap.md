@@ -605,7 +605,7 @@ Not public yet, for friends and other early users, but set up as a public projec
   - [x] A security round before the tag (SR-2026-12-15b, S-361 to S-381), then the full check and the status.
 - [ ] Release 0.49 (the owner, 2026-12-16): Windows as a device (plan 52, Phase 8c, ADR-0082, ADR-0083). The steps of
   plan 52 §6:
-  - [ ] (a) The binary compiles for Windows; `go vet` for `windows/amd64` in the check `go-test`.
+  - [x] (a) The binary compiles for Windows; `go vet` for `windows/amd64` and `govulncheck` in the check `go-test`.
   - [ ] (b) The spike of the test VM (ADR-0082; the ISO of the owner), then `windows-golden` and level A.
   - [ ] (c) to (h) The identity of a local user, the agent socket, the paths and ACLs, the services, `install`,
     Nebula with wintun, DNS through the NRPT, the keys with DPAPI, no exit node and no kill switch.

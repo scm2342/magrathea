@@ -51,12 +51,12 @@ func (s ProcessSwitcher) wait(ctx context.Context, want bool, what string) error
 	}
 }
 
-// StopNebula sends SIGTERM to Nebula and waits until its control socket does not answer.
+// StopNebula stops Nebula (terminate: SIGTERM on Unix) and waits until its control socket does not answer.
 func (s ProcessSwitcher) StopNebula(ctx context.Context) error {
 	if b, err := os.ReadFile(s.PidFile); err == nil {
 		pid, perr := strconv.Atoi(strings.TrimSpace(string(b)))
 		if perr == nil && pid > 1 {
-			if err := syscall.Kill(pid, syscall.SIGTERM); err != nil && !errors.Is(err, syscall.ESRCH) {
+			if err := terminate(pid); err != nil && !errors.Is(err, syscall.ESRCH) {
 				return fmt.Errorf("nebula: stop pid %d: %w", pid, err)
 			}
 		}
