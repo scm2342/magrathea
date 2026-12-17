@@ -86,8 +86,9 @@ Each important decision has an ADR. Refer to ADR-0001 for the rules. Use `templa
 | [ADR-0080](0080-macos-frameworks-through-purego.md) | The frameworks of macOS through purego: the tray and the keychain | Accepted; the keys: superseded by ADR-0081 |
 | [ADR-0081](0081-macos-device-keys-as-files.md) | The device keys of macOS as files until a signed binary | Accepted |
 | [ADR-0082](0082-windows-tests-in-vms-from-a-nix-image.md) | Windows tests in VMs from an image that Nix makes from a local ISO | Proposed |
-| [ADR-0083](0083-the-security-model-of-windows.md) | The security model of Windows: the socket, the services and the keys | Accepted |
+| [ADR-0083](0083-the-security-model-of-windows.md) | The security model of Windows: the socket, the services and the keys | Accepted; the socket superseded by ADR-0088 |
 | [ADR-0084](0084-a-deactivation-by-networkmanager-does-not-switch-the-agent.md) | A deactivation by NetworkManager itself does not switch the agent | Accepted |
 | [ADR-0085](0085-kubernetes-services-as-devices-of-a-cluster.md) | Kubernetes Services as devices of a cluster | Accepted |
 | [ADR-0086](0086-order-of-the-stage-3-platforms-after-macos.md) | Order of the stage 3 platforms after macOS: OpenBSD, FreeBSD, then Windows | Accepted |
 | [ADR-0087](0087-bsd-tests-in-vms-from-nix-images.md) | OpenBSD and FreeBSD tests in VMs from images that Nix makes | Accepted |
+| [ADR-0088](0088-the-agent-socket-of-windows-is-a-named-pipe.md) | The agent socket of Windows is a named pipe with impersonation | Accepted |

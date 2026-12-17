@@ -1,6 +1,6 @@
 # ADR-0083: The security model of Windows: the socket, the services and the keys
 
-- Status: Accepted
+- Status: Accepted; the decision on the agent socket is superseded by ADR-0088
 - Date: 2026-12-08
 
 ## Context

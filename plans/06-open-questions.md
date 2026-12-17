@@ -1456,7 +1456,8 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      second transport. In both cases the agent gets the SID of the peer from the token of its process, and it keeps the
      process open during the check (no reuse of the process ID). **Recommendation:** AF_UNIX with the ACL and the SID
      from the token; a named pipe only if the spike finds a problem. **Decision (2026-12-08, the owner):** the
-     recommendation.
+     recommendation. **Change (2026-12-17, by the condition of the decision):** the spike windows-peer found the problem
+     (a virtual service account can not open the process of a peer): a named pipe with impersonation (ADR-0088).
 416. ~~The users of the agent socket on Windows~~ (52 §4): on Linux and macOS these are root, a group of administrators
      and the user who joined. On Windows an administrator without elevation has the group Administrators only as a "deny
      only" SID (UAC). **Recommendation:** SYSTEM, the members of Administrators with an elevated token (as `sudo`), and

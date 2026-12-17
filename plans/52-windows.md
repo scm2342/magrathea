@@ -38,8 +38,9 @@ disk image once, and the tests start VMs from that image (ADR-0082).
 - 413 (2026-12-08): the test image has no product key. The test VMs run without activation.
 - 414 (2026-12-08): the tests run in VMs on the host of the owner, made by Nix from the ISO of the owner and kept in
   the Nix store (§5). No WSL2 (it runs Linux code and tests nothing of Windows), no Windows machine.
-- 415 to 419 (2026-12-08): the security model of §4 (ADR-0083): AF_UNIX with the SID of the peer; SYSTEM, the
-  elevated administrators and the user who joined; two services; DPAPI; no exit node and no kill switch at first.
+- 415 to 419 (2026-12-08): the security model of §4 (ADR-0083): AF_UNIX with the SID of the peer (2026-12-17: a named
+  pipe, ADR-0088); SYSTEM, the elevated administrators and the user who joined; two services; DPAPI; no exit node and no
+  kill switch at first.
 - 420 (2026-12-08): Windows comes before FreeBSD after the soft release. Replaced by 479 (2026-12-15, ADR-0086):
   OpenBSD and FreeBSD (plan 57) come before Windows.
 
@@ -71,16 +72,23 @@ disk image once, and the tests start VMs from that image (ADR-0082).
 - **The feature gate** (plan 23): a Windows device reports `windows/<arch>` as its platform in the posture. The
   review warns for each function that the platform does not have (as for macOS, question 405).
 
-## 4. The security model of Windows (ADR-0083)
+## 4. The security model of Windows (ADR-0083, ADR-0088)
 
-- **The agent socket** (question 415): AF_UNIX, as on Linux and macOS; the clients do not change. The agent gets the
-  process of the peer (`SIO_AF_UNIX_GETPEERPID`), opens it at once, and reads the SID of the user and the groups from
-  its token. The open handle prevents the reuse of the process ID during the check. The ACL of the socket file
-  permits the connect only to SYSTEM, Administrators and the user who joined.
-- **The users of the socket** (question 416): SYSTEM, a member of Administrators with an elevated token (as `sudo`),
-  and the user who joined (by SID). An administrator without elevation is a normal user: the group Administrators is
-  "deny only" in that token. The frontends tell the user to start them "as administrator" for an operation of an
-  administrator.
+- **The agent socket** (question 415, ADR-0088): the named pipe `\\.\pipe\magrathea-agent`. The spike windows-peer
+  showed that the agent as a virtual service account can not open the process of a peer of an AF_UNIX socket. For
+  each connection the agent reads the first bytes of the request and reads the SID, the elevation and the groups from
+  the token of `ImpersonateNamedPipeClient`. The DACL of the pipe permits the connect only to SYSTEM, Administrators and
+  the user who joined; the pipe rejects remote clients. The agent makes the first instance of the pipe
+  (`FILE_FLAG_FIRST_PIPE_INSTANCE`), and the clients check that the owner of the pipe is the service SID of the agent
+  (no false agent of another user).
+- **The users of the socket** (question 416): SYSTEM, a member of Administrators with an elevated token (as `sudo`), and
+  the user who joined (by SID). Windows has no polkit: the agent itself gives the user who joined the actions that
+  polkit gives an active user without the password of an admin (use, join, switch, forget, grant); the settings and the
+  actions for another user (switch-other, forget-other, credential-other, grant-other) need an administrator. Before the
+  join only an administrator can use the socket: the join needs "Run as administrator", and the SID of that user is the
+  user who joined (also with an elevated token; only SYSTEM records no user, as root on Unix). An administrator without
+  elevation is a normal user: the group Administrators is "deny only" in that token. The frontends tell the user to
+  start them "as administrator" for an operation of an administrator.
 - **The processes** (question 417): two services.
   - `MagratheaAgent` runs `magrathea agent` as the virtual account `NT SERVICE\MagratheaAgent`: no rights of an
     administrator; it owns the state in `%ProgramData%\Magrathea`.

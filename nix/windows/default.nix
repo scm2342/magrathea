@@ -43,6 +43,7 @@ let
   tests = {
     spike = callPackage ./spike.nix { inherit magrathea magratheaWindows; };
     level-a = callPackage ./level-a.nix { inherit magrathea; };
+    winpeer = callPackage ./winpeer.nix { };
   };
   tools = callPackage ./run.nix { inherit common tests; };
   image = callPackage ./image.nix { inherit common; };
