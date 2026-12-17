@@ -300,6 +300,20 @@
             '';
           }
           {
+            name = "windows-image";
+            help = "the fallback of windowsTests.image outside the Nix sandbox (plan 52 §5.1, KVM, about 15 minutes; WINDOWS_SHOTS=1: screenshots): .cache/windows/image (not in check)";
+            command = ''
+              nix run ".#legacyPackages.x86_64-linux.windowsTests.installer" -- "$@"
+            '';
+          }
+          {
+            name = "windows-run";
+            help = "the fallback of windowsTests.runs.<test> outside the Nix sandbox (plan 52 §5.2, KVM): windows-run <test>, for example spike, on the image of windows-image; the output in .cache/windows-test/ (not in check)";
+            command = ''
+              nix run ".#legacyPackages.x86_64-linux.windowsTests.runner" -- "$@"
+            '';
+          }
+          {
             name = "darwin-level-b";
             help = "the integration test on the Mac as root (plan 51, level B): build darwin-level-b there, run it through the test account (MAGRATHEA_DARWIN_HOST)";
             command = ''

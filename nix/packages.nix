@@ -161,6 +161,21 @@
       legacyPackages.bsdLevelBServer = pkgs.lib.genAttrs [ "openbsd" "freebsd" ] (
         os: bsdLevelB os ./bsd/level-b-server.nix
       );
+      # Plan 52 §5.1, ADR-0082: the Windows test image from the ISO of the owner and the runs of the image (KVM; local
+      # only, not in check), for example windowsTests.runs.spike. windows-image and windows-run are the fallback.
+      legacyPackages.windowsTests = pkgs.callPackage ./windows {
+        magrathea = config.packages.magrathea;
+        # The binary for Windows (amd64), without the tests (they run in the VM: level A).
+        magratheaWindows = config.packages.magrathea.overrideAttrs (old: {
+          pname = "magrathea-windows-amd64";
+          env = old.env // {
+            GOOS = "windows";
+            GOARCH = "amd64";
+          };
+          doCheck = false;
+          postInstall = "";
+        });
+      };
       # Plan 51, level B (question 390): the integration test on the Mac, built through its remote builder; the
       # forced command of the test account runs it as root (nix/darwin/forced-command.sh). It builds on Linux too
       # (the check of shellcheck); it runs only on macOS.

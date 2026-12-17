@@ -107,32 +107,45 @@ network, as an administrator), C (the desktop session, guided, by the owner).
 - **The inputs** (all fixed by a hash):
   - the Windows 11 ISO of the owner: `requireFile`; the owner adds it once with
     `nix-store --add-fixed sha256 <file>.iso`;
-  - the virtio drivers (`virtio-win.iso` of the Fedora project), the Win32-OpenSSH MSI of Microsoft (the ISO has no
-    OpenSSH payload, and the build has no network) and the wintun zip: `fetchurl`;
-  - `nix/windows/autounattend.xml` and `nix/windows/setup.ps1` in the repository.
-- **`packages.x86_64-linux.windows-golden`**: a derivation with `requiredSystemFeatures = [ "kvm" ]` (the Nix daemon
-  has it, ADR-0032). It starts QEMU (q35, OVMF with Secure Boot, a TPM 2.0 from swtpm: the requirements of
-  Windows 11) without a network, installs Windows without a person, runs `setup.ps1`, and stops the VM. The output is
-  a compressed qcow2 file.
+  - the Win32-OpenSSH MSI of Microsoft (the ISO has no OpenSSH payload, and the installation has no network) and the
+    wintun zip: `fetchurl`. The disk is AHCI, the CDs are on USB and the network is e1000e: Windows has the drivers,
+    so the virtio drivers are not necessary. QEMU 10.2.4 crashed at random with AHCI (QEMU 11.1 of nixos-26.11 has
+    the fix); an NVMe disk often broke the boot configuration (the spike windows-vm);
+  - `nix/windows/autounattend.xml`, `nix/windows/setup.ps1` and `nix/windows/seed.ps1` in the repository.
+- **The derivation** `legacyPackages.x86_64-linux.windowsTests.image` (`nix/windows/install.sh`): QEMU with KVM in
+  the Nix sandbox (q35, OVMF with Secure Boot and the keys of Microsoft, a TPM 2.0 from swtpm with the interface CRB:
+  the requirements of Windows 11) without a network installs Windows without a person, runs `setup.ps1`, and stops
+  the VM. The output is a compressed qcow2 file, the UEFI variables, the firmware and the TPM state (about 11 to 17
+  minutes, 12 GB). The build log shows each boot of the firmware, the steps of `setup.ps1` and each minute the size
+  of the disk.
+- **The workarounds of QEMU** (the spike windows-vm): a new QEMU process for each boot of Setup (`-no-reboot`; the
+  warm reset hung), a monitor command each 5 seconds (without one, the firmware did not start), and the vCPUs only on
+  the performance cores of a hybrid Intel CPU (`nix/windows/pcores.sh`; else Windows stopped with
+  WHEA_UNCORRECTABLE_ERROR).
+- **The fallback** (question 485): the devshell command `windows-image` runs the same `install.sh` outside the Nix
+  sandbox into `.cache/windows/image`. There the QEMU monitor is available (screenshots: `WINDOWS_SHOTS=1`). The
+  derivation `windowsTests.imageDebug` keeps a screenshot of each minute in its output.
 - **The configuration in the image**:
   - Windows 11 Pro, installed with the generic installation key of Microsoft for Pro (public; it installs and does
     not activate, question 413);
   - the local accounts `admin` (Administrators) and `user` (Users), with fixed test passwords;
-  - OpenSSH Server with a test key from the repository (the VMs have no network outside the test);
+  - OpenSSH Server without a key: at each boot a task of SYSTEM (`seed.ps1`) reads a seed CD with the file
+    `magrathea-seed`, the key of the run for `admin` and an optional `setup.ps1` (as the BSD images; the repository
+    has no private key);
   - Windows Update, the automatic sample submission of Defender and the sleep are off. The real-time protection of
     Defender stays on: it is a part of a real Windows, and it can find problems of an unsigned binary.
-- **The cache**: the build runs once (the spike measures the time; expected 20 to 40 minutes) and again only when an
-  input changes. The image is not reproducible bit by bit (Windows writes random SIDs and times); this is not a
-  problem for a cache. `check-windows` keeps a GC root in `.cache/windows/`, so that `nix-collect-garbage` does not
-  delete the image.
-- **The license**: the image contains Windows. It must not go to another store: `allowSubstitutes = false`, and the
-  Windows derivations are not in `checks` (else `check-remote` sends them to nixbuild.net, and `check` needs the ISO
-  of the owner). They are in `legacyPackages.x86_64-linux.windowsTests`.
+- **The cache**: Nix builds the image once and again after a change of the ISO or of the installation files. The
+  image is not reproducible bit by bit (Windows writes random SIDs and times); this is not a problem for a cache.
+- **The license**: the image contains Windows. It stays in the local store (`allowSubstitutes = false`) and never
+  goes to another host; the Windows tests are not in `checks` (else `check-remote` sends them to nixbuild.net, and
+  `check` needs the ISO of the owner). They are in `legacyPackages.x86_64-linux.windowsTests`.
 
 ### 5.2 The runs
 
-- Each run starts the VM from a new copy-on-write layer on the image (a qcow2 overlay in the build folder). Each run
-  thus starts from the same clean Windows, as a NixOS VM test.
+- Each run is a derivation (`windowsTests.runs.<test>`, `nix/windows/test.nix` and `run.sh`, in the Nix sandbox): it
+  starts the VM from a new copy-on-write layer on the image of the store. Each run thus starts from the same clean
+  Windows, as a NixOS VM test. The fallback `windows-run <test>` runs the same test outside the sandbox on the image
+  of `windows-image` (the output in `.cache/windows-test/<test>-<time>`).
 - **Level A** (`check-windows`): the test binaries of all packages, built on Linux with `GOOS=windows go test -c`,
   copied with `scp` and run as `admin`. The report goes into the log and into `.cache/windows-test/`.
 - **Level B** (`windows-level-b`): a server node in a NixOS VM and the Windows VM on one test network. The spike
@@ -143,14 +156,14 @@ network, as an administrator), C (the desktop session, guided, by the owner).
   `darwin-level-c`: the tray before and after the join, the notifications, the autostart, a ping.
 - The levels are not in `check`: one Windows VM needs approximately 6 GB of memory and 4 CPUs. After the soft
   release, the free Windows runners of GitHub can also run level A for the public repository.
-- An agent in the sandbox can run all levels except C: the Nix daemon starts the VMs.
+- An agent in the sandbox can run all levels except C: it starts the VMs with `/dev/kvm`.
 
 ## 6. Steps
 
 | Step | Content |
 |------|---------|
 | a | The binary compiles for Windows (the stop of Nebula without `syscall.Kill`); `go vet` of the code and the tests for `windows/amd64` in the check `go-test` |
-| b | The spike (`plans/spikes/windows-vm.md`): the image without a person and without a network in the Nix sandbox, the time and the size, SSH, Nebula with wintun and a ping from a NixOS VM. Then `windows-golden` and level A (`check-windows`); the tests that assume Linux get a reason or a fix |
+| b | The spike (`plans/spikes/windows-vm.md`): the image without a person and without a network in the Nix sandbox, the time and the size, SSH, Nebula with wintun and a ping from a NixOS VM. Then the image in the Nix sandbox (question 485) and level A (`check-windows`); the tests that assume Linux get a reason or a fix |
 | c | The identity of a local user as a type (a uid or a SID) in the agent; the agent socket of Windows, the elevated token (§4) |
 | d | The paths and their ACLs; `magrathea service` and the services and their accounts (§4); `magrathea install` and `uninstall` |
 | e | Nebula on Windows: `wintun.dll`, the adapter `Magrathea`, the start and the stop through the service |

@@ -1807,3 +1807,14 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      **Decision (2026-12-15, the owner, a change):** S-366 completely in 0.48 (the value `host` for a seal without a
      TPM, with a warning); S-363 as the recommendation (the documentation, `gateway rules` reads the file of the node,
      not tested); S-371 the watchdog in 0.48; S-370 the status file in 0.48.
+485. ~~The Windows test image outside the Nix sandbox~~ (52 §5.1, ADR-0082): in the Nix sandbox, the first stage of
+     Windows Setup hung (the spike windows-vm); outside the sandbox, the same installation completed each time. Options:
+     more work on the sandbox, or the devshell command `windows-image` outside the sandbox (the image in
+     `.cache/windows/image`; the runs outside the sandbox too). **Recommendation:** outside the sandbox now.
+     **Decision (2026-12-16, the owner):** outside the sandbox now; a new attempt in the sandbox at a later date (the
+     derivation `windowsTests.image` stays for it; plan 52 §5.1).
+     **Change (2026-12-17, the owner agreed to the new attempt):** two builds of `windowsTests.image` in the Nix
+     sandbox completed (686 and 671 seconds), and the spike runs as the derivation `windowsTests.runs.spike`. The image
+     and the runs are again in the Nix sandbox (ADR-0082 as at the start); `windows-image` and `windows-run` stay as
+     a fallback. The causes of the hang: the warm reset of QEMU and a firmware that waited for an event of the QEMU
+     monitor (plans/spikes/windows-vm.md).

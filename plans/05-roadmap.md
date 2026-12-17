@@ -606,7 +606,8 @@ Not public yet, for friends and other early users, but set up as a public projec
 - [ ] Release 0.49 (the owner, 2026-12-16): Windows as a device (plan 52, Phase 8c, ADR-0082, ADR-0083). The steps of
   plan 52 §6:
   - [x] (a) The binary compiles for Windows; `go vet` for `windows/amd64` and `govulncheck` in the check `go-test`.
-  - [ ] (b) The spike of the test VM (ADR-0082; the ISO of the owner), then `windows-golden` and level A.
+  - [ ] (b) The spike of the test VM (ADR-0082; done 2026-12-17: the image and the runs in the Nix sandbox, question
+    485; Nebula with wintun), then level A.
   - [ ] (c) to (h) The identity of a local user, the agent socket, the paths and ACLs, the services, `install`,
     Nebula with wintun, DNS through the NRPT, the keys with DPAPI, no exit node and no kill switch.
   - [ ] (i) The tray; (j) the release files; (k) the documentation, levels B and C.
