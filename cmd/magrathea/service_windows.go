@@ -60,6 +60,9 @@ func serviceMain(fs *flag.FlagSet, x cmdIO) func() int {
 					log.Warn("the NRPT rule stays", "error", err)
 				}
 			}}
+		// S-393: a rule of an unclean end (a power loss) sends the names of the zone to the overlay address until Nebula
+		// runs; the keeper of the new Nebula sets it again.
+		n.stopped()
 		ctx, stop := svcstop.NotifyContext(context.Background())
 		defer stop()
 		log.Info("magrathea service started", "dir", *dir)

@@ -2719,9 +2719,10 @@ of Windows (E-08).
   file gets a new name each time; on a failure `install` starts the services again. Tests: cmd. Done: `replaceFile`
   (the name `.old-<time>`; the old copies go when they no longer run) and `servicesStoppedFor`. Tests:
   `TestReplaceFileOldInUse`, `TestServicesStoppedFor`.
-- [ ] S-393 (low, P-I, A2): the NRPT rule stays after an unclean end (a power loss); until Nebula runs, the names of the
+- [x] S-393 (low, P-I, A2): the NRPT rule stays after an unclean end (a power loss); until Nebula runs, the names of the
   zone go to the overlay address through the default route. Fix: the service removes the rule at its start, before it
-  starts Nebula. Tests: the run `services`.
+  starts Nebula. Tests: the run `services`. Done: the service removes the rule before its loop (the function
+  `stopped` of the child). Tests: level A and the run `services` (the next runs).
 - [x] S-394 (low, P-RES): the change of `current` on Windows is two renames; between them the service can stop Nebula.
   Fix: the service stops Nebula for a missing configuration only after 5 s. Tests: cmd. Done: `nebulaWant` in the
   loop of the service of Windows. Tests: `TestNebulaWantGrace`.
