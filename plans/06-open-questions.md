@@ -1822,4 +1822,7 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
 486. ~~The releases of the findings of SR-2026-12-17~~ (30, 52): S-382 to S-402; no critical, no high, 8 medium
      (S-382 to S-389), 13 low. **Recommendation:** all in 0.49 (the code of plan 52 is only in 0.49, which is not
      tagged; S-383 is older, a medium for the next minor release); the documentation in the round; S-399 to S-402 (low,
-     not small) into the backlog. **Decision by the agent (auto mode, SR-2026-12-17):** the recommendation.
+     not small) into the backlog. **Decision by the agent (auto mode, SR-2026-12-17):** the recommendation. **Changed
+     by the owner (2026-12-17):** the small ones of the backlog also go into 0.49: S-400, S-401 and S-402 are small;
+     S-399 stays in the backlog (not small: the user of a pipe client is known only after its first data, so a separate
+     pipe for the administrators is necessary).
