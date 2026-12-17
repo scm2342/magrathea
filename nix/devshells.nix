@@ -92,14 +92,12 @@
           }
           {
             name = "check-remote";
-            help = "run all checks on nixbuild.net (a remote store; your SSH key; paid by CPU time); check-status shows the progress";
+            help = "run all checks on a remote store (default nixbuild.net, MAGRATHEA_REMOTE_STORE; your SSH key); check-status shows the progress";
             # Evaluation here, all builds there (also the VM tests: kvm, nixos-test). Nix connects as the user, not
-            # as the daemon: ~/.ssh/config must have the key for eu.nixbuild.net (plans/14). The checks give no
-            # output, so nothing comes back.
+            # as the daemon: ~/.ssh/config must have the key of the store (plans/14). The checks give no output, so
+            # nothing comes back. nix/check-remote.sh: nix build of each check, then each output must be in the store.
             command = ''
-              store=''${MAGRATHEA_REMOTE_STORE:-ssh-ng://eu.nixbuild.net}
-              echo "check-remote: the builds run on $store"
-              ${checkLogged} --eval-store auto --store "$store" "$@"
+              ${config.legacyPackages.checkRemote}/bin/check-remote "$@"
             '';
           }
           {

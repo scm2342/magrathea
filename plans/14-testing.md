@@ -70,10 +70,18 @@ the events of `nix --log-format internal-json`). Use `watch -n 10 check-status` 
 ### Checks on nixbuild.net (a trial)
 
 The devshell command `check-remote` runs the same checks on nixbuild.net, a remote Nix build service that the
-maintainer pays by CPU time. The evaluation is local; Nix copies the source and the derivations to the remote store
-`ssh-ng://eu.nixbuild.net` (or `$MAGRATHEA_REMOTE_STORE`), and all builds run there, also the VM tests (the
-features `kvm` and `nixos-test`). It is not a CI server (ADR-0034): the developer starts it. The source of
-Magrathea goes to the service.
+maintainer pays by CPU time, or on another remote store (`$MAGRATHEA_REMOTE_STORE`, for example the remote builder
+`ssh-ng://nixda`). The evaluation is local; `nix build --eval-store auto --store <store> --keep-going` of each check
+copies the derivations to the remote store (default `ssh-ng://eu.nixbuild.net`), and all builds run there, also the
+VM tests (the features `kvm` and `nixos-test`). It is not a CI server (ADR-0034): the developer starts it. The source
+of Magrathea goes to the store.
+
+The command passes only when each output of the checks is valid in the remote store after the build
+(`nix-store --check-validity`). Until 2026-12-17 the command used `nix flake check` with `--eval-store auto` and
+`--store`: that copies no derivation to the remote store, gets no missing output from it, builds nothing and passes.
+Thus, no earlier run of `check-remote` built anything on the service. The check `check-remote-rules` tests the
+command with a stub of `nix`: a failed remote build fails it, and outputs that are not in the store fail it. The log
+and the status are the same as of `check` (`.cache/check/`, `check-status`).
 
 Nix connects as the user, not as the Nix daemon. Thus, the user needs only this in `~/.ssh/config` (a key that is
 in the account of nixbuild.net, without a passphrase or in the SSH agent):

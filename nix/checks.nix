@@ -18,6 +18,20 @@
           }
         );
       };
+      # The devshell command check-remote (nix/check-remote.sh; `nix` comes from the PATH of the caller).
+      legacyPackages.checkRemote = pkgs.writeShellApplication {
+        name = "check-remote";
+        runtimeInputs = [
+          pkgs.coreutils
+          pkgs.jq
+          pkgs.python3
+        ];
+        text = ''
+          CHECK_LOG=${./check-log.py}
+          CHECK_SYSTEM=${pkgs.stdenv.hostPlatform.system}
+        ''
+        + builtins.readFile ./check-remote.sh;
+      };
       # Spikes that are not part of check (plan 32: S7-3, vm-test spike-keycloak).
       legacyPackages.spikes = {
         spike-keycloak = pkgs.testers.runNixOSTest ./tests/spike-keycloak.nix;
@@ -586,6 +600,62 @@
           if grep -qE '  b1[01]$' status; then echo "the oldest builds in the list"; exit 1; fi
           wait
           grep -q '^builds: 0 running' status || { echo "builds run after the end"; exit 1; }
+          touch $out
+        '';
+        # check-remote (nix/check-remote.sh) with a stub of nix: a failed remote build fails the command; success needs
+        # each output of the checks in the remote store (nix flake check with --store built nothing there and passed).
+        check-remote-rules = pkgs.runCommand "check-remote-rules" { } ''
+          mkdir bin
+          cat > bin/nix <<'EOF'
+          #!${pkgs.runtimeShell}
+          ev() { printf '@nix %s\n' "$1" >&2; }
+          a=/nix/store/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+          case "$1" in
+            eval) echo "{\"a\":\"$a-a\",\"b\":\"$a-b\"}" ;;
+            *)
+              echo "$*" > "$TMPDIR/args"
+              case $(cat "$TMPDIR/scenario") in
+                fail)
+                  ev "{\"action\":\"start\",\"id\":7,\"type\":105,\"text\":\"building '$a-b.drv' on 'ssh-ng://test'\",\"fields\":[\"$a-b.drv\",\"\",1,1]}"
+                  ev "{\"action\":\"msg\",\"level\":0,\"msg\":\"error: builder for '$a-b.drv' failed with exit code 1\"}"
+                  exit 1 ;;
+                nothing) ;; # the old check-remote (nix flake check) printed "all checks passed!" here
+                ok)
+                  for i in 1 2; do
+                    ev "{\"action\":\"start\",\"id\":$i,\"type\":105,\"text\":\"building '$a-$i.drv' on 'ssh-ng://test'\",\"fields\":[\"$a-$i.drv\",\"\",1,1]}"
+                    ev "{\"action\":\"stop\",\"id\":$i}"
+                  done ;;
+              esac ;;
+          esac
+          EOF
+          cat > bin/nix-store <<'EOF'
+          #!${pkgs.runtimeShell}
+          # --check-validity --print-invalid: the outputs that the store does not have.
+          [ "$(cat "$TMPDIR/scenario")" = ok ] || for p in "$@"; do case "$p" in /nix/store/*) echo "$p" ;; esac; done
+          EOF
+          chmod +x bin/*
+          export PATH=$PWD/bin:$PATH PRJ_ROOT=$PWD MAGRATHEA_REMOTE_STORE=ssh-ng://test
+          run() {
+            echo "$1" > "$TMPDIR/scenario"
+            rc=0
+            ${config.legacyPackages.checkRemote}/bin/check-remote > out 2>&1 || rc=$?
+            echo "== $1: exit $rc"; cat out; cat .cache/check/status.txt
+          }
+          run fail
+          [ "$rc" -ne 0 ] || { echo "a failed remote build passed"; exit 1; }
+          grep -q '^exit code: 1$' .cache/check/status.txt || { echo "no exit code in the status"; exit 1; }
+          grep -q '^  aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-b$\|^  b$' .cache/check/status.txt || { echo "no failed build in the status"; exit 1; }
+          run nothing
+          [ "$rc" -ne 0 ] || { echo "passed without the outputs in the remote store"; exit 1; }
+          if grep -q 'each output is in the store' out; then echo "success text without the outputs in the remote store"; exit 1; fi
+          grep -q "$(printf '%s' /nix/store/aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa-a)" out || { echo "the missing outputs are not named"; exit 1; }
+          run ok
+          [ "$rc" -eq 0 ] || { echo "the remote builds passed, the command failed"; exit 1; }
+          grep -q 'check-remote: 2 checks; each output is in the store ssh-ng://test' out || { echo "no success text"; exit 1; }
+          grep -q '^builds: 0 running, 2 finished, 0 failed' .cache/check/status.txt || { echo "not 2 remote builds"; exit 1; }
+          grep -q -- '--store ssh-ng://test' "$TMPDIR/args" || { echo "not the remote store"; exit 1; }
+          grep -q '\.#checks\.${pkgs.stdenv.hostPlatform.system}\.a .*\.#checks\.${pkgs.stdenv.hostPlatform.system}\.b' "$TMPDIR/args" ||
+            { echo "not each check as an attribute"; exit 1; }
           touch $out
         '';
         # The Maven lock of the Android app has only files that do not change upstream: no indexes of a repository
