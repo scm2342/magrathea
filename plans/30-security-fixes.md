@@ -2714,9 +2714,11 @@ of Windows (E-08).
   node with the mode 0600 (no protection there); Windows is not a server node. Fix: the commands stop on Windows.
   Tests: cmd. Done: `nodeOnly` stops each subcommand of `server` and `signer` on Windows (the flags stay for the
   completion); `doc/installation.md`. Tests: `TestNodeOnly` (also in level A).
-- [ ] S-392 (low, P-RES): a failure of `magrathea install` on Windows after the stop of the services leaves both
+- [x] S-392 (low, P-RES): a failure of `magrathea install` on Windows after the stop of the services leaves both
   stopped; a second update while a tray runs from `magrathea.exe.old` is such a failure (the rename). Fix: the old
-  file gets a new name each time; on a failure `install` starts the services again. Tests: cmd.
+  file gets a new name each time; on a failure `install` starts the services again. Tests: cmd. Done: `replaceFile`
+  (the name `.old-<time>`; the old copies go when they no longer run) and `servicesStoppedFor`. Tests:
+  `TestReplaceFileOldInUse`, `TestServicesStoppedFor`.
 - [ ] S-393 (low, P-I, A2): the NRPT rule stays after an unclean end (a power loss); until Nebula runs, the names of the
   zone go to the overlay address through the default route. Fix: the service removes the rule at its start, before it
   starts Nebula. Tests: the run `services`.

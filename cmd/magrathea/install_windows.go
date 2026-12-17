@@ -4,7 +4,6 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"io"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -107,44 +106,47 @@ func installMain(fs *flag.FlagSet, x cmdIO) func() int {
 			return fail(err)
 		}
 		defer func() { _ = m.Disconnect() }()
-		// An update: the services stop, so that the binary can change.
+		// An update: the services stop, so that the binary can change; a failure starts them again (S-392).
+		var names []string
 		for _, s := range winServices() {
-			if err := winStopService(m, s.name); err != nil {
-				return fail(err)
-			}
+			names = append(names, s.name)
 		}
-		agentSID := winpipe.ServiceSID(winpipe.AgentService)
-		if err := secureFolder(winBinFolder(winBinDir, agentSID)); err != nil {
-			return fail(err)
-		}
-		if err := winInstallFile(self, filepath.Join(winBinDir, winExe)); err != nil {
-			return fail(err)
-		}
-		dll, dst := filepath.Join(filepath.Dir(self), wintunPath()), filepath.Join(winBinDir, wintunPath())
-		if _, err := os.Stat(dll); err == nil {
-			if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
-				return fail(err)
-			}
-			if err := winInstallFile(dll, dst); err != nil {
-				return fail(err)
-			}
-		} else if _, err := os.Stat(dst); err != nil {
-			fmt.Fprintf(stderr, "magrathea install: no %s: Nebula can not start without it (the zip of the release "+
-				"has it next to magrathea.exe)\n", dll)
-		}
-		if err := secureStateFolders(); err != nil {
-			return fail(err)
-		}
-		for _, s := range winServices() {
-			if err := winEnsureService(m, s.name, s.cfg, s.args); err != nil {
-				return fail(err)
-			}
-			if err := eventlog.InstallAsEventCreate(s.name, eventlog.Error|eventlog.Warning|eventlog.Info); err != nil &&
-				!isRegistryExists(err) {
-				return fail(fmt.Errorf("the source %s of the Event Log: %w", s.name, err))
-			}
-		}
-		if err := winSetPath(true); err != nil {
+		err = servicesStoppedFor(names, func(name string) error { return winStopService(m, name) },
+			func(name string) error { return winStartService(m, name) }, func() error {
+				agentSID := winpipe.ServiceSID(winpipe.AgentService)
+				if err := secureFolder(winBinFolder(winBinDir, agentSID)); err != nil {
+					return err
+				}
+				if err := replaceFile(self, filepath.Join(winBinDir, winExe)); err != nil {
+					return err
+				}
+				dll, dst := filepath.Join(filepath.Dir(self), wintunPath()), filepath.Join(winBinDir, wintunPath())
+				if _, err := os.Stat(dll); err == nil {
+					if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+						return err
+					}
+					if err := replaceFile(dll, dst); err != nil {
+						return err
+					}
+				} else if _, err := os.Stat(dst); err != nil {
+					fmt.Fprintf(stderr, "magrathea install: no %s: Nebula can not start without it (the zip of the "+
+						"release has it next to magrathea.exe)\n", dll)
+				}
+				if err := secureStateFolders(); err != nil {
+					return err
+				}
+				for _, s := range winServices() {
+					if err := winEnsureService(m, s.name, s.cfg, s.args); err != nil {
+						return err
+					}
+					if err := eventlog.InstallAsEventCreate(s.name, eventlog.Error|eventlog.Warning|eventlog.Info); err != nil &&
+						!isRegistryExists(err) {
+						return fmt.Errorf("the source %s of the Event Log: %w", s.name, err)
+					}
+				}
+				return winSetPath(true)
+			})
+		if err != nil {
 			return fail(err)
 		}
 		for _, s := range winServices() {
@@ -220,47 +222,6 @@ func uninstallMain(fs *flag.FlagSet, x cmdIO) func() int {
 // isRegistryExists: eventlog.InstallAsEventCreate of a source that exists (an update).
 func isRegistryExists(err error) bool {
 	return strings.Contains(err.Error(), "registry key already exists")
-}
-
-// winInstallFile copies src to dst through a new file. A dst that runs (for example the tray of a user) can not change:
-// it gets the name dst.old, and the next installation removes it. src that is dst stays.
-func winInstallFile(src, dst string) error {
-	if a, err := os.Stat(src); err == nil {
-		if b, err := os.Stat(dst); err == nil && os.SameFile(a, b) {
-			return nil
-		}
-	}
-	_ = os.Remove(dst + ".old")
-	in, err := os.Open(src)
-	if err != nil {
-		return err
-	}
-	defer in.Close()
-	tmp := dst + ".new"
-	out, err := os.OpenFile(tmp, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o755)
-	if err != nil {
-		return err
-	}
-	if _, err := io.Copy(out, in); err != nil {
-		out.Close()
-		os.Remove(tmp)
-		return err
-	}
-	if err := out.Close(); err != nil {
-		os.Remove(tmp)
-		return err
-	}
-	if _, err := os.Stat(dst); err == nil {
-		if err := os.Rename(dst, dst+".old"); err != nil {
-			os.Remove(tmp)
-			return err
-		}
-	}
-	if err := os.Rename(tmp, dst); err != nil {
-		return err
-	}
-	_ = os.Remove(dst + ".old")
-	return nil
 }
 
 // winRemoveBinFolder removes the folder of the binary. A file that runs (this binary) goes at the next start of
