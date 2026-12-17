@@ -221,10 +221,12 @@ Join and run this device:
   up        sudo magrathea up [<join file | MGJ1 text>]: join if necessary, run Nebula and the agent until Ctrl-C
   down      stop magrathea up
   service   magrathea service: the agent and Nebula of a device without systemd (OpenRC on Alpine, launchd on macOS,
-            rc.d on OpenBSD and FreeBSD; root)
+            rc.d on OpenBSD and FreeBSD; root; on Windows the service Magrathea of LocalSystem)
   install   sudo magrathea install [-server | -edge] [-without-polkit]: users, units and the commands magrathea-join,
-            magrathea-server-init, magrathea-server-join (systemd)
-  uninstall sudo magrathea uninstall [-server | -edge] [-purge]: remove the installation (-purge: also the state, the users)
+            magrathea-server-init, magrathea-server-join (systemd); on Windows: magrathea install in a terminal as
+            administrator, without flags (the two services)
+  uninstall sudo magrathea uninstall [-server | -edge] [-purge]: remove the installation (-purge: also the state, the users;
+            on Windows in a terminal as administrator)
   agent     run the agent of this device
   nebula    run the Nebula data plane (-config <file>), or control it (-config <file> ctl <command>)
   hooks     run the local hooks of the host admin (/etc/magrathea/hooks.d) at the events of the agent (root);

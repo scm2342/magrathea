@@ -20,6 +20,7 @@ import (
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 	"github.com/scm2342/magrathea/internal/admin"
 	"github.com/scm2342/magrathea/internal/consent"
+	"github.com/scm2342/magrathea/internal/hint"
 	"github.com/scm2342/magrathea/internal/textsafe"
 )
 
@@ -107,7 +108,7 @@ func debugMain(fs *flag.FlagSet, x cmdIO) func() int {
 		*socket = frontendSocket(*socket)
 		s, err := admin.DialSocket(ctx, *socket)
 		if err != nil {
-			fmt.Fprintf(x.stderr, "magrathea debug: agent socket %s: %v (is the agent running, and are you in its group?)\n", *socket, err)
+			fmt.Fprintf(x.stderr, "magrathea debug: agent socket %s: %v (is the agent running, and %s?)\n", *socket, err, hint.AgentUsers)
 			return 1
 		}
 		var st *localv1.GetDebugResponse

@@ -9,6 +9,7 @@ import (
 
 	"github.com/scm2342/magrathea/internal/devclient"
 	"github.com/scm2342/magrathea/internal/gateway"
+	"github.com/scm2342/magrathea/internal/hint"
 
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 )
@@ -40,7 +41,7 @@ func exitMain(fs *flag.FlagSet, x cmdIO) func() int {
 		*socket = frontendSocket(*socket)
 		s, err := devclient.DialSocket(ctx, *socket)
 		if err != nil {
-			fmt.Fprintf(stderr, "magrathea exit: agent socket %s: %v (is the agent running, and are you in its group?)\n", *socket, err)
+			fmt.Fprintf(stderr, "magrathea exit: agent socket %s: %v (is the agent running, and %s?)\n", *socket, err, hint.AgentUsers)
 			return 1
 		}
 		var e *localv1.LocalExit

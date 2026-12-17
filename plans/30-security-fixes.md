@@ -2735,9 +2735,13 @@ of Windows (E-08).
   binary (go-winio, wireguard/windows and others) and wintun. Fix: the generator reads the modules of the Windows build
   too; the license of wintun. Tests: the check `notices-up-to-date`. Done: the targets windows/amd64 and
   windows/arm64 of the generator; the embedded `wintun.LICENSE`. Tests: `TestNotices`; the check `notices-up-to-date`.
-- [ ] S-397 (low, P-DOC): the status of `README.md` says that there is no client for Windows; plan 39 and two
+- [x] S-397 (low, P-DOC): the status of `README.md` says that there is no client for Windows; plan 39 and two
   sentences of ADR-0088 differ from the code; the user pages and some texts of the CLI do not name Windows;
-  `CHANGELOG.md` has no 0.49. Fix: the texts; the status commit of 0.49.
+  `CHANGELOG.md` has no 0.49. Fix: the texts; the status commit of 0.49. Done: the user pages, the tables of
+  `doc/installation.md`, `doc/admin/dns.md` and plan 39; the five messages of the agent socket use `hint.AgentUsers`;
+  macOS and the BSDs have their texts in `internal/hint` (no systemctl); the usage of `install`, `uninstall` and
+  `service` names Windows; ADR-0088 agrees with the code after S-382 and S-384; README, CHANGELOG and the slides in
+  the status commit of 0.49.
 - [x] S-398 (low, P-OPS): the release procedure does not ask for the Windows tests (levels A and B), and plan 14 has no
   record of a run. Fix: step 1 of `release/README.md`; a row in plan 14. Done: step 1 names `check-windows` and
   `windows-level-b`; plan 14 has the rows of level A, the run `services` and level B of 2026-12-17.

@@ -1,4 +1,4 @@
-//go:build !windows && !darwin
+//go:build !windows && !darwin && !openbsd && !freebsd
 
 package hint
 

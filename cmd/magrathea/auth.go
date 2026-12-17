@@ -25,6 +25,7 @@ import (
 	"github.com/scm2342/magrathea/internal/agent"
 	"github.com/scm2342/magrathea/internal/credential"
 	"github.com/scm2342/magrathea/internal/generation"
+	"github.com/scm2342/magrathea/internal/hint"
 	"github.com/scm2342/magrathea/internal/localcred"
 	"github.com/scm2342/magrathea/internal/qrtext"
 	"github.com/scm2342/magrathea/internal/textsafe"
@@ -53,7 +54,7 @@ func openClient(dir, socket string) (*admin.Client, error) {
 		}
 		s, err := admin.DialSocket(ctx, socket)
 		if err != nil {
-			return nil, fmt.Errorf("agent socket %s: %w (is the agent running, and are you in its group?)", socket, err)
+			return nil, fmt.Errorf("agent socket %s: %w (is the agent running, and %s?)", socket, err, hint.AgentUsers)
 		}
 		dev = s
 	}

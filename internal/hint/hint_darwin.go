@@ -4,9 +4,9 @@ package hint
 // restart of the agent (plan 51 §2).
 const (
 	Elevated     = "root (sudo)"
-	StartAgent   = "Linux with systemd: sudo systemctl start magrathea-agent"
-	AgentStatus  = "systemctl status magrathea-agent"
-	AgentUsers   = "are you in its group (magrathea-users)"
+	StartAgent   = "sudo launchctl kickstart system/org.magrathea.service"
+	AgentStatus  = "sudo launchctl print system/org.magrathea.service"
+	AgentUsers   = "are you an administrator of the Mac (the group admin)"
 	RestartAgent = "sudo magrathea install"
 	RefusedNext  = "ask the admin of this computer"
 )
