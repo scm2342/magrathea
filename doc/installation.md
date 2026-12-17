@@ -404,8 +404,11 @@ magrathea join <join file | MGJ1 text | join link>          # in a new shell, al
   when Nebula stops. The client setting `dns.mode full` covers only the names of the zone; the other names use the DNS
   of Windows.
 - **No exit node and no kill switch on Windows.** The device uses no exit node; `magrathea exit` and
-  `magrathea status` tell why ([Routing](admin/routing.md#exit-nodes)). Magrathea does not change the Windows
-  Firewall. There are no local hooks.
+  `magrathea status` tell why ([Routing](admin/routing.md#exit-nodes)). There are no local hooks.
+- **The Windows Firewall does not filter the overlay.** Nebula adds a WFP filter that lets all incoming traffic of its
+  adapter pass the Windows Firewall. The policy of the network is the filter of the overlay: an allowed port of
+  another device reaches each program on this device that listens on that port, also on all addresses (`0.0.0.0`).
+  Magrathea changes no rule of the Windows Firewall.
 - The files with secrets that the frontends write with the mode 0600 (join files, the backup of `admin backup`, the
   key of an unmanaged client, the link file of the web GUI) get a DACL on Windows instead: only your user, SYSTEM and
   the Administrators.

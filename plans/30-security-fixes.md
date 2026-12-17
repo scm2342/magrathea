@@ -2695,9 +2695,10 @@ of Windows (E-08).
   and stops when sshd listens on another address; at the end it runs `magrathea forget -network <name>` when the
   device is still in the network, and else tells the owner to remove the device. Tests: the check
   `windows-level-c-scripts`.
-- [ ] S-388 (medium, P-DOC): `doc/installation.md` says that Magrathea does not change the Windows Firewall; Nebula
+- [x] S-388 (medium, P-DOC): `doc/installation.md` says that Magrathea does not change the Windows Firewall; Nebula
   installs WFP filters that let the traffic of its adapter and its UDP port pass (`tun.windows_bypass_wdf`, the
-  default), so the policy of the network is the filter of the overlay. Fix: the text.
+  default), so the policy of the network is the filter of the overlay. Fix: the text. Done: `doc/installation.md`
+  (the filter of Nebula is on the adapter: `installInterfaceBypass` in `overlay/tun_bypass_windows.go`).
 - [ ] S-389 (medium, P-DOC, A10): the Scoop channel has no documented check against the key of the release (as
   Homebrew, S-305), and plan 39 says that Windows is not implemented and has no row for the bucket and `wintun.dll`.
   Fix: `doc/installation.md` (the hash of the manifest against the signed `SHA256SUMS`); plan 39.
