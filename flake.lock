@@ -23,7 +23,7 @@
     "devshell_2": {
       "inputs": {
         "nixpkgs": [
-          "magrathea-v0_48_0",
+          "magrathea-v0_49_0",
           "nixpkgs"
         ]
       },
@@ -77,40 +77,40 @@
         "type": "github"
       }
     },
-    "magrathea-v0_48_0": {
+    "magrathea-v0_49_0": {
       "inputs": {
         "devshell": "devshell_2",
         "flake-parts": "flake-parts_2",
-        "magrathea-v0_47_0": [],
+        "magrathea-v0_48_0": [],
         "nixpkgs": "nixpkgs"
       },
       "locked": {
-        "lastModified": 1797388566,
-        "narHash": "sha256-+Ci1+sY60+Rma4byzVT4rYWC1mq0pdX/RGXs+/VYYwA=",
+        "lastModified": 1797516543,
+        "narHash": "sha256-SBmpjALKjXObH6bo0V9OtF7ukdG1FVKsy3YuZR5SPkg=",
         "owner": "scm2342",
         "repo": "magrathea",
-        "rev": "aea525e31e581c6c2c26c7545878b98c334078f3",
+        "rev": "884eabc18eed82871636ede15e3347b17f9da33b",
         "type": "github"
       },
       "original": {
         "owner": "scm2342",
-        "ref": "v0.48.0",
+        "ref": "v0.49.0",
         "repo": "magrathea",
         "type": "github"
       }
     },
     "nixpkgs": {
       "locked": {
-        "lastModified": 1796961681,
-        "narHash": "sha256-qKfKNbrQdLlr6oLhAnLBy0DauTxLahtUDAolnDLX+2s=",
+        "lastModified": 1797330049,
+        "narHash": "sha256-SLcNXthx/POOy9VnQ0bF5uYRz3e6WL+MZzaslFSGesA=",
         "owner": "NixOS",
         "repo": "nixpkgs",
-        "rev": "d80303f81960ce9fb2a936d5346dc2d84b847b6f",
+        "rev": "1a164748c5d5451df848db85587cb879247d700a",
         "type": "github"
       },
       "original": {
         "owner": "NixOS",
-        "ref": "nixos-26.05",
+        "ref": "nixos-26.11",
         "repo": "nixpkgs",
         "type": "github"
       }
@@ -165,7 +165,7 @@
       "inputs": {
         "devshell": "devshell",
         "flake-parts": "flake-parts",
-        "magrathea-v0_48_0": "magrathea-v0_48_0",
+        "magrathea-v0_49_0": "magrathea-v0_49_0",
         "nixpkgs": "nixpkgs_2"
       }
     }
