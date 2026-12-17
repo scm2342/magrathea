@@ -427,6 +427,15 @@ magrathea join <join file | MGJ1 text | join link>          # in a new shell, al
   & "$(scoop prefix magrathea)\magrathea.exe" install       # as administrator; again after each scoop update
   ```
 
+  Scoop checks the zip only against the hash in the manifest, and the bucket is a git repository on GitHub: a person
+  who can change the bucket can supply another zip with its hash. To check against the release key, compare the hash of
+  the manifest with the line of the zip in a `SHA256SUMS` that you checked with minisign (above):
+
+  ```powershell
+  scoop cat magrathea/magrathea | Select-String '"hash"'           # the hash of your architecture
+  Select-String ' magrathea-<version>-windows-amd64.zip$' SHA256SUMS
+  ```
+
 - `magrathea uninstall` (as administrator) removes the services, the program folder and the `Path` entry; the state
   stays. `magrathea uninstall -purge` also removes `%ProgramData%\Magrathea` (the state, the device keys and the
   logs).

@@ -2699,9 +2699,10 @@ of Windows (E-08).
   installs WFP filters that let the traffic of its adapter and its UDP port pass (`tun.windows_bypass_wdf`, the
   default), so the policy of the network is the filter of the overlay. Fix: the text. Done: `doc/installation.md`
   (the filter of Nebula is on the adapter: `installInterfaceBypass` in `overlay/tun_bypass_windows.go`).
-- [ ] S-389 (medium, P-DOC, A10): the Scoop channel has no documented check against the key of the release (as
+- [x] S-389 (medium, P-DOC, A10): the Scoop channel has no documented check against the key of the release (as
   Homebrew, S-305), and plan 39 says that Windows is not implemented and has no row for the bucket and `wintun.dll`.
-  Fix: `doc/installation.md` (the hash of the manifest against the signed `SHA256SUMS`); plan 39.
+  Fix: `doc/installation.md` (the hash of the manifest against the signed `SHA256SUMS`); plan 39. Done: the commands
+  `scoop cat` and `Select-String` in `doc/installation.md`; plan 39 (the Windows item, the row of the download channels).
 - [ ] S-390 (low, P-OPS; B-04: medium, A-02: low – rule "hardening": the warning is information from a report of the
   device): the review warns about a platform without an exit node only for `SetSetting`, `SetExitOffer` and
   `SetPolicy`, not when a Windows or macOS device gets an exit mode through a group or a profile, or becomes an exit
