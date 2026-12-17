@@ -192,8 +192,12 @@ cannot send code to the fleet. The agent refuses a version that is older than it
   and `nix build .#android-release` (the release APK of `VERSION`, unsigned). The toolchain: AGP 9.2.1, Gradle 9.4.1
   (`gradle_9`), compileSdk 37.0, build tools 37.0.0, JDK 17; the Maven dependencies in `nix/android-deps.json`
   (after a change: `nix build .#android-apk.mitmCache.updateScript && ./result`; in a sandbox without user
-  namespaces with `USE_BWRAP=0`). No R8 (gomobile reaches the classes through JNI); no dependency metadata block
-  and no VCS information in the APK (F-Droid, reproducible builds).
+  namespaces with `USE_BWRAP=0`). The lock has only files that do not change upstream: the lint checks that read
+  the indexes of Google Maven and the Google Play SDK Index are off (`android/app/build.gradle.kts`), and the check
+  `android-deps-immutable` refuses an index or a snapshot in the lock. A pinned index got a new hash when Google
+  published a new version, and the build failed on a store without the old download (2026-12-17). No R8 (gomobile
+  reaches the classes through JNI); no dependency metadata block and no VCS information in the APK (F-Droid,
+  reproducible builds).
 - Signing: `release sign` (devshell, `release/README.md`) builds `android-release` from the tree of the tag, signs
   it with `apksigner` and the APK key of the owner, adds it to `SHA256SUMS` and signs it with minisign too. The
   owner makes the keystore once with `release apk-key <file>` (EC P-256, alias `magrathea`, PKCS12) and keeps it

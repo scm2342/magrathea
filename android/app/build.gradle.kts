@@ -49,6 +49,24 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
+    // No lint check that reads indexes on the network: the indexes of Google Maven (newer versions, KTX libraries,
+    // the version of AGP) and the Google Play SDK Index. These files change upstream: in the Maven lock of Nix
+    // (nix/android-deps.json) their hashes become wrong, and a build on a new store fails (the check
+    // android-deps-immutable). Dependency updates are a manual step.
+    lint {
+        disable += setOf(
+            "AndroidGradlePluginVersion",
+            "GradleDependency",
+            "KtxExtensionAvailable",
+            "NewerVersionAvailable",
+            "OutdatedLibrary",
+            "PlaySdkIndexDeprecated",
+            "PlaySdkIndexGenericIssues",
+            "PlaySdkIndexNonCompliant",
+            "PlaySdkIndexVulnerability",
+            "RiskyLibrary",
+        )
+    }
 }
 
 dependencies {

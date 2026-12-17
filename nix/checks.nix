@@ -588,6 +588,20 @@
           grep -q '^builds: 0 running' status || { echo "builds run after the end"; exit 1; }
           touch $out
         '';
+        # The Maven lock of the Android app has only files that do not change upstream: no indexes of a repository
+        # (group-index.xml, master-index.xml, maven-metadata.xml) and no snapshot (the Play SDK index of lint). A pinned
+        # index gets a new hash when Google publishes a new version: the build fails on a store without the old file.
+        android-deps-immutable = pkgs.runCommand "android-deps-immutable" { nativeBuildInputs = [ pkgs.jq ]; } ''
+          bad=$(jq -r 'to_entries[] | select(.key | startswith("https://")) | .key as $r | .value | to_entries[]
+            | select(.key | test("(^|/)(group-index|master-index|maven-metadata)$|/snapshot$|-SNAPSHOT"))
+            | "\($r)/\(.key)"' ${./android-deps.json})
+          if [ -n "$bad" ]; then
+            echo "nix/android-deps.json pins files that change upstream:"
+            echo "$bad"
+            exit 1
+          fi
+          touch $out
+        '';
         # S-65 (SR-2026-12-02b): the rule of the long tests of `release sign` (both tests, only "passed", the last two
         # minor releases); E-03: the date of the vulnerability database.
         release-tool-rules =
