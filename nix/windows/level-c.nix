@@ -21,7 +21,7 @@ writeText "windows-test-level-c" ''
   if [ -f "$REPLY" ]; then cp "$REPLY" invite.txt; else printf '%s\n' "$REPLY" > invite.txt; fi
   ask_owner "The name of the device (empty: win-level-c):"
   name=''${REPLY:-win-level-c}
-  ask_owner "The name of a peer to ping, for example node1.home.internal (empty: no ping):"
+  ask_owner "The name of a peer to ping, <device>.<login>.<network>.internal or <node>.<network>.internal, for example laptop.alice.home.internal (empty: no ping):"
   printf 'name=%s\r\npeer=%s\r\n' "$name" "$REPLY" > level-c.txt
 
   # S-387: the VM joins the real network of the owner. Its passwords are public (the test image), and the WFP bypass of
