@@ -29,10 +29,10 @@ func Listen(path, joined string) (net.Listener, error) {
 
 // Dial connects to the pipe of the agent and checks its owner (ADR-0088: no false agent of another user). The level
 // of the impersonation is "identification": the agent reads the user and the groups of the client and can not act as
-// the client (the default of go-winio is "anonymous": the agent then knows no user).
+// the client (the default of go-winio is "anonymous": the agent then knows no user). The access is ClientAccess: the
+// pipe gives the user who joined no more (S-382).
 func Dial(ctx context.Context, path string) (net.Conn, error) {
-	c, err := winio.DialPipeAccessImpLevel(ctx, Name(path), windows.GENERIC_READ|windows.GENERIC_WRITE,
-		winio.PipeImpLevelIdentification)
+	c, err := winio.DialPipeAccessImpLevel(ctx, Name(path), ClientAccess, winio.PipeImpLevelIdentification)
 	if err != nil {
 		return nil, err
 	}

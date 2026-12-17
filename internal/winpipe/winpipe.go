@@ -58,8 +58,16 @@ func TrustedOwner(sid string) bool {
 	return sid == ServiceSID(AgentService) || sid == SIDSystem || sid == SIDAdministrators
 }
 
+// ClientAccess is the access of a client to the pipe, and all that the user who joined gets (S-382): read and write the
+// data, read the attributes and the security descriptor (the owner check of Dial), and wait. Not the generic rights:
+// on a named pipe GENERIC_WRITE has FILE_CREATE_PIPE_INSTANCE, and a program of that user could make more instances of
+// the pipe. All instances have the descriptor of the first one, so the owner check would accept such a false agent.
+// FILE_READ_DATA | FILE_WRITE_DATA | FILE_READ_ATTRIBUTES | READ_CONTROL | SYNCHRONIZE (as pipeClientAccess of the
+// patched Nebula).
+const ClientAccess uint32 = 0x1 | 0x2 | 0x80 | 0x20000 | 0x100000
+
 // SDDL is the security descriptor of the pipe: SYSTEM, the Administrators, the owner (the agent makes more instances of
-// the pipe), and the user who joined (read and write). joined must be a SID; empty: nobody else.
+// the pipe), and the user who joined (ClientAccess). joined must be a SID; empty: nobody else.
 func SDDL(joined string) (string, error) {
 	s := "D:P(A;;GA;;;SY)(A;;GA;;;BA)(A;;GA;;;OW)"
 	if joined == "" {
@@ -68,7 +76,7 @@ func SDDL(joined string) (string, error) {
 	if !validSID(joined) {
 		return "", fmt.Errorf("winpipe: %q is not a SID", joined)
 	}
-	return s + "(A;;GRGW;;;" + joined + ")", nil
+	return s + fmt.Sprintf("(A;;0x%x;;;%s)", ClientAccess, joined), nil
 }
 
 // validSID accepts only the form S-1-<numbers> (no other text in the SDDL).

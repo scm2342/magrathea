@@ -2650,13 +2650,14 @@ window of the tray takes the messages of each program of the desktop, but they c
 of a restart of Windows, a rollback or a renewal on Windows (E-07); the linter and the fuzz targets do not see the code
 of Windows (E-08).
 
-- [ ] S-382 (medium, P-AUTHN, A7b): the DACL of the agent pipe gives the user who joined `GRGW`. On a named pipe
+- [x] S-382 (medium, P-AUTHN, A7b): the DACL of the agent pipe gives the user who joined `GRGW`. On a named pipe
   `GENERIC_WRITE` includes `FILE_CREATE_PIPE_INSTANCE`: a program of that user can make more instances of the pipe.
   All instances have the security descriptor of the first one, so the owner check of the clients accepts them, and the
   frontend of an administrator can send a password or an invitation to a false agent (the patched Nebula avoids this
   with `pipeClientAccess`). Fix: the ACE of the user who joined has the access mask `0x120083` (read and write the data,
   read the attributes, `READ_CONTROL`, `SYNCHRONIZE`); `winpipe.Dial` asks for exactly this mask. Tests: winpipe (the
-  SDDL), level A (a dial with the mask), the run `services`.
+  SDDL), level A (a dial with the mask), the run `services`. Done: `winpipe.ClientAccess` in the SDDL and in `Dial`;
+  plan 52 §4. Tests: `TestSDDL`; level A (`TestPipe` dials with the mask).
 - [ ] S-383 (medium, P-I, A3): `agent_version` and `key_protection` of the posture of a device reach the admin without a
   check (`recordPosture` cuts only the length): control characters in `admin device list`, `features` and the TUI, and
   free text in MCP; an unknown key protection shows no warning. Fix: the server takes a version only in the form of a

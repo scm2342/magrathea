@@ -35,15 +35,21 @@ func TestTrustedOwner(t *testing.T) {
 	}
 }
 
-// TestSDDL: the user who joined gets read and write; a value that is not a SID can not add text to the SDDL.
+// TestSDDL: the user who joined gets read and write of the data, not the generic rights (S-382: GENERIC_WRITE of a pipe
+// has FILE_CREATE_PIPE_INSTANCE, a false agent with the trusted owner); a value that is not a SID can not add text to
+// the SDDL.
 func TestSDDL(t *testing.T) {
 	s, err := SDDL("")
 	if err != nil || s != "D:P(A;;GA;;;SY)(A;;GA;;;BA)(A;;GA;;;OW)" {
 		t.Fatalf("%q %v", s, err)
 	}
 	s, err = SDDL("S-1-5-21-1577544774-3896770975-606628282-1001")
-	if err != nil || !strings.HasSuffix(s, "(A;;GRGW;;;S-1-5-21-1577544774-3896770975-606628282-1001)") {
+	if err != nil || !strings.HasSuffix(s, "(A;;0x120083;;;S-1-5-21-1577544774-3896770975-606628282-1001)") {
 		t.Fatalf("%q %v", s, err)
+	}
+	const fileCreatePipeInstance = 0x4 // FILE_APPEND_DATA on a file
+	if ClientAccess&fileCreatePipeInstance != 0 || ClientAccess != 0x120083 {
+		t.Errorf("ClientAccess %#x", ClientAccess)
 	}
 	for _, bad := range []string{"S-1-5-21)(A;;GA;;;WD", "WD", "S-1-", "1000", "S-1-5-x"} {
 		if _, err := SDDL(bad); err == nil {
