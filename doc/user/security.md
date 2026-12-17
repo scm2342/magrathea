@@ -78,3 +78,7 @@ other things.
   its settings, connect, disconnect and forget the network, without a password dialog. The user who joined the Mac can
   also connect, disconnect and forget. Other users of the Mac can not use the device
   ([macOS](../installation.md#macos)).
+- On Windows, SYSTEM and each administrator in a shell with "Run as administrator" can use the device for Magrathea,
+  also change its settings, connect, disconnect and forget the network, without a password of Magrathea. The Windows
+  user who joined can use the device without elevation, also connect, disconnect and forget. Other users of the
+  computer can not use the device ([Windows](../installation.md#windows)).

@@ -74,7 +74,8 @@ network, log in on the device ([Your account](account.md)).
 
 Who can switch: the user who joined the device, root and the members of `magrathea-users`. Another user of the host
 needs the password of an admin (polkit). On a Mac: the user who joined, root and the administrators of the Mac (the
-group `admin`), without a password dialog.
+group `admin`), without a password dialog. On Windows: the user who joined, and the administrators in a shell with "Run
+as administrator".
 
 Your admin can keep a device always on (the setting `connection.user_disconnect`). Then `magrathea disconnect` says
 "always on". The TUI and the web GUI show the switch only when the setting permits it or when the device is
@@ -138,7 +139,8 @@ revokes the device ([Devices](../admin/devices.md#groups-names-states)).
 
 Who can forget: the user who joined the device (polkit asks for your password), root and the members of
 `magrathea-users`. Another user needs the password of an admin. On a Mac: the user who joined, root and the
-administrators of the Mac (the group `admin`).
+administrators of the Mac (the group `admin`). On Windows: the user who joined, and the administrators in a shell with
+"Run as administrator".
 
 - With a declarative join (a join file, for example `services.magrathea.agent.joinFile`), the agent writes the marker
   `forgotten`, so that the join file does not join the device again after a reboot. `magrathea forget` names the join
@@ -198,6 +200,7 @@ A change of the settings (`settings set`, `settings advanced`, `settings reset`,
 needs root (`sudo`), the group `magrathea-settings` (NixOS: `services.magrathea.agent.settingsUsers`), or `magrathea
 up` (the user of `up`). To read the settings, you need the group `magrathea-users`, or (with polkit) an active local
 session at the screen of the host. On a Mac, the administrators of the Mac (the group `admin`) read and change them.
+On Windows, the user who joined reads them, and an administrator in a shell with "Run as administrator" changes them.
 
 ## Debug mode
 

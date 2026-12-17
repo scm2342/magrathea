@@ -704,6 +704,7 @@ magrathea completion fish | source             # fish: or save it as ~/.config/f
 | `magrathea up` | `magrathea down`, then `sudo ./magrathea up` with the new binary. Not tested. |
 | macOS | verify and unpack the new release, then `sudo ./magrathea install`: it copies the new binary and restarts the daemon. Not tested. |
 | OpenBSD, FreeBSD | verify and unpack the new release, then `./magrathea install [-server]` as root: it copies the new binary and restarts the service. Not tested. |
+| Windows | verify and unpack the new zip, then `.\magrathea.exe install` in a PowerShell with "Run as administrator": it stops the services, replaces the files and starts the services again (also after a failure); the Windows test level B tests an installation over the running one. Scoop: `scoop update magrathea`, then the install of the binary of Scoop ([Windows](#windows)) |
 
 `install` writes the new binary, units and files (for example the polkit rule of the overlay DNS), but does not
 restart the running services. The restart of Nebula stops the tunnels for some seconds. A server node migrates its
@@ -734,6 +735,8 @@ nodes](admin/server-nodes.md#upgrade)).
 | OpenBSD, FreeBSD | `magrathea uninstall` as root | the service stops; the rc.d script and the binary go; the state, the log and the user stay |
 | | `magrathea uninstall -purge` as root | also the state (`/var/db/magrathea`), the folders of the sockets, the log and the user `_magrathea` |
 | | `magrathea uninstall -server [-purge]` as root | a server node: the service `magrathea_server`, the binary and the scripts go; with `-purge` also the folders of the node (with its keys: on the last server node, the network), the log and the two users; `-purge` asks for the name of the network (`-yes`: no question). `uninstall` without `-server` refuses a server node, and `-server` refuses a device |
+| Windows | `magrathea uninstall` in a PowerShell with "Run as administrator" | the services, the program folder (the running binary goes at the next start of Windows), the `Path` entry, the sources of the Event Log and the NRPT rule go; the state and the logs stay |
+| | `magrathea uninstall -purge` | also `%ProgramData%\Magrathea` (the state, the device keys and the logs) |
 
 Before you remove the state of a device, remove the device from its network: `magrathea forget` on the device, or
 `magrathea admin device revoke <name>` by an admin.

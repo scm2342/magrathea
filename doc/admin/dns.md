@@ -45,6 +45,12 @@ same name.
   policy. The node answers on its overlay address, port 53. To turn it off: `magrathea server run -dns=false`, or the
   NixOS option `services.magrathea.server.dns = false`.
 
+## Windows
+
+The service `Magrathea` sets a rule of the Name Resolution Policy Table (NRPT) for the zone while the agent listens on
+port 53 of the overlay address, and removes it when Nebula stops (also at its start, after an unclean end). Refer to
+[Windows](../installation.md#windows).
+
 ## OpenBSD and FreeBSD
 
 The agent and the server node answer on port 15353 of the overlay addresses: the systems give a port below 1024 only

@@ -158,7 +158,16 @@ of plan 30, or the limits of the documentation).
   the pipe is the service SID of the agent. The agent runs as a virtual service account; Nebula and the DNS keeper run
   as LocalSystem. The keys at rest: DPAPI with the scope of the machine (not against an administrator or a copy of the
   whole disk). The files with secrets of the frontends get a protected DACL (S-386). Nebula lets the traffic of its
-  adapter pass the Windows Firewall (a WFP filter): the policy of the network is the only filter of the overlay.
+  adapter pass the Windows Firewall (a WFP filter): the policy of the network is the only filter of the overlay. The
+  user who joined has only the rights of a client on the pipe (`winpipe.ClientAccess`, no `FILE_CREATE_PIPE_INSTANCE`;
+  S-382), so it can not add a false instance to the pipe of the agent; a pipe of another program with the name stops
+  the agent, and the service manager starts it again (S-384). The NRPT rule of the zone exists only while the agent
+  holds port 53 of the overlay address (as S-181), and the service removes an old rule at its start (S-393). The
+  store of the generations uses a folder `current` with the file `.target` (no symbolic links; two renames, S-394).
+  The tray window takes the messages of each program of the user (the same user: no new right). The service
+  `Magrathea` (LocalSystem) runs the binary in `%ProgramFiles%\Magrathea` (only the administrators can write it).
+  **Stays:** an elevated administrator is root; a program of the user who joined can fill the connection limit of
+  the pipe (S-399, backlog).
 - **Stays:** root on the device gets the keys (the protection is for the keys at rest); A7b with the session of the
   user can do what the user can do without a step-up.
 

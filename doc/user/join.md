@@ -16,6 +16,9 @@ sudo magrathea up                  # no installation (refer to the next section)
 sudo magrathea-join                # the systemd or NixOS installation
 ```
 
+On Windows, run `magrathea join` in a PowerShell with "Run as administrator" (after `magrathea install`,
+[Windows](../installation.md#windows)). The Windows user who joined can then use the device without elevation.
+
 Give the `MGJ1:` text, the join link, the name of the join file, or the domain of your organization (`example.org`,
 or `example.org/prod` for one network). The command selects the way to join:
 
