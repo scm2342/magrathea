@@ -68,10 +68,10 @@
 
     # Public IPv4 ranges: everything without the private, link-local, loopback and metadata ranges (ADR-0027).
     def public_cidrs():
-        nets = [ipaddress.ip_network("0.0.0.0/0")]
+        nets = [ipaddress.IPv4Network("0.0.0.0/0")]
         for x in ["10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "169.254.0.0/16", "127.0.0.0/8", "100.64.0.0/10", "0.0.0.0/8"]:
-            ex = ipaddress.ip_network(x)
-            nxt = []
+            ex = ipaddress.IPv4Network(x)
+            nxt: list[ipaddress.IPv4Network] = []
             for n in nets:
                 nxt.extend(n.address_exclude(ex) if ex.subnet_of(n) else [n])
             nets = nxt
@@ -118,9 +118,9 @@
         attach("h", "lan", "brL", "172.16.0.10/24")
         attach("e", "priv", "brX", "192.168.50.1/24")
         attach("p", "priv", "brX", "192.168.50.10/24")
-        attach("e", "inet", "brI", "198.51.100.1/24")
-        attach("w", "inet", "brI", "198.51.100.10/24")
-        for ns, lan in [("gw1", "lan"), ("gw2", "lan"), ("e", "inet"), ("e", "priv")]:
+        attach("e", "wan", "brI", "198.51.100.1/24")
+        attach("w", "wan", "brI", "198.51.100.10/24")
+        for ns, lan in [("gw1", "lan"), ("gw2", "lan"), ("e", "wan"), ("e", "priv")]:
             machine.succeed(f"ip netns exec {ns} sysctl -qw net.ipv4.ip_forward=1")
             machine.succeed(f"ip netns exec {ns} iptables -t nat -A POSTROUTING -o {lan} -j MASQUERADE")
         machine.succeed(ping("dev", "10.2.0.1"))
