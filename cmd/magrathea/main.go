@@ -34,7 +34,10 @@ var nebulaVersion = func() string {
 }()
 
 func main() {
-	startParentWatch() // S-371
+	startParentWatch()                           // S-371
+	if code, ok := runService(os.Args[1:]); ok { // Windows: a service of the SCM (plan 52 §4)
+		os.Exit(code)
+	}
 	os.Exit(run(programArgs(os.Args[0], os.Args[1:]), os.Stdout, os.Stderr))
 }
 

@@ -1,4 +1,4 @@
-//go:build !linux && !darwin && !openbsd && !freebsd
+//go:build !linux && !darwin && !openbsd && !freebsd && !windows
 
 package main
 

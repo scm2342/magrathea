@@ -19,6 +19,7 @@ import (
 	"github.com/scm2342/magrathea/internal/hostdns"
 	"github.com/scm2342/magrathea/internal/keystore"
 	"github.com/scm2342/magrathea/internal/nebulactl"
+	"github.com/scm2342/magrathea/internal/svcstop"
 	"github.com/scm2342/magrathea/internal/zone"
 	"github.com/slackhq/nebula"
 	"github.com/slackhq/nebula/config"
@@ -162,6 +163,13 @@ func run(fs *flag.FlagSet, build, configPath string, configTest, setResolved, fo
 	}
 	go g.Run(ctrl.Context())
 	go ctrl.ShutdownBlock()
+	go func() { // Windows: the service stops its Nebula child through the standard input (svcstop)
+		select {
+		case <-svcstop.Requested():
+			ctrl.Stop()
+		case <-ctrl.Context().Done():
+		}
+	}()
 	notifyReady()
 
 	err = ctrl.Wait()

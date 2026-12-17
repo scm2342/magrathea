@@ -21,6 +21,7 @@ import (
 	"github.com/scm2342/magrathea/internal/agent"
 	"github.com/scm2342/magrathea/internal/oidcflow"
 	"github.com/scm2342/magrathea/internal/onboard"
+	"github.com/scm2342/magrathea/internal/svcstop"
 	"github.com/scm2342/magrathea/internal/syscmd"
 	"github.com/scm2342/magrathea/internal/telemetry"
 	"github.com/scm2342/magrathea/internal/textsafe"
@@ -385,7 +386,7 @@ func agentMain(fs *flag.FlagSet, x cmdIO) func() int {
 			fmt.Fprintf(stderr, "magrathea agent: %v\n", err)
 			return 1
 		}
-		ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+		ctx, stop := svcstop.NotifyContext(context.Background()) // SIGTERM, or the stop of the SCM (Windows)
 		defer stop()
 		if *metrics != "" {
 			// Local only by default (plans/12).

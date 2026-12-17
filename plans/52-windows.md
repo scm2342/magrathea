@@ -8,8 +8,8 @@ apply (ADR-0082, ADR-0083). Magrathea has no cgo (ADR-0004): all code for Window
 The test environment (§5) comes first: the owner has no Windows machine. A Nix derivation installs Windows 11 into a
 disk image once, and the tests start VMs from that image (ADR-0082).
 
-Status: release 0.49; steps a to c done (2026-12-17); step d is next; the security round (step l) is before the
-release (the owner, 2026-12-17).
+Status: release 0.49; steps a to d done (2026-12-17); step e is next; the security round (step l) is before the release
+(the owner, 2026-12-17).
 
 ## 1. Today
 
@@ -64,7 +64,29 @@ release (the owner, 2026-12-17).
   and a program of the user must not change the binary of a service), registers the services, and sets the ACLs.
   An update is `magrathea install` again, as on macOS. `magrathea uninstall [-purge]` removes them.
 - **The log**: a file in `%ProgramData%\Magrathea\log` with a size limit; the Event Log only for an error before the
-  log file is open.
+  log file is open. Step d: `log\service.log` (the service `Magrathea` and its Nebula) and `log\agent\agent.log` (the
+  agent), each a new file at 5 MB with 5 old files; `magrathea install` registers the two sources of the Event Log.
+- **The folders** (step d): `%ProgramData%\Magrathea` (the join file `join.mgjoin`), `state` (the state of the agent),
+  `run` (the control socket of Nebula, step e), `log` and `log\agent`. Each folder has the owner Administrators and a
+  protected DACL: SYSTEM and Administrators may do all; the service SID of the agent may read the folders and the logs,
+  write `log\agent`, and owns `state`; the users have no access. A new folder gets its rights when it is made
+  (`CreateDirectory` with the descriptor). A folder that exists gets them again only when it is a folder (no reparse
+  point) and its owner is SYSTEM, Administrators or TrustedInstaller: a user can make a folder in `%ProgramData%` first,
+  and the owner keeps the right to change the DACL. `%ProgramFiles%\Magrathea` has the same owner and the read and run
+  rights for the users. The paths come from the known folders of Windows (`SHGetKnownFolderPath`), then from the
+  environment.
+- **The services under the SCM** (step d): `magrathea agent` and `magrathea service` see that the service control
+  manager started them (`svc.IsWindowsService`): the output goes to the log file, and a stop or a shutdown of Windows is
+  a stop request (`internal/svcstop`, as SIGTERM). An end without a stop request is an error, so that the recovery
+  actions (a start again after 1, 5 and 30 seconds, also after an exit with an error) start the service again, as the
+  service of Unix starts the agent again. The service `Magrathea` stops Nebula through the end of the standard input of
+  the child (Windows has no SIGTERM), and kills it after 15 seconds; the input also ends when the service ends.
+- **Install and update** (step d): `magrathea install` needs an elevated token. It stops the services, copies the binary
+  through a new file (a binary that runs gets the name `magrathea.exe.old`), copies `wintun.dll` from the folder of the
+  binary, makes the folders, registers or updates the services, adds `%ProgramFiles%\Magrathea` to the `Path` of the
+  machine, and starts the services. `magrathea uninstall` removes the services, the sources of the Event Log, the
+  `Path` entry and the folder of the binary (a binary that runs goes at the next start of Windows); `-purge` also
+  removes `%ProgramData%\Magrathea`.
 - **The tray**: a `tray.UI` with `Shell_NotifyIcon` and a popup menu (Win32 through `x/sys/windows`, ADR-0061); the
   notifications as balloons of the same icon (Windows 10 and 11 show them as toasts). The autostart: the key `Run` of
   the user (`HKCU`).
@@ -159,6 +181,10 @@ network, as an administrator), C (the desktop session, guided, by the owner).
   of `windows-image` (the output in `.cache/windows-test/<test>-<time>`).
 - **Level A** (`check-windows`): the test binaries of all packages, built on Linux with `GOOS=windows go test -c`,
   copied with `scp` and run as `admin`. The report goes into the log and into `.cache/windows-test/`.
+- **The run `services`** (`windowsTests.runs.services`, step d; not in `check`): `magrathea install` twice (an update),
+  the accounts, the SID type and the recovery actions of the two services, the rights of the folders, the `Path` entry,
+  the agent pipe ("not joined yet" for an elevated administrator; "access denied" for the account `user`), a start again
+  by the SCM after a crash of the agent, the stop of the SCM, and `magrathea uninstall -purge`.
 - **Level B** (`windows-level-b`): a server node in a NixOS VM and the Windows VM on one test network. The spike
   decides the driver: the NixOS test driver with the Windows VM on its VDE network, or a small driver of its own. The
   steps are the steps of macOS level B: `magrathea install`, the join, the login of the owner, the ping through the
@@ -183,7 +209,7 @@ network, as an administrator), C (the desktop session, guided, by the owner).
 | h | No exit node and no kill switch (§4): the device says it, and the review warns |
 | i | The tray (`Shell_NotifyIcon`), the notifications, the autostart |
 | j | The release: the zips, the Scoop manifest, `release sign` refuses a release without them |
-| k | The documentation (marked "not tested" until level C); levels B and C |
+| k | The documentation (marked "not tested" until level C); the texts of the frontends that name `sudo` say "Run as administrator" on Windows (for example `magrathea status` before the join, found in the run `services`); levels B and C |
 | l | The security round of release 0.49 (the skill `security-round`, plan 30): the whole tree, with extra attention on the code of Windows (the named pipe and its DACL, the impersonation, the services and their accounts, the ACLs, DPAPI); then the full `check` and the status commit |
 
 ## 7. Related
