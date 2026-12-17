@@ -2728,9 +2728,10 @@ of Windows (E-08).
   loop of the service of Windows. Tests: `TestNebulaWantGrace`.
 - [ ] S-395 (low, P-SUPPLY): `wintun.dll` is in the Windows zips, but not in the Windows SBOM. Fix: a component of the
   SBOM (the version, the hash of each architecture, the license). Tests: the build of the release.
-- [ ] S-396 (low, P-SUPPLY): `THIRD_PARTY_NOTICES` and `magrathea licenses` do not have the modules of the Windows
+- [x] S-396 (low, P-SUPPLY): `THIRD_PARTY_NOTICES` and `magrathea licenses` do not have the modules of the Windows
   binary (go-winio, wireguard/windows and others) and wintun. Fix: the generator reads the modules of the Windows build
-  too; the license of wintun. Tests: the check `notices-up-to-date`.
+  too; the license of wintun. Tests: the check `notices-up-to-date`. Done: the targets windows/amd64 and
+  windows/arm64 of the generator; the embedded `wintun.LICENSE`. Tests: `TestNotices`; the check `notices-up-to-date`.
 - [ ] S-397 (low, P-DOC): the status of `README.md` says that there is no client for Windows; plan 39 and two
   sentences of ADR-0088 differ from the code; the user pages and some texts of the CLI do not name Windows;
   `CHANGELOG.md` has no 0.49. Fix: the texts; the status commit of 0.49.

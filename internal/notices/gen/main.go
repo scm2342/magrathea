@@ -1,7 +1,8 @@
 // Command gen writes internal/notices/notices.txt: the license notices of the Go modules in the binaries that we
-// distribute (magrathea for Linux and macOS, the Go core of the Android app) and of the Go standard library. The
-// licenses (MIT, BSD, Apache-2.0, MPL-2.0) require their notices with each binary. The devshell command
-// update-notices runs it; the check notices-up-to-date compares the file.
+// distribute (magrathea for Linux, macOS, OpenBSD, FreeBSD and Windows, the Go core of the Android app), of the Go
+// standard library, and of wintun (the DLL in the zips of Windows). The licenses (MIT, BSD, Apache-2.0, MPL-2.0)
+// require their notices with each binary. The devshell command update-notices runs it; the check notices-up-to-date
+// compares the file.
 //
 // Usage: go run ./internal/notices/gen [-o <file>] (in the root of the repository; also with -mod=vendor).
 package main
@@ -25,10 +26,16 @@ import (
 //go:embed go.LICENSE
 var goLicense string
 
+// wintunLicense is the license of the prebuilt wintun.dll in the zips of Windows (LICENSE.txt of
+// https://www.wintun.net/builds/wintun-0.14.1.zip, nix/windows/wintun.nix; S-396).
+//
+//go:embed wintun.LICENSE
+var wintunLicense string
+
 // targets are the builds that we distribute: GOOS and the packages.
 var targets = []struct{ goos, goarch string }{
 	{"linux", "amd64"}, {"linux", "arm64"}, {"darwin", "arm64"}, {"darwin", "amd64"}, {"android", "arm64"},
-	{"openbsd", "amd64"}, {"freebsd", "amd64"},
+	{"openbsd", "amd64"}, {"freebsd", "amd64"}, {"windows", "amd64"}, {"windows", "arm64"}, // S-396: also Windows
 }
 
 // licenseFile reports whether a file in the root of a module is a license or a notice: the names that go mod vendor
@@ -119,6 +126,8 @@ func render(mods []module) ([]byte, error) {
 		"license; the texts follow. This file is generated (go run ./internal/notices/gen); do not edit it.\n")
 	fmt.Fprintf(&b, "\n%s\nThe Go standard library and runtime (go.dev)\n\n--- LICENSE\n\n%s\n", strings.Repeat("=", 100),
 		strings.TrimRight(goLicense, "\n"))
+	fmt.Fprintf(&b, "\n%s\nwintun 0.14.1 (wintun.dll in the zips of Windows: dist\\windows\\wintun; www.wintun.net)\n\n"+
+		"--- LICENSE.txt\n\n%s\n", strings.Repeat("=", 100), strings.TrimRight(wintunLicense, "\n"))
 	for _, m := range mods {
 		files, err := licenseFiles(m.dir)
 		if err != nil {
