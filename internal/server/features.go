@@ -144,7 +144,7 @@ func (a *adminService) ListFeatures(ctx context.Context, _ *connect.Request[apiv
 		}
 		ps := &apiv1.Posture{}
 		_ = proto.Unmarshal(blob, ps)
-		agents[ps.GetAgentVersion()]++
+		agents[validAgentVersion(ps.GetAgentVersion())]++ // S-383: a text of the device
 	}
 	rows.Close()
 	for _, v := range slices.Backward(slices.Sorted(maps.Keys(agents))) {

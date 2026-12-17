@@ -172,6 +172,8 @@ func WeakKeyText(d *apiv1.Device) string {
 		return "Windows DPAPI"
 	case "none":
 		return "plain files"
+	case "unknown": // S-383: the device reported a value that the server does not know
+		return "unknown"
 	case "":
 		if d.GetAgentVersion() != "" {
 			return "not reported"

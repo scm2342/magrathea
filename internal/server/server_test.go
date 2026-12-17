@@ -1775,6 +1775,56 @@ func TestPostureReport(t *testing.T) {
 	}
 }
 
+// TestPostureTexts (S-383): the version of the agent and the key protection are texts of the device; only a version in
+// the form of a version and a known key protection reach the admin (no escape sequences in a terminal, no free text in
+// MCP); else "invalid" and "unknown", also for the posture of an older agent without the version of the status report.
+func TestPostureTexts(t *testing.T) {
+	e := newEnv(t, time.Second)
+	ctx := context.Background()
+	if err := e.srv.ReportVersion(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	laptop := e.enroll(e.net.OwnerToken, "laptop")
+	var user string
+	if err := e.state.QueryRow(`SELECT owner_user_id FROM devices WHERE id = ?`, laptop.id).Scan(&user); err != nil {
+		t.Fatal(err)
+	}
+	posture, _ := proto.Marshal(&apiv1.Posture{AgentVersion: "0.49.0\x1b[2Jlaptop  active  keys: tpm",
+		KeyProtection: "tpm\x1b[1A"})
+	if _, err := laptop.client.ReportStatus(ctx, connect.NewRequest(&apiv1.ReportStatusRequest{AppliedConfigVersion: 1,
+		Posture: posture})); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.srv.replicate(ctx, e.srv.postureLog()); err != nil {
+		t.Fatal(err)
+	}
+	sctx := context.WithValue(ctx, sessionKey{}, &signv1.Session{UserId: user, ExpiresMs: time.Now().Add(time.Hour).UnixMilli()})
+	resp, err := (&adminService{e.srv}).ListDevices(sctx, connect.NewRequest(&apiv1.ListDevicesRequest{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if d := resp.Msg.GetDevices()[0]; d.GetAgentVersion() != "invalid" || d.GetKeyProtection() != "unknown" {
+		t.Errorf("version %q, key protection %q", d.GetAgentVersion(), d.GetKeyProtection())
+	}
+	f, err := (&adminService{e.srv}).ListFeatures(sctx, connect.NewRequest(&apiv1.ListFeaturesRequest{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a := f.Msg.GetAgentVersions(); len(a) != 1 || a[0].GetVersion() != "invalid" {
+		t.Errorf("agent versions: %v", a)
+	}
+	for _, v := range []string{"0.49.0", "0.49.0-dev", "dev", "1.2.3+build.4"} {
+		if validAgentVersion(v) != v {
+			t.Errorf("%q is not taken", v)
+		}
+	}
+	for _, k := range []string{"tpm", "keychain", "dpapi", "host", "none", "keystore", ""} {
+		if knownKeyProtection(k) != k {
+			t.Errorf("%q is not known", k)
+		}
+	}
+}
+
 // TestUnmanagedCertificate (plans/25): the node issues the certificate of an unmanaged device only in the window of
 // an authorization, for its public key, with the lifetime of the authorization, and returns the parts of the
 // configuration.

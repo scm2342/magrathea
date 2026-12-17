@@ -170,9 +170,11 @@ without the two blobs (for example after a restore of only a part of the folder)
 restore the two files, or remove the device and join again.
 
 - `magrathea admin device list` shows a weaker or unknown protection: `keys: host key` (no TPM), `keys: plain files`
-  (also a Mac), `keys: Windows DPAPI`, `keys: not reported` (an agent older than 0.31). Nothing shows for the TPM and
-  for a phone (the Android Keystore). The TUI and the web GUI show it in the device details. The device reports the
-  value itself: it is information, not a condition.
+  (also a Mac), `keys: Windows DPAPI`, `keys: not reported` (an agent older than 0.31), `keys: unknown` (the device
+  reported a value that the server does not know). Nothing shows for the TPM and for a phone (the Android Keystore). The
+  TUI and the web GUI show it in the device details. The device reports the value itself: it is information, not a
+  condition. The server shows only the known values and a version of the agent in the form of a version (else
+  `invalid`).
 - With the TPM, a copy of the disk to other hardware, or a reset of the TPM, can not open the keys: the device must
   join again. With the host key only, a copy of the whole disk opens them.
 - A downgrade to a release older than 0.31 can not read the encrypted keys: the device must join again.

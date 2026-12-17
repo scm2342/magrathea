@@ -33,6 +33,7 @@ func TestWeakKeyText(t *testing.T) {
 		{"tpm", "0.31.0", ""}, {"keystore", "0.31.0", ""}, {"", "", ""},
 		{"keychain", "0.39.0", "macOS keychain"}, // ADR-0080: not bound to the hardware
 		{"dpapi", "0.49.0", "Windows DPAPI"},     // plan 52 §4: the scope of the machine, not bound to the hardware
+		{"unknown", "0.49.0", "unknown"},         // S-383: the server shows another text of the device as unknown
 	} {
 		if got := WeakKeyText(&apiv1.Device{KeyProtection: c.keys, AgentVersion: c.agent}); got != c.want {
 			t.Errorf("%q %q: %q, want %q", c.keys, c.agent, got, c.want)

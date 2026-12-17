@@ -161,11 +161,11 @@ func (a *adminService) ListDevices(ctx context.Context, req *connect.Request[api
 		}
 		dev.CustomSettings, dev.PostureReportedMs = custom.Bool, reported.Int64
 		if ps := (&apiv1.Posture{}); len(posture) > 0 && proto.Unmarshal(posture, ps) == nil {
-			dev.AgentVersion = ps.GetAgentVersion()     // release 0.19 (plan 33)
-			dev.KeyProtection = ps.GetKeyProtection()   // ADR-0062
-			dev.DisconnectedMs = ps.GetDisconnectedMs() // ADR-0066
-			dev.AndroidVpn = ps.GetAndroidVpn()         // release 0.35 (plan 28)
-			if hf := ps.GetHostFirewall(); hf != nil {  // release 0.41 (plan 54): only the known values
+			dev.AgentVersion = validAgentVersion(ps.GetAgentVersion())    // release 0.19 (plan 33); S-383
+			dev.KeyProtection = knownKeyProtection(ps.GetKeyProtection()) // ADR-0062; S-383
+			dev.DisconnectedMs = ps.GetDisconnectedMs()                   // ADR-0066
+			dev.AndroidVpn = ps.GetAndroidVpn()                           // release 0.35 (plan 28)
+			if hf := ps.GetHostFirewall(); hf != nil {                    // release 0.41 (plan 54): only the known values
 				if mode, warnings, ok := gateway.Known(hf.GetMode(), hf.GetWarnings()); ok {
 					dev.HostFirewall = &apiv1.HostFirewall{Mode: mode, Warnings: warnings}
 				}
