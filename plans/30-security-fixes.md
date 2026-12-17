@@ -2745,7 +2745,9 @@ of Windows (E-08).
   next start of Windows by the path: an installation before that start loses its binary at the start. Fix: the running
   binary gets a unique name first. Done: `removeFolderLater` (the name `.old-<time>`, then
   `MOVEFILE_DELAY_UNTIL_REBOOT`). Tests: `TestRemoveFolderLater`.
-- [ ] S-401 (low, P-AUTHZ, hardening; 0.49, question 486): an elevated frontend opens the link file through `ShellExecute`: the
+- [x] S-401 (low, P-AUTHZ, hardening; 0.49, question 486): an elevated frontend opens the link file through `ShellExecute`: the
   handler of `.html` of the user registry runs elevated. Fix: an elevated process opens no browser and prints the link.
+  Done: `browserAllowed` in `openBrowser` (before the link file); the callers print the link; `doc/frontends.md`.
+  Tests: `TestNoBrowserElevated` (level A).
 - [ ] S-402 (low, P-AUTHZ; 0.49, question 486): no test of Windows calls the agent with a token without elevation or as a second
   user after the join. Fix: the run `services` with the account `user` after a join.

@@ -107,6 +107,9 @@ func openBrowser(u string) error {
 	if !onboard.SafeLink(u) { // S-324: a link of the IdP or of a server node; only https (or http to this host)
 		return fmt.Errorf("not a safe link (only https): %s", textsafe.Clean(u))
 	}
+	if err := browserAllowed(); err != nil { // S-401: no browser of an elevated process on Windows
+		return err
+	}
 	file, err := linkFile(u)
 	if err != nil {
 		return err

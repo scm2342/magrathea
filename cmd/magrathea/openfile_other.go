@@ -21,3 +21,6 @@ func openFile(file string) error {
 	go func() { _ = cmd.Wait() }()
 	return nil
 }
+
+// browserAllowed: the other systems open the browser (refer to openfile_windows.go).
+func browserAllowed() error { return nil }
