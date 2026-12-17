@@ -300,6 +300,13 @@
             '';
           }
           {
+            name = "check-windows";
+            help = "level A of Windows: the Go tests of all packages in the Windows VM (plan 52 §5.2, KVM; the image first: about 11 minutes); not in check";
+            command = ''
+              nix build -L --no-link ".#legacyPackages.x86_64-linux.windowsTests.runs.level-a"
+            '';
+          }
+          {
             name = "windows-image";
             help = "the fallback of windowsTests.image outside the Nix sandbox (plan 52 §5.1, KVM, about 15 minutes; WINDOWS_SHOTS=1: screenshots): .cache/windows/image (not in check)";
             command = ''

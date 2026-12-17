@@ -153,7 +153,9 @@ self-update (plan 42 step g) has no release yet. The parts of Phase 7 that moved
   `check-remote` (all checks on nixbuild.net, `plans/14-testing.md`), `check-darwin` (the unit tests on the Mac of the
   owner through its remote builder; not in `check`; plan 51), `check-bsd [openbsd|freebsd]` (the tests of OpenBSD and
   FreeBSD in their VMs with KVM: level A, and level B of the device and of the server node; not in `check`; plan 57),
-  `darwin-level-b` (the integration test on the Mac as
+  `check-windows` (level A of Windows: the Go tests in a VM of the Windows test image, built in the Nix sandbox from
+  the ISO of the owner; not in `check`; plan 52), `windows-image` and `windows-run <test>` (the same outside the Nix
+  sandbox, with the QEMU monitor for a diagnosis), `darwin-level-b` (the integration test on the Mac as
   root, through the test account of question 390), `darwin-level-c` (builds the guided test of the desktop session on
   the Mac and gives the command that the owner runs there), `vm-test <name>` (one VM test),
   `fuzz-long [duration]` (each fuzz target for a long time, default 1h; not in `check`: the user runs it and

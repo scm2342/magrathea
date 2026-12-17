@@ -39,9 +39,10 @@ let
       export ISO=${iso} OVMF=${ovmf} MSI=${msi} SRC=${src} CPU=${lib.escapeShellArg cpu} PCORES=${./pcores.sh}
     '';
   };
-  # The tests for windows-run: shell scripts that run.sh sources (with win, win_copy and $out).
+  # The tests (runs.<test> and windows-run): shell scripts that run.sh sources (with win, win_copy and $out).
   tests = {
     spike = callPackage ./spike.nix { inherit magrathea magratheaWindows; };
+    level-a = callPackage ./level-a.nix { inherit magrathea; };
   };
   tools = callPackage ./run.nix { inherit common tests; };
   image = callPackage ./image.nix { inherit common; };
