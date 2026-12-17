@@ -50,3 +50,5 @@ Browsers accept `http://127.0.0.1` and `http://localhost` as a secure context.
 
 - IDEA-0029 (minimal builds without the frontends): a second build of the same module with build tags; it does
   not change this decision.
+- IDEA-0049 (a local read model for the frontends on a slow link): the read model is in the same binary as the
+  frontends; it does not change this decision.
