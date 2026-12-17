@@ -23,11 +23,8 @@ var (
 	winRunDir       = filepath.Join(winBase, "run")
 	winJoinFile     = filepath.Join(winBase, "join.mgjoin")
 
-	defaultAgentDir           = filepath.Join(winBase, "state")
-	defaultServerDir          = filepath.Join(winBase, "server") // no server node on Windows
-	defaultServerNebulaSocket = filepath.Join(winRunDir, "server-nebula.sock")
-	defaultSignerDir          = filepath.Join(winBase, "signer")
-	defaultSignerSocket       = filepath.Join(winRunDir, "signer.sock")
+	defaultAgentDir  = filepath.Join(winBase, "state")
+	defaultServerDir = filepath.Join(winBase, "server") // no server node on Windows
 )
 
 const (

@@ -1,4 +1,4 @@
-//go:build !windows
+//go:build !windows && !magrathea_agent
 
 package main
 
