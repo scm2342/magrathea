@@ -196,15 +196,6 @@ func writeSync(path string, content []byte, mode os.FileMode) error {
 	return f.Close()
 }
 
-func syncDir(dir string) error {
-	d, err := os.Open(dir)
-	if err != nil {
-		return err
-	}
-	defer d.Close()
-	return d.Sync()
-}
-
 // WriteFileAtomic writes a file (for example a key) through a temporary file and a rename.
 func WriteFileAtomic(path string, content []byte, mode os.FileMode) error {
 	// A temporary file of its own for each write: two writers of the same file must not share one (the loop of the
@@ -235,7 +226,7 @@ func WriteFileAtomic(path string, content []byte, mode os.FileMode) error {
 	if err := f.Close(); err != nil {
 		return err
 	}
-	if err := os.Rename(tmp, path); err != nil {
+	if err := replace(tmp, path); err != nil {
 		return err
 	}
 	ok = true
