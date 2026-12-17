@@ -2722,8 +2722,9 @@ of Windows (E-08).
 - [ ] S-393 (low, P-I, A2): the NRPT rule stays after an unclean end (a power loss); until Nebula runs, the names of the
   zone go to the overlay address through the default route. Fix: the service removes the rule at its start, before it
   starts Nebula. Tests: the run `services`.
-- [ ] S-394 (low, P-RES): the change of `current` on Windows is two renames; between them the service can stop Nebula.
-  Fix: the service stops Nebula for a missing configuration only after 5 s. Tests: cmd.
+- [x] S-394 (low, P-RES): the change of `current` on Windows is two renames; between them the service can stop Nebula.
+  Fix: the service stops Nebula for a missing configuration only after 5 s. Tests: cmd. Done: `nebulaWant` in the
+  loop of the service of Windows. Tests: `TestNebulaWantGrace`.
 - [ ] S-395 (low, P-SUPPLY): `wintun.dll` is in the Windows zips, but not in the Windows SBOM. Fix: a component of the
   SBOM (the version, the hash of each architecture, the license). Tests: the build of the release.
 - [ ] S-396 (low, P-SUPPLY): `THIRD_PARTY_NOTICES` and `magrathea licenses` do not have the modules of the Windows

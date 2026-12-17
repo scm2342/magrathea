@@ -63,6 +63,7 @@ func serviceMain(fs *flag.FlagSet, x cmdIO) func() int {
 		ctx, stop := svcstop.NotifyContext(context.Background())
 		defer stop()
 		log.Info("magrathea service started", "dir", *dir)
+		var want nebulaWant // S-394: the two renames of current
 		tick := time.NewTicker(500 * time.Millisecond)
 		defer tick.Stop()
 		for {
@@ -72,7 +73,7 @@ func serviceMain(fs *flag.FlagSet, x cmdIO) func() int {
 				log.Info("magrathea service stopped")
 				return 0
 			case <-tick.C:
-				n.ensure(serviceNebulaWanted(*dir))
+				n.ensure(want.wanted(*dir, n.running(), time.Now()))
 			}
 		}
 	}
