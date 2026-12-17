@@ -27,7 +27,6 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
-	"syscall"
 	"time"
 
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
@@ -373,7 +372,7 @@ func (s *Server) Listen() ([]net.Listener, error) {
 		switch {
 		case err == nil:
 			ls = []net.Listener{l4, l6}
-		case errors.Is(err, syscall.EADDRINUSE):
+		case addrInUse(err):
 			l4.Close()
 			if try == 9 {
 				return nil, fmt.Errorf("gui: another process holds [::1] on each port that the GUI tried: %w", err)
