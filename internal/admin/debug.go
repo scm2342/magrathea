@@ -159,14 +159,17 @@ func KillSwitchDetail(v *apiv1.AndroidVpn) string {
 }
 
 // WeakKeyText is the short text of a weaker protection of the keys of a device for the device lists (ADR-0062, S-66):
-// "host key", "macOS keychain", "plain files", or "not reported" (an agent before release 0.31). Empty: the TPM, the Android Keystore,
-// or a device without an agent (an unmanaged client). The device reports it itself.
+// "host key", "macOS keychain", "Windows DPAPI", "plain files", or "not reported" (an agent before release 0.31).
+// Empty: the TPM, the Android Keystore, or a device without an agent (an unmanaged client). The device reports it
+// itself.
 func WeakKeyText(d *apiv1.Device) string {
 	switch d.GetKeyProtection() {
 	case "host":
 		return "host key"
 	case "keychain": // ADR-0080: the system keychain of macOS is not bound to the hardware
 		return "macOS keychain"
+	case "dpapi": // plan 52 §4: DPAPI of the machine scope, not bound to the hardware
+		return "Windows DPAPI"
 	case "none":
 		return "plain files"
 	case "":

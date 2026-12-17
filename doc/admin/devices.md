@@ -160,10 +160,19 @@ them): a copy of the disk or of the state folder can use them. FileVault protect
 system keychain is no protection: macOS gives its items only to the program that made them, and each new version of
 Magrathea is another program for macOS (the binary has no signature of Apple).
 
+On Windows, the device keys are encrypted (`keys\signing.key.enc`, `keys\nebula.key.enc` in
+`%ProgramData%\Magrathea\state`). At its first start, the agent makes two wrapping keys and keeps them as DPAPI blobs
+with the scope of the machine (`agent-key.dpapi`, `nebula-key.dpapi`). Only SYSTEM, the administrators and the service
+account of the agent can read the state folder. Each program of the same computer that can read a blob can open it,
+and no other computer can: a copy of the state folder on another computer can not use the keys, but an administrator
+of the device, or a copy of the whole disk, can. BitLocker protects the disk of a computer that is off. When the encrypted keys exist
+without the two blobs (for example after a restore of only a part of the folder), the agent does not make new keys:
+restore the two files, or remove the device and join again.
+
 - `magrathea admin device list` shows a weaker or unknown protection: `keys: host key` (no TPM), `keys: plain files`
-  (also a Mac), `keys: not reported` (an agent older than 0.31). Nothing shows for the TPM and for a phone (the
-  Android Keystore). The TUI and the web GUI show it in the device details. The device reports the value itself: it is
-  information, not a condition.
+  (also a Mac), `keys: Windows DPAPI`, `keys: not reported` (an agent older than 0.31). Nothing shows for the TPM and
+  for a phone (the Android Keystore). The TUI and the web GUI show it in the device details. The device reports the
+  value itself: it is information, not a condition.
 - With the TPM, a copy of the disk to other hardware, or a reset of the TPM, can not open the keys: the device must
   join again. With the host key only, a copy of the whole disk opens them.
 - A downgrade to a release older than 0.31 can not read the encrypted keys: the device must join again.
@@ -172,7 +181,8 @@ Magrathea is another program for macOS (the binary has no signature of Apple).
   `magrathea install` installs the units without it and says so; the keys stay plain files (not tested).
 - A root process on the running device can still read the keys: the protection is for the keys at rest.
 
-Tested in the VM test `device-keys` (a software TPM, and a device without a TPM).
+Tested in the VM test `device-keys` (a software TPM, and a device without a TPM). On Windows, the Go tests of DPAPI
+and the Windows test `services` test the blobs.
 
 ## The kill switch of Android
 

@@ -15,6 +15,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/scm2342/magrathea/internal/dpapi"
 	"github.com/scm2342/magrathea/internal/gateway"
 	"github.com/scm2342/magrathea/internal/hostdns"
 	"github.com/scm2342/magrathea/internal/keystore"
@@ -237,8 +238,11 @@ func notifyReady() {
 	_, _ = conn.Write([]byte("READY=1"))
 }
 
-// nebulaWrap returns the wrapping key nebula-key: the credential of the unit (ADR-0062), or the pipe of the root
-// supervisor of macOS (ADR-0080); nil: none.
+// DPAPIKeyEnv names the file of the DPAPI blob of nebula-key (Windows, plan 52 §4): the service Magrathea sets it.
+const DPAPIKeyEnv = "MAGRATHEA_DPAPI_KEY"
+
+// nebulaWrap returns the wrapping key nebula-key: the credential of the unit (ADR-0062), the DPAPI blob of Windows
+// (plan 52 §4), or the pipe of the root supervisor of macOS (ADR-0080); nil: none.
 func nebulaWrap() ([]byte, error) {
 	if dir := os.Getenv("CREDENTIALS_DIRECTORY"); dir != "" {
 		wrap, err := os.ReadFile(filepath.Join(dir, "nebula-key"))
@@ -246,6 +250,13 @@ func nebulaWrap() ([]byte, error) {
 			return nil, fmt.Errorf("the credential nebula-key: %w", err)
 		}
 		return wrap, nil
+	}
+	if path := os.Getenv(DPAPIKeyEnv); path != "" {
+		b, err := os.ReadFile(path)
+		if err != nil {
+			return nil, fmt.Errorf("the wrapping key nebula-key: %w", err)
+		}
+		return dpapi.Unprotect(b, "nebula-key")
 	}
 	return keystore.ReadPassedKeys(32)
 }
@@ -262,7 +273,7 @@ func sealedKey(c *config.C, wrap []byte, wrapErr error) error {
 	}
 	if wrap == nil {
 		return fmt.Errorf("pki.key %s is encrypted, and Nebula has no wrapping key (the credential nebula-key of the "+
-			"unit, or the keys of magrathea service)", path)
+			"unit, nebula-key.dpapi, or the keys of magrathea service)", path)
 	}
 	ks, err := keystore.New(filepath.Dir(path), wrap)
 	if err != nil {

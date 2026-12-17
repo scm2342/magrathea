@@ -8,7 +8,7 @@ apply (ADR-0082, ADR-0083). Magrathea has no cgo (ADR-0004): all code for Window
 The test environment (§5) comes first: the owner has no Windows machine. A Nix derivation installs Windows 11 into a
 disk image once, and the tests start VMs from that image (ADR-0082).
 
-Status: release 0.49; steps a to f done (2026-12-17); step g is next; the security round (step l) is before the release
+Status: release 0.49; steps a to g done (2026-12-17); step h is next; the security round (step l) is before the release
 (the owner, 2026-12-17).
 
 ## 1. Today
@@ -145,6 +145,14 @@ Status: release 0.49; steps a to f done (2026-12-17); step g is next; the securi
   against a copy of the state folder, not against an administrator or a copy of the whole disk (BitLocker protects a
   disk of a machine that is off). The posture reports `dpapi`; the frontends and the documentation say the limit. The
   TPM (through TBS, with `go-tpm`) is a later step.
+  - The implementation (step g): the device keys are `SealedKeys`, as with the credentials of systemd (ADR-0062). The
+    agent makes the two wrapping keys at its first start and keeps them as DPAPI blobs (`agent-key.dpapi`,
+    `nebula-key.dpapi`) in the state folder; the folder ACL (§3) applies to them. The additional entropy
+    `magrathea/v1/<name>` binds a blob to its name. The service `Magrathea` gives Nebula the path of
+    `nebula-key.dpapi` (`MAGRATHEA_DPAPI_KEY`), and Nebula opens only that blob. When encrypted keys exist without
+    the two blobs, the agent does not make new wrapping keys (they can not open the keys): it reports the error, and
+    the admin restores the files or the device joins again. A first start that stopped between the two blobs makes
+    two new blobs (no encrypted key exists yet).
 - **Exit node, kill switch, the DNS mode full** (question 419): not in the first Windows release, as on macOS
   (question 405). The device says it in `magrathea exit` and `status` and refuses a selection; the review warns for a
   Windows device with an exit mode, the kill switch or the DNS mode full.

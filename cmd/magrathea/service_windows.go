@@ -10,7 +10,9 @@ import (
 	"path/filepath"
 	"time"
 
+	"github.com/scm2342/magrathea/internal/agent"
 	"github.com/scm2342/magrathea/internal/hostdns"
+	"github.com/scm2342/magrathea/internal/nebularun"
 	"github.com/scm2342/magrathea/internal/svcstop"
 	"github.com/scm2342/magrathea/internal/winpipe"
 )
@@ -47,7 +49,9 @@ func serviceMain(fs *flag.FlagSet, x cmdIO) func() int {
 		}
 		log := slog.New(slog.NewTextHandler(x.stderr, nil)).With("component", "service")
 		n := &stdinChild{path: self, args: []string{"nebula", "-config", filepath.Join(*dir, "current", "nebula.yml")},
-			env: append(os.Environ(), "RUNTIME_DIRECTORY="+nebulaRunDir(*nebulaSock), serviceParentEnv()),
+			// The DPAPI blob of the wrapping key nebula-key (plan 52 §4): the agent makes it in the state folder.
+			env: append(os.Environ(), "RUNTIME_DIRECTORY="+nebulaRunDir(*nebulaSock), serviceParentEnv(),
+				nebularun.DPAPIKeyEnv+"="+filepath.Join(*dir, agent.DPAPINebulaKey)),
 			dir: *dir, out: x.stderr, log: log, grace: 15 * time.Second,
 			// The NRPT rule of a Nebula that did not stop through its input (plan 52 step f): the keeper of Nebula
 			// removes it at a normal stop.

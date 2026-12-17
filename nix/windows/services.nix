@@ -1,9 +1,9 @@
-# The services of Windows (plan 52 steps d and e, windows-run services): magrathea install (twice: an update), the
+# The services of Windows (plan 52 steps d to g, windows-run services): magrathea install (twice: an update), the
 # services MagratheaAgent (NT SERVICE\MagratheaAgent) and Magrathea (LocalSystem), the rights of the folders, the agent
-# pipe for an elevated admin and not for the account user before the join; Nebula of the service with a configuration
-# in state\current (a lighthouse on the build host, as the spike): the adapter Magrathea, a ping, the control pipe, the
-# stop through the switch (the file disconnected) and the start again; a start again after a crash of the agent, the
-# stop of the SCM, and magrathea uninstall -purge.
+# pipe for an elevated admin and not for the account user before the join; the DPAPI blobs of the device keys; Nebula
+# of the service with a configuration in state\current (a lighthouse on the build host, as the spike): the adapter
+# Magrathea, a ping, the control pipe, the stop through the switch (the file disconnected) and the start again; a start
+# again after a crash of the agent (the same blobs), the stop of the SCM, and magrathea uninstall -purge.
 {
   writeText,
   fetchurl,
@@ -66,6 +66,17 @@ writeText "windows-test-services" ''
   echo "== the account user can not read the state"
   as_user 'Get-ChildItem C:\ProgramData\Magrathea\state; "exit code: $?"' < /dev/null 2>&1 | tee $out/state-user.txt || true
   grep -qi 'denied' $out/state-user.txt
+  echo "== the device keys: the agent made two DPAPI blobs (plan 52 step g)"
+  keyhashes='foreach ($f in "agent-key.dpapi", "nebula-key.dpapi") {
+      $p = "C:\ProgramData\Magrathea\state\$f"
+      if (-not (Test-Path $p)) { "no $f"; exit 1 }
+      "$f " + (Get-FileHash $p).Hash }'
+  win "$keyhashes" < /dev/null 2>&1 | tr -d '\r' | tee $out/keys.txt
+  win 'foreach ($f in "agent-key.dpapi", "nebula-key.dpapi") {
+      $a = (Get-Acl "C:\ProgramData\Magrathea\state\$f").Sddl; "$f $a"
+      if ($a -match ";;;(BU|AU|WD|IU)\)") { "the users can read $f"; exit 1 } }
+    $k = Get-Content C:\ProgramData\Magrathea\state\key-protection; "key-protection: $k"
+    if ($k -ne "dpapi") { exit 1 }' < /dev/null 2>&1 | tee $out/keys-acl.txt
   echo "== Nebula of the service"
   ${nebula}/bin/nebula-cert ca -name services -duration 24h
   ${nebula}/bin/nebula-cert sign -name lighthouse -networks 10.99.0.1/24
@@ -154,6 +165,9 @@ writeText "windows-test-services" ''
       if ($n -and $n -ne $p -and (Get-Service MagratheaAgent).Status -eq "Running") { "again as pid $n"; exit 0 }
     }
     exit 1' < /dev/null 2>&1 | tee $out/restart.txt
+  echo "== the same wrapping keys after the start again"
+  win "$keyhashes" < /dev/null 2>&1 | tr -d '\r' | tee $out/keys-again.txt
+  cmp $out/keys.txt $out/keys-again.txt
   echo "== the stop of the SCM"
   win 'Stop-Service MagratheaAgent, Magrathea; Get-Service MagratheaAgent, Magrathea | Format-Table -AutoSize Name, Status
     "-- service.log"; Get-Content -Tail 20 C:\ProgramData\Magrathea\log\service.log

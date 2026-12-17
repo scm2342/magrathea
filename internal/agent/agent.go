@@ -229,10 +229,13 @@ func New(opt Options) *Agent {
 	var keysErr error
 	if opt.Keys == nil {
 		// ADR-0062: the wrapping keys of the credentials of the unit (systemd), or of the root supervisor of macOS
-		// through a pipe (ADR-0080): the encrypted keys; else plain files.
+		// through a pipe (ADR-0080), or DPAPI blobs of Windows (plan 52 §4): the encrypted keys; else plain files.
 		signing, nebula, err := credentialKeys(os.Getenv("CREDENTIALS_DIRECTORY"))
 		if err == nil && signing == nil {
 			signing, nebula, err = supervisorKeys()
+		}
+		if err == nil && signing == nil {
+			signing, nebula, err = dpapiKeys(opt.Dir, platformProtector)
 		}
 		switch {
 		case err != nil:

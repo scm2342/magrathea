@@ -29,7 +29,7 @@ const (
 	SealedSigning = "signing.key.enc"
 	SealedNebula  = "nebula.key.enc"
 	// ProtectionFile is the file of `-make-wrapping-keys` (in the data directory) with the seal of the credentials:
-	// tpm or host.
+	// tpm or host (dpapi: the agent on Windows writes it).
 	ProtectionFile = "key-protection"
 )
 
@@ -239,8 +239,8 @@ type KeyProtector interface {
 	KeyProtection() string
 }
 
-// keyProtection returns the protection of the keys for the posture report: tpm, host, keychain (macOS), keystore or
-// none.
+// keyProtection returns the protection of the keys for the posture report: tpm, host, keychain (macOS), dpapi
+// (Windows), keystore or none.
 func keyProtection(keys Keys, dataDir string) string {
 	if p, ok := keys.(KeyProtector); ok {
 		return p.KeyProtection()
@@ -253,7 +253,7 @@ func keyProtection(keys Keys, dataDir string) string {
 		return "host"
 	}
 	switch p := strings.TrimSpace(string(b)); p {
-	case "tpm", "keychain":
+	case "tpm", "keychain", "dpapi":
 		return p
 	}
 	return "host"

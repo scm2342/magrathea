@@ -49,3 +49,17 @@ func TestSealedKey(t *testing.T) {
 		t.Errorf("a plain key: %v", err)
 	}
 }
+
+// TestNebulaWrapDPAPIElsewhere: the path of a DPAPI blob outside Windows is an error, not a Nebula without its key.
+func TestNebulaWrapDPAPIElsewhere(t *testing.T) {
+	if filepath.Separator == '\\' {
+		t.Skip("Windows: TestNebulaWrapOfDPAPI")
+	}
+	p := filepath.Join(t.TempDir(), "nebula-key.dpapi")
+	_ = os.WriteFile(p, []byte("blob"), 0o600)
+	t.Setenv("CREDENTIALS_DIRECTORY", "")
+	t.Setenv(DPAPIKeyEnv, p)
+	if w, err := nebulaWrap(); err == nil {
+		t.Fatalf("nebulaWrap = %x", w)
+	}
+}
