@@ -185,7 +185,7 @@ func run(fs *flag.FlagSet, build, configPath string, configTest, setResolved, fo
 // runtimePath is a file of the gateway keeper in the runtime directory of the unit (RUNTIME_DIRECTORY of systemd,
 // group magrathea): the status for the agent (plan 54) and the markers of the forwarding (S-256); empty without one.
 func runtimePath(name string) string {
-	dir, _, _ := strings.Cut(os.Getenv("RUNTIME_DIRECTORY"), ":")
+	dir := runtimeDir(os.Getenv("RUNTIME_DIRECTORY"), listSeparator)
 	if dir == "" {
 		return ""
 	}
@@ -278,4 +278,13 @@ func sealedKey(c *config.C, wrap []byte, wrapErr error) error {
 	}
 	pki["key"] = string(key)
 	return nil
+}
+
+// listSeparator separates the folders of RUNTIME_DIRECTORY: ":" of systemd; ";" on Windows, where a path has ":".
+var listSeparator = filepath.ListSeparator
+
+// runtimeDir is the first folder of the list env.
+func runtimeDir(env string, sep rune) string {
+	dir, _, _ := strings.Cut(env, string(sep))
+	return dir
 }
