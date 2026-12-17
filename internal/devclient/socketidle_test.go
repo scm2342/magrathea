@@ -30,7 +30,7 @@ func TestSocketIdleConnections(t *testing.T) {
 	idleConnTimeout = 100 * time.Millisecond
 	t.Cleanup(func() { idleConnTimeout = old })
 	path := filepath.Join(t.TempDir(), "agent.sock")
-	l, err := net.Listen("unix", path)
+	l, err := listenAgent(path)
 	if err != nil {
 		t.Fatal(err)
 	}

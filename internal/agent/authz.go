@@ -11,9 +11,6 @@ import (
 	"fmt"
 	"net/http"
 	"os"
-	"os/user"
-	"slices"
-	"strconv"
 	"sync"
 	"time"
 
@@ -77,8 +74,9 @@ const InteractiveHeader = "Magrathea-Interactive"
 type callerKey struct{}
 
 type caller struct {
-	pid, uid uint32
-	start    uint64 // the start time of the process at the accept; 0: unknown
+	localUser
+	pid   uint32
+	start uint64 // the start time of the process at the accept; 0: unknown
 }
 
 // grantedKey is the action that the check of the call granted.
@@ -95,8 +93,11 @@ type authz struct {
 	procStart func(pid uint32) (uint64, uint32, error)
 	mu        sync.Mutex
 	cache     map[string]time.Time // pid:start:action -> the end of a "yes" without a password
-	busy      map[uint32]int       // the checks in progress of each user
+	busy      map[string]int       // the checks in progress of each user
 	now       func() time.Time
+	// joinedRule: the agent gives the user who joined the actions of joinedUserActions itself (Windows: no polkit and
+	// no groups; plan 52 §4).
+	joinedRule bool
 }
 
 const (
@@ -118,6 +119,7 @@ func (z *authz) clearCache() {
 // authorizeCalls wraps the handler of the socket: each call needs its action.
 func (a *Agent) authorizeCalls(h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		r = r.WithContext(a.callerContext(r.Context())) // Windows: the user of the pipe client (ADR-0088)
 		action, ok := callActions[r.URL.Path]
 		if !ok {
 			http.Error(w, "agent: an unknown call", http.StatusNotFound)
@@ -144,7 +146,7 @@ func (a *Agent) authorize(ctx context.Context, action string, interactive bool) 
 	if !ok {
 		return errors.New("agent: unknown caller")
 	}
-	if c.uid == 0 || int(c.uid) == a.ownUID {
+	if a.privileged(c.localUser) {
 		return nil
 	}
 	// P-08: the groups without D-Bus.
@@ -153,11 +155,18 @@ func (a *Agent) authorize(ctx context.Context, action string, interactive bool) 
 		group = a.opt.SettingsGroup
 	}
 	if action != actionSwitchOther && action != actionForgetOther && action != actionCredentialOther &&
-		action != actionGrantOther && inGroup(c.uid, group) {
+		action != actionGrantOther && inGroup(c.localUser, group) {
 		return nil
 	}
 	z := &a.authz
+	if z.joinedRule && joinedUserActions[action] && a.joinedBy(c.localUser) {
+		return nil
+	}
 	if z.pk == nil {
+		if z.joinedRule {
+			return fmt.Errorf("agent: %s needs an administrator (start the program with \"Run as administrator\")",
+				action)
+		}
 		return fmt.Errorf("agent: %s needs root or the group %s", action, cmpOr(group, "of the socket"))
 	}
 	// P-04: the process of the call is the process of the accept (not a new one with the same PID).
@@ -172,15 +181,15 @@ func (a *Agent) authorize(ctx context.Context, action string, interactive bool) 
 		z.mu.Unlock()
 		return nil
 	}
-	if z.busy[c.uid] >= polkitMaxPerUser {
+	if z.busy[c.id] >= polkitMaxPerUser {
 		z.mu.Unlock()
 		return errors.New("agent: too many checks of polkit at once for this user")
 	}
-	z.busy[c.uid]++
+	z.busy[c.id]++
 	z.mu.Unlock()
 	defer func() {
 		z.mu.Lock()
-		z.busy[c.uid]--
+		z.busy[c.id]--
 		z.mu.Unlock()
 	}()
 	wait := polkitWaitOf
@@ -206,23 +215,6 @@ func (a *Agent) authorize(ctx context.Context, action string, interactive bool) 
 		z.mu.Unlock()
 	}
 	return nil
-}
-
-// inGroup reports whether the user uid is a member of the group name.
-func inGroup(uid uint32, name string) bool {
-	if name == "" {
-		return false
-	}
-	grp, err := user.LookupGroup(name)
-	if err != nil {
-		return false
-	}
-	u, err := user.LookupId(strconv.FormatUint(uint64(uid), 10))
-	if err != nil {
-		return false
-	}
-	gids, err := u.GroupIds()
-	return err == nil && slices.Contains(gids, grp.Gid)
 }
 
 // probePolkit checks once that polkit answers and knows the actions of the agent (its policy file): a question for

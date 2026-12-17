@@ -28,13 +28,13 @@ type uidLimitListener struct {
 	total int                 // the limit of all UIDs but root
 	owner func(uint32) uint32 // the user of a UID (S-164: a subordinate UID counts as its user)
 	mu    sync.Mutex
-	open  map[uint32]int // by user
+	open  map[string]int // by user (connKey)
 	all   int
 }
 
 func newUIDLimitListener(l net.Listener, limit int) *uidLimitListener {
 	return &uidLimitListener{Listener: l, limit: limit, total: connLimitTotal, owner: systemSubUID.owner,
-		open: map[uint32]int{}}
+		open: map[string]int{}}
 }
 
 func (l *uidLimitListener) Accept() (net.Conn, error) {
@@ -43,23 +43,23 @@ func (l *uidLimitListener) Accept() (net.Conn, error) {
 		if err != nil {
 			return nil, err
 		}
-		_, peer, err := peerCred(c)
-		if err != nil || peer == 0 {
+		key, unlimited := connKey(c, l.owner)
+		if unlimited {
 			return c, nil
 		}
-		uid := l.owner(peer)
 		l.mu.Lock()
-		if l.open[uid] >= l.limit || l.all >= l.total {
+		// An empty key: the user is not known at the accept (Windows): only the total limit.
+		if (key != "" && l.open[key] >= l.limit) || l.all >= l.total {
 			l.mu.Unlock()
 			_ = c.Close()
 			continue
 		}
-		l.open[uid]++
+		l.open[key]++
 		l.all++
 		l.mu.Unlock()
 		return &countedConn{Conn: c, done: func() {
 			l.mu.Lock()
-			l.open[uid]--
+			l.open[key]--
 			l.all--
 			l.mu.Unlock()
 		}}, nil

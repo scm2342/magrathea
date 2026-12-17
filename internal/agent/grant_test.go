@@ -238,7 +238,7 @@ func TestGrantSessionRotation(t *testing.T) {
 // the socket group are not enough.
 func TestGrantRight(t *testing.T) {
 	a := switchAgent(t, &fakeSwitcher{})
-	a.ownUID = os.Getuid() + 1
+	a.own = unixUser(uint32(os.Getuid() + 1))
 	l := &localService{a}
 	ctx := stranger(4242, 100, 77)
 	set := func() error {

@@ -13,7 +13,6 @@ import (
 	"fmt"
 	"os"
 	"os/user"
-	"strconv"
 	"time"
 
 	"connectrpc.com/connect"
@@ -91,30 +90,25 @@ func (a *Agent) joinerRight(ctx context.Context, interactive bool, other string)
 // joiner is the rule of joinerRight without polkit: root, the user of the agent, the members of the socket group and
 // the user who joined the host.
 func (a *Agent) joiner(c caller) bool {
-	if c.uid == 0 || int(c.uid) == a.ownUID || inGroup(c.uid, a.opt.SocketGroup) {
-		return true
-	}
-	a.mu.RLock()
-	defer a.mu.RUnlock()
-	return a.state != nil && a.state.JoinedBy != "" && a.state.JoinedBy == strconv.FormatUint(uint64(c.uid), 10)
+	return a.privileged(c.localUser) || inGroup(c.localUser, a.opt.SocketGroup) || a.joinedBy(c.localUser)
 }
 
 // forUserRight checks a switch of root for the user with the login (S-132): only root may name a user, and the user
 // needs the rule of the joiner (the user who joined, the user of the agent, the socket group; no polkit).
 func (a *Agent) forUserRight(ctx context.Context, login string) error {
 	c, ok := ctx.Value(callerKey{}).(caller)
-	if !ok || c.uid != 0 {
-		return errors.New("agent: only root switches for another user")
+	if !ok || !c.admin {
+		return errors.New("agent: only root (an administrator) switches for another user")
 	}
 	u, err := user.Lookup(login)
 	if err != nil {
 		return fmt.Errorf("agent: the user %q: %w", login, err)
 	}
-	uid, err := strconv.ParseUint(u.Uid, 10, 32)
+	lu, err := lookupUser(u)
 	if err != nil {
 		return fmt.Errorf("agent: the user %q: %w", login, err)
 	}
-	if !a.joiner(caller{uid: uint32(uid)}) {
+	if !a.joiner(caller{localUser: lu}) {
 		return fmt.Errorf("agent: the user %s may not switch this device (it needs the password of an admin: "+
 			"magrathea connect or disconnect)", login)
 	}

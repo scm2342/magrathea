@@ -1,0 +1,86 @@
+// Package winpipe is the agent socket of Windows (ADR-0088, plan 52 step c): a named pipe. The agent reads the user of
+// each client from the token of ImpersonateNamedPipeClient; the clients check the owner of the pipe (no false agent of
+// another user). This file has the parts that do not need Windows (they are tested on each platform).
+package winpipe
+
+import (
+	"crypto/sha1" //nolint:gosec // the algorithm of the service SIDs of Windows, not a security choice of Magrathea
+	"crypto/sha256"
+	"encoding/binary"
+	"encoding/hex"
+	"fmt"
+	"strings"
+	"unicode/utf16"
+)
+
+// Prefix is the prefix of the name of a named pipe.
+const Prefix = `\\.\pipe\`
+
+// AgentService is the name of the Windows service of the agent (question 417): its virtual account
+// NT SERVICE\MagratheaAgent owns the pipe.
+const AgentService = "MagratheaAgent"
+
+// The well-known SIDs of the rules of ADR-0083.
+const (
+	SIDSystem         = "S-1-5-18"     // LocalSystem
+	SIDAdministrators = "S-1-5-32-544" // BUILTIN\Administrators
+)
+
+// Name is the pipe name for the socket path of the agent: a pipe name stays; another path (the Unix path of an option or
+// of a test) becomes a pipe name from its hash, the same in the agent and in the client.
+func Name(path string) string {
+	if strings.HasPrefix(path, Prefix) {
+		return path
+	}
+	h := sha256.Sum256([]byte(path))
+	return Prefix + "magrathea-" + hex.EncodeToString(h[:12])
+}
+
+// ServiceSID is the SID of the virtual account NT SERVICE\<name> of a service: S-1-5-80 and the SHA-1 of the name in
+// capital letters (UTF-16LE) as five numbers.
+func ServiceSID(name string) string {
+	u := utf16.Encode([]rune(strings.ToUpper(name)))
+	b := make([]byte, 2*len(u))
+	for i, c := range u {
+		binary.LittleEndian.PutUint16(b[2*i:], c)
+	}
+	sum := sha1.Sum(b) //nolint:gosec // see the import
+	var parts [5]string
+	for i := range parts {
+		parts[i] = fmt.Sprint(binary.LittleEndian.Uint32(sum[4*i:]))
+	}
+	return "S-1-5-80-" + strings.Join(parts[:], "-")
+}
+
+// TrustedOwner reports whether a pipe with the owner sid is the agent: its service account, LocalSystem, or the
+// Administrators (the owner of an object of an elevated administrator). A pipe of another user is a false agent.
+func TrustedOwner(sid string) bool {
+	return sid == ServiceSID(AgentService) || sid == SIDSystem || sid == SIDAdministrators
+}
+
+// SDDL is the security descriptor of the pipe: SYSTEM, the Administrators, the owner (the agent makes more instances of
+// the pipe), and the user who joined (read and write). joined must be a SID; empty: nobody else.
+func SDDL(joined string) (string, error) {
+	s := "D:P(A;;GA;;;SY)(A;;GA;;;BA)(A;;GA;;;OW)"
+	if joined == "" {
+		return s, nil
+	}
+	if !validSID(joined) {
+		return "", fmt.Errorf("winpipe: %q is not a SID", joined)
+	}
+	return s + "(A;;GRGW;;;" + joined + ")", nil
+}
+
+// validSID accepts only the form S-1-<numbers> (no other text in the SDDL).
+func validSID(s string) bool {
+	p := strings.Split(s, "-")
+	if len(p) < 3 || p[0] != "S" || p[1] != "1" {
+		return false
+	}
+	for _, x := range p[1:] {
+		if x == "" || strings.Trim(x, "0123456789") != "" {
+			return false
+		}
+	}
+	return true
+}

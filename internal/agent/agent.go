@@ -137,7 +137,7 @@ type Options struct {
 
 // Agent is an enrolled (or new) device.
 type Agent struct {
-	ownUID int // the user of the agent (magrathea up: the user); it can change the settings
+	own localUser // the user of the agent (magrathea up: the user); it can change the settings
 	// onboardOwner is the user of the socket of the current guided onboarding (S-52: the owner of an access request);
 	// nil: no socket.
 	onboardOwner atomic.Pointer[string]
@@ -244,9 +244,10 @@ func New(opt Options) *Agent {
 	ring := &logRing{}
 	a := &Agent{opt: opt, keys: opt.Keys, nebula: opt.Nebula, gens: generation.Store{Base: opt.Dir},
 		log: slog.New(newRingHandler(opt.Log.Handler(), ring)), stub: zone.NewStub(), dnsCh: make(chan struct{}, 1),
-		ownUID: os.Getuid(), logs: ring, debug: debugRun{known: map[string]bool{}}, keysErr: keysErr}
+		own: ownUser(), logs: ring, debug: debugRun{known: map[string]bool{}}, keysErr: keysErr}
 	a.switchCh = make(chan struct{}, 1)
-	a.authz = authz{procStart: polkit.ProcStartTime, cache: map[string]time.Time{}, busy: map[uint32]int{}, now: opt.Now}
+	a.authz = authz{procStart: polkit.ProcStartTime, cache: map[string]time.Time{}, busy: map[string]int{}, now: opt.Now,
+		joinedRule: joinedUserRule}
 	if opt.Polkit {
 		a.authz.pk = &polkit.Checker{}
 	}

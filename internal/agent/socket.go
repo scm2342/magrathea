@@ -6,12 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"net"
 	"net/http"
-	"os"
-	"os/user"
-	"slices"
-	"strconv"
 	"strings"
 	"time"
 
@@ -21,7 +16,6 @@ import (
 	"github.com/scm2342/magrathea/gen/magrathea/local/v1/localv1connect"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
-	"github.com/scm2342/magrathea/internal/polkit"
 	"github.com/scm2342/magrathea/internal/sign"
 	"google.golang.org/protobuf/proto"
 )
@@ -30,9 +24,9 @@ type peerKey struct{}
 
 type peerUIDKey struct{}
 
-// withPeer is the context of a call of the user name with the uid.
-func withPeer(ctx context.Context, name string, uid uint32) context.Context {
-	return context.WithValue(context.WithValue(ctx, peerKey{}, name), peerUIDKey{}, uid)
+// withPeer is the context of a call of the user name with the local user.
+func withPeer(ctx context.Context, name string, u localUser) context.Context {
+	return context.WithValue(context.WithValue(ctx, peerKey{}, name), peerUIDKey{}, u)
 }
 
 // settingsCaller checks the right to change the settings of this host (F26 of the security review): root, the user
@@ -41,21 +35,12 @@ func (a *Agent) settingsCaller(ctx context.Context) error {
 	if granted(ctx, actionSettings) {
 		return nil // the check of the call (authorizeCalls: the groups or polkit, ADR-0069)
 	}
-	uid, ok := ctx.Value(peerUIDKey{}).(uint32)
+	u, ok := ctx.Value(peerUIDKey{}).(localUser)
 	if !ok {
 		return connect.NewError(connect.CodePermissionDenied, errors.New("unknown caller"))
 	}
-	if uid == 0 || int(uid) == a.ownUID {
+	if a.privileged(u) || inGroup(u, a.opt.SettingsGroup) {
 		return nil
-	}
-	if g := a.opt.SettingsGroup; g != "" {
-		if grp, err := user.LookupGroup(g); err == nil {
-			if u, err := user.LookupId(strconv.FormatUint(uint64(uid), 10)); err == nil {
-				if gids, err := u.GroupIds(); err == nil && slices.Contains(gids, grp.Gid) {
-					return nil
-				}
-			}
-		}
 	}
 	return connect.NewError(connect.CodePermissionDenied, fmt.Errorf("the settings of this host need root (sudo) or "+
 		"the group %s", cmpOr(a.opt.SettingsGroup, "of the settings")))
@@ -75,74 +60,17 @@ func (a *Agent) ServeSocket(ctx context.Context, path, group string) error {
 	return a.serveHandler(ctx, path, group, h)
 }
 
-// serveHandler serves h on the socket at path (mode 0660, the group group) with the caller of each connection.
+// serveHandler serves h on the agent socket at path until ctx ends: a Unix socket (mode 0660, the group group; with
+// polkit 0666), or on Windows the named pipe of ADR-0088. Each call has its caller (authorizeCalls).
 func (a *Agent) serveHandler(ctx context.Context, path, group string, h http.Handler) error {
-	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
-		return err
-	}
-	l, err := net.Listen("unix", path)
+	l, err := a.listenSocket(ctx, path, group)
 	if err != nil {
 		return err
-	}
-	a.probePolkit(ctx)
-	// ADR-0069: with polkit, each local user can reach the socket, and the check of each call decides.
-	mode := os.FileMode(socketModeGroupOnly)
-	if a.authz.pk != nil {
-		mode = socketModeOpen
-	}
-	if err := os.Chmod(path, mode); err != nil {
-		l.Close()
-		return err
-	}
-	if group != "" {
-		g, err := user.LookupGroup(group)
-		if err != nil {
-			l.Close()
-			return err
-		}
-		gid, _ := strconv.Atoi(g.Gid)
-		// On macOS the socket has the group of its folder (the supervisor makes the folder with the group admin), and
-		// a process may only chown to its own groups (plan 51).
-		if groupIs(path, gid) {
-			gid = -1
-		}
-		if err := os.Chown(path, -1, gid); err != nil {
-			l.Close()
-			return fmt.Errorf("agent: socket group %s: %w", group, err)
-		}
-	}
-	if pc, ok := a.authz.pk.(*polkit.Checker); ok {
-		// P-15: the kept answers end when the authorizations of polkit change.
-		if ch, err := pc.Changed(ctx); err == nil {
-			go func() {
-				for range ch {
-					a.authz.clearCache()
-				}
-			}()
-		} else {
-			a.log.Warn("polkit: no signal Changed; the kept answers end after their time", "error", err)
-		}
 	}
 	srv := &http.Server{
 		Handler:           a.authorizeCalls(h),
 		ReadHeaderTimeout: 10 * time.Second,
-		ConnContext: func(ctx context.Context, c net.Conn) context.Context {
-			name := ""
-			pid, uid, err := peerCred(c)
-			if err != nil {
-				return context.WithValue(ctx, peerKey{}, name)
-			}
-			name = "uid:" + strconv.FormatUint(uint64(uid), 10)
-			if u, err := user.LookupId(strconv.FormatUint(uint64(uid), 10)); err == nil {
-				name = u.Username
-			}
-			// P-04: the process of the connection, once at the accept (its start time: 0 when /proc hides it).
-			start, puid, err := a.authz.procStart(pid)
-			if err != nil || puid != uid {
-				start = 0
-			}
-			return context.WithValue(withPeer(ctx, name, uid), callerKey{}, caller{pid: pid, uid: uid, start: start})
-		},
+		ConnContext:       a.connContext,
 	}
 	go func() {
 		<-ctx.Done()
@@ -154,10 +82,7 @@ func (a *Agent) serveHandler(ctx context.Context, path, group string, h http.Han
 		}
 	}()
 	a.log.Info("agent socket", "path", path, "group", group)
-	if err := srv.Serve(newUIDLimitListener(l, connLimitPerUID)); err != nil && !errors.Is(err, http.ErrServerClosed) { // S-80
-		return err
-	}
-	return nil
+	return a.serveOn(ctx, srv, l, path)
 }
 
 type localService struct{ a *Agent }

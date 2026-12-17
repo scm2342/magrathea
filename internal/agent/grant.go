@@ -13,7 +13,6 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strconv"
 
 	"connectrpc.com/connect"
 	"google.golang.org/protobuf/proto"
@@ -438,13 +437,7 @@ func (a *Agent) grantRight(ctx context.Context, interactive bool) error {
 	if !ok {
 		return errors.New("agent: unknown caller")
 	}
-	if c.uid == 0 || int(c.uid) == a.ownUID {
-		return nil
-	}
-	a.mu.RLock()
-	joined := a.state != nil && a.state.JoinedBy != "" && a.state.JoinedBy == strconv.FormatUint(uint64(c.uid), 10)
-	a.mu.RUnlock()
-	if joined {
+	if a.privileged(c.localUser) || a.joinedBy(c.localUser) {
 		return nil
 	}
 	return a.authorize(ctx, actionGrantOther, interactive)

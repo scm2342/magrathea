@@ -3,7 +3,6 @@ package admin
 import (
 	"context"
 	"errors"
-	"net"
 	"net/http"
 	"path/filepath"
 	"strings"
@@ -28,7 +27,7 @@ func (oldAgent) GetIdentity(context.Context, *connect.Request[localv1.GetIdentit
 // gets a clear message, not "unimplemented: 404 Not Found".
 func TestOlderAgent(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "agent.sock")
-	ln, err := net.Listen("unix", path)
+	ln, err := listenAgent(path)
 	if err != nil {
 		t.Fatal(err)
 	}

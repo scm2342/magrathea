@@ -18,8 +18,7 @@ import (
 // socketClient is a client of the agent socket at path.
 func socketClient(path string) localv1connect.LocalAgentServiceClient {
 	hc := &http.Client{Transport: &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-		var d net.Dialer
-		return d.DialContext(ctx, "unix", path)
+		return dialSocket(ctx, path)
 	}}}
 	return localv1connect.NewLocalAgentServiceClient(hc, "http://agent")
 }

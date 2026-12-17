@@ -54,12 +54,12 @@ func TestCloseTunnelRight(t *testing.T) {
 	a := New(Options{Dir: t.TempDir(), SettingsGroup: "magrathea-settings-none"})
 	l := &localService{a}
 	uid := os.Getuid()
-	a.ownUID = uid + 1
-	ctx := withPeer(context.Background(), "someone", uint32(uid))
+	a.own = unixUser(uint32(uid + 1))
+	ctx := withPeer(context.Background(), "someone", unixUser(uint32(uid)))
 	if _, err := l.CloseTunnel(ctx, connect.NewRequest(&localv1.CloseTunnelRequest{Peer: "laptop"})); connect.CodeOf(err) != connect.CodePermissionDenied {
 		t.Errorf("a user without the right of the settings: %v", err)
 	}
-	root := withPeer(context.Background(), "root", 0)
+	root := withPeer(context.Background(), "root", unixUser(0))
 	if _, err := l.CloseTunnel(root, connect.NewRequest(&localv1.CloseTunnelRequest{Peer: "laptop", All: true})); connect.CodeOf(err) != connect.CodeInvalidArgument {
 		t.Errorf("a peer and all: %v", err)
 	}

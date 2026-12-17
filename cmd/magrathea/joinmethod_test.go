@@ -5,7 +5,6 @@ package main
 import (
 	"bytes"
 	"context"
-	"net"
 	"net/http"
 	"path/filepath"
 	"strings"
@@ -43,7 +42,7 @@ func (f *notJoinedAgent) WatchOnboard(context.Context, *connect.Request[localv1.
 // agent, and -agent-only refused them.
 func TestJoinMethodThroughAgent(t *testing.T) {
 	sock := filepath.Join(t.TempDir(), "agent.sock")
-	l, err := net.Listen("unix", sock)
+	l, err := listenAgent(sock)
 	if err != nil {
 		t.Fatal(err)
 	}

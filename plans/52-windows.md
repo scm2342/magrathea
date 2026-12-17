@@ -8,6 +8,9 @@ apply (ADR-0082, ADR-0083). Magrathea has no cgo (ADR-0004): all code for Window
 The test environment (§5) comes first: the owner has no Windows machine. A Nix derivation installs Windows 11 into a
 disk image once, and the tests start VMs from that image (ADR-0082).
 
+Status: release 0.49; steps a to c done (2026-12-17); step d is next; the security round (step l) is before the
+release (the owner, 2026-12-17).
+
 ## 1. Today
 
 - `GOOS=windows go build ./cmd/magrathea` fails only in `internal/agent/processswitch.go` (`syscall.Kill`).
@@ -181,6 +184,7 @@ network, as an administrator), C (the desktop session, guided, by the owner).
 | i | The tray (`Shell_NotifyIcon`), the notifications, the autostart |
 | j | The release: the zips, the Scoop manifest, `release sign` refuses a release without them |
 | k | The documentation (marked "not tested" until level C); levels B and C |
+| l | The security round of release 0.49 (the skill `security-round`, plan 30): the whole tree, with extra attention on the code of Windows (the named pipe and its DACL, the impersonation, the services and their accounts, the ACLs, DPAPI); then the full `check` and the status commit |
 
 ## 7. Related
 

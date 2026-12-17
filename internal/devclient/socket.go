@@ -1,40 +1,29 @@
 package devclient
 
-import "github.com/scm2342/magrathea/internal/apiclient"
+import (
+	"os"
+	"sync"
+	"time"
 
-import "github.com/scm2342/magrathea/internal/agent"
+	"github.com/scm2342/magrathea/gen/magrathea/api/v1/apiv1connect"
+	"github.com/scm2342/magrathea/internal/agent"
+	"github.com/scm2342/magrathea/internal/apiclient"
+	"golang.org/x/term"
 
-import "github.com/scm2342/magrathea/gen/magrathea/api/v1/apiv1connect"
+	"context"
+	"errors"
+	"fmt"
+	"net"
+	"net/http"
 
-import "golang.org/x/term"
+	"connectrpc.com/connect"
+	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"github.com/scm2342/magrathea/internal/sign"
+	"google.golang.org/protobuf/proto"
 
-import "os"
-
-import "time"
-
-import "sync"
-
-import "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
-
-import "google.golang.org/protobuf/proto"
-
-import "github.com/scm2342/magrathea/internal/sign"
-
-import "net"
-
-import "fmt"
-
-import "context"
-
-import "net/http"
-
-import "connectrpc.com/connect"
-
-import "errors"
-
-import "github.com/scm2342/magrathea/gen/magrathea/local/v1"
-
-import "github.com/scm2342/magrathea/gen/magrathea/local/v1/localv1connect"
+	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
+	"github.com/scm2342/magrathea/gen/magrathea/local/v1/localv1connect"
+)
 
 // Socket is the agent socket (plans/13): the agent signs for the frontend and puts its operating-system user into
 // the signatures.
@@ -105,7 +94,7 @@ var idleConnTimeout = 5 * time.Second
 // session lets polkit ask the user for a password (the header of the agent).
 func socketClient(path string) *http.Client {
 	var rt http.RoundTripper = &http.Transport{DialContext: func(ctx context.Context, _, _ string) (net.Conn, error) {
-		return (&net.Dialer{}).DialContext(ctx, "unix", path)
+		return dialAgent(ctx, path)
 	}, IdleConnTimeout: idleConnTimeout}
 	if interactiveSession() {
 		rt = interactiveTransport{rt}

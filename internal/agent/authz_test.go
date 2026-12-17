@@ -57,14 +57,14 @@ func TestCallActionsCoverService(t *testing.T) {
 
 // stranger is the context of a call of another user (uid) of the process pid with its start time.
 func stranger(uid, pid uint32, start uint64) context.Context {
-	return context.WithValue(withPeer(context.Background(), "bob", uid), callerKey{}, caller{pid: pid, uid: uid, start: start})
+	return context.WithValue(withPeer(context.Background(), "bob", unixUser(uid)), callerKey{}, caller{localUser: unixUser(uid), pid: pid, start: start})
 }
 
 func testAuthz(t *testing.T, pk polkitChecker) *Agent {
 	t.Helper()
 	dir := t.TempDir()
 	a := New(Options{Dir: dir, NebulaSocket: filepath.Join(dir, "neb.sock"), Log: quiet})
-	a.ownUID = os.Getuid() + 1 // the agent runs as another user
+	a.own = unixUser(uint32(os.Getuid() + 1)) // the agent runs as another user
 	a.authz.pk = pk
 	a.authz.procStart = func(pid uint32) (uint64, uint32, error) { return 77, 4242, nil }
 	return a
@@ -92,11 +92,11 @@ func TestAuthorize(t *testing.T) {
 	if err := a.authorize(stranger(4242, 100, 76), actionUse, false); err == nil {
 		t.Error("another process with the same PID: granted")
 	}
-	a.authz.busy[4242] = polkitMaxPerUser
+	a.authz.busy["4242"] = polkitMaxPerUser
 	if err := a.authorize(ctx, actionUse, false); err == nil {
 		t.Error("more than 4 checks at once: granted")
 	}
-	a.authz.busy[4242] = 0
+	a.authz.busy["4242"] = 0
 	for _, res := range []polkit.Result{{}, {Challenge: true}} {
 		a.authz.clearCache()
 		pk.res = res
@@ -117,7 +117,7 @@ func TestAuthorize(t *testing.T) {
 // TestAuthorizeGroups (P-08): root, the user of the agent and the members of the groups without polkit; the
 // members of the socket group do not get the settings; nobody gets an action "-other" by a group.
 func TestAuthorizeGroups(t *testing.T) {
-	windowsLater(t, "c", "the user of a socket peer is a SID")
+	unixOnly(t)
 	a := testAuthz(t, nil)
 	me, err := user.Current()
 	if err != nil {
@@ -189,6 +189,7 @@ func TestInteractiveHeaderName(t *testing.T) {
 // the reason, so that the frontend shows it ("needs root or the group magrathea-settings"), not only "403 Forbidden".
 func TestAuthorizeCallsMessage(t *testing.T) {
 	a := testAuthz(t, nil)
+	a.authz.joinedRule = false // the text of the groups (Windows: TestJoinedUserRule)
 	a.opt.SettingsGroup = "magrathea-settings"
 	h := a.authorizeCalls(http.HandlerFunc(func(http.ResponseWriter, *http.Request) {}))
 	r := httptest.NewRequestWithContext(stranger(4242, 100, 77), http.MethodPost,

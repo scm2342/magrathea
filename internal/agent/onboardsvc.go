@@ -15,7 +15,6 @@ import (
 	"net/http"
 	"os"
 	"runtime"
-	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -40,9 +39,9 @@ const watchWait = 30 * time.Second
 // onboardRun is one guided onboarding of the socket: the session of the engine (internal/onboard) and the user who
 // started it.
 type onboardRun struct {
-	id  string
-	uid uint32
-	s   *onboard.Session
+	id   string
+	user string // the id of the local user (localUser)
+	s    *onboard.Session
 }
 
 // notJoined is the state of the mode "not joined".
@@ -163,7 +162,7 @@ func (s *notJoinedService) StartOnboard(ctx context.Context, req *connect.Reques
 	if _, err := peer(ctx); err != nil {
 		return nil, err
 	}
-	uid, _ := ctx.Value(peerUIDKey{}).(uint32)
+	u, _ := ctx.Value(peerUIDKey{}).(localUser)
 	nj := s.nj
 	if _, err := os.Stat(nj.a.path("agent.json")); err == nil {
 		return nil, errJoined
@@ -176,7 +175,7 @@ func (s *notJoinedService) StartOnboard(ctx context.Context, req *connect.Reques
 		if !r.s.Abandoned() {
 			return nil, connect.NewError(connect.CodeAlreadyExists, errors.New("a join of this device is in progress"))
 		}
-		nj.a.log.Info("guided onboarding: an abandoned session ends", "same_user", r.uid == uid)
+		nj.a.log.Info("guided onboarding: an abandoned session ends", "same_user", r.user == u.id)
 		r.s.Cancel()
 		select {
 		case <-r.s.Ended():
@@ -210,10 +209,10 @@ func (s *notJoinedService) StartOnboard(ctx context.Context, req *connect.Reques
 	if len(o.Fingerprint) == 0 {
 		o.Fingerprint = nil
 	}
-	owner := strconv.FormatUint(uint64(uid), 10)
+	owner := u.id
 	nj.a.onboardOwner.Store(&owner) // S-52: the access request of this session belongs to this user
 	nj.a.log.Info("guided onboarding started", "caller", ctx.Value(peerKey{}))
-	r := &onboardRun{id: hex.EncodeToString(b[:]), uid: uid}
+	r := &onboardRun{id: hex.EncodeToString(b[:]), user: u.id}
 	r.s = onboard.Start(nj.a.OnboardEnv(runtime.GOOS, nil, nil), o, func(res onboard.Result, err error) {
 		if err != nil {
 			nj.a.log.Info("guided onboarding ended", "error", err)
@@ -231,14 +230,14 @@ func (s *notJoinedService) session(ctx context.Context, id string) (*onboardRun,
 	if _, err := peer(ctx); err != nil {
 		return nil, err
 	}
-	uid, _ := ctx.Value(peerUIDKey{}).(uint32)
+	u, _ := ctx.Value(peerUIDKey{}).(localUser)
 	s.nj.mu.Lock()
 	r := s.nj.run
 	s.nj.mu.Unlock()
 	if r == nil || r.id != id {
 		return nil, connect.NewError(connect.CodeNotFound, errors.New("no such join"))
 	}
-	if r.uid != uid {
+	if r.user != u.id {
 		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("another user started this join"))
 	}
 	return r, nil

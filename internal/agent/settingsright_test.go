@@ -15,12 +15,12 @@ import (
 // the settings of the host (overrides, the advanced mode, the exit node) need root, the user of the agent, or the
 // settings group.
 func TestSettingsNeedTheirRight(t *testing.T) {
-	windowsLater(t, "c", "the user of a socket peer is a SID")
+	unixOnly(t)
 	a := New(Options{Dir: t.TempDir(), SettingsGroup: "magrathea-settings-none"})
 	l := &localService{a}
 	uid := os.Getuid()
-	a.ownUID = uid + 1 // the agent runs as another user (magrathea)
-	ctx := withPeer(context.Background(), "someone", uint32(uid))
+	a.own = unixUser(uint32(uid + 1)) // the agent runs as another user (magrathea)
+	ctx := withPeer(context.Background(), "someone", unixUser(uint32(uid)))
 	if _, err := l.SetOverride(ctx, connect.NewRequest(&localv1.SetOverrideRequest{Key: "dns.mode", Value: "off"})); connect.CodeOf(err) != connect.CodePermissionDenied {
 		t.Errorf("SetOverride by a member of the socket group: %v", err)
 	}
@@ -36,17 +36,17 @@ func TestSettingsNeedTheirRight(t *testing.T) {
 		edit func()
 	}{
 		{"root", 0, func() {}},
-		{"the user of the agent", uint32(uid), func() { a.ownUID = uid }},
+		{"the user of the agent", uint32(uid), func() { a.own = unixUser(uint32(uid)) }},
 	} {
 		ok.edit()
-		if err := a.settingsCaller(withPeer(context.Background(), ok.name, ok.uid)); err != nil {
+		if err := a.settingsCaller(withPeer(context.Background(), ok.name, unixUser(ok.uid))); err != nil {
 			t.Errorf("%s: %v", ok.name, err)
 		}
 	}
-	a.ownUID = uid + 1
+	a.own = unixUser(uint32(uid + 1))
 	if g, err := user.LookupGroupId(strconv.Itoa(os.Getgid())); err == nil {
 		a.opt.SettingsGroup = g.Name
-		if err := a.settingsCaller(withPeer(context.Background(), "member", uint32(uid))); err != nil {
+		if err := a.settingsCaller(withPeer(context.Background(), "member", unixUser(uint32(uid)))); err != nil {
 			t.Errorf("a member of the settings group %s: %v", g.Name, err)
 		}
 	} else {
