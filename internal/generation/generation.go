@@ -23,6 +23,8 @@ import (
 	"strings"
 
 	"go.yaml.in/yaml/v3"
+
+	"github.com/scm2342/magrathea/internal/privfile"
 )
 
 // Store is the generation directory of one Nebula instance.
@@ -206,6 +208,13 @@ func WriteFileAtomic(path string, content []byte, mode os.FileMode) error {
 	if err := f.Chmod(mode); err != nil {
 		f.Close()
 		return err
+	}
+	// S-386: a private mode is no protection on Windows; there the file gets a protected DACL before its content.
+	if mode&0o077 == 0 {
+		if err := privfile.Restrict(tmp); err != nil {
+			f.Close()
+			return err
+		}
 	}
 	if _, err := f.Write(content); err != nil {
 		f.Close()

@@ -27,6 +27,7 @@ import (
 	"github.com/scm2342/magrathea/internal/hookevent"
 	"github.com/scm2342/magrathea/internal/ids"
 	"github.com/scm2342/magrathea/internal/joindesc"
+	"github.com/scm2342/magrathea/internal/privfile"
 	"github.com/scm2342/magrathea/internal/rootsign"
 	"github.com/scm2342/magrathea/internal/settings"
 	"github.com/scm2342/magrathea/internal/sign"
@@ -1351,6 +1352,10 @@ func adminBackup(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdI
 			}
 			f, err := os.OpenFile(*out, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 			if err != nil {
+				return err
+			}
+			if err := privfile.Restrict(*out); err != nil { // S-386: the mode is no protection on Windows
+				f.Close()
 				return err
 			}
 			if _, err := f.Write(r.GetBackup()); err != nil {

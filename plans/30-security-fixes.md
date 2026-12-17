@@ -2679,10 +2679,13 @@ of Windows (E-08).
   the manifest give the path of the binary of Scoop. Tests: cmd. Done: `install` from the installed binary prints a
   note with the command for the binary of Scoop; `doc/installation.md` and the notes of the manifest use
   `scoop prefix magrathea`. Tests: `TestSelfInstallNote`; the check `release-tool-rules`.
-- [ ] S-386 (medium, P-C, A7a): the mode 0600 is no protection on Windows: the link file of the web GUI, the join files
+- [x] S-386 (medium, P-C, A7a): the mode 0600 is no protection on Windows: the link file of the web GUI, the join files
   of the TUI and of `admin`, the key of an unmanaged client and the files of `WriteFileAtomic` get only the rights of
   their folder. Fix: on Windows these files (and the folder of the link file) get a protected DACL: the user, SYSTEM and
-  the Administrators. Tests: level A (the DACL of a file); `doc/frontends.md`.
+  the Administrators. Tests: level A (the DACL of a file); `doc/frontends.md`. Done: `privfile.Restrict` (a protected
+  DACL through `SetNamedSecurityInfo`; nothing on other systems) for `WriteFileAtomic` with a mode without group and
+  other bits, the folder of the link file, the join files of the TUI and the file of `admin backup`;
+  `doc/frontends.md`, `doc/installation.md`. Tests: `TestRestrictDACL` (level A), privfile, generation, tui, cmd.
 - [ ] S-387 (medium, P-OPS, A3, A7a): level C joins the real network of the owner from a VM with the public passwords of
   the test image, the password logon of sshd, and port 22 on each interface (the WFP bypass of Nebula also opens the
   overlay). A failure after the join skips "Forget network". Fix: before the join, level C sets `PasswordAuthentication

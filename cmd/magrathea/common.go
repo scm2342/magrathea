@@ -6,6 +6,7 @@ import (
 	"crypto/rand"
 	"fmt"
 	"github.com/scm2342/magrathea/internal/onboard"
+	"github.com/scm2342/magrathea/internal/privfile"
 	"github.com/scm2342/magrathea/internal/syscmd"
 	"github.com/scm2342/magrathea/internal/textsafe"
 	"html"
@@ -126,6 +127,10 @@ func linkFile(u string) (string, error) {
 		return "", err
 	}
 	if err := os.Chmod(dir, 0o700); err != nil {
+		return "", err
+	}
+	if err := privfile.Restrict(dir); err != nil { // S-386: the mode is no protection on Windows
+		_ = os.RemoveAll(dir)
 		return "", err
 	}
 	e := html.EscapeString(u)

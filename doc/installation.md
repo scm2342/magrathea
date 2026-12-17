@@ -406,6 +406,9 @@ magrathea join <join file | MGJ1 text | join link>          # in a new shell, al
 - **No exit node and no kill switch on Windows.** The device uses no exit node; `magrathea exit` and
   `magrathea status` tell why ([Routing](admin/routing.md#exit-nodes)). Magrathea does not change the Windows
   Firewall. There are no local hooks.
+- The files with secrets that the frontends write with the mode 0600 (join files, the backup of `admin backup`, the
+  key of an unmanaged client, the link file of the web GUI) get a DACL on Windows instead: only your user, SYSTEM and
+  the Administrators.
 - The tray: `magrathea tray` in your session; `magrathea tray -install-autostart` starts it at each login
   ([Frontends](frontends.md#the-tray)). Join first in a terminal as administrator: before the join, the tray only
   says that this user may not use Magrathea.

@@ -399,7 +399,8 @@ root key, `root set` and `monitor serve`.
   The browser changes it into a cookie for this browser session.
 - The pages are below a random path (`/s/<random>/`), and the cookie is only for this path. Other web servers on
   `localhost` do not get it.
-- The browser gets the link from a file of mode 0600, not from the arguments of a process.
+- The browser gets the link from a file of mode 0600, not from the arguments of a process. On Windows the file and its
+  folder get a DACL instead of the mode: only your user, SYSTEM and the Administrators.
 - When the link is used a second time, the GUI ends all its sessions and stops: another program possibly used the
   link first. Start the GUI again.
 - The GUI refuses requests for other host names and form posts from other pages. It does not permit frames or

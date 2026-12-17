@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/scm2342/magrathea/internal/privfile"
 	"github.com/scm2342/magrathea/internal/qrtext"
 
 	tea "charm.land/bubbletea/v2"
@@ -100,7 +101,10 @@ func (m *model) writeJoinFile() {
 	// S-326: a new file (O_EXCL): a link with this name does not send the token to another file.
 	f, err := os.OpenFile(name, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
 	if err == nil {
-		_, err = f.WriteString(a.text + "\n")
+		err = privfile.Restrict(name) // S-386: the mode is no protection on Windows
+		if err == nil {
+			_, err = f.WriteString(a.text + "\n")
+		}
 		if cerr := f.Close(); err == nil {
 			err = cerr
 		}
