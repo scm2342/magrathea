@@ -13,3 +13,6 @@ const (
 // route socket are a separate design. The device says it; the review of the admin warns.
 var exitUnsupported = "macOS: this release of Magrathea has no exit node and no kill switch on macOS; the internet " +
 	"traffic does not go through the exit node"
+
+// routingDev is the device name of routing.json (empty on macOS: tun-dev is empty).
+func routingDev(dev string) string { return dev }

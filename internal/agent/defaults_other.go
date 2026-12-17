@@ -1,4 +1,4 @@
-//go:build !darwin && !openbsd && !freebsd
+//go:build !darwin && !openbsd && !freebsd && !windows
 
 package agent
 
@@ -10,3 +10,6 @@ const (
 
 // exitUnsupported is the reason why this platform uses no exit node (empty: it can).
 var exitUnsupported = ""
+
+// routingDev is the device name of routing.json: the keeper of Linux sets nftables and the full tunnel on it.
+func routingDev(dev string) string { return dev }

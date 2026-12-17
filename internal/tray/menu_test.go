@@ -1,7 +1,6 @@
 package tray
 
 import (
-	"runtime"
 	"slices"
 	"testing"
 	"time"
@@ -198,8 +197,8 @@ func TestFirstMenuBeforeRegister(t *testing.T) {
 // "Exit node" is always in the menu, so the structure of the menu does not change when the offer arrives later; a host
 // that read the menu once reads the entries again when the submenu opens (AboutToShow).
 func TestExitItemStable(t *testing.T) {
-	if runtime.GOOS == "darwin" {
-		t.Skip("macOS has no exit node")
+	if noExitNode {
+		t.Skip("macOS and Windows have no exit node")
 	}
 	empty := Menu(View{Title: "Connected"}, false)
 	exit, ok := empty.Find(30)
@@ -276,8 +275,8 @@ func TestExitRequired(t *testing.T) {
 // TestMenuOrder (U11, question 428): the items in groups with a separator between them: the state and the items that
 // need attention; the connection; Magrathea; "Forget network…" apart; "Quit the tray".
 func TestMenuOrder(t *testing.T) {
-	if runtime.GOOS == "darwin" {
-		t.Skip("macOS has no exit node")
+	if noExitNode {
+		t.Skip("macOS and Windows have no exit node")
 	}
 	m := Menu(View{Title: "Connected", SwitchPermitted: true,
 		Attention: []Condition{{"renewal", "Log in on this device", "account", true}}}, true)

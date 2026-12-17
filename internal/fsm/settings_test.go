@@ -112,8 +112,9 @@ func TestMacOSWarnings(t *testing.T) {
 	}
 }
 
-// TestBSDWarnings (plan 57 step h): OpenBSD and FreeBSD have no exit node and no kill switch (as macOS), and the DNS
-// mode full covers only the zone (a forward zone of unbound): the review names the device and its system.
+// TestBSDWarnings (plan 57 step h, plan 52 step h): OpenBSD, FreeBSD and Windows have no exit node and no kill switch
+// (as macOS), and the DNS mode full covers only the zone (a forward zone of unbound, an NRPT rule): the review names
+// the device and its system.
 func TestBSDWarnings(t *testing.T) {
 	n := newAdminNet(t)
 	ctx := context.Background()
@@ -131,7 +132,8 @@ func TestBSDWarnings(t *testing.T) {
 		}
 		return strings.Join(rv.Warnings, "\n")
 	}
-	for i, c := range []struct{ platform, label string }{{"openbsd/amd64", "OpenBSD"}, {"freebsd/arm64", "FreeBSD"}} {
+	for i, c := range []struct{ platform, label string }{{"openbsd/amd64", "OpenBSD"}, {"freebsd/arm64", "FreeBSD"},
+		{"windows/amd64", "Windows"}} { // plan 52 step h: Windows as the BSDs (question 419)
 		b, _ := proto.Marshal(&apiv1.Posture{Platform: c.platform})
 		mustApply(t, n.apply(n.postures(n.f.node, &raftv1.DevicePosture{DeviceId: n.owner.device,
 			ReportedMs: int64(100 + i), Posture: b})))

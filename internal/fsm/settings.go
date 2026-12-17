@@ -146,8 +146,8 @@ func (c *changeSet) settingWarnings(ctx context.Context, ops []*raftv1.Operation
 				conflicts = append(conflicts, x+" (device "+h.Device+")")
 			}
 		}
-		// Plan 51, question 405, and plan 57 step h: macOS, OpenBSD and FreeBSD have no exit node and no kill switch, and
-		// the DNS mode full covers only the zone.
+		// Plan 51, question 405, plan 57 step h and plan 52 step h: macOS, OpenBSD, FreeBSD and Windows have no exit
+		// node and no kill switch, and the DNS mode full covers only the zone.
 		if sys := noExit[h.ID]; sys != "" {
 			if m := settings.String(eff["exit.mode"].Value); m != "" && m != "off" {
 				mac = append(mac, fmt.Sprintf("device %s (%s): exit.mode %s does not apply: %s has no exit node and "+
@@ -200,7 +200,7 @@ func (c *changeSet) settingWarnings(ctx context.Context, ops []*raftv1.Operation
 
 // noExitSystems are the systems of the devices without an exit node and a kill switch (the prefix of
 // Posture.platform, "<GOOS>/<arch>"), with their names in the warnings.
-var noExitSystems = map[string]string{"darwin": "macOS", "openbsd": "OpenBSD", "freebsd": "FreeBSD"}
+var noExitSystems = map[string]string{"darwin": "macOS", "openbsd": "OpenBSD", "freebsd": "FreeBSD", "windows": "Windows"}
 
 // noExitDevices returns the devices whose last posture report names a system of noExitSystems, with the name of the
 // system. The report comes from the device: only for the warnings of the review (ADR-0014).

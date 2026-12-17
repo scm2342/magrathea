@@ -16,3 +16,6 @@ const (
 var exitUnsupported = map[string]string{"openbsd": "OpenBSD", "freebsd": "FreeBSD"}[runtime.GOOS] +
 	": this release of Magrathea has no exit node and no kill switch on this system; the internet traffic does not " +
 	"go through the exit node"
+
+// routingDev is the device name of routing.json (empty on OpenBSD and FreeBSD: tun-dev is empty).
+func routingDev(dev string) string { return dev }

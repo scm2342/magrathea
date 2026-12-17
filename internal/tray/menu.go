@@ -65,8 +65,8 @@ func Menu(v View, admin bool) MenuItem {
 	default:
 		add(MenuItem{ID: 24, Label: "Disconnect (the network does not permit it)", Enabled: false})
 	}
-	// On Linux the item is always there (the owner, 2026-12-09). macOS has no exit node.
-	if len(v.ExitNodes) == 0 && runtime.GOOS != "darwin" {
+	// On Linux the item is always there (the owner, 2026-12-09). macOS and Windows have no exit node.
+	if len(v.ExitNodes) == 0 && !noExitNode {
 		add(MenuItem{ID: 30, Label: "Exit node", Enabled: true, Children: []MenuItem{
 			{ID: 300, Label: "No exit node is offered", Enabled: false}}})
 	}
@@ -170,3 +170,6 @@ func argb(img image.Image) Pixmap {
 	}
 	return p
 }
+
+// noExitNode: the systems without an exit node in this release (plan 51 and plan 52, questions 405 and 419).
+var noExitNode = runtime.GOOS == "darwin" || runtime.GOOS == "windows"

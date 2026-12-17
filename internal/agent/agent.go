@@ -628,7 +628,7 @@ func applyExitDNS(f *zone.File, inUse bool, exitDNS string, servers []string) {
 // interface, and the overlay networks of the host certificate (the sources of the NAT).
 func (a *Agent) routingFile(b *apiv1.ConfigBundle, host []byte) *gateway.File {
 	b = a.grantView(b) // plan 47 §6.2: only the roles of the own copy of the carrier grant
-	f := &gateway.File{Dev: a.opt.TunDev, Exit: b.GetExitNode()}
+	f := &gateway.File{Dev: routingDev(a.opt.TunDev), Exit: b.GetExitNode()}
 	if c, _, err := cert.UnmarshalCertificateFromPEM(host); err == nil {
 		for _, n := range c.Networks() {
 			f.Overlay = append(f.Overlay, n.Masked().String())
