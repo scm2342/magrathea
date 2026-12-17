@@ -61,11 +61,11 @@ func TestRotateCA(t *testing.T) {
 func TestRotateCAVoters(t *testing.T) {
 	first := ownerNode(t, nil)
 	alice := first.c
-	ctx := context.Background()
 	setupLogin(t, alice, "alice")
 	_, _ = startNodeWith(t, first, "n2", "voter", nil, func(o *servernode.RunOptions) {
 		o.CARotateBefore = 3 * 365 * 24 * time.Hour
 	})
+	ctx := context.Background()
 	deadline := time.Now().Add(90 * time.Second)
 	for time.Now().Before(deadline) {
 		nodes, err := alice.Nodes(ctx)
