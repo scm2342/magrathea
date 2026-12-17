@@ -588,6 +588,7 @@
                 pkgs.diffutils
                 pkgs.findutils
                 pkgs.skopeo
+                pkgs.jq
               ];
               text = builtins.readFile ./release-tool.sh;
             };
@@ -658,6 +659,23 @@
               s=$(sha256sum ${config.packages.release}/$f | cut -d' ' -f1)
               grep -q "sha256 \"$s\"" magrathea.rb || { echo "no sha256 of $f"; exit 1; }
             done
+            # Plan 52 step j: the Scoop manifest names both zips of Windows with their SHA-256.
+            ${tool}/bin/release scoop ${config.packages.release} https://example.org/v1 > scoop.json
+            for a in amd64 arm64; do
+              f=$(cd ${config.packages.release} && ls magrathea-[0-9]*-windows-$a.zip)
+              k=$a
+              [ "$a" = amd64 ] && k=64bit
+              s=$(sha256sum ${config.packages.release}/$f | cut -d' ' -f1)
+              ${pkgs.jq}/bin/jq -e --arg k "$k" --arg u "https://example.org/v1/$f" --arg h "$s" \
+                '.architecture[$k].url == $u and .architecture[$k].hash == $h and .bin == "magrathea.exe"' scoop.json \
+                > /dev/null || { echo "scoop: no url or hash of $f"; cat scoop.json; exit 1; }
+            done
+            # Each zip has magrathea.exe and wintun.dll of its architecture.
+            for a in amd64 arm64; do
+              ${pkgs.unzip}/bin/unzip -l ${config.packages.release}/magrathea-[0-9]*-windows-$a.zip > zip.txt
+              grep -qE "/magrathea.exe$" zip.txt && grep -qE "/dist/windows/wintun/bin/$a/wintun.dll$" zip.txt ||
+                { echo "zip $a:"; cat zip.txt; exit 1; }
+            done
             # Without a base URL: the folder of the release of the tag on GitHub (the name of the directory is the tag).
             cp -r ${config.packages.release} v9.9.9 && chmod -R u+w v9.9.9
             ${tool}/bin/release homebrew v9.9.9 > default.rb
@@ -687,6 +705,13 @@
             rm -r d && cp -r ${config.packages.release} d && chmod -R u+w d
             rm d/magrathea-agent-*-freebsd.cdx.json
             if ${tool}/bin/release check-dist d ${pkgs.lib.fileContents ../VERSION} 2>/dev/null; then echo "accepted no FreeBSD SBOM"; exit 1; fi
+            # Plan 52 step j: the zips and the SBOM of Windows.
+            rm -r d && cp -r ${config.packages.release} d && chmod -R u+w d
+            rm d/magrathea-[0-9]*-windows-arm64.zip
+            if ${tool}/bin/release check-dist d ${pkgs.lib.fileContents ../VERSION} 2>/dev/null; then echo "accepted no Windows zip"; exit 1; fi
+            rm -r d && cp -r ${config.packages.release} d && chmod -R u+w d
+            sed -i '/windows-amd64[.]zip$/d' d/SHA256SUMS
+            if ${tool}/bin/release check-dist d ${pkgs.lib.fileContents ../VERSION} 2>/dev/null; then echo "accepted a zip without checksum"; exit 1; fi
             rm -r d && cp -r ${config.packages.release} d && chmod -R u+w d
             sed -i '/[.]rpm$/d' d/SHA256SUMS
             if ${tool}/bin/release check-dist d ${pkgs.lib.fileContents ../VERSION} 2>/dev/null; then echo "accepted no checksum"; exit 1; fi

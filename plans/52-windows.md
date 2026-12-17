@@ -8,7 +8,7 @@ apply (ADR-0082, ADR-0083). Magrathea has no cgo (ADR-0004): all code for Window
 The test environment (§5) comes first: the owner has no Windows machine. A Nix derivation installs Windows 11 into a
 disk image once, and the tests start VMs from that image (ADR-0082).
 
-Status: release 0.49; steps a to i done (2026-12-17); step j is next; the security round (step l) is before the release
+Status: release 0.49; steps a to j done (2026-12-17); step k is next; the security round (step l) is before the release
 (the owner, 2026-12-17).
 
 ## 1. Today
@@ -121,6 +121,14 @@ Status: release 0.49; steps a to i done (2026-12-17); step j is next; the securi
   authors, the licenses), in `SHA256SUMS` and signed with minisign as the other files; a Scoop manifest from
   `SHA256SUMS` (`release scoop`, as `release homebrew`). No MSI and no Authenticode signature until the purchase
   (ADR-0011): SmartScreen shows a warning for the zip.
+  - The implementation (step j): `nix/release.nix` builds `magrathea-<v>-windows-amd64.zip` and `…-arm64.zip` (the
+    full build; `magrathea.exe`, `dist\windows\wintun\bin\<arch>\wintun.dll` and the license of wintun, the
+    README, `doc\`, the licenses and the notices; sorted names and fixed times) and the SBOM
+    `magrathea-<v>-windows.cdx.json`; `nix/windows/wintun.nix` is the one source of wintun for the release and the
+    tests. `release sign` refuses a release without them (the rule of `check-dist`), signs the zips, and writes the
+    manifest of `release scoop` to `dist/scoop-<tag>/magrathea.json`. The bucket is the repository
+    `scm2342/scoop-magrathea` (decided by the agent, as the Homebrew tap of question 444; the owner makes it). No
+    minimal build for Windows.
 - **The feature gate** (plan 23): a Windows device reports `windows/<arch>` as its platform in the posture. The
   review warns for each function that the platform does not have (as for macOS, question 405).
 

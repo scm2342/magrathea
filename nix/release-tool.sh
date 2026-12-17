@@ -4,6 +4,7 @@
 #                                                       build the Linux release and the APK from the tag, sign all
 #                                                       files, verify them: dist/<tag>/
 #   release homebrew <dist/<tag>> [base URL]            the Homebrew formula of the macOS tarballs (plan 51)
+#   release scoop <dist/<tag>> [base URL]               the Scoop manifest of the Windows zips (plan 52 step j)
 #   release notes [tag]                                 the section of the tag in CHANGELOG.md
 #   release publish [tag]                               the GitHub release of dist/<tag>/, the images (edge, k8s) on
 #                                                       ghcr.io, and the package repositories of dist/repo-<tag>/ on
@@ -18,13 +19,17 @@ usage:
   release sign <minisign secret key> <APK keystore> <GPG home> [tag, default v<VERSION>]
       build the release of the tag (Linux tarballs, the images edge and k8s and their digests, the Android APK), sign
       the APK with the APK key, sign all files with minisign (one password prompt), and verify all: dist/<tag>/
-      (it also writes the Homebrew formula to dist/homebrew-<tag>/magrathea.rb), then the apt and dnf repositories
+      (it also writes the Homebrew formula to dist/homebrew-<tag>/magrathea.rb and the Scoop manifest to
+      dist/scoop-<tag>/magrathea.json), then the apt and dnf repositories
       of the packages, signed with the secret key of release/repo-key.asc in the GPG home directory (gpg asks for
       its password in the terminal): dist/repo-<tag>/. All checks of the three keys run before the build.
   release homebrew <dist/<tag>> [base URL]
       write the Homebrew formula magrathea.rb for the macOS tarballs of the release to stdout; the base URL is the
       folder of the files (default: the GitHub release of the tag, the name of the directory, for example
       https://github.com/scm2342/magrathea/releases/download/v0.39.0)
+  release scoop <dist/<tag>> [base URL]
+      write the Scoop manifest magrathea.json for the Windows zips of the release to stdout (the base URL as for
+      release homebrew)
   release notes [tag, default v<VERSION>]
       write the section of the tag in CHANGELOG.md (of the tag) to stdout, without its heading
   release publish [-force-pages] [tag, default v<VERSION>]
@@ -194,12 +199,17 @@ dist_rule() {
       done
     done
   done
+  # Plan 52 step j: the zips of Windows for amd64 and arm64 (the full build; Scoop installs them) and their SBOM.
+  [ -f "$d/magrathea-$v-windows.cdx.json" ] || die "the release has no SBOM magrathea-$v-windows.cdx.json"
+  for a in amd64 arm64; do
+    [ -f "$d/magrathea-$v-windows-$a.zip" ] || die "the release has no zip magrathea-$v-windows-$a.zip"
+  done
   for want in deb:10 rpm:10 apk:4; do
     ext=${want%%:*}
     n=$(find "$d" -maxdepth 1 -name "*.$ext" | wc -l)
     [ "$n" -eq "${want#*:}" ] || die "the release has $n packages *.$ext, not ${want#*:} (plan 42 §2.1)"
   done
-  for f in "$d"/*.tar.gz "$d"/*.cdx.json "$d"/*.deb "$d"/*.rpm "$d"/*.apk; do
+  for f in "$d"/*.tar.gz "$d"/*.zip "$d"/*.cdx.json "$d"/*.deb "$d"/*.rpm "$d"/*.apk; do
     grep -q "  ${f##*/}\$" "$d/SHA256SUMS" || die "SHA256SUMS has no line for ${f##*/}"
   done
 }
@@ -357,11 +367,12 @@ cmd_sign() {
 
   echo "release: sign all files with minisign (the password of the minisign key)"
   minisign -S -s "$key" -t "timestamp:$(date +%s) tag:$tag commit:$(git rev-parse "$tag^{commit}")" \
-    -m "$out"/*.tar.gz "$out"/*.cdx.json "$out"/*.deb "$out"/*.rpm "$out"/*.apk "$out"/*.digest "$out/SHA256SUMS"
+    -m "$out"/*.tar.gz "$out"/*.zip "$out"/*.cdx.json "$out"/*.deb "$out"/*.rpm "$out"/*.apk "$out"/*.digest \
+    "$out/SHA256SUMS"
   # (*.tar.gz includes the images; *.apk includes the Android app and the packages of Alpine)
 
   echo "release: verify"
-  for f in "$out"/*.tar.gz "$out"/*.cdx.json "$out"/*.deb "$out"/*.rpm "$out"/*.apk "$out"/*.digest \
+  for f in "$out"/*.tar.gz "$out"/*.zip "$out"/*.cdx.json "$out"/*.deb "$out"/*.rpm "$out"/*.apk "$out"/*.digest \
     "$out/SHA256SUMS"; do
     minisign -V -q -p "$pub" -m "$f"
   done
@@ -373,6 +384,9 @@ cmd_sign() {
   mkdir -p "dist/homebrew-$tag"
   cmd_homebrew "$out" >"dist/homebrew-$tag/magrathea.rb"
   echo "release: the Homebrew formula: dist/homebrew-$tag/magrathea.rb (commit it to the tap as Formula/magrathea.rb)"
+  mkdir -p "dist/scoop-$tag"
+  cmd_scoop "$out" >"dist/scoop-$tag/magrathea.json"
+  echo "release: the Scoop manifest: dist/scoop-$tag/magrathea.json (commit it to the bucket as bucket/magrathea.json)"
 
   # Question 444: the apt and dnf repositories of the packages, signed with the GPG key (beside dist/<tag>/).
   echo "release: sign the package repositories (the password of the GPG key)"
@@ -525,6 +539,39 @@ repo_verify() {
   rm -f "$kr"
 }
 
+# cmd_scoop: the manifest of the Scoop bucket (plan 52 step j): the zip of each architecture with its SHA-256 of
+# SHA256SUMS. Scoop puts magrathea.exe into the PATH of the user; `magrathea install` (elevated) copies it to
+# %ProgramFiles%\Magrathea with wintun.dll and registers the services.
+cmd_scoop() {
+  [ $# -ge 1 ] && [ $# -le 2 ] || usage
+  local d=${1%/} base v a sum
+  base=${2:-https://github.com/$(github_repo)/releases/download/${d##*/}}
+  base=${base%/}
+  v=$(find "$d" -maxdepth 1 -name 'magrathea-[0-9]*-windows-amd64.zip' | sed -E 's|.*/magrathea-(.*)-windows-amd64[.]zip|\1|')
+  [ -n "$v" ] || die "$d has no zip magrathea-<version>-windows-amd64.zip"
+  local -A sums
+  for a in amd64 arm64; do
+    sum=$(awk -v f="magrathea-$v-windows-$a.zip" '$2 == f { print $1 }' "$d/SHA256SUMS")
+    [ -n "$sum" ] || die "SHA256SUMS has no line for magrathea-$v-windows-$a.zip"
+    sums[$a]=$sum
+  done
+  jq -n --arg v "$v" --arg base "$base" --arg amd64 "${sums[amd64]}" --arg arm64 "${sums[arm64]}" '{
+    version: $v,
+    description: "Management for Nebula overlay networks: the agent, the CLI, the TUI, the web GUI and the tray",
+    homepage: "https://github.com/scm2342/magrathea",
+    license: "MIT|Apache-2.0",
+    architecture: {
+      "64bit": {url: "\($base)/magrathea-\($v)-windows-amd64.zip", hash: $amd64,
+        extract_dir: "magrathea-\($v)-windows-amd64"},
+      arm64: {url: "\($base)/magrathea-\($v)-windows-arm64.zip", hash: $arm64,
+        extract_dir: "magrathea-\($v)-windows-arm64"}
+    },
+    bin: "magrathea.exe",
+    notes: ["The device services run from a copy in %ProgramFiles%\\Magrathea: run magrathea install in a terminal as administrator.",
+      "After each scoop update, run it again. Then join the network: magrathea join <invitation>"]
+  }'
+}
+
 # cmd_homebrew: the formula of the tap (plan 51 §2): the tarball of each architecture with its SHA-256 of
 # SHA256SUMS. Homebrew does not need a signed binary; the Go linker signs darwin/arm64 ad hoc.
 cmd_homebrew() {
@@ -651,6 +698,7 @@ check-long-tests)
   ;;
 sign) cmd_sign "$@" ;;
 homebrew) cmd_homebrew "$@" ;;
+scoop) cmd_scoop "$@" ;;
 notes) cmd_notes "$@" ;;
 publish) cmd_publish "$@" ;;
 *) usage ;;

@@ -84,6 +84,7 @@
         inherit (config.packages) magrathea;
         version = pkgs.lib.fileContents ../VERSION;
         linuxpkg = args: pkgs.callPackage ./linuxpkg.nix args;
+        wintun = pkgs.callPackage ./windows/wintun.nix { };
         # The date of the commit (the tag in release sign): the release in the AppStream metadata.
         date =
           let

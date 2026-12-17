@@ -99,12 +99,16 @@ When a secret key is lost, or another person can have it (a lost medium, a stole
      `magrathea-agent-<VERSION>-darwin-<arch>.tar.gz`, arm64 and amd64; plan 51) and their SBOMs
      (`magrathea-<VERSION>-darwin.cdx.json`, `magrathea-agent-<VERSION>-darwin.cdx.json`; S-183), and the same for
      OpenBSD and FreeBSD (`openbsd` and `freebsd` instead of `darwin`; plan 57); the tool stops when one is missing.
-   - The result is in `dist/<tag>/`: the tarballs, the packages, the SBOMs (`magrathea-<VERSION>.cdx.json`,
-     `magrathea-agent-<VERSION>.cdx.json`, and the two of macOS, OpenBSD and FreeBSD each), the images and the digests of their OCI layouts
-     for ghcr.io (`magrathea-edge-image-<VERSION>.digest`, question 455; `magrathea-k8s-image-<VERSION>.digest`),
-     `magrathea-<VERSION>.apk`, `SHA256SUMS`, and a `.minisig` for each file.
-   - It also writes the Homebrew formula of step 6 to `dist/homebrew-<tag>/magrathea.rb` (beside `dist/<tag>/`, not
-     in it: step 5 uploads only signed files). `release sign` does not use the network for this.
+     Windows (plan 52 step j): the zips `magrathea-<VERSION>-windows-amd64.zip` and `…-arm64.zip` (`magrathea.exe`,
+     `wintun.dll` of its authors with its license, the documentation) and `magrathea-<VERSION>-windows.cdx.json`.
+   - The result is in `dist/<tag>/`: the tarballs, the zips, the packages, the SBOMs (`magrathea-<VERSION>.cdx.json`,
+     `magrathea-agent-<VERSION>.cdx.json`, the two of macOS, OpenBSD and FreeBSD each, and the one of Windows), the
+     images and the digests of their OCI layouts for ghcr.io (`magrathea-edge-image-<VERSION>.digest`, question 455;
+     `magrathea-k8s-image-<VERSION>.digest`), `magrathea-<VERSION>.apk`, `SHA256SUMS`, and a `.minisig` for each
+     file.
+   - It also writes the Homebrew formula of step 6 to `dist/homebrew-<tag>/magrathea.rb` and the Scoop manifest of
+     step 6 to `dist/scoop-<tag>/magrathea.json` (beside `dist/<tag>/`, not in it: step 5 uploads only signed files).
+     `release sign` does not use the network for this.
    - It makes the package repositories (question 444; `nix build .#release-repo` of the tag: apt and dnf, with the
      deb and rpm packages of the release) in `dist/repo-<tag>/`, checks that each package is the file of
      `dist/<tag>/` (and that all are there), and signs their metadata with the GPG key of `release/repo-key.asc` of
@@ -156,6 +160,9 @@ When a secret key is lost, or another person can have it (a lost medium, a stole
    the GitHub release of the tag. Commit it to the tap, the repository `scm2342/homebrew-magrathea` (question 444),
    as `Formula/magrathea.rb`, and push it. `release homebrew dist/<tag> [base URL]` writes it again to stdout, for
    example for another folder of the release files.
+   The Scoop manifest (plan 52 step j): `release sign` wrote it to `dist/scoop-<tag>/magrathea.json`. Commit it to
+   the Scoop bucket, the repository `scm2342/scoop-magrathea`, as `bucket/magrathea.json`, and push it.
+   `release scoop dist/<tag> [base URL]` writes it again to stdout.
 7. The images for the Helm charts (`doc/admin/edge.md`, `doc/admin/kubernetes.md`): step 5 pushed them to ghcr.io.
    They are also in `dist/<tag>/` as signed tarballs (the edge from release 0.23.1, the k8s image from release 0.47),
    with their signed digests. An organization with its own registry verifies one (`minisign -Vm

@@ -1,6 +1,6 @@
 # The release build of Phase 1 step 9i (plans/09, questions 71 and 73): static Linux tarballs for all targets of
 # stage 1, the macOS tarballs for amd64 and arm64 (plan 51; the Homebrew tap installs them), the tarballs of OpenBSD
-# and FreeBSD for amd64 and arm64 (plan 57), the Linux packages
+# and FreeBSD for amd64 and arm64 (plan 57), the zips of Windows for amd64 and arm64 (plan 52 step j), the Linux packages
 # (plan 42 step e: deb and rpm of both builds, apk of the minimal build) and SHA256SUMS.
 # `release sign` (devshell, release/README.md) signs them with minisign; there is no upload yet.
 {
@@ -8,6 +8,10 @@
   runCommand,
   go,
   jq,
+  zip,
+  unzip,
+  # wintun of its authors (nix/windows/wintun.nix): the DLL in each zip of Windows.
+  wintun,
   magrathea,
   version,
   # nix/linuxpkg.nix (callPackage) and the date of the release commit (YYYY-MM-DD, the AppStream metadata).
@@ -85,6 +89,30 @@ let
     + sbomTo "magrathea-agent" "magrathea-agent-${version}-${os}.cdx.json"
       "work/${nameOSAgent os (builtins.head bsdTargets)}/magrathea"
   ) bsdSystems;
+  # Plan 52 step j (release 0.49): Windows, the full build, amd64 and arm64: a zip with magrathea.exe, wintun.dll
+  # where Nebula loads it (dist\windows\wintun\bin\<arch>\) with the license of wintun, the documentation and the
+  # licenses. Reproducible: sorted names, fixed times, no extra attributes.
+  windowsTargets = darwinTargets;
+  nameWindows = t: "magrathea-${version}-windows-${t.name}";
+  windowsZip = t: let n = nameWindows t; in ''
+    d=work/${n}
+    mkdir -p $d/dist/windows/wintun/bin/${t.name}
+    install -m 0755 $(find ${buildFor "windows" base "magrathea" t}/bin -type f -name magrathea.exe) $d/magrathea.exe
+    install -m 0644 wintun/bin/${t.name}/wintun.dll $d/dist/windows/wintun/bin/${t.name}/wintun.dll
+    install -m 0644 wintun/LICENSE.txt $d/dist/windows/wintun/LICENSE.txt
+    cp ${../README.md} $d/README.md
+    cp -r ${../doc} $d/doc
+    chmod -R u+w $d/doc
+    cp ${../LICENSE-MIT} $d/LICENSE-MIT
+    cp ${../LICENSE-APACHE} $d/LICENSE-APACHE
+    cp ${../internal/notices/notices.txt} $d/THIRD_PARTY_NOTICES
+    chmod 0644 $d/LICENSE-* $d/THIRD_PARTY_NOTICES $d/README.md
+    find $d/doc -type d -exec chmod 0755 {} + -o -type f -exec chmod 0644 {} +
+    find $d -exec env TZ=UTC touch -h -d '1980-01-01 00:00:00' {} +
+    (cd work && find ${n} | LC_ALL=C sort | TZ=UTC zip -X -q -9 -@ $out/${n}.zip)
+    unzip -l $out/${n}.zip | grep -q " ${n}/dist/windows/wintun/bin/${t.name}/wintun.dll$" ||
+      { echo "no wintun.dll in ${n}.zip"; exit 1; }
+  '';
   # Plan 42 §2.1: the packages for these targets; nfpm names the architecture of each format.
   packageArch = {
     amd64 = "amd64";
@@ -176,14 +204,16 @@ let
   '';
 in
 runCommand "magrathea-release-${version}" {
-  nativeBuildInputs = [ go jq ];
+  nativeBuildInputs = [ go jq zip unzip ];
 } ''
   mkdir -p $out work
+  unzip -q ${wintun}
   ${lib.concatMapStrings (t: tarball (name t) (build t) + tarball (nameAgent t) (buildAgent t)) targets}
   ${lib.concatMapStrings (
     t: tarballWith false (nameDarwin t) (buildDarwin t) + tarballWith false (nameDarwinAgent t) (buildDarwinAgent t)
   ) darwinTargets}
   ${bsdTarballs}
+  ${lib.concatMapStrings windowsZip windowsTargets}
   # The amd64 binaries report the release version; the minimal build names itself.
   v=$(work/${name (builtins.head targets)}/magrathea version)
   echo "$v"
@@ -199,6 +229,8 @@ runCommand "magrathea-release-${version}" {
   ${sbomTo "magrathea-agent" "magrathea-agent-${version}-darwin.cdx.json"
     "work/${nameDarwinAgent (builtins.head darwinTargets)}/magrathea"}
   ${bsdSBOMs}
+  # The SBOM of Windows: its binary has other modules (for example the Windows parts of x/sys, go-winio).
+  ${sbomTo "magrathea" "magrathea-${version}-windows.cdx.json" "work/${nameWindows (builtins.head windowsTargets)}/magrathea.exe"}
   ${lib.concatMapStrings (p: "cp ${p}/* $out/
 ") linuxPackages}
   chmod 0644 $out/*.deb $out/*.rpm $out/*.apk
@@ -206,5 +238,5 @@ runCommand "magrathea-release-${version}" {
   n=$(ls $out | grep -cE '[.](deb|rpm|apk)$')
   # Five packages for each target, and the four packages of the roles (release 0.37: server and edge, deb and rpm).
   [ "$n" -eq ${toString (5 * lib.length packageTargets + 4)} ] || { ls -l $out; echo "$n packages, not ${toString (5 * lib.length packageTargets + 4)}"; exit 1; }
-  (cd $out && sha256sum *.tar.gz *.cdx.json *.deb *.rpm *.apk > SHA256SUMS)
+  (cd $out && sha256sum *.tar.gz *.zip *.cdx.json *.deb *.rpm *.apk > SHA256SUMS)
 ''
