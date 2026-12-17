@@ -2658,14 +2658,20 @@ of Windows (E-08).
   read the attributes, `READ_CONTROL`, `SYNCHRONIZE`); `winpipe.Dial` asks for exactly this mask. Tests: winpipe (the
   SDDL), level A (a dial with the mask), the run `services`. Done: `winpipe.ClientAccess` in the SDDL and in `Dial`;
   plan 52 §4. Tests: `TestSDDL`; level A (`TestPipe` dials with the mask).
-- [ ] S-383 (medium, P-I, A3): `agent_version` and `key_protection` of the posture of a device reach the admin without a
+- [x] S-383 (medium, P-I, A3): `agent_version` and `key_protection` of the posture of a device reach the admin without a
   check (`recordPosture` cuts only the length): control characters in `admin device list`, `features` and the TUI, and
   free text in MCP; an unknown key protection shows no warning. Fix: the server takes a version only in the form of a
   version (else empty) and a key protection only from the known values (else `unknown`, with the warning of a weak
-  key). Tests: server (a posture with escape sequences).
-- [ ] S-384 (medium, P-A, A7a): when another program holds the name of the agent pipe at the start of the agent, the
+  key). Tests: server (a posture with escape sequences). Done: `validAgentVersion` and `knownKeyProtection` in the
+  device list and in `ListFeatures` (also for the stored postures); `WeakKeyText` shows `unknown`;
+  `doc/admin/devices.md`. Tests: `TestPostureTexts`, `TestWeakKeyText`.
+- [x] S-384 (medium, P-A, A7a): when another program holds the name of the agent pipe at the start of the agent, the
   agent logs the error once and has no socket until a restart; ADR-0088 says that the agent stops. Fix: the agent tries
   the listen again every 2 s (also on Unix), and logs each failure at most each minute. Tests: agent.
+  Done (the decision of ADR-0088, not a retry in the agent): on Windows a failure of the pipe of a joined device stops
+  the agent with the error, and the recovery actions of the service start it again (the last one each 30 s); on Unix
+  the agent logs it as before (a crash loop would also stop the management of Nebula). Plan 52 §4. Tests:
+  `TestSocketFailure`.
 - [ ] S-385 (medium, P-OPS): the documented update through Scoop installs nothing. After the first installation
   `%ProgramFiles%\Magrathea` is in the `Path` of the computer, which comes before the shim of Scoop: `magrathea install`
   runs the installed binary, copies nothing and says "Installed". Fix: `install` from the installed binary says that it

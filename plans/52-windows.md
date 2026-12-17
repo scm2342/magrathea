@@ -141,7 +141,10 @@ security round, is next, before the release
   the token of `ImpersonateNamedPipeClient`. The DACL of the pipe permits the connect only to SYSTEM, Administrators and
   the user who joined; the pipe rejects remote clients. The agent makes the first instance of the pipe
   (`FILE_FLAG_FIRST_PIPE_INSTANCE`), and the clients check that the owner of the pipe is the service SID of the agent
-  (no false agent of another user).
+  (no false agent of another user). The user who joined gets only the access of a client (`winpipe.ClientAccess`,
+  `0x120083`), and the clients ask for exactly it: `GENERIC_WRITE` of a pipe has `FILE_CREATE_PIPE_INSTANCE`, and more
+  instances of that user would have the trusted owner (S-382). When another program holds the name, the agent of a
+  joined device stops, and the recovery actions of the service start it again (S-384).
 - **The users of the socket** (question 416): SYSTEM, a member of Administrators with an elevated token (as `sudo`), and
   the user who joined (by SID). Windows has no polkit: the agent itself gives the user who joined the actions that
   polkit gives an active user without the password of an admin (use, join, switch, forget, grant); the settings and the

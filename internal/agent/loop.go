@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"log/slog"
 	"maps"
 	"math/rand/v2"
 	"net/netip"
@@ -54,12 +55,11 @@ func (a *Agent) Run(ctx context.Context) error {
 			return err
 		}
 	}
+	sockErr := make(chan error, 1)
 	if a.opt.SocketPath != "" && !served {
-		go func() {
-			if err := a.ServeSocket(ctx, a.opt.SocketPath, a.opt.SocketGroup); err != nil {
-				a.log.Error("agent socket", "error", err)
-			}
-		}()
+		go serveSocketOrStop(ctx, a.log, socketFailureStops, func(ctx context.Context) error {
+			return a.ServeSocket(ctx, a.opt.SocketPath, a.opt.SocketGroup)
+		}, func(err error) { sockErr <- err; stop() })
 	}
 	// The stub resolver of the overlay zone (plans/21): it binds the overlay addresses when Nebula made the
 	// interface, and tries again every 10 s.
@@ -127,7 +127,29 @@ func (a *Agent) Run(ctx context.Context) error {
 		a.m.lastSuccess.Store(a.opt.Now().Unix())
 		backoff = time.Second
 	}
-	return nil
+	select {
+	case err := <-sockErr:
+		return err
+	default:
+		return nil
+	}
+}
+
+// serveSocketOrStop serves the agent socket until ctx ends. A failure stops the agent when fatal (Windows, ADR-0088:
+// another program holds the name of the pipe; the service manager starts the agent again, S-384), else the agent logs
+// it and runs without a socket (Unix).
+func serveSocketOrStop(ctx context.Context, log *slog.Logger, fatal bool, serve func(context.Context) error,
+	stop func(error)) {
+	err := serve(ctx)
+	if err == nil || ctx.Err() != nil {
+		return
+	}
+	if !fatal {
+		log.Error("agent socket", "error", err)
+		return
+	}
+	log.Error("agent socket: the agent stops (the service manager starts it again)", "error", err)
+	stop(err)
 }
 
 // Step is one pass of the control loop: renewal (or the bootstrap fallback), then one long-poll of the
