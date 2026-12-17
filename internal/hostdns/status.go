@@ -12,7 +12,7 @@ import (
 
 // StatusFile is the status of the host DNS that the keeper of magrathea nebula writes into its runtime directory (next
 // to the status of the firewall), for the agent of OpenBSD and FreeBSD (S-370): that agent runs no program (pledge),
-// so it can not ask unbound.
+// so it can not ask unbound; and for the agent of Windows (the NRPT keeper, plan 52 step f).
 const StatusFile = "dns-status.json"
 
 // StatusMaxAge: an older status is not current (magrathea nebula does not run).
@@ -49,8 +49,10 @@ func statusCheck(path string, f *zone.File, now time.Time) (bool, string) {
 	switch {
 	case now.Sub(s.Time) > StatusMaxAge:
 		return false, "no current status of magrathea nebula (it does not run)"
+	case !s.Resolved && s.Detail != "":
+		return false, s.Detail // the error of the keeper
 	case s.Zone != f.Zone:
-		return false, "unbound has no forward zone " + f.Zone + " to the stub resolver"
+		return false, "the DNS of the host does not send the names of " + f.Zone + " to the stub resolver"
 	case s.Resolved && f.Mode == zone.ModeFull:
 		return true, s.Detail + "; the other names use the DNS of the system (no mode full on this system)"
 	}

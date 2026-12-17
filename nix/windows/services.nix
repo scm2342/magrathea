@@ -103,10 +103,12 @@ writeText "windows-test-services" ''
   $fw
   EOF
   cp win.crt host.crt; cp win.key host.key
-  for f in ca.crt host.crt host.key nebula.yml; do win_copy $f "C:/dl/$f"; done
+  # The overlay DNS of the zone: without the agent on port 53 (not joined) the keeper must not set the NRPT rule.
+  echo '{"mode":"split","zone":"corp.internal","addresses":["10.99.0.2"]}' > dns.json
+  for f in ca.crt host.crt host.key nebula.yml dns.json; do win_copy $f "C:/dl/$f"; done
   # The configuration as a generation of the store of Windows: the folder current with .target (the agent writes it so).
   win "New-Item -ItemType Directory -Force $cur | Out-Null
-    foreach (\$f in 'ca.crt', 'host.crt', 'host.key', 'nebula.yml') { Copy-Item C:\\dl\\\$f $cur }
+    foreach (\$f in 'ca.crt', 'host.crt', 'host.key', 'nebula.yml', 'dns.json') { Copy-Item C:\\dl\\\$f $cur }
     Set-Content -NoNewline -Path $cur\\.target -Value generations/1" < /dev/null
   ping_ok() {
     for _ in $(seq 30); do
@@ -122,6 +124,11 @@ writeText "windows-test-services" ''
   win 'Get-NetAdapter -Name Magrathea | Format-List Name, InterfaceDescription, Status
     [System.IO.Directory]::GetFiles("\\.\pipe\") | Select-String magrathea' < /dev/null 2>&1 | tee $out/nebula.txt
   grep -q 'ProtectedPrefix\\Administrators\\magrathea-nebula' $out/nebula.txt
+  echo "== the overlay DNS: no NRPT rule while the agent does not hold port 53"
+  win 'Start-Sleep 6; Get-Content C:\ProgramData\Magrathea\run\dns-status.json
+    if (Test-Path "HKLM:\SYSTEM\CurrentControlSet\Services\Dnscache\Parameters\DnsPolicyConfig\{6D616772-6174-6865-6120-4E5250540001}") { "a rule"; exit 1 }' \
+    < /dev/null 2>&1 | tee $out/dns.txt
+  grep -q 'does not listen' $out/dns.txt
   echo "== the account user opens the control pipe of Nebula: refused"
   as_user '$c = New-Object System.IO.Pipes.NamedPipeClientStream(".", "ProtectedPrefix\Administrators\magrathea-nebula", "InOut")
     try { $c.Connect(5000); "connected" } catch { $_.Exception.Message }' < /dev/null 2>&1 | tee $out/nebula-pipe-user.txt || true

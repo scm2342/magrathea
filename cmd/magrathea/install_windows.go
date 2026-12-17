@@ -19,6 +19,7 @@ import (
 	"golang.org/x/sys/windows/svc/eventlog"
 	"golang.org/x/sys/windows/svc/mgr"
 
+	"github.com/scm2342/magrathea/internal/hostdns"
 	"github.com/scm2342/magrathea/internal/winpipe"
 )
 
@@ -188,6 +189,9 @@ func uninstallMain(fs *flag.FlagSet, x cmdIO) func() int {
 			_ = eventlog.Remove(s.name)
 		}
 		if err := winSetPath(false); err != nil {
+			return fail(err)
+		}
+		if err := (hostdns.RegistryNRPT{Key: hostdns.NRPTKey}).Delete(); err != nil { // a rule of a killed Nebula
 			return fail(err)
 		}
 		later, err := winRemoveBinFolder(winBinDir)

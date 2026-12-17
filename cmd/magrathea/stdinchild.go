@@ -16,6 +16,7 @@ type stdinChild struct {
 	out       io.Writer
 	log       *slog.Logger
 	grace     time.Duration // the time from the end of the input to the kill
+	stopped   func()        // after a stop (nil: nothing); for example the removal of what a killed child left
 
 	cmd     *exec.Cmd
 	in      io.WriteCloser
@@ -81,4 +82,7 @@ func (c *stdinChild) stop() {
 		<-c.done
 	}
 	c.cmd = nil
+	if c.stopped != nil {
+		c.stopped()
+	}
 }

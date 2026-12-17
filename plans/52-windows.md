@@ -8,7 +8,7 @@ apply (ADR-0082, ADR-0083). Magrathea has no cgo (ADR-0004): all code for Window
 The test environment (§5) comes first: the owner has no Windows machine. A Nix derivation installs Windows 11 into a
 disk image once, and the tests start VMs from that image (ADR-0082).
 
-Status: release 0.49; steps a to e done (2026-12-17); step f is next; the security round (step l) is before the release
+Status: release 0.49; steps a to f done (2026-12-17); step g is next; the security round (step l) is before the release
 (the owner, 2026-12-17).
 
 ## 1. Today
@@ -55,10 +55,17 @@ Status: release 0.49; steps a to e done (2026-12-17); step f is next; the securi
   by all users: the installation sets a protected ACL on the folder (SYSTEM, Administrators, the service of the
   agent; §4). The paths come from the environment, not from a fixed `C:`.
 - **The adapter**: the wintun adapter has the name `Magrathea` (the name that the user sees in the network settings).
-- **DNS**: a rule of the Name Resolution Policy Table (NRPT) for the zone sends its names to the overlay DNS server,
-  as `/etc/resolver/<zone>` on macOS. The rule has a mark of Magrathea; a rule of another program stays. The keeper
-  removes the rule when Nebula stops. Step f decides the API (the registry of the NRPT or the DNS client API), and
-  level B shows that Windows uses the rule.
+- **DNS**: a rule of the Name Resolution Policy Table (NRPT) for the zone sends its names to the overlay DNS server, as
+  `/etc/resolver/<zone>` on macOS. The rule has a mark of Magrathea; a rule of another program stays. The keeper removes
+  the rule when Nebula stops. Step f: the keeper of `magrathea nebula` (SYSTEM) writes the rule into the local NRPT of
+  the registry (`DnsPolicyConfig`, a key of its own with a fixed GUID and a comment; the values of
+  `Add-DnsClientNrptRule`: the namespace `.<zone>`, the overlay addresses as the DNS servers, `ConfigOptions` 8,
+  `Version` 2) and empties the DNS cache; level A shows that Windows uses such a rule. The stub port of Windows is 53 (a
+  rule has no port). Each user can bind port 53 on Windows (S-181): the rule exists only while each UDP socket and each
+  TCP listener on the port of each overlay address belongs to the process of the service `MagratheaAgent`
+  (`GetExtendedUdpTable`, `GetExtendedTcpTable`). The keeper writes `dns-status.json` into `run` for the agent; the
+  service `Magrathea` and `magrathea uninstall` also remove the rule (a Nebula that the service killed). The search
+  domains (`dns.search`) and the mode full are not on Windows.
 - **The installation**: `magrathea install` in a shell with the rights of an administrator copies the binary and
   `wintun.dll` to `%ProgramFiles%\Magrathea` (a folder of the administrators: the folder of Scoop belongs to the user,
   and a program of the user must not change the binary of a service), registers the services, and sets the ACLs.
