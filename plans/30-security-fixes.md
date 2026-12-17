@@ -2738,8 +2738,9 @@ of Windows (E-08).
 - [ ] S-397 (low, P-DOC): the status of `README.md` says that there is no client for Windows; plan 39 and two
   sentences of ADR-0088 differ from the code; the user pages and some texts of the CLI do not name Windows;
   `CHANGELOG.md` has no 0.49. Fix: the texts; the status commit of 0.49.
-- [ ] S-398 (low, P-OPS): the release procedure does not ask for the Windows tests (levels A and B), and plan 14 has no
-  record of a run. Fix: step 1 of `release/README.md`; a row in plan 14.
+- [x] S-398 (low, P-OPS): the release procedure does not ask for the Windows tests (levels A and B), and plan 14 has no
+  record of a run. Fix: step 1 of `release/README.md`; a row in plan 14. Done: step 1 names `check-windows` and
+  `windows-level-b`; plan 14 has the rows of level A, the run `services` and level B of 2026-12-17.
 - [ ] S-399 (low, P-A, A7b; backlog): the connection limit of the agent pipe has one key for all users (`connKey`
   knows no user before the first request): a program of the user who joined can lock out an administrator. Fix: the
   SID of the client at the accept (the token of the process of `GetNamedPipeClientProcessId`). Not small (question
@@ -2753,5 +2754,8 @@ of Windows (E-08).
   handler of `.html` of the user registry runs elevated. Fix: an elevated process opens no browser and prints the link.
   Done: `browserAllowed` in `openBrowser` (before the link file); the callers print the link; `doc/frontends.md`.
   Tests: `TestNoBrowserElevated` (level A).
-- [ ] S-402 (low, P-AUTHZ; 0.49, question 486): no test of Windows calls the agent with a token without elevation or as a second
-  user after the join. Fix: the run `services` with the account `user` after a join.
+- [x] S-402 (low, P-AUTHZ; 0.49, question 486): no test of Windows calls the agent with a token without elevation or as a second
+  user after the join. Fix: the run `services` with the account `user` after a join. Done: level B (after the join,
+  the account `user` gets no status; a batch logon or `runas /trustlevel` gives no token without elevation over SSH),
+  and `TestClientWithoutElevation` of level A (a restricted token of the user with the Administrators "deny only"
+  opens the pipe with the access of a client, and `Client` sees its SID and no administrator).

@@ -2,9 +2,10 @@
 # Windows test image as a third machine. The test script starts the Windows VM with run.sh (the same harness as the
 # runs) and a second network card on the VDE network of the test (192.168.1.50), and runs the commands in Windows
 # through SSH. Steps: magrathea install, the join with a token of the owner, the ping through the tunnel, the login of
-# the owner on Windows, the device list (the agent and the keys of DPAPI), the overlay DNS through the NRPT rule,
-# disconnect and connect, an installation over the running one, and magrathea uninstall -purge. SSH never uses an
-# agent of the host.
+# the owner on Windows, the device list (the agent and the keys of DPAPI), the agent refuses a second user after the
+# join (S-402; the user who joined without elevation: TestClientWithoutElevation of level A), the overlay DNS through
+# the NRPT rule, disconnect and connect, an installation over the running one, and magrathea uninstall -purge. SSH never
+# uses an agent of the host.
 #
 # The image contains Windows: the test stays in the local store (allowSubstitutes = false) and is not in checks.
 {
@@ -219,6 +220,19 @@ in
             show("the device list on the laptop", listed)
             line = next((l for l in listed.splitlines() if re.search(r"\bwin\b", l)), "")
             assert "keys: Windows DPAPI" in line and "agent " in line, listed
+
+        with subtest("S-402: a second user can not use the agent after the join"):
+            # The account user (no administrator, not the user who joined): SSH with the key of this run.
+            win_copy(work / "key.pub", "C:/ProgramData/ssh/user_keys")
+            win('"`r`nMatch User user`r`n  AuthorizedKeysFile __PROGRAMDATA__/ssh/user_keys`r`n" | '
+                "Add-Content C:\\ProgramData\\ssh\\sshd_config; "
+                "icacls C:\\ProgramData\\ssh\\user_keys /inheritance:r /grant SYSTEM:F /grant Administrators:F | "
+                "Out-Null; Restart-Service sshd", check=False)
+            win_wait("exit 0", 60)
+            assert "\\user" in win("whoami", user="user"), "no SSH as the account user"
+            text = win(f"{MG} status; \"exit code: $LASTEXITCODE\"", check=False, user="user")
+            show("status as the account user", text)
+            assert "network home" not in text and "exit code: 0" not in text, text
 
         with subtest("the overlay DNS: the NRPT rule for the zone"):
             text = win_wait("Resolve-DnsName -Type A n1.home.internal -ErrorAction Stop | "
