@@ -99,6 +99,13 @@ func statusMain(fs *flag.FlagSet, x cmdIO) func() int {
 				"-dir ~/%s)\n", err, upStateDir)
 			return 1
 		}
+		if errors.Is(err, os.ErrNotExist) {
+			// No state yet: the agent of the service can run in the mode "not joined" (plan 52 step d).
+			if notJoinedFromSocket(frontendSocket("")) {
+				fmt.Fprintln(stdout, notJoinedLine)
+				return 0
+			}
+		}
 		if err != nil {
 			fmt.Fprintf(stderr, "magrathea status: %v (not enrolled, or no access: try sudo)\n", err)
 			return 1
@@ -262,6 +269,17 @@ func debugFromSocket(path string, now time.Time) []string {
 	return devclient.DebugNotices(st, now)
 }
 
+// notJoinedLine is the status of an agent in the mode "not joined".
+const notJoinedLine = "Device:      not joined yet (magrathea join, or the page \"Join a network\" of magrathea gui)"
+
+// notJoinedFromSocket tells whether the agent at path answers in the mode "not joined" (2 s; no identity of a device).
+func notJoinedFromSocket(path string) bool {
+	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+	defer cancel()
+	nj, err := devclient.DialOnboard(path).NotJoined(ctx)
+	return err == nil && nj
+}
+
 func statusFromSocket(path string, stdout io.Writer, peers bool) (int, bool) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
@@ -274,7 +292,7 @@ func statusFromSocket(path string, stdout io.Writer, peers bool) (int, bool) {
 		return 0, false
 	}
 	if st.GetNotJoined() {
-		fmt.Fprintln(stdout, "Device:      not joined yet (magrathea join, or the page \"Join a network\" of magrathea gui)")
+		fmt.Fprintln(stdout, notJoinedLine)
 		return 0, true
 	}
 	fmt.Fprintf(stdout, "Device:      %s (%s), network %s, state %s\n", st.GetDeviceName(), st.GetDeviceId(),

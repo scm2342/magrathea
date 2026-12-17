@@ -5,6 +5,7 @@ package main
 import (
 	"bytes"
 	"context"
+	"errors"
 	"net/http"
 	"path/filepath"
 	"strings"
@@ -24,6 +25,12 @@ type notJoinedAgent struct {
 func (f *notJoinedAgent) GetStatus(context.Context, *connect.Request[localv1.GetStatusRequest]) (
 	*connect.Response[localv1.GetStatusResponse], error) {
 	return connect.NewResponse(&localv1.GetStatusResponse{NotJoined: true}), nil
+}
+
+// GetIdentity fails before the join, as the agent (internal/agent: errNotJoined).
+func (f *notJoinedAgent) GetIdentity(context.Context, *connect.Request[localv1.GetIdentityRequest]) (
+	*connect.Response[localv1.GetIdentityResponse], error) {
+	return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("this device did not join a network yet"))
 }
 
 func (f *notJoinedAgent) StartOnboard(_ context.Context, r *connect.Request[localv1.StartOnboardRequest]) (
