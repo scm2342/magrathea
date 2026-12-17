@@ -2738,11 +2738,14 @@ of Windows (E-08).
   record of a run. Fix: step 1 of `release/README.md`; a row in plan 14.
 - [ ] S-399 (low, P-A, A7b; backlog): the connection limit of the agent pipe has one key for all users (`connKey`
   knows no user before the first request): a program of the user who joined can lock out an administrator. Fix: the
-  SID of the client at the accept (the token of the process of `GetNamedPipeClientProcessId`).
-- [ ] S-400 (low, P-RES; backlog): `magrathea uninstall` from the installed binary plans the removal of its file at the
+  SID of the client at the accept (the token of the process of `GetNamedPipeClientProcessId`). Not small (question
+  486): the virtual account of the agent can not open the token of a process of another user, and the elevated
+  administrator has the SID of the user who joined; the fix is a second pipe only for SYSTEM and the Administrators.
+- [x] S-400 (low, P-RES; 0.49, question 486): `magrathea uninstall` from the installed binary plans the removal of its file at the
   next start of Windows by the path: an installation before that start loses its binary at the start. Fix: the running
-  binary gets a unique name first.
-- [ ] S-401 (low, P-AUTHZ, hardening; backlog): an elevated frontend opens the link file through `ShellExecute`: the
+  binary gets a unique name first. Done: `removeFolderLater` (the name `.old-<time>`, then
+  `MOVEFILE_DELAY_UNTIL_REBOOT`). Tests: `TestRemoveFolderLater`.
+- [ ] S-401 (low, P-AUTHZ, hardening; 0.49, question 486): an elevated frontend opens the link file through `ShellExecute`: the
   handler of `.html` of the user registry runs elevated. Fix: an elevated process opens no browser and prints the link.
-- [ ] S-402 (low, P-AUTHZ; backlog): no test of Windows calls the agent with a token without elevation or as a second
+- [ ] S-402 (low, P-AUTHZ; 0.49, question 486): no test of Windows calls the agent with a token without elevation or as a second
   user after the join. Fix: the run `services` with the account `user` after a join.

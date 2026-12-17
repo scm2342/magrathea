@@ -199,7 +199,7 @@ func uninstallMain(fs *flag.FlagSet, x cmdIO) func() int {
 		if err := (hostdns.RegistryNRPT{Key: hostdns.NRPTKey}).Delete(); err != nil { // a rule of a killed Nebula
 			return fail(err)
 		}
-		later, err := winRemoveBinFolder(winBinDir)
+		later, err := removeFolderLater(winBinDir, os.RemoveAll, winDeleteAtBoot)
 		if err != nil {
 			return fail(err)
 		}
@@ -222,31 +222,6 @@ func uninstallMain(fs *flag.FlagSet, x cmdIO) func() int {
 // isRegistryExists: eventlog.InstallAsEventCreate of a source that exists (an update).
 func isRegistryExists(err error) bool {
 	return strings.Contains(err.Error(), "registry key already exists")
-}
-
-// winRemoveBinFolder removes the folder of the binary. A file that runs (this binary) goes at the next start of
-// Windows (MOVEFILE_DELAY_UNTIL_REBOOT); later tells it.
-func winRemoveBinFolder(dir string) (later bool, err error) {
-	entries, err := os.ReadDir(dir)
-	if errors.Is(err, os.ErrNotExist) {
-		return false, nil
-	}
-	if err != nil {
-		return false, err
-	}
-	for _, e := range entries {
-		p := filepath.Join(dir, e.Name())
-		if err := os.RemoveAll(p); err != nil {
-			if derr := winDeleteAtBoot(p); derr != nil {
-				return false, fmt.Errorf("%s: %w (%v)", p, err, derr)
-			}
-			later = true
-		}
-	}
-	if later {
-		return true, winDeleteAtBoot(dir)
-	}
-	return false, os.Remove(dir)
 }
 
 func winDeleteAtBoot(path string) error {

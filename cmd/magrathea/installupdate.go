@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -89,4 +90,35 @@ func servicesStoppedFor(names []string, stop, start func(string) error, update f
 		return restart(err)
 	}
 	return nil
+}
+
+// removeFolderLater removes the folder of the binary (uninstall on Windows). A file that runs (this binary) can not
+// go: it gets a unique name first (S-400), and that name goes at the next start of Windows through deleteAtBoot
+// (MOVEFILE_DELAY_UNTIL_REBOOT), with the folder when it is empty then. An installation before that start keeps its
+// binary. later tells that something stays until the start.
+func removeFolderLater(dir string, remove, deleteAtBoot func(string) error) (later bool, err error) {
+	entries, err := os.ReadDir(dir)
+	if errors.Is(err, os.ErrNotExist) {
+		return false, nil
+	}
+	if err != nil {
+		return false, err
+	}
+	for _, e := range entries {
+		p := filepath.Join(dir, e.Name())
+		if err := remove(p); err != nil {
+			moved := p + ".old-" + strconv.FormatInt(time.Now().UnixNano(), 36)
+			if rerr := os.Rename(p, moved); rerr != nil {
+				return false, fmt.Errorf("%s: %w (%v)", p, err, rerr)
+			}
+			if derr := deleteAtBoot(moved); derr != nil {
+				return false, fmt.Errorf("%s: %w (%v)", moved, err, derr)
+			}
+			later = true
+		}
+	}
+	if later {
+		return true, deleteAtBoot(dir)
+	}
+	return false, os.Remove(dir)
 }

@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -76,5 +77,44 @@ func TestServicesStoppedFor(t *testing.T) {
 		if !slices.Equal(started, c.wantStart) {
 			t.Errorf("%s: started %v, want %v", c.name, started, c.wantStart)
 		}
+	}
+}
+
+// TestRemoveFolderLater (S-400): uninstall removes the folder of the binary; a file that runs (the binary itself)
+// first gets a unique name, and only that name goes at the next start of Windows. An installation before that start
+// writes magrathea.exe again, and the start does not remove it.
+func TestRemoveFolderLater(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "Magrathea")
+	exe := filepath.Join(dir, "magrathea.exe")
+	if err := os.MkdirAll(filepath.Join(dir, "dist"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(exe, []byte("running"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	var atBoot []string
+	remove := func(p string) error {
+		if filepath.Base(p) == "magrathea.exe" {
+			return errors.New("the file runs")
+		}
+		return os.RemoveAll(p)
+	}
+	later, err := removeFolderLater(dir, remove, func(p string) error { atBoot = append(atBoot, p); return nil })
+	if err != nil || !later {
+		t.Fatalf("later %v, error %v", later, err)
+	}
+	if _, err := os.Stat(exe); err == nil {
+		t.Error("magrathea.exe still has its name")
+	}
+	for _, p := range atBoot {
+		if p == exe {
+			t.Errorf("the path of the binary goes at the start: %v", atBoot)
+		}
+	}
+	if len(atBoot) != 2 || !strings.HasPrefix(filepath.Base(atBoot[0]), "magrathea.exe.old-") || atBoot[1] != dir {
+		t.Errorf("at the start: %v", atBoot)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "dist")); err == nil {
+		t.Error("dist stays")
 	}
 }
