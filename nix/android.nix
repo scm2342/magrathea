@@ -13,6 +13,7 @@
       let
         androidPkgs = import inputs.nixpkgs {
           inherit system;
+          # The SDK only; Go comes from pkgs (nix/go.nix).
           config = {
             android_sdk.accept_license = true; # question 127
             allowUnfree = true; # parts of the Android SDK
@@ -35,7 +36,7 @@
           abiVersions = [ "x86_64" ];
         };
         sdk = "${android.androidsdk}/libexec/android-sdk";
-        go = pkgs.go_1_27;
+        go = pkgs.goMagrathea;
         jdk = pkgs.jdk17_headless;
 
         # The environment of gomobile bind (the Go core of the app). GOSUMDB=off: no checksum database in the module

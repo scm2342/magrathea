@@ -294,7 +294,7 @@
           pname = "magrathea-govulncheck";
           nativeBuildInputs = (old.nativeBuildInputs or [ ]) ++ [
             # Built with the Go of the module (the source packages of govulncheck must know its Go version).
-            (pkgs.govulncheck.override { buildGoLatestModule = pkgs.buildGoModule.override { go = pkgs.go_1_27; }; })
+            (pkgs.govulncheck.override { buildGoLatestModule = pkgs.buildGoModule.override { go = pkgs.goMagrathea; }; })
             pkgs.unzip
           ];
           doCheck = true;
@@ -788,7 +788,7 @@
           touch $out
         '';
       }
-      // lib.optionalAttrs pkgs.stdenv.isLinux {
+      // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
         netns-smoke = pkgs.testers.runNixOSTest (
           import ./tests/netns-smoke.nix { inherit (config.packages) nebula; }
         );

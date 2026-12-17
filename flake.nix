@@ -2,7 +2,7 @@
   description = "Magrathea – management for Nebula overlay networks";
 
   inputs = {
-    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.05";
+    nixpkgs.url = "github:NixOS/nixpkgs/nixos-26.11";
     flake-parts.url = "github:hercules-ci/flake-parts";
     devshell.url = "github:numtide/devshell";
     devshell.inputs.nixpkgs.follows = "nixpkgs";
@@ -26,6 +26,7 @@
       ];
       imports = [
         inputs.devshell.flakeModule
+        ./nix/go.nix
         ./nix/packages.nix
         ./nix/devshells.nix
         ./nix/checks.nix

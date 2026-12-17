@@ -15,11 +15,12 @@ in the git history (the tag `v0.45.0`), with `spike-android-emulator` in `nix/an
 | Component | Version | Where |
 |-----------|---------|-------|
 | Nebula | 1.12.0 (2026-10-29), with the patches in `third_party/patches/nebula` (ADR-0040) | `nix/nebula.nix`, `go.mod`, `go.sum`, `android/build-core.sh` |
-| Go | 1.27.5 (`go_1_27`; Nebula 1.12 needs 1.27.3 or later) | `nix/packages.nix`, `nix/devshells.nix`, `go.mod` |
-| nixpkgs | `nixos-26.05` | `flake.nix`, `flake.lock` |
+| Go | 1.27.5 (`goMagrathea`: nixos-26.11 has 1.27.4; Nebula 1.12 needs 1.27.3 or later) | `nix/go.nix`, `nix/packages.nix`, `nix/devshells.nix`, `go.mod` |
+| nixpkgs | `nixos-26.11` | `flake.nix`, `flake.lock` |
 
-nixpkgs 26.05 has only Nebula 1.10.3. Thus, the flake builds Nebula itself, from the upstream release with the
-patches in `third_party/patches/nebula`. To upgrade Nebula, follow `third_party/README.md`, then run all spikes again.
+nixpkgs 26.11 has Nebula 1.12.0 without the patches of Magrathea. Thus, the flake builds Nebula itself, from the
+upstream release with the patches in `third_party/patches/nebula`. To upgrade Nebula, follow `third_party/README.md`,
+then run all spikes again.
 
 ## Run
 
