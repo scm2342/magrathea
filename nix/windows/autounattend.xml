@@ -3,7 +3,8 @@
   The installation of the Windows test image without a person (plan 52 §5.1, ADR-0082). Windows Setup finds this file
   on the second CD of the build (with setup.ps1 and the OpenSSH MSI). Windows 11 Pro with the generic installation key
   of Microsoft (public; it installs and does not activate, question 413). The accounts and passwords are only for the
-  test VMs, which have no network outside the test.
+  test VMs, which have no network outside the test; level C joins a real network, and first turns off the password
+  logon of sshd and limits sshd to the QEMU network (level-c.nix).
 -->
 <unattend xmlns="urn:schemas-microsoft-com:unattend" xmlns:wcm="http://schemas.microsoft.com/WMIConfig/2002/State">
   <settings pass="windowsPE">

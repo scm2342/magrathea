@@ -2686,11 +2686,15 @@ of Windows (E-08).
   DACL through `SetNamedSecurityInfo`; nothing on other systems) for `WriteFileAtomic` with a mode without group and
   other bits, the folder of the link file, the join files of the TUI and the file of `admin backup`;
   `doc/frontends.md`, `doc/installation.md`. Tests: `TestRestrictDACL` (level A), privfile, generation, tui, cmd.
-- [ ] S-387 (medium, P-OPS, A3, A7a): level C joins the real network of the owner from a VM with the public passwords of
+- [x] S-387 (medium, P-OPS, A3, A7a): level C joins the real network of the owner from a VM with the public passwords of
   the test image, the password logon of sshd, and port 22 on each interface (the WFP bypass of Nebula also opens the
   overlay). A failure after the join skips "Forget network". Fix: before the join, level C sets `PasswordAuthentication
   no` and `ListenAddress` only on the address of the QEMU network; after a failure the host script runs `magrathea
-  forget` through SSH; the comment of `autounattend.xml`. Tests: the check `windows-level-c-scripts`.
+  forget` through SSH; the comment of `autounattend.xml`. Tests: the check `windows-level-c-scripts`.Done: before the copy of the
+  invitation, level C sets `ListenAddress 10.0.2.15`, `PasswordAuthentication no` and `KbdInteractiveAuthentication no`,
+  and stops when sshd listens on another address; at the end it runs `magrathea forget -network <name>` when the
+  device is still in the network, and else tells the owner to remove the device. Tests: the check
+  `windows-level-c-scripts`.
 - [ ] S-388 (medium, P-DOC): `doc/installation.md` says that Magrathea does not change the Windows Firewall; Nebula
   installs WFP filters that let the traffic of its adapter and its UDP port pass (`tun.windows_bypass_wdf`, the
   default), so the policy of the network is the filter of the overlay. Fix: the text.
