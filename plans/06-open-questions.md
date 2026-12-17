@@ -1819,3 +1819,7 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      and the runs are again in the Nix sandbox (ADR-0082 as at the start); `windows-image` and `windows-run` stay as
      a fallback. The causes of the hang: the warm reset of QEMU and a firmware that waited for an event of the QEMU
      monitor (plans/spikes/windows-vm.md).
+486. ~~The releases of the findings of SR-2026-12-17~~ (30, 52): S-382 to S-402; no critical, no high, 8 medium
+     (S-382 to S-389), 13 low. **Recommendation:** all in 0.49 (the code of plan 52 is only in 0.49, which is not
+     tagged; S-383 is older, a medium for the next minor release); the documentation in the round; S-399 to S-402 (low,
+     not small) into the backlog. **Decision by the agent (auto mode, SR-2026-12-17):** the recommendation.

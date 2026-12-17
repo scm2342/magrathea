@@ -2633,3 +2633,90 @@ SR-2026-12-15b), question 484, and the owner (S-366 completely in 0.48). The rep
   of a BSD node, and that the signer and the server have no sandbox there; texts of ADR-0087 and plan 05. Fix: the
   texts. Done: the row of plan 39 (the controls of this round and the residual risks); ADR-0087 (the command
   `check-bsd`); plan 05 (the steps of 0.48); the comment of `openbsd-image.nix`.
+
+## The security round of 2026-12-17 (SR-2026-12-17; question 486)
+
+The twentieth round with the skill `security-round`, the round of release 0.49 before the tag (plan 52 step l; auto
+mode). Baseline: `aea525e3` (v0.48.0); HEAD `b1d28e3a`. Five reviewers (areas A to E), with the most attention on the
+code of Windows. Verdict: **home lab** (no change); the maturity table has no change. Found: no critical, no high, 8
+medium, 13 low with an ID, 4 info without an ID; none rejected (merged: the instances of the agent pipe B-01, C-01; the
+update through Scoop C-02, D-01; the roles without a warning A-02, B-04; `wintun.dll` in the SBOM D-05, E-04; the status
+texts A-04, B-07, C-06, D-04, E-05; the release procedure D-07, E-06). All findings except S-383 are in the code of plan
+52, which only 0.49 has (not tagged): the fixes go into 0.49 (§6); four low findings that are not small go into the
+backlog. Decision by the agent (auto mode, SR-2026-12-17), question 486. The report stays in
+`.cache/security-round/SR-2026-12-17/`. Info without an ID: the Nebula of the service (LocalSystem) reads a
+configuration that the account of the agent writes, as root reads the configuration of the agent on Linux (B-08); the
+window of the tray takes the messages of each program of the desktop, but they can not select a command (C-07); no test
+of a restart of Windows, a rollback or a renewal on Windows (E-07); the linter and the fuzz targets do not see the code
+of Windows (E-08).
+
+- [ ] S-382 (medium, P-AUTHN, A7b): the DACL of the agent pipe gives the user who joined `GRGW`. On a named pipe
+  `GENERIC_WRITE` includes `FILE_CREATE_PIPE_INSTANCE`: a program of that user can make more instances of the pipe.
+  All instances have the security descriptor of the first one, so the owner check of the clients accepts them, and the
+  frontend of an administrator can send a password or an invitation to a false agent (the patched Nebula avoids this
+  with `pipeClientAccess`). Fix: the ACE of the user who joined has the access mask `0x120083` (read and write the data,
+  read the attributes, `READ_CONTROL`, `SYNCHRONIZE`); `winpipe.Dial` asks for exactly this mask. Tests: winpipe (the
+  SDDL), level A (a dial with the mask), the run `services`.
+- [ ] S-383 (medium, P-I, A3): `agent_version` and `key_protection` of the posture of a device reach the admin without a
+  check (`recordPosture` cuts only the length): control characters in `admin device list`, `features` and the TUI, and
+  free text in MCP; an unknown key protection shows no warning. Fix: the server takes a version only in the form of a
+  version (else empty) and a key protection only from the known values (else `unknown`, with the warning of a weak
+  key). Tests: server (a posture with escape sequences).
+- [ ] S-384 (medium, P-A, A7a): when another program holds the name of the agent pipe at the start of the agent, the
+  agent logs the error once and has no socket until a restart; ADR-0088 says that the agent stops. Fix: the agent tries
+  the listen again every 2 s (also on Unix), and logs each failure at most each minute. Tests: agent.
+- [ ] S-385 (medium, P-OPS): the documented update through Scoop installs nothing. After the first installation
+  `%ProgramFiles%\Magrathea` is in the `Path` of the computer, which comes before the shim of Scoop: `magrathea install`
+  runs the installed binary, copies nothing and says "Installed". Fix: `install` from the installed binary says that it
+  is the installed binary (no update) and names the command of the new binary; `doc/installation.md` and the notes of
+  the manifest give the path of the binary of Scoop. Tests: cmd.
+- [ ] S-386 (medium, P-C, A7a): the mode 0600 is no protection on Windows: the link file of the web GUI, the join files
+  of the TUI and of `admin`, the key of an unmanaged client and the files of `WriteFileAtomic` get only the rights of
+  their folder. Fix: on Windows these files (and the folder of the link file) get a protected DACL: the user, SYSTEM and
+  the Administrators. Tests: level A (the DACL of a file); `doc/frontends.md`.
+- [ ] S-387 (medium, P-OPS, A3, A7a): level C joins the real network of the owner from a VM with the public passwords of
+  the test image, the password logon of sshd, and port 22 on each interface (the WFP bypass of Nebula also opens the
+  overlay). A failure after the join skips "Forget network". Fix: before the join, level C sets `PasswordAuthentication
+  no` and `ListenAddress` only on the address of the QEMU network; after a failure the host script runs `magrathea
+  forget` through SSH; the comment of `autounattend.xml`. Tests: the check `windows-level-c-scripts`.
+- [ ] S-388 (medium, P-DOC): `doc/installation.md` says that Magrathea does not change the Windows Firewall; Nebula
+  installs WFP filters that let the traffic of its adapter and its UDP port pass (`tun.windows_bypass_wdf`, the
+  default), so the policy of the network is the filter of the overlay. Fix: the text.
+- [ ] S-389 (medium, P-DOC, A10): the Scoop channel has no documented check against the key of the release (as
+  Homebrew, S-305), and plan 39 says that Windows is not implemented and has no row for the bucket and `wintun.dll`.
+  Fix: `doc/installation.md` (the hash of the manifest against the signed `SHA256SUMS`); plan 39.
+- [ ] S-390 (low, P-OPS; B-04: medium, A-02: low – rule "hardening": the warning is information from a report of the
+  device): the review warns about a platform without an exit node only for `SetSetting`, `SetExitOffer` and
+  `SetPolicy`, not when a Windows or macOS device gets an exit mode through a group or a profile, or becomes an exit
+  node or a route gateway. Fix: the warning also for these operations. Tests: fsm.
+- [ ] S-391 (low, P-OPS, A7a): `magrathea server`, `server init` and `signer` run on Windows and write the keys of a
+  node with the mode 0600 (no protection there); Windows is not a server node. Fix: the commands stop on Windows.
+  Tests: cmd.
+- [ ] S-392 (low, P-RES): a failure of `magrathea install` on Windows after the stop of the services leaves both
+  stopped; a second update while a tray runs from `magrathea.exe.old` is such a failure (the rename). Fix: the old
+  file gets a new name each time; on a failure `install` starts the services again. Tests: cmd.
+- [ ] S-393 (low, P-I, A2): the NRPT rule stays after an unclean end (a power loss); until Nebula runs, the names of the
+  zone go to the overlay address through the default route. Fix: the service removes the rule at its start, before it
+  starts Nebula. Tests: the run `services`.
+- [ ] S-394 (low, P-RES): the change of `current` on Windows is two renames; between them the service can stop Nebula.
+  Fix: the service stops Nebula for a missing configuration only after 5 s. Tests: cmd.
+- [ ] S-395 (low, P-SUPPLY): `wintun.dll` is in the Windows zips, but not in the Windows SBOM. Fix: a component of the
+  SBOM (the version, the hash of each architecture, the license). Tests: the build of the release.
+- [ ] S-396 (low, P-SUPPLY): `THIRD_PARTY_NOTICES` and `magrathea licenses` do not have the modules of the Windows
+  binary (go-winio, wireguard/windows and others) and wintun. Fix: the generator reads the modules of the Windows build
+  too; the license of wintun. Tests: the check `notices-up-to-date`.
+- [ ] S-397 (low, P-DOC): the status of `README.md` says that there is no client for Windows; plan 39 and two
+  sentences of ADR-0088 differ from the code; the user pages and some texts of the CLI do not name Windows;
+  `CHANGELOG.md` has no 0.49. Fix: the texts; the status commit of 0.49.
+- [ ] S-398 (low, P-OPS): the release procedure does not ask for the Windows tests (levels A and B), and plan 14 has no
+  record of a run. Fix: step 1 of `release/README.md`; a row in plan 14.
+- [ ] S-399 (low, P-A, A7b; backlog): the connection limit of the agent pipe has one key for all users (`connKey`
+  knows no user before the first request): a program of the user who joined can lock out an administrator. Fix: the
+  SID of the client at the accept (the token of the process of `GetNamedPipeClientProcessId`).
+- [ ] S-400 (low, P-RES; backlog): `magrathea uninstall` from the installed binary plans the removal of its file at the
+  next start of Windows by the path: an installation before that start loses its binary at the start. Fix: the running
+  binary gets a unique name first.
+- [ ] S-401 (low, P-AUTHZ, hardening; backlog): an elevated frontend opens the link file through `ShellExecute`: the
+  handler of `.html` of the user registry runs elevated. Fix: an elevated process opens no browser and prints the link.
+- [ ] S-402 (low, P-AUTHZ; backlog): no test of Windows calls the agent with a token without elevation or as a second
+  user after the join. Fix: the run `services` with the account `user` after a join.
