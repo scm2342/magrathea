@@ -2703,10 +2703,13 @@ of Windows (E-08).
   Homebrew, S-305), and plan 39 says that Windows is not implemented and has no row for the bucket and `wintun.dll`.
   Fix: `doc/installation.md` (the hash of the manifest against the signed `SHA256SUMS`); plan 39. Done: the commands
   `scoop cat` and `Select-String` in `doc/installation.md`; plan 39 (the Windows item, the row of the download channels).
-- [ ] S-390 (low, P-OPS; B-04: medium, A-02: low – rule "hardening": the warning is information from a report of the
+- [x] S-390 (low, P-OPS; B-04: medium, A-02: low – rule "hardening": the warning is information from a report of the
   device): the review warns about a platform without an exit node only for `SetSetting`, `SetExitOffer` and
   `SetPolicy`, not when a Windows or macOS device gets an exit mode through a group or a profile, or becomes an exit
-  node or a route gateway. Fix: the warning also for these operations. Tests: fsm.
+  node or a route gateway. Fix: the warning also for these operations. Tests: fsm. Done: `settingWarnings` also for
+  `SetDeviceGroups`, `SetGroupMembers`, `PutProfile`, `PutExitNode` and `PutRoute`, and a warning for a device of macOS
+  or Windows as an exit node or a subnet gateway (`noServeSystems`); `doc/admin/routing.md`. Tests:
+  `TestNoExitWarningsOtherOps`.
 - [ ] S-391 (low, P-OPS, A7a): `magrathea server`, `server init` and `signer` run on Windows and write the keys of a
   node with the mode 0600 (no protection there); Windows is not a server node. Fix: the commands stop on Windows.
   Tests: cmd.

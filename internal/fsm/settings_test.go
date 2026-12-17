@@ -7,6 +7,7 @@ import (
 
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	"github.com/scm2342/magrathea/internal/ids"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -152,5 +153,46 @@ func TestBSDWarnings(t *testing.T) {
 		Posture: b})))
 	if w := warnings(exitOn); strings.Contains(w, "does not apply") {
 		t.Errorf("linux: %s", w)
+	}
+}
+
+// TestNoExitWarningsOtherOps (S-390): the review also names a device without an exit node when it gets an exit mode
+// through a group (or a profile), and a device of macOS or Windows when it becomes an exit node or a subnet gateway
+// (they can not be one). A device of OpenBSD can be a gateway: no warning for it.
+func TestNoExitWarningsOtherOps(t *testing.T) {
+	n := newAdminNet(t)
+	ctx := context.Background()
+	n.enableAll()
+	g := n.group("remote")
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(g, &raftv1.SetSetting{Layer: "group", TargetId: g.Id,
+		Key: "exit.mode", Value: `"optional"`}), nil)))
+	warnings := func(list []*raftv1.Operation) string {
+		t.Helper()
+		rv, err := Preview(ctx, n.db, n.owner.user, list, n.f.now.UnixMilli())
+		if err != nil {
+			t.Fatal(err)
+		}
+		return strings.Join(rv.Warnings, "\n")
+	}
+	join := ops(&raftv1.SetDeviceGroups{DeviceId: n.owner.device, GroupIds: []string{g.Id}})
+	exit := ops(&raftv1.PutExitNode{Id: newID(t, ids.ExitNode, n.f.now), Name: "eu-1", DeviceId: n.owner.device})
+	route := ops(&raftv1.PutRoute{Id: newID(t, ids.Route, n.f.now), Name: "lab", Cidrs: []string{"10.1.0.0/24"},
+		Gateways: []*raftv1.RouteGateway{{DeviceId: n.owner.device, Weight: 1}}})
+	for i, c := range []struct {
+		platform, label string
+		serves          bool
+	}{{"windows/amd64", "Windows", false}, {"darwin/arm64", "macOS", false}, {"openbsd/amd64", "OpenBSD", true}} {
+		b, _ := proto.Marshal(&apiv1.Posture{Platform: c.platform})
+		mustApply(t, n.apply(n.postures(n.f.node, &raftv1.DevicePosture{DeviceId: n.owner.device,
+			ReportedMs: int64(100 + i), Posture: b})))
+		if w := warnings(join); !strings.Contains(w, "("+c.label+"): exit.mode optional does not apply") {
+			t.Errorf("%s: the exit mode through a group: %q", c.label, w)
+		}
+		if w := warnings(exit); strings.Contains(w, "can not be an exit node") == c.serves {
+			t.Errorf("%s: the exit node: %q", c.label, w)
+		}
+		if w := warnings(route); strings.Contains(w, "can not be a subnet gateway") == c.serves {
+			t.Errorf("%s: the subnet gateway: %q", c.label, w)
+		}
 	}
 }

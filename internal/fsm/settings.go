@@ -102,13 +102,28 @@ const maxSettingWarnings = 5
 
 // settingWarnings returns the warnings of the review on settings (plans/24): conflicts in the profile/group layer
 // (question 107), and devices in the DNS mode full that can not reach a DNS server in the overlay (question 108).
-// Only for a change set that changes settings, exit offers or the policy.
+// Only for a change set that changes settings, exit offers, the policy, the groups and profiles of the devices
+// (S-390: an exit mode through a group or a profile), exit nodes or routes (S-390: a gateway that can not be one).
 func (c *changeSet) settingWarnings(ctx context.Context, ops []*raftv1.Operation, after *compiled) ([]string, error) {
 	relevant := false
+	var gateways []serveRole // S-390: the devices of the change set that become an exit node or a subnet gateway
 	for _, op := range ops {
-		switch op.GetOp().(type) {
-		case *raftv1.Operation_SetSetting, *raftv1.Operation_SetExitOffer, *raftv1.Operation_SetPolicy:
+		switch o := op.GetOp().(type) {
+		case *raftv1.Operation_SetSetting, *raftv1.Operation_SetExitOffer, *raftv1.Operation_SetPolicy,
+			*raftv1.Operation_SetDeviceGroups, *raftv1.Operation_SetGroupMembers, *raftv1.Operation_PutProfile:
 			relevant = true
+		case *raftv1.Operation_PutExitNode:
+			relevant = true
+			if d := o.PutExitNode.GetDeviceId(); d != "" {
+				gateways = append(gateways, serveRole{d, "an exit node"})
+			}
+		case *raftv1.Operation_PutRoute:
+			relevant = true
+			for _, g := range o.PutRoute.GetGateways() {
+				if g.GetDeviceId() != "" {
+					gateways = append(gateways, serveRole{g.GetDeviceId(), "a subnet gateway"})
+				}
+			}
 		}
 	}
 	if !relevant {
@@ -135,6 +150,21 @@ func (c *changeSet) settingWarnings(ctx context.Context, ops []*raftv1.Operation
 	}
 	var conflicts, dns, mac []string
 	seen := map[string]bool{}
+	for _, r := range gateways {
+		sys := noExit[r.device]
+		if !noServeSystems[sys] || seen[r.device+r.role] {
+			continue
+		}
+		seen[r.device+r.role] = true
+		name := r.device
+		for _, h := range after.model.Hosts {
+			if h.ID == r.device && h.Device != "" {
+				name = h.Device
+			}
+		}
+		mac = append(mac, fmt.Sprintf("device %s (%s): it can not be %s: %s forwards no traffic of other devices in "+
+			"this release", name, sys, r.role, sys))
+	}
 	for _, h := range after.model.Hosts {
 		if !h.Operational || h.Device == "" {
 			continue
@@ -201,6 +231,13 @@ func (c *changeSet) settingWarnings(ctx context.Context, ops []*raftv1.Operation
 // noExitSystems are the systems of the devices without an exit node and a kill switch (the prefix of
 // Posture.platform, "<GOOS>/<arch>"), with their names in the warnings.
 var noExitSystems = map[string]string{"darwin": "macOS", "openbsd": "OpenBSD", "freebsd": "FreeBSD", "windows": "Windows"}
+
+// noServeSystems are the systems of noExitSystems that can not be an exit node or a subnet gateway (S-390; OpenBSD
+// and FreeBSD can be a subnet gateway).
+var noServeSystems = map[string]bool{"macOS": true, "Windows": true}
+
+// serveRole is a device that a change set makes an exit node or a subnet gateway.
+type serveRole struct{ device, role string }
 
 // noExitDevices returns the devices whose last posture report names a system of noExitSystems, with the name of the
 // system. The report comes from the device: only for the warnings of the review (ADR-0014).

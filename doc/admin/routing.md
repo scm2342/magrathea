@@ -60,8 +60,9 @@ The user selects the exit node on the device (refer to [Daily use](../user/daily
 
 **macOS and Windows have no exit node and no kill switch.** A Mac or a Windows computer sends its internet traffic
 directly, also in the mode `required`; `magrathea exit` and `magrathea status` say so. The review of a change of
-settings, exit offers or the policy names each such device (by its last report) that gets an exit mode. A Mac or a
-Windows computer can not be an exit node.
+settings, exit offers, the policy, groups, profiles, exit nodes or routes names each such device (by its last report)
+that gets an exit mode. A Mac or a Windows computer can not be an exit node or a subnet gateway: the review of an exit
+node or a route with such a device as the gateway shows a warning.
 
 - Modes: `off`; `optional` (the user selects one, default none); `default-on` (the first offered exit node; the
   user can turn it off); `required` (the user can not turn it off; a compliance setting, not a security control).
