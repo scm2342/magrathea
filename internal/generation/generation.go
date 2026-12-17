@@ -6,6 +6,10 @@
 //
 // A change is atomic: write and fsync the new directory, then rename a new symlink over current. A crash at any
 // step leaves a valid current. The last Keep generations stay (and always the targets of current and previous).
+//
+// Windows (plan 52 step e): the account of the agent can not make symlinks. current is a folder with a copy of the
+// generation and the file .target (its target), changed through two renames; previous is a file with its target
+// (link_windows.go).
 package generation
 
 import (
@@ -55,7 +59,7 @@ func (s Store) list() ([]int, error) {
 }
 
 func (s Store) target(link string) (int, error) {
-	t, err := os.Readlink(filepath.Join(s.Base, link))
+	t, err := s.readLink(link)
 	if errors.Is(err, os.ErrNotExist) {
 		return 0, ErrNone
 	}
@@ -100,7 +104,7 @@ func (s Store) Write(files map[string][]byte) (int, error) {
 		return 0, err
 	}
 	for name, content := range files {
-		if strings.ContainsRune(name, '/') {
+		if strings.ContainsRune(name, '/') || strings.ContainsRune(name, '\\') || name == targetFile {
 			return 0, fmt.Errorf("generation: file name %q", name)
 		}
 		if err := writeSync(filepath.Join(tmp, name), content, 0o640); err != nil {
@@ -146,19 +150,6 @@ func (s Store) Rollback() (int, error) {
 	return prev, s.link("previous", cur)
 }
 
-// link points <Base>/<name> to generation n atomically: a new symlink, renamed over the old one.
-func (s Store) link(name string, n int) error {
-	tmp := filepath.Join(s.Base, name+".new")
-	os.Remove(tmp)
-	if err := os.Symlink(filepath.Join("generations", strconv.Itoa(n)), tmp); err != nil {
-		return err
-	}
-	if err := os.Rename(tmp, filepath.Join(s.Base, name)); err != nil {
-		return err
-	}
-	return syncDir(s.Base)
-}
-
 func (s Store) prune() error {
 	keep := s.Keep
 	if keep == 0 {
@@ -168,6 +159,7 @@ func (s Store) prune() error {
 	if err != nil {
 		return err
 	}
+	s.cleanLinks()
 	cur, _ := s.target("current")
 	prev, _ := s.target("previous")
 	for i, n := range list {

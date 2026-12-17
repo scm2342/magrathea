@@ -127,7 +127,7 @@ func guidedJoin(in *bufio.Reader, stdout, stderr io.Writer, dir, socket, group, 
 	if fingerprint != "" {
 		want, _ = hex.DecodeString(normalHex(fingerprint))
 	}
-	a := agent.New(agent.Options{Dir: dir, NebulaSocket: socket, NebulaGroup: group, TunDev: tun, NoDNS: !dns,
+	a := agent.New(agent.Options{Dir: dir, NebulaSocket: socket, NebulaRunDir: nebulaRunDir(socket), NebulaGroup: group, TunDev: tun, NoDNS: !dns,
 		Log: slog.New(slog.NewTextHandler(stderr, &slog.HandlerOptions{Level: slog.LevelWarn}))})
 	ctx, cancel := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer cancel()

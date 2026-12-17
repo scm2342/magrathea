@@ -15,7 +15,7 @@ import (
 // hostFirewall returns the status of the gateway keeper; nil without a recent file, or for the mode managed without
 // warnings (the normal case: nothing to show).
 func (a *Agent) hostFirewall() *apiv1.HostFirewall {
-	s, current, err := gateway.ReadStatus(filepath.Join(filepath.Dir(a.opt.NebulaSocket), gateway.StatusFile), a.opt.Now())
+	s, current, err := gateway.ReadStatus(filepath.Join(a.opt.NebulaRunDir, gateway.StatusFile), a.opt.Now())
 	if err != nil || !current {
 		return nil
 	}

@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"syscall"
 	"time"
@@ -21,11 +22,18 @@ import (
 	"github.com/scm2342/magrathea/internal/winpipe"
 )
 
-// winExe is the binary of the services in winBinDir; wintunDLL is the driver library of Nebula next to it.
-const (
-	winExe    = "magrathea.exe"
-	wintunDLL = "wintun.dll"
-)
+// winExe is the binary of the services in winBinDir.
+const winExe = "magrathea.exe"
+
+// wintunPath is the driver library of Nebula, relative to the folder of the binary: the layout that Nebula loads
+// (dist\windows\wintun\bin\<arch>\wintun.dll; plan 52 §3).
+func wintunPath() string {
+	arch := runtime.GOARCH
+	if arch == "386" {
+		arch = "x86"
+	}
+	return filepath.Join("dist", "windows", "wintun", "bin", arch, "wintun.dll")
+}
 
 // winEnvKey has the variable Path of the machine.
 const winEnvKey = `SYSTEM\CurrentControlSet\Control\Session Manager\Environment`
@@ -51,7 +59,8 @@ func winServices() []struct {
 	}{
 		{winServiceName, nebula, []string{"service", "-dir", defaultAgentDir, "-nebula-socket", defaultNebulaSocket}},
 		{winpipe.AgentService, agentCfg, []string{"agent", "-dir", defaultAgentDir, "-nebula-supervised",
-			"-nebula-socket", defaultNebulaSocket, "-join-file", winJoinFile, "-log-format", "text"}},
+			"-nebula-socket", defaultNebulaSocket, "-nebula-socket-group", winpipe.ServiceSID(winpipe.AgentService),
+			"-join-file", winJoinFile, "-log-format", "text"}},
 	}
 }
 
@@ -107,14 +116,17 @@ func installMain(fs *flag.FlagSet, x cmdIO) func() int {
 		if err := winInstallFile(self, filepath.Join(winBinDir, winExe)); err != nil {
 			return fail(err)
 		}
-		dll := filepath.Join(filepath.Dir(self), wintunDLL)
+		dll, dst := filepath.Join(filepath.Dir(self), wintunPath()), filepath.Join(winBinDir, wintunPath())
 		if _, err := os.Stat(dll); err == nil {
-			if err := winInstallFile(dll, filepath.Join(winBinDir, wintunDLL)); err != nil {
+			if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
 				return fail(err)
 			}
-		} else if _, err := os.Stat(filepath.Join(winBinDir, wintunDLL)); err != nil {
-			fmt.Fprintf(stderr, "magrathea install: no %s next to %s: Nebula can not start without it (the zip of the "+
-				"release has it)\n", wintunDLL, self)
+			if err := winInstallFile(dll, dst); err != nil {
+				return fail(err)
+			}
+		} else if _, err := os.Stat(dst); err != nil {
+			fmt.Fprintf(stderr, "magrathea install: no %s: Nebula can not start without it (the zip of the release "+
+				"has it next to magrathea.exe)\n", dll)
 		}
 		if err := secureStateFolders(); err != nil {
 			return fail(err)

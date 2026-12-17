@@ -13,7 +13,6 @@ import (
 )
 
 func TestWriteRollbackPrune(t *testing.T) {
-	needSymlinks(t)
 	s := Store{Base: t.TempDir()}
 	if _, err := s.Current(); !errors.Is(err, ErrNone) {
 		t.Fatalf("Current of an empty store: %v", err)
@@ -81,7 +80,6 @@ func TestWriteFileAtomic(t *testing.T) {
 // TestConcurrentWriters: two writers at the same time never make a generation with files of both (an agent that
 // starts during a join; plans/18).
 func TestConcurrentWriters(t *testing.T) {
-	needSymlinks(t)
 	for i := 0; i < 50; i++ {
 		s := Store{Base: t.TempDir()}
 		var wg sync.WaitGroup

@@ -202,7 +202,7 @@ func joinMain(fs *flag.FlagSet, x cmdIO) func() int {
 			h, _ := os.Hostname()
 			*name = strings.ToLower(strings.Split(h, ".")[0])
 		}
-		a := agent.New(agent.Options{Dir: *dir, NebulaSocket: *socket, NebulaGroup: *group, TunDev: *tun, NoDNS: !*dns,
+		a := agent.New(agent.Options{Dir: *dir, NebulaSocket: *socket, NebulaRunDir: nebulaRunDir(*socket), NebulaGroup: *group, TunDev: *tun, NoDNS: !*dns,
 			Log: slog.New(slog.NewTextHandler(stderr, nil))})
 		confirm := func(c agent.Confirmation) bool {
 			// S-54: the names come from the network; no control characters in the terminal.
@@ -364,7 +364,7 @@ func agentMain(fs *flag.FlagSet, x cmdIO) func() int {
 		}
 		agent.Version = Version + versionSuffix
 		reg := telemetry.NewRegistry()
-		opts := agent.Options{Dir: *dir, NebulaSocket: *socket, NebulaGroup: *group, TunDev: *tun, Log: log,
+		opts := agent.Options{Dir: *dir, NebulaSocket: *socket, NebulaRunDir: nebulaRunDir(*socket), NebulaGroup: *group, TunDev: *tun, Log: log,
 			SocketPath: *agentSocket, SocketGroup: *socketGroup, SettingsGroup: *settingsGroup, Polkit: *usePolkit,
 			Registry: reg, DeadMan: *deadMan, NoDNS: !*dns,
 			ListenPort: *listenPort, JoinFile: *joinFile}

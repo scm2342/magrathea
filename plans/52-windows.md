@@ -8,7 +8,7 @@ apply (ADR-0082, ADR-0083). Magrathea has no cgo (ADR-0004): all code for Window
 The test environment (§5) comes first: the owner has no Windows machine. A Nix derivation installs Windows 11 into a
 disk image once, and the tests start VMs from that image (ADR-0082).
 
-Status: release 0.49; steps a to d done (2026-12-17); step e is next; the security round (step l) is before the release
+Status: release 0.49; steps a to e done (2026-12-17); step f is next; the security round (step l) is before the release
 (the owner, 2026-12-17).
 
 ## 1. Today
@@ -67,7 +67,7 @@ Status: release 0.49; steps a to d done (2026-12-17); step e is next; the securi
   log file is open. Step d: `log\service.log` (the service `Magrathea` and its Nebula) and `log\agent\agent.log` (the
   agent), each a new file at 5 MB with 5 old files; `magrathea install` registers the two sources of the Event Log.
 - **The folders** (step d): `%ProgramData%\Magrathea` (the join file `join.mgjoin`), `state` (the state of the agent),
-  `run` (the control socket of Nebula, step e), `log` and `log\agent`. Each folder has the owner Administrators and a
+  `run` (the status files of Nebula), `log` and `log\agent`. Each folder has the owner Administrators and a
   protected DACL: SYSTEM and Administrators may do all; the service SID of the agent may read the folders and the logs,
   write `log\agent`, and owns `state`; the users have no access. A new folder gets its rights when it is made
   (`CreateDirectory` with the descriptor). A folder that exists gets them again only when it is a folder (no reparse
@@ -82,11 +82,23 @@ Status: release 0.49; steps a to d done (2026-12-17); step e is next; the securi
   service of Unix starts the agent again. The service `Magrathea` stops Nebula through the end of the standard input of
   the child (Windows has no SIGTERM), and kills it after 15 seconds; the input also ends when the service ends.
 - **Install and update** (step d): `magrathea install` needs an elevated token. It stops the services, copies the binary
-  through a new file (a binary that runs gets the name `magrathea.exe.old`), copies `wintun.dll` from the folder of the
-  binary, makes the folders, registers or updates the services, adds `%ProgramFiles%\Magrathea` to the `Path` of the
-  machine, and starts the services. `magrathea uninstall` removes the services, the sources of the Event Log, the
-  `Path` entry and the folder of the binary (a binary that runs goes at the next start of Windows); `-purge` also
-  removes `%ProgramData%\Magrathea`.
+  through a new file (a binary that runs gets the name `magrathea.exe.old`), copies
+  `dist\windows\wintun\bin\<arch>\wintun.dll` from the folder of the binary (the layout that Nebula loads), makes the
+  folders, registers or updates the services, adds `%ProgramFiles%\Magrathea` to the `Path` of the machine, and starts
+  the services. `magrathea uninstall` removes the services, the sources of the Event Log, the `Path` entry and the
+  folder of the binary (a binary that runs goes at the next start of Windows); `-purge` also removes
+  `%ProgramData%\Magrathea`.
+- **The generation store of Windows** (step e): the account of the agent can not make symlinks. `current` is a folder
+  with a copy of the generation and the file `.target` (its target, `generations/<n>`); `previous` is a file with its
+  target. A change writes the copy into a new folder (`.target` last), gives the old `current` a temporary name, then
+  gives the copy the name `current`. Nebula reads `current\nebula.yml` again at each reload, so the path stays the same.
+  When a change stops between the two renames, the next read gives the name `current` back to the newest old copy. The
+  store refuses a file with the name `.target`.
+- **The control socket of Nebula** (step e): the named pipe `\\.\pipe\ProtectedPrefix\Administrators\magrathea-nebula`
+  of Nebula 1.12 (`localapi`): only SYSTEM and the administrators can make a pipe under this prefix, so no other process
+  can make it first. Its DACL admits SYSTEM, the administrators and the group of the configuration: the service SID of
+  the agent (`-nebula-socket-group`). The status files of Nebula (the firewall, the DNS) stay in
+  `%ProgramData%\Magrathea\run` (`RUNTIME_DIRECTORY`, the agent option `NebulaRunDir`).
 - **The tray**: a `tray.UI` with `Shell_NotifyIcon` and a popup menu (Win32 through `x/sys/windows`, ADR-0061); the
   notifications as balloons of the same icon (Windows 10 and 11 show them as toasts). The autostart: the key `Run` of
   the user (`HKCU`).
@@ -181,10 +193,13 @@ network, as an administrator), C (the desktop session, guided, by the owner).
   of `windows-image` (the output in `.cache/windows-test/<test>-<time>`).
 - **Level A** (`check-windows`): the test binaries of all packages, built on Linux with `GOOS=windows go test -c`,
   copied with `scp` and run as `admin`. The report goes into the log and into `.cache/windows-test/`.
-- **The run `services`** (`windowsTests.runs.services`, step d; not in `check`): `magrathea install` twice (an update),
-  the accounts, the SID type and the recovery actions of the two services, the rights of the folders, the `Path` entry,
-  the agent pipe ("not joined yet" for an elevated administrator; "access denied" for the account `user`), a start again
-  by the SCM after a crash of the agent, the stop of the SCM, and `magrathea uninstall -purge`.
+- **The run `services`** (`windowsTests.runs.services`, steps d and e; not in `check`): `magrathea install` twice (an
+  update), the accounts, the SID type and the recovery actions of the two services, the rights of the folders, the
+  `Path` entry, the agent pipe ("not joined yet" for an elevated administrator; "access denied" for the account `user`);
+  Nebula of the service with a configuration in `state\current` and a lighthouse on the build host: the adapter
+  `Magrathea`, a ping, the control pipe ("access denied" for `user`), the stop through the file `disconnected` (through
+  the input, without a kill) and the start again; a start again by the SCM after a crash of the agent, the stop of the
+  SCM, and `magrathea uninstall -purge`.
 - **Level B** (`windows-level-b`): a server node in a NixOS VM and the Windows VM on one test network. The spike
   decides the driver: the NixOS test driver with the Windows VM on its VDE network, or a small driver of its own. The
   steps are the steps of macOS level B: `magrathea install`, the join, the login of the owner, the ping through the

@@ -95,6 +95,9 @@ type State struct {
 type Options struct {
 	Dir          string
 	NebulaSocket string // control socket of magrathea-nebula; default defaultNebulaSocket
+	// NebulaRunDir is the runtime folder of magrathea nebula (its status files of the firewall and of the DNS); default:
+	// the folder of NebulaSocket. Windows: the control socket is a named pipe (plan 52 step e), not a file in it.
+	NebulaRunDir string
 	NebulaGroup  string // group of the control socket
 	TunDev       string // default defaultTunDev ("mg0"; macOS: empty, the system decides)
 	LogLevel     string
@@ -207,6 +210,9 @@ type Agent struct {
 func New(opt Options) *Agent {
 	if opt.NebulaSocket == "" {
 		opt.NebulaSocket = defaultNebulaSocket
+	}
+	if opt.NebulaRunDir == "" {
+		opt.NebulaRunDir = filepath.Dir(opt.NebulaSocket)
 	}
 	if opt.TunDev == "" {
 		opt.TunDev = defaultTunDev

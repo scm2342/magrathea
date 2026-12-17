@@ -222,7 +222,7 @@ func (a *Agent) releaseHost(ctx context.Context) (restore func(), stay bool) {
 			a.log.Warn("forget: the routing file not written back", "error", err)
 		}
 	}
-	status := filepath.Join(filepath.Dir(a.opt.NebulaSocket), gateway.StatusFile)
+	status := filepath.Join(a.opt.NebulaRunDir, gateway.StatusFile)
 	deadline := time.Now().Add(releaseWait)
 	for {
 		if _, err := os.Stat(status); errors.Is(err, os.ErrNotExist) {

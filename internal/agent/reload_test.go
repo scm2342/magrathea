@@ -4,7 +4,6 @@ import (
 	"context"
 	"io"
 	"log/slog"
-	"path/filepath"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -31,10 +30,9 @@ func fakeNebula(t *testing.T, ctx context.Context, path string) *atomic.Int32 {
 // must reach Nebula: the agent reloads it when the socket answers. Before, Nebula kept the configuration that it
 // read at the start, without the newer firewall (VM test resilience-single: ping to db timed out).
 func TestReloadWhenNebulaAnswers(t *testing.T) {
-	windowsLater(t, "e", "the generation store and the control socket of Nebula")
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
-	sock := filepath.Join(t.TempDir(), "neb.sock")
+	sock := nebulaSocketPath(t, t.TempDir())
 	a := New(Options{Dir: t.TempDir(), NebulaSocket: sock, Log: quiet})
 	if a.reloadNebula() {
 		t.Fatal("reload without Nebula")

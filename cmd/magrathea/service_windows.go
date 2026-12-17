@@ -46,7 +46,7 @@ func serviceMain(fs *flag.FlagSet, x cmdIO) func() int {
 		}
 		log := slog.New(slog.NewTextHandler(x.stderr, nil)).With("component", "service")
 		n := &stdinChild{path: self, args: []string{"nebula", "-config", filepath.Join(*dir, "current", "nebula.yml")},
-			env: append(os.Environ(), "RUNTIME_DIRECTORY="+filepath.Dir(*nebulaSock), serviceParentEnv()),
+			env: append(os.Environ(), "RUNTIME_DIRECTORY="+nebulaRunDir(*nebulaSock), serviceParentEnv()),
 			dir: *dir, out: x.stderr, log: log, grace: 15 * time.Second}
 		ctx, stop := svcstop.NotifyContext(context.Background())
 		defer stop()
