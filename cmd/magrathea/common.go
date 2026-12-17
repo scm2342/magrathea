@@ -11,10 +11,8 @@ import (
 	"html"
 	"io"
 	"os"
-	"os/exec"
 	"os/user"
 	"path/filepath"
-	"runtime"
 	"strings"
 	"time"
 )
@@ -113,17 +111,10 @@ func openBrowser(u string) error {
 		return err
 	}
 	time.AfterFunc(70*time.Second, func() { _ = os.RemoveAll(filepath.Dir(file)) })
-	name := "xdg-open"
-	if runtime.GOOS == "darwin" {
-		name = "open"
-	}
-	cmd := exec.Command(name, file)
-	cmd.Stdout, cmd.Stderr = nil, nil
-	if err := cmd.Start(); err != nil {
+	if err := openFile(file); err != nil {
 		_ = os.RemoveAll(filepath.Dir(file))
 		return err
 	}
-	go func() { _ = cmd.Wait() }()
 	return nil
 }
 

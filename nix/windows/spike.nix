@@ -4,17 +4,14 @@
 # through the tunnel. Level B (plan 52 §5.2) replaces the lighthouse with a network of NixOS VMs.
 {
   writeText,
-  fetchurl,
+  callPackage,
   unzip,
   nebula,
   magrathea,
   magratheaWindows,
 }:
 let
-  wintun = fetchurl {
-    url = "https://www.wintun.net/builds/wintun-0.14.1.zip";
-    sha256 = "07c256185d6ee3652e09fa55c0b673e2624b565e02c4b9091c79ca7d2f24ef51";
-  };
+  wintun = callPackage ./wintun.nix { };
 in
 writeText "windows-test-spike" ''
   set -x

@@ -36,7 +36,8 @@ The desktop app: a tray icon (grey: not connected; in color: connected; a warnin
 attention), its menu, notifications, and the web GUI as its window (in the browser). The menu item
 "Desktop settings…" selects the notifications and what a disconnect in the network menu does. GNOME shows the icon only with the AppIndicator extension.
   -install-autostart  start the tray with the desktop session (Linux: ~/.config/autostart/magrathea-tray.desktop;
-                      macOS: ~/Library/LaunchAgents/org.magrathea.tray.user.plist), and stop
+                      macOS: ~/Library/LaunchAgents/org.magrathea.tray.user.plist; Windows: the value Magrathea
+                      of HKCU\Software\Microsoft\Windows\CurrentVersion\Run), and stop
   -remove-autostart   remove that entry, and stop
 `
 
@@ -95,7 +96,7 @@ func trayMain(fs *flag.FlagSet, x cmdIO) func() int {
 			fmt.Fprintf(stdout, "The tray starts with the next desktop session (%s).\n", path)
 			return 0
 		}
-		log := slog.New(slog.NewTextHandler(stderr, &slog.HandlerOptions{Level: slog.LevelInfo}))
+		log := slog.New(slog.NewTextHandler(trayLogOutput(stderr), &slog.HandlerOptions{Level: slog.LevelInfo}))
 		t := &trayApp{dir: *dir, socket: frontendSocket(*socket), browser: *browser, log: log}
 		if err := t.run(); err != nil {
 			fmt.Fprintf(stderr, "magrathea tray: %v\n", err)
@@ -414,6 +415,9 @@ func (t *trayApp) openLink(link string) error {
 // autostartPath is the file of the autostart entry: the desktop entry of XDG autostart, on macOS a LaunchAgent of the
 // user (plan 51).
 func autostartPath() (string, error) {
+	if goruntime.GOOS == "windows" { // plan 52 §4: the Run key of the user
+		return winAutostartPath(), nil
+	}
 	if goruntime.GOOS == "darwin" {
 		home, err := os.UserHomeDir()
 		if err != nil {
@@ -464,6 +468,10 @@ func removeAutostart() (path string, removed bool, err error) {
 	if path, err = autostartPath(); err != nil {
 		return "", false, err
 	}
+	if goruntime.GOOS == "windows" {
+		removed, err := winAutostartRemove()
+		return path, removed, err
+	}
 	if goruntime.GOOS == "darwin" {
 		old := darwinOldUserAgent(path)
 		exists := func(p string) bool { _, err := os.Stat(p); return err == nil }
@@ -494,6 +502,9 @@ func installAutostart(args []string) (string, error) {
 	path, err := autostartPath()
 	if err != nil {
 		return "", err
+	}
+	if goruntime.GOOS == "windows" {
+		return path, winAutostartInstall(winCommandLine(trayCommandPath(exe), append([]string{"tray"}, args...)))
 	}
 	if goruntime.GOOS == "darwin" { // plan 51: a LaunchAgent of the user
 		program := trayCommandPath(exe)
@@ -604,4 +615,50 @@ func (t *trayApp) desktop() *gui.Desktop {
 		d.Menu, d.SetMenu = t.menuMode, t.setMenuMode
 	}
 	return d
+}
+
+// winCommandLine is the command line of the program with the arguments for the Run key of Windows (plan 52 step i),
+// each one quoted as syscall.EscapeArg does (the rules of CommandLineToArgvW and of the C runtime).
+func winCommandLine(program string, args []string) string {
+	out := []string{winQuote(program)}
+	for _, a := range args {
+		out = append(out, winQuote(a))
+	}
+	return strings.Join(out, " ")
+}
+
+// winQuote quotes one argument: in double quotes when it has a space or a tab; a backslash before each " and
+// before the backslashes in front of it; the backslashes at the end doubled before the closing quote.
+func winQuote(s string) string {
+	if s == "" {
+		return `""`
+	}
+	space := strings.ContainsAny(s, " \t")
+	if !space && !strings.ContainsAny(s, `"`) {
+		return s
+	}
+	var b strings.Builder
+	if space {
+		b.WriteByte('"')
+	}
+	slashes := 0
+	for i := 0; i < len(s); i++ {
+		switch c := s[i]; c {
+		case '\\':
+			slashes++
+			b.WriteByte(c)
+		case '"':
+			b.WriteString(strings.Repeat(`\`, slashes+1))
+			b.WriteByte(c)
+			slashes = 0
+		default:
+			slashes = 0
+			b.WriteByte(c)
+		}
+	}
+	if space {
+		b.WriteString(strings.Repeat(`\`, slashes))
+		b.WriteByte('"')
+	}
+	return b.String()
 }

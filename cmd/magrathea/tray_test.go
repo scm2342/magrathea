@@ -122,3 +122,14 @@ func TestTrayJoinedStopsOnlyItsGUI(t *testing.T) {
 		t.Fatalf("the own GUI did not stop: %v", stopped)
 	}
 }
+
+// TestWinCommandLine (plan 52 step i): the value of the Run key is a command line of Windows: a path with a space,
+// an empty argument, quotes and backslashes before a quote survive the parse of the C runtime (CommandLineToArgvW).
+func TestWinCommandLine(t *testing.T) {
+	got := winCommandLine(`C:\Program Files\Magrathea\magrathea.exe`, []string{"tray", "-browser=default", "",
+		`a"b`, `C:\dir with space\`, `x\\"y`})
+	want := `"C:\Program Files\Magrathea\magrathea.exe" tray -browser=default "" a\"b "C:\dir with space\\" x\\\\\"y`
+	if got != want {
+		t.Fatalf("got  %s\nwant %s", got, want)
+	}
+}

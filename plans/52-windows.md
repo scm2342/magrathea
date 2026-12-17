@@ -8,7 +8,7 @@ apply (ADR-0082, ADR-0083). Magrathea has no cgo (ADR-0004): all code for Window
 The test environment (§5) comes first: the owner has no Windows machine. A Nix derivation installs Windows 11 into a
 disk image once, and the tests start VMs from that image (ADR-0082).
 
-Status: release 0.49; steps a to h done (2026-12-17); step i is next; the security round (step l) is before the release
+Status: release 0.49; steps a to i done (2026-12-17); step j is next; the security round (step l) is before the release
 (the owner, 2026-12-17).
 
 ## 1. Today
@@ -109,6 +109,14 @@ Status: release 0.49; steps a to h done (2026-12-17); step i is next; the securi
 - **The tray**: a `tray.UI` with `Shell_NotifyIcon` and a popup menu (Win32 through `x/sys/windows`, ADR-0061); the
   notifications as balloons of the same icon (Windows 10 and 11 show them as toasts). The autostart: the key `Run` of
   the user (`HKCU`).
+  - The implementation (step i): `tray.NotifyIcon` has a hidden top-level window (it gets `TaskbarCreated` after a new
+    start of Explorer) and its message loop on a locked OS thread; `Show` and `Notify` post a message to it. A click
+    on the icon opens the page "start" (as on Linux); a right click opens the menu (`TrackPopupMenu`); a click on a
+    balloon opens its page. `-install-autostart` writes the value `Magrathea` of `HKCU\...\Run` with the command
+    line of the C runtime. Small defaults (decided by the agent): a tray with its own console (a start through `Run`
+    or from Explorer) leaves the console (`FreeConsole`, the window closes) and logs into
+    `%LOCALAPPDATA%\magrathea\tray.log`; the browser opens through `ShellExecute` (also for `magrathea gui` and the
+    login). Level C tests the icon on a desktop.
 - **The release**: a zip for each architecture (the binary, `wintun.dll` from the signed wintun release of its
   authors, the licenses), in `SHA256SUMS` and signed with minisign as the other files; a Scoop manifest from
   `SHA256SUMS` (`release scoop`, as `release homebrew`). No MSI and no Authenticode signature until the purchase

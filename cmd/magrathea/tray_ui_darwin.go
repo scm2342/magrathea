@@ -4,6 +4,7 @@ package main
 
 import (
 	"context"
+	"io"
 
 	"github.com/scm2342/magrathea/internal/tray"
 )
@@ -25,3 +26,6 @@ func (t *trayApp) runUI(ctx context.Context, actions chan tray.Action, o tray.Op
 	mb.RunMain()
 	return nil
 }
+
+// trayLogOutput is the output of the log of the tray: the standard error output.
+func trayLogOutput(stderr io.Writer) io.Writer { return stderr }

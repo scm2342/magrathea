@@ -432,7 +432,7 @@ of Chromium, and a used link. Not tested: other browsers, and a real security ke
 
 ```sh
 magrathea tray                       # in the desktop session of your user (not as root)
-magrathea tray -install-autostart    # start it with each desktop session (~/.config/autostart)
+magrathea tray -install-autostart    # start it with each desktop session (~/.config/autostart; refer below)
 magrathea tray -remove-autostart     # remove that entry again
 ```
 
@@ -532,6 +532,23 @@ On macOS, the icon is in the menu bar ([Installation](installation.md#macos)):
 - The item "Exit node" is not in the menu when the network offers no exit node to the Mac.
 - The notifications come from "Script Editor", and a click on one does not open a page. There is no NetworkManager
   profile.
+
+On Windows, the icon is in the notification area of the taskbar:
+
+- A click on the icon opens the web GUI; a right click opens the menu.
+- `-install-autostart` writes the value `Magrathea` of the key
+  `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` with the flags of the command. `-remove-autostart` removes
+  it.
+- When the tray has its own console window (a start through the autostart or from Explorer), it closes that window
+  and writes its log into `%LOCALAPPDATA%\magrathea\tray.log`. In a terminal, the log goes to the terminal.
+- The notifications are messages of the icon (Windows 10 and 11 show them as notifications of the system); a click on
+  one opens its page.
+- The item "Exit node" is not in the menu when the network offers no exit node (Windows has no exit node).
+- The preferences are in `%APPDATA%\magrathea\tray.json`. There is no NetworkManager profile.
+- The app mode of `-browser` finds a browser only through the `PATH`; usually the default browser opens.
+- Other programs of your user can send messages to the window of the icon, as D-Bus on Linux.
+- Tested: the menu as a Win32 menu (the Go tests on Windows) and the autostart (the Windows test `services`). Not
+  tested: the icon and the notifications on a desktop.
 
 ## Only in the CLI
 

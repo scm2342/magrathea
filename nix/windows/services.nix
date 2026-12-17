@@ -1,22 +1,20 @@
-# The services of Windows (plan 52 steps d to g, windows-run services): magrathea install (twice: an update), the
+# The services of Windows (plan 52 steps d to i, windows-run services): magrathea install (twice: an update), the
 # services MagratheaAgent (NT SERVICE\MagratheaAgent) and Magrathea (LocalSystem), the rights of the folders, the agent
-# pipe for an elevated admin and not for the account user before the join; the DPAPI blobs of the device keys; Nebula
-# of the service with a configuration in state\current (a lighthouse on the build host, as the spike): the adapter
-# Magrathea, a ping, the control pipe, the stop through the switch (the file disconnected) and the start again; a start
-# again after a crash of the agent (the same blobs), the stop of the SCM, and magrathea uninstall -purge.
+# pipe for an elevated admin and not for the account user before the join; the DPAPI blobs of the device keys; the
+# autostart of the tray; Nebula of the service with a configuration in state\current (a lighthouse on the build host,
+# as the spike): the adapter Magrathea, a ping, the control pipe, the stop through the switch (the file disconnected)
+# and the start again; a start again after a crash of the agent (the same blobs), the stop of the SCM, and magrathea
+# uninstall -purge.
 {
   writeText,
-  fetchurl,
+  callPackage,
   unzip,
   nebula,
   magrathea,
   magratheaWindows,
 }:
 let
-  wintun = fetchurl {
-    url = "https://www.wintun.net/builds/wintun-0.14.1.zip";
-    sha256 = "07c256185d6ee3652e09fa55c0b673e2624b565e02c4b9091c79ca7d2f24ef51";
-  };
+  wintun = callPackage ./wintun.nix { };
 in
 writeText "windows-test-services" ''
   ${unzip}/bin/unzip -q ${wintun}
@@ -77,7 +75,15 @@ writeText "windows-test-services" ''
       if ($a -match ";;;(BU|AU|WD|IU)\)") { "the users can read $f"; exit 1 } }
     $k = Get-Content C:\ProgramData\Magrathea\state\key-protection; "key-protection: $k"
     if ($k -ne "dpapi") { exit 1 }' < /dev/null 2>&1 | tee $out/keys-acl.txt
-  echo "== Nebula of the service"
+  echo "== the autostart of the tray: the value Magrathea of the Run key of the user (plan 52 step i)"
+  as_user "$exe tray -install-autostart -browser=default
+    (Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Run).Magrathea" < /dev/null 2>&1 |
+    tr -d '\r' | tee $out/autostart.txt
+  grep -qF '"C:\Program Files\Magrathea\magrathea.exe" tray -browser=default' $out/autostart.txt
+  as_user "$exe tray -remove-autostart
+    if ((Get-ItemProperty HKCU:\Software\Microsoft\Windows\CurrentVersion\Run).Magrathea) { exit 1 }
+    $exe tray -remove-autostart" < /dev/null 2>&1 | tee -a $out/autostart.txt
+  grep -q 'No autostart entry of the tray' $out/autostart.txt
   ${nebula}/bin/nebula-cert ca -name services -duration 24h
   ${nebula}/bin/nebula-cert sign -name lighthouse -networks 10.99.0.1/24
   ${nebula}/bin/nebula-cert sign -name win -networks 10.99.0.2/24

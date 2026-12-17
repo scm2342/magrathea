@@ -1,9 +1,10 @@
-//go:build !darwin && !magrathea_agent
+//go:build !darwin && !windows && !magrathea_agent
 
 package main
 
 import (
 	"context"
+	"io"
 	"os/user"
 	"time"
 
@@ -58,3 +59,6 @@ func (t *trayApp) syncProfile(ctx context.Context, bus *tray.Bus) {
 		tray.RunProfileSync(ctx, s, 5*time.Second)
 	}()
 }
+
+// trayLogOutput is the output of the log of the tray: the standard error output.
+func trayLogOutput(stderr io.Writer) io.Writer { return stderr }
