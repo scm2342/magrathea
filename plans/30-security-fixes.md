@@ -2643,7 +2643,8 @@ medium, 13 low with an ID, 4 info without an ID; none rejected (merged: the inst
 update through Scoop C-02, D-01; the roles without a warning A-02, B-04; `wintun.dll` in the SBOM D-05, E-04; the status
 texts A-04, B-07, C-06, D-04, E-05; the release procedure D-07, E-06). All findings except S-383 are in the code of plan
 52, which only 0.49 has (not tagged): the fixes go into 0.49 (§6); four low findings that are not small go into the
-backlog. Decision by the agent (auto mode, SR-2026-12-17), question 486. The report stays in
+backlog. Decision by the agent (auto mode, SR-2026-12-17), question 486; changed by the owner (2026-12-17): S-400 to
+S-402 go into 0.49 too, only S-399 stays in the backlog. The report stays in
 `.cache/security-round/SR-2026-12-17/`. Info without an ID: the Nebula of the service (LocalSystem) reads a
 configuration that the account of the agent writes, as root reads the configuration of the agent on Linux (B-08); the
 window of the tray takes the messages of each program of the desktop, but they can not select a command (C-07); no test
