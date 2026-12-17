@@ -69,7 +69,7 @@ in
         ;;
       esac
       root=''${PRJ_ROOT:-$PWD}
-      image=$root/.cache/windows/image
+      image=''${WINDOWS_IMAGE:-$root/.cache/windows/image}
       if [ ! -f "$image/windows.qcow2" ]; then
         echo "windows-run: no image in $image (run windows-image)" >&2
         exit 1

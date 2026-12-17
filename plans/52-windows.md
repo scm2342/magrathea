@@ -8,7 +8,8 @@ apply (ADR-0082, ADR-0083). Magrathea has no cgo (ADR-0004): all code for Window
 The test environment (§5) comes first: the owner has no Windows machine. A Nix derivation installs Windows 11 into a
 disk image once, and the tests start VMs from that image (ADR-0082).
 
-Status: release 0.49; steps a to j done (2026-12-17); step k is next; the security round (step l) is before the release
+Status: release 0.49; steps a to k done (2026-12-17; level C waits for the owner: windows-level-c); step l, the
+security round, is next, before the release
 (the owner, 2026-12-17).
 
 ## 1. Today
@@ -236,12 +237,32 @@ network, as an administrator), C (the desktop session, guided, by the owner).
   `Magrathea`, a ping, the control pipe ("access denied" for `user`), the stop through the file `disconnected` (through
   the input, without a kill) and the start again; a start again by the SCM after a crash of the agent, the stop of the
   SCM, and `magrathea uninstall -purge`.
-- **Level B** (`windows-level-b`): a server node in a NixOS VM and the Windows VM on one test network. The spike
-  decides the driver: the NixOS test driver with the Windows VM on its VDE network, or a small driver of its own. The
-  steps are the steps of macOS level B: `magrathea install`, the join, the login of the owner, the ping through the
-  tunnel, disconnect and connect, the NRPT rule, an installation over a running one, `uninstall -purge`.
+- **Level B** (`windows-level-b`, `windowsTests.levelB`): a server node in a NixOS VM and the Windows VM on one test
+  network. The steps are the steps of macOS level B: `magrathea install`, the join, the login of the owner, the ping
+  through the tunnel, disconnect and connect, the NRPT rule, an installation over a running one, `uninstall -purge`.
+  - The implementation (step k): the NixOS test driver (`nix/windows/level-b.nix`) starts `run.sh` as a process
+    with a second network card on the VDE network of the test (`WIN_QEMU_EXTRA`; a static address 192.168.1.50). The
+    script of the run only waits; the test script sends the commands through SSH. The test also checks the device
+    list on Windows and on the laptop (`keys: Windows DPAPI`), `Resolve-DnsName`, the NRPT key and
+    `Get-DnsClientNrptRule`, and after `uninstall -purge` no services, no folder and no NRPT key. A server node drops
+    ICMP by default: the test sets the rule `allow from user:alice to node:n1 icmp`. It takes about 3 minutes.
 - **Level C** (`windows-level-c`): the Windows VM with a window on the desktop of the owner, and a guided script as
   `darwin-level-c`: the tray before and after the join, the notifications, the autostart, a ping.
+  - The implementation (step k): `windows-run level-c` on the image of the store with `WIN_DISPLAY=gtk` and a USB
+    tablet (`nix/windows/level-c.nix`). The terminal asks the owner for an invitation of the real network and a peer
+    to ping, copies them with the binary to `C:\dl`, makes two shortcuts on the desktop (the script; the tray without
+    elevation), and types the password of `admin` through the QEMU monitor. `level-c.ps1` asks for the elevation, and
+    asks the owner with message boxes (the mouse: the VM has a US keyboard). The steps: the installation; the tray
+    before the join (refused: only an administrator before the join, §4); the join in the elevated terminal; the tray
+    after the join (the icon, the tooltip, the menu without "Exit node", a click opens the web GUI); the DPAPI blob
+    and its ACL; disconnect and connect through the menu; the name and the ping of the peer; the notifications (the
+    network card off for 90 s); "Forget network" through the tray (the self-revocation: the disk of the run is deleted
+    after it); the autostart (and a new sign-in, asked in the terminal). The report goes to `.cache/windows-test/`. The
+    check `windows-level-c-scripts` parses both scripts.
+  - Found while writing level C: before the join, the tray said "the agent does not answer: start it" to an
+    administrator without elevation (the pipe refuses the connect, an error of the dial, not of the API). Now the tray
+    treats a refused connect as "this user may not use Magrathea", with the next step of the platform
+    (`hint.RefusedNext`; Windows: `magrathea join` in a terminal as administrator).
 - The levels are not in `check`: one Windows VM needs approximately 6 GB of memory and 4 CPUs. After the soft
   release, the free Windows runners of GitHub can also run level A for the public repository.
 - An agent in the sandbox can run all levels except C: it starts the VMs with `/dev/kvm`.

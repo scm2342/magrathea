@@ -3,6 +3,8 @@
 # windows-run (installer, runner) run the same scripts outside the sandbox: a fallback with the QEMU monitor.
 {
   lib,
+  pkgs,
+  testers,
   callPackage,
   requireFile,
   fetchurl,
@@ -46,7 +48,13 @@ let
     winpeer = callPackage ./winpeer.nix { };
     services = callPackage ./services.nix { inherit magrathea magratheaWindows; };
   };
-  tools = callPackage ./run.nix { inherit common tests; };
+  # Level C (step k) needs a person: only windows-run has it (no derivation in runs).
+  tools = callPackage ./run.nix {
+    inherit common;
+    tests = tests // {
+      level-c = callPackage ./level-c.nix { inherit magratheaWindows; };
+    };
+  };
   image = callPackage ./image.nix { inherit common; };
 in
 {
@@ -65,6 +73,27 @@ in
         ;
     }
   ) tests;
+  # Level B (plan 52 §5.2, step k): a NixOS test with a server node, the laptop of the owner and the Windows VM on
+  # its VDE network. Local only, as the runs.
+  levelB =
+    (testers.runNixOSTest (
+      import ./level-b.nix {
+        inherit
+          lib
+          pkgs
+          magrathea
+          magratheaWindows
+          image
+          common
+          ;
+        magratheaModule = ../module.nix;
+        wintun = callPackage ./wintun.nix { };
+      }
+    )).overrideTestDerivation
+      (_: {
+        allowSubstitutes = false;
+        preferLocalBuild = true;
+      });
   imageDebug = callPackage ./image.nix {
     inherit common;
     debug = true;

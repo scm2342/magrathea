@@ -5,16 +5,16 @@ This page tells how to install, update and remove Magrathea. To make a network a
 
 ## Requirements
 
-- Linux, OpenBSD or FreeBSD (refer to [OpenBSD and FreeBSD](#openbsd-and-freebsd)), or macOS for a device (refer to
-  [macOS](#macos)). A permanent installation on Linux needs systemd; `magrathea up` operates without it. The
-  encrypted device keys need systemd 250 or later (`systemd-creds`); with an older systemd, `magrathea install`
-  installs the device units without them.
+- Linux, OpenBSD or FreeBSD (refer to [OpenBSD and FreeBSD](#openbsd-and-freebsd)), or macOS or Windows for a device
+  (refer to [macOS](#macos) and [Windows](#windows)). A permanent installation on Linux needs systemd; `magrathea up`
+  operates without it. The encrypted device keys need systemd 250 or later (`systemd-creds`); with an older systemd,
+  `magrathea install` installs the device units without them.
 - Tested (VM tests): NixOS with the NixOS module, `magrathea install` and `magrathea up`; the packages on the images
   of Debian 13, Ubuntu 24.04, Fedora 43 (SELinux enforcing) and Alpine 3.23 (OpenRC, without systemd); OpenBSD 8.0
   and FreeBSD 15.2 on amd64 (a device and a server node). Other distributions are not tested.
 - Binaries: Linux on amd64, arm64, 386, armv6, armv7, riscv64, ppc64le, mips, mipsle, mips64 and mips64le; macOS,
-  OpenBSD and FreeBSD on arm64 and amd64. The mips family has no `magrathea server` (no SQLite): these hosts can
-  only be devices.
+  OpenBSD, FreeBSD and Windows on arm64 and amd64. The mips family has no `magrathea server` (no SQLite): these hosts
+  can only be devices.
 - A server host: a public address or host name; TCP 4242 (API) and UDP 4242 (Nebula) open.
 - Nebula: the TUN device (`/dev/net/tun`) and `CAP_NET_ADMIN`.
 - A device of the systemd installation or of the packages: polkit (`polkitd` on Debian and Ubuntu, `polkit` on
@@ -38,6 +38,7 @@ This page tells how to install, update and remove Magrathea. To make a network a
 | **`magrathea up`** | one user on a laptop, a test; no installation, no systemd | no | `sudo magrathea up` |
 | **macOS** | a Mac as a device | yes | from the release, then `sudo ./magrathea install` |
 | **OpenBSD, FreeBSD** | devices and server nodes | yes | from the release, then `./magrathea install [-server]` as root |
+| **Windows** | a Windows computer as a device | yes | from the release, then `.\magrathea.exe install` as administrator |
 
 Each way runs the same two processes: Nebula and the Magrathea process ([Concepts](concepts.md)). Use one way for each
 host; `magrathea up` refuses to start when the systemd units run.
@@ -49,14 +50,15 @@ and have a sandbox. The exceptions:
 
 - Without systemd, a root process starts the two processes and stays: `magrathea up`, and the supervisor
   `magrathea service` on Alpine, macOS, OpenBSD and FreeBSD (below). On macOS, OpenBSD and FreeBSD, Nebula runs as
-  root.
+  root. On Windows, the service `Magrathea` runs Nebula as LocalSystem ([Windows](#windows)).
 - On a device, the service `magrathea-hooks` (off by default) runs the [local hooks](admin/hooks.md) of the host admin
   as root, without a sandbox: the hooks change the firewall and the services of the host.
 
 ## Get the release
 
-Each release on <https://github.com/scm2342/magrathea/releases> has a static binary for each architecture (Linux and
-macOS), the Linux packages, the Android APK, `SHA256SUMS` and minisign signatures. Verify a file before you use it:
+Each release on <https://github.com/scm2342/magrathea/releases> has a static binary for each architecture (Linux,
+macOS, OpenBSD and FreeBSD; a zip for Windows), the Linux packages, the Android APK, `SHA256SUMS` and minisign
+signatures. Verify a file before you use it:
 
 ```sh
 minisign -Vm SHA256SUMS -P RWTKfJh+BtQAflNta1hU8IbuOMJnuGvONiFbWCAJ+yUZm9lJAkMUpGHu
@@ -360,6 +362,66 @@ magrathea join <join file | MGJ1 text | join link>   # as an administrator of th
   brew cat scm2342/magrathea/magrathea | grep sha256     # the checksum of your architecture
   grep ' magrathea-<version>-darwin-arm64.tar.gz$' SHA256SUMS
   ```
+
+## Windows
+
+A Windows computer can be a device (Windows 10 and 11), not a server node, a subnet gateway or an exit node. Tested in
+the Windows test VM (Windows 11 on amd64, with a server node and a Linux device in a NixOS test): the installation, an
+installation over a running one, the join, the tunnel, the login of the owner, the overlay DNS, disconnect and
+connect, and `uninstall -purge`. Not tested: Windows 10, arm64, the tray on a desktop, a download through a browser
+(SmartScreen), and Scoop.
+
+```powershell
+# after the check of the signature of SHA256SUMS with minisign (above)
+(Get-FileHash magrathea-<version>-windows-amd64.zip).Hash   # the same as the line of the zip in SHA256SUMS
+Expand-Archive magrathea-<version>-windows-amd64.zip .      # arm64: windows-arm64
+cd magrathea-<version>-windows-amd64
+.\magrathea.exe install                                     # in a PowerShell with "Run as administrator"
+magrathea join <join file | MGJ1 text | join link>          # in a new shell, also as administrator
+```
+
+- The zip has `magrathea.exe`, `wintun.dll` of the authors of wintun with its license
+  (`dist\windows\wintun\`), the documentation and the licenses. The binary has no Authenticode signature: SmartScreen
+  can warn about a file that a browser downloaded. The SBOM is `magrathea-<version>-windows.cdx.json`.
+- `magrathea install` copies `magrathea.exe` and `wintun.dll` to `%ProgramFiles%\Magrathea` (only the administrators
+  can change this folder) and adds the folder to the `Path` of the computer. It makes the state folder
+  `%ProgramData%\Magrathea` (only SYSTEM, the administrators and the agent can open `state`; the users can not read
+  the folder) and two services that start with Windows:
+  - `MagratheaAgent` runs `magrathea agent` as the virtual account `NT SERVICE\MagratheaAgent`, without the rights of
+    an administrator.
+  - `Magrathea` runs `magrathea service` as LocalSystem: it starts Nebula (the adapter `Magrathea` of wintun needs
+    the rights of SYSTEM) and sets the rule of the overlay DNS.
+
+  The service manager starts a service again after a failure. A new `magrathea install` (an update) stops both
+  services, replaces the files and starts them again. The logs are in `%ProgramData%\Magrathea\log`.
+- The agent: the named pipe `\\.\pipe\magrathea-agent`. Before the join, only an administrator in a shell with "Run as
+  administrator" can use it; after the join, also the Windows user who joined. Other users get "access denied".
+- **The device keys** are encrypted with keys of DPAPI of the computer
+  ([Devices](admin/devices.md#the-keys-of-a-device)): a copy of the state folder on another computer can not use
+  them, but an administrator of this computer can.
+- The overlay DNS: the service sets a rule of the Name Resolution Policy Table (NRPT) for the zone
+  (`Get-DnsClientNrptRule` shows it) only while the agent listens on port 53 of the overlay address, and removes it
+  when Nebula stops. The client setting `dns.mode full` covers only the names of the zone; the other names use the DNS
+  of Windows.
+- **No exit node and no kill switch on Windows.** The device uses no exit node; `magrathea exit` and
+  `magrathea status` tell why ([Routing](admin/routing.md#exit-nodes)). Magrathea does not change the Windows
+  Firewall. There are no local hooks.
+- The tray: `magrathea tray` in your session; `magrathea tray -install-autostart` starts it at each login
+  ([Frontends](frontends.md#the-tray)). Join first in a terminal as administrator: before the join, the tray only
+  says that this user may not use Magrathea.
+- Scoop: the bucket `scm2342/scoop-magrathea` has the manifest of the newest release (the zip of your architecture
+  with its checksum from `SHA256SUMS`). Scoop puts `magrathea.exe` into the `Path` of your user; the services need
+  `magrathea install` as administrator, also after each `scoop update`:
+
+  ```powershell
+  scoop bucket add magrathea https://github.com/scm2342/scoop-magrathea
+  scoop install magrathea/magrathea
+  magrathea install                                           # as administrator
+  ```
+
+- `magrathea uninstall` (as administrator) removes the services, the program folder and the `Path` entry; the state
+  stays. `magrathea uninstall -purge` also removes `%ProgramData%\Magrathea` (the state, the device keys and the
+  logs).
 
 ## OpenBSD and FreeBSD
 

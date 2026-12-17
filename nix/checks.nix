@@ -186,6 +186,22 @@
               touch $out
             ''
           );
+        # Plan 52 §5.2: level C of Windows runs only with a person (windows-level-c). Its scripts must at least parse:
+        # the guided PowerShell script and the script of the host (a placeholder for the binary).
+        windows-level-c-scripts =
+          let
+            host = pkgs.callPackage ./windows/level-c.nix { magratheaWindows = "/magrathea-windows"; };
+          in
+          pkgs.runCommand "windows-level-c-scripts" { nativeBuildInputs = [ pkgs.powershell ]; } ''
+            export HOME=$TMPDIR DOTNET_CLI_TELEMETRY_OPTOUT=1 POWERSHELL_TELEMETRY_OPTOUT=1
+            bash -n ${host}
+            pwsh -NoProfile -NonInteractive -Command '
+              $e = $null
+              [System.Management.Automation.Language.Parser]::ParseFile("${./windows/level-c.ps1}", [ref]$null, [ref]$e) | Out-Null
+              if ($e) { $e | ForEach-Object { "$($_.Extent.StartLineNumber): $($_.Message)" }; exit 1 }
+              "level-c.ps1 parses"'
+            touch $out
+          '';
         # The notices of the other licenses (internal/notices, `magrathea licenses`): the file agrees with the modules of
         # the vendor directory of the build. After a change of go.mod: update-notices (update-vendor-hash runs it).
         notices-up-to-date =
