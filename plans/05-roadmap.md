@@ -433,7 +433,8 @@ simple and advanced mode, the posture report and the DNS mode `full` (done).
 - The order after macOS (question 479, ADR-0086, it supersedes ADR-0030): 8b OpenBSD and FreeBSD (plan 57: the agent
   on servers, firewalls and gateways, and a server node; OpenBSD first, FreeBSD in the same release when its
   difference is small; questions 480 to 482; release 0.48, question 483); then 8c Windows (plan 52, the tests in
-  VMs from the ISO of the owner, question 414). NetBSD only after a request. iOS stays delayed until the purchase.
+  VMs from the ISO of the owner, question 414; release 0.49). NetBSD only after a request. iOS stays delayed until
+  the purchase.
 - Optional self-update from the cluster for tarball installations (refer to 09).
 - Not in Phase 8: the external mode for Nebula from distribution packages (IDEA-0033, question 305).
 - Channels from [09-build-and-distribution.md](09-build-and-distribution.md): Homebrew tap, Scoop, FreeBSD
@@ -603,15 +604,16 @@ Not public yet, for friends and other early users, but set up as a public projec
     and the pf rules, DNS through `unbound`, `pledge` and `unveil`, no exit node in use, the server node.
   - [x] (j) The release files; (k), (l) level B (the device, the server node) and the documentation.
   - [x] A security round before the tag (SR-2026-12-15b, S-361 to S-381), then the full check and the status.
-- [ ] Release 0.49 (the owner, 2026-12-16): Windows as a device (plan 52, Phase 8c, ADR-0082, ADR-0083). The steps of
-  plan 52 §6:
+- [x] Release 0.49 (the owner, 2026-12-16): Windows as a device (plan 52, Phase 8c, ADR-0082, ADR-0083, ADR-0088).
+  The steps of plan 52 §6:
   - [x] (a) The binary compiles for Windows; `go vet` for `windows/amd64` and `govulncheck` in the check `go-test`.
-  - [ ] (b) The spike of the test VM (ADR-0082; done 2026-12-17: the image and the runs in the Nix sandbox, question
-    485; Nebula with wintun), then level A.
-  - [ ] (c) to (h) The identity of a local user, the agent socket, the paths and ACLs, the services, `install`,
-    Nebula with wintun, DNS through the NRPT, the keys with DPAPI, no exit node and no kill switch.
-  - [ ] (i) The tray; (j) the release files; (k) the documentation, levels B and C.
-  - [ ] A security round before the tag, then the full check and the status.
+  - [x] (b) The spike of the test VM (ADR-0082: the image and the runs in the Nix sandbox, question 485; Nebula with
+    wintun), then level A.
+  - [x] (c) to (h) The identity of a local user, the agent socket (ADR-0088), the paths and ACLs, the services,
+    `install`, Nebula with wintun, DNS through the NRPT, the keys with DPAPI, no exit node and no kill switch.
+  - [x] (i) The tray; (j) the release files; (k) the documentation, levels B and C (level C waits for the owner).
+  - [x] A security round before the tag (SR-2026-12-17, S-382 to S-402; S-399 in the backlog), then the full check
+    and the status.
 
 ## Designed, without a release (2026-12-04)
 The owner promoted IDEA-0034 to IDEA-0038 to designs (questions 317 to 328). A release decision places them later.

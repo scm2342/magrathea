@@ -8,9 +8,8 @@ apply (ADR-0082, ADR-0083). Magrathea has no cgo (ADR-0004): all code for Window
 The test environment (§5) comes first: the owner has no Windows machine. A Nix derivation installs Windows 11 into a
 disk image once, and the tests start VMs from that image (ADR-0082).
 
-Status: release 0.49; steps a to k done (2026-12-17; level C waits for the owner: windows-level-c); step l, the
-security round, is next, before the release
-(the owner, 2026-12-17).
+Status: release 0.49; steps a to l done (2026-12-17; the security round SR-2026-12-17, S-382 to S-402, plan 30);
+level C waits for the owner (`windows-level-c`).
 
 ## 1. Today
 

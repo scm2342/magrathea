@@ -68,12 +68,15 @@ findings of the tests on a Mac and on a phone; the fixes of SR-2026-12-13c); rel
 question 455; post-quantum backup keys, question 457; the TUI on charm v2, question 458; the fixes of
 SR-2026-12-14); release 0.47 (plan 56, ADR-0085: Kubernetes Services as devices of the overlay, questions 460 to
 476; the fixes of SR-2026-12-15); release 0.48 (Phase 8b, plan 57, ADR-0086, ADR-0087: OpenBSD and FreeBSD as a
-device, a gateway and a server node, questions 479 to 483; the fixes of SR-2026-12-15b, question 484)**
+device, a gateway and a server node, questions 479 to 483; the fixes of SR-2026-12-15b, question 484); release 0.49
+(Phase 8c, plan 52, ADR-0082, ADR-0083, ADR-0088: Windows as a device, questions 412 to 420 and 485; the fixes of
+SR-2026-12-17, question 486)**
 (Linux: CLI, TUI, web GUI and MCP; Android: the app in `android/` with the Go core in `mobile/`; macOS: a device;
-OpenBSD and FreeBSD: a device and a server node).
+OpenBSD and FreeBSD: a device and a server node; Windows: a device).
 The exit tests of Phases 1 to 6 run on a real network and on phones.
-Next: the last platform of Phase 8 (8c Windows, plan 52); the
-self-update (plan 42 step g) has no release yet. The parts of Phase 7 that moved out are IDEA-0022 to IDEA-0024.
+Phase 8 has all its platforms (NetBSD only after a request); level C of Windows waits for the owner. Next: the
+roadmap after Phase 8 (plan 05: Phase 9, hardening); the self-update (plan 42 step g) has no release yet. The parts
+of Phase 7 that moved out are IDEA-0022 to IDEA-0024.
 
 ## Layout
 

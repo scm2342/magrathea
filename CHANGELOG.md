@@ -5,6 +5,53 @@ of the security reviews and their fixes are in [plan 30](plans/30-security-fixes
 [plan 05](plans/05-roadmap.md). There is no promise of compatibility before release 1.0. Each release migrates the
 state of the server nodes automatically; an older binary refuses a newer state.
 
+## 0.49.0
+
+Windows as a device (plan 52, ADR-0082, ADR-0083, ADR-0088, questions 412 to 420 and 485): Windows 10 and 11 on amd64
+and arm64 (arm64 and Windows 10 not tested), not a server node, a subnet gateway or an exit node.
+
+- The release has the zips `magrathea-<version>-windows-<arch>.zip` (`magrathea.exe`, `wintun.dll`, the documentation)
+  and their SBOM; the Scoop bucket `scm2342/scoop-magrathea` has a manifest of each release.
+- `magrathea install` (as administrator) copies the files to `%ProgramFiles%\Magrathea` and registers two services:
+  `MagratheaAgent` (the agent as the virtual account `NT SERVICE\MagratheaAgent`) and `Magrathea` (Nebula as
+  LocalSystem). `magrathea uninstall [-purge]` removes them.
+- The agent socket is the named pipe `\\.\pipe\magrathea-agent`: before the join only an elevated administrator can
+  use it, after the join also the Windows user who joined. The agent checks the SID of each client.
+- The device keys are encrypted with DPAPI of the computer (the key protection `dpapi`).
+- The overlay DNS through an NRPT rule for the zone; the DNS mode `full` covers only the zone.
+- No exit node and no kill switch on Windows; the device says it, and the review warns.
+- The tray in the notification area, with the notifications and the autostart of the user.
+- The texts of the frontends say "Run as administrator" on Windows instead of `sudo`.
+- `magrathea status` before the join asks the agent and says "not joined yet" (also on Linux).
+- `magrathea nebula` reads the runtime folder list with the separator of the system (`;` on Windows).
+- Tests: level A (the Go tests in a Windows 11 VM, `check-windows`), the run `services`, and level B (a NixOS test with
+  a server node, a Linux device and the Windows VM, `windows-level-b`), not in `check`; level C (the desktop, a
+  person) with `windows-level-c`.
+
+Security (the round SR-2026-12-17, findings S-382 to S-402 of plan 30; all fixed in this release except S-399):
+
+- The user who joined has only the rights of a client on the agent pipe: no false instance of the pipe (S-382).
+- The agent stops when another program holds the name of its pipe, and the service manager starts it again (S-384).
+- The server shows only valid agent versions and known key protections of a device (S-383).
+- On Windows the files with secrets of the frontends get a protected DACL (S-386); `server` and `signer` stop (S-391);
+  an elevated frontend opens no browser (S-401).
+- The update through Scoop names the binary of Scoop (S-385); a failed update starts the services again (S-392);
+  `uninstall` renames the running binary before its removal at the next start (S-400).
+- The service removes an old NRPT rule at its start (S-393), and stops Nebula for a missing configuration only after
+  5 s (S-394).
+- The review warns about an exit mode through groups and profiles, and about a Mac or Windows as an exit node or a
+  subnet gateway (S-390).
+- `wintun.dll` is in the SBOM and its license in the notices (S-395, S-396); the documentation of the Windows Firewall,
+  of the check of the Scoop manifest and of the user guide (S-388, S-389, S-397); the release procedure asks for the
+  Windows tests (S-398); level C limits sshd and forgets the network after a failure (S-387).
+- The messages of the agent socket and the hints of macOS, OpenBSD and FreeBSD name the groups and the services of
+  the platform, not the ones of Linux (S-397).
+
+Build:
+
+- The update of nixpkgs: Gradle 9.9.4 (the Android dependency lock), protoc-gen-go 1.36.12 (`gen/`), and the test
+  scripts for the new type check and iproute2.
+
 ## 0.48.0
 
 OpenBSD and FreeBSD (plan 57, ADR-0086, ADR-0087, questions 479 to 483): a device, a subnet gateway or an exit node,

@@ -32,30 +32,30 @@ to the lighthouses. Magrathea is not in the data path: the tunnels continue when
 - **Resilience.** Last-known-good configurations, a rollback when a new configuration breaks the connection, a
   fallback certificate for long offline times, more server nodes with Raft.
 - **Network services.** Overlay DNS, subnet gateways, exit nodes, client settings.
-- **Frontends.** A CLI, a terminal UI, a local web GUI, a tray (Linux) and the menu bar (macOS), an MCP server for AI
-  tools (the AI proposes, a person approves), and an Android app.
+- **Frontends.** A CLI, a terminal UI, a local web GUI, a tray (Linux, Windows) and the menu bar (macOS), an MCP
+  server for AI tools (the AI proposes, a person approves), and an Android app.
 
 ## Get started
 
 - [Getting started](doc/getting-started.md): one server node, two devices, and a policy for a service. About 30
   minutes.
-- You have an invitation from your admin: [join a device](doc/user/join.md) (Linux, macOS) or
+- You have an invitation from your admin: [join a device](doc/user/join.md) (Linux, macOS, Windows) or
   [Android](doc/user/android.md).
 - [Documentation](doc/README.md): the concepts, the installation, the guides for admins and for users.
 
 ## Status
 
-- **Release 0.48.0**, for early users. There is no promise of compatibility before release 1.0. Each release migrates
+- **Release 0.49.0**, for early users. There is no promise of compatibility before release 1.0. Each release migrates
   the state of the server nodes; an older binary refuses a newer state. The changes are in the
   [changelog](CHANGELOG.md), the roadmap in [plan 05](plans/05-roadmap.md).
 - **Platforms.** Linux (all functions), Android, macOS (a device without an exit node; the binary has no signature
   of Apple), and OpenBSD and FreeBSD on amd64 (a device, a gateway or a server node; no exit node in use; pf by the
-  host admin; the keys are files). There is no client for Windows or iOS: a device with a plain Nebula can join as an
-  *unmanaged* device.
+  host admin; the keys are files), and Windows 10 and 11 (a device without an exit node; the binary has no signature of
+  Microsoft). There is no client for iOS: a device with a plain Nebula can join as an *unmanaged* device.
   The web GUI runs only on the local device; there is no management service on the internet.
 - **Tests.** Unit tests, and more than 50 NixOS VM tests with real hosts. The Kubernetes Services are tested only with
-  k3s. OpenBSD and FreeBSD are tested in VMs, outside the automatic check. Real phones, real IdPs and real security
-  keys are mostly not tested: the documentation marks these parts, and
+  k3s. OpenBSD, FreeBSD and Windows are tested in VMs, outside the automatic check. Real phones, real IdPs and real
+  security keys are mostly not tested: the documentation marks these parts, and
   [plan 14](plans/14-testing.md#tests-outside-check-release-0231-s-07) records the tests on real hardware.
 - **Security.** There is no independent audit. Security rounds by AI reviewers with a fixed standard found points, and
   the releases fixed them ([plan 30](plans/30-security-fixes.md)). An attacker with root on a server node has the key

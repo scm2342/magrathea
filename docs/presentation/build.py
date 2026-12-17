@@ -13,7 +13,7 @@ from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.oxml.ns import qn
 from pptx.util import Emu, Inches, Pt
 
-DATE = "2026-12-15"
+DATE = "2026-12-17"
 FONT = "Liberation Sans"
 MONO = "Liberation Mono"
 
@@ -158,7 +158,7 @@ def arrow(slide, x1, y1, x2, y2, color=GREY, both=False, width=1.75):
 
 
 def table(slide, left, top, width, header_row, rows, col_widths, size=13, row_h=0.42,
-          header_fill=NAVY, zebra=GREY_LIGHT, highlight=None):
+          header_fill=NAVY, zebra=GREY_LIGHT, highlight=None, margin_tb=0.04):
     """highlight: dict row_index -> fill color."""
     n_rows, n_cols = len(rows) + 1, len(header_row)
     shp = slide.shapes.add_table(n_rows, n_cols, left, top, width, Inches(row_h * n_rows))
@@ -172,7 +172,7 @@ def table(slide, left, top, width, header_row, rows, col_widths, size=13, row_h=
             cell = tbl.cell(r, c)
             text = header_row[c] if r == 0 else rows[r - 1][c]
             cell.margin_left = cell.margin_right = Inches(0.08)
-            cell.margin_top = cell.margin_bottom = Inches(0.04)
+            cell.margin_top = cell.margin_bottom = Inches(margin_tb)
             cell.vertical_anchor = MSO_ANCHOR.MIDDLE
             tf = cell.text_frame
             tf.word_wrap = True
@@ -236,7 +236,7 @@ add_text(s, MARGIN, Inches(2.0), W - 2 * MARGIN, Inches(1.4), ["Magrathea"], siz
 add_text(s, MARGIN, Inches(3.3), W - 2 * MARGIN, Inches(1.0),
          ["A distributed management system for Nebula networks"], size=26, color=SAND, bullets=False)
 add_text(s, MARGIN, Inches(4.9), W - 2 * MARGIN, Inches(1.2),
-         ["Concept, plan and setup", f"Status: Phases 1 to 7, 8a, macOS and the BSDs (releases 0.2 to 0.48) – {DATE}"], size=18, color=WHITE, bullets=False)
+         ["Concept, plan and setup", f"Status: Phases 1 to 8 (releases 0.2 to 0.49) – {DATE}"], size=18, color=WHITE, bullets=False)
 _slide_no += 1
 
 # 2 Problem
@@ -1938,6 +1938,24 @@ add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
     'Windows as a device (plan 52)',
 ], size=13)
 
+s = new_slide('Release 0.49: Windows as a device', 'plan 52, ADR-0082, ADR-0083, ADR-0088, questions 412 to 420, 485, 486')
+table(s, MARGIN, BODY_TOP, Inches(6.3), ["Topic", 'Release 0.49'], [
+    ['Install', 'magrathea install as administrator: two services; zips and Scoop'],
+    ['Agent', 'NT SERVICE\\MagratheaAgent; a named pipe; the SID of each client'],
+    ['Nebula', 'the service Magrathea (LocalSystem) with wintun; DNS by an NRPT rule'],
+    ['Keys', 'DPAPI of the computer; secret files with a protected DACL'],
+    ['Limits', 'a device only: no exit node, no kill switch, no server node'],
+    ['Tests', 'level A, services and B in VMs from the ISO (Nix); level C by hand'],
+], [1.5, 4.8], size=12, row_h=0.6, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: TEAL_LIGHT, 3: TEAL_LIGHT, 4: TEAL_LIGHT, 5: TEAL_LIGHT, 6: TEAL_LIGHT})
+add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
+    '!Security round SR-2026-12-17',
+    'No critical, no high; 8 medium, 13 low (S-382 to S-402); all fixed in 0.49 except S-399 (backlog)',
+    '!Medium',
+    'S-382 the client rights on the pipe; S-383 the posture texts; S-384 the pipe name held; S-385 the Scoop update; S-386 the DACL of secret files; S-387 level C; S-388, S-389 the docs',
+    '!Next',
+    'The roadmap after Phase 8 (plan 05)',
+], size=13)
+
 # 15 Roadmap
 s = new_slide("Roadmap", "plans/05")
 phases = [
@@ -1949,7 +1967,7 @@ phases = [
     ("5", "Android", "0.10 the Android client"),
     ("6", "Frontends", "0.11 web GUI, 0.12 passkeys, 0.16 GUI admin, 0.17 app, debug"),
     ("7", "Public + OIDC", "0.21 OIDC, 0.22 the edge, 0.23 SCIM"),
-    ("8", "Other platforms", "8a Linux: 0.34–0.37 packages, 0.36 NM; 0.39 macOS ✓; 0.48 OpenBSD, FreeBSD ✓; then Windows"),
+    ("8", "Other platforms", "8a Linux: 0.34–0.37 packages, 0.36 NM; 0.39 macOS ✓; 0.48 OpenBSD, FreeBSD ✓; 0.49 Windows ✓"),
     ("9", "Hardening", "TPM/HSM, external review"),
 ]
 cols = 5
@@ -1959,12 +1977,12 @@ for i, (n, name, desc) in enumerate(phases):
     r, c = divmod(i, cols)
     x = MARGIN + c * (bw + gx)
     yy = BODY_TOP + Inches(0.1) + r * (bh + Inches(0.4))
-    done = n in ("0", "1", "2", "3", "4", "5", "6", "7")
-    fill, line = (GREY_LIGHT, GREY) if done else ((CORAL_LIGHT, CORAL) if n == "8" else (TEAL_LIGHT, TEAL))
-    box(s, x, yy, bw, bh, [f"Phase {n}" + (" ✓" if done else (" – next" if n == "8" else "")), name, desc],
+    done = n in ("0", "1", "2", "3", "4", "5", "6", "7", "8")
+    fill, line = (GREY_LIGHT, GREY) if done else ((CORAL_LIGHT, CORAL) if n == "9" else (TEAL_LIGHT, TEAL))
+    box(s, x, yy, bw, bh, [f"Phase {n}" + (" ✓" if done else (" – next" if n == "9" else "")), name, desc],
         fill=fill, line=line, size=15)
 add_text(s, MARGIN, BODY_TOP + Inches(4.4), W - 2 * MARGIN, Inches(0.9), [
-    "Security (plan 30): 0.13, 0.14, 0.17.1, 0.18, 0.20, 0.23.1, 0.24, 0.25.1, 0.26, 0.30–0.38 ✓. 0.33 ✓ webhooks; 0.35 ✓ consent documents; 0.37 ✓ backups; 0.38 ✓ GitHub, approvals; 0.39 ✓ macOS; 0.40 ✓ config as a file, consent; 0.41 ✓ host integration; 0.42 ✓ apt and dnf repositories; 0.43 ✓ frontend parity; 0.44 ✓ macOS join and hooks; 0.45 ✓ the soft release; 0.46 ✓ ghcr.io, PQ backups; 0.47 ✓ Kubernetes, SR-2026-12-15; 0.48 ✓ OpenBSD and FreeBSD, SR-2026-12-15b. Next: Windows (plan 52).",
+    "Security (plan 30): 0.13, 0.14, 0.17.1, 0.18, 0.20, 0.23.1, 0.24, 0.25.1, 0.26, 0.30–0.38 ✓. 0.33 ✓ webhooks; 0.35 ✓ consent documents; 0.37 ✓ backups; 0.38 ✓ GitHub, approvals; 0.39 ✓ macOS; 0.40 ✓ config as a file, consent; 0.41 ✓ host integration; 0.42 ✓ apt and dnf repositories; 0.43 ✓ frontend parity; 0.44 ✓ macOS join and hooks; 0.45 ✓ the soft release; 0.46 ✓ ghcr.io, PQ backups; 0.47 ✓ Kubernetes, SR-2026-12-15; 0.48 ✓ OpenBSD and FreeBSD, SR-2026-12-15b; 0.49 ✓ Windows, SR-2026-12-17.",
     "Later: MDM investigation (ADR-0018). Delayed until purchase: notarized macOS .pkg, signed MSI + winget, Google Play, iOS (ADR-0011)."],
     size=13, color=GREY, bullets=False)
 
@@ -2052,12 +2070,13 @@ rows = [
     ["0079", "Approval requirements as a ratchet", "Accepted"],
     ["0080", "macOS frameworks through purego", "Accepted"],
     ["0081", "macOS device keys as files", "Accepted"],
-    ["0082", "Windows tests in VMs from a Nix image", "Proposed"],
+    ["0082", "Windows tests in VMs from a Nix image", "Accepted"],
     ["0083", "The security model of Windows", "Accepted"],
     ["0084", "NM deactivation does not switch the agent", "Accepted"],
     ["0085", "Kubernetes Services as devices of a cluster", "Accepted"],
     ["0086", "Order after macOS: OpenBSD, FreeBSD, Windows", "Accepted"],
     ["0087", "BSD tests in VMs from Nix images", "Accepted"],
+    ["0088", "The agent socket of Windows: a named pipe", "Accepted"],
 ]
 ncol = 3
 per = (len(rows) + ncol - 1) // ncol
@@ -2065,7 +2084,7 @@ col_w = (W - 2 * MARGIN - Inches(0.2) * (ncol - 1)) / ncol
 for i in range(ncol):
     part = rows[i * per:(i + 1) * per]
     table(s, MARGIN + i * (col_w + Inches(0.2)), BODY_TOP, col_w, ["ADR", "Title", "Status"], part,
-          [0.55, 2.6, 0.95], size=7, row_h=0.2,
+          [0.55, 2.6, 0.95], size=7, row_h=0.17, margin_tb=0.01,
           highlight={j: (TEAL_LIGHT if r[2] == "Accepted" else (CORAL_LIGHT if r[2] == "Proposed" else SAND_LIGHT))
                      for j, r in enumerate(part)})
 
@@ -2081,18 +2100,18 @@ add_text(s, MARGIN, BODY_TOP, Inches(5.9), Inches(5.3), [
 ], size=15)
 add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.3), [
     "!All other questions are decided",
-    "483 of 484 questions on main: the decisions are in the plans and in ADR-0001 to ADR-0087.",
+    "485 of 486 questions on main: the decisions are in the plans and in ADR-0001 to ADR-0088.",
     "Open: 478, the attacker A11 (a Kubernetes cluster) in the standard of the security round.",
     "!Ideas",
     "48 ideas in ideas/ for a later time (ADR-0031); they do not change a decision.",
     "!Next",
-    "The soft release is 0.45 (plan 48).",
-    "Next: Windows as a device (plan 52, ADR-0082, ADR-0083).",
+    "The roadmap after Phase 8 (plan 05): Phase 9, hardening.",
+    "Level C of Windows: a test by the owner on the desktop (plan 52).",
 ], size=15)
 
 # 18 Current state
 s = new_slide("Current state", DATE)
-box(s, MARGIN, BODY_TOP, Inches(3.9), Inches(1.0), ["Phases 1 to 7, 8a, macOS, BSD", "releases 0.2 to 0.48"],
+box(s, MARGIN, BODY_TOP, Inches(3.9), Inches(1.0), ["Phases 1 to 8", "releases 0.2 to 0.49"],
     fill=TEAL_LIGHT, line=TEAL, size=18)
 add_text(s, MARGIN, BODY_TOP + Inches(1.1), Inches(5.9), Inches(4.3), [
     "!Done",
@@ -2106,16 +2125,16 @@ add_text(s, MARGIN, BODY_TOP + Inches(1.1), Inches(5.9), Inches(4.3), [
     "0.34–0.37: Linux packages, consent documents, NM plugin, backups; 0.38: GitHub, approvals; 0.39: macOS",
     "0.33: the user switch, Forget network, webhooks, the minimal agent; 0.39.1, 0.39.2: Raft, SR-2026-12-08",
     "0.40: the network as a file, consent grants; 0.40.1: usability; 0.41: host firewall, hooks",
-    "0.42: apt, dnf; 0.43: parity; 0.44: macOS join; 0.45: soft release; 0.46: ghcr.io; 0.47: k8s; 0.48: BSD",
+    "0.42: apt, dnf; 0.43: parity; 0.44: macOS join; 0.45: soft release; 0.46: ghcr.io; 0.47: k8s; 0.48: BSD; 0.49: Windows",
     "VM tests, an Android emulator, a browser; signed tarballs, APK and edge image",
 ], size=9)
 add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.4), [
     "!Next steps",
-    "0.45 was the soft release; 0.47: Kubernetes Services; 0.48: OpenBSD and FreeBSD.",
-    "Next: Windows as a device (plan 52).",
+    "0.45 was the soft release; 0.47: Kubernetes Services; 0.48: OpenBSD and FreeBSD; 0.49: Windows.",
+    "Next: the roadmap after Phase 8 (plan 05); level C of Windows by the owner.",
     "Exit tests of the phases on real networks and phones; records in plan 14.",
     "!Limits now",
-    "Linux, Android, macOS (a device, not signed), OpenBSD, FreeBSD; no independent security audit",
+    "Linux, Android, macOS and Windows (devices, not signed), OpenBSD, FreeBSD; no independent security audit",
     "The repository is public since 0.42; the soft release is for friends and early users",
 ], size=14)
 
