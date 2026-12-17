@@ -93,6 +93,8 @@ let
   # where Nebula loads it (dist\windows\wintun\bin\<arch>\) with the license of wintun, the documentation and the
   # licenses. Reproducible: sorted names, fixed times, no extra attributes.
   windowsTargets = darwinTargets;
+  # The version of wintun from the name of its zip (wintun-<version>.zip), for the SBOM (S-395).
+  wintunVersion = builtins.head (builtins.match "wintun-(.*)[.]zip" wintun.name);
   nameWindows = t: "magrathea-${version}-windows-${t.name}";
   windowsZip = t: let n = nameWindows t; in ''
     d=work/${n}
@@ -231,6 +233,16 @@ runCommand "magrathea-release-${version}" {
   ${bsdSBOMs}
   # The SBOM of Windows: its binary has other modules (for example the Windows parts of x/sys, go-winio).
   ${sbomTo "magrathea" "magrathea-${version}-windows.cdx.json" "work/${nameWindows (builtins.head windowsTargets)}/magrathea.exe"}
+  # S-395: wintun.dll of the zips is no Go module: a component of its own, with the SHA-256 of the DLL of each
+  # architecture and the license of the prebuilt binaries (LICENSE.txt in the zip).
+  f=$out/magrathea-${version}-windows.cdx.json
+  jq --arg v "${wintunVersion}" ${lib.concatMapStrings (t: "--arg ${t.name} $(sha256sum wintun/bin/${t.name}/wintun.dll | cut -d' ' -f1) ") windowsTargets}'
+    .components += [{type: "library", name: "wintun", version: $v, supplier: {name: "WireGuard LLC"},
+      purl: ("pkg:generic/wintun@" + $v + "?download_url=https://www.wintun.net/builds/wintun-" + $v + ".zip"),
+      licenses: [{license: {name: "Wintun Prebuilt Binaries License"}}],
+      properties: [${lib.concatMapStringsSep ", " (t: ''{name: "sha256:dist/windows/wintun/bin/${t.name}/wintun.dll", value: ''$${t.name}}'') windowsTargets}]}]
+  ' $f > sbom.tmp && mv sbom.tmp $f
+  jq -e '.components | map(select(.name == "wintun")) | length == 1' $f > /dev/null
   ${lib.concatMapStrings (p: "cp ${p}/* $out/
 ") linuxPackages}
   chmod 0644 $out/*.deb $out/*.rpm $out/*.apk

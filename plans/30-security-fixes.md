@@ -2726,8 +2726,11 @@ of Windows (E-08).
 - [x] S-394 (low, P-RES): the change of `current` on Windows is two renames; between them the service can stop Nebula.
   Fix: the service stops Nebula for a missing configuration only after 5 s. Tests: cmd. Done: `nebulaWant` in the
   loop of the service of Windows. Tests: `TestNebulaWantGrace`.
-- [ ] S-395 (low, P-SUPPLY): `wintun.dll` is in the Windows zips, but not in the Windows SBOM. Fix: a component of the
+- [x] S-395 (low, P-SUPPLY): `wintun.dll` is in the Windows zips, but not in the Windows SBOM. Fix: a component of the
   SBOM (the version, the hash of each architecture, the license). Tests: the build of the release.
+  Done: the component `wintun` of `magrathea-<version>-windows.cdx.json` (the version from the name of the zip, the
+  SHA-256 of the DLL of each architecture, the license, the supplier); `release.nix` checks it. Tests: the build of the
+  release (the hash of amd64 agrees with the DLL of the zip).
 - [x] S-396 (low, P-SUPPLY): `THIRD_PARTY_NOTICES` and `magrathea licenses` do not have the modules of the Windows
   binary (go-winio, wireguard/windows and others) and wintun. Fix: the generator reads the modules of the Windows build
   too; the license of wintun. Tests: the check `notices-up-to-date`. Done: the targets windows/amd64 and
