@@ -32,13 +32,13 @@ func serverCommand() *command {
 	return &command{name: "server",
 		usage: "usage: magrathea server init|prepare-join|join|revoke-local|recover|rejoin|run [flags]",
 		subs: []*command{
-			leaf("init", serverInit),
-			leaf("prepare-join", serverPrepareJoin),
-			leaf("join", serverJoin),
-			leaf("revoke-local", serverRevokeLocal),
-			leaf("recover", serverRecover),
-			leaf("rejoin", serverRejoin),
-			{name: "run", setup: serverRun, values: logValues},
+			leaf("init", nodeOnly(serverNodeUnsupported, "server init", serverInit)),
+			leaf("prepare-join", nodeOnly(serverNodeUnsupported, "server prepare-join", serverPrepareJoin)),
+			leaf("join", nodeOnly(serverNodeUnsupported, "server join", serverJoin)),
+			leaf("revoke-local", nodeOnly(serverNodeUnsupported, "server revoke-local", serverRevokeLocal)),
+			leaf("recover", nodeOnly(serverNodeUnsupported, "server recover", serverRecover)),
+			leaf("rejoin", nodeOnly(serverNodeUnsupported, "server rejoin", serverRejoin)),
+			{name: "run", setup: nodeOnly(serverNodeUnsupported, "server run", serverRun), values: logValues},
 		}}
 }
 

@@ -18,7 +18,7 @@ const versionSuffix = ""
 func fullCommands() []*command {
 	return []*command{
 		serverCommand(),
-		leaf("signer", signerMain),
+		leaf("signer", nodeOnly(serverNodeUnsupported, "signer", signerMain)),
 		{name: "edge", setup: edgeMain, values: logValues},
 		k8sCommand(), // release 0.47 (plan 56)
 		adminCommand(),

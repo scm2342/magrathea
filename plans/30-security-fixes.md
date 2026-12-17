@@ -2710,9 +2710,10 @@ of Windows (E-08).
   `SetDeviceGroups`, `SetGroupMembers`, `PutProfile`, `PutExitNode` and `PutRoute`, and a warning for a device of macOS
   or Windows as an exit node or a subnet gateway (`noServeSystems`); `doc/admin/routing.md`. Tests:
   `TestNoExitWarningsOtherOps`.
-- [ ] S-391 (low, P-OPS, A7a): `magrathea server`, `server init` and `signer` run on Windows and write the keys of a
+- [x] S-391 (low, P-OPS, A7a): `magrathea server`, `server init` and `signer` run on Windows and write the keys of a
   node with the mode 0600 (no protection there); Windows is not a server node. Fix: the commands stop on Windows.
-  Tests: cmd.
+  Tests: cmd. Done: `nodeOnly` stops each subcommand of `server` and `signer` on Windows (the flags stay for the
+  completion); `doc/installation.md`. Tests: `TestNodeOnly` (also in level A).
 - [ ] S-392 (low, P-RES): a failure of `magrathea install` on Windows after the stop of the services leaves both
   stopped; a second update while a tray runs from `magrathea.exe.old` is such a failure (the rename). Fix: the old
   file gets a new name each time; on a failure `install` starts the services again. Tests: cmd.

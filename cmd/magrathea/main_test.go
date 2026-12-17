@@ -148,6 +148,7 @@ func (r *rootSigner) Read(p []byte) (int, error) {
 // or a URL made a network that no device could join ("https://[192.0.2.1:4242]:4242/…"). init and prepare-join refuse
 // it.
 func TestServerEndpointHost(t *testing.T) {
+	needServerNode(t) // S-391: Windows stops the commands of a node first
 	for _, e := range []string{"192.0.2.1:4242", "vpn.example.com:4242", "https://vpn.example.com", "[2001:db8::1]"} {
 		for _, args := range [][]string{
 			{"server", "init", "-dir", t.TempDir(), "-network", "home", "-owner", "alice", "-no-offline-root",

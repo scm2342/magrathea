@@ -365,11 +365,11 @@ magrathea join <join file | MGJ1 text | join link>   # as an administrator of th
 
 ## Windows
 
-A Windows computer can be a device (Windows 10 and 11), not a server node, a subnet gateway or an exit node. Tested in
-the Windows test VM (Windows 11 on amd64, with a server node and a Linux device in a NixOS test): the installation, an
-installation over a running one, the join, the tunnel, the login of the owner, the overlay DNS, disconnect and
-connect, and `uninstall -purge`. Not tested: Windows 10, arm64, the tray on a desktop, a download through a browser
-(SmartScreen), and Scoop.
+A Windows computer can be a device (Windows 10 and 11), not a server node, a subnet gateway or an exit node (`magrathea
+server` and `magrathea signer` stop there with an error). Tested in the Windows test VM (Windows 11 on amd64, with a
+server node and a Linux device in a NixOS test): the installation, an installation over a running one, the join, the
+tunnel, the login of the owner, the overlay DNS, disconnect and connect, and `uninstall -purge`. Not tested: Windows 10,
+arm64, the tray on a desktop, a download through a browser (SmartScreen), and Scoop.
 
 ```powershell
 # after the check of the signature of SHA256SUMS with minisign (above)
