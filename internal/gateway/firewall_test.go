@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/scm2342/magrathea/internal/testplatform"
 )
 
 // fakeRuleset is an answer of nft -j list ruleset: the table of Magrathea (with the counter of the drop of S-243) and
@@ -129,7 +131,7 @@ func TestKeeperStatus(t *testing.T) {
 	if strings.Contains(string(b), "FORWARD") || strings.Contains(string(b), "filter") {
 		t.Errorf("the status has names of the host firewall: %s", b)
 	}
-	if fi, err := os.Stat(statusPath); err != nil || fi.Mode().Perm() != 0o640 {
+	if fi, err := os.Stat(statusPath); err != nil || (testplatform.UnixModes() && fi.Mode().Perm() != 0o640) {
 		t.Errorf("the mode of the status file: %v %v", fi.Mode(), err)
 	}
 	// The drop of S-243 counts packets: a warning for 10 minutes after the last new packet.

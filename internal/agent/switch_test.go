@@ -54,6 +54,7 @@ func self() context.Context {
 // TestSwitch (ADR-0066): disconnect stops Nebula and writes the state (once); a failed stop leaves the device
 // connected; connect removes the state and starts Nebula after the next step; a stop of a running step.
 func TestSwitch(t *testing.T) {
+	windowsLater(t, "c", "the user of a socket peer is a SID")
 	sw := &fakeSwitcher{}
 	a := switchAgent(t, sw)
 	l := &localService{a}
@@ -142,6 +143,7 @@ func TestSwitchRight(t *testing.T) {
 // TestSwitchDamagedState (S-87, SR-2026-12-03): a file disconnected that the agent can not read keeps the units of
 // Nebula stopped (their condition is the file); the agent treats it as a disconnect, so that connect removes it.
 func TestSwitchDamagedState(t *testing.T) {
+	windowsLater(t, "c", "the user of a socket peer is a SID")
 	sw := &fakeSwitcher{}
 	a := switchAgent(t, sw)
 	if err := os.WriteFile(a.path(disconnectedFile), []byte("{damaged"), 0o640); err != nil {
@@ -161,6 +163,7 @@ func TestSwitchDamagedState(t *testing.T) {
 // TestSwitchCallerGone (S-78, SR-2026-12-03): a disconnect whose caller went away (its context ended) still stops
 // Nebula and keeps the state: the switch does not depend on the context of the caller.
 func TestSwitchCallerGone(t *testing.T) {
+	windowsLater(t, "c", "the user of a socket peer is a SID")
 	sw := &fakeSwitcher{}
 	a := switchAgent(t, sw)
 	a.lastReportFn = func(context.Context) {}
@@ -224,6 +227,7 @@ func TestForgetInterrupted(t *testing.T) {
 // TestStatusSwitchRight (ADR-0072): the status says whether the caller may switch without switch-other, so that the
 // tray adds the profile of NetworkManager only for such a user. The rule of joinerRight, without polkit.
 func TestStatusSwitchRight(t *testing.T) {
+	windowsLater(t, "c", "the user of a socket peer is a SID")
 	a := switchAgent(t, &fakeSwitcher{})
 	a.ownUID = os.Getuid() + 1
 	l := &localService{a}
@@ -258,6 +262,7 @@ func TestStatusSwitchRight(t *testing.T) {
 // TestSwitchForUser (S-132, SR-2026-12-05): the NetworkManager plugin (root) switches for the user of the profile; the
 // agent applies the rule of the joiner to that user. Another caller than root can not name a user.
 func TestSwitchForUser(t *testing.T) {
+	windowsLater(t, "c", "the user of a socket peer is a SID")
 	a := switchAgent(t, &fakeSwitcher{})
 	a.ownUID = os.Getuid() + 1
 	a.lastReportFn = func(context.Context) {}

@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/scm2342/magrathea/contrib"
+	"github.com/scm2342/magrathea/internal/testplatform"
 )
 
 // TestWriteNoFollow (S-55): root writes a file of the data directory of the agent user as a new file: a link at its
@@ -30,7 +31,7 @@ func TestWriteNoFollow(t *testing.T) {
 		t.Errorf("the target of the link: %q", b)
 	}
 	fi, err := os.Lstat(filepath.Join(dir, "key-protection"))
-	if err != nil || !fi.Mode().IsRegular() || fi.Mode().Perm() != 0o644 {
+	if err != nil || !fi.Mode().IsRegular() || (testplatform.UnixModes() && fi.Mode().Perm() != 0o644) {
 		t.Fatalf("the file: %v %v", fi, err)
 	}
 	if b, _ := os.ReadFile(filepath.Join(dir, "key-protection")); string(b) != "host\n" {

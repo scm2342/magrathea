@@ -21,6 +21,7 @@ import (
 	"github.com/scm2342/magrathea/internal/credential"
 	"github.com/scm2342/magrathea/internal/pki"
 	"github.com/scm2342/magrathea/internal/servernode"
+	"github.com/scm2342/magrathea/internal/testplatform"
 	"github.com/slackhq/nebula/cert"
 	"go.yaml.in/yaml/v3"
 	"golang.org/x/crypto/curve25519"
@@ -63,6 +64,7 @@ func cliFails(t *testing.T, args ...string) string {
 
 // TestCLIFlow: init, run, join, profile, token, second join, approve, policy, revoke.
 func TestCLIFlow(t *testing.T) {
+	needServerNode(t)
 	base := t.TempDir()
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -526,7 +528,7 @@ func checkUnmanagedFiles(t *testing.T, dir string, pub []byte, days int, inline 
 	if got := strings.Contains(cfg.PKI.Key, "BEGIN NEBULA X25519 PRIVATE KEY"); got != inline {
 		t.Errorf("%s: key %q, inline %v", cfgFile, cfg.PKI.Key, inline)
 	}
-	if st, err := os.Stat(cfgFile); err != nil || (inline && st.Mode().Perm() != 0o600) {
+	if st, err := os.Stat(cfgFile); err != nil || (inline && (testplatform.UnixModes() && st.Mode().Perm() != 0o600)) {
 		t.Errorf("%s: mode %v %v", cfgFile, st.Mode(), err)
 	}
 }

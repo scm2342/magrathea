@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -12,6 +13,9 @@ import (
 // magrathea gateway rules succeeded. Before, the pipe gave pfctl an empty input after an error: an empty anchor, and
 // the hook reported success.
 func TestPFHookFailsClosed(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the pf hook is a shell script of a gateway of a BSD")
+	}
 	page, err := Read("doc/admin/routing.md")
 	if err != nil {
 		t.Fatal(err)

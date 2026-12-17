@@ -48,7 +48,7 @@ writeText "windows-test-level-a" ''
     else
       echo "FAIL $n ($(( $(date +%s) - start ))s)" | tee -a $out/report
       if grep -qE '^(--- FAIL|panic:)' "$out/$n.log"; then
-        grep -E -A4 '^(--- FAIL|panic:)' "$out/$n.log" | head -n 30
+        grep -E -A3 '^(--- FAIL|panic:)' "$out/$n.log" | head -n 200
       else
         tail -n 20 "$out/$n.log"
       fi

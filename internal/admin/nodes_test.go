@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"crypto/sha256"
+
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/credential"
@@ -269,6 +270,7 @@ func startNode(t *testing.T, first *firstNode, name, role string, root ed25519.P
 func startNodeWith(t *testing.T, first *firstNode, name, role string, root ed25519.PrivateKey,
 	edit func(*servernode.RunOptions)) (string, func()) {
 	t.Helper()
+	needServerNode(t)
 	ctx := context.Background()
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
@@ -299,6 +301,7 @@ func runNode(t *testing.T, dir string) func() { return runNodeWith(t, dir, nil) 
 
 // runNodeWith is runNode with an edit of the run options.
 func runNodeWith(t *testing.T, dir string, edit func(*servernode.RunOptions)) func() {
+	needServerNode(t)
 	rctx, cancel := context.WithCancel(context.Background())
 	done := make(chan error, 1)
 	o := servernode.RunOptions{Logger: quiet}

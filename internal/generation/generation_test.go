@@ -8,10 +8,12 @@ import (
 	"sync"
 	"testing"
 
+	"github.com/scm2342/magrathea/internal/testplatform"
 	"go.yaml.in/yaml/v3"
 )
 
 func TestWriteRollbackPrune(t *testing.T) {
+	needSymlinks(t)
 	s := Store{Base: t.TempDir()}
 	if _, err := s.Current(); !errors.Is(err, ErrNone) {
 		t.Fatalf("Current of an empty store: %v", err)
@@ -71,7 +73,7 @@ func TestWriteFileAtomic(t *testing.T) {
 		t.Fatal(err)
 	}
 	fi, err := os.Stat(p)
-	if err != nil || fi.Mode().Perm() != 0o600 {
+	if err != nil || (testplatform.UnixModes() && fi.Mode().Perm() != 0o600) {
 		t.Errorf("mode %v, %v", fi.Mode(), err)
 	}
 }
@@ -79,6 +81,7 @@ func TestWriteFileAtomic(t *testing.T) {
 // TestConcurrentWriters: two writers at the same time never make a generation with files of both (an agent that
 // starts during a join; plans/18).
 func TestConcurrentWriters(t *testing.T) {
+	needSymlinks(t)
 	for i := 0; i < 50; i++ {
 		s := Store{Base: t.TempDir()}
 		var wg sync.WaitGroup

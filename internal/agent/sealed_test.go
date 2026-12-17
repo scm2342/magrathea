@@ -6,6 +6,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/scm2342/magrathea/internal/testplatform"
 )
 
 func wrapKeys() (signing, nebula []byte) {
@@ -35,7 +37,7 @@ func TestSealedKeys(t *testing.T) {
 			t.Errorf("%s is not encrypted", f)
 		}
 	}
-	if fi, _ := os.Stat(filepath.Join(dir, SealedNebula)); fi.Mode().Perm() != 0o640 {
+	if fi, _ := os.Stat(filepath.Join(dir, SealedNebula)); testplatform.UnixModes() && fi.Mode().Perm() != 0o640 {
 		t.Errorf("the Nebula key: mode %v", fi.Mode())
 	}
 	// The wrapping keys are not exchangeable.

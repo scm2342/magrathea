@@ -12,6 +12,7 @@ import (
 // repair of the documentation, `signer -repair-fingerprint`, runs without -dir also on OpenBSD and FreeBSD), and the
 // supervisor of the BSDs uses the same paths.
 func TestSignerDefaults(t *testing.T) {
+	needServerNode(t)
 	fs := flag.NewFlagSet("signer", flag.ContinueOnError)
 	fs.SetOutput(io.Discard)
 	signerMain(fs, cmdIO{stdout: io.Discard, stderr: io.Discard})

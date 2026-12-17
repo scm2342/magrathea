@@ -76,6 +76,7 @@ func (u *fakeUnbound) run(args ...string) (string, error) {
 // only while the agent holds the stub port (S-181), adds it again after a restart of unbound, changes it with the
 // addresses, and removes it when the DNS is off and when Nebula stops. It changes no file.
 func TestUnboundKeeper(t *testing.T) {
+	notWindows(t)
 	base := t.TempDir()
 	path := filepath.Join(base, "dns.json")
 	if err := os.WriteFile(path, split("home.internal", "100.64.0.5").Marshal(), 0o644); err != nil {

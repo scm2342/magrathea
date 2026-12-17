@@ -6,6 +6,8 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+
+	"github.com/scm2342/magrathea/internal/testplatform"
 )
 
 // TestStore (F12 of plan 30, ADR-0049): a key file is encrypted with the wrapping key; another wrapping key, a
@@ -26,7 +28,7 @@ func TestStore(t *testing.T) {
 	if err != nil || bytes.Contains(raw, []byte("secret")) {
 		t.Fatalf("the file has the plain key (%v)", err)
 	}
-	if fi, _ := os.Stat(filepath.Join(dir, "node.key")); fi.Mode().Perm() != 0o600 {
+	if fi, _ := os.Stat(filepath.Join(dir, "node.key")); testplatform.UnixModes() && fi.Mode().Perm() != 0o600 {
 		t.Errorf("mode %v", fi.Mode())
 	}
 	if got, err := s.Read("node.key"); err != nil || !bytes.Equal(got, secret) {

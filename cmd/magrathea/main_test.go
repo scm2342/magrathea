@@ -45,6 +45,7 @@ func TestRunVersion(t *testing.T) {
 }
 
 func TestServerInitWithRoot(t *testing.T) {
+	needServerNode(t)
 	dir := t.TempDir()
 	pass := filepath.Join(dir, "pass")
 	if err := os.WriteFile(pass, []byte("correct horse battery staple\n"), 0o600); err != nil {
@@ -81,6 +82,7 @@ func TestServerInitWithRoot(t *testing.T) {
 // TestServerInitDetachedRoot (ADR-0044, F10): server init -root-pub writes one request for the manifest and the
 // NodeCert, waits for the signature file of magrathea root sign, and makes the network with them.
 func TestServerInitDetachedRoot(t *testing.T) {
+	needServerNode(t)
 	dir := t.TempDir()
 	key, pass := filepath.Join(dir, "root.key"), filepath.Join(dir, "pass")
 	if err := os.WriteFile(pass, []byte("correct horse battery staple\n"), 0o600); err != nil {

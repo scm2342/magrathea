@@ -3,12 +3,16 @@ package syscmd
 import (
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 )
 
 // TestPath (F29 of plan 30): a helper comes from an absolute path of the environment (the unit) or a fixed system
 // directory, never from PATH.
 func TestPath(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("the programs of Unix (an executable bit): the system programs of Windows are plan 52 steps d to f")
+	}
 	dir := t.TempDir()
 	fake := filepath.Join(dir, "nft")
 	if err := os.WriteFile(fake, []byte("#!/bin/sh\n"), 0o755); err != nil {

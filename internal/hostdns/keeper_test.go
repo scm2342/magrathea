@@ -49,6 +49,7 @@ func TestDirKeeper(t *testing.T) {
 // TestDirKeeperPortHolder (S-181): the file of the zone only while the agent (the owner of dns.json) holds the stub
 // port on each overlay address; another user on the port removes it.
 func TestDirKeeperPortHolder(t *testing.T) {
+	notWindows(t)
 	base := t.TempDir()
 	path := filepath.Join(base, "dns.json")
 	if err := os.WriteFile(path, split("home.internal", "100.64.0.5").Marshal(), 0o644); err != nil {

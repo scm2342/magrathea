@@ -83,7 +83,20 @@ ADR-0082)?
 - Changes to plan 52 §5.1: the disk is AHCI, the CDs are on USB and the network e1000e (no virtio drivers); the TPM
   interface is CRB; the SSH key of a run comes from a seed CD (as for the BSDs), so that the repository has no private
   key; the three workarounds of QEMU.
-- Next: level A (`check-windows`: the test binaries in the VM) in step b, then step c.
+- Level A (`check-windows`, `nix/windows/level-a.nix`): the test binaries of 70 packages run in the VM as `admin`
+  (about 15 minutes with the build). The first run had 99 failures in 17 packages. They had these causes:
+  - Windows can not open a folder for a sync ("Access is denied"). Fix: `syncDir` does nothing on Windows (NTFS
+    keeps the changes of the entries of a folder in its journal). raft-wal (a module of another project) also syncs
+    its folder: the packages of the server node do not run on Windows (Windows is not a server node).
+  - A rename over a file that another handle has open fails on Windows (two writers of `agent.json`). Fix: the rename
+    of `WriteFileAtomic` tries again for one second.
+  - A port that another socket holds gives `WSAEADDRINUSE`, not `EADDRINUSE`: the GUI took a port where another
+    process held `[::1]` (S-109 on Windows). Fix: `addrInUse` knows both.
+  - The tests that need a later step skip with the step as the reason: the Unix modes (step d, the ACLs;
+    `testplatform.UnixModes`), the user of a socket peer (step c), the generation store with symlinks and the control
+    socket of Nebula (step e), the keepers of `/etc/resolver` and unbound (step f), the paths of launchd and rc.d, and
+    the tests of the server node.
+- Next: step c.
 
 ## Effect on ADRs and ideas
 

@@ -23,6 +23,7 @@ import (
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/admin"
 	"github.com/scm2342/magrathea/internal/fsm"
+	"github.com/scm2342/magrathea/internal/testplatform"
 	"google.golang.org/protobuf/proto"
 	"rsc.io/qr"
 )
@@ -758,7 +759,7 @@ func TestPolicyEdit(t *testing.T) {
 	m.o.RunEditor = func(p string) tea.Cmd {
 		path = p
 		st, err := os.Stat(p)
-		if err != nil || st.Mode().Perm() != 0o600 {
+		if err != nil || (testplatform.UnixModes() && st.Mode().Perm() != 0o600) {
 			t.Fatalf("file for the editor: %v %v", st, err)
 		}
 		old, _ := os.ReadFile(p)
@@ -832,7 +833,7 @@ func TestAddDevice(t *testing.T) {
 	}
 	b, err := os.ReadFile(files[0])
 	st, _ := os.Stat(files[0])
-	if err != nil || string(b) != joinText+"\n" || st.Mode().Perm() != 0o600 {
+	if err != nil || string(b) != joinText+"\n" || (testplatform.UnixModes() && st.Mode().Perm() != 0o600) {
 		t.Fatalf("join file %q %v %v", b, st.Mode(), err)
 	}
 	wantScreen(t, m, "Join file: ")

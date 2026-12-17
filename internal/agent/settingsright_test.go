@@ -15,6 +15,7 @@ import (
 // the settings of the host (overrides, the advanced mode, the exit node) need root, the user of the agent, or the
 // settings group.
 func TestSettingsNeedTheirRight(t *testing.T) {
+	windowsLater(t, "c", "the user of a socket peer is a SID")
 	a := New(Options{Dir: t.TempDir(), SettingsGroup: "magrathea-settings-none"})
 	l := &localService{a}
 	uid := os.Getuid()

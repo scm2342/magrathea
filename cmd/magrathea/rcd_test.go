@@ -10,6 +10,7 @@ import (
 // `magrathea service` from the folder of the binary; -hooks adds the local hooks, and install reads the choice back.
 // A folder with a character that the shell reads is refused (the script has it without quotes).
 func TestRCScript(t *testing.T) {
+	skipOnWindows(t, "the rc.d scripts of OpenBSD and FreeBSD")
 	for _, tc := range []struct {
 		goos, path string
 		want       []string
@@ -98,6 +99,7 @@ func TestRCCommands(t *testing.T) {
 // signer and of the server (the server in the group of the signer: its socket); the scripts magrathea-server-init
 // and magrathea-server-join run the commands as _magrathea_server (chroot -u to /) with the paths of the BSDs.
 func TestRCServer(t *testing.T) {
+	skipOnWindows(t, "the rc.d scripts of OpenBSD and FreeBSD")
 	for _, goos := range []string{"openbsd", "freebsd"} {
 		b, err := rcScriptOf(goos, "/usr/local/sbin", rcServerName, "service -server")
 		if err != nil {

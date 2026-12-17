@@ -9,7 +9,6 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"github.com/scm2342/magrathea/internal/joindesc"
 	"io"
 	"log/slog"
 	"net"
@@ -20,6 +19,9 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/scm2342/magrathea/internal/joindesc"
+	"github.com/scm2342/magrathea/internal/testplatform"
 
 	"connectrpc.com/connect"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
@@ -66,6 +68,7 @@ func ownerNode(t *testing.T, root sign.Signer) *firstNode {
 // ownerNodeOpts is ownerNode with changes of the run options of the node.
 func ownerNodeOpts(t *testing.T, root sign.Signer, edit func(*servernode.RunOptions)) *firstNode {
 	t.Helper()
+	needServerNode(t)
 	l, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -645,7 +648,7 @@ func TestJoinTokenProposal(t *testing.T) {
 		t.Errorf("risk %v", e.GetRiskClass())
 	}
 	st, err := os.Stat(filepath.Join(dir, "tokens", tokID))
-	if err != nil || st.Mode().Perm() != 0o600 {
+	if err != nil || (testplatform.UnixModes() && st.Mode().Perm() != 0o600) {
 		t.Fatalf("token file: %v %v", st, err)
 	}
 	if _, err := alice.JoinTextFor(ctx, tokID); err == nil {

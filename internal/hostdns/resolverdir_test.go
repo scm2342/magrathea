@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/scm2342/magrathea/internal/testplatform"
 	"github.com/scm2342/magrathea/internal/zone"
 )
 
@@ -16,6 +17,7 @@ func split(z string, addrs ...string) *zone.File {
 
 // TestSync (plan 51 §2): the file /etc/resolver/<zone> of macOS follows dns.json; the files of others stay.
 func TestSync(t *testing.T) {
+	notWindows(t)
 	dir := filepath.Join(t.TempDir(), "resolver") // the folder does not exist yet
 	f := split("home.internal", "100.64.0.5", "fd10::5")
 	if changed, err := Sync(dir, f); err != nil || !changed {
@@ -25,7 +27,7 @@ func TestSync(t *testing.T) {
 	if err != nil || !strings.Contains(string(b), fmt.Sprintf("nameserver 100.64.0.5\nnameserver fd10::5\nport %d\n", zone.StubPort)) {
 		t.Fatalf("the file: %q %v", b, err)
 	}
-	if fi, _ := os.Stat(filepath.Join(dir, "home.internal")); fi.Mode().Perm() != 0o644 {
+	if fi, _ := os.Stat(filepath.Join(dir, "home.internal")); testplatform.UnixModes() && fi.Mode().Perm() != 0o644 {
 		t.Errorf("mode %v", fi.Mode())
 	}
 	if ok, detail := CheckDir(dir, f); !ok {

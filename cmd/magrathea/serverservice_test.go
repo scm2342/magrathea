@@ -6,12 +6,15 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/scm2342/magrathea/internal/testplatform"
 )
 
 // TestServerServicePlan (plan 57 §4.2, step i): the processes of `magrathea service -server` have the arguments of the
 // systemd units of Linux with the folders of the BSDs; the signer gets its wrapping key from a file; the server runs
 // only with node.json, without stale-voter and with the signer socket; Nebula only with a configuration.
 func TestServerServicePlan(t *testing.T) {
+	needServerNode(t)
 	p := bsdServerPaths
 	if got := strings.Join(p.importArgs(), " "); got != "signer -dir /var/db/magrathea-signer -import "+
 		"/var/db/magrathea-server/keys -import-only -owner _magrathea_signer -wrapping-key /var/db/magrathea-signer/wrapping-key" {
@@ -81,7 +84,7 @@ func TestServerServicePlan(t *testing.T) {
 	}
 	key, err := os.ReadFile(q.wrappingKey())
 	fi, _ := os.Stat(q.wrappingKey())
-	if err != nil || len(key) != 32 || fi.Mode().Perm() != 0o600 {
+	if err != nil || len(key) != 32 || (testplatform.UnixModes() && fi.Mode().Perm() != 0o600) {
 		t.Fatalf("the key: %d bytes, %v, %v", len(key), fi.Mode(), err)
 	}
 	if err := ensureWrappingKey(q, uid, gid); err != nil {

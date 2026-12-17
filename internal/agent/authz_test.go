@@ -117,6 +117,7 @@ func TestAuthorize(t *testing.T) {
 // TestAuthorizeGroups (P-08): root, the user of the agent and the members of the groups without polkit; the
 // members of the socket group do not get the settings; nobody gets an action "-other" by a group.
 func TestAuthorizeGroups(t *testing.T) {
+	windowsLater(t, "c", "the user of a socket peer is a SID")
 	a := testAuthz(t, nil)
 	me, err := user.Current()
 	if err != nil {

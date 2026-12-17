@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/scm2342/magrathea/internal/testplatform"
 )
 
 // TestRotatingLog (S-182): the service rotates its log by the size; a new file and an old file of an older release
@@ -15,6 +17,11 @@ func TestRotatingLog(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := &rotatingLog{path: path, max: 10, keep: 2, gid: -1}
+	t.Cleanup(func() { // Windows can not remove an open file
+		if r.f != nil {
+			r.f.Close()
+		}
+	})
 	for _, line := range []string{"aaaa\n", "bbbbbbb\n", "cc\n", "ddddddd\n", "eeeeeee\n"} {
 		if _, err := r.Write([]byte(line)); err != nil {
 			t.Fatal(err)
@@ -34,7 +41,7 @@ func TestRotatingLog(t *testing.T) {
 		t.Errorf("more than keep old files: %v", err)
 	}
 	for _, p := range []string{path, path + ".0"} {
-		if fi, err := os.Stat(p); err != nil || fi.Mode().Perm() != 0o640 {
+		if fi, err := os.Stat(p); err != nil || (testplatform.UnixModes() && fi.Mode().Perm() != 0o640) {
 			t.Errorf("%s: %v %v", p, fi.Mode(), err)
 		}
 	}

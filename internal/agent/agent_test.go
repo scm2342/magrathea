@@ -49,6 +49,7 @@ type node struct {
 
 func startNode(t *testing.T) *node {
 	t.Helper()
+	needServerNode(t)
 	// The port is free when it is selected, but the node binds it only after Init: another test can take it in between
 	// (seen on the runners of GitHub, "address already in use"). Then the node starts again with another port.
 	for try := 1; ; try++ {

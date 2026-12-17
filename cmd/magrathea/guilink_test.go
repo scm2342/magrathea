@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/scm2342/magrathea/internal/testplatform"
 )
 
 // TestLinkFile (F41 of the security review of 0.11.0): the link of the GUI goes to the browser through a file of
@@ -17,11 +19,11 @@ func TestLinkFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	fi, err := os.Stat(file)
-	if err != nil || fi.Mode().Perm() != 0o600 {
+	if err != nil || (testplatform.UnixModes() && fi.Mode().Perm() != 0o600) {
 		t.Fatalf("file %v %v", fi, err)
 	}
 	di, err := os.Stat(filepath.Dir(file))
-	if err != nil || di.Mode().Perm() != 0o700 {
+	if err != nil || (testplatform.UnixModes() && di.Mode().Perm() != 0o700) {
 		t.Fatalf("dir %v %v", di, err)
 	}
 	b, _ := os.ReadFile(file)

@@ -10,6 +10,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/scm2342/magrathea/internal/testplatform"
 )
 
 // TestServiceNebulaWanted (S-96, SR-2026-12-04): the supervisor of `magrathea service` runs Nebula only with a
@@ -80,14 +82,14 @@ func TestServiceRefusals(t *testing.T) {
 	if err := serviceDir(link, uid, gid, 0o750); err == nil || !strings.Contains(err.Error(), "symbolic link") {
 		t.Fatalf("a symbolic link: %v", err)
 	}
-	if fi, err := os.Stat(target); err != nil || fi.Mode().Perm() != 0o700 {
+	if fi, err := os.Stat(target); err != nil || (testplatform.UnixModes() && fi.Mode().Perm() != 0o700) {
 		t.Fatalf("the target changed: %v %v", fi.Mode(), err)
 	}
 	made := filepath.Join(base, "run", "agent")
 	if err := serviceDir(made, uid, gid, 0o750); err != nil {
 		t.Fatal(err)
 	}
-	if fi, err := os.Stat(made); err != nil || fi.Mode().Perm() != 0o750 {
+	if fi, err := os.Stat(made); err != nil || (testplatform.UnixModes() && fi.Mode().Perm() != 0o750) {
 		t.Fatalf("the new directory: %v %v", fi.Mode(), err)
 	}
 

@@ -10,6 +10,7 @@ import (
 // TestConnLimit (S-80, SR-2026-12-03): the open agent socket accepts at most limit connections of one UID at the same
 // time; a closed connection frees its place.
 func TestConnLimit(t *testing.T) {
+	windowsLater(t, "c", "the user of a socket peer is a SID")
 	path := filepath.Join(t.TempDir(), "a.sock")
 	raw, err := net.Listen("unix", path)
 	if err != nil {
@@ -69,6 +70,7 @@ func TestConnLimit(t *testing.T) {
 // TestConnLimitTotal (S-138, SR-2026-12-05): the connections of all users but root have a total limit too (a user with
 // subordinate UIDs in a user namespace has more UIDs).
 func TestConnLimitTotal(t *testing.T) {
+	windowsLater(t, "c", "the user of a socket peer is a SID")
 	path := filepath.Join(t.TempDir(), "a.sock")
 	raw, err := net.Listen("unix", path)
 	if err != nil {
@@ -131,6 +133,7 @@ func TestSubUIDOwners(t *testing.T) {
 
 // TestConnLimitByOwner (S-164): the limit of one user counts the connections of its subordinate UIDs together.
 func TestConnLimitByOwner(t *testing.T) {
+	windowsLater(t, "c", "the user of a socket peer is a SID")
 	path := filepath.Join(t.TempDir(), "a.sock")
 	raw, err := net.Listen("unix", path)
 	if err != nil {

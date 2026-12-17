@@ -15,6 +15,7 @@ import (
 // example an unset shell variable) stops before server init. Before, server init wrote the offline root key into the
 // temporary directory, the script removed it and exited 0: the network had no root key. Linux and the BSDs.
 func TestServerInitEmptyRootKey(t *testing.T) {
+	needServerNode(t)
 	linux, err := fs.ReadFile(contrib.Files, "bin/magrathea-server-init")
 	if err != nil {
 		t.Fatal(err)

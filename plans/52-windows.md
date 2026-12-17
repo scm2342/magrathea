@@ -166,7 +166,7 @@ network, as an administrator), C (the desktop session, guided, by the owner).
 | b | The spike (`plans/spikes/windows-vm.md`): the image without a person and without a network in the Nix sandbox, the time and the size, SSH, Nebula with wintun and a ping from a NixOS VM. Then the image in the Nix sandbox (question 485) and level A (`check-windows`); the tests that assume Linux get a reason or a fix |
 | c | The identity of a local user as a type (a uid or a SID) in the agent; the agent socket of Windows, the elevated token (§4) |
 | d | The paths and their ACLs; `magrathea service` and the services and their accounts (§4); `magrathea install` and `uninstall` |
-| e | Nebula on Windows: `wintun.dll`, the adapter `Magrathea`, the start and the stop through the service |
+| e | Nebula on Windows: `wintun.dll`, the adapter `Magrathea`, the start and the stop through the service; the generation store of Windows (no symlinks for `current` and `previous`: the account of the agent has no right to make them) |
 | f | DNS: the NRPT keeper and its check in `internal/hostdns` |
 | g | The device keys with DPAPI (§4); the protection `dpapi` in the posture and in the frontends |
 | h | No exit node and no kill switch (§4): the device says it, and the review warns |

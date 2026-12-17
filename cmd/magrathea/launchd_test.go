@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/scm2342/magrathea/internal/testplatform"
 )
 
 // TestLaunchdPlist (plan 51 §2): the daemon runs the copy of the binary in the folder of root with `service`, at the
@@ -191,6 +193,7 @@ func TestKeychainState(t *testing.T) {
 // TestCommandLink (plan 51): install links the command into a folder of the PATH when the name is free or is its own
 // link; it does not replace a file of another program (Homebrew on an Intel Mac); uninstall removes only its own link.
 func TestCommandLink(t *testing.T) {
+	skipOnWindows(t, "the paths of macOS")
 	dir := t.TempDir()
 	target := filepath.Join(dir, "bin", "magrathea")
 	link := filepath.Join(dir, "local", "bin", "magrathea")
@@ -239,6 +242,7 @@ func (f fakeInfo) Sys() any           { return f.uid }
 // TestRootOnlyFolders (S-185): the folder of the binary and each folder above it belong to root, and only root can
 // write them.
 func TestRootOnlyFolders(t *testing.T) {
+	skipOnWindows(t, "the paths of macOS")
 	dir := os.ModeDir | 0o755
 	tree := map[string]fakeInfo{"/": {dir, 0}, "/Library": {dir, 0}, "/Library/Magrathea": {dir, 0},
 		"/Library/Magrathea/bin": {dir, 0}, "/Users": {dir, 0}, "/Users/eve": {dir, 501},
@@ -290,6 +294,7 @@ func TestLaunchdHooks(t *testing.T) {
 // TestBackupExclusion (release 0.44, ADR-0081): install makes the state folder and excludes it from Time Machine
 // (the device keys are plain files in it); uninstall -purge removes the exclusion.
 func TestBackupExclusion(t *testing.T) {
+	skipOnWindows(t, "the paths of macOS")
 	dir := filepath.Join(t.TempDir(), "db", "magrathea")
 	var calls []string
 	run := func(name string, args ...string) ([]byte, error) {
@@ -299,7 +304,7 @@ func TestBackupExclusion(t *testing.T) {
 	if err := excludeFromBackup(run, dir); err != nil {
 		t.Fatal(err)
 	}
-	if fi, err := os.Stat(dir); err != nil || !fi.IsDir() || fi.Mode().Perm() != 0o750 {
+	if fi, err := os.Stat(dir); err != nil || !fi.IsDir() || (testplatform.UnixModes() && fi.Mode().Perm() != 0o750) {
 		t.Errorf("the state folder: %v %v", fi, err)
 	}
 	if err := includeInBackup(run, dir); err != nil {
