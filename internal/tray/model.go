@@ -10,6 +10,7 @@ import (
 
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 	"github.com/scm2342/magrathea/internal/devclient"
+	"github.com/scm2342/magrathea/internal/hint"
 	"github.com/scm2342/magrathea/internal/statemodel"
 )
 
@@ -95,8 +96,8 @@ func conditions(s Snapshot, now time.Time) []Condition {
 	st := s.Status
 	if st == nil {
 		// U05: a fixed text with the next step; the error of the socket goes to the log (Run).
-		return []Condition{{"connection", "Not connected: the Magrathea agent does not answer. Start it (Linux with " +
-			"systemd: sudo systemctl start magrathea-agent)", "device", true}}
+		return []Condition{{"connection", "Not connected: the Magrathea agent does not answer. Start it (" +
+			hint.StartAgent + ")", "device", true}}
 	}
 	if st.GetDisconnectedMs() > 0 {
 		// ADR-0066: the user disconnected the device: no "connection lost" (the title and the menu say it).
@@ -276,7 +277,7 @@ func (t *Tracker) Step(s Snapshot, prefs Prefs, now time.Time) (View, []Notifica
 			out = append(out, Notification{Key: key, Close: true})
 		}
 		t.active, t.notified, t.lostSince = map[string]Condition{}, map[string]time.Time{}, time.Time{}
-		return View{Refused: true, Title: "This user may not use Magrathea on this computer: ask the admin of this computer"}, out
+		return View{Refused: true, Title: "This user may not use Magrathea on this computer: " + hint.RefusedNext}, out
 	}
 	conds := conditions(s, now)
 	v := View{Connected: Connected(s.Status), UserDisconnected: s.Status.GetDisconnectedMs() > 0}

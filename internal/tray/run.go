@@ -7,6 +7,7 @@ package tray
 import (
 	"context"
 	"errors"
+	"io/fs"
 	"log/slog"
 	"strings"
 	"sync"
@@ -103,7 +104,8 @@ func Run(ctx context.Context, b Backend, ui UI, actions <-chan Action, o Options
 			} else {
 				snap.Status, snap.StatusErr = st, ""
 			}
-			snap.Refused = connect.CodeOf(err) == connect.CodePermissionDenied
+			// polkit refuses through the API; the pipe of Windows (and a socket without access) refuses the connect.
+			snap.Refused = connect.CodeOf(err) == connect.CodePermissionDenied || errors.Is(err, fs.ErrPermission)
 			answered = true
 			mu.Unlock()
 			kick()

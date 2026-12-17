@@ -536,6 +536,9 @@ On macOS, the icon is in the menu bar ([Installation](installation.md#macos)):
 On Windows, the icon is in the notification area of the taskbar:
 
 - A click on the icon opens the web GUI; a right click opens the menu.
+- Before the join, only an administrator in a terminal as administrator can use the agent. Thus the tray does not
+  offer "Join a network…": it says that this user may not use Magrathea, and tells you to run `magrathea join` in a
+  terminal as administrator. After the join, the user who joined uses the tray without elevation.
 - `-install-autostart` writes the value `Magrathea` of the key
   `HKCU\Software\Microsoft\Windows\CurrentVersion\Run` with the flags of the command. `-remove-autostart` removes
   it.

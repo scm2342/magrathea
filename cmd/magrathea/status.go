@@ -19,6 +19,7 @@ import (
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 	"github.com/scm2342/magrathea/internal/agent"
 	"github.com/scm2342/magrathea/internal/devclient"
+	"github.com/scm2342/magrathea/internal/hint"
 
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
@@ -95,7 +96,7 @@ func statusMain(fs *flag.FlagSet, x cmdIO) func() int {
 				return code
 			}
 			fmt.Fprintf(stderr, "magrathea status: %v: status reads the state of the agent of the service; "+
-				"use sudo magrathea status (login, admin and exit use the agent socket without sudo; for magrathea up: "+
+				"use "+hint.AsAdmin("magrathea status")+" (login, admin and exit use the agent socket; for magrathea up: "+
 				"-dir ~/%s)\n", err, upStateDir)
 			return 1
 		}
@@ -107,7 +108,8 @@ func statusMain(fs *flag.FlagSet, x cmdIO) func() int {
 			}
 		}
 		if err != nil {
-			fmt.Fprintf(stderr, "magrathea status: %v (not enrolled, or no access: try sudo)\n", err)
+			fmt.Fprintf(stderr, "magrathea status: %v (not enrolled, or no access: try %s)\n", err,
+				hint.AsAdmin("magrathea status"))
 			return 1
 		}
 		var st struct {

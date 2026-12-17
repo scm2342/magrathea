@@ -7,6 +7,7 @@ import (
 	"time"
 
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
+	"github.com/scm2342/magrathea/internal/hint"
 )
 
 func connected() *localv1.GetStatusResponse {
@@ -57,7 +58,7 @@ func TestRefusedUser(t *testing.T) {
 		if v.IconName() != "disconnected" || len(v.Attention) != 0 || len(n) != 0 {
 			t.Fatalf("after %v: icon %s, attention %v, notifications %v", d, v.IconName(), v.Attention, n)
 		}
-		if !v.Refused || !strings.Contains(v.Title, "admin of this computer") {
+		if !v.Refused || !strings.Contains(v.Title, hint.RefusedNext) {
 			t.Fatalf("after %v: title %q, info %v", d, v.Title, v.Info)
 		}
 	}
@@ -209,7 +210,7 @@ func TestNotificationTexts(t *testing.T) {
 	tr.Step(s, Prefs{}, now)
 	v, ns := tr.Step(s, Prefs{}, now.Add(2*lostGrace))
 	if len(ns) != 1 || ns[0].Title != "Magrathea: connection lost" || strings.Contains(ns[0].Body, "dial unix") ||
-		!strings.Contains(ns[0].Body, "systemctl start magrathea-agent") || strings.Contains(v.Attention[0].Text, "dial") {
+		!strings.Contains(ns[0].Body, hint.StartAgent) || strings.Contains(v.Attention[0].Text, "dial") {
 		t.Errorf("the agent does not answer: %+v", ns)
 	}
 	st := connected()

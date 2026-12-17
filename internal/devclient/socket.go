@@ -18,6 +18,7 @@ import (
 
 	"connectrpc.com/connect"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"github.com/scm2342/magrathea/internal/hint"
 	"github.com/scm2342/magrathea/internal/sign"
 	"google.golang.org/protobuf/proto"
 
@@ -72,7 +73,7 @@ func (s *Socket) ordered(targets []*localv1.Target) []*localv1.Target {
 
 // ErrOlderAgent: the agent of this device does not know a call of this frontend (release 0.19, plan 33).
 var ErrOlderAgent = errors.New("the agent on this device is older than this frontend: restart the agent " +
-	"(" + restartAgent + ") or update it")
+	"(" + hint.RestartAgent + ") or update it")
 
 // olderAgent turns the answer "unimplemented" of the agent socket into ErrOlderAgent: for example the web GUI of a
 // new package while the running agent is still the old binary.

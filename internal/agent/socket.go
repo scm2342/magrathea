@@ -16,6 +16,7 @@ import (
 	"github.com/scm2342/magrathea/gen/magrathea/local/v1/localv1connect"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"github.com/scm2342/magrathea/internal/hint"
 	"github.com/scm2342/magrathea/internal/sign"
 	"google.golang.org/protobuf/proto"
 )
@@ -42,8 +43,8 @@ func (a *Agent) settingsCaller(ctx context.Context) error {
 	if a.privileged(u) || inGroup(u, a.opt.SettingsGroup) {
 		return nil
 	}
-	return connect.NewError(connect.CodePermissionDenied, fmt.Errorf("the settings of this host need root (sudo) or "+
-		"the group %s", cmpOr(a.opt.SettingsGroup, "of the settings")))
+	return connect.NewError(connect.CodePermissionDenied, fmt.Errorf("the settings of this host need %s or "+
+		"the group %s", hint.Elevated, cmpOr(a.opt.SettingsGroup, "of the settings")))
 }
 
 func cmpOr(a, b string) string {

@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"os"
 	"slices"
 	"strings"
 	"sync"
@@ -15,6 +16,7 @@ import (
 	"connectrpc.com/connect"
 
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
+	"github.com/scm2342/magrathea/internal/hint"
 )
 
 type fakeBackend struct {
@@ -194,8 +196,29 @@ func TestRunRefused(t *testing.T) {
 		done <- Run(ctx, b, ui, make(chan Action), Options{Prefs: func() Prefs { return Prefs{} }, Open: func(string) error { return nil }})
 	}()
 	waitFor(t, "a view", func() bool { v, _ := ui.last(); return v.Title != "" })
-	if v, _ := ui.last(); v.IconName() != "disconnected" || !strings.Contains(v.Title, "admin of this computer") {
+	if v, _ := ui.last(); v.IconName() != "disconnected" || !strings.Contains(v.Title, hint.RefusedNext) {
 		t.Errorf("icon %s, title %q", v.IconName(), v.Title)
+	}
+	cancel()
+	<-done
+}
+
+// TestRunRefusedDial (plan 52 step k): the socket or the pipe refuses the connect of this user (Windows: only the user
+// who joined and an elevated administrator; Unix: the mode of the socket). The tray says that this user may not use
+// it, with the next step of the platform, not "the agent does not answer".
+func TestRunRefusedDial(t *testing.T) {
+	b := &fakeBackend{watch: true, changed: make(chan struct{}, 1),
+		watchErr: connect.NewError(connect.CodeUnavailable, &os.PathError{Op: "open", Path: "agent", Err: os.ErrPermission})}
+	ui := &fakeUI{}
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() {
+		done <- Run(ctx, b, ui, make(chan Action), Options{Prefs: func() Prefs { return Prefs{} }, Open: func(string) error { return nil }})
+	}()
+	waitFor(t, "a view", func() bool { v, _ := ui.last(); return v.Title != "" })
+	if v, _ := ui.last(); !v.Refused || !strings.Contains(v.Title, hint.RefusedNext) || strings.Contains(v.Title, "does not answer") {
+		t.Errorf("refused %v, title %q", v.Refused, v.Title)
 	}
 	cancel()
 	<-done

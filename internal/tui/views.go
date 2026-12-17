@@ -13,6 +13,7 @@ import (
 	"github.com/scm2342/magrathea/internal/devclient"
 	"github.com/scm2342/magrathea/internal/devfeature"
 	"github.com/scm2342/magrathea/internal/gateway"
+	"github.com/scm2342/magrathea/internal/hint"
 	"github.com/scm2342/magrathea/internal/textsafe"
 	"google.golang.org/protobuf/encoding/protojson"
 	"google.golang.org/protobuf/proto"
@@ -116,8 +117,7 @@ func field(label, value string) string {
 func (m *model) deviceView() []string {
 	st := m.data.status
 	if st == nil {
-		return m.notLoaded("Is the agent running, and are you in its group (magrathea-users)? " +
-			"systemctl status magrathea-agent")
+		return m.notLoaded("Is the agent running, and " + hint.AgentUsers + "? " + hint.AgentStatus)
 	}
 	now := m.o.Now()
 	var out []string
