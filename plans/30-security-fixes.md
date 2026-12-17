@@ -2672,11 +2672,13 @@ of Windows (E-08).
   the agent with the error, and the recovery actions of the service start it again (the last one each 30 s); on Unix
   the agent logs it as before (a crash loop would also stop the management of Nebula). Plan 52 §4. Tests:
   `TestSocketFailure`.
-- [ ] S-385 (medium, P-OPS): the documented update through Scoop installs nothing. After the first installation
+- [x] S-385 (medium, P-OPS): the documented update through Scoop installs nothing. After the first installation
   `%ProgramFiles%\Magrathea` is in the `Path` of the computer, which comes before the shim of Scoop: `magrathea install`
   runs the installed binary, copies nothing and says "Installed". Fix: `install` from the installed binary says that it
   is the installed binary (no update) and names the command of the new binary; `doc/installation.md` and the notes of
-  the manifest give the path of the binary of Scoop. Tests: cmd.
+  the manifest give the path of the binary of Scoop. Tests: cmd. Done: `install` from the installed binary prints a
+  note with the command for the binary of Scoop; `doc/installation.md` and the notes of the manifest use
+  `scoop prefix magrathea`. Tests: `TestSelfInstallNote`; the check `release-tool-rules`.
 - [ ] S-386 (medium, P-C, A7a): the mode 0600 is no protection on Windows: the link file of the web GUI, the join files
   of the TUI and of `admin`, the key of an unmanaged client and the files of `WriteFileAtomic` get only the rights of
   their folder. Fix: on Windows these files (and the folder of the link file) get a protected DACL: the user, SYSTEM and

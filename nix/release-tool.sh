@@ -567,8 +567,10 @@ cmd_scoop() {
         extract_dir: "magrathea-\($v)-windows-arm64"}
     },
     bin: "magrathea.exe",
-    notes: ["The device services run from a copy in %ProgramFiles%\\Magrathea: run magrathea install in a terminal as administrator.",
-      "After each scoop update, run it again. Then join the network: magrathea join <invitation>"]
+    notes: ["The device services run from a copy in %ProgramFiles%\\Magrathea. In a terminal as administrator run:",
+      "& \"$(scoop prefix magrathea)\\magrathea.exe\" install",
+      "Run it again after each scoop update (the full path: magrathea alone finds the installed copy first).",
+      "Then join the network: magrathea join <invitation>"]
   }'
 }
 

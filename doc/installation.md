@@ -411,12 +411,14 @@ magrathea join <join file | MGJ1 text | join link>          # in a new shell, al
   says that this user may not use Magrathea.
 - Scoop: the bucket `scm2342/scoop-magrathea` has the manifest of the newest release (the zip of your architecture
   with its checksum from `SHA256SUMS`). Scoop puts `magrathea.exe` into the `Path` of your user; the services need
-  `magrathea install` as administrator, also after each `scoop update`:
+  the install of the binary of Scoop as administrator, also after each `scoop update`. Give its full path: after the
+  first installation, `magrathea` in a terminal finds the installed copy in `%ProgramFiles%\Magrathea` first (the
+  `Path` of the computer comes before the `Path` of your user). That copy installs no new version, and says so.
 
   ```powershell
   scoop bucket add magrathea https://github.com/scm2342/scoop-magrathea
   scoop install magrathea/magrathea
-  magrathea install                                           # as administrator
+  & "$(scoop prefix magrathea)\magrathea.exe" install       # as administrator; again after each scoop update
   ```
 
 - `magrathea uninstall` (as administrator) removes the services, the program folder and the `Path` entry; the state

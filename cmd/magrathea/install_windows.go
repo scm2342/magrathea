@@ -99,6 +99,9 @@ func installMain(fs *flag.FlagSet, x cmdIO) func() int {
 		if err != nil {
 			return fail(err)
 		}
+		if note := selfInstallNote(self, filepath.Join(winBinDir, winExe)); note != "" {
+			fmt.Fprintln(stderr, "magrathea install: "+note)
+		}
 		m, err := mgr.Connect()
 		if err != nil {
 			return fail(err)
