@@ -78,6 +78,13 @@ func ExportDocument(ctx context.Context, q querier, types []string) (*netdoc.Doc
 			if all && len(d.K8sClusters) == 0 {
 				d.K8sClusters = nil
 			}
+		case netdoc.TypeWireGuard:
+			d.WireGuard, err = e.wireGuard(ctx)
+			// As the clusters: the export of all types has the type only when the network uses it.
+			if all && d.WireGuard != nil && d.WireGuard.Ranges == nil && d.WireGuard.MaxLifetime == 0 &&
+				len(d.WireGuard.Bridges) == 0 && len(d.WireGuard.Offers) == 0 {
+				d.WireGuard = nil
+			}
 		}
 		if err != nil {
 			return nil, fmt.Errorf("export %s: %w", t, err)
@@ -410,6 +417,85 @@ func (e *exporter) exits(ctx context.Context) (*netdoc.Exits, error) {
 	return out, err
 }
 
+// wireGuard is the WireGuard type (plan 58): the ranges, the gate, the bridges and the offers, not the peers.
+func (e *exporter) wireGuard(ctx context.Context) (*netdoc.WireGuard, error) {
+	out := &netdoc.WireGuard{}
+	var r netdoc.WireGuardRanges
+	var lifetime int64
+	var perUser int32
+	if err := e.q.QueryRowContext(ctx, `SELECT wireguard_cidr4, wireguard_cidr6, wireguard_max_lifetime_ms,
+		wireguard_peers_per_user FROM networks WHERE id = ?`, e.net).Scan(&r.IPv4, &r.IPv6, &lifetime,
+		&perUser); err != nil {
+		return nil, err
+	}
+	if r != (netdoc.WireGuardRanges{}) {
+		out.Ranges = &r
+	}
+	out.MaxLifetime = netdoc.Duration(lifetime)
+	if perUser != netdoc.DefaultWireGuardPeersPerUser {
+		out.PeersPerUser = &perUser
+	}
+	bridgeN := map[string]string{}
+	if err := e.each(ctx, `SELECT id, name, coalesce(device_id, ''), coalesce(node_id, ''), endpoint, dns_forward
+		FROM wireguard_bridges WHERE network_id = ? AND deleted_ms IS NULL`, func(rows *sql.Rows) error {
+		var id, n, dev, node string
+		var b netdoc.WireGuardBridge
+		if err := rows.Scan(&id, &n, &dev, &node, &b.Endpoint, &b.DNSForward); err != nil {
+			return err
+		}
+		var err error
+		if dev != "" {
+			b.Device, err = name(e.deviceN, dev, "device")
+		} else {
+			b.Node, err = name(e.nodeN, node, "server node")
+		}
+		if out.Bridges == nil {
+			out.Bridges = map[string]netdoc.WireGuardBridge{}
+		}
+		out.Bridges[n], bridgeN[id] = b, n
+		return err
+	}); err != nil {
+		return nil, err
+	}
+	err := e.each(ctx, `SELECT target_kind, target_id, bridge_ids, groups, approval FROM wireguard_offers
+		WHERE network_id = ? AND NOT (target_kind = 'group'
+			AND target_id IN (SELECT id FROM groups WHERE deleted_ms IS NOT NULL))`, func(rows *sql.Rows) error {
+		var kind, target, bridges string
+		var o netdoc.WireGuardOffer
+		if err := rows.Scan(&kind, &target, &bridges, &o.Groups, &o.Approval); err != nil {
+			return err
+		}
+		var err error
+		if kind == "profile" {
+			o.Profile, err = name(e.profileN, target, "profile")
+		} else {
+			o.Group, err = name(e.groupN, target, "group")
+		}
+		if err != nil {
+			return err
+		}
+		for _, id := range strings.Split(bridges, "\n") {
+			if id == "" {
+				continue
+			}
+			b, err := name(bridgeN, id, "WireGuard bridge")
+			if err != nil {
+				return err
+			}
+			o.Bridges = append(o.Bridges, b)
+		}
+		if o.Groups == netdoc.DefaultWireGuardGroups {
+			o.Groups = ""
+		}
+		if o.Approval == netdoc.DefaultWireGuardApproval {
+			o.Approval = ""
+		}
+		out.Offers = append(out.Offers, o)
+		return nil
+	})
+	return out, err
+}
+
 func (e *exporter) settings(ctx context.Context) (*netdoc.Settings, error) {
 	out := &netdoc.Settings{Network: map[string]netdoc.Setting{}, Profiles: map[string]map[string]netdoc.Setting{},
 		Groups: map[string]map[string]netdoc.Setting{}}
@@ -633,6 +719,7 @@ func NewDocResolver(ctx context.Context, q querier, now func() time.Time) (*DocR
 		netdoc.KindRoute:   `SELECT name, id FROM routes WHERE network_id = ?`,
 		netdoc.KindDNS:     `SELECT name || ' ' || type || ' ' || value, id FROM dns_records WHERE network_id = ?`,
 		netdoc.KindK8s:     `SELECT name, id FROM k8s_clusters WHERE network_id = ?`,
+		netdoc.KindBridge:  `SELECT name, id FROM wireguard_bridges WHERE network_id = ? AND deleted_ms IS NULL`,
 	} {
 		m, err := e.pairs(ctx, query)
 		if err != nil {
@@ -662,7 +749,7 @@ func (r *DocResolver) ID(kind, name string) (string, bool) {
 func (r *DocResolver) NewID(kind string) (string, error) {
 	prefix, ok := map[string]string{netdoc.KindGroup: ids.Group, netdoc.KindProfile: ids.Profile,
 		netdoc.KindIdp: ids.Idp, netdoc.KindExit: ids.ExitNode, netdoc.KindRoute: ids.Route,
-		netdoc.KindDNS: ids.DNSRecord, netdoc.KindK8s: ids.K8sCluster}[kind]
+		netdoc.KindDNS: ids.DNSRecord, netdoc.KindK8s: ids.K8sCluster, netdoc.KindBridge: ids.WireGuardBridge}[kind]
 	if !ok {
 		return "", fmt.Errorf("the document does not make a %s", kind)
 	}

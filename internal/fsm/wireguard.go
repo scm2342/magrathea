@@ -25,6 +25,10 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
+// featureDocWireGuard: the object type wireguard of the network document (plan 58 §6): a node of an older release
+// refuses a document, a proposer and a managed scope with it.
+const featureDocWireGuard = "config/document-wireguard"
+
 // The WireGuard bridge (plan 58, ADR-0090): the ranges, the gate, the bridges, the offers and the peers.
 
 // MaxWireGuardLifetime is the longest validity of a WireGuard peer after its last confirmation (plan 58 §6).

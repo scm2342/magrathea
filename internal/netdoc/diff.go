@@ -22,6 +22,7 @@ const (
 	KindRoute   = "route"
 	KindDNS     = "dns" // by DNSKey
 	KindK8s     = "k8s cluster"
+	KindBridge  = "WireGuard bridge"
 )
 
 // Resolver gives the IDs of the existing objects of the state, new IDs, and the devices that are members of a group
@@ -58,7 +59,7 @@ func Diff(cur, doc *Document, r Resolver, opts ...Option) (*Plan, error) {
 	}
 	var del []func() error
 	for _, step := range []func() (func() error, error){d.groups, d.profiles, d.idps, d.memberships, d.routes, d.exits,
-		d.dns, d.settings, d.nodes, d.k8sClusters, d.options, d.texts} {
+		d.dns, d.settings, d.nodes, d.k8sClusters, d.wireGuard, d.options, d.texts} {
 		later, err := step()
 		if err != nil {
 			return nil, err
@@ -213,6 +214,16 @@ func op(o any) *raftv1.Operation {
 		return &raftv1.Operation{Op: &raftv1.Operation_PutK8SCluster{PutK8SCluster: v}}
 	case *raftv1.RemoveK8SCluster:
 		return &raftv1.Operation{Op: &raftv1.Operation_RemoveK8SCluster{RemoveK8SCluster: v}}
+	case *raftv1.SetWireGuardRanges:
+		return &raftv1.Operation{Op: &raftv1.Operation_SetWireGuardRanges{SetWireGuardRanges: v}}
+	case *raftv1.SetWireGuardGate:
+		return &raftv1.Operation{Op: &raftv1.Operation_SetWireGuardGate{SetWireGuardGate: v}}
+	case *raftv1.PutWireGuardBridge:
+		return &raftv1.Operation{Op: &raftv1.Operation_PutWireGuardBridge{PutWireGuardBridge: v}}
+	case *raftv1.DeleteWireGuardBridge:
+		return &raftv1.Operation{Op: &raftv1.Operation_DeleteWireGuardBridge{DeleteWireGuardBridge: v}}
+	case *raftv1.SetWireGuardOffer:
+		return &raftv1.Operation{Op: &raftv1.Operation_SetWireGuardOffer{SetWireGuardOffer: v}}
 	}
 	panic(fmt.Sprintf("netdoc: no operation for %T", o))
 }
@@ -849,4 +860,122 @@ func (d *differ) texts() (func() error, error) {
 		d.add(op(&raftv1.SetIdentityRules{Text: *d.doc.IdentityRules}), "~ identityRules")
 	}
 	return nil, nil
+}
+
+func wgOfferKey(o WireGuardOffer) string {
+	return offerKey(ExitOffer{Profile: o.Profile, Group: o.Group})
+}
+
+// wireGuard is the difference of the WireGuard type (plan 58). The ranges change only while the gate is off: a gate
+// that goes off comes before the ranges, a gate that goes on after them. The bridges come before the offers that name
+// them; the deletions (offers, then bridges) are last.
+func (d *differ) wireGuard() (func() error, error) {
+	if d.doc.WireGuard == nil {
+		return nil, nil
+	}
+	doc, cur := d.doc.WireGuard, d.cur.WireGuard
+	if cur == nil {
+		cur = &WireGuard{}
+	}
+	ranges := func(w *WireGuard) WireGuardRanges {
+		if w.Ranges == nil {
+			return WireGuardRanges{}
+		}
+		return *w.Ranges
+	}
+	perUser := func(w *WireGuard) int32 {
+		if w.PeersPerUser == nil {
+			return DefaultWireGuardPeersPerUser
+		}
+		return *w.PeersPerUser
+	}
+	gateChanged := doc.MaxLifetime != cur.MaxLifetime || perUser(doc) != perUser(cur)
+	gate := func() {
+		line := "~ WireGuard gate"
+		if doc.MaxLifetime == 0 {
+			line = "~ WireGuard gate off"
+		}
+		d.add(op(&raftv1.SetWireGuardGate{MaxLifetimeMs: int64(doc.MaxLifetime), PeersPerUser: perUser(doc)}), line)
+	}
+	if gateChanged && doc.MaxLifetime == 0 {
+		gate()
+	}
+	if r := ranges(doc); r != ranges(cur) {
+		d.add(op(&raftv1.SetWireGuardRanges{Cidr4: r.IPv4, Cidr6: r.IPv6}), "~ WireGuard ranges")
+	}
+	if gateChanged && doc.MaxLifetime != 0 {
+		gate()
+	}
+	for _, n := range names(doc.Bridges) {
+		b := doc.Bridges[n]
+		old, exists := cur.Bridges[n]
+		if exists && old == b {
+			continue
+		}
+		id, _, err := d.idOrNew(KindBridge, n)
+		if err != nil {
+			return nil, err
+		}
+		dev, node, err := d.host(Gateway{Device: b.Device, Node: b.Node})
+		if err != nil {
+			return nil, fmt.Errorf("wireguard.bridges.%s: %w", n, err)
+		}
+		line := "~ WireGuard bridge " + n
+		if !exists {
+			line = "+ WireGuard bridge " + n
+		}
+		d.add(op(&raftv1.PutWireGuardBridge{Id: id, Name: n, DeviceId: dev, NodeId: node, Endpoint: b.Endpoint,
+			DnsForward: b.DNSForward}), line)
+	}
+	curOffers := map[string]WireGuardOffer{}
+	for _, o := range cur.Offers {
+		curOffers[wgOfferKey(o)] = o
+	}
+	docOffers := map[string]bool{}
+	for _, o := range doc.Offers {
+		k := wgOfferKey(o)
+		if docOffers[k] {
+			return nil, fmt.Errorf("wireguard.offers: two offers of the %s", k)
+		}
+		docOffers[k] = true
+		if old, ok := curOffers[k]; ok && reflect.DeepEqual(old, o) {
+			continue
+		}
+		kind, target, err := d.offerTarget(ExitOffer{Profile: o.Profile, Group: o.Group})
+		if err != nil {
+			return nil, fmt.Errorf("wireguard.offers: %w", err)
+		}
+		bridges, err := d.ids(KindBridge, o.Bridges)
+		if err != nil {
+			return nil, fmt.Errorf("wireguard.offers (%s): %w", k, err)
+		}
+		d.add(op(&raftv1.SetWireGuardOffer{TargetKind: kind, TargetId: target, BridgeIds: bridges,
+			Groups: or(o.Groups, DefaultWireGuardGroups), Approval: or(o.Approval, DefaultWireGuardApproval)}),
+			"~ WireGuard offer of the "+k)
+	}
+	return func() error {
+		for _, k := range names(curOffers) {
+			if docOffers[k] {
+				continue
+			}
+			o := curOffers[k]
+			kind, target, err := d.offerTarget(ExitOffer{Profile: o.Profile, Group: o.Group})
+			if err != nil {
+				return err
+			}
+			d.remove(op(&raftv1.SetWireGuardOffer{TargetKind: kind, TargetId: target, Clear: true}),
+				"- WireGuard offer of the "+k)
+		}
+		for _, n := range names(cur.Bridges) {
+			if _, ok := doc.Bridges[n]; ok {
+				continue
+			}
+			id, err := d.id(KindBridge, n)
+			if err != nil {
+				return err
+			}
+			d.remove(op(&raftv1.DeleteWireGuardBridge{Id: id}), "- WireGuard bridge "+n)
+		}
+		return nil
+	}, nil
 }

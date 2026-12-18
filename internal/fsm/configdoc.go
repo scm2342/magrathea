@@ -50,6 +50,9 @@ func docType(op *raftv1.Operation) string {
 		return netdoc.TypeOptions
 	case *raftv1.Operation_PutK8SCluster, *raftv1.Operation_RemoveK8SCluster:
 		return netdoc.TypeK8sClusters
+	case *raftv1.Operation_SetWireGuardRanges, *raftv1.Operation_SetWireGuardGate, *raftv1.Operation_PutWireGuardBridge,
+		*raftv1.Operation_DeleteWireGuardBridge, *raftv1.Operation_SetWireGuardOffer:
+		return netdoc.TypeWireGuard
 	}
 	return ""
 }
@@ -82,15 +85,18 @@ func attachDocument(ctx context.Context, a *apply, in *csInput, p *raftv1.Propos
 // docTypeGate refuses an object type of a document that a node of an older release does not know (it refuses the
 // document, a newer node would apply it): the type k8sClusters needs release 0.47 on all server nodes.
 func docTypeGate(ctx context.Context, a *apply, t string) error {
-	if t != netdoc.TypeK8sClusters {
+	feature, release := map[string]string{netdoc.TypeK8sClusters: featureDocK8s,
+		netdoc.TypeWireGuard: featureDocWireGuard}[t], map[string]string{netdoc.TypeK8sClusters: "0.47",
+		netdoc.TypeWireGuard: "0.50"}[t]
+	if feature == "" {
 		return nil
 	}
-	open, err := gateOpen(ctx, a, featureDocK8s)
+	open, err := gateOpen(ctx, a, feature)
 	if err != nil {
 		return err
 	}
 	if !open {
-		return reject("the object type %s needs release 0.47 on all server nodes", t)
+		return reject("the object type %s needs release %s on all server nodes", t, release)
 	}
 	return nil
 }
@@ -119,9 +125,11 @@ func useDocument(ctx context.Context, a *apply, in *csInput, raw []byte) error {
 	if err != nil {
 		return reject("the document: %v", err)
 	}
-	if doc.Has(netdoc.TypeK8sClusters) {
-		if err := docTypeGate(ctx, a, netdoc.TypeK8sClusters); err != nil {
-			return err
+	for _, t := range []string{netdoc.TypeK8sClusters, netdoc.TypeWireGuard} {
+		if doc.Has(t) {
+			if err := docTypeGate(ctx, a, t); err != nil {
+				return err
+			}
 		}
 	}
 	if canon, err := netdoc.Write(doc); err != nil || !bytes.Equal(canon, raw) {
@@ -246,6 +254,12 @@ func (c *changeSet) deletionRisk(ctx context.Context, ops []*raftv1.Operation) (
 			t = netdoc.TypeIdps
 		case *raftv1.Operation_RemoveK8SCluster:
 			t = netdoc.TypeK8sClusters
+		case *raftv1.Operation_DeleteWireGuardBridge:
+			t = netdoc.TypeWireGuard
+		case *raftv1.Operation_SetWireGuardOffer:
+			if v.SetWireGuardOffer.GetClear() {
+				t = netdoc.TypeWireGuard
+			}
 		case *raftv1.Operation_SetSetting:
 			if v.SetSetting.GetValue() == "" && v.SetSetting.GetRule() == "" {
 				t = netdoc.TypeSettings
@@ -272,6 +286,7 @@ func (c *changeSet) deletionRisk(ctx context.Context, ops []*raftv1.Operation) (
 		netdoc.TypeIdps:        `SELECT count(*) FROM idps WHERE network_id = ?`,
 		netdoc.TypeSettings:    `SELECT count(*) FROM settings WHERE network_id = ? AND layer <> 'device'`,
 		netdoc.TypeK8sClusters: `SELECT count(*) FROM k8s_clusters WHERE network_id = ?`,
+		netdoc.TypeWireGuard:   `SELECT (SELECT count(*) FROM wireguard_bridges WHERE network_id = ?1 AND deleted_ms IS NULL) + (SELECT count(*) FROM wireguard_offers WHERE network_id = ?1)`,
 	}
 	for _, t := range netdoc.Types {
 		if !deleted[t] {

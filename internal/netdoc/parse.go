@@ -94,6 +94,9 @@ func Parse(b []byte) (*Document, error) {
 		case TypeK8sClusters:
 			d.K8sClusters = map[string]K8sCluster{}
 			err = strict(v, &d.K8sClusters)
+		case TypeWireGuard:
+			d.WireGuard = &WireGuard{}
+			err = strict(v, d.WireGuard)
 		default:
 			return nil, fmt.Errorf("netdoc: line %d: unknown key %q (the object types: %s)", k.Line, k.Value,
 				strings.Join(Types, ", "))
@@ -220,6 +223,24 @@ func (d *Document) check() error {
 		for ns, x := range k.Namespaces {
 			if dup := cmp.Or(firstDuplicate(x.Groups), firstDuplicate(x.ShortNames)); dup != "" {
 				return fmt.Errorf("k8sClusters.%s.namespaces.%s: %s two times", name, ns, dup)
+			}
+		}
+	}
+	if w := d.WireGuard; w != nil {
+		if w.MaxLifetime < 0 {
+			return errors.New("wireguard.maxLifetime: 0s (off) or a positive duration")
+		}
+		for name, b := range w.Bridges {
+			if (b.Device == "") == (b.Node == "") || b.Endpoint == "" {
+				return fmt.Errorf("wireguard.bridges.%s: exactly one of device and node, and an endpoint", name)
+			}
+		}
+		for i, o := range w.Offers {
+			if (o.Profile == "") == (o.Group == "") || len(o.Bridges) == 0 {
+				return fmt.Errorf("wireguard.offers[%d]: exactly one of profile and group, and at least one bridge", i)
+			}
+			if dup := firstDuplicate(o.Bridges); dup != "" {
+				return fmt.Errorf("wireguard.offers[%d].bridges: %s two times", i, dup)
 			}
 		}
 	}

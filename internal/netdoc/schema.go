@@ -26,11 +26,12 @@ const (
 	TypeIdentityRules = "identityRules"
 	TypeOptions       = "options"
 	TypeK8sClusters   = "k8sClusters"
+	TypeWireGuard     = "wireguard"
 )
 
 // Types are the object types in the order of the canonical form.
 var Types = []string{TypePolicy, TypeGroups, TypeMemberships, TypeProfiles, TypeDNS, TypeRoutes, TypeExits,
-	TypeSettings, TypeNodes, TypeIdps, TypeIdentityRules, TypeOptions, TypeK8sClusters}
+	TypeSettings, TypeNodes, TypeIdps, TypeIdentityRules, TypeOptions, TypeK8sClusters, TypeWireGuard}
 
 // Document is a network document. A nil field is a type that the document does not control; Present lists the types
 // of the document (also an empty one: `groups: {}` deletes all groups, plan 43 §5).
@@ -50,6 +51,7 @@ type Document struct {
 	IdentityRules *string
 	Options       *Options
 	K8sClusters   map[string]K8sCluster
+	WireGuard     *WireGuard
 }
 
 // Group is a group: its description, and the IdP mapping of an IdP-managed group (plan 32 §7.5).
@@ -260,6 +262,46 @@ const (
 	DefaultK8sProxyKeys      = "memory"
 )
 
+// WireGuard are the WireGuard bridges of the network (plan 58): the ranges, the gate, the bridges and the offers. The
+// peers are not in the document (each one has a key of a client and an owner).
+type WireGuard struct {
+	Ranges       *WireGuardRanges           `yaml:"ranges,omitempty"`       // none: no ranges
+	MaxLifetime  Duration                   `yaml:"maxLifetime,omitempty"`  // the gate; 0s: off
+	PeersPerUser *int32                     `yaml:"peersPerUser,omitempty"` // default DefaultWireGuardPeersPerUser
+	Bridges      map[string]WireGuardBridge `yaml:"bridges,omitempty"`
+	Offers       []WireGuardOffer           `yaml:"offers,omitempty"`
+}
+
+// WireGuardRanges are the WireGuard ranges of the network (SetWireGuardRanges).
+type WireGuardRanges struct {
+	IPv4 string `yaml:"ipv4,omitempty"`
+	IPv6 string `yaml:"ipv6,omitempty"`
+}
+
+// WireGuardBridge is a bridge on a device or on a server node (exactly one of them).
+type WireGuardBridge struct {
+	Device     string `yaml:"device,omitempty"`
+	Node       string `yaml:"node,omitempty"`
+	Endpoint   string `yaml:"endpoint"`
+	DNSForward bool   `yaml:"dnsForward,omitempty"`
+}
+
+// WireGuardOffer is the offer of a profile or a group (exactly one of them): the bridges by name.
+type WireGuardOffer struct {
+	Profile  string   `yaml:"profile,omitempty"`
+	Group    string   `yaml:"group,omitempty"`
+	Bridges  []string `yaml:"bridges"`
+	Groups   string   `yaml:"groups,omitempty"`   // none (default) or inherit
+	Approval string   `yaml:"approval,omitempty"` // admin (default) or none
+}
+
+// The defaults of the WireGuard type: the canonical form leaves them out.
+const (
+	DefaultWireGuardPeersPerUser = 3
+	DefaultWireGuardGroups       = "none"
+	DefaultWireGuardApproval     = "admin"
+)
+
 // Has reports whether the document has the object type t.
 func (d *Document) Has(t string) bool {
 	switch t {
@@ -289,6 +331,8 @@ func (d *Document) Has(t string) bool {
 		return d.Options != nil
 	case TypeK8sClusters:
 		return d.K8sClusters != nil
+	case TypeWireGuard:
+		return d.WireGuard != nil
 	}
 	return false
 }
@@ -323,6 +367,8 @@ func Section(d *Document, t string) *Document {
 		s.Options = d.Options
 	case TypeK8sClusters:
 		s.K8sClusters = d.K8sClusters
+	case TypeWireGuard:
+		s.WireGuard = d.WireGuard
 	}
 	return s
 }

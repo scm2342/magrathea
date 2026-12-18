@@ -76,6 +76,14 @@ k8sClusters:
     namespaces:
       tools: {groups: [servers], shortNames: [gitlab*]}
       "*": {}
+wireguard:
+  ranges: {ipv4: 10.99.0.0/16}
+  maxLifetime: 720h
+  peersPerUser: 3
+  bridges:
+    home: {device: gw2, endpoint: "vpn.example.org:51820"}
+  offers:
+    - {group: home, bridges: [home], approval: admin, groups: inherit}
 `
 
 func TestParseWriteRoundTrip(t *testing.T) {
@@ -94,7 +102,11 @@ func TestParseWriteRoundTrip(t *testing.T) {
 		"outageBudget: 1h\n", "idle: 30d\n", "auditRetention: 365d\n", "browserMaxAge: -1ms\n",
 		"policy: |\n  allow group:admins", "  - name: ci\n",
 		// A cluster: the defaults left out, the lists sorted, the namespace * quoted.
-		"    maxServices: 20\n    zoneNames:\n      - git\n      - wiki\n    namespaces:\n      '*': {}\n      tools:\n"} {
+		"    maxServices: 20\n    zoneNames:\n      - git\n      - wiki\n    namespaces:\n      '*': {}\n      tools:\n",
+		// WireGuard: the defaults (peersPerUser 3, approval admin) left out.
+		"wireguard:\n  ranges:\n    ipv4: 10.99.0.0/16\n  maxLifetime: 30d\n  bridges:\n    home:\n      device: gw2\n" +
+			"      endpoint: vpn.example.org:51820\n  offers:\n    - group: home\n      bridges:\n        - home\n" +
+			"      groups: inherit\n"} {
 		if !strings.Contains(string(out), want) {
 			t.Errorf("the canonical form has no %q:\n%s", want, out)
 		}
@@ -170,6 +182,12 @@ func TestParseRefuses(t *testing.T) {
 		"cluster no keys":   {"version: 1\nnetwork: h\nk8sClusters:\n  p: {issuer: x, audience: magrathea:n, profile: k}\n", "needs"},
 		"cluster dup name":  {"version: 1\nnetwork: h\nk8sClusters:\n  p: {issuer: x, jwks: y, audience: a, profile: k, zoneNames: [a, a]}\n", "two times"},
 		"cluster field":     {"version: 1\nnetwork: h\nk8sClusters:\n  p: {issuer: x, jwks: y, audience: a, profile: k, token: z}\n", "token"},
+		"bridge both":       {"version: 1\nnetwork: h\nwireguard:\n  bridges: {b: {device: a, node: n, endpoint: x:1}}\n", "exactly one"},
+		"bridge endpoint":   {"version: 1\nnetwork: h\nwireguard:\n  bridges: {b: {device: a}}\n", "endpoint"},
+		"wg offer bridges":  {"version: 1\nnetwork: h\nwireguard:\n  offers: [{group: g, bridges: []}]\n", "at least one"},
+		"wg offer dup":      {"version: 1\nnetwork: h\nwireguard:\n  offers: [{group: g, bridges: [a, a]}]\n", "two times"},
+		"wg peers":          {"version: 1\nnetwork: h\nwireguard:\n  peers: {}\n", "peers"},
+		"wg negative":       {"version: 1\nnetwork: h\nwireguard:\n  maxLifetime: -1ms\n", "maxLifetime"},
 	} {
 		_, err := Parse([]byte(c.doc))
 		if err == nil || !strings.Contains(err.Error(), c.want) {

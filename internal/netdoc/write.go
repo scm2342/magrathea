@@ -88,6 +88,10 @@ func Write(d *Document) ([]byte, error) {
 			if c.K8sClusters != nil {
 				err = add(t, c.K8sClusters)
 			}
+		case TypeWireGuard:
+			if c.WireGuard != nil {
+				err = add(t, c.WireGuard)
+			}
 		}
 		if err != nil {
 			return nil, err
@@ -223,6 +227,36 @@ func canonical(d *Document) *Document {
 			k.Namespaces = ns
 			c.K8sClusters[n] = k
 		}
+	}
+	if d.WireGuard != nil {
+		w := *d.WireGuard
+		if w.Ranges != nil && *w.Ranges == (WireGuardRanges{}) {
+			w.Ranges = nil
+		}
+		if w.PeersPerUser != nil && *w.PeersPerUser == DefaultWireGuardPeersPerUser {
+			w.PeersPerUser = nil
+		}
+		if len(w.Bridges) == 0 {
+			w.Bridges = nil
+		}
+		w.Offers = slices.Clone(w.Offers)
+		for i := range w.Offers {
+			o := &w.Offers[i]
+			o.Bridges = sorted(o.Bridges)
+			if o.Groups == DefaultWireGuardGroups {
+				o.Groups = ""
+			}
+			if o.Approval == DefaultWireGuardApproval {
+				o.Approval = ""
+			}
+		}
+		slices.SortFunc(w.Offers, func(a, b WireGuardOffer) int {
+			return cmp.Or(cmp.Compare(a.Profile, b.Profile), cmp.Compare(a.Group, b.Group))
+		})
+		if len(w.Offers) == 0 {
+			w.Offers = nil
+		}
+		c.WireGuard = &w
 	}
 	return &c
 }
