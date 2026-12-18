@@ -1,9 +1,11 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"crypto/ecdh"
 	"crypto/rand"
+	"encoding/base64"
 	"fmt"
 	"strings"
 	"testing"
@@ -12,8 +14,12 @@ import (
 	"connectrpc.com/connect"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	"github.com/scm2342/magrathea/gen/magrathea/api/v1/apiv1connect"
+	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"github.com/scm2342/magrathea/internal/admin"
 	"github.com/scm2342/magrathea/internal/apiclient"
+	"github.com/scm2342/magrathea/internal/ids"
+	"github.com/scm2342/magrathea/internal/pki"
 	"github.com/scm2342/magrathea/internal/sign"
 	"github.com/scm2342/magrathea/internal/telemetry"
 )
@@ -102,5 +108,57 @@ func TestIdleOtherPaths(t *testing.T) {
 	var epoch int
 	if err := e.state.QueryRow(`SELECT key_epoch FROM devices WHERE id = ?`, owner.id).Scan(&epoch); err != nil || epoch != 0 {
 		t.Errorf("the refused rotation changed the state: epoch %d %v", epoch, err)
+	}
+}
+
+// TestIdleBridgeRenewal (S-405, SR-2026-12-18): the certificate of a bridge identity is a path that issues a
+// certificate to a device: an idle host gets none, and the certificate of an identity does not start the idle time
+// of its host again.
+func TestIdleBridgeRenewal(t *testing.T) {
+	e := newEnv(t, time.Second)
+	ctx := context.Background()
+	if err := e.srv.ReportVersion(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	laptop := e.enroll(e.net.OwnerToken, "laptop")
+	bridge := &raftv1.PutWireGuardBridge{Id: mustID(ids.WireGuardBridge), Name: "home", DeviceId: laptop.id,
+		Endpoint: "vpn.example.org:51820"}
+	if res := e.changeSet(laptop, admin.Op(&raftv1.SetWireGuardRanges{Cidr4: "10.99.0.0/16", Cidr6: "fd99::/48"}),
+		admin.Op(bridge)); res.Rejected() {
+		t.Fatal(res.Reason)
+	}
+	pub, _, _ := pki.NewNebulaKey()
+	s, err := sign.SignMessage(sign.PurposeWireGuardBridge, &signv1.WireGuardBridgeKeys{Version: 1,
+		NetworkId: e.net.NetworkID, BridgeId: bridge.Id, DeviceId: laptop.id, NebulaPubkey: pub,
+		WireguardPubkey: base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{9}, 32)),
+		TimeMs:          time.Now().UnixMilli()}, laptop.signer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := laptop.client.RecordWireGuardBridgeKeys(ctx, connect.NewRequest(
+		&apiv1.RecordWireGuardBridgeKeysRequest{Keys: s})); err != nil {
+		t.Fatal(err)
+	}
+	// A certificate of the identity now: it must not count as a renewal of the host.
+	if _, err := laptop.client.RenewWireGuardBridge(ctx, connect.NewRequest(
+		&apiv1.RenewWireGuardBridgeRequest{BridgeId: bridge.Id})); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.srv.replicate(ctx, e.srv.issueLog()); err != nil {
+		t.Fatal(err)
+	}
+	later := time.Now().Add(31 * 24 * time.Hour)
+	e.srv.cfg.Now = func() time.Time { return later }
+	_, err = laptop.client.RenewWireGuardBridge(ctx, connect.NewRequest(
+		&apiv1.RenewWireGuardBridgeRequest{BridgeId: bridge.Id}))
+	if connect.CodeOf(err) != connect.CodeFailedPrecondition || !strings.Contains(fmt.Sprint(err), "idle") {
+		t.Errorf("RenewWireGuardBridge of an idle host: %v", err)
+	}
+	if _, err := e.srv.replicate(ctx, e.srv.issueLog()); err != nil {
+		t.Fatal(err)
+	}
+	_, err = laptop.client.Renew(ctx, connect.NewRequest(&apiv1.RenewRequest{Operational: true}))
+	if connect.CodeOf(err) != connect.CodeFailedPrecondition {
+		t.Errorf("Renew of the idle host after a certificate of its bridge: %v", err)
 	}
 }

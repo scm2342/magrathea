@@ -67,6 +67,24 @@ func (a *agentService) RenewWireGuardBridge(ctx context.Context,
 	} else if local[id] {
 		return nil, errLocallyRevoked(id)
 	}
+	// S-405 (SR-2026-12-18): a path that issues a certificate to a device, with the checks of Renew.
+	view, err := s.view(ctx)
+	if err != nil {
+		return nil, err
+	}
+	d, err := loadDevice(ctx, view, id)
+	if err != nil {
+		return nil, err
+	}
+	if d.state != "active" {
+		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("the device is "+d.state+", not active"))
+	}
+	if err := s.checkStaleness(ctx, d.outageBudget); err != nil {
+		return nil, err
+	}
+	if _, err := s.checkIdle(ctx, view, d); err != nil {
+		return nil, err
+	}
 	pem, err := s.bridgeCert(ctx, id, req.Msg.GetBridgeId())
 	if err != nil {
 		return nil, err
