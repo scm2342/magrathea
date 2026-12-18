@@ -25,7 +25,7 @@ that the host must not see.
    one label. A name with the form of a default name belongs to its namespace.
 4. The zone gets wildcard names, for publications and for admin records. A wildcard owns its subtree: no name of
    another owner is below its parent, and no wildcard is directly below the zone, a cluster label, a login, a
-   device or a node (question 507, open).
+   device or a node (question 507).
 5. The proxy can send the PROXY protocol version 2 to the backend (an annotation; question 502). The header gives
    no access in Magrathea.
 6. Magrathea has no part in TLS: the proxy sends TCP, and the gateway has the certificates. The supported way is

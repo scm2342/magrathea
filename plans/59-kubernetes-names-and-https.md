@@ -1,6 +1,6 @@
 # 59 – More names for a Kubernetes Service: annotations, the Gateway API, wildcards, HTTPS
 
-Status: draft (2026-12-18). No release set (question 508). Questions 499 to 502 decided; 507 and 508 open.
+Status: draft (2026-12-18), for release 0.51 (question 508). Questions 499 to 502, 507 and 508 decided.
 ADR-0091 (Proposed). This plan adds to plan 56; it does not change a decision of ADR-0085.
 Related: plan 60 (the root certificate of a private CA goes to the devices), IDEA-0051, IDEA-0053.
 
@@ -270,7 +270,8 @@ source; a compromised cluster (A11) can send a false namespace, but only a names
 
 Decided (the owner, 2026-12-18): 499 (the sources: the annotation and the Gateway API with a switch, in the
 operator), 500 (no more zones in this plan), 501 (HTTPS without code in Magrathea: cert-manager with a private CA),
-502 (wildcards and the PROXY protocol in this plan). Open: 507 (a wildcard owns its subtree), 508 (the release).
+502 (wildcards and the PROXY protocol in this plan), 507 (a wildcard owns its subtree), 508 (release 0.51, with
+plan 60). No open question.
 
 ## 13. Related
 

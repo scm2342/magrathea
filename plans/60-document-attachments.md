@@ -1,6 +1,6 @@
 # 60 – Attachments of documents: the root certificate of a private CA
 
-Status: draft (2026-12-18). No release set (question 508). Question 503 decided; 504 to 506 open.
+Status: draft (2026-12-18), for release 0.51 (question 508). Questions 503 to 506 and 508 decided.
 ADR-0092 (Proposed). This plan adds to plan 47; it does not change a decision of its ADRs.
 Related: plan 59 (HTTPS for the web sites of the overlay), IDEA-0052.
 
@@ -172,8 +172,8 @@ full). Below them a fixed text of Magrathea, not of the admin:
 ## 11. Decided and open questions
 
 Decided (the owner, 2026-12-18): 503 (the root certificate goes to the users as an attachment of a document; no
-installation by the agent). Open: 504 (typed attachments), 505 (the limits of a CA certificate), 506 (only owners
-approve), 508 (the release).
+installation by the agent), 504 (typed attachments), 505 (the limits of a CA certificate), 506 (only owners
+approve), 508 (release 0.51, with plan 59). No open question.
 
 ## 12. Related
 

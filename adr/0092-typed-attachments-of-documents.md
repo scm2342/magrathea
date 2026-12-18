@@ -17,10 +17,10 @@ A root certificate is also a strong object: a device that trusts it accepts each
 
 1. A version of a document can have attachments. The hash of the version covers them.
 2. The types of attachments are a fixed list in the binary. The state machine parses each attachment by its type
-   and refuses all other content. There is no type for a file without a known format (question 504, open).
+   and refuses all other content. There is no type for a file without a known format (question 504).
 3. The first type is `ca-certificate`. The state machine accepts it only with critical name constraints: the DNS
-   names only in the zone of the network, the IP addresses only in the overlay ranges or none (question 505, open).
-4. A document with a CA certificate is of the risk class high, and only owners approve it (question 506, open).
+   names only in the zone of the network, the IP addresses only in the overlay ranges or none (question 505).
+4. A document with a CA certificate is of the risk class high, and only owners approve it (question 506).
 5. The frontends show the parsed fields and a fixed text of Magrathea, and they save the file with a name that
    they make. No frontend opens or installs an attachment. The agent does not change a trust store.
 

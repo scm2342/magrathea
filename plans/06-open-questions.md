@@ -1900,21 +1900,24 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      device management, or by hand). B: Magrathea shows the certificate for a download. C: the agent installs it.
      **Recommendation:** A, or B. **Decision (2026-12-18, the owner):** B, as an attachment of a document (plan 47);
      C is IDEA-0052 (the owner is sceptical: the trust store is not a part of a virtual network).
-504. Attachments of a fixed list of types (60 §3.1, §3.2, ADR-0092): the owner proposed small attachment files for
+504. ~~Attachments of a fixed list of types~~ (60 §3.1, §3.2, ADR-0092): the owner proposed small attachment files for
      documents in general, only files that Magrathea can handle internally. A file without a type lets one admin
      send a program or an HTML file to all users. **Recommendation:** a fixed list of types in the binary; the state
      machine parses each attachment and refuses the rest; the first type is `ca-certificate`; at most 4
-     attachments of 16 KiB for each version.
-505. The limits of a CA certificate in a document (60 §3.3, ADR-0092): a device that trusts a root accepts each
+     attachments of 16 KiB for each version. **Decision (2026-12-18, the owner):** the recommendation.
+505. ~~The limits of a CA certificate in a document~~ (60 §3.3, ADR-0092): a device that trusts a root accepts each
      certificate of it; an admin with an exit node could read the TLS traffic of the users. **Recommendation:** the
      state machine refuses a CA certificate without critical name constraints: DNS names only in the zone, IP
      addresses only in the overlay ranges or none. A root without these limits can not go through a document.
-506. Who approves a document with a CA certificate (60 §4): **Recommendation:** risk class high, and only owners
-     approve it (the rule of plan 47 §3.5, as a debug grant).
-507. A wildcard name owns its subtree (59 §4, ADR-0091): a host has only the names in its zone view that it can
+     **Decision (2026-12-18, the owner):** the recommendation.
+506. ~~Who approves a document with a CA certificate~~ (60 §4): **Recommendation:** risk class high, and only owners
+     approve it (the rule of plan 47 §3.5, as a debug grant). **Decision (2026-12-18, the owner):** the recommendation.
+507. ~~A wildcard name owns its subtree~~ (59 §4, ADR-0091): a host has only the names in its zone view that it can
      reach; a wildcard would answer for a name of another Service that the host can not see. **Recommendation:** no
      name of another owner below the parent of a wildcard; no wildcard directly below the zone, a cluster label, a
      login, a device or a node. The cost: with the template `{svc}.{ns}`, a wildcard below a namespace label is
      refused while another Service of the namespace is published.
-508. The release of plans 59 and 60 (05): **Recommendation:** after release 0.50 (plan 58): plan 59 steps a to d and
+     **Decision (2026-12-18, the owner):** the recommendation.
+508. ~~The release of plans 59 and 60~~ (05): **Recommendation:** after release 0.50 (plan 58): plan 59 steps a to d and
      plan 60 in one release (0.51), because the recipe of plan 59 step e needs the attachments.
+     **Decision (2026-12-18, the owner):** the recommendation.
