@@ -188,3 +188,32 @@ func TestViews(t *testing.T) {
 		t.Errorf("views at 150 (the first peer ended): %v", v)
 	}
 }
+
+// TestReadStatus (plan 58 §6): the agent reads the status file of a bridge; a file of another bridge, a bad ID or a
+// file that is too large is refused.
+func TestReadStatus(t *testing.T) {
+	dir := t.TempDir()
+	const id = "wgb_01"
+	write := func(name, text string) {
+		t.Helper()
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	write(id+".json", `{"bridge_id":"wgb_01","time_ms":5,"peers":[{"id":"wgp_1","handshake_ms":4,"rx":1,"tx":2}]}`)
+	s, err := ReadStatus(dir, id)
+	if err != nil || s.TimeMs != 5 || len(s.Peers) != 1 || s.Peers[0].ID != "wgp_1" || s.Peers[0].HandshakeMs != 4 {
+		t.Fatalf("status: %+v %v", s, err)
+	}
+	write("wgb_02.json", `{"bridge_id":"wgb_01","time_ms":5}`)
+	if _, err := ReadStatus(dir, "wgb_02"); err == nil {
+		t.Error("the status of another bridge")
+	}
+	if _, err := ReadStatus(dir, "../x"); err == nil {
+		t.Error("a bad bridge ID")
+	}
+	write("wgb_03.json", `{"bridge_id":"wgb_03","peers":[`+strings.Repeat(`{"id":"wgp_1"},`, 10000)+`{}]}`)
+	if _, err := ReadStatus(dir, "wgb_03"); err == nil {
+		t.Error("a status file that is too large")
+	}
+}

@@ -8,9 +8,11 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"connectrpc.com/connect"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
@@ -128,6 +130,7 @@ func (k *bridgeKeys) make(id string) ([]byte, string, error) {
 type bridgeAPI interface {
 	RecordKeys(ctx context.Context, keys *signv1.Signed) error
 	Renew(ctx context.Context, bridgeID string) ([]byte, error)
+	ReportContacts(ctx context.Context, bridgeID string, contacts []*apiv1.WireGuardContact) error
 }
 
 type clientBridgeAPI struct{ c *client }
@@ -151,6 +154,67 @@ func (b clientBridgeAPI) Renew(ctx context.Context, bridgeID string) ([]byte, er
 	return out, err
 }
 
+func (b clientBridgeAPI) ReportContacts(ctx context.Context, bridgeID string, cs []*apiv1.WireGuardContact) error {
+	return b.c.agentCall(ctx, func(ctx context.Context, s apiv1connect.AgentServiceClient) error {
+		_, err := s.ReportWireGuardContacts(ctx, connect.NewRequest(&apiv1.ReportWireGuardContactsRequest{
+			BridgeId: bridgeID, Contacts: cs}))
+		return err
+	})
+}
+
+// contactEvery: the agent reports a peer again only when its handshake is newer by this time (the node records a
+// contact newer by 4 minutes; WireGuard makes a handshake each 2 minutes while the peer sends).
+const contactEvery = 5 * time.Minute
+
+// statusFresh: a status file older than this is of a bridge that does not run (the bridge writes it each 30 s).
+const statusFresh = 2 * time.Minute
+
+// bridgeContacts reports the last handshakes of the peers of a bridge from its status file (plan 58 §6): only the
+// peers of the bridge in the bundle, only a fresh file. A node without the RPC (an older release) is not an error.
+func (a *Agent) bridgeContacts(ctx context.Context, api bridgeAPI, br *apiv1.WireGuardBridgeConfig) error {
+	dir := a.opt.WGBridgeStatusDir
+	if dir == "" {
+		dir = wgbridge.StatusDir
+	}
+	st, err := wgbridge.ReadStatus(dir, br.GetBridgeId())
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	} else if err != nil {
+		return fmt.Errorf("the status of bridge %s: %w", br.GetBridgeId(), err)
+	}
+	now := a.opt.Now()
+	if now.Sub(time.UnixMilli(st.TimeMs)).Abs() > statusFresh {
+		return nil
+	}
+	peers := map[string]bool{}
+	for _, p := range br.GetPeers() {
+		peers[p.GetId()] = true
+	}
+	var out []*apiv1.WireGuardContact
+	for _, p := range st.Peers {
+		if !peers[p.ID] || p.HandshakeMs <= 0 {
+			continue
+		}
+		peers[p.ID] = false // once
+		if last, ok := a.bridgeSent.Load(p.ID); ok && p.HandshakeMs-last.(int64) < contactEvery.Milliseconds() {
+			continue
+		}
+		out = append(out, &apiv1.WireGuardContact{PeerId: p.ID, HandshakeMs: min(p.HandshakeMs, now.UnixMilli())})
+	}
+	if len(out) == 0 {
+		return nil
+	}
+	if err := api.ReportContacts(ctx, br.GetBridgeId(), out); connect.CodeOf(err) == connect.CodeUnimplemented {
+		return nil
+	} else if err != nil {
+		return fmt.Errorf("the contacts of bridge %s: %w", br.GetBridgeId(), err)
+	}
+	for _, c := range out {
+		a.bridgeSent.Store(c.GetPeerId(), c.GetHandshakeMs())
+	}
+	return nil
+}
+
 // bridgeStep keeps the keys and the certificates of the bridges of this host (a part of Step). A new key is recorded
 // first; the certificate follows when the bundle has the recorded key. It writes a new generation when a certificate
 // changed.
@@ -171,6 +235,9 @@ func (a *Agent) bridgeStep(ctx context.Context, api bridgeAPI) error {
 		if !wgbridge.ValidID(id) {
 			errs = append(errs, fmt.Errorf("bridge ID %q", id))
 			continue
+		}
+		if err := a.bridgeContacts(ctx, api, br); err != nil {
+			errs = append(errs, err)
 		}
 		neb, wg, err := k.publics(id)
 		if err != nil {

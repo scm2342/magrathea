@@ -221,21 +221,6 @@ func applyPeers(b *wgbridge.Bridge, t *nsThread, nowMs int64) error {
 	})
 }
 
-// Status is the status file of a bridge for the agent: the last handshake of each peer.
-type Status struct {
-	BridgeID string       `json:"bridge_id"`
-	TimeMs   int64        `json:"time_ms"`
-	Peers    []PeerReport `json:"peers"`
-}
-
-// PeerReport is the state of one peer in the status file.
-type PeerReport struct {
-	ID          string `json:"id"`
-	HandshakeMs int64  `json:"handshake_ms,omitempty"`
-	Rx          uint64 `json:"rx"`
-	Tx          uint64 `json:"tx"`
-}
-
 func writeStatus(b *wgbridge.Bridge, t *nsThread, path string, now time.Time) error {
 	var have []PeerStatus
 	if err := t.Do(func() (err error) { have, err = getDevice(wgbridge.WireGuardDev); return err }); err != nil {
@@ -245,9 +230,9 @@ func writeStatus(b *wgbridge.Bridge, t *nsThread, path string, now time.Time) er
 	for _, p := range b.Peers {
 		ids[p.PublicKey] = p.ID
 	}
-	s := Status{BridgeID: b.ID, TimeMs: now.UnixMilli(), Peers: []PeerReport{}}
+	s := wgbridge.Status{BridgeID: b.ID, TimeMs: now.UnixMilli(), Peers: []wgbridge.PeerReport{}}
 	for _, h := range have {
-		r := PeerReport{ID: ids[h.PublicKey], Rx: h.Rx, Tx: h.Tx}
+		r := wgbridge.PeerReport{ID: ids[h.PublicKey], Rx: h.Rx, Tx: h.Tx}
 		if r.ID == "" {
 			continue
 		}

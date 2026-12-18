@@ -3,6 +3,7 @@ package agent
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"net/netip"
 	"os"
@@ -52,6 +53,15 @@ type fakeBridgeAPI struct {
 	renews  int
 	name    string // the name in the certificate ("": the bridge ID)
 	key     []byte // the key in the certificate (nil: the recorded key)
+	reports [][]*apiv1.WireGuardContact
+}
+
+func (f *fakeBridgeAPI) ReportContacts(_ context.Context, id string, cs []*apiv1.WireGuardContact) error {
+	if id != "wgb_1" {
+		f.t.Errorf("contacts of bridge %s", id)
+	}
+	f.reports = append(f.reports, cs)
+	return nil
 }
 
 func (f *fakeBridgeAPI) RecordKeys(_ context.Context, s *signv1.Signed) error {
@@ -143,6 +153,7 @@ func TestBridgeStep(t *testing.T) {
 	dir := t.TempDir()
 	a := newAgent(dir, nil)
 	a.opt.Keys = FileKeys{Dir: filepath.Join(dir, "keys")}
+	a.opt.WGBridgeStatusDir = t.TempDir() // hermetic: not the status files of this host
 	_, signer, err := a.opt.Keys.Make("")
 	if err != nil {
 		t.Fatal(err)
@@ -253,5 +264,58 @@ func TestBridgeStep(t *testing.T) {
 	a.opt.Keys = nil
 	if err := a.bridgeStep(ctx, api); !errors.Is(err, errNoBridgeKeys) {
 		t.Errorf("no key files: %v", err)
+	}
+}
+
+// TestBridgeContacts (plan 58 §6): the agent reports the last handshakes from the status file of a bridge: only the
+// peers of the bridge, only a fresh status file, and a peer again only when its handshake is newer by
+// contactEvery.
+func TestBridgeContacts(t *testing.T) {
+	dir := t.TempDir()
+	a := newAgent(dir, nil)
+	now := time.UnixMilli(1_800_000_000_000)
+	a.opt.Now = func() time.Time { return now }
+	a.opt.WGBridgeStatusDir = t.TempDir()
+	br := &apiv1.WireGuardBridgeConfig{BridgeId: "wgb_1", Peers: []*apiv1.WireGuardPeerConfig{{Id: "wgp_1"},
+		{Id: "wgp_2"}}}
+	status := func(at time.Time, peers ...wgbridge.PeerReport) {
+		t.Helper()
+		b, _ := json.Marshal(wgbridge.Status{BridgeID: "wgb_1", TimeMs: at.UnixMilli(), Peers: peers})
+		if err := os.WriteFile(filepath.Join(a.opt.WGBridgeStatusDir, "wgb_1.json"), b, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	api := &fakeBridgeAPI{t: t}
+	ctx := context.Background()
+	hs := now.Add(-time.Minute).UnixMilli()
+	// No status file: nothing.
+	if err := a.bridgeContacts(ctx, api, br); err != nil || len(api.reports) != 0 {
+		t.Fatalf("no status file: %v %d", err, len(api.reports))
+	}
+	// A stale status file: nothing.
+	status(now.Add(-10*time.Minute), wgbridge.PeerReport{ID: "wgp_1", HandshakeMs: hs})
+	if err := a.bridgeContacts(ctx, api, br); err != nil || len(api.reports) != 0 {
+		t.Fatalf("a stale status file: %v %d", err, len(api.reports))
+	}
+	// Only the peers of the bridge with a handshake.
+	status(now, wgbridge.PeerReport{ID: "wgp_1", HandshakeMs: hs}, wgbridge.PeerReport{ID: "wgp_2"},
+		wgbridge.PeerReport{ID: "wgp_9", HandshakeMs: hs})
+	if err := a.bridgeContacts(ctx, api, br); err != nil {
+		t.Fatal(err)
+	}
+	if len(api.reports) != 1 || len(api.reports[0]) != 1 || api.reports[0][0].GetPeerId() != "wgp_1" ||
+		api.reports[0][0].GetHandshakeMs() != hs {
+		t.Fatalf("reports: %v", api.reports)
+	}
+	// The same handshake, and one that is only a little newer: not again.
+	now = now.Add(time.Minute)
+	status(now, wgbridge.PeerReport{ID: "wgp_1", HandshakeMs: hs + 60_000})
+	if err := a.bridgeContacts(ctx, api, br); err != nil || len(api.reports) != 1 {
+		t.Fatalf("a report too early: %v %v", err, api.reports)
+	}
+	now = now.Add(contactEvery)
+	status(now, wgbridge.PeerReport{ID: "wgp_1", HandshakeMs: now.UnixMilli()})
+	if err := a.bridgeContacts(ctx, api, br); err != nil || len(api.reports) != 2 {
+		t.Fatalf("no second report: %v %v", err, api.reports)
 	}
 }

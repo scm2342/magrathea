@@ -99,10 +99,13 @@ type Options struct {
 	// the folder of NebulaSocket. Windows: the control socket is a named pipe (plan 52 step e), not a file in it.
 	NebulaRunDir string
 	NebulaGroup  string // group of the control socket
-	TunDev       string // default defaultTunDev ("mg0"; macOS: empty, the system decides)
-	LogLevel     string
-	SocketPath   string // agent socket for local frontends (plans/13); empty: none
-	SocketGroup  string // group of the users that can use the socket
+	// WGBridgeStatusDir is the folder of the status files of the WireGuard bridges (plan 58 §6); default
+	// wgbridge.StatusDir.
+	WGBridgeStatusDir string
+	TunDev            string // default defaultTunDev ("mg0"; macOS: empty, the system decides)
+	LogLevel          string
+	SocketPath        string // agent socket for local frontends (plans/13); empty: none
+	SocketGroup       string // group of the users that can use the socket
 	// SettingsGroup is the group of the users that can change the settings of this host through the socket (the
 	// overrides, the advanced mode, the exit node; F26 of the security review). Root and the user of the agent can
 	// always. Empty: only these.
@@ -178,6 +181,7 @@ type Agent struct {
 	reportedFirewall atomic.Value            // the firewall status of the last posture report (plan 54; a string)
 	genMu            sync.Mutex              // one writeGeneration at a time (the loop, and SetExit from the socket)
 	bridgeCerts      sync.Map                // bridge ID → the new certificate of its identity (plan 58; wgbridge.go)
+	bridgeSent       sync.Map                // peer ID → the last reported handshake in ms (plan 58 §6; wgbridge.go)
 	unsafeTry        time.Time               // the last renewal for the unsafe networks of a gateway (plans/24)
 	dnsCh            chan struct{}           // a new dns.json
 	lastNode         atomic.Value            // string: the server node of the last successful API call (plans/23)
