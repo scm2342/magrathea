@@ -13,14 +13,15 @@ bridge and on the destination, and without a patch of Nebula (IDEA-0050)?
 
 One VM with network namespaces. Underlay `10.2.0.0/24`: a lighthouse, the bridge, a destination and two WireGuard
 clients A and B. The overlay is `192.168.100.0/24`. The address pool of the WireGuard peers is `172.30.0.0/24`. It is
-outside the overlay, and it is an unsafe network in the certificate of the bridge (v2). The destination has the
-pool in `tun.unsafe_routes` through the bridge. The clients have only kernel WireGuard with the settings of a
+outside the overlay, and it is an unsafe network in the certificate of the bridge (v2). The test is dual stack, as
+the devices of Magrathea: also the overlay `fd00:100::/64` and the pool `fd30::/64`. The destination has the pools in
+`tun.unsafe_routes` through the bridge. The clients have only kernel WireGuard with the settings of a
 `wg-quick` file (an address, the peer of the bridge, `AllowedIPs` = the overlay and the pool). The bridge forwards
-between `wg0` and `nebula1` without NAT. Seven checks (W1 to W7, in the header of the test).
+between `wg0` and `nebula1` without NAT. Eight checks (W1 to W8, in the header of the test).
 
 ## Result
 
-All seven checks pass (about 30 s of test time):
+All eight checks pass (about 40 s of test time):
 
 | Check | Result |
 |-------|--------|
@@ -31,6 +32,7 @@ All seven checks pass (about 30 s of test time):
 | W5: a pool address inside the overlay (`192.168.100.200/32` as an unsafe network) | the destination drops it (`firewall.incoming.dropped.remote_addr`, Nebula `ErrUnsafeVPNOverlap`) |
 | W6: a destination rule with the group of the bridge | permits each peer: in one rule, `groups`, `host` and `cidr` are alternatives |
 | W7: an outbound rule of the bridge with `local_cidr: 172.30.0.2/32` and `host: dst` | permits A, refuses B on the bridge (`firewall.outgoing.dropped.no_rule`) |
+| W8: IPv6, a destination rule `cidr: fd30::2/128`, the route of the IPv6 pool through the IPv6 overlay address of the bridge | permits A, refuses B; the destination reaches A over IPv6 |
 
 The first run failed at W1: the bridge dropped the packets of the peers with "no matching rule in firewall table".
 On a host with unsafe networks, a rule without `local_cidr` covers only the own overlay addresses of the host

@@ -624,7 +624,7 @@ Plan 46 and plan 47 steps a and b went into release 0.35 (question 344).
 - Plan 45, ADR-0075: OpenTofu: a provider for the network document (after plan 43) and a module for the hosts.
 - Plan 47, ADR-0077, steps c to g: the generated notices, the debug grant, the carrier grant, the attestations.
 - Plan 58, ADR-0089 (Proposed): the WireGuard bridge for standard WireGuard clients (IDEA-0050; questions 487 to
-  490; the release: question 493).
+  492 and 494; the release: question 493).
 
 ## Phase 9 – Hardening
 - Keep the device signing keys in a TPM or the Secure Enclave. Keep the node CA keys in an HSM or a TPM.

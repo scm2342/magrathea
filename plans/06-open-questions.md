@@ -1841,10 +1841,21 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      recommendation (the quota `wireguard_peers_per_user`, default 3: a technical default of the agent).
 490. ~~The next step after the spike~~ (58): **Recommendation:** a plan and an ADR (Proposed), no release.
      **Decision (2026-12-18, the owner):** the recommendation (plan 58, ADR-0089).
-491. A bridge on a server node (58 §6, ADR-0038): a server node has the CA keys and the signer; a bridge has a public
-     WireGuard port and the traffic of other devices. **Recommendation:** not in the first release; a bridge is a
-     separate device. Later behind the gate of ADR-0038, with the class critical.
-492. IPv6 addresses of the WireGuard peers (58 §8): **Recommendation:** IPv4 only in the first release; IPv6 when the
-     overlay of the network has IPv6 and a user asks.
+491. ~~A bridge on a server node~~ (58 §6, ADR-0038): a server node has the CA keys and the signer; a bridge has a
+     public WireGuard port and the traffic of other devices. **Recommendation (first):** not in the first release.
+     The owner asked why: a small network with one server node has no other host with a public address. **Changed
+     recommendation:** yes, in the first release, behind the gate of ADR-0038 (`admin node routing on`), class
+     critical; the review warns. Kernel WireGuard answers only to known keys, and the forwarding is the same as of a
+     gateway or an exit node on a server node. **Decision (2026-12-18, the owner):** the changed recommendation.
+492. ~~IPv6 addresses of the WireGuard peers~~ (58 §2): each device of Magrathea has an IPv4 and an IPv6 address; the
+     zone has A and AAAA records. With IPv4 only, a peer gets AAAA answers that it can not use (slow fallbacks, or
+     errors), and it can not reach a service on an IPv6 overlay address only. **Recommendation (first):** IPv4 only.
+     **Changed recommendation:** dual stack in the first release, as the devices (the same host number; an IPv6 pool
+     for each bridge); the spike `wireguard-bridge` W8 passed with IPv6. **Decision (2026-12-18, the owner):** the
+     changed recommendation.
 493. The release of plan 58 (05, 58): **Recommendation:** the owner decides it when the roadmap after Phase 8 is set
      (Phase 9 first).
+494. ~~The groups of a WireGuard peer~~ (58 §2, ADR-0089): **Recommendation:** only the group `wireguard:<bridge>`, so
+     that the policy names the peers on purpose. **Decision (2026-12-18, the owner):** a setting. The setting is on
+     the offer (decided by the agent): `-groups none` (default, the recommendation) or `-groups inherit` (also the
+     groups of the owner; the review warns).
