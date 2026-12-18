@@ -2854,9 +2854,12 @@ a long-lived certificate of an unmanaged gateway and a later WireGuard range (A-
   end. Tests: server. Done: the issue log has no key, so the time decides: `nebula_key_ms` (the record of the
   current Nebula key, whole seconds); `oldBridgeCerts` blocks each certificate of the identity with an earlier issue
   time; `bridgeCert` issues no certificate before it. `TestBridgeRekeyBlocks`.
-- [ ] S-416 (medium, P-A, A4; plausible): each change of a peer, a name or the blocklist restarts the bridge process:
+- [x] S-416 (medium, P-A, A4; plausible): each change of a peer, a name or the blocklist restarts the bridge process:
   all peers lose their sessions. Fix: the DNS views and the Nebula configuration (firewall, blocklist) change
-  without a restart; only the port, the pools, the keys and the addresses restart the process. Tests: runner.
+  without a restart; only the port, the pools, the keys and the addresses restart the process. Tests: runner. Done:
+  `samePeerless` ignores the DNS and the Nebula configuration; the runner reloads the configuration of the identity
+  and its certificate (`readIdentity`; before this, a renewed certificate reached a running bridge only with a
+  restart); `listen.port` and `tun.dev` restart. `TestNoRestart`, `TestIdentityChanges`.
 - [ ] S-417 (medium, P-AUTHZ, A4): a peer that an admin added keeps the groups setting of the offer of that time:
   `offer -groups none` and `offer -clear` do not change it. Fix: the model reads the setting of the present offers
   for each peer of a user (and of the offer of the profile for a peer of a profile). Tests: statemodel.

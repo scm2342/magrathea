@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/ecdh"
+	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -27,6 +28,7 @@ import (
 	"github.com/slackhq/nebula/overlay"
 	"github.com/slackhq/nebula/overlay/tio"
 	"github.com/slackhq/nebula/util"
+	"go.yaml.in/yaml/v3"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -80,7 +82,7 @@ func Run(ctx context.Context, o Options) error {
 	}
 	views.Set(b.Zone, b.Views(time.Now().UnixMilli()), forward)
 
-	ctrl, err := startNebula(o, t, wrap, wrapErr)
+	ctrl, nc, identity, err := startNebula(o, t, wrap, wrapErr)
 	if err != nil {
 		return err
 	}
@@ -126,6 +128,22 @@ func Run(ctx context.Context, o Options) error {
 			}
 			raw, b = next, nb
 		}
+		// S-416: a new Nebula configuration of the identity (its firewall, its blocklist) or a new certificate goes
+		// into the running Nebula: the peers keep their sessions. Only a key that Nebula applies at its start restarts.
+		if yml, sum, err := readIdentity(o.Nebula); err != nil {
+			o.Log.Warn("the Nebula configuration of the identity", "error", err)
+		} else if sum != identity {
+			if r := nc.ReloadConfigString(yml); r.Err != nil {
+				o.Log.Error("reload the Nebula configuration of the identity", "error", r.Err)
+			} else {
+				identity = sum
+				for _, k := range []string{"listen.port", "tun.dev"} {
+					if nc.HasChanged(k) {
+						return ErrRestart
+					}
+				}
+			}
+		}
 		// Each round: also the end of a peer (EndMs) without a new file. The DNS views follow the peers.
 		nowMs := time.Now().UnixMilli()
 		if err := applyPeers(b, t, nowMs); err != nil {
@@ -152,14 +170,47 @@ func readBridge(path string) ([]byte, *wgbridge.Bridge, error) {
 	return raw, b, nil
 }
 
-// samePeerless reports whether two bridge files differ only in their peers.
+// samePeerless reports whether two bridge files differ only in the parts that change without a restart (S-416): the
+// peers, the DNS views, and the Nebula configuration of the identity (the runner reloads it from its own file).
 func samePeerless(a, b []byte) bool {
 	var ca, cb apiv1.WireGuardBridgeConfig
 	if proto.Unmarshal(a, &ca) != nil || proto.Unmarshal(b, &cb) != nil {
 		return false
 	}
-	ca.Peers, cb.Peers = nil, nil
+	for _, c := range []*apiv1.WireGuardBridgeConfig{&ca, &cb} {
+		c.Peers, c.Dns, c.NebulaConfig = nil, nil, nil
+	}
 	return proto.Equal(&ca, &cb)
+}
+
+// readIdentity reads the Nebula configuration of the identity and returns it with a sum of it and of its
+// certificate file (a renewal writes a new certificate behind the same path).
+func readIdentity(path string) (string, [32]byte, error) {
+	yml, err := os.ReadFile(path)
+	if err != nil {
+		return "", [32]byte{}, err
+	}
+	var cfg struct {
+		PKI struct {
+			Cert string `yaml:"cert"`
+		} `yaml:"pki"`
+	}
+	if err := yaml.Unmarshal(yml, &cfg); err != nil {
+		return "", [32]byte{}, err
+	}
+	h := sha256.New()
+	h.Write(yml)
+	if cfg.PKI.Cert != "" && !strings.Contains(cfg.PKI.Cert, "-----BEGIN") {
+		crt, err := os.ReadFile(cfg.PKI.Cert)
+		if err != nil {
+			return "", [32]byte{}, err
+		}
+		h.Write([]byte{0})
+		h.Write(crt)
+	}
+	var sum [32]byte
+	h.Sum(sum[:0])
+	return string(yml), sum, nil
 }
 
 // readKey reads the private WireGuard key: base64 of 32 bytes, encrypted with nebula-key when the name ends with
@@ -251,25 +302,39 @@ func writeStatus(b *wgbridge.Bridge, t *nsThread, path string, now time.Time) er
 // startNebula starts the Nebula of the identity. The configuration is loaded from memory: without a path, Nebula
 // has no reload (a reload of the device would set its routes from a thread in the namespace of the host). The
 // device is made and activated on the thread of the namespace (nsDevice).
-func startNebula(o Options, t *nsThread, wrap []byte, wrapErr error) (*nebula.Control, error) {
-	yml, err := os.ReadFile(o.Nebula)
+func startNebula(o Options, t *nsThread, wrap []byte, wrapErr error) (*nebula.Control, *nebconfig.C, [32]byte,
+	error) {
+	yml, sum, err := readIdentity(o.Nebula)
 	if err != nil {
-		return nil, err
+		return nil, nil, sum, err
 	}
 	l := o.Log
 	c := nebconfig.NewC(l)
-	if err := c.LoadString(string(yml)); err != nil {
-		return nil, fmt.Errorf("the Nebula configuration of the identity: %w", err)
+	if err := c.LoadString(yml); err != nil {
+		return nil, nil, sum, fmt.Errorf("the Nebula configuration of the identity: %w", err)
 	}
 	if dev := c.GetString("tun.dev", ""); dev != wgbridge.NebulaDev {
-		return nil, fmt.Errorf("the Nebula configuration of the identity: tun.dev %q, not %q", dev, wgbridge.NebulaDev)
+		return nil, nil, sum, fmt.Errorf("the Nebula configuration of the identity: tun.dev %q, not %q", dev,
+			wgbridge.NebulaDev)
 	}
 	if err := nebularun.SealedKey(c, wrap, wrapErr); err != nil {
-		return nil, err
+		return nil, nil, sum, err
 	}
 	if err := logging.ApplyConfig(l, c); err != nil {
-		return nil, err
+		return nil, nil, sum, err
 	}
+	// The reload (S-416) decrypts the key again and applies the logging, before the callbacks of Nebula.
+	c.RegisterReloadCallback(func(c *nebconfig.C, r *nebconfig.Reload) {
+		if err := nebularun.SealedKey(c, wrap, wrapErr); err != nil {
+			l.Error("the encrypted Nebula key of the identity", "error", err)
+			r.Failed()
+			return
+		}
+		if err := logging.ApplyConfig(l, c); err != nil {
+			l.Error("the logging of the identity", "error", err)
+			r.Failed()
+		}
+	})
 	factory := func(c *nebconfig.C, l *slog.Logger, nets []netip.Prefix, routines int) (overlay.Device, error) {
 		var d overlay.Device
 		err := t.Do(func() (err error) { d, err = overlay.NewDeviceFromConfig(c, l, nets, routines); return err })
@@ -281,12 +346,12 @@ func startNebula(o Options, t *nsThread, wrap []byte, wrapErr error) (*nebula.Co
 	ctrl, err := nebula.Main(c, false, o.Build, l, factory)
 	if err != nil {
 		util.LogWithContextIfNeeded("Failed to start", err, l)
-		return nil, err
+		return nil, nil, sum, err
 	}
 	if err := ctrl.Start(); err != nil {
-		return nil, err
+		return nil, nil, sum, err
 	}
-	return ctrl, nil
+	return ctrl, c, sum, nil
 }
 
 // nsDevice is the Nebula device of the identity: the calls that make sockets, queues or routes run on the thread of
