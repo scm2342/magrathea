@@ -1,6 +1,6 @@
 # IDEA-0054: Services of a device without Kubernetes (servers and devices of users)
 
-- Status: Promoted to plan 61 / ADR-0093 (Proposed; release 0.51, question 514)
+- Status: Promoted to plan 61 / ADR-0093 (release 0.51, question 514)
 - Date: 2026-12-18
 - Related ADRs: ADR-0093 (decides this idea), ADR-0090 (makes it easier: the second identity of a host and the
   offers are the pattern), ADR-0085 (makes it easier: the publication, the proxy in user space, the

@@ -1,7 +1,7 @@
 # 61 – Services of a device: a publication without Kubernetes
 
-Status: draft (2026-12-19), for release 0.51 with plans 59 and 60 (question 514). Questions 514 to 518 decided;
-questions 519 and 520 open (§15). The design had a security review (2026-12-19, §15). ADR-0093 (Proposed).
+Status: draft (2026-12-19), for release 0.51 with plans 59 and 60 (question 514). Questions 514 to 520 decided (519 and
+520 after the security review of the design, §15). ADR-0093 (Accepted).
 This plan adds to plans 56 and 59; it does not change a decision of ADR-0085, ADR-0090 or ADR-0091.
 Related: IDEA-0054 (this plan is its promotion), IDEA-0053, IDEA-0055, IDEA-0031.
 
@@ -344,7 +344,8 @@ MCP: no tool that publishes a service on a device), 516 (a service of a user dev
 device, §6), 517 (the own password, and a pre-approval, §8), 518 (the device key is the principal; the secure
 defaults of an offer, §4.2 and §4.3).
 
-Open: 519 (ADR-0093 Accepted), 520 (a login and a device name must not be equal, §6).
+After the review (the owner, 2026-12-19): 519 (ADR-0093 Accepted), 520 (a login and a device name must not be
+equal, §6). No open question.
 
 Decided by the agent (technical defaults): one identity for each service and host, in an own table; the group
 `mg:device-service` outside `any`; the backend only on the loopback address; TCP only; Linux first; the 30 days of a
@@ -353,6 +354,6 @@ login with services.
 
 ## 16. Related
 
-- ADR-0093 (this design, Proposed), ADR-0085, ADR-0090 (the pattern of the second identity and of the offers),
+- ADR-0093 (this design), ADR-0085, ADR-0090 (the pattern of the second identity and of the offers),
   ADR-0091, ADR-0014, ADR-0020, ADR-0052, ADR-0077.
 - IDEA-0054 (promoted to this plan), IDEA-0053 and IDEA-0055 (the identity of the client), IDEA-0031.

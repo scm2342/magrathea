@@ -1,6 +1,6 @@
 # ADR-0093: Services of a device with their own identity, published inside an offer
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-19
 
 ## Context
