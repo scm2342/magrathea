@@ -265,7 +265,7 @@ const wireGuardPoolHold = 30 * 24 * time.Hour
 
 // heldForBridge is the reuse_after_ms of the address of a bridge identity while the bridge exists (ip_allocations
 // has no bridge column: a row without a device and a node that is not free).
-const heldForBridge = math.MaxInt64
+const heldForBridge int64 = math.MaxInt64
 
 // maxWireGuardPools is the most pools of a network (the ranges can have more).
 const maxWireGuardPools = 1 << 16
