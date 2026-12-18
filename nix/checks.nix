@@ -1212,6 +1212,13 @@
             magrathea = config.packages.magrathea;
           }
         );
+        # Release 0.50 (plan 58): the WireGuard bridge on a device and on a server node.
+        wireguard = pkgs.testers.runNixOSTest (
+          import ./tests/wireguard.nix {
+            magratheaModule = ./module.nix;
+            magrathea = config.packages.magrathea;
+          }
+        );
         # Release 0.9.5 (plan 27): a server node as a gateway and as an exit node, behind a gate.
         node-routing = pkgs.testers.runNixOSTest (
           import ./tests/node-routing.nix {
