@@ -227,6 +227,15 @@ The weaker guarantees go into the documentation, the review of each peer, and th
   the name (the bridge ID), the group `mg:wireguard-bridge`, the address of the identity and the pools as unsafe
   networks; the signer issues the certificate only with the signatures of a majority of the voters on it (ADR-0052).
   A new key (`bridge rekey`) is a new statement.
+- **A network namespace for each bridge** (decided by the agent, step d, 2026-12-18): the bridge identity and `wg0`
+  run in their own network namespace `mgwg-<n>`. Reason: Nebula 1.12 sets the routes of its device in the main routing
+  table; a second Nebula in the namespace of the host has the overlay network on a second device, and the traffic of
+  the host could go through the bridge identity. In the namespace there are only `lo`, `wg0`, the Nebula device of the
+  identity and one end of a `veth` pair. The agent makes `wg0` in the namespace of the host (its UDP socket stays
+  there, on the public port of the endpoint) and moves it into the namespace. The Nebula of the identity sends its
+  underlay UDP through the `veth` pair; the host masquerades only this UDP traffic. The drops of §3 are in the
+  namespace: from `wg0` only to the Nebula device of the identity and to the DNS of the pools; nothing to the `veth`
+  pair. The bridge does not depend on the firewall of the host for this separation.
 - **WireGuard on the bridge:** the kernel WireGuard of Linux, controlled through netlink with a Go library without cgo
   (ADR-0004). The agent (or the server process) makes the WireGuard key itself (a key file as the Nebula key;
   ADR-0062), sets the interface `wg0`, the peers and their `AllowedIPs`, and replaces the whole set of peers at each
