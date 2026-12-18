@@ -444,34 +444,6 @@ var stateMigrations = []Migration{
 			block_local_network INTEGER NOT NULL CHECK (block_local_network IN (0, 1)),
 			PRIMARY KEY (network_id, target_kind, target_id)
 		) STRICT`,
-		// The peers (plan 58 §2): not devices (the state model makes each device a Nebula host). host is the host
-		// number in the pools of the bridge (2 to 254: .1 is the DNS of the bridge). A peer is pending, active or ended;
-		// after end_ms it is ended too. The rows stay: a key is never used again, and the address of an ended peer
-		// stays in quarantine.
-		`CREATE TABLE wireguard_peers (
-			id               TEXT PRIMARY KEY,
-			network_id       TEXT NOT NULL REFERENCES networks (id),
-			bridge_id        TEXT NOT NULL REFERENCES wireguard_bridges (id),
-			name             TEXT NOT NULL,
-			owner_user_id    TEXT REFERENCES users (id),
-			owner_profile_id TEXT REFERENCES profiles (id),
-			groups           TEXT NOT NULL CHECK (groups IN ('none', 'inherit')),
-			by_offer         INTEGER NOT NULL CHECK (by_offer IN (0, 1)), -- a user added it: it needs the offer
-			public_key       TEXT NOT NULL,
-			key_by_frontend  INTEGER NOT NULL CHECK (key_by_frontend IN (0, 1)),
-			host             INTEGER NOT NULL CHECK (host BETWEEN 2 AND 254),
-			state            TEXT NOT NULL CHECK (state IN ('pending', 'active', 'ended')),
-			created_ms       INTEGER NOT NULL,
-			confirmed_ms     INTEGER NOT NULL,
-			end_ms           INTEGER NOT NULL,
-			ended_ms         INTEGER,
-			seen_ms          INTEGER NOT NULL DEFAULT 0, -- the last handshake that the bridge reported (§6)
-			CHECK ((owner_user_id IS NULL) <> (owner_profile_id IS NULL)),
-			CHECK ((state = 'ended') = (ended_ms IS NOT NULL))
-		) STRICT`,
-		`CREATE UNIQUE INDEX wireguard_peers_key ON wireguard_peers (network_id, public_key)`,
-		`CREATE INDEX wireguard_peers_bridge ON wireguard_peers (bridge_id, host)`,
-		`CREATE INDEX wireguard_peers_owner ON wireguard_peers (owner_user_id)`,
 	)},
 	// Release 0.8 (plans/24): client settings in layers (ADR-0017), and the priority of the exit offers (question 107).
 	{Version: 7, Name: "settings", Up: execAll(
@@ -1506,6 +1478,34 @@ var stateMigrations = []Migration{
 			approval    TEXT NOT NULL CHECK (approval IN ('admin', 'none')),
 			PRIMARY KEY (network_id, target_kind, target_id)
 		) STRICT`,
+		// The peers (plan 58 §2): not devices (the state model makes each device a Nebula host). host is the host
+		// number in the pools of the bridge (2 to 254: .1 is the DNS of the bridge). A peer is pending, active or ended;
+		// after end_ms it is ended too. The rows stay: a key is never used again, and the address of an ended peer
+		// stays in quarantine.
+		`CREATE TABLE wireguard_peers (
+			id               TEXT PRIMARY KEY,
+			network_id       TEXT NOT NULL REFERENCES networks (id),
+			bridge_id        TEXT NOT NULL REFERENCES wireguard_bridges (id),
+			name             TEXT NOT NULL,
+			owner_user_id    TEXT REFERENCES users (id),
+			owner_profile_id TEXT REFERENCES profiles (id),
+			groups           TEXT NOT NULL CHECK (groups IN ('none', 'inherit')),
+			by_offer         INTEGER NOT NULL CHECK (by_offer IN (0, 1)), -- a user added it: it needs the offer
+			public_key       TEXT NOT NULL,
+			key_by_frontend  INTEGER NOT NULL CHECK (key_by_frontend IN (0, 1)),
+			host             INTEGER NOT NULL CHECK (host BETWEEN 2 AND 254),
+			state            TEXT NOT NULL CHECK (state IN ('pending', 'active', 'ended')),
+			created_ms       INTEGER NOT NULL,
+			confirmed_ms     INTEGER NOT NULL,
+			end_ms           INTEGER NOT NULL,
+			ended_ms         INTEGER,
+			seen_ms          INTEGER NOT NULL DEFAULT 0, -- the last handshake that the bridge reported (§6)
+			CHECK ((owner_user_id IS NULL) <> (owner_profile_id IS NULL)),
+			CHECK ((state = 'ended') = (ended_ms IS NOT NULL))
+		) STRICT`,
+		`CREATE UNIQUE INDEX wireguard_peers_key ON wireguard_peers (network_id, public_key)`,
+		`CREATE INDEX wireguard_peers_bridge ON wireguard_peers (bridge_id, host)`,
+		`CREATE INDEX wireguard_peers_owner ON wireguard_peers (owner_user_id)`,
 	)},
 }
 
