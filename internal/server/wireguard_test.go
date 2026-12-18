@@ -300,6 +300,20 @@ func TestWireGuardBridgeIdentity(t *testing.T) {
 		t.Errorf("the peer after a new key of the bridge: %v %v", v, err)
 	}
 
+	// S-408: a posture without the capability (one node writes it) does not take a bridge with recorded keys out of
+	// the bundle of its host: the host would delete the keys.
+	posture, _ = proto.Marshal(&apiv1.Posture{Features: []string{statemodel.FeatureFirewallCIDR}})
+	if _, err := gw.client.ReportStatus(ctx, connect.NewRequest(&apiv1.ReportStatusRequest{AppliedConfigVersion: 1,
+		Posture: posture, AgentVersion: Version})); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.srv.replicate(ctx, e.srv.postureLog()); err != nil {
+		t.Fatal(err)
+	}
+	if snap, err := e.srv.config(ctx); err != nil || len(snap.bundles[gw.id].GetWireguardBridges()) != 1 {
+		t.Errorf("the bundle of the host without the capability: no bridge (%v)", err)
+	}
+
 	// The last handshakes of the peers (plan 58 §6): only the host reports them, only for the peers of the bridge.
 	hs := time.Now().Add(-time.Minute).UnixMilli()
 	report := func(a *agent, peerID string) error {

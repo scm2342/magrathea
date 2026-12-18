@@ -2819,12 +2819,13 @@ a long-lived certificate of an unmanaged gateway and a later WireGuard range (A-
 - [ ] S-407 (high, P-A, A4): one user with an offer fills the pool of a bridge with pairs of add and revoke in one
   change set: no new peer on the bridge for 30 days, also for an admin. Fix: the host numbers in quarantine of a user
   on a bridge count against a limit (the quota plus 3); a peer that was never active needs no quarantine. Tests: fsm.
-- [ ] S-408 (medium, P-A, A6; plausible): the posture of a device (one node writes it) decides whether a bridge is in
+- [x] S-408 (medium, P-A, A6; plausible): the posture of a device (one node writes it) decides whether a bridge is in
   the bundle of its host, and the host deletes the keys of each bridge that is not in its bundle: one node makes the
   keys of a bridge go away, and each peer needs a new configuration; the same after `node routing off` and on. Fix: a
   host that recorded the keys of a bridge (a statement that it signed) keeps the bridge without the capability; the
   host deletes the keys of a bridge only after it was absent from the bundle for 30 days. Tests: wgbridge (`Step`
-  keeps the keys), server (the bundle with recorded keys).
+  keeps the keys), server (the bundle with recorded keys). Done: `bridgeConfigs`, `Keys.Prune` with `KeysGrace` (a file
+  `<bridge>.absent`); `TestStepKeepsKeys`, `TestWireGuardBridgeIdentity`.
 - [x] S-409 (medium, P-RES, A3): `AgreementHash` keeps the local blocklist inside `wireguard_bridges[].nebula_config`:
   after a local revocation on one node, a bridge host gets no agreement and keeps its old configuration, and the
   identity never gets the union of the blocklists. Fix: the hash clears the blocklist of each bridge configuration;

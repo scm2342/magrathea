@@ -13,8 +13,11 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"maps"
 	"os"
 	"path/filepath"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -104,32 +107,71 @@ func (k *Keys) make(id string) ([]byte, string, error) {
 	return nebPub, base64.StdEncoding.EncodeToString(sk.PublicKey().Bytes()), nil
 }
 
-// Prune deletes the keys of the bridges that are not in keep (a bridge that was deleted or moved to another host) and
-// returns their IDs: only the files of bridges (IDPrefix with a bridge key extension), not the keys of the host. A
-// bridge that comes back gets new keys.
-func (k *Keys) Prune(keep map[string]bool) ([]string, error) {
+// KeysGrace is the time that a host keeps the keys of a bridge that left its bundle (S-408): the bridge can come back
+// (one node without the capability in the posture, `node routing off` and on, a short loss of the host rule), and
+// then its peers keep their configuration.
+const KeysGrace = 30 * 24 * time.Hour
+
+// absentExt is the file of a bridge that left the bundle: the time of the first step without it (Unix ms).
+const absentExt = ".absent"
+
+// Prune deletes the keys of the bridges that are not in keep for KeysGrace (a bridge that was deleted or moved to
+// another host) and returns their IDs: only the files of bridges (IDPrefix with a bridge key extension), not the keys
+// of the host. A bridge that comes back in time keeps its keys; after the deletion it gets new keys.
+func (k *Keys) Prune(keep map[string]bool, now time.Time) ([]string, error) {
 	entries, err := os.ReadDir(k.Dir)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil, nil
 	} else if err != nil {
 		return nil, err
 	}
-	var gone []string
-	var errs []error
+	files := map[string][]string{}
 	for _, e := range entries {
 		name := strings.TrimSuffix(e.Name(), SealedExt)
 		id, ok := strings.CutSuffix(name, WGKeyExt)
 		if !ok {
 			id, ok = strings.CutSuffix(name, NebKeyExt)
 		}
-		if !ok || !ValidID(id) || keep[id] {
+		if !ok {
+			id, ok = strings.CutSuffix(e.Name(), absentExt)
+		}
+		if ok && ValidID(id) {
+			files[id] = append(files[id], e.Name())
+		}
+	}
+	var gone []string
+	var errs []error
+	for _, id := range slices.Sorted(maps.Keys(files)) {
+		marker := filepath.Join(k.Dir, id+absentExt)
+		if keep[id] {
+			if err := os.Remove(marker); err != nil && !errors.Is(err, fs.ErrNotExist) {
+				errs = append(errs, err)
+			}
 			continue
 		}
-		if err := os.Remove(filepath.Join(k.Dir, e.Name())); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		since := now
+		if raw, err := os.ReadFile(marker); err == nil {
+			if ms, err := strconv.ParseInt(strings.TrimSpace(string(raw)), 10, 64); err == nil {
+				since = time.UnixMilli(ms)
+			}
+		} else if err := os.WriteFile(marker, []byte(strconv.FormatInt(now.UnixMilli(), 10)+"\n"), 0o640); err != nil {
 			errs = append(errs, err)
 			continue
 		}
-		gone = append(gone, id)
+		if now.Sub(since) < KeysGrace {
+			continue
+		}
+		var failed bool
+		for _, f := range files[id] {
+			if err := os.Remove(filepath.Join(k.Dir, f)); err != nil && !errors.Is(err, fs.ErrNotExist) {
+				errs = append(errs, err)
+				failed = true
+			}
+		}
+		if !failed {
+			_ = os.Remove(marker)
+			gone = append(gone, id)
+		}
 	}
 	return gone, errors.Join(errs...)
 }
@@ -283,7 +325,7 @@ type StepOptions struct {
 
 // Step keeps the keys, the certificates and the contacts of the bridges of a host: a new key is recorded first; the
 // certificate follows when the bundle has the recorded key (a renewal after 1/4 of its lifetime); the keys of a bridge
-// that left the bundle are deleted. changed: a certificate changed (the host writes a new generation).
+// that left the bundle are deleted after KeysGrace. changed: a certificate changed (the host writes a new generation).
 func Step(ctx context.Context, o StepOptions) (changed bool, err error) {
 	var errs []error
 	keep := map[string]bool{}
@@ -341,7 +383,7 @@ func Step(ctx context.Context, o StepOptions) (changed bool, err error) {
 		o.SetCert(id, pem)
 		changed = true
 	}
-	gone, err := o.Keys.Prune(keep)
+	gone, err := o.Keys.Prune(keep, o.Now)
 	for _, id := range gone {
 		o.SetCert(id, nil)
 		o.Log("the keys of a WireGuard bridge that this host does not have any more are deleted", "bridge", id)

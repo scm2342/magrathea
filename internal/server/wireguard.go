@@ -297,10 +297,13 @@ func (s *Server) bridgeConfigs(ctx context.Context, model *policy.Model, pol *po
 			return nil, err
 		}
 		host = device.String + node.String
+		// The agent of the host can not run a bridge (plan 58 §3). A host that recorded the keys of the bridge (a
+		// statement that it signed) could run it: it keeps the bridge without the capability (S-408: one node writes
+		// the posture, and a host deletes the keys of a bridge that is not in its bundle).
 		if ok, err := hostsBridges(ctx, s.cfg.State, device, node); err != nil {
 			return nil, err
-		} else if !ok {
-			continue // the agent of the host can not run a bridge (plan 58 §3)
+		} else if !ok && len(nebula) == 0 {
+			continue
 		}
 		_, port, err := net.SplitHostPort(endpoint)
 		if err != nil {

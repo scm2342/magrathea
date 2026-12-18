@@ -55,6 +55,9 @@ changes it. The host of a bridge does not change.
   configuration as outdated.
 - `admin wireguard bridge remove <name>`: the peers of the bridge end. Its pool stays blocked for 30 days. A rollback
   of the removal brings back the bridge (not its peers) only while its pool and its address are blocked for it.
+- A host keeps the keys of a bridge for 30 days after the bridge left its configuration (a removal, `node routing
+  off`, a host that does not satisfy the rule for a bridge host). When the bridge comes back in this time, the
+  configurations of its peers stay valid. After this time the host deletes the keys.
 
 ## The offers and the peers
 

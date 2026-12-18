@@ -150,3 +150,50 @@ func TestStepRekey(t *testing.T) {
 		t.Fatalf("the second step of a rekey: other keys (%d records)", len(api.neb))
 	}
 }
+
+// TestStepKeepsKeys (S-408): a bridge that leaves the bundle keeps its keys for KeysGrace (one node, or `node routing
+// off` and on, does not make the peers need a new configuration); then the keys are deleted. A bridge that comes back
+// in time has its old keys.
+func TestStepKeepsKeys(t *testing.T) {
+	keys := &Keys{Dir: t.TempDir()}
+	neb, wg, err := keys.Publics("wgb_1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var gone []string
+	now := time.Now()
+	step := func(bridges ...*apiv1.WireGuardBridgeConfig) {
+		t.Helper()
+		o := StepOptions{Bundle: &apiv1.ConfigBundle{WireguardBridges: bridges}, Keys: keys, API: &recorder{},
+			Now: now, StatusDir: t.TempDir(), Cert: func(string) []byte { return nil },
+			SetCert: func(id string, pem []byte) {
+				if pem == nil {
+					gone = append(gone, id)
+				}
+			}, Sent: func(string) (int64, bool) { return 0, false }, SetSent: func(string, int64) {},
+			Log: func(string, ...any) {}}
+		_, _ = Step(context.Background(), o)
+	}
+	br := &apiv1.WireGuardBridgeConfig{BridgeId: "wgb_1", NebulaPubkey: neb, PublicKey: wg}
+	step()
+	now = now.Add(KeysGrace - time.Hour)
+	step()
+	if n2, w2, err := keys.Publics("wgb_1"); err != nil || !bytes.Equal(n2, neb) || w2 != wg || len(gone) != 0 {
+		t.Fatalf("the keys after an absence shorter than the grace: changed or deleted (%v, gone %v)", err, gone)
+	}
+	step(br) // back: the absence starts again
+	step()
+	now = now.Add(KeysGrace - time.Hour)
+	step()
+	if len(gone) != 0 {
+		t.Fatalf("the absence did not start again: %v", gone)
+	}
+	now = now.Add(2 * time.Hour)
+	step()
+	if len(gone) != 1 {
+		t.Fatalf("after the grace: gone %v", gone)
+	}
+	if n3, _, err := keys.Publics("wgb_1"); err != nil || bytes.Equal(n3, neb) {
+		t.Errorf("the keys after the grace: not new (%v)", err)
+	}
+}
