@@ -1066,9 +1066,13 @@ func applyRecordWireGuardBridgeKeys(ctx context.Context, a *apply) error {
 		return reject("WireGuard bridge keys: a key is in use")
 	}
 	// New keys end a rekey; a new WireGuard key after the first one makes the configurations of the peers outdated.
-	_, err = a.tx.ExecContext(ctx, `UPDATE wireguard_bridges SET nebula_pubkey = ?, public_key = ?2, keys_ms = ?,
-		rekey_ms = 0, key_changed_ms = CASE WHEN public_key NOT IN ('', ?2) THEN ? ELSE key_changed_ms END
-		WHERE id = ?`, k.GetNebulaPubkey(), k.GetWireguardPubkey(), k.GetTimeMs(), now, k.GetBridgeId())
+	// S-415: the certificates of the identity from before the record of a new Nebula key go into the blocklist. The
+	// time has whole seconds (as NotBefore), at least one second after the record of the key before.
+	keyMs := (now/1000 + 1) * 1000
+	_, err = a.tx.ExecContext(ctx, `UPDATE wireguard_bridges SET nebula_pubkey = ?1, public_key = ?2, keys_ms = ?3,
+		rekey_ms = 0, key_changed_ms = CASE WHEN public_key NOT IN ('', ?2) THEN ?4 ELSE key_changed_ms END,
+		nebula_key_ms = CASE WHEN nebula_pubkey IS ?1 THEN nebula_key_ms ELSE max(?6, nebula_key_ms + 1000) END
+		WHERE id = ?5`, k.GetNebulaPubkey(), k.GetWireguardPubkey(), k.GetTimeMs(), now, k.GetBridgeId(), keyMs)
 	return err
 }
 

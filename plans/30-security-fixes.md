@@ -2849,9 +2849,11 @@ a long-lived certificate of an unmanaged gateway and a later WireGuard range (A-
   live bridges can share them. Fix: the undo takes the old pool and address only while they are held for the bridge,
   else it is refused; `validateBridges` refuses two bridges with one pool or one address. Tests: fsm, policy. Done:
   `bridgeHeld`; `TestBridgeUndoAfterHold`, `TestBridgesShare`.
-- [ ] S-415 (medium, P-CRYPTO, A3): a rekey of a bridge does not block the old certificate of the bridge identity.
+- [x] S-415 (medium, P-CRYPTO, A3): a rekey of a bridge does not block the old certificate of the bridge identity.
   Fix: the blocklist has each certificate of the identity with another Nebula key than the recorded one, until its
-  end. Tests: server.
+  end. Tests: server. Done: the issue log has no key, so the time decides: `nebula_key_ms` (the record of the
+  current Nebula key, whole seconds); `oldBridgeCerts` blocks each certificate of the identity with an earlier issue
+  time; `bridgeCert` issues no certificate before it. `TestBridgeRekeyBlocks`.
 - [ ] S-416 (medium, P-A, A4; plausible): each change of a peer, a name or the blocklist restarts the bridge process:
   all peers lose their sessions. Fix: the DNS views and the Nebula configuration (firewall, blocklist) change
   without a restart; only the port, the pools, the keys and the addresses restart the process. Tests: runner.

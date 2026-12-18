@@ -1232,6 +1232,7 @@ CREATE TABLE wireguard_bridges (
 			public_key          TEXT NOT NULL DEFAULT '',
 			nebula_pubkey       BLOB, -- the key of the bridge identity (RECORD_WIREGUARD_BRIDGE_KEYS)
 			keys_ms             INTEGER NOT NULL DEFAULT 0, -- the time of the newest statement of the keys
+			nebula_key_ms       INTEGER NOT NULL DEFAULT 0, -- the record of the current Nebula key (S-415: older blocked)
 			rekey_ms            INTEGER NOT NULL DEFAULT 0, -- an admin asked for new keys (RekeyWireGuardBridge); 0: no
 			key_changed_ms      INTEGER NOT NULL DEFAULT 0, -- the last change of the WireGuard key after the first key
 			created_ms          INTEGER NOT NULL,

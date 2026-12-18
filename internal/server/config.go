@@ -19,6 +19,7 @@ import (
 	"github.com/scm2342/magrathea/internal/fsm"
 	"github.com/scm2342/magrathea/internal/manifest"
 	"github.com/scm2342/magrathea/internal/nebulacfg"
+	"github.com/scm2342/magrathea/internal/pki"
 	"github.com/scm2342/magrathea/internal/policy"
 	"github.com/scm2342/magrathea/internal/statemodel"
 	"go.yaml.in/yaml/v3"
@@ -479,6 +480,13 @@ func (s *Server) blocklist(ctx context.Context) ([][]byte, error) {
 		}
 		rows.Close()
 	}
+	old, err := s.oldBridgeCerts(ctx, now)
+	if err != nil {
+		return nil, err
+	}
+	for _, fp := range old {
+		set[string(fp)] = fp
+	}
 	um, err := s.unmanagedBlocked(ctx, now)
 	if err != nil {
 		return nil, err
@@ -492,6 +500,85 @@ func (s *Server) blocklist(ctx context.Context) ([][]byte, error) {
 	}
 	slices.SortFunc(out, bytes.Compare)
 	return out, nil
+}
+
+// oldBridgeCerts returns the certificates of the identity of a bridge from before the record of its current Nebula
+// key (S-415: a rekey blocks the old certificate). The issue log has no key: the issue time (NotBefore plus
+// ClockTolerance) before the record decides; bridgeCert issues no certificate with an earlier issue time. A host has
+// at most one bridge; a bridge on a server node has the certificates that the node issued without a device.
+func (s *Server) oldBridgeCerts(ctx context.Context, now int64) ([][]byte, error) {
+	type host struct{ device, node string }
+	since := map[host]int64{}
+	rows, err := s.cfg.State.QueryContext(ctx, `SELECT coalesce(device_id, ''), coalesce(node_id, ''), nebula_key_ms
+		FROM wireguard_bridges WHERE deleted_ms IS NULL AND nebula_key_ms > 0`)
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		var h host
+		var at int64
+		if err := rows.Scan(&h.device, &h.node, &at); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		since[h] = at
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil || len(since) == 0 {
+		return nil, err
+	}
+	tol := pki.ClockTolerance.Milliseconds()
+	old := func(device, node string, notBefore int64) bool {
+		h := host{device: device}
+		if device == "" {
+			h.node = node
+		}
+		at, ok := since[h]
+		return ok && notBefore+tol < at
+	}
+	var out [][]byte
+	rows, err = s.cfg.State.QueryContext(ctx, `SELECT c.fingerprint, coalesce(c.device_id, ''), c.node_id, c.not_before_ms
+		FROM issued_certs c JOIN issued_cert_groups g ON g.fingerprint = c.fingerprint AND g.group_name = ?
+		WHERE c.kind = 'operational' AND c.not_after_ms > ?`, policy.GroupWireGuardBridge, now)
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		var fp []byte
+		var device, node string
+		var nb int64
+		if err := rows.Scan(&fp, &device, &node, &nb); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		if old(device, node, nb) {
+			out = append(out, fp)
+		}
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	local, err := s.cfg.Local.QueryContext(ctx, `SELECT payload FROM local_issued_certs`)
+	if err != nil {
+		return nil, err
+	}
+	defer local.Close()
+	for local.Next() {
+		var payload []byte
+		if err := local.Scan(&payload); err != nil {
+			return nil, err
+		}
+		c := &raftv1.IssuedCert{}
+		if proto.Unmarshal(payload, c) != nil || c.GetNotAfterMs() <= now ||
+			!slices.Contains(c.GetGroups(), policy.GroupWireGuardBridge) {
+			continue
+		}
+		if old(c.GetDeviceId(), c.GetNodeId(), c.GetNotBeforeMs()) {
+			out = append(out, c.GetFingerprint())
+		}
+	}
+	return out, local.Err()
 }
 
 // unmanagedBlocked returns the certificates of unmanaged devices that the device must not use any more (F42 of the

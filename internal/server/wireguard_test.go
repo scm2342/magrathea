@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"encoding/hex"
 	"fmt"
 	"slices"
 	"strings"
@@ -379,5 +380,75 @@ func TestWireGuardNodeBridge(t *testing.T) {
 	if err := e.state.QueryRow(`SELECT seen_ms FROM wireguard_peers WHERE id = ?`, peer.Id).Scan(&seen); err != nil ||
 		seen != hs {
 		t.Errorf("seen_ms %d (%v), want %d", seen, err, hs)
+	}
+}
+
+// TestBridgeRekeyBlocks (S-415): after new keys of a bridge, the blocklist has each certificate of its identity that
+// was issued for the old Nebula key (from the replicated issue log and from the local one), not the new certificate.
+func TestBridgeRekeyBlocks(t *testing.T) {
+	e := newEnv(t, time.Second)
+	ctx := context.Background()
+	if err := e.srv.ReportVersion(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	laptop := e.enroll(e.net.OwnerToken, "laptop")
+	bridge := &raftv1.PutWireGuardBridge{Id: mustID(ids.WireGuardBridge), Name: "home", DeviceId: laptop.id,
+		Endpoint: "vpn.example.org:51820"}
+	if res := e.changeSet(laptop, admin.Op(&raftv1.SetWireGuardRanges{Cidr4: "10.99.0.0/16", Cidr6: "fd99::/48"}),
+		admin.Op(bridge)); res.Rejected() {
+		t.Fatal(res.Reason)
+	}
+	keys := func(i byte, at time.Time) {
+		t.Helper()
+		pub, _, _ := pki.NewNebulaKey()
+		s, err := sign.SignMessage(sign.PurposeWireGuardBridge, &signv1.WireGuardBridgeKeys{Version: 1,
+			NetworkId: e.net.NetworkID, BridgeId: bridge.Id, DeviceId: laptop.id, NebulaPubkey: pub,
+			WireguardPubkey: base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{i}, 32)),
+			TimeMs:          at.UnixMilli()}, laptop.signer)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := laptop.client.RecordWireGuardBridgeKeys(ctx, connect.NewRequest(
+			&apiv1.RecordWireGuardBridgeKeysRequest{Keys: s})); err != nil {
+			t.Fatal(err)
+		}
+	}
+	renew := func() []byte {
+		t.Helper()
+		r, err := laptop.client.RenewWireGuardBridge(ctx, connect.NewRequest(
+			&apiv1.RenewWireGuardBridgeRequest{BridgeId: bridge.Id}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		h, err := parseCert(t, r.Msg.GetCert()).Fingerprint()
+		if err != nil {
+			t.Fatal(err)
+		}
+		fp, err := hex.DecodeString(h)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return fp
+	}
+	keys(9, time.Now())
+	replicated := renew()
+	if _, err := e.srv.replicate(ctx, e.srv.issueLog()); err != nil {
+		t.Fatal(err)
+	}
+	local := renew() // only in the local issue log of this node
+	if res := e.changeSet(laptop, admin.Op(&raftv1.RekeyWireGuardBridge{Id: bridge.Id})); res.Rejected() {
+		t.Fatal(res.Reason)
+	}
+	keys(8, time.Now().Add(time.Millisecond))
+	fresh := renew()
+	bl, err := e.srv.blocklist(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	has := func(fp []byte) bool {
+		return slices.ContainsFunc(bl, func(b []byte) bool { return bytes.Equal(b, fp) })
+	}
+	if !has(replicated) || !has(local) || has(fresh) {
+		t.Errorf("the blocklist after the rekey: old %v and %v, new %v", has(replicated), has(local), has(fresh))
 	}
 }

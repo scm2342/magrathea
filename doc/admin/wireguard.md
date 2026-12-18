@@ -50,8 +50,9 @@ changes it. The host of a bridge does not change.
   host. Without it, the DNS of the bridge refuses them.
 - `admin wireguard list` shows the public WireGuard key of each bridge. The users compare it with the line
   `PublicKey` of the configuration of a peer: tell them the key through another channel.
-- `admin wireguard bridge rekey <name>`: the host makes new keys of the bridge. Each peer then needs its configuration
-  again; the frontends show its configuration as outdated.
+- `admin wireguard bridge rekey <name>`: the host makes new keys of the bridge. The blocklist then has the old
+  certificates of the bridge identity. Each peer then needs its configuration again; the frontends show its
+  configuration as outdated.
 - `admin wireguard bridge remove <name>`: the peers of the bridge end. Its pool stays blocked for 30 days. A rollback
   of the removal brings back the bridge (not its peers) only while its pool and its address are blocked for it.
 
