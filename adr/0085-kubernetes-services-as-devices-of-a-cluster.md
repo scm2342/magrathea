@@ -83,3 +83,6 @@ change set of a proposer needs a human approval. A token of Magrathea in the clu
 - IDEA-0050 (WireGuard clients through a bridge): easier; one host represents devices without Nebula, as the
   proxies of this decision.
 - IDEA-0053 (more sources of names, the identity of the client): easier; the publication and the proxy are the base.
+- IDEA-0054 (services of a device without Kubernetes): easier; the publication, the proxy and the destination-only
+  groups are the base, and the cluster object is the model of its scope.
+- IDEA-0055 (X.509 client certificates for services): easier; a publication is the object that gets a client CA.

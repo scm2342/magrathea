@@ -57,6 +57,8 @@ This directory keeps ideas that we possibly examine at a later time. An idea is 
 | [IDEA-0051](0051-names-of-a-public-domain-in-the-overlay.md) | Names of a public domain in the overlay (more zones) | New | ADR-0027, ADR-0091, ADR-0092 |
 | [IDEA-0052](0052-the-agent-installs-a-root-certificate.md) | The agent installs a root certificate of the network | Parked | ADR-0014, ADR-0091, ADR-0092 |
 | [IDEA-0053](0053-more-sources-of-names-and-the-identity-of-the-client.md) | More sources of names for Kubernetes, and the identity of the client for the backend | New | ADR-0014, ADR-0085, ADR-0091 |
+| [IDEA-0054](0054-services-of-a-device-without-kubernetes.md) | Services of a device without Kubernetes (servers and devices of users) | New | ADR-0009, ADR-0014, ADR-0020, ADR-0052, ADR-0077, ADR-0085, ADR-0091 |
+| [IDEA-0055](0055-x509-client-certificates-for-services.md) | X.509 certificates for the services behind Magrathea (a client CA, client certificates) | New | ADR-0014, ADR-0026, ADR-0052, ADR-0085, ADR-0091, ADR-0092 |
 
 ## Rules (ADR-0031)
 

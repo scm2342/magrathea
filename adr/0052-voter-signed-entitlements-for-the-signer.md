@@ -49,3 +49,6 @@ IDEA-0021 (voter-signed entitlements of OIDC users) adds a kind of entitlement: 
 
 IDEA-0046 (hosted server nodes for other organizations) and IDEA-0047 (one cluster for many tenants) are easier:
 a provider or an operator with a minority of the voters can not issue certificates.
+
+IDEA-0054 (services of a device without Kubernetes) and IDEA-0055 (X.509 client certificates for services) each add
+a kind of entitlement: a publication of a host, and a client certificate for a service.

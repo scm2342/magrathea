@@ -92,3 +92,5 @@ first, off by default. ADR-0014: the control is on a host that the client does n
   recipients; the approval rule "only owners approve" comes from its plan 44.
 - IDEA-0034 (declarative configuration with signed approval): documents are objects of the state; the canonical
   document of plan 43 must include them, and an acceptance stays a signature of a person, never of a file.
+- IDEA-0054 (services of a device without Kubernetes): easier; the pre-approval of a user can be a grant that the
+  agent enforces.
