@@ -450,6 +450,25 @@ func (c *changeSet) putWireGuardBridge(ctx context.Context, o *raftv1.PutWireGua
 		nodeArg, o.GetEndpoint(), o.GetDnsForward(), pool, hosts[0], c.now)
 }
 
+// rekeyWireGuardBridge asks the host of a bridge for new keys (risk class high). The record of the new keys clears it.
+func (c *changeSet) rekeyWireGuardBridge(ctx context.Context, o *raftv1.RekeyWireGuardBridge) error {
+	if err := c.require(rolesAdmin, "RekeyWireGuardBridge"); err != nil {
+		return err
+	}
+	var key string
+	err := c.tx.QueryRowContext(ctx, `SELECT public_key FROM wireguard_bridges WHERE id = ? AND network_id = ?
+		AND deleted_ms IS NULL`, o.GetId(), c.net.id).Scan(&key)
+	if errors.Is(err, sql.ErrNoRows) {
+		return reject("no bridge %s", o.GetId())
+	} else if err != nil {
+		return err
+	}
+	if key == "" {
+		return reject("bridge %s has no keys yet", o.GetId())
+	}
+	return c.exec(ctx, `UPDATE wireguard_bridges SET rekey_ms = ? WHERE id = ?`, c.now, o.GetId())
+}
+
 // deleteWireGuardBridge removes a bridge (risk class critical). Its pool and the address of its identity stay blocked.
 func (c *changeSet) deleteWireGuardBridge(ctx context.Context, o *raftv1.DeleteWireGuardBridge) error {
 	if err := c.require(rolesAdmin, "DeleteWireGuardBridge"); err != nil {
@@ -996,8 +1015,10 @@ func applyRecordWireGuardBridgeKeys(ctx context.Context, a *apply) error {
 	if n != 0 {
 		return reject("WireGuard bridge keys: a key is in use")
 	}
-	_, err = a.tx.ExecContext(ctx, `UPDATE wireguard_bridges SET nebula_pubkey = ?, public_key = ?, keys_ms = ?
-		WHERE id = ?`, k.GetNebulaPubkey(), k.GetWireguardPubkey(), k.GetTimeMs(), k.GetBridgeId())
+	// New keys end a rekey; a new WireGuard key after the first one makes the configurations of the peers outdated.
+	_, err = a.tx.ExecContext(ctx, `UPDATE wireguard_bridges SET nebula_pubkey = ?, public_key = ?2, keys_ms = ?,
+		rekey_ms = 0, key_changed_ms = CASE WHEN public_key NOT IN ('', ?2) THEN ? ELSE key_changed_ms END
+		WHERE id = ?`, k.GetNebulaPubkey(), k.GetWireguardPubkey(), k.GetTimeMs(), now, k.GetBridgeId())
 	return err
 }
 

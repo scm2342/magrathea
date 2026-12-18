@@ -262,10 +262,10 @@ func (s *Server) bridgeConfigs(ctx context.Context, model *policy.Model, pol *po
 		var host, endpoint, pub string
 		var device, node sql.NullString
 		var nebula []byte
-		var forward bool
+		var forward, rekey bool
 		if err := s.cfg.State.QueryRowContext(ctx, `SELECT device_id, node_id, endpoint, public_key, nebula_pubkey,
-			dns_forward FROM wireguard_bridges WHERE id = ?`, b.HostID).Scan(&device, &node, &endpoint, &pub, &nebula,
-			&forward); err != nil {
+			dns_forward, rekey_ms <> 0 FROM wireguard_bridges WHERE id = ?`, b.HostID).Scan(&device, &node, &endpoint,
+			&pub, &nebula, &forward, &rekey); err != nil {
 			return nil, err
 		}
 		host = device.String + node.String
@@ -288,7 +288,7 @@ func (s *Server) bridgeConfigs(ctx context.Context, model *policy.Model, pol *po
 		}
 		c := &apiv1.WireGuardBridgeConfig{BridgeId: b.HostID, Name: b.Name, ListenPort: uint32(p), PublicKey: pub,
 			NebulaPubkey: nebula, Pools: []string{b.Pool4.String(), b.Pool6.String()}, NebulaConfig: yml,
-			DnsForward: forward, Ip4: id.IP4.String(), Ip6: id.IP6.String()}
+			DnsForward: forward, Ip4: id.IP4.String(), Ip6: id.IP6.String(), Rekey: rekey}
 		for _, peer := range model.Peers {
 			if peer.Bridge != b.Name {
 				continue

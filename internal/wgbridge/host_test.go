@@ -2,7 +2,9 @@ package wgbridge
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -107,5 +109,44 @@ func TestContacts(t *testing.T) {
 	status(now, PeerReport{ID: "wgp_1", HandshakeMs: now.UnixMilli()})
 	if cs, err := Contacts(dir, br, now, last); err != nil || len(cs) != 1 {
 		t.Fatalf("no second report: %v %v", cs, err)
+	}
+}
+
+// recorder is a HostAPI that records the keys.
+type recorder struct{ neb [][]byte }
+
+func (r *recorder) RecordKeys(_ context.Context, _ string, neb []byte, _ string) error {
+	r.neb = append(r.neb, neb)
+	return nil
+}
+func (r *recorder) Renew(context.Context, string) ([]byte, error) {
+	return nil, errors.New("no renewal")
+}
+func (r *recorder) ReportContacts(context.Context, string, []*apiv1.WireGuardContact) error {
+	return nil
+}
+
+// TestStepRekey (plan 58 §6): a rekey in the bundle gives new keys once: only while the bundle has the current keys
+// of the host, so that a step before the record does not make other keys again.
+func TestStepRekey(t *testing.T) {
+	keys := &Keys{Dir: t.TempDir()}
+	neb, wg, err := keys.Publics("wgb_1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	api := &recorder{}
+	br := &apiv1.WireGuardBridgeConfig{BridgeId: "wgb_1", NebulaPubkey: neb, PublicKey: wg, Rekey: true}
+	o := StepOptions{Bundle: &apiv1.ConfigBundle{WireguardBridges: []*apiv1.WireGuardBridgeConfig{br}}, Keys: keys,
+		API: api, Now: time.Now(), StatusDir: t.TempDir(), Cert: func(string) []byte { return nil },
+		SetCert: func(string, []byte) {}, Sent: func(string) (int64, bool) { return 0, false },
+		SetSent: func(string, int64) {}, Log: func(string, ...any) {}}
+	_, _ = Step(context.Background(), o)
+	if len(api.neb) != 1 || bytes.Equal(api.neb[0], neb) {
+		t.Fatalf("the first step of a rekey: %d records", len(api.neb))
+	}
+	// The record did not arrive in the bundle yet: the same new keys again, not other ones.
+	_, _ = Step(context.Background(), o)
+	if len(api.neb) != 2 || !bytes.Equal(api.neb[1], api.neb[0]) {
+		t.Fatalf("the second step of a rekey: other keys (%d records)", len(api.neb))
 	}
 }

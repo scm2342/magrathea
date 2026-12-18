@@ -108,7 +108,7 @@ var mcpProposable = []string{
 	// release 0.50 (plan 58 §9): as the gate of unmanaged devices; a peer only with the public key of the client
 	"set_wire_guard_ranges", "set_wire_guard_gate", "put_wire_guard_bridge", "delete_wire_guard_bridge",
 	"set_wire_guard_offer", "add_wire_guard_peer", "rekey_wire_guard_peer", "approve_wire_guard_peer",
-	"renew_wire_guard_peer", "revoke_wire_guard_peer",
+	"renew_wire_guard_peer", "revoke_wire_guard_peer", "rekey_wire_guard_bridge",
 }
 
 // TestS287EachOperationClassified (SR-2026-12-13): each operation type of the state machine is either refused by the

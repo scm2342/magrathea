@@ -116,7 +116,7 @@ message WireGuardBridgeInfo {
   string host_state = 12;
   uint32 peers = 13; // the active peers
   bool hosted = 14; // the host reports the capability wireguard-bridge
-  int64 rekey_ms = 15; // an admin asked for a new key at this time (0: never)
+  int64 rekey_ms = 15; // an admin asked for new keys at this time; the host did not record them yet (0: no)
 }
 
 message WireGuardOfferInfo {

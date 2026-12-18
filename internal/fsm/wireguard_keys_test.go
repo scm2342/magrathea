@@ -203,3 +203,50 @@ func TestPeerIdleAt(t *testing.T) {
 		t.Errorf("idle at %d with the limit off", got)
 	}
 }
+
+// TestRekeyWireGuardBridge (plan 58 §6): an admin asks for new keys of a bridge with keys; the record of new keys ends
+// the request, and a new WireGuard key (not the first one) is the time after which the peer configurations are
+// outdated.
+func TestRekeyWireGuardBridge(t *testing.T) {
+	n := newAdminNet(t)
+	n.enableAll()
+	day := int64(24 * time.Hour / time.Millisecond)
+	bob := n.addUser("bob")
+	home := &raftv1.PutWireGuardBridge{Id: newID(t, ids.WireGuardBridge, n.f.now), Name: "home",
+		DeviceId: n.owner.device, Endpoint: "vpn.example.org:51820"}
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(
+		&raftv1.SetWireGuardRanges{Cidr4: "10.99.0.0/16", Cidr6: "fd99::/48"},
+		&raftv1.SetWireGuardGate{MaxLifetimeMs: 30 * day, PeersPerUser: 3}, home), nil)))
+	rekey := &raftv1.RekeyWireGuardBridge{Id: home.Id}
+	wantReject(t, n.apply(n.changeSet(n.owner, ops(rekey), nil)), "no keys")
+	wantReject(t, n.apply(n.changeSet(n.owner, ops(&raftv1.RekeyWireGuardBridge{Id: "wgb_x"}), nil)), "no bridge")
+	state := func() (rekeyMs, changedMs int64) {
+		t.Helper()
+		if err := n.db.QueryRow(`SELECT rekey_ms, key_changed_ms FROM wireguard_bridges WHERE id = ?`, home.Id).
+			Scan(&rekeyMs, &changedMs); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	nebula := bytes.Repeat([]byte{3}, 32)
+	ms := n.f.now.UnixMilli()
+	mustApply(t, n.apply(n.bridgeKeys(n.owner, n.owner.key, home.Id, nebula, wgKey(8), ms)))
+	if r, c := state(); r != 0 || c != 0 {
+		t.Fatalf("after the first keys: rekey %d, changed %d", r, c)
+	}
+	wantReject(t, n.apply(n.changeSet(bob, ops(rekey), nil)), "RekeyWireGuardBridge needs one of the roles")
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(rekey), nil)))
+	if r, _ := state(); r == 0 {
+		t.Fatal("no rekey after RekeyWireGuardBridge")
+	}
+	// The same WireGuard key with a new Nebula key: the request ends, the peers keep their configuration.
+	mustApply(t, n.apply(n.bridgeKeys(n.owner, n.owner.key, home.Id, bytes.Repeat([]byte{4}, 32), wgKey(8), ms+1)))
+	if r, c := state(); r != 0 || c != 0 {
+		t.Fatalf("after new keys with the same WireGuard key: rekey %d, changed %d", r, c)
+	}
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(rekey), nil)))
+	mustApply(t, n.apply(n.bridgeKeys(n.owner, n.owner.key, home.Id, bytes.Repeat([]byte{5}, 32), wgKey(9), ms+2)))
+	if r, c := state(); r != 0 || c == 0 {
+		t.Fatalf("after a new WireGuard key: rekey %d, changed %d", r, c)
+	}
+}

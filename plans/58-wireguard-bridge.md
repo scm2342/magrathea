@@ -170,6 +170,12 @@ the answer of the resolvers of the host (the query leaves from the namespace of 
   small network with one server node, the node is the only host with a public address.
 - **The key of the bridge** (`admin wireguard bridge rekey`): the agent makes a new WireGuard key; the peers need a new
   configuration, and the frontends show their configuration as "outdated" until the owner gets it again.
+  Technical design (decided by the agent, step e, 2026-12-18): the operation `RekeyWireGuardBridge` (risk class high,
+  only for a bridge with keys) sets a request in the state; the bundle of the host has the flag `rekey`. The host makes
+  new keys (both keys) only while the bundle has its current keys, so that a step before the record does not make
+  other keys again; the record of new keys ends the request. The state machine keeps the time of the last new
+  WireGuard key after the first one: a peer is "outdated" when this time is after its creation and after its last
+  confirmation (the renewal shows the configuration again).
 - **Who adds a peer** (question 489): a user with an offer for themselves, on a bridge of the offer, up to a quota
   (the network setting `wireguard_peers_per_user`, default 3, for all bridges together); an admin also for another
   user or a profile. Each new peer and each new key: risk class high with step-up. With `-approval admin` the peer is

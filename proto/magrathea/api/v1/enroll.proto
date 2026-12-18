@@ -238,6 +238,7 @@ message WireGuardBridgeConfig {
   // The DNS of the bridge (plan 58 §5): the names that at least one peer can reach; each peer has the indexes of its
   // records in it.
   ZoneView dns = 12;
+  bool rekey = 13; // an admin asked for new keys: the host makes them and records them
 }
 
 message WireGuardPeerConfig {

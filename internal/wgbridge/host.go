@@ -310,6 +310,14 @@ func Step(ctx context.Context, o StepOptions) (changed bool, err error) {
 			errs = append(errs, err)
 			continue
 		}
+		if br.GetRekey() && bytes.Equal(br.GetNebulaPubkey(), neb) && br.GetPublicKey() == wg {
+			// An admin asked for new keys, and the state has the current keys: new keys (once; the record follows).
+			if neb, wg, err = o.Keys.make(id); err != nil {
+				errs = append(errs, fmt.Errorf("new keys of bridge %s: %w", id, err))
+				continue
+			}
+			o.Log("new keys of a WireGuard bridge (rekey)", "bridge", id, "name", br.GetName())
+		}
 		if !bytes.Equal(br.GetNebulaPubkey(), neb) || br.GetPublicKey() != wg {
 			if err := o.API.RecordKeys(ctx, id, neb, wg); err != nil {
 				errs = append(errs, fmt.Errorf("record the keys of bridge %s: %w", id, err))

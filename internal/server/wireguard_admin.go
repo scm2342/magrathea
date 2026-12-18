@@ -92,7 +92,7 @@ func (s *Server) wireGuardView(ctx context.Context, user string, full bool) (*ap
 	}
 	rows, err := s.cfg.State.QueryContext(ctx, `SELECT p.id, p.name, p.bridge_id, coalesce(u.login, ''),
 			coalesce(r.name, ''), p.state, p.created_ms, p.confirmed_ms, p.end_ms, coalesce(p.ended_ms, 0), p.seen_ms,
-			p.host, p.public_key, p.key_by_frontend, p.groups, b.keys_ms, b.rekey_ms, b.pool
+			p.host, p.public_key, p.key_by_frontend, p.groups, b.key_changed_ms, b.pool
 		FROM wireguard_peers p JOIN wireguard_bridges b ON b.id = p.bridge_id
 			LEFT JOIN users u ON u.id = p.owner_user_id LEFT JOIN profiles r ON r.id = p.owner_profile_id
 		WHERE p.network_id = ?`+filter+` ORDER BY p.state = 'ended', p.name`, args...)
@@ -100,12 +100,11 @@ func (s *Server) wireGuardView(ctx context.Context, user string, full bool) (*ap
 		return nil, err
 	}
 	type peerRow struct {
-		info    *apiv1.WireGuardPeerInfo
-		bridge  string
-		host    int
-		keysMs  int64
-		rekeyMs int64
-		pool    int
+		info      *apiv1.WireGuardPeerInfo
+		bridge    string
+		host      int
+		changedMs int64
+		pool      int
 	}
 	var peers []peerRow
 	for rows.Next() {
@@ -113,7 +112,7 @@ func (s *Server) wireGuardView(ctx context.Context, user string, full bool) (*ap
 		var r peerRow
 		if err := rows.Scan(&p.Id, &p.Name, &r.bridge, &p.OwnerLogin, &p.OwnerProfile, &p.State, &p.CreatedMs,
 			&p.ConfirmedMs, &p.EndMs, &p.EndedMs, &p.SeenMs, &r.host, &p.PublicKey, &p.KeyByFrontend, &p.Groups,
-			&r.keysMs, &r.rekeyMs, &r.pool); err != nil {
+			&r.changedMs, &r.pool); err != nil {
 			rows.Close()
 			return nil, err
 		}
@@ -146,9 +145,9 @@ func (s *Server) wireGuardView(ctx context.Context, user string, full bool) (*ap
 		case p.State == "active" && p.IdleAtMs > 0 && now >= p.IdleAtMs:
 			p.State = "idle"
 		}
-		// A new key of the bridge after a rekey (not its first key) after the last confirmation of the peer: the
+		// A new key of the bridge (not its first key) after the creation or the last confirmation of the peer: the
 		// owner gets the configuration again (a renewal shows it).
-		p.Outdated = p.State != "ended" && r.rekeyMs > max(p.CreatedMs, p.ConfirmedMs) && r.keysMs >= r.rekeyMs
+		p.Outdated = p.State != "ended" && r.changedMs > max(p.CreatedMs, p.ConfirmedMs)
 		resp.Peers = append(resp.Peers, p)
 	}
 

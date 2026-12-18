@@ -1121,6 +1121,8 @@ func Op(m any) *raftv1.Operation {
 		return &raftv1.Operation{Op: &raftv1.Operation_RekeyWireGuardPeer{RekeyWireGuardPeer: v}}
 	case *raftv1.RevokeWireGuardPeer:
 		return &raftv1.Operation{Op: &raftv1.Operation_RevokeWireGuardPeer{RevokeWireGuardPeer: v}}
+	case *raftv1.RekeyWireGuardBridge:
+		return &raftv1.Operation{Op: &raftv1.Operation_RekeyWireGuardBridge{RekeyWireGuardBridge: v}}
 	}
 	panic(fmt.Sprintf("admin: no operation for %T", m))
 }

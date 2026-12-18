@@ -177,7 +177,7 @@ type WireGuardBridgeInfo struct {
 	HostState     string                 `protobuf:"bytes,12,opt,name=host_state,json=hostState,proto3" json:"host_state,omitempty"`
 	Peers         uint32                 `protobuf:"varint,13,opt,name=peers,proto3" json:"peers,omitempty"`                    // the active peers
 	Hosted        bool                   `protobuf:"varint,14,opt,name=hosted,proto3" json:"hosted,omitempty"`                  // the host reports the capability wireguard-bridge
-	RekeyMs       int64                  `protobuf:"varint,15,opt,name=rekey_ms,json=rekeyMs,proto3" json:"rekey_ms,omitempty"` // an admin asked for a new key at this time (0: never)
+	RekeyMs       int64                  `protobuf:"varint,15,opt,name=rekey_ms,json=rekeyMs,proto3" json:"rekey_ms,omitempty"` // an admin asked for new keys at this time; the host did not record them yet (0: no)
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }

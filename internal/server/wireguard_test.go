@@ -250,6 +250,55 @@ func TestWireGuardBridgeIdentity(t *testing.T) {
 		t.Errorf("the configuration for another user: %v", err)
 	}
 
+	// A rekey (plan 58 §6): the bundle of the host asks for new keys until the host records them; a new WireGuard key
+	// makes the configuration of the peer outdated.
+	posture, _ := proto.Marshal(&apiv1.Posture{Features: []string{statemodel.FeatureFirewallCIDR,
+		devfeature.WireGuardBridge}})
+	if _, err := gw.client.ReportStatus(ctx, connect.NewRequest(&apiv1.ReportStatusRequest{AppliedConfigVersion: 1,
+		Posture: posture, AgentVersion: Version})); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.srv.replicate(ctx, e.srv.postureLog()); err != nil {
+		t.Fatal(err)
+	}
+	if res := e.changeSet(laptop, admin.Op(&raftv1.RekeyWireGuardBridge{Id: bridge.Id})); res.Rejected() {
+		t.Fatal(res.Reason)
+	}
+	rekeyed := func() bool {
+		t.Helper()
+		snap, err := e.srv.config(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		bs := snap.bundles[gw.id].GetWireguardBridges()
+		return len(bs) == 1 && bs[0].GetRekey()
+	}
+	if !rekeyed() {
+		t.Error("no rekey in the bundle of the host")
+	}
+	pub, _, err = pki.NewNebulaKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	s2, err := sign.SignMessage(sign.PurposeWireGuardBridge, &signv1.WireGuardBridgeKeys{Version: 1,
+		NetworkId: e.net.NetworkID, BridgeId: bridge.Id, DeviceId: gw.id, NebulaPubkey: pub,
+		WireguardPubkey: base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{10}, 32)),
+		TimeMs:          time.Now().UnixMilli() + 1}, gw.signer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := gw.client.RecordWireGuardBridgeKeys(ctx, connect.NewRequest(
+		&apiv1.RecordWireGuardBridgeKeysRequest{Keys: s2})); err != nil {
+		t.Fatal(err)
+	}
+	if rekeyed() {
+		t.Error("a rekey in the bundle after the record of new keys")
+	}
+	if v, err := e.srv.wireGuardView(ctx, user, false); err != nil || len(v.GetPeers()) != 1 ||
+		!v.GetPeers()[0].GetOutdated() {
+		t.Errorf("the peer after a new key of the bridge: %v %v", v, err)
+	}
+
 	// The last handshakes of the peers (plan 58 §6): only the host reports them, only for the peers of the bridge.
 	hs := time.Now().Add(-time.Minute).UnixMilli()
 	report := func(a *agent, peerID string) error {

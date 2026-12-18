@@ -293,6 +293,7 @@ message Operation {
     RenewWireGuardPeer renew_wire_guard_peer = 108; // high: the confirmation of the owner (ADR-0059)
     RekeyWireGuardPeer rekey_wire_guard_peer = 109; // high: a new key
     RevokeWireGuardPeer revoke_wire_guard_peer = 110; // low; also the owner
+    RekeyWireGuardBridge rekey_wire_guard_bridge = 111; // high: the peers need a new configuration
   }
 }
 
@@ -355,6 +356,12 @@ message PutWireGuardBridge {
 // DeleteWireGuardBridge removes a bridge. Its pool and the address of its identity stay blocked until the old
 // certificates and the quarantine of the peers end.
 message DeleteWireGuardBridge {
+  string id = 1;
+}
+
+// RekeyWireGuardBridge asks the host of a bridge for new keys (plan 58 §6). The host makes them and records them; until
+// then the bridge keeps its keys. The peers need a new configuration after the new keys.
+message RekeyWireGuardBridge {
   string id = 1;
 }
 

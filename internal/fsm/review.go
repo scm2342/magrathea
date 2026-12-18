@@ -401,7 +401,8 @@ func (c *changeSet) operationsRisk(ops []*raftv1.Operation) Risk {
 				r = RiskCritical // the access of the owners, or no approver (questions 494 and 498)
 			}
 		case *raftv1.Operation_AddWireGuardPeer, *raftv1.Operation_ApproveWireGuardPeer,
-			*raftv1.Operation_RenewWireGuardPeer, *raftv1.Operation_RekeyWireGuardPeer:
+			*raftv1.Operation_RenewWireGuardPeer, *raftv1.Operation_RekeyWireGuardPeer,
+			*raftv1.Operation_RekeyWireGuardBridge:
 			r = RiskHigh // a device without an agent and with a long-lived key; a step-up (plan 58 §6)
 		case *raftv1.Operation_RevokeWireGuardPeer:
 			r = RiskLow

@@ -1548,6 +1548,7 @@ type WireGuardBridgeConfig struct {
 	// The DNS of the bridge (plan 58 §5): the names that at least one peer can reach; each peer has the indexes of its
 	// records in it.
 	Dns           *ZoneView `protobuf:"bytes,12,opt,name=dns,proto3" json:"dns,omitempty"`
+	Rekey         bool      `protobuf:"varint,13,opt,name=rekey,proto3" json:"rekey,omitempty"` // an admin asked for new keys: the host makes them and records them
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1664,6 +1665,13 @@ func (x *WireGuardBridgeConfig) GetDns() *ZoneView {
 		return x.Dns
 	}
 	return nil
+}
+
+func (x *WireGuardBridgeConfig) GetRekey() bool {
+	if x != nil {
+		return x.Rekey
+	}
+	return false
 }
 
 type WireGuardPeerConfig struct {
@@ -2786,7 +2794,7 @@ const file_magrathea_api_v1_enroll_proto_rawDesc = "" +
 	"\x10carrier_required\x18\x12 \x01(\bR\x0fcarrierRequired\x12'\n" +
 	"\x0flocked_required\x18\x13 \x01(\bR\x0elockedRequired\x12)\n" +
 	"\x10wireguard_ranges\x18\x14 \x03(\tR\x0fwireguardRanges\x12T\n" +
-	"\x11wireguard_bridges\x18\x15 \x03(\v2'.magrathea.api.v1.WireGuardBridgeConfigR\x10wireguardBridges\"\x98\x03\n" +
+	"\x11wireguard_bridges\x18\x15 \x03(\v2'.magrathea.api.v1.WireGuardBridgeConfigR\x10wireguardBridges\"\xae\x03\n" +
 	"\x15WireGuardBridgeConfig\x12\x1b\n" +
 	"\tbridge_id\x18\x01 \x01(\tR\bbridgeId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1f\n" +
@@ -2803,7 +2811,8 @@ const file_magrathea_api_v1_enroll_proto_rawDesc = "" +
 	"\x03ip4\x18\n" +
 	" \x01(\tR\x03ip4\x12\x10\n" +
 	"\x03ip6\x18\v \x01(\tR\x03ip6\x12,\n" +
-	"\x03dns\x18\f \x01(\v2\x1a.magrathea.api.v1.ZoneViewR\x03dns\"\xb4\x01\n" +
+	"\x03dns\x18\f \x01(\v2\x1a.magrathea.api.v1.ZoneViewR\x03dns\x12\x14\n" +
+	"\x05rekey\x18\r \x01(\bR\x05rekey\"\xb4\x01\n" +
 	"\x13WireGuardPeerConfig\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1d\n" +

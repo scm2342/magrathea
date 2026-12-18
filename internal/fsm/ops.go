@@ -97,6 +97,8 @@ func (c *changeSet) operation(ctx context.Context, op *raftv1.Operation) error {
 		return c.rekeyWireGuardPeer(ctx, o.RekeyWireGuardPeer)
 	case *raftv1.Operation_RevokeWireGuardPeer:
 		return c.revokeWireGuardPeer(ctx, o.RevokeWireGuardPeer)
+	case *raftv1.Operation_RekeyWireGuardBridge:
+		return c.rekeyWireGuardBridge(ctx, o.RekeyWireGuardBridge)
 	case *raftv1.Operation_AddUnmanagedDevice:
 		return c.addUnmanagedDevice(ctx, o.AddUnmanagedDevice)
 	case *raftv1.Operation_AuthorizeUnmanagedCertificate:
