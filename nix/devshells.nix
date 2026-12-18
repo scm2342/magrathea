@@ -120,7 +120,8 @@
                 "internal/nodejoin FuzzParse" "internal/rootsign FuzzParseRequest" "internal/identity FuzzParse" \
                 "internal/zone FuzzParse" "internal/gateway FuzzParse" "internal/nebulacfg FuzzParse" \
                 "internal/backup FuzzBackupFileHeader" "internal/fsm FuzzDocumentText" \
-                "internal/netdoc FuzzNetworkDocument" "internal/k8stoken FuzzVerify"; do
+                "internal/netdoc FuzzNetworkDocument" "internal/k8stoken FuzzVerify" \
+                "internal/wgconf FuzzFile"; do
                 set -- $t
                 echo "fuzz-long: $2 ($1) for $d" | tee -a "$log"
                 if ! go test -run XXX -fuzz "^$2\$" -fuzztime "$d" "./$1" 2>&1 | tee -a "$log"; then

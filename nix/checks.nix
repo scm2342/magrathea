@@ -384,6 +384,8 @@
             go test -run XXX -parallel 2 -fuzz "^FuzzNetworkDocument$" -fuzztime 5s ./internal/netdoc
             # Plan 56 §5.2: the ServiceAccount tokens of a Kubernetes cluster (an unauthenticated input of a node).
             go test -run XXX -parallel 2 -fuzz "^FuzzVerify$" -fuzztime 5s ./internal/k8stoken
+            # Plan 58 §4: the wg-quick file of a WireGuard peer (wg-quick runs keys such as PostUp as root).
+            go test -run XXX -parallel 2 -fuzz "^FuzzFile$" -fuzztime 5s ./internal/wgconf
             for p in identity zone gateway nebulacfg; do
               go test -run XXX -parallel 2 -fuzz "^FuzzParse$" -fuzztime 5s ./internal/$p
             done
