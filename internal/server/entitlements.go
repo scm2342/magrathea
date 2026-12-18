@@ -49,7 +49,8 @@ func (s *Server) SignEntitlements(ctx context.Context) (int, error) {
 		UNION ALL SELECT id FROM tokens WHERE kind = 'profile' AND revoked_ms IS NULL AND expires_ms > ?
 			AND host_number IS NULL AND proof_pubkey IS NOT NULL
 		UNION ALL SELECT DISTINCT ? || node_id FROM ip_leases
-		UNION ALL SELECT id FROM k8s_publications UNION ALL SELECT id FROM k8s_clusters ORDER BY 1`, s.cfg.Now().UnixMilli(),
+		UNION ALL SELECT id FROM k8s_publications UNION ALL SELECT id FROM k8s_clusters
+		UNION ALL SELECT id FROM wireguard_bridges WHERE deleted_ms IS NULL AND nebula_pubkey IS NOT NULL ORDER BY 1`, s.cfg.Now().UnixMilli(),
 		statemodel.LeasePrefix)
 	if err != nil {
 		return 0, err

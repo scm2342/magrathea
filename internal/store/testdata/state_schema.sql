@@ -1230,6 +1230,8 @@ CREATE TABLE wireguard_bridges (
 			pool                INTEGER NOT NULL CHECK (pool >= 0),
 			host_number         INTEGER NOT NULL CHECK (host_number >= 16),
 			public_key          TEXT NOT NULL DEFAULT '',
+			nebula_pubkey       BLOB, -- the key of the bridge identity (RECORD_WIREGUARD_BRIDGE_KEYS)
+			keys_ms             INTEGER NOT NULL DEFAULT 0, -- the time of the newest statement of the keys
 			created_ms          INTEGER NOT NULL,
 			deleted_ms          INTEGER,
 			pool_reuse_after_ms INTEGER,

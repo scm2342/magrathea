@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -12,8 +13,11 @@ import (
 	"connectrpc.com/connect"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/admin"
 	"github.com/scm2342/magrathea/internal/ids"
+	"github.com/scm2342/magrathea/internal/pki"
+	"github.com/scm2342/magrathea/internal/sign"
 	"github.com/scm2342/magrathea/internal/statemodel"
 	"google.golang.org/protobuf/proto"
 )
@@ -88,5 +92,68 @@ func TestWireGuardBundles(t *testing.T) {
 	if !strings.Contains(byml, "local_cidr: 10.99.0.0/24") || strings.Contains(byml, "host: any") ||
 		!strings.Contains(byml, "route: 192.168.10.0/24") {
 		t.Errorf("bridge identity:\n%s", byml)
+	}
+}
+
+// TestWireGuardBridgeIdentity (plan 58 §9, ADR-0090): the host device records the keys of its bridge (signed with its
+// device key) and gets the certificate of the bridge identity: the name is the bridge ID, the only group is
+// mg:wireguard-bridge, the unsafe networks are the pools. Another device gets neither.
+func TestWireGuardBridgeIdentity(t *testing.T) {
+	e := newEnv(t, time.Second)
+	ctx := context.Background()
+	if err := e.srv.ReportVersion(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	laptop := e.enroll(e.net.OwnerToken, "laptop")
+	var user string
+	if err := e.state.QueryRow(`SELECT owner_user_id FROM devices WHERE id = ?`, laptop.id).Scan(&user); err != nil {
+		t.Fatal(err)
+	}
+	gw := e.enroll(e.makeUserToken(laptop, user, "auto"), "gw")
+	bridge := &raftv1.PutWireGuardBridge{Id: mustID(ids.WireGuardBridge), Name: "home", DeviceId: gw.id,
+		Endpoint: "vpn.example.org:51820"}
+	if res := e.changeSet(laptop, admin.Op(&raftv1.SetWireGuardRanges{Cidr4: "10.99.0.0/16", Cidr6: "fd99::/48"}),
+		admin.Op(&raftv1.SetWireGuardGate{MaxLifetimeMs: int64(30 * 24 * time.Hour / time.Millisecond), PeersPerUser: 3}),
+		admin.Op(bridge)); res.Rejected() {
+		t.Fatal(res.Reason)
+	}
+	pub, _, err := pki.NewNebulaKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	keys := func(a *agent) *signv1.Signed {
+		s, err := sign.SignMessage(sign.PurposeWireGuardBridge, &signv1.WireGuardBridgeKeys{Version: 1,
+			NetworkId: e.net.NetworkID, BridgeId: bridge.Id, DeviceId: a.id, NebulaPubkey: pub,
+			WireguardPubkey: base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{9}, 32)),
+			TimeMs:          time.Now().UnixMilli()}, a.signer)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return s
+	}
+	if _, err := laptop.client.RecordWireGuardBridgeKeys(ctx, connect.NewRequest(
+		&apiv1.RecordWireGuardBridgeKeysRequest{Keys: keys(gw)})); err == nil {
+		t.Error("a device records the keys of another device")
+	}
+	if _, err := laptop.client.RecordWireGuardBridgeKeys(ctx, connect.NewRequest(
+		&apiv1.RecordWireGuardBridgeKeysRequest{Keys: keys(laptop)})); err == nil {
+		t.Error("a device that is not the host records keys")
+	}
+	if _, err := gw.client.RecordWireGuardBridgeKeys(ctx, connect.NewRequest(
+		&apiv1.RecordWireGuardBridgeKeysRequest{Keys: keys(gw)})); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := laptop.client.RenewWireGuardBridge(ctx, connect.NewRequest(
+		&apiv1.RenewWireGuardBridgeRequest{BridgeId: bridge.Id})); err == nil {
+		t.Error("a device that is not the host gets the certificate of the bridge identity")
+	}
+	r, err := gw.client.RenewWireGuardBridge(ctx, connect.NewRequest(&apiv1.RenewWireGuardBridgeRequest{BridgeId: bridge.Id}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := parseCert(t, r.Msg.GetCert())
+	if c.Name() != bridge.Id || !slices.Equal(c.Groups(), []string{"mg:wireguard-bridge"}) ||
+		fmt.Sprint(c.UnsafeNetworks()) != "[10.99.0.0/24 fd99::/64]" || !bytes.Equal(c.PublicKey(), pub) {
+		t.Errorf("certificate: %s %v %v", c.Name(), c.Groups(), c.UnsafeNetworks())
 	}
 }

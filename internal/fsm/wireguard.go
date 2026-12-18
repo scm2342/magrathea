@@ -17,9 +17,12 @@ import (
 	"time"
 
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/ids"
 	"github.com/scm2342/magrathea/internal/pki"
 	"github.com/scm2342/magrathea/internal/policy"
+	"github.com/scm2342/magrathea/internal/sign"
+	"google.golang.org/protobuf/proto"
 )
 
 // The WireGuard bridge (plan 58, ADR-0090): the ranges, the gate, the bridges, the offers and the peers.
@@ -909,4 +912,91 @@ func (c *changeSet) revokeWireGuardPeer(ctx context.Context, o *raftv1.RevokeWir
 		return err
 	}
 	return c.endWireGuardPeers(ctx, `id = ?`, o.GetId())
+}
+
+// applyRecordWireGuardBridgeKeys is the node command RECORD_WIREGUARD_BRIDGE_KEYS (plan 58 §9): the keys of a bridge
+// that its host signed: the device signing key of a device, or the API key of the server node (then the node also
+// submits it). One compromised server node can not set the keys of the bridge of a device (A6). The newest statement
+// wins; a key that a device, a node, a bridge or a peer has is refused.
+func applyRecordWireGuardBridgeKeys(ctx context.Context, a *apply) error {
+	net, err := loadNetwork(ctx, a)
+	if err != nil {
+		return err
+	}
+	if err := verifyNodeSigner(ctx, a, net.id); err != nil {
+		return err
+	}
+	p := &raftv1.RecordWireGuardBridgeKeys{}
+	if err := proto.Unmarshal(a.env.GetPayload(), p); err != nil {
+		return reject("malformed RecordWireGuardBridgeKeys")
+	}
+	k := &signv1.WireGuardBridgeKeys{}
+	if err := proto.Unmarshal(p.GetKeys().GetBody(), k); err != nil {
+		return reject("malformed WireGuard bridge keys")
+	}
+	switch {
+	case k.GetVersion() != 1 || k.GetNetworkId() != net.id:
+		return reject("WireGuard bridge keys: version %d, network %q", k.GetVersion(), k.GetNetworkId())
+	case len(k.GetNebulaPubkey()) != 32:
+		return reject("WireGuard bridge keys: need an X25519 Nebula key")
+	}
+	if b, err := base64.StdEncoding.DecodeString(k.GetWireguardPubkey()); err != nil || len(b) != 32 ||
+		base64.StdEncoding.EncodeToString(b) != k.GetWireguardPubkey() || bytes.Equal(b, make([]byte, 32)) {
+		return reject("WireGuard bridge keys: the WireGuard public key: 32 bytes in base64")
+	}
+	var device, node sql.NullString
+	var last int64
+	err = a.tx.QueryRowContext(ctx, `SELECT device_id, node_id, keys_ms FROM wireguard_bridges WHERE id = ?
+		AND network_id = ? AND deleted_ms IS NULL`, k.GetBridgeId(), net.id).Scan(&device, &node, &last)
+	if errors.Is(err, sql.ErrNoRows) {
+		return reject("WireGuard bridge keys: no bridge %q", k.GetBridgeId())
+	} else if err != nil {
+		return err
+	}
+	var key sign.PublicKey
+	switch {
+	case device.Valid && device.String == k.GetDeviceId():
+		var raw []byte
+		if err := a.tx.QueryRowContext(ctx, `SELECT signing_pubkey FROM devices WHERE id = ? AND state = 'active'`,
+			device.String).Scan(&raw); errors.Is(err, sql.ErrNoRows) {
+			return reject("WireGuard bridge keys: the host %s is not active", device.String)
+		} else if err != nil {
+			return err
+		}
+		key = sign.DeviceKey(raw)
+	case node.Valid && node.String == k.GetDeviceId() && a.env.GetSigner() == node.String:
+		var raw []byte
+		if err := a.tx.QueryRowContext(ctx, `SELECT api_pubkey FROM nodes WHERE id = ?`, node.String).
+			Scan(&raw); err != nil {
+			return err
+		}
+		key = sign.PublicKey{Algorithm: signv1.Algorithm_ALGORITHM_ED25519, Key: raw}
+	default:
+		return reject("WireGuard bridge keys: %s is not the host of bridge %s", k.GetDeviceId(), k.GetBridgeId())
+	}
+	if err := sign.VerifyAll(sign.PurposeWireGuardBridge, p.GetKeys(), key); err != nil {
+		return reject("WireGuard bridge keys: signature: %v", err)
+	}
+	now := max(a.env.GetSubmittedMs(), a.hwm)
+	switch {
+	case k.GetTimeMs() <= last:
+		return reject("WireGuard bridge keys: older than the current keys")
+	case abs(k.GetTimeMs()-now) > maxClockSkewMs:
+		return reject("WireGuard bridge keys: the time is outside the permitted clock difference")
+	}
+	var n int
+	if err := a.tx.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM devices WHERE nebula_pubkey = ?1)
+		+ (SELECT count(*) FROM nodes WHERE nebula_pubkey = ?1)
+		+ (SELECT count(*) FROM wireguard_bridges WHERE nebula_pubkey = ?1 AND id <> ?3)
+		+ (SELECT count(*) FROM wireguard_bridges WHERE public_key = ?2 AND id <> ?3)
+		+ (SELECT count(*) FROM wireguard_peers WHERE public_key = ?2)`, k.GetNebulaPubkey(), k.GetWireguardPubkey(),
+		k.GetBridgeId()).Scan(&n); err != nil {
+		return err
+	}
+	if n != 0 {
+		return reject("WireGuard bridge keys: a key is in use")
+	}
+	_, err = a.tx.ExecContext(ctx, `UPDATE wireguard_bridges SET nebula_pubkey = ?, public_key = ?, keys_ms = ?
+		WHERE id = ?`, k.GetNebulaPubkey(), k.GetWireguardPubkey(), k.GetTimeMs(), k.GetBridgeId())
+	return err
 }

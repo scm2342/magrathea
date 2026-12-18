@@ -65,6 +65,8 @@ const (
 	// Service (S-331): its ServiceAccount token was valid for the publication and the keys.
 	PurposeK8sEnrollment Purpose = "k8s-enrollment"
 	PurposeK8sQuery      Purpose = "k8s-query" // the query of GetCluster of the operator (plan 56 §5.1)
+	// PurposeWireGuardBridge: the keys of a WireGuard bridge, signed by its host (plan 58 §9).
+	PurposeWireGuardBridge Purpose = "wireguard-bridge"
 )
 
 // Limits against resource exhaustion by large or malformed objects.

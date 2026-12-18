@@ -1,0 +1,90 @@
+package fsm
+
+import (
+	"bytes"
+	"context"
+	"slices"
+	"testing"
+	"time"
+
+	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"github.com/scm2342/magrathea/internal/ids"
+	"github.com/scm2342/magrathea/internal/policy"
+	"github.com/scm2342/magrathea/internal/sign"
+	"github.com/scm2342/magrathea/internal/statemodel"
+)
+
+// bridgeKeys is a RECORD_WIREGUARD_BRIDGE_KEYS of the device of p for the bridge, signed by key, at the time ms.
+func (n *adminNet) bridgeKeys(p party, key sign.Signer, bridge string, nebula []byte, wg string, ms int64) []byte {
+	n.t.Helper()
+	k := &signv1.WireGuardBridgeKeys{Version: 1, NetworkId: n.f.payload.GetNetworkId(), BridgeId: bridge,
+		DeviceId: p.device, NebulaPubkey: nebula, WireguardPubkey: wg, TimeMs: ms}
+	signed, err := sign.SignMessage(sign.PurposeWireGuardBridge, k, key)
+	if err != nil {
+		n.t.Fatal(err)
+	}
+	return n.nodeCommand(n.f.node, n.nodeID(), raftv1.CommandType_COMMAND_TYPE_RECORD_WIREGUARD_BRIDGE_KEYS,
+		&raftv1.RecordWireGuardBridgeKeys{Keys: signed})
+}
+
+// TestWireGuardBridgeKeys (plan 58 §9, ADR-0090): the host device signs the Nebula key and the WireGuard key of its
+// bridge; a node can not set them alone, another device can not, and an older statement does not replace a newer
+// one. The entitlement of the bridge identity has the Nebula key, the name (the bridge ID), only the group
+// mg:wireguard-bridge, and the pools as unsafe networks.
+func TestWireGuardBridgeKeys(t *testing.T) {
+	n := newAdminNet(t)
+	n.enableAll()
+	ctx := context.Background()
+	day := int64(24 * time.Hour / time.Millisecond)
+	bob := n.addUser("bob")
+	home := &raftv1.PutWireGuardBridge{Id: newID(t, ids.WireGuardBridge, n.f.now), Name: "home",
+		DeviceId: n.owner.device, Endpoint: "vpn.example.org:51820"}
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(
+		&raftv1.SetWireGuardRanges{Cidr4: "10.99.0.0/16", Cidr6: "fd99::/48"},
+		&raftv1.SetWireGuardGate{MaxLifetimeMs: 30 * day, PeersPerUser: 3}, home), nil)))
+	if e, err := statemodel.Entitlement(ctx, n.db, home.Id); err != nil || e != nil {
+		t.Fatalf("entitlement without keys: %v %v", e, err)
+	}
+	nebula := bytes.Repeat([]byte{3}, 32)
+	ms := n.f.now.UnixMilli()
+	for _, c := range []struct {
+		name string
+		cmd  []byte
+		want string
+	}{
+		{"another device", n.bridgeKeys(bob, bob.key, home.Id, nebula, wgKey(8), ms), "host"},
+		{"a wrong key", n.bridgeKeys(n.owner, bob.key, home.Id, nebula, wgKey(8), ms), "signature"},
+		{"a short Nebula key", n.bridgeKeys(n.owner, n.owner.key, home.Id, nebula[:31], wgKey(8), ms), "Nebula key"},
+		{"a bad WireGuard key", n.bridgeKeys(n.owner, n.owner.key, home.Id, nebula, "AAAA", ms), "public key"},
+		{"no bridge", n.bridgeKeys(n.owner, n.owner.key, "wgb_x", nebula, wgKey(8), ms), "no bridge"},
+	} {
+		wantReject(t, n.apply(c.cmd), c.want)
+	}
+	mustApply(t, n.apply(n.bridgeKeys(n.owner, n.owner.key, home.Id, nebula, wgKey(8), ms)))
+	var pub string
+	if err := n.db.QueryRow(`SELECT public_key FROM wireguard_bridges WHERE id = ?`, home.Id).Scan(&pub); err != nil ||
+		pub != wgKey(8) {
+		t.Errorf("WireGuard key of the bridge: %q %v", pub, err)
+	}
+	// Not twice the same time, not older; a new key of a peer can not be the key of the bridge.
+	wantReject(t, n.apply(n.bridgeKeys(n.owner, n.owner.key, home.Id, nebula, wgKey(9), ms)), "older")
+	wantReject(t, n.apply(n.bridgeKeys(n.owner, n.owner.key, home.Id, bytes.Repeat([]byte{4}, 32), wgKey(9),
+		ms-1000)), "older")
+	e, err := statemodel.Entitlement(ctx, n.db, home.Id)
+	if err != nil || e == nil {
+		t.Fatalf("entitlement: %v %v", e, err)
+	}
+	if !e.GetOperational() || e.GetName() != home.Id || !bytes.Equal(e.GetNebulaPubkey(), nebula) ||
+		!slices.Equal(e.GetGroups(), []string{policy.GroupWireGuardBridge}) ||
+		!slices.Equal(e.GetUnsafeNetworks(), []string{"10.99.0.0/24", "fd99::/64"}) || len(e.GetNetworks()) != 2 ||
+		e.GetMaxLifetimeMs() == 0 {
+		t.Errorf("entitlement: %v", e)
+	}
+	// A suspended host: no certificate for the identity.
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(&raftv1.SetDeviceState{DeviceId: n.owner.device,
+		State: "suspended"}), nil)))
+	if e, err := statemodel.Entitlement(ctx, n.db, home.Id); err != nil || e != nil {
+		t.Errorf("entitlement of a bridge on a suspended device: %v %v", e, err)
+	}
+}

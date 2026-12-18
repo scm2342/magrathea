@@ -4,11 +4,13 @@ import (
 	"context"
 	"database/sql"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"net/netip"
 	"slices"
 	"strings"
 
+	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/pki"
 	"github.com/scm2342/magrathea/internal/policy"
 )
@@ -256,4 +258,61 @@ func hostFeatures(ctx context.Context, q Querier, model *policy.Model) error {
 		}
 	}
 	return nil
+}
+
+// BridgePrefix is the prefix of the ID of a WireGuard bridge (ids.WireGuardBridge): the subject of the entitlement of
+// its identity.
+const BridgePrefix = "wgb_"
+
+// bridgeEntitlement is the entitlement of the identity of a WireGuard bridge (plan 58 §9, ADR-0090): the Nebula key
+// that the host signed, the name (the bridge ID), only the group mg:wireguard-bridge, the address of the identity, and
+// the pools as unsafe networks. nil: the bridge is deleted, has no keys yet, or its host is not active (a server node
+// also needs the gate of the routing on server nodes).
+func bridgeEntitlement(ctx context.Context, q Querier, bridgeID string) (*raftv1.Entitlement, error) {
+	var netID, cidr4, cidr6 string
+	var pool, host int
+	var key []byte
+	var device, node sql.NullString
+	err := q.QueryRowContext(ctx, `SELECT n.id, n.cidr4, n.cidr6, b.pool, b.host_number, b.nebula_pubkey, b.device_id,
+			b.node_id
+		FROM wireguard_bridges b JOIN networks n ON n.id = b.network_id
+		WHERE b.id = ? AND b.deleted_ms IS NULL AND b.nebula_pubkey IS NOT NULL`, bridgeID).Scan(&netID, &cidr4, &cidr6,
+		&pool, &host, &key, &device, &node)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	} else if err != nil {
+		return nil, err
+	}
+	var active bool
+	if device.Valid {
+		err = q.QueryRowContext(ctx, `SELECT state = 'active' FROM devices WHERE id = ?`, device.String).Scan(&active)
+	} else {
+		err = q.QueryRowContext(ctx, `SELECT n.state = 'active' AND w.node_routing FROM nodes n JOIN networks w
+			ON w.id = n.network_id WHERE n.id = ?`, node.String).Scan(&active)
+	}
+	if err != nil || !active {
+		return nil, err
+	}
+	r4, r6, err := WireGuardRanges(ctx, q, netID)
+	if err != nil {
+		return nil, err
+	}
+	p4, p6, err := WireGuardPools(r4, r6, pool)
+	if err != nil {
+		return nil, err
+	}
+	a4, a6, err := LeaseAddrs(cidr4, cidr6, uint32(host))
+	if err != nil {
+		return nil, err
+	}
+	c4, _ := netip.ParsePrefix(cidr4)
+	c6, _ := netip.ParsePrefix(cidr6)
+	op, _, err := deviceLifetimes(ctx, q, "")
+	if err != nil {
+		return nil, err
+	}
+	return &raftv1.Entitlement{Version: 1, NetworkId: netID, SubjectId: bridgeID, NebulaPubkey: key, Operational: true,
+		Name: BridgeCertName(bridgeID), Groups: []string{policy.GroupWireGuardBridge},
+		Networks:       []string{netip.PrefixFrom(a4, c4.Bits()).String(), netip.PrefixFrom(a6, c6.Bits()).String()},
+		UnsafeNetworks: []string{p4.String(), p6.String()}, MaxLifetimeMs: op.Milliseconds()}, nil
 }

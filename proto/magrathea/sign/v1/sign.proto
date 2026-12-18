@@ -288,6 +288,18 @@ message DeviceSelfRevocation {
   string os_user = 5; // the user who asked for it (for the audit log; not verified)
 }
 
+// The keys of a WireGuard bridge (release 0.50, plan 58 §9): the host makes them and signs them (purpose
+// "wireguard-bridge"); device_id is the host (a device, or a server node). The newest time wins.
+message WireGuardBridgeKeys {
+  uint32 version = 1;
+  string network_id = 2;
+  string bridge_id = 3;
+  string device_id = 4;
+  bytes nebula_pubkey = 5; // X25519, the key of the bridge identity
+  string wireguard_pubkey = 6; // base64, the WireGuard key of the bridge
+  int64 time_ms = 7;
+}
+
 // The acceptance or the withdrawal of a document (release 0.35, plan 47 §4.2, ADR-0077): signed by the device key of
 // the device where the user is logged in (purpose "consent"). The hash names the version of the document.
 message Acceptance {

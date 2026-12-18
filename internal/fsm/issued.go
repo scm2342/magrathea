@@ -12,6 +12,7 @@ import (
 
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/pki"
+	"github.com/scm2342/magrathea/internal/policy"
 	"github.com/scm2342/magrathea/internal/statemodel"
 	"google.golang.org/protobuf/proto"
 )
@@ -159,6 +160,16 @@ func recordAnomaly(ctx context.Context, a *apply, networkID string, c *raftv1.Is
 			return err
 		}
 		want, limit = slices.Sorted(slices.Values(groups)), opLife
+		// The certificate of the identity of a WireGuard bridge on this device (plan 58 §9): in the issue log of its
+		// host, with only mg:wireguard-bridge and the default lifetime.
+		if slices.Equal(got, []string{policy.GroupWireGuardBridge}) {
+			if bridge, err := existsTx(ctx, a, `SELECT 1 FROM wireguard_bridges WHERE device_id = ? AND deleted_ms IS NULL
+				AND nebula_pubkey IS NOT NULL`, c.GetDeviceId()); err != nil {
+				return err
+			} else if bridge {
+				want, limit = got, pki.OperationalLifetime(pki.DefaultOutageBudget)
+			}
+		}
 	}
 	reasons := extra
 	if !slices.Equal(got, want) {

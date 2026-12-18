@@ -21,6 +21,24 @@ service AgentService {
   // acceptance or the withdrawal that the device signed.
   rpc ListGrants(ListGrantsRequest) returns (ListGrantsResponse);
   rpc RecordGrant(RecordGrantRequest) returns (RecordGrantResponse);
+  // Release 0.50 (plan 58 §9): the keys of a WireGuard bridge of this device (signed with the device key), and the
+  // certificate of the bridge identity.
+  rpc RecordWireGuardBridgeKeys(RecordWireGuardBridgeKeysRequest) returns (RecordWireGuardBridgeKeysResponse);
+  rpc RenewWireGuardBridge(RenewWireGuardBridgeRequest) returns (RenewWireGuardBridgeResponse);
+}
+
+message RecordWireGuardBridgeKeysRequest {
+  magrathea.sign.v1.Signed keys = 1; // purpose "wireguard-bridge", body magrathea.sign.v1.WireGuardBridgeKeys
+}
+
+message RecordWireGuardBridgeKeysResponse {}
+
+message RenewWireGuardBridgeRequest {
+  string bridge_id = 1;
+}
+
+message RenewWireGuardBridgeResponse {
+  bytes cert = 1; // PEM: the certificate of the bridge identity, for the Nebula key of the recorded keys
 }
 
 message ListGrantsRequest {}

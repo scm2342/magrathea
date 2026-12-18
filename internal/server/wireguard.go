@@ -1,0 +1,122 @@
+package server
+
+// The WireGuard bridge (plan 58 §9, ADR-0090): the host device records the keys of its bridge and gets the certificate
+// of the bridge identity.
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"net/netip"
+	"time"
+
+	"connectrpc.com/connect"
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"github.com/scm2342/magrathea/internal/pki"
+	"github.com/scm2342/magrathea/internal/statemodel"
+	"google.golang.org/protobuf/proto"
+)
+
+// RecordWireGuardBridgeKeys submits the keys of a bridge of the calling device. The state machine checks the
+// signature with the device key of the host.
+func (a *agentService) RecordWireGuardBridgeKeys(ctx context.Context,
+	req *connect.Request[apiv1.RecordWireGuardBridgeKeysRequest]) (*connect.Response[apiv1.RecordWireGuardBridgeKeysResponse], error) {
+	s := a.s
+	id := deviceFrom(ctx).id
+	k := &signv1.WireGuardBridgeKeys{}
+	if err := proto.Unmarshal(req.Msg.GetKeys().GetBody(), k); err != nil || k.GetDeviceId() != id {
+		return nil, invalid("the keys are not of this device")
+	}
+	if wait := s.limits.renew.Allow(id, s.cfg.Now()); wait > 0 {
+		s.metrics.limited.WithLabelValues("renew").Inc()
+		return nil, tooMany(wait)
+	}
+	if err := s.submitNode(ctx, raftv1.CommandType_COMMAND_TYPE_RECORD_WIREGUARD_BRIDGE_KEYS,
+		&raftv1.RecordWireGuardBridgeKeys{Keys: req.Msg.GetKeys()}); err != nil {
+		s.log.Info("WireGuard bridge keys refused", "device", id, "bridge", k.GetBridgeId(), "error", err)
+		return nil, err
+	}
+	s.audit(ctx, id, auditWireGuardBridgeKeys, k.GetBridgeId(), map[string]any{"device": id})
+	return connect.NewResponse(&apiv1.RecordWireGuardBridgeKeysResponse{}), nil
+}
+
+// RenewWireGuardBridge issues the certificate of the identity of a bridge of the calling device, from the entitlement
+// that the voters signed (ADR-0052). The certificate goes into the issue log of the host device: its revocation also
+// blocks the certificate of the identity.
+func (a *agentService) RenewWireGuardBridge(ctx context.Context,
+	req *connect.Request[apiv1.RenewWireGuardBridgeRequest]) (*connect.Response[apiv1.RenewWireGuardBridgeResponse], error) {
+	s := a.s
+	id := deviceFrom(ctx).id
+	if wait := s.limits.renew.Allow(id, s.cfg.Now()); wait > 0 {
+		s.metrics.limited.WithLabelValues("renew").Inc()
+		return nil, tooMany(wait)
+	}
+	bridge := req.Msg.GetBridgeId()
+	var host sql.NullString
+	err := s.cfg.State.QueryRowContext(ctx, `SELECT device_id FROM wireguard_bridges WHERE id = ? AND deleted_ms IS NULL`,
+		bridge).Scan(&host)
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && host.String != id) {
+		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("this device is not the host of the bridge"))
+	} else if err != nil {
+		return nil, err
+	}
+	if local, err := s.locallyRevoked(ctx); err != nil {
+		return nil, err
+	} else if local[id] {
+		return nil, errLocallyRevoked(id)
+	}
+	e, err := statemodel.Entitlement(ctx, s.cfg.State, bridge)
+	if err != nil {
+		return nil, err
+	}
+	if e == nil {
+		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("the bridge has no keys, or its host is "+
+			"not active"))
+	}
+	var networks, unsafe []netip.Prefix
+	for _, l := range []struct {
+		in  []string
+		out *[]netip.Prefix
+	}{{e.GetNetworks(), &networks}, {e.GetUnsafeNetworks(), &unsafe}} {
+		for _, p := range l.in {
+			pr, err := netip.ParsePrefix(p)
+			if err != nil {
+				return nil, err
+			}
+			*l.out = append(*l.out, pr)
+		}
+	}
+	ca, err := s.signingCA(ctx)
+	if err != nil {
+		return nil, err
+	}
+	now := s.cfg.Now()
+	proof, err := s.proof(ctx, "operational", bridge)
+	if err != nil {
+		return nil, err
+	}
+	lifetime := min(time.Duration(e.GetMaxLifetimeMs())*time.Millisecond, ca.Certificate().NotAfter().Sub(now)-time.Minute)
+	c, err := ca.Issue(pki.HostCertRequest{Name: e.GetName(), Networks: networks, Groups: e.GetGroups(),
+		UnsafeNetworks: unsafe, PublicKey: e.GetNebulaPubkey(), Lifetime: lifetime, Proof: proof}, now)
+	if err != nil {
+		s.metrics.certs.WithLabelValues("operational", "error").Inc()
+		return nil, fmt.Errorf("issue the certificate of the bridge identity %s: %w", bridge, err)
+	}
+	s.metrics.certs.WithLabelValues("operational", "ok").Inc()
+	pem, err := c.MarshalPEM()
+	if err != nil {
+		return nil, err
+	}
+	d, err := loadDevice(ctx, s.cfg.State, id)
+	if err != nil {
+		return nil, err
+	}
+	if err := s.recordIssued(ctx, id, d.keyEpoch, "operational", e.GetGroups(), proof.Line, c.Fingerprint,
+		c.NotBefore(), c.NotAfter(), now); err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(&apiv1.RenewWireGuardBridgeResponse{Cert: pem}), nil
+}

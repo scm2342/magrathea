@@ -69,6 +69,8 @@ func Entitlement(ctx context.Context, q Querier, deviceID string) (*raftv1.Entit
 		return publicationEntitlement(ctx, q, deviceID)
 	case strings.HasPrefix(deviceID, ClusterPrefix):
 		return clusterEntitlement(ctx, q, deviceID)
+	case strings.HasPrefix(deviceID, BridgePrefix):
+		return bridgeEntitlement(ctx, q, deviceID)
 	}
 	var netID, cidr4, cidr6, zone, name, state, ip4, ip6 string
 	var user, profile, login sql.NullString
