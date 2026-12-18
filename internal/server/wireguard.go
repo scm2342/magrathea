@@ -10,13 +10,16 @@ import (
 	"fmt"
 	"net"
 	"net/netip"
+	"slices"
 	"strconv"
+	"strings"
 	"time"
 
 	"connectrpc.com/connect"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"github.com/scm2342/magrathea/internal/devfeature"
 	"github.com/scm2342/magrathea/internal/pki"
 	"github.com/scm2342/magrathea/internal/policy"
 	"github.com/scm2342/magrathea/internal/statemodel"
@@ -145,6 +148,11 @@ func (s *Server) bridgeConfigs(ctx context.Context, model *policy.Model, pol *po
 			return nil, err
 		}
 		host = device.String + node.String
+		if ok, err := hostsBridges(ctx, s.cfg.State, device, node); err != nil {
+			return nil, err
+		} else if !ok {
+			continue // the agent of the host can not run a bridge (plan 58 §3)
+		}
 		_, port, err := net.SplitHostPort(endpoint)
 		if err != nil {
 			return nil, err
@@ -175,6 +183,24 @@ func (s *Server) bridgeConfigs(ctx context.Context, model *policy.Model, pol *po
 		out[host] = append(out[host], c)
 	}
 	return out, nil
+}
+
+// hostsBridges reports whether the host of a bridge reports the capability WireGuardBridge: a device in its posture,
+// a server node in its node version.
+func hostsBridges(ctx context.Context, q *sql.DB, device, node sql.NullString) (bool, error) {
+	var fs sql.NullString
+	var err error
+	if device.Valid {
+		err = q.QueryRowContext(ctx, `SELECT features FROM device_postures WHERE device_id = ?`, device.String).Scan(&fs)
+	} else {
+		err = q.QueryRowContext(ctx, `SELECT features FROM node_versions WHERE node_id = ?`, node.String).Scan(&fs)
+	}
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	} else if err != nil {
+		return false, err
+	}
+	return slices.Contains(strings.Split(fs.String, "\n"), devfeature.WireGuardBridge), nil
 }
 
 // bridgeDNS sets the DNS of a bridge (plan 58 §5): one view with the records of all its peers, and the indexes of the

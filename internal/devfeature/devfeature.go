@@ -28,8 +28,21 @@ var Features = []string{
 	"device/locked-grant",
 }
 
-// Report returns a copy of Features for a report of the agent.
-func Report() []string { return slices.Clone(Features) }
+// WireGuardBridge is a capability of the host, not a feature of the gate (plan 58 §3, ADR-0090): the agent can run
+// the WireGuard bridges of its host (Linux, not Android). The server nodes give a bridge only to a host that reports
+// it. It is not in Features: the devices of the other platforms never get it, and no update can give it to them.
+const WireGuardBridge = "device/wireguard-bridge"
+
+// Host returns the capabilities of the host of this binary (a server node reports them in its node version).
+func Host() []string { return slices.Clone(hostCapabilities) }
+
+// Report returns the features of this binary for a report of the agent: Features and the capabilities of the host,
+// sorted.
+func Report() []string {
+	out := slices.Concat(Features, hostCapabilities)
+	slices.Sort(out)
+	return out
+}
 
 // Lacking returns the device features of the configuration that this binary lacks: the user must update before
 // the deadline.

@@ -15,6 +15,7 @@ import (
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/admin"
+	"github.com/scm2342/magrathea/internal/devfeature"
 	"github.com/scm2342/magrathea/internal/ids"
 	"github.com/scm2342/magrathea/internal/pki"
 	"github.com/scm2342/magrathea/internal/sign"
@@ -63,6 +64,22 @@ func TestWireGuardBundles(t *testing.T) {
 	e.acceptCarrier(gw)
 	snap, err := e.srv.config(ctx)
 	if err != nil {
+		t.Fatal(err)
+	}
+	// A host whose agent does not report the feature wireguard-bridge (for example Android) gets no bridge.
+	if bs := snap.bundles[gw.id].GetWireguardBridges(); len(bs) != 0 {
+		t.Fatalf("a bridge for a host without the feature wireguard-bridge: %v", bs)
+	}
+	posture, _ := proto.Marshal(&apiv1.Posture{Features: []string{statemodel.FeatureFirewallCIDR,
+		devfeature.WireGuardBridge}})
+	if _, err := gw.client.ReportStatus(ctx, connect.NewRequest(&apiv1.ReportStatusRequest{AppliedConfigVersion: 1,
+		Posture: posture, AgentVersion: Version})); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.srv.replicate(ctx, e.srv.postureLog()); err != nil {
+		t.Fatal(err)
+	}
+	if snap, err = e.srv.config(ctx); err != nil {
 		t.Fatal(err)
 	}
 	yml := string(snap.bundles[laptop.id].GetNebulaConfig())

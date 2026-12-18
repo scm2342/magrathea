@@ -105,7 +105,9 @@ added the parts outside Nebula:
   configuration of a host. Agents up to release 0.49 refuse such a configuration, and then they keep the old one. The
   compiler gives the rules and the routes of peers only to hosts whose agent reports the feature; a host without it
   can not reach peers and is not reachable for peers, and the review of the policy names the hosts. Unmanaged Nebula
-  devices (plan 25) never get them. The bridge host must report the feature `wireguard-bridge`.
+  devices (plan 25) never get them. The bridge host must report the feature `wireguard-bridge`. This feature is a
+  capability of the host, not a feature of the gate: only the agent on Linux (not Android) and a server node on Linux
+  report it, and the other platforms never get it. The server nodes give a bridge only to a host that reports it.
 
 Two controls apply to each packet between a peer and the overlay, and the client controls neither (ADR-0014): the
 bridge identity and the destination. The traffic that does not go through Nebula has the drops on `wg0`.

@@ -336,6 +336,7 @@ func Features() []string {
 	}
 	out = append(out, otherFeatures...)
 	out = append(out, devfeature.Features...) // the node gate: all nodes know a device feature before its phases start
+	out = append(out, devfeature.Host()...)   // plan 58: a server node on Linux can host a WireGuard bridge
 	slices.Sort(out)
 	return out
 }
