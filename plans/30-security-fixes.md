@@ -2793,11 +2793,12 @@ the host (B-11, the accepted risk of ADR-0059); the bridge process parses the pa
 (C-04, as the token of a proposer); the tests and the fuzz targets that the bridge does not have yet (E-08, E-09);
 a long-lived certificate of an unmanaged gateway and a later WireGuard range (A-09, speculative).
 
-- [ ] S-403 (high, P-RES): the table `wireguard_peers` and its indexes are in the released migration 6, not in
+- [x] S-403 (high, P-RES): the table `wireguard_peers` and its indexes are in the released migration 6, not in
   migration 77: a network that updates from 0.49 has no such table, and each enrollment, `device rename`,
   `unmanaged add`, `RemoveUser`, `SetPresence` off and each peer operation is rejected. Fix: the statements move into
   migration 77 (no release has it); a golden schema of v0.49.0 (`stateMigrations[:76]`) so that a change of a released
   migration fails a test. Tests: store (the upgrade from the golden schema has the table; the frozen migrations).
+  Done: 3e164ca8: migration 77, `TestReleasedMigrationsFrozen`, `TestUpgradeFromLastRelease`.
 - [x] S-404 (medium, P-I, A6; the reviewer of area C: high): `wgconf.Check` accepts an IPv6 zone in the host of the
   endpoint, and `netip` accepts a zone with line breaks: one node answers `GetWireGuardPeerConfig` with
   `[fe80::1%x\nAllowedIPs = 0.0.0.0/0 #]:51820`, and the file gets a new line in the section `[Peer]`. No command: a
@@ -2806,19 +2807,23 @@ a long-lived certificate of an unmanaged gateway and a later WireGuard range (A-
   of a documented control", plan 58 §4). Fix: `Check` refuses an address with a zone; `File` refuses its own output
   with a control character. Done. Tests: `TestInjection` (the zone cases), `FuzzFile` (the sections; a seed with a
   zone).
-- [ ] S-405 (high, P-AUTHZ, A3): `RenewWireGuardBridge` calls neither `checkIdle` nor `checkStaleness`, and the
+- [x] S-405 (high, P-AUTHZ, A3): `RenewWireGuardBridge` calls neither `checkIdle` nor `checkStaleness`, and the
   certificate of the bridge identity in the issue log of the host starts its idle time again: an idle host gets the
   certificate of the identity and then its own certificate without a login of the owner. Fix: the checks of `Renew`
   before `bridgeCert`; the certificate of a bridge identity is not a renewal of the host for `DeviceIdle`. Tests:
   server (`TestIdleOtherPaths` with a bridge).
-- [ ] S-406 (high, P-A, A4): no code sets a peer to `ended` at `end_ms`: it can not be revoked, its name stays taken, it
+  Done: 73c67d73: the checks of Renew; `lastRenewal` leaves out the certificates of a bridge identity;
+  `TestIdleBridgeRenewal`.
+- [x] S-406 (high, P-A, A4): no code sets a peer to `ended` at `end_ms`: it can not be revoked, its name stays taken, it
   stays in the model, and after the quarantine its address goes to a second peer; the host then refuses the bridge
   and all its peers stop. Fix: each change set ends the peers after their end (`ended_ms = end_ms`); a revocation of
   such a peer is accepted; `freePeerHost` never gives a host number of a peer that is not ended; the model and
   `validateBridges` refuse two peers with one address. Tests: fsm (the end, the name, the address), statemodel.
-- [ ] S-407 (high, P-A, A4): one user with an offer fills the pool of a bridge with pairs of add and revoke in one
+  Done: 139f28cb: `endExpiredPeers` in each change set; `TestPeerEnds`.
+- [x] S-407 (high, P-A, A4): one user with an offer fills the pool of a bridge with pairs of add and revoke in one
   change set: no new peer on the bridge for 30 days, also for an admin. Fix: the host numbers in quarantine of a user
   on a bridge count against a limit (the quota plus 3); a peer that was never active needs no quarantine. Tests: fsm.
+  Done: 30c07489: the quota plus 3 ended peers for a user without a role; `TestPeerQuarantineLimit`.
 - [x] S-408 (medium, P-A, A6; plausible): the posture of a device (one node writes it) decides whether a bridge is in
   the bundle of its host, and the host deletes the keys of each bridge that is not in its bundle: one node makes the
   keys of a bridge go away, and each peer needs a new configuration; the same after `node routing off` and on. Fix: a
@@ -2830,13 +2835,14 @@ a long-lived certificate of an unmanaged gateway and a later WireGuard range (A-
   after a local revocation on one node, a bridge host gets no agreement and keeps its old configuration, and the
   identity never gets the union of the blocklists. Fix: the hash clears the blocklist of each bridge configuration;
   `MergeBlocklists` writes the union into them. Tests: nebulacfg. Done: `withBlocklist`; `TestAgreementOfBridges`.
-- [ ] S-410 (medium, P-C, A6; plausible): the frontends write the configuration of a peer from the answer of one
+- [x] S-410 (medium, P-C, A6; plausible): the frontends write the configuration of a peer from the answer of one
   node: `AllowedIPs = 0.0.0.0/0`, a foreign key and endpoint, and a foreign DNS server go into the file. Fix:
   `wgconf.Check` refuses a prefix with 0 bits and each public range in `AllowedIPs`, and DNS servers outside
   `AllowedIPs`. The key and the endpoint of one node stay a residual risk (plan 39, A6; the user page). Tests: wgconf.
-- [ ] S-411 (medium, P-AUTHZ, A4): a required document past its deadline does not stop the peers of the user; plan 58
+  Done: 5c5cbcbf: `wgconf.Check`; the key of each bridge in the list of the admin.
+- [x] S-411 (medium, P-AUTHZ, A4): a required document past its deadline does not stop the peers of the user; plan 58
   §6 says that it does. Fix: the model leaves out the peers of a user whose devices the documents restrict. Tests:
-  statemodel.
+  statemodel. Done: ab7f096e: `peerConsentGate`, `consent_restricted_ms`; `TestPeerDocuments`.
 - [x] S-412 (medium, P-RES): a peer has no revocation without quorum; plans 58 and 39 name a blocklist of the keys.
   Fix: a local revocation of a peer (`RevokeDeviceLocal` with the ID of a peer); each node puts the keys of its locally
   revoked peers into the bridge configuration (outside the agreement hash, as the blocklist), the agent takes the
@@ -2864,35 +2870,38 @@ a long-lived certificate of an unmanaged gateway and a later WireGuard range (A-
   `samePeerless` ignores the DNS and the Nebula configuration; the runner reloads the configuration of the identity
   and its certificate (`readIdentity`; before this, a renewed certificate reached a running bridge only with a
   restart); `listen.port` and `tun.dev` restart. `TestNoRestart`, `TestIdentityChanges`.
-- [ ] S-417 (medium, P-AUTHZ, A4): a peer that an admin added keeps the groups setting of the offer of that time:
+- [x] S-417 (medium, P-AUTHZ, A4): a peer that an admin added keeps the groups setting of the offer of that time:
   `offer -groups none` and `offer -clear` do not change it. Fix: the model reads the setting of the present offers
   for each peer of a user (and of the offer of the profile for a peer of a profile). Tests: statemodel.
-- [ ] S-418 (medium, P-DOC): the pages say that an offer of a profile gives its users the right to add peers (only an
+  Done: 845e37c7: `userOffer`, `profileOffer`; `TestPeerGroupsFollowOffers`.
+- [x] S-418 (medium, P-DOC): the pages say that an offer of a profile gives its users the right to add peers (only an
   offer of a group does), and that a user adds and renews a peer alone (with two or more owners and admins, the risk
   class high needs one of them). Fix: the pages, the flag help, the usage texts and the texts after `add` and `renew`.
-- [ ] S-419 (medium, P-DOC): `doc/installation.md` does not have the units of the bridges, their capabilities
-  (`CAP_SYS_ADMIN`) and their requirements (`nft`, the kernel module `wireguard`). Fix: the page.
-- [ ] S-420 (medium, P-DOC): the update of a systemd installation does not restart the units of the bridges: the
-  bridge keeps the old binary. Fix: the page names them.
-- [ ] S-421 (medium, P-DOC; plausible): `doc/user/security.md` has nothing of the bridge (the host reads the traffic of
-  a peer, the record of the handshakes, the names of a peer). Fix: the page.
-- [ ] S-422 (medium, P-DOC): the pages and the usage say that the peers of a removed bridge "stop"; they end, and a
-  rollback does not bring them back. Fix: the texts.
+  Done: 07727a27.
+- [x] S-419 (medium, P-DOC): `doc/installation.md` does not have the units of the bridges, their capabilities
+  (`CAP_SYS_ADMIN`) and their requirements (`nft`, the kernel module `wireguard`). Fix: the page. Done: 07727a27.
+- [x] S-420 (medium, P-DOC): the update of a systemd installation does not restart the units of the bridges: the
+  bridge keeps the old binary. Fix: the page names them. Done: 07727a27.
+- [x] S-421 (medium, P-DOC; plausible): `doc/user/security.md` has nothing of the bridge (the host reads the traffic of
+  a peer, the record of the handshakes, the names of a peer). Fix: the page. Done: 07727a27.
+- [x] S-422 (medium, P-DOC): the pages and the usage say that the peers of a removed bridge "stop"; they end, and a
+  rollback does not bring them back. Fix: the texts. Done: 07727a27, 5c5cbcbf.
 - [x] S-423 (low, P-OPS): `admin wireguard gate` without `-peers-per-user` (and the MCP tool without the field) sets
-  the quota back to 3. Fix: without the flag, the current quota. Tests: cmd, mcp. Done: `wireguardGateOp`; `TestWireGuardGateOp`,
-  `TestWireGuard` (mcp).
-- [ ] S-424 (low, P-DOC): the user page says that the private key is lost when the offer needs an approver; it is lost
-  only when the change set is a proposal. Fix: the page.
+  the quota back to 3. Fix: without the flag, the current quota. Tests: cmd, mcp. Done: `wireguardGateOp`;
+  `TestWireGuardGateOp`, `TestWireGuard` (mcp).
+- [x] S-424 (low, P-DOC): the user page says that the private key is lost when the offer needs an approver; it is lost
+  only when the change set is a proposal. Fix: the page. Done: 07727a27.
 - [x] S-425 (low, P-OPS): each Linux agent reports the capability `wireguard-bridge`, also without `nft` or the unit of
   the bridges. Fix: the capability only when the host has `nft` and the supervisor. Tests: devfeature. Done: the unit
   `magrathea-wgbridge` (the agent) or `magrathea-server-wgbridge` (a server node) in a unit directory and `nft`
   (`syscmd`); `TestBridgeCapability`.
-- [ ] S-426 (low, P-DOC): the usage of `wireguard revoke` says that the addresses are not used again (they are after
-  30 days). Fix: the text.
+- [x] S-426 (low, P-DOC): the usage of `wireguard revoke` says that the addresses are not used again (they are after
+  30 days). Fix: the text. Done: 5c5cbcbf.
 - [ ] S-427 (low, P-DOC): `README.md`, `CHANGELOG.md` and plan 14 have nothing of 0.50; plan 58 §10 names cases that
   the VM test does not have. Fix: the release status; plan 58 §10 names the unit tests of these cases.
 - [x] S-428 (low, P-A): a rule with peers on both sides gives the other hosts of the rule no access to the peers, with a
-  wrong warning. Fix: the compiler handles the hosts of such a rule. Tests: policy. Done: `wireGuardRule`; `TestPeersBothSides`.
+  wrong warning. Fix: the compiler handles the hosts of such a rule. Tests: policy. Done: `wireGuardRule`;
+  `TestPeersBothSides`.
 - [x] S-429 (low, P-A): the DNS of the bridge has no limit of TCP connections for each peer. Fix: a limit of the
   connections for each source address. Tests: zone. Done: `LimitPerSource` (8 connections); `TestLimitPerSource`.
 - [ ] S-430 (low, P-OPS; backlog): nothing tells an admin that a bridge does not run (the list, the monitoring page,
