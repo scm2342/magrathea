@@ -71,6 +71,14 @@ settings set	This device: Settings, Set	Settings: e	no: local function of a devi
 status	Device page	This device	device_status
 tunnel close	Device page: Reconnect	This device: t / T	no: local function of a device (plan 11)
 
+# WireGuard peers
+wireguard add	WireGuard: Add a peer	Commands (:)	propose_wireguard_peer_add (only with -public-key: MCP makes no private key)
+wireguard config	WireGuard: Configuration	Commands (:)	get_wireguard_config
+wireguard list	WireGuard	Commands (:)	list_wireguard
+wireguard rekey	WireGuard: Rekey	Commands (:)	propose_wireguard_peer (action rekey, only with -public-key)
+wireguard renew	WireGuard: Renew	Commands (:)	propose_wireguard_peer (action renew)
+wireguard revoke	WireGuard: Revoke	Commands (:)	propose_wireguard_peer (action revoke)
+
 # The session and the credentials
 credential password	Credentials page	Commands (:)	no: a secret (plan 22)
 credential recovery	Credentials page	Commands (:)	no: a secret (plan 22)
@@ -319,3 +327,13 @@ admin user roles	Users: Roles	Commands (:)	no: guard rail of MCP (plan 55 §3)
 admin webhook remove	Advanced: Webhook	Commands (:)	propose_webhook_remove
 admin webhook set	Advanced: Webhook	Commands (:)	no: a secret (plan 22)
 admin webhook show	Advanced: Webhook	Commands (:)	get_webhook (without the URL and the secret)
+
+# Admin: WireGuard bridges
+admin wireguard approve	WireGuard: Approve	Commands (:)	propose_wireguard_peer (action approve)
+admin wireguard bridge put	WireGuard: Add or change a bridge	Commands (:)	propose_wireguard_bridge_put
+admin wireguard bridge rekey	WireGuard: New keys	Commands (:)	propose_wireguard_bridge_rekey
+admin wireguard bridge remove	WireGuard: Remove the bridge	Commands (:)	propose_wireguard_bridge_remove
+admin wireguard gate	WireGuard: Set the gate	Commands (:)	propose_wireguard_gate
+admin wireguard list	WireGuard (The bridges (admin))	Commands (:)	list_wireguard
+admin wireguard offer	WireGuard: Set an offer, Remove the offer	Commands (:)	propose_wireguard_offer
+admin wireguard range	WireGuard: Set the ranges	Commands (:)	propose_wireguard_range

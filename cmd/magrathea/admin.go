@@ -309,6 +309,22 @@ applies at once or waits for approvals: magrathea admin approvals show):
              [-kill-switch default|on|off] [-block-local-network] [-priority N]
                                       the exit nodes that the devices can select (high)
   exit offer -clear (-profile <name> | -group <name>)
+  wireguard list                      the WireGuard ranges, the gate, the bridges, the offers and all peers
+  wireguard range <IPv4> <IPv6> | none
+                                      the WireGuard ranges, outside the overlay and the routes (critical; only while
+                                      the gate is off and no bridge has a pool)
+  wireguard gate [-peers-per-user 3] <days>d|off
+                                      on: the maximum lifetime of a peer after its last renewal, 1 to 90 days
+                                      (critical); off: all peers stop until the gate is on again
+  wireguard bridge put -name <name> -device <device or node> -endpoint <host:port> [-dns-forward]
+                                      add or change a bridge (critical); wireguard:<name> in the policy names its peers
+  wireguard bridge remove <name>      (critical) its peers stop
+  wireguard bridge rekey <name>       the host makes new keys (high); the peers need a new configuration
+  wireguard offer (-profile <name> | -group <name>) -bridges a,b [-groups none|inherit] [-approval admin|none]
+                                      the bridges on which the users add own peers (high; critical with inherit or
+                                      without an approval)
+  wireguard offer -clear (-profile <name> | -group <name>)
+  wireguard approve <peer>            make a peer that waits active (high)
   unmanaged gate <days>d|off          devices with a plain Nebula: the maximum lifetime (critical)
   unmanaged add -name <device> (-user <login> | -profile <name>) (-pubkey <file> | -make-key)
               [-lifetime 30d] [-out <dir>]
@@ -550,6 +566,15 @@ func adminLeaves() []adminLeaf {
 		{path: "exit remove", setup: exitAdmin},
 		{path: "exit offer", setup: exitAdmin, values: map[string][]string{
 			"mode": {"off", "optional", "default-on", "required"}, "kill-switch": {"default", "on", "off"}}},
+		{path: "wireguard list", setup: wireguardAdmin},
+		{path: "wireguard range", setup: wireguardAdmin},
+		{path: "wireguard gate", setup: wireguardAdmin},
+		{path: "wireguard bridge put", setup: wireguardAdmin},
+		{path: "wireguard bridge remove", setup: wireguardAdmin},
+		{path: "wireguard bridge rekey", setup: wireguardAdmin},
+		{path: "wireguard offer", setup: wireguardAdmin, values: map[string][]string{"groups": {"none", "inherit"},
+			"approval": {"admin", "none"}}},
+		{path: "wireguard approve", setup: wireguardAdmin},
 		{path: "unmanaged gate", setup: unmanagedAdmin},
 		{path: "unmanaged add", setup: unmanagedAdmin},
 		{path: "unmanaged renew", setup: unmanagedAdmin},

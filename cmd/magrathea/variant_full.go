@@ -31,8 +31,9 @@ func fullCommands() []*command {
 		trayCommand(),
 		nmPluginCommand(), // release 0.36 (ADR-0072)
 		debugCommand(),
-		consentCommand(), // release 0.35 (plan 47)
-		backupCommand(),  // release 0.37 (plan 44 §3.7)
+		consentCommand(),   // release 0.35 (plan 47)
+		wireguardCommand(), // release 0.50 (plan 58)
+		backupCommand(),    // release 0.37 (plan 44 §3.7)
 		authCommand("login"),
 		authCommand("logout"),
 		authCommand("whoami"),

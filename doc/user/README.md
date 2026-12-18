@@ -7,6 +7,7 @@ you an invitation (a join file, `MGJ1:` text or a QR code) and the network finge
 - [Your account](account.md): the password, the TOTP code, recovery codes, passkeys, the login.
 - [Daily use](daily-use.md): the status of your device, names, the exit node, your settings, a new device.
 - [Android](android.md): the Android app.
+- [WireGuard peers](wireguard.md): a phone or a computer with a standard WireGuard app.
 - [Documents](documents.md): the terms of use and the announcements of your network.
 - [Security and privacy](security.md): what the join protects, what the admins can see and what they can not see.
 

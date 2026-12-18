@@ -198,7 +198,8 @@ Another app on the phone can send any `Host` and `Origin`. These protections app
 
 The navigation on the left has these groups:
 
-- "My device": This device, Desktop (only in the GUI of the tray), Account and Documents (both after a login).
+- "My device": This device, Desktop (only in the GUI of the tray), Account, Documents and WireGuard (the last three
+  after a login).
 - "Network": Dashboard, Devices, Topology, Policy, DNS, Routes, Exit nodes and Kubernetes.
 - "People": Users, Groups, Profiles and tokens, and Invitations.
 - "Security": Changes, Certificates and Audit.
@@ -273,6 +274,12 @@ It updates every 5 seconds. It has no actions.
 - **Documents** (after a login): read and accept the documents of the network, or withdraw an acceptance
   ([Documents](user/documents.md)). An admin also sees the documents of the network and who accepted them
   ([Documents](admin/consent.md)).
+- **WireGuard** (after a login; [WireGuard peers](user/wireguard.md)): your peers and the bridges that you can use.
+  "Add a peer" makes the key pair in the GUI, or takes the public key of the client. "Configuration" shows the file,
+  its QR code and "Download <name>.conf", without the private key. "Renew", "Rekey" and "Revoke" (`magrathea
+  wireguard`). An admin reader also sees "The bridges (admin)": the ranges, the gate, the bridges, the offers and all
+  peers, with "Set the ranges", "Set the gate", "Add or change a bridge", "New keys", "Remove the bridge", "Set an
+  offer", "Remove the offer" and "Approve" ([WireGuard bridges](admin/wireguard.md), `magrathea admin wireguard`).
 - **Credentials** (linked from the login page). Without a session, it does the first setup: a password, the TOTP
   secret as a QR code and as text, and the confirmation with a code; then it shows the recovery codes once. With a
   session and a step-up, it changes the password, and makes a new TOTP secret and new recovery codes

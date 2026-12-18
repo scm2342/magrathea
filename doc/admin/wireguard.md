@@ -1,0 +1,116 @@
+# WireGuard bridges
+
+A WireGuard bridge gives a device with a standard WireGuard client access to the overlay: the WireGuard app on iOS,
+iPadOS, Android, macOS, Windows and ChromeOS, or `wg-quick` on Linux and on routers. The device (a "peer") has no
+software of Magrathea. Use a bridge for a platform without a client of Magrathea, for a device where the user can
+not install software, or for a guest.
+
+A peer has weaker guarantees than a device with the agent (refer to [Security](#security)). The function is off until
+an admin turns on the gate.
+
+```sh
+magrathea admin wireguard range 10.99.0.0/16 fd99::/48        # critical, once
+magrathea admin wireguard gate 30d                             # critical: on, a peer lives at most 30 days
+magrathea admin wireguard bridge put -name home -device gw -endpoint vpn.example.org:51820   # critical
+magrathea admin wireguard offer -group family -bridges home   # high: the users of the group add own peers
+magrathea admin policy set policy.txt                          # for example: allow from wireguard:home to device:nas tcp/445
+magrathea admin wireguard list
+```
+
+## The ranges and the gate
+
+- `admin wireguard range <IPv4 range> <IPv6 range>` sets one range for each address family. Each bridge gets a `/24`
+  and a `/64` of them (its pools); each peer gets an IPv4 and an IPv6 address with the same host number. The ranges
+  must be outside the overlay networks, outside each route and outside the public ranges. They change only while the
+  gate is off and no bridge has a pool (also a bridge that was deleted in the last 30 days). `range none` removes
+  them.
+- `admin wireguard gate <days>d` turns the function on: a peer lives at most this time (1 to 90 days) after its last
+  renewal. `-peers-per-user` is the quota of a user on all bridges together (default 3, 0 to 100). The gate needs
+  release 0.50 or later on all server nodes. `gate off` stops all peers until the gate is on again.
+
+## The bridge
+
+`admin wireguard bridge put -name <name> -device <device or server node> -endpoint <host:port>` adds a bridge or
+changes it. The host of a bridge does not change.
+
+- The host is a Linux device with the agent (a service device of a profile, or a device of a user with an admin
+  role), or a server node. Root on the host can read the traffic of all peers of the bridge: select the host as you
+  select a server node.
+- The host runs the bridge only in the firewall mode `managed` ([Host integration](hooks.md)), and only when its agent
+  reports the capability `wireguard-bridge` (Linux, not Android). `admin wireguard list` shows a host that can not
+  run the bridge. A disconnected device (`magrathea disconnect`) stops its bridges.
+- A bridge on a server node needs `admin node routing on` ([Routing](routing.md)). A separate device is the better
+  place; in a small network the server node can be the only host with a public address.
+- The endpoint is the address that the clients use: a DNS name or an address, and the UDP port (`[IPv6]:port` for an
+  IPv6 address). Open this UDP port on the host and on the firewall in front of it.
+- Each bridge has its own Nebula identity and its own network namespace on the host. The packets of a peer go only
+  into the overlay and to the DNS of the bridge: not to the host, its local network or the internet.
+- `-dns-forward`: the DNS of the bridge also answers the names outside the overlay zone with the resolvers of the
+  host. Without it, the DNS of the bridge refuses them.
+- `admin wireguard bridge rekey <name>`: the host makes new keys of the bridge. Each peer then needs its configuration
+  again; the frontends show its configuration as outdated.
+- `admin wireguard bridge remove <name>`: the peers of the bridge end.
+
+## The offers and the peers
+
+`admin wireguard offer (-profile <name> | -group <name>) -bridges a,b` gives the users of a profile or a group the
+right to add own peers on these bridges (up to the quota).
+
+- `-groups none` (default): a peer has no groups. The policy names the peers of a bridge with `wireguard:<bridge>`.
+  `-groups inherit` (critical): a peer also gets the groups of its owner and `user:<login>` selects it, as a device of
+  the owner.
+- `-approval admin` (default): a new peer waits until an approver approves it (`admin wireguard approve <peer>`).
+  A peer that waits ends after 30 days. `-approval none` (critical): the user adds peers alone.
+- An offer has the risk class high; with `-groups inherit` or `-approval none`, critical.
+- `admin wireguard offer -clear (-profile <name> | -group <name>)` removes the offer (medium). A peer that a user
+  added under an offer stops when no offer of the groups of its owner has its bridge. It starts again with a new
+  offer, until its normal end.
+- An admin adds a peer for another user or for a profile: `magrathea wireguard add -name <name> -bridge <bridge>
+  -user <login>` (or `-profile <name>`). The [user page](../user/wireguard.md) has the commands of a peer.
+- `any` never selects a peer, as a source or as a destination. A rule for peers names `wireguard:<bridge>`, or a group
+  or a user with `-groups inherit`.
+
+Each new peer and each new key of a peer has the risk class high (a step-up). A revocation is low. When the owner is
+removed or the bridge is deleted, the peers end at once; when the owner is disabled, the peers stop. An ended peer
+keeps its addresses for 30 days.
+
+## The policy and the hosts
+
+```
+allow from wireguard:home to device:nas tcp/445
+allow from wireguard:home to route:office tcp/443
+allow from user:alice to wireguard:home icmp
+```
+
+- A host reaches a peer, or a peer reaches a host, only with the rules of a host whose agent reports the device feature
+  `firewall-cidr` (release 0.50 or later). The check of the policy warns about each host without it. Unmanaged
+  Nebula clients never get these rules.
+- A peer can reach the networks of a route through its gateway. A peer can not reach another peer, and it can not use
+  an exit node.
+
+## DNS
+
+The DNS of the bridge answers on the first address of each pool (the configuration of a peer has them). It has the
+names of the overlay zone that the peer can reach, and the names of the peers (`<peer>.<login>.<zone>`, or
+`<peer>.<zone>` for a peer of a profile). Each peer can send at most 50 queries a second.
+
+## Presence and the idle limit
+
+The bridge reports the last handshake of each peer. `magrathea wireguard list` shows it, and the
+[idle limit](devices.md) of the owner applies as to a device: an idle peer stops until its owner renews it. With the
+view of the connected devices off, the state keeps only the day of the last handshake.
+
+## Security
+
+- The bridge decrypts the traffic of its peers. Root on the host of the bridge can read this traffic and send as each
+  peer of the bridge.
+- The bridge is a single point of access: when it stops, its peers have no access. Its UDP port is open to the
+  internet; WireGuard answers only known keys.
+- A peer has no agent: no managed settings, no kill switch, no exit node, no debug mode, no posture report, and no
+  protection of the key. A stolen key operates until the revocation or the end of the peer.
+- The server nodes never make or see a private key of a peer. MCP never makes one.
+
+## In the network document
+
+`magrathea config export` has the type `wireguard`: the ranges, the gate, the bridges and the offers, not the peers
+([The network configuration as a document](config.md)).

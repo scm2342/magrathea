@@ -37,6 +37,7 @@ Refer to [the admin guide](admin/README.md).
 | [The configuration as a document](admin/config.md) | `magrathea config export`, `plan`, `propose`: the network configuration in one YAML file; proposers for a CI job; managed scopes. |
 | [Overlay DNS](admin/dns.md) | The names of the overlay zone and the admin records. |
 | [Routing](admin/routing.md) | Subnet gateways and exit nodes, also on a server node. |
+| [WireGuard bridges](admin/wireguard.md) | Devices with a standard WireGuard app through a bridge: ranges, gate, bridges, offers. |
 | [Local hooks](admin/hooks.md) | Programs of the host admin that run at the events of the agent (connected, routes changed, …). |
 | [Client settings](admin/client-settings.md) | Settings in layers, override rules, the posture report. |
 | [Unmanaged devices](admin/unmanaged-clients.md) | Devices with a plain Nebula, for example Mobile Nebula. |
@@ -62,6 +63,7 @@ You are a user when you have a login in a network, or when you use a device that
 | [Your account](user/account.md) | The password, TOTP, recovery codes, passkeys, the login. |
 | [Daily use](user/daily-use.md) | The status of your device, names, the exit node, your settings, a new device. |
 | [Android](user/android.md) | The Android app. |
+| [WireGuard peers](user/wireguard.md) | A phone or a computer with a standard WireGuard app: add, configure, renew, revoke. |
 | [Documents](user/documents.md) | The terms of use and the announcements of your network: show, accept, withdraw. |
 | [Security and privacy](user/security.md) | What the join protects, what the admins can see and what they can not see. |
 

@@ -290,12 +290,16 @@ The weaker guarantees go into the documentation, the review of each peer, and th
   magrathea admin wireguard gate 30d                                    # critical: on, the maximum lifetime
   magrathea admin wireguard bridge put -name home -device n1 -endpoint vpn.example.org:51820   # critical
   magrathea admin wireguard bridge rekey home                           # high
-  magrathea admin wireguard bridge offer -group family -bridges home [-groups none|inherit] [-approval admin|none]
+  magrathea admin wireguard offer -group family -bridges home [-groups none|inherit] [-approval admin|none]
+  magrathea admin wireguard offer -clear -group family                  # medium
+  magrathea admin wireguard approve <peer> | list | range none | gate off
   magrathea wireguard add -name iphone -bridge home [-public-key <key>]   # high, step-up: the file and the QR code
   magrathea wireguard list | config <name> | renew <name> | rekey <name> | revoke <name>
   ```
 
-  The web GUI, the TUI and MCP have the same functions (MCP only with a public key).
+  The web GUI (the page WireGuard), the TUI (the command palette) and MCP have the same functions (MCP only with a
+  public key). The network document has the type `wireguard`: the ranges, the gate, the bridges and the offers, not
+  the peers (they are not configuration; the gate `config/document-wireguard`).
 
 ## 10. Tests
 
@@ -334,7 +338,13 @@ d. The agent on the bridge: the second Nebula instance, WireGuard through netlin
    host code, `wgbridge.Step`; the node key signs the statement of the keys, with the new purpose `wireguard-bridge`
    of the node key; plain key files as the Nebula key of the node; the units `magrathea-server-wgbridge.service` and
    `.path`, `wgbridge supervise -server`). Done (2026-12-18).
-e. The frontends and the configuration file with the QR code.
+e. Done (2026-12-18): the frontends and the configuration file with the QR code: the views (`ListWireGuard`: an
+   admin reader sees all, a user the own peers and the offered bridges) and the configuration of a peer
+   (`GetWireGuardPeerConfig`, never a private key), the file `wg-quick` from parsed values (`internal/wgconf`, with a
+   fuzz target), the operation `RekeyWireGuardBridge` (the bundle field `rekey`; the host makes new keys only while
+   the bundle has its current keys; the peers are outdated after a change of the key), the type `wireguard` of the
+   network document, the tools of MCP, the commands of the CLI, the page WireGuard of the web GUI, the documentation
+   (`doc/admin/wireguard.md`, `doc/user/wireguard.md`).
 f. The VM test `wireguard`, the documentation (with the guarantees of §8), the threat model.
 g. A security round before the release.
 

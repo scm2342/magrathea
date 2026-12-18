@@ -81,6 +81,10 @@ var (
 		"profile idle":          "Profiles and tokens: Set the limits",
 		"idp scim-hold approve": "Advanced: Groups of the IdP, Apply them", "idp scim-hold reject": "Advanced: Groups of the IdP, Keep the users active",
 		// Release 0.47 (plan 56): the Kubernetes clusters.
+		"wireguard list": "WireGuard", "wireguard range": "WireGuard: Set the ranges",
+		"wireguard gate": "WireGuard: Set the gate", "wireguard bridge put": "WireGuard: Add or change a bridge",
+		"wireguard bridge remove": "WireGuard: Remove the bridge", "wireguard bridge rekey": "WireGuard: New keys",
+		"wireguard offer": "WireGuard: Set an offer, Remove the offer", "wireguard approve": "WireGuard: Approve",
 		"k8s cluster list": "Kubernetes", "k8s cluster show": "Kubernetes: a cluster, the values of the Helm chart",
 		"k8s cluster put": "Kubernetes: Add a cluster, Change", "k8s cluster remove": "Kubernetes: Remove the cluster",
 		"k8s service list": "Kubernetes", "k8s service show": "Kubernetes: a Service, All fields",

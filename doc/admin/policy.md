@@ -34,9 +34,10 @@ show the same review.
 | `device:d` | the device `d` | the device `d` |
 | `device:<svc>.<ns>.<cluster>` | | the device of a published Kubernetes Service (only a destination) |
 | `node:n` | the server node `n` | the server node `n` |
-| `any` | each device with an operational certificate, but not the device of a Kubernetes Service | each device, also the device of a Kubernetes Service |
+| `any` | each device with an operational certificate, but not the device of a Kubernetes Service and not a WireGuard peer | each device, also the device of a Kubernetes Service; not a WireGuard peer |
 | `route:r` | | the networks of the route `r` (refer to [Routing](routing.md)) |
 | `exit:e` | | the internet through the exit node `e` (refer to [Routing](routing.md)) |
+| `wireguard:b` | the WireGuard peers of the bridge `b` | the WireGuard peers of the bridge `b` (refer to [WireGuard bridges](wireguard.md)) |
 
 - Ports: `tcp/22`, `tcp/22,443`, `tcp/8000-8100`, `udp/53`, `icmp`, `any`. Separate items with commas
   (`tcp/5432, udp/53, icmp`).
