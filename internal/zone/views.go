@@ -109,7 +109,8 @@ func (v *Views) Serve(pc net.PacketConn, l net.Listener, dev string, lookup Ifac
 		return nil, err
 	}
 	udp := &dns.Server{PacketConn: in, Handler: v}
-	tcp := &dns.Server{Listener: l, Handler: v, ReadTimeout: 5 * time.Second, WriteTimeout: 5 * time.Second}
+	tcp := &dns.Server{Listener: LimitPerSource(l, perSourceTCP), Handler: v, ReadTimeout: 5 * time.Second,
+		WriteTimeout: 5 * time.Second}
 	go func() { _ = udp.ActivateAndServe() }()
 	go func() { _ = tcp.ActivateAndServe() }()
 	return func() { _ = udp.Shutdown(); _ = tcp.Shutdown() }, nil
