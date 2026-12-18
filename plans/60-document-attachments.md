@@ -1,7 +1,7 @@
 # 60 – Attachments of documents: the root certificate of a private CA
 
 Status: draft (2026-12-18), for release 0.51 (question 508). Questions 503 to 506 and 508 to 510 decided (509 and
-510 after the security review of the design, §11). ADR-0092 (Proposed).
+510 after the security review of the design, §11). ADR-0092 (Accepted).
 This plan adds to plan 47; it does not change a decision of its ADRs.
 Related: plan 59 (HTTPS for the web sites of the overlay), IDEA-0052.
 

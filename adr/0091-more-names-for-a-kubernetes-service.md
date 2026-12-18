@@ -1,6 +1,6 @@
 # ADR-0091: More names for a Kubernetes Service, and HTTPS outside Magrathea
 
-- Status: Proposed
+- Status: Accepted (the owner, 2026-12-18)
 - Date: 2026-12-18
 
 ## Context

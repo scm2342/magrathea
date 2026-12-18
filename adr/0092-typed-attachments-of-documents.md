@@ -1,6 +1,6 @@
 # ADR-0092: Typed attachments of documents; a CA certificate only for the zone
 
-- Status: Proposed
+- Status: Accepted (the owner, 2026-12-18)
 - Date: 2026-12-18
 
 ## Context

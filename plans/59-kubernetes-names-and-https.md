@@ -1,7 +1,7 @@
 # 59 – More names for a Kubernetes Service: annotations, the Gateway API, wildcards, HTTPS
 
 Status: draft (2026-12-18), for release 0.51 (question 508). Questions 499 to 502, 507, 508, 511 and 512 decided
-(511 and 512 after the security review of the design, §12). ADR-0091 (Proposed).
+(511 and 512 after the security review of the design, §12). ADR-0091 (Accepted).
 This plan adds to plan 56; it does not change a decision of ADR-0085.
 Related: plan 60 (the root certificate of a private CA goes to the devices), IDEA-0051, IDEA-0053.
 
