@@ -217,6 +217,11 @@ func AgreementHash(b *apiv1.ConfigBundle) ([]byte, error) {
 	}
 	c := proto.Clone(b).(*apiv1.ConfigBundle)
 	c.ConfigVersion, c.ConfigHash, c.CaBundle, c.Blocklist, c.NebulaConfig = 0, nil, nil, nil, yml
+	for _, w := range c.WireguardBridges { // S-409: the blocklist of a bridge identity is local too
+		if w.NebulaConfig, err = withBlocklist(w.GetNebulaConfig(), nil); err != nil {
+			return nil, fmt.Errorf("bridge %s: %w", w.GetName(), err)
+		}
+	}
 	raw, err := proto.MarshalOptions{Deterministic: true}.Marshal(c)
 	if err != nil {
 		return nil, err
@@ -253,5 +258,42 @@ func MergeBlocklists(b, other *apiv1.ConfigBundle) (*apiv1.ConfigBundle, error) 
 	for _, k := range slices.Sorted(maps.Keys(raws)) {
 		out.Blocklist = append(out.Blocklist, raws[k])
 	}
+	// S-409: each bridge identity gets the union of the blocklists of its configurations on both nodes. The two
+	// bundles agree (AgreementHash), so they have the same bridges; a bridge without a pair keeps its own list.
+	for _, w := range out.WireguardBridges {
+		own, err := Parse(w.GetNebulaConfig())
+		if err != nil {
+			return nil, fmt.Errorf("bridge %s: %w", w.GetName(), err)
+		}
+		set := map[string]bool{}
+		for _, fp := range own.PKI.Blocklist {
+			set[fp] = true
+		}
+		for _, o := range other.GetWireguardBridges() {
+			if o.GetName() != w.GetName() {
+				continue
+			}
+			ocfg, err := Parse(o.GetNebulaConfig())
+			if err != nil {
+				return nil, fmt.Errorf("bridge %s: %w", w.GetName(), err)
+			}
+			for _, fp := range ocfg.PKI.Blocklist {
+				set[fp] = true
+			}
+		}
+		if w.NebulaConfig, err = withBlocklist(w.GetNebulaConfig(), slices.Sorted(maps.Keys(set))); err != nil {
+			return nil, fmt.Errorf("bridge %s: %w", w.GetName(), err)
+		}
+	}
 	return out, nil
+}
+
+// withBlocklist returns the Nebula configuration yml with the blocklist list.
+func withBlocklist(yml []byte, list []string) ([]byte, error) {
+	cfg, err := Parse(yml)
+	if err != nil {
+		return nil, err
+	}
+	cfg.PKI.Blocklist = list
+	return cfg.Marshal()
 }

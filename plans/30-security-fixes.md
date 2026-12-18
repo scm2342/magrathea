@@ -2825,10 +2825,10 @@ a long-lived certificate of an unmanaged gateway and a later WireGuard range (A-
   host that recorded the keys of a bridge (a statement that it signed) keeps the bridge without the capability; the
   host deletes the keys of a bridge only after it was absent from the bundle for 30 days. Tests: wgbridge (`Step`
   keeps the keys), server (the bundle with recorded keys).
-- [ ] S-409 (medium, P-RES, A3): `AgreementHash` keeps the local blocklist inside `wireguard_bridges[].nebula_config`:
+- [x] S-409 (medium, P-RES, A3): `AgreementHash` keeps the local blocklist inside `wireguard_bridges[].nebula_config`:
   after a local revocation on one node, a bridge host gets no agreement and keeps its old configuration, and the
   identity never gets the union of the blocklists. Fix: the hash clears the blocklist of each bridge configuration;
-  `MergeBlocklists` writes the union into them. Tests: nebulacfg.
+  `MergeBlocklists` writes the union into them. Tests: nebulacfg. Done: `withBlocklist`; `TestAgreementOfBridges`.
 - [ ] S-410 (medium, P-C, A6; plausible): the frontends write the configuration of a peer from the answer of one
   node: `AllowedIPs = 0.0.0.0/0`, a foreign key and endpoint, and a foreign DNS server go into the file. Fix:
   `wgconf.Check` refuses a prefix with 0 bits and each public range in `AllowedIPs`, and DNS servers outside

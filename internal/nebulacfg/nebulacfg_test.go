@@ -198,3 +198,50 @@ func TestWireGuardRules(t *testing.T) {
 		t.Errorf("parsed: %+v %+v", cfg.Firewall.Inbound[0], cfg.Tun.UnsafeRoutes[0])
 	}
 }
+
+// TestAgreementOfBridges (S-409): the blocklist in the Nebula configuration of a WireGuard bridge is local to each
+// node, as the blocklist of the bundle: two nodes agree, and the merge gives the bridge the union.
+func TestAgreementOfBridges(t *testing.T) {
+	const fp2 = "1111111111111111111111111111111111111111111111111111111111111111"
+	other := strings.Replace(base, "    - 0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0\n", "    - "+fp2+"\n", 1)
+	bundle := func(bridge string) *apiv1.ConfigBundle {
+		return &apiv1.ConfigBundle{NebulaConfig: []byte(base), WireguardBridges: []*apiv1.WireGuardBridgeConfig{
+			{Name: "home", NebulaConfig: []byte(bridge)}}}
+	}
+	a, b := bundle(base), bundle(other)
+	ha, err := AgreementHash(a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	hb, err := AgreementHash(b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(ha) != string(hb) {
+		t.Error("no agreement for bridges that differ only in the blocklist")
+	}
+	c := bundle(strings.Replace(base, "group: u:alice", "group: u:mallory", 1))
+	if hc, _ := AgreementHash(c); string(hc) == string(ha) {
+		t.Error("agreement for another firewall rule of a bridge")
+	}
+	m, err := MergeBlocklists(a, b)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := Parse(m.GetWireguardBridges()[0].GetNebulaConfig())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cfg.PKI.Blocklist) != 2 {
+		t.Errorf("the blocklist of the bridge after the merge: %v", cfg.PKI.Blocklist)
+	}
+	if hm, _ := AgreementHash(m); string(hm) != string(ha) {
+		t.Error("the merge changed more than the blocklist")
+	}
+	if _, err := MergeBlocklists(a, bundle(base)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := MergeBlocklists(a, &apiv1.ConfigBundle{NebulaConfig: []byte(base)}); err != nil {
+		t.Errorf("a merge with a bundle without the bridge: %v", err)
+	}
+}
