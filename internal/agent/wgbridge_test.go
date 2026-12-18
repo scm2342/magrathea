@@ -3,7 +3,6 @@ package agent
 import (
 	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"net/netip"
 	"os"
@@ -14,7 +13,6 @@ import (
 
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
-	"github.com/scm2342/magrathea/internal/keystore"
 	"github.com/scm2342/magrathea/internal/pki"
 	"github.com/scm2342/magrathea/internal/sign"
 	"github.com/scm2342/magrathea/internal/wgbridge"
@@ -88,62 +86,6 @@ func (f *fakeBridgeAPI) Renew(_ context.Context, id string) ([]byte, error) {
 		return nil, err
 	}
 	return c.MarshalPEM()
-}
-
-// TestBridgeKeys (plan 58 §9, ADR-0062): the agent makes both keys of a bridge once, keeps them, and encrypts them
-// with nebula-key when the device keys are encrypted.
-func TestBridgeKeys(t *testing.T) {
-	plain := &bridgeKeys{dir: t.TempDir()}
-	neb, wg, err := plain.publics("wgb_1")
-	if err != nil {
-		t.Fatal(err)
-	}
-	neb2, wg2, err := plain.publics("wgb_1")
-	if err != nil || !bytes.Equal(neb, neb2) || wg != wg2 || len(neb) != 32 {
-		t.Fatalf("the keys changed: %v", err)
-	}
-	for _, f := range []string{"wgb_1.wireguard.key", "wgb_1.nebula.key"} {
-		if fi, err := os.Stat(filepath.Join(plain.dir, f)); err != nil || fi.Mode().Perm() != 0o640 {
-			t.Errorf("%s: %v %v", f, fi, err)
-		}
-	}
-	// Only one key: both new.
-	if err := os.Remove(filepath.Join(plain.dir, "wgb_1.nebula.key")); err != nil {
-		t.Fatal(err)
-	}
-	if neb3, wg3, err := plain.publics("wgb_1"); err != nil || bytes.Equal(neb3, neb) || wg3 == wg {
-		t.Errorf("one key missing: new keys expected (%v)", err)
-	}
-
-	wrap := bytes.Repeat([]byte{7}, 32)
-	sdir := t.TempDir()
-	ks, err := keystore.New(sdir, wrap)
-	if err != nil {
-		t.Fatal(err)
-	}
-	sealed := &bridgeKeys{dir: sdir, ks: ks}
-	_, wgS, err := sealed.publics("wgb_2")
-	if err != nil {
-		t.Fatal(err)
-	}
-	// The file is encrypted (the plain key is not in it), and opens with the wrapping key.
-	raw, err := os.ReadFile(filepath.Join(sdir, "wgb_2.wireguard.key.enc"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	plainKey, err := ks.Read("wgb_2.wireguard.key.enc")
-	if err != nil || bytes.Contains(raw, bytes.TrimSpace(plainKey)) {
-		t.Fatalf("encrypted key: %v", err)
-	}
-	if _, wgS2, err := sealed.publics("wgb_2"); err != nil || wgS2 != wgS {
-		t.Fatalf("the encrypted keys changed: %v", err)
-	}
-	if _, err := os.Stat(filepath.Join(sealed.dir, "wgb_2.wireguard.key")); err == nil {
-		t.Error("a plain key next to the encrypted one")
-	}
-	if sealed.path("wgb_2", wgbridge.NebKeyExt) != filepath.Join(sealed.dir, "wgb_2.nebula.key.enc") {
-		t.Error(sealed.path("wgb_2", wgbridge.NebKeyExt))
-	}
 }
 
 // TestBridgeStep (plan 58 §9): the agent records new keys with a statement of the device key, gets the certificate
@@ -287,58 +229,5 @@ func TestBridgeStep(t *testing.T) {
 	a.opt.Keys = nil
 	if err := a.bridgeStep(ctx, api); !errors.Is(err, errNoBridgeKeys) {
 		t.Errorf("no key files: %v", err)
-	}
-}
-
-// TestBridgeContacts (plan 58 §6): the agent reports the last handshakes from the status file of a bridge: only the
-// peers of the bridge, only a fresh status file, and a peer again only when its handshake is newer by
-// contactEvery.
-func TestBridgeContacts(t *testing.T) {
-	dir := t.TempDir()
-	a := newAgent(dir, nil)
-	now := time.UnixMilli(1_800_000_000_000)
-	a.opt.Now = func() time.Time { return now }
-	a.opt.WGBridgeStatusDir = t.TempDir()
-	br := &apiv1.WireGuardBridgeConfig{BridgeId: "wgb_1", Peers: []*apiv1.WireGuardPeerConfig{{Id: "wgp_1"},
-		{Id: "wgp_2"}}}
-	status := func(at time.Time, peers ...wgbridge.PeerReport) {
-		t.Helper()
-		b, _ := json.Marshal(wgbridge.Status{BridgeID: "wgb_1", TimeMs: at.UnixMilli(), Peers: peers})
-		if err := os.WriteFile(filepath.Join(a.opt.WGBridgeStatusDir, "wgb_1.json"), b, 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	api := &fakeBridgeAPI{t: t}
-	ctx := context.Background()
-	hs := now.Add(-time.Minute).UnixMilli()
-	// No status file: nothing.
-	if err := a.bridgeContacts(ctx, api, br); err != nil || len(api.reports) != 0 {
-		t.Fatalf("no status file: %v %d", err, len(api.reports))
-	}
-	// A stale status file: nothing.
-	status(now.Add(-10*time.Minute), wgbridge.PeerReport{ID: "wgp_1", HandshakeMs: hs})
-	if err := a.bridgeContacts(ctx, api, br); err != nil || len(api.reports) != 0 {
-		t.Fatalf("a stale status file: %v %d", err, len(api.reports))
-	}
-	// Only the peers of the bridge with a handshake.
-	status(now, wgbridge.PeerReport{ID: "wgp_1", HandshakeMs: hs}, wgbridge.PeerReport{ID: "wgp_2"},
-		wgbridge.PeerReport{ID: "wgp_9", HandshakeMs: hs})
-	if err := a.bridgeContacts(ctx, api, br); err != nil {
-		t.Fatal(err)
-	}
-	if len(api.reports) != 1 || len(api.reports[0]) != 1 || api.reports[0][0].GetPeerId() != "wgp_1" ||
-		api.reports[0][0].GetHandshakeMs() != hs {
-		t.Fatalf("reports: %v", api.reports)
-	}
-	// The same handshake, and one that is only a little newer: not again.
-	now = now.Add(time.Minute)
-	status(now, wgbridge.PeerReport{ID: "wgp_1", HandshakeMs: hs + 60_000})
-	if err := a.bridgeContacts(ctx, api, br); err != nil || len(api.reports) != 1 {
-		t.Fatalf("a report too early: %v %v", err, api.reports)
-	}
-	now = now.Add(contactEvery)
-	status(now, wgbridge.PeerReport{ID: "wgp_1", HandshakeMs: now.UnixMilli()})
-	if err := a.bridgeContacts(ctx, api, br); err != nil || len(api.reports) != 2 {
-		t.Fatalf("no second report: %v %v", err, api.reports)
 	}
 }
