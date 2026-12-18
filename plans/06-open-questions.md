@@ -1984,3 +1984,9 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      secure defaults.
 519. ADR-0093 (61): **Recommendation:** Accepted after the security review of the design and the answers to 516 to
      518.
+520. A login and a device name must not be equal (61 §6, ADR-0093; the review of 2026-12-19, R-03): today a device
+     of a profile can have the name of a login. With plan 61, a service of that device is then in the name subtree
+     of the user, and two equal certificate names stop the compile of the network. **Recommendation:** behind a
+     gate, the state machine refuses a new name of a device, a node or a peer that is a login (also a removed one),
+     and a new login that is such a name. Names that are equal today stay; such a host can not have a service. The
+     rule applies to each network, also without services.

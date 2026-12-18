@@ -20,8 +20,12 @@ gives a group or a profile a right with a quota and an approval mode.
 ## Decision
 
 - **A service is a publication of a device** (plan 61): its own Nebula identity for each service and host, with
-  `mg:service` and the groups of the service, and nothing of its host. The controls of ADR-0085 apply: the groups
-  are destination-only, the identity is not in `any` as a source, and its name is never a source.
+  the groups of the service and the system group `mg:device-service`, and nothing of its host. The identity is not
+  a device of the table of devices (as the bridge identity of ADR-0090), and it has no signing key: no key of a
+  service can sign for a user. The groups are destination-only, and the name is never a source.
+- **`any` does not select a service identity**, as a source and as a destination. A rule reaches a service only
+  through a group of the service or its device name. A service identity reaches no host and no server node; the
+  agent of the host makes its renewals.
 - **The agent of the host runs the proxy** without privileges, with Nebula in user space. The proxy sends TCP ports
   to a backend on the loopback address.
 - **The backend address is only local.** The replicated state has the ports, not the backend. An admin or a server
@@ -31,9 +35,11 @@ gives a group or a profile a right with a quota and an approval mode.
   of its user. An offer has the groups, the quota, the lifetime and the approval mode. The gate is a network
   setting, off by default.
 - **The principal of a request is the device.** The device key signs the request and the key statement of the
-  identity; the state machine checks both against the key of the host in the state. The voters sign the entitlement
+  identity; the state machine checks both against the key of the host in the state, inside a clock window. The voters
+  sign the entitlement
   of the identity (ADR-0052).
-- **The names:** the device name of an identity is below the name of its host. A device of a profile can get names
+- **The names:** the device name of an identity is below the name of its host. A login and the name of a device, a
+  node or a peer must not be equal, so that this subtree has one owner. A device of a profile can get names
   directly in the zone, by the rules of ADR-0091. A device of a user gets no other name: no short name, no name
   directly in the zone and no wildcard, also not with an approval.
 - **The audience of a service of a user device** is `own` (the other devices of the same user, a rule of the
@@ -41,12 +47,14 @@ gives a group or a profile a right with a quota and an approval mode.
 - **A service of a user device has an end** and follows its host and its owner (revoked, stopped, restricted, idle,
   removed). A stopped service keeps its name and its address for 30 days.
 - **The consent of the user** is on the device: the own password for each new service, or a pre-approval with a
-  list of local ports, an audience and an end. The agent enforces it. It is not a control of the network.
+  list of local ports, an audience and an end. The agent enforces it. It is not a control of the network, and it
+  does not protect against root of the device.
 - **MCP does not change** (ADR-0020): it proposes the admin operations; the MCP of a device has no tool that
   publishes a service, also not inside a pre-approval.
 
 ## Consequences
 
+- The design had a security review before the implementation (plan 61 §15, R-01 to R-08).
 - A server gets services with their own names, addresses and groups. A rule to a service opens only the ports of
   the proxy. A backend can listen only on the loopback address.
 - A name of a user service has its owner in it, and only the owner can publish it again. An address is not used
@@ -55,6 +63,9 @@ gives a group or a profile a right with a quota and an approval mode.
 - **The backend sees the loopback address as the source.** A program that trusts local connections then trusts each
   client that the policy admits. Magrathea can only warn; the PROXY header helps only a backend that reads it.
 - Each service uses an overlay address and a certificate. The quota of an offer counts also the stopped services.
+- An admin who wants a rule for all services must name their groups: `to any` is not sufficient. This is different
+  from a Service of a cluster (ADR-0085).
+- The proxy has its own user and wrapping key, so a compromised proxy does not get the key of the host.
 - Root on a host (A3) gets the keys of its service identities and can publish inside the offer. It gets no group
   outside the offer and no name outside the subtree of the device. One compromised server process (A6) can not set
   a key, make a request or open a local port. One admin (A5) can not open a local port. Plan 39 gets these lines.

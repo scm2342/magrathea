@@ -1,7 +1,7 @@
 # 61 – Services of a device: a publication without Kubernetes
 
 Status: draft (2026-12-19), for release 0.51 with plans 59 and 60 (question 514). Questions 514 to 518 decided;
-question 519 open (§15: after the security review of the design). ADR-0093 (Proposed).
+questions 519 and 520 open (§15). The design had a security review (2026-12-19, §15). ADR-0093 (Proposed).
 This plan adds to plans 56 and 59; it does not change a decision of ADR-0085, ADR-0090 or ADR-0091.
 Related: IDEA-0054 (this plan is its promotion), IDEA-0053, IDEA-0055, IDEA-0031.
 
@@ -36,8 +36,16 @@ Three uses, one mechanism:
 - The forwarder gets only a `net.Conn`. It does not read the certificate of the peer.
 - A proxy is a row of the table `devices` with the profile of its cluster as the owner. It is of the kind `service`
   because a row of `k8s_proxies` names it. `pki.ServiceGroups` gives it `mg:service` in place of `mg:member`.
-- `checkK8s` and `checkK8sSources` (`internal/fsm/k8s.go`) enforce the destination-only groups. `matchesAny`
-  (`internal/policy/compile.go`) admits only `mg:member` for `any` as a source.
+- `checkK8s` and `checkK8sSources` (`internal/fsm/k8s.go`) enforce the destination-only groups, by the profile of
+  the cluster. `matchesAny` (`internal/policy/compile.go`) admits only `mg:member` for `any` as a source.
+  `matchesDestination` admits `mg:service` for `any` as a destination: `allow from group:ops to any` reaches each
+  proxy (plan 56 §11.1). `mg:service` also reaches the API port of the server nodes.
+- Each active row of `devices` of a user has a signing key that the state machine accepts as the key of that user
+  (`verifyUserSignature`). A row of `devices` also gets the document gate, the grants and the idle limit.
+- The bridge identity of plan 58 is not a row of `devices` and has no signing key. An address of a bridge identity
+  is held until the end of its last certificate.
+- `deviceNameFree` does not check the logins, and a new login is not checked against the device names. Today the
+  two kinds of names can be equal.
 - The WireGuard bridge (plan 58 §9) gives a host a second identity without a token: the agent makes the keys and
   signs a statement with its device signing key (`RecordWireGuardBridgeKeys`); the state machine checks the
   signature against the key of the host in the state; the agent then gets the certificate with
@@ -66,12 +74,19 @@ Three uses, one mechanism:
   groups, its state and its end. The new tables are separate from the tables of plan 56 (technical default, decided
   by the agent): a cluster and a device are different publishers, and ADR-0085 stays as it is. The code of the
   checks (names, destination-only groups) is shared.
-- **One identity for each service and host** (technical default, decided by the agent): a row of `devices` of the kind
-  `service`, with a link to its host. Its certificate has `mg:service` and the groups of the service, and nothing of
-  its host: not the groups of the user, not `u:<login>`, not `mg:member`. Thus a rule that admits the host does not
-  admit the service identity, and the opposite. A service identity does not count in the device quota of a user.
-- **The service follows its host.** When the host is revoked, stopped, restricted (plan 47), idle (ADR-0059) or
-  removed, the service is the same, in the same change. When the owner of the host is removed or disabled, also.
+- **One identity for each service and host** (technical default, decided by the agent). It is a row of a new table
+  of service identities, as the bridge identity of plan 58, and **not a row of `devices`** (the review, R-02). It
+  has a Nebula key and no signing key: no key of a service can sign for a user. The state model adds it as a host
+  of the compiler. Its certificate has only the groups of the service and the new system group
+  `mg:device-service`; nothing of its host: not the groups of the user or of the profile, not `u:<login>`, not
+  `mg:member`.
+- **`mg:device-service` is not in `any`**, as a source and as a destination (the review, R-01; as a peer of plan
+  58). A rule reaches a service only when it names a group of the service or its device name. The group has no
+  rule of the invariants: the host makes the renewals, so a service identity reaches no server node.
+- **The service follows its host**, by one derived rule of the state model (R-07): a service operates only while
+  its host is in the model, operational and not restricted (revoked, stopped, suspended, lapsed, auto-restricted,
+  restricted by a document, idle, removed; the owner removed or disabled). A new key of the host (`RotateDeviceKeys`)
+  ends the keys of its services: the agent makes new keys and new statements.
 - **The backend is local.** The state has the ports of the service. The address of the backend is only in the local
   configuration of the host (§8). No admin and no server node can make a host send a local port to the overlay.
 - **A service only answers.** The controls of plan 56 §11.1 apply: destination-only groups, no `mg:member`, the
@@ -110,28 +125,39 @@ An offer gives the devices of a profile, or the devices of the users of a group,
 ### 4.3 The request of a device
 
 - The agent signs a `ServiceRequest` with the device signing key (the new purpose `service-request`): publish, change
-  or remove a service of this device. A server node submits it. The state machine checks the signature against the
-  key of the host in the state, the offer of the owner (the profile of the device, or the groups of its user), the
-  quota, the names and the groups. The time of a request must be later than the last request of the device.
-- No session of the user is necessary (question 518): the principal is the device. The reason is §12: a person with
-  root on the
-  device has the device key. The audit event has the device and its owner.
-- The rate (technical default): 10 requests of a device in one hour on each node.
+  or remove a service of this device. The agent signs this purpose only for its own code; a local program can not get
+  such a signature from the socket. A server node submits the request. The state machine checks the signature
+  against the key of the host in the state, the offer of the owner (the profile of the device, or the groups of its
+  user), the quota, the names and the groups.
+- The freshness (R-08): the time of a request must be later than the last request of the device and inside the
+  clock window of a key statement (`maxClockSkewMs`). Thus a server node can not keep a request and submit it later.
+- No session of the user is necessary (question 518): the principal is the device. This is different from a new
+  peer of plan 58, which needs a session with a step-up. The reason is §12: a person with root on the device has
+  the device key, and the server nodes enforce the offer. The audit event has the device and its owner.
+- The rate is in the state (R-04; technical default): at most 10 applied requests of a device in one hour.
 - A new service needs the quorum. Without quorum the agent tries again; the services that run continue.
 
 ## 5. The identity of a service
 
-- As the bridge identity of plan 58 §9: the agent makes the Nebula key and the signing key of the service and signs
-  a statement (the purpose `service-keys`: the service, the host, the public keys, the time). The state machine
-  checks it against the signing key of the host. Thus one compromised server process can not set a key (A6).
+- The keys, as the bridge identity of plan 58 §9: the agent makes the Nebula key of the service and signs a
+  statement with the device signing key of the host (the purpose `service-keys`: the service, the host, the public
+  key, the time). The state machine checks it against the signing key of the host, with the clock window. Thus one
+  compromised server process can not set a key (A6).
 - The voters sign the entitlement of the identity (the new kind `device-service`: the name, the address, the groups,
-  the Nebula key). The signer issues only with it (ADR-0052). The host device gets the certificate with its own
-  authentication (`RenewService`); the issue log of the host records it.
-- The keys are on the host as the device keys (ADR-0062), so a restart of the proxy needs no server node.
+  the Nebula key). The signer issues only with it (ADR-0052). The agent of the host gets the certificate with its own
+  authentication (`RenewService`, with the checks of `Renew`). The issue log of the host records it with the service
+  as its subject: the local revocation, the key epoch and the states of the host cover it.
+- The agent gets the configuration of each identity in the bundle of the host and writes the files of the service
+  (as `wgb_*.pb`). The proxy process makes no call to a server node.
+- **The keys on the host** (R-06): the unit of the services has its own user and its own wrapping key
+  (ADR-0062), not the key of the Nebula of the host. The supervisor opens the keys and gives each process only the
+  key of its service. A restart of a proxy needs no server node.
 - The lifetime of the certificate is the lifetime of the certificates of the host, and never after the end of the
   service.
-- `PublishService` reserves the name and the lowest free address (plan 56 §6). A service keeps its address while its
-  object exists.
+- **The address** (R-04): `PublishService` reserves the name and the lowest free address (plan 56 §6). A service
+  keeps its address while its object exists. After the removal, the address is held until the end of the last
+  certificate of the identity, as the address of a bridge identity. The quota of §4.2 counts the services and the
+  addresses of removed services that wait (at most two times `max`, as S-342 of plan 56).
 
 ## 6. Names
 
@@ -140,8 +166,14 @@ An offer gives the devices of a profile, or the devices of the users of a group,
 | a device of a profile | `<svc>.<device>` (`gitlab.web1.acme.internal`) | names directly in the zone: `zone_names` of the offer, an approval, or the admin (§4.1) |
 | a device of a user | `<svc>.<device>.<login>` (`preview.laptop.alice.acme.internal`) | none |
 
-- The subtree below a device name belongs to that device (plan 59 §3.6 already refuses each other owner there).
+- The subtree below a device name belongs to that device (plan 59 §3.6 refuses the names of a cluster there).
   Plan 15 gets the rule: a service identity has one more label than its host.
+- **A login and a device name must not be equal** (R-03; question 520). Today they can be: then
+  `<svc>.<device>.<zone>` of a server `alice` is in the subtree of the user `alice`, and two equal certificate names
+  stop the compile of the network. The new rule, behind a gate: the state machine refuses a new name of a device, a
+  node or a peer that is a login (also a removed one), and a new login (also the automatic login of an OIDC user)
+  that is such a name. A host with an old collision can not have a service. The function "is this name free" of
+  plan 59 §4 gets the service names, the device names of the identities, and `<device>.<login>` of devices and peers.
 - **A device of a user never gets another name** (question 516): no short name, no name directly in the zone, no
   wildcard, also not with an approval. Reasons: a user with the name `wiki` can collect the passwords of the
   colleagues; a name that goes from one owner to another sends the stored cookies and credentials of the clients to
@@ -151,7 +183,8 @@ An offer gives the devices of a profile, or the devices of the users of a group,
   Nebula admits a peer only with a certificate for the address. A stopped service keeps its object and its address
   for 30 days (§9), so the same name gets the same address again. An old answer thus gives the same service or no
   connection, never another device.
-- The function "is this name free" of plan 59 §4 gets the service names and the device names of the identities.
+- The state machine refuses a new name of a device (`RenameDevice`) and a new login of a user while the device or
+  the user has services (technical default, decided by the agent): the owner removes the services first.
 - All web sites of the zone are one site for cookies (plan 59 §6.3). The documentation of the offers says that a
   user with a service can set a cookie for the other web sites of the zone.
 
@@ -160,7 +193,10 @@ An offer gives the devices of a profile, or the devices of the users of a group,
 ### 7.1 Groups
 
 - The groups of a service are destination-only (plan 56 §4): `PutService`, `PutServiceOffer` and each policy change
-  enforce it with the checks of plan 56. The admin writes the rule: `allow from group:dev to group:share-dev`.
+  enforce it. The checks of plan 56 get a second key: the groups of the offers and of the services, not only the
+  profile of a cluster. The admin writes the rule: `allow from group:dev to group:share-dev`.
+- A rule with `to any` does not reach a service (§3). Thus the audience of a service is only its groups, its device
+  name in a rule, and `own`.
 - The proxy listens only on the ports of the service. The Nebula firewall of the identity enforces the inbound rules.
 
 ### 7.2 The audience `own`
@@ -188,11 +224,16 @@ the policy). It is the audience with the least access, so it can be a later step
 - **The backend** is `127.0.0.0/8` or `::1` with a port (technical default, decided by the agent). The agent refuses
   each other address. An option of the service sends the PROXY protocol header version 2 (plan 59 §5).
 - **The process:** the unit `magrathea-services` (`magrathea service supervise`, started by a path unit, as the
-  bridge) starts one process for each service, with the generic parts of `internal/k8sproxy`. The user has no
-  capability, no device and no network namespace. The process reads the keys of its service only.
-- **The consent on a device of a user** (question 517): `publish`, `backend`, `start` and `allow` need the new
-  polkit action `org.magrathea.agent.service` with the own password of the user (as a grant, plan 47 §6). `stop` and
-  `remove` need only `use` (the safe direction). On a device of a profile, the commands are for root.
+  bridge) starts one process for each service, with the generic parts of `internal/k8sproxy` (Nebula in user space
+  and the forwarder). The unit has its own user, no capability, no device and no network namespace. Each process
+  gets only the key of its service (§5).
+- **The consent on a device of a user** (question 517): `publish`, `backend`, `start`, `remove` and `allow` need the
+  new polkit action `org.magrathea.agent.service` with the own password, only for the user who joined the device
+  (`joinedBy`); another user of the computer needs `service-other` (an admin of the computer), as the grants of plan
+  47 §6 (R-05). `stop` needs only `use` (the safe direction). Root, the agent user and the members of the socket
+  group get each action without a question, as today; on a host without polkit only they can use the commands. The
+  documentation says that the consent protects against the programs of the user, not against root. On a device of a
+  profile, the commands are for root.
 - **The pre-approval** (`service allow`): a list of local ports or ranges (never all ports), the audience and an end
   (at most 30 days). The agent keeps it in its data directory. Inside it, `publish` needs only the action `use`. The
   pre-approval is local: it is a protection of the user against the programs of the device, not a control of the
@@ -236,7 +277,9 @@ the policy). It is the audience with the least access, so it can be a later step
 
 | Attacker (plan 39) | Can | Can not |
 |--------------------|-----|---------|
-| root on the host, or a person with the device key | answer for the services of the host; publish services inside the offer, up to the quota; with a pre-approval or the password of the user, open the listed local ports | get a name outside the subtree of the device (a profile: outside `zone_names`); get a group outside the offer; reach another host with a service identity |
+| root on the host, or a person with the device key (A3) | answer for the services of the host; publish services inside the offer, up to the quota; open each local port of the host | get a name outside the subtree of the device (a profile: outside `zone_names`); get a group outside the offer; reach a host or a server node with a service identity; sign for the user with a key of a service |
+| a user with an offer | run a web site in the zone below the own name; set a cookie for the zone (§6) | reach clients that the offer does not name: `to any` does not select a service |
+| a compromised proxy process | read the traffic of its service; open connections to the loopback address of the host | read the key of the host or of another service |
 | a program of the user without root | read the list of the services; with a pre-approval, publish a listed port to the listed audience | publish another port or to another audience without the password |
 | one compromised server process (A6) | refuse or delay requests | set the key of a service; make a request of a device; make a host send a local port |
 | one admin (A5) | define a service and an offer (with the approvals of their class) | make a host send a local port: the backend is local |
@@ -250,7 +293,8 @@ the policy). It is the audience with the least access, so it can be a later step
   the groups of the offer. The default of each offer is no group and `approval: admin`.
 - The security does not depend on the consent of the user (ADR-0014): the server nodes enforce the offer. The
   consent and the pre-approval limit what a program of the device can do without the user.
-- The churn of addresses: the quota counts the stopped services, and the rate limit of §4.3 applies.
+- The churn of addresses: the quota counts the stopped services and the addresses that wait, and the rate limit of
+  §4.3 is in the state.
 - Plan 39 gets the lines of this table for A3, A5 and A6.
 
 ## 13. Tests and documentation
@@ -278,18 +322,34 @@ the policy). It is the audience with the least access, so it can be a later step
 - (e) Use 3: the offers to groups, `own`, the lifetime, the consent, the pre-approval, the tray and the local web
   GUI; its tests and its documentation.
 
-## 15. Questions
+## 15. The security review of 2026-12-19 and the questions
+
+A Fable agent reviewed the design of commit 2ef49141 against the code and the base plans (R-01 to R-08). All
+findings hold; the corrections are in the text above.
+
+| Finding | Correction |
+|---------|------------|
+| R-01 (high): `to any` reaches each `mg:service` host, so `own` and the groups were not the only audience; `mg:service` reaches the API port of the server nodes | the own group `mg:device-service`, not in `any`, no invariant (§3, §7.1) |
+| R-02 (high): a row of `devices` of a user has a signing key with the authority of the user, the groups of the profile, the document gate and the idle limit | an own table as the bridge identity, no signing key (§3, §5) |
+| R-03: a login and a device name can be equal, so the subtree of a device is not exclusive | the two kinds of names exclude each other, behind a gate; question 520 (§6) |
+| R-04: publish and remove use up the addresses; the rate was for each node; the held address | the quota counts the waiting addresses; the rate in the state; the address as a bridge address (§4.3, §5) |
+| R-05: "the own password" does not hold for root, the socket group, another user of the session | `joinedBy`, `service-other`, the honest limit; `remove` needs the consent (§8) |
+| R-06: a proxy with the wrapping key of the host can open all keys | an own user and wrapping key; one key for each process (§5, §8) |
+| R-07: gaps of "follows its host" (a key rotation, lapsed, suspended, auto-restricted) | one derived rule; new service keys after a rotation (§3) |
+| R-08: a request without a clock window; the difference from a peer of plan 58 | the window; the difference is written down (§4.3) |
+| wrong facts: "a device quota of a user"; "the signing key of the service, as the bridge" | removed (§3, §5) |
 
 Decided (the owner, 2026-12-19): 514 (all of this plan in release 0.51, with plans 59 and 60), 515 (no change of
 MCP: no tool that publishes a service on a device), 516 (a service of a user device has only the name below the
 device, §6), 517 (the own password, and a pre-approval, §8), 518 (the device key is the principal; the secure
 defaults of an offer, §4.2 and §4.3).
 
-Open: 519 (ADR-0093 Accepted), after the security review of the design.
+Open: 519 (ADR-0093 Accepted), 520 (a login and a device name must not be equal, §6).
 
-Decided by the agent (technical defaults): one identity for each service and host, separate tables, the backend only
-on the loopback address, TCP only, Linux first, the 30 days of a stopped service, the rate limit, no approval for a
-service with only the audience `own`.
+Decided by the agent (technical defaults): one identity for each service and host, in an own table; the group
+`mg:device-service` outside `any`; the backend only on the loopback address; TCP only; Linux first; the 30 days of a
+stopped service; the rate limit; no approval for a service with only the audience `own`; no rename of a device or a
+login with services.
 
 ## 16. Related
 
