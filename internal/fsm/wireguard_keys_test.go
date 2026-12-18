@@ -88,3 +88,64 @@ func TestWireGuardBridgeKeys(t *testing.T) {
 		t.Errorf("entitlement of a bridge on a suspended device: %v %v", e, err)
 	}
 }
+
+// TestReportPeerContact (plan 58 §6): a node records the last handshakes of the peers of a bridge: only peers of the
+// bridge, only times that are not after the entry; a newer time replaces an older one. With the view of the connected
+// devices off, the state keeps only the day.
+func TestReportPeerContact(t *testing.T) {
+	n := newAdminNet(t)
+	n.enableAll()
+	day := int64(24 * time.Hour / time.Millisecond)
+	bob := n.addUser("bob")
+	home := &raftv1.PutWireGuardBridge{Id: newID(t, ids.WireGuardBridge, n.f.now), Name: "home",
+		DeviceId: n.owner.device, Endpoint: "vpn.example.org:51820"}
+	phone := &raftv1.AddWireGuardPeer{Id: newID(t, ids.WireGuardPeer, n.f.now), BridgeId: home.Id, Name: "phone",
+		OwnerUserId: bob.user, PublicKey: wgKey(1)}
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(
+		&raftv1.SetWireGuardRanges{Cidr4: "10.99.0.0/16", Cidr6: "fd99::/48"},
+		&raftv1.SetWireGuardGate{MaxLifetimeMs: 30 * day, PeersPerUser: 3}, home, phone), nil)))
+	contact := func(bridge string, cs ...*raftv1.PeerContact) []byte {
+		return n.nodeCommand(n.f.node, n.nodeID(), raftv1.CommandType_COMMAND_TYPE_REPORT_PEER_CONTACT,
+			&raftv1.ReportPeerContact{BridgeId: bridge, Contacts: cs})
+	}
+	seen := func() int64 {
+		t.Helper()
+		var ms int64
+		if err := n.db.QueryRow(`SELECT seen_ms FROM wireguard_peers WHERE id = ?`, phone.Id).Scan(&ms); err != nil {
+			t.Fatal(err)
+		}
+		return ms
+	}
+	at := n.now + 5000 // after the entry: nodeCommand seals with n.now plus a counter
+	for _, c := range []struct {
+		name string
+		cmd  []byte
+		want string
+	}{
+		{"another peer", contact(home.Id, &raftv1.PeerContact{PeerId: "wgp_x", SeenMs: n.now}), "not a peer"},
+		{"no bridge", contact("wgb_x", &raftv1.PeerContact{PeerId: phone.Id, SeenMs: n.now}), "no bridge"},
+		{"no time", contact(home.Id, &raftv1.PeerContact{PeerId: phone.Id}), "time"},
+		{"a future time", contact(home.Id, &raftv1.PeerContact{PeerId: phone.Id, SeenMs: at + 10*60*1000}), "after"},
+		{"empty", contact(home.Id), "contacts"},
+	} {
+		wantReject(t, n.apply(c.cmd), c.want)
+	}
+	mustApply(t, n.apply(contact(home.Id, &raftv1.PeerContact{PeerId: phone.Id, SeenMs: n.now - 1000})))
+	if got := seen(); got != n.now-1000 {
+		t.Errorf("seen_ms %d, want %d", got, n.now-1000)
+	}
+	mustApply(t, n.apply(contact(home.Id, &raftv1.PeerContact{PeerId: phone.Id, SeenMs: n.now - 5000})))
+	if got := seen(); got != n.now-1000 {
+		t.Errorf("an older contact replaced the newer one: %d", got)
+	}
+	// The view of the connected devices off: only the day.
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(&raftv1.SetPresence{On: false}), nil)))
+	if got := seen(); got != (n.now-1000)/day*day {
+		t.Errorf("the view off keeps the time: %d", got)
+	}
+	n.now += 2 * day
+	mustApply(t, n.apply(contact(home.Id, &raftv1.PeerContact{PeerId: phone.Id, SeenMs: n.now - 1000})))
+	if got := seen(); got != (n.now-1000)/day*day {
+		t.Errorf("seen_ms %d with the view off, want the day %d", got, (n.now-1000)/day*day)
+	}
+}

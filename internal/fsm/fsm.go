@@ -161,6 +161,7 @@ var commands = map[raftv1.CommandType]map[uint32]handler{
 	raftv1.CommandType_COMMAND_TYPE_RECORD_CREDENTIAL_KEY:        {1: applyRecordCredentialKey},
 	raftv1.CommandType_COMMAND_TYPE_RECORD_GRANT:                 {1: applyRecordGrant},               // release 0.40 (plan 47 §6.1)
 	raftv1.CommandType_COMMAND_TYPE_RECORD_WIREGUARD_BRIDGE_KEYS: {1: applyRecordWireGuardBridgeKeys}, // release 0.50 (plan 58 §9)
+	raftv1.CommandType_COMMAND_TYPE_REPORT_PEER_CONTACT:          {1: applyReportPeerContact},         // release 0.50 (plan 58 §6)
 	raftv1.CommandType_COMMAND_TYPE_BACKUP_KEY_CHALLENGE:         {1: applyBackupKeyChallenge},        // release 0.40 (plan 47 §7.4)
 	raftv1.CommandType_COMMAND_TYPE_K8S_REQUEST:                  {1: applyK8sRequest},                // release 0.47 (plan 56 §6)
 	raftv1.CommandType_COMMAND_TYPE_ENROLL_K8S_PROXY:             {1: applyEnrollK8sProxy},            // release 0.47 (plan 56 §5.4)

@@ -1000,3 +1000,66 @@ func applyRecordWireGuardBridgeKeys(ctx context.Context, a *apply) error {
 		WHERE id = ?`, k.GetNebulaPubkey(), k.GetWireguardPubkey(), k.GetTimeMs(), k.GetBridgeId())
 	return err
 }
+
+// maxPeersPerBridge is the size of the pool of a bridge: the hosts 2 to 254.
+const maxPeersPerBridge = 253
+
+// applyReportPeerContact is the node command REPORT_PEER_CONTACT (plan 58 §6): the last handshakes of the peers of a
+// bridge, as its host reported them (the node checked the host; a bridge on a node reports through its own node).
+// Only peers of the bridge, only times that are not after the entry; a newer time replaces an older one. With the
+// view of the connected devices off, the state keeps only the day (for the idle limit, not for a view).
+func applyReportPeerContact(ctx context.Context, a *apply) error {
+	net, err := loadNetwork(ctx, a)
+	if err != nil {
+		return err
+	}
+	if err := verifyNodeSigner(ctx, a, net.id); err != nil {
+		return err
+	}
+	p := &raftv1.ReportPeerContact{}
+	if err := proto.Unmarshal(a.env.GetPayload(), p); err != nil {
+		return reject("malformed ReportPeerContact")
+	}
+	if n := len(p.GetContacts()); n == 0 || n > maxPeersPerBridge {
+		return reject("%d contacts in the report (1 to %d)", n, maxPeersPerBridge)
+	}
+	var node sql.NullString
+	err = a.tx.QueryRowContext(ctx, `SELECT node_id FROM wireguard_bridges WHERE id = ? AND network_id = ?
+		AND deleted_ms IS NULL`, p.GetBridgeId(), net.id).Scan(&node)
+	if errors.Is(err, sql.ErrNoRows) {
+		return reject("peer contacts: no bridge %q", p.GetBridgeId())
+	} else if err != nil {
+		return err
+	}
+	if node.Valid && node.String != a.env.GetSigner() {
+		return reject("peer contacts: only the node %s reports its bridge", node.String)
+	}
+	on, err := PresenceOn(ctx, a.tx, net.id)
+	if err != nil {
+		return err
+	}
+	const day = int64(24 * time.Hour / time.Millisecond)
+	for i, c := range p.GetContacts() {
+		ms := c.GetSeenMs()
+		if ms <= 0 {
+			return reject("contact %d: the time %d", i, ms)
+		}
+		if sub := a.env.GetSubmittedMs(); sub > 0 && ms > sub+timeToleranceMs {
+			return reject("contact %d: the time %d is after the time of the entry", i, ms)
+		}
+		if !on {
+			ms = ms / day * day
+		}
+		res, err := a.tx.ExecContext(ctx, `UPDATE wireguard_peers SET seen_ms = max(seen_ms, ?) WHERE id = ?
+			AND bridge_id = ? AND network_id = ?`, ms, c.GetPeerId(), p.GetBridgeId(), net.id)
+		if err != nil {
+			return err
+		}
+		if n, err := res.RowsAffected(); err != nil {
+			return err
+		} else if n == 0 {
+			return reject("contact %d: %q is not a peer of bridge %s", i, c.GetPeerId(), p.GetBridgeId())
+		}
+	}
+	return nil
+}

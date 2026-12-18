@@ -25,7 +25,21 @@ service AgentService {
   // certificate of the bridge identity.
   rpc RecordWireGuardBridgeKeys(RecordWireGuardBridgeKeysRequest) returns (RecordWireGuardBridgeKeysResponse);
   rpc RenewWireGuardBridge(RenewWireGuardBridgeRequest) returns (RenewWireGuardBridgeResponse);
+  // Release 0.50 (plan 58 §6): the last handshakes of the peers of a WireGuard bridge of this device.
+  rpc ReportWireGuardContacts(ReportWireGuardContactsRequest) returns (ReportWireGuardContactsResponse);
 }
+
+message ReportWireGuardContactsRequest {
+  string bridge_id = 1;
+  repeated WireGuardContact contacts = 2; // at most one for each peer of the bridge
+}
+
+message WireGuardContact {
+  string peer_id = 1;
+  int64 handshake_ms = 2; // the last handshake of the peer on the bridge
+}
+
+message ReportWireGuardContactsResponse {}
 
 message RecordWireGuardBridgeKeysRequest {
   magrathea.sign.v1.Signed keys = 1; // purpose "wireguard-bridge", body magrathea.sign.v1.WireGuardBridgeKeys

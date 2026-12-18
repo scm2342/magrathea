@@ -20,6 +20,7 @@ import (
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/devfeature"
+	"github.com/scm2342/magrathea/internal/fsm"
 	"github.com/scm2342/magrathea/internal/pki"
 	"github.com/scm2342/magrathea/internal/policy"
 	"github.com/scm2342/magrathea/internal/statemodel"
@@ -125,6 +126,68 @@ func (a *agentService) RenewWireGuardBridge(ctx context.Context,
 		return nil, err
 	}
 	return connect.NewResponse(&apiv1.RenewWireGuardBridgeResponse{Cert: pem}), nil
+}
+
+// ReportWireGuardContacts submits the last handshakes of the peers of a bridge of the calling device (plan 58 §6):
+// only the host of the bridge, only peers of the bridge, no time in the future. The node submits a contact only when
+// it is newer than the state by presenceFresh (the view of the connected devices on) or by a day (off): the log does
+// not grow with each handshake.
+func (a *agentService) ReportWireGuardContacts(ctx context.Context,
+	req *connect.Request[apiv1.ReportWireGuardContactsRequest]) (*connect.Response[apiv1.ReportWireGuardContactsResponse], error) {
+	s := a.s
+	id := deviceFrom(ctx).id
+	m := req.Msg
+	if n := len(m.GetContacts()); n == 0 || n > 253 {
+		return nil, invalid("1 to 253 contacts")
+	}
+	var host sql.NullString
+	err := s.cfg.State.QueryRowContext(ctx, `SELECT device_id FROM wireguard_bridges WHERE id = ? AND deleted_ms IS NULL`,
+		m.GetBridgeId()).Scan(&host)
+	if errors.Is(err, sql.ErrNoRows) || err == nil && host.String != id {
+		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("this device is not the host of the bridge"))
+	} else if err != nil {
+		return nil, err
+	}
+	now := s.cfg.Now()
+	if wait := s.limits.report.Allow(id+"/wireguard", now); wait > 0 {
+		s.metrics.limited.WithLabelValues("report").Inc()
+		return nil, tooMany(wait)
+	}
+	n, err := s.network(ctx)
+	if err != nil {
+		return nil, err
+	}
+	on, err := fsm.PresenceOn(ctx, s.cfg.State, n.id)
+	if err != nil {
+		return nil, err
+	}
+	const day = int64(24 * time.Hour / time.Millisecond)
+	out := &raftv1.ReportPeerContact{BridgeId: m.GetBridgeId()}
+	for _, c := range m.GetContacts() {
+		ms := c.GetHandshakeMs()
+		if ms <= 0 || ms > now.Add(time.Minute).UnixMilli() {
+			return nil, invalid("the time of a handshake")
+		}
+		var stored int64
+		err := s.cfg.State.QueryRowContext(ctx, `SELECT seen_ms FROM wireguard_peers WHERE id = ? AND bridge_id = ?`,
+			c.GetPeerId(), m.GetBridgeId()).Scan(&stored)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, invalid("not a peer of the bridge: " + c.GetPeerId())
+		} else if err != nil {
+			return nil, err
+		}
+		ms = min(ms, now.UnixMilli())
+		if (on && ms-stored >= presenceFresh.Milliseconds()) || (!on && ms/day > stored/day) {
+			out.Contacts = append(out.Contacts, &raftv1.PeerContact{PeerId: c.GetPeerId(), SeenMs: ms})
+		}
+	}
+	if len(out.GetContacts()) > 0 {
+		if err := s.submitNode(ctx, raftv1.CommandType_COMMAND_TYPE_REPORT_PEER_CONTACT, out); err != nil {
+			s.log.Info("WireGuard peer contacts refused", "device", id, "bridge", m.GetBridgeId(), "error", err)
+			return nil, err
+		}
+	}
+	return connect.NewResponse(&apiv1.ReportWireGuardContactsResponse{}), nil
 }
 
 // bridgeConfigs returns the WireGuard bridges of each host (by host ID): the Nebula configuration of the identity and

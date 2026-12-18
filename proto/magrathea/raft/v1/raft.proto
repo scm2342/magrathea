@@ -87,6 +87,7 @@ enum CommandType {
   COMMAND_TYPE_K8S_REQUEST = 61; // release 0.47 (plan 56 §6): a publication of the operator of a Kubernetes cluster
   COMMAND_TYPE_ENROLL_K8S_PROXY = 62; // release 0.47 (plan 56 §5.4): the keys of the device of a Kubernetes Service
   COMMAND_TYPE_RECORD_WIREGUARD_BRIDGE_KEYS = 63; // release 0.50 (plan 58 §9): the keys of a bridge, signed by its host
+  COMMAND_TYPE_REPORT_PEER_CONTACT = 64; // release 0.50 (plan 58 §6): the last contacts of WireGuard peers
 }
 
 // A change set (plans/11, plans/16). Signed by the author (purpose "change-set").
@@ -885,6 +886,18 @@ message RecordGrant {
 // device signing key of a device, the API key of a server node).
 message RecordWireGuardBridgeKeys {
   magrathea.sign.v1.Signed keys = 1; // purpose "wireguard-bridge", body magrathea.sign.v1.WireGuardBridgeKeys
+}
+
+// ReportPeerContact (the payload of REPORT_PEER_CONTACT, plan 58 §6): the last handshakes of the peers of one bridge,
+// as its host reported them to the node. With the view of the connected devices off, the state keeps only the day.
+message ReportPeerContact {
+  string bridge_id = 1;
+  repeated PeerContact contacts = 2;
+}
+
+message PeerContact {
+  string peer_id = 1;
+  int64 seen_ms = 2;
 }
 
 // ConsentStep (the payload of CONSENT_STEP, plan 47 §4.4): the gate at the time of a freshness statement of the voters.

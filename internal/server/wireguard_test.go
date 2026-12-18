@@ -152,9 +152,11 @@ func TestWireGuardBridgeIdentity(t *testing.T) {
 	gw := e.enroll(e.makeUserToken(laptop, user, "auto"), "gw")
 	bridge := &raftv1.PutWireGuardBridge{Id: mustID(ids.WireGuardBridge), Name: "home", DeviceId: gw.id,
 		Endpoint: "vpn.example.org:51820"}
+	peer := &raftv1.AddWireGuardPeer{Id: mustID(ids.WireGuardPeer), BridgeId: bridge.Id, Name: "phone",
+		OwnerUserId: user, PublicKey: base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{7}, 32))}
 	if res := e.changeSet(laptop, admin.Op(&raftv1.SetWireGuardRanges{Cidr4: "10.99.0.0/16", Cidr6: "fd99::/48"}),
 		admin.Op(&raftv1.SetWireGuardGate{MaxLifetimeMs: int64(30 * 24 * time.Hour / time.Millisecond), PeersPerUser: 3}),
-		admin.Op(bridge)); res.Rejected() {
+		admin.Op(bridge), admin.Op(peer)); res.Rejected() {
 		t.Fatal(res.Reason)
 	}
 	pub, _, err := pki.NewNebulaKey()
@@ -195,5 +197,26 @@ func TestWireGuardBridgeIdentity(t *testing.T) {
 	if c.Name() != bridge.Id || !slices.Equal(c.Groups(), []string{"mg:wireguard-bridge"}) ||
 		fmt.Sprint(c.UnsafeNetworks()) != "[10.99.0.0/24 fd99::/64]" || !bytes.Equal(c.PublicKey(), pub) {
 		t.Errorf("certificate: %s %v %v", c.Name(), c.Groups(), c.UnsafeNetworks())
+	}
+	// The last handshakes of the peers (plan 58 §6): only the host reports them, only for the peers of the bridge.
+	hs := time.Now().Add(-time.Minute).UnixMilli()
+	report := func(a *agent, peerID string) error {
+		_, err := a.client.ReportWireGuardContacts(ctx, connect.NewRequest(&apiv1.ReportWireGuardContactsRequest{
+			BridgeId: bridge.Id, Contacts: []*apiv1.WireGuardContact{{PeerId: peerID, HandshakeMs: hs}}}))
+		return err
+	}
+	if err := report(laptop, peer.Id); err == nil {
+		t.Error("a device that is not the host reports the contacts of the bridge")
+	}
+	if err := report(gw, "wgp_x"); err == nil {
+		t.Error("a contact of a peer that is not on the bridge")
+	}
+	if err := report(gw, peer.Id); err != nil {
+		t.Fatal(err)
+	}
+	var seen int64
+	if err := e.state.QueryRow(`SELECT seen_ms FROM wireguard_peers WHERE id = ?`, peer.Id).Scan(&seen); err != nil ||
+		seen != hs {
+		t.Errorf("seen_ms %d (%v), want %d", seen, err, hs)
 	}
 }

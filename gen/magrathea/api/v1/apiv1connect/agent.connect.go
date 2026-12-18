@@ -62,6 +62,9 @@ const (
 	// AgentServiceRenewWireGuardBridgeProcedure is the fully-qualified name of the AgentService's
 	// RenewWireGuardBridge RPC.
 	AgentServiceRenewWireGuardBridgeProcedure = "/magrathea.api.v1.AgentService/RenewWireGuardBridge"
+	// AgentServiceReportWireGuardContactsProcedure is the fully-qualified name of the AgentService's
+	// ReportWireGuardContacts RPC.
+	AgentServiceReportWireGuardContactsProcedure = "/magrathea.api.v1.AgentService/ReportWireGuardContacts"
 )
 
 // AgentServiceClient is a client for the magrathea.api.v1.AgentService service.
@@ -82,6 +85,8 @@ type AgentServiceClient interface {
 	// certificate of the bridge identity.
 	RecordWireGuardBridgeKeys(context.Context, *connect.Request[v1.RecordWireGuardBridgeKeysRequest]) (*connect.Response[v1.RecordWireGuardBridgeKeysResponse], error)
 	RenewWireGuardBridge(context.Context, *connect.Request[v1.RenewWireGuardBridgeRequest]) (*connect.Response[v1.RenewWireGuardBridgeResponse], error)
+	// Release 0.50 (plan 58 §6): the last handshakes of the peers of a WireGuard bridge of this device.
+	ReportWireGuardContacts(context.Context, *connect.Request[v1.ReportWireGuardContactsRequest]) (*connect.Response[v1.ReportWireGuardContactsResponse], error)
 }
 
 // NewAgentServiceClient constructs a client for the magrathea.api.v1.AgentService service. By
@@ -155,6 +160,12 @@ func NewAgentServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(agentServiceMethods.ByName("RenewWireGuardBridge")),
 			connect.WithClientOptions(opts...),
 		),
+		reportWireGuardContacts: connect.NewClient[v1.ReportWireGuardContactsRequest, v1.ReportWireGuardContactsResponse](
+			httpClient,
+			baseURL+AgentServiceReportWireGuardContactsProcedure,
+			connect.WithSchema(agentServiceMethods.ByName("ReportWireGuardContacts")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -170,6 +181,7 @@ type agentServiceClient struct {
 	recordGrant               *connect.Client[v1.RecordGrantRequest, v1.RecordGrantResponse]
 	recordWireGuardBridgeKeys *connect.Client[v1.RecordWireGuardBridgeKeysRequest, v1.RecordWireGuardBridgeKeysResponse]
 	renewWireGuardBridge      *connect.Client[v1.RenewWireGuardBridgeRequest, v1.RenewWireGuardBridgeResponse]
+	reportWireGuardContacts   *connect.Client[v1.ReportWireGuardContactsRequest, v1.ReportWireGuardContactsResponse]
 }
 
 // WatchConfig calls magrathea.api.v1.AgentService.WatchConfig.
@@ -222,6 +234,11 @@ func (c *agentServiceClient) RenewWireGuardBridge(ctx context.Context, req *conn
 	return c.renewWireGuardBridge.CallUnary(ctx, req)
 }
 
+// ReportWireGuardContacts calls magrathea.api.v1.AgentService.ReportWireGuardContacts.
+func (c *agentServiceClient) ReportWireGuardContacts(ctx context.Context, req *connect.Request[v1.ReportWireGuardContactsRequest]) (*connect.Response[v1.ReportWireGuardContactsResponse], error) {
+	return c.reportWireGuardContacts.CallUnary(ctx, req)
+}
+
 // AgentServiceHandler is an implementation of the magrathea.api.v1.AgentService service.
 type AgentServiceHandler interface {
 	// Long-poll: returns when the configuration version is higher than known_version, or after a timeout.
@@ -240,6 +257,8 @@ type AgentServiceHandler interface {
 	// certificate of the bridge identity.
 	RecordWireGuardBridgeKeys(context.Context, *connect.Request[v1.RecordWireGuardBridgeKeysRequest]) (*connect.Response[v1.RecordWireGuardBridgeKeysResponse], error)
 	RenewWireGuardBridge(context.Context, *connect.Request[v1.RenewWireGuardBridgeRequest]) (*connect.Response[v1.RenewWireGuardBridgeResponse], error)
+	// Release 0.50 (plan 58 §6): the last handshakes of the peers of a WireGuard bridge of this device.
+	ReportWireGuardContacts(context.Context, *connect.Request[v1.ReportWireGuardContactsRequest]) (*connect.Response[v1.ReportWireGuardContactsResponse], error)
 }
 
 // NewAgentServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -309,6 +328,12 @@ func NewAgentServiceHandler(svc AgentServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(agentServiceMethods.ByName("RenewWireGuardBridge")),
 		connect.WithHandlerOptions(opts...),
 	)
+	agentServiceReportWireGuardContactsHandler := connect.NewUnaryHandler(
+		AgentServiceReportWireGuardContactsProcedure,
+		svc.ReportWireGuardContacts,
+		connect.WithSchema(agentServiceMethods.ByName("ReportWireGuardContacts")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/magrathea.api.v1.AgentService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case AgentServiceWatchConfigProcedure:
@@ -331,6 +356,8 @@ func NewAgentServiceHandler(svc AgentServiceHandler, opts ...connect.HandlerOpti
 			agentServiceRecordWireGuardBridgeKeysHandler.ServeHTTP(w, r)
 		case AgentServiceRenewWireGuardBridgeProcedure:
 			agentServiceRenewWireGuardBridgeHandler.ServeHTTP(w, r)
+		case AgentServiceReportWireGuardContactsProcedure:
+			agentServiceReportWireGuardContactsHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -378,4 +405,8 @@ func (UnimplementedAgentServiceHandler) RecordWireGuardBridgeKeys(context.Contex
 
 func (UnimplementedAgentServiceHandler) RenewWireGuardBridge(context.Context, *connect.Request[v1.RenewWireGuardBridgeRequest]) (*connect.Response[v1.RenewWireGuardBridgeResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.api.v1.AgentService.RenewWireGuardBridge is not implemented"))
+}
+
+func (UnimplementedAgentServiceHandler) ReportWireGuardContacts(context.Context, *connect.Request[v1.ReportWireGuardContactsRequest]) (*connect.Response[v1.ReportWireGuardContactsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.api.v1.AgentService.ReportWireGuardContacts is not implemented"))
 }

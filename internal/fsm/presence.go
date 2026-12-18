@@ -79,7 +79,8 @@ func PresenceOn(ctx context.Context, q querier, networkID string) (bool, error) 
 	return on, err
 }
 
-// setPresence turns the view of the connected devices on or off (operation 58); off deletes the observations.
+// setPresence turns the view of the connected devices on or off (operation 58); off deletes the observations and
+// keeps only the day of the last contact of a WireGuard peer.
 func (c *changeSet) setPresence(ctx context.Context, o *raftv1.SetPresence) error {
 	if err := c.require(rolesAdmin, "SetPresence"); err != nil {
 		return err
@@ -90,5 +91,11 @@ func (c *changeSet) setPresence(ctx context.Context, o *raftv1.SetPresence) erro
 	if o.GetOn() {
 		return nil
 	}
-	return c.exec(ctx, `DELETE FROM device_presence WHERE device_id IN (SELECT id FROM devices WHERE network_id = ?)`, c.net.id)
+	if err := c.exec(ctx, `DELETE FROM device_presence WHERE device_id IN (SELECT id FROM devices WHERE network_id = ?)`,
+		c.net.id); err != nil {
+		return err
+	}
+	// The last contacts of the WireGuard peers (plan 58 §6): only the day stays, for the idle limit.
+	return c.exec(ctx, `UPDATE wireguard_peers SET seen_ms = seen_ms / ?1 * ?1 WHERE network_id = ?2`,
+		int64(24*time.Hour/time.Millisecond), c.net.id)
 }
