@@ -1,9 +1,8 @@
 # 58 – The WireGuard bridge: standard WireGuard clients in the overlay
 
-Status: design (2026-12-18), no release (question 490). It promotes IDEA-0050. The spike `wireguard-bridge`
-(`plans/spikes/wireguard-bridge.md`) passed, also with IPv6. The owner decided questions 487 to 492 and 494; question
-493 (the release) is open.
-Related: ADR-0089 (Proposed), plan 24 (routes and gateways), plan 25 (unmanaged devices: the model of the gate),
+Status: release 0.50 (question 493); the design is done (2026-12-18). It promotes IDEA-0050. The spike
+`wireguard-bridge` (`plans/spikes/wireguard-bridge.md`) passed, also with IPv6. The owner decided questions 487 to 494.
+Related: ADR-0089 (Accepted), plan 24 (routes and gateways), plan 25 (unmanaged devices: the model of the gate),
 plan 56 (a host that represents devices without Nebula), plan 35 (the confirmation limit), plan 39 (threat model).
 
 ## 1. The use
@@ -180,7 +179,7 @@ The weaker guarantees go into the documentation, the review of each peer, and th
 
 ## 11. Steps
 
-a. ADR-0089 to Accepted, and the release (question 493).
+a. Done (2026-12-18): ADR-0089 Accepted, release 0.50 (question 493), plan 39.
 b. The state, the operations and the feature gate; the range and the pools.
 c. The compiler: the rules of the bridge and of the destinations, the routes, the DNS of the bridge.
 d. The agent on the bridge: WireGuard through netlink, the peers, the reports of the handshakes.
@@ -190,4 +189,4 @@ g. A security round before the release.
 
 ## 12. Open questions
 
-- 493: the release.
+None (2026-12-18).

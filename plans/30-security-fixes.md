@@ -2112,7 +2112,7 @@ S-205, S-273 (E-07).
   forward a query in the mode `full` with a spoofed overlay source (the answer goes to the other device). Fix: bind
   the stub to the Nebula interface; truncate a forwarded answer for a UDP client.
   Backlog (§6, low; the decision of the agent, SR-2026-12-13): the binding to the interface is not a small change;
-  the attacker reads nothing (a load and a reflection inside the overlay).
+  the attacker reads nothing (a load and a reflection inside the overlay). Release 0.50 (question 493).
 - [x] S-292 (low, P-DOC; plausible): `doc/installation.md` updates the held server packages with
   `--disableexcludes=magrathea`; dnf 5 (Fedora 43) has only the option `disable_excludes`. Fix: `--setopt`.
   Tests: none (docs; the row says not tested in a VM test).
@@ -2751,6 +2751,7 @@ of Windows (E-08).
   SID of the client at the accept (the token of the process of `GetNamedPipeClientProcessId`). Not small (question
   486): the virtual account of the agent can not open the token of a process of another user, and the elevated
   administrator has the SID of the user who joined; the fix is a second pipe only for SYSTEM and the Administrators.
+  Release 0.50 (question 493).
 - [x] S-400 (low, P-RES; 0.49, question 486): `magrathea uninstall` from the installed binary plans the removal of its file at the
   next start of Windows by the path: an installation before that start loses its binary at the start. Fix: the running
   binary gets a unique name first. Done: `removeFolderLater` (the name `.old-<time>`, then

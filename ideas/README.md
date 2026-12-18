@@ -53,7 +53,7 @@ This directory keeps ideas that we possibly examine at a later time. An idea is 
 | [IDEA-0047](0047-one-cluster-for-many-tenants.md) | One cluster for many tenants, with shared lighthouses | Parked (plan 01 blocks it: a non-goal) | ADR-0006, ADR-0014, ADR-0024, ADR-0027, ADR-0042, ADR-0052 |
 | [IDEA-0048](0048-a-macos-app-bundle.md) | A macOS app bundle with a signature of Apple | Parked (needs an account of Apple) | ADR-0011, ADR-0080, ADR-0081 |
 | [IDEA-0049](0049-a-local-read-model-of-the-frontends.md) | A local read model for the frontends on a slow link | New | ADR-0014, ADR-0021, ADR-0025, ADR-0002 |
-| [IDEA-0050](0050-wireguard-clients-through-a-bridge.md) | Standard WireGuard clients through a bridge into the overlay | Promoted to plan 58 / ADR-0089 (no release) | ADR-0089, ADR-0014, ADR-0036, ADR-0016, ADR-0038, ADR-0085, ADR-0059, ADR-0002, ADR-0004, ADR-0040 |
+| [IDEA-0050](0050-wireguard-clients-through-a-bridge.md) | Standard WireGuard clients through a bridge into the overlay | Promoted to plan 58 / ADR-0089 (release 0.50) | ADR-0089, ADR-0014, ADR-0036, ADR-0016, ADR-0038, ADR-0085, ADR-0059, ADR-0002, ADR-0004, ADR-0040 |
 
 ## Rules (ADR-0031)
 

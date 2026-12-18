@@ -615,16 +615,21 @@ Not public yet, for friends and other early users, but set up as a public projec
   - [x] A security round before the tag (SR-2026-12-17, S-382 to S-402; S-399 in the backlog), then the full check
     and the status.
 
+- [ ] Release 0.50 (the owner, 2026-12-18, question 493): the WireGuard bridge (plan 58, ADR-0089) and S-291 and
+  S-399 of the backlog (plan 30). The steps of plan 58 §11:
+  - [x] (a) ADR-0089 Accepted, plan 39.
+  - [ ] (b) The state, the operations and the feature gate; the ranges and the pools.
+  - [ ] (c) The compiler: the rules of the bridge and of the destinations, the routes, the DNS of the bridge.
+  - [ ] (d) The agent on the bridge: WireGuard through netlink, the peers, the reports of the handshakes.
+  - [ ] (e) The frontends and the configuration file with the QR code.
+  - [ ] (f) The VM test `wireguard`, the documentation, the threat model.
+  - [ ] S-291 (the stub resolver on the Nebula interface) and S-399 (a pipe of the agent for the administrators).
+  - [ ] A security round before the tag, then the full check and the status.
+
 ## Designed, without a release (2026-12-04)
-The owner promoted IDEA-0034 to IDEA-0038 to designs (questions 317 to 328). A release decision places them later.
-Plan 46 and plan 47 steps a and b went into release 0.35 (question 344).
-- Plan 43, ADR-0073: the declarative configuration (the network document, `config plan` and `propose`, the proposer,
-  the managed scopes).
-- Plan 44, ADR-0074: automatic encrypted backups to targets (spool, S3, WebDAV), approved by the owners.
-- Plan 45, ADR-0075: OpenTofu: a provider for the network document (after plan 43) and a module for the hosts.
-- Plan 47, ADR-0077, steps c to g: the generated notices, the debug grant, the carrier grant, the attestations.
-- Plan 58, ADR-0089 (Proposed): the WireGuard bridge for standard WireGuard clients (IDEA-0050; questions 487 to
-  492 and 494; the release: question 493).
+The owner promoted IDEA-0034 to IDEA-0038 to designs (questions 317 to 328). Plan 44 went into release 0.37; plan 43
+and plan 47 into releases 0.35 and 0.40 (questions 344, 383, 424). Without a release:
+- Plan 45, ADR-0075: OpenTofu: a provider for the network document (plan 43) and a module for the hosts.
 
 ## Phase 9 – Hardening
 - Keep the device signing keys in a TPM or the Secure Enclave. Keep the node CA keys in an HSM or a TPM.

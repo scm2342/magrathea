@@ -1853,8 +1853,10 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      **Changed recommendation:** dual stack in the first release, as the devices (the same host number; an IPv6 pool
      for each bridge); the spike `wireguard-bridge` W8 passed with IPv6. **Decision (2026-12-18, the owner):** the
      changed recommendation.
-493. The release of plan 58 (05, 58): **Recommendation:** the owner decides it when the roadmap after Phase 8 is set
-     (Phase 9 first).
+493. ~~The release of plan 58~~ (05, 58): **Recommendation (first):** the owner decides it when the roadmap after
+     Phase 8 is set (Phase 9 first). **Recommendation (2026-12-18, the owner started a new release):** plan 58 in
+     release 0.50, with S-291 and S-399 of the backlog (plan 30); nothing else, because plan 58 is large.
+     **Decision (2026-12-18, the owner):** the recommendation. ADR-0089 is Accepted.
 494. ~~The groups of a WireGuard peer~~ (58 §2, ADR-0089): **Recommendation:** only the group `wireguard:<bridge>`, so
      that the policy names the peers on purpose. **Decision (2026-12-18, the owner):** a setting. The setting is on
      the offer (decided by the agent): `-groups none` (default, the recommendation) or `-groups inherit` (also the

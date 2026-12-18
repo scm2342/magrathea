@@ -1,6 +1,6 @@
 # ADR-0089: Standard WireGuard clients through a bridge
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-18
 
 ## Context
@@ -37,7 +37,7 @@ address. A pool inside the overlay network does not operate (Nebula drops it).
   days). A user adds peers for themselves up to a quota; an admin also for others (question 489). A new peer or key
   is high with step-up; a new bridge is critical; an offer is high. The owner extends a peer with a confirmation
   (ADR-0059).
-- The design is in plan 58. No release (question 490).
+- The design is in plan 58. Release 0.50 (question 493).
 
 ## Consequences
 
@@ -48,7 +48,7 @@ address. A pool inside the overlay network does not operate (Nebula drops it).
   posture report and no key protection.
 - Attackers of plan 39: A3 with root on a bridge can read the traffic of the peers of that bridge and send as them, only
   inside its pool; A1 reaches the WireGuard port (it answers only to known keys); A4 and A5 are limited by the quota and
-  the risk classes. Plan 39 gets the bridge as a component when this ADR is Accepted.
+  the risk classes. Plan 39 has the bridge as a component.
 - New parts: a device kind, the ranges, the pools and the offers in the state, rules with `local_cidr` and `cidr` in the
   compiler, WireGuard through netlink in the agent (pure Go, ADR-0004), DNS on the bridge for its peers, a VM test.
 - The range must not overlap the overlay networks or the routes; the FSM checks it.
