@@ -615,12 +615,16 @@ Not public yet, for friends and other early users, but set up as a public projec
   - [x] A security round before the tag (SR-2026-12-17, S-382 to S-402; S-399 in the backlog), then the full check
     and the status.
 
-- [ ] Release 0.50 (the owner, 2026-12-18, question 493): the WireGuard bridge (plan 58, ADR-0089) and S-291 and
+- [ ] Release 0.50 (the owner, 2026-12-18, question 493): the WireGuard bridge (plan 58, ADR-0090) and S-291 and
   S-399 of the backlog (plan 30). The steps of plan 58 §11:
-  - [x] (a) ADR-0089 Accepted, plan 39.
-  - [ ] (b) The state, the operations and the feature gate; the ranges and the pools.
-  - [ ] (c) The compiler: the rules of the bridge and of the destinations, the routes, the DNS of the bridge.
-  - [ ] (d) The agent on the bridge: WireGuard through netlink, the peers, the reports of the handshakes.
+  - [x] (a) ADR-0089 Accepted, plan 39; the review of the design: ADR-0090 (it supersedes ADR-0089), questions 495
+    to 498.
+  - [ ] (b) The state, the operations and the feature gates; the ranges, the pools, the bridge identities, the peers;
+    the exit nodes with the public ranges.
+  - [ ] (c) The compiler: the rules of the bridge identity and of the destinations, the routes, the device feature
+    `firewall-cidr`, the DNS of the bridge.
+  - [ ] (d) The agent on the bridge: the second Nebula instance, WireGuard through netlink, the drops on `wg0`, the
+    peers, the reports of the handshakes.
   - [ ] (e) The frontends and the configuration file with the QR code.
   - [ ] (f) The VM test `wireguard`, the documentation, the threat model.
   - [ ] S-291 (the stub resolver on the Nebula interface) and S-399 (a pipe of the agent for the administrators).

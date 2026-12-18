@@ -1,6 +1,6 @@
 # ADR-0089: Standard WireGuard clients through a bridge
 
-- Status: Accepted
+- Status: Superseded by ADR-0090
 - Date: 2026-12-18
 
 ## Context

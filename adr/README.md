@@ -92,4 +92,5 @@ Each important decision has an ADR. Refer to ADR-0001 for the rules. Use `templa
 | [ADR-0086](0086-order-of-the-stage-3-platforms-after-macos.md) | Order of the stage 3 platforms after macOS: OpenBSD, FreeBSD, then Windows | Accepted |
 | [ADR-0087](0087-bsd-tests-in-vms-from-nix-images.md) | OpenBSD and FreeBSD tests in VMs from images that Nix makes | Accepted |
 | [ADR-0088](0088-the-agent-socket-of-windows-is-a-named-pipe.md) | The agent socket of Windows is a named pipe with impersonation | Accepted |
-| [ADR-0089](0089-standard-wireguard-clients-through-a-bridge.md) | Standard WireGuard clients through a bridge | Accepted |
+| [ADR-0089](0089-standard-wireguard-clients-through-a-bridge.md) | Standard WireGuard clients through a bridge | Superseded by ADR-0090 |
+| [ADR-0090](0090-the-wireguard-bridge-with-its-own-identity.md) | The WireGuard bridge with its own identity | Accepted |

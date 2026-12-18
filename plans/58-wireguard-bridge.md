@@ -1,9 +1,11 @@
 # 58 – The WireGuard bridge: standard WireGuard clients in the overlay
 
-Status: release 0.50 (question 493); the design is done (2026-12-18). It promotes IDEA-0050. The spike
-`wireguard-bridge` (`plans/spikes/wireguard-bridge.md`) passed, also with IPv6. The owner decided questions 487 to 494.
-Related: ADR-0089 (Accepted), plan 24 (routes and gateways), plan 25 (unmanaged devices: the model of the gate),
-plan 56 (a host that represents devices without Nebula), plan 35 (the confirmation limit), plan 39 (threat model).
+Status: release 0.50 (question 493); the design is done (2026-12-18), changed after the review of the design
+(2026-12-18, questions 495 to 498, ADR-0090). It promotes IDEA-0050. The spike `wireguard-bridge`
+(`plans/spikes/wireguard-bridge.md`) passed, also with IPv6. The owner decided questions 487 to 498.
+Related: ADR-0090 (Accepted; it supersedes ADR-0089), plan 24 (routes and gateways), plan 25 (unmanaged devices: the
+model of the gate), plan 56 (a host that represents devices without Nebula; the proxies), plan 54 (the firewall mode
+of a host), plan 35 (the confirmation limit), plan 39 (threat model).
 
 ## 1. The use
 
@@ -14,63 +16,95 @@ Linux, Windows, macOS, iOS, iPadOS, Android, ChromeOS and OpenWrt. The device ha
 - devices where the user can not install software (a laptop of a company);
 - a guest, or a phone of a user without the app.
 
-The access has weaker guarantees than a device with the agent (§7). The function is off by default.
+The access has weaker guarantees than a device with the agent (§8). The function is off by default.
 
 ## 2. The model
 
-- **The range.** The network has one WireGuard range for each address family (question 487), for example
-  `10.99.0.0/16` and `fd99::/48`. They are outside the overlay networks (`cidr4`, `cidr6`), and they do not overlap a
-  route of plan 24. The spike showed the reason: a receiver drops a source address of an unsafe network inside its own
+- **The ranges.** The network has one WireGuard range for each address family (question 487), for example
+  `10.99.0.0/16` and `fd99::/48`. The FSM refuses a range that overlaps the overlay networks (`cidr4`, `cidr6`), a
+  route of plan 24 (and `PutRoute` refuses a route that overlaps a range), or a public range (`policy.PublicRanges`;
+  question 496: the exit nodes have the public ranges). The ranges change only when no bridge has a pool. The spike
+  showed why the range is outside the overlay: a receiver drops a source address of an unsafe network inside its own
   overlay network (`ErrUnsafeVPNOverlap`).
-- **Dual stack** (question 492): as each device of Magrathea, each peer has an IPv4 and an IPv6 address with the same
-  host number, and each bridge has an IPv4 pool (`/24`) and an IPv6 pool (`/64`). The DNS of the bridge answers A and
-  AAAA records; each rule and each route of §3 exists for both families (the spike, W8).
-- **The bridge** is a named object, as an exit node (`admin exit put`): a name, a managed Linux device or a server
-  node (question 491), its endpoint (a host name or an address and the UDP port). The FSM gives each bridge its pools
-  from the ranges. The certificate of the bridge has its pools as unsafe networks (as a gateway of plan 24).
+- **Dual stack** (question 492): each peer has an IPv4 and an IPv6 address with the same host number, and each bridge
+  has an IPv4 pool (`/24`) and an IPv6 pool (`/64`). The DNS of the bridge answers A and AAAA records; each rule and
+  each route of §3 exists for both families (the spike, W8).
+- **The bridge** is a named object, as an exit node (`admin exit put`): a name, its host (a managed Linux device or a
+  server node, question 491), its endpoint (a host name or an address, and the UDP port). The FSM gives each bridge
+  its pools from the ranges.
+- **The bridge identity** (question 495, ADR-0090): each bridge has its own Nebula identity, as the proxies of plan 56:
+  an entry of the new table of bridge identities (not a device of a user), with its overlay addresses (from the
+  addresses of the devices, "no early reuse" of plan 15), its certificate, and only the system group
+  `mg:wireguard-bridge`. The policy can not select this group; `any` (`mg:member`) does not include it. The
+  certificate has the pools of the bridge as unsafe networks, and nothing else. The certificate of the host does not
+  change. The host runs a second Nebula instance for the bridge identity (§9).
 - **The offers** (as `admin exit offer`): an offer gives a group or a profile the right to add peers on some bridges,
-  with the groups of the peers (question 494, a setting of the offer):
-  - `-groups none` (default): a peer has only the group `wireguard:<bridge>`; the policy names it on purpose
-    (`allow from wireguard:home to host:nas tcp 445`).
-  - `-groups inherit`: a peer also has the groups of its owner, as a device of the owner. The review of the offer
-    warns: devices with the weaker guarantees of §7 get the access of their owners.
-- **The peer.** A device of a new kind `wireguard`: an owner, a name, its groups (by the offer), its addresses from
-  the pools of its bridge, the WireGuard public key, the end of its validity. Its names are in the overlay zone as
-  the names of other devices (`<device>.<login>.<zone>`). A peer belongs to exactly one bridge.
+  with two settings:
+  - the groups of the peers (question 494): `-groups none` (default; a peer has only the group `wireguard:<bridge>`,
+    and the policy names it on purpose: `allow from wireguard:home to host:nas tcp 445`) or `-groups inherit` (also
+    the groups of the owner, as a device of the owner; the review warns);
+  - the approval (question 498): `-approval admin` (default; a new peer is pending until an approver approves it, as
+    the approval mode `approval` of plan 03) or `-approval none` (the user adds peers up to the quota alone; the review
+    warns, more with `-groups inherit`).
+- **The groups of a peer** with `-groups inherit` are the groups of the owner that a device of the owner gets: the
+  groups of the user and of its profile, and `u:<login>`. Not the system groups (`mg:member`, `mg:service`,
+  `mg:new-device`, `mg:wireguard-bridge`). `any` never selects a peer as a source; a policy line for peers names
+  `wireguard:<bridge>`, a group or `u:<login>`.
+- **The peer.** An entry of the new table of peers (not a device of the table `devices`: else the state model makes it
+  a Nebula host). It has an owner (a user, or a profile when an admin adds it), a name, its offer, its addresses from
+  the pools of its bridge, the WireGuard public key, the state (pending, active, ended), the end of its validity. Its
+  names are in the overlay zone as the names of devices (`<device>.<login>.<zone>`); a name of a peer and a name of a
+  device of the same owner are unique together. A peer belongs to exactly one bridge.
 - **The key** (question 488). Two ways, as for unmanaged devices (ADR-0036):
   - The client makes the key; the user gives the public key to the frontend (recommended; the WireGuard apps make
     keys).
-  - The frontend makes the key pair and shows the complete configuration once (a file and a QR code). The private
-    key leaves the frontend; the review says so. MCP never makes a private key (an AI client would see it).
-  - The server nodes never make or see a private key.
+  - The frontend makes the key pair on the computer of the user (the CLI, the TUI, the local web GUI) and shows the
+    complete configuration once (a file and a QR code; the web GUI with `Cache-Control: no-store`). The audit event
+    records that the frontend made the key. MCP never makes a private key (an AI client would see it).
+  - The server nodes never make or see a private key. No preshared key: it would go through the state to the bridge.
+  - The FSM refuses a public key that is not 32 bytes in base64, that is all zero, or that a peer or a bridge already
+    has (also an ended peer in its quarantine, §6). A new key of a peer (`wireguard rekey`) gets the same check.
 
 ## 3. The data path and the controls
 
-The spike `wireguard-bridge` showed each part with Nebula 1.12 (no patch):
+The spike `wireguard-bridge` showed the Nebula part with Nebula 1.12 (no patch). The review of the design (ADR-0090)
+added the parts outside Nebula:
 
-- **WireGuard on the bridge** accepts a packet of a peer only from the address of the peer (cryptokey routing,
-  `AllowedIPs` = the `/32` of the peer). A peer can not send as another peer.
-- **The Nebula firewall of the bridge** is the control for each peer on the bridge:
-  - outbound: for each policy rule with the peer as the source, a rule with `local_cidr` = the `/32` of the peer and
+- **WireGuard on the bridge** accepts a packet of a peer only from the addresses of the peer (cryptokey routing,
+  `AllowedIPs` = the `/32` and the `/128` of the peer). A peer can not send as another peer.
+- **The drops on `wg0`** (question 497): the agent of the bridge host adds nftables rules to its table
+  `inet magrathea`: a packet from the WireGuard interface goes only to the Nebula device of the bridge identity
+  (forward), or to the DNS addresses of the pools (input: UDP and TCP port 53, and ICMP echo); all else from `wg0` is
+  dropped (to the host, to its local network, to the internet, to another peer of the same bridge). Into `wg0` only
+  from the Nebula device of the bridge identity, and the answers of the DNS. The agent does not start a bridge in the
+  firewall modes `protect` and `off` of plan 54; the status says why.
+- **The Nebula firewall of the bridge identity** is the control for each peer on the bridge:
+  - outbound: for each policy rule with the peer as the source, a rule with `local_cidr` = the address of the peer and
     the destination of the policy rule (host, groups, `cidr`);
-  - inbound: for each policy rule with the peer as the destination, a rule with `local_cidr` = the `/32` of the peer
+  - inbound: for each policy rule with the peer as the destination, a rule with `local_cidr` = the address of the peer
     and the source of the policy rule.
-  On a host with unsafe networks, a rule without `local_cidr` covers only the own overlay address. Thus the rules of
-  the bridge itself stay as they are.
-- **The Nebula firewall of the destination** permits a peer with a rule `cidr` = the `/32` of the peer. Nebula checks
-  the source address against the certificate of the sender before the rules, so only the bridge of the peer can send
-  from that address. The compiler never uses the groups of the bridge for a peer: such a rule permits each peer of
-  the bridge.
-- **The groups of a peer** (`wireguard:<bridge>`, and the groups of the owner with `-groups inherit`) are only in the
-  policy compiler: a peer has no certificate. A policy line with such a group as the source or the destination gives
-  the `cidr` and `local_cidr` rules of the peers in the group, for both address families.
-- **The routes.** Each device that the policy permits to reach a peer, or that a peer can reach, gets
-  `tun.unsafe_routes` for the pool of the bridge through the bridge. The bridge forwards between WireGuard and Nebula
-  without NAT, so the address of the peer stays visible.
-- **Between two peers** of the same bridge: the bridge forwards through its Nebula firewall only when the policy
-  permits it (the same rules). Peers of two bridges: through both bridges.
+  The bridge identity has no other rules: no rule without `local_cidr`, never `local_cidr: any`, no Nebula default
+  outbound rule. A unit test of the compiler checks it.
+- **The Nebula firewall of the destination** permits a peer with a rule `cidr` = the address of the peer (for a
+  source `wireguard:<bridge>` with `-groups none`: one rule with the pool). Nebula checks the source address against the
+  certificate of the sender before the rules; only the bridge identity has the pool (§2). The compiler never uses
+  the bridge identity or its group for a peer.
+- **The routes.** Each host that the policy permits to reach a peer, or that a peer can reach, gets
+  `tun.unsafe_routes` for the pools of the bridge through the bridge identity, with `mtu: 1280`. The bridge forwards
+  between WireGuard and Nebula without NAT, so the address of the peer stays visible.
+- **The routes of plan 24 for a peer.** A peer can reach a site of a route when the policy permits it: the gateway
+  gets the rule with `cidr` = the peer and `local_cidr` = the route, and the masquerade of the gateway also covers the
+  pools (it covers only the overlay networks now).
+- **`strict_outbound`** (plan 26): a host with it gets outbound rules to the peers that it can reach.
+- **Between two peers:** not in the first release (§7).
+- **The device feature `firewall-cidr`** (plan 23): `cidr` rules and rules without a host and a group are new in the
+  configuration of a host. Agents up to release 0.49 refuse such a configuration, and then they keep the old one. The
+  compiler gives the rules and the routes of peers only to hosts whose agent reports the feature; a host without it
+  can not reach peers and is not reachable for peers, and the review of the policy names the hosts. Unmanaged Nebula
+  devices (plan 25) never get them. The bridge host must report the feature `wireguard-bridge`.
 
-Two controls apply to each packet, and the client controls neither (ADR-0014): the bridge and the destination.
+Two controls apply to each packet between a peer and the overlay, and the client controls neither (ADR-0014): the
+bridge identity and the destination. The traffic that does not go through Nebula has the drops on `wg0`.
 
 ## 4. The configuration of a peer
 
@@ -86,84 +120,120 @@ MTU = 1280
 [Peer]
 PublicKey = <the key of the bridge>
 Endpoint = wg.example.org:51820
-AllowedIPs = <the overlay networks (IPv4 and IPv6)>, <the routes that the policy permits>
+AllowedIPs = 10.99.3.1/32, fd99:0:0:3::1/128, <the overlay networks>, <the routes that the policy permits>
 PersistentKeepalive = 25
 ```
 
 Technical defaults (decided by the agent): MTU 1280 (WireGuard inside the MTU 1300 of the Nebula device of the
-bridge); keepalive 25 s; `AllowedIPs` has the overlay networks and the routes of plan 24 that the policy gives to the
-peer, not `0.0.0.0/0` (no exit node in the first release, §8). The DNS search domain is the zone.
+bridge); keepalive 25 s; `AllowedIPs` has the DNS addresses of the pools, the overlay networks and the routes of plan
+24 that the policy gives to the peer, not `0.0.0.0/0` (no exit node in the first release, §7). The DNS search domain
+is the zone.
+
+**No injection** (the review, M6): `wg-quick` runs `PostUp` and other keys as root. The frontends make the file only
+from parsed values: addresses and prefixes as `netip` values, the key as 32 bytes, the port as a number, the host name
+of the endpoint and the zone as DNS names (letters, digits, `-`, `.`). The FSM has the same limits for the values in
+the state. A fuzz target checks that each file has only the keys above.
 
 ## 5. DNS
 
-The bridge answers DNS on the first address of its pool. It answers from the overlay zone, filtered by the policy of
-the peer that asks (the source address is the peer), as the stub resolver of a device. Other names: the bridge
-forwards them to its own resolver, or refuses them (an option of the bridge; default: forward).
+The bridge answers DNS on the first address of each pool, only on `wg0` (the filter of S-291 with the WireGuard
+interface). It answers from the overlay zone, filtered by the policy of the peer that asks (the source address is
+the peer), as the stub resolver of a device; this is new code (the stub has one view now). Other names: the bridge
+refuses them by default; the option of the bridge `-dns forward` sends them to the resolver of the bridge host
+(ADR-0002: the secure default). At most 50 queries a second for each peer.
 
 ## 6. Lifecycle, rights and risk classes
 
 - **The gate** (as `unmanaged_max_lifetime`, plan 25): the network setting `wireguard_max_lifetime` (0: off; else 1 to
-  90 days). To turn it on is critical.
-- **A bridge** (`admin wireguard bridge put`): critical (the bridge carries the traffic of other devices). An offer:
-  high; with `-groups inherit` the review warns. To set the ranges: critical, and only possible when no bridge has a
-  pool.
-- **A bridge on a server node** (question 491): only when the gate of ADR-0038 is on (`admin node routing on`, the
-  same gate as a gateway or an exit node on a server node), class critical; the review warns as for an exit node on a
-  server node. A separate device stays the better place; in a small network with one server node, the node is the
-  only host with a public address.
+  90 days). To turn it on is critical. The gate of question 496 (the exit nodes with the public ranges) must be on
+  first; the review says that older certificates of exit nodes have `0.0.0.0/0` until their end.
+- **A bridge** (`admin wireguard bridge put`): critical. Its host is a service device (a device of a profile), a
+  device of a user with an admin role, or a server node: root on the host can read the traffic of all peers (§8). An
+  offer: high; with `-groups inherit` or `-approval none` the review warns. To delete a bridge or to change an offer to
+  `inherit` or `none`: critical. To set the ranges: critical, and only possible when no bridge has a pool.
+- **A bridge on a server node** (question 491): only when the gate of ADR-0038 is on (`admin node routing on`), class
+  critical; the review warns as for an exit node on a server node. A separate device stays the better place; in a
+  small network with one server node, the node is the only host with a public address.
+- **The key of the bridge** (`admin wireguard bridge rekey`): the agent makes a new WireGuard key; the peers need a new
+  configuration, and the frontends show their configuration as "outdated" until the owner gets it again.
 - **Who adds a peer** (question 489): a user with an offer for themselves, on a bridge of the offer, up to a quota
-  (the network setting `wireguard_peers_per_user`, default 3, technical default); an admin also for another user.
-  Each new peer and each new key: risk class high with step-up. A revocation: low.
+  (the network setting `wireguard_peers_per_user`, default 3, for all bridges together); an admin also for another
+  user or a profile. Each new peer and each new key: risk class high with step-up. With `-approval admin` the peer is
+  pending (not on the bridge) until an approver approves it; a pending peer ends after 30 days as a pending device.
+  A revocation: low.
 - **Validity.** A peer is valid until its end: at most `wireguard_max_lifetime` after the last confirmation. The
-  owner extends it with a login in a frontend (the confirmation of ADR-0059; a step-up as for a new key). The bridge
-  removes a peer at its end itself, from the replicated configuration, also when no server node is reachable.
-- **Revocation.** The bridge removes the peer at the next configuration (seconds). There is no certificate to wait
-  for.
+  owner extends it with a login in a frontend (the confirmation of ADR-0059; a step-up as for a new key). The end is in
+  the state; the bridge removes a peer at its end itself, also when no server node is reachable, and the FSM sets it
+  to ended with the next change.
+- **The addresses** (the review, M11): an ended or revoked peer keeps its addresses for 30 days (the quarantine); then
+  the FSM gives them again, the address that was free for the longest time first. A full pool: the FSM refuses the new
+  peer.
+- **Revocation.** The bridge removes the peer at the next configuration (seconds). The keys of revoked peers go on a
+  blocklist with the same path as the blocklist of certificates (it also operates without quorum, plan 07).
+- **Other ends** (the review, S5): when the owner is disabled, deleted or removed through SCIM, when the offer goes, or
+  when the bridge or the bridge identity goes, the peers stop at once (as the devices of a disabled user) and end after
+  30 days. When the gate goes off, all peers stop. A lower quota stops no peer.
 - **Presence.** The bridge reports the last handshake of each peer as its last contact (`last_seen`, `online_via` =
-  the bridge).
+  the bridge). The idle limit of ADR-0059 applies as to a device.
 - **Documents** (plan 47): the owner accepts them in a frontend for the peer; a peer with a missing acceptance is
   stopped as a restricted device.
+- **The audit log and the webhooks:** each operation; the network document (plan 43) has the type `wireguard` (the
+  ranges, the bridges, the offers; not the peers) with its gate; `policy effects`, `policy explain` and the topology
+  show the peers.
 
-## 7. Security
+## 7. Not in the first release
+
+- An exit node through the bridge (`0.0.0.0/0` in `AllowedIPs`).
+- Traffic between two peers of the same bridge, or of two bridges (question 497).
+- A second bridge for a peer (a fallback).
+- A bridge on another system than Linux.
+
+## 8. Security
 
 The weaker guarantees go into the documentation, the review of each peer, and the device lists ("WireGuard through
 `<bridge>`"):
 
-- The bridge decrypts the traffic of its peers and encrypts it again for Nebula. A compromised bridge (A3 with root on
-  the bridge) can read the traffic of its peers and send as each of its peers, only inside the pool of the bridge:
-  the CA gives the pool only to that bridge, and the destinations check the source against the certificate.
+- The bridge decrypts the traffic of its peers and encrypts it again for Nebula. Root on the bridge host (A3) has the
+  keys of the bridge identity: it can read the traffic of its peers and send as each of its peers, only inside the
+  pools of the bridge (only the bridge identity has the pools; the exit nodes have only the public ranges, question
+  496). The owner of the bridge host is such a root: hence the rule of §6 for the host.
 - The bridge is a single entry point. When it stops, its peers have no access. It needs a public UDP port, and it is
   a target on the internet (A1: WireGuard answers only to known keys).
 - No agent on the peer: no managed settings, no kill switch, no exit node choice, no debug mode, no posture report, no
   protection of the key. A stolen private key works until the revocation or the end of the peer (at most
   `wireguard_max_lifetime`).
-- The threat model (plan 39) gets the bridge as a new component: A3 (a compromised bridge), A1 (the WireGuard port),
-  A4 and A5 (the quota and the risk classes of the peers).
-
-## 8. Not in the first release
-
-- An exit node through the bridge (`0.0.0.0/0` in `AllowedIPs`).
-- A second bridge for a peer (a fallback).
-- A bridge on another system than Linux.
+- The peer table on the bridge is the list of credentials. It comes only in the configuration bundle (typed fields
+  under the agreement of two nodes, `nebulacfg.AgreementHash`; ADR-0043): one compromised server node (A6) can not add
+  a peer. The agent refuses a peer with an address outside the pools of the certificate of the bridge identity, and two
+  peers with one key.
+- The threat model (plan 39) has the bridge, the bridge identity and the peer as components, with the rows of the
+  attackers.
 
 ## 9. Implementation
 
+- **The second Nebula instance:** on a device, the agent runs it as `magrathea nebula` runs the first one: its own
+  configuration directory, its own Nebula device (`mgwg0`), its own UDP port, its own key (made by the agent; the
+  agent enrolls it with its device certificate, as the controller of plan 56 enrolls a proxy; the signer issues only
+  with the signed entitlement of ADR-0052). On a server node, the server process runs it, as its own Nebula.
 - **WireGuard on the bridge:** the kernel WireGuard of Linux, controlled through netlink with a Go library without cgo
-  (ADR-0004). The agent sets the interface, the private key of the bridge (a key file as the Nebula key; ADR-0062),
-  the peers and their `AllowedIPs`.
-- **The state:** the range, the pools of the bridges, the peers (a new table), the settings of §6; operations with a
-  feature gate (`wireguard`, plan 23).
-- **The compiler** (plan 17): the rules of §3 on the bridge and on the destinations; the unsafe routes; the DNS
-  answers of the bridge.
+  (ADR-0004). The agent (or the server process) makes the WireGuard key itself (a key file as the Nebula key;
+  ADR-0062), sets the interface `wg0`, the peers and their `AllowedIPs`, and replaces the whole set of peers at each
+  configuration.
+- **The state:** the ranges, the bridges and their pools, the bridge identities, the offers, the peers, the address
+  quarantine, the settings of §6; operations with a feature gate (`wireguard`, plan 23); the gate of the exit nodes
+  (question 496, a gate of the certificates).
+- **The compiler** (plan 17): the rules of §3 of the bridge identity and of the destinations; the routes; the DNS
+  answers of the bridge; the device feature `firewall-cidr`.
 - **The frontends** (plan 55, parity), with the pattern of the exit nodes:
 
   ```sh
   magrathea admin wireguard range 10.99.0.0/16 fd99::/48               # critical, once
   magrathea admin wireguard gate 30d                                    # critical: on, the maximum lifetime
   magrathea admin wireguard bridge put -name home -device n1 -endpoint vpn.example.org:51820   # critical
-  magrathea admin wireguard bridge offer -group family -bridges home [-groups none|inherit]   # high
+  magrathea admin wireguard bridge rekey home                           # high
+  magrathea admin wireguard bridge offer -group family -bridges home [-groups none|inherit] [-approval admin|none]
   magrathea wireguard add -name iphone -bridge home [-public-key <key>]   # high, step-up: the file and the QR code
-  magrathea wireguard list | config <name> | renew <name> | revoke <name>
+  magrathea wireguard list | config <name> | renew <name> | rekey <name> | revoke <name>
   ```
 
   The web GUI, the TUI and MCP have the same functions (MCP only with a public key).
@@ -172,19 +242,26 @@ The weaker guarantees go into the documentation, the review of each peer, and th
 
 - The spike `spike-wireguard` stays (not in `check`): it runs again after a Nebula upgrade.
 - A VM test `wireguard` (in `check`): the NixOS module with a bridge, a destination and a client with `wg-quick`; the
-  policy for each peer (permitted, refused, between peers), DNS, a revocation, the end of a peer, the quota, a peer
-  that sends from another address.
-- Unit tests of the compiler (the rules of §3, no group of the bridge for a peer) and of the FSM (the range, the
-  pools, the quota, the risk classes).
+  policy for each peer (permitted, refused); each path outside Nebula is dropped (the bridge host, its local network,
+  another peer); a rule that permits the bridge host does not permit a peer; an exit node can not send as a peer; DNS
+  (the view of the peer, refused names); a revocation; the end of a peer; the quota; the approval; a peer that sends
+  from another address; a host without the feature `firewall-cidr`.
+- Unit tests of the compiler (the rules of §3; no rule of the bridge identity without `local_cidr`; no group of the
+  bridge for a peer) and of the FSM (the ranges and their overlaps, the pools, the keys, the quota, the quarantine, the
+  approval, the risk classes, the ends of §6). A fuzz target of the `wg-quick` file.
 
 ## 11. Steps
 
-a. Done (2026-12-18): ADR-0089 Accepted, release 0.50 (question 493), plan 39.
-b. The state, the operations and the feature gate; the range and the pools.
-c. The compiler: the rules of the bridge and of the destinations, the routes, the DNS of the bridge.
-d. The agent on the bridge: WireGuard through netlink, the peers, the reports of the handshakes.
+a. Done (2026-12-18): ADR-0089 Accepted, release 0.50 (question 493), plan 39. The review of the design (2026-12-18):
+   ADR-0090, questions 495 to 498.
+b. The state, the operations and the feature gates; the ranges, the pools, the bridge identities, the peers; the exit
+   nodes with the public ranges.
+c. The compiler: the rules of the bridge identity and of the destinations, the routes, the device feature
+   `firewall-cidr`, the DNS of the bridge.
+d. The agent on the bridge: the second Nebula instance, WireGuard through netlink, the drops on `wg0`, the peers,
+   the reports of the handshakes; the same in the server process.
 e. The frontends and the configuration file with the QR code.
-f. The VM test `wireguard`, the documentation (with the guarantees of §7), the threat model.
+f. The VM test `wireguard`, the documentation (with the guarantees of §8), the threat model.
 g. A security round before the release.
 
 ## 12. Open questions

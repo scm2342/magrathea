@@ -1861,3 +1861,23 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      that the policy names the peers on purpose. **Decision (2026-12-18, the owner):** a setting. The setting is on
      the offer (decided by the agent): `-groups none` (default, the recommendation) or `-groups inherit` (also the
      groups of the owner; the review warns).
+495. ~~The Nebula identity of a WireGuard bridge~~ (58 §2, §3, ADR-0090; the review of the design, 2026-12-18, M2 and
+     M4): with the identity of its host, each rule that permits the host also permits each peer of the bridge, and on a
+     host with unsafe networks the compiler gives each outbound rule `local_cidr: any`. **Recommendation:** an own
+     identity: a second Nebula instance with its own certificate (only the pools, only the system group
+     `mg:wireguard-bridge`), as the proxies of ADR-0085. **Decision (2026-12-18, the owner):** the recommendation.
+496. ~~Exit nodes can send as a WireGuard peer~~ (58 §2, ADR-0090; the review, M3): the certificate of an exit node
+     has `0.0.0.0/0` and `::/0`, and a `cidr` rule matches only the source address. **Recommendation:** the exit nodes
+     get only the public ranges in their certificates (behind a gate of the certificates); the WireGuard ranges must be
+     outside the public ranges; a route must not overlap a WireGuard range. Alternatives: a Nebula patch, or accept the
+     risk. **Decision (2026-12-18, the owner):** the recommendation.
+497. ~~The traffic of a peer outside Nebula~~ (58 §3, ADR-0090; the review, M1): a packet of a peer to the bridge host,
+     to its local network or to another peer of the same bridge does not go through the Nebula firewall.
+     **Recommendation:** the agent drops each packet from `wg0` that does not go to the Nebula device of the bridge
+     identity or to the DNS of the pools; no traffic between peers in the first release; no bridge in the firewall
+     modes `protect` and `off`. **Decision (2026-12-18, the owner):** the recommendation.
+498. ~~Who approves a WireGuard peer~~ (58 §2, §6, ADR-0090; the review, M9): with `-groups inherit` a user adds a peer
+     with the groups of the user without an admin; an unmanaged device needs an admin. **Recommendation:** an approval
+     for each peer with `-groups inherit`, self-service with `-groups none`. **Decision (2026-12-18, the owner):** a
+     setting of the offer: `-approval admin|none`, default `admin` (the approval mode `approval` of plan 03). `any`
+     never selects a peer as a source (decided by the agent).

@@ -3,7 +3,8 @@
 - Status: New
 - Date: 2026-11-28
 - Related ADRs: ADR-0030 (the order of the platforms), ADR-0016 (subnet gateways and exit nodes), ADR-0036
-  (routers with a plain Nebula today), ADR-0089 (a router with WireGuard can use a bridge without the agent)
+  (routers with a plain Nebula today), ADR-0089 and ADR-0090 (a router with WireGuard can use a bridge without the
+  agent)
 
 ## Idea
 

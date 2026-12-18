@@ -1,9 +1,9 @@
 # IDEA-0050: Standard WireGuard clients through a bridge into the overlay
 
-- Status: Promoted to plan 58 / ADR-0089 (release 0.50)
+- Status: Promoted to plan 58 / ADR-0089, superseded by ADR-0090 (release 0.50)
 - Date: 2026-12-18
-- Related ADRs: ADR-0089 (the decision of this idea), ADR-0014 (the bridge and the destinations are the controls, not
-  the WireGuard client), ADR-0036 (the same model as unmanaged devices: a gate, a maximum lifetime, a key that the
+- Related ADRs: ADR-0089 and ADR-0090 (the decision of this idea), ADR-0014 (the bridge and the destinations are the
+  controls, not the WireGuard client), ADR-0036 (the same model as unmanaged devices: a gate, a maximum lifetime, a key that the
   device makes), ADR-0016 and ADR-0038 (the bridge is a gateway of the address pool of its peers; on a server node only
   behind the gate of ADR-0038), ADR-0085 (one host represents the identities of devices without Nebula), ADR-0059 (the
   confirmation limit replaces the renewal of a certificate), ADR-0002 (a conflict of ease of use and security: off by
