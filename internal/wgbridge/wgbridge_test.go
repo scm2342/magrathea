@@ -117,13 +117,18 @@ func TestScript(t *testing.T) {
 		`iifname "wg0" oifname "mgwg0" ip saddr 10.99.0.0/24 accept`,
 		`iifname "mgwg0" oifname "wg0" ip6 daddr fd99::/64 accept`,
 		`oifname "wg0" counter drop`,
-		`oifname "veth0" counter drop`,
+		// The namespace itself sends nothing into the overlay (only ICMP errors of the forwarding), and takes in
+		// nothing new from it.
+		`oifname "mgwg0" ct state related accept`,
+		`oifname "mgwg0" counter drop`,
+		`iifname "mgwg0" ct state established,related accept`,
+		`iifname "mgwg0" counter drop`,
 	} {
 		if !strings.Contains(s, want) {
 			t.Errorf("script without %q:\n%s", want, s)
 		}
 	}
-	for _, bad := range []string{`iifname "wg0" oifname "veth0"`, `iifname "wg0" oifname "wg0"`, "tcp dport 53 accept\n\t\toifname \"veth0\""} {
+	for _, bad := range []string{"veth", `iifname "wg0" oifname "wg0"`} {
 		if strings.Contains(s, bad) {
 			t.Errorf("script with %q:\n%s", bad, s)
 		}

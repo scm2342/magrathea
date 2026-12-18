@@ -7,6 +7,8 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"io"
+	"log/slog"
 	"net"
 	"net/netip"
 	"os"
@@ -299,3 +301,16 @@ func runtimeDir(env string, sep rune) string {
 	dir, _, _ := strings.Cut(env, string(sep))
 	return dir
 }
+
+// NebulaWrap returns the wrapping key nebula-key of the unit (for the bridge identities of plan 58: the unit of the
+// bridges loads the same credential).
+func NebulaWrap() ([]byte, error) { return nebulaWrap() }
+
+// SealedKey replaces an encrypted pki.key of c with the decrypted PEM (sealedKey).
+func SealedKey(c *config.C, wrap []byte, wrapErr error) error { return sealedKey(c, wrap, wrapErr) }
+
+// NewLogger returns the logger of Nebula (without the messages of unreachable hosts).
+func NewLogger(w io.Writer) *slog.Logger { return newLogger(w) }
+
+// NotifyReady sends READY=1 to systemd if NOTIFY_SOCKET is set.
+func NotifyReady() { notifyReady() }

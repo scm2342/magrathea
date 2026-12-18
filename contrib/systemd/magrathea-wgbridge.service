@@ -1,0 +1,49 @@
+[Unit]
+Description=Magrathea WireGuard bridges of this host (each in its own network namespace)
+After=network-online.target
+Wants=network-online.target
+# ADR-0062: the keys of a bridge are encrypted with the wrapping key of the Nebula key.
+Requires=magrathea-agent-key.service
+After=magrathea-agent-key.service
+ConditionPathExists=!/var/lib/magrathea/disconnected
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/magrathea wgbridge supervise -dir /var/lib/magrathea
+User=magrathea-nebula
+Group=magrathea
+LoadCredentialEncrypted=nebula-key:/var/lib/magrathea/nebula-key.cred
+SupplementaryGroups=magrathea-nebula
+# CAP_SYS_ADMIN only for the network namespace of each bridge: each bridge process drops it before it reads data
+# from the network. CAP_NET_BIND_SERVICE: the DNS of the bridge on port 53 in its namespace.
+AmbientCapabilities=CAP_NET_ADMIN CAP_NET_BIND_SERVICE CAP_SYS_ADMIN
+CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_BIND_SERVICE CAP_SYS_ADMIN
+NoNewPrivileges=yes
+# The sandbox (F29 of the security review, ADR-0045); nix/module.nix has the same settings.
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=net
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallErrorNumber=EPERM
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+# The tun device only; /proc/sys stays writable: the forwarding in the namespace of a bridge.
+PrivateDevices=no
+DevicePolicy=closed
+DeviceAllow=/dev/net/tun rw
+ProtectKernelTunables=no
+# The status files of the bridges for the agent.
+RuntimeDirectory=magrathea-wgbridge
+RuntimeDirectoryMode=0750
+Restart=always
+RestartSec=2

@@ -272,7 +272,7 @@ func writeFile(name string, b []byte, mode os.FileMode) error {
 }
 
 // roleUnits are the units of a device and of a server node.
-var roleUnits = map[bool][]string{false: {"magrathea-nebula", "magrathea-agent"},
+var roleUnits = map[bool][]string{false: {"magrathea-nebula", "magrathea-agent", "magrathea-wgbridge"},
 	true: {"magrathea-server-nebula", "magrathea-signer", "magrathea-server"}}
 
 // oneshotUnits are the units of a role without a path unit: the wrapping key of the signer (ADR-0049), the

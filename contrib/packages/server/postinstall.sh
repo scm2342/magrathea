@@ -22,7 +22,7 @@ if [ -e /var/lib/magrathea-server/package-removed ]; then
 fi
 # Question 368: the agent of a device does not run on a server node that did not join as a device.
 if [ ! -e /var/lib/magrathea/agent.json ]; then
-  systemctl disable --now magrathea-agent.path magrathea-nebula.path magrathea-agent.service >/dev/null 2>&1 || true
+  systemctl disable --now magrathea-agent.path magrathea-nebula.path magrathea-wgbridge.path magrathea-agent.service >/dev/null 2>&1 || true
 fi
 if [ "$first" = yes ]; then
   systemctl enable --now magrathea-server-nebula.path magrathea-signer.path magrathea-server.path

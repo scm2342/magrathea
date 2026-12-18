@@ -90,6 +90,7 @@ func commands() *command {
 		leaf("forget", forgetMain),
 		{name: "hooks", setup: hooksMain, values: logValues},
 		gatewayCommand(),
+		wgbridgeCommand(),
 		exitCommand(),
 		tunnelCommand(),
 		settingsCommand(),
@@ -156,7 +157,7 @@ func usage(w io.Writer) {
 func agentUsage(text string) string {
 	keep := map[string]bool{}
 	for _, n := range []string{"nebula", "join", "agent", "up", "down", "service", "status", "connect", "disconnect", "forget", "exit",
-		"tunnel", "settings", "hooks", "gateway", "install", "uninstall", "version", "licenses", "help"} {
+		"tunnel", "settings", "hooks", "gateway", "wgbridge", "install", "uninstall", "version", "licenses", "help"} {
 		keep[n] = true
 	}
 	var out []string
@@ -232,6 +233,7 @@ Join and run this device:
   hooks     run the local hooks of the host admin (/etc/magrathea/hooks.d) at the events of the agent (root);
             -print shows the event of the current state
   gateway   the firewall of this host as a gateway or an exit node: gateway rules [-mode protect] | gateway check
+  wgbridge  run the WireGuard bridges of this host (the unit magrathea-wgbridge): wgbridge supervise
 
 Administration (with the key of this device and a login):
   login     log in with password and TOTP (or -recovery, or -idp <name>)

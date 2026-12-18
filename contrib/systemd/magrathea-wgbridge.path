@@ -1,0 +1,10 @@
+[Unit]
+Description=Start the WireGuard bridges when /var/lib/magrathea/current/wireguard exists
+ConditionPathExists=!/var/lib/magrathea/disconnected
+
+[Path]
+PathExists=/var/lib/magrathea/current/wireguard
+Unit=magrathea-wgbridge.service
+
+[Install]
+WantedBy=multi-user.target

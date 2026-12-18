@@ -447,6 +447,10 @@ in
         systemd.services.magrathea-nebula = keyUnit // {
           serviceConfig.LoadCredentialEncrypted = [ "nebula-key:${d}/nebula-key.cred" ];
         };
+        # Plan 58: the keys of the WireGuard bridges are encrypted with nebula-key.
+        systemd.services.magrathea-wgbridge = keyUnit // {
+          serviceConfig.LoadCredentialEncrypted = [ "nebula-key:${d}/nebula-key.cred" ];
+        };
         systemd.services.magrathea-agent-join = lib.mkIf (cfg.agent.joinFile != null) (
           keyUnit
           // {
@@ -494,6 +498,46 @@ in
         };
         # ADR-0066: off while the user disconnected the device (the agent stops and starts it with the service).
         systemd.paths.magrathea-nebula = lib.recursiveUpdate (pathUnit "${cfg.agent.dataDir}/current/nebula.yml" "magrathea-nebula.service") {
+          unitConfig.ConditionPathExists = "!${cfg.agent.dataDir}/disconnected";
+        };
+        # Plan 58: the WireGuard bridges of this host, each in its own network namespace (contrib/systemd has the same
+        # unit). CAP_SYS_ADMIN only for the namespaces: each bridge process drops it before it reads from the network.
+        systemd.services.magrathea-wgbridge = {
+          description = "Magrathea WireGuard bridges of this host (each in its own network namespace)";
+          stopIfChanged = false; # question 436 (refer to nebulaUnit)
+          after = [ "network-online.target" ];
+          wants = [ "network-online.target" ];
+          environment = helpers;
+          unitConfig.ConditionPathExists = "!${cfg.agent.dataDir}/disconnected";
+          serviceConfig = sandbox // {
+            ExecStart = "${bin} wgbridge supervise -dir ${cfg.agent.dataDir}";
+            User = "magrathea-nebula";
+            Group = "magrathea";
+            SupplementaryGroups = [ "magrathea-nebula" ];
+            AmbientCapabilities = [
+              "CAP_NET_ADMIN"
+              "CAP_NET_BIND_SERVICE"
+              "CAP_SYS_ADMIN"
+            ];
+            CapabilityBoundingSet = [
+              "CAP_NET_ADMIN"
+              "CAP_NET_BIND_SERVICE"
+              "CAP_SYS_ADMIN"
+            ];
+            RestrictNamespaces = "net";
+            NoNewPrivileges = true;
+            Restart = "always";
+            RestartSec = 2;
+            RuntimeDirectory = "magrathea-wgbridge";
+            RuntimeDirectoryMode = "0750";
+            # The tun device only; /proc/sys stays writable: the forwarding in the namespace of a bridge.
+            PrivateDevices = false;
+            DevicePolicy = "closed";
+            DeviceAllow = [ "/dev/net/tun rw" ];
+            ProtectKernelTunables = false;
+          };
+        };
+        systemd.paths.magrathea-wgbridge = lib.recursiveUpdate (pathUnit "${cfg.agent.dataDir}/current/wireguard" "magrathea-wgbridge.service") {
           unitConfig.ConditionPathExists = "!${cfg.agent.dataDir}/disconnected";
         };
         systemd.services.magrathea-agent =

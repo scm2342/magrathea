@@ -32,9 +32,9 @@ if [ "$role" = yes ] && [ ! -e /var/lib/magrathea/agent.json ]; then
   first=no-agent
 fi
 if [ "$first" = yes ]; then
-  systemctl enable --now magrathea-nebula.path magrathea-agent.path magrathea-agent.service
+  systemctl enable --now magrathea-nebula.path magrathea-agent.path magrathea-agent.service magrathea-wgbridge.path
 else
-  systemctl try-restart magrathea-agent.service magrathea-nebula.service
+  systemctl try-restart magrathea-agent.service magrathea-nebula.service magrathea-wgbridge.service
 fi
 # S-254 (SR-2026-12-10): the hook service runs as root; an update restarts it when it runs (it is off by default).
 systemctl try-restart magrathea-hooks.service >/dev/null 2>&1 || true

@@ -5,3 +5,5 @@ magrathea-agent.path
 magrathea-agent-join.service
 magrathea-agent-key.service
 magrathea-hooks.service
+magrathea-wgbridge.service
+magrathea-wgbridge.path

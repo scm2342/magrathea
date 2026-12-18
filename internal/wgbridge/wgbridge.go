@@ -1,7 +1,6 @@
 // Package wgbridge is the data plane of a WireGuard bridge on its host (plan 58 §3, §9, ADR-0090): the check of the
 // configuration from the bundle, and the nftables rules in the network namespace of the bridge. The host runs each
-// bridge in its own namespace: only lo, the WireGuard device, the Nebula device of the bridge identity and one end of
-// a veth pair are in it.
+// bridge in its own namespace: only lo, the WireGuard device and the Nebula device of the bridge identity are in it.
 package wgbridge
 
 import (
@@ -21,7 +20,6 @@ import (
 const (
 	WireGuardDev = "wg0"   // the WireGuard device (made in the namespace of the host, then moved)
 	NebulaDev    = "mgwg0" // the Nebula device of the bridge identity
-	VethDev      = "veth0" // the end of the veth pair in the namespace: the underlay of the identity
 	Table        = "magrathea_wg"
 )
 
@@ -149,10 +147,11 @@ func (b *Bridge) NextEnd(nowMs int64) int64 {
 // Script returns the nftables rules of the namespace of the bridge (plan 58 §3, question 497): fail closed. From the
 // WireGuard device only to the Nebula device of the identity (with a source address in the pools) and to the DNS of
 // the bridge (UDP and TCP port 53, ICMP echo); into the WireGuard device only from the Nebula device (to the pools)
-// and the answers of the DNS. Nothing between the WireGuard device and the veth pair (the underlay of the identity),
-// and nothing between two peers.
+// and the answers of the DNS. Nothing between two peers. The namespace itself sends nothing into the overlay (only the
+// ICMP errors of the forwarding) and takes in nothing new from it. The underlay sockets (of Nebula and of wg0) are in
+// the namespace of the host: these rules do not see them.
 func (b *Bridge) Script() string {
-	wg, nb, veth := `"`+WireGuardDev+`"`, `"`+NebulaDev+`"`, `"`+VethDev+`"`
+	wg, nb := `"`+WireGuardDev+`"`, `"`+NebulaDev+`"`
 	var s strings.Builder
 	fmt.Fprintf(&s, "table inet %s\ndelete table inet %s\ntable inet %s {\n", Table, Table, Table)
 	s.WriteString("\tchain input {\n\t\ttype filter hook input priority filter; policy accept;\n")
@@ -162,8 +161,10 @@ func (b *Bridge) Script() string {
 		fmt.Fprintf(&s, "\t\tiifname %s %s daddr %s tcp dport 53 accept\n", wg, d.fam, d.addr)
 		fmt.Fprintf(&s, "\t\tiifname %s %s daddr %s %s accept\n", wg, d.fam, d.addr, d.icmp)
 	}
-	// Neighbor discovery is not necessary: WireGuard is a layer 3 device without it.
+	// Neighbor discovery is not necessary: WireGuard and tun are layer 3 devices without it.
 	fmt.Fprintf(&s, "\t\tiifname %s counter drop\n", wg)
+	fmt.Fprintf(&s, "\t\tiifname %s ct state established,related accept\n", nb)
+	fmt.Fprintf(&s, "\t\tiifname %s counter drop\n", nb)
 	s.WriteString("\t}\n")
 	s.WriteString("\tchain forward {\n\t\ttype filter hook forward priority filter; policy drop;\n")
 	fmt.Fprintf(&s, "\t\tiifname %s oifname %s ip saddr %s accept\n", wg, nb, b.Pool4)
@@ -178,12 +179,8 @@ func (b *Bridge) Script() string {
 		fmt.Fprintf(&s, "\t\toifname %s %s saddr %s ct state established,related accept\n", wg, d.fam, d.addr)
 	}
 	fmt.Fprintf(&s, "\t\toifname %s counter drop\n", wg)
-	// The veth pair carries only the underlay UDP of the identity (and the DNS forward of the option -dns forward).
-	fmt.Fprintf(&s, "\t\toifname %s meta l4proto udp accept\n", veth)
-	if b.DNSForward {
-		fmt.Fprintf(&s, "\t\toifname %s tcp dport 53 accept\n", veth)
-	}
-	fmt.Fprintf(&s, "\t\toifname %s counter drop\n", veth)
+	fmt.Fprintf(&s, "\t\toifname %s ct state related accept\n", nb)
+	fmt.Fprintf(&s, "\t\toifname %s counter drop\n", nb)
 	s.WriteString("\t}\n}\n")
 	return s.String()
 }

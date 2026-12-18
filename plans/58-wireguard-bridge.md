@@ -228,18 +228,29 @@ The weaker guarantees go into the documentation, the review of each peer, and th
   networks; the signer issues the certificate only with the signatures of a majority of the voters on it (ADR-0052).
   A new key (`bridge rekey`) is a new statement.
 - **A network namespace for each bridge** (decided by the agent, step d, 2026-12-18): the bridge identity and `wg0`
-  run in their own network namespace `mgwg-<n>`. Reason: Nebula 1.12 sets the routes of its device in the main routing
-  table; a second Nebula in the namespace of the host has the overlay network on a second device, and the traffic of
-  the host could go through the bridge identity. In the namespace there are only `lo`, `wg0`, the Nebula device of the
-  identity and one end of a `veth` pair. The agent makes `wg0` in the namespace of the host (its UDP socket stays
-  there, on the public port of the endpoint) and moves it into the namespace. The Nebula of the identity sends its
-  underlay UDP through the `veth` pair; the host masquerades only this UDP traffic. The drops of §3 are in the
-  namespace: from `wg0` only to the Nebula device of the identity and to the DNS of the pools; nothing to the `veth`
-  pair. The bridge does not depend on the firewall of the host for this separation.
-- **WireGuard on the bridge:** the kernel WireGuard of Linux, controlled through netlink with a Go library without cgo
-  (ADR-0004). The agent (or the server process) makes the WireGuard key itself (a key file as the Nebula key;
-  ADR-0062), sets the interface `wg0`, the peers and their `AllowedIPs`, and replaces the whole set of peers at each
-  configuration.
+  run in their own network namespace. Reason: Nebula 1.12 sets the routes of its device in the main routing table; a
+  second Nebula in the namespace of the host has the overlay network on a second device, and the traffic of the host
+  could go through the bridge identity. In the namespace there are only `lo`, `wg0` and the Nebula device of the
+  identity (`mgwg0`). The drops of §3 are in the namespace: from `wg0` only to the Nebula device of the identity and
+  to the DNS of the pools. The bridge does not depend on the firewall of the host for this separation.
+  The process model (decided by the agent, step d, 2026-12-18): the unit `magrathea-wgbridge` (`magrathea wgbridge
+  supervise`, user `magrathea-nebula`, started by its path unit when `current/wireguard` exists) starts one process
+  for each bridge (`magrathea wgbridge run`). The process stays in the namespace of the host; one locked thread makes
+  the namespace of the bridge (`unshare`) and does all work that must be in it: the tun device of the identity
+  (through the `deviceFactory` of Nebula: the device is made and activated on this thread), the addresses, the
+  forwarding, the nftables rules, the WireGuard netlink socket and the DNS sockets. The other threads stay in the
+  namespace of the host: there Nebula has its underlay UDP socket, and `wg0` is made there (its UDP socket stays on the
+  host, on the port of the endpoint) and then moved into the namespace. Thus the host needs no `veth` pair, no NAT and
+  no forwarding. The unit has `CAP_SYS_ADMIN` only for the namespaces (`RestrictNamespaces=net`): each bridge process
+  removes it from all its threads before it reads data from the network (`AllThreadsSyscall`, no cgo). The process
+  loads the Nebula configuration from memory: Nebula has no reload (a reload of the device sets its routes from a
+  thread in the namespace of the host). A change of a bridge other than its peers restarts its process; a change of
+  the peers and the end of a peer change only the peers in `wg0` (the session of a peer that stays is kept).
+- **WireGuard on the bridge:** the kernel WireGuard of Linux, controlled through generic netlink without cgo (ADR-0004;
+  the messages are made with the netlink package that Nebula already uses, no new module). The agent (or the server
+  process) makes the WireGuard key itself (a key file as the Nebula key; ADR-0062), sets the interface `wg0`, the peers
+  and their `AllowedIPs`, and sets the whole set of peers at each configuration (it removes the peers that are not in
+  it).
 - **The state:** the ranges, the bridges and their pools, the bridge identities, the offers, the peers, the address
   quarantine, the settings of §6; operations with a feature gate (`wireguard`, plan 23); the gate of the exit nodes
   (question 496, a gate of the certificates).
