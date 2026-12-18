@@ -29,10 +29,13 @@ same name.
 - The agent answers the zone on its overlay address, port 53. `magrathea nebula` tells systemd-resolved to send only
   the zone there. A polkit rule permits this to the user `magrathea-nebula`; `magrathea install` and the NixOS module
   install the rule. In `magrathea up`, root does it. All other names use the usual resolver of the device. The agent
-  answers only queries from this host and from the overlay networks; a host of the local network gets no answer.
+  answers only queries from this host and from the overlay networks; a host of the local network gets no answer. On
+  Linux, the agent also drops a UDP query that comes in on an interface other than the Nebula interface or loopback.
+  Thus a host of the local network can not send a query with a false overlay source address.
 - With the client setting `dns.mode full` ([Client settings](client-settings.md)), all names go to the stub
   resolver, and it sends the other names to the DNS servers of the admin. It sends at most 256 concurrent queries;
-  over this limit, a query gets SERVFAIL. The Android app has similar limits and drops the query; the client asks
+  over this limit, a query gets SERVFAIL. A UDP client gets at most the size of its query (512 bytes without EDNS)
+  and the TC flag; it then asks again over TCP. The Android app has similar limits and drops the query; the client asks
   again.
 - On macOS, the agent answers on port 15353, because macOS gives a port below 1024 on one address only to root.
   `magrathea nebula` (root) writes the file `/etc/resolver/<zone>` with this port, and removes it when Nebula stops.

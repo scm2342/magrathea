@@ -21,6 +21,7 @@ type Stub struct {
 	zone    string
 	forward []string            // the mode full: the DNS servers for the names outside the zone (plans/24)
 	allow   []netip.Prefix      // the overlay networks (S-265); empty: each source
+	dev     string              // the Nebula interface: on Linux the UDP socket takes only its packets (S-291)
 	names   map[string][]Record // by lower-case name
 	servers map[string][]*dns.Server
 	listen  []string // the addresses that serve
@@ -36,8 +37,9 @@ func (s *Stub) Set(f *File) {
 	zone := ""
 	var forward []string
 	var allow []netip.Prefix
+	dev := ""
 	if f.Active() {
-		zone = f.Zone
+		zone, dev = f.Zone, f.Dev
 		for _, n := range f.Networks {
 			if p, err := netip.ParsePrefix(n); err == nil {
 				allow = append(allow, p.Masked())
@@ -51,7 +53,7 @@ func (s *Stub) Set(f *File) {
 		}
 	}
 	s.mu.Lock()
-	s.zone, s.names, s.forward, s.allow = zone, names, forward, allow
+	s.zone, s.names, s.forward, s.allow, s.dev = zone, names, forward, allow, dev
 	s.mu.Unlock()
 }
 
@@ -105,19 +107,34 @@ func (s *Stub) listenOn(addr string) ([]*dns.Server, error) {
 	if err != nil {
 		return nil, err
 	}
+	// S-291: on Linux only the packets of the Nebula interface and of loopback. TCP needs no filter: the answer to a
+	// spoofed source goes through Nebula, so the handshake does not complete.
+	in, err := ingressConn(pc, s.devName)
+	if err != nil {
+		pc.Close()
+		return nil, err
+	}
 	l, err := net.Listen("tcp", addr)
 	if err != nil {
 		pc.Close()
 		return nil, err
 	}
-	// boundConn hides the *net.UDPConn from the DNS library: else it sets IPV6_RECVPKTINFO and IP_PKTINFO for the
-	// destination of each packet. The socket has one address, so the replies have the right source without them, and
-	// pledge of the agent on OpenBSD does not permit IPV6_RECVPKTINFO (the agent ends with SIGABRT; plan 57 step k).
-	udp := &dns.Server{PacketConn: boundConn{pc}, Handler: s}
+	// ingressConn (boundConn) hides the *net.UDPConn from the DNS library: else it sets IPV6_RECVPKTINFO and IP_PKTINFO
+	// for the destination of each packet. The socket has one address, so the replies have the right source without
+	// them, and pledge of the agent on OpenBSD does not permit IPV6_RECVPKTINFO (the agent ends with SIGABRT; plan 57
+	// step k). Only the Linux filter sets the option, for the interface of each packet.
+	udp := &dns.Server{PacketConn: in, Handler: s}
 	tcp := &dns.Server{Listener: l, Handler: s, ReadTimeout: 5 * time.Second, WriteTimeout: 5 * time.Second}
 	go func() { _ = udp.ActivateAndServe() }()
 	go func() { _ = tcp.ActivateAndServe() }()
 	return []*dns.Server{udp, tcp}, nil
+}
+
+// devName is the Nebula interface of the zone file; empty: no filter (ingressConn).
+func (s *Stub) devName() string {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	return s.dev
 }
 
 // Close stops all listeners.
@@ -316,6 +333,7 @@ func (s *Stub) ServeDNS(w dns.ResponseWriter, req *dns.Msg) {
 		// The mode full: the DNS servers of the admin answer (plans/24).
 		_, udp := w.RemoteAddr().(*net.UDPAddr)
 		r := Forward(req, forward, udp)
+		truncateUDP(w, req, r) // S-291: Forward takes a truncated answer again over TCP
 		_ = w.WriteMsg(r)
 		return
 	case zone == "" || (name != zone && !strings.HasSuffix(name, "."+zone)):
@@ -327,14 +345,21 @@ func (s *Stub) ServeDNS(w dns.ResponseWriter, req *dns.Msg) {
 	if o := req.IsEdns0(); o != nil {
 		m.SetEdns0(o.UDPSize(), false)
 	}
-	if _, udp := w.RemoteAddr().(*net.UDPAddr); udp {
-		size := dns.MinMsgSize
-		if o := req.IsEdns0(); o != nil {
-			size = int(o.UDPSize())
-		}
-		m.Truncate(size)
-	}
+	truncateUDP(w, req, m)
 	_ = w.WriteMsg(m)
+}
+
+// truncateUDP cuts the answer m for a UDP client to the size of its query (512 bytes without EDNS) and sets TC. A
+// spoofed source thus gets no answer that is larger than the query permits (S-291, SR-2026-12-13).
+func truncateUDP(w dns.ResponseWriter, req, m *dns.Msg) {
+	if _, udp := w.RemoteAddr().(*net.UDPAddr); !udp {
+		return
+	}
+	size := dns.MinMsgSize
+	if o := req.IsEdns0(); o != nil {
+		size = int(o.UDPSize())
+	}
+	m.Truncate(size)
 }
 
 // answer resolves name in the zone: the records of the type, or a CNAME chain in the zone.

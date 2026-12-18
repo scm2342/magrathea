@@ -177,3 +177,66 @@ func TestS323ForwardLimit(t *testing.T) {
 		t.Errorf("after the limit: %v", r)
 	}
 }
+
+// bigUpstream is a DNS server on 127.0.0.1: over UDP it sets TC, over TCP it gives 60 A records (about 1 KB).
+func bigUpstream(t *testing.T) string {
+	t.Helper()
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	pc, err := net.ListenPacket("udp", l.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := func(udp bool) dns.HandlerFunc {
+		return func(w dns.ResponseWriter, r *dns.Msg) {
+			m := new(dns.Msg)
+			m.SetReply(r)
+			if udp {
+				m.Truncated = true
+			} else {
+				for i := 0; i < 60; i++ {
+					m.Answer = append(m.Answer, &dns.A{Hdr: dns.RR_Header{Name: r.Question[0].Name, Rrtype: dns.TypeA,
+						Class: dns.ClassINET, Ttl: 60}, A: net.IPv4(192, 0, 2, byte(i+1))})
+				}
+			}
+			_ = w.WriteMsg(m)
+		}
+	}
+	udp := &dns.Server{PacketConn: pc, Handler: h(true)}
+	tcp := &dns.Server{Listener: l, Handler: h(false)}
+	go func() { _ = udp.ActivateAndServe() }()
+	go func() { _ = tcp.ActivateAndServe() }()
+	t.Cleanup(func() { _ = udp.Shutdown(); _ = tcp.Shutdown() })
+	return l.Addr().String()
+}
+
+// TestS291ForwardTruncatedForUDP (SR-2026-12-13): in the mode full, the stub gets a large answer over TCP for a
+// truncated UDP answer; a UDP client gets at most its size (512 bytes without EDNS) with TC, so a spoofed source
+// gets no amplified answer. A TCP client gets the full answer. Before the fix the UDP client got about 1 KB.
+func TestS291ForwardTruncatedForUDP(t *testing.T) {
+	s := NewStub()
+	s.Set(&File{Mode: ModeFull, Zone: "home.internal", Addresses: []string{"10.87.0.17"},
+		Networks: []string{"10.87.0.0/16"}, Servers: []string{bigUpstream(t)}})
+	q := new(dns.Msg)
+	q.SetQuestion("example.org.", dns.TypeA)
+	w := &srcWriter{remote: &net.UDPAddr{IP: net.ParseIP("10.87.3.9"), Port: 4000}}
+	s.ServeDNS(w, q)
+	if w.msg == nil {
+		t.Fatal("no answer")
+	}
+	b, err := w.msg.Pack()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(b) > dns.MinMsgSize || !w.msg.Truncated {
+		t.Errorf("UDP without EDNS: %d bytes, TC %v; want at most %d bytes with TC", len(b), w.msg.Truncated,
+			dns.MinMsgSize)
+	}
+	w = &srcWriter{remote: &net.TCPAddr{IP: net.ParseIP("10.87.3.9"), Port: 4000}}
+	s.ServeDNS(w, q)
+	if w.msg == nil || len(w.msg.Answer) != 60 || w.msg.Truncated {
+		t.Errorf("TCP: %v", w.msg)
+	}
+}

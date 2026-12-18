@@ -2108,11 +2108,17 @@ S-205, S-273 (E-07).
   channel outside the tunnel for each process. Fix: only the source ports of the DHCP clients (68, 546: a process
   without a privilege can not bind them). Tests: the script of the table.
   Done: `udp sport 68 udp dport 67` and `udp sport 546 udp dport 547`; `TestFullTunnel`; the VM test `routing`.
-- [ ] S-291 (low, P-A, A2; plausible): with a loose `rp_filter`, a host of the local network still makes the stub
+- [x] S-291 (low, P-A, A2; plausible): with a loose `rp_filter`, a host of the local network still makes the stub
   forward a query in the mode `full` with a spoofed overlay source (the answer goes to the other device). Fix: bind
   the stub to the Nebula interface; truncate a forwarded answer for a UDP client.
   Backlog (§6, low; the decision of the agent, SR-2026-12-13): the binding to the interface is not a small change;
   the attacker reads nothing (a load and a reflection inside the overlay). Release 0.50 (question 493).
+  Done: SO_BINDTODEVICE is not usable (the queries of the host itself come in on loopback); on Linux the UDP socket of
+  the stub reads the interface of each packet (IP_PKTINFO, IPV6_RECVPKTINFO) and drops a packet of an interface other
+  than the Nebula interface or loopback (`internal/zone/ingress_linux.go`). TCP needs no filter: the answer to a
+  spoofed source goes through Nebula, so the handshake does not complete. A forwarded answer for a UDP client is cut to
+  the size of its query with TC. The BSDs, macOS and Windows keep the check of the source only (S-265). Tests:
+  `TestS291ForwardTruncatedForUDP`, `TestS291IngressInterface`.
 - [x] S-292 (low, P-DOC; plausible): `doc/installation.md` updates the held server packages with
   `--disableexcludes=magrathea`; dnf 5 (Fedora 43) has only the option `disable_excludes`. Fix: `--setopt`.
   Tests: none (docs; the row says not tested in a VM test).
