@@ -1438,6 +1438,42 @@ var stateMigrations = []Migration{
 			CHECK (wireguard_max_lifetime_ms BETWEEN 0 AND 7776000000)`,
 		`ALTER TABLE networks ADD COLUMN wireguard_peers_per_user INTEGER NOT NULL DEFAULT 3
 			CHECK (wireguard_peers_per_user BETWEEN 0 AND 100)`,
+		// A bridge: its host, its pool (the index of its /24 and /64 in the ranges) and the address of its own Nebula
+		// identity (ADR-0090). A deleted bridge keeps its row until pool_reuse_after_ms: its pool is not given again
+		// before the old certificates and the quarantine of its peers end.
+		`CREATE TABLE wireguard_bridges (
+			id                  TEXT PRIMARY KEY,
+			network_id          TEXT NOT NULL REFERENCES networks (id),
+			name                TEXT NOT NULL,
+			device_id           TEXT REFERENCES devices (id),
+			node_id             TEXT REFERENCES nodes (id),
+			endpoint            TEXT NOT NULL,
+			dns_forward         INTEGER NOT NULL CHECK (dns_forward IN (0, 1)),
+			pool                INTEGER NOT NULL CHECK (pool >= 0),
+			host_number         INTEGER NOT NULL CHECK (host_number >= 16),
+			public_key          TEXT NOT NULL DEFAULT '',
+			created_ms          INTEGER NOT NULL,
+			deleted_ms          INTEGER,
+			pool_reuse_after_ms INTEGER,
+			CHECK ((device_id IS NULL) <> (node_id IS NULL)),
+			CHECK ((deleted_ms IS NULL) = (pool_reuse_after_ms IS NULL))
+		) STRICT`,
+		`CREATE UNIQUE INDEX wireguard_bridges_name ON wireguard_bridges (network_id, name) WHERE deleted_ms IS NULL`,
+		`CREATE UNIQUE INDEX wireguard_bridges_device ON wireguard_bridges (device_id)
+			WHERE deleted_ms IS NULL AND device_id IS NOT NULL`,
+		`CREATE UNIQUE INDEX wireguard_bridges_node ON wireguard_bridges (node_id)
+			WHERE deleted_ms IS NULL AND node_id IS NOT NULL`,
+		// The offers of the profiles and the groups (plan 58 §2): the bridges (one ID on each line), the groups of the
+		// peers and the approval of new peers.
+		`CREATE TABLE wireguard_offers (
+			network_id  TEXT NOT NULL REFERENCES networks (id),
+			target_kind TEXT NOT NULL CHECK (target_kind IN ('profile', 'group')),
+			target_id   TEXT NOT NULL,
+			bridge_ids  TEXT NOT NULL CHECK (bridge_ids <> ''),
+			groups      TEXT NOT NULL CHECK (groups IN ('none', 'inherit')),
+			approval    TEXT NOT NULL CHECK (approval IN ('admin', 'none')),
+			PRIMARY KEY (network_id, target_kind, target_id)
+		) STRICT`,
 	)},
 }
 

@@ -81,6 +81,12 @@ func (c *changeSet) operation(ctx context.Context, op *raftv1.Operation) error {
 		return c.setWireGuardRanges(ctx, o.SetWireGuardRanges)
 	case *raftv1.Operation_SetWireGuardGate:
 		return c.setWireGuardGate(ctx, o.SetWireGuardGate)
+	case *raftv1.Operation_PutWireGuardBridge:
+		return c.putWireGuardBridge(ctx, o.PutWireGuardBridge)
+	case *raftv1.Operation_DeleteWireGuardBridge:
+		return c.deleteWireGuardBridge(ctx, o.DeleteWireGuardBridge)
+	case *raftv1.Operation_SetWireGuardOffer:
+		return c.setWireGuardOffer(ctx, o.SetWireGuardOffer)
 	case *raftv1.Operation_AddUnmanagedDevice:
 		return c.addUnmanagedDevice(ctx, o.AddUnmanagedDevice)
 	case *raftv1.Operation_AuthorizeUnmanagedCertificate:
@@ -514,7 +520,8 @@ func (c *changeSet) deleteGroup(ctx context.Context, o *raftv1.DeleteGroup) erro
 	}
 	for _, q := range []string{`DELETE FROM user_groups WHERE group_id = ?`, `DELETE FROM device_groups WHERE group_id = ?`,
 		`DELETE FROM profile_groups WHERE group_id = ?`, `DELETE FROM node_groups WHERE group_id = ?`,
-		`DELETE FROM k8s_namespace_groups WHERE group_id = ?`} { // plan 56: empty before its gate
+		`DELETE FROM k8s_namespace_groups WHERE group_id = ?`,                          // plan 56: empty before its gate
+		`DELETE FROM wireguard_offers WHERE target_kind = 'group' AND target_id = ?`} { // plan 58: empty before its gate
 		if err := c.exec(ctx, q, o.GetGroupId()); err != nil {
 			return err
 		}

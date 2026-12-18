@@ -14,32 +14,34 @@ import (
 
 // Type prefixes.
 const (
-	Network      = "net"
-	Node         = "nod"
-	User         = "usr"
-	Device       = "dev"
-	Group        = "grp"
-	Profile      = "prf"
-	Token        = "tok"
-	ChangeSet    = "chg"
-	Credential   = "crd"
-	AuditEvent   = "aud"
-	Session      = "ses"
-	DNSRecord    = "dns"
-	Route        = "rte"
-	ExitNode     = "exn"
-	DebugQuery   = "dbq"
-	Idp          = "idp"
-	Access       = "acr"
-	ScimGroup    = "scg"
-	Document     = "doc" // release 0.35 (plan 47)
-	BackupTarget = "bkt" // release 0.37 (plan 44)
-	Proposer     = "prp" // release 0.40 (plan 43 §6)
-	K8sCluster   = "k8c" // release 0.47 (plan 56 §4)
-	Publication  = "k8p" // release 0.47 (plan 56 §6)
-	encodedLen   = 26
-	crockford    = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
-	maxTimestamp = 1<<48 - 1
+	Network         = "net"
+	Node            = "nod"
+	User            = "usr"
+	Device          = "dev"
+	Group           = "grp"
+	Profile         = "prf"
+	Token           = "tok"
+	ChangeSet       = "chg"
+	Credential      = "crd"
+	AuditEvent      = "aud"
+	Session         = "ses"
+	DNSRecord       = "dns"
+	Route           = "rte"
+	ExitNode        = "exn"
+	DebugQuery      = "dbq"
+	Idp             = "idp"
+	Access          = "acr"
+	ScimGroup       = "scg"
+	Document        = "doc" // release 0.35 (plan 47)
+	BackupTarget    = "bkt" // release 0.37 (plan 44)
+	Proposer        = "prp" // release 0.40 (plan 43 §6)
+	K8sCluster      = "k8c" // release 0.47 (plan 56 §4)
+	Publication     = "k8p" // release 0.47 (plan 56 §6)
+	WireGuardBridge = "wgb" // release 0.50 (plan 58 §2)
+	WireGuardPeer   = "wgp" // release 0.50 (plan 58 §2)
+	encodedLen      = 26
+	crockford       = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
+	maxTimestamp    = 1<<48 - 1
 )
 
 // New makes an ID with prefix for the time t, with random bits from crypto/rand.

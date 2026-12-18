@@ -391,6 +391,15 @@ func (c *changeSet) operationsRisk(ops []*raftv1.Operation) Risk {
 			}
 		case *raftv1.Operation_SetUnmanagedClients:
 			r = RiskCritical // an exception from the short-lived certificates (ADR-0036)
+		case *raftv1.Operation_PutWireGuardBridge, *raftv1.Operation_DeleteWireGuardBridge:
+			r = RiskCritical // a host that decrypts the traffic of peers; a deletion stops them (plan 58 §6)
+		case *raftv1.Operation_SetWireGuardOffer:
+			r = RiskHigh // users add devices without an agent (plan 58 §6)
+			if f := v.SetWireGuardOffer; f.GetClear() {
+				r = RiskMedium // the peers of the offer stop
+			} else if f.GetGroups() == "inherit" || f.GetApproval() == "none" {
+				r = RiskCritical // the access of the owners, or no approver (questions 494 and 498)
+			}
 		case *raftv1.Operation_SetWireGuardRanges:
 			r = RiskCritical // the source addresses of the peers in the rules of each host (plan 58 §2)
 		case *raftv1.Operation_SetWireGuardGate:

@@ -375,6 +375,28 @@ func (c *changeSet) inverse(ctx context.Context, op *raftv1.Operation) (inv *raf
 			return nil, false, err
 		}
 		return wrap(&raftv1.Operation{Op: &raftv1.Operation_SetWireGuardGate{SetWireGuardGate: old}})
+	case *raftv1.Operation_PutWireGuardBridge:
+		old, err := wireGuardBridgeBefore(ctx, q, o.PutWireGuardBridge.GetId())
+		if err != nil {
+			return nil, false, err
+		}
+		if old == nil {
+			return wrap(&raftv1.Operation{Op: &raftv1.Operation_DeleteWireGuardBridge{
+				DeleteWireGuardBridge: &raftv1.DeleteWireGuardBridge{Id: o.PutWireGuardBridge.GetId()}}})
+		}
+		return wrap(&raftv1.Operation{Op: &raftv1.Operation_PutWireGuardBridge{PutWireGuardBridge: old}})
+	case *raftv1.Operation_SetWireGuardOffer:
+		old, err := wireGuardOfferBefore(ctx, q, o.SetWireGuardOffer.GetTargetKind(), o.SetWireGuardOffer.GetTargetId())
+		if err != nil {
+			return nil, false, err
+		}
+		return wrap(&raftv1.Operation{Op: &raftv1.Operation_SetWireGuardOffer{SetWireGuardOffer: old}})
+	case *raftv1.Operation_DeleteWireGuardBridge:
+		old, err := wireGuardBridgeBefore(ctx, q, o.DeleteWireGuardBridge.GetId())
+		if err != nil || old == nil {
+			return nil, false, err
+		}
+		return wrap(&raftv1.Operation{Op: &raftv1.Operation_PutWireGuardBridge{PutWireGuardBridge: old}})
 	case *raftv1.Operation_AddUnmanagedDevice:
 		// There is no delete operation: the rollback revokes the device.
 		return wrap(&raftv1.Operation{Op: &raftv1.Operation_SetDeviceState{SetDeviceState: &raftv1.SetDeviceState{

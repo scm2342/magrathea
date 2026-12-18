@@ -318,6 +318,12 @@ func ops(list ...any) []*raftv1.Operation {
 			op = &raftv1.Operation{Op: &raftv1.Operation_SetWireGuardRanges{SetWireGuardRanges: v}}
 		case *raftv1.SetWireGuardGate:
 			op = &raftv1.Operation{Op: &raftv1.Operation_SetWireGuardGate{SetWireGuardGate: v}}
+		case *raftv1.PutWireGuardBridge:
+			op = &raftv1.Operation{Op: &raftv1.Operation_PutWireGuardBridge{PutWireGuardBridge: v}}
+		case *raftv1.DeleteWireGuardBridge:
+			op = &raftv1.Operation{Op: &raftv1.Operation_DeleteWireGuardBridge{DeleteWireGuardBridge: v}}
+		case *raftv1.SetWireGuardOffer:
+			op = &raftv1.Operation{Op: &raftv1.Operation_SetWireGuardOffer{SetWireGuardOffer: v}}
 		case *raftv1.Operation:
 			op = v
 		default:

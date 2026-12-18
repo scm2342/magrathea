@@ -1218,3 +1218,44 @@ CREATE TABLE webhooks (
 			sealed_url    BLOB NOT NULL
 		) STRICT;
 
+-- table wireguard_bridges
+CREATE TABLE wireguard_bridges (
+			id                  TEXT PRIMARY KEY,
+			network_id          TEXT NOT NULL REFERENCES networks (id),
+			name                TEXT NOT NULL,
+			device_id           TEXT REFERENCES devices (id),
+			node_id             TEXT REFERENCES nodes (id),
+			endpoint            TEXT NOT NULL,
+			dns_forward         INTEGER NOT NULL CHECK (dns_forward IN (0, 1)),
+			pool                INTEGER NOT NULL CHECK (pool >= 0),
+			host_number         INTEGER NOT NULL CHECK (host_number >= 16),
+			public_key          TEXT NOT NULL DEFAULT '',
+			created_ms          INTEGER NOT NULL,
+			deleted_ms          INTEGER,
+			pool_reuse_after_ms INTEGER,
+			CHECK ((device_id IS NULL) <> (node_id IS NULL)),
+			CHECK ((deleted_ms IS NULL) = (pool_reuse_after_ms IS NULL))
+		) STRICT;
+
+-- index wireguard_bridges_device
+CREATE UNIQUE INDEX wireguard_bridges_device ON wireguard_bridges (device_id)
+			WHERE deleted_ms IS NULL AND device_id IS NOT NULL;
+
+-- index wireguard_bridges_name
+CREATE UNIQUE INDEX wireguard_bridges_name ON wireguard_bridges (network_id, name) WHERE deleted_ms IS NULL;
+
+-- index wireguard_bridges_node
+CREATE UNIQUE INDEX wireguard_bridges_node ON wireguard_bridges (node_id)
+			WHERE deleted_ms IS NULL AND node_id IS NOT NULL;
+
+-- table wireguard_offers
+CREATE TABLE wireguard_offers (
+			network_id  TEXT NOT NULL REFERENCES networks (id),
+			target_kind TEXT NOT NULL CHECK (target_kind IN ('profile', 'group')),
+			target_id   TEXT NOT NULL,
+			bridge_ids  TEXT NOT NULL CHECK (bridge_ids <> ''),
+			groups      TEXT NOT NULL CHECK (groups IN ('none', 'inherit')),
+			approval    TEXT NOT NULL CHECK (approval IN ('admin', 'none')),
+			PRIMARY KEY (network_id, target_kind, target_id)
+		) STRICT;
+

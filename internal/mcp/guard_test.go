@@ -103,7 +103,9 @@ var mcpProposable = []string{
 	"put_document", "set_document_required", "retire_document", "enforce_document", "set_oidc_local_credentials",
 	"remove_local_credentials", "revoke_proposer", "set_managed_scopes", "set_group_description",
 	"put_k8s_cluster", "remove_k8s_cluster", "unpublish_service", // release 0.47 (plan 56 §4): as an IdP, a proposal that a person approves
-	"set_wire_guard_ranges", "set_wire_guard_gate", // release 0.50 (plan 58 §9): as the gate of unmanaged devices
+	"set_wire_guard_ranges", "set_wire_guard_gate", "put_wire_guard_bridge", "delete_wire_guard_bridge",
+	"set_wire_guard_offer",
+	// release 0.50 (plan 58 §9): as the gate of unmanaged devices
 }
 
 // TestS287EachOperationClassified (SR-2026-12-13): each operation type of the state machine is either refused by the

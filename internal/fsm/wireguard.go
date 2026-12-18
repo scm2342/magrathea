@@ -2,12 +2,21 @@ package fsm
 
 import (
 	"context"
+	"database/sql"
+	"errors"
 	"fmt"
+	"math"
+	"net"
 	"net/netip"
+	"regexp"
+	"slices"
+	"strconv"
 	"strings"
 	"time"
 
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	"github.com/scm2342/magrathea/internal/ids"
+	"github.com/scm2342/magrathea/internal/pki"
 	"github.com/scm2342/magrathea/internal/policy"
 )
 
@@ -101,6 +110,13 @@ func (c *changeSet) setWireGuardRanges(ctx context.Context, o *raftv1.SetWireGua
 	}
 	if gate != 0 {
 		return reject("WireGuard: the ranges change only while the gate is off (magrathea admin wireguard gate 0)")
+	}
+	if held, err := c.exists(ctx, `SELECT 1 FROM wireguard_bridges WHERE network_id = ? AND (deleted_ms IS NULL
+		OR pool_reuse_after_ms > ?)`, c.net.id, c.now); err != nil {
+		return err
+	} else if held {
+		return reject("WireGuard: the ranges change only when no bridge has a pool (also a bridge deleted in the last " +
+			"30 days)")
 	}
 	if o.GetCidr4() == "" {
 		return c.exec(ctx, `UPDATE networks SET wireguard_cidr4 = '', wireguard_cidr6 = '' WHERE id = ?`, c.net.id)
@@ -205,6 +221,24 @@ func wireGuardGateBefore(ctx context.Context, q Querier) (*raftv1.SetWireGuardGa
 func wireGuardWarnings(ops []*raftv1.Operation) []string {
 	var out []string
 	for _, op := range ops {
+		if v, ok := op.GetOp().(*raftv1.Operation_PutWireGuardBridge); ok {
+			where := "its host"
+			if v.PutWireGuardBridge.GetNodeId() != "" {
+				where = "the server node " + v.PutWireGuardBridge.GetNodeId() + " (a CA host, with a public WireGuard port)"
+			}
+			out = append(out, fmt.Sprintf("WireGuard bridge %s: root on %s reads the traffic of its peers and can send "+
+				"as them inside its pools (plan 58 §8)", v.PutWireGuardBridge.GetName(), where))
+		}
+		if v, ok := op.GetOp().(*raftv1.Operation_SetWireGuardOffer); ok && !v.SetWireGuardOffer.GetClear() {
+			if v.SetWireGuardOffer.GetGroups() == "inherit" {
+				out = append(out, "WireGuard offer: the peers get the groups of their owners, as their devices, with the "+
+					"weaker guarantees of a device without an agent (plan 58 §8)")
+			}
+			if v.SetWireGuardOffer.GetApproval() == "none" {
+				out = append(out, "WireGuard offer: the users add peers without an approval, up to the quota (question "+
+					"498)")
+			}
+		}
 		if v, ok := op.GetOp().(*raftv1.Operation_SetWireGuardGate); ok && v.SetWireGuardGate.GetMaxLifetimeMs() > 0 {
 			out = append(out, fmt.Sprintf("WireGuard peers on: devices with a standard WireGuard client, valid up to %d "+
 				"days after their last confirmation; a bridge decrypts their traffic, and they have no agent (no managed "+
@@ -214,4 +248,346 @@ func wireGuardWarnings(ops []*raftv1.Operation) []string {
 		}
 	}
 	return out
+}
+
+// wireGuardPoolHold is the time after the deletion of a bridge in which its pool is not given again: the quarantine
+// of the addresses of its peers (plan 58 §6). The certificate of its identity ends before it.
+const wireGuardPoolHold = 30 * 24 * time.Hour
+
+// heldForBridge is the reuse_after_ms of the address of a bridge identity while the bridge exists (ip_allocations
+// has no bridge column: a row without a device and a node that is not free).
+const heldForBridge = math.MaxInt64
+
+// maxWireGuardPools is the most pools of a network (the ranges can have more).
+const maxWireGuardPools = 1 << 16
+
+// poolCount is the number of pools in the ranges.
+func (r wireGuardRanges) poolCount() int {
+	n4, n6 := wireGuardPool4-r.v4.Bits(), wireGuardPool6-r.v6.Bits()
+	n := min(n4, n6, 16)
+	if n < 0 || !r.v4.IsValid() {
+		return 0
+	}
+	return min(1<<n, maxWireGuardPools)
+}
+
+// dnsLabelRE is one label of a DNS name of an endpoint (letters, digits and inner hyphens; no underscore).
+var dnsLabelRE = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9-]{0,61}[A-Za-z0-9])?$`)
+
+// checkEndpoint checks host:port of a bridge (plan 58 §4: the value goes into the wg-quick file of each peer; no
+// other characters). The host is an IP address or a DNS name.
+func checkEndpoint(s string) error {
+	host, port, err := net.SplitHostPort(s)
+	if err != nil {
+		return reject("endpoint %q: host:port (%v)", s, err)
+	}
+	if p, err := strconv.Atoi(port); err != nil || p < 1 || p > 65535 || strconv.Itoa(p) != port {
+		return reject("endpoint %q: the port is 1 to 65535", s)
+	}
+	if a, err := netip.ParseAddr(host); err == nil {
+		if a.Zone() != "" || !a.IsValid() {
+			return reject("endpoint %q: an address without a zone", s)
+		}
+		return nil
+	}
+	if len(host) > 253 || host == "" {
+		return reject("endpoint %q: the host name", s)
+	}
+	for _, l := range strings.Split(host, ".") {
+		if !dnsLabelRE.MatchString(l) {
+			return reject("endpoint %q: the host name (letters, digits and hyphens)", s)
+		}
+	}
+	return nil
+}
+
+// bridgeHost checks the host of a bridge (plan 58 §6): root on the host reads the traffic of the peers, thus a
+// service device (a device of a profile), a device of a user with an admin role, or a server node behind the gate of
+// ADR-0038. Not an unmanaged device or a proxy of Kubernetes (they have no agent of their own for the bridge).
+func (c *changeSet) bridgeHost(ctx context.Context, o *raftv1.PutWireGuardBridge) error {
+	switch {
+	case (o.GetDeviceId() == "") == (o.GetNodeId() == ""):
+		return reject("bridge %s: exactly one of a device and a server node", o.GetName())
+	case o.GetNodeId() != "":
+		return c.nodeRoutingHost(ctx, o.GetNodeId())
+	}
+	var user, profile sql.NullString
+	err := c.tx.QueryRowContext(ctx, `SELECT owner_user_id, owner_profile_id FROM devices WHERE id = ? AND network_id = ?
+		AND state = 'active'`, o.GetDeviceId(), c.net.id).Scan(&user, &profile)
+	if errors.Is(err, sql.ErrNoRows) {
+		return reject("bridge %s: no active device %s", o.GetName(), o.GetDeviceId())
+	} else if err != nil {
+		return err
+	}
+	for _, q := range []string{`SELECT 1 FROM unmanaged_devices WHERE device_id = ?`,
+		`SELECT 1 FROM k8s_proxies WHERE device_id = ?`} {
+		if no, err := c.exists(ctx, q, o.GetDeviceId()); err != nil {
+			return err
+		} else if no {
+			return reject("bridge %s: the device %s has no agent of its own (an unmanaged device or a proxy)",
+				o.GetName(), o.GetDeviceId())
+		}
+	}
+	if profile.Valid {
+		return nil
+	}
+	roles, err := userRoles(ctx, c.apply, user.String)
+	if err != nil {
+		return err
+	}
+	if !roles["owner"] && !roles["admin"] {
+		return reject("bridge %s: the device of a user without an admin role (root on the host reads the traffic of "+
+			"the peers): use a service device, a device of an admin, or a server node", o.GetName())
+	}
+	return nil
+}
+
+// putWireGuardBridge adds or changes a bridge (risk class critical). A new bridge gets the lowest free pool and a
+// free address for its identity; a deleted bridge with the same ID comes back with its pool and its address (the
+// undo of a deletion).
+func (c *changeSet) putWireGuardBridge(ctx context.Context, o *raftv1.PutWireGuardBridge) error {
+	if err := c.require(rolesAdmin, "PutWireGuardBridge"); err != nil {
+		return err
+	}
+	switch {
+	case !ids.Valid(ids.WireGuardBridge, o.GetId()):
+		return reject("bridge ID %q invalid", o.GetId())
+	case !validName(o.GetName()):
+		return reject("bridge name %q: a DNS label", o.GetName())
+	}
+	if err := checkEndpoint(o.GetEndpoint()); err != nil {
+		return err
+	}
+	r, err := c.wireGuardRanges(ctx)
+	if err != nil {
+		return err
+	}
+	if !r.v4.IsValid() {
+		return reject("WireGuard: the network has no wireguard range (magrathea admin wireguard range)")
+	}
+	var device, node sql.NullString
+	var deleted sql.NullInt64
+	var host int64
+	err = c.tx.QueryRowContext(ctx, `SELECT device_id, node_id, deleted_ms, host_number FROM wireguard_bridges
+		WHERE id = ? AND network_id = ?`, o.GetId(), c.net.id).Scan(&device, &node, &deleted, &host)
+	existing := err == nil
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	if existing && (device.String != o.GetDeviceId() || node.String != o.GetNodeId()) {
+		return reject("bridge %s: the host of a bridge does not change (delete it and add a new one)", o.GetName())
+	}
+	if err := c.bridgeHost(ctx, o); err != nil {
+		return err
+	}
+	if dup, err := c.exists(ctx, `SELECT 1 FROM wireguard_bridges WHERE network_id = ? AND name = ? AND id <> ?
+		AND deleted_ms IS NULL`, c.net.id, o.GetName(), o.GetId()); err != nil {
+		return err
+	} else if dup {
+		return reject("a bridge %q exists", o.GetName())
+	}
+	if dup, err := c.exists(ctx, `SELECT 1 FROM wireguard_bridges WHERE network_id = ? AND id <> ? AND deleted_ms IS NULL
+		AND (device_id = ? OR node_id = ?)`, c.net.id, o.GetId(), o.GetDeviceId(), o.GetNodeId()); err != nil {
+		return err
+	} else if dup {
+		return reject("bridge %s: the host is already a bridge", o.GetName())
+	}
+	var devArg, nodeArg any
+	if o.GetDeviceId() != "" {
+		devArg = o.GetDeviceId()
+	} else {
+		nodeArg = o.GetNodeId()
+	}
+	switch {
+	case existing && !deleted.Valid:
+		return c.exec(ctx, `UPDATE wireguard_bridges SET name = ?, endpoint = ?, dns_forward = ? WHERE id = ?`,
+			o.GetName(), o.GetEndpoint(), o.GetDnsForward(), o.GetId())
+	case existing: // the undo of a deletion: the same pool and the same address
+		if err := c.exec(ctx, `UPDATE ip_allocations SET reuse_after_ms = ? WHERE network_id = ? AND host_number = ?
+			AND device_id IS NULL AND node_id IS NULL`, heldForBridge, c.net.id, host); err != nil {
+			return err
+		}
+		return c.exec(ctx, `UPDATE wireguard_bridges SET name = ?, endpoint = ?, dns_forward = ?, deleted_ms = NULL,
+			pool_reuse_after_ms = NULL WHERE id = ?`, o.GetName(), o.GetEndpoint(), o.GetDnsForward(), o.GetId())
+	}
+	used, err := column(ctx, c.tx, `SELECT pool FROM wireguard_bridges WHERE network_id = ? AND (deleted_ms IS NULL
+		OR pool_reuse_after_ms > ?)`, c.net.id, c.now)
+	if err != nil {
+		return err
+	}
+	taken := map[string]bool{}
+	for _, p := range used {
+		taken[p] = true
+	}
+	pool := -1
+	for i := 0; i < r.poolCount(); i++ {
+		if !taken[strconv.Itoa(i)] {
+			pool = i
+			break
+		}
+	}
+	if pool < 0 {
+		return reject("bridge %s: no free pool in the wireguard ranges %s and %s", o.GetName(), r.v4, r.v6)
+	}
+	hosts, err := findFreeHosts(ctx, c.tx, c.net.id, c.now, 1, "", false)
+	if err != nil {
+		return err
+	}
+	if len(hosts) == 0 {
+		return reject("bridge %s: no free address in the overlay network for its identity", o.GetName())
+	}
+	if err := c.exec(ctx, `INSERT INTO ip_allocations VALUES (?, ?, NULL, NULL, ?) ON CONFLICT (network_id, host_number)
+		DO UPDATE SET reuse_after_ms = excluded.reuse_after_ms`, c.net.id, hosts[0], heldForBridge); err != nil {
+		return err
+	}
+	return c.exec(ctx, `INSERT INTO wireguard_bridges (id, network_id, name, device_id, node_id, endpoint, dns_forward,
+		pool, host_number, created_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, o.GetId(), c.net.id, o.GetName(), devArg,
+		nodeArg, o.GetEndpoint(), o.GetDnsForward(), pool, hosts[0], c.now)
+}
+
+// deleteWireGuardBridge removes a bridge (risk class critical). Its pool and the address of its identity stay blocked.
+func (c *changeSet) deleteWireGuardBridge(ctx context.Context, o *raftv1.DeleteWireGuardBridge) error {
+	if err := c.require(rolesAdmin, "DeleteWireGuardBridge"); err != nil {
+		return err
+	}
+	var host int64
+	err := c.tx.QueryRowContext(ctx, `SELECT host_number FROM wireguard_bridges WHERE id = ? AND network_id = ?
+		AND deleted_ms IS NULL`, o.GetId(), c.net.id).Scan(&host)
+	if errors.Is(err, sql.ErrNoRows) {
+		return reject("no bridge %s", o.GetId())
+	} else if err != nil {
+		return err
+	}
+	certEnd := c.now + (pki.OperationalLifetime(pki.DefaultOutageBudget) + pki.ClockTolerance).Milliseconds()
+	if err := c.exec(ctx, `UPDATE ip_allocations SET reuse_after_ms = ? WHERE network_id = ? AND host_number = ?
+		AND device_id IS NULL AND node_id IS NULL`, certEnd, c.net.id, host); err != nil {
+		return err
+	}
+	if err := c.dropBridgeFromOffers(ctx, o.GetId()); err != nil {
+		return err
+	}
+	return c.exec(ctx, `UPDATE wireguard_bridges SET deleted_ms = ?, pool_reuse_after_ms = ? WHERE id = ?`, c.now,
+		max(certEnd, c.now+wireGuardPoolHold.Milliseconds()), o.GetId())
+}
+
+// wireGuardBridgeBefore returns a bridge as a PutWireGuardBridge (for the undo operations); nil when it does not exist
+// or is deleted.
+func wireGuardBridgeBefore(ctx context.Context, q Querier, id string) (*raftv1.PutWireGuardBridge, error) {
+	o := &raftv1.PutWireGuardBridge{Id: id}
+	var device, node sql.NullString
+	err := q.QueryRowContext(ctx, `SELECT name, device_id, node_id, endpoint, dns_forward FROM wireguard_bridges
+		WHERE id = ? AND deleted_ms IS NULL`, id).Scan(&o.Name, &device, &node, &o.Endpoint, &o.DnsForward)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	o.DeviceId, o.NodeId = device.String, node.String
+	return o, err
+}
+
+// setWireGuardOffer sets or clears the offer of a profile or a group (risk class high; critical with inherit or
+// without an approval).
+func (c *changeSet) setWireGuardOffer(ctx context.Context, o *raftv1.SetWireGuardOffer) error {
+	if err := c.require(rolesAdmin, "SetWireGuardOffer"); err != nil {
+		return err
+	}
+	var target string
+	switch o.GetTargetKind() {
+	case "profile":
+		target = `SELECT 1 FROM profiles WHERE id = ? AND network_id = ? AND deleted_ms IS NULL`
+	case "group":
+		target = `SELECT 1 FROM groups WHERE id = ? AND network_id = ? AND deleted_ms IS NULL`
+	default:
+		return reject("WireGuard offer: target kind %q (profile or group)", o.GetTargetKind())
+	}
+	if ok, err := c.exists(ctx, target, o.GetTargetId(), c.net.id); err != nil {
+		return err
+	} else if !ok {
+		return reject("WireGuard offer: no %s %q", o.GetTargetKind(), o.GetTargetId())
+	}
+	if o.GetClear() {
+		return c.exec(ctx, `DELETE FROM wireguard_offers WHERE network_id = ? AND target_kind = ? AND target_id = ?`,
+			c.net.id, o.GetTargetKind(), o.GetTargetId())
+	}
+	switch {
+	case o.GetGroups() != "none" && o.GetGroups() != "inherit":
+		return reject("WireGuard offer: groups %q (none or inherit)", o.GetGroups())
+	case o.GetApproval() != "admin" && o.GetApproval() != "none":
+		return reject("WireGuard offer: approval %q (admin or none)", o.GetApproval())
+	case len(o.GetBridgeIds()) == 0:
+		return reject("WireGuard offer without a bridge")
+	case len(o.GetBridgeIds()) > maxWireGuardPools:
+		return reject("WireGuard offer: %d bridges", len(o.GetBridgeIds()))
+	}
+	bridges := slices.Clone(o.GetBridgeIds())
+	slices.Sort(bridges)
+	if len(slices.Compact(bridges)) != len(o.GetBridgeIds()) {
+		return reject("WireGuard offer: a bridge twice")
+	}
+	for _, id := range bridges {
+		if ok, err := c.exists(ctx, `SELECT 1 FROM wireguard_bridges WHERE id = ? AND network_id = ?
+			AND deleted_ms IS NULL`, id, c.net.id); err != nil {
+			return err
+		} else if !ok {
+			return reject("WireGuard offer: no bridge %q", id)
+		}
+	}
+	return c.exec(ctx, `INSERT INTO wireguard_offers (network_id, target_kind, target_id, bridge_ids, groups, approval)
+		VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT (network_id, target_kind, target_id) DO UPDATE SET
+		bridge_ids = excluded.bridge_ids, groups = excluded.groups, approval = excluded.approval`,
+		c.net.id, o.GetTargetKind(), o.GetTargetId(), strings.Join(bridges, "\n"), o.GetGroups(), o.GetApproval())
+}
+
+// dropBridgeFromOffers removes a deleted bridge from the offers; an offer without a bridge goes.
+func (c *changeSet) dropBridgeFromOffers(ctx context.Context, bridgeID string) error {
+	rows, err := c.tx.QueryContext(ctx, `SELECT target_kind, target_id, bridge_ids FROM wireguard_offers
+		WHERE network_id = ?`, c.net.id)
+	if err != nil {
+		return err
+	}
+	type offer struct{ kind, id, bridges string }
+	var offers []offer
+	for rows.Next() {
+		var f offer
+		if err := rows.Scan(&f.kind, &f.id, &f.bridges); err != nil {
+			rows.Close()
+			return err
+		}
+		offers = append(offers, f)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for _, f := range offers {
+		list := splitLines(f.bridges)
+		i := slices.Index(list, bridgeID)
+		if i < 0 {
+			continue
+		}
+		list = slices.Delete(list, i, i+1)
+		q, args := `UPDATE wireguard_offers SET bridge_ids = ? WHERE network_id = ? AND target_kind = ? AND target_id = ?`,
+			[]any{strings.Join(list, "\n"), c.net.id, f.kind, f.id}
+		if len(list) == 0 {
+			q, args = `DELETE FROM wireguard_offers WHERE network_id = ? AND target_kind = ? AND target_id = ?`,
+				[]any{c.net.id, f.kind, f.id}
+		}
+		if err := c.exec(ctx, q, args...); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// wireGuardOfferBefore returns the offer of the target as a SetWireGuardOffer (clear when there is none).
+func wireGuardOfferBefore(ctx context.Context, q Querier, kind, id string) (*raftv1.SetWireGuardOffer, error) {
+	o := &raftv1.SetWireGuardOffer{TargetKind: kind, TargetId: id}
+	var bridges string
+	err := q.QueryRowContext(ctx, `SELECT bridge_ids, groups, approval FROM wireguard_offers WHERE target_kind = ?
+		AND target_id = ?`, kind, id).Scan(&bridges, &o.Groups, &o.Approval)
+	if errors.Is(err, sql.ErrNoRows) {
+		o.Clear = true
+		return o, nil
+	}
+	o.BridgeIds = splitLines(bridges)
+	return o, err
 }

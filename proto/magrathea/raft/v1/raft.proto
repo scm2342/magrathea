@@ -283,7 +283,38 @@ message Operation {
     // Release 0.50 (plan 58, ADR-0090): the WireGuard bridge.
     SetWireGuardRanges set_wire_guard_ranges = 101; // critical
     SetWireGuardGate set_wire_guard_gate = 102; // critical to turn it on, low to turn it off
+    PutWireGuardBridge put_wire_guard_bridge = 103; // critical: a host that decrypts the traffic of peers
+    DeleteWireGuardBridge delete_wire_guard_bridge = 104; // critical: its peers stop
+    SetWireGuardOffer set_wire_guard_offer = 105; // high; critical with inherit or without an approval
   }
+}
+
+// SetWireGuardOffer sets or clears the WireGuard offer of a profile or a group (plan 58 §2): the users of the target
+// add peers on these bridges.
+message SetWireGuardOffer {
+  string target_kind = 1; // profile or group
+  string target_id = 2;
+  repeated string bridge_ids = 3; // at least one; sorted and unique in the state
+  string groups = 4; // none (only wireguard:<bridge>) or inherit (also the groups of the owner; question 494)
+  string approval = 5; // admin (a new peer waits for an approver) or none (question 498)
+  bool clear = 6; // remove the offer (the other fields are empty)
+}
+
+// PutWireGuardBridge adds or changes a WireGuard bridge (plan 58 §2, ADR-0090). The FSM gives a new bridge a pool of
+// the ranges and an address for its own Nebula identity; the host of a bridge does not change.
+message PutWireGuardBridge {
+  string id = 1; // wgb_<ULID>
+  string name = 2; // a DNS label; the policy names its peers as wireguard:<name>
+  string device_id = 3; // exactly one of the hosts: a service device or a device of a user with an admin role
+  string node_id = 4; // or a server node (the gate of ADR-0038)
+  string endpoint = 5; // host:port for the clients: a DNS name or an address ([IPv6]:port)
+  bool dns_forward = 6; // the DNS of the bridge forwards the names outside the zone (default: it refuses them)
+}
+
+// DeleteWireGuardBridge removes a bridge. Its pool and the address of its identity stay blocked until the old
+// certificates and the quarantine of the peers end.
+message DeleteWireGuardBridge {
+  string id = 1;
 }
 
 // SetWireGuardRanges sets the WireGuard ranges of the network (plan 58 §2): one for each address family, outside the
