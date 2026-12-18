@@ -345,7 +345,8 @@ e. Done (2026-12-18): the frontends and the configuration file with the QR code:
    the bundle has its current keys; the peers are outdated after a change of the key), the type `wireguard` of the
    network document, the tools of MCP, the commands of the CLI, the page WireGuard of the web GUI, the documentation
    (`doc/admin/wireguard.md`, `doc/user/wireguard.md`).
-f. The VM test `wireguard`, the documentation (with the guarantees of §8), the threat model.
+f. Done (2026-12-18): the VM test `wireguard` (a bridge on a service device and on a server node, clients with
+   `wg-quick` only), the documentation (with the guarantees of §8), the threat model (plan 39).
 g. A security round before the release.
 
 ## 12. Open questions
