@@ -62,3 +62,5 @@ no longer allows (plans/spikes/pki-reload.md).
 - IDEA-0045 (the packet loss to the exit node): a probe with the test packets of Nebula needs a patch that adds a
   function. This ADR has only patches that fix a bug and go away with an upstream fix; such a patch needs a new
   decision.
+- IDEA-0050 (WireGuard clients through a bridge): if the firewall of Nebula can not match the source address of a
+  routed packet, a patch adds a function and needs a new decision.

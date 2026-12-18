@@ -25,3 +25,5 @@ Use Go for the server, the agent, the TUI and the Go core of the mobile apps.
 
 - IDEA-0029 (minimal builds without the frontends): a second build of the same module with build tags; it does
   not change this decision.
+- IDEA-0050 (WireGuard clients through a bridge): no change; the bridge controls WireGuard with a Go library
+  without cgo.

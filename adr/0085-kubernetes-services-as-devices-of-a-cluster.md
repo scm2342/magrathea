@@ -80,3 +80,5 @@ change set of a proposer needs a human approval. A token of Magrathea in the clu
   the chart of the edge.
 - IDEA-0031 (a userspace mode without root): easier; the proxy uses the same user-space stack.
 - IDEA-0032 (device keys without systemd): no change; the proxy keeps its keys in a Secret of the cluster.
+- IDEA-0050 (WireGuard clients through a bridge): easier; one host represents devices without Nebula, as the
+  proxies of this decision.

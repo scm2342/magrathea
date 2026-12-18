@@ -36,3 +36,4 @@ node, this host has a CA key. This is a conflict of ease of use and security (AD
 - IDEA-0014 (gateways and exit nodes on server nodes): promoted to this decision.
 - IDEA-0004 (constrained node CAs): not a condition; it stays an idea and limits a compromised node.
 - IDEA-0006 (Kubernetes network integration): easier; a gateway in a cluster uses the same routes and rules.
+- IDEA-0050 (WireGuard clients through a bridge): a bridge on a server node only behind this gate.

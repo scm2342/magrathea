@@ -39,3 +39,5 @@ configuration (no blocklist, no new CAs, no policy changes).
 - IDEA-0012 (a token flow for the public key): this decision makes it possible; the user then gives the public key
   without the admin.
 - IDEA-0013 (renewal through a small helper on routers): this decision is the base.
+- IDEA-0050 (WireGuard clients through a bridge): the same model for peers without Nebula: a gate, a maximum
+  lifetime, the key that the device makes.
