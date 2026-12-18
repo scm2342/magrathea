@@ -77,6 +77,10 @@ func (c *changeSet) operation(ctx context.Context, op *raftv1.Operation) error {
 		return c.setSetting(ctx, o.SetSetting)
 	case *raftv1.Operation_SetUnmanagedClients:
 		return c.setUnmanagedClients(ctx, o.SetUnmanagedClients)
+	case *raftv1.Operation_SetWireGuardRanges:
+		return c.setWireGuardRanges(ctx, o.SetWireGuardRanges)
+	case *raftv1.Operation_SetWireGuardGate:
+		return c.setWireGuardGate(ctx, o.SetWireGuardGate)
 	case *raftv1.Operation_AddUnmanagedDevice:
 		return c.addUnmanagedDevice(ctx, o.AddUnmanagedDevice)
 	case *raftv1.Operation_AuthorizeUnmanagedCertificate:

@@ -280,7 +280,24 @@ message Operation {
     // the scope of its cluster with K8S_REQUEST (plan 56 §6).
     PublishService publish_service = 99;
     UnpublishService unpublish_service = 100; // high, as the revocation of a device; also an owner or admin
+    // Release 0.50 (plan 58, ADR-0090): the WireGuard bridge.
+    SetWireGuardRanges set_wire_guard_ranges = 101; // critical
+    SetWireGuardGate set_wire_guard_gate = 102; // critical to turn it on, low to turn it off
   }
+}
+
+// SetWireGuardRanges sets the WireGuard ranges of the network (plan 58 §2): one for each address family, outside the
+// overlay networks, the routes and the public ranges. Both empty: no ranges. They change only while the gate is off.
+message SetWireGuardRanges {
+  string cidr4 = 1; // for example 10.99.0.0/16: /8 to /24 (each bridge gets a /24)
+  string cidr6 = 2; // for example fd99::/48: /32 to /64 (each bridge gets a /64)
+}
+
+// SetWireGuardGate is the gate of the WireGuard peers (plan 58 §6): 0 turns it off; else the maximum lifetime of a
+// peer after its last confirmation (1 to 90 days).
+message SetWireGuardGate {
+  int64 max_lifetime_ms = 1;
+  int32 peers_per_user = 2; // the quota of a user on all bridges (0 to 100)
 }
 
 // CreateProposer makes a proposer (plan 43 §6.1): a service identity that proposes network documents of its object

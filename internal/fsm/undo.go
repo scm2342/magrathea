@@ -363,6 +363,18 @@ func (c *changeSet) inverse(ctx context.Context, op *raftv1.Operation) (inv *raf
 			return nil, false, err
 		}
 		return wrap(&raftv1.Operation{Op: &raftv1.Operation_SetUnmanagedClients{SetUnmanagedClients: old}})
+	case *raftv1.Operation_SetWireGuardRanges:
+		old, err := wireGuardRangesBefore(ctx, q)
+		if err != nil {
+			return nil, false, err
+		}
+		return wrap(&raftv1.Operation{Op: &raftv1.Operation_SetWireGuardRanges{SetWireGuardRanges: old}})
+	case *raftv1.Operation_SetWireGuardGate:
+		old, err := wireGuardGateBefore(ctx, q)
+		if err != nil {
+			return nil, false, err
+		}
+		return wrap(&raftv1.Operation{Op: &raftv1.Operation_SetWireGuardGate{SetWireGuardGate: old}})
 	case *raftv1.Operation_AddUnmanagedDevice:
 		// There is no delete operation: the rollback revokes the device.
 		return wrap(&raftv1.Operation{Op: &raftv1.Operation_SetDeviceState{SetDeviceState: &raftv1.SetDeviceState{

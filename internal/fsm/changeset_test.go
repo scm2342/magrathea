@@ -314,6 +314,10 @@ func ops(list ...any) []*raftv1.Operation {
 			op = &raftv1.Operation{Op: &raftv1.Operation_PublishService{PublishService: v}}
 		case *raftv1.UnpublishService:
 			op = &raftv1.Operation{Op: &raftv1.Operation_UnpublishService{UnpublishService: v}}
+		case *raftv1.SetWireGuardRanges:
+			op = &raftv1.Operation{Op: &raftv1.Operation_SetWireGuardRanges{SetWireGuardRanges: v}}
+		case *raftv1.SetWireGuardGate:
+			op = &raftv1.Operation{Op: &raftv1.Operation_SetWireGuardGate{SetWireGuardGate: v}}
 		case *raftv1.Operation:
 			op = v
 		default:

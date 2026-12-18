@@ -110,6 +110,17 @@ func (c *changeSet) putRoute(ctx context.Context, o *raftv1.PutRoute) error {
 			}
 		}
 	}
+	// The addresses of the WireGuard peers are not a site network (plan 58 §2, question 496: else a gateway could send
+	// as a peer).
+	wg, err := c.wireGuardRanges(ctx)
+	if err != nil {
+		return err
+	}
+	for _, p := range cidrs {
+		if w := wg.overlaps(p); w.IsValid() {
+			return reject("network %s overlaps the WireGuard range %s", p, w)
+		}
+	}
 	// No overlap with the networks of the other routes: a destination has one route.
 	rows, err := c.tx.QueryContext(ctx, `SELECT name, cidrs FROM routes WHERE network_id = ? AND id <> ? ORDER BY name`,
 		c.net.id, o.GetId())

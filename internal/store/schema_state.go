@@ -1430,6 +1430,15 @@ var stateMigrations = []Migration{
 	{Version: 76, Name: "node key protection", Up: execAll(
 		`ALTER TABLE node_versions ADD COLUMN key_protection TEXT NOT NULL DEFAULT ''`,
 	)},
+	// Release 0.50 (plan 58, ADR-0090): the WireGuard ranges and the gate of the WireGuard peers.
+	{Version: 77, Name: "wireguard", Up: execAll(
+		`ALTER TABLE networks ADD COLUMN wireguard_cidr4 TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE networks ADD COLUMN wireguard_cidr6 TEXT NOT NULL DEFAULT ''`,
+		`ALTER TABLE networks ADD COLUMN wireguard_max_lifetime_ms INTEGER NOT NULL DEFAULT 0
+			CHECK (wireguard_max_lifetime_ms BETWEEN 0 AND 7776000000)`,
+		`ALTER TABLE networks ADD COLUMN wireguard_peers_per_user INTEGER NOT NULL DEFAULT 3
+			CHECK (wireguard_peers_per_user BETWEEN 0 AND 100)`,
+	)},
 }
 
 // looserCheck replaces the text of a CHECK in the schema of a table with a less strict CHECK (writable_schema).

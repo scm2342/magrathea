@@ -256,6 +256,7 @@ func (c *changeSet) runOperations(ctx context.Context, ops []*raftv1.Operation) 
 	warnings = append(warnings, codes...)
 	warnings = append(warnings, roleDeviceWarnings(ops)...)
 	warnings = append(warnings, unmanagedWarnings(ops)...)
+	warnings = append(warnings, wireGuardWarnings(ops)...)
 	lost, err := unmanagedGroupLoss(ctx, c.tx, before.model, after.model)
 	if err != nil {
 		return nil, nil, false, err
@@ -390,6 +391,13 @@ func (c *changeSet) operationsRisk(ops []*raftv1.Operation) Risk {
 			}
 		case *raftv1.Operation_SetUnmanagedClients:
 			r = RiskCritical // an exception from the short-lived certificates (ADR-0036)
+		case *raftv1.Operation_SetWireGuardRanges:
+			r = RiskCritical // the source addresses of the peers in the rules of each host (plan 58 §2)
+		case *raftv1.Operation_SetWireGuardGate:
+			r = RiskLow // off: no peers
+			if v.SetWireGuardGate.GetMaxLifetimeMs() > 0 {
+				r = RiskCritical // devices without an agent and with a long-lived key (plan 58 §6)
+			}
 		case *raftv1.Operation_SetNodeRouting:
 			r = RiskLow // off: less forwarding on the CA hosts
 			if v.SetNodeRouting.GetEnabled() {
