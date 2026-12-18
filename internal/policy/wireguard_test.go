@@ -211,3 +211,16 @@ func TestWireGuardCheck(t *testing.T) {
 		t.Error("UsesWireGuard: false")
 	}
 }
+
+// TestReachesAt (plan 58 §5): the DNS view of a peer has the hosts that the outbound rules of the bridge identity let
+// the peer reach (local_cidr = the peer or the pool).
+func TestReachesAt(t *testing.T) {
+	m := wireGuardModel()
+	out := compileText(t, "allow from wireguard:home to device:laptop tcp/22\n", m)
+	bridge := out.Hosts["wgb_home"]
+	laptop, gw1 := m.Hosts[1], m.Hosts[3]
+	if !bridge.ReachesAt(laptop, m.Peers[0].IP4) || !bridge.ReachesAt(laptop, m.Peers[1].IP4) ||
+		bridge.ReachesAt(gw1, m.Peers[0].IP4) || bridge.ReachesAt(laptop, netip.MustParseAddr("10.98.0.2")) {
+		t.Error("ReachesAt")
+	}
+}

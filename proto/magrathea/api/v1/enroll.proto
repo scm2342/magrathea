@@ -235,6 +235,9 @@ message WireGuardBridgeConfig {
   repeated WireGuardPeerConfig peers = 9; // the active peers, sorted by ID
   string ip4 = 10; // the overlay addresses of the identity
   string ip6 = 11;
+  // The DNS of the bridge (plan 58 §5): the names that at least one peer can reach; each peer has the indexes of its
+  // records in it.
+  ZoneView dns = 12;
 }
 
 message WireGuardPeerConfig {
@@ -244,6 +247,7 @@ message WireGuardPeerConfig {
   string ip4 = 4;
   string ip6 = 5;
   int64 end_ms = 6; // the bridge removes the peer at its end
+  repeated uint32 dns_records = 7; // the indexes of the records of this peer in WireGuardBridgeConfig.dns
 }
 
 // A document that waits for an acceptance (plan 47 §4.3).

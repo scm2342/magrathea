@@ -97,6 +97,20 @@ func TestWireGuardBundles(t *testing.T) {
 	if len(snap.bundles[laptop.id].GetWireguardBridges()) != 0 {
 		t.Error("laptop has a bridge")
 	}
+	// The DNS of the bridge (plan 58 §5): the peer sees its own name and the laptop (the policy permits it to reach
+	// the laptop), not the gateway.
+	var peerNames []string
+	recs := bs[0].GetDns().GetRecords()
+	for _, i := range bs[0].GetPeers()[0].GetDnsRecords() {
+		if int(i) >= len(recs) {
+			t.Fatalf("peer record index %d of %d", i, len(recs))
+		}
+		peerNames = append(peerNames, recs[i].GetName()+" "+recs[i].GetType())
+	}
+	if bs[0].GetDns().GetZone() != "home.internal" || !slices.Contains(peerNames, "phone.alice.home.internal A") ||
+		!slices.Contains(peerNames, "laptop.alice.home.internal A") || slices.Contains(peerNames, "gw.alice.home.internal A") {
+		t.Errorf("the DNS view of the peer: %v", peerNames)
+	}
 	byml := string(bs[0].GetNebulaConfig())
 	if !strings.Contains(byml, "local_cidr: 10.99.0.0/24") || strings.Contains(byml, "host: any") ||
 		!strings.Contains(byml, "route: 192.168.10.0/24") {

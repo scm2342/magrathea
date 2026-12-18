@@ -14,6 +14,7 @@ import (
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	"github.com/scm2342/magrathea/internal/nebulacfg"
 	"github.com/scm2342/magrathea/internal/policy"
+	"github.com/scm2342/magrathea/internal/zone"
 )
 
 // The devices in the namespace of a bridge.
@@ -34,6 +35,7 @@ type Bridge struct {
 	PublicKey    string // the recorded WireGuard key of the bridge
 	NebulaPubkey []byte // the recorded Nebula key of the identity
 	DNSForward   bool
+	Zone         string // the overlay zone of the DNS of the bridge ("": no DNS view)
 	Peers        []Peer
 }
 
@@ -43,6 +45,7 @@ type Peer struct {
 	PublicKey [32]byte
 	IP4, IP6  netip.Addr
 	EndMs     int64
+	DNS       []zone.Record // the DNS view of the peer (plan 58 §5)
 }
 
 // Parse checks the configuration of a bridge from the bundle. The values go into netlink, nftables and the Nebula
@@ -87,6 +90,20 @@ func Parse(c *apiv1.WireGuardBridgeConfig) (*Bridge, error) {
 		return nil, fmt.Errorf("wireguard bridge %s: %w", b.ID, err)
 	}
 	b.Nebula = cfg
+	var recs []zone.Record
+	if v := c.GetDns(); v != nil {
+		if !zone.ValidName(v.GetZone()) {
+			return nil, fmt.Errorf("wireguard bridge %s: DNS zone %q", b.ID, v.GetZone())
+		}
+		b.Zone = v.GetZone()
+		for _, r := range v.GetRecords() {
+			zr := zone.Record{Name: r.GetName(), Type: r.GetType(), Value: r.GetValue(), TTL: r.GetTtlS()}
+			if err := zone.CheckRecord(b.Zone, zr); err != nil {
+				return nil, fmt.Errorf("wireguard bridge %s: %w", b.ID, err)
+			}
+			recs = append(recs, zr)
+		}
+	}
 	keys, addrs := map[[32]byte]bool{}, map[netip.Addr]bool{}
 	if b.PublicKey != "" {
 		k, _ := key(b.PublicKey)
@@ -110,8 +127,14 @@ func Parse(c *apiv1.WireGuardBridgeConfig) (*Bridge, error) {
 			return nil, fmt.Errorf("wireguard bridge %s: peer %s: the address is in use", b.ID, p.GetId())
 		}
 		keys[k], addrs[a4], addrs[a6] = true, true, true
-		b.Peers = append(b.Peers, Peer{ID: p.GetId(), Name: p.GetName(), PublicKey: k, IP4: a4, IP6: a6,
-			EndMs: p.GetEndMs()})
+		peer := Peer{ID: p.GetId(), Name: p.GetName(), PublicKey: k, IP4: a4, IP6: a6, EndMs: p.GetEndMs()}
+		for _, i := range p.GetDnsRecords() {
+			if int(i) >= len(recs) {
+				return nil, fmt.Errorf("wireguard bridge %s: peer %s: DNS record %d of %d", b.ID, p.GetId(), i, len(recs))
+			}
+			peer.DNS = append(peer.DNS, recs[i])
+		}
+		b.Peers = append(b.Peers, peer)
 	}
 	return b, nil
 }
@@ -144,6 +167,15 @@ func key(s string) ([32]byte, error) {
 // server node is reachable (plan 58 §6).
 func (b *Bridge) Live(nowMs int64) []Peer {
 	return slices.DeleteFunc(slices.Clone(b.Peers), func(p Peer) bool { return p.EndMs <= nowMs })
+}
+
+// Views returns the DNS view of each live peer at nowMs, under both its addresses (plan 58 §5).
+func (b *Bridge) Views(nowMs int64) map[netip.Addr][]zone.Record {
+	out := map[netip.Addr][]zone.Record{}
+	for _, p := range b.Live(nowMs) {
+		out[p.IP4], out[p.IP6] = p.DNS, p.DNS
+	}
+	return out
 }
 
 // NextEnd returns the next end of a live peer after nowMs (0: none): the bridge applies its peers again then.

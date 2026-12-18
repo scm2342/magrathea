@@ -1533,18 +1533,21 @@ func (x *ConfigBundle) GetWireguardBridges() []*WireGuardBridgeConfig {
 
 // WireGuardBridgeConfig is one WireGuard bridge of a host (plan 58).
 type WireGuardBridgeConfig struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	BridgeId      string                 `protobuf:"bytes,1,opt,name=bridge_id,json=bridgeId,proto3" json:"bridge_id,omitempty"`
-	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
-	ListenPort    uint32                 `protobuf:"varint,3,opt,name=listen_port,json=listenPort,proto3" json:"listen_port,omitempty"`      // the UDP port of the endpoint
-	PublicKey     string                 `protobuf:"bytes,4,opt,name=public_key,json=publicKey,proto3" json:"public_key,omitempty"`          // the recorded WireGuard key of the bridge (empty: none yet)
-	NebulaPubkey  []byte                 `protobuf:"bytes,5,opt,name=nebula_pubkey,json=nebulaPubkey,proto3" json:"nebula_pubkey,omitempty"` // the recorded Nebula key of the identity (empty: none yet)
-	Pools         []string               `protobuf:"bytes,6,rep,name=pools,proto3" json:"pools,omitempty"`                                   // the IPv4 and the IPv6 pool
-	NebulaConfig  []byte                 `protobuf:"bytes,7,opt,name=nebula_config,json=nebulaConfig,proto3" json:"nebula_config,omitempty"` // the Nebula configuration of the bridge identity (without pki keys)
-	DnsForward    bool                   `protobuf:"varint,8,opt,name=dns_forward,json=dnsForward,proto3" json:"dns_forward,omitempty"`
-	Peers         []*WireGuardPeerConfig `protobuf:"bytes,9,rep,name=peers,proto3" json:"peers,omitempty"` // the active peers, sorted by ID
-	Ip4           string                 `protobuf:"bytes,10,opt,name=ip4,proto3" json:"ip4,omitempty"`    // the overlay addresses of the identity
-	Ip6           string                 `protobuf:"bytes,11,opt,name=ip6,proto3" json:"ip6,omitempty"`
+	state        protoimpl.MessageState `protogen:"open.v1"`
+	BridgeId     string                 `protobuf:"bytes,1,opt,name=bridge_id,json=bridgeId,proto3" json:"bridge_id,omitempty"`
+	Name         string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"`
+	ListenPort   uint32                 `protobuf:"varint,3,opt,name=listen_port,json=listenPort,proto3" json:"listen_port,omitempty"`      // the UDP port of the endpoint
+	PublicKey    string                 `protobuf:"bytes,4,opt,name=public_key,json=publicKey,proto3" json:"public_key,omitempty"`          // the recorded WireGuard key of the bridge (empty: none yet)
+	NebulaPubkey []byte                 `protobuf:"bytes,5,opt,name=nebula_pubkey,json=nebulaPubkey,proto3" json:"nebula_pubkey,omitempty"` // the recorded Nebula key of the identity (empty: none yet)
+	Pools        []string               `protobuf:"bytes,6,rep,name=pools,proto3" json:"pools,omitempty"`                                   // the IPv4 and the IPv6 pool
+	NebulaConfig []byte                 `protobuf:"bytes,7,opt,name=nebula_config,json=nebulaConfig,proto3" json:"nebula_config,omitempty"` // the Nebula configuration of the bridge identity (without pki keys)
+	DnsForward   bool                   `protobuf:"varint,8,opt,name=dns_forward,json=dnsForward,proto3" json:"dns_forward,omitempty"`
+	Peers        []*WireGuardPeerConfig `protobuf:"bytes,9,rep,name=peers,proto3" json:"peers,omitempty"` // the active peers, sorted by ID
+	Ip4          string                 `protobuf:"bytes,10,opt,name=ip4,proto3" json:"ip4,omitempty"`    // the overlay addresses of the identity
+	Ip6          string                 `protobuf:"bytes,11,opt,name=ip6,proto3" json:"ip6,omitempty"`
+	// The DNS of the bridge (plan 58 §5): the names that at least one peer can reach; each peer has the indexes of its
+	// records in it.
+	Dns           *ZoneView `protobuf:"bytes,12,opt,name=dns,proto3" json:"dns,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1656,6 +1659,13 @@ func (x *WireGuardBridgeConfig) GetIp6() string {
 	return ""
 }
 
+func (x *WireGuardBridgeConfig) GetDns() *ZoneView {
+	if x != nil {
+		return x.Dns
+	}
+	return nil
+}
+
 type WireGuardPeerConfig struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
@@ -1663,7 +1673,8 @@ type WireGuardPeerConfig struct {
 	PublicKey     string                 `protobuf:"bytes,3,opt,name=public_key,json=publicKey,proto3" json:"public_key,omitempty"`
 	Ip4           string                 `protobuf:"bytes,4,opt,name=ip4,proto3" json:"ip4,omitempty"`
 	Ip6           string                 `protobuf:"bytes,5,opt,name=ip6,proto3" json:"ip6,omitempty"`
-	EndMs         int64                  `protobuf:"varint,6,opt,name=end_ms,json=endMs,proto3" json:"end_ms,omitempty"` // the bridge removes the peer at its end
+	EndMs         int64                  `protobuf:"varint,6,opt,name=end_ms,json=endMs,proto3" json:"end_ms,omitempty"`                       // the bridge removes the peer at its end
+	DnsRecords    []uint32               `protobuf:"varint,7,rep,packed,name=dns_records,json=dnsRecords,proto3" json:"dns_records,omitempty"` // the indexes of the records of this peer in WireGuardBridgeConfig.dns
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1738,6 +1749,13 @@ func (x *WireGuardPeerConfig) GetEndMs() int64 {
 		return x.EndMs
 	}
 	return 0
+}
+
+func (x *WireGuardPeerConfig) GetDnsRecords() []uint32 {
+	if x != nil {
+		return x.DnsRecords
+	}
+	return nil
 }
 
 // A document that waits for an acceptance (plan 47 §4.3).
@@ -2768,7 +2786,7 @@ const file_magrathea_api_v1_enroll_proto_rawDesc = "" +
 	"\x10carrier_required\x18\x12 \x01(\bR\x0fcarrierRequired\x12'\n" +
 	"\x0flocked_required\x18\x13 \x01(\bR\x0elockedRequired\x12)\n" +
 	"\x10wireguard_ranges\x18\x14 \x03(\tR\x0fwireguardRanges\x12T\n" +
-	"\x11wireguard_bridges\x18\x15 \x03(\v2'.magrathea.api.v1.WireGuardBridgeConfigR\x10wireguardBridges\"\xea\x02\n" +
+	"\x11wireguard_bridges\x18\x15 \x03(\v2'.magrathea.api.v1.WireGuardBridgeConfigR\x10wireguardBridges\"\x98\x03\n" +
 	"\x15WireGuardBridgeConfig\x12\x1b\n" +
 	"\tbridge_id\x18\x01 \x01(\tR\bbridgeId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1f\n" +
@@ -2784,7 +2802,8 @@ const file_magrathea_api_v1_enroll_proto_rawDesc = "" +
 	"\x05peers\x18\t \x03(\v2%.magrathea.api.v1.WireGuardPeerConfigR\x05peers\x12\x10\n" +
 	"\x03ip4\x18\n" +
 	" \x01(\tR\x03ip4\x12\x10\n" +
-	"\x03ip6\x18\v \x01(\tR\x03ip6\"\x93\x01\n" +
+	"\x03ip6\x18\v \x01(\tR\x03ip6\x12,\n" +
+	"\x03dns\x18\f \x01(\v2\x1a.magrathea.api.v1.ZoneViewR\x03dns\"\xb4\x01\n" +
 	"\x13WireGuardPeerConfig\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1d\n" +
@@ -2792,7 +2811,9 @@ const file_magrathea_api_v1_enroll_proto_rawDesc = "" +
 	"public_key\x18\x03 \x01(\tR\tpublicKey\x12\x10\n" +
 	"\x03ip4\x18\x04 \x01(\tR\x03ip4\x12\x10\n" +
 	"\x03ip6\x18\x05 \x01(\tR\x03ip6\x12\x15\n" +
-	"\x06end_ms\x18\x06 \x01(\x03R\x05endMs\"\xd2\x01\n" +
+	"\x06end_ms\x18\x06 \x01(\x03R\x05endMs\x12\x1f\n" +
+	"\vdns_records\x18\a \x03(\rR\n" +
+	"dnsRecords\"\xd2\x01\n" +
 	"\x0fWaitingDocument\x12\x1f\n" +
 	"\vdocument_id\x18\x01 \x01(\tR\n" +
 	"documentId\x12\x12\n" +
@@ -2985,34 +3006,35 @@ var file_magrathea_api_v1_enroll_proto_depIdxs = []int32{
 	25, // 26: magrathea.api.v1.ConfigBundle.documents:type_name -> magrathea.api.v1.WaitingDocument
 	23, // 27: magrathea.api.v1.ConfigBundle.wireguard_bridges:type_name -> magrathea.api.v1.WireGuardBridgeConfig
 	24, // 28: magrathea.api.v1.WireGuardBridgeConfig.peers:type_name -> magrathea.api.v1.WireGuardPeerConfig
-	40, // 29: magrathea.api.v1.Document.debug_grant:type_name -> magrathea.sign.v1.DebugGrant
-	41, // 30: magrathea.api.v1.Document.carrier:type_name -> magrathea.sign.v1.Carrier
-	42, // 31: magrathea.api.v1.Document.locked_settings:type_name -> magrathea.sign.v1.LockedSettings
-	30, // 32: magrathea.api.v1.ExitOffer.exit_nodes:type_name -> magrathea.api.v1.ExitNodeAddress
-	34, // 33: magrathea.api.v1.ZoneView.records:type_name -> magrathea.api.v1.ZoneRecord
-	14, // 34: magrathea.api.v1.EnrollService.Enroll:input_type -> magrathea.api.v1.EnrollRequest
-	19, // 35: magrathea.api.v1.EnrollService.GetEnrollmentStatus:input_type -> magrathea.api.v1.GetEnrollmentStatusRequest
-	12, // 36: magrathea.api.v1.EnrollService.GetNetworkManifests:input_type -> magrathea.api.v1.GetNetworkManifestsRequest
-	8,  // 37: magrathea.api.v1.EnrollService.BeginOidcEnroll:input_type -> magrathea.api.v1.BeginOidcEnrollRequest
-	10, // 38: magrathea.api.v1.EnrollService.CompleteOidcEnroll:input_type -> magrathea.api.v1.CompleteOidcEnrollRequest
-	3,  // 39: magrathea.api.v1.EnrollService.RequestAccess:input_type -> magrathea.api.v1.RequestAccessRequest
-	6,  // 40: magrathea.api.v1.EnrollService.GetAccessRequest:input_type -> magrathea.api.v1.GetAccessRequestRequest
-	16, // 41: magrathea.api.v1.EnrollService.ListJoinDocuments:input_type -> magrathea.api.v1.ListJoinDocumentsRequest
-	1,  // 42: magrathea.api.v1.EnrollService.LeaveNetwork:input_type -> magrathea.api.v1.LeaveNetworkRequest
-	18, // 43: magrathea.api.v1.EnrollService.Enroll:output_type -> magrathea.api.v1.EnrollResponse
-	20, // 44: magrathea.api.v1.EnrollService.GetEnrollmentStatus:output_type -> magrathea.api.v1.GetEnrollmentStatusResponse
-	13, // 45: magrathea.api.v1.EnrollService.GetNetworkManifests:output_type -> magrathea.api.v1.GetNetworkManifestsResponse
-	9,  // 46: magrathea.api.v1.EnrollService.BeginOidcEnroll:output_type -> magrathea.api.v1.BeginOidcEnrollResponse
-	11, // 47: magrathea.api.v1.EnrollService.CompleteOidcEnroll:output_type -> magrathea.api.v1.CompleteOidcEnrollResponse
-	4,  // 48: magrathea.api.v1.EnrollService.RequestAccess:output_type -> magrathea.api.v1.RequestAccessResponse
-	7,  // 49: magrathea.api.v1.EnrollService.GetAccessRequest:output_type -> magrathea.api.v1.GetAccessRequestResponse
-	17, // 50: magrathea.api.v1.EnrollService.ListJoinDocuments:output_type -> magrathea.api.v1.ListJoinDocumentsResponse
-	2,  // 51: magrathea.api.v1.EnrollService.LeaveNetwork:output_type -> magrathea.api.v1.LeaveNetworkResponse
-	43, // [43:52] is the sub-list for method output_type
-	34, // [34:43] is the sub-list for method input_type
-	34, // [34:34] is the sub-list for extension type_name
-	34, // [34:34] is the sub-list for extension extendee
-	0,  // [0:34] is the sub-list for field type_name
+	33, // 29: magrathea.api.v1.WireGuardBridgeConfig.dns:type_name -> magrathea.api.v1.ZoneView
+	40, // 30: magrathea.api.v1.Document.debug_grant:type_name -> magrathea.sign.v1.DebugGrant
+	41, // 31: magrathea.api.v1.Document.carrier:type_name -> magrathea.sign.v1.Carrier
+	42, // 32: magrathea.api.v1.Document.locked_settings:type_name -> magrathea.sign.v1.LockedSettings
+	30, // 33: magrathea.api.v1.ExitOffer.exit_nodes:type_name -> magrathea.api.v1.ExitNodeAddress
+	34, // 34: magrathea.api.v1.ZoneView.records:type_name -> magrathea.api.v1.ZoneRecord
+	14, // 35: magrathea.api.v1.EnrollService.Enroll:input_type -> magrathea.api.v1.EnrollRequest
+	19, // 36: magrathea.api.v1.EnrollService.GetEnrollmentStatus:input_type -> magrathea.api.v1.GetEnrollmentStatusRequest
+	12, // 37: magrathea.api.v1.EnrollService.GetNetworkManifests:input_type -> magrathea.api.v1.GetNetworkManifestsRequest
+	8,  // 38: magrathea.api.v1.EnrollService.BeginOidcEnroll:input_type -> magrathea.api.v1.BeginOidcEnrollRequest
+	10, // 39: magrathea.api.v1.EnrollService.CompleteOidcEnroll:input_type -> magrathea.api.v1.CompleteOidcEnrollRequest
+	3,  // 40: magrathea.api.v1.EnrollService.RequestAccess:input_type -> magrathea.api.v1.RequestAccessRequest
+	6,  // 41: magrathea.api.v1.EnrollService.GetAccessRequest:input_type -> magrathea.api.v1.GetAccessRequestRequest
+	16, // 42: magrathea.api.v1.EnrollService.ListJoinDocuments:input_type -> magrathea.api.v1.ListJoinDocumentsRequest
+	1,  // 43: magrathea.api.v1.EnrollService.LeaveNetwork:input_type -> magrathea.api.v1.LeaveNetworkRequest
+	18, // 44: magrathea.api.v1.EnrollService.Enroll:output_type -> magrathea.api.v1.EnrollResponse
+	20, // 45: magrathea.api.v1.EnrollService.GetEnrollmentStatus:output_type -> magrathea.api.v1.GetEnrollmentStatusResponse
+	13, // 46: magrathea.api.v1.EnrollService.GetNetworkManifests:output_type -> magrathea.api.v1.GetNetworkManifestsResponse
+	9,  // 47: magrathea.api.v1.EnrollService.BeginOidcEnroll:output_type -> magrathea.api.v1.BeginOidcEnrollResponse
+	11, // 48: magrathea.api.v1.EnrollService.CompleteOidcEnroll:output_type -> magrathea.api.v1.CompleteOidcEnrollResponse
+	4,  // 49: magrathea.api.v1.EnrollService.RequestAccess:output_type -> magrathea.api.v1.RequestAccessResponse
+	7,  // 50: magrathea.api.v1.EnrollService.GetAccessRequest:output_type -> magrathea.api.v1.GetAccessRequestResponse
+	17, // 51: magrathea.api.v1.EnrollService.ListJoinDocuments:output_type -> magrathea.api.v1.ListJoinDocumentsResponse
+	2,  // 52: magrathea.api.v1.EnrollService.LeaveNetwork:output_type -> magrathea.api.v1.LeaveNetworkResponse
+	44, // [44:53] is the sub-list for method output_type
+	35, // [35:44] is the sub-list for method input_type
+	35, // [35:35] is the sub-list for extension type_name
+	35, // [35:35] is the sub-list for extension extendee
+	0,  // [0:35] is the sub-list for field type_name
 }
 
 func init() { file_magrathea_api_v1_enroll_proto_init() }

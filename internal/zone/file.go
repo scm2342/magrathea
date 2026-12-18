@@ -122,21 +122,8 @@ func Parse(b []byte) (*File, error) {
 		}
 	}
 	for _, r := range f.Records {
-		if !ValidName(r.Name) || (r.Name != f.Zone && !strings.HasSuffix(r.Name, "."+f.Zone)) {
-			return nil, fmt.Errorf("zone: record name %q is not in %s", r.Name, f.Zone)
-		}
-		switch r.Type {
-		case "A", "AAAA":
-			ip, err := netip.ParseAddr(r.Value)
-			if err != nil || (r.Type == "A") != ip.Is4() {
-				return nil, fmt.Errorf("zone: %s record %s: %q", r.Type, r.Name, r.Value)
-			}
-		case "CNAME":
-			if !ValidName(r.Value) {
-				return nil, fmt.Errorf("zone: CNAME record %s: %q", r.Name, r.Value)
-			}
-		default:
-			return nil, fmt.Errorf("zone: record type %q", r.Type)
+		if err := CheckRecord(f.Zone, r); err != nil {
+			return nil, err
 		}
 	}
 	return f, nil

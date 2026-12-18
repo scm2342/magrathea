@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/base64"
 	"encoding/json"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"strings"
@@ -49,9 +50,14 @@ func config() *apiv1.WireGuardBridgeConfig {
 	return &apiv1.WireGuardBridgeConfig{BridgeId: "wgb_1", Name: "home", ListenPort: 51820, PublicKey: wgKey(9),
 		Pools: []string{"10.99.0.0/24", "fd99::/64"}, NebulaConfig: []byte(identity), Ip4: "10.87.0.40", Ip6: "fd00::40",
 		Peers: []*apiv1.WireGuardPeerConfig{
-			{Id: "wgp_1", Name: "phone.alice.home.internal", PublicKey: wgKey(1), Ip4: "10.99.0.2", Ip6: "fd99::2", EndMs: 100},
-			{Id: "wgp_2", Name: "tab.alice.home.internal", PublicKey: wgKey(2), Ip4: "10.99.0.3", Ip6: "fd99::3", EndMs: 200},
-		}}
+			{Id: "wgp_1", Name: "phone.alice.home.internal", PublicKey: wgKey(1), Ip4: "10.99.0.2", Ip6: "fd99::2", EndMs: 100,
+				DnsRecords: []uint32{0, 1}},
+			{Id: "wgp_2", Name: "tab.alice.home.internal", PublicKey: wgKey(2), Ip4: "10.99.0.3", Ip6: "fd99::3", EndMs: 200,
+				DnsRecords: []uint32{1}},
+		},
+		Dns: &apiv1.ZoneView{Zone: "home.internal", Records: []*apiv1.ZoneRecord{
+			{Name: "laptop.alice.home.internal", Type: "A", Value: "10.87.0.2", TtlS: 60},
+			{Name: "phone.alice.home.internal", Type: "A", Value: "10.99.0.2", TtlS: 60}}}}
 }
 
 // TestParse (plan 58 §8): the agent refuses a peer outside the pools, two peers with one key or address, a peer with
@@ -71,10 +77,13 @@ func TestParse(t *testing.T) {
 		"a peer with the bridge key": func(c *apiv1.WireGuardBridgeConfig) {
 			c.Peers[1].PublicKey = wgKey(9)
 		},
-		"two peers with one address": func(c *apiv1.WireGuardBridgeConfig) { c.Peers[1].Ip4 = "10.99.0.2" },
-		"a zero key":                 func(c *apiv1.WireGuardBridgeConfig) { c.Peers[0].PublicKey = wgKey(0) },
-		"a pool of another size":     func(c *apiv1.WireGuardBridgeConfig) { c.Pools[0] = "10.99.0.0/16" },
-		"no port":                    func(c *apiv1.WireGuardBridgeConfig) { c.ListenPort = 0 },
+		"two peers with one address":    func(c *apiv1.WireGuardBridgeConfig) { c.Peers[1].Ip4 = "10.99.0.2" },
+		"a zero key":                    func(c *apiv1.WireGuardBridgeConfig) { c.Peers[0].PublicKey = wgKey(0) },
+		"a pool of another size":        func(c *apiv1.WireGuardBridgeConfig) { c.Pools[0] = "10.99.0.0/16" },
+		"no port":                       func(c *apiv1.WireGuardBridgeConfig) { c.ListenPort = 0 },
+		"a DNS index outside the view":  func(c *apiv1.WireGuardBridgeConfig) { c.Peers[0].DnsRecords = []uint32{2} },
+		"a DNS record outside the zone": func(c *apiv1.WireGuardBridgeConfig) { c.Dns.Records[0].Name = "x.example.org" },
+		"a DNS record of another type":  func(c *apiv1.WireGuardBridgeConfig) { c.Dns.Records[0].Type = "TXT" },
 		"a rule without a peer": func(c *apiv1.WireGuardBridgeConfig) {
 			c.NebulaConfig = []byte(strings.Replace(identity, "      local_cidr: 10.99.0.2/32\n", "", 1))
 		},
@@ -161,5 +170,21 @@ func TestModeAllows(t *testing.T) {
 		if ok, reason := ModeAllows(path, now); ok != c.want {
 			t.Errorf("mode %q age %s: %v (%s)", c.mode, c.age, ok, reason)
 		}
+	}
+}
+
+// TestViews (plan 58 §5): each live peer has its view under both addresses.
+func TestViews(t *testing.T) {
+	b, err := Parse(config())
+	if err != nil {
+		t.Fatal(err)
+	}
+	v := b.Views(50)
+	if len(v) != 4 || len(v[netip.MustParseAddr("10.99.0.2")]) != 2 || len(v[netip.MustParseAddr("fd99::3")]) != 1 ||
+		v[netip.MustParseAddr("fd99::3")][0].Name != "phone.alice.home.internal" {
+		t.Errorf("views at 50: %v", v)
+	}
+	if v := b.Views(150); len(v) != 2 || v[netip.MustParseAddr("10.99.0.2")] != nil {
+		t.Errorf("views at 150 (the first peer ended): %v", v)
 	}
 }

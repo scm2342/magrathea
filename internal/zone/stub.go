@@ -314,28 +314,32 @@ func (s *Stub) ServeDNS(w dns.ResponseWriter, req *dns.Msg) {
 	if !s.allowed(w.RemoteAddr()) {
 		return // no answer: the source is not in the overlay (S-265)
 	}
+	s.mu.RLock()
+	zone, names, forward := s.zone, s.names, s.forward
+	s.mu.RUnlock()
+	_, udp := w.RemoteAddr().(*net.UDPAddr)
+	m := respond(req, zone, names, forward, udp)
+	truncateUDP(w, req, m) // S-291: Forward takes a truncated answer again over TCP
+	_ = w.WriteMsg(m)
+}
+
+// respond returns the answer to req from the zone view (names). A name outside the zone gets the answer of the DNS
+// servers forward, or REFUSED without them.
+func respond(req *dns.Msg, zone string, names map[string][]Record, forward []string, udp bool) *dns.Msg {
 	m := new(dns.Msg)
 	m.SetReply(req)
 	m.Authoritative = true
 	m.RecursionAvailable = false
 	if req.Opcode != dns.OpcodeQuery || len(req.Question) != 1 || req.Question[0].Qclass != dns.ClassINET {
 		m.Rcode = dns.RcodeRefused
-		_ = w.WriteMsg(m)
-		return
+		return m
 	}
 	q := req.Question[0]
 	name := strings.ToLower(strings.TrimSuffix(q.Name, "."))
-	s.mu.RLock()
-	zone, names, forward := s.zone, s.names, s.forward
-	s.mu.RUnlock()
 	switch {
 	case zone != "" && name != zone && !strings.HasSuffix(name, "."+zone) && len(forward) > 0:
 		// The mode full: the DNS servers of the admin answer (plans/24).
-		_, udp := w.RemoteAddr().(*net.UDPAddr)
-		r := Forward(req, forward, udp)
-		truncateUDP(w, req, r) // S-291: Forward takes a truncated answer again over TCP
-		_ = w.WriteMsg(r)
-		return
+		return Forward(req, forward, udp)
 	case zone == "" || (name != zone && !strings.HasSuffix(name, "."+zone)):
 		m.Rcode = dns.RcodeRefused
 		m.Authoritative = false
@@ -345,8 +349,7 @@ func (s *Stub) ServeDNS(w dns.ResponseWriter, req *dns.Msg) {
 	if o := req.IsEdns0(); o != nil {
 		m.SetEdns0(o.UDPSize(), false)
 	}
-	truncateUDP(w, req, m)
-	_ = w.WriteMsg(m)
+	return m
 }
 
 // truncateUDP cuts the answer m for a UDP client to the size of its query (512 bytes without EDNS) and sets TC. A

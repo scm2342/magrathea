@@ -265,7 +265,7 @@ func (s *Server) build(ctx context.Context, q querier, index uint64) (*snapshot,
 		}
 		return yaml.Marshal(c)
 	}
-	bridges, err := s.bridgeConfigs(ctx, model, nebulaYAML)
+	bridges, err := s.bridgeConfigs(ctx, model, out, zone, nebulaYAML)
 	if err != nil {
 		return nil, err
 	}

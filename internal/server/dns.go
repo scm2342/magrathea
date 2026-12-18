@@ -149,15 +149,34 @@ func (z *zoneNames) view(model *policy.Model, out *policy.Output, self policy.Ho
 			v.Records = append(v.Records, z.peers[p.ID]...)
 		}
 	}
-	v.Records = append(v.Records, z.admin...)
-	slices.SortFunc(v.Records, func(a, b *apiv1.ZoneRecord) int {
+	v.Records = sortRecords(append(v.Records, z.admin...))
+	return v
+}
+
+// peerView returns the records of the DNS view of a WireGuard peer (plan 58 §5): its own names, the names of the hosts
+// that the outbound rules of the bridge identity let the peer reach, and all admin records. Sorted and without
+// duplicates.
+func (z *zoneNames) peerView(model *policy.Model, out *policy.Output, identity policy.Host, p policy.Peer) []*apiv1.ZoneRecord {
+	recs := slices.Clone(z.peers[p.ID])
+	ic := out.Hosts[identity.ID]
+	for _, h := range model.Hosts {
+		if h.ID != identity.ID && ic != nil && ic.ReachesAt(h, p.IP4) {
+			recs = append(recs, z.auto[h.ID]...)
+		}
+	}
+	recs = append(recs, z.admin...)
+	return sortRecords(recs)
+}
+
+// sortRecords sorts records by name, type and value and removes duplicates.
+func sortRecords(recs []*apiv1.ZoneRecord) []*apiv1.ZoneRecord {
+	slices.SortFunc(recs, func(a, b *apiv1.ZoneRecord) int {
 		return cmp.Or(cmp.Compare(a.GetName(), b.GetName()), cmp.Compare(a.GetType(), b.GetType()),
 			cmp.Compare(a.GetValue(), b.GetValue()))
 	})
-	v.Records = slices.CompactFunc(v.Records, func(a, b *apiv1.ZoneRecord) bool {
+	return slices.CompactFunc(recs, func(a, b *apiv1.ZoneRecord) bool {
 		return a.GetName() == b.GetName() && a.GetType() == b.GetType() && a.GetValue() == b.GetValue()
 	})
-	return v
 }
 
 // ListDNSRecords returns the admin records of the zone (plans/21). A record that hides an automatic name says so.

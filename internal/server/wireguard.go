@@ -126,8 +126,8 @@ func (a *agentService) RenewWireGuardBridge(ctx context.Context,
 
 // bridgeConfigs returns the WireGuard bridges of each host (by host ID): the Nebula configuration of the identity and
 // the active peers of the model (plan 58 §9).
-func (s *Server) bridgeConfigs(ctx context.Context, model *policy.Model, nebulaYAML func(policy.Host) ([]byte, error)) (
-	map[string][]*apiv1.WireGuardBridgeConfig, error) {
+func (s *Server) bridgeConfigs(ctx context.Context, model *policy.Model, pol *policy.Output, zone *zoneNames,
+	nebulaYAML func(policy.Host) ([]byte, error)) (map[string][]*apiv1.WireGuardBridgeConfig, error) {
 	out := map[string][]*apiv1.WireGuardBridgeConfig{}
 	hosts := map[string]policy.Host{}
 	for _, h := range model.Hosts {
@@ -171,7 +171,34 @@ func (s *Server) bridgeConfigs(ctx context.Context, model *policy.Model, nebulaY
 			}
 			c.Peers = append(c.Peers, pc)
 		}
+		bridgeDNS(c, model, pol, zone, id)
 		out[host] = append(out[host], c)
 	}
 	return out, nil
+}
+
+// bridgeDNS sets the DNS of a bridge (plan 58 §5): one view with the records of all its peers, and the indexes of the
+// records of each peer.
+func bridgeDNS(c *apiv1.WireGuardBridgeConfig, model *policy.Model, pol *policy.Output, zone *zoneNames,
+	identity policy.Host) {
+	byPeer := map[string]policy.Peer{}
+	for _, p := range model.Peers {
+		byPeer[p.ID] = p
+	}
+	views := make([][]*apiv1.ZoneRecord, len(c.Peers))
+	var all []*apiv1.ZoneRecord
+	for i, pc := range c.Peers {
+		views[i] = zone.peerView(model, pol, identity, byPeer[pc.GetId()])
+		all = append(all, views[i]...)
+	}
+	c.Dns = &apiv1.ZoneView{Zone: zone.zone, Records: sortRecords(all)}
+	index := map[[3]string]uint32{}
+	for i, r := range c.Dns.Records {
+		index[[3]string{r.GetName(), r.GetType(), r.GetValue()}] = uint32(i)
+	}
+	for i, pc := range c.Peers {
+		for _, r := range views[i] {
+			pc.DnsRecords = append(pc.DnsRecords, index[[3]string{r.GetName(), r.GetType(), r.GetValue()}])
+		}
+	}
 }

@@ -250,6 +250,17 @@ func (c *HostConfig) AdmitsAt(h Host, a netip.Addr) bool {
 	return false
 }
 
+// ReachesAt reports whether an outbound rule of this host with a local_cidr that contains a matches the host h: from
+// the address a (a WireGuard peer behind a bridge identity, plan 58 §5) this host sends to h.
+func (c *HostConfig) ReachesAt(h Host, a netip.Addr) bool {
+	for _, r := range c.Firewall.Outbound {
+		if p, err := netip.ParsePrefix(r.LocalCIDR); err == nil && p.Contains(a) && r.matchesHost(h) {
+			return true
+		}
+	}
+	return false
+}
+
 // Hash returns the SHA-256 of YAML.
 func (c *HostConfig) Hash() [32]byte { return sha256.Sum256(c.YAML()) }
 

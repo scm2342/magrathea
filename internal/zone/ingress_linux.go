@@ -19,6 +19,18 @@ func ingressConn(pc net.PacketConn, dev func() string) (net.PacketConn, error) {
 	return newIngressConn(pc, dev, ifaceByIndex)
 }
 
+// IfaceLookup gives the name of an interface by its index and whether it is a loopback interface.
+type IfaceLookup func(int) (string, bool, error)
+
+// ingressConnLookup is ingressConn with the lookup of the interfaces (nil: the namespace of the thread that reads,
+// ifaceByIndex). A socket of another network namespace needs a lookup in that namespace (the WireGuard bridge).
+func ingressConnLookup(pc net.PacketConn, dev func() string, lookup IfaceLookup) (net.PacketConn, error) {
+	if lookup == nil {
+		lookup = ifaceByIndex
+	}
+	return newIngressConn(pc, dev, lookup)
+}
+
 func newIngressConn(pc net.PacketConn, dev func() string, lookup func(int) (string, bool, error)) (net.PacketConn,
 	error) {
 	u, ok := pc.(*net.UDPConn)

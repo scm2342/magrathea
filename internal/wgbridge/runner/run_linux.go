@@ -20,6 +20,7 @@ import (
 	"github.com/scm2342/magrathea/internal/generation"
 	"github.com/scm2342/magrathea/internal/keystore"
 	"github.com/scm2342/magrathea/internal/nebularun"
+	"github.com/scm2342/magrathea/internal/zone"
 	"github.com/slackhq/nebula"
 	nebconfig "github.com/slackhq/nebula/config"
 	"github.com/slackhq/nebula/logging"
@@ -66,6 +67,18 @@ func Run(ctx context.Context, o Options) error {
 	if err := applyPeers(b, t, time.Now().UnixMilli()); err != nil {
 		return err
 	}
+	views, stopDNS, err := startDNS(b, t)
+	if err != nil {
+		return fmt.Errorf("the DNS of the bridge: %w", err)
+	}
+	defer stopDNS()
+	var forward []string
+	if b.DNSForward {
+		if forward, err = zone.HostResolvers(); err != nil {
+			o.Log.Warn("the resolvers of the host for -dns forward", "error", err)
+		}
+	}
+	views.Set(b.Zone, b.Views(time.Now().UnixMilli()), forward)
 
 	ctrl, err := startNebula(o, t, wrap, wrapErr)
 	if err != nil {
@@ -113,10 +126,12 @@ func Run(ctx context.Context, o Options) error {
 			}
 			raw, b = next, nb
 		}
-		// Each round: also the end of a peer (EndMs) without a new file.
-		if err := applyPeers(b, t, time.Now().UnixMilli()); err != nil {
+		// Each round: also the end of a peer (EndMs) without a new file. The DNS views follow the peers.
+		nowMs := time.Now().UnixMilli()
+		if err := applyPeers(b, t, nowMs); err != nil {
 			o.Log.Error("the peers of the bridge", "error", err)
 		}
+		views.Set(b.Zone, b.Views(nowMs), forward)
 	}
 }
 
