@@ -1965,18 +1965,22 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
 515. ~~MCP and the services of a device~~ (61 §10, ADR-0020): a pre-approval of the user could let MCP publish a
      service without a person. **Decision (2026-12-19, the owner):** no change of the strategy of MCP for now. MCP
      proposes the admin operations; the MCP of a device has no tool that publishes a service.
-516. The names of a service of a user device (61 §6, ADR-0093): **Recommendation:** only the name below the device
+516. ~~The names of a service of a user device~~ (61 §6, ADR-0093): **Recommendation:** only the name below the device
      (`<svc>.<device>.<login>.<zone>`); never a short name, a name directly in the zone or a wildcard, also not with
      an approval. A service that needs a short name belongs on a server. A stopped service keeps its name and its
      address for 30 days, so an old DNS answer gives the same service or no connection.
-517. The consent of the user and the pre-approval (61 §8): **Recommendation:** each new service, backend and start
+     **Decision (2026-12-19, the owner):** the recommendation.
+517. ~~The consent of the user and the pre-approval~~ (61 §8): **Recommendation:** each new service, backend and start
      on a device of a user needs the own password (polkit, as a grant). A pre-approval (`service allow`) lists local
      ports, the audience and an end (at most 30 days); inside it the CLI publishes without the password. The
      alternative is no pre-approval: the password each time.
-518. The principal and the defaults of an offer (61 §4.2, §4.3, ADR-0093): **Recommendation:** the device key signs
+     **Decision (2026-12-19, the owner):** the recommendation: the own password, and a pre-approval.
+518. ~~The principal and the defaults of an offer~~ (61 §4.2, §4.3, ADR-0093): **Recommendation:** the device key signs
      each request (no session of the user: root on the device has the device key, and the server nodes enforce the
      offer). An offer has the defaults: no group, `approval: admin`, 3 services for a device of a user with at most
      8 hours, 5 for a device of a profile. A service with only the audience `own` (the other devices of the same
      user) needs no approval. A user can not give a service to a named other user in this plan.
+     **Decision (2026-12-19, the owner):** the recommendation: the device key is the principal; the
+     secure defaults.
 519. ADR-0093 (61): **Recommendation:** Accepted after the security review of the design and the answers to 516 to
      518.

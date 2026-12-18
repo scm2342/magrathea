@@ -1,7 +1,7 @@
 # 61 – Services of a device: a publication without Kubernetes
 
-Status: draft (2026-12-19), for release 0.51 with plans 59 and 60 (question 514). Questions 514 and 515 decided;
-questions 516 to 519 open (§15). ADR-0093 (Proposed).
+Status: draft (2026-12-19), for release 0.51 with plans 59 and 60 (question 514). Questions 514 to 518 decided;
+question 519 open (§15: after the security review of the design). ADR-0093 (Proposed).
 This plan adds to plans 56 and 59; it does not change a decision of ADR-0085, ADR-0090 or ADR-0091.
 Related: IDEA-0054 (this plan is its promotion), IDEA-0053, IDEA-0055, IDEA-0031.
 
@@ -281,10 +281,11 @@ the policy). It is the audience with the least access, so it can be a later step
 ## 15. Questions
 
 Decided (the owner, 2026-12-19): 514 (all of this plan in release 0.51, with plans 59 and 60), 515 (no change of
-MCP: no tool that publishes a service on a device).
+MCP: no tool that publishes a service on a device), 516 (a service of a user device has only the name below the
+device, §6), 517 (the own password, and a pre-approval, §8), 518 (the device key is the principal; the secure
+defaults of an offer, §4.2 and §4.3).
 
-Open: 516 (the names of a service of a user device, §6), 517 (the consent and the pre-approval, §8), 518 (the
-device as the principal, and the defaults of an offer, §4.2 and §4.3), 519 (ADR-0093 Accepted).
+Open: 519 (ADR-0093 Accepted), after the security review of the design.
 
 Decided by the agent (technical defaults): one identity for each service and host, separate tables, the backend only
 on the loopback address, TCP only, Linux first, the 30 days of a stopped service, the rate limit, no approval for a
