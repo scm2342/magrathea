@@ -94,3 +94,5 @@ Each important decision has an ADR. Refer to ADR-0001 for the rules. Use `templa
 | [ADR-0088](0088-the-agent-socket-of-windows-is-a-named-pipe.md) | The agent socket of Windows is a named pipe with impersonation | Accepted |
 | [ADR-0089](0089-standard-wireguard-clients-through-a-bridge.md) | Standard WireGuard clients through a bridge | Superseded by ADR-0090 |
 | [ADR-0090](0090-the-wireguard-bridge-with-its-own-identity.md) | The WireGuard bridge with its own identity | Accepted |
+| [ADR-0091](0091-more-names-for-a-kubernetes-service.md) | More names for a Kubernetes Service, and HTTPS outside Magrathea | Proposed |
+| [ADR-0092](0092-typed-attachments-of-documents.md) | Typed attachments of documents; a CA certificate only for the zone | Proposed |

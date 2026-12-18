@@ -54,6 +54,9 @@ This directory keeps ideas that we possibly examine at a later time. An idea is 
 | [IDEA-0048](0048-a-macos-app-bundle.md) | A macOS app bundle with a signature of Apple | Parked (needs an account of Apple) | ADR-0011, ADR-0080, ADR-0081 |
 | [IDEA-0049](0049-a-local-read-model-of-the-frontends.md) | A local read model for the frontends on a slow link | New | ADR-0014, ADR-0021, ADR-0025, ADR-0002 |
 | [IDEA-0050](0050-wireguard-clients-through-a-bridge.md) | Standard WireGuard clients through a bridge into the overlay | Promoted to plan 58 / ADR-0089, superseded by ADR-0090 (release 0.50) | ADR-0089, ADR-0014, ADR-0036, ADR-0016, ADR-0038, ADR-0085, ADR-0059, ADR-0002, ADR-0004, ADR-0040 |
+| [IDEA-0051](0051-names-of-a-public-domain-in-the-overlay.md) | Names of a public domain in the overlay (more zones) | New | ADR-0027, ADR-0091, ADR-0092 |
+| [IDEA-0052](0052-the-agent-installs-a-root-certificate.md) | The agent installs a root certificate of the network | Parked | ADR-0014, ADR-0091, ADR-0092 |
+| [IDEA-0053](0053-more-sources-of-names-and-the-identity-of-the-client.md) | More sources of names for Kubernetes, and the identity of the client for the backend | New | ADR-0014, ADR-0085, ADR-0091 |
 
 ## Rules (ADR-0031)
 
