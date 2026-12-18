@@ -247,7 +247,7 @@ func parseSelector(s string, destination bool) (Selector, error) {
 		return Selector{}, fmt.Errorf("selector %q: expected any or kind:name", s)
 	}
 	switch kind {
-	case KindGroup, KindUser, KindDevice, KindNode:
+	case KindGroup, KindUser, KindDevice, KindNode, KindWireGuard:
 	case KindRoute, KindExit:
 		if !destination {
 			return Selector{}, fmt.Errorf("selector %q: %s is only permitted after to", s, kind)

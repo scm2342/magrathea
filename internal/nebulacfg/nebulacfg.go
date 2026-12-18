@@ -154,6 +154,9 @@ func (c *Config) CheckDevice() error {
 			if len(r.Via) == 0 {
 				return fmt.Errorf("unsafe route %s: no gateway", r.Route)
 			}
+			if r.MTU != 0 && (r.MTU < 1280 || r.MTU > 9000) { // the routes to the WireGuard pools (plan 58 §3)
+				return fmt.Errorf("unsafe route %s: mtu %d", r.Route, r.MTU)
+			}
 			for _, v := range r.Via {
 				if _, err := netip.ParseAddr(v.Gateway); err != nil || v.Weight < 1 {
 					return fmt.Errorf("unsafe route %s: gateway %q weight %d", r.Route, v.Gateway, v.Weight)
@@ -173,11 +176,22 @@ func checkRule(r policy.FirewallRule) error {
 	if r.Port != "" && !portRe.MatchString(r.Port) {
 		return fmt.Errorf("port %q", r.Port)
 	}
-	if (r.Host == "") == (r.Group == "") {
-		return errors.New("not exactly one of host and group")
+	n := 0
+	for _, s := range []string{r.Host, r.Group, r.CIDR} {
+		if s != "" {
+			n++
+		}
+	}
+	if n != 1 {
+		return errors.New("not exactly one of host, group and cidr")
 	}
 	if strings.ContainsAny(r.Host+r.Group, " \t\n") {
 		return errors.New("a space in the host or the group")
+	}
+	if r.CIDR != "" { // the address of a WireGuard peer, or a network of a route on a bridge identity (plan 58 §3)
+		if _, err := netip.ParsePrefix(r.CIDR); err != nil {
+			return fmt.Errorf("cidr %q", r.CIDR)
+		}
 	}
 	if r.LocalCIDR != "" && r.LocalCIDR != "any" { // any: each network of a gateway (plans/24)
 		if _, err := netip.ParsePrefix(r.LocalCIDR); err != nil {

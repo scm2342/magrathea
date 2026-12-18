@@ -224,6 +224,10 @@ func (s *Server) build(ctx context.Context, q querier, index uint64) (*snapshot,
 		return nil, err
 	}
 
+	wg4, wg6, err := statemodel.WireGuardRanges(ctx, q, n.id)
+	if err != nil {
+		return nil, err
+	}
 	for _, h := range model.Hosts {
 		c := &nebulaConfig{StaticHostMap: map[string][]string{}}
 		c.PKI.DisconnectInvalid = out.Hosts[h.ID].PKI.DisconnectInvalid
@@ -280,6 +284,9 @@ func (s *Server) build(ctx context.Context, q querier, index uint64) (*snapshot,
 		}
 		if h.Operational {
 			b.GatewayRoutes = gateways[h.ID]
+			if len(b.GatewayRoutes) > 0 && wg4.IsValid() { // plan 58 §3: the NAT of the routes for the peers
+				b.WireguardRanges = []string{wg4.String(), wg6.String()}
+			}
 			b.ExitNode = exitHosts[h.ID]
 			b.ExitOffer = offers[h.ID]
 			b.Settings = devSettings[h.ID]

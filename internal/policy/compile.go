@@ -38,7 +38,7 @@ const LargeEffect = 50
 
 // Names are the groups, users (logins) and devices that exist. Check uses them.
 type Names struct {
-	Groups, Users, Devices, Routes, Exits, Nodes map[string]bool
+	Groups, Users, Devices, Routes, Exits, Nodes, Bridges map[string]bool
 }
 
 // Check reports references to groups, users or devices that do not exist (plans/17: this finds typing errors).
@@ -64,6 +64,8 @@ func (p *Policy) Check(n Names) error {
 				known = n.Routes[s.Name]
 			case KindExit:
 				known = n.Exits[s.Name]
+			case KindWireGuard:
+				known = n.Bridges[s.Name]
 			}
 			if !known {
 				errs = append(errs, Error{r.Line, fmt.Sprintf("%s does not exist", s)})
@@ -92,6 +94,12 @@ type Host struct {
 	// UnsafeNetworks are the networks of the routes of this host as a gateway (plans/24): they are in its
 	// operational certificate. Sorted.
 	UnsafeNetworks []netip.Prefix
+	// Bridge is the name of the WireGuard bridge of a bridge identity (plan 58, ADR-0090): its only group is
+	// GroupWireGuardBridge and its unsafe networks are the pools. The policy never selects it.
+	Bridge string
+	// FirewallCIDR: the agent of the host reports the device feature firewall-cidr (plan 58 §3): only such a host gets
+	// the rules and the routes of WireGuard peers.
+	FirewallCIDR bool
 }
 
 // Route is a route of the model (plans/24): site networks behind gateways.
@@ -130,23 +138,31 @@ type Model struct {
 	// Services: the network has a Kubernetes cluster (release 0.47, plan 56): the server nodes accept mg:service at
 	// the API port.
 	Services bool
+	Bridges  []Bridge // sorted by name (plan 58)
+	Peers    []Peer   // the active WireGuard peers, sorted by ID
 }
 
-// FirewallRule is one Nebula firewall rule. Exactly one of Host and Group is set. LocalCIDR is set on a gateway:
-// the rule admits traffic to this network of a route, not to the gateway (plans/24).
+// FirewallRule is one Nebula firewall rule. Exactly one of Host, Group and CIDR is set. LocalCIDR is set on a
+// gateway: the rule admits traffic to this network of a route, not to the gateway (plans/24); and on a bridge identity:
+// the address of a WireGuard peer (plan 58). CIDR is the address of the remote side: of a WireGuard peer, or the network
+// of a route on a bridge identity.
 type FirewallRule struct {
 	Port      string `yaml:"port,omitempty"` // empty for ICMP
 	Proto     string `yaml:"proto"`
 	Host      string `yaml:"host,omitempty"`
 	Group     string `yaml:"group,omitempty"`
+	CIDR      string `yaml:"cidr,omitempty"`
 	LocalCIDR string `yaml:"local_cidr,omitempty"`
 }
 
 func (r FirewallRule) principal() string {
-	if r.Host != "" {
+	switch {
+	case r.Host != "":
 		return "host:" + r.Host
+	case r.Group != "":
+		return "group:" + r.Group
 	}
-	return "group:" + r.Group
+	return "cidr:" + r.CIDR
 }
 
 func (r FirewallRule) String() string {
@@ -190,6 +206,7 @@ type Tun struct {
 type UnsafeRoute struct {
 	Route string `yaml:"route"`
 	Via   []Via  `yaml:"via"`
+	MTU   int    `yaml:"mtu,omitempty"` // the routes to the pools of a WireGuard bridge (plan 58 §3)
 }
 
 // Via is one gateway of an unsafe route.
@@ -212,10 +229,21 @@ func (c *HostConfig) YAML() []byte {
 // with local_cidr admits traffic to a route, not to this host.
 func (c *HostConfig) Admits(h Host) bool {
 	for _, r := range c.Firewall.Inbound {
-		if r.LocalCIDR != "" {
+		if r.LocalCIDR != "" || r.CIDR != "" {
 			continue
 		}
 		if r.Host == "any" || (r.Host != "" && r.Host == h.CertName) || (r.Group != "" && slices.Contains(h.Groups, r.Group)) {
+			return true
+		}
+	}
+	return false
+}
+
+// AdmitsAt reports whether an inbound rule of this host with a local_cidr that contains a matches the host h: h can
+// reach the address a through this host (a WireGuard peer behind a bridge identity, plan 58).
+func (c *HostConfig) AdmitsAt(h Host, a netip.Addr) bool {
+	for _, r := range c.Firewall.Inbound {
+		if p, err := netip.ParsePrefix(r.LocalCIDR); err == nil && p.Contains(a) && r.matchesHost(h) {
 			return true
 		}
 	}
@@ -245,6 +273,12 @@ type compiled struct {
 	routes   map[string]*Route
 	out      *Output
 	warn     map[string]bool
+	// WireGuard (plan 58): the bridges by name, the outbound rules and the routes of the bridge identities, and the
+	// bridges whose pools each host needs a route to (by host ID).
+	bridges      map[string]*Bridge
+	bridgeOut    map[string]map[FirewallRule]bool
+	bridgeRoutes map[string]map[string]bool
+	pools        map[string]map[string]bool
 }
 
 func (c *compiled) warnf(format string, args ...any) { c.warn[fmt.Sprintf(format, args...)] = true }
@@ -254,8 +288,13 @@ func Compile(p *Policy, m *Model) (*Output, error) {
 	if err := validateModel(m); err != nil {
 		return nil, err
 	}
+	if err := validateBridges(m); err != nil {
+		return nil, err
+	}
 	c := &compiled{m: m, byDevice: map[string]*Host{}, byNode: map[string]*Host{}, byID: map[string]*Host{}, routes: map[string]*Route{},
-		out: &Output{Hosts: map[string]*HostConfig{}}, warn: map[string]bool{}}
+		out: &Output{Hosts: map[string]*HostConfig{}}, warn: map[string]bool{}, bridges: map[string]*Bridge{},
+		bridgeOut: map[string]map[FirewallRule]bool{}, bridgeRoutes: map[string]map[string]bool{},
+		pools: map[string]map[string]bool{}}
 	inbound := map[string]map[FirewallRule]bool{}
 	for i := range m.Hosts {
 		h := &m.Hosts[i]
@@ -267,6 +306,12 @@ func Compile(p *Policy, m *Model) (*Output, error) {
 		if h.Server && h.Node != "" {
 			c.byNode[h.Node] = h
 		}
+		if h.Bridge != "" {
+			c.bridgeOut[h.ID], c.bridgeRoutes[h.ID] = map[FirewallRule]bool{}, map[string]bool{}
+		}
+	}
+	for i := range m.Bridges {
+		c.bridges[m.Bridges[i].Name] = &m.Bridges[i]
 	}
 	for i := range m.Routes {
 		c.routes[m.Routes[i].Name] = &m.Routes[i]
@@ -377,6 +422,7 @@ func Compile(p *Policy, m *Model) (*Output, error) {
 				}
 			}
 		}
+		c.wireGuardRule(r, dsts, routes, inbound)
 	}
 
 	// Invariants (plans/08 G7): each server node accepts all Magrathea certificates, also mg:bootstrap, at the
@@ -403,7 +449,23 @@ func Compile(p *Policy, m *Model) (*Output, error) {
 		hc := &HostConfig{}
 		hc.PKI.DisconnectInvalid = true
 		hc.Firewall.Inbound = sortRules(inbound[h.ID])
+		if h.Bridge != "" {
+			// A bridge identity (ADR-0090): only the rules of the peers, no default outbound rule.
+			hc.Firewall.Outbound = sortRules(c.bridgeOut[h.ID])
+			hc.Tun = c.unsafeRoutes(h, c.bridgeRoutes[h.ID])
+			if err := CheckBridge(hc, h.UnsafeNetworks); err != nil {
+				return nil, err
+			}
+			c.out.Hosts[h.ID] = hc
+			continue
+		}
 		hc.Tun = c.unsafeRoutes(h, uses[h.ID])
+		if pr := c.poolRoutes(h); len(pr) > 0 {
+			if hc.Tun == nil {
+				hc.Tun = &Tun{}
+			}
+			hc.Tun.UnsafeRoutes = append(hc.Tun.UnsafeRoutes, pr...)
+		}
 		if hc.Tun != nil {
 			if c.out.RouteUses == nil {
 				c.out.RouteUses = map[string][]string{}
@@ -484,6 +546,8 @@ func (c *compiled) source(s Selector, line int) (FirewallRule, bool) {
 		return FirewallRule{Group: s.Name}, true
 	case KindUser:
 		return FirewallRule{Group: userPrefix + s.Name}, true
+	case KindWireGuard:
+		return FirewallRule{}, false // the peers: wireGuardRule
 	case KindNode:
 		h := c.byNode[s.Name]
 		if h == nil {
@@ -649,8 +713,8 @@ func sortRules(set map[FirewallRule]bool) []FirewallRule {
 		out = append(out, r)
 	}
 	slices.SortFunc(out, func(a, b FirewallRule) int {
-		return strings.Compare(a.principal()+"\x00"+a.Proto+"\x00"+a.Port+"\x00"+a.LocalCIDR,
-			b.principal()+"\x00"+b.Proto+"\x00"+b.Port+"\x00"+b.LocalCIDR)
+		return strings.Compare(a.principal()+"\x00"+a.Proto+"\x00"+a.Port+"\x00"+a.LocalCIDR+"\x00"+a.CIDR,
+			b.principal()+"\x00"+b.Proto+"\x00"+b.Port+"\x00"+b.LocalCIDR+"\x00"+b.CIDR)
 	})
 	return out
 }
@@ -668,7 +732,7 @@ func validateModel(m *Model) error {
 			return fmt.Errorf("policy: device name %q twice", h.Device)
 		case h.Operational && (h.CertName == "" || names[h.CertName]):
 			return fmt.Errorf("policy: certificate name %q missing or twice", h.CertName)
-		case h.Operational && !slices.Contains(h.Groups, GroupMember) && !slices.Equal(h.Groups, []string{GroupNewDevice}) &&
+		case h.Operational && !slices.Contains(h.Groups, GroupMember) && !slices.Equal(h.Groups, []string{GroupNewDevice}) && h.Bridge == "" &&
 			!slices.Equal(h.Groups, []string{GroupRestricted}) && !slices.Contains(h.Groups, GroupService):
 			return fmt.Errorf("policy: host %s: operational certificate without %s", h.ID, GroupMember)
 		case slices.Contains(h.Groups, GroupService) && (slices.Contains(h.Groups, GroupMember) || h.Server):

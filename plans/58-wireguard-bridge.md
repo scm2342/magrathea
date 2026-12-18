@@ -48,8 +48,10 @@ The access has weaker guarantees than a device with the agent (§8). The functio
     warns, more with `-groups inherit`).
 - **The groups of a peer** with `-groups inherit` are the groups of the owner that a device of the owner gets: the
   groups of the user and of its profile, and `u:<login>`. Not the system groups (`mg:member`, `mg:service`,
-  `mg:new-device`, `mg:wireguard-bridge`). `any` never selects a peer as a source; a policy line for peers names
-  `wireguard:<bridge>`, a group or `u:<login>`.
+  `mg:new-device`, `mg:wireguard-bridge`). `any` never selects a peer, as a source or as a destination (decided by the
+  agent, step c: the same rule in both directions is easier to read); a policy line for peers names
+  `wireguard:<bridge>`, a group or `u:<login>`. The groups follow the current offers: the compiler reads them each
+  time, so a change of an offer changes the rights of the existing peers of users.
 - **The peer.** An entry of the new table of peers (not a device of the table `devices`: else the state model makes it
   a Nebula host). It has an owner (a user, or a profile when an admin adds it), a name, its offer, its addresses from
   the pools of its bridge, the WireGuard public key, the state (pending, active, ended), the end of its validity. Its
@@ -170,9 +172,11 @@ refuses them by default; the option of the bridge `-dns forward` sends them to t
   peer.
 - **Revocation.** The bridge removes the peer at the next configuration (seconds). The keys of revoked peers go on a
   blocklist with the same path as the blocklist of certificates (it also operates without quorum, plan 07).
-- **Other ends** (the review, S5): when the owner is disabled, deleted or removed through SCIM, when the offer goes, or
-  when the bridge or the bridge identity goes, the peers stop at once (as the devices of a disabled user) and end after
-  30 days. When the gate goes off, all peers stop. A lower quota stops no peer.
+- **Other ends** (the review, S5): when the owner is removed (also through SCIM) or the bridge is deleted, the FSM
+  ends the peers at once (the quarantine of the addresses starts). When the owner is disabled, or when no offer covers
+  the peer of a user any more (the column `by_offer`: a user added it, not an admin), the compiler stops the peer (as
+  the devices of a disabled user); it ends at its normal end. When the gate goes off, all peers stop. A lower quota
+  stops no peer.
 - **Presence.** The bridge reports the last handshake of each peer as its last contact (`last_seen`, `online_via` =
   the bridge). The idle limit of ADR-0059 applies as to a device.
 - **Documents** (plan 47): the owner accepts them in a frontend for the peer; a peer with a missing acceptance is
@@ -215,6 +219,14 @@ The weaker guarantees go into the documentation, the review of each peer, and th
   configuration directory, its own Nebula device (`mgwg0`), its own UDP port, its own key (made by the agent; the
   agent enrolls it with its device certificate, as the controller of plan 56 enrolls a proxy; the signer issues only
   with the signed entitlement of ADR-0052). On a server node, the server process runs it, as its own Nebula.
+  Technical design (decided by the agent, step d): the agent makes the Nebula key and the WireGuard key of the bridge
+  and signs a statement with its device signing key (purpose `wireguard-bridge`: the bridge ID, the device ID, both
+  public keys, the time). A server node adds the time and submits it; the state machine checks the signature with the
+  signing key of the host device in the state (as a key rotation, plan 16), so that one compromised server node can
+  not set a key of a bridge (A6). The entitlement of the bridge identity (subject: the bridge ID) has this Nebula key,
+  the name (the bridge ID), the group `mg:wireguard-bridge`, the address of the identity and the pools as unsafe
+  networks; the signer issues the certificate only with the signatures of a majority of the voters on it (ADR-0052).
+  A new key (`bridge rekey`) is a new statement.
 - **WireGuard on the bridge:** the kernel WireGuard of Linux, controlled through netlink with a Go library without cgo
   (ADR-0004). The agent (or the server process) makes the WireGuard key itself (a key file as the Nebula key;
   ADR-0062), sets the interface `wg0`, the peers and their `AllowedIPs`, and replaces the whole set of peers at each
@@ -254,10 +266,15 @@ The weaker guarantees go into the documentation, the review of each peer, and th
 
 a. Done (2026-12-18): ADR-0089 Accepted, release 0.50 (question 493), plan 39. The review of the design (2026-12-18):
    ADR-0090, questions 495 to 498.
-b. The state, the operations and the feature gates; the ranges, the pools, the bridge identities, the peers; the exit
-   nodes with the public ranges.
-c. The compiler: the rules of the bridge identity and of the destinations, the routes, the device feature
-   `firewall-cidr`, the DNS of the bridge.
+b. Done (2026-12-18): the state, the operations and the feature gates; the ranges, the pools, the bridge
+   identities, the peers; the exit nodes with the public ranges.
+c. Done (2026-12-18): the compiler (the rules of the bridge identity and of the destinations, `policy.CheckBridge`,
+   the routes with the MTU 1280, the selector `wireguard:<bridge>`), the device feature `device/firewall-cidr`
+   (a device: its last posture; a server node: the node gate), the model of the bridges and peers, the NAT of the
+   gateways for the ranges (the bundle field `wireguard_ranges`), the names of the peers in the zone views of the
+   hosts that reach them. Technical defaults: the certificate name of a bridge identity is the ID of the bridge (no
+   device or node can have it); the identity has a bundle as a device. The DNS view of each peer on the bridge (§5)
+   moves to step d, with the DNS server of the bridge.
 d. The agent on the bridge: the second Nebula instance, WireGuard through netlink, the drops on `wg0`, the peers,
    the reports of the handshakes; the same in the server process.
 e. The frontends and the configuration file with the QR code.

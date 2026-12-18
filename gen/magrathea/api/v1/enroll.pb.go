@@ -1344,6 +1344,9 @@ type ConfigBundle struct {
 	// The agent then starts the roles, and applies the locks, only of its own copy of the accepted content (ADR-0014).
 	CarrierRequired bool `protobuf:"varint,18,opt,name=carrier_required,json=carrierRequired,proto3" json:"carrier_required,omitempty"`
 	LockedRequired  bool `protobuf:"varint,19,opt,name=locked_required,json=lockedRequired,proto3" json:"locked_required,omitempty"`
+	// Release 0.50 (plan 58 §3): the WireGuard ranges of the network, for a gateway: the NAT of its routes also covers
+	// the WireGuard peers.
+	WireguardRanges []string `protobuf:"bytes,20,rep,name=wireguard_ranges,json=wireguardRanges,proto3" json:"wireguard_ranges,omitempty"`
 	unknownFields   protoimpl.UnknownFields
 	sizeCache       protoimpl.SizeCache
 }
@@ -1509,6 +1512,13 @@ func (x *ConfigBundle) GetLockedRequired() bool {
 		return x.LockedRequired
 	}
 	return false
+}
+
+func (x *ConfigBundle) GetWireguardRanges() []string {
+	if x != nil {
+		return x.WireguardRanges
+	}
+	return nil
 }
 
 // A document that waits for an acceptance (plan 47 §4.3).
@@ -2513,7 +2523,7 @@ const file_magrathea_api_v1_enroll_proto_rawDesc = "" +
 	"\n" +
 	"CertBundle\x12%\n" +
 	"\x0ebootstrap_cert\x18\x01 \x01(\fR\rbootstrapCert\x12)\n" +
-	"\x10operational_cert\x18\x02 \x01(\fR\x0foperationalCert\"\x86\a\n" +
+	"\x10operational_cert\x18\x02 \x01(\fR\x0foperationalCert\"\xb1\a\n" +
 	"\fConfigBundle\x12%\n" +
 	"\x0econfig_version\x18\x01 \x01(\x04R\rconfigVersion\x12\x1f\n" +
 	"\vconfig_hash\x18\x02 \x01(\fR\n" +
@@ -2537,7 +2547,8 @@ const file_magrathea_api_v1_enroll_proto_rawDesc = "" +
 	"\fpath_reports\x18\x10 \x01(\bR\vpathReports\x12?\n" +
 	"\tdocuments\x18\x11 \x03(\v2!.magrathea.api.v1.WaitingDocumentR\tdocuments\x12)\n" +
 	"\x10carrier_required\x18\x12 \x01(\bR\x0fcarrierRequired\x12'\n" +
-	"\x0flocked_required\x18\x13 \x01(\bR\x0elockedRequired\"\xd2\x01\n" +
+	"\x0flocked_required\x18\x13 \x01(\bR\x0elockedRequired\x12)\n" +
+	"\x10wireguard_ranges\x18\x14 \x03(\tR\x0fwireguardRanges\"\xd2\x01\n" +
 	"\x0fWaitingDocument\x12\x1f\n" +
 	"\vdocument_id\x18\x01 \x01(\tR\n" +
 	"documentId\x12\x12\n" +

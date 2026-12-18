@@ -97,6 +97,9 @@ func TestRefused(t *testing.T) {
 		{"a route", "route: 192.168.2.0/24", "route: office"},
 		{"a gateway", "gateway: 10.87.0.20", "gateway: gw1"},
 		{"a weight", "weight: 1", "weight: 0"},
+		{"a cidr that is not a prefix", "group: u:alice", "cidr: 10.99.0.2"},
+		{"group and cidr", "group: u:alice", "group: u:alice\n      cidr: 10.99.0.2/32"},
+		{"an MTU", "          weight: 1", "          weight: 1\n      mtu: 100"},
 	} {
 		yml := strings.Replace(base, c.from, c.to, 1)
 		if yml == base {
@@ -177,5 +180,21 @@ func TestRelays(t *testing.T) {
 	plain, _ := Parse([]byte(base))
 	if out, _ := plain.Marshal(); strings.Contains(string(out), "relay") {
 		t.Errorf("a relay section without relays:\n%s", out)
+	}
+}
+
+// TestWireGuardRules (plan 58 §3): a rule with cidr and a route with the MTU 1280 are valid in a device configuration.
+func TestWireGuardRules(t *testing.T) {
+	yml := strings.Replace(base, "      group: u:alice", "      cidr: 10.99.0.2/32", 1)
+	yml = strings.Replace(yml, "          weight: 1", "          weight: 1\n      mtu: 1280", 1)
+	cfg, err := Parse([]byte(yml))
+	if err == nil {
+		err = cfg.CheckDevice()
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.Firewall.Inbound[0].CIDR != "10.99.0.2/32" || cfg.Tun.UnsafeRoutes[0].MTU != 1280 {
+		t.Errorf("parsed: %+v %+v", cfg.Firewall.Inbound[0], cfg.Tun.UnsafeRoutes[0])
 	}
 }

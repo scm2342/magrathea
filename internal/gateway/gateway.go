@@ -47,8 +47,11 @@ const (
 type File struct {
 	Dev     string   `json:"dev"`               // the Nebula interface
 	Overlay []string `json:"overlay,omitempty"` // the overlay networks (the sources of the NAT)
-	Routes  []Route  `json:"routes,omitempty"`
-	Exit    bool     `json:"exit,omitempty"` // an exit node: forward to the public address ranges, with NAT
+	// WireGuard are the WireGuard ranges of the network (plan 58 §3): also sources of the NAT of the routes (not of an
+	// exit node: a WireGuard peer uses no exit node).
+	WireGuard []string `json:"wireguard,omitempty"`
+	Routes    []Route  `json:"routes,omitempty"`
+	Exit      bool     `json:"exit,omitempty"` // an exit node: forward to the public address ranges, with NAT
 	// FullTunnel: this device sends its traffic through an exit node (plans/24).
 	FullTunnel *FullTunnel `json:"full_tunnel,omitempty"`
 	// localNets are the networks of the routes of this host (the routing table at run time, F27 of the security
@@ -97,7 +100,7 @@ func Parse(b []byte) (*File, error) {
 	if f.Dev != "" && !devRE.MatchString(f.Dev) { // empty: the device of Nebula (macOS, plan 51)
 		return nil, fmt.Errorf("routing.json: interface %q", f.Dev)
 	}
-	for _, s := range f.Overlay {
+	for _, s := range slices.Concat(f.Overlay, f.WireGuard) {
 		if _, err := canonical(s); err != nil {
 			return nil, err
 		}
@@ -265,11 +268,13 @@ func (f *File) Script(markers []string) (script string, v4, v6 bool) {
 				fmt.Fprintf(&b, "\t\tip6 saddr %s oifname != %s masquerade\n", set(ov6), dev)
 			}
 		}
-		if len(nat4) > 0 && len(ov4) > 0 {
-			fmt.Fprintf(&b, "\t\tip saddr %s ip daddr %s oifname != %s masquerade\n", set(ov4), set(nat4), dev)
+		wg4, wg6 := families(f.WireGuard)
+		src4, src6 := slices.Concat(ov4, wg4), slices.Concat(ov6, wg6)
+		if len(nat4) > 0 && len(src4) > 0 {
+			fmt.Fprintf(&b, "\t\tip saddr %s ip daddr %s oifname != %s masquerade\n", set(src4), set(nat4), dev)
 		}
-		if len(nat6) > 0 && len(ov6) > 0 {
-			fmt.Fprintf(&b, "\t\tip6 saddr %s ip6 daddr %s oifname != %s masquerade\n", set(ov6), set(nat6), dev)
+		if len(nat6) > 0 && len(src6) > 0 {
+			fmt.Fprintf(&b, "\t\tip6 saddr %s ip6 daddr %s oifname != %s masquerade\n", set(src6), set(nat6), dev)
 		}
 		b.WriteString("\t}\n")
 	}

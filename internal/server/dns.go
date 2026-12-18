@@ -8,6 +8,7 @@ import (
 	"connectrpc.com/connect"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	"github.com/scm2342/magrathea/internal/policy"
+	"github.com/scm2342/magrathea/internal/statemodel"
 )
 
 // autoTTL is the TTL of the automatic names (plans/21).
@@ -21,12 +22,14 @@ type zoneNames struct {
 	admin []*apiv1.ZoneRecord
 	// names of the admin records (full names): they hide automatic names with the same name
 	adminNames map[string]bool
+	peers      map[string][]*apiv1.ZoneRecord // by peer ID: the names of the WireGuard peers (plan 58 §2)
 }
 
 // loadZoneNames reads the automatic names (devices: the name of the operational certificate; nodes:
 // <node>.<zone>) and the admin records.
 func (s *Server) loadZoneNames(ctx context.Context, n *networkInfo, model *policy.Model) (*zoneNames, error) {
-	z := &zoneNames{zone: n.zone, auto: map[string][]*apiv1.ZoneRecord{}, adminNames: map[string]bool{}}
+	z := &zoneNames{zone: n.zone, auto: map[string][]*apiv1.ZoneRecord{}, adminNames: map[string]bool{},
+		peers: map[string][]*apiv1.ZoneRecord{}}
 	addrs := map[string][2]string{}
 	nodeName := map[string]string{}
 	for _, q := range []string{`SELECT id, name, ip4, ip6 FROM nodes WHERE state = 'active'`,
@@ -115,6 +118,15 @@ func (s *Server) loadZoneNames(ctx context.Context, n *networkInfo, model *polic
 			}
 		}
 	}
+	// The WireGuard peers (plan 58 §2): <peer>.<login>.<zone> as a device of the owner.
+	for _, p := range model.Peers {
+		name := statemodel.CertName(p.Name, p.Login, n.zone)
+		if z.adminNames[name] {
+			continue
+		}
+		z.peers[p.ID] = []*apiv1.ZoneRecord{{Name: name, Type: "A", Value: p.IP4.String(), TtlS: autoTTL},
+			{Name: name, Type: "AAAA", Value: p.IP6.String(), TtlS: autoTTL}}
+	}
 	return z, nil
 }
 
@@ -125,6 +137,16 @@ func (z *zoneNames) view(model *policy.Model, out *policy.Output, self policy.Ho
 	for _, h := range model.Hosts {
 		if h.ID == self.ID || (self.Operational && out.Hosts[h.ID] != nil && out.Hosts[h.ID].Admits(self)) {
 			v.Records = append(v.Records, z.auto[h.ID]...)
+		}
+	}
+	// The peers that the host can reach: the bridge identity accepts the host for the address of the peer.
+	bridgeHost := map[string]string{}
+	for _, b := range model.Bridges {
+		bridgeHost[b.Name] = b.HostID
+	}
+	for _, p := range model.Peers {
+		if hc := out.Hosts[bridgeHost[p.Bridge]]; self.Operational && hc != nil && hc.AdmitsAt(self, p.IP4) {
+			v.Records = append(v.Records, z.peers[p.ID]...)
 		}
 	}
 	v.Records = append(v.Records, z.admin...)

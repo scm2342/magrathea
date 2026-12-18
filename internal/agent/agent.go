@@ -634,6 +634,7 @@ func (a *Agent) routingFile(b *apiv1.ConfigBundle, host []byte) *gateway.File {
 			f.Overlay = append(f.Overlay, n.Masked().String())
 		}
 	}
+	f.WireGuard = b.GetWireguardRanges() // plan 58 §3
 	for _, r := range b.GetGatewayRoutes() {
 		f.Routes = append(f.Routes, gateway.Route{Name: r.GetName(), CIDRs: r.GetCidrs(), Routed: r.GetRouted(),
 			SiteConnections: r.GetSiteConnections()})

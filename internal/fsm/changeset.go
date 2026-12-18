@@ -361,7 +361,7 @@ func (c *changeSet) checkPolicy(ctx context.Context) error {
 		}
 	}
 	names := policy.Names{Groups: map[string]bool{}, Users: map[string]bool{}, Devices: map[string]bool{},
-		Routes: map[string]bool{}, Exits: map[string]bool{}, Nodes: map[string]bool{}}
+		Routes: map[string]bool{}, Exits: map[string]bool{}, Nodes: map[string]bool{}, Bridges: map[string]bool{}}
 	for _, q := range []struct {
 		set   map[string]bool
 		query string
@@ -373,6 +373,8 @@ func (c *changeSet) checkPolicy(ctx context.Context) error {
 		{names.Routes, `SELECT name FROM routes WHERE network_id = ?`},
 		{names.Exits, `SELECT name FROM exit_nodes WHERE network_id = ?`},
 		{names.Nodes, `SELECT name FROM nodes WHERE network_id = ? AND state = 'active'`},
+		// plan 58: a bridge needs the gate op/103, so all nodes parse wireguard:<bridge>
+		{names.Bridges, `SELECT name FROM wireguard_bridges WHERE network_id = ? AND deleted_ms IS NULL`},
 	} {
 		rows, err := c.tx.QueryContext(ctx, q.query, c.net.id)
 		if err != nil {

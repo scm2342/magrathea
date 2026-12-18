@@ -1,0 +1,92 @@
+package server
+
+import (
+	"bytes"
+	"context"
+	"encoding/base64"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"connectrpc.com/connect"
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	"github.com/scm2342/magrathea/internal/admin"
+	"github.com/scm2342/magrathea/internal/ids"
+	"github.com/scm2342/magrathea/internal/statemodel"
+	"google.golang.org/protobuf/proto"
+)
+
+// TestWireGuardBundles (plan 58 §2, §3): the bundles of a network with a bridge and a peer. The destination that
+// reports the device feature firewall-cidr gets the cidr rule of the peer, the route to the pool with the MTU 1280
+// and the name of the peer; the gateway gets the WireGuard ranges for its NAT; the bridge identity has a bundle with
+// only the rules of the peer.
+func TestWireGuardBundles(t *testing.T) {
+	e := newEnv(t, time.Second)
+	ctx := context.Background()
+	if err := e.srv.ReportVersion(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	laptop := e.enroll(e.net.OwnerToken, "laptop")
+	var user string
+	if err := e.state.QueryRow(`SELECT owner_user_id FROM devices WHERE id = ?`, laptop.id).Scan(&user); err != nil {
+		t.Fatal(err)
+	}
+	gw := e.enroll(e.makeUserToken(laptop, user, "auto"), "gw")
+	for _, a := range []*agent{laptop, gw} {
+		posture, _ := proto.Marshal(&apiv1.Posture{Features: []string{statemodel.FeatureFirewallCIDR}})
+		if _, err := a.client.ReportStatus(ctx, connect.NewRequest(&apiv1.ReportStatusRequest{AppliedConfigVersion: 1,
+			Posture: posture, AgentVersion: Version})); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := e.srv.replicate(ctx, e.srv.postureLog()); err != nil {
+		t.Fatal(err)
+	}
+	bridge := &raftv1.PutWireGuardBridge{Id: mustID(ids.WireGuardBridge), Name: "home", DeviceId: gw.id,
+		Endpoint: "vpn.example.org:51820"}
+	peer := &raftv1.AddWireGuardPeer{Id: mustID(ids.WireGuardPeer), BridgeId: bridge.Id, Name: "phone",
+		OwnerUserId: user, PublicKey: base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{7}, 32))}
+	route := &raftv1.PutRoute{Id: mustID(ids.Route), Name: "office", Cidrs: []string{"192.168.10.0/24"},
+		Gateways: []*raftv1.RouteGateway{{DeviceId: gw.id, Weight: 1}}}
+	if res := e.changeSet(laptop, admin.Op(&raftv1.SetWireGuardRanges{Cidr4: "10.99.0.0/16", Cidr6: "fd99::/48"}),
+		admin.Op(&raftv1.SetWireGuardGate{MaxLifetimeMs: int64(30 * 24 * time.Hour / time.Millisecond), PeersPerUser: 3}),
+		admin.Op(bridge), admin.Op(peer), admin.Op(route), admin.Op(&raftv1.SetPolicy{Text: "allow from wireguard:home to device:laptop tcp/22\n" +
+			"allow from device:laptop to wireguard:home icmp\nallow from wireguard:home to route:office tcp/443\n"})); res.Rejected() {
+		t.Fatal(res.Reason)
+	}
+	e.acceptCarrier(gw)
+	snap, err := e.srv.config(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	yml := string(snap.bundles[laptop.id].GetNebulaConfig())
+	for _, want := range []string{"cidr: 10.99.0.0/24", "cidr: fd99::/64", "route: 10.99.0.0/24", "mtu: 1280"} {
+		if !strings.Contains(yml, want) {
+			t.Errorf("laptop: no %q in\n%s", want, yml)
+		}
+	}
+	var names []string
+	for _, r := range snap.bundles[laptop.id].GetDns().GetRecords() {
+		names = append(names, r.GetName()+" "+r.GetValue())
+	}
+	if !slices.Contains(names, "phone.alice.home.internal 10.99.0.2") {
+		t.Errorf("laptop zone view: %v", names)
+	}
+	if g := snap.bundles[gw.id].GetWireguardRanges(); !slices.Equal(g, []string{"10.99.0.0/16", "fd99::/48"}) {
+		t.Errorf("gateway: WireGuard ranges %v", g)
+	}
+	if g := snap.bundles[laptop.id].GetWireguardRanges(); len(g) != 0 {
+		t.Errorf("laptop: WireGuard ranges %v", g)
+	}
+	b := snap.bundles[bridge.Id]
+	if b == nil {
+		t.Fatal("no bundle of the bridge identity")
+	}
+	byml := string(b.GetNebulaConfig())
+	if !strings.Contains(byml, "local_cidr: 10.99.0.0/24") || strings.Contains(byml, "host: any") ||
+		!strings.Contains(byml, "route: 192.168.10.0/24") {
+		t.Errorf("bridge identity:\n%s", byml)
+	}
+}

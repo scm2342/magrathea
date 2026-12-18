@@ -87,6 +87,30 @@ func office(site bool) *File {
 	}}
 }
 
+// TestScriptWireGuard (plan 58 §3): the NAT of a route also covers the WireGuard ranges; the exit node does not.
+func TestScriptWireGuard(t *testing.T) {
+	f := office(false)
+	f.WireGuard = []string{"10.99.0.0/16", "fd99::/48"}
+	s, _, _ := f.Script(nil)
+	for _, want := range []string{
+		`ip saddr { 10.87.0.0/16, 10.99.0.0/16 } ip daddr { 192.168.10.0/24 } oifname != "mg0" masquerade`,
+		`ip6 saddr { fd00::/64, fd99::/48 } ip6 daddr { fd10::/64 } oifname != "mg0" masquerade`,
+	} {
+		if !strings.Contains(s, want) {
+			t.Errorf("script without %q:\n%s", want, s)
+		}
+	}
+	f.Exit = true
+	if s, _, _ = f.Script(nil); strings.Contains(s, "saddr { 10.99.0.0/16 } oifname") ||
+		strings.Contains(s, "10.87.0.0/16, 10.99.0.0/16 } oifname") {
+		t.Errorf("the exit node masquerades the peers:\n%s", s)
+	}
+	f.WireGuard = []string{"10.99.0.1/16"}
+	if _, err := Parse(f.Marshal()); err == nil {
+		t.Error("Parse accepts a range that is not a network address")
+	}
+}
+
 func TestScript(t *testing.T) {
 	s, v4, v6 := office(false).Script([]string{"forwarding_v4"})
 	if !v4 || !v6 {

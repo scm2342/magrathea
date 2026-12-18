@@ -214,6 +214,9 @@ message ConfigBundle {
   // The agent then starts the roles, and applies the locks, only of its own copy of the accepted content (ADR-0014).
   bool carrier_required = 18;
   bool locked_required = 19;
+  // Release 0.50 (plan 58 §3): the WireGuard ranges of the network, for a gateway: the NAT of its routes also covers
+  // the WireGuard peers.
+  repeated string wireguard_ranges = 20;
 }
 
 // A document that waits for an acceptance (plan 47 §4.3).

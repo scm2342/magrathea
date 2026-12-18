@@ -260,6 +260,13 @@ func Model(ctx context.Context, q Querier, networkID, zone string, apiPort uint1
 		}
 		model.Hosts = append(model.Hosts, h)
 	}
+	if err := hostFeatures(ctx, q, model); err != nil {
+		return nil, err
+	}
+	// The WireGuard bridges (plan 58): their identities, and the active peers. Without a bridge the model is as before.
+	if err := WireGuard(ctx, q, networkID, model); err != nil {
+		return nil, err
+	}
 	return model, nil
 }
 
