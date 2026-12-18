@@ -324,7 +324,7 @@ d. The agent on the bridge: the second Nebula instance, WireGuard through netlin
    the DNS of the bridge (a view for each peer), the capability `wireguard-bridge`, the reports of the handshakes to
    the nodes and the idle limit of the peers, the switch "disconnected" also for the bridges (the supervisor of the
    unit `magrathea-wgbridge` reads the file `disconnected` of the agent and runs no bridge while it exists; no new
-   right in polkit). Open: the bridges on a server node, the removal of the keys of a deleted bridge.
+   right in polkit), the removal of the keys of a bridge that left the bundle. Open: the bridges on a server node.
 e. The frontends and the configuration file with the QR code.
 f. The VM test `wireguard`, the documentation (with the guarantees of §8), the threat model.
 g. A security round before the release.

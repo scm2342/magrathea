@@ -220,10 +220,16 @@ func (a *Agent) bridgeContacts(ctx context.Context, api bridgeAPI, br *apiv1.Wir
 // changed.
 func (a *Agent) bridgeStep(ctx context.Context, api bridgeAPI) error {
 	b := a.currentBundle()
-	if b == nil || len(b.GetWireguardBridges()) == 0 {
+	if b == nil {
 		return nil
 	}
 	k, err := a.bridgeKeys()
+	if len(b.GetWireguardBridges()) == 0 {
+		if err != nil {
+			return nil // no bridge keys on this platform
+		}
+		return k.prune(a, nil)
+	}
 	if err != nil {
 		return err
 	}
@@ -272,6 +278,43 @@ func (a *Agent) bridgeStep(ctx context.Context, api bridgeAPI) error {
 		if _, err := a.writeGeneration(b, a.currentCerts()); err != nil {
 			errs = append(errs, err)
 		}
+	}
+	keep := map[string]bool{}
+	for _, br := range b.GetWireguardBridges() {
+		keep[br.GetBridgeId()] = true
+	}
+	if err := k.prune(a, keep); err != nil {
+		errs = append(errs, err)
+	}
+	return errors.Join(errs...)
+}
+
+// prune deletes the keys of the bridges that are not in keep (a bridge that was deleted or moved to another host):
+// only the files of bridges (wgbridge.IDPrefix with a bridge key extension), not the keys of the device. A bridge that
+// comes back gets new keys.
+func (k *bridgeKeys) prune(a *Agent, keep map[string]bool) error {
+	entries, err := os.ReadDir(k.dir)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	var errs []error
+	for _, e := range entries {
+		name := strings.TrimSuffix(e.Name(), wgbridge.SealedExt)
+		id, ok := strings.CutSuffix(name, wgbridge.WGKeyExt)
+		if !ok {
+			id, ok = strings.CutSuffix(name, wgbridge.NebKeyExt)
+		}
+		if !ok || !wgbridge.ValidID(id) || keep[id] {
+			continue
+		}
+		if err := os.Remove(filepath.Join(k.dir, e.Name())); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			errs = append(errs, err)
+			continue
+		}
+		a.bridgeCerts.Delete(id)
+		a.log.Info("the keys of a WireGuard bridge that this host does not have any more are deleted", "bridge", id)
 	}
 	return errors.Join(errs...)
 }

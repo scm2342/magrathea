@@ -260,7 +260,30 @@ func TestBridgeStep(t *testing.T) {
 		t.Error("a refused certificate is kept")
 	}
 
-	// 5. A device without the key files of Linux has no bridges.
+	// 5. The keys of a bridge that is not in the bundle any more are deleted; the other keys stay.
+	keys := filepath.Join(dir, "keys")
+	if _, err := os.Stat(filepath.Join(keys, "wgb_1.nebula.key")); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the keys of wgb_1 after it left the bundle: %v", err)
+	}
+	if _, err := a.writeGeneration(&apiv1.ConfigBundle{ConfigVersion: 2, NebulaConfig: []byte(bridgeYAML),
+		CaBundle: caPEM}, certs{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.bridgeStep(ctx, api); err != nil {
+		t.Fatal(err)
+	}
+	left, _ := filepath.Glob(filepath.Join(keys, "wgb_*"))
+	if len(left) != 0 {
+		t.Errorf("bridge keys without a bridge: %v", left)
+	}
+	if !a.opt.Keys.Complete("") {
+		t.Error("the keys of the device were deleted")
+	}
+
+	// 6. A device without the key files of Linux has no bridges.
+	if _, err := a.writeGeneration(bundle, certs{}); err != nil {
+		t.Fatal(err)
+	}
 	a.opt.Keys = nil
 	if err := a.bridgeStep(ctx, api); !errors.Is(err, errNoBridgeKeys) {
 		t.Errorf("no key files: %v", err)
