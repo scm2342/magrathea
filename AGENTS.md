@@ -75,8 +75,8 @@ SR-2026-12-17, question 486)**
 OpenBSD and FreeBSD: a device and a server node; Windows: a device).
 The exit tests of Phases 1 to 6 run on a real network and on phones.
 Phase 8 has all its platforms (NetBSD only after a request). Next: release 0.50, the WireGuard bridge (plan 58,
-ADR-0090) and S-291 and S-399 (question 493); then Phase 9, hardening (plan 05); the self-update (plan 42 step g)
-has no release yet. The parts of Phase 7 that moved out are IDEA-0022 to IDEA-0024.
+ADR-0090) and S-291 and S-399 (question 493); release 0.51 (plans 59 and 60); then Phase 9, hardening (plan 05);
+the self-update (plan 42 step g) has no release yet. The parts of Phase 7 that moved out are IDEA-0022 to IDEA-0024.
 
 ## Layout
 
