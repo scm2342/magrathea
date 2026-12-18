@@ -218,6 +218,7 @@ func AgreementHash(b *apiv1.ConfigBundle) ([]byte, error) {
 	c := proto.Clone(b).(*apiv1.ConfigBundle)
 	c.ConfigVersion, c.ConfigHash, c.CaBundle, c.Blocklist, c.NebulaConfig = 0, nil, nil, nil, yml
 	for _, w := range c.WireguardBridges { // S-409: the blocklist of a bridge identity is local too
+		w.RevokedKeys = nil // S-412: the peers that a node revoked locally
 		if w.NebulaConfig, err = withBlocklist(w.GetNebulaConfig(), nil); err != nil {
 			return nil, fmt.Errorf("bridge %s: %w", w.GetName(), err)
 		}
@@ -265,13 +266,19 @@ func MergeBlocklists(b, other *apiv1.ConfigBundle) (*apiv1.ConfigBundle, error) 
 		if err != nil {
 			return nil, fmt.Errorf("bridge %s: %w", w.GetName(), err)
 		}
-		set := map[string]bool{}
+		set, revoked := map[string]bool{}, map[string]bool{}
 		for _, fp := range own.PKI.Blocklist {
 			set[fp] = true
+		}
+		for _, k := range w.GetRevokedKeys() {
+			revoked[k] = true
 		}
 		for _, o := range other.GetWireguardBridges() {
 			if o.GetName() != w.GetName() {
 				continue
+			}
+			for _, k := range o.GetRevokedKeys() {
+				revoked[k] = true
 			}
 			ocfg, err := Parse(o.GetNebulaConfig())
 			if err != nil {
@@ -280,6 +287,10 @@ func MergeBlocklists(b, other *apiv1.ConfigBundle) (*apiv1.ConfigBundle, error) 
 			for _, fp := range ocfg.PKI.Blocklist {
 				set[fp] = true
 			}
+		}
+		w.RevokedKeys = nil
+		if len(revoked) > 0 {
+			w.RevokedKeys = slices.Sorted(maps.Keys(revoked))
 		}
 		if w.NebulaConfig, err = withBlocklist(w.GetNebulaConfig(), slices.Sorted(maps.Keys(set))); err != nil {
 			return nil, fmt.Errorf("bridge %s: %w", w.GetName(), err)

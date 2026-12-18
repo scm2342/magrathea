@@ -77,7 +77,7 @@ wireguard config	WireGuard: Configuration	Commands (:)	get_wireguard_config
 wireguard list	WireGuard	Commands (:)	list_wireguard
 wireguard rekey	WireGuard: Rekey	Commands (:)	propose_wireguard_peer (action rekey, only with -public-key)
 wireguard renew	WireGuard: Renew	Commands (:)	propose_wireguard_peer (action renew)
-wireguard revoke	WireGuard: Revoke	Commands (:)	propose_wireguard_peer (action revoke)
+wireguard revoke	WireGuard: Revoke; Revoke on this node (without quorum)	Commands (:)	propose_wireguard_peer (action revoke; -local: guard rail of MCP, plan 55 §3)
 
 # The session and the credentials
 credential password	Credentials page	Commands (:)	no: a secret (plan 22)

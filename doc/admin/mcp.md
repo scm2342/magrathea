@@ -92,7 +92,8 @@ key, and the changes with a secret. Do these changes yourself, in the CLI, the T
   rotate-ca`, `admin node rotate-keys`, `admin node credentials`, `admin node credential-roles`, `admin node
   recommendation apply`;
 - `admin token create -replace` (it moves the identity of a device to a new key);
-- `admin device revoke -local` and `admin device left` (the server node applies them at once, without a change set);
+- `admin device revoke -local`, `wireguard revoke -local` and `admin device left` (the server node applies them at
+  once, without a change set);
 - the approval and the rejection of a change set;
 - a rollback or a rebase whose operations have one of these changes, or a new client secret of an IdP: MCP checks
   each operation of each proposal.

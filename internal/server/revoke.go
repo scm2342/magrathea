@@ -5,11 +5,13 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"slices"
 
 	"connectrpc.com/connect"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"github.com/scm2342/magrathea/internal/ids"
 	"github.com/scm2342/magrathea/internal/sign"
 	"google.golang.org/protobuf/proto"
 )
@@ -43,7 +45,9 @@ func (a *adminService) RevokeDeviceLocal(ctx context.Context, req *connect.Reque
 		return nil, invalid("time outside the permitted clock difference")
 	}
 	var n int
-	if err := s.cfg.State.QueryRowContext(ctx, `SELECT count(*) FROM devices WHERE id = ?`, r.GetDeviceId()).Scan(&n); err != nil {
+	// S-412: also a WireGuard peer that has not ended (its bridges leave it out; it stays on this node).
+	if err := s.cfg.State.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM devices WHERE id = ?1)
+		+ (SELECT count(*) FROM wireguard_peers WHERE id = ?1 AND state <> 'ended')`, r.GetDeviceId()).Scan(&n); err != nil {
 		return nil, err
 	}
 	if n == 0 && !s.isQueued(ctx, r.GetDeviceId()) {
@@ -72,22 +76,54 @@ func (s *Server) addLocalRevocation(ctx context.Context, deviceID string, raw []
 	return err
 }
 
-// locallyRevoked returns the devices of the local revocations that the state has not revoked yet.
+// locallyRevoked returns the devices of the local revocations that the state has not revoked yet, and the WireGuard
+// peers of the local revocations that the state has not ended yet (S-412).
 func (s *Server) locallyRevoked(ctx context.Context) (map[string]bool, error) {
-	ids, err := column(ctx, s.cfg.Local, `SELECT device_id FROM local_revocations`)
+	list, err := column(ctx, s.cfg.Local, `SELECT device_id FROM local_revocations`)
 	if err != nil {
 		return nil, err
 	}
 	out := map[string]bool{}
-	for _, id := range ids {
+	for _, id := range list {
 		var state string
-		err := s.cfg.State.QueryRowContext(ctx, `SELECT state FROM devices WHERE id = ?`, id).Scan(&state)
+		query, done := `SELECT state FROM devices WHERE id = ?`, "revoked"
+		if ids.Valid(ids.WireGuardPeer, id) {
+			query, done = `SELECT state FROM wireguard_peers WHERE id = ?`, "ended"
+		}
+		err := s.cfg.State.QueryRowContext(ctx, query, id).Scan(&state)
 		if err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return nil, err
 		}
-		if state != "revoked" {
+		if state != done {
 			out[id] = true
 		}
+	}
+	return out, nil
+}
+
+// locallyRevokedPeers returns the WireGuard keys of the peers that this node revoked locally, by bridge (S-412).
+func (s *Server) locallyRevokedPeers(ctx context.Context) (map[string][]string, error) {
+	open, err := s.locallyRevoked(ctx)
+	if err != nil {
+		return nil, err
+	}
+	out := map[string][]string{}
+	for id := range open {
+		if !ids.Valid(ids.WireGuardPeer, id) {
+			continue
+		}
+		var bridge, key string
+		err := s.cfg.State.QueryRowContext(ctx, `SELECT bridge_id, public_key FROM wireguard_peers WHERE id = ?`, id).
+			Scan(&bridge, &key)
+		if errors.Is(err, sql.ErrNoRows) {
+			continue
+		} else if err != nil {
+			return nil, err
+		}
+		out[bridge] = append(out[bridge], key)
+	}
+	for b := range out {
+		slices.Sort(out[b])
 	}
 	return out, nil
 }
@@ -116,6 +152,11 @@ func (s *Server) replayRevocations(ctx context.Context) (bool, error) {
 	}
 	rows.Close()
 	for _, p := range todo {
+		if ids.Valid(ids.WireGuardPeer, p.id) {
+			// S-412: the cluster has no local revocation of a peer; it stays here until an admin revokes the peer
+			// (magrathea wireguard revoke) and the state ends it.
+			continue
+		}
 		signed := &signv1.Signed{}
 		if err := proto.Unmarshal(p.raw, signed); err != nil {
 			return false, err

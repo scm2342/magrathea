@@ -592,6 +592,11 @@ func (f *fake) RevokeDeviceLocal(_ context.Context, name string) (bool, error) {
 	return false, nil
 }
 
+func (f *fake) RevokeWireGuardPeerLocal(_ context.Context, id string) (bool, error) {
+	f.record("revoke-peer-local " + id)
+	return false, nil
+}
+
 func (f *fake) Users(context.Context) ([]*apiv1.User, error) {
 	return []*apiv1.User{{Id: "usr_alice", Login: "alice", State: "active", Roles: []string{"owner"}},
 		{Id: "usr_bob", Login: "bob", State: "active"}}, nil

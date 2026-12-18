@@ -466,3 +466,71 @@ func TestBridgeRekeyBlocks(t *testing.T) {
 		t.Errorf("the blocklist after the rekey: old %v and %v, new %v", has(replicated), has(local), has(fresh))
 	}
 }
+
+// TestPeerRevokedLocal (S-412): a peer that this node revoked locally (without quorum) has its key in the revoked keys
+// of its bridge in the bundle of the host; the replay does not send it to the cluster (the FSM knows only devices);
+// the revocation stays until the state ends the peer.
+func TestPeerRevokedLocal(t *testing.T) {
+	e := newEnv(t, time.Second)
+	ctx := context.Background()
+	if err := e.srv.ReportVersion(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	laptop := e.enroll(e.net.OwnerToken, "laptop")
+	var user string
+	if err := e.state.QueryRow(`SELECT owner_user_id FROM devices WHERE id = ?`, laptop.id).Scan(&user); err != nil {
+		t.Fatal(err)
+	}
+	bridge := &raftv1.PutWireGuardBridge{Id: mustID(ids.WireGuardBridge), Name: "home", DeviceId: laptop.id,
+		Endpoint: "vpn.example.org:51820"}
+	key := base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{7}, 32))
+	peer := &raftv1.AddWireGuardPeer{Id: mustID(ids.WireGuardPeer), BridgeId: bridge.Id, Name: "phone",
+		OwnerUserId: user, PublicKey: key}
+	if res := e.changeSet(laptop, admin.Op(&raftv1.SetWireGuardRanges{Cidr4: "10.99.0.0/16", Cidr6: "fd99::/48"}),
+		admin.Op(&raftv1.SetWireGuardGate{MaxLifetimeMs: int64(30 * 24 * time.Hour / time.Millisecond), PeersPerUser: 3}),
+		admin.Op(bridge), admin.Op(peer)); res.Rejected() {
+		t.Fatal(res.Reason)
+	}
+	pub, _, _ := pki.NewNebulaKey()
+	s, err := sign.SignMessage(sign.PurposeWireGuardBridge, &signv1.WireGuardBridgeKeys{Version: 1,
+		NetworkId: e.net.NetworkID, BridgeId: bridge.Id, DeviceId: laptop.id, NebulaPubkey: pub,
+		WireguardPubkey: base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{9}, 32)),
+		TimeMs:          time.Now().UnixMilli()}, laptop.signer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := laptop.client.RecordWireGuardBridgeKeys(ctx, connect.NewRequest(
+		&apiv1.RecordWireGuardBridgeKeysRequest{Keys: s})); err != nil {
+		t.Fatal(err)
+	}
+	revoked := func() []string {
+		t.Helper()
+		snap, err := e.srv.config(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		bs := snap.bundles[laptop.id].GetWireguardBridges()
+		if len(bs) != 1 {
+			t.Fatalf("the bridges of the host: %d", len(bs))
+		}
+		return bs[0].GetRevokedKeys()
+	}
+	if r := revoked(); len(r) != 0 {
+		t.Fatalf("revoked keys before the revocation: %v", r)
+	}
+	if err := e.srv.addLocalRevocation(ctx, peer.Id, []byte("a statement"), user); err != nil {
+		t.Fatal(err)
+	}
+	if r := revoked(); !slices.Equal(r, []string{key}) {
+		t.Errorf("the revoked keys of the bridge: %v", r)
+	}
+	if done, err := e.srv.replayRevocations(ctx); err != nil || done {
+		t.Errorf("the replay of a local revocation of a peer: done %v, %v", done, err)
+	}
+	if res := e.changeSet(laptop, admin.Op(&raftv1.RevokeWireGuardPeer{Id: peer.Id})); res.Rejected() {
+		t.Fatal(res.Reason)
+	}
+	if open, err := e.srv.locallyRevoked(ctx); err != nil || open[peer.Id] {
+		t.Errorf("the local revocation after the end of the peer: %v %v", open, err)
+	}
+}

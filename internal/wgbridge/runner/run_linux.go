@@ -178,7 +178,7 @@ func samePeerless(a, b []byte) bool {
 		return false
 	}
 	for _, c := range []*apiv1.WireGuardBridgeConfig{&ca, &cb} {
-		c.Peers, c.Dns, c.NebulaConfig = nil, nil, nil
+		c.Peers, c.Dns, c.NebulaConfig, c.RevokedKeys = nil, nil, nil, nil
 	}
 	return proto.Equal(&ca, &cb)
 }

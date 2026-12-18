@@ -97,6 +97,9 @@ type Backend interface {
 	// RevokeDeviceLocal revokes a device on the node that answers, also without quorum (device revoke -local; the
 	// step-up); committed: the cluster has it already.
 	RevokeDeviceLocal(ctx context.Context, name string) (committed bool, err error)
+	// RevokeWireGuardPeerLocal revokes a WireGuard peer on the node that answers, also without quorum (wireguard
+	// revoke -local; the step-up).
+	RevokeWireGuardPeerLocal(ctx context.Context, peerID string) (committed bool, err error)
 	Users(ctx context.Context) ([]*apiv1.User, error)
 	AllUsers(ctx context.Context) ([]*apiv1.User, error) // also the removed users (user list -removed)
 	Groups(ctx context.Context) ([]*apiv1.Group, error)

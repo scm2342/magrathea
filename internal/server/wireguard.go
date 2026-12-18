@@ -281,6 +281,10 @@ func (s *Server) peerContacts(ctx context.Context, host, bridge string, cs []*ap
 func (s *Server) bridgeConfigs(ctx context.Context, model *policy.Model, pol *policy.Output, zone *zoneNames,
 	nebulaYAML func(policy.Host) ([]byte, error)) (map[string][]*apiv1.WireGuardBridgeConfig, error) {
 	out := map[string][]*apiv1.WireGuardBridgeConfig{}
+	revoked, err := s.locallyRevokedPeers(ctx)
+	if err != nil {
+		return nil, err
+	}
 	hosts := map[string]policy.Host{}
 	for _, h := range model.Hosts {
 		hosts[h.ID] = h
@@ -319,7 +323,8 @@ func (s *Server) bridgeConfigs(ctx context.Context, model *policy.Model, pol *po
 		}
 		c := &apiv1.WireGuardBridgeConfig{BridgeId: b.HostID, Name: b.Name, ListenPort: uint32(p), PublicKey: pub,
 			NebulaPubkey: nebula, Pools: []string{b.Pool4.String(), b.Pool6.String()}, NebulaConfig: yml,
-			DnsForward: forward, Ip4: id.IP4.String(), Ip6: id.IP6.String(), Rekey: rekey}
+			DnsForward: forward, Ip4: id.IP4.String(), Ip6: id.IP6.String(), Rekey: rekey,
+			RevokedKeys: revoked[b.HostID]}
 		for _, peer := range model.Peers {
 			if peer.Bridge != b.Name {
 				continue

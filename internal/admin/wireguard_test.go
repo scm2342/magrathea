@@ -72,6 +72,16 @@ func TestWireGuardViews(t *testing.T) {
 	if _, err := carol.WireGuardPeerConfig(ctx, phone.Id); connect.CodeOf(err) != connect.CodeNotFound {
 		t.Errorf("the configuration of the peer of another user: %v", err)
 	}
+	// S-412: an admin revokes a peer on the node that answers; the revocation stays on the node.
+	if _, err := bob.RevokeWireGuardPeerLocal(ctx, phone.Id); connect.CodeOf(err) != connect.CodePermissionDenied {
+		t.Errorf("a local revocation by a user without a role: %v", err)
+	}
+	if _, err := alice.RevokeWireGuardPeerLocal(ctx, id(ids.WireGuardPeer)); connect.CodeOf(err) != connect.CodeNotFound {
+		t.Errorf("a local revocation of an unknown peer: %v", err)
+	}
+	if committed, err := alice.RevokeWireGuardPeerLocal(ctx, phone.Id); err != nil || committed {
+		t.Errorf("the local revocation of a peer: committed %v, %v", committed, err)
+	}
 }
 
 // TestWireGuardHelpers: the lookup by name (an active peer before an ended one with the same name), and the key of a

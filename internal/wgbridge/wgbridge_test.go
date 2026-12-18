@@ -244,3 +244,16 @@ func TestReadStatus(t *testing.T) {
 		t.Error("a status file that is too large")
 	}
 }
+
+// TestRevokedKeys (S-412): the bridge leaves out a peer whose key a node revoked locally.
+func TestRevokedKeys(t *testing.T) {
+	c := proto.Clone(config()).(*apiv1.WireGuardBridgeConfig)
+	c.RevokedKeys = []string{c.Peers[0].PublicKey, "not a key"}
+	b, err := Parse(c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(b.Peers) != 1 || b.Peers[0].ID != c.Peers[1].Id {
+		t.Errorf("the peers with a revoked key: %+v", b.Peers)
+	}
+}

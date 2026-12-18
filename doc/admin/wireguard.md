@@ -88,6 +88,12 @@ peer ends at its end. An ended peer keeps its addresses for 30 days. A user with
 3 of these ended peers on a bridge: then the user adds a new peer there only after 30 days (an admin can add one at
 once).
 
+**Revocation without quorum:** an owner or admin (with a step-up) can revoke a peer on the node that answers:
+`magrathea wireguard revoke -local <peer>`, or in the web GUI on the page WireGuard, "Actions" of the peer, "Revoke on
+this node (without quorum)" (type the name of the peer; there is no review). The hosts that get their configuration
+from this node leave the peer out at once. The revocation stays on this node: when the cluster has quorum again,
+revoke the peer (`magrathea wireguard revoke <peer>`).
+
 ## The policy and the hosts
 
 ```

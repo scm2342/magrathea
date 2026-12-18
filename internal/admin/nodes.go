@@ -721,11 +721,23 @@ func (c *Client) RevokeDeviceLocal(ctx context.Context, name string) (bool, erro
 	if err != nil {
 		return false, err
 	}
+	return c.revokeLocal(ctx, d.GetId())
+}
+
+// RevokeWireGuardPeerLocal revokes a WireGuard peer on the node that answers, also without quorum (S-412): the bridges
+// of the hosts that get their configuration from this node leave the peer out. The revocation stays on this node
+// until an admin revokes the peer in the cluster (`magrathea wireguard revoke`); committed is false.
+func (c *Client) RevokeWireGuardPeerLocal(ctx context.Context, peerID string) (bool, error) {
+	return c.revokeLocal(ctx, peerID)
+}
+
+// revokeLocal signs the local revocation of a device or of a peer and sends it to the node that answers.
+func (c *Client) revokeLocal(ctx context.Context, id string) (bool, error) {
 	user, err := c.User(ctx)
 	if err != nil {
 		return false, err
 	}
-	signed, err := c.dev.Sign(ctx, sign.PurposeRevokeLocal, &raftv1.LocalRevocation{Version: 1, DeviceId: d.GetId(),
+	signed, err := c.dev.Sign(ctx, sign.PurposeRevokeLocal, &raftv1.LocalRevocation{Version: 1, DeviceId: id,
 		UserId: user, TimeMs: c.Now().UnixMilli()}, c.Session)
 	if err != nil {
 		return false, err

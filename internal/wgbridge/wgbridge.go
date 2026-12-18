@@ -110,6 +110,9 @@ func Parse(c *apiv1.WireGuardBridgeConfig) (*Bridge, error) {
 		keys[k] = true
 	}
 	for _, p := range c.GetPeers() {
+		if slices.Contains(c.GetRevokedKeys(), p.GetPublicKey()) {
+			continue // S-412: a node revoked the peer locally (without quorum)
+		}
 		k, err := key(p.GetPublicKey())
 		if err != nil {
 			return nil, fmt.Errorf("wireguard bridge %s: peer %s: %w", b.ID, p.GetId(), err)

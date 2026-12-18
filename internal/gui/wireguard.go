@@ -323,6 +323,21 @@ func (s *Server) wireguardPeerAction(w http.ResponseWriter, r *http.Request) {
 	case "revoke":
 		s.change(w, r, wireguardBack, "Revoke the WireGuard peer "+name, "The peer stops at once. Its key and its "+
 			"addresses are not used again.", admin.Op(&raftv1.RevokeWireGuardPeer{Id: id}))
+	case "revoke-local": // S-412: wireguard revoke -local, not a change set; the name typed again
+		if strings.TrimSpace(r.PostFormValue("confirm")) != name {
+			fail(w, r, wireguardBack, "Revoke on this node: type the name of the peer ("+name+"); nothing changed.")
+			return
+		}
+		if err := s.do(r, func(ctx context.Context) error {
+			_, err := s.b.RevokeWireGuardPeerLocal(ctx, id)
+			return err
+		}); err != nil {
+			fail(w, r, wireguardBack, withHint("Revoke on this node: "+errText(err), " (it needs a step-up: the page "+
+				"Account)"))
+			return
+		}
+		redirect(w, r, wireguardBack, name+": revoked on this node; its bridges leave it out. When the cluster has "+
+			"quorum again, revoke the peer (Revoke …).")
 	case "approve":
 		s.change(w, r, wireguardBack, "Approve the WireGuard peer "+name, "", admin.Op(&raftv1.ApproveWireGuardPeer{Id: id}))
 	case "rekey":

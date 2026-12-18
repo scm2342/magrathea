@@ -42,6 +42,10 @@
   </form>{{end}}
   {{if and .Pending $.Page.Admin}}<form method="post" action="{{base}}/wireguard/peers/{{.ID}}/approve"><button type="submit">Approve …</button></form>{{end}}
   <form method="post" action="{{base}}/wireguard/peers/{{.ID}}/revoke"><button type="submit" class="danger">Revoke …</button></form>
+  {{if $.Page.Admin}}<details><summary>Revoke on this node (without quorum)</summary>
+  <form method="post" action="{{base}}/wireguard/peers/{{.ID}}/revoke-local" class="inline"><p class="small dim">For an emergency: the bridges that get their configuration from the node that answers leave the peer out at once, also when the cluster has no quorum. It needs a step-up; there is no review. Revoke the peer in the cluster when it has quorum again.</p>
+  <label>Type the name of the peer <input name="confirm" required autocomplete="off"></label><button type="submit" class="danger">Revoke on this node</button></form>
+  </details>{{end}}
 </div></details>{{end}}</td></tr>
 {{end}}
 </tbody></table></div>

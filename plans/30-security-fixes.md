@@ -2837,10 +2837,13 @@ a long-lived certificate of an unmanaged gateway and a later WireGuard range (A-
 - [ ] S-411 (medium, P-AUTHZ, A4): a required document past its deadline does not stop the peers of the user; plan 58
   §6 says that it does. Fix: the model leaves out the peers of a user whose devices the documents restrict. Tests:
   statemodel.
-- [ ] S-412 (medium, P-RES): a peer has no revocation without quorum; plans 58 and 39 name a blocklist of the keys.
+- [x] S-412 (medium, P-RES): a peer has no revocation without quorum; plans 58 and 39 name a blocklist of the keys.
   Fix: a local revocation of a peer (`RevokeDeviceLocal` with the ID of a peer); each node puts the keys of its locally
   revoked peers into the bridge configuration (outside the agreement hash, as the blocklist), the agent takes the
-  union, and the bridge leaves these peers out. Tests: server, nebulacfg, wgbridge.
+  union, and the bridge leaves these peers out. Tests: server, nebulacfg, wgbridge. Done: `revoked_keys` in
+  `WireGuardBridgeConfig`; `wireguard revoke -local` and the web GUI; the revocation of a peer is not replayed (the
+  FSM knows only devices): it stays on the node until the state ends the peer. `TestPeerRevokedLocal`,
+  `TestRevokedKeys`, `TestAgreementOfBridges`, `TestWireGuardViews`, `TestWireGuardAdmin`.
 - [x] S-413 (medium, P-AUTHZ, A4): the rule for the host of a bridge (a service device, a device of a user with an
   admin role, or a server node) is checked only at `bridge put`: a former admin keeps the bridge. Fix: the model
   leaves out a bridge whose host does not satisfy the rule now, with a warning in the review of the change that

@@ -239,6 +239,9 @@ message WireGuardBridgeConfig {
   // records in it.
   ZoneView dns = 12;
   bool rekey = 13; // an admin asked for new keys: the host makes them and records them
+  // The WireGuard keys of the peers that a node revoked locally, without quorum (S-412): outside the agreement of two
+  // nodes (as the blocklist); the agent takes the union, and the bridge leaves these peers out.
+  repeated string revoked_keys = 14;
 }
 
 message WireGuardPeerConfig {

@@ -1,6 +1,7 @@
 package nebulacfg
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -237,6 +238,16 @@ func TestAgreementOfBridges(t *testing.T) {
 	}
 	if hm, _ := AgreementHash(m); string(hm) != string(ha) {
 		t.Error("the merge changed more than the blocklist")
+	}
+	// S-412: the keys of the peers that a node revoked locally are local too; the merge gives the union.
+	a.WireguardBridges[0].RevokedKeys = []string{"k1"}
+	b.WireguardBridges[0].RevokedKeys = []string{"k2", "k1"}
+	if hr, _ := AgreementHash(a); string(hr) != string(ha) {
+		t.Error("no agreement for bridges that differ only in the revoked keys")
+	}
+	if m, err := MergeBlocklists(a, b); err != nil || !slices.Equal(m.GetWireguardBridges()[0].GetRevokedKeys(),
+		[]string{"k1", "k2"}) {
+		t.Errorf("the revoked keys after the merge: %v %v", m.GetWireguardBridges()[0].GetRevokedKeys(), err)
 	}
 	if _, err := MergeBlocklists(a, bundle(base)); err != nil {
 		t.Fatal(err)

@@ -168,6 +168,18 @@ func TestWireGuardAdmin(t *testing.T) {
 			t.Errorf("%s %v: %v", c.path, c.form, e.f.lastOp())
 		}
 	}
+	// S-412: the local revocation of a peer needs its name typed again.
+	if !strings.Contains(body, "/wireguard/peers/wgp_1/revoke-local") {
+		t.Error("the page of an admin has no local revocation of a peer")
+	}
+	if w := e.req("POST", "/wireguard/peers/wgp_1/revoke-local", url.Values{"confirm": {"tablet"}}, nil); !strings.Contains(
+		w.Header().Get("Location"), "nothing+changed") || e.f.called("revoke-peer-local") {
+		t.Errorf("a local revocation with another name: %s", w.Header().Get("Location"))
+	}
+	if w := e.req("POST", "/wireguard/peers/wgp_1/revoke-local", url.Values{"confirm": {"phone"}}, nil); !strings.Contains(
+		w.Header().Get("Location"), "revoked+on+this+node") || !e.f.called("revoke-peer-local wgp_1") {
+		t.Errorf("the local revocation of a peer: %s", w.Header().Get("Location"))
+	}
 	for _, bad := range []struct {
 		path string
 		form url.Values

@@ -41,7 +41,8 @@ has a lifetime: renew it before its end. It needs a login.
   renew <peer>                  extend the peer to the maximum lifetime (high: a step-up)
   rekey [-public-key <key>] [-out <file>] <peer>
                                 a new key of the peer (high: a step-up); the old key stops at once
-  revoke <peer>                 end the peer (its key is never used again; its addresses not for 30 days)
+  revoke [-local] <peer>        end the peer (its key is never used again; its addresses not for 30 days);
+                                -local (an admin, a step-up): on the node that answers, also without quorum
 The file is a wg-quick file: wg-quick up <file>, or import it into the WireGuard app. In a terminal, add and config
 also show it as a QR code (the WireGuard app scans it). -out writes the file with the mode 0600.
 `
@@ -74,7 +75,10 @@ func wireguardCommand() *command {
 func wireguardUser(verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 		var name, bridge, user, profile, public, out *string
+		local := new(bool)
 		switch verb {
+		case "revoke":
+			local = fs.Bool("local", false, "an admin: revoke on the node that answers, also without quorum (step-up)")
 		case "add":
 			name = fs.String("name", "", "the name of the peer: a DNS label, unique with the device names")
 			bridge = fs.String("bridge", "", "the bridge of the peer")
@@ -134,6 +138,14 @@ func wireguardUser(verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) f
 			case "renew":
 				return applied(c.Submit(ctx, admin.Op(&raftv1.RenewWireGuardPeer{Id: p.GetId()})))
 			case "revoke":
+				if *local { // S-412: the bridges of the hosts of this node leave the peer out at once
+					if _, err := c.RevokeWireGuardPeerLocal(ctx, p.GetId()); err != nil {
+						return err
+					}
+					fmt.Fprintln(stdout, "Revoked on this node: its bridges leave the peer out. When the cluster has "+
+						"quorum again, run: magrathea wireguard revoke "+p.GetName())
+					return nil
+				}
 				return applied(c.Submit(ctx, admin.Op(&raftv1.RevokeWireGuardPeer{Id: p.GetId()})))
 			}
 			op, private, err := admin.RekeyWireGuardPeerOp(p.GetId(), *public)
