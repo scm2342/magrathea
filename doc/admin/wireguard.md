@@ -25,8 +25,9 @@ magrathea admin wireguard list
   gate is off and no bridge has a pool (also a bridge that was deleted in the last 30 days). `range none` removes
   them.
 - `admin wireguard gate <days>d` turns the function on: a peer lives at most this time (1 to 90 days) after its last
-  renewal. `-peers-per-user` is the quota of a user on all bridges together (default 3, 0 to 100). The gate needs
-  release 0.50 or later on all server nodes. `gate off` stops all peers until the gate is on again.
+  renewal. `-peers-per-user` is the quota of a user on all bridges together (0 to 100; without it, the current
+  quota: 3 in a new network). The gate needs release 0.50 or later on all server nodes. `gate off` stops all peers
+  until the gate is on again.
 
 ## The bridge
 

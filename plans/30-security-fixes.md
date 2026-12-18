@@ -2878,8 +2878,9 @@ a long-lived certificate of an unmanaged gateway and a later WireGuard range (A-
   a peer, the record of the handshakes, the names of a peer). Fix: the page.
 - [ ] S-422 (medium, P-DOC): the pages and the usage say that the peers of a removed bridge "stop"; they end, and a
   rollback does not bring them back. Fix: the texts.
-- [ ] S-423 (low, P-OPS): `admin wireguard gate` without `-peers-per-user` (and the MCP tool without the field) sets
-  the quota back to 3. Fix: without the flag, the current quota. Tests: cmd, mcp.
+- [x] S-423 (low, P-OPS): `admin wireguard gate` without `-peers-per-user` (and the MCP tool without the field) sets
+  the quota back to 3. Fix: without the flag, the current quota. Tests: cmd, mcp. Done: `wireguardGateOp`; `TestWireGuardGateOp`,
+  `TestWireGuard` (mcp).
 - [ ] S-424 (low, P-DOC): the user page says that the private key is lost when the offer needs an approver; it is lost
   only when the change set is a proposal. Fix: the page.
 - [ ] S-425 (low, P-OPS): each Linux agent reports the capability `wireguard-bridge`, also without `nft` or the unit of

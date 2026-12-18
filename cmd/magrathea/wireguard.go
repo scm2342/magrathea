@@ -7,6 +7,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
@@ -230,7 +231,8 @@ func wireguardAdmin(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x c
 		var perUser *int
 		switch verb {
 		case "gate":
-			perUser = fs.Int("peers-per-user", 3, "the quota of a user on all bridges (0 to 100)")
+			perUser = fs.Int("peers-per-user", 0, "the quota of a user on all bridges (0 to 100; default: the "+
+				"current quota)")
 		case "put":
 			name = fs.String("name", "", "the name of the bridge: a DNS label (wireguard:<name> in the policy)")
 			device = fs.String("device", "", "the host: a device (Linux) or a server node (its routing on); it does not change")
@@ -277,19 +279,20 @@ func wireguardAdmin(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x c
 				}
 				return errUsage
 			case "gate":
-				if len(args) != 1 || *perUser < 0 || *perUser > 100 {
+				if len(args) != 1 {
 					return errUsage
 				}
-				var ms int64
-				if args[0] != "off" {
-					d, err := parseDays(args[0])
-					if err != nil {
-						return err
+				var set *int
+				fs.Visit(func(f *flag.Flag) {
+					if f.Name == "peers-per-user" {
+						set = perUser
 					}
-					ms = d.Milliseconds()
+				})
+				op, err := wireguardGateOp(args[0], set, v)
+				if err != nil {
+					return err
 				}
-				return applied(c.Submit(ctx, admin.Op(&raftv1.SetWireGuardGate{MaxLifetimeMs: ms,
-					PeersPerUser: int32(*perUser)})))
+				return applied(c.Submit(ctx, admin.Op(op)))
 			case "approve":
 				if len(args) != 1 {
 					return errUsage
@@ -402,4 +405,24 @@ func wireguardAdminList(w io.Writer, v *apiv1.ListWireGuardResponse) {
 			strings.Join(o.GetBridges(), ","), o.GetGroups(), o.GetApproval())
 	}
 	wireguardPeerList(w, v)
+}
+
+// wireguardGateOp is the operation of `admin wireguard gate <days>d|off`; perUser nil: the current quota (S-423).
+func wireguardGateOp(arg string, perUser *int, v *apiv1.ListWireGuardResponse) (*raftv1.SetWireGuardGate, error) {
+	q := int(v.GetPeersPerUser())
+	if perUser != nil {
+		q = *perUser
+	}
+	if q < 0 || q > 100 {
+		return nil, errors.New("-peers-per-user: 0 to 100")
+	}
+	var ms int64
+	if arg != "off" {
+		d, err := parseDays(arg)
+		if err != nil {
+			return nil, err
+		}
+		ms = d.Milliseconds()
+	}
+	return &raftv1.SetWireGuardGate{MaxLifetimeMs: ms, PeersPerUser: int32(q)}, nil
 }

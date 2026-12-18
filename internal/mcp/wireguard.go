@@ -221,13 +221,19 @@ func (t *tools) proposeWireGuardRange(_ context.Context, in WireGuardRangeInput)
 // WireGuardGateInput is the input of propose_wireguard_gate.
 type WireGuardGateInput struct {
 	MaxLifetimeDays int  `json:"max_lifetime_days" jsonschema:"the maximum lifetime of a peer after its last renewal in days (1 to 90; 0: off)"`
-	PeersPerUser    *int `json:"peers_per_user,omitempty" jsonschema:"the quota of a user on all bridges (0 to 100; default 3)"`
+	PeersPerUser    *int `json:"peers_per_user,omitempty" jsonschema:"the quota of a user on all bridges (0 to 100; default: the current quota)"`
 }
 
-func (t *tools) proposeWireGuardGate(_ context.Context, in WireGuardGateInput) ([]*raftv1.Operation, error) {
-	q := 3
+func (t *tools) proposeWireGuardGate(ctx context.Context, in WireGuardGateInput) ([]*raftv1.Operation, error) {
+	var q int
 	if in.PeersPerUser != nil {
 		q = *in.PeersPerUser
+	} else { // S-423: the current quota
+		v, err := t.b.WireGuard(ctx)
+		if err != nil {
+			return nil, err
+		}
+		q = int(v.GetPeersPerUser())
 	}
 	if in.MaxLifetimeDays < 0 || in.MaxLifetimeDays > 90 || q < 0 || q > 100 {
 		return nil, errors.New("max_lifetime_days is 0 to 90, peers_per_user 0 to 100")

@@ -15,7 +15,7 @@ import (
 // The WireGuard functions of the fake (plan 58): one bridge home with one peer phone.
 func (f *fake) WireGuard(context.Context) (*apiv1.ListWireGuardResponse, error) {
 	return &apiv1.ListWireGuardResponse{Range4: "10.99.0.0/16", Range6: "fd99::/48", MaxLifetimeMs: 30 * 86_400_000,
-		PeersPerUser: 3, Bridges: []*apiv1.WireGuardBridgeInfo{{Id: "wgb_1", Name: "home", HostName: "db", Hosted: true,
+		PeersPerUser: 7, Bridges: []*apiv1.WireGuardBridgeInfo{{Id: "wgb_1", Name: "home", HostName: "db", Hosted: true,
 			Endpoint: "vpn.example.org:51820", Pool4: "10.99.0.0/24", Pool6: "fd99::/64", PublicKey: "AAAA"}},
 		Peers: []*apiv1.WireGuardPeerInfo{{Id: "wgp_1", Name: "phone", Bridge: "home", OwnerLogin: "alice",
 			State: "active", EndMs: 1, Ip4: "10.99.0.2", Outdated: true}},
@@ -61,7 +61,9 @@ func TestWireGuard(t *testing.T) {
 		{"propose_wireguard_range", map[string]any{"ipv4": "10.99.0.0/16", "ipv6": "fd99::/48"},
 			`"setWireGuardRanges":{"cidr4":"10.99.0.0/16","cidr6":"fd99::/48"}`},
 		{"propose_wireguard_gate", map[string]any{"max_lifetime_days": 30},
-			`"setWireGuardGate":{"maxLifetimeMs":"2592000000","peersPerUser":3}`},
+			`"setWireGuardGate":{"maxLifetimeMs":"2592000000","peersPerUser":7}`}, // S-423: the current quota
+		{"propose_wireguard_gate", map[string]any{"max_lifetime_days": 30, "peers_per_user": 2},
+			`"setWireGuardGate":{"maxLifetimeMs":"2592000000","peersPerUser":2}`},
 		{"propose_wireguard_gate", map[string]any{"max_lifetime_days": 91}, ""},
 		{"propose_wireguard_bridge_put", map[string]any{"name": "home", "host": "db", "endpoint": "vpn.example.org:51820"},
 			`"putWireGuardBridge":{"id":"wgb_1","name":"home","deviceId":"dev_2","endpoint":"vpn.example.org:51820"}`},

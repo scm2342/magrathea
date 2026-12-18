@@ -313,9 +313,10 @@ applies at once or waits for approvals: magrathea admin approvals show):
   wireguard range <IPv4> <IPv6> | none
                                       the WireGuard ranges, outside the overlay and the routes (critical; only while
                                       the gate is off and no bridge has a pool)
-  wireguard gate [-peers-per-user 3] <days>d|off
+  wireguard gate [-peers-per-user <n>] <days>d|off
                                       on: the maximum lifetime of a peer after its last renewal, 1 to 90 days
-                                      (critical); off: all peers stop until the gate is on again
+                                      (critical); off: all peers stop until the gate is on again; without
+                                      -peers-per-user: the current quota (3 in a new network)
   wireguard bridge put -name <name> -device <device or node> -endpoint <host:port> [-dns-forward]
                                       add or change a bridge (critical); wireguard:<name> in the policy names its peers
   wireguard bridge remove <name>      (critical) its peers end (a rollback does not bring them back)
