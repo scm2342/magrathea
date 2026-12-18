@@ -636,8 +636,8 @@ and plan 47 into releases 0.35 and 0.40 (questions 344, 383, 424). Without a rel
 - Plan 45, ADR-0075: OpenTofu: a provider for the network document (plan 43) and a module for the hosts.
 
 - [ ] Release 0.51 (the owner, 2026-12-18, question 508): more names for a Kubernetes Service (plan 59, ADR-0091)
-  and attachments of documents (plan 60, ADR-0092). The ADRs are Proposed until the security review of the design
-  is done.
+  and attachments of documents (plan 60, ADR-0092). The design had a security review (2026-12-18); the ADRs are Proposed until
+  questions 509 to 512 are decided.
 
 ## Phase 9 – Hardening
 - Keep the device signing keys in a TPM or the Secure Enclave. Keep the node CA keys in an HSM or a TPM.
