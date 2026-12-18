@@ -9,6 +9,7 @@ import (
 
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/ids"
+	"github.com/scm2342/magrathea/internal/policy"
 	"github.com/scm2342/magrathea/internal/statemodel"
 )
 
@@ -62,7 +63,8 @@ func TestNodeRouting(t *testing.T) {
 	}
 	// The model: the node is the gateway and the exit node; its certificate has the networks.
 	unsafe, err := statemodel.NodeUnsafeNetworks(ctx, n.db, node)
-	want := []netip.Prefix{netip.MustParsePrefix("0.0.0.0/0"), netip.MustParsePrefix("192.168.2.0/24"), netip.MustParsePrefix("::/0")}
+	// With the gate of question 496 (the test has all gates): the public ranges, not 0.0.0.0/0 (ADR-0090).
+	want := append(policy.PublicRanges(), netip.MustParsePrefix("192.168.2.0/24"))
 	if err != nil || !slices.Equal(unsafe, statemodel.SortPrefixes(want)) {
 		t.Errorf("unsafe networks of the node: %v %v", unsafe, err)
 	}

@@ -79,7 +79,7 @@ var otherFeatures = []string{featurePolicyNode, featureHostNames, featureDeviceP
 	FeatureCredentialKey, featureFixes0392, featureRejectProposal, featureConfigDocument, featureDebugGrant, featureFixes040, featureFixes041, featureFixes042, featureFixes043, featureFixes044, featureFixes045, featurePQBackup, featureFixes046,
 	FeatureConsentTypes, featurePrivacy1, featureExitNotice1, featureCarrierGrant, featureLockedGrant,
 	featureRoleAttestation, featureAccessReview, featureBreakGlassReason, featureApprovalAttestation,
-	featureBackupKey, featureK8sDevice, featureDocK8s, featureKeyProtection}
+	featureBackupKey, featureK8sDevice, featureDocK8s, featureKeyProtection, featureExitPublicRanges}
 
 const (
 	// featureUserDisconnect: the key connection.user_disconnect of the settings (release 0.33, ADR-0066, P-11).
@@ -276,6 +276,10 @@ const FeaturePQBackup = "check/pq-backup"
 // (credential, host, file or none), and the state keeps it for the list of the nodes. A node of an older release does not
 // keep it.
 const featureKeyProtection = FeatureKeyProtection
+
+// featureExitPublicRanges (question 496, ADR-0090): the certificate of an exit node has only the public ranges, not
+// 0.0.0.0/0 and ::/0 (statemodel.ExitNetworks). The voters of an older release sign the old entitlement.
+const featureExitPublicRanges = statemodel.FeatureExitPublicRanges
 
 // FeatureKeyProtection is the gate of the protection of the wrapping key in the version report (the server uses it
 // too).

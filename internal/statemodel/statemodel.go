@@ -210,8 +210,12 @@ func Model(ctx context.Context, q Querier, networkID, zone string, apiPort uint1
 	if model.Exits, err = Exits(ctx, q, networkID); err != nil {
 		return nil, err
 	}
+	exitNets, err := ExitNetworks(ctx, q)
+	if err != nil {
+		return nil, err
+	}
 	for _, e := range model.Exits {
-		unsafe[e.HostID] = append(unsafe[e.HostID], DefaultRoutes...)
+		unsafe[e.HostID] = append(unsafe[e.HostID], exitNets...)
 	}
 	for i := range model.Hosts { // only the nodes so far (plan 27)
 		model.Hosts[i].UnsafeNetworks = SortPrefixes(unsafe[model.Hosts[i].ID])
@@ -316,8 +320,28 @@ func Routes(ctx context.Context, q Querier, networkID string) ([]policy.Route, e
 	return out, rows.Err()
 }
 
-// DefaultRoutes are the unsafe networks of an exit node (plans/24).
+// FeatureExitPublicRanges is the gate of question 496 (ADR-0090; the same as in the state machine): after it, the
+// certificate of an exit node has only the public ranges (policy.PublicRanges), not DefaultRoutes.
+const FeatureExitPublicRanges = "check/exit-public-ranges"
+
+// DefaultRoutes are the unsafe networks of an exit node (plans/24) without the gate FeatureExitPublicRanges.
 var DefaultRoutes = []netip.Prefix{netip.MustParsePrefix("0.0.0.0/0"), netip.MustParsePrefix("::/0")}
+
+// ExitNetworks are the unsafe networks of the certificate of an exit node: with the gate FeatureExitPublicRanges only
+// the public ranges (question 496, ADR-0090: a cidr rule for a WireGuard peer matches only the source address, and
+// an exit node with 0.0.0.0/0 could send as the peer), else DefaultRoutes. The ratchet enabled_features decides, so
+// that each voter computes the same entitlement.
+func ExitNetworks(ctx context.Context, q Querier) ([]netip.Prefix, error) {
+	var on bool
+	if err := q.QueryRowContext(ctx, `SELECT count(*) > 0 FROM enabled_features WHERE feature = ?`,
+		FeatureExitPublicRanges).Scan(&on); err != nil {
+		return nil, err
+	}
+	if on {
+		return policy.PublicRanges(), nil
+	}
+	return slices.Clone(DefaultRoutes), nil
+}
 
 // Exits returns the exit nodes of the network whose device is not revoked, sorted by name (plans/24).
 func Exits(ctx context.Context, q Querier, networkID string) ([]policy.Exit, error) {
@@ -397,7 +421,11 @@ func UnsafeNetworks(ctx context.Context, q Querier, deviceID string) ([]netip.Pr
 	}
 	for _, e := range exits {
 		if grants.CarrierAllows(deviceID, e) {
-			out = append(out, DefaultRoutes...)
+			nets, err := ExitNetworks(ctx, q)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, nets...)
 			break
 		}
 	}
@@ -460,7 +488,11 @@ func NodeUnsafeNetworks(ctx context.Context, q Querier, nodeID string) ([]netip.
 	}
 	for _, e := range exits {
 		if e.HostID == nodeID {
-			out = append(out, DefaultRoutes...)
+			nets, err := ExitNetworks(ctx, q)
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, nets...)
 			break
 		}
 	}

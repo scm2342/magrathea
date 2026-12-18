@@ -46,6 +46,7 @@ import (
 	"github.com/scm2342/magrathea/internal/policy"
 	"github.com/scm2342/magrathea/internal/raftnode"
 	"github.com/scm2342/magrathea/internal/sign"
+	"github.com/scm2342/magrathea/internal/statemodel"
 	"github.com/scm2342/magrathea/internal/store"
 	"github.com/scm2342/magrathea/internal/telemetry"
 	"github.com/slackhq/nebula/cert"
@@ -1645,12 +1646,28 @@ func TestExitOffer(t *testing.T) {
 	if o := snap.bundles[exit.id].GetExitOffer(); o != nil {
 		t.Errorf("the exit node has an offer: %v", o)
 	}
+	// Without the gate of question 496 (a network with a node of an older release): 0.0.0.0/0 and ::/0.
+	if _, err := e.state.Exec(`DELETE FROM enabled_features WHERE feature = ?`, statemodel.FeatureExitPublicRanges); err != nil {
+		t.Fatal(err)
+	}
 	r, err := exit.client.Renew(ctx, connect.NewRequest(&apiv1.RenewRequest{Operational: true}))
 	if err != nil {
 		t.Fatal(err)
 	}
 	if got := fmt.Sprint(parseCert(t, r.Msg.GetCerts().GetOperationalCert()).UnsafeNetworks()); got != "[0.0.0.0/0 ::/0]" {
 		t.Errorf("unsafe networks of the exit node: %s", got)
+	}
+	// Question 496 (ADR-0090): with the gate, the certificate of an exit node has only the public ranges. Else root on
+	// an exit node could send as a WireGuard peer (a cidr rule matches only the source address).
+	if _, err := e.state.Exec(`INSERT INTO enabled_features VALUES (?)`, statemodel.FeatureExitPublicRanges); err != nil {
+		t.Fatal(err)
+	}
+	if r, err = exit.client.Renew(ctx, connect.NewRequest(&apiv1.RenewRequest{Operational: true})); err != nil {
+		t.Fatal(err)
+	}
+	if got, want := fmt.Sprint(parseCert(t, r.Msg.GetCerts().GetOperationalCert()).UnsafeNetworks()),
+		fmt.Sprint(policy.PublicRanges()); got != want {
+		t.Errorf("unsafe networks of the exit node with the gate: %s, want %s", got, want)
 	}
 	sctx := context.WithValue(ctx, sessionKey{}, &signv1.Session{UserId: user, ExpiresMs: time.Now().Add(time.Hour).UnixMilli()})
 	resp, err := (&adminService{e.srv}).ListExitNodes(sctx, connect.NewRequest(&apiv1.ListExitNodesRequest{}))
@@ -1986,7 +2003,9 @@ func TestNodeRoutingBundle(t *testing.T) {
 	for _, p := range parseCert(t, pemBytes).UnsafeNetworks() {
 		got = append(got, p.String())
 	}
-	if strings.Join(got, ",") != "0.0.0.0/0,192.168.2.0/24,::/0" {
+	// With the gate of question 496: the public ranges, not 0.0.0.0/0 (ADR-0090).
+	want := statemodel.SortPrefixes(append(policy.PublicRanges(), netip.MustParsePrefix("192.168.2.0/24")))
+	if strings.Join(got, ",") != strings.Trim(strings.ReplaceAll(fmt.Sprint(want), " ", ","), "[]") {
 		t.Errorf("unsafe networks of the node certificate: %v", got)
 	}
 }

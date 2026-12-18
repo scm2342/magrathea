@@ -6,6 +6,7 @@ import (
 
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/ids"
+	"github.com/scm2342/magrathea/internal/policy"
 	"github.com/scm2342/magrathea/internal/statemodel"
 )
 
@@ -47,7 +48,7 @@ func TestExitNodes(t *testing.T) {
 		"exit:us does not exist")
 
 	nets, err := statemodel.UnsafeNetworks(ctx, n.db, n.owner.device)
-	if err != nil || fmtPrefixes(nets) != "0.0.0.0/0 ::/0" {
+	if err != nil || fmtPrefixes(nets) != fmtPrefixes(policy.PublicRanges()) { // the gate of question 496 (ADR-0090)
 		t.Errorf("unsafe networks of the exit node: %v %v", nets, err)
 	}
 

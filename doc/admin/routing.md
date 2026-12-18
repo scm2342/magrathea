@@ -73,6 +73,10 @@ node or a route with such a device as the gateway shows a warning.
   (also a global IPv6 LAN, and the hosts on its uplink), and the services on its own addresses (not on its overlay
   address). On OpenBSD and FreeBSD the host admin loads the rules, and they block only the networks of the interfaces
   ([pf](#pf-on-openbsd-and-freebsd)).
+- The certificate of an exit node has only the public address ranges, so that an exit node can not send with a
+  private source address (for example the address of a WireGuard peer). In a network with a server node of release
+  0.49 or older, the certificate has `0.0.0.0/0` and `::/0`; after the update of all server nodes, the exit node gets
+  the new certificate at its next renewal.
 - On the device, `magrathea nebula` makes route table 4647 with the default route through the Nebula interface, and
   the rules of WireGuard. Nebula marks its own packets (`0x4d47`) to keep them out of the tunnel.
 - The local network does not go through the exit node, unless the offer has `-block-local-network`.
