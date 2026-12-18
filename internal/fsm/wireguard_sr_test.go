@@ -120,3 +120,31 @@ func TestPeerQuarantineLimit(t *testing.T) {
 	n.now += 31 * s.day
 	mustApply(t, n.apply(n.changeSet(s.eve, ops(s.add(s.eve, "q7")), nil)))
 }
+
+// TestPeerDocuments (S-411): a required document past its deadline stops the peers of the user as it restricts the
+// devices of the user; the acceptance starts them again.
+func TestPeerDocuments(t *testing.T) {
+	s := newWGNet(t, "none")
+	n := s.adminNet
+	p := s.add(s.bob, "bobphone")
+	mustApply(t, n.apply(n.changeSet(s.bob, ops(p), nil)))
+	peers := func() int {
+		m, err := statemodel.Model(context.Background(), n.db, n.f.payload.GetNetworkId(), "home.internal",
+			statemodel.CanonicalAPIPort)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return len(m.Peers)
+	}
+	if peers() != 1 {
+		t.Fatal("no peer in the model")
+	}
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(&raftv1.EnableDeviceFeature{Feature: DeviceFeatureConsent}), nil)))
+	id := newID(t, ids.Document, n.f.now)
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(&raftv1.PutDocument{DocumentId: id, Type: DocumentTypeTerms,
+		Title: "T", Text: "R", Target: "network", Required: true}), nil)))
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(&raftv1.EnforceDocument{DocumentId: id}), nil)))
+	if got := peers(); got != 0 {
+		t.Errorf("%d peers of a user with an overdue document in the model", got)
+	}
+}

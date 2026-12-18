@@ -71,4 +71,6 @@ The DNS of the bridge gives the names of the hosts that the peer can reach. Your
   Who has the configuration file with the private key can use the peer until its end or the revocation.
 - A peer can not reach another peer.
 - The host of the bridge decrypts the traffic of the peer before it goes into the overlay. Its admin can read it.
+- A required [document](documents.md) that you did not accept in time stops your peers, as it restricts your
+  devices. Accept it, and the peers work again.
 - Revoke a peer at once when you lose the device.

@@ -76,10 +76,11 @@ groups of the peers that an admin adds for the profile. The groups setting of ea
 
 Each new peer, each renewal and each new key of a peer has the risk class high (a step-up). In a network with two or
 more owners and admins, a change of this class by a user also waits for the approval of one of them (a proposal), also
-with `-approval none`. A revocation is low. When the owner is
-removed or the bridge is deleted, the peers end at once; when the owner is disabled, the peers stop. A peer ends at
-its end. An ended peer keeps its addresses for 30 days. A user without a role holds at most the quota plus 3 of these
-ended peers on a bridge: then the user adds a new peer there only after 30 days (an admin can add one at once).
+with `-approval none`. A revocation is low. When the owner is removed or the bridge is deleted, the peers end at once;
+when the owner is disabled, or a required [document](consent.md) of the owner is past its deadline, the peers stop. A
+peer ends at its end. An ended peer keeps its addresses for 30 days. A user without a role holds at most the quota plus
+3 of these ended peers on a bridge: then the user adds a new peer there only after 30 days (an admin can add one at
+once).
 
 ## The policy and the hosts
 

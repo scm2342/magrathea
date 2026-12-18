@@ -131,6 +131,7 @@ func WireGuard(ctx context.Context, q Querier, networkID string, model *policy.M
 			coalesce(p.owner_profile_id, ''), coalesce(u.login, ''), p.groups, p.by_offer, p.host
 		FROM wireguard_peers p LEFT JOIN users u ON u.id = p.owner_user_id
 		WHERE p.network_id = ? AND p.state = 'active' AND (u.id IS NULL OR u.state <> 'disabled')
+			AND p.consent_restricted_ms IS NULL
 		ORDER BY p.id`, networkID)
 	if err != nil {
 		return err

@@ -1500,6 +1500,7 @@ var stateMigrations = []Migration{
 			end_ms           INTEGER NOT NULL,
 			ended_ms         INTEGER,
 			seen_ms          INTEGER NOT NULL DEFAULT 0, -- the last handshake that the bridge reported (§6)
+			consent_restricted_ms INTEGER, -- a required document of the owner is past its deadline (S-411)
 			CHECK ((owner_user_id IS NULL) <> (owner_profile_id IS NULL)),
 			CHECK ((state = 'ended') = (ended_ms IS NOT NULL))
 		) STRICT`,

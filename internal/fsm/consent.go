@@ -518,6 +518,24 @@ func documentsOf(ctx context.Context, q querier, deviceID string, now int64, all
 	if err != nil {
 		return nil, err
 	}
+	out, err := userDocuments(ctx, q, networkID, user.String, deviceID, created, now, all)
+	if err != nil {
+		return nil, err
+	}
+	// Plan 47 §6.3: the locked settings of the device, when the network requires them.
+	if w, err := lockedWaiting(ctx, q, networkID, deviceID, created, now); err != nil {
+		return nil, err
+	} else if w != nil {
+		out = append(out, *w)
+	}
+	return out, nil
+}
+
+// userDocuments returns the documents of a user for a device (deviceID "": for a WireGuard peer, S-411) that exists
+// since created, and the attestations of the roles of the user; all: also the accepted ones.
+func userDocuments(ctx context.Context, q querier, networkID, userID, deviceID string, created, now int64,
+	all bool) ([]waitingDoc, error) {
+	user := sql.NullString{String: userID, Valid: true}
 	rows, err := q.QueryContext(ctx, `SELECT d.id, d.type, v.title, v.hash, d.required, d.grace_ms, d.accept_valid_ms,
 		v.published_ms, v.enforced_ms FROM documents d JOIN document_versions v ON v.document_id = d.id AND v.version = d.version
 		WHERE d.network_id = ? AND d.retired_ms IS NULL AND d.kind = 'acknowledgement'
@@ -590,14 +608,7 @@ func documentsOf(ctx context.Context, q querier, deviceID string, now int64, all
 	if err != nil {
 		return nil, err
 	}
-	out = append(out, rs...)
-	// Plan 47 §6.3: the locked settings of the device, when the network requires them.
-	if w, err := lockedWaiting(ctx, q, networkID, deviceID, created, now); err != nil {
-		return nil, err
-	} else if w != nil {
-		out = append(out, *w)
-	}
-	return out, nil
+	return append(out, rs...), nil
 }
 
 // consentGate restricts each active device of a user that has a required document past its deadline, and ends the
@@ -654,6 +665,10 @@ func consentGate(ctx context.Context, a *apply, networkID string, now int64) err
 		if err != nil {
 			return err
 		}
+	}
+	// S-411 (SR-2026-12-18): the WireGuard peers of a user, as a device of the user (plan 58 §6).
+	if err := peerConsentGate(ctx, tx, networkID, now); err != nil {
+		return err
 	}
 	if len(restricted) > 0 {
 		return webhookEvent(ctx, a, networkID, EventConsentRestricted, now, "", restricted...)
@@ -1135,4 +1150,47 @@ func DocumentStatus(ctx context.Context, q querier, id string, version uint32, n
 		slices.SortFunc(resp.Waiting, func(a, b *apiv1.DocumentAccepter) int { return strings.Compare(a.GetLogin(), b.GetLogin()) })
 	}
 	return resp, nil
+}
+
+// peerConsentGate restricts each WireGuard peer of a user that has a required document past its deadline (the grace
+// period starts at the creation of the peer), and ends the restriction of a peer that waits for none (S-411).
+func peerConsentGate(ctx context.Context, tx *sql.Tx, networkID string, now int64) error {
+	type peer struct {
+		id, user string
+		created  int64
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT id, owner_user_id, created_ms FROM wireguard_peers WHERE network_id = ?
+		AND state <> 'ended' AND owner_user_id IS NOT NULL ORDER BY id`, networkID)
+	if err != nil {
+		return err
+	}
+	var peers []peer
+	for rows.Next() {
+		var p peer
+		if err := rows.Scan(&p.id, &p.user, &p.created); err != nil {
+			rows.Close()
+			return err
+		}
+		peers = append(peers, p)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return err
+	}
+	for _, p := range peers {
+		w, err := userDocuments(ctx, tx, networkID, p.user, "", p.created, now, false)
+		if err != nil {
+			return err
+		}
+		if anyOverdue(w) {
+			_, err = tx.ExecContext(ctx, `UPDATE wireguard_peers SET consent_restricted_ms = ? WHERE id = ?
+				AND consent_restricted_ms IS NULL`, now, p.id)
+		} else {
+			_, err = tx.ExecContext(ctx, `UPDATE wireguard_peers SET consent_restricted_ms = NULL WHERE id = ?`, p.id)
+		}
+		if err != nil {
+			return err
+		}
+	}
+	return nil
 }
