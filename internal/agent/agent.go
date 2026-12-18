@@ -177,6 +177,7 @@ type Agent struct {
 	lastReport       atomic.Int64            // the last status report with the posture (unix ms; plans/24)
 	reportedFirewall atomic.Value            // the firewall status of the last posture report (plan 54; a string)
 	genMu            sync.Mutex              // one writeGeneration at a time (the loop, and SetExit from the socket)
+	bridgeCerts      sync.Map                // bridge ID → the new certificate of its identity (plan 58; wgbridge.go)
 	unsafeTry        time.Time               // the last renewal for the unsafe networks of a gateway (plans/24)
 	dnsCh            chan struct{}           // a new dns.json
 	lastNode         atomic.Value            // string: the server node of the last successful API call (plans/23)
@@ -532,6 +533,9 @@ func (a *Agent) writeGeneration(b *apiv1.ConfigBundle, c certs) (int, error) {
 		"bundle.pb": raw, zone.FileName: a.dnsFile(b, host).Marshal(), gateway.FileName: a.routingFile(b, host).Marshal()}
 	if len(c.operational) > 0 {
 		files["operational.crt"] = c.operational
+	}
+	for name, content := range a.bridgeFiles(b) { // the WireGuard bridges of this host (plan 58 §9)
+		files[name] = content
 	}
 	n, err := a.gens.Write(files)
 	if err != nil {

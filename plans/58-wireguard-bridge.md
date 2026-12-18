@@ -146,6 +146,14 @@ the peer), as the stub resolver of a device; this is new code (the stub has one 
 refuses them by default; the option of the bridge `-dns forward` sends them to the resolver of the bridge host
 (ADR-0002: the secure default). At most 50 queries a second for each peer.
 
+Technical design (decided by the agent, step d, 2026-12-18): the bridge configuration in the bundle has one zone view
+for all its peers (the names that at least one peer can reach: a host that admits the bridge identity at the address
+of the peer, the names of the peers, the admin records) and, for each peer, the indexes of its records in this view
+(a short list instead of a copy of the view for each peer). The bridge process listens on the DNS addresses of the
+pools with sockets of its namespace (the filter of S-291 with `wg0`) and selects the view by the source address of
+the query; a source that is not a peer gets no answer. A name outside the zone gets REFUSED, or with `-dns forward`
+the answer of the resolvers of the host (the query leaves from the namespace of the host).
+
 ## 6. Lifecycle, rights and risk classes
 
 - **The gate** (as `unmanaged_max_lifetime`, plan 25): the network setting `wireguard_max_lifetime` (0: off; else 1 to
@@ -298,7 +306,12 @@ c. Done (2026-12-18): the compiler (the rules of the bridge identity and of the 
    device or node can have it); the identity has a bundle as a device. The DNS view of each peer on the bridge (§5)
    moves to step d, with the DNS server of the bridge.
 d. The agent on the bridge: the second Nebula instance, WireGuard through netlink, the drops on `wg0`, the peers,
-   the reports of the handshakes; the same in the server process.
+   the reports of the handshakes; the same in the server process. Done so far (2026-12-18): the statement of the
+   bridge keys and the certificate of the identity (the API), the bridges in the bundle of their host, the checks of
+   a bridge configuration, the process of a bridge in its own namespace and the unit `magrathea-wgbridge` (only in the
+   firewall mode `managed`), the agent part (the keys, the statement, the certificate, the files in the generation).
+   Open: the DNS of the bridge (a view for each peer), the reports of the handshakes to the nodes, the switch
+   "disconnected" also for the bridges, the bridges on a server node.
 e. The frontends and the configuration file with the QR code.
 f. The VM test `wireguard`, the documentation (with the guarantees of §8), the threat model.
 g. A security round before the release.

@@ -169,6 +169,10 @@ func (a *Agent) Step(ctx context.Context, c *client, wait time.Duration) error {
 	if refused != nil && connect.CodeOf(refused) != connect.CodeFailedPrecondition {
 		return refused
 	}
+	// The WireGuard bridges of this host (plan 58 §9): a failure stops only the bridge.
+	if err := a.bridgeStep(ctx, clientBridgeAPI{c}); err != nil && !errors.Is(err, errNoBridgeKeys) {
+		a.log.Warn("the WireGuard bridges of this host", "error", err)
+	}
 	if err := a.configStep(ctx, c, wait); err != nil {
 		return err
 	}
