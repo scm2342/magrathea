@@ -2781,7 +2781,7 @@ of Windows (E-08).
 The twenty-first round with the skill `security-round`, the round of release 0.50 before the tag (plan 58 step g; auto
 mode). Baseline: `884eabc1` (v0.49.0); HEAD `d216d6bd`. Five reviewers (areas A to E), with the most attention on the
 WireGuard bridge of plan 58. Verdict: **home lab** (no change); the maturity table has no change. Found: no critical,
-5 high, 15 medium, 8 low with an ID, 6 info without an ID; none rejected (merged: the migration A-01, E-01; the
+4 high, 16 medium, 8 low with an ID, 6 info without an ID; none rejected (merged: the migration A-01, E-01; the
 endpoint zone C-01, B-04; the host rule A-06, B-07; the documents B-05, E-02 and a part of A-09; the peer blocklist
 B-06, E-03 and a part of A-09; the offer of a profile and the four-eyes rule A-08, D-03, E-04; the quota of the gate
 C-02, D-08, E-05; the release records D-10, E-07). All findings are in the code or the documentation of plan 58, which
@@ -2798,10 +2798,14 @@ a long-lived certificate of an unmanaged gateway and a later WireGuard range (A-
   `unmanaged add`, `RemoveUser`, `SetPresence` off and each peer operation is rejected. Fix: the statements move into
   migration 77 (no release has it); a golden schema of v0.49.0 (`stateMigrations[:76]`) so that a change of a released
   migration fails a test. Tests: store (the upgrade from the golden schema has the table; the frozen migrations).
-- [ ] S-404 (high, P-I, A6): `wgconf.Check` accepts an IPv6 zone in the host of the endpoint, and `netip` accepts a
-  zone with line breaks: one node answers `GetWireGuardPeerConfig` with `[fe80::1%x\n[Interface]\nPostUp = …]`, and
-  `wg-quick up` runs the command as root on the computer of the user. Fix: `Check` refuses an address with a zone and
-  each control character in each value. Tests: wgconf (the injection), the fuzz target asserts no new line.
+- [x] S-404 (medium, P-I, A6; the reviewer of area C: high): `wgconf.Check` accepts an IPv6 zone in the host of the
+  endpoint, and `netip` accepts a zone with line breaks: one node answers `GetWireGuardPeerConfig` with
+  `[fe80::1%x\nAllowedIPs = 0.0.0.0/0 #]:51820`, and the file gets a new line in the section `[Peer]`. No command: a
+  `]` in the zone breaks `net.SplitHostPort`, so the text can not open the section `[Interface]` (`PostUp`), and
+  `wg setconf` refuses an unknown key of a peer; the effect is the one of S-410 (the rule "a gap in defense in depth
+  of a documented control", plan 58 §4). Fix: `Check` refuses an address with a zone; `File` refuses its own output
+  with a control character. Done. Tests: `TestInjection` (the zone cases), `FuzzFile` (the sections; a seed with a
+  zone).
 - [ ] S-405 (high, P-AUTHZ, A3): `RenewWireGuardBridge` calls neither `checkIdle` nor `checkStaleness`, and the
   certificate of the bridge identity in the issue log of the host starts its idle time again: an idle host gets the
   certificate of the identity and then its own certificate without a login of the owner. Fix: the checks of `Renew`

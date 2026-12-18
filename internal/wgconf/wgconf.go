@@ -126,7 +126,11 @@ func (c Config) Check() error {
 	case c.Search != "" && !DNSName(c.Search):
 		return fmt.Errorf("the zone %q is not a DNS name", c.Search)
 	}
-	if _, err := netip.ParseAddr(c.Host); err != nil && !DNSName(c.Host) {
+	if ip, err := netip.ParseAddr(c.Host); err == nil {
+		if ip.Zone() != "" { // S-404: a zone may hold each character, also a new line
+			return fmt.Errorf("the host of the endpoint %q has a zone", c.Host)
+		}
+	} else if !DNSName(c.Host) {
 		return fmt.Errorf("the host of the endpoint %q is not an address or a DNS name", c.Host)
 	}
 	for _, list := range [][]netip.Prefix{c.Addresses, c.AllowedIPs} {
@@ -201,7 +205,14 @@ func (c Config) File() (string, error) {
 	if c.Keepalive != 0 {
 		fmt.Fprintf(&b, "PersistentKeepalive = %d\n", c.Keepalive)
 	}
-	return b.String(), nil
+	out := b.String()
+	// Defense in depth (S-404): each value is on its own line, without a control character.
+	for line := range strings.Lines(out) {
+		if strings.ContainsFunc(strings.TrimSuffix(line, "\n"), func(r rune) bool { return r < 0x20 || r == 0x7f }) {
+			return "", fmt.Errorf("a control character in the line %q", line)
+		}
+	}
+	return out, nil
 }
 
 func join(ps []netip.Prefix) string {

@@ -68,6 +68,14 @@ func TestInjection(t *testing.T) {
 		"dns":      func(r *apiv1.GetWireGuardPeerConfigResponse) { r.Dns4 = "fe80::1%eth0" },
 		"key":      func(r *apiv1.GetWireGuardPeerConfigResponse) { r.BridgePublicKey = "AAAA" },
 		"none":     func(r *apiv1.GetWireGuardPeerConfigResponse) { r.AllowedIps = nil },
+		// S-404 (SR-2026-12-18): a zone of an IPv6 address may hold any character in netip.
+		"endpoint zone": func(r *apiv1.GetWireGuardPeerConfigResponse) {
+			r.Endpoint = "[fe80::1%x\n[Interface]\nPostUp = id]:51820"
+		},
+		"endpoint zone line": func(r *apiv1.GetWireGuardPeerConfigResponse) {
+			r.Endpoint = "[fe80::1%x\nAllowedIPs = 0.0.0.0/0 #]:51820"
+		},
+		"endpoint zone plain": func(r *apiv1.GetWireGuardPeerConfigResponse) { r.Endpoint = "[fe80::1%eth0]:51820" },
 	} {
 		r := response()
 		change(r)
@@ -95,6 +103,7 @@ func FuzzFile(f *testing.F) {
 	r := response()
 	f.Add(r.Address4, r.Address6, r.Dns4, r.Zone, r.Endpoint, r.AllowedIps[1], uint32(1280))
 	f.Add("10.0.0.1/32\nPostUp = x", "", "", "a\n[Interface]", "h:1", "::/0", uint32(0))
+	f.Add(r.Address4, r.Address6, r.Dns4, r.Zone, "[fe80::1%a\nPostUp = x]:1", r.AllowedIps[1], uint32(0))
 	f.Fuzz(func(t *testing.T, a4, a6, dns, zone, endpoint, allowed string, mtu uint32) {
 		r := response()
 		r.Address4, r.Address6, r.Dns4, r.Zone, r.Endpoint, r.Mtu = a4, a6, dns, zone, endpoint, mtu
@@ -106,6 +115,10 @@ func FuzzFile(f *testing.F) {
 		file, err := c.File()
 		if err != nil {
 			t.Fatalf("Check passed, File failed: %v", err)
+		}
+		if strings.Count(file, "[Interface]") != 1 || strings.Count(file, "[Peer]") != 1 ||
+			strings.Index(file, "[Interface]") != 0 {
+			t.Fatalf("the sections of the file:\n%s", file)
 		}
 		for line := range strings.Lines(file) {
 			line = strings.TrimSuffix(line, "\n")
