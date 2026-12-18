@@ -631,16 +631,46 @@ Not public yet, for friends and other early users, but set up as a public projec
   - [x] A security round before the tag (SR-2026-12-18, S-403 to S-430; S-430 in the backlog), then the full check
     and the status.
 
+- [ ] Release 0.51 (the owner, 2026-12-18, question 508): more names for a Kubernetes Service (plan 59, ADR-0091)
+  and attachments of documents (plan 60, ADR-0092). The design had a security review (2026-12-18); questions 509 to
+  512 are decided, and the ADRs are Accepted.
+  Also in 0.51 (the owner, 2026-12-19, question 514): services of a device (plan 61, ADR-0093). The design had a
+  security review (2026-12-19, R-01 to R-08 of plan 61 §15; their corrections are binding); questions 515 to 520
+  are decided. The code starts when the owner says that release 0.50 is done.
+  The order of the steps (the dependencies: one function "is this name free" for plans 59 and 61; plan 61 takes the
+  generic parts out of `internal/k8sproxy` before plan 59 changes its forwarder; plan 61 uses the patterns of plan
+  58):
+  - [ ] Plan 60 (a): the platform matrix. It is research without code, and its result can change plan 60 §5: do it
+    first.
+  - [ ] Plan 59 (a): the extra names of a Kubernetes Service, the gate `k8s/names`, the annotation.
+  - [ ] Plan 59 (b): the wildcards and the function "is this name free" (plan 59 §4), one function for all names.
+    It has a place for the service names, the device names of the service identities and `<device>.<login>` of the
+    devices and the peers (plan 61 §6). With it, question 520 behind a gate: a login and the name of a device, a node
+    or a peer exclude each other, also for the automatic login of an OIDC user.
+  - [ ] Plan 61 (a): the state of the services, the offers, the gate `device_services`, the service identities with
+    their follow rule (R-07), the names in the function of plan 59 (b), the operations of §4.1, the compiler
+    (`mg:device-service` not in `any`, R-01), the feature gates.
+  - [ ] Plan 61 (b): first the generic parts of `internal/k8sproxy` in their own package (Nebula in user space, the
+    forwarder); then the key statement, the entitlement, `RenewService`, the unit `magrathea-services` with its own
+    user and wrapping key (R-06), the local backend. Use 1 operates.
+  - [ ] Plan 59 (c): the Gateway API in the operator; the VM test `k8s-names`.
+  - [ ] Plan 59 (d): the PROXY protocol in the generic forwarder (for the Kubernetes proxy and the services).
+  - [ ] Plan 61 (c): the request of a device (the freshness, R-08; the rate in the state, R-04) and the offers to a
+    profile. Use 2.
+  - [ ] Plan 61 (d): the admin frontends, the network document, the VM test `device-services`, the documentation of
+    the servers.
+  - [ ] Plan 60 (b) to (d): the attachments: the state, the frontends, the VM test, the documentation.
+  - [ ] Plan 59 (e): the documentation with the recipe; the VM test `k8s-https`.
+  - [ ] Plan 61 (e): use 3, the devices of users: the offers to groups, `own`, the lifetime, the consent with
+    polkit (R-05), the pre-approval, the tray and the local web GUI.
+  - [ ] Plan 39: the lines of plan 61 §12 for A3, A5 and A6 (with plan 61 (c)).
+  - [ ] A security round before the tag, then the full check and the status.
+
 ## Designed, without a release (2026-12-04)
 The owner promoted IDEA-0034 to IDEA-0038 to designs (questions 317 to 328). Plan 44 went into release 0.37; plan 43
 and plan 47 into releases 0.35 and 0.40 (questions 344, 383, 424). Without a release:
 - Plan 45, ADR-0075: OpenTofu: a provider for the network document (plan 43) and a module for the hosts.
 
-- [ ] Release 0.51 (the owner, 2026-12-18, question 508): more names for a Kubernetes Service (plan 59, ADR-0091)
-  and attachments of documents (plan 60, ADR-0092). The design had a security review (2026-12-18); questions 509 to
-  512 are decided, and the ADRs are Accepted.
-  Also in 0.51 (the owner, 2026-12-19, question 514): services of a device (plan 61, ADR-0093). The design had a
-  security review (2026-12-19); questions 516 to 520 are decided.
 
 ## Phase 9 – Hardening
 - Keep the device signing keys in a TPM or the Secure Enclave. Keep the node CA keys in an HSM or a TPM.
