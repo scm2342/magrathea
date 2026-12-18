@@ -83,8 +83,9 @@ type Backend interface {
 	Names(ctx context.Context) admin.Names
 	OwnDocuments(ctx context.Context) ([]*apiv1.WaitingDocument, error)
 	OwnCredentials(ctx context.Context) ([]*apiv1.OwnCredential, error)
-	backendK8s // release 0.47, plan 56: the Kubernetes clusters
-	backendB   // plan 55 step d: the IdPs, the edge and the access requests, the nodes, the features
+	backendK8s       // release 0.47, plan 56: the Kubernetes clusters
+	backendWireGuard // release 0.50, plan 58: the WireGuard bridges
+	backendB         // plan 55 step d: the IdPs, the edge and the access requests, the nodes, the features
 }
 
 // Options configure the server.
@@ -234,6 +235,7 @@ func NewServer(b Backend, o Options) *mcp.Server {
 	addAreaA(s, t)
 	addAreaB(s, t)
 	addK8s(s, t)
+	addWireGuard(s, t)
 	addAreaC(s, t)
 	return s
 }

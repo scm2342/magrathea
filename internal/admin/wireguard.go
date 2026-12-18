@@ -4,10 +4,18 @@ package admin
 
 import (
 	"context"
+	"encoding/base64"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
 
 	"connectrpc.com/connect"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	"github.com/scm2342/magrathea/gen/magrathea/api/v1/apiv1connect"
+	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	"github.com/scm2342/magrathea/internal/ids"
+	"github.com/scm2342/magrathea/internal/wgconf"
 )
 
 // WireGuard returns the ranges, the gate, the bridges, the offers and the peers (a user without a read role: the own
@@ -35,4 +43,147 @@ func (c *Client) WireGuardPeerConfig(ctx context.Context, peerID string) (*apiv1
 		return err
 	})
 	return out, err
+}
+
+// WireGuardBridgeByName returns the bridge with the name from the view (nil: none).
+func WireGuardBridgeByName(v *apiv1.ListWireGuardResponse, name string) *apiv1.WireGuardBridgeInfo {
+	for _, b := range v.GetBridges() {
+		if b.GetName() == name {
+			return b
+		}
+	}
+	return nil
+}
+
+// WireGuardPeerByName returns the peer with the name that is not ended (else the newest ended one) from the view.
+func WireGuardPeerByName(v *apiv1.ListWireGuardResponse, name string) *apiv1.WireGuardPeerInfo {
+	var ended *apiv1.WireGuardPeerInfo
+	for _, p := range v.GetPeers() {
+		if p.GetName() != name {
+			continue
+		}
+		if p.GetState() != "ended" {
+			return p
+		}
+		if ended == nil || p.GetEndedMs() > ended.GetEndedMs() {
+			ended = p
+		}
+	}
+	return ended
+}
+
+// WireGuardPeerSpec is a new peer: its name, its bridge, its owner (the caller when both are empty) and the public key
+// of the client (empty: the frontend makes the key pair).
+type WireGuardPeerSpec struct {
+	Name, Bridge, User, Profile, PublicKey string
+}
+
+// AddWireGuardPeerOp makes the operation of a new peer. Without a public key it makes a key pair: private is the key
+// for the configuration file (only in this frontend; the state never has it).
+func (c *Client) AddWireGuardPeerOp(ctx context.Context, s WireGuardPeerSpec) (op *raftv1.AddWireGuardPeer,
+	private []byte, err error) {
+	v, err := c.WireGuard(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	b := WireGuardBridgeByName(v, s.Bridge)
+	if b == nil {
+		return nil, nil, fmt.Errorf("no WireGuard bridge %q", s.Bridge)
+	}
+	op = &raftv1.AddWireGuardPeer{Name: s.Name, BridgeId: b.GetId()}
+	switch {
+	case s.User != "" && s.Profile != "":
+		return nil, nil, errors.New("a peer has one owner: a user or a profile")
+	case s.Profile != "":
+		p, err := c.Profile(ctx, s.Profile)
+		if err != nil {
+			return nil, nil, err
+		}
+		if p == nil {
+			return nil, nil, fmt.Errorf("no profile %q", s.Profile)
+		}
+		op.OwnerProfileId = p.GetId()
+	case s.User != "":
+		if op.OwnerUserId, err = c.UserID(ctx, s.User); err != nil {
+			return nil, nil, err
+		}
+	default:
+		me, err := c.WhoAmI(ctx)
+		if err != nil {
+			return nil, nil, err
+		}
+		op.OwnerUserId = me.GetUserId()
+	}
+	if op.PublicKey, private, op.KeyByFrontend, err = peerKey(s.PublicKey); err != nil {
+		return nil, nil, err
+	}
+	if op.Id, err = c.NewID(ids.WireGuardPeer); err != nil {
+		return nil, nil, err
+	}
+	return op, private, nil
+}
+
+// RekeyWireGuardPeerOp makes the operation of a new key of a peer (publicKey empty: a key pair of the frontend).
+func RekeyWireGuardPeerOp(peerID, publicKey string) (*raftv1.RekeyWireGuardPeer, []byte, error) {
+	pub, private, byFrontend, err := peerKey(publicKey)
+	if err != nil {
+		return nil, nil, err
+	}
+	return &raftv1.RekeyWireGuardPeer{Id: peerID, PublicKey: pub, KeyByFrontend: byFrontend}, private, nil
+}
+
+// peerKey checks the public key of a client, or makes a key pair.
+func peerKey(public string) (pub string, private []byte, byFrontend bool, err error) {
+	if public == "" {
+		priv, p, err := wgconf.NewKey()
+		if err != nil {
+			return "", nil, false, err
+		}
+		return base64.StdEncoding.EncodeToString(p), priv, true, nil
+	}
+	raw, err := base64.StdEncoding.DecodeString(strings.TrimSpace(public))
+	if err != nil || len(raw) != 32 {
+		return "", nil, false, errors.New("the public key: 32 bytes in base64 (wg pubkey)")
+	}
+	return base64.StdEncoding.EncodeToString(raw), nil, false, nil
+}
+
+// WireGuardPeerFile returns the wg-quick file of a peer (private: the key that this frontend made, or nil).
+func (c *Client) WireGuardPeerFile(ctx context.Context, peerID string, private []byte) (string, error) {
+	r, err := c.WireGuardPeerConfig(ctx, peerID)
+	if err != nil {
+		return "", err
+	}
+	cfg, err := wgconf.FromResponse(r, private)
+	if err != nil {
+		return "", err
+	}
+	return cfg.File()
+}
+
+// WireGuardPeerState is the state of a peer for a frontend: the state, the end, the idle time, the last handshake and
+// the outdated configuration.
+func WireGuardPeerState(p *apiv1.WireGuardPeerInfo) string {
+	s := p.GetState()
+	day := func(ms int64) string { return time.UnixMilli(ms).Format("2006-01-02") }
+	switch s {
+	case "active":
+		s += ", until " + day(p.GetEndMs())
+		if at := p.GetIdleAtMs(); at > 0 && at < p.GetEndMs() {
+			s += ", idle from " + day(at)
+		}
+	case "idle":
+		s += " since " + day(p.GetIdleAtMs()) + " (renew it)"
+	case "ended":
+		s += " " + day(p.GetEndedMs())
+	case "pending":
+		s += " (waits for an approver)"
+	}
+	if p.GetSeenMs() > 0 {
+		s += ", last handshake " + day(p.GetSeenMs())
+	}
+	if p.GetOutdated() {
+		s += ", configuration outdated (the bridge has a new key: get the configuration again)"
+	}
+	return s
 }

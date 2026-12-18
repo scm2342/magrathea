@@ -27,6 +27,8 @@ An example configuration of an MCP client:
   `approvals_status` (the approval requirements of each risk class, and a lowering that waits), `get_revision`,
   `get_change_set` (a change set with its origin, its operations and its approvals), `list_proposers`,
   `list_k8s_clusters` (the Kubernetes clusters, their Services and the values of the Helm chart),
+  `list_wireguard` (the WireGuard ranges, the gate, the bridges, the offers and the peers; a user without a read role
+  sees only the own peers), `get_wireguard_config` (the WireGuard file of a peer, without the private key),
   `consent_export` (as JSON or CSV), `get_invitation` (the invitation link of the edge or the join descriptor of an
   IdP: no token), `get_idp_descriptor`, `list_own_documents` and `list_own_credentials`. `tail_logs` has the filter
   `component`; `consent_list_documents` shows the retired documents with `retired`; `consent_status` shows an older
@@ -59,6 +61,10 @@ An example configuration of an MCP client:
   - changes and configuration: `propose_change_rebase`, `propose_change_rollback`, `propose_config_manage`,
     `propose_config_unmanage`, `propose_proposer_revoke`, `propose_audit_retention`, `propose_webhook_remove`;
   - Kubernetes clusters: `propose_k8s_cluster_put`, `propose_k8s_cluster_remove`, `propose_k8s_service_remove`;
+  - WireGuard bridges: `propose_wireguard_range`, `propose_wireguard_gate`, `propose_wireguard_bridge_put`,
+    `propose_wireguard_bridge_remove`, `propose_wireguard_bridge_rekey`, `propose_wireguard_offer`,
+    `propose_wireguard_peer_add` (only with the public key of the client) and `propose_wireguard_peer` (renew, rekey
+    with the public key of the client, revoke, approve);
   - the debug mode (only off): `propose_debug_session_off`, `propose_debug_allowed_off`;
   - documents: `propose_document_put` (a debug grant never permits MCP sessions: a next version of a grant through
     MCP turns them off), `propose_document_require`,
@@ -93,7 +99,8 @@ key, and the changes with a secret. Do these changes yourself, in the CLI, the T
 - a debug session on and the debug mode on (`admin debug session on`, `admin debug allowed on`; MCP can turn them
   off);
 - the secrets: the value of a join token, a client secret of `admin idp put`, a new SCIM token, `admin webhook set`,
-  `admin proposer create`, `admin unmanaged add -make-key`, the key of `admin unmanaged renew -key`;
+  `admin proposer create`, `admin unmanaged add -make-key`, the key of `admin unmanaged renew -key`, a WireGuard key
+  pair of the frontend (`wireguard add` and `wireguard rekey` without `-public-key`);
 - `admin unmanaged issue` (it gives the certificate and the configuration to the device: a person does it) and
   `config withdraw` (only a proposer withdraws; you reject your own proposal);
 - the publication of a Kubernetes Service (`admin k8s service approve`): only the operator of the cluster proposes

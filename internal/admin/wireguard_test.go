@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/ids"
 )
@@ -70,5 +71,32 @@ func TestWireGuardViews(t *testing.T) {
 	}
 	if _, err := carol.WireGuardPeerConfig(ctx, phone.Id); connect.CodeOf(err) != connect.CodeNotFound {
 		t.Errorf("the configuration of the peer of another user: %v", err)
+	}
+}
+
+// TestWireGuardHelpers: the lookup by name (an active peer before an ended one with the same name), and the key of a
+// new peer: the public key of the client, or a key pair of the frontend.
+func TestWireGuardHelpers(t *testing.T) {
+	v := &apiv1.ListWireGuardResponse{Bridges: []*apiv1.WireGuardBridgeInfo{{Id: "wgb_1", Name: "home"}},
+		Peers: []*apiv1.WireGuardPeerInfo{{Id: "wgp_old", Name: "phone", State: "ended", EndedMs: 5},
+			{Id: "wgp_new", Name: "phone", State: "active"}, {Id: "wgp_x", Name: "tab", State: "ended", EndedMs: 1},
+			{Id: "wgp_y", Name: "tab", State: "ended", EndedMs: 9}}}
+	if WireGuardBridgeByName(v, "home").GetId() != "wgb_1" || WireGuardBridgeByName(v, "x") != nil {
+		t.Error("WireGuardBridgeByName")
+	}
+	if WireGuardPeerByName(v, "phone").GetId() != "wgp_new" || WireGuardPeerByName(v, "tab").GetId() != "wgp_y" {
+		t.Error("WireGuardPeerByName")
+	}
+	op, private, err := RekeyWireGuardPeerOp("wgp_new", "")
+	if err != nil || len(private) != 32 || !op.GetKeyByFrontend() {
+		t.Fatalf("a key pair of the frontend: %v", err)
+	}
+	pub := base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{3}, 32))
+	if op, private, err := RekeyWireGuardPeerOp("wgp_new", " "+pub+"\n"); err != nil || private != nil ||
+		op.GetKeyByFrontend() || op.GetPublicKey() != pub {
+		t.Errorf("the key of the client: %v %v", op, err)
+	}
+	if _, _, err := RekeyWireGuardPeerOp("wgp_new", "AAAA"); err == nil {
+		t.Error("a short key")
 	}
 }

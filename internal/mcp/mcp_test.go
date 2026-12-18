@@ -320,6 +320,10 @@ func TestReadTools(t *testing.T) {
 	want = append(want, areaCTools...) // plan 55 step d, area C
 	// Release 0.47 (plan 56): the Kubernetes clusters; no approval of a publication (the guard rail).
 	want = append(want, "list_k8s_clusters", "propose_k8s_cluster_put", "propose_k8s_cluster_remove", "propose_k8s_service_remove")
+	// Release 0.50 (plan 58): the WireGuard bridges; a peer only with the public key of the client.
+	want = append(want, "list_wireguard", "get_wireguard_config", "propose_wireguard_range", "propose_wireguard_gate",
+		"propose_wireguard_bridge_put", "propose_wireguard_bridge_remove", "propose_wireguard_bridge_rekey",
+		"propose_wireguard_offer", "propose_wireguard_peer_add", "propose_wireguard_peer")
 	slices.Sort(want)
 	if got := toolNames(t, cs); !slices.Equal(got, want) {
 		t.Fatalf("tools %v, want %v", got, want)
