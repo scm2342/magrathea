@@ -257,7 +257,7 @@ func (s *Server) proposerCreate(w http.ResponseWriter, r *http.Request) {
 		}
 		res.notice += " The token (a secret; it is shown only now) works when the change set is applied. Give it to " +
 			"the CI job as " + admin.EnvProposerTokenFile + " or " + admin.EnvProposerToken + "."
-		res.files = []resultFile{{"proposer-" + name + ".token", tok + "\n"}}
+		res.files = []resultFile{{Name: "proposer-" + name + ".token", Text: tok + "\n"}}
 		return res, nil
 	}
 	id := s.addReview(rv)
@@ -390,7 +390,8 @@ var managedTypes = map[string][]string{
 	"policy": {netdoc.TypePolicy}, "dns": {netdoc.TypeDNS}, "routes": {netdoc.TypeRoutes}, "exits": {netdoc.TypeExits},
 	"groups": {netdoc.TypeGroups, netdoc.TypeMemberships}, "profiles": {netdoc.TypeProfiles},
 	"settings": {netdoc.TypeSettings}, "kubernetes": {netdoc.TypeK8sClusters},
-	"advanced": {netdoc.TypeNodes, netdoc.TypeIdps, netdoc.TypeIdentityRules, netdoc.TypeOptions},
+	"wireguard": {netdoc.TypeWireGuard},
+	"advanced":  {netdoc.TypeNodes, netdoc.TypeIdps, netdoc.TypeIdentityRules, netdoc.TypeOptions},
 }
 
 // managedNote is the note of a page whose object types are managed ("": none, or the node is older).

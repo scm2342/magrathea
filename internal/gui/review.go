@@ -64,7 +64,10 @@ type result struct {
 }
 
 // resultFile is a file of a result, as text and as a download.
-type resultFile struct{ Name, Text string }
+type resultFile struct {
+	Name, Text string
+	QR         template.HTML // a configuration of a WireGuard peer (.conf): its QR code
+}
 
 func (s *Server) addReview(rv *review) string {
 	s.mu.Lock()
@@ -208,7 +211,7 @@ func (s *Server) renderReview(w http.ResponseWriter, r *http.Request, d *pageDat
 	p.Verb, p.Danger = verbOf(rv.title)
 	if done := s.doneOf(rv); done != nil {
 		dv := &doneView{Notice: done.notice, JoinText: done.joinText, Mode: done.mode, JoinNote: done.joinNote, Back: rv.back,
-			Files: done.files}
+			Files: slices.Clone(done.files)}
 		if dv.Back == "" {
 			dv.Back = "/device"
 		}
@@ -218,6 +221,15 @@ func (s *Server) renderReview(w http.ResponseWriter, r *http.Request, d *pageDat
 				d.Error = joinErr(d.Error, "QR code: "+err.Error())
 			}
 			dv.QR = svg
+		}
+		for i, f := range dv.Files {
+			if strings.HasSuffix(f.Name, ".conf") { // a WireGuard peer (plan 58): the app scans the code
+				svg, err := qrSVG(f.Text)
+				if err != nil {
+					d.Error = joinErr(d.Error, "QR code: "+err.Error())
+				}
+				dv.Files[i].QR = svg
+			}
 		}
 		p.Done = dv
 	}

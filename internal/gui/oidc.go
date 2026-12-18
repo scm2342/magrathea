@@ -539,7 +539,7 @@ func (s *Server) identityRulesTest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	res := result{notice: "The test of the identity rules for the IdP " + idp + " (nothing changed).",
-		files: []resultFile{{"rules-test.txt", out}}}
+		files: []resultFile{{Name: "rules-test.txt", Text: out}}}
 	id := s.addReview(&review{title: "The test of the identity rules", back: back, done: &res})
 	http.Redirect(w, r, "/review/"+id, http.StatusSeeOther)
 }

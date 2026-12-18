@@ -797,8 +797,8 @@ func (s *Server) unmanagedResult(ctx context.Context, device string) (result, er
 	return result{notice: fmt.Sprintf("The certificate of %s (%s) is valid until %s. Lighthouses: %s. The key stays on "+
 		"the device (nebula.yml expects /etc/nebula/host.key).", resp.GetName(), resp.GetIp4(),
 		time.UnixMilli(resp.GetNotAfterMs()).Local().Format(time.DateTime), strings.Join(lh, "; ")),
-		files: []resultFile{{"host.crt", string(resp.GetCertificate())}, {"ca.crt", string(resp.GetCaBundle())},
-			{"nebula.yml", string(cfg)}}}, nil
+		files: []resultFile{{Name: "host.crt", Text: string(resp.GetCertificate())}, {Name: "ca.crt", Text: string(resp.GetCaBundle())},
+			{Name: "nebula.yml", Text: string(cfg)}}}, nil
 }
 
 // lifecycleSet sets the lifecycle of new devices (release 0.17, plans/29; as device settings): the period of

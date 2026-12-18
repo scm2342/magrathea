@@ -223,8 +223,9 @@ func (s *Server) routes() http.Handler {
 	s.debugRoutes(mux)
 	s.monitorRoutes(mux) // plan 55 §6
 	s.topologyRoutes(mux)
-	s.idleRoutes(mux)     // release 0.28 (plan 35)
-	s.documentRoutes(mux) // release 0.35 (plan 47)
+	s.idleRoutes(mux)      // release 0.28 (plan 35)
+	s.documentRoutes(mux)  // release 0.35 (plan 47)
+	s.wireguardRoutes(mux) // release 0.50 (plan 58)
 	if !s.o.InApp {
 		s.desktopRoutes(mux) // release 0.29 (plan 37)
 	}
@@ -278,7 +279,8 @@ func (s *Server) base(r *http.Request, tab, title string) *pageData {
 	}
 	if d.LoggedIn {
 		d.Tabs = append(d.Tabs, tabLink{Name: "Account", Path: "/account", Group: "My device"},
-			tabLink{Name: "Documents", Path: "/documents", Group: "My device"}) // release 0.35 (plan 47)
+			tabLink{Name: "Documents", Path: "/documents", Group: "My device"}, // release 0.35 (plan 47)
+			tabLink{Name: "WireGuard", Path: "/wireguard", Group: "My device"}) // release 0.50 (plan 58)
 	}
 	if d.LoggedIn && canRead(who.GetRoles()) {
 		d.Tabs = append(d.Tabs, adminTabs...)

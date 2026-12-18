@@ -1,0 +1,108 @@
+{{define "main"}}
+{{template "flash" .}}
+{{with .Page}}
+{{if .Config}}{{with .Config}}
+<h1>The configuration of {{.Name}}</h1>
+<p>Scan the QR code with the WireGuard app, or download the file (<code>wg-quick up &lt;file&gt;</code>). The file has no private key: add the private key of the client in the line PrivateKey.</p>
+<div class="qrbox">{{.QR}}</div>
+<p><a class="button" href="{{base}}/wireguard/peers/{{.ID}}/download" download>Download {{.Name}}.conf</a></p>
+<details><summary>Text</summary><pre class="wrap">{{.File}}</pre></details>
+<p><a href="{{base}}/wireguard">Back</a></p>
+{{end}}{{else}}
+<h1>WireGuard</h1>
+<p>A phone or a computer with a standard WireGuard app reaches the network through a bridge. A peer has a lifetime: renew it before its end.</p>
+{{if .Offered}}<p>You can add peers on these bridges: {{range $i, $o := .Offered}}{{if $i}}, {{end}}{{$o}}{{end}}.</p>{{end}}
+{{if .Bridges}}
+<details class="create"><summary>Add a peer</summary>
+<form method="post" action="{{base}}/wireguard/peers" class="panel">
+  <label>Name (a DNS label, unique with the device names) <input name="name" required></label>
+  <label>Bridge <select name="bridge">{{range .Bridges}}<option>{{.}}</option>{{end}}</select></label>
+  <label>Public key of the client (wg pubkey; empty: this page makes the key pair and shows the private key once) <input name="public_key" autocomplete="off"></label>
+  {{if .Admin}}<details><summary>Owner (default: you)</summary>
+  <label>User <input name="user" list="users"></label>
+  <label>Or profile (a service) <input name="profile" list="profiles"></label>
+  </details>{{end}}
+  <button type="submit">Add …</button>
+</form>
+</details>
+{{end}}
+<h2>{{if .Admin}}The peers{{else}}Your peers{{end}}</h2>
+{{if .Peers}}
+<div class="tablewrap"><table class="list">
+<thead><tr><th scope="col">Name</th><th scope="col">Bridge</th><th scope="col">Address</th><th scope="col">Owner</th><th scope="col">State</th><th scope="col"><span class="sr">Actions</span></th></tr></thead>
+<tbody>
+{{range .Peers}}
+<tr><td>{{.Name}}</td><td>{{.Bridge}}</td><td>{{.Address}}</td><td>{{.Owner}}</td><td>{{.State}}</td>
+<td class="actions">{{if not .Ended}}<details><summary>Actions<span class="sr"> for {{.Name}}</span></summary><div class="panel">
+  {{if not .Pending}}<p><a class="button secondary" href="{{base}}/wireguard/peers/{{.ID}}/config">Configuration</a></p>
+  <form method="post" action="{{base}}/wireguard/peers/{{.ID}}/renew"><button type="submit">Renew …</button></form>
+  <form method="post" action="{{base}}/wireguard/peers/{{.ID}}/rekey" class="panel">
+    <label>New public key (empty: this page makes the key pair) <input name="public_key" autocomplete="off"></label>
+    <button type="submit" class="secondary">Rekey …</button>
+  </form>{{end}}
+  {{if and .Pending $.Page.Admin}}<form method="post" action="{{base}}/wireguard/peers/{{.ID}}/approve"><button type="submit">Approve …</button></form>{{end}}
+  <form method="post" action="{{base}}/wireguard/peers/{{.ID}}/revoke"><button type="submit" class="danger">Revoke …</button></form>
+</div></details>{{end}}</td></tr>
+{{end}}
+</tbody></table></div>
+{{else}}<p class="dim">No WireGuard peers.</p>{{end}}
+
+{{if .Admin}}
+<section class="panel" aria-labelledby="h-wg-admin"><h2 id="h-wg-admin">The bridges (admin)</h2>
+<form method="post" action="{{base}}/wireguard/ranges" class="inline">
+  <label>IPv4 range <input name="range4" value="{{index .Ranges 0}}" placeholder="10.99.0.0/16"></label>
+  <label>IPv6 range <input name="range6" value="{{index .Ranges 1}}" placeholder="fd99::/48"></label>
+  <button type="submit" class="secondary">Set the ranges …</button>
+</form>
+<p class="small dim">Outside the overlay and the routes. Both ranges or none; they change only while the gate is off and no bridge has a pool.</p>
+<form method="post" action="{{base}}/wireguard/gate" class="inline">
+  <label>Maximum lifetime of a peer in days (0: the gate is off) <input name="days" value="{{.GateDays}}" size="3" inputmode="numeric"></label>
+  <label>Peers for each user <input name="per_user" value="{{.PerUser}}" size="3" inputmode="numeric"></label>
+  <button type="submit" class="secondary">Set the gate …</button>
+</form>
+{{if .Rows}}
+<div class="tablewrap"><table class="list">
+<thead><tr><th scope="col">Bridge</th><th scope="col">Host</th><th scope="col">Endpoint</th><th scope="col">Pools</th><th scope="col">Peers</th><th scope="col">State</th><th scope="col"><span class="sr">Actions</span></th></tr></thead>
+<tbody>
+{{range .Rows}}
+<tr><td>{{.Name}}</td><td>{{.Host}}</td><td>{{.Endpoint}}</td><td>{{.Pools}}</td><td>{{.Peers}}</td><td>{{.State}}</td>
+<td class="actions"><details><summary>Actions<span class="sr"> for {{.Name}}</span></summary><div class="panel">
+  <form method="post" action="{{base}}/wireguard/bridges/{{.ID}}/rekey"><button type="submit" class="secondary">New keys …</button></form>
+  <form method="post" action="{{base}}/wireguard/bridges/{{.ID}}/remove"><button type="submit" class="danger">Remove the bridge (its peers stop) …</button></form>
+</div></details></td></tr>
+{{end}}
+</tbody></table></div>
+{{else}}<p class="dim">No bridges.</p>{{end}}
+<details class="create"><summary>Add or change a bridge</summary>
+<form method="post" action="{{base}}/wireguard/bridges" class="panel">
+  <label>Name (wireguard:&lt;name&gt; in the policy) <input name="name" required></label>
+  <label>Device (Linux) or server node; it does not change <input name="host" list="hosts" required></label>
+  <label>Endpoint for the clients (host:port) <input name="endpoint" required placeholder="vpn.example.org:51820"></label>
+  <label><input type="checkbox" name="dns_forward"> The DNS of the bridge forwards the names outside the zone</label>
+  <button type="submit">Add or change …</button>
+</form>
+</details>
+<h3>Offers</h3>
+{{if .Offers}}<ul>{{range .Offers}}<li>{{.TargetKind}} {{.TargetName}}: bridges {{range $i, $b := .Bridges}}{{if $i}}, {{end}}{{$b}}{{end}}, groups {{.Groups}}, approval {{.Approval}}
+<form method="post" action="{{base}}/wireguard/offers" class="inline"><input type="hidden" name="kind" value="{{.TargetKind}}"><input type="hidden" name="target" value="{{.TargetName}}"><input type="hidden" name="clear" value="on"><button type="submit" class="danger">Remove the offer …</button></form></li>{{end}}</ul>
+{{else}}<p class="dim">No offers: only an admin adds peers.</p>{{end}}
+<details class="create"><summary>Set an offer</summary>
+<form method="post" action="{{base}}/wireguard/offers" class="panel">
+  <label>For <select name="kind"><option>group</option><option>profile</option></select></label>
+  <label>Group or profile <input name="target" list="targets" required></label>
+  <label>Bridges (separated by commas) <input name="bridges" required></label>
+  <label>Groups of the peers <select name="groups"><option value="none">none: only wireguard:&lt;bridge&gt; in the policy</option><option value="inherit">inherit: also the groups of the owner (critical)</option></select></label>
+  <label>Approval <select name="approval"><option value="admin">admin: a new peer waits for an approver</option><option value="none">none: a new peer is active at once (critical)</option></select></label>
+  <button type="submit">Set …</button>
+</form>
+</details>
+</section>
+{{if .Hosts}}<datalist id="hosts">{{range .Hosts}}<option value="{{.}}">{{end}}</datalist>{{end}}
+{{if .Users}}<datalist id="users">{{range .Users}}<option value="{{.}}">{{end}}</datalist>{{end}}
+{{if .Profiles}}<datalist id="profiles">{{range .Profiles}}<option value="{{.}}">{{end}}</datalist>{{end}}
+{{if or .Profiles .Groups}}<datalist id="targets">{{range .Groups}}<option value="{{.}}">{{end}}{{range .Profiles}}<option value="{{.}}">{{end}}</datalist>{{end}}
+{{end}}
+<p class="dim">Each action shows the review first. The server checks each change again.</p>
+{{end}}
+{{end}}
+{{end}}

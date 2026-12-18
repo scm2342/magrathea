@@ -12,7 +12,7 @@
 <p><a class="button" href="{{base}}/review/{{$.Page.ID}}/join" download>Download the join file</a></p>
 <details><summary>Text</summary><pre class="wrap">{{.JoinText}}</pre></details>
 {{else}}<p>{{.Notice}}</p>
-{{range .Files}}<h2>{{.Name}}</h2><p><a class="button" href="{{base}}/review/{{$.Page.ID}}/file/{{.Name}}" download>Download {{.Name}}</a></p>
+{{range .Files}}<h2>{{.Name}}</h2>{{if .QR}}<div class="qrbox">{{.QR}}</div>{{end}}<p><a class="button" href="{{base}}/review/{{$.Page.ID}}/file/{{.Name}}" download>Download {{.Name}}</a></p>
 <details><summary>Text</summary><pre class="wrap">{{.Text}}</pre></details>{{end}}
 {{end}}
 <p><a href="{{base}}{{.Back}}">Back</a></p>

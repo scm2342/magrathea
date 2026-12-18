@@ -131,6 +131,10 @@ type Backend interface {
 	PutK8sClusterOp(ctx context.Context, s admin.K8sClusterSpec) (*raftv1.PutK8SCluster, error)
 	K8sClusterRemoveOp(ctx context.Context, name string) (*raftv1.Operation, error)
 	K8sServiceOp(ctx context.Context, cluster, service string, approve bool, request string) (*raftv1.Operation, error)
+	// The WireGuard bridges (release 0.50, plan 58): the view of the user, the file of a peer, a new peer.
+	WireGuard(ctx context.Context) (*apiv1.ListWireGuardResponse, error)
+	WireGuardPeerFile(ctx context.Context, peerID string, private []byte) (string, error)
+	AddWireGuardPeerOp(ctx context.Context, s admin.WireGuardPeerSpec) (*raftv1.AddWireGuardPeer, []byte, error)
 	Profiles(ctx context.Context) ([]*apiv1.Profile, error)
 	// NewJoinToken fills the ID, the hash, the proof key and the expiry of a token, keeps its value on this device,
 	// and returns the value; JoinDescriptorWait gives its join text after the submit, and the server node whose
