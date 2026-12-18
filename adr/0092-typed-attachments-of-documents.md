@@ -58,3 +58,4 @@ A root certificate is also a strong object: a device that trusts it accepts each
   state), but this decision says that the agent does not install it. The idea needs a new decision.
 - IDEA-0051 (names of a public domain in the overlay): no change; with a public CA, no root goes to the devices.
 - IDEA-0038 (consent and acknowledgement documents): no change; the idea is promoted (plan 47).
+- IDEA-0055 (X.509 client certificates for services): no change; a client CA is not a root that a device trusts.

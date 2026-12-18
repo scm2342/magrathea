@@ -70,3 +70,6 @@ that the host must not see.
 - IDEA-0053 (more sources of names, the identity of the client): easier; the list of extra names with sources is
   the base.
 - IDEA-0006 (Kubernetes network integration): no change.
+- IDEA-0054 (services of a device without Kubernetes): easier; it uses the name rules of this decision.
+- IDEA-0055 (X.509 client certificates for services): no change; it has only client certificates, and the server
+  certificates stay outside Magrathea.
