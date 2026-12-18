@@ -24,11 +24,11 @@ A root certificate is also a strong object: a device that trusts it accepts each
    strict reader; it does not depend on the Go version of a node.
 4. A document with a CA certificate is of the risk class high, and only owners approve it (question 506).
 5. The voters sign a statement of each version with an attachment, as ADR-0078. The agent checks the statement and
-   the certificate again. The frontends get an attachment only from the agent (question 509, open).
+   the certificate again. The frontends get an attachment only from the agent (question 509).
 6. The frontends show the parsed fields and a fixed text of Magrathea, and they save the file with a name that
    they make. No frontend opens or installs an attachment. The agent does not change a trust store.
 7. A frontend offers "save" only on a platform where a test showed that the platform enforces the limits of such
-   a root (question 510, open).
+   a root (question 510).
 
 ## Consequences
 

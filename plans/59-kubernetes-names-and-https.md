@@ -1,7 +1,7 @@
 # 59 – More names for a Kubernetes Service: annotations, the Gateway API, wildcards, HTTPS
 
-Status: draft (2026-12-18), for release 0.51 (question 508). Questions 499 to 502, 507 and 508 decided. After the
-security review of the design (2026-12-18, §12): questions 511 and 512 open. ADR-0091 (Proposed).
+Status: draft (2026-12-18), for release 0.51 (question 508). Questions 499 to 502, 507, 508, 511 and 512 decided
+(511 and 512 after the security review of the design, §12). ADR-0091 (Proposed).
 This plan adds to plan 56; it does not change a decision of ADR-0085.
 Related: plan 60 (the root certificate of a private CA goes to the devices), IDEA-0051, IDEA-0053.
 
@@ -409,8 +409,8 @@ findings of plan 60 are in its §11). The corrections are in the text above.
 Decided (the owner, 2026-12-18): 499 (the sources: the annotation and the Gateway API with a switch, in the
 operator), 500 (no more zones in this plan), 501 (HTTPS without code in Magrathea: cert-manager with a private CA),
 502 (wildcards and the PROXY protocol in this plan), 507 (a wildcard owns its subtree), 508 (release 0.51, with
-plan 60). Open after the review: 511 (the source namespace of a gateway Service), 512 (the name space below the
-cluster label, free labels, the wildcard right).
+plan 60). After the review (the owner, 2026-12-18): 511 (the source namespace of a gateway Service), 512 (the name
+space below the cluster label, free labels, the wildcard right). No open question.
 
 ## 13. Related
 

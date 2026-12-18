@@ -1,7 +1,7 @@
 # 60 – Attachments of documents: the root certificate of a private CA
 
-Status: draft (2026-12-18), for release 0.51 (question 508). Questions 503 to 506 and 508 decided. After the
-security review of the design (2026-12-18, §11): questions 509 and 510 open. ADR-0092 (Proposed).
+Status: draft (2026-12-18), for release 0.51 (question 508). Questions 503 to 506 and 508 to 510 decided (509 and
+510 after the security review of the design, §11). ADR-0092 (Proposed).
 This plan adds to plan 47; it does not change a decision of its ADRs.
 Related: plan 59 (HTTPS for the web sites of the overlay), IDEA-0052.
 
@@ -254,8 +254,9 @@ corrections are in the text above.
 
 Decided (the owner, 2026-12-18): 503 (the root certificate goes to the users as an attachment of a document; no
 installation by the agent), 504 (typed attachments), 505 (the limits of a CA certificate), 506 (only owners
-approve), 508 (release 0.51, with plan 59). Open after the review: 509 (the statement of the voters and the check of
-the agent), 510 (no "save" on a platform that does not enforce the limits).
+approve), 508 (release 0.51, with plan 59). After the review (the owner, 2026-12-18): 509 (the statement of the
+voters and the check of the agent), 510 (no "save" on a platform that does not enforce the limits). No open
+question.
 
 ## 12. Related
 

@@ -1921,27 +1921,31 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
 508. ~~The release of plans 59 and 60~~ (05): **Recommendation:** after release 0.50 (plan 58): plan 59 steps a to d and
      plan 60 in one release (0.51), because the recipe of plan 59 step e needs the attachments.
      **Decision (2026-12-18, the owner):** the recommendation.
-509. One server node can give a user another root certificate (60 §3.4, ADR-0092; the review of 2026-12-18, R-01):
+509. ~~One server node can give a user another root certificate~~ (60 §3.4, ADR-0092; the review of 2026-12-18, R-01):
      a frontend gets a document from one node and compares it only with the hash of the same node. A compromised
      node (A6) shows its own CA, with the fixed text of Magrathea. **Recommendation:** the voters sign a statement
      of each version with an attachment (as the credential key, ADR-0078); the agent checks the statement and runs
      the check of the certificate again; the frontends get an attachment only from the agent; no attachment in a
      required document, in the join flow or on the edge.
-510. Platforms that do not enforce the limits of a root that the user installed (60 §3.3, §5.1, ADR-0092; R-03):
+     **Decision (2026-12-18, the owner):** the recommendation.
+510. ~~Platforms that do not enforce the limits of a root that the user installed~~ (60 §3.3, §5.1, ADR-0092; R-03):
      RFC 5280 permits a client to ignore the name constraints of a trust anchor. By the code of Chrome (not
      tested), its trust store of Android does so; then the root is good for each web site there. **Recommendation:**
      a test of each supported platform as the first step of plan 60; a platform that fails gets no "save" and a
      text that says why; the admin uses the device management there. The alternative is option A of question 503
      for all platforms.
-511. The scope of a Service that a gateway controller makes (59 §3.2, §3.4, ADR-0091; R-02, R-05): Envoy Gateway
+     **Decision (2026-12-18, the owner):** the recommendation.
+511. ~~The scope of a Service that a gateway controller makes~~ (59 §3.2, §3.4, ADR-0091; R-02, R-05): Envoy Gateway
      makes the Service of each Gateway in its own namespace and copies the annotations of the Gateway to it. Then
      each author of a Gateway gets the names and the groups of that namespace. **Recommendation:** a namespace
      entry of the kind `controller`: a Service there has the scope of the namespace of its Gateway, found through
      the labels of the controller; the link of a Gateway to a publication comes only from the Service, never from
      `status.addresses`; a namespace entry of the kind `routes` gives names without the right to publish a Service.
-512. The name space below the cluster label (59 §3.6, §4, ADR-0091; R-07, R-08, R-09): the first rule ("the form
+     **Decision (2026-12-18, the owner):** the recommendation.
+512. ~~The name space below the cluster label~~ (59 §3.6, §4, ADR-0091; R-07, R-08, R-09): the first rule ("the form
      of a default name") had gaps and refused the own example `*.apps.prod`. **Recommendation:** the subtree
      `<namespace>.<cluster>` belongs to its namespace with each template; other names with more labels only below a
      free label that the cluster object lists (`free_labels`); the right for a wildcard is a separate literal list
      (`wildcards`), and a route never gives a wildcard; no extra name below a login, a device, a node or another
      cluster, also not with an approval.
+     **Decision (2026-12-18, the owner):** the recommendation.

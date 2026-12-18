@@ -21,12 +21,12 @@ that the host must not see.
 2. The Gateway API is a switch of the cluster object (`gateway_api`, default `off`) and a value of the chart. The
    control is the cluster object (ADR-0014).
 3. The source namespace decides the scope of a name: for a route, the namespace of the route; for a Service that a
-   gateway controller made in its own namespace, the namespace of its Gateway (question 511, open). The link of a
+   gateway controller made in its own namespace, the namespace of its Gateway (question 511). The link of a
    Gateway to a publication comes from the Service, never from an address in the status of the Gateway. An approval
    of a name is for the name and the source namespace.
 4. The subtree `<namespace>.<cluster>` belongs to its namespace with each name template. Other names with more
    labels below the cluster label are only below a free label that the cluster object lists. No extra name is below
-   a login, a device, a node or another cluster (question 512, open).
+   a login, a device, a node or another cluster (question 512).
 5. The zone gets wildcard names, for publications and for admin records. The right for a wildcard is separate and
    literal; a route never gives one. A wildcard owns its subtree: no name of another owner is at or below its
    parent, and no wildcard is directly below the zone, a cluster label, a login, a device or a node (question 507).
