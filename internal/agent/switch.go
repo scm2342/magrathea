@@ -19,6 +19,7 @@ import (
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 	"github.com/scm2342/magrathea/internal/generation"
 	"github.com/scm2342/magrathea/internal/settings"
+	"github.com/scm2342/magrathea/internal/wgbridge"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -29,8 +30,9 @@ type Switcher interface {
 	StartNebula(ctx context.Context) error
 }
 
-// disconnectedFile is the state of a disconnect by the user.
-const disconnectedFile = "disconnected"
+// disconnectedFile is the state of a disconnect by the user. The supervisor of the WireGuard bridges reads it too
+// (wgbridge.DisconnectedFile): no bridge runs while it exists.
+const disconnectedFile = wgbridge.DisconnectedFile
 
 type disconnectState struct {
 	SinceMs int64  `json:"since_ms"`

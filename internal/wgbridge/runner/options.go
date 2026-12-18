@@ -30,6 +30,7 @@ type Options struct {
 
 // SuperviseOptions are the directories of the bridges of a host.
 type SuperviseOptions struct {
+	DataDir   string // the folder of the agent: <dir> (its file disconnected)
 	ConfigDir string // the current generation: <dir>/current
 	KeysDir   string // <dir>/keys
 	StatusDir string // the runtime directory of the unit ("": no status files)

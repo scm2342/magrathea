@@ -320,9 +320,11 @@ d. The agent on the bridge: the second Nebula instance, WireGuard through netlin
    the reports of the handshakes; the same in the server process. Done so far (2026-12-18): the statement of the
    bridge keys and the certificate of the identity (the API), the bridges in the bundle of their host, the checks of
    a bridge configuration, the process of a bridge in its own namespace and the unit `magrathea-wgbridge` (only in the
-   firewall mode `managed`), the agent part (the keys, the statement, the certificate, the files in the generation).
-   Open: the DNS of the bridge (a view for each peer), the reports of the handshakes to the nodes, the switch
-   "disconnected" also for the bridges, the bridges on a server node.
+   firewall mode `managed`), the agent part (the keys, the statement, the certificate, the files in the generation),
+   the DNS of the bridge (a view for each peer), the capability `wireguard-bridge`, the reports of the handshakes to
+   the nodes and the idle limit of the peers, the switch "disconnected" also for the bridges (the supervisor of the
+   unit `magrathea-wgbridge` reads the file `disconnected` of the agent and runs no bridge while it exists; no new
+   right in polkit). Open: the bridges on a server node, the removal of the keys of a deleted bridge.
 e. The frontends and the configuration file with the QR code.
 f. The VM test `wireguard`, the documentation (with the guarantees of §8), the threat model.
 g. A security round before the release.

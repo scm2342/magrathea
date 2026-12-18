@@ -40,8 +40,9 @@ func Supervise(ctx context.Context, o SuperviseOptions) error {
 	lastReason := ""
 	for {
 		want := bridgeIDs(o.ConfigDir)
-		if ok, reason := wgbridge.ModeAllows(o.ModeFile, time.Now()); !ok {
-			// ADR-0090: no bridge outside the firewall mode managed; the bridges that run stop.
+		if ok, reason := wgbridge.RunAllows(o.DataDir, o.ModeFile, time.Now()); !ok {
+			// ADR-0090: no bridge outside the firewall mode managed; ADR-0066: none while the user disconnected the
+			// device. The bridges that run stop.
 			if reason != lastReason && len(want) > 0 {
 				o.Log.Warn("the WireGuard bridges do not run", "reason", reason)
 			}

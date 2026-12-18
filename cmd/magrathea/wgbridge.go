@@ -43,7 +43,7 @@ func wgbridgeSuperviseMain(fs *flag.FlagSet, x cmdIO) func() int {
 		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 		defer stop()
 		status, _, _ := strings.Cut(os.Getenv("RUNTIME_DIRECTORY"), ":")
-		err = runner.Supervise(ctx, runner.SuperviseOptions{ConfigDir: filepath.Join(*dir, "current"),
+		err = runner.Supervise(ctx, runner.SuperviseOptions{DataDir: *dir, ConfigDir: filepath.Join(*dir, "current"),
 			KeysDir: filepath.Join(*dir, "keys"), StatusDir: status, Exe: exe,
 			ModeFile: filepath.Join(*nebulaRun, gateway.StatusFile),
 			Log:      nebularun.NewLogger(x.stdout)})

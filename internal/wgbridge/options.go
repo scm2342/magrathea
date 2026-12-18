@@ -1,6 +1,10 @@
 package wgbridge
 
 import (
+	"errors"
+	"io/fs"
+	"os"
+	"path/filepath"
 	"time"
 
 	"github.com/scm2342/magrathea/internal/gateway"
@@ -22,6 +26,21 @@ const (
 	IDPrefix  = "wgb_"
 	SealedExt = ".enc"
 )
+
+// DisconnectedFile is the file of a disconnect by the user in the folder of the agent (ADR-0066; the agent writes it).
+const DisconnectedFile = "disconnected"
+
+// RunAllows reports whether the bridges of the host run, with the reason when not: not while the user disconnected
+// the device (ADR-0066: the switch stops all the overlay traffic of the host), and only in the firewall mode managed
+// (ModeAllows). dataDir is the folder of the agent.
+func RunAllows(dataDir, statusPath string, now time.Time) (bool, string) {
+	if _, err := os.Lstat(filepath.Join(dataDir, DisconnectedFile)); err == nil {
+		return false, "the device is disconnected"
+	} else if !errors.Is(err, fs.ErrNotExist) {
+		return false, "the switch of the device: " + err.Error() // fail closed
+	}
+	return ModeAllows(statusPath, now)
+}
 
 // ModeAllows reports whether the firewall mode of the host permits its bridges, with the reason when not: only the
 // mode managed (ADR-0090, plan 54). The mode is in the status file of magrathea nebula; without a current status,

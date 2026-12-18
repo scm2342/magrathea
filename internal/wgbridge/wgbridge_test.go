@@ -173,6 +173,27 @@ func TestModeAllows(t *testing.T) {
 	}
 }
 
+// TestRunAllows (ADR-0066, plan 58 §11 d): while the user disconnected the device, no bridge runs; else the mode
+// decides.
+func TestRunAllows(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, gateway.StatusFile)
+	now := time.Now()
+	b, _ := json.Marshal(gateway.Status{Mode: gateway.ModeManaged, Time: now})
+	if err := os.WriteFile(path, b, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if ok, reason := RunAllows(dir, path, now); !ok {
+		t.Fatalf("connected, mode managed: %s", reason)
+	}
+	if err := os.WriteFile(filepath.Join(dir, DisconnectedFile), []byte(`{"since_ms":1}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if ok, reason := RunAllows(dir, path, now); ok || !strings.Contains(reason, "disconnected") {
+		t.Errorf("disconnected: %v %q", ok, reason)
+	}
+}
+
 // TestViews (plan 58 §5): each live peer has its view under both addresses.
 func TestViews(t *testing.T) {
 	b, err := Parse(config())
