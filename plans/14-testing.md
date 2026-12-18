@@ -217,6 +217,10 @@ file is removed. `q` stops the TUI. Go tests: the models of `internal/tui` with 
   v0.32.0, v0.32.1 of the branch `release-0.32` is older than v0.33.0, v0.33.2 of the branch `release-0.33` is newer
   than v0.33.0, the last tag of `main`, and v0.35.1 of the branch `release-0.35` is newer than v0.35.0). A patch tag
   of a release branch is the last release when it is newer than the last tag of `main`.
+- `internal/store` (release 0.50, S-403 of SR-2026-12-18): `TestReleasedMigrationsFrozen` compares the schema after
+  the migrations of the last release with its frozen copy in `testdata/` (a released migration does not change), and
+  `TestUpgradeFromLastRelease` migrates that schema to the current one. The release rotates the copies with the
+  upgrade test (`release/README.md`).
 
 ## Resilience tests for one node (Phase 1 step 9h)
 
@@ -270,6 +274,16 @@ dnsmasq on its overlay address. Subtests: a locked setting (applied; the user ca
 setting (MTU) only in the advanced mode, "custom settings" in the device list through the posture report, reset;
 the DNS mode `full` for a group (the review warns without a policy rule; then the laptop resolves a name of
 dnsmasq, and the overlay zone still); a lock removes the value of the user.
+
+## The WireGuard bridge (release 0.50, plan 58)
+
+`nix/tests/wireguard.nix`: a server node, the laptop of the owner, the bridge host `gw`, the NAS as a destination and
+two clients with `wg-quick` (the peers phone and tablet). Subtests: the ranges, the gate, the bridge and the policy;
+a peer with the key pair of the CLI and a peer whose key stays on the client; the phone reaches only the port of the
+policy on the NAS; a peer does not reach another peer; the DNS of the bridge (the names that the peer reaches); the
+reports of the handshakes; new keys of the bridge (the configuration is outdated, then works again); a revocation;
+the server node as a bridge (the node routing on). The other cases of plan 58 §10 are unit tests (`policy`, `fsm`,
+`wgbridge`, `wgconf`, `zone`), listed there.
 
 ## Negative tests of ADR-0027 (Phase 1 step 9g)
 

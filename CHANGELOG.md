@@ -5,6 +5,53 @@ of the security reviews and their fixes are in [plan 30](plans/30-security-fixes
 [plan 05](plans/05-roadmap.md). There is no promise of compatibility before release 1.0. Each release migrates the
 state of the server nodes automatically; an older binary refuses a newer state.
 
+## 0.50.0
+
+The WireGuard bridge (plan 58, ADR-0089, ADR-0090, questions 493 to 498): a phone or a computer with a standard
+WireGuard app reaches the network through a bridge, as a *peer*, without an agent.
+
+- The admin sets the WireGuard ranges and the gate (`admin wireguard range`, `admin wireguard gate <days>d`: the
+  maximum lifetime of a peer after its last renewal, and the quota of a user). A bridge (`admin wireguard bridge
+  put`) runs on a Linux device with the agent (a service device, or a device of an owner or admin) or on a server
+  node with the node routing on. Each bridge has its own Nebula identity, its own network namespace and its own pool
+  of addresses; the units `magrathea-wgbridge` and `magrathea-server-wgbridge` run them, only in the firewall mode
+  `managed`.
+- An offer (`admin wireguard offer`) gives the users of a group the right to add own peers on a bridge, with or
+  without an approval; `-groups inherit` gives the peers the groups of their owner. The policy names the peers of a
+  bridge with `wireguard:<bridge>`; `any` never selects a peer. A peer reaches only the overlay and the DNS of its
+  bridge, never another peer, and no exit node.
+- `magrathea wireguard add|config|renew|rekey|revoke` and the page WireGuard of the web GUI, the TUI and MCP: the
+  configuration file `wg-quick` with a QR code. The private key stays on the client with `-public-key`.
+- A peer ends at its end; an idle peer stops (the bridge reports the handshakes). The devices that a peer reaches
+  need this release (the device feature `firewall-cidr`).
+- The DNS stub of the agent on Linux takes UDP queries only from the Nebula interface and loopback (S-291).
+- Windows: a second agent pipe only for SYSTEM and the administrators (S-399).
+- `internal/store`: tests that the migrations of the last release do not change, and an upgrade from its schema.
+
+Security (the round SR-2026-12-18, findings S-403 to S-430 of plan 30; all fixed in this release except S-430, the
+report of a bridge that does not run, which is in the backlog). All findings are in the code of the bridge, which no
+earlier release has:
+
+- The new table of the peers is in a new migration, not in a released one (S-403).
+- The endpoint of a bridge has no IPv6 zone, the configuration file no control character (S-404); the frontends refuse
+  a full tunnel and a DNS server outside the tunnel in the configuration of a peer from one node, and show the key of
+  each bridge for a comparison (S-410).
+- The certificate of a bridge identity only for an active host that is not idle or stale (S-405); a bridge stops when
+  its host no longer satisfies the rule for a bridge host (S-413); a rekey blocks the old certificates of the identity
+  (S-415).
+- A peer ends at its end (S-406); a user can not fill the pool of a bridge with add and revoke (S-407); a required
+  document past its deadline stops the peers of the user (S-411); the groups of a peer follow the present offers
+  (S-417).
+- A host keeps the keys of a bridge for 30 days after the bridge left its configuration (S-408); the blocklist of a
+  bridge identity is outside the agreement of two nodes and merged (S-409); an admin can revoke a peer on one node
+  without quorum (`wireguard revoke -local`, S-412); the undo of a removed bridge only while its pool is held (S-414);
+  a new firewall, DNS view or certificate does not restart the bridge (S-416).
+- The gate keeps the current quota without `-peers-per-user` (S-423); the capability `wireguard-bridge` only with `nft`
+  and the unit of the bridges (S-425); a rule with peers on both sides applies to its other sources (S-428); the DNS of
+  a bridge has at most 8 TCP connections for each source (S-429).
+- The documentation of the bridge: the offers, the units, the update, the security page and the texts of the
+  commands (S-418 to S-422, S-424, S-426, S-427).
+
 ## 0.49.0
 
 Windows as a device (plan 52, ADR-0082, ADR-0083, ADR-0088, questions 412 to 420 and 485): Windows 10 and 11 on amd64

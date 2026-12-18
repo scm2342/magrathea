@@ -2897,8 +2897,9 @@ a long-lived certificate of an unmanaged gateway and a later WireGuard range (A-
   (`syscmd`); `TestBridgeCapability`.
 - [x] S-426 (low, P-DOC): the usage of `wireguard revoke` says that the addresses are not used again (they are after
   30 days). Fix: the text. Done: 5c5cbcbf.
-- [ ] S-427 (low, P-DOC): `README.md`, `CHANGELOG.md` and plan 14 have nothing of 0.50; plan 58 §10 names cases that
-  the VM test does not have. Fix: the release status; plan 58 §10 names the unit tests of these cases.
+- [x] S-427 (low, P-DOC): `README.md`, `CHANGELOG.md` and plan 14 have nothing of 0.50; plan 58 §10 names cases that
+  the VM test does not have. Fix: the release status; plan 58 §10 names the unit tests of these cases. Done: the
+  status of 0.50 (README, CHANGELOG, plans 05 and 14); plan 58 §10.
 - [x] S-428 (low, P-A): a rule with peers on both sides gives the other hosts of the rule no access to the peers, with a
   wrong warning. Fix: the compiler handles the hosts of such a rule. Tests: policy. Done: `wireGuardRule`;
   `TestPeersBothSides`.

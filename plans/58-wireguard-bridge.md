@@ -304,11 +304,15 @@ The weaker guarantees go into the documentation, the review of each peer, and th
 ## 10. Tests
 
 - The spike `spike-wireguard` stays (not in `check`): it runs again after a Nebula upgrade.
-- A VM test `wireguard` (in `check`): the NixOS module with a bridge, a destination and a client with `wg-quick`; the
-  policy for each peer (permitted, refused); each path outside Nebula is dropped (the bridge host, its local network,
-  another peer); a rule that permits the bridge host does not permit a peer; an exit node can not send as a peer; DNS
-  (the view of the peer, refused names); a revocation; the end of a peer; the quota; the approval; a peer that sends
-  from another address; a host without the feature `firewall-cidr`.
+- A VM test `wireguard` (in `check`): the NixOS module with a bridge on a device and on a server node, a destination
+  and clients with `wg-quick`; the policy for each peer (permitted, refused); a peer does not reach another peer; DNS
+  (the view of the peer, refused names); the reports of the handshakes; new keys of the bridge; a revocation.
+- The other cases of the design are in unit tests (SR-2026-12-18, S-427): the drops outside Nebula (the bridge host,
+  its local network, another peer) and a peer that sends from another address in the rules of the namespace
+  (`wgbridge` `TestScript`); a rule that permits the bridge host does not permit a peer, an exit node, a host without
+  the feature `firewall-cidr` (`policy` `TestWireGuardSources`, `TestWireGuardDestinations`,
+  `TestWireGuardBridgeIdentity`); the end of a peer (`wgbridge` `TestLive`, `fsm` `TestPeerEnds`); the quota and the
+  approval (`fsm` `TestWireGuardPeers`, `TestPeerQuarantineLimit`).
 - Unit tests of the compiler (the rules of §3; no rule of the bridge identity without `local_cidr`; no group of the
   bridge for a peer) and of the FSM (the ranges and their overlaps, the pools, the keys, the quota, the quarantine, the
   approval, the risk classes, the ends of §6). A fuzz target of the `wg-quick` file.
@@ -347,7 +351,8 @@ e. Done (2026-12-18): the frontends and the configuration file with the QR code:
    (`doc/admin/wireguard.md`, `doc/user/wireguard.md`).
 f. Done (2026-12-18): the VM test `wireguard` (a bridge on a service device and on a server node, clients with
    `wg-quick` only), the documentation (with the guarantees of §8), the threat model (plan 39).
-g. A security round before the release.
+g. Done (2026-12-18): the security round SR-2026-12-18 (plan 30, S-403 to S-430; all fixed in 0.50 except S-430, in
+   the backlog), then the full check and the status of the release.
 
 ## 12. Open questions
 

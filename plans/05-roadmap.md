@@ -619,16 +619,17 @@ Not public yet, for friends and other early users, but set up as a public projec
   S-399 of the backlog (plan 30). The steps of plan 58 §11:
   - [x] (a) ADR-0089 Accepted, plan 39; the review of the design: ADR-0090 (it supersedes ADR-0089), questions 495
     to 498.
-  - [ ] (b) The state, the operations and the feature gates; the ranges, the pools, the bridge identities, the peers;
+  - [x] (b) The state, the operations and the feature gates; the ranges, the pools, the bridge identities, the peers;
     the exit nodes with the public ranges.
-  - [ ] (c) The compiler: the rules of the bridge identity and of the destinations, the routes, the device feature
+  - [x] (c) The compiler: the rules of the bridge identity and of the destinations, the routes, the device feature
     `firewall-cidr`, the DNS of the bridge.
-  - [ ] (d) The agent on the bridge: the second Nebula instance, WireGuard through netlink, the drops on `wg0`, the
+  - [x] (d) The agent on the bridge: the second Nebula instance, WireGuard through netlink, the drops on `wg0`, the
     peers, the reports of the handshakes.
-  - [ ] (e) The frontends and the configuration file with the QR code.
-  - [ ] (f) The VM test `wireguard`, the documentation, the threat model.
-  - [ ] S-291 (the stub resolver on the Nebula interface) and S-399 (a pipe of the agent for the administrators).
-  - [ ] A security round before the tag, then the full check and the status.
+  - [x] (e) The frontends and the configuration file with the QR code.
+  - [x] (f) The VM test `wireguard`, the documentation, the threat model.
+  - [x] S-291 (the stub resolver on the Nebula interface) and S-399 (a pipe of the agent for the administrators).
+  - [x] A security round before the tag (SR-2026-12-18, S-403 to S-430; S-430 in the backlog), then the full check
+    and the status.
 
 ## Designed, without a release (2026-12-04)
 The owner promoted IDEA-0034 to IDEA-0038 to designs (questions 317 to 328). Plan 44 went into release 0.37; plan 43
