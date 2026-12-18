@@ -805,6 +805,17 @@ func (c *changeSet) addWireGuardPeer(ctx context.Context, o *raftv1.AddWireGuard
 			if n >= quota {
 				return reject("peer %s: the quota of %d peers for each user is reached", o.GetName(), quota)
 			}
+			// S-407 (SR-2026-12-18): the host numbers of the ended peers of the user stay in the quarantine; a user
+			// holds at most the quota plus 3 of them on a bridge, so that one user can not fill its pool.
+			if err := c.tx.QueryRowContext(ctx, `SELECT count(*) FROM wireguard_peers WHERE owner_user_id = ?
+				AND bridge_id = ? AND state = 'ended' AND ended_ms + ? > ?`, o.GetOwnerUserId(), o.GetBridgeId(),
+				wireGuardQuarantine.Milliseconds(), c.now).Scan(&n); err != nil {
+				return err
+			}
+			if n >= quota+wireGuardQuarantineExtra {
+				return reject("peer %s: %d ended peers of the user on this bridge are in the quarantine of 30 days "+
+					"(at most the quota plus %d)", o.GetName(), n, wireGuardQuarantineExtra)
+			}
 		}
 	}
 	if err := c.peerNameFree(ctx, o.GetName()); err != nil {
@@ -1032,6 +1043,10 @@ func applyRecordWireGuardBridgeKeys(ctx context.Context, a *apply) error {
 		WHERE id = ?`, k.GetNebulaPubkey(), k.GetWireguardPubkey(), k.GetTimeMs(), now, k.GetBridgeId())
 	return err
 }
+
+// wireGuardQuarantineExtra is the number of ended peers in the quarantine that a user without a role holds on a
+// bridge above the quota (S-407).
+const wireGuardQuarantineExtra = 3
 
 // maxPeersPerBridge is the size of the pool of a bridge: the hosts 2 to 254.
 const maxPeersPerBridge = 253

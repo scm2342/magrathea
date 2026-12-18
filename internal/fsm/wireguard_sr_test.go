@@ -97,3 +97,26 @@ func TestPeerEnds(t *testing.T) {
 		seen[p.IP4.String()] = p.Name
 	}
 }
+
+// TestPeerQuarantineLimit (S-407): a user without a role can not fill the pool of a bridge with add and revoke; an
+// admin still adds a peer.
+func TestPeerQuarantineLimit(t *testing.T) {
+	s := newWGNet(t, "none")
+	n := s.adminNet
+	var o []any
+	for i := 0; i < 20; i++ {
+		p := s.add(s.eve, fmt.Sprintf("p%d", i))
+		o = append(o, p, &raftv1.RevokeWireGuardPeer{Id: p.Id})
+	}
+	if res := n.apply(n.changeSet(s.eve, ops(o...), nil)); !res.Rejected() {
+		t.Error("one change set with 20 pairs of add and revoke applied")
+	}
+	for i := 0; i < 6; i++ { // the quota 3 plus 3 in the quarantine
+		p := s.add(s.eve, fmt.Sprintf("q%d", i))
+		mustApply(t, n.apply(n.changeSet(s.eve, ops(p, &raftv1.RevokeWireGuardPeer{Id: p.Id}), nil)))
+	}
+	wantReject(t, n.apply(n.changeSet(s.eve, ops(s.add(s.eve, "q6")), nil)), "quarantine")
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(s.add(s.bob, "bobphone")), nil)))
+	n.now += 31 * s.day
+	mustApply(t, n.apply(n.changeSet(s.eve, ops(s.add(s.eve, "q7")), nil)))
+}
