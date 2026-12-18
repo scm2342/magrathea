@@ -23,6 +23,7 @@ import (
 	"github.com/scm2342/magrathea/internal/fsm"
 	"github.com/scm2342/magrathea/internal/pki"
 	"github.com/scm2342/magrathea/internal/policy"
+	"github.com/scm2342/magrathea/internal/sign"
 	"github.com/scm2342/magrathea/internal/statemodel"
 	"google.golang.org/protobuf/proto"
 )
@@ -61,19 +62,34 @@ func (a *agentService) RenewWireGuardBridge(ctx context.Context,
 		s.metrics.limited.WithLabelValues("renew").Inc()
 		return nil, tooMany(wait)
 	}
-	bridge := req.Msg.GetBridgeId()
-	var host sql.NullString
-	err := s.cfg.State.QueryRowContext(ctx, `SELECT device_id FROM wireguard_bridges WHERE id = ? AND deleted_ms IS NULL`,
-		bridge).Scan(&host)
-	if errors.Is(err, sql.ErrNoRows) || (err == nil && host.String != id) {
-		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("this device is not the host of the bridge"))
-	} else if err != nil {
-		return nil, err
-	}
 	if local, err := s.locallyRevoked(ctx); err != nil {
 		return nil, err
 	} else if local[id] {
 		return nil, errLocallyRevoked(id)
+	}
+	pem, err := s.bridgeCert(ctx, id, req.Msg.GetBridgeId())
+	if err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(&apiv1.RenewWireGuardBridgeResponse{Cert: pem}), nil
+}
+
+// hostOf checks that host (a device or this node) is the host of the bridge.
+func (s *Server) hostOf(ctx context.Context, host, bridge string) error {
+	var device, node sql.NullString
+	err := s.cfg.State.QueryRowContext(ctx, `SELECT device_id, node_id FROM wireguard_bridges WHERE id = ?
+		AND deleted_ms IS NULL`, bridge).Scan(&device, &node)
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && device.String+node.String != host) {
+		return connect.NewError(connect.CodePermissionDenied, errors.New("this host is not the host of the bridge"))
+	}
+	return err
+}
+
+// bridgeCert issues the certificate of the identity of a bridge of host (a device, or this node) from the entitlement
+// that the voters signed (ADR-0052). The certificate goes into the issue log of the host.
+func (s *Server) bridgeCert(ctx context.Context, host, bridge string) ([]byte, error) {
+	if err := s.hostOf(ctx, host, bridge); err != nil {
+		return nil, err
 	}
 	e, err := statemodel.Entitlement(ctx, s.cfg.State, bridge)
 	if err != nil {
@@ -117,15 +133,41 @@ func (a *agentService) RenewWireGuardBridge(ctx context.Context,
 	if err != nil {
 		return nil, err
 	}
-	d, err := loadDevice(ctx, s.cfg.State, id)
-	if err != nil {
-		return nil, err
+	device, epoch := "", uint64(0)
+	if host != s.cfg.NodeID {
+		d, err := loadDevice(ctx, s.cfg.State, host)
+		if err != nil {
+			return nil, err
+		}
+		device, epoch = host, d.keyEpoch
 	}
-	if err := s.recordIssued(ctx, id, d.keyEpoch, "operational", e.GetGroups(), proof.Line, c.Fingerprint,
+	if err := s.recordIssued(ctx, device, epoch, "operational", e.GetGroups(), proof.Line, c.Fingerprint,
 		c.NotBefore(), c.NotAfter(), now); err != nil {
 		return nil, err
 	}
-	return connect.NewResponse(&apiv1.RenewWireGuardBridgeResponse{Cert: pem}), nil
+	return pem, nil
+}
+
+// NodeBridgeCertificate issues the certificate of the identity of a bridge of this node (plan 58 §9, question 491).
+func (s *Server) NodeBridgeCertificate(ctx context.Context, bridge string) ([]byte, error) {
+	return s.bridgeCert(ctx, s.cfg.NodeID, bridge)
+}
+
+// NodeBridgeKeys records the keys of a bridge of this node: the node key signs the statement (purpose
+// wireguard-bridge), and the node submits it; the state machine accepts it only from the host node itself.
+func (s *Server) NodeBridgeKeys(ctx context.Context, bridge string, neb []byte, wg string) error {
+	n, err := s.network(ctx)
+	if err != nil {
+		return err
+	}
+	signed, err := sign.SignMessage(sign.PurposeWireGuardBridge, &signv1.WireGuardBridgeKeys{Version: 1,
+		NetworkId: n.id, BridgeId: bridge, DeviceId: s.cfg.NodeID, NebulaPubkey: neb, WireguardPubkey: wg,
+		TimeMs: s.cfg.Now().UnixMilli()}, s.cfg.NodeSigner)
+	if err != nil {
+		return err
+	}
+	return s.submitNode(ctx, raftv1.CommandType_COMMAND_TYPE_RECORD_WIREGUARD_BRIDGE_KEYS,
+		&raftv1.RecordWireGuardBridgeKeys{Keys: signed})
 }
 
 // ReportWireGuardContacts submits the last handshakes of the peers of a bridge of the calling device (plan 58 §6):
@@ -140,41 +182,57 @@ func (a *agentService) ReportWireGuardContacts(ctx context.Context,
 	if n := len(m.GetContacts()); n == 0 || n > 253 {
 		return nil, invalid("1 to 253 contacts")
 	}
-	var host sql.NullString
-	err := s.cfg.State.QueryRowContext(ctx, `SELECT device_id FROM wireguard_bridges WHERE id = ? AND deleted_ms IS NULL`,
-		m.GetBridgeId()).Scan(&host)
-	if errors.Is(err, sql.ErrNoRows) || err == nil && host.String != id {
-		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("this device is not the host of the bridge"))
-	} else if err != nil {
+	if err := s.hostOf(ctx, id, m.GetBridgeId()); err != nil {
 		return nil, err
 	}
-	now := s.cfg.Now()
-	if wait := s.limits.report.Allow(id+"/wireguard", now); wait > 0 {
+	if wait := s.limits.report.Allow(id+"/wireguard", s.cfg.Now()); wait > 0 {
 		s.metrics.limited.WithLabelValues("report").Inc()
 		return nil, tooMany(wait)
 	}
+	if err := s.peerContacts(ctx, id, m.GetBridgeId(), m.GetContacts()); err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(&apiv1.ReportWireGuardContactsResponse{}), nil
+}
+
+// NodeBridgeContacts reports the last handshakes of the peers of a bridge of this node (plan 58 §6).
+func (s *Server) NodeBridgeContacts(ctx context.Context, bridge string, cs []*apiv1.WireGuardContact) error {
+	if n := len(cs); n == 0 || n > 253 {
+		return invalid("1 to 253 contacts")
+	}
+	if err := s.hostOf(ctx, s.cfg.NodeID, bridge); err != nil {
+		return err
+	}
+	return s.peerContacts(ctx, s.cfg.NodeID, bridge, cs)
+}
+
+// peerContacts submits the contacts of the peers of a bridge of host: only peers of the bridge, no time in the future;
+// only a contact that is newer than the state by presenceFresh (the view of the connected devices on) or by a day
+// (off).
+func (s *Server) peerContacts(ctx context.Context, host, bridge string, cs []*apiv1.WireGuardContact) error {
+	now := s.cfg.Now()
 	n, err := s.network(ctx)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	on, err := fsm.PresenceOn(ctx, s.cfg.State, n.id)
 	if err != nil {
-		return nil, err
+		return err
 	}
 	const day = int64(24 * time.Hour / time.Millisecond)
-	out := &raftv1.ReportPeerContact{BridgeId: m.GetBridgeId()}
-	for _, c := range m.GetContacts() {
+	out := &raftv1.ReportPeerContact{BridgeId: bridge}
+	for _, c := range cs {
 		ms := c.GetHandshakeMs()
 		if ms <= 0 || ms > now.Add(time.Minute).UnixMilli() {
-			return nil, invalid("the time of a handshake")
+			return invalid("the time of a handshake")
 		}
 		var stored int64
 		err := s.cfg.State.QueryRowContext(ctx, `SELECT seen_ms FROM wireguard_peers WHERE id = ? AND bridge_id = ?`,
-			c.GetPeerId(), m.GetBridgeId()).Scan(&stored)
+			c.GetPeerId(), bridge).Scan(&stored)
 		if errors.Is(err, sql.ErrNoRows) {
-			return nil, invalid("not a peer of the bridge: " + c.GetPeerId())
+			return invalid("not a peer of the bridge: " + c.GetPeerId())
 		} else if err != nil {
-			return nil, err
+			return err
 		}
 		ms = min(ms, now.UnixMilli())
 		if (on && ms-stored >= presenceFresh.Milliseconds()) || (!on && ms/day > stored/day) {
@@ -183,11 +241,11 @@ func (a *agentService) ReportWireGuardContacts(ctx context.Context,
 	}
 	if len(out.GetContacts()) > 0 {
 		if err := s.submitNode(ctx, raftv1.CommandType_COMMAND_TYPE_REPORT_PEER_CONTACT, out); err != nil {
-			s.log.Info("WireGuard peer contacts refused", "device", id, "bridge", m.GetBridgeId(), "error", err)
-			return nil, err
+			s.log.Info("WireGuard peer contacts refused", "host", host, "bridge", bridge, "error", err)
+			return err
 		}
 	}
-	return connect.NewResponse(&apiv1.ReportWireGuardContactsResponse{}), nil
+	return nil
 }
 
 // bridgeConfigs returns the WireGuard bridges of each host (by host ID): the Nebula configuration of the identity and

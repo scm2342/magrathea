@@ -233,3 +233,63 @@ func TestWireGuardBridgeIdentity(t *testing.T) {
 		t.Errorf("seen_ms %d (%v), want %d", seen, err, hs)
 	}
 }
+
+// TestWireGuardNodeBridge (plan 58 §9, question 491): a server node hosts a bridge with the gate of the routing on
+// server nodes: it records the keys (signed with its node key), gets the certificate of the identity, and reports
+// the contacts of the peers. A device can not get the certificate of the bridge of the node.
+func TestWireGuardNodeBridge(t *testing.T) {
+	e := newEnv(t, time.Second)
+	ctx := context.Background()
+	if err := e.srv.ReportVersion(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	laptop := e.enroll(e.net.OwnerToken, "laptop")
+	var user string
+	if err := e.state.QueryRow(`SELECT owner_user_id FROM devices WHERE id = ?`, laptop.id).Scan(&user); err != nil {
+		t.Fatal(err)
+	}
+	bridge := &raftv1.PutWireGuardBridge{Id: mustID(ids.WireGuardBridge), Name: "home", NodeId: e.srv.cfg.NodeID,
+		Endpoint: "vpn.example.org:51820"}
+	peer := &raftv1.AddWireGuardPeer{Id: mustID(ids.WireGuardPeer), BridgeId: bridge.Id, Name: "phone",
+		OwnerUserId: user, PublicKey: base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{7}, 32))}
+	if res := e.changeSet(laptop, admin.Op(&raftv1.SetNodeRouting{Enabled: true}),
+		admin.Op(&raftv1.SetWireGuardRanges{Cidr4: "10.99.0.0/16", Cidr6: "fd99::/48"}),
+		admin.Op(&raftv1.SetWireGuardGate{MaxLifetimeMs: int64(30 * 24 * time.Hour / time.Millisecond), PeersPerUser: 3}),
+		admin.Op(bridge), admin.Op(peer)); res.Rejected() {
+		t.Fatal(res.Reason)
+	}
+	pub, _, err := pki.NewNebulaKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	wg := base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{9}, 32))
+	if err := e.srv.NodeBridgeKeys(ctx, bridge.Id, pub, wg); err != nil {
+		t.Fatal(err)
+	}
+	var got string
+	if err := e.state.QueryRow(`SELECT public_key FROM wireguard_bridges WHERE id = ?`, bridge.Id).Scan(&got); err != nil ||
+		got != wg {
+		t.Fatalf("the WireGuard key of the bridge: %q %v", got, err)
+	}
+	if _, err := laptop.client.RenewWireGuardBridge(ctx, connect.NewRequest(
+		&apiv1.RenewWireGuardBridgeRequest{BridgeId: bridge.Id})); err == nil {
+		t.Error("a device gets the certificate of the bridge of the node")
+	}
+	pem, err := e.srv.NodeBridgeCertificate(ctx, bridge.Id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c := parseCert(t, pem); c.Name() != bridge.Id || !bytes.Equal(c.PublicKey(), pub) {
+		t.Errorf("certificate: %s", c.Name())
+	}
+	hs := time.Now().Add(-time.Minute).UnixMilli()
+	if err := e.srv.NodeBridgeContacts(ctx, bridge.Id, []*apiv1.WireGuardContact{{PeerId: peer.Id,
+		HandshakeMs: hs}}); err != nil {
+		t.Fatal(err)
+	}
+	var seen int64
+	if err := e.state.QueryRow(`SELECT seen_ms FROM wireguard_peers WHERE id = ?`, peer.Id).Scan(&seen); err != nil ||
+		seen != hs {
+		t.Errorf("seen_ms %d (%v), want %d", seen, err, hs)
+	}
+}
