@@ -262,6 +262,11 @@ func (c *changeSet) runOperations(ctx context.Context, ops []*raftv1.Operation) 
 		return nil, nil, false, err
 	}
 	warnings = append(warnings, lost...)
+	bl, err := bridgeLoss(ctx, c.tx, c.net.id, before.model, after.model)
+	if err != nil {
+		return nil, nil, false, err
+	}
+	warnings = append(warnings, bl...)
 	for _, w := range after.out.Warnings {
 		if !slices.Contains(before.out.Warnings, w) {
 			warnings = append(warnings, "policy "+w)

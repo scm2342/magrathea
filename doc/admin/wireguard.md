@@ -35,7 +35,8 @@ changes it. The host of a bridge does not change.
 
 - The host is a Linux device with the agent (a service device of a profile, or a device of a user with an admin
   role), or a server node. Root on the host can read the traffic of all peers of the bridge: select the host as you
-  select a server node.
+  select a server node. The rule applies at all times: when the user of the host loses the admin role, or the device
+  or the server node is not active, the bridge stops, and the review of the change that causes it shows a warning.
 - The host runs the bridge only in the firewall mode `managed` ([Host integration](hooks.md)), and only when its agent
   reports the capability `wireguard-bridge` (Linux, not Android). `admin wireguard list` shows a host that can not
   run the bridge. A disconnected device (`magrathea disconnect`) stops its bridges.

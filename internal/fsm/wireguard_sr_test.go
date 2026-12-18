@@ -6,6 +6,7 @@ import (
 	"context"
 	"encoding/base64"
 	"fmt"
+	"strings"
 	"testing"
 	"time"
 
@@ -173,5 +174,45 @@ func TestPeerGroupsFollowOffers(t *testing.T) {
 	mustApply(t, n.apply(n.changeSet(n.owner, ops(offer("none")), nil)))
 	if g := groups(); len(g) != 0 {
 		t.Errorf("the groups of the peer after the offer none: %v", g)
+	}
+}
+
+// TestBridgeHostRule (S-413): the device of a user is the host of a bridge only while the user has an admin role.
+func TestBridgeHostRule(t *testing.T) {
+	s := newWGNet(t, "none")
+	n := s.adminNet
+	ann := n.addUser("ann", "admin")
+	office := &raftv1.PutWireGuardBridge{Id: newID(t, ids.WireGuardBridge, n.f.now), Name: "office",
+		DeviceId: ann.device, Endpoint: "office.example.org:51820"}
+	if st := n.approveAll(ops(office), ann); st != "applied" {
+		t.Fatalf("the bridge on the device of an admin: %s", st)
+	}
+	bridges := func() []string {
+		m, err := statemodel.Model(context.Background(), n.db, n.f.payload.GetNetworkId(), "home.internal",
+			statemodel.CanonicalAPIPort)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var out []string
+		for _, b := range m.Bridges {
+			out = append(out, b.Name)
+		}
+		return out
+	}
+	if b := bridges(); len(b) != 2 {
+		t.Fatalf("the bridges: %v", b)
+	}
+	rv, err := Preview(context.Background(), n.db, n.owner.user, ops(&raftv1.SetUserRoles{UserId: ann.user}), n.f.now.UnixMilli())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if w := strings.Join(rv.Warnings, "\n"); !strings.Contains(w, "WireGuard bridge office stops") {
+		t.Errorf("the review of the role change: %v", rv.Warnings)
+	}
+	if st := n.approveAll(ops(&raftv1.SetUserRoles{UserId: ann.user}), ann); st != "applied" {
+		t.Fatalf("the role of ann: %s", st)
+	}
+	if b := bridges(); len(b) != 1 || b[0] != "home" {
+		t.Errorf("the bridges after ann lost the admin role: %v", b)
 	}
 }

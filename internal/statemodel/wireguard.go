@@ -62,6 +62,11 @@ func WireGuardRanges(ctx context.Context, q Querier, networkID string) (netip.Pr
 	return r4, r6, err
 }
 
+// bridgeHostRule is the rule for the device d that is the host of a bridge, at each compilation (S-413): a service
+// device, or the device of a user with an acting role owner or admin (root on the host reads the traffic of the peers).
+const bridgeHostRule = `(d.owner_profile_id IS NOT NULL OR EXISTS (SELECT 1 FROM acting_roles r
+	WHERE r.user_id = d.owner_user_id AND r.role IN ('owner', 'admin')))`
+
 // BridgeCertName is the name of the certificate of a bridge identity: the ID of the bridge (not a DNS name, so that no
 // device or node has it).
 func BridgeCertName(bridgeID string) string { return bridgeID }
@@ -85,7 +90,8 @@ func WireGuard(ctx context.Context, q Querier, networkID string, model *policy.M
 	}
 	rows, err := q.QueryContext(ctx, `SELECT b.id, b.name, b.pool, b.host_number FROM wireguard_bridges b
 		LEFT JOIN devices d ON d.id = b.device_id LEFT JOIN nodes n ON n.id = b.node_id
-		WHERE b.network_id = ? AND b.deleted_ms IS NULL AND (d.state = 'active' OR (n.state = 'active' AND ?))
+		WHERE b.network_id = ? AND b.deleted_ms IS NULL AND ((d.state = 'active' AND `+bridgeHostRule+`)
+			OR (n.state = 'active' AND ?))
 		ORDER BY b.name`, networkID, nodeRouting)
 	if err != nil {
 		return err
@@ -306,7 +312,8 @@ func bridgeEntitlement(ctx context.Context, q Querier, bridgeID string) (*raftv1
 	}
 	var active bool
 	if device.Valid {
-		err = q.QueryRowContext(ctx, `SELECT state = 'active' FROM devices WHERE id = ?`, device.String).Scan(&active)
+		err = q.QueryRowContext(ctx, `SELECT state = 'active' AND `+bridgeHostRule+` FROM devices d WHERE id = ?`,
+			device.String).Scan(&active)
 	} else {
 		err = q.QueryRowContext(ctx, `SELECT n.state = 'active' AND w.node_routing FROM nodes n JOIN networks w
 			ON w.id = n.network_id WHERE n.id = ?`, node.String).Scan(&active)

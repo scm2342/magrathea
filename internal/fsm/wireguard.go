@@ -1110,3 +1110,24 @@ func applyReportPeerContact(ctx context.Context, a *apply) error {
 	}
 	return nil
 }
+
+// bridgeLoss warns about each bridge that the change takes out of the model while the bridge stays in the state:
+// its host does not satisfy the rule for a bridge host now (S-413), and its peers lose the overlay.
+func bridgeLoss(ctx context.Context, q querier, networkID string, before, after *policy.Model) ([]string, error) {
+	var out []string
+	for _, b := range before.Bridges {
+		if slices.ContainsFunc(after.Bridges, func(a policy.Bridge) bool { return a.Name == b.Name }) {
+			continue
+		}
+		var n int
+		if err := q.QueryRowContext(ctx, `SELECT COUNT(*) FROM wireguard_bridges WHERE network_id = ? AND name = ?
+			AND deleted_ms IS NULL`, networkID, b.Name).Scan(&n); err != nil {
+			return nil, err
+		}
+		if n > 0 {
+			out = append(out, "WireGuard bridge "+b.Name+" stops: its host is not an active service device, a device "+
+				"of an owner or an admin, or an active server node now; its peers lose the overlay")
+		}
+	}
+	return out, nil
+}

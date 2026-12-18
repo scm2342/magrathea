@@ -2840,10 +2840,11 @@ a long-lived certificate of an unmanaged gateway and a later WireGuard range (A-
   Fix: a local revocation of a peer (`RevokeDeviceLocal` with the ID of a peer); each node puts the keys of its locally
   revoked peers into the bridge configuration (outside the agreement hash, as the blocklist), the agent takes the
   union, and the bridge leaves these peers out. Tests: server, nebulacfg, wgbridge.
-- [ ] S-413 (medium, P-AUTHZ, A4): the rule for the host of a bridge (a service device, a device of a user with an
+- [x] S-413 (medium, P-AUTHZ, A4): the rule for the host of a bridge (a service device, a device of a user with an
   admin role, or a server node) is checked only at `bridge put`: a former admin keeps the bridge. Fix: the model
   leaves out a bridge whose host does not satisfy the rule now, with a warning in the review of the change that
-  causes it. Tests: statemodel, fsm.
+  causes it. Tests: statemodel, fsm. Done: the rule in the model query and in the entitlement of the bridge; the
+  warning `bridgeLoss` in the review; `TestBridgeHostRule`.
 - [ ] S-414 (medium, P-I, A5): the undo of a deleted bridge gives it its old pool and address without a check: two
   live bridges can share them. Fix: the undo takes the old pool and address only while they are held for the bridge,
   else it is refused; `validateBridges` refuses two bridges with one pool or one address. Tests: fsm, policy.
