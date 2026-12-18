@@ -13,7 +13,7 @@ from pptx.enum.text import MSO_ANCHOR, PP_ALIGN
 from pptx.oxml.ns import qn
 from pptx.util import Emu, Inches, Pt
 
-DATE = "2026-12-18"
+DATE = "2026-12-19"
 FONT = "Liberation Sans"
 MONO = "Liberation Mono"
 
@@ -1971,7 +1971,7 @@ add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
     '!High',
     'S-403 the table in a released migration; S-405 the bridge certificate of an idle host; S-406 a peer did not end; S-407 the pool filled by add and revoke',
     '!Next',
-    'Release 0.51: more names for a Kubernetes Service, typed attachments (plans 59, 60)',
+    'Release 0.51: more names for a Kubernetes Service, typed attachments, services of a device (plans 59, 60, 61)',
 ], size=13)
 
 # 15 Roadmap
@@ -2000,7 +2000,7 @@ for i, (n, name, desc) in enumerate(phases):
     box(s, x, yy, bw, bh, [f"Phase {n}" + (" ✓" if done else (" – next" if n == "9" else "")), name, desc],
         fill=fill, line=line, size=15)
 add_text(s, MARGIN, BODY_TOP + Inches(4.4), W - 2 * MARGIN, Inches(0.9), [
-    "Security (plan 30): 0.13, 0.14, 0.17.1, 0.18, 0.20, 0.23.1, 0.24, 0.25.1, 0.26, 0.30–0.38 ✓. 0.33 ✓ webhooks; 0.35 ✓ consent documents; 0.37 ✓ backups; 0.38 ✓ GitHub, approvals; 0.39 ✓ macOS; 0.40 ✓ config as a file, consent; 0.41 ✓ host integration; 0.42 ✓ apt and dnf repositories; 0.43 ✓ frontend parity; 0.44 ✓ macOS join and hooks; 0.45 ✓ the soft release; 0.46 ✓ ghcr.io, PQ backups; 0.47 ✓ Kubernetes, SR-2026-12-15; 0.48 ✓ OpenBSD and FreeBSD, SR-2026-12-15b; 0.49 ✓ Windows, SR-2026-12-17; 0.50 ✓ WireGuard bridge, SR-2026-12-18. Next: 0.51 (plans 59, 60).",
+    "Security (plan 30): 0.13, 0.14, 0.17.1, 0.18, 0.20, 0.23.1, 0.24, 0.25.1, 0.26, 0.30–0.38 ✓. 0.33 ✓ webhooks; 0.35 ✓ consent documents; 0.37 ✓ backups; 0.38 ✓ GitHub, approvals; 0.39 ✓ macOS; 0.40 ✓ config as a file, consent; 0.41 ✓ host integration; 0.42 ✓ apt and dnf repositories; 0.43 ✓ frontend parity; 0.44 ✓ macOS join and hooks; 0.45 ✓ the soft release; 0.46 ✓ ghcr.io, PQ backups; 0.47 ✓ Kubernetes, SR-2026-12-15; 0.48 ✓ OpenBSD and FreeBSD, SR-2026-12-15b; 0.49 ✓ Windows, SR-2026-12-17; 0.50 ✓ WireGuard bridge, SR-2026-12-18. Next: 0.51 (plans 59, 60, 61).",
     "Later: MDM investigation (ADR-0018). Delayed until purchase: notarized macOS .pkg, signed MSI + winget, Google Play, iOS (ADR-0011)."],
     size=13, color=GREY, bullets=False)
 
@@ -2099,6 +2099,7 @@ rows = [
     ["0090", "The WireGuard bridge with its own identity", "Accepted"],
     ["0091", "More names for a Kubernetes Service", "Accepted"],
     ["0092", "Typed attachments of documents", "Accepted"],
+    ["0093", "Services of a device with their own identity", "Accepted"],
 ]
 ncol = 3
 per = (len(rows) + ncol - 1) // ncol
@@ -2122,12 +2123,12 @@ add_text(s, MARGIN, BODY_TOP, Inches(5.9), Inches(5.3), [
 ], size=15)
 add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.3), [
     "!All other questions are decided",
-    "512 of 513 questions on main: the decisions are in the plans and in ADR-0001 to ADR-0092.",
+    "519 of 520 questions on main: the decisions are in the plans and in ADR-0001 to ADR-0093.",
     "Open: 478, the attacker A11 (a Kubernetes cluster) in the standard of the security round.",
     "!Ideas",
     "The ideas in ideas/ are for a later time (ADR-0031); they do not change a decision.",
     "!Next",
-    "Release 0.51: plans 59 and 60 (ADR-0091, ADR-0092).",
+    "Release 0.51: plans 59, 60 and 61 (ADR-0091, ADR-0092, ADR-0093).",
     "Then Phase 9, hardening (plan 05).",
 ], size=15)
 
@@ -2154,7 +2155,7 @@ add_text(s, MARGIN, BODY_TOP + Inches(1.1), Inches(5.9), Inches(4.3), [
 add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.4), [
     "!Next steps",
     "0.45 was the soft release; 0.48: OpenBSD and FreeBSD; 0.49: Windows; 0.50: the WireGuard bridge.",
-    "Next: release 0.51 (plans 59 and 60), then Phase 9, hardening (plan 05).",
+    "Next: release 0.51 (plans 59, 60 and 61), then Phase 9, hardening (plan 05).",
     "Exit tests of the phases on real networks and phones; records in plan 14.",
     "!Limits now",
     "Linux, Android, macOS and Windows (devices, not signed), OpenBSD, FreeBSD; no independent security audit",
