@@ -16,7 +16,8 @@ A **WireGuard bridge** connects standard WireGuard clients to the Nebula overlay
 WireGuard app or `wg-quick` (Linux, Windows, macOS, iOS, Android, OpenWrt). It needs no software of Magrathea.
 
 - **The bridge** is a managed Linux device (the agent) with a profile that permits it. It has a WireGuard interface
-  with a public UDP port, and an address pool (for example a `/24` of the overlay network). In the overlay, the
+  with a public UDP port, and an address pool **outside the overlay network** (Nebula drops a source address of an
+  unsafe network inside the own overlay network; spike `wireguard-bridge`). In the overlay, the
   bridge is the gateway of this pool (a route of plan 24): its certificate has the pool as an unsafe network, and the
   other devices get the route to the pool through the bridge. The bridge forwards without NAT, so the address of
   each peer stays visible.
@@ -32,11 +33,12 @@ WireGuard app or `wg-quick` (Linux, Windows, macOS, iOS, Android, OpenWrt). It n
   official apps and `wg-quick` import the file on each platform.
 - **The policy.** The policy compiler handles a peer as a device with its groups. Two controls apply, both on hosts
   that the client does not control (ADR-0014):
-  1. The bridge: WireGuard accepts a packet of a peer only from its own address (cryptokey routing). The firewall of
-     the bridge (nftables, as the firewall mode of plan 54) permits only the destinations that the policy gives to
-     the peer.
-  2. The destination: its Nebula firewall permits the packets from the bridge only from the addresses (`/32`) of the
-     peers that the policy permits, together with the groups of the bridge.
+  1. The bridge: WireGuard accepts a packet of a peer only from its own address (cryptokey routing). The Nebula
+     firewall of the bridge permits only the destinations that the policy gives to the peer: outbound rules with
+     `local_cidr` = the address of the peer (spike `wireguard-bridge`, W7).
+  2. The destination: its Nebula firewall permits the packets of a peer with a rule `cidr` = the address of the peer
+     (`/32`). Nebula checks the source address against the certificate of the sender before the rules, so only the
+     bridge can send from it. Not a rule with the groups of the bridge: it permits each peer of the bridge (W6).
 - **DNS.** The bridge answers the DNS queries of its peers from the overlay zone, filtered by the policy of each peer
   (as the stub resolver of a device).
 - **Lifetime and revocation.** A WireGuard key has no end. The bridge removes a peer at once on a revocation, which
@@ -66,16 +68,16 @@ WireGuard app or `wg-quick` (Linux, Windows, macOS, iOS, Android, OpenWrt). It n
   devices). A new peer: high with step-up, as an unmanaged device.
 - **A bridge on a server node** only behind the gate of ADR-0038, with the class critical. The recommendation is a
   separate device: a server node has the CA keys and the signer.
-- **Nebula.** Verify in a spike that the Nebula firewall of a destination can match the source address of a packet
-  from an unsafe network of the bridge (`cidr` in the inbound rule). If not, the destination can only trust the
-  groups of the bridge, and the bridge is the only control for each peer. A patch of Nebula that adds this needs a
-  new decision (ADR-0040 permits only patches that fix a bug).
+- **Nebula (spike `wireguard-bridge`, 2026-12-18, `plans/spikes/wireguard-bridge.md`).** The design operates with
+  Nebula 1.12 without a patch: the destination matches the address of a peer with `cidr`; the bridge controls each
+  peer with `local_cidr`; WireGuard drops a peer that sends from another address. Two rules for the design: the pool
+  is outside the overlay network, and the pools of two bridges do not overlap.
 - **Alternative:** one Nebula identity for each peer on the bridge (as the proxies of ADR-0085). Each peer then has a
   real certificate and the destinations need no `/32` rules, but the bridge runs one Nebula instance for each peer.
   This scales badly; possibly for a small number of peers.
 - **Implementation:** the kernel WireGuard of Linux, controlled through netlink with a pure Go library (ADR-0004).
   Only Linux as a bridge at first.
 - **Later:** an exit node through the bridge (`0.0.0.0/0` in `AllowedIPs`); more than one bridge for a peer.
-- **Open points:** the size of the address pool and its place in the overlay network; the name of the device kind;
-  how the confirmation of the owner reaches the bridge when no server node is reachable; the feature gate of the
-  agent on the bridge; IPv6 addresses of the peers.
+- **Open points:** the size of the address pools and their range outside the overlay network; the name of the device
+  kind; how the confirmation of the owner reaches the bridge when no server node is reachable; the feature gate of
+  the agent on the bridge; IPv6 addresses of the peers.
