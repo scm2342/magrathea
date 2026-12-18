@@ -1101,6 +1101,26 @@ func Op(m any) *raftv1.Operation {
 		return &raftv1.Operation{Op: &raftv1.Operation_DecideAccessRequest{DecideAccessRequest: v}}
 	case *raftv1.EnableDeviceFeature:
 		return &raftv1.Operation{Op: &raftv1.Operation_EnableDeviceFeature{EnableDeviceFeature: v}}
+	case *raftv1.SetWireGuardRanges:
+		return &raftv1.Operation{Op: &raftv1.Operation_SetWireGuardRanges{SetWireGuardRanges: v}}
+	case *raftv1.SetWireGuardGate:
+		return &raftv1.Operation{Op: &raftv1.Operation_SetWireGuardGate{SetWireGuardGate: v}}
+	case *raftv1.PutWireGuardBridge:
+		return &raftv1.Operation{Op: &raftv1.Operation_PutWireGuardBridge{PutWireGuardBridge: v}}
+	case *raftv1.DeleteWireGuardBridge:
+		return &raftv1.Operation{Op: &raftv1.Operation_DeleteWireGuardBridge{DeleteWireGuardBridge: v}}
+	case *raftv1.SetWireGuardOffer:
+		return &raftv1.Operation{Op: &raftv1.Operation_SetWireGuardOffer{SetWireGuardOffer: v}}
+	case *raftv1.AddWireGuardPeer:
+		return &raftv1.Operation{Op: &raftv1.Operation_AddWireGuardPeer{AddWireGuardPeer: v}}
+	case *raftv1.ApproveWireGuardPeer:
+		return &raftv1.Operation{Op: &raftv1.Operation_ApproveWireGuardPeer{ApproveWireGuardPeer: v}}
+	case *raftv1.RenewWireGuardPeer:
+		return &raftv1.Operation{Op: &raftv1.Operation_RenewWireGuardPeer{RenewWireGuardPeer: v}}
+	case *raftv1.RekeyWireGuardPeer:
+		return &raftv1.Operation{Op: &raftv1.Operation_RekeyWireGuardPeer{RekeyWireGuardPeer: v}}
+	case *raftv1.RevokeWireGuardPeer:
+		return &raftv1.Operation{Op: &raftv1.Operation_RevokeWireGuardPeer{RevokeWireGuardPeer: v}}
 	}
 	panic(fmt.Sprintf("admin: no operation for %T", m))
 }

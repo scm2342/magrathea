@@ -65,6 +65,9 @@ func (c *changeSet) removeUser(ctx context.Context, o *raftv1.RemoveUser) error 
 			return err
 		}
 	}
+	if err := c.endWireGuardPeers(ctx, `owner_user_id = ?`, id); err != nil { // plan 58 §6
+		return err
+	}
 	if err := c.exec(ctx, `UPDATE tokens SET revoked_ms = ? WHERE user_id = ? AND revoked_ms IS NULL`, c.now, id); err != nil {
 		return err
 	}

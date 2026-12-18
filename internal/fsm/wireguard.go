@@ -1,8 +1,10 @@
 package fsm
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
+	"encoding/base64"
 	"errors"
 	"fmt"
 	"math"
@@ -466,6 +468,10 @@ func (c *changeSet) deleteWireGuardBridge(ctx context.Context, o *raftv1.DeleteW
 	if err := c.dropBridgeFromOffers(ctx, o.GetId()); err != nil {
 		return err
 	}
+	// The peers of the bridge end (plan 58 §6); the undo of the deletion does not bring them back.
+	if err := c.endWireGuardPeers(ctx, `bridge_id = ?`, o.GetId()); err != nil {
+		return err
+	}
 	return c.exec(ctx, `UPDATE wireguard_bridges SET deleted_ms = ?, pool_reuse_after_ms = ? WHERE id = ?`, c.now,
 		max(certEnd, c.now+wireGuardPoolHold.Milliseconds()), o.GetId())
 }
@@ -590,4 +596,317 @@ func wireGuardOfferBefore(ctx context.Context, q Querier, kind, id string) (*raf
 	}
 	o.BridgeIds = splitLines(bridges)
 	return o, err
+}
+
+// wireGuardQuarantine is the time in which the addresses of an ended peer are not given again (plan 58 §6): the
+// destinations can have rules for the old peer until they get a new configuration.
+const wireGuardQuarantine = 30 * 24 * time.Hour
+
+// wireGuardPendingLife is the time in which a pending peer waits for an approver (as a pending device, plan 03).
+const wireGuardPendingLife = 30 * 24 * time.Hour
+
+// checkPeerKey checks a WireGuard public key (plan 58 §2): 32 bytes in standard base64, not zero, and not a key that a
+// peer (also an ended one) or a bridge of the network had.
+func (c *changeSet) checkPeerKey(ctx context.Context, key string) error {
+	b, err := base64.StdEncoding.DecodeString(key)
+	if err != nil || len(b) != 32 || base64.StdEncoding.EncodeToString(b) != key {
+		return reject("WireGuard public key %q: 32 bytes in base64 (wg pubkey)", key)
+	}
+	if bytes.Equal(b, make([]byte, 32)) {
+		return reject("WireGuard public key: all zero")
+	}
+	for _, q := range []string{`SELECT 1 FROM wireguard_peers WHERE network_id = ? AND public_key = ?`,
+		`SELECT 1 FROM wireguard_bridges WHERE network_id = ? AND public_key = ?`} {
+		if used, err := c.exists(ctx, q, c.net.id, key); err != nil {
+			return err
+		} else if used {
+			return reject("the WireGuard public key is in use or was used before: make a new key")
+		}
+	}
+	return nil
+}
+
+// wireGuardOfferFor returns the rights of the offers of the groups of a user for a bridge (plan 58 §2): ok when an
+// offer has the bridge. The rights are a union, as the groups of a user: inherit when one offer gives it, no approval
+// when one offer does not need it.
+func (c *changeSet) wireGuardOfferFor(ctx context.Context, userID, bridgeID string) (groups, approval string,
+	ok bool, err error) {
+	rows, err := c.tx.QueryContext(ctx, `SELECT o.bridge_ids, o.groups, o.approval FROM wireguard_offers o
+		JOIN user_groups ug ON ug.group_id = o.target_id JOIN groups g ON g.id = o.target_id AND g.deleted_ms IS NULL
+		WHERE o.network_id = ? AND o.target_kind = 'group' AND ug.user_id = ?`, c.net.id, userID)
+	if err != nil {
+		return "", "", false, err
+	}
+	defer rows.Close()
+	groups, approval = "none", "admin"
+	for rows.Next() {
+		var bridges, g, a string
+		if err := rows.Scan(&bridges, &g, &a); err != nil {
+			return "", "", false, err
+		}
+		if !slices.Contains(splitLines(bridges), bridgeID) {
+			continue
+		}
+		ok = true
+		if g == "inherit" {
+			groups = "inherit"
+		}
+		if a == "none" {
+			approval = "none"
+		}
+	}
+	return groups, approval, ok, rows.Err()
+}
+
+// profileOfferGroups is the groups setting of the offer of a profile for a bridge; "none" without one.
+func (c *changeSet) profileOfferGroups(ctx context.Context, profileID, bridgeID string) (string, error) {
+	var bridges, groups string
+	err := c.tx.QueryRowContext(ctx, `SELECT bridge_ids, groups FROM wireguard_offers WHERE network_id = ?
+		AND target_kind = 'profile' AND target_id = ?`, c.net.id, profileID).Scan(&bridges, &groups)
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && !slices.Contains(splitLines(bridges), bridgeID)) {
+		return "none", nil
+	}
+	return groups, err
+}
+
+// freePeerHost returns the host number of a new peer in the pools of a bridge: never used first (the lowest), else
+// the one that ended the longest time ago, after the quarantine.
+func (c *changeSet) freePeerHost(ctx context.Context, bridgeID string) (int, error) {
+	rows, err := c.tx.QueryContext(ctx, `SELECT host, max(CASE WHEN state <> 'ended' AND end_ms > ?1 THEN ?2
+			ELSE coalesce(ended_ms, end_ms) END)
+		FROM wireguard_peers WHERE bridge_id = ?3 GROUP BY host`, c.now, int64(math.MaxInt64), bridgeID)
+	if err != nil {
+		return 0, err
+	}
+	defer rows.Close()
+	last := map[int]int64{} // the host and the end of its last peer
+	for rows.Next() {
+		var h int
+		var end int64
+		if err := rows.Scan(&h, &end); err != nil {
+			return 0, err
+		}
+		last[h] = end
+	}
+	if err := rows.Err(); err != nil {
+		return 0, err
+	}
+	best, bestEnd := 0, int64(math.MaxInt64)
+	for h := 2; h <= 254; h++ {
+		end, used := last[h]
+		if !used {
+			return h, nil
+		}
+		if end+wireGuardQuarantine.Milliseconds() <= c.now && end < bestEnd {
+			best, bestEnd = h, end
+		}
+	}
+	if best == 0 {
+		return 0, reject("the pool of the bridge is full (253 peers, with the quarantine of 30 days)")
+	}
+	return best, nil
+}
+
+// addWireGuardPeer adds a peer (risk class high). A user adds peers for themselves on a bridge of an offer, up to the
+// quota; with the approval admin of the offer the peer is pending. An admin adds peers for each user or profile on
+// each bridge; they are active at once.
+func (c *changeSet) addWireGuardPeer(ctx context.Context, o *raftv1.AddWireGuardPeer) error {
+	switch {
+	case !ids.Valid(ids.WireGuardPeer, o.GetId()):
+		return reject("peer ID %q invalid", o.GetId())
+	case !validName(o.GetName()):
+		return reject("peer name %q: a DNS label", o.GetName())
+	case (o.GetOwnerUserId() == "") == (o.GetOwnerProfileId() == ""):
+		return reject("peer %s: exactly one owner (a user or a profile)", o.GetName())
+	}
+	var lifetime, quota int64
+	if err := c.tx.QueryRowContext(ctx, `SELECT wireguard_max_lifetime_ms, wireguard_peers_per_user FROM networks
+		WHERE id = ?`, c.net.id).Scan(&lifetime, &quota); err != nil {
+		return err
+	}
+	if lifetime == 0 {
+		return reject("WireGuard peers are off in this network (magrathea admin wireguard gate)")
+	}
+	if ok, err := c.exists(ctx, `SELECT 1 FROM wireguard_bridges WHERE id = ? AND network_id = ? AND deleted_ms IS NULL`,
+		o.GetBridgeId(), c.net.id); err != nil {
+		return err
+	} else if !ok {
+		return reject("peer %s: no bridge %q", o.GetName(), o.GetBridgeId())
+	}
+	admin := c.require(rolesAdmin, "AddWireGuardPeer for another owner") == nil
+	groups, approval := "none", "none"
+	switch {
+	case o.GetOwnerProfileId() != "":
+		if err := c.require(rolesAdmin, "AddWireGuardPeer for a profile"); err != nil {
+			return err
+		}
+		if err := c.mustExist(ctx, "profile", o.GetOwnerProfileId(),
+			`SELECT 1 FROM profiles WHERE id = ? AND deleted_ms IS NULL`); err != nil {
+			return err
+		}
+		g, err := c.profileOfferGroups(ctx, o.GetOwnerProfileId(), o.GetBridgeId())
+		if err != nil {
+			return err
+		}
+		groups = g
+	default:
+		if o.GetOwnerUserId() != c.author && !admin {
+			return reject("peer %s: a user adds peers only for themselves", o.GetName())
+		}
+		if ok, err := c.exists(ctx, `SELECT 1 FROM users WHERE id = ? AND network_id = ? AND state <> 'disabled'`,
+			o.GetOwnerUserId(), c.net.id); err != nil {
+			return err
+		} else if !ok {
+			return reject("peer %s: no user %q (or disabled)", o.GetName(), o.GetOwnerUserId())
+		}
+		g, a, offered, err := c.wireGuardOfferFor(ctx, o.GetOwnerUserId(), o.GetBridgeId())
+		if err != nil {
+			return err
+		}
+		if !offered && !admin {
+			return reject("peer %s: no WireGuard offer of your groups has this bridge", o.GetName())
+		}
+		if offered {
+			groups = g
+		}
+		if !admin {
+			approval = a
+			var n int64
+			if err := c.tx.QueryRowContext(ctx, `SELECT count(*) FROM wireguard_peers WHERE owner_user_id = ?
+				AND state <> 'ended' AND end_ms > ?`, o.GetOwnerUserId(), c.now).Scan(&n); err != nil {
+				return err
+			}
+			if n >= quota {
+				return reject("peer %s: the quota of %d peers for each user is reached", o.GetName(), quota)
+			}
+		}
+	}
+	if err := c.peerNameFree(ctx, o.GetName()); err != nil {
+		return err
+	}
+	if err := c.checkPeerKey(ctx, o.GetPublicKey()); err != nil {
+		return err
+	}
+	host, err := c.freePeerHost(ctx, o.GetBridgeId())
+	if err != nil {
+		return err
+	}
+	state, end := "active", c.now+lifetime
+	if approval == "admin" {
+		state, end = "pending", c.now+wireGuardPendingLife.Milliseconds()
+	}
+	var user, profile any
+	if o.GetOwnerUserId() != "" {
+		user = o.GetOwnerUserId()
+	} else {
+		profile = o.GetOwnerProfileId()
+	}
+	return c.exec(ctx, `INSERT INTO wireguard_peers (id, network_id, bridge_id, name, owner_user_id, owner_profile_id,
+		groups, by_offer, public_key, key_by_frontend, host, state, created_ms, confirmed_ms, end_ms)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, o.GetId(), c.net.id, o.GetBridgeId(), o.GetName(), user,
+		profile, groups, !admin, o.GetPublicKey(), o.GetKeyByFrontend(), host, state, c.now, c.now, end)
+}
+
+// peerNameFree: the name of a peer is a device name of the zone (plan 58 §2).
+func (c *changeSet) peerNameFree(ctx context.Context, name string) error {
+	return c.deviceNameFree(ctx, name, "")
+}
+
+// peerOf returns the state of a peer that is not ended; the author must be its owner or an admin (or an approver
+// for the approval, when approver is true).
+func (c *changeSet) peerOf(ctx context.Context, id, what string, approver bool) (state string, err error) {
+	var owner sql.NullString
+	var end int64
+	err = c.tx.QueryRowContext(ctx, `SELECT owner_user_id, state, end_ms FROM wireguard_peers WHERE id = ?
+		AND network_id = ?`, id, c.net.id).Scan(&owner, &state, &end)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", reject("no peer %q", id)
+	} else if err != nil {
+		return "", err
+	}
+	if !approver && (!owner.Valid || owner.String != c.author) {
+		if err := c.require(rolesAdmin, what+" of a peer of another owner"); err != nil {
+			return "", reject("%s: only the owner of the peer or an admin", what)
+		}
+	}
+	if state == "ended" || end <= c.now {
+		return "", reject("peer %s is ended", id)
+	}
+	return state, nil
+}
+
+// approveWireGuardPeer makes a pending peer active (an approver; question 498).
+func (c *changeSet) approveWireGuardPeer(ctx context.Context, o *raftv1.ApproveWireGuardPeer) error {
+	if err := c.require(rolesApprover, "ApproveWireGuardPeer"); err != nil {
+		return reject("ApproveWireGuardPeer: only an approver or an admin")
+	}
+	state, err := c.peerOf(ctx, o.GetId(), "ApproveWireGuardPeer", true)
+	if err != nil {
+		return err
+	}
+	if state != "pending" {
+		return reject("peer %s is %s, not pending", o.GetId(), state)
+	}
+	lifetime, err := c.wireGuardLifetime(ctx)
+	if err != nil {
+		return err
+	}
+	return c.exec(ctx, `UPDATE wireguard_peers SET state = 'active', confirmed_ms = ?, end_ms = ? WHERE id = ?`, c.now,
+		c.now+lifetime, o.GetId())
+}
+
+// wireGuardLifetime is the maximum lifetime of the gate; an error when the gate is off.
+func (c *changeSet) wireGuardLifetime(ctx context.Context) (int64, error) {
+	var ms int64
+	if err := c.tx.QueryRowContext(ctx, `SELECT wireguard_max_lifetime_ms FROM networks WHERE id = ?`,
+		c.net.id).Scan(&ms); err != nil {
+		return 0, err
+	}
+	if ms == 0 {
+		return 0, reject("WireGuard peers are off in this network (magrathea admin wireguard gate)")
+	}
+	return ms, nil
+}
+
+// renewWireGuardPeer extends an active peer (the confirmation of the owner; ADR-0059).
+func (c *changeSet) renewWireGuardPeer(ctx context.Context, o *raftv1.RenewWireGuardPeer) error {
+	state, err := c.peerOf(ctx, o.GetId(), "RenewWireGuardPeer", false)
+	if err != nil {
+		return err
+	}
+	if state != "active" {
+		return reject("peer %s is %s: an approver approves it first", o.GetId(), state)
+	}
+	lifetime, err := c.wireGuardLifetime(ctx)
+	if err != nil {
+		return err
+	}
+	return c.exec(ctx, `UPDATE wireguard_peers SET confirmed_ms = ?, end_ms = ? WHERE id = ?`, c.now, c.now+lifetime,
+		o.GetId())
+}
+
+// rekeyWireGuardPeer gives a peer a new key (risk class high).
+func (c *changeSet) rekeyWireGuardPeer(ctx context.Context, o *raftv1.RekeyWireGuardPeer) error {
+	if _, err := c.peerOf(ctx, o.GetId(), "RekeyWireGuardPeer", false); err != nil {
+		return err
+	}
+	if err := c.checkPeerKey(ctx, o.GetPublicKey()); err != nil {
+		return err
+	}
+	return c.exec(ctx, `UPDATE wireguard_peers SET public_key = ?, key_by_frontend = ? WHERE id = ?`, o.GetPublicKey(),
+		o.GetKeyByFrontend(), o.GetId())
+}
+
+// endWireGuardPeers ends the peers that are not ended and match the condition.
+func (c *changeSet) endWireGuardPeers(ctx context.Context, cond string, args ...any) error {
+	return c.exec(ctx, `UPDATE wireguard_peers SET state = 'ended', ended_ms = ? WHERE state <> 'ended' AND `+cond,
+		append([]any{c.now}, args...)...)
+}
+
+// revokeWireGuardPeer ends a peer (risk class low): the bridge removes it with the next configuration.
+func (c *changeSet) revokeWireGuardPeer(ctx context.Context, o *raftv1.RevokeWireGuardPeer) error {
+	if _, err := c.peerOf(ctx, o.GetId(), "RevokeWireGuardPeer", false); err != nil {
+		return err
+	}
+	return c.endWireGuardPeers(ctx, `id = ?`, o.GetId())
 }

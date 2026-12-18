@@ -400,6 +400,11 @@ func (c *changeSet) operationsRisk(ops []*raftv1.Operation) Risk {
 			} else if f.GetGroups() == "inherit" || f.GetApproval() == "none" {
 				r = RiskCritical // the access of the owners, or no approver (questions 494 and 498)
 			}
+		case *raftv1.Operation_AddWireGuardPeer, *raftv1.Operation_ApproveWireGuardPeer,
+			*raftv1.Operation_RenewWireGuardPeer, *raftv1.Operation_RekeyWireGuardPeer:
+			r = RiskHigh // a device without an agent and with a long-lived key; a step-up (plan 58 §6)
+		case *raftv1.Operation_RevokeWireGuardPeer:
+			r = RiskLow
 		case *raftv1.Operation_SetWireGuardRanges:
 			r = RiskCritical // the source addresses of the peers in the rules of each host (plan 58 §2)
 		case *raftv1.Operation_SetWireGuardGate:

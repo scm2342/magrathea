@@ -87,6 +87,16 @@ func (c *changeSet) operation(ctx context.Context, op *raftv1.Operation) error {
 		return c.deleteWireGuardBridge(ctx, o.DeleteWireGuardBridge)
 	case *raftv1.Operation_SetWireGuardOffer:
 		return c.setWireGuardOffer(ctx, o.SetWireGuardOffer)
+	case *raftv1.Operation_AddWireGuardPeer:
+		return c.addWireGuardPeer(ctx, o.AddWireGuardPeer)
+	case *raftv1.Operation_ApproveWireGuardPeer:
+		return c.approveWireGuardPeer(ctx, o.ApproveWireGuardPeer)
+	case *raftv1.Operation_RenewWireGuardPeer:
+		return c.renewWireGuardPeer(ctx, o.RenewWireGuardPeer)
+	case *raftv1.Operation_RekeyWireGuardPeer:
+		return c.rekeyWireGuardPeer(ctx, o.RekeyWireGuardPeer)
+	case *raftv1.Operation_RevokeWireGuardPeer:
+		return c.revokeWireGuardPeer(ctx, o.RevokeWireGuardPeer)
 	case *raftv1.Operation_AddUnmanagedDevice:
 		return c.addUnmanagedDevice(ctx, o.AddUnmanagedDevice)
 	case *raftv1.Operation_AuthorizeUnmanagedCertificate:
@@ -1123,6 +1133,14 @@ func deviceNameFree(ctx context.Context, a *apply, networkID, name, deviceID str
 	err = a.tx.QueryRowContext(ctx, qNameOfNode, networkID, name).Scan(&one)
 	if err == nil {
 		return reject("device name %q is in use by a server node", name)
+	} else if !errors.Is(err, sql.ErrNoRows) {
+		return err
+	}
+	// Plan 58 §2: a WireGuard peer has a device name of the zone.
+	err = a.tx.QueryRowContext(ctx, `SELECT 1 FROM wireguard_peers WHERE network_id = ? AND name = ?
+		AND state <> 'ended'`, networkID, name).Scan(&one)
+	if err == nil {
+		return reject("device name %q is in use by a WireGuard peer", name)
 	} else if !errors.Is(err, sql.ErrNoRows) {
 		return err
 	}

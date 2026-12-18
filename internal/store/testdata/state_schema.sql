@@ -1259,3 +1259,34 @@ CREATE TABLE wireguard_offers (
 			PRIMARY KEY (network_id, target_kind, target_id)
 		) STRICT;
 
+-- table wireguard_peers
+CREATE TABLE wireguard_peers (
+			id               TEXT PRIMARY KEY,
+			network_id       TEXT NOT NULL REFERENCES networks (id),
+			bridge_id        TEXT NOT NULL REFERENCES wireguard_bridges (id),
+			name             TEXT NOT NULL,
+			owner_user_id    TEXT REFERENCES users (id),
+			owner_profile_id TEXT REFERENCES profiles (id),
+			groups           TEXT NOT NULL CHECK (groups IN ('none', 'inherit')),
+			by_offer         INTEGER NOT NULL CHECK (by_offer IN (0, 1)), -- a user added it: it needs the offer
+			public_key       TEXT NOT NULL,
+			key_by_frontend  INTEGER NOT NULL CHECK (key_by_frontend IN (0, 1)),
+			host             INTEGER NOT NULL CHECK (host BETWEEN 2 AND 254),
+			state            TEXT NOT NULL CHECK (state IN ('pending', 'active', 'ended')),
+			created_ms       INTEGER NOT NULL,
+			confirmed_ms     INTEGER NOT NULL,
+			end_ms           INTEGER NOT NULL,
+			ended_ms         INTEGER,
+			CHECK ((owner_user_id IS NULL) <> (owner_profile_id IS NULL)),
+			CHECK ((state = 'ended') = (ended_ms IS NOT NULL))
+		) STRICT;
+
+-- index wireguard_peers_bridge
+CREATE INDEX wireguard_peers_bridge ON wireguard_peers (bridge_id, host);
+
+-- index wireguard_peers_key
+CREATE UNIQUE INDEX wireguard_peers_key ON wireguard_peers (network_id, public_key);
+
+-- index wireguard_peers_owner
+CREATE INDEX wireguard_peers_owner ON wireguard_peers (owner_user_id);
+

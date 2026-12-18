@@ -29,6 +29,7 @@ func TestGuardRails(t *testing.T) {
 		admin.Op(&raftv1.ApproveCARotation{}), admin.Op(&raftv1.RequestNodeKeys{}), admin.Op(&raftv1.ApproveNodeKeys{}),
 		admin.Op(&raftv1.CreateToken{Id: "tok_1", ReplacesDeviceId: "dev_1"}),
 		admin.Op(&raftv1.SetWebhook{Url: "https://hook.example"}), admin.Op(&raftv1.CreateProposer{}),
+		admin.Op(&raftv1.AddWireGuardPeer{KeyByFrontend: true}), admin.Op(&raftv1.RekeyWireGuardPeer{KeyByFrontend: true}),
 		admin.Op(&raftv1.SetScimToken{IdpId: "idp_1", TokenHash: []byte{1}}),
 		admin.Op(&raftv1.SetDebugSession{DeviceId: "dev_1", UntilMs: 1}), admin.Op(&raftv1.SetDebugAllowed{Allowed: true}),
 		admin.Op(&raftv1.SetBackupTarget{}), admin.Op(&raftv1.RemoveBackupTarget{}), admin.Op(&raftv1.CancelBackupTarget{}),
@@ -44,6 +45,7 @@ func TestGuardRails(t *testing.T) {
 	permitted := []*raftv1.Operation{
 		admin.Op(&raftv1.CreateUser{Id: "usr_2", Login: "eve"}), admin.Op(&raftv1.RenameDevice{DeviceId: "dev_1"}),
 		admin.Op(&raftv1.CreateToken{Id: "tok_1", Kind: "user"}), admin.Op(&raftv1.SetWebhook{Remove: true}),
+		admin.Op(&raftv1.AddWireGuardPeer{PublicKey: "k"}), admin.Op(&raftv1.RekeyWireGuardPeer{PublicKey: "k"}),
 		admin.Op(&raftv1.SetScimToken{IdpId: "idp_1", Remove: true}), admin.Op(&raftv1.SetDebugSession{DeviceId: "dev_1"}),
 		admin.Op(&raftv1.SetDebugAllowed{}), admin.Op(&raftv1.DecideAccessRequest{RequestId: "req_1", Approve: true,
 			NewUser: &raftv1.CreateUser{Login: "eve"}}),
@@ -103,9 +105,10 @@ var mcpProposable = []string{
 	"put_document", "set_document_required", "retire_document", "enforce_document", "set_oidc_local_credentials",
 	"remove_local_credentials", "revoke_proposer", "set_managed_scopes", "set_group_description",
 	"put_k8s_cluster", "remove_k8s_cluster", "unpublish_service", // release 0.47 (plan 56 §4): as an IdP, a proposal that a person approves
+	// release 0.50 (plan 58 §9): as the gate of unmanaged devices; a peer only with the public key of the client
 	"set_wire_guard_ranges", "set_wire_guard_gate", "put_wire_guard_bridge", "delete_wire_guard_bridge",
-	"set_wire_guard_offer",
-	// release 0.50 (plan 58 §9): as the gate of unmanaged devices
+	"set_wire_guard_offer", "add_wire_guard_peer", "rekey_wire_guard_peer", "approve_wire_guard_peer",
+	"renew_wire_guard_peer", "revoke_wire_guard_peer",
 }
 
 // TestS287EachOperationClassified (SR-2026-12-13): each operation type of the state machine is either refused by the

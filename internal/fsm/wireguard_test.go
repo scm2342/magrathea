@@ -1,8 +1,10 @@
 package fsm
 
 import (
+	"bytes"
 	"context"
 	"database/sql"
+	"encoding/base64"
 	"slices"
 	"strings"
 	"testing"
@@ -296,5 +298,137 @@ func TestWireGuardOffers(t *testing.T) {
 	mustApply(t, n.apply(n.changeSet(n.owner, ops(&raftv1.DeleteGroup{GroupId: g.Id}), nil)))
 	if err := n.db.QueryRow(`SELECT count(*) FROM wireguard_offers`).Scan(&count); err != nil || count != 0 {
 		t.Errorf("offers after the deletion of the group: %d %v", count, err)
+	}
+}
+
+// wgKey is a WireGuard public key for the tests: 32 bytes of b in base64.
+func wgKey(b byte) string { return base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{b}, 32)) }
+
+// TestWireGuardPeers (plan 58 §2, §6, questions 489 and 498): a user adds peers for themselves on a bridge of an offer
+// up to the quota; with the approval admin a peer waits for an approver. The keys are checked and never used twice;
+// a name of a peer is a device name; the addresses of an ended peer stay in quarantine. The owner renews, rekeys and
+// revokes the own peers; an admin also for others.
+func TestWireGuardPeers(t *testing.T) {
+	n := newAdminNet(t)
+	n.enableAll()
+	ctx := context.Background()
+	day := int64(24 * time.Hour / time.Millisecond)
+	bob, carol := n.addUser("bob"), n.addUser("carol")
+	approver := n.addUser("ann", "approver")
+	home := &raftv1.PutWireGuardBridge{Id: newID(t, ids.WireGuardBridge, n.f.now), Name: "home",
+		DeviceId: n.owner.device, Endpoint: "vpn.example.org:51820"}
+	g := n.group("family")
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(
+		&raftv1.SetWireGuardRanges{Cidr4: "10.99.0.0/16", Cidr6: "fd99::/48"},
+		&raftv1.SetWireGuardGate{MaxLifetimeMs: 30 * day, PeersPerUser: 2},
+		home, g, &raftv1.SetGroupMembers{GroupId: g.Id, UserIds: []string{bob.user}},
+		&raftv1.SetWireGuardOffer{TargetKind: "group", TargetId: g.Id, BridgeIds: []string{home.Id}, Groups: "none",
+			Approval: "admin"}), nil)))
+	add := func(name, owner, key string) *raftv1.AddWireGuardPeer {
+		return &raftv1.AddWireGuardPeer{Id: newID(t, ids.WireGuardPeer, n.f.now), BridgeId: home.Id, Name: name,
+			OwnerUserId: owner, PublicKey: key}
+	}
+	peer := func(id string) (state string, host, end int64) {
+		t.Helper()
+		if err := n.db.QueryRow(`SELECT state, host, end_ms FROM wireguard_peers WHERE id = ?`, id).Scan(&state, &host,
+			&end); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	iphone := add("iphone", bob.user, wgKey(1))
+	rv, err := Preview(ctx, n.db, bob.user, ops(iphone), n.f.now.UnixMilli())
+	if err != nil || rv == nil || rv.Risk != RiskHigh {
+		t.Fatalf("peer: review %v, %v", rv, err)
+	}
+	mustApply(t, n.apply(n.changeSet(bob, ops(iphone), nil)))
+	if s, h, _ := peer(iphone.Id); s != "pending" || h != 2 {
+		t.Errorf("a new peer with the approval admin: %s, host %d", s, h)
+	}
+	if u := n.lastUndo(); len(u) != 1 || u[0].GetRevokeWireGuardPeer().GetId() != iphone.Id {
+		t.Errorf("undo of a new peer: %v", u)
+	}
+	for _, c := range []struct {
+		by   party
+		op   *raftv1.AddWireGuardPeer
+		want string
+	}{
+		{bob, add("x1", carol.user, wgKey(9)), "only for themselves"},
+		{carol, add("x2", carol.user, wgKey(9)), "no WireGuard offer"},
+		{bob, add("x3", bob.user, "AAAA"), "public key"},
+		{bob, add("x4", bob.user, wgKey(0)), "public key"},
+		{bob, add("x5", bob.user, wgKey(1)), "key is in use"},
+		{bob, add("bob-pc", bob.user, wgKey(9)), "in use"},
+		{bob, add("iphone", bob.user, wgKey(9)), "in use"},
+		{bob, add("Bad Name", bob.user, wgKey(9)), "DNS label"},
+	} {
+		wantReject(t, n.apply(n.changeSet(c.by, ops(c.op), nil)), c.want)
+	}
+	wantReject(t, n.apply(n.changeSet(bob, ops(&raftv1.RenameDevice{DeviceId: bob.device, Name: "iphone"}), nil)),
+		"in use")
+	tablet := add("tablet", bob.user, wgKey(2))
+	mustApply(t, n.apply(n.changeSet(bob, ops(tablet), nil)))
+	wantReject(t, n.apply(n.changeSet(bob, ops(add("laptop", bob.user, wgKey(3))), nil)), "quota")
+	// The approval: an approver, not the owner.
+	wantReject(t, n.apply(n.changeSet(bob, ops(&raftv1.ApproveWireGuardPeer{Id: iphone.Id}), nil)), "approver")
+	mustApply(t, n.apply(n.changeSet(approver, ops(&raftv1.ApproveWireGuardPeer{Id: iphone.Id}), nil)))
+	if s, _, end := peer(iphone.Id); s != "active" || end != n.f.now.UnixMilli()+30*day {
+		t.Errorf("approved: %s, end %d", s, end)
+	}
+	wantReject(t, n.apply(n.changeSet(approver, ops(&raftv1.ApproveWireGuardPeer{Id: iphone.Id}), nil)), "not pending")
+	// A revocation by the owner frees the quota; the address stays in quarantine and the key is never used again.
+	mustApply(t, n.apply(n.changeSet(bob, ops(&raftv1.RevokeWireGuardPeer{Id: tablet.Id}), nil)))
+	if s, _, _ := peer(tablet.Id); s != "ended" {
+		t.Errorf("revoked: %s", s)
+	}
+	wantReject(t, n.apply(n.changeSet(bob, ops(add("laptop", bob.user, wgKey(2))), nil)), "key is in use")
+	laptop := add("laptop", bob.user, wgKey(3))
+	mustApply(t, n.apply(n.changeSet(bob, ops(laptop), nil)))
+	if _, h, _ := peer(laptop.Id); h != 4 {
+		t.Errorf("the address of the revoked peer (3) is in quarantine: got host %d, want 4", h)
+	}
+	// Rekey and renew by the owner; carol can not.
+	wantReject(t, n.apply(n.changeSet(carol, ops(&raftv1.RekeyWireGuardPeer{Id: iphone.Id, PublicKey: wgKey(4)}), nil)),
+		"owner")
+	wantReject(t, n.apply(n.changeSet(bob, ops(&raftv1.RekeyWireGuardPeer{Id: iphone.Id, PublicKey: wgKey(3)}), nil)),
+		"key is in use")
+	mustApply(t, n.apply(n.changeSet(bob, ops(&raftv1.RekeyWireGuardPeer{Id: iphone.Id, PublicKey: wgKey(4)}), nil)))
+	mustApply(t, n.apply(n.changeSet(bob, ops(&raftv1.RenewWireGuardPeer{Id: iphone.Id}), nil)))
+	wantReject(t, n.apply(n.changeSet(carol, ops(&raftv1.RevokeWireGuardPeer{Id: iphone.Id}), nil)), "owner")
+	// An admin adds a peer for another user on a bridge without an offer: active at once.
+	other := add("guest", carol.user, wgKey(5))
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(other), nil)))
+	if s, _, _ := peer(other.Id); s != "active" {
+		t.Errorf("a peer of an admin: %s", s)
+	}
+	// Without an approval in the offer, the peer of a user is active at once.
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(&raftv1.SetWireGuardOffer{TargetKind: "group", TargetId: g.Id,
+		BridgeIds: []string{home.Id}, Groups: "inherit", Approval: "none"},
+		&raftv1.RevokeWireGuardPeer{Id: laptop.Id}), nil)))
+	watch := add("watch", bob.user, wgKey(6))
+	mustApply(t, n.apply(n.changeSet(bob, ops(watch), nil)))
+	var groups string
+	var count int
+	if err := n.db.QueryRow(`SELECT state || ' ' || groups FROM wireguard_peers WHERE id = ?`, watch.Id).Scan(
+		&groups); err != nil || groups != "active inherit" {
+		t.Errorf("a peer without an approval: %q %v", groups, err)
+	}
+	if err := n.db.QueryRow(`SELECT by_offer FROM wireguard_peers WHERE id = ?`, other.Id).Scan(&count); err != nil ||
+		count != 0 {
+		t.Errorf("a peer of an admin needs no offer: %d %v", count, err)
+	}
+	// The removal of the owner ends the peers.
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(&raftv1.RemoveUser{UserId: carol.user}), nil)))
+	if s, _, _ := peer(other.Id); s != "ended" {
+		t.Errorf("a peer of a removed user: %s", s)
+	}
+	// The gate off: no new peer.
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(&raftv1.SetWireGuardGate{MaxLifetimeMs: 0, PeersPerUser: 2}), nil)))
+	wantReject(t, n.apply(n.changeSet(n.owner, ops(add("late", bob.user, wgKey(7))), nil)), "off")
+	// The deletion of the bridge ends its peers.
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(&raftv1.DeleteWireGuardBridge{Id: home.Id}), nil)))
+	if err := n.db.QueryRow(`SELECT count(*) FROM wireguard_peers WHERE state <> 'ended'`).Scan(&count); err != nil ||
+		count != 0 {
+		t.Errorf("peers of a deleted bridge: %d %v", count, err)
 	}
 }

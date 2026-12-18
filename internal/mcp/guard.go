@@ -41,6 +41,14 @@ func guardRail(op *raftv1.Operation) string {
 		if !o.SetWebhook.GetRemove() {
 			return "a webhook (its URL and secret are secrets)"
 		}
+	case *raftv1.Operation_AddWireGuardPeer:
+		if o.AddWireGuardPeer.GetKeyByFrontend() {
+			return "a WireGuard peer with a private key of the frontend (give the public key of the client)"
+		}
+	case *raftv1.Operation_RekeyWireGuardPeer:
+		if o.RekeyWireGuardPeer.GetKeyByFrontend() {
+			return "a WireGuard key of the frontend (give the public key of the client)"
+		}
 	case *raftv1.Operation_CreateProposer:
 		return "a proposer (its token is a secret)"
 	case *raftv1.Operation_PublishService:

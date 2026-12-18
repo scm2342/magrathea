@@ -391,6 +391,13 @@ func (c *changeSet) inverse(ctx context.Context, op *raftv1.Operation) (inv *raf
 			return nil, false, err
 		}
 		return wrap(&raftv1.Operation{Op: &raftv1.Operation_SetWireGuardOffer{SetWireGuardOffer: old}})
+	case *raftv1.Operation_AddWireGuardPeer:
+		// The undo ends the peer (its key and its address are not used again).
+		return wrap(&raftv1.Operation{Op: &raftv1.Operation_RevokeWireGuardPeer{
+			RevokeWireGuardPeer: &raftv1.RevokeWireGuardPeer{Id: o.AddWireGuardPeer.GetId()}}})
+	case *raftv1.Operation_ApproveWireGuardPeer, *raftv1.Operation_RenewWireGuardPeer,
+		*raftv1.Operation_RekeyWireGuardPeer, *raftv1.Operation_RevokeWireGuardPeer:
+		return nil, false, nil // an ended peer stays ended; an old key is not used again
 	case *raftv1.Operation_DeleteWireGuardBridge:
 		old, err := wireGuardBridgeBefore(ctx, q, o.DeleteWireGuardBridge.GetId())
 		if err != nil || old == nil {

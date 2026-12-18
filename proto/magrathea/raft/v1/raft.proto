@@ -286,7 +286,46 @@ message Operation {
     PutWireGuardBridge put_wire_guard_bridge = 103; // critical: a host that decrypts the traffic of peers
     DeleteWireGuardBridge delete_wire_guard_bridge = 104; // critical: its peers stop
     SetWireGuardOffer set_wire_guard_offer = 105; // high; critical with inherit or without an approval
+    AddWireGuardPeer add_wire_guard_peer = 106; // high (a step-up): a device without an agent
+    ApproveWireGuardPeer approve_wire_guard_peer = 107; // high; an approver
+    RenewWireGuardPeer renew_wire_guard_peer = 108; // high: the confirmation of the owner (ADR-0059)
+    RekeyWireGuardPeer rekey_wire_guard_peer = 109; // high: a new key
+    RevokeWireGuardPeer revoke_wire_guard_peer = 110; // low; also the owner
   }
+}
+
+// AddWireGuardPeer adds a WireGuard peer (plan 58 §2, §6): a user for themselves on a bridge of an offer (up to the
+// quota), or an admin for a user or a profile on each bridge. The FSM gives the address in the pool of the bridge.
+message AddWireGuardPeer {
+  string id = 1; // wgp_<ULID>
+  string bridge_id = 2;
+  string name = 3; // a DNS label; unique with the device names
+  string owner_user_id = 4; // exactly one of the owners
+  string owner_profile_id = 5;
+  string public_key = 6; // WireGuard (X25519), 32 bytes in standard base64; never used before in the network
+  bool key_by_frontend = 7; // the frontend made the key pair (the audit log says so; plan 58 §2)
+}
+
+// ApproveWireGuardPeer makes a pending peer active (question 498: the approval of the offer).
+message ApproveWireGuardPeer {
+  string id = 1;
+}
+
+// RenewWireGuardPeer extends a peer to the maximum lifetime of the gate (the confirmation of the owner).
+message RenewWireGuardPeer {
+  string id = 1;
+}
+
+// RekeyWireGuardPeer gives a peer a new public key; the old key is never used again.
+message RekeyWireGuardPeer {
+  string id = 1;
+  string public_key = 2;
+  bool key_by_frontend = 3;
+}
+
+// RevokeWireGuardPeer ends a peer; its addresses stay in quarantine for 30 days.
+message RevokeWireGuardPeer {
+  string id = 1;
 }
 
 // SetWireGuardOffer sets or clears the WireGuard offer of a profile or a group (plan 58 §2): the users of the target
