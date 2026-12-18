@@ -141,6 +141,15 @@ func TestWireGuardBundles(t *testing.T) {
 		!slices.Contains(peerNames, "laptop.alice.home.internal A") || slices.Contains(peerNames, "gw.alice.home.internal A") {
 		t.Errorf("the DNS view of the peer: %v", peerNames)
 	}
+	// AllowedIPs of the peer (plan 58 §4): the route that the policy gives to the peer, not the default route.
+	if _, err := e.state.Exec(`UPDATE wireguard_bridges SET public_key = ? WHERE id = ?`,
+		base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{9}, 32)), bridge.Id); err != nil {
+		t.Fatal(err)
+	}
+	if pc, err := e.srv.peerConfig(ctx, user, false, peer.Id); err != nil ||
+		!slices.Contains(pc.GetAllowedIps(), "192.168.10.0/24") || slices.Contains(pc.GetAllowedIps(), "0.0.0.0/0") {
+		t.Errorf("AllowedIPs: %v %v", pc.GetAllowedIps(), err)
+	}
 	byml := string(bs[0].GetNebulaConfig())
 	if !strings.Contains(byml, "local_cidr: 10.99.0.0/24") || strings.Contains(byml, "host: any") ||
 		!strings.Contains(byml, "route: 192.168.10.0/24") {
@@ -211,6 +220,36 @@ func TestWireGuardBridgeIdentity(t *testing.T) {
 		fmt.Sprint(c.UnsafeNetworks()) != "[10.99.0.0/24 fd99::/64]" || !bytes.Equal(c.PublicKey(), pub) {
 		t.Errorf("certificate: %s %v %v", c.Name(), c.Groups(), c.UnsafeNetworks())
 	}
+	// The views (plan 58 §4, §6): the owner sees the peer and gets the values of its configuration; another user
+	// gets neither.
+	v, err := e.srv.wireGuardView(ctx, user, false)
+	if err != nil || len(v.GetPeers()) != 1 || len(v.GetBridges()) != 1 || len(v.GetOffers()) != 0 {
+		t.Fatalf("the view of the owner: %v %v", v, err)
+	}
+	if p := v.GetPeers()[0]; p.GetBridge() != "home" || p.GetIp4() != "10.99.0.2" || p.GetState() != "active" ||
+		p.GetOutdated() || p.GetIdleAtMs() == 0 {
+		t.Errorf("the peer in the view: %v", p)
+	}
+	if b := v.GetBridges()[0]; b.GetPublicKey() == "" || b.GetPool4() != "10.99.0.0/24" || b.GetHostId() != gw.id {
+		t.Errorf("the bridge in the view: %v", b)
+	}
+	if v, err := e.srv.wireGuardView(ctx, "usr_other", false); err != nil || len(v.GetPeers()) != 0 ||
+		len(v.GetBridges()) != 0 {
+		t.Errorf("the view of another user: %v %v", v, err)
+	}
+	pc, err := e.srv.peerConfig(ctx, user, false, peer.Id)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pc.GetAddress4() != "10.99.0.2/32" || pc.GetAddress6() != "fd99::2/128" || pc.GetDns4() != "10.99.0.1" ||
+		pc.GetEndpoint() != "vpn.example.org:51820" || pc.GetMtu() != 1280 || pc.GetBridgePublicKey() == "" ||
+		!slices.Contains(pc.GetAllowedIps(), "10.99.0.1/32") || slices.Contains(pc.GetAllowedIps(), "0.0.0.0/0") {
+		t.Errorf("the configuration of the peer: %v", pc)
+	}
+	if _, err := e.srv.peerConfig(ctx, "usr_other", false, peer.Id); connect.CodeOf(err) != connect.CodeNotFound {
+		t.Errorf("the configuration for another user: %v", err)
+	}
+
 	// The last handshakes of the peers (plan 58 §6): only the host reports them, only for the peers of the bridge.
 	hs := time.Now().Add(-time.Minute).UnixMilli()
 	report := func(a *agent, peerID string) error {

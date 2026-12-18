@@ -82,6 +82,97 @@ service AdminService {
   rpc RecordConsent(RecordConsentRequest) returns (RecordConsentResponse);
   rpc ListDocuments(ListDocumentsRequest) returns (ListDocumentsResponse);
   rpc GetDocumentStatus(GetDocumentStatusRequest) returns (GetDocumentStatusResponse);
+  // Release 0.50 (plan 58): the WireGuard bridges, the offers and the peers (a user without a read role: the own
+  // peers and the offered bridges), and the configuration of a peer (its owner or a reader).
+  rpc ListWireGuard(ListWireGuardRequest) returns (ListWireGuardResponse);
+  rpc GetWireGuardPeerConfig(GetWireGuardPeerConfigRequest) returns (GetWireGuardPeerConfigResponse);
+}
+
+message ListWireGuardRequest {}
+
+message ListWireGuardResponse {
+  string range4 = 1; // empty: no ranges
+  string range6 = 2;
+  int64 max_lifetime_ms = 3; // the gate: 0 is off
+  uint32 peers_per_user = 4;
+  repeated WireGuardBridgeInfo bridges = 5; // a user without a read role: the offered bridges and those of the own peers
+  repeated WireGuardOfferInfo offers = 6; // only for a read role
+  repeated WireGuardPeerInfo peers = 7; // a user without a read role: the own peers
+  repeated WireGuardOffered offered = 8; // the bridges on which the caller can add own peers
+}
+
+message WireGuardBridgeInfo {
+  string id = 1;
+  string name = 2;
+  string host_id = 3;
+  string host_name = 4;
+  bool server_node = 5;
+  string endpoint = 6;
+  string pool4 = 7;
+  string pool6 = 8;
+  string public_key = 9; // empty: the host did not record its keys yet
+  int64 keys_ms = 10;
+  bool dns_forward = 11;
+  string host_state = 12;
+  uint32 peers = 13; // the active peers
+  bool hosted = 14; // the host reports the capability wireguard-bridge
+  int64 rekey_ms = 15; // an admin asked for a new key at this time (0: never)
+}
+
+message WireGuardOfferInfo {
+  string target_kind = 1; // group or profile
+  string target_id = 2;
+  string target_name = 3;
+  repeated string bridges = 4; // the names
+  string groups = 5; // none or inherit
+  string approval = 6; // admin or none
+}
+
+message WireGuardOffered {
+  string bridge = 1; // the name
+  string groups = 2;
+  string approval = 3;
+}
+
+message WireGuardPeerInfo {
+  string id = 1;
+  string name = 2;
+  string bridge = 3;
+  string owner_login = 4; // empty for a peer of a profile
+  string owner_profile = 5;
+  string state = 6; // pending, active, idle, stopped or ended
+  int64 created_ms = 7;
+  int64 confirmed_ms = 8;
+  int64 end_ms = 9;
+  int64 ended_ms = 10;
+  int64 seen_ms = 11; // the last handshake (only the day when the view of the connected devices is off)
+  int64 idle_at_ms = 12; // 0: no idle limit
+  string ip4 = 13;
+  string ip6 = 14;
+  string public_key = 15;
+  bool key_by_frontend = 16;
+  bool outdated = 17; // the bridge has a newer key than the last configuration of the owner
+  string groups = 18; // none or inherit
+}
+
+message GetWireGuardPeerConfigRequest {
+  string peer_id = 1;
+}
+
+// GetWireGuardPeerConfigResponse has the values of the wg-quick file of a peer (plan 58 §4); the frontend makes the
+// file from them (with the private key when it made the key).
+message GetWireGuardPeerConfigResponse {
+  string peer_name = 1;
+  string address4 = 2; // a /32
+  string address6 = 3; // a /128
+  string dns4 = 4;
+  string dns6 = 5;
+  string zone = 6;
+  uint32 mtu = 7;
+  string bridge_public_key = 8;
+  string endpoint = 9; // host:port
+  repeated string allowed_ips = 10;
+  uint32 keepalive_s = 11;
 }
 
 message GetBackupStatusRequest {}
