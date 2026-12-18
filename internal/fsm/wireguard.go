@@ -375,10 +375,12 @@ func (c *changeSet) putWireGuardBridge(ctx context.Context, o *raftv1.PutWireGua
 		return reject("WireGuard: the network has no wireguard range (magrathea admin wireguard range)")
 	}
 	var device, node sql.NullString
-	var deleted sql.NullInt64
+	var deleted, poolHold sql.NullInt64
 	var host int64
-	err = c.tx.QueryRowContext(ctx, `SELECT device_id, node_id, deleted_ms, host_number FROM wireguard_bridges
-		WHERE id = ? AND network_id = ?`, o.GetId(), c.net.id).Scan(&device, &node, &deleted, &host)
+	var oldPool string
+	err = c.tx.QueryRowContext(ctx, `SELECT device_id, node_id, deleted_ms, host_number, pool, pool_reuse_after_ms
+		FROM wireguard_bridges WHERE id = ? AND network_id = ?`, o.GetId(), c.net.id).Scan(&device, &node, &deleted,
+		&host, &oldPool, &poolHold)
 	existing := err == nil
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return err
@@ -411,7 +413,10 @@ func (c *changeSet) putWireGuardBridge(ctx context.Context, o *raftv1.PutWireGua
 	case existing && !deleted.Valid:
 		return c.exec(ctx, `UPDATE wireguard_bridges SET name = ?, endpoint = ?, dns_forward = ? WHERE id = ?`,
 			o.GetName(), o.GetEndpoint(), o.GetDnsForward(), o.GetId())
-	case existing: // the undo of a deletion: the same pool and the same address
+	case existing: // the undo of a deletion: the same pool and the same address, only while they are held (S-414)
+		if err := c.bridgeHeld(ctx, o, oldPool, poolHold, host); err != nil {
+			return err
+		}
 		if err := c.exec(ctx, `UPDATE ip_allocations SET reuse_after_ms = ? WHERE network_id = ? AND host_number = ?
 			AND device_id IS NULL AND node_id IS NULL`, heldForBridge, c.net.id, host); err != nil {
 			return err
@@ -452,6 +457,29 @@ func (c *changeSet) putWireGuardBridge(ctx context.Context, o *raftv1.PutWireGua
 	return c.exec(ctx, `INSERT INTO wireguard_bridges (id, network_id, name, device_id, node_id, endpoint, dns_forward,
 		pool, host_number, created_ms) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`, o.GetId(), c.net.id, o.GetName(), devArg,
 		nodeArg, o.GetEndpoint(), o.GetDnsForward(), pool, hosts[0], c.now)
+}
+
+// bridgeHeld refuses the undo of the deletion of a bridge when its pool or the address of its identity is not held
+// for it now: another bridge or device can have them (S-414).
+func (c *changeSet) bridgeHeld(ctx context.Context, o *raftv1.PutWireGuardBridge, pool string, poolHold sql.NullInt64,
+	host int64) error {
+	if !poolHold.Valid || poolHold.Int64 <= c.now {
+		return reject("bridge %s: its pool is not held for it now (add a new bridge)", o.GetName())
+	}
+	if taken, err := c.exists(ctx, `SELECT 1 FROM wireguard_bridges WHERE network_id = ? AND id <> ? AND
+		(pool = ? OR host_number = ?) AND (deleted_ms IS NULL OR pool_reuse_after_ms > ?)`, c.net.id, o.GetId(), pool,
+		host, c.now); err != nil {
+		return err
+	} else if taken {
+		return reject("bridge %s: its pool or its address is held for another bridge (add a new bridge)", o.GetName())
+	}
+	if held, err := c.exists(ctx, `SELECT 1 FROM ip_allocations WHERE network_id = ? AND host_number = ?
+		AND device_id IS NULL AND node_id IS NULL AND reuse_after_ms > ?`, c.net.id, host, c.now); err != nil {
+		return err
+	} else if !held {
+		return reject("bridge %s: the address of its identity is not held for it now (add a new bridge)", o.GetName())
+	}
+	return nil
 }
 
 // rekeyWireGuardBridge asks the host of a bridge for new keys (risk class high). The record of the new keys clears it.

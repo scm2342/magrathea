@@ -273,6 +273,17 @@ func validateBridges(m *Model) error {
 			return fmt.Errorf("policy: bridge %s: the pools %s %s are not the unsafe networks of its identity", b.Name,
 				b.Pool4, b.Pool6)
 		}
+		for _, o := range bridges { // S-414: no shared pool
+			if o.Pool4.Overlaps(b.Pool4) || o.Pool6.Overlaps(b.Pool6) {
+				return fmt.Errorf("policy: bridges %s and %s share a pool", o.Name, b.Name)
+			}
+		}
+		for i := range m.Hosts { // S-414: the identity has its own address
+			o := &m.Hosts[i]
+			if o.ID != h.ID && ((h.IP4.IsValid() && o.IP4 == h.IP4) || (h.IP6.IsValid() && o.IP6 == h.IP6)) {
+				return fmt.Errorf("policy: bridge %s: the address of its identity is the address of %s", b.Name, o.ID)
+			}
+		}
 		bridges[b.Name] = b
 	}
 	ids := map[string]bool{}

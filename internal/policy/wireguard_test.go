@@ -224,3 +224,29 @@ func TestReachesAt(t *testing.T) {
 		t.Error("ReachesAt")
 	}
 }
+
+// TestBridgesShare (S-414): two bridges do not share a pool, and the identity of a bridge has its own address.
+func TestBridgesShare(t *testing.T) {
+	pp := netip.MustParsePrefix
+	office := func(ip4 string, p4, p6 string) *Model {
+		m := wireGuardModel()
+		m.Hosts = append(m.Hosts, Host{ID: "wgb_office", Bridge: "office", CertName: "office.wireguard.home.internal",
+			Operational: true, Groups: []string{GroupWireGuardBridge}, IP4: netip.MustParseAddr(ip4),
+			IP6: netip.MustParseAddr("fd00::41"), UnsafeNetworks: []netip.Prefix{pp(p4), pp(p6)}, FirewallCIDR: true})
+		m.Bridges = append(m.Bridges, Bridge{Name: "office", HostID: "wgb_office", Pool4: pp(p4), Pool6: pp(p6)})
+		return m
+	}
+	if err := validateBridges(office("10.87.0.41", "10.99.1.0/24", "fd99:0:0:1::/64")); err != nil {
+		t.Fatalf("two separate bridges: %v", err)
+	}
+	for name, m := range map[string]*Model{
+		"one pool4":     office("10.87.0.41", "10.99.0.0/24", "fd99:0:0:1::/64"),
+		"one pool6":     office("10.87.0.41", "10.99.1.0/24", "fd99::/64"),
+		"one address":   office("10.87.0.40", "10.99.1.0/24", "fd99:0:0:1::/64"),
+		"a nas address": office("10.87.0.50", "10.99.1.0/24", "fd99:0:0:1::/64"),
+	} {
+		if err := validateBridges(m); err == nil {
+			t.Errorf("%s: no error", name)
+		}
+	}
+}

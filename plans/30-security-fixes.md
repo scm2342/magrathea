@@ -2845,9 +2845,10 @@ a long-lived certificate of an unmanaged gateway and a later WireGuard range (A-
   leaves out a bridge whose host does not satisfy the rule now, with a warning in the review of the change that
   causes it. Tests: statemodel, fsm. Done: the rule in the model query and in the entitlement of the bridge; the
   warning `bridgeLoss` in the review; `TestBridgeHostRule`.
-- [ ] S-414 (medium, P-I, A5): the undo of a deleted bridge gives it its old pool and address without a check: two
+- [x] S-414 (medium, P-I, A5): the undo of a deleted bridge gives it its old pool and address without a check: two
   live bridges can share them. Fix: the undo takes the old pool and address only while they are held for the bridge,
-  else it is refused; `validateBridges` refuses two bridges with one pool or one address. Tests: fsm, policy.
+  else it is refused; `validateBridges` refuses two bridges with one pool or one address. Tests: fsm, policy. Done:
+  `bridgeHeld`; `TestBridgeUndoAfterHold`, `TestBridgesShare`.
 - [ ] S-415 (medium, P-CRYPTO, A3): a rekey of a bridge does not block the old certificate of the bridge identity.
   Fix: the blocklist has each certificate of the identity with another Nebula key than the recorded one, until its
   end. Tests: server.

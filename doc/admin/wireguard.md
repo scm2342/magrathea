@@ -52,7 +52,8 @@ changes it. The host of a bridge does not change.
   `PublicKey` of the configuration of a peer: tell them the key through another channel.
 - `admin wireguard bridge rekey <name>`: the host makes new keys of the bridge. Each peer then needs its configuration
   again; the frontends show its configuration as outdated.
-- `admin wireguard bridge remove <name>`: the peers of the bridge end.
+- `admin wireguard bridge remove <name>`: the peers of the bridge end. Its pool stays blocked for 30 days. A rollback
+  of the removal brings back the bridge (not its peers) only while its pool and its address are blocked for it.
 
 ## The offers and the peers
 

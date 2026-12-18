@@ -216,3 +216,17 @@ func TestBridgeHostRule(t *testing.T) {
 		t.Errorf("the bridges after ann lost the admin role: %v", b)
 	}
 }
+
+// TestBridgeUndoAfterHold (S-414): the undo of a deleted bridge takes its pool and its address only while they are
+// held for it; after the hold another bridge has them, and the undo is refused.
+func TestBridgeUndoAfterHold(t *testing.T) {
+	s := newWGNet(t, "none")
+	n := s.adminNet
+	ann := n.addUser("ann", "admin")
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(&raftv1.DeleteWireGuardBridge{Id: s.home.Id}), nil)))
+	n.now += 40 * s.day
+	office := &raftv1.PutWireGuardBridge{Id: newID(t, ids.WireGuardBridge, n.f.now), Name: "office",
+		DeviceId: ann.device, Endpoint: "office.example.org:51820"}
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(office), nil)))
+	wantReject(t, n.apply(n.changeSet(n.owner, ops(s.home), nil)), "held")
+}
