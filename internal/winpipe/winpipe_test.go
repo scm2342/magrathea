@@ -68,3 +68,12 @@ func TestName(t *testing.T) {
 		t.Errorf("%s %s", a, b)
 	}
 }
+
+// TestS399DialOrder (SR-2026-12-17): the client tries the pipe of the administrators first, then the usual pipe.
+func TestS399DialOrder(t *testing.T) {
+	got := dialOrder(`\\.\pipe\magrathea-agent`)
+	want := []string{`\\.\pipe\magrathea-agent-admin`, `\\.\pipe\magrathea-agent`}
+	if len(got) != 2 || got[0] != want[0] || got[1] != want[1] {
+		t.Errorf("dialOrder: %q, want %q", got, want)
+	}
+}

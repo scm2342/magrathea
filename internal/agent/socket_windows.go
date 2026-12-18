@@ -75,6 +75,7 @@ func (a *Agent) callerContext(ctx context.Context) context.Context {
 // serveOn serves the pipe until ctx ends. The DACL of a pipe is fixed: when the user who joined changes (the join,
 // "Forget network"), the agent makes the pipe again with the new DACL. The open connections stay.
 func (a *Agent) serveOn(ctx context.Context, srv *http.Server, l net.Listener, path string) error {
+	go a.serveAdminPipe(ctx, srv, path)
 	joined := a.joinedSID()
 	for {
 		done := make(chan error, 1)
@@ -115,5 +116,33 @@ func (a *Agent) serveOn(ctx context.Context, srv *http.Server, l net.Listener, p
 			}
 		}
 		a.log.Info("agent socket: the pipe permits the user who joined", "user", joined)
+	}
+}
+
+// serveAdminPipe serves the second pipe of the agent until ctx ends (S-399, SR-2026-12-17): only SYSTEM and the
+// Administrators can open it, and it has its own connection limit. A program of the user who joined can fill the
+// limit of the usual pipe, but not the limit of this one. When another program has the name, the agent tries again
+// every 10 s; the administrators then use the usual pipe.
+func (a *Agent) serveAdminPipe(ctx context.Context, srv *http.Server, path string) {
+	logged := false
+	for {
+		l, err := winpipe.ListenAdmin(path)
+		if err == nil {
+			a.log.Info("agent socket: the pipe of the administrators", "pipe", winpipe.AdminName(path))
+			err = srv.Serve(newUIDLimitListener(l, connLimitPerUID))
+			if errors.Is(err, http.ErrServerClosed) {
+				return
+			}
+			logged = false
+		}
+		if !logged {
+			a.log.Error("agent socket: the pipe of the administrators (again in 10 s)", "error", err)
+			logged = true
+		}
+		select {
+		case <-ctx.Done():
+			return
+		case <-time.After(10 * time.Second):
+		}
 	}
 }

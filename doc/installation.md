@@ -395,7 +395,9 @@ magrathea join <join file | MGJ1 text | join link>          # in a new shell, al
   The service manager starts a service again after a failure. A new `magrathea install` (an update) stops both
   services, replaces the files and starts them again. The logs are in `%ProgramData%\Magrathea\log`.
 - The agent: the named pipe `\\.\pipe\magrathea-agent`. Before the join, only an administrator in a shell with "Run as
-  administrator" can use it; after the join, also the Windows user who joined. Other users get "access denied".
+  administrator" can use it; after the join, also the Windows user who joined. Other users get "access denied". A
+  second pipe, `\\.\pipe\magrathea-agent-admin`, is only for administrators with "Run as administrator"; the commands
+  try it first. Thus the programs of the user who joined can not take all connections of an administrator.
 - **The device keys** are encrypted with keys of DPAPI of the computer
   ([Devices](admin/devices.md#the-keys-of-a-device)): a copy of the state folder on another computer can not use
   them, but an administrator of this computer can.

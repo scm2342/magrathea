@@ -2752,12 +2752,16 @@ of Windows (E-08).
 - [x] S-398 (low, P-OPS): the release procedure does not ask for the Windows tests (levels A and B), and plan 14 has no
   record of a run. Fix: step 1 of `release/README.md`; a row in plan 14. Done: step 1 names `check-windows` and
   `windows-level-b`; plan 14 has the rows of level A, the run `services` and level B of 2026-12-17.
-- [ ] S-399 (low, P-A, A7b; backlog): the connection limit of the agent pipe has one key for all users (`connKey`
+- [x] S-399 (low, P-A, A7b; backlog): the connection limit of the agent pipe has one key for all users (`connKey`
   knows no user before the first request): a program of the user who joined can lock out an administrator. Fix: the
   SID of the client at the accept (the token of the process of `GetNamedPipeClientProcessId`). Not small (question
   486): the virtual account of the agent can not open the token of a process of another user, and the elevated
   administrator has the SID of the user who joined; the fix is a second pipe only for SYSTEM and the Administrators.
-  Release 0.50 (question 493).
+  Release 0.50 (question 493). Done: the agent also serves `<pipe>-admin` with the DACL of `SDDL("")` (SYSTEM, the
+  Administrators of an elevated token, the owner) and its own connection limit; `winpipe.Dial` tries it first and
+  takes the usual pipe after an error. A program that has the name first: the agent tries again every 10 s, and the
+  administrators use the usual pipe (the case before the fix). Tests: `TestS399DialOrder`, `TestS399AdminPipe`
+  (Windows level A).
 - [x] S-400 (low, P-RES; 0.49, question 486): `magrathea uninstall` from the installed binary plans the removal of its file at the
   next start of Windows by the path: an installation before that start loses its binary at the start. Fix: the running
   binary gets a unique name first. Done: `removeFolderLater` (the name `.old-<time>`, then

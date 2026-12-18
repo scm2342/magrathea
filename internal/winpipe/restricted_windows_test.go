@@ -120,3 +120,81 @@ func TestClientWithoutElevation(t *testing.T) {
 		t.Fatalf("the agent sees %+v; want %s, no administrator", r, me)
 	}
 }
+
+// TestS399AdminPipe (SR-2026-12-17, Windows level A): the agent has a second pipe only for SYSTEM and the
+// Administrators. An elevated client reaches it; the user who joined without elevation can not open it and reaches the
+// usual pipe. So the connections of that user do not fill the limit of the pipe of the administrators.
+func TestS399AdminPipe(t *testing.T) {
+	me, admin, err := TokenUser(windows.GetCurrentProcessToken())
+	if err != nil || !admin {
+		t.Fatalf("the test needs an elevated administrator: %s %v %v", me, admin, err)
+	}
+	path := t.TempDir() + `\agent.sock`
+	usual, err := Listen(path, me)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer usual.Close()
+	adm, err := ListenAdmin(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer adm.Close()
+	if _, err := ListenAdmin(path); err == nil {
+		t.Fatal("a second pipe of the administrators with the same name (a false agent)")
+	}
+	accepted := make(chan string, 4)
+	for name, l := range map[string]net.Listener{"usual": usual, "admin": adm} {
+		go func() {
+			for {
+				c, err := l.Accept()
+				if err != nil {
+					return
+				}
+				accepted <- name
+				c.Close()
+			}
+		}()
+	}
+	dialAs := func(tok windows.Token) error {
+		errc := make(chan error, 1)
+		go func() {
+			runtime.LockOSThread()
+			if tok != 0 {
+				if err := windows.SetThreadToken(nil, tok); err != nil {
+					errc <- err
+					return // the thread stays locked: Go ends it
+				}
+			}
+			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancel()
+			c, err := Dial(ctx, path)
+			if c != nil {
+				c.Close()
+			}
+			if tok != 0 {
+				if rerr := windows.RevertToSelf(); rerr != nil {
+					errc <- rerr
+					return
+				}
+			}
+			runtime.UnlockOSThread()
+			errc <- err
+		}()
+		return <-errc
+	}
+	if err := dialAs(0); err != nil {
+		t.Fatal(err)
+	}
+	if got := <-accepted; got != "admin" {
+		t.Errorf("an elevated client reached the %s pipe", got)
+	}
+	imp := withoutElevation(t)
+	defer imp.Close()
+	if err := dialAs(imp); err != nil {
+		t.Fatal(err)
+	}
+	if got := <-accepted; got != "usual" {
+		t.Errorf("a client without elevation reached the %s pipe", got)
+	}
+}

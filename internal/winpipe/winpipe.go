@@ -36,6 +36,14 @@ func Name(path string) string {
 	return Prefix + "magrathea-" + hex.EncodeToString(h[:12])
 }
 
+// AdminName is the second pipe of the agent for the socket path (S-399, SR-2026-12-17): its DACL permits only SYSTEM
+// and the Administrators (an elevated token), so the connections of the user who joined do not fill its limit.
+func AdminName(path string) string { return Name(path) + "-admin" }
+
+// dialOrder is the order in which Dial tries the pipes: first the pipe of the administrators, then the usual pipe
+// (each error of the first one: no access without elevation, an older agent without it, or another owner).
+func dialOrder(path string) []string { return []string{AdminName(path), Name(path)} }
+
 // ServiceSID is the SID of the virtual account NT SERVICE\<name> of a service: S-1-5-80 and the SHA-1 of the name in
 // capital letters (UTF-16LE) as five numbers.
 func ServiceSID(name string) string {

@@ -27,23 +27,45 @@ func Listen(path, joined string) (net.Listener, error) {
 	return l, nil
 }
 
-// Dial connects to the pipe of the agent and checks its owner (ADR-0088: no false agent of another user). The level
+// ListenAdmin makes the second pipe of the agent (AdminName, S-399): only SYSTEM, the Administrators and the owner.
+func ListenAdmin(path string) (net.Listener, error) {
+	sddl, _ := SDDL("")
+	l, err := winio.ListenPipe(AdminName(path), &winio.PipeConfig{SecurityDescriptor: sddl})
+	if err != nil {
+		return nil, fmt.Errorf("winpipe: the pipe %s (another program can have it): %w", AdminName(path), err)
+	}
+	return l, nil
+}
+
+// Dial connects to the pipe of the agent: first to the pipe of the administrators (S-399), else to the usual pipe.
+func Dial(ctx context.Context, path string) (net.Conn, error) {
+	var c net.Conn
+	var err error
+	for _, name := range dialOrder(path) {
+		if c, err = dialPipe(ctx, name); err == nil {
+			return c, nil
+		}
+	}
+	return nil, err
+}
+
+// dialPipe connects to one pipe of the agent and checks its owner (ADR-0088: no false agent of another user). The level
 // of the impersonation is "identification": the agent reads the user and the groups of the client and can not act as
 // the client (the default of go-winio is "anonymous": the agent then knows no user). The access is ClientAccess: the
 // pipe gives the user who joined no more (S-382).
-func Dial(ctx context.Context, path string) (net.Conn, error) {
-	c, err := winio.DialPipeAccessImpLevel(ctx, Name(path), ClientAccess, winio.PipeImpLevelIdentification)
+func dialPipe(ctx context.Context, name string) (net.Conn, error) {
+	c, err := winio.DialPipeAccessImpLevel(ctx, name, ClientAccess, winio.PipeImpLevelIdentification)
 	if err != nil {
 		return nil, err
 	}
 	owner, err := pipeOwner(c)
 	if err != nil {
 		c.Close()
-		return nil, fmt.Errorf("winpipe: the owner of %s: %w", Name(path), err)
+		return nil, fmt.Errorf("winpipe: the owner of %s: %w", name, err)
 	}
 	if !TrustedOwner(owner) {
 		c.Close()
-		return nil, fmt.Errorf("winpipe: %s belongs to %s, not to the agent: another program made it", Name(path), owner)
+		return nil, fmt.Errorf("winpipe: %s belongs to %s, not to the agent: another program made it", name, owner)
 	}
 	return c, nil
 }
