@@ -13,11 +13,11 @@ import (
 )
 
 // Names are the names of the IDs of a network: users (login), groups, devices and server nodes, profiles, routes, exit
-// nodes and IdPs.
+// nodes, IdPs, WireGuard bridges and peers.
 type Names map[string]string
 
 // idRE is an ID in the JSON text of an operation (internal/ids: a prefix, "_", a ULID).
-var idRE = regexp.MustCompile(`"((?:usr|grp|dev|nod|prf|rte|exn|idp|tok|dns)_[0-9A-Z]{20,32})"`)
+var idRE = regexp.MustCompile(`"((?:usr|grp|dev|nod|prf|rte|exn|idp|tok|dns|wgb|wgp)_[0-9A-Z]{20,32})"`)
 
 // OpText is the operation as JSON, with "name (ID)" for each known ID.
 func OpText(op *raftv1.Operation, names Names) string {
@@ -73,6 +73,14 @@ func (c *Client) Names(ctx context.Context) Names {
 	if rs, err := c.Routes(ctx); err == nil {
 		for _, r := range rs {
 			n[r.GetId()] = r.GetName()
+		}
+	}
+	if wg, err := c.WireGuard(ctx); err == nil {
+		for _, b := range wg.GetBridges() {
+			n[b.GetId()] = b.GetName()
+		}
+		for _, p := range wg.GetPeers() {
+			n[p.GetId()] = p.GetName()
 		}
 	}
 	return n
