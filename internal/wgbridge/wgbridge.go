@@ -51,7 +51,7 @@ type Peer struct {
 func Parse(c *apiv1.WireGuardBridgeConfig) (*Bridge, error) {
 	b := &Bridge{ID: c.GetBridgeId(), Name: c.GetName(), PublicKey: c.GetPublicKey(), NebulaPubkey: c.GetNebulaPubkey(),
 		DNSForward: c.GetDnsForward(), NebulaYAML: c.GetNebulaConfig()}
-	if !strings.HasPrefix(b.ID, "wgb_") || len(b.ID) > 64 || strings.ContainsAny(b.ID, " \t\n/") {
+	if !ValidID(b.ID) {
 		return nil, fmt.Errorf("wireguard bridge: ID %q", b.ID)
 	}
 	if c.GetListenPort() == 0 || c.GetListenPort() > 65535 {
@@ -114,6 +114,19 @@ func Parse(c *apiv1.WireGuardBridgeConfig) (*Bridge, error) {
 			EndMs: p.GetEndMs()})
 	}
 	return b, nil
+}
+
+// ValidID reports whether id is the ID of a bridge that can be a file name and a unit argument.
+func ValidID(id string) bool {
+	if !strings.HasPrefix(id, IDPrefix) || len(id) <= len(IDPrefix) || len(id) > 64 {
+		return false
+	}
+	for _, r := range id {
+		if !(r >= 'a' && r <= 'z' || r >= 'A' && r <= 'Z' || r >= '0' && r <= '9' || r == '_' || r == '-') {
+			return false
+		}
+	}
+	return true
 }
 
 // key decodes a WireGuard public key: 32 bytes in standard base64, not zero.

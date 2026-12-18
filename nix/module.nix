@@ -537,7 +537,12 @@ in
             ProtectKernelTunables = false;
           };
         };
-        systemd.paths.magrathea-wgbridge = lib.recursiveUpdate (pathUnit "${cfg.agent.dataDir}/current/wireguard" "magrathea-wgbridge.service") {
+        systemd.paths.magrathea-wgbridge = {
+          wantedBy = [ "multi-user.target" ];
+          pathConfig = {
+            PathExistsGlob = "${cfg.agent.dataDir}/current/wgb_*.pb";
+            Unit = "magrathea-wgbridge.service";
+          };
           unitConfig.ConditionPathExists = "!${cfg.agent.dataDir}/disconnected";
         };
         systemd.services.magrathea-agent =

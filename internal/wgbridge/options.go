@@ -1,48 +1,40 @@
 package wgbridge
 
 import (
-	"errors"
-	"log/slog"
 	"time"
+
+	"github.com/scm2342/magrathea/internal/gateway"
 )
 
-// ErrRestart reports that the configuration of the bridge changed in more than its peers: the process stops, and
-// the supervisor starts it again with the new configuration.
-var ErrRestart = errors.New("the configuration of the bridge changed")
-
-// ExitRestart is the exit code of `magrathea wgbridge run` after ErrRestart.
-const ExitRestart = 3
-
-// Options are the files of one bridge.
-type Options struct {
-	Bridge       string // bridge.pb: the WireGuardBridgeConfig of the bundle
-	Nebula       string // nebula.yml: the complete configuration of the identity
-	WireGuardKey string // the private WireGuard key (base64; .enc: encrypted with nebula-key)
-	Status       string // the status file for the agent ("": none)
-	Build        string
-	Log          *slog.Logger
-	// Poll is the interval of the check of the bridge file (0: 5 s).
-	Poll time.Duration
-}
-
-// Layout of the files of the bridges on a host (plan 58 §9):
+// Layout of the files of the bridges on a host (plan 58 §9): flat files in the generation of the host (they change
+// together with its Nebula configuration) and in its key directory.
 //
-//	<config>/<bridge ID>/bridge.pb      the WireGuardBridgeConfig of the bundle
-//	<config>/<bridge ID>/nebula.yml     the complete Nebula configuration of the identity
-//	<keys>/<bridge ID>/wireguard.key[.enc], nebula.key[.enc]   the keys of the bridge (made by the host)
+//	<dir>/current/<bridge ID>.pb    the WireGuardBridgeConfig of the bundle
+//	<dir>/current/<bridge ID>.yml   the complete Nebula configuration of the identity
+//	<dir>/current/<bridge ID>.crt   the certificate of the identity
+//	<dir>/keys/<bridge ID>.wireguard.key[.enc], <bridge ID>.nebula.key[.enc]   the keys of the bridge (made by the host)
 const (
-	BridgeFile = "bridge.pb"
-	NebulaFile = "nebula.yml"
-	WGKeyFile  = "wireguard.key"
-	NebKeyFile = "nebula.key"
+	BridgeExt = ".pb"
+	NebulaExt = ".yml"
+	CertExt   = ".crt"
+	WGKeyExt  = ".wireguard.key"
+	NebKeyExt = ".nebula.key"
+	IDPrefix  = "wgb_"
+	SealedExt = ".enc"
 )
 
-// SuperviseOptions are the directories of the bridges of a host.
-type SuperviseOptions struct {
-	ConfigDir string // the current generation: <dir>/current/wireguard
-	KeysDir   string // <dir>/keys/wireguard
-	StatusDir string // the runtime directory of the unit ("": no status files)
-	Exe       string // the magrathea binary
-	Log       *slog.Logger
-	Poll      time.Duration // 0: 2 s
+// ModeAllows reports whether the firewall mode of the host permits its bridges, with the reason when not: only the
+// mode managed (ADR-0090, plan 54). The mode is in the status file of magrathea nebula; without a current status,
+// the bridges wait.
+func ModeAllows(statusPath string, now time.Time) (bool, string) {
+	s, current, err := gateway.ReadStatus(statusPath, now)
+	switch {
+	case err != nil:
+		return false, "no status of magrathea nebula (" + err.Error() + ")"
+	case !current:
+		return false, "the status of magrathea nebula is old"
+	case s.Mode != "" && s.Mode != gateway.ModeManaged:
+		return false, "the firewall mode of the host is " + s.Mode + "; a WireGuard bridge needs the mode managed"
+	}
+	return true, ""
 }

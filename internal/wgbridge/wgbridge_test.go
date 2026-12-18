@@ -3,10 +3,15 @@ package wgbridge
 import (
 	"bytes"
 	"encoding/base64"
+	"encoding/json"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	"github.com/scm2342/magrathea/internal/gateway"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -131,6 +136,30 @@ func TestScript(t *testing.T) {
 	for _, bad := range []string{"veth", `iifname "wg0" oifname "wg0"`} {
 		if strings.Contains(s, bad) {
 			t.Errorf("script with %q:\n%s", bad, s)
+		}
+	}
+}
+
+// TestModeAllows (ADR-0090, plan 54): the bridges run only in the firewall mode managed, with a current status.
+func TestModeAllows(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, gateway.StatusFile)
+	now := time.Now()
+	if ok, _ := ModeAllows(path, now); ok {
+		t.Fatal("no status file")
+	}
+	for _, c := range []struct {
+		mode string
+		age  time.Duration
+		want bool
+	}{{"", 0, true}, {gateway.ModeManaged, 0, true}, {gateway.ModeProtect, 0, false}, {gateway.ModeOff, 0, false},
+		{gateway.ModeManaged, time.Hour, false}} {
+		b, _ := json.Marshal(gateway.Status{Mode: c.mode, Time: now.Add(-c.age)})
+		if err := os.WriteFile(path, b, 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if ok, reason := ModeAllows(path, now); ok != c.want {
+			t.Errorf("mode %q age %s: %v (%s)", c.mode, c.age, ok, reason)
 		}
 	}
 }

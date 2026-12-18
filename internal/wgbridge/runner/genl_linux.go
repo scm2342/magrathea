@@ -1,9 +1,10 @@
-package wgbridge
+package runner
 
 import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"github.com/scm2342/magrathea/internal/wgbridge"
 	"net/netip"
 	"slices"
 	"time"
@@ -27,7 +28,7 @@ type deviceSet struct {
 	PrivateKey *[32]byte // nil: no change
 	ListenPort uint16    // 0: no change
 	Remove     [][32]byte
-	Peers      []Peer // added or updated; their allowed IPs replace the old ones (the session stays)
+	Peers      []wgbridge.Peer // added or updated; their allowed IPs replace the old ones (the session stays)
 }
 
 // attrs returns the attributes of the message (after the generic netlink header).
@@ -148,7 +149,7 @@ func parsePeer(b []byte) (PeerStatus, error) {
 
 // diff returns the change from the peers in the device (have) to the peers of the configuration (want): the bridge
 // removes the peers that are not in want, and sets all peers of want again (the same key keeps its session).
-func diff(name string, have []PeerStatus, want []Peer) deviceSet {
+func diff(name string, have []PeerStatus, want []wgbridge.Peer) deviceSet {
 	s := deviceSet{Name: name, Peers: want}
 	keep := map[[32]byte]bool{}
 	for _, p := range want {

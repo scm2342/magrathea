@@ -1,4 +1,4 @@
-package wgbridge
+package runner
 
 import (
 	"bytes"
@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"github.com/scm2342/magrathea/internal/wgbridge"
 	"net"
 	"net/netip"
 
@@ -28,7 +29,7 @@ func hostLinkName(id string) string {
 // setupLinks makes wg0 in the namespace of the host (its UDP socket stays there, on the port of the endpoint), moves
 // it into the namespace of t, and sets lo, the addresses of the DNS of the bridge on wg0 (the routes of the pools)
 // and the forwarding of the namespace.
-func (b *Bridge) setupLinks(t *nsThread) error {
+func setupLinks(b *wgbridge.Bridge, t *nsThread) error {
 	tmp := hostLinkName(b.ID)
 	// This goroutine is not on t: the calls make their netlink sockets in the namespace of the host.
 	if old, err := netlink.LinkByName(tmp); err == nil {
@@ -62,7 +63,7 @@ func (b *Bridge) setupLinks(t *nsThread) error {
 		if err != nil {
 			return fmt.Errorf("find %s in the namespace: %w", tmp, err)
 		}
-		if err := netlink.LinkSetName(l, WireGuardDev); err != nil {
+		if err := netlink.LinkSetName(l, wgbridge.WireGuardDev); err != nil {
 			return fmt.Errorf("rename %s: %w", tmp, err)
 		}
 		for _, p := range []netip.Prefix{netip.PrefixFrom(b.DNS4, b.Pool4.Bits()), netip.PrefixFrom(b.DNS6,
@@ -72,11 +73,11 @@ func (b *Bridge) setupLinks(t *nsThread) error {
 				a.Flags = unix.IFA_F_NODAD
 			}
 			if err := netlink.AddrAdd(l, a); err != nil {
-				return fmt.Errorf("%s: address %s: %w", WireGuardDev, p, err)
+				return fmt.Errorf("%s: address %s: %w", wgbridge.WireGuardDev, p, err)
 			}
 		}
 		if err := netlink.LinkSetUp(l); err != nil {
-			return fmt.Errorf("%s: %w", WireGuardDev, err)
+			return fmt.Errorf("%s: %w", wgbridge.WireGuardDev, err)
 		}
 		// The forwarding between wg0 and the Nebula device, only in this namespace; the rules of Script limit it.
 		if err := writeSysctl("/proc/sys/net/ipv4/ip_forward", "1"); err != nil {
@@ -87,7 +88,7 @@ func (b *Bridge) setupLinks(t *nsThread) error {
 }
 
 // applyRules loads the rules of Script into the namespace (nft, a child process of the thread of the namespace).
-func (b *Bridge) applyRules(ctx context.Context, t *nsThread) error {
+func applyRules(b *wgbridge.Bridge, ctx context.Context, t *nsThread) error {
 	return t.Do(func() error {
 		cmd, err := syscmd.Command(ctx, "nft", "-f", "-")
 		if err != nil {

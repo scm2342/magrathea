@@ -74,12 +74,14 @@ added the parts outside Nebula:
 
 - **WireGuard on the bridge** accepts a packet of a peer only from the addresses of the peer (cryptokey routing,
   `AllowedIPs` = the `/32` and the `/128` of the peer). A peer can not send as another peer.
-- **The drops on `wg0`** (question 497): the agent of the bridge host adds nftables rules to its table
-  `inet magrathea`: a packet from the WireGuard interface goes only to the Nebula device of the bridge identity
-  (forward), or to the DNS addresses of the pools (input: UDP and TCP port 53, and ICMP echo); all else from `wg0` is
-  dropped (to the host, to its local network, to the internet, to another peer of the same bridge). Into `wg0` only
-  from the Nebula device of the bridge identity, and the answers of the DNS. The agent does not start a bridge in the
-  firewall modes `protect` and `off` of plan 54; the status says why.
+- **The drops on `wg0`** (question 497): the bridge process adds nftables rules (the table `inet magrathea_wg` in the
+  network namespace of the bridge, §9): a packet from the WireGuard interface goes only to the Nebula device of the
+  bridge identity (forward), or to the DNS addresses of the pools (input: UDP and TCP port 53, and ICMP echo); all else
+  from `wg0` is dropped (to the host, to its local network, to the internet, to another peer of the same bridge). Into
+  `wg0` only from the Nebula device of the bridge identity, and the answers of the DNS. The namespace has no other
+  link: a packet of a peer can not reach the host or its networks. The bridges do not start in the firewall modes
+  `protect` and `off` of plan 54 (the unit `magrathea-wgbridge` reads the mode in the status of `magrathea nebula`);
+  the log says why.
 - **The Nebula firewall of the bridge identity** is the control for each peer on the bridge:
   - outbound: for each policy rule with the peer as the source, a rule with `local_cidr` = the address of the peer and
     the destination of the policy rule (host, groups, `cidr`);
@@ -234,18 +236,18 @@ The weaker guarantees go into the documentation, the review of each peer, and th
   identity (`mgwg0`). The drops of §3 are in the namespace: from `wg0` only to the Nebula device of the identity and
   to the DNS of the pools. The bridge does not depend on the firewall of the host for this separation.
   The process model (decided by the agent, step d, 2026-12-18): the unit `magrathea-wgbridge` (`magrathea wgbridge
-  supervise`, user `magrathea-nebula`, started by its path unit when `current/wireguard` exists) starts one process
-  for each bridge (`magrathea wgbridge run`). The process stays in the namespace of the host; one locked thread makes
-  the namespace of the bridge (`unshare`) and does all work that must be in it: the tun device of the identity
+  supervise`, user `magrathea-nebula`, started by its path unit when the generation has a file `wgb_*.pb`) starts one
+  process for each bridge (`magrathea wgbridge run`). The process stays in the namespace of the host; one locked thread
+  makes the namespace of the bridge (`unshare`) and does all work that must be in it: the tun device of the identity
   (through the `deviceFactory` of Nebula: the device is made and activated on this thread), the addresses, the
   forwarding, the nftables rules, the WireGuard netlink socket and the DNS sockets. The other threads stay in the
   namespace of the host: there Nebula has its underlay UDP socket, and `wg0` is made there (its UDP socket stays on the
   host, on the port of the endpoint) and then moved into the namespace. Thus the host needs no `veth` pair, no NAT and
   no forwarding. The unit has `CAP_SYS_ADMIN` only for the namespaces (`RestrictNamespaces=net`): each bridge process
-  removes it from all its threads before it reads data from the network (`AllThreadsSyscall`, no cgo). The process
-  loads the Nebula configuration from memory: Nebula has no reload (a reload of the device sets its routes from a
-  thread in the namespace of the host). A change of a bridge other than its peers restarts its process; a change of
-  the peers and the end of a peer change only the peers in `wg0` (the session of a peer that stays is kept).
+  removes it from all its threads before it reads data from the network (`AllThreadsSyscall`, no cgo). The process loads
+  the Nebula configuration from memory: Nebula has no reload (a reload of the device sets its routes from a thread in
+  the namespace of the host). A change of a bridge other than its peers restarts its process; a change of the peers and
+  the end of a peer change only the peers in `wg0` (the session of a peer that stays is kept).
 - **WireGuard on the bridge:** the kernel WireGuard of Linux, controlled through generic netlink without cgo (ADR-0004;
   the messages are made with the netlink package that Nebula already uses, no new module). The agent (or the server
   process) makes the WireGuard key itself (a key file as the Nebula key; ADR-0062), sets the interface `wg0`, the peers

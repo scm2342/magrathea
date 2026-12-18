@@ -1,4 +1,4 @@
-package wgbridge
+package runner
 
 import (
 	"errors"

@@ -1,7 +1,8 @@
-package wgbridge
+package runner
 
 import (
 	"context"
+	"github.com/scm2342/magrathea/internal/wgbridge"
 	"log/slog"
 	"os"
 	"os/exec"
@@ -36,8 +37,19 @@ func Supervise(ctx context.Context, o SuperviseOptions) error {
 	}()
 	tick := time.NewTicker(poll)
 	defer tick.Stop()
+	lastReason := ""
 	for {
 		want := bridgeIDs(o.ConfigDir)
+		if ok, reason := wgbridge.ModeAllows(o.ModeFile, time.Now()); !ok {
+			// ADR-0090: no bridge outside the firewall mode managed; the bridges that run stop.
+			if reason != lastReason && len(want) > 0 {
+				o.Log.Warn("the WireGuard bridges do not run", "reason", reason)
+			}
+			lastReason = reason
+			want = map[string]bool{}
+		} else {
+			lastReason = ""
+		}
 		for id, c := range children {
 			if !want[id] {
 				stopChild(o.Log, id, c)
@@ -83,7 +95,7 @@ func Supervise(ctx context.Context, o SuperviseOptions) error {
 	}
 }
 
-// bridgeIDs returns the bridges of the configuration directory (directories with a bridge file).
+// bridgeIDs returns the bridges of the configuration directory (the files <bridge ID>.pb).
 func bridgeIDs(dir string) map[string]bool {
 	out := map[string]bool{}
 	entries, err := os.ReadDir(dir)
@@ -91,11 +103,8 @@ func bridgeIDs(dir string) map[string]bool {
 		return out
 	}
 	for _, e := range entries {
-		id := e.Name()
-		if !strings.HasPrefix(id, "wgb_") || strings.ContainsAny(id, " \t\n/") || len(id) > 64 {
-			continue
-		}
-		if _, err := os.Stat(filepath.Join(dir, id, BridgeFile)); err == nil {
+		id, ok := strings.CutSuffix(e.Name(), wgbridge.BridgeExt)
+		if ok && wgbridge.ValidID(id) && e.Type().IsRegular() {
 			out[id] = true
 		}
 	}
@@ -103,12 +112,12 @@ func bridgeIDs(dir string) map[string]bool {
 }
 
 func startChild(o SuperviseOptions, id string, c *child) error {
-	key := filepath.Join(o.KeysDir, id, WGKeyFile)
-	if _, err := os.Stat(key + ".enc"); err == nil { // encrypted with nebula-key (ADR-0062)
-		key += ".enc"
+	key := filepath.Join(o.KeysDir, id+wgbridge.WGKeyExt)
+	if _, err := os.Stat(key + wgbridge.SealedExt); err == nil { // encrypted with nebula-key (ADR-0062)
+		key += wgbridge.SealedExt
 	}
-	args := []string{"wgbridge", "run", "-bridge", filepath.Join(o.ConfigDir, id, BridgeFile),
-		"-nebula", filepath.Join(o.ConfigDir, id, NebulaFile), "-key", key}
+	args := []string{"wgbridge", "run", "-bridge", filepath.Join(o.ConfigDir, id+wgbridge.BridgeExt),
+		"-nebula", filepath.Join(o.ConfigDir, id+wgbridge.NebulaExt), "-key", key}
 	if o.StatusDir != "" {
 		args = append(args, "-status", filepath.Join(o.StatusDir, id+".json"))
 	}

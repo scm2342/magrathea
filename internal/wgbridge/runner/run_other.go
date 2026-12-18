@@ -1,6 +1,6 @@
 //go:build !linux
 
-package wgbridge
+package runner
 
 import (
 	"context"

@@ -1,4 +1,4 @@
-package wgbridge
+package runner
 
 import (
 	"bytes"
@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/scm2342/magrathea/internal/wgbridge"
 	"log/slog"
 	"net/netip"
 	"os"
@@ -40,29 +41,29 @@ func Run(ctx context.Context, o Options) error {
 	if err != nil {
 		return err
 	}
-	if err := b.checkKey(priv); err != nil {
+	if err := checkKey(b, priv); err != nil {
 		return err
 	}
 	t, err := newNSThread()
 	if err != nil {
 		return err
 	}
-	if err := b.setupLinks(t); err != nil {
+	if err := setupLinks(b, t); err != nil {
 		return err
 	}
 	// Fail closed (question 497): the rules are there before wg0 has a key and before the Nebula device exists.
-	if err := b.applyRules(ctx, t); err != nil {
+	if err := applyRules(b, ctx, t); err != nil {
 		return err
 	}
 	if err := dropSysAdmin(); err != nil {
 		return fmt.Errorf("drop CAP_SYS_ADMIN: %w", err)
 	}
 	if err := t.Do(func() error {
-		return setDevice(deviceSet{Name: WireGuardDev, PrivateKey: &priv, ListenPort: b.ListenPort})
+		return setDevice(deviceSet{Name: wgbridge.WireGuardDev, PrivateKey: &priv, ListenPort: b.ListenPort})
 	}); err != nil {
 		return err
 	}
-	if err := b.applyPeers(t, time.Now().UnixMilli()); err != nil {
+	if err := applyPeers(b, t, time.Now().UnixMilli()); err != nil {
 		return err
 	}
 
@@ -86,7 +87,7 @@ func Run(ctx context.Context, o Options) error {
 	for {
 		now := time.Now()
 		if o.Status != "" && now.Sub(statusAt) >= 30*time.Second {
-			if err := b.writeStatus(t, o.Status, now); err != nil {
+			if err := writeStatus(b, t, o.Status, now); err != nil {
 				o.Log.Warn("the status of the bridge", "error", err)
 			}
 			statusAt = now
@@ -113,14 +114,14 @@ func Run(ctx context.Context, o Options) error {
 			raw, b = next, nb
 		}
 		// Each round: also the end of a peer (EndMs) without a new file.
-		if err := b.applyPeers(t, time.Now().UnixMilli()); err != nil {
+		if err := applyPeers(b, t, time.Now().UnixMilli()); err != nil {
 			o.Log.Error("the peers of the bridge", "error", err)
 		}
 	}
 }
 
 // readBridge reads and checks the bridge file.
-func readBridge(path string) ([]byte, *Bridge, error) {
+func readBridge(path string) ([]byte, *wgbridge.Bridge, error) {
 	raw, err := os.ReadFile(path)
 	if err != nil {
 		return nil, nil, err
@@ -129,7 +130,7 @@ func readBridge(path string) ([]byte, *Bridge, error) {
 	if err := proto.Unmarshal(raw, &c); err != nil {
 		return nil, nil, fmt.Errorf("%s: %w", path, err)
 	}
-	b, err := Parse(&c)
+	b, err := wgbridge.Parse(&c)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -179,7 +180,7 @@ func readKey(path string, wrap []byte, wrapErr error) ([32]byte, error) {
 
 // checkKey compares the public key of priv with the key of the bridge in the state: the bridge does not run with a
 // key that the peers do not know (for example, before the state has a new key of `bridge rekey`).
-func (b *Bridge) checkKey(priv [32]byte) error {
+func checkKey(b *wgbridge.Bridge, priv [32]byte) error {
 	if b.PublicKey == "" {
 		return fmt.Errorf("wireguard bridge %s: the state has no key of the bridge yet", b.ID)
 	}
@@ -194,14 +195,14 @@ func (b *Bridge) checkKey(priv [32]byte) error {
 }
 
 // applyPeers sets the peers that are valid at nowMs into wg0.
-func (b *Bridge) applyPeers(t *nsThread, nowMs int64) error {
+func applyPeers(b *wgbridge.Bridge, t *nsThread, nowMs int64) error {
 	live := b.Live(nowMs)
 	return t.Do(func() error {
-		have, err := getDevice(WireGuardDev)
+		have, err := getDevice(wgbridge.WireGuardDev)
 		if err != nil {
 			return err
 		}
-		return setDevice(diff(WireGuardDev, have, live))
+		return setDevice(diff(wgbridge.WireGuardDev, have, live))
 	})
 }
 
@@ -220,9 +221,9 @@ type PeerReport struct {
 	Tx          uint64 `json:"tx"`
 }
 
-func (b *Bridge) writeStatus(t *nsThread, path string, now time.Time) error {
+func writeStatus(b *wgbridge.Bridge, t *nsThread, path string, now time.Time) error {
 	var have []PeerStatus
-	if err := t.Do(func() (err error) { have, err = getDevice(WireGuardDev); return err }); err != nil {
+	if err := t.Do(func() (err error) { have, err = getDevice(wgbridge.WireGuardDev); return err }); err != nil {
 		return err
 	}
 	ids := map[[32]byte]string{}
@@ -260,8 +261,8 @@ func startNebula(o Options, t *nsThread, wrap []byte, wrapErr error) (*nebula.Co
 	if err := c.LoadString(string(yml)); err != nil {
 		return nil, fmt.Errorf("the Nebula configuration of the identity: %w", err)
 	}
-	if dev := c.GetString("tun.dev", ""); dev != NebulaDev {
-		return nil, fmt.Errorf("the Nebula configuration of the identity: tun.dev %q, not %q", dev, NebulaDev)
+	if dev := c.GetString("tun.dev", ""); dev != wgbridge.NebulaDev {
+		return nil, fmt.Errorf("the Nebula configuration of the identity: tun.dev %q, not %q", dev, wgbridge.NebulaDev)
 	}
 	if err := nebularun.SealedKey(c, wrap, wrapErr); err != nil {
 		return nil, err

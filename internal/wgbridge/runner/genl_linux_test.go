@@ -1,9 +1,10 @@
-package wgbridge
+package runner
 
 import (
 	"crypto/ecdh"
 	"encoding/base64"
 	"encoding/binary"
+	"github.com/scm2342/magrathea/internal/wgbridge"
 	"net/netip"
 	"os"
 	"path/filepath"
@@ -41,8 +42,8 @@ func serialize(as []*nl.RtAttr) []byte {
 
 func TestDeviceSetAttrs(t *testing.T) {
 	priv := [32]byte{1, 2, 3}
-	p := Peer{PublicKey: [32]byte{9}, IP4: netip.MustParseAddr("10.99.1.2"), IP6: netip.MustParseAddr("fd99:0:0:1::2")}
-	s := deviceSet{Name: "wg0", PrivateKey: &priv, ListenPort: 51820, Remove: [][32]byte{{7}}, Peers: []Peer{p}}
+	p := wgbridge.Peer{PublicKey: [32]byte{9}, IP4: netip.MustParseAddr("10.99.1.2"), IP6: netip.MustParseAddr("fd99:0:0:1::2")}
+	s := deviceSet{Name: "wg0", PrivateKey: &priv, ListenPort: 51820, Remove: [][32]byte{{7}}, Peers: []wgbridge.Peer{p}}
 	m := attrMap(t, serialize(s.attrs()))
 	if string(m[unix.WGDEVICE_A_IFNAME][0].Value) != "wg0\x00" {
 		t.Fatalf("ifname %q", m[unix.WGDEVICE_A_IFNAME][0].Value)
@@ -143,7 +144,7 @@ func TestParseDevice(t *testing.T) {
 
 func TestDiff(t *testing.T) {
 	a, b, c := [32]byte{1}, [32]byte{2}, [32]byte{3}
-	s := diff("wg0", []PeerStatus{{PublicKey: a}, {PublicKey: b}}, []Peer{{PublicKey: b}, {PublicKey: c}})
+	s := diff("wg0", []PeerStatus{{PublicKey: a}, {PublicKey: b}}, []wgbridge.Peer{{PublicKey: b}, {PublicKey: c}})
 	if len(s.Remove) != 1 || s.Remove[0] != a || len(s.Peers) != 2 || s.PrivateKey != nil || s.ListenPort != 0 {
 		t.Fatalf("%+v", s)
 	}
@@ -161,7 +162,8 @@ func TestHostLinkName(t *testing.T) {
 }
 
 func TestSamePeerless(t *testing.T) {
-	c := config()
+	c := &apiv1.WireGuardBridgeConfig{BridgeId: "wgb_x", ListenPort: 51820, Pools: []string{"10.99.0.0/24", "fd99::/64"},
+		Peers: []*apiv1.WireGuardPeerConfig{{Id: "wgp_1"}, {Id: "wgp_2"}}}
 	a, _ := proto.Marshal(c)
 	c2 := proto.Clone(c).(*apiv1.WireGuardBridgeConfig)
 	c2.Peers = c2.Peers[:1]
@@ -193,16 +195,16 @@ func TestKeys(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	b := &Bridge{ID: "wgb_x", PublicKey: base64.StdEncoding.EncodeToString(sk.PublicKey().Bytes())}
-	if err := b.checkKey(priv); err != nil {
+	b := &wgbridge.Bridge{ID: "wgb_x", PublicKey: base64.StdEncoding.EncodeToString(sk.PublicKey().Bytes())}
+	if err := checkKey(b, priv); err != nil {
 		t.Fatal(err)
 	}
 	b.PublicKey = base64.StdEncoding.EncodeToString(make([]byte, 31)) + "A="
-	if err := b.checkKey(priv); err == nil {
+	if err := checkKey(b, priv); err == nil {
 		t.Fatal("another key in the state")
 	}
 	b.PublicKey = ""
-	if err := b.checkKey(priv); err == nil {
+	if err := checkKey(b, priv); err == nil {
 		t.Fatal("no key in the state")
 	}
 	for _, bad := range []string{"", "AAAA", base64.StdEncoding.EncodeToString(make([]byte, 32))} {

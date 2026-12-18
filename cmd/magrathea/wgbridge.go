@@ -11,8 +11,9 @@ import (
 	"strings"
 	"syscall"
 
+	"github.com/scm2342/magrathea/internal/gateway"
 	"github.com/scm2342/magrathea/internal/nebularun"
-	"github.com/scm2342/magrathea/internal/wgbridge"
+	"github.com/scm2342/magrathea/internal/wgbridge/runner"
 )
 
 // wgbridgeCommand is magrathea wgbridge (plan 58 §9): the WireGuard bridges of this host. The unit
@@ -27,9 +28,11 @@ func wgbridgeCommand() *command {
 
 func wgbridgeSuperviseMain(fs *flag.FlagSet, x cmdIO) func() int {
 	dir := fs.String("dir", "/var/lib/magrathea", "the data `directory` of the agent (or of the server node)")
+	nebulaRun := fs.String("nebula-runtime-dir", "/run/magrathea", "the runtime `directory` of magrathea nebula (its "+
+		"status file has the firewall mode; a server node: /run/magrathea-server)")
 	return func() int {
 		if fs.NArg() != 0 {
-			fmt.Fprintln(x.stderr, "usage: magrathea wgbridge supervise [-dir <dir>]")
+			fmt.Fprintln(x.stderr, "usage: magrathea wgbridge supervise [-dir <dir>] [-nebula-runtime-dir <dir>]")
 			return 2
 		}
 		exe, err := os.Executable()
@@ -40,9 +43,10 @@ func wgbridgeSuperviseMain(fs *flag.FlagSet, x cmdIO) func() int {
 		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 		defer stop()
 		status, _, _ := strings.Cut(os.Getenv("RUNTIME_DIRECTORY"), ":")
-		err = wgbridge.Supervise(ctx, wgbridge.SuperviseOptions{ConfigDir: filepath.Join(*dir, "current", "wireguard"),
-			KeysDir: filepath.Join(*dir, "keys", "wireguard"), StatusDir: status, Exe: exe,
-			Log: nebularun.NewLogger(x.stdout)})
+		err = runner.Supervise(ctx, runner.SuperviseOptions{ConfigDir: filepath.Join(*dir, "current"),
+			KeysDir: filepath.Join(*dir, "keys"), StatusDir: status, Exe: exe,
+			ModeFile: filepath.Join(*nebulaRun, gateway.StatusFile),
+			Log:      nebularun.NewLogger(x.stdout)})
 		if err != nil {
 			fmt.Fprintln(x.stderr, "magrathea wgbridge supervise:", err)
 			return 1
@@ -63,12 +67,12 @@ func wgbridgeRunMain(fs *flag.FlagSet, x cmdIO) func() int {
 		}
 		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 		defer stop()
-		err := wgbridge.Run(ctx, wgbridge.Options{Bridge: *bridge, Nebula: *neb, WireGuardKey: *key, Status: *status,
+		err := runner.Run(ctx, runner.Options{Bridge: *bridge, Nebula: *neb, WireGuardKey: *key, Status: *status,
 			Build: nebulaVersion, Log: nebularun.NewLogger(x.stdout)})
 		switch {
-		case errors.Is(err, wgbridge.ErrRestart):
+		case errors.Is(err, runner.ErrRestart):
 			fmt.Fprintln(x.stderr, "magrathea wgbridge run:", err)
-			return wgbridge.ExitRestart
+			return runner.ExitRestart
 		case err != nil:
 			fmt.Fprintln(x.stderr, "magrathea wgbridge run:", err)
 			return 1
