@@ -41,8 +41,10 @@ func TestVariant(t *testing.T) {
 	if code := run([]string{"licenses"}, &out, &out); code != 0 || !strings.Contains(out.String(), "github.com/slackhq/nebula") {
 		t.Errorf("licenses (%s): %d %.200q", Variant, code, out.String())
 	}
-	// The device features of the gate (plan 23): one list in internal/devfeature for both builds.
-	if !slices.Equal(devfeature.Report(), devfeature.Features) {
+	// The device features of the gate (plan 23): one list in internal/devfeature for both builds; the report also has
+	// the capabilities of the host (plan 58: a WireGuard bridge on Linux, in both builds).
+	want := slices.Sorted(slices.Values(slices.Concat(devfeature.Features, devfeature.Host())))
+	if !slices.Equal(devfeature.Report(), want) {
 		t.Errorf("the device features of the build %s: %v", Variant, devfeature.Report())
 	}
 }
