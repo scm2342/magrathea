@@ -165,16 +165,20 @@ func WireGuard(ctx context.Context, q Querier, networkID string, model *policy.M
 		if !ok || newest[fmt.Sprint(p.bridge, "/", p.host)] != p.id {
 			continue
 		}
-		groups := p.groups
-		if p.byOffer {
+		// The rights follow the present offers (S-417): of the groups of the owner, or of the profile; a peer that an
+		// admin added without an offer has no groups.
+		var groups string
+		if p.user != "" {
 			offered, g, err := userOffer(ctx, q, networkID, p.user, p.bridge)
 			if err != nil {
 				return err
 			}
-			if !offered {
+			if !offered && p.byOffer {
 				continue // stopped: no offer of the groups of the owner has the bridge any more
 			}
-			groups = g // the rights follow the current offers
+			groups = g
+		} else if groups, err = profileOffer(ctx, q, networkID, p.profile, p.bridge); err != nil {
+			return err
 		}
 		pp := policy.Peer{ID: p.id, Name: p.name, Bridge: b.Name, Login: p.login}
 		pp.IP4, pp.IP6 = WireGuardPeerAddrs(b.Pool4, b.Pool6, p.host)
@@ -212,6 +216,17 @@ func userOffer(ctx context.Context, q Querier, networkID, userID, bridgeID strin
 		}
 	}
 	return offered, groups, rows.Err()
+}
+
+// profileOffer returns the groups setting of the offer of a profile for the bridge ("none" without one).
+func profileOffer(ctx context.Context, q Querier, networkID, profileID, bridgeID string) (string, error) {
+	var bridges, groups string
+	err := q.QueryRowContext(ctx, `SELECT bridge_ids, groups FROM wireguard_offers WHERE network_id = ?
+		AND target_kind = 'profile' AND target_id = ?`, networkID, profileID).Scan(&bridges, &groups)
+	if errors.Is(err, sql.ErrNoRows) || err == nil && !slices.Contains(strings.Split(bridges, "\n"), bridgeID) {
+		return "none", nil
+	}
+	return groups, err
 }
 
 // peerGroups are the groups of a peer with the setting inherit: the groups of its owner as a device of the owner

@@ -148,3 +148,30 @@ func TestPeerDocuments(t *testing.T) {
 		t.Errorf("%d peers of a user with an overdue document in the model", got)
 	}
 }
+
+// TestPeerGroupsFollowOffers (S-417): the groups setting of a peer that an admin added follows the present offers.
+func TestPeerGroupsFollowOffers(t *testing.T) {
+	s := newWGNet(t, "none")
+	n := s.adminNet
+	offer := func(groups string) *raftv1.SetWireGuardOffer {
+		return &raftv1.SetWireGuardOffer{TargetKind: "group", TargetId: s.group, BridgeIds: []string{s.home.Id},
+			Groups: groups, Approval: "none"}
+	}
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(offer("inherit")), nil)))
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(s.add(s.bob, "ipad")), nil))) // an admin adds it for bob
+	groups := func() []string {
+		m, err := statemodel.Model(context.Background(), n.db, n.f.payload.GetNetworkId(), "home.internal",
+			statemodel.CanonicalAPIPort)
+		if err != nil || len(m.Peers) != 1 {
+			t.Fatalf("the model: %d peers %v", len(m.Peers), err)
+		}
+		return m.Peers[0].Groups
+	}
+	if len(groups()) == 0 {
+		t.Fatal("the peer has no groups with the offer inherit")
+	}
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(offer("none")), nil)))
+	if g := groups(); len(g) != 0 {
+		t.Errorf("the groups of the peer after the offer none: %v", g)
+	}
+}
