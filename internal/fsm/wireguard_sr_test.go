@@ -1,0 +1,99 @@
+package fsm
+
+// The findings of SR-2026-12-18 in the WireGuard peers (plan 30).
+
+import (
+	"context"
+	"encoding/base64"
+	"fmt"
+	"testing"
+	"time"
+
+	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	"github.com/scm2342/magrathea/internal/ids"
+	"github.com/scm2342/magrathea/internal/statemodel"
+)
+
+func srKey(i int) string {
+	b := make([]byte, 32)
+	b[0], b[1], b[2] = byte(i), byte(i>>8), 0x77
+	return base64.StdEncoding.EncodeToString(b)
+}
+
+// wgNet is a network with the ranges, the gate (a lifetime of one day), the bridge home on the device of the owner,
+// and an offer of the group family (bob and eve) for home.
+type wgNet struct {
+	*adminNet
+	home     *raftv1.PutWireGuardBridge
+	group    string
+	bob, eve party
+	day      int64
+	k        int
+}
+
+func newWGNet(t *testing.T, approval string) *wgNet {
+	n := newAdminNet(t)
+	n.enableAll()
+	day := int64(24 * time.Hour / time.Millisecond)
+	s := &wgNet{adminNet: n, day: day}
+	s.bob, s.eve = n.addUser("bob"), n.addUser("eve")
+	s.home = &raftv1.PutWireGuardBridge{Id: newID(t, ids.WireGuardBridge, n.f.now), Name: "home",
+		DeviceId: n.owner.device, Endpoint: "vpn.example.org:51820"}
+	g := n.group("family")
+	s.group = g.Id
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(
+		&raftv1.SetWireGuardRanges{Cidr4: "10.99.0.0/16", Cidr6: "fd99::/48"},
+		&raftv1.SetWireGuardGate{MaxLifetimeMs: 1 * day, PeersPerUser: 3},
+		s.home, g, &raftv1.SetGroupMembers{GroupId: g.Id, UserIds: []string{s.bob.user, s.eve.user}},
+		&raftv1.SetWireGuardOffer{TargetKind: "group", TargetId: g.Id, BridgeIds: []string{s.home.Id}, Groups: "none",
+			Approval: approval}), nil)))
+	return s
+}
+
+func (s *wgNet) add(owner party, name string) *raftv1.AddWireGuardPeer {
+	s.k++
+	return &raftv1.AddWireGuardPeer{Id: newID(s.t, ids.WireGuardPeer, s.f.now), BridgeId: s.home.Id, Name: name,
+		OwnerUserId: owner.user, PublicKey: srKey(s.k)}
+}
+
+// TestPeerEnds (S-406): a change set after the end of a peer ends it: its name is free, and its address goes to no
+// other peer while it is in the model.
+func TestPeerEnds(t *testing.T) {
+	s := newWGNet(t, "none")
+	n := s.adminNet
+	old := s.add(s.bob, "bobphone")
+	mustApply(t, n.apply(n.changeSet(s.bob, ops(old), nil)))
+	var end int64
+	if err := n.db.QueryRow(`SELECT end_ms FROM wireguard_peers WHERE id = ?`, old.Id).Scan(&end); err != nil {
+		t.Fatal(err)
+	}
+	n.now += 2 * s.day
+	again := s.add(s.bob, "bobphone")
+	mustApply(t, n.apply(n.changeSet(s.bob, ops(again), nil)))
+	var state string
+	var ended int64
+	if err := n.db.QueryRow(`SELECT state, coalesce(ended_ms, 0) FROM wireguard_peers WHERE id = ?`, old.Id).Scan(
+		&state, &ended); err != nil || state != "ended" || ended != end {
+		t.Errorf("the peer after its end: %s, ended %d (end %d) %v", state, ended, end, err)
+	}
+	// Eve uses the other host numbers; after the quarantine no peer gets the address of a peer in the model.
+	for i := 0; i < 251; i++ {
+		p := s.add(s.eve, fmt.Sprintf("p%d", i))
+		mustApply(t, n.apply(n.changeSet(n.owner, ops(p, &raftv1.RevokeWireGuardPeer{Id: p.Id}), nil)))
+	}
+	n.now += 31 * s.day
+	mine := s.add(s.eve, "evephone")
+	mustApply(t, n.apply(n.changeSet(s.eve, ops(mine), nil)))
+	m, err := statemodel.Model(context.Background(), n.db, n.f.payload.GetNetworkId(), "home.internal",
+		statemodel.CanonicalAPIPort)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := map[string]string{}
+	for _, p := range m.Peers {
+		if other, ok := seen[p.IP4.String()]; ok {
+			t.Errorf("the peers %s and %s have the address %s", other, p.Name, p.IP4)
+		}
+		seen[p.IP4.String()] = p.Name
+	}
+}

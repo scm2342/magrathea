@@ -178,6 +178,10 @@ func applyChangeSet(ctx context.Context, a *apply) error {
 		return err
 	}
 	c := &changeSet{apply: a, net: net, id: cs.GetId(), author: author, roles: roles, now: now, revision: current + 1}
+	// S-406 (SR-2026-12-18): the peers after their end are ended before the operations (plan 58 §6).
+	if err := c.endExpiredPeers(ctx); err != nil {
+		return err
+	}
 	// The undo operations (rollback, plans/11): the inverse of each operation from the state before it.
 	var undo []*raftv1.Operation
 	reversible := true

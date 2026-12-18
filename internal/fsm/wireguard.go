@@ -929,6 +929,13 @@ func (c *changeSet) endWireGuardPeers(ctx context.Context, cond string, args ...
 		append([]any{c.now}, args...)...)
 }
 
+// endExpiredPeers ends each peer after its end (plan 58 §6, S-406): its name is free again, and its address goes
+// into the quarantine from its end.
+func (c *changeSet) endExpiredPeers(ctx context.Context) error {
+	return c.exec(ctx, `UPDATE wireguard_peers SET state = 'ended', ended_ms = end_ms WHERE network_id = ?
+		AND state <> 'ended' AND end_ms <= ?`, c.net.id, c.now)
+}
+
 // revokeWireGuardPeer ends a peer (risk class low): the bridge removes it with the next configuration.
 func (c *changeSet) revokeWireGuardPeer(ctx context.Context, o *raftv1.RevokeWireGuardPeer) error {
 	if _, err := c.peerOf(ctx, o.GetId(), "RevokeWireGuardPeer", false); err != nil {

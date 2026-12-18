@@ -154,9 +154,14 @@ func WireGuard(ctx context.Context, q Querier, networkID string, model *policy.M
 	if err := prows.Err(); err != nil {
 		return err
 	}
+	// Defense in depth (S-406): one address has one peer, the newest (the IDs grow with the time).
+	newest := map[string]string{}
+	for _, p := range peers {
+		newest[fmt.Sprint(p.bridge, "/", p.host)] = p.id
+	}
 	for _, p := range peers {
 		b, ok := byID[p.bridge]
-		if !ok {
+		if !ok || newest[fmt.Sprint(p.bridge, "/", p.host)] != p.id {
 			continue
 		}
 		groups := p.groups
