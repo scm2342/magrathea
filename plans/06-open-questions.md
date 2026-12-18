@@ -1949,3 +1949,10 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      (`wildcards`), and a route never gives a wildcard; no extra name below a login, a device, a node or another
      cluster, also not with an approval.
      **Decision (2026-12-18, the owner):** the recommendation.
+
+#### The security round SR-2026-12-18 (30, 58)
+
+513. ~~The releases of the findings of SR-2026-12-18~~ (30, 58): S-403 to S-430; no critical, 5 high (S-403 to
+     S-407), 15 medium, 8 low. **Recommendation:** all in 0.50 (the code of plan 58 is only in 0.50, which is not
+     tagged; no patch release, because no released version has the code); the documentation in the round; S-430
+     (low, not small) into the backlog. **Decision by the agent (auto mode, SR-2026-12-18):** the recommendation.
