@@ -34,6 +34,10 @@ fi
 if [ "$first" = yes ]; then
   systemctl enable --now magrathea-nebula.path magrathea-agent.path magrathea-agent.service magrathea-wgbridge.path
 else
+  # Plan 58: an update from a release without the WireGuard bridges enables their path unit on a device.
+  if systemctl is-enabled -q magrathea-agent.path 2>/dev/null; then
+    systemctl enable --now magrathea-wgbridge.path >/dev/null 2>&1 || true
+  fi
   systemctl try-restart magrathea-agent.service magrathea-nebula.service magrathea-wgbridge.service
 fi
 # S-254 (SR-2026-12-10): the hook service runs as root; an update restarts it when it runs (it is off by default).

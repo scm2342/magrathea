@@ -11,6 +11,9 @@ import (
 // (<StatusDir>/<bridge ID>.json). The agent reads it for the reports of the handshakes (plan 58 §6).
 const StatusDir = "/run/magrathea-wgbridge"
 
+// ServerStatusDir is the runtime directory of the unit magrathea-server-wgbridge (the bridges of a server node).
+const ServerStatusDir = "/run/magrathea-server-wgbridge"
+
 // Status is the status file of a bridge for the agent: the last handshake of each peer.
 type Status struct {
 	BridgeID string       `json:"bridge_id"`

@@ -25,7 +25,8 @@ if [ ! -e /var/lib/magrathea/agent.json ]; then
   systemctl disable --now magrathea-agent.path magrathea-nebula.path magrathea-wgbridge.path magrathea-agent.service >/dev/null 2>&1 || true
 fi
 if [ "$first" = yes ]; then
-  systemctl enable --now magrathea-server-nebula.path magrathea-signer.path magrathea-server.path
+  systemctl enable --now magrathea-server-nebula.path magrathea-signer.path magrathea-server.path \
+    magrathea-server-wgbridge.path
   if [ ! -e /var/lib/magrathea-server/node.json ]; then
     echo "magrathea-server: the node waits for its state. A new network: sudo magrathea-server-init -network <name> \\" >&2
     echo "magrathea-server:   -owner <login> -endpoint <host> ...; another node of a network: sudo" >&2
@@ -36,4 +37,9 @@ else
   # Requires= of the server restarts it with the signer; then the Nebula of the server (some seconds without the
   # lighthouse). One host at a time: update the server nodes one after the other.
   systemctl try-restart magrathea-signer.service magrathea-server.service magrathea-server-nebula.service
+  # Plan 58: an update from a release without the WireGuard bridges enables their path unit on a server node.
+  if systemctl is-enabled -q magrathea-server.path 2>/dev/null; then
+    systemctl enable --now magrathea-server-wgbridge.path >/dev/null 2>&1 || true
+  fi
+  systemctl try-restart magrathea-server-wgbridge.service >/dev/null 2>&1 || true
 fi

@@ -30,9 +30,11 @@ func wgbridgeSuperviseMain(fs *flag.FlagSet, x cmdIO) func() int {
 	dir := fs.String("dir", "/var/lib/magrathea", "the data `directory` of the agent (or of the server node)")
 	nebulaRun := fs.String("nebula-runtime-dir", "/run/magrathea", "the runtime `directory` of magrathea nebula (its "+
 		"status file has the firewall mode; a server node: /run/magrathea-server)")
+	server := fs.Bool("server", false, "the bridges of a server node: the generation in <dir>/nebula/current, no "+
+		"switch of a user")
 	return func() int {
 		if fs.NArg() != 0 {
-			fmt.Fprintln(x.stderr, "usage: magrathea wgbridge supervise [-dir <dir>] [-nebula-runtime-dir <dir>]")
+			fmt.Fprintln(x.stderr, "usage: magrathea wgbridge supervise [-dir <dir>] [-nebula-runtime-dir <dir>] [-server]")
 			return 2
 		}
 		exe, err := os.Executable()
@@ -43,7 +45,11 @@ func wgbridgeSuperviseMain(fs *flag.FlagSet, x cmdIO) func() int {
 		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 		defer stop()
 		status, _, _ := strings.Cut(os.Getenv("RUNTIME_DIRECTORY"), ":")
-		err = runner.Supervise(ctx, runner.SuperviseOptions{DataDir: *dir, ConfigDir: filepath.Join(*dir, "current"),
+		data, config := *dir, filepath.Join(*dir, "current")
+		if *server {
+			data, config = "", filepath.Join(*dir, "nebula", "current")
+		}
+		err = runner.Supervise(ctx, runner.SuperviseOptions{DataDir: data, ConfigDir: config,
 			KeysDir: filepath.Join(*dir, "keys"), StatusDir: status, Exe: exe,
 			ModeFile: filepath.Join(*nebulaRun, gateway.StatusFile),
 			Log:      nebularun.NewLogger(x.stdout)})

@@ -192,6 +192,12 @@ func TestRunAllows(t *testing.T) {
 	if ok, reason := RunAllows(dir, path, now); ok || !strings.Contains(reason, "disconnected") {
 		t.Errorf("disconnected: %v %q", ok, reason)
 	}
+	// A server node has no switch of a user: no data directory, and a file "disconnected" in the working directory
+	// does not count.
+	t.Chdir(dir)
+	if ok, reason := RunAllows("", path, now); !ok {
+		t.Errorf("a server node: %s", reason)
+	}
 }
 
 // TestViews (plan 58 §5): each live peer has its view under both addresses.

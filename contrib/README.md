@@ -20,8 +20,9 @@ put them in `/usr/sbin` or `/usr/bin`.
 Device: enable `magrathea-nebula.path`, `magrathea-agent.path` and `magrathea-wgbridge.path` (the WireGuard bridges
 of the host, plan 58: it starts `magrathea-wgbridge.service` when the host has a bridge; it needs `nft` and the
 kernel module `wireguard`). Server node: enable
-`magrathea-server-nebula.path`, `magrathea-signer.path` and `magrathea-server.path` (`magrathea-signer-key.service`
-makes the wrapping key of the signer once, ADR-0049). A path unit starts its service when the first
+`magrathea-server-nebula.path`, `magrathea-signer.path`, `magrathea-server.path` and `magrathea-server-wgbridge.path`
+(the WireGuard bridges of the node, as on a device; `magrathea-signer-key.service` makes the wrapping key of the signer
+once, ADR-0049). A path unit starts its service when the first
 configuration exists (after `magrathea-join`, `magrathea-server-init` or `magrathea-server-join complete`). The
 units make their directories (`StateDirectory=`, `RuntimeDirectory=`); the commands make the state directory
 before the first join.

@@ -1,0 +1,9 @@
+[Unit]
+Description=Start the WireGuard bridges when the server node has a bridge (/var/lib/magrathea-server/nebula/current/wgb_*.pb)
+
+[Path]
+PathExistsGlob=/var/lib/magrathea-server/nebula/current/wgb_*.pb
+Unit=magrathea-server-wgbridge.service
+
+[Install]
+WantedBy=multi-user.target

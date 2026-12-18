@@ -32,8 +32,11 @@ const DisconnectedFile = "disconnected"
 
 // RunAllows reports whether the bridges of the host run, with the reason when not: not while the user disconnected
 // the device (ADR-0066: the switch stops all the overlay traffic of the host), and only in the firewall mode managed
-// (ModeAllows). dataDir is the folder of the agent.
+// (ModeAllows). dataDir is the folder of the agent ("": a server node).
 func RunAllows(dataDir, statusPath string, now time.Time) (bool, string) {
+	if dataDir == "" { // a server node: no switch of a user
+		return ModeAllows(statusPath, now)
+	}
 	if _, err := os.Lstat(filepath.Join(dataDir, DisconnectedFile)); err == nil {
 		return false, "the device is disconnected"
 	} else if !errors.Is(err, fs.ErrNotExist) {

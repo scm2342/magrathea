@@ -150,6 +150,43 @@ let
     };
   };
 
+  # Plan 58: the WireGuard bridges of a host, each in its own network namespace (contrib/systemd has the same units).
+  # CAP_SYS_ADMIN only for the namespaces: each bridge process drops it before it reads from the network.
+  wgbridgeUnit = description: args: runtimeDir: {
+    inherit description;
+    stopIfChanged = false; # question 436 (refer to nebulaUnit)
+    after = [ "network-online.target" ];
+    wants = [ "network-online.target" ];
+    environment = helpers;
+    serviceConfig = sandbox // {
+      ExecStart = "${bin} wgbridge supervise ${args}";
+      User = "magrathea-nebula";
+      Group = "magrathea";
+      SupplementaryGroups = [ "magrathea-nebula" ];
+      AmbientCapabilities = [
+        "CAP_NET_ADMIN"
+        "CAP_NET_BIND_SERVICE"
+        "CAP_SYS_ADMIN"
+      ];
+      CapabilityBoundingSet = [
+        "CAP_NET_ADMIN"
+        "CAP_NET_BIND_SERVICE"
+        "CAP_SYS_ADMIN"
+      ];
+      RestrictNamespaces = "net";
+      NoNewPrivileges = true;
+      Restart = "always";
+      RestartSec = 2;
+      RuntimeDirectory = runtimeDir;
+      RuntimeDirectoryMode = "0750";
+      # The tun device only; /proc/sys stays writable: the forwarding in the namespace of a bridge.
+      PrivateDevices = false;
+      DevicePolicy = "closed";
+      DeviceAllow = [ "/dev/net/tun rw" ];
+      ProtectKernelTunables = false;
+    };
+  };
+
   pathUnit = file: unit: {
     wantedBy = [ "multi-user.target" ];
     pathConfig = {
@@ -502,40 +539,10 @@ in
         };
         # Plan 58: the WireGuard bridges of this host, each in its own network namespace (contrib/systemd has the same
         # unit). CAP_SYS_ADMIN only for the namespaces: each bridge process drops it before it reads from the network.
-        systemd.services.magrathea-wgbridge = {
-          description = "Magrathea WireGuard bridges of this host (each in its own network namespace)";
-          stopIfChanged = false; # question 436 (refer to nebulaUnit)
-          after = [ "network-online.target" ];
-          wants = [ "network-online.target" ];
-          environment = helpers;
+        systemd.services.magrathea-wgbridge = lib.recursiveUpdate (wgbridgeUnit
+          "Magrathea WireGuard bridges of this host (each in its own network namespace)"
+          "-dir ${cfg.agent.dataDir}" "magrathea-wgbridge") {
           unitConfig.ConditionPathExists = "!${cfg.agent.dataDir}/disconnected";
-          serviceConfig = sandbox // {
-            ExecStart = "${bin} wgbridge supervise -dir ${cfg.agent.dataDir}";
-            User = "magrathea-nebula";
-            Group = "magrathea";
-            SupplementaryGroups = [ "magrathea-nebula" ];
-            AmbientCapabilities = [
-              "CAP_NET_ADMIN"
-              "CAP_NET_BIND_SERVICE"
-              "CAP_SYS_ADMIN"
-            ];
-            CapabilityBoundingSet = [
-              "CAP_NET_ADMIN"
-              "CAP_NET_BIND_SERVICE"
-              "CAP_SYS_ADMIN"
-            ];
-            RestrictNamespaces = "net";
-            NoNewPrivileges = true;
-            Restart = "always";
-            RestartSec = 2;
-            RuntimeDirectory = "magrathea-wgbridge";
-            RuntimeDirectoryMode = "0750";
-            # The tun device only; /proc/sys stays writable: the forwarding in the namespace of a bridge.
-            PrivateDevices = false;
-            DevicePolicy = "closed";
-            DeviceAllow = [ "/dev/net/tun rw" ];
-            ProtectKernelTunables = false;
-          };
         };
         systemd.paths.magrathea-wgbridge = {
           wantedBy = [ "multi-user.target" ];
@@ -758,6 +765,17 @@ in
           nebulaUnit "Magrathea server node Nebula (lighthouse)" "${cfg.server.dataDir}/nebula"
             "magrathea-server";
         systemd.paths.magrathea-server-nebula = pathUnit "${cfg.server.dataDir}/nebula/current/nebula.yml" "magrathea-server-nebula.service";
+        # Plan 58 §9: the WireGuard bridges of the server node (plain key files, as the Nebula key of the node).
+        systemd.services.magrathea-server-wgbridge = wgbridgeUnit
+          "Magrathea WireGuard bridges of this server node (each in its own network namespace)"
+          "-server -dir ${cfg.server.dataDir} -nebula-runtime-dir /run/magrathea-server" "magrathea-server-wgbridge";
+        systemd.paths.magrathea-server-wgbridge = {
+          wantedBy = [ "multi-user.target" ];
+          pathConfig = {
+            PathExistsGlob = "${cfg.server.dataDir}/nebula/current/wgb_*.pb";
+            Unit = "magrathea-server-wgbridge.service";
+          };
+        };
         systemd.services.magrathea-server =
           lib.recursiveUpdate
             (magratheaUnit "Magrathea server node"

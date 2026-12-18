@@ -5,3 +5,5 @@ magrathea-signer.path
 magrathea-server.service
 magrathea-server.path
 magrathea-signer-key.service
+magrathea-server-wgbridge.service
+magrathea-server-wgbridge.path

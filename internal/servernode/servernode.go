@@ -26,6 +26,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"net"
 	"net/http"
 	"os"
@@ -290,6 +291,8 @@ type runtime struct {
 	// (magrathea nebula sets the link DNS), and the stub resolver.
 	noDNS bool
 	dnsCh chan struct{}
+	// The WireGuard bridges of the node (plan 58 §9; wgbridge.go).
+	bridges nodeBridges
 }
 
 func (rt *runtime) close() {
@@ -495,7 +498,12 @@ func (rt *runtime) refreshNebula(ctx context.Context, force bool) error {
 	}
 	oldHash, _ := rt.gens.Read("bundle.hash")
 	changed := hex.EncodeToString(b.GetConfigHash()) != string(oldHash)
-	if !force && !renew && !changed {
+	// The WireGuard bridges of the node (plan 58 §9): a new certificate of an identity needs a new generation.
+	bridgesChanged, err := rt.bridgeStep(ctx, b)
+	if err != nil {
+		rt.log.Warn("the WireGuard bridges of this node", "error", err)
+	}
+	if !force && !renew && !changed && !bridgesChanged {
 		return nil
 	}
 	if renew {
@@ -510,10 +518,12 @@ func (rt *runtime) refreshNebula(ctx context.Context, force bool) error {
 	if err != nil {
 		return err
 	}
-	n, err := rt.gens.Write(map[string][]byte{"nebula.yml": yml, "host.crt": certPEM, "ca.crt": b.GetCaBundle(),
+	files := map[string][]byte{"nebula.yml": yml, "host.crt": certPEM, "ca.crt": b.GetCaBundle(),
 		"bundle.hash":    []byte(hex.EncodeToString(b.GetConfigHash())),
 		zone.FileName:    nodeDNSFile(b, certPEM, rt.cfg.TunDev, rt.noDNS).Marshal(),
-		gateway.FileName: nodeRoutingFile(b, certPEM, rt.cfg.TunDev).Marshal()})
+		gateway.FileName: nodeRoutingFile(b, certPEM, rt.cfg.TunDev).Marshal()}
+	maps.Copy(files, rt.bridgeFiles(b))
+	n, err := rt.gens.Write(files)
 	if err != nil {
 		return err
 	}
