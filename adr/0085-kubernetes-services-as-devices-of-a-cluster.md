@@ -82,3 +82,4 @@ change set of a proposer needs a human approval. A token of Magrathea in the clu
 - IDEA-0032 (device keys without systemd): no change; the proxy keeps its keys in a Secret of the cluster.
 - IDEA-0050 (WireGuard clients through a bridge): easier; one host represents devices without Nebula, as the
   proxies of this decision.
+- IDEA-0053 (more sources of names, the identity of the client): easier; the publication and the proxy are the base.
