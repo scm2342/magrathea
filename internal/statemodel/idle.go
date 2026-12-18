@@ -149,3 +149,33 @@ func Days(d time.Duration) string {
 	}
 	return d.String()
 }
+
+// PeerIdleAt returns the time from which a WireGuard peer is idle (plan 58 §6, ADR-0059): the idle limit of its
+// owner (the user or the profile, then the network; at least IdleMinimum) after the day of its last contact, its last
+// confirmation or the start of the limits (the latest). The day, not the time: the configuration of the bridge
+// changes at most once a day for each peer. 0: no limit (off, or the limits did not start).
+func PeerIdleAt(ctx context.Context, q Querier, peerID string) (int64, error) {
+	var user bool
+	var group sql.NullInt64
+	var seen, confirmed, netUser, netService, start int64
+	err := q.QueryRowContext(ctx, `SELECT p.owner_user_id IS NOT NULL, coalesce(u.idle_ms, r.idle_ms), p.seen_ms,
+			p.confirmed_ms, n.idle_user_ms, n.idle_service_ms, n.idle_start_ms
+		FROM wireguard_peers p JOIN networks n ON n.id = p.network_id
+		LEFT JOIN users u ON u.id = p.owner_user_id LEFT JOIN profiles r ON r.id = p.owner_profile_id
+		WHERE p.id = ?`, peerID).Scan(&user, &group, &seen, &confirmed, &netUser, &netService, &start)
+	if err != nil || start == 0 {
+		return 0, err
+	}
+	idle := netService
+	if user {
+		idle = netUser
+	}
+	if group.Valid {
+		idle = group.Int64
+	}
+	if idle <= 0 {
+		return 0, nil
+	}
+	const day = int64(24 * time.Hour / time.Millisecond)
+	return max(seen/day*day, confirmed, start) + max(idle, IdleMinimum.Milliseconds()), nil
+}

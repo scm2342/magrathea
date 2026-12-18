@@ -240,6 +240,13 @@ func (s *Server) bridgeConfigs(ctx context.Context, model *policy.Model, pol *po
 				peer.ID).Scan(&pc.PublicKey, &pc.EndMs); err != nil {
 				return nil, err
 			}
+			// The idle limit (plan 58 §6, ADR-0059): the bridge removes an idle peer itself; a renewal by the owner
+			// (the confirmation) or a new contact moves the time.
+			if at, err := statemodel.PeerIdleAt(ctx, s.cfg.State, peer.ID); err != nil {
+				return nil, err
+			} else if at > 0 && at < pc.EndMs {
+				pc.EndMs = at
+			}
 			c.Peers = append(c.Peers, pc)
 		}
 		bridgeDNS(c, model, pol, zone, id)

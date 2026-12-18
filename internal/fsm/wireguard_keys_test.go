@@ -149,3 +149,57 @@ func TestReportPeerContact(t *testing.T) {
 		t.Errorf("seen_ms %d with the view off, want the day %d", got, (n.now-1000)/day*day)
 	}
 }
+
+// TestPeerIdleAt (plan 58 §6, ADR-0059): a peer is idle at the idle limit of its owner after the day of its last
+// contact or its last confirmation (the later one); a renewal confirms it again.
+func TestPeerIdleAt(t *testing.T) {
+	n := newAdminNet(t)
+	n.enableAll()
+	ctx := context.Background()
+	day := int64(24 * time.Hour / time.Millisecond)
+	bob := n.addUser("bob")
+	home := &raftv1.PutWireGuardBridge{Id: newID(t, ids.WireGuardBridge, n.f.now), Name: "home",
+		DeviceId: n.owner.device, Endpoint: "vpn.example.org:51820"}
+	phone := &raftv1.AddWireGuardPeer{Id: newID(t, ids.WireGuardPeer, n.f.now), BridgeId: home.Id, Name: "phone",
+		OwnerUserId: bob.user, PublicKey: wgKey(1)}
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(
+		&raftv1.SetWireGuardRanges{Cidr4: "10.99.0.0/16", Cidr6: "fd99::/48"},
+		&raftv1.SetWireGuardGate{MaxLifetimeMs: 90 * day, PeersPerUser: 3}, home, phone), nil)))
+	var confirmed int64
+	if err := n.db.QueryRow(`SELECT max(p.confirmed_ms, n.idle_start_ms) FROM wireguard_peers p JOIN networks n
+		ON n.id = p.network_id WHERE p.id = ?`, phone.Id).Scan(&confirmed); err != nil {
+		t.Fatal(err)
+	}
+	idleAt := func() int64 {
+		t.Helper()
+		at, err := statemodel.PeerIdleAt(ctx, n.db, phone.Id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return at
+	}
+	// The default idle limit of user devices: 30 days after the confirmation (or the start of the limits).
+	if got := idleAt(); got != confirmed+30*day {
+		t.Errorf("idle at %d, want %d", got, confirmed+30*day)
+	}
+	seen := confirmed + 10*day + 5000
+	if _, err := n.db.Exec(`UPDATE wireguard_peers SET seen_ms = ? WHERE id = ?`, seen, phone.Id); err != nil {
+		t.Fatal(err)
+	}
+	if got := idleAt(); got != seen/day*day+30*day {
+		t.Errorf("idle at %d after a contact, want %d", got, seen/day*day+30*day)
+	}
+	// The idle limit of the user (the minimum: 7 days).
+	if _, err := n.db.Exec(`UPDATE users SET idle_ms = ? WHERE id = ?`, day, bob.user); err != nil {
+		t.Fatal(err)
+	}
+	if got := idleAt(); got != seen/day*day+7*day {
+		t.Errorf("idle at %d with the user limit, want %d", got, seen/day*day+7*day)
+	}
+	if _, err := n.db.Exec(`UPDATE users SET idle_ms = 0 WHERE id = ?`, bob.user); err != nil {
+		t.Fatal(err)
+	}
+	if got := idleAt(); got != 0 {
+		t.Errorf("idle at %d with the limit off", got)
+	}
+}

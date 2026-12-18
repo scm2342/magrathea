@@ -56,7 +56,7 @@ func TestWireGuardBundles(t *testing.T) {
 	route := &raftv1.PutRoute{Id: mustID(ids.Route), Name: "office", Cidrs: []string{"192.168.10.0/24"},
 		Gateways: []*raftv1.RouteGateway{{DeviceId: gw.id, Weight: 1}}}
 	if res := e.changeSet(laptop, admin.Op(&raftv1.SetWireGuardRanges{Cidr4: "10.99.0.0/16", Cidr6: "fd99::/48"}),
-		admin.Op(&raftv1.SetWireGuardGate{MaxLifetimeMs: int64(30 * 24 * time.Hour / time.Millisecond), PeersPerUser: 3}),
+		admin.Op(&raftv1.SetWireGuardGate{MaxLifetimeMs: int64(90 * 24 * time.Hour / time.Millisecond), PeersPerUser: 3}),
 		admin.Op(bridge), admin.Op(peer), admin.Op(route), admin.Op(&raftv1.SetPolicy{Text: "allow from wireguard:home to device:laptop tcp/22\n" +
 			"allow from device:laptop to wireguard:home icmp\nallow from wireguard:home to route:office tcp/443\n"})); res.Rejected() {
 		t.Fatal(res.Reason)
@@ -110,6 +110,19 @@ func TestWireGuardBundles(t *testing.T) {
 		bs[0].GetPeers()[0].GetPublicKey() != peer.PublicKey || bs[0].GetPeers()[0].GetIp4() != "10.99.0.2" ||
 		bs[0].GetPeers()[0].GetEndMs() == 0 {
 		t.Fatalf("bridges of the host: %v", bs)
+	}
+	// The idle limit (plan 58 §6, ADR-0059): the bridge removes the peer at its idle time (30 days for a user device)
+	// before its end (90 days).
+	var end int64
+	if err := e.state.QueryRow(`SELECT end_ms FROM wireguard_peers WHERE id = ?`, peer.Id).Scan(&end); err != nil {
+		t.Fatal(err)
+	}
+	idleAt, err := statemodel.PeerIdleAt(ctx, e.state, peer.Id)
+	if err != nil || idleAt == 0 || idleAt >= end {
+		t.Fatalf("idle at %d (%v), end %d", idleAt, err, end)
+	}
+	if got := bs[0].GetPeers()[0].GetEndMs(); got != idleAt {
+		t.Errorf("the end of the peer on the bridge: %d, want the idle time %d", got, idleAt)
 	}
 	if len(snap.bundles[laptop.id].GetWireguardBridges()) != 0 {
 		t.Error("laptop has a bridge")

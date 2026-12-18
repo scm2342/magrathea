@@ -190,7 +190,16 @@ the answer of the resolvers of the host (the query leaves from the namespace of 
   the devices of a disabled user); it ends at its normal end. When the gate goes off, all peers stop. A lower quota
   stops no peer.
 - **Presence.** The bridge reports the last handshake of each peer as its last contact (`last_seen`, `online_via` =
-  the bridge). The idle limit of ADR-0059 applies as to a device.
+  the bridge). The idle limit of ADR-0059 applies as to a device. Technical defaults (decided by the agent,
+  2026-12-18): the agent of the host sends the handshakes with `ReportWireGuardContacts`; the node accepts them only
+  from the host of the bridge and only for its peers, and submits the node command `REPORT_PEER_CONTACT` when a contact
+  is 4 minutes newer than the state (a day, with the view of the connected devices off). The state keeps
+  `wireguard_peers.seen_ms`: the time, or only the day when the view is off (also the FSM cuts it). The idle limit
+  is the limit of the owner (the user or the profile, then the network; at least 7 days) after the day of the last
+  contact, the last confirmation or the start of the limits (the latest). The bundle gives the bridge the earlier
+  of the end and this idle time as the end of the peer: the bridge removes an idle peer itself, and a renewal by the
+  owner (the confirmation) brings it back. The day, not the time, so the configuration of the bridge changes at most
+  once a day for each peer. The frontends show an idle peer as idle (step e).
 - **Documents** (plan 47): the owner accepts them in a frontend for the peer; a peer with a missing acceptance is
   stopped as a restricted device.
 - **The audit log and the webhooks:** each operation; the network document (plan 43) has the type `wireguard` (the
