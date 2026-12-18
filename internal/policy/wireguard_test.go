@@ -250,3 +250,34 @@ func TestBridgesShare(t *testing.T) {
 		}
 	}
 }
+
+// TestPeersBothSides (S-428): a rule with peers on both sides still gives the other sources of the rule the access to
+// the peers (the traffic between two peers stays impossible, with a warning).
+func TestPeersBothSides(t *testing.T) {
+	one := compileText(t, "allow from device:laptop to wireguard:home tcp/22\n", wireGuardModel())
+	both := compileText(t, "allow from wireguard:home, device:laptop to wireguard:home tcp/22\n", wireGuardModel())
+	// user:alice also selects the peer tab (groups inherit): peers on both sides, and the laptop of alice reaches them.
+	alice := compileText(t, "allow from user:alice to wireguard:home tcp/22\n", wireGuardModel())
+	if len(alice.Hosts["wgb_home"].Firewall.Inbound) == 0 || alice.Hosts["dev_laptop"].Tun == nil {
+		t.Errorf("user:alice to the peers: the bridge %+v, the laptop %+v", alice.Hosts["wgb_home"].Firewall,
+			alice.Hosts["dev_laptop"].Tun)
+	}
+	want := one.Hosts["wgb_home"].Firewall.Inbound
+	if len(want) == 0 {
+		t.Fatal("no inbound rules of the bridge identity for the laptop")
+	}
+	got := both.Hosts["wgb_home"].Firewall.Inbound
+	for _, r := range want {
+		if !slices.Contains(got, r) {
+			t.Errorf("the rule with peers on both sides has no %+v (has %+v)", r, got)
+		}
+	}
+	for id, h := range one.Hosts {
+		if h.Tun != nil && (both.Hosts[id].Tun == nil || len(both.Hosts[id].Tun.UnsafeRoutes) < len(h.Tun.UnsafeRoutes)) {
+			t.Errorf("host %s: the routes to the pool %+v, with peers on both sides %+v", id, h.Tun, both.Hosts[id].Tun)
+		}
+	}
+	if w := strings.Join(both.Warnings, "\n"); !strings.Contains(w, "between two WireGuard peers") {
+		t.Errorf("no warning for the traffic between two peers: %q", w)
+	}
+}

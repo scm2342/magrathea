@@ -108,7 +108,8 @@ allow from user:alice to wireguard:home icmp
   `firewall-cidr` (release 0.50 or later). The check of the policy warns about each host without it. Unmanaged
   Nebula clients never get these rules.
 - A peer can reach the networks of a route through its gateway. A peer can not reach another peer, and it can not use
-  an exit node.
+  an exit node. A rule with peers on both sides (for example `from user:alice to wireguard:home` with `-groups
+  inherit`) applies to the other sources, with a warning.
 
 ## DNS
 

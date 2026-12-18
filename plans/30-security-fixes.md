@@ -2891,8 +2891,8 @@ a long-lived certificate of an unmanaged gateway and a later WireGuard range (A-
   30 days). Fix: the text.
 - [ ] S-427 (low, P-DOC): `README.md`, `CHANGELOG.md` and plan 14 have nothing of 0.50; plan 58 §10 names cases that
   the VM test does not have. Fix: the release status; plan 58 §10 names the unit tests of these cases.
-- [ ] S-428 (low, P-A): a rule with peers on both sides gives the other hosts of the rule no access to the peers, with a
-  wrong warning. Fix: the compiler handles the hosts of such a rule. Tests: policy.
+- [x] S-428 (low, P-A): a rule with peers on both sides gives the other hosts of the rule no access to the peers, with a
+  wrong warning. Fix: the compiler handles the hosts of such a rule. Tests: policy. Done: `wireGuardRule`; `TestPeersBothSides`.
 - [ ] S-429 (low, P-A): the DNS of the bridge has no limit of TCP connections for each peer. Fix: a limit of the
   connections for each source address. Tests: zone.
 - [ ] S-430 (low, P-OPS; backlog): nothing tells an admin that a bridge does not run (the list, the monitoring page,

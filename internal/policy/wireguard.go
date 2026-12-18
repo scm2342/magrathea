@@ -81,7 +81,8 @@ func (c *compiled) wireGuardRule(r Rule, dsts []*Host, routes []*Route, inbound 
 		return
 	}
 	if len(from) > 0 && len(to) > 0 {
-		c.warnf("line %d: traffic between two WireGuard peers is not possible; the rule does not apply to it", r.Line)
+		c.warnf("line %d: traffic between two WireGuard peers is not possible; the rule does not apply to it (only to "+
+			"the other sources)", r.Line)
 	}
 	if len(from) > 0 && slices.ContainsFunc(r.To, func(s Selector) bool { return s.Kind == KindExit }) {
 		c.warnf("line %d: a WireGuard peer can not use an exit node; the rule does not apply to it", r.Line)
@@ -138,8 +139,10 @@ func (c *compiled) wireGuardRule(r Rule, dsts []*Host, routes []*Route, inbound 
 				c.bridgeRoutes[bh.ID][rt.Name] = true
 			}
 		}
-		// The peers as destinations: the bridge identity accepts the sources for the addresses of the peers.
-		if len(to) == 0 || len(from) > 0 {
+		// The peers as destinations: the bridge identity accepts the sources for the addresses of the peers. With
+		// peers also among the sources (S-428), only the hosts of the rule: the traffic between two peers is not
+		// possible (the warning above).
+		if len(to) == 0 {
 			continue
 		}
 		for _, src := range r.From {
