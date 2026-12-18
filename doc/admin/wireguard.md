@@ -39,8 +39,9 @@ changes it. The host of a bridge does not change.
   select a server node. The rule applies at all times: when the user of the host loses the admin role, or the device
   or the server node is not active, the bridge stops, and the review of the change that causes it shows a warning.
 - The host runs the bridge only in the firewall mode `managed` ([Host integration](hooks.md)), and only when its agent
-  reports the capability `wireguard-bridge` (Linux, not Android). `admin wireguard list` shows a host that can not
-  run the bridge. A disconnected device (`magrathea disconnect`) stops its bridges.
+  reports the capability `wireguard-bridge` (Linux, not Android: a host with the program `nft` and the unit
+  `magrathea-wgbridge`, a server node with the unit `magrathea-server-wgbridge`). `admin wireguard list` shows a host
+  that can not run the bridge. A disconnected device (`magrathea disconnect`) stops its bridges.
 - A bridge on a server node needs `admin node routing on` ([Routing](routing.md)). A separate device is the better
   place; in a small network the server node can be the only host with a public address.
 - The endpoint is the address that the clients use: a DNS name or an address, and the UDP port (`[IPv6]:port` for an

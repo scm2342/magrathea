@@ -202,15 +202,21 @@ func TestBridgeStep(t *testing.T) {
 		t.Error("a refused certificate is kept")
 	}
 
-	// 5. The keys of a bridge that is not in the bundle any more are deleted; the other keys stay.
+	// 5. The keys of a bridge that is not in the bundle any more stay for wgbridge.KeysGrace (S-408), then they are
+	// deleted; the other keys stay.
 	keys := filepath.Join(dir, "keys")
-	if _, err := os.Stat(filepath.Join(keys, "wgb_1.nebula.key")); !errors.Is(err, os.ErrNotExist) {
+	if _, err := os.Stat(filepath.Join(keys, "wgb_1.nebula.key")); err != nil {
 		t.Errorf("the keys of wgb_1 after it left the bundle: %v", err)
 	}
 	if _, err := a.writeGeneration(&apiv1.ConfigBundle{ConfigVersion: 2, NebulaConfig: []byte(bridgeYAML),
 		CaBundle: caPEM}, certs{}); err != nil {
 		t.Fatal(err)
 	}
+	if err := a.bridgeStep(ctx, api); err != nil {
+		t.Fatal(err)
+	}
+	later := a.opt.Now().Add(wgbridge.KeysGrace + time.Hour)
+	a.opt.Now = func() time.Time { return later }
 	if err := a.bridgeStep(ctx, api); err != nil {
 		t.Fatal(err)
 	}

@@ -3,4 +3,4 @@
 package devfeature
 
 // hostCapabilities: no capabilities of the host on this platform.
-var hostCapabilities []string
+func hostCapabilities(string) []string { return nil }

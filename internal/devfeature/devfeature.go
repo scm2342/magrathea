@@ -33,13 +33,19 @@ var Features = []string{
 // it. It is not in Features: the devices of the other platforms never get it, and no update can give it to them.
 const WireGuardBridge = "device/wireguard-bridge"
 
-// Host returns the capabilities of the host of this binary (a server node reports them in its node version).
-func Host() []string { return slices.Clone(hostCapabilities) }
+// The units of the WireGuard bridges: of the agent and of a server node (contrib/systemd, the NixOS module).
+const (
+	agentBridgeUnit  = "magrathea-wgbridge.service"
+	serverBridgeUnit = "magrathea-server-wgbridge.service"
+)
+
+// Host returns the capabilities of the host of this binary as a server node (it reports them in its node version).
+func Host() []string { return hostCapabilities(serverBridgeUnit) }
 
 // Report returns the features of this binary for a report of the agent: Features and the capabilities of the host,
 // sorted.
 func Report() []string {
-	out := slices.Concat(Features, hostCapabilities)
+	out := slices.Concat(Features, hostCapabilities(agentBridgeUnit))
 	slices.Sort(out)
 	return out
 }

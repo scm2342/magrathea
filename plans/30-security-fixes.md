@@ -2883,8 +2883,10 @@ a long-lived certificate of an unmanaged gateway and a later WireGuard range (A-
   `TestWireGuard` (mcp).
 - [ ] S-424 (low, P-DOC): the user page says that the private key is lost when the offer needs an approver; it is lost
   only when the change set is a proposal. Fix: the page.
-- [ ] S-425 (low, P-OPS): each Linux agent reports the capability `wireguard-bridge`, also without `nft` or the unit of
-  the bridges. Fix: the capability only when the host has `nft` and the supervisor. Tests: devfeature.
+- [x] S-425 (low, P-OPS): each Linux agent reports the capability `wireguard-bridge`, also without `nft` or the unit of
+  the bridges. Fix: the capability only when the host has `nft` and the supervisor. Tests: devfeature. Done: the unit
+  `magrathea-wgbridge` (the agent) or `magrathea-server-wgbridge` (a server node) in a unit directory and `nft`
+  (`syscmd`); `TestBridgeCapability`.
 - [ ] S-426 (low, P-DOC): the usage of `wireguard revoke` says that the addresses are not used again (they are after
   30 days). Fix: the text.
 - [ ] S-427 (low, P-DOC): `README.md`, `CHANGELOG.md` and plan 14 have nothing of 0.50; plan 58 §10 names cases that
