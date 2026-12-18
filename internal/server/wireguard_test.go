@@ -84,11 +84,20 @@ func TestWireGuardBundles(t *testing.T) {
 	if g := snap.bundles[laptop.id].GetWireguardRanges(); len(g) != 0 {
 		t.Errorf("laptop: WireGuard ranges %v", g)
 	}
-	b := snap.bundles[bridge.Id]
-	if b == nil {
-		t.Fatal("no bundle of the bridge identity")
+	if snap.bundles[bridge.Id] != nil {
+		t.Error("a bundle for the bridge identity: it is in the bundle of its host")
 	}
-	byml := string(b.GetNebulaConfig())
+	bs := snap.bundles[gw.id].GetWireguardBridges()
+	if len(bs) != 1 || bs[0].GetBridgeId() != bridge.Id || bs[0].GetListenPort() != 51820 ||
+		!slices.Equal(bs[0].GetPools(), []string{"10.99.0.0/24", "fd99::/64"}) || len(bs[0].GetPeers()) != 1 ||
+		bs[0].GetPeers()[0].GetPublicKey() != peer.PublicKey || bs[0].GetPeers()[0].GetIp4() != "10.99.0.2" ||
+		bs[0].GetPeers()[0].GetEndMs() == 0 {
+		t.Fatalf("bridges of the host: %v", bs)
+	}
+	if len(snap.bundles[laptop.id].GetWireguardBridges()) != 0 {
+		t.Error("laptop has a bridge")
+	}
+	byml := string(bs[0].GetNebulaConfig())
 	if !strings.Contains(byml, "local_cidr: 10.99.0.0/24") || strings.Contains(byml, "host: any") ||
 		!strings.Contains(byml, "route: 192.168.10.0/24") {
 		t.Errorf("bridge identity:\n%s", byml)

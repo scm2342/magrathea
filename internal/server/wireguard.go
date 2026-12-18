@@ -8,7 +8,9 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"net"
 	"net/netip"
+	"strconv"
 	"time"
 
 	"connectrpc.com/connect"
@@ -16,6 +18,7 @@ import (
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/pki"
+	"github.com/scm2342/magrathea/internal/policy"
 	"github.com/scm2342/magrathea/internal/statemodel"
 	"google.golang.org/protobuf/proto"
 )
@@ -119,4 +122,56 @@ func (a *agentService) RenewWireGuardBridge(ctx context.Context,
 		return nil, err
 	}
 	return connect.NewResponse(&apiv1.RenewWireGuardBridgeResponse{Cert: pem}), nil
+}
+
+// bridgeConfigs returns the WireGuard bridges of each host (by host ID): the Nebula configuration of the identity and
+// the active peers of the model (plan 58 §9).
+func (s *Server) bridgeConfigs(ctx context.Context, model *policy.Model, nebulaYAML func(policy.Host) ([]byte, error)) (
+	map[string][]*apiv1.WireGuardBridgeConfig, error) {
+	out := map[string][]*apiv1.WireGuardBridgeConfig{}
+	hosts := map[string]policy.Host{}
+	for _, h := range model.Hosts {
+		hosts[h.ID] = h
+	}
+	for _, b := range model.Bridges {
+		id := hosts[b.HostID]
+		var host, endpoint, pub string
+		var device, node sql.NullString
+		var nebula []byte
+		var forward bool
+		if err := s.cfg.State.QueryRowContext(ctx, `SELECT device_id, node_id, endpoint, public_key, nebula_pubkey,
+			dns_forward FROM wireguard_bridges WHERE id = ?`, b.HostID).Scan(&device, &node, &endpoint, &pub, &nebula,
+			&forward); err != nil {
+			return nil, err
+		}
+		host = device.String + node.String
+		_, port, err := net.SplitHostPort(endpoint)
+		if err != nil {
+			return nil, err
+		}
+		p, err := strconv.ParseUint(port, 10, 16)
+		if err != nil {
+			return nil, err
+		}
+		yml, err := nebulaYAML(id)
+		if err != nil {
+			return nil, err
+		}
+		c := &apiv1.WireGuardBridgeConfig{BridgeId: b.HostID, Name: b.Name, ListenPort: uint32(p), PublicKey: pub,
+			NebulaPubkey: nebula, Pools: []string{b.Pool4.String(), b.Pool6.String()}, NebulaConfig: yml,
+			DnsForward: forward, Ip4: id.IP4.String(), Ip6: id.IP6.String()}
+		for _, peer := range model.Peers {
+			if peer.Bridge != b.Name {
+				continue
+			}
+			pc := &apiv1.WireGuardPeerConfig{Id: peer.ID, Name: peer.Name, Ip4: peer.IP4.String(), Ip6: peer.IP6.String()}
+			if err := s.cfg.State.QueryRowContext(ctx, `SELECT public_key, end_ms FROM wireguard_peers WHERE id = ?`,
+				peer.ID).Scan(&pc.PublicKey, &pc.EndMs); err != nil {
+				return nil, err
+			}
+			c.Peers = append(c.Peers, pc)
+		}
+		out[host] = append(out[host], c)
+	}
+	return out, nil
 }

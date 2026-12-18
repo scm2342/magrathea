@@ -228,7 +228,7 @@ func (s *Server) build(ctx context.Context, q querier, index uint64) (*snapshot,
 	if err != nil {
 		return nil, err
 	}
-	for _, h := range model.Hosts {
+	nebulaYAML := func(h policy.Host) ([]byte, error) {
 		c := &nebulaConfig{StaticHostMap: map[string][]string{}}
 		c.PKI.DisconnectInvalid = out.Hosts[h.ID].PKI.DisconnectInvalid
 		c.Firewall = out.Hosts[h.ID].Firewall
@@ -263,7 +263,17 @@ func (s *Server) build(ctx context.Context, q querier, index uint64) (*snapshot,
 				c.Relay = &nebulacfg.Relay{Relays: relays, UseRelays: true}
 			}
 		}
-		yml, err := yaml.Marshal(c)
+		return yaml.Marshal(c)
+	}
+	bridges, err := s.bridgeConfigs(ctx, model, nebulaYAML)
+	if err != nil {
+		return nil, err
+	}
+	for _, h := range model.Hosts {
+		if h.Bridge != "" {
+			continue // the identity of a bridge: in the bundle of its host
+		}
+		yml, err := nebulaYAML(h)
 		if err != nil {
 			return nil, err
 		}
@@ -308,6 +318,7 @@ func (s *Server) build(ctx context.Context, q querier, index uint64) (*snapshot,
 		for _, node := range nodes {
 			b.ServerNodes = append(b.ServerNodes, &apiv1.ServerNodeAddress{NodeId: node.id, Ip4: node.ip4})
 		}
+		b.WireguardBridges = bridges[h.ID]
 		raw, err := proto.MarshalOptions{Deterministic: true}.Marshal(b)
 		if err != nil {
 			return nil, err

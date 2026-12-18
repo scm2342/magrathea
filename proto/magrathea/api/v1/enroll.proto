@@ -217,6 +217,33 @@ message ConfigBundle {
   // Release 0.50 (plan 58 §3): the WireGuard ranges of the network, for a gateway: the NAT of its routes also covers
   // the WireGuard peers.
   repeated string wireguard_ranges = 20;
+  // Release 0.50 (plan 58 §9): the WireGuard bridges of this host: the configuration of each bridge identity and the
+  // peers. In the bundle, so that the agreement of a second node covers the peer table (plan 58 §8).
+  repeated WireGuardBridgeConfig wireguard_bridges = 21;
+}
+
+// WireGuardBridgeConfig is one WireGuard bridge of a host (plan 58).
+message WireGuardBridgeConfig {
+  string bridge_id = 1;
+  string name = 2;
+  uint32 listen_port = 3; // the UDP port of the endpoint
+  string public_key = 4; // the recorded WireGuard key of the bridge (empty: none yet)
+  bytes nebula_pubkey = 5; // the recorded Nebula key of the identity (empty: none yet)
+  repeated string pools = 6; // the IPv4 and the IPv6 pool
+  bytes nebula_config = 7; // the Nebula configuration of the bridge identity (without pki keys)
+  bool dns_forward = 8;
+  repeated WireGuardPeerConfig peers = 9; // the active peers, sorted by ID
+  string ip4 = 10; // the overlay addresses of the identity
+  string ip6 = 11;
+}
+
+message WireGuardPeerConfig {
+  string id = 1;
+  string name = 2; // the DNS name of the peer
+  string public_key = 3;
+  string ip4 = 4;
+  string ip6 = 5;
+  int64 end_ms = 6; // the bridge removes the peer at its end
 }
 
 // A document that waits for an acceptance (plan 47 §4.3).
