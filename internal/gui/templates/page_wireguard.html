@@ -62,13 +62,13 @@
 </form>
 {{if .Rows}}
 <div class="tablewrap"><table class="list">
-<thead><tr><th scope="col">Bridge</th><th scope="col">Host</th><th scope="col">Endpoint</th><th scope="col">Pools</th><th scope="col">Peers</th><th scope="col">State</th><th scope="col"><span class="sr">Actions</span></th></tr></thead>
+<thead><tr><th scope="col">Bridge</th><th scope="col">Host</th><th scope="col">Endpoint</th><th scope="col">Pools</th><th scope="col">Key</th><th scope="col">Peers</th><th scope="col">State</th><th scope="col"><span class="sr">Actions</span></th></tr></thead>
 <tbody>
 {{range .Rows}}
-<tr><td>{{.Name}}</td><td>{{.Host}}</td><td>{{.Endpoint}}</td><td>{{.Pools}}</td><td>{{.Peers}}</td><td>{{.State}}</td>
+<tr><td>{{.Name}}</td><td>{{.Host}}</td><td>{{.Endpoint}}</td><td>{{.Pools}}</td><td><code>{{.Key}}</code></td><td>{{.Peers}}</td><td>{{.State}}</td>
 <td class="actions"><details><summary>Actions<span class="sr"> for {{.Name}}</span></summary><div class="panel">
   <form method="post" action="{{base}}/wireguard/bridges/{{.ID}}/rekey"><button type="submit" class="secondary">New keys …</button></form>
-  <form method="post" action="{{base}}/wireguard/bridges/{{.ID}}/remove"><button type="submit" class="danger">Remove the bridge (its peers stop) …</button></form>
+  <form method="post" action="{{base}}/wireguard/bridges/{{.ID}}/remove"><button type="submit" class="danger">Remove the bridge (its peers end) …</button></form>
 </div></details></td></tr>
 {{end}}
 </tbody></table></div>

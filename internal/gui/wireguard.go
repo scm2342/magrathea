@@ -60,6 +60,7 @@ type wgBridgeRow struct {
 	ID, Name, Host, Endpoint, Pools, State string
 	DNSForward                             bool
 	Peers                                  uint32
+	Key                                    string // the public WireGuard key: the users compare it (S-410)
 }
 
 type wgConfigView struct {
@@ -116,7 +117,8 @@ func (s *Server) wireguardData(r *http.Request, d *pageData) *wireguardView {
 				state = "active, new keys asked"
 			}
 			p.Rows = append(p.Rows, wgBridgeRow{ID: b.GetId(), Name: b.GetName(), Host: host, Endpoint: b.GetEndpoint(),
-				Pools: b.GetPool4() + ", " + b.GetPool6(), State: state, DNSForward: b.GetDnsForward(), Peers: b.GetPeers()})
+				Pools: b.GetPool4() + ", " + b.GetPool6(), State: state, DNSForward: b.GetDnsForward(), Peers: b.GetPeers(),
+				Key: b.GetPublicKey()})
 		}
 		p.Offers = v.GetOffers()
 		hosts, err := s.b.Hosts(ctx)

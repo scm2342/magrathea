@@ -41,7 +41,7 @@ has a lifetime: renew it before its end. It needs a login.
   renew <peer>                  extend the peer to the maximum lifetime (high: a step-up)
   rekey [-public-key <key>] [-out <file>] <peer>
                                 a new key of the peer (high: a step-up); the old key stops at once
-  revoke <peer>                 end the peer (its key and its addresses are not used again)
+  revoke <peer>                 end the peer (its key is never used again; its addresses not for 30 days)
 The file is a wg-quick file: wg-quick up <file>, or import it into the WireGuard app. In a terminal, add and config
 also show it as a QR code (the WireGuard app scans it). -out writes the file with the mode 0600.
 `
@@ -380,6 +380,10 @@ func wireguardAdminList(w io.Writer, v *apiv1.ListWireGuardResponse) {
 		}
 		fmt.Fprintf(w, "bridge %-12s %s, %s, pools %s %s, %d active peers, %s\n", b.GetName(), host,
 			textsafe.Clean(b.GetEndpoint()), b.GetPool4(), b.GetPool6(), b.GetPeers(), state)
+		if k := b.GetPublicKey(); k != "" {
+			fmt.Fprintf(w, "       key %s (the users compare it with the line PublicKey of a configuration)\n",
+				textsafe.Clean(k))
+		}
 	}
 	for _, o := range v.GetOffers() {
 		fmt.Fprintf(w, "offer %s %s: bridges %s, groups %s, approval %s\n", o.GetTargetKind(), o.GetTargetName(),

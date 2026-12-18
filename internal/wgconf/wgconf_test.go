@@ -13,7 +13,8 @@ func response() *apiv1.GetWireGuardPeerConfigResponse {
 	return &apiv1.GetWireGuardPeerConfigResponse{PeerName: "phone", Address4: "10.99.3.7/32",
 		Address6: "fd99:0:0:3::7/128", Dns4: "10.99.3.1", Dns6: "fd99:0:0:3::1", Zone: "home.arpa", Mtu: 1280,
 		BridgePublicKey: base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{1}, 32)),
-		Endpoint:        "wg.example.org:51820", AllowedIps: []string{"10.99.3.1/32", "100.64.0.0/16"}, KeepaliveS: 25}
+		Endpoint:        "wg.example.org:51820", AllowedIps: []string{"10.99.3.1/32", "100.64.0.0/16", "fd99:0:0:3::1/128"},
+		KeepaliveS: 25}
 }
 
 func TestFile(t *testing.T) {
@@ -35,7 +36,7 @@ func TestFile(t *testing.T) {
 	want := "[Interface]\nPrivateKey = " + base64.StdEncoding.EncodeToString(priv) + "\n" +
 		"Address = 10.99.3.7/32, fd99:0:0:3::7/128\nDNS = 10.99.3.1, fd99:0:0:3::1, home.arpa\nMTU = 1280\n\n" +
 		"[Peer]\nPublicKey = AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=\nEndpoint = wg.example.org:51820\n" +
-		"AllowedIPs = 10.99.3.1/32, 100.64.0.0/16\nPersistentKeepalive = 25\n"
+		"AllowedIPs = 10.99.3.1/32, 100.64.0.0/16, fd99:0:0:3::1/128\nPersistentKeepalive = 25\n"
 	if f != want {
 		t.Fatalf("the file:\n%s\nwant:\n%s", f, want)
 	}
@@ -72,6 +73,11 @@ func TestInjection(t *testing.T) {
 		"endpoint zone": func(r *apiv1.GetWireGuardPeerConfigResponse) {
 			r.Endpoint = "[fe80::1%x\n[Interface]\nPostUp = id]:51820"
 		},
+		// S-410: one node can not make the peer a full tunnel or send its DNS outside the tunnel.
+		"default route": func(r *apiv1.GetWireGuardPeerConfigResponse) { r.AllowedIps = []string{"0.0.0.0/0"} },
+		"half route":    func(r *apiv1.GetWireGuardPeerConfigResponse) { r.AllowedIps = []string{"0.0.0.0/1", "128.0.0.0/1"} },
+		"default 6":     func(r *apiv1.GetWireGuardPeerConfigResponse) { r.AllowedIps = append(r.AllowedIps, "2000::/3") },
+		"dns outside":   func(r *apiv1.GetWireGuardPeerConfigResponse) { r.Dns4 = "192.0.2.53" },
 		"endpoint zone line": func(r *apiv1.GetWireGuardPeerConfigResponse) {
 			r.Endpoint = "[fe80::1%x\nAllowedIPs = 0.0.0.0/0 #]:51820"
 		},

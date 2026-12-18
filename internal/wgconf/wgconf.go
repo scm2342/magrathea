@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"net"
 	"net/netip"
+	"slices"
 	"strconv"
 	"strings"
 
@@ -138,6 +139,17 @@ func (c Config) Check() error {
 			if !p.IsValid() || p.Addr().Zone() != "" {
 				return fmt.Errorf("the network %v", p)
 			}
+		}
+	}
+	// S-410: the answer of one node can not make the peer a full tunnel or send its DNS queries outside the tunnel.
+	for _, p := range c.AllowedIPs {
+		if p.Addr().Is6() && p.Bits() < 16 || !p.Addr().Is6() && p.Bits() < 8 {
+			return fmt.Errorf("the allowed network %v is too large", p)
+		}
+	}
+	for _, a := range c.DNS {
+		if !slices.ContainsFunc(c.AllowedIPs, func(p netip.Prefix) bool { return p.Contains(a) }) {
+			return fmt.Errorf("the DNS address %v is outside the allowed networks", a)
 		}
 	}
 	for _, a := range c.DNS {
