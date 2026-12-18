@@ -29,12 +29,15 @@ confirm. The keys never leave the device.
 | Internet traffic through an exit node | when you use an exit node, that host carries your internet traffic (as a VPN provider). Without an exit node, your internet traffic does not go through the network. |
 | Your paths | the server nodes see the tunnels that they carry as a relay (as in each Nebula network). Only when the admins turn the reports on, your device also reports the paths of its tunnels: which devices it talks to, directly or through a relay (no traffic, no addresses). |
 | Traffic to a site through a gateway | the gateway host carries the traffic to the networks of its route |
+| The traffic of a [WireGuard peer](wireguard.md) | the host of the bridge decrypts the traffic of each of its peers before it goes into the network, also the traffic of a device of the network to a peer: root on that host can read it |
+| The last handshake of a WireGuard peer | the bridge reports it; the admins see it (only the day when they turned off the view of the connected devices) |
+| The DNS names of a WireGuard peer | the configuration of a peer makes the DNS of the bridge the resolver of the client: the bridge gets the names that the client looks up while the tunnel is on. With the option `-dns-forward` of the bridge, it sends the names outside the network zone to the resolvers of its host. |
 | The state of your device in a debug session | only when you turn on the debug mode, or when you accepted the debug grant on the device and an admin starts a session in its limits: a user with the role `debugger` reads the state, the network data, the logs or the metrics of that device until the end (`magrathea debug status` shows who read what) |
 
 ## What they can not see
 
-- The data in the tunnels between two devices. Nebula encrypts it from device to device. A server node that relays a
-  tunnel forwards only encrypted packets.
+- The data in the tunnels between two devices with the agent. Nebula encrypts it from device to device. A server node
+  that relays a tunnel forwards only encrypted packets. A WireGuard peer is different: refer to the table above.
 - Your passkeys: a passkey stays on your device or your security key.
 - Your password, in the state: the server nodes keep only a hash of it (Argon2id). But at each login, your device
   sends the password through TLS to one server node (a credential node), which checks it. Thus a compromised

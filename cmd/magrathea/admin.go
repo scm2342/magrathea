@@ -318,7 +318,7 @@ applies at once or waits for approvals: magrathea admin approvals show):
                                       (critical); off: all peers stop until the gate is on again
   wireguard bridge put -name <name> -device <device or node> -endpoint <host:port> [-dns-forward]
                                       add or change a bridge (critical); wireguard:<name> in the policy names its peers
-  wireguard bridge remove <name>      (critical) its peers stop
+  wireguard bridge remove <name>      (critical) its peers end (a rollback does not bring them back)
   wireguard bridge rekey <name>       the host makes new keys (high); the peers need a new configuration
   wireguard offer (-profile <name> | -group <name>) -bridges a,b [-groups none|inherit] [-approval admin|none]
                                       the bridges on which the users add own peers (high; critical with inherit or

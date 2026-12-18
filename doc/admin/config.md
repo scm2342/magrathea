@@ -51,8 +51,8 @@ magrathea config plan -detailed-exitcode home.yaml   # the exit code 0: no chang
   names the profiles and the server nodes.
 - A Kubernetes cluster that is not in `k8sClusters` is removed: its Services lose their devices. The profile of a
   cluster does not change.
-- A WireGuard bridge that is not in `wireguard.bridges` is removed: its peers stop. The host of a bridge does not
-  change. The ranges (`ipv4` and `ipv6`, both or none) change only while the gate is off and no bridge has a pool
+- A WireGuard bridge that is not in `wireguard.bridges` is removed: its peers end (a rollback does not bring them
+  back). The host of a bridge does not change. The ranges (`ipv4` and `ipv6`, both or none) change only while the gate is off and no bridge has a pool
   (also a bridge that was deleted in the last 30 days): a document that changes the ranges has `maxLifetime: 0s` and
   no bridges.
 - A document does not make or delete users and devices. A login, a device or a server node that the network does not

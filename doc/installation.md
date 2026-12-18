@@ -25,6 +25,7 @@ This page tells how to install, update and remove Magrathea. To make a network a
 - The overlay DNS (optional): systemd-resolved.
 - A subnet gateway, an exit node, or a device that uses an exit node (optional): `nft` (nftables), `ip` (iproute2),
   and a kernel with nftables and NAT.
+- The host of a [WireGuard bridge](admin/wireguard.md) (optional, Linux): `nft` and the kernel module `wireguard`.
 - Each user with a login: an authenticator app (TOTP).
 - The Android app: Android 13 (API 33) or later ([Android](user/android.md)).
 
@@ -53,6 +54,11 @@ and have a sandbox. The exceptions:
   root. On Windows, the service `Magrathea` runs Nebula as LocalSystem ([Windows](#windows)).
 - On a device, the service `magrathea-hooks` (off by default) runs the [local hooks](admin/hooks.md) of the host admin
   as root, without a sandbox: the hooks change the firewall and the services of the host.
+- The [WireGuard bridges](admin/wireguard.md) of a host: the unit `magrathea-wgbridge` (a server node:
+  `magrathea-server-wgbridge`) has `CAP_NET_ADMIN`, `CAP_NET_BIND_SERVICE` and `CAP_SYS_ADMIN`, and only the
+  namespace type `net`. It needs `CAP_SYS_ADMIN` to make the network namespace of each bridge. The supervisor keeps
+  the capabilities; each bridge process drops `CAP_SYS_ADMIN` before it reads from the network. A path unit starts it
+  only when the generation of the host has a bridge.
 
 ## Get the release
 
@@ -569,8 +575,8 @@ sudo ./magrathea install -server
 ```
 
 This copies the binary to `/usr/local/bin`; makes the users `magrathea`, `magrathea-nebula` and `magrathea-signer`;
-installs the units `magrathea-server`, `magrathea-server-nebula`, `magrathea-signer` and `magrathea-signer-key` and the
-commands `magrathea-server-init` and `magrathea-server-join`; makes the spool folder of the automatic backups
+installs the units `magrathea-server`, `magrathea-server-nebula`, `magrathea-signer`, `magrathea-signer-key` and
+`magrathea-server-wgbridge` (only with a [WireGuard bridge](admin/wireguard.md) on the node) and the commands `magrathea-server-init` and `magrathea-server-join`; makes the spool folder of the automatic backups
 (`/var/lib/magrathea-backup`, the group `magrathea-backup`; [Backups](admin/backups.md)); and enables the units. The
 units wait until the network exists. Open TCP and UDP 4242 in your firewall. The keys of the node are in the signer
 ([the keys of a node](admin/server-nodes.md#the-keys-of-a-node)).
@@ -592,7 +598,8 @@ sudo usermod -a -G magrathea-users alice
 
 - `install` does the same with the units of a device and the command `magrathea-join`. The units are
   `magrathea-agent`, `magrathea-nebula`, `magrathea-agent-key` (it makes the wrapping keys of the device keys one time:
-  [The keys of a device](admin/devices.md#the-keys-of-a-device)) and `magrathea-hooks` (off until you enable it).
+  [The keys of a device](admin/devices.md#the-keys-of-a-device)), `magrathea-wgbridge` (only with a
+  [WireGuard bridge](admin/wireguard.md) on the device) and `magrathea-hooks` (off until you enable it).
   Before the join, the agent runs in the mode "not joined": its socket offers only the guided onboarding ([Join a
   device](user/join.md#the-guided-way)). Nebula starts when the device joined. When polkit is missing
   ([Requirements](#requirements)), `install` stops before it writes a file. When it makes the directory of the polkit
@@ -702,7 +709,7 @@ magrathea completion fish | source             # fish: or save it as ~/.config/f
 | Linux package | `sudo apt install ./magrathea_<new version>_amd64.deb`, `sudo dnf install ./magrathea-<new version>-1.x86_64.rpm` or `apk add --allow-untrusted ./magrathea-agent_<new version>_x86_64.apk`: it restarts the agent and Nebula (VM tests `pkg-debian`, `pkg-ubuntu`, `pkg-fedora`, `pkg-alpine`); a server node with both files (`magrathea` and `magrathea-server`): it restarts the signer, the server and the Nebula of the server (VM tests `pkg-server-*`) |
 | Linux package from the repositories | `sudo apt update && sudo apt install --only-upgrade magrathea magrathea-server` or `sudo dnf upgrade 'magrathea*'`; a server node with held packages: first `sudo apt-mark unhold magrathea magrathea-server`, or for dnf `sudo dnf upgrade --setopt=disable_excludes=magrathea 'magrathea*'`. A routine upgrade of the host updates them too, unless they are held. The repositories have only the newest release; the older ones are on the releases page. Not tested in a VM test. |
 | NixOS module | update the flake input of Magrathea, then `sudo nixos-rebuild switch` (the VM test `upgrade-v0.49.0` tests this from v0.49.0) |
-| systemd installation | verify and unpack the new release, `sudo ./magrathea install [-server]`, then `sudo systemctl restart magrathea-agent magrathea-nebula` (and `magrathea-hooks` when you enabled it; a server node: `magrathea-signer magrathea-server magrathea-server-nebula`; the host of the edge: `magrathea-edge`). Restart the signer too, else the old signer keeps running. Not tested. |
+| systemd installation | verify and unpack the new release, `sudo ./magrathea install [-server]`, then `sudo systemctl restart magrathea-agent magrathea-nebula` and `sudo systemctl try-restart magrathea-wgbridge` (and `magrathea-hooks` when you enabled it; a server node: `magrathea-signer magrathea-server magrathea-server-nebula` and `try-restart magrathea-server-wgbridge`; the host of the edge: `magrathea-edge`). Restart the signer too, else the old signer keeps running. Not tested. |
 | `magrathea up` | `magrathea down`, then `sudo ./magrathea up` with the new binary. Not tested. |
 | macOS | verify and unpack the new release, then `sudo ./magrathea install`: it copies the new binary and restarts the daemon. Not tested. |
 | OpenBSD, FreeBSD | verify and unpack the new release, then `./magrathea install [-server]` as root: it copies the new binary and restarts the service. Not tested. |

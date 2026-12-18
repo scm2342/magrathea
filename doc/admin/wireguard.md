@@ -47,20 +47,24 @@ changes it. The host of a bridge does not change.
   into the overlay and to the DNS of the bridge: not to the host, its local network or the internet.
 - `-dns-forward`: the DNS of the bridge also answers the names outside the overlay zone with the resolvers of the
   host. Without it, the DNS of the bridge refuses them.
+- `admin wireguard list` shows the public WireGuard key of each bridge. The users compare it with the line
+  `PublicKey` of the configuration of a peer: tell them the key through another channel.
 - `admin wireguard bridge rekey <name>`: the host makes new keys of the bridge. Each peer then needs its configuration
   again; the frontends show its configuration as outdated.
 - `admin wireguard bridge remove <name>`: the peers of the bridge end.
 
 ## The offers and the peers
 
-`admin wireguard offer (-profile <name> | -group <name>) -bridges a,b` gives the users of a profile or a group the
-right to add own peers on these bridges (up to the quota).
+`admin wireguard offer -group <name> -bridges a,b` gives the users of the group the right to add own peers on these
+bridges (up to the quota). `admin wireguard offer -profile <name> -bridges a,b` gives no user a right: it sets the
+groups of the peers that an admin adds for the profile. The groups setting of each peer follows the present offers
+(of the groups of its owner, or of its profile): a change of an offer changes the existing peers too.
 
 - `-groups none` (default): a peer has no groups. The policy names the peers of a bridge with `wireguard:<bridge>`.
   `-groups inherit` (critical): a peer also gets the groups of its owner and `user:<login>` selects it, as a device of
   the owner.
 - `-approval admin` (default): a new peer waits until an approver approves it (`admin wireguard approve <peer>`).
-  A peer that waits ends after 30 days. `-approval none` (critical): the user adds peers alone.
+  A peer that waits ends after 30 days. `-approval none` (critical): a new peer needs no approver.
 - An offer has the risk class high; with `-groups inherit` or `-approval none`, critical.
 - `admin wireguard offer -clear (-profile <name> | -group <name>)` removes the offer (medium). A peer that a user
   added under an offer stops when no offer of the groups of its owner has its bridge. It starts again with a new
@@ -70,7 +74,9 @@ right to add own peers on these bridges (up to the quota).
 - `any` never selects a peer, as a source or as a destination. A rule for peers names `wireguard:<bridge>`, or a group
   or a user with `-groups inherit`.
 
-Each new peer and each new key of a peer has the risk class high (a step-up). A revocation is low. When the owner is
+Each new peer, each renewal and each new key of a peer has the risk class high (a step-up). In a network with two or
+more owners and admins, a change of this class by a user also waits for the approval of one of them (a proposal), also
+with `-approval none`. A revocation is low. When the owner is
 removed or the bridge is deleted, the peers end at once; when the owner is disabled, the peers stop. An ended peer
 keeps its addresses for 30 days.
 
@@ -109,6 +115,9 @@ view of the connected devices off, the state keeps only the day of the last hand
 - A peer has no agent: no managed settings, no kill switch, no exit node, no debug mode, no posture report, and no
   protection of the key. A stolen key operates until the revocation or the end of the peer.
 - The server nodes never make or see a private key of a peer. MCP never makes one.
+- A frontend gets the configuration of a peer from one server node. It refuses a configuration with a very large
+  network (a full tunnel) or a DNS server outside the tunnel, but one compromised node can give the key and the
+  endpoint of another host. The users compare the key of the bridge.
 
 ## In the network document
 

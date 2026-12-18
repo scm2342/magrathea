@@ -20,8 +20,10 @@ app, add a tunnel from the QR code, or import the text as a file (`-out phone.co
 has the private key of the peer: do not keep a copy.
 
 A new peer has the risk class high: give your second factor again if the command asks for it. When the offer needs an
-approver, the peer waits. The private key of the command is then lost: after the approval, make a new key with
-`magrathea wireguard rekey phone`.
+approver, the peer waits: the command shows the configuration, and the peer works after the approval. When the network
+has two or more owners and admins, the change itself waits for the approval of one of them (a proposal). The command
+then shows no configuration, and its private key is lost: after the approval, make a new key with
+`magrathea wireguard rekey phone`. The same approval applies to `renew` and `rekey`.
 
 To keep the private key only on the client, make the key pair in the WireGuard app (or `wg genkey | tee private |
 wg pubkey` on Linux) and give the public key:
@@ -34,6 +36,15 @@ The configuration then has a line `# PrivateKey = <the private key of this peer>
 client.
 
 The web GUI has the same functions on the page **WireGuard**, with the QR code and a download of the file.
+
+The line `DNS =` of the configuration makes the DNS of the bridge the resolver of the client while the tunnel is on.
+The bridge answers the names of the network zone. It answers other names only when the admin turned on `-dns-forward`
+for the bridge; else the client can not resolve internet names while the tunnel is on. Then remove the line `DNS =`
+and use the addresses of the network, or ask your admin.
+
+Compare the line `PublicKey` of the section `[Peer]` with the key of the bridge that your admin tells you. The
+frontend gets the configuration from one server node; a compromised node can give the key and the endpoint of another
+host, which then gets the traffic of the peer.
 
 ## Use a peer
 
