@@ -19,7 +19,7 @@ This directory keeps ideas that we possibly examine at a later time. An idea is 
 | [IDEA-0013](0013-renewal-helper-for-unmanaged-routers.md) | A small renewal helper for unmanaged routers | New | ADR-0036, ADR-0007, ADR-0014 |
 | [IDEA-0014](0014-gateways-and-exit-nodes-on-server-nodes.md) | Subnet gateways and exit nodes on server nodes | Promoted to ADR-0038 | ADR-0038, ADR-0037, ADR-0016, ADR-0027, ADR-0002 |
 | [IDEA-0015](0015-android-biometric-factor.md) | An Android-only factor: a Keystore key with the fingerprint or the PIN | New | ADR-0039, ADR-0026 |
-| [IDEA-0016](0016-router-support.md) | The agent on routers (OpenWrt) | New | ADR-0030, ADR-0016, ADR-0036 |
+| [IDEA-0016](0016-router-support.md) | The agent on routers (OpenWrt) | New | ADR-0030, ADR-0016, ADR-0036, ADR-0089 |
 | [IDEA-0017](0017-tray-icon.md) | A desktop client app with a tray icon | Promoted to plan 37 / ADR-0061 | ADR-0014, ADR-0041, ADR-0026, ADR-0004, ADR-0011, ADR-0061 |
 | [IDEA-0018](0018-mcp-and-catalogs-on-the-public-web-presence.md) | MCP and the AI and API catalogs on the public web presence | New | ADR-0014, ADR-0020, ADR-0024, ADR-0026, ADR-0027, ADR-0053, ADR-0054 |
 | [IDEA-0019](0019-invitation-through-the-app-store-installation.md) | Keep the invitation through the installation from an app store | New | ADR-0011, ADR-0019, ADR-0024, ADR-0027, ADR-0039, ADR-0054 |
@@ -53,7 +53,7 @@ This directory keeps ideas that we possibly examine at a later time. An idea is 
 | [IDEA-0047](0047-one-cluster-for-many-tenants.md) | One cluster for many tenants, with shared lighthouses | Parked (plan 01 blocks it: a non-goal) | ADR-0006, ADR-0014, ADR-0024, ADR-0027, ADR-0042, ADR-0052 |
 | [IDEA-0048](0048-a-macos-app-bundle.md) | A macOS app bundle with a signature of Apple | Parked (needs an account of Apple) | ADR-0011, ADR-0080, ADR-0081 |
 | [IDEA-0049](0049-a-local-read-model-of-the-frontends.md) | A local read model for the frontends on a slow link | New | ADR-0014, ADR-0021, ADR-0025, ADR-0002 |
-| [IDEA-0050](0050-wireguard-clients-through-a-bridge.md) | Standard WireGuard clients through a bridge into the overlay | New | ADR-0014, ADR-0036, ADR-0016, ADR-0038, ADR-0085, ADR-0059, ADR-0002, ADR-0004, ADR-0040 |
+| [IDEA-0050](0050-wireguard-clients-through-a-bridge.md) | Standard WireGuard clients through a bridge into the overlay | Promoted to plan 58 / ADR-0089 (no release) | ADR-0089, ADR-0014, ADR-0036, ADR-0016, ADR-0038, ADR-0085, ADR-0059, ADR-0002, ADR-0004, ADR-0040 |
 
 ## Rules (ADR-0031)
 

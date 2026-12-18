@@ -1826,3 +1826,25 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      by the owner (2026-12-17):** the small ones of the backlog also go into 0.49: S-400, S-401 and S-402 are small;
      S-399 stays in the backlog (not small: the user of a pipe client is known only after its first data, so a separate
      pipe for the administrators is necessary).
+
+#### The WireGuard bridge (58; IDEA-0050; the owner, 2026-12-18)
+
+487. ~~The WireGuard range~~ (58 §2, ADR-0089): the pool of a bridge must be outside the overlay networks (the spike
+     `wireguard-bridge`). **Recommendation:** one WireGuard range for the network; each bridge gets a `/24` of it.
+     **Decision (2026-12-18, the owner):** the recommendation.
+488. ~~The key of a WireGuard peer~~ (58 §2, ADR-0089): **Recommendation:** both ways, as for unmanaged devices: the
+     client makes the key (recommended), or the frontend makes it and shows the configuration once; the server nodes
+     never see a private key. **Decision (2026-12-18, the owner):** the recommendation (MCP never makes a key: a
+     technical default of the agent).
+489. ~~Who adds a WireGuard peer~~ (58 §6, ADR-0089): **Recommendation:** a user for themselves up to a quota, an
+     admin also for others; each peer is high with step-up. **Decision (2026-12-18, the owner):** the
+     recommendation (the quota `wireguard_peers_per_user`, default 3: a technical default of the agent).
+490. ~~The next step after the spike~~ (58): **Recommendation:** a plan and an ADR (Proposed), no release.
+     **Decision (2026-12-18, the owner):** the recommendation (plan 58, ADR-0089).
+491. A bridge on a server node (58 §6, ADR-0038): a server node has the CA keys and the signer; a bridge has a public
+     WireGuard port and the traffic of other devices. **Recommendation:** not in the first release; a bridge is a
+     separate device. Later behind the gate of ADR-0038, with the class critical.
+492. IPv6 addresses of the WireGuard peers (58 §8): **Recommendation:** IPv4 only in the first release; IPv6 when the
+     overlay of the network has IPv6 and a user asks.
+493. The release of plan 58 (05, 58): **Recommendation:** the owner decides it when the roadmap after Phase 8 is set
+     (Phase 9 first).

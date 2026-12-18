@@ -1,14 +1,14 @@
 # IDEA-0050: Standard WireGuard clients through a bridge into the overlay
 
-- Status: New
+- Status: Promoted to plan 58 / ADR-0089 (no release)
 - Date: 2026-12-18
-- Related ADRs: ADR-0014 (the bridge and the destinations are the controls, not the WireGuard client), ADR-0036 (the
-  same model as unmanaged devices: a gate, a maximum lifetime, a key that the device makes), ADR-0016 and ADR-0038
-  (the bridge is a gateway of the address pool of its peers; on a server node only behind the gate of ADR-0038),
-  ADR-0085 (one host represents the identities of devices without Nebula), ADR-0059 (the confirmation limit replaces
-  the renewal of a certificate), ADR-0002 (a conflict of ease of use and security: off by default), ADR-0004 (no cgo:
-  the WireGuard control in pure Go), ADR-0040 (it permits only patches that fix a bug: a patch of Nebula for this
-  idea needs a new decision)
+- Related ADRs: ADR-0089 (the decision of this idea), ADR-0014 (the bridge and the destinations are the controls, not
+  the WireGuard client), ADR-0036 (the same model as unmanaged devices: a gate, a maximum lifetime, a key that the
+  device makes), ADR-0016 and ADR-0038 (the bridge is a gateway of the address pool of its peers; on a server node only
+  behind the gate of ADR-0038), ADR-0085 (one host represents the identities of devices without Nebula), ADR-0059 (the
+  confirmation limit replaces the renewal of a certificate), ADR-0002 (a conflict of ease of use and security: off by
+  default), ADR-0004 (no cgo: the WireGuard control in pure Go), ADR-0040 (no patch of Nebula is necessary: the spike
+  wireguard-bridge)
 
 ## Idea
 

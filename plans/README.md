@@ -61,6 +61,7 @@ Magrathea runs on the lighthouses. Thus, it has the same resilience as Nebula.
 | [55-frontend-parity.md](55-frontend-parity.md) | The parity of the frontends (0.43): each function in the CLI, the web GUI, the TUI and MCP; the exceptions of MCP (question 447), the generic screens of the TUI (question 448), the gaps of the audit of 2026-12-13 |
 | [56-kubernetes-services.md](56-kubernetes-services.md) | Kubernetes Services in the overlay (release 0.47): the operator, one device for each Service with `loadBalancerClass: magrathea.io/lb`, the cluster object with its scope, the enrollment with ServiceAccount tokens, the names below a cluster label |
 | [57-openbsd-and-freebsd.md](57-openbsd-and-freebsd.md) | OpenBSD and FreeBSD (Phase 8b, release 0.48): the agent and the server node on servers, firewalls and gateways; the paths and rc.d as macOS, the firewall mode `off` with pf rules in the hooks, DNS through `unbound`, the test VMs from Nix images |
+| [58-wireguard-bridge.md](58-wireguard-bridge.md) | The WireGuard bridge (design, no release): standard WireGuard clients in the overlay through a bridge; the range outside the overlay, the controls on the bridge (`local_cidr`) and on the destination (`cidr`), the gate and the quota |
 | [29-frontends-on-more-devices.md](29-frontends-on-more-devices.md) | Frontends on more devices (Phase 6, releases 0.11 and later): the local web GUI, passkeys, Android admin functions, debug mode |
 
 Decisions are in [`../adr/`](../adr/README.md). Ideas for a later time are in [`../ideas/`](../ideas/README.md).
