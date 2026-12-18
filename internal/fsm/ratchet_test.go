@@ -1,11 +1,13 @@
 package fsm
 
 import (
+	"database/sql"
 	"errors"
 	"slices"
 	"testing"
 
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	"github.com/scm2342/magrathea/internal/devfeature"
 )
 
 // lackOf calls featureLack in a transaction of the state.
@@ -74,4 +76,44 @@ func TestFeatureRatchet(t *testing.T) {
 	if _, err := n.m.Apply(ctx, n.index, 1, n.seal(n.changeSetV2(n.owner, ops(n.group("x")), v2{}))); !errors.Is(err, ErrUnknownCommand) {
 		t.Fatalf("err %v, want ErrUnknownCommand", err)
 	}
+}
+
+// TestHostCapabilityNotRatcheted: a capability of the host (device/wireguard-bridge) is in the report of a node, but
+// it is not a feature of the gate. The ratchet does not record it when all nodes report it, and a binary that does not
+// have it does not stop: else a node on a host without it (OpenBSD, FreeBSD, Linux without nft) stops for ever.
+func TestHostCapabilityNotRatcheted(t *testing.T) {
+	n := newAdminNet(t)
+	node := n.f.manifest.GetNodes()[0].GetId()
+	fs := slices.Concat(Features(), []string{devfeature.WireGuardBridge})
+	slices.Sort(fs)
+	fs = slices.Compact(fs)
+	mustApply(t, n.apply(n.report(n.f.node, node, &raftv1.ReportNodeVersion{NodeId: node, BinaryVersion: "0.50.0",
+		Features: fs})))
+	var recorded int
+	if err := n.db.QueryRow(`SELECT count(*) FROM enabled_features WHERE feature = ?`,
+		devfeature.WireGuardBridge).Scan(&recorded); err != nil {
+		t.Fatal(err)
+	}
+	if recorded != 0 {
+		t.Fatal("the ratchet recorded the capability of the host")
+	}
+
+	// A state that has the capability recorded (a network of a build before this fix): no stop.
+	if _, err := n.db.Exec(`INSERT INTO enabled_features VALUES (?)`, devfeature.WireGuardBridge); err != nil {
+		t.Fatal(err)
+	}
+	if f, err := unknownEnabledOf(n.db, slices.DeleteFunc(slices.Clone(Features()),
+		func(s string) bool { return s == devfeature.WireGuardBridge })); err != nil || f != "" {
+		t.Fatalf("unknown enabled %q (err %v) for a host without the capability", f, err)
+	}
+}
+
+// unknownEnabledOf calls unknownEnabledIn with the features known of a binary.
+func unknownEnabledOf(db *sql.DB, known []string) (string, error) {
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		return "", err
+	}
+	defer func() { _ = tx.Rollback() }()
+	return unknownEnabledIn(ctx, tx, known)
 }

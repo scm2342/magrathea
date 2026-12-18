@@ -33,6 +33,10 @@ var Features = []string{
 // it. It is not in Features: the devices of the other platforms never get it, and no update can give it to them.
 const WireGuardBridge = "device/wireguard-bridge"
 
+// IsHostCapability reports whether f is a capability of the host (WireGuardBridge), not a feature of the gate. The
+// ratchet of the gate never records it: one host without it must not stop the server node on it.
+func IsHostCapability(f string) bool { return f == WireGuardBridge }
+
 // The units of the WireGuard bridges: of the agent and of a server node (contrib/systemd, the NixOS module).
 const (
 	agentBridgeUnit  = "magrathea-wgbridge.service"

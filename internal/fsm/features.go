@@ -354,6 +354,9 @@ func featureLack(ctx context.Context, a *apply, f string) ([]string, error) {
 	if err != nil || len(lack) > 0 {
 		return lack, err
 	}
+	if devfeature.IsHostCapability(f) { // not a feature of the gate: the ratchet does not record it
+		return nil, nil
+	}
 	// Enabled now: the ratchet keeps it enabled (F23; a base feature since release 0.15.0).
 	res, err := a.tx.ExecContext(ctx, `INSERT OR IGNORE INTO enabled_features VALUES (?)`, f)
 	if err != nil {
@@ -399,7 +402,7 @@ func recordEnabled(ctx context.Context, a *apply) error {
 		return err
 	}
 	for _, f := range sortedKeys(common) {
-		if baseFeatures[f] {
+		if baseFeatures[f] || devfeature.IsHostCapability(f) {
 			continue
 		}
 		res, err := a.tx.ExecContext(ctx, `INSERT OR IGNORE INTO enabled_features VALUES (?)`, f)
@@ -423,12 +426,20 @@ func recordEnabled(ctx context.Context, a *apply) error {
 
 // unknownEnabled returns a recorded feature that this binary does not know (a newer node enabled it); empty: none.
 func unknownEnabled(ctx context.Context, tx *sql.Tx) (string, error) {
+	return unknownEnabledIn(ctx, tx, Features())
+}
+
+// unknownEnabledIn returns an enabled feature that is not in known (sorted).
+func unknownEnabledIn(ctx context.Context, tx *sql.Tx, known []string) (string, error) {
 	fs, err := column(ctx, tx, `SELECT feature FROM enabled_features ORDER BY feature`)
 	if err != nil {
 		return "", err
 	}
-	known := Features()
 	for _, f := range fs {
+		// A capability of the host that an older build recorded: a host without it does not stop.
+		if devfeature.IsHostCapability(f) {
+			continue
+		}
 		if _, ok := slices.BinarySearch(known, f); !ok {
 			return f, nil
 		}
