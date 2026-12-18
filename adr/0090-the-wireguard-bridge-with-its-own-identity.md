@@ -72,3 +72,5 @@ on a server node behind the gate of ADR-0038, the offers with `-groups none|inhe
 - IDEA-0050 (WireGuard clients through a bridge): promoted to ADR-0089, now this decision.
 - IDEA-0016 (the agent on routers): a router with WireGuard can use a bridge without the agent; the agent on routers
   stays the better way for a managed router.
+- IDEA-0054 (services of a device without Kubernetes): easier; the second identity of a host and the offers are
+  its pattern.

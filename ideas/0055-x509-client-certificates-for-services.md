@@ -4,7 +4,8 @@
 - Date: 2026-12-18
 - Related ADRs: ADR-0052 (makes it easier: the signer issues only with an entitlement of the voters; a new kind of
   entitlement), ADR-0014 (makes it easier: the backend checks the identity itself, not a header that another sender
-  can write), ADR-0085 (makes it easier: a publication is the object that gets a CA), ADR-0091 (no change: HTTPS,
+  can write), ADR-0085 and ADR-0093 (make it easier: a publication is the
+  object that gets a CA), ADR-0091 (no change: HTTPS,
   the server certificates, stay outside Magrathea), ADR-0092 (no change: a client CA is not a root that a device
   trusts; the agent installs no root), ADR-0026 (makes it more difficult: "Magrathea is not an identity provider"
   is a non-goal of plan 01; this idea needs a new decision about that sentence)

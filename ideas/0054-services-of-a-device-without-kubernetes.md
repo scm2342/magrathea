@@ -1,8 +1,10 @@
 # IDEA-0054: Services of a device without Kubernetes (servers and devices of users)
 
-- Status: New
+- Status: Promoted to plan 61 / ADR-0093 (Proposed; release 0.51, question 514)
 - Date: 2026-12-18
-- Related ADRs: ADR-0085 (makes it easier: the publication, the proxy in user space, the destination-only groups
+- Related ADRs: ADR-0093 (decides this idea), ADR-0090 (makes it easier: the second identity of a host and the
+  offers are the pattern), ADR-0085 (makes it easier: the publication, the proxy in user space, the
+  destination-only groups
   and `mg:service` are the base; its cluster object is the model of the scope), ADR-0091 (makes it easier: the
   function "is this name free" and the rule that no name of another owner is below a login), ADR-0014 (no change:
   the scope and the names are checked on the server nodes; the consent of the user is an addition, not the control),
@@ -114,3 +116,4 @@ setting of plan 59 §5). Thus no admin and no server node can make a device open
 - A laptop sleeps and moves. The presence (plan 33) shows it; the documentation says that level 3 is not for a
   service that other persons depend on.
 - The order of the work: level 1, then 2, then 3. Level 3 needs its own security review of the design.
+- The owner decided on 2026-12-19 (question 515): no change of MCP. Plan 61 has no tool of MCP that publishes.

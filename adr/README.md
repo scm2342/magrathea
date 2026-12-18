@@ -96,3 +96,4 @@ Each important decision has an ADR. Refer to ADR-0001 for the rules. Use `templa
 | [ADR-0090](0090-the-wireguard-bridge-with-its-own-identity.md) | The WireGuard bridge with its own identity | Accepted |
 | [ADR-0091](0091-more-names-for-a-kubernetes-service.md) | More names for a Kubernetes Service, and HTTPS outside Magrathea | Accepted |
 | [ADR-0092](0092-typed-attachments-of-documents.md) | Typed attachments of documents; a CA certificate only for the zone | Accepted |
+| [ADR-0093](0093-services-of-a-device-with-their-own-identity.md) | Services of a device with their own identity, published inside an offer | Proposed |
