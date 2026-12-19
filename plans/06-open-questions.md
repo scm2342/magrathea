@@ -1992,3 +1992,11 @@ had the numbers 179 to 204; here each number is one higher (179 was already the 
      and a new login that is such a name. Names that are equal today stay; such a host can not have a service. The
      rule applies to each network, also without services.
      **Decision (2026-12-19, the owner):** the recommendation.
+
+#### The security round SR-2026-12-19 (30, 59, 60, 61)
+
+521. ~~The releases of the findings of SR-2026-12-19~~ (30, 59, 60, 61): S-431 to S-454; no critical, 1 high (S-431),
+     9 medium, 14 low. **Recommendation:** all in 0.51 (the code of plans 59 to 61 is only in 0.51, which is not
+     tagged; no patch release, because no released version has the code); the documentation in the round; S-442 and
+     S-443 (low, not small) into the backlog. The findings of the review of plan 59 (area A2) follow the same rule.
+     **Decision by the agent (auto mode, SR-2026-12-19):** the recommendation.

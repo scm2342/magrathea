@@ -2907,3 +2907,95 @@ a long-lived certificate of an unmanaged gateway and a later WireGuard range (A-
   connections for each source address. Tests: zone. Done: `LimitPerSource` (8 connections); `TestLimitPerSource`.
 - [ ] S-430 (low, P-OPS; backlog): nothing tells an admin that a bridge does not run (the list, the monitoring page,
   the runbooks). Fix: the host reports the state of each bridge with the contacts. Not small: the backlog.
+
+## The security round of 2026-12-19 (SR-2026-12-19; question 521)
+
+The twenty-second round with the skill `security-round`, the round of release 0.51 before the tag (auto mode).
+Baseline: `73ba0afc` (v0.50.0); HEAD `ef0496d1`. Five reviewers (areas A to E) and one more reviewer for plan 59 in
+the state machine (area A2), with the most attention on plans 59, 60 and 61. Verdict: **home lab** (no change); the
+maturity table has no change. Found in the areas A to E: no critical, 1 high, 9 medium, 14 low with an ID; info
+without an ID; none rejected (merged: the backend in the pre-approval B-02, C-01; the rate limit and the stop E-01,
+B-05; the end of a service on the host B-04, E-02; the proxy without Landlock D-04, E-03; the default `max` of an
+offer is a part of C-06). All findings are in the code or the documentation of plans 59 to 61, which only 0.51 has
+(not tagged): the fixes go into 0.51 (§6), also the high one (no released version has the code). Decision by the
+agent (auto mode, SR-2026-12-19), question 521. The report stays in `.cache/security-round/SR-2026-12-19/`. Info
+without an ID: the set hash of an attachment statement has no length of each hash (A-07); the union of the group
+offers takes the approval of the most permissive offer (A-08, documented); the host can change the ports of an
+approved service, and the policy rule limits the ports (A-09); `ServiceByRef` takes the first match (C-06); plan 39 has
+no row for plan 60 and for use 3 of plan 61 (E-04); `FuzzApply` does not reach the commands that a device signs
+(E-05); `services supervise` and `services run` have no unit test (E-06); the untracked `magrathea.exe` (E-07).
+
+- [ ] S-431 (high, P-A, A3, A4): a host whose name is a login (an old collision, question 520) can have a service:
+  the identity `<svc>.<host>` gets the certificate name of a device of the user. Then `policy.Compile` fails, so no
+  device gets a new configuration, and each change set and `Preview` fail, also `RemoveService` and a revocation.
+  Fix: `addServiceIdentity` refuses a host whose name is a login or a removed login; a new login is refused when a
+  live identity has a host with that name; a signed request of a device compiles the state after it and is rejected
+  when the compile fails. Tests: fsm (the request on such a host is rejected; the compile passes).
+- [ ] S-432 (medium, P-AUTHZ, A5): a port of a service without a local setting goes to the same port on
+  `127.0.0.1`, so one admin opens a local port of a host with a service of a profile. ADR-0093 and plan 39 say the
+  opposite. Fix: a port of a service that an admin defined runs only with a local backend (`services backend`); the
+  services that the host publishes have their backends from the request. The list shows "needs a backend". Tests:
+  devservice, agent.
+- [ ] S-433 (medium, P-AUTHZ, A7b): inside a pre-approval, `services publish` sets each loopback backend, and
+  `PublishService` (action `use`) changes the backend of an existing service, without the password. Plan 61 §8: the
+  ranges are local ports; `backend` always needs the action `service`. Fix: inside the pre-approval only the default
+  backend (the same port) or a backend whose port is inside the ranges; a change of an existing backend needs the
+  action `service`. Tests: agent.
+- [ ] S-434 (medium, P-OPS): the limit of 10 requests of a host in one hour also refuses a stop and a removal (the
+  safe direction), so after 10 publishes `services stop` and "Stop all services" fail. Fix: the limit counts only the
+  requests that publish or start. Tests: fsm.
+- [ ] S-435 (medium, P-AUTHZ, A4): the gate `profiles` stops only new requests: the services of the devices of users
+  stay in the model and get certificates until their end. Fix: `statemodel.Services` and the entitlement keep only
+  the identities of hosts of profiles with `profiles`; the documentation says it. Tests: fsm, statemodel.
+- [ ] S-436 (medium, P-I, A3): the address of an ended identity is held for the default outage budget, but its
+  certificate has the lifetime of the profile of its host. Fix: the hold is the operational lifetime of the profile
+  of the host (and of the issued certificates) plus the clock tolerance. Tests: fsm.
+- [ ] S-437 (medium, P-A, A3 through a compromised proxy): the proxies run with the group `magrathea` and reach the
+  control socket of the Nebula of the host (Landlock does not limit `connect` to a Unix socket with a path). Fix: the
+  unit `magrathea-services` gets `InaccessiblePaths=` for the socket directories of the host (contrib and
+  `nix/module.nix`), and the documentation of the limits is correct. Tests: the unit test of the units, the VM test
+  `device-services`.
+- [ ] S-438 (medium, P-I, A6): MCP shows the attachments of a document as one server node gives them, without the
+  check of the agent (the statement of the voters). Fix: MCP shows an attachment only through `CheckAttachment` of the
+  agent, as the CLI, the TUI and the web GUI; else only the type and the label. Tests: mcp.
+- [ ] S-439 (medium, P-I, A5): `list_k8s_clusters` of MCP leaves out the wildcards of a namespace entry, and
+  `propose_k8s_cluster_put` replaces the list: a proposal from that output removes the wildcards. Fix: the field
+  `wildcards` (and each other field of the entry) in the output. Tests: mcp (a round trip of each field).
+- [ ] S-440 (medium, P-DOC, A11): the intermediate CA of the HTTPS recipe (`doc/admin/https.md`, the VM test
+  `k8s-https`) has only a DNS limit, so it signs certificates for each overlay address. Fix: the recipe excludes all IP
+  addresses for the intermediate (`excluded;IP:0.0.0.0/0.0.0.0,excluded;IP:::/0`); the VM test shows that a leaf
+  with an IP address fails. Tests: VM test `k8s-https`.
+- [ ] S-441 (low, P-AUTHZ, A3): the certificates of a service that left the model for another reason (the gate, the
+  offer, a stop) are not in the blocklist. Fix: `oldServiceCerts` blocks each certificate of an identity that is not
+  a host of the model. Tests: server.
+- [ ] S-442 (low, P-A, A3; backlog): a request that waits reserves its names directly in the zone. Fix: keep the names
+  in the request until the approval. Not small: the backlog.
+- [ ] S-443 (low, P-RES; backlog): the services of a revoked or replaced host keep their names and addresses. Fix: a
+  revocation ends the identities of the host. Not small: the backlog.
+- [ ] S-444 (low, P-AUTHZ, A3): the supervisor does not read `end_ms`: the proxy does not stop itself at the end of the
+  service (plan 61 §9). Fix: the supervisor stops a proxy at its end. Tests: runner.
+- [ ] S-445 (low, P-I): `PublishService` writes the backends after the request and no new generation. Fix: write the
+  backends before the request (back on an error) and a new generation after it. Tests: agent.
+- [ ] S-446 (low, P-A, A11): the operator keeps each Event key for ever (`o.events`). Fix: a limit and the removal of
+  the keys of a route that is gone. Tests: k8soperator.
+- [ ] S-447 (low, P-AUTHZ, A5): the review of `ApproveService` and `RemoveService` shows only the ID `dsv_…`. Fix:
+  `OpText` knows the IDs of services (name and host). Tests: admin.
+- [ ] S-448 (low, P-OPS): `consent save` of the CLI writes an empty file when the agent gives no certificate. Fix: the
+  check of the TUI and the web GUI. Tests: cmd.
+- [ ] S-449 (low, P-DOC): `doc/user/services.md` says "a program can not publish a port without you"; the members of
+  the group of the agent socket and the pre-approval are exceptions. Fix: the sentence names them;
+  `doc/admin/devices.md` names each call of the action `service`.
+- [ ] S-450 (low, P-DOC): the documentation says a proxy reads only the files of the name resolution and the time
+  zone; Landlock permits `/etc` and `/nix/store`, and the network rule limits ports, not addresses or UDP. Fix: the
+  documentation says the real limits.
+- [ ] S-451 (low, P-OPS): the agent reports `device/service-proxy` also when the kernel has no Landlock; then each
+  proxy ends at once, and no frontend shows it. Fix: the capability needs Landlock; the documentation says it. Tests:
+  agent.
+- [ ] S-452 (low, P-DOC): two parts of `doc/admin/https.md` (the web server outside Kubernetes, the advice for
+  `approver-policy`) are not tested and not marked. Fix: mark them.
+- [ ] S-453 (low, P-DOC): `doc/user/security.md` says nothing about the services of a device and the CA certificate of
+  an attachment. Fix: a section.
+- [ ] S-454 (low, P-OPS, A5): `admin service offer` and `propose_service_offer` set each field that is not given to
+  its default, so a change of only the groups sets the lifetime to "no end"; the default `max` of an offer of a
+  profile is 3, question 518 says 5. Fix: a change keeps the current values; the default for a profile is 5. Tests:
+  cmd, mcp.
