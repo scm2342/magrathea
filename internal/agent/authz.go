@@ -34,6 +34,10 @@ const (
 	actionGrant = "org.magrathea.agent.grant"
 	// actionGrantOther: a grant of a host that another user joined (S-193, S-227): the password of an admin.
 	actionGrantOther = "org.magrathea.agent.grant-other"
+	// actionService: a change of the services of the host (release 0.51, plan 61 §8: the local backends): the own
+	// password; actionServiceOther: of a host that another user joined: the password of an admin.
+	actionService      = "org.magrathea.agent.service"
+	actionServiceOther = "org.magrathea.agent.service-other"
 )
 
 // callActions is the action of each call of the socket (P-03: the debug consent needs the settings right).
@@ -61,6 +65,9 @@ var callActions = map[string]string{
 	"/magrathea.local.v1.LocalAgentService/CancelOnboard":     actionJoin,
 	// The checked credential key (ADR-0078): public, as the identity.
 	"/magrathea.local.v1.LocalAgentService/GetCredentialKey": actionUse,
+	// Plan 61 §8: the services of the host; the handler asks service-other.
+	"/magrathea.local.v1.LocalAgentService/ListServices":      actionUse,
+	"/magrathea.local.v1.LocalAgentService/SetServiceBackend": actionService,
 }
 
 // callErrors writes the refusals of authorizeCalls in the protocol of the request (Connect, gRPC or gRPC-Web).
@@ -155,7 +162,7 @@ func (a *Agent) authorize(ctx context.Context, action string, interactive bool) 
 		group = a.opt.SettingsGroup
 	}
 	if action != actionSwitchOther && action != actionForgetOther && action != actionCredentialOther &&
-		action != actionGrantOther && inGroup(c.localUser, group) {
+		action != actionGrantOther && action != actionServiceOther && inGroup(c.localUser, group) {
 		return nil
 	}
 	z := &a.authz

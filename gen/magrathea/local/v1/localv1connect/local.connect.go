@@ -102,6 +102,12 @@ const (
 	// LocalAgentServiceGetCredentialKeyProcedure is the fully-qualified name of the LocalAgentService's
 	// GetCredentialKey RPC.
 	LocalAgentServiceGetCredentialKeyProcedure = "/magrathea.local.v1.LocalAgentService/GetCredentialKey"
+	// LocalAgentServiceListServicesProcedure is the fully-qualified name of the LocalAgentService's
+	// ListServices RPC.
+	LocalAgentServiceListServicesProcedure = "/magrathea.local.v1.LocalAgentService/ListServices"
+	// LocalAgentServiceSetServiceBackendProcedure is the fully-qualified name of the
+	// LocalAgentService's SetServiceBackend RPC.
+	LocalAgentServiceSetServiceBackendProcedure = "/magrathea.local.v1.LocalAgentService/SetServiceBackend"
 )
 
 // LocalAgentServiceClient is a client for the magrathea.local.v1.LocalAgentService service.
@@ -156,6 +162,9 @@ type LocalAgentServiceClient interface {
 	// Release 0.38 (ADR-0078, S-157): the credential key of the network, after the agent checked the statement of the
 	// voters against its manifest. The frontends encrypt secrets only to this key.
 	GetCredentialKey(context.Context, *connect.Request[v1.GetCredentialKeyRequest]) (*connect.Response[v1.GetCredentialKeyResponse], error)
+	// Release 0.51 (plan 61 §8): the services of this device and their local backends.
+	ListServices(context.Context, *connect.Request[v1.ListServicesRequest]) (*connect.Response[v1.ListServicesResponse], error)
+	SetServiceBackend(context.Context, *connect.Request[v1.SetServiceBackendRequest]) (*connect.Response[v1.SetServiceBackendResponse], error)
 }
 
 // NewLocalAgentServiceClient constructs a client for the magrathea.local.v1.LocalAgentService
@@ -301,6 +310,18 @@ func NewLocalAgentServiceClient(httpClient connect.HTTPClient, baseURL string, o
 			connect.WithSchema(localAgentServiceMethods.ByName("GetCredentialKey")),
 			connect.WithClientOptions(opts...),
 		),
+		listServices: connect.NewClient[v1.ListServicesRequest, v1.ListServicesResponse](
+			httpClient,
+			baseURL+LocalAgentServiceListServicesProcedure,
+			connect.WithSchema(localAgentServiceMethods.ByName("ListServices")),
+			connect.WithClientOptions(opts...),
+		),
+		setServiceBackend: connect.NewClient[v1.SetServiceBackendRequest, v1.SetServiceBackendResponse](
+			httpClient,
+			baseURL+LocalAgentServiceSetServiceBackendProcedure,
+			connect.WithSchema(localAgentServiceMethods.ByName("SetServiceBackend")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -328,6 +349,8 @@ type localAgentServiceClient struct {
 	answerOnboard     *connect.Client[v1.AnswerOnboardRequest, v1.AnswerOnboardResponse]
 	cancelOnboard     *connect.Client[v1.CancelOnboardRequest, v1.CancelOnboardResponse]
 	getCredentialKey  *connect.Client[v1.GetCredentialKeyRequest, v1.GetCredentialKeyResponse]
+	listServices      *connect.Client[v1.ListServicesRequest, v1.ListServicesResponse]
+	setServiceBackend *connect.Client[v1.SetServiceBackendRequest, v1.SetServiceBackendResponse]
 }
 
 // GetIdentity calls magrathea.local.v1.LocalAgentService.GetIdentity.
@@ -440,6 +463,16 @@ func (c *localAgentServiceClient) GetCredentialKey(ctx context.Context, req *con
 	return c.getCredentialKey.CallUnary(ctx, req)
 }
 
+// ListServices calls magrathea.local.v1.LocalAgentService.ListServices.
+func (c *localAgentServiceClient) ListServices(ctx context.Context, req *connect.Request[v1.ListServicesRequest]) (*connect.Response[v1.ListServicesResponse], error) {
+	return c.listServices.CallUnary(ctx, req)
+}
+
+// SetServiceBackend calls magrathea.local.v1.LocalAgentService.SetServiceBackend.
+func (c *localAgentServiceClient) SetServiceBackend(ctx context.Context, req *connect.Request[v1.SetServiceBackendRequest]) (*connect.Response[v1.SetServiceBackendResponse], error) {
+	return c.setServiceBackend.CallUnary(ctx, req)
+}
+
 // LocalAgentServiceHandler is an implementation of the magrathea.local.v1.LocalAgentService
 // service.
 type LocalAgentServiceHandler interface {
@@ -493,6 +526,9 @@ type LocalAgentServiceHandler interface {
 	// Release 0.38 (ADR-0078, S-157): the credential key of the network, after the agent checked the statement of the
 	// voters against its manifest. The frontends encrypt secrets only to this key.
 	GetCredentialKey(context.Context, *connect.Request[v1.GetCredentialKeyRequest]) (*connect.Response[v1.GetCredentialKeyResponse], error)
+	// Release 0.51 (plan 61 §8): the services of this device and their local backends.
+	ListServices(context.Context, *connect.Request[v1.ListServicesRequest]) (*connect.Response[v1.ListServicesResponse], error)
+	SetServiceBackend(context.Context, *connect.Request[v1.SetServiceBackendRequest]) (*connect.Response[v1.SetServiceBackendResponse], error)
 }
 
 // NewLocalAgentServiceHandler builds an HTTP handler from the service implementation. It returns
@@ -634,6 +670,18 @@ func NewLocalAgentServiceHandler(svc LocalAgentServiceHandler, opts ...connect.H
 		connect.WithSchema(localAgentServiceMethods.ByName("GetCredentialKey")),
 		connect.WithHandlerOptions(opts...),
 	)
+	localAgentServiceListServicesHandler := connect.NewUnaryHandler(
+		LocalAgentServiceListServicesProcedure,
+		svc.ListServices,
+		connect.WithSchema(localAgentServiceMethods.ByName("ListServices")),
+		connect.WithHandlerOptions(opts...),
+	)
+	localAgentServiceSetServiceBackendHandler := connect.NewUnaryHandler(
+		LocalAgentServiceSetServiceBackendProcedure,
+		svc.SetServiceBackend,
+		connect.WithSchema(localAgentServiceMethods.ByName("SetServiceBackend")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/magrathea.local.v1.LocalAgentService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case LocalAgentServiceGetIdentityProcedure:
@@ -680,6 +728,10 @@ func NewLocalAgentServiceHandler(svc LocalAgentServiceHandler, opts ...connect.H
 			localAgentServiceCancelOnboardHandler.ServeHTTP(w, r)
 		case LocalAgentServiceGetCredentialKeyProcedure:
 			localAgentServiceGetCredentialKeyHandler.ServeHTTP(w, r)
+		case LocalAgentServiceListServicesProcedure:
+			localAgentServiceListServicesHandler.ServeHTTP(w, r)
+		case LocalAgentServiceSetServiceBackendProcedure:
+			localAgentServiceSetServiceBackendHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -775,4 +827,12 @@ func (UnimplementedLocalAgentServiceHandler) CancelOnboard(context.Context, *con
 
 func (UnimplementedLocalAgentServiceHandler) GetCredentialKey(context.Context, *connect.Request[v1.GetCredentialKeyRequest]) (*connect.Response[v1.GetCredentialKeyResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.local.v1.LocalAgentService.GetCredentialKey is not implemented"))
+}
+
+func (UnimplementedLocalAgentServiceHandler) ListServices(context.Context, *connect.Request[v1.ListServicesRequest]) (*connect.Response[v1.ListServicesResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.local.v1.LocalAgentService.ListServices is not implemented"))
+}
+
+func (UnimplementedLocalAgentServiceHandler) SetServiceBackend(context.Context, *connect.Request[v1.SetServiceBackendRequest]) (*connect.Response[v1.SetServiceBackendResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.local.v1.LocalAgentService.SetServiceBackend is not implemented"))
 }

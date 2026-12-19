@@ -7,6 +7,13 @@ state of the server nodes automatically; an older binary refuses a newer state.
 
 ## Unreleased
 
+- Services of a device (plan 61, ADR-0093; not complete): the state of the services, the offers and the gate
+  `device_services`; one identity for each service and host, with its own name, address and groups
+  (`mg:device-service`; `any` does not select it). The host records the key of each identity with a statement of its
+  device key and gets its certificate (`RenewService`); the issue log names the identity. The unit
+  `magrathea-services` runs a proxy in user space for each service, as the user `magrathea-services`, with a new
+  credential `services-key`; each proxy process closes its file access with Landlock. `magrathea services list` and
+  `services backend` (a local backend on `127.0.0.0/8` or `::1`). The admin commands follow.
 - Wildcard names (plan 59 step b): an admin record `*.<parent>` and a wildcard name of a Kubernetes Service (the
   option `wildcards=` of a namespace). A wildcard owns its subtree. The stub resolver answers by RFC 4592; a name with
   only names below it now gets NODATA. Only an agent of this release gets a wildcard; the frontends show the devices

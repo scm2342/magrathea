@@ -6,11 +6,14 @@ import (
 	"net/netip"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	"connectrpc.com/connect"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/devservice"
 	"github.com/scm2342/magrathea/internal/pki"
@@ -182,5 +185,73 @@ func TestServiceStep(t *testing.T) {
 	a.opt.ServicesKey = bytes.Repeat([]byte{1}, 32)
 	if k, err := a.serviceKeys(); err != nil || k.Store == nil {
 		t.Errorf("sealed keys with services-key: %v", err)
+	}
+}
+
+// TestServiceBackendCall (plan 61 §8): the list of the services of the device with the state and the backends; a
+// local backend only in 127.0.0.0/8 or ::1, only for a port of the service; only the user who joined the host (or root,
+// or the user of the agent) sets it, another user needs service-other. The backend goes into the run file.
+func TestServiceBackendCall(t *testing.T) {
+	dir := t.TempDir()
+	a := newAgent(dir, nil)
+	a.opt.Keys = FileKeys{Dir: filepath.Join(dir, "keys")}
+	a.own = unixUser(uint32(os.Getuid() + 1))
+	a.state = &State{DeviceID: "dev_1"}
+	const id = "dsi_01MA6VZFE0X4GD7MFFQVERK5EZ"
+	svc := &apiv1.ServiceConfig{IdentityId: id, Name: "gitlab", CertName: "gitlab.web1.home.internal",
+		Ports: []uint32{443}, NebulaConfig: []byte(bridgeYAML), Ip4: "10.87.0.41"}
+	bundle := &apiv1.ConfigBundle{ConfigVersion: 1, NebulaConfig: []byte(bridgeYAML),
+		Services: []*apiv1.ServiceConfig{svc}}
+	if _, err := a.writeGeneration(bundle, certs{}); err != nil {
+		t.Fatal(err)
+	}
+	l := &localService{a}
+	ctx := stranger(4242, 100, 77)
+	list := func() *localv1.LocalService {
+		t.Helper()
+		r, err := l.ListServices(ctx, connect.NewRequest(&localv1.ListServicesRequest{}))
+		if err != nil || len(r.Msg.GetServices()) != 1 {
+			t.Fatalf("list: %v %v", r, err)
+		}
+		return r.Msg.GetServices()[0]
+	}
+	if s := list(); s.GetState() != devservice.StateKey || s.GetPorts()[0].GetBackend() != "127.0.0.1:443" ||
+		!s.GetPorts()[0].GetDefaultBackend() {
+		t.Errorf("before the key: %v", s)
+	}
+	set := func(name string, port uint32, backend string) error {
+		_, err := l.SetServiceBackend(ctx, connect.NewRequest(&localv1.SetServiceBackendRequest{Name: name, Port: port,
+			Backend: backend}))
+		return err
+	}
+	if err := set("gitlab", 443, "127.0.0.1:8443"); connect.CodeOf(err) != connect.CodePermissionDenied {
+		t.Errorf("another user: %v", err)
+	}
+	a.state.JoinedBy = strconv.Itoa(4242)
+	for _, c := range []struct {
+		name    string
+		port    uint32
+		backend string
+		code    connect.Code
+	}{
+		{"gitlab", 443, "10.0.0.1:443", connect.CodeInvalidArgument},
+		{"gitlab", 22, "127.0.0.1:22", connect.CodeInvalidArgument},
+		{"wiki", 443, "127.0.0.1:8443", connect.CodeNotFound},
+	} {
+		if err := set(c.name, c.port, c.backend); connect.CodeOf(err) != c.code {
+			t.Errorf("%s %d %s: %v", c.name, c.port, c.backend, err)
+		}
+	}
+	if err := set("gitlab", 443, "127.0.0.1:8443"); err != nil {
+		t.Fatal(err)
+	}
+	if s := list(); s.GetPorts()[0].GetBackend() != "127.0.0.1:8443" || s.GetPorts()[0].GetDefaultBackend() {
+		t.Errorf("after the backend: %v", s)
+	}
+	if err := set("gitlab", 443, ""); err != nil {
+		t.Fatal(err)
+	}
+	if s := list(); !s.GetPorts()[0].GetDefaultBackend() {
+		t.Errorf("after the reset: %v", s)
 	}
 }

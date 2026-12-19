@@ -652,9 +652,10 @@ Not public yet, for friends and other early users, but set up as a public projec
   - [x] Plan 61 (a): the state of the services, the offers, the gate `device_services`, the service identities with
     their follow rule (R-07), the names in the function of plan 59 (b), the operations of §4.1, the compiler
     (`mg:device-service` not in `any`, R-01), the feature gates. Done (2026-12-19, plan 61 §14).
-  - [ ] Plan 61 (b): first the generic parts of `internal/k8sproxy` in their own package (Nebula in user space, the
+  - [x] Plan 61 (b): first the generic parts of `internal/k8sproxy` in their own package (Nebula in user space, the
     forwarder); then the key statement, the entitlement, `RenewService`, the unit `magrathea-services` with its own
-    user and wrapping key (R-06), the local backend. Use 1 operates.
+    user and wrapping key (R-06), the local backend. Use 1 operates. Done (2026-12-19, plan 61 §14); the admin
+    commands of use 1 are in step d.
   - [ ] Plan 59 (c): the Gateway API in the operator; the VM test `k8s-names`.
   - [ ] Plan 59 (d): the PROXY protocol in the generic forwarder (for the Kubernetes proxy and the services).
   - [ ] Plan 61 (c): the request of a device (the freshness, R-08; the rate in the state, R-04) and the offers to a

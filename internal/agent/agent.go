@@ -186,6 +186,7 @@ type Agent struct {
 	bridgeCerts      sync.Map                // bridge ID → the new certificate of its identity (plan 58; wgbridge.go)
 	serviceCerts     sync.Map                // service identity ID → its new certificate (plan 61; services.go)
 	serviceKeysSent  sync.Map                // service identity ID → the key that this run recorded (plan 61; services.go)
+	backendsMu       sync.Mutex              // the file of the local backends of the services (services_local.go)
 	bridgeSent       sync.Map                // peer ID → the last reported handshake in ms (plan 58 §6; wgbridge.go)
 	unsafeTry        time.Time               // the last renewal for the unsafe networks of a gateway (plans/24)
 	dnsCh            chan struct{}           // a new dns.json

@@ -60,7 +60,44 @@ service LocalAgentService {
   // Release 0.38 (ADR-0078, S-157): the credential key of the network, after the agent checked the statement of the
   // voters against its manifest. The frontends encrypt secrets only to this key.
   rpc GetCredentialKey(GetCredentialKeyRequest) returns (GetCredentialKeyResponse);
+  // Release 0.51 (plan 61 §8): the services of this device and their local backends.
+  rpc ListServices(ListServicesRequest) returns (ListServicesResponse);
+  rpc SetServiceBackend(SetServiceBackendRequest) returns (SetServiceBackendResponse);
 }
+
+message ListServicesRequest {}
+
+message ListServicesResponse {
+  repeated LocalService services = 1; // sorted by name
+}
+
+// LocalService is a service of this device (plan 61).
+message LocalService {
+  string identity_id = 1;
+  string name = 2; // the name of the service
+  string cert_name = 3; // the name of the identity in the overlay
+  repeated LocalServicePort ports = 4;
+  // The state on this device: "key" (the key of the service waits for its record), "certificate" (the certificate
+  // waits), "ready" (the proxy can run).
+  string state = 5;
+  int64 end_ms = 6; // the end of the service (0: none)
+  string ip4 = 7;
+  string ip6 = 8;
+}
+
+message LocalServicePort {
+  uint32 port = 1; // the TCP port in the overlay
+  string backend = 2; // the local backend (host:port)
+  bool default_backend = 3; // no local setting: the same port on 127.0.0.1
+}
+
+message SetServiceBackendRequest {
+  string name = 1; // the name of the service
+  uint32 port = 2;
+  string backend = 3; // 127.0.0.0/8 or ::1 with a port; empty: the default (the same port on 127.0.0.1)
+}
+
+message SetServiceBackendResponse {}
 
 message GetCredentialKeyRequest {}
 

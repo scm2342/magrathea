@@ -361,7 +361,9 @@ the policy). It is the audience with the least access, so it can be a later step
   service …`, because `magrathea service` is the supervisor of a device without systemd, and an older binary would
   start that supervisor for `magrathea service list`; without Landlock the proxies do not start (ADR-0002: the secure
   default), and the host admin can select `-without-landlock`.
-  Not yet: `services backend` and the other commands of §8 through the agent socket.
+  Part 4 (done 2026-12-19): `services list` and `services backend` through the agent socket (the new polkit actions
+  `service` and `service-other`, as `grant` and `grant-other`), the page `doc/admin/services.md`. Step b is complete;
+  the commands `publish`, `stop`, `start`, `remove` and `allow` of §8 are in step e.
 - (c) The request of a device and the offers to a profile. Use 2.
 - (d) The frontends of the admin functions, the network document, the VM test, the documentation of the servers.
 - (e) Use 3: the offers to groups, `own`, the lifetime, the consent, the pre-approval, the tray and the local web

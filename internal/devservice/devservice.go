@@ -194,6 +194,43 @@ func nebulaPublic(b []byte) ([]byte, error) {
 	return key.PublicKey().Bytes(), nil
 }
 
+// The states of a service on its host (State).
+const (
+	StateKey         = "key"         // the key of the service waits for its record
+	StateCertificate = "certificate" // the certificate waits
+	StateReady       = "ready"       // the proxy can run
+)
+
+// State returns the state of a service of the bundle on its host, from its key (no new key) and its certificate.
+func State(s *apiv1.ServiceConfig, k *Keys, cert []byte) string {
+	b, err := k.Read(s.GetIdentityId())
+	if err != nil {
+		return StateKey
+	}
+	neb, err := nebulaPublic(b)
+	switch {
+	case err != nil || !bytes.Equal(s.GetNebulaPubkey(), neb):
+		return StateKey
+	case !certKeyIs(cert, neb):
+		return StateCertificate
+	}
+	return StateReady
+}
+
+// WriteBackends writes the file of the local backends (0640).
+func WriteBackends(path string, b Backends) error {
+	for name, ports := range b {
+		if len(ports) == 0 {
+			delete(b, name)
+		}
+	}
+	raw, err := json.MarshalIndent(b, "", "  ")
+	if err != nil {
+		return err
+	}
+	return generation.WriteFileAtomic(path, append(raw, '\n'), 0o640)
+}
+
 // certKeyIs reports whether the certificate has the public key neb.
 func certKeyIs(pemBytes, neb []byte) bool {
 	c, _, err := cert.UnmarshalCertificateFromPEM(pemBytes)

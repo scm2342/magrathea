@@ -8,7 +8,16 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"syscall"
+	"text/tabwriter"
+	"time"
+
+	"connectrpc.com/connect"
+	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
+	"github.com/scm2342/magrathea/internal/devclient"
+	"github.com/scm2342/magrathea/internal/hint"
 
 	"github.com/scm2342/magrathea/internal/devservice"
 	"github.com/scm2342/magrathea/internal/devservice/runner"
@@ -19,8 +28,12 @@ import (
 // `supervise`; it starts `run` for each service. The command is not `service`: that is the supervisor of a device
 // without systemd.
 func servicesCommand() *command {
-	c := group("services", leaf("supervise", servicesSuperviseMain), leaf("run", servicesRunMain))
-	c.usage = "usage: magrathea services supervise [-dir <dir>] | services run\n" +
+	c := group("services", leaf("list", servicesListMain), leaf("backend", servicesBackendMain),
+		leaf("supervise", servicesSuperviseMain), leaf("run", servicesRunMain))
+	c.usage = "usage: magrathea services list | backend <service> <port>=<backend> | supervise | run\n" +
+		"  list       the services of this device, their ports with the local backends, and their state\n" +
+		"  backend    set the local backend of a port of a service (127.0.0.0/8 or ::1 with a port); " +
+		"<port>= sets the default\n" +
 		"  supervise  run the proxies of the services of this device: one process for each service (the unit " +
 		"magrathea-services)\n" +
 		"  run        run the proxy of one service (supervise starts it and gives it the configuration)\n"
@@ -86,6 +99,104 @@ func servicesRunMain(fs *flag.FlagSet, x cmdIO) func() int {
 			fmt.Fprintln(x.stderr, "magrathea services run:", err)
 			return 1
 		}
+		return 0
+	}
+}
+
+// backendWarning is the warning of plan 61 §12: the backend sees each connection from a loopback address.
+const backendWarning = "warning: the backend sees each connection of the service from a loopback address. A program " +
+	"that trusts local connections (for example a database with trust for 127.0.0.1, or an admin page for the local " +
+	"host) then trusts each client that the policy admits to the service.\n"
+
+// servicesSocket dials the agent socket for a local command of the services.
+func servicesSocket(ctx context.Context, flagValue string, x cmdIO, verb string) (*devclient.Socket, bool) {
+	path := frontendSocket(flagValue)
+	s, err := devclient.DialSocket(ctx, path)
+	if err != nil {
+		fmt.Fprintf(x.stderr, "magrathea services %s: agent socket %s: %v (is the agent running, and %s?)\n", verb, path,
+			err, hint.AgentUsers)
+		return nil, false
+	}
+	return s, true
+}
+
+func servicesListMain(fs *flag.FlagSet, x cmdIO) func() int {
+	socket := fs.String("socket", "", socketHelpUp)
+	return func() int {
+		if fs.NArg() != 0 {
+			fmt.Fprintln(x.stderr, "usage: magrathea services list [-socket <agent socket>]")
+			return 2
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		s, ok := servicesSocket(ctx, *socket, x, "list")
+		if !ok {
+			return 1
+		}
+		resp, err := s.Local().ListServices(ctx, connect.NewRequest(&localv1.ListServicesRequest{}))
+		if err != nil {
+			fmt.Fprintln(x.stderr, "magrathea services list:", err)
+			return 1
+		}
+		if len(resp.Msg.GetServices()) == 0 {
+			fmt.Fprintln(x.stdout, "This device has no service.")
+			return 0
+		}
+		w := tabwriter.NewWriter(x.stdout, 0, 4, 2, ' ', 0)
+		fmt.Fprintln(w, "SERVICE\tNAME\tADDRESS\tSTATE\tPORTS\tEND")
+		for _, sv := range resp.Msg.GetServices() {
+			var ports []string
+			for _, p := range sv.GetPorts() {
+				be := p.GetBackend()
+				if p.GetDefaultBackend() {
+					be += " (default)"
+				}
+				ports = append(ports, fmt.Sprintf("%d→%s", p.GetPort(), be))
+			}
+			end := "-"
+			if sv.GetEndMs() > 0 {
+				end = time.UnixMilli(sv.GetEndMs()).Format(time.RFC3339)
+			}
+			fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\n", sv.GetName(), sv.GetCertName(), sv.GetIp4(), sv.GetState(),
+				strings.Join(ports, ", "), end)
+		}
+		_ = w.Flush()
+		return 0
+	}
+}
+
+func servicesBackendMain(fs *flag.FlagSet, x cmdIO) func() int {
+	socket := fs.String("socket", "", socketHelpUp)
+	return func() int {
+		usage := func() int {
+			fmt.Fprintln(x.stderr, "usage: magrathea services backend [-socket <agent socket>] <service> <port>=<backend>")
+			return 2
+		}
+		if fs.NArg() != 2 {
+			return usage()
+		}
+		port, backend, ok := strings.Cut(fs.Arg(1), "=")
+		p, err := strconv.ParseUint(port, 10, 16)
+		if !ok || err != nil || p == 0 {
+			return usage()
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute) // a password dialog of polkit
+		defer cancel()
+		s, ok := servicesSocket(ctx, *socket, x, "backend")
+		if !ok {
+			return 1
+		}
+		if _, err := s.Local().SetServiceBackend(ctx, connect.NewRequest(&localv1.SetServiceBackendRequest{
+			Name: fs.Arg(0), Port: uint32(p), Backend: backend})); err != nil {
+			fmt.Fprintln(x.stderr, "magrathea services backend:", err)
+			return 1
+		}
+		if backend == "" {
+			fmt.Fprintf(x.stdout, "Port %d of %s goes to the default backend (the same port on 127.0.0.1).\n", p, fs.Arg(0))
+		} else {
+			fmt.Fprintf(x.stdout, "Port %d of %s goes to %s.\n", p, fs.Arg(0), backend)
+		}
+		fmt.Fprint(x.stderr, backendWarning)
 		return 0
 	}
 }
