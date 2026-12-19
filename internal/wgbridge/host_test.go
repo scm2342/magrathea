@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"runtime"
 	"testing"
 	"time"
 
@@ -27,7 +28,9 @@ func TestKeys(t *testing.T) {
 		t.Fatalf("the keys changed: %v", err)
 	}
 	for _, f := range []string{"wgb_1.wireguard.key", "wgb_1.nebula.key"} {
-		if fi, err := os.Stat(filepath.Join(plain.Dir, f)); err != nil || fi.Mode().Perm() != 0o640 {
+		// Windows has no Unix modes (the bridge runs only on Linux; level A of Windows runs this test).
+		fi, err := os.Stat(filepath.Join(plain.Dir, f))
+		if err != nil || runtime.GOOS != "windows" && fi.Mode().Perm() != 0o640 {
 			t.Errorf("%s: %v %v", f, fi, err)
 		}
 	}
