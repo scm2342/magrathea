@@ -135,11 +135,14 @@ func (s *Server) bridgeCert(ctx context.Context, host, bridge string) ([]byte, e
 		return nil, err
 	}
 	now := s.cfg.Now()
+	if testHookKeyRead != nil {
+		testHookKeyRead()
+	}
 	// S-415: the issue time is not before the record of the current Nebula key (whole seconds, as NotBefore), else
 	// oldBridgeCerts blocks the new certificate.
-	var keyMs int64
-	if err := s.cfg.State.QueryRowContext(ctx, `SELECT nebula_key_ms FROM wireguard_bridges WHERE id = ?`, bridge).
-		Scan(&keyMs); err != nil {
+	keyMs, err := keyRecord(ctx, s.cfg.State, `SELECT nebula_key_ms, nebula_pubkey FROM wireguard_bridges WHERE id = ?`,
+		bridge, e.GetNebulaPubkey())
+	if err != nil {
 		return nil, err
 	}
 	if at := time.UnixMilli(keyMs); now.Before(at) {

@@ -534,3 +534,65 @@ func TestPeerRevokedLocal(t *testing.T) {
 		t.Errorf("the local revocation after the end of the peer: %v %v", open, err)
 	}
 }
+
+// TestBridgeCertKeyRecordBetweenReads: as TestServiceCertKeyRecordBetweenReads for the identity of a bridge. A
+// certificate of the old key never has the time of the record of the new key: else it is not in the blocklist.
+func TestBridgeCertKeyRecordBetweenReads(t *testing.T) {
+	e := newEnv(t, time.Second)
+	ctx := context.Background()
+	if err := e.srv.ReportVersion(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	laptop := e.enroll(e.net.OwnerToken, "laptop")
+	var user string
+	if err := e.state.QueryRow(`SELECT owner_user_id FROM devices WHERE id = ?`, laptop.id).Scan(&user); err != nil {
+		t.Fatal(err)
+	}
+	gw := e.enroll(e.makeUserToken(laptop, user, "auto"), "gw")
+	bridge := &raftv1.PutWireGuardBridge{Id: mustID(ids.WireGuardBridge), Name: "home", DeviceId: gw.id,
+		Endpoint: "vpn.example.org:51820"}
+	if res := e.changeSet(laptop, admin.Op(&raftv1.SetWireGuardRanges{Cidr4: "10.99.0.0/16", Cidr6: "fd99::/48"}),
+		admin.Op(&raftv1.SetWireGuardGate{MaxLifetimeMs: int64(30 * 24 * time.Hour / time.Millisecond), PeersPerUser: 3}),
+		admin.Op(bridge)); res.Rejected() {
+		t.Fatal(res.Reason)
+	}
+	pub, _, err := pki.NewNebulaKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := sign.SignMessage(sign.PurposeWireGuardBridge, &signv1.WireGuardBridgeKeys{Version: 1,
+		NetworkId: e.net.NetworkID, BridgeId: bridge.Id, DeviceId: gw.id, NebulaPubkey: pub,
+		WireguardPubkey: base64.StdEncoding.EncodeToString(bytes.Repeat([]byte{9}, 32)),
+		TimeMs:          time.Now().UnixMilli()}, gw.signer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := gw.client.RecordWireGuardBridgeKeys(ctx, connect.NewRequest(
+		&apiv1.RecordWireGuardBridgeKeysRequest{Keys: s})); err != nil {
+		t.Fatal(err)
+	}
+	next, _, err := pki.NewNebulaKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	nextMs := (time.Now().UnixMilli()/1000 + 3) * 1000
+	testHookKeyRead = func() {
+		testHookKeyRead = nil
+		if _, err := e.state.Exec(`UPDATE wireguard_bridges SET nebula_pubkey = ?, nebula_key_ms = ? WHERE id = ?`,
+			next, nextMs, bridge.Id); err != nil {
+			t.Error(err)
+		}
+	}
+	t.Cleanup(func() { testHookKeyRead = nil })
+	r, err := gw.client.RenewWireGuardBridge(ctx, connect.NewRequest(&apiv1.RenewWireGuardBridgeRequest{BridgeId: bridge.Id}))
+	if connect.CodeOf(err) == connect.CodeUnavailable {
+		return
+	} else if err != nil {
+		t.Fatal(err)
+	}
+	c := parseCert(t, r.Msg.GetCert())
+	if issued := c.NotBefore().Add(pki.ClockTolerance).UnixMilli(); bytes.Equal(c.PublicKey(), pub) && issued >= nextMs {
+		t.Errorf("the certificate of the old key is issued at %d, after the record of the new key at %d: it is not "+
+			"blocked", issued, nextMs)
+	}
+}

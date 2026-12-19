@@ -3094,3 +3094,17 @@ name can take a free label, A2-11). Question 521 applies (0.51).
   publication has the first label as its name, or a name of a device service is at or above the parent
   (`serviceNameTaken`). Test `TestK8sWildcardBelowOneLabel` (a name of another publication; the branch of a device
   service has no test of its own); `doc/admin/kubernetes.md` (ed0a0426).
+
+After the round, the full check of 2026-12-19 found one more point (the VM test `device-services` failed in one of
+three runs; question 521 applies, 0.51):
+
+- [x] S-462 (medium, P-A and P-AUTHZ, A3): `serviceCert` and `bridgeCert` read the time of the key record
+  (`nebula_key_ms`) and the key (the entitlement) in two reads of the state. A key record that the Raft log applies
+  between them gives a certificate of the new key with the old time: `oldServiceCerts` blocks it, and the proxy of
+  the service can not reach any host until its renewal (a quarter of the lifetime). In the other order (the bridge),
+  a certificate of the old key gets the time of the new record and is not blocked. Fix: `keyRecord` reads the time
+  and the key in one statement after the entitlement; a key that is not the key of the entitlement gives
+  `Unavailable`, and the agent asks again. Done: tests `TestServiceCertKeyRecordBetweenReads` and
+  `TestBridgeCertKeyRecordBetweenReads` (a hook applies a new key record between the reads; both failed before the
+  fix); the VM test `device-services` prints the fingerprints, the blocklists and the service identities of the
+  state when it fails.

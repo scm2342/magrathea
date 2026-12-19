@@ -94,6 +94,9 @@ S-443, which are in the backlog). All findings are in code that no earlier relea
 - The documentation: the HTTPS recipe excludes the IP addresses for the intermediate (S-440), the parts that are not
   tested are marked (S-452), the limits of the proxies (S-450), the consent (S-449), the security page for users
   (S-453).
+- After the round, the full check found S-462: the certificate of a service or a bridge identity could have the time of
+  another key record when the key changed during the issue. The certificate of a new key was then blocked (the
+  service was not reachable until its renewal), or a certificate of the old key was not blocked.
 
 ## 0.50.0
 

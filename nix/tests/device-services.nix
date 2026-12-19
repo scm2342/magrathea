@@ -17,10 +17,14 @@ in
   name = "device-services";
 
   nodes = {
-    server = {
-      imports = [ common ];
-      services.magrathea.server.enable = true;
-    };
+    server =
+      { pkgs, ... }:
+      {
+        imports = [ common ];
+        services.magrathea.server.enable = true;
+        # The diagnosis: the service identities and the issue log of the state (read only).
+        environment.systemPackages = [ pkgs.sqlite ];
+      };
     laptop =
       { pkgs, ... }:
       {
@@ -157,6 +161,24 @@ in
         show("web services", out)
         _, out = laptop.execute(as_alice("magrathea admin -yes service list") + " 2>&1")
         show("admin service list", out)
+        # A handshake with a blocked certificate is only a debug line of Nebula: the fingerprints of the certificates
+        # of the services (SHA-256 of the DER of the PEM) and the blocklists of the Nebula configurations.
+        for m in (web, laptop):
+            _, out = m.execute("for f in $(find /var/lib/magrathea/current/ -name '*.svc.crt' 2>/dev/null); do "
+                               "printf '%s ' $f; sed '/^-----/d' $f | base64 -d | sha256sum; done")
+            show(f"{m.name}: the fingerprints of the service certificates", out)
+        _, out = server.execute(
+            "db=$(find /var/lib/magrathea-server -name state.db | head -n 1); "
+            "sqlite3 -readonly \"file:$db?mode=ro\" "
+            "'SELECT id, device_id, nebula_key_ms, keys_ms, removed_ms FROM service_identities; "
+            "SELECT lower(hex(fingerprint)), subject_id, not_before_ms FROM issued_certs WHERE subject_id IS NOT NULL;' 2>&1")
+        show("server: the service identities and their certificates", out)
+        for m, f in ((server, "/var/lib/magrathea-server/nebula/current/nebula.yml"),
+                     (web, "/var/lib/magrathea/current/nebula.yml"), (laptop, "/var/lib/magrathea/current/nebula.yml")):
+            _, out = m.execute(f"grep -A8 blocklist {f}")
+            show(f"{m.name}: the blocklist of {f}", out)
+        _, out = server.execute("journalctl -u magrathea-server --no-pager | grep -iE 'service|renew|block' | tail -n 40")
+        show("server: the service lines of magrathea-server", out)
 
     def identity_ip(service, host="web"):
         out = alice(f"admin -yes service show {service}")

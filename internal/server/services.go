@@ -4,6 +4,7 @@ package server
 // gets the certificate of the identity.
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"database/sql"
@@ -125,18 +126,42 @@ func (a *agentService) RenewService(ctx context.Context,
 	return connect.NewResponse(&apiv1.RenewServiceResponse{Cert: pem}), nil
 }
 
+// keyRecord returns the time of the record of the Nebula key pub of a service identity or a bridge identity (query:
+// the time and the key, in one statement). The entitlement and this read are two reads of the state: when the Raft
+// log applied a new key between them, the key is not pub, and the agent asks again (the check of 2026-12-19). Without
+// this, the time of the old record with the new key gives a certificate that oldServiceCerts blocks, and the time of
+// the new record with the old key gives a certificate of the old key that it does not block.
+func keyRecord(ctx context.Context, q *sql.DB, query, id string, pub []byte) (int64, error) {
+	var keyMs int64
+	var current []byte
+	if err := q.QueryRowContext(ctx, query, id).Scan(&keyMs, &current); err != nil {
+		return 0, err
+	}
+	if !bytes.Equal(current, pub) {
+		return 0, connect.NewError(connect.CodeUnavailable, errors.New("the key of the identity changed: ask again"))
+	}
+	return keyMs, nil
+}
+
+// testHookKeyRead runs between the reads of the state in serviceCert and bridgeCert (only in tests): it can apply a
+// new key record there, as the Raft log can at any time.
+var testHookKeyRead func()
+
 // serviceCert issues the certificate of a service identity of the device host. The lifetime is the lifetime of the
 // certificates of the host (the entitlement), and never after the end of the service (plan 61 §5).
 func (s *Server) serviceCert(ctx context.Context, host string, epoch uint64, identity string) ([]byte, error) {
 	var device string
-	var keyMs, endMs int64
-	err := s.cfg.State.QueryRowContext(ctx, `SELECT i.device_id, i.nebula_key_ms, s.end_ms FROM service_identities i
+	var endMs int64
+	err := s.cfg.State.QueryRowContext(ctx, `SELECT i.device_id, s.end_ms FROM service_identities i
 		JOIN services s ON s.id = i.service_id WHERE i.id = ? AND i.removed_ms IS NULL`, identity).
-		Scan(&device, &keyMs, &endMs)
+		Scan(&device, &endMs)
 	if errors.Is(err, sql.ErrNoRows) || (err == nil && device != host) {
 		return nil, connect.NewError(connect.CodePermissionDenied, errors.New("this device is not the host of the service"))
 	} else if err != nil {
 		return nil, err
+	}
+	if testHookKeyRead != nil {
+		testHookKeyRead()
 	}
 	e, err := statemodel.Entitlement(ctx, s.cfg.State, identity)
 	if err != nil {
@@ -145,6 +170,11 @@ func (s *Server) serviceCert(ctx context.Context, host string, epoch uint64, ide
 	if e == nil {
 		return nil, connect.NewError(connect.CodeFailedPrecondition, errors.New("the service identity has no key, or "+
 			"the service or its host is not active"))
+	}
+	keyMs, err := keyRecord(ctx, s.cfg.State, `SELECT nebula_key_ms, nebula_pubkey FROM service_identities WHERE id = ?`,
+		identity, e.GetNebulaPubkey())
+	if err != nil {
+		return nil, err
 	}
 	var networks []netip.Prefix
 	for _, p := range e.GetNetworks() {

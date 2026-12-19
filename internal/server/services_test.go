@@ -383,3 +383,52 @@ func TestListDeviceServices(t *testing.T) {
 		t.Error("a user without a read role")
 	}
 }
+
+// TestServiceCertKeyRecordBetweenReads: a key record that the Raft log applies while the node issues the certificate
+// of a service identity. The certificate of the new key is never older than the record of that key: else the blocklist
+// has the new certificate, and the proxy of the service can not reach any host (the check of 2026-12-19, the VM test
+// device-services).
+func TestServiceCertKeyRecordBetweenReads(t *testing.T) {
+	e, _, web, svc := serviceEnv(t)
+	ctx := context.Background()
+	var identity string
+	if err := e.state.QueryRow(`SELECT id FROM service_identities WHERE service_id = ?`, svc).Scan(&identity); err != nil {
+		t.Fatal(err)
+	}
+	pub, _, err := pki.NewNebulaKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	s, err := sign.SignMessage(sign.PurposeServiceKeys, &signv1.ServiceKeys{Version: 1, NetworkId: e.net.NetworkID,
+		IdentityId: identity, DeviceId: web.id, NebulaPubkey: pub, TimeMs: time.Now().UnixMilli()}, web.signer)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := web.client.RecordServiceKeys(ctx, connect.NewRequest(&apiv1.RecordServiceKeysRequest{Keys: s})); err != nil {
+		t.Fatal(err)
+	}
+	next, _, err := pki.NewNebulaKey()
+	if err != nil {
+		t.Fatal(err)
+	}
+	nextMs := (time.Now().UnixMilli()/1000 + 3) * 1000 // the record of the next key, as RecordServiceKeys sets it
+	testHookKeyRead = func() {
+		testHookKeyRead = nil
+		if _, err := e.state.Exec(`UPDATE service_identities SET nebula_pubkey = ?, nebula_key_ms = ? WHERE id = ?`,
+			next, nextMs, identity); err != nil {
+			t.Error(err)
+		}
+	}
+	t.Cleanup(func() { testHookKeyRead = nil })
+	r, err := web.client.RenewService(ctx, connect.NewRequest(&apiv1.RenewServiceRequest{IdentityId: identity}))
+	if connect.CodeOf(err) == connect.CodeUnavailable {
+		return // the node saw the change: the agent asks again
+	} else if err != nil {
+		t.Fatal(err)
+	}
+	c := parseCert(t, r.Msg.GetCert())
+	if issued := c.NotBefore().Add(pki.ClockTolerance).UnixMilli(); bytes.Equal(c.PublicKey(), next) && issued < nextMs {
+		t.Errorf("the certificate of the new key is issued at %d, before the record of the key at %d: it is blocked",
+			issued, nextMs)
+	}
+}
