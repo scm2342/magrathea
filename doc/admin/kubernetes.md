@@ -249,6 +249,9 @@ The scope of an extra name elsewhere in the zone:
 | with more labels (`shop.web`) | the same, and its first label is free or is the label of admin records | it waits for an approval |
 | below a login, a device, a node, a WireGuard peer or another cluster label | never | refused (`NameNotPermitted`) |
 
+- A name without a pattern and without an approval waits (`NamePending`) before the other checks, so that the result
+  does not tell whether a login, a device or a node has the name. The approval then refuses such a name
+  (`NameNotPermitted`), and the approval does not stay.
 - A name with more labels reserves its first label, as an admin record does: no login, device, node or cluster can
   get this label later.
 - An approval is for the name and the namespace of the source. `magrathea admin k8s service show` shows the waiting

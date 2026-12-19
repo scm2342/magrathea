@@ -36,7 +36,8 @@ func TestK8sWildcards(t *testing.T) {
 	gw.Names = []*raftv1.K8SExtraName{extra("*.alice", "web"), extra("*.apps.prod", "web"), extra("*.ext", "web"),
 		extra("*.prod", "web"), extra("*.x.prod", "web"), extra("a.*.prod", "web")}
 	mustApply(t, n.apply(n.request(op, gw)))
-	want := "*.alice refused NameNotPermitted, *.apps.prod applied, *.ext waiting NamePending, *.prod refused " +
+	// S-460: *.alice waits as each wildcard elsewhere in the zone; the login refuses it at the approval.
+	want := "*.alice waiting NamePending, *.apps.prod applied, *.ext waiting NamePending, *.prod refused " +
 		"NameNotPermitted, *.x.prod refused NameNotPermitted, a.*.prod refused NameNotPermitted"
 	if got := n.results(); got != want {
 		t.Errorf("results\n%s\nwant\n%s", got, want)

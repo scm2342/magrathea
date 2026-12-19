@@ -350,6 +350,13 @@ func (c *changeSet) extraNameScope(ctx context.Context, k *k8sScope, o *raftv1.P
 			return refused(condNameNotPermitted)
 		}
 	} else {
+		// S-460: a name without a pattern and without an approval waits before the checks of the owners, so that the
+		// result does not tell whether a login, a device or a node has the name. The checks run at the approval.
+		if !matchAnyLabels(slices.Concat(e.zoneNames, k.zoneNames), name) {
+			if pending, err := c.namePending(ctx, k, name, sns, approved); err != nil || pending {
+				return k8sWaiting, condNamePending, err
+			}
+		}
 		// The names elsewhere in the zone: never below a login, a device, a node or another cluster.
 		labels := strings.Split(name, ".")
 		top := labels[len(labels)-1]
@@ -378,16 +385,6 @@ func (c *changeSet) extraNameScope(ctx context.Context, k *k8sScope, o *raftv1.P
 				return refused(condNameConflict)
 			}
 		}
-		if !matchAnyLabels(slices.Concat(e.zoneNames, k.zoneNames), name) && !approved {
-			ok, err := c.exists(ctx, `SELECT 1 FROM k8s_name_approvals WHERE cluster_id = ? AND name = ? AND
-				source_namespace = ?`, k.id, name, sns)
-			if err != nil {
-				return "", "", err
-			}
-			if !ok {
-				return k8sWaiting, condNamePending, nil
-			}
-		}
 	}
 	if taken, err := c.k8sNameTaken(ctx, o.GetId(), name); err != nil {
 		return "", "", err
@@ -396,6 +393,17 @@ func (c *changeSet) extraNameScope(ctx context.Context, k *k8sScope, o *raftv1.P
 		return refused(condNameConflict)
 	}
 	return k8sApplied, "", nil
+}
+
+// namePending reports whether a name elsewhere in the zone waits for an approval: the request is not approved, and
+// no approval of the name from the source namespace exists.
+func (c *changeSet) namePending(ctx context.Context, k *k8sScope, name, sns string, approved bool) (bool, error) {
+	if approved {
+		return false, nil
+	}
+	ok, err := c.exists(ctx, `SELECT 1 FROM k8s_name_approvals WHERE cluster_id = ? AND name = ? AND
+		source_namespace = ?`, k.id, name, sns)
+	return !ok, err
 }
 
 // labelOwned reports whether a label directly below the zone belongs to a login (also a removed one), a device, a

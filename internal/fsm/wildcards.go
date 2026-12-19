@@ -218,21 +218,15 @@ func (c *changeSet) wildcardScope(ctx context.Context, k *k8sScope, e k8sNSScope
 		if parent == k.name {
 			return refused(condNameNotPermitted) // *.<cluster>
 		}
+		// S-460: the approval first; the result does not tell whether a login, a device or a node has the label.
+		if pending, err := c.namePending(ctx, k, name, sns, approved); err != nil || pending {
+			return k8sWaiting, condNamePending, err
+		}
 		top := parent[strings.LastIndexByte(parent, '.')+1:]
 		if owned, err := c.labelOwned(ctx, top); err != nil {
 			return "", "", err
 		} else if owned {
 			return refused(condNameNotPermitted)
-		}
-		if !approved {
-			ok, err := c.exists(ctx, `SELECT 1 FROM k8s_name_approvals WHERE cluster_id = ? AND name = ? AND
-				source_namespace = ?`, k.id, name, sns)
-			if err != nil {
-				return "", "", err
-			}
-			if !ok {
-				return k8sWaiting, condNamePending, nil
-			}
 		}
 	}
 	if taken, err := wildcardSubtreeTaken(ctx, c.tx, c.net.id, parent, pub, false); err != nil {

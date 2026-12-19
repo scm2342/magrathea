@@ -71,8 +71,9 @@ func TestK8sNamesScope(t *testing.T) {
 		extra("wiki.prod", "tools"),    // the source namespace of a service name is the namespace of the Service
 	}
 	mustApply(t, n.apply(n.request(op, gw)))
-	want := "a.tools.prod refused NameNotPermitted, alice refused NameNotPermitted, deep.x.prod refused " +
-		"NameNotPermitted, gitlab waiting NamePending, home.alice refused NameNotPermitted, prod refused " +
+	// S-460: a name directly in the zone without a pattern waits; the result does not tell that alice is a login.
+	want := "a.tools.prod refused NameNotPermitted, alice waiting NamePending, deep.x.prod refused " +
+		"NameNotPermitted, gitlab waiting NamePending, home.alice waiting NamePending, prod refused " +
 		"NameNotPermitted, shop.apps.prod applied, shop.web applied, w*.apps.prod refused NameNotPermitted, wiki.prod " +
 		"refused NameNotPermitted"
 	if got := n.results(); got != want {
@@ -437,7 +438,7 @@ func TestK8sNamesPeerName(t *testing.T) {
 	gw := n.service(k.Id, "web", "gw")
 	gw.Names = []*raftv1.K8SExtraName{extra("*.printer", "web"), extra("printer", "web"), extra("x.printer", "web")}
 	mustApply(t, n.apply(n.request(op, gw)))
-	if got := n.results(); got != "*.printer refused NameNotPermitted, printer refused NameNotPermitted, "+
+	if got := n.results(); got != "*.printer waiting NamePending, printer refused NameNotPermitted, "+
 		"x.printer refused NameNotPermitted" {
 		t.Errorf("the names at or below a WireGuard peer: %q", got)
 	}
@@ -507,5 +508,30 @@ func TestK8sNamesOwnName(t *testing.T) {
 	}
 	if got := n.count(`SELECT count(*) FROM k8s_names WHERE name = 'web-gw.prod'`); got != 1 {
 		t.Errorf("%d rows of the name of the template", got)
+	}
+}
+
+// TestK8sNamesNeutralResult: a name elsewhere in the zone without a pattern and without an approval waits, also when a
+// login has it; the checks of the owners are at the approval (S-460).
+func TestK8sNamesNeutralResult(t *testing.T) {
+	n := newK8sNet(t)
+	k := n.namesCluster()
+	mustApply(t, n.putCluster(k))
+	op := n.newOperator(k.Id)
+	gw := n.service(k.Id, "web", "gw")
+	gw.Names = []*raftv1.K8SExtraName{extra("*.alice", "web"), extra("alice", "web"), extra("gitlab", "web"),
+		extra("x.alice", "web")}
+	mustApply(t, n.apply(n.request(op, gw)))
+	if got := n.results(); got != "*.alice waiting NamePending, alice waiting NamePending, gitlab waiting NamePending, "+
+		"x.alice waiting NamePending" {
+		t.Errorf("before the approval: %q", got)
+	}
+	mustApply(t, n.applyV2(ops(gw)))
+	if got := n.results(); got != "*.alice refused NameNotPermitted, alice refused NameNotPermitted, gitlab applied, "+
+		"x.alice refused NameNotPermitted" {
+		t.Errorf("after the approval: %q", got)
+	}
+	if got := n.count(`SELECT count(*) FROM k8s_name_approvals`); got != 1 {
+		t.Errorf("%d approvals: only gitlab keeps its approval", got)
 	}
 }
