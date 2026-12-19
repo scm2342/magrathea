@@ -171,6 +171,13 @@ func (l *localService) PublishService(ctx context.Context,
 	}); err != nil {
 		return nil, err
 	}
+	// S-445 (SR-2026-12-19): a new bundle can come between the request and the backends; a new generation gives the
+	// proxy the backends at once.
+	if b := a.currentBundle(); b != nil {
+		if _, err := a.writeGeneration(b, a.currentCerts()); err != nil {
+			return nil, err
+		}
+	}
 	return connect.NewResponse(resp), nil
 }
 

@@ -334,6 +334,19 @@ func TestServicePublishCall(t *testing.T) {
 	if b := backends()["wiki"]; len(b) != 2 || b[443] != "127.0.0.1:8080" || b[8443] != "[::1]:9443" {
 		t.Errorf("the backends after publish: %v", b)
 	}
+	// S-445 (SR-2026-12-19): a publish writes a new generation after the backends, so that a generation that came
+	// between the request and the backends does not keep a port without its backend.
+	if _, err := a.writeGeneration(&apiv1.ConfigBundle{ConfigVersion: 1, NebulaConfig: []byte(bridgeYAML)},
+		certs{}); err != nil {
+		t.Fatal(err)
+	}
+	before, _ := a.gens.Current()
+	if _, err := publish(&localv1.PublishServiceRequest{Name: "wiki", Ports: []uint32{443, 8443}}); err != nil {
+		t.Fatal(err)
+	}
+	if after, _ := a.gens.Current(); after <= before {
+		t.Errorf("no new generation after a publish: %d, then %d", before, after)
+	}
 	refuse = connect.NewError(connect.CodeFailedPrecondition, errors.New("not a group of the offer"))
 	if _, err := publish(&localv1.PublishServiceRequest{Name: "wiki", Ports: []uint32{443}}); err == nil {
 		t.Error("a refused request")
