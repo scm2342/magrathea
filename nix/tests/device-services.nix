@@ -221,6 +221,8 @@ in
                 as_alice("magrathea admin -yes service put -name gitlab -hosts web -port 443 -to share-git -zone git"),
                 timeout=120)
             web.wait_until_succeeds("magrathea services list | grep -q '^gitlab '", timeout=120)
+            # S-432: the admin can not open a local port; without a local backend the port is closed.
+            web.succeed("magrathea services list | grep '^gitlab ' | grep -q 'no backend'")
             web.succeed("magrathea services backend gitlab 443=127.0.0.1:8080")
             ready("gitlab")
             web.wait_for_unit("magrathea-services.service")

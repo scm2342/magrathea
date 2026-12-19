@@ -123,9 +123,10 @@ func TestServiceStep(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if r.IdentityID != id || r.Name != "gitlab" || r.CertName != svc.CertName || len(r.Ports) != 2 ||
+	// S-432 (SR-2026-12-19): port 22 has no local backend, so the proxy does not open it.
+	if r.IdentityID != id || r.Name != "gitlab" || r.CertName != svc.CertName || len(r.Ports) != 1 ||
 		r.Ports[0] != (devservice.Port{Port: 443, Backend: "127.0.0.1:8443"}) ||
-		r.Ports[1] != (devservice.Port{Port: 22, Backend: "127.0.0.1:22"}) || !strings.Contains(string(r.NebulaConfig), "firewall") {
+		!strings.Contains(string(r.NebulaConfig), "firewall") {
 		t.Errorf("run file %+v", r)
 	}
 	raw, _ := os.ReadFile(filepath.Join(dir, "current", id+devservice.RunExt))
@@ -217,8 +218,8 @@ func TestServiceBackendCall(t *testing.T) {
 		}
 		return r.Msg.GetServices()[0]
 	}
-	if s := list(); s.GetState() != devservice.StateKey || s.GetPorts()[0].GetBackend() != "127.0.0.1:443" ||
-		!s.GetPorts()[0].GetDefaultBackend() {
+	if s := list(); s.GetState() != devservice.StateKey || s.GetPorts()[0].GetBackend() != "" ||
+		!s.GetPorts()[0].GetNoBackend() {
 		t.Errorf("before the key: %v", s)
 	}
 	set := func(name string, port uint32, backend string) error {
@@ -247,13 +248,13 @@ func TestServiceBackendCall(t *testing.T) {
 	if err := set("gitlab", 443, "127.0.0.1:8443"); err != nil {
 		t.Fatal(err)
 	}
-	if s := list(); s.GetPorts()[0].GetBackend() != "127.0.0.1:8443" || s.GetPorts()[0].GetDefaultBackend() {
+	if s := list(); s.GetPorts()[0].GetBackend() != "127.0.0.1:8443" || s.GetPorts()[0].GetNoBackend() {
 		t.Errorf("after the backend: %v", s)
 	}
 	if err := set("gitlab", 443, ""); err != nil {
 		t.Fatal(err)
 	}
-	if s := list(); !s.GetPorts()[0].GetDefaultBackend() {
+	if s := list(); !s.GetPorts()[0].GetNoBackend() {
 		t.Errorf("after the reset: %v", s)
 	}
 }
@@ -344,7 +345,8 @@ func TestServicePublishCall(t *testing.T) {
 	if _, err := publish(&localv1.PublishServiceRequest{Name: "wiki", Ports: []uint32{443, 80}, Groups: []string{"a"}}); err != nil {
 		t.Fatal(err)
 	}
-	if b := backends()["wiki"]; len(b) != 1 || b[443] != "127.0.0.1:8080" {
+	// S-432: the new port 80 without a given backend gets the same port on 127.0.0.1, written into the file.
+	if b := backends()["wiki"]; len(b) != 2 || b[443] != "127.0.0.1:8080" || b[80] != "127.0.0.1:80" {
 		t.Errorf("the backends after a change: %v", b)
 	}
 	if _, err := l.RemoveService(ctx, connect.NewRequest(&localv1.RemoveServiceRequest{Name: "wiki"})); err != nil {

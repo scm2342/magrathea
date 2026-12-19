@@ -2933,11 +2933,14 @@ no row for plan 60 and for use 3 of plan 61 (E-04); `FuzzApply` does not reach t
   when the compile fails. Tests: fsm (the request on such a host is rejected; the compile passes). Done: the refusal
   in `addServiceIdentity` and in `hostNameFree` for a login (also without the gate); the request compiles the state;
   `TestServiceOldCollision`; `doc/admin/services.md`.
-- [ ] S-432 (medium, P-AUTHZ, A5): a port of a service without a local setting goes to the same port on
-  `127.0.0.1`, so one admin opens a local port of a host with a service of a profile. ADR-0093 and plan 39 say the
-  opposite. Fix: a port of a service that an admin defined runs only with a local backend (`services backend`); the
-  services that the host publishes have their backends from the request. The list shows "needs a backend". Tests:
-  devservice, agent.
+- [x] S-432 (medium, P-AUTHZ, A5): a port of a service without a local setting goes to the same port on `127.0.0.1`, so
+  one admin opens a local port of a host with a service of a profile. ADR-0093 and plan 39 say the opposite. Fix: a
+  port of a service that an admin defined runs only with a local backend (`services backend`); the services that the
+  host publishes have their backends from the request. The list shows "needs a backend". Tests: devservice, agent.
+  Done: no default backend in `devservice.Backends` and in the run files (a port without a local backend is closed);
+  a publish of the host writes the same port on `127.0.0.1` for a port without a given backend; `no_backend` in
+  `services list`, the CLI and the web GUI; `TestServiceStep`, `TestServiceBackendCall`, `TestServicePublishCall`,
+  `TestReadBackends`; the VM test `device-services` (not run again for this step); `doc/admin/services.md`.
 - [ ] S-433 (medium, P-AUTHZ, A7b): inside a pre-approval, `services publish` sets each loopback backend, and
   `PublishService` (action `use`) changes the backend of an existing service, without the password. Plan 61 §8: the
   ranges are local ports; `backend` always needs the action `service`. Fix: inside the pre-approval only the default

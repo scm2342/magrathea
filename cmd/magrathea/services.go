@@ -43,7 +43,7 @@ func servicesCommand() *command {
 		"  start      start a stopped service again, with a new end\n" +
 		"  remove     remove a service of this device\n" +
 		"  backend    set the local backend of a port of a service (127.0.0.0/8 or ::1 with a port); " +
-		"<port>= sets the default\n" +
+		"<port>= removes it (the port is closed)\n" +
 		"  allow      the pre-approval: inside it, publish and start do not ask for the password\n" +
 		"  supervise  run the proxies of the services of this device: one process for each service (the unit " +
 		"magrathea-services)\n" +
@@ -163,8 +163,8 @@ func servicesListMain(fs *flag.FlagSet, x cmdIO) func() int {
 			var ports []string
 			for _, p := range sv.GetPorts() {
 				be := p.GetBackend()
-				if p.GetDefaultBackend() {
-					be += " (default)"
+				if p.GetNoBackend() {
+					be = "(no backend: the port is closed)"
 				}
 				ports = append(ports, fmt.Sprintf("%d→%s", p.GetPort(), be))
 			}
@@ -207,7 +207,7 @@ func servicesBackendMain(fs *flag.FlagSet, x cmdIO) func() int {
 			return 1
 		}
 		if backend == "" {
-			fmt.Fprintf(x.stdout, "Port %d of %s goes to the default backend (the same port on 127.0.0.1).\n", p, fs.Arg(0))
+			fmt.Fprintf(x.stdout, "Port %d of %s has no backend: the proxy does not open it.\n", p, fs.Arg(0))
 		} else {
 			fmt.Fprintf(x.stdout, "Port %d of %s goes to %s.\n", p, fs.Arg(0), backend)
 		}

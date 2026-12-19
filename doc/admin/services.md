@@ -183,12 +183,14 @@ magrathea admin service offer -group devs -own -to share-dev -max 2 -lifetime 8h
 ## The local backends
 
 The backend of a port is an address on the device: `127.0.0.0/8` or `::1` with a port. The agent refuses each other
-address. A port without a local setting goes to the same port on `127.0.0.1`.
+address. A port without a local backend is closed: the proxy does not open it. So an admin who defines a service
+can not make the device send one of its local ports to the overlay; root on the device sets the backends. A publish
+on the device (`services publish`) writes a backend for each port: the given one, else the same port on `127.0.0.1`.
 
 ```sh
 magrathea services list                              # the services of this device, the ports, the backends, the state
 sudo magrathea services backend gitlab 443=127.0.0.1:8443
-sudo magrathea services backend gitlab 443=          # the default again: 127.0.0.1:443
+sudo magrathea services backend gitlab 443=          # no backend: the port is closed
 ```
 
 - `services list` shows each service of the device: the name of the identity, its IPv4 address, its state (`key`:

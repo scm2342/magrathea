@@ -24,11 +24,12 @@ func TestCheckBackend(t *testing.T) {
 	}
 }
 
-// TestReadBackends: the file of the local backends; a backend that CheckBackend refuses is left out (the default).
+// TestReadBackends: the file of the local backends; a backend that CheckBackend refuses is left out. A port without a
+// backend has none (S-432, SR-2026-12-19: no default).
 func TestReadBackends(t *testing.T) {
 	p := filepath.Join(t.TempDir(), BackendsFile)
 	b, err := ReadBackends(p)
-	if err != nil || b.Backend("gitlab", 443) != "127.0.0.1:443" {
+	if be, ok := b.Backend("gitlab", 443); err != nil || ok || be != "" {
 		t.Fatalf("no file: %v %v", b, err)
 	}
 	if err := os.WriteFile(p, []byte(`{"gitlab": {"443": "127.0.0.1:8443", "22": "10.0.0.1:22"}}`), 0o600); err != nil {
@@ -37,8 +38,10 @@ func TestReadBackends(t *testing.T) {
 	if b, err = ReadBackends(p); err != nil {
 		t.Fatal(err)
 	}
-	if b.Backend("gitlab", 443) != "127.0.0.1:8443" || b.Backend("gitlab", 22) != "127.0.0.1:22" ||
-		b.Backend("wiki", 80) != "127.0.0.1:80" {
+	be443, _ := b.Backend("gitlab", 443)
+	_, ok22 := b.Backend("gitlab", 22)
+	_, ok80 := b.Backend("wiki", 80)
+	if be443 != "127.0.0.1:8443" || ok22 || ok80 {
 		t.Errorf("backends %v", b)
 	}
 }

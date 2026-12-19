@@ -28,10 +28,10 @@ type localServiceRow struct {
 }
 
 type localPortRow struct {
-	Port    uint32
-	Backend string
-	Default bool
-	Name    string // the service of the port (the form)
+	Port      uint32
+	Backend   string
+	NoBackend bool
+	Name      string // the service of the port (the form)
 }
 
 type publishedRow struct {
@@ -71,7 +71,7 @@ func (s *Server) localServicesGet(w http.ResponseWriter, r *http.Request) {
 			End: endWords(sv.GetEndMs())}
 		for _, pt := range sv.GetPorts() {
 			row.Ports = append(row.Ports, localPortRow{Port: pt.GetPort(), Backend: pt.GetBackend(),
-				Default: pt.GetDefaultBackend(), Name: sv.GetName()})
+				NoBackend: pt.GetNoBackend(), Name: sv.GetName()})
 		}
 		p.Active = append(p.Active, row)
 	}

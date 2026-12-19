@@ -12,7 +12,7 @@ authentication.</p>
 <thead><tr><th scope="col">Service</th><th scope="col">Name</th><th scope="col">Address</th><th scope="col">State</th><th scope="col">End</th><th scope="col">Ports and backends</th></tr></thead>
 <tbody>{{range .Active}}<tr><td>{{.Name}}</td><td>{{.CertName}}</td><td>{{.Address}}</td><td>{{.State}}</td><td>{{.End}}</td>
 <td>{{range .Ports}}<form method="post" action="{{base}}/device/services" class="inline local"><input type="hidden" name="action" value="backend"><input type="hidden" name="name" value="{{.Name}}"><input type="hidden" name="port" value="{{.Port}}">
-<label>{{.Port}} → <input name="backend" value="{{if not .Default}}{{.Backend}}{{end}}" placeholder="{{.Backend}}" size="18" aria-label="the backend of port {{.Port}} (empty: the default)"></label> <button type="submit" class="secondary">Set</button></form>{{end}}</td></tr>{{end}}</tbody>
+<label>{{.Port}} → <input name="backend" value="{{.Backend}}" placeholder="{{if .NoBackend}}none: the port is closed{{end}}" size="18" aria-label="the backend of port {{.Port}} (empty: none, the port is closed)"></label> <button type="submit" class="secondary">Set</button></form>{{end}}</td></tr>{{end}}</tbody>
 </table></div>{{end}}
 </section>
 <section class="card" aria-labelledby="h-svc-published">

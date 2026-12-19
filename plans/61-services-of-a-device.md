@@ -347,7 +347,8 @@ the policy). It is the audience with the least access, so it can be a later step
   this run of the agent did not record the key of the host, the agent makes a new key (R-07: the state ends the keys
   after a new device key of the host). A Linux agent reports `device/service-proxy` when the unit
   `magrathea-services` is installed. Technical default, decided by the agent: a port without a local backend goes to
-  the same port on `127.0.0.1`.
+  the same port on `127.0.0.1`. Changed by S-432 (SR-2026-12-19): a port without a local backend is closed; a publish
+  of the host writes the same port on `127.0.0.1` for a port without a given backend.
   Part 3 (done 2026-12-19): `magrathea services supervise` and `services run`, the units `magrathea-services`
   (`.service`, `.path`; the user `magrathea-services`, no capability, no device, the network of the host) in contrib
   and in the NixOS module. The supervisor opens the keys and gives each process its configuration with only its own

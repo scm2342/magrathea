@@ -268,7 +268,9 @@ func CheckBackend(s string) error {
 	return nil
 }
 
-// DefaultBackend is the backend of a port without a local setting: the same port on 127.0.0.1.
+// DefaultBackend is the backend that a publish of this device writes for a port without a given backend: the same
+// port on 127.0.0.1. A port of a service without a local backend (a service that an admin defined) has none: the
+// proxy does not open it (S-432, SR-2026-12-19: an admin can not make a host send a local port to the overlay).
 func DefaultBackend(port uint32) string {
 	return net.JoinHostPort("127.0.0.1", strconv.FormatUint(uint64(port), 10))
 }
@@ -298,12 +300,10 @@ func ReadBackends(path string) (Backends, error) {
 	return out, nil
 }
 
-// Backend returns the backend of a port of a service.
-func (b Backends) Backend(service string, port uint32) string {
-	if be, ok := b[service][port]; ok {
-		return be
-	}
-	return DefaultBackend(port)
+// Backend returns the local backend of a port of a service; ok is false when the host has none.
+func (b Backends) Backend(service string, port uint32) (string, bool) {
+	be, ok := b[service][port]
+	return be, ok
 }
 
 // Port is one port of a service: the TCP port in the overlay and the local backend.
@@ -383,7 +383,13 @@ func Files(b *apiv1.ConfigBundle, o FileOptions) map[string][]byte {
 			if p == 0 || p > 65535 {
 				continue
 			}
-			r.Ports = append(r.Ports, Port{Port: uint16(p), Backend: o.Backends.Backend(s.GetName(), p)})
+			be, ok := o.Backends.Backend(s.GetName(), p)
+			if !ok {
+				o.Warn(id, fmt.Errorf("port %d of %s has no local backend (magrathea services backend %s %d=<address>)",
+					p, s.GetName(), s.GetName(), p))
+				continue
+			}
+			r.Ports = append(r.Ports, Port{Port: uint16(p), Backend: be})
 		}
 		if len(r.Ports) == 0 {
 			continue

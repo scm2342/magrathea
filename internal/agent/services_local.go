@@ -51,9 +51,8 @@ func (l *localService) ListServices(context.Context,
 			ls.State = devservice.State(s, k, a.serviceCert(s.GetIdentityId()))
 		}
 		for _, p := range s.GetPorts() {
-			_, set := backends[s.GetName()][p]
-			ls.Ports = append(ls.Ports, &localv1.LocalServicePort{Port: p, Backend: backends.Backend(s.GetName(), p),
-				DefaultBackend: !set})
+			be, set := backends.Backend(s.GetName(), p)
+			ls.Ports = append(ls.Ports, &localv1.LocalServicePort{Port: p, Backend: be, NoBackend: !set})
 		}
 		out.Services = append(out.Services, ls)
 	}
@@ -161,6 +160,13 @@ func (l *localService) PublishService(ctx context.Context,
 	if err := a.updateBackends(m.GetName(), func(old map[uint32]string) map[uint32]string {
 		maps.DeleteFunc(old, func(p uint32, _ string) bool { return !slices.Contains(ports, p) })
 		maps.Copy(old, m.GetBackends())
+		// S-432: the host publishes the service itself, so a new port without a given backend goes to the same port
+		// on 127.0.0.1 (written here: the proxy opens only a port with a local backend).
+		for _, p := range ports {
+			if _, ok := old[p]; !ok {
+				old[p] = devservice.DefaultBackend(p)
+			}
+		}
 		return old
 	}); err != nil {
 		return nil, err
