@@ -8,6 +8,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"google.golang.org/protobuf/proto"
 
@@ -392,5 +393,59 @@ func TestK8sNamesApprovalWithdrawn(t *testing.T) {
 	mustApply(t, n.apply(n.request(op, evil)))
 	if got := n.results(); got != "gitlab waiting NamePending" {
 		t.Errorf("after the namespace came back: %q (want waiting)", got)
+	}
+}
+
+// addProfilePeer adds the WireGuard peer printer of the profile guests (plan 58): its name is printer.<zone>.
+func (n *k8sNet) addProfilePeer() {
+	t := n.t
+	day := int64(24 * time.Hour / time.Millisecond)
+	home := &raftv1.PutWireGuardBridge{Id: newID(t, ids.WireGuardBridge, n.f.now), Name: "home",
+		DeviceId: n.owner.device, Endpoint: "vpn.example.org:51820"}
+	g := n.group("guests")
+	p := n.profile("guests", g.Id)
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(
+		&raftv1.SetWireGuardRanges{Cidr4: "10.99.0.0/16", Cidr6: "fd99::/48"},
+		&raftv1.SetWireGuardGate{MaxLifetimeMs: 30 * day, PeersPerUser: 3}, home, g, p), nil)))
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(&raftv1.AddWireGuardPeer{Id: newID(t, ids.WireGuardPeer, n.f.now),
+		BridgeId: home.Id, Name: "printer", OwnerProfileId: p.Id, PublicKey: wgKey(1)}), nil)))
+}
+
+// TestK8sNamesPeerName: no name of a Service at or below the name of a WireGuard peer, also not with a pattern or an
+// approval; no cluster label with the name of a peer (S-456).
+func TestK8sNamesPeerName(t *testing.T) {
+	n := newK8sNet(t)
+	n.addProfilePeer()
+	// A cluster label.
+	c := n.cluster()
+	c.Name = "printer"
+	if res := n.putCluster(c); !strings.Contains(res.Reason, "WireGuard peer") {
+		t.Errorf("a cluster label with the name of a WireGuard peer: %q", res.Reason)
+		mustApply(t, n.applyV2(ops(&raftv1.RemoveK8SCluster{ClusterId: c.Id})))
+	}
+	k := n.namesCluster()
+	k.ZoneNames = []string{"*", "*.*"}
+	mustApply(t, n.putCluster(k))
+	op := n.newOperator(k.Id)
+	// The zone name of a Service of plan 56.
+	old := n.service(k.Id, "tools", "old")
+	old.ZoneName = "printer"
+	if res := n.apply(n.request(op, old)); !strings.Contains(res.Reason, "NameConflict") {
+		t.Errorf("the zone name of a WireGuard peer: %q", res.Reason)
+		mustApply(t, n.applyV2(ops(&raftv1.UnpublishService{PublicationId: old.Id})))
+	}
+	gw := n.service(k.Id, "web", "gw")
+	gw.Names = []*raftv1.K8SExtraName{extra("*.printer", "web"), extra("printer", "web"), extra("x.printer", "web")}
+	mustApply(t, n.apply(n.request(op, gw)))
+	if got := n.results(); got != "*.printer refused NameNotPermitted, printer refused NameNotPermitted, "+
+		"x.printer refused NameNotPermitted" {
+		t.Errorf("the names at or below a WireGuard peer: %q", got)
+	}
+	// The approval of an admin does not change it.
+	gw.Names = []*raftv1.K8SExtraName{extra("*.printer", "web")}
+	mustApply(t, n.apply(n.request(op, gw)))
+	_ = n.applyV2(ops(gw)) // nothing waits: a rejection
+	if got := n.results(); got != "*.printer refused NameNotPermitted" {
+		t.Errorf("the wildcard below a WireGuard peer after an approval: %q", got)
 	}
 }

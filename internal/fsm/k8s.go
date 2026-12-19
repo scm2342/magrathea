@@ -109,6 +109,10 @@ func splitList(s string) []string {
 // qK8sLabel: a Kubernetes cluster of the network has the name (the cluster label).
 const qK8sLabel = `SELECT 1 FROM k8s_clusters WHERE network_id = ? AND name = ?`
 
+// qPeerName: a WireGuard peer that is not ended has the name (plan 58 §2: a peer of a profile is <peer>.<zone>). The
+// names of a Service and the cluster labels are never at or below it (S-456).
+const qPeerName = `SELECT 1 FROM wireguard_peers WHERE network_id = ?1 AND name = ?2 AND state <> 'ended'`
+
 // k8sLabelFree refuses a name that is the label of a Kubernetes cluster (plan 56 §4) or the name of a Service directly
 // in the zone (§7.3): the logins of users, the
 // names of devices and of nodes, and the label directly below the zone of an admin record. The table is empty before the
@@ -498,6 +502,7 @@ func (c *changeSet) checkK8sLabel(ctx context.Context, name string) error {
 		{"the login of a user", `SELECT 1 FROM users WHERE network_id = ?1 AND (login = ?2 OR removed_login = ?2)`},
 		{"the name of a device", `SELECT 1 FROM devices WHERE network_id = ?1 AND name = ?2 AND state <> 'revoked'`},
 		{"the name of a server node", `SELECT 1 FROM nodes WHERE network_id = ?1 AND name = ?2 AND state = 'active'`},
+		{"the name of a WireGuard peer", qPeerName},
 		{"the label of a DNS record below the zone", `SELECT 1 FROM dns_records WHERE network_id = ?1
 			AND (name = ?2 OR name LIKE '%.' || ?2)`},
 		{"the name of another cluster", qK8sLabel},

@@ -91,7 +91,7 @@ Magrathea.
   replicated state.
 - The change set is critical, because a cluster makes devices without a person.
 - A smaller scope removes the Services, the groups and the names outside it.
-- The cluster label is reserved: no user, device, node or admin record can have it.
+- The cluster label is reserved: no user, device, node, WireGuard peer or admin record can have it.
 
 The network document has the clusters in `k8sClusters`, with the same fields, and the profile and the groups by name
 (refer to [The network configuration as a document](config.md)). The export does not have the fields with a default:
@@ -218,8 +218,9 @@ spec:
 - `magrathea.io/zone-name: git` asks for `git.<zone>`. A name in `-zone-name` of the cluster applies at once; each
   other name waits for an admin. `magrathea admin k8s service show prod tools/gitlab` shows the waiting request and
   its hash. `magrathea admin k8s service approve -request <hash> prod tools/gitlab` approves exactly this request.
-- A name that another device, node, admin record or Service has is refused (`NameConflict`). The message does not
-  tell what has the name. A name directly in the zone that waits for an approval is checked at the approval.
+- A name that another device, node, WireGuard peer, admin record or Service has is refused (`NameConflict`). The
+  message does not tell what has the name. A name directly in the zone that waits for an approval is checked at the
+  approval.
 
 ### More names: the annotation magrathea.io/hostnames
 
@@ -246,7 +247,7 @@ The scope of an extra name elsewhere in the zone:
 |----------|----------------------|------|
 | directly in the zone (`docs`) | `-zone-name` of the cluster, or `zone-names=` of the namespace, permits it | it waits for an approval (`NamePending`) |
 | with more labels (`shop.web`) | the same, and its first label is free or is the label of admin records | it waits for an approval |
-| below a login, a device, a node or another cluster label | never | refused (`NameNotPermitted`) |
+| below a login, a device, a node, a WireGuard peer or another cluster label | never | refused (`NameNotPermitted`) |
 
 - A name with more labels reserves its first label, as an admin record does: no login, device, node or cluster can
   get this label later.
@@ -274,7 +275,7 @@ controller or a gateway. Each name below the parent without a record of its own 
 - Below the cluster label, only the parents in `wildcards=` of the namespace get a wildcard. The list is literal: no
   pattern of short names gives a wildcard. A parent is below a free label or below the label of the namespace.
 - Elsewhere in the zone, a wildcard always waits for the approval of an admin. Never `*.<cluster>`, and never below a
-  login, a device, a node or another cluster.
+  login, a device, a node, a WireGuard peer or another cluster.
 - A wildcard owns its subtree: no other Service, admin record, device or login can have a name at or below the
   parent, in both orders. With the template `{svc}.{ns}`, `*.tools.prod` takes the default names of the namespace
   `tools`: it is refused while another Service of `tools` is published. Use a free label (`*.apps.prod`).
