@@ -208,6 +208,15 @@ let
       ProtectKernelTunables = true;
       ProtectProc = "invisible";
       SystemCallFilter = [ "@system-service" "@sandbox" ];
+      # S-437 (SR-2026-12-19): the sockets of the host are not in the view of the proxies (contrib has the same list).
+      InaccessiblePaths = [
+        "-/run/magrathea"
+        "-/run/magrathea-agent"
+        "-/run/magrathea-server"
+        "-/run/magrathea-signer"
+        "-/run/magrathea-wgbridge"
+        "-/run/magrathea-server-wgbridge"
+      ];
       Restart = "always";
       RestartSec = 2;
     };

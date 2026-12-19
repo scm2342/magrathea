@@ -40,5 +40,13 @@ SystemCallArchitectures=native
 SystemCallFilter=@system-service @sandbox
 SystemCallErrorNumber=EPERM
 RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+# S-437 (SR-2026-12-19): the group magrathea opens the control socket of the Nebula of the host, and Landlock does not
+# limit a connect to a Unix socket with a path: the sockets of the host are not in the view of the proxies.
+InaccessiblePaths=-/run/magrathea
+InaccessiblePaths=-/run/magrathea-agent
+InaccessiblePaths=-/run/magrathea-server
+InaccessiblePaths=-/run/magrathea-signer
+InaccessiblePaths=-/run/magrathea-wgbridge
+InaccessiblePaths=-/run/magrathea-server-wgbridge
 Restart=always
 RestartSec=2

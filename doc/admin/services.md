@@ -216,5 +216,8 @@ connections.
   with Landlock: it can read only the files of the name resolution and of the time zone. With Linux 6.7 or later, it
   can also connect only to the ports of its backends and to port 53. A compromised proxy can read the traffic of its
   service and connect to the loopback addresses of the host, but it can not read a key.
+- The unit `magrathea-services` hides the directories of the sockets of the host (`/run/magrathea`,
+  `/run/magrathea-agent` and the sockets of a server node): a proxy can not give commands to the Nebula of the host or
+  call the agent.
 - The server nodes check each key statement against the device key of the host. One compromised server process can
   not set the key of a service.

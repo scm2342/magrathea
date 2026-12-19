@@ -226,6 +226,11 @@ in
             web.succeed("magrathea services backend gitlab 443=127.0.0.1:8080")
             ready("gitlab")
             web.wait_for_unit("magrathea-services.service")
+            # S-437: the proxies do not see the sockets of the host (the control socket of its Nebula, the agent).
+            pid = web.succeed("systemctl show -p MainPID --value magrathea-services.service").strip()
+            web.succeed(f"nsenter -t {pid} -m test ! -e /run/magrathea/nebula.sock")
+            web.succeed(f"nsenter -t {pid} -m test ! -e /run/magrathea-agent/agent.sock")
+            web.succeed("test -e /run/magrathea/nebula.sock")
             ip = identity_ip("gitlab")
             assert ip != web_ip, ip
             laptop.wait_until_succeeds(f"curl -sf --max-time 3 http://{ip}:443/ | grep -q gitlab", timeout=120)
