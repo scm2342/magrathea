@@ -2941,11 +2941,13 @@ no row for plan 60 and for use 3 of plan 61 (E-04); `FuzzApply` does not reach t
   a publish of the host writes the same port on `127.0.0.1` for a port without a given backend; `no_backend` in
   `services list`, the CLI and the web GUI; `TestServiceStep`, `TestServiceBackendCall`, `TestServicePublishCall`,
   `TestReadBackends`; the VM test `device-services` (not run again for this step); `doc/admin/services.md`.
-- [ ] S-433 (medium, P-AUTHZ, A7b): inside a pre-approval, `services publish` sets each loopback backend, and
+- [x] S-433 (medium, P-AUTHZ, A7b): inside a pre-approval, `services publish` sets each loopback backend, and
   `PublishService` (action `use`) changes the backend of an existing service, without the password. Plan 61 §8: the
   ranges are local ports; `backend` always needs the action `service`. Fix: inside the pre-approval only the default
   backend (the same port) or a backend whose port is inside the ranges; a change of an existing backend needs the
-  action `service`. Tests: agent.
+  action `service`. Tests: agent. Done: `backendsInside`: inside the pre-approval, the port of each given backend is
+  in a range, and a port with a backend keeps it; else the action `service`; `TestServiceUserCalls`;
+  `doc/user/services.md`, `doc/admin/services.md`.
 - [x] S-434 (medium, P-OPS): the limit of 10 requests of a host in one hour also refuses a stop and a removal (the safe
   direction), so after 10 publishes `services stop` and "Stop all services" fail. Fix: the limit counts only the
   requests that publish or start. Tests: fsm. Done: a stop and a removal neither count nor are refused by the limit

@@ -156,7 +156,8 @@ sudo magrathea services allow -clear
   It is at most 30 days from now.
 - Inside the pre-approval, `services publish` and `services start` need only the right to use the agent: each port in
   a range, each group in the audience, and an end before the end of the pre-approval. Without `-for`, the service ends
-  with the pre-approval.
+  with the pre-approval. The ranges are also the local ports: a given backend must have a port in a range, and a
+  change of an existing backend needs the polkit actions of `services backend`.
 - `services allow` needs the same polkit actions as `services backend`. The pre-approval is a file of the agent. It
   protects the user against the programs of the device; the offer stays the limit of the network.
 

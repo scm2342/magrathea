@@ -153,7 +153,7 @@ func (l *localService) PublishService(ctx context.Context,
 	zone := slices.Compact(slices.Sorted(slices.Values(m.GetZoneNames())))
 	resp, err := a.publishService(ctx, req.Header().Get(InteractiveHeader) == "1", &signv1.DeviceServiceRequest{
 		Name: m.GetName(), Ports: ports, Groups: groups, ZoneNames: zone, Own: m.GetOwn(),
-		LifetimeMs: m.GetLifetimeMs()})
+		LifetimeMs: m.GetLifetimeMs()}, m.GetBackends())
 	if err != nil {
 		return nil, err
 	}

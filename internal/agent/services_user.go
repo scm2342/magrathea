@@ -9,8 +9,11 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"net"
 	"os"
+	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 
@@ -166,6 +169,24 @@ func insideAllow(al *localv1.ServiceAllow, ports []uint32, groups []string, own 
 	return life, true
 }
 
+// backendsInside reports whether the local backends of a publish stay inside the pre-approval (S-433, SR-2026-12-19):
+// the ranges are local ports, so the port of each given backend is in a range, and a port with a backend keeps it.
+func backendsInside(al *localv1.ServiceAllow, given, old map[uint32]string) bool {
+	for p, be := range given {
+		if cur, ok := old[p]; ok && cur != be {
+			return false
+		}
+		_, port, err := net.SplitHostPort(be)
+		n, perr := strconv.ParseUint(port, 10, 16)
+		if err != nil || perr != nil || !slices.ContainsFunc(al.GetPorts(), func(r *localv1.PortRange) bool {
+			return uint32(n) >= r.GetFrom() && uint32(n) <= r.GetTo()
+		}) {
+			return false
+		}
+	}
+	return true
+}
+
 // publishConsent is the consent of a publish or a start (plan 61 §8, R-05): inside the pre-approval the action use of
 // the call is enough; else the action service (the own password). Another user than the one who joined the device
 // needs service-other.
@@ -219,7 +240,7 @@ func (l *localService) StartService(ctx context.Context,
 	}
 	resp, err := a.publishService(ctx, req.Header().Get(InteractiveHeader) == "1", &signv1.DeviceServiceRequest{
 		Name: rec.GetName(), Ports: rec.GetPorts(), Groups: rec.GetGroups(), ZoneNames: rec.GetZoneNames(),
-		Own: rec.GetOwn(), LifetimeMs: life})
+		Own: rec.GetOwn(), LifetimeMs: life}, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -229,13 +250,20 @@ func (l *localService) StartService(ctx context.Context,
 
 // publishService checks the consent, sends the request r and records it. The lifetime inside the pre-approval ends
 // with it.
-func (a *Agent) publishService(ctx context.Context, interactive bool, r *signv1.DeviceServiceRequest) (
-	*localv1.PublishServiceResponse, error) {
+func (a *Agent) publishService(ctx context.Context, interactive bool, r *signv1.DeviceServiceRequest,
+	backends map[uint32]string) (*localv1.PublishServiceResponse, error) {
 	al, err := a.serviceAllow()
 	if err != nil {
 		return nil, err
 	}
 	life, inside := insideAllow(al, r.GetPorts(), r.GetGroups(), r.GetOwn(), r.GetLifetimeMs(), a.opt.Now())
+	if inside && len(backends) > 0 {
+		old, err := devservice.ReadBackends(filepath.Join(a.opt.Dir, devservice.BackendsFile))
+		if err != nil {
+			return nil, err
+		}
+		inside = backendsInside(al, backends, old[r.GetName()])
+	}
 	if err := a.publishConsent(ctx, interactive, inside); err != nil {
 		return nil, connect.NewError(connect.CodePermissionDenied, err)
 	}

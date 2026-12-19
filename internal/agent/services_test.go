@@ -458,6 +458,25 @@ func TestServiceUserCalls(t *testing.T) {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
+	// S-433 (SR-2026-12-19): the ranges are local ports: a backend outside them, or a change of an existing backend,
+	// needs the action service.
+	for name, r := range map[string]*localv1.PublishServiceRequest{
+		"a backend outside": {Name: "x", Ports: []uint32{3001}, Own: true,
+			Backends: map[uint32]string{3001: "127.0.0.1:5432"}},
+		"another backend of dev": {Name: "dev", Ports: []uint32{3000}, Own: true,
+			Backends: map[uint32]string{3000: "127.0.0.1:3500"}},
+	} {
+		if _, err := publish(use, r); connect.CodeOf(err) != connect.CodePermissionDenied {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if _, err := publish(use, &localv1.PublishServiceRequest{Name: "web", Ports: []uint32{3001}, Own: true,
+		Backends: map[uint32]string{3001: "[::1]:3999"}}); err != nil {
+		t.Errorf("a backend inside the ranges: %v", err)
+	}
+	if _, err := l.RemoveService(svc, connect.NewRequest(&localv1.RemoveServiceRequest{Name: "web"})); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := publish(svc, &localv1.PublishServiceRequest{Name: "api", Ports: []uint32{8080},
 		Groups: []string{"team"}, LifetimeMs: hour}); err != nil {
 		t.Fatalf("outside, with the action service: %v", err)

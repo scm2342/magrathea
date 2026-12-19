@@ -69,6 +69,8 @@ magrathea services allow -clear
 - Inside the pre-approval, `services publish` and `services start` need no password: each port in a range, each
   member of the audience in the pre-approval, and an end before the end of the pre-approval. Without `-for`, the
   service ends with the pre-approval.
+- The ranges are also the local ports: the backend of each port (`<port>=<backend>`) must have a port in a range.
+  A change of the backend of a port that already has one asks for your password.
 - The pre-approval has at most 16 port ranges, never all ports, and ends at most 30 days from now.
 - `services allow` asks for your password. `services list` shows the pre-approval.
 
