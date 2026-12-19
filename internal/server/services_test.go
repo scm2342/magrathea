@@ -1,17 +1,26 @@
 package server
 
 import (
+	"bytes"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
+	"encoding/hex"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"connectrpc.com/connect"
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/devfeature"
 	"github.com/scm2342/magrathea/internal/fsm"
 	"github.com/scm2342/magrathea/internal/ids"
+	"github.com/scm2342/magrathea/internal/pki"
+	"github.com/scm2342/magrathea/internal/sign"
+	"github.com/slackhq/nebula/cert"
 )
 
 // TestServiceZone (plan 61 §3, §6, §7): the identity of a service of an admin is a host of the compiler with the
@@ -19,42 +28,8 @@ import (
 // <service>.<host> and its names directly in the zone in its zone view; the host itself and any as a destination do
 // not. The identity follows its host and the gate: a suspended host, or the gate off, and the names are gone.
 func TestServiceZone(t *testing.T) {
-	e := newEnv(t, time.Second)
+	e, laptop, web, _ := serviceEnv(t)
 	ctx := context.Background()
-	if err := e.srv.ReportVersion(ctx, nil); err != nil {
-		t.Fatal(err)
-	}
-	laptop := e.enroll(e.net.OwnerToken, "laptop")
-	var user string
-	if err := e.state.QueryRow(`SELECT owner_user_id FROM devices WHERE id = ?`, laptop.id).Scan(&user); err != nil {
-		t.Fatal(err)
-	}
-	prf, dev, share := mustID(ids.Profile), mustID(ids.Group), mustID(ids.Group)
-	value, _ := NewToken(rand.Reader)
-	h := sha256.Sum256([]byte(value))
-	if res := e.changeSet(laptop,
-		op(&raftv1.CreateGroup{Id: dev, Name: "dev"}), op(&raftv1.CreateGroup{Id: share, Name: "share-git"}),
-		op(&raftv1.SetGroupMembers{GroupId: dev, UserIds: []string{user}}),
-		op(&raftv1.PutProfile{Id: prf, Name: "web", OutageBudgetMs: 24 * 3600_000, BootstrapLifetimeMs: 90 * 24 * 3600_000,
-			ApprovalMode: "auto"}),
-		op(&raftv1.CreateToken{Id: mustID(ids.Token), Hash: h[:], Kind: "profile", ProfileId: prf, ApprovalMode: "auto",
-			ExpiresMs: time.Now().Add(time.Hour).UnixMilli(), ProofPubkey: e.proofKey(value)})); res.Rejected() {
-		t.Fatal(res.Reason)
-	}
-	web := e.enroll(value, "web1")
-	if _, err := e.state.Exec(`INSERT INTO device_postures (device_id, network_id, node_id, reported_ms, custom_settings,
-		posture, features) SELECT ?, network_id, id, 1, 0, x'', ? FROM nodes LIMIT 1`, web.id,
-		devfeature.ServiceProxy); err != nil {
-		t.Fatal(err)
-	}
-	svc := mustID(ids.DeviceService)
-	if res := e.changeSet(laptop, op(&raftv1.SetDeviceServices{Mode: fsm.ServicesProfiles}),
-		op(&raftv1.PutService{Id: svc, Name: "gitlab", HostIds: []string{web.id}, Ports: []uint32{443},
-			Groups: []string{share}, ZoneNames: []string{"git"}}),
-		op(&raftv1.SetPolicy{Text: "allow from group:dev to group:share-git tcp/443\nallow from any to any icmp\n"}),
-	); res.Rejected() {
-		t.Fatal(res.Reason)
-	}
 	names := func(a *agent) string {
 		t.Helper()
 		snap, err := e.srv.config(ctx)
@@ -93,5 +68,177 @@ func TestServiceZone(t *testing.T) {
 	}
 	if got := names(laptop); got != "" {
 		t.Errorf("laptop, gate off: %q", got)
+	}
+}
+
+// serviceEnv makes a network with the owner device laptop in the group dev, the device web1 of a profile, and the
+// service gitlab (port 443, the group share-git, the zone name git) of an admin on web1. The policy admits dev.
+func serviceEnv(t *testing.T) (*env, *agent, *agent, string) {
+	t.Helper()
+	e := newEnv(t, time.Second)
+	ctx := context.Background()
+	if err := e.srv.ReportVersion(ctx, nil); err != nil {
+		t.Fatal(err)
+	}
+	laptop := e.enroll(e.net.OwnerToken, "laptop")
+	var user string
+	if err := e.state.QueryRow(`SELECT owner_user_id FROM devices WHERE id = ?`, laptop.id).Scan(&user); err != nil {
+		t.Fatal(err)
+	}
+	prf, dev, share := mustID(ids.Profile), mustID(ids.Group), mustID(ids.Group)
+	value, _ := NewToken(rand.Reader)
+	h := sha256.Sum256([]byte(value))
+	if res := e.changeSet(laptop,
+		op(&raftv1.CreateGroup{Id: dev, Name: "dev"}), op(&raftv1.CreateGroup{Id: share, Name: "share-git"}),
+		op(&raftv1.SetGroupMembers{GroupId: dev, UserIds: []string{user}}),
+		op(&raftv1.PutProfile{Id: prf, Name: "web", OutageBudgetMs: 24 * 3600_000, BootstrapLifetimeMs: 90 * 24 * 3600_000,
+			ApprovalMode: "auto"}),
+		op(&raftv1.CreateToken{Id: mustID(ids.Token), Hash: h[:], Kind: "profile", ProfileId: prf, ApprovalMode: "auto",
+			ExpiresMs: time.Now().Add(time.Hour).UnixMilli(), ProofPubkey: e.proofKey(value)})); res.Rejected() {
+		t.Fatal(res.Reason)
+	}
+	web := e.enroll(value, "web1")
+	if _, err := e.state.Exec(`INSERT INTO device_postures (device_id, network_id, node_id, reported_ms, custom_settings,
+		posture, features) SELECT ?, network_id, id, 1, 0, x'', ? FROM nodes LIMIT 1`, web.id,
+		devfeature.ServiceProxy); err != nil {
+		t.Fatal(err)
+	}
+	svc := mustID(ids.DeviceService)
+	if res := e.changeSet(laptop, op(&raftv1.SetDeviceServices{Mode: fsm.ServicesProfiles}),
+		op(&raftv1.PutService{Id: svc, Name: "gitlab", HostIds: []string{web.id}, Ports: []uint32{443},
+			Groups: []string{share}, ZoneNames: []string{"git"}}),
+		op(&raftv1.SetPolicy{Text: "allow from group:dev to group:share-git tcp/443\nallow from any to any icmp\n"}),
+	); res.Rejected() {
+		t.Fatal(res.Reason)
+	}
+	return e, laptop, web, svc
+}
+
+// TestServiceIdentity (plan 61 §5): the host records the Nebula key of a service identity (signed with its device
+// key) and gets the certificate of the identity; another device can do neither. The bundle of the host has the
+// identity. The issue log of the host takes the certificate without an anomaly. A new key, and the removal of the
+// service, block the old certificates (also those only in the local issue log).
+func TestServiceIdentity(t *testing.T) {
+	e, laptop, web, svc := serviceEnv(t)
+	ctx := context.Background()
+	var identity string
+	if err := e.state.QueryRow(`SELECT id FROM service_identities WHERE service_id = ?`, svc).Scan(&identity); err != nil {
+		t.Fatal(err)
+	}
+	var at int64
+	keys := func(a *agent) ([]byte, *signv1.Signed) {
+		t.Helper()
+		pub, _, err := pki.NewNebulaKey()
+		if err != nil {
+			t.Fatal(err)
+		}
+		at = max(at+1, time.Now().UnixMilli())
+		s, err := sign.SignMessage(sign.PurposeServiceKeys, &signv1.ServiceKeys{Version: 1, NetworkId: e.net.NetworkID,
+			IdentityId: identity, DeviceId: a.id, NebulaPubkey: pub, TimeMs: at}, a.signer)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return pub, s
+	}
+	record := func(by, of *agent) error {
+		_, s := keys(of)
+		_, err := by.client.RecordServiceKeys(ctx, connect.NewRequest(&apiv1.RecordServiceKeysRequest{Keys: s}))
+		return err
+	}
+	if err := record(laptop, web); err == nil {
+		t.Error("a device records the keys of another device")
+	}
+	if err := record(laptop, laptop); err == nil {
+		t.Error("a device that is not the host records keys")
+	}
+	renew := func(a *agent) (cert.Certificate, []byte, error) {
+		r, err := a.client.RenewService(ctx, connect.NewRequest(&apiv1.RenewServiceRequest{IdentityId: identity}))
+		if err != nil {
+			return nil, nil, err
+		}
+		c := parseCert(t, r.Msg.GetCert())
+		h, err := c.Fingerprint()
+		if err != nil {
+			t.Fatal(err)
+		}
+		fp, _ := hex.DecodeString(h)
+		return c, fp, nil
+	}
+	if _, _, err := renew(web); connect.CodeOf(err) != connect.CodeFailedPrecondition {
+		t.Errorf("a certificate without a key: %v", err)
+	}
+	pub, s := keys(web)
+	if _, err := web.client.RecordServiceKeys(ctx, connect.NewRequest(&apiv1.RecordServiceKeysRequest{Keys: s})); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := renew(laptop); connect.CodeOf(err) != connect.CodePermissionDenied {
+		t.Errorf("a device that is not the host gets the certificate: %v", err)
+	}
+	c, replicated, err := renew(web)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.Name() != "gitlab.web1.home.internal" || !slices.Equal(c.Groups(), []string{"mg:device-service", "share-git"}) ||
+		!bytes.Equal(c.PublicKey(), pub) || len(c.UnsafeNetworks()) != 0 {
+		t.Errorf("certificate: %s %v %v", c.Name(), c.Groups(), c.UnsafeNetworks())
+	}
+	snap, err := e.srv.config(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if ss := snap.bundles[web.id].GetServices(); len(ss) != 1 || ss[0].GetIdentityId() != identity ||
+		ss[0].GetName() != "gitlab" || !slices.Equal(ss[0].GetPorts(), []uint32{443}) ||
+		!bytes.Equal(ss[0].GetNebulaPubkey(), pub) || len(ss[0].GetNebulaConfig()) == 0 || ss[0].GetIp4() == "" {
+		t.Errorf("the services in the bundle of the host: %v", ss)
+	}
+	if _, ok := snap.bundles[identity]; ok {
+		t.Error("a bundle for the service identity")
+	}
+	if ss := snap.bundles[laptop.id].GetServices(); len(ss) != 0 {
+		t.Errorf("services in the bundle of another device: %v", ss)
+	}
+	if _, err := e.srv.replicate(ctx, e.srv.issueLog()); err != nil {
+		t.Fatal(err)
+	}
+	var subject string
+	var anomalies int
+	if err := e.state.QueryRow(`SELECT subject_id, (SELECT count(*) FROM issue_anomalies WHERE fingerprint = ?1)
+		FROM issued_certs WHERE fingerprint = ?1`, replicated).Scan(&subject, &anomalies); err != nil || subject != identity || anomalies != 0 {
+		t.Errorf("the issue log: subject %q, %d anomalies (%v)", subject, anomalies, err)
+	}
+	_, local, err := renew(web) // only in the local issue log of this node
+	if err != nil {
+		t.Fatal(err)
+	}
+	blocked := func(fp []byte) bool {
+		t.Helper()
+		bl, err := e.srv.blocklist(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return slices.ContainsFunc(bl, func(b []byte) bool { return bytes.Equal(b, fp) })
+	}
+	if blocked(replicated) || blocked(local) {
+		t.Error("certificates of the current key are blocked")
+	}
+	if err := record(web, web); err != nil {
+		t.Fatal(err)
+	}
+	_, fresh, err := renew(web)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !blocked(replicated) || !blocked(local) || blocked(fresh) {
+		t.Errorf("the blocklist after a new key: old %v and %v, new %v", blocked(replicated), blocked(local),
+			blocked(fresh))
+	}
+	if res := e.changeSet(laptop, op(&raftv1.RemoveService{Id: svc})); res.Rejected() {
+		t.Fatal(res.Reason)
+	}
+	if !blocked(fresh) {
+		t.Error("the certificate of a removed service is not blocked")
+	}
+	if _, _, err := renew(web); err == nil {
+		t.Error("a certificate of a removed service")
 	}
 }

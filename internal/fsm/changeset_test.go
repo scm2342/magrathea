@@ -647,7 +647,7 @@ func TestDeviceLifecycle(t *testing.T) {
 	mustApply(t, n.apply(set("suspended")))
 	wantReject(t, n.apply(set("suspended")), "no change")
 	mustApply(t, n.apply(set("active")))
-	n.exec(`INSERT INTO issued_certs VALUES (x'01', ?, ?, ?, 'operational', 1, ?, 0)`, n.f.payload.GetNetworkId(), dev,
+	n.exec(`INSERT INTO issued_certs VALUES (x'01', ?, ?, ?, 'operational', 1, ?, 0, NULL)`, n.f.payload.GetNetworkId(), dev,
 		n.f.manifest.GetNodes()[0].GetId(), n.now+5000)
 	mustApply(t, n.apply(set("revoked")))
 	var reuse int64

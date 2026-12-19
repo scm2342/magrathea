@@ -42,6 +42,7 @@ const (
 	auditConsentWithdraw     = "consent.withdraw"      // release 0.35: a user withdrew an acceptance
 	auditConsentRestricted   = "consent.restricted"    // S-116: the step of the gate restricted a device
 	auditWireGuardBridgeKeys = "wireguard.bridge_keys" // release 0.50 (plan 58 §9): the host recorded the keys of a bridge
+	auditServiceKeys         = "service.keys"          // release 0.51 (plan 61 §5): the host recorded the key of a service
 	auditDeviceIdle          = "device.idle"           // release 0.28: a renewal refused by the idle or confirmation limit
 	auditDeviceConfirmed     = "device.confirmed"      // release 0.28: a login of the owner confirmed the device
 	auditConfigRollback      = "agent.config_rollback"

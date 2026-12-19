@@ -189,6 +189,13 @@ func (s *Server) issue(ctx context.Context, n *networkInfo, d *deviceInfo, boots
 // certificate did not come from the signer process).
 func (s *Server) recordIssued(ctx context.Context, deviceID string, keyEpoch uint64, kind string, groups []string,
 	line *signv1.Signed, fingerprint func() (string, error), notBefore, notAfter, now time.Time) error {
+	return s.recordIssuedSubject(ctx, deviceID, "", keyEpoch, kind, groups, line, fingerprint, notBefore, notAfter, now)
+}
+
+// recordIssuedSubject is recordIssued with the subject of a certificate of a service identity in the issue log of its
+// host (plan 61 §5).
+func (s *Server) recordIssuedSubject(ctx context.Context, deviceID, subject string, keyEpoch uint64, kind string,
+	groups []string, line *signv1.Signed, fingerprint func() (string, error), notBefore, notAfter, now time.Time) error {
 	fp, err := fingerprint()
 	if err != nil {
 		return err
@@ -199,7 +206,7 @@ func (s *Server) recordIssued(ctx context.Context, deviceID string, keyEpoch uin
 	}
 	payload, err := proto.Marshal(&raftv1.IssuedCert{Fingerprint: raw, DeviceId: deviceID, NodeId: s.cfg.NodeID,
 		Kind: kind, Groups: groups, NotBeforeMs: notBefore.UnixMilli(), NotAfterMs: notAfter.UnixMilli(), KeyEpoch: keyEpoch,
-		Line: line})
+		Line: line, SubjectId: subject})
 	if err != nil {
 		return err
 	}

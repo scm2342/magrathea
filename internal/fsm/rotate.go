@@ -82,8 +82,18 @@ func applyRotateDeviceKeys(ctx context.Context, a *apply) error {
 		return reject("a new key is in use")
 	}
 	id := newKey.ID()
-	_, err = a.tx.ExecContext(ctx, `UPDATE devices SET nebula_pubkey = ?, signing_pubkey = ?, signing_key_id = ?, key_epoch = ?
-		WHERE id = ?`, r.GetNewNebulaPubkey(), r.GetNewSigningPubkey(), id[:], r.GetKeyEpoch(), r.GetDeviceId())
+	if _, err = a.tx.ExecContext(ctx, `UPDATE devices SET nebula_pubkey = ?, signing_pubkey = ?, signing_key_id = ?,
+		key_epoch = ? WHERE id = ?`, r.GetNewNebulaPubkey(), r.GetNewSigningPubkey(), id[:], r.GetKeyEpoch(),
+		r.GetDeviceId()); err != nil {
+		return err
+	}
+	// Plan 61 §3 (R-07): a new key of the host ends the keys of its services; the agent makes new keys and new
+	// statements with the new device key. The certificates with the old keys go into the blocklist. The table has no
+	// row before the gate of operation 114.
+	now := (max(a.env.GetSubmittedMs(), a.hwm)/1000 + 1) * 1000
+	_, err = a.tx.ExecContext(ctx, `UPDATE service_identities SET nebula_pubkey = NULL,
+		nebula_key_ms = max(?, nebula_key_ms + 1000) WHERE device_id = ? AND removed_ms IS NULL
+		AND nebula_pubkey IS NOT NULL`, now, r.GetDeviceId())
 	return err
 }
 

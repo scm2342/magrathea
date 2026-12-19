@@ -69,9 +69,14 @@ func applyRecordIssuedCerts(ctx context.Context, a *apply) error {
 				return err
 			}
 		}
-		res, err := a.tx.ExecContext(ctx, `INSERT OR IGNORE INTO issued_certs VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		var subject any // plan 61 §5: only the certificate of a service identity has it
+		if c.GetSubjectId() != "" {
+			subject = c.GetSubjectId()
+		}
+		res, err := a.tx.ExecContext(ctx, `INSERT OR IGNORE INTO issued_certs (fingerprint, network_id, device_id, node_id,
+			kind, not_before_ms, not_after_ms, key_epoch, subject_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			c.GetFingerprint(), net.id, device, c.GetNodeId(), c.GetKind(), c.GetNotBeforeMs(), c.GetNotAfterMs(),
-			c.GetKeyEpoch())
+			c.GetKeyEpoch(), subject)
 		if err != nil {
 			return err
 		}
@@ -168,6 +173,15 @@ func recordAnomaly(ctx context.Context, a *apply, networkID string, c *raftv1.Is
 				return err
 			} else if bridge {
 				want, limit = got, pki.OperationalLifetime(pki.DefaultOutageBudget)
+			}
+		}
+		// The certificate of a service identity on this device (plan 61 §5): in the issue log of its host, with the
+		// groups of the service and mg:device-service, and the lifetime of the host.
+		if slices.Contains(got, policy.GroupDeviceService) {
+			if ok, err := serviceIdentityGroups(ctx, a.tx, c.GetDeviceId(), got); err != nil {
+				return err
+			} else if ok {
+				want = got
 			}
 		}
 	}

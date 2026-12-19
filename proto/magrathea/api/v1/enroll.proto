@@ -220,6 +220,23 @@ message ConfigBundle {
   // Release 0.50 (plan 58 §9): the WireGuard bridges of this host: the configuration of each bridge identity and the
   // peers. In the bundle, so that the agreement of a second node covers the peer table (plan 58 §8).
   repeated WireGuardBridgeConfig wireguard_bridges = 21;
+  // Release 0.51 (plan 61 §5): the service identities of this host, sorted by ID. The agent makes the key of each one,
+  // and writes the files for the unit magrathea-services.
+  repeated ServiceConfig services = 22;
+}
+
+// ServiceConfig is one service identity of a host (plan 61).
+message ServiceConfig {
+  string identity_id = 1;
+  string service_id = 2;
+  string name = 3; // the name of the service (the label); the device name of the identity is <name>.<host>
+  string cert_name = 4; // the full name in the certificate
+  repeated uint32 ports = 5; // the TCP ports of the service, sorted
+  bytes nebula_pubkey = 6; // the recorded Nebula key of the identity (empty: none yet)
+  bytes nebula_config = 7; // the Nebula configuration of the identity (without pki keys)
+  string ip4 = 8; // the overlay addresses of the identity
+  string ip6 = 9;
+  int64 end_ms = 10; // the end of the service (0: none)
 }
 
 // WireGuardBridgeConfig is one WireGuard bridge of a host (plan 58).

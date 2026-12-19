@@ -1629,7 +1629,8 @@ var stateMigrations = []Migration{
 			name          TEXT NOT NULL,
 			host_number   INTEGER NOT NULL CHECK (host_number >= 16),
 			nebula_pubkey BLOB,
-			keys_ms       INTEGER NOT NULL DEFAULT 0,
+			keys_ms       INTEGER NOT NULL DEFAULT 0, -- the time of the newest statement of the key
+			nebula_key_ms INTEGER NOT NULL DEFAULT 0, -- the record of the current key: older certificates are blocked
 			created_ms    INTEGER NOT NULL,
 			removed_ms    INTEGER
 		) STRICT`,
@@ -1637,6 +1638,9 @@ var stateMigrations = []Migration{
 		`CREATE UNIQUE INDEX service_identities_host ON service_identities (service_id, device_id)
 			WHERE removed_ms IS NULL`,
 		`CREATE INDEX service_identities_device ON service_identities (device_id)`,
+		// The identity of a certificate in the issue log of its host (plan 61 §5): a new key blocks the older
+		// certificates of this identity only.
+		`ALTER TABLE issued_certs ADD COLUMN subject_id TEXT`,
 	)},
 }
 

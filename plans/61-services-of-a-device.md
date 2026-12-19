@@ -330,6 +330,17 @@ the policy). It is the audience with the least access, so it can be a later step
   A host gets the device name and the names in the zone of a service when the identity admits it.
 - (b) The key statement, the entitlement and `RenewService`; the generic proxy from `internal/k8sproxy`; the unit;
   the local backend; `service backend`. After this step, use 1 operates.
+  Part 1 (done 2026-12-19): the server side. The agent signs the key of an identity with the device key of its host
+  (purpose `service-keys`, the command `RECORD_SERVICE_KEYS`); the state machine checks the host, the signature, the
+  time and that no device, node, bridge or other identity has the key. The entitlement kind `device-service` has the
+  full name, the groups of the service and `mg:device-service`, and the lifetime of the profile of the host.
+  `RenewService` has the checks of `Renew` and gives a certificate that ends not after the end of the service. The
+  issue log of the host has the identity as the subject of the certificate (`issued_certs.subject_id`), so that the
+  blocklist has the certificates of an identity from before its current key, and all certificates of a removed
+  identity. A new device key of the host ends the keys of its identities. The bundle of the host has its identities
+  (`ConfigBundle.services`): the ports, the recorded key, the Nebula configuration and the addresses. Technical
+  default, decided by the agent: the bundle has the identities also when the agent does not report the capability (an
+  old agent ignores the field).
 - (c) The request of a device and the offers to a profile. Use 2.
 - (d) The frontends of the admin functions, the network document, the VM test, the documentation of the servers.
 - (e) Use 3: the offers to groups, `own`, the lifetime, the consent, the pre-approval, the tray and the local web

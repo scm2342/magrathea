@@ -71,6 +71,8 @@ func Entitlement(ctx context.Context, q Querier, deviceID string) (*raftv1.Entit
 		return clusterEntitlement(ctx, q, deviceID)
 	case strings.HasPrefix(deviceID, BridgePrefix):
 		return bridgeEntitlement(ctx, q, deviceID)
+	case strings.HasPrefix(deviceID, ServiceIdentityPrefix):
+		return serviceEntitlement(ctx, q, deviceID)
 	}
 	var netID, cidr4, cidr6, zone, name, state, ip4, ip6 string
 	var user, profile, login sql.NullString
@@ -411,11 +413,13 @@ func EntitlementValidity(ctx context.Context, q Querier, subjectID string) (time
 	var setting int64
 	var budget sql.NullInt64
 	// A server node has no profile: the setting of the network, or the default outage budget.
-	// A publication of a Kubernetes Service and a cluster: the profile of the cluster.
+	// A publication of a Kubernetes Service and a cluster: the profile of the cluster. A service identity: the profile
+	// of its host (plan 61 §5).
 	err := q.QueryRowContext(ctx, `SELECT n.max_replica_staleness_ms, p.outage_budget_ms FROM networks n
 		LEFT JOIN devices d ON d.network_id = n.id AND d.id = ?1
 		LEFT JOIN profiles p ON p.id = coalesce(d.owner_profile_id, (SELECT c.profile_id FROM k8s_publications x
-			JOIN k8s_clusters c ON c.id = x.cluster_id WHERE x.id = ?1), (SELECT profile_id FROM k8s_clusters WHERE id = ?1))
+			JOIN k8s_clusters c ON c.id = x.cluster_id WHERE x.id = ?1), (SELECT profile_id FROM k8s_clusters WHERE id = ?1),
+			(SELECT h.owner_profile_id FROM service_identities i JOIN devices h ON h.id = i.device_id WHERE i.id = ?1))
 		LIMIT 1`, subjectID).Scan(&setting, &budget)
 	if err != nil {
 		return 0, err

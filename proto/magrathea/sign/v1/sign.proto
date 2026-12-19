@@ -300,6 +300,17 @@ message WireGuardBridgeKeys {
   int64 time_ms = 7;
 }
 
+// The key of the identity of a service of a device (release 0.51, plan 61 §5): the host makes it and signs it with
+// its device key (purpose "service-keys"). The newest time wins.
+message ServiceKeys {
+  uint32 version = 1;
+  string network_id = 2;
+  string identity_id = 3; // dsi_<ULID>
+  string device_id = 4; // the host
+  bytes nebula_pubkey = 5; // X25519, the key of the identity
+  int64 time_ms = 6;
+}
+
 // The acceptance or the withdrawal of a document (release 0.35, plan 47 §4.2, ADR-0077): signed by the device key of
 // the device where the user is logged in (purpose "consent"). The hash names the version of the document.
 message Acceptance {

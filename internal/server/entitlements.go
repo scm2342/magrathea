@@ -43,14 +43,16 @@ func (s *Server) SignEntitlements(ctx context.Context) (int, error) {
 	}
 	// The devices, the server nodes with their Nebula key (from their version report), the valid profile tokens and
 	// the IP pool leases (the enrollment without quorum, plan 30 step 3), and the publications of Kubernetes Services
-	// (a new key of a proxy without quorum, plan 56 §5.5) and the clusters (the session of the operator, S-333).
+	// (a new key of a proxy without quorum, plan 56 §5.5) and the clusters (the session of the operator, S-333), the
+	// bridge identities (plan 58 §9) and the service identities (plan 61 §5).
 	devices, err := column(ctx, s.cfg.State, `SELECT id FROM devices WHERE state IN ('active', 'pending', 'quarantined', 'lapsed')
 		UNION ALL SELECT id FROM nodes WHERE state = 'active' AND nebula_pubkey IS NOT NULL
 		UNION ALL SELECT id FROM tokens WHERE kind = 'profile' AND revoked_ms IS NULL AND expires_ms > ?
 			AND host_number IS NULL AND proof_pubkey IS NOT NULL
 		UNION ALL SELECT DISTINCT ? || node_id FROM ip_leases
 		UNION ALL SELECT id FROM k8s_publications UNION ALL SELECT id FROM k8s_clusters
-		UNION ALL SELECT id FROM wireguard_bridges WHERE deleted_ms IS NULL AND nebula_pubkey IS NOT NULL ORDER BY 1`, s.cfg.Now().UnixMilli(),
+		UNION ALL SELECT id FROM wireguard_bridges WHERE deleted_ms IS NULL AND nebula_pubkey IS NOT NULL
+		UNION ALL SELECT id FROM service_identities WHERE removed_ms IS NULL AND nebula_pubkey IS NOT NULL ORDER BY 1`, s.cfg.Now().UnixMilli(),
 		statemodel.LeasePrefix)
 	if err != nil {
 		return 0, err

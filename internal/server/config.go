@@ -270,9 +270,13 @@ func (s *Server) build(ctx context.Context, q querier, index uint64) (*snapshot,
 	if err != nil {
 		return nil, err
 	}
+	services, err := s.serviceConfigs(ctx, model, nebulaYAML)
+	if err != nil {
+		return nil, err
+	}
 	for _, h := range model.Hosts {
-		if h.Bridge != "" {
-			continue // the identity of a bridge: in the bundle of its host
+		if h.Bridge != "" || h.Service != "" {
+			continue // the identity of a bridge or of a service: in the bundle of its host
 		}
 		yml, err := nebulaYAML(h)
 		if err != nil {
@@ -320,6 +324,7 @@ func (s *Server) build(ctx context.Context, q querier, index uint64) (*snapshot,
 			b.ServerNodes = append(b.ServerNodes, &apiv1.ServerNodeAddress{NodeId: node.id, Ip4: node.ip4})
 		}
 		b.WireguardBridges = bridges[h.ID]
+		b.Services = services[h.ID]
 		raw, err := proto.MarshalOptions{Deterministic: true}.Marshal(b)
 		if err != nil {
 			return nil, err
@@ -484,7 +489,11 @@ func (s *Server) blocklist(ctx context.Context) ([][]byte, error) {
 	if err != nil {
 		return nil, err
 	}
-	for _, fp := range old {
+	services, err := s.oldServiceCerts(ctx, now)
+	if err != nil {
+		return nil, err
+	}
+	for _, fp := range slices.Concat(old, services) {
 		set[string(fp)] = fp
 	}
 	um, err := s.unmanagedBlocked(ctx, now)
@@ -500,6 +509,76 @@ func (s *Server) blocklist(ctx context.Context) ([][]byte, error) {
 	}
 	slices.SortFunc(out, bytes.Compare)
 	return out, nil
+}
+
+// oldServiceCerts returns the certificates of the service identities that end (plan 61 §5): of an identity that is
+// removed, and of an identity from before the record of its current key (the issue time, NotBefore plus
+// ClockTolerance, before the record; as S-415). The issue log has the identity as the subject of the certificate.
+// The certificates of a host that is revoked, suspended or restricted are blocked with the host.
+func (s *Server) oldServiceCerts(ctx context.Context, now int64) ([][]byte, error) {
+	tol := pki.ClockTolerance.Milliseconds()
+	since := map[string]int64{} // identity -> the record of its key; -1: removed
+	rows, err := s.cfg.State.QueryContext(ctx, `SELECT id, CASE WHEN removed_ms IS NULL THEN nebula_key_ms ELSE -1 END
+		FROM service_identities WHERE removed_ms IS NOT NULL OR nebula_key_ms > 0`)
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		var id string
+		var at int64
+		if err := rows.Scan(&id, &at); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		since[id] = at
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil || len(since) == 0 {
+		return nil, err
+	}
+	old := func(subject string, notBefore int64) bool {
+		at, ok := since[subject]
+		return ok && (at < 0 || notBefore+tol < at)
+	}
+	var out [][]byte
+	rows, err = s.cfg.State.QueryContext(ctx, `SELECT fingerprint, subject_id, not_before_ms FROM issued_certs
+		WHERE subject_id IS NOT NULL AND kind = 'operational' AND not_after_ms > ?`, now)
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		var fp []byte
+		var subject string
+		var nb int64
+		if err := rows.Scan(&fp, &subject, &nb); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		if old(subject, nb) {
+			out = append(out, fp)
+		}
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	local, err := s.cfg.Local.QueryContext(ctx, `SELECT payload FROM local_issued_certs`)
+	if err != nil {
+		return nil, err
+	}
+	defer local.Close()
+	for local.Next() {
+		var payload []byte
+		if err := local.Scan(&payload); err != nil {
+			return nil, err
+		}
+		c := &raftv1.IssuedCert{}
+		if proto.Unmarshal(payload, c) == nil && c.GetSubjectId() != "" && c.GetNotAfterMs() > now &&
+			old(c.GetSubjectId(), c.GetNotBeforeMs()) {
+			out = append(out, c.GetFingerprint())
+		}
+	}
+	return out, local.Err()
 }
 
 // oldBridgeCerts returns the certificates of the identity of a bridge from before the record of its current Nebula

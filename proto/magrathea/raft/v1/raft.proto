@@ -88,6 +88,7 @@ enum CommandType {
   COMMAND_TYPE_ENROLL_K8S_PROXY = 62; // release 0.47 (plan 56 §5.4): the keys of the device of a Kubernetes Service
   COMMAND_TYPE_RECORD_WIREGUARD_BRIDGE_KEYS = 63; // release 0.50 (plan 58 §9): the keys of a bridge, signed by its host
   COMMAND_TYPE_REPORT_PEER_CONTACT = 64; // release 0.50 (plan 58 §6): the last contacts of WireGuard peers
+  COMMAND_TYPE_RECORD_SERVICE_KEYS = 65; // release 0.51 (plan 61 §5): the key of a service identity, signed by its host
 }
 
 // A change set (plans/11, plans/16). Signed by the author (purpose "change-set").
@@ -937,6 +938,12 @@ message RecordWireGuardBridgeKeys {
   magrathea.sign.v1.Signed keys = 1; // purpose "wireguard-bridge", body magrathea.sign.v1.WireGuardBridgeKeys
 }
 
+// RecordServiceKeys (release 0.51, plan 61 §5): the Nebula key of the identity of a service, signed by the device key
+// of its host.
+message RecordServiceKeys {
+  magrathea.sign.v1.Signed keys = 1; // purpose "service-keys", body magrathea.sign.v1.ServiceKeys
+}
+
 // ReportPeerContact (the payload of REPORT_PEER_CONTACT, plan 58 §6): the last handshakes of the peers of one bridge,
 // as its host reported them to the node. With the view of the connected devices off, the state keeps only the day.
 message ReportPeerContact {
@@ -1316,7 +1323,8 @@ message Entitlement {
   int64 valid_until_ms = 12; // at most time_ms + max_replica_staleness (at most 30 days)
   // Step 3 (plan 30): the enrollment without quorum. kind "token" (subject: the token ID): a valid profile token;
   // groups are the groups of a new device of it (empty: only the bootstrap certificate). kind "lease" (subject:
-  // "lease:<node ID>"): the IP pool lease of a node. Empty: a device or a server node.
+  // "lease:<node ID>"): the IP pool lease of a node. "device-service" (subject: the identity ID): the identity of a
+  // service of a device (plan 61 §5). Empty: a device or a server node.
   string kind = 13;
   bytes token_hash = 14;
   bytes proof_pubkey = 15;
@@ -1654,6 +1662,9 @@ message IssuedCert {
   // The line of the issue log of the signer (S-01a, ADR-0052): an IssueLine, signed by the node key (purpose
   // issue-log; only the signer makes it, with the next number). Empty: a node without the signer.
   magrathea.sign.v1.Signed line = 9;
+  // The identity of a service of the device (plan 61 §5): the certificate is of this identity, in the issue log of its
+  // host. Empty: the certificate of the device.
+  string subject_id = 10;
 }
 
 // IssueLine is one line of the numbered issue log of a signer (S-01a, ADR-0052).

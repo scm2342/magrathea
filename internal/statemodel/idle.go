@@ -53,7 +53,7 @@ func DeviceIdle(ctx context.Context, q Querier, deviceID string) (*Idle, error) 
 			EXISTS (SELECT 1 FROM unmanaged_devices m WHERE m.device_id = d.id),
 			coalesce((SELECT max(c.not_before_ms) FROM issued_certs c WHERE c.device_id = d.id
 				AND NOT EXISTS (SELECT 1 FROM issued_cert_groups g WHERE g.fingerprint = c.fingerprint
-					AND g.group_name = 'mg:wireguard-bridge')), 0)
+					AND g.group_name IN ('mg:wireguard-bridge', 'mg:device-service'))), 0)
 		FROM devices d JOIN networks n ON n.id = d.network_id
 		LEFT JOIN users u ON u.id = d.owner_user_id LEFT JOIN profiles p ON p.id = d.owner_profile_id
 		WHERE d.id = ?`, deviceID).Scan(&user, &profile, &devIdle, &devConfirm, &userIdle, &userConfirm, &profIdle,

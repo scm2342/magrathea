@@ -67,6 +67,9 @@ const (
 	PurposeK8sQuery      Purpose = "k8s-query" // the query of GetCluster of the operator (plan 56 §5.1)
 	// PurposeWireGuardBridge: the keys of a WireGuard bridge, signed by its host (plan 58 §9).
 	PurposeWireGuardBridge Purpose = "wireguard-bridge"
+	// PurposeServiceKeys: the key of the identity of a service of a device, signed by its host (plan 61 §5). The agent
+	// signs it only for its own code, not for a request on its socket.
+	PurposeServiceKeys Purpose = "service-keys"
 )
 
 // Limits against resource exhaustion by large or malformed objects.

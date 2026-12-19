@@ -577,7 +577,7 @@ CREATE TABLE issued_certs (
 			not_before_ms INTEGER NOT NULL,
 			not_after_ms  INTEGER NOT NULL CHECK (not_after_ms > not_before_ms),
 			key_epoch     INTEGER NOT NULL CHECK (key_epoch >= 0) -- key epoch of the device; older epochs are blocked
-		) STRICT;
+		, subject_id TEXT) STRICT;
 
 -- index issued_certs_device
 CREATE INDEX issued_certs_device ON issued_certs (device_id) WHERE device_id IS NOT NULL;
@@ -1129,7 +1129,8 @@ CREATE TABLE service_identities (
 			name          TEXT NOT NULL,
 			host_number   INTEGER NOT NULL CHECK (host_number >= 16),
 			nebula_pubkey BLOB,
-			keys_ms       INTEGER NOT NULL DEFAULT 0,
+			keys_ms       INTEGER NOT NULL DEFAULT 0, -- the time of the newest statement of the key
+			nebula_key_ms INTEGER NOT NULL DEFAULT 0, -- the record of the current key: older certificates are blocked
 			created_ms    INTEGER NOT NULL,
 			removed_ms    INTEGER
 		) STRICT;

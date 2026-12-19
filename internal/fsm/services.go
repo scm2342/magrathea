@@ -12,10 +12,13 @@ import (
 	"time"
 
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/devfeature"
 	"github.com/scm2342/magrathea/internal/ids"
 	"github.com/scm2342/magrathea/internal/pki"
 	"github.com/scm2342/magrathea/internal/policy"
+	"github.com/scm2342/magrathea/internal/sign"
+	"google.golang.org/protobuf/proto"
 )
 
 // The services of a device (plan 61, ADR-0093): the gate, the offers, the services that an admin defines and their
@@ -587,4 +590,99 @@ func (c *changeSet) notServiceHost(ctx context.Context, op, device string) error
 		return reject("%s: the device %s hosts a service (remove the services of the device first)", op, device)
 	}
 	return nil
+}
+
+// applyRecordServiceKeys records the Nebula key of a service identity (plan 61 §5): the host signed it with its device
+// key; a server node alone can not set it (A6). The time is newer than the last statement and inside the clock
+// window. The certificates of the identity from before the record of a new key go into the blocklist (as S-415).
+func applyRecordServiceKeys(ctx context.Context, a *apply) error {
+	net, err := loadNetwork(ctx, a)
+	if err != nil {
+		return err
+	}
+	if err := verifyNodeSigner(ctx, a, net.id); err != nil {
+		return err
+	}
+	p := &raftv1.RecordServiceKeys{}
+	if err := proto.Unmarshal(a.env.GetPayload(), p); err != nil {
+		return reject("malformed RecordServiceKeys")
+	}
+	k := &signv1.ServiceKeys{}
+	if err := proto.Unmarshal(p.GetKeys().GetBody(), k); err != nil {
+		return reject("malformed service keys")
+	}
+	switch {
+	case k.GetVersion() != 1 || k.GetNetworkId() != net.id:
+		return reject("service keys: version %d, network %q", k.GetVersion(), k.GetNetworkId())
+	case len(k.GetNebulaPubkey()) != 32 || bytes.Equal(k.GetNebulaPubkey(), make([]byte, 32)):
+		return reject("service keys: need an X25519 Nebula key")
+	}
+	var device string
+	var last int64
+	err = a.tx.QueryRowContext(ctx, `SELECT device_id, keys_ms FROM service_identities WHERE id = ? AND network_id = ?
+		AND removed_ms IS NULL`, k.GetIdentityId(), net.id).Scan(&device, &last)
+	if errors.Is(err, sql.ErrNoRows) {
+		return reject("service keys: no service identity %q", k.GetIdentityId())
+	} else if err != nil {
+		return err
+	}
+	if device != k.GetDeviceId() {
+		return reject("service keys: %s is not the host of %s", k.GetDeviceId(), k.GetIdentityId())
+	}
+	var raw []byte
+	if err := a.tx.QueryRowContext(ctx, `SELECT signing_pubkey FROM devices WHERE id = ? AND state = 'active'`,
+		device).Scan(&raw); errors.Is(err, sql.ErrNoRows) {
+		return reject("service keys: the host %s is not active", device)
+	} else if err != nil {
+		return err
+	}
+	if err := sign.VerifyAll(sign.PurposeServiceKeys, p.GetKeys(), sign.DeviceKey(raw)); err != nil {
+		return reject("service keys: signature: %v", err)
+	}
+	now := max(a.env.GetSubmittedMs(), a.hwm)
+	switch {
+	case k.GetTimeMs() <= last:
+		return reject("service keys: older than the current key")
+	case abs(k.GetTimeMs()-now) > maxClockSkewMs:
+		return reject("service keys: the time is outside the permitted clock difference")
+	}
+	var n int
+	if err := a.tx.QueryRowContext(ctx, `SELECT (SELECT count(*) FROM devices WHERE nebula_pubkey = ?1)
+		+ (SELECT count(*) FROM nodes WHERE nebula_pubkey = ?1)
+		+ (SELECT count(*) FROM wireguard_bridges WHERE nebula_pubkey = ?1)
+		+ (SELECT count(*) FROM service_identities WHERE nebula_pubkey = ?1 AND id <> ?2)`, k.GetNebulaPubkey(),
+		k.GetIdentityId()).Scan(&n); err != nil {
+		return err
+	}
+	if n != 0 {
+		return reject("service keys: the key is in use")
+	}
+	keyMs := (now/1000 + 1) * 1000 // whole seconds, as NotBefore; at least one second after the record before
+	_, err = a.tx.ExecContext(ctx, `UPDATE service_identities SET nebula_pubkey = ?1, keys_ms = ?2,
+		nebula_key_ms = CASE WHEN nebula_pubkey IS ?1 THEN nebula_key_ms ELSE max(?3, nebula_key_ms + 1000) END
+		WHERE id = ?4`, k.GetNebulaPubkey(), k.GetTimeMs(), keyMs, k.GetIdentityId())
+	return err
+}
+
+// serviceIdentityGroups reports whether a service identity of the device has the groups (sorted): the groups of its
+// service and mg:device-service (the issue log, plan 61 §5).
+func serviceIdentityGroups(ctx context.Context, q querier, device string, groups []string) (bool, error) {
+	services, err := column(ctx, q, `SELECT DISTINCT service_id FROM service_identities WHERE device_id = ?
+		AND removed_ms IS NULL ORDER BY 1`, device)
+	if err != nil {
+		return false, err
+	}
+	for _, s := range services {
+		g, err := column(ctx, q, `SELECT g.name FROM service_groups sg JOIN groups g ON g.id = sg.group_id
+			WHERE sg.service_id = ? AND g.deleted_ms IS NULL`, s)
+		if err != nil {
+			return false, err
+		}
+		g = append(g, policy.GroupDeviceService)
+		slices.Sort(g)
+		if slices.Equal(g, groups) {
+			return true, nil
+		}
+	}
+	return false, nil
 }

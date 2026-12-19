@@ -2,8 +2,12 @@ package statemodel
 
 import (
 	"context"
+	"database/sql"
+	"errors"
+	"net/netip"
 	"slices"
 
+	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/policy"
 )
 
@@ -75,4 +79,59 @@ func Services(ctx context.Context, q Querier, networkID, zone string, model *pol
 			Groups: slices.Clone(g), Operational: true, IP4: ip4, IP6: ip6, Service: x.service})
 	}
 	return nil
+}
+
+// ServiceIdentityPrefix is the prefix of the ID of a service identity (ids.ServiceIdentity): the subject of its
+// entitlement.
+const ServiceIdentityPrefix = "dsi_"
+
+// KindDeviceService is the kind of the entitlement of a service identity (plan 61 §5).
+const KindDeviceService = "device-service"
+
+// serviceHostRule is the follow rule of the entitlement (plan 61 §3, R-07; the same as in Services): the host is an
+// active device of a profile without a restriction.
+const serviceHostRule = `d.state = 'active' AND d.owner_profile_id IS NOT NULL AND d.restricted_until_ms IS NULL
+	AND d.consent_restricted_ms IS NULL`
+
+// serviceEntitlement is the entitlement of a service identity (plan 61 §5, kind device-service): the Nebula key that
+// the host signed, the device name of the identity in the zone, the groups of the service and mg:device-service, the
+// address, and the operational lifetime of the host. nil: the identity is removed or has no key, the service is not
+// active, the gate is off, or the host does not follow the rule.
+func serviceEntitlement(ctx context.Context, q Querier, id string) (*raftv1.Entitlement, error) {
+	var netID, cidr4, cidr6, zone, name, service, profile string
+	var host uint32
+	var key []byte
+	err := q.QueryRowContext(ctx, `SELECT n.id, n.cidr4, n.cidr6, n.dns_zone, i.name, i.service_id, i.host_number,
+			i.nebula_pubkey, d.owner_profile_id
+		FROM service_identities i JOIN networks n ON n.id = i.network_id JOIN services s ON s.id = i.service_id
+		JOIN devices d ON d.id = i.device_id
+		WHERE i.id = ? AND i.removed_ms IS NULL AND i.nebula_pubkey IS NOT NULL AND s.state = 'active'
+			AND s.source = 'admin' AND n.device_services <> 'off' AND `+serviceHostRule, id).Scan(&netID, &cidr4, &cidr6,
+		&zone, &name, &service, &host, &key, &profile)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	} else if err != nil {
+		return nil, err
+	}
+	groups, err := list(ctx, q, `SELECT g.name FROM service_groups sg JOIN groups g ON g.id = sg.group_id
+		WHERE sg.service_id = ? AND g.deleted_ms IS NULL`, service)
+	if err != nil {
+		return nil, err
+	}
+	groups = append(groups, policy.GroupDeviceService)
+	slices.Sort(groups)
+	a4, a6, err := LeaseAddrs(cidr4, cidr6, host)
+	if err != nil {
+		return nil, err
+	}
+	c4, _ := netip.ParsePrefix(cidr4)
+	c6, _ := netip.ParsePrefix(cidr6)
+	op, _, err := deviceLifetimes(ctx, q, profile)
+	if err != nil {
+		return nil, err
+	}
+	return &raftv1.Entitlement{Version: 1, NetworkId: netID, SubjectId: id, Kind: KindDeviceService,
+		NebulaPubkey: key, Operational: true, Name: name + "." + zone, Groups: groups,
+		Networks:      []string{netip.PrefixFrom(a4, c4.Bits()).String(), netip.PrefixFrom(a6, c6.Bits()).String()},
+		MaxLifetimeMs: op.Milliseconds()}, nil
 }

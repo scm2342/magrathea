@@ -27,6 +27,24 @@ service AgentService {
   rpc RenewWireGuardBridge(RenewWireGuardBridgeRequest) returns (RenewWireGuardBridgeResponse);
   // Release 0.50 (plan 58 §6): the last handshakes of the peers of a WireGuard bridge of this device.
   rpc ReportWireGuardContacts(ReportWireGuardContactsRequest) returns (ReportWireGuardContactsResponse);
+  // Release 0.51 (plan 61 §5): the Nebula key of a service identity of this device (signed with the device key), and
+  // the certificate of the identity.
+  rpc RecordServiceKeys(RecordServiceKeysRequest) returns (RecordServiceKeysResponse);
+  rpc RenewService(RenewServiceRequest) returns (RenewServiceResponse);
+}
+
+message RecordServiceKeysRequest {
+  magrathea.sign.v1.Signed keys = 1; // purpose "service-keys", body magrathea.sign.v1.ServiceKeys
+}
+
+message RecordServiceKeysResponse {}
+
+message RenewServiceRequest {
+  string identity_id = 1;
+}
+
+message RenewServiceResponse {
+  bytes cert = 1; // PEM: the certificate of the service identity, for the Nebula key of the recorded keys
 }
 
 message ReportWireGuardContactsRequest {
