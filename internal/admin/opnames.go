@@ -7,17 +7,19 @@ package admin
 import (
 	"context"
 	"regexp"
+	"strings"
 
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"google.golang.org/protobuf/encoding/protojson"
 )
 
 // Names are the names of the IDs of a network: users (login), groups, devices and server nodes, profiles, routes, exit
-// nodes, IdPs, WireGuard bridges and peers.
+// nodes, IdPs, WireGuard bridges and peers, and the services of devices with their identities ("<name> on <hosts>").
 type Names map[string]string
 
 // idRE is an ID in the JSON text of an operation (internal/ids: a prefix, "_", a ULID).
-var idRE = regexp.MustCompile(`"((?:usr|grp|dev|nod|prf|rte|exn|idp|tok|dns|wgb|wgp)_[0-9A-Z]{20,32})"`)
+var idRE = regexp.MustCompile(`"((?:usr|grp|dev|nod|prf|rte|exn|idp|tok|dns|wgb|wgp|dsv|dsi)_[0-9A-Z]{20,32})"`)
 
 // OpText is the operation as JSON, with "name (ID)" for each known ID.
 func OpText(op *raftv1.Operation, names Names) string {
@@ -83,5 +85,25 @@ func (c *Client) Names(ctx context.Context) Names {
 			n[p.GetId()] = p.GetName()
 		}
 	}
+	if l, err := c.DeviceServices(ctx, true); err == nil {
+		n.addServices(l)
+	}
 	return n
+}
+
+// addServices adds the services of devices as "<service> on <host>, …" and each identity as "<name> on <host>"
+// (S-447: the review of ApproveService and RemoveService names the service and its hosts).
+func (n Names) addServices(l *apiv1.ListDeviceServicesResponse) {
+	for _, s := range l.GetServices() {
+		var hosts []string
+		for _, i := range s.GetIdentities() {
+			hosts = append(hosts, i.GetHostName())
+			n[i.GetId()] = i.GetName() + " on " + i.GetHostName()
+		}
+		name := s.GetName()
+		if len(hosts) > 0 {
+			name += " on " + strings.Join(hosts, ", ")
+		}
+		n[s.GetId()] = name
+	}
 }

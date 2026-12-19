@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 )
 
@@ -31,5 +32,23 @@ func TestOpTextWireGuard(t *testing.T) {
 		if !strings.Contains(got, want) {
 			t.Errorf("OpText without %s:\n%s", want, got)
 		}
+	}
+}
+
+// TestOpTextServices (S-447): the IDs of the services of devices and of their identities show with the name of the
+// service and its hosts, so that the review of ApproveService and RemoveService names the service.
+func TestOpTextServices(t *testing.T) {
+	dsv, dsi, dsi2 := "dsv_01M8T0K3R4Q5W6E7R8T9Y0U1I2", "dsi_01M8T0K3R4Q5W6E7R8T9Y0U1I3", "dsi_01M8T0K3R4Q5W6E7R8T9Y0U1I4"
+	n := Names{}
+	n.addServices(&apiv1.ListDeviceServicesResponse{Services: []*apiv1.DeviceServiceInfo{{Id: dsv, Name: "wiki",
+		Identities: []*apiv1.ServiceIdentityInfo{{Id: dsi, HostName: "alice-laptop", Name: "wiki.alice-laptop"},
+			{Id: dsi2, HostName: "web2", Name: "wiki.web2"}}}}})
+	got := OpText(Op(&raftv1.ApproveService{Id: dsv, Ports: []uint32{443}}), n) +
+		OpText(Op(&raftv1.RemoveService{Id: dsv}), n) + OpText(Op(&raftv1.ApproveService{Id: dsi}), n)
+	if svc := `"wiki on alice-laptop, web2 (` + dsv + `)"`; strings.Count(got, svc) != 2 {
+		t.Errorf("OpText of ApproveService and RemoveService without %s:\n%s", svc, got)
+	}
+	if id := `"wiki.alice-laptop on alice-laptop (` + dsi + `)"`; !strings.Contains(got, id) {
+		t.Errorf("OpText without %s:\n%s", id, got)
 	}
 }
