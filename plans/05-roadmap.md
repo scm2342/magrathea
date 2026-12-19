@@ -640,8 +640,9 @@ Not public yet, for friends and other early users, but set up as a public projec
   The order of the steps (the dependencies: one function "is this name free" for plans 59 and 61; plan 61 takes the
   generic parts out of `internal/k8sproxy` before plan 59 changes its forwarder; plan 61 uses the patterns of plan
   58):
-  - [ ] Plan 60 (a): the platform matrix. It is research without code, and its result can change plan 60 §5: do it
-    first.
+  - [x] Plan 60 (a): the platform matrix. It is research without code, and its result can change plan 60 §5: do it
+    first. Done (2026-12-19, the spike ca-trust): Linux, Windows and macOS enforce the limits; Android does not (no
+    "save"); the check by hand on the Mac is open.
   - [ ] Plan 59 (a): the extra names of a Kubernetes Service, the gate `k8s/names`, the annotation.
   - [ ] Plan 59 (b): the wildcards and the function "is this name free" (plan 59 §4), one function for all names.
     It has a place for the service names, the device names of the service identities and `<device>.<login>` of the

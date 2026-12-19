@@ -5,7 +5,8 @@ Use `template.md`. Where possible, a spike is a NixOS VM test in `nix/tests/`, s
 Nebula upgrade (ADR-0032).
 
 Release 0.46 removed the code of the spikes from `spikes/` (question 456: old Go modules that the OSV scan of the
-repository reported). Only `spikes/readopt` stays, because the VM test `spike-readopt` of `check` uses it. The VM
+repository reported). `spikes/readopt` stays, because the VM test `spike-readopt` of `check` uses it, and
+`spikes/catrust` (the spike ca-trust; a module without dependencies) stays for the next platform. The VM
 tests of the spikes in `nix/tests/` stay. The reports below keep the paths and the commands of the code: that code is
 in the git history (the tag `v0.45.0`), with `spike-android-emulator` in `nix/android.nix` and the VM test
 `spike-nm-plugin`.
@@ -59,6 +60,7 @@ nix build .#spike-readopt        # throwaway spike programs (spikes/, nix/spikes
 | windows-vm (plan 52 b) | Windows 11 from the ISO of the owner without a person and without a network, a run with SSH, Nebula with wintun (ADR-0082) | **done** (2026-12-17): in the Nix sandbox 671 to 686 s, 12 GB, with three workarounds of QEMU (a cold boot for each boot of Setup, a monitor command each 5 s, only the performance cores); TPM 2.0 (CRB) and Secure Boot; SSH after about 40 s; a ping through wintun; level A passes ([report](windows-vm.md)) | `nix/windows/` |
 | windows-peer (plan 52 c) | Can the agent as a virtual service account find the SID and the elevation of a peer of its socket? | **done** (2026-12-17): not through AF_UNIX (`OpenProcess` is refused); a named pipe with `ImpersonateNamedPipeClient` gives both; the DACL of a socket file controls the connect ([report](windows-peer.md)) | `nix/windows/winpeer.nix` |
 | wireguard-bridge (IDEA-0050) | Can a standard WireGuard client reach the overlay through a bridge, with a control for each peer on the bridge and on the destination, without a patch of Nebula? | **done** (2026-12-18): yes; the pool must be outside the overlay network; the rules of the bridge need `local_cidr`; the destination needs `cidr` rules, not the group of the bridge ([report](wireguard-bridge.md)) | `spike-wireguard` (not in `check`) |
+| ca-trust (plan 60 a) | Which platforms enforce the limits of a root CA (names of the zone, addresses of the overlay, `serverAuth` only) in the trust store of a user? | **done** (2026-12-19): Linux, Windows and macOS yes; Android no (no "save"); GnuTLS and Windows refuse a common name of free text; Schannel does not match IP addresses; macOS needs the trust setting "SSL" only; the check by hand on the Mac is open ([report](ca-trust.md)) | `spike-ca-trust`, `spike-ca-trust-darwin`, `windowsTests.runs.catrust`, `spikeCaTrustAndroid` (not in `check`) |
 
 ## Findings so far
 

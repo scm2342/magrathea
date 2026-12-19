@@ -288,6 +288,9 @@ a cluster:
    and a `certificateRefs` Secret. A wildcard listener with a wildcard certificate and a wildcard name (§4) is the
    simple setup: a new route needs no new certificate and no change in Magrathea.
 
+- A leaf has no common name, or a common name in the zone: GnuTLS and Windows refuse a common name of free text
+  under the limits of the root (the spike ca-trust, plan 60 §5.1). A web site for Windows has a DNS name, not only an
+  IP address.
 - **cert-manager does not know the scope of Magrathea.** Each person who can make a Gateway, a Certificate or a
   CertificateRequest in the namespace of the Issuer gets a certificate for each name that the intermediate
   permits, also for a name that Magrathea refused. The documentation recommends the approval policy of cert-manager

@@ -163,9 +163,21 @@ a user: a certificate for a name outside the zone, for an IP address outside the
 common name, and a certificate for another use. The test is by hand where no VM has the platform; the documentation
 has the table with the versions and the date.
 
-- The first facts (the review, 2026-12-18; not tested): Go, OpenSSL and Firefox apply the constraints of a root.
-  Chrome applies them with the trust stores of Windows, macOS and Linux. The code of Chrome for the trust store of
-  Android does not. Windows, macOS, the Android system and Java are not checked.
+- The result of step (a) (the spike ca-trust, 2026-12-19; `plans/spikes/ca-trust.md`):
+
+  | Platform | Tested | Limits enforced | Save |
+  |----------|--------|-----------------|------|
+  | Linux | OpenSSL 3.5.9, curl 8.23.0, GnuTLS 3.8.14, Firefox 162.0 (NSS 3.125.1), Chromium 159, Go | yes | yes |
+  | Windows 11 | Schannel, curl.exe, Edge, the chain for code signing | yes | yes |
+  | macOS 27.2.1 | Security.framework (the engine of Safari); Safari, Chrome and Firefox by hand (open) | yes for TLS; code signing only with the trust setting "SSL" | yes |
+  | Android 13 | the trust manager of the platform, the root in the store of the user | no: the name constraints are not applied | no |
+  | OpenBSD, FreeBSD | not tested | unknown | no |
+
+  - GnuTLS and Windows check a common name of free text against the DNS constraints: a leaf has no common name, or
+    a name in the zone (the recipe of plan 59 §6.2 and the model texts).
+  - Windows (Schannel) does not match a host of an IP address with the IP address of a leaf, with any CA: a web site
+    of the overlay has a DNS name.
+  - The model text for macOS tells the user to set the trust "Secure Sockets Layer (SSL)" only.
 - **A platform that does not enforce the limits gets no "save".** The frontend there shows the fields and this
   text: "On this platform, a certificate of this kind is not limited to the web sites of the network. Magrathea does
   not offer it here." The admin uses the device management for these devices, or a public CA (plan 59 §6.1).
