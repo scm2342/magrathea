@@ -30,6 +30,10 @@ cluster: {{ $m.cluster | quote }}
 namespaces:
   {{- toYaml . | nindent 2 }}
 {{- end }}
+gateway:
+  api: {{ .Values.gatewayAPI.enabled }}
+  name_label: {{ .Values.gatewayAPI.labels.name | quote }}
+  namespace_label: {{ .Values.gatewayAPI.labels.namespace | quote }}
 proxy:
   image: {{ include "magrathea-k8s.image" . | quote }}
   image_pull_policy: {{ .Values.image.pullPolicy }}

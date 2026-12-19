@@ -59,6 +59,12 @@ type Operator struct {
 	trigger     chan struct{}
 	// namesSeen is the time when a change of only the names of a publication was first seen (plan 59 §3.1).
 	namesSeen map[string]time.Time
+	// The Gateway API (plan 59 §3.4): the routes of one reconcile, the time of each Event, the watches, the context of
+	// Run (nil: no watches).
+	gw      *gatewayState
+	events  map[string]time.Time
+	watched map[string]bool
+	runCtx  context.Context
 }
 
 // sent is the last request for a Service, and its result.
@@ -89,7 +95,8 @@ func New(cfg *Config, api *k8sapi.Client, mg Magrathea, log *slog.Logger) (*Oper
 		mg = c
 	}
 	return &Operator{cfg: cfg, api: api, mg: mg, log: log, now: time.Now, lookup: lookupHost, sent: map[string]*sent{},
-		applied: map[string]string{}, trigger: make(chan struct{}, 1), namesSeen: map[string]time.Time{}}, nil
+		applied: map[string]string{}, trigger: make(chan struct{}, 1), namesSeen: map[string]time.Time{},
+		events: map[string]time.Time{}}, nil
 }
 
 // Run reconciles at each change of a Service or a proxy pod, and at least each resync, until ctx ends.
@@ -101,6 +108,7 @@ func (o *Operator) Run(ctx context.Context) error {
 		}
 	}()
 	defer health.Close()
+	o.runCtx = ctx
 	for _, path := range o.servicePaths() {
 		go o.watch(ctx, path)
 	}
@@ -153,10 +161,12 @@ func (o *Operator) servicePaths() []string {
 	return out
 }
 
-// watch triggers a reconcile at each change of a Service of the collection.
+// watch triggers a reconcile at each change of an object of the collection.
 func (o *Operator) watch(ctx context.Context, collection string) {
 	for ctx.Err() == nil {
-		var list ServiceList
+		var list struct {
+			Metadata k8sapi.ListMeta `json:"metadata"`
+		}
 		err := o.api.Get(ctx, collection, &list)
 		if err == nil {
 			err = o.api.Watch(ctx, collection, list.Metadata.ResourceVersion, 5*time.Minute, func(ev k8sapi.WatchEvent) {
@@ -354,6 +364,7 @@ func (o *Operator) Reconcile(ctx context.Context) error {
 	for _, sa := range accounts {
 		byService[sa.Labels[labelNamespace]+"/"+sa.Labels[labelService]] = sa
 	}
+	o.gw = nil // the routes are read again in each reconcile
 	resync := o.now().Sub(o.appliedAt) >= o.cfg.Resync
 	if resync {
 		o.appliedAt = o.now()
@@ -482,6 +493,37 @@ func (o *Operator) service(ctx context.Context, c *raftv1.PutK8SCluster, zone st
 		s.warnings["NodePorts"] = "the Service has node ports: it is also reachable on each node of the cluster, " +
 			"without the policy of Magrathea; set spec.allocateLoadBalancerNodePorts: false"
 	}
+	// The Gateway of the Service (plan 59 §3.2): a Service of a controller namespace has the scope of the namespace of
+	// its Gateway, and without the labels it is not published.
+	link, required := o.gatewayOf(c, svc)
+	src := svc.Metadata.Namespace
+	if required {
+		if link == nil {
+			s.reason, s.message = "GatewayRequired", "the Service is in a controller namespace and has not the labels "+
+				o.cfg.Gateway.NameLabel+" and "+o.cfg.Gateway.NamespaceLabel+" of its Gateway"
+			if pub != nil {
+				if err := o.unpublish(ctx, id); err != nil {
+					s.message += "; " + err.Error()
+				}
+			}
+			return s
+		}
+		src = link.namespace
+	}
+	var routes *routeResult
+	if link != nil && o.cfg.Gateway.API && c.GetGatewayApi() == "on" {
+		var err error
+		if routes, err = o.routeNames(ctx, link, zone); err != nil {
+			// Without the routes the request would remove their names: wait for the next reconcile.
+			s.reason, s.message = "Pending", err.Error()
+			o.mu.Lock()
+			o.dirty = true
+			o.mu.Unlock()
+			return s
+		}
+	} else {
+		routes = &routeResult{}
+	}
 	// The ServiceAccount of the proxy (the publication needs its UID).
 	if sa == nil {
 		var err error
@@ -490,7 +532,18 @@ func (o *Operator) service(ctx context.Context, c *raftv1.PutK8SCluster, zone st
 			return s
 		}
 	}
-	want, outside := svc.publication(c, zone, id, sa)
+	want, outside, dup := svc.publication(c, zone, id, sa, src, routes.names)
+	outside = append(outside, routes.outside...)
+	events := routes.events
+	for _, d := range dup {
+		reason := "LimitReached"
+		if slices.ContainsFunc(want.GetNames(), func(n *raftv1.K8SExtraName) bool { return n.GetName() == d.GetName() }) {
+			reason = "NameNotPermitted"
+		}
+		if r := routes.byKey[d.GetSourceNamespace()+"/"+d.GetSourceObject()]; r != nil {
+			events = append(events, routeEvent{route: r, reason: reason, names: []string{d.GetName() + "." + zone}})
+		}
+	}
 	if len(outside) > 0 {
 		s.warnings["NameOutsideZone"] = fmt.Sprintf("%d names are not in the zone %s and are not published: %s",
 			len(outside), zone, strings.Join(outside, ", "))
@@ -536,6 +589,19 @@ func (o *Operator) service(ctx context.Context, c *raftv1.PutK8SCluster, zone st
 	}
 	if pub != nil {
 		nameWarnings(pub, zone, s.warnings)
+		if applied {
+			results := map[string]*apiv1.K8SNameResult{}
+			for _, r := range pub.GetNameResults() {
+				results[r.GetName().GetName()] = r
+			}
+			events = append(events, resultEvents(want.GetNames(), func(n *raftv1.K8SExtraName) (string, string) {
+				r := results[n.GetName()]
+				return r.GetResult(), r.GetReason()
+			}, routes.byKey, zone)...)
+		}
+	}
+	if err := o.writeEvents(ctx, events); err != nil {
+		o.log.Warn("the Events of the routes", "service", key, "error", err)
 	}
 	if pub == nil {
 		if s.reason == "" {
@@ -556,9 +622,7 @@ func (o *Operator) service(ctx context.Context, c *raftv1.PutK8SCluster, zone st
 		}
 		return s
 	}
-	if names := pub.GetNames(); len(names) > 0 {
-		s.hostname = names[0]
-	}
+	s.hostname = statusHostname(pub.GetNames())
 	s.address, s.hasAddress = pub.GetAddress4(), pub.GetDeviceId() != ""
 	switch {
 	case s.reason != "":
@@ -820,4 +884,15 @@ func (o *Operator) healthHandler() http.Handler {
 		_, _ = w.Write([]byte("ok\n"))
 	})
 	return mux
+}
+
+// statusHostname is the hostname of the status of a Service: the first name without a wildcard (the API server
+// refuses a wildcard in status.loadBalancer.ingress).
+func statusHostname(names []string) string {
+	for _, n := range names {
+		if !strings.Contains(n, "*") {
+			return n
+		}
+	}
+	return ""
 }

@@ -149,6 +149,8 @@ Other values of the chart:
 | `resources`, `proxyResources` | the resources of the operator and of each proxy | small |
 | `networkPolicy.enabled` | the NetworkPolicy of the operator (ingress only to its health port 8081) | `true` |
 | `networkPolicy.egressTo` | limit the egress of the operator to these peers (the API server, the server nodes) | no limit |
+| `gatewayAPI.enabled` | the operator reads the Gateways, the GatewayClasses and the routes, and writes Events to the routes (refer to [The Gateway API](#the-gateway-api)) | `false` |
+| `gatewayAPI.labels.name`, `gatewayAPI.labels.namespace` | the labels of the gateway controller on the Service of a Gateway | the labels of Envoy Gateway |
 
 When the namespace of the operator is not the proxy namespace of the cluster object, the operator does nothing. It
 logs the error at each comparison. After 15 minutes without a good comparison, its pod is not ready.
@@ -197,9 +199,10 @@ spec:
 | `Ready` `False`, reason `NameConflict`, `NameTooLong`, `GroupNotPermitted` or `Refused` | Magrathea refused the publication; the message has the reason |
 | `Ready` `False`, reason `ProxyNotReady` | the proxy has not enrolled yet, or its pod is not ready (refer to its log) |
 | `Ready` `False`, reason `SelectorRequired` | the Service has no selector: it is not published |
+| `Ready` `False`, reason `GatewayRequired` | the Service is in a namespace of the kind `controller` and has not the labels of its Gateway: it is not published |
 | `NamePending` | a name outside the scope of the namespace waits for the approval of an admin; the message has the names |
 | `NameNotPermitted` | a name is not in the scope of the namespace, or it is not free: the Service is published without it; the message has the names |
-| `NameOutsideZone` | a name of `magrathea.io/hostnames` is not in the zone: it is not published |
+| `NameOutsideZone` | a name of `magrathea.io/hostnames` or of a route is not in the zone: it is not published |
 | `LimitReached` | a name is over the limit of the names (refer to [Names](#names)) |
 | `NodePorts` | the Service has node ports (refer to [Node ports](#node-ports)) |
 | `ProtocolNotSupported` | a port that is not TCP |
@@ -293,6 +296,86 @@ The kinds:
 | `controller` | for the Services of a gateway controller: the entry has no groups and no names |
 - A device sees the name of a Service only when the policy lets it reach the Service. The names come from the
   replicated state, so they resolve also when the cluster is not available.
+
+### The Gateway API
+
+A gateway controller (for example Envoy Gateway) makes a Service for each Gateway. When you publish this Service, the
+host names of the routes of the Gateway can be extra names of the Service. Each name has the source `route`: the
+namespace of the route and `<kind>/<name>` of the route.
+
+Three things must be on:
+
+1. The cluster object: `magrathea admin k8s cluster put -name prod -gateway-api on`. With `off`, Magrathea refuses each
+   name of a route, and the change to `off` removes these names.
+2. The chart: `gatewayAPI.enabled: true`. The operator then gets these rights: `get`, `list` and `watch` of
+   `gateways`, `httproutes`, `grpcroutes` and `tlsroutes` (in all namespaces, or in the namespaces of `namespaces`),
+   and of `gatewayclasses`; `create` and `patch` of `events`. It never changes an object of the Gateway API. With
+   `namespaces`, add the namespaces of the Gateways and of the routes to the list.
+3. The cluster: the CRDs of the Gateway API in the version `v1`. The operator reads a kind of route only when the
+   cluster has it in `v1` (`TLSRoute` from Gateway API 1.5).
+
+**The Gateway of a Service.** The operator does not use the addresses of a Gateway (`spec.addresses`,
+`status.addresses`): the author of a Gateway can set them.
+
+- The labels of the gateway controller name the Gateway and its namespace (the chart value `gatewayAPI.labels`; the
+  default is the labels of Envoy Gateway). The operator trusts them only in a namespace of the kind `controller`, and
+  when they name a Gateway in the namespace of the Service (the "Gateway Namespace Mode" of Envoy Gateway).
+- For another controller, the annotation `magrathea.io/gateway: <name>` names a Gateway in the namespace of the
+  Service.
+
+**The namespace of the controller.** Envoy Gateway puts the Services of all Gateways into its own namespace (default
+`envoy-gateway-system`). Make an entry of the kind `controller` for it:
+`-namespace 'envoy-gateway-system:::kind=controller'`.
+
+- A Service in this namespace has the scope of the namespace of its Gateway: the names, the wildcards and the groups
+  of that entry. The namespace of the Gateway must have an entry of the kind `services`.
+- The author of a Gateway sets the annotations of its Service in `spec.infrastructure.annotations` of the Gateway
+  (`magrathea.io/hostnames`, `magrathea.io/groups`, the class of the load balancer).
+- A Service without the labels is not published (`GatewayRequired`).
+- **Give the right to write Services in this namespace only to the gateway controller.** Each person who can write a
+  Service there can set the labels, and get the scope of each namespace with an entry of the kind `services`.
+
+**Which names.** The operator takes a route when all of these are true:
+
+- the route names the Gateway as a parent (`parentRefs`);
+- the status of the route has this parent with the condition `Accepted` `True` for the current generation of the
+  route, from the controller of the GatewayClass of the Gateway.
+
+The names are the host names of the route that match a listener of the Gateway with a protocol of the route
+(`HTTPRoute` and `GRPCRoute`: `HTTP`, `HTTPS`; `TLSRoute`: `TLS`). With a wildcard on one side, the name is the more
+specific one. A route without host names gives the host name of its listener when that is not a wildcard. The
+controller of the Gateway decides which route it accepts (`allowedRoutes`); the operator does not decide it again.
+
+- A route never gives a wildcard name. A wildcard name comes only from `magrathea.io/hostnames`.
+- A route whose parent is a ListenerSet gives no name.
+- The namespace of the route decides the scope of its names, not the namespace of the Gateway. The namespace must
+  have an entry of the kind `services` or `routes`.
+- When two routes have the same name, the older route gets it. A name of `magrathea.io/hostnames` comes before the
+  name of a route.
+
+**The Events of a route.** The operator can not write a condition into a route, because the status belongs to the
+gateway controller. It writes a Kubernetes Event (type `Warning`) to the route, at most one time in an hour for the
+same names. The reasons:
+
+| Reason | Meaning |
+|--------|---------|
+| `NameNotPermitted` | the names are not in the scope of the namespace of the route, or are not free (also a name of another route) |
+| `NameOutsideZone` | the names are not in the zone |
+| `NamePending` | the names wait for the approval of an admin |
+| `WildcardInRoute` | the route has a wildcard host name: it gives no name |
+| `LimitReached` | the names are over the limit of the names |
+
+The Event does not tell why a name is not free, so that the author of a route can not find which users and devices
+the network has. The Service of the gateway gets the same conditions, with the number of the names.
+
+```sh
+kubectl -n team-a get events --field-selector involvedObject.kind=HTTPRoute
+```
+
+**The approval.** With `-publish approval`, or for a name directly in the zone, the names of each namespace of a
+route wait in their own request. `magrathea admin k8s service show prod envoy-gateway-system/<service>` shows each
+waiting request with its source namespace and its hash. `approve -request <hash>` approves the request of that
+namespace.
 
 ## Groups and the policy
 

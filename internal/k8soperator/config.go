@@ -36,6 +36,13 @@ type Config struct {
 		ImagePullPolicy string `yaml:"image_pull_policy"` // default IfNotPresent
 		Resources       any    `yaml:"resources"`         // the resources of the proxy container
 	} `yaml:"proxy"`
+	// Gateway is the Gateway API (plan 59 §3.2, §3.4): api reads the routes (the chart value gatewayAPI.enabled
+	// gives the rights); the labels of the gateway controller on the Service of a Gateway (default: Envoy Gateway).
+	Gateway struct {
+		API            bool   `yaml:"api"`
+		NameLabel      string `yaml:"name_label"`
+		NamespaceLabel string `yaml:"namespace_label"`
+	} `yaml:"gateway"`
 	Health string        `yaml:"health"` // the address of /healthz and /readyz; default :8081
 	Resync time.Duration `yaml:"resync"` // the full comparison; default 5m
 }
@@ -70,6 +77,12 @@ func ParseConfig(b []byte) (*Config, error) {
 func (c *Config) check() error {
 	if c.TokenFile == "" {
 		c.TokenFile = DefaultTokenFile
+	}
+	if c.Gateway.NameLabel == "" {
+		c.Gateway.NameLabel = defGatewayNameLabel
+	}
+	if c.Gateway.NamespaceLabel == "" {
+		c.Gateway.NamespaceLabel = defGatewayNamespaceLabel
 	}
 	if c.Health == "" {
 		c.Health = ":8081"

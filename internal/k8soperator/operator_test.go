@@ -143,6 +143,19 @@ func (k *fakeKube) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		write(map[string]any{})
+	case r.Method == http.MethodGet && strings.HasPrefix(path, gatewayAPI+"/") && strings.Count(path, "/") == 4:
+		// A list of a kind of the Gateway API in all namespaces: /apis/gateway.networking.k8s.io/v1/<resource>.
+		res := path[len(gatewayAPI)+1:]
+		items := []any{}
+		for p, o := range k.objects {
+			parts := strings.Split(p, "/") // /apis/<group>/v1/namespaces/<ns>/<resource>/<name>
+			if len(parts) == 8 && strings.HasPrefix(p, gatewayAPI+"/namespaces/") && parts[6] == res {
+				items = append(items, o)
+			}
+		}
+		write(map[string]any{"metadata": map[string]any{"resourceVersion": "1"}, "items": items})
+	case r.Method == http.MethodGet && k.objects[path] != nil:
+		write(k.objects[path])
 	default:
 		http.NotFound(w, r)
 	}
@@ -593,7 +606,7 @@ func TestReconcileHostnames(t *testing.T) {
 
 	// Without the zone of the network: the short name of plan 56, no extra names.
 	svc = kube.service("tools", "wiki")
-	p, outside := svc.publication(mg.cluster, "", "k8p_1", &k8sapi.ObjectMeta{Name: "sa"})
+	p, outside, _ := svc.publication(mg.cluster, "", "k8p_1", &k8sapi.ObjectMeta{Name: "sa"}, "tools", nil)
 	if p.GetShortName() != "w" || len(p.GetNames()) != 0 || outside != nil {
 		t.Errorf("the request without the zone: %v, outside %v", p, outside)
 	}

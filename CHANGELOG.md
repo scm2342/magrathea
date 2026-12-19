@@ -7,6 +7,14 @@ state of the server nodes automatically; an older binary refuses a newer state.
 
 ## Unreleased
 
+- Kubernetes: the names of the routes of the Gateway API (plan 59 step c). With `-gateway-api on` in the cluster
+  object and `gatewayAPI.enabled` in the chart, the operator reads the HTTPRoutes, GRPCRoutes and TLSRoutes that the
+  controller of the Gateway accepted, and sends their host names as extra names of the Service of the Gateway. The
+  namespace of a route decides the scope of its names. A namespace entry of the kind `controller` holds the Services
+  of a gateway controller: such a Service has the scope of the namespace of its Gateway (the labels of Envoy Gateway,
+  or `magrathea.io/gateway`), and without the labels it is not published (`GatewayRequired`). The operator writes
+  Events to a route whose names are not applied. The approval of waiting names selects the request of a source
+  namespace by its hash.
 - Services of a device (plan 61, ADR-0093; not complete): the state of the services, the offers and the gate
   `device_services`; one identity for each service and host, with its own name, address and groups
   (`mg:device-service`; `any` does not select it). The host records the key of each identity with a statement of its

@@ -656,7 +656,7 @@ Not public yet, for friends and other early users, but set up as a public projec
     forwarder); then the key statement, the entitlement, `RenewService`, the unit `magrathea-services` with its own
     user and wrapping key (R-06), the local backend. Use 1 operates. Done (2026-12-19, plan 61 §14); the admin
     commands of use 1 are in step d.
-  - [ ] Plan 59 (c): the Gateway API in the operator; the VM test `k8s-names`.
+  - [x] Plan 59 (c): the Gateway API in the operator; the VM test `k8s-names`. Done (2026-12-19, plan 59 §3.8).
   - [ ] Plan 59 (d): the PROXY protocol in the generic forwarder (for the Kubernetes proxy and the services).
   - [ ] Plan 61 (c): the request of a device (the freshness, R-08; the rate in the state, R-04) and the offers to a
     profile. Use 2.

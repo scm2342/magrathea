@@ -588,6 +588,23 @@
             if helm template t -f k8s.yaml $bad k8s > /dev/null 2>&1; then echo "the k8s chart renders with: $bad"; exit 1; fi
           done
           helm template t -f k8s.yaml --set image.unpinned=true k8s | grep -q 'image: "ghcr.io/scm2342/magrathea-k8s:[0-9]'
+          # Plan 59 §3.4: the Gateway API only with gatewayAPI.enabled (read only, the Events of the routes).
+          for k in 'gateway.networking.k8s.io' 'httproutes' '\- events$\|resources: \[events\]' 'gatewayclasses'; do
+            if grep -q "$k" k8s-out.yaml; then echo "the k8s chart without gatewayAPI.enabled has $k"; exit 1; fi
+          done
+          grep -q 'api: false' k8s-out.yaml || { echo "the configuration without gateway.api false"; exit 1; }
+          helm lint --strict -f k8s.yaml --set image.digest=$d --set gatewayAPI.enabled=true k8s
+          helm template t -n magrathea-system -f k8s.yaml --set image.digest=$d --set gatewayAPI.enabled=true k8s > k8s-gw.yaml
+          for k in 'api: true' 'name_label: "gateway.envoyproxy.io/owning-gateway-name"' '- httproutes' '- grpcroutes' \
+            '- tlsroutes' 'resources: \[gatewayclasses\]' '- events'; do
+            grep -q -- "$k" k8s-gw.yaml || { echo "the k8s chart with gatewayAPI.enabled without $k"; exit 1; }
+          done
+          # The rules of the Gateway API (from the group to the next rule) have only get, list and watch.
+          awk '/gateway.networking.k8s.io/ { r = 1; next } /apiGroups/ { r = 0 } r' k8s-gw.yaml > gw-rules.txt
+          grep -q 'watch' gw-rules.txt || { echo "no rules of the Gateway API"; exit 1; }
+          if grep -q 'create\|update\|patch\|delete' gw-rules.txt; then
+            echo "the k8s chart can change objects of the Gateway API"; cat gw-rules.txt; exit 1
+          fi
           touch $out
         '';
         # check-status (nix/check-log.py): nix sends the stop of a build late (when the builds that need it are done), so
@@ -1045,6 +1062,19 @@
             magrathea = config.packages.magrathea;
             k8sImage = config.packages.k8s-image;
             chart = ../contrib/helm/magrathea-k8s;
+          }
+        );
+        # Release 0.51 (plan 59 §9): the names of a Service from the Gateway API (the CRDs of Gateway API 1.7.0).
+        k8s-names = pkgs.testers.runNixOSTest (
+          import ./tests/k8s-names.nix {
+            magratheaModule = ./module.nix;
+            magrathea = config.packages.magrathea;
+            k8sImage = config.packages.k8s-image;
+            chart = ../contrib/helm/magrathea-k8s;
+            gatewayCRDs = pkgs.fetchurl {
+              url = "https://github.com/kubernetes-sigs/gateway-api/releases/download/v1.7.0/standard-install.yaml";
+              hash = "sha256-TiYCxMvhr7w5TYb0rGUi4aUmOwETO7oeQKbRpUnnU6E=";
+            };
           }
         );
         # Release 0.31 (ADR-0062): the device keys encrypted with wrapping keys in systemd credentials (TPM and host).

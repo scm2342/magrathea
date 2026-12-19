@@ -236,6 +236,27 @@ compromised cluster (A11) can send a false namespace, but only a namespace of th
   Without a hash and with more than one request, the admin client refuses the approval and names the source
   namespaces (technical default, decided by the agent).
 
+### 3.8 The state of step (c) (technical defaults, decided by the agent)
+
+- The configuration of the operator has `gateway.api` (the chart value `gatewayAPI.enabled`) and the two labels
+  (`gatewayAPI.labels.name`, `gatewayAPI.labels.namespace`; the default: the labels of Envoy Gateway). The labels
+  also count with `gateway.api` off: a Service of a controller namespace needs them for its source namespace.
+- The operator reads the routes one time in each comparison, only when a Service has a Gateway. It reads a kind only
+  when the discovery of `gateway.networking.k8s.io/v1` has it, and the Gateway API only when the discovery has
+  `gateways` and `gatewayclasses`. When it reads the routes the first time, it starts the watches of the Gateways and
+  of the kinds of the routes.
+- When the operator can not read the routes or the Gateway, the Service gets `Pending` and the operator sends no
+  request: a request without the routes would remove their names.
+- A route attaches to the listeners that its parent names (`sectionName`, `port`) with a protocol of its kind
+  (`HTTPRoute`, `GRPCRoute`: `HTTP`, `HTTPS`; `TLSRoute`: `TLS`). A listener wildcard matches one or more labels.
+- Of two routes with the same name, the older route gives it (then the namespace, the kind and the name); a name of
+  the annotation comes before a route. The other route gets the Event `NameNotPermitted`.
+- A request has at most 1024 names (the limit of the state machine); a route name over it gets `LimitReached`.
+- The operator writes an Event (type `Warning`, component `magrathea-operator`) to a route at most one time in an hour
+  for the same reason and names. An Event that the API server refuses is only logged.
+- The VM test `k8s-names` uses the CRDs of Gateway API 1.7.0 (`standard-install.yaml`, pinned by its hash) and no
+  gateway controller.
+
 ## 4. Wildcard names
 
 - A wildcard name is `*.<parent>`, for example `*.apps.prod`. The `*` is the full first label. It has A and AAAA

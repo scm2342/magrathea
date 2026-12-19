@@ -150,20 +150,26 @@ func (s *Service) groups() []string {
 	return out
 }
 
-// publication is the PublishService of a Service, for the publication id and the ServiceAccount of its proxy. With the
-// annotation magrathea.io/hostnames and the zone of the network (release 0.51), each name is an extra name with its
-// source (plan 59 §3.3), also the names of the annotations of plan 56; outside are the names that are not in the zone.
-func (s *Service) publication(c *raftv1.PutK8SCluster, zone, id string, sa *k8sapi.ObjectMeta) (
-	p *raftv1.PublishService, outside []string) {
+// publication is the PublishService of a Service, for the publication id and the ServiceAccount of its proxy. src is
+// the source namespace (plan 59 §3.2: the namespace of the Gateway for a Service of a controller namespace), routes
+// are the names of the routes of its Gateway (§3.4). With the annotation magrathea.io/hostnames, a route, or another
+// source namespace, and the zone of the network (release 0.51), each name is an extra name with its source (§3.3),
+// also the names of the annotations of plan 56; outside are the names that are not in the zone. A name of the Service
+// comes before the same name of a route; dup are the names of the routes that the request does not have.
+func (s *Service) publication(c *raftv1.PutK8SCluster, zone, id string, sa *k8sapi.ObjectMeta, src string,
+	routes []*raftv1.K8SExtraName) (p *raftv1.PublishService, outside []string, dup []*raftv1.K8SExtraName) {
 	ports, _ := s.ports()
 	p = &raftv1.PublishService{Id: id, ClusterId: c.GetId(), Namespace: s.Metadata.Namespace, Service: s.Metadata.Name,
 		ServiceUid: s.Metadata.UID, ServiceAccount: sa.Name, ServiceAccountUid: sa.UID, Ports: ports, Groups: s.groups()}
+	if src != s.Metadata.Namespace {
+		p.SourceNamespace = src
+	}
 	short := strings.TrimSpace(s.Metadata.Annotations[annHostname])
 	zoneName := strings.TrimSpace(s.Metadata.Annotations[annZoneName])
 	list := strings.TrimSpace(s.Metadata.Annotations[annHostnames])
-	if list == "" || zone == "" {
+	if zone == "" || list == "" && len(routes) == 0 && p.SourceNamespace == "" {
 		p.ShortName, p.ZoneName = short, zoneName
-		return p, nil
+		return p, nil, nil
 	}
 	var rel []string
 	for n := range strings.SplitSeq(list, ",") {
@@ -186,10 +192,25 @@ func (s *Service) publication(c *raftv1.PutK8SCluster, zone, id string, sa *k8sa
 	slices.Sort(rel)
 	for _, r := range slices.Compact(rel) {
 		p.Names = append(p.Names, &raftv1.K8SExtraName{Name: r, SourceKind: "service",
-			SourceNamespace: s.Metadata.Namespace, SourceObject: s.Metadata.Name})
+			SourceNamespace: src, SourceObject: s.Metadata.Name})
 	}
-	return p, outside
+	for _, r := range routes {
+		if slices.ContainsFunc(p.Names, func(n *raftv1.K8SExtraName) bool { return n.GetName() == r.GetName() }) {
+			dup = append(dup, r)
+			continue
+		}
+		p.Names = append(p.Names, r)
+	}
+	slices.SortFunc(p.Names, func(a, b *raftv1.K8SExtraName) int { return strings.Compare(a.GetName(), b.GetName()) })
+	if len(p.Names) > maxRequestNames {
+		dup = append(dup, p.Names[maxRequestNames:]...)
+		p.Names = p.Names[:maxRequestNames]
+	}
+	return p, outside, dup
 }
+
+// maxRequestNames is the limit of the names of one request of the state machine.
+const maxRequestNames = 1024
 
 // proxyName is the name of the objects of the proxy of a publication: mg-k8p-<ULID in lower case>.
 func proxyName(id string) string { return ids.K8sProxyName(id) }

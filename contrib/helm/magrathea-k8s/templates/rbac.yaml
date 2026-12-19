@@ -9,6 +9,12 @@ metadata:
 {{- $rules := list
   (dict "apiGroups" (list "") "resources" (list "services") "verbs" (list "get" "list" "watch"))
   (dict "apiGroups" (list "") "resources" (list "services/status") "verbs" (list "patch" "update")) }}
+{{- if .Values.gatewayAPI.enabled }}
+{{- /* The Gateway API: read only; the Events of the routes. */}}
+{{- $rules = append $rules (dict "apiGroups" (list "gateway.networking.k8s.io")
+  "resources" (list "gateways" "httproutes" "grpcroutes" "tlsroutes") "verbs" (list "get" "list" "watch")) }}
+{{- $rules = append $rules (dict "apiGroups" (list "") "resources" (list "events") "verbs" (list "create" "patch")) }}
+{{- end }}
 {{- if .Values.namespaces }}
 {{- range (.Values.namespaces | uniq) }}
 apiVersion: rbac.authorization.k8s.io/v1
@@ -89,6 +95,35 @@ roleRef:
   apiGroup: rbac.authorization.k8s.io
   kind: Role
   name: {{ include "magrathea-k8s.name" . }}-endpoints
+subjects:
+  - kind: ServiceAccount
+    name: {{ .Values.serviceAccount.name }}
+    namespace: {{ .Release.Namespace }}
+---
+{{- end }}
+{{- if .Values.gatewayAPI.enabled }}
+# The Gateway API: the GatewayClasses (objects of the cluster), read only.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: {{ include "magrathea-k8s.name" . }}-{{ .Release.Namespace }}-gatewayclasses
+  labels:
+    {{- include "magrathea-k8s.labels" . | nindent 4 }}
+rules:
+  - apiGroups: [gateway.networking.k8s.io]
+    resources: [gatewayclasses]
+    verbs: [get, list, watch]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: {{ include "magrathea-k8s.name" . }}-{{ .Release.Namespace }}-gatewayclasses
+  labels:
+    {{- include "magrathea-k8s.labels" . | nindent 4 }}
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: {{ include "magrathea-k8s.name" . }}-{{ .Release.Namespace }}-gatewayclasses
 subjects:
   - kind: ServiceAccount
     name: {{ .Values.serviceAccount.name }}

@@ -31,6 +31,18 @@ serviceAccount:
 # The namespaces of the Services. Empty: all namespaces (a ClusterRole); else a Role in each namespace.
 namespaces: []
 
+# The Gateway API: enabled gives the operator the rights to read the Gateways, the GatewayClasses and the routes
+# (HTTPRoute, GRPCRoute, TLSRoute) and to write Events, and the operator then reads them. The names of the routes
+# also need gateway_api on in the cluster object. With namespaces, list also the namespaces of the Gateways and of
+# the routes. labels are the labels of the gateway controller on the Service of a Gateway (the default: Envoy
+# Gateway); the operator trusts them only in a namespace of the kind controller of the cluster object, and in the
+# namespace of the Gateway.
+gatewayAPI:
+  enabled: false
+  labels:
+    name: gateway.envoyproxy.io/owning-gateway-name
+    namespace: gateway.envoyproxy.io/owning-gateway-namespace
+
 # The device keys of the proxies: the value proxy_keys of the cluster object (memory or secret). With secret, the
 # operator can make the Secrets and the Roles of the proxies.
 proxyKeys: memory
