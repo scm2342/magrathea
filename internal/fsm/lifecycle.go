@@ -123,6 +123,32 @@ func applyDeviceExpiryStep(ctx context.Context, a *apply) error {
 			return err
 		}
 	}
+	return serviceExpiry(ctx, a, net, now)
+}
+
+// serviceStoppedKeep is the time that a stopped service of a device keeps its object, its name and its address
+// (plan 61 §9).
+const serviceStoppedKeep = 30 * 24 * time.Hour
+
+// serviceExpiry stops the services of devices after their end, and removes the services that are stopped for
+// serviceStoppedKeep (plan 61 §9). The proxy stops itself at the end, also without a server node; this step only
+// records it. A stopped service has its stop time in end_ms.
+func serviceExpiry(ctx context.Context, a *apply, net *network, now int64) error {
+	if _, err := a.tx.ExecContext(ctx, `UPDATE services SET state = 'stopped' WHERE network_id = ? AND source = 'device'
+		AND state = 'active' AND end_ms > 0 AND end_ms <= ?`, net.id, now); err != nil {
+		return err
+	}
+	old, err := column(ctx, a.tx, `SELECT id FROM services WHERE network_id = ? AND source = 'device' AND state = 'stopped'
+		AND end_ms + ? <= ? ORDER BY id`, net.id, serviceStoppedKeep.Milliseconds(), now)
+	if err != nil {
+		return err
+	}
+	c := &changeSet{apply: a, net: net, now: now}
+	for _, id := range old {
+		if err := c.endService(ctx, id); err != nil {
+			return err
+		}
+	}
 	return nil
 }
 

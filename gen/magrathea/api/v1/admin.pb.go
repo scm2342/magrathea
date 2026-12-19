@@ -141,8 +141,10 @@ type DeviceServiceInfo struct {
 	ZoneNames     []string               `protobuf:"bytes,7,rep,name=zone_names,json=zoneNames,proto3" json:"zone_names,omitempty"` // the names directly in the zone, sorted
 	State         string                 `protobuf:"bytes,8,opt,name=state,proto3" json:"state,omitempty"`                          // pending, active, stopped or removed
 	CreatedMs     int64                  `protobuf:"varint,9,opt,name=created_ms,json=createdMs,proto3" json:"created_ms,omitempty"`
-	EndMs         int64                  `protobuf:"varint,10,opt,name=end_ms,json=endMs,proto3" json:"end_ms,omitempty"` // 0: no end
-	Identities    []*ServiceIdentityInfo `protobuf:"bytes,11,rep,name=identities,proto3" json:"identities,omitempty"`     // one for each host, sorted by the name of the host
+	EndMs         int64                  `protobuf:"varint,10,opt,name=end_ms,json=endMs,proto3" json:"end_ms,omitempty"`                // 0: no end
+	Identities    []*ServiceIdentityInfo `protobuf:"bytes,11,rep,name=identities,proto3" json:"identities,omitempty"`                    // one for each host, sorted by the name of the host
+	Own           bool                   `protobuf:"varint,12,opt,name=own,proto3" json:"own,omitempty"`                                 // the audience "the other devices of the same user" (plan 61 §7.2)
+	LifetimeMs    int64                  `protobuf:"varint,13,opt,name=lifetime_ms,json=lifetimeMs,proto3" json:"lifetime_ms,omitempty"` // the lifetime that the host requested (0: the lifetime of the offer); a stopped service: end_ms is the stop
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -252,6 +254,20 @@ func (x *DeviceServiceInfo) GetIdentities() []*ServiceIdentityInfo {
 		return x.Identities
 	}
 	return nil
+}
+
+func (x *DeviceServiceInfo) GetOwn() bool {
+	if x != nil {
+		return x.Own
+	}
+	return false
+}
+
+func (x *DeviceServiceInfo) GetLifetimeMs() int64 {
+	if x != nil {
+		return x.LifetimeMs
+	}
+	return 0
 }
 
 // ServiceIdentityInfo is the identity of a service on one host.
@@ -8948,7 +8964,7 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"\x1aListDeviceServicesResponse\x12\x12\n" +
 	"\x04mode\x18\x01 \x01(\tR\x04mode\x12?\n" +
 	"\bservices\x18\x02 \x03(\v2#.magrathea.api.v1.DeviceServiceInfoR\bservices\x12:\n" +
-	"\x06offers\x18\x03 \x03(\v2\".magrathea.api.v1.ServiceOfferInfoR\x06offers\"\xcc\x02\n" +
+	"\x06offers\x18\x03 \x03(\v2\".magrathea.api.v1.ServiceOfferInfoR\x06offers\"\xff\x02\n" +
 	"\x11DeviceServiceInfo\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x16\n" +
@@ -8965,7 +8981,10 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	" \x01(\x03R\x05endMs\x12E\n" +
 	"\n" +
 	"identities\x18\v \x03(\v2%.magrathea.api.v1.ServiceIdentityInfoR\n" +
-	"identities\"\xf2\x01\n" +
+	"identities\x12\x10\n" +
+	"\x03own\x18\f \x01(\bR\x03own\x12\x1f\n" +
+	"\vlifetime_ms\x18\r \x01(\x03R\n" +
+	"lifetimeMs\"\xf2\x01\n" +
 	"\x13ServiceIdentityInfo\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x17\n" +
 	"\ahost_id\x18\x02 \x01(\tR\x06hostId\x12\x1b\n" +

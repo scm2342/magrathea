@@ -69,8 +69,10 @@ type Service struct {
 	Groups     []string          `json:"groups"`
 	ZoneNames  []string          `json:"zone_names,omitempty"`
 	Created    string            `json:"created"`
-	End        string            `json:"end,omitempty"`
+	End        string            `json:"end,omitempty"` // a stopped service: the time of the stop
 	Identities []ServiceIdentity `json:"identities"`
+	Own        bool              `json:"own,omitempty"`         // the audience: the other devices of its user
+	LifetimeMs int64             `json:"lifetime_ms,omitempty"` // the requested lifetime (0: the lifetime of the offer)
 }
 
 // ServiceIdentity is the identity of a service on one host.
@@ -107,7 +109,8 @@ func (t *tools) listServices(ctx context.Context, in ServiceListInput) (ServiceL
 	for _, s := range v.GetServices() {
 		x := Service{ID: s.GetId(), Name: s.GetName(), Source: s.GetSource(), State: s.GetState(),
 			Summary: admin.ServiceState(s), Ports: s.GetPorts(), Groups: s.GetGroups(), ZoneNames: s.GetZoneNames(),
-			Created: ms(s.GetCreatedMs()), End: ms(s.GetEndMs()), Identities: []ServiceIdentity{}}
+			Created: ms(s.GetCreatedMs()), End: ms(s.GetEndMs()), Identities: []ServiceIdentity{}, Own: s.GetOwn(),
+			LifetimeMs: s.GetLifetimeMs()}
 		for _, i := range s.GetIdentities() {
 			x.Identities = append(x.Identities, ServiceIdentity{Name: i.GetName(), Host: i.GetHostName(),
 				HostState: i.GetHostState(), Address4: i.GetIp4(), Address6: i.GetIp6(), Key: i.GetKey(),

@@ -2463,16 +2463,22 @@ func (x *ServiceKeys) GetTimeMs() int64 {
 // DeviceServiceRequest (release 0.51, plan 61 §4.3): the request of a host to publish, change or remove a service of
 // its own, signed by its device key (purpose "service-request"). The agent signs this purpose only for its own code.
 type DeviceServiceRequest struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Version       uint32                 `protobuf:"varint,1,opt,name=version,proto3" json:"version,omitempty"` // 1
-	NetworkId     string                 `protobuf:"bytes,2,opt,name=network_id,json=networkId,proto3" json:"network_id,omitempty"`
-	DeviceId      string                 `protobuf:"bytes,3,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"`    // the host
-	TimeMs        int64                  `protobuf:"varint,4,opt,name=time_ms,json=timeMs,proto3" json:"time_ms,omitempty"`         // later than the last request of the host, inside the clock window (R-08)
-	Name          string                 `protobuf:"bytes,5,opt,name=name,proto3" json:"name,omitempty"`                            // the name of the service: a DNS label; the device name is <name>.<host>
-	Remove        bool                   `protobuf:"varint,6,opt,name=remove,proto3" json:"remove,omitempty"`                       // remove the service (ports, groups and zone_names are empty)
-	Ports         []uint32               `protobuf:"varint,7,rep,packed,name=ports,proto3" json:"ports,omitempty"`                  // TCP ports; sorted, unique
-	Groups        []string               `protobuf:"bytes,8,rep,name=groups,proto3" json:"groups,omitempty"`                        // the names of groups of the offer; sorted, unique
-	ZoneNames     []string               `protobuf:"bytes,9,rep,name=zone_names,json=zoneNames,proto3" json:"zone_names,omitempty"` // names directly in the zone, relative to the zone; sorted, unique
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	Version   uint32                 `protobuf:"varint,1,opt,name=version,proto3" json:"version,omitempty"` // 1
+	NetworkId string                 `protobuf:"bytes,2,opt,name=network_id,json=networkId,proto3" json:"network_id,omitempty"`
+	DeviceId  string                 `protobuf:"bytes,3,opt,name=device_id,json=deviceId,proto3" json:"device_id,omitempty"` // the host
+	TimeMs    int64                  `protobuf:"varint,4,opt,name=time_ms,json=timeMs,proto3" json:"time_ms,omitempty"`      // later than the last request of the host, inside the clock window (R-08)
+	// The name of the service: a DNS label; the device name is <name>.<host> (a device of a profile) or
+	// <name>.<host>.<login> (a device of a user, question 516).
+	Name      string   `protobuf:"bytes,5,opt,name=name,proto3" json:"name,omitempty"`
+	Remove    bool     `protobuf:"varint,6,opt,name=remove,proto3" json:"remove,omitempty"`                       // remove the service (ports, groups and zone_names are empty)
+	Ports     []uint32 `protobuf:"varint,7,rep,packed,name=ports,proto3" json:"ports,omitempty"`                  // TCP ports; sorted, unique
+	Groups    []string `protobuf:"bytes,8,rep,name=groups,proto3" json:"groups,omitempty"`                        // the names of groups of the offer; sorted, unique
+	ZoneNames []string `protobuf:"bytes,9,rep,name=zone_names,json=zoneNames,proto3" json:"zone_names,omitempty"` // names directly in the zone, relative to the zone; sorted, unique
+	// Release 0.51 (plan 61 §7.2, §9): the devices of users.
+	Own           bool  `protobuf:"varint,10,opt,name=own,proto3" json:"own,omitempty"`                                 // the audience "the other devices of the same user" (only a device of a user)
+	LifetimeMs    int64 `protobuf:"varint,11,opt,name=lifetime_ms,json=lifetimeMs,proto3" json:"lifetime_ms,omitempty"` // the time until the end; 0: the lifetime of the offer (at most that)
+	Stop          bool  `protobuf:"varint,12,opt,name=stop,proto3" json:"stop,omitempty"`                               // stop the service; it keeps its name and its address (ports, groups and zone_names are empty)
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2568,6 +2574,27 @@ func (x *DeviceServiceRequest) GetZoneNames() []string {
 		return x.ZoneNames
 	}
 	return nil
+}
+
+func (x *DeviceServiceRequest) GetOwn() bool {
+	if x != nil {
+		return x.Own
+	}
+	return false
+}
+
+func (x *DeviceServiceRequest) GetLifetimeMs() int64 {
+	if x != nil {
+		return x.LifetimeMs
+	}
+	return 0
+}
+
+func (x *DeviceServiceRequest) GetStop() bool {
+	if x != nil {
+		return x.Stop
+	}
+	return false
 }
 
 // The acceptance or the withdrawal of a document (release 0.35, plan 47 §4.2, ADR-0077): signed by the device key of
@@ -3328,7 +3355,7 @@ const file_magrathea_sign_v1_sign_proto_rawDesc = "" +
 	"identityId\x12\x1b\n" +
 	"\tdevice_id\x18\x04 \x01(\tR\bdeviceId\x12#\n" +
 	"\rnebula_pubkey\x18\x05 \x01(\fR\fnebulaPubkey\x12\x17\n" +
-	"\atime_ms\x18\x06 \x01(\x03R\x06timeMs\"\xfe\x01\n" +
+	"\atime_ms\x18\x06 \x01(\x03R\x06timeMs\"\xc5\x02\n" +
 	"\x14DeviceServiceRequest\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\rR\aversion\x12\x1d\n" +
 	"\n" +
@@ -3340,7 +3367,12 @@ const file_magrathea_sign_v1_sign_proto_rawDesc = "" +
 	"\x05ports\x18\a \x03(\rR\x05ports\x12\x16\n" +
 	"\x06groups\x18\b \x03(\tR\x06groups\x12\x1d\n" +
 	"\n" +
-	"zone_names\x18\t \x03(\tR\tzoneNames\"\x94\x02\n" +
+	"zone_names\x18\t \x03(\tR\tzoneNames\x12\x10\n" +
+	"\x03own\x18\n" +
+	" \x01(\bR\x03own\x12\x1f\n" +
+	"\vlifetime_ms\x18\v \x01(\x03R\n" +
+	"lifetimeMs\x12\x12\n" +
+	"\x04stop\x18\f \x01(\bR\x04stop\"\x94\x02\n" +
 	"\n" +
 	"Acceptance\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\rR\aversion\x12\x1d\n" +

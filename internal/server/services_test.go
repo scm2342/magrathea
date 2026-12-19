@@ -280,7 +280,8 @@ func TestRequestService(t *testing.T) {
 	if _, err := request(laptop, wiki(web.id)); connect.CodeOf(err) != connect.CodeInvalidArgument {
 		t.Errorf("a request with the ID of another device: %v", err)
 	}
-	if _, err := request(laptop, wiki(laptop.id)); err == nil || !strings.Contains(err.Error(), "of a profile") {
+	// The gate in the mode profiles refuses the devices of users (plan 61 §4.2).
+	if _, err := request(laptop, wiki(laptop.id)); err == nil || !strings.Contains(err.Error(), "devices of users are off") {
 		t.Errorf("a request of a device of a user: %v", err)
 	}
 	got, err := request(web, wiki(web.id))

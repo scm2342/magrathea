@@ -77,7 +77,12 @@ func serviceRows(l *lists, v *listView) {
 		if len(sv.GetZoneNames()) > 0 {
 			desc += "; zone names " + strings.Join(sv.GetZoneNames(), ", ")
 		}
-		if ms := sv.GetEndMs(); ms > 0 {
+		if sv.GetOwn() {
+			desc += "; own (the other devices of its user)"
+		}
+		if ms := sv.GetEndMs(); ms > 0 && sv.GetState() == "stopped" {
+			desc += "; stopped " + time.UnixMilli(ms).Local().Format(time.DateTime)
+		} else if ms > 0 {
 			desc += "; end " + time.UnixMilli(ms).Local().Format(time.DateTime)
 		}
 		state := admin.ServiceState(sv)

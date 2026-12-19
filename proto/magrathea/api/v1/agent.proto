@@ -47,7 +47,8 @@ message RequestServiceRequest {
 
 message RequestServiceResponse {
   string service_id = 1; // dsv_<ULID>
-  string state = 2; // active, pending (waits for an approver) or removed
+  string state = 2; // active, pending (waits for an approver), stopped or removed
+  int64 end_ms = 3; // the end of an active service (0: none)
 }
 
 message RenewServiceRequest {

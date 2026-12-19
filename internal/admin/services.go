@@ -252,8 +252,16 @@ func ServiceDetailLines(s *apiv1.DeviceServiceInfo) []string {
 	if len(s.GetZoneNames()) > 0 {
 		line += ", zone names " + strings.Join(s.GetZoneNames(), ",")
 	}
-	if s.GetEndMs() > 0 {
+	if s.GetOwn() {
+		line += ", own (the other devices of its user)"
+	}
+	switch {
+	case s.GetEndMs() > 0 && s.GetState() == "stopped":
+		line += ", stopped " + time.UnixMilli(s.GetEndMs()).UTC().Format(time.RFC3339)
+	case s.GetEndMs() > 0:
 		line += ", end " + time.UnixMilli(s.GetEndMs()).UTC().Format(time.RFC3339)
+	case s.GetState() == "pending" && s.GetLifetimeMs() > 0:
+		line += ", requested lifetime " + time.Duration(s.GetLifetimeMs()*int64(time.Millisecond)).String()
 	}
 	out := []string{line}
 	for _, i := range s.GetIdentities() {

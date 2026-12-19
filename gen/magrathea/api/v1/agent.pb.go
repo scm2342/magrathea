@@ -151,7 +151,8 @@ func (x *RequestServiceRequest) GetRequest() *v1.Signed {
 type RequestServiceResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	ServiceId     string                 `protobuf:"bytes,1,opt,name=service_id,json=serviceId,proto3" json:"service_id,omitempty"` // dsv_<ULID>
-	State         string                 `protobuf:"bytes,2,opt,name=state,proto3" json:"state,omitempty"`                          // active, pending (waits for an approver) or removed
+	State         string                 `protobuf:"bytes,2,opt,name=state,proto3" json:"state,omitempty"`                          // active, pending (waits for an approver), stopped or removed
+	EndMs         int64                  `protobuf:"varint,3,opt,name=end_ms,json=endMs,proto3" json:"end_ms,omitempty"`            // the end of an active service (0: none)
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -198,6 +199,13 @@ func (x *RequestServiceResponse) GetState() string {
 		return x.State
 	}
 	return ""
+}
+
+func (x *RequestServiceResponse) GetEndMs() int64 {
+	if x != nil {
+		return x.EndMs
+	}
+	return 0
 }
 
 type RenewServiceRequest struct {
@@ -1881,11 +1889,12 @@ const file_magrathea_api_v1_agent_proto_rawDesc = "" +
 	"\x04keys\x18\x01 \x01(\v2\x19.magrathea.sign.v1.SignedR\x04keys\"\x1b\n" +
 	"\x19RecordServiceKeysResponse\"L\n" +
 	"\x15RequestServiceRequest\x123\n" +
-	"\arequest\x18\x01 \x01(\v2\x19.magrathea.sign.v1.SignedR\arequest\"M\n" +
+	"\arequest\x18\x01 \x01(\v2\x19.magrathea.sign.v1.SignedR\arequest\"d\n" +
 	"\x16RequestServiceResponse\x12\x1d\n" +
 	"\n" +
 	"service_id\x18\x01 \x01(\tR\tserviceId\x12\x14\n" +
-	"\x05state\x18\x02 \x01(\tR\x05state\"6\n" +
+	"\x05state\x18\x02 \x01(\tR\x05state\x12\x15\n" +
+	"\x06end_ms\x18\x03 \x01(\x03R\x05endMs\"6\n" +
 	"\x13RenewServiceRequest\x12\x1f\n" +
 	"\videntity_id\x18\x01 \x01(\tR\n" +
 	"identityId\"*\n" +

@@ -58,7 +58,7 @@ func (s *Server) deviceServicesView(ctx context.Context, removed bool) (*apiv1.L
 	if removed {
 		filter = ""
 	}
-	rows, err := q.QueryContext(ctx, `SELECT id, name, source, ports, state, created_ms, end_ms FROM services
+	rows, err := q.QueryContext(ctx, `SELECT id, name, source, ports, state, created_ms, end_ms, own, lifetime_ms FROM services
 		WHERE network_id = ?`+filter+` ORDER BY name, id`, n.id)
 	if err != nil {
 		return nil, err
@@ -66,7 +66,8 @@ func (s *Server) deviceServicesView(ctx context.Context, removed bool) (*apiv1.L
 	for rows.Next() {
 		sv := &apiv1.DeviceServiceInfo{}
 		var ports string
-		if err := rows.Scan(&sv.Id, &sv.Name, &sv.Source, &ports, &sv.State, &sv.CreatedMs, &sv.EndMs); err != nil {
+		if err := rows.Scan(&sv.Id, &sv.Name, &sv.Source, &ports, &sv.State, &sv.CreatedMs, &sv.EndMs, &sv.Own,
+			&sv.LifetimeMs); err != nil {
 			rows.Close()
 			return nil, err
 		}

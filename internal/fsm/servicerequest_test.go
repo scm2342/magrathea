@@ -85,7 +85,7 @@ func TestServiceRequest(t *testing.T) {
 	}{
 		{"another key", n.serviceRequest(n.owner.key, req("wiki", []uint32{443}, web, nil)), "signature"},
 		{"another device", n.serviceRequest(n.owner.key, &signv1.DeviceServiceRequest{DeviceId: n.owner.device,
-			TimeMs: ts + 100, Name: "x", Ports: []uint32{1}, Groups: web}), "of a profile"},
+			TimeMs: ts + 100, Name: "x", Ports: []uint32{1}, Groups: web}), "devices of users are off"},
 		{"a group outside the offer", n.serviceRequest(key, req("wiki", []uint32{443}, []string{"other"}, nil)),
 			"not a group of the offer"},
 		{"no group", n.serviceRequest(key, req("wiki", []uint32{443}, nil, nil)), "needs a group"},
@@ -177,5 +177,140 @@ func TestServiceRequest(t *testing.T) {
 	mustApply(t, n.apply(n.serviceRequest(key, req("blog", []uint32{443}, web, nil))))
 	if _, st := state("blog"); st != "pending" {
 		t.Errorf("blog with approval admin: %q", st)
+	}
+}
+
+// TestServiceRequestUser (plan 61 §4.2, §7.2, §9, use 3): a device of a user publishes inside the union of the offers
+// of the groups of its user. The name is <service>.<device>.<login>; own never waits, a group with approval admin
+// waits; the lifetime of the offer and a shorter one; own in the model; stop, start without a new approval, the end
+// and the removal after 30 days in the expiry step; a new group of an active service needs an approval; the gate
+// mode profiles, a user without an offer and names directly in the zone are refused.
+func TestServiceRequestUser(t *testing.T) {
+	n := newAdminNet(t)
+	n.enableAll()
+	ctx := context.Background()
+	host, key := n.owner.device, n.owner.key
+	if _, err := n.db.Exec(`INSERT INTO device_postures (device_id, network_id, node_id, reported_ms, custom_settings,
+		posture, features) VALUES (?, ?, ?, 1, 0, x'', ?)`, host, n.netID(), n.nodeID(), devfeature.ServiceProxy); err != nil {
+		t.Fatal(err)
+	}
+	dev, share := n.group("dev"), n.group("share-dev")
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(dev, share,
+		&raftv1.SetDeviceServices{Mode: ServicesProfiles}), nil)))
+	ts := n.now
+	req := func(name string, ports []uint32, groups []string, own bool, life time.Duration) *signv1.DeviceServiceRequest {
+		ts++
+		return &signv1.DeviceServiceRequest{DeviceId: host, TimeMs: ts, Name: name, Ports: ports, Groups: groups,
+			Own: own, LifetimeMs: life.Milliseconds()}
+	}
+	row := func(name string) (id, state string, end int64) {
+		t.Helper()
+		_ = n.db.QueryRow(`SELECT id, state, end_ms FROM services WHERE name = ? AND source = 'device'
+			ORDER BY created_ms DESC`, name).Scan(&id, &state, &end)
+		return id, state, end
+	}
+	p3000 := []uint32{3000}
+	// near: the end is the time of the entry plus d (the entry time is a few milliseconds after the test clock).
+	near := func(end, from int64, d time.Duration) bool {
+		return end >= from+d.Milliseconds() && end <= from+d.Milliseconds()+1000
+	}
+
+	wantReject(t, n.apply(n.serviceRequest(key, req("preview", p3000, nil, true, 0))), "devices of users are off")
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(&raftv1.SetDeviceServices{Mode: ServicesAll}), nil)))
+	wantReject(t, n.apply(n.serviceRequest(key, req("preview", p3000, nil, true, 0))), "no group of the user")
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(
+		&raftv1.SetGroupMembers{GroupId: dev.Id, UserIds: []string{n.owner.user}},
+		&raftv1.PutServiceOffer{TargetKind: "group", TargetId: dev.Id, Groups: []string{share.Id}, Own: true, Max: 2,
+			LifetimeMs: (8 * time.Hour).Milliseconds(), Approval: "admin"}), nil)))
+	for _, c := range []struct {
+		name string
+		r    *signv1.DeviceServiceRequest
+		want string
+	}{
+		{"no audience", req("preview", p3000, nil, false, 0), "a group of the offer or the audience own"},
+		{"too long", req("preview", p3000, nil, true, 9*time.Hour), "longer than the offer"},
+		{"too short", req("preview", p3000, nil, true, time.Minute), "at least"},
+		{"a name in the zone", &signv1.DeviceServiceRequest{DeviceId: host, TimeMs: ts + 50, Name: "preview",
+			Ports: p3000, Own: true, ZoneNames: []string{"preview"}}, "no names directly in the zone"},
+		{"stop of nothing", &signv1.DeviceServiceRequest{DeviceId: host, TimeMs: ts + 60, Name: "preview", Stop: true},
+			"no service"},
+	} {
+		t.Run(c.name, func(t *testing.T) { wantReject(t, n.apply(n.serviceRequest(key, c.r)), c.want) })
+	}
+	ts += 100
+
+	// own only: active at once, without an approval, with the lifetime of the offer; the name has the login.
+	start := n.now
+	mustApply(t, n.apply(n.serviceRequest(key, req("preview", p3000, nil, true, 0))))
+	preview, st, end := row("preview")
+	if st != "active" || !near(end, start, 8*time.Hour) {
+		t.Fatalf("preview: %q, end %d (start %d)", st, end, start)
+	}
+	if got := n.identities(preview); len(got) != 1 || got["preview.owner-laptop.alice"] == 0 {
+		t.Errorf("the identity of preview: %v", got)
+	}
+	// own is in the model: the identity has only mg:device-service, and the rule from u:alice.
+	m, err := statemodel.Model(ctx, n.db, n.netID(), "home.internal", 4242)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var found bool
+	for _, h := range m.Hosts {
+		if h.Service == preview {
+			found = true
+			if h.OwnUser != "alice" || !slices.Equal(h.OwnPorts, p3000) ||
+				!slices.Equal(h.Groups, []string{policy.GroupDeviceService}) {
+				t.Errorf("the identity of preview in the model: %+v", h)
+			}
+		}
+	}
+	if !found {
+		t.Error("the identity of preview is not in the model")
+	}
+	// A group of the offer with approval admin: the service waits; the approval sets the requested lifetime.
+	mustApply(t, n.apply(n.serviceRequest(key, req("demo", p3000, []string{"share-dev"}, true, 2*time.Hour))))
+	demo, st, _ := row("demo")
+	if st != "pending" {
+		t.Errorf("demo: %q", st)
+	}
+	wantReject(t, n.apply(n.serviceRequest(key, req("third", p3000, nil, true, 0))), "the offer permits 2")
+	n.now += time.Minute.Milliseconds()
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(&raftv1.ApproveService{Id: demo, Ports: p3000,
+		Groups: []string{share.Id}}), nil)))
+	if _, st, end := row("demo"); st != "active" || !near(end, n.now, 2*time.Hour) {
+		t.Errorf("demo after the approval: %q, end %d", st, end)
+	}
+	// A new group of an active service needs an approval.
+	wantReject(t, n.apply(n.serviceRequest(key, req("preview", p3000, []string{"share-dev"}, true, 0))),
+		"a new group needs an approval")
+
+	// Stop: the service keeps its identity and its address, and leaves the model; start: active, a new end.
+	mustApply(t, n.apply(n.serviceRequest(key, &signv1.DeviceServiceRequest{DeviceId: host, TimeMs: ts + 1,
+		Name: "preview", Stop: true})))
+	ts++
+	if _, st, _ := row("preview"); st != "stopped" {
+		t.Errorf("preview after the stop: %q", st)
+	}
+	if got := n.identities(preview); len(got) != 1 {
+		t.Errorf("the identity after the stop: %v", got)
+	}
+	n.now += time.Hour.Milliseconds()
+	ts = max(ts, n.now)
+	mustApply(t, n.apply(n.serviceRequest(key, req("preview", p3000, nil, true, time.Hour))))
+	if _, st, end := row("preview"); st != "active" || !near(end, n.now, time.Hour) {
+		t.Errorf("preview after the start: %q, end %d", st, end)
+	}
+
+	// The expiry step: after the end the service is stopped; 30 days later it is removed.
+	mustApply(t, n.apply(n.expiryStep(n.now+2*time.Hour.Milliseconds())))
+	if _, st, _ := row("preview"); st != "stopped" {
+		t.Errorf("preview after its end: %q", st)
+	}
+	mustApply(t, n.apply(n.expiryStep(n.now+31*24*time.Hour.Milliseconds())))
+	if _, st, _ := row("preview"); st != "removed" {
+		t.Errorf("preview 30 days after its end: %q", st)
+	}
+	if got := n.identities(preview); len(got) != 0 {
+		t.Errorf("the identity after the removal: %v", got)
 	}
 }

@@ -60,3 +60,58 @@ func TestDeviceServiceGroup(t *testing.T) {
 		}
 	}
 }
+
+// TestServiceOwn (plan 61 §7.2): the audience own gives the identity one inbound rule for each port from u:<login>,
+// without a policy line; another user does not reach it, and the device of the owner with strict outbound gets the
+// outbound rule. own on another host, without ports or with a bad login is an error.
+func TestServiceOwn(t *testing.T) {
+	a := netip.MustParseAddr
+	m := &Model{APIPort: apiPort, Services: true, Fixes035: true, Hosts: []Host{
+		{ID: "nod_1", CertName: "n1", Groups: []string{GroupMember}, Operational: true, Server: true, IP4: a("10.87.0.1")},
+		{ID: "dev_desk", Device: "desk", CertName: "desk.alice.home.internal", Operational: true,
+			Groups: []string{GroupMember, "u:alice"}, IP4: a("10.87.0.20")},
+		{ID: "dev_laptop", Device: "laptop", CertName: "laptop.alice.home.internal", Operational: true, StrictOutbound: true,
+			Groups: []string{GroupMember, "u:alice"}, IP4: a("10.87.0.22")},
+		{ID: "dev_bob", Device: "pc", CertName: "pc.bob.home.internal", Operational: true,
+			Groups: []string{GroupMember, "u:bob"}, IP4: a("10.87.0.23")},
+		{ID: "dsi_1", Device: "preview.desk.alice", CertName: "preview.desk.alice.home.internal", Operational: true,
+			Service: "dsv_1", Groups: []string{GroupDeviceService}, IP4: a("10.87.0.30"), OwnUser: "alice",
+			OwnPorts: []uint32{3000, 3001}},
+	}}
+	out := compileText(t, "allow from any to any icmp\n", m)
+	got := out.Hosts["dsi_1"].Firewall.Inbound
+	want := []FirewallRule{{Port: "3000", Proto: ProtoTCP, Group: "u:alice"}, {Port: "3001", Proto: ProtoTCP, Group: "u:alice"}}
+	if !slices.Equal(got, want) {
+		t.Errorf("the service identity: %v, want %v", got, want)
+	}
+	reaches := func(id string) bool {
+		for _, r := range out.Hosts[id].Firewall.Outbound {
+			if r.matchesHost(m.Hosts[4]) && r.Port == "3000" {
+				return true
+			}
+		}
+		return false
+	}
+	if !reaches("dev_laptop") {
+		t.Errorf("the strict outbound of the laptop of the owner: %v", out.Hosts["dev_laptop"].Firewall.Outbound)
+	}
+	for _, r := range got {
+		if slices.Contains(m.Hosts[3].Groups, r.Group) {
+			t.Errorf("a device of bob matches %v", r)
+		}
+	}
+	for _, bad := range []func(*Model){
+		func(c *Model) { c.Hosts[1].OwnUser, c.Hosts[1].OwnPorts = "alice", []uint32{22} },
+		func(c *Model) { c.Hosts[4].OwnPorts = nil },
+		func(c *Model) { c.Hosts[4].OwnUser = "Alice Smith" },
+		func(c *Model) { c.Hosts[4].OwnPorts = []uint32{0} },
+	} {
+		c := *m
+		c.Hosts = slices.Clone(m.Hosts)
+		bad(&c)
+		if _, err := Compile(mustParse(t, "allow from any to any icmp\n"), &c); err == nil ||
+			!strings.Contains(err.Error(), "the audience own") {
+			t.Errorf("an invalid own: %v", err)
+		}
+	}
+}

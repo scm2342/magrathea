@@ -114,6 +114,8 @@ message DeviceServiceInfo {
   int64 created_ms = 9;
   int64 end_ms = 10; // 0: no end
   repeated ServiceIdentityInfo identities = 11; // one for each host, sorted by the name of the host
+  bool own = 12; // the audience "the other devices of the same user" (plan 61 §7.2)
+  int64 lifetime_ms = 13; // the lifetime that the host requested (0: the lifetime of the offer); a stopped service: end_ms is the stop
 }
 
 // ServiceIdentityInfo is the identity of a service on one host.

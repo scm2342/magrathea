@@ -331,11 +331,17 @@ message DeviceServiceRequest {
   string network_id = 2;
   string device_id = 3; // the host
   int64 time_ms = 4; // later than the last request of the host, inside the clock window (R-08)
-  string name = 5; // the name of the service: a DNS label; the device name is <name>.<host>
+  // The name of the service: a DNS label; the device name is <name>.<host> (a device of a profile) or
+  // <name>.<host>.<login> (a device of a user, question 516).
+  string name = 5;
   bool remove = 6; // remove the service (ports, groups and zone_names are empty)
   repeated uint32 ports = 7; // TCP ports; sorted, unique
   repeated string groups = 8; // the names of groups of the offer; sorted, unique
   repeated string zone_names = 9; // names directly in the zone, relative to the zone; sorted, unique
+  // Release 0.51 (plan 61 §7.2, §9): the devices of users.
+  bool own = 10; // the audience "the other devices of the same user" (only a device of a user)
+  int64 lifetime_ms = 11; // the time until the end; 0: the lifetime of the offer (at most that)
+  bool stop = 12; // stop the service; it keeps its name and its address (ports, groups and zone_names are empty)
 }
 
 // The acceptance or the withdrawal of a document (release 0.35, plan 47 §4.2, ADR-0077): signed by the device key of

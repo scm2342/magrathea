@@ -110,6 +110,11 @@ type Host struct {
 	// Service is the ID of the service of a service identity (plan 61 §3): its groups are the groups of the service
 	// and GroupDeviceService. Its host runs it; it is never a source of a rule.
 	Service string
+	// OwnUser and OwnPorts: the audience "own" of a service of a device of a user (plan 61 §7.2): the login of the
+	// owner and the TCP ports of the service. The identity gets one inbound rule for each port from u:<login>, without
+	// a policy line. Only on a service identity.
+	OwnUser  string
+	OwnPorts []uint32
 }
 
 // Route is a route of the model (plans/24): site networks behind gateways.
@@ -465,6 +470,15 @@ func Compile(p *Policy, m *Model) (*Output, error) {
 		}
 	}
 
+	// The audience own (plan 61 §7.2): the other devices of the owner reach the ports of the service.
+	for i := range m.Hosts {
+		if h := &m.Hosts[i]; h.Service != "" && h.OwnUser != "" {
+			for _, p := range h.OwnPorts {
+				inbound[h.ID][FirewallRule{Port: strconv.Itoa(int(p)), Proto: ProtoTCP, Group: userPrefix + h.OwnUser}] = true
+			}
+		}
+	}
+
 	for i := range m.Hosts {
 		h := &m.Hosts[i]
 		hc := &HostConfig{}
@@ -760,6 +774,9 @@ func validateModel(m *Model) error {
 		})):
 			return fmt.Errorf("policy: service identity %s: only the groups of the service and %s", h.ID,
 				GroupDeviceService)
+		case (h.OwnUser != "" || len(h.OwnPorts) > 0) && (h.Service == "" || h.OwnUser == "" || len(h.OwnPorts) == 0 ||
+			!label.MatchString(h.OwnUser) || slices.Contains(h.OwnPorts, 0)):
+			return fmt.Errorf("policy: host %s: the audience own only on a service identity, with a login and ports", h.ID)
 		case h.Operational && !slices.Contains(h.Groups, GroupMember) && !slices.Equal(h.Groups, []string{GroupNewDevice}) && h.Bridge == "" &&
 			!slices.Equal(h.Groups, []string{GroupRestricted}) && !slices.Contains(h.Groups, GroupService) && h.Service == "":
 			return fmt.Errorf("policy: host %s: operational certificate without %s", h.ID, GroupMember)

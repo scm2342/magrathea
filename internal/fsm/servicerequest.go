@@ -17,8 +17,9 @@ import (
 	"google.golang.org/protobuf/proto"
 )
 
-// The requests of the hosts (plan 61 §4.3, use 2): a device of a profile publishes, changes or removes a service of its
-// own inside the offer of its profile. The principal is the device: its device key signs the request (question 518).
+// The requests of the hosts (plan 61 §4.3, use 2 and 3): a device publishes, changes, stops, starts or removes a service
+// of its own inside the offer of its profile, or inside the offers of the groups of its user. The principal is the
+// device: its device key signs the request (question 518).
 
 // maxServiceRequests is the limit of the applied requests of one host in one hour (R-04: in the state).
 const maxServiceRequests = 10
@@ -31,6 +32,40 @@ type serviceOffer struct {
 	approval  string
 	zoneNames []string
 	groups    []string // IDs
+}
+
+// hostServiceOffer returns the offer of a host, or nil: the offer of its profile, or for a device of a user the union
+// of the offers of the groups of the user (as the WireGuard offers, plan 58 §2): all their groups, own when one
+// offer has it, the largest max, the longest lifetime, no approval when one offer does not need it. An offer of a
+// group has no names directly in the zone.
+func hostServiceOffer(ctx context.Context, q querier, networkID string, profile, user sql.NullString) (*serviceOffer,
+	error) {
+	if profile.Valid {
+		return loadServiceOffer(ctx, q, networkID, "profile", profile.String)
+	}
+	targets, err := column(ctx, q, `SELECT o.target_id FROM service_offers o JOIN user_groups ug ON ug.group_id = o.target_id
+		JOIN groups g ON g.id = o.target_id AND g.deleted_ms IS NULL
+		WHERE o.network_id = ? AND o.target_kind = 'group' AND ug.user_id = ? ORDER BY o.target_id`, networkID, user.String)
+	if err != nil || len(targets) == 0 {
+		return nil, err
+	}
+	out := &serviceOffer{approval: "admin"}
+	for _, t := range targets {
+		o, err := loadServiceOffer(ctx, q, networkID, "group", t)
+		if err != nil {
+			return nil, err
+		}
+		out.own = out.own || o.own
+		out.max = max(out.max, o.max)
+		out.lifetime = max(out.lifetime, o.lifetime)
+		if o.approval == "none" {
+			out.approval = "none"
+		}
+		out.groups = append(out.groups, o.groups...)
+	}
+	slices.Sort(out.groups)
+	out.groups = slices.Compact(out.groups)
+	return out, nil
 }
 
 // loadServiceOffer returns the offer of a target, or nil.
@@ -74,9 +109,11 @@ func applyServiceRequest(ctx context.Context, a *apply) error {
 	}
 	var raw []byte
 	var host string
-	var profile sql.NullString
-	err = a.tx.QueryRowContext(ctx, `SELECT signing_pubkey, name, owner_profile_id FROM devices WHERE id = ?
-		AND network_id = ? AND state = 'active'`, r.GetDeviceId(), net.id).Scan(&raw, &host, &profile)
+	var profile, user, login sql.NullString
+	err = a.tx.QueryRowContext(ctx, `SELECT d.signing_pubkey, d.name, d.owner_profile_id, d.owner_user_id, u.login
+		FROM devices d LEFT JOIN users u ON u.id = d.owner_user_id AND u.state <> 'disabled' AND u.deleted_ms IS NULL
+		WHERE d.id = ? AND d.network_id = ? AND d.state = 'active'`, r.GetDeviceId(), net.id).Scan(&raw, &host, &profile,
+		&user, &login)
 	if errors.Is(err, sql.ErrNoRows) {
 		return reject("service request: the host %q is not an active device", r.GetDeviceId())
 	} else if err != nil {
@@ -105,7 +142,11 @@ func applyServiceRequest(ctx context.Context, a *apply) error {
 		return reject("service request: at most %d requests of a host in one hour", maxServiceRequests)
 	}
 	c := &changeSet{apply: a, net: net, now: now, author: r.GetDeviceId()}
-	if err := c.hostServiceRequest(ctx, r, host, profile); err != nil {
+	if user.Valid && !login.Valid {
+		return reject("service request: the user of the host is disabled or removed")
+	}
+	h := serviceRequestHost{id: r.GetDeviceId(), name: host, profile: profile, user: user, login: login.String}
+	if err := c.hostServiceRequest(ctx, r, h); err != nil {
 		return err
 	}
 	if _, err := a.tx.ExecContext(ctx, `INSERT INTO service_requests VALUES (?, ?, ?, ?) ON CONFLICT (device_id)
@@ -127,52 +168,88 @@ func hostService(ctx context.Context, q querier, networkID, device, name string)
 	return id, state, err
 }
 
-// hostServiceRequest publishes, changes or removes the service of the host (plan 61 §4.2, §4.3). In this release
-// (step c) only a device of a profile publishes. A new service waits for an approver when the offer has approval
-// admin, or when a name directly in the zone is outside the patterns of the offer; its identity and its address are
-// reserved at once. A change of a service may not add a name outside the patterns of the offer.
-func (c *changeSet) hostServiceRequest(ctx context.Context, r *signv1.DeviceServiceRequest, host string,
-	profile sql.NullString) error {
+// serviceRequestHost is the host of a request: a device of a profile, or a device of a user (with the login).
+type serviceRequestHost struct {
+	id, name      string
+	profile, user sql.NullString
+	login         string
+}
+
+// identityName is the device name of the identity of the service name on the host (question 516): <name>.<host>, or
+// <name>.<host>.<login> on a device of a user.
+func (h serviceRequestHost) identityName(name string) string {
+	if h.user.Valid {
+		return name + "." + h.name + "." + h.login
+	}
+	return name + "." + h.name
+}
+
+// hostServiceRequest publishes, changes, stops, starts or removes the service of the host (plan 61 §4.2, §4.3, §9).
+// A new service waits for an approver when the offer has approval admin and the service has a group, or when a name
+// directly in the zone is outside the patterns of the offer; its identity and its address are reserved at once. A
+// service with only the audience own never waits. A change of an active service may not add a name outside the
+// patterns of the offer, nor a group when the offer needs an approval. A stopped service keeps its identity, its
+// name and its address; a publish starts it again with a new end (without an approval when it has no new group).
+func (c *changeSet) hostServiceRequest(ctx context.Context, r *signv1.DeviceServiceRequest, h serviceRequestHost) error {
 	const op = "ServiceRequest"
 	if !validName(r.GetName()) {
 		return reject("%s: service name %q is not a DNS label", op, r.GetName())
 	}
-	id, state, err := hostService(ctx, c.tx, c.net.id, r.GetDeviceId(), r.GetName())
+	id, state, err := hostService(ctx, c.tx, c.net.id, h.id, r.GetName())
 	if err != nil {
 		return err
 	}
-	if r.GetRemove() {
+	if r.GetRemove() || r.GetStop() {
 		switch {
-		case len(r.GetPorts()) > 0 || len(r.GetGroups()) > 0 || len(r.GetZoneNames()) > 0:
-			return reject("%s: a removal has only the name", op)
+		case r.GetRemove() && r.GetStop():
+			return reject("%s: remove or stop, not both", op)
+		case len(r.GetPorts()) > 0 || len(r.GetGroups()) > 0 || len(r.GetZoneNames()) > 0 || r.GetOwn() ||
+			r.GetLifetimeMs() != 0:
+			return reject("%s: a removal or a stop has only the name", op)
 		case id == "":
 			return reject("%s: the host has no service %s", op, r.GetName())
+		case r.GetRemove():
+			return c.endService(ctx, id) // less access: no offer and no gate are necessary
+		case state != "active":
+			return reject("%s: the service %s is %s, not active", op, r.GetName(), state)
 		}
-		return c.endService(ctx, id) // less access: no offer and no gate are necessary
+		return c.exec(ctx, `UPDATE services SET state = 'stopped', end_ms = ? WHERE id = ?`, c.now, id)
 	}
 	if mode, err := deviceServicesMode(ctx, c.tx, c.net.id); err != nil {
 		return err
-	} else if mode == ServicesOff {
-		return reject("%s: the services of devices are off", op)
+	} else if mode == ServicesOff || mode == ServicesProfiles && h.user.Valid {
+		return reject("%s: the services of devices of users are off", op)
 	}
-	if !profile.Valid {
-		return reject("%s: only a device of a profile can publish a service in this release", op)
-	}
-	offer, err := loadServiceOffer(ctx, c.tx, c.net.id, "profile", profile.String)
+	offer, err := hostServiceOffer(ctx, c.tx, c.net.id, h.profile, h.user)
 	if err != nil {
 		return err
 	}
 	if offer == nil {
+		if h.user.Valid {
+			return reject("%s: no group of the user of the host has a service offer", op)
+		}
 		return reject("%s: the profile of the host has no service offer", op)
 	}
 	if err := checkServicePorts(op, r.GetPorts()); err != nil {
 		return err
 	}
+	life := r.GetLifetimeMs()
 	switch {
 	case !sortedUnique(r.GetGroups()):
 		return reject("%s: the groups must be sorted, without a duplicate", op)
 	case len(r.GetZoneNames()) > maxServiceNames || !sortedUnique(r.GetZoneNames()):
 		return reject("%s: the zone names must be sorted, without a duplicate, at most %d", op, maxServiceNames)
+	case r.GetOwn() && !h.user.Valid:
+		return reject("%s: the audience own is only for a device of a user", op)
+	case r.GetOwn() && !offer.own:
+		return reject("%s: no offer of the groups of the user has the audience own", op)
+	case len(r.GetZoneNames()) > 0 && h.user.Valid:
+		return reject("%s: a service of a device of a user has no names directly in the zone", op)
+	case life < 0 || offer.lifetime > 0 && life > offer.lifetime:
+		return reject("%s: the lifetime %v is longer than the offer permits (%v)", op,
+			time.Duration(life)*time.Millisecond, time.Duration(offer.lifetime)*time.Millisecond)
+	case life != 0 && life < minServiceLifetime.Milliseconds():
+		return reject("%s: the lifetime must be at least %v", op, minServiceLifetime)
 	}
 	var groups []string // IDs
 	for _, name := range r.GetGroups() {
@@ -187,15 +264,21 @@ func (c *changeSet) hostServiceRequest(ctx context.Context, r *signv1.DeviceServ
 		groups = append(groups, g)
 	}
 	slices.Sort(groups)
-	if len(groups) == 0 {
+	switch {
+	case len(groups) == 0 && !h.user.Valid:
 		return reject("%s: a service of a device of a profile needs a group of the offer", op)
+	case len(groups) == 0 && !r.GetOwn():
+		return reject("%s: a service needs a group of the offer or the audience own", op)
 	}
-	if _, err := c.serviceHost(ctx, op, r.GetDeviceId()); err != nil {
+	if _, err := c.serviceHost(ctx, op, h.id, true); err != nil {
 		return err
 	}
-	var had []string
+	var had, hadGroups []string
 	if id != "" {
 		if had, err = column(ctx, c.tx, `SELECT name FROM service_names WHERE service_id = ?`, id); err != nil {
+			return err
+		}
+		if hadGroups, err = column(ctx, c.tx, `SELECT group_id FROM service_groups WHERE service_id = ?`, id); err != nil {
 			return err
 		}
 	}
@@ -205,38 +288,65 @@ func (c *changeSet) hostServiceRequest(ctx context.Context, r *signv1.DeviceServ
 			outside = true
 		}
 	}
+	newGroup := slices.ContainsFunc(groups, func(g string) bool { return !slices.Contains(hadGroups, g) })
+	approval := offer.approval == "admin" && len(groups) > 0
+	end := func() int64 {
+		switch {
+		case life > 0:
+			return c.now + life
+		case offer.lifetime > 0:
+			return c.now + offer.lifetime
+		}
+		return 0
+	}
 	switch {
 	case id != "" && state == "active" && outside:
 		return reject("%s: a name directly in the zone outside the offer needs an approval: remove the service and "+
 			"publish it again", op)
+	case id != "" && state == "active" && approval && newGroup:
+		return reject("%s: a new group needs an approval: remove the service and publish it again", op)
 	case id == "":
-		if err := c.hostServiceQuota(ctx, op, r.GetDeviceId(), offer.max); err != nil {
+		if err := c.hostServiceQuota(ctx, op, h.id, offer.max); err != nil {
 			return err
 		}
 		state = "active"
-		if offer.approval == "admin" || outside {
+		if approval || outside {
 			state = "pending"
 		}
-		sum := sha256.Sum256([]byte(r.GetDeviceId() + "\x00" + r.GetName() + "\x00" + strconv.FormatInt(c.now, 10)))
+		sum := sha256.Sum256([]byte(h.id + "\x00" + r.GetName() + "\x00" + strconv.FormatInt(c.now, 10)))
 		nid, err := ids.NewFrom(ids.DeviceService, time.UnixMilli(c.now), bytes.NewReader(sum[:]))
 		if err != nil {
 			return err
 		}
 		id = nid
-		var end int64
-		if offer.lifetime > 0 && state == "active" {
-			end = c.now + offer.lifetime
+		var e int64
+		if state == "active" {
+			e = end()
 		}
-		if err := c.exec(ctx, `INSERT INTO services (id, network_id, name, source, ports, state, created_ms, end_ms)
-			VALUES (?, ?, ?, 'device', ?, ?, ?, ?)`, id, c.net.id, r.GetName(), portsLines(r.GetPorts()), state, c.now,
-			end); err != nil {
+		if err := c.exec(ctx, `INSERT INTO services (id, network_id, name, source, ports, own, state, created_ms, end_ms,
+			lifetime_ms) VALUES (?, ?, ?, 'device', ?, ?, ?, ?, ?, ?)`, id, c.net.id, r.GetName(), portsLines(r.GetPorts()),
+			r.GetOwn(), state, c.now, e, life); err != nil {
 			return err
 		}
-		if err := c.addServiceIdentity(ctx, op, id, r.GetDeviceId(), r.GetName()+"."+host); err != nil {
+		if err := c.addServiceIdentity(ctx, op, id, h.id, h.identityName(r.GetName())); err != nil {
 			return err
 		}
-	default:
-		if err := c.exec(ctx, `UPDATE services SET ports = ? WHERE id = ?`, portsLines(r.GetPorts()), id); err != nil {
+	case state == "stopped":
+		next := "active"
+		if outside || approval && newGroup {
+			next = "pending"
+		}
+		var e int64
+		if next == "active" {
+			e = end()
+		}
+		if err := c.exec(ctx, `UPDATE services SET ports = ?, own = ?, state = ?, end_ms = ?, lifetime_ms = ? WHERE id = ?`,
+			portsLines(r.GetPorts()), r.GetOwn(), next, e, life, id); err != nil {
+			return err
+		}
+	default: // a change of an active or a pending service: the end stays
+		if err := c.exec(ctx, `UPDATE services SET ports = ?, own = ?, lifetime_ms = ? WHERE id = ?`,
+			portsLines(r.GetPorts()), r.GetOwn(), life, id); err != nil {
 			return err
 		}
 	}
@@ -308,21 +418,24 @@ func (c *changeSet) approveService(ctx context.Context, o *raftv1.ApproveService
 		return err
 	}
 	const op = "ApproveService"
-	var ports, profile string
-	var lifetime sql.NullInt64
-	err := c.tx.QueryRowContext(ctx, `SELECT s.ports, d.owner_profile_id, o.lifetime_ms FROM services s
+	var ports string
+	var life int64
+	var profile, user sql.NullString
+	err := c.tx.QueryRowContext(ctx, `SELECT s.ports, s.lifetime_ms, d.owner_profile_id, d.owner_user_id FROM services s
 		JOIN service_identities i ON i.service_id = s.id AND i.removed_ms IS NULL JOIN devices d ON d.id = i.device_id
-		LEFT JOIN service_offers o ON o.network_id = s.network_id AND o.target_kind = 'profile'
-			AND o.target_id = d.owner_profile_id
 		WHERE s.id = ? AND s.network_id = ? AND s.source = 'device' AND s.state = 'pending'`, o.GetId(), c.net.id).Scan(
-		&ports, &profile, &lifetime)
+		&ports, &life, &profile, &user)
 	if errors.Is(err, sql.ErrNoRows) {
 		return reject("%s: no service %s waits for an approval", op, o.GetId())
 	} else if err != nil {
 		return err
 	}
-	if !lifetime.Valid {
-		return reject("%s: the profile of the host has no service offer", op)
+	offer, err := hostServiceOffer(ctx, c.tx, c.net.id, profile, user)
+	if err != nil {
+		return err
+	}
+	if offer == nil {
+		return reject("%s: the host has no service offer any more", op)
 	}
 	groups, err := column(ctx, c.tx, `SELECT group_id FROM service_groups WHERE service_id = ? ORDER BY group_id`, o.GetId())
 	if err != nil {
@@ -336,19 +449,19 @@ func (c *changeSet) approveService(ctx context.Context, o *raftv1.ApproveService
 		!slices.Equal(names, o.GetZoneNames()) {
 		return reject("%s: the service %s changed: look at it again", op, o.GetId())
 	}
-	offerGroups, err := column(ctx, c.tx, `SELECT group_id FROM service_offer_groups WHERE network_id = ?
-		AND target_kind = 'profile' AND target_id = ?`, c.net.id, profile)
-	if err != nil {
-		return err
-	}
 	for _, g := range groups {
-		if !slices.Contains(offerGroups, g) {
+		if !slices.Contains(offer.groups, g) {
 			return reject("%s: the group %s is not a group of the offer any more", op, g)
 		}
 	}
+	// The end: the lifetime that the host requested, at most the lifetime of the offer now.
+	switch {
+	case offer.lifetime > 0 && (life == 0 || life > offer.lifetime):
+		life = offer.lifetime
+	}
 	var end int64
-	if lifetime.Int64 > 0 {
-		end = c.now + lifetime.Int64
+	if life > 0 {
+		end = c.now + life
 	}
 	return c.exec(ctx, `UPDATE services SET state = 'active', end_ms = ? WHERE id = ?`, end, o.GetId())
 }

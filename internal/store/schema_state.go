@@ -1665,6 +1665,11 @@ var stateMigrations = []Migration{
 			FOREIGN KEY (document_id, version) REFERENCES document_versions (document_id, version)
 		) STRICT, WITHOUT ROWID`,
 	)},
+	// The services of the devices of users (plan 61 §9): the lifetime that the host requested (0: the lifetime of the
+	// offer), for the end at the approval and at a new start.
+	{Version: 82, Name: "device service lifetime", Up: execAll(
+		`ALTER TABLE services ADD COLUMN lifetime_ms INTEGER NOT NULL DEFAULT 0 CHECK (lifetime_ms >= 0)`,
+	)},
 }
 
 // looserCheck replaces the text of a CHECK in the schema of a table with a less strict CHECK (writable_schema).

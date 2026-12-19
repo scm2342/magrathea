@@ -4,8 +4,11 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"net/netip"
 	"slices"
+	"strconv"
+	"strings"
 
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/policy"
@@ -15,9 +18,10 @@ import (
 // with the device name <service>.<host>, the groups of its service and mg:device-service; nothing of its host (R-01,
 // R-02). It follows its host (R-07): it is in the model only while the gate is on, its service is active and its host
 // is an operational host of the model without a restriction (auto-restricted, restricted by a document). A host that
-// is revoked, suspended, lapsed or pending is not operational. The services are on devices of profiles: the services of
-// the admins, and the services that a host requested while the offer of its profile exists (plan 61 §4.2: without an
-// offer the service stops), with only the groups that the offer still has.
+// is revoked, suspended, lapsed or pending is not operational. The services are the services of the admins (on devices
+// of profiles), and the services that a host requested while an offer of its profile or of a group of its user exists
+// (plan 61 §4.2: without an offer the service stops), with only the groups that the offers still have. The audience
+// own (§7.2) needs an offer with own of a group of the user.
 func Services(ctx context.Context, q Querier, networkID, zone string, model *policy.Model) error {
 	var mode, cidr4, cidr6 string
 	if err := q.QueryRowContext(ctx, `SELECT device_services, cidr4, cidr6 FROM networks WHERE id = ?`, networkID).
@@ -31,7 +35,9 @@ func Services(ctx context.Context, q Querier, networkID, zone string, model *pol
 	for _, h := range model.Hosts {
 		hosts[h.ID] = h
 	}
-	rows, err := q.QueryContext(ctx, `SELECT i.id, i.name, i.service_id, i.device_id, i.host_number
+	rows, err := q.QueryContext(ctx, `SELECT i.id, i.name, i.service_id, i.device_id, i.host_number, s.ports,
+			coalesce((SELECT u.login FROM devices d JOIN users u ON u.id = d.owner_user_id WHERE d.id = i.device_id
+				AND s.own = 1 AND `+serviceOwnRule+`), '')
 		FROM service_identities i JOIN services s ON s.id = i.service_id
 		WHERE i.network_id = ? AND i.removed_ms IS NULL AND s.state = 'active' AND `+serviceOfferRule+`
 		ORDER BY i.id`, networkID)
@@ -39,13 +45,13 @@ func Services(ctx context.Context, q Querier, networkID, zone string, model *pol
 		return err
 	}
 	type identity struct {
-		id, name, service, device string
-		host                      uint32
+		id, name, service, device, ports, own string
+		host                                  uint32
 	}
 	var idents []identity
 	for rows.Next() {
 		var x identity
-		if err := rows.Scan(&x.id, &x.name, &x.service, &x.device, &x.host); err != nil {
+		if err := rows.Scan(&x.id, &x.name, &x.service, &x.device, &x.host, &x.ports, &x.own); err != nil {
 			rows.Close()
 			return err
 		}
@@ -75,8 +81,19 @@ func Services(ctx context.Context, q Querier, networkID, zone string, model *pol
 		if err != nil {
 			return err
 		}
-		model.Hosts = append(model.Hosts, policy.Host{ID: x.id, Device: x.name, CertName: x.name + "." + zone,
-			Groups: slices.Clone(g), Operational: true, IP4: ip4, IP6: ip6, Service: x.service})
+		hh := policy.Host{ID: x.id, Device: x.name, CertName: x.name + "." + zone, Groups: slices.Clone(g),
+			Operational: true, IP4: ip4, IP6: ip6, Service: x.service}
+		if x.own != "" {
+			hh.OwnUser = x.own
+			for _, p := range strings.Fields(x.ports) {
+				n, err := strconv.ParseUint(p, 10, 16)
+				if err != nil {
+					return fmt.Errorf("statemodel: service %s: port %q", x.service, p)
+				}
+				hh.OwnPorts = append(hh.OwnPorts, uint32(n))
+			}
+		}
+		model.Hosts = append(model.Hosts, hh)
 	}
 	return nil
 }
@@ -89,30 +106,45 @@ const ServiceIdentityPrefix = "dsi_"
 const KindDeviceService = "device-service"
 
 // serviceHostRule is the follow rule of the entitlement (plan 61 §3, R-07; the same as in Services): the host is an
-// active device of a profile without a restriction.
-const serviceHostRule = `d.state = 'active' AND d.owner_profile_id IS NOT NULL AND d.restricted_until_ms IS NULL
-	AND d.consent_restricted_ms IS NULL`
+// active device without a restriction, of a profile or of a user who is not disabled.
+const serviceHostRule = `d.state = 'active' AND d.restricted_until_ms IS NULL AND d.consent_restricted_ms IS NULL
+	AND (d.owner_profile_id IS NOT NULL OR EXISTS (SELECT 1 FROM users hu WHERE hu.id = d.owner_user_id
+		AND hu.state <> 'disabled' AND hu.deleted_ms IS NULL))`
 
 // serviceOfferRule is the rule of the source of a service (s, its identity i): a service of an admin, or the service of
-// a host whose profile has an offer (plan 61 §4.2).
-const serviceOfferRule = `(s.source = 'admin' OR s.source = 'device' AND EXISTS (SELECT 1 FROM service_offers o
+// a host whose profile has an offer, or of a host whose user is in a group with an offer (plan 61 §4.2).
+const serviceOfferRule = `(s.source = 'admin' OR s.source = 'device' AND (EXISTS (SELECT 1 FROM service_offers o
 	JOIN devices od ON od.owner_profile_id = o.target_id WHERE o.network_id = s.network_id AND o.target_kind = 'profile'
-		AND od.id = i.device_id))`
+		AND od.id = i.device_id) OR EXISTS (SELECT 1 FROM service_offers o JOIN groups og ON og.id = o.target_id
+		AND og.deleted_ms IS NULL JOIN user_groups oug ON oug.group_id = o.target_id
+		JOIN devices od ON od.owner_user_id = oug.user_id WHERE o.network_id = s.network_id AND o.target_kind = 'group'
+		AND od.id = i.device_id)))`
+
+// serviceOwnRule is the rule of the audience own (plan 61 §7.2) for the device d of a user: a group of the user has an
+// offer with own.
+const serviceOwnRule = `EXISTS (SELECT 1 FROM service_offers o JOIN groups og ON og.id = o.target_id
+	AND og.deleted_ms IS NULL JOIN user_groups oug ON oug.group_id = o.target_id
+	WHERE o.network_id = d.network_id AND o.target_kind = 'group' AND o.own = 1 AND oug.user_id = d.owner_user_id)`
 
 // qServiceGroupNames are the names of the groups of a service (?1) on its host (?2): for a service of a host, only the
-// groups that the offer of its profile still has.
+// groups that the offer of its profile, or an offer of a group of its user, still has.
 const qServiceGroupNames = `SELECT g.name FROM service_groups sg JOIN groups g ON g.id = sg.group_id
 	JOIN services s ON s.id = sg.service_id
 	WHERE sg.service_id = ?1 AND g.deleted_ms IS NULL AND (s.source = 'admin' OR EXISTS (SELECT 1
 		FROM service_offer_groups og JOIN devices d ON d.owner_profile_id = og.target_id
-		WHERE og.network_id = s.network_id AND og.target_kind = 'profile' AND og.group_id = sg.group_id AND d.id = ?2))`
+		WHERE og.network_id = s.network_id AND og.target_kind = 'profile' AND og.group_id = sg.group_id AND d.id = ?2)
+		OR EXISTS (SELECT 1 FROM service_offer_groups og JOIN groups tg ON tg.id = og.target_id AND tg.deleted_ms IS NULL
+		JOIN user_groups ug ON ug.group_id = og.target_id JOIN devices d ON d.owner_user_id = ug.user_id
+		WHERE og.network_id = s.network_id AND og.target_kind = 'group' AND og.group_id = sg.group_id AND d.id = ?2))
+	ORDER BY g.name`
 
 // serviceEntitlement is the entitlement of a service identity (plan 61 §5, kind device-service): the Nebula key that
 // the host signed, the device name of the identity in the zone, the groups of the service and mg:device-service, the
 // address, and the operational lifetime of the host. nil: the identity is removed or has no key, the service is not
 // active, the gate is off, or the host does not follow the rule.
 func serviceEntitlement(ctx context.Context, q Querier, id string) (*raftv1.Entitlement, error) {
-	var netID, cidr4, cidr6, zone, name, service, profile, device string
+	var netID, cidr4, cidr6, zone, name, service, device string
+	var profile sql.NullString
 	var host uint32
 	var key []byte
 	err := q.QueryRowContext(ctx, `SELECT n.id, n.cidr4, n.cidr6, n.dns_zone, i.name, i.service_id, i.host_number,
@@ -139,7 +171,7 @@ func serviceEntitlement(ctx context.Context, q Querier, id string) (*raftv1.Enti
 	}
 	c4, _ := netip.ParsePrefix(cidr4)
 	c6, _ := netip.ParsePrefix(cidr6)
-	op, _, err := deviceLifetimes(ctx, q, profile)
+	op, _, err := deviceLifetimes(ctx, q, profile.String)
 	if err != nil {
 		return nil, err
 	}

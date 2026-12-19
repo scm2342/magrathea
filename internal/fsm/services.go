@@ -175,13 +175,13 @@ func serviceOfferBefore(ctx context.Context, q querier, networkID, kind, target 
 	return o, err
 }
 
-// serviceHost checks the host of a service of an admin (plan 61 §4.1, §11): an active device of a profile with an
-// agent that reports the capability service-proxy (not an unmanaged device, not a proxy of Kubernetes). It returns
-// the name of the device.
-func (c *changeSet) serviceHost(ctx context.Context, op, device string) (string, error) {
+// serviceHost checks the host of a service (plan 61 §4.1, §11): an active device of a profile (users: also of a user,
+// the request of the device itself, §4.3) with an agent that reports the capability service-proxy (not an unmanaged
+// device, not a proxy of Kubernetes). It returns the name of the device.
+func (c *changeSet) serviceHost(ctx context.Context, op, device string, users bool) (string, error) {
 	var name string
 	err := c.tx.QueryRowContext(ctx, `SELECT name FROM devices WHERE id = ? AND network_id = ? AND state = 'active'
-		AND owner_profile_id IS NOT NULL`, device, c.net.id).Scan(&name)
+		AND (owner_profile_id IS NOT NULL OR ?)`, device, c.net.id, users).Scan(&name)
 	if errors.Is(err, sql.ErrNoRows) {
 		return "", reject("%s: %s is not an active device of a profile", op, device)
 	} else if err != nil {
@@ -281,7 +281,7 @@ func (c *changeSet) putService(ctx context.Context, o *raftv1.PutService) error 
 	}
 	hosts := map[string]string{} // device ID -> device name
 	for _, h := range o.GetHostIds() {
-		if hosts[h], err = c.serviceHost(ctx, op, h); err != nil {
+		if hosts[h], err = c.serviceHost(ctx, op, h, false); err != nil {
 			return err
 		}
 	}

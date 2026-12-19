@@ -68,9 +68,10 @@ func (a *agentService) RequestService(ctx context.Context,
 	}
 	resp := &apiv1.RequestServiceResponse{State: "removed"}
 	if !r.GetRemove() {
-		if err := s.cfg.State.QueryRowContext(ctx, `SELECT s.id, s.state FROM services s JOIN service_identities i
-			ON i.service_id = s.id WHERE s.source = 'device' AND s.name = ? AND s.state <> 'removed' AND i.device_id = ?
-				AND i.removed_ms IS NULL`, r.GetName(), id).Scan(&resp.ServiceId, &resp.State); err != nil {
+		if err := s.cfg.State.QueryRowContext(ctx, `SELECT s.id, s.state, CASE s.state WHEN 'active' THEN s.end_ms
+			ELSE 0 END FROM services s JOIN service_identities i ON i.service_id = s.id WHERE s.source = 'device'
+				AND s.name = ? AND s.state <> 'removed' AND i.device_id = ? AND i.removed_ms IS NULL`, r.GetName(),
+			id).Scan(&resp.ServiceId, &resp.State, &resp.EndMs); err != nil {
 			return nil, fmt.Errorf("the service after the request: %w", err)
 		}
 	}
@@ -78,8 +79,9 @@ func (a *agentService) RequestService(ctx context.Context,
 	_ = s.cfg.State.QueryRowContext(ctx, `SELECT coalesce(owner_user_id, owner_profile_id) FROM devices WHERE id = ?`,
 		id).Scan(&owner)
 	s.audit(ctx, id, auditServiceRequest, cmp.Or(resp.GetServiceId(), r.GetName()), map[string]any{"device": id,
-		"owner": owner.String, "name": r.GetName(), "remove": r.GetRemove(), "ports": r.GetPorts(),
-		"groups": r.GetGroups(), "zone_names": r.GetZoneNames(), "state": resp.GetState()})
+		"owner": owner.String, "name": r.GetName(), "remove": r.GetRemove(), "stop": r.GetStop(), "ports": r.GetPorts(),
+		"groups": r.GetGroups(), "zone_names": r.GetZoneNames(), "own": r.GetOwn(), "lifetime_ms": r.GetLifetimeMs(),
+		"state": resp.GetState()})
 	return connect.NewResponse(resp), nil
 }
 
