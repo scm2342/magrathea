@@ -41,3 +41,23 @@ func TestBridgeCapability(t *testing.T) {
 		t.Error("the node with nft and its unit: no capability")
 	}
 }
+
+// TestServiceCapability (plan 61 §8): a Linux agent reports the capability service-proxy only with the unit
+// magrathea-services (no nft: the proxies run Nebula in user space); a server node never.
+func TestServiceCapability(t *testing.T) {
+	units := t.TempDir()
+	old := unitDirs
+	unitDirs = []string{units}
+	t.Cleanup(func() { unitDirs = old })
+	t.Setenv("MAGRATHEA_NFT", filepath.Join(t.TempDir(), "nft"))
+	has := func(l []string) bool { return slices.Contains(l, ServiceProxy) }
+	if has(Report()) {
+		t.Fatal("the capability without the unit")
+	}
+	if err := os.WriteFile(filepath.Join(units, "magrathea-services.service"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if !has(Report()) || has(Host()) {
+		t.Errorf("with the unit: the agent %v, the node %v", has(Report()), has(Host()))
+	}
+}

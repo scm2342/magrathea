@@ -173,6 +173,10 @@ func (a *Agent) Step(ctx context.Context, c *client, wait time.Duration) error {
 	if err := a.bridgeStep(ctx, clientBridgeAPI{c}); err != nil && !errors.Is(err, errNoBridgeKeys) {
 		a.log.Warn("the WireGuard bridges of this host", "error", err)
 	}
+	// The services of this host (plan 61 §5): a failure stops only the service.
+	if err := a.serviceStep(ctx, clientServiceAPI{c}); err != nil && !errors.Is(err, errNoServiceKeys) {
+		a.log.Warn("the services of this host", "error", err)
+	}
 	if err := a.configStep(ctx, c, wait); err != nil {
 		return err
 	}

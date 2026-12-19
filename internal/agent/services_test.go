@@ -1,0 +1,186 @@
+package agent
+
+import (
+	"bytes"
+	"context"
+	"net/netip"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"github.com/scm2342/magrathea/internal/devservice"
+	"github.com/scm2342/magrathea/internal/pki"
+	"github.com/scm2342/magrathea/internal/sign"
+	"google.golang.org/protobuf/proto"
+)
+
+// fakeServiceAPI records the calls of the service step; Renew issues with a test CA.
+type fakeServiceAPI struct {
+	ca      *pki.CA
+	records []*signv1.ServiceKeys
+	signed  []*signv1.Signed
+	renews  int
+	name    string // the name in the certificate
+}
+
+func (f *fakeServiceAPI) RecordKeys(_ context.Context, s *signv1.Signed) error {
+	k := &signv1.ServiceKeys{}
+	if err := proto.Unmarshal(s.GetBody(), k); err != nil {
+		return err
+	}
+	f.records, f.signed = append(f.records, k), append(f.signed, s)
+	return nil
+}
+
+func (f *fakeServiceAPI) Renew(_ context.Context, _ string) ([]byte, error) {
+	f.renews++
+	c, err := f.ca.Issue(pki.HostCertRequest{Name: f.name, Networks: []netip.Prefix{netip.MustParsePrefix("10.87.0.41/16")},
+		Groups: []string{"mg:device-service", "share-git"}, PublicKey: f.records[len(f.records)-1].GetNebulaPubkey(),
+		Lifetime: 24 * time.Hour}, time.Now())
+	if err != nil {
+		return nil, err
+	}
+	return c.MarshalPEM()
+}
+
+// TestServiceStep (plan 61 §5, §8): the agent records the key of a service identity with a statement of the device
+// key, gets the certificate when the bundle has the recorded key, and writes the run file (with the local backends)
+// and the certificate into the generation; the key is not in the generation. A certificate with another name is
+// refused. With encrypted device keys and without the credential services-key, the device can not host services.
+func TestServiceStep(t *testing.T) {
+	dir := t.TempDir()
+	a := newAgent(dir, nil)
+	a.opt.Keys = FileKeys{Dir: filepath.Join(dir, "keys")}
+	_, signer, err := a.opt.Keys.Make("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.sign = signer
+	a.state = &State{DeviceID: "dev_1"}
+	ca, err := pki.NewCA("test", 48*time.Hour, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	caPEM, err := ca.Cert.MarshalPEM()
+	if err != nil {
+		t.Fatal(err)
+	}
+	const id = "dsi_01MA6VZFE0X4GD7MFFQVERK5EZ"
+	svc := &apiv1.ServiceConfig{IdentityId: id, ServiceId: "dsv_1", Name: "gitlab", CertName: "gitlab.web1.home.internal",
+		Ports: []uint32{443, 22}, NebulaConfig: []byte(bridgeYAML), Ip4: "10.87.0.41", Ip6: "fd00::41"}
+	bundle := &apiv1.ConfigBundle{ConfigVersion: 1, NebulaConfig: []byte(bridgeYAML), CaBundle: caPEM,
+		Services: []*apiv1.ServiceConfig{svc}}
+	if _, err := a.writeGeneration(bundle, certs{}); err != nil {
+		t.Fatal(err)
+	}
+	api := &fakeServiceAPI{ca: ca, name: svc.CertName}
+	ctx := context.Background()
+
+	// 1. No key in the bundle: the agent makes it and records it.
+	if err := a.serviceStep(ctx, api); err != nil {
+		t.Fatal(err)
+	}
+	if len(api.records) != 1 || api.renews != 0 {
+		t.Fatalf("records %d renews %d", len(api.records), api.renews)
+	}
+	rec := api.records[0]
+	if rec.GetVersion() != 1 || rec.GetIdentityId() != id || rec.GetDeviceId() != "dev_1" ||
+		len(rec.GetNebulaPubkey()) != 32 {
+		t.Fatalf("statement %+v", rec)
+	}
+	if err := sign.VerifyAll(sign.PurposeServiceKeys, api.signed[0], signer.Public()); err != nil {
+		t.Fatalf("the statement is not signed by the device key: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "current", id+devservice.RunExt)); err == nil {
+		t.Fatal("service files without the recorded key")
+	}
+
+	// 2. The bundle has the recorded key: the certificate and the files, with the local backend of port 443.
+	if err := os.WriteFile(filepath.Join(dir, devservice.BackendsFile),
+		[]byte(`{"gitlab": {"443": "127.0.0.1:8443"}, "other": {"80": "10.0.0.1:80"}}`), 0o640); err != nil {
+		t.Fatal(err)
+	}
+	svc.NebulaPubkey = rec.GetNebulaPubkey()
+	if _, err := a.writeGeneration(bundle, certs{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.serviceStep(ctx, api); err != nil {
+		t.Fatal(err)
+	}
+	if len(api.records) != 1 || api.renews != 1 {
+		t.Fatalf("records %d renews %d", len(api.records), api.renews)
+	}
+	r, err := devservice.ReadRunFile(filepath.Join(dir, "current", id+devservice.RunExt))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r.IdentityID != id || r.Name != "gitlab" || r.CertName != svc.CertName || len(r.Ports) != 2 ||
+		r.Ports[0] != (devservice.Port{Port: 443, Backend: "127.0.0.1:8443"}) ||
+		r.Ports[1] != (devservice.Port{Port: 22, Backend: "127.0.0.1:22"}) || !strings.Contains(string(r.NebulaConfig), "firewall") {
+		t.Errorf("run file %+v", r)
+	}
+	raw, _ := os.ReadFile(filepath.Join(dir, "current", id+devservice.RunExt))
+	key, err := os.ReadFile(filepath.Join(dir, devservice.KeysDir, id+devservice.KeyExt))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if bytes.Contains(raw, key) || bytes.Contains(raw, []byte("PRIVATE KEY")) {
+		t.Error("the run file has the key")
+	}
+	if _, err := os.Stat(filepath.Join(dir, "current", id+devservice.CertExt)); err != nil {
+		t.Errorf("no certificate in the generation: %v", err)
+	}
+
+	// 3. A valid certificate: no call.
+	if err := a.serviceStep(ctx, api); err != nil || api.renews != 1 || len(api.records) != 1 {
+		t.Fatalf("a second step: %v, renews %d", err, api.renews)
+	}
+
+	// 4. The state has no key (until the new bundle, this run recorded it): no new key.
+	svc.NebulaPubkey = nil
+	if _, err := a.writeGeneration(bundle, certs{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := a.serviceStep(ctx, api); err != nil || len(api.records) != 2 ||
+		!bytes.Equal(api.records[1].GetNebulaPubkey(), rec.GetNebulaPubkey()) {
+		t.Fatalf("a record of the recorded key: %v, %d records", err, len(api.records))
+	}
+	// R-07: the state ended the key (a new device key of the host; a new run of the agent): a new key, and the old
+	// certificate is not used again.
+	a.serviceKeysSent.Clear()
+	if err := a.serviceStep(ctx, api); err != nil || len(api.records) != 3 ||
+		bytes.Equal(api.records[2].GetNebulaPubkey(), rec.GetNebulaPubkey()) {
+		t.Fatalf("a new key after the end of the key: %v, %d records", err, len(api.records))
+	}
+	if c := a.serviceCert(id); len(c) != 0 {
+		t.Error("the certificate of the old key is still used")
+	}
+	rec = api.records[2]
+
+	// 5. A certificate with another name is refused.
+	svc.NebulaPubkey = rec.GetNebulaPubkey()
+	if _, err := a.writeGeneration(bundle, certs{}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "current", id+devservice.CertExt)); err == nil {
+		t.Fatal("a certificate in the generation after the end of the key")
+	}
+	api.name = "gitlab.other.home.internal"
+	if err := a.serviceStep(ctx, api); err == nil || !strings.Contains(err.Error(), "name") {
+		t.Errorf("a certificate with another name: %v", err)
+	}
+
+	// 6. Encrypted device keys without services-key: no service keys.
+	a.opt.Keys = SealedKeys{Dir: filepath.Join(dir, "keys")}
+	if _, err := a.serviceKeys(); err != errNoServiceKeys {
+		t.Errorf("sealed keys without services-key: %v", err)
+	}
+	a.opt.ServicesKey = bytes.Repeat([]byte{1}, 32)
+	if k, err := a.serviceKeys(); err != nil || k.Store == nil {
+		t.Errorf("sealed keys with services-key: %v", err)
+	}
+}

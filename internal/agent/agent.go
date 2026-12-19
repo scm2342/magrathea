@@ -133,6 +133,9 @@ type Options struct {
 	// The platform (plan 28). Nil: the files in <dir>/keys and magrathea-nebula through NebulaSocket.
 	Keys   Keys
 	Nebula Nebula
+	// ServicesKey is the wrapping key of the keys of the services of this host (plan 61 §5, R-06); nil: the
+	// credential services-key of the unit, if any.
+	ServicesKey []byte
 	// NoStub: the agent does not run the stub resolver; the platform answers the queries of the zone from dns.json
 	// (Android: the core in the TUN, because an app can not bind port 53).
 	NoStub bool
@@ -181,6 +184,8 @@ type Agent struct {
 	reportedFirewall atomic.Value            // the firewall status of the last posture report (plan 54; a string)
 	genMu            sync.Mutex              // one writeGeneration at a time (the loop, and SetExit from the socket)
 	bridgeCerts      sync.Map                // bridge ID → the new certificate of its identity (plan 58; wgbridge.go)
+	serviceCerts     sync.Map                // service identity ID → its new certificate (plan 61; services.go)
+	serviceKeysSent  sync.Map                // service identity ID → the key that this run recorded (plan 61; services.go)
 	bridgeSent       sync.Map                // peer ID → the last reported handshake in ms (plan 58 §6; wgbridge.go)
 	unsafeTry        time.Time               // the last renewal for the unsafe networks of a gateway (plans/24)
 	dnsCh            chan struct{}           // a new dns.json
@@ -251,6 +256,13 @@ func New(opt Options) *Agent {
 		default:
 			opt.Keys = FileKeys{Dir: filepath.Join(opt.Dir, "keys")}
 		}
+	}
+	if opt.ServicesKey == nil {
+		sk, err := servicesKey(os.Getenv("CREDENTIALS_DIRECTORY"))
+		if err != nil {
+			keysErr = errors.Join(keysErr, err)
+		}
+		opt.ServicesKey = sk
 	}
 	if opt.Nebula == nil {
 		opt.Nebula = ctlNebula{socket: opt.NebulaSocket}
@@ -539,6 +551,9 @@ func (a *Agent) writeGeneration(b *apiv1.ConfigBundle, c certs) (int, error) {
 		files["operational.crt"] = c.operational
 	}
 	for name, content := range a.bridgeFiles(b) { // the WireGuard bridges of this host (plan 58 §9)
+		files[name] = content
+	}
+	for name, content := range a.serviceFiles(b) { // the services of this host (plan 61 §5)
 		files[name] = content
 	}
 	n, err := a.gens.Write(files)

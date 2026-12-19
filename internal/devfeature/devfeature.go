@@ -61,7 +61,7 @@ func Host() []string { return hostCapabilities(serverBridgeUnit) }
 // Report returns the features of this binary for a report of the agent: Features and the capabilities of the host,
 // sorted.
 func Report() []string {
-	out := slices.Concat(Features, hostCapabilities(agentBridgeUnit), []string{DNSWildcard})
+	out := slices.Concat(Features, hostCapabilities(agentBridgeUnit), serviceCapabilities(), []string{DNSWildcard})
 	slices.Sort(out)
 	return out
 }

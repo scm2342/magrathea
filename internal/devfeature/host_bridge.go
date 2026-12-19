@@ -22,6 +22,28 @@ func hostCapabilities(unit string) []string {
 	return nil
 }
 
+// servicesUnit runs the proxies of the services of a device (plan 61 §8).
+const servicesUnit = "magrathea-services.service"
+
+// serviceCapabilities: a Linux device runs the proxies of its services only with the unit magrathea-services (plan 61
+// §8): the Nebula of each proxy runs in user space, without nft.
+func serviceCapabilities() []string {
+	if unitExists(servicesUnit) {
+		return []string{ServiceProxy}
+	}
+	return nil
+}
+
+// unitExists reports whether a directory of the systemd units has the unit.
+func unitExists(unit string) bool {
+	for _, d := range unitDirs {
+		if _, err := os.Stat(filepath.Join(d, unit)); err == nil {
+			return true
+		}
+	}
+	return false
+}
+
 func bridgeHost(unit string) bool {
 	p, err := syscmd.Path("nft")
 	if err != nil {
@@ -30,10 +52,5 @@ func bridgeHost(unit string) bool {
 	if fi, err := os.Stat(p); err != nil || !fi.Mode().IsRegular() {
 		return false
 	}
-	for _, d := range unitDirs {
-		if _, err := os.Stat(filepath.Join(d, unit)); err == nil {
-			return true
-		}
-	}
-	return false
+	return unitExists(unit)
 }
