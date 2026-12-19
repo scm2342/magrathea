@@ -21,7 +21,9 @@ import (
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/admin"
+	"github.com/scm2342/magrathea/internal/cacert"
 	"github.com/scm2342/magrathea/internal/consent"
 	"github.com/scm2342/magrathea/internal/ids"
 )
@@ -1768,6 +1770,40 @@ type Document struct {
 	OwnText      string       `json:"own_text,omitempty"`
 	DisplayUntil string       `json:"display_until,omitempty"`
 	DebugGrant   *GrantLimits `json:"debug_grant,omitempty"`
+	// Release 0.51 (plan 60 §5): the attachments, read-only: the parsed fields of a CA certificate as the node gave it.
+	Attachments []Attachment `json:"attachments,omitempty"`
+}
+
+// Attachment is an attachment of a document version (plan 60): its type, its label and, for a CA certificate, the
+// fields and the SHA-256 fingerprint.
+type Attachment struct {
+	Type        string   `json:"type"`
+	Label       string   `json:"label"`
+	Subject     string   `json:"subject,omitempty"`
+	Fingerprint string   `json:"sha256,omitempty"`
+	ValidFrom   string   `json:"valid_from,omitempty"`
+	ValidUntil  string   `json:"valid_until,omitempty"`
+	WebSites    []string `json:"permitted_names,omitempty"`
+	Addresses   []string `json:"permitted_addresses,omitempty"`
+	Root        bool     `json:"root,omitempty"`
+	Error       string   `json:"error,omitempty"`
+}
+
+// attachment is the view of an attachment.
+func attachment(a *signv1.Attachment) Attachment {
+	out := Attachment{Type: a.GetType(), Label: a.GetLabel()}
+	c, err := cacert.Parse(a.GetContent())
+	if a.GetType() != consent.AttachmentCACertificate || err != nil {
+		out.Error = fmt.Sprintf("not a CA certificate that this release reads: %v", err)
+		return out
+	}
+	out.Subject, out.Fingerprint, out.Root = c.Subject, c.FingerprintHex(), c.SelfSigned
+	out.ValidFrom, out.ValidUntil = timeText(c.NotBefore.UnixMilli()), timeText(c.NotAfter.UnixMilli())
+	out.WebSites = c.PermittedDNS
+	for _, p := range c.PermittedIPs {
+		out.Addresses = append(out.Addresses, p.String())
+	}
+	return out
 }
 
 // GrantLimits are the limits of a debug grant.
@@ -1788,6 +1824,9 @@ func document(d *apiv1.Document) Document {
 	if l := d.GetDebugGrant(); l != nil {
 		out.DebugGrant = &GrantLimits{MaxSession: limitText(l.GetMaxSessionMs()), Scopes: l.GetScopes(), MCP: l.GetMcp(),
 			Pause: limitText(l.GetPauseMs())}
+	}
+	for _, a := range d.GetAttachments() {
+		out.Attachments = append(out.Attachments, attachment(a))
 	}
 	return out
 }

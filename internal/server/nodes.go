@@ -486,6 +486,18 @@ func (s *Server) credentialPriv() *[32]byte { _, p := s.credentialKey(); return 
 // GetCredentialKey gives it to the agents.
 func (s *Server) SetCredentialStatement(get func() *signv1.Signed) { s.credStatement.Store(&get) }
 
+// SetAttachmentStatement sets the source of the newest statement of the voters about the document versions with
+// attachments (plan 60 §3.4): GetAttachmentStatement gives it to the agents.
+func (s *Server) SetAttachmentStatement(get func() (*signv1.Signed, [][]byte)) {
+	s.attStatement.Store(&get)
+}
+
+// StateAttachmentHashes returns the hashes of the current document versions with attachments of the replicated
+// state, for a statement of the voters.
+func (s *Server) StateAttachmentHashes(ctx context.Context) ([][]byte, error) {
+	return fsm.AttachmentHashes(ctx, s.cfg.State)
+}
+
 // StateCredentialKey returns the credential key of the replicated state for a statement of the voters (ADR-0078):
 // nil when the state has no key or a new key is due.
 func (s *Server) StateCredentialKey(ctx context.Context) []byte {

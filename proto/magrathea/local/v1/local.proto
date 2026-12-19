@@ -5,6 +5,7 @@ syntax = "proto3";
 
 package magrathea.local.v1;
 
+import "magrathea/api/v1/enroll.proto";
 import "magrathea/sign/v1/sign.proto";
 
 option go_package = "github.com/scm2342/magrathea/gen/magrathea/local/v1;localv1";
@@ -67,6 +68,11 @@ service LocalAgentService {
   // with the device key and sends it to a server node; the state machine checks it against the offer.
   rpc PublishService(PublishServiceRequest) returns (PublishServiceResponse);
   rpc RemoveService(RemoveServiceRequest) returns (RemoveServiceResponse);
+  // Release 0.51 (plan 60 §3.4, §5): check an attachment of a document version that the frontend got from a node. The
+  // agent checks the hash of the version, the statement of the voters and the content again (the zone and the overlay
+  // of its verified configuration), and gives the parsed fields, the fixed text and the file. A frontend shows or
+  // saves an attachment only after this check.
+  rpc CheckAttachment(CheckAttachmentRequest) returns (CheckAttachmentResponse);
 }
 
 message ListServicesRequest {}
@@ -121,6 +127,29 @@ message RemoveServiceRequest {
 }
 
 message RemoveServiceResponse {}
+
+message CheckAttachmentRequest {
+  magrathea.api.v1.Document document = 1; // as the node gave it (with the hash and the attachments)
+  uint32 index = 2; // the attachment, from 0
+}
+
+message CheckAttachmentResponse {
+  string type = 1; // ca-certificate
+  string label = 2;
+  string subject = 3;
+  string fingerprint = 4; // SHA-256, hex pairs separated by colons
+  int64 not_before_ms = 5;
+  int64 not_after_ms = 6;
+  repeated string permitted_names = 7;
+  repeated string permitted_addresses = 8; // empty: all addresses excluded
+  bool self_signed = 9; // a root
+  string key_type = 10;
+  string notice = 11; // the fixed text of Magrathea (plan 60 §5)
+  bytes pem = 12; // the certificate (PEM) for the file
+  string file_name = 13; // <network name>-ca-<first 8 characters of the fingerprint>.crt
+  bool save_permitted = 14; // the platform enforces the limits (plan 60 §5.1)
+  string save_refusal = 15; // the text when save_permitted is false
+}
 
 message GetCredentialKeyRequest {}
 

@@ -598,6 +598,21 @@ func (c *Cert) FileName(network string) string {
 	return n + "-ca-" + hex.EncodeToString(c.Fingerprint[:4]) + ".crt"
 }
 
+// NoSaveText is the text of a frontend on a platform that does not enforce the limits (plan 60 §5.1).
+const NoSaveText = "On this platform, a certificate of this kind is not limited to the web sites of the network. " +
+	"Magrathea does not offer it here."
+
+// SavePermitted reports whether a frontend on the platform goos offers "save" (plan 60 §5.1, the spike ca-trust):
+// only where the trust store of the platform enforces the limits. Android does not apply the name constraints of a
+// root of the user; OpenBSD and FreeBSD are not tested.
+func SavePermitted(goos string) bool {
+	switch goos {
+	case "linux", "windows", "darwin":
+		return true
+	}
+	return false
+}
+
 // Notice is the fixed text of Magrathea under an attachment (plan 60 §5).
 func (c *Cert) Notice() string {
 	return "A device that trusts this certificate accepts the web sites of " + strings.Join(c.PermittedDNS, ", ") +

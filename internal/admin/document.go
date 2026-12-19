@@ -1,14 +1,36 @@
 package admin
 
 import (
+	"fmt"
 	"slices"
 	"strings"
 
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"github.com/scm2342/magrathea/internal/cacert"
 	"github.com/scm2342/magrathea/internal/consent"
 )
+
+// ReadAttachment makes an attachment from the file of an admin (plan 60 §4): the type ca-certificate takes a PEM
+// file with one certificate and sends its DER bytes. The label is the given one, else "CA certificate". The reader
+// runs here only for a clear message; the state machine checks the content with the limits of the network.
+func ReadAttachment(typ string, file []byte, label string) (*signv1.Attachment, error) {
+	if typ != consent.AttachmentCACertificate {
+		return nil, fmt.Errorf("the attachment type %q (%s)", typ, consent.AttachmentCACertificate)
+	}
+	der, err := cacert.FromPEM(file)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := cacert.Parse(der); err != nil {
+		return nil, err
+	}
+	if label == "" {
+		label = "CA certificate"
+	}
+	return &signv1.Attachment{Type: typ, Label: label, Content: der}, nil
+}
 
 // DocumentNeedsText reports whether a new document of the type needs a text from the admin: not the debug grant and
 // not the types whose text Magrathea writes (S-236, SR-2026-12-09b: also the access review).
@@ -40,6 +62,9 @@ func MergeDocument(op *raftv1.PutDocument, cur *apiv1.Document, set map[string]b
 	}
 	if !set["display-for"] {
 		op.DisplayUntilMs = cur.GetDisplayUntilMs()
+	}
+	if !set["attach"] && !set["no-attachments"] { // plan 60: the next version keeps the attachments
+		op.Attachments = cur.GetAttachments()
 	}
 	if !set["text-file"] && cur.GetDebugGrant() == nil && cur.GetGenerator() > 0 { // a generated document: the own text
 		op.Text = cur.GetOwnText()

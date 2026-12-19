@@ -120,6 +120,8 @@ type Server struct {
 	freshness atomic.Pointer[func() *signv1.Signed]
 	// credStatement is the source of the newest statement of the credential key (SetCredentialStatement, ADR-0078).
 	credStatement atomic.Pointer[func() *signv1.Signed]
+	// attStatement is the source of the newest statement of the attachments (SetAttachmentStatement, plan 60 §3.4).
+	attStatement atomic.Pointer[func() (*signv1.Signed, [][]byte)]
 	// backup: the source of the backups (SetBackup, ADR-0046; nil: none).
 	backup atomic.Pointer[func(ctx context.Context) (*backupv1.Backup, error)]
 	// cas: the CAs of this node (SetCAs; nil: only cfg.CA).

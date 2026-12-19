@@ -114,6 +114,9 @@ const (
 	// LocalAgentServiceRemoveServiceProcedure is the fully-qualified name of the LocalAgentService's
 	// RemoveService RPC.
 	LocalAgentServiceRemoveServiceProcedure = "/magrathea.local.v1.LocalAgentService/RemoveService"
+	// LocalAgentServiceCheckAttachmentProcedure is the fully-qualified name of the LocalAgentService's
+	// CheckAttachment RPC.
+	LocalAgentServiceCheckAttachmentProcedure = "/magrathea.local.v1.LocalAgentService/CheckAttachment"
 )
 
 // LocalAgentServiceClient is a client for the magrathea.local.v1.LocalAgentService service.
@@ -175,6 +178,11 @@ type LocalAgentServiceClient interface {
 	// with the device key and sends it to a server node; the state machine checks it against the offer.
 	PublishService(context.Context, *connect.Request[v1.PublishServiceRequest]) (*connect.Response[v1.PublishServiceResponse], error)
 	RemoveService(context.Context, *connect.Request[v1.RemoveServiceRequest]) (*connect.Response[v1.RemoveServiceResponse], error)
+	// Release 0.51 (plan 60 §3.4, §5): check an attachment of a document version that the frontend got from a node. The
+	// agent checks the hash of the version, the statement of the voters and the content again (the zone and the overlay
+	// of its verified configuration), and gives the parsed fields, the fixed text and the file. A frontend shows or
+	// saves an attachment only after this check.
+	CheckAttachment(context.Context, *connect.Request[v1.CheckAttachmentRequest]) (*connect.Response[v1.CheckAttachmentResponse], error)
 }
 
 // NewLocalAgentServiceClient constructs a client for the magrathea.local.v1.LocalAgentService
@@ -344,6 +352,12 @@ func NewLocalAgentServiceClient(httpClient connect.HTTPClient, baseURL string, o
 			connect.WithSchema(localAgentServiceMethods.ByName("RemoveService")),
 			connect.WithClientOptions(opts...),
 		),
+		checkAttachment: connect.NewClient[v1.CheckAttachmentRequest, v1.CheckAttachmentResponse](
+			httpClient,
+			baseURL+LocalAgentServiceCheckAttachmentProcedure,
+			connect.WithSchema(localAgentServiceMethods.ByName("CheckAttachment")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -375,6 +389,7 @@ type localAgentServiceClient struct {
 	setServiceBackend *connect.Client[v1.SetServiceBackendRequest, v1.SetServiceBackendResponse]
 	publishService    *connect.Client[v1.PublishServiceRequest, v1.PublishServiceResponse]
 	removeService     *connect.Client[v1.RemoveServiceRequest, v1.RemoveServiceResponse]
+	checkAttachment   *connect.Client[v1.CheckAttachmentRequest, v1.CheckAttachmentResponse]
 }
 
 // GetIdentity calls magrathea.local.v1.LocalAgentService.GetIdentity.
@@ -507,6 +522,11 @@ func (c *localAgentServiceClient) RemoveService(ctx context.Context, req *connec
 	return c.removeService.CallUnary(ctx, req)
 }
 
+// CheckAttachment calls magrathea.local.v1.LocalAgentService.CheckAttachment.
+func (c *localAgentServiceClient) CheckAttachment(ctx context.Context, req *connect.Request[v1.CheckAttachmentRequest]) (*connect.Response[v1.CheckAttachmentResponse], error) {
+	return c.checkAttachment.CallUnary(ctx, req)
+}
+
 // LocalAgentServiceHandler is an implementation of the magrathea.local.v1.LocalAgentService
 // service.
 type LocalAgentServiceHandler interface {
@@ -567,6 +587,11 @@ type LocalAgentServiceHandler interface {
 	// with the device key and sends it to a server node; the state machine checks it against the offer.
 	PublishService(context.Context, *connect.Request[v1.PublishServiceRequest]) (*connect.Response[v1.PublishServiceResponse], error)
 	RemoveService(context.Context, *connect.Request[v1.RemoveServiceRequest]) (*connect.Response[v1.RemoveServiceResponse], error)
+	// Release 0.51 (plan 60 §3.4, §5): check an attachment of a document version that the frontend got from a node. The
+	// agent checks the hash of the version, the statement of the voters and the content again (the zone and the overlay
+	// of its verified configuration), and gives the parsed fields, the fixed text and the file. A frontend shows or
+	// saves an attachment only after this check.
+	CheckAttachment(context.Context, *connect.Request[v1.CheckAttachmentRequest]) (*connect.Response[v1.CheckAttachmentResponse], error)
 }
 
 // NewLocalAgentServiceHandler builds an HTTP handler from the service implementation. It returns
@@ -732,6 +757,12 @@ func NewLocalAgentServiceHandler(svc LocalAgentServiceHandler, opts ...connect.H
 		connect.WithSchema(localAgentServiceMethods.ByName("RemoveService")),
 		connect.WithHandlerOptions(opts...),
 	)
+	localAgentServiceCheckAttachmentHandler := connect.NewUnaryHandler(
+		LocalAgentServiceCheckAttachmentProcedure,
+		svc.CheckAttachment,
+		connect.WithSchema(localAgentServiceMethods.ByName("CheckAttachment")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/magrathea.local.v1.LocalAgentService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case LocalAgentServiceGetIdentityProcedure:
@@ -786,6 +817,8 @@ func NewLocalAgentServiceHandler(svc LocalAgentServiceHandler, opts ...connect.H
 			localAgentServicePublishServiceHandler.ServeHTTP(w, r)
 		case LocalAgentServiceRemoveServiceProcedure:
 			localAgentServiceRemoveServiceHandler.ServeHTTP(w, r)
+		case LocalAgentServiceCheckAttachmentProcedure:
+			localAgentServiceCheckAttachmentHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -897,4 +930,8 @@ func (UnimplementedLocalAgentServiceHandler) PublishService(context.Context, *co
 
 func (UnimplementedLocalAgentServiceHandler) RemoveService(context.Context, *connect.Request[v1.RemoveServiceRequest]) (*connect.Response[v1.RemoveServiceResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.local.v1.LocalAgentService.RemoveService is not implemented"))
+}
+
+func (UnimplementedLocalAgentServiceHandler) CheckAttachment(context.Context, *connect.Request[v1.CheckAttachmentRequest]) (*connect.Response[v1.CheckAttachmentResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.local.v1.LocalAgentService.CheckAttachment is not implemented"))
 }

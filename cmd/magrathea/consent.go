@@ -40,6 +40,10 @@ that you do not accept restricts your devices after its deadline: they reach onl
   accept <document> [-hash <h>] accept the current version: the text first, then the question (-hash: the full hash
                                 of the version that you read, without a question)
   withdraw <document>           withdraw your acceptance (a required document restricts your devices at the next step)
+  save <document> [-n <number>] [-o <file>]
+                                save an attachment (a CA certificate) after the check of the agent; -n: the attachment
+                                (default 1); -o: the file (default <network>-ca-<fingerprint>.crt); it does not replace
+                                a file
 The grants of this device (accepted by the device; your own password, polkit): <document> is carrier (this device
 carries the traffic of others as a gateway or an exit node) or locked-settings (the settings that the admin locks on
 this device), or the ID of such a document. The text names the roles or the locks of this device.
@@ -57,6 +61,8 @@ func consentMain(fs *flag.FlagSet, x cmdIO) func() int {
 	socket := fs.String("socket", "", socketHelpClient)
 	hash := fs.String("hash", "", "accept: the full hash of the version (hex), without a question")
 	noPager := fs.Bool("no-pager", false, "show: print the text, no pager")
+	number := fs.Int("n", 1, "save: the number of the attachment")
+	out := fs.String("o", "", "save: the file (default: the name that the agent gives)")
 	return func() int {
 		fail := func(err error) int {
 			fmt.Fprintf(x.stderr, "magrathea consent: %v\n", err)
@@ -129,6 +135,46 @@ func consentMain(fs *flag.FlagSet, x cmdIO) func() int {
 			if err := showDocument(x, d, *noPager); err != nil {
 				return fail(err)
 			}
+			for i := range d.GetAttachments() {
+				a, err := c.CheckAttachment(ctx, d, i)
+				if err != nil {
+					fmt.Fprintf(x.stdout, "\nAttachment %d: not shown: %v\n", i+1, err)
+					continue
+				}
+				fmt.Fprintf(x.stdout, "\n%s\n", strings.Join(admin.AttachmentLines(i+1, a), "\n"))
+			}
+			return 0
+		case "save": // plan 60 §5
+			d, err := c.Document(ctx, args[1], nil)
+			if err != nil {
+				return fail(err)
+			}
+			if *number < 1 || *number > len(d.GetAttachments()) {
+				return fail(fmt.Errorf("the document has %d attachments", len(d.GetAttachments())))
+			}
+			a, err := c.CheckAttachment(ctx, d, *number-1)
+			if err != nil {
+				return fail(err)
+			}
+			if !a.GetSavePermitted() {
+				return fail(errors.New(a.GetSaveRefusal()))
+			}
+			path := *out
+			if path == "" {
+				path = a.GetFileName()
+			}
+			f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+			if err != nil {
+				return fail(err)
+			}
+			if _, err := f.Write(a.GetPem()); err != nil {
+				f.Close()
+				return fail(err)
+			}
+			if err := f.Close(); err != nil {
+				return fail(err)
+			}
+			fmt.Fprintf(x.stdout, "Saved %s (SHA-256 %s).\n%s\n", path, a.GetFingerprint(), a.GetNotice())
 			return 0
 		case "accept", "withdraw":
 			d, err := c.Document(ctx, args[1], nil)
@@ -281,6 +327,11 @@ func adminDocumentPut(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x
 		mcp := fs.Bool("mcp", false, "debug-grant: the queries of MCP sessions too")
 		pause := durationFlag(fs, "pause", 0, "debug-grant: no session of an admin after the end by the user (0: 24h)")
 		displayFor := durationFlag(fs, "display-for", 0, "announcement: show it for this time from now (0: no end of display)")
+		var attach, attachLabel listFlag
+		fs.Var(&attach, "attach", "announcement: an attachment `type=file`, ca-certificate=<file.pem> (one PEM certificate); "+
+			"repeatable, at most 4")
+		fs.Var(&attachLabel, "attach-label", "the `label` of the -attach at the same position (default: CA certificate)")
+		noAttach := fs.Bool("no-attachments", false, "the next version has no attachments")
 		return func() error {
 			set := map[string]bool{}
 			fs.Visit(func(f *flag.Flag) { set[f.Name] = true })
@@ -320,6 +371,28 @@ func adminDocumentPut(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x
 				Required: *required, GraceMs: grace.Milliseconds(), AcceptValidMs: valid.Milliseconds()}
 			if *displayFor > 0 {
 				op.DisplayUntilMs = time.Now().Add(*displayFor).UnixMilli()
+			}
+			for i, a := range attach {
+				typ, path, ok := strings.Cut(a, "=")
+				if !ok {
+					return fmt.Errorf("-attach %q: type=file", a)
+				}
+				content, err := os.ReadFile(path)
+				if err != nil {
+					return err
+				}
+				label := ""
+				if i < len(attachLabel) {
+					label = attachLabel[i]
+				}
+				att, err := admin.ReadAttachment(typ, content, label)
+				if err != nil {
+					return fmt.Errorf("-attach %s: %w", path, err)
+				}
+				op.Attachments = append(op.Attachments, att)
+			}
+			if *noAttach && len(attach) > 0 {
+				return errors.New("-no-attachments and -attach")
 			}
 			if grant {
 				op.DebugGrant = &signv1.DebugGrant{MaxSessionMs: maxSession.Milliseconds(), Scopes: splitList(*scope),

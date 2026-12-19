@@ -45,6 +45,7 @@ import (
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/attest"
+	"github.com/scm2342/magrathea/internal/attstmt"
 	"github.com/scm2342/magrathea/internal/auditexport"
 	"github.com/scm2342/magrathea/internal/cluster"
 	"github.com/scm2342/magrathea/internal/credential"
@@ -818,6 +819,14 @@ func runOnce(ctx context.Context, dir string, o RunOptions) error {
 		mux.ServeCredentialKey(bctx, func(body []byte) []byte { return credStmt.AnswerRaw(bctx, body) })
 	})
 	wg.Go(func() { credStmt.Run(bctx) })
+	// The statements of the attachments (plan 60 §3.4): the voters sign the set of the versions of their state.
+	attStmt := &attstmt.Keeper{Signer: rt.keys.Node(), Fingerprint: rt.fingerprint, NodeID: cfg.NodeID,
+		Manifest: fresh.Manifest, Hashes: rt.srv.StateAttachmentHashes, Ask: dialer.Attachments, Now: time.Now, Log: log}
+	rt.srv.SetAttachmentStatement(attStmt.Get)
+	wg.Go(func() {
+		mux.ServeAttachments(bctx, func(body []byte) []byte { return attStmt.AnswerRaw(bctx, body) })
+	})
+	wg.Go(func() { attStmt.Run(bctx) })
 	// A follower forwards writes to the leader; the leader answers them (the FSM checks the signatures on each node).
 	wg.Go(func() {
 		mux.ServeForward(bctx, func(ctx context.Context, entry []byte) cluster.Result {

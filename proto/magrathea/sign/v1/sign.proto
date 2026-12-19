@@ -200,6 +200,19 @@ message CredentialKeyStatement {
   int64 time_ms = 5;
 }
 
+// AttachmentStatement (release 0.51, plan 60 §3.4): "the current document versions with attachments of network N at
+// manifest version V have the hashes of the set S, at hour T". set_hash is the SHA-256 of the sorted version hashes.
+// Each voter signs the same body (purpose "attachments") only for the set of its own state; a statement is valid
+// with the signatures of more than half of the voters of version V. The agent gives an attachment to a frontend only
+// when the hash of its version is in the set of a valid statement: one node can not give another file.
+message AttachmentStatement {
+  uint32 version = 1;
+  bytes network_fingerprint = 2;
+  uint64 manifest_version = 3;
+  bytes set_hash = 4;
+  int64 time_ms = 5;
+}
+
 // The detached signing with the offline root (ADR-0044, F10): a command writes a RootRequest (text "MGR1:" and
 // base64url), `magrathea root sign` on the machine with the root writes a RootSignature ("MGS1:"), and the command
 // reads it. The root key never goes to a server node.

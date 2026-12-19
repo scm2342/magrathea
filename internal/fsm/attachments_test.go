@@ -112,6 +112,9 @@ func TestDocumentAttachments(t *testing.T) {
 	if string(consent.DocumentHash(n.f.payload.GetNetworkId(), d)) != string(d.GetHash()) {
 		t.Error("the hash of the version does not cover the attachments as the agent computes it")
 	}
+	if hs, err := AttachmentHashes(ctx, n.db); err != nil || len(hs) != 1 || string(hs[0]) != string(d.GetHash()) {
+		t.Errorf("the set of the statement: %x %v", hs, err)
+	}
 	// The same attachments: no new version; other attachments or none: a new version.
 	mustApply(t, n.apply(n.changeSet(n.owner, ops(put(att(ca))), nil)))
 	if v := n.docVersion(id); v != 1 {
@@ -140,6 +143,9 @@ func TestDocumentAttachments(t *testing.T) {
 	}
 	if d, err := DocumentByHash(ctx, n.db, id, nil); err != nil || len(d.GetAttachments()) != 0 {
 		t.Errorf("version 2 has attachments: %v %v", d, err)
+	}
+	if hs, err := AttachmentHashes(ctx, n.db); err != nil || len(hs) != 0 {
+		t.Errorf("the set after the removal: %x %v", hs, err)
 	}
 }
 

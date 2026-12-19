@@ -65,6 +65,8 @@ var callActions = map[string]string{
 	"/magrathea.local.v1.LocalAgentService/CancelOnboard":     actionJoin,
 	// The checked credential key (ADR-0078): public, as the identity.
 	"/magrathea.local.v1.LocalAgentService/GetCredentialKey": actionUse,
+	// Plan 60 §3.4: the check of an attachment; public, as the identity (the frontend gives the document).
+	"/magrathea.local.v1.LocalAgentService/CheckAttachment": actionUse,
 	// Plan 61 §8: the services of the host; the handler asks service-other.
 	"/magrathea.local.v1.LocalAgentService/ListServices":      actionUse,
 	"/magrathea.local.v1.LocalAgentService/SetServiceBackend": actionService,

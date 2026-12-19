@@ -169,6 +169,16 @@ func (a *authService) GetCredentialKey(context.Context, *connect.Request[apiv1.G
 	return connect.NewResponse(resp), nil
 }
 
+// GetAttachmentStatement gives the newest statement of the voters about the document versions with attachments and
+// its set (plan 60 §3.4): the agent checks it before it gives an attachment to a frontend.
+func (a *authService) GetAttachmentStatement(context.Context, *connect.Request[apiv1.GetAttachmentStatementRequest]) (*connect.Response[apiv1.GetAttachmentStatementResponse], error) {
+	resp := &apiv1.GetAttachmentStatementResponse{}
+	if get := a.s.attStatement.Load(); get != nil {
+		resp.Statement, resp.VersionHashes = (*get)()
+	}
+	return connect.NewResponse(resp), nil
+}
+
 // secrets returns the decrypted credentials of a user, by type, with their IDs and use counters.
 type userSecret struct {
 	id       string

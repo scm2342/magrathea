@@ -73,6 +73,9 @@ const (
 	// PurposeServiceRequest: a host publishes, changes or removes a service of its own (plan 61 §4.3). The agent signs
 	// it only for its own code.
 	PurposeServiceRequest Purpose = "service-request"
+	// PurposeAttachments: "the document versions with attachments of network N at manifest version V are the set S,
+	// at hour T" of the voters (plan 60 §3.4).
+	PurposeAttachments Purpose = "attachments"
 )
 
 // Limits against resource exhaustion by large or malformed objects.

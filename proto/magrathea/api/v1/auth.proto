@@ -10,6 +10,8 @@ option go_package = "github.com/scm2342/magrathea/gen/magrathea/api/v1;apiv1";
 service AuthService {
   // The public credential key (X25519): the client encrypts its credential records to it (plans/16).
   rpc GetCredentialKey(GetCredentialKeyRequest) returns (GetCredentialKeyResponse);
+  // Release 0.51 (plan 60 §3.4): the newest statement of the voters about the document versions with attachments.
+  rpc GetAttachmentStatement(GetAttachmentStatementRequest) returns (GetAttachmentStatementResponse);
   // Login with password and TOTP (or a recovery code). The session is bound to the device and the OS user.
   rpc Login(LoginRequest) returns (LoginResponse);
   rpc StepUp(StepUpRequest) returns (StepUpResponse);
@@ -97,6 +99,14 @@ message GetCredentialKeyResponse {
   // Release 0.38 (ADR-0078, S-157): the newest statement of the voters (CredentialKeyStatement); the agent checks it,
   // and a frontend encrypts only to its key. Empty: the node has no valid statement yet (or an older release).
   magrathea.sign.v1.Signed statement = 2;
+}
+
+message GetAttachmentStatementRequest {}
+
+message GetAttachmentStatementResponse {
+  // AttachmentStatement; empty: the node has no valid statement (no attachments, or not yet).
+  magrathea.sign.v1.Signed statement = 1;
+  repeated bytes version_hashes = 2; // the set of the statement, sorted; the agent compares its hash with set_hash
 }
 
 message LoginRequest {

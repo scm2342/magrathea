@@ -38,6 +38,9 @@ const (
 	// AuthServiceGetCredentialKeyProcedure is the fully-qualified name of the AuthService's
 	// GetCredentialKey RPC.
 	AuthServiceGetCredentialKeyProcedure = "/magrathea.api.v1.AuthService/GetCredentialKey"
+	// AuthServiceGetAttachmentStatementProcedure is the fully-qualified name of the AuthService's
+	// GetAttachmentStatement RPC.
+	AuthServiceGetAttachmentStatementProcedure = "/magrathea.api.v1.AuthService/GetAttachmentStatement"
 	// AuthServiceLoginProcedure is the fully-qualified name of the AuthService's Login RPC.
 	AuthServiceLoginProcedure = "/magrathea.api.v1.AuthService/Login"
 	// AuthServiceStepUpProcedure is the fully-qualified name of the AuthService's StepUp RPC.
@@ -67,6 +70,8 @@ const (
 type AuthServiceClient interface {
 	// The public credential key (X25519): the client encrypts its credential records to it (plans/16).
 	GetCredentialKey(context.Context, *connect.Request[v1.GetCredentialKeyRequest]) (*connect.Response[v1.GetCredentialKeyResponse], error)
+	// Release 0.51 (plan 60 §3.4): the newest statement of the voters about the document versions with attachments.
+	GetAttachmentStatement(context.Context, *connect.Request[v1.GetAttachmentStatementRequest]) (*connect.Response[v1.GetAttachmentStatementResponse], error)
 	// Login with password and TOTP (or a recovery code). The session is bound to the device and the OS user.
 	Login(context.Context, *connect.Request[v1.LoginRequest]) (*connect.Response[v1.LoginResponse], error)
 	StepUp(context.Context, *connect.Request[v1.StepUpRequest]) (*connect.Response[v1.StepUpResponse], error)
@@ -102,6 +107,12 @@ func NewAuthServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			httpClient,
 			baseURL+AuthServiceGetCredentialKeyProcedure,
 			connect.WithSchema(authServiceMethods.ByName("GetCredentialKey")),
+			connect.WithClientOptions(opts...),
+		),
+		getAttachmentStatement: connect.NewClient[v1.GetAttachmentStatementRequest, v1.GetAttachmentStatementResponse](
+			httpClient,
+			baseURL+AuthServiceGetAttachmentStatementProcedure,
+			connect.WithSchema(authServiceMethods.ByName("GetAttachmentStatement")),
 			connect.WithClientOptions(opts...),
 		),
 		login: connect.NewClient[v1.LoginRequest, v1.LoginResponse](
@@ -163,21 +174,27 @@ func NewAuthServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 
 // authServiceClient implements AuthServiceClient.
 type authServiceClient struct {
-	getCredentialKey   *connect.Client[v1.GetCredentialKeyRequest, v1.GetCredentialKeyResponse]
-	login              *connect.Client[v1.LoginRequest, v1.LoginResponse]
-	stepUp             *connect.Client[v1.StepUpRequest, v1.StepUpResponse]
-	logout             *connect.Client[v1.LogoutRequest, v1.LogoutResponse]
-	setOwnCredential   *connect.Client[v1.SetOwnCredentialRequest, v1.SetOwnCredentialResponse]
-	whoAmI             *connect.Client[v1.WhoAmIRequest, v1.WhoAmIResponse]
-	beginWebAuthn      *connect.Client[v1.BeginWebAuthnRequest, v1.BeginWebAuthnResponse]
-	listOwnCredentials *connect.Client[v1.ListOwnCredentialsRequest, v1.ListOwnCredentialsResponse]
-	beginOidcLogin     *connect.Client[v1.BeginOidcLoginRequest, v1.BeginOidcLoginResponse]
-	completeOidcLogin  *connect.Client[v1.CompleteOidcLoginRequest, v1.CompleteOidcLoginResponse]
+	getCredentialKey       *connect.Client[v1.GetCredentialKeyRequest, v1.GetCredentialKeyResponse]
+	getAttachmentStatement *connect.Client[v1.GetAttachmentStatementRequest, v1.GetAttachmentStatementResponse]
+	login                  *connect.Client[v1.LoginRequest, v1.LoginResponse]
+	stepUp                 *connect.Client[v1.StepUpRequest, v1.StepUpResponse]
+	logout                 *connect.Client[v1.LogoutRequest, v1.LogoutResponse]
+	setOwnCredential       *connect.Client[v1.SetOwnCredentialRequest, v1.SetOwnCredentialResponse]
+	whoAmI                 *connect.Client[v1.WhoAmIRequest, v1.WhoAmIResponse]
+	beginWebAuthn          *connect.Client[v1.BeginWebAuthnRequest, v1.BeginWebAuthnResponse]
+	listOwnCredentials     *connect.Client[v1.ListOwnCredentialsRequest, v1.ListOwnCredentialsResponse]
+	beginOidcLogin         *connect.Client[v1.BeginOidcLoginRequest, v1.BeginOidcLoginResponse]
+	completeOidcLogin      *connect.Client[v1.CompleteOidcLoginRequest, v1.CompleteOidcLoginResponse]
 }
 
 // GetCredentialKey calls magrathea.api.v1.AuthService.GetCredentialKey.
 func (c *authServiceClient) GetCredentialKey(ctx context.Context, req *connect.Request[v1.GetCredentialKeyRequest]) (*connect.Response[v1.GetCredentialKeyResponse], error) {
 	return c.getCredentialKey.CallUnary(ctx, req)
+}
+
+// GetAttachmentStatement calls magrathea.api.v1.AuthService.GetAttachmentStatement.
+func (c *authServiceClient) GetAttachmentStatement(ctx context.Context, req *connect.Request[v1.GetAttachmentStatementRequest]) (*connect.Response[v1.GetAttachmentStatementResponse], error) {
+	return c.getAttachmentStatement.CallUnary(ctx, req)
 }
 
 // Login calls magrathea.api.v1.AuthService.Login.
@@ -229,6 +246,8 @@ func (c *authServiceClient) CompleteOidcLogin(ctx context.Context, req *connect.
 type AuthServiceHandler interface {
 	// The public credential key (X25519): the client encrypts its credential records to it (plans/16).
 	GetCredentialKey(context.Context, *connect.Request[v1.GetCredentialKeyRequest]) (*connect.Response[v1.GetCredentialKeyResponse], error)
+	// Release 0.51 (plan 60 §3.4): the newest statement of the voters about the document versions with attachments.
+	GetAttachmentStatement(context.Context, *connect.Request[v1.GetAttachmentStatementRequest]) (*connect.Response[v1.GetAttachmentStatementResponse], error)
 	// Login with password and TOTP (or a recovery code). The session is bound to the device and the OS user.
 	Login(context.Context, *connect.Request[v1.LoginRequest]) (*connect.Response[v1.LoginResponse], error)
 	StepUp(context.Context, *connect.Request[v1.StepUpRequest]) (*connect.Response[v1.StepUpResponse], error)
@@ -260,6 +279,12 @@ func NewAuthServiceHandler(svc AuthServiceHandler, opts ...connect.HandlerOption
 		AuthServiceGetCredentialKeyProcedure,
 		svc.GetCredentialKey,
 		connect.WithSchema(authServiceMethods.ByName("GetCredentialKey")),
+		connect.WithHandlerOptions(opts...),
+	)
+	authServiceGetAttachmentStatementHandler := connect.NewUnaryHandler(
+		AuthServiceGetAttachmentStatementProcedure,
+		svc.GetAttachmentStatement,
+		connect.WithSchema(authServiceMethods.ByName("GetAttachmentStatement")),
 		connect.WithHandlerOptions(opts...),
 	)
 	authServiceLoginHandler := connect.NewUnaryHandler(
@@ -320,6 +345,8 @@ func NewAuthServiceHandler(svc AuthServiceHandler, opts ...connect.HandlerOption
 		switch r.URL.Path {
 		case AuthServiceGetCredentialKeyProcedure:
 			authServiceGetCredentialKeyHandler.ServeHTTP(w, r)
+		case AuthServiceGetAttachmentStatementProcedure:
+			authServiceGetAttachmentStatementHandler.ServeHTTP(w, r)
 		case AuthServiceLoginProcedure:
 			authServiceLoginHandler.ServeHTTP(w, r)
 		case AuthServiceStepUpProcedure:
@@ -349,6 +376,10 @@ type UnimplementedAuthServiceHandler struct{}
 
 func (UnimplementedAuthServiceHandler) GetCredentialKey(context.Context, *connect.Request[v1.GetCredentialKeyRequest]) (*connect.Response[v1.GetCredentialKeyResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.api.v1.AuthService.GetCredentialKey is not implemented"))
+}
+
+func (UnimplementedAuthServiceHandler) GetAttachmentStatement(context.Context, *connect.Request[v1.GetAttachmentStatementRequest]) (*connect.Response[v1.GetAttachmentStatementResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.api.v1.AuthService.GetAttachmentStatement is not implemented"))
 }
 
 func (UnimplementedAuthServiceHandler) Login(context.Context, *connect.Request[v1.LoginRequest]) (*connect.Response[v1.LoginResponse], error) {

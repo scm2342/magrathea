@@ -18,6 +18,8 @@ import (
 
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	"github.com/scm2342/magrathea/gen/magrathea/api/v1/apiv1connect"
+	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
+	"github.com/scm2342/magrathea/gen/magrathea/local/v1/localv1connect"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/consent"
 	"github.com/scm2342/magrathea/internal/sign"
@@ -57,6 +59,51 @@ func (c *Client) Document(ctx context.Context, id string, hash []byte) (*apiv1.D
 		return nil, errors.New("the server node gave a document that does not match its hash")
 	}
 	return d, nil
+}
+
+// ErrNoAgentCheck: a frontend without the agent socket can not check an attachment (plan 60 §3.4).
+var ErrNoAgentCheck = errors.New("an attachment needs the check of the agent of this device (the agent socket)")
+
+// CheckAttachment gives the attachment index of the document d to the agent of this device, which checks it against
+// the statement of the voters and its own limits (plan 60 §3.4). The frontends show or save only its answer.
+func (c *Client) CheckAttachment(ctx context.Context, d *apiv1.Document, index int) (*localv1.CheckAttachmentResponse, error) {
+	lc, ok := c.dev.(interface {
+		Local() localv1connect.LocalAgentServiceClient
+	})
+	if !ok {
+		return nil, ErrNoAgentCheck
+	}
+	r, err := lc.Local().CheckAttachment(ctx, connect.NewRequest(&localv1.CheckAttachmentRequest{Document: d,
+		Index: uint32(index)}))
+	if err != nil {
+		return nil, err
+	}
+	return r.Msg, nil
+}
+
+// AttachmentLines is the text of a checked attachment for the CLI and the TUI (plan 60 §5): the fields, the
+// fingerprint in full, and the fixed text of Magrathea.
+func AttachmentLines(n int, a *localv1.CheckAttachmentResponse) []string {
+	kind := "intermediate CA"
+	if a.GetSelfSigned() {
+		kind = "root CA"
+	}
+	addrs := strings.Join(a.GetPermittedAddresses(), ", ")
+	if addrs == "" {
+		addrs = "none"
+	}
+	out := []string{fmt.Sprintf("Attachment %d: %s (%s, %s)", n, a.GetLabel(), a.GetType(), kind),
+		"  Subject:     " + a.GetSubject(),
+		"  SHA-256:     " + a.GetFingerprint(),
+		"  Valid:       " + time.UnixMilli(a.GetNotBeforeMs()).UTC().Format(time.DateOnly) + " to " +
+			time.UnixMilli(a.GetNotAfterMs()).UTC().Format(time.DateOnly),
+		"  Web sites:   " + strings.Join(a.GetPermittedNames(), ", "),
+		"  Addresses:   " + addrs,
+		"  " + a.GetNotice()}
+	if !a.GetSavePermitted() {
+		out = append(out, "  "+a.GetSaveRefusal())
+	}
+	return out
 }
 
 // Consent records an acceptance (or, with withdraw, a withdrawal) of the version with the hash: signed by this

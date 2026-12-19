@@ -103,6 +103,27 @@ func AttachmentReview(label string, cert *cacert.Cert, zone string) []string {
 	return out
 }
 
+// AttachmentHashes returns the hashes of the current versions with attachments of the documents that are not retired
+// (plan 60 §3.4): the set of the statement of the voters.
+func AttachmentHashes(ctx context.Context, q querier) ([][]byte, error) {
+	rows, err := q.QueryContext(ctx, `SELECT v.hash FROM documents d JOIN document_versions v ON v.document_id = d.id AND
+		v.version = d.version WHERE d.retired_ms IS NULL AND EXISTS (SELECT 1 FROM document_attachments a
+		WHERE a.document_id = d.id AND a.version = d.version) ORDER BY v.hash`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out [][]byte
+	for rows.Next() {
+		var h []byte
+		if err := rows.Scan(&h); err != nil {
+			return nil, err
+		}
+		out = append(out, h)
+	}
+	return out, rows.Err()
+}
+
 // hasAttachments reports whether the current version of a document has attachments.
 func hasAttachments(ctx context.Context, q querier, documentID string) (bool, error) {
 	var n int
