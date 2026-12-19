@@ -221,10 +221,18 @@ in
                 "-out prod.csr -subj '/CN=prod.home.internal' && "
                 "printf 'basicConstraints=critical,CA:TRUE,pathlen:0\\nkeyUsage=critical,keyCertSign,cRLSign\\n"
                 "extendedKeyUsage=serverAuth\\n"
-                f"nameConstraints=critical,permitted;DNS:prod.{ZONE}\\nsubjectKeyIdentifier=hash\\n"
+                f"nameConstraints=critical,permitted;DNS:prod.{ZONE},excluded;IP:0.0.0.0/0.0.0.0,excluded;IP:::/::"
+                "\\nsubjectKeyIdentifier=hash\\n"
                 "authorityKeyIdentifier=keyid\\n' > prod.ext && "
                 "openssl x509 -req -in prod.csr -CA root.pem -CAkey root.key -days 30 -out prod.pem -extfile prod.ext")
             show("the intermediate", laptop.succeed("openssl x509 -in /tmp/prod.pem -noout -text | head -n 40"))
+            # S-440: the intermediate signs no certificate for an IP address (the root permits the overlay range).
+            laptop.succeed(
+                "cd /tmp && openssl req -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -keyout ipleaf.key "
+                "-out ipleaf.csr -subj '/CN=ip' && printf 'subjectAltName=IP:10.87.0.5\\n' > ipleaf.ext && "
+                "openssl x509 -req -in ipleaf.csr -CA prod.pem -CAkey prod.key -days 5 -out ipleaf.pem "
+                "-extfile ipleaf.ext")
+            laptop.fail("openssl verify -CAfile /tmp/root.pem -untrusted /tmp/prod.pem /tmp/ipleaf.pem")
             root = laptop.succeed("cat /tmp/root.pem")
             k3s.succeed(f"echo {shlex.quote(laptop.succeed('cat /tmp/prod.pem'))} > /tmp/prod.pem")
             k3s.succeed(f"echo {shlex.quote(laptop.succeed('cat /tmp/prod.key'))} > /tmp/prod.key")

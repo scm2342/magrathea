@@ -2976,10 +2976,13 @@ no row for plan 60 and for use 3 of plan 61 (E-04); `FuzzApply` does not reach t
 - [ ] S-439 (medium, P-I, A5): `list_k8s_clusters` of MCP leaves out the wildcards of a namespace entry, and
   `propose_k8s_cluster_put` replaces the list: a proposal from that output removes the wildcards. Fix: the field
   `wildcards` (and each other field of the entry) in the output. Tests: mcp (a round trip of each field).
-- [ ] S-440 (medium, P-DOC, A11): the intermediate CA of the HTTPS recipe (`doc/admin/https.md`, the VM test
-  `k8s-https`) has only a DNS limit, so it signs certificates for each overlay address. Fix: the recipe excludes all IP
-  addresses for the intermediate (`excluded;IP:0.0.0.0/0.0.0.0,excluded;IP:::/0`); the VM test shows that a leaf
-  with an IP address fails. Tests: VM test `k8s-https`.
+- [x] S-440 (medium, P-DOC, A11): the intermediate CA of the HTTPS recipe (`doc/admin/https.md`, the VM test
+  `k8s-https`) has only a DNS limit, so it signs certificates for each overlay address. Fix: the recipe excludes all
+  IP addresses for the intermediate (`excluded;IP:0.0.0.0/0.0.0.0,excluded;IP:::/0`); the VM test shows that a leaf
+  with an IP address fails. Tests: VM test `k8s-https`. Done: the recipe of `doc/admin/https.md` excludes all IP
+  addresses for the intermediate (also for a web server outside Kubernetes), the section Security says why; the VM
+  test `k8s-https` has the exclusion and refuses a leaf with an IP address; checked with OpenSSL 3.6 (a leaf for
+  `IP:10.87.0.5` and `IP:fd00::5` fails, a name of the cluster passes).
 - [ ] S-441 (low, P-AUTHZ, A3): the certificates of a service that left the model for another reason (the gate, the
   offer, a stop) are not in the blocklist. Fix: `oldServiceCerts` blocks each certificate of an identity that is not
   a host of the model. Tests: server.

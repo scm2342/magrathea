@@ -24,8 +24,9 @@ is not in a cluster.
    in [A CA certificate for the web sites](consent.md#a-ca-certificate-for-the-web-sites). Keep the key of the root
    offline. Give the root certificate to the users with an announcement.
 2. **An intermediate CA for each place that makes certificates.** For a cluster, the limits are the names of the
-   cluster label (`<cluster>.<zone>`), and the free names that the cluster needs. Its key and its certificate are a
-   Secret in the namespace of the Gateway.
+   cluster label (`<cluster>.<zone>`), and the free names that the cluster needs; it excludes all IP addresses (else
+   it has the IP limit of the root: each address of the overlay). Its key and its certificate are a Secret in the
+   namespace of the Gateway.
 3. **An `Issuer` of the type `CA`** in that namespace uses the intermediate. Use a namespaced `Issuer`, not a
    `ClusterIssuer`: with a `ClusterIssuer`, each person who can make a Certificate in the cluster gets one.
 4. **The Gateway** has the annotation `cert-manager.io/issuer` and listeners with a `hostname`, `tls.mode: Terminate`
@@ -42,7 +43,7 @@ cat > prod.ext <<'EOF'
 basicConstraints=critical,CA:TRUE,pathlen:0
 keyUsage=critical,keyCertSign,cRLSign
 extendedKeyUsage=serverAuth
-nameConstraints=critical,permitted;DNS:prod.home.internal
+nameConstraints=critical,permitted;DNS:prod.home.internal,excluded;IP:0.0.0.0/0.0.0.0,excluded;IP:::/::
 subjectKeyIdentifier=hash
 authorityKeyIdentifier=keyid
 EOF
@@ -123,7 +124,7 @@ spec:
 ### A web server outside Kubernetes
 
 The same recipe applies to a web server on a device or a server: an intermediate with the limits of the names of
-that host, and a certificate for each web site that it signs. For the site `wiki.desk.alice.home.internal` (bash):
+that host (and the exclusion of all IP addresses), and a certificate for each web site that it signs. For the site `wiki.desk.alice.home.internal` (bash):
 
 ```sh
 openssl req -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -keyout wiki.key -out wiki.csr -subj "/" \
@@ -140,7 +141,8 @@ cat wiki.pem desk-ca.pem > wiki-chain.pem   # the web server sends the certifica
   also for a name that Magrathea refused. Use the approval policy of cert-manager (`approver-policy`) with the same
   names as the entry of the namespace in the cluster object. A name outside the limits of the intermediate also gets
   a certificate from cert-manager, but the devices refuse it.
-- A person who reads the Secret of the intermediate can make certificates for the names of that cluster. With the root
+- A person who reads the Secret of the intermediate can make certificates for the names of that cluster. Without the
+  exclusion of the IP addresses, the same person can also make certificates for each address of the overlay. With the root
   in the cluster (the simple recipe of cert-manager: an issuer of the type `SelfSigned` makes the root), the same
   person can make them for the full zone. Use that variant only for a test.
 - Thus a compromised cluster is also a risk for the web sites of its part of the zone in the browsers of the users.
