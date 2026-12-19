@@ -279,3 +279,25 @@ func TestServiceOffers(t *testing.T) {
 		t.Errorf("groups of a cleared offer: %d, %v", count, err)
 	}
 }
+
+// TestServiceDeleteGroup: the deletion of a group removes it from the services and the offers, and removes the offer
+// of the group (else the rows stay, and no operation can remove the offer of a deleted group).
+func TestServiceDeleteGroup(t *testing.T) {
+	n := newAdminNet(t)
+	n.enableAll()
+	web1, prf := n.serviceHost("web1", true)
+	g, team := n.group("share-x"), n.group("team")
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(g, team, &raftv1.SetDeviceServices{Mode: ServicesAll}), nil)))
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(&raftv1.PutService{Id: newID(t, ids.DeviceService, n.f.now),
+		Name: "gitlab", HostIds: []string{web1}, Ports: []uint32{443}, Groups: []string{g.Id}},
+		&raftv1.PutServiceOffer{TargetKind: "profile", TargetId: prf, Groups: []string{g.Id}, Max: 3, Approval: "admin"},
+		&raftv1.PutServiceOffer{TargetKind: "group", TargetId: team.Id, Groups: []string{g.Id}, Max: 3,
+			LifetimeMs: 3_600_000, Approval: "admin"}), nil)))
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(&raftv1.DeleteGroup{GroupId: g.Id},
+		&raftv1.DeleteGroup{GroupId: team.Id}), nil)))
+	var rows int
+	if err := n.db.QueryRow(`SELECT (SELECT count(*) FROM service_groups) + (SELECT count(*) FROM service_offer_groups) +
+		(SELECT count(*) FROM service_offers WHERE target_kind = 'group')`).Scan(&rows); err != nil || rows != 0 {
+		t.Errorf("%d rows of the deleted groups stay (%v)", rows, err)
+	}
+}

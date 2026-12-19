@@ -550,8 +550,11 @@ func (c *changeSet) deleteGroup(ctx context.Context, o *raftv1.DeleteGroup) erro
 	}
 	for _, q := range []string{`DELETE FROM user_groups WHERE group_id = ?`, `DELETE FROM device_groups WHERE group_id = ?`,
 		`DELETE FROM profile_groups WHERE group_id = ?`, `DELETE FROM node_groups WHERE group_id = ?`,
-		`DELETE FROM k8s_namespace_groups WHERE group_id = ?`,                          // plan 56: empty before its gate
-		`DELETE FROM wireguard_offers WHERE target_kind = 'group' AND target_id = ?`} { // plan 58: empty before its gate
+		`DELETE FROM k8s_namespace_groups WHERE group_id = ?`,                        // plan 56: empty before its gate
+		`DELETE FROM wireguard_offers WHERE target_kind = 'group' AND target_id = ?`, // plan 58: empty before its gate
+		// plan 61: empty before its gate (the operations of the services need release 0.51 on all nodes)
+		`DELETE FROM service_groups WHERE group_id = ?`, `DELETE FROM service_offer_groups WHERE group_id = ?`,
+		`DELETE FROM service_offers WHERE target_kind = 'group' AND target_id = ?`} {
 		if err := c.exec(ctx, q, o.GetGroupId()); err != nil {
 			return err
 		}
