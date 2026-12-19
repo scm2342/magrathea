@@ -59,6 +59,9 @@ magrathea admin service remove gitlab                       # low
   unit `magrathea-services`. A server node can not be a host.
 - The identity follows its host: while the host is pending, suspended, lapsed, revoked or restricted, the service is
   not in the overlay.
+- The device lists (`magrathea admin device list`, the page Devices of the web GUI, the tab Devices of the TUI and
+  the MCP tool `list_devices`) show each identity after the devices, with its host. The topology (`magrathea admin
+  topology`, the page Topology and the MCP tool `get_topology`) lists them under "Services of devices".
 
 ## A service that a server publishes
 

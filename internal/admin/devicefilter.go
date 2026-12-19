@@ -8,6 +8,8 @@ import (
 	"slices"
 	"strings"
 
+	"connectrpc.com/connect"
+
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 )
 
@@ -62,4 +64,72 @@ func K8sServiceText(d *apiv1.Device) string {
 		return ""
 	}
 	return "service " + d.GetK8SService() + " of the Kubernetes cluster " + d.GetK8SCluster()
+}
+
+// ServiceIdentity is the identity of a service on its host (plan 61 §10): a row of the device lists of the kind
+// service, after the devices. It is not a device: it has no actions of a device (the page Services has them).
+type ServiceIdentity struct {
+	Name    string   `json:"name"` // the full name in the overlay
+	Host    string   `json:"host"`
+	Service string   `json:"service"`
+	State   string   `json:"state"` // the state of the service: pending, active or stopped
+	Runs    bool     `json:"runs"`  // a host of the policy now
+	IP4     string   `json:"ip4,omitempty"`
+	IP6     string   `json:"ip6,omitempty"`
+	Groups  []string `json:"groups,omitempty"`
+}
+
+// ServiceIdentities are the identities of the services for a state filter of the device lists ("" is current):
+// current, all and service give each identity of a service that is not removed; waiting and pending the identities
+// of a pending service; active the identities in the overlay. The other filters give none.
+func ServiceIdentities(v *apiv1.ListDeviceServicesResponse, filter string) []ServiceIdentity {
+	var out []ServiceIdentity
+	for _, s := range v.GetServices() {
+		if s.GetState() == "removed" {
+			continue
+		}
+		for _, id := range s.GetIdentities() {
+			i := ServiceIdentity{Name: id.GetName(), Host: id.GetHostName(), Service: s.GetName(), State: s.GetState(),
+				Runs: id.GetRuns(), IP4: id.GetIp4(), IP6: id.GetIp6(), Groups: s.GetGroups()}
+			switch filter {
+			case "", "current", "all", "service":
+			case "waiting", "pending":
+				if i.State != "pending" {
+					continue
+				}
+			case "active":
+				if !i.Runs {
+					continue
+				}
+			default:
+				continue
+			}
+			out = append(out, i)
+		}
+	}
+	slices.SortFunc(out, func(a, b ServiceIdentity) int { return strings.Compare(a.Name, b.Name) })
+	return out
+}
+
+// StateText is the state of an identity in the device lists: "<state>, service <name> of <host>" (the state first:
+// the lists show the first word as the state).
+func (i ServiceIdentity) StateText() string {
+	t := i.State + ", service " + i.Service + " of " + i.Host
+	if i.State == "active" && !i.Runs {
+		t += ", not in the overlay"
+	}
+	return t
+}
+
+// ServiceIdentitiesOf is ServiceIdentities of an answer of DeviceServices. An older node (no call) and a role without
+// the right give no identities and no error: the device list stays complete without them.
+func ServiceIdentitiesOf(v *apiv1.ListDeviceServicesResponse, err error, filter string) ([]ServiceIdentity, error) {
+	switch connect.CodeOf(err) {
+	case connect.CodeUnimplemented, connect.CodePermissionDenied:
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return ServiceIdentities(v, filter), nil
 }

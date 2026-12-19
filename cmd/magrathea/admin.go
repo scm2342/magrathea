@@ -1113,6 +1113,16 @@ func adminDeviceList(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x 
 					strings.ToLower(strings.TrimPrefix(d.GetState().String(), "DEVICE_STATE_")), d.GetIp4(),
 					d.GetVerificationCode(), d.GetOwner(), strings.Join(d.GetGroups(), ","), custom)
 			}
+			// Plan 61 §10: the identities of the services of devices, after the devices (the kind service).
+			v, err := c.DeviceServices(ctx, false)
+			ids, err := admin.ServiceIdentitiesOf(v, err, state)
+			if err != nil {
+				return err
+			}
+			for _, i := range ids {
+				fmt.Fprintf(stdout, "%-20s %-12s %-15s %-8s %-20s %s  (%s)\n", i.Name, i.State, i.IP4, "-", i.Host,
+					strings.Join(i.Groups, ","), i.StateText())
+			}
 			return nil
 		}
 	}

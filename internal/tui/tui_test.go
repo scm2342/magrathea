@@ -40,6 +40,7 @@ type fake struct {
 	code      string
 	logins    int
 	devices   []*apiv1.Device
+	services  *apiv1.ListDeviceServicesResponse // plan 61 §10
 	changes   []*apiv1.GetChangeSetResponse
 	nodes     *apiv1.ListNodesResponse
 	users     []*apiv1.User
@@ -260,6 +261,10 @@ func (f *fake) auth(what string) error {
 }
 
 func (f *fake) Hosts(context.Context) ([]*apiv1.Device, error) { return f.devices, f.auth("devices") }
+
+func (f *fake) DeviceServices(context.Context, bool) (*apiv1.ListDeviceServicesResponse, error) {
+	return f.services, nil
+}
 func (f *fake) Users(context.Context) ([]*apiv1.User, error)   { return f.users, f.auth("users") }
 func (f *fake) Groups(context.Context) ([]*apiv1.Group, error) { return f.groups, f.auth("groups") }
 func (f *fake) Policy(context.Context) (*apiv1.GetPolicyResponse, error) {
@@ -1286,5 +1291,25 @@ func TestS330Space(t *testing.T) {
 	keys(t, m, "space")
 	if m.helpTop == 0 {
 		t.Error("space did not page down")
+	}
+}
+
+// TestServiceIdentityRows (plan 61 §10): the tab Devices lists the identities of the services after the devices, with
+// the kind service and the host; an action of a device on an identity does nothing.
+func TestServiceIdentityRows(t *testing.T) {
+	f := adminFake(t)
+	f.services = &apiv1.ListDeviceServicesResponse{Services: []*apiv1.DeviceServiceInfo{{Name: "wiki", State: "active",
+		Groups: []string{"family"}, Identities: []*apiv1.ServiceIdentityInfo{{Name: "wiki.nas", HostName: "nas",
+			Ip4: "10.87.0.40", Runs: true}}}}}
+	m := loggedIn(t, f)
+	keys(t, m, "2")
+	wantScreen(t, m, "wiki.nas", "active, service wiki of nas", "10.87.0.40")
+	keys(t, m, "G") // the last row: the identity
+	if d := m.selectedDevice(); d != nil {
+		t.Fatalf("the identity is a device: %v", d)
+	}
+	keys(t, m, "R")
+	if len(f.prepared) != 0 {
+		t.Errorf("an operation on an identity: %v", f.prepared)
 	}
 }

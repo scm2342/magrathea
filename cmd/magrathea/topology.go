@@ -64,6 +64,10 @@ func adminTopology(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cm
 			for _, k := range m.Services {
 				fmt.Fprintf(out, "Service:      %s (Kubernetes cluster %s: %s)\n", k.Host, k.Cluster, k.Service)
 			}
+			for _, ds := range m.DeviceServices { // plan 61 §10
+				fmt.Fprintf(out, "Service:      %s (service %s of %s, %s; %s; groups %s)\n", ds.Name, ds.Service, ds.Host,
+					ds.State, ds.IP4, strings.Join(ds.Groups, ","))
+			}
 			for _, w := range m.Warnings {
 				fmt.Fprintf(out, "Warning:      %s\n", w)
 			}
@@ -135,7 +139,13 @@ func topologyMap(ctx context.Context, c *admin.Client) (*topology.Map, error) {
 	if err != nil {
 		return nil, err
 	}
-	return topology.Build(nodes, hosts, groups, routes, exits), nil
+	v, err := c.DeviceServices(ctx, false) // plan 61 §10
+	if _, err = admin.ServiceIdentitiesOf(v, err, ""); err != nil {
+		return nil, err
+	}
+	m := topology.Build(nodes, hosts, groups, routes, exits)
+	m.AddDeviceServices(v)
+	return m, nil
 }
 
 // adminPaths lists the live paths (plan 34, level 3), or writes them as a graph for Graphviz (level 4).

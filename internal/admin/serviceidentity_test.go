@@ -1,0 +1,47 @@
+package admin
+
+import (
+	"errors"
+	"strings"
+	"testing"
+
+	"connectrpc.com/connect"
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+)
+
+// TestServiceIdentities (plan 61 §10): the identities for each state filter of the device lists; a removed service
+// has none; an older node and a role without the right give no identities and no error.
+func TestServiceIdentities(t *testing.T) {
+	v := &apiv1.ListDeviceServicesResponse{Services: []*apiv1.DeviceServiceInfo{
+		{Name: "wiki", State: "active", Identities: []*apiv1.ServiceIdentityInfo{{Name: "wiki.nas", HostName: "nas",
+			Runs: true}, {Name: "wiki.backup", HostName: "backup"}}},
+		{Name: "dev", State: "pending", Identities: []*apiv1.ServiceIdentityInfo{{Name: "dev.laptop.alice", HostName: "laptop"}}},
+		{Name: "old", State: "removed", Identities: []*apiv1.ServiceIdentityInfo{{Name: "old.nas", HostName: "nas"}}},
+	}}
+	names := func(filter string) string {
+		var out []string
+		for _, i := range ServiceIdentities(v, filter) {
+			out = append(out, i.Name)
+		}
+		return strings.Join(out, ",")
+	}
+	for filter, want := range map[string]string{"": "dev.laptop.alice,wiki.backup,wiki.nas",
+		"all": "dev.laptop.alice,wiki.backup,wiki.nas", "service": "dev.laptop.alice,wiki.backup,wiki.nas",
+		"waiting": "dev.laptop.alice", "pending": "dev.laptop.alice", "active": "wiki.nas", "revoked": "",
+		"suspended": ""} {
+		if got := names(filter); got != want {
+			t.Errorf("%q: %q, want %q", filter, got, want)
+		}
+	}
+	if got := ServiceIdentities(v, "")[1].StateText(); got != "active, service wiki of backup, not in the overlay" {
+		t.Errorf("the state: %q", got)
+	}
+	for _, code := range []connect.Code{connect.CodeUnimplemented, connect.CodePermissionDenied} {
+		if ids, err := ServiceIdentitiesOf(nil, connect.NewError(code, errors.New("x")), ""); err != nil || ids != nil {
+			t.Errorf("%v: %v %v", code, ids, err)
+		}
+	}
+	if _, err := ServiceIdentitiesOf(nil, connect.NewError(connect.CodeUnavailable, errors.New("x")), ""); err == nil {
+		t.Error("an unavailable node: no error")
+	}
+}

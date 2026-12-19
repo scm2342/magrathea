@@ -22,7 +22,9 @@ type Map struct {
 	Gateways  []Gateway `json:"gateways,omitempty"`
 	Exits     []string  `json:"exit_nodes,omitempty"`   // the hosts that offer an exit node
 	Services  []Service `json:"k8s_services,omitempty"` // the proxies of the Kubernetes Services (the kind service)
-	Warnings  []string  `json:"warnings,omitempty"`
+	// DeviceServices are the identities of the services of devices (plan 61 §10): each with its host and its groups.
+	DeviceServices []DeviceService `json:"device_services,omitempty"`
+	Warnings       []string        `json:"warnings,omitempty"`
 }
 
 // Node is a server node: a lighthouse and a CA host; a voter or not; maybe a relay.
@@ -46,6 +48,34 @@ type Service struct {
 	Host    string `json:"host"`
 	Cluster string `json:"cluster"`
 	Service string `json:"service"` // <namespace>/<service>
+}
+
+// DeviceService is the identity of a service on its host (plan 61 §10): its own name, address and groups.
+type DeviceService struct {
+	Name    string   `json:"name"`
+	Host    string   `json:"host"`
+	Service string   `json:"service"`
+	State   string   `json:"state"` // the state of the service and "not in the overlay" (admin.ServiceIdentity)
+	IP4     string   `json:"ip4,omitempty"`
+	Groups  []string `json:"groups,omitempty"`
+}
+
+// AddDeviceServices adds the identities of the services of devices (the answer of ListDeviceServices; nil: none).
+func (m *Map) AddDeviceServices(v *apiv1.ListDeviceServicesResponse) {
+	for _, s := range v.GetServices() {
+		if s.GetState() == "removed" {
+			continue
+		}
+		for _, id := range s.GetIdentities() {
+			st := s.GetState()
+			if st == "active" && !id.GetRuns() {
+				st += ", not in the overlay"
+			}
+			m.DeviceServices = append(m.DeviceServices, DeviceService{Name: id.GetName(), Host: id.GetHostName(),
+				Service: s.GetName(), State: st, IP4: id.GetIp4(), Groups: slices.Clone(s.GetGroups())})
+		}
+	}
+	slices.SortFunc(m.DeviceServices, func(a, b DeviceService) int { return cmp.Compare(a.Name, b.Name) })
 }
 
 // Gateway is a host that routes the networks of a route (plans/24).

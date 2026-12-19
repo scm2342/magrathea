@@ -33,6 +33,8 @@ type Backend interface {
 	LocalDebug(ctx context.Context) (*localv1.GetDebugResponse, error)
 	SetLocalDebug(ctx context.Context, req *localv1.SetDebugRequest) (*localv1.GetDebugResponse, error)
 	Hosts(ctx context.Context) ([]*apiv1.Device, error) // the devices and the server nodes (plan 26)
+	// DeviceServices: the identities of the services of devices in the tab Devices (plan 61 §10).
+	DeviceServices(ctx context.Context, removed bool) (*apiv1.ListDeviceServicesResponse, error)
 	Users(ctx context.Context) ([]*apiv1.User, error)
 	Groups(ctx context.Context) ([]*apiv1.Group, error)
 	Policy(ctx context.Context) (*apiv1.GetPolicyResponse, error)
@@ -116,6 +118,8 @@ type snapshot struct {
 	status    *localv1.GetStatusResponse
 	debug     *localv1.GetDebugResponse
 	devices   []*apiv1.Device
+	services  *apiv1.ListDeviceServicesResponse // the identities of the services (plan 61 §10)
+	svcErr    error                             // the error of DeviceServices (admin.ServiceIdentitiesOf decides)
 	nodes     *apiv1.ListNodesResponse
 	changes   []*admin.Decoded
 	users     []*apiv1.User
@@ -177,6 +181,7 @@ func fetch(ctx context.Context, b Backend, t tab, now time.Time) *snapshot {
 	}
 	s.devices, err = b.Hosts(ctx)
 	note("devices", err)
+	s.services, s.svcErr = b.DeviceServices(ctx, false) // with the devices: the tab Devices (plan 61 §10)
 	var cs []*apiv1.GetChangeSetResponse
 	cs, err = b.ChangeSets(ctx, apiv1.ChangeSetState_CHANGE_SET_STATE_PROPOSED)
 	note("change sets", err)

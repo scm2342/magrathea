@@ -155,7 +155,7 @@ func (m *model) merge(s *snapshot) {
 		d.fetched[name] = true
 		switch name {
 		case "devices":
-			d.devices = s.devices
+			d.devices, d.services, d.svcErr = s.devices, s.services, s.svcErr // plan 61 §10: the identities too
 		case "change sets":
 			d.changes = s.changes
 		case "nodes":

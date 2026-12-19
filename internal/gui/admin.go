@@ -86,6 +86,8 @@ type lists struct {
 	approvals *apiv1.GetApprovalsResponse       // the dashboard: a lowering of the approval requirements waits (plan 50)
 	since     string                            // the span of the audit page (audit list -since; plan 55 §6)
 	removed   bool                              // the page Users also shows the removed users (user list -removed)
+	// servicesErr is the error of DeviceServices on the page Devices (admin.ServiceIdentitiesOf decides).
+	servicesErr error
 }
 
 // fetch gets the data of a page. It asks only for what the page needs.
@@ -139,6 +141,7 @@ func (s *Server) fetch(r *http.Request, page string) (*lists, error) {
 			note("profiles", err)
 			l.nodes, err = s.b.Nodes(ctx) // the strict outbound of the server nodes
 			note("server nodes", err)
+			l.services, l.servicesErr = s.b.DeviceServices(ctx, false) // plan 61 §10: the identities of the services
 		case "dashboard":
 			l.users, err = s.b.Users(ctx)
 			note("users", err)
@@ -358,6 +361,15 @@ func (s *Server) rows(page string, l *lists, query, state string) *listView {
 				}
 			}
 			v.Rows = append(v.Rows, row)
+		}
+		// Plan 61 §10: the identities of the services of devices, after the devices; no actions of a device.
+		ids, err := admin.ServiceIdentitiesOf(l.services, l.servicesErr, v.State)
+		if err != nil {
+			v.Intro = "The identities of the services are not shown: " + err.Error()
+		}
+		for _, i := range ids {
+			v.Rows = append(v.Rows, listRow{ID: i.Name, Kind: "serviceidentity", State: i.State, Value: i.Name,
+				Cells: []string{i.Name, i.StateText(), dash(i.IP4), "-", i.Host, dash(strings.Join(i.Groups, ", ")), "-"}})
 		}
 	case "users":
 		v.Columns, v.Empty = []string{"Login", "State", "Roles", "Name"}, "No users."

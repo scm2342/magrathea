@@ -462,6 +462,18 @@ func (m *model) rows() []row {
 				details: protoDetails(d), preview: m.devicePreview(d)}
 			rows = append(rows, r)
 		}
+		// Plan 61 §10: the identities of the services of devices, after the devices; no actions of a device.
+		ids, _ := admin.ServiceIdentitiesOf(m.data.services, m.data.svcErr, stateCycle[m.state])
+		for _, i := range ids {
+			st := i.StateText()
+			rows = append(rows, row{item: i, cells: []string{i.Name, st, dash(i.IP4), "-", i.Host,
+				dash(strings.Join(i.Groups, ",")), "-"}, styles: []*lipgloss.Style{nil, stateStyle(i.State)},
+				details: func() []string {
+					return []string{"Identity:  " + i.Name, "Service:   " + i.Service, "Host:      " + i.Host,
+						"State:     " + st, "IPv4:      " + dash(i.IP4), "IPv6:      " + dash(i.IP6),
+						"Groups:    " + dash(strings.Join(i.Groups, ", "))}
+				}})
+		}
 	case tabUsers:
 		for _, u := range m.data.users {
 			rows = append(rows, row{item: u, cells: []string{u.GetLogin(), u.GetState(), dash(admin.RolesText(u, ",")),

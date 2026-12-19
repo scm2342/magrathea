@@ -560,6 +560,8 @@ func ownLimit(ms int64) string {
 
 type DeviceList struct {
 	Devices []Device `json:"devices"`
+	// ServiceIdentities are the identities of the services of devices (plan 61 §10): not devices, a host each.
+	ServiceIdentities []admin.ServiceIdentity `json:"service_identities,omitempty"`
 }
 
 func (t *tools) listDevices(ctx context.Context, _ none) (DeviceList, error) {
@@ -589,6 +591,10 @@ func (t *tools) listDevices(ctx context.Context, _ none) (DeviceList, error) {
 			out.Devices[len(out.Devices)-1].HostFirewall = &HostFirewall{Mode: f.GetMode(), Warnings: f.GetWarnings(),
 				Text: admin.HostFirewallText(d)}
 		}
+	}
+	v, err := t.b.DeviceServices(ctx, false)
+	if out.ServiceIdentities, err = admin.ServiceIdentitiesOf(v, err, "current"); err != nil {
+		return DeviceList{}, err
 	}
 	return out, nil
 }
@@ -1714,7 +1720,13 @@ func (t *tools) getTopology(ctx context.Context, _ none) (*topology.Map, error) 
 	if err != nil {
 		return nil, err
 	}
-	return topology.Build(nodes, hosts, groups, routes, exits), nil
+	v, err := t.b.DeviceServices(ctx, false) // plan 61 §10
+	if _, err = admin.ServiceIdentitiesOf(v, err, ""); err != nil {
+		return nil, err
+	}
+	m := topology.Build(nodes, hosts, groups, routes, exits)
+	m.AddDeviceServices(v)
+	return m, nil
 }
 
 // LivePaths is the answer of get_paths.

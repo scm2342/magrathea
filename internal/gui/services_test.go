@@ -149,3 +149,29 @@ func TestServicesPageNeedsReadRole(t *testing.T) {
 		t.Fatalf("the page Services without a read role: %d", w.Code)
 	}
 }
+
+// TestServiceIdentityRows (plan 61 §10): the page Devices lists the identities of the services after the devices,
+// with the kind service and the host, and without the actions of a device; the topology lists them too.
+func TestServiceIdentityRows(t *testing.T) {
+	e := newEnv(t)
+	e.login()
+	e.f.session = true
+	body := e.req("GET", "/devices", nil, nil).Body.String()
+	for _, want := range []string{"gitlab.laptop", "service gitlab of laptop", "10.87.0.40", "preview.phone",
+		"service preview of phone"} {
+		if !strings.Contains(body, want) {
+			t.Errorf("the page Devices has no %q", want)
+		}
+	}
+	if strings.Contains(body, `/devices/gitlab.laptop/`) || strings.Contains(body, `value="gitlab.laptop"><button`) {
+		t.Error("an action of a device on an identity")
+	}
+	body = e.req("GET", "/devices?state=revoked", nil, nil).Body.String()
+	if strings.Contains(body, "gitlab.laptop") {
+		t.Error("an identity with the filter revoked")
+	}
+	body = e.req("GET", "/topology", nil, nil).Body.String()
+	if !strings.Contains(body, "Services of devices") || !strings.Contains(body, "<td>gitlab.laptop</td><td>laptop</td>") {
+		t.Error("the topology has no identities")
+	}
+}

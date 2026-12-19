@@ -58,6 +58,8 @@ Click a host to see only its paths.</p>
 {{range .Gateways}}<tr><td>{{.Route}}</td><td>{{.Host}}</td><td>{{join .Networks " "}}</td></tr>{{end}}</tbody></table></div>{{end}}
 {{if .Services}}<h2>Kubernetes Services</h2><div class="tablewrap"><table class="list"><thead><tr><th scope="col">Device</th><th scope="col">Cluster</th><th scope="col">Service</th></tr></thead><tbody>
 {{range .Services}}<tr><td>{{.Host}}</td><td>{{.Cluster}}</td><td>{{.Service}}</td></tr>{{end}}</tbody></table></div>{{end}}
+{{if .DeviceServices}}<h2>Services of devices</h2><div class="tablewrap"><table class="list"><thead><tr><th scope="col">Identity</th><th scope="col">Host</th><th scope="col">State</th><th scope="col">IPv4</th><th scope="col">Groups</th></tr></thead><tbody>
+{{range .DeviceServices}}<tr><td>{{.Name}}</td><td>{{.Host}}</td><td>{{.State}}</td><td>{{.IP4}}</td><td>{{join .Groups ", "}}</td></tr>{{end}}</tbody></table></div>{{end}}
 {{end}}
 {{end}}
 {{end}}

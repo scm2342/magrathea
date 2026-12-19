@@ -57,3 +57,26 @@ func TestBuild(t *testing.T) {
 		t.Error("a name is not escaped")
 	}
 }
+
+// TestAddDeviceServices (plan 61 §10): each identity of a service that is not removed, with its host, its state (an
+// active service that does not run is "not in the overlay"), its address and its groups; sorted by the name.
+func TestAddDeviceServices(t *testing.T) {
+	m := &Map{}
+	m.AddDeviceServices(&apiv1.ListDeviceServicesResponse{Services: []*apiv1.DeviceServiceInfo{
+		{Name: "wiki", State: "active", Groups: []string{"family"}, Identities: []*apiv1.ServiceIdentityInfo{
+			{Name: "wiki.nas", HostName: "nas", Ip4: "10.87.0.40", Runs: true},
+			{Name: "wiki.backup", HostName: "backup", Ip4: "10.87.0.41"}}},
+		{Name: "old", State: "removed", Identities: []*apiv1.ServiceIdentityInfo{{Name: "old.nas", HostName: "nas"}}},
+		{Name: "dev", State: "stopped", Identities: []*apiv1.ServiceIdentityInfo{{Name: "dev.laptop.alice",
+			HostName: "laptop"}}}}})
+	var got []string
+	for _, s := range m.DeviceServices {
+		got = append(got, s.Name+"|"+s.Host+"|"+s.State+"|"+s.IP4+"|"+strings.Join(s.Groups, ","))
+	}
+	want := "dev.laptop.alice|laptop|stopped||;wiki.backup|backup|active, not in the overlay|10.87.0.41|family;" +
+		"wiki.nas|nas|active|10.87.0.40|family"
+	if strings.Join(got, ";") != want {
+		t.Errorf("got  %s\nwant %s", strings.Join(got, ";"), want)
+	}
+	m.AddDeviceServices(nil) // a role without the right: none
+}

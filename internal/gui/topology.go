@@ -78,7 +78,13 @@ func (s *Server) topologyPage(w http.ResponseWriter, r *http.Request) {
 	var groups []*apiv1.Group
 	var routes []*apiv1.Route
 	var exits *apiv1.ListExitNodesResponse
+	var services *apiv1.ListDeviceServicesResponse
 	err := s.do(r, func(ctx context.Context) (err error) {
+		sv, err := s.b.DeviceServices(ctx, false) // plan 61 §10
+		if _, err = admin.ServiceIdentitiesOf(sv, err, ""); err != nil {
+			return err
+		}
+		services = sv
 		if nodes, err = s.b.Nodes(ctx); err != nil {
 			return err
 		}
@@ -98,6 +104,7 @@ func (s *Server) topologyPage(w http.ResponseWriter, r *http.Request) {
 		d.Error = joinErr(d.Error, "topology: "+err.Error())
 	} else {
 		v.Map = topology.Build(nodes, hosts, groups, routes, exits)
+		v.Map.AddDeviceServices(services)
 		v.SVG = template.HTML(v.Map.SVG()) // the names are escaped in the SVG
 		for _, h := range hosts {
 			if h.GetState() != apiv1.DeviceState_DEVICE_STATE_REVOKED {

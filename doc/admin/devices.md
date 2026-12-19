@@ -221,6 +221,11 @@ magrathea admin device approve db
 - `device list`: the devices with their state, overlay address, verification code, owner and groups; the pending and
   quarantined devices first, the server nodes last. It marks the devices with custom settings and the unmanaged
   devices. It hides the revoked devices (a note on stderr gives their number).
+- After the devices, the list has the identities of the [services of devices](services.md): the name of the
+  identity, the state of its service, its address, its host (in the column of the owner) and its groups. An identity
+  is not a device: it has no actions of a device. The filters `current`, `all` and `service` show each identity of a
+  service that is not removed; `waiting` and `pending` the identities of a waiting service; `active` the identities
+  in the overlay; the other filters none.
 - `-state` filters: `all`, `revoked`, `waiting` (the devices that wait for a person: pending, quarantined, an access
   request, auto-restricted, an OIDC device without a confirmation), `service` (the proxies of
   [Kubernetes Services](kubernetes.md)), or one state, for example `active`. The web GUI (pages Devices and
