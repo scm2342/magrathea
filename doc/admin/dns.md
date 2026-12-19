@@ -16,6 +16,8 @@ document](config.md)).
 - A device knows only its own names, the names of the hosts that it can reach under the policy, the server nodes and
   the admin records.
 - The names also resolve when no server node is reachable: the agent has the zone view of the last configuration.
+- A full name has at most 253 characters. The agent leaves out a record that is not valid (for example a longer
+  name) and writes a warning into its log; the other names of the zone view stay.
 - A name that has no record but has names below it gets an empty answer (NODATA), not "no such name" (NXDOMAIN).
 
 ## Admin records

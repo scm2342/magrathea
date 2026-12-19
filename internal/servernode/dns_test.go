@@ -2,6 +2,7 @@ package servernode
 
 import (
 	"net/netip"
+	"strings"
 	"testing"
 	"time"
 
@@ -32,11 +33,16 @@ func TestNodeDNSFile(t *testing.T) {
 		t.Fatal(err)
 	}
 	b := &apiv1.ConfigBundle{Dns: &apiv1.ZoneView{Zone: "home.internal", Records: []*apiv1.ZoneRecord{
-		{Name: "db.home.internal", Type: "A", Value: "10.87.0.17", TtlS: 60}}}}
+		{Name: "db.home.internal", Type: "A", Value: "10.87.0.17", TtlS: 60},
+		// S-457: a record that zone.CheckRecord refuses is left out; the others stay.
+		{Name: strings.Repeat("a.", 125) + "home.internal", Type: "A", Value: "10.87.0.18", TtlS: 60}}}}
 	f := nodeDNSFile(b, certPEM, "mg-server", false)
 	if f.Mode != zone.ModeSplit || f.Dev != "mg-server" || len(f.Addresses) != 1 || f.Addresses[0] != "10.87.0.1" ||
 		len(f.Records) != 1 || f.Records[0].Name != "db.home.internal" {
 		t.Errorf("dns.json: %+v", f)
+	}
+	if _, err := zone.Parse(f.Marshal()); err != nil {
+		t.Errorf("dns.json: %v", err)
 	}
 	if f := nodeDNSFile(b, certPEM, "mg-server", true); f.Mode != zone.ModeOff {
 		t.Errorf("-dns=false: %+v", f)

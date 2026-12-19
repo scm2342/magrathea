@@ -563,7 +563,11 @@ func nodeDNSFile(b *apiv1.ConfigBundle, certPEM []byte, tunDev string, off bool)
 		return &zone.File{Mode: zone.ModeOff, Reason: "no overlay address in the node certificate"}
 	}
 	for _, r := range v.GetRecords() {
-		f.Records = append(f.Records, zone.Record{Name: r.GetName(), Type: r.GetType(), Value: r.GetValue(), TTL: r.GetTtlS()})
+		rec := zone.Record{Name: r.GetName(), Type: r.GetType(), Value: r.GetValue(), TTL: r.GetTtlS()}
+		// S-457: zone.Parse refuses the whole file for one bad record; leave out only this record.
+		if zone.CheckRecord(f.Zone, rec) == nil {
+			f.Records = append(f.Records, rec)
+		}
 	}
 	return f
 }

@@ -262,6 +262,8 @@ The scope of an extra name elsewhere in the zone:
   applied.
 - The limits: at most 64 extra names of one namespace in one Service, and at most `-max-names` for each cluster. At
   a limit, the names that the Service has stay; the new names are taken in the order of the alphabet.
+- A full name with the zone has at most 253 characters, and each label at most 63. A longer name is refused
+  (`NameTooLong`).
 - The operator collects the changes of the names of a Service for 30 seconds, and sends one request. At each full
   comparison (5 minutes) it sends the request of a Service with a waiting or refused name again, so that a larger
   scope applies it.

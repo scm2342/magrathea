@@ -596,7 +596,13 @@ func (a *Agent) dnsFile(b *apiv1.ConfigBundle, host []byte) *zone.File {
 		return &zone.File{Mode: zone.ModeOff, Reason: "no overlay address in the host certificate"}
 	}
 	for _, r := range v.GetRecords() {
-		f.Records = append(f.Records, zone.Record{Name: r.GetName(), Type: r.GetType(), Value: r.GetValue(), TTL: r.GetTtlS()})
+		rec := zone.Record{Name: r.GetName(), Type: r.GetType(), Value: r.GetValue(), TTL: r.GetTtlS()}
+		// S-457: zone.Parse refuses the whole file for one bad record; leave out only this record.
+		if err := zone.CheckRecord(f.Zone, rec); err != nil {
+			a.log.Warn("dns.json: a record of the zone view is left out", "error", err)
+			continue
+		}
+		f.Records = append(f.Records, rec)
 	}
 	// The DNS settings (plans/24): the mode, the servers of the mode full, the search domains.
 	eff := a.settingValues(b)

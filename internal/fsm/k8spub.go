@@ -50,6 +50,13 @@ type k8sScope struct {
 	gatewayAPI                                           string   // plan 59 §3.4: off or on
 	maxNames                                             int      // plan 59 §3.1
 	freeLabels                                           []string // plan 59 §3.6
+	zone                                                 string   // the DNS zone of the network
+}
+
+// tooLong reports whether the full name of a name relative to the zone (without "*.") is longer than 253 characters:
+// the agent of a host refuses such a record (S-457).
+func (k *k8sScope) tooLong(name string) bool {
+	return len(strings.TrimPrefix(name, "*."))+1+len(k.zone) > 253
 }
 
 type k8sNSScope struct {
@@ -83,6 +90,9 @@ func loadK8sScope(ctx context.Context, q querier, networkID, id string) (*k8sSco
 		return nil, err
 	}
 	k.zoneNames, k.freeLabels = splitList(zone), splitList(free)
+	if err := q.QueryRowContext(ctx, `SELECT dns_zone FROM networks WHERE id = ?`, networkID).Scan(&k.zone); err != nil {
+		return nil, err
+	}
 	rows, err := q.QueryContext(ctx, `SELECT n.namespace, n.short_names, n.kind, n.zone_names, n.wildcards,
 		coalesce(g.name, ''),
 		coalesce(g.id, '')
@@ -336,6 +346,10 @@ func (c *changeSet) k8sNames(ctx context.Context, k *k8sScope, scope k8sNSScope,
 		names = append(names, k8sName{name: z, kind: "zone", approved: approved || before})
 	}
 	for _, n := range names {
+		if k.tooLong(n.name) {
+			return nil, reject("PublishService: %s: the name %s is longer than 253 characters in the zone",
+				condNameTooLong, n.name)
+		}
 		var one int
 		err := c.tx.QueryRowContext(ctx, `SELECT 1 FROM k8s_names WHERE network_id = ? AND name = ? AND
 			publication_id <> ?`, c.net.id, n.name, o.GetId()).Scan(&one)
@@ -400,8 +414,9 @@ const qK8sLabelReserved = `SELECT 1 FROM k8s_names WHERE network_id = ?1 AND kin
 
 // reserveProxy reserves the name and the lowest free address of the device of a new publication (replica 0).
 func (c *changeSet) reserveProxy(ctx context.Context, k *k8sScope, pub, name string) error {
-	if !validZone(name) {
-		return reject("PublishService: %s: the device name %s has a label of more than 63 characters", condNameTooLong, name)
+	if !validZone(name) || k.tooLong(name) {
+		return reject("PublishService: %s: the device name %s has a label of more than 63 characters, or is longer "+
+			"than 253 characters in the zone", condNameTooLong, name)
 	}
 	// Plan 59 §4: the reserved name of a proxy is a name of its publication; a wildcard of another owner covers it.
 	if over, err := wildcardOver(ctx, c.tx, c.net.id, name, pub, false, false); err != nil {

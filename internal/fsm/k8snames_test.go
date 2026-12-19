@@ -449,3 +449,29 @@ func TestK8sNamesPeerName(t *testing.T) {
 		t.Errorf("the wildcard below a WireGuard peer after an approval: %q", got)
 	}
 }
+
+// TestK8sNamesLongName: an extra name whose full name in the zone is longer than 253 characters is refused at once
+// (NameTooLong): the agent of a host would refuse the record (S-457).
+func TestK8sNamesLongName(t *testing.T) {
+	n := newK8sNet(t)
+	k := n.namesCluster()
+	k.ZoneNames = []string{"*.*.*.*"}
+	mustApply(t, n.putCluster(k))
+	op := n.newOperator(k.Id)
+	var zoneName string
+	if err := n.db.QueryRow(`SELECT dns_zone FROM networks`).Scan(&zoneName); err != nil {
+		t.Fatal(err)
+	}
+	l := strings.Repeat("a", 63)
+	fits := l + "." + l + "." + l + "." + strings.Repeat("b", 253-3*64-1-len(zoneName)) // 253 with the zone
+	long := l + "." + l + "." + l + "." + strings.Repeat("c", 58)                       // 250 without the zone
+	gw := n.service(k.Id, "web", "gw")
+	gw.Names = []*raftv1.K8SExtraName{extra(fits, "web"), extra(long, "web")}
+	mustApply(t, n.apply(n.request(op, gw)))
+	if got := n.resultOf(gw.Id, fits); got != "applied" {
+		t.Errorf("a name of 253 characters with the zone: %q", got)
+	}
+	if got := n.resultOf(gw.Id, long); got != "refused NameTooLong" {
+		t.Errorf("a name of %d characters with the zone: %q", len(long)+1+len(zoneName), got)
+	}
+}

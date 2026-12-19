@@ -309,6 +309,8 @@ func (c *changeSet) extraNameScope(ctx context.Context, k *k8sScope, o *raftv1.P
 			return refused(condNameTooLong)
 		}
 		return refused(condNameNotPermitted)
+	case k.tooLong(name):
+		return refused(condNameTooLong)
 	case n.GetSourceKind() == k8sSourceRoute && k.gatewayAPI != k8sGatewayAPIOn:
 		return refused(condNameNotPermitted)
 	case n.GetSourceKind() == k8sSourceService && sns != src:
