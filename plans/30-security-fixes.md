@@ -2987,7 +2987,8 @@ no row for plan 60 and for use 3 of plan 61 (E-04); `FuzzApply` does not reach t
   with an IP address fails. Tests: VM test `k8s-https`. Done: the recipe of `doc/admin/https.md` excludes all IP
   addresses for the intermediate (also for a web server outside Kubernetes), the section Security says why; the VM
   test `k8s-https` has the exclusion and refuses a leaf with an IP address; checked with OpenSSL 3.6 (a leaf for
-  `IP:10.87.0.5` and `IP:fd00::5` fails, a name of the cluster passes).
+  `IP:10.87.0.5` and `IP:fd00::5` fails, a name of the cluster passes). The VM test `k8s-https` passed
+  (2026-12-19).
 - [x] S-441 (low, P-AUTHZ, A3): the certificates of a service that left the model for another reason (the gate, the
   offer, a stop) are not in the blocklist. Fix: `oldServiceCerts` blocks each certificate of an identity that is not
   a host of the model. Tests: server. Done: a revocation of the host already blocks the certificates of its
@@ -3047,26 +3048,49 @@ without an ID (the size of the results and the requests and `max_names`, A2-08; 
 review of an approval, A2-09; an approved zone name of plan 56 waits again with the new annotation, A2-10; a one-label
 name can take a free label, A2-11). Question 521 applies (0.51).
 
-- [ ] S-455 (medium, P-AUTHZ, A11): `k8s_name_approvals` is cleaned only in `storeExtraNames`: after an admin
+- [x] S-455 (medium, P-AUTHZ, A11): `k8s_name_approvals` is cleaned only in `storeExtraNames`: after an admin
   `UnpublishService`, the next request gets the name `applied` again, also for another Service; no operation
   withdraws an approval. Fix: one cleanup of the approvals that no result asks for, after each removal of result
-  rows; the unpublish of an admin removes the approvals of the publication. Tests: fsm.
-- [ ] S-456 (medium, P-I, A11): `labelOwned`, `k8sNameTaken`, `k8sZoneNameFree` and `checkK8sLabel` do not read
-  `wireguard_peers`: a name of a Service at or below the name of a peer of a profile is applied (with a pattern or an
-  approval). Fix: the peers that are not ended in each of these checks. Tests: fsm.
-- [ ] S-457 (medium, P-A, A11): an extra name may have 253 characters relative to the zone; after an approval the full
-  record is longer than 253, `zone.Parse` refuses the whole `dns.json`, and each host that reaches the Service loses the
-  overlay DNS. Fix: the state machine refuses a name whose full name is longer than 253 (`NameTooLong`); the agent
-  leaves out one record that `zone.CheckRecord` refuses, not the whole view. Tests: fsm, agent or zone.
-- [ ] S-458 (medium, P-ACC, A11): the audit event `k8s.published` becomes `{"truncated":true}` over 4096 bytes (about
-  65 names): no Service and no names. Fix: the namespace, the Service and the source namespace always; the count, a
-  hash of the sorted names and the names that fit. Tests: server.
-- [ ] S-459 (medium, P-A, the author of a route or an annotation): an extra name that is the template name of the same
+  rows; the unpublish of an admin removes the approvals of the publication. Tests: fsm. Done: a new function
+  `cleanApprovals` runs in `storeExtraNames`, in `unpublish` and after `shrinkExtraNames`; a result refused with
+  `NameNotPermitted` keeps no approval; the `UnpublishService` of a person removes the approvals of the names of the
+  publication. Test `TestK8sNamesApprovalWithdrawn`; `doc/admin/kubernetes.md` (77927d26).
+- [x] S-456 (medium, P-I, A11): `labelOwned`, `k8sNameTaken`, `k8sZoneNameFree` and `checkK8sLabel` do not read
+  `wireguard_peers`: a name of a Service at or below the name of a peer of a profile is applied (with a pattern or
+  an approval). Fix: the peers that are not ended in each of these checks. Tests: fsm. Done: a new query `qPeerName`
+  (the peers that are not ended) is in `labelOwned`, `k8sNameTaken`, `k8sZoneNameFree` and `checkK8sLabel`. Test
+  `TestK8sNamesPeerName` (extra names, the zone name of plan 56, the cluster label); `doc/admin/kubernetes.md`
+  (4aca0368).
+- [x] S-457 (medium, P-A, A11): an extra name may have 253 characters relative to the zone; after an approval the full
+  record is longer than 253, `zone.Parse` refuses the whole `dns.json`, and each host that reaches the Service loses
+  the overlay DNS. Fix: the state machine refuses a name whose full name is longer than 253 (`NameTooLong`); the
+  agent leaves out one record that `zone.CheckRecord` refuses, not the whole view. Tests: fsm, agent or zone. Done:
+  `k8sScope.tooLong` gives an extra name `NameTooLong` when its full name in the zone has more than 253 characters,
+  and rejects such a name of plan 56 or of a proxy device; the agent (`dnsFile`, with a warning) and the server node
+  (`nodeDNSFile`) leave out a record that `zone.CheckRecord` refuses. Agents of 0.50 and older are protected only by
+  the state machine check of new names. Tests `TestK8sNamesLongName`, `TestDNSFileBadRecord`, `TestNodeDNSFile`;
+  `doc/admin/kubernetes.md`, `doc/admin/dns.md` (322cca5e).
+- [x] S-458 (medium, P-ACC, A11): the audit event `k8s.published` becomes `{"truncated":true}` over 4096 bytes (about 65
+  names): no Service and no names. Fix: the namespace, the Service and the source namespace always; the count, a
+  hash of the sorted names and the names that fit. Tests: server. Done: `publishedDetails` always keeps the
+  namespace, the Service and the source namespace; when the names do not fit into 4096 bytes, the event has
+  `names_total`, `names_sha256` (of the full list), `names_cut` and the first names that fit. Test
+  `TestK8sPublishedAuditMany`; `doc/admin/kubernetes.md` (629bc46f).
+- [x] S-459 (medium, P-A, the author of a route or an annotation): an extra name that is the template name of the same
   publication hits the UNIQUE constraint and refuses the whole request (R-14 says the other names stay). Fix: such a
-  name gets `applied` without a second row (or `refused`), not an error of the request. Tests: fsm.
-- [ ] S-460 (low, P-C): `NameNotPermitted` against `NamePending` for a name directly in the zone tells whether a login,
-  a device or a node has it (a regression of S-351, also through the Events of a route). Fix: one neutral result
-  for a name outside the cluster label without a pattern or an approval. Tests: fsm (`TestK8sNamesScope`).
-- [ ] S-461 (low, P-I, A11 with an approval): an approved wildcard `*.x.corp` is applied below the one-label name
-  `corp` of another publication or a device service. Fix: `wildcardScope` checks the first label as for a name with
-  more labels. Tests: fsm.
+  name gets `applied` without a second row (or `refused`), not an error of the request. Tests: fsm. Done:
+  `evalExtraNames` gets the other names of the publication; an extra name that is one of them is `applied` without
+  its own row and does not count against a limit. Test `TestK8sNamesOwnName`; `doc/admin/kubernetes.md` (1332afa6).
+- [x] S-460 (low, P-C): `NameNotPermitted` against `NamePending` for a name directly in the zone tells whether a login,
+  a device or a node has it (a regression of S-351, also through the Events of a route). Fix: one neutral result for
+  a name outside the cluster label without a pattern or an approval. Tests: fsm (`TestK8sNamesScope`). Done: a name
+  elsewhere in the zone without a pattern or an approval waits (`NamePending`) before the checks of the owners, also
+  a wildcard; the checks run at the approval, and then the admin gets `NameNotPermitted`. Test
+  `TestK8sNamesNeutralResult`; the expected results of `TestK8sNamesScope`, `TestK8sWildcards` and
+  `TestK8sNamesPeerName` changed; `doc/admin/kubernetes.md` (5a53cf3d).
+- [x] S-461 (low, P-I, A11 with an approval): an approved wildcard `*.x.corp` is applied below the one-label name `corp`
+  of another publication or a device service. Fix: `wildcardScope` checks the first label as for a name with more
+  labels. Tests: fsm. Done: `wildcardScope` outside the cluster label refuses with `NameConflict` when another
+  publication has the first label as its name, or a name of a device service is at or above the parent
+  (`serviceNameTaken`). Test `TestK8sWildcardBelowOneLabel` (a name of another publication; the branch of a device
+  service has no test of its own); `doc/admin/kubernetes.md` (ed0a0426).
