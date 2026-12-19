@@ -337,7 +337,8 @@ func (c *changeSet) putService(ctx context.Context, o *raftv1.PutService) error 
 
 // addServiceIdentity adds the identity of a service on a host: the device name (relative to the zone) and the lowest
 // free address, held while the identity exists (as the address of a bridge identity, plan 61 §5). The ID comes from
-// the service, the host and the time of the entry: each node computes the same one.
+// the service, the host and the number of earlier identities of the pair: each node and each review computes the same
+// one.
 func (c *changeSet) addServiceIdentity(ctx context.Context, op, service, device, name string) error {
 	if !validZone(name) {
 		return reject("%s: the device name %s of the identity has a label of more than 63 characters", op, name)
@@ -354,8 +355,19 @@ func (c *changeSet) addServiceIdentity(ctx context.Context, op, service, device,
 	if len(hosts) == 0 {
 		return ErrPoolFull
 	}
-	sum := sha256.Sum256([]byte(service + "\x00" + device + "\x00" + strconv.FormatInt(c.now, 10)))
-	id, err := ids.NewFrom(ids.ServiceIdentity, time.UnixMilli(c.now), bytes.NewReader(sum[:]))
+	// The ID does not depend on the time of the entry: the review before the apply shows the same hosts, and the
+	// approvals sign them. The rows of ended identities stay, so the count makes each ID new.
+	var earlier int64
+	if err := c.tx.QueryRowContext(ctx, `SELECT count(*) FROM service_identities WHERE service_id = ? AND device_id = ?`,
+		service, device).Scan(&earlier); err != nil {
+		return err
+	}
+	born, ok := ids.Time(service)
+	if !ok {
+		born = time.UnixMilli(0)
+	}
+	sum := sha256.Sum256([]byte(service + "\x00" + device + "\x00" + strconv.FormatInt(earlier, 10)))
+	id, err := ids.NewFrom(ids.ServiceIdentity, born, bytes.NewReader(sum[:]))
 	if err != nil {
 		return err
 	}

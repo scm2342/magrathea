@@ -105,6 +105,10 @@ func TestDeviceServices(t *testing.T) {
 	add.ZoneNames = []string{"git"}
 	if rv, err := Preview(ctx, n.db, n.owner.user, ops(add), n.f.now.UnixMilli()); err != nil || rv.Risk != RiskHigh {
 		t.Fatalf("PutService: risk %v, %v", rv.Risk, err)
+	} else if later, err := Preview(ctx, n.db, n.owner.user, ops(add), n.f.now.UnixMilli()+1500); err != nil ||
+		later.Effects.Hash() != rv.Effects.Hash() {
+		// The apply comes after the review: the approvals sign the effects, so they must not depend on the time.
+		t.Fatalf("PutService: the effects depend on the time: %v and %v, %v", rv.Effects.Hosts, later.Effects.Hosts, err)
 	}
 	mustApply(t, n.apply(n.changeSet(n.owner, ops(add), nil)))
 	if u := n.lastUndo(); len(u) != 1 || u[0].GetRemoveService().GetId() != id {
