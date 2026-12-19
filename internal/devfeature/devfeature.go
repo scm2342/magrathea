@@ -33,9 +33,14 @@ var Features = []string{
 // it. It is not in Features: the devices of the other platforms never get it, and no update can give it to them.
 const WireGuardBridge = "device/wireguard-bridge"
 
-// IsHostCapability reports whether f is a capability of the host (WireGuardBridge), not a feature of the gate. The
-// ratchet of the gate never records it: one host without it must not stop the server node on it.
-func IsHostCapability(f string) bool { return f == WireGuardBridge }
+// DNSWildcard is a capability of the agent, not a feature of the gate (plan 59 §4): its zone code reads wildcard
+// names. The server nodes give a wildcard record only to a host that reports it; an older agent refuses the whole
+// zone view with a wildcard. It is not in Features: an older agent does not have to update.
+const DNSWildcard = "device/dns-wildcard"
+
+// IsHostCapability reports whether f is a capability of the host (WireGuardBridge, DNSWildcard), not a feature of the
+// gate. The ratchet of the gate never records it: one host without it must not stop the server node on it.
+func IsHostCapability(f string) bool { return f == WireGuardBridge || f == DNSWildcard }
 
 // The units of the WireGuard bridges: of the agent and of a server node (contrib/systemd, the NixOS module).
 const (
@@ -49,7 +54,7 @@ func Host() []string { return hostCapabilities(serverBridgeUnit) }
 // Report returns the features of this binary for a report of the agent: Features and the capabilities of the host,
 // sorted.
 func Report() []string {
-	out := slices.Concat(Features, hostCapabilities(agentBridgeUnit))
+	out := slices.Concat(Features, hostCapabilities(agentBridgeUnit), []string{DNSWildcard})
 	slices.Sort(out)
 	return out
 }

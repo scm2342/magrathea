@@ -45,9 +45,7 @@ func (s *Stub) Set(f *File) {
 				allow = append(allow, p.Masked())
 			}
 		}
-		for _, r := range f.Records {
-			names[r.Name] = append(names[r.Name], r)
-		}
+		names = index(zone, f.Records)
 		if f.Mode == ModeFull {
 			forward = slices.Clone(f.Servers)
 		}
@@ -61,7 +59,13 @@ func (s *Stub) Set(f *File) {
 func (s *Stub) Status() (zone string, names int, listen []string, err error) {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	return s.zone, len(s.names), slices.Clone(s.listen), s.err
+	n := 0
+	for _, recs := range s.names {
+		if len(recs) > 0 { // not an empty non-terminal
+			n++
+		}
+	}
+	return s.zone, n, slices.Clone(s.listen), s.err
 }
 
 // Sync makes the stub serve on exactly these addresses (UDP and TCP, port). An address that does not bind yet
@@ -369,7 +373,7 @@ func truncateUDP(w dns.ResponseWriter, req, m *dns.Msg) {
 func answer(names map[string][]Record, name string, qtype uint16) ([]dns.RR, int) {
 	var out []dns.RR
 	for range maxCNAME {
-		recs, ok := names[name]
+		recs, ok := lookup(names, name)
 		if !ok {
 			if len(out) > 0 {
 				return out, dns.RcodeSuccess // the target of a CNAME is not in the view
@@ -385,7 +389,7 @@ func answer(names map[string][]Record, name string, qtype uint16) ([]dns.RR, int
 		if cname != nil && qtype != dns.TypeCNAME {
 			out = append(out, rr(*cname))
 			name = cname.Value
-			if _, in := names[name]; !in {
+			if _, in := lookup(names, name); !in {
 				return out, dns.RcodeSuccess // outside the zone view: the client follows the chain
 			}
 			continue
@@ -398,6 +402,55 @@ func answer(names map[string][]Record, name string, qtype uint16) ([]dns.RR, int
 		return out, dns.RcodeSuccess // NODATA when the name has no record of the type
 	}
 	return out, dns.RcodeServerFailure // a loop of CNAMEs
+}
+
+// index returns the records by name, with an empty entry for each empty non-terminal of the zone (a name that has
+// only names below it, also the zone itself): such a name exists, it gets NODATA and no answer of a wildcard
+// (RFC 4592).
+func index(zone string, recs []Record) map[string][]Record {
+	names := map[string][]Record{}
+	for _, r := range recs {
+		names[r.Name] = append(names[r.Name], r)
+	}
+	for _, r := range recs {
+		for p := parent(r.Name); p != "" && (p == zone || strings.HasSuffix(p, "."+zone)); p = parent(p) {
+			if _, ok := names[p]; ok {
+				break // its parents are in the map already, or the zone is reached
+			}
+			names[p] = []Record{}
+		}
+	}
+	return names
+}
+
+// parent returns the name without its first label ("" for a name of one label).
+func parent(name string) string {
+	_, p, _ := strings.Cut(name, ".")
+	return p
+}
+
+// lookup returns the records of a name: its own, or the records of the wildcard of its closest encloser with the
+// name (RFC 4592, plan 59 §4). A name with records or with names below it does not get the wildcard.
+func lookup(names map[string][]Record, name string) ([]Record, bool) {
+	if recs, ok := names[name]; ok {
+		return recs, true
+	}
+	for p := parent(name); p != ""; p = parent(p) {
+		if _, ok := names[p]; !ok {
+			continue
+		}
+		w := names["*."+p] // the closest encloser p: only its wildcard
+		if len(w) == 0 {
+			return nil, false
+		}
+		out := make([]Record, len(w))
+		for i, r := range w {
+			r.Name = name
+			out[i] = r
+		}
+		return out, true
+	}
+	return nil, false
 }
 
 func rr(r Record) dns.RR {

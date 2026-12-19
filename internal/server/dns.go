@@ -62,9 +62,6 @@ func (s *Server) loadZoneNames(ctx context.Context, n *networkInfo, model *polic
 			rows.Close()
 			return nil, err
 		}
-		if strings.HasPrefix(r.Name, "*.") {
-			continue // plan 59 §4: no zone view has a wildcard yet (zone.Parse of the agent refuses it)
-		}
 		r.Name += "." + n.zone
 		z.admin = append(z.admin, r)
 		z.adminNames[r.Name] = true
@@ -77,7 +74,7 @@ func (s *Server) loadZoneNames(ctx context.Context, n *networkInfo, model *polic
 	k8sNames := map[string][]string{}
 	krows, err := s.cfg.State.QueryContext(ctx, `SELECT x.device_id, n.name || '.' || ? FROM k8s_names n
 		JOIN k8s_proxies x ON x.publication_id = n.publication_id AND x.replica = 0
-		WHERE n.network_id = ? AND x.device_id IS NOT NULL AND n.name NOT LIKE '*.%' ORDER BY n.name`, n.zone, n.id)
+		WHERE n.network_id = ? AND x.device_id IS NOT NULL ORDER BY n.name`, n.zone, n.id)
 	if err != nil {
 		return nil, err
 	}
@@ -153,14 +150,24 @@ func (z *zoneNames) view(model *policy.Model, out *policy.Output, self policy.Ho
 			v.Records = append(v.Records, z.peers[p.ID]...)
 		}
 	}
-	v.Records = sortRecords(append(v.Records, z.admin...))
+	v.Records = withWildcards(sortRecords(append(v.Records, z.admin...)), self.Server || self.DNSWildcard)
 	return v
+}
+
+// withWildcards removes the wildcard records for a host whose agent does not read them (plan 59 §4: an older agent
+// refuses the whole zone view). A server node has the gate dns/wildcard.
+func withWildcards(recs []*apiv1.ZoneRecord, ok bool) []*apiv1.ZoneRecord {
+	if ok {
+		return recs
+	}
+	return slices.DeleteFunc(recs, func(r *apiv1.ZoneRecord) bool { return strings.HasPrefix(r.GetName(), "*.") })
 }
 
 // peerView returns the records of the DNS view of a WireGuard peer (plan 58 §5): its own names, the names of the hosts
 // that the outbound rules of the bridge identity let the peer reach, and all admin records. Sorted and without
 // duplicates.
-func (z *zoneNames) peerView(model *policy.Model, out *policy.Output, identity policy.Host, p policy.Peer) []*apiv1.ZoneRecord {
+func (z *zoneNames) peerView(model *policy.Model, out *policy.Output, identity policy.Host, p policy.Peer,
+	wildcards bool) []*apiv1.ZoneRecord {
 	recs := slices.Clone(z.peers[p.ID])
 	ic := out.Hosts[identity.ID]
 	for _, h := range model.Hosts {
@@ -169,7 +176,7 @@ func (z *zoneNames) peerView(model *policy.Model, out *policy.Output, identity p
 		}
 	}
 	recs = append(recs, z.admin...)
-	return sortRecords(recs)
+	return withWildcards(sortRecords(recs), wildcards)
 }
 
 // sortRecords sorts records by name, type and value and removes duplicates.

@@ -287,7 +287,14 @@ compromised cluster (A11) can send a false namespace, but only a namespace of th
   domains. The admin records are one owner: an admin wildcard and admin records below it go together. An admin
   wildcard has only A and AAAA records.
 - A wildcard of a publication and the other names of the same publication go together (one owner).
-- Until the agents can read a wildcard (part 3), the server node does not put a wildcard into a zone view.
+- The older agents: the agent reports the capability `device/dns-wildcard` (as `device/wireguard-bridge`, not a
+  feature of the gate: an older agent does not have to update). The server node puts a wildcard record only into the
+  zone view of a host that reports it, and of a server node (the gate `dns/wildcard`). The view of a WireGuard peer
+  has a wildcard only when the host of its bridge reports it. This replaces "the versions of plan 33" of §4: the
+  capability is the same check, and the agent of each platform (also the Android core) reports it.
+- The stub resolver (`internal/zone`): an index with an empty entry for each empty non-terminal, so that such a
+  name gets NODATA (before: NXDOMAIN) and no answer of a wildcard; the wildcard of the closest encloser answers
+  with the name of the query (RFC 4592), also for the target of a CNAME.
 
 ## 5. The PROXY protocol
 

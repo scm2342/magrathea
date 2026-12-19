@@ -39,7 +39,8 @@ func NewViews() *Views {
 
 // CheckRecord checks a record of the zone z (the rules of Parse).
 func CheckRecord(z string, r Record) error {
-	if !ValidName(r.Name) || (r.Name != z && !strings.HasSuffix(r.Name, "."+z)) {
+	name, wildcard := strings.CutPrefix(r.Name, "*.") // plan 59 §4: a wildcard, only A and AAAA
+	if !ValidName(name) || (name != z && !strings.HasSuffix(name, "."+z)) || wildcard && r.Type == "CNAME" {
 		return fmt.Errorf("zone: record name %q is not in %s", r.Name, z)
 	}
 	switch r.Type {
@@ -63,11 +64,7 @@ func CheckRecord(z string, r Record) error {
 func (v *Views) Set(zone string, views map[netip.Addr][]Record, forward []string) {
 	byAddr := map[netip.Addr]map[string][]Record{}
 	for a, recs := range views {
-		names := map[string][]Record{}
-		for _, r := range recs {
-			names[r.Name] = append(names[r.Name], r)
-		}
-		byAddr[a.Unmap()] = names
+		byAddr[a.Unmap()] = index(zone, recs)
 	}
 	v.mu.Lock()
 	v.zone, v.views, v.forward = zone, byAddr, forward

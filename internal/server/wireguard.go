@@ -343,7 +343,14 @@ func (s *Server) bridgeConfigs(ctx context.Context, model *policy.Model, pol *po
 			}
 			c.Peers = append(c.Peers, pc)
 		}
-		bridgeDNS(c, model, pol, zone, id)
+		// Plan 59 §4: the stub of the bridge serves the views; the agent of its host must read wildcards.
+		wildcards := false
+		for _, h := range model.Hosts {
+			if h.ID == host {
+				wildcards = h.Server || h.DNSWildcard
+			}
+		}
+		bridgeDNS(c, model, pol, zone, id, wildcards)
 		out[host] = append(out[host], c)
 	}
 	return out, nil
@@ -370,7 +377,7 @@ func hostsBridges(ctx context.Context, q *sql.DB, device, node sql.NullString) (
 // bridgeDNS sets the DNS of a bridge (plan 58 §5): one view with the records of all its peers, and the indexes of the
 // records of each peer.
 func bridgeDNS(c *apiv1.WireGuardBridgeConfig, model *policy.Model, pol *policy.Output, zone *zoneNames,
-	identity policy.Host) {
+	identity policy.Host, wildcards bool) {
 	byPeer := map[string]policy.Peer{}
 	for _, p := range model.Peers {
 		byPeer[p.ID] = p
@@ -378,7 +385,7 @@ func bridgeDNS(c *apiv1.WireGuardBridgeConfig, model *policy.Model, pol *policy.
 	views := make([][]*apiv1.ZoneRecord, len(c.Peers))
 	var all []*apiv1.ZoneRecord
 	for i, pc := range c.Peers {
-		views[i] = zone.peerView(model, pol, identity, byPeer[pc.GetId()])
+		views[i] = zone.peerView(model, pol, identity, byPeer[pc.GetId()], wildcards)
 		all = append(all, views[i]...)
 	}
 	c.Dns = &apiv1.ZoneView{Zone: zone.zone, Records: sortRecords(all)}

@@ -37,6 +37,7 @@ import (
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/apiclient"
 	"github.com/scm2342/magrathea/internal/consent"
+	"github.com/scm2342/magrathea/internal/devfeature"
 	"github.com/scm2342/magrathea/internal/fsm"
 	"github.com/scm2342/magrathea/internal/ids"
 	"github.com/scm2342/magrathea/internal/joindesc"
@@ -1278,6 +1279,32 @@ func TestZoneView(t *testing.T) {
 	}
 	if got := strings.Join(hides, " "); resp.Msg.GetZone() != "home.internal" || got != "gitlab: phone.alice:phone.alice.home.internal" {
 		t.Errorf("ListDNSRecords: zone %q, %q", resp.Msg.GetZone(), got)
+	}
+	// Plan 59 §4: a wildcard only in the view of a host whose agent reports the capability dns-wildcard.
+	if _, err := e.state.Exec(`INSERT INTO enabled_features VALUES ('dns/wildcard')`); err != nil {
+		t.Fatal(err)
+	}
+	if res := e.changeSet(laptop,
+		op(&raftv1.PutDNSRecord{Id: mustID(ids.DNSRecord), Name: "*.lab", Type: "A", Value: "10.87.0.97", TtlS: 300}),
+	); res.Rejected() {
+		t.Fatal(res.Reason)
+	}
+	if got := view(phone); strings.Contains(got, "*.lab") {
+		t.Errorf("a wildcard for an agent without the capability: %q", got)
+	}
+	posture, _ := proto.Marshal(&apiv1.Posture{Features: []string{devfeature.DNSWildcard}})
+	if _, err := phone.client.ReportStatus(ctx, connect.NewRequest(&apiv1.ReportStatusRequest{AppliedConfigVersion: 1,
+		Posture: posture, AgentVersion: Version})); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := e.srv.replicate(ctx, e.srv.postureLog()); err != nil {
+		t.Fatal(err)
+	}
+	if got := view(phone); !strings.Contains(got, "*.lab.home.internal=10.87.0.97") {
+		t.Errorf("no wildcard for an agent with the capability: %q", got)
+	}
+	if got := view(laptop); strings.Contains(got, "*.lab") {
+		t.Errorf("a wildcard for the laptop: %q", got)
 	}
 }
 

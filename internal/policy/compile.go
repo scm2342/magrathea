@@ -100,6 +100,9 @@ type Host struct {
 	// FirewallCIDR: the agent of the host reports the device feature firewall-cidr (plan 58 §3): only such a host gets
 	// the rules and the routes of WireGuard peers.
 	FirewallCIDR bool
+	// DNSWildcard: the agent of the host reports the capability dns-wildcard (plan 59 §4): only such a host gets the
+	// wildcard records in its zone view.
+	DNSWildcard bool
 }
 
 // Route is a route of the model (plans/24): site networks behind gateways.

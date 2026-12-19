@@ -11,6 +11,7 @@ import (
 	"strings"
 
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	"github.com/scm2342/magrathea/internal/devfeature"
 	"github.com/scm2342/magrathea/internal/pki"
 	"github.com/scm2342/magrathea/internal/policy"
 )
@@ -256,9 +257,9 @@ func peerGroups(ctx context.Context, q Querier, userID, profileID, login string)
 }
 
 // hostFeatures marks the hosts of the model whose agent (a device: its last posture) or node (the node gate) reports
-// the device feature firewall-cidr.
+// the device feature firewall-cidr, and the capability dns-wildcard.
 func hostFeatures(ctx context.Context, q Querier, model *policy.Model) error {
-	have := map[string]bool{}
+	have, wildcard := map[string]bool{}, map[string]bool{}
 	for _, query := range []string{`SELECT device_id, features FROM device_postures`,
 		`SELECT node_id, features FROM node_versions`} {
 		rows, err := q.QueryContext(ctx, query)
@@ -272,7 +273,9 @@ func hostFeatures(ctx context.Context, q Querier, model *policy.Model) error {
 				rows.Close()
 				return err
 			}
-			have[id] = slices.Contains(strings.Split(fs.String, "\n"), FeatureFirewallCIDR)
+			list := strings.Split(fs.String, "\n")
+			have[id] = slices.Contains(list, FeatureFirewallCIDR)
+			wildcard[id] = slices.Contains(list, devfeature.DNSWildcard)
 		}
 		rows.Close()
 		if err := rows.Err(); err != nil {
@@ -282,6 +285,7 @@ func hostFeatures(ctx context.Context, q Querier, model *policy.Model) error {
 	for i := range model.Hosts {
 		if model.Hosts[i].Bridge == "" {
 			model.Hosts[i].FirewallCIDR = have[model.Hosts[i].ID]
+			model.Hosts[i].DNSWildcard = wildcard[model.Hosts[i].ID]
 		}
 	}
 	return nil
