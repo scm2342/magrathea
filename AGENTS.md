@@ -71,12 +71,13 @@ SR-2026-12-14); release 0.47 (plan 56, ADR-0085: Kubernetes Services as devices 
 device, a gateway and a server node, questions 479 to 483; the fixes of SR-2026-12-15b, question 484); release 0.49
 (Phase 8c, plan 52, ADR-0082, ADR-0083, ADR-0088: Windows as a device, questions 412 to 420 and 485; the fixes of
 SR-2026-12-17, question 486); release 0.50 (plan 58, ADR-0090: the WireGuard bridge, questions 493 to 498; S-291 and
-S-399; the fixes of SR-2026-12-18, question 513)**
+S-399; the fixes of SR-2026-12-18, question 513); release 0.51 (plan 59, ADR-0091: more names for a
+Kubernetes Service, HTTPS; plan 60, ADR-0092: attachments of documents; plan 61, ADR-0093: services of a device;
+questions 499 to 520; the fixes of SR-2026-12-19, question 521)**
 (Linux: CLI, TUI, web GUI and MCP; Android: the app in `android/` with the Go core in `mobile/`; macOS: a device;
 OpenBSD and FreeBSD: a device and a server node; Windows: a device).
 The exit tests of Phases 1 to 6 run on a real network and on phones.
-Phase 8 has all its platforms (NetBSD only after a request). Next: release 0.51 (plans 59, 60 and 61); then Phase 9,
-hardening (plan 05);
+Phase 8 has all its platforms (NetBSD only after a request). Next: Phase 9, hardening (plan 05);
 the self-update (plan 42 step g) has no release yet. The parts of Phase 7 that moved out are IDEA-0022 to IDEA-0024.
 
 ## Layout

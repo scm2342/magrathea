@@ -5,7 +5,11 @@ of the security reviews and their fixes are in [plan 30](plans/30-security-fixes
 [plan 05](plans/05-roadmap.md). There is no promise of compatibility before release 1.0. Each release migrates the
 state of the server nodes automatically; an older binary refuses a newer state.
 
-## Unreleased
+## 0.51.0
+
+More names for a Kubernetes Service and HTTPS for the web sites of the overlay (plan 59, ADR-0091), attachments of
+documents (plan 60, ADR-0092), and the services of a device (plan 61, ADR-0093; questions 499 to 520). All of it
+needs release 0.51 on all server nodes; each part has its gate.
 
 - HTTPS for the web sites of the overlay (plan 59 step e): the new page `doc/admin/https.md` with the recipe of a
   private CA (the offline root of the announcement, an intermediate with the limits of each cluster, cert-manager with
@@ -31,7 +35,7 @@ state of the server nodes automatically; an older binary refuses a newer state.
   or `magrathea.io/gateway`), and without the labels it is not published (`GatewayRequired`). The operator writes
   Events to a route whose names are not applied. The approval of waiting names selects the request of a source
   namespace by its hash.
-- Services of a device (plan 61, ADR-0093; not complete): the state of the services, the offers and the gate
+- Services of a device (plan 61, ADR-0093): the state of the services, the offers and the gate
   `device_services`; one identity for each service and host, with its own name, address and groups (`mg:device-service`;
   `any` does not select it). The host records the key of each identity with a statement of its device key and gets its
   certificate (`RenewService`); the issue log names the identity. The unit `magrathea-services` runs a proxy in user
@@ -65,6 +69,31 @@ state of the server nodes automatically; an older binary refuses a newer state.
   cluster gets `-gateway-api` and `-max-names` (default 500). New conditions `NameOutsideZone` and `LimitReached`;
   a second rate limit for the changes of names. All of it needs release 0.51 on all server nodes (the gate
   `k8s/names`).
+
+Security (the round SR-2026-12-19, findings S-431 to S-461 of plan 30; all fixed in this release except S-442 and
+S-443, which are in the backlog). All findings are in code that no earlier release has:
+
+- A host whose name is a login of an old collision gets no service, and a request that makes the state invalid is
+  rejected (S-431). Stop and remove are never refused by the rate limit (S-434). The gate `profiles` stops the
+  services of the devices of users, not only new requests (S-435). The address of an ended service identity is held
+  until its last certificate expires (S-436); its certificates follow a revocation of the host (S-441).
+- No default backend: a port of a service without a local backend is closed, not sent to the same port on
+  `127.0.0.1` (S-432). Inside a pre-approval, `services publish` can not change a backend or set one outside the
+  ports of the service (S-433). The proxies do not see the sockets of Magrathea (S-437); a proxy stops at the end of
+  its service (S-444); a publish writes a new generation (S-445); the capability `device/service-proxy` needs
+  Landlock (S-451).
+- Kubernetes names: an unpublish withdraws the approvals of the names (S-455); no name at or below a WireGuard peer
+  (S-456) or below a one-label name of another owner (S-461); no full name over 253 characters, and the agent and the
+  server node leave out a record that the zone refuses (S-457); the audit event `k8s.published` keeps the Service
+  (S-458); an extra name that is a name of the same Service is no error (S-459); a name elsewhere in the zone waits
+  for an approval before the checks of the owners, so that the result tells nothing about the logins and devices
+  (S-460). The operator forgets old Event keys (S-446).
+- Frontends: MCP shows an attachment only after the check of the agent (S-438); `list_k8s_clusters` gives each field
+  of a namespace entry (S-439); the review names the services (S-447); `consent save` writes no empty file (S-448);
+  a change of a service offer keeps the fields that are not given (S-454).
+- The documentation: the HTTPS recipe excludes the IP addresses for the intermediate (S-440), the parts that are not
+  tested are marked (S-452), the limits of the proxies (S-450), the consent (S-449), the security page for users
+  (S-453).
 
 ## 0.50.0
 

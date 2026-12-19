@@ -631,7 +631,7 @@ Not public yet, for friends and other early users, but set up as a public projec
   - [x] A security round before the tag (SR-2026-12-18, S-403 to S-430; S-430 in the backlog), then the full check
     and the status.
 
-- [ ] Release 0.51 (the owner, 2026-12-18, question 508): more names for a Kubernetes Service (plan 59, ADR-0091)
+- [x] Release 0.51 (the owner, 2026-12-18, question 508): more names for a Kubernetes Service (plan 59, ADR-0091)
   and attachments of documents (plan 60, ADR-0092). The design had a security review (2026-12-18); questions 509 to
   512 are decided, and the ADRs are Accepted.
   Also in 0.51 (the owner, 2026-12-19, question 514): services of a device (plan 61, ADR-0093). The design had a
@@ -669,7 +669,8 @@ Not public yet, for friends and other early users, but set up as a public projec
     polkit (R-05), the pre-approval, the tray and the local web GUI; the device lists and the topology with the
     identities of the services. Done (2026-12-19, plan 61 §14).
   - [x] Plan 39: the lines of plan 61 §12 for A3, A5 and A6 (with plan 61 (c)). Done (2026-12-19).
-  - [ ] A security round before the tag, then the full check and the status.
+  - [x] A security round before the tag (SR-2026-12-19, S-431 to S-461; S-442 and S-443 in the backlog), then the
+    full check and the status.
 
 ## Designed, without a release (2026-12-04)
 The owner promoted IDEA-0034 to IDEA-0038 to designs (questions 317 to 328). Plan 44 went into release 0.37; plan 43

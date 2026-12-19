@@ -236,7 +236,7 @@ add_text(s, MARGIN, Inches(2.0), W - 2 * MARGIN, Inches(1.4), ["Magrathea"], siz
 add_text(s, MARGIN, Inches(3.3), W - 2 * MARGIN, Inches(1.0),
          ["A distributed management system for Nebula networks"], size=26, color=SAND, bullets=False)
 add_text(s, MARGIN, Inches(4.9), W - 2 * MARGIN, Inches(1.2),
-         ["Concept, plan and setup", f"Status: Phases 1 to 8 (releases 0.2 to 0.50) – {DATE}"], size=18, color=WHITE, bullets=False)
+         ["Concept, plan and setup", f"Status: Phases 1 to 8 (releases 0.2 to 0.51) – {DATE}"], size=18, color=WHITE, bullets=False)
 _slide_no += 1
 
 # 2 Problem
@@ -1974,6 +1974,24 @@ add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
     'Release 0.51: more names for a Kubernetes Service, typed attachments, services of a device (plans 59, 60, 61)',
 ], size=13)
 
+s = new_slide('Release 0.51: names and services', 'plans 59 to 61, ADR-0091 to ADR-0093, questions 499 to 521')
+table(s, MARGIN, BODY_TOP, Inches(6.3), ["Topic", 'Release 0.51'], [
+    ['K8s names', 'more names for a Service, wildcards, the routes of the Gateway API, PROXY v2'],
+    ['HTTPS', 'the recipe of a private CA with cert-manager; the VM test k8s-https'],
+    ['Attachments', 'the CA certificate of the web sites in an announcement; checked by the agent'],
+    ['Services', 'a service of a device with its own identity, name, address and groups'],
+    ['Users', 'group offers, own, a lifetime, stop and start, the pre-approval, the tray'],
+    ['Names', 'a login and a device, node or peer name exclude each other'],
+], [1.5, 4.8], size=12, row_h=0.6, highlight={0: TEAL_LIGHT, 1: TEAL_LIGHT, 2: TEAL_LIGHT, 3: TEAL_LIGHT, 4: TEAL_LIGHT, 5: TEAL_LIGHT, 6: TEAL_LIGHT})
+add_text(s, Inches(7.1), BODY_TOP, Inches(5.63), Inches(5.4), [
+    '!Security round SR-2026-12-19',
+    'No critical; 1 high, 14 medium, 16 low (S-431 to S-461); all fixed in 0.51 except S-442 and S-443 (backlog)',
+    '!High and medium',
+    'S-431 a service on a host with a login name; S-432 no default backend; S-437 the proxies do not see the sockets; S-455 to S-459 the Kubernetes names',
+    '!Next',
+    'Phase 9, hardening (plan 05)',
+], size=13)
+
 # 15 Roadmap
 s = new_slide("Roadmap", "plans/05")
 phases = [
@@ -2000,7 +2018,7 @@ for i, (n, name, desc) in enumerate(phases):
     box(s, x, yy, bw, bh, [f"Phase {n}" + (" ✓" if done else (" – next" if n == "9" else "")), name, desc],
         fill=fill, line=line, size=15)
 add_text(s, MARGIN, BODY_TOP + Inches(4.4), W - 2 * MARGIN, Inches(0.9), [
-    "Security (plan 30): 0.13, 0.14, 0.17.1, 0.18, 0.20, 0.23.1, 0.24, 0.25.1, 0.26, 0.30–0.38 ✓. 0.33 ✓ webhooks; 0.35 ✓ consent documents; 0.37 ✓ backups; 0.38 ✓ GitHub, approvals; 0.39 ✓ macOS; 0.40 ✓ config as a file, consent; 0.41 ✓ host integration; 0.42 ✓ apt and dnf repositories; 0.43 ✓ frontend parity; 0.44 ✓ macOS join and hooks; 0.45 ✓ the soft release; 0.46 ✓ ghcr.io, PQ backups; 0.47 ✓ Kubernetes, SR-2026-12-15; 0.48 ✓ OpenBSD and FreeBSD, SR-2026-12-15b; 0.49 ✓ Windows, SR-2026-12-17; 0.50 ✓ WireGuard bridge, SR-2026-12-18. Next: 0.51 (plans 59, 60, 61).",
+    "Security (plan 30): 0.13, 0.14, 0.17.1, 0.18, 0.20, 0.23.1, 0.24, 0.25.1, 0.26, 0.30–0.38 ✓; a security round before each release since 0.39 (0.47 ✓ Kubernetes; 0.48 ✓ OpenBSD, FreeBSD; 0.49 ✓ Windows; 0.50 ✓ WireGuard bridge; 0.51 ✓ services of a device, SR-2026-12-19). Next: Phase 9.",
     "Later: MDM investigation (ADR-0018). Delayed until purchase: notarized macOS .pkg, signed MSI + winget, Google Play, iOS (ADR-0011)."],
     size=13, color=GREY, bullets=False)
 
@@ -2123,18 +2141,17 @@ add_text(s, MARGIN, BODY_TOP, Inches(5.9), Inches(5.3), [
 ], size=15)
 add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.3), [
     "!All questions are decided",
-    "520 questions on main: the decisions are in the plans and in ADR-0001 to ADR-0093.",
-    "The last one, 478: the attacker A11 (a Kubernetes cluster) is in the standard of the security round.",
+    "521 questions on main: the decisions are in the plans and in ADR-0001 to ADR-0093.",
+    "The last one, 521: the findings of SR-2026-12-19 go into 0.51; S-442 and S-443 into the backlog.",
     "!Ideas",
     "The ideas in ideas/ are for a later time (ADR-0031); they do not change a decision.",
     "!Next",
-    "Release 0.51: plans 59, 60 and 61 (ADR-0091, ADR-0092, ADR-0093).",
-    "Then Phase 9, hardening (plan 05).",
+    "Phase 9, hardening (plan 05).",
 ], size=15)
 
 # 18 Current state
 s = new_slide("Current state", DATE)
-box(s, MARGIN, BODY_TOP, Inches(3.9), Inches(1.0), ["Phases 1 to 8", "releases 0.2 to 0.50"],
+box(s, MARGIN, BODY_TOP, Inches(3.9), Inches(1.0), ["Phases 1 to 8", "releases 0.2 to 0.51"],
     fill=TEAL_LIGHT, line=TEAL, size=18)
 add_text(s, MARGIN, BODY_TOP + Inches(1.1), Inches(5.9), Inches(4.3), [
     "!Done",
@@ -2150,12 +2167,13 @@ add_text(s, MARGIN, BODY_TOP + Inches(1.1), Inches(5.9), Inches(4.3), [
     "0.40: the network as a file, consent grants; 0.40.1: usability; 0.41: host firewall, hooks",
     "0.42: apt, dnf; 0.43: parity; 0.44: macOS join; 0.45: soft release; 0.46: ghcr.io; 0.47: k8s; 0.48: BSD; 0.49: Windows",
     "0.50: the WireGuard bridge (standard WireGuard clients as peers)",
+    "0.51: more names for k8s Services, HTTPS, attachments of documents, services of a device",
     "VM tests, an Android emulator, a browser; signed tarballs, APK and edge image",
 ], size=9)
 add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.4), [
     "!Next steps",
-    "0.45 was the soft release; 0.48: OpenBSD and FreeBSD; 0.49: Windows; 0.50: the WireGuard bridge.",
-    "Next: release 0.51 (plans 59, 60 and 61), then Phase 9, hardening (plan 05).",
+    "0.45 was the soft release; 0.49: Windows; 0.50: the WireGuard bridge; 0.51: services of a device.",
+    "Next: Phase 9, hardening (plan 05).",
     "Exit tests of the phases on real networks and phones; records in plan 14.",
     "!Limits now",
     "Linux, Android, macOS and Windows (devices, not signed), OpenBSD, FreeBSD; no independent security audit",
