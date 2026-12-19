@@ -231,7 +231,10 @@ compromised cluster (A11) can send a false namespace, but only a namespace of th
   with one of these keys needs the gate `k8s/names` (`useDocument`).
 - The approval of waiting names selects the waiting request by the Service (`<namespace>/<service>`). In step (a) a
   publication has at most one waiting request (the source namespace of the annotation is the namespace of the
-  Service). Step (c) adds the selection by the source namespace (routes of other namespaces).
+  Service). Step (c): a Service can have a waiting request for each source namespace (routes of other namespaces).
+  The hash of the request (S-343) selects one; the list shows each request with its source namespace and its hash.
+  Without a hash and with more than one request, the admin client refuses the approval and names the source
+  namespaces (technical default, decided by the agent).
 
 ## 4. Wildcard names
 

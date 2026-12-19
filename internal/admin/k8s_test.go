@@ -280,3 +280,28 @@ func TestS344ChartNetwork(t *testing.T) {
 		}
 	}
 }
+
+// TestApprovalSourceNamespace (plan 59 §3.6): a Service can have a waiting request for each source namespace (the
+// routes of other namespaces). The hash selects the request; without a hash, more than one request is an error.
+func TestApprovalSourceNamespace(t *testing.T) {
+	a := &raftv1.PublishService{Id: "k8p_1", ClusterId: "k8c_1", Namespace: "gw", Service: "envoy",
+		Names: []*raftv1.K8SExtraName{{Name: "wiki", SourceKind: "route", SourceNamespace: "team-a", SourceObject: "wiki"}}}
+	b := &raftv1.PublishService{Id: "k8p_1", ClusterId: "k8c_1", Namespace: "gw", Service: "envoy",
+		Names: []*raftv1.K8SExtraName{{Name: "shop", SourceKind: "route", SourceNamespace: "team-b", SourceObject: "shop"}}}
+	k := &apiv1.K8SClusterInfo{Cluster: &raftv1.PutK8SCluster{Id: "k8c_1", Name: "prod"},
+		Pending: []*apiv1.K8SPendingRequest{
+			{Namespace: "gw", Service: "envoy", Reason: "NamePending", SourceNamespace: "team-a", Request: a},
+			{Namespace: "gw", Service: "envoy", Reason: "NamePending", SourceNamespace: "team-b", Request: b}}}
+	if r, err := k8sApproval(k, "gw", "envoy", K8sRequestHash(b)); err != nil || r != b {
+		t.Errorf("the request of team-b: %v %v", r, err)
+	}
+	if r, err := k8sApproval(k, "gw", "envoy", K8sRequestHash(a)); err != nil || r != a {
+		t.Errorf("the request of team-a: %v %v", r, err)
+	}
+	if _, err := k8sApproval(k, "gw", "envoy", ""); err == nil || !strings.Contains(err.Error(), "team-a, team-b") {
+		t.Errorf("two requests without a hash: %v", err)
+	}
+	if _, err := k8sApproval(k, "gw", "envoy", "0011223344556677"); err == nil || !strings.Contains(err.Error(), "changed") {
+		t.Errorf("an unknown hash: %v", err)
+	}
+}

@@ -409,23 +409,43 @@ func K8sRequestHash(p *raftv1.PublishService) string {
 }
 
 // k8sApproval returns the waiting request of the Service ns/svc of the cluster k. request (K8sRequestHash; empty: no
-// comparison) is the hash of the request that the person saw.
+// comparison) is the hash of the request that the person saw. A Service can have a waiting request for each source
+// namespace (plan 59 §3.6): the hash selects one; without a hash, the Service must have only one.
 func k8sApproval(k *apiv1.K8SClusterInfo, ns, svc, request string) (*raftv1.PublishService, error) {
+	var found []*apiv1.K8SPendingRequest
 	for _, p := range k.GetPending() {
 		if p.GetNamespace() != ns || p.GetService() != svc {
 			continue
 		}
 		r := p.GetRequest()
-		switch {
-		case r.GetNamespace() != ns || r.GetService() != svc || r.GetClusterId() != k.GetCluster().GetId():
+		if r.GetNamespace() != ns || r.GetService() != svc || r.GetClusterId() != k.GetCluster().GetId() {
 			return nil, fmt.Errorf("the waiting request of the Service %s/%s is for another Service", ns, svc)
-		case request != "" && K8sRequestHash(r) != request:
-			return nil, fmt.Errorf("the waiting request of the Service %s/%s changed (now %s, not %s): look at it again",
-				ns, svc, K8sRequestHash(r), request)
 		}
-		return r, nil
+		if request != "" && K8sRequestHash(r) == request {
+			return r, nil
+		}
+		found = append(found, p)
 	}
-	return nil, fmt.Errorf("no waiting request of the Service %s/%s in the cluster %s", ns, svc, k.GetCluster().GetName())
+	switch {
+	case len(found) == 0:
+		return nil, fmt.Errorf("no waiting request of the Service %s/%s in the cluster %s", ns, svc,
+			k.GetCluster().GetName())
+	case request != "":
+		var now []string
+		for _, p := range found {
+			now = append(now, K8sRequestHash(p.GetRequest()))
+		}
+		return nil, fmt.Errorf("the waiting request of the Service %s/%s changed (now %s, not %s): look at it again",
+			ns, svc, strings.Join(now, ", "), request)
+	case len(found) > 1:
+		var src []string
+		for _, p := range found {
+			src = append(src, cmp.Or(p.GetSourceNamespace(), ns))
+		}
+		return nil, fmt.Errorf("the Service %s/%s has %d waiting requests (the source namespaces %s): give the hash "+
+			"of one request", ns, svc, len(found), strings.Join(src, ", "))
+	}
+	return found[0].GetRequest(), nil
 }
 
 // K8sServiceOp returns the operation of admin k8s service approve|remove for the Service <namespace>/<service>:
