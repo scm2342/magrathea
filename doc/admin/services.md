@@ -97,7 +97,9 @@ sudo magrathea services remove wiki
 - A change of an active service can not add a name directly in the zone outside the offer: remove the service and
   publish it again.
 - The limits: the services of a device that are not removed are at most the number of the offer. The addresses of
-  the services of a device that are in use or held after a removal are at most two times that number. At most 10
+  the services of a device that are in use or held after a removal are at most two times that number. After a
+  removal, the address is held until the end of the last certificate of the service (the certificate lifetime of
+  the profile of the device). At most 10
   requests of a device that publish or start a service are applied in one hour; a stop and a removal do not count,
   and this limit does not refuse them. The time of each request must be later than the time of the last
   applied request of the device, and inside the permitted clock difference.

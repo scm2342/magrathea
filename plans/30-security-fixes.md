@@ -2953,9 +2953,11 @@ no row for plan 60 and for use 3 of plan 61 (E-04); `FuzzApply` does not reach t
   the identities of hosts of profiles with `profiles`; the documentation says it. Tests: fsm, statemodel. Done: the
   offers of groups count in `serviceOfferRule` only with the gate `all` (the model and the entitlement);
   `TestServiceGateProfiles`; `doc/admin/services.md`.
-- [ ] S-436 (medium, P-I, A3): the address of an ended identity is held for the default outage budget, but its
+- [x] S-436 (medium, P-I, A3): the address of an ended identity is held for the default outage budget, but its
   certificate has the lifetime of the profile of its host. Fix: the hold is the operational lifetime of the profile
-  of the host (and of the issued certificates) plus the clock tolerance. Tests: fsm.
+  of the host (and of the issued certificates) plus the clock tolerance. Tests: fsm. Done: `endServiceIdentities`
+  holds the address until the later of the operational lifetime of the profile of the host and the last issued
+  certificate, plus the clock tolerance; `TestServiceAddressHold`; `doc/admin/services.md`.
 - [ ] S-437 (medium, P-A, A3 through a compromised proxy): the proxies run with the group `magrathea` and reach the
   control socket of the Nebula of the host (Landlock does not limit `connect` to a Unix socket with a path). Fix: the
   unit `magrathea-services` gets `InaccessiblePaths=` for the socket directories of the host (contrib and

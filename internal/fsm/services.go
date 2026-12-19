@@ -393,7 +393,21 @@ func (c *changeSet) addServiceIdentity(ctx context.Context, op, service, device,
 // endServiceIdentities ends the identities that match the condition: the address of each is held until the end of its
 // last certificate (plan 61 §5).
 func (c *changeSet) endServiceIdentities(ctx context.Context, cond string, args ...any) error {
-	certEnd := c.now + (pki.OperationalLifetime(pki.DefaultOutageBudget) + pki.ClockTolerance).Milliseconds()
+	// S-436 (SR-2026-12-19): a certificate of an identity has the operational lifetime of the profile of its host (a
+	// node can issue one before it sees the end), and the issue log has the certificates already issued: the hold is
+	// the later of the two ends, plus the clock tolerance.
+	var budget, notAfter int64
+	if err := c.tx.QueryRowContext(ctx, `SELECT coalesce(max(coalesce(p.outage_budget_ms, ?1)), ?1),
+			coalesce((SELECT max(ic.not_after_ms) FROM issued_certs ic WHERE ic.subject_id IN (SELECT id
+				FROM service_identities WHERE removed_ms IS NULL AND `+cond+`)), 0)
+		FROM devices d LEFT JOIN profiles p ON p.id = d.owner_profile_id WHERE d.id IN (SELECT device_id
+			FROM service_identities WHERE removed_ms IS NULL AND `+cond+`)`,
+		append(append([]any{pki.DefaultOutageBudget.Milliseconds()}, args...), args...)...).Scan(&budget,
+		&notAfter); err != nil {
+		return err
+	}
+	certEnd := max(c.now+pki.OperationalLifetime(time.Duration(budget)*time.Millisecond).Milliseconds(), notAfter) +
+		pki.ClockTolerance.Milliseconds()
 	if err := c.exec(ctx, `UPDATE ip_allocations SET reuse_after_ms = ? WHERE network_id = ? AND device_id IS NULL
 		AND node_id IS NULL AND host_number IN (SELECT host_number FROM service_identities WHERE removed_ms IS NULL
 			AND `+cond+`)`, append([]any{certEnd, c.net.id}, args...)...); err != nil {

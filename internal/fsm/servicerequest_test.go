@@ -429,3 +429,40 @@ func TestServiceGateProfiles(t *testing.T) {
 		t.Errorf("gate profiles: the service of the device of a user is in the model: %v, entitlement: %v", in(), e != nil)
 	}
 }
+
+// TestServiceAddressHold (S-436, SR-2026-12-19): the address of an ended identity is held at least for the lifetime
+// of a certificate of the identity (the operational lifetime of the profile of its host).
+func TestServiceAddressHold(t *testing.T) {
+	n := newAdminNet(t)
+	n.enableAll()
+	ctx := context.Background()
+	web1, prf, key := n.keyedServiceHost("web1")
+	share := n.group("share-web")
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(share, &raftv1.SetDeviceServices{Mode: ServicesProfiles}), nil)))
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(&raftv1.PutServiceOffer{TargetKind: "profile", TargetId: prf,
+		Groups: []string{share.Id}, Max: 3, Approval: "none"}), nil)))
+	if _, err := n.db.Exec(`UPDATE profiles SET outage_budget_ms = ? WHERE id = ?`,
+		(7 * 24 * time.Hour).Milliseconds(), prf); err != nil {
+		t.Fatal(err)
+	}
+	mustApply(t, n.apply(n.serviceRequest(key, &signv1.DeviceServiceRequest{DeviceId: web1, TimeMs: n.now + 1,
+		Name: "wiki", Ports: []uint32{443}, Groups: []string{"share-web"}})))
+	var ident string
+	var hostNo int64
+	_ = n.db.QueryRow(`SELECT id, host_number FROM service_identities`).Scan(&ident, &hostNo)
+	if _, err := n.db.Exec(`UPDATE service_identities SET nebula_pubkey = randomblob(32) WHERE id = ?`, ident); err != nil {
+		t.Fatal(err)
+	}
+	e, err := statemodel.Entitlement(ctx, n.db, ident)
+	if err != nil || e == nil {
+		t.Fatalf("entitlement: %v %v", e, err)
+	}
+	mustApply(t, n.apply(n.serviceRequest(key, &signv1.DeviceServiceRequest{DeviceId: web1, TimeMs: n.now + 2,
+		Name: "wiki", Remove: true})))
+	var reuse int64
+	_ = n.db.QueryRow(`SELECT reuse_after_ms FROM ip_allocations WHERE host_number = ?`, hostNo).Scan(&reuse)
+	if hold := reuse - n.now; hold < e.GetMaxLifetimeMs() {
+		t.Errorf("the address is held %v, a certificate lives %v", time.Duration(hold)*time.Millisecond,
+			time.Duration(e.GetMaxLifetimeMs())*time.Millisecond)
+	}
+}
