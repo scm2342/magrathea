@@ -2970,12 +2970,17 @@ no row for plan 60 and for use 3 of plan 61 (E-04); `FuzzApply` does not reach t
   `device-services`. Done: `InaccessiblePaths=` for the socket directories of the host in
   `contrib/systemd/magrathea-services.service` and `nix/module.nix`; `TestServicesUnitSockets` (contrib); the VM
   test `device-services` looks into the mount namespace of the unit (passed); `doc/admin/services.md`.
-- [ ] S-438 (medium, P-I, A6): MCP shows the attachments of a document as one server node gives them, without the
-  check of the agent (the statement of the voters). Fix: MCP shows an attachment only through `CheckAttachment` of the
-  agent, as the CLI, the TUI and the web GUI; else only the type and the label. Tests: mcp.
-- [ ] S-439 (medium, P-I, A5): `list_k8s_clusters` of MCP leaves out the wildcards of a namespace entry, and
+- [x] S-438 (medium, P-I, A6): MCP shows the attachments of a document as one server node gives them, without the check
+  of the agent (the statement of the voters). Fix: MCP shows an attachment only through `CheckAttachment` of the
+  agent, as the CLI, the TUI and the web GUI; else only the type and the label. Tests: mcp. Done: MCP calls
+  `CheckAttachment` of the agent of this device (now in `mcp.Backend`) and shows only its answer; without the check
+  only the type, the label and the reason. Test `TestAttachmentsOnlyAfterTheAgentCheck`; `doc/admin/consent.md`
+  (3d477b7f).
+- [x] S-439 (medium, P-I, A5): `list_k8s_clusters` of MCP leaves out the wildcards of a namespace entry, and
   `propose_k8s_cluster_put` replaces the list: a proposal from that output removes the wildcards. Fix: the field
-  `wildcards` (and each other field of the entry) in the output. Tests: mcp (a round trip of each field).
+  `wildcards` (and each other field of the entry) in the output. Tests: mcp (a round trip of each field). Done: each
+  namespace entry gives `wildcards` and `entry` (the input syntax of the put). Test `TestK8sNamespaceRoundTrip`
+  compares each field of the proto; `doc/admin/mcp.md` (36210d28).
 - [x] S-440 (medium, P-DOC, A11): the intermediate CA of the HTTPS recipe (`doc/admin/https.md`, the VM test
   `k8s-https`) has only a DNS limit, so it signs certificates for each overlay address. Fix: the recipe excludes all
   IP addresses for the intermediate (`excluded;IP:0.0.0.0/0.0.0.0,excluded;IP:::/0`); the VM test shows that a leaf
@@ -3004,10 +3009,12 @@ no row for plan 60 and for use 3 of plan 61 (E-04); `FuzzApply` does not reach t
 - [x] S-446 (low, P-A, A11): the operator keeps each Event key for ever (`o.events`). Fix: a limit and the removal of
   the keys of a route that is gone. Tests: k8soperator. Done: `writeEvents` removes the keys older than
   `eventInterval`; `TestEventKeysPruned`.
-- [ ] S-447 (low, P-AUTHZ, A5): the review of `ApproveService` and `RemoveService` shows only the ID `dsv_…`. Fix:
-  `OpText` knows the IDs of services (name and host). Tests: admin.
-- [ ] S-448 (low, P-OPS): `consent save` of the CLI writes an empty file when the agent gives no certificate. Fix: the
-  check of the TUI and the web GUI. Tests: cmd.
+- [x] S-447 (low, P-AUTHZ, A5): the review of `ApproveService` and `RemoveService` shows only the ID `dsv_…`. Fix:
+  `OpText` knows the IDs of services (name and host). Tests: admin. Done: `idRE` knows `dsv`/`dsi`; the review reads
+  "<service> on <host>". Test `TestOpTextServices` (4f765d76).
+- [x] S-448 (low, P-OPS): `consent save` of the CLI writes an empty file when the agent gives no certificate. Fix: the
+  check of the TUI and the web GUI. Tests: cmd. Done: `admin.SaveAttachment` is shared by the CLI and the TUI and
+  writes no file without a PEM. Test `TestConsentSaveWithoutPEM` (37f8f2eb).
 - [x] S-449 (low, P-DOC): `doc/user/services.md` says "a program can not publish a port without you"; the members of the
   group of the agent socket and the pre-approval are exceptions. Fix: the sentence names them;
   `doc/admin/devices.md` names each call of the action `service`. Done: `doc/user/services.md` names the
@@ -3027,10 +3034,12 @@ no row for plan 60 and for use 3 of plan 61 (E-04); `FuzzApply` does not reach t
 - [x] S-453 (low, P-DOC): `doc/user/security.md` says nothing about the services of a device and the CA certificate of
   an attachment. Fix: a section. Done: the section "Services of your device and certificates of the network" in
   `doc/user/security.md`.
-- [ ] S-454 (low, P-OPS, A5): `admin service offer` and `propose_service_offer` set each field that is not given to
-  its default, so a change of only the groups sets the lifetime to "no end"; the default `max` of an offer of a
-  profile is 3, question 518 says 5. Fix: a change keeps the current values; the default for a profile is 5. Tests:
-  cmd, mcp.
+- [x] S-454 (low, P-OPS, A5): `admin service offer` and `propose_service_offer` set each field that is not given to its
+  default, so a change of only the groups sets the lifetime to "no end"; the default `max` of an offer of a profile
+  is 3, question 518 says 5. Fix: a change keeps the current values; the default for a profile is 5. Tests: cmd, mcp.
+  Done: `admin.ServiceOfferOp` keeps the fields that are not given; the defaults of a new offer are max 5 for a
+  profile, and 3 and 8h for a group. In MCP `own`, `max` and `lifetime_hours` are optional, and `[]` clears the
+  groups or the zone names. Tests `TestServiceOfferKeepsFields` (cmd, mcp), `TestServicesPage` (16624f07).
 
 The review of plan 59 in the state machine and the server (area A2, a sixth reviewer after the note of area A):
 no way for A11 out of its scope below the cluster label without an action of an admin; 5 medium, 2 low, 4 info
