@@ -44,6 +44,7 @@ fun DocumentsScreen(app: MagratheaApp, onBack: () -> Unit) {
     var busy by remember { mutableStateOf(false) }
     var reload by remember { mutableStateOf(0) }
     var confirmWithdraw by remember { mutableStateOf(false) }
+    var attachments by remember { mutableStateOf<List<JSONObject>>(emptyList()) }
     BackHandler(enabled = open != null) { open = null }
     fun run(op: () -> Unit) {
         busy = true
@@ -67,6 +68,21 @@ fun DocumentsScreen(app: MagratheaApp, onBack: () -> Unit) {
             error = e.message
         }
     }
+    // Plan 60 §3.4, §5.1: the attachments after the check of the agent of the core; the fields and the fixed text,
+    // no save (Android does not apply the limits of a CA certificate in the store of the user).
+    LaunchedEffect(open) {
+        val d = open
+        attachments = emptyList()
+        if (d != null && (d.optJSONArray("attachments")?.length() ?: 0) > 0) {
+            try {
+                val j = withContext(Dispatchers.IO) { JSONObject(app.core.checkAttachments(d.optString("id"))) }
+                val a = j.optJSONArray("attachments")
+                attachments = (0 until (a?.length() ?: 0)).map { a!!.getJSONObject(it) }
+            } catch (e: Exception) {
+                error = e.message
+            }
+        }
+    }
     Column(Modifier.padding(16.dp).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         val doc = open
         ScreenHeader(doc?.optString("title") ?: "Documents", if (doc != null) ({ open = null }) else onBack)
@@ -80,6 +96,7 @@ fun DocumentsScreen(app: MagratheaApp, onBack: () -> Unit) {
             Card(Modifier.fillMaxWidth()) {
                 Text(doc.optString("text"), Modifier.padding(12.dp))
             }
+            attachments.forEachIndexed { i, a -> AttachmentCard(i + 1, a) }
             val accepted = list.any { it.optString("documentId") == doc.optString("id") && it.optLong("acceptedMs") > 0 }
             if (accepted) {
                 val required = doc.optBoolean("required")
@@ -151,5 +168,33 @@ private fun state(d: JSONObject): String {
         deadline > 0 && deadline < System.currentTimeMillis() -> "Accept it now"
         deadline > 0 -> "Accept it before ${fmt.format(Date(deadline))}"
         else -> "Not accepted (optional)"
+    }
+}
+
+/** An attachment after the check of the agent (plan 60 §5): the fields, the fingerprint in full, the fixed texts. */
+@Composable
+private fun AttachmentCard(n: Int, a: JSONObject) {
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            if (a.has("error")) {
+                Text("Attachment $n")
+                ErrorText(a.optString("error"))
+                return@Column
+            }
+            val kind = if (a.optBoolean("selfSigned")) "root CA" else "intermediate CA"
+            Text("Attachment $n: ${a.optString("label")} (${a.optString("type")}, $kind)")
+            val fmt = DateFormat.getDateInstance(DateFormat.SHORT)
+            val names = a.optJSONArray("permittedNames")
+            val addrs = a.optJSONArray("permittedAddresses")
+            fun list(j: org.json.JSONArray?) = (0 until (j?.length() ?: 0)).joinToString(", ") { j!!.getString(it) }
+            Text("Subject: ${a.optString("subject")}", style = MaterialTheme.typography.bodySmall)
+            Text("SHA-256: ${a.optString("fingerprint")}", style = MaterialTheme.typography.bodySmall)
+            Text("Valid: ${fmt.format(Date(a.optString("notBeforeMs").toLongOrNull() ?: 0))} to " +
+                fmt.format(Date(a.optString("notAfterMs").toLongOrNull() ?: 0)), style = MaterialTheme.typography.bodySmall)
+            Text("Web sites: ${list(names)}", style = MaterialTheme.typography.bodySmall)
+            Text("Addresses: ${list(addrs).ifEmpty { "none" }}", style = MaterialTheme.typography.bodySmall)
+            Text(a.optString("notice"))
+            if (!a.optBoolean("savePermitted")) Text(a.optString("saveRefusal"))
+        }
     }
 }

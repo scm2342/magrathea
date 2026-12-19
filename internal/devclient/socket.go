@@ -5,6 +5,7 @@ import (
 	"sync"
 	"time"
 
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	"github.com/scm2342/magrathea/gen/magrathea/api/v1/apiv1connect"
 	"github.com/scm2342/magrathea/internal/agent"
 	"github.com/scm2342/magrathea/internal/apiclient"
@@ -143,6 +144,16 @@ func (s *Socket) Identity(context.Context) (string, string, string, error) {
 }
 
 // CredentialKey returns the credential key of the network that the agent checked (ADR-0078, S-157).
+// CheckAttachment asks the agent to check an attachment (plan 60 §3.4).
+func (s *Socket) CheckAttachment(ctx context.Context, d *apiv1.Document, index int) (*localv1.CheckAttachmentResponse, error) {
+	resp, err := s.local.CheckAttachment(ctx, connect.NewRequest(&localv1.CheckAttachmentRequest{Document: d,
+		Index: uint32(index)}))
+	if err != nil {
+		return nil, err
+	}
+	return resp.Msg, nil
+}
+
 func (s *Socket) CredentialKey(ctx context.Context) (*[32]byte, error) {
 	resp, err := s.local.GetCredentialKey(ctx, connect.NewRequest(&localv1.GetCredentialKeyRequest{}))
 	if err != nil {

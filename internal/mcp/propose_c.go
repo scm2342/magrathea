@@ -514,6 +514,16 @@ type DocumentPutInput struct {
 	MaxSessionHours *int     `json:"max_session_hours,omitempty" jsonschema:"debug-grant: the longest session of an admin (0: 2 hours; at most 24)"`
 	Scopes          []string `json:"scopes,omitempty" jsonschema:"debug-grant: the scopes (empty: state, network)"`
 	PauseHours      *int     `json:"pause_hours,omitempty" jsonschema:"debug-grant: no session of an admin after the end by the user (0: 24 hours)"`
+	// Plan 60 §4: the attachments of an announcement (a person approves; only owners).
+	Attachments   []AttachmentInput `json:"attachments,omitempty" jsonschema:"announcement: at most 4 attachments; a next version without this field keeps the current ones"`
+	NoAttachments bool              `json:"no_attachments,omitempty" jsonschema:"the next version has no attachments"`
+}
+
+// AttachmentInput is one attachment of a document (plan 60 §3.1).
+type AttachmentInput struct {
+	Type  string `json:"type" jsonschema:"ca-certificate"`
+	Label string `json:"label,omitempty" jsonschema:"the label (at most 60 characters; default: CA certificate)"`
+	PEM   string `json:"pem" jsonschema:"the PEM text of one CA certificate"`
 }
 
 func hours(p *int, unit time.Duration) int64 {
@@ -527,8 +537,9 @@ func (t *tools) proposeDocumentPut(ctx context.Context, in DocumentPutInput) ([]
 	set := map[string]bool{"type": in.Type != "", "title": in.Title != "", "target": in.Target != "",
 		"required": in.Required != nil, "grace": in.GraceDays != nil, "valid": in.ValidDays != nil,
 		"display-for": in.DisplayForHours != nil, "text-file": in.Text != "", "max-session": in.MaxSessionHours != nil,
-		"scope": in.Scopes != nil, "pause": in.PauseHours != nil,
-		"mcp": true} // S-285: a grant of MCP never permits MCP sessions (plan 11), also not a next version
+		"scope": in.Scopes != nil, "pause": in.PauseHours != nil, "attach": in.Attachments != nil,
+		"no-attachments": in.NoAttachments,
+		"mcp":            true} // S-285: a grant of MCP never permits MCP sessions (plan 11), also not a next version
 	var cur *apiv1.Document
 	if in.ID != "" {
 		st, err := t.b.DocumentStatus(ctx, in.ID, 0)
@@ -569,6 +580,16 @@ func (t *tools) proposeDocumentPut(ctx context.Context, in DocumentPutInput) ([]
 	if grant {
 		op.DebugGrant = &signv1.DebugGrant{MaxSessionMs: hours(in.MaxSessionHours, time.Hour), Scopes: in.Scopes,
 			PauseMs: hours(in.PauseHours, time.Hour)}
+	}
+	if in.NoAttachments && len(in.Attachments) > 0 {
+		return nil, errors.New("no_attachments and attachments")
+	}
+	for i, a := range in.Attachments {
+		att, err := admin.ReadAttachment(a.Type, []byte(a.PEM), a.Label)
+		if err != nil {
+			return nil, fmt.Errorf("attachment %d: %w", i+1, err)
+		}
+		op.Attachments = append(op.Attachments, att)
 	}
 	if cur != nil {
 		admin.MergeDocument(op, cur, set)

@@ -8,11 +8,13 @@ package tui
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"os"
 	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -35,6 +37,10 @@ type screensBackend interface {
 	Documents(ctx context.Context, retired bool) ([]*apiv1.DocumentSummary, error)
 	DocumentStatus(ctx context.Context, id string, version uint32) (*apiv1.GetDocumentStatusResponse, error)
 	OwnDocuments(ctx context.Context) ([]*apiv1.WaitingDocument, error)
+	// Document and CheckAttachment: the attachments of a document, as the agent of this device checked them (plan 60
+	// §3.4); the screen shows and saves only the answer of the agent.
+	Document(ctx context.Context, id string, hash []byte) (*apiv1.Document, error)
+	CheckAttachment(ctx context.Context, d *apiv1.Document, index int) (*localv1.CheckAttachmentResponse, error)
 	ConfigStatus(ctx context.Context) (*apiv1.StatusResponse, error)
 	PlanDocument(ctx context.Context, document []byte, secrets ...string) (*apiv1.PlanResponse, error)
 	LocalSettings(ctx context.Context) (*localv1.GetSettingsResponse, error)
@@ -167,7 +173,8 @@ func (m *model) screenRows() []row {
 			}
 			r.details = func() []string {
 				return []string{field("Document", w.GetTitle()), field("ID", w.GetDocumentId()), field("Type", w.GetType()),
-					field("State", state), "", stDim.Render("A: read and accept it (magrathea consent accept, in the terminal)")}
+					field("State", state), "", stDim.Render("A: read and accept it (magrathea consent accept, in the terminal)"),
+					stDim.Render("a: the attachments (checked by the agent of this device); s: save an attachment")}
 			}
 			rows = append(rows, r)
 		}
@@ -187,6 +194,10 @@ func (m *model) screenRows() []row {
 					field("Version", fmt.Sprintf("%d (%x)", d.GetVersion(), d.GetHash()[:min(8, len(d.GetHash()))])),
 					field("State", state), "", stSection.Render("TEXT")}
 				out = append(out, strings.Split(textsafe.CleanLines(d.GetText()), "\n")...)
+				if n := len(d.GetAttachments()); n > 0 {
+					out = append(out, "", field("Attachments", fmt.Sprintf("%d (a: show them, checked by the agent of this device;"+
+						" s: save one)", n)))
+				}
 				return append(out, "", stDim.Render("w: who accepted and who waits"))
 			}
 			rows = append(rows, r)
@@ -313,6 +324,8 @@ func (m *model) screenKey(key string) (tea.Cmd, bool) {
 		return m.documentStatus(), true
 	case m.active == tabDocs && key == "A":
 		return m.acceptDocument(), true
+	case m.active == tabDocs && (key == "a" || key == "s"):
+		return m.attachments(key == "s"), true
 	case m.active == tabConfig && key == "p":
 		return m.promptPlan(), true
 	case m.active == tabSettings && (key == "e" || key == "x" || key == "v"):
@@ -532,6 +545,161 @@ func (m *model) acceptDocument() tea.Cmd {
 		}
 	}
 	return m.runCommand(Command{Path: "consent"}, append(words, "accept", id))
+}
+
+// attachMsg is the check of the attachments of a document by the agent (plan 60 §3.4): an answer or an error for each.
+type attachMsg struct {
+	save   bool // the key s: save one
+	title  string
+	checks []*localv1.CheckAttachmentResponse // nil: errs has the reason
+	errs   []error
+	err    error
+}
+
+// selectedDocumentID is the ID of the document of the selected row ("": none).
+func (m *model) selectedDocumentID() string {
+	rows := m.rows()
+	c := m.cursor[m.active]
+	if c < 0 || c >= len(rows) {
+		return ""
+	}
+	switch it := rows[c].item.(type) {
+	case *apiv1.WaitingDocument:
+		return it.GetDocumentId()
+	case *apiv1.DocumentSummary:
+		return it.GetDocument().GetId()
+	}
+	return ""
+}
+
+// attachments asks the agent of this device to check each attachment of the selected document (plan 60 §5): a shows
+// them, s saves one.
+func (m *model) attachments(save bool) tea.Cmd {
+	id := m.selectedDocumentID()
+	if id == "" {
+		return nil
+	}
+	b, ctx, timeout := m.b, m.ctx, m.o.Timeout
+	return func() tea.Msg {
+		ctx, cancel := context.WithTimeout(ctx, timeout)
+		defer cancel()
+		d, err := b.Document(ctx, id, nil)
+		if err != nil {
+			return attachMsg{err: fmt.Errorf("document %s: %w", id, err)}
+		}
+		out := attachMsg{save: save, title: d.GetTitle()}
+		for i := range d.GetAttachments() {
+			a, err := b.CheckAttachment(ctx, d, i)
+			out.checks, out.errs = append(out.checks, a), append(out.errs, err)
+		}
+		return out
+	}
+}
+
+// attachDone shows the checked attachments, or starts the save: the number of the attachment (when the document has
+// more than one that the platform permits to save), then the file.
+func (m *model) attachDone(msg attachMsg) (tea.Model, tea.Cmd) {
+	if msg.err != nil {
+		m.errLine = msg.err.Error()
+		return m, nil
+	}
+	m.errLine = ""
+	if len(msg.checks) == 0 {
+		m.notice = "The document has no attachments."
+		return m, nil
+	}
+	if !msg.save {
+		var lines []string
+		for i, a := range msg.checks {
+			if i > 0 {
+				lines = append(lines, "")
+			}
+			if msg.errs[i] != nil {
+				lines = append(lines, fmt.Sprintf("Attachment %d: not shown: %v", i+1, msg.errs[i]))
+				continue
+			}
+			lines = append(lines, admin.AttachmentLines(i+1, a)...)
+		}
+		lines = append(lines, "", "s: save an attachment (in the list of the documents)")
+		for i := range lines {
+			lines[i] = textsafe.Clean(lines[i]) // the label is a text of an admin
+		}
+		return m.screenOut(screenOutMsg{title: "The attachments of " + textsafe.Clean(msg.title), lines: lines})
+	}
+	var ok []int
+	refusal := ""
+	for i, a := range msg.checks {
+		switch {
+		case msg.errs[i] != nil:
+			refusal = fmt.Sprintf("attachment %d: %v", i+1, msg.errs[i])
+		case !a.GetSavePermitted():
+			refusal = fmt.Sprintf("attachment %d: %s", i+1, a.GetSaveRefusal())
+		default:
+			ok = append(ok, i)
+		}
+	}
+	switch len(ok) {
+	case 0:
+		m.errLine = textsafe.Clean("Not saved: " + refusal)
+		return m, nil
+	case 1:
+		return m, m.promptSavePath(ok[0]+1, msg.checks[ok[0]])
+	}
+	t := newInput()
+	t.Prompt = ""
+	t.SetValue("1")
+	m.prm = &prompt{label: "Save an attachment of " + textsafe.Clean(msg.title),
+		ask: fmt.Sprintf("The number of the attachment (1 to %d):", len(msg.checks)), input: t,
+		local: func(v string) tea.Cmd {
+			n, err := strconv.Atoi(strings.TrimSpace(v))
+			if err != nil || n < 1 || n > len(msg.checks) || !slices.Contains(ok, n-1) {
+				m.errLine = textsafe.Clean(fmt.Sprintf("Not saved: attachment %s: not a number of an attachment that this "+
+					"device can save", v))
+				return nil
+			}
+			return m.promptSavePath(n, msg.checks[n-1])
+		}}
+	return m, m.prm.input.Focus()
+}
+
+// promptSavePath asks for the file of the attachment n (default: the file name that the agent gives).
+func (m *model) promptSavePath(n int, a *localv1.CheckAttachmentResponse) tea.Cmd {
+	t := newInput()
+	t.Prompt = ""
+	t.SetValue(a.GetFileName())
+	m.prm = &prompt{label: textsafe.Clean(fmt.Sprintf("Save attachment %d: %s (SHA-256 %s)", n, a.GetLabel(), a.GetFingerprint())),
+		ask: "The file (an existing file stays; the certificate goes only into a new file):", input: t,
+		local: func(v string) tea.Cmd {
+			path := strings.TrimSpace(v)
+			if err := saveAttachment(path, a); err != nil {
+				m.errLine = "Not saved: " + err.Error()
+				return nil
+			}
+			m.errLine, m.notice = "", textsafe.Clean(fmt.Sprintf("Saved %s (SHA-256 %s). %s", path, a.GetFingerprint(),
+				a.GetNotice()))
+			return nil
+		}}
+	return m.prm.input.Focus()
+}
+
+// saveAttachment writes the PEM of the checked attachment into a new file: never into an existing file (O_EXCL), and
+// only when the platform permits it (plan 60 §5.1).
+func saveAttachment(path string, a *localv1.CheckAttachmentResponse) error {
+	if !a.GetSavePermitted() {
+		return errors.New(a.GetSaveRefusal())
+	}
+	if len(a.GetPem()) == 0 {
+		return errors.New("the agent gave no certificate")
+	}
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644) // #nosec G304,G302: a file of the user
+	if err != nil {
+		return err
+	}
+	if _, err := f.Write(a.GetPem()); err != nil {
+		f.Close()
+		return err
+	}
+	return f.Close()
 }
 
 // promptPlan asks for the file of a network document and shows its plan (magrathea config plan).

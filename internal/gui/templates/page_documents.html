@@ -7,6 +7,21 @@
 Hash <code>{{.Hash}}</code></p>
 {{if .Older}}<p class="warn">This is an older version: the current version is {{.Current}}. <a href="{{base}}/documents/{{.Doc.Id}}">Show it</a></p>{{end}}
 <section class="panel"><pre class="wrap document-text">{{.Doc.Text}}</pre></section>
+{{if .Attachments}}{{$id := .Doc.Id}}{{$hash := .Hash}}<section class="panel" aria-labelledby="h-attachments"><h2 id="h-attachments">Attachments</h2>
+<p class="small dim">The agent of this device checked each attachment: the server nodes agree on it, and it is valid only for the web sites of the network.</p>
+{{range .Attachments}}{{if .Check}}<h3>Attachment {{.N}}: {{.Check.Label}}</h3>
+<dl class="facts"><dt>Type</dt><dd>{{.Check.Type}} ({{.Kind}})</dd>
+<dt>Web sites</dt><dd>{{.Names}}</dd>
+<dt>Addresses</dt><dd>{{.Addresses}}</dd>
+<dt>SHA-256 fingerprint</dt><dd><pre class="wrap">{{.Check.Fingerprint}}</pre></dd>
+<dt>Subject</dt><dd>{{.Check.Subject}}</dd>
+<dt>Valid</dt><dd>{{.Valid}}</dd>
+{{if .Check.KeyType}}<dt>Key</dt><dd>{{.Check.KeyType}}</dd>{{end}}</dl>
+<p class="warn">{{.Check.Notice}}</p>
+{{if .Check.SavePermitted}}<p><a class="button" href="{{base}}/documents/{{$id}}/attachments/{{.N}}?hash={{$hash}}" download>Save the certificate</a></p>
+{{else}}<p class="warn">{{.Check.SaveRefusal}}</p>{{end}}
+{{else}}<h3>Attachment {{.N}}</h3><p class="error">Not shown: {{.Error}}</p>{{end}}{{end}}
+</section>{{else if .OlderAttachments}}<p class="dim">This version has {{.OlderAttachments}} attachments. Only the current version shows its attachments.</p>{{end}}
 {{if .Older}}{{else if .Accepted}}<p>You accepted this version.</p>
 <form method="post" action="{{base}}/documents/{{.Doc.Id}}/withdraw" class="form"><button type="submit" class="secondary">Withdraw my acceptance</button>
 <p class="small dim">A required document then restricts your devices at the next step (about one hour).</p></form>
@@ -60,7 +75,7 @@ restricts your devices after its deadline: they reach only the server nodes.</p>
 <form method="post" action="{{base}}/documents/{{.Id}}/retire" class="inline"><button type="submit" class="secondary">Retire …</button></form>{{end}}{{end}}</td></tr>{{end}}</tbody>
 </table></div>{{else}}<p>No documents yet.</p>{{end}}
 <h3>Publish a document</h3>
-<form method="post" action="{{base}}/documents" class="form">
+<form method="post" action="{{base}}/documents" enctype="multipart/form-data" class="form">
 <label>Document (empty: a new one; the ID of a document: its next version, with the settings of the document) <input name="id" placeholder="doc_…"></label>
 <label>Type <select name="type" aria-describedby="type-help"><option value="terms">terms of use</option><option value="announcement">announcement</option><option value="guest">guest (required, with an end)</option><option value="privacy">privacy notice (Magrathea writes it)</option><option value="exit-notice">notice before the full tunnel (Magrathea writes it)</option><option value="debug-grant">debug grant of a device (only owners; never required)</option><option value="carrier">carrier grant of a device (gateway or exit node)</option><option value="locked-settings">locked settings of a device</option><option value="role">attestation of a role (target role:&lt;role&gt;)</option><option value="access-review">access review (Magrathea writes the list)</option><option value="break-glass">reason of a break-glass approval</option><option value="device-approval">approval of a device (the approver types the code)</option><option value="backup-key">holders of the backup keys</option></select></label>
 <p id="type-help" class="small dim">For the privacy notice, the notice before the full tunnel, the grants and the access review, Magrathea writes the text from the settings; your text (optional, at most 8 KiB) comes before it. Refer to the documentation of the documents for each type.</p>
@@ -72,6 +87,12 @@ restricts your devices after its deadline: they reach only the server nodes.</p>
 <label>Grace period in days <input name="grace" inputmode="numeric" value="7"></label>
 <label>An acceptance ends after days (0: no end) <input name="valid" inputmode="numeric" value="0"></label>
 <label>An announcement is shown for days (0: no end) <input name="display" inputmode="numeric" value="0"></label>
+<fieldset><legend>The attachments of an announcement (a CA certificate; at most 4)</legend>
+<p class="small dim">A PEM file with one CA certificate for the web sites of the network. Only owners approve it. The next version of a document keeps its attachments, unless you select a file or "No attachments".</p>
+{{range $i := .AttachSlots}}<label>CA certificate {{$i}} (PEM file) <input type="file" name="attach_{{$i}}" accept=".pem,.crt,.cer,application/x-pem-file"></label>
+<label>Label of certificate {{$i}} (empty: CA certificate) <input name="attach_label_{{$i}}" maxlength="60"></label>
+{{end}}<label><input type="checkbox" name="no_attachments"> No attachments (the next version has none)</label>
+</fieldset>
 <fieldset><legend>The limits of a debug grant (empty: the default for a new grant, the current value for its next version)</legend>
 <label>The longest session of an admin (for example 2h; at most 24h) <input name="max_session" placeholder="2h"></label>
 <p>The scopes (none: state and network for a new grant):

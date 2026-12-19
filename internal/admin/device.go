@@ -3,9 +3,11 @@ package admin
 import (
 	"context"
 	"errors"
-	"github.com/scm2342/magrathea/internal/devclient"
 	"net/http"
 
+	"github.com/scm2342/magrathea/internal/devclient"
+
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/agent"
@@ -56,6 +58,11 @@ func (d *Direct) Call(ctx context.Context, session string, fn func(h *http.Clien
 
 func (d *Direct) CredentialKey(ctx context.Context) (*[32]byte, error) {
 	return d.Agent.CredentialKey(ctx, d.OSUser)
+}
+
+// CheckAttachment is the check of the agent (plan 60 §3.4).
+func (d *Direct) CheckAttachment(ctx context.Context, doc *apiv1.Document, index int) (*localv1.CheckAttachmentResponse, error) {
+	return d.Agent.CheckAttachment(ctx, d.OSUser, doc, uint32(index))
 }
 
 func (d *Direct) Status(context.Context) (*localv1.GetStatusResponse, error) {

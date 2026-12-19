@@ -1,15 +1,33 @@
 package gui
 
 import (
+	"bytes"
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/x509"
+	"crypto/x509/pkix"
 	"encoding/hex"
+	"encoding/pem"
+	"errors"
+	"fmt"
+	"math/big"
+	"mime/multipart"
+	"net"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strings"
 	"testing"
+	"time"
+
+	"google.golang.org/protobuf/proto"
 
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"github.com/scm2342/magrathea/internal/admin"
 	"github.com/scm2342/magrathea/internal/consent"
 )
 
@@ -237,5 +255,188 @@ func TestBackupKeyAttest(t *testing.T) {
 	}
 	if w := e.req("POST", "/documents/doc_1/attest", url.Values{"recipient": {"age1example"}}, nil); strings.HasPrefix(w.Header().Get("Location"), "/review/") {
 		t.Error("an attestation without a code")
+	}
+}
+
+func (f *fake) CheckAttachment(_ context.Context, d *apiv1.Document, i int) (*localv1.CheckAttachmentResponse, error) {
+	f.record(fmt.Sprintf("check attachment %s %d", d.GetId(), i))
+	if f.attCheck == nil {
+		return nil, admin.ErrNoAgentCheck
+	}
+	return f.attCheck(d, i)
+}
+
+// testRootPEM is a CA certificate that the reader of the type ca-certificate accepts (plan 60 §3.3).
+func testRootPEM(t *testing.T) []byte {
+	t.Helper()
+	key, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	_, overlay, _ := net.ParseCIDR("10.87.0.0/16")
+	now := time.Now()
+	tpl := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "Home root"},
+		NotBefore: now.Add(-time.Hour), NotAfter: now.Add(time.Hour * 24 * 365), IsCA: true, BasicConstraintsValid: true,
+		KeyUsage: x509.KeyUsageCertSign, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+		PermittedDNSDomainsCritical: true, PermittedDNSDomains: []string{"home.internal"},
+		PermittedIPRanges: []*net.IPNet{overlay}}
+	der, err := x509.CreateCertificate(rand.Reader, tpl, tpl, key.Public(), key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der})
+}
+
+// checked is the answer of the agent for an attachment of the fake.
+func checked(save bool) *localv1.CheckAttachmentResponse {
+	return &localv1.CheckAttachmentResponse{Type: consent.AttachmentCACertificate, Label: "Home <b>CA</b>",
+		Subject: "CN=Home root", Fingerprint: "AB:CD:EF:01:23:45:67:89", NotBeforeMs: 1, NotAfterMs: 2,
+		PermittedNames: []string{"home.internal"}, SelfSigned: true, Notice: "A device that trusts this certificate …",
+		Pem: []byte("-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n"), FileName: `home-ca-abcdef01.crt"; x=y`,
+		SavePermitted: save, SaveRefusal: map[bool]string{false: "On this platform, a certificate of this kind is not limited."}[save]}
+}
+
+// withAttachment gives the fake document one attachment until the end of the test.
+func withAttachment(t *testing.T) {
+	saved := fakeDoc
+	t.Cleanup(func() { fakeDoc = saved })
+	fakeDoc = proto.CloneOf(saved)
+	fakeDoc.Attachments = []*signv1.Attachment{{Type: consent.AttachmentCACertificate, Label: "raw label of the node",
+		Content: []byte{0x30}}}
+}
+
+// TestDocumentAttachments (plan 60 §3.4, §5): the page shows an attachment only from the answer of the agent, with
+// the fixed text; the download is the PEM of the agent as a file (attachment, octet-stream, nosniff), for the version
+// that the page showed, and only when the platform permits "save"; no download without a passed check.
+func TestDocumentAttachments(t *testing.T) {
+	withAttachment(t)
+	e := newEnv(t)
+	e.login()
+	e.f.session = true
+
+	// Without an agent: a message, no fields, no download.
+	page := e.req("GET", "/documents/doc_1", nil, nil).Body.String()
+	if !strings.Contains(page, "Not shown: ") || strings.Contains(page, "/attachments/1") ||
+		strings.Contains(page, "raw label of the node") {
+		t.Fatalf("an attachment without the check of the agent: %s", page)
+	}
+	if w := e.req("GET", "/documents/doc_1/attachments/1?hash=abcd", nil, nil); w.Code != http.StatusSeeOther ||
+		!strings.Contains(w.Header().Get("Location"), "error=") || w.Header().Get("Content-Disposition") != "" {
+		t.Fatalf("a download without a check: %d %v", w.Code, w.Header())
+	}
+
+	// A passed check: the fields, the fingerprint in full, the fixed text, the download.
+	e.f.attCheck = func(*apiv1.Document, int) (*localv1.CheckAttachmentResponse, error) { return checked(true), nil }
+	page = e.req("GET", "/documents/doc_1", nil, nil).Body.String()
+	for _, want := range []string{"Home &lt;b&gt;CA&lt;/b&gt;", "AB:CD:EF:01:23:45:67:89", "home.internal", "root CA",
+		"A device that trusts this certificate", `/documents/doc_1/attachments/1?hash=abcd`, "Save the certificate"} {
+		if !strings.Contains(page, want) {
+			t.Errorf("the page has no %q", want)
+		}
+	}
+	w := e.req("GET", "/documents/doc_1/attachments/1?hash=abcd", nil, nil)
+	if w.Code != http.StatusOK || w.Body.String() != string(checked(true).GetPem()) {
+		t.Fatalf("the download: %d %s", w.Code, w.Body)
+	}
+	if h := w.Header(); h.Get("Content-Type") != "application/octet-stream" || h.Get("X-Content-Type-Options") != "nosniff" ||
+		h.Get("Content-Disposition") != `attachment; filename="home-ca-abcdef01.crt___x_y"` {
+		t.Fatalf("the headers of the download: %v", h)
+	}
+	// Another version than the page showed, or no attachment with the number.
+	for _, path := range []string{"/documents/doc_1/attachments/1?hash=0000", "/documents/doc_1/attachments/1",
+		"/documents/doc_1/attachments/2?hash=abcd", "/documents/doc_1/attachments/0?hash=abcd"} {
+		if w := e.req("GET", path, nil, nil); w.Code != http.StatusSeeOther || w.Header().Get("Content-Disposition") != "" {
+			t.Errorf("%s: %d %v", path, w.Code, w.Header())
+		}
+	}
+
+	// A platform that does not enforce the limits: the fields and the refusal, no download.
+	e.f.attCheck = func(*apiv1.Document, int) (*localv1.CheckAttachmentResponse, error) { return checked(false), nil }
+	page = e.req("GET", "/documents/doc_1", nil, nil).Body.String()
+	if !strings.Contains(page, "AB:CD:EF:01:23:45:67:89") || !strings.Contains(page, "On this platform") ||
+		strings.Contains(page, "/attachments/1") {
+		t.Fatalf("no save: %s", page)
+	}
+	if w := e.req("GET", "/documents/doc_1/attachments/1?hash=abcd", nil, nil); w.Code != http.StatusSeeOther ||
+		w.Header().Get("Content-Disposition") != "" || strings.Contains(w.Body.String(), "BEGIN CERTIFICATE") ||
+		!strings.Contains(w.Header().Get("Location"), "On+this+platform") {
+		t.Fatalf("a download where the platform does not permit it: %d %v", w.Code, w.Header())
+	}
+
+	// A refusal of the agent (for example a set that the voters did not sign).
+	e.f.attCheck = func(*apiv1.Document, int) (*localv1.CheckAttachmentResponse, error) {
+		return nil, errors.New("no statement of the voters")
+	}
+	if page := e.req("GET", "/documents/doc_1", nil, nil).Body.String(); !strings.Contains(page, "no statement of the voters") ||
+		strings.Contains(page, "AB:CD:EF") {
+		t.Fatalf("a refusal of the agent: %s", page)
+	}
+	if w := e.req("GET", "/documents/doc_1/attachments/1?hash=abcd", nil, nil); w.Header().Get("Content-Disposition") != "" {
+		t.Fatal("a download after a refusal of the agent")
+	}
+}
+
+// multipartReq posts a multipart form (the form "Publish a document" with files).
+func (e *env) multipartReq(path string, fields map[string]string, files map[string][]byte) *httptest.ResponseRecorder {
+	e.t.Helper()
+	var body bytes.Buffer
+	mw := multipart.NewWriter(&body)
+	for k, v := range fields {
+		_ = mw.WriteField(k, v)
+	}
+	for k, v := range files {
+		fw, _ := mw.CreateFormFile(k, k+".pem")
+		_, _ = fw.Write(v)
+	}
+	_ = mw.Close()
+	r := httptest.NewRequest("POST", e.s.prefix+path[1:], &body)
+	r.Host = e.host
+	r.Header.Set("Content-Type", mw.FormDataContentType())
+	r.Header.Set("Origin", "http://"+e.host)
+	r.AddCookie(e.cookie)
+	w := httptest.NewRecorder()
+	e.h.ServeHTTP(w, r)
+	return e.unbase(w)
+}
+
+// TestDocumentPutAttachments (plan 60 §4): the form "Publish a document" takes CA certificates as files with a label;
+// the next version keeps the attachments unless the form gives a file or "No attachments" (as the CLI).
+func TestDocumentPutAttachments(t *testing.T) {
+	e := newEnv(t)
+	e.login()
+	e.f.session = true
+	if page := e.req("GET", "/documents", nil, nil).Body.String(); !strings.Contains(page, `enctype="multipart/form-data"`) ||
+		!strings.Contains(page, `name="attach_4"`) || !strings.Contains(page, `name="no_attachments"`) {
+		t.Fatal("the form has no file fields")
+	}
+	root := testRootPEM(t)
+	e.apply(e.multipartReq("/documents", map[string]string{"title": "CA", "text": "Install it.", "type": "announcement",
+		"attach_label_2": "Home CA"}, map[string][]byte{"attach_2": root}))
+	op := e.f.lastOp().GetPutDocument()
+	if len(op.GetAttachments()) != 1 || op.GetAttachments()[0].GetLabel() != "Home CA" ||
+		op.GetAttachments()[0].GetType() != consent.AttachmentCACertificate || op.GetText() != "Install it." {
+		t.Fatalf("put with an attachment: %v", op)
+	}
+	// Not a CA certificate: refused, nothing changed.
+	n := len(e.f.ops)
+	if w := e.multipartReq("/documents", map[string]string{"title": "CA", "type": "announcement"},
+		map[string][]byte{"attach_1": []byte("not a certificate")}); !strings.Contains(w.Header().Get("Location"), "error=") {
+		t.Fatalf("a file that is not a certificate: %d %v", w.Code, w.Header())
+	}
+	// A file and "No attachments": refused.
+	if w := e.multipartReq("/documents", map[string]string{"title": "CA", "type": "announcement", "no_attachments": "on"},
+		map[string][]byte{"attach_1": root}); !strings.Contains(w.Header().Get("Location"), "error=") {
+		t.Fatalf("a file and no attachments: %d %v", w.Code, w.Header())
+	}
+	if len(e.f.ops) != n {
+		t.Fatal("a refused form changed something")
+	}
+	// The next version keeps the attachments; "No attachments" removes them.
+	withAttachment(t)
+	e.apply(e.req("POST", "/documents", url.Values{"id": {"doc_1"}, "title": {"Terms"}, "text": {"v3"}}, nil))
+	if op := e.f.lastOp().GetPutDocument(); len(op.GetAttachments()) != 1 {
+		t.Fatalf("the next version lost the attachments: %v", op)
+	}
+	e.apply(e.req("POST", "/documents", url.Values{"id": {"doc_1"}, "title": {"Terms"}, "text": {"v3"},
+		"no_attachments": {"on"}}, nil))
+	if op := e.f.lastOp().GetPutDocument(); len(op.GetAttachments()) != 0 {
+		t.Fatalf("no attachments: %v", op)
 	}
 }

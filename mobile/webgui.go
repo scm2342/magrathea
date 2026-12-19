@@ -83,6 +83,15 @@ func (d coreDevice) Sign(ctx context.Context, purpose sign.Purpose, msg proto.Me
 	return x.Sign(ctx, purpose, msg, session)
 }
 
+// CheckAttachment is the check of the agent of the core (plan 60 §3.4).
+func (d coreDevice) CheckAttachment(ctx context.Context, doc *apiv1.Document, index int) (*localv1.CheckAttachmentResponse, error) {
+	x, err := d.direct()
+	if err != nil {
+		return nil, err
+	}
+	return x.CheckAttachment(ctx, doc, index)
+}
+
 func (d coreDevice) CredentialKey(ctx context.Context) (*[32]byte, error) {
 	x, err := d.direct()
 	if err != nil {

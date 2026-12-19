@@ -2,10 +2,19 @@ package mcp
 
 import (
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/x509"
+	"crypto/x509/pkix"
 	"encoding/json"
+	"encoding/pem"
 	"errors"
+	"math/big"
+	"net"
 	"strings"
 	"testing"
+	"time"
 
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
@@ -166,6 +175,21 @@ func TestAreaCTools(t *testing.T) {
 		f.proposed[0].GetPutDocument().GetText() != "Rules." || f.proposed[0].GetPutDocument().GetTitle() != "Terms 2" {
 		t.Errorf("the next version: %s %v", out, f.proposed)
 	}
+	// Plan 60 §4: an announcement with a CA certificate; a file that is not a certificate is refused before the
+	// proposal.
+	f.proposed = nil
+	if out, isErr := call(t, cs, "propose_document_put", map[string]any{"type": "announcement", "title": "CA",
+		"text": "Save it.", "attachments": []map[string]any{{"type": "ca-certificate", "label": "Root", "pem": testCAPEM(t)}}}); isErr ||
+		len(f.proposed[0].GetPutDocument().GetAttachments()) != 1 ||
+		f.proposed[0].GetPutDocument().GetAttachments()[0].GetLabel() != "Root" {
+		t.Errorf("attachments: %s %v", out, f.proposed)
+	}
+	f.proposed = nil
+	if out, isErr := call(t, cs, "propose_document_put", map[string]any{"type": "announcement", "title": "CA",
+		"text": "Save it.", "attachments": []map[string]any{{"type": "ca-certificate", "pem": "not a certificate"}}}); !isErr ||
+		f.proposed != nil {
+		t.Errorf("a bad attachment: %s", out)
+	}
 	for name, args := range map[string]map[string]any{
 		"propose_rollout_continue": {},                             // the fake rollout is not halted
 		"propose_change_rebase":    {"change_set": "chg_D"},        // a document: plan and propose it again
@@ -257,4 +281,22 @@ func TestAreaCReads(t *testing.T) {
 	if !r.retired || r.version != 1 || r.component != "raft" {
 		t.Errorf("the arguments: retired %v, version %d, component %q", r.retired, r.version, r.component)
 	}
+}
+
+// testCAPEM is a CA certificate with the limits of plan 60 §3.3 (PEM).
+func testCAPEM(t *testing.T) string {
+	t.Helper()
+	key, _ := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	_, overlay, _ := net.ParseCIDR("10.87.0.0/16")
+	now := time.Now()
+	tpl := &x509.Certificate{SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "Root"},
+		NotBefore: now.Add(-time.Hour), NotAfter: now.Add(24 * time.Hour), IsCA: true, BasicConstraintsValid: true,
+		KeyUsage: x509.KeyUsageCertSign, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+		PermittedDNSDomainsCritical: true, PermittedDNSDomains: []string{"home.internal"},
+		PermittedIPRanges: []*net.IPNet{overlay}}
+	der, err := x509.CreateCertificate(rand.Reader, tpl, tpl, key.Public(), key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}))
 }

@@ -55,6 +55,9 @@ type fake struct {
 	passkeys    []*apiv1.OwnCredential
 	pkErr       error // the answer of the node to a passkey ceremony
 
+	// attCheck is the agent of CheckAttachment (plan 60); nil: no agent.
+	attCheck func(*apiv1.Document, int) (*localv1.CheckAttachmentResponse, error)
+
 	stepUpPolicy  string                      // auth.step_up.critical (default any)
 	requirement   *raftv1.ApprovalRequirement // the requirement of the proposal chg_1 (plan 50, S-171)
 	eachHint      bool                        // WhoAmI: recommend the step-up for each change set (S-03)

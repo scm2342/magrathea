@@ -55,7 +55,7 @@ tui	no: a command of the host (starts the TUI)	no: the TUI itself	no: a command 
 
 # This device
 connect	Device page: Connect	This device: C	no: local function of a device (plan 11)
-consent	Documents: read, accept, withdraw; the backup-key document: the challenges and Attest	Documents: enter, w, A accept; Commands (:)	no: the acceptance of a document (plan 47); reads: list_own_documents, consent_status
+consent	Documents: read, accept, withdraw, the attachments and Save the certificate; the backup-key document: the challenges and Attest	Documents: enter, w, A accept, a attachments, s save an attachment; Commands (:)	no: the acceptance of a document (plan 47); reads: list_own_documents, consent_status
 debug grant accept	Device grant page: Accept	Commands (:)	no: the acceptance of a document (plan 47)
 debug grant show	Device grant page	Commands (:)	list_own_documents, consent_status (debug_grant)
 debug grant withdraw	Device grant page: Withdraw	Commands (:)	no: local function of a device (plan 11)
@@ -163,7 +163,7 @@ admin consent export	Documents: a document, Export the signed records (JSON), Ex
 admin consent list	Documents	Commands (:)	consent_list_documents
 admin consent show	Documents: a document, Version	Commands (:)	consent_status
 admin document enforce	Documents: Enforce	Commands (:)	propose_document_enforce
-admin document put	Documents: Publish a document (all types, the limits of a debug grant)	Commands (:)	propose_document_put (a debug grant without -mcp: the guard rails of MCP, plan 11)
+admin document put	Documents: Publish a document (all types, the limits of a debug grant, the attachments)	Commands (:)	propose_document_put (a debug grant without -mcp: the guard rails of MCP, plan 11)
 admin document require	Documents: Required (with the grace period)	Commands (:)	propose_document_require
 admin document retire	Documents: Retire	Commands (:)	propose_document_retire
 admin review confirm	Documents: the access review, Confirm	Commands (:)	no: the confirmation of an access review (plan 47)

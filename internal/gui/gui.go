@@ -66,6 +66,9 @@ type Backend interface {
 	Consent(ctx context.Context, id string, hash []byte, withdraw bool) error
 	Documents(ctx context.Context, retired bool) ([]*apiv1.DocumentSummary, error)
 	DocumentStatus(ctx context.Context, id string, version uint32) (*apiv1.GetDocumentStatusResponse, error)
+	// CheckAttachment asks the agent of this device to check an attachment of the document (plan 60 §3.4); the page
+	// shows and saves only its answer.
+	CheckAttachment(ctx context.Context, d *apiv1.Document, index int) (*localv1.CheckAttachmentResponse, error)
 	WebhookOp(ctx context.Context, url string, events []string, secret []byte) (*raftv1.Operation, error)
 	// The automatic backups (release 0.37, plan 44 §3.10): the status, the operation of a target (it seals the
 	// secret to the credential key), and a backup now.

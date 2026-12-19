@@ -288,6 +288,8 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m.editorDone(msg)
 	case screenOutMsg:
 		return m.screenOut(msg)
+	case attachMsg:
+		return m.attachDone(msg)
 	case readDoneMsg:
 		return m.readDone(msg)
 	case execDoneMsg:
@@ -962,6 +964,8 @@ func (m *model) helpSections() []helpSection {
 			{"enter", "the text of the document"},
 			{"w", "who accepted the document and who waits"},
 			{"A", "accept the document (consent accept, in the terminal)"},
+			{"a", "the attachments of the document (a CA certificate), checked by the agent of this device"},
+			{"s", "save an attachment into a new file (it asks for the file; an existing file stays)"},
 		}},
 		{"Configuration", []tab{tabConfig}, []helpKey{
 			{"p", "the plan of a configuration file: the changes against the network (: config propose proposes it)"},

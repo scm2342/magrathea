@@ -59,6 +59,8 @@ type fake struct {
 	permitted bool            // DisconnectPermitted of LocalStatus (release 0.33)
 	offSince  int64           // DisconnectedMs of LocalStatus; SetConnected changes it
 	approval  *apiv1.Document // the required attestation device-approval (plan 47 §7.5); nil: none
+	// The answers of the agent for the attachments of the document doc_own (plan 60 §3.4); nil: no attachments.
+	attach []*localv1.CheckAttachmentResponse
 }
 
 func (f *fake) ApprovalAttestation(context.Context) (*apiv1.Document, error) { return f.approval, nil }
@@ -334,7 +336,7 @@ func runCmd(cmd tea.Cmd) []tea.Msg {
 			}
 			return out
 		case refreshMsg, loginDoneMsg, preparedMsg, submittedMsg, stepUpDoneMsg, editorDoneMsg, debugSetMsg, oidcBegunMsg,
-			tunnelClosedMsg, invitedMsg, connectedMsg, forgotMsg, readDoneMsg, execDoneMsg, screenOutMsg:
+			tunnelClosedMsg, invitedMsg, connectedMsg, forgotMsg, readDoneMsg, execDoneMsg, screenOutMsg, attachMsg:
 			return []tea.Msg{msg}
 		}
 	case <-time.After(200 * time.Millisecond): // a timer (cursor blink)

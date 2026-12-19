@@ -8,7 +8,9 @@ import (
 	"bytes"
 	"context"
 	"encoding/hex"
+	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"slices"
 	"strconv"
@@ -18,6 +20,7 @@ import (
 	"google.golang.org/protobuf/encoding/protojson"
 
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/admin"
@@ -31,6 +34,8 @@ type documentsPage struct {
 	Admin  bool
 	Admins []*apiv1.DocumentSummary
 	One    *documentView // GET /documents/{id}
+	// AttachSlots are the numbers of the file fields of the form "Publish a document" (1 to 4, plan 60 §4).
+	AttachSlots []int
 }
 
 type ownDocument struct {
@@ -46,6 +51,42 @@ type documentView struct {
 	Older    bool           // the page shows an older version (only the readers of the network)
 	Current  uint32         // then the current version
 	Keys     []backupKeyRow // a backup-key document: the recipients with a holder (consent backup-key show)
+	// Attachments are the attachments of the current version, each as the agent of this device checked it (plan 60
+	// §3.4, §5); OlderAttachments is the number of attachments of an older version (not checked, not shown).
+	Attachments      []attachmentView
+	OlderAttachments int
+}
+
+// attachmentView is an attachment of a document: only the answer of the check of the agent, or the reason why the
+// page does not show it (plan 60 §3.4: never the bytes of the node).
+type attachmentView struct {
+	N     int
+	Check *localv1.CheckAttachmentResponse // nil: Error
+	Error string
+}
+
+// Kind is "root CA" or "intermediate CA".
+func (a attachmentView) Kind() string {
+	if a.Check.GetSelfSigned() {
+		return "root CA"
+	}
+	return "intermediate CA"
+}
+
+// Valid is the validity of the certificate (UTC dates).
+func (a attachmentView) Valid() string {
+	return time.UnixMilli(a.Check.GetNotBeforeMs()).UTC().Format(time.DateOnly) + " to " +
+		time.UnixMilli(a.Check.GetNotAfterMs()).UTC().Format(time.DateOnly)
+}
+
+// Names are the permitted web sites; Addresses the permitted addresses ("none": all excluded).
+func (a attachmentView) Names() string { return strings.Join(a.Check.GetPermittedNames(), ", ") }
+
+func (a attachmentView) Addresses() string {
+	if len(a.Check.GetPermittedAddresses()) == 0 {
+		return "none"
+	}
+	return strings.Join(a.Check.GetPermittedAddresses(), ", ")
 }
 
 // backupKeyRow is a recipient of the backups with its holder and the challenge (only an age armor).
@@ -68,8 +109,9 @@ func (s *Server) documentRoutes(mux *http.ServeMux) {
 		return admin.Op(&raftv1.EnforceDocument{DocumentId: id})
 	}))
 	mux.HandleFunc("GET /documents/{id}/export", s.documentExport)
-	mux.HandleFunc("POST /documents/{id}/confirm", s.reviewConfirm)  // release 0.40 (plan 47 §7.2)
-	mux.HandleFunc("POST /documents/{id}/attest", s.backupKeyAttest) // plan 55 §6 (consent backup-key attest)
+	mux.HandleFunc("GET /documents/{id}/attachments/{n}", s.documentAttachment) // plan 60 §5: the download
+	mux.HandleFunc("POST /documents/{id}/confirm", s.reviewConfirm)             // release 0.40 (plan 47 §7.2)
+	mux.HandleFunc("POST /documents/{id}/attest", s.backupKeyAttest)            // plan 55 §6 (consent backup-key attest)
 }
 
 // ownState is the state of a document of the user in words.
@@ -94,6 +136,9 @@ func (s *Server) documentsList(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	p := &documentsPage{Admin: canRead(d.Who.GetRoles())}
+	for i := range consent.MaxAttachments {
+		p.AttachSlots = append(p.AttachSlots, i+1)
+	}
 	err := s.do(r, func(ctx context.Context) error {
 		own, err := s.b.OwnDocuments(ctx)
 		if err != nil {
@@ -155,7 +200,15 @@ func (s *Server) documentOne(w http.ResponseWriter, r *http.Request) {
 				p.One.Doc, p.One.Hash = p.One.Status.GetDocument(), hex.EncodeToString(p.One.Status.GetDocument().GetHash())
 			}
 		}
-		return err
+		if err != nil {
+			return err
+		}
+		if p.One.Older { // the voters sign only the current versions (plan 60 §3.4)
+			p.One.OlderAttachments = len(p.One.Doc.GetAttachments())
+			return nil
+		}
+		p.One.Attachments = s.checkAttachments(ctx, doc)
+		return nil
 	})
 	if err != nil {
 		fail(w, r, "/documents", "Document: "+errText(err))
@@ -165,6 +218,113 @@ func (s *Server) documentOne(w http.ResponseWriter, r *http.Request) {
 	s.withBadge(r, d)
 	s.pages.renderStatus(w, r, "documents", d, http.StatusOK)
 }
+
+// checkAttachments asks the agent of this device for each attachment of the document (plan 60 §3.4). A refusal is
+// the message of the attachment, not of the page.
+func (s *Server) checkAttachments(ctx context.Context, doc *apiv1.Document) []attachmentView {
+	var out []attachmentView
+	for i := range doc.GetAttachments() {
+		a, err := s.b.CheckAttachment(ctx, doc, i)
+		if err != nil {
+			out = append(out, attachmentView{N: i + 1, Error: errText(err)})
+			continue
+		}
+		out = append(out, attachmentView{N: i + 1, Check: a})
+	}
+	return out
+}
+
+// documentAttachment is the download of an attachment (plan 60 §5): the agent checks it again, and the answer is
+// its PEM as a file (Content-Disposition attachment, application/octet-stream, nosniff: the browser does not open
+// an import dialog). The hash names the version that the page showed. No download when the check fails or when the
+// platform does not enforce the limits of the certificate (§5.1).
+func (s *Server) documentAttachment(w http.ResponseWriter, r *http.Request) {
+	id := r.PathValue("id")
+	back := "/documents/" + id
+	n, _ := strconv.Atoi(r.PathValue("n"))
+	var a *localv1.CheckAttachmentResponse
+	err := s.do(r, func(ctx context.Context) error {
+		doc, err := s.b.Document(ctx, id, nil)
+		if err != nil {
+			return err
+		}
+		if r.URL.Query().Get("hash") != hex.EncodeToString(doc.GetHash()) {
+			return errorString("the document changed since you read it: read the new version")
+		}
+		if n < 1 || n > len(doc.GetAttachments()) {
+			return fmt.Errorf("the document has %d attachments", len(doc.GetAttachments()))
+		}
+		a, err = s.b.CheckAttachment(ctx, doc, n-1)
+		return err
+	})
+	switch {
+	case err != nil:
+		fail(w, r, back, "Save the certificate: "+errText(err))
+	case !a.GetSavePermitted():
+		fail(w, r, back, "Save the certificate: "+a.GetSaveRefusal())
+	case len(a.GetPem()) == 0:
+		fail(w, r, back, "Save the certificate: the agent gave no certificate")
+	default:
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		s.attachment(w, r, back, attachmentFileName(a.GetFileName()), a.GetPem())
+	}
+}
+
+// attachmentFileName keeps only letters, digits, ".", "-" and "_" of the file name of the agent (the header).
+func attachmentFileName(name string) string {
+	name = strings.Map(func(c rune) rune {
+		if c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' || strings.ContainsRune(".-_", c) {
+			return c
+		}
+		return '_'
+	}, name)
+	if strings.Trim(name, "._") == "" {
+		return "ca-certificate.crt"
+	}
+	return name
+}
+
+// formAttachments reads the files of the form "Publish a document" (plan 60 §4): the fields attach_1 to attach_4,
+// each with its label attach_label_N; an empty field is no attachment.
+func formAttachments(r *http.Request) ([]*signv1.Attachment, error) {
+	if r.MultipartForm == nil {
+		return nil, nil
+	}
+	var out []*signv1.Attachment
+	for i := 1; i <= consent.MaxAttachments; i++ {
+		f, h, err := r.FormFile(fmt.Sprintf("attach_%d", i))
+		if errors.Is(err, http.ErrMissingFile) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		b, err := io.ReadAll(io.LimitReader(f, maxAttachmentFile+1))
+		f.Close()
+		if err != nil {
+			return nil, err
+		}
+		if len(b) == 0 && h.Filename == "" {
+			continue
+		}
+		if len(b) > maxAttachmentFile {
+			return nil, fmt.Errorf("%s: more than %d KiB", h.Filename, maxAttachmentFile>>10)
+		}
+		a, err := admin.ReadAttachment(consent.AttachmentCACertificate, b,
+			strings.TrimSpace(r.PostFormValue(fmt.Sprintf("attach_label_%d", i))))
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", h.Filename, err)
+		}
+		out = append(out, a)
+	}
+	return out, nil
+}
+
+// The limits of the form "Publish a document": a file of an attachment (a PEM certificate), and the whole form.
+const (
+	maxAttachmentFile = 64 << 10
+	maxDocumentForm   = 1 << 20
+)
 
 // documentConsent accepts the version that the page showed (its hash in the form), or withdraws.
 func (s *Server) documentConsent(withdraw bool) http.HandlerFunc {
@@ -211,6 +371,21 @@ func days(v string, def time.Duration) (int64, error) {
 
 func (s *Server) documentPut(w http.ResponseWriter, r *http.Request) {
 	const back = "/documents"
+	r.Body = http.MaxBytesReader(w, r.Body, maxDocumentForm)
+	if err := r.ParseMultipartForm(maxDocumentForm); err != nil && !errors.Is(err, http.ErrNotMultipart) {
+		fail(w, r, back, "Publish a document: "+errText(err))
+		return
+	}
+	atts, err := formAttachments(r)
+	if err != nil {
+		fail(w, r, back, "The attachment: "+errText(err)+"; nothing changed.")
+		return
+	}
+	noAtts := r.PostFormValue("no_attachments") != ""
+	if noAtts && len(atts) > 0 {
+		fail(w, r, back, "The attachment: a file and \"No attachments\"; nothing changed.")
+		return
+	}
 	id := strings.TrimSpace(r.PostFormValue("id"))
 	if id == "" {
 		var err error
@@ -240,7 +415,8 @@ func (s *Server) documentPut(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	op := &raftv1.PutDocument{DocumentId: id, Type: r.PostFormValue("type"), Title: strings.TrimSpace(r.PostFormValue("title")),
-		Text: text, Target: target, Required: r.PostFormValue("required") != "", GraceMs: grace, AcceptValidMs: valid}
+		Text: text, Target: target, Required: r.PostFormValue("required") != "", GraceMs: grace, AcceptValidMs: valid,
+		Attachments: atts}
 	if display > 0 {
 		op.DisplayUntilMs = s.o.Now().UnixMilli() + display
 	}
@@ -267,6 +443,9 @@ func (s *Server) documentPut(w http.ResponseWriter, r *http.Request) {
 		}
 		if display == 0 {
 			op.DisplayUntilMs = cur.GetDisplayUntilMs()
+		}
+		if len(atts) == 0 && !noAtts { // plan 60: the next version keeps the attachments (as the CLI)
+			op.Attachments = cur.GetAttachments()
 		}
 		if text == "" {
 			switch {

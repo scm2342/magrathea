@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -14,6 +15,7 @@ import (
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 )
 
 // screenMu guards the calls of the fake that run at the same time (the queries of the key screens).
@@ -234,4 +236,88 @@ func TestS325Lines(t *testing.T) {
 	keys(t, m, "Q", "state", "enter")
 	wantScreen(t, m, "state of laptop", "line one", "line two")
 	dontWantScreen(t, m, `\x0a`)
+}
+
+func (f *fake) Document(_ context.Context, id string, _ []byte) (*apiv1.Document, error) {
+	d := &apiv1.Document{Id: id, Title: "Maintenance", Version: 1, Hash: []byte{7}}
+	for range f.attach {
+		d.Attachments = append(d.Attachments, &signv1.Attachment{Type: "ca-certificate", Label: "raw label of the node"})
+	}
+	return d, f.auth("document")
+}
+
+func (f *fake) CheckAttachment(_ context.Context, _ *apiv1.Document, i int) (*localv1.CheckAttachmentResponse, error) {
+	f.calls = append(f.calls, fmt.Sprintf("check attachment %d", i))
+	if f.attach[i] == nil {
+		return nil, errors.New("no statement of the voters")
+	}
+	return f.attach[i], nil
+}
+
+// tuiChecked is an answer of the agent for an attachment.
+func tuiChecked(label string, save bool) *localv1.CheckAttachmentResponse {
+	a := &localv1.CheckAttachmentResponse{Type: "ca-certificate", Label: label, Subject: "CN=Home root",
+		Fingerprint: "AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89", PermittedNames: []string{"home.internal"},
+		SelfSigned: true, Notice: "A device that trusts this certificate accepts the web sites of home.internal.",
+		Pem: []byte("-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----\n"), FileName: "home-ca-abcdef01.crt",
+		SavePermitted: save}
+	if !save {
+		a.SaveRefusal = "On this platform, a certificate of this kind is not limited to the web sites of the network."
+	}
+	return a
+}
+
+// TestDocumentAttachments (plan 60 §5): a shows the attachments as the agent checked them (the fields, the
+// fingerprint in full, the fixed text; a refusal of the agent as a message); s saves the PEM of the agent into a new
+// file only: never into an existing file, and not on a platform that does not enforce the limits.
+func TestDocumentAttachments(t *testing.T) {
+	f := adminFake(t)
+	f.attach = []*localv1.CheckAttachmentResponse{tuiChecked("Home \x1b]0;CA\x07", true), nil}
+	m := loggedIn(t, f)
+	goTab(t, m, tabDocs)
+	keys(t, m, "a")
+	wantScreen(t, m, "The attachments of Maintenance", "Attachment 1: Home", "AB:CD:EF:01:23:45:67:89:AB:CD:EF:01:23:45:67:89",
+		"home.internal", "A device that trusts this certificate", "Attachment 2: not shown: no statement of the voters")
+	dontWantScreen(t, m, "raw label of the node", "\x1b]0;")
+
+	dir := t.TempDir()
+	// An existing file stays: the save refuses it.
+	existing := filepath.Join(dir, "existing.crt")
+	if err := os.WriteFile(existing, []byte("mine"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	keys(t, m, "esc", "s")
+	wantScreen(t, m, "Save attachment 1", "home-ca-abcdef01.crt")
+	keys(t, m, "ctrl+u", existing, "enter")
+	if b, _ := os.ReadFile(existing); string(b) != "mine" || !strings.Contains(m.errLine, "Not saved") {
+		t.Fatalf("the save replaced a file: %q, %q", b, m.errLine)
+	}
+	// A new file gets the PEM of the agent.
+	out := filepath.Join(dir, "ca.crt")
+	keys(t, m, "s", "ctrl+u", out, "enter")
+	if b, err := os.ReadFile(out); err != nil || string(b) != string(f.attach[0].GetPem()) {
+		t.Fatalf("the saved file: %q %v (%s)", b, err, m.errLine)
+	}
+	if !strings.Contains(m.notice, "Saved "+out) {
+		t.Errorf("the notice: %q", m.notice)
+	}
+
+	// The platform does not permit "save": the refusal, no file.
+	f.attach = []*localv1.CheckAttachmentResponse{tuiChecked("Home CA", false)}
+	keys(t, m, "s")
+	if m.prm != nil || !strings.Contains(m.errLine, "On this platform") {
+		t.Fatalf("a save where the platform does not permit it: %v %q", m.prm != nil, m.errLine)
+	}
+	if err := saveAttachment(filepath.Join(dir, "x.crt"), f.attach[0]); err == nil {
+		t.Fatal("saveAttachment without save_permitted")
+	}
+	if _, err := os.Stat(filepath.Join(dir, "x.crt")); err == nil {
+		t.Fatal("a file without save_permitted")
+	}
+	// The agent refused the only attachment: no save.
+	f.attach = []*localv1.CheckAttachmentResponse{nil}
+	keys(t, m, "s")
+	if m.prm != nil || !strings.Contains(m.errLine, "no statement of the voters") {
+		t.Fatalf("a save without a passed check: %q", m.errLine)
+	}
 }
