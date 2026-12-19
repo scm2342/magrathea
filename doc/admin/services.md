@@ -28,10 +28,12 @@ magrathea admin service remove gitlab                       # low
   the zone (`-zone`). A `put` with the name of an existing service of an admin changes it; the name does not change.
 - **An offer** `service offer -profile <name>`: the devices of the profile publish their own services (refer to
   [A service that a server publishes](#a-service-that-a-server-publishes)). `-to` lists the groups that a service can
-  have, `-max` the most services of one device (default 3), `-lifetime` the longest time until the end of a service
+  have, `-max` the most services of one device (default 5), `-lifetime` the longest time until the end of a service
   (default 0: no end), `-approval admin` (the default) or `none`, `-zone` the names and patterns directly in the
-  zone. An offer is critical: its devices put hosts into its groups. `service offer -clear -profile <name>` removes
-  it (medium): its services stop.
+  zone. The offer of a group (`-group <name>`, the devices of its users) has the defaults 3 services and 8 hours.
+  The defaults apply to a new offer. A change of an offer changes only the flags that you give; the other fields
+  keep their current values. An offer is critical: its devices put hosts into its groups.
+  `service offer -clear -profile <name>` removes it (medium): its services stop.
 - **The approval** `service approve <service>`: a service that waits becomes active (high). The approval has the
   ports, the groups and the names that the list showed: when the host changed the service in the meantime, the
   approval is refused; look at it again.

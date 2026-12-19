@@ -242,8 +242,12 @@ func (s *Server) serviceOffer(w http.ResponseWriter, r *http.Request) {
 		fail(w, r, servicesBack, "An offer is for a profile or a group; nothing changed.")
 		return
 	}
+	// The form has the current values of each field; an empty maximum keeps the current one, or gives the default of
+	// a new offer (S-454: 5 for a profile, 3 for a group).
 	spec := admin.ServiceOfferSpec{Clear: clear, Groups: fields(f("groups")), Own: r.PostFormValue("own") != "",
-		Approval: or(f("approval"), "admin"), ZoneNames: fields(f("zone")), Max: 3}
+		Approval: or(f("approval"), "admin"), ZoneNames: fields(f("zone")), Given: map[string]bool{
+			admin.OfferGroups: true, admin.OfferOwn: true, admin.OfferLifetime: true, admin.OfferApproval: true,
+			admin.OfferZone: true, admin.OfferMax: f("max") != ""}}
 	if kind == "profile" {
 		spec.Profile = target
 	} else {
@@ -271,6 +275,11 @@ func (s *Server) serviceOffer(w http.ResponseWriter, r *http.Request) {
 		if err != nil {
 			return err
 		}
+		v, err := s.b.DeviceServices(ctx, false)
+		if err != nil {
+			return err
+		}
+		l.Offers = v.GetOffers()
 		op, err = admin.ServiceOfferOp(l, spec)
 		return err
 	})

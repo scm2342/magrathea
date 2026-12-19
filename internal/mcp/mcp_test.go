@@ -34,6 +34,7 @@ type fake struct {
 	attCheck            *localv1.CheckAttachmentResponse // S-438: the answer of the agent (nil: not in the statement)
 	groups              []*apiv1.Group                   // the groups of the network (default none)
 	k8sNamespaces       []*raftv1.K8SNamespace           // S-439: the scope of the cluster prod (nil: the default)
+	offers              []*apiv1.ServiceOfferInfo        // S-454: the service offers (nil: the default)
 }
 
 // CheckAttachment is the check of the agent (plan 60 §3.4): attCheck, or the refusal of a version without a

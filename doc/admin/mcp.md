@@ -68,7 +68,8 @@ An example configuration of an MCP client:
     `propose_wireguard_peer_add` (only with the public key of the client) and `propose_wireguard_peer` (renew, rekey
     with the public key of the client, revoke, approve);
   - services of devices: `propose_service_gate`, `propose_service_put`, `propose_service_remove`,
-    `propose_service_offer` and `propose_service_approve`. No tool publishes a service on a device;
+    `propose_service_offer` (a change keeps the current values of the fields that the input does not have) and
+    `propose_service_approve`. No tool publishes a service on a device;
   - the debug mode (only off): `propose_debug_session_off`, `propose_debug_allowed_off`;
   - documents: `propose_document_put` (a debug grant never permits MCP sessions: a next version of a grant through
     MCP turns them off), `propose_document_require`,

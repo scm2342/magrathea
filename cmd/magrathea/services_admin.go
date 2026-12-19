@@ -43,13 +43,41 @@ func parsePorts(v string) ([]uint32, error) {
 	return out, nil
 }
 
+// serviceOfferFlags defines the flags of admin service offer and returns the operation for the lookup l.
+func serviceOfferFlags(fs *flag.FlagSet) func(l admin.ServiceLookup) (*raftv1.PutServiceOffer, error) {
+	profile := fs.String("profile", "", "the offer of the devices of this profile")
+	group := fs.String("group", "", "the offer of the devices of the users in this group")
+	to := fs.String("to", "", "the destination-only `groups` that a service can have, separated by commas")
+	most := fs.Uint("max", 0, "the most services of one device (1 to 100; a new offer: 5 for a profile, 3 for a "+
+		"group)")
+	lifetime := new(durationValue)
+	fs.Var(lifetime, "lifetime", "the longest time until the end of a service (for example 8h or 30d); 0: "+
+		"no end (only a profile; a new offer of a group: 8h)")
+	approval := fs.String("approval", "", "admin: a new service waits for an approver; none: it is "+
+		"active at once (a new offer: admin)")
+	zone := fs.String("zone", "", "the names directly in the zone that a service can get: names or patterns "+
+		"(web*), separated by commas (only a profile)")
+	own := fs.Bool("own", false, "the audience: the other devices of the same user (only a group)")
+	clear := fs.Bool("clear", false, "remove the offer")
+	return func(l admin.ServiceLookup) (*raftv1.PutServiceOffer, error) {
+		// S-454: a change of an offer keeps the current values of the flags that the command line does not set.
+		given := map[string]bool{}
+		fs.Visit(func(f *flag.Flag) {
+			given[map[string]string{"to": admin.OfferGroups, "own": admin.OfferOwn, "max": admin.OfferMax,
+				"lifetime": admin.OfferLifetime, "approval": admin.OfferApproval, "zone": admin.OfferZone}[f.Name]] = true
+		})
+		return admin.ServiceOfferOp(l, admin.ServiceOfferSpec{Profile: *profile, Group: *group,
+			Groups: splitList(*to), Own: *own, Max: uint32(min(*most, 1000)), Lifetime: time.Duration(*lifetime),
+			Approval: *approval, ZoneNames: splitList(*zone), Clear: *clear, Given: given})
+	}
+}
+
 // serviceAdmin is admin service list|show|gate|put|remove|offer|approve.
 func serviceAdmin(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
-		var name, hosts, ports, to, zone, profile, group, approval *string
-		var removed, own, clear *bool
-		var most *uint
-		lifetime := new(durationValue)
+		var name, hosts, ports, to, zone *string
+		var removed *bool
+		var offer func(admin.ServiceLookup) (*raftv1.PutServiceOffer, error)
 		switch verb {
 		case "list":
 			removed = fs.Bool("removed", false, "also the removed services")
@@ -61,18 +89,7 @@ func serviceAdmin(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmd
 			to = fs.String("to", "", "the destination-only `groups` of the service, separated by commas")
 			zone = fs.String("zone", "", "the `names` directly in the zone, separated by commas")
 		case "offer":
-			profile = fs.String("profile", "", "the offer of the devices of this profile")
-			group = fs.String("group", "", "the offer of the devices of the users in this group")
-			to = fs.String("to", "", "the destination-only `groups` that a service can have, separated by commas")
-			most = fs.Uint("max", 3, "the most services of one device (1 to 100)")
-			fs.Var(lifetime, "lifetime", "the longest time until the end of a service (for example 8h or 30d); 0: "+
-				"no end (only a profile)")
-			approval = fs.String("approval", "admin", "admin: a new service waits for an approver; none: it is "+
-				"active at once")
-			zone = fs.String("zone", "", "the names directly in the zone that a service can get: names or patterns "+
-				"(web*), separated by commas (only a profile)")
-			own = fs.Bool("own", false, "the audience: the other devices of the same user (only a group)")
-			clear = fs.Bool("clear", false, "remove the offer")
+			offer = serviceOfferFlags(fs)
 		}
 		return func() error {
 			ctx, c, stdout := st.ctx, st.c, x.stdout
@@ -92,9 +109,12 @@ func serviceAdmin(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmd
 				if err != nil {
 					return err
 				}
-				op, err := admin.ServiceOfferOp(l, admin.ServiceOfferSpec{Profile: *profile, Group: *group,
-					Groups: splitList(*to), Own: *own, Max: uint32(min(*most, 1000)), Lifetime: time.Duration(*lifetime),
-					Approval: *approval, ZoneNames: splitList(*zone), Clear: *clear})
+				v, err := c.DeviceServices(ctx, false)
+				if err != nil {
+					return err
+				}
+				l.Offers = v.GetOffers()
+				op, err := offer(l)
 				if err != nil {
 					return err
 				}

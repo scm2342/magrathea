@@ -377,7 +377,7 @@ claims {{.ClaimedName}}{{if .ClaimedEmail}} &lt;{{.ClaimedEmail}}&gt;{{end}}</p>
 
 {{define "service-offer-fields"}}
   <label>Destination-only groups that a service can have (separated by commas) <input name="groups" value="{{index .Fields "groups"}}" list="groups"></label>
-  <label>Maximum number of services of one device (1 to 100) <input name="max" value="{{with index .Fields "max"}}{{.}}{{else}}3{{end}}" inputmode="numeric"></label>
+  <label>Maximum number of services of one device (1 to 100; empty for a new offer: 5 for a profile, 3 for a group) <input name="max" value="{{index .Fields "max"}}" inputmode="numeric"></label>
   <label>Longest time until the end of a service (for example 8h or 30d; 0 or empty: no end, only a profile) <input name="lifetime" value="{{index .Fields "lifetime"}}"></label>
   {{$a := index .Fields "approval"}}<label>Approval <select name="approval"><option value="admin"{{if ne $a "none"}} selected{{end}}>admin: a new service waits for an approver</option><option value="none"{{if eq $a "none"}} selected{{end}}>none: a new service is active at once</option></select></label>
   <label>Names directly in the zone that a service can get (names or patterns such as web*, separated by commas; only a profile) <input name="zone" value="{{index .Fields "zone"}}"></label>

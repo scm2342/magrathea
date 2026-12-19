@@ -108,6 +108,12 @@ func TestServicesPage(t *testing.T) {
 		op.GetLifetimeMs() != 8*3_600_000 || op.GetApproval() != "admin" {
 		t.Fatalf("change an offer: %v", e.f.lastOp())
 	}
+	// S-454: an empty maximum keeps the maximum of the offer (5), not 3.
+	e.apply(e.req("POST", "/services/offers", url.Values{"kind": {"profile"}, "target": {"servers"}, "groups": {"db"},
+		"approval": {"none"}}, nil))
+	if op := e.f.lastOp().GetPutServiceOffer(); op.GetMax() != 5 || op.GetApproval() != "none" {
+		t.Fatalf("an offer without a maximum: %v", e.f.lastOp())
+	}
 	e.apply(e.req("POST", "/services/offers", url.Values{"kind": {"group"}, "target": {"dev"}, "clear": {"on"}}, nil))
 	if op := e.f.lastOp().GetPutServiceOffer(); op.GetTargetId() != "grp_dev" || !op.GetClear() {
 		t.Fatalf("remove an offer: %v", e.f.lastOp())

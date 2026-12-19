@@ -39,6 +39,9 @@ type ServiceLookup struct {
 	Groups   []*apiv1.Group
 	Profiles []*apiv1.Profile
 	NewID    func(prefix string) (string, error)
+	// Offers are the current offers (ListDeviceServices): a change of an offer keeps the values of the fields that
+	// the caller does not give (S-454).
+	Offers []*apiv1.ServiceOfferInfo
 }
 
 func (l ServiceLookup) group(name string) (string, error) {
@@ -118,7 +121,20 @@ type ServiceOfferSpec struct {
 	Approval       string        // admin or none
 	ZoneNames      []string      // names and patterns (only a profile)
 	Clear          bool
+	// Given has the fields that the caller gives (OfferGroups, OfferOwn, OfferMax, OfferLifetime, OfferApproval,
+	// OfferZone); nil: all of them.
+	Given map[string]bool
 }
+
+// The fields of an offer for ServiceOfferSpec.Given.
+const (
+	OfferGroups   = "groups"
+	OfferOwn      = "own"
+	OfferMax      = "max"
+	OfferLifetime = "lifetime"
+	OfferApproval = "approval"
+	OfferZone     = "zone"
+)
 
 // ServiceOfferOp is the operation of an offer.
 func ServiceOfferOp(l ServiceLookup, s ServiceOfferSpec) (*raftv1.PutServiceOffer, error) {
@@ -147,13 +163,57 @@ func ServiceOfferOp(l ServiceLookup, s ServiceOfferSpec) (*raftv1.PutServiceOffe
 		return op, nil
 	}
 	op.Own, op.Max, op.LifetimeMs, op.Approval = s.Own, s.Max, s.Lifetime.Milliseconds(), s.Approval
-	op.ZoneNames = sortedNames(s.ZoneNames)
+	groups, zone := s.Groups, s.ZoneNames
+	given := func(f string) bool { return s.Given == nil || s.Given[f] }
+	i := slices.IndexFunc(l.Offers, func(o *apiv1.ServiceOfferInfo) bool {
+		return o.GetTargetKind() == op.TargetKind && o.GetTargetId() == op.TargetId
+	})
+	if i >= 0 { // S-454: a change keeps the current values of the fields that are not given
+		cur := l.Offers[i]
+		if !given(OfferGroups) {
+			groups = cur.GetGroups()
+		}
+		if !given(OfferOwn) {
+			op.Own = cur.GetOwn()
+		}
+		if !given(OfferMax) {
+			op.Max = cur.GetMax()
+		}
+		if !given(OfferLifetime) {
+			op.LifetimeMs = cur.GetLifetimeMs()
+		}
+		if !given(OfferApproval) {
+			op.Approval = cur.GetApproval()
+		}
+		if !given(OfferZone) {
+			zone = cur.GetZoneNames()
+		}
+	} else { // a new offer: the defaults of question 518
+		if !given(OfferMax) {
+			op.Max = map[string]uint32{"profile": DefaultProfileOfferMax, "group": DefaultGroupOfferMax}[op.TargetKind]
+		}
+		if !given(OfferLifetime) && op.TargetKind == "group" {
+			op.LifetimeMs = DefaultGroupOfferLifetime.Milliseconds()
+		}
+		if !given(OfferApproval) {
+			op.Approval = "admin"
+		}
+	}
+	op.ZoneNames = sortedNames(zone)
 	var err error
-	if op.Groups, err = l.groupIDs(s.Groups); err != nil {
+	if op.Groups, err = l.groupIDs(groups); err != nil {
 		return nil, err
 	}
 	return op, nil
 }
+
+// The defaults of a new offer (question 518): 5 services for a device of a profile; 3 services with at most 8 hours
+// for a device of a user.
+const (
+	DefaultProfileOfferMax    = 5
+	DefaultGroupOfferMax      = 3
+	DefaultGroupOfferLifetime = 8 * time.Hour
+)
 
 // ServiceByRef returns the service with the ID, the name <service>.<host> of one of its identities (also with the
 // zone), or the name (an admin service, or the only service with the name). Not a removed service.

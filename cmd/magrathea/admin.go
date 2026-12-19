@@ -334,9 +334,10 @@ applies at once or waits for approvals: magrathea admin approvals show):
   service put -name <name> -hosts a,b -port 443,22 [-to g1,g2] [-zone n1,n2]
                                       add or change a service of an admin on devices of profiles (high)
   service remove <service>            remove a service (low); <service>: the name, <service>.<host> or the ID
-  service offer (-profile <name> | -group <name>) -to g1,g2 [-max 3] [-lifetime 0] [-approval admin|none]
-                [-zone n1,web*] [-own]
-                                      the services that the devices publish themselves (critical)
+  service offer (-profile <name> | -group <name>) -to g1,g2 [-max <n>] [-lifetime <duration>]
+                [-approval admin|none] [-zone n1,web*] [-own]
+                                      the services that the devices publish themselves (critical); a new offer:
+                                      -max 5 (a group: 3, -lifetime 8h); a change keeps the flags not given
   service offer -clear (-profile <name> | -group <name>)
                                       (medium) the services of the offer stop
   service approve <service>           make a service that waits active (high)

@@ -207,12 +207,12 @@ func (t *tools) proposeServiceApprove(ctx context.Context, in ServiceRefInput) (
 type ServiceOfferInput struct {
 	Profile       string   `json:"profile,omitempty" jsonschema:"the profile of the offer (or group)"`
 	Group         string   `json:"group,omitempty" jsonschema:"the group of the offer (or profile)"`
-	Groups        []string `json:"groups,omitempty" jsonschema:"the destination-only groups that a service can have"`
-	Own           bool     `json:"own,omitempty" jsonschema:"the audience: the other devices of the same user (only a group)"`
-	Max           uint32   `json:"max,omitempty" jsonschema:"the most services of one device, 1 to 100 (default 3)"`
-	LifetimeHours uint32   `json:"lifetime_hours,omitempty" jsonschema:"the longest time until the end of a service in hours; 0: no end (only a profile)"`
-	Approval      string   `json:"approval,omitempty" jsonschema:"admin (default): a new service waits for an approver; none: active at once"`
-	ZoneNames     []string `json:"zone_names,omitempty" jsonschema:"names and patterns (web*) directly in the zone (only a profile)"`
+	Groups        []string `json:"groups,omitempty" jsonschema:"the destination-only groups that a service can have (a change: without this field the current groups; [] for none)"`
+	Own           *bool    `json:"own,omitempty" jsonschema:"the audience: the other devices of the same user (only a group)"`
+	Max           *uint32  `json:"max,omitempty" jsonschema:"the most services of one device, 1 to 100 (a new offer: 5 for a profile, 3 for a group)"`
+	LifetimeHours *uint32  `json:"lifetime_hours,omitempty" jsonschema:"the longest time until the end of a service in hours; 0: no end (only a profile; a new offer of a group: 8)"`
+	Approval      string   `json:"approval,omitempty" jsonschema:"admin (the default of a new offer): a new service waits for an approver; none: active at once"`
+	ZoneNames     []string `json:"zone_names,omitempty" jsonschema:"names and patterns (web*) directly in the zone (only a profile; a change: without this field the current names; [] for none)"`
 	Clear         bool     `json:"clear,omitempty" jsonschema:"remove the offer"`
 }
 
@@ -224,14 +224,24 @@ func (t *tools) proposeServiceOffer(ctx context.Context, in ServiceOfferInput) (
 	if err != nil {
 		return nil, err
 	}
-	spec := admin.ServiceOfferSpec{Profile: in.Profile, Group: in.Group, Groups: in.Groups, Own: in.Own,
-		Max: in.Max, Lifetime: time.Duration(in.LifetimeHours) * time.Hour, Approval: in.Approval,
-		ZoneNames: in.ZoneNames, Clear: in.Clear}
-	if spec.Max == 0 {
-		spec.Max = 3
+	v, err := t.b.DeviceServices(ctx, false)
+	if err != nil {
+		return nil, err
 	}
-	if spec.Approval == "" {
-		spec.Approval = "admin"
+	l.Offers = v.GetOffers()
+	// S-454: a change of an offer keeps the current values of the fields that the input does not have.
+	spec := admin.ServiceOfferSpec{Profile: in.Profile, Group: in.Group, Groups: in.Groups, Approval: in.Approval,
+		ZoneNames: in.ZoneNames, Clear: in.Clear, Given: map[string]bool{admin.OfferGroups: in.Groups != nil,
+			admin.OfferOwn: in.Own != nil, admin.OfferMax: in.Max != nil, admin.OfferLifetime: in.LifetimeHours != nil,
+			admin.OfferApproval: in.Approval != "", admin.OfferZone: in.ZoneNames != nil}}
+	if in.Own != nil {
+		spec.Own = *in.Own
+	}
+	if in.Max != nil {
+		spec.Max = *in.Max
+	}
+	if in.LifetimeHours != nil {
+		spec.Lifetime = time.Duration(*in.LifetimeHours) * time.Hour
 	}
 	op, err := admin.ServiceOfferOp(l, spec)
 	if err != nil {
