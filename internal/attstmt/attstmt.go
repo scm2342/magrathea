@@ -194,7 +194,11 @@ func (k *Keeper) Run(ctx context.Context) {
 // set returns the sorted hashes of the state and their set hash; nil: no attachments, or an error.
 func (k *Keeper) state(ctx context.Context) ([][]byte, []byte) {
 	hashes, err := k.Hashes(ctx)
-	if err != nil || len(hashes) == 0 {
+	if err != nil {
+		k.Log.Warn("attachment statement: the set of the state", "error", err)
+		return nil, nil
+	}
+	if len(hashes) == 0 {
 		return nil, nil
 	}
 	slices.SortFunc(hashes, bytes.Compare)
@@ -228,6 +232,8 @@ func (k *Keeper) Round(ctx context.Context) bool {
 	var parts []*signv1.Signed
 	if own := Answer(k.Signer, k.Fingerprint, m.GetVersion(), set, now, body); own != nil {
 		parts = append(parts, own)
+	} else {
+		k.Log.Warn("attachment statement: this node does not sign its own statement", "manifest_version", m.GetVersion())
 	}
 	for _, n := range m.GetNodes() {
 		if n.GetId() == k.NodeID || n.GetRole() != signv1.ManifestNode_ROLE_VOTER {
@@ -261,6 +267,8 @@ func (k *Keeper) Round(ctx context.Context) bool {
 	k.mu.Lock()
 	k.newest, k.hashes, k.at, k.version, k.set = st, hashes, hour, m.GetVersion(), set
 	k.mu.Unlock()
+	k.Log.Info("attachment statement", "manifest_version", m.GetVersion(), "versions", len(hashes),
+		"signatures", len(st.GetSignatures()))
 	return true
 }
 
