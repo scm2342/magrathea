@@ -22,6 +22,7 @@ Rate each finding against the weakest attacker that can do it. The list is close
 | A8 | The operator of the edge or of a proxy | sees what passes the edge (plan 32 §4.2) |
 | A9 | An IdP or a SCIM client | sends tokens, claims and SCIM requests within its configuration |
 | A10 | The supply chain | a dependency, a build input, a release artifact, a pinned upstream |
+| A11 | A compromised Kubernetes cluster (plan 39) | the operator and the proxies of one cluster: its enrollment, its proxy keys, its cluster objects and their scope |
 
 Out of scope (not a finding, unless a document claims otherwise): root on a server node of the majority, root on a
 device against that device, the owner of the offline root key, a majority of the voters.
@@ -54,7 +55,7 @@ P-OPS).
 | Level | Rule |
 |-------|------|
 | **critical** | A1, A2 or A3 breaks a core guarantee without unusual preconditions: issue or accept a certificate that the policy does not permit; change the policy, the manifest or the state; read or use a CA, node, signer or device key; take over an account; or stop the whole network (all nodes or all devices) persistently. Also: silent corruption or loss of the state of the cluster. |
-| **high** | A4, A6, A7b, A8 or A9 gets a capability beyond its role or containment (ADR-0042 for A6); a bypass of four-eyes, step-up, debug consent, the idle limit or the entitlements; disclosure of a secret (key, token, session, passphrase) or of the personal data of other users; one device or user can stop a function for all; a recovery or restore that silently fails. Also: **P-DOC** that tells an admin to configure a security function in an insecure way, or claims a protection that does not exist. |
+| **high** | A4, A6, A7b, A8, A9 or A11 gets a capability beyond its role or containment (ADR-0042 for A6; for A11 the scope of its cluster object); a bypass of four-eyes, step-up, debug consent, the idle limit or the entitlements; disclosure of a secret (key, token, session, passphrase) or of the personal data of other users; one device or user can stop a function for all; a recovery or restore that silently fails. Also: **P-DOC** that tells an admin to configure a security function in an insecure way, or claims a protection that does not exist. |
 | **medium** | Needs a precondition that the attacker does not control (a specific configuration, a user action, a race, A7a), or the impact is limited to one device, one node or one function; a gap in defense in depth of a documented control; a denial of service of one node or one feature that recovers; a missing audit record of a security event. Also: **P-DOC** that is wrong about a security-relevant default, limit or behavior. |
 | **low** | Hardening; a leak of non-sensitive metadata; robustness at the edge of an input; a missing rate limit without a demonstrated effect. Also: **P-DOC** that is wrong about a function that is not security-relevant (a flag, an output, a link). |
 | **info** | An observation, a recommendation or a maturity remark without a defect. |

@@ -2122,9 +2122,9 @@ add_text(s, MARGIN, BODY_TOP, Inches(5.9), Inches(5.3), [
     "Reported to Nebula by the owner (2026-12-13); the patch stays until a release of Nebula has a fix.",
 ], size=15)
 add_text(s, Inches(6.9), BODY_TOP, Inches(5.9), Inches(5.3), [
-    "!All other questions are decided",
-    "519 of 520 questions on main: the decisions are in the plans and in ADR-0001 to ADR-0093.",
-    "Open: 478, the attacker A11 (a Kubernetes cluster) in the standard of the security round.",
+    "!All questions are decided",
+    "520 questions on main: the decisions are in the plans and in ADR-0001 to ADR-0093.",
+    "The last one, 478: the attacker A11 (a Kubernetes cluster) is in the standard of the security round.",
     "!Ideas",
     "The ideas in ideas/ are for a later time (ADR-0031); they do not change a decision.",
     "!Next",
