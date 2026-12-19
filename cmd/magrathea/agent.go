@@ -19,6 +19,7 @@ import (
 
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	"github.com/scm2342/magrathea/internal/agent"
+	"github.com/scm2342/magrathea/internal/devservice"
 	"github.com/scm2342/magrathea/internal/oidcflow"
 	"github.com/scm2342/magrathea/internal/onboard"
 	"github.com/scm2342/magrathea/internal/svcstop"
@@ -347,8 +348,9 @@ func agentMain(fs *flag.FlagSet, x cmdIO) func() int {
 	metrics := fs.String("metrics-listen", "127.0.0.1:9465", "address of /metrics, /healthz and /readyz (empty: none)")
 	deadMan := fs.Duration("dead-man", agent.DefaultDeadMan, "time in which a new configuration must reach a node through the overlay")
 	listenPort := fs.Int("listen-port", 0, "a fixed UDP port of Nebula on this device; it wins over the client setting listen.port (0: the setting decides)")
-	makeKeys := fs.Bool("make-wrapping-keys", false, "make the credentials of the wrapping keys of the device keys (dir/agent-key.cred, "+
-		"dir/nebula-key.cred, with systemd-creds; root; once) and stop")
+	makeKeys := fs.Bool("make-wrapping-keys", false, "make the credentials of the wrapping keys of the device keys and of the "+
+		"keys of its services (dir/agent-key.cred, dir/nebula-key.cred, dir/services-key.cred, with systemd-creds; root; "+
+		"each one once) and stop")
 	return func() int {
 		if *makeKeys {
 			if err := makeAgentKeys(*dir); err != nil {
@@ -427,7 +429,8 @@ func makeAgentKeys(dir string) error {
 	if hostTPM() {
 		seal, withKey = "tpm", "host+tpm2"
 	}
-	for _, n := range []string{agent.CredAgentKey, agent.CredNebulaKey} {
+	// makeCredential skips a credential that exists: a device of an earlier release gets only services-key (plan 61).
+	for _, n := range []string{agent.CredAgentKey, agent.CredNebulaKey, devservice.CredServicesKey} {
 		if err := makeCredential(dir, n, n+".cred", withKey); err != nil {
 			return err
 		}

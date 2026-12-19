@@ -8,7 +8,7 @@ install -d -o magrathea -g magrathea -m 0750 /var/lib/magrathea
 # S-159: on a host of the package magrathea-server or magrathea-edge, the scripts disabled the path units of a device
 # (the host did not join); a join enables them, so that the agent and Nebula start after it.
 if [ -d /run/systemd/system ] && command -v systemctl >/dev/null 2>&1; then
-  systemctl enable --now magrathea-agent.path magrathea-nebula.path magrathea-wgbridge.path >/dev/null 2>&1 || true
+  systemctl enable --now magrathea-agent.path magrathea-nebula.path magrathea-wgbridge.path magrathea-services.path >/dev/null 2>&1 || true
 fi
 args=("$@")
 if [ ${#args[@]} -gt 0 ] && [ -f "${args[-1]}" ]; then

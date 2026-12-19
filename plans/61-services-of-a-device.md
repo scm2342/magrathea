@@ -215,15 +215,15 @@ the policy). It is the audience with the least access, so it can be a later step
 - The commands on the host (the agent socket):
 
   ```sh
-  magrathea service publish -name preview -port 3000 [-backend 127.0.0.1:3000] [-to own,share-dev] [-for 8h]
-  magrathea service backend gitlab 443=127.0.0.1:8443        # a service that an admin defined
-  magrathea service list | stop <name> | start <name> | remove <name>
-  magrathea service allow -ports 3000-3999 -to own -until 2027-01-31 | allow -clear
+  magrathea services publish -name preview -port 3000 [-backend 127.0.0.1:3000] [-to own,share-dev] [-for 8h]
+  magrathea services backend gitlab 443=127.0.0.1:8443        # a service that an admin defined
+  magrathea services list | stop <name> | start <name> | remove <name>
+  magrathea services allow -ports 3000-3999 -to own -until 2027-01-31 | allow -clear
   ```
 
 - **The backend** is `127.0.0.0/8` or `::1` with a port (technical default, decided by the agent). The agent refuses
   each other address. An option of the service sends the PROXY protocol header version 2 (plan 59 §5).
-- **The process:** the unit `magrathea-services` (`magrathea service supervise`, started by a path unit, as the
+- **The process:** the unit `magrathea-services` (`magrathea services supervise`, started by a path unit, as the
   bridge) starts one process for each service, with the generic parts of `internal/k8sproxy` (Nebula in user space
   and the forwarder). The unit has its own user, no capability, no device and no network namespace. Each process
   gets only the key of its service (§5).
@@ -341,6 +341,27 @@ the policy). It is the audience with the least access, so it can be a later step
   (`ConfigBundle.services`): the ports, the recorded key, the Nebula configuration and the addresses. Technical
   default, decided by the agent: the bundle has the identities also when the agent does not report the capability (an
   old agent ignores the field).
+  Part 2 (done 2026-12-19): the agent. The package `devservice` keeps the key of each identity (encrypted with the new
+  credential `services-key`), records it, gets the certificate and writes the run file of each service (the ports
+  with the local backends) and its certificate into the generation; never the key. When the state has no key and
+  this run of the agent did not record the key of the host, the agent makes a new key (R-07: the state ends the keys
+  after a new device key of the host). A Linux agent reports `device/service-proxy` when the unit
+  `magrathea-services` is installed. Technical default, decided by the agent: a port without a local backend goes to
+  the same port on `127.0.0.1`.
+  Part 3 (done 2026-12-19): `magrathea services supervise` and `services run`, the units `magrathea-services`
+  (`.service`, `.path`; the user `magrathea-services`, no capability, no device, the network of the host) in contrib
+  and in the NixOS module. The supervisor opens the keys and gives each process its configuration with only its own
+  key on the standard input; a new certificate is a reload, other ports a restart. Each process closes its file
+  access with Landlock before Nebula starts (reads only in `/etc`, `/run/systemd/resolve`, `/usr/share/zoneinfo` and
+  `/nix/store`; with Landlock ABI 4, TCP connections only to the ports of its backends and to port 53; with ABI 6, no
+  signals out of its domain). This is the answer to the row "a compromised proxy process can not read the key of the
+  host or of another service" of §12, with one user for the unit. `magrathea-agent-key` makes each missing
+  credential (an OR condition), and the update (the packages, `magrathea install`) runs it before the agent starts
+  again. Technical defaults, decided by the agent: the commands of §8 are `magrathea services …`, not `magrathea
+  service …`, because `magrathea service` is the supervisor of a device without systemd, and an older binary would
+  start that supervisor for `magrathea service list`; without Landlock the proxies do not start (ADR-0002: the secure
+  default), and the host admin can select `-without-landlock`.
+  Not yet: `services backend` and the other commands of §8 through the agent socket.
 - (c) The request of a device and the offers to a profile. Use 2.
 - (d) The frontends of the admin functions, the network document, the VM test, the documentation of the servers.
 - (e) Use 3: the offers to groups, `own`, the lifetime, the consent, the pre-approval, the tray and the local web

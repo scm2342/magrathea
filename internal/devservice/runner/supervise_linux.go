@@ -1,0 +1,243 @@
+package runner
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"log/slog"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"syscall"
+	"time"
+
+	"github.com/scm2342/magrathea/internal/devservice"
+	"github.com/scm2342/magrathea/internal/keystore"
+	"github.com/scm2342/magrathea/internal/overlayproxy"
+)
+
+// child is the process of one service.
+type child struct {
+	cmd     *exec.Cmd
+	stdin   io.WriteCloser
+	done    chan struct{}
+	sum     [32]byte // the files of the last Input that the process got
+	backoff time.Duration
+	next    time.Time // the time of the next start after an exit
+}
+
+// Supervise runs one process (`magrathea services run`) for each service in the configuration directory, until ctx
+// ends. It opens the key of each service and gives the process only its own configuration with its key (R-06 of plan
+// 61). A new certificate or configuration goes to the running process (a reload); the process stops when the ports
+// changed, and the supervisor starts it again (with a growing delay after a failure). No service runs while the user
+// disconnected the device (ADR-0066).
+func Supervise(ctx context.Context, o SuperviseOptions) error {
+	poll := o.Poll
+	if poll == 0 {
+		poll = 2 * time.Second
+	}
+	var store *keystore.Store
+	if o.WrapKey != nil {
+		var err error
+		if store, err = keystore.New(o.KeysDir, o.WrapKey); err != nil {
+			return err
+		}
+	}
+	keys := &devservice.Keys{Dir: o.KeysDir, Store: store}
+	children := map[string]*child{}
+	defer func() {
+		for id, c := range children {
+			stopChild(o.Log, id, c)
+		}
+	}()
+	tick := time.NewTicker(poll)
+	defer tick.Stop()
+	for {
+		want := serviceIDs(o.ConfigDir)
+		if disconnected(o.DataDir) {
+			want = map[string]bool{}
+		}
+		for id, c := range children {
+			if !want[id] {
+				stopChild(o.Log, id, c)
+				delete(children, id)
+			}
+		}
+		now := time.Now()
+		for id := range want {
+			c := children[id]
+			if c == nil {
+				c = &child{}
+				children[id] = c
+			}
+			if c.cmd != nil {
+				select {
+				case <-c.done:
+					code := c.cmd.ProcessState.ExitCode()
+					o.Log.Warn("the proxy of a service stopped", "identity", id, "code", code)
+					_ = c.stdin.Close()
+					c.cmd = nil
+					c.backoff = min(max(2*c.backoff, time.Second), time.Minute)
+					if code == ExitRestart {
+						c.backoff = 0 // other ports: at once
+					}
+					c.next = now.Add(c.backoff)
+				default:
+				}
+			}
+			sum, err := filesSum(o.ConfigDir, id)
+			if err != nil {
+				continue // the generation changes, or the service left it
+			}
+			if c.cmd != nil && sum == c.sum {
+				continue
+			}
+			if c.cmd == nil && now.Before(c.next) {
+				continue
+			}
+			in, err := input(o.ConfigDir, id, keys)
+			if err != nil {
+				o.Log.Error("the configuration of a service", "identity", id, "error", err)
+				c.next = now.Add(time.Minute)
+				continue
+			}
+			if c.cmd != nil {
+				if err := json.NewEncoder(c.stdin).Encode(in); err != nil {
+					o.Log.Warn("reload the proxy of a service", "identity", id, "error", err)
+					continue
+				}
+				c.sum = sum
+				o.Log.Info("the proxy of a service gets a new configuration", "identity", id)
+				continue
+			}
+			if err := startChild(o, id, c, in); err != nil {
+				o.Log.Error("start the proxy of a service", "identity", id, "error", err)
+				c.backoff = min(max(2*c.backoff, time.Second), time.Minute)
+				c.next = now.Add(c.backoff)
+				continue
+			}
+			c.sum = sum
+		}
+		select {
+		case <-ctx.Done():
+			return nil
+		case <-tick.C:
+		}
+	}
+}
+
+// disconnected reports whether the user disconnected the device (ADR-0066); an error of the check stops the services
+// (fail closed).
+func disconnected(dataDir string) bool {
+	if dataDir == "" {
+		return false
+	}
+	_, err := os.Lstat(filepath.Join(dataDir, "disconnected"))
+	return !errors.Is(err, fs.ErrNotExist)
+}
+
+// serviceIDs returns the services of the configuration directory (the files <identity ID>.svc).
+func serviceIDs(dir string) map[string]bool {
+	out := map[string]bool{}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return out
+	}
+	for _, e := range entries {
+		id, ok := strings.CutSuffix(e.Name(), devservice.RunExt)
+		if ok && devservice.ValidID(id) && e.Type().IsRegular() {
+			out[id] = true
+		}
+	}
+	return out
+}
+
+// filesSum is the hash of the files of a service in the generation (the run file, the certificate, the CA bundle).
+func filesSum(dir, id string) ([32]byte, error) {
+	h := sha256.New()
+	for _, f := range []string{id + devservice.RunExt, id + devservice.CertExt, "ca.crt"} {
+		b, err := os.ReadFile(filepath.Join(dir, f))
+		if err != nil {
+			return [32]byte{}, err
+		}
+		fmt.Fprintf(h, "%d:", len(b))
+		h.Write(b)
+	}
+	return [32]byte(h.Sum(nil)), nil
+}
+
+// input makes the Input of a service: the run file, the certificate and the CA bundle of the generation, and the key.
+func input(dir, id string, keys *devservice.Keys) (*Input, error) {
+	r, err := devservice.ReadRunFile(filepath.Join(dir, id+devservice.RunExt))
+	if err != nil {
+		return nil, err
+	}
+	if r.IdentityID != id {
+		return nil, fmt.Errorf("the run file of %s is of %s", id, r.IdentityID)
+	}
+	crt, err := os.ReadFile(filepath.Join(dir, id+devservice.CertExt))
+	if err != nil {
+		return nil, err
+	}
+	ca, err := os.ReadFile(filepath.Join(dir, "ca.crt"))
+	if err != nil {
+		return nil, err
+	}
+	key, err := keys.Read(id)
+	if err != nil {
+		return nil, fmt.Errorf("the key: %w", err)
+	}
+	y, lighthouses, err := overlayproxy.NebulaYAML(r.NebulaConfig, ca, crt, key)
+	if err != nil {
+		return nil, err
+	}
+	in := &Input{YAML: y, Ports: r.Ports}
+	for _, l := range lighthouses {
+		in.Lighthouses = append(in.Lighthouses, l.String())
+	}
+	return in, nil
+}
+
+func startChild(o SuperviseOptions, id string, c *child, in *Input) error {
+	cmd := exec.Command(o.Exe, append([]string{"services", "run"}, o.RunArgs...)...)
+	cmd.Stdout, cmd.Stderr = os.Stdout, os.Stderr
+	cmd.SysProcAttr = &syscall.SysProcAttr{Pdeathsig: syscall.SIGTERM}
+	// The process gets nothing of the environment of the unit: not the path of its credentials.
+	cmd.Env = []string{}
+	stdin, err := cmd.StdinPipe()
+	if err != nil {
+		return err
+	}
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	c.cmd, c.stdin, c.done = cmd, stdin, make(chan struct{})
+	go func(cmd *exec.Cmd, done chan struct{}) { _ = cmd.Wait(); close(done) }(cmd, c.done)
+	if err := json.NewEncoder(stdin).Encode(in); err != nil {
+		stopChild(o.Log, id, c)
+		c.cmd = nil
+		return err
+	}
+	o.Log.Info("the proxy of a service starts", "identity", id, "pid", cmd.Process.Pid)
+	return nil
+}
+
+func stopChild(l *slog.Logger, id string, c *child) {
+	if c.cmd == nil {
+		return
+	}
+	_ = c.stdin.Close()
+	_ = c.cmd.Process.Signal(syscall.SIGTERM)
+	select {
+	case <-c.done:
+	case <-time.After(10 * time.Second):
+		_ = c.cmd.Process.Kill()
+		<-c.done
+	}
+	l.Info("the proxy of a service stopped", "identity", id)
+}

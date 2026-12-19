@@ -32,13 +32,21 @@ if [ "$role" = yes ] && [ ! -e /var/lib/magrathea/agent.json ]; then
   first=no-agent
 fi
 if [ "$first" = yes ]; then
-  systemctl enable --now magrathea-nebula.path magrathea-agent.path magrathea-agent.service magrathea-wgbridge.path
+  systemctl enable --now magrathea-nebula.path magrathea-agent.path magrathea-agent.service magrathea-wgbridge.path \
+    magrathea-services.path
 else
-  # Plan 58: an update from a release without the WireGuard bridges enables their path unit on a device.
+  # Plan 58 and plan 61: an update from a release without the WireGuard bridges or the services enables their path
+  # units on a device.
   if systemctl is-enabled -q magrathea-agent.path 2>/dev/null; then
-    systemctl enable --now magrathea-wgbridge.path >/dev/null 2>&1 || true
+    systemctl enable --now magrathea-wgbridge.path magrathea-services.path >/dev/null 2>&1 || true
   fi
-  systemctl try-restart magrathea-agent.service magrathea-nebula.service magrathea-wgbridge.service
+  # Plan 61 §5: the credential services-key before the agent starts again (the unit runs when one credential is
+  # missing).
+  if systemctl is-active -q magrathea-agent-key.service 2>/dev/null; then
+    systemctl restart magrathea-agent-key.service || true
+  fi
+  systemctl try-restart magrathea-agent.service magrathea-nebula.service magrathea-wgbridge.service \
+    magrathea-services.service
 fi
 # S-254 (SR-2026-12-10): the hook service runs as root; an update restarts it when it runs (it is off by default).
 systemctl try-restart magrathea-hooks.service >/dev/null 2>&1 || true

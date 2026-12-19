@@ -142,10 +142,17 @@ old join ends if no frontend watched it for 2 minutes (a closed browser tab, a s
 On Linux with systemd (the systemd installation and the NixOS module), the signing key and the Nebula key of a device
 are encrypted:
 
-- The unit `magrathea-agent-key` makes two wrapping keys one time, as systemd credentials: sealed with the TPM2 and
-  the systemd host key when the host has a TPM2, else with the host key only.
+- The unit `magrathea-agent-key` makes the wrapping keys one time, as systemd credentials: sealed with the TPM2 and
+  the systemd host key when the host has a TPM2, else with the host key only. It makes each missing credential:
+  `agent-key`, `nebula-key`, and `services-key` for the keys of the services of the device (a device of an older
+  release gets `services-key` at the update).
 - The agent loads both and encrypts the keys (`keys/signing.key.enc`, `keys/nebula.key.enc`). Nebula loads only the
   wrapping key of its own key and decrypts that key in memory.
+- The keys of the services of the device are in `services/`, encrypted with `services-key`. The agent makes them; the
+  unit `magrathea-services` loads only `services-key`, and each proxy process gets only the key of its own service.
+  Without the credentials (no systemd-creds), these keys are plain files, and the Nebula key of the host is a plain
+  file that the group `magrathea` can read: the unit `magrathea-services` can then read it too (the proxy processes
+  can not: Landlock closes their file access).
 - A device that joined with a release older than 0.31 encrypts its plain keys at the first start of the new agent,
   and removes the plain files after a test decryption.
 - `sudo magrathea-join`, the TUI, the web GUI and the tray join through the agent in the mode "not joined": the agent

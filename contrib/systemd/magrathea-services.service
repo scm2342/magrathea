@@ -1,0 +1,44 @@
+[Unit]
+Description=Magrathea services of this device (a proxy in user space for each service)
+After=network-online.target
+Wants=network-online.target
+# Plan 61 §5: the keys of the services are encrypted with their own wrapping key services-key, not with the wrapping
+# keys of the device keys.
+Requires=magrathea-agent-key.service
+After=magrathea-agent-key.service
+ConditionPathExists=!/var/lib/magrathea/disconnected
+
+[Service]
+Type=simple
+ExecStart=/usr/local/bin/magrathea services supervise -dir /var/lib/magrathea
+User=magrathea-services
+Group=magrathea
+LoadCredentialEncrypted=services-key:/var/lib/magrathea/services-key.cred
+# No capability, no device, the network of the host (the backends are on its loopback addresses). Each proxy process
+# closes its file access with Landlock before Nebula starts.
+CapabilityBoundingSet=
+AmbientCapabilities=
+NoNewPrivileges=yes
+# The sandbox (F29 of the security review, ADR-0045); nix/module.nix has the same settings.
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service @sandbox
+SystemCallErrorNumber=EPERM
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6 AF_NETLINK
+Restart=always
+RestartSec=2

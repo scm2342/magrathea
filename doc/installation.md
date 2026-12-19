@@ -59,6 +59,14 @@ and have a sandbox. The exceptions:
   namespace type `net`. It needs `CAP_SYS_ADMIN` to make the network namespace of each bridge. The supervisor keeps
   the capabilities; each bridge process drops `CAP_SYS_ADMIN` before it reads from the network. A path unit starts it
   only when the generation of the host has a bridge.
+- The services of a device: the unit `magrathea-services` runs a proxy for each service, as the user
+  `magrathea-services`, without a capability and without a device, in the network of the host (the backends are on
+  its loopback addresses). Each proxy process gets only the key of its own service and closes its file access with
+  Landlock before Nebula starts; on a kernel without Landlock (older than Linux 5.13, or without `landlock` in the
+  list of the security modules) the proxies do not start. The host admin can let them start there with
+  `magrathea services supervise -without-landlock` in a drop-in of the unit; each proxy can then read the files of the
+  unit, also the keys of the other services. A path unit starts the unit only when the generation of the device has a
+  service.
 
 ## Get the release
 
@@ -599,7 +607,8 @@ sudo usermod -a -G magrathea-users alice
 - `install` does the same with the units of a device and the command `magrathea-join`. The units are
   `magrathea-agent`, `magrathea-nebula`, `magrathea-agent-key` (it makes the wrapping keys of the device keys one time:
   [The keys of a device](admin/devices.md#the-keys-of-a-device)), `magrathea-wgbridge` (only with a
-  [WireGuard bridge](admin/wireguard.md) on the device) and `magrathea-hooks` (off until you enable it).
+  [WireGuard bridge](admin/wireguard.md) on the device), `magrathea-services` (only with a service on the device) and
+  `magrathea-hooks` (off until you enable it).
   Before the join, the agent runs in the mode "not joined": its socket offers only the guided onboarding ([Join a
   device](user/join.md#the-guided-way)). Nebula starts when the device joined. When polkit is missing
   ([Requirements](#requirements)), `install` stops before it writes a file. When it makes the directory of the polkit
@@ -709,7 +718,7 @@ magrathea completion fish | source             # fish: or save it as ~/.config/f
 | Linux package | `sudo apt install ./magrathea_<new version>_amd64.deb`, `sudo dnf install ./magrathea-<new version>-1.x86_64.rpm` or `apk add --allow-untrusted ./magrathea-agent_<new version>_x86_64.apk`: it restarts the agent and Nebula (VM tests `pkg-debian`, `pkg-ubuntu`, `pkg-fedora`, `pkg-alpine`); a server node with both files (`magrathea` and `magrathea-server`): it restarts the signer, the server and the Nebula of the server (VM tests `pkg-server-*`) |
 | Linux package from the repositories | `sudo apt update && sudo apt install --only-upgrade magrathea magrathea-server` or `sudo dnf upgrade 'magrathea*'`; a server node with held packages: first `sudo apt-mark unhold magrathea magrathea-server`, or for dnf `sudo dnf upgrade --setopt=disable_excludes=magrathea 'magrathea*'`. A routine upgrade of the host updates them too, unless they are held. The repositories have only the newest release; the older ones are on the releases page. Not tested in a VM test. |
 | NixOS module | update the flake input of Magrathea, then `sudo nixos-rebuild switch` (the VM test `upgrade-v0.50.0` tests this from v0.50.0) |
-| systemd installation | verify and unpack the new release, `sudo ./magrathea install [-server]`, then `sudo systemctl restart magrathea-agent magrathea-nebula` and `sudo systemctl try-restart magrathea-wgbridge` (and `magrathea-hooks` when you enabled it; a server node: `magrathea-signer magrathea-server magrathea-server-nebula` and `try-restart magrathea-server-wgbridge`; the host of the edge: `magrathea-edge`). Restart the signer too, else the old signer keeps running. Not tested. |
+| systemd installation | verify and unpack the new release, `sudo ./magrathea install [-server]`, then `sudo systemctl restart magrathea-agent magrathea-nebula` and `sudo systemctl try-restart magrathea-wgbridge magrathea-services` (and `magrathea-hooks` when you enabled it; a server node: `magrathea-signer magrathea-server magrathea-server-nebula` and `try-restart magrathea-server-wgbridge`; the host of the edge: `magrathea-edge`). Restart the signer too, else the old signer keeps running. Not tested. |
 | `magrathea up` | `magrathea down`, then `sudo ./magrathea up` with the new binary. Not tested. |
 | macOS | verify and unpack the new release, then `sudo ./magrathea install`: it copies the new binary and restarts the daemon. Not tested. |
 | OpenBSD, FreeBSD | verify and unpack the new release, then `./magrathea install [-server]` as root: it copies the new binary and restarts the service. Not tested. |

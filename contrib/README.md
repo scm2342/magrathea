@@ -17,9 +17,10 @@ A subnet gateway, an exit node and a device that uses an exit node need the prog
 (iproute2) in the `PATH` of `magrathea-nebula.service` (release 0.7, `plans/24-routing.md`); the distributions
 put them in `/usr/sbin` or `/usr/bin`.
 
-Device: enable `magrathea-nebula.path`, `magrathea-agent.path` and `magrathea-wgbridge.path` (the WireGuard bridges
+Device: enable `magrathea-nebula.path`, `magrathea-agent.path`, `magrathea-wgbridge.path` (the WireGuard bridges
 of the host, plan 58: it starts `magrathea-wgbridge.service` when the host has a bridge; it needs `nft` and the
-kernel module `wireguard`). Server node: enable
+kernel module `wireguard`) and `magrathea-services.path` (the services of the device, plan 61: it starts
+`magrathea-services.service` when the device has a service). Server node: enable
 `magrathea-server-nebula.path`, `magrathea-signer.path`, `magrathea-server.path` and `magrathea-server-wgbridge.path`
 (the WireGuard bridges of the node, as on a device; `magrathea-signer-key.service` makes the wrapping key of the signer
 once, ADR-0049). A path unit starts its service when the first

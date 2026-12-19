@@ -12,6 +12,7 @@ User=magrathea
 Group=magrathea
 LoadCredentialEncrypted=agent-key:/var/lib/magrathea/agent-key.cred
 LoadCredentialEncrypted=nebula-key:/var/lib/magrathea/nebula-key.cred
+LoadCredentialEncrypted=services-key:/var/lib/magrathea/services-key.cred
 UMask=0027
 NoNewPrivileges=yes
 # The sandbox (F29 of the security review, ADR-0045); nix/module.nix has the same settings.

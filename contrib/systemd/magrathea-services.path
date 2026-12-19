@@ -1,0 +1,10 @@
+[Unit]
+Description=Start the services of this device when it has one (/var/lib/magrathea/current/dsi_*.svc)
+ConditionPathExists=!/var/lib/magrathea/disconnected
+
+[Path]
+PathExistsGlob=/var/lib/magrathea/current/dsi_*.svc
+Unit=magrathea-services.service
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,52 @@
+// Package runner runs the proxies of the services of a Linux device (plan 61 §8): the supervisor of the unit
+// magrathea-services and the process of one service. The supervisor opens the key of each service and gives each
+// process only its own key; the process closes its file access with Landlock before Nebula starts.
+package runner
+
+import (
+	"errors"
+	"log/slog"
+	"time"
+
+	"github.com/scm2342/magrathea/internal/devservice"
+)
+
+// ErrRestart reports that the ports of the service changed: the process stops, and the supervisor starts it again.
+var ErrRestart = errors.New("the ports of the service changed")
+
+// ExitRestart is the exit code of `magrathea services run` after ErrRestart.
+const ExitRestart = 3
+
+// Input is one message of the supervisor to the process of a service (JSON on its standard input): the complete
+// Nebula configuration of the identity (with the key inline), the lighthouses and the ports. The first message starts
+// the proxy; each later one is a reload.
+type Input struct {
+	YAML        string            `json:"yaml"`
+	Lighthouses []string          `json:"lighthouses"`
+	Ports       []devservice.Port `json:"ports"`
+}
+
+// ReadDirs are the paths that a process of a service can read after Landlock: the name resolution and the time zone.
+var ReadDirs = []string{"/etc", "/run/systemd/resolve", "/usr/share/zoneinfo", "/nix/store"}
+
+// Options are the inputs of Run.
+type Options struct {
+	Build string
+	Log   *slog.Logger
+	// WithoutLandlock: the process also runs on a kernel without Landlock (a choice of the admin; the default is to
+	// refuse, ADR-0002).
+	WithoutLandlock bool
+}
+
+// SuperviseOptions are the inputs of Supervise.
+type SuperviseOptions struct {
+	DataDir   string // the folder of the agent: its file disconnected
+	ConfigDir string // the current generation: <dir>/current
+	KeysDir   string // <dir>/services
+	WrapKey   []byte // the wrapping key services-key (nil: plain key files)
+	Exe       string // the magrathea binary
+	// RunArgs are more arguments of `magrathea services run` (for example -without-landlock).
+	RunArgs []string
+	Log     *slog.Logger
+	Poll    time.Duration // 0: 2 s
+}

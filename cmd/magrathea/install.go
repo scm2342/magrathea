@@ -200,6 +200,13 @@ func installMain(fs *flag.FlagSet, x cmdIO) func() int {
 		if err := run("systemctl", "daemon-reload"); err != nil {
 			return fail(err)
 		}
+		// Plan 61 §5: an update from a release without the credential services-key makes it before the agent starts
+		// again (the unit runs when one credential is missing; else its condition skips it).
+		if slices.Contains(oneshots, "magrathea-agent-key") {
+			if err := run("systemctl", "restart", "magrathea-agent-key.service"); err != nil {
+				return fail(err)
+			}
+		}
 		if newRulesDir {
 			if err := run("systemctl", "try-restart", "polkit.service"); err != nil {
 				fmt.Fprintf(stderr, "warning: %v: restart polkit, else it does not know the rules of %s\n", err, polkitDir)
@@ -272,7 +279,7 @@ func writeFile(name string, b []byte, mode os.FileMode) error {
 }
 
 // roleUnits are the units of a device and of a server node.
-var roleUnits = map[bool][]string{false: {"magrathea-nebula", "magrathea-agent", "magrathea-wgbridge"},
+var roleUnits = map[bool][]string{false: {"magrathea-nebula", "magrathea-agent", "magrathea-wgbridge", "magrathea-services"},
 	true: {"magrathea-server-nebula", "magrathea-signer", "magrathea-server", "magrathea-server-wgbridge"}}
 
 // oneshotUnits are the units of a role without a path unit: the wrapping key of the signer (ADR-0049), the

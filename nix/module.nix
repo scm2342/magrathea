@@ -187,6 +187,32 @@ let
     };
   };
 
+  # Plan 61 §8: the proxies of the services of a device, in user space (contrib/systemd has the same unit): no
+  # capability, no device, the network of the host (the backends are on its loopback addresses). Each proxy process
+  # closes its file access with Landlock before Nebula starts.
+  servicesUnit = dataDir: {
+    description = "Magrathea services of this device (a proxy in user space for each service)";
+    stopIfChanged = false; # question 436 (refer to nebulaUnit)
+    after = [ "network-online.target" ];
+    wants = [ "network-online.target" ];
+    environment = helpers;
+    unitConfig.ConditionPathExists = "!${dataDir}/disconnected";
+    serviceConfig = sandbox // {
+      ExecStart = "${bin} services supervise -dir ${dataDir}";
+      User = "magrathea-services";
+      Group = "magrathea";
+      CapabilityBoundingSet = "";
+      AmbientCapabilities = "";
+      NoNewPrivileges = true;
+      PrivateDevices = true;
+      ProtectKernelTunables = true;
+      ProtectProc = "invisible";
+      SystemCallFilter = [ "@system-service" "@sandbox" ];
+      Restart = "always";
+      RestartSec = 2;
+    };
+  };
+
   pathUnit = file: unit: {
     wantedBy = [ "multi-user.target" ];
     pathConfig = {
@@ -463,7 +489,11 @@ in
         systemd.services.magrathea-agent-key = {
           stopIfChanged = false; # question 436 (refer to nebulaUnit)
           description = "Make the wrapping keys of the Magrathea device keys (once; ADR-0062)";
-          unitConfig.ConditionPathExists = "!${d}/nebula-key.cred";
+          # The unit runs when one credential is missing: a device of an earlier release gets services-key (plan 61).
+          unitConfig.ConditionPathExists = [
+            "|!${d}/nebula-key.cred"
+            "|!${d}/services-key.cred"
+          ];
           environment = helpers;
           serviceConfig = {
             Type = "oneshot";
@@ -479,7 +509,11 @@ in
           };
         };
         systemd.services.magrathea-agent = keyUnit // {
-          serviceConfig.LoadCredentialEncrypted = both;
+          serviceConfig.LoadCredentialEncrypted = both ++ [ "services-key:${d}/services-key.cred" ];
+        };
+        # Plan 61 §5: the keys of the services have their own wrapping key (not the keys of the device keys).
+        systemd.services.magrathea-services = keyUnit // {
+          serviceConfig.LoadCredentialEncrypted = [ "services-key:${d}/services-key.cred" ];
         };
         systemd.services.magrathea-nebula = keyUnit // {
           serviceConfig.LoadCredentialEncrypted = [ "nebula-key:${d}/nebula-key.cred" ];
@@ -512,6 +546,11 @@ in
           isSystemUser = true;
           group = "magrathea-nebula";
           extraGroups = [ "magrathea" ];
+        };
+        users.groups.magrathea-services = { };
+        users.users.magrathea-services = {
+          isSystemUser = true;
+          group = "magrathea-services";
         };
         environment.systemPackages = [ cfg.package ];
       }
@@ -549,6 +588,15 @@ in
           pathConfig = {
             PathExistsGlob = "${cfg.agent.dataDir}/current/wgb_*.pb";
             Unit = "magrathea-wgbridge.service";
+          };
+          unitConfig.ConditionPathExists = "!${cfg.agent.dataDir}/disconnected";
+        };
+        systemd.services.magrathea-services = servicesUnit cfg.agent.dataDir;
+        systemd.paths.magrathea-services = {
+          wantedBy = [ "multi-user.target" ];
+          pathConfig = {
+            PathExistsGlob = "${cfg.agent.dataDir}/current/dsi_*.svc";
+            Unit = "magrathea-services.service";
           };
           unitConfig.ConditionPathExists = "!${cfg.agent.dataDir}/disconnected";
         };

@@ -40,6 +40,8 @@ up	no: a command of the host	no: a command of the host	no: a command of the host
 version	no: a command of the host	no: a command of the host	no: a command of the host
 wgbridge run	no: a command of the host (the wgbridge service)	no: a command of the host (the wgbridge service)	no: a command of the host (the wgbridge service)
 wgbridge supervise	no: a command of the host (the wgbridge service)	no: a command of the host (the wgbridge service)	no: a command of the host (the wgbridge service)
+services run	no: a command of the host (the services unit)	no: a command of the host (the services unit)	no: a command of the host (the services unit)
+services supervise	no: a command of the host (the services unit)	no: a command of the host (the services unit)	no: a command of the host (the services unit)
 
 # The frontends themselves
 gui	no: the web GUI itself	no: a command of the host (starts the web GUI)	no: a command of the host (starts the web GUI)
