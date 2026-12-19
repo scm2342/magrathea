@@ -777,7 +777,9 @@ CREATE TABLE networks (
 			CHECK (pending_expiry_ms >= 86400000), restricted_for_users INTEGER NOT NULL DEFAULT 0
 			CHECK (restricted_for_users IN (0, 1)), device_expiry_step_ms INTEGER NOT NULL DEFAULT 0, debug_allowed INTEGER NOT NULL DEFAULT 1 CHECK (debug_allowed IN (0, 1)), presence INTEGER NOT NULL DEFAULT 1 CHECK (presence IN (0, 1)), identity_rules TEXT NOT NULL DEFAULT '', request_access INTEGER NOT NULL DEFAULT 0 CHECK (request_access IN (0, 1)), oidc_role_device TEXT NOT NULL DEFAULT 'role-waits'
 			CHECK (oidc_role_device IN ('role-waits', 'device-waits', 'none')), path_reports INTEGER NOT NULL DEFAULT 0 CHECK (path_reports IN (0, 1)), path_history_ms INTEGER NOT NULL DEFAULT 0 CHECK (path_history_ms >= 0), idle_user_ms INTEGER NOT NULL DEFAULT 2592000000 CHECK (idle_user_ms >= 0), idle_service_ms INTEGER NOT NULL DEFAULT 0 CHECK (idle_service_ms >= 0), confirm_user_ms INTEGER NOT NULL DEFAULT 15552000000 CHECK (confirm_user_ms >= 0), confirm_service_ms INTEGER NOT NULL DEFAULT 0 CHECK (confirm_service_ms >= 0), idle_start_ms INTEGER NOT NULL DEFAULT 0 CHECK (idle_start_ms >= 0), consent_step_ms INTEGER NOT NULL DEFAULT 0, oidc_local_credentials TEXT NOT NULL DEFAULT 'permitted'
-			CHECK (oidc_local_credentials IN ('refused', 'permitted')), backup_enabled INTEGER NOT NULL DEFAULT 0, backup_interval_ms INTEGER NOT NULL DEFAULT 86400000, backup_max_age_ms INTEGER NOT NULL DEFAULT 172800000, backup_waiting_ms INTEGER NOT NULL DEFAULT 259200000, backup_step_ms INTEGER NOT NULL DEFAULT 0, backup_run_ms INTEGER NOT NULL DEFAULT 0, credential_pubkey BLOB, approval_requirements BLOB) STRICT;
+			CHECK (oidc_local_credentials IN ('refused', 'permitted')), backup_enabled INTEGER NOT NULL DEFAULT 0, backup_interval_ms INTEGER NOT NULL DEFAULT 86400000, backup_max_age_ms INTEGER NOT NULL DEFAULT 172800000, backup_waiting_ms INTEGER NOT NULL DEFAULT 259200000, backup_step_ms INTEGER NOT NULL DEFAULT 0, backup_run_ms INTEGER NOT NULL DEFAULT 0, credential_pubkey BLOB, approval_requirements BLOB, wireguard_cidr4 TEXT NOT NULL DEFAULT '', wireguard_cidr6 TEXT NOT NULL DEFAULT '', wireguard_max_lifetime_ms INTEGER NOT NULL DEFAULT 0
+			CHECK (wireguard_max_lifetime_ms BETWEEN 0 AND 7776000000), wireguard_peers_per_user INTEGER NOT NULL DEFAULT 3
+			CHECK (wireguard_peers_per_user BETWEEN 0 AND 100)) STRICT;
 
 -- table node_cas
 CREATE TABLE node_cas (
@@ -1215,4 +1217,83 @@ CREATE TABLE webhooks (
 			set_ms        INTEGER NOT NULL,
 			sealed_url    BLOB NOT NULL
 		) STRICT;
+
+-- table wireguard_bridges
+CREATE TABLE wireguard_bridges (
+			id                  TEXT PRIMARY KEY,
+			network_id          TEXT NOT NULL REFERENCES networks (id),
+			name                TEXT NOT NULL,
+			device_id           TEXT REFERENCES devices (id),
+			node_id             TEXT REFERENCES nodes (id),
+			endpoint            TEXT NOT NULL,
+			dns_forward         INTEGER NOT NULL CHECK (dns_forward IN (0, 1)),
+			pool                INTEGER NOT NULL CHECK (pool >= 0),
+			host_number         INTEGER NOT NULL CHECK (host_number >= 16),
+			public_key          TEXT NOT NULL DEFAULT '',
+			nebula_pubkey       BLOB, -- the key of the bridge identity (RECORD_WIREGUARD_BRIDGE_KEYS)
+			keys_ms             INTEGER NOT NULL DEFAULT 0, -- the time of the newest statement of the keys
+			nebula_key_ms       INTEGER NOT NULL DEFAULT 0, -- the record of the current Nebula key (S-415: older blocked)
+			rekey_ms            INTEGER NOT NULL DEFAULT 0, -- an admin asked for new keys (RekeyWireGuardBridge); 0: no
+			key_changed_ms      INTEGER NOT NULL DEFAULT 0, -- the last change of the WireGuard key after the first key
+			created_ms          INTEGER NOT NULL,
+			deleted_ms          INTEGER,
+			pool_reuse_after_ms INTEGER,
+			CHECK ((device_id IS NULL) <> (node_id IS NULL)),
+			CHECK ((deleted_ms IS NULL) = (pool_reuse_after_ms IS NULL))
+		) STRICT;
+
+-- index wireguard_bridges_device
+CREATE UNIQUE INDEX wireguard_bridges_device ON wireguard_bridges (device_id)
+			WHERE deleted_ms IS NULL AND device_id IS NOT NULL;
+
+-- index wireguard_bridges_name
+CREATE UNIQUE INDEX wireguard_bridges_name ON wireguard_bridges (network_id, name) WHERE deleted_ms IS NULL;
+
+-- index wireguard_bridges_node
+CREATE UNIQUE INDEX wireguard_bridges_node ON wireguard_bridges (node_id)
+			WHERE deleted_ms IS NULL AND node_id IS NOT NULL;
+
+-- table wireguard_offers
+CREATE TABLE wireguard_offers (
+			network_id  TEXT NOT NULL REFERENCES networks (id),
+			target_kind TEXT NOT NULL CHECK (target_kind IN ('profile', 'group')),
+			target_id   TEXT NOT NULL,
+			bridge_ids  TEXT NOT NULL CHECK (bridge_ids <> ''),
+			groups      TEXT NOT NULL CHECK (groups IN ('none', 'inherit')),
+			approval    TEXT NOT NULL CHECK (approval IN ('admin', 'none')),
+			PRIMARY KEY (network_id, target_kind, target_id)
+		) STRICT;
+
+-- table wireguard_peers
+CREATE TABLE wireguard_peers (
+			id               TEXT PRIMARY KEY,
+			network_id       TEXT NOT NULL REFERENCES networks (id),
+			bridge_id        TEXT NOT NULL REFERENCES wireguard_bridges (id),
+			name             TEXT NOT NULL,
+			owner_user_id    TEXT REFERENCES users (id),
+			owner_profile_id TEXT REFERENCES profiles (id),
+			groups           TEXT NOT NULL CHECK (groups IN ('none', 'inherit')),
+			by_offer         INTEGER NOT NULL CHECK (by_offer IN (0, 1)), -- a user added it: it needs the offer
+			public_key       TEXT NOT NULL,
+			key_by_frontend  INTEGER NOT NULL CHECK (key_by_frontend IN (0, 1)),
+			host             INTEGER NOT NULL CHECK (host BETWEEN 2 AND 254),
+			state            TEXT NOT NULL CHECK (state IN ('pending', 'active', 'ended')),
+			created_ms       INTEGER NOT NULL,
+			confirmed_ms     INTEGER NOT NULL,
+			end_ms           INTEGER NOT NULL,
+			ended_ms         INTEGER,
+			seen_ms          INTEGER NOT NULL DEFAULT 0, -- the last handshake that the bridge reported (§6)
+			consent_restricted_ms INTEGER, -- a required document of the owner is past its deadline (S-411)
+			CHECK ((owner_user_id IS NULL) <> (owner_profile_id IS NULL)),
+			CHECK ((state = 'ended') = (ended_ms IS NOT NULL))
+		) STRICT;
+
+-- index wireguard_peers_bridge
+CREATE INDEX wireguard_peers_bridge ON wireguard_peers (bridge_id, host);
+
+-- index wireguard_peers_key
+CREATE UNIQUE INDEX wireguard_peers_key ON wireguard_peers (network_id, public_key);
+
+-- index wireguard_peers_owner
+CREATE INDEX wireguard_peers_owner ON wireguard_peers (owner_user_id);
 
