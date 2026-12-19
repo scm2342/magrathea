@@ -225,7 +225,9 @@ in
             web.succeed("magrathea services list | grep '^gitlab ' | grep -q 'no backend'")
             web.succeed("magrathea services backend gitlab 443=127.0.0.1:8080")
             ready("gitlab")
-            web.wait_for_unit("magrathea-services.service")
+            # The unit starts through its path unit when the generation has a port with a backend (S-432: only after
+            # the backend), so it can still be inactive here: wait until it is active.
+            web.wait_until_succeeds("systemctl is-active magrathea-services.service", timeout=60)
             # S-437: the proxies do not see the sockets of the host (the control socket of its Nebula, the agent).
             pid = web.succeed("systemctl show -p MainPID --value magrathea-services.service").strip()
             web.succeed(f"nsenter -t {pid} -m test ! -e /run/magrathea/nebula.sock")

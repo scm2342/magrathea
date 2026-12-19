@@ -2940,7 +2940,7 @@ no row for plan 60 and for use 3 of plan 61 (E-04); `FuzzApply` does not reach t
   Done: no default backend in `devservice.Backends` and in the run files (a port without a local backend is closed);
   a publish of the host writes the same port on `127.0.0.1` for a port without a given backend; `no_backend` in
   `services list`, the CLI and the web GUI; `TestServiceStep`, `TestServiceBackendCall`, `TestServicePublishCall`,
-  `TestReadBackends`; the VM test `device-services` (not run again for this step); `doc/admin/services.md`.
+  `TestReadBackends`; the VM test `device-services` (passed); `doc/admin/services.md`.
 - [x] S-433 (medium, P-AUTHZ, A7b): inside a pre-approval, `services publish` sets each loopback backend, and
   `PublishService` (action `use`) changes the backend of an existing service, without the password. Plan 61 §8: the
   ranges are local ports; `backend` always needs the action `service`. Fix: inside the pre-approval only the default
