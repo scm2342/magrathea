@@ -8,6 +8,7 @@ import (
 	"crypto/rand"
 	"encoding/base64"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -81,7 +82,7 @@ func TestK8sClusters(t *testing.T) {
 	// S-345 (SR-2026-12-15): only the given fields; the state keeps the others (not the pinned keys of one node).
 	if err != nil || o.GetId() != cid || o.GetPublish() != "approval" || len(o.GetJwks()) != 0 || len(o.GetNamespaces()) != 0 ||
 		strings.Join(o.GetKeep(), ",") != "issuer,jwks,audience,operator,proxy_namespace,profile_id,name_template,zone_names,"+
-			"max_services,proxy_keys" {
+			"max_services,proxy_keys,gateway_api,max_names,free_labels" {
 		t.Fatalf("PutK8sClusterOp of a change: %v %v", o, err)
 	}
 	if _, err := alice.Submit(ctx, Op(o)); err != nil {
@@ -90,6 +91,24 @@ func TestK8sClusters(t *testing.T) {
 	if k, _, err := alice.K8sCluster(ctx, "prod"); err != nil || k.GetCluster().GetIssuer() != "https://kubernetes.default.svc" ||
 		len(k.GetCluster().GetJwks()) == 0 || k.GetCluster().GetPublish() != "approval" || len(k.GetCluster().GetNamespaces()) != 0 {
 		t.Fatalf("the cluster after the change: %v %v", k, err)
+	}
+	// Plan 59 §8: the fields of the Kubernetes names and the options of a namespace entry.
+	o, err = alice.PutK8sClusterOp(ctx, K8sClusterSpec{Name: "prod", GatewayAPI: "on", MaxNames: 50,
+		FreeLabels: []string{"apps", "apps"}, Namespaces: []string{"tools:db:gitlab*,*.apps:zone-names=docs"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := alice.Submit(ctx, Op(o)); err != nil {
+		t.Fatal(err)
+	}
+	kn, _, err := alice.K8sCluster(ctx, "prod")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if kc := kn.GetCluster(); kc.GetGatewayApi() != "on" || kc.GetMaxNames() != 50 || strings.Join(kc.GetFreeLabels(), ",") != "apps" ||
+		len(kc.GetNamespaces()) != 1 || K8sNamespaceText(kc.GetNamespaces()[0], map[string]string{db.Id: "db"}) !=
+		"tools:db:*.apps,gitlab*:zone-names=docs" || kc.GetPublish() != "approval" {
+		t.Fatalf("the names fields: %v", kc)
 	}
 	if _, err := alice.K8sServiceOp(ctx, "prod", "tools/gitlab", false, ""); err == nil {
 		t.Error("K8sServiceOp: a Service without a publication")
@@ -120,6 +139,33 @@ func TestK8sClusters(t *testing.T) {
 	}
 	if c, _, err := alice.K8sCluster(ctx, "prod"); err != nil || c != nil {
 		t.Errorf("after the removal: %v %v", c, err)
+	}
+}
+
+// TestParseK8sNamespace: the entry of a namespace with the options kind= and zone-names= at the end.
+func TestParseK8sNamespace(t *testing.T) {
+	for in, want := range map[string]string{
+		"tools":                           "tools [] [] '' []",
+		"tools:db,web:gitlab*":            "tools [db web] [gitlab*] '' []",
+		"web::*.apps:kind=routes":         "web [] [*.apps] 'routes' []",
+		"docs:::zone-names=docs, help":    "docs [] [] '' [docs help]",
+		"tools:db:kind=services":          "tools [db] [] '' []",
+		"gw:kind=controller:zone-names=":  "gw [] [] 'controller' []",
+		"tools:kind=routes:db":            "error",
+		"tools:a:b:c":                     "error",
+		"tools:kind=x=y:kind=routes":      "error",
+		"tools:size=3":                    "error",
+		":db":                             "error",
+		"tools:zone-names=a:zone-names=b": "error",
+	} {
+		n, err := ParseK8sNamespace(in)
+		got := "error"
+		if err == nil {
+			got = fmt.Sprintf("%s %v %v '%s' %v", n.Namespace, n.Groups, n.ShortNames, n.Kind, n.ZoneNames)
+		}
+		if got != want {
+			t.Errorf("%q: %s, want %s (%v)", in, got, want, err)
+		}
 	}
 }
 

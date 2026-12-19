@@ -34,7 +34,8 @@ func (f *fake) PutK8sClusterOp(_ context.Context, s admin.K8sClusterSpec) (*raft
 		return nil, fmt.Errorf("a new cluster needs the issuer, the keys (JWKS) and the profile")
 	}
 	o := &raftv1.PutK8SCluster{Id: "k8c_" + s.Name, Name: s.Name, Issuer: s.Issuer, Jwks: s.JWKS, Publish: s.Publish,
-		ProxyKeys: s.ProxyKeys, MaxServices: s.MaxServices, ZoneNames: s.ZoneNames}
+		ProxyKeys: s.ProxyKeys, MaxServices: s.MaxServices, ZoneNames: s.ZoneNames, GatewayApi: s.GatewayAPI,
+		MaxNames: s.MaxNames, FreeLabels: s.FreeLabels}
 	for _, n := range s.Namespaces {
 		o.Namespaces = append(o.Namespaces, &raftv1.K8SNamespace{Namespace: n})
 	}
@@ -75,7 +76,7 @@ func TestKubernetesPage(t *testing.T) {
 		"a signing key of the cluster is not pinned", "cluster: &#34;k8c_1&#34;", "tools:db:gitlab*", "tools/gitlab",
 		"10.87.0.17, gitlab.prod.home.internal", "stale: not connected for 24 hours", "the name wiki directly in the zone",
 		"/kubernetes/prod/service/approve", "/kubernetes/prod/service/remove", "/kubernetes/prod/remove",
-		`<datalist id="profiles">`, "Add a cluster",
+		`<datalist id="profiles">`, "Add a cluster", `name="gatewayapi"`, `name="maxnames"`, `name="freelabels"`,
 		// S-343 (SR-2026-12-15): the form sends the hash of the shown request; the page shows it.
 		`name="request" value="` + admin.K8sRequestHash(wikiRequest) + `"`, "request " + admin.K8sRequestHash(wikiRequest)} {
 		if !strings.Contains(body, want) {
@@ -84,17 +85,19 @@ func TestKubernetesPage(t *testing.T) {
 	}
 	e.apply(e.req("POST", "/kubernetes", url.Values{"name": {"dev"}, "issuer": {"https://k.example"},
 		"jwks": {`{"keys":[]}`}, "profile": {"k8s-dev"}, "namespaces": {"tools:db\napps"}, "zone": {"git wiki"},
-		"publish": {"approval"}, "keys": {"secret"}, "max": {"20"}}, nil))
+		"publish": {"approval"}, "keys": {"secret"}, "max": {"20"}, "gatewayapi": {"on"}, "maxnames": {"40"},
+		"freelabels": {"apps, shared"}}, nil))
 	op := e.f.lastOp().GetPutK8SCluster()
 	if op.GetName() != "dev" || op.GetPublish() != "approval" || op.GetProxyKeys() != "secret" || op.GetMaxServices() != 20 ||
-		len(op.GetNamespaces()) != 2 || op.GetNamespaces()[1].GetNamespace() != "apps" || len(op.GetZoneNames()) != 2 {
+		len(op.GetNamespaces()) != 2 || op.GetNamespaces()[1].GetNamespace() != "apps" || len(op.GetZoneNames()) != 2 ||
+		op.GetGatewayApi() != "on" || op.GetMaxNames() != 40 || strings.Join(op.GetFreeLabels(), ",") != "apps,shared" {
 		t.Fatalf("add a cluster: %v", e.f.lastOp())
 	}
 	e.apply(e.req("POST", "/kubernetes", url.Values{"name": {"prod"}, "publish": {"auto"}, "namespaces": {""}}, nil))
 	if op := e.f.lastOp().GetPutK8SCluster(); op.GetName() != "prod" || len(op.GetNamespaces()) != 0 {
 		t.Fatalf("change a cluster: %v", e.f.lastOp())
 	}
-	for _, bad := range []url.Values{{"name": {"dev"}}, {"name": {""}}, {"name": {"prod"}, "max": {"many"}}} {
+	for _, bad := range []url.Values{{"name": {"dev"}}, {"name": {""}}, {"name": {"prod"}, "max": {"many"}}, {"name": {"prod"}, "maxnames": {"x"}}} {
 		if w := e.req("POST", "/kubernetes", bad, nil); !strings.Contains(w.Header().Get("Location"), "nothing+changed") {
 			t.Errorf("a bad cluster %v: %s", bad, w.Header().Get("Location"))
 		}

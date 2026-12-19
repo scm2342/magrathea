@@ -157,9 +157,10 @@ applies at once or waits for approvals: magrathea admin approvals show):
   k8s cluster list|show <name>        the Kubernetes clusters; show: the key report and the values of the Helm
                                       chart magrathea-k8s
   k8s cluster put -name <label> [-issuer <URL>] [-jwks-file <file>] [-profile <profile>] [-namespace
-      <ns>[:<group>,…[:<short name>,…]]]… [-zone-name <name>]… [-audience …] [-operator <ns>/<sa>]
-      [-proxy-namespace <ns>] [-name-template …] [-publish auto|approval] [-proxy-keys memory|secret]
-      [-max-services <n>]             make or change a cluster (critical)
+      <ns>[:<group>,…[:<short name>,…]][:kind=…][:zone-names=…]]… [-zone-name <name>]… [-audience …]
+      [-operator <ns>/<sa>] [-proxy-namespace <ns>] [-name-template …] [-publish auto|approval]
+      [-proxy-keys memory|secret] [-max-services <n>] [-free-label <label>]… [-gateway-api on|off]
+      [-max-names <n>]                make or change a cluster (critical)
   k8s cluster remove <name>           revoke its devices and remove its names (high)
   k8s service list [<cluster>]        the published Services, stale ones, and the requests that wait
   k8s service show|remove <cluster> <namespace>/<service>

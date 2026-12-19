@@ -69,8 +69,11 @@ Magrathea.
 | `-issuer` | the `iss` of the ServiceAccount tokens | – |
 | `-jwks-file` | the public signing keys of the cluster | – |
 | `-profile` | the profile of the devices of the Services. It does not change. | – |
-| `-namespace` | the scope: `<namespace>[:<group>,…[:<short name>,…]]`; `*` for each other namespace. Repeat it. | none: no Service |
-| `-zone-name` | a name or pattern directly in the zone that the cluster can use without an approval. Repeat it. | none |
+| `-namespace` | the scope: `<namespace>[:<group>,…[:<short name>,…]][:kind=<kind>][:zone-names=<name>,…]`; `*` for each other namespace. Repeat it. Refer to [The entries of the namespaces](#the-entries-of-the-namespaces). | none: no Service |
+| `-zone-name` | a name or pattern in the zone, outside the cluster label, that each namespace of the cluster can use without an approval. Repeat it. | none |
+| `-free-label` | a label below the cluster label that the namespaces share (refer to [Names](#names)). Repeat it. | none |
+| `-gateway-api` | `on`: the cluster can publish names with the source `route` (the routes of the Gateway API); `off` | `off` |
+| `-max-names` | the maximum number of extra names of all Services of the cluster (1 to 10000) | 500 |
 | `-audience` | the audience of the tokens; it starts with `magrathea:` | `magrathea:<network ID>` |
 | `-operator` | the ServiceAccount of the operator | `magrathea-system/magrathea-operator` |
 | `-proxy-namespace` | the namespace of the operator and the proxies | `magrathea-system` |
@@ -79,8 +82,10 @@ Magrathea.
 | `-proxy-keys` | `memory` or `secret` (refer to [The keys of the proxies](#the-keys-of-the-proxies)) | `memory` |
 | `-max-services` | the maximum number of Services (1 to 1000); with the addresses of removed proxies that wait for their release, at most two times this number | 100 |
 
-- `-namespace` and `-zone-name` replace the list (`-no-namespaces`, `-no-zone-names`: an empty list). The other flags
-  change only their value.
+- `-namespace`, `-zone-name` and `-free-label` replace the list (`-no-namespaces`, `-no-zone-names`,
+  `-no-free-labels`: an empty list). The other flags change only their value.
+- `-free-label`, `-gateway-api`, `-max-names`, the options `kind=` and `zone-names=` of a namespace, and patterns with
+  more than one label need release 0.51 on all server nodes (the feature gate `k8s/names`).
 - The change set of a change has only the given values. Its field `keep` names the fields that stay as they are in the
   replicated state.
 - The change set is critical, because a cluster makes devices without a person.
@@ -103,9 +108,11 @@ k8sClusters:
         shortNames: [gitlab*]
 ```
 
-The other fields are `operator`, `proxyNamespace`, `nameTemplate`, `maxServices`, `publish`, `proxyKeys` and
-`zoneNames` (the flags of the table above). The published Services are not in the document: the operator publishes
-them.
+The other fields are `operator`, `proxyNamespace`, `nameTemplate`, `maxServices`, `publish`, `proxyKeys`,
+`zoneNames`, `freeLabels`, `gatewayApi` and `maxNames` (the flags of the table above). The entry of a namespace can
+also have `kind` and `zoneNames`. A document with `freeLabels`, `gatewayApi`, `maxNames`, or the `kind` or the
+`zoneNames` of a namespace needs the feature gate `k8s/names`. The published Services are not in the document: the
+operator publishes them.
 
 ## Install the operator
 
@@ -157,6 +164,8 @@ metadata:
     magrathea.io/hostname: gitlab          # optional: gitlab.prod.<zone>
     magrathea.io/groups: db                # optional: more groups
     magrathea.io/zone-name: git            # optional: git.<zone>
+    # optional: full names in the zone, with a comma between them
+    magrathea.io/hostnames: wiki.prod.acme.internal, docs.acme.internal
 spec:
   type: LoadBalancer
   loadBalancerClass: magrathea.io/lb
@@ -187,8 +196,10 @@ spec:
 | `Ready` `False`, reason `NameConflict`, `NameTooLong`, `GroupNotPermitted` or `Refused` | Magrathea refused the publication; the message has the reason |
 | `Ready` `False`, reason `ProxyNotReady` | the proxy has not enrolled yet, or its pod is not ready (refer to its log) |
 | `Ready` `False`, reason `SelectorRequired` | the Service has no selector: it is not published |
-| `NamePending` | the name directly in the zone waits for the approval of an admin |
-| `NameNotPermitted` | the short name is not in the scope of the namespace: the Service is published without it |
+| `NamePending` | a name outside the scope of the namespace waits for the approval of an admin; the message has the names |
+| `NameNotPermitted` | a name is not in the scope of the namespace, or it is not free: the Service is published without it; the message has the names |
+| `NameOutsideZone` | a name of `magrathea.io/hostnames` is not in the zone: it is not published |
+| `LimitReached` | a name is over the limit of the names (refer to [Names](#names)) |
 | `NodePorts` | the Service has node ports (refer to [Node ports](#node-ports)) |
 | `ProtocolNotSupported` | a port that is not TCP |
 
@@ -204,6 +215,64 @@ spec:
   its hash. `magrathea admin k8s service approve -request <hash> prod tools/gitlab` approves exactly this request.
 - A name that another device, node, admin record or Service has is refused (`NameConflict`). The message does not
   tell what has the name. A name directly in the zone that waits for an approval is checked at the approval.
+
+### More names: the annotation magrathea.io/hostnames
+
+`magrathea.io/hostnames` has full names in the zone, with a comma between them, for example
+`wiki.prod.acme.internal, docs.acme.internal`. Each name is an **extra name** of the Service. When the Service has
+this annotation, the operator sends also `magrathea.io/hostname` and `magrathea.io/zone-name` as extra names. Each
+extra name has a source: the kind (`service`), the namespace and the name of the Service.
+
+The scope of an extra name, below the cluster label (`prod`):
+
+| The label directly below the cluster label | Who can have a name with it or below it |
+|--------------------------------------------|------------------------------------------|
+| the name of a namespace of the cluster object (`tools`) | only this namespace, when its short names permit the name (`wiki.tools`) |
+| a free label (`-free-label apps`) | each namespace whose short names permit the name (`shop.apps`) |
+| another label | a name of exactly one label (`wiki`), when the short names of the namespace permit it |
+
+- A pattern of short names can have more than one label: `*.apps`, `team-*.web`. It matches label by label; the
+  number of the labels must be equal. A pattern of one label (`gitlab*`) permits only names of one label.
+- A free label must not be the name of a namespace of the cluster object.
+
+The scope of an extra name elsewhere in the zone:
+
+| The name | Applies at once when | Else |
+|----------|----------------------|------|
+| directly in the zone (`docs`) | `-zone-name` of the cluster, or `zone-names=` of the namespace, permits it | it waits for an approval (`NamePending`) |
+| with more labels (`shop.web`) | the same, and its first label is free or is the label of admin records | it waits for an approval |
+| below a login, a device, a node or another cluster label | never | refused (`NameNotPermitted`) |
+
+- A name with more labels reserves its first label, as an admin record does: no login, device, node or cluster can
+  get this label later.
+- An approval is for the name and the namespace of the source. `magrathea admin k8s service show` shows the waiting
+  names with their sources, and the hash of the request.
+- The removal of a name needs no approval.
+- `magrathea admin k8s service show prod tools/wiki` shows each extra name with its source and its result:
+  `applied`, `waiting` or `refused`, with the reason. The operator writes the conditions of the names that are not
+  applied.
+- The limits: at most 64 extra names of one namespace in one Service, and at most `-max-names` for each cluster. At
+  a limit, the names that the Service has stay; the new names are taken in the order of the alphabet.
+- The operator collects the changes of the names of a Service for 30 seconds, and sends one request. At each full
+  comparison (5 minutes) it sends the request of a Service with a waiting or refused name again, so that a larger
+  scope applies it.
+
+### The entries of the namespaces
+
+An entry of `-namespace` has these parts: the namespace (or `*`), the groups, the short names, and the options
+`kind=` and `zone-names=` at the end. Examples:
+
+- `tools:db:gitlab*,*.apps`: the namespace `tools` with the group `db` and two patterns of short names.
+- `docs:::zone-names=docs,help`: the namespace `docs` can have `docs.<zone>` and `help.<zone>` without an approval.
+- `web::*.apps:kind=routes`: an entry of the kind `routes`.
+
+The kinds:
+
+| Kind | Content |
+|------|---------|
+| `services` (the default) | the namespace can publish Services |
+| `routes` | for the routes of the Gateway API: a Service in this namespace is not published |
+| `controller` | for the Services of a gateway controller: the entry has no groups and no names |
 - A device sees the name of a Service only when the policy lets it reach the Service. The names come from the
   replicated state, so they resolve also when the cluster is not available.
 
@@ -321,8 +390,9 @@ The web GUI has the same functions on the page Kubernetes, and the TUI in its co
 - Each server node counts the refused calls of each source address: after 30 in a minute, it answers
   `ResourceExhausted`. Calls with a valid token or session do not count, so a pod with bad tokens does not stop the
   operator behind the same address.
-- The operator of a cluster has 120 calls in an hour on each server node. Each publication has 6 enrollments in an
-  hour.
+- The operator of a cluster has 120 calls in an hour on each server node. A request that changes only the extra names
+  of a Service counts against a second limit: 60 in an hour on each server node. Each publication has 6 enrollments
+  in an hour.
 - A token is good for one key: the same token with the same keys again is a retry; with other keys it is refused.
 - Each refused token increases the metric `magrathea_k8s_tokens_refused_total` (label `cluster`) and writes the audit
   event `k8s.token_refused`. A token with a key ID that the cluster object does not pin writes the alert

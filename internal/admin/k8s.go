@@ -2,6 +2,7 @@ package admin
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -18,6 +19,7 @@ import (
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/ids"
 	"github.com/scm2342/magrathea/internal/netdoc"
+	"github.com/scm2342/magrathea/internal/textsafe"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -101,13 +103,50 @@ type K8sNamespaceSpec struct {
 	Namespace  string
 	Groups     []string // names
 	ShortNames []string
+	Kind       string   // services (empty), routes or controller
+	ZoneNames  []string // the names directly in the zone for this namespace
 }
 
-// ParseK8sNamespace parses <namespace>[:<group>,…[:<short name>,…]] (for example tools:db,web:gitlab*).
+// K8sNamespaceSyntax is the syntax of a namespace entry of a cluster object.
+const K8sNamespaceSyntax = "<namespace>[:<group>,…[:<short name>,…]][:kind=services|routes|controller][:zone-names=<name>,…]"
+
+// ParseK8sNamespace parses <namespace>[:<group>,…[:<short name>,…]] with the options kind=<kind> and
+// zone-names=<name>,… at the end (for example tools:db,web:gitlab*, or gw::*.apps:kind=routes:zone-names=shop).
 func ParseK8sNamespace(s string) (K8sNamespaceSpec, error) {
-	parts := strings.Split(s, ":")
-	if len(parts) > 3 || parts[0] == "" {
-		return K8sNamespaceSpec{}, fmt.Errorf("%q: <namespace>[:<group>,…[:<short name>,…]]", s)
+	all := strings.Split(s, ":")
+	var parts []string
+	n := K8sNamespaceSpec{}
+	for i, p := range all {
+		k, v, ok := strings.Cut(p, "=")
+		if !ok {
+			if len(parts) < i {
+				return K8sNamespaceSpec{}, fmt.Errorf("%q: the options kind= and zone-names= are at the end: %s", s, K8sNamespaceSyntax)
+			}
+			parts = append(parts, p)
+			continue
+		}
+		switch k {
+		case "kind":
+			if n.Kind != "" || v == "" {
+				return K8sNamespaceSpec{}, fmt.Errorf("%q: one kind: services, routes or controller", s)
+			}
+			n.Kind = v
+		case "zone-names":
+			if n.ZoneNames != nil {
+				return K8sNamespaceSpec{}, fmt.Errorf("%q: zone-names twice", s)
+			}
+			n.ZoneNames = []string{}
+			for x := range strings.SplitSeq(v, ",") {
+				if x = strings.TrimSpace(x); x != "" {
+					n.ZoneNames = append(n.ZoneNames, x)
+				}
+			}
+		default:
+			return K8sNamespaceSpec{}, fmt.Errorf("%q: the option %s is not known: %s", s, k, K8sNamespaceSyntax)
+		}
+	}
+	if len(parts) > 3 || len(parts) == 0 || parts[0] == "" {
+		return K8sNamespaceSpec{}, fmt.Errorf("%q: %s", s, K8sNamespaceSyntax)
 	}
 	split := func(v string) []string {
 		var out []string
@@ -118,7 +157,13 @@ func ParseK8sNamespace(s string) (K8sNamespaceSpec, error) {
 		}
 		return out
 	}
-	n := K8sNamespaceSpec{Namespace: parts[0]}
+	n.Namespace = parts[0]
+	if n.Kind == "services" {
+		n.Kind = ""
+	}
+	if len(n.ZoneNames) == 0 {
+		n.ZoneNames = nil
+	}
 	if len(parts) > 1 {
 		n.Groups = split(parts[1])
 	}
@@ -132,7 +177,9 @@ func ParseK8sNamespace(s string) (K8sNamespaceSpec, error) {
 func (c *Client) K8sNamespaces(ctx context.Context, specs []K8sNamespaceSpec) ([]*raftv1.K8SNamespace, error) {
 	var out []*raftv1.K8SNamespace
 	for _, s := range specs {
-		n := &raftv1.K8SNamespace{Namespace: s.Namespace, ShortNames: s.ShortNames}
+		// The state wants each list sorted and without a duplicate.
+		n := &raftv1.K8SNamespace{Namespace: s.Namespace, ShortNames: sortedSet(s.ShortNames), Kind: s.Kind,
+			ZoneNames: sortedSet(s.ZoneNames)}
 		for _, g := range s.Groups {
 			id, err := c.GroupID(ctx, g)
 			if err != nil {
@@ -140,9 +187,46 @@ func (c *Client) K8sNamespaces(ctx context.Context, specs []K8sNamespaceSpec) ([
 			}
 			n.GroupIds = append(n.GroupIds, id)
 		}
+		n.GroupIds = sortedSet(n.GroupIds)
 		out = append(out, n)
 	}
 	return out, nil
+}
+
+// K8sExtraNames returns the number of the applied extra names of all publications of a cluster (the limit max_names).
+func K8sExtraNames(k *apiv1.K8SClusterInfo) int {
+	n := 0
+	for _, p := range k.GetPublications() {
+		for _, r := range p.GetNameResults() {
+			if r.GetResult() == "applied" {
+				n++
+			}
+		}
+	}
+	return n
+}
+
+// K8sNameSource is the source of an extra name: <kind> <namespace>/<object> (text of a cluster: cleaned, S-353).
+func K8sNameSource(n *raftv1.K8SExtraName) string {
+	return textsafe.Clean(n.GetSourceKind() + " " + n.GetSourceNamespace() + "/" + n.GetSourceObject())
+}
+
+// K8sNameResultText is an extra name of a publication with its source and its result, for example
+// "wiki.prod (service tools/wiki): refused, NameNotPermitted".
+func K8sNameResultText(r *apiv1.K8SNameResult) string {
+	t := textsafe.Clean(r.GetName().GetName()) + " (" + K8sNameSource(r.GetName()) + "): " + r.GetResult()
+	if r.GetReason() != "" {
+		t += ", " + r.GetReason()
+	}
+	return t
+}
+
+// sortedSet returns the list sorted and without a duplicate (nil for an empty list).
+func sortedSet(l []string) []string {
+	if len(l) == 0 {
+		return nil
+	}
+	return slices.Compact(slices.Sorted(slices.Values(l)))
 }
 
 // NewK8sClusterID returns the ID of a new cluster object.
@@ -154,9 +238,37 @@ type K8sClusterSpec struct {
 	Name, Issuer, Audience, Operator, ProxyNamespace, Profile, NameTemplate, Publish, ProxyKeys string
 	JWKS                                                                                        []byte
 	MaxServices                                                                                 uint32
-	// Namespaces (<namespace>[:<group>,…[:<short name>,…]]) and ZoneNames replace the lists when their Set is true.
+	// Namespaces (K8sNamespaceSyntax) and ZoneNames replace the lists when their Set is true.
 	Namespaces, ZoneNames       []string
 	SetNamespaces, SetZoneNames bool
+	// The fields of the Kubernetes names: GatewayAPI on or off, MaxNames (0: no change), FreeLabels (replaced when
+	// SetFreeLabels is true or the list is not empty).
+	GatewayAPI    string
+	MaxNames      uint32
+	FreeLabels    []string
+	SetFreeLabels bool
+}
+
+// K8sNamespaceText is a namespace entry in the syntax of ParseK8sNamespace, with the names of the groups.
+func K8sNamespaceText(n *raftv1.K8SNamespace, groups map[string]string) string {
+	var gs []string
+	for _, id := range n.GetGroupIds() {
+		gs = append(gs, cmp.Or(groups[id], id))
+	}
+	e := n.GetNamespace()
+	if len(gs) > 0 || len(n.GetShortNames()) > 0 {
+		e += ":" + strings.Join(gs, ",")
+	}
+	if len(n.GetShortNames()) > 0 {
+		e += ":" + strings.Join(n.GetShortNames(), ",")
+	}
+	if k := n.GetKind(); k != "" && k != "services" {
+		e += ":kind=" + k
+	}
+	if len(n.GetZoneNames()) > 0 {
+		e += ":zone-names=" + strings.Join(n.GetZoneNames(), ",")
+	}
+	return e
 }
 
 // PutK8sClusterOp returns the operation of a new or changed cluster object.
@@ -229,14 +341,31 @@ func (c *Client) PutK8sClusterOp(ctx context.Context, s K8sClusterSpec) (*raftv1
 	if s.SetZoneNames || len(s.ZoneNames) > 0 {
 		o.ZoneNames = slices.Compact(slices.Sorted(slices.Values(s.ZoneNames)))
 	}
+	// The fields of the Kubernetes names (16 to 18) exist only with the gate k8s/names: an older node refuses keep
+	// of them, and without the gate they have their defaults (a form sends the defaults).
+	names, err := c.featureEnabled(ctx, "k8s/names")
+	if err != nil {
+		return nil, err
+	}
+	o.GatewayApi, o.MaxNames = s.GatewayAPI, s.MaxNames
+	if !names && o.GatewayApi == "off" {
+		o.GatewayApi = ""
+	}
+	if !names && o.MaxNames == netdoc.DefaultK8sMaxNames {
+		o.MaxNames = 0
+	}
+	if s.SetFreeLabels || len(s.FreeLabels) > 0 {
+		o.FreeLabels = slices.Compact(slices.Sorted(slices.Values(s.FreeLabels)))
+	}
 	if k != nil {
 		given := map[string]bool{"namespaces": s.SetNamespaces || len(s.Namespaces) > 0,
-			"zone_names": s.SetZoneNames || len(s.ZoneNames) > 0}
+			"zone_names": s.SetZoneNames || len(s.ZoneNames) > 0, "free_labels": s.SetFreeLabels || len(s.FreeLabels) > 0}
 		m := o.ProtoReflect()
 		fields := m.Descriptor().Fields()
 		for i := range fields.Len() {
 			fd := fields.Get(i)
-			if n := fd.Number(); n >= 3 && n <= 14 && !m.Has(fd) && !given[string(fd.Name())] {
+			n := fd.Number()
+			if (n >= 3 && n <= 14 || names && n >= 16 && n <= 18) && !m.Has(fd) && !given[string(fd.Name())] {
 				o.Keep = append(o.Keep, string(fd.Name()))
 			}
 		}

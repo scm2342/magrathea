@@ -220,8 +220,11 @@ func (d *Document) check() error {
 		if dup := firstDuplicate(k.ZoneNames); dup != "" {
 			return fmt.Errorf("k8sClusters.%s.zoneNames: %s two times", name, dup)
 		}
+		if dup := firstDuplicate(k.FreeLabels); dup != "" {
+			return fmt.Errorf("k8sClusters.%s.freeLabels: %s two times", name, dup)
+		}
 		for ns, x := range k.Namespaces {
-			if dup := cmp.Or(firstDuplicate(x.Groups), firstDuplicate(x.ShortNames)); dup != "" {
+			if dup := cmp.Or(firstDuplicate(x.Groups), firstDuplicate(x.ShortNames), firstDuplicate(x.ZoneNames)); dup != "" {
 				return fmt.Errorf("k8sClusters.%s.namespaces.%s: %s two times", name, ns, dup)
 			}
 		}

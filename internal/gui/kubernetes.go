@@ -5,6 +5,7 @@ package gui
 // service). Each form builds the operation of the CLI (internal/admin) and shows the review.
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"net/http"
@@ -49,18 +50,7 @@ func k8sRows(l *lists, v *listView) {
 		}
 		var scope []string
 		for _, n := range c.GetNamespaces() {
-			e := n.GetNamespace()
-			var gs []string
-			for _, id := range n.GetGroupIds() {
-				gs = append(gs, group[id])
-			}
-			if len(gs) > 0 || len(n.GetShortNames()) > 0 {
-				e += ":" + strings.Join(gs, ",")
-			}
-			if len(n.GetShortNames()) > 0 {
-				e += ":" + strings.Join(n.GetShortNames(), ",")
-			}
-			scope = append(scope, e)
+			scope = append(scope, admin.K8sNamespaceText(n, group))
 		}
 		row.Cells = []string{c.GetName(), "cluster", fmt.Sprintf("profile %s, %d of %d Services, %d waiting, publish %s, keys %s",
 			k.GetProfile(), len(k.GetPublications()), c.GetMaxServices(), len(k.GetPending()), c.GetPublish(),
@@ -68,7 +58,9 @@ func k8sRows(l *lists, v *listView) {
 		row.Fields = map[string]string{"name": c.GetName(), "issuer": c.GetIssuer(), "publish": c.GetPublish(),
 			"keys": c.GetProxyKeys(), "max": strconv.Itoa(int(c.GetMaxServices())), "namespaces": strings.Join(scope, "\n"),
 			"zone": strings.Join(c.GetZoneNames(), " "), "values": admin.K8sChartValues(k, l.k8s),
-			"namespace": c.GetProxyNamespace()}
+			"gatewayapi": cmp.Or(c.GetGatewayApi(), "off"), "maxnames": strconv.Itoa(int(cmp.Or(c.GetMaxNames(), 500))),
+			"freelabels": strings.Join(c.GetFreeLabels(), " "),
+			"namespace":  c.GetProxyNamespace()}
 		v.Rows = append(v.Rows, row)
 		for _, p := range k.GetPublications() {
 			pub := p.GetPublication()
@@ -88,14 +80,30 @@ func k8sRows(l *lists, v *listView) {
 			}
 			r := listRow{ID: c.GetName(), Kind: "k8sservice", Cells: []string{pub.GetNamespace() + "/" + pub.GetService(),
 				"Service of " + c.GetName(), addr, st}, Details: details(p), Value: pub.GetNamespace() + "/" + pub.GetService()}
-			if strings.HasPrefix(st, "stale") {
+			var open []string
+			for _, x := range p.GetNameResults() {
+				if x.GetResult() != "applied" {
+					open = append(open, admin.K8sNameResultText(x))
+				}
+			}
+			if len(open) > 0 {
+				r.Cells[3] += "; names not applied: " + strings.Join(open, "; ")
+			}
+			if strings.HasPrefix(st, "stale") || len(open) > 0 {
 				r.Class = "warn"
 			}
 			v.Rows = append(v.Rows, r)
 		}
 		for _, w := range k.GetPending() {
 			what := "the publication needs an approval"
-			if w.GetReason() == "NamePending" {
+			switch {
+			case w.GetReason() == "NamePending" && len(w.GetRequest().GetNames()) > 0:
+				var ns []string
+				for _, n := range w.GetRequest().GetNames() {
+					ns = append(ns, n.GetName()+" ("+admin.K8sNameSource(n)+")")
+				}
+				what = "names outside the scope need an approval: " + strings.Join(ns, ", ")
+			case w.GetReason() == "NamePending":
 				what = "the name " + w.GetRequest().GetZoneName() + " directly in the zone needs an approval"
 			}
 			// S-343: the approval sends the hash of the shown request; a newer request of the operator is refused.
@@ -116,7 +124,16 @@ func (s *Server) k8sClusterPut(w http.ResponseWriter, r *http.Request) {
 	spec := admin.K8sClusterSpec{Name: f("name"), Issuer: f("issuer"), JWKS: []byte(f("jwks")), Profile: f("profile"),
 		Publish: f("publish"), ProxyKeys: f("keys"), Audience: f("audience"), Operator: f("operator"),
 		ProxyNamespace: f("namespace"), NameTemplate: f("template"), Namespaces: strings.Fields(f("namespaces")),
-		ZoneNames: fields(f("zone")), SetNamespaces: true, SetZoneNames: true}
+		ZoneNames: fields(f("zone")), SetNamespaces: true, SetZoneNames: true, GatewayAPI: f("gatewayapi"),
+		FreeLabels: fields(f("freelabels")), SetFreeLabels: true}
+	if m := f("maxnames"); m != "" {
+		n, err := strconv.ParseUint(m, 10, 32)
+		if err != nil {
+			fail(w, r, back, "The maximum number of extra names is a number; nothing changed.")
+			return
+		}
+		spec.MaxNames = uint32(n)
+	}
 	if m := f("max"); m != "" {
 		n, err := strconv.ParseUint(m, 10, 32)
 		if err != nil {

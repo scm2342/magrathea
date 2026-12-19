@@ -5,6 +5,16 @@ of the security reviews and their fixes are in [plan 30](plans/30-security-fixes
 [plan 05](plans/05-roadmap.md). There is no promise of compatibility before release 1.0. Each release migrates the
 state of the server nodes automatically; an older binary refuses a newer state.
 
+## Unreleased
+
+- Kubernetes: more names for a Service (plan 59 step a). The annotation `magrathea.io/hostnames` has full names in
+  the zone; each one is an extra name with its source and a result (applied, waiting or refused). The scope below the
+  cluster label: the label of a namespace belongs to that namespace; free labels (`-free-label`) are shared; patterns
+  of short names can have more labels (`*.apps`). The entry of a namespace gets `kind=` and `zone-names=`; the
+  cluster gets `-gateway-api` and `-max-names` (default 500). New conditions `NameOutsideZone` and `LimitReached`;
+  a second rate limit for the changes of names. All of it needs release 0.51 on all server nodes (the gate
+  `k8s/names`).
+
 ## 0.50.0
 
 The WireGuard bridge (plan 58, ADR-0089, ADR-0090, questions 493 to 498): a phone or a computer with a standard

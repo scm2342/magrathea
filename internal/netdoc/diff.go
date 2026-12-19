@@ -772,7 +772,8 @@ func (d *differ) k8sClusters() (func() error, error) {
 		o := &raftv1.PutK8SCluster{Id: id, Name: n, Issuer: x.Issuer, Jwks: []byte(x.JWKS), Audience: x.Audience,
 			Operator: or(x.Operator, DefaultK8sOperator), ProxyNamespace: or(x.ProxyNamespace, DefaultK8sProxyNamespace),
 			ProfileId: prof, NameTemplate: or(x.NameTemplate, DefaultK8sNameTemplate), ZoneNames: x.ZoneNames,
-			MaxServices: max, Publish: or(x.Publish, DefaultK8sPublish), ProxyKeys: or(x.ProxyKeys, DefaultK8sProxyKeys)}
+			MaxServices: max, Publish: or(x.Publish, DefaultK8sPublish), ProxyKeys: or(x.ProxyKeys, DefaultK8sProxyKeys),
+			GatewayApi: x.GatewayAPI, MaxNames: x.MaxNames, FreeLabels: x.FreeLabels}
 		for _, ns := range names(x.Namespaces) {
 			groups, err := d.ids(KindGroup, x.Namespaces[ns].Groups)
 			if err != nil {
@@ -780,7 +781,7 @@ func (d *differ) k8sClusters() (func() error, error) {
 			}
 			slices.Sort(groups) // the state wants the IDs sorted
 			o.Namespaces = append(o.Namespaces, &raftv1.K8SNamespace{Namespace: ns, GroupIds: groups,
-				ShortNames: x.Namespaces[ns].ShortNames})
+				ShortNames: x.Namespaces[ns].ShortNames, Kind: x.Namespaces[ns].Kind, ZoneNames: x.Namespaces[ns].ZoneNames})
 		}
 		line := "~ k8s cluster " + n
 		if !exists {

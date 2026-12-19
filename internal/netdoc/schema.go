@@ -244,12 +244,34 @@ type K8sCluster struct {
 	ProxyKeys      string                  `yaml:"proxyKeys,omitempty"`
 	ZoneNames      []string                `yaml:"zoneNames,omitempty"`
 	Namespaces     map[string]K8sNamespace `yaml:"namespaces,omitempty"` // the namespace (or *) → its scope
+	// The Kubernetes names (the gate k8s/names): the Gateway API (off, on), the limit of the extra names of the
+	// cluster, the free labels below the cluster label.
+	GatewayAPI string   `yaml:"gatewayApi,omitempty"`
+	MaxNames   uint32   `yaml:"maxNames,omitempty"`
+	FreeLabels []string `yaml:"freeLabels,omitempty"`
 }
 
-// K8sNamespace is the scope of a namespace of a cluster: the groups (by name) and the short names of its Services.
+// K8sNamespace is the scope of a namespace of a cluster: the groups (by name) and the short names of its Services;
+// the kind of the entry (services, routes, controller) and its names directly in the zone (the gate k8s/names).
 type K8sNamespace struct {
 	Groups     []string `yaml:"groups,omitempty"`
 	ShortNames []string `yaml:"shortNames,omitempty"`
+	Kind       string   `yaml:"kind,omitempty"`
+	ZoneNames  []string `yaml:"zoneNames,omitempty"`
+}
+
+// UsesNames reports whether the cluster has a key of the Kubernetes names in the canonical form: the document needs
+// the gate k8s/names (an older node does not know the key).
+func (k K8sCluster) UsesNames() bool {
+	if k.GatewayAPI != "" || k.MaxNames != 0 || len(k.FreeLabels) > 0 {
+		return true
+	}
+	for _, ns := range k.Namespaces {
+		if ns.Kind != "" || len(ns.ZoneNames) > 0 {
+			return true
+		}
+	}
+	return false
 }
 
 // The defaults of a cluster (as magrathea admin k8s cluster put): the canonical form leaves them out.
@@ -260,6 +282,9 @@ const (
 	DefaultK8sMaxServices    = 100
 	DefaultK8sPublish        = "auto"
 	DefaultK8sProxyKeys      = "memory"
+	DefaultK8sGatewayAPI     = "off"
+	DefaultK8sMaxNames       = 500
+	DefaultK8sNamespaceKind  = "services"
 )
 
 // WireGuard are the WireGuard bridges of the network (plan 58): the ranges, the gate, the bridges and the offers. The

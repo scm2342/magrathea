@@ -217,12 +217,24 @@ func canonical(d *Document) *Document {
 			if k.MaxServices == DefaultK8sMaxServices {
 				k.MaxServices = 0
 			}
+			if k.GatewayAPI == DefaultK8sGatewayAPI {
+				k.GatewayAPI = ""
+			}
+			if k.MaxNames == DefaultK8sMaxNames {
+				k.MaxNames = 0
+			}
+			k.FreeLabels = set(k.FreeLabels)
 			var ns map[string]K8sNamespace
 			for name, x := range k.Namespaces {
 				if ns == nil {
 					ns = map[string]K8sNamespace{}
 				}
-				ns[name] = K8sNamespace{Groups: set(x.Groups), ShortNames: set(x.ShortNames)}
+				kind := x.Kind
+				if kind == DefaultK8sNamespaceKind {
+					kind = ""
+				}
+				ns[name] = K8sNamespace{Groups: set(x.Groups), ShortNames: set(x.ShortNames), Kind: kind,
+					ZoneNames: set(x.ZoneNames)}
 			}
 			k.Namespaces = ns
 			c.K8sClusters[n] = k

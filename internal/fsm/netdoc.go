@@ -166,7 +166,8 @@ func (e *exporter) k8sClusters(ctx context.Context) (map[string]netdoc.K8sCluste
 		}
 		x := netdoc.K8sCluster{Issuer: k.GetIssuer(), JWKS: string(k.GetJwks()), Audience: k.GetAudience(),
 			Operator: k.GetOperator(), ProxyNamespace: k.GetProxyNamespace(), NameTemplate: k.GetNameTemplate(),
-			MaxServices: k.GetMaxServices(), Publish: k.GetPublish(), ProxyKeys: k.GetProxyKeys(), ZoneNames: k.GetZoneNames()}
+			MaxServices: k.GetMaxServices(), Publish: k.GetPublish(), ProxyKeys: k.GetProxyKeys(), ZoneNames: k.GetZoneNames(),
+			GatewayAPI: k.GetGatewayApi(), MaxNames: k.GetMaxNames(), FreeLabels: k.GetFreeLabels()}
 		if x.Profile, err = name(e.profileN, k.GetProfileId(), "profile"); err != nil {
 			return nil, err
 		}
@@ -174,7 +175,7 @@ func (e *exporter) k8sClusters(ctx context.Context) (map[string]netdoc.K8sCluste
 			if x.Namespaces == nil {
 				x.Namespaces = map[string]netdoc.K8sNamespace{}
 			}
-			v := netdoc.K8sNamespace{ShortNames: ns.GetShortNames()}
+			v := netdoc.K8sNamespace{ShortNames: ns.GetShortNames(), Kind: ns.GetKind(), ZoneNames: ns.GetZoneNames()}
 			for _, g := range ns.GetGroupIds() {
 				gn, err := name(e.groupN, g, "group")
 				if err != nil {

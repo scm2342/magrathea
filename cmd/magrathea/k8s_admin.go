@@ -26,10 +26,10 @@ func (l *listFlag) Set(v string) error { *l = append(*l, v); return nil }
 func k8sClusterAdmin(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
 		var (
-			name, issuer, jwksFile, audience, operator, proxyNS, profile, template, publish, keys *string
-			maxServices                                                                           *uint
-			namespaces, zoneNames                                                                 listFlag
-			noNamespaces, noZoneNames                                                             *bool
+			name, issuer, jwksFile, audience, operator, proxyNS, profile, template, publish, keys, gatewayAPI *string
+			maxServices, maxNames                                                                             *uint
+			namespaces, zoneNames, freeLabels                                                                 listFlag
+			noNamespaces, noZoneNames, noFreeLabels                                                           *bool
 		)
 		if verb == "put" {
 			name = fs.String("name", "", "the cluster label: a DNS label, the subdomain of its names (does not change)")
@@ -43,12 +43,18 @@ func k8sClusterAdmin(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x 
 			publish = fs.String("publish", "", "auto (default): a publication in the scope applies at once; approval: each one waits for an admin")
 			keys = fs.String("proxy-keys", "", "memory (default): the keys of a proxy only in its memory; secret: in a Secret of the cluster")
 			maxServices = fs.Uint("max-services", 0, "the maximum number of publications (default 100, at most 1000)")
-			fs.Var(&namespaces, "namespace", "the scope: `<namespace>[:<group>,…[:<short name>,…]]`, a namespace or *, its groups "+
-				"and short names (patterns with *); repeat it; it replaces the list")
+			fs.Var(&namespaces, "namespace", "one `entry` of the scope: "+admin.K8sNamespaceSyntax+"; a namespace or *, "+
+				"its groups, short names (patterns with *), the kind of the entry and its names directly in the zone; "+
+				"repeat it; it replaces the list")
 			noNamespaces = fs.Bool("no-namespaces", false, "remove all namespaces of the scope")
 			fs.Var(&zoneNames, "zone-name", "a `name` or pattern directly in the zone that the cluster can use without an "+
 				"approval; repeat it; it replaces the list")
 			noZoneNames = fs.Bool("no-zone-names", false, "remove all zone names")
+			gatewayAPI = fs.String("gateway-api", "", "on: the cluster can publish the names of the routes of the Gateway API; off (default)")
+			maxNames = fs.Uint("max-names", 0, "the maximum number of extra names of all Services (default 500, at most 10000)")
+			fs.Var(&freeLabels, "free-label", "a `label` below the cluster label that the namespaces share by their short "+
+				"names; repeat it; it replaces the list")
+			noFreeLabels = fs.Bool("no-free-labels", false, "remove all free labels")
 		}
 		return func() error {
 			ctx, c, out := st.ctx, st.c, x.stdout
@@ -107,7 +113,8 @@ func k8sClusterAdmin(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x 
 			spec := admin.K8sClusterSpec{Name: *name, Issuer: *issuer, Audience: *audience, Operator: *operator,
 				ProxyNamespace: *proxyNS, Profile: *profile, NameTemplate: *template, Publish: *publish, ProxyKeys: *keys,
 				MaxServices: uint32(*maxServices), Namespaces: namespaces, ZoneNames: zoneNames,
-				SetNamespaces: *noNamespaces, SetZoneNames: *noZoneNames}
+				SetNamespaces: *noNamespaces, SetZoneNames: *noZoneNames, GatewayAPI: *gatewayAPI,
+				MaxNames: uint32(*maxNames), FreeLabels: freeLabels, SetFreeLabels: *noFreeLabels}
 			if *jwksFile != "" {
 				var err error
 				if spec.JWKS, err = os.ReadFile(*jwksFile); err != nil {
@@ -155,6 +162,9 @@ func k8sClusterText(out io.Writer, k *apiv1.K8SClusterInfo, l *apiv1.ListK8SClus
 	fmt.Fprintf(out, "Services:         %d of at most %d (%d waiting)\n", len(k.GetPublications()), c.GetMaxServices(),
 		len(k.GetPending()))
 	fmt.Fprintf(out, "Zone names:       %s\n", dashJoin(c.GetZoneNames()))
+	fmt.Fprintf(out, "Gateway API:      %s\n", cmp.Or(c.GetGatewayApi(), "off"))
+	fmt.Fprintf(out, "Extra names:      %d of at most %d\n", admin.K8sExtraNames(k), cmp.Or(c.GetMaxNames(), 500))
+	fmt.Fprintf(out, "Free labels:      %s\n", dashJoin(c.GetFreeLabels()))
 	fmt.Fprintln(out, "Namespaces:")
 	if len(c.GetNamespaces()) == 0 {
 		fmt.Fprintln(out, "  - (none: the cluster can publish no Service)")
@@ -164,7 +174,15 @@ func k8sClusterText(out io.Writer, k *apiv1.K8SClusterInfo, l *apiv1.ListK8SClus
 		for _, id := range n.GetGroupIds() {
 			gs = append(gs, groups[id])
 		}
-		fmt.Fprintf(out, "  %-14s groups %s, short names %s\n", n.GetNamespace(), dashJoin(gs), dashJoin(n.GetShortNames()))
+		extra := ""
+		if k := n.GetKind(); k != "" && k != "services" {
+			extra += ", kind " + k
+		}
+		if len(n.GetZoneNames()) > 0 {
+			extra += ", zone names " + strings.Join(n.GetZoneNames(), ", ")
+		}
+		fmt.Fprintf(out, "  %-14s groups %s, short names %s%s\n", n.GetNamespace(), dashJoin(gs), dashJoin(n.GetShortNames()),
+			extra)
 	}
 	switch {
 	case k.GetReportMs() == 0:
@@ -282,7 +300,7 @@ func k8sServiceAdmin(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x 
 
 func k8sReasonText(r string) string {
 	if r == "NamePending" {
-		return "the name directly in the zone needs an approval"
+		return "a name outside the scope of the namespace needs an approval"
 	}
 	return "the publication needs an approval"
 }
@@ -315,6 +333,12 @@ func k8sPendingText(out io.Writer, k *apiv1.K8SClusterInfo, p *apiv1.K8SPendingR
 	fmt.Fprintf(out, "  Groups:         %s\n", dashJoin(r.GetGroups()))
 	fmt.Fprintf(out, "  Short name:     %s\n", cmp.Or(r.GetShortName(), "-"))
 	fmt.Fprintf(out, "  Name in zone:   %s\n", cmp.Or(r.GetZoneName(), "-"))
+	if len(r.GetNames()) > 0 {
+		fmt.Fprintf(out, "  Extra names:    (from the source namespace %s)\n", cmp.Or(p.GetSourceNamespace(), r.GetNamespace()))
+		for _, n := range r.GetNames() {
+			fmt.Fprintf(out, "    %s (%s)\n", textsafe.Clean(n.GetName()), admin.K8sNameSource(n))
+		}
+	}
 	fmt.Fprintf(out, "Approve it:       magrathea admin k8s service approve -request %s %s %s/%s\n", hash,
 		k.GetCluster().GetName(), r.GetNamespace(), r.GetService())
 }
@@ -355,6 +379,12 @@ func k8sPublicationText(out io.Writer, k *apiv1.K8SClusterInfo, p *apiv1.K8SPubl
 	fmt.Fprintf(out, "Device:           %s\n", dev)
 	fmt.Fprintf(out, "Addresses:        %s, %s\n", p.GetAddress4(), p.GetAddress6())
 	fmt.Fprintf(out, "Names:            %s\n", dashJoin(p.GetNames()))
+	if len(p.GetNameResults()) > 0 {
+		fmt.Fprintln(out, "Extra names:")
+		for _, r := range p.GetNameResults() {
+			fmt.Fprintf(out, "  %s\n", admin.K8sNameResultText(r))
+		}
+	}
 	var ports []string
 	for _, x := range pub.GetPorts() {
 		ports = append(ports, fmt.Sprintf("%s/%d", x.GetProtocol(), x.GetPort()))

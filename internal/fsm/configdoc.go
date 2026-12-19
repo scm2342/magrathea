@@ -7,6 +7,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
@@ -130,6 +131,15 @@ func useDocument(ctx context.Context, a *apply, in *csInput, raw []byte) error {
 			if err := docTypeGate(ctx, a, t); err != nil {
 				return err
 			}
+		}
+	}
+	// Plan 59 §8: the keys of the Kubernetes names need the gate k8s/names (a node of release 0.50 refuses them).
+	if slices.ContainsFunc(slices.Collect(maps.Values(doc.K8sClusters)), netdoc.K8sCluster.UsesNames) {
+		if open, err := gateOpen(ctx, a, featureK8sNames); err != nil {
+			return err
+		} else if !open {
+			return reject("the keys gatewayApi, maxNames, freeLabels and the kind and zoneNames of a namespace need " +
+				"release 0.51 on all server nodes")
 		}
 	}
 	if canon, err := netdoc.Write(doc); err != nil || !bytes.Equal(canon, raw) {

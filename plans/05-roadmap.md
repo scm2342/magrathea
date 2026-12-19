@@ -643,7 +643,8 @@ Not public yet, for friends and other early users, but set up as a public projec
   - [x] Plan 60 (a): the platform matrix. It is research without code, and its result can change plan 60 §5: do it
     first. Done (2026-12-19, the spike ca-trust): Linux, Windows and macOS enforce the limits; Android does not (no
     "save"); the check by hand on the Mac is open.
-  - [ ] Plan 59 (a): the extra names of a Kubernetes Service, the gate `k8s/names`, the annotation.
+  - [x] Plan 59 (a): the extra names of a Kubernetes Service, the gate `k8s/names`, the annotation. Done
+    (2026-12-19): the state, the operator, the CLI, the web GUI, MCP, the network document (plan 59 §3.7).
   - [ ] Plan 59 (b): the wildcards and the function "is this name free" (plan 59 §4), one function for all names.
     It has a place for the service names, the device names of the service identities and `<device>.<login>` of the
     devices and the peers (plan 61 §6). With it, question 520 behind a gate: a login and the name of a device, a node

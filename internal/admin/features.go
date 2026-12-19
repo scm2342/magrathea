@@ -23,6 +23,20 @@ func (c *Client) Features(ctx context.Context) (*apiv1.ListFeaturesResponse, err
 	return out, err
 }
 
+// featureEnabled reports whether the node gate has the feature (plans/23).
+func (c *Client) featureEnabled(ctx context.Context, name string) (bool, error) {
+	f, err := c.Features(ctx)
+	if err != nil {
+		return false, err
+	}
+	for _, x := range f.GetNodeFeatures() {
+		if x.GetName() == name {
+			return x.GetEnabled(), nil
+		}
+	}
+	return false, nil
+}
+
 // SetDeviceFeatureSettings sets the quota (percent of the active devices) and the grace period of the device
 // features (operation 50, high).
 func (c *Client) SetDeviceFeatureSettings(ctx context.Context, quota int, grace time.Duration) (uint64, error) {

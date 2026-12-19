@@ -331,9 +331,12 @@ claims {{.ClaimedName}}{{if .ClaimedEmail}} &lt;{{.ClaimedEmail}}&gt;{{end}}</p>
 {{define "k8s-fields"}}
   <label>Issuer (the value "issuer" of <code>kubectl get --raw /.well-known/openid-configuration</code>) <input name="issuer" value="{{index .Fields "issuer"}}"{{if not .Fields}} required{{end}}></label>
   <label>Public signing keys (the output of <code>kubectl get --raw /openid/v1/jwks</code>{{if .Fields}}; empty: keep the pinned keys{{end}}) <textarea name="jwks" rows="3"{{if not .Fields}} required{{end}}></textarea></label>
-  <label>Namespaces (one entry for each line: &lt;namespace&gt;[:&lt;group&gt;,…[:&lt;short name&gt;,…]]; * for each other namespace; empty: no Service) <textarea name="namespaces" rows="3">{{index .Fields "namespaces"}}</textarea></label>
+  <label>Namespaces (one entry for each line: &lt;namespace&gt;[:&lt;group&gt;,…[:&lt;short name&gt;,…]][:kind=services|routes|controller][:zone-names=&lt;name&gt;,…]; * for each other namespace; empty: no Service) <textarea name="namespaces" rows="3">{{index .Fields "namespaces"}}</textarea></label>
   <label>Names directly in the zone without an approval (separated by spaces) <input name="zone" value="{{index .Fields "zone"}}"></label>
   {{$p := index .Fields "publish"}}<label>Publish <select name="publish"><option value="auto"{{if eq $p "auto"}} selected{{end}}>auto: a Service in the scope at once</option><option value="approval"{{if eq $p "approval"}} selected{{end}}>approval: each Service waits for an admin</option></select></label>
   {{$k := index .Fields "keys"}}<label>Keys of the proxies <select name="keys"><option value="memory"{{if eq $k "memory"}} selected{{end}}>memory</option><option value="secret"{{if eq $k "secret"}} selected{{end}}>secret</option></select></label>
   <label>Maximum number of Services (1 to 1000) <input name="max" value="{{with index .Fields "max"}}{{.}}{{else}}100{{end}}" inputmode="numeric"></label>
+  {{$g := index .Fields "gatewayapi"}}<label>Gateway API <select name="gatewayapi"><option value="off"{{if ne $g "on"}} selected{{end}}>off: only the annotations of the Services</option><option value="on"{{if eq $g "on"}} selected{{end}}>on: also the names of the routes of the Gateway API</option></select></label>
+  <label>Maximum number of extra names of all Services (1 to 10000) <input name="maxnames" value="{{with index .Fields "maxnames"}}{{.}}{{else}}500{{end}}" inputmode="numeric"></label>
+  <label>Free labels below the cluster label (separated by spaces) <input name="freelabels" value="{{index .Fields "freelabels"}}"></label>
 {{end}}

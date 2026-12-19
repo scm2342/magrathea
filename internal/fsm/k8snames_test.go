@@ -13,6 +13,7 @@ import (
 
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/ids"
+	"github.com/scm2342/magrathea/internal/netdoc"
 	"github.com/scm2342/magrathea/internal/sign"
 )
 
@@ -331,4 +332,19 @@ func TestK8sNamesGate(t *testing.T) {
 	// The old rules stay: a short name of one label.
 	s.Names, s.ShortName = nil, "gitlab"
 	mustApply(t, n.apply(n.request(op, s)))
+	// Plan 59 §8: a document with a key of the names is refused (the older node does not know the key).
+	cur, err := ExportDocument(ctx, n.db, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	policy := "# no rule\n"
+	x := cur.K8sClusters["prod"]
+	x.GatewayAPI = "on"
+	doc, err := netdoc.Write(&netdoc.Document{Version: 1, Network: cur.Network, Policy: &policy,
+		K8sClusters: map[string]netdoc.K8sCluster{"prod": x}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	data, _ := n.docProposal(n.owner, ops(&raftv1.SetPolicy{Text: policy}), doc, true, 3, nil)
+	wantReject(t, n.apply(data), "release 0.51")
 }

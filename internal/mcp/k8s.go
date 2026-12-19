@@ -226,7 +226,7 @@ type K8sClusterInput struct {
 	Issuer            string   `json:"issuer,omitempty" jsonschema:"the iss of the ServiceAccount tokens"`
 	JWKS              string   `json:"jwks,omitempty" jsonschema:"the public signing keys of the cluster (a JSON Web Key Set)"`
 	Profile           string   `json:"profile,omitempty" jsonschema:"the profile of the devices of the Services; it does not change"`
-	Namespaces        []string `json:"namespaces,omitempty" jsonschema:"the scope: <namespace>[:<group>,...[:<short name>,...]]; * for each other namespace"`
+	Namespaces        []string `json:"namespaces,omitempty" jsonschema:"the scope: <namespace>[:<group>,...[:<short name>,...]][:kind=services|routes|controller][:zone-names=<name>,...]; * for each other namespace"`
 	ReplaceNamespaces bool     `json:"replace_namespaces,omitempty" jsonschema:"replace the scope also with an empty list (no Service)"`
 	ZoneNames         []string `json:"zone_names,omitempty" jsonschema:"names or patterns directly in the zone without an approval"`
 	ReplaceZoneNames  bool     `json:"replace_zone_names,omitempty" jsonschema:"replace the zone names also with an empty list"`
@@ -237,6 +237,10 @@ type K8sClusterInput struct {
 	Publish           string   `json:"publish,omitempty" jsonschema:"auto or approval"`
 	ProxyKeys         string   `json:"proxy_keys,omitempty" jsonschema:"memory or secret"`
 	MaxServices       uint32   `json:"max_services,omitempty" jsonschema:"the maximum number of Services (1 to 1000)"`
+	GatewayAPI        string   `json:"gateway_api,omitempty" jsonschema:"on: the cluster can publish the names of the routes of the Gateway API; off"`
+	MaxNames          uint32   `json:"max_names,omitempty" jsonschema:"the maximum number of extra names of all Services (1 to 10000)"`
+	FreeLabels        []string `json:"free_labels,omitempty" jsonschema:"labels below the cluster label that the namespaces share by their short names"`
+	ReplaceFreeLabels bool     `json:"replace_free_labels,omitempty" jsonschema:"replace the free labels also with an empty list"`
 }
 
 func (t *tools) proposeK8sClusterPut(ctx context.Context, in K8sClusterInput) ([]*raftv1.Operation, error) {
@@ -244,7 +248,8 @@ func (t *tools) proposeK8sClusterPut(ctx context.Context, in K8sClusterInput) ([
 		Operator: in.Operator, ProxyNamespace: in.ProxyNamespace, Profile: in.Profile, NameTemplate: in.NameTemplate,
 		Publish: in.Publish, ProxyKeys: in.ProxyKeys, JWKS: []byte(in.JWKS), MaxServices: in.MaxServices,
 		Namespaces: in.Namespaces, ZoneNames: in.ZoneNames, SetNamespaces: in.ReplaceNamespaces,
-		SetZoneNames: in.ReplaceZoneNames})
+		SetZoneNames: in.ReplaceZoneNames, GatewayAPI: in.GatewayAPI, MaxNames: in.MaxNames, FreeLabels: in.FreeLabels,
+		SetFreeLabels: in.ReplaceFreeLabels})
 	if err != nil {
 		return nil, err
 	}

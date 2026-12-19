@@ -817,6 +817,9 @@ func TestK8sDocument(t *testing.T) {
 	k := doc.K8sClusters["prod"]
 	k.MaxServices, k.Publish = 20, "approval"
 	k.Namespaces["apps"] = netdoc.K8sNamespace{ShortNames: []string{"web"}}
+	// Plan 59 §8: the keys of the Kubernetes names.
+	k.GatewayAPI, k.MaxNames, k.FreeLabels = "on", 40, []string{"shared"}
+	k.Namespaces["docs"] = netdoc.K8sNamespace{Kind: "routes", ShortNames: []string{"*.shared"}, ZoneNames: []string{"docs"}}
 	doc.K8sClusters["prod"] = k
 	p := plan(doc)
 	if strings.Join(p.Lines, "\n") != "~ k8s cluster prod" || p.Deletions != 0 {

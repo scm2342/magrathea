@@ -222,6 +222,16 @@ compromised cluster (A11) can send a false namespace, but only a namespace of th
 - The gate `k8s/names` opens: `names` and `source_namespace` of `PublishService`; `gateway_api`, `max_names` and
   `free_labels` of the cluster object; `kind` and `zone_names` of a namespace entry; a pattern with more than one
   label.
+- The frontends: the entry of a namespace has the options `kind=` and `zone-names=` at the end
+  (`web::*.apps:kind=routes`, `docs:::zone-names=docs,help`), in the CLI, the web GUI and MCP. The admin client sorts
+  the lists of an entry. A change of a cluster keeps `gateway_api`, `max_names` and `free_labels` only when the gate
+  is open (a node of release 0.50 refuses `keep` of them); without the gate a form sends no default of them. The TUI
+  has no page of the clusters (as in plan 56); its command palette runs the CLI.
+- The network document: `gatewayApi`, `maxNames`, `freeLabels`, and `kind` and `zoneNames` of a namespace. A document
+  with one of these keys needs the gate `k8s/names` (`useDocument`).
+- The approval of waiting names selects the waiting request by the Service (`<namespace>/<service>`). In step (a) a
+  publication has at most one waiting request (the source namespace of the annotation is the namespace of the
+  Service). Step (c) adds the selection by the source namespace (routes of other namespaces).
 
 ## 4. Wildcard names
 
