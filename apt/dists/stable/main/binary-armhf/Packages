@@ -1,0 +1,68 @@
+Package: magrathea
+Version: 0.50.0
+Architecture: armhf
+Maintainer: The Magrathea project
+Installed-Size: 70711
+Depends: systemd, polkitd
+Conflicts: magrathea-agent
+Replaces: magrathea-agent
+Filename: pool/main/magrathea_0.50.0_armhf.deb
+Size: 23212810
+MD5sum: e6fdbae20a2fefcd9b1f28a680e11c3f
+SHA1: 7b574f5d11d19e3025308d0b72e81fc9d79e1f73
+SHA256: de322d90175743da487168e3200f2e2fcfea818fe0c5b846a984c601d0062514
+Section: net
+Priority: optional
+Homepage: https://github.com/scm2342/magrathea
+Description: Magrathea: the agent of a Nebula overlay network, with the tray, the web GUI, the TUI and the admin commands
+
+Package: magrathea-agent
+Version: 0.50.0
+Architecture: armhf
+Maintainer: The Magrathea project
+Installed-Size: 22864
+Depends: systemd, polkitd
+Conflicts: magrathea
+Replaces: magrathea
+Filename: pool/main/magrathea-agent_0.50.0_armhf.deb
+Size: 7777462
+MD5sum: 1fa382576916f6be18d5ef529e5d4f32
+SHA1: c9038532b7b4e12766c3e8a8902d78c66c147387
+SHA256: 80d4064635d10fe1d7a567fc3b8af895ab4e819e23169399d5c0956f5defa2a6
+Section: net
+Priority: optional
+Homepage: https://github.com/scm2342/magrathea
+Description: Magrathea: the minimal agent of a Nebula overlay network (the agent and the local commands)
+
+Package: magrathea-edge
+Version: 0.50.0
+Architecture: all
+Maintainer: The Magrathea project
+Installed-Size: 20
+Depends: systemd, magrathea (= 0.50.0)
+Filename: pool/main/magrathea-edge_0.50.0_all.deb
+Size: 10160
+MD5sum: 592563af0198b84fb443bef3ceb656c7
+SHA1: 8fc7e7c8e95744b38b7561466c56aa9bc24deaa5
+SHA256: 747aa8a89b230a0a20b6af567aceab8099923159c131a6339873a5037b03388b
+Section: net
+Priority: optional
+Homepage: https://github.com/scm2342/magrathea
+Description: Magrathea: the edge, the public component of a network (OIDC, SCIM, access requests)
+
+Package: magrathea-server
+Version: 0.50.0
+Architecture: all
+Maintainer: The Magrathea project
+Installed-Size: 30
+Depends: systemd, magrathea (= 0.50.0)
+Filename: pool/main/magrathea-server_0.50.0_all.deb
+Size: 14094
+MD5sum: 2092dd1e9636d68a47e995cd6d9ce433
+SHA1: d1fe6360519c179a22b8d6f365998ff1d4047f0a
+SHA256: ecefde4d4dae7a83ea76ec39b970c1cf1167a712689c4ad7f9724463684ce1b5
+Section: net
+Priority: optional
+Homepage: https://github.com/scm2342/magrathea
+Description: Magrathea: a server node of a Nebula overlay network (the server, the signer and the Nebula of the server)
+
