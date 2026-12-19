@@ -58,10 +58,12 @@ check-status                                     # the progress of the running o
 nix log <derivation>                             # log of an earlier run
 ```
 
-`check` runs at most 6 builds at once (`MAGRATHEA_CHECK_JOBS`): with the 20 builds of the host, the VM tests got
-too little CPU, and the browser of the VM test `gui` timed out. It writes the log into `.cache/check/<time>.log`
-(`latest.log` is a link to the newest) and the progress into `.cache/check/status.txt` (`nix/check-log.py` reads
-the events of `nix --log-format internal-json`). Use `watch -n 10 check-status` in a second terminal.
+`check` runs at most 4 builds at once (`MAGRATHEA_CHECK_JOBS`): with the 20 builds of the host, the VM tests got
+too little CPU, and the browser of the VM test `gui` timed out. The limit was 6 until 2026-12-20: with 62 VM tests,
+each of three full checks failed three other VM tests under load (refer to "The duration of the check"; the owner).
+It writes the log into `.cache/check/<time>.log` (`latest.log` is a link to the newest) and the progress into
+`.cache/check/status.txt` (`nix/check-log.py` reads the events of `nix --log-format internal-json`). Use
+`watch -n 10 check-status` in a second terminal.
 
 - Put diagnostic output into the test log (for example, `print(machine.succeed("magrathea debug …"))`). The log is
   the only output of a VM test.

@@ -153,7 +153,7 @@ the self-update (plan 42 step g) has no release yet. The parts of Phase 7 that m
 - `nix develop` (or direnv with `.envrc`: `direnv allow`) gives the devshell (Go, gopls, golangci-lint, the
   pinned `nebula` and `nebula-cert`). The Go caches are in `.cache/` (ignored by git), so that Go also operates
   in the sandbox. Commands:
-  `check` (all checks; at most 6 builds at once, `MAGRATHEA_CHECK_JOBS`; the log in `.cache/check/`),
+  `check` (all checks; at most 4 builds at once, `MAGRATHEA_CHECK_JOBS`; the log in `.cache/check/`),
   `check-status` (the progress of the running or last check: the running, finished and failed builds),
   `check-remote` (all checks on a remote store: nixbuild.net or `MAGRATHEA_REMOTE_STORE`; `plans/14-testing.md`),
   `check-darwin` (the unit tests on the Mac of the owner through its remote builder; not in `check`; plan 51),

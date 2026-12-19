@@ -82,12 +82,12 @@
         commands = [
           {
             name = "check";
-            help = "run all checks, also the VM tests (ADR-0032); at most $MAGRATHEA_CHECK_JOBS (6) builds at once; all failures in one run; check-status shows the progress";
+            help = "run all checks, also the VM tests (ADR-0032); at most $MAGRATHEA_CHECK_JOBS (4) builds at once; all failures in one run; check-status shows the progress";
             # Not more builds at once: with the default of the host (20 on the machine of the maintainer), the VM
             # tests got too little CPU, and the browser of the VM test gui timed out.
             command = ''
               # --keep-going: one run shows all failures (without it, nix stops the other builds at the first failure).
-              ${checkLogged} --max-jobs "''${MAGRATHEA_CHECK_JOBS:-6}" --keep-going "$@"
+              ${checkLogged} --max-jobs "''${MAGRATHEA_CHECK_JOBS:-4}" --keep-going "$@"
             '';
           }
           {
