@@ -270,6 +270,15 @@ compromised cluster (A11) can send a false namespace, but only a namespace of th
   a host whose agent has the version of this feature (the versions of plan 33). The frontends show the hosts that
   do not get it. The feature gate `dns/wildcard` (plan 23) covers the server nodes.
 
+### 4.1 The state of step (b) (technical defaults, decided by the agent)
+
+- The function "is this name free" for the names of hosts and users is `hostNameFree` (`internal/fsm/names.go`): a
+  login, the name of a device (also of a device of a user, an unmanaged client), a node and a WireGuard peer. It
+  checks the cluster labels and the names of Kubernetes Services, the devices, the nodes and the peers, and with the
+  gate `check/login-names` (question 520) the logins. The callers check the other logins: an admin can give a removed
+  login to a new user again (as before); the automatic login of an OIDC or SCIM user skips a removed login.
+- With the gate, a node name is also not the name of a peer (before: only of a device).
+
 ## 5. The PROXY protocol
 
 - The annotation `magrathea.io/proxy-protocol: v2` on the Service. The proxy then sends a header of the PROXY

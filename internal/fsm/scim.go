@@ -157,7 +157,11 @@ func scimUser(ctx context.Context, a *apply, networkID, idpID string, u *raftv1.
 			if !ids.Valid(ids.User, u.GetUserId()) {
 				return reject("ApplyScim: user ID %q invalid", u.GetUserId())
 			}
-			login, err := FreeLogin(ctx, a.tx, networkID, u.GetLogin())
+			open, err := loginNamesOpen(ctx, a)
+			if err != nil {
+				return err
+			}
+			login, err := FreeLogin(ctx, a.tx, networkID, u.GetLogin(), open)
 			if err != nil {
 				return err
 			}

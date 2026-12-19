@@ -9,6 +9,10 @@ document](config.md)).
 
 - `<device>.<login>.<zone>` for the devices of users (for example `laptop.alice.home.internal`), `<device>.<zone>`
   for the devices of profiles, `<node>.<zone>` for the server nodes, and the admin records.
+- The names of devices, server nodes and WireGuard peers are unique in the network. When all server nodes have
+  release 0.51 (the feature gate `check/login-names`), a login and such a name also exclude each other: a new login
+  can not be the name of a device, a node or a peer, and a new name of a device, a node or a peer can not be a login,
+  also not the login of a removed user. Names that were equal before stay.
 - A device knows only its own names, the names of the hosts that it can reach under the policy, the server nodes and
   the admin records.
 - The names also resolve when no server node is reachable: the agent has the zone view of the last configuration.

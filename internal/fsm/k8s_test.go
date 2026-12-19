@@ -188,7 +188,7 @@ func TestK8sLabel(t *testing.T) {
 	wantReject(t, n.applyV2(ops(n.dnsRecord("prod", "A", "10.0.0.2"))),
 		"label of a Kubernetes cluster")
 	mustApply(t, n.applyV2(ops(n.dnsRecord("prod.www", "A", "10.0.0.2"))))
-	login, err := FreeLogin(context.Background(), n.db, n.f.payload.GetNetworkId(), "prod")
+	login, err := FreeLogin(context.Background(), n.db, n.f.payload.GetNetworkId(), "prod", false)
 	if err != nil || login != "prod-2" {
 		t.Errorf("free login %q, %v", login, err)
 	}

@@ -7,6 +7,8 @@ state of the server nodes automatically; an older binary refuses a newer state.
 
 ## Unreleased
 
+- Names (question 520): a login and the name of a device, a server node or a WireGuard peer exclude each other, also
+  a removed login (the gate `check/login-names`). One function in the state machine checks these names.
 - Kubernetes: more names for a Service (plan 59 step a). The annotation `magrathea.io/hostnames` has full names in
   the zone; each one is an extra name with its source and a result (applied, waiting or refused). The scope below the
   cluster label: the label of a namespace belongs to that namespace; free labels (`-free-label`) are shared; patterns

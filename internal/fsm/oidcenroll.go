@@ -23,7 +23,8 @@ import (
 const maxLoginSuffix = 99
 
 // FreeLogin returns the first free login from base: base, base-2, base-3, … (a just-in-time user, plan 32 §5.3).
-func FreeLogin(ctx context.Context, q querier, networkID, base string) (string, error) {
+// loginNames is the gate of question 520: a login is also not the name of a device, a node or a peer.
+func FreeLogin(ctx context.Context, q querier, networkID, base string, loginNames bool) (string, error) {
 	if len(base) > 60 {
 		base = base[:60]
 	}
@@ -35,14 +36,15 @@ func FreeLogin(ctx context.Context, q querier, networkID, base string) (string, 
 		if !validName(login) || login == "any" {
 			continue
 		}
-		if err := k8sLabelFree(ctx, q, networkID, "login", login); err != nil {
-			if asRejection(err) != nil {
-				continue // the label of a Kubernetes cluster (plan 56 §4)
-			}
+		err := hostNameFree(ctx, q, networkID, nameLogin, login, "", loginNames)
+		if err != nil && asRejection(err) == nil {
 			return "", err
 		}
+		if err != nil {
+			continue
+		}
 		var one int
-		err := q.QueryRowContext(ctx, `SELECT 1 FROM users WHERE network_id = ? AND (login = ? OR removed_login = ?)`,
+		err = q.QueryRowContext(ctx, `SELECT 1 FROM users WHERE network_id = ? AND (login = ? OR removed_login = ?)`,
 			networkID, login, login).Scan(&one)
 		if errors.Is(err, sql.ErrNoRows) {
 			return login, nil
@@ -184,7 +186,11 @@ func (a *apply) makeOidcUser(ctx context.Context, networkID string, o *raftv1.En
 	if !ids.Valid(ids.User, o.GetUserId()) {
 		return reject("EnrollOidcDevice: user ID %q invalid", o.GetUserId())
 	}
-	login, err := FreeLogin(ctx, a.tx, networkID, o.GetLogin())
+	open, err := loginNamesOpen(ctx, a)
+	if err != nil {
+		return err
+	}
+	login, err := FreeLogin(ctx, a.tx, networkID, o.GetLogin(), open)
 	if err != nil {
 		return err
 	}

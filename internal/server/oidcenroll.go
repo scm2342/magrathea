@@ -137,7 +137,11 @@ func (s *Server) completeOidcEnroll(ctx context.Context, req *connect.Request[ap
 		o.NewUser, kind = true, "oidc"
 		claim, _ := id.claims[idp.loginClaim].(string)
 		o.Login = LoginFrom(claim, id.key)
-		if login, err = fsm.FreeLogin(ctx, s.cfg.State, n.id, o.Login); err != nil {
+		open, err := fsm.LoginNamesRecorded(ctx, s.cfg.State)
+		if err != nil {
+			return nil, err
+		}
+		if login, err = fsm.FreeLogin(ctx, s.cfg.State, n.id, o.Login, open); err != nil {
 			return nil, fail(idp.name, err.Error())
 		}
 		if name, _ := id.claims["name"].(string); name != "" {

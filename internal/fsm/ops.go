@@ -353,6 +353,14 @@ func (c *changeSet) createUser(ctx context.Context, o *raftv1.CreateUser) error 
 		}
 		return reject("login %q is in use", o.GetLogin())
 	}
+	// Question 520: with the gate, also a removed login, and the names of devices, nodes and peers.
+	if open, err := loginNamesOpen(ctx, c.apply); err != nil {
+		return err
+	} else if open {
+		if err := hostNameFree(ctx, c.tx, c.net.id, nameLogin, o.GetLogin(), "", true); err != nil {
+			return err
+		}
+	}
 	if err := c.exec(ctx, `INSERT INTO users (id, network_id, login, display_name, email, kind, state, created_ms) VALUES (?, ?, ?, ?, ?, 'local', 'invited', ?)`, o.GetId(), c.net.id,
 		o.GetLogin(), o.GetDisplayName(), nullString(o.GetEmail()), c.now); err != nil {
 		return err
@@ -1121,30 +1129,11 @@ func (c *changeSet) deviceNameFree(ctx context.Context, name, deviceID string) e
 	return deviceNameFree(ctx, c.apply, c.net.id, name, deviceID)
 }
 
+// deviceNameFree is hostNameFree for the name of a device (plan 59 §4).
 func deviceNameFree(ctx context.Context, a *apply, networkID, name, deviceID string) error {
-	if err := k8sLabelFree(ctx, a.tx, networkID, "device name", name); err != nil {
+	open, err := loginNamesOpen(ctx, a)
+	if err != nil {
 		return err
 	}
-	var one int
-	err := a.tx.QueryRowContext(ctx, qNameOfDevice, networkID, name, deviceID).Scan(&one)
-	if err == nil {
-		return reject("device name %q is in use", name)
-	} else if !errors.Is(err, sql.ErrNoRows) {
-		return err
-	}
-	err = a.tx.QueryRowContext(ctx, qNameOfNode, networkID, name).Scan(&one)
-	if err == nil {
-		return reject("device name %q is in use by a server node", name)
-	} else if !errors.Is(err, sql.ErrNoRows) {
-		return err
-	}
-	// Plan 58 §2: a WireGuard peer has a device name of the zone.
-	err = a.tx.QueryRowContext(ctx, `SELECT 1 FROM wireguard_peers WHERE network_id = ? AND name = ?
-		AND state <> 'ended'`, networkID, name).Scan(&one)
-	if err == nil {
-		return reject("device name %q is in use by a WireGuard peer", name)
-	} else if !errors.Is(err, sql.ErrNoRows) {
-		return err
-	}
-	return nil
+	return hostNameFree(ctx, a.tx, networkID, nameDevice, name, deviceID, open)
 }
