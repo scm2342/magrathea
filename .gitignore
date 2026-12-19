@@ -17,3 +17,4 @@ __pycache__/
 
 # Disk images (for example the Windows ISO of plan 52 in .cache/windows/): never in git.
 *.iso
+/spikes/*/.cache/

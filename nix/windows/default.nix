@@ -46,6 +46,8 @@ let
     spike = callPackage ./spike.nix { inherit magrathea magratheaWindows; };
     level-a = callPackage ./level-a.nix { inherit magrathea; };
     winpeer = callPackage ./winpeer.nix { };
+    # Plan 60 step a: the spike ca-trust (plans/spikes/ca-trust.md).
+    catrust = callPackage ./catrust.nix { };
     services = callPackage ./services.nix { inherit magrathea magratheaWindows; };
   };
   # Level C (step k) needs a person: only windows-run has it (no derivation in runs).

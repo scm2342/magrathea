@@ -383,8 +383,72 @@
               adb emu kill || true
               echo "join, tunnel, operational certificate and DNS of the app in the emulator; the tabs; the web GUI" | tee $out/result
             '';
+        # The spike ca-trust (plan 60 step a, §5.1; plans/spikes/ca-trust.md): does the trust manager of Android enforce
+        # the limits of a root CA in the CA store of the user? spikes/catrust makes the PKI; CaTrust.java checks each
+        # leaf in the emulator (app_process). $out/table.txt; the build fails only when a control is refused.
+        spikeCaTrust =
+          let
+            catrust = pkgs.buildGoModule {
+              pname = "spike-catrust";
+              version = "0";
+              src = ../spikes/catrust;
+              vendorHash = null;
+              env.CGO_ENABLED = 0;
+            };
+          in
+          pkgs.runCommand "spike-ca-trust-android"
+            {
+              requiredSystemFeatures = [ "kvm" ];
+              nativeBuildInputs = [
+                jdk
+                pkgs.openssl
+              ];
+            }
+            ''
+              export HOME=$TMPDIR ANDROID_USER_HOME=$TMPDIR/.android ANDROID_AVD_HOME=$TMPDIR/.android/avd
+              export ANDROID_HOME=${sdk} ANDROID_SDK_ROOT=${sdk} QT_QPA_PLATFORM=offscreen
+              adb() { timeout 120 ${sdk}/platform-tools/adb "$@"; }
+              mkdir -p $ANDROID_AVD_HOME $out classes
+              ${catrust}/bin/catrust gen pki
+              ${catrust}/bin/catrust cases > pki/cases.txt
+              cp ${../spikes/catrust/android/CaTrust.java} CaTrust.java
+              javac --release 11 -cp ${sdk}/platforms/android-${apiLevel}/android.jar -d classes CaTrust.java
+              ${sdk}/build-tools/${appBuildTools}/d8 --min-api 26 --lib ${sdk}/platforms/android-${apiLevel}/android.jar \
+                --output . classes/CaTrust.class
+
+              echo no | ${android.androidsdk}/bin/avdmanager create avd -n test \
+                -k "system-images;android-${apiLevel};default;x86_64" --force
+              ${android.androidsdk}/bin/emulator -avd test -no-window -no-audio -no-boot-anim -no-snapshot \
+                -gpu swiftshader_indirect -accel on -no-metrics > emulator.log 2>&1 &
+              timeout 600 ${sdk}/platform-tools/adb wait-for-device || { echo "no device"; tail -n 60 emulator.log; exit 1; }
+              for i in $(seq 600); do
+                [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ] && break
+                sleep 1
+              done
+              echo "booted after $i s"
+              adb root
+              sleep 3
+              timeout 120 ${sdk}/platform-tools/adb wait-for-device
+              # The root in the CA store of the user, as "Settings > Security > Install a certificate" puts it.
+              h=$(openssl x509 -in pki/root.pem -noout -subject_hash_old)
+              cp pki/root.pem $h.0
+              adb shell mkdir -p /data/misc/user/0/cacerts-added
+              adb push $h.0 /data/misc/user/0/cacerts-added/$h.0
+              adb shell chown system:system /data/misc/user/0/cacerts-added /data/misc/user/0/cacerts-added/$h.0
+              adb shell chmod 644 /data/misc/user/0/cacerts-added/$h.0
+              adb push pki /data/local/tmp/pki
+              adb push classes.dex /data/local/tmp/catrust.dex
+              adb shell getprop ro.build.fingerprint | tee $out/build.txt
+              adb shell CLASSPATH=/data/local/tmp/catrust.dex app_process /system/bin CaTrust /data/local/tmp/pki \
+                | tr -d '\r' | tee $out/table.txt
+              adb emu kill || true
+              grep -E '^android +(PASS|FAIL) +(ok|ok-ip) ' $out/table.txt | grep -q 'got=refuse' && \
+                { echo "CONTROL REFUSED"; exit 1; }
+              grep -q '^android ' $out/table.txt
+            '';
       in
       {
+        legacyPackages.spikeCaTrustAndroid = spikeCaTrust;
         packages.android-sdk = android.androidsdk;
         packages.android-emulator-test = appEmulator;
         # Question 128: the emulator test of the app in check (KVM, approximately 2 GB of downloads once).

@@ -39,6 +39,10 @@
         spike-wireguard = pkgs.testers.runNixOSTest (
           import ./tests/spike-wireguard.nix { inherit (config.packages) nebula; }
         );
+        # Plan 60 step a (§5.1): do the TLS clients enforce the limits of a root CA (plans/spikes/ca-trust.md)?
+        spike-ca-trust = pkgs.testers.runNixOSTest (import ./tests/spike-ca-trust.nix { inherit pkgs; });
+        # The same on macOS (aarch64-darwin, the remote builder of check-darwin).
+        spike-ca-trust-darwin = import ./tests/spike-ca-trust-darwin.nix { inherit pkgs; };
       };
       # VM tests need Linux and KVM. The Nix daemon runs them (ADR-0032).
       checks =
