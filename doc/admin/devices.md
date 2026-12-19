@@ -97,7 +97,7 @@ agent socket has the mode 0666. Polkit decides the calls of users that are not r
 | `settings` (the settings, the exit node, the debug consent) | the password of an admin | the password of an admin |
 | `grant` (accept or withdraw a grant of the host: the debug grant, `magrathea debug grant`, the carrier grant and the locked settings, `magrathea consent accept carrier`; the user who joined the host) | the password of the user | the password of an admin |
 | `grant-other` (a grant of a host that another user joined; also a member of `magrathea-users`) | the password of an admin | the password of an admin |
-| `service` (the local backend of a service of the host, `magrathea services backend`; the user who joined the host) | the password of the user | the password of an admin |
+| `service` (the services of the host: `magrathea services publish`, `start` and `remove` outside the pre-approval, `backend` and `allow`; the user who joined the host) | the password of the user | the password of an admin |
 | `service-other` (the services of a host that another user joined; also a member of `magrathea-users`) | the password of an admin | the password of an admin |
 | `switch` (connect, disconnect; the user who joined the host) | yes | the password of an admin |
 | `switch-other` (connect, disconnect of a host that another user joined) | the password of an admin | the password of an admin |

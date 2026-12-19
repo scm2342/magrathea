@@ -54,8 +54,9 @@ magrathea services remove preview
 - `services publish`, `services start` and `services remove` ask for your password (polkit), on the device that you
   joined. Another user of the computer needs the password of an admin of the computer. `services stop` asks for no
   password. Root and the members of the group of the agent socket get no question.
-- The consent protects you against the programs of your device: a program can not publish a port without you. It
-  does not protect you against root on the device.
+- The consent protects you against the programs of your device: a program can not publish a port without you,
+  except inside a pre-approval that you set, and except a program of root or of a member of the group of the agent
+  socket (`magrathea-users`). It does not protect you against root on the device.
 
 ## The pre-approval
 
