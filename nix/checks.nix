@@ -390,6 +390,8 @@
             go test -run XXX -parallel 2 -fuzz "^FuzzVerify$" -fuzztime 5s ./internal/k8stoken
             # Plan 58 §4: the wg-quick file of a WireGuard peer (wg-quick runs keys such as PostUp as root).
             go test -run XXX -parallel 2 -fuzz "^FuzzFile$" -fuzztime 5s ./internal/wgconf
+            # Plan 60 §3.3: the reader of a CA certificate (an admin gives it; each node and each agent reads it).
+            go test -run XXX -parallel 2 -fuzz "^FuzzParse$" -fuzztime 5s ./internal/cacert
             for p in identity zone gateway nebulacfg; do
               go test -run XXX -parallel 2 -fuzz "^FuzzParse$" -fuzztime 5s ./internal/$p
             done
