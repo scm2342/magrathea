@@ -8,7 +8,6 @@ package tui
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"maps"
 	"os"
@@ -671,7 +670,7 @@ func (m *model) promptSavePath(n int, a *localv1.CheckAttachmentResponse) tea.Cm
 		ask: "The file (an existing file stays; the certificate goes only into a new file):", input: t,
 		local: func(v string) tea.Cmd {
 			path := strings.TrimSpace(v)
-			if err := saveAttachment(path, a); err != nil {
+			if err := admin.SaveAttachment(path, a); err != nil {
 				m.errLine = "Not saved: " + err.Error()
 				return nil
 			}
@@ -680,26 +679,6 @@ func (m *model) promptSavePath(n int, a *localv1.CheckAttachmentResponse) tea.Cm
 			return nil
 		}}
 	return m.prm.input.Focus()
-}
-
-// saveAttachment writes the PEM of the checked attachment into a new file: never into an existing file (O_EXCL), and
-// only when the platform permits it (plan 60 §5.1).
-func saveAttachment(path string, a *localv1.CheckAttachmentResponse) error {
-	if !a.GetSavePermitted() {
-		return errors.New(a.GetSaveRefusal())
-	}
-	if len(a.GetPem()) == 0 {
-		return errors.New("the agent gave no certificate")
-	}
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644) // #nosec G304,G302: a file of the user
-	if err != nil {
-		return err
-	}
-	if _, err := f.Write(a.GetPem()); err != nil {
-		f.Close()
-		return err
-	}
-	return f.Close()
 }
 
 // promptPlan asks for the file of a network document and shows its plan (magrathea config plan).

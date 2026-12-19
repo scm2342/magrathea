@@ -156,22 +156,8 @@ func consentMain(fs *flag.FlagSet, x cmdIO) func() int {
 			if err != nil {
 				return fail(err)
 			}
-			if !a.GetSavePermitted() {
-				return fail(errors.New(a.GetSaveRefusal()))
-			}
-			path := *out
-			if path == "" {
-				path = a.GetFileName()
-			}
-			f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+			path, err := saveAttachment(*out, a)
 			if err != nil {
-				return fail(err)
-			}
-			if _, err := f.Write(a.GetPem()); err != nil {
-				f.Close()
-				return fail(err)
-			}
-			if err := f.Close(); err != nil {
 				return fail(err)
 			}
 			fmt.Fprintf(x.stdout, "Saved %s (SHA-256 %s).\n%s\n", path, a.GetFingerprint(), a.GetNotice())
@@ -616,4 +602,14 @@ func deviceGrantCommand(x cmdIO, socket, sub, typ, hash string, noPager bool) in
 		fmt.Fprintln(x.stdout, "Withdrawn.")
 	}
 	return 0
+}
+
+// saveAttachment writes the PEM of the checked attachment a into the file out (empty: the file name of the agent) and
+// returns the path. admin.SaveAttachment has the checks of all frontends (S-448: no file without a certificate).
+func saveAttachment(out string, a *localv1.CheckAttachmentResponse) (string, error) {
+	path := out
+	if path == "" {
+		path = a.GetFileName()
+	}
+	return path, admin.SaveAttachment(path, a)
 }

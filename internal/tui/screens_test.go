@@ -16,6 +16,7 @@ import (
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"github.com/scm2342/magrathea/internal/admin"
 )
 
 // screenMu guards the calls of the fake that run at the same time (the queries of the key screens).
@@ -308,8 +309,8 @@ func TestDocumentAttachments(t *testing.T) {
 	if m.prm != nil || !strings.Contains(m.errLine, "On this platform") {
 		t.Fatalf("a save where the platform does not permit it: %v %q", m.prm != nil, m.errLine)
 	}
-	if err := saveAttachment(filepath.Join(dir, "x.crt"), f.attach[0]); err == nil {
-		t.Fatal("saveAttachment without save_permitted")
+	if err := admin.SaveAttachment(filepath.Join(dir, "x.crt"), f.attach[0]); err == nil {
+		t.Fatal("SaveAttachment without save_permitted")
 	}
 	if _, err := os.Stat(filepath.Join(dir, "x.crt")); err == nil {
 		t.Fatal("a file without save_permitted")

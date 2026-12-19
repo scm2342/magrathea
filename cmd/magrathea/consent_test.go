@@ -4,10 +4,13 @@ package main
 
 import (
 	"bytes"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 )
 
@@ -57,5 +60,25 @@ func TestShowDocumentClean(t *testing.T) {
 	s := out.String()
 	if strings.ContainsAny(s, "\x1b\a\u202e") || !strings.Contains(s, "line 1\n") || !strings.Contains(s, "line 2") {
 		t.Fatalf("the output: %q", s)
+	}
+}
+
+// TestConsentSaveWithoutPEM (S-448): consent save refuses an answer of the agent without a certificate before it makes
+// the file (as the TUI and the web GUI); a second try with the PEM then works.
+func TestConsentSaveWithoutPEM(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "ca.crt")
+	a := &localv1.CheckAttachmentResponse{SavePermitted: true, FileName: "ca.crt"}
+	if _, err := saveAttachment(path, a); err == nil || !strings.Contains(err.Error(), "no certificate") {
+		t.Errorf("a save without the PEM: %v", err)
+	}
+	if _, err := os.Stat(path); err == nil {
+		t.Fatal("a file without the PEM")
+	}
+	a.Pem = []byte("-----BEGIN CERTIFICATE-----\n")
+	if got, err := saveAttachment(path, a); err != nil || got != path {
+		t.Fatalf("the save with the PEM: %q %v", got, err)
+	}
+	if b, err := os.ReadFile(path); err != nil || !bytes.Equal(b, a.Pem) {
+		t.Errorf("the file: %q %v", b, err)
 	}
 }

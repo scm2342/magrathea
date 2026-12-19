@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"os"
 	"strings"
 	"time"
 
@@ -77,6 +78,27 @@ func (c *Client) CheckAttachment(ctx context.Context, d *apiv1.Document, index i
 // state directory, the core of the Android app.
 type AttachmentChecker interface {
 	CheckAttachment(ctx context.Context, d *apiv1.Document, index int) (*localv1.CheckAttachmentResponse, error)
+}
+
+// SaveAttachment writes the PEM of the checked attachment a into a new file (the CLI and the TUI; plan 60 §5): never
+// into an existing file (O_EXCL), only when the platform permits it (§5.1), and no file when the agent gave no
+// certificate (S-448).
+func SaveAttachment(path string, a *localv1.CheckAttachmentResponse) error {
+	if !a.GetSavePermitted() {
+		return errors.New(a.GetSaveRefusal())
+	}
+	if len(a.GetPem()) == 0 {
+		return errors.New("the agent gave no certificate")
+	}
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644) // #nosec G304,G302: a file of the user
+	if err != nil {
+		return err
+	}
+	if _, err := f.Write(a.GetPem()); err != nil {
+		f.Close()
+		return err
+	}
+	return f.Close()
 }
 
 // AttachmentLines is the text of a checked attachment for the CLI and the TUI (plan 60 §5): the fields, the
