@@ -59,6 +59,9 @@ message K8sServiceGetClusterResponse {
   // The manifest chain from version 1 (S-338 of SR-2026-12-15): the operator verifies it from the network fingerprint
   // and uses the TLS pins of its nodes (the pin of a removed node goes).
   repeated magrathea.sign.v1.Signed manifests = 6;
+  // The DNS zone of the network (release 0.51, plan 59 §3.3): the operator makes the names of the annotation
+  // magrathea.io/hostnames relative to it. Empty from an older node: the operator uses only the annotations of plan 56.
+  string zone = 7;
 }
 
 message K8sPublication {

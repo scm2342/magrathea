@@ -66,6 +66,7 @@ type limiters struct {
 	// Kubernetes (plan 56 §5.2): the refused calls of each source address (S-340: only the refused ones); the calls of
 	// the operator of each cluster and the enrollments of each publication.
 	k8sSource, k8sCluster, k8sEnroll *ratelimit.Bucket
+	k8sNames                         *ratelimit.Bucket // plan 59 §3.1: the requests that change only names
 	k8sAudit                         *ratelimit.Bucket // the audit events of refused tokens, for each cluster (S-341)
 	argon2                           ratelimit.Sem
 }
@@ -92,6 +93,9 @@ func newLimiters(l Limits) *limiters {
 		k8sSource:  &ratelimit.Bucket{Burst: 30, Every: 2 * time.Second},
 		k8sCluster: &ratelimit.Bucket{Burst: 120, Every: 30 * time.Second},
 		k8sEnroll:  &ratelimit.Bucket{Burst: 6, Every: 10 * time.Minute},
+		// Plan 59 §3.1: 60 requests in an hour for each cluster that change only the names of a publication, so that the
+		// changes of routes do not use the budget of the Services.
+		k8sNames: &ratelimit.Bucket{Burst: 60, Every: time.Minute},
 		// S-341, S-348 (SR-2026-12-15): 10 audit events of refused tokens in an hour for each cluster and kind.
 		k8sAudit: &ratelimit.Bucket{Burst: 10, Every: 6 * time.Minute},
 		argon2:   ratelimit.NewSem(l.Argon2Parallel),

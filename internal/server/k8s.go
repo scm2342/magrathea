@@ -162,7 +162,8 @@ func (k *k8sService) Login(ctx context.Context, req *connect.Request[apiv1.K8SSe
 }
 
 // k8sSession checks the session of an operator and the signature of its key on the body (purpose).
-func (s *Server) k8sSession(ctx context.Context, peer string, session, body *signv1.Signed, purpose sign.Purpose) (*signv1.K8SSession, error) {
+func (s *Server) k8sSession(ctx context.Context, peer string, session, body *signv1.Signed, purpose sign.Purpose,
+	limit func(cluster string) error) (*signv1.K8SSession, error) {
 	n, err := s.network(ctx)
 	if err != nil {
 		return nil, err
@@ -176,17 +177,47 @@ func (s *Server) k8sSession(ctx context.Context, peer string, session, body *sig
 		return nil, s.k8sSourceLimit(peer, connect.NewError(connect.CodeUnauthenticated,
 			fmt.Errorf("the signature of the session key: %w", err)))
 	}
-	if err := s.k8sClusterLimit(sess.GetClusterId()); err != nil {
+	if err := limit(sess.GetClusterId()); err != nil {
 		return nil, err
 	}
 	return sess, nil
+}
+
+// k8sNamesLimit is the second rate limit of a cluster on this node: the requests that change only the names of a
+// publication (plan 59 §3.1).
+func (s *Server) k8sNamesLimit(cluster string) error {
+	if wait := s.limits.k8sNames.Allow(cluster, s.cfg.Now()); wait > 0 {
+		s.metrics.limited.WithLabelValues("k8s_names").Inc()
+		return tooMany(wait)
+	}
+	return nil
+}
+
+// k8sNamesOnly reports whether a request changes only the extra names of the applied publication.
+func (s *Server) k8sNamesOnly(ctx context.Context, r *raftv1.K8SRequest) bool {
+	p := r.GetPublish()
+	if p == nil {
+		return false
+	}
+	var raw []byte
+	if err := s.cfg.State.QueryRowContext(ctx, `SELECT request FROM k8s_publications WHERE id = ?`, p.GetId()).Scan(&raw); err != nil {
+		return false
+	}
+	old := &raftv1.PublishService{}
+	if proto.Unmarshal(raw, old) != nil || proto.Equal(old, p) {
+		return false
+	}
+	a, b := proto.CloneOf(old), proto.CloneOf(p)
+	a.Names, b.Names = nil, nil
+	return proto.Equal(a, b)
 }
 
 // GetCluster returns the cluster object and the publications of the cluster of the session, and records the report of
 // the key IDs of the cluster (plan 56 §5.1).
 func (k *k8sService) GetCluster(ctx context.Context, req *connect.Request[apiv1.K8SServiceGetClusterRequest]) (*connect.Response[apiv1.K8SServiceGetClusterResponse], error) {
 	s := k.s
-	sess, err := s.k8sSession(ctx, req.Peer().Addr, req.Msg.GetSession(), req.Msg.GetQuery(), sign.PurposeK8sQuery)
+	sess, err := s.k8sSession(ctx, req.Peer().Addr, req.Msg.GetSession(), req.Msg.GetQuery(), sign.PurposeK8sQuery,
+		s.k8sClusterLimit)
 	if err != nil {
 		return nil, err
 	}
@@ -212,7 +243,11 @@ func (k *k8sService) GetCluster(ctx context.Context, req *connect.Request[apiv1.
 	if err != nil || c == nil {
 		return nil, cmpErr(err, connect.NewError(connect.CodeNotFound, errors.New("the cluster was removed")))
 	}
-	resp := &apiv1.K8SServiceGetClusterResponse{Cluster: c}
+	n, err := s.network(ctx)
+	if err != nil {
+		return nil, err
+	}
+	resp := &apiv1.K8SServiceGetClusterResponse{Cluster: c, Zone: n.zone}
 	if len(q.GetKeyIds()) > 0 { // a query without key IDs keeps the last report
 		s.k8sKeyReport(c, q.GetKeyIds(), resp)
 	}
@@ -373,13 +408,17 @@ func k8sNameResults(ctx context.Context, q querier, pub string) ([]*apiv1.K8SNam
 // session, the signature, the order of the requests and the scope of the cluster again.
 func (k *k8sService) Submit(ctx context.Context, req *connect.Request[apiv1.K8SServiceSubmitRequest]) (*connect.Response[apiv1.K8SServiceSubmitResponse], error) {
 	s := k.s
-	sess, err := s.k8sSession(ctx, req.Peer().Addr, req.Msg.GetSession(), req.Msg.GetRequest(), sign.PurposeK8sRequest)
-	if err != nil {
-		return nil, err
-	}
 	r := &raftv1.K8SRequest{}
 	if err := proto.Unmarshal(req.Msg.GetRequest().GetBody(), r); err != nil {
-		return nil, invalid("malformed request")
+		return nil, s.k8sSourceLimit(req.Peer().Addr, invalid("malformed request"))
+	}
+	limit := s.k8sClusterLimit
+	if s.k8sNamesOnly(ctx, r) {
+		limit = s.k8sNamesLimit
+	}
+	sess, err := s.k8sSession(ctx, req.Peer().Addr, req.Msg.GetSession(), req.Msg.GetRequest(), sign.PurposeK8sRequest, limit)
+	if err != nil {
+		return nil, err
 	}
 	entry, err := nodeCommand(s.signer, s.cfg.NodeID, raftv1.CommandType_COMMAND_TYPE_K8S_REQUEST,
 		&raftv1.K8SRequestCommand{Session: req.Msg.GetSession(), Request: req.Msg.GetRequest(), TimeMs: s.cfg.Now().UnixMilli()})

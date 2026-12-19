@@ -187,6 +187,7 @@ type fakeMagrathea struct {
 	pubs       map[string]*apiv1.K8SPublication // by ID
 	pending    map[string]string                // ns/svc -> reason
 	gets       int
+	zone       string
 	submits    []string
 	lastKeyIDs []string
 }
@@ -204,7 +205,7 @@ func (m *fakeMagrathea) GetCluster(_ context.Context, keyIDs []string) (*apiv1.K
 	if keyIDs != nil {
 		m.lastKeyIDs = keyIDs
 	}
-	r := &apiv1.K8SServiceGetClusterResponse{Cluster: proto.CloneOf(m.cluster)}
+	r := &apiv1.K8SServiceGetClusterResponse{Cluster: proto.CloneOf(m.cluster), Zone: m.zone}
 	for _, p := range m.pubs {
 		r.Publications = append(r.Publications, proto.CloneOf(p))
 	}
@@ -219,6 +220,9 @@ func (m *fakeMagrathea) Publish(_ context.Context, p *raftv1.PublishService) err
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.submits = append(m.submits, "publish "+p.GetNamespace()+"/"+p.GetService()+" "+p.GetShortName())
+	for _, n := range p.GetNames() {
+		m.submits[len(m.submits)-1] += " +" + n.GetName()
+	}
 	if p.GetShortName() == "forbidden" {
 		return connect.NewError(connect.CodeFailedPrecondition, fmt.Errorf(
 			"PublishService: NameNotPermitted: the short name forbidden is not in the scope of the namespace %s", p.GetNamespace()))
@@ -236,6 +240,16 @@ func (m *fakeMagrathea) Publish(_ context.Context, p *raftv1.PublishService) err
 	}
 	old := m.pubs[p.GetId()]
 	pub := &apiv1.K8SPublication{Publication: applied, Names: []string{p.GetService() + "." + p.GetNamespace() + ".prod.home.internal"}}
+	for _, n := range p.GetNames() { // a name that starts with "taken" is not free, with "ask" it waits
+		r := &apiv1.K8SNameResult{Name: n, Result: "applied"}
+		switch {
+		case strings.HasPrefix(n.GetName(), "taken"):
+			r.Result, r.Reason = "refused", "NameConflict"
+		case strings.HasPrefix(n.GetName(), "ask"):
+			r.Result, r.Reason = "waiting", "NamePending"
+		}
+		pub.NameResults = append(pub.NameResults, r)
+	}
 	if old != nil {
 		pub.DeviceId, pub.Address4 = old.DeviceId, old.Address4
 	}
@@ -491,6 +505,100 @@ func TestReconcile(t *testing.T) {
 }
 
 // TestReconcileSecret: keys secret gives the proxy a Secret, a Role only for it, and the egress to the API server.
+// TestReconcileHostnames (plan 59 §3.3, §3.4, §3.1): the annotation magrathea.io/hostnames gives the extra names with
+// their source; a name outside the zone, a refused and a waiting name give conditions; a change of only the names
+// waits namesDelay; an applied publication with open names is sent again at the resync; without the zone of the
+// network (an old server node) the operator sends the fields of plan 56.
+func TestReconcileHostnames(t *testing.T) {
+	kube, mg := newFakeKube(), newFakeMagrathea()
+	mg.zone = "home.internal"
+	srv := httptest.NewServer(kube)
+	defer srv.Close()
+	cfg := testConfig(t)
+	o, err := New(cfg, &k8sapi.Client{Base: srv.URL, HTTP: srv.Client()}, mg, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Date(2026, 12, 19, 12, 0, 0, 0, time.UTC)
+	o.now = func() time.Time { return now }
+	o.lookup = func(string) ([]netip.Addr, error) { return []netip.Addr{netip.MustParseAddr("198.51.100.7")}, nil }
+	ctx := context.Background()
+	step := func(d time.Duration) {
+		t.Helper()
+		now = now.Add(d)
+		if err := o.Reconcile(ctx); err != nil {
+			t.Fatalf("reconcile: %v", err)
+		}
+	}
+	tcp := ServicePort{Protocol: "TCP", Port: 443, TargetPort: json.RawMessage(`"https"`)}
+	kube.addService("tools", "wiki", "svc-1", map[string]string{annHostname: "w",
+		annHostnames: "Wiki.tools.prod.home.internal., git.home.internal, taken.home.internal, ask.home.internal, " +
+			"x.example.com, git.home.internal"}, tcp)
+
+	step(0)
+	if s := mg.takeSubmits(); len(s) != 1 || s[0] != "publish tools/wiki  +ask +git +taken +w.prod +wiki.tools.prod" {
+		t.Fatalf("submits %v", s)
+	}
+	for _, p := range mg.pubs {
+		for _, n := range p.Publication.GetNames() {
+			if n.GetSourceKind() != "service" || n.GetSourceNamespace() != "tools" || n.GetSourceObject() != "wiki" {
+				t.Errorf("the source of %s: %v", n.GetName(), n)
+			}
+		}
+	}
+	if c := condition(kube.service("tools", "wiki"), "NameOutsideZone"); c == nil || c.Status != "True" ||
+		!strings.Contains(c.Message, "x.example.com") || strings.Contains(c.Message, "git") {
+		t.Errorf("NameOutsideZone: %+v", c)
+	}
+
+	step(time.Minute)
+	if s := mg.takeSubmits(); len(s) != 0 {
+		t.Errorf("submits after the publication: %v", s)
+	}
+	svc := kube.service("tools", "wiki")
+	if c := condition(svc, "NameNotPermitted"); c == nil || c.Status != "True" ||
+		!strings.Contains(c.Message, "1 names") || !strings.Contains(c.Message, "taken.home.internal") {
+		t.Errorf("NameNotPermitted: %+v", c)
+	}
+	if c := condition(svc, "NamePending"); c == nil || c.Status != "True" || !strings.Contains(c.Message, "ask.home.internal") {
+		t.Errorf("NamePending: %+v", c)
+	}
+
+	// A change of only the names: the request waits namesDelay.
+	kube.mu.Lock()
+	kube.services["tools/wiki"].Metadata.Annotations[annHostnames] = "git.home.internal, ask.home.internal"
+	kube.mu.Unlock()
+	step(time.Minute)
+	if s := mg.takeSubmits(); len(s) != 0 {
+		t.Errorf("a change of the names without the delay: %v", s)
+	}
+	step(namesDelay)
+	if s := mg.takeSubmits(); len(s) != 1 || s[0] != "publish tools/wiki  +ask +git +w.prod" {
+		t.Errorf("submits after the delay: %v", s)
+	}
+	step(time.Minute)
+	if c := condition(kube.service("tools", "wiki"), "NameNotPermitted"); c != nil && c.Status == "True" {
+		t.Errorf("NameNotPermitted after the change: %+v", c)
+	}
+
+	// The name ask waits: at the resync the operator sends the applied request again.
+	step(time.Minute)
+	if s := mg.takeSubmits(); len(s) != 0 {
+		t.Errorf("submits before the resync: %v", s)
+	}
+	step(cfg.Resync)
+	if s := mg.takeSubmits(); len(s) != 1 {
+		t.Errorf("submits at the resync: %v", s)
+	}
+
+	// Without the zone of the network: the short name of plan 56, no extra names.
+	svc = kube.service("tools", "wiki")
+	p, outside := svc.publication(mg.cluster, "", "k8p_1", &k8sapi.ObjectMeta{Name: "sa"})
+	if p.GetShortName() != "w" || len(p.GetNames()) != 0 || outside != nil {
+		t.Errorf("the request without the zone: %v, outside %v", p, outside)
+	}
+}
+
 func TestReconcileSecret(t *testing.T) {
 	kube, mg := newFakeKube(), newFakeMagrathea()
 	mg.cluster.ProxyKeys = "secret"

@@ -269,7 +269,10 @@ type K8SServiceGetClusterResponse struct {
 	UnusedPinnedKeyIds []string               `protobuf:"bytes,5,rep,name=unused_pinned_key_ids,json=unusedPinnedKeyIds,proto3" json:"unused_pinned_key_ids,omitempty"` // the pinned key IDs that the cluster does not have
 	// The manifest chain from version 1 (S-338 of SR-2026-12-15): the operator verifies it from the network fingerprint
 	// and uses the TLS pins of its nodes (the pin of a removed node goes).
-	Manifests     []*v1.Signed `protobuf:"bytes,6,rep,name=manifests,proto3" json:"manifests,omitempty"`
+	Manifests []*v1.Signed `protobuf:"bytes,6,rep,name=manifests,proto3" json:"manifests,omitempty"`
+	// The DNS zone of the network (release 0.51, plan 59 §3.3): the operator makes the names of the annotation
+	// magrathea.io/hostnames relative to it. Empty from an older node: the operator uses only the annotations of plan 56.
+	Zone          string `protobuf:"bytes,7,opt,name=zone,proto3" json:"zone,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -344,6 +347,13 @@ func (x *K8SServiceGetClusterResponse) GetManifests() []*v1.Signed {
 		return x.Manifests
 	}
 	return nil
+}
+
+func (x *K8SServiceGetClusterResponse) GetZone() string {
+	if x != nil {
+		return x.Zone
+	}
+	return ""
 }
 
 type K8SPublication struct {
@@ -925,14 +935,15 @@ const file_magrathea_api_v1_k8s_proto_rawDesc = "" +
 	"\akey_ids\x18\x05 \x03(\tR\x06keyIds\"\x83\x01\n" +
 	"\x1bK8sServiceGetClusterRequest\x123\n" +
 	"\asession\x18\x01 \x01(\v2\x19.magrathea.sign.v1.SignedR\asession\x12/\n" +
-	"\x05query\x18\x02 \x01(\v2\x19.magrathea.sign.v1.SignedR\x05query\"\xf5\x02\n" +
+	"\x05query\x18\x02 \x01(\v2\x19.magrathea.sign.v1.SignedR\x05query\"\x89\x03\n" +
 	"\x1cK8sServiceGetClusterResponse\x12:\n" +
 	"\acluster\x18\x01 \x01(\v2 .magrathea.raft.v1.PutK8sClusterR\acluster\x12D\n" +
 	"\fpublications\x18\x02 \x03(\v2 .magrathea.api.v1.K8sPublicationR\fpublications\x12=\n" +
 	"\apending\x18\x03 \x03(\v2#.magrathea.api.v1.K8sPendingRequestR\apending\x12(\n" +
 	"\x10unpinned_key_ids\x18\x04 \x03(\tR\x0eunpinnedKeyIds\x121\n" +
 	"\x15unused_pinned_key_ids\x18\x05 \x03(\tR\x12unusedPinnedKeyIds\x127\n" +
-	"\tmanifests\x18\x06 \x03(\v2\x19.magrathea.sign.v1.SignedR\tmanifests\"\xa6\x02\n" +
+	"\tmanifests\x18\x06 \x03(\v2\x19.magrathea.sign.v1.SignedR\tmanifests\x12\x12\n" +
+	"\x04zone\x18\a \x01(\tR\x04zone\"\xa6\x02\n" +
 	"\x0eK8sPublication\x12C\n" +
 	"\vpublication\x18\x01 \x01(\v2!.magrathea.raft.v1.PublishServiceR\vpublication\x12\x1b\n" +
 	"\tdevice_id\x18\x02 \x01(\tR\bdeviceId\x12\x1a\n" +

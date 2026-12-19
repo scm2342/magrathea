@@ -22,8 +22,10 @@ import (
 // The annotations of a Service (plan 56 §7, §8).
 const (
 	annHostname = "magrathea.io/hostname"
-	annZoneName = "magrathea.io/zone-name"
-	annGroups   = "magrathea.io/groups"
+	// annHostnames is a list of full names in the zone, with a comma between them (plan 59 §3.3).
+	annHostnames = "magrathea.io/hostnames"
+	annZoneName  = "magrathea.io/zone-name"
+	annGroups    = "magrathea.io/groups"
 )
 
 // The labels of the objects of a proxy. The namespace and the name of the Service are DNS labels, so they are valid
@@ -148,13 +150,45 @@ func (s *Service) groups() []string {
 	return out
 }
 
-// publication is the PublishService of a Service, for the publication id and the ServiceAccount of its proxy.
-func (s *Service) publication(cluster, id string, sa *k8sapi.ObjectMeta) *raftv1.PublishService {
+// publication is the PublishService of a Service, for the publication id and the ServiceAccount of its proxy. With the
+// annotation magrathea.io/hostnames and the zone of the network (release 0.51), each name is an extra name with its
+// source (plan 59 §3.3), also the names of the annotations of plan 56; outside are the names that are not in the zone.
+func (s *Service) publication(c *raftv1.PutK8SCluster, zone, id string, sa *k8sapi.ObjectMeta) (
+	p *raftv1.PublishService, outside []string) {
 	ports, _ := s.ports()
-	return &raftv1.PublishService{Id: id, ClusterId: cluster, Namespace: s.Metadata.Namespace, Service: s.Metadata.Name,
-		ServiceUid: s.Metadata.UID, ServiceAccount: sa.Name, ServiceAccountUid: sa.UID, Ports: ports, Groups: s.groups(),
-		ShortName: strings.TrimSpace(s.Metadata.Annotations[annHostname]),
-		ZoneName:  strings.TrimSpace(s.Metadata.Annotations[annZoneName])}
+	p = &raftv1.PublishService{Id: id, ClusterId: c.GetId(), Namespace: s.Metadata.Namespace, Service: s.Metadata.Name,
+		ServiceUid: s.Metadata.UID, ServiceAccount: sa.Name, ServiceAccountUid: sa.UID, Ports: ports, Groups: s.groups()}
+	short := strings.TrimSpace(s.Metadata.Annotations[annHostname])
+	zoneName := strings.TrimSpace(s.Metadata.Annotations[annZoneName])
+	list := strings.TrimSpace(s.Metadata.Annotations[annHostnames])
+	if list == "" || zone == "" {
+		p.ShortName, p.ZoneName = short, zoneName
+		return p, nil
+	}
+	var rel []string
+	for n := range strings.SplitSeq(list, ",") {
+		n = strings.TrimSuffix(strings.ToLower(strings.TrimSpace(n)), ".")
+		if n == "" {
+			continue
+		}
+		if r, ok := strings.CutSuffix(n, "."+zone); ok && r != "" {
+			rel = append(rel, r)
+		} else if !slices.Contains(outside, n) {
+			outside = append(outside, n)
+		}
+	}
+	if short != "" {
+		rel = append(rel, short+"."+c.GetName())
+	}
+	if zoneName != "" {
+		rel = append(rel, zoneName)
+	}
+	slices.Sort(rel)
+	for _, r := range slices.Compact(rel) {
+		p.Names = append(p.Names, &raftv1.K8SExtraName{Name: r, SourceKind: "service",
+			SourceNamespace: s.Metadata.Namespace, SourceObject: s.Metadata.Name})
+	}
+	return p, outside
 }
 
 // proxyName is the name of the objects of the proxy of a publication: mg-k8p-<ULID in lower case>.

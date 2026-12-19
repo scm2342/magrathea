@@ -25,6 +25,7 @@ import (
 	"github.com/scm2342/magrathea/internal/ids"
 	"github.com/scm2342/magrathea/internal/ratelimit"
 	"github.com/scm2342/magrathea/internal/sign"
+	"google.golang.org/protobuf/proto"
 )
 
 // k8sCluster is a test cluster: the key that signs its ServiceAccount tokens.
@@ -499,5 +500,31 @@ func TestK8sNameResults(t *testing.T) {
 	if err := e.local.QueryRow(`SELECT count(*) FROM local_audit_events WHERE instr(payload, ?) > 0`,
 		"wiki.prod (service tools/gitlab)").Scan(&n); err != nil || n != 1 {
 		t.Errorf("the audit event with the names: %d, %v", n, err)
+	}
+
+	// Plan 59 §3.1: a request that changes only the names uses the second limit, not the limit of the cluster.
+	submit := func(p *raftv1.PublishService) error {
+		r, err := sign.SignMessage(sign.PurposeK8sRequest, &raftv1.K8SRequest{Version: 1, NetworkId: e.net.NetworkID,
+			ClusterId: cluster.Id, TimeMs: time.Now().UnixMilli(), Change: &raftv1.K8SRequest_Publish{Publish: p}}, opKey)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = client.Submit(ctx, connect.NewRequest(&apiv1.K8SServiceSubmitRequest{Session: session, Request: r}))
+		return err
+	}
+	e.srv.limits.k8sCluster = &ratelimit.Bucket{Burst: 0, Every: time.Hour}
+	e.srv.limits.k8sNames = &ratelimit.Bucket{Burst: 1, Every: time.Hour}
+	fewer := proto.CloneOf(pub)
+	fewer.Names = fewer.Names[:2]
+	if err := submit(fewer); err != nil {
+		t.Errorf("a change of only the names over the limit of the cluster: %v", err)
+	}
+	ports := proto.CloneOf(fewer)
+	ports.Ports = append(ports.Ports, &raftv1.K8SPort{Protocol: "tcp", Port: 80})
+	if err := submit(ports); connect.CodeOf(err) != connect.CodeResourceExhausted {
+		t.Errorf("a change of the ports over the limit of the cluster: %v", err)
+	}
+	if err := submit(pub); connect.CodeOf(err) != connect.CodeResourceExhausted {
+		t.Errorf("a change of only the names over the second limit: %v", err)
 	}
 }

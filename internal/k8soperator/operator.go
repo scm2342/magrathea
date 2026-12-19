@@ -30,8 +30,10 @@ import (
 // only for a difference.
 const (
 	clusterMinInterval = time.Minute
-	keyReportInterval  = time.Hour
-	debounce           = 2 * time.Second
+	// namesDelay collects the changes of the names of a publication (plan 59 §3.1).
+	namesDelay        = 30 * time.Second
+	keyReportInterval = time.Hour
+	debounce          = 2 * time.Second
 )
 
 // Operator is the operator of one cluster.
@@ -55,6 +57,8 @@ type Operator struct {
 	appliedAt   time.Time
 	lastOK      time.Time // the last reconcile without an error of Magrathea
 	trigger     chan struct{}
+	// namesSeen is the time when a change of only the names of a publication was first seen (plan 59 §3.1).
+	namesSeen map[string]time.Time
 }
 
 // sent is the last request for a Service, and its result.
@@ -85,7 +89,7 @@ func New(cfg *Config, api *k8sapi.Client, mg Magrathea, log *slog.Logger) (*Oper
 		mg = c
 	}
 	return &Operator{cfg: cfg, api: api, mg: mg, log: log, now: time.Now, lookup: lookupHost, sent: map[string]*sent{},
-		applied: map[string]string{}, trigger: make(chan struct{}, 1)}, nil
+		applied: map[string]string{}, trigger: make(chan struct{}, 1), namesSeen: map[string]time.Time{}}, nil
 }
 
 // Run reconciles at each change of a Service or a proxy pod, and at least each resync, until ctx ends.
@@ -394,7 +398,7 @@ func (o *Operator) Reconcile(ctx context.Context) error {
 			}
 		}
 		keep[id] = true
-		s := o.service(ctx, c, svc, id, existing, pub, pending[key], ready[id])
+		s := o.service(ctx, c, st.GetZone(), svc, id, existing, pub, pending[key], ready[id])
 		if !s.ready {
 			o.mu.Lock()
 			o.dirty = true // look again in a minute: a proxy enrolls, an admin approves
@@ -450,7 +454,7 @@ func (o *Operator) unpublish(ctx context.Context, id string) error {
 }
 
 // service makes the publication and the proxy of one Service equal to the Service, and returns its status.
-func (o *Operator) service(ctx context.Context, c *raftv1.PutK8SCluster, svc *Service, id string,
+func (o *Operator) service(ctx context.Context, c *raftv1.PutK8SCluster, zone string, svc *Service, id string,
 	sa *k8sapi.ObjectMeta, pub *apiv1.K8SPublication, pendingReason string, podReady bool) *status {
 	s := &status{warnings: map[string]string{}}
 	key := svc.key()
@@ -486,7 +490,11 @@ func (o *Operator) service(ctx context.Context, c *raftv1.PutK8SCluster, svc *Se
 			return s
 		}
 	}
-	want := svc.publication(c.GetId(), id, sa)
+	want, outside := svc.publication(c, zone, id, sa)
+	if len(outside) > 0 {
+		s.warnings["NameOutsideZone"] = fmt.Sprintf("%d names are not in the zone %s and are not published: %s",
+			len(outside), zone, strings.Join(outside, ", "))
+	}
 	o.mu.Lock()
 	last := o.sent[key]
 	o.mu.Unlock()
@@ -499,7 +507,16 @@ func (o *Operator) service(ctx context.Context, c *raftv1.PutK8SCluster, svc *Se
 	}
 	applied := pub != nil && proto.Equal(pub.GetPublication(), effective)
 	switch {
+	case applied && openNames(pub) && (last == nil || o.now().Sub(last.at) >= o.cfg.Resync):
+		// Plan 59 §3.7: the scope of the cluster object can now permit a name that waits or was refused.
+		last = o.publish(ctx, key, want)
 	case applied:
+		o.namesAt(key, false)
+	case pub != nil && namesOnly(pub.GetPublication(), want) && !o.namesAt(key, true):
+		// Plan 59 §3.1: a change of only the names waits 30 seconds, so that one request has the changes of them.
+		o.mu.Lock()
+		o.dirty = true
+		o.mu.Unlock()
 	case last != nil && pendingReason != "" && last.err == nil:
 		// The request waits for an approval: send it again only after a change.
 	case last != nil && o.now().Sub(last.at) < o.cfg.Resync:
@@ -514,8 +531,11 @@ func (o *Operator) service(ctx context.Context, c *raftv1.PutK8SCluster, svc *Se
 	if last != nil && last.err != nil && !applied {
 		s.reason, s.message = reasonOf(last.err), last.err.Error()
 	}
-	if pendingReason == "NamePending" {
+	if pendingReason == "NamePending" && want.GetZoneName() != "" {
 		s.warnings["NamePending"] = "the name " + want.GetZoneName() + " directly in the zone waits for the approval of an admin"
+	}
+	if pub != nil {
+		nameWarnings(pub, zone, s.warnings)
 	}
 	if pub == nil {
 		if s.reason == "" {
@@ -550,6 +570,65 @@ func (o *Operator) service(ctx context.Context, c *raftv1.PutK8SCluster, svc *Se
 		s.ready, s.reason, s.message = true, "Ready", "the Service is in the overlay"
 	}
 	return s
+}
+
+// namesAt reports whether a change of only the names of the Service was seen namesDelay before; seen false forgets it.
+func (o *Operator) namesAt(key string, seen bool) bool {
+	o.mu.Lock()
+	defer o.mu.Unlock()
+	if !seen {
+		delete(o.namesSeen, key)
+		return false
+	}
+	at, ok := o.namesSeen[key]
+	if !ok {
+		o.namesSeen[key] = o.now()
+		return false
+	}
+	return o.now().Sub(at) >= namesDelay
+}
+
+// namesOnly reports whether two requests differ only in their extra names.
+func namesOnly(a, b *raftv1.PublishService) bool {
+	if proto.Equal(a, b) {
+		return false
+	}
+	x, y := proto.CloneOf(a), proto.CloneOf(b)
+	x.Names, y.Names = nil, nil
+	return proto.Equal(x, y)
+}
+
+// openNames reports whether an extra name of the publication waits or was refused.
+func openNames(pub *apiv1.K8SPublication) bool {
+	return slices.ContainsFunc(pub.GetNameResults(), func(r *apiv1.K8SNameResult) bool { return r.GetResult() != "applied" })
+}
+
+// nameWarnings adds the conditions of the extra names that are not applied (plan 59 §3.4): one neutral reason for a
+// name that is not permitted or not free (S-351), with the number of the names.
+func nameWarnings(pub *apiv1.K8SPublication, zone string, w map[string]string) {
+	by := map[string][]string{}
+	for _, r := range pub.GetNameResults() {
+		reason := r.GetReason()
+		switch reason {
+		case "", "NamePending", "LimitReached":
+		default: // NameNotPermitted, NameConflict, NameTooLong
+			reason = "NameNotPermitted"
+		}
+		if r.GetResult() != "applied" {
+			name := r.GetName().GetName()
+			if zone != "" {
+				name += "." + zone
+			}
+			by[reason] = append(by[reason], name)
+		}
+	}
+	for reason, text := range map[string]string{"NamePending": "wait for the approval of an admin",
+		"NameNotPermitted": "are not in the scope of the namespace, or are not free",
+		"LimitReached":     "are over the limit of the names"} {
+		if l := by[reason]; len(l) > 0 {
+			w[reason] = fmt.Sprintf("%d names %s: %s", len(l), text, strings.Join(l, ", "))
+		}
+	}
 }
 
 // publish sends a PublishService and keeps the result. A refused short name: again without it (plan 56 §7.2).
@@ -723,7 +802,8 @@ func (o *Operator) writeStatus(ctx context.Context, svc *Service, s *status) err
 }
 
 // warningTypes are the conditions of a Service besides Ready (plan 56 §9.5).
-var warningTypes = []string{"NamePending", "NameNotPermitted", "NodePorts", "ProtocolNotSupported"}
+var warningTypes = []string{"NamePending", "NameNotPermitted", "NameOutsideZone", "LimitReached", "NodePorts",
+	"ProtocolNotSupported"}
 
 // healthHandler answers /healthz (the process runs) and /readyz (a reconcile without an error in the last 15 minutes).
 func (o *Operator) healthHandler() http.Handler {
