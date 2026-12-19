@@ -257,6 +257,8 @@ The scope of an extra name elsewhere in the zone:
   no longer in the scope. `magrathea admin k8s service remove` also removes the approvals of the names of the
   Service: when the operator publishes the Service again, its names wait for a new approval.
 - The removal of a name needs no approval.
+- An extra name that is the default name of the same Service (from the name template) is `applied`: it is the same
+  name. One name never refuses the request: the other names of the Service stay.
 - `magrathea admin k8s service show prod tools/wiki` shows each extra name with its source and its result:
   `applied`, `waiting` or `refused`, with the reason. The operator writes the conditions of the names that are not
   applied.

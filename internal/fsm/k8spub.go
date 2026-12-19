@@ -256,7 +256,11 @@ func (c *changeSet) publishService(ctx context.Context, o *raftv1.PublishService
 	}
 	var extra []k8sNameResult
 	if len(o.GetNames()) > 0 {
-		if extra, err = c.evalExtraNames(ctx, k, o, src, approved); err != nil {
+		var own []string
+		for _, n := range names {
+			own = append(own, n.name)
+		}
+		if extra, err = c.evalExtraNames(ctx, k, o, src, approved, own); err != nil {
 			return err
 		}
 	}

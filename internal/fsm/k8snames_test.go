@@ -475,3 +475,37 @@ func TestK8sNamesLongName(t *testing.T) {
 		t.Errorf("a name of %d characters with the zone: %q", len(long)+1+len(zoneName), got)
 	}
 }
+
+// TestK8sNamesOwnName: an extra name that is a name of the same publication (the name of the template) is applied
+// without a second row; it does not refuse the request (S-459, plan 59 §3.1).
+func TestK8sNamesOwnName(t *testing.T) {
+	n := newK8sNet(t)
+	k := n.namesCluster()
+	k.GatewayApi = "on"
+	mustApply(t, n.putCluster(k))
+	op := n.newOperator(k.Id)
+	// The default name of the Service in its own annotation.
+	s := n.service(k.Id, "tools", "gitlab")
+	s.Names = []*raftv1.K8SExtraName{extra("gitlab.tools.prod", "tools")}
+	if res := n.apply(n.request(op, s)); res.Rejected() {
+		t.Fatalf("the own default name refuses the request: %s", res.Reason)
+	}
+	if got := n.resultOf(s.Id, "gitlab.tools.prod"); got != "applied" {
+		t.Errorf("the own default name: %q", got)
+	}
+	// A route of another namespace gives the name of the template of a shared gateway: the other names stay.
+	k.NameTemplate = "{ns}-{svc}"
+	k.Namespaces[0].ShortNames = []string{"*"}
+	mustApply(t, n.putCluster(k))
+	gw := n.service(k.Id, "web", "gw")
+	gw.Names = []*raftv1.K8SExtraName{extra("shop.apps.prod", "web"), route("web-gw.prod", "tools")}
+	if res := n.apply(n.request(op, gw)); res.Rejected() {
+		t.Fatalf("one name of a route of tools refuses the request of web/gw: %s", res.Reason)
+	}
+	if got := n.resultOf(gw.Id, "shop.apps.prod"); got != "applied" {
+		t.Errorf("the other name: %q", got)
+	}
+	if got := n.count(`SELECT count(*) FROM k8s_names WHERE name = 'web-gw.prod'`); got != 1 {
+		t.Errorf("%d rows of the name of the template", got)
+	}
+}

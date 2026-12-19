@@ -168,6 +168,7 @@ func (c *changeSet) checkK8sNamesFields(ctx context.Context, o *raftv1.PutK8SClu
 type k8sNameResult struct {
 	n              *raftv1.K8SExtraName
 	result, reason string
+	own            bool // a name of the template, a short name or a zone name of the same publication (S-459)
 }
 
 // checkExtraNames checks the form of the names of a request (a refusal of the whole request): the gate, the order,
@@ -245,9 +246,10 @@ func (k *k8sScope) sourceScope(o *raftv1.PublishService) (string, k8sNSScope, er
 
 // evalExtraNames returns the result of each extra name of a request (plan 59 §3.6, §3.7). approved: a person approved
 // the whole request (publish approval). Only a name that the publication had (keep) or a new name in the order of the
-// alphabet gets a place below a limit.
+// alphabet gets a place below a limit. own: the other names of the publication (the template, the short name, the
+// zone name); an extra name that is one of them is applied without a row of its own (S-459).
 func (c *changeSet) evalExtraNames(ctx context.Context, k *k8sScope, o *raftv1.PublishService, src string,
-	approved bool) ([]k8sNameResult, error) {
+	approved bool, own []string) ([]k8sNameResult, error) {
 	had, err := column(ctx, c.tx, `SELECT name FROM k8s_names WHERE publication_id = ? AND kind = 'extra'`, o.GetId())
 	if err != nil {
 		return nil, err
@@ -273,6 +275,10 @@ func (c *changeSet) evalExtraNames(ctx context.Context, k *k8sScope, o *raftv1.P
 	perSource := map[string]int{}
 	applied := 0
 	for _, n := range order {
+		if slices.Contains(own, n.GetName()) {
+			results[n.GetName()] = k8sNameResult{n: n, result: k8sApplied, own: true}
+			continue
+		}
 		result, reason, err := c.extraNameScope(ctx, k, o, src, n, approved)
 		if err != nil {
 			return nil, err
@@ -455,8 +461,9 @@ func (c *changeSet) storeExtraNames(ctx context.Context, k *k8sScope, o *raftv1.
 			n.GetSourceKind(), n.GetSourceNamespace(), n.GetSourceObject(), r.result, r.reason); err != nil {
 			return err
 		}
-		switch r.result {
-		case k8sApplied:
+		switch {
+		case r.own:
+		case r.result == k8sApplied:
 			if err := c.exec(ctx, `INSERT INTO k8s_names VALUES (?, ?, ?, 'extra', ?, ?, ?, ?)`, c.net.id, n.GetName(),
 				o.GetId(), approved, n.GetSourceKind(), n.GetSourceNamespace(), n.GetSourceObject()); err != nil {
 				return err
@@ -467,7 +474,7 @@ func (c *changeSet) storeExtraNames(ctx context.Context, k *k8sScope, o *raftv1.
 					return err
 				}
 			}
-		case k8sWaiting:
+		case r.result == k8sWaiting:
 			waiting[n.GetSourceNamespace()] = append(waiting[n.GetSourceNamespace()], n)
 		}
 	}
@@ -559,7 +566,11 @@ func (c *changeSet) shrinkExtraNames(ctx context.Context, k *k8sScope, pub strin
 	if err != nil {
 		return c.unpublish(ctx, pub)
 	}
-	results, err := c.evalExtraNames(ctx, k, o, src, false)
+	own, err := column(ctx, c.tx, `SELECT name FROM k8s_names WHERE publication_id = ? AND kind <> 'extra'`, pub)
+	if err != nil {
+		return err
+	}
+	results, err := c.evalExtraNames(ctx, k, o, src, false, own)
 	if err != nil {
 		return err
 	}
