@@ -242,3 +242,61 @@ func TestServiceIdentity(t *testing.T) {
 		t.Error("a certificate of a removed service")
 	}
 }
+
+// TestRequestService (plan 61 §4.3): a device of a profile publishes and removes a service of its own inside the offer
+// of its profile, with a request that its device key signs. The answer names the service and its state; a request with
+// the ID of another device, and a request of a device without an offer, are refused. Each request is in the audit.
+func TestRequestService(t *testing.T) {
+	e, laptop, web, _ := serviceEnv(t)
+	ctx := context.Background()
+	var prf, share string
+	if err := e.state.QueryRow(`SELECT owner_profile_id, (SELECT id FROM groups WHERE name = 'share-git') FROM devices
+		WHERE id = ?`, web.id).Scan(&prf, &share); err != nil {
+		t.Fatal(err)
+	}
+	if res := e.changeSet(laptop, op(&raftv1.PutServiceOffer{TargetKind: "profile", TargetId: prf,
+		Groups: []string{share}, Max: 2, Approval: "none", ZoneNames: []string{"wiki"}})); res.Rejected() {
+		t.Fatal(res.Reason)
+	}
+	var at int64
+	request := func(by *agent, r *signv1.DeviceServiceRequest) (*apiv1.RequestServiceResponse, error) {
+		t.Helper()
+		at = max(at+1, time.Now().UnixMilli())
+		r.Version, r.NetworkId, r.TimeMs = 1, e.net.NetworkID, at
+		s, err := sign.SignMessage(sign.PurposeServiceRequest, r, by.signer)
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp, err := by.client.RequestService(ctx, connect.NewRequest(&apiv1.RequestServiceRequest{Request: s}))
+		if err != nil {
+			return nil, err
+		}
+		return resp.Msg, nil
+	}
+	wiki := func(id string) *signv1.DeviceServiceRequest {
+		return &signv1.DeviceServiceRequest{DeviceId: id, Name: "wiki", Ports: []uint32{443},
+			Groups: []string{"share-git"}, ZoneNames: []string{"wiki"}}
+	}
+	if _, err := request(laptop, wiki(web.id)); connect.CodeOf(err) != connect.CodeInvalidArgument {
+		t.Errorf("a request with the ID of another device: %v", err)
+	}
+	if _, err := request(laptop, wiki(laptop.id)); err == nil || !strings.Contains(err.Error(), "of a profile") {
+		t.Errorf("a request of a device of a user: %v", err)
+	}
+	got, err := request(web, wiki(web.id))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var id, state string
+	if err := e.state.QueryRow(`SELECT id, state FROM services WHERE source = 'device' AND name = 'wiki'`).Scan(&id,
+		&state); err != nil || got.GetServiceId() != id || got.GetState() != "active" || state != "active" {
+		t.Errorf("the answer %v, the state %s %s (%v)", got, id, state, err)
+	}
+	got, err = request(web, &signv1.DeviceServiceRequest{DeviceId: web.id, Name: "wiki", Remove: true})
+	if err != nil || got.GetState() != "removed" {
+		t.Errorf("the removal: %v %v", got, err)
+	}
+	if n := strings.Count(strings.Join(e.auditActions(), " "), auditServiceRequest); n != 2 {
+		t.Errorf("%d audit events of a request, want 2: %v", n, e.auditActions())
+	}
+}

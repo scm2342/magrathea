@@ -1642,6 +1642,16 @@ var stateMigrations = []Migration{
 		// certificates of this identity only.
 		`ALTER TABLE issued_certs ADD COLUMN subject_id TEXT`,
 	)},
+	// The requests of the hosts (plan 61 §4.3): the time of the last request (R-08: a request must be later) and the
+	// applied requests of the current hour (R-04: the rate is in the state).
+	{Version: 80, Name: "device service requests", Up: execAll(
+		`CREATE TABLE service_requests (
+			device_id   TEXT PRIMARY KEY REFERENCES devices (id),
+			last_ms     INTEGER NOT NULL,
+			window_ms   INTEGER NOT NULL,
+			count       INTEGER NOT NULL CHECK (count >= 0)
+		) STRICT, WITHOUT ROWID`,
+	)},
 }
 
 // looserCheck replaces the text of a CHECK in the schema of a table with a less strict CHECK (writable_schema).

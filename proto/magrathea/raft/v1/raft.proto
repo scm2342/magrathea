@@ -89,6 +89,7 @@ enum CommandType {
   COMMAND_TYPE_RECORD_WIREGUARD_BRIDGE_KEYS = 63; // release 0.50 (plan 58 §9): the keys of a bridge, signed by its host
   COMMAND_TYPE_REPORT_PEER_CONTACT = 64; // release 0.50 (plan 58 §6): the last contacts of WireGuard peers
   COMMAND_TYPE_RECORD_SERVICE_KEYS = 65; // release 0.51 (plan 61 §5): the key of a service identity, signed by its host
+  COMMAND_TYPE_SERVICE_REQUEST = 66; // release 0.51 (plan 61 §4.3): a host publishes, changes or removes a service
 }
 
 // A change set (plans/11, plans/16). Signed by the author (purpose "change-set").
@@ -300,6 +301,7 @@ message Operation {
     PutServiceOffer put_service_offer = 113; // critical: hosts get groups without a person; medium to clear it
     PutService put_service = 114; // high: a host gets a second identity in the groups of the service
     RemoveService remove_service = 115; // low, as the revocation of a device
+    ApproveService approve_service = 116; // high: a host gets an identity in the groups of the service
   }
 }
 
@@ -383,6 +385,15 @@ message PutService {
 // end of its last certificate.
 message RemoveService {
   string id = 1;
+}
+
+// ApproveService approves a service that a host requested and that waits (plan 61 §4.2). The fields are the content
+// that the approver saw: the state machine refuses the approval when the waiting service is not equal (as S-343).
+message ApproveService {
+  string id = 1; // dsv_<ULID>
+  repeated uint32 ports = 2;
+  repeated string groups = 3; // IDs, sorted
+  repeated string zone_names = 4; // sorted
 }
 
 // PutWireGuardBridge adds or changes a WireGuard bridge (plan 58 §2, ADR-0090). The FSM gives a new bridge a pool of
@@ -936,6 +947,11 @@ message RecordGrant {
 // device signing key of a device, the API key of a server node).
 message RecordWireGuardBridgeKeys {
   magrathea.sign.v1.Signed keys = 1; // purpose "wireguard-bridge", body magrathea.sign.v1.WireGuardBridgeKeys
+}
+
+// ServiceRequest (release 0.51, plan 61 §4.3): the request of a host, submitted by a server node.
+message ServiceRequest {
+  magrathea.sign.v1.Signed request = 1; // purpose "service-request", body magrathea.sign.v1.DeviceServiceRequest
 }
 
 // RecordServiceKeys (release 0.51, plan 61 §5): the Nebula key of the identity of a service, signed by the device key

@@ -1179,6 +1179,14 @@ CREATE TABLE service_offers (
 			CHECK (target_kind = 'profile' OR (zone_names = '' AND lifetime_ms > 0))
 		) STRICT;
 
+-- table service_requests
+CREATE TABLE service_requests (
+			device_id   TEXT PRIMARY KEY REFERENCES devices (id),
+			last_ms     INTEGER NOT NULL,
+			window_ms   INTEGER NOT NULL,
+			count       INTEGER NOT NULL CHECK (count >= 0)
+		) STRICT, WITHOUT ROWID;
+
 -- table services
 CREATE TABLE services (
 			id         TEXT PRIMARY KEY,

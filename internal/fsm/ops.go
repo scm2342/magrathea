@@ -95,6 +95,8 @@ func (c *changeSet) operation(ctx context.Context, op *raftv1.Operation) error {
 		return c.putService(ctx, o.PutService)
 	case *raftv1.Operation_RemoveService:
 		return c.removeService(ctx, o.RemoveService)
+	case *raftv1.Operation_ApproveService:
+		return c.approveService(ctx, o.ApproveService)
 	case *raftv1.Operation_AddWireGuardPeer:
 		return c.addWireGuardPeer(ctx, o.AddWireGuardPeer)
 	case *raftv1.Operation_ApproveWireGuardPeer:

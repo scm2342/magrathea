@@ -30,6 +30,8 @@ service AgentService {
   // Release 0.51 (plan 61 §5): the Nebula key of a service identity of this device (signed with the device key), and
   // the certificate of the identity.
   rpc RecordServiceKeys(RecordServiceKeysRequest) returns (RecordServiceKeysResponse);
+  // RequestService (release 0.51, plan 61 §4.3): the device publishes, changes or removes a service of its own.
+  rpc RequestService(RequestServiceRequest) returns (RequestServiceResponse);
   rpc RenewService(RenewServiceRequest) returns (RenewServiceResponse);
 }
 
@@ -38,6 +40,15 @@ message RecordServiceKeysRequest {
 }
 
 message RecordServiceKeysResponse {}
+
+message RequestServiceRequest {
+  magrathea.sign.v1.Signed request = 1; // purpose "service-request", body magrathea.sign.v1.DeviceServiceRequest
+}
+
+message RequestServiceResponse {
+  string service_id = 1; // dsv_<ULID>
+  string state = 2; // active, pending (waits for an approver) or removed
+}
 
 message RenewServiceRequest {
   string identity_id = 1;

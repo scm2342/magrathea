@@ -68,6 +68,9 @@ const (
 	// AgentServiceRecordServiceKeysProcedure is the fully-qualified name of the AgentService's
 	// RecordServiceKeys RPC.
 	AgentServiceRecordServiceKeysProcedure = "/magrathea.api.v1.AgentService/RecordServiceKeys"
+	// AgentServiceRequestServiceProcedure is the fully-qualified name of the AgentService's
+	// RequestService RPC.
+	AgentServiceRequestServiceProcedure = "/magrathea.api.v1.AgentService/RequestService"
 	// AgentServiceRenewServiceProcedure is the fully-qualified name of the AgentService's RenewService
 	// RPC.
 	AgentServiceRenewServiceProcedure = "/magrathea.api.v1.AgentService/RenewService"
@@ -96,6 +99,8 @@ type AgentServiceClient interface {
 	// Release 0.51 (plan 61 §5): the Nebula key of a service identity of this device (signed with the device key), and
 	// the certificate of the identity.
 	RecordServiceKeys(context.Context, *connect.Request[v1.RecordServiceKeysRequest]) (*connect.Response[v1.RecordServiceKeysResponse], error)
+	// RequestService (release 0.51, plan 61 §4.3): the device publishes, changes or removes a service of its own.
+	RequestService(context.Context, *connect.Request[v1.RequestServiceRequest]) (*connect.Response[v1.RequestServiceResponse], error)
 	RenewService(context.Context, *connect.Request[v1.RenewServiceRequest]) (*connect.Response[v1.RenewServiceResponse], error)
 }
 
@@ -182,6 +187,12 @@ func NewAgentServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(agentServiceMethods.ByName("RecordServiceKeys")),
 			connect.WithClientOptions(opts...),
 		),
+		requestService: connect.NewClient[v1.RequestServiceRequest, v1.RequestServiceResponse](
+			httpClient,
+			baseURL+AgentServiceRequestServiceProcedure,
+			connect.WithSchema(agentServiceMethods.ByName("RequestService")),
+			connect.WithClientOptions(opts...),
+		),
 		renewService: connect.NewClient[v1.RenewServiceRequest, v1.RenewServiceResponse](
 			httpClient,
 			baseURL+AgentServiceRenewServiceProcedure,
@@ -205,6 +216,7 @@ type agentServiceClient struct {
 	renewWireGuardBridge      *connect.Client[v1.RenewWireGuardBridgeRequest, v1.RenewWireGuardBridgeResponse]
 	reportWireGuardContacts   *connect.Client[v1.ReportWireGuardContactsRequest, v1.ReportWireGuardContactsResponse]
 	recordServiceKeys         *connect.Client[v1.RecordServiceKeysRequest, v1.RecordServiceKeysResponse]
+	requestService            *connect.Client[v1.RequestServiceRequest, v1.RequestServiceResponse]
 	renewService              *connect.Client[v1.RenewServiceRequest, v1.RenewServiceResponse]
 }
 
@@ -268,6 +280,11 @@ func (c *agentServiceClient) RecordServiceKeys(ctx context.Context, req *connect
 	return c.recordServiceKeys.CallUnary(ctx, req)
 }
 
+// RequestService calls magrathea.api.v1.AgentService.RequestService.
+func (c *agentServiceClient) RequestService(ctx context.Context, req *connect.Request[v1.RequestServiceRequest]) (*connect.Response[v1.RequestServiceResponse], error) {
+	return c.requestService.CallUnary(ctx, req)
+}
+
 // RenewService calls magrathea.api.v1.AgentService.RenewService.
 func (c *agentServiceClient) RenewService(ctx context.Context, req *connect.Request[v1.RenewServiceRequest]) (*connect.Response[v1.RenewServiceResponse], error) {
 	return c.renewService.CallUnary(ctx, req)
@@ -296,6 +313,8 @@ type AgentServiceHandler interface {
 	// Release 0.51 (plan 61 §5): the Nebula key of a service identity of this device (signed with the device key), and
 	// the certificate of the identity.
 	RecordServiceKeys(context.Context, *connect.Request[v1.RecordServiceKeysRequest]) (*connect.Response[v1.RecordServiceKeysResponse], error)
+	// RequestService (release 0.51, plan 61 §4.3): the device publishes, changes or removes a service of its own.
+	RequestService(context.Context, *connect.Request[v1.RequestServiceRequest]) (*connect.Response[v1.RequestServiceResponse], error)
 	RenewService(context.Context, *connect.Request[v1.RenewServiceRequest]) (*connect.Response[v1.RenewServiceResponse], error)
 }
 
@@ -378,6 +397,12 @@ func NewAgentServiceHandler(svc AgentServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(agentServiceMethods.ByName("RecordServiceKeys")),
 		connect.WithHandlerOptions(opts...),
 	)
+	agentServiceRequestServiceHandler := connect.NewUnaryHandler(
+		AgentServiceRequestServiceProcedure,
+		svc.RequestService,
+		connect.WithSchema(agentServiceMethods.ByName("RequestService")),
+		connect.WithHandlerOptions(opts...),
+	)
 	agentServiceRenewServiceHandler := connect.NewUnaryHandler(
 		AgentServiceRenewServiceProcedure,
 		svc.RenewService,
@@ -410,6 +435,8 @@ func NewAgentServiceHandler(svc AgentServiceHandler, opts ...connect.HandlerOpti
 			agentServiceReportWireGuardContactsHandler.ServeHTTP(w, r)
 		case AgentServiceRecordServiceKeysProcedure:
 			agentServiceRecordServiceKeysHandler.ServeHTTP(w, r)
+		case AgentServiceRequestServiceProcedure:
+			agentServiceRequestServiceHandler.ServeHTTP(w, r)
 		case AgentServiceRenewServiceProcedure:
 			agentServiceRenewServiceHandler.ServeHTTP(w, r)
 		default:
@@ -467,6 +494,10 @@ func (UnimplementedAgentServiceHandler) ReportWireGuardContacts(context.Context,
 
 func (UnimplementedAgentServiceHandler) RecordServiceKeys(context.Context, *connect.Request[v1.RecordServiceKeysRequest]) (*connect.Response[v1.RecordServiceKeysResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.api.v1.AgentService.RecordServiceKeys is not implemented"))
+}
+
+func (UnimplementedAgentServiceHandler) RequestService(context.Context, *connect.Request[v1.RequestServiceRequest]) (*connect.Response[v1.RequestServiceResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.api.v1.AgentService.RequestService is not implemented"))
 }
 
 func (UnimplementedAgentServiceHandler) RenewService(context.Context, *connect.Request[v1.RenewServiceRequest]) (*connect.Response[v1.RenewServiceResponse], error) {

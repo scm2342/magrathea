@@ -4,6 +4,7 @@ package server
 // gets the certificate of the identity.
 
 import (
+	"cmp"
 	"context"
 	"database/sql"
 	"errors"
@@ -44,6 +45,42 @@ func (a *agentService) RecordServiceKeys(ctx context.Context,
 	}
 	s.audit(ctx, id, auditServiceKeys, k.GetIdentityId(), map[string]any{"device": id})
 	return connect.NewResponse(&apiv1.RecordServiceKeysResponse{}), nil
+}
+
+// RequestService submits the request of the calling device to publish, change or remove a service of its own (plan 61
+// §4.3). The state machine checks the signature of its device key, the time, the rate and the offer.
+func (a *agentService) RequestService(ctx context.Context,
+	req *connect.Request[apiv1.RequestServiceRequest]) (*connect.Response[apiv1.RequestServiceResponse], error) {
+	s := a.s
+	id := deviceFrom(ctx).id
+	r := &signv1.DeviceServiceRequest{}
+	if err := proto.Unmarshal(req.Msg.GetRequest().GetBody(), r); err != nil || r.GetDeviceId() != id {
+		return nil, invalid("the request is not of this device")
+	}
+	if wait := s.limits.renew.Allow(id, s.cfg.Now()); wait > 0 {
+		s.metrics.limited.WithLabelValues("renew").Inc()
+		return nil, tooMany(wait)
+	}
+	if err := s.submitNode(ctx, raftv1.CommandType_COMMAND_TYPE_SERVICE_REQUEST,
+		&raftv1.ServiceRequest{Request: req.Msg.GetRequest()}); err != nil {
+		s.log.Info("service request refused", "device", id, "service", r.GetName(), "error", err)
+		return nil, err
+	}
+	resp := &apiv1.RequestServiceResponse{State: "removed"}
+	if !r.GetRemove() {
+		if err := s.cfg.State.QueryRowContext(ctx, `SELECT s.id, s.state FROM services s JOIN service_identities i
+			ON i.service_id = s.id WHERE s.source = 'device' AND s.name = ? AND s.state <> 'removed' AND i.device_id = ?
+				AND i.removed_ms IS NULL`, r.GetName(), id).Scan(&resp.ServiceId, &resp.State); err != nil {
+			return nil, fmt.Errorf("the service after the request: %w", err)
+		}
+	}
+	var owner sql.NullString
+	_ = s.cfg.State.QueryRowContext(ctx, `SELECT coalesce(owner_user_id, owner_profile_id) FROM devices WHERE id = ?`,
+		id).Scan(&owner)
+	s.audit(ctx, id, auditServiceRequest, cmp.Or(resp.GetServiceId(), r.GetName()), map[string]any{"device": id,
+		"owner": owner.String, "name": r.GetName(), "remove": r.GetRemove(), "ports": r.GetPorts(),
+		"groups": r.GetGroups(), "zone_names": r.GetZoneNames(), "state": resp.GetState()})
+	return connect.NewResponse(resp), nil
 }
 
 // RenewService issues the certificate of a service identity of the calling device, from the entitlement that the

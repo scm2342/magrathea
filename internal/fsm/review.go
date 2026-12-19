@@ -421,8 +421,8 @@ func (c *changeSet) operationsRisk(ops []*raftv1.Operation) Risk {
 			if v.PutServiceOffer.GetClear() {
 				r = RiskMedium // the services of the offer stop
 			}
-		case *raftv1.Operation_PutService:
-			r = RiskHigh // a host gets an identity in the groups of the service (plan 61 §4.1)
+		case *raftv1.Operation_PutService, *raftv1.Operation_ApproveService:
+			r = RiskHigh // a host gets an identity in the groups of the service (plan 61 §4.1, §4.2)
 		case *raftv1.Operation_RemoveService:
 			r = RiskLow // as the revocation of a device
 		case *raftv1.Operation_SetWireGuardRanges:

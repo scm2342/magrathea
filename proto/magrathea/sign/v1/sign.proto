@@ -311,6 +311,20 @@ message ServiceKeys {
   int64 time_ms = 6;
 }
 
+// DeviceServiceRequest (release 0.51, plan 61 §4.3): the request of a host to publish, change or remove a service of
+// its own, signed by its device key (purpose "service-request"). The agent signs this purpose only for its own code.
+message DeviceServiceRequest {
+  uint32 version = 1; // 1
+  string network_id = 2;
+  string device_id = 3; // the host
+  int64 time_ms = 4; // later than the last request of the host, inside the clock window (R-08)
+  string name = 5; // the name of the service: a DNS label; the device name is <name>.<host>
+  bool remove = 6; // remove the service (ports, groups and zone_names are empty)
+  repeated uint32 ports = 7; // TCP ports; sorted, unique
+  repeated string groups = 8; // the names of groups of the offer; sorted, unique
+  repeated string zone_names = 9; // names directly in the zone, relative to the zone; sorted, unique
+}
+
 // The acceptance or the withdrawal of a document (release 0.35, plan 47 §4.2, ADR-0077): signed by the device key of
 // the device where the user is logged in (purpose "consent"). The hash names the version of the document.
 message Acceptance {

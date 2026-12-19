@@ -15,8 +15,9 @@ import (
 // with the device name <service>.<host>, the groups of its service and mg:device-service; nothing of its host (R-01,
 // R-02). It follows its host (R-07): it is in the model only while the gate is on, its service is active and its host
 // is an operational host of the model without a restriction (auto-restricted, restricted by a document). A host that
-// is revoked, suspended, lapsed or pending is not operational. The services of the admins are on devices of profiles;
-// the requests of devices (plan 61 step c) are not in the state yet.
+// is revoked, suspended, lapsed or pending is not operational. The services are on devices of profiles: the services of
+// the admins, and the services that a host requested while the offer of its profile exists (plan 61 §4.2: without an
+// offer the service stops), with only the groups that the offer still has.
 func Services(ctx context.Context, q Querier, networkID, zone string, model *policy.Model) error {
 	var mode, cidr4, cidr6 string
 	if err := q.QueryRowContext(ctx, `SELECT device_services, cidr4, cidr6 FROM networks WHERE id = ?`, networkID).
@@ -32,7 +33,7 @@ func Services(ctx context.Context, q Querier, networkID, zone string, model *pol
 	}
 	rows, err := q.QueryContext(ctx, `SELECT i.id, i.name, i.service_id, i.device_id, i.host_number
 		FROM service_identities i JOIN services s ON s.id = i.service_id
-		WHERE i.network_id = ? AND i.removed_ms IS NULL AND s.state = 'active' AND s.source = 'admin'
+		WHERE i.network_id = ? AND i.removed_ms IS NULL AND s.state = 'active' AND `+serviceOfferRule+`
 		ORDER BY i.id`, networkID)
 	if err != nil {
 		return err
@@ -63,8 +64,7 @@ func Services(ctx context.Context, q Querier, networkID, zone string, model *pol
 		}
 		g, ok := groups[x.service]
 		if !ok {
-			if g, err = list(ctx, q, `SELECT g.name FROM service_groups sg JOIN groups g ON g.id = sg.group_id
-				WHERE sg.service_id = ? AND g.deleted_ms IS NULL`, x.service); err != nil {
+			if g, err = list(ctx, q, qServiceGroupNames, x.service, x.device); err != nil {
 				return err
 			}
 			g = append(g, policy.GroupDeviceService)
@@ -93,28 +93,41 @@ const KindDeviceService = "device-service"
 const serviceHostRule = `d.state = 'active' AND d.owner_profile_id IS NOT NULL AND d.restricted_until_ms IS NULL
 	AND d.consent_restricted_ms IS NULL`
 
+// serviceOfferRule is the rule of the source of a service (s, its identity i): a service of an admin, or the service of
+// a host whose profile has an offer (plan 61 §4.2).
+const serviceOfferRule = `(s.source = 'admin' OR s.source = 'device' AND EXISTS (SELECT 1 FROM service_offers o
+	JOIN devices od ON od.owner_profile_id = o.target_id WHERE o.network_id = s.network_id AND o.target_kind = 'profile'
+		AND od.id = i.device_id))`
+
+// qServiceGroupNames are the names of the groups of a service (?1) on its host (?2): for a service of a host, only the
+// groups that the offer of its profile still has.
+const qServiceGroupNames = `SELECT g.name FROM service_groups sg JOIN groups g ON g.id = sg.group_id
+	JOIN services s ON s.id = sg.service_id
+	WHERE sg.service_id = ?1 AND g.deleted_ms IS NULL AND (s.source = 'admin' OR EXISTS (SELECT 1
+		FROM service_offer_groups og JOIN devices d ON d.owner_profile_id = og.target_id
+		WHERE og.network_id = s.network_id AND og.target_kind = 'profile' AND og.group_id = sg.group_id AND d.id = ?2))`
+
 // serviceEntitlement is the entitlement of a service identity (plan 61 §5, kind device-service): the Nebula key that
 // the host signed, the device name of the identity in the zone, the groups of the service and mg:device-service, the
 // address, and the operational lifetime of the host. nil: the identity is removed or has no key, the service is not
 // active, the gate is off, or the host does not follow the rule.
 func serviceEntitlement(ctx context.Context, q Querier, id string) (*raftv1.Entitlement, error) {
-	var netID, cidr4, cidr6, zone, name, service, profile string
+	var netID, cidr4, cidr6, zone, name, service, profile, device string
 	var host uint32
 	var key []byte
 	err := q.QueryRowContext(ctx, `SELECT n.id, n.cidr4, n.cidr6, n.dns_zone, i.name, i.service_id, i.host_number,
-			i.nebula_pubkey, d.owner_profile_id
+			i.nebula_pubkey, d.owner_profile_id, i.device_id
 		FROM service_identities i JOIN networks n ON n.id = i.network_id JOIN services s ON s.id = i.service_id
 		JOIN devices d ON d.id = i.device_id
 		WHERE i.id = ? AND i.removed_ms IS NULL AND i.nebula_pubkey IS NOT NULL AND s.state = 'active'
-			AND s.source = 'admin' AND n.device_services <> 'off' AND `+serviceHostRule, id).Scan(&netID, &cidr4, &cidr6,
-		&zone, &name, &service, &host, &key, &profile)
+			AND n.device_services <> 'off' AND `+serviceOfferRule+` AND `+serviceHostRule, id).Scan(&netID, &cidr4, &cidr6,
+		&zone, &name, &service, &host, &key, &profile, &device)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	} else if err != nil {
 		return nil, err
 	}
-	groups, err := list(ctx, q, `SELECT g.name FROM service_groups sg JOIN groups g ON g.id = sg.group_id
-		WHERE sg.service_id = ? AND g.deleted_ms IS NULL`, service)
+	groups, err := list(ctx, q, qServiceGroupNames, service, device)
 	if err != nil {
 		return nil, err
 	}

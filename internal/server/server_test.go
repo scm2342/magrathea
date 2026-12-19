@@ -815,6 +815,10 @@ func op(m proto.Message) *raftv1.Operation {
 		return &raftv1.Operation{Op: &raftv1.Operation_PutService{PutService: v}}
 	case *raftv1.RemoveService:
 		return &raftv1.Operation{Op: &raftv1.Operation_RemoveService{RemoveService: v}}
+	case *raftv1.PutServiceOffer:
+		return &raftv1.Operation{Op: &raftv1.Operation_PutServiceOffer{PutServiceOffer: v}}
+	case *raftv1.ApproveService:
+		return &raftv1.Operation{Op: &raftv1.Operation_ApproveService{ApproveService: v}}
 	case *raftv1.SetGroupMembers:
 		return &raftv1.Operation{Op: &raftv1.Operation_SetGroupMembers{SetGroupMembers: v}}
 	}

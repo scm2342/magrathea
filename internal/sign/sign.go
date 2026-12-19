@@ -70,6 +70,9 @@ const (
 	// PurposeServiceKeys: the key of the identity of a service of a device, signed by its host (plan 61 §5). The agent
 	// signs it only for its own code, not for a request on its socket.
 	PurposeServiceKeys Purpose = "service-keys"
+	// PurposeServiceRequest: a host publishes, changes or removes a service of its own (plan 61 §4.3). The agent signs
+	// it only for its own code.
+	PurposeServiceRequest Purpose = "service-request"
 )
 
 // Limits against resource exhaustion by large or malformed objects.

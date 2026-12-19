@@ -415,6 +415,10 @@ func (c *changeSet) inverse(ctx context.Context, op *raftv1.Operation) (inv *raf
 		return wrap(&raftv1.Operation{Op: &raftv1.Operation_PutService{PutService: old}})
 	case *raftv1.Operation_RemoveService:
 		return nil, false, nil // the identities ended; a new service gets new identities
+	case *raftv1.Operation_ApproveService:
+		// The undo removes the service: the host can request it again.
+		return wrap(&raftv1.Operation{Op: &raftv1.Operation_RemoveService{
+			RemoveService: &raftv1.RemoveService{Id: o.ApproveService.GetId()}}})
 	case *raftv1.Operation_AddWireGuardPeer:
 		// The undo ends the peer (its key and its address are not used again).
 		return wrap(&raftv1.Operation{Op: &raftv1.Operation_RevokeWireGuardPeer{
