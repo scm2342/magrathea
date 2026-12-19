@@ -44,6 +44,11 @@ state of the server nodes automatically; an older binary refuses a newer state.
   `magrathea admin service list|show|gate|put|remove|offer|approve`, the page Services of the web GUI, the TUI, and
   the MCP tools `list_services` and `propose_service_*`; the type `services` of the network document (the gate
   `config/document-services`). The deletion of a group removes it from the services and the offers.
+- Services of the devices of users (plan 61 step e; not complete): a group offer for users, the audience `own` (the
+  other devices of the same user), a lifetime for each service, stop and start (`magrathea services stop|start`, `-for`
+  of `services publish`). The server nodes stop a service at its end and remove a service that is stopped for 30
+  days. The pre-approval `magrathea services allow`: inside it, publish and start need no password. The agent stops
+  the services of the device at a disconnect and before "Forget network".
 - Wildcard names (plan 59 step b): an admin record `*.<parent>` and a wildcard name of a Kubernetes Service (the
   option `wildcards=` of a namespace). A wildcard owns its subtree. The stub resolver answers by RFC 4592; a name with
   only names below it now gets NODATA. Only an agent of this release gets a wildcard; the frontends show the devices

@@ -68,6 +68,10 @@ service LocalAgentService {
   // with the device key and sends it to a server node; the state machine checks it against the offer.
   rpc PublishService(PublishServiceRequest) returns (PublishServiceResponse);
   rpc RemoveService(RemoveServiceRequest) returns (RemoveServiceResponse);
+  // Release 0.51 (plan 61 §8, §9): stop and start a service of this device, and the pre-approval of the user.
+  rpc StopService(StopServiceRequest) returns (StopServiceResponse);
+  rpc StartService(StartServiceRequest) returns (StartServiceResponse);
+  rpc SetServiceAllow(SetServiceAllowRequest) returns (SetServiceAllowResponse);
   // Release 0.51 (plan 60 §3.4, §5): check an attachment of a document version that the frontend got from a node. The
   // agent checks the hash of the version, the statement of the voters and the content again (the zone and the overlay
   // of its verified configuration), and gives the parsed fields, the fixed text and the file. A frontend shows or
@@ -78,7 +82,35 @@ service LocalAgentService {
 message ListServicesRequest {}
 
 message ListServicesResponse {
-  repeated LocalService services = 1; // sorted by name
+  repeated LocalService services = 1; // sorted by name: the services of the current configuration
+  ServiceAllow allow = 2; // the pre-approval of this device (empty: none)
+  repeated PublishedService published = 3; // sorted by name: the services that this device published (also stopped)
+}
+
+// PublishedService is the last request of this device for a service (the agent keeps it for a start).
+message PublishedService {
+  string name = 1;
+  repeated uint32 ports = 2;
+  repeated string groups = 3;
+  bool own = 4;
+  int64 lifetime_ms = 5;
+  string state = 6; // the state of the last answer: active, pending or stopped
+  int64 end_ms = 7; // the end of the last answer (0: none)
+  repeated string zone_names = 8; // names directly in the zone (a device of a profile)
+}
+
+// ServiceAllow is the pre-approval of the services of this device (plan 61 §8): inside it, publish and start need
+// only the action use. It protects the user against the programs of the device; it is not a control of the network.
+message ServiceAllow {
+  repeated PortRange ports = 1; // never all ports
+  bool own = 2;
+  repeated string groups = 3;
+  int64 until_ms = 4; // at most 30 days after it was set
+}
+
+message PortRange {
+  uint32 from = 1;
+  uint32 to = 2; // from <= to
 }
 
 // LocalService is a service of this device (plan 61).
@@ -115,12 +147,39 @@ message PublishServiceRequest {
   repeated string groups = 3; // the names of the groups of the audience (groups of the offer)
   repeated string zone_names = 4; // names directly in the zone (a device of a profile)
   map<uint32, string> backends = 5; // the local backend of a port (127.0.0.0/8 or ::1 with a port)
+  bool own = 6; // the audience "the other devices of the same user" (a device of a user)
+  int64 lifetime_ms = 7; // the time until the end; 0: the lifetime of the offer
 }
 
 message PublishServiceResponse {
   string service_id = 1;
   string state = 2; // active, or pending (it waits for an approver)
+  int64 end_ms = 3; // the end of an active service (0: none)
 }
+
+message StopServiceRequest {
+  string name = 1;
+}
+
+message StopServiceResponse {}
+
+message StartServiceRequest {
+  string name = 1; // a service that this device published
+  int64 lifetime_ms = 2; // 0: the lifetime of the last request
+}
+
+message StartServiceResponse {
+  string service_id = 1;
+  string state = 2; // active, or pending (a new group waits for an approver)
+  int64 end_ms = 3;
+}
+
+message SetServiceAllowRequest {
+  ServiceAllow allow = 1;
+  bool clear = 2; // remove the pre-approval
+}
+
+message SetServiceAllowResponse {}
 
 message RemoveServiceRequest {
   string name = 1;

@@ -40,10 +40,13 @@ up	no: a command of the host	no: a command of the host	no: a command of the host
 version	no: a command of the host	no: a command of the host	no: a command of the host
 wgbridge run	no: a command of the host (the wgbridge service)	no: a command of the host (the wgbridge service)	no: a command of the host (the wgbridge service)
 wgbridge supervise	no: a command of the host (the wgbridge service)	no: a command of the host (the wgbridge service)	no: a command of the host (the wgbridge service)
+services allow	no: a local command of the device	no: a local command of the device	no: a local command of the device
 services backend	no: a local command of the device	no: a local command of the device	no: a local command of the device
 services list	no: a local command of the device	no: a local command of the device	no: a local command of the device
 services publish	no: a local command of the device	no: a local command of the device	no: a local command of the device
 services remove	no: a local command of the device	no: a local command of the device	no: a local command of the device
+services start	no: a local command of the device	no: a local command of the device	no: a local command of the device
+services stop	no: a local command of the device	no: a local command of the device	no: a local command of the device
 services run	no: a command of the host (the services unit)	no: a command of the host (the services unit)	no: a command of the host (the services unit)
 services supervise	no: a command of the host (the services unit)	no: a command of the host (the services unit)	no: a command of the host (the services unit)
 

@@ -292,7 +292,7 @@ func TestServicePublishCall(t *testing.T) {
 		return &apiv1.RequestServiceResponse{ServiceId: "dsv_1", State: "pending"}, nil
 	}
 	l := &localService{a}
-	ctx := stranger(4242, 100, 77)
+	ctx := context.WithValue(stranger(4242, 100, 77), grantedKey{}, actionService) // the check of the call
 	publish := func(r *localv1.PublishServiceRequest) (*localv1.PublishServiceResponse, error) {
 		resp, err := l.PublishService(ctx, connect.NewRequest(r))
 		if err != nil {
@@ -360,5 +360,163 @@ func TestServicePublishCall(t *testing.T) {
 		if got[i].GetTimeMs() <= got[i-1].GetTimeMs() {
 			t.Errorf("request %d has the time %d, not later than %d", i, got[i].GetTimeMs(), got[i-1].GetTimeMs())
 		}
+	}
+}
+
+// TestServiceUserCalls (plan 61 §8, §9, use 3): the pre-approval needs the action service and a valid content; inside
+// it, publish and start need only the action use (the lifetime ends with it); outside, the action service. Stop needs
+// only the action use. The agent keeps the last request of each service; start sends it again; list shows the records
+// and the pre-approval; a disconnect stops the active services.
+func TestServiceUserCalls(t *testing.T) {
+	dir := t.TempDir()
+	a := newAgent(dir, nil)
+	a.opt.Keys = FileKeys{Dir: filepath.Join(dir, "keys")}
+	_, signer, err := a.opt.Keys.Make("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	a.sign = signer
+	a.own = unixUser(uint32(os.Getuid() + 1))
+	a.state = &State{DeviceID: "dev_1", JoinedBy: "4242"}
+	now := time.UnixMilli(1_000_000_000)
+	a.opt.Now = func() time.Time { return now }
+	var got []*signv1.DeviceServiceRequest
+	a.requestService = func(_ context.Context, s *signv1.Signed) (*apiv1.RequestServiceResponse, error) {
+		r := &signv1.DeviceServiceRequest{}
+		if err := proto.Unmarshal(s.GetBody(), r); err != nil {
+			t.Fatal(err)
+		}
+		got = append(got, r)
+		if r.GetStop() {
+			return &apiv1.RequestServiceResponse{ServiceId: "dsv_1", State: "stopped"}, nil
+		}
+		return &apiv1.RequestServiceResponse{ServiceId: "dsv_1", State: "active",
+			EndMs: now.UnixMilli() + r.GetLifetimeMs()}, nil
+	}
+	l := &localService{a}
+	base := stranger(4242, 100, 77)
+	use := context.WithValue(base, grantedKey{}, actionUse)
+	svc := context.WithValue(base, grantedKey{}, actionService)
+	hour := time.Hour.Milliseconds()
+	setAllow := func(ctx context.Context, al *localv1.ServiceAllow) error {
+		_, err := l.SetServiceAllow(ctx, connect.NewRequest(&localv1.SetServiceAllowRequest{Allow: al}))
+		return err
+	}
+	ports := func(r ...uint32) []*localv1.PortRange {
+		var out []*localv1.PortRange
+		for i := 0; i < len(r); i += 2 {
+			out = append(out, &localv1.PortRange{From: r[i], To: r[i+1]})
+		}
+		return out
+	}
+	until := now.UnixMilli() + 2*hour
+	for name, al := range map[string]*localv1.ServiceAllow{
+		"no ports":    {Own: true, UntilMs: until},
+		"all ports":   {Ports: ports(1, 30000, 30001, 65535), Own: true, UntilMs: until},
+		"port 0":      {Ports: ports(0, 10), Own: true, UntilMs: until},
+		"from > to":   {Ports: ports(20, 10), Own: true, UntilMs: until},
+		"no audience": {Ports: ports(3000, 3999), UntilMs: until},
+		"bad group":   {Ports: ports(3000, 3999), Groups: []string{"a b"}, UntilMs: until},
+		"past":        {Ports: ports(3000, 3999), Own: true, UntilMs: now.UnixMilli() - 1},
+		"31 days":     {Ports: ports(3000, 3999), Own: true, UntilMs: now.Add(31 * 24 * time.Hour).UnixMilli()},
+		"17 ranges":   {Ports: ports(slices.Repeat([]uint32{80, 80}, 17)...), Own: true, UntilMs: until},
+	} {
+		if err := setAllow(svc, al); connect.CodeOf(err) != connect.CodeInvalidArgument {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	publish := func(ctx context.Context, r *localv1.PublishServiceRequest) (*localv1.PublishServiceResponse, error) {
+		resp, err := l.PublishService(ctx, connect.NewRequest(r))
+		if err != nil {
+			return nil, err
+		}
+		return resp.Msg, nil
+	}
+	dev := &localv1.PublishServiceRequest{Name: "dev", Ports: []uint32{3000}, Own: true}
+	if _, err := publish(use, dev); connect.CodeOf(err) != connect.CodePermissionDenied || len(got) != 0 {
+		t.Errorf("without a pre-approval, only the action use: %v", err)
+	}
+	if err := setAllow(svc, &localv1.ServiceAllow{Ports: ports(3000, 3999), Own: true, Groups: []string{"team"},
+		UntilMs: until}); err != nil {
+		t.Fatal(err)
+	}
+	resp, err := publish(use, dev)
+	if err != nil || resp.GetState() != "active" || resp.GetEndMs() != until {
+		t.Fatalf("inside the pre-approval: %v %v", resp, err)
+	}
+	if r := got[0]; !r.GetOwn() || r.GetLifetimeMs() != 2*hour || !slices.Equal(r.GetPorts(), []uint32{3000}) {
+		t.Errorf("the request %v", r)
+	}
+	for name, r := range map[string]*localv1.PublishServiceRequest{
+		"a port outside":  {Name: "x", Ports: []uint32{4000}, Own: true},
+		"a group outside": {Name: "x", Ports: []uint32{3000}, Groups: []string{"other"}},
+		"a longer life":   {Name: "x", Ports: []uint32{3000}, Own: true, LifetimeMs: 3 * hour},
+	} {
+		if _, err := publish(use, r); connect.CodeOf(err) != connect.CodePermissionDenied {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	if _, err := publish(svc, &localv1.PublishServiceRequest{Name: "api", Ports: []uint32{8080},
+		Groups: []string{"team"}, LifetimeMs: hour}); err != nil {
+		t.Fatalf("outside, with the action service: %v", err)
+	}
+	if _, err := l.StopService(use, connect.NewRequest(&localv1.StopServiceRequest{Name: "dev"})); err != nil {
+		t.Fatal(err)
+	}
+	if r := got[len(got)-1]; !r.GetStop() || r.GetName() != "dev" {
+		t.Errorf("the stop %v", r)
+	}
+	lr, err := l.ListServices(use, connect.NewRequest(&localv1.ListServicesRequest{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if p := lr.Msg.GetPublished(); len(p) != 2 || p[0].GetName() != "api" || p[0].GetState() != "active" ||
+		p[1].GetName() != "dev" || p[1].GetState() != "stopped" || lr.Msg.GetAllow().GetUntilMs() != until {
+		t.Errorf("the list %v", lr.Msg)
+	}
+	if _, err := l.StartService(use, connect.NewRequest(&localv1.StartServiceRequest{Name: "nope"})); connect.CodeOf(err) != connect.CodeNotFound {
+		t.Errorf("start of an unknown service: %v", err)
+	}
+	now = now.Add(time.Hour) // the rest of the pre-approval: 1 h; the record has 2 h
+	if _, err := l.StartService(use, connect.NewRequest(&localv1.StartServiceRequest{Name: "dev"})); connect.CodeOf(err) != connect.CodePermissionDenied {
+		t.Errorf("a start with a life longer than the rest of the pre-approval: %v", err)
+	}
+	sr, err := l.StartService(use, connect.NewRequest(&localv1.StartServiceRequest{Name: "dev", LifetimeMs: hour / 2}))
+	if err != nil || sr.Msg.GetState() != "active" {
+		t.Fatalf("start: %v %v", sr, err)
+	}
+	if r := got[len(got)-1]; r.GetStop() || !r.GetOwn() || r.GetLifetimeMs() != hour/2 || r.GetPorts()[0] != 3000 {
+		t.Errorf("the start %v", r)
+	}
+	if _, err := l.SetServiceAllow(svc, connect.NewRequest(&localv1.SetServiceAllowRequest{Clear: true})); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := l.StartService(use, connect.NewRequest(&localv1.StartServiceRequest{Name: "dev"})); connect.CodeOf(err) != connect.CodePermissionDenied {
+		t.Errorf("a start after the clear of the pre-approval: %v", err)
+	}
+	n := len(got)
+	a.stopPublished(context.Background())
+	var stopped []string
+	for _, r := range got[n:] {
+		if r.GetStop() {
+			stopped = append(stopped, r.GetName())
+		}
+	}
+	if !slices.Equal(stopped, []string{"api", "dev"}) {
+		t.Errorf("the stops at a disconnect: %v", stopped)
+	}
+	pub, _ := a.publishedServices()
+	if pub["api"].GetState() != "stopped" || pub["dev"].GetState() != "stopped" {
+		t.Errorf("the records after the stops: %v", pub)
+	}
+	if _, err := l.RemoveService(svc, connect.NewRequest(&localv1.RemoveServiceRequest{Name: "api"})); err != nil {
+		t.Fatal(err)
+	}
+	if pub, _ := a.publishedServices(); len(pub) != 1 {
+		t.Errorf("the records after the removal: %v", pub)
+	}
+	other := context.WithValue(stranger(5000, 101, 77), grantedKey{}, actionService)
+	if err := setAllow(other, &localv1.ServiceAllow{Ports: ports(3000, 3999), Own: true, UntilMs: until}); connect.CodeOf(err) != connect.CodePermissionDenied {
+		t.Errorf("a pre-approval of another user: %v", err)
 	}
 }

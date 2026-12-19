@@ -114,6 +114,15 @@ const (
 	// LocalAgentServiceRemoveServiceProcedure is the fully-qualified name of the LocalAgentService's
 	// RemoveService RPC.
 	LocalAgentServiceRemoveServiceProcedure = "/magrathea.local.v1.LocalAgentService/RemoveService"
+	// LocalAgentServiceStopServiceProcedure is the fully-qualified name of the LocalAgentService's
+	// StopService RPC.
+	LocalAgentServiceStopServiceProcedure = "/magrathea.local.v1.LocalAgentService/StopService"
+	// LocalAgentServiceStartServiceProcedure is the fully-qualified name of the LocalAgentService's
+	// StartService RPC.
+	LocalAgentServiceStartServiceProcedure = "/magrathea.local.v1.LocalAgentService/StartService"
+	// LocalAgentServiceSetServiceAllowProcedure is the fully-qualified name of the LocalAgentService's
+	// SetServiceAllow RPC.
+	LocalAgentServiceSetServiceAllowProcedure = "/magrathea.local.v1.LocalAgentService/SetServiceAllow"
 	// LocalAgentServiceCheckAttachmentProcedure is the fully-qualified name of the LocalAgentService's
 	// CheckAttachment RPC.
 	LocalAgentServiceCheckAttachmentProcedure = "/magrathea.local.v1.LocalAgentService/CheckAttachment"
@@ -178,6 +187,10 @@ type LocalAgentServiceClient interface {
 	// with the device key and sends it to a server node; the state machine checks it against the offer.
 	PublishService(context.Context, *connect.Request[v1.PublishServiceRequest]) (*connect.Response[v1.PublishServiceResponse], error)
 	RemoveService(context.Context, *connect.Request[v1.RemoveServiceRequest]) (*connect.Response[v1.RemoveServiceResponse], error)
+	// Release 0.51 (plan 61 §8, §9): stop and start a service of this device, and the pre-approval of the user.
+	StopService(context.Context, *connect.Request[v1.StopServiceRequest]) (*connect.Response[v1.StopServiceResponse], error)
+	StartService(context.Context, *connect.Request[v1.StartServiceRequest]) (*connect.Response[v1.StartServiceResponse], error)
+	SetServiceAllow(context.Context, *connect.Request[v1.SetServiceAllowRequest]) (*connect.Response[v1.SetServiceAllowResponse], error)
 	// Release 0.51 (plan 60 §3.4, §5): check an attachment of a document version that the frontend got from a node. The
 	// agent checks the hash of the version, the statement of the voters and the content again (the zone and the overlay
 	// of its verified configuration), and gives the parsed fields, the fixed text and the file. A frontend shows or
@@ -352,6 +365,24 @@ func NewLocalAgentServiceClient(httpClient connect.HTTPClient, baseURL string, o
 			connect.WithSchema(localAgentServiceMethods.ByName("RemoveService")),
 			connect.WithClientOptions(opts...),
 		),
+		stopService: connect.NewClient[v1.StopServiceRequest, v1.StopServiceResponse](
+			httpClient,
+			baseURL+LocalAgentServiceStopServiceProcedure,
+			connect.WithSchema(localAgentServiceMethods.ByName("StopService")),
+			connect.WithClientOptions(opts...),
+		),
+		startService: connect.NewClient[v1.StartServiceRequest, v1.StartServiceResponse](
+			httpClient,
+			baseURL+LocalAgentServiceStartServiceProcedure,
+			connect.WithSchema(localAgentServiceMethods.ByName("StartService")),
+			connect.WithClientOptions(opts...),
+		),
+		setServiceAllow: connect.NewClient[v1.SetServiceAllowRequest, v1.SetServiceAllowResponse](
+			httpClient,
+			baseURL+LocalAgentServiceSetServiceAllowProcedure,
+			connect.WithSchema(localAgentServiceMethods.ByName("SetServiceAllow")),
+			connect.WithClientOptions(opts...),
+		),
 		checkAttachment: connect.NewClient[v1.CheckAttachmentRequest, v1.CheckAttachmentResponse](
 			httpClient,
 			baseURL+LocalAgentServiceCheckAttachmentProcedure,
@@ -389,6 +420,9 @@ type localAgentServiceClient struct {
 	setServiceBackend *connect.Client[v1.SetServiceBackendRequest, v1.SetServiceBackendResponse]
 	publishService    *connect.Client[v1.PublishServiceRequest, v1.PublishServiceResponse]
 	removeService     *connect.Client[v1.RemoveServiceRequest, v1.RemoveServiceResponse]
+	stopService       *connect.Client[v1.StopServiceRequest, v1.StopServiceResponse]
+	startService      *connect.Client[v1.StartServiceRequest, v1.StartServiceResponse]
+	setServiceAllow   *connect.Client[v1.SetServiceAllowRequest, v1.SetServiceAllowResponse]
 	checkAttachment   *connect.Client[v1.CheckAttachmentRequest, v1.CheckAttachmentResponse]
 }
 
@@ -522,6 +556,21 @@ func (c *localAgentServiceClient) RemoveService(ctx context.Context, req *connec
 	return c.removeService.CallUnary(ctx, req)
 }
 
+// StopService calls magrathea.local.v1.LocalAgentService.StopService.
+func (c *localAgentServiceClient) StopService(ctx context.Context, req *connect.Request[v1.StopServiceRequest]) (*connect.Response[v1.StopServiceResponse], error) {
+	return c.stopService.CallUnary(ctx, req)
+}
+
+// StartService calls magrathea.local.v1.LocalAgentService.StartService.
+func (c *localAgentServiceClient) StartService(ctx context.Context, req *connect.Request[v1.StartServiceRequest]) (*connect.Response[v1.StartServiceResponse], error) {
+	return c.startService.CallUnary(ctx, req)
+}
+
+// SetServiceAllow calls magrathea.local.v1.LocalAgentService.SetServiceAllow.
+func (c *localAgentServiceClient) SetServiceAllow(ctx context.Context, req *connect.Request[v1.SetServiceAllowRequest]) (*connect.Response[v1.SetServiceAllowResponse], error) {
+	return c.setServiceAllow.CallUnary(ctx, req)
+}
+
 // CheckAttachment calls magrathea.local.v1.LocalAgentService.CheckAttachment.
 func (c *localAgentServiceClient) CheckAttachment(ctx context.Context, req *connect.Request[v1.CheckAttachmentRequest]) (*connect.Response[v1.CheckAttachmentResponse], error) {
 	return c.checkAttachment.CallUnary(ctx, req)
@@ -587,6 +636,10 @@ type LocalAgentServiceHandler interface {
 	// with the device key and sends it to a server node; the state machine checks it against the offer.
 	PublishService(context.Context, *connect.Request[v1.PublishServiceRequest]) (*connect.Response[v1.PublishServiceResponse], error)
 	RemoveService(context.Context, *connect.Request[v1.RemoveServiceRequest]) (*connect.Response[v1.RemoveServiceResponse], error)
+	// Release 0.51 (plan 61 §8, §9): stop and start a service of this device, and the pre-approval of the user.
+	StopService(context.Context, *connect.Request[v1.StopServiceRequest]) (*connect.Response[v1.StopServiceResponse], error)
+	StartService(context.Context, *connect.Request[v1.StartServiceRequest]) (*connect.Response[v1.StartServiceResponse], error)
+	SetServiceAllow(context.Context, *connect.Request[v1.SetServiceAllowRequest]) (*connect.Response[v1.SetServiceAllowResponse], error)
 	// Release 0.51 (plan 60 §3.4, §5): check an attachment of a document version that the frontend got from a node. The
 	// agent checks the hash of the version, the statement of the voters and the content again (the zone and the overlay
 	// of its verified configuration), and gives the parsed fields, the fixed text and the file. A frontend shows or
@@ -757,6 +810,24 @@ func NewLocalAgentServiceHandler(svc LocalAgentServiceHandler, opts ...connect.H
 		connect.WithSchema(localAgentServiceMethods.ByName("RemoveService")),
 		connect.WithHandlerOptions(opts...),
 	)
+	localAgentServiceStopServiceHandler := connect.NewUnaryHandler(
+		LocalAgentServiceStopServiceProcedure,
+		svc.StopService,
+		connect.WithSchema(localAgentServiceMethods.ByName("StopService")),
+		connect.WithHandlerOptions(opts...),
+	)
+	localAgentServiceStartServiceHandler := connect.NewUnaryHandler(
+		LocalAgentServiceStartServiceProcedure,
+		svc.StartService,
+		connect.WithSchema(localAgentServiceMethods.ByName("StartService")),
+		connect.WithHandlerOptions(opts...),
+	)
+	localAgentServiceSetServiceAllowHandler := connect.NewUnaryHandler(
+		LocalAgentServiceSetServiceAllowProcedure,
+		svc.SetServiceAllow,
+		connect.WithSchema(localAgentServiceMethods.ByName("SetServiceAllow")),
+		connect.WithHandlerOptions(opts...),
+	)
 	localAgentServiceCheckAttachmentHandler := connect.NewUnaryHandler(
 		LocalAgentServiceCheckAttachmentProcedure,
 		svc.CheckAttachment,
@@ -817,6 +888,12 @@ func NewLocalAgentServiceHandler(svc LocalAgentServiceHandler, opts ...connect.H
 			localAgentServicePublishServiceHandler.ServeHTTP(w, r)
 		case LocalAgentServiceRemoveServiceProcedure:
 			localAgentServiceRemoveServiceHandler.ServeHTTP(w, r)
+		case LocalAgentServiceStopServiceProcedure:
+			localAgentServiceStopServiceHandler.ServeHTTP(w, r)
+		case LocalAgentServiceStartServiceProcedure:
+			localAgentServiceStartServiceHandler.ServeHTTP(w, r)
+		case LocalAgentServiceSetServiceAllowProcedure:
+			localAgentServiceSetServiceAllowHandler.ServeHTTP(w, r)
 		case LocalAgentServiceCheckAttachmentProcedure:
 			localAgentServiceCheckAttachmentHandler.ServeHTTP(w, r)
 		default:
@@ -930,6 +1007,18 @@ func (UnimplementedLocalAgentServiceHandler) PublishService(context.Context, *co
 
 func (UnimplementedLocalAgentServiceHandler) RemoveService(context.Context, *connect.Request[v1.RemoveServiceRequest]) (*connect.Response[v1.RemoveServiceResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.local.v1.LocalAgentService.RemoveService is not implemented"))
+}
+
+func (UnimplementedLocalAgentServiceHandler) StopService(context.Context, *connect.Request[v1.StopServiceRequest]) (*connect.Response[v1.StopServiceResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.local.v1.LocalAgentService.StopService is not implemented"))
+}
+
+func (UnimplementedLocalAgentServiceHandler) StartService(context.Context, *connect.Request[v1.StartServiceRequest]) (*connect.Response[v1.StartServiceResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.local.v1.LocalAgentService.StartService is not implemented"))
+}
+
+func (UnimplementedLocalAgentServiceHandler) SetServiceAllow(context.Context, *connect.Request[v1.SetServiceAllowRequest]) (*connect.Response[v1.SetServiceAllowResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.local.v1.LocalAgentService.SetServiceAllow is not implemented"))
 }
 
 func (UnimplementedLocalAgentServiceHandler) CheckAttachment(context.Context, *connect.Request[v1.CheckAttachmentRequest]) (*connect.Response[v1.CheckAttachmentResponse], error) {

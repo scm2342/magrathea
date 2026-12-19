@@ -70,8 +70,13 @@ var callActions = map[string]string{
 	// Plan 61 §8: the services of the host; the handler asks service-other.
 	"/magrathea.local.v1.LocalAgentService/ListServices":      actionUse,
 	"/magrathea.local.v1.LocalAgentService/SetServiceBackend": actionService,
-	"/magrathea.local.v1.LocalAgentService/PublishService":    actionService,
-	"/magrathea.local.v1.LocalAgentService/RemoveService":     actionService,
+	// PublishService and StartService: inside the pre-approval the action use is enough; else the handler asks for
+	// the action service (publishService). StopService is the safe direction.
+	"/magrathea.local.v1.LocalAgentService/PublishService":  actionUse,
+	"/magrathea.local.v1.LocalAgentService/StartService":    actionUse,
+	"/magrathea.local.v1.LocalAgentService/StopService":     actionUse,
+	"/magrathea.local.v1.LocalAgentService/SetServiceAllow": actionService,
+	"/magrathea.local.v1.LocalAgentService/RemoveService":   actionService,
 }
 
 // callErrors writes the refusals of authorizeCalls in the protocol of the request (Connect, gRPC or gRPC-Web).

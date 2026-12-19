@@ -29,15 +29,22 @@ import (
 // without systemd.
 func servicesCommand() *command {
 	c := group("services", leaf("list", servicesListMain), leaf("publish", servicesPublishMain),
-		leaf("remove", servicesRemoveMain), leaf("backend", servicesBackendMain),
+		leaf("stop", servicesStopMain), leaf("start", servicesStartMain), leaf("remove", servicesRemoveMain),
+		leaf("backend", servicesBackendMain), leaf("allow", servicesAllowMain),
 		leaf("supervise", servicesSuperviseMain), leaf("run", servicesRunMain))
-	c.usage = "usage: magrathea services list | publish -name <service> -port <ports> -to <groups> [-zone <names>] | " +
-		"remove <service> | backend <service> <port>=<backend> | supervise | run\n" +
-		"  list       the services of this device, their ports with the local backends, and their state\n" +
-		"  publish    publish or change a service of this device inside the offer of its profile\n" +
+	c.usage = "usage: magrathea services list | publish -name <service> -port <ports> -to <audience> [-for <time>] " +
+		"[-zone <names>] | stop <service> | start [-for <time>] <service> | remove <service> | " +
+		"backend <service> <port>=<backend> | allow -ports <ranges> -to <audience> -until <time> | allow -clear | " +
+		"supervise | run\n" +
+		"  list       the services of this device, their ports with the local backends, and their state; the " +
+		"pre-approval\n" +
+		"  publish    publish or change a service of this device inside the offer\n" +
+		"  stop       stop a service of this device (its name and its address stay reserved)\n" +
+		"  start      start a stopped service again, with a new end\n" +
 		"  remove     remove a service of this device\n" +
 		"  backend    set the local backend of a port of a service (127.0.0.0/8 or ::1 with a port); " +
 		"<port>= sets the default\n" +
+		"  allow      the pre-approval: inside it, publish and start do not ask for the password\n" +
 		"  supervise  run the proxies of the services of this device: one process for each service (the unit " +
 		"magrathea-services)\n" +
 		"  run        run the proxy of one service (supervise starts it and gives it the configuration)\n"
@@ -142,10 +149,14 @@ func servicesListMain(fs *flag.FlagSet, x cmdIO) func() int {
 			fmt.Fprintln(x.stderr, "magrathea services list:", err)
 			return 1
 		}
+		printPublished(x, resp.Msg)
 		if len(resp.Msg.GetServices()) == 0 {
-			fmt.Fprintln(x.stdout, "This device has no service.")
+			if len(resp.Msg.GetPublished()) == 0 {
+				fmt.Fprintln(x.stdout, "This device has no service.")
+			}
 			return 0
 		}
+		fmt.Fprintln(x.stdout, "Active on this device:")
 		w := tabwriter.NewWriter(x.stdout, 0, 4, 2, ' ', 0)
 		fmt.Fprintln(w, "SERVICE\tNAME\tADDRESS\tSTATE\tPORTS\tEND")
 		for _, sv := range resp.Msg.GetServices() {
@@ -242,7 +253,10 @@ func servicesPublishMain(fs *flag.FlagSet, x cmdIO) func() int {
 	name := fs.String("name", "", "the `name` of the service (a DNS label)")
 	portList := fs.String("port", "", "the TCP `ports`, separated by commas; <port>=<backend> sets the local backend "+
 		"(127.0.0.0/8 or ::1 with a port; the default is the same port on 127.0.0.1)")
-	to := fs.String("to", "", "the `groups` of the audience, separated by commas (groups of the offer)")
+	to := fs.String("to", "", "the `audience`, separated by commas: groups of the offer, and own (the other devices of "+
+		"the same user)")
+	life := fs.String("for", "", "the `time` until the end, for example 8h or 7d (default: the lifetime of the offer, "+
+		"or the end of the pre-approval)")
 	zone := fs.String("zone", "", "the `names` directly in the zone, separated by commas (inside the patterns of the "+
 		"offer at once, else after an approval)")
 	return func() int {
@@ -251,7 +265,7 @@ func servicesPublishMain(fs *flag.FlagSet, x cmdIO) func() int {
 				fmt.Fprintln(x.stderr, "magrathea services publish:", err)
 			}
 			fmt.Fprintln(x.stderr, "usage: magrathea services publish [-socket <agent socket>] -name <service> "+
-				"-port <port>[=<backend>],... -to <group>,... [-zone <name>,...]")
+				"-port <port>[=<backend>],... -to <group>|own,... [-for <time>] [-zone <name>,...]")
 			return 2
 		}
 		if fs.NArg() != 0 || *name == "" {
@@ -261,9 +275,13 @@ func servicesPublishMain(fs *flag.FlagSet, x cmdIO) func() int {
 		if err != nil {
 			return usage(err)
 		}
-		groups := splitList(*to)
-		if len(groups) == 0 {
+		groups, own := parseAudience(*to)
+		if len(groups) == 0 && !own {
 			return usage(errors.New("-to is necessary"))
+		}
+		lifetime, err := parseLifetime(*life)
+		if err != nil {
+			return usage(err)
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute) // a password dialog of polkit
 		defer cancel()
@@ -272,7 +290,8 @@ func servicesPublishMain(fs *flag.FlagSet, x cmdIO) func() int {
 			return 1
 		}
 		resp, err := s.Local().PublishService(ctx, connect.NewRequest(&localv1.PublishServiceRequest{Name: *name,
-			Ports: ports, Groups: groups, ZoneNames: splitList(*zone), Backends: backends}))
+			Ports: ports, Groups: groups, ZoneNames: splitList(*zone), Backends: backends, Own: own,
+			LifetimeMs: lifetime.Milliseconds()}))
 		if err != nil {
 			fmt.Fprintln(x.stderr, "magrathea services publish:", err)
 			return 1
@@ -281,8 +300,8 @@ func servicesPublishMain(fs *flag.FlagSet, x cmdIO) func() int {
 			fmt.Fprintf(x.stdout, "The service %s (%s) waits for an approver of the network. Its name and its "+
 				"address are reserved.\n", *name, resp.Msg.GetServiceId())
 		} else {
-			fmt.Fprintf(x.stdout, "The service %s (%s) is %s. magrathea services list shows its state on this device.\n",
-				*name, resp.Msg.GetServiceId(), resp.Msg.GetState())
+			fmt.Fprintf(x.stdout, "The service %s (%s) is %s%s. magrathea services list shows its state on this "+
+				"device.\n", *name, resp.Msg.GetServiceId(), resp.Msg.GetState(), untilText(resp.Msg.GetEndMs()))
 		}
 		fmt.Fprint(x.stderr, backendWarning)
 		return 0
@@ -310,4 +329,256 @@ func servicesRemoveMain(fs *flag.FlagSet, x cmdIO) func() int {
 		fmt.Fprintf(x.stdout, "The service %s is removed.\n", fs.Arg(0))
 		return 0
 	}
+}
+
+// untilText is " until <end>" (empty without an end).
+func untilText(endMs int64) string {
+	if endMs <= 0 {
+		return ""
+	}
+	return " until " + time.UnixMilli(endMs).Format(time.RFC3339)
+}
+
+// parseAudience reads -to: groups of the offer, and the keyword own (the other devices of the same user).
+func parseAudience(v string) (groups []string, own bool) {
+	for _, g := range splitList(v) {
+		if g == "own" {
+			own = true
+		} else {
+			groups = append(groups, g)
+		}
+	}
+	return groups, own
+}
+
+// parseLifetime reads a time like 30m, 8h or 7d (d: 24 h); empty is 0.
+func parseLifetime(v string) (time.Duration, error) {
+	if v == "" {
+		return 0, nil
+	}
+	if n, ok := strings.CutSuffix(v, "d"); ok {
+		d, err := strconv.ParseUint(n, 10, 16)
+		if err != nil || d == 0 {
+			return 0, fmt.Errorf("the time %q (for example 30m, 8h or 7d)", v)
+		}
+		return time.Duration(d) * 24 * time.Hour, nil
+	}
+	d, err := time.ParseDuration(v)
+	if err != nil || d <= 0 {
+		return 0, fmt.Errorf("the time %q (for example 30m, 8h or 7d)", v)
+	}
+	return d, nil
+}
+
+// parseUntil reads -until: a time from now (8h, 7d), a date (2006-01-02, the start of the day in the local time zone)
+// or a time in RFC 3339.
+func parseUntil(v string, now time.Time) (time.Time, error) {
+	if t, err := time.Parse(time.RFC3339, v); err == nil {
+		return t, nil
+	}
+	if t, err := time.ParseInLocation(time.DateOnly, v, time.Local); err == nil {
+		return t, nil
+	}
+	d, err := parseLifetime(v)
+	if err != nil || d == 0 {
+		return time.Time{}, fmt.Errorf("-until %q: a time (8h, 7d), a date (2026-12-31) or a time in RFC 3339", v)
+	}
+	return now.Add(d), nil
+}
+
+// parsePortRanges reads -ports of allow: "3000-3999,8080".
+func parsePortRanges(v string) ([]*localv1.PortRange, error) {
+	var out []*localv1.PortRange
+	for _, item := range splitList(v) {
+		from, to, isRange := strings.Cut(item, "-")
+		if !isRange {
+			to = from
+		}
+		f, err1 := strconv.ParseUint(from, 10, 16)
+		t, err2 := strconv.ParseUint(to, 10, 16)
+		if err1 != nil || err2 != nil || f == 0 || f > t {
+			return nil, fmt.Errorf("the port range %q", item)
+		}
+		out = append(out, &localv1.PortRange{From: uint32(f), To: uint32(t)})
+	}
+	if len(out) == 0 {
+		return nil, errors.New("-ports is necessary")
+	}
+	return out, nil
+}
+
+// audienceText is the audience of a service or of the pre-approval: own first, then the groups.
+func audienceText(own bool, groups []string) string {
+	if own {
+		groups = append([]string{"own"}, groups...)
+	}
+	return strings.Join(groups, ",")
+}
+
+// printPublished shows the services that this device published (also stopped and pending ones) and the pre-approval.
+func printPublished(x cmdIO, m *localv1.ListServicesResponse) {
+	if len(m.GetPublished()) > 0 {
+		fmt.Fprintln(x.stdout, "Published by this device:")
+		w := tabwriter.NewWriter(x.stdout, 0, 4, 2, ' ', 0)
+		fmt.Fprintln(w, "SERVICE\tSTATE\tPORTS\tAUDIENCE\tEND")
+		for _, p := range m.GetPublished() {
+			var ports []string
+			for _, n := range p.GetPorts() {
+				ports = append(ports, strconv.FormatUint(uint64(n), 10))
+			}
+			end := "-"
+			if p.GetEndMs() > 0 {
+				end = time.UnixMilli(p.GetEndMs()).Format(time.RFC3339)
+			}
+			fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", p.GetName(), p.GetState(), strings.Join(ports, ","),
+				audienceText(p.GetOwn(), p.GetGroups()), end)
+		}
+		_ = w.Flush()
+	}
+	if al := m.GetAllow(); al != nil {
+		var ranges []string
+		for _, r := range al.GetPorts() {
+			if r.GetFrom() == r.GetTo() {
+				ranges = append(ranges, strconv.FormatUint(uint64(r.GetFrom()), 10))
+			} else {
+				ranges = append(ranges, fmt.Sprintf("%d-%d", r.GetFrom(), r.GetTo()))
+			}
+		}
+		fmt.Fprintf(x.stdout, "Pre-approval: ports %s, audience %s, until %s\n", strings.Join(ranges, ","),
+			audienceText(al.GetOwn(), al.GetGroups()), time.UnixMilli(al.GetUntilMs()).Format(time.RFC3339))
+	}
+}
+
+func servicesStopMain(fs *flag.FlagSet, x cmdIO) func() int {
+	socket := fs.String("socket", "", socketHelpUp)
+	return func() int {
+		if fs.NArg() != 1 {
+			fmt.Fprintln(x.stderr, "usage: magrathea services stop [-socket <agent socket>] <service>")
+			return 2
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
+		defer cancel()
+		s, ok := servicesSocket(ctx, *socket, x, "stop")
+		if !ok {
+			return 1
+		}
+		if _, err := s.Local().StopService(ctx, connect.NewRequest(&localv1.StopServiceRequest{
+			Name: fs.Arg(0)})); err != nil {
+			fmt.Fprintln(x.stderr, "magrathea services stop:", err)
+			return 1
+		}
+		fmt.Fprintf(x.stdout, "The service %s is stopped. magrathea services start %s starts it again.\n", fs.Arg(0),
+			fs.Arg(0))
+		return 0
+	}
+}
+
+func servicesStartMain(fs *flag.FlagSet, x cmdIO) func() int {
+	socket := fs.String("socket", "", socketHelpUp)
+	life := fs.String("for", "", "the `time` until the end, for example 8h or 7d (default: the time of the last publish)")
+	return func() int {
+		usage := func(err error) int {
+			if err != nil {
+				fmt.Fprintln(x.stderr, "magrathea services start:", err)
+			}
+			fmt.Fprintln(x.stderr, "usage: magrathea services start [-socket <agent socket>] [-for <time>] <service>")
+			return 2
+		}
+		if fs.NArg() != 1 {
+			return usage(nil)
+		}
+		lifetime, err := parseLifetime(*life)
+		if err != nil {
+			return usage(err)
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute) // a password dialog of polkit
+		defer cancel()
+		s, ok := servicesSocket(ctx, *socket, x, "start")
+		if !ok {
+			return 1
+		}
+		resp, err := s.Local().StartService(ctx, connect.NewRequest(&localv1.StartServiceRequest{Name: fs.Arg(0),
+			LifetimeMs: lifetime.Milliseconds()}))
+		if err != nil {
+			fmt.Fprintln(x.stderr, "magrathea services start:", err)
+			return 1
+		}
+		if resp.Msg.GetState() == "pending" {
+			fmt.Fprintf(x.stdout, "The service %s waits for an approver of the network.\n", fs.Arg(0))
+		} else {
+			fmt.Fprintf(x.stdout, "The service %s is %s%s.\n", fs.Arg(0), resp.Msg.GetState(),
+				untilText(resp.Msg.GetEndMs()))
+		}
+		return 0
+	}
+}
+
+func servicesAllowMain(fs *flag.FlagSet, x cmdIO) func() int {
+	socket := fs.String("socket", "", socketHelpUp)
+	portList := fs.String("ports", "", "the TCP `ports` and port ranges, separated by commas (for example 3000-3999,8080)")
+	to := fs.String("to", "", "the `audience`, separated by commas: groups of the offer, and own")
+	until := fs.String("until", "", "the `end` of the pre-approval: a time from now (8h, 7d), a date or a time in "+
+		"RFC 3339; at most 30 days")
+	clearIt := fs.Bool("clear", false, "remove the pre-approval")
+	return func() int {
+		usage := func(err error) int {
+			if err != nil {
+				fmt.Fprintln(x.stderr, "magrathea services allow:", err)
+			}
+			fmt.Fprintln(x.stderr, "usage: magrathea services allow [-socket <agent socket>] -ports <from>-<to>,... "+
+				"-to <group>|own,... -until <time> | allow -clear")
+			return 2
+		}
+		if fs.NArg() != 0 {
+			return usage(nil)
+		}
+		req, err := allowRequest(*clearIt, *portList, *to, *until, time.Now())
+		if err != nil {
+			return usage(err)
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute) // a password dialog of polkit
+		defer cancel()
+		s, ok := servicesSocket(ctx, *socket, x, "allow")
+		if !ok {
+			return 1
+		}
+		if _, err := s.Local().SetServiceAllow(ctx, connect.NewRequest(req)); err != nil {
+			fmt.Fprintln(x.stderr, "magrathea services allow:", err)
+			return 1
+		}
+		if req.GetClear() {
+			fmt.Fprintln(x.stdout, "The pre-approval is removed: publish and start ask for the password again.")
+		} else {
+			fmt.Fprintf(x.stdout, "Until %s, publish and start inside the pre-approval do not ask for the password.\n",
+				time.UnixMilli(req.GetAllow().GetUntilMs()).Format(time.RFC3339))
+		}
+		return 0
+	}
+}
+
+// allowRequest makes the request of services allow from its flags.
+func allowRequest(clearIt bool, portList, to, until string, now time.Time) (*localv1.SetServiceAllowRequest, error) {
+	if clearIt {
+		if portList != "" || to != "" || until != "" {
+			return nil, errors.New("-clear has no other flags")
+		}
+		return &localv1.SetServiceAllowRequest{Clear: true}, nil
+	}
+	ranges, err := parsePortRanges(portList)
+	if err != nil {
+		return nil, err
+	}
+	groups, own := parseAudience(to)
+	if len(groups) == 0 && !own {
+		return nil, errors.New("-to is necessary")
+	}
+	if until == "" {
+		return nil, errors.New("-until is necessary")
+	}
+	end, err := parseUntil(until, now)
+	if err != nil {
+		return nil, err
+	}
+	return &localv1.SetServiceAllowRequest{Allow: &localv1.ServiceAllow{Ports: ranges, Own: own, Groups: groups,
+		UntilMs: end.UnixMilli()}}, nil
 }

@@ -98,7 +98,49 @@ sudo magrathea services remove wiki
 - A service of a device follows its offer: when the profile has no offer any more, the service is not in the overlay.
   A group that the offer does not have any more is not a group of the service any more.
 - `services publish` and `services remove` need the same polkit actions as `services backend` (refer to
-  [The local backends](#the-local-backends)).
+  [The local backends](#the-local-backends)), except inside [the pre-approval](#the-pre-approval).
+
+### Stop, start and the end
+
+```sh
+sudo magrathea services publish -name wiki -port 443 -to share-web -for 8h   # the end: 8 hours from now
+sudo magrathea services stop wiki
+sudo magrathea services start wiki            # the same ports and audience again, with a new end
+sudo magrathea services start -for 2d wiki
+```
+
+- `-for` is the time until the end (`30m`, `8h`, `7d`). It can not be longer than the lifetime of the offer. Without
+  `-for`, the service gets the lifetime of the offer (or the end of the pre-approval).
+- A stopped service is not in the overlay, but its name and its address stay reserved. The server nodes stop an
+  active service at its end, and they remove a service that is stopped for 30 days.
+- The agent keeps the last request of each service that it published. `services start` sends it again. A start that
+  adds a group or a name outside the offer waits for an approver again.
+- `services stop` needs only the right to use the agent: it makes the device safer.
+- The agent stops the active services of the device when the user disconnects the device and before "Forget
+  network". A restart or a crash of the agent does not stop them: the end of the service and its certificate limit
+  them.
+- `services list` also shows the services that the device published, with their state (`active`, `pending` or
+  `stopped`), their audience and their end.
+
+### The pre-approval
+
+The pre-approval lets programs of the device publish and start services without the password, inside limits that
+the user sets with the password:
+
+```sh
+sudo magrathea services allow -ports 3000-3999,8080 -to share-web -until 7d
+sudo magrathea services allow -clear
+```
+
+- `-ports` is a list of ports and port ranges (at most 16). It can not include all ports.
+- `-to` is the audience: groups of the offer.
+- `-until` is the end of the pre-approval: a time from now (`8h`, `7d`), a date (`2026-12-31`) or a time in RFC 3339.
+  It is at most 30 days from now.
+- Inside the pre-approval, `services publish` and `services start` need only the right to use the agent: each port in
+  a range, each group in the audience, and an end before the end of the pre-approval. Without `-for`, the service ends
+  with the pre-approval.
+- `services allow` needs the same polkit actions as `services backend`. The pre-approval is a file of the agent. It
+  protects the user against the programs of the device; the offer stays the limit of the network.
 
 ## The local backends
 

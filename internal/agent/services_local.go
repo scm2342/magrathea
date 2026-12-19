@@ -23,6 +23,18 @@ func (l *localService) ListServices(context.Context,
 	*connect.Request[localv1.ListServicesRequest]) (*connect.Response[localv1.ListServicesResponse], error) {
 	a := l.a
 	out := &localv1.ListServicesResponse{}
+	al, err := a.serviceAllow()
+	if err != nil {
+		return nil, err
+	}
+	out.Allow = al
+	pub, err := a.publishedServices()
+	if err != nil {
+		return nil, err
+	}
+	for _, name := range slices.Sorted(maps.Keys(pub)) {
+		out.Published = append(out.Published, pub[name])
+	}
 	b := a.currentBundle()
 	if b == nil || len(b.GetServices()) == 0 {
 		return connect.NewResponse(out), nil
@@ -122,13 +134,10 @@ func (a *Agent) updateBackends(name string, f func(map[uint32]string) map[uint32
 // PublishService publishes or changes a service of this device (plan 61 §4.3, §8): the agent signs the request with
 // the device key (purpose service-request; only this code signs it) and sends it to a server node, which checks it
 // against the offer of the profile. After the request was applied, the given backends go into the file of the
-// backends; a port that stays keeps its backend, the backends of the other ports go. The consent as SetServiceBackend.
+// backends; a port that stays keeps its backend, the backends of the other ports go. The consent: publishService.
 func (l *localService) PublishService(ctx context.Context,
 	req *connect.Request[localv1.PublishServiceRequest]) (*connect.Response[localv1.PublishServiceResponse], error) {
 	a := l.a
-	if err := a.otherRight(ctx, actionServiceOther, req.Header().Get(InteractiveHeader) == "1"); err != nil {
-		return nil, connect.NewError(connect.CodePermissionDenied, err)
-	}
 	m := req.Msg
 	ports := slices.Sorted(slices.Values(m.GetPorts()))
 	ports = slices.Compact(ports)
@@ -143,8 +152,9 @@ func (l *localService) PublishService(ctx context.Context,
 	}
 	groups := slices.Compact(slices.Sorted(slices.Values(m.GetGroups())))
 	zone := slices.Compact(slices.Sorted(slices.Values(m.GetZoneNames())))
-	resp, err := a.sendServiceRequest(ctx, &signv1.DeviceServiceRequest{Name: m.GetName(), Ports: ports,
-		Groups: groups, ZoneNames: zone})
+	resp, err := a.publishService(ctx, req.Header().Get(InteractiveHeader) == "1", &signv1.DeviceServiceRequest{
+		Name: m.GetName(), Ports: ports, Groups: groups, ZoneNames: zone, Own: m.GetOwn(),
+		LifetimeMs: m.GetLifetimeMs()})
 	if err != nil {
 		return nil, err
 	}
@@ -155,11 +165,7 @@ func (l *localService) PublishService(ctx context.Context,
 	}); err != nil {
 		return nil, err
 	}
-	p, _ := peer(ctx)
-	a.log.Info("a service published through the agent socket", "caller", p, "service", m.GetName(), "ports", ports,
-		"groups", groups, "zone_names", zone, "state", resp.GetState())
-	return connect.NewResponse(&localv1.PublishServiceResponse{ServiceId: resp.GetServiceId(),
-		State: resp.GetState()}), nil
+	return connect.NewResponse(resp), nil
 }
 
 // RemoveService removes a service of this device (plan 61 §4.3, §8) with a signed request, and its local backends.
@@ -174,6 +180,9 @@ func (l *localService) RemoveService(ctx context.Context,
 		return nil, err
 	}
 	if err := a.updateBackends(name, func(map[uint32]string) map[uint32]string { return nil }); err != nil {
+		return nil, err
+	}
+	if err := a.updatePublished(name, func(*localv1.PublishedService) *localv1.PublishedService { return nil }); err != nil {
 		return nil, err
 	}
 	p, _ := peer(ctx)
