@@ -348,3 +348,49 @@ func TestK8sNamesGate(t *testing.T) {
 	data, _ := n.docProposal(n.owner, ops(&raftv1.SetPolicy{Text: policy}), doc, true, 3, nil)
 	wantReject(t, n.apply(data), "release 0.51")
 }
+
+// TestK8sNamesApprovalWithdrawn: the unpublish of an admin withdraws the approvals of the publication; an approval of a
+// namespace that left the scope goes (S-455).
+func TestK8sNamesApprovalWithdrawn(t *testing.T) {
+	n := newK8sNet(t)
+	k := n.namesCluster()
+	mustApply(t, n.putCluster(k))
+	op := n.newOperator(k.Id)
+	gw := n.service(k.Id, "web", "gw")
+	gw.Names = []*raftv1.K8SExtraName{extra("gitlab", "web")}
+	mustApply(t, n.apply(n.request(op, gw)))
+	mustApply(t, n.applyV2(ops(gw)))
+	if got := n.results(); got != "gitlab applied" {
+		t.Fatalf("after the approval: %q", got)
+	}
+	// The admin removes the publication: the approval goes with it.
+	mustApply(t, n.applyV2(ops(&raftv1.UnpublishService{PublicationId: gw.Id})))
+	if got := n.count(`SELECT count(*) FROM k8s_name_approvals`); got != 0 {
+		t.Errorf("%d approvals after the unpublish of an admin", got)
+	}
+	evil := n.service(k.Id, "web", "evil")
+	evil.Names = []*raftv1.K8SExtraName{extra("gitlab", "web")}
+	mustApply(t, n.apply(n.request(op, evil)))
+	if got := n.results(); got != "gitlab waiting NamePending" {
+		t.Errorf("another Service after the unpublish: %q (want waiting)", got)
+	}
+	// The namespace web leaves the scope: the publication goes, and its approval too.
+	mustApply(t, n.applyV2(ops(evil)))
+	if got := n.results(); got != "gitlab applied" {
+		t.Fatalf("after the second approval: %q", got)
+	}
+	tools := k.Namespaces[0]
+	k.Namespaces = k.Namespaces[:1]
+	mustApply(t, n.putCluster(k))
+	if got := n.count(`SELECT count(*) FROM k8s_name_approvals`); got != 0 {
+		t.Errorf("%d approvals after the namespace left the scope", got)
+	}
+	k.Namespaces = []*raftv1.K8SNamespace{tools, {Namespace: "web", ShortNames: []string{"*.apps"}}}
+	mustApply(t, n.putCluster(k))
+	evil = n.service(k.Id, "web", "evil")
+	evil.Names = []*raftv1.K8SExtraName{extra("gitlab", "web")}
+	mustApply(t, n.apply(n.request(op, evil)))
+	if got := n.results(); got != "gitlab waiting NamePending" {
+		t.Errorf("after the namespace came back: %q (want waiting)", got)
+	}
+}

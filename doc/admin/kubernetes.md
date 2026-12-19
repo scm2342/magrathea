@@ -252,6 +252,9 @@ The scope of an extra name elsewhere in the zone:
   get this label later.
 - An approval is for the name and the namespace of the source. `magrathea admin k8s service show` shows the waiting
   names with their sources, and the hash of the request.
+- An approval goes when no Service of the cluster asks for the name from this namespace, or when the namespace is
+  no longer in the scope. `magrathea admin k8s service remove` also removes the approvals of the names of the
+  Service: when the operator publishes the Service again, its names wait for a new approval.
 - The removal of a name needs no approval.
 - `magrathea admin k8s service show prod tools/wiki` shows each extra name with its source and its result:
   `applied`, `waiting` or `refused`, with the reason. The operator writes the conditions of the names that are not

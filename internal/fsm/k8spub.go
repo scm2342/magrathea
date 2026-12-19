@@ -445,7 +445,12 @@ func syncProxyGroups(ctx context.Context, tx *sql.Tx, pub string) error {
 
 // unpublish revokes the devices of a publication and removes it with its names (plan 56 §6). The addresses of the
 // devices become free after their last certificate (plan 15); a reserved address without a device is free at once.
+// The approvals of names that no other publication asks for go (S-455).
 func (c *changeSet) unpublish(ctx context.Context, pub string) error {
+	var cluster string
+	if err := c.tx.QueryRowContext(ctx, `SELECT cluster_id FROM k8s_publications WHERE id = ?`, pub).Scan(&cluster); err != nil {
+		return err
+	}
 	devices, err := column(ctx, c.tx, `SELECT device_id FROM k8s_proxies WHERE publication_id = ? AND device_id IS NOT NULL
 		ORDER BY device_id`, pub)
 	if err != nil {
@@ -460,7 +465,10 @@ func (c *changeSet) unpublish(ctx context.Context, pub string) error {
 		namespace, service FROM k8s_publications WHERE id = ?)`, pub); err != nil {
 		return err
 	}
-	return c.exec(ctx, `DELETE FROM k8s_publications WHERE id = ?`, pub)
+	if err := c.exec(ctx, `DELETE FROM k8s_publications WHERE id = ?`, pub); err != nil {
+		return err
+	}
+	return c.cleanApprovals(ctx, cluster)
 }
 
 // operatorPublish applies a PublishService of the operator (plan 56 §6, §7.3). A request that is equal to the
@@ -661,6 +669,11 @@ func (c *changeSet) unpublishService(ctx context.Context, o *raftv1.UnpublishSer
 			return reject("UnpublishService: the publication is of another cluster")
 		}
 	} else if err := c.require(rolesAdmin, "UnpublishService"); err != nil {
+		return err
+	} else if err := c.exec(ctx, `DELETE FROM k8s_name_approvals WHERE cluster_id = ? AND (name, source_namespace) IN
+		(SELECT name, source_namespace FROM k8s_name_results WHERE publication_id = ?)`, cluster,
+		o.GetPublicationId()); err != nil {
+		// S-455: the unpublish of a person withdraws the approvals of the names of the publication.
 		return err
 	}
 	return c.unpublish(ctx, o.GetPublicationId())

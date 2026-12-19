@@ -478,10 +478,17 @@ func (c *changeSet) storeExtraNames(ctx context.Context, k *k8sScope, o *raftv1.
 			return err
 		}
 	}
-	// An approval goes when no publication of the cluster asks for the name from its source namespace.
+	return c.cleanApprovals(ctx, k.id)
+}
+
+// cleanApprovals removes each approval of a cluster that no publication of the cluster asks for (plan 59 §3.7): no
+// result row has the name from its source namespace, or each such row is refused because the name is outside the
+// scope (S-455). Each change that removes result rows or refuses a name calls it.
+func (c *changeSet) cleanApprovals(ctx context.Context, cluster string) error {
 	return c.exec(ctx, `DELETE FROM k8s_name_approvals WHERE cluster_id = ?1 AND NOT EXISTS (SELECT 1 FROM
 		k8s_name_results r JOIN k8s_publications p ON p.id = r.publication_id WHERE p.cluster_id = ?1 AND
-		r.name = k8s_name_approvals.name AND r.source_namespace = k8s_name_approvals.source_namespace)`, k.id)
+		r.name = k8s_name_approvals.name AND r.source_namespace = k8s_name_approvals.source_namespace AND
+		NOT (r.result = 'refused' AND r.reason = ?2))`, cluster, condNameNotPermitted)
 }
 
 // approvePendingNames is operation 99 for the names of one source namespace that wait (plan 59 §3.7): it records an
@@ -571,5 +578,5 @@ func (c *changeSet) shrinkExtraNames(ctx context.Context, k *k8sScope, pub strin
 			return err
 		}
 	}
-	return nil
+	return c.cleanApprovals(ctx, k.id)
 }
