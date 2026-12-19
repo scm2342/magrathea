@@ -3012,3 +3012,33 @@ no row for plan 60 and for use 3 of plan 61 (E-04); `FuzzApply` does not reach t
   its default, so a change of only the groups sets the lifetime to "no end"; the default `max` of an offer of a
   profile is 3, question 518 says 5. Fix: a change keeps the current values; the default for a profile is 5. Tests:
   cmd, mcp.
+
+The review of plan 59 in the state machine and the server (area A2, a sixth reviewer after the note of area A):
+no way for A11 out of its scope below the cluster label without an action of an admin; 5 medium, 2 low, 4 info
+without an ID (the size of the results and the requests and `max_names`, A2-08; `source_object` is free text in the
+review of an approval, A2-09; an approved zone name of plan 56 waits again with the new annotation, A2-10; a one-label
+name can take a free label, A2-11). Question 521 applies (0.51).
+
+- [ ] S-455 (medium, P-AUTHZ, A11): `k8s_name_approvals` is cleaned only in `storeExtraNames`: after an admin
+  `UnpublishService`, the next request gets the name `applied` again, also for another Service; no operation
+  withdraws an approval. Fix: one cleanup of the approvals that no result asks for, after each removal of result
+  rows; the unpublish of an admin removes the approvals of the publication. Tests: fsm.
+- [ ] S-456 (medium, P-I, A11): `labelOwned`, `k8sNameTaken`, `k8sZoneNameFree` and `checkK8sLabel` do not read
+  `wireguard_peers`: a name of a Service at or below the name of a peer of a profile is applied (with a pattern or an
+  approval). Fix: the peers that are not ended in each of these checks. Tests: fsm.
+- [ ] S-457 (medium, P-A, A11): an extra name may have 253 characters relative to the zone; after an approval the full
+  record is longer than 253, `zone.Parse` refuses the whole `dns.json`, and each host that reaches the Service loses the
+  overlay DNS. Fix: the state machine refuses a name whose full name is longer than 253 (`NameTooLong`); the agent
+  leaves out one record that `zone.CheckRecord` refuses, not the whole view. Tests: fsm, agent or zone.
+- [ ] S-458 (medium, P-ACC, A11): the audit event `k8s.published` becomes `{"truncated":true}` over 4096 bytes (about
+  65 names): no Service and no names. Fix: the namespace, the Service and the source namespace always; the count, a
+  hash of the sorted names and the names that fit. Tests: server.
+- [ ] S-459 (medium, P-A, the author of a route or an annotation): an extra name that is the template name of the same
+  publication hits the UNIQUE constraint and refuses the whole request (R-14 says the other names stay). Fix: such a
+  name gets `applied` without a second row (or `refused`), not an error of the request. Tests: fsm.
+- [ ] S-460 (low, P-C): `NameNotPermitted` against `NamePending` for a name directly in the zone tells whether a login,
+  a device or a node has it (a regression of S-351, also through the Events of a route). Fix: one neutral result
+  for a name outside the cluster label without a pattern or an approval. Tests: fsm (`TestK8sNamesScope`).
+- [ ] S-461 (low, P-I, A11 with an approval): an approved wildcard `*.x.corp` is applied below the one-label name
+  `corp` of another publication or a device service. Fix: `wildcardScope` checks the first label as for a name with
+  more labels. Tests: fsm.
