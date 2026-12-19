@@ -186,7 +186,7 @@ spec:
 - Only a Service with a selector is published. A Service without a selector gets `Ready` `False` with the reason
   `SelectorRequired`, because its EndpointSlices can name each address, also outside its namespace.
 - The proxy connects to the ClusterIP and the port of the Service. The backend sees the address of the proxy pod as
-  the source.
+  the source (the address of the client: refer to [The PROXY protocol](#the-address-of-the-client-the-proxy-protocol)).
 - When the proxy is ready, the status of the Service has the overlay address (`status.loadBalancer.ingress`) and the
   condition `Ready`.
 
@@ -205,7 +205,8 @@ spec:
 | `NameOutsideZone` | a name of `magrathea.io/hostnames` or of a route is not in the zone: it is not published |
 | `LimitReached` | a name is over the limit of the names (refer to [Names](#names)) |
 | `NodePorts` | the Service has node ports (refer to [Node ports](#node-ports)) |
-| `ProtocolNotSupported` | a port that is not TCP |
+| `ProtocolNotSupported` | a port that is not TCP, or a value of `magrathea.io/proxy-protocol` that is not `v2` |
+| `ProxyProtocolNodePorts` | the Service has `magrathea.io/proxy-protocol` and node ports: a pod or a node can send a false header there |
 
 ## Names
 
@@ -377,6 +378,55 @@ route wait in their own request. `magrathea admin k8s service show prod envoy-ga
 waiting request with its source namespace and its hash. `approve -request <hash>` approves the request of that
 namespace.
 
+## The address of the client: the PROXY protocol
+
+The backend sees the address of the proxy pod as the source. With the annotation `magrathea.io/proxy-protocol: v2`,
+the proxy sends a header of the PROXY protocol version 2 at the start of each connection to the backend, on all TCP
+ports of the Service. The header has the overlay address and the port of the client, and the overlay address and
+the port of the Service. Version 1 (text) is not supported. The setting is only in the cluster: it gives no access
+in Magrathea.
+
+**The address is for logs. It is not a control.** These senders can give a false address:
+
+- a pod of the cluster, or a person on a node of the cluster: through a node port, `kubectl port-forward`, or the
+  traffic of the node itself, which many NetworkPolicies permit;
+- a client of the overlay, when the backend accepts the header but the proxy does not send it (the annotation is
+  missing or removed): the client then writes its own header.
+
+An overlay address can also go to another device later, after the old certificates expired.
+
+The order of the changes:
+
+1. To turn it on: first the annotation, then the listener of the backend that requires the header.
+2. To turn it off: first the listener, then the annotation.
+
+A rule of the backend by the address is a control only when the proxy is the only sender to its listener: an own
+port for the proxy, no node ports (`spec.allocateLoadBalancerNodePorts: false`), and a policy that also applies to
+the traffic of the nodes. A NetworkPolicy for the backend (the pods of the proxies have the label
+`app.kubernetes.io/name: magrathea-proxy` in the proxy namespace):
+
+```yaml
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: only-magrathea
+  namespace: team-a
+spec:
+  podSelector:
+    matchLabels: { app: gateway }
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels: { kubernetes.io/metadata.name: magrathea-system }
+          podSelector:
+            matchLabels: { app.kubernetes.io/name: magrathea-proxy }
+      ports:
+        - { port: 8443, protocol: TCP }
+```
+
+A NetworkPolicy does not stop the traffic of a node itself with many network plugins: check your plugin.
+
 ## Groups and the policy
 
 - Each device of a cluster has the groups of its profile and the groups of the annotation `magrathea.io/groups`. The
@@ -506,5 +556,5 @@ The web GUI has the same functions on the page Kubernetes, and the TUI in its co
 
 - One replica for each Service.
 - Only TCP.
-- The backend does not see the device or the user of a client.
+- The backend does not see the device or the user of a client. The PROXY protocol gives only the overlay address.
 - The cluster DNS (`*.svc.cluster.local`) is not in the overlay; only the published Services are.

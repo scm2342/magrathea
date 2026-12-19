@@ -342,6 +342,11 @@ compromised cluster (A11) can send a false namespace, but only a namespace of th
 - The operator sets the condition `ProxyProtocolNodePorts` (a warning) on a Service with the annotation and node
   ports.
 - The identity of the client in the header is IDEA-0053.
+- The state of step (d) (technical defaults, decided by the agent): `overlayproxy.Port` has `ProxyProtocol`; the
+  forwarder writes the header after the connection to the backend, before the data of the client (the command LOCAL
+  when the two addresses are not of one family). The proxy configuration has `proxy_protocol: v2`. The value of the
+  annotation is not case sensitive; another value gives no header and the warning `ProtocolNotSupported`. The
+  services of a device (plan 61) use the same field of the forwarder.
 
 ## 6. HTTPS
 

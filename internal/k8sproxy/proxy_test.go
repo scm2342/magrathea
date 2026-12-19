@@ -47,6 +47,8 @@ func TestParseConfig(t *testing.T) {
 		// S-352 (SR-2026-12-15): only https endpoints.
 		"http": func(s string) string { return strings.Replace(s, "https://192.0.2.1:4433", "http://192.0.2.1:4433", 1) },
 		"host": func(s string) string { return strings.Replace(s, "https://192.0.2.1:4433", "https://", 1) },
+		// Plan 59 §5: only version 2 of the PROXY protocol.
+		"proxy protocol v1": func(s string) string { return s + "proxy_protocol: v1\n" },
 	} {
 		if edit == nil {
 			continue
@@ -54,6 +56,17 @@ func TestParseConfig(t *testing.T) {
 		if _, err := ParseConfig([]byte(edit(good))); err == nil {
 			t.Errorf("%s: accepted", name)
 		}
+	}
+	// The ports of the forwarder: the target of each TCP port; with proxy_protocol v2 the header on each port.
+	if got := fmt.Sprint(c.forwardPorts()); got != "[{443 gitlab.tools.svc:443 false} {22 gitlab.tools.svc:2222 false}]" {
+		t.Errorf("the ports: %s", got)
+	}
+	v2, err := ParseConfig([]byte(good + "proxy_protocol: v2\n"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := fmt.Sprint(v2.forwardPorts()); got != "[{443 gitlab.tools.svc:443 true} {22 gitlab.tools.svc:2222 true}]" {
+		t.Errorf("the ports with the PROXY protocol: %s", got)
 	}
 	c.Keys = "secret"
 	if _, err := New(c, nil, "test", slog.Default()); err == nil {

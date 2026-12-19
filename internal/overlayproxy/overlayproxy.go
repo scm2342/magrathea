@@ -7,6 +7,7 @@ package overlayproxy
 
 import (
 	"context"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -75,10 +76,13 @@ func NebulaYAML(nodeConfig, ca, cert, keyPEM []byte) (string, []netip.Addr, erro
 	return string(out), lighthouses, err
 }
 
-// Port is one port of a proxy: the TCP port in the overlay and the backend (host:port).
+// Port is one port of a proxy: the TCP port in the overlay and the backend (host:port). ProxyProtocol sends the
+// header of the PROXY protocol version 2 to the backend at the start of each connection (plan 59 §5): the overlay
+// address and port of the client and of the proxy. The address is for logs, not a control.
 type Port struct {
-	Port    uint16
-	Backend string
+	Port          uint16
+	Backend       string
+	ProxyProtocol bool
 }
 
 // Nebula is Nebula with the user-space stack and the listeners of the ports.
@@ -121,7 +125,7 @@ func Start(yamlText string, lighthouses []netip.Addr, ports []Port, fwd *Forward
 		n.wg.Add(1)
 		go func() {
 			defer n.wg.Done()
-			fwd.Serve(l, port.Backend)
+			fwd.Serve(l, port)
 		}()
 	}
 	return n, nil
@@ -193,7 +197,7 @@ type Forwarder struct {
 
 // Serve accepts the connections of a port and connects each one to the backend. Over the limit of open connections,
 // a connection ends at once.
-func (f *Forwarder) Serve(l net.Listener, backend string) {
+func (f *Forwarder) Serve(l net.Listener, port Port) {
 	most := f.MaxConns
 	if most <= 0 {
 		most = DefaultMaxConns
@@ -220,15 +224,16 @@ func (f *Forwarder) Serve(l net.Listener, backend string) {
 				f.conns--
 				f.mu.Unlock()
 			}()
-			f.forward(c, backend)
+			f.forward(c, port)
 		}()
 	}
 }
 
 // forward copies the data of a connection in both directions until both sides close, or until no data came in
 // either direction for the idle time.
-func (f *Forwarder) forward(c net.Conn, backend string) {
+func (f *Forwarder) forward(c net.Conn, port Port) {
 	defer c.Close()
+	backend := port.Backend
 	dial := f.Dial
 	if dial == nil {
 		dial = netDialer{}
@@ -241,6 +246,14 @@ func (f *Forwarder) forward(c net.Conn, backend string) {
 		return
 	}
 	defer b.Close()
+	if port.ProxyProtocol {
+		_ = b.SetWriteDeadline(time.Now().Add(10 * time.Second))
+		if _, err := b.Write(proxyHeader(c.RemoteAddr(), c.LocalAddr())); err != nil {
+			f.Log.Info("the PROXY header to the backend", "backend", backend, "error", err)
+			return
+		}
+		_ = b.SetWriteDeadline(time.Time{})
+	}
 	idle := f.Idle
 	if idle <= 0 {
 		idle = DefaultIdle
@@ -278,4 +291,35 @@ func (f *Forwarder) forward(c net.Conn, backend string) {
 	go half(c, b)
 	<-done // a half close keeps the other direction until its end or the idle time (the same deadline)
 	<-done
+}
+
+// proxySig is the signature of the PROXY protocol version 2.
+const proxySig = "\r\n\r\n\x00\r\nQUIT\n"
+
+// proxyHeader returns the header of the PROXY protocol version 2 for a TCP connection from src to dst (plan 59 §5).
+// For other addresses, or two families, it is the command LOCAL without addresses.
+func proxyHeader(src, dst net.Addr) []byte {
+	local := append([]byte(proxySig), 0x20, 0x00, 0x00, 0x00)
+	s, err1 := netip.ParseAddrPort(src.String())
+	d, err2 := netip.ParseAddrPort(dst.String())
+	if err1 != nil || err2 != nil {
+		return local
+	}
+	sa, da := s.Addr().Unmap(), d.Addr().Unmap()
+	var fam byte
+	switch {
+	case sa.Is4() && da.Is4():
+		fam = 0x11 // TCP over IPv4
+	case sa.Is6() && da.Is6():
+		fam = 0x21 // TCP over IPv6
+		sa, da = sa.WithZone(""), da.WithZone("")
+	default:
+		return local
+	}
+	addrs := append(sa.AsSlice(), da.AsSlice()...)
+	addrs = binary.BigEndian.AppendUint16(addrs, s.Port())
+	addrs = binary.BigEndian.AppendUint16(addrs, d.Port())
+	out := append([]byte(proxySig), 0x21, fam)
+	out = binary.BigEndian.AppendUint16(out, uint16(len(addrs)))
+	return append(out, addrs...)
 }

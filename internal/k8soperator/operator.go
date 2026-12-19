@@ -489,6 +489,7 @@ func (o *Operator) service(ctx context.Context, c *raftv1.PutK8SCluster, zone st
 			s.warnings["ProtocolNotSupported"] = "only TCP: the proxy does not forward the UDP ports"
 		}
 	}
+	proxyProtocolWarnings(svc, s.warnings)
 	if svc.nodePorts() {
 		s.warnings["NodePorts"] = "the Service has node ports: it is also reachable on each node of the cluster, " +
 			"without the policy of Magrathea; set spec.allocateLoadBalancerNodePorts: false"
@@ -867,7 +868,7 @@ func (o *Operator) writeStatus(ctx context.Context, svc *Service, s *status) err
 
 // warningTypes are the conditions of a Service besides Ready (plan 56 §9.5).
 var warningTypes = []string{"NamePending", "NameNotPermitted", "NameOutsideZone", "LimitReached", "NodePorts",
-	"ProtocolNotSupported"}
+	"ProtocolNotSupported", "ProxyProtocolNodePorts"}
 
 // healthHandler answers /healthz (the process runs) and /readyz (a reconcile without an error in the last 15 minutes).
 func (o *Operator) healthHandler() http.Handler {

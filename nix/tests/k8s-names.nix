@@ -2,8 +2,8 @@
 # API (no gateway controller: the test writes the status of the routes); the chart with gatewayAPI.enabled; a
 # controller namespace with the Service of a Gateway and the labels of Envoy Gateway. The names of the routes of two
 # namespaces with their scope; a route of a namespace without an entry gets an Event; a wildcard name of the
-# annotation resolves on a device with a rule and not on a device without it; gateway_api off removes the names of
-# the routes.
+# annotation resolves on a device with a rule and not on a device without it; a backend reads the PROXY header
+# (magrathea.io/proxy-protocol); gateway_api off removes the names of the routes.
 {
   magratheaModule,
   magrathea,
@@ -27,6 +27,7 @@ let
         name = "backend-root";
         paths = [
           pkgs.busybox
+          pkgs.socat # the backend that keeps the first bytes of each connection (the PROXY header)
           (pkgs.writeTextDir "www/index.html" "hello from the gateway\n")
         ];
       };
@@ -80,7 +81,10 @@ in
         services.magrathea.agent.enable = true;
         services.magrathea.agent.users = [ "alice" ];
         users.users.alice.isNormalUser = true;
-        environment.systemPackages = [ pkgs.oath-toolkit ];
+        environment.systemPackages = [
+          pkgs.oath-toolkit
+          pkgs.curl
+        ];
       };
     # A device of a profile without a rule to the cluster.
     db = {
@@ -282,6 +286,43 @@ in
             resolves(laptop, f"anything.wild.prod.{ZONE}", addr)
             unknown(db, f"anything.wild.prod.{ZONE}", timeout=30)
             unknown(db, f"wiki.apps.prod.{ZONE}", timeout=30)
+
+        with subtest("magrathea.io/proxy-protocol v2: the backend reads the PROXY header with the address of the laptop"):
+            kubectl("-n team-a create deployment pp --image=backend:test -- sh -c "
+                    + shlex.quote("mkdir -p /tmp && socat -u TCP-LISTEN:8080,reuseaddr,fork CREATE:/tmp/in"))
+            kubectl("-n team-a patch deployment pp --type=json -p "
+                    + shlex.quote('[{"op":"add","path":"/spec/template/spec/containers/0/imagePullPolicy","value":"Never"}]'))
+            apply({"apiVersion": "v1", "kind": "Service",
+                   "metadata": {"name": "pp", "namespace": "team-a",
+                                "annotations": {"magrathea.io/proxy-protocol": "v2"}},
+                   "spec": {"type": "LoadBalancer", "loadBalancerClass": "magrathea.io/lb",
+                            "allocateLoadBalancerNodePorts": False, "selector": {"app": "pp"},
+                            "ports": [{"port": 80, "targetPort": 8080}]}})
+            k3s.wait_until_succeeds(KUBE + "k3s kubectl -n team-a get svc pp -o "
+                                    "jsonpath='{.status.loadBalancer.ingress[0].ip}' | grep -q 10.87.", timeout=600)
+            pp = kubectl("-n team-a get svc pp -o jsonpath='{.status.loadBalancer.ingress[0].ip}'").strip()
+            m = re.search(r"inet (10\.87\.\S+)/", laptop.succeed("ip -4 -o addr show dev mg0"))
+            assert m is not None
+            laptop_ip = m.group(1)
+            want = ("0d 0a 0d 0a 00 0d 0a 51 55 49 54 0a 21 11 00 0c "
+                    + " ".join(f"{int(x):02x}" for x in laptop_ip.split(".")) + " "
+                    + " ".join(f"{int(x):02x}" for x in pp.split(".")))
+            got = ""
+            for _ in range(90):
+                laptop.execute(f"curl -s --max-time 2 -d hello http://{pp}/")
+                _, got = k3s.execute(KUBE + "k3s kubectl -n team-a exec deploy/pp -- od -An -tx1 -N 24 /tmp/in")
+                got = " ".join(got.split())
+                if got.startswith(want):
+                    break
+                laptop.sleep(2)
+            show("the first bytes at the backend", got)
+            if not got.startswith(want):
+                _, out = laptop.execute(f"curl -sv --max-time 5 -d hello http://{pp}/ 2>&1")
+                show("curl", out)
+                _, out = k3s.execute(KUBE + "k3s kubectl -n magrathea-system logs -l app.kubernetes.io/name=magrathea-proxy "
+                                     "--tail=40 --prefix; " + KUBE + "k3s kubectl -n team-a logs deploy/pp --tail=20")
+                show("proxy and backend logs", out)
+            assert got.startswith(want), (got, want)
 
         with subtest("gateway_api off: the names of the routes go, the wildcard of the annotation stays"):
             alice("admin -yes k8s cluster put -name prod -gateway-api off")

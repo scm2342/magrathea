@@ -6,12 +6,17 @@ package k8sproxy
 
 import (
 	"encoding/hex"
+	"net"
+	"strconv"
+
 	"errors"
 	"fmt"
 	"net/url"
 	"os"
 	"slices"
 	"strings"
+
+	"github.com/scm2342/magrathea/internal/overlayproxy"
 
 	"go.yaml.in/yaml/v3"
 )
@@ -30,6 +35,9 @@ type Config struct {
 	Keys        string `yaml:"keys"`   // memory (the default) or secret (plan 56 §9.3)
 	Secret      string `yaml:"secret"` // keys secret: the Secret of the proxy in the namespace of the pod
 	Health      string `yaml:"health"` // the address of /healthz and /readyz; default :8081
+	// ProxyProtocol v2: the header of the PROXY protocol version 2 to the backend on each port (the annotation
+	// magrathea.io/proxy-protocol, plan 59 §5); empty: no header.
+	ProxyProtocol string `yaml:"proxy_protocol"`
 }
 
 // Port is a port of the Service: the proxy listens on Port on its overlay address and connects to Target (default:
@@ -92,6 +100,8 @@ func (c *Config) check() error {
 		return fmt.Errorf("publication %q: the ID of a publication (k8p_…)", c.Publication)
 	case c.Backend == "":
 		return errors.New("backend: the host of the Service")
+	case c.ProxyProtocol != "" && c.ProxyProtocol != "v2":
+		return fmt.Errorf("proxy_protocol %q: v2 or empty", c.ProxyProtocol)
 	case c.Keys != "memory" && c.Keys != "secret":
 		return fmt.Errorf("keys %q: memory or secret", c.Keys)
 	case c.Keys == "secret" && c.Secret == "":
@@ -141,4 +151,16 @@ func (c *Config) pins() ([][]byte, error) {
 func notHTTPS(e string) bool {
 	u, err := url.Parse(e)
 	return err != nil || u.Scheme != "https" || u.Host == ""
+}
+
+// forwardPorts returns the TCP ports of the forwarder with their backends.
+func (c *Config) forwardPorts() []overlayproxy.Port {
+	var out []overlayproxy.Port
+	for _, port := range c.Ports {
+		if port.Protocol == "tcp" {
+			out = append(out, overlayproxy.Port{Port: port.Port,
+				Backend: net.JoinHostPort(c.Backend, strconv.Itoa(int(port.Target))), ProxyProtocol: c.ProxyProtocol == "v2"})
+		}
+	}
+	return out
 }

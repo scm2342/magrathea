@@ -2,9 +2,7 @@ package k8sproxy
 
 import (
 	"errors"
-	"net"
 	"net/netip"
-	"strconv"
 
 	"github.com/scm2342/magrathea/internal/overlayproxy"
 	"github.com/scm2342/magrathea/internal/pki"
@@ -31,16 +29,12 @@ func (p *Proxy) start() error {
 	if err != nil {
 		return err
 	}
-	var ports []overlayproxy.Port
 	for _, port := range p.cfg.Ports {
 		if port.Protocol != "tcp" {
 			p.log.Warn("not supported: only TCP (ProtocolNotSupported)", "protocol", port.Protocol, "port", port.Port)
-			continue
 		}
-		ports = append(ports, overlayproxy.Port{Port: port.Port,
-			Backend: net.JoinHostPort(p.cfg.Backend, strconv.Itoa(int(port.Target)))})
 	}
-	n, err := overlayproxy.Start(y, lighthouses, ports, p.fwd, p.version, p.log)
+	n, err := overlayproxy.Start(y, lighthouses, p.cfg.forwardPorts(), p.fwd, p.version, p.log)
 	if err != nil {
 		return errors.New("k8s proxy: " + err.Error())
 	}

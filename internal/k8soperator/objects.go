@@ -26,6 +26,8 @@ const (
 	annHostnames = "magrathea.io/hostnames"
 	annZoneName  = "magrathea.io/zone-name"
 	annGroups    = "magrathea.io/groups"
+	// annProxyProtocol v2: the proxy sends the header of the PROXY protocol version 2 to the backend (plan 59 §5).
+	annProxyProtocol = "magrathea.io/proxy-protocol"
 )
 
 // The labels of the objects of a proxy. The namespace and the name of the Service are DNS labels, so they are valid
@@ -250,6 +252,7 @@ func (p *proxy) config() (string, error) {
 	if p.secret() {
 		c.Secret = p.name()
 	}
+	c.ProxyProtocol = p.svc.proxyProtocol()
 	for _, sp := range p.svc.Spec.Ports {
 		if sp.protocol() == "tcp" || sp.protocol() == "udp" {
 			c.Ports = append(c.Ports, k8sproxy.Port{Protocol: sp.protocol(), Port: uint16(sp.Port), Target: uint16(sp.Port)})
@@ -474,4 +477,26 @@ func lookupHost(host string) ([]netip.Addr, error) {
 		}
 	}
 	return out, nil
+}
+
+// proxyProtocol returns v2 when the Service asks for the header of the PROXY protocol version 2, else "".
+func (s *Service) proxyProtocol() string {
+	if strings.EqualFold(strings.TrimSpace(s.Metadata.Annotations[annProxyProtocol]), "v2") {
+		return "v2"
+	}
+	return ""
+}
+
+// proxyProtocolWarnings adds the warnings of the annotation magrathea.io/proxy-protocol (plan 59 §5): a value that is
+// not v2, and the header with node ports (each pod and node of the cluster can send a false header there).
+func proxyProtocolWarnings(s *Service, w map[string]string) {
+	v := strings.TrimSpace(s.Metadata.Annotations[annProxyProtocol])
+	switch {
+	case v == "":
+	case s.proxyProtocol() == "":
+		w["ProtocolNotSupported"] = "the PROXY protocol " + v + " is not supported: only v2; the proxy sends no header"
+	case s.nodePorts():
+		w["ProxyProtocolNodePorts"] = "the Service has node ports: each node and pod of the cluster can send a false " +
+			"PROXY header to the backend there; set spec.allocateLoadBalancerNodePorts: false"
+	}
 }

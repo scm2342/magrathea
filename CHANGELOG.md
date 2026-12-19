@@ -7,6 +7,9 @@ state of the server nodes automatically; an older binary refuses a newer state.
 
 ## Unreleased
 
+- Kubernetes: the annotation `magrathea.io/proxy-protocol: v2` (plan 59 step d). The proxy sends a header of the
+  PROXY protocol version 2 to the backend, with the overlay address of the client. The address is for logs, not a
+  control; the new condition `ProxyProtocolNodePorts` warns about node ports.
 - Kubernetes: the names of the routes of the Gateway API (plan 59 step c). With `-gateway-api on` in the cluster
   object and `gatewayAPI.enabled` in the chart, the operator reads the HTTPRoutes, GRPCRoutes and TLSRoutes that the
   controller of the Gateway accepted, and sends their host names as extra names of the Service of the Gateway. The
