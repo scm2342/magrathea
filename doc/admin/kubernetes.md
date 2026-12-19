@@ -282,7 +282,8 @@ controller or a gateway. Each name below the parent without a record of its own 
 - Below the cluster label, only the parents in `wildcards=` of the namespace get a wildcard. The list is literal: no
   pattern of short names gives a wildcard. A parent is below a free label or below the label of the namespace.
 - Elsewhere in the zone, a wildcard always waits for the approval of an admin. Never `*.<cluster>`, and never below a
-  login, a device, a node, a WireGuard peer or another cluster.
+  login, a device, a node, a WireGuard peer or another cluster. A name of one label directly in the zone (of another
+  Service, or of a service of a device) owns its label: a wildcard below it is refused (`NameConflict`).
 - A wildcard owns its subtree: no other Service, admin record, device or login can have a name at or below the
   parent, in both orders. With the template `{svc}.{ns}`, `*.tools.prod` takes the default names of the namespace
   `tools`: it is refused while another Service of `tools` is published. Use a free label (`*.apps.prod`).

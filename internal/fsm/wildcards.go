@@ -228,6 +228,19 @@ func (c *changeSet) wildcardScope(ctx context.Context, k *k8sScope, e k8sNSScope
 		} else if owned {
 			return refused(condNameNotPermitted)
 		}
+		// S-461: a name of one label directly in the zone owns its label, as for a name with more labels: a name of
+		// another publication, or a name of a service of a device at or above the parent.
+		if taken, err := c.exists(ctx, `SELECT 1 FROM k8s_names WHERE network_id = ? AND name = ? AND
+			publication_id <> ?`, c.net.id, top, pub); err != nil {
+			return "", "", err
+		} else if taken {
+			return refused(condNameConflict)
+		}
+		if taken, err := serviceNameTaken(ctx, c.tx, c.net.id, parent, "", false); err != nil {
+			return "", "", err
+		} else if taken {
+			return refused(condNameConflict)
+		}
 	}
 	if taken, err := wildcardSubtreeTaken(ctx, c.tx, c.net.id, parent, pub, false); err != nil {
 		return "", "", err

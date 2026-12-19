@@ -134,3 +134,29 @@ func TestDNSWildcardsWithoutGate(t *testing.T) {
 	n.oldNode(featureDNSWildcard)
 	wantReject(t, n.apply(n.changeSet(n.owner, ops(n.dnsRecord("*.lab", "A", "10.0.0.7")), nil)), "release 0.51")
 }
+
+// TestK8sWildcardBelowOneLabel: a name of one label directly in the zone owns its label: an approved wildcard of
+// another publication below it is refused, as a name with more labels (S-461).
+func TestK8sWildcardBelowOneLabel(t *testing.T) {
+	n := newK8sNet(t)
+	k := n.namesCluster()
+	k.ZoneNames = []string{"corp"}
+	mustApply(t, n.putCluster(k))
+	op := n.newOperator(k.Id)
+	a := n.service(k.Id, "tools", "a")
+	a.Names = []*raftv1.K8SExtraName{extra("corp", "tools")}
+	mustApply(t, n.apply(n.request(op, a)))
+	if got := n.resultOf(a.Id, "corp"); got != "applied" {
+		t.Fatalf("corp: %q", got)
+	}
+	gw := n.service(k.Id, "web", "gw")
+	gw.Names = []*raftv1.K8SExtraName{extra("*.x.corp", "web")}
+	mustApply(t, n.apply(n.request(op, gw)))
+	if got := n.resultOf(gw.Id, "*.x.corp"); got != "waiting NamePending" {
+		t.Fatalf("before the approval: %q", got)
+	}
+	mustApply(t, n.applyV2(ops(gw)))
+	if got := n.resultOf(gw.Id, "*.x.corp"); got != "refused NameConflict" {
+		t.Errorf("a wildcard below the one-label name of another publication after an approval: %q", got)
+	}
+}
