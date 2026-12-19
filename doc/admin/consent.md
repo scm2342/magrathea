@@ -13,7 +13,7 @@ keys):
 | Type | Use |
 |------|-----|
 | `terms` | The terms of use (an acceptable use policy) of your organization. |
-| `announcement` | A notice with a read receipt; required or not. `-display-for <d>`: an announcement that is not required is not shown after this time (the records stay). |
+| `announcement` | A notice with a read receipt; required or not. `-display-for <d>`: an announcement that is not required is not shown after this time (the records stay). An announcement that is not required can carry a CA certificate (refer to [A CA certificate for the web sites](#a-ca-certificate-for-the-web-sites)). |
 | `guest` | The access of a contractor or a guest: required (`-required`) and with an end (`-valid`). After the end, the devices of the user are restricted at the next step of the leader (about each hour; not without a quorum), without a grace period. |
 | `privacy` | The privacy notice: Magrathea writes the text from the settings of the network (refer to [The documents that Magrathea writes](#the-documents-that-magrathea-writes)). |
 | `exit-notice` | The notice before the full tunnel: Magrathea writes the text from the exit offers with the mode `required`. It applies only to the devices of such an offer. |
@@ -50,11 +50,107 @@ magrathea admin document retire <doc>
 - A new title or text makes a new version with a new hash, and each user accepts again. A change of only `-target`,
   `-required`, `-grace` or `-valid` makes no new version. With `-id`, the flags that you do not give keep the values
   of the document. The page "Documents" of the web GUI keeps them too (its buttons change them).
-- The risk classes: a document that is not required is medium. A required document, `require`, and the retirement of
-  a required document are high. `enforce` is critical. Each change set shows its review first (refer to [Changes and
+- The risk classes: a document that is not required is medium. A required document, `require`, the retirement of
+  a required document, and an announcement with an attachment are high. `enforce` is critical. Each change set shows its review first (refer to [Changes and
   audit](changes.md)).
 - A network has at most 32 documents that are not retired. A retired document is not shown; its versions and records
   stay.
+
+## A CA certificate for the web sites
+
+The web sites of your network can have certificates of a private CA. A browser accepts them only when the device
+trusts the root certificate of the CA. An announcement can carry this certificate as an **attachment**: Magrathea
+checks it, shows what it is, and gives the users a file. Magrathea does not install it on the devices.
+
+```sh
+magrathea admin document put -type announcement -title "The CA of our web sites" -text-file ca.txt \
+  -attach ca-certificate=root.pem -attach-label "Root of home.internal"
+magrathea admin document put -id <doc> -attach ca-certificate=new-root.pem   # a new root: a new version
+magrathea admin document put -id <doc> -no-attachments                       # the next version without it
+```
+
+- Only an announcement that is not required can have attachments (`document require` refuses it). At most 4
+  attachments, each with a label of at most 60 characters. `-attach-label` gives the label of the `-attach` at the
+  same position (default "CA certificate"). With `-id`, a version without `-attach` keeps the attachments.
+- The file is a PEM file with one certificate (at most 16 KiB). The server nodes accept it only with all of these
+  properties:
+  - X.509 version 3, a CA: the basic constraints are critical with `CA:TRUE`; the key usage has `keyCertSign` (and
+    `cRLSign`), and nothing else;
+  - the extended key usage `serverAuth`, and nothing else;
+  - critical name constraints: at least one permitted DNS name, each one the zone of the network or a name below it
+    (lower case, no dot at the start); for the IP addresses, each permitted range in an overlay range of the network,
+    or the exclusion of `0.0.0.0/0` and `::/0`; no other name type;
+  - the key: ECDSA P-256 or P-384, Ed25519, or RSA with 2048 bits or more; the signature with SHA-256, SHA-384 or
+    SHA-512 (not RSA-PSS), or Ed25519;
+  - no extension other than these and the key IDs; a subject of printable or UTF-8 strings without control
+    characters; valid now.
+- The zone of the network must have two or more labels. The review warns when the zone is not below `internal`,
+  `home.arpa`, `local` or `test`: make sure that your organization owns the domain.
+- An intermediate CA with these limits is also accepted.
+- The risk class is high. When the network has two or more owners, a second owner approves it (an admin can not). The
+  review shows what the server nodes read: a root or an intermediate CA, the subject, the SHA-256 fingerprint, the
+  validity, and the permitted names and addresses.
+- All server nodes need release 0.51 (the feature `consent/attachments-1`). A device with an older agent does not
+  get a version with attachments.
+- Each hour, the voters sign a statement with the versions that have attachments. The agent of a device gives an
+  attachment to a frontend only when a statement of more than half of the voters has the version, and only after its
+  own check with the zone and the overlay ranges of the device. Thus one server node can not give another file. A new
+  version waits some minutes for the next statement.
+- `document retire` ends the display. It does not remove the certificate from the devices: tell the users in the
+  text how to remove it.
+- Do not put a certificate into the text of a document. The users read: a certificate of the network is always an
+  attachment, with the text of Magrathea under it.
+
+A root with these limits for the zone `home.internal` and the overlay `10.87.0.0/16` (OpenSSL 3; the VM test
+`consent` uses this command):
+
+```sh
+openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -keyout root.key -out root.pem -days 3650 \
+  -subj "/CN=Home web sites" \
+  -addext "basicConstraints=critical,CA:TRUE" -addext "keyUsage=critical,keyCertSign,cRLSign" \
+  -addext "extendedKeyUsage=serverAuth" \
+  -addext "nameConstraints=critical,permitted;DNS:home.internal,permitted;IP:10.87.0.0/255.255.0.0"
+```
+
+- Keep `root.key` offline. Sign an intermediate CA for each place that makes certificates, with the same limits or
+  smaller ones.
+- A certificate of a web site has no common name, or a common name in the zone: GnuTLS and Windows refuse a common
+  name of free text under these limits. A web site for Windows has a DNS name, not only an IP address.
+
+### The platforms
+
+The trust store of the device enforces the limits, not Magrathea. A frontend offers "save" only on a platform that
+enforces them (the test of 2026-12-19):
+
+| Platform | Tested | Limits enforced | Save |
+|----------|--------|-----------------|------|
+| Linux | OpenSSL 3.5.9, curl 8.23.0, GnuTLS 3.8.14, Firefox 162.0 (NSS 3.125.1), Chromium 159, Go | yes | yes |
+| Windows 11 | Schannel, curl.exe, Edge | yes | yes |
+| macOS 27.2.1 | Security.framework (the engine of Safari) | yes for web sites; for programs only with the trust setting "Secure Sockets Layer (SSL)" alone | yes |
+| Android 13 | the trust store of the user | no: the name constraints are not applied | no |
+| OpenBSD, FreeBSD | not tested | unknown | no |
+
+On a platform without "save", the frontend shows the fields and this text: "On this platform, a certificate of this
+kind is not limited to the web sites of the network. Magrathea does not offer it here." Use the device management of
+these devices, or a public CA.
+
+A model text for the announcement (change the names):
+
+> Our web sites in home.internal use certificates of our own CA. Save the attached certificate, and add it to the
+> trust store of your device, only for web sites:
+>
+> - Linux: the trust store of the system (for example `sudo trust anchor --store <file>` on Fedora and Arch). Firefox
+>   has its own store: Settings, Privacy & Security, Certificates, View Certificates, Authorities, Import; select
+>   only "Trust this CA to identify websites".
+> - Windows: double-click the file, "Install Certificate", "Current User", the store "Trusted Root Certification
+>   Authorities".
+> - macOS: double-click the file (the login keychain). In Keychain Access, open the certificate, Trust: set "Secure
+>   Sockets Layer (SSL)" to "Always Trust", and keep "no value specified" for the other uses.
+>
+> When you leave the network, remove the certificate from the trust store (and from Firefox).
+
+The steps in the model text for the trust stores are not tested by Magrathea; the test of the table used the
+command-line tools of each platform.
 
 ## The grants of a device
 
@@ -272,15 +368,22 @@ magrathea admin consent export -format csv <doc>   # or json
   - for the reading roles: the documents of the network with their counts, "Publish a document" (each type, also the
     limits of a debug grant), "Required" (with the grace period), "Retire", "Enforce now", who accepted, an older
     version with its text ("Version", as `consent show -version`), and the export of the records of all versions
-    ("Export the signed records" as JSON, "Export as CSV").
+    ("Export the signed records" as JSON, "Export as CSV");
+  - the form "Publish a document" has up to four fields "CA certificate N (PEM file)" with a label, and "No
+    attachments (the next version has none)";
+  - a document with attachments shows the section "Attachments" (after the check of the agent) and the button "Save
+    the certificate".
 - The web GUI, page "This device": the line about the documents that wait.
 - The tray: the event "A document waits for your acceptance" (a warning sign before a deadline, a notification once
   a day; on the page "Desktop"). A click opens the page "Documents".
 - The TUI: the line about the documents that wait, and the view Documents (your documents; with a read role, also
-  the documents of the network).
-- The Android app: the tab Settings, "Documents" (read, accept, withdraw), and a card on the tab Home.
+  the documents of the network). In the view Documents, `a` shows the attachments after the check of the agent, and
+  `s` saves one into a new file. The command palette has `-attach` for `admin document put`.
+- The Android app: the tab Settings, "Documents" (read, accept, withdraw; the attachments without save), and a card
+  on the tab Home.
 - MCP: `consent_list_documents`, `consent_status` and `consent_export` read. `propose_document_put`,
   `propose_document_require`, `propose_document_retire` and `propose_document_enforce` propose changes that a person
-  approves. An AI tool can not accept for a person.
+  approves. The documents show their attachments (the fields and the fingerprint); `propose_document_put` takes
+  attachments (`attachments`, `no_attachments`). An AI tool can not accept for a person.
 
 The guided onboarding has no step for the documents (the grace period starts at the join).

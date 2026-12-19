@@ -30,6 +30,34 @@ magrathea consent withdraw <document>
 
 The admins see who accepted which version and when ([Security and privacy](security.md)).
 
+## A certificate of your network
+
+An announcement can have an attachment: the certificate of the CA of the web sites of your network. When your
+device trusts it, your browser accepts these web sites without a warning.
+
+```sh
+magrathea consent show <document>               # the text, then each attachment that the agent checked
+magrathea consent save <document> [-n 1] [-o <file>]
+```
+
+- The agent of your device checks the certificate first: the server nodes agree on it, and its limits are correct.
+  Only then the frontends show it: the label, a root or an intermediate CA, the subject, the SHA-256 fingerprint, the
+  validity, the web sites and the addresses for which it is valid, and this text of Magrathea:
+  "A device that trusts this certificate accepts the web sites of `<names>` that the admins of this network make. The
+  certificate is not valid for other web sites. Magrathea does not install it. Trust it only for web sites, and
+  remove it when you leave the network."
+- `save` writes the file `<network>-ca-<fingerprint>.crt` (PEM) in the current directory, or the file of `-o`. It
+  does not replace a file. Then add the file to the trust store of your device, as the text of the admin tells you.
+  Select only the trust for web sites where the platform asks.
+- The web GUI: the page of the document, the section "Attachments" and the button "Save the certificate". The TUI:
+  the view Documents, `a` (show) and `s` (save). The Android app shows the attachments without save.
+- On Android, OpenBSD and FreeBSD, there is no "save": the trust store there does not apply the limits of the
+  certificate, and a trusted certificate would be valid for all web sites.
+- A certificate of your network is always an attachment with the text of Magrathea under it. Do not trust a
+  certificate from the text of a document or from a link.
+- When you leave the network, remove the certificate from the trust store. Outside the network, a person with the
+  key of the CA could show you a false web site of these names.
+
 ## The debug grant
 
 Your network can have a debug grant. When you accept it on a device, an owner or an admin of the network can start a

@@ -1,6 +1,6 @@
 # 60 – Attachments of documents: the root certificate of a private CA
 
-Status: draft (2026-12-18), for release 0.51 (question 508). Questions 503 to 506 and 508 to 510 decided (509 and
+Status: done (2026-12-19), for release 0.51 (question 508). Questions 503 to 506 and 508 to 510 decided (509 and
 510 after the security review of the design, §11). ADR-0092 (Accepted).
 This plan adds to plan 47; it does not change a decision of its ADRs.
 Related: plan 59 (HTTPS for the web sites of the overlay), IDEA-0052.
@@ -247,6 +247,28 @@ has the table with the versions and the date.
   the voters and the check of the agent; the CLI of both sides.
 - (c) The frontends: the TUI, the web GUI, the Android app, MCP; the tray needs no change.
 - (d) The VM test, the documentation.
+
+Steps (a) to (d) are done (2026-12-19). The technical defaults of the code (decided by the agent):
+
+- **The reader** (`internal/cacert`): the key usage has `keyCertSign` and, if there, only `cRLSign`; RSA-PSS is
+  refused (its parameters can name SHA-1); the point of an ECDSA key must be on the curve (the first fuzz run found
+  it). The documentation has the command of `openssl` for a root; `step` is not in it (not tested).
+- **One statement for all versions** (`internal/attstmt`, the purpose `attachments`, the cluster protocol
+  `magrathea-attach/1`): the body has the SHA-256 of the sorted hashes of the current versions with attachments, not
+  one statement for each version. The node gives the set with the statement (`GetAttachmentStatement`); the agent
+  compares the set with the hash of the statement. Without attachments in the state there is no statement.
+- **The way to the frontend:** the frontend gets the document from a node as before and gives it to the agent
+  (`CheckAttachment` on the agent socket). The agent checks the hash of the version, the statement, the hash in the
+  set, and the certificate again: the zone of its verified configuration and the overlay ranges of its host
+  certificate. The frontends show and save only the answer of the agent (the parsed fields, the PEM, the file name).
+- **An older agent:** the agent of release 0.51 reports the capability `device/consent-attachments`; a device without
+  it does not get a version with attachments. The view of the admins shows its user as "waiting" (an announcement
+  with an attachment is never required); there is no state "not applicable".
+- **§7 corrected:** the network document (plan 43) has no object type for documents, so it gets no key
+  `attachments`.
+- **The VM test** `consent` has the case of §8 without "a node that gives another certificate": the unit test
+  `TestVerifyAttachment` of the agent has it (another certificate with its own hash, a set that the voters did not
+  sign, no statement, another zone).
 
 ## 11. The security review of 2026-12-18 and the questions
 

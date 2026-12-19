@@ -7,6 +7,15 @@ state of the server nodes automatically; an older binary refuses a newer state.
 
 ## Unreleased
 
+- Attachments of documents (plan 60, ADR-0092): an announcement that is not required can carry the CA certificate of
+  the web sites of the network (`magrathea admin document put -attach ca-certificate=<file.pem>`). The server nodes
+  read it with an own strict reader and accept only a CA with the extended key usage `serverAuth` and critical name
+  constraints in the zone and the overlay of the network. The risk class is high; only owners approve. Each hour the
+  voters sign the set of the versions with attachments; the agent gives an attachment to a frontend only with this
+  statement and after its own check. `magrathea consent show` shows the checked certificate with a fixed text,
+  `consent save` writes the file (only on Linux, Windows and macOS: the trust stores there enforce the limits). The
+  web GUI, the TUI, the Android app (without save) and MCP (read, and the proposal). The gate
+  `consent/attachments-1`; an agent of this release reports `device/consent-attachments`.
 - Kubernetes: the annotation `magrathea.io/proxy-protocol: v2` (plan 59 step d). The proxy sends a header of the
   PROXY protocol version 2 to the backend, with the overlay address of the client. The address is for logs, not a
   control; the new condition `ProxyProtocolNodePorts` warns about node ports.

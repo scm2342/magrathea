@@ -663,7 +663,7 @@ Not public yet, for friends and other early users, but set up as a public projec
     profile. Use 2. Done (2026-12-19, plan 61 §14); the admin commands of the offers and the approval are in step d.
   - [x] Plan 61 (d): the admin frontends, the network document, the VM test `device-services`, the documentation of
     the servers. Done (2026-12-19, plan 61 §14); the device lists and the topology with the services are in step e.
-  - [ ] Plan 60 (b) to (d): the attachments: the state, the frontends, the VM test, the documentation.
+  - [x] Plan 60 (b) to (d): the attachments: the state, the frontends, the VM test, the documentation.
   - [ ] Plan 59 (e): the documentation with the recipe; the VM test `k8s-https`.
   - [ ] Plan 61 (e): use 3, the devices of users: the offers to groups, `own`, the lifetime, the consent with
     polkit (R-05), the pre-approval, the tray and the local web GUI; the device lists and the topology with the
