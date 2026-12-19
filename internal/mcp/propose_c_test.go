@@ -17,6 +17,7 @@ import (
 	"time"
 
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/admin"
@@ -299,4 +300,35 @@ func testCAPEM(t *testing.T) string {
 		t.Fatal(err)
 	}
 	return string(pem.EncodeToMemory(&pem.Block{Type: "CERTIFICATE", Bytes: der}))
+}
+
+// TestAttachmentsOnlyAfterTheAgentCheck (S-438): MCP shows the fields of an attachment only from the answer of the
+// agent (plan 60 §3.4), never the fields of the certificate that the node gave.
+func TestAttachmentsOnlyAfterTheAgentCheck(t *testing.T) {
+	der, _ := pem.Decode([]byte(testCAPEM(t)))
+	f := &fake{attDoc: &apiv1.Document{Id: "doc_A", Type: "announcement", Title: "Our CA", Version: 1,
+		Attachments: []*signv1.Attachment{{Type: "ca-certificate", Label: "Web CA", Content: der.Bytes}}}}
+	cs := connect2(t, f, Options{})
+	for tool, args := range map[string]map[string]any{"consent_status": {"document": "doc_A"},
+		"consent_list_documents": {}} {
+		out, isErr := call(t, cs, tool, args)
+		if isErr || !strings.Contains(out, `"label":"Web CA"`) || !strings.Contains(out, "not in the statement") ||
+			strings.Contains(out, `"sha256"`) || strings.Contains(out, `"subject"`) ||
+			strings.Contains(out, "home.internal") {
+			t.Errorf("%s without the check of the agent: %s", tool, out)
+		}
+	}
+	f.attCheck = &localv1.CheckAttachmentResponse{Type: "ca-certificate", Label: "Web CA", Subject: "CN=Checked",
+		Fingerprint: "abcd", PermittedNames: []string{"checked.internal"}, SelfSigned: true,
+		Notice: "Import it only for these web sites."}
+	out, isErr := call(t, cs, "consent_status", map[string]any{"document": "doc_A"})
+	for _, p := range []string{`"subject":"CN=Checked"`, `"sha256":"abcd"`, `"permitted_names":["checked.internal"]`,
+		`"root":true`, "Import it only"} {
+		if isErr || !strings.Contains(out, p) {
+			t.Errorf("no %s in %s", p, out)
+		}
+	}
+	if strings.Contains(out, "home.internal") {
+		t.Errorf("the fields of the node: %s", out)
+	}
 }

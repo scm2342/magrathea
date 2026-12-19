@@ -15,6 +15,7 @@ import (
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
+	"github.com/scm2342/magrathea/internal/attstmt"
 	"google.golang.org/protobuf/proto"
 )
 
@@ -28,7 +29,18 @@ type fake struct {
 	token               *raftv1.CreateToken
 	valid               time.Duration
 	changes             []*apiv1.GetChangeSetResponse
-	approvalAttestation bool // a required attestation device-approval (plan 55 §5)
+	approvalAttestation bool                             // a required attestation device-approval (plan 55 §5)
+	attDoc              *apiv1.Document                  // S-438: the document of the node with an attachment
+	attCheck            *localv1.CheckAttachmentResponse // S-438: the answer of the agent (nil: not in the statement)
+}
+
+// CheckAttachment is the check of the agent (plan 60 §3.4): attCheck, or the refusal of a version without a
+// statement.
+func (f *fake) CheckAttachment(context.Context, *apiv1.Document, int) (*localv1.CheckAttachmentResponse, error) {
+	if f.attCheck == nil {
+		return nil, attstmt.ErrNotInSet
+	}
+	return f.attCheck, nil
 }
 
 func (f *fake) ProposeOps(_ context.Context, origin string, ops ...*raftv1.Operation) (string, *apiv1.Effects, error) {
@@ -197,6 +209,9 @@ func (f *fake) DNSRecords(context.Context) (string, []*apiv1.DNSRecord, error) {
 func (f *fake) Documents(context.Context, bool) ([]*apiv1.DocumentSummary, error) {
 	ds := []*apiv1.DocumentSummary{{Document: &apiv1.Document{Id: "doc_1", Type: "terms", Title: "Terms", Version: 2,
 		Required: true}, Accepted: 3, Waiting: 1, RestrictedDevices: 1}}
+	if f.attDoc != nil {
+		ds = append(ds, &apiv1.DocumentSummary{Document: f.attDoc})
+	}
 	if f.approvalAttestation {
 		ds = append(ds, &apiv1.DocumentSummary{Document: &apiv1.Document{Id: "doc_2", Type: "device-approval",
 			Title: "I compared the verification code", Version: 1, Required: true}})
@@ -205,6 +220,9 @@ func (f *fake) Documents(context.Context, bool) ([]*apiv1.DocumentSummary, error
 }
 
 func (f *fake) DocumentStatus(_ context.Context, id string, _ uint32) (*apiv1.GetDocumentStatusResponse, error) {
+	if f.attDoc != nil && id == f.attDoc.GetId() {
+		return &apiv1.GetDocumentStatusResponse{Document: f.attDoc}, f.auth()
+	}
 	if id == "doc_G" { // S-285: a debug grant that permits MCP sessions
 		return &apiv1.GetDocumentStatusResponse{Document: &apiv1.Document{Id: id, Type: "debug-grant", Title: "Debug",
 			DebugGrant: &signv1.DebugGrant{MaxSessionMs: 3600_000, Scopes: []string{"state"}, Mcp: true}}}, f.auth()

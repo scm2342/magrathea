@@ -21,9 +21,7 @@ import (
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
-	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/admin"
-	"github.com/scm2342/magrathea/internal/cacert"
 	"github.com/scm2342/magrathea/internal/consent"
 	"github.com/scm2342/magrathea/internal/ids"
 )
@@ -51,6 +49,8 @@ type Backend interface {
 	// The documents (release 0.35, plan 47 §4.6): read only; an AI tool does not accept for a person.
 	Documents(ctx context.Context, retired bool) ([]*apiv1.DocumentSummary, error)
 	DocumentStatus(ctx context.Context, id string, version uint32) (*apiv1.GetDocumentStatusResponse, error)
+	// CheckAttachment is the check of an attachment by the agent of this device (plan 60 §3.4, S-438).
+	CheckAttachment(ctx context.Context, d *apiv1.Document, index int) (*localv1.CheckAttachmentResponse, error)
 	Routes(ctx context.Context) ([]*apiv1.Route, error)
 	ExitNodes(ctx context.Context) (*apiv1.ListExitNodesResponse, error)
 	Settings(ctx context.Context, device string) (*apiv1.ListSettingsResponse, error)
@@ -1786,12 +1786,13 @@ type Document struct {
 	OwnText      string       `json:"own_text,omitempty"`
 	DisplayUntil string       `json:"display_until,omitempty"`
 	DebugGrant   *GrantLimits `json:"debug_grant,omitempty"`
-	// Release 0.51 (plan 60 §5): the attachments, read-only: the parsed fields of a CA certificate as the node gave it.
+	// Release 0.51 (plan 60 §5): the attachments, read-only: the fields of a CA certificate after the check of the
+	// agent (S-438).
 	Attachments []Attachment `json:"attachments,omitempty"`
 }
 
 // Attachment is an attachment of a document version (plan 60): its type, its label and, for a CA certificate, the
-// fields and the SHA-256 fingerprint.
+// fields and the SHA-256 fingerprint that the agent of this device checked (S-438).
 type Attachment struct {
 	Type        string   `json:"type"`
 	Label       string   `json:"label"`
@@ -1802,23 +1803,24 @@ type Attachment struct {
 	WebSites    []string `json:"permitted_names,omitempty"`
 	Addresses   []string `json:"permitted_addresses,omitempty"`
 	Root        bool     `json:"root,omitempty"`
+	Notice      string   `json:"notice,omitempty"`
 	Error       string   `json:"error,omitempty"`
 }
 
-// attachment is the view of an attachment.
-func attachment(a *signv1.Attachment) Attachment {
+// attachment is the view of the attachment index of d: the fields only from the answer of the agent of this device,
+// which checks the hash of the version, the statement of the voters and its own limits (plan 60 §3.4, S-438).
+// Without that check (no agent socket, an older agent, a refusal) only the type, the label and the reason.
+func (t *tools) attachment(ctx context.Context, d *apiv1.Document, index int) Attachment {
+	a := d.GetAttachments()[index]
 	out := Attachment{Type: a.GetType(), Label: a.GetLabel()}
-	c, err := cacert.Parse(a.GetContent())
-	if a.GetType() != consent.AttachmentCACertificate || err != nil {
-		out.Error = fmt.Sprintf("not a CA certificate that this release reads: %v", err)
+	c, err := t.b.CheckAttachment(ctx, d, index)
+	if err != nil {
+		out.Error = "not shown without the check of the agent of this device: " + err.Error()
 		return out
 	}
-	out.Subject, out.Fingerprint, out.Root = c.Subject, c.FingerprintHex(), c.SelfSigned
-	out.ValidFrom, out.ValidUntil = timeText(c.NotBefore.UnixMilli()), timeText(c.NotAfter.UnixMilli())
-	out.WebSites = c.PermittedDNS
-	for _, p := range c.PermittedIPs {
-		out.Addresses = append(out.Addresses, p.String())
-	}
+	out.Subject, out.Fingerprint, out.Root, out.Notice = c.GetSubject(), c.GetFingerprint(), c.GetSelfSigned(), c.GetNotice()
+	out.ValidFrom, out.ValidUntil = timeText(c.GetNotBeforeMs()), timeText(c.GetNotAfterMs())
+	out.WebSites, out.Addresses = c.GetPermittedNames(), c.GetPermittedAddresses()
 	return out
 }
 
@@ -1831,7 +1833,7 @@ type GrantLimits struct {
 }
 
 // document is the Document of the API without the counts.
-func document(d *apiv1.Document) Document {
+func (t *tools) document(ctx context.Context, d *apiv1.Document) Document {
 	out := Document{ID: d.GetId(), Type: d.GetType(), Title: d.GetTitle(), Version: d.GetVersion(),
 		Required: d.GetRequired(), Retired: d.GetRetiredMs() > 0, Hash: hex.EncodeToString(d.GetHash()),
 		Published: timeText(d.GetPublishedMs()), Grace: limitText(d.GetGraceMs()),
@@ -1841,8 +1843,8 @@ func document(d *apiv1.Document) Document {
 		out.DebugGrant = &GrantLimits{MaxSession: limitText(l.GetMaxSessionMs()), Scopes: l.GetScopes(), MCP: l.GetMcp(),
 			Pause: limitText(l.GetPauseMs())}
 	}
-	for _, a := range d.GetAttachments() {
-		out.Attachments = append(out.Attachments, attachment(a))
+	for i := range d.GetAttachments() {
+		out.Attachments = append(out.Attachments, t.attachment(ctx, d, i))
 	}
 	return out
 }
@@ -1863,7 +1865,7 @@ func (t *tools) consentList(ctx context.Context, in ConsentListInput) (Documents
 	}
 	out := Documents{Documents: []Document{}}
 	for _, s := range ds {
-		d := document(s.GetDocument())
+		d := t.document(ctx, s.GetDocument())
 		d.Accepted, d.Waiting, d.Restricted = s.GetAccepted(), s.GetWaiting(), s.GetRestrictedDevices()
 		out.Documents = append(out.Documents, d)
 	}
@@ -1910,7 +1912,7 @@ func (t *tools) consentStatus(ctx context.Context, in ConsentInput) (ConsentStat
 		return ConsentStatus{}, err
 	}
 	d := st.GetDocument()
-	out := ConsentStatus{Document: document(d), Text: d.GetText(), Records: []ConsentRecord{}, Waiting: []ConsentWaiting{}}
+	out := ConsentStatus{Document: t.document(ctx, d), Text: d.GetText(), Records: []ConsentRecord{}, Waiting: []ConsentWaiting{}}
 	for _, r := range st.GetRecords() {
 		out.Records = append(out.Records, ConsentRecord{Time: time.UnixMilli(r.GetTimeMs()).UTC().Format(time.RFC3339),
 			Login: r.GetLogin(), Device: r.GetDeviceName(), Action: r.GetAction(), Version: r.GetVersion(),

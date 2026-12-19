@@ -383,7 +383,9 @@ magrathea admin consent export -format csv <doc>   # or json
   on the tab Home.
 - MCP: `consent_list_documents`, `consent_status` and `consent_export` read. `propose_document_put`,
   `propose_document_require`, `propose_document_retire` and `propose_document_enforce` propose changes that a person
-  approves. The documents show their attachments (the fields and the fingerprint); `propose_document_put` takes
-  attachments (`attachments`, `no_attachments`). An AI tool can not accept for a person.
+  approves. The documents show their attachments (the fields and the fingerprint) only after the check of the agent
+  of the device of the MCP server; without that check (no agent, an older agent, a refusal), only the type, the
+  label and the reason. `propose_document_put` takes attachments (`attachments`, `no_attachments`). An AI tool can
+  not accept for a person.
 
 The guided onboarding has no step for the documents (the grace period starts at the join).
