@@ -3011,8 +3011,9 @@ no row for plan 60 and for use 3 of plan 61 (E-04); `FuzzApply` does not reach t
 - [ ] S-451 (low, P-OPS): the agent reports `device/service-proxy` also when the kernel has no Landlock; then each
   proxy ends at once, and no frontend shows it. Fix: the capability needs Landlock; the documentation says it. Tests:
   agent.
-- [ ] S-452 (low, P-DOC): two parts of `doc/admin/https.md` (the web server outside Kubernetes, the advice for
-  `approver-policy`) are not tested and not marked. Fix: mark them.
+- [x] S-452 (low, P-DOC): two parts of `doc/admin/https.md` (the web server outside Kubernetes, the advice for
+  `approver-policy`) are not tested and not marked. Fix: mark them. Done: the section "A web server outside
+  Kubernetes" and the advice of `approver-policy` in `doc/admin/https.md` are marked as not tested.
 - [ ] S-453 (low, P-DOC): `doc/user/security.md` says nothing about the services of a device and the CA certificate of
   an attachment. Fix: a section.
 - [ ] S-454 (low, P-OPS, A5): `admin service offer` and `propose_service_offer` set each field that is not given to

@@ -123,6 +123,8 @@ spec:
 
 ### A web server outside Kubernetes
 
+> **Not tested:** this part is not in a VM test.
+
 The same recipe applies to a web server on a device or a server: an intermediate with the limits of the names of
 that host (and the exclusion of all IP addresses), and a certificate for each web site that it signs. For the site `wiki.desk.alice.home.internal` (bash):
 
@@ -139,7 +141,7 @@ cat wiki.pem desk-ca.pem > wiki-chain.pem   # the web server sends the certifica
 - **cert-manager does not know the scope of Magrathea.** Each person who can make a Gateway, a Certificate or a
   CertificateRequest in the namespace of the `Issuer` gets a certificate for each name that the intermediate permits,
   also for a name that Magrathea refused. Use the approval policy of cert-manager (`approver-policy`) with the same
-  names as the entry of the namespace in the cluster object. A name outside the limits of the intermediate also gets
+  names as the entry of the namespace in the cluster object (not tested). A name outside the limits of the intermediate also gets
   a certificate from cert-manager, but the devices refuse it.
 - A person who reads the Secret of the intermediate can make certificates for the names of that cluster. Without the
   exclusion of the IP addresses, the same person can also make certificates for each address of the overlay. With the root
