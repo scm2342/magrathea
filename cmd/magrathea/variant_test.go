@@ -42,9 +42,10 @@ func TestVariant(t *testing.T) {
 		t.Errorf("licenses (%s): %d %.200q", Variant, code, out.String())
 	}
 	// The device features of the gate (plan 23): one list in internal/devfeature for both builds; the report also has
-	// the capabilities of the host (plan 58: a WireGuard bridge on Linux, in both builds).
-	want := slices.Sorted(slices.Values(slices.Concat(devfeature.Features, devfeature.Host())))
-	if !slices.Equal(devfeature.Report(), want) {
+	// the capabilities of the host of the agent (plan 58: a WireGuard bridge on Linux, in both builds). The test does
+	// not depend on the units of the host: it removes the capabilities.
+	want := slices.Sorted(slices.Values(devfeature.Features))
+	if got := slices.DeleteFunc(devfeature.Report(), devfeature.IsHostCapability); !slices.Equal(got, want) {
 		t.Errorf("the device features of the build %s: %v", Variant, devfeature.Report())
 	}
 }
