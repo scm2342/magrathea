@@ -53,8 +53,9 @@ func (c *Core) Document(id string) (string, error) {
 }
 
 // CheckAttachments returns the attachments of the current version of a document after the check of the agent of
-// the core (plan 60 §3.4): JSON {"attachments": [<magrathea.local.v1.CheckAttachmentResponse> or {"error": "..."}]}.
-// The app shows the fields and the fixed text; it offers no save (plan 60 §5.1: Android does not apply the limits).
+// the core (plan 60 section 3.4): JSON {"attachments": [<magrathea.local.v1.CheckAttachmentResponse> or
+// {"error": "..."}]}. The app shows the fields and the fixed text; it offers no save (plan 60 section 5.1: Android
+// does not apply the limits).
 func (c *Core) CheckAttachments(id string) (string, error) {
 	var out []json.RawMessage
 	err := c.withClient(func(ctx context.Context, cl *admin.Client) error {

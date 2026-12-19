@@ -107,7 +107,7 @@ type IdpLoginListener interface {
 // idpLoginTimeout is the longest login with an IdP (the user types the login at the IdP).
 const idpLoginTimeout = 10 * time.Minute
 
-// LoginIdp logs the owner of this device in with the IdP idp (release 0.36, plan 32 §2.11, question 352): the
+// LoginIdp logs the owner of this device in with the IdP idp (release 0.36, plan 32 section 2.11, question 352): the
 // loopback flow of magrathea login -idp; the listener opens the link (a Custom Tab), and the IdP sends the browser back
 // to 127.0.0.1 on the phone. It returns after the login, an error, CancelIdpLogin or the timeout.
 func (c *Core) LoginIdp(idp string, l IdpLoginListener) error {

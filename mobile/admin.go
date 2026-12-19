@@ -63,7 +63,7 @@ type adminDevice struct {
 	VerificationCode string `json:"verification_code,omitempty"`
 	Restricted       bool   `json:"restricted,omitempty"` // auto-restricted: the approval promotes it
 	Presence         string `json:"presence,omitempty"`   // "online via n1", "seen 3h ago" (release 0.19, plan 33)
-	// Release 0.28 (plan 35): the state of the limits ("idle: …", "confirmation due on …"; empty: nothing to do), and
+	// Release 0.28 (plan 35): the state of the limits ("idle: ...", "confirmation due on ..."; empty: nothing to do), and
 	// whether an admin confirms it (a service device).
 	Idle        string `json:"idle,omitempty"`
 	ConfirmIdle bool   `json:"confirm_idle,omitempty"`
