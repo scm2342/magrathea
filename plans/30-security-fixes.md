@@ -2990,8 +2990,10 @@ no row for plan 60 and for use 3 of plan 61 (E-04); `FuzzApply` does not reach t
   in the request until the approval. Not small: the backlog.
 - [ ] S-443 (low, P-RES; backlog): the services of a revoked or replaced host keep their names and addresses. Fix: a
   revocation ends the identities of the host. Not small: the backlog.
-- [ ] S-444 (low, P-AUTHZ, A3): the supervisor does not read `end_ms`: the proxy does not stop itself at the end of the
-  service (plan 61 §9). Fix: the supervisor stops a proxy at its end. Tests: runner.
+- [x] S-444 (low, P-AUTHZ, A3): the supervisor does not read `end_ms`: the proxy does not stop itself at the end of the
+  service (plan 61 §9). Fix: the supervisor stops a proxy at its end. Tests: runner. Done: `serviceIDs` of the
+  supervisor leaves out a run file at its end, so the proxy stops at the end without a new generation;
+  `TestServiceIDsEnd`.
 - [ ] S-445 (low, P-I): `PublishService` writes the backends after the request and no new generation. Fix: write the
   backends before the request (back on an error) and a new generation after it. Tests: agent.
 - [ ] S-446 (low, P-A, A11): the operator keeps each Event key for ever (`o.events`). Fix: a limit and the removal of

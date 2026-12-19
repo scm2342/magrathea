@@ -87,7 +87,7 @@ func TestInput(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if ids := serviceIDs(gen); !ids[id] || len(ids) != 1 {
+	if ids := serviceIDs(gen, time.Now()); !ids[id] || len(ids) != 1 {
 		t.Fatalf("services %v", ids)
 	}
 	in, err := input(gen, id, keys)
@@ -141,3 +141,30 @@ firewall:
       proto: tcp
       group: share-git
 `
+
+// TestServiceIDsEnd (S-444, SR-2026-12-19): at the end of a service, the supervisor stops its proxy also without a new
+// generation (plan 61 §9: also without a server node).
+func TestServiceIDsEnd(t *testing.T) {
+	dir := t.TempDir()
+	now := time.UnixMilli(1_000_000_000)
+	write := func(id string, end int64) {
+		r := devservice.RunFile{IdentityID: id, Name: "x", CertName: "x.h.home.internal", EndMs: end,
+			Ports: []devservice.Port{{Port: 443, Backend: "127.0.0.1:443"}}, NebulaConfig: []byte("{}")}
+		b, err := json.Marshal(r)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(dir, id+devservice.RunExt), b, 0o640); err != nil {
+			t.Fatal(err)
+		}
+	}
+	const live, ended, forever = "dsi_01MA6VZFE0X4GD7MFFQVERK5EZ", "dsi_01MA6VZFE0X4GD7MFFQVERK5F0",
+		"dsi_01MA6VZFE0X4GD7MFFQVERK5F1"
+	write(live, now.UnixMilli()+1)
+	write(ended, now.UnixMilli())
+	write(forever, 0)
+	ids := serviceIDs(dir, now)
+	if !ids[live] || ids[ended] || !ids[forever] || len(ids) != 2 {
+		t.Errorf("the services at %v: %v", now, ids)
+	}
+}

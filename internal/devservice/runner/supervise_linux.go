@@ -58,7 +58,7 @@ func Supervise(ctx context.Context, o SuperviseOptions) error {
 	tick := time.NewTicker(poll)
 	defer tick.Stop()
 	for {
-		want := serviceIDs(o.ConfigDir)
+		want := serviceIDs(o.ConfigDir, time.Now())
 		if disconnected(o.DataDir) {
 			want = map[string]bool{}
 		}
@@ -141,8 +141,10 @@ func disconnected(dataDir string) bool {
 	return !errors.Is(err, fs.ErrNotExist)
 }
 
-// serviceIDs returns the services of the configuration directory (the files <identity ID>.svc).
-func serviceIDs(dir string) map[string]bool {
+// serviceIDs returns the services of the configuration directory (the files <identity ID>.svc) that are not at their
+// end: at the end the proxy stops, also without a new generation and without a server node (plan 61 §9; S-444,
+// SR-2026-12-19). A run file that does not read is left in: input reports its error.
+func serviceIDs(dir string, now time.Time) map[string]bool {
 	out := map[string]bool{}
 	entries, err := os.ReadDir(dir)
 	if err != nil {
@@ -150,9 +152,14 @@ func serviceIDs(dir string) map[string]bool {
 	}
 	for _, e := range entries {
 		id, ok := strings.CutSuffix(e.Name(), devservice.RunExt)
-		if ok && devservice.ValidID(id) && e.Type().IsRegular() {
-			out[id] = true
+		if !ok || !devservice.ValidID(id) || !e.Type().IsRegular() {
+			continue
 		}
+		if r, err := devservice.ReadRunFile(filepath.Join(dir, e.Name())); err == nil && r.EndMs != 0 &&
+			r.EndMs <= now.UnixMilli() {
+			continue
+		}
+		out[id] = true
 	}
 	return out
 }
