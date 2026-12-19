@@ -291,21 +291,24 @@ func (l *localService) SetServiceAllow(ctx context.Context,
 	return connect.NewResponse(&localv1.SetServiceAllowResponse{}), nil
 }
 
-// stopPublished stops the active services that this device published (a disconnect, "Forget network"; plan 61 §9),
-// best effort: the supervisor stops the proxies of a disconnected device anyway, and a revocation ends them.
-func (a *Agent) stopPublished(ctx context.Context) {
+// stopPublished stops the active services that this device published (a disconnect, "Forget network", the tray;
+// plan 61 §9), best effort: the supervisor stops the proxies of a disconnected device anyway, and a revocation ends
+// them. It returns the names of the stopped services and of the services that did not stop.
+func (a *Agent) stopPublished(ctx context.Context) (stopped, failed []string) {
 	all, err := a.publishedServices()
 	if err != nil || len(all) == 0 {
-		return
+		return nil, nil
 	}
 	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
+	now := a.opt.Now().UnixMilli()
 	for _, name := range slices.Sorted(maps.Keys(all)) {
-		if all[name].GetState() != "active" {
-			continue
+		if p := all[name]; p.GetState() != "active" || p.GetEndMs() != 0 && p.GetEndMs() <= now {
+			continue // stopped, pending, or at its end (the proxy stopped itself)
 		}
 		if _, err := a.sendServiceRequest(ctx, &signv1.DeviceServiceRequest{Name: name, Stop: true}); err != nil {
 			a.log.Warn("the stop of a service", "service", name, "error", err)
+			failed = append(failed, name)
 			continue
 		}
 		_ = a.updatePublished(name, func(p *localv1.PublishedService) *localv1.PublishedService {
@@ -315,5 +318,34 @@ func (a *Agent) stopPublished(ctx context.Context) {
 			return p
 		})
 		a.log.Info("a service stopped with the device", "service", name)
+		stopped = append(stopped, name)
 	}
+	return stopped, failed
+}
+
+// StopAllServices stops each active service that this device published (the tray: "Stop all services"). The safe
+// direction: the call needs only the action use.
+func (l *localService) StopAllServices(ctx context.Context,
+	_ *connect.Request[localv1.StopAllServicesRequest]) (*connect.Response[localv1.StopAllServicesResponse], error) {
+	p, _ := peer(ctx)
+	stopped, failed := l.a.stopPublished(ctx)
+	l.a.log.Info("all services stopped through the agent socket", "caller", p, "stopped", stopped, "failed", failed)
+	return connect.NewResponse(&localv1.StopAllServicesResponse{Stopped: stopped, Failed: failed}), nil
+}
+
+// serviceCounts are the services of this device in the overlay (an end in the future or none) and the active services
+// that it published, for the status (plan 61 §8: "this device offers N services").
+func (a *Agent) serviceCounts(now time.Time) (offered, published uint32) {
+	for _, s := range a.currentBundle().GetServices() {
+		if s.GetEndMs() == 0 || s.GetEndMs() > now.UnixMilli() {
+			offered++
+		}
+	}
+	all, _ := a.publishedServices()
+	for _, p := range all {
+		if p.GetState() == "active" && (p.GetEndMs() == 0 || p.GetEndMs() > now.UnixMilli()) {
+			published++
+		}
+	}
+	return offered, published
 }

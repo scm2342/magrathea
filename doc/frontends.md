@@ -477,6 +477,9 @@ computer" and "Quit the tray".
      - "Reconnect all tunnels", as `magrathea tunnel close -all`.
      - "End the debug session now" while an admin has a debug session on this device, else the disabled
        "No debug session".
+     - "Stop all services": stops each active service that this device published, as `magrathea services stop`
+       for each one. It is disabled when the device published no active service. The line "This device offers N
+       services in the network" is in the first group while a service of the device is in the overlay.
   3. Magrathea:
      - "Open Magrathea" (the web GUI) and "Log in".
      - "Changes": only for admins with a session, else disabled.

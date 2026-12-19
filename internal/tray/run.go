@@ -7,6 +7,7 @@ package tray
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io/fs"
 	"log/slog"
 	"strings"
@@ -30,8 +31,9 @@ type Backend interface {
 	Admin(ctx context.Context) (admin bool, waiting, pending int, sessionMs int64, network string)
 	SetExit(ctx context.Context, selection string) error
 	CloseAll(ctx context.Context) ([]string, error)
-	SetConnected(ctx context.Context, connected bool) error // release 0.33 (ADR-0066)
-	EndDebug(ctx context.Context) error                     // release 0.40 (plan 47 §6.1): "End now"
+	SetConnected(ctx context.Context, connected bool) error                    // release 0.33 (ADR-0066)
+	EndDebug(ctx context.Context) error                                        // release 0.40 (plan 47 §6.1): "End now"
+	StopAllServices(ctx context.Context) (stopped, failed []string, err error) // plan 61 §8: "Stop all services"
 }
 
 // UI is the display: the icon and the menu, and the notifications.
@@ -188,6 +190,15 @@ func Run(ctx context.Context, b Backend, ui UI, actions <-chan Action, o Options
 					}
 				}
 				_ = ui.Notify(Notification{Key: "debug-action", Title: "Magrathea: debug session", Body: text, Page: "device",
+					Urgency: 1})
+			case "stop-services":
+				stopped, failed, err := b.StopAllServices(ctx)
+				text := fmt.Sprintf("%s stopped.", plural(len(stopped), "service", "services"))
+				if err != nil || len(failed) > 0 {
+					logWarn(o.Log, "tray: stop all services", err)
+					text = "Some services did not stop. Open Magrathea for the details."
+				}
+				_ = ui.Notify(Notification{Key: "stop-services", Title: "Magrathea: services", Body: text, Page: "device",
 					Urgency: 1})
 			case "reconnect":
 				closed, err := b.CloseAll(ctx)

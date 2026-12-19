@@ -75,6 +75,7 @@ var callActions = map[string]string{
 	"/magrathea.local.v1.LocalAgentService/PublishService":  actionUse,
 	"/magrathea.local.v1.LocalAgentService/StartService":    actionUse,
 	"/magrathea.local.v1.LocalAgentService/StopService":     actionUse,
+	"/magrathea.local.v1.LocalAgentService/StopAllServices": actionUse,
 	"/magrathea.local.v1.LocalAgentService/SetServiceAllow": actionService,
 	"/magrathea.local.v1.LocalAgentService/RemoveService":   actionService,
 }

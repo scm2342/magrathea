@@ -16,7 +16,9 @@ import (
 
 // Action is what a menu item does.
 type Action struct {
-	Kind string // open (a page of the web GUI), exit (select the exit node), reconnect, connect, disconnect, quit
+	// open (a page of the web GUI), exit (select the exit node), reconnect, connect, disconnect, end-debug,
+	// stop-services, quit
+	Kind string
 	Arg  string // the page, or the exit node selection ("" default, off, a name)
 }
 
@@ -97,6 +99,8 @@ func Menu(v View, admin bool) MenuItem {
 	} else {
 		add(MenuItem{ID: 43, Label: "No debug session", Enabled: false})
 	}
+	// Plan 61 §8: the services that this device published (the safe direction: no password).
+	add(MenuItem{ID: 44, Label: "Stop all services", Enabled: v.ServicesActive, Action: Action{"stop-services", ""}})
 	// Magrathea.
 	add(MenuItem{ID: 26, Sep: true})
 	add(MenuItem{ID: 21, Label: "Open Magrathea", Enabled: true, Action: Action{"open", "start"}})

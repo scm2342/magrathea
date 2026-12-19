@@ -121,6 +121,9 @@ sudo magrathea services start -for 2d wiki
   them.
 - `services list` also shows the services that the device published, with their state (`active`, `pending` or
   `stopped`), their audience and their end.
+- `magrathea status`, the page "This device" of the web GUI, the TUI and the tray show "this device offers N services
+  in the network" while a service of the device is in the overlay. The tray item "Stop all services" stops each active
+  service that the device published.
 
 ### The pre-approval
 

@@ -326,6 +326,9 @@ type DeviceStatus struct {
 	DocumentsRestricted bool   `json:"documents_restricted,omitempty"`
 	// Release 0.40 (plan 47 §6.1): an admin started a debug session under the debug grant, until this time.
 	DebugAdminUntil string `json:"debug_admin_until,omitempty"`
+	// Plan 61 §8: the services of this device in the overlay, and the active services that it published (read only).
+	ServicesOffered   uint32 `json:"services_offered,omitempty"`
+	ServicesPublished uint32 `json:"services_published,omitempty"`
 }
 
 type LocalExit struct {
@@ -406,6 +409,7 @@ func (t *tools) deviceStatus(ctx context.Context, _ none) (DeviceStatus, error) 
 	out.DocumentsWaiting, out.DocumentsDeadline = st.GetDocumentsWaiting(), timeText(st.GetDocumentsDeadlineMs())
 	out.DocumentsRestricted = st.GetDocumentsRestricted()
 	out.DebugAdminUntil = timeText(st.GetDebugAdminUntilMs())
+	out.ServicesOffered, out.ServicesPublished = st.GetServicesOffered(), st.GetServicesPublished()
 	switch {
 	case d == nil || d.GetMode() != "split":
 		out.DNS = "off: " + d.GetReason()

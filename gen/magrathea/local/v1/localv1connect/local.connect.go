@@ -117,6 +117,9 @@ const (
 	// LocalAgentServiceStopServiceProcedure is the fully-qualified name of the LocalAgentService's
 	// StopService RPC.
 	LocalAgentServiceStopServiceProcedure = "/magrathea.local.v1.LocalAgentService/StopService"
+	// LocalAgentServiceStopAllServicesProcedure is the fully-qualified name of the LocalAgentService's
+	// StopAllServices RPC.
+	LocalAgentServiceStopAllServicesProcedure = "/magrathea.local.v1.LocalAgentService/StopAllServices"
 	// LocalAgentServiceStartServiceProcedure is the fully-qualified name of the LocalAgentService's
 	// StartService RPC.
 	LocalAgentServiceStartServiceProcedure = "/magrathea.local.v1.LocalAgentService/StartService"
@@ -189,6 +192,8 @@ type LocalAgentServiceClient interface {
 	RemoveService(context.Context, *connect.Request[v1.RemoveServiceRequest]) (*connect.Response[v1.RemoveServiceResponse], error)
 	// Release 0.51 (plan 61 §8, §9): stop and start a service of this device, and the pre-approval of the user.
 	StopService(context.Context, *connect.Request[v1.StopServiceRequest]) (*connect.Response[v1.StopServiceResponse], error)
+	// StopAllServices stops each active service that this device published (the tray: "Stop all services").
+	StopAllServices(context.Context, *connect.Request[v1.StopAllServicesRequest]) (*connect.Response[v1.StopAllServicesResponse], error)
 	StartService(context.Context, *connect.Request[v1.StartServiceRequest]) (*connect.Response[v1.StartServiceResponse], error)
 	SetServiceAllow(context.Context, *connect.Request[v1.SetServiceAllowRequest]) (*connect.Response[v1.SetServiceAllowResponse], error)
 	// Release 0.51 (plan 60 §3.4, §5): check an attachment of a document version that the frontend got from a node. The
@@ -371,6 +376,12 @@ func NewLocalAgentServiceClient(httpClient connect.HTTPClient, baseURL string, o
 			connect.WithSchema(localAgentServiceMethods.ByName("StopService")),
 			connect.WithClientOptions(opts...),
 		),
+		stopAllServices: connect.NewClient[v1.StopAllServicesRequest, v1.StopAllServicesResponse](
+			httpClient,
+			baseURL+LocalAgentServiceStopAllServicesProcedure,
+			connect.WithSchema(localAgentServiceMethods.ByName("StopAllServices")),
+			connect.WithClientOptions(opts...),
+		),
 		startService: connect.NewClient[v1.StartServiceRequest, v1.StartServiceResponse](
 			httpClient,
 			baseURL+LocalAgentServiceStartServiceProcedure,
@@ -421,6 +432,7 @@ type localAgentServiceClient struct {
 	publishService    *connect.Client[v1.PublishServiceRequest, v1.PublishServiceResponse]
 	removeService     *connect.Client[v1.RemoveServiceRequest, v1.RemoveServiceResponse]
 	stopService       *connect.Client[v1.StopServiceRequest, v1.StopServiceResponse]
+	stopAllServices   *connect.Client[v1.StopAllServicesRequest, v1.StopAllServicesResponse]
 	startService      *connect.Client[v1.StartServiceRequest, v1.StartServiceResponse]
 	setServiceAllow   *connect.Client[v1.SetServiceAllowRequest, v1.SetServiceAllowResponse]
 	checkAttachment   *connect.Client[v1.CheckAttachmentRequest, v1.CheckAttachmentResponse]
@@ -561,6 +573,11 @@ func (c *localAgentServiceClient) StopService(ctx context.Context, req *connect.
 	return c.stopService.CallUnary(ctx, req)
 }
 
+// StopAllServices calls magrathea.local.v1.LocalAgentService.StopAllServices.
+func (c *localAgentServiceClient) StopAllServices(ctx context.Context, req *connect.Request[v1.StopAllServicesRequest]) (*connect.Response[v1.StopAllServicesResponse], error) {
+	return c.stopAllServices.CallUnary(ctx, req)
+}
+
 // StartService calls magrathea.local.v1.LocalAgentService.StartService.
 func (c *localAgentServiceClient) StartService(ctx context.Context, req *connect.Request[v1.StartServiceRequest]) (*connect.Response[v1.StartServiceResponse], error) {
 	return c.startService.CallUnary(ctx, req)
@@ -638,6 +655,8 @@ type LocalAgentServiceHandler interface {
 	RemoveService(context.Context, *connect.Request[v1.RemoveServiceRequest]) (*connect.Response[v1.RemoveServiceResponse], error)
 	// Release 0.51 (plan 61 §8, §9): stop and start a service of this device, and the pre-approval of the user.
 	StopService(context.Context, *connect.Request[v1.StopServiceRequest]) (*connect.Response[v1.StopServiceResponse], error)
+	// StopAllServices stops each active service that this device published (the tray: "Stop all services").
+	StopAllServices(context.Context, *connect.Request[v1.StopAllServicesRequest]) (*connect.Response[v1.StopAllServicesResponse], error)
 	StartService(context.Context, *connect.Request[v1.StartServiceRequest]) (*connect.Response[v1.StartServiceResponse], error)
 	SetServiceAllow(context.Context, *connect.Request[v1.SetServiceAllowRequest]) (*connect.Response[v1.SetServiceAllowResponse], error)
 	// Release 0.51 (plan 60 §3.4, §5): check an attachment of a document version that the frontend got from a node. The
@@ -816,6 +835,12 @@ func NewLocalAgentServiceHandler(svc LocalAgentServiceHandler, opts ...connect.H
 		connect.WithSchema(localAgentServiceMethods.ByName("StopService")),
 		connect.WithHandlerOptions(opts...),
 	)
+	localAgentServiceStopAllServicesHandler := connect.NewUnaryHandler(
+		LocalAgentServiceStopAllServicesProcedure,
+		svc.StopAllServices,
+		connect.WithSchema(localAgentServiceMethods.ByName("StopAllServices")),
+		connect.WithHandlerOptions(opts...),
+	)
 	localAgentServiceStartServiceHandler := connect.NewUnaryHandler(
 		LocalAgentServiceStartServiceProcedure,
 		svc.StartService,
@@ -890,6 +915,8 @@ func NewLocalAgentServiceHandler(svc LocalAgentServiceHandler, opts ...connect.H
 			localAgentServiceRemoveServiceHandler.ServeHTTP(w, r)
 		case LocalAgentServiceStopServiceProcedure:
 			localAgentServiceStopServiceHandler.ServeHTTP(w, r)
+		case LocalAgentServiceStopAllServicesProcedure:
+			localAgentServiceStopAllServicesHandler.ServeHTTP(w, r)
 		case LocalAgentServiceStartServiceProcedure:
 			localAgentServiceStartServiceHandler.ServeHTTP(w, r)
 		case LocalAgentServiceSetServiceAllowProcedure:
@@ -1011,6 +1038,10 @@ func (UnimplementedLocalAgentServiceHandler) RemoveService(context.Context, *con
 
 func (UnimplementedLocalAgentServiceHandler) StopService(context.Context, *connect.Request[v1.StopServiceRequest]) (*connect.Response[v1.StopServiceResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.local.v1.LocalAgentService.StopService is not implemented"))
+}
+
+func (UnimplementedLocalAgentServiceHandler) StopAllServices(context.Context, *connect.Request[v1.StopAllServicesRequest]) (*connect.Response[v1.StopAllServicesResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.local.v1.LocalAgentService.StopAllServices is not implemented"))
 }
 
 func (UnimplementedLocalAgentServiceHandler) StartService(context.Context, *connect.Request[v1.StartServiceRequest]) (*connect.Response[v1.StartServiceResponse], error) {

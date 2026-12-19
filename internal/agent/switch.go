@@ -175,7 +175,7 @@ func (a *Agent) disconnectNebula(ctx context.Context, by string) error {
 			"(the setting connection.user_disconnect of the network, or a required exit node)"))
 	}
 	// The services of this device stop first (plan 61 §9; best effort: the supervisor stops their proxies anyway).
-	a.stopPublished(ctx)
+	_, _ = a.stopPublished(ctx)
 	// The state first: the condition of the unit (and the path unit) then does not start Nebula again.
 	st := disconnectState{SinceMs: a.opt.Now().UnixMilli(), By: by}
 	b, _ := json.Marshal(st)

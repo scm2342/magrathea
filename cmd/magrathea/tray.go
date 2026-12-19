@@ -23,6 +23,8 @@ import (
 	"syscall"
 	"time"
 
+	"connectrpc.com/connect"
+
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
 	"github.com/scm2342/magrathea/internal/admin"
@@ -254,6 +256,19 @@ func (t *trayApp) EndDebug(ctx context.Context) error {
 	}
 	_, err = s.EndDebug(ctx)
 	return err
+}
+
+// StopAllServices stops the services that this device published (plan 61 §8).
+func (t *trayApp) StopAllServices(ctx context.Context) (stopped, failed []string, err error) {
+	s, err := t.dial(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	resp, err := s.Local().StopAllServices(ctx, connect.NewRequest(&localv1.StopAllServicesRequest{}))
+	if err != nil {
+		return nil, nil, err
+	}
+	return resp.Msg.GetStopped(), resp.Msg.GetFailed(), nil
 }
 
 func (t *trayApp) CloseAll(ctx context.Context) ([]string, error) {

@@ -70,6 +70,8 @@ service LocalAgentService {
   rpc RemoveService(RemoveServiceRequest) returns (RemoveServiceResponse);
   // Release 0.51 (plan 61 §8, §9): stop and start a service of this device, and the pre-approval of the user.
   rpc StopService(StopServiceRequest) returns (StopServiceResponse);
+  // StopAllServices stops each active service that this device published (the tray: "Stop all services").
+  rpc StopAllServices(StopAllServicesRequest) returns (StopAllServicesResponse);
   rpc StartService(StartServiceRequest) returns (StartServiceResponse);
   rpc SetServiceAllow(SetServiceAllowRequest) returns (SetServiceAllowResponse);
   // Release 0.51 (plan 60 §3.4, §5): check an attachment of a document version that the frontend got from a node. The
@@ -162,6 +164,13 @@ message StopServiceRequest {
 }
 
 message StopServiceResponse {}
+
+message StopAllServicesRequest {}
+
+message StopAllServicesResponse {
+  repeated string stopped = 1; // the names of the stopped services
+  repeated string failed = 2; // the names of the services that did not stop (the agent log has the error)
+}
 
 message StartServiceRequest {
   string name = 1; // a service that this device published
@@ -442,6 +451,10 @@ message GetStatusResponse {
   // Release 0.40 (plan 47 §6.1): an admin started a debug session on this device under its debug grant, and the agent
   // answers in it until this time (local clock; 0: none). No name of the admin (the lock screen); GetDebug has it.
   int64 debug_admin_until_ms = 27;
+  // Plan 61 §8: the services of this device in the overlay (with an end in the future), and the active services that
+  // this device published (StopAllServices stops them).
+  uint32 services_offered = 28;
+  uint32 services_published = 29;
 }
 
 message SetConnectedRequest {

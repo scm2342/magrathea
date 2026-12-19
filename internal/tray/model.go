@@ -141,6 +141,11 @@ func conditions(s Snapshot, now time.Time) []Condition {
 		out = append(out, Condition{"debug", "An admin started a debug session on this device until " +
 			time.UnixMilli(until).Local().Format("15:04"), "device", true})
 	}
+	// Plan 61 §8: "this device offers N services" (a line, not a warning).
+	if lines := devclient.ServiceNotices(st); len(lines) > 0 {
+		t := strings.TrimSuffix(lines[0], " (magrathea services list)")
+		out = append(out, Condition{"services", strings.ToUpper(t[:1]) + t[1:], "device", false})
+	}
 	if ms := st.GetManifestConfirmedMs(); ms > 0 && now.Sub(time.UnixMilli(ms)) > manifestOld {
 		out = append(out, Condition{"manifest", "The list of the server nodes is old: tell your admin", "device", true})
 	}
@@ -239,6 +244,7 @@ type View struct {
 	ExitChoice       string // the selection of the user ("" default, off, a name)
 	ExitMode         string // the exit mode of the network: with "required" the menu has no "No exit node"
 	DebugAdmin       bool   // release 0.40: a session of an admin under the debug grant: the menu has "End now"
+	ServicesActive   bool   // plan 61 §8: this device published an active service: "Stop all services" is enabled
 }
 
 // IconName is the name of the icon files: connected or disconnected, with -warn when something needs attention.
@@ -287,6 +293,7 @@ func (t *Tracker) Step(s Snapshot, prefs Prefs, now time.Time) (View, []Notifica
 		v.ExitActive, v.ExitNodes, v.ExitChoice, v.ExitMode = e.GetActive(), e.GetExitNodes(), e.GetSelection(), e.GetMode()
 	}
 	v.DebugAdmin = s.Status.GetDebugAdminUntilMs() > now.UnixMilli()
+	v.ServicesActive = s.Status.GetServicesPublished() > 0
 	cur := map[string]Condition{}
 	for _, c := range conds {
 		cur[c.Key] = c

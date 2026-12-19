@@ -131,7 +131,7 @@ func (a *Agent) Forget(ctx context.Context, network string, localOnly bool, osUs
 	}
 	res := &localv1.ForgetResponse{Statement: statement}
 	if !localOnly {
-		a.stopPublished(ctx) // plan 61 §9: also when the self-revocation does not reach a node
+		_, _ = a.stopPublished(ctx) // plan 61 §9: also when the self-revocation does not reach a node
 		sctx, cancel := context.WithTimeout(ctx, 30*time.Second)
 		err := a.newClient().leave(sctx, signed)
 		cancel()

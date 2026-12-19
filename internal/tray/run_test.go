@@ -31,6 +31,14 @@ type fakeBackend struct {
 	switches []bool // the calls of SetConnected
 	ended    int    // the calls of EndDebug (release 0.40)
 	endErr   error  // the error of EndDebug
+	stops    int    // the calls of StopAllServices (plan 61)
+}
+
+func (f *fakeBackend) StopAllServices(context.Context) ([]string, []string, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.stops++
+	return []string{"dev"}, nil, f.fail
 }
 
 func (f *fakeBackend) EndDebug(context.Context) error {
@@ -284,6 +292,37 @@ func TestEndDebugText(t *testing.T) {
 			t.Errorf("the text: %q", n.Body)
 		}
 	}
+	cancel()
+	<-done
+}
+
+// TestStopAllServicesAction (plan 61 §8): the item calls StopAllServices and says the number in a notification.
+func TestStopAllServicesAction(t *testing.T) {
+	b := &fakeBackend{st: connected(), watch: true, changed: make(chan struct{}, 1)}
+	ui := &fakeUI{}
+	actions := make(chan Action, 1)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	done := make(chan error, 1)
+	go func() {
+		done <- Run(ctx, b, ui, actions, Options{Prefs: func() Prefs { return Prefs{} }, Open: func(string) error { return nil }})
+	}()
+	actions <- Action{"stop-services", ""}
+	waitFor(t, "the notification", func() bool {
+		_, ns := ui.last()
+		return slices.ContainsFunc(ns, func(n Notification) bool { return n.Key == "stop-services" })
+	})
+	_, ns := ui.last()
+	for _, n := range ns {
+		if n.Key == "stop-services" && n.Body != "1 service stopped." {
+			t.Errorf("the text: %q", n.Body)
+		}
+	}
+	b.mu.Lock()
+	if b.stops != 1 {
+		t.Errorf("the calls: %d", b.stops)
+	}
+	b.mu.Unlock()
 	cancel()
 	<-done
 }

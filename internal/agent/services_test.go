@@ -366,7 +366,7 @@ func TestServicePublishCall(t *testing.T) {
 // TestServiceUserCalls (plan 61 §8, §9, use 3): the pre-approval needs the action service and a valid content; inside
 // it, publish and start need only the action use (the lifetime ends with it); outside, the action service. Stop needs
 // only the action use. The agent keeps the last request of each service; start sends it again; list shows the records
-// and the pre-approval; a disconnect stops the active services.
+// and the pre-approval; StopAllServices (the tray, a disconnect) stops the active services that are not at their end.
 func TestServiceUserCalls(t *testing.T) {
 	dir := t.TempDir()
 	a := newAgent(dir, nil)
@@ -494,19 +494,28 @@ func TestServiceUserCalls(t *testing.T) {
 	if _, err := l.StartService(use, connect.NewRequest(&localv1.StartServiceRequest{Name: "dev"})); connect.CodeOf(err) != connect.CodePermissionDenied {
 		t.Errorf("a start after the clear of the pre-approval: %v", err)
 	}
+	if off, pub := a.serviceCounts(now); off != 0 || pub != 1 { // api is at its end
+		t.Errorf("the counts of the status: %d %d", off, pub)
+	}
 	n := len(got)
-	a.stopPublished(context.Background())
+	all, err := l.StopAllServices(use, connect.NewRequest(&localv1.StopAllServicesRequest{}))
+	if err != nil || !slices.Equal(all.Msg.GetStopped(), []string{"dev"}) || len(all.Msg.GetFailed()) != 0 {
+		t.Errorf("StopAllServices: %v %v", all, err)
+	}
+	if _, pub := a.serviceCounts(now); pub != 0 {
+		t.Errorf("the published count after the stops: %d", pub)
+	}
 	var stopped []string
 	for _, r := range got[n:] {
 		if r.GetStop() {
 			stopped = append(stopped, r.GetName())
 		}
 	}
-	if !slices.Equal(stopped, []string{"api", "dev"}) {
-		t.Errorf("the stops at a disconnect: %v", stopped)
+	if !slices.Equal(stopped, []string{"dev"}) {
+		t.Errorf("the stop requests: %v", stopped)
 	}
 	pub, _ := a.publishedServices()
-	if pub["api"].GetState() != "stopped" || pub["dev"].GetState() != "stopped" {
+	if pub["api"].GetState() != "active" || pub["dev"].GetState() != "stopped" {
 		t.Errorf("the records after the stops: %v", pub)
 	}
 	if _, err := l.RemoveService(svc, connect.NewRequest(&localv1.RemoveServiceRequest{Name: "api"})); err != nil {

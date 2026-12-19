@@ -91,3 +91,17 @@ func DocumentNotices(st *localv1.GetStatusResponse, now time.Time) []string {
 	}
 	return []string{docs + " to read (magrathea consent list)"}
 }
+
+// ServiceNotices is the line of plan 61 §8 while a service of this device is in the overlay: "this device offers N
+// services".
+func ServiceNotices(st *localv1.GetStatusResponse) []string {
+	n := st.GetServicesOffered()
+	if n == 0 {
+		return nil
+	}
+	svc := "1 service"
+	if n > 1 {
+		svc = fmt.Sprintf("%d services", n)
+	}
+	return []string{"this device offers " + svc + " in the network (magrathea services list)"}
+}

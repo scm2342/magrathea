@@ -40,7 +40,7 @@ func TestMenu(t *testing.T) {
 	walk(m)
 	for k := range kinds {
 		switch k {
-		case "", "open", "exit", "reconnect", "connect", "disconnect", "quit":
+		case "", "open", "exit", "reconnect", "connect", "disconnect", "stop-services", "quit":
 		default:
 			t.Errorf("an action %q in the menu: only actions without a step-up", k)
 		}
@@ -289,7 +289,8 @@ func TestMenuOrder(t *testing.T) {
 		got = append(got, c.Label)
 	}
 	want := []string{"Connected", "Log in on this device", "|", "Disconnect", "Exit node", "Reconnect all tunnels",
-		"No debug session", "|", "Open Magrathea", "Log in", "Changes", "Add a device…", "Desktop settings…", "|",
+		"No debug session", "Stop all services", "|", "Open Magrathea", "Log in", "Changes", "Add a device…",
+		"Desktop settings…", "|",
 		"Forget network…", "|", "Quit the tray"}
 	if !slices.Equal(got, want) {
 		t.Errorf("the menu:\n%q\nwant\n%q", got, want)
@@ -368,5 +369,24 @@ func TestNotificationIDs(t *testing.T) {
 	}
 	if h := notifyHints(Notification{Urgency: 2}); h["urgency"].Value() != byte(2) {
 		t.Errorf("the hints: %v", h)
+	}
+}
+
+// TestStopAllServicesItem (plan 61 §8): the item "Stop all services" is always in the menu (a stable structure), and
+// it is enabled only while this device published an active service; the status line says the number.
+func TestStopAllServicesItem(t *testing.T) {
+	for _, active := range []bool{false, true} {
+		m := Menu(View{Title: "Connected", ServicesActive: active}, false)
+		if f, ok := m.Find(44); !ok || f.Enabled != active || f.Action != (Action{"stop-services", ""}) {
+			t.Errorf("active %v: %+v", active, f)
+		}
+	}
+	var tr Tracker
+	st := &localv1.GetStatusResponse{DeviceState: "active", ServicesOffered: 2, ServicesPublished: 1}
+	v, _ := tr.Step(Snapshot{Status: st}, Prefs{}, time.Now())
+	if !v.ServicesActive || !slices.ContainsFunc(v.Info, func(c Condition) bool {
+		return c.Key == "services" && c.Text == "This device offers 2 services in the network"
+	}) {
+		t.Errorf("the view: %+v", v)
 	}
 }
