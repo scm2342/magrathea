@@ -349,3 +349,30 @@ func TestStatusHostname(t *testing.T) {
 		}
 	}
 }
+
+// TestEventKeysPruned (S-446, SR-2026-12-19): the operator keeps the key of an Event only for eventInterval, so a
+// route whose names change in a loop does not grow the memory of the operator for ever.
+func TestEventKeysPruned(t *testing.T) {
+	kube := newFakeKube()
+	srv := httptest.NewServer(kube)
+	defer srv.Close()
+	o, err := New(testConfig(t), &k8sapi.Client{Base: srv.URL, HTTP: srv.Client()}, newFakeMagrathea(),
+		slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	now := time.Now()
+	o.now = func() time.Time { return now }
+	r := &Route{Kind: "HTTPRoute"}
+	r.Metadata.Name, r.Metadata.Namespace, r.Metadata.UID = "web", "team-a", "uid-1"
+	for i := range 50 {
+		_ = o.writeEvents(context.Background(), []routeEvent{{route: r, reason: "NameOutsideZone",
+			names: []string{fmt.Sprintf("n%d.example.com", i)}}})
+	}
+	now = now.Add(eventInterval + time.Second)
+	_ = o.writeEvents(context.Background(), []routeEvent{{route: r, reason: "NameOutsideZone",
+		names: []string{"last.example.com"}}})
+	if len(o.events) != 1 {
+		t.Errorf("%d Event keys after eventInterval, want 1", len(o.events))
+	}
+}

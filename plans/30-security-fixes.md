@@ -2997,8 +2997,9 @@ no row for plan 60 and for use 3 of plan 61 (E-04); `FuzzApply` does not reach t
 - [x] S-445 (low, P-I): `PublishService` writes the backends after the request and no new generation. Fix: write the
   backends before the request (back on an error) and a new generation after it. Tests: agent. Done: `PublishService`
   writes a new generation after the backends (as `SetServiceBackend`); `TestServicePublishCall`.
-- [ ] S-446 (low, P-A, A11): the operator keeps each Event key for ever (`o.events`). Fix: a limit and the removal of
-  the keys of a route that is gone. Tests: k8soperator.
+- [x] S-446 (low, P-A, A11): the operator keeps each Event key for ever (`o.events`). Fix: a limit and the removal of
+  the keys of a route that is gone. Tests: k8soperator. Done: `writeEvents` removes the keys older than
+  `eventInterval`; `TestEventKeysPruned`.
 - [ ] S-447 (low, P-AUTHZ, A5): the review of `ApproveService` and `RemoveService` shows only the ID `dsv_…`. Fix:
   `OpText` knows the IDs of services (name and host). Tests: admin.
 - [ ] S-448 (low, P-OPS): `consent save` of the CLI writes an empty file when the agent gives no certificate. Fix: the

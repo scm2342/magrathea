@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -464,6 +465,11 @@ func eventText(reason string, names []string) string {
 // eventInterval.
 func (o *Operator) writeEvents(ctx context.Context, evs []routeEvent) error {
 	var errs []error
+	// S-446 (SR-2026-12-19): a key older than eventInterval has no use (the Event is written again), so it goes; else a
+	// route whose names change in a loop grows the map for ever.
+	o.mu.Lock()
+	maps.DeleteFunc(o.events, func(_ string, last time.Time) bool { return o.now().Sub(last) >= eventInterval })
+	o.mu.Unlock()
 	for _, ev := range evs {
 		r := ev.route
 		msg := eventText(ev.reason, ev.names)
