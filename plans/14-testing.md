@@ -105,7 +105,10 @@ of `README.md`, `doc/` or `mobile/` changes the source of all VM tests, so each 
 |------|--------|--------|----------|--------|------|
 | 2026-12-19 | `1f33dbb6` | 1517 | 84 min 21 s | 3 | `TestStopDuringLongPoll` (load), `android-emulator` (an ANR under load; passed alone), `device-services` (the bug S-462) |
 | 2026-12-19 | `d25a2603` | 1442 | 84 min 11 s | 3 | `consent` (a bug: the start of a CA certificate after the clock of the server), `routing` and `device-services` (load: the enrollment hung 13 s, a QEMU stopped; both passed alone) |
+| 2026-12-19 | `566f845a` | 1332 | 78 min 45 s | 3 | `node-routing` (the join before the first leader: load), `e2e-basic` (db wrote no generation for 33 s after its key rotation; alone 0.13 s: probably a stall of the disk, not proven), `android-emulator`; all three passed alone. Partly cached from the runs before: not comparable |
 
+Each of the three runs failed three other VM tests under load, and each of them passed alone: with 62 VM tests, 6
+builds at the same time are at the limit of the machine (the VMs needed up to 2 minutes 40 seconds to start).
 Earlier local runs took 65 to 95 minutes for approximately 1350 builds. The first run on a remote store (`nixda`,
 2026-12-17) stopped after 20 minutes and 58 builds at a limit of 32 vCPUs. A run of `check-remote` on nixbuild.net
 on the same commit is open: record it in this table (the duration, the builds, the CPU time and the cost).
