@@ -3014,8 +3014,9 @@ no row for plan 60 and for use 3 of plan 61 (E-04); `FuzzApply` does not reach t
 - [x] S-452 (low, P-DOC): two parts of `doc/admin/https.md` (the web server outside Kubernetes, the advice for
   `approver-policy`) are not tested and not marked. Fix: mark them. Done: the section "A web server outside
   Kubernetes" and the advice of `approver-policy` in `doc/admin/https.md` are marked as not tested.
-- [ ] S-453 (low, P-DOC): `doc/user/security.md` says nothing about the services of a device and the CA certificate of
-  an attachment. Fix: a section.
+- [x] S-453 (low, P-DOC): `doc/user/security.md` says nothing about the services of a device and the CA certificate of
+  an attachment. Fix: a section. Done: the section "Services of your device and certificates of the network" in
+  `doc/user/security.md`.
 - [ ] S-454 (low, P-OPS, A5): `admin service offer` and `propose_service_offer` set each field that is not given to
   its default, so a change of only the groups sets the lifetime to "no end"; the default `max` of an offer of a
   profile is 3, question 518 says 5. Fix: a change keeps the current values; the default for a profile is 5. Tests:

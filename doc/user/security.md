@@ -65,6 +65,19 @@ A lock is not a control against you: with root rights on your device, you contro
 When you do not trust the admins of a network with your internet traffic, do not join it on a device that you use for
 other things.
 
+## Services of your device and certificates of the network
+
+- A service of your device is a port of your device in the network ([Services of your device](services.md)). Each
+  person in its audience can connect to it, and the program behind the port sees each connection from a loopback
+  address: a program that trusts local connections then trusts these persons too. Publish only a program that has its
+  own login, and stop a service that you do not use (`magrathea services stop`, or "Stop all services" in the tray).
+- A disconnect and "Forget network" stop the services of your device. A pre-approval lets programs of your device
+  publish without your password: keep its ports, its audience and its time small.
+- A document of the network can have the CA certificate of the web sites of the network
+  ([A certificate of your network](documents.md#a-certificate-of-your-network)). When you add it to the trust store
+  of your device, your browser trusts each web site that this CA signs, inside the limits of the certificate. Check
+  the fingerprint and the limits before you add it, and remove it when you leave the network.
+
 ## What you can do
 
 - Use a passkey for your account when the admins permit it: a passkey protects you against phishing
