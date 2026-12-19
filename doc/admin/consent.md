@@ -113,7 +113,7 @@ openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -keyout roo
 ```
 
 - Keep `root.key` offline. Sign an intermediate CA for each place that makes certificates, with the same limits or
-  smaller ones.
+  smaller ones (refer to [HTTPS for the web sites](https.md)).
 - A certificate of a web site has no common name, or a common name in the zone: GnuTLS and Windows refuse a common
   name of free text under these limits. A web site for Windows has a DNS name, not only an IP address.
 

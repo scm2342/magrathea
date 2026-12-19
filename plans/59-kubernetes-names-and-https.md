@@ -478,6 +478,23 @@ a cluster:
 - (d) The PROXY protocol in the proxy.
 - (e) The documentation with the recipe; the VM test `k8s-https`.
 
+### 11.1 The state of step (e) (technical defaults, decided by the agent)
+
+- The page `doc/admin/https.md` has the recipe of §6.2 with the commands of OpenSSL 3 (the intermediate with
+  `extendedKeyUsage=serverAuth` as the root of plan 60), the `Issuer`, the Gateway with a wildcard listener, the
+  `EnvoyProxy` with the class of Magrathea, a web server outside Kubernetes, the security notes of §6.2 and the limits
+  of §6.3. `kubernetes.md` and `consent.md` link to it.
+- The VM test `k8s-https` uses cert-manager 1.22.0 (the static manifest; the flag `--enable-gateway-api`) and Envoy
+  Gateway 1.10.1 (`install.yaml`, with the CRDs of Gateway API 1.6.1) with the Envoy image of that release
+  (`distroless-v1.40.2`). The five images (about 570 MB) come from `dockerTools.pullImage` with digests
+  (`legacyPackages.k8sHttpsImages`). The `EnvoyProxy` names the Envoy image without the digest, so that k3s uses the
+  imported image.
+- The test is in `slowChecks`, not in `check`: the images come from external registries, and the VM has 6 GiB.
+  `vm-test k8s-https` runs it; the release procedure runs it before each release (`release/README.md`, step 1).
+- The name outside the limits: a second listener of the Gateway for `evil.home.internal`. cert-manager issues its
+  certificate (it does not check the name constraints of the intermediate); curl refuses it with "permitted subtree
+  violation", and Magrathea does not publish the name (outside the scope of the namespace).
+
 ## 12. The security review of 2026-12-18 and the questions
 
 A Fable agent reviewed the design of commit 6a629030 against the code and the base plans (R-01 to R-20; the

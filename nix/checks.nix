@@ -17,7 +17,65 @@
             magrathea = config.packages.magrathea;
           }
         );
+        # Release 0.51 (plan 59 §9): HTTPS with cert-manager and Envoy Gateway from pinned images and the recipe of
+        # doc/admin/https.md. Not in check: the images come from external registries (about 570 MB), and the VM is
+        # large. vm-test k8s-https runs it.
+        k8s-https = pkgs.testers.runNixOSTest (
+          import ./tests/k8s-https.nix {
+            magratheaModule = ./module.nix;
+            magrathea = config.packages.magrathea;
+            k8sImage = config.packages.k8s-image;
+            chart = ../contrib/helm/magrathea-k8s;
+            images = config.legacyPackages.k8sHttpsImages;
+            certManager = pkgs.fetchurl {
+              url = "https://github.com/cert-manager/cert-manager/releases/download/v1.22.0/cert-manager.yaml";
+              hash = "sha256-MZiNQLgJ4qBzk8P7y5VGAbwmL7UOLGv7OU+Kz1ejSP0=";
+            };
+            envoyGateway = pkgs.fetchurl {
+              url = "https://github.com/envoyproxy/gateway/releases/download/v1.10.1/install.yaml";
+              hash = "sha256-/uKY9LUK7PHmGjVsqJ3376ErB+iX7R4ahvV+n74P+3A=";
+            };
+          }
+        );
       };
+      # The pinned images of the VM test k8s-https (plan 59 §9): cert-manager 1.22.0 and Envoy Gateway 1.10.1 with the
+      # Envoy image of that release. The names are the names of the manifests, so that k3s uses the imported images.
+      legacyPackages.k8sHttpsImages =
+        let
+          pull =
+            name: tag: digest: hash:
+            pkgs.dockerTools.pullImage {
+              imageName = name;
+              imageDigest = digest;
+              finalImageName = name;
+              finalImageTag = tag;
+              inherit hash;
+              os = "linux";
+              arch = "amd64";
+            };
+        in
+        {
+          cert-manager-controller =
+            pull "quay.io/jetstack/cert-manager-controller" "v1.22.0"
+              "sha256:cf1702d844d598bb53e8a4dd4effe4f841b3794859283f82fb8f450dd0e46802"
+              "sha256-VQ/IPqTYKRvt36NUlLZ1w6cdXht2R6O6P54MlmA7+Zw=";
+          cert-manager-webhook =
+            pull "quay.io/jetstack/cert-manager-webhook" "v1.22.0"
+              "sha256:22153db422d5069ee492b77d62891e4b8b9ab9dd11f18eaee0ff24d4af89ee5b"
+              "sha256-u6JW2gHtAxaaT7rgy8l4oYIHg1SUpVKFIwXiYkXYw88=";
+          cert-manager-cainjector =
+            pull "quay.io/jetstack/cert-manager-cainjector" "v1.22.0"
+              "sha256:bdadc8b553f396f148ad62586b573f8faf47a1e4fc4891114374e1ac387aa7ca"
+              "sha256-cyYTl30sCmplEZzoKLKAGoWT2YR0finhJ7z6rmQ3cgg=";
+          envoy-gateway =
+            pull "docker.io/envoyproxy/gateway" "v1.10.1"
+              "sha256:2a44052a88f02ae07e693543b19f88a8b800e6487433b9ec63d3eefff05cf9fd"
+              "sha256-GXBYVd/4Lie2nqMvG1/6JKwEJkhxuHrIejVYrzbPDxE=";
+          envoy =
+            pull "docker.io/envoyproxy/envoy" "distroless-v1.40.2"
+              "sha256:09ca6f2140a61ad8df11779a4a30d52b48433d444466328494f9188c9c35eded"
+              "sha256-R7emy1PI19/Xsci1H48KKoljNG/BY7tWyeAbATdi7HU=";
+        };
       # The devshell command check-remote (nix/check-remote.sh; `nix` comes from the PATH of the caller).
       legacyPackages.checkRemote = pkgs.writeShellApplication {
         name = "check-remote";

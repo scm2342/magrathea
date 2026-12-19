@@ -243,6 +243,18 @@ of plan 30, or the limits of the documentation).
 - **Stays:** the backends of the Services trust the cluster; a person who can make pods in the proxy namespace holds
   the devices of the Services; the traffic of clients to a Service goes through the cluster; a hosted cluster can
   change its signing keys (the key report warns, plan 56 §5.1).
+- **HTTPS with a private CA (plan 59 §6.2, release 0.51):** the intermediate CA of a cluster is a Secret in the
+  cluster. A11, and each person who can read that Secret or make a Gateway, a Certificate or a CertificateRequest in
+  the namespace of the `Issuer`, gets certificates for each name that the intermediate permits, also for names that
+  Magrathea refused (cert-manager does not know the scope). The browsers of the devices with the root accept them for
+  the part of the zone of the cluster. Controls: the root is offline with the limits of the zone (plan 60); the
+  intermediate has the limits of the cluster label; the devices refuse other names (the VM test `k8s-https`); the
+  documentation recommends a namespaced `Issuer` and `approver-policy`. Stays: the web sites of the part of the zone of
+  a compromised cluster.
+- **The authors of Gateways and routes (plan 59 §3.4):** a person who can write a route gets the names of its route
+  in the scope of the namespace of the route (not more); the operator trusts the labels of a gateway Service only in a
+  namespace of the kind `controller`. Stays: each person who can write a Service in that namespace gets the scope of
+  each namespace with an entry of the kind `services` (the documentation: give this right only to the controller).
 
 ## 4. Functions with their own risks (E-04 of SR-2026-12-02b)
 

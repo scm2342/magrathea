@@ -378,6 +378,9 @@ route wait in their own request. `magrathea admin k8s service show prod envoy-ga
 waiting request with its source namespace and its hash. `approve -request <hash>` approves the request of that
 namespace.
 
+**HTTPS.** The gateway has the certificates; Magrathea sends only TCP. For certificates of a private CA with
+cert-manager, refer to [HTTPS for the web sites](https.md).
+
 ## The address of the client: the PROXY protocol
 
 The backend sees the address of the proxy pod as the source. With the annotation `magrathea.io/proxy-protocol: v2`,

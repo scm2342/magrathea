@@ -58,7 +58,8 @@ When a secret key is lost, or another person can have it (a lost medium, a stole
    condition of the accepted pin, plan 30, S-43; `release sign` refuses a database that is more than 30 days older than
    the tagged commit, E-03), then a full `check` passes on the release commit (`AGENTS.md`), and `check-bsd` (the
    levels A and B of OpenBSD and FreeBSD in their VMs, not in `check`, ADR-0087; S-380) and the levels A and B of
-   Windows (`check-windows` and `windows-level-b`, with the ISO of the owner, not in `check`, plan 52; S-398) pass on it
+   Windows (`check-windows` and `windows-level-b`, with the ISO of the owner, not in `check`, plan 52; S-398), and
+   `vm-test k8s-https` (the pinned images of cert-manager and Envoy Gateway, not in `check`, plan 59 §11.1) pass on it
    too: add their rows to the table "Tests outside check" of `plans/14-testing.md`. From release 1.0.0 on,
    also the long tests that are not in `check` (plan 30, M-03 and M-04): `fuzz-long` (about 8 hours with the default
    of 1h for each target) and `vm-test chaos`. Add a row for each run to the table "Runs of the long tests" of

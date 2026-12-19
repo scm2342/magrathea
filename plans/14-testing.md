@@ -340,6 +340,7 @@ this table there is no record of the phones, the OS versions and the IdPs.
 | 2026-12-19 | `main` before v0.50.0 (01dfe945) | Windows level A (plan 52): the test binaries of the 77 Go packages in the VM | Windows 11 Pro (build 26300), amd64, a VM of `check-windows` | Passed. The run on 1504ddbf failed in `TestKeys` of `internal/wgbridge` (a Unix mode on Windows; the test fixed in 01dfe945) |
 | 2026-12-19 | `main` before v0.50.0 (1504ddbf, the code of 01dfe945 without the test fix) | Windows level B (plan 52): the join with a NixOS server node, the tunnel, the login, the NRPT rule, disconnect and connect, `uninstall -purge` | The same VM in a NixOS test (`windows-level-b`) | Passed |
 
+| 2026-12-19 | `main` before 0.51 (a125c8a1 and the commit of plan 59 step e) | `vm-test k8s-https` (plan 59 §11.1): the recipe of `doc/admin/https.md`; a device reaches a route with the root; a certificate outside the limits of the intermediate is refused | k3s in a NixOS VM test, cert-manager 1.22.0, Envoy Gateway 1.10.1, curl with OpenSSL | Passed |
 Open for release 0.35 (plan 46 §5.3; the owner, on a phone): the web GUI in the app: the open, the warning, the login
 with the password and the TOTP code, a change with a step-up and a change that becomes a proposal; the layout in
 portrait and landscape, the keyboard over the forms, the dark mode; a download of a join file and of a backup through

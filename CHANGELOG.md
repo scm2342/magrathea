@@ -7,6 +7,10 @@ state of the server nodes automatically; an older binary refuses a newer state.
 
 ## Unreleased
 
+- HTTPS for the web sites of the overlay (plan 59 step e): the new page `doc/admin/https.md` with the recipe of a
+  private CA (the offline root of the announcement, an intermediate with the limits of each cluster, cert-manager with
+  a namespaced `Issuer`, a Gateway with a wildcard listener) and its limits. The VM test `k8s-https` runs the recipe
+  with cert-manager and Envoy Gateway; it is not in `check` (`vm-test k8s-https`).
 - Attachments of documents (plan 60, ADR-0092): an announcement that is not required can carry the CA certificate of
   the web sites of the network (`magrathea admin document put -attach ca-certificate=<file.pem>`). The server nodes
   read it with an own strict reader and accept only a CA with the extended key usage `serverAuth` and critical name
