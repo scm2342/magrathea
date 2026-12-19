@@ -63,6 +63,10 @@ magrathea admin service remove gitlab                       # low
   `magrathea services supervise` in the unit (or in a drop-in of it). A server node can not be a host.
 - The identity follows its host: while the host is pending, suspended, lapsed, revoked or restricted, the service is
   not in the overlay.
+- "Not in the overlay" means: no name, no rule of the policy and no new certificate. When the service can come back
+  (a stop, the gate, the offer, a suspended host), its last certificate is not in the blocklist: root on the host can
+  answer at the address of the service until the end of that certificate (the certificate lifetime of the profile of
+  the host). A removal of the service, or a revocation of the host, puts its certificates into the blocklist at once.
 - The device lists (`magrathea admin device list`, the page Devices of the web GUI, the tab Devices of the TUI and
   the MCP tool `list_devices`) show each identity after the devices, with its host. The topology (`magrathea admin
   topology`, the page Topology and the MCP tool `get_topology`) lists them under "Services of devices".

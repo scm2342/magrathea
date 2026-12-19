@@ -2983,9 +2983,13 @@ no row for plan 60 and for use 3 of plan 61 (E-04); `FuzzApply` does not reach t
   addresses for the intermediate (also for a web server outside Kubernetes), the section Security says why; the VM
   test `k8s-https` has the exclusion and refuses a leaf with an IP address; checked with OpenSSL 3.6 (a leaf for
   `IP:10.87.0.5` and `IP:fd00::5` fails, a name of the cluster passes).
-- [ ] S-441 (low, P-AUTHZ, A3): the certificates of a service that left the model for another reason (the gate, the
+- [x] S-441 (low, P-AUTHZ, A3): the certificates of a service that left the model for another reason (the gate, the
   offer, a stop) are not in the blocklist. Fix: `oldServiceCerts` blocks each certificate of an identity that is not
-  a host of the model. Tests: server.
+  a host of the model. Tests: server. Done: a revocation of the host already blocks the certificates of its
+  identities (they have the device ID of the host; `TestServiceIdentity` checks it now); for a state that can come
+  back (a stop, the gate, the offer, a suspended host) a blocklist entry would break the service when it comes back,
+  so `doc/admin/services.md` says the delay and that a removal or a revocation blocks at once (decided by the agent,
+  auto mode).
 - [ ] S-442 (low, P-A, A3; backlog): a request that waits reserves its names directly in the zone. Fix: keep the names
   in the request until the approval. Not small: the backlog.
 - [ ] S-443 (low, P-RES; backlog): the services of a revoked or replaced host keep their names and addresses. Fix: a

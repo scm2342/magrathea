@@ -232,6 +232,17 @@ func TestServiceIdentity(t *testing.T) {
 		t.Errorf("the blocklist after a new key: old %v and %v, new %v", blocked(replicated), blocked(local),
 			blocked(fresh))
 	}
+	// S-441 (SR-2026-12-19): the certificates of the identities of a revoked host are blocked (the identity is not
+	// removed; a revocation does not come back).
+	if _, err := e.state.Exec(`UPDATE devices SET state = 'revoked' WHERE id = ?`, web.id); err != nil {
+		t.Fatal(err)
+	}
+	if !blocked(fresh) {
+		t.Error("the certificate of a service of a revoked host is not blocked")
+	}
+	if _, err := e.state.Exec(`UPDATE devices SET state = 'active' WHERE id = ?`, web.id); err != nil {
+		t.Fatal(err)
+	}
 	if res := e.changeSet(laptop, op(&raftv1.RemoveService{Id: svc})); res.Rejected() {
 		t.Fatal(res.Reason)
 	}
