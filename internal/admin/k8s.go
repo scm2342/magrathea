@@ -105,10 +105,12 @@ type K8sNamespaceSpec struct {
 	ShortNames []string
 	Kind       string   // services (empty), routes or controller
 	ZoneNames  []string // the names directly in the zone for this namespace
+	Wildcards  []string // the parents of the wildcard names below the cluster label
 }
 
 // K8sNamespaceSyntax is the syntax of a namespace entry of a cluster object.
-const K8sNamespaceSyntax = "<namespace>[:<group>,…[:<short name>,…]][:kind=services|routes|controller][:zone-names=<name>,…]"
+const K8sNamespaceSyntax = "<namespace>[:<group>,…[:<short name>,…]][:kind=services|routes|controller]" +
+	"[:zone-names=<name>,…][:wildcards=<parent>,…]"
 
 // ParseK8sNamespace parses <namespace>[:<group>,…[:<short name>,…]] with the options kind=<kind> and
 // zone-names=<name>,… at the end (for example tools:db,web:gitlab*, or gw::*.apps:kind=routes:zone-names=shop).
@@ -131,14 +133,18 @@ func ParseK8sNamespace(s string) (K8sNamespaceSpec, error) {
 				return K8sNamespaceSpec{}, fmt.Errorf("%q: one kind: services, routes or controller", s)
 			}
 			n.Kind = v
-		case "zone-names":
-			if n.ZoneNames != nil {
-				return K8sNamespaceSpec{}, fmt.Errorf("%q: zone-names twice", s)
+		case "zone-names", "wildcards":
+			dst := &n.ZoneNames
+			if k == "wildcards" {
+				dst = &n.Wildcards
 			}
-			n.ZoneNames = []string{}
+			if *dst != nil {
+				return K8sNamespaceSpec{}, fmt.Errorf("%q: %s twice", s, k)
+			}
+			*dst = []string{}
 			for x := range strings.SplitSeq(v, ",") {
 				if x = strings.TrimSpace(x); x != "" {
-					n.ZoneNames = append(n.ZoneNames, x)
+					*dst = append(*dst, x)
 				}
 			}
 		default:
@@ -164,6 +170,9 @@ func ParseK8sNamespace(s string) (K8sNamespaceSpec, error) {
 	if len(n.ZoneNames) == 0 {
 		n.ZoneNames = nil
 	}
+	if len(n.Wildcards) == 0 {
+		n.Wildcards = nil
+	}
 	if len(parts) > 1 {
 		n.Groups = split(parts[1])
 	}
@@ -179,7 +188,7 @@ func (c *Client) K8sNamespaces(ctx context.Context, specs []K8sNamespaceSpec) ([
 	for _, s := range specs {
 		// The state wants each list sorted and without a duplicate.
 		n := &raftv1.K8SNamespace{Namespace: s.Namespace, ShortNames: sortedSet(s.ShortNames), Kind: s.Kind,
-			ZoneNames: sortedSet(s.ZoneNames)}
+			ZoneNames: sortedSet(s.ZoneNames), Wildcards: sortedSet(s.Wildcards)}
 		for _, g := range s.Groups {
 			id, err := c.GroupID(ctx, g)
 			if err != nil {
@@ -267,6 +276,9 @@ func K8sNamespaceText(n *raftv1.K8SNamespace, groups map[string]string) string {
 	}
 	if len(n.GetZoneNames()) > 0 {
 		e += ":zone-names=" + strings.Join(n.GetZoneNames(), ",")
+	}
+	if len(n.GetWildcards()) > 0 {
+		e += ":wildcards=" + strings.Join(n.GetWildcards(), ",")
 	}
 	return e
 }

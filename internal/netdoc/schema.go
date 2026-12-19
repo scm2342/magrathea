@@ -258,6 +258,7 @@ type K8sNamespace struct {
 	ShortNames []string `yaml:"shortNames,omitempty"`
 	Kind       string   `yaml:"kind,omitempty"`
 	ZoneNames  []string `yaml:"zoneNames,omitempty"`
+	Wildcards  []string `yaml:"wildcards,omitempty"` // the parents of the wildcard names (the gate dns/wildcard)
 }
 
 // UsesNames reports whether the cluster has a key of the Kubernetes names in the canonical form: the document needs
@@ -267,7 +268,7 @@ func (k K8sCluster) UsesNames() bool {
 		return true
 	}
 	for _, ns := range k.Namespaces {
-		if ns.Kind != "" || len(ns.ZoneNames) > 0 {
+		if ns.Kind != "" || len(ns.ZoneNames) > 0 || len(ns.Wildcards) > 0 {
 			return true
 		}
 	}

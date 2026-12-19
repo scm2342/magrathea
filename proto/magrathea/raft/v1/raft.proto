@@ -1031,6 +1031,9 @@ message K8sNamespace {
   // of this namespace.
   string kind = 4; // services (the default when empty), routes or controller
   repeated string zone_names = 5; // names or patterns relative to the zone, sorted, without a duplicate
+  // Plan 59 §4 (the gate dns/wildcard): the parents below the cluster label of the wildcard names of the namespace
+  // (apps, team-a.apps), literal, sorted, without a duplicate.
+  repeated string wildcards = 6;
 }
 
 // PutK8sCluster makes or changes a Kubernetes cluster (plan 56 §4). The name and the profile do not change after the

@@ -781,7 +781,8 @@ func (d *differ) k8sClusters() (func() error, error) {
 			}
 			slices.Sort(groups) // the state wants the IDs sorted
 			o.Namespaces = append(o.Namespaces, &raftv1.K8SNamespace{Namespace: ns, GroupIds: groups,
-				ShortNames: x.Namespaces[ns].ShortNames, Kind: x.Namespaces[ns].Kind, ZoneNames: x.Namespaces[ns].ZoneNames})
+				ShortNames: x.Namespaces[ns].ShortNames, Kind: x.Namespaces[ns].Kind, ZoneNames: x.Namespaces[ns].ZoneNames,
+				Wildcards: x.Namespaces[ns].Wildcards})
 		}
 		line := "~ k8s cluster " + n
 		if !exists {

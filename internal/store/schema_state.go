@@ -1519,6 +1519,7 @@ var stateMigrations = []Migration{
 			`ALTER TABLE k8s_namespaces ADD COLUMN kind TEXT NOT NULL DEFAULT 'services'
 				CHECK (kind IN ('services', 'routes', 'controller'))`,
 			`ALTER TABLE k8s_namespaces ADD COLUMN zone_names TEXT NOT NULL DEFAULT ''`,
+			`ALTER TABLE k8s_namespaces ADD COLUMN wildcards TEXT NOT NULL DEFAULT ''`,
 			`ALTER TABLE k8s_publications ADD COLUMN source_namespace TEXT NOT NULL DEFAULT ''`,
 			// The source of an extra name (kind 'extra'); empty for the other kinds.
 			`ALTER TABLE k8s_names ADD COLUMN source_kind TEXT NOT NULL DEFAULT ''`,

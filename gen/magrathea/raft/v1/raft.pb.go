@@ -8560,8 +8560,11 @@ type K8SNamespace struct {
 	ShortNames []string               `protobuf:"bytes,3,rep,name=short_names,json=shortNames,proto3" json:"short_names,omitempty"` // names or patterns with "*" (gitlab*, *), sorted, without a duplicate
 	// Release 0.51 (plan 59 §3.2, §3.6; the gate k8s/names): the kind of the entry, and the names directly in the zone
 	// of this namespace.
-	Kind          string   `protobuf:"bytes,4,opt,name=kind,proto3" json:"kind,omitempty"`                            // services (the default when empty), routes or controller
-	ZoneNames     []string `protobuf:"bytes,5,rep,name=zone_names,json=zoneNames,proto3" json:"zone_names,omitempty"` // names or patterns relative to the zone, sorted, without a duplicate
+	Kind      string   `protobuf:"bytes,4,opt,name=kind,proto3" json:"kind,omitempty"`                            // services (the default when empty), routes or controller
+	ZoneNames []string `protobuf:"bytes,5,rep,name=zone_names,json=zoneNames,proto3" json:"zone_names,omitempty"` // names or patterns relative to the zone, sorted, without a duplicate
+	// Plan 59 §4 (the gate dns/wildcard): the parents below the cluster label of the wildcard names of the namespace
+	// (apps, team-a.apps), literal, sorted, without a duplicate.
+	Wildcards     []string `protobuf:"bytes,6,rep,name=wildcards,proto3" json:"wildcards,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -8627,6 +8630,13 @@ func (x *K8SNamespace) GetKind() string {
 func (x *K8SNamespace) GetZoneNames() []string {
 	if x != nil {
 		return x.ZoneNames
+	}
+	return nil
+}
+
+func (x *K8SNamespace) GetWildcards() []string {
+	if x != nil {
+		return x.Wildcards
 	}
 	return nil
 }
@@ -17540,7 +17550,7 @@ const file_magrathea_raft_v1_raft_proto_rawDesc = "" +
 	"\auser_id\x18\x02 \x01(\tR\x06userId\"C\n" +
 	"\x0fAttestBackupKey\x12\x1c\n" +
 	"\trecipient\x18\x01 \x01(\tR\trecipient\x12\x12\n" +
-	"\x04code\x18\x02 \x01(\tR\x04code\"\x9d\x01\n" +
+	"\x04code\x18\x02 \x01(\tR\x04code\"\xbb\x01\n" +
 	"\fK8sNamespace\x12\x1c\n" +
 	"\tnamespace\x18\x01 \x01(\tR\tnamespace\x12\x1b\n" +
 	"\tgroup_ids\x18\x02 \x03(\tR\bgroupIds\x12\x1f\n" +
@@ -17548,7 +17558,8 @@ const file_magrathea_raft_v1_raft_proto_rawDesc = "" +
 	"shortNames\x12\x12\n" +
 	"\x04kind\x18\x04 \x01(\tR\x04kind\x12\x1d\n" +
 	"\n" +
-	"zone_names\x18\x05 \x03(\tR\tzoneNames\"\xb3\x04\n" +
+	"zone_names\x18\x05 \x03(\tR\tzoneNames\x12\x1c\n" +
+	"\twildcards\x18\x06 \x03(\tR\twildcards\"\xb3\x04\n" +
 	"\rPutK8sCluster\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x16\n" +

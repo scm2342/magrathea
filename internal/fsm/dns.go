@@ -20,10 +20,13 @@ func (c *changeSet) putDNSRecord(ctx context.Context, o *raftv1.PutDNSRecord) er
 		return err
 	}
 	name, value := o.GetName(), o.GetValue()
+	parent, wildcard := wildcardParent(name)
 	switch {
 	case !ids.Valid(ids.DNSRecord, o.GetId()):
 		return reject("DNS record ID %q invalid", o.GetId())
-	case !validRelativeName(name):
+	case wildcard && !validWildcard(name):
+		return reject("DNS name %q: a wildcard is *.<name>, relative to the zone", name)
+	case !wildcard && !validRelativeName(name):
 		return reject("DNS name %q: labels of a-z, 0-9 and -, relative to the zone", name)
 	case o.GetTtlS() < 1 || o.GetTtlS() > 86400:
 		return reject("TTL %d s: 1 to 86400", o.GetTtlS())
@@ -31,6 +34,15 @@ func (c *changeSet) putDNSRecord(ctx context.Context, o *raftv1.PutDNSRecord) er
 	top := name[strings.LastIndexByte(name, '.')+1:] // the label below the zone (plan 56 §4)
 	if err := k8sRecordLabelFree(ctx, c.tx, c.net.id, "the DNS name below the zone", top); err != nil {
 		return err
+	}
+	if wildcard {
+		if err := c.checkRecordWildcard(ctx, o.GetType(), parent, top); err != nil {
+			return err
+		}
+	} else if over, err := wildcardOver(ctx, c.tx, c.net.id, name, "", true, false); err != nil {
+		return err
+	} else if over {
+		return reject("the DNS name %q is the parent of the wildcard name of a Kubernetes Service, or below it", name)
 	}
 	// Plan 59 §3.6: an extra name of a Service with more labels.
 	if taken, err := c.exists(ctx, `SELECT 1 FROM k8s_names WHERE network_id = ? AND name = ?`, c.net.id, name); err != nil {

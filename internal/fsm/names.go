@@ -63,6 +63,12 @@ func hostNameFree(ctx context.Context, q querier, networkID string, kind nameKin
 			checks = append(checks, peer, login)
 		}
 	}
+	// Plan 59 §4: a wildcard covers the name, or is below it (a host and a login own the names below them).
+	if over, err := wildcardOver(ctx, q, networkID, name, "", false, true); err != nil {
+		return err
+	} else if over {
+		return reject("%s %q is the parent of a wildcard name, or below it", what, name)
+	}
 	for _, c := range checks {
 		var one int
 		err := q.QueryRowContext(ctx, c.query, c.args...).Scan(&one)

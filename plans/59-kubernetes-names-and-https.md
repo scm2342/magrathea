@@ -278,6 +278,16 @@ compromised cluster (A11) can send a false namespace, but only a namespace of th
   gate `check/login-names` (question 520) the logins. The callers check the other logins: an admin can give a removed
   login to a new user again (as before); the automatic login of an OIDC or SCIM user skips a removed login.
 - With the gate, a node name is also not the name of a peer (before: only of a device).
+- The wildcards (gate `dns/wildcard`): the field `wildcards` of a namespace entry, and the option `wildcards=` of
+  the entry in the frontends and `wildcards` in the network document. `internal/fsm/wildcards.go` has the rules:
+  `wildcardOver` (a wildcard of another owner covers a name; with a name that owns its subtree, also a parent below
+  it) is called by each check of a name: `hostNameFree`, the cluster label, the names of a publication and the
+  reserved name of its proxy, the extra names, the admin records. `wildcardSubtreeTaken` checks a new wildcard: the
+  names of other publications and proxies, the admin records (for a publication), other wildcards, and the search
+  domains. The admin records are one owner: an admin wildcard and admin records below it go together. An admin
+  wildcard has only A and AAAA records.
+- A wildcard of a publication and the other names of the same publication go together (one owner).
+- Until the agents can read a wildcard (part 3), the server node does not put a wildcard into a zone view.
 
 ## 5. The PROXY protocol
 

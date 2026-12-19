@@ -88,7 +88,7 @@ func usesK8sNames(o *raftv1.PutK8SCluster) bool {
 		return true
 	}
 	for _, ns := range o.GetNamespaces() {
-		if ns.GetKind() != "" && ns.GetKind() != k8sKindServices || len(ns.GetZoneNames()) > 0 ||
+		if ns.GetKind() != "" && ns.GetKind() != k8sKindServices || len(ns.GetZoneNames()) > 0 || len(ns.GetWildcards()) > 0 ||
 			slices.ContainsFunc(ns.GetShortNames(), func(p string) bool { return strings.Contains(p, ".") }) {
 			return true
 		}
@@ -135,6 +135,9 @@ func (c *changeSet) checkK8sNamesFields(ctx context.Context, o *raftv1.PutK8SClu
 	}
 	for _, ns := range o.GetNamespaces() {
 		n, kind := ns.GetNamespace(), ns.GetKind()
+		if err := c.checkWildcardParents(ctx, o, ns); err != nil {
+			return err
+		}
 		switch {
 		case kind != "" && !slices.Contains(k8sKinds, kind):
 			return reject("PutK8sCluster: the kind %q of the namespace %s (%s)", kind, n, strings.Join(k8sKinds, ", "))
@@ -297,10 +300,11 @@ func (c *changeSet) extraNameScope(ctx context.Context, k *k8sScope, o *raftv1.P
 	n *raftv1.K8SExtraName, approved bool) (string, string, error) {
 	name, sns := n.GetName(), n.GetSourceNamespace()
 	refused := func(reason string) (string, string, error) { return k8sRefused, reason, nil }
+	wildcard := strings.HasPrefix(name, "*.")
 	switch {
-	case strings.Contains(name, "*"):
-		return refused(condNameNotPermitted) // the wildcards are step (b)
-	case !validZone(name):
+	case strings.Contains(strings.TrimPrefix(name, "*."), "*"):
+		return refused(condNameNotPermitted)
+	case !validZone(strings.TrimPrefix(name, "*.")):
 		if slices.ContainsFunc(strings.Split(name, "."), func(l string) bool { return len(l) > 63 }) {
 			return refused(condNameTooLong)
 		}
@@ -316,6 +320,9 @@ func (c *changeSet) extraNameScope(ctx context.Context, k *k8sScope, o *raftv1.P
 	}
 	if name == k.name {
 		return refused(condNameNotPermitted)
+	}
+	if wildcard {
+		return c.wildcardScope(ctx, k, e, o.GetId(), sns, name, approved)
 	}
 	if rel, below := strings.CutSuffix(name, "."+k.name); below {
 		// The name space below the cluster label (plan 59 §3.6, question 512).
@@ -418,7 +425,9 @@ func (c *changeSet) k8sNameTaken(ctx context.Context, pub, name string) (bool, e
 			return ok, err
 		}
 	}
-	return false, nil
+	// Plan 59 §4: a wildcard of another owner covers the name; a name of one label directly in the zone owns the
+	// names below it.
+	return wildcardOver(ctx, c.tx, c.net.id, name, pub, false, !strings.Contains(name, "."))
 }
 
 // storeExtraNames writes the applied names, the results and the waiting requests of a publication (plan 59 §3.7).

@@ -145,12 +145,13 @@ func TestK8sClusters(t *testing.T) {
 // TestParseK8sNamespace: the entry of a namespace with the options kind= and zone-names= at the end.
 func TestParseK8sNamespace(t *testing.T) {
 	for in, want := range map[string]string{
-		"tools":                           "tools [] [] '' []",
-		"tools:db,web:gitlab*":            "tools [db web] [gitlab*] '' []",
-		"web::*.apps:kind=routes":         "web [] [*.apps] 'routes' []",
-		"docs:::zone-names=docs, help":    "docs [] [] '' [docs help]",
-		"tools:db:kind=services":          "tools [db] [] '' []",
-		"gw:kind=controller:zone-names=":  "gw [] [] 'controller' []",
+		"tools":                           "tools [] [] '' [] []",
+		"tools:db,web:gitlab*":            "tools [db web] [gitlab*] '' [] []",
+		"web::*.apps:kind=routes":         "web [] [*.apps] 'routes' [] []",
+		"docs:::zone-names=docs, help":    "docs [] [] '' [docs help] []",
+		"web:::wildcards=apps,a.apps":     "web [] [] '' [] [apps a.apps]",
+		"tools:db:kind=services":          "tools [db] [] '' [] []",
+		"gw:kind=controller:zone-names=":  "gw [] [] 'controller' [] []",
 		"tools:kind=routes:db":            "error",
 		"tools:a:b:c":                     "error",
 		"tools:kind=x=y:kind=routes":      "error",
@@ -161,7 +162,7 @@ func TestParseK8sNamespace(t *testing.T) {
 		n, err := ParseK8sNamespace(in)
 		got := "error"
 		if err == nil {
-			got = fmt.Sprintf("%s %v %v '%s' %v", n.Namespace, n.Groups, n.ShortNames, n.Kind, n.ZoneNames)
+			got = fmt.Sprintf("%s %v %v '%s' %v %v", n.Namespace, n.Groups, n.ShortNames, n.Kind, n.ZoneNames, n.Wildcards)
 		}
 		if got != want {
 			t.Errorf("%q: %s, want %s (%v)", in, got, want, err)

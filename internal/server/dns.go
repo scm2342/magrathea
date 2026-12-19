@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"slices"
+	"strings"
 
 	"connectrpc.com/connect"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
@@ -61,6 +62,9 @@ func (s *Server) loadZoneNames(ctx context.Context, n *networkInfo, model *polic
 			rows.Close()
 			return nil, err
 		}
+		if strings.HasPrefix(r.Name, "*.") {
+			continue // plan 59 §4: no zone view has a wildcard yet (zone.Parse of the agent refuses it)
+		}
 		r.Name += "." + n.zone
 		z.admin = append(z.admin, r)
 		z.adminNames[r.Name] = true
@@ -73,7 +77,7 @@ func (s *Server) loadZoneNames(ctx context.Context, n *networkInfo, model *polic
 	k8sNames := map[string][]string{}
 	krows, err := s.cfg.State.QueryContext(ctx, `SELECT x.device_id, n.name || '.' || ? FROM k8s_names n
 		JOIN k8s_proxies x ON x.publication_id = n.publication_id AND x.replica = 0
-		WHERE n.network_id = ? AND x.device_id IS NOT NULL ORDER BY n.name`, n.zone, n.id)
+		WHERE n.network_id = ? AND x.device_id IS NOT NULL AND n.name NOT LIKE '*.%' ORDER BY n.name`, n.zone, n.id)
 	if err != nil {
 		return nil, err
 	}

@@ -42,6 +42,11 @@ func (c *changeSet) setSetting(ctx context.Context, o *raftv1.SetSetting) error 
 	if err := d.CheckRule(o.GetRule()); err != nil {
 		return reject("%v", err)
 	}
+	if o.GetKey() == "dns.search" && value != "" {
+		if err := c.checkSearchDomains(ctx, value); err != nil {
+			return err
+		}
+	}
 	var target string
 	switch o.GetLayer() {
 	case settings.LayerNetwork:

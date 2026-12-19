@@ -224,7 +224,8 @@ func (d *Document) check() error {
 			return fmt.Errorf("k8sClusters.%s.freeLabels: %s two times", name, dup)
 		}
 		for ns, x := range k.Namespaces {
-			if dup := cmp.Or(firstDuplicate(x.Groups), firstDuplicate(x.ShortNames), firstDuplicate(x.ZoneNames)); dup != "" {
+			if dup := cmp.Or(firstDuplicate(x.Groups), firstDuplicate(x.ShortNames), firstDuplicate(x.ZoneNames),
+				firstDuplicate(x.Wildcards)); dup != "" {
 				return fmt.Errorf("k8sClusters.%s.namespaces.%s: %s two times", name, ns, dup)
 			}
 		}

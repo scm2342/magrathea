@@ -226,7 +226,7 @@ type K8sClusterInput struct {
 	Issuer            string   `json:"issuer,omitempty" jsonschema:"the iss of the ServiceAccount tokens"`
 	JWKS              string   `json:"jwks,omitempty" jsonschema:"the public signing keys of the cluster (a JSON Web Key Set)"`
 	Profile           string   `json:"profile,omitempty" jsonschema:"the profile of the devices of the Services; it does not change"`
-	Namespaces        []string `json:"namespaces,omitempty" jsonschema:"the scope: <namespace>[:<group>,...[:<short name>,...]][:kind=services|routes|controller][:zone-names=<name>,...]; * for each other namespace"`
+	Namespaces        []string `json:"namespaces,omitempty" jsonschema:"the scope: <namespace>[:<group>,...[:<short name>,...]][:kind=services|routes|controller][:zone-names=<name>,...][:wildcards=<parent>,...]; * for each other namespace"`
 	ReplaceNamespaces bool     `json:"replace_namespaces,omitempty" jsonschema:"replace the scope also with an empty list (no Service)"`
 	ZoneNames         []string `json:"zone_names,omitempty" jsonschema:"names or patterns directly in the zone without an approval"`
 	ReplaceZoneNames  bool     `json:"replace_zone_names,omitempty" jsonschema:"replace the zone names also with an empty list"`

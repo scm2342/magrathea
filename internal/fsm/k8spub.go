@@ -57,6 +57,7 @@ type k8sNSScope struct {
 	shortNames []string
 	kind       string   // plan 59 §3.2: services, routes or controller
 	zoneNames  []string // plan 59 §3.6
+	wildcards  []string // plan 59 §4: the parents of wildcards below the cluster label
 }
 
 // entry returns the scope of the namespace: its own entry, else the entry "*".
@@ -82,7 +83,8 @@ func loadK8sScope(ctx context.Context, q querier, networkID, id string) (*k8sSco
 		return nil, err
 	}
 	k.zoneNames, k.freeLabels = splitList(zone), splitList(free)
-	rows, err := q.QueryContext(ctx, `SELECT n.namespace, n.short_names, n.kind, n.zone_names, coalesce(g.name, ''),
+	rows, err := q.QueryContext(ctx, `SELECT n.namespace, n.short_names, n.kind, n.zone_names, n.wildcards,
+		coalesce(g.name, ''),
 		coalesce(g.id, '')
 		FROM k8s_namespaces n LEFT JOIN k8s_namespace_groups ng ON ng.cluster_id = n.cluster_id AND ng.namespace = n.namespace
 		LEFT JOIN groups g ON g.id = ng.group_id WHERE n.cluster_id = ?`, id)
@@ -91,13 +93,14 @@ func loadK8sScope(ctx context.Context, q querier, networkID, id string) (*k8sSco
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var ns, short, kind, zn, gname, gid string
-		if err := rows.Scan(&ns, &short, &kind, &zn, &gname, &gid); err != nil {
+		var ns, short, kind, zn, wc, gname, gid string
+		if err := rows.Scan(&ns, &short, &kind, &zn, &wc, &gname, &gid); err != nil {
 			return nil, err
 		}
 		e, ok := k.namespaces[ns]
 		if !ok {
-			e = k8sNSScope{groups: map[string]string{}, shortNames: splitList(short), kind: kind, zoneNames: splitList(zn)}
+			e = k8sNSScope{groups: map[string]string{}, shortNames: splitList(short), kind: kind, zoneNames: splitList(zn),
+				wildcards: splitList(wc)}
 			k.namespaces[ns] = e
 		}
 		if gid != "" {
@@ -343,6 +346,12 @@ func (c *changeSet) k8sNames(ctx context.Context, k *k8sScope, scope k8sNSScope,
 		case !errors.Is(err, sql.ErrNoRows):
 			return nil, err
 		}
+		// Plan 59 §4: a wildcard of another owner covers the name.
+		if over, err := wildcardOver(ctx, c.tx, c.net.id, n.name, o.GetId(), false, n.kind == "zone"); err != nil {
+			return nil, err
+		} else if over {
+			return nil, reject("PublishService: %s: the name %s is not free", condNameConflict, n.name)
+		}
 	}
 	return names, nil
 }
@@ -389,6 +398,12 @@ const qK8sLabelReserved = `SELECT 1 FROM k8s_names WHERE network_id = ?1 AND kin
 func (c *changeSet) reserveProxy(ctx context.Context, k *k8sScope, pub, name string) error {
 	if !validZone(name) {
 		return reject("PublishService: %s: the device name %s has a label of more than 63 characters", condNameTooLong, name)
+	}
+	// Plan 59 §4: the reserved name of a proxy is a name of its publication; a wildcard of another owner covers it.
+	if over, err := wildcardOver(ctx, c.tx, c.net.id, name, pub, false, false); err != nil {
+		return err
+	} else if over {
+		return reject("PublishService: %s: the name %s is not free", condNameConflict, name)
 	}
 	hosts, err := freeHosts(ctx, c.tx, c.net.id, c.now, 1, "")
 	if err != nil {

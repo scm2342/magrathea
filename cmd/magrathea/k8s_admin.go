@@ -44,7 +44,8 @@ func k8sClusterAdmin(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x 
 			keys = fs.String("proxy-keys", "", "memory (default): the keys of a proxy only in its memory; secret: in a Secret of the cluster")
 			maxServices = fs.Uint("max-services", 0, "the maximum number of publications (default 100, at most 1000)")
 			fs.Var(&namespaces, "namespace", "one `entry` of the scope: "+admin.K8sNamespaceSyntax+"; a namespace or *, "+
-				"its groups, short names (patterns with *), the kind of the entry and its names directly in the zone; "+
+				"its groups, short names (patterns with *), the kind of the entry, its names directly in the zone and the "+
+				"parents of its wildcard names; "+
 				"repeat it; it replaces the list")
 			noNamespaces = fs.Bool("no-namespaces", false, "remove all namespaces of the scope")
 			fs.Var(&zoneNames, "zone-name", "a `name` or pattern directly in the zone that the cluster can use without an "+
@@ -180,6 +181,9 @@ func k8sClusterText(out io.Writer, k *apiv1.K8SClusterInfo, l *apiv1.ListK8SClus
 		}
 		if len(n.GetZoneNames()) > 0 {
 			extra += ", zone names " + strings.Join(n.GetZoneNames(), ", ")
+		}
+		if len(n.GetWildcards()) > 0 {
+			extra += ", wildcards below " + strings.Join(n.GetWildcards(), ", ")
 		}
 		fmt.Fprintf(out, "  %-14s groups %s, short names %s%s\n", n.GetNamespace(), dashJoin(gs), dashJoin(n.GetShortNames()),
 			extra)
