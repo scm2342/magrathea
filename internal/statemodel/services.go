@@ -112,10 +112,12 @@ const serviceHostRule = `d.state = 'active' AND d.restricted_until_ms IS NULL AN
 		AND hu.state <> 'disabled' AND hu.deleted_ms IS NULL))`
 
 // serviceOfferRule is the rule of the source of a service (s, its identity i): a service of an admin, or the service of
-// a host whose profile has an offer, or of a host whose user is in a group with an offer (plan 61 §4.2).
+// a host whose profile has an offer, or of a host whose user is in a group with an offer (plan 61 §4.2). The offers
+// of groups count only with the gate all (S-435, SR-2026-12-19: profiles stops the services of the devices of users).
 const serviceOfferRule = `(s.source = 'admin' OR s.source = 'device' AND (EXISTS (SELECT 1 FROM service_offers o
 	JOIN devices od ON od.owner_profile_id = o.target_id WHERE o.network_id = s.network_id AND o.target_kind = 'profile'
-		AND od.id = i.device_id) OR EXISTS (SELECT 1 FROM service_offers o JOIN groups og ON og.id = o.target_id
+		AND od.id = i.device_id) OR EXISTS (SELECT 1 FROM service_offers o JOIN networks onet ON onet.id = o.network_id
+		AND onet.device_services = 'all' JOIN groups og ON og.id = o.target_id
 		AND og.deleted_ms IS NULL JOIN user_groups oug ON oug.group_id = o.target_id
 		JOIN devices od ON od.owner_user_id = oug.user_id WHERE o.network_id = s.network_id AND o.target_kind = 'group'
 		AND od.id = i.device_id)))`

@@ -19,8 +19,10 @@ magrathea admin service approve wiki.web2                   # high: a service th
 magrathea admin service remove gitlab                       # low
 ```
 
-- **The gate** `service gate off|profiles|all`: `profiles` permits services on the devices of profiles. To turn it on
-  is critical. With `off`, no service is in the overlay; the services and their addresses stay.
+- **The gate** `service gate off|profiles|all`: `profiles` permits services on the devices of profiles, `all` also on
+  the devices of users. To turn it on is critical. With `off`, no service is in the overlay; the services and their
+  addresses stay. With `profiles`, the services of the devices of users are not in the overlay, also the services
+  that were active before the change.
 - **A service of an admin** `service put`: the name (a DNS label), the hosts (devices of profiles, with the
   capability `device/service-proxy`), the TCP ports, the destination-only groups (`-to`), and the names directly in
   the zone (`-zone`). A `put` with the name of an existing service of an admin changes it; the name does not change.

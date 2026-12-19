@@ -385,3 +385,47 @@ func TestServiceStopAfterLimit(t *testing.T) {
 		Groups: []string{"share-web"}})), "at most")
 	mustApply(t, n.apply(req(&signv1.DeviceServiceRequest{Name: "wiki", Remove: true})))
 }
+
+// TestServiceGateProfiles (S-435, SR-2026-12-19): with the gate profiles, the services of the devices of users are not
+// in the model and get no certificate, also the services that were active before the change of the gate.
+func TestServiceGateProfiles(t *testing.T) {
+	n := newAdminNet(t)
+	n.enableAll()
+	ctx := context.Background()
+	host, key := n.owner.device, n.owner.key
+	if _, err := n.db.Exec(`INSERT INTO device_postures (device_id, network_id, node_id, reported_ms, custom_settings,
+		posture, features) VALUES (?, ?, ?, 1, 0, x'', ?)`, host, n.netID(), n.nodeID(), devfeature.ServiceProxy); err != nil {
+		t.Fatal(err)
+	}
+	dev := n.group("dev")
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(dev, &raftv1.SetDeviceServices{Mode: ServicesAll}), nil)))
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(
+		&raftv1.SetGroupMembers{GroupId: dev.Id, UserIds: []string{n.owner.user}},
+		&raftv1.PutServiceOffer{TargetKind: "group", TargetId: dev.Id, Own: true, Max: 2,
+			LifetimeMs: (8 * time.Hour).Milliseconds(), Approval: "admin"}), nil)))
+	mustApply(t, n.apply(n.serviceRequest(key, &signv1.DeviceServiceRequest{DeviceId: host, TimeMs: n.now + 1,
+		Name: "preview", Ports: []uint32{3000}, Own: true})))
+	var ident string
+	_ = n.db.QueryRow(`SELECT id FROM service_identities`).Scan(&ident)
+	if _, err := n.db.Exec(`UPDATE service_identities SET nebula_pubkey = randomblob(32) WHERE id = ?`, ident); err != nil {
+		t.Fatal(err)
+	}
+	in := func() bool {
+		m, err := statemodel.Model(ctx, n.db, n.netID(), "home.internal", 4242)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return slices.ContainsFunc(m.Hosts, func(h policy.Host) bool { return h.ID == ident })
+	}
+	if !in() {
+		t.Fatal("not in the model with the gate all")
+	}
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(&raftv1.SetDeviceServices{Mode: ServicesProfiles}), nil)))
+	e, err := statemodel.Entitlement(ctx, n.db, ident)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if in() || e != nil {
+		t.Errorf("gate profiles: the service of the device of a user is in the model: %v, entitlement: %v", in(), e != nil)
+	}
+}

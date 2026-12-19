@@ -2948,9 +2948,11 @@ no row for plan 60 and for use 3 of plan 61 (E-04); `FuzzApply` does not reach t
   requests that publish or start. Tests: fsm. Done: a stop and a removal neither count nor are refused by the limit
   (each needs an active or an existing service, so they stay bounded); `TestServiceStopAfterLimit`;
   `doc/admin/services.md`.
-- [ ] S-435 (medium, P-AUTHZ, A4): the gate `profiles` stops only new requests: the services of the devices of users
+- [x] S-435 (medium, P-AUTHZ, A4): the gate `profiles` stops only new requests: the services of the devices of users
   stay in the model and get certificates until their end. Fix: `statemodel.Services` and the entitlement keep only
-  the identities of hosts of profiles with `profiles`; the documentation says it. Tests: fsm, statemodel.
+  the identities of hosts of profiles with `profiles`; the documentation says it. Tests: fsm, statemodel. Done: the
+  offers of groups count in `serviceOfferRule` only with the gate `all` (the model and the entitlement);
+  `TestServiceGateProfiles`; `doc/admin/services.md`.
 - [ ] S-436 (medium, P-I, A3): the address of an ended identity is held for the default outage budget, but its
   certificate has the lifetime of the profile of its host. Fix: the hold is the operational lifetime of the profile
   of the host (and of the issued certificates) plus the clock tolerance. Tests: fsm.
