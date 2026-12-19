@@ -649,9 +649,9 @@ Not public yet, for friends and other early users, but set up as a public projec
     It has a place for the service names, the device names of the service identities and `<device>.<login>` of the
     devices and the peers (plan 61 §6). With it, question 520 behind a gate: a login and the name of a device, a node
     or a peer exclude each other, also for the automatic login of an OIDC user. Done (2026-12-19, plan 59 §4.1).
-  - [ ] Plan 61 (a): the state of the services, the offers, the gate `device_services`, the service identities with
+  - [x] Plan 61 (a): the state of the services, the offers, the gate `device_services`, the service identities with
     their follow rule (R-07), the names in the function of plan 59 (b), the operations of §4.1, the compiler
-    (`mg:device-service` not in `any`, R-01), the feature gates.
+    (`mg:device-service` not in `any`, R-01), the feature gates. Done (2026-12-19, plan 61 §14).
   - [ ] Plan 61 (b): first the generic parts of `internal/k8sproxy` in their own package (Nebula in user space, the
     forwarder); then the key statement, the entitlement, `RenewService`, the unit `magrathea-services` with its own
     user and wrapping key (R-06), the local backend. Use 1 operates.

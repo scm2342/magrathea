@@ -322,7 +322,12 @@ the policy). It is the audience with the least access, so it can be a later step
   among the services of the admins, and it does not change (remove the service and add a new one); the ID of an
   identity comes from the service, the host and the time of the entry; `RemoveService` has no undo (the identities
   ended). An identity owns the names below it; a name of one label directly in the zone too. MCP can propose the four
-  operations (§10). Part 2: the state model, the compiler and the zone.
+  operations (§10). Part 2 (done 2026-12-19): the state model, the compiler and the zone. An identity is a host of
+  the compiler while the gate is on, its service is active, and its host is an operational host of the model without
+  a restriction (the follow rule of §3; the idle limit and a new key of the host are checks of `RenewService`, step
+  b). Until step c the model has only the services of the admins. The selector `device:<svc>.<device>` is only a
+  destination; it needs no new gate of the policy language: a name of an identity exists only after operation 114.
+  A host gets the device name and the names in the zone of a service when the identity admits it.
 - (b) The key statement, the entitlement and `RenewService`; the generic proxy from `internal/k8sproxy`; the unit;
   the local backend; `service backend`. After this step, use 1 operates.
 - (c) The request of a device and the offers to a profile. Use 2.

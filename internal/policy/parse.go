@@ -226,6 +226,14 @@ func ServiceDevice(name string) bool {
 	return true
 }
 
+// ServiceIdentity reports whether the name is the device name of the identity of a service of a device of a profile:
+// <svc>.<device>, two DNS labels (plan 61 §6). The identity of a service of a device of a user has three labels
+// (<svc>.<device>.<login>), as the device of a Kubernetes Service.
+func ServiceIdentity(name string) bool {
+	parts := strings.Split(name, ".")
+	return len(parts) == 2 && label.MatchString(parts[0]) && label.MatchString(parts[1])
+}
+
 // UsesServiceDevice reports whether a rule has the device of a Kubernetes Service (the feature gate of plan 56).
 func (p *Policy) UsesServiceDevice() bool {
 	for _, r := range p.Rules {
@@ -257,10 +265,11 @@ func parseSelector(s string, destination bool) (Selector, error) {
 	default:
 		return Selector{}, fmt.Errorf("selector %q: unknown kind %q", s, kind)
 	}
-	if kind == KindDevice && ServiceDevice(name) {
-		// The device of a Kubernetes Service (plan 56 §7.1, §11.1): only a destination.
+	if kind == KindDevice && (ServiceDevice(name) || ServiceIdentity(name)) {
+		// The device of a Kubernetes Service (plan 56 §7.1, §11.1) or the identity of a service of a device (plan 61 §6,
+		// <svc>.<device> or <svc>.<device>.<login>): only a destination.
 		if !destination {
-			return Selector{}, fmt.Errorf("selector %q: the device of a Kubernetes Service is only permitted after to", s)
+			return Selector{}, fmt.Errorf("selector %q: the device of a service is only permitted after to", s)
 		}
 		return Selector{Kind: kind, Name: name}, nil
 	}

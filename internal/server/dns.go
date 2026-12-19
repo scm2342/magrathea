@@ -91,6 +91,32 @@ func (s *Server) loadZoneNames(ctx context.Context, n *networkInfo, model *polic
 	if err := krows.Err(); err != nil {
 		return nil, err
 	}
+	// The services of devices (plan 61 §6): the identities have their addresses in the model; the names of a service
+	// directly in the zone have the addresses of all its identities.
+	srows, err := s.cfg.State.QueryContext(ctx, `SELECT service_id, name || '.' || ? FROM service_names
+		WHERE network_id = ? ORDER BY name`, n.zone, n.id)
+	if err != nil {
+		return nil, err
+	}
+	serviceNames := map[string][]string{}
+	for srows.Next() {
+		var id, name string
+		if err := srows.Scan(&id, &name); err != nil {
+			srows.Close()
+			return nil, err
+		}
+		serviceNames[id] = append(serviceNames[id], name)
+	}
+	srows.Close()
+	if err := srows.Err(); err != nil {
+		return nil, err
+	}
+	for _, h := range model.Hosts {
+		if h.Service != "" {
+			addrs[h.ID] = [2]string{h.IP4.String(), h.IP6.String()}
+			k8sNames[h.ID] = serviceNames[h.Service]
+		}
+	}
 	for _, h := range model.Hosts {
 		if !h.Operational {
 			continue

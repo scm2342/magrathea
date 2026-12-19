@@ -376,7 +376,8 @@ func (c *changeSet) checkPolicy(ctx context.Context) error {
 		{names.Groups, `SELECT name FROM groups WHERE network_id = ? AND deleted_ms IS NULL`},
 		{names.Users, `SELECT login FROM users WHERE network_id = ?`},
 		{names.Devices, `SELECT name FROM devices WHERE network_id = ?1 AND state <> 'revoked'
-			UNION SELECT name FROM k8s_proxies WHERE network_id = ?1`},
+			UNION SELECT name FROM k8s_proxies WHERE network_id = ?1
+			UNION SELECT name FROM service_identities WHERE network_id = ?1 AND removed_ms IS NULL`},
 		{names.Routes, `SELECT name FROM routes WHERE network_id = ?`},
 		{names.Exits, `SELECT name FROM exit_nodes WHERE network_id = ?`},
 		{names.Nodes, `SELECT name FROM nodes WHERE network_id = ? AND state = 'active'`},

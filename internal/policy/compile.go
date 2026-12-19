@@ -30,7 +30,11 @@ const (
 	// mg:member: any as a source does not select it; any as a destination does. It reaches only the API port of the
 	// server nodes.
 	GroupService = "mg:service"
-	userPrefix   = "u:"
+	// GroupDeviceService is the system group of the identity of a service of a device (release 0.51, plan 61 §3,
+	// R-01): any does not select it, as a source and as a destination, and it has no rule of the invariants. Only a
+	// group of the service or its device name reaches it.
+	GroupDeviceService = "mg:device-service"
+	userPrefix         = "u:"
 )
 
 // LargeEffect is the number of destination hosts above which a rule gets a warning (plans/17).
@@ -103,6 +107,9 @@ type Host struct {
 	// DNSWildcard: the agent of the host reports the capability dns-wildcard (plan 59 §4): only such a host gets the
 	// wildcard records in its zone view.
 	DNSWildcard bool
+	// Service is the ID of the service of a service identity (plan 61 §3): its groups are the groups of the service
+	// and GroupDeviceService. Its host runs it; it is never a source of a rule.
+	Service string
 }
 
 // Route is a route of the model (plans/24): site networks behind gateways.
@@ -746,8 +753,15 @@ func validateModel(m *Model) error {
 			return fmt.Errorf("policy: device name %q twice", h.Device)
 		case h.Operational && (h.CertName == "" || names[h.CertName]):
 			return fmt.Errorf("policy: certificate name %q missing or twice", h.CertName)
+		case (h.Service != "") != slices.Contains(h.Groups, GroupDeviceService):
+			return fmt.Errorf("policy: host %s: %s only on the identity of a service", h.ID, GroupDeviceService)
+		case h.Service != "" && (h.Server || h.Bridge != "" || slices.ContainsFunc(h.Groups, func(g string) bool {
+			return g != GroupDeviceService && strings.HasPrefix(g, "mg:") || strings.HasPrefix(g, userPrefix)
+		})):
+			return fmt.Errorf("policy: service identity %s: only the groups of the service and %s", h.ID,
+				GroupDeviceService)
 		case h.Operational && !slices.Contains(h.Groups, GroupMember) && !slices.Equal(h.Groups, []string{GroupNewDevice}) && h.Bridge == "" &&
-			!slices.Equal(h.Groups, []string{GroupRestricted}) && !slices.Contains(h.Groups, GroupService):
+			!slices.Equal(h.Groups, []string{GroupRestricted}) && !slices.Contains(h.Groups, GroupService) && h.Service == "":
 			return fmt.Errorf("policy: host %s: operational certificate without %s", h.ID, GroupMember)
 		case slices.Contains(h.Groups, GroupService) && (slices.Contains(h.Groups, GroupMember) || h.Server):
 			return fmt.Errorf("policy: host %s: %s with %s or on a server node", h.ID, GroupService, GroupMember)

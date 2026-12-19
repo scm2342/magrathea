@@ -142,12 +142,17 @@ func TestServiceDevice(t *testing.T) {
 		t.Fatalf("parse: %v", err)
 	}
 	for _, bad := range []string{"allow from device:gitlab.tools.prod to any tcp/22\n",
-		"allow from any to device:a.b tcp/1\n", "allow from any to device:a.b.c.d tcp/1\n", "allow from any to group:a.b.c tcp/1\n"} {
+		"allow from device:a.b to any tcp/1\n", "allow from any to device:a.b.c.d tcp/1\n",
+		"allow from any to device:a..b tcp/1\n", "allow from any to group:a.b.c tcp/1\n"} {
 		if _, err := Parse(bad); err == nil {
 			t.Errorf("%q accepted", bad)
 		}
 	}
 	if p, _ := Parse("allow from any to device:laptop tcp/22\n"); p.UsesServiceDevice() {
 		t.Error("a device name without dots is a Service device")
+	}
+	// The identity of a service of a device of a profile (plan 61 §6): two labels, only a destination.
+	if p, err := Parse("allow from any to device:gitlab.web1 tcp/443\n"); err != nil || p.UsesServiceDevice() {
+		t.Errorf("a service identity: %v", err)
 	}
 }

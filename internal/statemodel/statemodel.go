@@ -267,6 +267,10 @@ func Model(ctx context.Context, q Querier, networkID, zone string, apiPort uint1
 	if err := WireGuard(ctx, q, networkID, model); err != nil {
 		return nil, err
 	}
+	// The identities of the services of devices (plan 61): without the gate the model is as before.
+	if err := Services(ctx, q, networkID, zone, model); err != nil {
+		return nil, err
+	}
 	return model, nil
 }
 

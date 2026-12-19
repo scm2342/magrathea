@@ -809,6 +809,12 @@ func op(m proto.Message) *raftv1.Operation {
 		return &raftv1.Operation{Op: &raftv1.Operation_PutK8SCluster{PutK8SCluster: v}}
 	case *raftv1.PublishService:
 		return &raftv1.Operation{Op: &raftv1.Operation_PublishService{PublishService: v}}
+	case *raftv1.SetDeviceServices:
+		return &raftv1.Operation{Op: &raftv1.Operation_SetDeviceServices{SetDeviceServices: v}}
+	case *raftv1.PutService:
+		return &raftv1.Operation{Op: &raftv1.Operation_PutService{PutService: v}}
+	case *raftv1.SetGroupMembers:
+		return &raftv1.Operation{Op: &raftv1.Operation_SetGroupMembers{SetGroupMembers: v}}
 	}
 	panic("operation")
 }
