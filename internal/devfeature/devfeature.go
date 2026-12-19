@@ -42,11 +42,16 @@ const DNSWildcard = "device/dns-wildcard"
 // the services of its host (Linux). The state machine refuses a service on a host whose agent does not report it.
 const ServiceProxy = "device/service-proxy"
 
-// IsHostCapability reports whether f is a capability of the host (WireGuardBridge, DNSWildcard, ServiceProxy), not a
-// feature of the gate. The ratchet of the gate never records it: one host without it must not stop the server node on
-// it.
+// ConsentAttachments is a capability of the agent, not a feature of the gate (plan 60 §7): it computes the hash of
+// a document version with its attachments and checks the statement of the voters. The server nodes give a version
+// with attachments only to a device that reports it; an older agent would refuse the hash.
+const ConsentAttachments = "device/consent-attachments"
+
+// IsHostCapability reports whether f is a capability of the host (WireGuardBridge, DNSWildcard, ServiceProxy,
+// ConsentAttachments), not a feature of the gate. The ratchet of the gate never records it: one host without it must
+// not stop the server node on it.
 func IsHostCapability(f string) bool {
-	return f == WireGuardBridge || f == DNSWildcard || f == ServiceProxy
+	return f == WireGuardBridge || f == DNSWildcard || f == ServiceProxy || f == ConsentAttachments
 }
 
 // The units of the WireGuard bridges: of the agent and of a server node (contrib/systemd, the NixOS module).
@@ -61,7 +66,8 @@ func Host() []string { return hostCapabilities(serverBridgeUnit) }
 // Report returns the features of this binary for a report of the agent: Features and the capabilities of the host,
 // sorted.
 func Report() []string {
-	out := slices.Concat(Features, hostCapabilities(agentBridgeUnit), serviceCapabilities(), []string{DNSWildcard})
+	out := slices.Concat(Features, hostCapabilities(agentBridgeUnit), serviceCapabilities(), []string{DNSWildcard,
+		ConsentAttachments})
 	slices.Sort(out)
 	return out
 }

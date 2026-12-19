@@ -148,7 +148,7 @@ func DocumentHash(networkID string, d *apiv1.Document) []byte {
 	return HashVersion(&raftv1.DocumentVersion{NetworkId: networkID, DocumentId: d.GetId(), Kind: d.GetKind(),
 		Type: d.GetType(), Title: d.GetTitle(), Text: d.GetText(), Version: d.GetVersion(), Generator: d.GetGenerator(),
 		DebugGrant: d.GetDebugGrant(), DeviceId: d.GetDeviceId(), Carrier: d.GetCarrier(),
-		LockedSettings: d.GetLockedSettings()})
+		LockedSettings: d.GetLockedSettings(), Attachments: d.GetAttachments()})
 }
 
 // CheckGrantText checks that the text of a debug grant ends with the text of its limits: the user reads the limits

@@ -19,6 +19,7 @@ import (
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/consent"
+	"github.com/scm2342/magrathea/internal/devfeature"
 	"github.com/scm2342/magrathea/internal/freshness"
 	"github.com/scm2342/magrathea/internal/ids"
 	"github.com/scm2342/magrathea/internal/sign"
@@ -213,13 +214,17 @@ func (c *changeSet) putDocument(ctx context.Context, o *raftv1.PutDocument) erro
 	if v := o.GetAcceptValidMs(); v < 0 || v > MaxAcceptValid.Milliseconds() || (v > 0 && v < MinDocumentGrace.Milliseconds()) {
 		return reject("PutDocument: the validity of an acceptance must be 1 day to 3 years, or 0 (no end)")
 	}
+	attachments, err := c.checkAttachments(ctx, o)
+	if err != nil {
+		return err
+	}
 	if o.GetRequired() && !deviceGrant && !role && !review && !breakGlass { // these have no gate of devices
 		if err := c.requireConsentFeature(ctx, "PutDocument", o.GetType()); err != nil {
 			return err
 		}
 	}
 	v := &raftv1.DocumentVersion{NetworkId: c.net.id, DocumentId: o.GetDocumentId(), Kind: kind, Type: o.GetType(),
-		Title: o.GetTitle(), Text: text, Generator: generator, DebugGrant: limits}
+		Title: o.GetTitle(), Text: text, Generator: generator, DebugGrant: limits, Attachments: attachments}
 	var typ, target string
 	var version uint32
 	var retired sql.NullInt64
@@ -285,7 +290,12 @@ func (c *changeSet) putDocument(ctx context.Context, o *raftv1.PutDocument) erro
 	if err != nil {
 		return err
 	}
-	if title == o.GetTitle() && oldText == text && proto.Equal(oldLimits, limits) {
+	oldAttachments, err := versionAttachments(ctx, c.tx, o.GetDocumentId(), version)
+	if err != nil {
+		return err
+	}
+	if title == o.GetTitle() && oldText == text && proto.Equal(oldLimits, limits) &&
+		slices.EqualFunc(oldAttachments, attachments, func(a, b *signv1.Attachment) bool { return proto.Equal(a, b) }) {
 		return nil // no new version: the users do not accept again
 	}
 	if err := c.exec(ctx, `UPDATE documents SET version = ? WHERE id = ?`, version+1, o.GetDocumentId()); err != nil {
@@ -295,20 +305,51 @@ func (c *changeSet) putDocument(ctx context.Context, o *raftv1.PutDocument) erro
 	return c.addVersion(ctx, v)
 }
 
-// addVersion stores the version v with its hash (plan 47 §3.3); a grant also with its limits and the generator.
+// addVersion stores the version v with its hash (plan 47 §3.3); a grant also with its limits and the generator; the
+// attachments (plan 60 §3.1).
 func (c *changeSet) addVersion(ctx context.Context, v *raftv1.DocumentVersion) error {
 	limits, err := marshalLimits(v.GetDebugGrant())
 	if err != nil {
 		return err
 	}
 	if limits == nil {
-		return c.exec(ctx, `INSERT INTO document_versions (document_id, version, hash, title, text, published_ms, generator)
+		err = c.exec(ctx, `INSERT INTO document_versions (document_id, version, hash, title, text, published_ms, generator)
 			VALUES (?, ?, ?, ?, ?, ?, ?)`, v.GetDocumentId(), v.GetVersion(), consent.HashVersion(v), v.GetTitle(), v.GetText(),
 			c.now, v.GetGenerator())
+	} else {
+		err = c.exec(ctx, `INSERT INTO document_versions (document_id, version, hash, title, text, published_ms, limits,
+			generator) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, v.GetDocumentId(), v.GetVersion(), consent.HashVersion(v), v.GetTitle(),
+			v.GetText(), c.now, limits, v.GetGenerator())
 	}
-	return c.exec(ctx, `INSERT INTO document_versions (document_id, version, hash, title, text, published_ms, limits, generator)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, v.GetDocumentId(), v.GetVersion(), consent.HashVersion(v), v.GetTitle(), v.GetText(),
-		c.now, limits, v.GetGenerator())
+	if err != nil {
+		return err
+	}
+	for i, a := range v.GetAttachments() {
+		if err := c.exec(ctx, `INSERT INTO document_attachments (document_id, version, position, type, label, content)
+			VALUES (?, ?, ?, ?, ?, ?)`, v.GetDocumentId(), v.GetVersion(), i, a.GetType(), a.GetLabel(), a.GetContent()); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// versionAttachments returns the attachments of a version, in their order.
+func versionAttachments(ctx context.Context, q querier, documentID string, version uint32) ([]*signv1.Attachment, error) {
+	rows, err := q.QueryContext(ctx, `SELECT type, label, content FROM document_attachments WHERE document_id = ? AND
+		version = ? ORDER BY position`, documentID, version)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []*signv1.Attachment
+	for rows.Next() {
+		a := &signv1.Attachment{}
+		if err := rows.Scan(&a.Type, &a.Label, &a.Content); err != nil {
+			return nil, err
+		}
+		out = append(out, a)
+	}
+	return out, rows.Err()
 }
 
 // grantOperation refuses an operation of the gate on a grant: a grant is never required (plan 47 §6.1).
@@ -360,6 +401,12 @@ func (c *changeSet) setDocumentRequired(ctx context.Context, o *raftv1.SetDocume
 		return err
 	}
 	if o.GetRequired() {
+		// Plan 60 §3.1: a document with attachments is never required (not in an invitation or a request of the edge).
+		if has, err := hasAttachments(ctx, c.tx, o.GetDocumentId()); err != nil {
+			return err
+		} else if has {
+			return reject("SetDocumentRequired: document %s has attachments: it can not be required", o.GetDocumentId())
+		}
 		var typ string
 		if err := c.tx.QueryRowContext(ctx, `SELECT type FROM documents WHERE id = ?`, o.GetDocumentId()).Scan(&typ); err != nil {
 			return err
@@ -540,12 +587,17 @@ func userDocuments(ctx context.Context, q querier, networkID, userID, deviceID s
 		v.published_ms, v.enforced_ms FROM documents d JOIN document_versions v ON v.document_id = d.id AND v.version = d.version
 		WHERE d.network_id = ? AND d.retired_ms IS NULL AND d.kind = 'acknowledgement'
 			AND (d.display_until_ms = 0 OR d.display_until_ms > ? OR d.required)
-			AND (d.type <> 'exit-notice' OR `+exitAppliesSQL+`) AND (d.target = 'network'
+			AND (d.type <> 'exit-notice' OR `+exitAppliesSQL+`)
+			AND (NOT EXISTS (SELECT 1 FROM document_attachments a WHERE a.document_id = d.id AND a.version = d.version)
+				OR EXISTS (SELECT 1 FROM device_postures p WHERE p.device_id = ? AND
+					instr(char(10) || p.features || char(10), char(10) || ? || char(10)) > 0))
+			AND (d.target = 'network'
 			OR (d.target LIKE 'group:%' AND EXISTS (SELECT 1 FROM groups g WHERE g.network_id = d.network_id
 				AND g.deleted_ms IS NULL AND 'group:' || g.name = d.target
 				AND (EXISTS (SELECT 1 FROM user_groups ug WHERE ug.group_id = g.id AND ug.user_id = ?)
 					OR EXISTS (SELECT 1 FROM device_groups dg WHERE dg.group_id = g.id AND dg.device_id = ?)))))
-		ORDER BY d.id`, networkID, now, deviceID, deviceID, user.String, user.String, deviceID)
+		ORDER BY d.id`, networkID, now, deviceID, deviceID, user.String, deviceID, devfeature.ConsentAttachments,
+		user.String, deviceID)
 	if err != nil {
 		return nil, err
 	}
@@ -877,7 +929,10 @@ func DocumentByHash(ctx context.Context, q querier, id string, hash []byte) (*ap
 		return nil, err
 	}
 	d.RetiredMs = retired.Int64
-	d.DebugGrant, err = unmarshalLimits(limits)
+	if d.DebugGrant, err = unmarshalLimits(limits); err != nil {
+		return nil, err
+	}
+	d.Attachments, err = versionAttachments(ctx, q, id, d.GetVersion())
 	return d, err
 }
 

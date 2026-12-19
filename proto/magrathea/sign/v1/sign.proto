@@ -342,6 +342,14 @@ message Acceptance {
   int64 end_ms = 10; // a device grant: the end of the acceptance (time_ms plus the validity of the document; 0: none)
 }
 
+// An attachment of a document version (plan 60 §3.1, ADR-0092): a small file of a type of a fixed list, in the hash of
+// the version. The state machine and the agent parse the content by its type.
+message Attachment {
+  string type = 1; // ca-certificate
+  string label = 2; // at most 60 characters, plain text
+  bytes content = 3; // ca-certificate: the DER bytes; at most 16 KiB
+}
+
 // The limits of a debug grant (release 0.40, plan 47 §6.1, ADR-0077): in the hash of the document version
 // (DocumentVersion), so that an acceptance names them. The state machine and the agent have the same maxima.
 message DebugGrant {

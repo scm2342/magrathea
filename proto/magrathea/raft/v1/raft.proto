@@ -892,6 +892,9 @@ message PutDocument {
   // Release 0.40 (plan 47 §5.5): an announcement that is not required is not shown after this time (0: no end of
   // display); the records stay.
   int64 display_until_ms = 10;
+  // Release 0.51 (plan 60 §3.1): at most 4 attachments; only an announcement that is not required. A change of the
+  // attachments is a new version.
+  repeated magrathea.sign.v1.Attachment attachments = 11;
 }
 
 // SetDocumentRequired sets required and the grace period without a new version (plan 47 §3.3).
@@ -927,6 +930,7 @@ message DocumentVersion {
   string device_id = 10;
   magrathea.sign.v1.Carrier carrier = 11;
   magrathea.sign.v1.LockedSettings locked_settings = 12;
+  repeated magrathea.sign.v1.Attachment attachments = 13; // release 0.51 (plan 60 §3.1)
 }
 
 // RecordConsent (the payload of RECORD_CONSENT, plan 47 §4.2): the acceptance that the device of the user signed, and

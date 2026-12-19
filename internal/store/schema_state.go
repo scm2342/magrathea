@@ -1652,6 +1652,19 @@ var stateMigrations = []Migration{
 			count       INTEGER NOT NULL CHECK (count >= 0)
 		) STRICT, WITHOUT ROWID`,
 	)},
+	// The attachments of the document versions (plan 60 §3.1): in the hash of the version.
+	{Version: 81, Name: "document attachments", Up: execAll(
+		`CREATE TABLE document_attachments (
+			document_id TEXT NOT NULL,
+			version     INTEGER NOT NULL,
+			position    INTEGER NOT NULL CHECK (position BETWEEN 0 AND 3),
+			type        TEXT NOT NULL CHECK (type IN ('ca-certificate')),
+			label       TEXT NOT NULL,
+			content     BLOB NOT NULL CHECK (length(content) BETWEEN 1 AND 16384),
+			PRIMARY KEY (document_id, version, position),
+			FOREIGN KEY (document_id, version) REFERENCES document_versions (document_id, version)
+		) STRICT, WITHOUT ROWID`,
+	)},
 }
 
 // looserCheck replaces the text of a CHECK in the schema of a table with a less strict CHECK (writable_schema).

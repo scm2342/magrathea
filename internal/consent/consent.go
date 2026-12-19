@@ -23,6 +23,11 @@ const (
 	// MaxTitle and MaxText limit a document (plan 47 §3.2).
 	MaxTitle = 120
 	MaxText  = 32 << 10
+	// AttachmentCACertificate is the attachment type of plan 60 §3.3; MaxAttachments and MaxAttachmentLabel limit the
+	// attachments of a version (plan 60 §3.1; the content: cacert.MaxSize).
+	AttachmentCACertificate = "ca-certificate"
+	MaxAttachments          = 4
+	MaxAttachmentLabel      = 60
 )
 
 // CheckText checks a title (one line) or a text (more lines) of a document (plan 47 §3.2): valid UTF-8, not

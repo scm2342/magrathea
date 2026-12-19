@@ -325,6 +325,18 @@ CREATE TABLE dns_records (
 			UNIQUE (network_id, name, type, value)
 		) STRICT;
 
+-- table document_attachments
+CREATE TABLE document_attachments (
+			document_id TEXT NOT NULL,
+			version     INTEGER NOT NULL,
+			position    INTEGER NOT NULL CHECK (position BETWEEN 0 AND 3),
+			type        TEXT NOT NULL CHECK (type IN ('ca-certificate')),
+			label       TEXT NOT NULL,
+			content     BLOB NOT NULL CHECK (length(content) BETWEEN 1 AND 16384),
+			PRIMARY KEY (document_id, version, position),
+			FOREIGN KEY (document_id, version) REFERENCES document_versions (document_id, version)
+		) STRICT, WITHOUT ROWID;
+
 -- table document_versions
 CREATE TABLE document_versions (
 			document_id  TEXT NOT NULL REFERENCES documents (id),

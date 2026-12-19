@@ -305,6 +305,9 @@ message Document {
   string device_id = 18;
   magrathea.sign.v1.Carrier carrier = 19;
   magrathea.sign.v1.LockedSettings locked_settings = 20;
+  // Release 0.51 (plan 60 §3.1): the attachments of the version. A frontend uses an attachment only from the agent,
+  // which checks the statement of the voters (plan 60 §3.4).
+  repeated magrathea.sign.v1.Attachment attachments = 21;
 }
 
 message DeviceFeature {
