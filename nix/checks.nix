@@ -1253,6 +1253,14 @@
             magrathea = config.packages.magrathea;
           }
         );
+        # Release 0.51 (plan 61, ADR-0093): the services of devices (a service of an admin, an offer to a profile,
+        # the request of the host, the approval).
+        device-services = pkgs.testers.runNixOSTest (
+          import ./tests/device-services.nix {
+            magratheaModule = ./module.nix;
+            magrathea = config.packages.magrathea;
+          }
+        );
         # Release 0.9.5 (plan 27): a server node as a gateway and as an exit node, behind a gate.
         node-routing = pkgs.testers.runNixOSTest (
           import ./tests/node-routing.nix {

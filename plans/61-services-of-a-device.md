@@ -382,8 +382,21 @@ the policy). It is the audience with the least access, so it can be a later step
   `<port>=<backend>`; `publish` and `remove` need the same polkit actions as `backend`. The admin commands (the offers,
   the approval) are in step d.
 - (d) The frontends of the admin functions, the network document, the VM test, the documentation of the servers.
+  Done (2026-12-19). The admin call `ListDeviceServices` (a read role); `magrathea admin service
+  list|show|gate|put|remove|offer|approve`, the page Services of the web GUI, the TUI through the command palette,
+  and the MCP tools `list_services` and `propose_service_gate|put|remove|offer|approve` (no tool publishes a service
+  on a device, question 515); the functions of `internal/admin` make the operations for all frontends. The type
+  `services` of the network document (the gate `config/document-services`). The VM test `device-services` (use 1
+  and use 2). Technical defaults, decided by the agent: a service is named by its name, by `<service>.<host>` or by
+  its ID; the approval takes the content of the list that the approver saw; the default `max` of an offer in the CLI,
+  the web GUI and MCP is 3, the document has no default for it; in the document, `own` is false and `approval` is
+  `admin` when they are left out, and the export has only the hosts with an active identity; the deletion of a group
+  removes it from the services and the offers, and removes the offer of the group. The device lists and the topology
+  with the identities of the services (§10) move to step e. The checks "a process with the keys of a service can not
+  connect to a device" and the parts of the users stay with the unit tests and step e.
 - (e) Use 3: the offers to groups, `own`, the lifetime, the consent, the pre-approval, the tray and the local web
-  GUI; its tests and its documentation.
+  GUI; the device lists and the topology with the identities of the services (§10, from step d); its tests and its
+  documentation.
 
 ## 15. The security review of 2026-12-19 and the questions
 

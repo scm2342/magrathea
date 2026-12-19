@@ -27,7 +27,10 @@ state of the server nodes automatically; an older binary refuses a newer state.
   `127.0.0.0/8` or `::1`). A device of a profile publishes, changes and removes its own services inside the offer of its
   profile (`magrathea services publish` and `services remove`): the agent signs each request with the device key; the
   state checks the time, the rate (10 applied requests in one hour), the groups, the names in the zone and the quota; a
-  name outside the offer waits for an approver (the new operation `ApproveService`). The admin commands follow.
+  name outside the offer waits for an approver (the new operation `ApproveService`). The admin functions:
+  `magrathea admin service list|show|gate|put|remove|offer|approve`, the page Services of the web GUI, the TUI, and
+  the MCP tools `list_services` and `propose_service_*`; the type `services` of the network document (the gate
+  `config/document-services`). The deletion of a group removes it from the services and the offers.
 - Wildcard names (plan 59 step b): an admin record `*.<parent>` and a wildcard name of a Kubernetes Service (the
   option `wildcards=` of a namespace). A wildcard owns its subtree. The stub resolver answers by RFC 4592; a name with
   only names below it now gets NODATA. Only an agent of this release gets a wildcard; the frontends show the devices
