@@ -120,13 +120,14 @@ openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -keyout roo
 ### The platforms
 
 The trust store of the device enforces the limits, not Magrathea. A frontend offers "save" only on a platform that
-enforces them (the test of 2026-12-19):
+enforces them (the test of 2026-12-19). The browsers Chrome and Firefox on macOS and the trust setting
+"Secure Sockets Layer (SSL)" in a keychain are not tested:
 
 | Platform | Tested | Limits enforced | Save |
 |----------|--------|-----------------|------|
 | Linux | OpenSSL 3.5.9, curl 8.23.0, GnuTLS 3.8.14, Firefox 162.0 (NSS 3.125.1), Chromium 159, Go | yes | yes |
 | Windows 11 | Schannel, curl.exe, Edge | yes | yes |
-| macOS 27.2.1 | Security.framework (the engine of Safari) | yes for web sites; for programs only with the trust setting "Secure Sockets Layer (SSL)" alone | yes |
+| macOS 27.2.1 | Security.framework (the engine of Safari) | yes for web sites; for programs only with the trust setting "Secure Sockets Layer (SSL)" alone (not tested) | yes |
 | Android 13 | the trust store of the user | no: the name constraints are not applied | no |
 | OpenBSD, FreeBSD | not tested | unknown | no |
 

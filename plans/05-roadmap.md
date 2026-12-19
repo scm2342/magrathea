@@ -642,7 +642,7 @@ Not public yet, for friends and other early users, but set up as a public projec
   58):
   - [x] Plan 60 (a): the platform matrix. It is research without code, and its result can change plan 60 §5: do it
     first. Done (2026-12-19, the spike ca-trust): Linux, Windows and macOS enforce the limits; Android does not (no
-    "save"); the check by hand on the Mac is open.
+    "save"); the check by hand on the Mac is not done (the owner: no tests by hand for a release).
   - [x] Plan 59 (a): the extra names of a Kubernetes Service, the gate `k8s/names`, the annotation. Done
     (2026-12-19): the state, the operator, the CLI, the web GUI, MCP, the network document (plan 59 §3.7).
   - [x] Plan 59 (b): the wildcards and the function "is this name free" (plan 59 §4), one function for all names.

@@ -73,7 +73,8 @@ Android: the trust manager of the platform does not apply the name constraints o
 It applies the extended key usage. The result agrees with the first facts of plan 60 §5.1 (the code of Chrome for
 the trust store of Android).
 
-The check by hand on the Mac (open): the root in the login keychain with "Secure Sockets Layer (SSL): Always Trust"
+The check by hand on the Mac (not done; the owner, 2026-12-19: a release has no tests by hand except in an
+exceptional case; the documentation marks the parts as not tested): the root in the login keychain with "Secure Sockets Layer (SSL): Always Trust"
 and the other uses at "no value specified"; Safari, Chrome and Firefox open `ok` and refuse `dns-out` and
 `ip-out`; `security verify-cert -p codeSign` refuses the leaf codesign.
 

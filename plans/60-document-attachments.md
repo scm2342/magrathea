@@ -169,7 +169,7 @@ has the table with the versions and the date.
   |----------|--------|-----------------|------|
   | Linux | OpenSSL 3.5.9, curl 8.23.0, GnuTLS 3.8.14, Firefox 162.0 (NSS 3.125.1), Chromium 159, Go | yes | yes |
   | Windows 11 | Schannel, curl.exe, Edge, the chain for code signing | yes | yes |
-  | macOS 27.2.1 | Security.framework (the engine of Safari); Safari, Chrome and Firefox by hand (open) | yes for TLS; code signing only with the trust setting "SSL" | yes |
+  | macOS 27.2.1 | Security.framework (the engine of Safari); the browsers and the trust setting "SSL" not tested (no test by hand, the owner 2026-12-19) | yes for TLS; code signing only with the trust setting "SSL" (not tested) | yes |
   | Android 13 | the trust manager of the platform, the root in the store of the user | no: the name constraints are not applied | no |
   | OpenBSD, FreeBSD | not tested | unknown | no |
 
