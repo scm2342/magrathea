@@ -2969,7 +2969,7 @@ no row for plan 60 and for use 3 of plan 61 (E-04); `FuzzApply` does not reach t
   `nix/module.nix`), and the documentation of the limits is correct. Tests: the unit test of the units, the VM test
   `device-services`. Done: `InaccessiblePaths=` for the socket directories of the host in
   `contrib/systemd/magrathea-services.service` and `nix/module.nix`; `TestServicesUnitSockets` (contrib); the VM
-  test `device-services` looks into the mount namespace of the unit; `doc/admin/services.md`.
+  test `device-services` looks into the mount namespace of the unit (passed); `doc/admin/services.md`.
 - [ ] S-438 (medium, P-I, A6): MCP shows the attachments of a document as one server node gives them, without the
   check of the agent (the statement of the voters). Fix: MCP shows an attachment only through `CheckAttachment` of the
   agent, as the CLI, the TUI and the web GUI; else only the type and the label. Tests: mcp.
