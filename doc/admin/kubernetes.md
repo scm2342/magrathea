@@ -560,6 +560,11 @@ The web GUI has the same functions on the page Kubernetes, and the TUI in its co
   node writes at most 10 events of each kind in an hour for each cluster.
 - A cluster has at most `-max-services` requests that wait for an approval. The key report of the operator has at
   most 16 key IDs; a cluster with more signing keys gets no key report.
+- Each request of the operator for a Service writes the audit event `k8s.published` with the namespace, the
+  Service and the extra names with their sources. When the names do not fit into the event (4096 bytes), the event
+  has the first names, `names_total` (the number of the names), `names_sha256` and `names_cut`. `names_sha256` is
+  the SHA-256 of the full list: each name in the form `<name> (<kind> <namespace>/<object>)`, with a line feed
+  between the names. `magrathea admin k8s service show` shows the full list of the last request.
 
 ## Limits
 

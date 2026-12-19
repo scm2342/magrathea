@@ -6,6 +6,9 @@ package server
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/netip"
@@ -444,23 +447,47 @@ func (k *k8sService) Submit(ctx context.Context, req *connect.Request[apiv1.K8SS
 	actor := s.k8sActor(ctx, sess.GetClusterId(), sess.GetPod())
 	switch ch := r.GetChange().(type) {
 	case *raftv1.K8SRequest_Publish:
-		details := map[string]any{"namespace": ch.Publish.GetNamespace(), "service": ch.Publish.GetService()}
-		if len(ch.Publish.GetNames()) > 0 { // plan 59 §8: the names with their sources
-			var names []string
-			for _, n := range ch.Publish.GetNames() {
-				names = append(names, n.GetName()+" ("+n.GetSourceKind()+" "+n.GetSourceNamespace()+"/"+
-					n.GetSourceObject()+")")
-			}
-			details["names"] = names
-		}
-		if ch.Publish.GetSourceNamespace() != "" {
-			details["source_namespace"] = ch.Publish.GetSourceNamespace()
-		}
-		s.audit(ctx, actor, auditK8sPublished, ch.Publish.GetId(), details)
+		s.audit(ctx, actor, auditK8sPublished, ch.Publish.GetId(), publishedDetails(ch.Publish))
 	case *raftv1.K8SRequest_Unpublish:
 		s.audit(ctx, actor, auditK8sUnpublished, ch.Unpublish.GetPublicationId(), nil)
 	}
 	return connect.NewResponse(&apiv1.K8SServiceSubmitResponse{}), nil
+}
+
+// publishedDetails returns the details of the audit event k8s.published (plan 59 §8): the namespace, the Service, the
+// source namespace, and the names with their sources. The details always fit into fsm.MaxAuditDetails (S-458): with
+// many names, the event has the number of the names, the SHA-256 of the full list (one name in each line, in the
+// order of the request) and the first names that fit (names_cut).
+func publishedDetails(o *raftv1.PublishService) map[string]any {
+	details := map[string]any{"namespace": o.GetNamespace(), "service": o.GetService()}
+	if o.GetSourceNamespace() != "" {
+		details["source_namespace"] = o.GetSourceNamespace()
+	}
+	if len(o.GetNames()) == 0 {
+		return details
+	}
+	var all []string
+	for _, n := range o.GetNames() {
+		all = append(all, n.GetName()+" ("+n.GetSourceKind()+" "+n.GetSourceNamespace()+"/"+n.GetSourceObject()+")")
+	}
+	details["names"] = all
+	if b, err := json.Marshal(details); err == nil && len(b) <= fsm.MaxAuditDetails {
+		return details
+	}
+	sum := sha256.Sum256([]byte(strings.Join(all, "\n")))
+	details["names_total"] = len(all)
+	details["names_sha256"] = hex.EncodeToString(sum[:])
+	details["names_cut"] = true
+	var fit []string
+	for _, n := range all {
+		details["names"] = append(fit, n)
+		if b, err := json.Marshal(details); err != nil || len(b) > fsm.MaxAuditDetails {
+			break
+		}
+		fit = append(fit, n)
+	}
+	details["names"] = fit
+	return details
 }
 
 // EnrollProxy gives the device of a publication the keys of its proxy and issues its certificate (plan 56 §5.4,
