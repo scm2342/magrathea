@@ -29,8 +29,9 @@ type backendK8s interface {
 // addK8s adds the tools of the Kubernetes clusters.
 func addK8s(s *mcp.Server, t *tools) {
 	addRead(s, "list_k8s_clusters", "The Kubernetes clusters (plan 56): the issuer, the audience, the operator, the"+
-		" proxy namespace, the profile, the scope (the namespaces with their groups and short names, the zone names),"+
-		" the limits, the key report of the operator, the published Services with their devices, addresses, names and"+
+		" proxy namespace, the profile, the scope (the namespaces with their groups, short names, kind, zone names and"+
+		" wildcard parents, and each entry in the syntax of the namespaces of propose_k8s_cluster_put; that input"+
+		" replaces the list: give each entry again), the zone names, the limits, the key report of the operator, the published Services with their devices, addresses, names and"+
 		" the last presence (stale after 24 hours), the requests that wait for an approval, and the values of the Helm"+
 		" chart magrathea-k8s."+untrusted, t.listK8sClusters)
 	addPropose(s, t, "propose_k8s_cluster_put", "Propose a new Kubernetes cluster object, or changes of one (as"+
@@ -82,13 +83,16 @@ type K8sCluster struct {
 	ChartValues        string              `json:"chart_values"`
 }
 
-// K8sNamespace is an entry of the scope of a cluster.
+// K8sNamespace is an entry of the scope of a cluster: each field of the entry, and the entry in the syntax of the
+// input namespaces of propose_k8s_cluster_put (S-439: a proposal from the list keeps each field).
 type K8sNamespace struct {
 	Namespace  string   `json:"namespace"`
 	Kind       string   `json:"kind"` // services, routes or controller
 	Groups     []string `json:"groups"`
 	ShortNames []string `json:"short_names"`
 	ZoneNames  []string `json:"zone_names,omitempty"`
+	Wildcards  []string `json:"wildcards,omitempty"` // the parents of the wildcard names below the cluster label
+	Entry      string   `json:"entry"`
 }
 
 // K8sNameResult is the result of an extra name of a publication.
@@ -171,7 +175,8 @@ func (t *tools) listK8sClusters(ctx context.Context, _ none) (K8sClusterList, er
 		}
 		for _, n := range c.GetNamespaces() {
 			e := K8sNamespace{Namespace: n.GetNamespace(), Kind: cmp.Or(n.GetKind(), "services"), Groups: []string{},
-				ShortNames: n.GetShortNames(), ZoneNames: n.GetZoneNames()}
+				ShortNames: n.GetShortNames(), ZoneNames: n.GetZoneNames(), Wildcards: n.GetWildcards(),
+				Entry: admin.K8sNamespaceText(n, group)}
 			for _, id := range n.GetGroupIds() {
 				e.Groups = append(e.Groups, group[id])
 			}

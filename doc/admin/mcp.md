@@ -26,7 +26,8 @@ An example configuration of an MCP client:
   `list_access_requests`, `get_webhook`, `backup_status` (the targets of the automatic backups, never a secret),
   `approvals_status` (the approval requirements of each risk class, and a lowering that waits), `get_revision`,
   `get_change_set` (a change set with its origin, its operations and its approvals), `list_proposers`,
-  `list_k8s_clusters` (the Kubernetes clusters, their Services and the values of the Helm chart),
+  `list_k8s_clusters` (the Kubernetes clusters, their Services and the values of the Helm chart; each namespace
+  entry also as `entry` in the syntax of `propose_k8s_cluster_put`, whose `namespaces` replaces the list),
   `list_wireguard` (the WireGuard ranges, the gate, the bridges, the offers and the peers; a user without a read role
   sees only the own peers), `get_wireguard_config` (the WireGuard file of a peer, without the private key),
   `list_services` (the gate of the services of devices, the offers, and the services with their identities),

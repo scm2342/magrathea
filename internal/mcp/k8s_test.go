@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"strings"
 	"testing"
@@ -10,9 +11,15 @@ import (
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	"github.com/scm2342/magrathea/internal/admin"
+	"google.golang.org/protobuf/proto"
+	"google.golang.org/protobuf/reflect/protoreflect"
 )
 
 func (f *fake) K8sClusters(context.Context) (*apiv1.ListK8SClustersResponse, error) {
+	nss := []*raftv1.K8SNamespace{{Namespace: "tools", GroupIds: []string{"grp_db"}, ShortNames: []string{"gitlab*"}}}
+	if f.k8sNamespaces != nil {
+		nss = f.k8sNamespaces
+	}
 	pub := &raftv1.PublishService{Id: "k8p_1", ClusterId: "k8c_1", Namespace: "tools", Service: "gitlab",
 		ServiceUid: "uid-1", ServiceAccount: "mg-k8p-1", ServiceAccountUid: "sa-1",
 		Ports: []*raftv1.K8SPort{{Protocol: "tcp", Port: 443}}, Groups: []string{"db"}, ShortName: "gitlab"}
@@ -23,7 +30,7 @@ func (f *fake) K8sClusters(context.Context) (*apiv1.ListK8SClustersResponse, err
 				Jwks: []byte(`{"keys":[]}`), Audience: "magrathea:net_1", Operator: "magrathea-system/magrathea-operator",
 				ProxyNamespace: "magrathea-system", ProfileId: "prf_1", NameTemplate: "{svc}.{ns}", MaxServices: 100,
 				Publish: "auto", ProxyKeys: "memory", ZoneNames: []string{"git"},
-				Namespaces: []*raftv1.K8SNamespace{{Namespace: "tools", GroupIds: []string{"grp_db"}, ShortNames: []string{"gitlab*"}}}},
+				Namespaces: nss},
 			Profile: "k8s-prod", ReportMs: time.Now().UnixMilli(), UnpinnedKeyIds: []string{"k9\u202e"},
 			UnusedPinnedKeyIds: []string{"k0"},
 			Publications: []*apiv1.K8SPublication{{Publication: pub, DeviceId: "dev_gitlab", Address4: "10.87.0.17",
@@ -91,4 +98,81 @@ func TestK8s(t *testing.T) {
 	if guardRail(admin.Op(&raftv1.PublishService{Id: "k8p_1"})) == "" {
 		t.Error("the guard rail of a publication")
 	}
+}
+
+// TestK8sNamespaceRoundTrip (S-439): list_k8s_clusters gives each field of a namespace entry, and its entry in the
+// syntax of propose_k8s_cluster_put gives the same entry again. The test sets each field of the proto message: a
+// new field that the list leaves out fails here (a proposal from the list would remove it).
+func TestK8sNamespaceRoundTrip(t *testing.T) {
+	want := &raftv1.K8SNamespace{}
+	fs := want.ProtoReflect().Descriptor().Fields()
+	for i := range fs.Len() {
+		fd := fs.Get(i)
+		switch {
+		case fd.Name() == "group_ids":
+			want.ProtoReflect().Set(fd, protoreflect.ValueOfList(listOf(want, fd, "grp_db", "grp_web")))
+		case fd.Name() == "kind":
+			want.ProtoReflect().Set(fd, protoreflect.ValueOfString("routes"))
+		case fd.IsList() && fd.Kind() == protoreflect.StringKind:
+			want.ProtoReflect().Set(fd, protoreflect.ValueOfList(listOf(want, fd, "a"+string(fd.Name()), "b"+string(fd.Name()))))
+		case !fd.IsList() && fd.Kind() == protoreflect.StringKind:
+			want.ProtoReflect().Set(fd, protoreflect.ValueOfString("v"+strings.ReplaceAll(string(fd.Name()), "_", "")))
+		default:
+			t.Fatalf("the test does not know the field %s of K8SNamespace: add it", fd.Name())
+		}
+	}
+	f := &fake{k8sNamespaces: []*raftv1.K8SNamespace{want},
+		groups: []*apiv1.Group{{Id: "grp_db", Name: "db"}, {Id: "grp_web", Name: "web"}}}
+	cs := session{connect2(t, f, Options{})}
+	out, isErr := cs.call(t, "list_k8s_clusters", nil)
+	if isErr {
+		t.Fatal(out)
+	}
+	var l struct {
+		Clusters []struct {
+			Namespaces []struct {
+				Namespace  string   `json:"namespace"`
+				Kind       string   `json:"kind"`
+				Groups     []string `json:"groups"`
+				ShortNames []string `json:"short_names"`
+				ZoneNames  []string `json:"zone_names"`
+				Wildcards  []string `json:"wildcards"`
+				Entry      string   `json:"entry"`
+			} `json:"namespaces"`
+		} `json:"clusters"`
+	}
+	if err := json.NewDecoder(strings.NewReader(out)).Decode(&l); err != nil || len(l.Clusters) != 1 || len(l.Clusters[0].Namespaces) != 1 {
+		t.Fatalf("%v: %s", err, out)
+	}
+	n := l.Clusters[0].Namespaces[0]
+	id := map[string]string{"db": "grp_db", "web": "grp_web"}
+	toProto := func(s admin.K8sNamespaceSpec) *raftv1.K8SNamespace {
+		p := &raftv1.K8SNamespace{Namespace: s.Namespace, ShortNames: s.ShortNames, Kind: s.Kind, ZoneNames: s.ZoneNames,
+			Wildcards: s.Wildcards}
+		for _, g := range s.Groups {
+			p.GroupIds = append(p.GroupIds, id[g])
+		}
+		return p
+	}
+	fields := toProto(admin.K8sNamespaceSpec{Namespace: n.Namespace, Groups: n.Groups, ShortNames: n.ShortNames,
+		Kind: n.Kind, ZoneNames: n.ZoneNames, Wildcards: n.Wildcards})
+	if !proto.Equal(fields, want) {
+		t.Errorf("the fields of the list: %v, want %v", fields, want)
+	}
+	spec, err := admin.ParseK8sNamespace(n.Entry)
+	if err != nil {
+		t.Fatalf("the entry %q: %v", n.Entry, err)
+	}
+	if got := toProto(spec); !proto.Equal(got, want) {
+		t.Errorf("the entry %q gives %v, want %v", n.Entry, got, want)
+	}
+}
+
+// listOf is a list value of the field fd of m.
+func listOf(m proto.Message, fd protoreflect.FieldDescriptor, vs ...string) protoreflect.List {
+	l := m.ProtoReflect().NewField(fd).List()
+	for _, v := range vs {
+		l.Append(protoreflect.ValueOfString(v))
+	}
+	return l
 }

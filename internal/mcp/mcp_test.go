@@ -32,6 +32,8 @@ type fake struct {
 	approvalAttestation bool                             // a required attestation device-approval (plan 55 §5)
 	attDoc              *apiv1.Document                  // S-438: the document of the node with an attachment
 	attCheck            *localv1.CheckAttachmentResponse // S-438: the answer of the agent (nil: not in the statement)
+	groups              []*apiv1.Group                   // the groups of the network (default none)
+	k8sNamespaces       []*raftv1.K8SNamespace           // S-439: the scope of the cluster prod (nil: the default)
 }
 
 // CheckAttachment is the check of the agent (plan 60 §3.4): attCheck, or the refusal of a version without a
@@ -135,7 +137,7 @@ func (f *fake) Users(context.Context) ([]*apiv1.User, error) {
 	return []*apiv1.User{{Id: "usr_alice", Login: "alice", DisplayName: "Alice Liddell", Roles: []string{"owner"}, State: "active",
 		Idp: "corp", IdpKey: "dave@example.org"}}, f.auth()
 }
-func (f *fake) Groups(context.Context) ([]*apiv1.Group, error) { return nil, f.auth() }
+func (f *fake) Groups(context.Context) ([]*apiv1.Group, error) { return f.groups, f.auth() }
 func (f *fake) ExportDocument(context.Context, []string) (*apiv1.ExportResponse, error) {
 	return &apiv1.ExportResponse{Document: []byte("version: 1\nnetwork: home\nmemberships:\n  admins: [alice]\n"),
 		Revision: 7, DocumentHash: []byte{0xab, 0xcd}}, f.auth()
