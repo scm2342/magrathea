@@ -71,7 +71,9 @@ with all of these properties:
 
 - X.509 version 3, a CA (`basicConstraints` critical with `cA`), the key usage `keyCertSign` (and `cRLSign`);
 - the key: ECDSA P-256 or P-384, Ed25519, or RSA with 2048 bits or more; the signature not with MD5 or SHA-1;
-- valid at the time of the change set; the end of the validity is in the review;
+- valid at the time of the change set; the end of the validity is in the review. The start can be up to 5 minutes
+  after that time (`cacert.StartTolerance`): the clock of the computer that made the certificate can be ahead of the
+  clock of the server node (found by the VM test `consent` in the check of 2026-12-19). The end is exact;
 - **an extended key usage with `serverAuth` and nothing else.** A CA without it is valid for each use on some
   platforms (on Windows: also for the signature of programs and of mail);
 - **name constraints that are critical (question 505):**

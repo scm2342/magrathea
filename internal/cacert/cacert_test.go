@@ -159,7 +159,7 @@ func TestRules(t *testing.T) {
 		}, nil, "not permitted"},
 		{"CRL distribution", func(c *x509.Certificate) { c.CRLDistributionPoints = []string{"http://x"} }, nil, "not permitted"},
 		{"expired", func(c *x509.Certificate) { c.NotAfter = now.Add(-time.Minute) }, nil, "not valid now"},
-		{"not yet", func(c *x509.Certificate) { c.NotBefore = now.Add(time.Minute) }, nil, "not valid now"},
+		{"not yet", func(c *x509.Certificate) { c.NotBefore = now.Add(StartTolerance + time.Minute) }, nil, "not valid now"},
 		{"control character", func(c *x509.Certificate) { c.Subject.CommonName = "Acme\x07" }, nil, "attribute"},
 		{"short RSA", nil, r1024, "1024 bits"},
 		{"P-224", nil, p224, "curve"},
@@ -213,6 +213,21 @@ func signer(k crypto.Signer) crypto.Signer {
 }
 
 // TestDER: the reader refuses data after the certificate, a truncation and changed bytes without a panic.
+// TestStartTolerance: the clock of the computer that made the CA can be ahead of the clock of the server. A start
+// shortly after the time of the change set is accepted; the end stays exact.
+func TestStartTolerance(t *testing.T) {
+	tpl := template()
+	tpl.NotBefore = now.Add(time.Minute)
+	if _, err := Read(create(t, tpl, nil), zone, overlays, now); err != nil {
+		t.Errorf("a start 1 minute after now: %v", err)
+	}
+	tpl = template()
+	tpl.NotBefore = now.Add(StartTolerance)
+	if _, err := Read(create(t, tpl, nil), zone, overlays, now); err != nil {
+		t.Errorf("a start at the end of the tolerance: %v", err)
+	}
+}
+
 func TestDER(t *testing.T) {
 	der := create(t, template(), nil)
 	if _, err := Parse(append(der, 0)); err == nil {

@@ -83,7 +83,8 @@ magrathea admin document put -id <doc> -no-attachments                       # t
   - the key: ECDSA P-256 or P-384, Ed25519, or RSA with 2048 bits or more; the signature with SHA-256, SHA-384 or
     SHA-512 (not RSA-PSS), or Ed25519;
   - no extension other than these and the key IDs; a subject of printable or UTF-8 strings without control
-    characters; valid now.
+    characters; valid now (the start of the validity can be up to 5 minutes in the future, because the clocks of
+    computers differ).
 - The zone of the network must have two or more labels. The review warns when the zone is not below `internal`,
   `home.arpa`, `local` or `test`: make sure that your organization owns the domain.
 - An intermediate CA with these limits is also accepted.

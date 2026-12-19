@@ -526,6 +526,10 @@ func prefix(b []byte) (netip.Prefix, error) {
 	return p, nil
 }
 
+// StartTolerance is the time by which the start of the validity can be after now: the clock of the computer that
+// made the certificate can be ahead of the clock of the server or of the device. The end of the validity is exact.
+const StartTolerance = 5 * time.Minute
+
 // Check applies the rules of the network and of the time (plan 60 §3.3): the zone has two or more labels; each
 // permitted DNS subtree is the zone or below it; each permitted IP range is in an overlay range, or the certificate
 // excludes all addresses; the certificate is valid at now.
@@ -534,7 +538,7 @@ func (c *Cert) Check(zone string, overlays []netip.Prefix, now time.Time) error 
 	if strings.Count(zone, ".") < 1 {
 		return errf("the zone %s of the network has one label: a CA certificate needs a zone with two or more", zone)
 	}
-	if now.Before(c.NotBefore) || !now.Before(c.NotAfter) {
+	if now.Add(StartTolerance).Before(c.NotBefore) || !now.Before(c.NotAfter) {
 		return errf("not valid now (%s to %s)", c.NotBefore.Format(time.RFC3339), c.NotAfter.Format(time.RFC3339))
 	}
 	if len(c.PermittedDNS) == 0 {
