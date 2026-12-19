@@ -300,3 +300,74 @@ func TestRequestService(t *testing.T) {
 		t.Errorf("%d audit events of a request, want 2: %v", n, e.auditActions())
 	}
 }
+
+// TestListDeviceServices (plan 61 §9): a read role sees the gate, the services with their groups, names and
+// identities (the address, the key, the capability of the host, and whether the identity runs), and the offers; a
+// removed service only on request. A user without a read role is refused.
+func TestListDeviceServices(t *testing.T) {
+	e, laptop, web, svc := serviceEnv(t)
+	ctx := context.Background()
+	var user, prf, share string
+	if err := e.state.QueryRow(`SELECT (SELECT owner_user_id FROM devices WHERE id = ?1),
+		(SELECT owner_profile_id FROM devices WHERE id = ?2), (SELECT id FROM groups WHERE name = 'share-git')`,
+		laptop.id, web.id).Scan(&user, &prf, &share); err != nil {
+		t.Fatal(err)
+	}
+	if res := e.changeSet(laptop, op(&raftv1.PutServiceOffer{TargetKind: "profile", TargetId: prf,
+		Groups: []string{share}, Max: 2, Approval: "admin", ZoneNames: []string{"web*", "wiki"}})); res.Rejected() {
+		t.Fatal(res.Reason)
+	}
+	sctx := context.WithValue(ctx, sessionKey{}, &signv1.Session{UserId: user,
+		ExpiresMs: time.Now().Add(time.Hour).UnixMilli()})
+	list := func(removed bool) *apiv1.ListDeviceServicesResponse {
+		t.Helper()
+		r, err := (&adminService{e.srv}).ListDeviceServices(sctx,
+			connect.NewRequest(&apiv1.ListDeviceServicesRequest{Removed: removed}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return r.Msg
+	}
+	v := list(false)
+	if v.GetMode() != fsm.ServicesProfiles || len(v.GetServices()) != 1 || len(v.GetOffers()) != 1 {
+		t.Fatalf("the view: %v", v)
+	}
+	s := v.GetServices()[0]
+	if s.GetId() != svc || s.GetName() != "gitlab" || s.GetSource() != "admin" || s.GetState() != "active" ||
+		!slices.Equal(s.GetPorts(), []uint32{443}) || !slices.Equal(s.GetGroups(), []string{"share-git"}) ||
+		!slices.Equal(s.GetGroupIds(), []string{share}) || !slices.Equal(s.GetZoneNames(), []string{"git"}) ||
+		len(s.GetIdentities()) != 1 {
+		t.Fatalf("the service: %v", s)
+	}
+	if i := s.GetIdentities()[0]; i.GetHostId() != web.id || i.GetHostName() != "web1" ||
+		i.GetName() != "gitlab.web1.home.internal" || i.GetIp4() == "" || i.GetKey() || !i.GetRuns() ||
+		!i.GetCapable() || i.GetHostState() != "active" {
+		t.Errorf("the identity: %v", i)
+	}
+	if o := v.GetOffers()[0]; o.GetTargetKind() != "profile" || o.GetTargetName() != "web" ||
+		!slices.Equal(o.GetGroups(), []string{"share-git"}) || o.GetMax() != 2 || o.GetApproval() != "admin" ||
+		!slices.Equal(o.GetZoneNames(), []string{"web*", "wiki"}) {
+		t.Errorf("the offer: %v", o)
+	}
+	if res := e.changeSet(laptop, op(&raftv1.SetDeviceServices{Mode: fsm.ServicesOff})); res.Rejected() {
+		t.Fatal(res.Reason)
+	}
+	if i := list(false).GetServices()[0].GetIdentities()[0]; i.GetRuns() {
+		t.Error("an identity runs with the gate off")
+	}
+	if res := e.changeSet(laptop, op(&raftv1.RemoveService{Id: svc})); res.Rejected() {
+		t.Fatal(res.Reason)
+	}
+	if n := len(list(false).GetServices()); n != 0 {
+		t.Errorf("%d services after the removal", n)
+	}
+	if r := list(true).GetServices(); len(r) != 1 || r[0].GetState() != "removed" {
+		t.Errorf("the removed services: %v", r)
+	}
+	other := context.WithValue(ctx, sessionKey{}, &signv1.Session{UserId: "usr_other",
+		ExpiresMs: time.Now().Add(time.Hour).UnixMilli()})
+	if _, err := (&adminService{e.srv}).ListDeviceServices(other,
+		connect.NewRequest(&apiv1.ListDeviceServicesRequest{})); err == nil {
+		t.Error("a user without a read role")
+	}
+}

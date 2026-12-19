@@ -1,0 +1,162 @@
+//go:build !magrathea_agent
+
+package main
+
+// The services of devices for an admin (plan 61 §10, ADR-0093): magrathea admin service list|show|gate|put|remove|
+// offer|approve.
+
+import (
+	"context"
+	"flag"
+	"fmt"
+	"strconv"
+	"time"
+
+	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
+	"github.com/scm2342/magrathea/internal/admin"
+)
+
+// serviceLookup gets the lists that the operations of the services need.
+func serviceLookup(ctx context.Context, c *admin.Client) (admin.ServiceLookup, error) {
+	l := admin.ServiceLookup{NewID: c.NewID}
+	var err error
+	if l.Hosts, err = c.Hosts(ctx); err != nil {
+		return l, err
+	}
+	if l.Groups, err = c.Groups(ctx); err != nil {
+		return l, err
+	}
+	l.Profiles, err = c.Profiles(ctx)
+	return l, err
+}
+
+// parsePorts reads a list of TCP ports separated by commas.
+func parsePorts(v string) ([]uint32, error) {
+	var out []uint32
+	for _, p := range splitList(v) {
+		n, err := strconv.ParseUint(p, 10, 16)
+		if err != nil || n == 0 {
+			return nil, fmt.Errorf("the port %q is not a TCP port", p)
+		}
+		out = append(out, uint32(n))
+	}
+	return out, nil
+}
+
+// serviceAdmin is admin service list|show|gate|put|remove|offer|approve.
+func serviceAdmin(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
+	return func(fs *flag.FlagSet, st *clientCtx, x cmdIO) func() error {
+		var name, hosts, ports, to, zone, profile, group, approval *string
+		var removed, own, clear *bool
+		var most *uint
+		lifetime := new(durationValue)
+		switch verb {
+		case "list":
+			removed = fs.Bool("removed", false, "also the removed services")
+		case "put":
+			name = fs.String("name", "", "the `name` of the service: a DNS label; <name>.<host> in the zone")
+			hosts = fs.String("hosts", "", "the `devices` that run the service (devices of profiles), separated by "+
+				"commas")
+			ports = fs.String("port", "", "the TCP `ports`, separated by commas")
+			to = fs.String("to", "", "the destination-only `groups` of the service, separated by commas")
+			zone = fs.String("zone", "", "the `names` directly in the zone, separated by commas")
+		case "offer":
+			profile = fs.String("profile", "", "the offer of the devices of this profile")
+			group = fs.String("group", "", "the offer of the devices of the users in this group")
+			to = fs.String("to", "", "the destination-only `groups` that a service can have, separated by commas")
+			most = fs.Uint("max", 3, "the most services of one device (1 to 100)")
+			fs.Var(lifetime, "lifetime", "the longest time until the end of a service (for example 8h or 30d); 0: "+
+				"no end (only a profile)")
+			approval = fs.String("approval", "admin", "admin: a new service waits for an approver; none: it is "+
+				"active at once")
+			zone = fs.String("zone", "", "the names directly in the zone that a service can get: names or patterns "+
+				"(web*), separated by commas (only a profile)")
+			own = fs.Bool("own", false, "the audience: the other devices of the same user (only a group)")
+			clear = fs.Bool("clear", false, "remove the offer")
+		}
+		return func() error {
+			ctx, c, stdout := st.ctx, st.c, x.stdout
+			applied := appliedTo(stdout)
+			args := fs.Args()
+			switch verb {
+			case "gate":
+				if len(args) != 1 {
+					return errUsage
+				}
+				return applied(c.Submit(ctx, admin.Op(&raftv1.SetDeviceServices{Mode: args[0]})))
+			case "offer":
+				if len(args) != 0 {
+					return errUsage
+				}
+				l, err := serviceLookup(ctx, c)
+				if err != nil {
+					return err
+				}
+				op, err := admin.ServiceOfferOp(l, admin.ServiceOfferSpec{Profile: *profile, Group: *group,
+					Groups: splitList(*to), Own: *own, Max: uint32(min(*most, 1000)), Lifetime: time.Duration(*lifetime),
+					Approval: *approval, ZoneNames: splitList(*zone), Clear: *clear})
+				if err != nil {
+					return err
+				}
+				return applied(c.Submit(ctx, admin.Op(op)))
+			case "put":
+				if len(args) != 0 || *name == "" {
+					return errUsage
+				}
+				p, err := parsePorts(*ports)
+				if err != nil {
+					return err
+				}
+				v, err := c.DeviceServices(ctx, false)
+				if err != nil {
+					return err
+				}
+				l, err := serviceLookup(ctx, c)
+				if err != nil {
+					return err
+				}
+				op, err := admin.PutServiceOp(v, l, admin.ServiceSpec{Name: *name, Hosts: splitList(*hosts), Ports: p,
+					Groups: splitList(*to), ZoneNames: splitList(*zone)})
+				if err != nil {
+					return err
+				}
+				return applied(c.Submit(ctx, admin.Op(op)))
+			}
+			v, err := c.DeviceServices(ctx, removed != nil && *removed)
+			if err != nil {
+				return err
+			}
+			if verb == "list" {
+				if len(args) != 0 {
+					return errUsage
+				}
+				for _, l := range admin.ServiceLines(v) {
+					fmt.Fprintln(stdout, l)
+				}
+				return nil
+			}
+			if len(args) != 1 {
+				return errUsage
+			}
+			s, err := admin.ServiceByRef(v, args[0])
+			if err != nil {
+				return err
+			}
+			switch verb {
+			case "show":
+				for _, l := range admin.ServiceDetailLines(s) {
+					fmt.Fprintln(stdout, l)
+				}
+				fmt.Fprintf(stdout, "  ID %s\n", s.GetId())
+				return nil
+			case "remove":
+				return applied(c.Submit(ctx, admin.Op(&raftv1.RemoveService{Id: s.GetId()})))
+			}
+			op, err := admin.ApproveServiceOp(s) // approve
+			if err != nil {
+				return err
+			}
+			return applied(c.Submit(ctx, admin.Op(op)))
+		}
+	}
+}

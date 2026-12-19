@@ -324,6 +324,9 @@ func TestReadTools(t *testing.T) {
 	want = append(want, "list_wireguard", "get_wireguard_config", "propose_wireguard_range", "propose_wireguard_gate",
 		"propose_wireguard_bridge_put", "propose_wireguard_bridge_remove", "propose_wireguard_bridge_rekey",
 		"propose_wireguard_offer", "propose_wireguard_peer_add", "propose_wireguard_peer")
+	// Release 0.51 (plan 61 §10): the services of devices; no tool that publishes a service on a device.
+	want = append(want, "list_services", "propose_service_gate", "propose_service_put", "propose_service_remove",
+		"propose_service_offer", "propose_service_approve")
 	slices.Sort(want)
 	if got := toolNames(t, cs); !slices.Equal(got, want) {
 		t.Fatalf("tools %v, want %v", got, want)

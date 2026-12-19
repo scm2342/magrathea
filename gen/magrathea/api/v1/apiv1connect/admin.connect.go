@@ -143,6 +143,9 @@ const (
 	// AdminServiceGetWireGuardPeerConfigProcedure is the fully-qualified name of the AdminService's
 	// GetWireGuardPeerConfig RPC.
 	AdminServiceGetWireGuardPeerConfigProcedure = "/magrathea.api.v1.AdminService/GetWireGuardPeerConfig"
+	// AdminServiceListDeviceServicesProcedure is the fully-qualified name of the AdminService's
+	// ListDeviceServices RPC.
+	AdminServiceListDeviceServicesProcedure = "/magrathea.api.v1.AdminService/ListDeviceServices"
 )
 
 // AdminServiceClient is a client for the magrathea.api.v1.AdminService service.
@@ -222,6 +225,9 @@ type AdminServiceClient interface {
 	// peers and the offered bridges), and the configuration of a peer (its owner or a reader).
 	ListWireGuard(context.Context, *connect.Request[v1.ListWireGuardRequest]) (*connect.Response[v1.ListWireGuardResponse], error)
 	GetWireGuardPeerConfig(context.Context, *connect.Request[v1.GetWireGuardPeerConfigRequest]) (*connect.Response[v1.GetWireGuardPeerConfigResponse], error)
+	// Release 0.51 (plan 61): the gate of the services of devices, the services with their identities, and the offers
+	// (a read role).
+	ListDeviceServices(context.Context, *connect.Request[v1.ListDeviceServicesRequest]) (*connect.Response[v1.ListDeviceServicesResponse], error)
 }
 
 // NewAdminServiceClient constructs a client for the magrathea.api.v1.AdminService service. By
@@ -475,6 +481,12 @@ func NewAdminServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithSchema(adminServiceMethods.ByName("GetWireGuardPeerConfig")),
 			connect.WithClientOptions(opts...),
 		),
+		listDeviceServices: connect.NewClient[v1.ListDeviceServicesRequest, v1.ListDeviceServicesResponse](
+			httpClient,
+			baseURL+AdminServiceListDeviceServicesProcedure,
+			connect.WithSchema(adminServiceMethods.ByName("ListDeviceServices")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -520,6 +532,7 @@ type adminServiceClient struct {
 	getDocumentStatus         *connect.Client[v1.GetDocumentStatusRequest, v1.GetDocumentStatusResponse]
 	listWireGuard             *connect.Client[v1.ListWireGuardRequest, v1.ListWireGuardResponse]
 	getWireGuardPeerConfig    *connect.Client[v1.GetWireGuardPeerConfigRequest, v1.GetWireGuardPeerConfigResponse]
+	listDeviceServices        *connect.Client[v1.ListDeviceServicesRequest, v1.ListDeviceServicesResponse]
 }
 
 // ListDevices calls magrathea.api.v1.AdminService.ListDevices.
@@ -722,6 +735,11 @@ func (c *adminServiceClient) GetWireGuardPeerConfig(ctx context.Context, req *co
 	return c.getWireGuardPeerConfig.CallUnary(ctx, req)
 }
 
+// ListDeviceServices calls magrathea.api.v1.AdminService.ListDeviceServices.
+func (c *adminServiceClient) ListDeviceServices(ctx context.Context, req *connect.Request[v1.ListDeviceServicesRequest]) (*connect.Response[v1.ListDeviceServicesResponse], error) {
+	return c.listDeviceServices.CallUnary(ctx, req)
+}
+
 // AdminServiceHandler is an implementation of the magrathea.api.v1.AdminService service.
 type AdminServiceHandler interface {
 	ListDevices(context.Context, *connect.Request[v1.ListDevicesRequest]) (*connect.Response[v1.ListDevicesResponse], error)
@@ -799,6 +817,9 @@ type AdminServiceHandler interface {
 	// peers and the offered bridges), and the configuration of a peer (its owner or a reader).
 	ListWireGuard(context.Context, *connect.Request[v1.ListWireGuardRequest]) (*connect.Response[v1.ListWireGuardResponse], error)
 	GetWireGuardPeerConfig(context.Context, *connect.Request[v1.GetWireGuardPeerConfigRequest]) (*connect.Response[v1.GetWireGuardPeerConfigResponse], error)
+	// Release 0.51 (plan 61): the gate of the services of devices, the services with their identities, and the offers
+	// (a read role).
+	ListDeviceServices(context.Context, *connect.Request[v1.ListDeviceServicesRequest]) (*connect.Response[v1.ListDeviceServicesResponse], error)
 }
 
 // NewAdminServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -1048,6 +1069,12 @@ func NewAdminServiceHandler(svc AdminServiceHandler, opts ...connect.HandlerOpti
 		connect.WithSchema(adminServiceMethods.ByName("GetWireGuardPeerConfig")),
 		connect.WithHandlerOptions(opts...),
 	)
+	adminServiceListDeviceServicesHandler := connect.NewUnaryHandler(
+		AdminServiceListDeviceServicesProcedure,
+		svc.ListDeviceServices,
+		connect.WithSchema(adminServiceMethods.ByName("ListDeviceServices")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/magrathea.api.v1.AdminService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case AdminServiceListDevicesProcedure:
@@ -1130,6 +1157,8 @@ func NewAdminServiceHandler(svc AdminServiceHandler, opts ...connect.HandlerOpti
 			adminServiceListWireGuardHandler.ServeHTTP(w, r)
 		case AdminServiceGetWireGuardPeerConfigProcedure:
 			adminServiceGetWireGuardPeerConfigHandler.ServeHTTP(w, r)
+		case AdminServiceListDeviceServicesProcedure:
+			adminServiceListDeviceServicesHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -1297,4 +1326,8 @@ func (UnimplementedAdminServiceHandler) ListWireGuard(context.Context, *connect.
 
 func (UnimplementedAdminServiceHandler) GetWireGuardPeerConfig(context.Context, *connect.Request[v1.GetWireGuardPeerConfigRequest]) (*connect.Response[v1.GetWireGuardPeerConfigResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.api.v1.AdminService.GetWireGuardPeerConfig is not implemented"))
+}
+
+func (UnimplementedAdminServiceHandler) ListDeviceServices(context.Context, *connect.Request[v1.ListDeviceServicesRequest]) (*connect.Response[v1.ListDeviceServicesResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("magrathea.api.v1.AdminService.ListDeviceServices is not implemented"))
 }

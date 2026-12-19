@@ -200,7 +200,7 @@ The navigation on the left has these groups:
 
 - "My device": This device, Desktop (only in the GUI of the tray), Account, Documents and WireGuard (the last three
   after a login).
-- "Network": Dashboard, Devices, Topology, Policy, DNS, Routes, Exit nodes and Kubernetes.
+- "Network": Dashboard, Devices, Topology, Policy, DNS, Routes, Exit nodes, Kubernetes and Services.
 - "People": Users, Groups, Profiles and tokens, and Invitations.
 - "Security": Changes, Certificates and Audit.
 - "Advanced": Client settings, Configuration, Advanced and Debug.
@@ -325,6 +325,10 @@ linked page explains the function.
   requests that wait. "Add a cluster" adds one. Under "Actions": for a cluster, the values of the Helm chart, the form
   to change it, and "Remove the cluster"; for a Service, "Unpublish"; for a request, "Approve"
   (`magrathea admin k8s`).
+- **Services** ([Services of a device](admin/services.md)): the gate, the offers, the services and their identities
+  on the hosts. "Add or change a service" (a service of an admin) and "Set an offer" add one. Under "Actions": for the
+  gate, "Set the gate"; for an offer, "Change" and "Remove the offer"; for a service, "Change" (a service of an
+  admin), "Remove" and, while it waits, "Approve" (`magrathea admin service`).
 - **Topology** ([Policy](admin/policy.md#the-topology-and-the-path-between-two-hosts)): a drawing of the server
   nodes, the groups, the gateways, the exit nodes, and the hosts of each group. It shows the path between two hosts
   (`magrathea admin topology` and `admin path`). It also shows the live paths as a graph, with filters by host and

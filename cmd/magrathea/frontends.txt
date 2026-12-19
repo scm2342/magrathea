@@ -335,6 +335,15 @@ admin webhook set	Advanced: Webhook	Commands (:)	no: a secret (plan 22)
 admin webhook show	Advanced: Webhook	Commands (:)	get_webhook (without the URL and the secret)
 
 # Admin: WireGuard bridges
+admin service approve	Services: Approve	Commands (:)	propose_service_approve
+admin service gate all	Services: Set the gate	Commands (:)	propose_service_gate
+admin service gate off	Services: Set the gate	Commands (:)	propose_service_gate
+admin service gate profiles	Services: Set the gate	Commands (:)	propose_service_gate
+admin service list	Services	Commands (:)	list_services
+admin service offer	Services: Set an offer, Remove the offer	Commands (:)	propose_service_offer
+admin service put	Services: Add or change a service, Change	Commands (:)	propose_service_put
+admin service remove	Services: Remove	Commands (:)	propose_service_remove
+admin service show	Services: a service, All fields	Commands (:)	list_services
 admin wireguard approve	WireGuard: Approve	Commands (:)	propose_wireguard_peer (action approve)
 admin wireguard bridge put	WireGuard: Add or change a bridge	Commands (:)	propose_wireguard_bridge_put
 admin wireguard bridge rekey	WireGuard: New keys	Commands (:)	propose_wireguard_bridge_rekey

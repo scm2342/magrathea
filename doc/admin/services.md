@@ -5,8 +5,40 @@ address, with its own groups: for example the GitLab of a server of a profile as
 `share-git`. The policy admits clients to the groups of the service, not to the device. A client that reaches the
 service does not reach the device itself or its other ports.
 
-The function is off until an admin turns on the gate. The admin functions are not complete yet: this page describes
-the part on the device.
+The function is off until an admin turns on the gate.
+
+## The admin commands
+
+```sh
+magrathea admin service gate profiles                       # critical: services on devices of profiles
+magrathea admin service put -name gitlab -hosts web1 -port 443 -to share-git -zone git   # high
+magrathea admin service offer -profile web -to share-web -max 3 -zone 'wiki,web*'        # critical
+magrathea admin service list                                # the gate, the offers, the services
+magrathea admin service show gitlab.web1                    # one service, its identities and its ID
+magrathea admin service approve wiki.web2                   # high: a service that waits
+magrathea admin service remove gitlab                       # low
+```
+
+- **The gate** `service gate off|profiles|all`: `profiles` permits services on the devices of profiles. To turn it on
+  is critical. With `off`, no service is in the overlay; the services and their addresses stay.
+- **A service of an admin** `service put`: the name (a DNS label), the hosts (devices of profiles, with the
+  capability `device/service-proxy`), the TCP ports, the destination-only groups (`-to`), and the names directly in
+  the zone (`-zone`). A `put` with the name of an existing service of an admin changes it; the name does not change.
+- **An offer** `service offer -profile <name>`: the devices of the profile publish their own services (refer to
+  [A service that a server publishes](#a-service-that-a-server-publishes)). `-to` lists the groups that a service can
+  have, `-max` the most services of one device (default 3), `-lifetime` the longest time until the end of a service
+  (default 0: no end), `-approval admin` (the default) or `none`, `-zone` the names and patterns directly in the
+  zone. An offer is critical: its devices put hosts into its groups. `service offer -clear -profile <name>` removes
+  it (medium): its services stop.
+- **The approval** `service approve <service>`: a service that waits becomes active (high). The approval has the
+  ports, the groups and the names that the list showed: when the host changed the service in the meantime, the
+  approval is refused; look at it again.
+- `<service>` is the name of the service, `<service>.<host>` (a service that devices publish can have the same name
+  on more hosts), or its ID.
+- The policy admits clients to a group of the service, for example `allow from group:dev to group:share-git tcp/443`.
+  The selector `any` does not select a service.
+- The same functions are in the web GUI (the page Services), in the TUI (the command palette) and in MCP (as
+  proposals, refer to [AI tools (MCP)](mcp.md)).
 
 ## How a service runs
 

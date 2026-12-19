@@ -1,0 +1,174 @@
+package server
+
+// The view of the services of devices for the frontends (plan 61 §9): the gate, the services with their identities,
+// and the offers. Only a read role.
+
+import (
+	"context"
+	"slices"
+	"strconv"
+	"strings"
+
+	"connectrpc.com/connect"
+	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	"github.com/scm2342/magrathea/internal/devfeature"
+	"github.com/scm2342/magrathea/internal/statemodel"
+)
+
+// ListDeviceServices returns the gate, the services and the offers (plan 61).
+func (a *adminService) ListDeviceServices(ctx context.Context,
+	req *connect.Request[apiv1.ListDeviceServicesRequest]) (*connect.Response[apiv1.ListDeviceServicesResponse], error) {
+	s := a.s
+	if _, err := s.caller(ctx, readRoles); err != nil {
+		return nil, err
+	}
+	resp, err := s.deviceServicesView(ctx, req.Msg.GetRemoved())
+	if err != nil {
+		return nil, err
+	}
+	return connect.NewResponse(resp), nil
+}
+
+// deviceServicesView is the view of ListDeviceServices.
+func (s *Server) deviceServicesView(ctx context.Context, removed bool) (*apiv1.ListDeviceServicesResponse, error) {
+	q := s.cfg.State
+	n, err := s.network(ctx)
+	if err != nil {
+		return nil, err
+	}
+	resp := &apiv1.ListDeviceServicesResponse{}
+	var cidr4, cidr6 string
+	if err := q.QueryRowContext(ctx, `SELECT device_services, cidr4, cidr6 FROM networks WHERE id = ?`, n.id).
+		Scan(&resp.Mode, &cidr4, &cidr6); err != nil {
+		return nil, err
+	}
+	// The model: an identity that is a host of the policy runs.
+	model, err := statemodel.Model(ctx, q, n.id, n.zone, s.cfg.APIPort)
+	if err != nil {
+		return nil, err
+	}
+	runs := map[string]bool{}
+	for _, h := range model.Hosts {
+		if h.Service != "" {
+			runs[h.ID] = true
+		}
+	}
+
+	filter := " AND state <> 'removed'"
+	if removed {
+		filter = ""
+	}
+	rows, err := q.QueryContext(ctx, `SELECT id, name, source, ports, state, created_ms, end_ms FROM services
+		WHERE network_id = ?`+filter+` ORDER BY name, id`, n.id)
+	if err != nil {
+		return nil, err
+	}
+	for rows.Next() {
+		sv := &apiv1.DeviceServiceInfo{}
+		var ports string
+		if err := rows.Scan(&sv.Id, &sv.Name, &sv.Source, &ports, &sv.State, &sv.CreatedMs, &sv.EndMs); err != nil {
+			rows.Close()
+			return nil, err
+		}
+		for p := range strings.SplitSeq(ports, "\n") {
+			if v, err := strconv.ParseUint(p, 10, 16); err == nil {
+				sv.Ports = append(sv.Ports, uint32(v))
+			}
+		}
+		resp.Services = append(resp.Services, sv)
+	}
+	rows.Close()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	for _, sv := range resp.Services {
+		grows, err := q.QueryContext(ctx, `SELECT g.id, g.name FROM service_groups sg JOIN groups g ON g.id = sg.group_id
+			WHERE sg.service_id = ? ORDER BY g.id`, sv.Id)
+		if err != nil {
+			return nil, err
+		}
+		for grows.Next() {
+			var id, name string
+			if err := grows.Scan(&id, &name); err != nil {
+				grows.Close()
+				return nil, err
+			}
+			sv.GroupIds, sv.Groups = append(sv.GroupIds, id), append(sv.Groups, name)
+		}
+		grows.Close()
+		if err := grows.Err(); err != nil {
+			return nil, err
+		}
+		slices.Sort(sv.Groups)
+		if sv.ZoneNames, err = column(ctx, q, `SELECT name FROM service_names WHERE service_id = ? ORDER BY name`,
+			sv.Id); err != nil {
+			return nil, err
+		}
+		irows, err := q.QueryContext(ctx, `SELECT i.id, i.device_id, d.name, i.name, i.host_number,
+				i.nebula_pubkey IS NOT NULL, d.state, coalesce((SELECT features FROM device_postures p
+					WHERE p.device_id = i.device_id), '')
+			FROM service_identities i JOIN devices d ON d.id = i.device_id
+			WHERE i.service_id = ? AND i.removed_ms IS NULL ORDER BY d.name`, sv.Id)
+		if err != nil {
+			return nil, err
+		}
+		for irows.Next() {
+			id := &apiv1.ServiceIdentityInfo{}
+			var host uint32
+			var features string
+			if err := irows.Scan(&id.Id, &id.HostId, &id.HostName, &id.Name, &host, &id.Key, &id.HostState,
+				&features); err != nil {
+				irows.Close()
+				return nil, err
+			}
+			id.Name += "." + n.zone
+			if ip4, ip6, err := statemodel.LeaseAddrs(cidr4, cidr6, host); err == nil {
+				id.Ip4 = ip4.String()
+				if ip6.IsValid() {
+					id.Ip6 = ip6.String()
+				}
+			}
+			id.Runs = runs[id.Id]
+			id.Capable = slices.Contains(strings.Split(features, "\n"), devfeature.ServiceProxy)
+			sv.Identities = append(sv.Identities, id)
+		}
+		irows.Close()
+		if err := irows.Err(); err != nil {
+			return nil, err
+		}
+	}
+
+	orows, err := q.QueryContext(ctx, `SELECT o.target_kind, o.target_id, coalesce(p.name, g.name, ''), o.own, o.max,
+			o.lifetime_ms, o.approval, o.zone_names
+		FROM service_offers o LEFT JOIN profiles p ON o.target_kind = 'profile' AND p.id = o.target_id
+			LEFT JOIN groups g ON o.target_kind = 'group' AND g.id = o.target_id
+		WHERE o.network_id = ? ORDER BY o.target_kind, 3`, n.id)
+	if err != nil {
+		return nil, err
+	}
+	for orows.Next() {
+		o := &apiv1.ServiceOfferInfo{}
+		var zone string
+		if err := orows.Scan(&o.TargetKind, &o.TargetId, &o.TargetName, &o.Own, &o.Max, &o.LifetimeMs, &o.Approval,
+			&zone); err != nil {
+			orows.Close()
+			return nil, err
+		}
+		if zone != "" {
+			o.ZoneNames = strings.Split(zone, "\n")
+		}
+		resp.Offers = append(resp.Offers, o)
+	}
+	orows.Close()
+	if err := orows.Err(); err != nil {
+		return nil, err
+	}
+	for _, o := range resp.Offers {
+		if o.Groups, err = column(ctx, q, `SELECT g.name FROM service_offer_groups og JOIN groups g ON g.id = og.group_id
+			WHERE og.network_id = ? AND og.target_kind = ? AND og.target_id = ? ORDER BY g.name`, n.id, o.TargetKind,
+			o.TargetId); err != nil {
+			return nil, err
+		}
+	}
+	return resp, nil
+}

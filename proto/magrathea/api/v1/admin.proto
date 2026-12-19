@@ -86,6 +86,61 @@ service AdminService {
   // peers and the offered bridges), and the configuration of a peer (its owner or a reader).
   rpc ListWireGuard(ListWireGuardRequest) returns (ListWireGuardResponse);
   rpc GetWireGuardPeerConfig(GetWireGuardPeerConfigRequest) returns (GetWireGuardPeerConfigResponse);
+  // Release 0.51 (plan 61): the gate of the services of devices, the services with their identities, and the offers
+  // (a read role).
+  rpc ListDeviceServices(ListDeviceServicesRequest) returns (ListDeviceServicesResponse);
+}
+
+message ListDeviceServicesRequest {
+  bool removed = 1; // also the removed services
+}
+
+message ListDeviceServicesResponse {
+  string mode = 1; // the gate device_services: off, profiles or all
+  repeated DeviceServiceInfo services = 2; // sorted by name, then by ID
+  repeated ServiceOfferInfo offers = 3; // sorted by the kind and the name of the target
+}
+
+// DeviceServiceInfo is a service of devices (plan 61 §4).
+message DeviceServiceInfo {
+  string id = 1;
+  string name = 2;
+  string source = 3; // admin (an admin defined it) or device (its host requested it)
+  repeated uint32 ports = 4;
+  repeated string groups = 5; // the names of the groups, sorted
+  repeated string group_ids = 6; // the IDs of the groups, sorted (as ApproveService needs them)
+  repeated string zone_names = 7; // the names directly in the zone, sorted
+  string state = 8; // pending, active, stopped or removed
+  int64 created_ms = 9;
+  int64 end_ms = 10; // 0: no end
+  repeated ServiceIdentityInfo identities = 11; // one for each host, sorted by the name of the host
+}
+
+// ServiceIdentityInfo is the identity of a service on one host.
+message ServiceIdentityInfo {
+  string id = 1;
+  string host_id = 2;
+  string host_name = 3;
+  string name = 4; // the full name in the overlay (the certificate)
+  string ip4 = 5;
+  string ip6 = 6;
+  bool key = 7; // the host recorded the key of the identity
+  bool runs = 8; // the identity is a host of the policy now (its host, the gate, the state and the offer permit it)
+  bool capable = 9; // the agent of the host reports device/service-proxy
+  string host_state = 10;
+}
+
+// ServiceOfferInfo is the offer of a profile or a group (plan 61 §4.2).
+message ServiceOfferInfo {
+  string target_kind = 1; // profile or group
+  string target_id = 2;
+  string target_name = 3;
+  repeated string groups = 4; // the names of the groups
+  bool own = 5;
+  uint32 max = 6;
+  int64 lifetime_ms = 7; // 0: no end
+  string approval = 8; // admin or none
+  repeated string zone_names = 9; // names and patterns
 }
 
 message ListWireGuardRequest {}

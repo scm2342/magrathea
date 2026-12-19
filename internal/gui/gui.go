@@ -134,6 +134,8 @@ type Backend interface {
 	PutK8sClusterOp(ctx context.Context, s admin.K8sClusterSpec) (*raftv1.PutK8SCluster, error)
 	K8sClusterRemoveOp(ctx context.Context, name string) (*raftv1.Operation, error)
 	K8sServiceOp(ctx context.Context, cluster, service string, approve bool, request string) (*raftv1.Operation, error)
+	// DeviceServices is the gate, the services of devices and the offers (plan 61); removed: also the removed services.
+	DeviceServices(ctx context.Context, removed bool) (*apiv1.ListDeviceServicesResponse, error)
 	// The WireGuard bridges (release 0.50, plan 58): the view of the user, the file of a peer, a new peer.
 	WireGuard(ctx context.Context) (*apiv1.ListWireGuardResponse, error)
 	WireGuardPeerFile(ctx context.Context, peerID string, private []byte) (string, error)

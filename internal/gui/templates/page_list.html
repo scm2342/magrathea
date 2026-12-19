@@ -8,6 +8,7 @@
   <label>Filter <input type="search" name="q" value="{{.Query}}"></label>
   {{if eq .Page "audit"}}<label>Span (for example 24h or 30d) <input name="since" value="{{.Since}}" size="6"></label>{{end}}
   {{if eq .Page "users"}}<label><input type="checkbox" name="removed"{{if .Removed}} checked{{end}}> Also the removed users</label>{{end}}
+  {{if eq .Page "services"}}<label><input type="checkbox" name="removed"{{if .Removed}} checked{{end}}> Also the removed services</label>{{end}}
   {{if .States}}{{$st := .State}}<label>State <select name="state">{{range .States}}<option{{if eq . $st}} selected{{end}}>{{.}}</option>{{end}}</select></label>{{end}}
   <button type="submit" class="secondary">Filter</button>
 </form>
@@ -116,6 +117,29 @@
     <form method="post" action="{{base}}/kubernetes/{{.ID}}/service/remove"><input type="hidden" name="service" value="{{.Value}}"><button type="submit" class="danger">Unpublish (revokes its device) …</button></form>
   {{else if eq .Kind "k8swaiting"}}
     <form method="post" action="{{base}}/kubernetes/{{.ID}}/service/approve"><input type="hidden" name="service" value="{{.Value}}"><input type="hidden" name="request" value="{{index .Fields "request"}}"><button type="submit">Approve …</button></form>
+  {{else if eq .Kind "servicegate"}}
+    {{$m := index .Fields "mode"}}<form method="post" action="{{base}}/services/gate" class="inline">
+      <label>Gate <select name="mode"><option value="off"{{if eq $m "off"}} selected{{end}}>off: no service of a device runs</option><option value="profiles"{{if eq $m "profiles"}} selected{{end}}>profiles: only the offers of profiles (critical)</option><option value="all"{{if eq $m "all"}} selected{{end}}>all: also the offers of groups of users (critical)</option></select></label>
+      <button type="submit">Set the gate …</button>
+    </form>
+  {{else if eq .Kind "serviceoffer"}}
+    <form method="post" action="{{base}}/services/offers" class="panel">
+      <input type="hidden" name="kind" value="{{index .Fields "kind"}}"><input type="hidden" name="target" value="{{index .Fields "target"}}">
+      {{template "service-offer-fields" .}}
+      <button type="submit">Change …</button>
+    </form>
+    <form method="post" action="{{base}}/services/offers">
+      <input type="hidden" name="kind" value="{{index .Fields "kind"}}"><input type="hidden" name="target" value="{{index .Fields "target"}}">
+      <input type="hidden" name="clear" value="on"><button type="submit" class="danger">Remove the offer …</button>
+    </form>
+  {{else if eq .Kind "service"}}
+    {{if .Waiting}}<form method="post" action="{{base}}/services/{{.ID}}/approve"><button type="submit">Approve …</button></form>{{end}}
+    {{if and (index .Checks "admin") (ne .State "removed")}}<form method="post" action="{{base}}/services" class="panel">
+      <input type="hidden" name="name" value="{{index .Fields "name"}}">
+      {{template "service-fields" .}}
+      <button type="submit">Change …</button>
+    </form>{{end}}
+    {{if ne .State "removed"}}<form method="post" action="{{base}}/services/{{.ID}}/remove"><button type="submit" class="danger">Remove (revokes its identities) …</button></form>{{end}}
   {{else if eq .Kind "dns"}}
     <form method="post" action="{{base}}/dns/{{.ID}}/remove"><button type="submit" class="danger">Remove …</button></form>
   {{else if eq .Kind "group"}}
@@ -181,6 +205,22 @@
   <label>Name template <select name="template"><option value="">{svc}.{ns}</option><option>{ns}-{svc}</option><option>{svc}</option></select></label>
   </details>
   <button type="submit">Add …</button>
+</form>
+</details>
+{{else if eq .Page "services"}}
+<details class="create"><summary>Add or change a service</summary>
+<form method="post" action="{{base}}/services" class="panel">
+  <label>Name (a DNS label; &lt;name&gt;.&lt;host&gt; in the zone; the name of a service of an admin changes it) <input name="name" required></label>
+  {{template "service-fields" .}}
+  <button type="submit">Add or change …</button>
+</form>
+</details>
+<details class="create"><summary>Set an offer</summary>
+<form method="post" action="{{base}}/services/offers" class="panel">
+  <label>For <select name="kind"><option>profile</option><option>group</option></select></label>
+  <label>Profile or group (a group: the devices of its users) <input name="target" list="targets" required></label>
+  {{template "service-offer-fields" .}}
+  <button type="submit">Set …</button>
 </form>
 </details>
 {{else if eq .Page "exits"}}
@@ -326,6 +366,22 @@ claims {{.ClaimedName}}{{if .ClaimedEmail}} &lt;{{.ClaimedEmail}}&gt;{{end}}</p>
 
 {{define "rule-field"}}
   <label>Override rule <select name="rule">{{$r := index .Fields "rule"}}<option value=""{{if eq $r ""}} selected{{end}}>(none)</option>{{range $o := rules}}<option{{if eq $o $r}} selected{{end}}>{{$o}}</option>{{end}}</select></label>
+{{end}}
+
+{{define "service-fields"}}
+  <label>Hosts (devices of profiles, separated by commas) <input name="hosts" value="{{index .Fields "hosts"}}" list="hosts" required></label>
+  <label>TCP ports (separated by commas) <input name="ports" value="{{index .Fields "ports"}}" required placeholder="443,22"></label>
+  <label>Destination-only groups of the service (separated by commas) <input name="groups" value="{{index .Fields "groups"}}" list="groups"></label>
+  <label>Names directly in the zone (separated by commas) <input name="zone" value="{{index .Fields "zone"}}"></label>
+{{end}}
+
+{{define "service-offer-fields"}}
+  <label>Destination-only groups that a service can have (separated by commas) <input name="groups" value="{{index .Fields "groups"}}" list="groups"></label>
+  <label>Maximum number of services of one device (1 to 100) <input name="max" value="{{with index .Fields "max"}}{{.}}{{else}}3{{end}}" inputmode="numeric"></label>
+  <label>Longest time until the end of a service (for example 8h or 30d; 0 or empty: no end, only a profile) <input name="lifetime" value="{{index .Fields "lifetime"}}"></label>
+  {{$a := index .Fields "approval"}}<label>Approval <select name="approval"><option value="admin"{{if ne $a "none"}} selected{{end}}>admin: a new service waits for an approver</option><option value="none"{{if eq $a "none"}} selected{{end}}>none: a new service is active at once</option></select></label>
+  <label>Names directly in the zone that a service can get (names or patterns such as web*, separated by commas; only a profile) <input name="zone" value="{{index .Fields "zone"}}"></label>
+  <label><input type="checkbox" name="own"{{if index .Checks "own"}} checked{{end}}> Audience own: the other devices of the same user (only a group)</label>
 {{end}}
 
 {{define "k8s-fields"}}

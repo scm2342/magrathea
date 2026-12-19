@@ -327,6 +327,19 @@ applies at once or waits for approvals: magrathea admin approvals show):
                                       without an approval)
   wireguard offer -clear (-profile <name> | -group <name>)
   wireguard approve <peer>            make a peer that waits active (high)
+  service list [-removed]             the gate of the services of devices, the offers and the services
+  service show <service>              a service, its identities and its ID
+  service gate off|profiles|all       the services of devices: off, only devices of profiles, or all (critical to
+                                      turn on)
+  service put -name <name> -hosts a,b -port 443,22 [-to g1,g2] [-zone n1,n2]
+                                      add or change a service of an admin on devices of profiles (high)
+  service remove <service>            remove a service (low); <service>: the name, <service>.<host> or the ID
+  service offer (-profile <name> | -group <name>) -to g1,g2 [-max 3] [-lifetime 0] [-approval admin|none]
+                [-zone n1,web*] [-own]
+                                      the services that the devices publish themselves (critical)
+  service offer -clear (-profile <name> | -group <name>)
+                                      (medium) the services of the offer stop
+  service approve <service>           make a service that waits active (high)
   unmanaged gate <days>d|off          devices with a plain Nebula: the maximum lifetime (critical)
   unmanaged add -name <device> (-user <login> | -profile <name>) (-pubkey <file> | -make-key)
               [-lifetime 30d] [-out <dir>]
@@ -577,6 +590,13 @@ func adminLeaves() []adminLeaf {
 		{path: "wireguard offer", setup: wireguardAdmin, values: map[string][]string{"groups": {"none", "inherit"},
 			"approval": {"admin", "none"}}},
 		{path: "wireguard approve", setup: wireguardAdmin},
+		{path: "service list", setup: serviceAdmin},
+		{path: "service show", setup: serviceAdmin},
+		{path: "service gate", setup: serviceAdmin, words: []string{"off", "profiles", "all"}},
+		{path: "service put", setup: serviceAdmin},
+		{path: "service remove", setup: serviceAdmin},
+		{path: "service offer", setup: serviceAdmin, values: map[string][]string{"approval": {"admin", "none"}}},
+		{path: "service approve", setup: serviceAdmin},
 		{path: "unmanaged gate", setup: unmanagedAdmin},
 		{path: "unmanaged add", setup: unmanagedAdmin},
 		{path: "unmanaged renew", setup: unmanagedAdmin},

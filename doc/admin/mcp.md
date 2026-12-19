@@ -29,6 +29,7 @@ An example configuration of an MCP client:
   `list_k8s_clusters` (the Kubernetes clusters, their Services and the values of the Helm chart),
   `list_wireguard` (the WireGuard ranges, the gate, the bridges, the offers and the peers; a user without a read role
   sees only the own peers), `get_wireguard_config` (the WireGuard file of a peer, without the private key),
+  `list_services` (the gate of the services of devices, the offers, and the services with their identities),
   `consent_export` (as JSON or CSV), `get_invitation` (the invitation link of the edge or the join descriptor of an
   IdP: no token), `get_idp_descriptor`, `list_own_documents` and `list_own_credentials`. `tail_logs` has the filter
   `component`; `consent_list_documents` shows the retired documents with `retired`; `consent_status` shows an older
@@ -65,6 +66,8 @@ An example configuration of an MCP client:
     `propose_wireguard_bridge_remove`, `propose_wireguard_bridge_rekey`, `propose_wireguard_offer`,
     `propose_wireguard_peer_add` (only with the public key of the client) and `propose_wireguard_peer` (renew, rekey
     with the public key of the client, revoke, approve);
+  - services of devices: `propose_service_gate`, `propose_service_put`, `propose_service_remove`,
+    `propose_service_offer` and `propose_service_approve`. No tool publishes a service on a device;
   - the debug mode (only off): `propose_debug_session_off`, `propose_debug_allowed_off`;
   - documents: `propose_document_put` (a debug grant never permits MCP sessions: a next version of a grant through
     MCP turns them off), `propose_document_require`,

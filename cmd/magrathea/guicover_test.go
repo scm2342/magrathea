@@ -89,6 +89,11 @@ var (
 		"k8s cluster put": "Kubernetes: Add a cluster, Change", "k8s cluster remove": "Kubernetes: Remove the cluster",
 		"k8s service list": "Kubernetes", "k8s service show": "Kubernetes: a Service, All fields",
 		"k8s service remove": "Kubernetes: Unpublish", "k8s service approve": "Kubernetes: Approve",
+		// Release 0.51 (plan 61): the services of devices.
+		"service list": "Services", "service show": "Services: a service, All fields",
+		"service gate": "Services: Set the gate", "service put": "Services: Add or change a service, Change",
+		"service remove": "Services: Remove", "service offer": "Services: Set an offer, Remove the offer",
+		"service approve": "Services: Approve",
 	}
 	cliOnly = map[string]string{
 		"node endpoints": "rare, and the overlap needs care (plan 29)",
