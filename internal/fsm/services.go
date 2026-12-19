@@ -348,6 +348,17 @@ func (c *changeSet) addServiceIdentity(ctx context.Context, op, service, device,
 	} else if taken {
 		return reject("%s: the name %s is not free", op, name)
 	}
+	// S-431 (SR-2026-12-19): a host of a profile whose name is a login (an old collision from before the gate of
+	// question 520) can not have a service: <svc>.<host> is the name of a device of that user (plan 61 §6).
+	var one int
+	switch err := c.tx.QueryRowContext(ctx, `SELECT 1 FROM devices d JOIN users u ON u.network_id = d.network_id
+		AND (u.login = d.name OR u.removed_login = d.name) WHERE d.id = ? AND d.owner_user_id IS NULL`, device).
+		Scan(&one); {
+	case err == nil:
+		return reject("%s: the name of the host is the login of a user: rename the host first", op)
+	case !errors.Is(err, sql.ErrNoRows):
+		return err
+	}
 	hosts, err := findFreeHosts(ctx, c.tx, c.net.id, c.now, 1, "", false)
 	if err != nil {
 		return err

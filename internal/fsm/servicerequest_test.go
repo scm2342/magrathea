@@ -10,6 +10,7 @@ import (
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/devfeature"
+	"github.com/scm2342/magrathea/internal/ids"
 	"github.com/scm2342/magrathea/internal/policy"
 	"github.com/scm2342/magrathea/internal/sign"
 	"github.com/scm2342/magrathea/internal/statemodel"
@@ -313,4 +314,38 @@ func TestServiceRequestUser(t *testing.T) {
 	if got := n.identities(preview); len(got) != 0 {
 		t.Errorf("the identity after the removal: %v", got)
 	}
+}
+
+// TestServiceOldCollision (S-431, SR-2026-12-19): a host whose name is a login (an old collision from before the gate
+// of question 520) can not have a service: its identity would get the certificate name of a device of the user, and
+// the compile of the network would fail. A new login with the name of a host of a service is refused too.
+func TestServiceOldCollision(t *testing.T) {
+	n := newAdminNet(t)
+	n.enableAll()
+	ctx := context.Background()
+	web1, prf, key := n.keyedServiceHost("web1")
+	share := n.group("share-web")
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(share, &raftv1.SetDeviceServices{Mode: ServicesProfiles}), nil)))
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(&raftv1.PutServiceOffer{TargetKind: "profile", TargetId: prf,
+		Groups: []string{share.Id}, Max: 3, Approval: "none"}), nil)))
+	var login string
+	if err := n.db.QueryRow(`SELECT login FROM users WHERE id = ?`, n.owner.user).Scan(&login); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := n.db.Exec(`UPDATE devices SET name = ? WHERE id = ?`, login, web1); err != nil {
+		t.Fatal(err)
+	}
+	wantReject(t, n.apply(n.serviceRequest(key, &signv1.DeviceServiceRequest{DeviceId: web1, TimeMs: n.now + 1,
+		Name: "owner-laptop", Ports: []uint32{443}, Groups: []string{"share-web"}})), "login")
+	if _, err := compileState(ctx, n.db, n.netID()); err != nil {
+		t.Fatalf("compile after the request: %v", err)
+	}
+	// The other order: a host with a service, then a new login with the name of the host.
+	if _, err := n.db.Exec(`UPDATE devices SET name = 'web1' WHERE id = ?`, web1); err != nil {
+		t.Fatal(err)
+	}
+	mustApply(t, n.apply(n.serviceRequest(key, &signv1.DeviceServiceRequest{DeviceId: web1, TimeMs: n.now + 2,
+		Name: "wiki", Ports: []uint32{443}, Groups: []string{"share-web"}})))
+	wantReject(t, n.apply(n.changeSet(n.owner, ops(&raftv1.CreateUser{Id: newID(t, ids.User, n.f.now), Login: "web1",
+		DisplayName: "web1"}), nil)), `"web1"`)
 }

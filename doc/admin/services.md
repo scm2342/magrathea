@@ -98,6 +98,9 @@ sudo magrathea services remove wiki
   the services of a device that are in use or held after a removal are at most two times that number. At most 10
   requests of a device are applied in one hour. The time of each request must be later than the time of the last
   applied request of the device, and inside the permitted clock difference.
+- A device whose name is the login of a user (also of a removed user) can not have a service: the name
+  `<service>.<host>` would be the name of a device of that user. Rename the device first. A new login can not be the
+  name of a device with a service.
 - A service of a device follows its offer: when the profile has no offer any more, the service is not in the overlay.
   A group that the offer does not have any more is not a group of the service any more.
 - `services publish` and `services remove` need the same polkit actions as `services backend` (refer to

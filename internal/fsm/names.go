@@ -55,6 +55,11 @@ func hostNameFree(ctx context.Context, q querier, networkID string, kind nameKin
 		if loginNames {
 			checks = append(checks, device, node, peer)
 		}
+		// S-431 (SR-2026-12-19): also without the gate, a login is not the name of a host of a service: the identity
+		// <svc>.<host> would be the name of a device of the user.
+		checks = append(checks, check{`SELECT 1 FROM service_identities i JOIN devices d ON d.id = i.device_id
+			WHERE d.network_id = ? AND d.name = ? AND d.owner_user_id IS NULL AND i.removed_ms IS NULL`,
+			"the name of a host of a service", []any{networkID, name}})
 	case nameDevice, namePeer:
 		checks = []check{device, node, peer}
 		if loginNames {

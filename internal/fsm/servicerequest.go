@@ -154,7 +154,15 @@ func applyServiceRequest(ctx context.Context, a *apply) error {
 		r.GetDeviceId(), r.GetTimeMs(), window, count+1); err != nil {
 		return err
 	}
-	return checkServices(ctx, a, net.id)
+	if err := checkServices(ctx, a, net.id); err != nil {
+		return err
+	}
+	// S-431 (SR-2026-12-19): as a change set, a request of a device must leave a state that compiles; else no device
+	// gets a new configuration and no change set is possible.
+	if _, err := compileState(ctx, a.tx, net.id); err != nil {
+		return reject("service request: the network does not compile after the request: %v", err)
+	}
+	return nil
 }
 
 // hostService returns the ID and the state of the service of the host with the name ("" when there is none).

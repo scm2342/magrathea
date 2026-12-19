@@ -2925,12 +2925,14 @@ approved service, and the policy rule limits the ports (A-09); `ServiceByRef` ta
 no row for plan 60 and for use 3 of plan 61 (E-04); `FuzzApply` does not reach the commands that a device signs
 (E-05); `services supervise` and `services run` have no unit test (E-06); the untracked `magrathea.exe` (E-07).
 
-- [ ] S-431 (high, P-A, A3, A4): a host whose name is a login (an old collision, question 520) can have a service:
-  the identity `<svc>.<host>` gets the certificate name of a device of the user. Then `policy.Compile` fails, so no
+- [x] S-431 (high, P-A, A3, A4): a host whose name is a login (an old collision, question 520) can have a service: the
+  identity `<svc>.<host>` gets the certificate name of a device of the user. Then `policy.Compile` fails, so no
   device gets a new configuration, and each change set and `Preview` fail, also `RemoveService` and a revocation.
   Fix: `addServiceIdentity` refuses a host whose name is a login or a removed login; a new login is refused when a
   live identity has a host with that name; a signed request of a device compiles the state after it and is rejected
-  when the compile fails. Tests: fsm (the request on such a host is rejected; the compile passes).
+  when the compile fails. Tests: fsm (the request on such a host is rejected; the compile passes). Done: the refusal
+  in `addServiceIdentity` and in `hostNameFree` for a login (also without the gate); the request compiles the state;
+  `TestServiceOldCollision`; `doc/admin/services.md`.
 - [ ] S-432 (medium, P-AUTHZ, A5): a port of a service without a local setting goes to the same port on
   `127.0.0.1`, so one admin opens a local port of a host with a service of a profile. ADR-0093 and plan 39 say the
   opposite. Fix: a port of a service that an admin defined runs only with a local backend (`services backend`); the
