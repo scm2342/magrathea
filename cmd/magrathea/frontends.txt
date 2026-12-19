@@ -40,13 +40,13 @@ up	no: a command of the host	no: a command of the host	no: a command of the host
 version	no: a command of the host	no: a command of the host	no: a command of the host
 wgbridge run	no: a command of the host (the wgbridge service)	no: a command of the host (the wgbridge service)	no: a command of the host (the wgbridge service)
 wgbridge supervise	no: a command of the host (the wgbridge service)	no: a command of the host (the wgbridge service)	no: a command of the host (the wgbridge service)
-services allow	no: a local command of the device	no: a local command of the device	no: a local command of the device
-services backend	no: a local command of the device	no: a local command of the device	no: a local command of the device
-services list	no: a local command of the device	no: a local command of the device	no: a local command of the device
-services publish	no: a local command of the device	no: a local command of the device	no: a local command of the device
-services remove	no: a local command of the device	no: a local command of the device	no: a local command of the device
-services start	no: a local command of the device	no: a local command of the device	no: a local command of the device
-services stop	no: a local command of the device	no: a local command of the device	no: a local command of the device
+services allow	This device: Services, Pre-approval	Commands (:)	no: local function of a device (plan 61 §10, question 515)
+services backend	This device: Services, Set (a port)	Commands (:)	no: local function of a device (plan 61 §10, question 515)
+services list	This device: Services	Commands (:)	device_status (services_offered, services_published)
+services publish	This device: Services, Publish	Commands (:)	no: local function of a device (plan 61 §10, question 515)
+services remove	This device: Services, Remove	Commands (:)	no: local function of a device (plan 61 §10, question 515)
+services start	This device: Services, Start	Commands (:)	no: local function of a device (plan 61 §10, question 515)
+services stop	This device: Services, Stop; Stop all services	Commands (:)	no: local function of a device (plan 61 §10, question 515)
 services run	no: a command of the host (the services unit)	no: a command of the host (the services unit)	no: a command of the host (the services unit)
 services supervise	no: a command of the host (the services unit)	no: a command of the host (the services unit)	no: a command of the host (the services unit)
 

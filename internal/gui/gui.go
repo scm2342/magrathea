@@ -49,6 +49,9 @@ type Backend interface {
 	// StepUpFor is a step-up for one change set (F31: the approval of an MCP proposal).
 	StepUpFor(ctx context.Context, changeSetHash []byte, password, totpCode string) error
 	LocalStatus(ctx context.Context) (*localv1.GetStatusResponse, error)
+	// LocalServices and LocalServiceCall: the services of this device (plan 61 §8; admin.Client).
+	LocalServices(ctx context.Context) (*localv1.ListServicesResponse, error)
+	LocalServiceCall(ctx context.Context, req proto.Message) (proto.Message, error)
 	// SetExit selects the exit node of this device (plans/24): a name, off, or default.
 	SetExit(ctx context.Context, selection string) (*localv1.LocalExit, error)
 	// CloseTunnel closes a tunnel of this device, or all but the ones to the server nodes (release 0.28, plan 36).

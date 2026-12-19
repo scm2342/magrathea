@@ -385,5 +385,6 @@ func (s *Server) debugRoutes(mux *http.ServeMux) {
 		mux.HandleFunc("POST /device/debug", s.localDebugPost)
 		s.grantRoutes(mux)
 		s.localSettingsRoutes(mux) // plan 55 §6
+		s.localServicesRoutes(mux) // plan 61 §8
 	}
 }

@@ -20,6 +20,7 @@ import (
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
 	"github.com/scm2342/magrathea/gen/magrathea/api/v1/apiv1connect"
 	localv1 "github.com/scm2342/magrathea/gen/magrathea/local/v1"
+	"github.com/scm2342/magrathea/gen/magrathea/local/v1/localv1connect"
 	raftv1 "github.com/scm2342/magrathea/gen/magrathea/raft/v1"
 	signv1 "github.com/scm2342/magrathea/gen/magrathea/sign/v1"
 	"github.com/scm2342/magrathea/internal/agent"
@@ -212,6 +213,63 @@ func (c *Client) SetLocalGrant(ctx context.Context, id string, hash []byte, acce
 		return nil, errNoGrant
 	}
 	return g.SetGrant(ctx, id, hash, accept)
+}
+
+// serviceDevice is a device with the agent socket: the services of the device (plan 61 §8).
+type serviceDevice interface {
+	Local() localv1connect.LocalAgentServiceClient
+}
+
+// errNoServices: the services of a device need the agent socket (not the Android app).
+var errNoServices = errors.New("admin: this device can not publish services")
+
+// LocalServices returns the services of this device, the services that it published and the pre-approval.
+func (c *Client) LocalServices(ctx context.Context) (*localv1.ListServicesResponse, error) {
+	d, ok := c.dev.(serviceDevice)
+	if !ok {
+		return nil, errNoServices
+	}
+	resp, err := d.Local().ListServices(ctx, connect.NewRequest(&localv1.ListServicesRequest{}))
+	if err != nil {
+		return nil, err
+	}
+	return resp.Msg, nil
+}
+
+// LocalServiceCall sends a request of the services of this device (plan 61 §8): publish, stop, start, remove, the
+// backend of a port, the pre-approval, or stop all. It returns the answer of the agent.
+func (c *Client) LocalServiceCall(ctx context.Context, req proto.Message) (proto.Message, error) {
+	d, ok := c.dev.(serviceDevice)
+	if !ok {
+		return nil, errNoServices
+	}
+	l := d.Local()
+	switch m := req.(type) {
+	case *localv1.PublishServiceRequest:
+		return msg(l.PublishService(ctx, connect.NewRequest(m)))
+	case *localv1.StopServiceRequest:
+		return msg(l.StopService(ctx, connect.NewRequest(m)))
+	case *localv1.StartServiceRequest:
+		return msg(l.StartService(ctx, connect.NewRequest(m)))
+	case *localv1.RemoveServiceRequest:
+		return msg(l.RemoveService(ctx, connect.NewRequest(m)))
+	case *localv1.SetServiceBackendRequest:
+		return msg(l.SetServiceBackend(ctx, connect.NewRequest(m)))
+	case *localv1.SetServiceAllowRequest:
+		return msg(l.SetServiceAllow(ctx, connect.NewRequest(m)))
+	case *localv1.StopAllServicesRequest:
+		return msg(l.StopAllServices(ctx, connect.NewRequest(m)))
+	}
+	return nil, fmt.Errorf("admin: no service call %T", req)
+}
+
+// msg is the message of a Connect answer.
+func msg[T any](resp *connect.Response[T], err error) (proto.Message, error) {
+	if err != nil {
+		return nil, err
+	}
+	m, _ := any(resp.Msg).(proto.Message)
+	return m, nil
 }
 
 // New returns a client that acts through the device.

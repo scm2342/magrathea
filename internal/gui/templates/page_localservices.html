@@ -1,0 +1,54 @@
+{{define "main"}}
+{{template "flash" .}}
+{{with .Page}}
+<h1>Services of this device</h1>
+<section class="card" aria-labelledby="h-svc-active">
+<h2 id="h-svc-active">In the network</h2>
+<p class="dim">Each service has its own name and address in the network. A proxy on this device sends its connections
+to a local backend. The backend sees each connection from a loopback address: use a backend that requires its own
+authentication.</p>
+{{if not .Active}}<p>This device offers no service in the network.</p>{{else}}
+<div class="tablewrap"><table>
+<thead><tr><th scope="col">Service</th><th scope="col">Name</th><th scope="col">Address</th><th scope="col">State</th><th scope="col">End</th><th scope="col">Ports and backends</th></tr></thead>
+<tbody>{{range .Active}}<tr><td>{{.Name}}</td><td>{{.CertName}}</td><td>{{.Address}}</td><td>{{.State}}</td><td>{{.End}}</td>
+<td>{{range .Ports}}<form method="post" action="{{base}}/device/services" class="inline local"><input type="hidden" name="action" value="backend"><input type="hidden" name="name" value="{{.Name}}"><input type="hidden" name="port" value="{{.Port}}">
+<label>{{.Port}} → <input name="backend" value="{{if not .Default}}{{.Backend}}{{end}}" placeholder="{{.Backend}}" size="18" aria-label="the backend of port {{.Port}} (empty: the default)"></label> <button type="submit" class="secondary">Set</button></form>{{end}}</td></tr>{{end}}</tbody>
+</table></div>{{end}}
+</section>
+<section class="card" aria-labelledby="h-svc-published">
+<h2 id="h-svc-published">Published by this device</h2>
+{{if not .Published}}<p>This device published no service.</p>{{else}}
+<div class="tablewrap"><table>
+<thead><tr><th scope="col">Service</th><th scope="col">State</th><th scope="col">Ports</th><th scope="col">Audience</th><th scope="col">End</th><th scope="col"><span class="sr">Actions</span></th></tr></thead>
+<tbody>{{range .Published}}<tr><td>{{.Name}}</td><td>{{.State}}</td><td>{{.Ports}}</td><td>{{.Audience}}</td><td>{{.End}}</td>
+<td class="actions">{{if .Active}}<form method="post" action="{{base}}/device/services" class="inline local"><input type="hidden" name="action" value="stop"><input type="hidden" name="name" value="{{.Name}}"><button type="submit" class="secondary">Stop</button></form>{{end}}
+{{if .Stopped}}<form method="post" action="{{base}}/device/services" class="inline local"><input type="hidden" name="action" value="start"><input type="hidden" name="name" value="{{.Name}}"><button type="submit" class="secondary">Start</button></form>{{end}}
+<form method="post" action="{{base}}/device/services" class="inline local"><input type="hidden" name="action" value="remove"><input type="hidden" name="name" value="{{.Name}}"><button type="submit" class="danger">Remove</button></form></td></tr>{{end}}</tbody>
+</table></div>
+<form method="post" action="{{base}}/device/services" class="inline local"><input type="hidden" name="action" value="stop-all"><button type="submit" class="secondary">Stop all services</button></form>{{end}}
+<h3>Publish a service</h3>
+<p class="dim">Inside the offer of the network. Without the pre-approval, the agent asks for your password.</p>
+<form method="post" action="{{base}}/device/services" class="panel local"><input type="hidden" name="action" value="publish">
+  <label>Name <input name="name" required placeholder="preview"></label>
+  <label>Ports <input name="ports" required placeholder="3000, 443=127.0.0.1:8443"></label>
+  <label>Audience <input name="to" required placeholder="own, a group of the offer"></label>
+  <label>For <input name="for" placeholder="8h, 7d (empty: the lifetime of the offer)"></label>
+  <button type="submit">Publish</button>
+</form>
+</section>
+<section class="card" aria-labelledby="h-svc-allow">
+<h2 id="h-svc-allow">Pre-approval</h2>
+<p class="dim">Inside the pre-approval, programs of this device publish and start services without your password. It
+protects you against the programs of this device; the offer of the network stays the limit.</p>
+{{if .Allow}}<p>{{.Allow}}.</p>
+<form method="post" action="{{base}}/device/services" class="inline local"><input type="hidden" name="action" value="clear-allow"><button type="submit" class="secondary">Remove the pre-approval</button></form>
+{{else}}<p>None.</p>{{end}}
+<form method="post" action="{{base}}/device/services" class="panel local"><input type="hidden" name="action" value="allow">
+  <label>Ports <input name="ports" required placeholder="3000-3999, 8080"></label>
+  <label>Audience <input name="to" required placeholder="own, a group of the offer"></label>
+  <label>Until <input name="until" required placeholder="7d, 2026-12-31 (at most 30 days)"></label>
+  <button type="submit">Set the pre-approval</button>
+</form>
+</section>
+<p><a href="{{base}}/device">Back to This device</a></p>
+{{end}}{{end}}
