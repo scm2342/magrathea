@@ -315,6 +315,14 @@ the policy). It is the audience with the least access, so it can be a later step
 
 - (a) The state: the services, the offers, the gate, the identities with their follow rules, the names, the
   operations of §4.1; the compiler; the feature gates.
+  Part 1 (done 2026-12-19): the tables (migration 79), the operations 112 to 115 (`SetDeviceServices`,
+  `PutServiceOffer`, `PutService`, `RemoveService`), the names, the destination-only groups. Technical defaults,
+  decided by the agent: a service has at most 16 ports, 16 hosts and 16 names directly in the zone; an offer has at
+  most 16 patterns of zone names and a lifetime of 5 minutes or more; the name of a service of an admin is unique
+  among the services of the admins, and it does not change (remove the service and add a new one); the ID of an
+  identity comes from the service, the host and the time of the entry; `RemoveService` has no undo (the identities
+  ended). An identity owns the names below it; a name of one label directly in the zone too. MCP can propose the four
+  operations (§10). Part 2: the state model, the compiler and the zone.
 - (b) The key statement, the entitlement and `RenewService`; the generic proxy from `internal/k8sproxy`; the unit;
   the local backend; `service backend`. After this step, use 1 operates.
 - (c) The request of a device and the offers to a profile. Use 2.

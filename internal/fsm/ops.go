@@ -87,6 +87,14 @@ func (c *changeSet) operation(ctx context.Context, op *raftv1.Operation) error {
 		return c.deleteWireGuardBridge(ctx, o.DeleteWireGuardBridge)
 	case *raftv1.Operation_SetWireGuardOffer:
 		return c.setWireGuardOffer(ctx, o.SetWireGuardOffer)
+	case *raftv1.Operation_SetDeviceServices:
+		return c.setDeviceServices(ctx, o.SetDeviceServices)
+	case *raftv1.Operation_PutServiceOffer:
+		return c.putServiceOffer(ctx, o.PutServiceOffer)
+	case *raftv1.Operation_PutService:
+		return c.putService(ctx, o.PutService)
+	case *raftv1.Operation_RemoveService:
+		return c.removeService(ctx, o.RemoveService)
 	case *raftv1.Operation_AddWireGuardPeer:
 		return c.addWireGuardPeer(ctx, o.AddWireGuardPeer)
 	case *raftv1.Operation_ApproveWireGuardPeer:
@@ -1072,6 +1080,9 @@ func (c *changeSet) renameDevice(ctx context.Context, o *raftv1.RenameDevice) er
 		return err
 	}
 	if err := c.notK8sProxy(ctx, "RenameDevice", o.GetDeviceId()); err != nil {
+		return err
+	}
+	if err := c.notServiceHost(ctx, "RenameDevice", o.GetDeviceId()); err != nil {
 		return err
 	}
 	if !validName(o.GetName()) {

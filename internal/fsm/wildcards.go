@@ -77,6 +77,11 @@ func wildcardSubtreeTaken(ctx context.Context, q querier, networkID, parent, pub
 			[]any{networkID, parent, pub}},
 		{`SELECT 1 FROM k8s_proxies WHERE network_id = ?1 AND publication_id <> ?3 AND (name = ?2 OR name LIKE '%.' || ?2)`,
 			[]any{networkID, parent, pub}},
+		// Plan 61 §6: the names of the services of devices.
+		{`SELECT 1 FROM service_names WHERE network_id = ?1 AND (name = ?2 OR name LIKE '%.' || ?2)`,
+			[]any{networkID, parent}},
+		{`SELECT 1 FROM service_identities WHERE network_id = ?1 AND removed_ms IS NULL
+			AND (name = ?2 OR name LIKE '%.' || ?2)`, []any{networkID, parent}},
 	}
 	if !admin {
 		list = append(list, struct {

@@ -1558,6 +1558,86 @@ var stateMigrations = []Migration{
 		return looserCheck("k8s_names", "CHECK (kind IN ('template', 'short', 'zone'))",
 			"CHECK (kind IN ('template', 'short', 'zone', 'extra'))")(ctx, tx)
 	}},
+	// Release 0.51 (plan 61, ADR-0093): the services of a device: the gate, the offers, the services and their
+	// identities (one for each service and host; not a row of devices, no signing key; R-02).
+	{Version: 79, Name: "device services", Up: execAll(
+		`ALTER TABLE networks ADD COLUMN device_services TEXT NOT NULL DEFAULT 'off'
+			CHECK (device_services IN ('off', 'profiles', 'all'))`,
+		// The offers of the profiles and the groups (plan 61 §4.2). own and lifetime_ms 0 only for a profile;
+		// zone_names (one pattern on each line) only for a profile.
+		`CREATE TABLE service_offers (
+			network_id  TEXT NOT NULL REFERENCES networks (id),
+			target_kind TEXT NOT NULL CHECK (target_kind IN ('profile', 'group')),
+			target_id   TEXT NOT NULL,
+			own         INTEGER NOT NULL CHECK (own IN (0, 1)),
+			max         INTEGER NOT NULL CHECK (max BETWEEN 1 AND 100),
+			lifetime_ms INTEGER NOT NULL CHECK (lifetime_ms >= 0),
+			approval    TEXT NOT NULL CHECK (approval IN ('admin', 'none')),
+			zone_names  TEXT NOT NULL DEFAULT '',
+			PRIMARY KEY (network_id, target_kind, target_id),
+			CHECK (target_kind = 'group' OR own = 0),
+			CHECK (target_kind = 'profile' OR (zone_names = '' AND lifetime_ms > 0))
+		) STRICT`,
+		`CREATE TABLE service_offer_groups (
+			network_id  TEXT NOT NULL,
+			target_kind TEXT NOT NULL,
+			target_id   TEXT NOT NULL,
+			group_id    TEXT NOT NULL REFERENCES groups (id),
+			PRIMARY KEY (network_id, target_kind, target_id, group_id),
+			FOREIGN KEY (network_id, target_kind, target_id) REFERENCES service_offers (network_id, target_kind, target_id)
+				ON DELETE CASCADE
+		) STRICT, WITHOUT ROWID`,
+		// The services (plan 61 §3). source admin: an admin defined it (§4.1); device: the request of its host (§4.3).
+		// ports: the TCP ports, one on each line. end_ms 0: no end. A removed service keeps its row while the
+		// addresses of its identities are held (the quota counts them, R-04).
+		`CREATE TABLE services (
+			id         TEXT PRIMARY KEY,
+			network_id TEXT NOT NULL REFERENCES networks (id),
+			name       TEXT NOT NULL,
+			source     TEXT NOT NULL CHECK (source IN ('admin', 'device')),
+			ports      TEXT NOT NULL CHECK (ports <> ''),
+			own        INTEGER NOT NULL DEFAULT 0 CHECK (own IN (0, 1)),
+			state      TEXT NOT NULL CHECK (state IN ('pending', 'active', 'stopped', 'removed')),
+			created_ms INTEGER NOT NULL,
+			end_ms     INTEGER NOT NULL DEFAULT 0,
+			removed_ms INTEGER,
+			CHECK ((state = 'removed') = (removed_ms IS NOT NULL))
+		) STRICT`,
+		// The frontends name a service of an admin by its name.
+		`CREATE UNIQUE INDEX services_admin_name ON services (network_id, name) WHERE source = 'admin' AND
+			state <> 'removed'`,
+		`CREATE TABLE service_groups (
+			service_id TEXT NOT NULL REFERENCES services (id) ON DELETE CASCADE,
+			group_id   TEXT NOT NULL REFERENCES groups (id),
+			PRIMARY KEY (service_id, group_id)
+		) STRICT, WITHOUT ROWID`,
+		// The names of a service directly in the zone (relative to the zone): the addresses of all its identities.
+		`CREATE TABLE service_names (
+			network_id TEXT NOT NULL REFERENCES networks (id),
+			name       TEXT NOT NULL,
+			service_id TEXT NOT NULL REFERENCES services (id) ON DELETE CASCADE,
+			PRIMARY KEY (network_id, name)
+		) STRICT, WITHOUT ROWID`,
+		// The identities (plan 61 §5): the device name (relative to the zone: <service>.<device> or
+		// <service>.<device>.<login>), the address (ip_allocations holds it: a row without a device and a node) and
+		// the Nebula key that the host signed. A removed identity keeps its row while its address is held.
+		`CREATE TABLE service_identities (
+			id            TEXT PRIMARY KEY,
+			network_id    TEXT NOT NULL REFERENCES networks (id),
+			service_id    TEXT NOT NULL REFERENCES services (id),
+			device_id     TEXT NOT NULL REFERENCES devices (id),
+			name          TEXT NOT NULL,
+			host_number   INTEGER NOT NULL CHECK (host_number >= 16),
+			nebula_pubkey BLOB,
+			keys_ms       INTEGER NOT NULL DEFAULT 0,
+			created_ms    INTEGER NOT NULL,
+			removed_ms    INTEGER
+		) STRICT`,
+		`CREATE UNIQUE INDEX service_identities_name ON service_identities (network_id, name) WHERE removed_ms IS NULL`,
+		`CREATE UNIQUE INDEX service_identities_host ON service_identities (service_id, device_id)
+			WHERE removed_ms IS NULL`,
+		`CREATE INDEX service_identities_device ON service_identities (device_id)`,
+	)},
 }
 
 // looserCheck replaces the text of a CHECK in the schema of a table with a less strict CHECK (writable_schema).

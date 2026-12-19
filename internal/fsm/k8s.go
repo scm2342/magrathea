@@ -501,6 +501,8 @@ func (c *changeSet) checkK8sLabel(ctx context.Context, name string) error {
 		{"the label of a DNS record below the zone", `SELECT 1 FROM dns_records WHERE network_id = ?1
 			AND (name = ?2 OR name LIKE '%.' || ?2)`},
 		{"the name of another cluster", qK8sLabel},
+		{"the label of a name of a service", `SELECT 1 FROM service_names WHERE network_id = ?1
+			AND (name = ?2 OR name LIKE '%.' || ?2)`},
 	} {
 		if taken, err := c.exists(ctx, q.query, c.net.id, name); err != nil {
 			return err

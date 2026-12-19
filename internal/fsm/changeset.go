@@ -333,7 +333,10 @@ func checkInvariants(ctx context.Context, a *apply, networkID string) error {
 	if n == 0 {
 		return reject("invariant: at least one local owner that is not disabled")
 	}
-	return checkK8s(ctx, a, networkID) // release 0.47 (plan 56 §4, §11.1)
+	if err := checkK8s(ctx, a, networkID); err != nil { // release 0.47 (plan 56 §4, §11.1)
+		return err
+	}
+	return checkServices(ctx, a, networkID) // release 0.51 (plan 61 §7.1)
 }
 
 // checkPolicy parses the policy and checks its references against the state after all operations (plans/17).

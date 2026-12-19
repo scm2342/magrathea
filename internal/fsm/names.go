@@ -20,10 +20,13 @@ const (
 	nameDevice
 	nameNode
 	namePeer
+	// nameService is the first label of a name of a service directly in the zone (plan 61 §6): it must not be a host
+	// or a login, independent of the gate of question 520 (the names of services are new).
+	nameService
 )
 
 var nameKindText = map[nameKind]string{nameLogin: "login", nameDevice: "device name", nameNode: "node name",
-	namePeer: "peer name"}
+	namePeer: "peer name", nameService: "zone name of a service"}
 
 // hostNameFree is the one check "is this name free" for a login and the name of a device, a node or a WireGuard
 // peer (plan 59 §4, plan 61 §6). self is the ID of the device or the peer that keeps its name (a rename), or empty.
@@ -62,6 +65,14 @@ func hostNameFree(ctx context.Context, q querier, networkID string, kind nameKin
 		if loginNames {
 			checks = append(checks, peer, login)
 		}
+	case nameService:
+		checks = []check{device, node, peer, login}
+	}
+	// Plan 61 §6: a name of a service directly in the zone is the name or below it (not for the first label of such a
+	// name: its caller checks the names of the services).
+	if kind != nameService {
+		checks = append(checks, check{`SELECT 1 FROM service_names WHERE network_id = ?1 AND (name = ?2
+			OR name LIKE '%.' || ?2)`, "the name of a service", []any{networkID, name}})
 	}
 	// Plan 59 §4: a wildcard covers the name, or is below it (a host and a login own the names below them).
 	if over, err := wildcardOver(ctx, q, networkID, name, "", false, true); err != nil {

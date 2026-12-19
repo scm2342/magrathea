@@ -411,6 +411,20 @@ func (c *changeSet) operationsRisk(ops []*raftv1.Operation) Risk {
 			r = RiskHigh // a device without an agent and with a long-lived key; a step-up (plan 58 §6)
 		case *raftv1.Operation_RevokeWireGuardPeer:
 			r = RiskLow
+		case *raftv1.Operation_SetDeviceServices:
+			r = RiskLow // off: the services stop
+			if v.SetDeviceServices.GetMode() != ServicesOff {
+				r = RiskCritical // hosts publish services (plan 61 §4.2)
+			}
+		case *raftv1.Operation_PutServiceOffer:
+			r = RiskCritical // a right to put hosts into groups without a person (plan 61 §4.2)
+			if v.PutServiceOffer.GetClear() {
+				r = RiskMedium // the services of the offer stop
+			}
+		case *raftv1.Operation_PutService:
+			r = RiskHigh // a host gets an identity in the groups of the service (plan 61 §4.1)
+		case *raftv1.Operation_RemoveService:
+			r = RiskLow // as the revocation of a device
 		case *raftv1.Operation_SetWireGuardRanges:
 			r = RiskCritical // the source addresses of the peers in the rules of each host (plan 58 §2)
 		case *raftv1.Operation_SetWireGuardGate:

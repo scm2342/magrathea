@@ -50,6 +50,13 @@ func (c *changeSet) putDNSRecord(ctx context.Context, o *raftv1.PutDNSRecord) er
 	} else if taken {
 		return reject("the DNS name %q is the name of a Kubernetes Service", name)
 	}
+	// Plan 61 §6: a name of a service of a device, or below it.
+	if taken, err := serviceNameTaken(ctx, c.tx, c.net.id, strings.TrimPrefix(name, "*."), "",
+		strings.HasPrefix(name, "*.")); err != nil {
+		return err
+	} else if taken {
+		return reject("the DNS name %q is the name of a service of a device, or below it", name)
+	}
 	switch o.GetType() {
 	case "A", "AAAA":
 		a, err := netip.ParseAddr(value)

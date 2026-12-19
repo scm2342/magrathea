@@ -38,9 +38,16 @@ const WireGuardBridge = "device/wireguard-bridge"
 // zone view with a wildcard. It is not in Features: an older agent does not have to update.
 const DNSWildcard = "device/dns-wildcard"
 
-// IsHostCapability reports whether f is a capability of the host (WireGuardBridge, DNSWildcard), not a feature of the
-// gate. The ratchet of the gate never records it: one host without it must not stop the server node on it.
-func IsHostCapability(f string) bool { return f == WireGuardBridge || f == DNSWildcard }
+// ServiceProxy is a capability of the host, not a feature of the gate (plan 61 §11): the agent can run the proxies of
+// the services of its host (Linux). The state machine refuses a service on a host whose agent does not report it.
+const ServiceProxy = "device/service-proxy"
+
+// IsHostCapability reports whether f is a capability of the host (WireGuardBridge, DNSWildcard, ServiceProxy), not a
+// feature of the gate. The ratchet of the gate never records it: one host without it must not stop the server node on
+// it.
+func IsHostCapability(f string) bool {
+	return f == WireGuardBridge || f == DNSWildcard || f == ServiceProxy
+}
 
 // The units of the WireGuard bridges: of the agent and of a server node (contrib/systemd, the NixOS module).
 const (

@@ -391,6 +391,30 @@ func (c *changeSet) inverse(ctx context.Context, op *raftv1.Operation) (inv *raf
 			return nil, false, err
 		}
 		return wrap(&raftv1.Operation{Op: &raftv1.Operation_SetWireGuardOffer{SetWireGuardOffer: old}})
+	case *raftv1.Operation_SetDeviceServices:
+		old, err := deviceServicesBefore(ctx, q, c.net.id)
+		if err != nil {
+			return nil, false, err
+		}
+		return wrap(&raftv1.Operation{Op: &raftv1.Operation_SetDeviceServices{SetDeviceServices: old}})
+	case *raftv1.Operation_PutServiceOffer:
+		old, err := serviceOfferBefore(ctx, q, c.net.id, o.PutServiceOffer.GetTargetKind(), o.PutServiceOffer.GetTargetId())
+		if err != nil {
+			return nil, false, err
+		}
+		return wrap(&raftv1.Operation{Op: &raftv1.Operation_PutServiceOffer{PutServiceOffer: old}})
+	case *raftv1.Operation_PutService:
+		old, err := serviceBefore(ctx, q, o.PutService.GetId())
+		if err != nil {
+			return nil, false, err
+		}
+		if old == nil {
+			return wrap(&raftv1.Operation{Op: &raftv1.Operation_RemoveService{
+				RemoveService: &raftv1.RemoveService{Id: o.PutService.GetId()}}})
+		}
+		return wrap(&raftv1.Operation{Op: &raftv1.Operation_PutService{PutService: old}})
+	case *raftv1.Operation_RemoveService:
+		return nil, false, nil // the identities ended; a new service gets new identities
 	case *raftv1.Operation_AddWireGuardPeer:
 		// The undo ends the peer (its key and its address are not used again).
 		return wrap(&raftv1.Operation{Op: &raftv1.Operation_RevokeWireGuardPeer{

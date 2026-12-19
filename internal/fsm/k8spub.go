@@ -364,6 +364,8 @@ func k8sZoneNameFree(ctx context.Context, q querier, networkID, name string) err
 		{"a DNS record", `SELECT 1 FROM dns_records WHERE network_id = ?1 AND name = ?2`},
 		{"a user", `SELECT 1 FROM users WHERE network_id = ?1 AND (login = ?2 OR removed_login = ?2)`},
 		{"a Kubernetes cluster", qK8sLabel},
+		{"a service of a device", `SELECT 1 FROM service_names WHERE network_id = ?1 AND (name = ?2
+			OR name LIKE '%.' || ?2)`},
 	} {
 		var one int
 		err := q.QueryRowContext(ctx, x.query, networkID, name).Scan(&one)

@@ -64,7 +64,8 @@ var knownOps = map[protowire.Number]bool{1: true, 2: true, 3: true, 4: true, 5: 
 	84: true, 85: true, 86: true, 87: true, 88: true, 89: true, 90: true, 91: true, 92: true, 93: true,
 	94: true, 95: true, 96: true, 97: true, 98: true, 99: true, 100: true,
 	101: true, 102: true, 103: true, 104: true, 105: true,
-	106: true, 107: true, 108: true, 109: true, 110: true, 111: true}
+	106: true, 107: true, 108: true, 109: true, 110: true, 111: true,
+	112: true, 113: true, 114: true, 115: true}
 
 // otherFeatures are the features after release 0.6 that are not an operation or a command: parts of the policy
 // language, and new checks of the FSM. A node of an older release has a different result for them; thus they apply

@@ -425,6 +425,10 @@ func (c *changeSet) k8sNameTaken(ctx context.Context, pub, name string) (bool, e
 			return ok, err
 		}
 	}
+	// Plan 61 §6: a name of a service of a device.
+	if taken, err := serviceNameTaken(ctx, c.tx, c.net.id, name, "", !strings.Contains(name, ".")); err != nil || taken {
+		return taken, err
+	}
 	// Plan 59 §4: a wildcard of another owner covers the name; a name of one label directly in the zone owns the
 	// names below it.
 	return wildcardOver(ctx, c.tx, c.net.id, name, pub, false, !strings.Contains(name, "."))

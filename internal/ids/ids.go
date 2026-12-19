@@ -39,6 +39,8 @@ const (
 	Publication     = "k8p" // release 0.47 (plan 56 §6)
 	WireGuardBridge = "wgb" // release 0.50 (plan 58 §2)
 	WireGuardPeer   = "wgp" // release 0.50 (plan 58 §2)
+	DeviceService   = "dsv" // release 0.51 (plan 61 §3)
+	ServiceIdentity = "dsi" // release 0.51 (plan 61 §3): one identity for each service and host
 	encodedLen      = 26
 	crockford       = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
 	maxTimestamp    = 1<<48 - 1
