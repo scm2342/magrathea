@@ -166,11 +166,14 @@ func TestServiceRequest(t *testing.T) {
 	mustApply(t, n.apply(n.changeSet(n.owner, ops(&raftv1.PutServiceOffer{TargetKind: "profile", TargetId: prf,
 		Groups: []string{share.Id}, Max: 3, Approval: "admin"}), nil)))
 
-	// The rate of the state: 10 applied requests of a host in one hour (5 so far).
-	for i := range 5 {
-		mustApply(t, n.apply(n.serviceRequest(key, req("wiki", []uint32{443, uint32(9000 + i)}, web, nil))))
+	// The rate of the state: 10 applied requests of a host in one hour (a stop and a removal do not count, S-434).
+	var res Result
+	for i := range maxServiceRequests {
+		if res = n.apply(n.serviceRequest(key, req("wiki", []uint32{443, uint32(9000 + i)}, web, nil))); res.Reason != "" {
+			break
+		}
 	}
-	wantReject(t, n.apply(n.serviceRequest(key, req("wiki", []uint32{443}, web, nil))), "at most 10")
+	wantReject(t, res, "at most 10")
 	n.now += time.Hour.Milliseconds()
 	ts = n.now
 	mustApply(t, n.apply(n.serviceRequest(key, req("wiki", []uint32{443}, web, nil))))
@@ -348,4 +351,37 @@ func TestServiceOldCollision(t *testing.T) {
 		Name: "wiki", Ports: []uint32{443}, Groups: []string{"share-web"}})))
 	wantReject(t, n.apply(n.changeSet(n.owner, ops(&raftv1.CreateUser{Id: newID(t, ids.User, n.f.now), Login: "web1",
 		DisplayName: "web1"}), nil)), `"web1"`)
+}
+
+// TestServiceStopAfterLimit (S-434, SR-2026-12-19): the limit of the requests of a host in one hour does not refuse a
+// stop or a removal (the safe direction).
+func TestServiceStopAfterLimit(t *testing.T) {
+	n := newAdminNet(t)
+	n.enableAll()
+	web1, prf, key := n.keyedServiceHost("web1")
+	share := n.group("share-web")
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(share, &raftv1.SetDeviceServices{Mode: ServicesProfiles}), nil)))
+	mustApply(t, n.apply(n.changeSet(n.owner, ops(&raftv1.PutServiceOffer{TargetKind: "profile", TargetId: prf,
+		Groups: []string{share.Id}, Max: 3, Approval: "none"}), nil)))
+	ts := n.now
+	req := func(r *signv1.DeviceServiceRequest) []byte {
+		ts++
+		r.DeviceId, r.TimeMs = web1, ts
+		return n.serviceRequest(key, r)
+	}
+	for i := range maxServiceRequests {
+		mustApply(t, n.apply(req(&signv1.DeviceServiceRequest{Name: "wiki", Ports: []uint32{uint32(3000 + i)},
+			Groups: []string{"share-web"}})))
+	}
+	wantReject(t, n.apply(req(&signv1.DeviceServiceRequest{Name: "other", Ports: []uint32{443},
+		Groups: []string{"share-web"}})), "at most")
+	mustApply(t, n.apply(req(&signv1.DeviceServiceRequest{Name: "wiki", Stop: true})))
+	var state string
+	_ = n.db.QueryRow(`SELECT state FROM services WHERE name = 'wiki' AND source = 'device'`).Scan(&state)
+	if state != "stopped" {
+		t.Fatalf("state %s after the stop, want stopped", state)
+	}
+	wantReject(t, n.apply(req(&signv1.DeviceServiceRequest{Name: "wiki", Ports: []uint32{443},
+		Groups: []string{"share-web"}})), "at most")
+	mustApply(t, n.apply(req(&signv1.DeviceServiceRequest{Name: "wiki", Remove: true})))
 }

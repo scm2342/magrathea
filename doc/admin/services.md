@@ -96,7 +96,8 @@ sudo magrathea services remove wiki
   publish it again.
 - The limits: the services of a device that are not removed are at most the number of the offer. The addresses of
   the services of a device that are in use or held after a removal are at most two times that number. At most 10
-  requests of a device are applied in one hour. The time of each request must be later than the time of the last
+  requests of a device that publish or start a service are applied in one hour; a stop and a removal do not count,
+  and this limit does not refuse them. The time of each request must be later than the time of the last
   applied request of the device, and inside the permitted clock difference.
 - A device whose name is the login of a user (also of a removed user) can not have a service: the name
   `<service>.<host>` would be the name of a device of that user. Rename the device first. A new login can not be the

@@ -138,8 +138,14 @@ func applyServiceRequest(ctx context.Context, a *apply) error {
 	if now-window >= time.Hour.Milliseconds() {
 		window, count = now, 0
 	}
-	if count >= maxServiceRequests {
+	// S-434 (SR-2026-12-19): a stop and a removal are the safe direction: the limit does not refuse them, and they do
+	// not count.
+	safe := r.GetStop() || r.GetRemove()
+	if !safe && count >= maxServiceRequests {
 		return reject("service request: at most %d requests of a host in one hour", maxServiceRequests)
+	}
+	if !safe {
+		count++
 	}
 	c := &changeSet{apply: a, net: net, now: now, author: r.GetDeviceId()}
 	if user.Valid && !login.Valid {
@@ -151,7 +157,7 @@ func applyServiceRequest(ctx context.Context, a *apply) error {
 	}
 	if _, err := a.tx.ExecContext(ctx, `INSERT INTO service_requests VALUES (?, ?, ?, ?) ON CONFLICT (device_id)
 		DO UPDATE SET last_ms = excluded.last_ms, window_ms = excluded.window_ms, count = excluded.count`,
-		r.GetDeviceId(), r.GetTimeMs(), window, count+1); err != nil {
+		r.GetDeviceId(), r.GetTimeMs(), window, count); err != nil {
 		return err
 	}
 	if err := checkServices(ctx, a, net.id); err != nil {
