@@ -364,6 +364,16 @@ func k8sPublicationLine(k *apiv1.K8SClusterInfo, p *apiv1.K8SPublication) string
 	if len(p.GetNames()) > 0 {
 		name = p.GetNames()[0]
 	}
+	// Plan 59 §4: the wildcards (also of a stale publication: they keep their subtree until an admin removes them).
+	var wild []string
+	for _, r := range p.GetNameResults() {
+		if n := r.GetName().GetName(); strings.HasPrefix(n, "*.") && r.GetResult() == "applied" {
+			wild = append(wild, n)
+		}
+	}
+	if len(wild) > 0 {
+		state += "; wildcards " + strings.Join(wild, ", ")
+	}
 	return fmt.Sprintf("%-10s %-30s %-15s %s (%s)", k.GetCluster().GetName(), pub.GetNamespace()+"/"+pub.GetService(),
 		p.GetAddress4(), name, state)
 }

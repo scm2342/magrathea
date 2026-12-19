@@ -2496,6 +2496,13 @@ func dnsRecord(noun, verb string) func(fs *flag.FlagSet, st *clientCtx, x cmdIO)
 					if r.GetHides() != "" {
 						line += "  (hides the automatic name " + r.GetHides() + ")"
 					}
+					if p, ok := strings.CutPrefix(r.GetName(), "*."); ok {
+						line += "  (a wildcard: each name below " + p + " without an own record"
+						if n := r.GetWithoutWildcard(); n > 0 {
+							line += fmt.Sprintf("; %d devices with an older agent do not get it", n)
+						}
+						line += ")"
+					}
 					fmt.Fprintln(stdout, line)
 				}
 				return nil

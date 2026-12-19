@@ -16,6 +16,7 @@ document](config.md)).
 - A device knows only its own names, the names of the hosts that it can reach under the policy, the server nodes and
   the admin records.
 - The names also resolve when no server node is reachable: the agent has the zone view of the last configuration.
+- A name that has no record but has names below it gets an empty answer (NODATA), not "no such name" (NXDOMAIN).
 
 ## Admin records
 
@@ -27,6 +28,28 @@ magrathea admin dns record remove gitlab
 
 `-type` is `A`, `AAAA` or `CNAME`. The name is relative to the zone. An admin record hides an automatic name with the
 same name.
+
+### Wildcard records
+
+A wildcard record has the name `*.<parent>`, for example for a reverse proxy:
+
+```sh
+magrathea admin dns record add -name '*.apps' -type A -value 10.87.0.30   # each name below apps.<zone>
+```
+
+- Each name below the parent that has no record of its own gets the records of the wildcard, also with more labels
+  (`a.b.apps.<zone>`). A name with its own record wins. The parent itself, and a name that has only names below it,
+  get no answer of the wildcard.
+- Only `A` and `AAAA`. The `*` is the full first label; `*.<name>` only.
+- A wildcard owns its subtree: no other owner can have a name at or below the parent. The state refuses a wildcard
+  when a Kubernetes Service has a name there, and later a name of a Service, a device, a node or a login there. Admin
+  records below the parent are permitted (the same owner).
+- Not directly below the zone (`*`), and not below a login, a device, a server node or a Kubernetes cluster label.
+- A search domain (`dns.search`, refer to [Client settings](client-settings.md)) at or below the parent of a wildcard
+  is refused, and the opposite: each name of one label would then resolve to the wildcard.
+- Only an agent that reads wildcards gets the record. `magrathea admin dns record list` shows the number of active
+  devices with an older agent; they do not get the record. The server nodes get it.
+- A wildcard needs release 0.51 on all server nodes (the feature gate `dns/wildcard`).
 
 ## How it works on a device
 

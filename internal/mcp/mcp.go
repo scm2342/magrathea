@@ -974,6 +974,8 @@ type DNSRecord struct {
 	Value string `json:"value"`
 	TTL   uint32 `json:"ttl"`
 	Hides string `json:"hides,omitempty"`
+	// A wildcard: the active devices whose agent does not read wildcards (they do not get the record).
+	WithoutWildcard uint32 `json:"without_wildcard,omitempty"`
 }
 
 type DNSRecords struct {
@@ -1090,7 +1092,7 @@ func (t *tools) dnsRecords(ctx context.Context, _ none) (DNSRecords, error) {
 	out := DNSRecords{Zone: zone, Records: []DNSRecord{}}
 	for _, r := range rs {
 		out.Records = append(out.Records, DNSRecord{Name: r.GetName(), Type: r.GetType(), Value: r.GetValue(),
-			TTL: r.GetTtlS(), Hides: r.GetHides()})
+			TTL: r.GetTtlS(), Hides: r.GetHides(), WithoutWildcard: r.GetWithoutWildcard()})
 	}
 	return out, nil
 }

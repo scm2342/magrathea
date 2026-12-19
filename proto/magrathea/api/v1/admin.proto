@@ -606,6 +606,8 @@ message DNSRecord {
   string value = 4;
   uint32 ttl_s = 5;
   string hides = 6; // the automatic name that this record hides (a device or a node), or empty
+  // A wildcard (plan 59 §4): the active devices whose agent does not read wildcards; they do not get the record.
+  uint32 without_wildcard = 7;
 }
 
 message ListDNSRecordsRequest {}

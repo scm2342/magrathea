@@ -401,7 +401,20 @@ func k8sNameResults(ctx context.Context, q querier, pub string) ([]*apiv1.K8SNam
 		}
 		out = append(out, r)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rows.Close()
+	for _, r := range out {
+		if strings.HasPrefix(r.GetName().GetName(), "*.") && r.GetResult() == "applied" {
+			w, err := withoutWildcard(ctx, q)
+			if err != nil {
+				return nil, err
+			}
+			r.WithoutWildcard = w
+		}
+	}
+	return out, nil
 }
 
 // Submit gives a request of the operator to the cluster (K8S_REQUEST, plan 56 §6). The state machine checks the

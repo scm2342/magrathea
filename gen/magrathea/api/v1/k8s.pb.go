@@ -450,12 +450,15 @@ func (x *K8SPublication) GetNameResults() []*K8SNameResult {
 
 // K8sNameResult is the result of an extra name of a publication (plan 59 §3.1).
 type K8SNameResult struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Name          *v11.K8SExtraName      `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
-	Result        string                 `protobuf:"bytes,2,opt,name=result,proto3" json:"result,omitempty"` // applied, waiting or refused
-	Reason        string                 `protobuf:"bytes,3,opt,name=reason,proto3" json:"reason,omitempty"` // empty when applied; else a condition: NamePending, NameNotPermitted, NameConflict, LimitReached, NameTooLong
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state  protoimpl.MessageState `protogen:"open.v1"`
+	Name   *v11.K8SExtraName      `protobuf:"bytes,1,opt,name=name,proto3" json:"name,omitempty"`
+	Result string                 `protobuf:"bytes,2,opt,name=result,proto3" json:"result,omitempty"` // applied, waiting or refused
+	Reason string                 `protobuf:"bytes,3,opt,name=reason,proto3" json:"reason,omitempty"` // empty when applied; else a condition: NamePending, NameNotPermitted, NameConflict, LimitReached, NameTooLong
+	// An applied wildcard (plan 59 §4): the active devices of the network whose agent does not read wildcards; they do
+	// not get the name, also when they reach the Service.
+	WithoutWildcard uint32 `protobuf:"varint,4,opt,name=without_wildcard,json=withoutWildcard,proto3" json:"without_wildcard,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *K8SNameResult) Reset() {
@@ -507,6 +510,13 @@ func (x *K8SNameResult) GetReason() string {
 		return x.Reason
 	}
 	return ""
+}
+
+func (x *K8SNameResult) GetWithoutWildcard() uint32 {
+	if x != nil {
+		return x.WithoutWildcard
+	}
+	return 0
 }
 
 type K8SPendingRequest struct {
@@ -952,11 +962,12 @@ const file_magrathea_api_v1_k8s_proto_rawDesc = "" +
 	"\x05names\x18\x05 \x03(\tR\x05names\x12 \n" +
 	"\flast_seen_ms\x18\x06 \x01(\x03R\n" +
 	"lastSeenMs\x12B\n" +
-	"\fname_results\x18\a \x03(\v2\x1f.magrathea.api.v1.K8sNameResultR\vnameResults\"t\n" +
+	"\fname_results\x18\a \x03(\v2\x1f.magrathea.api.v1.K8sNameResultR\vnameResults\"\x9f\x01\n" +
 	"\rK8sNameResult\x123\n" +
 	"\x04name\x18\x01 \x01(\v2\x1f.magrathea.raft.v1.K8sExtraNameR\x04name\x12\x16\n" +
 	"\x06result\x18\x02 \x01(\tR\x06result\x12\x16\n" +
-	"\x06reason\x18\x03 \x01(\tR\x06reason\"\xcb\x01\n" +
+	"\x06reason\x18\x03 \x01(\tR\x06reason\x12)\n" +
+	"\x10without_wildcard\x18\x04 \x01(\rR\x0fwithoutWildcard\"\xcb\x01\n" +
 	"\x11K8sPendingRequest\x12\x1c\n" +
 	"\tnamespace\x18\x01 \x01(\tR\tnamespace\x12\x18\n" +
 	"\aservice\x18\x02 \x01(\tR\aservice\x12\x16\n" +

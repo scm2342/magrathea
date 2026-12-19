@@ -227,6 +227,9 @@ func K8sNameResultText(r *apiv1.K8SNameResult) string {
 	if r.GetReason() != "" {
 		t += ", " + r.GetReason()
 	}
+	if n := r.GetWithoutWildcard(); n > 0 {
+		t += fmt.Sprintf(" (%d devices of the network have an older agent: they do not get the wildcard)", n)
+	}
 	return t
 }
 

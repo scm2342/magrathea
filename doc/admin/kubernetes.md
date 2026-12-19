@@ -85,7 +85,8 @@ Magrathea.
 - `-namespace`, `-zone-name` and `-free-label` replace the list (`-no-namespaces`, `-no-zone-names`,
   `-no-free-labels`: an empty list). The other flags change only their value.
 - `-free-label`, `-gateway-api`, `-max-names`, the options `kind=` and `zone-names=` of a namespace, and patterns with
-  more than one label need release 0.51 on all server nodes (the feature gate `k8s/names`).
+  more than one label need release 0.51 on all server nodes (the feature gate `k8s/names`). The option `wildcards=`
+  needs the feature gate `dns/wildcard` too.
 - The change set of a change has only the given values. Its field `keep` names the fields that stay as they are in the
   replicated state.
 - The change set is critical, because a cluster makes devices without a person.
@@ -110,9 +111,9 @@ k8sClusters:
 
 The other fields are `operator`, `proxyNamespace`, `nameTemplate`, `maxServices`, `publish`, `proxyKeys`,
 `zoneNames`, `freeLabels`, `gatewayApi` and `maxNames` (the flags of the table above). The entry of a namespace can
-also have `kind` and `zoneNames`. A document with `freeLabels`, `gatewayApi`, `maxNames`, or the `kind` or the
-`zoneNames` of a namespace needs the feature gate `k8s/names`. The published Services are not in the document: the
-operator publishes them.
+also have `kind`, `zoneNames` and `wildcards`. A document with `freeLabels`, `gatewayApi`, `maxNames`, or the `kind`,
+the `zoneNames` or the `wildcards` of a namespace needs the feature gate `k8s/names`. The published Services are not
+in the document: the operator publishes them.
 
 ## Install the operator
 
@@ -257,14 +258,31 @@ The scope of an extra name elsewhere in the zone:
   comparison (5 minutes) it sends the request of a Service with a waiting or refused name again, so that a larger
   scope applies it.
 
+### Wildcard names
+
+A Service can have a wildcard name in `magrathea.io/hostnames`, for example `*.apps.prod.acme.internal` for an ingress
+controller or a gateway. Each name below the parent without a record of its own resolves to the Service (refer to
+[Wildcard records](dns.md#wildcard-records) for the rules of the answer).
+
+- Below the cluster label, only the parents in `wildcards=` of the namespace get a wildcard. The list is literal: no
+  pattern of short names gives a wildcard. A parent is below a free label or below the label of the namespace.
+- Elsewhere in the zone, a wildcard always waits for the approval of an admin. Never `*.<cluster>`, and never below a
+  login, a device, a node or another cluster.
+- A wildcard owns its subtree: no other Service, admin record, device or login can have a name at or below the
+  parent, in both orders. With the template `{svc}.{ns}`, `*.tools.prod` takes the default names of the namespace
+  `tools`: it is refused while another Service of `tools` is published. Use a free label (`*.apps.prod`).
+- A Service that is stale keeps its wildcard and the subtree until an admin removes it. `magrathea admin k8s service
+  list` shows the wildcards; `show` shows the number of devices with an older agent, which do not get the name.
+
 ### The entries of the namespaces
 
 An entry of `-namespace` has these parts: the namespace (or `*`), the groups, the short names, and the options
-`kind=` and `zone-names=` at the end. Examples:
+`kind=`, `zone-names=` and `wildcards=` at the end. Examples:
 
 - `tools:db:gitlab*,*.apps`: the namespace `tools` with the group `db` and two patterns of short names.
 - `docs:::zone-names=docs,help`: the namespace `docs` can have `docs.<zone>` and `help.<zone>` without an approval.
 - `web::*.apps:kind=routes`: an entry of the kind `routes`.
+- `web::*.apps:wildcards=apps`: the namespace `web` can have the wildcard name `*.apps.<cluster>.<zone>`.
 
 The kinds:
 

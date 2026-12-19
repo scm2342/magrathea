@@ -97,6 +97,8 @@ type K8sNameResult struct {
 	Source string `json:"source"`           // <service|route> <namespace>/<object>
 	Result string `json:"result"`           // applied, waiting or refused
 	Reason string `json:"reason,omitempty"` // NamePending, NameNotPermitted, NameConflict, LimitReached, NameTooLong
+	// An applied wildcard: the active devices whose agent does not read wildcards (they do not get the name).
+	WithoutWildcard uint32 `json:"without_wildcard,omitempty"`
 }
 
 // K8sService is a published Service.
@@ -183,7 +185,9 @@ func (t *tools) listK8sClusters(ctx context.Context, _ none) (K8sClusterList, er
 				Device: p.GetDeviceId(), Address4: p.GetAddress4(), Address6: p.GetAddress6(), Names: p.GetNames(),
 				Stale: admin.K8sPublicationStale(p, now), SourceNamespace: pub.GetSourceNamespace()}
 			for _, r := range p.GetNameResults() {
-				s.NameResults = append(s.NameResults, k8sNameResult(r.GetName(), r.GetResult(), r.GetReason()))
+				nr := k8sNameResult(r.GetName(), r.GetResult(), r.GetReason())
+				nr.WithoutWildcard = r.GetWithoutWildcard()
+				s.NameResults = append(s.NameResults, nr)
 			}
 			if p.GetLastSeenMs() != 0 {
 				s.LastSeen = time.UnixMilli(p.GetLastSeenMs()).UTC().Format(time.RFC3339)

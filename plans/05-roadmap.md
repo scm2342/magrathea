@@ -645,10 +645,10 @@ Not public yet, for friends and other early users, but set up as a public projec
     "save"); the check by hand on the Mac is open.
   - [x] Plan 59 (a): the extra names of a Kubernetes Service, the gate `k8s/names`, the annotation. Done
     (2026-12-19): the state, the operator, the CLI, the web GUI, MCP, the network document (plan 59 §3.7).
-  - [ ] Plan 59 (b): the wildcards and the function "is this name free" (plan 59 §4), one function for all names.
+  - [x] Plan 59 (b): the wildcards and the function "is this name free" (plan 59 §4), one function for all names.
     It has a place for the service names, the device names of the service identities and `<device>.<login>` of the
     devices and the peers (plan 61 §6). With it, question 520 behind a gate: a login and the name of a device, a node
-    or a peer exclude each other, also for the automatic login of an OIDC user.
+    or a peer exclude each other, also for the automatic login of an OIDC user. Done (2026-12-19, plan 59 §4.1).
   - [ ] Plan 61 (a): the state of the services, the offers, the gate `device_services`, the service identities with
     their follow rule (R-07), the names in the function of plan 59 (b), the operations of §4.1, the compiler
     (`mg:device-service` not in `any`, R-01), the feature gates.

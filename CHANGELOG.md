@@ -7,6 +7,10 @@ state of the server nodes automatically; an older binary refuses a newer state.
 
 ## Unreleased
 
+- Wildcard names (plan 59 step b): an admin record `*.<parent>` and a wildcard name of a Kubernetes Service (the
+  option `wildcards=` of a namespace). A wildcard owns its subtree. The stub resolver answers by RFC 4592; a name with
+  only names below it now gets NODATA. Only an agent of this release gets a wildcard; the frontends show the devices
+  with an older agent. The gate `dns/wildcard`.
 - Names (question 520): a login and the name of a device, a server node or a WireGuard peer exclude each other, also
   a removed login (the gate `check/login-names`). One function in the state machine checks these names.
 - Kubernetes: more names for a Service (plan 59 step a). The annotation `magrathea.io/hostnames` has full names in

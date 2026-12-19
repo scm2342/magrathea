@@ -4758,15 +4758,17 @@ func (x *GetClusterStatusResponse) GetManifestVersion() uint64 {
 
 // An admin record of the overlay zone (plans/21).
 type DNSRecord struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Id            string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
-	Name          string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"` // relative to the zone
-	Type          string                 `protobuf:"bytes,3,opt,name=type,proto3" json:"type,omitempty"`
-	Value         string                 `protobuf:"bytes,4,opt,name=value,proto3" json:"value,omitempty"`
-	TtlS          uint32                 `protobuf:"varint,5,opt,name=ttl_s,json=ttlS,proto3" json:"ttl_s,omitempty"`
-	Hides         string                 `protobuf:"bytes,6,opt,name=hides,proto3" json:"hides,omitempty"` // the automatic name that this record hides (a device or a node), or empty
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Id    string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Name  string                 `protobuf:"bytes,2,opt,name=name,proto3" json:"name,omitempty"` // relative to the zone
+	Type  string                 `protobuf:"bytes,3,opt,name=type,proto3" json:"type,omitempty"`
+	Value string                 `protobuf:"bytes,4,opt,name=value,proto3" json:"value,omitempty"`
+	TtlS  uint32                 `protobuf:"varint,5,opt,name=ttl_s,json=ttlS,proto3" json:"ttl_s,omitempty"`
+	Hides string                 `protobuf:"bytes,6,opt,name=hides,proto3" json:"hides,omitempty"` // the automatic name that this record hides (a device or a node), or empty
+	// A wildcard (plan 59 §4): the active devices whose agent does not read wildcards; they do not get the record.
+	WithoutWildcard uint32 `protobuf:"varint,7,opt,name=without_wildcard,json=withoutWildcard,proto3" json:"without_wildcard,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *DNSRecord) Reset() {
@@ -4839,6 +4841,13 @@ func (x *DNSRecord) GetHides() string {
 		return x.Hides
 	}
 	return ""
+}
+
+func (x *DNSRecord) GetWithoutWildcard() uint32 {
+	if x != nil {
+		return x.WithoutWildcard
+	}
+	return 0
 }
 
 type ListDNSRecordsRequest struct {
@@ -8909,14 +8918,15 @@ const file_magrathea_api_v1_admin_proto_rawDesc = "" +
 	"\rapplied_index\x18\x04 \x01(\x04R\fappliedIndex\x12$\n" +
 	"\x0ereplica_age_ms\x18\x05 \x01(\x03R\freplicaAgeMs\x12\x1a\n" +
 	"\brevision\x18\x06 \x01(\x04R\brevision\x12)\n" +
-	"\x10manifest_version\x18\a \x01(\x04R\x0fmanifestVersion\"\x84\x01\n" +
+	"\x10manifest_version\x18\a \x01(\x04R\x0fmanifestVersion\"\xaf\x01\n" +
 	"\tDNSRecord\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x12\n" +
 	"\x04type\x18\x03 \x01(\tR\x04type\x12\x14\n" +
 	"\x05value\x18\x04 \x01(\tR\x05value\x12\x13\n" +
 	"\x05ttl_s\x18\x05 \x01(\rR\x04ttlS\x12\x14\n" +
-	"\x05hides\x18\x06 \x01(\tR\x05hides\"\x17\n" +
+	"\x05hides\x18\x06 \x01(\tR\x05hides\x12)\n" +
+	"\x10without_wildcard\x18\a \x01(\rR\x0fwithoutWildcard\"\x17\n" +
 	"\x15ListDNSRecordsRequest\"c\n" +
 	"\x16ListDNSRecordsResponse\x12\x12\n" +
 	"\x04zone\x18\x01 \x01(\tR\x04zone\x125\n" +

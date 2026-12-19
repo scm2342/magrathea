@@ -1306,6 +1306,16 @@ func TestZoneView(t *testing.T) {
 	if got := view(laptop); strings.Contains(got, "*.lab") {
 		t.Errorf("a wildcard for the laptop: %q", got)
 	}
+	// The frontends show the devices that do not get it: the laptop.
+	resp, err = (&adminService{e.srv}).ListDNSRecords(sctx, connect.NewRequest(&apiv1.ListDNSRecordsRequest{}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, r := range resp.Msg.GetRecords() {
+		if (r.GetName() == "*.lab") != (r.GetWithoutWildcard() == 1) {
+			t.Errorf("the devices without the wildcard of %s: %d", r.GetName(), r.GetWithoutWildcard())
+		}
+	}
 }
 
 // TestExplainReachability: the reachability with the rules and the policy lines (plans/22).

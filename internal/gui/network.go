@@ -92,6 +92,13 @@ func (s *Server) networkRows(page string, l *lists, v *listView) {
 		for _, r := range l.dns {
 			row := listRow{ID: r.GetId(), Cells: []string{r.GetName(), r.GetType(), r.GetValue(), fmt.Sprintf("%d s", r.GetTtlS())},
 				Details: details(r), Kind: "dns"}
+			if p, ok := strings.CutPrefix(r.GetName(), "*."); ok {
+				row.Cells[0] += " (a wildcard: each name below " + p + " without an own record"
+				if n := r.GetWithoutWildcard(); n > 0 {
+					row.Cells[0] += fmt.Sprintf("; %d devices with an older agent do not get it", n)
+				}
+				row.Cells[0] += ")"
+			}
 			if r.GetHides() != "" {
 				row.Cells[0] += " (hides the automatic name " + r.GetHides() + ")"
 				row.Class = "warn"

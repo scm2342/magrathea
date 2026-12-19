@@ -79,6 +79,9 @@ message K8sNameResult {
   magrathea.raft.v1.K8sExtraName name = 1;
   string result = 2; // applied, waiting or refused
   string reason = 3; // empty when applied; else a condition: NamePending, NameNotPermitted, NameConflict, LimitReached, NameTooLong
+  // An applied wildcard (plan 59 §4): the active devices of the network whose agent does not read wildcards; they do
+  // not get the name, also when they reach the Service.
+  uint32 without_wildcard = 4;
 }
 
 message K8sPendingRequest {

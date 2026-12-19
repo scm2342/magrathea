@@ -8,6 +8,7 @@ import (
 
 	"connectrpc.com/connect"
 	apiv1 "github.com/scm2342/magrathea/gen/magrathea/api/v1"
+	"github.com/scm2342/magrathea/internal/devfeature"
 	"github.com/scm2342/magrathea/internal/policy"
 	"github.com/scm2342/magrathea/internal/statemodel"
 )
@@ -179,6 +180,17 @@ func (z *zoneNames) peerView(model *policy.Model, out *policy.Output, identity p
 	return withWildcards(sortRecords(recs), wildcards)
 }
 
+// withoutWildcard counts the active devices whose agent does not report the capability dns-wildcard (plan 59 §4),
+// without the devices of the proxies of Kubernetes Services: they do not resolve names.
+func withoutWildcard(ctx context.Context, q querier) (uint32, error) {
+	var n uint32
+	err := q.QueryRowContext(ctx, `SELECT count(*) FROM devices d LEFT JOIN device_postures p ON p.device_id = d.id
+		WHERE d.state = 'active' AND d.id NOT IN (SELECT device_id FROM k8s_proxies WHERE device_id IS NOT NULL)
+		AND instr(char(10) || coalesce(p.features, '') || char(10), char(10) || ? || char(10)) = 0`,
+		devfeature.DNSWildcard).Scan(&n)
+	return n, err
+}
+
 // sortRecords sorts records by name, type and value and removes duplicates.
 func sortRecords(recs []*apiv1.ZoneRecord) []*apiv1.ZoneRecord {
 	slices.SortFunc(recs, func(a, b *apiv1.ZoneRecord) int {
@@ -220,10 +232,17 @@ func (a *adminService) ListDNSRecords(ctx context.Context, _ *connect.Request[ap
 		return nil, err
 	}
 	defer rows.Close()
+	without, err := withoutWildcard(ctx, s.cfg.State)
+	if err != nil {
+		return nil, err
+	}
 	for rows.Next() {
 		r := &apiv1.DNSRecord{}
 		if err := rows.Scan(&r.Id, &r.Name, &r.Type, &r.Value, &r.TtlS); err != nil {
 			return nil, err
+		}
+		if strings.HasPrefix(r.GetName(), "*.") {
+			r.WithoutWildcard = without
 		}
 		if full := r.GetName() + "." + n.zone; auto[full] {
 			r.Hides = full

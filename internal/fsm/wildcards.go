@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 
@@ -177,6 +178,8 @@ func (c *changeSet) checkWildcardParents(ctx context.Context, o *raftv1.PutK8SCl
 		return reject("PutK8sCluster: the namespace %s can not have wildcards", n)
 	}
 	for _, p := range w {
+		c.extraWarnings = append(c.extraWarnings, fmt.Sprintf("the namespace %s of the cluster %s can have a wildcard: "+
+			"all names below %s.%s", n, o.GetName(), p, o.GetName()))
 		if !validZone(p) {
 			return reject("PutK8sCluster: the wildcard parent %q of the namespace %s (labels of a-z, 0-9 and '-', "+
 				"no '*')", p, n)
@@ -257,5 +260,7 @@ func (c *changeSet) checkRecordWildcard(ctx context.Context, typ, parent, top st
 		return reject("the wildcard DNS name *.%s: a name of a Kubernetes Service, another wildcard or a search domain "+
 			"is at or below %s", parent, parent)
 	}
+	c.extraWarnings = append(c.extraWarnings, "a wildcard: all names below "+parent+" without an own record; no other "+
+		"owner can have a name below "+parent)
 	return nil
 }
